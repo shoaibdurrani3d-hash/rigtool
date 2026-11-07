@@ -6,10 +6,20 @@ SR.AE = {};
 (function (A) {
 
     // ------------------------------------------------------------ helpers --
-    A.comp = function () {
-        var c = app.project.activeItem;
-        if (!c || !(c instanceof CompItem)) { alert("StickRig: open a composition first."); return null; }
-        return c;
+    // The comp to work in. Clicking the StickRig panel can make AE report a
+    // non-comp active item, so fall back to the last comp we saw. quiet = no alert
+    // (background refreshes must never alert: an alert re-focuses the panel).
+    A.lastComp = null;
+    A.comp = function (quiet) {
+        var c = null;
+        try { c = app.project ? app.project.activeItem : null; } catch (e0) { c = null; }
+        if (c && (c instanceof CompItem)) { A.lastComp = c; return c; }
+        if (A.lastComp) {
+            // a deleted comp throws "Object is invalid" on access
+            try { if (A.lastComp.numLayers >= 0) { return A.lastComp; } } catch (e1) { A.lastComp = null; }
+        }
+        if (!quiet) { alert("StickRig: open a composition (click in its timeline or viewer) first."); }
+        return null;
     };
     function sanitize(n) {
         n = String(n || "Stick").replace(/[^A-Za-z0-9 _\-]/g, "");
@@ -187,8 +197,8 @@ SR.AE = {};
     A.activeName = null;
     A.listChars = function (comp) {
         var r = [], i, l;
-        comp = comp || app.project.activeItem;
-        if (!comp || !(comp instanceof CompItem)) { return r; }
+        comp = comp || A.comp(true);
+        if (!comp) { return r; }
         for (i = 1; i <= comp.numLayers; i++) {
             l = comp.layer(i);
             if (/ \| CTRL$/.test(l.name) && (l.comment || "").indexOf("STICKRIG ") === 0) { r.push(l.name.substring(0, l.name.length - 7)); }
@@ -199,7 +209,7 @@ SR.AE = {};
 
     // The active character (picked in the panel), else the selection, else the only one.
     A.getChar = function (quiet) {
-        var comp = A.comp(); if (!comp) { return null; }
+        var comp = A.comp(quiet); if (!comp) { return null; }
         if (A.activeName) {
             var act = layerByName(comp, A.activeName + " | CTRL");
             if (act) { var ac = A.charFromCtrl(comp, act); if (ac) { return ac; } }

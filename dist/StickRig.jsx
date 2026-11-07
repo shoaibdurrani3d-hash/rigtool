@@ -1,4 +1,4 @@
-// StickRig 1.2.0 — stick figure rigging & animation toolkit for After Effects
+// StickRig 1.2.1 — stick figure rigging & animation toolkit for After Effects
 // Install: copy to <After Effects>/Scripts/ScriptUI Panels/ and restart AE,
 // then open it from the Window menu. Or run it via File > Scripts > Run Script File.
 // Built from src/ by tools/build.js — edit the sources, not this file.
@@ -10,7 +10,7 @@
 // no Array.prototype.map/forEach/indexOf, no JSON.
 // ============================================================================
 var SR = {};
-SR.VERSION = "1.2.0";
+SR.VERSION = "1.2.1";
 SR.FPS_BASE = 24; // animation data is authored in frames at 24 fps
 
 // ---------------------------------------------------------------- math ------
@@ -1436,10 +1436,20 @@ SR.AE = {};
 (function (A) {
 
     // ------------------------------------------------------------ helpers --
-    A.comp = function () {
-        var c = app.project.activeItem;
-        if (!c || !(c instanceof CompItem)) { alert("StickRig: open a composition first."); return null; }
-        return c;
+    // The comp to work in. Clicking the StickRig panel can make AE report a
+    // non-comp active item, so fall back to the last comp we saw. quiet = no alert
+    // (background refreshes must never alert: an alert re-focuses the panel).
+    A.lastComp = null;
+    A.comp = function (quiet) {
+        var c = null;
+        try { c = app.project ? app.project.activeItem : null; } catch (e0) { c = null; }
+        if (c && (c instanceof CompItem)) { A.lastComp = c; return c; }
+        if (A.lastComp) {
+            // a deleted comp throws "Object is invalid" on access
+            try { if (A.lastComp.numLayers >= 0) { return A.lastComp; } } catch (e1) { A.lastComp = null; }
+        }
+        if (!quiet) { alert("StickRig: open a composition (click in its timeline or viewer) first."); }
+        return null;
     };
     function sanitize(n) {
         n = String(n || "Stick").replace(/[^A-Za-z0-9 _\-]/g, "");
@@ -1617,8 +1627,8 @@ SR.AE = {};
     A.activeName = null;
     A.listChars = function (comp) {
         var r = [], i, l;
-        comp = comp || app.project.activeItem;
-        if (!comp || !(comp instanceof CompItem)) { return r; }
+        comp = comp || A.comp(true);
+        if (!comp) { return r; }
         for (i = 1; i <= comp.numLayers; i++) {
             l = comp.layer(i);
             if (/ \| CTRL$/.test(l.name) && (l.comment || "").indexOf("STICKRIG ") === 0) { r.push(l.name.substring(0, l.name.length - 7)); }
@@ -1629,7 +1639,7 @@ SR.AE = {};
 
     // The active character (picked in the panel), else the selection, else the only one.
     A.getChar = function (quiet) {
-        var comp = A.comp(); if (!comp) { return null; }
+        var comp = A.comp(quiet); if (!comp) { return null; }
         if (A.activeName) {
             var act = layerByName(comp, A.activeName + " | CTRL");
             if (act) { var ac = A.charFromCtrl(comp, act); if (ac) { return ac; } }
@@ -2262,7 +2272,10 @@ SR.AE = {};
     var bRefresh = top.add("button", undefined, "Refresh"); bRefresh.preferredSize.width = 60;
     var bSel = top.add("button", undefined, "Select"); bSel.preferredSize.width = 52;
     var lookRefreshers = [];
-    function refreshLook() { for (var i = 0; i < lookRefreshers.length; i++) { try { lookRefreshers[i](); } catch (e) { } } }
+    function refreshLook() {
+        if (!A.getChar(true)) { return; }
+        for (var i = 0; i < lookRefreshers.length; i++) { try { lookRefreshers[i](); } catch (e) { } }
+    }
     function refreshChars() {
         var names = A.listChars();
         chList.removeAll();
@@ -2649,7 +2662,17 @@ SR.AE = {};
     fillPoses(); fillAnims(); fillMixLists();
     try { refreshChars(); } catch (e0) { }
     tabs.selection = tC;
-    win.onActivate = function () { try { var cur = A.activeName; var n = A.listChars(); if (n.length !== chList.items.length) { refreshChars(); } else if (cur) { refreshLook(); } } catch (e1) { } };
+    // quiet background refresh when the panel gets focus (never alerts, never re-enters)
+    var busy = false;
+    win.onActivate = function () {
+        if (busy) { return; }
+        busy = true;
+        try {
+            var n = A.listChars();
+            if (n.length !== chList.items.length) { refreshChars(); } else if (A.activeName) { refreshLook(); }
+        } catch (e1) { }
+        busy = false;
+    };
     win.onResizing = win.onResize = function () { this.layout.resize(); };
     if (win instanceof Window) { win.center(); win.show(); } else { win.layout.layout(true); win.layout.resize(); }
 })(STICKRIG_THIS);

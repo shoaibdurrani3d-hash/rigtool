@@ -151,7 +151,7 @@ function env() {
 
     function CompItem() {
         var self = this;
-        this.width = 1920; this.height = 1080; this.duration = 10; this.frameDuration = 1 / 24; this.time = 0; this.hideShyLayers = false;
+        this.name = "Comp 1"; this.width = 1920; this.height = 1080; this.duration = 10; this.frameDuration = 1 / 24; this.time = 0; this.hideShyLayers = false;
         this.workAreaStart = 0; this.workAreaDuration = 2;
         this._layers = []; // index 0 = top
         this.layers = {

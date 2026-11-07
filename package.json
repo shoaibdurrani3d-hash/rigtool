@@ -1,6 +1,6 @@
 {
   "name": "stickrig",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Stick figure rigging & animation toolkit for Adobe After Effects",
   "scripts": {

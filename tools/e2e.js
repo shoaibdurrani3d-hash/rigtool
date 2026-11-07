@@ -160,6 +160,24 @@ step("delete character", function () {
 });
 step("clear anim", function () { A.setActive("Man"); A.clearAnim(); ok(L("Man | Leg R1").transform.rotation.numKeys === 0, "cleared"); });
 
+// ---------------------------------------------------------------- focus regression
+// Clicking the panel makes AE report a non-comp active item; this used to
+// trigger an endless "open a composition first" alert loop.
+step("panel focus without active comp", function () {
+    var ui = E.app.project.activeItem;
+    E.app.project.activeItem = null;
+    E.alerts.length = 0;
+    for (var i = 0; i < 5; i++) { ROOT.onActivate(); }
+    ok(E.alerts.length === 0, "no alerts when the panel takes focus (" + E.alerts.join(" / ") + ")");
+    ok(A.getChar(true) !== null && A.listChars().length === 2, "panel keeps working on the last comp");
+    find(ROOT, "button", "Apply Pose at Playhead").onClick();
+    ok(E.alerts.length === 0, "buttons work while the panel has focus");
+    E.app.project.activeItem = { name: "Solids folder" };
+    ROOT.onActivate();
+    ok(E.alerts.length === 0, "non-comp project item selected: still no alerts");
+    E.app.project.activeItem = ui;
+});
+
 // ---------------------------------------------------------------- Stage 2
 step("mix + save + record + reload", function () {
     A.setActive("Man");

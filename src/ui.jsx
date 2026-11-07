@@ -37,7 +37,10 @@
     var bRefresh = top.add("button", undefined, "Refresh"); bRefresh.preferredSize.width = 60;
     var bSel = top.add("button", undefined, "Select"); bSel.preferredSize.width = 52;
     var lookRefreshers = [];
-    function refreshLook() { for (var i = 0; i < lookRefreshers.length; i++) { try { lookRefreshers[i](); } catch (e) { } } }
+    function refreshLook() {
+        if (!A.getChar(true)) { return; }
+        for (var i = 0; i < lookRefreshers.length; i++) { try { lookRefreshers[i](); } catch (e) { } }
+    }
     function refreshChars() {
         var names = A.listChars();
         chList.removeAll();
@@ -424,7 +427,17 @@
     fillPoses(); fillAnims(); fillMixLists();
     try { refreshChars(); } catch (e0) { }
     tabs.selection = tC;
-    win.onActivate = function () { try { var cur = A.activeName; var n = A.listChars(); if (n.length !== chList.items.length) { refreshChars(); } else if (cur) { refreshLook(); } } catch (e1) { } };
+    // quiet background refresh when the panel gets focus (never alerts, never re-enters)
+    var busy = false;
+    win.onActivate = function () {
+        if (busy) { return; }
+        busy = true;
+        try {
+            var n = A.listChars();
+            if (n.length !== chList.items.length) { refreshChars(); } else if (A.activeName) { refreshLook(); }
+        } catch (e1) { }
+        busy = false;
+    };
     win.onResizing = win.onResize = function () { this.layout.resize(); };
     if (win instanceof Window) { win.center(); win.show(); } else { win.layout.layout(true); win.layout.resize(); }
 })(this);
