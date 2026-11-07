@@ -15,7 +15,7 @@ It needs AE CC 2018 or later, because it uses `createPath` in expressions. It wo
 
 ## What's new in 1.4 (Stage 3: the big library)
 
-- **665 poses** (305 hand-authored, plus 360 gesture × body combinations) and **164 animations**.
+- **665 poses** (249 hand-authored, plus 416 gesture × body combinations) and **164 animations**.
 - **New pose categories:**
   - **Sports:** tennis, golf, archery, cycling, skiing, fencing, ballet, swimming, boxing, baseball…
   - **Emotions:** panic, I dunno, yay, boo-hoo, OMG, nom, strong, love, devilish…
