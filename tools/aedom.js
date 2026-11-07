@@ -13,9 +13,10 @@ var DEFAULTS = {
     "ADBE Vector Graphic - Fill": [["ADBE Vector Fill Color", "Color", [1, 0, 0, 1]]],
     "ADBE Slider Control": [["ADBE Slider Control-0001", "Slider", 0]],
     "ADBE Checkbox Control": [["ADBE Checkbox Control-0001", "Checkbox", 0]],
-    "ADBE Color Control": [["ADBE Color Control-0001", "Color", [1, 0, 0, 1]]]
+    "ADBE Color Control": [["ADBE Color Control-0001", "Color", [1, 0, 0, 1]]],
+    "ADBE Layer Control": [["ADBE Layer Control-0001", "Layer", 0]]
 };
-var GROUPS = { "ADBE Vector Group": 1, "ADBE Vectors Group": 1, "ADBE Vector Transform Group": 1, "ADBE Vector Shape - Group": 1, "ADBE Vector Shape - Ellipse": 1, "ADBE Vector Shape - Rect": 1, "ADBE Vector Graphic - Stroke": 1, "ADBE Vector Graphic - Fill": 1, "ADBE Root Vectors Group": 1, "ADBE Effect Parade": 1, "ADBE Slider Control": 1, "ADBE Checkbox Control": 1, "ADBE Color Control": 1 };
+var GROUPS = { "ADBE Vector Group": 1, "ADBE Vectors Group": 1, "ADBE Vector Transform Group": 1, "ADBE Vector Shape - Group": 1, "ADBE Vector Shape - Ellipse": 1, "ADBE Vector Shape - Rect": 1, "ADBE Vector Graphic - Stroke": 1, "ADBE Vector Graphic - Fill": 1, "ADBE Root Vectors Group": 1, "ADBE Effect Parade": 1, "ADBE Slider Control": 1, "ADBE Checkbox Control": 1, "ADBE Color Control": 1, "ADBE Layer Control": 1 };
 var CAN_ADD = { "ADBE Vectors Group": 1, "ADBE Root Vectors Group": 1, "ADBE Effect Parade": 1 };
 
 function env() {
@@ -133,6 +134,7 @@ function env() {
         this._effects = new Prop("ADBE Effect Parade", "Effects", null, self);
         this._contents = kind === "shape" ? new Prop("ADBE Root Vectors Group", "Contents", null, self) : null;
     }
+    Object.defineProperty(Layer.prototype, "index", { get: function () { return this.comp._layers.indexOf(this) + 1; } });
     Layer.prototype.property = function (k) {
         if (k === "ADBE Effect Parade" || k === "Effects") return this._effects;
         if (k === "ADBE Root Vectors Group" || k === "Contents") { if (!this._contents) throw new Error("no contents on null"); return this._contents; }
@@ -150,6 +152,7 @@ function env() {
     function CompItem() {
         var self = this;
         this.width = 1920; this.height = 1080; this.duration = 10; this.frameDuration = 1 / 24; this.time = 0; this.hideShyLayers = false;
+        this.workAreaStart = 0; this.workAreaDuration = 2;
         this._layers = []; // index 0 = top
         this.layers = {
             addNull: function () { var l = new Layer(self, "null"); self._layers.unshift(l); return l; },
@@ -164,7 +167,16 @@ function env() {
     E.app = { project: { activeItem: E.comp }, beginUndoGroup: function () {}, endUndoGroup: function () {} };
     E.Folder = function (p) { this.fsName = p; this.exists = true; this.create = function () {}; };
     E.Folder.userData = { fsName: "/tmp" };
-    E.File = function (p) { this.fsName = p; this.exists = false; this.open = function () {}; this.read = function () { return "[]"; }; this.write = function () {}; this.close = function () {}; };
+    var FS = {};
+    E.File = function (p) {
+        var self = this; this.fsName = p; this.encoding = "";
+        Object.defineProperty(this, "exists", { get: function () { return FS[p] !== undefined; } });
+        this.open = function () { return true; }; this.close = function () {};
+        this.read = function () { return FS[p] || ""; };
+        this.write = function (s) { FS[p] = String(s); };
+    };
+    E.File.saveDialog = function () { return new E.File("/tmp/pack.txt"); };
+    E.File.openDialog = function () { return new E.File("/tmp/pack.txt"); };
     E.Window = null; E.Panel = function () {};
     return E;
 }
@@ -184,9 +196,11 @@ function toMock(E) {
         L.fx = {};
         l._effects.children.forEach(function (e) {
             var p = e.children[0];
+            if (e.matchName === "ADBE Layer Control") { L.fx[e.name] = { v: 0, keys: [], layerRef: p._v ? comp._layers[p._v - 1].name : null }; return; }
             L.fx[e.name] = { v: p._v, expr: p.expression || undefined, keys: p.keys.map(function (q) { return { t: q.t, v: q.v, hold: q.interp === E.KeyframeInterpolationType.HOLD }; }) };
         });
         L.dom = l;
+        if (l.pathPts) { L.pathPts = l.pathPts; }
         L.spec.guide = l.guideLayer;
     });
     return C;

@@ -14,6 +14,19 @@ function invA(A) {
     return [a, b, c, d, -(a * A[4] + b * A[5]), -(c * A[4] + d * A[5])];
 }
 
+// arc-length parametrised polyline path (stands in for AE mask paths)
+function polyPath(pts) {
+    var segs = [], total = 0;
+    for (var i = 0; i < pts.length - 1; i++) { var l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); segs.push(l); total += l; }
+    function at(u) {
+        var d = Math.max(0, Math.min(1, u)) * total;
+        for (var i = 0; i < segs.length; i++) { if (d <= segs[i] || i === segs.length - 1) { var f = segs[i] ? d / segs[i] : 0; return { i: i, f: Math.min(1, f) }; } d -= segs[i]; }
+    }
+    return {
+        pointOnPath: function (u) { var a = at(u), p = pts[a.i], q = pts[a.i + 1]; return [p[0] + (q[0] - p[0]) * a.f, p[1] + (q[1] - p[1]) * a.f]; },
+        tangentOnPath: function (u) { var a = at(u), p = pts[a.i], q = pts[a.i + 1], l = segs[a.i] || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; }
+    };
+}
 var H = {
     add: function (a, b) { if (typeof a === "number") return a + b; return a.map(function (v, i) { return v + (b[i] || 0); }); },
     sub: function (a, b) { if (typeof a === "number") return a - b; return a.map(function (v, i) { return v - (b[i] || 0); }); },
@@ -41,7 +54,10 @@ function Comp(spec, opts) {
             opacity: { v: 100, expr: s.exprs && s.exprs.opacity, keys: [] }
         };
         var fx = {};
-        (s.effects || []).forEach(function (e) { fx[e.name] = { v: e.val !== undefined ? e.val : 0, expr: e.expr, keys: [] }; });
+        (s.effects || []).forEach(function (e) {
+            fx[e.name] = { v: e.val !== undefined ? e.val : 0, expr: e.expr, keys: [] };
+            if (e.type === "layer") fx[e.name].layerRef = null;
+        });
         self.L[s.name] = { spec: s, name: s.name, props: props, fx: fx, parentName: s.parent || null };
         self.order.push(s.name);
     });
@@ -117,9 +133,13 @@ Comp.prototype.layerProxy = function (layer, t) {
         effect: function (name) {
             var f = layer.fx[name];
             if (!f) throw new Error("no effect '" + name + "' on " + layer.name);
+            if (f.layerRef !== undefined) return function () { return f.layerRef ? self.layerProxy(self.L[f.layerRef], t) : null; };
             return function () { return self.propObj(layer, f, t); };
         },
         get parent() { return layer.parentName ? self.layerProxy(self.L[layer.parentName], t) : null; },
+        index: self.order.length - self.order.indexOf(layer.name),
+        mask: function (i) { if (!layer.pathPts) throw new Error("no mask"); return { maskPath: polyPath(layer.pathPts) }; },
+        content: function () { throw new Error("no contents"); },
         toComp: function (p) { return applyA(self.matrix(layer, t), p); },
         fromComp: function (p) { return applyA(invA(self.matrix(layer, t)), p); }
     };
@@ -133,7 +153,8 @@ Comp.prototype.runExpr = function (layer, p, t, expr) {
         thisLayer: me, transform: me.transform, effect: me.effect, parent: me.parent,
         toComp: me.toComp, fromComp: me.fromComp, time: t,
         value: self.rawAt(p, t), numKeys: p.keys.length,
-        key: function (i) { return { time: p.keys[i - 1].t, value: p.keys[i - 1].v }; },
+        key: function (i) { return { time: p.keys[i - 1].t, value: p.keys[i - 1].v, index: i }; },
+        nearestKey: function (tt) { var b = 0, bd = 1e9; p.keys.forEach(function (k, i) { var dd = Math.abs(k.t - tt); if (dd < bd) { bd = dd; b = i; } }); return { time: p.keys[b].t, value: p.keys[b].v, index: b + 1 }; },
         valueAtTime: function (tt) { return self.rawAt(p, tt); },
         seedRandom: function (s) { seed = s * 9301 + 49297; },
         random: function (a, b) { seed = (seed * 9301 + 49297) % 233280; var r = seed / 233280; return a + (b - a) * r; }

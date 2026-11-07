@@ -160,6 +160,67 @@ step("delete character", function () {
 });
 step("clear anim", function () { A.setActive("Man"); A.clearAnim(); ok(L("Man | Leg R1").transform.rotation.numKeys === 0, "cleared"); });
 
+// ---------------------------------------------------------------- Stage 2
+step("mix + save + record + reload", function () {
+    A.setActive("Man");
+    var mixed = vm.runInContext("SR.modifyAnim(SR.layerAnims(SR.ANIMS.walk, SR.ANIMS.wave, 'Right Arm', 1), {energy: 120, lean: 5})", ctx);
+    comp.time = 0;
+    A.applyAnim(mixed, { mode: "loop", travel: true });
+    ok(L("Man | Arm R1").transform.rotation.numKeys === mixed.keys.length, "mix applied");
+    A.addCustomAnim(mixed);
+    comp.workAreaStart = 0; comp.workAreaDuration = 1;
+    var rec = A.recordAnim("Recorded", 0, 1, true);
+    ok(rec && rec.keys.length >= 5 && rec.len === 24, "recorded animation (" + (rec && rec.keys.length) + " keys, len " + (rec && rec.len) + ")");
+    A.addCustomAnim(rec);
+    var list = A.loadCustomAnims();
+    ok(list.length === 2 && list[1].n === "Recorded", "custom anims persisted + reloaded");
+    // a recorded loop re-applied reproduces the original motion
+    A.setActive("Lisa"); comp.time = 0; A.applyAnim(list[1], { mode: "loop", travel: false });
+    var C = D.toMock(E), C2;
+    var a1 = C.evalProp(C.L["Lisa | Leg R1"], C.L["Lisa | Leg R1"].props.rotation, 0.5);
+    var a0 = C.evalProp(C.L["Man | Leg R1"], C.L["Man | Leg R1"].props.rotation, 0.5);
+    ok(Math.abs(a1 - a0) < 1.5, "recorded walk reproduces leg angle (" + a0.toFixed(2) + " vs " + a1.toFixed(2) + ")");
+    A.exportPack(); A.importPack();
+    ok(A.loadCustomAnims().length === 4, "pack export/import");
+});
+step("sequencer", function () {
+    A.setActive("Man"); A.clearAnim(); comp.time = 0;
+    var an = SR.ANIMS;
+    A.buildSequence([{ anim: an.walk, repeats: 2, speed: 100 }, { anim: an.jump, repeats: 1 }, { anim: an.wave, repeats: 2 }], { blend: 6 });
+    var hp = L("Man | Hips").transform.position;
+    ok(comp.time > 4 && hp.numKeys > 20, "sequence built to t=" + comp.time.toFixed(2));
+    var px = L("Man | CTRL").transform.position;
+    ok(px.numKeys >= 2 && px.keys[px.keys.length - 1].v[0] > px.keys[0].v[0], "sequence travels forward");
+});
+step("path follow walk", function () {
+    var road = comp.layers.addShape(); road.name = "Road";
+    road.transform.position.setValue([0, 0]);
+    road.pathPts = [[100, 900], [700, 900], [1300, 650], [1850, 650]];
+    comp._layers.forEach(function (l) { l.selected = false; }); road.selected = true;
+    A.setActive("Man"); A.clearAnim();
+    L("Man | CTRL").transform.position.keys = [];
+    A.setPathFromSelection();
+    var ch = A.getChar(true);
+    ok(ch.fx("Path Follow").value === 1 && ch.fx("Path Layer").value === road.index, "path picked");
+    ch.fx("Path Tilt").setValue(40);
+    comp.time = 0;
+    A.applyAnim(SR.ANIMS.walk, { mode: "insert", repeats: 6, travel: true, transition: 0 });
+    var pd = ch.fx("Path Distance");
+    ok(pd.numKeys === 2 && pd.keys[1].v > 300, "walk keys path distance (" + (pd.keys[1] && pd.keys[1].v) + ")");
+    var C = D.toMock(E);
+    var p0 = C.evalProp(C.L["Man | CTRL"], C.L["Man | CTRL"].props.position, 0), p3 = C.evalProp(C.L["Man | CTRL"], C.L["Man | CTRL"].props.position, 3);
+    ok(Math.abs(p0[0] - 100) < 1 && p3[1] < 900, "walks along path uphill (" + p0 + " -> " + p3 + ")");
+});
+step("UI stage 2 buttons", function () {
+    find(ROOT, "button", "Apply Mix").onClick();
+    find(ROOT, "button", "Save Mix as Animation...").onClick();
+    find(ROOT, "button", "Add Base").onClick();
+    find(ROOT, "button", "Add Mix").onClick();
+    find(ROOT, "button", "Build Sequence at Playhead").onClick();
+    find(ROOT, "button", "Save Work Area as Animation...").onClick();
+    find(ROOT, "button", "Stop Following").onClick();
+});
+
 // ---------------------------------------------------------------- render what AE code built
 function domSpec() {
     var layers = [];
@@ -189,16 +250,18 @@ function domSpec() {
 }
 var html = ['<!doctype html><meta charset="utf-8"><style>body{font:12px sans-serif;margin:10px;background:#eee}.c{display:inline-block;background:#fff;margin:4px;text-align:center}</style><h3>Built by ae.jsx in the AE DOM mock, rendered from its expressions</h3>'];
 step("render", function () {
-    // re-apply some motion for the frames
-    A.setActive("Man"); comp.time = 0;
-    A.applyAnim(SR.ANIMS.run, { mode: "loop", travel: true });
+    A.setActive("Man");
+    var ch = A.getChar(true);
+    ch.fx("Path Follow").setValue(1);
     A.setActive("Lisa"); comp.time = 0;
+    A.clearAnim();
     A.applyAnim(SR.ANIMS.wave, { mode: "loop" });
+    A.getChar(true).fx("Transition Style").setValue(5);
     var spec = domSpec();
-    [0, 0.12, 0.25, 0.4].forEach(function (t) {
+    [0, 1, 2, 3, 4, 5].forEach(function (t) {
         var C = D.toMock(E);
         var svg = renderRig({ c: C, spec: spec }, t);
-        html.push('<div class=c><svg width="640" height="360" viewBox="0 0 1920 1080">' + svg + '<line x1="0" x2="1920" y1="918" y2="918" stroke="#ccc" stroke-width="3"/></svg><br>t=' + t + "s</div>");
+        html.push('<div class=c><svg width="420" height="236" viewBox="0 0 1920 1080"><polyline points="100,900 700,900 1300,650 1850,650" fill="none" stroke="#9c9" stroke-width="6"/>' + svg + '</svg><br>t=' + t + "s</div>");
     });
 });
 var out = path.join(__dirname, "..", "preview", "e2e.html");

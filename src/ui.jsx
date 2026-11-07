@@ -221,14 +221,17 @@
     tA.alignChildren = ["fill", "top"]; tA.spacing = 6; tA.margins = 10;
     var animCats = [];
     for (var ai = 0; ai < SR.ANIM_CATS.length; ai++) { animCats.push(SR.ANIM_CATS[ai].name); }
+    animCats.push("Custom (Saved)");
     var aCat = dd(row(tA, "Category"), animCats, 0);
     var aList = tA.add("listbox", undefined, []);
     aList.preferredSize.height = 190;
+    var aCurrent = [];
     function fillAnims() {
         aList.removeAll();
-        var an = SR.ANIM_CATS[aCat.selection.index].anims;
-        for (var j = 0; j < an.length; j++) { aList.add("item", an[j].n + (an[j].loop ? "   (loop)" : "")); }
-        aList.selection = 0;
+        var i = aCat.selection.index;
+        aCurrent = (i < SR.ANIM_CATS.length) ? SR.ANIM_CATS[i].anims : A.loadCustomAnims();
+        for (var j = 0; j < aCurrent.length; j++) { aList.add("item", aCurrent[j].n + (aCurrent[j].loop ? "   (loop)" : "")); }
+        if (aCurrent.length) { aList.selection = 0; }
     }
     aCat.onChange = fillAnims;
     var rMode = row(tA, "Mode");
@@ -246,19 +249,131 @@
     var aFaceC = rChk.add("checkbox", undefined, "Animate face"); aFaceC.value = true;
     var ASTY = ["smooth", "snappy", "linear", "hold"], FEEL = [0, 12, 8, 6];
     var bAnim = tA.add("button", undefined, "Apply Animation");
-    function applySelAnim() {
-        if (!aList.selection) { return; }
-        var an = SR.ANIM_CATS[aCat.selection.index].anims[aList.selection.index];
-        A.applyAnim(an, {
+    function animOpts() {
+        return {
             mode: aLoop.value ? "loop" : "insert", speed: num(aSpeed, 100), repeats: num(aRep, 1),
             transition: num(aTr, 0), style: ASTY[aStyle.selection.index], travel: aTravel.value, withFace: aFaceC.value
-        });
+        };
+    }
+    function applyAnimObj(an) {
+        A.applyAnim(an, animOpts());
         A.setFx("Posterize FPS", FEEL[aFeel.selection.index]);
+    }
+    function applySelAnim() {
+        if (!aList.selection) { return; }
+        applyAnimObj(aCurrent[aList.selection.index]);
     }
     bAnim.onClick = safe(applySelAnim);
     aList.onDoubleClick = safe(applySelAnim);
-    var bClear = tA.add("button", undefined, "Clear All Animation (keep current pose)");
+    var rAB = row(tA);
+    var bClear = rAB.add("button", undefined, "Clear All Animation");
     bClear.onClick = safe(function () { A.clearAnim(); });
+    var bDelA = rAB.add("button", undefined, "Delete Custom");
+    bDelA.onClick = safe(function () {
+        if (aCat.selection.index !== animCats.length - 1 || !aList.selection) { alert("Select an animation in the Custom category."); return; }
+        var list = A.loadCustomAnims(); list.splice(aList.selection.index, 1); A.saveCustomAnims(list); fillAnims(); fillMixLists();
+    });
+
+    // ================================================================ MOTION
+    var tM = tabs.add("tab", undefined, "Motion");
+    tM.alignChildren = ["fill", "top"]; tM.spacing = 5; tM.margins = 10;
+    var trP = panel(tM, "Transitions between poses (live, keys untouched)");
+    fxDrop(trP, "Style", "Transition Style", SR.TRANSITIONS);
+    fxSlider(trP, "Strength", "Transition Strength", 0, 100, 50);
+    fxSlider(trP, "Bounces", "Transition Bounces", 0.5, 6, 2);
+    trP.add("statictext", undefined, "Amount per body part (0 = plain keyframes):");
+    fxSlider(trP, "Body %", "Trans Body %", 0, 150, 100);
+    fxSlider(trP, "Arms %", "Trans Arms %", 0, 150, 100);
+    fxSlider(trP, "Legs %", "Trans Legs %", 0, 150, 100);
+    fxSlider(trP, "Head %", "Trans Head %", 0, 150, 100);
+    fxSlider(trP, "Overlap (fr)", "Overlap", 0, 6, 0);
+    var pthP = panel(tM, "Follow a path");
+    pthP.add("statictext", undefined, "Select a shape layer or masked layer, then:");
+    var rPth = row(pthP);
+    rPth.add("button", undefined, "Follow Selected Path").onClick = safe(function () { A.setPathFromSelection(); refreshLook(); });
+    rPth.add("button", undefined, "Stop Following").onClick = safe(function () { A.clearPath(); refreshLook(); });
+    fxSlider(pthP, "Start %", "Path Progress", 0, 100, 0);
+    fxSlider(pthP, "Height Offset", "Path Offset", -200, 200, 0);
+    fxSlider(pthP, "Tilt to Slope %", "Path Tilt", 0, 100, 0);
+    var rPc = row(pthP);
+    fxCheck(rPc, "Auto face direction", "Path Auto Face");
+    fxCheck(rPc, "Loop path", "Path Loop");
+    pthP.add("statictext", undefined, "Then apply Walk/Run with 'Move forward' on: speed is stride-synced.");
+
+    // =================================================================== MIX
+    var tW = tabs.add("tab", undefined, "Mix");
+    tW.alignChildren = ["fill", "top"]; tW.spacing = 5; tW.margins = 10;
+    var mixAll = [];
+    var mxP = panel(tW, "Layer / blend two animations");
+    var mBase = dd(row(mxP, "Base", 60), [], 0);
+    var mOver = dd(row(mxP, "With", 60), [], 0);
+    var mMode = dd(row(mxP, "How", 60), ["Layer onto body part", "Blend both (crossfade)"], 0);
+    var mPart = dd(row(mxP, "Part", 60), SR.PART_NAMES, 1);
+    var rAmt = row(mxP, "Amount %", 60); var mAmt = rAmt.add("slider", undefined, 100, 0, 100); mAmt.preferredSize.width = 150;
+    var mAmtT = rAmt.add("statictext", undefined, "100"); mAmtT.characters = 4;
+    mAmt.onChanging = function () { mAmtT.text = String(Math.round(mAmt.value)); };
+    function fillMixLists() {
+        mixAll = SR.allAnims(A.loadCustomAnims());
+        var keepB = mBase.selection ? mBase.selection.index : 0, keepO = mOver.selection ? mOver.selection.index : 0;
+        mBase.removeAll(); mOver.removeAll();
+        mOver.add("item", "(none - just modify Base)");
+        for (var i = 0; i < mixAll.length; i++) { mBase.add("item", mixAll[i].n); mOver.add("item", mixAll[i].n); }
+        mBase.selection = Math.min(keepB, mixAll.length - 1); mOver.selection = Math.min(keepO, mixAll.length);
+    }
+    var modP = panel(tW, "Modifiers");
+    function modField(r, lbl, def) { r.add("statictext", undefined, lbl); var e = r.add("edittext", undefined, String(def)); e.characters = 4; return e; }
+    var rm1 = row(modP), rm2 = row(modP);
+    var mEnergy = modField(rm1, "Energy %", 100), mStride = modField(rm1, "Stride %", 100), mSwing = modField(rm1, "Arm Swing %", 100);
+    var mBounce = modField(rm2, "Bounce %", 100), mLean = modField(rm2, "Lean", 0), mTilt = modField(rm2, "Head Tilt", 0), mMood = modField(rm2, "Mood", 0);
+    function buildMix() {
+        var base = mixAll[mBase.selection.index], oi = mOver.selection.index, w = mAmt.value / 100, an;
+        if (oi === 0) { an = SR.clone(base); }
+        else if (mMode.selection.index === 0) { an = SR.layerAnims(base, mixAll[oi - 1], mPart.selection.text, w); }
+        else { an = SR.mixAnims(base, mixAll[oi - 1], w); }
+        var mods = { energy: num(mEnergy, 100), stride: num(mStride, 100), armSwing: num(mSwing, 100), bounce: num(mBounce, 100), lean: num(mLean, 0), tilt: num(mTilt, 0), mood: num(mMood, 0) };
+        return SR.modifyAnim(an, mods);
+    }
+    var rMx = row(tW);
+    rMx.add("button", undefined, "Apply Mix").onClick = safe(function () { applyAnimObj(buildMix()); });
+    rMx.add("button", undefined, "Save Mix as Animation...").onClick = safe(function () {
+        var an = buildMix(); var n = prompt("Name for the new animation:", an.n);
+        if (!n) { return; }
+        an.n = n; A.addCustomAnim(an); fillAnims(); fillMixLists();
+    });
+    tW.add("statictext", undefined, "Apply uses the Animate tab's mode, speed, easing and options.");
+
+    var sqP = panel(tW, "Sequencer");
+    var sqList = sqP.add("listbox", undefined, []); sqList.preferredSize.height = 90;
+    var seq = [];
+    function fillSeq() { sqList.removeAll(); for (var i = 0; i < seq.length; i++) { sqList.add("item", (i + 1) + ". " + seq[i].anim.n + "  x" + seq[i].repeats + "  @" + seq[i].speed + "%"); } }
+    var rs1 = row(sqP);
+    var sqRep = modField(rs1, "Repeats", 2), sqSpd = modField(rs1, "Speed %", 100), sqBl = modField(rs1, "Blend fr", 6);
+    var rs2 = row(sqP);
+    rs2.add("button", undefined, "Add Base").onClick = safe(function () { seq.push({ anim: mixAll[mBase.selection.index], repeats: num(sqRep, 1), speed: num(sqSpd, 100) }); fillSeq(); });
+    rs2.add("button", undefined, "Add Mix").onClick = safe(function () { seq.push({ anim: buildMix(), repeats: num(sqRep, 1), speed: num(sqSpd, 100) }); fillSeq(); });
+    rs2.add("button", undefined, "Remove").onClick = safe(function () { if (sqList.selection) { seq.splice(sqList.selection.index, 1); fillSeq(); } });
+    rs2.add("button", undefined, "Up").onClick = safe(function () {
+        var i = sqList.selection ? sqList.selection.index : -1;
+        if (i > 0) { var t = seq[i]; seq[i] = seq[i - 1]; seq[i - 1] = t; fillSeq(); sqList.selection = i - 1; }
+    });
+    rs2.add("button", undefined, "Clear").onClick = safe(function () { seq = []; fillSeq(); });
+    sqP.add("button", undefined, "Build Sequence at Playhead").onClick = safe(function () {
+        if (!seq.length) { alert("Add clips to the sequence first."); return; }
+        A.buildSequence(seq, { blend: num(sqBl, 6), style: ASTY[aStyle.selection.index], travel: aTravel.value, withFace: aFaceC.value });
+    });
+
+    var rcP = panel(tW, "Save your own animation");
+    var rcLoop = rcP.add("checkbox", undefined, "Seamless loop (last frame = first)"); rcLoop.value = true;
+    rcP.add("button", undefined, "Save Work Area as Animation...").onClick = safe(function () {
+        var comp = A.comp(); if (!comp) { return; }
+        var n = prompt("Name for the animation:", "My Animation");
+        if (!n) { return; }
+        var an = A.recordAnim(n, comp.workAreaStart, comp.workAreaStart + comp.workAreaDuration, rcLoop.value);
+        if (an) { A.addCustomAnim(an); aCat.selection = animCats.length - 1; fillAnims(); fillMixLists(); }
+    });
+    var rPk = row(rcP);
+    rPk.add("button", undefined, "Export Pack...").onClick = safe(function () { A.exportPack(); });
+    rPk.add("button", undefined, "Import Pack...").onClick = safe(function () { A.importPack(); fillAnims(); fillPoses(); fillMixLists(); });
 
     // ================================================================== RIG
     var tR = tabs.add("tab", undefined, "Rig");
@@ -273,8 +388,7 @@
         b2.onClick = safe(function () { A.switchIK(key, false, ikAnim.value); });
     }
     for (var li = 0; li < limbs.length; li++) { ikRow(limbs[li][0], limbs[li][1]); }
-    var mP = panel(tR, "Motion Style");
-    fxSlider(mP, "Overlap (fr)", "Overlap", 0, 6, 0);
+    var mP = panel(tR, "Posture");
     fxSlider(mP, "Hunch", "Hunch", -20, 40, 0);
 
     var toolP = panel(tR, "Tools");
@@ -307,7 +421,7 @@
     atP.add("button", undefined, "Detach Selected Props").onClick = safe(function () { A.detachProp(); });
 
     // ================================================================= init
-    fillPoses(); fillAnims();
+    fillPoses(); fillAnims(); fillMixLists();
     try { refreshChars(); } catch (e0) { }
     tabs.selection = tC;
     win.onActivate = function () { try { var cur = A.activeName; var n = A.listChars(); if (n.length !== chList.items.length) { refreshChars(); } else if (cur) { refreshLook(); } } catch (e1) { } };

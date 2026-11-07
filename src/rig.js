@@ -94,7 +94,9 @@ SR.spec = function (N, P, look) {
     var LOOKVARS = 'var hose=c.effect("Rubber Hose")(1)/100,dense=Math.round(c.effect("Line Detail")(1)),wob=c.effect("Wobble")(1)*sc,wf=Math.max(0.1,c.effect("Wobble Waves")(1));\n' +
         'var arc=c.effect("Body Arc")(1)/100;\n';
 
-    function wrap(ref, level) {
+    // FK value with loop-cycle wrap, overlap delay, posterize time and the
+    // transition engine (styled easing between keys, per body-part group).
+    function wrap(ref, level, grp) {
         return 'var fps=' + ref + '.effect("Posterize FPS")(1);\n' +
             'var lp=' + ref + '.effect("Loop Cycle")(1)==1;\n' +
             'var tt=time-' + ref + '.effect("Overlap")(1)*thisComp.frameDuration*' + level + ';\n' +
@@ -104,11 +106,26 @@ SR.spec = function (N, P, look) {
             ' if(lp&&numKeys>1){var k1=key(1).time,kn=key(numKeys).time,du=kn-k1;\n' +
             '  if(du>0){if(tt>kn){tt=k1+((tt-k1)%du);}else if(tt<k1){tt=kn-((k1-tt)%du);}}}\n' +
             ' fk=valueAtTime(tt);\n' +
+            (grp ? TRANS(ref, grp) : '') +
             '}\n';
     }
-    function fkExpr(level, tail) { return HDR + wrap("c", level) + (tail || 'fk;'); }
-    function ikExpr(lim, isUpper, level) {
-        return HDR + wrap("c", level) +
+    function TRANS(ref, grp) {
+        return ' var tst=Math.round(' + ref + '.effect("Transition Style")(1)),tgp=' + ref + '.effect("Trans ' + grp + ' %")(1)/100;\n' +
+            ' if(tst>=1&&tgp>0&&numKeys>1&&tt>key(1).time&&tt<key(numKeys).time){\n' +
+            '  var nk=nearestKey(tt),ki=nk.index;if(nk.time>tt){ki--;}\n' +
+            '  if(ki>=1&&ki<numKeys){\n' +
+            '  var ka=key(ki),kb=key(ki+1),uu=(tt-ka.time)/Math.max(0.0001,kb.time-ka.time);\n' +
+            '  var tsg=Math.max(0,Math.min(1,' + ref + '.effect("Transition Strength")(1)/100*tgp));\n' +
+            '  ' + SR.EASE_SRC.replace(/\n/g, '\n  ') +
+            '  var ee=ez(uu,tst,tsg,' + ref + '.effect("Transition Bounces")(1));\n' +
+            '  var va=ka.value,vb=kb.value;\n' +
+            '  if(typeof va=="number"){fk=va+(vb-va)*ee;}else{fk=[];for(var q=0;q<va.length;q++){fk.push(va[q]+(vb[q]-va[q])*ee);}}\n' +
+            '  }\n' +
+            ' }\n';
+    }
+    function fkExpr(level, tail, grp) { return HDR + wrap("c", level, grp) + (tail ? tail : 'fk;'); }
+    function ikExpr(lim, isUpper, level, grp) {
+        return HDR + wrap("c", level, grp) +
             'var w=c.effect("' + lim.w + '")(1)/100;\n' +
             'if(w>0){\n' +
             'var U=' + lref(lim.u) + ',O=' + lref(lim.lo) + ',E=' + lref(lim.e) + ',G=' + lref(lim.g) + ';\n' +
@@ -125,7 +142,7 @@ SR.spec = function (N, P, look) {
             'fk+(ik-fk)*w;\n}else{fk;}';
     }
     function footExpr(lim) {
-        return HDR + wrap("c", 0) +
+        return HDR + wrap("c", 0, "Legs") +
             'var w=c.effect("' + lim.w + '")(1)/100;\n' +
             'if(w>0){\nvar G=' + lref(lim.g) + ';\n' +
             'function ang(L,v){var q=sub(c.fromComp(L.toComp(v)),c.fromComp(L.toComp([0,0])));return radiansToDegrees(Math.atan2(q[1],q[0]));}\n' +
@@ -156,21 +173,21 @@ SR.spec = function (N, P, look) {
     }
 
     var L = SR.LIMBS;
-    bone("Hips", "CTRL", [0, -(P.ul + P.ll)], { position: fkExpr(0), rotation: fkExpr(0), scale: fkExpr(0) }, { square: true, k: 1.1, child: [0, -P.spine] });
-    bone("Spine", "Hips", [0, 0], { rotation: fkExpr(0, 'fk+c.effect("Hunch")(1);') }, { k: 0.7, child: [0, -P.spine] });
+    bone("Hips", "CTRL", [0, -(P.ul + P.ll)], { position: fkExpr(0, 0, "Body"), rotation: fkExpr(0, 0, "Body"), scale: fkExpr(0, 0, "Body") }, { square: true, k: 1.1, child: [0, -P.spine] });
+    bone("Spine", "Hips", [0, 0], { rotation: fkExpr(0, 'fk+c.effect("Hunch")(1);', "Body") }, { k: 0.7, child: [0, -P.spine] });
     bone("Chest", "Spine", [0, -P.spine], {}, null);
-    bone("Neck", "Chest", [0, 0], { rotation: fkExpr(1) }, { k: 0.85, child: [0, -P.neck] });
-    bone("Arm R1", "Chest", [0, 0], { rotation: ikExpr(L.armR, true, 1) }, { side: "R", k: 0.6, child: [0, P.ua] });
-    bone("Arm R2", "Arm R1", [0, P.ua], { rotation: ikExpr(L.armR, false, 2) }, { side: "R", k: 0.6, child: [0, P.la] });
+    bone("Neck", "Chest", [0, 0], { rotation: fkExpr(1, 0, "Head") }, { k: 0.85, child: [0, -P.neck] });
+    bone("Arm R1", "Chest", [0, 0], { rotation: ikExpr(L.armR, true, 1, "Arms") }, { side: "R", k: 0.6, child: [0, P.ua] });
+    bone("Arm R2", "Arm R1", [0, P.ua], { rotation: ikExpr(L.armR, false, 2, "Arms") }, { side: "R", k: 0.6, child: [0, P.la] });
     bone("Hand R", "Arm R2", [0, P.la], {}, null);
-    bone("Arm L1", "Chest", [0, 0], { rotation: ikExpr(L.armL, true, 1) }, { side: "L", k: 0.5, child: [0, P.ua] });
-    bone("Arm L2", "Arm L1", [0, P.ua], { rotation: ikExpr(L.armL, false, 2) }, { side: "L", k: 0.6, child: [0, P.la] });
+    bone("Arm L1", "Chest", [0, 0], { rotation: ikExpr(L.armL, true, 1, "Arms") }, { side: "L", k: 0.5, child: [0, P.ua] });
+    bone("Arm L2", "Arm L1", [0, P.ua], { rotation: ikExpr(L.armL, false, 2, "Arms") }, { side: "L", k: 0.6, child: [0, P.la] });
     bone("Hand L", "Arm L2", [0, P.la], {}, null);
-    bone("Leg R1", "Hips", [0, 0], { rotation: ikExpr(L.legR, true, 0) }, { side: "R", k: 0.5, child: [0, P.ul] });
-    bone("Leg R2", "Leg R1", [0, P.ul], { rotation: ikExpr(L.legR, false, 0) }, { side: "R", k: 0.6, child: [0, P.ll] });
+    bone("Leg R1", "Hips", [0, 0], { rotation: ikExpr(L.legR, true, 0, "Legs") }, { side: "R", k: 0.5, child: [0, P.ul] });
+    bone("Leg R2", "Leg R1", [0, P.ul], { rotation: ikExpr(L.legR, false, 0, "Legs") }, { side: "R", k: 0.6, child: [0, P.ll] });
     bone("Foot R", "Leg R2", [0, P.ll], { rotation: footExpr(L.legR) }, { side: "R", k: 0.45, child: [P.foot, 0] });
-    bone("Leg L1", "Hips", [0, 0], { rotation: ikExpr(L.legL, true, 0) }, { side: "L", k: 0.4, child: [0, P.ul] });
-    bone("Leg L2", "Leg L1", [0, P.ul], { rotation: ikExpr(L.legL, false, 0) }, { side: "L", k: 0.6, child: [0, P.ll] });
+    bone("Leg L1", "Hips", [0, 0], { rotation: ikExpr(L.legL, true, 0, "Legs") }, { side: "L", k: 0.4, child: [0, P.ul] });
+    bone("Leg L2", "Leg L1", [0, P.ul], { rotation: ikExpr(L.legL, false, 0, "Legs") }, { side: "L", k: 0.6, child: [0, P.ll] });
     bone("Foot L", "Leg L2", [0, P.ll], { rotation: footExpr(L.legL) }, { side: "L", k: 0.45, child: [P.foot, 0] });
 
     // ---- art
@@ -449,6 +466,14 @@ SR.spec = function (N, P, look) {
         { type: "checkbox", name: "Face Left", val: look.faceLeft ? 1 : 0 },
         { type: "checkbox", name: "Loop Cycle", val: 0 },
         { type: "slider", name: "Travel Speed", val: 0 },
+        { type: "checkbox", name: "Path Follow", val: 0 },
+        { type: "layer", name: "Path Layer" },
+        { type: "slider", name: "Path Progress", val: 0 },
+        { type: "slider", name: "Path Distance", val: 0 },
+        { type: "slider", name: "Path Offset", val: 0 },
+        { type: "checkbox", name: "Path Loop", val: 0 },
+        { type: "checkbox", name: "Path Auto Face", val: 1 },
+        { type: "slider", name: "Path Tilt", val: 0 },
         // controls display
         { type: "slider", name: "Control Size", val: 26 },
         { type: "slider", name: "Control Opacity", val: 100 },
@@ -519,18 +544,46 @@ SR.spec = function (N, P, look) {
         { type: "checkbox", name: "IK Flip Leg R", val: 0 },
         { type: "checkbox", name: "IK Flip Leg L", val: 0 },
         // motion style
+        { type: "slider", name: "Transition Style", val: 0 },
+        { type: "slider", name: "Transition Strength", val: 50 },
+        { type: "slider", name: "Transition Bounces", val: 2 },
+        { type: "slider", name: "Trans Body %", val: 100 },
+        { type: "slider", name: "Trans Arms %", val: 100 },
+        { type: "slider", name: "Trans Legs %", val: 100 },
+        { type: "slider", name: "Trans Head %", val: 100 },
         { type: "slider", name: "Overlap", val: 0 },
         { type: "slider", name: "Posterize FPS", val: 0 }
     ];
+    // travel distance (integrates keyed Travel Speed) + optional path follow
+    var TRAVEL = 'var fps=effect("Posterize FPS")(1);var tt=time;if(fps>0){tt=Math.floor(tt*fps+0.0001)/fps;}\n' +
+        'var S=effect("Travel Speed")(1);var d=0;\n' +
+        'if(S.numKeys>0){var st=thisComp.frameDuration*2;for(var x=0;x<tt;x+=st){d+=S.valueAtTime(x)*st;}}else{d=S.value*tt;}\n';
+    var PATHFN = 'function pathAt(){\n' +
+        'if(effect("Path Follow")(1)!=1){return null;}\n' +
+        'var PL=null;try{PL=effect("Path Layer")(1);}catch(e0){PL=null;}\n' +
+        'if(!PL){return null;}\n' +
+        'var pth=null;try{pth=PL.mask(1).maskPath;}catch(e1){pth=null;}\n' +
+        'if(!pth){try{pth=PL.content(1).content(1).path;}catch(e2){pth=null;}}\n' +
+        'if(!pth){return null;}\n' +
+        'var N=48,len=0,pp=PL.toComp(pth.pointOnPath(0)),i,q;\n' +
+        'for(i=1;i<=N;i++){q=PL.toComp(pth.pointOnPath(i/N));len+=length(sub(q,pp));pp=q;}\n' +
+        'var s=effect("Path Progress")(1)/100*len+effect("Path Distance")(1)+d;\n' +
+        'var u=len>0?s/len:0;\n' +
+        'if(effect("Path Loop")(1)==1){u=u-Math.floor(u);}else{u=Math.max(0,Math.min(1,u));}\n' +
+        'var P0=pth.pointOnPath(u),T0=pth.tangentOnPath(u);\n' +
+        'var cp=PL.toComp(P0),ct=sub(PL.toComp(add(P0,T0)),cp);\n' +
+        'return {p:cp,t:ct};}\n';
     layers.push({
         name: nm("CTRL"), kind: "shape", guide: true, label: 1, ctrl: true, effects: effects,
         exprs: {
-            position: 'var fps=effect("Posterize FPS")(1);var tt=time;if(fps>0){tt=Math.floor(tt*fps+0.0001)/fps;}\n' +
-                'var S=effect("Travel Speed")(1);var dir=(effect("Face Left")(1)==1)?-1:1;var d=0;\n' +
-                'if(S.numKeys>0){var st=thisComp.frameDuration*2;for(var x=0;x<tt;x+=st){d+=S.valueAtTime(x)*st;}}else{d=S.value*tt;}\n' +
-                'add(value,[d*dir,0]);',
-            scale: 'var f=(effect("Face Left")(1)==1)?-1:1;var st=effect("Squash Stretch")(1)/100;var sy=Math.max(0.2,1+st*0.5),sx=1/Math.sqrt(sy);\n' +
-                '[Math.abs(value[0])*f*sx,value[1]*sy];'
+            position: TRAVEL + PATHFN + 'var dir=(effect("Face Left")(1)==1)?-1:1;var pa=pathAt();\n' +
+                'if(pa){add(pa.p,[0,-effect("Path Offset")(1)]);}else{add(value,[d*dir,0]);}',
+            scale: TRAVEL + PATHFN + 'var f=(effect("Face Left")(1)==1)?-1:1;var pa=pathAt();\n' +
+                'if(pa&&effect("Path Auto Face")(1)==1&&Math.abs(pa.t[0])>0.0001){f=f*(pa.t[0]<0?-1:1);}\n' +
+                'var stv=effect("Squash Stretch")(1)/100;var sy=Math.max(0.2,1+stv*0.5),sx=1/Math.sqrt(sy);\n' +
+                '[Math.abs(value[0])*f*sx,value[1]*sy];',
+            rotation: TRAVEL + PATHFN + 'var pa=pathAt();var tl=effect("Path Tilt")(1)/100;\n' +
+                'if(pa&&tl!=0){var v=pa.t;if(v[0]<0){v=[-v[0],-v[1]];}value+radiansToDegrees(Math.atan2(v[1],v[0]))*tl;}else{value;}'
         },
         groups: [{ name: "Ground", opacity: 'effect("Control Opacity")(1)', items: [
             { t: "ellipse", size: 'var s=effect("Control Size")(1);[s*5.8,s*1.15]', pos: [0, 0] },

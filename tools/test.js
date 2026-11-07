@@ -136,6 +136,68 @@ var testPoses = ["relaxed", "walkcontact", "salute", "chairsit", "supine", "hand
     ok(Math.abs(pos[0] - 760) < 1e-6, "travel follows facing (" + pos + ")");
 })();
 
+// ---------------------------------------------------------------- 3b. transitions & path
+(function () {
+    var rig = makeRig("man");
+    setPose(rig, SR.POSES.relaxed);
+    var ctrl = rig.L("CTRL");
+    var leg = rig.L("Leg R1"), p = leg.props.rotation;
+    p.keys = [{ t: 0, v: -20 }, { t: 1, v: 20 }];
+    var hp = rig.L("Hips").props.position;
+    hp.keys = [{ t: 0, v: [0, -150] }, { t: 1, v: [40, -120] }];
+    for (var st = 1; st < SR.TRANSITIONS.length; st++) {
+        ctrl.fx["Transition Style"].v = st; ctrl.fx["Transition Strength"].v = 60; rig.c.clearCache();
+        [0.1, 0.35, 0.5, 0.8].forEach(function (u) {
+            var exp = -20 + 40 * SR.ease(u, st, 0.6, 2);
+            var got = rig.c.evalProp(leg, p, u);
+            ok(Math.abs(got - exp) < 1e-6, "transition " + SR.TRANSITIONS[st] + " u=" + u + " got " + got + " exp " + exp);
+            var gp = rig.c.evalProp(rig.L("Hips"), hp, u);
+            ok(Math.abs(gp[0] - 40 * SR.ease(u, st, 0.6, 2)) < 1e-6, "transition on 2D position " + st);
+        });
+        ok(Math.abs(rig.c.evalProp(leg, p, 0) + 20) < 1e-9 && Math.abs(rig.c.evalProp(leg, p, 1) - 20) < 1e-9, "transition hits keys exactly " + st);
+    }
+    ctrl.fx["Transition Style"].v = 5; ctrl.fx["Trans Legs %"].v = 0; rig.c.clearCache();
+    ok(Math.abs(rig.c.evalProp(leg, p, 0.5)) < 1e-6, "group at 0% keeps keyframe interpolation");
+    ctrl.fx["Trans Legs %"].v = 50; rig.c.clearCache();
+    ok(Math.abs(rig.c.evalProp(leg, p, 0.3) - (-20 + 40 * SR.ease(0.3, 5, 0.3, 2))) < 1e-6, "group % scales strength");
+    ctrl.fx["Transition Style"].v = 0; ctrl.fx["Trans Legs %"].v = 100;
+
+    // path follow
+    rig.c.L["Path"] = { name: "Path", props: { position: { v: [0, 0], keys: [] }, anchorPoint: { v: [0, 0], keys: [] }, rotation: { v: 0, keys: [] }, scale: { v: [100, 100], keys: [] }, opacity: { v: 100, keys: [] } }, fx: {}, parentName: null, spec: {}, pathPts: [[200, 800], [1200, 800], [1700, 500]] };
+    rig.c.order.push("Path");
+    ctrl.fx["Path Follow"].v = 1; ctrl.fx["Path Layer"].layerRef = "Path"; ctrl.fx["Travel Speed"].v = 100; rig.c.clearCache();
+    var pos = rig.c.evalProp(ctrl, ctrl.props.position, 2);
+    ok(Math.abs(pos[0] - 400) < 1.5 && Math.abs(pos[1] - 800) < 1.5, "path follow at travel distance (" + pos + ")");
+    ok(rig.c.evalProp(ctrl, ctrl.props.scale, 2)[0] > 0, "auto face right");
+    var len = 1000 + Math.hypot(500, 300);
+    pos = rig.c.evalProp(ctrl, ctrl.props.position, 11);
+    var exp2 = [1200 + 500 * (100 / Math.hypot(500, 300)), 800 - 300 * (100 / Math.hypot(500, 300))];
+    ok(Math.abs(pos[0] - exp2[0]) < 1.5 && Math.abs(pos[1] - exp2[1]) < 1.5, "path follow on 2nd segment (" + pos + " vs " + exp2 + ")");
+    ctrl.fx["Path Tilt"].v = 100; rig.c.clearCache();
+    ok(Math.abs(rig.c.evalProp(ctrl, ctrl.props.rotation, 11) - Math.atan2(-300, 500) * 180 / Math.PI) < 1e-6, "path tilt follows slope");
+    rig.c.L["Path"].pathPts = [[1700, 800], [200, 800]]; rig.c.clearCache();
+    ok(rig.c.evalProp(ctrl, ctrl.props.scale, 2)[0] < 0, "auto face left on leftward path");
+    ok(Math.abs(rig.c.evalProp(ctrl, ctrl.props.rotation, 2)) < 1e-6, "flat path no tilt");
+    ctrl.fx["Path Progress"].v = 50; ctrl.fx["Travel Speed"].v = 0; rig.c.clearCache();
+    ok(Math.abs(rig.c.evalProp(ctrl, ctrl.props.position, 0)[0] - 950) < 1e-6, "path progress %");
+    ctrl.fx["Path Distance"].v = 2000; ctrl.fx["Path Loop"].v = 1; rig.c.clearCache();
+    ok(Math.abs(rig.c.evalProp(ctrl, ctrl.props.position, 0)[0] - (1700 - (750 + 2000 - 1500))) < 1e-6, "path loop wraps");
+    ctrl.fx["Path Follow"].v = 0; rig.c.clearCache();
+    ok(Math.abs(rig.c.evalProp(ctrl, ctrl.props.position, 0)[0] - 960) < 1e-6, "path off restores position");
+})();
+// mixing ops
+(function () {
+    var w = SR.ANIMS.walk, wave = SR.ANIMS.wave;
+    var L = SR.layerAnims(w, wave, "Right Arm", 1);
+    var f = 6, a = SR.samplePose(L, f), b = SR.samplePose(w, f), c = SR.samplePose(wave, f);
+    ok(Math.abs(a.a[0] - c.a[0]) < 1e-6 && Math.abs(a.l[0] - b.l[0]) < 1e-6 && Math.abs(a.a[2] - b.a[2]) < 1e-6, "layer: right arm from wave, legs+left arm from walk");
+    var m = SR.mixAnims(w, SR.ANIMS.tiredwalk, 0.25);
+    ok(m.len === 24 && Math.abs(SR.samplePose(m, 0).s - (w.keys[0][1].s * 0.75 + SR.norm(SR.ANIMS.tiredwalk.keys[0][1]).s * 0.25)) < 1e-6, "mix 25%");
+    var e = SR.modifyAnim(w, { energy: 0 });
+    ok(Math.abs(SR.samplePose(e, 0).l[0] - SR.samplePose(e, 12).l[0]) < 1e-6, "energy 0 freezes motion at average");
+    ok(SR.allAnims([]).length === 52, "all anims listed");
+})();
+
 // ---------------------------------------------------------------- 4. every pose & anim key solves cleanly
 ["man", "woman", "oldman", "child"].forEach(function (type) {
     var P = SR.CHAR_TYPES[type];

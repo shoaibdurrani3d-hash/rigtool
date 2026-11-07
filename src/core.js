@@ -4,7 +4,7 @@
 // no Array.prototype.map/forEach/indexOf, no JSON.
 // ============================================================================
 var SR = {};
-SR.VERSION = "1.1.0";
+SR.VERSION = "1.2.0";
 SR.FPS_BASE = 24; // animation data is authored in frames at 24 fps
 
 // ---------------------------------------------------------------- math ------
@@ -211,3 +211,187 @@ SR.TRACKS = [
     { layer: "CTRL", fx: "Hand Pose L", hold: true, opt: true, get: function (s) { return s.hg ? s.hg[1] : undefined; } }
 ];
 
+
+// ------------------------------------------------------- animation ops ------
+// All operate on plain anim objects {n, len, loop, keys:[[frame, pose]], mouth}
+// and return new ones, so mixes can be applied, previewed and saved.
+SR.POSE_NUM = ["b", "s", "h", "x", "lift", "t", "m", "o", "br", "e"];
+SR.POSE_ARR = ["a", "l", "f", "sq"];
+
+// linear blend of two poses (w = 0 -> a, 1 -> b)
+SR.lerpPose = function (a, b, w) {
+    var p = SR.norm(a), q = SR.norm(b), r = SR.clone(p), i, j, k;
+    for (i = 0; i < SR.POSE_NUM.length; i++) { k = SR.POSE_NUM[i]; r[k] = p[k] + (q[k] - p[k]) * w; }
+    for (i = 0; i < SR.POSE_ARR.length; i++) {
+        k = SR.POSE_ARR[i];
+        for (j = 0; j < p[k].length; j++) { r[k][j] = p[k][j] + (q[k][j] - p[k][j]) * w; }
+    }
+    if (w >= 0.5) { r.v = q.v; r.fe = q.fe; r.ng = q.ng; }
+    var ha = a.hg || null, hb = b.hg || null;
+    if (ha || hb) { r.hg = (w < 0.5 ? (ha || hb) : (hb || ha)).slice(0); }
+    return r;
+};
+
+// pose of an animation at frame f (linear between authored keys; loops wrap)
+SR.samplePose = function (an, f) {
+    var k = an.keys, i;
+    if (an.loop && an.len > 0) { f = f - Math.floor(f / an.len) * an.len; }
+    if (f <= k[0][0]) { return SR.norm(k[0][1]); }
+    if (f >= k[k.length - 1][0]) { return SR.norm(k[k.length - 1][1]); }
+    for (i = 0; i < k.length - 1; i++) {
+        if (f >= k[i][0] && f <= k[i + 1][0]) {
+            var span = k[i + 1][0] - k[i][0];
+            return SR.lerpPose(k[i][1], k[i + 1][1], span > 0 ? (f - k[i][0]) / span : 0);
+        }
+    }
+    return SR.norm(k[k.length - 1][1]);
+};
+SR.sampleMouth = function (an, f) {
+    if (!an.mouth || !an.mouth.length) { return null; }
+    var m = an.mouth, i;
+    if (an.loop && an.len > 0) { f = f - Math.floor(f / an.len) * an.len; }
+    if (f <= m[0][0]) { return m[0][1]; }
+    for (i = 0; i < m.length - 1; i++) {
+        if (f >= m[i][0] && f <= m[i + 1][0]) { return m[i][1] + (m[i + 1][1] - m[i][1]) * (f - m[i][0]) / Math.max(0.0001, m[i + 1][0] - m[i][0]); }
+    }
+    return m[m.length - 1][1];
+};
+
+// sorted unique frames in [0, len]
+function srFrames(list, len) {
+    var out = [], seen = {}, i, f;
+    for (i = 0; i < list.length; i++) {
+        f = Math.round(list[i] * 100) / 100;
+        if (f >= 0 && f <= len && !seen[f]) { seen[f] = true; out.push(f); }
+    }
+    out.sort(function (a, b) { return a - b; });
+    return out;
+}
+function srKeyFrames(an, len, scale) {
+    var r = [], i, rep, period = an.len * (scale || 1);
+    for (rep = 0; rep * period <= len + 0.001 && period > 0; rep++) {
+        for (i = 0; i < an.keys.length; i++) { r.push(rep * period + an.keys[i][0] * (scale || 1)); }
+        if (!an.loop) { break; }
+    }
+    return r;
+}
+
+// Body-part masks for layering
+SR.PARTS = {
+    "Upper Body": { s: 1, h: 1, a: [0, 1, 2, 3], face: 1 },
+    "Arms": { a: [0, 1, 2, 3] },
+    "Right Arm": { a: [0, 1] },
+    "Left Arm": { a: [2, 3] },
+    "Head & Face": { h: 1, face: 1 },
+    "Face Only": { face: 1 },
+    "Legs": { l: [0, 1, 2, 3], f: [0, 1] },
+    "Lower Body": { l: [0, 1, 2, 3], f: [0, 1], b: 1, x: 1, lift: 1, sq: 1 }
+};
+SR.PART_NAMES = ["Upper Body", "Arms", "Right Arm", "Left Arm", "Head & Face", "Face Only", "Legs", "Lower Body"];
+
+function srApplyPart(base, over, part, w) {
+    var r = SR.clone(base), i, k, j;
+    var mix = function (a, b) { return a + (b - a) * w; };
+    var simple = ["s", "h", "b", "x", "lift"];
+    for (i = 0; i < simple.length; i++) { k = simple[i]; if (part[k]) { r[k] = mix(base[k], over[k]); } }
+    if (part.face) { r.t = mix(base.t, over.t); r.m = mix(base.m, over.m); r.o = mix(base.o, over.o); r.br = mix(base.br, over.br); r.e = mix(base.e, over.e); }
+    if (part.sq) { r.sq = [mix(base.sq[0], over.sq[0]), mix(base.sq[1], over.sq[1])]; }
+    var arrs = ["a", "l", "f"];
+    for (i = 0; i < arrs.length; i++) {
+        k = arrs[i];
+        if (part[k]) { for (j = 0; j < part[k].length; j++) { r[k][part[k][j]] = mix(base[k][part[k][j]], over[k][part[k][j]]); } }
+    }
+    if (part.a && over.hg) { r.hg = r.hg || [0, 0]; if (part.a[0] === 0) { r.hg[0] = over.hg[0]; } if (part.a[part.a.length - 1] === 3) { r.hg[1] = over.hg[1]; } }
+    return r;
+}
+
+// Layer `over` onto `base` for a body part (over loops on its own period).
+SR.layerAnims = function (base, over, partName, weight) {
+    var part = SR.PARTS[partName] || SR.PARTS.Arms, w = (weight === undefined) ? 1 : weight;
+    var len = base.len;
+    var fr = srFrames(srKeyFrames(base, len).concat(srKeyFrames(over, len)), len), keys = [], i;
+    for (i = 0; i < fr.length; i++) {
+        keys.push([fr[i], srApplyPart(SR.samplePose(base, fr[i]), SR.samplePose(over, fr[i]), part, w)]);
+    }
+    var mouth = null;
+    if ((part.face) && over.mouth) { mouth = srResampleMouth(over, len); } else if (base.mouth) { mouth = SR.clone(base.mouth); }
+    return { n: base.n + " + " + over.n + " (" + partName + ")", len: len, loop: base.loop, keys: keys, mouth: mouth, travel: base.travel ? SR.clone(base.travel) : undefined };
+};
+function srResampleMouth(an, len) {
+    var out = [], f;
+    for (f = 0; f <= len; f += 3) { out.push([f, SR.sampleMouth(an, f)]); }
+    return out;
+}
+
+// Crossfade-mix two animations; b is time-scaled to a's length so cycles stay in sync.
+SR.mixAnims = function (a, b, w) {
+    var len = a.len, sc = len / b.len;
+    var fr = srFrames(srKeyFrames(a, len).concat(srKeyFrames(b, len, sc)), len), keys = [], i;
+    for (i = 0; i < fr.length; i++) { keys.push([fr[i], SR.lerpPose(SR.samplePose(a, fr[i]), SR.samplePose(b, fr[i] / sc), w)]); }
+    var mouth = (w < 0.5 ? a : b).mouth ? srResampleMouth(w < 0.5 ? a : { len: len, loop: true, mouth: b.mouth, keys: b.keys }, len) : null;
+    var tr = a.travel || b.travel;
+    if (tr) { tr = SR.clone(tr); tr.factor = ((a.travel && a.travel.factor) || 1) * (1 - w) + ((b.travel && b.travel.factor) || 1) * w; }
+    return { n: a.n + " / " + b.n + " " + Math.round(w * 100) + "%", len: len, loop: a.loop && b.loop, keys: keys, mouth: mouth, travel: tr };
+};
+
+// Modifiers relative to the animation's average pose.
+// mods: {energy %, lean deg, stride %, armSwing %, tilt deg, mood +/-, bounce %}
+SR.modifyAnim = function (an, mods) {
+    mods = mods || {};
+    var en = (mods.energy === undefined ? 100 : mods.energy) / 100;
+    var st = (mods.stride === undefined ? 100 : mods.stride) / 100;
+    var sw = (mods.armSwing === undefined ? 100 : mods.armSwing) / 100;
+    var bo = (mods.bounce === undefined ? 100 : mods.bounce) / 100;
+    var n = an.keys.length, avg = SR.norm(an.keys[0][1]), i, j, k, p;
+    // average pose
+    var acc = SR.norm(an.keys[0][1]);
+    for (i = 1; i < n; i++) { acc = SR.lerpPose(acc, an.keys[i][1], 1 / (i + 1)); }
+    avg = acc;
+    var keys = [];
+    for (i = 0; i < n; i++) {
+        p = SR.norm(an.keys[i][1]);
+        var q = SR.clone(p);
+        for (j = 0; j < SR.POSE_NUM.length; j++) {
+            k = SR.POSE_NUM[j];
+            if (k === "t" || k === "m" || k === "o" || k === "br" || k === "e") { continue; }
+            q[k] = avg[k] + (p[k] - avg[k]) * en;
+        }
+        for (j = 0; j < 4; j++) {
+            q.a[j] = avg.a[j] + (p.a[j] - avg.a[j]) * en * (j % 2 === 0 ? sw : 1);
+            q.l[j] = avg.l[j] + (p.l[j] - avg.l[j]) * en * (j % 2 === 0 ? st : 1);
+        }
+        q.lift = avg.lift + (p.lift - avg.lift) * en * bo;
+        q.sq = [100 + (p.sq[0] - 100) * en * bo, 100 + (p.sq[1] - 100) * en * bo];
+        q.s += mods.lean || 0;
+        q.h += mods.tilt || 0;
+        q.m = Math.max(-100, Math.min(100, q.m + (mods.mood || 0)));
+        if (p.hg) { q.hg = p.hg.slice(0); }
+        keys.push([an.keys[i][0], q]);
+    }
+    var r = SR.clone(an);
+    r.keys = keys;
+    if (r.travel) { r.travel.factor = (r.travel.factor || 1) * (en * st > 0 ? en * st : 0.01); }
+    return r;
+};
+
+// Sorted flat list of every animation (+ custom list)
+SR.allAnims = function (custom) {
+    var out = [], i, j;
+    for (i = 0; i < SR.ANIM_CATS.length; i++) { for (j = 0; j < SR.ANIM_CATS[i].anims.length; j++) { out.push(SR.ANIM_CATS[i].anims[j]); } }
+    if (custom) { for (i = 0; i < custom.length; i++) { out.push(custom[i]); } }
+    return out;
+};
+
+// Transition curves (mirrors the expression code in rig.js; used for tests/preview)
+SR.TRANSITIONS = ["Keyframes (AE easing)", "Smooth", "Snappy", "Overshoot", "Bouncy", "Elastic", "Anticipate", "Anticipate + Overshoot"];
+SR.EASE_SRC = 'function ez(u,st,s,f){\n' +
+    'if(u<=0){return 0;}if(u>=1){return 1;}\n' +
+    'if(st==1){return 0.5-0.5*Math.cos(Math.PI*u);}\n' +
+    'if(st==2){var p=2+7*s;return u<0.5?0.5*Math.pow(2*u,p):1-0.5*Math.pow(2-2*u,p);}\n' +
+    'if(st==3){var cb=0.5+3*s,x=u-1;return 1+(cb+1)*x*x*x+cb*x*x;}\n' +
+    'if(st==4){var n=7.5625,d=2.75,y=u,b;if(y<1/d){b=n*y*y;}else if(y<2/d){y-=1.5/d;b=n*y*y+0.75;}else if(y<2.5/d){y-=2.25/d;b=n*y*y+0.9375;}else{y-=2.625/d;b=n*y*y+0.984375;}var q=1-(1-u)*(1-u);var k=0.3+0.7*s;return q+(b-q)*k;}\n' +
+    'if(st==5){var dm=2.5+6*(1-s),fq=Math.max(0.5,f);var am=0.2+0.8*s;var e=1-Math.exp(-dm*u)*((1-am)+am*Math.cos(2*Math.PI*fq*u));var w=u<0.85?0:(u-0.85)/0.15;w=w*w*(3-2*w);return e*(1-w)+w;}\n' +
+    'if(st==6){var ca=0.5+3*s;return (ca+1)*u*u*u-ca*u*u;}\n' +
+    'if(st==7){var c2=(0.5+3*s)*1.525;return u<0.5?(Math.pow(2*u,2)*((c2+1)*2*u-c2))/2:(Math.pow(2*u-2,2)*((c2+1)*(2*u-2)+c2)+2)/2;}\n' +
+    'return u;}\n';
+SR.ease = (function () { var ez; eval(SR.EASE_SRC); return ez; })();

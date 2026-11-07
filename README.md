@@ -13,6 +13,23 @@ A dockable After Effects panel for creating rigged stick figure characters and a
 
 It needs AE CC 2018 or later, because it uses `createPath` in expressions. It works with both the JavaScript and Legacy ExtendScript expression engines.
 
+## What's new in 1.2 (Stage 2: motion engine)
+
+- **Transitions** (*Motion* tab): Smooth, Snappy, Overshoot, Bouncy, Elastic, Anticipate, or Anticipate + Overshoot between any two keyframes.
+  - **Strength** runs from low to high, and **Bounces** sets the elastic frequency.
+  - The amount can be set separately for body, arms, legs and head (0 % = plain keyframes).
+  - It's live, in expressions, so your keys are never changed. You can switch styles at any time, and it combines with Overlap and the frame feel settings.
+  - `preview/transitions.html` shows each curve at low, mid and high strength.
+- **Mix** tab:
+  - **Layer** one animation onto a body part (e.g. Walk + Wave on the right arm, Run + Talk on the face), or **blend** two (e.g. Walk 70 % / Tired Walk 30 %, kept in sync).
+  - **Modifiers:** energy (exaggeration), stride, arm swing, bounce, lean, head tilt and mood.
+  - Apply the result, or **save it as a new animation**.
+- **Sequencer:** chain clips (e.g. walk ×2 → jump → wave). They're placed back to back at the playhead, with automatic blends and continuous forward travel.
+- **Save your own animations:** *Save Work Area as Animation* records the active character's keyed motion (any rig keys, IK switched to FK first) into the **Custom (Saved)** category, optionally as a seamless loop. **Export / Import Pack** shares custom poses and animations between projects or channels.
+- **Path follow:** select a shape layer path or a masked layer and click *Motion → Follow Selected Path*.
+  - Walk and Run with *Move forward* then travel along the path at stride-synced speed, so feet don't slide.
+  - Options: auto face direction, tilt to the slope, height offset, start %, and looping.
+
 ## What's new in 1.1 (Stage 1)
 
 - **Character manager:** the *Character* menu at the top of the panel picks which character every tool acts on, however many there are in the comp.
@@ -31,7 +48,9 @@ It needs AE CC 2018 or later, because it uses `createPath` in expressions. It wo
 | **Poses** | 147 poses in 10 categories: standing, sitting, kneeling, lying, dynamic, martial arts, yoga, everyday, medical and expressive. Applies a key at the playhead with optional mirroring. You can save your own poses to a Custom category. |
 | **Animate** | 52 animations across locomotion, idle & gestures, action & fight, everyday, and exercise & play. **Loop forever** (endless, seamless cycle) or **Insert at playhead** (time-based, with repeats and a blend-in). Also: speed, easing style, frame feel (on twos/threes), move-forward travel and face animation. |
 | **Look** | Body style and morph, curves, arc, squash/stretch, line width, detail, wobble and boil. Hand and foot styles, hand gestures, face switch and face attach, and controller display. |
-| **Rig** | Seamless IK↔FK switching per limb, overlap and hunch. Also key all, mirror pose, flip facing, select controls, show/hide rig layers, and delete. |
+| **Motion** | Transition styles with strength, bounces and per-part amounts, overlap, and path follow. |
+| **Mix** | Layer or blend animations, modifiers, sequencer, saving animations from the timeline, and export/import packs. |
+| **Rig** | Seamless IK↔FK switching per limb, and hunch. Also key all, mirror pose, flip facing, select controls, show/hide rig layers, and delete. |
 | **Props** | Chair, Stool, Table, Box, Ball, Sign and Bed, drawn in the same line style and sized to the character. Can be attached to either hand. |
 
 ## How the rig works

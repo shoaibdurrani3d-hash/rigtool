@@ -1,4 +1,4 @@
-// StickRig 1.1.0 — stick figure rigging & animation toolkit for After Effects
+// StickRig 1.2.0 — stick figure rigging & animation toolkit for After Effects
 // Install: copy to <After Effects>/Scripts/ScriptUI Panels/ and restart AE,
 // then open it from the Window menu. Or run it via File > Scripts > Run Script File.
 // Built from src/ by tools/build.js — edit the sources, not this file.
@@ -10,7 +10,7 @@
 // no Array.prototype.map/forEach/indexOf, no JSON.
 // ============================================================================
 var SR = {};
-SR.VERSION = "1.1.0";
+SR.VERSION = "1.2.0";
 SR.FPS_BASE = 24; // animation data is authored in frames at 24 fps
 
 // ---------------------------------------------------------------- math ------
@@ -218,6 +218,190 @@ SR.TRACKS = [
 ];
 
 
+// ------------------------------------------------------- animation ops ------
+// All operate on plain anim objects {n, len, loop, keys:[[frame, pose]], mouth}
+// and return new ones, so mixes can be applied, previewed and saved.
+SR.POSE_NUM = ["b", "s", "h", "x", "lift", "t", "m", "o", "br", "e"];
+SR.POSE_ARR = ["a", "l", "f", "sq"];
+
+// linear blend of two poses (w = 0 -> a, 1 -> b)
+SR.lerpPose = function (a, b, w) {
+    var p = SR.norm(a), q = SR.norm(b), r = SR.clone(p), i, j, k;
+    for (i = 0; i < SR.POSE_NUM.length; i++) { k = SR.POSE_NUM[i]; r[k] = p[k] + (q[k] - p[k]) * w; }
+    for (i = 0; i < SR.POSE_ARR.length; i++) {
+        k = SR.POSE_ARR[i];
+        for (j = 0; j < p[k].length; j++) { r[k][j] = p[k][j] + (q[k][j] - p[k][j]) * w; }
+    }
+    if (w >= 0.5) { r.v = q.v; r.fe = q.fe; r.ng = q.ng; }
+    var ha = a.hg || null, hb = b.hg || null;
+    if (ha || hb) { r.hg = (w < 0.5 ? (ha || hb) : (hb || ha)).slice(0); }
+    return r;
+};
+
+// pose of an animation at frame f (linear between authored keys; loops wrap)
+SR.samplePose = function (an, f) {
+    var k = an.keys, i;
+    if (an.loop && an.len > 0) { f = f - Math.floor(f / an.len) * an.len; }
+    if (f <= k[0][0]) { return SR.norm(k[0][1]); }
+    if (f >= k[k.length - 1][0]) { return SR.norm(k[k.length - 1][1]); }
+    for (i = 0; i < k.length - 1; i++) {
+        if (f >= k[i][0] && f <= k[i + 1][0]) {
+            var span = k[i + 1][0] - k[i][0];
+            return SR.lerpPose(k[i][1], k[i + 1][1], span > 0 ? (f - k[i][0]) / span : 0);
+        }
+    }
+    return SR.norm(k[k.length - 1][1]);
+};
+SR.sampleMouth = function (an, f) {
+    if (!an.mouth || !an.mouth.length) { return null; }
+    var m = an.mouth, i;
+    if (an.loop && an.len > 0) { f = f - Math.floor(f / an.len) * an.len; }
+    if (f <= m[0][0]) { return m[0][1]; }
+    for (i = 0; i < m.length - 1; i++) {
+        if (f >= m[i][0] && f <= m[i + 1][0]) { return m[i][1] + (m[i + 1][1] - m[i][1]) * (f - m[i][0]) / Math.max(0.0001, m[i + 1][0] - m[i][0]); }
+    }
+    return m[m.length - 1][1];
+};
+
+// sorted unique frames in [0, len]
+function srFrames(list, len) {
+    var out = [], seen = {}, i, f;
+    for (i = 0; i < list.length; i++) {
+        f = Math.round(list[i] * 100) / 100;
+        if (f >= 0 && f <= len && !seen[f]) { seen[f] = true; out.push(f); }
+    }
+    out.sort(function (a, b) { return a - b; });
+    return out;
+}
+function srKeyFrames(an, len, scale) {
+    var r = [], i, rep, period = an.len * (scale || 1);
+    for (rep = 0; rep * period <= len + 0.001 && period > 0; rep++) {
+        for (i = 0; i < an.keys.length; i++) { r.push(rep * period + an.keys[i][0] * (scale || 1)); }
+        if (!an.loop) { break; }
+    }
+    return r;
+}
+
+// Body-part masks for layering
+SR.PARTS = {
+    "Upper Body": { s: 1, h: 1, a: [0, 1, 2, 3], face: 1 },
+    "Arms": { a: [0, 1, 2, 3] },
+    "Right Arm": { a: [0, 1] },
+    "Left Arm": { a: [2, 3] },
+    "Head & Face": { h: 1, face: 1 },
+    "Face Only": { face: 1 },
+    "Legs": { l: [0, 1, 2, 3], f: [0, 1] },
+    "Lower Body": { l: [0, 1, 2, 3], f: [0, 1], b: 1, x: 1, lift: 1, sq: 1 }
+};
+SR.PART_NAMES = ["Upper Body", "Arms", "Right Arm", "Left Arm", "Head & Face", "Face Only", "Legs", "Lower Body"];
+
+function srApplyPart(base, over, part, w) {
+    var r = SR.clone(base), i, k, j;
+    var mix = function (a, b) { return a + (b - a) * w; };
+    var simple = ["s", "h", "b", "x", "lift"];
+    for (i = 0; i < simple.length; i++) { k = simple[i]; if (part[k]) { r[k] = mix(base[k], over[k]); } }
+    if (part.face) { r.t = mix(base.t, over.t); r.m = mix(base.m, over.m); r.o = mix(base.o, over.o); r.br = mix(base.br, over.br); r.e = mix(base.e, over.e); }
+    if (part.sq) { r.sq = [mix(base.sq[0], over.sq[0]), mix(base.sq[1], over.sq[1])]; }
+    var arrs = ["a", "l", "f"];
+    for (i = 0; i < arrs.length; i++) {
+        k = arrs[i];
+        if (part[k]) { for (j = 0; j < part[k].length; j++) { r[k][part[k][j]] = mix(base[k][part[k][j]], over[k][part[k][j]]); } }
+    }
+    if (part.a && over.hg) { r.hg = r.hg || [0, 0]; if (part.a[0] === 0) { r.hg[0] = over.hg[0]; } if (part.a[part.a.length - 1] === 3) { r.hg[1] = over.hg[1]; } }
+    return r;
+}
+
+// Layer `over` onto `base` for a body part (over loops on its own period).
+SR.layerAnims = function (base, over, partName, weight) {
+    var part = SR.PARTS[partName] || SR.PARTS.Arms, w = (weight === undefined) ? 1 : weight;
+    var len = base.len;
+    var fr = srFrames(srKeyFrames(base, len).concat(srKeyFrames(over, len)), len), keys = [], i;
+    for (i = 0; i < fr.length; i++) {
+        keys.push([fr[i], srApplyPart(SR.samplePose(base, fr[i]), SR.samplePose(over, fr[i]), part, w)]);
+    }
+    var mouth = null;
+    if ((part.face) && over.mouth) { mouth = srResampleMouth(over, len); } else if (base.mouth) { mouth = SR.clone(base.mouth); }
+    return { n: base.n + " + " + over.n + " (" + partName + ")", len: len, loop: base.loop, keys: keys, mouth: mouth, travel: base.travel ? SR.clone(base.travel) : undefined };
+};
+function srResampleMouth(an, len) {
+    var out = [], f;
+    for (f = 0; f <= len; f += 3) { out.push([f, SR.sampleMouth(an, f)]); }
+    return out;
+}
+
+// Crossfade-mix two animations; b is time-scaled to a's length so cycles stay in sync.
+SR.mixAnims = function (a, b, w) {
+    var len = a.len, sc = len / b.len;
+    var fr = srFrames(srKeyFrames(a, len).concat(srKeyFrames(b, len, sc)), len), keys = [], i;
+    for (i = 0; i < fr.length; i++) { keys.push([fr[i], SR.lerpPose(SR.samplePose(a, fr[i]), SR.samplePose(b, fr[i] / sc), w)]); }
+    var mouth = (w < 0.5 ? a : b).mouth ? srResampleMouth(w < 0.5 ? a : { len: len, loop: true, mouth: b.mouth, keys: b.keys }, len) : null;
+    var tr = a.travel || b.travel;
+    if (tr) { tr = SR.clone(tr); tr.factor = ((a.travel && a.travel.factor) || 1) * (1 - w) + ((b.travel && b.travel.factor) || 1) * w; }
+    return { n: a.n + " / " + b.n + " " + Math.round(w * 100) + "%", len: len, loop: a.loop && b.loop, keys: keys, mouth: mouth, travel: tr };
+};
+
+// Modifiers relative to the animation's average pose.
+// mods: {energy %, lean deg, stride %, armSwing %, tilt deg, mood +/-, bounce %}
+SR.modifyAnim = function (an, mods) {
+    mods = mods || {};
+    var en = (mods.energy === undefined ? 100 : mods.energy) / 100;
+    var st = (mods.stride === undefined ? 100 : mods.stride) / 100;
+    var sw = (mods.armSwing === undefined ? 100 : mods.armSwing) / 100;
+    var bo = (mods.bounce === undefined ? 100 : mods.bounce) / 100;
+    var n = an.keys.length, avg = SR.norm(an.keys[0][1]), i, j, k, p;
+    // average pose
+    var acc = SR.norm(an.keys[0][1]);
+    for (i = 1; i < n; i++) { acc = SR.lerpPose(acc, an.keys[i][1], 1 / (i + 1)); }
+    avg = acc;
+    var keys = [];
+    for (i = 0; i < n; i++) {
+        p = SR.norm(an.keys[i][1]);
+        var q = SR.clone(p);
+        for (j = 0; j < SR.POSE_NUM.length; j++) {
+            k = SR.POSE_NUM[j];
+            if (k === "t" || k === "m" || k === "o" || k === "br" || k === "e") { continue; }
+            q[k] = avg[k] + (p[k] - avg[k]) * en;
+        }
+        for (j = 0; j < 4; j++) {
+            q.a[j] = avg.a[j] + (p.a[j] - avg.a[j]) * en * (j % 2 === 0 ? sw : 1);
+            q.l[j] = avg.l[j] + (p.l[j] - avg.l[j]) * en * (j % 2 === 0 ? st : 1);
+        }
+        q.lift = avg.lift + (p.lift - avg.lift) * en * bo;
+        q.sq = [100 + (p.sq[0] - 100) * en * bo, 100 + (p.sq[1] - 100) * en * bo];
+        q.s += mods.lean || 0;
+        q.h += mods.tilt || 0;
+        q.m = Math.max(-100, Math.min(100, q.m + (mods.mood || 0)));
+        if (p.hg) { q.hg = p.hg.slice(0); }
+        keys.push([an.keys[i][0], q]);
+    }
+    var r = SR.clone(an);
+    r.keys = keys;
+    if (r.travel) { r.travel.factor = (r.travel.factor || 1) * (en * st > 0 ? en * st : 0.01); }
+    return r;
+};
+
+// Sorted flat list of every animation (+ custom list)
+SR.allAnims = function (custom) {
+    var out = [], i, j;
+    for (i = 0; i < SR.ANIM_CATS.length; i++) { for (j = 0; j < SR.ANIM_CATS[i].anims.length; j++) { out.push(SR.ANIM_CATS[i].anims[j]); } }
+    if (custom) { for (i = 0; i < custom.length; i++) { out.push(custom[i]); } }
+    return out;
+};
+
+// Transition curves (mirrors the expression code in rig.js; used for tests/preview)
+SR.TRANSITIONS = ["Keyframes (AE easing)", "Smooth", "Snappy", "Overshoot", "Bouncy", "Elastic", "Anticipate", "Anticipate + Overshoot"];
+SR.EASE_SRC = 'function ez(u,st,s,f){\n' +
+    'if(u<=0){return 0;}if(u>=1){return 1;}\n' +
+    'if(st==1){return 0.5-0.5*Math.cos(Math.PI*u);}\n' +
+    'if(st==2){var p=2+7*s;return u<0.5?0.5*Math.pow(2*u,p):1-0.5*Math.pow(2-2*u,p);}\n' +
+    'if(st==3){var cb=0.5+3*s,x=u-1;return 1+(cb+1)*x*x*x+cb*x*x;}\n' +
+    'if(st==4){var n=7.5625,d=2.75,y=u,b;if(y<1/d){b=n*y*y;}else if(y<2/d){y-=1.5/d;b=n*y*y+0.75;}else if(y<2.5/d){y-=2.25/d;b=n*y*y+0.9375;}else{y-=2.625/d;b=n*y*y+0.984375;}var q=1-(1-u)*(1-u);var k=0.3+0.7*s;return q+(b-q)*k;}\n' +
+    'if(st==5){var dm=2.5+6*(1-s),fq=Math.max(0.5,f);var am=0.2+0.8*s;var e=1-Math.exp(-dm*u)*((1-am)+am*Math.cos(2*Math.PI*fq*u));var w=u<0.85?0:(u-0.85)/0.15;w=w*w*(3-2*w);return e*(1-w)+w;}\n' +
+    'if(st==6){var ca=0.5+3*s;return (ca+1)*u*u*u-ca*u*u;}\n' +
+    'if(st==7){var c2=(0.5+3*s)*1.525;return u<0.5?(Math.pow(2*u,2)*((c2+1)*2*u-c2))/2:(Math.pow(2*u-2,2)*((c2+1)*(2*u-2)+c2)+2)/2;}\n' +
+    'return u;}\n';
+SR.ease = (function () { var ez; eval(SR.EASE_SRC); return ez; })();
+
 // ---- rig.js ----
 // ============================================================================
 // StickRig rig spec: pure description of every layer, parent, transform,
@@ -315,7 +499,9 @@ SR.spec = function (N, P, look) {
     var LOOKVARS = 'var hose=c.effect("Rubber Hose")(1)/100,dense=Math.round(c.effect("Line Detail")(1)),wob=c.effect("Wobble")(1)*sc,wf=Math.max(0.1,c.effect("Wobble Waves")(1));\n' +
         'var arc=c.effect("Body Arc")(1)/100;\n';
 
-    function wrap(ref, level) {
+    // FK value with loop-cycle wrap, overlap delay, posterize time and the
+    // transition engine (styled easing between keys, per body-part group).
+    function wrap(ref, level, grp) {
         return 'var fps=' + ref + '.effect("Posterize FPS")(1);\n' +
             'var lp=' + ref + '.effect("Loop Cycle")(1)==1;\n' +
             'var tt=time-' + ref + '.effect("Overlap")(1)*thisComp.frameDuration*' + level + ';\n' +
@@ -325,11 +511,26 @@ SR.spec = function (N, P, look) {
             ' if(lp&&numKeys>1){var k1=key(1).time,kn=key(numKeys).time,du=kn-k1;\n' +
             '  if(du>0){if(tt>kn){tt=k1+((tt-k1)%du);}else if(tt<k1){tt=kn-((k1-tt)%du);}}}\n' +
             ' fk=valueAtTime(tt);\n' +
+            (grp ? TRANS(ref, grp) : '') +
             '}\n';
     }
-    function fkExpr(level, tail) { return HDR + wrap("c", level) + (tail || 'fk;'); }
-    function ikExpr(lim, isUpper, level) {
-        return HDR + wrap("c", level) +
+    function TRANS(ref, grp) {
+        return ' var tst=Math.round(' + ref + '.effect("Transition Style")(1)),tgp=' + ref + '.effect("Trans ' + grp + ' %")(1)/100;\n' +
+            ' if(tst>=1&&tgp>0&&numKeys>1&&tt>key(1).time&&tt<key(numKeys).time){\n' +
+            '  var nk=nearestKey(tt),ki=nk.index;if(nk.time>tt){ki--;}\n' +
+            '  if(ki>=1&&ki<numKeys){\n' +
+            '  var ka=key(ki),kb=key(ki+1),uu=(tt-ka.time)/Math.max(0.0001,kb.time-ka.time);\n' +
+            '  var tsg=Math.max(0,Math.min(1,' + ref + '.effect("Transition Strength")(1)/100*tgp));\n' +
+            '  ' + SR.EASE_SRC.replace(/\n/g, '\n  ') +
+            '  var ee=ez(uu,tst,tsg,' + ref + '.effect("Transition Bounces")(1));\n' +
+            '  var va=ka.value,vb=kb.value;\n' +
+            '  if(typeof va=="number"){fk=va+(vb-va)*ee;}else{fk=[];for(var q=0;q<va.length;q++){fk.push(va[q]+(vb[q]-va[q])*ee);}}\n' +
+            '  }\n' +
+            ' }\n';
+    }
+    function fkExpr(level, tail, grp) { return HDR + wrap("c", level, grp) + (tail ? tail : 'fk;'); }
+    function ikExpr(lim, isUpper, level, grp) {
+        return HDR + wrap("c", level, grp) +
             'var w=c.effect("' + lim.w + '")(1)/100;\n' +
             'if(w>0){\n' +
             'var U=' + lref(lim.u) + ',O=' + lref(lim.lo) + ',E=' + lref(lim.e) + ',G=' + lref(lim.g) + ';\n' +
@@ -346,7 +547,7 @@ SR.spec = function (N, P, look) {
             'fk+(ik-fk)*w;\n}else{fk;}';
     }
     function footExpr(lim) {
-        return HDR + wrap("c", 0) +
+        return HDR + wrap("c", 0, "Legs") +
             'var w=c.effect("' + lim.w + '")(1)/100;\n' +
             'if(w>0){\nvar G=' + lref(lim.g) + ';\n' +
             'function ang(L,v){var q=sub(c.fromComp(L.toComp(v)),c.fromComp(L.toComp([0,0])));return radiansToDegrees(Math.atan2(q[1],q[0]));}\n' +
@@ -377,21 +578,21 @@ SR.spec = function (N, P, look) {
     }
 
     var L = SR.LIMBS;
-    bone("Hips", "CTRL", [0, -(P.ul + P.ll)], { position: fkExpr(0), rotation: fkExpr(0), scale: fkExpr(0) }, { square: true, k: 1.1, child: [0, -P.spine] });
-    bone("Spine", "Hips", [0, 0], { rotation: fkExpr(0, 'fk+c.effect("Hunch")(1);') }, { k: 0.7, child: [0, -P.spine] });
+    bone("Hips", "CTRL", [0, -(P.ul + P.ll)], { position: fkExpr(0, 0, "Body"), rotation: fkExpr(0, 0, "Body"), scale: fkExpr(0, 0, "Body") }, { square: true, k: 1.1, child: [0, -P.spine] });
+    bone("Spine", "Hips", [0, 0], { rotation: fkExpr(0, 'fk+c.effect("Hunch")(1);', "Body") }, { k: 0.7, child: [0, -P.spine] });
     bone("Chest", "Spine", [0, -P.spine], {}, null);
-    bone("Neck", "Chest", [0, 0], { rotation: fkExpr(1) }, { k: 0.85, child: [0, -P.neck] });
-    bone("Arm R1", "Chest", [0, 0], { rotation: ikExpr(L.armR, true, 1) }, { side: "R", k: 0.6, child: [0, P.ua] });
-    bone("Arm R2", "Arm R1", [0, P.ua], { rotation: ikExpr(L.armR, false, 2) }, { side: "R", k: 0.6, child: [0, P.la] });
+    bone("Neck", "Chest", [0, 0], { rotation: fkExpr(1, 0, "Head") }, { k: 0.85, child: [0, -P.neck] });
+    bone("Arm R1", "Chest", [0, 0], { rotation: ikExpr(L.armR, true, 1, "Arms") }, { side: "R", k: 0.6, child: [0, P.ua] });
+    bone("Arm R2", "Arm R1", [0, P.ua], { rotation: ikExpr(L.armR, false, 2, "Arms") }, { side: "R", k: 0.6, child: [0, P.la] });
     bone("Hand R", "Arm R2", [0, P.la], {}, null);
-    bone("Arm L1", "Chest", [0, 0], { rotation: ikExpr(L.armL, true, 1) }, { side: "L", k: 0.5, child: [0, P.ua] });
-    bone("Arm L2", "Arm L1", [0, P.ua], { rotation: ikExpr(L.armL, false, 2) }, { side: "L", k: 0.6, child: [0, P.la] });
+    bone("Arm L1", "Chest", [0, 0], { rotation: ikExpr(L.armL, true, 1, "Arms") }, { side: "L", k: 0.5, child: [0, P.ua] });
+    bone("Arm L2", "Arm L1", [0, P.ua], { rotation: ikExpr(L.armL, false, 2, "Arms") }, { side: "L", k: 0.6, child: [0, P.la] });
     bone("Hand L", "Arm L2", [0, P.la], {}, null);
-    bone("Leg R1", "Hips", [0, 0], { rotation: ikExpr(L.legR, true, 0) }, { side: "R", k: 0.5, child: [0, P.ul] });
-    bone("Leg R2", "Leg R1", [0, P.ul], { rotation: ikExpr(L.legR, false, 0) }, { side: "R", k: 0.6, child: [0, P.ll] });
+    bone("Leg R1", "Hips", [0, 0], { rotation: ikExpr(L.legR, true, 0, "Legs") }, { side: "R", k: 0.5, child: [0, P.ul] });
+    bone("Leg R2", "Leg R1", [0, P.ul], { rotation: ikExpr(L.legR, false, 0, "Legs") }, { side: "R", k: 0.6, child: [0, P.ll] });
     bone("Foot R", "Leg R2", [0, P.ll], { rotation: footExpr(L.legR) }, { side: "R", k: 0.45, child: [P.foot, 0] });
-    bone("Leg L1", "Hips", [0, 0], { rotation: ikExpr(L.legL, true, 0) }, { side: "L", k: 0.4, child: [0, P.ul] });
-    bone("Leg L2", "Leg L1", [0, P.ul], { rotation: ikExpr(L.legL, false, 0) }, { side: "L", k: 0.6, child: [0, P.ll] });
+    bone("Leg L1", "Hips", [0, 0], { rotation: ikExpr(L.legL, true, 0, "Legs") }, { side: "L", k: 0.4, child: [0, P.ul] });
+    bone("Leg L2", "Leg L1", [0, P.ul], { rotation: ikExpr(L.legL, false, 0, "Legs") }, { side: "L", k: 0.6, child: [0, P.ll] });
     bone("Foot L", "Leg L2", [0, P.ll], { rotation: footExpr(L.legL) }, { side: "L", k: 0.45, child: [P.foot, 0] });
 
     // ---- art
@@ -670,6 +871,14 @@ SR.spec = function (N, P, look) {
         { type: "checkbox", name: "Face Left", val: look.faceLeft ? 1 : 0 },
         { type: "checkbox", name: "Loop Cycle", val: 0 },
         { type: "slider", name: "Travel Speed", val: 0 },
+        { type: "checkbox", name: "Path Follow", val: 0 },
+        { type: "layer", name: "Path Layer" },
+        { type: "slider", name: "Path Progress", val: 0 },
+        { type: "slider", name: "Path Distance", val: 0 },
+        { type: "slider", name: "Path Offset", val: 0 },
+        { type: "checkbox", name: "Path Loop", val: 0 },
+        { type: "checkbox", name: "Path Auto Face", val: 1 },
+        { type: "slider", name: "Path Tilt", val: 0 },
         // controls display
         { type: "slider", name: "Control Size", val: 26 },
         { type: "slider", name: "Control Opacity", val: 100 },
@@ -740,18 +949,46 @@ SR.spec = function (N, P, look) {
         { type: "checkbox", name: "IK Flip Leg R", val: 0 },
         { type: "checkbox", name: "IK Flip Leg L", val: 0 },
         // motion style
+        { type: "slider", name: "Transition Style", val: 0 },
+        { type: "slider", name: "Transition Strength", val: 50 },
+        { type: "slider", name: "Transition Bounces", val: 2 },
+        { type: "slider", name: "Trans Body %", val: 100 },
+        { type: "slider", name: "Trans Arms %", val: 100 },
+        { type: "slider", name: "Trans Legs %", val: 100 },
+        { type: "slider", name: "Trans Head %", val: 100 },
         { type: "slider", name: "Overlap", val: 0 },
         { type: "slider", name: "Posterize FPS", val: 0 }
     ];
+    // travel distance (integrates keyed Travel Speed) + optional path follow
+    var TRAVEL = 'var fps=effect("Posterize FPS")(1);var tt=time;if(fps>0){tt=Math.floor(tt*fps+0.0001)/fps;}\n' +
+        'var S=effect("Travel Speed")(1);var d=0;\n' +
+        'if(S.numKeys>0){var st=thisComp.frameDuration*2;for(var x=0;x<tt;x+=st){d+=S.valueAtTime(x)*st;}}else{d=S.value*tt;}\n';
+    var PATHFN = 'function pathAt(){\n' +
+        'if(effect("Path Follow")(1)!=1){return null;}\n' +
+        'var PL=null;try{PL=effect("Path Layer")(1);}catch(e0){PL=null;}\n' +
+        'if(!PL){return null;}\n' +
+        'var pth=null;try{pth=PL.mask(1).maskPath;}catch(e1){pth=null;}\n' +
+        'if(!pth){try{pth=PL.content(1).content(1).path;}catch(e2){pth=null;}}\n' +
+        'if(!pth){return null;}\n' +
+        'var N=48,len=0,pp=PL.toComp(pth.pointOnPath(0)),i,q;\n' +
+        'for(i=1;i<=N;i++){q=PL.toComp(pth.pointOnPath(i/N));len+=length(sub(q,pp));pp=q;}\n' +
+        'var s=effect("Path Progress")(1)/100*len+effect("Path Distance")(1)+d;\n' +
+        'var u=len>0?s/len:0;\n' +
+        'if(effect("Path Loop")(1)==1){u=u-Math.floor(u);}else{u=Math.max(0,Math.min(1,u));}\n' +
+        'var P0=pth.pointOnPath(u),T0=pth.tangentOnPath(u);\n' +
+        'var cp=PL.toComp(P0),ct=sub(PL.toComp(add(P0,T0)),cp);\n' +
+        'return {p:cp,t:ct};}\n';
     layers.push({
         name: nm("CTRL"), kind: "shape", guide: true, label: 1, ctrl: true, effects: effects,
         exprs: {
-            position: 'var fps=effect("Posterize FPS")(1);var tt=time;if(fps>0){tt=Math.floor(tt*fps+0.0001)/fps;}\n' +
-                'var S=effect("Travel Speed")(1);var dir=(effect("Face Left")(1)==1)?-1:1;var d=0;\n' +
-                'if(S.numKeys>0){var st=thisComp.frameDuration*2;for(var x=0;x<tt;x+=st){d+=S.valueAtTime(x)*st;}}else{d=S.value*tt;}\n' +
-                'add(value,[d*dir,0]);',
-            scale: 'var f=(effect("Face Left")(1)==1)?-1:1;var st=effect("Squash Stretch")(1)/100;var sy=Math.max(0.2,1+st*0.5),sx=1/Math.sqrt(sy);\n' +
-                '[Math.abs(value[0])*f*sx,value[1]*sy];'
+            position: TRAVEL + PATHFN + 'var dir=(effect("Face Left")(1)==1)?-1:1;var pa=pathAt();\n' +
+                'if(pa){add(pa.p,[0,-effect("Path Offset")(1)]);}else{add(value,[d*dir,0]);}',
+            scale: TRAVEL + PATHFN + 'var f=(effect("Face Left")(1)==1)?-1:1;var pa=pathAt();\n' +
+                'if(pa&&effect("Path Auto Face")(1)==1&&Math.abs(pa.t[0])>0.0001){f=f*(pa.t[0]<0?-1:1);}\n' +
+                'var stv=effect("Squash Stretch")(1)/100;var sy=Math.max(0.2,1+stv*0.5),sx=1/Math.sqrt(sy);\n' +
+                '[Math.abs(value[0])*f*sx,value[1]*sy];',
+            rotation: TRAVEL + PATHFN + 'var pa=pathAt();var tl=effect("Path Tilt")(1)/100;\n' +
+                'if(pa&&tl!=0){var v=pa.t;if(v[0]<0){v=[-v[0],-v[1]];}value+radiansToDegrees(Math.atan2(v[1],v[0]))*tl;}else{value;}'
         },
         groups: [{ name: "Ground", opacity: 'effect("Control Opacity")(1)', items: [
             { t: "ellipse", size: 'var s=effect("Control Size")(1);[s*5.8,s*1.15]', pos: [0, 0] },
@@ -1275,7 +1512,7 @@ SR.AE = {};
             root(layer).property(g.name).property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity").expression = g.opacity;
         }
     }
-    var FX_TYPES = { slider: "ADBE Slider Control", checkbox: "ADBE Checkbox Control", color: "ADBE Color Control" };
+    var FX_TYPES = { slider: "ADBE Slider Control", checkbox: "ADBE Checkbox Control", color: "ADBE Color Control", layer: "ADBE Layer Control" };
 
     A.buildSpec = function (comp, spec) {
         var map = {}, i, s, ly, j, e, fxp;
@@ -1594,6 +1831,14 @@ SR.AE = {};
             var pxPerSec = stride * sc / dur;
             if (loopMode) {
                 spd.setValue(pxPerSec);
+            } else if (ch.fx("Path Follow") && ch.fx("Path Follow").value === 1) {
+                // along the path: key the distance travelled instead of the position
+                var pd = ch.fx("Path Distance");
+                var d0 = pd.valueAtTime(t0 + trans, true);
+                pd.setValueAtTime(t0 + trans, d0);
+                pd.setValueAtTime(tEnd, d0 + pxPerSec * dur * reps);
+                A.styleKey(pd, pd.nearestKeyIndex(t0 + trans), "linear");
+                A.styleKey(pd, pd.nearestKeyIndex(tEnd), "linear");
             } else {
                 var pos = ch.ctrl.transform.position;
                 var p0 = pos.valueAtTime(t0 + trans, true);
@@ -1791,6 +2036,102 @@ SR.AE = {};
         list.push(pose);
         A.saveCustomList(list);
         return true;
+    };
+
+    // ------------------------------------------------- custom animations -----
+    function dataFile(name) {
+        var f = new Folder(Folder.userData.fsName + "/StickRig");
+        if (!f.exists) { f.create(); }
+        return new File(f.fsName + "/" + name);
+    }
+    function readList(file) {
+        if (!file.exists) { return []; }
+        file.encoding = "UTF-8"; file.open("r"); var s = file.read(); file.close();
+        try { var r = eval(s); return (r instanceof Array) ? r : []; } catch (e) { return []; }
+    }
+    function writeData(file, data) { file.encoding = "UTF-8"; file.open("w"); file.write(data.toSource()); file.close(); }
+    A.loadCustomAnims = function () { return readList(dataFile("custom_anims.txt")); };
+    A.saveCustomAnims = function (list) { writeData(dataFile("custom_anims.txt"), list); };
+    A.addCustomAnim = function (an) {
+        var list = A.loadCustomAnims();
+        an = SR.clone(an); an.cat = "Custom"; an.custom = true;
+        list.push(an); A.saveCustomAnims(list);
+        return an;
+    };
+
+    // Record the active character's keyed motion between t0 and t1 into an animation.
+    A.recordAnim = function (name, t0, t1, loop) {
+        var ch = A.getChar(); if (!ch) { return null; }
+        if (t1 <= t0) { alert("StickRig: the time range is empty."); return null; }
+        var times = [t0, t1], seen = {}, i, k, prop;
+        for (i = 0; i < SR.TRACKS.length; i++) {
+            prop = A.trackProp(ch, SR.TRACKS[i]);
+            for (k = 1; k <= prop.numKeys; k++) { var kt = prop.keyTime(k); if (kt > t0 && kt < t1) { times.push(kt); } }
+        }
+        if (times.length <= 2) { for (var tt = t0; tt < t1; tt += ch.comp.frameDuration * 2) { times.push(tt); } }
+        var uniq = [];
+        for (i = 0; i < times.length; i++) { var key = Math.round(times[i] * 1000); if (!seen[key]) { seen[key] = true; uniq.push(times[i]); } }
+        uniq.sort(function (a, b) { return a - b; });
+        var co = A.charOpt(ch), keys = [];
+        for (i = 0; i < uniq.length; i++) {
+            var pose = SR.rawToPose(A.readRaw(ch, uniq[i]), ch.P, co);
+            keys.push([Math.round((uniq[i] - t0) * SR.FPS_BASE * 100) / 100, pose]);
+        }
+        var len = keys[keys.length - 1][0];
+        if (loop) { keys[keys.length - 1] = [len, SR.clone(keys[0][1])]; }
+        return { n: name, len: len, loop: !!loop, keys: keys };
+    };
+
+    // Sequencer: clips [{anim, repeats, speed}] inserted back to back with blends.
+    A.buildSequence = function (clips, opts) {
+        var ch = A.getChar(); if (!ch) { return; }
+        opts = opts || {};
+        for (var i = 0; i < clips.length; i++) {
+            A.applyAnim(clips[i].anim, {
+                mode: "insert", repeats: clips[i].repeats || 1, speed: clips[i].speed || 100,
+                transition: (i === 0 && !opts.blendFirst) ? 0 : (opts.blend || 6),
+                style: opts.style || "smooth", travel: opts.travel !== false, withFace: opts.withFace !== false
+            });
+        }
+    };
+
+    // Packs: share custom poses + animations between projects / channels
+    A.exportPack = function () {
+        var f = File.saveDialog("Export StickRig pack", "StickRig pack:*.txt");
+        if (!f) { return; }
+        writeData(f, { stickrig: SR.VERSION, poses: A.loadCustom(), anims: A.loadCustomAnims() });
+        alert("StickRig: exported " + A.loadCustom().length + " poses and " + A.loadCustomAnims().length + " animations.");
+    };
+    A.importPack = function () {
+        var f = File.openDialog("Import StickRig pack", "StickRig pack:*.txt");
+        if (!f) { return; }
+        f.encoding = "UTF-8"; f.open("r"); var s = f.read(); f.close();
+        var d; try { d = eval(s); } catch (e) { alert("StickRig: not a StickRig pack."); return; }
+        if (!d || !d.stickrig) { alert("StickRig: not a StickRig pack."); return; }
+        var p = A.loadCustom(), a = A.loadCustomAnims(), i;
+        for (i = 0; i < (d.poses || []).length; i++) { p.push(d.poses[i]); }
+        for (i = 0; i < (d.anims || []).length; i++) { a.push(d.anims[i]); }
+        A.saveCustomList(p); A.saveCustomAnims(a);
+        alert("StickRig: imported " + (d.poses || []).length + " poses and " + (d.anims || []).length + " animations.");
+    };
+
+    // -------------------------------------------------------- path follow -----
+    A.setPathFromSelection = function () {
+        var comp = A.comp(); if (!comp) { return; }
+        var ch = A.getChar(); if (!ch) { return; }
+        var sel = comp.selectedLayers, pl = null, i;
+        for (i = 0; i < sel.length; i++) { if (sel[i].name.indexOf(" | ") < 0) { pl = sel[i]; } }
+        if (!pl) { alert("StickRig: select a shape layer (path) or a layer with a mask to walk along."); return; }
+        app.beginUndoGroup("StickRig: Follow Path");
+        ch.fx("Path Layer").setValue(pl.index);
+        ch.fx("Path Follow").setValue(1);
+        app.endUndoGroup();
+    };
+    A.clearPath = function () {
+        var ch = A.getChar(); if (!ch) { return; }
+        app.beginUndoGroup("StickRig: Stop Path");
+        ch.fx("Path Follow").setValue(0);
+        app.endUndoGroup();
     };
 
     // ---------------------------------------------------------- props -----
@@ -2105,14 +2446,17 @@ SR.AE = {};
     tA.alignChildren = ["fill", "top"]; tA.spacing = 6; tA.margins = 10;
     var animCats = [];
     for (var ai = 0; ai < SR.ANIM_CATS.length; ai++) { animCats.push(SR.ANIM_CATS[ai].name); }
+    animCats.push("Custom (Saved)");
     var aCat = dd(row(tA, "Category"), animCats, 0);
     var aList = tA.add("listbox", undefined, []);
     aList.preferredSize.height = 190;
+    var aCurrent = [];
     function fillAnims() {
         aList.removeAll();
-        var an = SR.ANIM_CATS[aCat.selection.index].anims;
-        for (var j = 0; j < an.length; j++) { aList.add("item", an[j].n + (an[j].loop ? "   (loop)" : "")); }
-        aList.selection = 0;
+        var i = aCat.selection.index;
+        aCurrent = (i < SR.ANIM_CATS.length) ? SR.ANIM_CATS[i].anims : A.loadCustomAnims();
+        for (var j = 0; j < aCurrent.length; j++) { aList.add("item", aCurrent[j].n + (aCurrent[j].loop ? "   (loop)" : "")); }
+        if (aCurrent.length) { aList.selection = 0; }
     }
     aCat.onChange = fillAnims;
     var rMode = row(tA, "Mode");
@@ -2130,19 +2474,131 @@ SR.AE = {};
     var aFaceC = rChk.add("checkbox", undefined, "Animate face"); aFaceC.value = true;
     var ASTY = ["smooth", "snappy", "linear", "hold"], FEEL = [0, 12, 8, 6];
     var bAnim = tA.add("button", undefined, "Apply Animation");
-    function applySelAnim() {
-        if (!aList.selection) { return; }
-        var an = SR.ANIM_CATS[aCat.selection.index].anims[aList.selection.index];
-        A.applyAnim(an, {
+    function animOpts() {
+        return {
             mode: aLoop.value ? "loop" : "insert", speed: num(aSpeed, 100), repeats: num(aRep, 1),
             transition: num(aTr, 0), style: ASTY[aStyle.selection.index], travel: aTravel.value, withFace: aFaceC.value
-        });
+        };
+    }
+    function applyAnimObj(an) {
+        A.applyAnim(an, animOpts());
         A.setFx("Posterize FPS", FEEL[aFeel.selection.index]);
+    }
+    function applySelAnim() {
+        if (!aList.selection) { return; }
+        applyAnimObj(aCurrent[aList.selection.index]);
     }
     bAnim.onClick = safe(applySelAnim);
     aList.onDoubleClick = safe(applySelAnim);
-    var bClear = tA.add("button", undefined, "Clear All Animation (keep current pose)");
+    var rAB = row(tA);
+    var bClear = rAB.add("button", undefined, "Clear All Animation");
     bClear.onClick = safe(function () { A.clearAnim(); });
+    var bDelA = rAB.add("button", undefined, "Delete Custom");
+    bDelA.onClick = safe(function () {
+        if (aCat.selection.index !== animCats.length - 1 || !aList.selection) { alert("Select an animation in the Custom category."); return; }
+        var list = A.loadCustomAnims(); list.splice(aList.selection.index, 1); A.saveCustomAnims(list); fillAnims(); fillMixLists();
+    });
+
+    // ================================================================ MOTION
+    var tM = tabs.add("tab", undefined, "Motion");
+    tM.alignChildren = ["fill", "top"]; tM.spacing = 5; tM.margins = 10;
+    var trP = panel(tM, "Transitions between poses (live, keys untouched)");
+    fxDrop(trP, "Style", "Transition Style", SR.TRANSITIONS);
+    fxSlider(trP, "Strength", "Transition Strength", 0, 100, 50);
+    fxSlider(trP, "Bounces", "Transition Bounces", 0.5, 6, 2);
+    trP.add("statictext", undefined, "Amount per body part (0 = plain keyframes):");
+    fxSlider(trP, "Body %", "Trans Body %", 0, 150, 100);
+    fxSlider(trP, "Arms %", "Trans Arms %", 0, 150, 100);
+    fxSlider(trP, "Legs %", "Trans Legs %", 0, 150, 100);
+    fxSlider(trP, "Head %", "Trans Head %", 0, 150, 100);
+    fxSlider(trP, "Overlap (fr)", "Overlap", 0, 6, 0);
+    var pthP = panel(tM, "Follow a path");
+    pthP.add("statictext", undefined, "Select a shape layer or masked layer, then:");
+    var rPth = row(pthP);
+    rPth.add("button", undefined, "Follow Selected Path").onClick = safe(function () { A.setPathFromSelection(); refreshLook(); });
+    rPth.add("button", undefined, "Stop Following").onClick = safe(function () { A.clearPath(); refreshLook(); });
+    fxSlider(pthP, "Start %", "Path Progress", 0, 100, 0);
+    fxSlider(pthP, "Height Offset", "Path Offset", -200, 200, 0);
+    fxSlider(pthP, "Tilt to Slope %", "Path Tilt", 0, 100, 0);
+    var rPc = row(pthP);
+    fxCheck(rPc, "Auto face direction", "Path Auto Face");
+    fxCheck(rPc, "Loop path", "Path Loop");
+    pthP.add("statictext", undefined, "Then apply Walk/Run with 'Move forward' on: speed is stride-synced.");
+
+    // =================================================================== MIX
+    var tW = tabs.add("tab", undefined, "Mix");
+    tW.alignChildren = ["fill", "top"]; tW.spacing = 5; tW.margins = 10;
+    var mixAll = [];
+    var mxP = panel(tW, "Layer / blend two animations");
+    var mBase = dd(row(mxP, "Base", 60), [], 0);
+    var mOver = dd(row(mxP, "With", 60), [], 0);
+    var mMode = dd(row(mxP, "How", 60), ["Layer onto body part", "Blend both (crossfade)"], 0);
+    var mPart = dd(row(mxP, "Part", 60), SR.PART_NAMES, 1);
+    var rAmt = row(mxP, "Amount %", 60); var mAmt = rAmt.add("slider", undefined, 100, 0, 100); mAmt.preferredSize.width = 150;
+    var mAmtT = rAmt.add("statictext", undefined, "100"); mAmtT.characters = 4;
+    mAmt.onChanging = function () { mAmtT.text = String(Math.round(mAmt.value)); };
+    function fillMixLists() {
+        mixAll = SR.allAnims(A.loadCustomAnims());
+        var keepB = mBase.selection ? mBase.selection.index : 0, keepO = mOver.selection ? mOver.selection.index : 0;
+        mBase.removeAll(); mOver.removeAll();
+        mOver.add("item", "(none - just modify Base)");
+        for (var i = 0; i < mixAll.length; i++) { mBase.add("item", mixAll[i].n); mOver.add("item", mixAll[i].n); }
+        mBase.selection = Math.min(keepB, mixAll.length - 1); mOver.selection = Math.min(keepO, mixAll.length);
+    }
+    var modP = panel(tW, "Modifiers");
+    function modField(r, lbl, def) { r.add("statictext", undefined, lbl); var e = r.add("edittext", undefined, String(def)); e.characters = 4; return e; }
+    var rm1 = row(modP), rm2 = row(modP);
+    var mEnergy = modField(rm1, "Energy %", 100), mStride = modField(rm1, "Stride %", 100), mSwing = modField(rm1, "Arm Swing %", 100);
+    var mBounce = modField(rm2, "Bounce %", 100), mLean = modField(rm2, "Lean", 0), mTilt = modField(rm2, "Head Tilt", 0), mMood = modField(rm2, "Mood", 0);
+    function buildMix() {
+        var base = mixAll[mBase.selection.index], oi = mOver.selection.index, w = mAmt.value / 100, an;
+        if (oi === 0) { an = SR.clone(base); }
+        else if (mMode.selection.index === 0) { an = SR.layerAnims(base, mixAll[oi - 1], mPart.selection.text, w); }
+        else { an = SR.mixAnims(base, mixAll[oi - 1], w); }
+        var mods = { energy: num(mEnergy, 100), stride: num(mStride, 100), armSwing: num(mSwing, 100), bounce: num(mBounce, 100), lean: num(mLean, 0), tilt: num(mTilt, 0), mood: num(mMood, 0) };
+        return SR.modifyAnim(an, mods);
+    }
+    var rMx = row(tW);
+    rMx.add("button", undefined, "Apply Mix").onClick = safe(function () { applyAnimObj(buildMix()); });
+    rMx.add("button", undefined, "Save Mix as Animation...").onClick = safe(function () {
+        var an = buildMix(); var n = prompt("Name for the new animation:", an.n);
+        if (!n) { return; }
+        an.n = n; A.addCustomAnim(an); fillAnims(); fillMixLists();
+    });
+    tW.add("statictext", undefined, "Apply uses the Animate tab's mode, speed, easing and options.");
+
+    var sqP = panel(tW, "Sequencer");
+    var sqList = sqP.add("listbox", undefined, []); sqList.preferredSize.height = 90;
+    var seq = [];
+    function fillSeq() { sqList.removeAll(); for (var i = 0; i < seq.length; i++) { sqList.add("item", (i + 1) + ". " + seq[i].anim.n + "  x" + seq[i].repeats + "  @" + seq[i].speed + "%"); } }
+    var rs1 = row(sqP);
+    var sqRep = modField(rs1, "Repeats", 2), sqSpd = modField(rs1, "Speed %", 100), sqBl = modField(rs1, "Blend fr", 6);
+    var rs2 = row(sqP);
+    rs2.add("button", undefined, "Add Base").onClick = safe(function () { seq.push({ anim: mixAll[mBase.selection.index], repeats: num(sqRep, 1), speed: num(sqSpd, 100) }); fillSeq(); });
+    rs2.add("button", undefined, "Add Mix").onClick = safe(function () { seq.push({ anim: buildMix(), repeats: num(sqRep, 1), speed: num(sqSpd, 100) }); fillSeq(); });
+    rs2.add("button", undefined, "Remove").onClick = safe(function () { if (sqList.selection) { seq.splice(sqList.selection.index, 1); fillSeq(); } });
+    rs2.add("button", undefined, "Up").onClick = safe(function () {
+        var i = sqList.selection ? sqList.selection.index : -1;
+        if (i > 0) { var t = seq[i]; seq[i] = seq[i - 1]; seq[i - 1] = t; fillSeq(); sqList.selection = i - 1; }
+    });
+    rs2.add("button", undefined, "Clear").onClick = safe(function () { seq = []; fillSeq(); });
+    sqP.add("button", undefined, "Build Sequence at Playhead").onClick = safe(function () {
+        if (!seq.length) { alert("Add clips to the sequence first."); return; }
+        A.buildSequence(seq, { blend: num(sqBl, 6), style: ASTY[aStyle.selection.index], travel: aTravel.value, withFace: aFaceC.value });
+    });
+
+    var rcP = panel(tW, "Save your own animation");
+    var rcLoop = rcP.add("checkbox", undefined, "Seamless loop (last frame = first)"); rcLoop.value = true;
+    rcP.add("button", undefined, "Save Work Area as Animation...").onClick = safe(function () {
+        var comp = A.comp(); if (!comp) { return; }
+        var n = prompt("Name for the animation:", "My Animation");
+        if (!n) { return; }
+        var an = A.recordAnim(n, comp.workAreaStart, comp.workAreaStart + comp.workAreaDuration, rcLoop.value);
+        if (an) { A.addCustomAnim(an); aCat.selection = animCats.length - 1; fillAnims(); fillMixLists(); }
+    });
+    var rPk = row(rcP);
+    rPk.add("button", undefined, "Export Pack...").onClick = safe(function () { A.exportPack(); });
+    rPk.add("button", undefined, "Import Pack...").onClick = safe(function () { A.importPack(); fillAnims(); fillPoses(); fillMixLists(); });
 
     // ================================================================== RIG
     var tR = tabs.add("tab", undefined, "Rig");
@@ -2157,8 +2613,7 @@ SR.AE = {};
         b2.onClick = safe(function () { A.switchIK(key, false, ikAnim.value); });
     }
     for (var li = 0; li < limbs.length; li++) { ikRow(limbs[li][0], limbs[li][1]); }
-    var mP = panel(tR, "Motion Style");
-    fxSlider(mP, "Overlap (fr)", "Overlap", 0, 6, 0);
+    var mP = panel(tR, "Posture");
     fxSlider(mP, "Hunch", "Hunch", -20, 40, 0);
 
     var toolP = panel(tR, "Tools");
@@ -2191,7 +2646,7 @@ SR.AE = {};
     atP.add("button", undefined, "Detach Selected Props").onClick = safe(function () { A.detachProp(); });
 
     // ================================================================= init
-    fillPoses(); fillAnims();
+    fillPoses(); fillAnims(); fillMixLists();
     try { refreshChars(); } catch (e0) { }
     tabs.selection = tC;
     win.onActivate = function () { try { var cur = A.activeName; var n = A.listChars(); if (n.length !== chList.items.length) { refreshChars(); } else if (cur) { refreshLook(); } } catch (e1) { } };

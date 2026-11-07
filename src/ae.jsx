@@ -82,7 +82,7 @@ SR.AE = {};
             root(layer).property(g.name).property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity").expression = g.opacity;
         }
     }
-    var FX_TYPES = { slider: "ADBE Slider Control", checkbox: "ADBE Checkbox Control", color: "ADBE Color Control" };
+    var FX_TYPES = { slider: "ADBE Slider Control", checkbox: "ADBE Checkbox Control", color: "ADBE Color Control", layer: "ADBE Layer Control" };
 
     A.buildSpec = function (comp, spec) {
         var map = {}, i, s, ly, j, e, fxp;
@@ -401,6 +401,14 @@ SR.AE = {};
             var pxPerSec = stride * sc / dur;
             if (loopMode) {
                 spd.setValue(pxPerSec);
+            } else if (ch.fx("Path Follow") && ch.fx("Path Follow").value === 1) {
+                // along the path: key the distance travelled instead of the position
+                var pd = ch.fx("Path Distance");
+                var d0 = pd.valueAtTime(t0 + trans, true);
+                pd.setValueAtTime(t0 + trans, d0);
+                pd.setValueAtTime(tEnd, d0 + pxPerSec * dur * reps);
+                A.styleKey(pd, pd.nearestKeyIndex(t0 + trans), "linear");
+                A.styleKey(pd, pd.nearestKeyIndex(tEnd), "linear");
             } else {
                 var pos = ch.ctrl.transform.position;
                 var p0 = pos.valueAtTime(t0 + trans, true);
@@ -598,6 +606,102 @@ SR.AE = {};
         list.push(pose);
         A.saveCustomList(list);
         return true;
+    };
+
+    // ------------------------------------------------- custom animations -----
+    function dataFile(name) {
+        var f = new Folder(Folder.userData.fsName + "/StickRig");
+        if (!f.exists) { f.create(); }
+        return new File(f.fsName + "/" + name);
+    }
+    function readList(file) {
+        if (!file.exists) { return []; }
+        file.encoding = "UTF-8"; file.open("r"); var s = file.read(); file.close();
+        try { var r = eval(s); return (r instanceof Array) ? r : []; } catch (e) { return []; }
+    }
+    function writeData(file, data) { file.encoding = "UTF-8"; file.open("w"); file.write(data.toSource()); file.close(); }
+    A.loadCustomAnims = function () { return readList(dataFile("custom_anims.txt")); };
+    A.saveCustomAnims = function (list) { writeData(dataFile("custom_anims.txt"), list); };
+    A.addCustomAnim = function (an) {
+        var list = A.loadCustomAnims();
+        an = SR.clone(an); an.cat = "Custom"; an.custom = true;
+        list.push(an); A.saveCustomAnims(list);
+        return an;
+    };
+
+    // Record the active character's keyed motion between t0 and t1 into an animation.
+    A.recordAnim = function (name, t0, t1, loop) {
+        var ch = A.getChar(); if (!ch) { return null; }
+        if (t1 <= t0) { alert("StickRig: the time range is empty."); return null; }
+        var times = [t0, t1], seen = {}, i, k, prop;
+        for (i = 0; i < SR.TRACKS.length; i++) {
+            prop = A.trackProp(ch, SR.TRACKS[i]);
+            for (k = 1; k <= prop.numKeys; k++) { var kt = prop.keyTime(k); if (kt > t0 && kt < t1) { times.push(kt); } }
+        }
+        if (times.length <= 2) { for (var tt = t0; tt < t1; tt += ch.comp.frameDuration * 2) { times.push(tt); } }
+        var uniq = [];
+        for (i = 0; i < times.length; i++) { var key = Math.round(times[i] * 1000); if (!seen[key]) { seen[key] = true; uniq.push(times[i]); } }
+        uniq.sort(function (a, b) { return a - b; });
+        var co = A.charOpt(ch), keys = [];
+        for (i = 0; i < uniq.length; i++) {
+            var pose = SR.rawToPose(A.readRaw(ch, uniq[i]), ch.P, co);
+            keys.push([Math.round((uniq[i] - t0) * SR.FPS_BASE * 100) / 100, pose]);
+        }
+        var len = keys[keys.length - 1][0];
+        if (loop) { keys[keys.length - 1] = [len, SR.clone(keys[0][1])]; }
+        return { n: name, len: len, loop: !!loop, keys: keys };
+    };
+
+    // Sequencer: clips [{anim, repeats, speed}] inserted back to back with blends.
+    A.buildSequence = function (clips, opts) {
+        var ch = A.getChar(); if (!ch) { return; }
+        opts = opts || {};
+        for (var i = 0; i < clips.length; i++) {
+            A.applyAnim(clips[i].anim, {
+                mode: "insert", repeats: clips[i].repeats || 1, speed: clips[i].speed || 100,
+                transition: (i === 0 && !opts.blendFirst) ? 0 : (opts.blend || 6),
+                style: opts.style || "smooth", travel: opts.travel !== false, withFace: opts.withFace !== false
+            });
+        }
+    };
+
+    // Packs: share custom poses + animations between projects / channels
+    A.exportPack = function () {
+        var f = File.saveDialog("Export StickRig pack", "StickRig pack:*.txt");
+        if (!f) { return; }
+        writeData(f, { stickrig: SR.VERSION, poses: A.loadCustom(), anims: A.loadCustomAnims() });
+        alert("StickRig: exported " + A.loadCustom().length + " poses and " + A.loadCustomAnims().length + " animations.");
+    };
+    A.importPack = function () {
+        var f = File.openDialog("Import StickRig pack", "StickRig pack:*.txt");
+        if (!f) { return; }
+        f.encoding = "UTF-8"; f.open("r"); var s = f.read(); f.close();
+        var d; try { d = eval(s); } catch (e) { alert("StickRig: not a StickRig pack."); return; }
+        if (!d || !d.stickrig) { alert("StickRig: not a StickRig pack."); return; }
+        var p = A.loadCustom(), a = A.loadCustomAnims(), i;
+        for (i = 0; i < (d.poses || []).length; i++) { p.push(d.poses[i]); }
+        for (i = 0; i < (d.anims || []).length; i++) { a.push(d.anims[i]); }
+        A.saveCustomList(p); A.saveCustomAnims(a);
+        alert("StickRig: imported " + (d.poses || []).length + " poses and " + (d.anims || []).length + " animations.");
+    };
+
+    // -------------------------------------------------------- path follow -----
+    A.setPathFromSelection = function () {
+        var comp = A.comp(); if (!comp) { return; }
+        var ch = A.getChar(); if (!ch) { return; }
+        var sel = comp.selectedLayers, pl = null, i;
+        for (i = 0; i < sel.length; i++) { if (sel[i].name.indexOf(" | ") < 0) { pl = sel[i]; } }
+        if (!pl) { alert("StickRig: select a shape layer (path) or a layer with a mask to walk along."); return; }
+        app.beginUndoGroup("StickRig: Follow Path");
+        ch.fx("Path Layer").setValue(pl.index);
+        ch.fx("Path Follow").setValue(1);
+        app.endUndoGroup();
+    };
+    A.clearPath = function () {
+        var ch = A.getChar(); if (!ch) { return; }
+        app.beginUndoGroup("StickRig: Stop Path");
+        ch.fx("Path Follow").setValue(0);
+        app.endUndoGroup();
     };
 
     // ---------------------------------------------------------- props -----
