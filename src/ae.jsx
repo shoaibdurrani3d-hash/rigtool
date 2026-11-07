@@ -1,0 +1,608 @@
+// ============================================================================
+// StickRig — After Effects side: builds rigs from SR.spec, applies poses and
+// animations, rig tools, props and the dockable ScriptUI panel.
+// ============================================================================
+SR.AE = {};
+(function (A) {
+
+    // ------------------------------------------------------------ helpers --
+    A.comp = function () {
+        var c = app.project.activeItem;
+        if (!c || !(c instanceof CompItem)) { alert("StickRig: open a composition first."); return null; }
+        return c;
+    };
+    function sanitize(n) {
+        n = String(n || "Stick").replace(/[^A-Za-z0-9 _\-]/g, "");
+        n = n.replace(/^\s+|\s+$/g, "");
+        return n.length ? n : "Stick";
+    }
+    function layerByName(comp, name) {
+        for (var i = 1; i <= comp.numLayers; i++) { if (comp.layer(i).name === name) { return comp.layer(i); } }
+        return null;
+    }
+    A.uniqueName = function (comp, base) {
+        base = sanitize(base);
+        var n = base, k = 2;
+        while (layerByName(comp, n + " | CTRL")) { n = base + " " + k; k++; }
+        return n;
+    };
+    function setv(prop, t, v, forceKey) {
+        if (forceKey || prop.numKeys > 0) { prop.setValueAtTime(t, v); } else { prop.setValue(v); }
+    }
+    function removeKeys(prop, t0, t1) {
+        for (var k = prop.numKeys; k >= 1; k--) {
+            var kt = prop.keyTime(k);
+            if (t0 === undefined || (kt >= t0 - 0.0001 && kt <= t1 + 0.0001)) { prop.removeKey(k); }
+        }
+    }
+    function root(layer) { return layer.property("ADBE Root Vectors Group"); }
+    function setOrExpr(prop, v) {
+        if (v === undefined || v === null) { return; }
+        if (typeof v === "string") { prop.expression = v; } else { prop.setValue(v); }
+    }
+
+    // -------------------------------------------------- spec -> layers ----
+    function buildGroup(layer, g) {
+        root(layer).addProperty("ADBE Vector Group").name = g.name;
+        var i, it, p;
+        function gc() { return root(layer).property(g.name).property("ADBE Vectors Group"); }
+        for (i = 0; i < g.items.length; i++) {
+            it = g.items[i];
+            if (it.t === "path") {
+                p = gc().addProperty("ADBE Vector Shape - Group");
+                p.property("ADBE Vector Shape").expression = it.expr;
+            } else if (it.t === "ellipse") {
+                p = gc().addProperty("ADBE Vector Shape - Ellipse");
+                setOrExpr(p.property("ADBE Vector Ellipse Size"), it.size);
+                setOrExpr(p.property("ADBE Vector Ellipse Position"), it.pos);
+            } else if (it.t === "rect") {
+                p = gc().addProperty("ADBE Vector Shape - Rect");
+                setOrExpr(p.property("ADBE Vector Rect Size"), it.size);
+                setOrExpr(p.property("ADBE Vector Rect Position"), it.pos);
+                setOrExpr(p.property("ADBE Vector Rect Roundness"), it.round);
+            } else if (it.t === "stroke") {
+                p = gc().addProperty("ADBE Vector Graphic - Stroke");
+                setOrExpr(p.property("ADBE Vector Stroke Color"), it.color);
+                setOrExpr(p.property("ADBE Vector Stroke Width"), it.width);
+                p.property("ADBE Vector Stroke Line Cap").setValue(2);
+                p.property("ADBE Vector Stroke Line Join").setValue(2);
+            } else if (it.t === "fill") {
+                p = gc().addProperty("ADBE Vector Graphic - Fill");
+                setOrExpr(p.property("ADBE Vector Fill Color"), it.color);
+            }
+        }
+        if (g.opacity) {
+            root(layer).property(g.name).property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity").expression = g.opacity;
+        }
+    }
+    var FX_TYPES = { slider: "ADBE Slider Control", checkbox: "ADBE Checkbox Control", color: "ADBE Color Control" };
+
+    A.buildSpec = function (comp, spec) {
+        var map = {}, i, s, ly, j, e, fxp;
+        for (i = 0; i < spec.layers.length; i++) {
+            s = spec.layers[i];
+            ly = (s.kind === "null") ? comp.layers.addNull() : comp.layers.addShape();
+            ly.name = s.name;
+            map[s.name] = ly;
+            if (s.kind === "shape" && s.groups) { for (j = 0; j < s.groups.length; j++) { buildGroup(ly, s.groups[j]); } }
+            if (s.effects) {
+                for (j = 0; j < s.effects.length; j++) {
+                    e = s.effects[j];
+                    ly.property("ADBE Effect Parade").addProperty(FX_TYPES[e.type]).name = e.name;
+                    fxp = ly.property("ADBE Effect Parade").property(e.name).property(1);
+                    if (e.val !== undefined) { fxp.setValue(e.val); }
+                }
+            }
+        }
+        // parenting first, then local transforms
+        for (i = 0; i < spec.layers.length; i++) {
+            s = spec.layers[i];
+            if (s.parent && map[s.parent]) { map[s.name].parent = map[s.parent]; }
+        }
+        for (i = 0; i < spec.layers.length; i++) {
+            s = spec.layers[i]; ly = map[s.name];
+            ly.transform.anchorPoint.setValue([0, 0]);
+            if (s.pos) { ly.transform.position.setValue(s.pos); }
+            ly.transform.rotation.setValue(0);
+            ly.transform.scale.setValue([100, 100]);
+            if (s.label !== undefined) { try { ly.label = s.label; } catch (err) { } }
+        }
+        // expressions last (all referenced layers/effects now exist)
+        for (i = 0; i < spec.layers.length; i++) {
+            s = spec.layers[i]; ly = map[s.name];
+            if (s.exprs) {
+                if (s.exprs.position) { ly.transform.position.expression = s.exprs.position; }
+                if (s.exprs.rotation) { ly.transform.rotation.expression = s.exprs.rotation; }
+                if (s.exprs.scale) { ly.transform.scale.expression = s.exprs.scale; }
+                if (s.exprs.opacity) { ly.transform.opacity.expression = s.exprs.opacity; }
+            }
+            if (s.effects) {
+                for (j = 0; j < s.effects.length; j++) {
+                    if (s.effects[j].expr) { ly.property("ADBE Effect Parade").property(s.effects[j].name).property(1).expression = s.effects[j].expr; }
+                }
+            }
+        }
+        return map;
+    };
+
+    // ------------------------------------------------------- character ----
+    // opts: {type, name, size, faceLeft, hose, lineColor, stroke, round, headW, hand}
+    A.createCharacter = function (opts) {
+        var comp = A.comp(); if (!comp) { return null; }
+        app.beginUndoGroup("StickRig: Create Character");
+        var P = SR.clone(SR.CHAR_TYPES[opts.type || "man"]);
+        P.type = opts.type || "man";
+        var N = A.uniqueName(comp, opts.name || P.label);
+        var spec = SR.spec(N, P, opts);
+        var map = A.buildSpec(comp, spec);
+        var ctrl = map[N + " | CTRL"];
+        ctrl.comment = "STICKRIG " + P.toSource();
+
+        // default pose, static (no keys)
+        var sol = SR.solve(SR.POSES.relaxed, P, { hunch: P.hunch || 0 });
+        var ch = A.charFromCtrl(comp, ctrl);
+        A.writeSolved(ch, sol, 0, false, false);
+        var ik = { "IK Hand R": sol.pts.handR, "IK Hand L": sol.pts.handL, "IK Foot R": sol.pts.ankleR, "IK Foot L": sol.pts.ankleL };
+        for (var k in ik) { if (ik.hasOwnProperty(k)) { map[N + " | " + k].transform.position.setValue(ik[k]); } }
+        map[N + " | IK Foot R"].transform.rotation.setValue(sol.v === "f" ? 180 : 0);
+
+        ctrl.transform.position.setValue([comp.width / 2, comp.height * 0.85]);
+        if (opts.size && opts.size !== 100) { ctrl.transform.scale.setValue([opts.size, opts.size]); }
+
+        // flags last (locked layers can't be edited)
+        for (var i = 0; i < spec.layers.length; i++) {
+            var s = spec.layers[i], ly = map[s.name];
+            if (s.guide) { ly.guideLayer = true; }
+            if (s.shy) { ly.shy = true; }
+            if (s.locked) { ly.locked = true; }
+        }
+        for (i = 0; i < comp.numLayers; i++) { comp.layer(i + 1).selected = false; }
+        ctrl.selected = true;
+        app.endUndoGroup();
+        return ch;
+    };
+
+    A.charFromCtrl = function (comp, ctrl) {
+        var c = ctrl.comment || "";
+        if (c.indexOf("STICKRIG ") !== 0) { return null; }
+        var P;
+        try { P = eval(c.substring(9)); } catch (e) { return null; }
+        var N = ctrl.name.substring(0, ctrl.name.length - " | CTRL".length);
+        return {
+            comp: comp, name: N, ctrl: ctrl, P: P,
+            L: function (suffix) { return layerByName(comp, N + " | " + suffix); },
+            fx: function (name) { return ctrl.property("ADBE Effect Parade").property(name).property(1); }
+        };
+    };
+
+    // Character from the selection (any of its layers), or the only one in comp.
+    A.getChar = function (quiet) {
+        var comp = A.comp(); if (!comp) { return null; }
+        var sel = comp.selectedLayers, i, nm, ctrl, all = [];
+        for (i = 0; i < sel.length; i++) {
+            nm = sel[i].name;
+            var cut = nm.indexOf(" | ");
+            if (cut > 0) {
+                ctrl = layerByName(comp, nm.substring(0, cut) + " | CTRL");
+                if (ctrl) { var ch = A.charFromCtrl(comp, ctrl); if (ch) { return ch; } }
+            }
+        }
+        for (i = 1; i <= comp.numLayers; i++) {
+            if (/ \| CTRL$/.test(comp.layer(i).name) && A.charFromCtrl(comp, comp.layer(i))) { all.push(comp.layer(i)); }
+        }
+        if (all.length === 1) { return A.charFromCtrl(comp, all[0]); }
+        if (!quiet) { alert(all.length ? "StickRig: select any layer of the character first." : "StickRig: no StickRig character in this comp. Create one first."); }
+        return null;
+    };
+
+    A.trackProp = function (ch, tr) {
+        if (tr.fx) { return ch.fx(tr.fx); }
+        var ly = ch.L(tr.layer);
+        return ly.transform[tr.prop];
+    };
+    function charOpt(ch) {
+        return {
+            headScale: ch.fx("Head Size").value / 100,
+            stroke: ch.fx("Line Width").value,
+            footScale: ch.fx("Foot Size").value / 100,
+            hunch: ch.fx("Hunch").value
+        };
+    }
+    A.charOpt = charOpt;
+
+    // Write a solved pose. keyed=false sets static values when no keys exist.
+    A.writeSolved = function (ch, sol, t, keyed, withFace) {
+        for (var i = 0; i < SR.TRACKS.length; i++) {
+            var tr = SR.TRACKS[i];
+            if (tr.face && withFace === false) { continue; }
+            setv(A.trackProp(ch, tr), t, tr.get(sol), keyed);
+        }
+    };
+
+    // Read the rig's current raw (pre-expression) values at time t.
+    A.readRaw = function (ch, t) {
+        function v(tr) { return A.trackProp(ch, tr).valueAtTime(t, true); }
+        var T = SR.TRACKS, hip = v(T[0]), sq = v(T[2]);
+        return {
+            hip: [hip[0], hip[1]], b: v(T[1]), sq: [sq[0], sq[1]], s: v(T[3]), h: v(T[4]),
+            a: [v(T[5]), v(T[6]), v(T[7]), v(T[8])], l: [v(T[9]), v(T[10]), v(T[11]), v(T[12])],
+            foot: [v(T[13]), v(T[14])],
+            face: { t: v(T[15]), m: v(T[16]), o: v(T[17]), br: v(T[18]), e: v(T[19]) }
+        };
+    };
+
+    // ------------------------------------------------------ keyframing ----
+    var KIT = null;
+    function easeDims(prop) {
+        var t = prop.propertyValueType;
+        if (t === PropertyValueType.TwoD_SPATIAL || t === PropertyValueType.ThreeD_SPATIAL) { return 1; }
+        if (t === PropertyValueType.TwoD) { return 2; }
+        if (t === PropertyValueType.ThreeD) { return 3; }
+        return 1;
+    }
+    A.styleKey = function (prop, k, style) {
+        if (!KIT) { KIT = KeyframeInterpolationType; }
+        if (style === "hold") { prop.setInterpolationTypeAtKey(k, KIT.HOLD, KIT.HOLD); return; }
+        if (style === "linear") { prop.setInterpolationTypeAtKey(k, KIT.LINEAR, KIT.LINEAR); return; }
+        prop.setInterpolationTypeAtKey(k, KIT.BEZIER, KIT.BEZIER);
+        if (style === "snappy") {
+            var n = easeDims(prop), e = [], i;
+            for (i = 0; i < n; i++) { e.push(new KeyframeEase(0, 80)); }
+            try { prop.setTemporalEaseAtKey(k, e, e); } catch (err) { }
+        } else {
+            try { prop.setTemporalContinuousAtKey(k, true); prop.setTemporalAutoBezierAtKey(k, true); } catch (err2) { }
+        }
+        if (prop.isSpatial) {
+            try { prop.setSpatialTangentsAtKey(k, [0, 0, 0], [0, 0, 0]); } catch (e3) {
+                try { prop.setSpatialTangentsAtKey(k, [0, 0], [0, 0]); } catch (e4) { }
+            }
+        }
+    };
+    function unwrapTo(prev, v) {
+        if (typeof v !== "number" || typeof prev !== "number") { return v; }
+        while (v - prev > 180) { v -= 360; }
+        while (v - prev < -180) { v += 360; }
+        return v;
+    }
+    function isAngleTrack(tr) { return !tr.fx && tr.prop === "rotation"; }
+
+    // Write a list of solved poses [{t, sol}] onto all tracks.
+    // opts: {style, withFace, mouth:[[t,o]], loop}
+    A.writeKeys = function (ch, list, opts) {
+        var i, j, tr, prop, times, vals, prev, v;
+        for (i = 0; i < SR.TRACKS.length; i++) {
+            tr = SR.TRACKS[i];
+            if (tr.face && !opts.withFace) { continue; }
+            prop = A.trackProp(ch, tr);
+            times = []; vals = [];
+            prev = isAngleTrack(tr) ? prop.valueAtTime(list[0].t, true) : null;
+            for (j = 0; j < list.length; j++) {
+                v = tr.get(list[j].sol);
+                if (isAngleTrack(tr)) { v = unwrapTo(prev, v); prev = v; }
+                times.push(list[j].t); vals.push(v);
+            }
+            if (opts.loop && isAngleTrack(tr) && list.length > 1) {
+                // keep loops seamless: last key equals first exactly
+                vals[vals.length - 1] = vals[0] + Math.round((vals[vals.length - 1] - vals[0]) / 360) * 360;
+                if (Math.abs(vals[vals.length - 1] - vals[0]) > 0.01) { vals[vals.length - 1] = vals[0]; }
+            }
+            if (tr.fx === "Mouth Open" && opts.mouth && opts.mouth.length) {
+                times = []; vals = [];
+                for (j = 0; j < opts.mouth.length; j++) { times.push(opts.mouth[j][0]); vals.push(opts.mouth[j][1]); }
+            }
+            prop.setValuesAtTimes(times, vals);
+            for (j = 0; j < times.length; j++) { A.styleKey(prop, prop.nearestKeyIndex(times[j]), opts.style); }
+        }
+    };
+
+    // --------------------------------------------------------- poses ------
+    // opts: {style, mirror ("swap"|"flip"|null), withFace}
+    A.applyPose = function (pose, opts) {
+        var ch = A.getChar(); if (!ch) { return; }
+        opts = opts || {};
+        app.beginUndoGroup("StickRig: Apply Pose");
+        var p = pose;
+        if (opts.mirror === "swap") { p = SR.swap(p); } else if (opts.mirror === "flip") { p = SR.flip(p); }
+        var t = ch.comp.time;
+        var sol = SR.solve(p, ch.P, charOpt(ch));
+        A.writeKeys(ch, [{ t: t, sol: sol }], { style: opts.style || "snappy", withFace: opts.withFace !== false });
+        app.endUndoGroup();
+    };
+
+    // ---------------------------------------------------- animations ------
+    // opts: {mode:"loop"|"insert", speed, repeats, style, travel, withFace, transition(frames)}
+    A.applyAnim = function (anim, opts) {
+        var ch = A.getChar(); if (!ch) { return; }
+        opts = opts || {};
+        var comp = ch.comp, speed = Math.max(0.05, (opts.speed || 100) / 100);
+        var co = charOpt(ch);
+        var dur = anim.len / SR.FPS_BASE / speed;
+        var loopMode = opts.mode === "loop";
+        var reps = loopMode ? 1 : Math.max(1, Math.round(opts.repeats || 1));
+        var t0 = comp.time;
+        var trans = (!loopMode && opts.transition) ? opts.transition * comp.frameDuration : 0;
+
+        app.beginUndoGroup("StickRig: Apply Animation");
+        var i, r, k, list = [], mouth = [];
+        var tEnd = t0 + trans + dur * reps;
+        if (loopMode) {
+            A.clearAnim(ch, true);
+            ch.fx("Loop Cycle").setValue(1);
+        } else {
+            ch.fx("Loop Cycle").setValue(0);
+            for (i = 0; i < SR.TRACKS.length; i++) {
+                var tp = A.trackProp(ch, SR.TRACKS[i]);
+                if (trans > 0) {
+                    var cur = tp.valueAtTime(t0, true);
+                    removeKeys(tp, t0 + 0.0001, tEnd);
+                    if (!SR.TRACKS[i].face || opts.withFace !== false) { setv(tp, t0, cur, true); }
+                } else {
+                    removeKeys(tp, t0, tEnd);
+                }
+            }
+        }
+        for (r = 0; r < reps; r++) {
+            for (k = 0; k < anim.keys.length; k++) {
+                if (r > 0 && k === 0 && anim.loop) { continue; } // shared seam key
+                var f = anim.keys[k][0];
+                list.push({ t: t0 + trans + r * dur + f / SR.FPS_BASE / speed, sol: SR.solve(anim.keys[k][1], ch.P, co) });
+            }
+            if (anim.mouth) {
+                for (k = 0; k < anim.mouth.length; k++) {
+                    var mt = t0 + trans + r * dur + anim.mouth[k][0] / SR.FPS_BASE / speed;
+                    if (mt <= tEnd + 0.0001) { mouth.push([mt, anim.mouth[k][1]]); }
+                }
+            }
+        }
+        A.writeKeys(ch, list, { style: opts.style || "smooth", withFace: opts.withFace !== false, mouth: mouth, loop: loopMode && anim.loop });
+
+        // travel (walk/run forward)
+        var spd = ch.fx("Travel Speed");
+        removeKeys(spd);
+        spd.setValue(0);
+        if (anim.travel && opts.travel) {
+            var ks = SR.solve(anim.keys[anim.travel.key || 0][1], ch.P, co);
+            var stride = Math.abs(ks.pts.ankleR[0] - ks.pts.ankleL[0]) * (anim.travel.steps || 2) * (anim.travel.factor || 1);
+            var sc = Math.abs(ch.ctrl.transform.scale.value[1]) / 100;
+            var pxPerSec = stride * sc / dur;
+            if (loopMode) {
+                spd.setValue(pxPerSec);
+            } else {
+                var pos = ch.ctrl.transform.position;
+                var p0 = pos.valueAtTime(t0 + trans, true);
+                var dir = ch.fx("Face Left").value ? -1 : 1;
+                pos.setValueAtTime(t0 + trans, p0);
+                var p1 = [p0[0] + dir * pxPerSec * dur * reps, p0[1]];
+                if (p0.length > 2) { p1.push(p0[2]); }
+                pos.setValueAtTime(tEnd, p1);
+                A.styleKey(pos, pos.nearestKeyIndex(t0 + trans), "linear");
+                A.styleKey(pos, pos.nearestKeyIndex(tEnd), "linear");
+            }
+        }
+        if (!loopMode) { comp.time = Math.min(comp.duration, tEnd); }
+        app.endUndoGroup();
+    };
+
+    A.clearAnim = function (ch, inUndo) {
+        ch = ch || A.getChar(); if (!ch) { return; }
+        if (!inUndo) { app.beginUndoGroup("StickRig: Clear Animation"); }
+        var t = ch.comp.time, i, prop, v;
+        for (i = 0; i < SR.TRACKS.length; i++) {
+            prop = A.trackProp(ch, SR.TRACKS[i]);
+            v = prop.valueAtTime(t, true);
+            removeKeys(prop);
+            prop.setValue(v);
+        }
+        ch.fx("Loop Cycle").setValue(0);
+        removeKeys(ch.fx("Travel Speed")); ch.fx("Travel Speed").setValue(0);
+        if (!inUndo) { app.endUndoGroup(); }
+    };
+
+    // ----------------------------------------------------------- rig ------
+    A.keyAll = function () {
+        var ch = A.getChar(); if (!ch) { return; }
+        app.beginUndoGroup("StickRig: Key All");
+        var t = ch.comp.time;
+        for (var i = 0; i < SR.TRACKS.length; i++) {
+            var prop = A.trackProp(ch, SR.TRACKS[i]);
+            prop.setValueAtTime(t, prop.valueAtTime(t, true));
+        }
+        app.endUndoGroup();
+    };
+
+    A.mirrorPose = function (mode) {
+        var ch = A.getChar(); if (!ch) { return; }
+        app.beginUndoGroup("StickRig: Mirror Pose");
+        var t = ch.comp.time;
+        var raw = A.readRaw(ch, t);
+        var pose = SR.rawToPose(raw, ch.P, charOpt(ch));
+        pose = (mode === "flip") ? SR.flip(pose) : SR.swap(pose);
+        A.writeKeys(ch, [{ t: t, sol: SR.solve(pose, ch.P, charOpt(ch)) }], { style: "snappy", withFace: true });
+        app.endUndoGroup();
+    };
+
+    A.toggleFacing = function () {
+        var ch = A.getChar(); if (!ch) { return; }
+        app.beginUndoGroup("StickRig: Flip Facing");
+        var f = ch.fx("Face Left");
+        setv(f, ch.comp.time, f.value ? 0 : 1, false);
+        app.endUndoGroup();
+    };
+
+    // evaluate a temporary expression on a property and read its value
+    function probe(prop, expr, t) {
+        var old = prop.expression;
+        prop.expression = expr;
+        var v = prop.valueAtTime(t, false);
+        prop.expression = old;
+        return v;
+    }
+
+    // limb: key of SR.LIMBS. toIK true = FK->IK (snap target), false = IK->FK.
+    A.switchIK = function (limbKey, toIK, animate) {
+        var ch = A.getChar(); if (!ch) { return; }
+        var lim = SR.LIMBS[limbKey], t = ch.comp.time;
+        app.beginUndoGroup("StickRig: IK/FK Switch");
+        var w = ch.fx(lim.w);
+        var U = ch.L(lim.u).transform.rotation, O = ch.L(lim.lo).transform.rotation;
+        var isLeg = limbKey.indexOf("leg") === 0;
+        var FT = isLeg ? ch.L(lim.e).transform.rotation : null;
+        if (toIK) {
+            setv(w, t, 0, animate);
+            var G = ch.L(lim.g);
+            var gp = probe(G.transform.position, 'parent.fromComp(thisComp.layer("' + ch.name + ' | ' + lim.e + '").toComp([0,0]))', t);
+            setv(G.transform.position, t, [gp[0], gp[1]], animate);
+            if (isLeg) {
+                var ga = probe(G.transform.rotation,
+                    'var f=thisComp.layer("' + ch.name + ' | ' + lim.e + '");var q=sub(parent.fromComp(f.toComp([1,0])),parent.fromComp(f.toComp([0,0])));radiansToDegrees(Math.atan2(q[1],q[0]))', t);
+                setv(G.transform.rotation, t, ga, animate);
+            }
+            setv(w, t, 100, animate);
+        } else {
+            var u = U.valueAtTime(t, false), o = O.valueAtTime(t, false), ft = FT ? FT.valueAtTime(t, false) : 0;
+            setv(w, t, 0, animate);
+            setv(U, t, u, animate); setv(O, t, o, animate);
+            if (FT) { setv(FT, t, ft, animate); }
+        }
+        app.endUndoGroup();
+    };
+
+    A.toggleRigVisibility = function () {
+        var comp = A.comp(); if (!comp) { return; }
+        comp.hideShyLayers = !comp.hideShyLayers;
+    };
+
+    A.selectControls = function () {
+        var ch = A.getChar(); if (!ch) { return; }
+        var names = ["CTRL", "IK Hand R", "IK Hand L", "IK Foot R", "IK Foot L"];
+        for (var i = 1; i <= ch.comp.numLayers; i++) { ch.comp.layer(i).selected = false; }
+        for (i = 0; i < names.length; i++) { var l = ch.L(names[i]); if (l) { l.selected = true; } }
+    };
+
+    A.deleteChar = function () {
+        var ch = A.getChar(); if (!ch) { return; }
+        if (!confirm("Delete character '" + ch.name + "' and all its layers?")) { return; }
+        app.beginUndoGroup("StickRig: Delete Character");
+        var pre = ch.name + " | ";
+        for (var i = ch.comp.numLayers; i >= 1; i--) {
+            var l = ch.comp.layer(i);
+            if (l.name.indexOf(pre) === 0) { l.locked = false; l.remove(); }
+        }
+        app.endUndoGroup();
+    };
+
+    // --------------------------------------------------- custom poses -----
+    function customFile() {
+        var f = new Folder(Folder.userData.fsName + "/StickRig");
+        if (!f.exists) { f.create(); }
+        return new File(f.fsName + "/custom_poses.txt");
+    }
+    A.loadCustom = function () {
+        var f = customFile();
+        if (!f.exists) { return []; }
+        f.encoding = "UTF-8"; f.open("r"); var s = f.read(); f.close();
+        try { var r = eval(s); return (r instanceof Array) ? r : []; } catch (e) { return []; }
+    };
+    A.saveCustomList = function (list) {
+        var f = customFile();
+        f.encoding = "UTF-8"; f.open("w"); f.write(list.toSource()); f.close();
+    };
+    A.saveCurrentPose = function (name) {
+        var ch = A.getChar(); if (!ch) { return false; }
+        var raw = A.readRaw(ch, ch.comp.time);
+        var pose = SR.rawToPose(raw, ch.P, charOpt(ch));
+        pose.n = name || ("Custom " + (new Date()).getTime());
+        pose.cat = "Custom";
+        var list = A.loadCustom();
+        list.push(pose);
+        A.saveCustomList(list);
+        return true;
+    };
+
+    // ---------------------------------------------------------- props -----
+    // Simple line-art props sized to the character, placed at its feet.
+    A.createProp = function (kind) {
+        var ch = A.getChar(true), comp = A.comp(); if (!comp) { return; }
+        app.beginUndoGroup("StickRig: Create Prop");
+        var P = ch ? ch.P : SR.CHAR_TYPES.man;
+        var sc = ch ? Math.abs(ch.ctrl.transform.scale.value[1]) / 100 : 1;
+        var dir = (ch && ch.fx("Face Left").value) ? -1 : 1;
+        var base = ch ? ch.ctrl.transform.position.value : [comp.width / 2, comp.height * 0.85];
+        // chairs/stools go under the hips' current x so they match the sitting pose
+        var hipX = ch ? ch.L("Hips").transform.position.valueAtTime(comp.time, true)[0] : 0;
+        if (kind === "Chair" || kind === "Stool") { base = [base[0] + hipX * sc * dir, base[1]]; }
+        var col = ch ? ch.fx("Line Color").value : [0.08, 0.08, 0.08, 1];
+        var lw = ch ? ch.fx("Line Width").value : 8;
+        var ly = comp.layers.addShape();
+        ly.name = "Prop - " + kind;
+        var g = root(ly).addProperty("ADBE Vector Group"); g.name = kind;
+        function gc() { return root(ly).property(kind).property("ADBE Vectors Group"); }
+        function line(pts, closed) {
+            var p = gc().addProperty("ADBE Vector Shape - Group");
+            var sh = new Shape(); sh.vertices = pts; sh.closed = !!closed;
+            p.property("ADBE Vector Shape").setValue(sh);
+        }
+        function ell(size, pos) {
+            var p = gc().addProperty("ADBE Vector Shape - Ellipse");
+            p.property("ADBE Vector Ellipse Size").setValue(size);
+            p.property("ADBE Vector Ellipse Position").setValue(pos);
+        }
+        var seat = P.ll, depth = P.ul * 0.95, H = P.ul + P.ll, fillCol = null;
+        if (kind === "Chair") {
+            // seat under the hips of the "Chair Sitting" pose (hips at x = -76 man-units)
+            var x0 = -P.ul * 0.25, x1 = x0 + depth;
+            line([[x1, 0], [x1, -seat], [x0, -seat], [x0, 0]]);
+            line([[x0, -seat], [x0 - 4, -seat - P.spine * 0.75]]);
+        } else if (kind === "Stool") {
+            line([[-depth * 0.4, 0], [-depth * 0.3, -seat]]); line([[depth * 0.4, 0], [depth * 0.3, -seat]]);
+            line([[-depth * 0.45, -seat], [depth * 0.45, -seat]]);
+        } else if (kind === "Table") {
+            var tw = H * 0.9, th = H * 0.5;
+            line([[-tw / 2, -th], [tw / 2, -th]]); line([[-tw / 2 + 10, -th], [-tw / 2 + 10, 0]]); line([[tw / 2 - 10, -th], [tw / 2 - 10, 0]]);
+        } else if (kind === "Box") {
+            var b = P.ul * 0.9;
+            line([[-b / 2, 0], [b / 2, 0], [b / 2, -b], [-b / 2, -b]], true); line([[-b / 2, -b * 0.75], [b / 2, -b * 0.75]]);
+            fillCol = [0.82, 0.62, 0.4, 1];
+        } else if (kind === "Ball") {
+            var r = P.headR * 0.8; ell([r * 2, r * 2], [0, -r]); line([[-r, -r], [r, -r]]); fillCol = [1, 1, 1, 1];
+        } else if (kind === "Sign") {
+            var sw = P.spine * 1.3, sh2 = P.spine * 0.7;
+            line([[-sw / 2, -H * 1.6], [sw / 2, -H * 1.6], [sw / 2, -H * 1.6 + sh2], [-sw / 2, -H * 1.6 + sh2]], true);
+            line([[0, -H * 1.6 + sh2], [0, -H * 0.7]]); fillCol = [1, 1, 1, 1];
+        } else if (kind === "Bed") {
+            var bl = H * 1.5, bh = P.ll * 0.6;
+            line([[-bl / 2, 0], [-bl / 2, -bh * 2], [-bl / 2, -bh], [bl / 2, -bh], [bl / 2, 0]]); line([[-bl / 2, -bh * 1.3], [-bl / 2 + 60, -bh * 1.3]]);
+        }
+        var st = gc().addProperty("ADBE Vector Graphic - Stroke");
+        st.property("ADBE Vector Stroke Color").setValue(col);
+        st.property("ADBE Vector Stroke Width").setValue(lw);
+        st.property("ADBE Vector Stroke Line Cap").setValue(2);
+        st.property("ADBE Vector Stroke Line Join").setValue(2);
+        if (fillCol) { gc().addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(fillCol); }
+        ly.transform.anchorPoint.setValue([0, 0]);
+        ly.transform.position.setValue([base[0], base[1]]);
+        ly.transform.scale.setValue([100 * sc * dir, 100 * sc]);
+        if (ch) { ly.moveAfter(ch.L("Cane") || ch.ctrl); }
+        app.endUndoGroup();
+        return ly;
+    };
+
+    A.attachToHand = function (side) {
+        var comp = A.comp(); if (!comp) { return; }
+        var sel = comp.selectedLayers, prop = null, i;
+        for (i = 0; i < sel.length; i++) { if (sel[i].name.indexOf(" | ") < 0) { prop = sel[i]; } }
+        var ch = A.getChar();
+        if (!ch || !prop) { alert("StickRig: select the prop AND any layer of the character."); return; }
+        app.beginUndoGroup("StickRig: Attach Prop");
+        prop.parent = ch.L("Hand " + side);
+        app.endUndoGroup();
+    };
+    A.detachProp = function () {
+        var comp = A.comp(); if (!comp) { return; }
+        app.beginUndoGroup("StickRig: Detach Prop");
+        var sel = comp.selectedLayers;
+        for (var i = 0; i < sel.length; i++) { if (sel[i].name.indexOf(" | ") < 0) { sel[i].parent = null; } }
+        app.endUndoGroup();
+    };
+
+})(SR.AE);
