@@ -4,7 +4,7 @@
 // no Array.prototype.map/forEach/indexOf, no JSON.
 // ============================================================================
 var SR = {};
-SR.VERSION = "1.3.0";
+SR.VERSION = "1.4.0";
 SR.FPS_BASE = 24; // animation data is authored in frames at 24 fps
 
 // ---------------------------------------------------------------- math ------

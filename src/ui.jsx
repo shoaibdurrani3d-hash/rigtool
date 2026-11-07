@@ -171,72 +171,93 @@
     fxCheck(rCk, "Bones", "Show Bones");
     fxCheck(rCk, "IK Controls", "Show IK Controls");
 
+    // Searchable library browser: search box, category menu (All / ... / Custom),
+    // list and a thumbnail of the selected item.
+    function browser(parent, catNames, catItems, getCustom, thumbPrefix, listH) {
+        var B = { cur: [] };
+        var rS0 = row(parent, "Search");
+        B.search = rS0.add("edittext", undefined, ""); B.search.alignment = ["fill", "center"]; B.search.preferredSize.width = 180;
+        B.count = rS0.add("statictext", undefined, "      "); B.count.characters = 6;
+        var cats = ["All"].concat(catNames).concat(["Custom (Saved)"]);
+        B.cat = dd(row(parent, "Category"), cats, 1);
+        var body = parent.add("group"); body.orientation = "row"; body.alignChildren = ["fill", "top"];
+        B.list = body.add("listbox", undefined, []); B.list.preferredSize = [240, listH]; B.list.alignment = ["fill", "fill"];
+        B.thumb = body.add("image", undefined, undefined); B.thumb.preferredSize = [64, 70];
+        B.isCustom = function () { return B.cat.selection.index === cats.length - 1; };
+        B.fill = function () {
+            var ci = B.cat.selection.index, src, q = B.search.text, i;
+            // typing searches the whole library (unless browsing Custom)
+            if (ci === 0 || (q && ci !== cats.length - 1)) { src = []; for (i = 0; i < catItems.length; i++) { src = src.concat(catItems[i]()); } src = src.concat(getCustom()); }
+            else if (ci === cats.length - 1) { src = getCustom(); }
+            else { src = catItems[ci - 1](); }
+            B.cur = q ? SR.search(src, q) : src;
+            B.list.removeAll();
+            for (i = 0; i < B.cur.length; i++) {
+                var it = B.cur[i];
+                B.list.add("item", it.n + (it.v === "f" ? "  [front]" : "") + (it.loop ? "  (loop)" : "") + ((q || ci === 0) && it.cat ? "   — " + it.cat : ""));
+            }
+            B.count.text = String(B.cur.length);
+            if (B.cur.length) { B.list.selection = 0; }
+        };
+        B.selected = function () { return B.list.selection ? B.cur[B.list.selection.index] : null; };
+        B.list.onChange = function () {
+            var it = B.selected();
+            try { B.thumb.image = (it && SR.THUMBS && SR.THUMBS[thumbPrefix + it.id]) ? SR.THUMBS[thumbPrefix + it.id] : undefined; } catch (e) { }
+        };
+        B.search.onChanging = function () { B.fill(); };
+        B.cat.onChange = function () { B.fill(); };
+        return B;
+    }
+
     // ================================================================= POSES
     var tP = tabs.add("tab", undefined, "Poses");
     tP.alignChildren = ["fill", "top"]; tP.spacing = 6; tP.margins = 10;
-    var poseCats = [];
-    for (var pi = 0; pi < SR.POSE_CATS.length; pi++) { poseCats.push(SR.POSE_CATS[pi].name); }
-    poseCats.push("Custom (Saved)");
-    var pCat = dd(row(tP, "Category"), poseCats, 0);
-    var pList = tP.add("listbox", undefined, [], { multiselect: false });
-    pList.preferredSize.height = 230;
-    var pCurrent = [];
-    function fillPoses() {
-        pList.removeAll();
-        var i = pCat.selection.index;
-        pCurrent = (i < SR.POSE_CATS.length) ? SR.POSE_CATS[i].poses : A.loadCustom();
-        for (var j = 0; j < pCurrent.length; j++) {
-            var p = pCurrent[j];
-            pList.add("item", p.n + (p.v === "f" ? "   [front]" : ""));
-        }
-        if (pCurrent.length) { pList.selection = 0; }
+    var poseCatNames = [], poseCatFns = [];
+    for (var pi = 0; pi < SR.POSE_CATS.length; pi++) {
+        poseCatNames.push(SR.POSE_CATS[pi].name);
+        (function (c) { poseCatFns.push(function () { return c.poses; }); })(SR.POSE_CATS[pi]);
     }
-    pCat.onChange = fillPoses;
+    var PB = browser(tP, poseCatNames, poseCatFns, function () { return A.loadCustom(); }, "p:", 210);
+    function fillPoses() { PB.fill(); PB.list.onChange(); }
     var pStyle = dd(row(tP, "Easing"), ["Snappy (ease)", "Smooth", "Linear", "Hold (stepped)"], 0);
     var pMirror = dd(row(tP, "Mirror"), ["None", "Swap Sides (side view)", "Flip (front view)"], 0);
     var pFace = tP.add("checkbox", undefined, "Include facial expression"); pFace.value = true;
     var STY = ["snappy", "smooth", "linear", "hold"];
     function applySelPose() {
-        if (!pList.selection) { alert("Pick a pose first."); return; }
-        A.applyPose(pCurrent[pList.selection.index], {
+        if (!PB.selected()) { alert("Pick a pose first."); return; }
+        A.applyPose(PB.selected(), {
             style: STY[pStyle.selection.index], withFace: pFace.value,
             mirror: [null, "swap", "flip"][pMirror.selection.index]
         });
     }
     var bPose = tP.add("button", undefined, "Apply Pose at Playhead");
     bPose.onClick = safe(applySelPose);
-    pList.onDoubleClick = safe(applySelPose);
+    PB.list.onDoubleClick = safe(applySelPose);
     var rCus = row(tP);
     var bSave = rCus.add("button", undefined, "Save Current Pose...");
     var bDel = rCus.add("button", undefined, "Delete Custom");
     bSave.onClick = safe(function () {
         var n = prompt("Name for this pose:", "My Pose");
         if (!n) { return; }
-        if (A.saveCurrentPose(n)) { pCat.selection = poseCats.length - 1; fillPoses(); }
+        if (A.saveCurrentPose(n)) { PB.cat.selection = PB.cat.items.length - 1; fillPoses(); }
     });
     bDel.onClick = safe(function () {
-        if (pCat.selection.index !== poseCats.length - 1 || !pList.selection) { alert("Select a pose in the Custom category."); return; }
-        var list = A.loadCustom(); list.splice(pList.selection.index, 1); A.saveCustomList(list); fillPoses();
+        if (!PB.isCustom() || !PB.selected()) { alert("Select a pose in the Custom (Saved) category."); return; }
+        var list = A.loadCustom(), sel = PB.selected(), k;
+        for (k = 0; k < list.length; k++) { if (list[k].n === sel.n) { list.splice(k, 1); break; } }
+        A.saveCustomList(list); fillPoses();
     });
 
     // ============================================================== ANIMATE
     var tA = tabs.add("tab", undefined, "Animate");
     tA.alignChildren = ["fill", "top"]; tA.spacing = 6; tA.margins = 10;
-    var animCats = [];
-    for (var ai = 0; ai < SR.ANIM_CATS.length; ai++) { animCats.push(SR.ANIM_CATS[ai].name); }
-    animCats.push("Custom (Saved)");
-    var aCat = dd(row(tA, "Category"), animCats, 0);
-    var aList = tA.add("listbox", undefined, []);
-    aList.preferredSize.height = 190;
-    var aCurrent = [];
-    function fillAnims() {
-        aList.removeAll();
-        var i = aCat.selection.index;
-        aCurrent = (i < SR.ANIM_CATS.length) ? SR.ANIM_CATS[i].anims : A.loadCustomAnims();
-        for (var j = 0; j < aCurrent.length; j++) { aList.add("item", aCurrent[j].n + (aCurrent[j].loop ? "   (loop)" : "")); }
-        if (aCurrent.length) { aList.selection = 0; }
+    var animCatNames = [], animCatFns = [];
+    for (var ai = 0; ai < SR.ANIM_CATS.length; ai++) {
+        animCatNames.push(SR.ANIM_CATS[ai].name);
+        (function (c) { animCatFns.push(function () { return c.anims; }); })(SR.ANIM_CATS[ai]);
     }
-    aCat.onChange = fillAnims;
+    var AB = browser(tA, animCatNames, animCatFns, function () { return A.loadCustomAnims(); }, "a:", 170);
+    function fillAnims() { AB.fill(); AB.list.onChange(); }
     var rMode = row(tA, "Mode");
     var aLoop = rMode.add("radiobutton", undefined, "Loop forever");
     rMode.add("radiobutton", undefined, "Insert at playhead");
@@ -245,12 +266,12 @@
     var aSpeed = rNum.add("edittext", undefined, "100"); aSpeed.characters = 4;
     rNum.add("statictext", undefined, "Repeats"); var aRep = rNum.add("edittext", undefined, "1"); aRep.characters = 3;
     rNum.add("statictext", undefined, "Blend fr"); var aTr = rNum.add("edittext", undefined, "6"); aTr.characters = 3;
-    var aStyle = dd(row(tA, "Easing"), ["Smooth (auto-bezier)", "Snappy (ease)", "Linear", "Stepped (pose-to-pose)"], 0);
+    var aStyle = dd(row(tA, "Easing"), ["Auto (animation's own)", "Smooth (auto-bezier)", "Snappy (ease)", "Linear", "Stepped (pose-to-pose)"], 0);
     var aFeel = dd(row(tA, "Frame Feel"), ["Full frame rate", "On Twos (12 fps)", "On Threes (8 fps)", "Choppy (6 fps)"], 0);
     var rChk = row(tA);
     var aTravel = rChk.add("checkbox", undefined, "Move forward"); aTravel.value = true;
     var aFaceC = rChk.add("checkbox", undefined, "Animate face"); aFaceC.value = true;
-    var ASTY = ["smooth", "snappy", "linear", "hold"], FEEL = [0, 12, 8, 6];
+    var ASTY = ["auto", "smooth", "snappy", "linear", "hold"], FEEL = [0, 12, 8, 6];
     var bAnim = tA.add("button", undefined, "Apply Animation");
     function animOpts() {
         return {
@@ -263,18 +284,20 @@
         A.setFx("Posterize FPS", FEEL[aFeel.selection.index]);
     }
     function applySelAnim() {
-        if (!aList.selection) { return; }
-        applyAnimObj(aCurrent[aList.selection.index]);
+        if (!AB.selected()) { alert("Pick an animation first."); return; }
+        applyAnimObj(AB.selected());
     }
     bAnim.onClick = safe(applySelAnim);
-    aList.onDoubleClick = safe(applySelAnim);
+    AB.list.onDoubleClick = safe(applySelAnim);
     var rAB = row(tA);
     var bClear = rAB.add("button", undefined, "Clear All Animation");
     bClear.onClick = safe(function () { A.clearAnim(); });
     var bDelA = rAB.add("button", undefined, "Delete Custom");
     bDelA.onClick = safe(function () {
-        if (aCat.selection.index !== animCats.length - 1 || !aList.selection) { alert("Select an animation in the Custom category."); return; }
-        var list = A.loadCustomAnims(); list.splice(aList.selection.index, 1); A.saveCustomAnims(list); fillAnims(); fillMixLists();
+        if (!AB.isCustom() || !AB.selected()) { alert("Select an animation in the Custom (Saved) category."); return; }
+        var list = A.loadCustomAnims(), sel = AB.selected(), k;
+        for (k = 0; k < list.length; k++) { if (list[k].n === sel.n) { list.splice(k, 1); break; } }
+        A.saveCustomAnims(list); fillAnims(); fillMixLists();
     });
 
     // ================================================================ MOTION
@@ -372,7 +395,7 @@
         var n = prompt("Name for the animation:", "My Animation");
         if (!n) { return; }
         var an = A.recordAnim(n, comp.workAreaStart, comp.workAreaStart + comp.workAreaDuration, rcLoop.value);
-        if (an) { A.addCustomAnim(an); aCat.selection = animCats.length - 1; fillAnims(); fillMixLists(); }
+        if (an) { A.addCustomAnim(an); AB.cat.selection = AB.cat.items.length - 1; fillAnims(); fillMixLists(); }
     });
     var rCp = row(rcP, "Copy to", 50);
     var cpTarget = rCp.add("dropdownlist", undefined, []); cpTarget.preferredSize.width = 140;

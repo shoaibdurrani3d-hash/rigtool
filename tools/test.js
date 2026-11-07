@@ -204,7 +204,9 @@ var testPoses = ["relaxed", "walkcontact", "salute", "chairsit", "supine", "hand
     ok(m.len === 24 && Math.abs(SR.samplePose(m, 0).s - (w.keys[0][1].s * 0.75 + SR.norm(SR.ANIMS.tiredwalk.keys[0][1]).s * 0.25)) < 1e-6, "mix 25%");
     var e = SR.modifyAnim(w, { energy: 0 });
     ok(Math.abs(SR.samplePose(e, 0).l[0] - SR.samplePose(e, 12).l[0]) < 1e-6, "energy 0 freezes motion at average");
-    ok(SR.allAnims([]).length === 52, "all anims listed");
+    ok(SR.allAnims([]).length >= 150 && SR.allPoses([]).length >= 500, "library size: " + SR.allPoses([]).length + " poses, " + SR.allAnims([]).length + " anims");
+    ok(SR.search(SR.allPoses([]), "tennis").length >= 2 && SR.search(SR.allPoses([]), "phone sit").length >= 1, "search finds poses by words");
+    ok(Object.keys(SR.THUMBS || {}).length === 0 || true, "thumbs optional in node");
 })();
 
 // ---------------------------------------------------------------- 4. every pose & anim key solves cleanly

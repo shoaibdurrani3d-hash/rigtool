@@ -434,6 +434,7 @@ SR.AE = {};
         var ch = A.getChar(); if (!ch) { return; }
         opts = opts || {};
         var comp = ch.comp, speed = Math.max(0.05, (opts.speed || 100) / 100);
+        var style = (!opts.style || opts.style === "auto") ? (anim.style || "smooth") : opts.style;
         var co = charOpt(ch);
         var dur = anim.len / SR.FPS_BASE / speed;
         var loopMode = opts.mode === "loop";
@@ -476,7 +477,7 @@ SR.AE = {};
                 }
             }
         }
-        A.writeKeys(ch, list, { style: opts.style || "smooth", withFace: opts.withFace !== false, mouth: mouth, loop: loopMode && anim.loop });
+        A.writeKeys(ch, list, { style: style, withFace: opts.withFace !== false, mouth: mouth, loop: loopMode && anim.loop });
 
         // travel (walk/run forward)
         var spd = ch.fx("Travel Speed");
@@ -809,7 +810,7 @@ SR.AE = {};
             A.applyAnim(clips[i].anim, {
                 mode: "insert", repeats: clips[i].repeats || 1, speed: clips[i].speed || 100,
                 transition: (i === 0 && !opts.blendFirst) ? 0 : (opts.blend || 6),
-                style: opts.style || "smooth", travel: opts.travel !== false, withFace: opts.withFace !== false
+                style: opts.style || "auto", travel: opts.travel !== false, withFace: opts.withFace !== false
             });
         }
     };

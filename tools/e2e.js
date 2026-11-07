@@ -42,7 +42,7 @@ E.$ = { colorPicker: function () { return -1; } };
 
 var ctx = vm.createContext(Object.assign({ console: console }, E));
 var SRC = path.join(__dirname, "..", "src");
-["core.js", "rig.js", "poses.js", "anims.js", "ae.jsx"].forEach(function (f) {
+["core.js", "rig.js", "poses.js", "anims.js", "library.js", "thumbs.js", "ae.jsx"].forEach(function (f) {
     vm.runInContext(fs.readFileSync(path.join(SRC, f), "utf8"), ctx, { filename: f });
 });
 var SR = ctx.SR, A = SR.AE, comp = E.comp;
@@ -306,6 +306,36 @@ step("record IK-handle animation and copy to a new character", function () {
     var kp = L("Kid | CTRL").transform.position;
     ok(kp.numKeys === 2 && kp.keys[1].v[0] - kp.keys[0].v[0] > 50, "copy travels too");
     A.setActive("Kid"); A.deleteChar(); A.setActive("Perf"); A.deleteChar();
+});
+
+// ---------------------------------------------------------------- Stage 3 browser
+step("library browser search + thumbnails", function () {
+    A.setActive("Man");
+    var search = allEls(ROOT).filter(function (e) { return e.type === "edittext" && e.onChanging; });
+    ok(search.length === 2, "two search boxes (poses, anims)");
+    var lists = allEls(ROOT).filter(function (e) { return e.type === "listbox" && e.onDoubleClick; });
+    allEls(ROOT).filter(function (e) { return e.type === "dropdownlist" && e.items.length && e.items[0].text === "All"; }).forEach(function (d) { d.selection = 0; d.onChange(); });
+    search[0].text = "golf"; search[0].onChanging();
+    ok(lists[0].items.length === 2, "pose search 'golf' -> " + lists[0].items.length);
+    lists[0].selection = 1; lists[0].onChange();
+    var img = allEls(ROOT).filter(function (e) { return e.type === "image"; })[0];
+    ok(typeof img.image === "string" && img.image.charCodeAt(0) === 0x89 && img.image.substr(1, 3) === "PNG", "thumbnail is PNG data");
+    comp.time = 0;
+    find(ROOT, "button", "Apply Pose at Playhead").onClick();
+    ok(L("Man | Spine").transform.rotation.numKeys >= 1, "applied pose from search");
+    search[1].text = "robot"; search[1].onChanging();
+    ok(lists[1].items.length >= 1 && /Robot Walk/.test(lists[1].items[0].text), "anim search robot: " + lists[1].items.map(function (x) { return x.text; }).join(" / "));
+    find(ROOT, "button", "Apply Animation").onClick();
+    var k = L("Man | Leg R1").transform.rotation.keys;
+    ok(k.length > 2 && k.every(function (q) { return q.interp === E.KeyframeInterpolationType.HOLD; }), "Auto easing uses the animation's own (stepped) style");
+    search[0].text = ""; search[0].onChanging(); search[1].text = ""; search[1].onChanging();
+    ok(lists[0].items.length > 0, "clear search restores list");
+});
+step("every animation applies", function () {
+    A.setActive("Man");
+    var all = SR.allAnims([]), n = 0;
+    for (var i = 0; i < all.length; i++) { A.clearAnim(); comp.time = 0; A.applyAnim(all[i], { mode: all[i].loop ? "loop" : "insert", travel: true }); n++; }
+    ok(n === all.length, "applied " + n + " animations without errors");
 });
 
 // ---------------------------------------------------------------- render what AE code built

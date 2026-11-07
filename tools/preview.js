@@ -35,7 +35,9 @@ var html = ['<!doctype html><meta charset="utf-8"><title>StickRig poses</title><
 html.push("<h1>StickRig — " + P.label + " (grey = far/left limbs)</h1>");
 
 if (process.argv.indexOf("--anims") < 0) {
+    var only = process.argv.filter(function (a) { return a.indexOf("--cat=") === 0; }).map(function (a) { return a.slice(6); });
     SR.POSE_CATS.forEach(function (c) {
+        if (only.length && !only.some(function (o) { return c.name.indexOf(o) === 0; })) return;
         html.push("<h2>" + c.name + "</h2><div class=g>");
         c.poses.forEach(function (pz) {
             var sol = SR.solve(pz, P);
@@ -44,10 +46,12 @@ if (process.argv.indexOf("--anims") < 0) {
         html.push("</div>");
     });
 } else {
+    var onlyA = process.argv.filter(function (a) { return a.indexOf("--cat=") === 0; }).map(function (a) { return a.slice(6); });
     SR.ANIM_CATS.forEach(function (c) {
+        if (onlyA.length && !onlyA.some(function (o) { return c.name.indexOf(o) === 0; })) return;
         c.anims.forEach(function (an) {
             html.push("<h2>" + c.name + " — " + an.n + " (" + an.len + "f" + (an.loop ? ", loop" : "") + ")</h2><div class=g>");
-            an.keys.forEach(function (k) {
+            an.keys.slice(0, 9).forEach(function (k) {
                 var sol = SR.solve(k[1], P);
                 html.push('<div class=c style="width:120px">' + fig(sol, 120, 140) + "<div>f" + k[0] + "</div></div>");
             });
