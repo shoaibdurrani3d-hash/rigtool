@@ -51,6 +51,13 @@ SR.AE = {};
             if (it.t === "path") {
                 p = gc().addProperty("ADBE Vector Shape - Group");
                 p.property("ADBE Vector Shape").expression = it.expr;
+            } else if (it.t === "shape") {
+                p = gc().addProperty("ADBE Vector Shape - Group");
+                var sh = new Shape();
+                sh.vertices = it.v;
+                if (it.i) { sh.inTangents = it.i; sh.outTangents = it.o; }
+                sh.closed = !!it.closed;
+                p.property("ADBE Vector Shape").setValue(sh);
             } else if (it.t === "ellipse") {
                 p = gc().addProperty("ADBE Vector Shape - Ellipse");
                 setOrExpr(p.property("ADBE Vector Ellipse Size"), it.size);
@@ -84,7 +91,7 @@ SR.AE = {};
             ly = (s.kind === "null") ? comp.layers.addNull() : comp.layers.addShape();
             ly.name = s.name;
             map[s.name] = ly;
-            if (s.kind === "shape" && s.groups) { for (j = 0; j < s.groups.length; j++) { buildGroup(ly, s.groups[j]); } }
+            if (s.kind !== "null" && s.groups) { for (j = 0; j < s.groups.length; j++) { buildGroup(ly, s.groups[j]); } }
             if (s.effects) {
                 for (j = 0; j < s.effects.length; j++) {
                     e = s.effects[j];
@@ -158,6 +165,7 @@ SR.AE = {};
         }
         for (i = 0; i < comp.numLayers; i++) { comp.layer(i + 1).selected = false; }
         ctrl.selected = true;
+        A.activeName = N;
         app.endUndoGroup();
         return ch;
     };
@@ -171,13 +179,31 @@ SR.AE = {};
         return {
             comp: comp, name: N, ctrl: ctrl, P: P,
             L: function (suffix) { return layerByName(comp, N + " | " + suffix); },
-            fx: function (name) { return ctrl.property("ADBE Effect Parade").property(name).property(1); }
+            fx: function (name) { var e = ctrl.property("ADBE Effect Parade").property(name); return e ? e.property(1) : null; }
         };
     };
 
-    // Character from the selection (any of its layers), or the only one in comp.
+    // ---- character manager
+    A.activeName = null;
+    A.listChars = function (comp) {
+        var r = [], i, l;
+        comp = comp || app.project.activeItem;
+        if (!comp || !(comp instanceof CompItem)) { return r; }
+        for (i = 1; i <= comp.numLayers; i++) {
+            l = comp.layer(i);
+            if (/ \| CTRL$/.test(l.name) && (l.comment || "").indexOf("STICKRIG ") === 0) { r.push(l.name.substring(0, l.name.length - 7)); }
+        }
+        return r;
+    };
+    A.setActive = function (name) { A.activeName = name; };
+
+    // The active character (picked in the panel), else the selection, else the only one.
     A.getChar = function (quiet) {
         var comp = A.comp(); if (!comp) { return null; }
+        if (A.activeName) {
+            var act = layerByName(comp, A.activeName + " | CTRL");
+            if (act) { var ac = A.charFromCtrl(comp, act); if (ac) { return ac; } }
+        }
         var sel = comp.selectedLayers, i, nm, ctrl, all = [];
         for (i = 0; i < sel.length; i++) {
             nm = sel[i].name;
@@ -191,7 +217,7 @@ SR.AE = {};
             if (/ \| CTRL$/.test(comp.layer(i).name) && A.charFromCtrl(comp, comp.layer(i))) { all.push(comp.layer(i)); }
         }
         if (all.length === 1) { return A.charFromCtrl(comp, all[0]); }
-        if (!quiet) { alert(all.length ? "StickRig: select any layer of the character first." : "StickRig: no StickRig character in this comp. Create one first."); }
+        if (!quiet) { alert(all.length ? "StickRig: pick a character in the Character menu at the top of the panel." : "StickRig: no StickRig character in this comp. Create one first."); }
         return null;
     };
 
@@ -215,7 +241,9 @@ SR.AE = {};
         for (var i = 0; i < SR.TRACKS.length; i++) {
             var tr = SR.TRACKS[i];
             if (tr.face && withFace === false) { continue; }
-            setv(A.trackProp(ch, tr), t, tr.get(sol), keyed);
+            var wv = tr.get(sol);
+            if (wv === undefined) { continue; }
+            setv(A.trackProp(ch, tr), t, wv, keyed);
         }
     };
 
@@ -227,7 +255,8 @@ SR.AE = {};
             hip: [hip[0], hip[1]], b: v(T[1]), sq: [sq[0], sq[1]], s: v(T[3]), h: v(T[4]),
             a: [v(T[5]), v(T[6]), v(T[7]), v(T[8])], l: [v(T[9]), v(T[10]), v(T[11]), v(T[12])],
             foot: [v(T[13]), v(T[14])],
-            face: { t: v(T[15]), m: v(T[16]), o: v(T[17]), br: v(T[18]), e: v(T[19]) }
+            face: { t: v(T[15]), m: v(T[16]), o: v(T[17]), br: v(T[18]), e: v(T[19]) },
+            hg: [Math.round(v(T[20])), Math.round(v(T[21]))]
         };
     };
 
@@ -278,10 +307,12 @@ SR.AE = {};
             prev = isAngleTrack(tr) ? prop.valueAtTime(list[0].t, true) : null;
             for (j = 0; j < list.length; j++) {
                 v = tr.get(list[j].sol);
+                if (v === undefined) { continue; }
                 if (isAngleTrack(tr)) { v = unwrapTo(prev, v); prev = v; }
                 times.push(list[j].t); vals.push(v);
             }
-            if (opts.loop && isAngleTrack(tr) && list.length > 1) {
+            if (!times.length) { continue; }
+            if (opts.loop && isAngleTrack(tr) && vals.length > 1) {
                 // keep loops seamless: last key equals first exactly
                 vals[vals.length - 1] = vals[0] + Math.round((vals[vals.length - 1] - vals[0]) / 360) * 360;
                 if (Math.abs(vals[vals.length - 1] - vals[0]) > 0.01) { vals[vals.length - 1] = vals[0]; }
@@ -291,7 +322,7 @@ SR.AE = {};
                 for (j = 0; j < opts.mouth.length; j++) { times.push(opts.mouth[j][0]); vals.push(opts.mouth[j][1]); }
             }
             prop.setValuesAtTimes(times, vals);
-            for (j = 0; j < times.length; j++) { A.styleKey(prop, prop.nearestKeyIndex(times[j]), opts.style); }
+            for (j = 0; j < times.length; j++) { A.styleKey(prop, prop.nearestKeyIndex(times[j]), tr.hold ? "hold" : opts.style); }
         }
     };
 
@@ -335,7 +366,10 @@ SR.AE = {};
                 if (trans > 0) {
                     var cur = tp.valueAtTime(t0, true);
                     removeKeys(tp, t0 + 0.0001, tEnd);
-                    if (!SR.TRACKS[i].face || opts.withFace !== false) { setv(tp, t0, cur, true); }
+                    if (!SR.TRACKS[i].face || opts.withFace !== false) {
+                        setv(tp, t0, cur, true);
+                        if (SR.TRACKS[i].hold) { A.styleKey(tp, tp.nearestKeyIndex(t0), "hold"); }
+                    }
                 } else {
                     removeKeys(tp, t0, tEnd);
                 }
@@ -467,6 +501,52 @@ SR.AE = {};
         app.endUndoGroup();
     };
 
+    // set a CTRL effect on the active character (keys it if it already has keys, or if key=true)
+    A.setFx = function (name, v, key) {
+        var ch = A.getChar(true); if (!ch) { return; }
+        var p = ch.fx(name);
+        if (!p) { return; }
+        app.beginUndoGroup("StickRig: " + name);
+        setv(p, ch.comp.time, v, key);
+        if (key) { A.styleKey(p, p.nearestKeyIndex(ch.comp.time), "hold"); }
+        app.endUndoGroup();
+    };
+    A.getFx = function (name) {
+        var ch = A.getChar(true); if (!ch) { return null; }
+        var p = ch.fx(name);
+        return p ? p.valueAtTime(ch.comp.time, true) : null;
+    };
+
+    // Parent the selected (non-rig) layers to the character's Face Anchor and
+    // switch the built-in face off, so an external face rig rides on the head.
+    A.attachFace = function () {
+        var comp = A.comp(); if (!comp) { return; }
+        var ch = A.getChar(); if (!ch) { return; }
+        var anchor = ch.L("Face Anchor");
+        if (!anchor) { alert("StickRig: this character has no Face Anchor (made with an older version)."); return; }
+        var sel = comp.selectedLayers, n = 0, i;
+        app.beginUndoGroup("StickRig: Attach Face");
+        for (i = 0; i < sel.length; i++) {
+            if (sel[i].name.indexOf(" | ") >= 0) { continue; }
+            sel[i].parent = anchor;
+            n++;
+        }
+        if (n) { ch.fx("Show Face").setValue(0); }
+        app.endUndoGroup();
+        if (!n) { alert("StickRig: select your face layers (not rig layers), then click Attach."); }
+    };
+    A.detachFace = function () {
+        var comp = A.comp(); if (!comp) { return; }
+        var ch = A.getChar(); if (!ch) { return; }
+        var anchor = ch.L("Face Anchor");
+        app.beginUndoGroup("StickRig: Detach Face");
+        for (var i = 1; i <= comp.numLayers; i++) {
+            var l = comp.layer(i);
+            if (anchor && l.parent === anchor && l.name.indexOf(" | ") < 0) { l.parent = null; }
+        }
+        app.endUndoGroup();
+    };
+
     A.toggleRigVisibility = function () {
         var comp = A.comp(); if (!comp) { return; }
         comp.hideShyLayers = !comp.hideShyLayers;
@@ -483,6 +563,7 @@ SR.AE = {};
         var ch = A.getChar(); if (!ch) { return; }
         if (!confirm("Delete character '" + ch.name + "' and all its layers?")) { return; }
         app.beginUndoGroup("StickRig: Delete Character");
+        if (A.activeName === ch.name) { A.activeName = null; }
         var pre = ch.name + " | ";
         for (var i = ch.comp.numLayers; i >= 1; i--) {
             var l = ch.comp.layer(i);
@@ -592,7 +673,7 @@ SR.AE = {};
         var sel = comp.selectedLayers, prop = null, i;
         for (i = 0; i < sel.length; i++) { if (sel[i].name.indexOf(" | ") < 0) { prop = sel[i]; } }
         var ch = A.getChar();
-        if (!ch || !prop) { alert("StickRig: select the prop AND any layer of the character."); return; }
+        if (!ch || !prop) { alert("StickRig: select the prop layer (and pick the character in the Character menu)."); return; }
         app.beginUndoGroup("StickRig: Attach Prop");
         prop.parent = ch.L("Hand " + side);
         app.endUndoGroup();

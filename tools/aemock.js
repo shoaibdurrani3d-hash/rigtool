@@ -53,6 +53,7 @@ Comp.prototype.rawAt = function (p, t) {
     if (t >= k[k.length - 1].t) return k[k.length - 1].v;
     for (var i = 0; i < k.length - 1; i++) {
         if (t >= k[i].t && t <= k[i + 1].t) {
+            if (k[i].hold) return k[i].v;
             var u = (t - k[i].t) / (k[i + 1].t - k[i].t);
             if (typeof k[i].v === "number") return k[i].v + (k[i + 1].v - k[i].v) * u;
             return k[i].v.map(function (v, j) { return v + (k[i + 1].v[j] - v) * u; });
@@ -143,6 +144,7 @@ Comp.prototype.runExpr = function (layer, p, t, expr) {
     var r = fn.apply(null, names.map(function (k) { return ctx[k]; }));
     if (r && typeof r === "object" && !Array.isArray(r) && r.valueOf && !r.points) r = r.valueOf();
     if (Array.isArray(r) && r.value) r = r.slice(0);
+    if (Array.isArray(r)) r.forEach(function (x) { if (typeof x !== "number") throw new Error("non-numeric array element in expression on " + layer.name + ":\n" + expr); });
     return r;
 };
 // evaluate a shape item property (path/ellipse/rect values) in a layer's context

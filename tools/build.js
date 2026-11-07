@@ -5,7 +5,7 @@ var path = require("path");
 var acorn = require("acorn");
 
 var SRC = path.join(__dirname, "..", "src");
-var files = ["core.js", "poses.js", "anims.js", "ae.jsx", "ui.jsx"];
+var files = ["core.js", "rig.js", "poses.js", "anims.js", "ae.jsx", "ui.jsx"];
 var version = /SR\.VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(SRC, "core.js"), "utf8"))[1];
 
 var parts = [

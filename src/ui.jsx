@@ -17,6 +17,11 @@
         d.selection = sel || 0; d.alignment = ["fill", "center"];
         return d;
     }
+    function panel(parent, title) {
+        var p = parent.add("panel", undefined, title);
+        p.alignChildren = ["fill", "top"]; p.margins = [10, 14, 10, 8]; p.spacing = 4;
+        return p;
+    }
     function num(e, def) { var v = parseFloat(e.text); return isNaN(v) ? def : v; }
     function safe(fn) {
         return function () {
@@ -25,20 +30,44 @@
         };
     }
 
-    var header = win.add("statictext", undefined, "StickRig " + SR.VERSION + "  —  stick figure rigging & animation");
+    // ============================================================ CHARACTER
+    var top = row(win, "Character", 62);
+    var chList = top.add("dropdownlist", undefined, []);
+    chList.alignment = ["fill", "center"]; chList.preferredSize.width = 160;
+    var bRefresh = top.add("button", undefined, "Refresh"); bRefresh.preferredSize.width = 60;
+    var bSel = top.add("button", undefined, "Select"); bSel.preferredSize.width = 52;
+    var lookRefreshers = [];
+    function refreshLook() { for (var i = 0; i < lookRefreshers.length; i++) { try { lookRefreshers[i](); } catch (e) { } } }
+    function refreshChars() {
+        var names = A.listChars();
+        chList.removeAll();
+        for (var i = 0; i < names.length; i++) { chList.add("item", names[i]); }
+        var pick = -1;
+        for (i = 0; i < names.length; i++) { if (names[i] === A.activeName) { pick = i; } }
+        if (pick < 0 && names.length) { pick = names.length - 1; }
+        if (pick >= 0) { chList.selection = pick; A.setActive(names[pick]); } else { A.setActive(null); }
+        refreshLook();
+    }
+    chList.onChange = function () { if (chList.selection) { A.setActive(chList.selection.text); refreshLook(); } };
+    bRefresh.onClick = safe(refreshChars);
+    bSel.onClick = safe(function () { A.selectControls(); });
+
     var tabs = win.add("tabbedpanel"); tabs.alignChildren = ["fill", "top"];
 
     // ================================================================ CREATE
     var tC = tabs.add("tab", undefined, "Create");
-    tC.alignChildren = ["fill", "top"]; tC.spacing = 6; tC.margins = 10;
+    tC.alignChildren = ["fill", "top"]; tC.spacing = 5; tC.margins = 10;
     var typeLabels = [];
     for (var ti = 0; ti < SR.CHAR_ORDER.length; ti++) { typeLabels.push(SR.CHAR_TYPES[SR.CHAR_ORDER[ti]].label); }
     var cType = dd(row(tC, "Character"), typeLabels, 0);
     var cName = row(tC, "Name").add("edittext", undefined, "Man"); cName.alignment = ["fill", "center"];
     cType.onChange = function () { cName.text = cType.selection.text.replace(/\s/g, ""); };
+    var cFaceOpt = dd(row(tC, "Face"), ["Built-in face", "No face (I'll attach my own)"], 0);
+    var cBody = dd(row(tC, "Body"), SR.BODY_STYLES, 0);
     var cStyle = dd(row(tC, "Limbs"), ["Stick (sharp joints)", "Rubber Hose (bendy)", "Half Bendy"], 0);
     var cHead = dd(row(tC, "Head"), ["Round", "Rounded Square", "Wide Rounded Square"], 0);
-    var cHands = dd(row(tC, "Hands"), ["None (plain lines)", "Dot Hands"], 0);
+    var cHands = dd(row(tC, "Hands"), SR.HAND_STYLES, 0);
+    var cFeet = dd(row(tC, "Feet"), SR.FOOT_STYLES, 0);
     var cFace = dd(row(tC, "Facing"), ["Right", "Left"], 0);
     var rS = row(tC, "Size %"); var cSize = rS.add("edittext", undefined, "100"); cSize.characters = 5;
     rS.add("statictext", undefined, "Line"); var cLine = rS.add("edittext", undefined, ""); cLine.characters = 4;
@@ -63,13 +92,81 @@
         var h = heads[cHead.selection.index];
         A.createCharacter({
             type: t, name: cName.text, size: num(cSize, 100), faceLeft: cFace.selection.index === 1,
-            hose: hoses[cStyle.selection.index], round: h.round, headW: h.headW,
-            hand: cHands.selection.index === 1 ? 14 : 0, lineColor: lineColor,
-            stroke: cLine.text ? num(cLine, undefined) : undefined
+            hose: hoses[cStyle.selection.index], round: h.round, headW: h.headW, face: cFaceOpt.selection.index === 0,
+            bodyStyle: cBody.selection.index, handStyle: cHands.selection.index, footStyle: cFeet.selection.index,
+            lineColor: lineColor, stroke: cLine.text ? num(cLine, undefined) : undefined
         });
+        refreshChars();
     });
-    tC.add("statictext", undefined, "Tip: everything is driven from the red CTRL layer's", undefined);
-    tC.add("statictext", undefined, "Effect Controls (colors, head, face, IK, style).");
+    tC.add("statictext", undefined, "All settings live on the red CTRL layer's Effect Controls.");
+
+    // ================================================================== LOOK
+    var tL = tabs.add("tab", undefined, "Look");
+    tL.alignChildren = ["fill", "top"]; tL.spacing = 5; tL.margins = 10;
+    // slider bound to a CTRL effect of the active character
+    function fxSlider(parent, lbl, fxName, min, max, def) {
+        var r = row(parent, lbl, 86);
+        var s = r.add("slider", undefined, def, min, max); s.preferredSize.width = 130;
+        var t = r.add("edittext", undefined, String(def)); t.characters = 4;
+        s.onChanging = function () { t.text = String(Math.round(s.value * 10) / 10); };
+        s.onChange = safe(function () { A.setFx(fxName, Math.round(s.value * 10) / 10); });
+        t.onChange = safe(function () { var v = num(t, def); s.value = v; A.setFx(fxName, v); });
+        lookRefreshers.push(function () { var v = A.getFx(fxName); if (v !== null) { s.value = v; t.text = String(Math.round(v * 10) / 10); } });
+    }
+    function fxDrop(parent, lbl, fxName, items) {
+        var d = dd(row(parent, lbl, 86), items, 0);
+        d.onChange = safe(function () { if (d.selection) { A.setFx(fxName, d.selection.index); } });
+        lookRefreshers.push(function () { var v = A.getFx(fxName); if (v !== null) { d.selection = Math.max(0, Math.min(items.length - 1, Math.round(v))); } });
+        return d;
+    }
+    function fxCheck(parent, lbl, fxName) {
+        var c = parent.add("checkbox", undefined, lbl);
+        c.onClick = safe(function () { A.setFx(fxName, c.value ? 1 : 0); });
+        lookRefreshers.push(function () { var v = A.getFx(fxName); if (v !== null) { c.value = v > 0.5; } });
+        return c;
+    }
+    var lbP = panel(tL, "Body & Lines");
+    fxSlider(lbP, "Body Style", "Body Style", 0, 3, 0);
+    lbP.add("statictext", undefined, "0 Stick · 1 Bean · 2 Box · 3 Muscular (in-between = morph)");
+    fxSlider(lbP, "Body Width %", "Body Width", 30, 200, 100);
+    fxSlider(lbP, "Rubber Hose", "Rubber Hose", 0, 100, 0);
+    fxSlider(lbP, "Spine Curve", "Spine Curve", -100, 100, 0);
+    fxSlider(lbP, "Arm Curve", "Arm Curve", -100, 100, 0);
+    fxSlider(lbP, "Leg Curve", "Leg Curve", -100, 100, 0);
+    fxSlider(lbP, "Body Arc", "Body Arc", -100, 100, 0);
+    fxSlider(lbP, "Squash/Stretch", "Squash Stretch", -80, 80, 0);
+    fxSlider(lbP, "Line Width", "Line Width", 1, 40, 8);
+    fxSlider(lbP, "Line Detail", "Line Detail", 0, 16, 0);
+    fxSlider(lbP, "Wobble", "Wobble", 0, 10, 0);
+    fxSlider(lbP, "Line Boil", "Line Boil", 0, 6, 0);
+
+    var lhP = panel(tL, "Hands, Feet & Face");
+    fxDrop(lhP, "Hand Style", "Hand Style", SR.HAND_STYLES);
+    var hpR = fxDrop(lhP, "Hand Pose R", "Hand Pose R", SR.HAND_POSES);
+    var hpL = fxDrop(lhP, "Hand Pose L", "Hand Pose L", SR.HAND_POSES);
+    var bKeyHand = lhP.add("button", undefined, "Key Hand Poses at Playhead");
+    bKeyHand.onClick = safe(function () {
+        A.setFx("Hand Pose R", hpR.selection.index, true);
+        A.setFx("Hand Pose L", hpL.selection.index, true);
+    });
+    fxSlider(lhP, "Hand Size %", "Hand Size", 30, 250, 100);
+    fxDrop(lhP, "Foot Style", "Foot Style", SR.FOOT_STYLES);
+    fxSlider(lhP, "Foot Size %", "Foot Size", 30, 250, 100);
+    fxSlider(lhP, "Head Size %", "Head Size", 50, 200, 100);
+    var rFace = row(lhP);
+    fxCheck(rFace, "Show built-in face", "Show Face");
+    fxCheck(rFace, "Face follows turn", "Face Follows Turn");
+    var rAtt = row(lhP);
+    rAtt.add("button", undefined, "Attach Selected as Face").onClick = safe(function () { A.attachFace(); refreshLook(); });
+    rAtt.add("button", undefined, "Detach Face").onClick = safe(function () { A.detachFace(); });
+
+    var lcP = panel(tL, "Controls Display");
+    fxSlider(lcP, "Control Size", "Control Size", 4, 100, 26);
+    fxSlider(lcP, "Opacity %", "Control Opacity", 0, 100, 100);
+    var rCk = row(lcP);
+    fxCheck(rCk, "Joints", "Show Joints");
+    fxCheck(rCk, "Bones", "Show Bones");
+    fxCheck(rCk, "IK Controls", "Show IK Controls");
 
     // ================================================================= POSES
     var tP = tabs.add("tab", undefined, "Poses");
@@ -156,8 +253,7 @@
             mode: aLoop.value ? "loop" : "insert", speed: num(aSpeed, 100), repeats: num(aRep, 1),
             transition: num(aTr, 0), style: ASTY[aStyle.selection.index], travel: aTravel.value, withFace: aFaceC.value
         });
-        var ch = A.getChar(true);
-        if (ch) { ch.fx("Posterize FPS").setValue(FEEL[aFeel.selection.index]); }
+        A.setFx("Posterize FPS", FEEL[aFeel.selection.index]);
     }
     bAnim.onClick = safe(applySelAnim);
     aList.onDoubleClick = safe(applySelAnim);
@@ -167,8 +263,7 @@
     // ================================================================== RIG
     var tR = tabs.add("tab", undefined, "Rig");
     tR.alignChildren = ["fill", "top"]; tR.spacing = 6; tR.margins = 10;
-    var ikP = tR.add("panel", undefined, "IK / FK (seamless switch)");
-    ikP.alignChildren = ["fill", "top"]; ikP.margins = 10;
+    var ikP = panel(tR, "IK / FK (seamless switch)");
     var limbs = [["Arm R", "armR"], ["Arm L", "armL"], ["Leg R", "legR"], ["Leg L", "legL"]];
     var ikAnim = ikP.add("checkbox", undefined, "Keyframe the switch at playhead");
     function ikRow(lbl, key) {
@@ -178,33 +273,11 @@
         b2.onClick = safe(function () { A.switchIK(key, false, ikAnim.value); });
     }
     for (var li = 0; li < limbs.length; li++) { ikRow(limbs[li][0], limbs[li][1]); }
+    var mP = panel(tR, "Motion Style");
+    fxSlider(mP, "Overlap (fr)", "Overlap", 0, 6, 0);
+    fxSlider(mP, "Hunch", "Hunch", -20, 40, 0);
 
-    var stP = tR.add("panel", undefined, "Style (selected character)");
-    stP.alignChildren = ["fill", "top"]; stP.margins = 10;
-    function fxSlider(lbl, fxName, min, max, def) {
-        var r = row(stP, lbl, 80);
-        var s = r.add("slider", undefined, def, min, max); s.preferredSize.width = 140;
-        var t = r.add("edittext", undefined, String(def)); t.characters = 4;
-        function push(v) {
-            var ch = A.getChar(true); if (!ch) { return; }
-            app.beginUndoGroup("StickRig: " + fxName);
-            var p = ch.fx(fxName);
-            if (p.numKeys > 0) { p.setValueAtTime(ch.comp.time, v); } else { p.setValue(v); }
-            app.endUndoGroup();
-        }
-        s.onChanging = function () { t.text = String(Math.round(s.value)); };
-        s.onChange = safe(function () { push(Math.round(s.value)); });
-        t.onChange = safe(function () { var v = num(t, def); s.value = v; push(v); });
-    }
-    fxSlider("Rubber Hose", "Rubber Hose", 0, 100, 0);
-    fxSlider("Line Width", "Line Width", 1, 40, 8);
-    fxSlider("Overlap (fr)", "Overlap", 0, 6, 0);
-    fxSlider("Line Boil", "Line Boil", 0, 6, 0);
-    fxSlider("Head Size %", "Head Size", 50, 200, 100);
-    fxSlider("Hunch", "Hunch", -20, 40, 0);
-
-    var toolP = tR.add("panel", undefined, "Tools");
-    toolP.alignChildren = ["fill", "top"]; toolP.margins = 10;
+    var toolP = panel(tR, "Tools");
     var r1 = row(toolP);
     r1.add("button", undefined, "Key All Bones").onClick = safe(function () { A.keyAll(); });
     r1.add("button", undefined, "Flip Facing").onClick = safe(function () { A.toggleFacing(); });
@@ -213,13 +286,13 @@
     r2.add("button", undefined, "Mirror: Flip").onClick = safe(function () { A.mirrorPose("flip"); });
     var r3 = row(toolP);
     r3.add("button", undefined, "Select Controls").onClick = safe(function () { A.selectControls(); });
-    r3.add("button", undefined, "Show/Hide Rig").onClick = safe(function () { A.toggleRigVisibility(); });
-    toolP.add("button", undefined, "Delete Character").onClick = safe(function () { A.deleteChar(); });
+    r3.add("button", undefined, "Hide/Show Rig Layers").onClick = safe(function () { A.toggleRigVisibility(); });
+    toolP.add("button", undefined, "Delete Character").onClick = safe(function () { A.deleteChar(); refreshChars(); });
 
     // ================================================================ PROPS
     var tX = tabs.add("tab", undefined, "Props");
     tX.alignChildren = ["fill", "top"]; tX.spacing = 6; tX.margins = 10;
-    tX.add("statictext", undefined, "Props are sized to the selected character.");
+    tX.add("statictext", undefined, "Props are sized to the active character.");
     var kinds = ["Chair", "Stool", "Table", "Box", "Ball", "Sign", "Bed"];
     var pr = row(tX), cnt = 0;
     for (var ki = 0; ki < kinds.length; ki++) {
@@ -227,8 +300,7 @@
         (function (k) { pr.add("button", undefined, k).onClick = safe(function () { A.createProp(k); }); })(kinds[ki]);
         cnt++;
     }
-    var atP = tX.add("panel", undefined, "Attach (select prop + character)");
-    atP.alignChildren = ["fill", "top"]; atP.margins = 10;
+    var atP = panel(tX, "Attach selected prop to active character");
     var ra = row(atP);
     ra.add("button", undefined, "To Hand R").onClick = safe(function () { A.attachToHand("R"); });
     ra.add("button", undefined, "To Hand L").onClick = safe(function () { A.attachToHand("L"); });
@@ -236,7 +308,9 @@
 
     // ================================================================= init
     fillPoses(); fillAnims();
+    try { refreshChars(); } catch (e0) { }
     tabs.selection = tC;
+    win.onActivate = function () { try { var cur = A.activeName; var n = A.listChars(); if (n.length !== chList.items.length) { refreshChars(); } else if (cur) { refreshLook(); } } catch (e1) { } };
     win.onResizing = win.onResize = function () { this.layout.resize(); };
     if (win instanceof Window) { win.center(); win.show(); } else { win.layout.layout(true); win.layout.resize(); }
 })(this);

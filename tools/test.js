@@ -26,7 +26,8 @@ function setPose(rig, pose, t) {
     SR.TRACKS.forEach(function (tr) {
         var L = rig.L(tr.layer);
         var p = tr.fx ? L.fx[tr.fx] : L.props[tr.prop];
-        p.v = tr.get(sol);
+        var v = tr.get(sol);
+        if (v !== undefined) p.v = v;
     });
     rig.c.clearCache();
     return sol;
@@ -48,11 +49,11 @@ var testPoses = ["relaxed", "walkcontact", "salute", "chairsit", "supine", "hand
                 ok(near(got, exp, 0.01), type + " " + id + (faceLeft ? " (left)" : "") + " " + pr[0] + " got " + got + " expected " + exp);
             });
             // art path for Arm R must pass through shoulder/elbow/hand
-            var armPath = rig.c.evalItem(rig.N + " | Arm R", rig.spec.layers.filter(function (l) { return l.name === "T | Arm R"; })[0].groups[1].items[0].expr, 0);
-            ok(near(armPath.points[2], ctrlToComp(rig, sol.pts.handR), 0.01), type + " " + id + " arm art path end");
+            var armPath = rig.c.evalItem(rig.N + " | Arm R", rig.spec.layers.filter(function (l) { return l.name === "T | Arm R"; })[0].groups[0].items[0].expr, 0);
+            ok(near(armPath.points[armPath.points.length - 1], ctrlToComp(rig, sol.pts.handR), 0.01), type + " " + id + " arm art path end");
             // toe point from Leg art = solver toe
             var legPath = rig.c.evalItem("T | Leg R", rig.spec.layers.filter(function (l) { return l.name === "T | Leg R"; })[0].groups[0].items[0].expr, 0);
-            ok(near(legPath.points[3], ctrlToComp(rig, sol.pts.toeR), 0.01), type + " " + id + " toe");
+            ok(near(legPath.points[legPath.points.length - 1], ctrlToComp(rig, sol.pts.toeR), 0.01), type + " " + id + " toe");
             // grounded: lowest solver point should sit at CTRL y (ground) minus half stroke
             if (!SR.norm(SR.POSES[id]).lift) {
                 var lowest = -1e9;
@@ -160,73 +161,45 @@ var testPoses = ["relaxed", "walkcontact", "salute", "chairsit", "supine", "hand
     ok(near(back.hip, s.hip, 1e-6) && Math.abs(back.foot[0] - s.foot[0]) < 1e-6, "rawToPose roundtrip");
 })();
 
-console.log(checks + " checks, " + fails + " failed");
 
 // ---------------------------------------------------------------- 5. render (expression-driven)
-function renderRig(rig, t) {
-    var c = rig.c, out = [];
-    rig.spec.layers.forEach(function (s) {
-        if (s.kind !== "shape" || s.guide) return;
-        var L = c.L[s.name];
-        var op = c.evalProp(L, L.props.opacity, t);
-        if (op <= 0) return;
-        var Mx = c.matrix(L, t);
-        // groups draw bottom-up: last group in the list is the bottom
-        s.groups.slice(0).reverse().forEach(function (g) {
-            if (g.opacity && c.evalItem(s.name, g.opacity, t) <= 0) return;
-            var stroke = null, fill = null, shapes = [];
-            g.items.forEach(function (it) {
-                if (it.t === "stroke") stroke = { col: c.evalItem(s.name, it.color, t), w: c.evalItem(s.name, it.width, t) };
-                else if (it.t === "fill") fill = c.evalItem(s.name, it.color, t);
-                else shapes.push(it);
-            });
-            var sc = Math.sqrt(Mx[0] * Mx[0] + Mx[2] * Mx[2]);
-            function col(cv) { return "rgb(" + cv.slice(0, 3).map(function (v) { return Math.round(v * 255); }).join(",") + ")"; }
-            var st = stroke ? ' stroke="' + col(stroke.col) + '" stroke-width="' + (stroke.w * sc).toFixed(2) + '" stroke-linecap="round" stroke-linejoin="round"' : "";
-            var fl = ' fill="' + (fill ? col(fill) : "none") + '"';
-            shapes.forEach(function (it) {
-                if (it.t === "path") {
-                    var p = c.evalItem(s.name, it.expr, t);
-                    var pts = p.points.map(function (q) { return M.applyA(Mx, q); });
-                    var d = "M" + pts[0].join(",");
-                    for (var i = 1; i < pts.length; i++) {
-                        var o = p.outTangents && p.outTangents[i - 1] ? M.applyA(Mx, [p.points[i - 1][0] + p.outTangents[i - 1][0], p.points[i - 1][1] + p.outTangents[i - 1][1]]) : pts[i - 1];
-                        var n = p.inTangents && p.inTangents[i] ? M.applyA(Mx, [p.points[i][0] + p.inTangents[i][0], p.points[i][1] + p.inTangents[i][1]]) : pts[i];
-                        d += " C" + o.join(",") + " " + n.join(",") + " " + pts[i].join(",");
-                    }
-                    if (p.closed) d += " Z";
-                    out.push('<path d="' + d + '"' + fl + st + "/>");
-                } else if (it.t === "ellipse") {
-                    var sz = c.evalItem(s.name, it.size, t), ps = c.evalItem(s.name, it.pos, t);
-                    var cc = M.applyA(Mx, ps);
-                    var rot = Math.atan2(Mx[2], Mx[0]) * 180 / Math.PI;
-                    var sy = Math.sqrt(Mx[1] * Mx[1] + Mx[3] * Mx[3]);
-                    out.push('<ellipse cx="' + cc[0] + '" cy="' + cc[1] + '" rx="' + (sz[0] / 2 * sc) + '" ry="' + (sz[1] / 2 * sy) + '" transform="rotate(' + rot + " " + cc[0] + " " + cc[1] + ')"' + fl + st + "/>");
-                } else if (it.t === "rect") {
-                    var rs = c.evalItem(s.name, it.size, t), rp = c.evalItem(s.name, it.pos, t), rr = c.evalItem(s.name, it.round, t);
-                    var rc = M.applyA(Mx, rp), ang = Math.atan2(Mx[2], Mx[0]) * 180 / Math.PI;
-                    var w = rs[0] * sc, h = rs[1] * sc, r = Math.min(rr * sc, w / 2, h / 2);
-                    out.push('<rect x="' + (rc[0] - w / 2) + '" y="' + (rc[1] - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + r + '" transform="rotate(' + ang + " " + rc[0] + " " + rc[1] + ')"' + fl + st + "/>");
-                }
-            });
-        });
-    });
-    return out.join("");
-}
+var renderRig = require("./render").renderRig;
 var html = ['<!doctype html><meta charset="utf-8"><style>body{font:12px sans-serif;margin:10px;background:#eee}.c{display:inline-block;background:#fff;margin:4px;text-align:center}</style>'];
 var shots = [
-    ["man", "relaxed", {}], ["woman", "wave", {}], ["oldman", "walkcontact", { hunch: true }], ["child", "excited", {}],
-    ["man", "chairsit", { look: { hose: 100 } }], ["woman", "akimbo", { look: { round: 55 } }], ["man", "runcontact", { look: { hose: 100, hand: 14 } }],
-    ["child", "surrender", { look: { round: 50, headW: 130 } }], ["man", "sleepside", {}], ["woman", "lotus", {}], ["man", "aggressive", {}], ["oldman", "thinking", {}],
-    ["man", "relaxed", { faceLeft: true, look: { hose: 50 } }], ["man", "frontkick", { faceLeft: true }], ["woman", "jumpair", {}], ["man", "scared", {}]
+    ["Stick + cartoon gloves, sneakers", "man", "point", { "Hand Style": 2, "Hand Pose R": 3, "Foot Style": 2 }],
+    ["Bean body, solid fists, boots", "man", "orthodox", { "Body Style": 1, "Hand Style": 3, "Hand Pose R": 2, "Hand Pose L": 2, "Foot Style": 3 }],
+    ["Box body (office), dot hands", "man", "akimbo", { "Body Style": 2, "Hand Style": 1, "Foot Style": 1 }],
+    ["Muscular + thumbs up", "man", "victory", { "Body Style": 3, "Hand Style": 2, "Hand Pose R": 4, "Hand Pose L": 4, "Foot Style": 2, "Mood": 90 }],
+    ["Morph 1.5 (bean>box)", "woman", "wave", { "Body Style": 1.5, "Hand Style": 2, "Hand Pose R": 1, "Foot Style": 5, "Dress": 0 }],
+    ["Curves: arm/leg/spine", "man", "relaxed", { "Arm Curve": 40, "Leg Curve": 25, "Spine Curve": 20, "Hand Style": 2 }],
+    ["Body Arc 35", "man", "relaxed", { "Body Arc": 35, "Hand Style": 2 }],
+    ["Detail + Wobble", "man", "runcontact", { "Line Detail": 8, "Wobble": 2.5, "Rubber Hose": 100, "Hand Style": 2, "Hand Pose R": 2, "Hand Pose L": 2, "Foot Style": 2 }],
+    ["Squash -40", "child", "excited", { "Squash Stretch": -40, "Hand Style": 2, "Hand Pose R": 1, "Hand Pose L": 1 }],
+    ["Stretch +40", "child", "jumptakeoff", { "Squash Stretch": 40, "Hand Style": 2, "Hand Pose R": 1, "Hand Pose L": 1 }],
+    ["No face (face anchor)", "man", "relaxed", { "Head Turn": 50 }, { face: false }],
+    ["Peace + grab, bare feet", "child", "surrender", { "Hand Style": 2, "Hand Pose R": 5, "Hand Pose L": 6, "Foot Style": 4 }],
+    ["Facing left, gloves", "man", "frontkick", { "Hand Style": 2, "Hand Pose R": 2, "Hand Pose L": 2, "Foot Style": 2 }, { faceLeft: true }],
+    ["Old man, muscular 2.5", "oldman", "walkcontact", { "Body Style": 2.5, "Hand Style": 2, "Foot Style": 1 }],
+    ["Woman, heels, gloves", "woman", "akimbo", { "Hand Style": 2, "Foot Style": 5 }],
+    ["Lying, sneakers", "man", "supine", { "Hand Style": 2, "Foot Style": 2 }]
 ];
 shots.forEach(function (s) {
-    var rig = makeRig(s[0], { pos: [150, 330], scale: 65, faceLeft: s[2].faceLeft, look: s[2].look });
-    setPose(rig, SR.POSES[s[1]]);
-    if (s[2].look && s[2].look.hose) { rig.L("CTRL").fx["Rubber Hose"].v = s[2].look.hose; rig.c.clearCache(); }
-    html.push('<div class=c><svg width="300" height="350">' + renderRig(rig, 0) + '<line x1="0" x2="300" y1="330" y2="330" stroke="#ccc"/></svg><br>' + s[0] + " / " + s[1] + (s[2].faceLeft ? " (left)" : "") + "</div>");
+    var o = s[4] || {};
+    var rig = makeRig(s[1], { pos: [150, 330], scale: 62, faceLeft: o.faceLeft, look: { face: o.face } });
+    setPose(rig, SR.POSES[s[2]]);
+    var fx = rig.L("CTRL").fx;
+    Object.keys(s[3]).forEach(function (k) { if (!fx[k]) throw new Error("no fx " + k); fx[k].v = s[3][k]; });
+    rig.c.clearCache();
+    var anchor = "";
+    if (o.face === false) {
+        var ap = boneComp(rig, "Face Anchor");
+        ok(rig.c.evalProp(rig.L("Face"), rig.L("Face").props.opacity, 0) === 0, "no-face hides built-in face");
+        anchor = '<circle cx="' + ap[0] + '" cy="' + ap[1] + '" r="9" fill="none" stroke="#d3d" stroke-width="2"/><line x1="' + (ap[0] - 14) + '" x2="' + (ap[0] + 14) + '" y1="' + ap[1] + '" y2="' + ap[1] + '" stroke="#d3d" stroke-width="2"/>';
+    }
+    html.push('<div class=c><svg width="300" height="350">' + renderRig(rig, 0.2) + anchor + '<line x1="0" x2="300" y1="330" y2="330" stroke="#ccc"/></svg><br>' + s[0] + "</div>");
 });
 var outp = path.join(__dirname, "..", "preview", "rig-render.html");
 fs.writeFileSync(outp, html.join(""));
 console.log("wrote " + outp);
+console.log(checks + " checks, " + fails + " failed");
 if (fails) process.exit(1);

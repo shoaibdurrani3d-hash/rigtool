@@ -6,7 +6,7 @@ var vm = require("vm");
 module.exports = function load(files) {
     var ctx = { console: console };
     vm.createContext(ctx);
-    files = files || ["core.js", "poses.js", "anims.js"];
+    files = files || ["core.js", "rig.js", "poses.js", "anims.js"];
     files.forEach(function (f) {
         var p = path.join(__dirname, "..", "src", f);
         if (fs.existsSync(p)) {

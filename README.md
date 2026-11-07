@@ -13,6 +13,16 @@ A dockable After Effects panel for creating rigged stick figure characters and a
 
 It needs AE CC 2018 or later, because it uses `createPath` in expressions. It works with both the JavaScript and Legacy ExtendScript expression engines.
 
+## What's new in 1.1 (Stage 1)
+
+- **Character manager:** the *Character* menu at the top of the panel picks which character every tool acts on, however many there are in the comp.
+- **With face / without face:** "No face" creates a blank head plus a magenta **Face Anchor**. Select your own face layers and click *Look → Attach Selected as Face*. The anchor follows the head, its size and Head Turn. You can switch the built-in face on or off at any time (*Show Face*).
+- **Clean controls (Duik / RubberHose style):** there are no null objects any more. Bones are invisible guide layers that show as small clickable joint circles (orange = right, blue = left, yellow = center). *Look → Controls Display* sets their size and opacity, and turns joints, bone lines and IK controls on or off.
+- **Hands:** None, Dot, Cartoon Glove or Solid. Seven gestures (relaxed, open, fist, point, thumbs up, peace, grab) can be keyed per hand, with hold keys.
+- **Feet:** Line, Oval Shoe, Sneaker, Boot, Bare Foot, High Heel or None.
+- **Body styles:** Stick, Bean, Box and Muscular, morphing continuously (e.g. 1.5 = halfway from bean to box).
+- **Line quality:** Spine, Arm and Leg Curve (each bends the limb as one smooth arc), Body Arc (bends the whole figure), Squash/Stretch, Line Detail (extra points), Wobble, and per-part width.
+
 ## Panel tabs
 
 | Tab | What it does |
@@ -20,7 +30,8 @@ It needs AE CC 2018 or later, because it uses `createPath` in expressions. It wo
 | **Create** | Builds a character (Man / Woman / Old Man / Child), with limb style (Stick / Rubber Hose / Half Bendy), head shape (round / rounded square / wide), dot hands, facing, size, line width and color. |
 | **Poses** | 147 poses in 10 categories: standing, sitting, kneeling, lying, dynamic, martial arts, yoga, everyday, medical and expressive. Applies a key at the playhead with optional mirroring. You can save your own poses to a Custom category. |
 | **Animate** | 52 animations across locomotion, idle & gestures, action & fight, everyday, and exercise & play. **Loop forever** (endless, seamless cycle) or **Insert at playhead** (time-based, with repeats and a blend-in). Also: speed, easing style, frame feel (on twos/threes), move-forward travel and face animation. |
-| **Rig** | Seamless IK↔FK switching per limb, plus style sliders: rubber hose, line width, overlap/follow-through, line boil, head size and hunch. Also key all, mirror pose, flip facing, select controls, show/hide rig, and delete. |
+| **Look** | Body style and morph, curves, arc, squash/stretch, line width, detail, wobble and boil. Hand and foot styles, hand gestures, face switch and face attach, and controller display. |
+| **Rig** | Seamless IK↔FK switching per limb, overlap and hunch. Also key all, mirror pose, flip facing, select controls, show/hide rig layers, and delete. |
 | **Props** | Chair, Stool, Table, Box, Ball, Sign and Bed, drawn in the same line style and sized to the character. Can be attached to either hand. |
 
 ## How the rig works
@@ -28,7 +39,7 @@ It needs AE CC 2018 or later, because it uses `createPath` in expressions. It wo
 Each character is a set of layers named `Name | Part`:
 
 - **`Name | CTRL`** (red ground ring, guide layer). Move, scale or rotate the whole character here. Its **Effect Controls** hold every setting: colors, head size, width and roundness, face (Head Turn, Mood, Mouth Open, Brow, Eyelids, Auto Blink), accessories (Hair, Tuft, Glasses, Mustache, Dress, Cane), IK blends and flips, Loop Cycle, Travel Speed, Overlap, Posterize FPS and Line Boil.
-- **Bones** (shy nulls): Hips → Spine → Chest → Neck / Arms, and Hips → Legs → Feet. Poses and animations keyframe these.
+- **Bones** (shy guide shape layers that show as joint circles): Hips → Spine → Chest → Neck / Arms, and Hips → Legs → Feet. Poses and animations keyframe these. Click a joint and rotate it for FK.
 - **IK targets** (orange = R, blue = L guide layers). Set the limb's *IK* slider on CTRL to 100, or use *Rig → To IK*, then move the target. The foot follows the IK target's rotation.
 - **Art layers** (locked): paths that expressions draw through the bones. *Rubber Hose* bends limbs smoothly, from 0 (sharp stick joints) to 100 (rubber hose).
 
@@ -37,13 +48,15 @@ Poses are stored as joint angles. When one is applied, it's solved for each char
 ## Development
 
 ```
-src/core.js    math, character presets, pose solver, rig spec (layers + expressions as data)
+src/core.js    math, character presets, pose solver, tracks
+src/rig.js     rig spec: every layer, parent, effect and expression as data
 src/poses.js   pose library
 src/anims.js   animation library
 src/ae.jsx     After Effects: build rig from spec, keyframing, tools, props
 src/ui.jsx     ScriptUI panel
 tools/build.js bundles to dist/StickRig.jsx and checks it parses as ES3 (ExtendScript)
 tools/test.js  runs the generated expressions in an AE expression mock (tools/aemock.js)
+tools/e2e.js   runs ae.jsx + ui.jsx against a mock of the AE scripting DOM (tools/aedom.js), then renders the result
 tools/preview.js renders pose/animation contact sheets to preview/
 ```
 

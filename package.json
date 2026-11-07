@@ -1,11 +1,11 @@
 {
   "name": "stickrig",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Stick figure rigging & animation toolkit for Adobe After Effects",
   "scripts": {
     "build": "node tools/build.js",
-    "test": "node tools/build.js && node tools/test.js",
+    "test": "node tools/build.js && node tools/test.js && node tools/e2e.js",
     "preview": "node tools/preview.js man && node tools/preview.js man --anims"
   },
   "devDependencies": {
