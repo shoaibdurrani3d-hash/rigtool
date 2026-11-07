@@ -52,13 +52,19 @@ SR.AE = {};
     }
 
     // -------------------------------------------------- spec -> layers ----
-    function buildGroup(layer, g) {
-        root(layer).addProperty("ADBE Vector Group").name = g.name;
+    // Build a shape group (recursively for nested groups) into the contents
+    // returned by getCont(). Properties are re-fetched by name after every add,
+    // because adding a property invalidates references to its siblings.
+    function buildGroup(getCont, g) {
+        getCont().addProperty("ADBE Vector Group").name = g.name;
         var i, it, p;
-        function gc() { return root(layer).property(g.name).property("ADBE Vectors Group"); }
+        function grp() { return getCont().property(g.name); }
+        function gc() { return grp().property("ADBE Vectors Group"); }
         for (i = 0; i < g.items.length; i++) {
             it = g.items[i];
-            if (it.t === "path") {
+            if (it.t === "group") {
+                buildGroup(gc, it);
+            } else if (it.t === "path") {
                 p = gc().addProperty("ADBE Vector Shape - Group");
                 p.property("ADBE Vector Shape").expression = it.expr;
             } else if (it.t === "shape") {
@@ -88,9 +94,17 @@ SR.AE = {};
                 setOrExpr(p.property("ADBE Vector Fill Color"), it.color);
             }
         }
-        if (g.opacity) {
-            root(layer).property(g.name).property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity").expression = g.opacity;
+        if (g.opacity !== undefined && g.opacity !== null) {
+            setOrExpr(grp().property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity"), g.opacity);
         }
+    }
+    function buildContents(layer, groups) {
+        for (var j = 0; j < groups.length; j++) { buildGroup(function () { return root(layer); }, groups[j]); }
+        layer.comment = "SRH:" + SR.hash(SR.ser(groups));
+    }
+    function clearContents(layer) {
+        var r = root(layer);
+        for (var k = r.numProperties; k >= 1; k--) { r.property(k).remove(); }
     }
     var FX_TYPES = { slider: "ADBE Slider Control", checkbox: "ADBE Checkbox Control", color: "ADBE Color Control", layer: "ADBE Layer Control" };
 
@@ -101,7 +115,8 @@ SR.AE = {};
             ly = (s.kind === "null") ? comp.layers.addNull() : comp.layers.addShape();
             ly.name = s.name;
             map[s.name] = ly;
-            if (s.kind !== "null" && s.groups) { for (j = 0; j < s.groups.length; j++) { buildGroup(ly, s.groups[j]); } }
+            if (s.kind !== "null" && s.groups && !s.ctrl) { buildContents(ly, s.groups); }
+            else if (s.ctrl && s.groups) { for (j = 0; j < s.groups.length; j++) { buildGroup(function () { return root(ly); }, s.groups[j]); } }
             if (s.effects) {
                 for (j = 0; j < s.effects.length; j++) {
                     e = s.effects[j];
@@ -153,6 +168,7 @@ SR.AE = {};
         var spec = SR.spec(N, P, opts);
         var map = A.buildSpec(comp, spec);
         var ctrl = map[N + " | CTRL"];
+        P.ringHash = SR.hash(SR.ser(spec.layers[spec.layers.length - 1].groups));
         ctrl.comment = "STICKRIG " + P.toSource();
 
         // default pose, static (no keys)
@@ -191,6 +207,68 @@ SR.AE = {};
             L: function (suffix) { return layerByName(comp, N + " | " + suffix); },
             fx: function (name) { var e = ctrl.property("ADBE Effect Parade").property(name); return e ? e.property(1) : null; }
         };
+    };
+
+    // ---- sync: bring a character's layers in line with its settings.
+    // Only what changed is rebuilt (content hashes); keys, parenting, attached
+    // faces and props are kept. Also adds effects missing on older characters.
+    A.featuresOf = function (ch) {
+        return SR.featuresFromFx(function (n) { var p = ch.fx(n); return p ? p.valueAtTime(ch.comp.time, true) : undefined; }, ch.P);
+    };
+    function setExpr(prop, e) { var d = e || ""; if (prop.expression !== d) { prop.expression = d; } }
+    A.sync = function (ch) {
+        ch = ch || A.getChar(); if (!ch) { return; }
+        var comp = ch.comp, spec = SR.spec(ch.name, ch.P, { F: A.featuresOf(ch) });
+        var i, j, s, ly, prev = null, want = {}, fxs = ch.ctrl.property("ADBE Effect Parade");
+        app.beginUndoGroup("StickRig: Update Rig");
+        var cs = spec.layers[spec.layers.length - 1];
+        for (j = 0; j < cs.effects.length; j++) {
+            var e = cs.effects[j];
+            if (!fxs.property(e.name)) {
+                fxs.addProperty(FX_TYPES[e.type]).name = e.name;
+                if (e.val !== undefined) { fxs.property(e.name).property(1).setValue(e.val); }
+                if (e.expr) { fxs.property(e.name).property(1).expression = e.expr; }
+            }
+        }
+        for (i = 0; i < spec.layers.length; i++) {
+            s = spec.layers[i];
+            want[s.name] = true;
+            ly = layerByName(comp, s.name);
+            if (!ly) {
+                ly = (s.kind === "null") ? comp.layers.addNull() : comp.layers.addShape();
+                ly.name = s.name;
+                if (s.groups) { buildContents(ly, s.groups); }
+                if (s.parent) { ly.parent = layerByName(comp, s.parent); }
+                ly.transform.anchorPoint.setValue([0, 0]);
+                if (s.pos) { ly.transform.position.setValue(s.pos); }
+                ly.transform.rotation.setValue(0);
+                ly.transform.scale.setValue([100, 100]);
+                if (s.label !== undefined) { try { ly.label = s.label; } catch (e1) { } }
+                if (prev) { ly.moveBefore(prev); }
+            } else {
+                ly.locked = false;
+                if (s.ctrl) {
+                    var rh = SR.hash(SR.ser(s.groups));
+                    if (ch.P.ringHash !== rh) {
+                        clearContents(ly);
+                        for (j = 0; j < s.groups.length; j++) { buildGroup(function () { return root(ly); }, s.groups[j]); }
+                        ch.P.ringHash = rh; ly.comment = "STICKRIG " + ch.P.toSource();
+                    }
+                } else if (s.groups && ly.comment !== "SRH:" + SR.hash(SR.ser(s.groups))) {
+                    clearContents(ly); buildContents(ly, s.groups);
+                }
+            }
+            var ex = s.exprs || {};
+            setExpr(ly.transform.position, ex.position); setExpr(ly.transform.rotation, ex.rotation);
+            setExpr(ly.transform.scale, ex.scale); setExpr(ly.transform.opacity, ex.opacity);
+            ly.guideLayer = !!s.guide; ly.shy = !!s.shy; ly.locked = !!s.locked;
+            prev = ly;
+        }
+        for (i = 0; i < SR.OPTIONAL_LAYERS.length; i++) {
+            var on = ch.name + " | " + SR.OPTIONAL_LAYERS[i];
+            if (!want[on]) { var old = layerByName(comp, on); if (old) { old.locked = false; old.remove(); } }
+        }
+        app.endUndoGroup();
     };
 
     // ---- character manager
@@ -405,8 +483,13 @@ SR.AE = {};
         removeKeys(spd);
         spd.setValue(0);
         if (anim.travel && opts.travel) {
-            var ks = SR.solve(anim.keys[anim.travel.key || 0][1], ch.P, co);
-            var stride = Math.abs(ks.pts.ankleR[0] - ks.pts.ankleL[0]) * (anim.travel.steps || 2) * (anim.travel.factor || 1);
+            var stride;
+            if (anim.travel.px !== undefined) {
+                stride = anim.travel.px * (ch.P.ul + ch.P.ll) / 150; // recorded distance, scaled to this character
+            } else {
+                var ks = SR.solve(anim.keys[anim.travel.key || 0][1], ch.P, co);
+                stride = Math.abs(ks.pts.ankleR[0] - ks.pts.ankleL[0]) * (anim.travel.steps || 2) * (anim.travel.factor || 1);
+            }
             var sc = Math.abs(ch.ctrl.transform.scale.value[1]) / 100;
             var pxPerSec = stride * sc / dur;
             if (loopMode) {
@@ -528,6 +611,7 @@ SR.AE = {};
         setv(p, ch.comp.time, v, key);
         if (key) { A.styleKey(p, p.nearestKeyIndex(ch.comp.time), "hold"); }
         app.endUndoGroup();
+        if (SR.isStructFx(name)) { A.sync(ch); }
     };
     A.getFx = function (name) {
         var ch = A.getChar(true); if (!ch) { return null; }
@@ -551,6 +635,7 @@ SR.AE = {};
         }
         if (n) { ch.fx("Show Face").setValue(0); }
         app.endUndoGroup();
+        if (n) { A.sync(ch); }
         if (!n) { alert("StickRig: select your face layers (not rig layers), then click Attach."); }
     };
     A.detachFace = function () {
@@ -639,27 +724,81 @@ SR.AE = {};
         return an;
     };
 
-    // Record the active character's keyed motion between t0 and t1 into an animation.
+    // Read the rig's final (post-expression) pose at time t: includes IK,
+    // loop cycles, transitions and overlap, i.e. what you actually see.
+    A.readPost = function (ch, t) {
+        function v(tr) { return A.trackProp(ch, tr).valueAtTime(t, false); }
+        var T = SR.TRACKS, hip = v(T[0]), sq = v(T[2]);
+        var hunch = ch.fx("Hunch") ? ch.fx("Hunch").valueAtTime(t, false) : 0;
+        return {
+            hip: [hip[0], hip[1]], b: v(T[1]), sq: [sq[0], sq[1]], s: v(T[3]) - hunch, h: v(T[4]),
+            a: [v(T[5]), v(T[6]), v(T[7]), v(T[8])], l: [v(T[9]), v(T[10]), v(T[11]), v(T[12])],
+            foot: [v(T[13]), v(T[14])],
+            face: { t: v(T[15]), m: v(T[16]), o: v(T[17]), br: v(T[18]), e: v(T[19]) },
+            hg: [Math.round(v(T[20])), Math.round(v(T[21]))]
+        };
+    };
+    function rawVec(r) {
+        return [r.hip[0], r.hip[1], r.b, r.sq[0], r.sq[1], r.s, r.h, r.a[0], r.a[1], r.a[2], r.a[3], r.l[0], r.l[1], r.l[2], r.l[3],
+            r.foot[0], r.foot[1], r.face.t, r.face.m, r.face.o, r.face.br, r.face.e];
+    }
+
+    // Record the active character's visible motion between t0 and t1 into a
+    // reusable animation: sampled at 24 fps, then reduced to the keys needed.
     A.recordAnim = function (name, t0, t1, loop) {
         var ch = A.getChar(); if (!ch) { return null; }
         if (t1 <= t0) { alert("StickRig: the time range is empty."); return null; }
-        var times = [t0, t1], seen = {}, i, k, prop;
-        for (i = 0; i < SR.TRACKS.length; i++) {
-            prop = A.trackProp(ch, SR.TRACKS[i]);
-            for (k = 1; k <= prop.numKeys; k++) { var kt = prop.keyTime(k); if (kt > t0 && kt < t1) { times.push(kt); } }
+        var step = 1 / SR.FPS_BASE, times = [], raws = [], vecs = [], must = [], t, i;
+        for (t = t0; t < t1 - step * 0.5; t += step) { times.push(t); }
+        times.push(t1);
+        for (i = 0; i < times.length; i++) {
+            raws.push(A.readPost(ch, times[i]));
+            vecs.push(rawVec(raws[i]));
+            must.push(i > 0 && (raws[i].hg[0] !== raws[i - 1].hg[0] || raws[i].hg[1] !== raws[i - 1].hg[1]));
         }
-        if (times.length <= 2) { for (var tt = t0; tt < t1; tt += ch.comp.frameDuration * 2) { times.push(tt); } }
-        var uniq = [];
-        for (i = 0; i < times.length; i++) { var key = Math.round(times[i] * 1000); if (!seen[key]) { seen[key] = true; uniq.push(times[i]); } }
-        uniq.sort(function (a, b) { return a - b; });
+        // unwrap angles so the reducer never sees 359 -> 0 jumps
+        for (i = 1; i < vecs.length; i++) {
+            for (var d = 2; d < 17; d++) {
+                if (d === 3 || d === 4) { continue; }
+                while (vecs[i][d] - vecs[i - 1][d] > 180) { vecs[i][d] -= 360; }
+                while (vecs[i][d] - vecs[i - 1][d] < -180) { vecs[i][d] += 360; }
+            }
+        }
+        var keep = SR.reduceSamples(times, vecs, 0.35, must);
         var co = A.charOpt(ch), keys = [];
-        for (i = 0; i < uniq.length; i++) {
-            var pose = SR.rawToPose(A.readRaw(ch, uniq[i]), ch.P, co);
-            keys.push([Math.round((uniq[i] - t0) * SR.FPS_BASE * 100) / 100, pose]);
+        for (i = 0; i < keep.length; i++) {
+            var pose = SR.rawToPose(raws[keep[i]], ch.P, co);
+            keys.push([Math.round((times[keep[i]] - t0) * SR.FPS_BASE * 100) / 100, pose]);
         }
         var len = keys[keys.length - 1][0];
         if (loop) { keys[keys.length - 1] = [len, SR.clone(keys[0][1])]; }
-        return { n: name, len: len, loop: !!loop, keys: keys };
+        // forward travel of the whole character (CTRL), in man-scale units
+        var pos = ch.ctrl.transform.position, sc = Math.abs(ch.ctrl.transform.scale.valueAtTime(t0, true)[1]) / 100 || 1;
+        var ls = (ch.P.ul + ch.P.ll) / 150, dist = 0, prevP = pos.valueAtTime(t0, false);
+        var pathOn = ch.fx("Path Follow") && ch.fx("Path Follow").value === 1;
+        for (i = 1; i < times.length; i++) {
+            var pp = pos.valueAtTime(times[i], false);
+            dist += pathOn ? Math.sqrt((pp[0] - prevP[0]) * (pp[0] - prevP[0]) + (pp[1] - prevP[1]) * (pp[1] - prevP[1])) : (pp[0] - prevP[0]);
+            prevP = pp;
+        }
+        if (!pathOn && ch.fx("Face Left").value === 1) { dist = -dist; }
+        var an = { n: name, len: len, loop: !!loop, keys: keys };
+        if (Math.abs(dist) > 1) { an.travel = { px: dist / sc / ls }; }
+        return an;
+    };
+
+    // Copy the active character's work-area motion onto another character.
+    A.copyAnimTo = function (targetName, t0, t1, opts) {
+        var src = A.activeName;
+        var an = A.recordAnim("Copied from " + src, t0, t1, opts && opts.loop);
+        if (!an) { return null; }
+        A.setActive(targetName);
+        var cur = A.comp(true).time;
+        A.comp(true).time = t0;
+        A.applyAnim(an, { mode: (opts && opts.loop) ? "loop" : "insert", travel: true, style: "linear", withFace: true, transition: 0 });
+        if (opts && opts.loop) { A.comp(true).time = cur; }
+        A.setActive(src);
+        return an;
     };
 
     // Sequencer: clips [{anim, repeats, speed}] inserted back to back with blends.
@@ -706,12 +845,14 @@ SR.AE = {};
         ch.fx("Path Layer").setValue(pl.index);
         ch.fx("Path Follow").setValue(1);
         app.endUndoGroup();
+        A.sync(ch);
     };
     A.clearPath = function () {
         var ch = A.getChar(); if (!ch) { return; }
         app.beginUndoGroup("StickRig: Stop Path");
         ch.fx("Path Follow").setValue(0);
         app.endUndoGroup();
+        A.sync(ch);
     };
 
     // ---------------------------------------------------------- props -----

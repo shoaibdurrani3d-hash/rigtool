@@ -44,6 +44,7 @@ function env() {
     function chk(p, v) {
         if (p.isGroup) throw new Error("setValue on group " + p.matchName);
         if (p.layer && p.layer.locked) throw new Error("layer is locked: " + p.layer.name);
+        if (p.layer && p.layer.removed) throw new Error("layer was removed: " + p.layer.name);
         if (v === undefined || (typeof v === "number" && isNaN(v))) throw new Error("bad value for " + p.name + ": " + v);
         if (Array.isArray(v)) v.forEach(function (x) { if (typeof x !== "number" || isNaN(x)) throw new Error("bad array value for " + p.name); });
     }
@@ -109,6 +110,9 @@ function env() {
         for (var i = 0; i < this.children.length; i++) { if (this.children[i].name === k || this.children[i].matchName === k) return this.children[i]; }
         return null;
     };
+    Prop.prototype.remove = function () {
+        var sib = this.parentProperty.children; sib.splice(sib.indexOf(this), 1);
+    };
     Prop.prototype.addProperty = function (match) {
         if (!CAN_ADD[this.matchName]) throw new Error("cannot add " + match + " to " + this.matchName);
         if (this.matchName === "ADBE Effect Parade" ? !/Control$/.test(match) : !DEFAULTS[match]) throw new Error("unknown match name " + match);
@@ -142,10 +146,14 @@ function env() {
     };
     Layer.prototype.remove = function () {
         if (this.locked) throw new Error("remove locked layer");
-        var i = this.comp._layers.indexOf(this); this.comp._layers.splice(i, 1);
+        var i = this.comp._layers.indexOf(this), self = this; this.comp._layers.splice(i, 1); this.removed = true;
+        this.comp._layers.forEach(function (l) { if (l.parent === self) { l.parent = null; } });
     };
     Layer.prototype.moveAfter = function (other) {
         var L = this.comp._layers; L.splice(L.indexOf(this), 1); L.splice(L.indexOf(other) + 1, 0, this);
+    };
+    Layer.prototype.moveBefore = function (other) {
+        var L = this.comp._layers; L.splice(L.indexOf(this), 1); L.splice(L.indexOf(other), 0, this);
     };
     Layer.prototype.moveToBeginning = function () { var L = this.comp._layers; L.splice(L.indexOf(this), 1); L.unshift(this); };
 

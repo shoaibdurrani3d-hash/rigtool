@@ -4,7 +4,7 @@
 // no Array.prototype.map/forEach/indexOf, no JSON.
 // ============================================================================
 var SR = {};
-SR.VERSION = "1.2.1";
+SR.VERSION = "1.3.0";
 SR.FPS_BASE = 24; // animation data is authored in frames at 24 fps
 
 // ---------------------------------------------------------------- math ------
@@ -395,3 +395,73 @@ SR.EASE_SRC = 'function ez(u,st,s,f){\n' +
     'if(st==7){var c2=(0.5+3*s)*1.525;return u<0.5?(Math.pow(2*u,2)*((c2+1)*2*u-c2))/2:(Math.pow(2*u-2,2)*((c2+1)*(2*u-2)+c2)+2)/2;}\n' +
     'return u;}\n';
 SR.ease = (function () { var ez; eval(SR.EASE_SRC); return ez; })();
+
+// ------------------------------------------------------- build features -----
+// Which optional parts/code a character needs. Read from CTRL effect values
+// (get(name) -> value or undefined), so the rig only contains what is used.
+SR.featuresFromFx = function (get, P) {
+    var A = (P && P.acc) || {};
+    function g(n, d) { var v = get(n); return (v === undefined || v === null) ? d : v; }
+    return {
+        hand: Math.round(g("Hand Style", 0)), foot: Math.round(g("Foot Style", 0)),
+        torso: g("Body Style", 0) > 0.02, face: g("Show Face", 1) > 0.5,
+        dress: g("Dress", A.dress ? 1 : 0) > 0.5, cane: g("Cane", A.cane ? 1 : 0) > 0.5,
+        hair: g("Hair", A.hair ? 1 : 0) > 0.5, tuft: g("Hair Tuft", A.tuft ? 1 : 0) > 0.5,
+        glasses: g("Glasses", A.glasses ? 1 : 0) > 0.5, mustache: g("Mustache", A.mustache ? 1 : 0) > 0.5,
+        trans: g("Transition Style", 0) >= 0.5, path: g("Path Follow", 0) > 0.5,
+        tilt: Math.abs(g("Path Tilt", 0)) > 0.001, autoFace: g("Path Auto Face", 1) > 0.5,
+        ctrlSize: g("Control Size", 26), ctrlOp: g("Control Opacity", 100),
+        joints: g("Show Joints", 1) > 0.5, bones: g("Show Bones", 0) > 0.5, ik: g("Show IK Controls", 1) > 0.5,
+        // baked into hands/feet (static shapes are much lighter than expressions)
+        lw: g("Line Width", P ? P.stroke : 8), lineColor: g("Line Color", [0.08, 0.08, 0.08, 1]), handFill: g("Hand Fill", [1, 1, 1, 1]),
+        shoeColor: g("Shoe Color", [0.08, 0.08, 0.08, 1]), headFill: g("Head Fill", [1, 1, 1, 1]),
+        handSize: g("Hand Size", 100), footSize: g("Foot Size", 100)
+    };
+};
+// Effects whose change alters the rig's structure (panel re-syncs after these)
+SR.STRUCT_FX = ["Hand Style", "Foot Style", "Body Style", "Show Face", "Dress", "Cane", "Hair", "Hair Tuft", "Glasses", "Mustache",
+    "Transition Style", "Path Follow", "Path Tilt", "Path Auto Face", "Control Size", "Control Opacity", "Show Joints", "Show Bones", "Show IK Controls",
+    "Line Width", "Line Color", "Hand Fill", "Hand Size", "Shoe Color", "Head Fill", "Foot Size"];
+SR.isStructFx = function (n) { for (var i = 0; i < SR.STRUCT_FX.length; i++) { if (SR.STRUCT_FX[i] === n) { return true; } } return false; };
+// Layers that exist only when their feature is on (sync may add/remove them)
+SR.OPTIONAL_LAYERS = ["Cane", "Palm L", "Palm R", "Shoe L", "Shoe R", "Dress", "Torso", "Face"];
+
+// deterministic serializer + hash (to detect when a layer's contents must be rebuilt)
+SR.ser = function (o) {
+    var t = typeof o, i, k, r;
+    if (o === null || o === undefined) { return "null"; }
+    if (t === "number" || t === "boolean") { return String(o); }
+    if (t === "string") { return '"' + o.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n") + '"'; }
+    if (o instanceof Array) { r = []; for (i = 0; i < o.length; i++) { r.push(SR.ser(o[i])); } return "[" + r.join(",") + "]"; }
+    r = [];
+    for (k in o) { if (o.hasOwnProperty(k)) { r.push(k + ":" + SR.ser(o[k])); } }
+    return "{" + r.join(",") + "}";
+};
+SR.hash = function (s) {
+    var h = 5381, i;
+    for (i = 0; i < s.length; i++) { h = ((h * 33) ^ s.charCodeAt(i)) % 2147483647; }
+    return String(h);
+};
+
+// Key reduction for recordings: keep only samples that linear interpolation
+// can't reproduce within tol. vecs: array of number arrays (one per sample).
+SR.reduceSamples = function (times, vecs, tol, mustKeep) {
+    var keep = [0], a = 0, n = times.length, b, j, d, u, ok;
+    while (a < n - 1) {
+        b = a + 2;
+        while (b < n) {
+            ok = !(mustKeep && mustKeep[b - 1]);
+            for (j = a + 1; j < b && ok; j++) {
+                u = (times[j] - times[a]) / (times[b] - times[a]);
+                for (d = 0; d < vecs[a].length; d++) {
+                    if (Math.abs(vecs[a][d] + (vecs[b][d] - vecs[a][d]) * u - vecs[j][d]) > tol) { ok = false; break; }
+                }
+            }
+            if (!ok) { break; }
+            b++;
+        }
+        a = b - 1;
+        keep.push(a);
+    }
+    return keep;
+};

@@ -10,14 +10,18 @@ function renderRig(rig, t) {
         if (op <= 0) return;
         var Mx = c.matrix(L, t);
         // groups draw bottom-up: last group in the list is the bottom
-        s.groups.slice(0).reverse().forEach(function (g) {
-            if (g.opacity && c.evalItem(s.name, g.opacity, t) <= 0) return;
-            var stroke = null, fill = null, shapes = [];
+        renderGroups(s.groups);
+        function renderGroups(groups) {
+        groups.slice(0).reverse().forEach(function (g) {
+            if (g.opacity !== undefined && g.opacity !== null && (typeof g.opacity === "number" ? g.opacity : c.evalItem(s.name, g.opacity, t)) <= 0) return;
+            var stroke = null, fill = null, shapes = [], subs = [];
             g.items.forEach(function (it) {
-                if (it.t === "stroke") stroke = { col: c.evalItem(s.name, it.color, t), w: c.evalItem(s.name, it.width, t) };
+                if (it.t === "group") subs.push(it);
+                else if (it.t === "stroke") stroke = { col: c.evalItem(s.name, it.color, t), w: c.evalItem(s.name, it.width, t) };
                 else if (it.t === "fill") fill = c.evalItem(s.name, it.color, t);
                 else shapes.push(it);
             });
+            if (subs.length) renderGroups(subs);
             var sc = Math.sqrt(Mx[0] * Mx[0] + Mx[2] * Mx[2]);
             function col(cv) { return "rgb(" + cv.slice(0, 3).map(function (v) { return Math.round(v * 255); }).join(",") + ")"; }
             var st = stroke ? ' stroke="' + col(stroke.col) + '" stroke-width="' + (stroke.w * sc).toFixed(2) + '" stroke-linecap="round" stroke-linejoin="round"' : "";
@@ -48,6 +52,7 @@ function renderRig(rig, t) {
                 }
             });
         });
+        }
     });
     return out.join("");
 }

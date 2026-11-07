@@ -1,4 +1,4 @@
-// StickRig 1.2.1 — stick figure rigging & animation toolkit for After Effects
+// StickRig 1.3.0 — stick figure rigging & animation toolkit for After Effects
 // Install: copy to <After Effects>/Scripts/ScriptUI Panels/ and restart AE,
 // then open it from the Window menu. Or run it via File > Scripts > Run Script File.
 // Built from src/ by tools/build.js — edit the sources, not this file.
@@ -10,7 +10,7 @@
 // no Array.prototype.map/forEach/indexOf, no JSON.
 // ============================================================================
 var SR = {};
-SR.VERSION = "1.2.1";
+SR.VERSION = "1.3.0";
 SR.FPS_BASE = 24; // animation data is authored in frames at 24 fps
 
 // ---------------------------------------------------------------- math ------
@@ -402,6 +402,76 @@ SR.EASE_SRC = 'function ez(u,st,s,f){\n' +
     'return u;}\n';
 SR.ease = (function () { var ez; eval(SR.EASE_SRC); return ez; })();
 
+// ------------------------------------------------------- build features -----
+// Which optional parts/code a character needs. Read from CTRL effect values
+// (get(name) -> value or undefined), so the rig only contains what is used.
+SR.featuresFromFx = function (get, P) {
+    var A = (P && P.acc) || {};
+    function g(n, d) { var v = get(n); return (v === undefined || v === null) ? d : v; }
+    return {
+        hand: Math.round(g("Hand Style", 0)), foot: Math.round(g("Foot Style", 0)),
+        torso: g("Body Style", 0) > 0.02, face: g("Show Face", 1) > 0.5,
+        dress: g("Dress", A.dress ? 1 : 0) > 0.5, cane: g("Cane", A.cane ? 1 : 0) > 0.5,
+        hair: g("Hair", A.hair ? 1 : 0) > 0.5, tuft: g("Hair Tuft", A.tuft ? 1 : 0) > 0.5,
+        glasses: g("Glasses", A.glasses ? 1 : 0) > 0.5, mustache: g("Mustache", A.mustache ? 1 : 0) > 0.5,
+        trans: g("Transition Style", 0) >= 0.5, path: g("Path Follow", 0) > 0.5,
+        tilt: Math.abs(g("Path Tilt", 0)) > 0.001, autoFace: g("Path Auto Face", 1) > 0.5,
+        ctrlSize: g("Control Size", 26), ctrlOp: g("Control Opacity", 100),
+        joints: g("Show Joints", 1) > 0.5, bones: g("Show Bones", 0) > 0.5, ik: g("Show IK Controls", 1) > 0.5,
+        // baked into hands/feet (static shapes are much lighter than expressions)
+        lw: g("Line Width", P ? P.stroke : 8), lineColor: g("Line Color", [0.08, 0.08, 0.08, 1]), handFill: g("Hand Fill", [1, 1, 1, 1]),
+        shoeColor: g("Shoe Color", [0.08, 0.08, 0.08, 1]), headFill: g("Head Fill", [1, 1, 1, 1]),
+        handSize: g("Hand Size", 100), footSize: g("Foot Size", 100)
+    };
+};
+// Effects whose change alters the rig's structure (panel re-syncs after these)
+SR.STRUCT_FX = ["Hand Style", "Foot Style", "Body Style", "Show Face", "Dress", "Cane", "Hair", "Hair Tuft", "Glasses", "Mustache",
+    "Transition Style", "Path Follow", "Path Tilt", "Path Auto Face", "Control Size", "Control Opacity", "Show Joints", "Show Bones", "Show IK Controls",
+    "Line Width", "Line Color", "Hand Fill", "Hand Size", "Shoe Color", "Head Fill", "Foot Size"];
+SR.isStructFx = function (n) { for (var i = 0; i < SR.STRUCT_FX.length; i++) { if (SR.STRUCT_FX[i] === n) { return true; } } return false; };
+// Layers that exist only when their feature is on (sync may add/remove them)
+SR.OPTIONAL_LAYERS = ["Cane", "Palm L", "Palm R", "Shoe L", "Shoe R", "Dress", "Torso", "Face"];
+
+// deterministic serializer + hash (to detect when a layer's contents must be rebuilt)
+SR.ser = function (o) {
+    var t = typeof o, i, k, r;
+    if (o === null || o === undefined) { return "null"; }
+    if (t === "number" || t === "boolean") { return String(o); }
+    if (t === "string") { return '"' + o.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n") + '"'; }
+    if (o instanceof Array) { r = []; for (i = 0; i < o.length; i++) { r.push(SR.ser(o[i])); } return "[" + r.join(",") + "]"; }
+    r = [];
+    for (k in o) { if (o.hasOwnProperty(k)) { r.push(k + ":" + SR.ser(o[k])); } }
+    return "{" + r.join(",") + "}";
+};
+SR.hash = function (s) {
+    var h = 5381, i;
+    for (i = 0; i < s.length; i++) { h = ((h * 33) ^ s.charCodeAt(i)) % 2147483647; }
+    return String(h);
+};
+
+// Key reduction for recordings: keep only samples that linear interpolation
+// can't reproduce within tol. vecs: array of number arrays (one per sample).
+SR.reduceSamples = function (times, vecs, tol, mustKeep) {
+    var keep = [0], a = 0, n = times.length, b, j, d, u, ok;
+    while (a < n - 1) {
+        b = a + 2;
+        while (b < n) {
+            ok = !(mustKeep && mustKeep[b - 1]);
+            for (j = a + 1; j < b && ok; j++) {
+                u = (times[j] - times[a]) / (times[b] - times[a]);
+                for (d = 0; d < vecs[a].length; d++) {
+                    if (Math.abs(vecs[a][d] + (vecs[b][d] - vecs[a][d]) * u - vecs[j][d]) > tol) { ok = false; break; }
+                }
+            }
+            if (!ok) { break; }
+            b++;
+        }
+        a = b - 1;
+        keep.push(a);
+    }
+    return keep;
+};
+
 // ---- rig.js ----
 // ============================================================================
 // StickRig rig spec: pure description of every layer, parent, transform,
@@ -499,371 +569,7 @@ SR.spec = function (N, P, look) {
     var LOOKVARS = 'var hose=c.effect("Rubber Hose")(1)/100,dense=Math.round(c.effect("Line Detail")(1)),wob=c.effect("Wobble")(1)*sc,wf=Math.max(0.1,c.effect("Wobble Waves")(1));\n' +
         'var arc=c.effect("Body Arc")(1)/100;\n';
 
-    // FK value with loop-cycle wrap, overlap delay, posterize time and the
-    // transition engine (styled easing between keys, per body-part group).
-    function wrap(ref, level, grp) {
-        return 'var fps=' + ref + '.effect("Posterize FPS")(1);\n' +
-            'var lp=' + ref + '.effect("Loop Cycle")(1)==1;\n' +
-            'var tt=time-' + ref + '.effect("Overlap")(1)*thisComp.frameDuration*' + level + ';\n' +
-            'if(fps>0){tt=Math.floor(tt*fps+0.0001)/fps;}\n' +
-            'var fk=value;\n' +
-            'if(numKeys>0){\n' +
-            ' if(lp&&numKeys>1){var k1=key(1).time,kn=key(numKeys).time,du=kn-k1;\n' +
-            '  if(du>0){if(tt>kn){tt=k1+((tt-k1)%du);}else if(tt<k1){tt=kn-((k1-tt)%du);}}}\n' +
-            ' fk=valueAtTime(tt);\n' +
-            (grp ? TRANS(ref, grp) : '') +
-            '}\n';
-    }
-    function TRANS(ref, grp) {
-        return ' var tst=Math.round(' + ref + '.effect("Transition Style")(1)),tgp=' + ref + '.effect("Trans ' + grp + ' %")(1)/100;\n' +
-            ' if(tst>=1&&tgp>0&&numKeys>1&&tt>key(1).time&&tt<key(numKeys).time){\n' +
-            '  var nk=nearestKey(tt),ki=nk.index;if(nk.time>tt){ki--;}\n' +
-            '  if(ki>=1&&ki<numKeys){\n' +
-            '  var ka=key(ki),kb=key(ki+1),uu=(tt-ka.time)/Math.max(0.0001,kb.time-ka.time);\n' +
-            '  var tsg=Math.max(0,Math.min(1,' + ref + '.effect("Transition Strength")(1)/100*tgp));\n' +
-            '  ' + SR.EASE_SRC.replace(/\n/g, '\n  ') +
-            '  var ee=ez(uu,tst,tsg,' + ref + '.effect("Transition Bounces")(1));\n' +
-            '  var va=ka.value,vb=kb.value;\n' +
-            '  if(typeof va=="number"){fk=va+(vb-va)*ee;}else{fk=[];for(var q=0;q<va.length;q++){fk.push(va[q]+(vb[q]-va[q])*ee);}}\n' +
-            '  }\n' +
-            ' }\n';
-    }
-    function fkExpr(level, tail, grp) { return HDR + wrap("c", level, grp) + (tail ? tail : 'fk;'); }
-    function ikExpr(lim, isUpper, level, grp) {
-        return HDR + wrap("c", level, grp) +
-            'var w=c.effect("' + lim.w + '")(1)/100;\n' +
-            'if(w>0){\n' +
-            'var U=' + lref(lim.u) + ',O=' + lref(lim.lo) + ',E=' + lref(lim.e) + ',G=' + lref(lim.g) + ';\n' +
-            'var L1=length(O.transform.position),L2=length(E.transform.position);\n' +
-            'var A=U.transform.position;\n' +
-            'var T=U.parent.fromComp(G.toComp(G.transform.anchorPoint));\n' +
-            'var d=sub(T,A),D=Math.max(0.001,Math.min(length(d),L1+L2-0.001));\n' +
-            'var cs=(L1*L1+D*D-L2*L2)/(2*L1*D);cs=Math.max(-1,Math.min(1,cs));\n' +
-            'var sg=' + lim.sg + '*(c.effect("' + lim.fl + '")(1)==1?-1:1);\n' +
-            'var u=Math.atan2(d[1],d[0])+sg*Math.acos(cs);\n' +
-            (isUpper ? 'var ik=radiansToDegrees(u)-90;\n'
-                : 'var Jt=add(A,[Math.cos(u)*L1,Math.sin(u)*L1]);\nvar ik=radiansToDegrees(Math.atan2(T[1]-Jt[1],T[0]-Jt[0])-u);\n') +
-            'while(ik-fk>180){ik-=360;}while(ik-fk<-180){ik+=360;}\n' +
-            'fk+(ik-fk)*w;\n}else{fk;}';
-    }
-    function footExpr(lim) {
-        return HDR + wrap("c", 0, "Legs") +
-            'var w=c.effect("' + lim.w + '")(1)/100;\n' +
-            'if(w>0){\nvar G=' + lref(lim.g) + ';\n' +
-            'function ang(L,v){var q=sub(c.fromComp(L.toComp(v)),c.fromComp(L.toComp([0,0])));return radiansToDegrees(Math.atan2(q[1],q[0]));}\n' +
-            'var ik=ang(G,[1,0])-(ang(parent,[0,1])-90);\n' +
-            'while(ik-fk>180){ik-=360;}while(ik-fk<-180){ik+=360;}\n' +
-            'fk+(ik-fk)*w;\n}else{fk;}';
-    }
-
-    // ---- bones: invisible shape layers that double as clickable joint controls
-    var JOINT_OP = HDR + '(c.effect("Show Joints")(1)==1)?c.effect("Control Opacity")(1):0';
-    var BONE_OP = HDR + '(c.effect("Show Bones")(1)==1)?c.effect("Control Opacity")(1)*0.6:0';
-    var SIDE_COL = { R: [1, 0.55, 0.1, 1], L: [0.2, 0.6, 1, 1], C: [1, 0.85, 0.1, 1] };
-    function bone(name, parent, pos, ex, icon) {
-        var g = [];
-        if (icon) {
-            var k = icon.k || 1;
-            g.push({ name: "Joint", opacity: JOINT_OP, items: [
-                icon.square ? { t: "rect", size: HDR + 'var s=c.effect("Control Size")(1)*' + k + ';[s,s]', pos: [0, 0], round: 0 }
-                    : { t: "ellipse", size: HDR + 'var s=c.effect("Control Size")(1)*' + k + ';[s,s]', pos: [0, 0] },
-                { t: "stroke", color: SIDE_COL[icon.side || "C"], width: 2.5 }] });
-            if (icon.child) {
-                g.push({ name: "Bone", opacity: BONE_OP, items: [
-                    { t: "path", expr: 'createPath([[0,0],[' + icon.child[0] + ',' + icon.child[1] + ']],[],[],false);' },
-                    { t: "stroke", color: SIDE_COL[icon.side || "C"], width: 2 }] });
-            }
-        }
-        layers.push({ name: nm(name), kind: "bone", parent: nm(parent), pos: pos, shy: true, guide: true, label: 0, exprs: ex || {}, groups: g });
-    }
-
-    var L = SR.LIMBS;
-    bone("Hips", "CTRL", [0, -(P.ul + P.ll)], { position: fkExpr(0, 0, "Body"), rotation: fkExpr(0, 0, "Body"), scale: fkExpr(0, 0, "Body") }, { square: true, k: 1.1, child: [0, -P.spine] });
-    bone("Spine", "Hips", [0, 0], { rotation: fkExpr(0, 'fk+c.effect("Hunch")(1);', "Body") }, { k: 0.7, child: [0, -P.spine] });
-    bone("Chest", "Spine", [0, -P.spine], {}, null);
-    bone("Neck", "Chest", [0, 0], { rotation: fkExpr(1, 0, "Head") }, { k: 0.85, child: [0, -P.neck] });
-    bone("Arm R1", "Chest", [0, 0], { rotation: ikExpr(L.armR, true, 1, "Arms") }, { side: "R", k: 0.6, child: [0, P.ua] });
-    bone("Arm R2", "Arm R1", [0, P.ua], { rotation: ikExpr(L.armR, false, 2, "Arms") }, { side: "R", k: 0.6, child: [0, P.la] });
-    bone("Hand R", "Arm R2", [0, P.la], {}, null);
-    bone("Arm L1", "Chest", [0, 0], { rotation: ikExpr(L.armL, true, 1, "Arms") }, { side: "L", k: 0.5, child: [0, P.ua] });
-    bone("Arm L2", "Arm L1", [0, P.ua], { rotation: ikExpr(L.armL, false, 2, "Arms") }, { side: "L", k: 0.6, child: [0, P.la] });
-    bone("Hand L", "Arm L2", [0, P.la], {}, null);
-    bone("Leg R1", "Hips", [0, 0], { rotation: ikExpr(L.legR, true, 0, "Legs") }, { side: "R", k: 0.5, child: [0, P.ul] });
-    bone("Leg R2", "Leg R1", [0, P.ul], { rotation: ikExpr(L.legR, false, 0, "Legs") }, { side: "R", k: 0.6, child: [0, P.ll] });
-    bone("Foot R", "Leg R2", [0, P.ll], { rotation: footExpr(L.legR) }, { side: "R", k: 0.45, child: [P.foot, 0] });
-    bone("Leg L1", "Hips", [0, 0], { rotation: ikExpr(L.legL, true, 0, "Legs") }, { side: "L", k: 0.4, child: [0, P.ul] });
-    bone("Leg L2", "Leg L1", [0, P.ul], { rotation: ikExpr(L.legL, false, 0, "Legs") }, { side: "L", k: 0.6, child: [0, P.ll] });
-    bone("Foot L", "Leg L2", [0, P.ll], { rotation: footExpr(L.legL) }, { side: "L", k: 0.45, child: [P.foot, 0] });
-
-    // ---- art
-    function strokeItem(w) { return { t: "stroke", color: COL, width: w || WIDTH }; }
-    function fillItem(colExpr) { return { t: "fill", color: colExpr || COL }; }
-    // muscular body style thickens limbs
-    function limbWidth(fxName) {
-        return HDR + SC + 'var bs=c.effect("Body Style")(1);var mus=1+Math.max(0,Math.min(1,bs-2))*0.7;' +
-            'c.effect("Line Width")(1)*sc*mus*c.effect("' + fxName + '")(1)/100';
-    }
-    function ptRef(layer, local) { return lref(layer) + '.toComp(' + (local || '[0,0]') + ')'; }
-
-    function armArt(side) {
-        var sgn = side === "R" ? 1 : -1;
-        var path = HDR + SC + BOIL + DIR + LOOKVARS + LIMB +
-            'var A=fromComp(J(' + ptRef("Arm " + side + "1") + ',1)),B=fromComp(J(' + ptRef("Arm " + side + "2") + ',2)),E=fromComp(J(' + ptRef("Hand " + side) + ',3));\n' +
-            'var cu=c.effect("Arm Curve")(1)/100*' + sgn + '-arc;\n' +
-            'mk(chain([A,B,E],[cu*dir,cu*dir],hose,dense,wob,wf,' + (sgn > 0 ? 0 : 2) + '));';
-        return {
-            name: nm("Arm " + side), kind: "shape", pos: [0, 0], locked: true, shy: true,
-            groups: [{ name: "Limb", items: [{ t: "path", expr: path }, strokeItem(limbWidth("Arm Width"))] }]
-        };
-    }
-    function legArt(side) {
-        var sgn = side === "R" ? 1 : -1;
-        var path = HDR + SC + BOIL + DIR + LOOKVARS + LIMB +
-            'var fl=(c.effect("Foot Style")(1)<0.5)?' + P.foot + '*c.effect("Foot Size")(1)/100:0;\n' +
-            'var F=' + lref("Foot " + side) + ';\n' +
-            'var A=fromComp(J(' + ptRef("Leg " + side + "1") + ',4)),B=fromComp(J(' + ptRef("Leg " + side + "2") + ',5)),E=fromComp(J(F.toComp([0,0]),6)),T=fromComp(F.toComp([fl,0]));\n' +
-            'var cu=c.effect("Leg Curve")(1)/100*' + sgn + '-arc;\n' +
-            'var r=chain([A,B,E],[cu*dir,cu*dir],hose,dense,wob,wf,' + (sgn > 0 ? 1 : 3) + ');\n' +
-            'if(fl>0){r.p.push(T);r.i.push([0,0]);r.o.push([0,0]);}\n' +
-            'mk(r);';
-        return {
-            name: nm("Leg " + side), kind: "shape", pos: [0, 0], locked: true, shy: true,
-            groups: [{ name: "Limb", items: [{ t: "path", expr: path }, strokeItem(limbWidth("Leg Width"))] }]
-        };
-    }
-
-    var bodyPath = HDR + SC + BOIL + DIR + LOOKVARS + LIMB +
-        'var H=fromComp(J(' + ptRef("Hips") + ',7)),C=fromComp(J(' + ptRef("Chest") + ',8)),Nt=fromComp(' + ptRef("Neck", '[0,-' + P.neck + ']') + ');\n' +
-        'var cu=(c.effect("Spine Curve")(1)/100+arc)*dir;\n' +
-        'mk(chain([H,C,Nt],[cu,0],hose*0.6,dense,wob,wf,4));';
-
-    // torso fill for bean / box / muscular styles (morphs continuously)
-    var torsoPath = HDR + SC + DIR +
-        'var bs=Math.max(0,Math.min(3,c.effect("Body Style")(1)));\n' +
-        'var PR=[[0,0,0,0,0,0,0,0,0],[0.17,0.25,0.3,0.32,0.33,0.32,0.3,0.25,0.17],[0.25,0.27,0.27,0.27,0.27,0.27,0.27,0.27,0.25],[0.16,0.18,0.2,0.24,0.29,0.34,0.38,0.4,0.34]];\n' +
-        'var CAP=[[0,0],[0.85,0.7],[0.12,0.12],[0.5,0.45]];\n' +
-        'var i0=Math.min(2,Math.floor(bs)),fr=bs-i0;\n' +
-        'var H=fromComp(' + ptRef("Hips") + '),C=fromComp(' + ptRef("Chest") + ');\n' +
-        'var S=length(sub(C,H)),bw=c.effect("Body Width")(1)/100;\n' +
-        'var cu=(c.effect("Spine Curve")(1)/100+c.effect("Body Arc")(1)/100)*dir;\n' +
-        'var d=sub(C,H),M=add(mul(add(H,C),0.5),mul([-d[1],d[0]],cu*0.5));\n' +
-        'function sp(t){var u=1-t;return add(add(mul(H,u*u),mul(M,2*u*t)),mul(C,t*t));}\n' +
-        'function tg(t){return normalize(add(mul(sub(M,H),2*(1-t)),mul(sub(C,M),2*t)));}\n' +
-        'var lf=[],rt=[],k;\n' +
-        'for(k=0;k<9;k++){var t=k/8,w=(PR[i0][k]+(PR[i0+1][k]-PR[i0][k])*fr)*S*bw;var g=tg(t),n=[-g[1],g[0]],p=sp(t);lf.push(add(p,mul(n,w)));rt.push(sub(p,mul(n,w)));}\n' +
-        'var cb=(CAP[i0][0]+(CAP[i0+1][0]-CAP[i0][0])*fr),ct=(CAP[i0][1]+(CAP[i0+1][1]-CAP[i0][1])*fr);\n' +
-        'var w0=(PR[i0][0]+(PR[i0+1][0]-PR[i0][0])*fr)*S*bw,w8=(PR[i0][8]+(PR[i0+1][8]-PR[i0][8])*fr)*S*bw;\n' +
-        'var bot=sub(sp(0),mul(tg(0),w0*cb)),top=add(sp(1),mul(tg(1),w8*ct));\n' +
-        'var pts=[bot].concat(lf,[top],rt.reverse());\n' +
-        'createPath(pts,[],[],true);';
-    var torsoOp = HDR + 'c.effect("Body Style")(1)>0.02?100:0';
-
-    var dressPath = HDR + SC +
-        'var H=' + ptRef("Hips") + ',C=' + ptRef("Chest") + ';\n' +
-        'var KR=' + ptRef("Leg R2") + ',KL=' + ptRef("Leg L2") + ';\n' +
-        'var d=normalize(sub(C,H)),p=[-d[1],d[0]],nd=mul(d,-1);\n' +
-        'var T=add(H,mul(sub(C,H),0.72));\n' +
-        'var mR=add(H,mul(sub(KR,H),0.9)),mL=add(H,mul(sub(KL,H),0.9));\n' +
-        'var sR=dot(sub(mR,H),p),sL=dot(sub(mL,H),p);\n' +
-        'var fl=' + (0.16 * P.ul) + '*sc,tw=' + (0.07 * P.spine) + '*sc;\n' +
-        'var lo=Math.min(sR,sL)-fl,hi=Math.max(sR,sL)+fl;\n' +
-        'var hd=Math.max((dot(sub(mR,H),nd)+dot(sub(mL,H),nd))/2,' + (0.4 * P.ul) + '*sc);\n' +
-        'var Hc=add(H,mul(nd,hd));\n' +
-        'var pts=[add(T,mul(p,-tw)),add(T,mul(p,tw)),add(Hc,mul(p,hi)),add(Hc,mul(p,lo))];\n' +
-        'for(var i=0;i<4;i++){pts[i]=fromComp(pts[i]);}\n' +
-        'createPath(pts,[],[],true);';
-
-    var canePath = HDR + SC +
-        'var h=' + ptRef("Hand R") + ',g=c.toComp([0,0]);\n' +
-        'var dir=(c.toComp([1,0])[0]<g[0])?-1:1;\n' +
-        'createPath([fromComp(add(h,[dir*14*sc,4*sc])),fromComp(add(h,[dir*8*sc,-9*sc])),fromComp(h),fromComp([h[0],g[1]])],[],[],false);';
-
-    // ---- hands (parented to the hand bones; one group per gesture)
-    var HU = P.headR * 0.8; // hand unit (px)
-    function palmArt(side) {
-        var groups = [], gi, G, f, fw = 0.2 * HU;
-        var sty = HDR + 'var hs=c.effect("Hand Style")(1),hp=Math.round(c.effect("Hand Pose ' + side + '")(1));';
-        var HWD = HDR + 'c.effect("Line Width")(1)/(c.effect("Hand Size")(1)/100)';
-        var fillC = HDR + '(c.effect("Hand Style")(1)>=2.5)?c.effect("Line Color")(1):c.effect("Hand Fill")(1)';
-        groups.push({ name: "Dot", opacity: HDR + '(c.effect("Hand Style")(1)>=0.5&&c.effect("Hand Style")(1)<1.5)?100:0',
-            items: [{ t: "ellipse", size: [0.75 * HU, 0.75 * HU], pos: [0, 0.2 * HU] }, fillItem()] });
-        for (gi = 0; gi < SR.HAND_GEO.length; gi++) {
-            G = SR.HAND_GEO[gi];
-            var op = sty + '(hs>=1.5&&hp==' + gi + ')?100:0';
-            if (G.creases) {
-                var cit = [];
-                for (f = 0; f < G.creases.length; f++) { cit.push({ t: "shape", v: srScalePts(G.creases[f], HU), closed: false }); }
-                cit.push({ t: "stroke", color: COL, width: HDR + '0.5*c.effect("Line Width")(1)/(c.effect("Hand Size")(1)/100)' });
-                groups.push({ name: "Creases " + gi, opacity: sty + '(hs>=1.5&&hs<2.5&&hp==' + gi + ')?100:0', items: cit });
-            }
-            groups.push({ name: "Palm " + gi, opacity: op, items: [
-                { t: "ellipse", size: [G.palm[0][0] * HU, G.palm[0][1] * HU], pos: [G.palm[1][0] * HU, G.palm[1][1] * HU] },
-                { t: "stroke", color: COL, width: HWD }, { t: "fill", color: fillC }] });
-            var fi = [], fo = [];
-            for (f = 0; f < G.fingers.length; f++) {
-                fi.push({ t: "shape", v: srScalePts(G.fingers[f], HU), closed: false });
-                fo.push({ t: "shape", v: srScalePts(G.fingers[f], HU), closed: false });
-            }
-            // finger tubes: a fill-coloured stroke over a wider outline stroke
-            groups.push({ name: "Finger Fill " + gi, opacity: op, items: fi.concat([{ t: "stroke", color: fillC, width: fw }]) });
-            groups.push({ name: "Fingers " + gi, opacity: op, items: fo.concat([{ t: "stroke", color: COL, width: HWD + '*2+' + fw }]) });
-        }
-        return {
-            name: nm("Palm " + side), kind: "shape", parent: nm("Hand " + side), pos: [0, 0], locked: true, shy: true,
-            exprs: { scale: HDR + 'var s=c.effect("Hand Size")(1).value;[' + (side === "L" ? '-s' : 's') + ',s]' },
-            groups: groups
-        };
-    }
-
-    // ---- feet (parented to foot bones; sole kept toward the ground)
-    var FU = P.foot * 1.7;
-    function shoeArt(side) {
-        var groups = [], k, G, sw = HDR + 'c.effect("Line Width")(1)/(c.effect("Foot Size")(1)/100)';
-        for (k = 1; k < SR.FOOT_GEO.length; k++) {
-            G = SR.FOOT_GEO[k];
-            var op = HDR + 'Math.round(c.effect("Foot Style")(1))==' + k + '?100:0';
-            var items = [];
-            if (G.lines) {
-                var li = [];
-                for (var j = 0; j < G.lines.length; j++) { li.push({ t: "shape", v: srScalePts(G.lines[j], FU), closed: false }); }
-                li.push({ t: "stroke", color: HDR + 'c.effect("Head Fill")(1)', width: HDR + '0.5*c.effect("Line Width")(1)/(c.effect("Foot Size")(1)/100)' });
-                groups.push({ name: "Detail " + k, opacity: op, items: li });
-            }
-            if (G.ellipse) { items.push({ t: "ellipse", size: [G.ellipse[0][0] * FU, G.ellipse[0][1] * FU], pos: [G.ellipse[1][0] * FU, G.ellipse[1][1] * FU] }); }
-            if (G.outline) { var sm = SR.smooth(G.outline, true, FU); items.push({ t: "shape", v: sm.v, i: sm.i, o: sm.o, closed: true }); }
-            items.push({ t: "stroke", color: COL, width: sw });
-            items.push({ t: "fill", color: G.skin ? HDR + 'c.effect("Head Fill")(1)' : HDR + 'c.effect("Shoe Color")(1)' });
-            groups.push({ name: SR.FOOT_STYLES[k], opacity: op, items: items });
-        }
-        return {
-            name: nm("Shoe " + side), kind: "shape", parent: nm("Foot " + side), pos: [0, 0], locked: true, shy: true,
-            exprs: { scale: HDR + 'var s=c.effect("Foot Size")(1).value;var a=c.fromComp(parent.toComp([0,1])),b=c.fromComp(parent.toComp([0,0]));[s,(a[1]-b[1])<-0.0001?-s:s]' },
-            groups: groups
-        };
-    }
-
-    // ---- head (child of Neck, drawn in head space; scales with Head Size)
-    var R = P.headR;
-    var HV = HDR + 'var R=' + R + ';var w=c.effect("Head Width")(1)/100;var tn=c.effect("Head Turn")(1)/100;' +
-        'var sp=0.34*R*w*(1-Math.abs(tn)*0.4);var cx=tn*R*w*0.42;\n';
-    var HW = HDR + 'c.effect("Line Width")(1)/(c.effect("Head Size")(1)/100)';
-    var HW2 = HDR + '0.6*c.effect("Line Width")(1)/(c.effect("Head Size")(1)/100)';
-    function eyePos(sgn) { return HV + '[(' + sgn + ')*sp+cx,-0.08*R]'; }
-    var eyeSize = HV + 'var e=c.effect("Eyelids")(1);\n' +
-        'if(c.effect("Auto Blink")(1)==1){var bt=(time+1.3)%3.6;if(bt<0.1){e=100;}}\n' +
-        'e=Math.max(0,Math.min(100,e));[0.17*R,Math.max(0.03*R,0.26*R*(1-e/100))]';
-    function browPath(sgn) {
-        return HV + 'var br=c.effect("Brow")(1)/100,md=c.effect("Mood")(1)/100;\n' +
-            'var sg=' + sgn + ';var ex=sg*sp+cx,y=-0.4*R-Math.max(0,br)*0.12*R;\n' +
-            'var ang=Math.max(0,-br)*0.14*R,sad=Math.max(0,-md)*0.1*R;\n' +
-            'createPath([[ex+sg*0.14*R,y],[ex-sg*0.14*R,y+ang-sad]],[],[],false);';
-    }
-    var browOp = HDR + 'var br=c.effect("Brow")(1),md=c.effect("Mood")(1);(c.effect("Show Brows")(1)==1||Math.abs(br)>5||md<-30)?100:0';
-    var mouthPath = HV + 'var m=c.effect("Mood")(1)/100;var mw=0.28*R*w*(1-Math.abs(tn)*0.3);var y=0.38*R;var k=m*0.3*R;\n' +
-        'createPath([[cx-mw,y-k*0.3],[cx+mw,y-k*0.3]],[[0,0],[-mw*0.6,k]],[[mw*0.6,k],[0,0]],false);';
-    var mouthOp = HDR + 'c.effect("Mouth Open")(1)<15?100:0';
-    var openSize = HV + 'var o=Math.min(100,c.effect("Mouth Open")(1))/100;var mw=0.28*R*w*(1-Math.abs(tn)*0.3);[mw*1.3,0.5*R*o]';
-    var openPos = HV + 'var m=c.effect("Mood")(1)/100;[cx,0.4*R+m*0.04*R]';
-    var openOp = HDR + 'c.effect("Mouth Open")(1)>=15?100:0';
-    var stachePath = HV + 'var y=0.24*R;var mw=0.32*R*w*(1-Math.abs(tn)*0.3);\n' +
-        'createPath([[cx-mw,y+0.08*R],[cx,y-0.07*R],[cx+mw,y+0.08*R],[cx,y+0.05*R]],[[0,0],[-mw*0.5,0],[0,0],[mw*0.45,0]],[[0,0],[mw*0.5,0],[0,0],[-mw*0.45,0]],true);';
-    var bridgePath = HV + 'var gx=0.21*R;createPath([[-sp+cx+gx,-0.1*R],[sp+cx-gx,-0.1*R]],[],[],false);';
-    function fxOp(name) { return HDR + 'c.effect("' + name + '")(1)==1?100:0'; }
-    var headSize = HDR + 'var w=c.effect("Head Width")(1)/100;[2*' + R + '*w,2*' + R + ']';
-    var headRound = HDR + 'var w=c.effect("Head Width")(1)/100;' + R + '*Math.min(w,1)*c.effect("Head Roundness")(1)/100';
-    var hairSize = HDR + 'var w=c.effect("Head Width")(1)/100;[2.36*' + R + '*w,2.5*' + R + ']';
-    var hairRound = HDR + 'var w=c.effect("Head Width")(1)/100;1.2*' + R + '*Math.min(w,1)*c.effect("Head Roundness")(1)/100';
-    var tuftPath = 'var R=' + R + ';createPath([[-0.05*R,-0.98*R],[0.08*R,-1.38*R],[0.36*R,-1.26*R]],[[0,0],[-0.1*R,0.1*R],[0,0]],[[0.05*R,-0.2*R],[0.1*R,-0.12*R],[0,0]],false);';
-
-    var faceGroups = [
-        { name: "Glasses", opacity: fxOp("Glasses"), items: [
-            { t: "ellipse", size: 'var R=' + R + ';[0.44*R,0.4*R]', pos: eyePos(-1) },
-            { t: "ellipse", size: 'var R=' + R + ';[0.44*R,0.4*R]', pos: eyePos(1) },
-            { t: "path", expr: bridgePath },
-            { t: "stroke", color: COL, width: HW2 }] },
-        { name: "Mustache", opacity: fxOp("Mustache"), items: [{ t: "path", expr: stachePath }, fillItem()] },
-        { name: "Brows", opacity: browOp, items: [
-            { t: "path", expr: browPath(-1) }, { t: "path", expr: browPath(1) },
-            { t: "stroke", color: COL, width: HW2 }] },
-        { name: "Mouth", opacity: mouthOp, items: [{ t: "path", expr: mouthPath }, { t: "stroke", color: COL, width: HW2 }] },
-        { name: "Mouth Open", opacity: openOp, items: [{ t: "ellipse", size: openSize, pos: openPos }, fillItem()] },
-        { name: "Eyes", items: [
-            { t: "ellipse", size: eyeSize, pos: eyePos(-1) },
-            { t: "ellipse", size: eyeSize, pos: eyePos(1) }, fillItem()] }
-    ];
-    var headGroups = [
-        { name: "Head", items: [
-            { t: "rect", size: headSize, pos: [0, 0], round: headRound },
-            { t: "stroke", color: COL, width: HW }, fillItem(HDR + 'c.effect("Head Fill")(1)')] },
-        { name: "Tuft", opacity: fxOp("Hair Tuft"), items: [{ t: "path", expr: tuftPath }, { t: "stroke", color: COL, width: HW }] },
-        { name: "Hair", opacity: fxOp("Hair"), items: [
-            { t: "rect", size: hairSize, pos: [0, 0.2 * R], round: hairRound },
-            { t: "stroke", color: COL, width: HW }, fillItem(HDR + 'c.effect("Hair Color")(1)')] }
-    ];
-    var head = {
-        name: nm("Head"), kind: "shape", parent: nm("Neck"), locked: true, shy: true,
-        exprs: {
-            position: HDR + 'var hs=c.effect("Head Size")(1)/100;[0,-(' + P.neck + '+' + R + '*hs)]',
-            scale: HDR + 'var hs=c.effect("Head Size")(1).value;[hs,hs]'
-        },
-        groups: headGroups
-    };
-    // built-in face on its own layer (switch off with "Show Face" to use your own)
-    var face = {
-        name: nm("Face"), kind: "shape", parent: nm("Head"), pos: [0, 0], locked: true, shy: true,
-        exprs: { opacity: fxOp("Show Face") }, groups: faceGroups
-    };
-    // anchor for external faces: follows head turn, visible when built-in face is off
-    var faceAnchor = {
-        name: nm("Face Anchor"), kind: "shape", parent: nm("Head"), guide: true, label: 9,
-        exprs: { position: HDR + 'var R=' + R + ';var w=c.effect("Head Width")(1)/100;(c.effect("Face Follows Turn")(1)==1)?[c.effect("Head Turn")(1)/100*R*w*0.42,0]:[0,0]' },
-        groups: [{ name: "Anchor", opacity: HDR + '(c.effect("Show Face")(1)==1)?0:c.effect("Control Opacity")(1)', items: [
-            { t: "path", expr: 'var R=' + R + ';createPath([[-0.5*R,0],[0.5*R,0]],[],[],false);' },
-            { t: "path", expr: 'var R=' + R + ';createPath([[0,-0.5*R],[0,0.5*R]],[],[],false);' },
-            { t: "ellipse", size: [R * 0.5, R * 0.5], pos: [0, 0] },
-            { t: "stroke", color: [0.9, 0.2, 0.9, 1], width: 2 }] }]
-    };
-
-    // ---- stack order bottom -> top (bones were pushed first)
-    layers.push({ name: nm("Cane"), kind: "shape", pos: [0, 0], locked: true, shy: true,
-        exprs: { opacity: fxOp("Cane") },
-        groups: [{ name: "Cane", items: [{ t: "path", expr: canePath }, strokeItem(WIDTH + '*0.8')] }] });
-    layers.push(palmArt("L"));
-    layers.push(armArt("L"));
-    layers.push(shoeArt("L"));
-    layers.push(legArt("L"));
-    layers.push({ name: nm("Dress"), kind: "shape", pos: [0, 0], locked: true, shy: true,
-        exprs: { opacity: fxOp("Dress") },
-        groups: [{ name: "Dress", items: [{ t: "path", expr: dressPath }, strokeItem(), fillItem(HDR + 'c.effect("Dress Color")(1)')] }] });
-    layers.push({ name: nm("Body"), kind: "shape", pos: [0, 0], locked: true, shy: true,
-        groups: [{ name: "Body", items: [{ t: "path", expr: bodyPath }, strokeItem(limbWidth("Spine Width"))] }] });
-    layers.push({ name: nm("Torso"), kind: "shape", pos: [0, 0], locked: true, shy: true,
-        exprs: { opacity: torsoOp },
-        groups: [{ name: "Torso", items: [{ t: "path", expr: torsoPath }, strokeItem(), fillItem(HDR + 'c.effect("Body Fill")(1)')] }] });
-    layers.push(head);
-    layers.push(face);
-    layers.push(faceAnchor);
-    layers.push(shoeArt("R"));
-    layers.push(legArt("R"));
-    layers.push(armArt("R"));
-    layers.push(palmArt("R"));
-
-    // ---- IK targets
-    function ikTarget(name, col) {
-        layers.push({
-            name: nm(name), kind: "shape", parent: nm("CTRL"), guide: true, label: col === "R" ? 11 : 8,
-            groups: [{ name: "Target", opacity: HDR + '(c.effect("Show IK Controls")(1)==1)?c.effect("Control Opacity")(1):0', items: [
-                { t: "ellipse", size: HDR + 'var s=c.effect("Control Size")(1).value;[s,s]', pos: [0, 0] },
-                { t: "path", expr: HDR + 'var s=c.effect("Control Size")(1);createPath([[0,0],[s*0.7,0]],[],[],false);' },
-                { t: "stroke", color: SIDE_COL[col], width: 3 }] }]
-        });
-    }
-    ikTarget("IK Foot L", "L");
-    ikTarget("IK Foot R", "R");
-    ikTarget("IK Hand L", "L");
-    ikTarget("IK Hand R", "R");
-
-    // ---- master controller (top)
+    // ---- CTRL effects (state). Structure is derived from their values.
     var A = P.acc || {};
     var loopFx = wrap("thisLayer", 0) + 'fk;';
     var effects = [
@@ -959,6 +665,376 @@ SR.spec = function (N, P, look) {
         { type: "slider", name: "Overlap", val: 0 },
         { type: "slider", name: "Posterize FPS", val: 0 }
     ];
+    var F = look.F;
+    if (!F) {
+        var init = {};
+        for (var ei0 = 0; ei0 < effects.length; ei0++) { init[effects[ei0].name] = effects[ei0].val; }
+        F = SR.featuresFromFx(function (n) { return init[n]; }, P);
+    }
+
+    // FK value with loop-cycle wrap, overlap delay, posterize time and the
+    // transition engine (styled easing between keys, per body-part group).
+    function wrap(ref, level, grp) {
+        return 'var fps=' + ref + '.effect("Posterize FPS")(1);\n' +
+            'var lp=' + ref + '.effect("Loop Cycle")(1)==1;\n' +
+            'var tt=time-' + ref + '.effect("Overlap")(1)*thisComp.frameDuration*' + level + ';\n' +
+            'if(fps>0){tt=Math.floor(tt*fps+0.0001)/fps;}\n' +
+            'var fk=value;\n' +
+            'if(numKeys>0){\n' +
+            ' if(lp&&numKeys>1){var k1=key(1).time,kn=key(numKeys).time,du=kn-k1;\n' +
+            '  if(du>0){if(tt>kn){tt=k1+((tt-k1)%du);}else if(tt<k1){tt=kn-((k1-tt)%du);}}}\n' +
+            ' fk=valueAtTime(tt);\n' +
+            (grp && F.trans ? TRANS(ref, grp) : '') +
+            '}\n';
+    }
+    function TRANS(ref, grp) {
+        return ' var tst=Math.round(' + ref + '.effect("Transition Style")(1)),tgp=' + ref + '.effect("Trans ' + grp + ' %")(1)/100;\n' +
+            ' if(tst>=1&&tgp>0&&numKeys>1&&tt>key(1).time&&tt<key(numKeys).time){\n' +
+            '  var nk=nearestKey(tt),ki=nk.index;if(nk.time>tt){ki--;}\n' +
+            '  if(ki>=1&&ki<numKeys){\n' +
+            '  var ka=key(ki),kb=key(ki+1),uu=(tt-ka.time)/Math.max(0.0001,kb.time-ka.time);\n' +
+            '  var tsg=Math.max(0,Math.min(1,' + ref + '.effect("Transition Strength")(1)/100*tgp));\n' +
+            '  ' + SR.EASE_SRC.replace(/\n/g, '\n  ') +
+            '  var ee=ez(uu,tst,tsg,' + ref + '.effect("Transition Bounces")(1));\n' +
+            '  var va=ka.value,vb=kb.value;\n' +
+            '  if(typeof va=="number"){fk=va+(vb-va)*ee;}else{fk=[];for(var q=0;q<va.length;q++){fk.push(va[q]+(vb[q]-va[q])*ee);}}\n' +
+            '  }\n' +
+            ' }\n';
+    }
+    function fkExpr(level, tail, grp) { return HDR + wrap("c", level, grp) + (tail ? tail : 'fk;'); }
+    function ikExpr(lim, isUpper, level, grp) {
+        return HDR + wrap("c", level, grp) +
+            'var w=c.effect("' + lim.w + '")(1)/100;\n' +
+            'if(w>0){\n' +
+            'var U=' + lref(lim.u) + ',O=' + lref(lim.lo) + ',E=' + lref(lim.e) + ',G=' + lref(lim.g) + ';\n' +
+            'var L1=length(O.transform.position),L2=length(E.transform.position);\n' +
+            'var A=U.transform.position;\n' +
+            'var T=U.parent.fromComp(G.toComp(G.transform.anchorPoint));\n' +
+            'var d=sub(T,A),D=Math.max(0.001,Math.min(length(d),L1+L2-0.001));\n' +
+            'var cs=(L1*L1+D*D-L2*L2)/(2*L1*D);cs=Math.max(-1,Math.min(1,cs));\n' +
+            'var sg=' + lim.sg + '*(c.effect("' + lim.fl + '")(1)==1?-1:1);\n' +
+            'var u=Math.atan2(d[1],d[0])+sg*Math.acos(cs);\n' +
+            (isUpper ? 'var ik=radiansToDegrees(u)-90;\n'
+                : 'var Jt=add(A,[Math.cos(u)*L1,Math.sin(u)*L1]);\nvar ik=radiansToDegrees(Math.atan2(T[1]-Jt[1],T[0]-Jt[0])-u);\n') +
+            'while(ik-fk>180){ik-=360;}while(ik-fk<-180){ik+=360;}\n' +
+            'fk+(ik-fk)*w;\n}else{fk;}';
+    }
+    function footExpr(lim) {
+        return HDR + wrap("c", 0, "Legs") +
+            'var w=c.effect("' + lim.w + '")(1)/100;\n' +
+            'if(w>0){\nvar G=' + lref(lim.g) + ';\n' +
+            'function ang(L,v){var q=sub(c.fromComp(L.toComp(v)),c.fromComp(L.toComp([0,0])));return radiansToDegrees(Math.atan2(q[1],q[0]));}\n' +
+            'var ik=ang(G,[1,0])-(ang(parent,[0,1])-90);\n' +
+            'while(ik-fk>180){ik-=360;}while(ik-fk<-180){ik+=360;}\n' +
+            'fk+(ik-fk)*w;\n}else{fk;}';
+    }
+
+    // ---- bones: invisible shape layers that double as clickable joint controls
+    // (icon size/visibility are baked in; the panel re-syncs when you change them)
+    var SIDE_COL = { R: [1, 0.55, 0.1, 1], L: [0.2, 0.6, 1, 1], C: [1, 0.85, 0.1, 1] };
+    function bone(name, parent, pos, ex, icon) {
+        var g = [];
+        if (icon && F.joints) {
+            var sz = F.ctrlSize * (icon.k || 1);
+            g.push({ name: "Joint", opacity: F.ctrlOp, items: [
+                icon.square ? { t: "rect", size: [sz, sz], pos: [0, 0], round: 0 } : { t: "ellipse", size: [sz, sz], pos: [0, 0] },
+                { t: "stroke", color: SIDE_COL[icon.side || "C"], width: 2.5 }] });
+        }
+        if (icon && icon.child && F.bones) {
+            g.push({ name: "Bone", opacity: F.ctrlOp * 0.6, items: [
+                { t: "shape", v: [[0, 0], icon.child], closed: false },
+                { t: "stroke", color: SIDE_COL[icon.side || "C"], width: 2 }] });
+        }
+        layers.push({ name: nm(name), kind: "bone", parent: nm(parent), pos: pos, shy: true, guide: true, label: 0, exprs: ex || {}, groups: g });
+    }
+
+    var L = SR.LIMBS;
+    bone("Hips", "CTRL", [0, -(P.ul + P.ll)], { position: fkExpr(0, 0, "Body"), rotation: fkExpr(0, 0, "Body"), scale: fkExpr(0, 0, "Body") }, { square: true, k: 1.1, child: [0, -P.spine] });
+    bone("Spine", "Hips", [0, 0], { rotation: fkExpr(0, 'fk+c.effect("Hunch")(1);', "Body") }, { k: 0.7, child: [0, -P.spine] });
+    bone("Chest", "Spine", [0, -P.spine], {}, null);
+    bone("Neck", "Chest", [0, 0], { rotation: fkExpr(1, 0, "Head") }, { k: 0.85, child: [0, -P.neck] });
+    bone("Arm R1", "Chest", [0, 0], { rotation: ikExpr(L.armR, true, 1, "Arms") }, { side: "R", k: 0.6, child: [0, P.ua] });
+    bone("Arm R2", "Arm R1", [0, P.ua], { rotation: ikExpr(L.armR, false, 2, "Arms") }, { side: "R", k: 0.6, child: [0, P.la] });
+    bone("Hand R", "Arm R2", [0, P.la], {}, null);
+    bone("Arm L1", "Chest", [0, 0], { rotation: ikExpr(L.armL, true, 1, "Arms") }, { side: "L", k: 0.5, child: [0, P.ua] });
+    bone("Arm L2", "Arm L1", [0, P.ua], { rotation: ikExpr(L.armL, false, 2, "Arms") }, { side: "L", k: 0.6, child: [0, P.la] });
+    bone("Hand L", "Arm L2", [0, P.la], {}, null);
+    bone("Leg R1", "Hips", [0, 0], { rotation: ikExpr(L.legR, true, 0, "Legs") }, { side: "R", k: 0.5, child: [0, P.ul] });
+    bone("Leg R2", "Leg R1", [0, P.ul], { rotation: ikExpr(L.legR, false, 0, "Legs") }, { side: "R", k: 0.6, child: [0, P.ll] });
+    bone("Foot R", "Leg R2", [0, P.ll], { rotation: footExpr(L.legR) }, { side: "R", k: 0.45, child: [P.foot, 0] });
+    bone("Leg L1", "Hips", [0, 0], { rotation: ikExpr(L.legL, true, 0, "Legs") }, { side: "L", k: 0.4, child: [0, P.ul] });
+    bone("Leg L2", "Leg L1", [0, P.ul], { rotation: ikExpr(L.legL, false, 0, "Legs") }, { side: "L", k: 0.6, child: [0, P.ll] });
+    bone("Foot L", "Leg L2", [0, P.ll], { rotation: footExpr(L.legL) }, { side: "L", k: 0.45, child: [P.foot, 0] });
+
+    // ---- art
+    function strokeItem(w) { return { t: "stroke", color: COL, width: w || WIDTH }; }
+    function fillItem(colExpr) { return { t: "fill", color: colExpr || COL }; }
+    // muscular body style thickens limbs
+    function limbWidth(fxName) {
+        return HDR + SC + 'var bs=c.effect("Body Style")(1);var mus=1+Math.max(0,Math.min(1,bs-2))*0.7;' +
+            'c.effect("Line Width")(1)*sc*mus*c.effect("' + fxName + '")(1)/100';
+    }
+    function ptRef(layer, local) { return lref(layer) + '.toComp(' + (local || '[0,0]') + ')'; }
+
+    function armArt(side) {
+        var sgn = side === "R" ? 1 : -1;
+        var path = HDR + SC + BOIL + DIR + LOOKVARS + LIMB +
+            'var A=fromComp(J(' + ptRef("Arm " + side + "1") + ',1)),B=fromComp(J(' + ptRef("Arm " + side + "2") + ',2)),E=fromComp(J(' + ptRef("Hand " + side) + ',3));\n' +
+            'var cu=c.effect("Arm Curve")(1)/100*' + sgn + '-arc;\n' +
+            'mk(chain([A,B,E],[cu*dir,cu*dir],hose,dense,wob,wf,' + (sgn > 0 ? 0 : 2) + '));';
+        return {
+            name: nm("Arm " + side), kind: "shape", pos: [0, 0], locked: true, shy: true,
+            groups: [{ name: "Limb", items: [{ t: "path", expr: path }, strokeItem(limbWidth("Arm Width"))] }]
+        };
+    }
+    function legArt(side) {
+        var sgn = side === "R" ? 1 : -1;
+        var path = HDR + SC + BOIL + DIR + LOOKVARS + LIMB +
+            (F.foot === 0 ? 'var fl=' + P.foot + '*c.effect("Foot Size")(1)/100;\n' : 'var fl=0;\n') +
+            'var F=' + lref("Foot " + side) + ';\n' +
+            'var A=fromComp(J(' + ptRef("Leg " + side + "1") + ',4)),B=fromComp(J(' + ptRef("Leg " + side + "2") + ',5)),E=fromComp(J(F.toComp([0,0]),6)),T=fromComp(F.toComp([fl,0]));\n' +
+            'var cu=c.effect("Leg Curve")(1)/100*' + sgn + '-arc;\n' +
+            'var r=chain([A,B,E],[cu*dir,cu*dir],hose,dense,wob,wf,' + (sgn > 0 ? 1 : 3) + ');\n' +
+            'if(fl>0){r.p.push(T);r.i.push([0,0]);r.o.push([0,0]);}\n' +
+            'mk(r);';
+        return {
+            name: nm("Leg " + side), kind: "shape", pos: [0, 0], locked: true, shy: true,
+            groups: [{ name: "Limb", items: [{ t: "path", expr: path }, strokeItem(limbWidth("Leg Width"))] }]
+        };
+    }
+
+    var bodyPath = HDR + SC + BOIL + DIR + LOOKVARS + LIMB +
+        'var H=fromComp(J(' + ptRef("Hips") + ',7)),C=fromComp(J(' + ptRef("Chest") + ',8)),Nt=fromComp(' + ptRef("Neck", '[0,-' + P.neck + ']') + ');\n' +
+        'var cu=(c.effect("Spine Curve")(1)/100+arc)*dir;\n' +
+        'mk(chain([H,C,Nt],[cu,0],hose*0.6,dense,wob,wf,4));';
+
+    // torso fill for bean / box / muscular styles (morphs continuously)
+    var torsoPath = HDR + SC + DIR +
+        'var bs=Math.max(0,Math.min(3,c.effect("Body Style")(1)));\n' +
+        'var PR=[[0,0,0,0,0,0,0,0,0],[0.17,0.25,0.3,0.32,0.33,0.32,0.3,0.25,0.17],[0.25,0.27,0.27,0.27,0.27,0.27,0.27,0.27,0.25],[0.16,0.18,0.2,0.24,0.29,0.34,0.38,0.4,0.34]];\n' +
+        'var CAP=[[0,0],[0.85,0.7],[0.12,0.12],[0.5,0.45]];\n' +
+        'var i0=Math.min(2,Math.floor(bs)),fr=bs-i0;\n' +
+        'var H=fromComp(' + ptRef("Hips") + '),C=fromComp(' + ptRef("Chest") + ');\n' +
+        'var S=length(sub(C,H)),bw=c.effect("Body Width")(1)/100;\n' +
+        'var cu=(c.effect("Spine Curve")(1)/100+c.effect("Body Arc")(1)/100)*dir;\n' +
+        'var d=sub(C,H),M=add(mul(add(H,C),0.5),mul([-d[1],d[0]],cu*0.5));\n' +
+        'function sp(t){var u=1-t;return add(add(mul(H,u*u),mul(M,2*u*t)),mul(C,t*t));}\n' +
+        'function tg(t){return normalize(add(mul(sub(M,H),2*(1-t)),mul(sub(C,M),2*t)));}\n' +
+        'var lf=[],rt=[],k;\n' +
+        'for(k=0;k<9;k++){var t=k/8,w=(PR[i0][k]+(PR[i0+1][k]-PR[i0][k])*fr)*S*bw;var g=tg(t),n=[-g[1],g[0]],p=sp(t);lf.push(add(p,mul(n,w)));rt.push(sub(p,mul(n,w)));}\n' +
+        'var cb=(CAP[i0][0]+(CAP[i0+1][0]-CAP[i0][0])*fr),ct=(CAP[i0][1]+(CAP[i0+1][1]-CAP[i0][1])*fr);\n' +
+        'var w0=(PR[i0][0]+(PR[i0+1][0]-PR[i0][0])*fr)*S*bw,w8=(PR[i0][8]+(PR[i0+1][8]-PR[i0][8])*fr)*S*bw;\n' +
+        'var bot=sub(sp(0),mul(tg(0),w0*cb)),top=add(sp(1),mul(tg(1),w8*ct));\n' +
+        'var pts=[bot].concat(lf,[top],rt.reverse());\n' +
+        'createPath(pts,[],[],true);';
+
+    var dressPath = HDR + SC +
+        'var H=' + ptRef("Hips") + ',C=' + ptRef("Chest") + ';\n' +
+        'var KR=' + ptRef("Leg R2") + ',KL=' + ptRef("Leg L2") + ';\n' +
+        'var d=normalize(sub(C,H)),p=[-d[1],d[0]],nd=mul(d,-1);\n' +
+        'var T=add(H,mul(sub(C,H),0.72));\n' +
+        'var mR=add(H,mul(sub(KR,H),0.9)),mL=add(H,mul(sub(KL,H),0.9));\n' +
+        'var sR=dot(sub(mR,H),p),sL=dot(sub(mL,H),p);\n' +
+        'var fl=' + (0.16 * P.ul) + '*sc,tw=' + (0.07 * P.spine) + '*sc;\n' +
+        'var lo=Math.min(sR,sL)-fl,hi=Math.max(sR,sL)+fl;\n' +
+        'var hd=Math.max((dot(sub(mR,H),nd)+dot(sub(mL,H),nd))/2,' + (0.4 * P.ul) + '*sc);\n' +
+        'var Hc=add(H,mul(nd,hd));\n' +
+        'var pts=[add(T,mul(p,-tw)),add(T,mul(p,tw)),add(Hc,mul(p,hi)),add(Hc,mul(p,lo))];\n' +
+        'for(var i=0;i<4;i++){pts[i]=fromComp(pts[i]);}\n' +
+        'createPath(pts,[],[],true);';
+
+    var canePath = HDR + SC +
+        'var h=' + ptRef("Hand R") + ',g=c.toComp([0,0]);\n' +
+        'var dir=(c.toComp([1,0])[0]<g[0])?-1:1;\n' +
+        'createPath([fromComp(add(h,[dir*14*sc,4*sc])),fromComp(add(h,[dir*8*sc,-9*sc])),fromComp(h),fromComp([h[0],g[1]])],[],[],false);';
+
+    // ---- hands (parented to the hand bones; one group per gesture)
+    var HU = P.headR * 0.8; // hand unit (px)
+    function palmArt(side) {
+        var groups = [], gi, G, f, fw = 0.2 * HU;
+        var HWD = F.lw / (F.handSize / 100), LC = F.lineColor;
+        var fillC = F.hand >= 3 ? F.lineColor : F.handFill;
+        if (F.hand === 1) {
+            groups.push({ name: "Dot", items: [{ t: "ellipse", size: [0.75 * HU, 0.75 * HU], pos: [0, 0.2 * HU] }, { t: "fill", color: LC }] });
+        } else {
+            for (gi = 0; gi < SR.HAND_GEO.length; gi++) {
+                G = SR.HAND_GEO[gi];
+                var sub = [];
+                if (G.creases && F.hand === 2) {
+                    var cit = [];
+                    for (f = 0; f < G.creases.length; f++) { cit.push({ t: "shape", v: srScalePts(G.creases[f], HU), closed: false }); }
+                    cit.push({ t: "stroke", color: LC, width: HWD * 0.5 });
+                    sub.push({ t: "group", name: "Creases", items: cit });
+                }
+                sub.push({ t: "group", name: "Palm", items: [
+                    { t: "ellipse", size: [G.palm[0][0] * HU, G.palm[0][1] * HU], pos: [G.palm[1][0] * HU, G.palm[1][1] * HU] },
+                    { t: "stroke", color: LC, width: HWD }, { t: "fill", color: fillC }] });
+                var fi = [], fo = [];
+                for (f = 0; f < G.fingers.length; f++) {
+                    fi.push({ t: "shape", v: srScalePts(G.fingers[f], HU), closed: false });
+                    fo.push({ t: "shape", v: srScalePts(G.fingers[f], HU), closed: false });
+                }
+                // finger tubes: a fill-coloured stroke over a wider outline stroke
+                sub.push({ t: "group", name: "Finger Fill", items: fi.concat([{ t: "stroke", color: fillC, width: fw }]) });
+                sub.push({ t: "group", name: "Fingers", items: fo.concat([{ t: "stroke", color: LC, width: HWD * 2 + fw }]) });
+                groups.push({ name: SR.HAND_POSES[gi], opacity: HDR + 'Math.round(c.effect("Hand Pose ' + side + '")(1))==' + gi + '?100:0', items: sub });
+            }
+        }
+        return {
+            name: nm("Palm " + side), kind: "shape", parent: nm("Hand " + side), pos: [0, 0], locked: true, shy: true,
+            exprs: { scale: HDR + 'var s=c.effect("Hand Size")(1).value;[' + (side === "L" ? '-s' : 's') + ',s]' },
+            groups: groups
+        };
+    }
+
+    // ---- feet (parented to foot bones; sole kept toward the ground)
+    var FU = P.foot * 1.7;
+    function shoeArt(side) {
+        var groups = [], G = SR.FOOT_GEO[F.foot], sw = F.lw / (F.footSize / 100);
+        var items = [];
+        if (G.lines) {
+            var li = [];
+            for (var j = 0; j < G.lines.length; j++) { li.push({ t: "shape", v: srScalePts(G.lines[j], FU), closed: false }); }
+            li.push({ t: "stroke", color: F.headFill, width: sw * 0.5 });
+            groups.push({ name: "Detail", items: li });
+        }
+        if (G.ellipse) { items.push({ t: "ellipse", size: [G.ellipse[0][0] * FU, G.ellipse[0][1] * FU], pos: [G.ellipse[1][0] * FU, G.ellipse[1][1] * FU] }); }
+        if (G.outline) { var sm = SR.smooth(G.outline, true, FU); items.push({ t: "shape", v: sm.v, i: sm.i, o: sm.o, closed: true }); }
+        items.push({ t: "stroke", color: F.lineColor, width: sw });
+        items.push({ t: "fill", color: G.skin ? F.headFill : F.shoeColor });
+        groups.push({ name: SR.FOOT_STYLES[F.foot], items: items });
+        return {
+            name: nm("Shoe " + side), kind: "shape", parent: nm("Foot " + side), pos: [0, 0], locked: true, shy: true,
+            exprs: { scale: HDR + 'var s=c.effect("Foot Size")(1).value;var a=c.fromComp(parent.toComp([0,1])),b=c.fromComp(parent.toComp([0,0]));[s,(a[1]-b[1])<-0.0001?-s:s]' },
+            groups: groups
+        };
+    }
+
+    // ---- head (child of Neck, drawn in head space; scales with Head Size)
+    var R = P.headR;
+    var HV = HDR + 'var R=' + R + ';var w=c.effect("Head Width")(1)/100;var tn=c.effect("Head Turn")(1)/100;' +
+        'var sp=0.34*R*w*(1-Math.abs(tn)*0.4);var cx=tn*R*w*0.42;\n';
+    var HW = HDR + 'c.effect("Line Width")(1)/(c.effect("Head Size")(1)/100)';
+    var HW2 = HDR + '0.6*c.effect("Line Width")(1)/(c.effect("Head Size")(1)/100)';
+    function eyePos(sgn) { return HV + '[(' + sgn + ')*sp+cx,-0.08*R]'; }
+    var eyeSize = HV + 'var e=c.effect("Eyelids")(1);\n' +
+        'if(c.effect("Auto Blink")(1)==1){var bt=(time+1.3)%3.6;if(bt<0.1){e=100;}}\n' +
+        'e=Math.max(0,Math.min(100,e));[0.17*R,Math.max(0.03*R,0.26*R*(1-e/100))]';
+    function browPath(sgn) {
+        return HV + 'var br=c.effect("Brow")(1)/100,md=c.effect("Mood")(1)/100;\n' +
+            'var sg=' + sgn + ';var ex=sg*sp+cx,y=-0.4*R-Math.max(0,br)*0.12*R;\n' +
+            'var ang=Math.max(0,-br)*0.14*R,sad=Math.max(0,-md)*0.1*R;\n' +
+            'createPath([[ex+sg*0.14*R,y],[ex-sg*0.14*R,y+ang-sad]],[],[],false);';
+    }
+    var browOp = HDR + 'var br=c.effect("Brow")(1),md=c.effect("Mood")(1);(c.effect("Show Brows")(1)==1||Math.abs(br)>5||md<-30)?100:0';
+    var mouthPath = HV + 'var m=c.effect("Mood")(1)/100;var mw=0.28*R*w*(1-Math.abs(tn)*0.3);var y=0.38*R;var k=m*0.3*R;\n' +
+        'createPath([[cx-mw,y-k*0.3],[cx+mw,y-k*0.3]],[[0,0],[-mw*0.6,k]],[[mw*0.6,k],[0,0]],false);';
+    var mouthOp = HDR + 'c.effect("Mouth Open")(1)<15?100:0';
+    var openSize = HV + 'var o=Math.min(100,c.effect("Mouth Open")(1))/100;var mw=0.28*R*w*(1-Math.abs(tn)*0.3);[mw*1.3,0.5*R*o]';
+    var openPos = HV + 'var m=c.effect("Mood")(1)/100;[cx,0.4*R+m*0.04*R]';
+    var openOp = HDR + 'c.effect("Mouth Open")(1)>=15?100:0';
+    var stachePath = HV + 'var y=0.24*R;var mw=0.32*R*w*(1-Math.abs(tn)*0.3);\n' +
+        'createPath([[cx-mw,y+0.08*R],[cx,y-0.07*R],[cx+mw,y+0.08*R],[cx,y+0.05*R]],[[0,0],[-mw*0.5,0],[0,0],[mw*0.45,0]],[[0,0],[mw*0.5,0],[0,0],[-mw*0.45,0]],true);';
+    var bridgePath = HV + 'var gx=0.21*R;createPath([[-sp+cx+gx,-0.1*R],[sp+cx-gx,-0.1*R]],[],[],false);';
+    var headSize = HDR + 'var w=c.effect("Head Width")(1)/100;[2*' + R + '*w,2*' + R + ']';
+    var headRound = HDR + 'var w=c.effect("Head Width")(1)/100;' + R + '*Math.min(w,1)*c.effect("Head Roundness")(1)/100';
+    var hairSize = HDR + 'var w=c.effect("Head Width")(1)/100;[2.36*' + R + '*w,2.5*' + R + ']';
+    var hairRound = HDR + 'var w=c.effect("Head Width")(1)/100;1.2*' + R + '*Math.min(w,1)*c.effect("Head Roundness")(1)/100';
+    var tuftPath = 'var R=' + R + ';createPath([[-0.05*R,-0.98*R],[0.08*R,-1.38*R],[0.36*R,-1.26*R]],[[0,0],[-0.1*R,0.1*R],[0,0]],[[0.05*R,-0.2*R],[0.1*R,-0.12*R],[0,0]],false);';
+
+    var faceGroups = [];
+    if (F.glasses) { faceGroups.push({ name: "Glasses", items: [
+            { t: "ellipse", size: 'var R=' + R + ';[0.44*R,0.4*R]', pos: eyePos(-1) },
+            { t: "ellipse", size: 'var R=' + R + ';[0.44*R,0.4*R]', pos: eyePos(1) },
+            { t: "path", expr: bridgePath },
+            { t: "stroke", color: COL, width: HW2 }] }); }
+    if (F.mustache) { faceGroups.push({ name: "Mustache", items: [{ t: "path", expr: stachePath }, fillItem()] }); }
+    faceGroups = faceGroups.concat([
+        { name: "Brows", opacity: browOp, items: [
+            { t: "path", expr: browPath(-1) }, { t: "path", expr: browPath(1) },
+            { t: "stroke", color: COL, width: HW2 }] },
+        { name: "Mouth", opacity: mouthOp, items: [{ t: "path", expr: mouthPath }, { t: "stroke", color: COL, width: HW2 }] },
+        { name: "Mouth Open", opacity: openOp, items: [{ t: "ellipse", size: openSize, pos: openPos }, fillItem()] },
+        { name: "Eyes", items: [
+            { t: "ellipse", size: eyeSize, pos: eyePos(-1) },
+            { t: "ellipse", size: eyeSize, pos: eyePos(1) }, fillItem()] }
+    ]);
+    var headGroups = [
+        { name: "Head", items: [
+            { t: "rect", size: headSize, pos: [0, 0], round: headRound },
+            { t: "stroke", color: COL, width: HW }, fillItem(HDR + 'c.effect("Head Fill")(1)')] }];
+    if (F.tuft) { headGroups.push({ name: "Tuft", items: [{ t: "path", expr: tuftPath }, { t: "stroke", color: COL, width: HW }] }); }
+    if (F.hair) {
+        headGroups.push({ name: "Hair", items: [
+            { t: "rect", size: hairSize, pos: [0, 0.2 * R], round: hairRound },
+            { t: "stroke", color: COL, width: HW }, fillItem(HDR + 'c.effect("Hair Color")(1)')] });
+    }
+    var head = {
+        name: nm("Head"), kind: "shape", parent: nm("Neck"), locked: true, shy: true,
+        exprs: {
+            position: HDR + 'var hs=c.effect("Head Size")(1)/100;[0,-(' + P.neck + '+' + R + '*hs)]',
+            scale: HDR + 'var hs=c.effect("Head Size")(1).value;[hs,hs]'
+        },
+        groups: headGroups
+    };
+    // built-in face on its own layer (switch off with "Show Face" to use your own)
+    var face = {
+        name: nm("Face"), kind: "shape", parent: nm("Head"), pos: [0, 0], locked: true, shy: true,
+        groups: faceGroups
+    };
+    // anchor for external faces: follows head turn, visible when built-in face is off
+    var faceAnchor = {
+        name: nm("Face Anchor"), kind: "shape", parent: nm("Head"), guide: true, label: 9,
+        exprs: { position: HDR + 'var R=' + R + ';var w=c.effect("Head Width")(1)/100;(c.effect("Face Follows Turn")(1)==1)?[c.effect("Head Turn")(1)/100*R*w*0.42,0]:[0,0]' },
+        groups: F.face ? [] : [{ name: "Anchor", opacity: F.ctrlOp, items: [
+            { t: "path", expr: 'var R=' + R + ';createPath([[-0.5*R,0],[0.5*R,0]],[],[],false);' },
+            { t: "path", expr: 'var R=' + R + ';createPath([[0,-0.5*R],[0,0.5*R]],[],[],false);' },
+            { t: "ellipse", size: [R * 0.5, R * 0.5], pos: [0, 0] },
+            { t: "stroke", color: [0.9, 0.2, 0.9, 1], width: 2 }] }]
+    };
+
+    // ---- stack order bottom -> top (bones were pushed first); optional parts only when on
+    if (F.cane) {
+        layers.push({ name: nm("Cane"), kind: "shape", pos: [0, 0], locked: true, shy: true,
+            groups: [{ name: "Cane", items: [{ t: "path", expr: canePath }, strokeItem(WIDTH + '*0.8')] }] });
+    }
+    if (F.hand >= 1) { layers.push(palmArt("L")); }
+    layers.push(armArt("L"));
+    if (F.foot >= 1 && F.foot < SR.FOOT_GEO.length) { layers.push(shoeArt("L")); }
+    layers.push(legArt("L"));
+    if (F.dress) {
+        layers.push({ name: nm("Dress"), kind: "shape", pos: [0, 0], locked: true, shy: true,
+            groups: [{ name: "Dress", items: [{ t: "path", expr: dressPath }, strokeItem(), fillItem(HDR + 'c.effect("Dress Color")(1)')] }] });
+    }
+    layers.push({ name: nm("Body"), kind: "shape", pos: [0, 0], locked: true, shy: true,
+        groups: [{ name: "Body", items: [{ t: "path", expr: bodyPath }, strokeItem(limbWidth("Spine Width"))] }] });
+    if (F.torso) {
+        layers.push({ name: nm("Torso"), kind: "shape", pos: [0, 0], locked: true, shy: true,
+            groups: [{ name: "Torso", items: [{ t: "path", expr: torsoPath }, strokeItem(), fillItem(HDR + 'c.effect("Body Fill")(1)')] }] });
+    }
+    layers.push(head);
+    if (F.face) { layers.push(face); }
+    layers.push(faceAnchor);
+    if (F.foot >= 1 && F.foot < SR.FOOT_GEO.length) { layers.push(shoeArt("R")); }
+    layers.push(legArt("R"));
+    layers.push(armArt("R"));
+    if (F.hand >= 1) { layers.push(palmArt("R")); }
+
+    // ---- IK targets
+    function ikTarget(name, col) {
+        layers.push({
+            name: nm(name), kind: "shape", parent: nm("CTRL"), guide: true, label: col === "R" ? 11 : 8,
+            groups: F.ik ? [{ name: "Target", opacity: F.ctrlOp, items: [
+                { t: "ellipse", size: [F.ctrlSize, F.ctrlSize], pos: [0, 0] },
+                { t: "shape", v: [[0, 0], [F.ctrlSize * 0.7, 0]], closed: false },
+                { t: "stroke", color: SIDE_COL[col], width: 3 }] }] : []
+        });
+    }
+    ikTarget("IK Foot L", "L");
+    ikTarget("IK Foot R", "R");
+    ikTarget("IK Hand L", "L");
+    ikTarget("IK Hand R", "R");
+
     // travel distance (integrates keyed Travel Speed) + optional path follow
     var TRAVEL = 'var fps=effect("Posterize FPS")(1);var tt=time;if(fps>0){tt=Math.floor(tt*fps+0.0001)/fps;}\n' +
         'var S=effect("Travel Speed")(1);var d=0;\n' +
@@ -981,22 +1057,24 @@ SR.spec = function (N, P, look) {
     layers.push({
         name: nm("CTRL"), kind: "shape", guide: true, label: 1, ctrl: true, effects: effects,
         exprs: {
-            position: TRAVEL + PATHFN + 'var dir=(effect("Face Left")(1)==1)?-1:1;var pa=pathAt();\n' +
-                'if(pa){add(pa.p,[0,-effect("Path Offset")(1)]);}else{add(value,[d*dir,0]);}',
-            scale: TRAVEL + PATHFN + 'var f=(effect("Face Left")(1)==1)?-1:1;var pa=pathAt();\n' +
-                'if(pa&&effect("Path Auto Face")(1)==1&&Math.abs(pa.t[0])>0.0001){f=f*(pa.t[0]<0?-1:1);}\n' +
+            position: F.path ? TRAVEL + PATHFN + 'var dir=(effect("Face Left")(1)==1)?-1:1;var pa=pathAt();\n' +
+                'if(pa){add(pa.p,[0,-effect("Path Offset")(1)]);}else{add(value,[d*dir,0]);}'
+                : TRAVEL + 'var dir=(effect("Face Left")(1)==1)?-1:1;add(value,[d*dir,0]);',
+            scale: (F.path && F.autoFace ? TRAVEL + PATHFN + 'var pa=pathAt();' : 'var pa=null;') +
+                'var f=(effect("Face Left")(1)==1)?-1:1;\n' +
+                'if(pa&&Math.abs(pa.t[0])>0.0001){f=f*(pa.t[0]<0?-1:1);}\n' +
                 'var stv=effect("Squash Stretch")(1)/100;var sy=Math.max(0.2,1+stv*0.5),sx=1/Math.sqrt(sy);\n' +
                 '[Math.abs(value[0])*f*sx,value[1]*sy];',
-            rotation: TRAVEL + PATHFN + 'var pa=pathAt();var tl=effect("Path Tilt")(1)/100;\n' +
-                'if(pa&&tl!=0){var v=pa.t;if(v[0]<0){v=[-v[0],-v[1]];}value+radiansToDegrees(Math.atan2(v[1],v[0]))*tl;}else{value;}'
+            rotation: (F.path && F.tilt) ? TRAVEL + PATHFN + 'var pa=pathAt();var tl=effect("Path Tilt")(1)/100;\n' +
+                'if(pa&&tl!=0){var v=pa.t;if(v[0]<0){v=[-v[0],-v[1]];}value+radiansToDegrees(Math.atan2(v[1],v[0]))*tl;}else{value;}' : undefined
         },
-        groups: [{ name: "Ground", opacity: 'effect("Control Opacity")(1)', items: [
-            { t: "ellipse", size: 'var s=effect("Control Size")(1);[s*5.8,s*1.15]', pos: [0, 0] },
-            { t: "path", expr: 'var s=effect("Control Size")(1);createPath([[s*2.3,0],[s*3.65,0],[s*3.25,-s*0.3]],[],[],false);' },
+        groups: [{ name: "Ground", opacity: F.ctrlOp, items: [
+            { t: "ellipse", size: [F.ctrlSize * 5.8, F.ctrlSize * 1.15], pos: [0, 0] },
+            { t: "shape", v: [[F.ctrlSize * 2.3, 0], [F.ctrlSize * 3.65, 0], [F.ctrlSize * 3.25, -F.ctrlSize * 0.3]], closed: false },
             { t: "stroke", color: [1, 0.25, 0.3, 1], width: 3 }] }]
     });
 
-    return { name: N, layers: layers, face: withFace };
+    return { name: N, layers: layers, face: withFace, F: F };
 };
 
 // ---- poses.js ----
@@ -1482,13 +1560,19 @@ SR.AE = {};
     }
 
     // -------------------------------------------------- spec -> layers ----
-    function buildGroup(layer, g) {
-        root(layer).addProperty("ADBE Vector Group").name = g.name;
+    // Build a shape group (recursively for nested groups) into the contents
+    // returned by getCont(). Properties are re-fetched by name after every add,
+    // because adding a property invalidates references to its siblings.
+    function buildGroup(getCont, g) {
+        getCont().addProperty("ADBE Vector Group").name = g.name;
         var i, it, p;
-        function gc() { return root(layer).property(g.name).property("ADBE Vectors Group"); }
+        function grp() { return getCont().property(g.name); }
+        function gc() { return grp().property("ADBE Vectors Group"); }
         for (i = 0; i < g.items.length; i++) {
             it = g.items[i];
-            if (it.t === "path") {
+            if (it.t === "group") {
+                buildGroup(gc, it);
+            } else if (it.t === "path") {
                 p = gc().addProperty("ADBE Vector Shape - Group");
                 p.property("ADBE Vector Shape").expression = it.expr;
             } else if (it.t === "shape") {
@@ -1518,9 +1602,17 @@ SR.AE = {};
                 setOrExpr(p.property("ADBE Vector Fill Color"), it.color);
             }
         }
-        if (g.opacity) {
-            root(layer).property(g.name).property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity").expression = g.opacity;
+        if (g.opacity !== undefined && g.opacity !== null) {
+            setOrExpr(grp().property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity"), g.opacity);
         }
+    }
+    function buildContents(layer, groups) {
+        for (var j = 0; j < groups.length; j++) { buildGroup(function () { return root(layer); }, groups[j]); }
+        layer.comment = "SRH:" + SR.hash(SR.ser(groups));
+    }
+    function clearContents(layer) {
+        var r = root(layer);
+        for (var k = r.numProperties; k >= 1; k--) { r.property(k).remove(); }
     }
     var FX_TYPES = { slider: "ADBE Slider Control", checkbox: "ADBE Checkbox Control", color: "ADBE Color Control", layer: "ADBE Layer Control" };
 
@@ -1531,7 +1623,8 @@ SR.AE = {};
             ly = (s.kind === "null") ? comp.layers.addNull() : comp.layers.addShape();
             ly.name = s.name;
             map[s.name] = ly;
-            if (s.kind !== "null" && s.groups) { for (j = 0; j < s.groups.length; j++) { buildGroup(ly, s.groups[j]); } }
+            if (s.kind !== "null" && s.groups && !s.ctrl) { buildContents(ly, s.groups); }
+            else if (s.ctrl && s.groups) { for (j = 0; j < s.groups.length; j++) { buildGroup(function () { return root(ly); }, s.groups[j]); } }
             if (s.effects) {
                 for (j = 0; j < s.effects.length; j++) {
                     e = s.effects[j];
@@ -1583,6 +1676,7 @@ SR.AE = {};
         var spec = SR.spec(N, P, opts);
         var map = A.buildSpec(comp, spec);
         var ctrl = map[N + " | CTRL"];
+        P.ringHash = SR.hash(SR.ser(spec.layers[spec.layers.length - 1].groups));
         ctrl.comment = "STICKRIG " + P.toSource();
 
         // default pose, static (no keys)
@@ -1621,6 +1715,68 @@ SR.AE = {};
             L: function (suffix) { return layerByName(comp, N + " | " + suffix); },
             fx: function (name) { var e = ctrl.property("ADBE Effect Parade").property(name); return e ? e.property(1) : null; }
         };
+    };
+
+    // ---- sync: bring a character's layers in line with its settings.
+    // Only what changed is rebuilt (content hashes); keys, parenting, attached
+    // faces and props are kept. Also adds effects missing on older characters.
+    A.featuresOf = function (ch) {
+        return SR.featuresFromFx(function (n) { var p = ch.fx(n); return p ? p.valueAtTime(ch.comp.time, true) : undefined; }, ch.P);
+    };
+    function setExpr(prop, e) { var d = e || ""; if (prop.expression !== d) { prop.expression = d; } }
+    A.sync = function (ch) {
+        ch = ch || A.getChar(); if (!ch) { return; }
+        var comp = ch.comp, spec = SR.spec(ch.name, ch.P, { F: A.featuresOf(ch) });
+        var i, j, s, ly, prev = null, want = {}, fxs = ch.ctrl.property("ADBE Effect Parade");
+        app.beginUndoGroup("StickRig: Update Rig");
+        var cs = spec.layers[spec.layers.length - 1];
+        for (j = 0; j < cs.effects.length; j++) {
+            var e = cs.effects[j];
+            if (!fxs.property(e.name)) {
+                fxs.addProperty(FX_TYPES[e.type]).name = e.name;
+                if (e.val !== undefined) { fxs.property(e.name).property(1).setValue(e.val); }
+                if (e.expr) { fxs.property(e.name).property(1).expression = e.expr; }
+            }
+        }
+        for (i = 0; i < spec.layers.length; i++) {
+            s = spec.layers[i];
+            want[s.name] = true;
+            ly = layerByName(comp, s.name);
+            if (!ly) {
+                ly = (s.kind === "null") ? comp.layers.addNull() : comp.layers.addShape();
+                ly.name = s.name;
+                if (s.groups) { buildContents(ly, s.groups); }
+                if (s.parent) { ly.parent = layerByName(comp, s.parent); }
+                ly.transform.anchorPoint.setValue([0, 0]);
+                if (s.pos) { ly.transform.position.setValue(s.pos); }
+                ly.transform.rotation.setValue(0);
+                ly.transform.scale.setValue([100, 100]);
+                if (s.label !== undefined) { try { ly.label = s.label; } catch (e1) { } }
+                if (prev) { ly.moveBefore(prev); }
+            } else {
+                ly.locked = false;
+                if (s.ctrl) {
+                    var rh = SR.hash(SR.ser(s.groups));
+                    if (ch.P.ringHash !== rh) {
+                        clearContents(ly);
+                        for (j = 0; j < s.groups.length; j++) { buildGroup(function () { return root(ly); }, s.groups[j]); }
+                        ch.P.ringHash = rh; ly.comment = "STICKRIG " + ch.P.toSource();
+                    }
+                } else if (s.groups && ly.comment !== "SRH:" + SR.hash(SR.ser(s.groups))) {
+                    clearContents(ly); buildContents(ly, s.groups);
+                }
+            }
+            var ex = s.exprs || {};
+            setExpr(ly.transform.position, ex.position); setExpr(ly.transform.rotation, ex.rotation);
+            setExpr(ly.transform.scale, ex.scale); setExpr(ly.transform.opacity, ex.opacity);
+            ly.guideLayer = !!s.guide; ly.shy = !!s.shy; ly.locked = !!s.locked;
+            prev = ly;
+        }
+        for (i = 0; i < SR.OPTIONAL_LAYERS.length; i++) {
+            var on = ch.name + " | " + SR.OPTIONAL_LAYERS[i];
+            if (!want[on]) { var old = layerByName(comp, on); if (old) { old.locked = false; old.remove(); } }
+        }
+        app.endUndoGroup();
     };
 
     // ---- character manager
@@ -1835,8 +1991,13 @@ SR.AE = {};
         removeKeys(spd);
         spd.setValue(0);
         if (anim.travel && opts.travel) {
-            var ks = SR.solve(anim.keys[anim.travel.key || 0][1], ch.P, co);
-            var stride = Math.abs(ks.pts.ankleR[0] - ks.pts.ankleL[0]) * (anim.travel.steps || 2) * (anim.travel.factor || 1);
+            var stride;
+            if (anim.travel.px !== undefined) {
+                stride = anim.travel.px * (ch.P.ul + ch.P.ll) / 150; // recorded distance, scaled to this character
+            } else {
+                var ks = SR.solve(anim.keys[anim.travel.key || 0][1], ch.P, co);
+                stride = Math.abs(ks.pts.ankleR[0] - ks.pts.ankleL[0]) * (anim.travel.steps || 2) * (anim.travel.factor || 1);
+            }
             var sc = Math.abs(ch.ctrl.transform.scale.value[1]) / 100;
             var pxPerSec = stride * sc / dur;
             if (loopMode) {
@@ -1958,6 +2119,7 @@ SR.AE = {};
         setv(p, ch.comp.time, v, key);
         if (key) { A.styleKey(p, p.nearestKeyIndex(ch.comp.time), "hold"); }
         app.endUndoGroup();
+        if (SR.isStructFx(name)) { A.sync(ch); }
     };
     A.getFx = function (name) {
         var ch = A.getChar(true); if (!ch) { return null; }
@@ -1981,6 +2143,7 @@ SR.AE = {};
         }
         if (n) { ch.fx("Show Face").setValue(0); }
         app.endUndoGroup();
+        if (n) { A.sync(ch); }
         if (!n) { alert("StickRig: select your face layers (not rig layers), then click Attach."); }
     };
     A.detachFace = function () {
@@ -2069,27 +2232,81 @@ SR.AE = {};
         return an;
     };
 
-    // Record the active character's keyed motion between t0 and t1 into an animation.
+    // Read the rig's final (post-expression) pose at time t: includes IK,
+    // loop cycles, transitions and overlap, i.e. what you actually see.
+    A.readPost = function (ch, t) {
+        function v(tr) { return A.trackProp(ch, tr).valueAtTime(t, false); }
+        var T = SR.TRACKS, hip = v(T[0]), sq = v(T[2]);
+        var hunch = ch.fx("Hunch") ? ch.fx("Hunch").valueAtTime(t, false) : 0;
+        return {
+            hip: [hip[0], hip[1]], b: v(T[1]), sq: [sq[0], sq[1]], s: v(T[3]) - hunch, h: v(T[4]),
+            a: [v(T[5]), v(T[6]), v(T[7]), v(T[8])], l: [v(T[9]), v(T[10]), v(T[11]), v(T[12])],
+            foot: [v(T[13]), v(T[14])],
+            face: { t: v(T[15]), m: v(T[16]), o: v(T[17]), br: v(T[18]), e: v(T[19]) },
+            hg: [Math.round(v(T[20])), Math.round(v(T[21]))]
+        };
+    };
+    function rawVec(r) {
+        return [r.hip[0], r.hip[1], r.b, r.sq[0], r.sq[1], r.s, r.h, r.a[0], r.a[1], r.a[2], r.a[3], r.l[0], r.l[1], r.l[2], r.l[3],
+            r.foot[0], r.foot[1], r.face.t, r.face.m, r.face.o, r.face.br, r.face.e];
+    }
+
+    // Record the active character's visible motion between t0 and t1 into a
+    // reusable animation: sampled at 24 fps, then reduced to the keys needed.
     A.recordAnim = function (name, t0, t1, loop) {
         var ch = A.getChar(); if (!ch) { return null; }
         if (t1 <= t0) { alert("StickRig: the time range is empty."); return null; }
-        var times = [t0, t1], seen = {}, i, k, prop;
-        for (i = 0; i < SR.TRACKS.length; i++) {
-            prop = A.trackProp(ch, SR.TRACKS[i]);
-            for (k = 1; k <= prop.numKeys; k++) { var kt = prop.keyTime(k); if (kt > t0 && kt < t1) { times.push(kt); } }
+        var step = 1 / SR.FPS_BASE, times = [], raws = [], vecs = [], must = [], t, i;
+        for (t = t0; t < t1 - step * 0.5; t += step) { times.push(t); }
+        times.push(t1);
+        for (i = 0; i < times.length; i++) {
+            raws.push(A.readPost(ch, times[i]));
+            vecs.push(rawVec(raws[i]));
+            must.push(i > 0 && (raws[i].hg[0] !== raws[i - 1].hg[0] || raws[i].hg[1] !== raws[i - 1].hg[1]));
         }
-        if (times.length <= 2) { for (var tt = t0; tt < t1; tt += ch.comp.frameDuration * 2) { times.push(tt); } }
-        var uniq = [];
-        for (i = 0; i < times.length; i++) { var key = Math.round(times[i] * 1000); if (!seen[key]) { seen[key] = true; uniq.push(times[i]); } }
-        uniq.sort(function (a, b) { return a - b; });
+        // unwrap angles so the reducer never sees 359 -> 0 jumps
+        for (i = 1; i < vecs.length; i++) {
+            for (var d = 2; d < 17; d++) {
+                if (d === 3 || d === 4) { continue; }
+                while (vecs[i][d] - vecs[i - 1][d] > 180) { vecs[i][d] -= 360; }
+                while (vecs[i][d] - vecs[i - 1][d] < -180) { vecs[i][d] += 360; }
+            }
+        }
+        var keep = SR.reduceSamples(times, vecs, 0.35, must);
         var co = A.charOpt(ch), keys = [];
-        for (i = 0; i < uniq.length; i++) {
-            var pose = SR.rawToPose(A.readRaw(ch, uniq[i]), ch.P, co);
-            keys.push([Math.round((uniq[i] - t0) * SR.FPS_BASE * 100) / 100, pose]);
+        for (i = 0; i < keep.length; i++) {
+            var pose = SR.rawToPose(raws[keep[i]], ch.P, co);
+            keys.push([Math.round((times[keep[i]] - t0) * SR.FPS_BASE * 100) / 100, pose]);
         }
         var len = keys[keys.length - 1][0];
         if (loop) { keys[keys.length - 1] = [len, SR.clone(keys[0][1])]; }
-        return { n: name, len: len, loop: !!loop, keys: keys };
+        // forward travel of the whole character (CTRL), in man-scale units
+        var pos = ch.ctrl.transform.position, sc = Math.abs(ch.ctrl.transform.scale.valueAtTime(t0, true)[1]) / 100 || 1;
+        var ls = (ch.P.ul + ch.P.ll) / 150, dist = 0, prevP = pos.valueAtTime(t0, false);
+        var pathOn = ch.fx("Path Follow") && ch.fx("Path Follow").value === 1;
+        for (i = 1; i < times.length; i++) {
+            var pp = pos.valueAtTime(times[i], false);
+            dist += pathOn ? Math.sqrt((pp[0] - prevP[0]) * (pp[0] - prevP[0]) + (pp[1] - prevP[1]) * (pp[1] - prevP[1])) : (pp[0] - prevP[0]);
+            prevP = pp;
+        }
+        if (!pathOn && ch.fx("Face Left").value === 1) { dist = -dist; }
+        var an = { n: name, len: len, loop: !!loop, keys: keys };
+        if (Math.abs(dist) > 1) { an.travel = { px: dist / sc / ls }; }
+        return an;
+    };
+
+    // Copy the active character's work-area motion onto another character.
+    A.copyAnimTo = function (targetName, t0, t1, opts) {
+        var src = A.activeName;
+        var an = A.recordAnim("Copied from " + src, t0, t1, opts && opts.loop);
+        if (!an) { return null; }
+        A.setActive(targetName);
+        var cur = A.comp(true).time;
+        A.comp(true).time = t0;
+        A.applyAnim(an, { mode: (opts && opts.loop) ? "loop" : "insert", travel: true, style: "linear", withFace: true, transition: 0 });
+        if (opts && opts.loop) { A.comp(true).time = cur; }
+        A.setActive(src);
+        return an;
     };
 
     // Sequencer: clips [{anim, repeats, speed}] inserted back to back with blends.
@@ -2136,12 +2353,14 @@ SR.AE = {};
         ch.fx("Path Layer").setValue(pl.index);
         ch.fx("Path Follow").setValue(1);
         app.endUndoGroup();
+        A.sync(ch);
     };
     A.clearPath = function () {
         var ch = A.getChar(); if (!ch) { return; }
         app.beginUndoGroup("StickRig: Stop Path");
         ch.fx("Path Follow").setValue(0);
         app.endUndoGroup();
+        A.sync(ch);
     };
 
     // ---------------------------------------------------------- props -----
@@ -2286,7 +2505,7 @@ SR.AE = {};
         if (pick >= 0) { chList.selection = pick; A.setActive(names[pick]); } else { A.setActive(null); }
         refreshLook();
     }
-    chList.onChange = function () { if (chList.selection) { A.setActive(chList.selection.text); refreshLook(); } };
+    chList.onChange = function () { if (chList.selection) { A.setActive(chList.selection.text); refreshLook(); try { fillTargets(); } catch (e) { } } };
     bRefresh.onClick = safe(refreshChars);
     bSel.onClick = safe(function () { A.selectControls(); });
 
@@ -2474,7 +2693,7 @@ SR.AE = {};
     aCat.onChange = fillAnims;
     var rMode = row(tA, "Mode");
     var aLoop = rMode.add("radiobutton", undefined, "Loop forever");
-    var aIns = rMode.add("radiobutton", undefined, "Insert at playhead");
+    rMode.add("radiobutton", undefined, "Insert at playhead");
     aLoop.value = true;
     var rNum = row(tA, "Speed %");
     var aSpeed = rNum.add("edittext", undefined, "100"); aSpeed.characters = 4;
@@ -2609,6 +2828,20 @@ SR.AE = {};
         var an = A.recordAnim(n, comp.workAreaStart, comp.workAreaStart + comp.workAreaDuration, rcLoop.value);
         if (an) { A.addCustomAnim(an); aCat.selection = animCats.length - 1; fillAnims(); fillMixLists(); }
     });
+    var rCp = row(rcP, "Copy to", 50);
+    var cpTarget = rCp.add("dropdownlist", undefined, []); cpTarget.preferredSize.width = 140;
+    function fillTargets() {
+        cpTarget.removeAll();
+        var n = A.listChars();
+        for (var i = 0; i < n.length; i++) { if (n[i] !== A.activeName) { cpTarget.add("item", n[i]); } }
+        if (cpTarget.items.length) { cpTarget.selection = 0; }
+    }
+    rCp.add("button", undefined, "Copy Work Area").onClick = safe(function () {
+        fillTargets();
+        if (!cpTarget.selection) { alert("Create a second character first."); return; }
+        var comp = A.comp(); if (!comp) { return; }
+        A.copyAnimTo(cpTarget.selection.text, comp.workAreaStart, comp.workAreaStart + comp.workAreaDuration, { loop: rcLoop.value });
+    });
     var rPk = row(rcP);
     rPk.add("button", undefined, "Export Pack...").onClick = safe(function () { A.exportPack(); });
     rPk.add("button", undefined, "Import Pack...").onClick = safe(function () { A.importPack(); fillAnims(); fillPoses(); fillMixLists(); });
@@ -2639,6 +2872,7 @@ SR.AE = {};
     var r3 = row(toolP);
     r3.add("button", undefined, "Select Controls").onClick = safe(function () { A.selectControls(); });
     r3.add("button", undefined, "Hide/Show Rig Layers").onClick = safe(function () { A.toggleRigVisibility(); });
+    toolP.add("button", undefined, "Update Rig (after editing Effect Controls)").onClick = safe(function () { A.sync(); refreshLook(); });
     toolP.add("button", undefined, "Delete Character").onClick = safe(function () { A.deleteChar(); refreshChars(); });
 
     // ================================================================ PROPS

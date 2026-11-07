@@ -13,6 +13,19 @@ A dockable After Effects panel for creating rigged stick figure characters and a
 
 It needs AE CC 2018 or later, because it uses `createPath` in expressions. It works with both the JavaScript and Legacy ExtendScript expression engines.
 
+## What's new in 1.3 (performance + saving fixes)
+
+- **About 5× lighter rigs:** a character now has around 65–90 live expressions instead of 370.
+  - Only the parts you use are built: hand and foot styles, torso, dress, cane, face and accessories.
+  - Controller icons, and hand and foot colors and widths, are baked in rather than computed every frame.
+  - Transition and path code goes into expressions only while those features are on.
+  - Changing one of these options in the panel rebuilds just the affected layers, keeping your keys, parenting, attached faces and props.
+  - If you edit them directly in Effect Controls, click *Rig → Update Rig*.
+- **Saving animations records what you actually see:** IK-handle animation, loop cycles, transitions and overlap are included.
+  - Recording samples at 24 fps, then keeps only the keys needed.
+  - Forward travel is saved and scaled to each character.
+- **Copy Work Area to another character** (*Mix* tab).
+
 ## What's new in 1.2 (Stage 2: motion engine)
 
 - **Transitions** (*Motion* tab): Smooth, Snappy, Overshoot, Bouncy, Elastic, Anticipate, or Anticipate + Overshoot between any two keyframes.

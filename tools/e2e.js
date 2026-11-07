@@ -239,17 +239,86 @@ step("UI stage 2 buttons", function () {
     find(ROOT, "button", "Stop Following").onClick();
 });
 
+// ---------------------------------------------------------------- optimisation + sync + recording
+function exprCount(prefix) {
+    var n = 0;
+    comp._layers.forEach(function (l) {
+        if (l.name.indexOf(prefix + " | ") !== 0) return;
+        function walk(p) { if (p.expression) n++; p.children.forEach(walk); }
+        Object.keys(l.transform).forEach(function (k) { if (l.transform[k].expression) n++; });
+        walk(l._effects); if (l._contents) walk(l._contents);
+    });
+    return n;
+}
+function stackOf(prefix) { return comp._layers.filter(function (l) { return l.name.indexOf(prefix + " | ") === 0; }).map(function (l) { return l.name.slice(prefix.length + 3); }); }
+step("lean rig + sync", function () {
+    A.createCharacter({ type: "man", name: "Perf" });
+    ok(exprCount("Perf") <= 70, "plain character expression count (" + exprCount("Perf") + ")");
+    ok(!L("Perf | Palm R") && !L("Perf | Shoe R") && !L("Perf | Torso"), "unused parts are not built");
+    var before = stackOf("Perf").length;
+    A.setFx("Hand Style", 2);
+    ok(L("Perf | Palm R") && L("Perf | Palm L"), "hand style adds palm layers");
+    var st = stackOf("Perf");
+    ok(st.indexOf("Palm R") === st.indexOf("Arm R") - 1, "palm R sits right above arm R (" + st.slice(0, 8).join(",") + ")");
+    ok(st.indexOf("Palm L") > st.indexOf("Arm L"), "palm L sits right below arm L");
+    var n1 = exprCount("Perf");
+    A.setFx("Foot Style", 3); A.setFx("Body Style", 1.5);
+    ok(L("Perf | Shoe L") && L("Perf | Torso"), "shoes + torso added");
+    A.setFx("Hand Style", 0); A.setFx("Foot Style", 0); A.setFx("Body Style", 0);
+    ok(stackOf("Perf").length === before && !L("Perf | Palm R"), "turning parts off removes their layers");
+    // control size rebuilds only the icons; keys survive
+    comp.time = 0; A.applyPose(SR.POSES.point, {});
+    A.setFx("Control Size", 40);
+    ok(L("Perf | Arm R1").transform.rotation.numKeys === 1, "keys survive sync");
+    ok(L("Perf | Hips")._contents.children[0].property("ADBE Vectors Group").children[0].property(1)._v[0] === 40 * 1.1, "joint icon resized");
+    // face toggle keeps attached face
+    var f = comp.layers.addShape(); f.name = "Perf eyes";
+    comp._layers.forEach(function (l) { l.selected = false; }); f.selected = true;
+    A.attachFace();
+    ok(!L("Perf | Face") && f.parent === L("Perf | Face Anchor"), "attach face removes built-in face, keeps anchor link");
+    A.setFx("Show Face", 1);
+    ok(L("Perf | Face") && f.parent === L("Perf | Face Anchor"), "built-in face back, external face still attached");
+    A.setFx("Transition Style", 3);
+    ok(/ez\(uu/.test(L("Perf | Leg R1").transform.rotation.expression), "transition code added when style on");
+    A.setFx("Transition Style", 0);
+    ok(!/ez\(uu/.test(L("Perf | Leg R1").transform.rotation.expression), "transition code removed when off");
+    A.sync(); A.sync();
+    ok(stackOf("Perf").length === before, "repeated sync is a no-op");
+});
+step("record IK-handle animation and copy to a new character", function () {
+    A.setActive("Perf"); A.clearAnim();
+    var ch = A.getChar(true);
+    A.switchIK("armR", true, false);
+    var G = L("Perf | IK Hand R").transform.position, g0 = G.valueAtTime(0, true);
+    G.setValueAtTime(0, g0); G.setValueAtTime(0.5, [g0[0] + 60, g0[1] - 140]); G.setValueAtTime(1, g0);
+    var pos = ch.ctrl.transform.position, p0 = pos.valueAtTime(0, true);
+    pos.setValueAtTime(0, p0); pos.setValueAtTime(1, [p0[0] + 200, p0[1]]);
+    var an = A.recordAnim("IK wave", 0, 1, false);
+    ok(an.keys.length >= 3 && an.keys.length < 26, "recording reduced to " + an.keys.length + " keys");
+    ok(an.travel && Math.abs(an.travel.px - 200) < 1, "travel recorded (" + (an.travel && an.travel.px) + ")");
+    var a0 = SR.norm(an.keys[0][1]).a[0], aMid = SR.samplePose(an, 12).a[0];
+    ok(Math.abs(aMid - a0) > 30, "IK-driven arm motion captured (" + a0.toFixed(1) + " -> " + aMid.toFixed(1) + ")");
+    A.createCharacter({ type: "child", name: "Kid" });
+    A.setActive("Perf");
+    A.copyAnimTo("Kid", 0, 1, { loop: false });
+    var kr = L("Kid | Arm R1").transform.rotation;
+    ok(kr.numKeys >= 3, "copied onto the new character (" + kr.numKeys + " keys)");
+    var kp = L("Kid | CTRL").transform.position;
+    ok(kp.numKeys === 2 && kp.keys[1].v[0] - kp.keys[0].v[0] > 50, "copy travels too");
+    A.setActive("Kid"); A.deleteChar(); A.setActive("Perf"); A.deleteChar();
+});
+
 // ---------------------------------------------------------------- render what AE code built
 function domSpec() {
     var layers = [];
     comp._layers.slice(0).reverse().forEach(function (l) {
         var groups = [];
-        if (l._contents) {
-            l._contents.children.forEach(function (g) {
+        function conv(g) {
                 var items = [], cont = g.property("ADBE Vectors Group");
                 cont.children.forEach(function (it) {
                     function v(p) { return p.expression || p._v; }
-                    if (it.matchName === "ADBE Vector Shape - Group") {
+                    if (it.matchName === "ADBE Vector Group") { items.push(Object.assign({ t: "group" }, conv(it))); }
+                    else if (it.matchName === "ADBE Vector Shape - Group") {
                         var sp = it.property("ADBE Vector Shape");
                         if (sp.expression) items.push({ t: "path", expr: sp.expression });
                         else if (sp._v) items.push({ t: "shape", v: sp._v.vertices, i: sp._v.inTangents, o: sp._v.outTangents, closed: sp._v.closed });
@@ -259,9 +328,9 @@ function domSpec() {
                     else if (it.matchName === "ADBE Vector Graphic - Fill") items.push({ t: "fill", color: v(it.property(1)) });
                 });
                 var op = g.property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity");
-                groups.push({ name: g.name, opacity: op.expression || undefined, items: items });
-            });
+                return { name: g.name, opacity: op.expression || op._v, items: items };
         }
+        if (l._contents) { l._contents.children.forEach(function (g) { groups.push(conv(g)); }); }
         layers.push({ name: l.name, kind: l.kind === "null" ? "null" : (l.guideLayer ? "bone" : "shape"), guide: l.guideLayer, groups: groups });
     });
     return { layers: layers };

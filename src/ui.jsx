@@ -51,7 +51,7 @@
         if (pick >= 0) { chList.selection = pick; A.setActive(names[pick]); } else { A.setActive(null); }
         refreshLook();
     }
-    chList.onChange = function () { if (chList.selection) { A.setActive(chList.selection.text); refreshLook(); } };
+    chList.onChange = function () { if (chList.selection) { A.setActive(chList.selection.text); refreshLook(); try { fillTargets(); } catch (e) { } } };
     bRefresh.onClick = safe(refreshChars);
     bSel.onClick = safe(function () { A.selectControls(); });
 
@@ -239,7 +239,7 @@
     aCat.onChange = fillAnims;
     var rMode = row(tA, "Mode");
     var aLoop = rMode.add("radiobutton", undefined, "Loop forever");
-    var aIns = rMode.add("radiobutton", undefined, "Insert at playhead");
+    rMode.add("radiobutton", undefined, "Insert at playhead");
     aLoop.value = true;
     var rNum = row(tA, "Speed %");
     var aSpeed = rNum.add("edittext", undefined, "100"); aSpeed.characters = 4;
@@ -374,6 +374,20 @@
         var an = A.recordAnim(n, comp.workAreaStart, comp.workAreaStart + comp.workAreaDuration, rcLoop.value);
         if (an) { A.addCustomAnim(an); aCat.selection = animCats.length - 1; fillAnims(); fillMixLists(); }
     });
+    var rCp = row(rcP, "Copy to", 50);
+    var cpTarget = rCp.add("dropdownlist", undefined, []); cpTarget.preferredSize.width = 140;
+    function fillTargets() {
+        cpTarget.removeAll();
+        var n = A.listChars();
+        for (var i = 0; i < n.length; i++) { if (n[i] !== A.activeName) { cpTarget.add("item", n[i]); } }
+        if (cpTarget.items.length) { cpTarget.selection = 0; }
+    }
+    rCp.add("button", undefined, "Copy Work Area").onClick = safe(function () {
+        fillTargets();
+        if (!cpTarget.selection) { alert("Create a second character first."); return; }
+        var comp = A.comp(); if (!comp) { return; }
+        A.copyAnimTo(cpTarget.selection.text, comp.workAreaStart, comp.workAreaStart + comp.workAreaDuration, { loop: rcLoop.value });
+    });
     var rPk = row(rcP);
     rPk.add("button", undefined, "Export Pack...").onClick = safe(function () { A.exportPack(); });
     rPk.add("button", undefined, "Import Pack...").onClick = safe(function () { A.importPack(); fillAnims(); fillPoses(); fillMixLists(); });
@@ -404,6 +418,7 @@
     var r3 = row(toolP);
     r3.add("button", undefined, "Select Controls").onClick = safe(function () { A.selectControls(); });
     r3.add("button", undefined, "Hide/Show Rig Layers").onClick = safe(function () { A.toggleRigVisibility(); });
+    toolP.add("button", undefined, "Update Rig (after editing Effect Controls)").onClick = safe(function () { A.sync(); refreshLook(); });
     toolP.add("button", undefined, "Delete Character").onClick = safe(function () { A.deleteChar(); refreshChars(); });
 
     // ================================================================ PROPS

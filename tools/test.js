@@ -13,8 +13,16 @@ function makeRig(type, opts) {
     opts = opts || {};
     var P = SR.clone(SR.CHAR_TYPES[type]);
     var N = "T";
-    var spec = SR.spec(N, P, opts.look || {});
+    // structure follows effect values, exactly like AE's sync: build once to
+    // get the effect defaults, apply overrides, then build with those features
+    var look = SR.clone(opts.look || {});
+    var init = {}, fx0 = SR.spec(N, P, look).layers.slice(-1)[0].effects;
+    fx0.forEach(function (e) { init[e.name] = e.val; });
+    Object.keys(opts.fx || {}).forEach(function (k) { init[k] = opts.fx[k]; });
+    look.F = SR.featuresFromFx(function (n) { return init[n]; }, P);
+    var spec = SR.spec(N, P, look);
     var c = new M.Comp(spec);
+    Object.keys(opts.fx || {}).forEach(function (k) { c.L[N + " | CTRL"].fx[k].v = opts.fx[k]; });
     var ctrl = c.L[N + " | CTRL"];
     ctrl.props.position.v = opts.pos || [960, 900];
     ctrl.props.scale.v = [opts.scale || 100, opts.scale || 100];
@@ -138,9 +146,10 @@ var testPoses = ["relaxed", "walkcontact", "salute", "chairsit", "supine", "hand
 
 // ---------------------------------------------------------------- 3b. transitions & path
 (function () {
-    var rig = makeRig("man");
+    var rig = makeRig("man", { fx: { "Transition Style": 1, "Path Follow": 1, "Path Tilt": 1 } });
     setPose(rig, SR.POSES.relaxed);
     var ctrl = rig.L("CTRL");
+    ctrl.fx["Path Follow"].v = 0; ctrl.fx["Path Tilt"].v = 0;
     var leg = rig.L("Leg R1"), p = leg.props.rotation;
     p.keys = [{ t: 0, v: -20 }, { t: 1, v: 20 }];
     var hp = rig.L("Hips").props.position;
@@ -247,15 +256,13 @@ var shots = [
 ];
 shots.forEach(function (s) {
     var o = s[4] || {};
-    var rig = makeRig(s[1], { pos: [150, 330], scale: 62, faceLeft: o.faceLeft, look: { face: o.face } });
+    var rig = makeRig(s[1], { pos: [150, 330], scale: 62, faceLeft: o.faceLeft, look: { face: o.face }, fx: s[3] });
     setPose(rig, SR.POSES[s[2]]);
-    var fx = rig.L("CTRL").fx;
-    Object.keys(s[3]).forEach(function (k) { if (!fx[k]) throw new Error("no fx " + k); fx[k].v = s[3][k]; });
     rig.c.clearCache();
     var anchor = "";
     if (o.face === false) {
         var ap = boneComp(rig, "Face Anchor");
-        ok(rig.c.evalProp(rig.L("Face"), rig.L("Face").props.opacity, 0) === 0, "no-face hides built-in face");
+        ok(!rig.L("Face"), "no-face character has no built-in face layer");
         anchor = '<circle cx="' + ap[0] + '" cy="' + ap[1] + '" r="9" fill="none" stroke="#d3d" stroke-width="2"/><line x1="' + (ap[0] - 14) + '" x2="' + (ap[0] + 14) + '" y1="' + ap[1] + '" y2="' + ap[1] + '" stroke="#d3d" stroke-width="2"/>';
     }
     html.push('<div class=c><svg width="300" height="350">' + renderRig(rig, 0.2) + anchor + '<line x1="0" x2="300" y1="330" y2="330" stroke="#ccc"/></svg><br>' + s[0] + "</div>");
