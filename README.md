@@ -1,5 +1,7 @@
 # StickRig — Stick Figure Rigging & Animation for After Effects
 
+> **New:** [Tooner Studio](tooner-studio/README.md) is the standalone Windows app (3D camera, timeline, video export), built on the same library.
+
 A dockable After Effects panel for creating rigged stick figure characters and animating them with a pose library and premade animations, including IK/FK and rubber-hose limbs.
 
 ## Install

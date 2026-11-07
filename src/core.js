@@ -394,7 +394,7 @@ SR.EASE_SRC = 'function ez(u,st,s,f){\n' +
     'if(st==6){var ca=0.5+3*s;return (ca+1)*u*u*u-ca*u*u;}\n' +
     'if(st==7){var c2=(0.5+3*s)*1.525;return u<0.5?(Math.pow(2*u,2)*((c2+1)*2*u-c2))/2:(Math.pow(2*u-2,2)*((c2+1)*(2*u-2)+c2)+2)/2;}\n' +
     'return u;}\n';
-SR.ease = (function () { var ez; eval(SR.EASE_SRC); return ez; })();
+SR.ease = new Function(SR.EASE_SRC + "return ez;")();
 
 // ------------------------------------------------------- build features -----
 // Which optional parts/code a character needs. Read from CTRL effect values

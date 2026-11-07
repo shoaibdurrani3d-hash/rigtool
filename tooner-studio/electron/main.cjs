@@ -1,0 +1,110 @@
+// Tooner Studio - Electron main process: window, file dialogs, FFmpeg export.
+const { app, BrowserWindow, dialog, ipcMain, shell, Menu } = require("electron");
+const path = require("node:path");
+const fs = require("node:fs");
+const { spawn } = require("node:child_process");
+
+// Test hook: TOONER_TEST_DIR makes dialogs answer automatically (used by e2e tests).
+const TEST_DIR = process.env.TOONER_TEST_DIR || "";
+
+function ffmpegPath() {
+  if (app.isPackaged) return path.join(process.resourcesPath, process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
+  return require("ffmpeg-static");
+}
+
+let win;
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1600, height: 960, minWidth: 1100, minHeight: 700, backgroundColor: "#16181d", title: "Tooner Studio",
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false }
+  });
+  Menu.setApplicationMenu(null);
+  if (process.env.VITE_DEV_URL) win.loadURL(process.env.VITE_DEV_URL);
+  else win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+}
+app.whenReady().then(createWindow);
+app.on("window-all-closed", () => app.quit());
+
+async function askOpen(opts) {
+  if (TEST_DIR) { const f = path.join(TEST_DIR, opts.testName || "in"); return fs.existsSync(f) ? f : null; }
+  const r = await dialog.showOpenDialog(win, opts);
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+}
+async function askSave(opts) {
+  if (TEST_DIR) return path.join(TEST_DIR, opts.defaultPath ? path.basename(opts.defaultPath) : "out");
+  const r = await dialog.showSaveDialog(win, opts);
+  return r.canceled || !r.filePath ? null : r.filePath;
+}
+
+ipcMain.handle("project:open", async () => {
+  const f = await askOpen({ testName: "test.tooner", filters: [{ name: "Tooner project", extensions: ["tooner"] }], properties: ["openFile"] });
+  return f ? { path: f, text: fs.readFileSync(f, "utf8") } : null;
+});
+ipcMain.handle("project:save", async (_e, text, filePath, saveAs, name) => {
+  let f = filePath;
+  if (!f || saveAs) f = await askSave({ defaultPath: (name || "Untitled") + ".tooner", filters: [{ name: "Tooner project", extensions: ["tooner"] }] });
+  if (!f) return null;
+  fs.writeFileSync(f, text, "utf8");
+  return f;
+});
+const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", bmp: "image/bmp" };
+ipcMain.handle("image:import", async () => {
+  const f = await askOpen({ testName: "bg.png", filters: [{ name: "Images", extensions: Object.keys(MIME) }], properties: ["openFile"] });
+  if (!f) return null;
+  const ext = path.extname(f).slice(1).toLowerCase();
+  return { name: path.basename(f), dataUrl: "data:" + (MIME[ext] || "image/png") + ";base64," + fs.readFileSync(f).toString("base64") };
+});
+ipcMain.handle("shell:reveal", (_e, p) => { shell.showItemInFolder(p); });
+
+// ---------------------------------------------------------------- export
+const jobs = new Map();
+let jobSeq = 0;
+const EXT = { mp4: "mp4", prores: "mov", webm: "webm", gif: "gif" };
+function ffArgs(o, out) {
+  const inp = ["-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(o.fps), "-c:v", "png", "-i", "-"];
+  if (o.format === "mp4") return inp.concat(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "medium", "-movflags", "+faststart", out]);
+  if (o.format === "prores") return inp.concat(["-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", o.transparent ? "yuva444p10le" : "yuv444p10le", "-vendor", "apl0", out]);
+  if (o.format === "webm") return inp.concat(["-c:v", "libvpx-vp9", "-pix_fmt", o.transparent ? "yuva420p" : "yuv420p", "-b:v", "0", "-crf", "28", "-row-mt", "1", out]);
+  if (o.format === "gif") return inp.concat(["-vf", "split[a][b];[a]palettegen=reserve_transparent=1[p];[b][p]paletteuse", out]);
+  throw new Error("unknown format " + o.format);
+}
+ipcMain.handle("export:begin", async (_e, o) => {
+  const id = "job" + (++jobSeq);
+  if (o.format === "png") {
+    const dir = await askSave({ defaultPath: o.name + "_frames", title: "Folder name for the PNG sequence" });
+    if (!dir) return null;
+    fs.mkdirSync(dir, { recursive: true });
+    jobs.set(id, { o, dir, n: 0 });
+    return { job: id, target: dir };
+  }
+  const out = await askSave({ defaultPath: o.name + "." + EXT[o.format], filters: [{ name: o.format, extensions: [EXT[o.format]] }] });
+  if (!out) return null;
+  const proc = spawn(ffmpegPath(), ffArgs(o, out), { stdio: ["pipe", "ignore", "pipe"] });
+  const job = { o, out, proc, err: "", done: null };
+  proc.stderr.on("data", (d) => { job.err += d.toString(); });
+  job.done = new Promise((r) => proc.on("close", (code) => r(code)));
+  proc.stdin.on("error", () => {});
+  jobs.set(id, job);
+  return { job: id, target: out };
+});
+ipcMain.handle("export:frame", async (_e, id, buf) => {
+  const job = jobs.get(id);
+  if (!job) throw new Error("no export job");
+  const data = Buffer.from(buf);
+  if (job.dir) { job.n++; fs.writeFileSync(path.join(job.dir, "frame_" + String(job.n).padStart(5, "0") + ".png"), data); return; }
+  if (!job.proc.stdin.write(data)) await new Promise((r) => job.proc.stdin.once("drain", r));
+});
+ipcMain.handle("export:end", async (_e, id) => {
+  const job = jobs.get(id);
+  jobs.delete(id);
+  if (!job) return { path: "", error: "no export job" };
+  if (job.dir) return { path: job.dir };
+  job.proc.stdin.end();
+  const code = await job.done;
+  return code === 0 ? { path: job.out } : { path: job.out, error: "FFmpeg failed (" + code + "): " + job.err.slice(-500) };
+});
+ipcMain.handle("export:cancel", async (_e, id) => {
+  const job = jobs.get(id);
+  jobs.delete(id);
+  if (job && job.proc) { try { job.proc.kill(); } catch (e) { /* ignore */ } }
+});
