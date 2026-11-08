@@ -1,8 +1,14 @@
 import { SR } from "../core/sr";
 import { cameraStateAt, focalFor } from "../engine/camera";
 import { evalKeys } from "../engine/keys";
-import type { CameraState, CharacterLayer, Ease, ImageLayer } from "../engine/types";
+import type { CameraState, CharacterLayer, Ease, ImageLayer, PartName, ShapeLayer } from "../engine/types";
+import { partStrokes, PARTS } from "../engine/charart";
+import { mergeShapes } from "../engine/shapes";
+import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stroke";
+import type { BoolOp } from "../vector/boolean";
+import { AppearanceEditor } from "./AppearanceEditor";
 import { useStore } from "./store";
+import { useState } from "react";
 
 function Num({ label, value, min, max, step = 1, onChange, onKey, keyed }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; onKey?: () => void; keyed?: boolean }) {
   return (
@@ -44,14 +50,24 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
       </div>
       <Num label="Scale" value={L.scale} min={0.2} max={3} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
       <h5>Look</h5>
-      <Num label="Line width" value={look.lineWidth} min={1} max={40} step={0.5} onChange={(v) => upd((l) => { l.look.lineWidth = v; })} />
-      <Color label="Line colour" value={look.lineColor} onChange={(v) => upd((l) => { l.look.lineColor = v; })} />
+      <Num label="Line width" value={look.lineWidth} min={1} max={40} step={0.5} onChange={(v) => upd((l) => {
+        const ps = partStrokes(l.look);
+        for (const k of PARTS) if (ps[k][0] && Math.abs(ps[k][0].width - l.look.lineWidth) < 1e-6) ps[k][0].width = v;
+        l.look.parts = ps; l.look.lineWidth = v;
+      })} />
+      <Color label="Line colour" value={look.lineColor} onChange={(v) => upd((l) => {
+        // recolour every part's first stroke too
+        const ps = partStrokes(l.look);
+        for (const k of PARTS) if (ps[k][0] && ps[k][0].paint.type === "solid" && ps[k][0].paint.color === l.look.lineColor) ps[k][0].paint = { type: "solid", color: v };
+        l.look.parts = ps; l.look.lineColor = v;
+      })} />
       <Color label="Head fill" value={look.headFill} onChange={(v) => upd((l) => { l.look.headFill = v; })} />
       <Num label="Rubber hose" value={look.hose} min={0} max={1} step={0.05} onChange={(v) => upd((l) => { l.look.hose = v; })} />
       <Num label="Head size" value={look.headScale} min={0.5} max={2} step={0.05} onChange={(v) => upd((l) => { l.look.headScale = v; })} />
       <Num label="Shoulder width" value={look.shoulderWidth} min={0} max={60} onChange={(v) => upd((l) => { l.look.shoulderWidth = v; })} />
       <Num label="Hip width" value={look.hipWidth} min={0} max={40} onChange={(v) => upd((l) => { l.look.hipWidth = v; })} />
       <Check label="Face" value={look.face} onChange={(v) => upd((l) => { l.look.face = v; })} />
+      <CharacterStrokes L={L} />
       <Check label="Auto blink" value={look.autoBlink} onChange={(v) => upd((l) => { l.look.autoBlink = v; })} />
       <h5>Transitions between clips</h5>
       <div className="prop"><span className="lbl">Style</span>
@@ -70,6 +86,102 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
           <button onClick={() => s.deleteClip(clip.id)}>Delete clip</button>
         </>
       )}
+    </>
+  );
+}
+
+const HAND_STYLES = ["None (line end)", "Dot", "Cartoon Glove", "Solid Hand"];
+const FOOT_STYLES = ["Line", "Oval Shoe", "Sneaker", "Boot", "Bare Foot", "High Heel", "None"];
+// quick looks for all body parts at once
+function looks(color: string, w: number): Record<string, () => StrokeStyle[]> {
+  return {
+    "Clean line": () => [newStroke(color, w)],
+    "Ink taper": () => [newStroke(color, w * 1.3, { widths: [{ u: 0, l: 1, r: 1 }, { u: 0.55, l: 0.8, r: 0.8 }, { u: 1, l: 0.35, r: 0.35 }] })],
+    "Sticker outline": () => [newStroke(color, w * 2.1), newStroke("#ffffff", w * 0.9)],
+    "Calligraphic": () => [newStroke(color, w * 1.6, { brush: { type: "calligraphic", angle: 35, roundness: 0.28 } })],
+    "Sketchy double": () => [newStroke(color, w * 0.55, { opacity: 0.85 }), newStroke(color, w * 0.45, { opacity: 0.6, dash: [40, 6], dashOffset: 7 })],
+    "Neon": () => [newStroke("#ff3dbb", w * 2.6, { opacity: 0.35 }), newStroke("#ffffff", w * 0.7)],
+    "Dashed": () => [newStroke(color, w, { dash: [14, 9], cap: "round" })]
+  };
+}
+
+function CharacterStrokes({ L }: { L: CharacterLayer }) {
+  const s = useStore();
+  const [part, setPart] = useState<PartName | "all">("all");
+  const [active, setActive] = useState(-1);
+  const look = L.look;
+  const ps = partStrokes(look);
+  const upd = (fn: (l: CharacterLayer) => void) => s.updateLayer(L.id, (l) => fn(l as CharacterLayer));
+  const items = (part === "all" ? ps.arms : ps[part]) as AppearanceItem[];
+  const setItems = (it: AppearanceItem[]) => upd((l) => {
+    const cur = partStrokes(l.look);
+    const st = it as StrokeStyle[];
+    if (part === "all") for (const k of PARTS) cur[k] = JSON.parse(JSON.stringify(st));
+    else cur[part] = st;
+    l.look.parts = cur;
+  });
+  const lk = looks(look.lineColor, look.lineWidth);
+  return (
+    <>
+      <h5>Strokes (Illustrator-style)</h5>
+      <div className="prop"><span className="lbl">Quick look</span>
+        <select value="" onChange={(e) => { const f = lk[e.target.value]; if (f) upd((l) => { const cur = partStrokes(l.look); for (const k of PARTS) if (part === "all" || part === k) cur[k] = f(); l.look.parts = cur; }); }}>
+          <option value="">Choose…</option>{Object.keys(lk).map((k) => <option key={k}>{k}</option>)}
+        </select></div>
+      <div className="seg wide">
+        {(["all", ...PARTS] as const).map((p) => <button key={p} className={part === p ? "on" : ""} onClick={() => { setPart(p); setActive(-1); }}>{p === "all" ? "All parts" : p[0].toUpperCase() + p.slice(1)}</button>)}
+      </div>
+      <AppearanceEditor items={items} onChange={setItems} active={active} setActive={setActive} allowFill={false} />
+      <h5>Body, hands & feet</h5>
+      <Num label="Body style" value={look.bodyStyle || 0} min={0} max={3} step={0.05} onChange={(v) => upd((l) => { l.look.bodyStyle = v; })} />
+      <div className="hint">0 Stick · 1 Bean · 2 Box · 3 Muscular (in-between values morph)</div>
+      <Color label="Body fill" value={look.bodyFill || "#ffffff"} onChange={(v) => upd((l) => { l.look.bodyFill = v; })} />
+      <div className="prop"><span className="lbl">Hands</span><select value={look.handStyle || 0} onChange={(e) => upd((l) => { l.look.handStyle = Number(e.target.value); })}>{HAND_STYLES.map((h, i) => <option key={h} value={i}>{h}</option>)}</select></div>
+      {(look.handStyle || 0) === 2 && <Color label="Glove colour" value={look.handFill || "#ffffff"} onChange={(v) => upd((l) => { l.look.handFill = v; })} />}
+      <div className="prop"><span className="lbl">Feet</span><select value={look.footStyle || 0} onChange={(e) => upd((l) => { l.look.footStyle = Number(e.target.value); })}>{FOOT_STYLES.map((h, i) => <option key={h} value={i}>{h}</option>)}</select></div>
+      {[1, 2, 3, 5].includes(look.footStyle || 0) && <Color label="Shoe colour" value={look.shoeColor || look.lineColor} onChange={(v) => upd((l) => { l.look.shoeColor = v; })} />}
+      <div className="hint">Hand gestures come from the poses (point, fist, thumbs up, peace…).</div>
+    </>
+  );
+}
+
+function ShapePanel({ L }: { L: ShapeLayer }) {
+  const s = useStore();
+  const upd = (fn: (l: ShapeLayer) => void) => s.updateLayer(L.id, (l) => fn(l as ShapeLayer));
+  const others = s.multi.map((id) => s.project.layers.find((l) => l.id === id)).filter((l): l is ShapeLayer => !!l && l.kind === "shape");
+  function boolean(op: BoolOp) {
+    const ids = [L.id, ...others.map((o) => o.id)];
+    const ordered = s.project.layers.filter((l): l is ShapeLayer => l.kind === "shape" && ids.includes(l.id));   // bottom -> top
+    const merged = mergeShapes(op, ordered);
+    let newId = "";
+    s.commit((p) => {
+      const at = p.layers.findIndex((l) => l.id === ordered[0].id);
+      p.layers = p.layers.filter((l) => !ids.includes(l.id));
+      p.layers.splice(Math.max(0, Math.min(at, p.layers.length)), 0, merged);
+      newId = merged.id;
+    });
+    s.select(newId);
+  }
+  return (
+    <>
+      <h4>{L.name} <small>shape</small></h4>
+      <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
+      <Num label="X" value={L.x} min={-1000} max={3000} onChange={(v) => upd((l) => { l.x = v; })} />
+      <Num label="Y" value={L.y} min={-1000} max={2000} onChange={(v) => upd((l) => { l.y = v; })} />
+      <Num label="Depth (Z)" value={L.z} min={-1500} max={4000} onChange={(v) => upd((l) => { l.z = v; })} />
+      <Num label="Rotation°" value={L.rotation} min={-180} max={180} onChange={(v) => upd((l) => { l.rotation = v; })} />
+      <Num label="Scale" value={L.scale} min={0.05} max={10} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
+      <h5>Pathfinder</h5>
+      {others.length ? (
+        <div className="presets">
+          <button onClick={() => boolean("unite")}>Unite</button>
+          <button onClick={() => boolean("subtract")}>Minus Front</button>
+          <button onClick={() => boolean("intersect")}>Intersect</button>
+          <button onClick={() => boolean("exclude")}>Exclude</button>
+        </div>
+      ) : <div className="hint">Shift+click other shapes (Select tool) to unite, subtract, intersect or exclude.</div>}
+      <h5>Appearance</h5>
+      <AppearanceEditor items={L.appearance.items} onChange={(it) => upd((l) => { l.appearance.items = it; })} active={s.activeItem} setActive={s.setActiveItem} />
     </>
   );
 }
@@ -154,6 +266,7 @@ export default function Inspector() {
     <div className="inspector panel">
       {layer && layer.kind === "character" && <CharacterPanel L={layer} />}
       {layer && layer.kind === "image" && <ImagePanel L={layer} />}
+      {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
       {!layer && <ProjectPanel />}
     </div>
   );

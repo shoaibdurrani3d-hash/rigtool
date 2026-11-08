@@ -1,5 +1,7 @@
 // Project data model. Plain JSON so projects save/load as .tooner files.
 import type { Pose } from "../core/sr";
+import type { VPath } from "../vector/geom";
+import type { Appearance, StrokeStyle } from "../vector/stroke";
 
 export type Ease = "linear" | "smooth" | "snappy" | "overshoot" | "bouncy" | "elastic" | "anticipate";
 export interface Key<T> { t: number; v: T; ease?: Ease }
@@ -17,11 +19,18 @@ export interface Clip {
   mirror?: boolean;
 }
 
+export type PartName = "arms" | "legs" | "body" | "head";
 export interface CharacterLook {
   lineWidth: number; lineColor: string; headFill: string;
   hose: number;          // 0 sharp joints ... 1 rubber hose
   headScale: number; shoulderWidth: number; hipWidth: number;
   face: boolean; autoBlink: boolean;
+  // Phase 2: Illustrator-style strokes per body part (painted bottom -> top)
+  parts?: Record<PartName, StrokeStyle[]>;
+  handStyle?: number;    // 0 none, 1 dot, 2 cartoon glove, 3 solid
+  footStyle?: number;    // 0 line, 1 oval shoe, 2 sneaker, 3 boot, 4 bare foot, 5 high heel, 6 none
+  bodyStyle?: number;    // 0 stick ... 1 bean ... 2 box ... 3 muscular (morphs)
+  bodyFill?: string; handFill?: string; shoeColor?: string;
 }
 
 export interface CharacterLayer {
@@ -42,7 +51,14 @@ export interface ImageLayer {
   fit: "cover" | "free";
 }
 
-export type Layer = CharacterLayer | ImageLayer;
+export interface ShapeLayer {
+  id: string; kind: "shape"; name: string; visible: boolean;
+  paths: VPath[];        // local coordinates around the layer origin
+  appearance: Appearance;
+  x: number; y: number; z: number; rotation: number; scale: number;
+}
+
+export type Layer = CharacterLayer | ImageLayer | ShapeLayer;
 
 export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number }
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }

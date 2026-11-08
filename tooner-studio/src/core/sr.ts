@@ -53,5 +53,9 @@ interface SRApi {
   modifyAnim(an: Anim, mods: Record<string, number>): Anim;
   clone<T>(o: T): T;
   FPS_BASE: number;
+  HAND_GEO: { palm: [[number, number], [number, number]]; fingers: [number, number][][]; creases?: [number, number][][] }[];
+  FOOT_GEO: ({ ellipse?: [[number, number], [number, number]]; outline?: (number | string)[][]; lines?: [number, number][][]; skin?: boolean } | null)[];
+  smooth(pts: (number | string)[][], closed: boolean, scale: number): { v: [number, number][]; i: [number, number][]; o: [number, number][]; closed: boolean };
+  HAND_STYLES: string[]; HAND_POSES: string[]; FOOT_STYLES: string[]; BODY_STYLES: string[];
 }
 export const SR = SRjs as unknown as SRApi;

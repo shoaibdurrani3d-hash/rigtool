@@ -75,10 +75,10 @@ export default function Timeline() {
             {[...camTimes].map((t) => <div key={t} className="kf" style={{ left: HEAD_W + t * PX_PER_S - 5 }} onClick={() => s.setTime(t)} />)}
           </div>
           {p.layers.map((l) => (
-            <div key={l.id} className={"tl-track" + (s.selection === l.id ? " sel" : "")} onMouseDown={() => s.select(l.id)}>
+            <div key={l.id} className={"tl-track" + (s.selection === l.id ? " sel" : "") + (s.multi.includes(l.id) ? " multi" : "")} onMouseDown={(e) => { if (e.shiftKey && s.selection && s.selection !== l.id) s.toggleMulti(l.id); else s.select(l.id); }}>
               <div className="tl-head">
                 <input type="checkbox" checked={l.visible} onChange={(e) => s.updateLayer(l.id, (x) => { x.visible = e.target.checked; })} onMouseDown={(e) => e.stopPropagation()} title="Visible" />
-                {l.kind === "character" ? "🧍 " : "🖼 "}{l.name}
+                {l.kind === "character" ? "🧍 " : l.kind === "shape" ? "✏️ " : "🖼 "}{l.name}
               </div>
               {l.kind === "character" && l.clips.map((c) => (
                 <div key={c.id} className={"clip " + c.kind + (s.selectedClip === c.id ? " sel" : "")} style={{ left: HEAD_W + c.start * PX_PER_S, width: Math.max(8, c.dur * PX_PER_S) }}

@@ -2,7 +2,24 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
-## Phase 1 (this version)
+## Phase 2: vector editing and Illustrator-style strokes
+
+- **Tools** (left strip): Select **V**, Direct Select **A** (points and handles; double-click a point = smooth/corner, double-click a segment = add point, Alt+drag a handle = break it, Delete = remove points), Pen **P**, Rectangle **M**, Ellipse **L**, Polygon **Y**, Star **S**, Line **\\**, Width tool **Shift+W**.
+- **Appearance panel:** a stack of fills and strokes per shape. Add, duplicate, reorder, hide or delete them.
+- **Strokes:**
+  - weight, opacity, caps (butt/round/square), corners (miter/round/bevel) + miter limit, align (center/inside/outside)
+  - dashes with up to two dash/gap pairs and *align to corners*
+  - arrowheads (triangle, open, circle, square, bar) with scale
+- **Width tool and profiles:** drag on a stroke to swell or pinch it at that point (Alt = one side). The ends keep the stroke weight. Profiles: Uniform, Taper Both/End/Start, Bulge, Pinch, Brush, Leaf, Ink Swell, Wedge, with a flip button.
+- **Brushes and paint:** calligraphic brush (nib angle and roundness). Solid, linear or radial gradient fills and strokes; gradient strokes run within or along the stroke.
+- **Pathfinder:** Shift+click shapes, then Unite, Minus Front, Intersect or Exclude. Curves are refitted, so results stay editable.
+- **Characters:** every body part (arms, legs, body, head) has its own stroke stack.
+  - Quick looks: clean line, ink taper, sticker outline, calligraphic, sketchy, neon, dashed.
+  - Body styles stick → bean → box → muscular (morphing).
+  - Hands: dot, cartoon glove, solid, with pose gestures. Feet: oval shoe, sneaker, boot, bare foot, high heel.
+- Shapes live in the 3D scene, at their own depth, like everything else.
+
+## Phase 1
 
 - **Characters:** Man, Woman, Old Man and Child stick characters on a **3D skeleton**. Turn them to any angle (*Facing*), move them in depth, and side/front poses turn the body automatically.
 - **Library:** 665 poses and 164 animations with search and thumbnails. Click to add at the playhead on the selected character.

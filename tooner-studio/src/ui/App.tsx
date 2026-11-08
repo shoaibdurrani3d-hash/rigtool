@@ -5,6 +5,9 @@ import Library from "./Library";
 import Viewport from "./Viewport";
 import Inspector from "./Inspector";
 import Timeline from "./Timeline";
+import ToolStrip, { TOOL_KEYS } from "./ToolStrip";
+import { saveProjectFlow } from "./Toolbar";
+import { deleteNodes, shapeOf } from "./vectorTools";
 
 export default function App() {
   const playing = useStore((s) => s.playing);
@@ -33,6 +36,8 @@ export default function App() {
   // keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+S saves even while typing in a field
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveProjectFlow(e.shiftKey); return; }
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       const s = useStore.getState();
@@ -40,12 +45,18 @@ export default function App() {
       if (e.code === "Space") { e.preventDefault(); s.setPlaying(!s.playing); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) s.redo(); else s.undo(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); s.redo(); }
-      else if (e.key === "Delete" || e.key === "Backspace") { s.deleteSelected(); }
+      else if (e.key === "Delete" || e.key === "Backspace") {
+        const L = shapeOf(s.project, s.selection);
+        if (s.tool === "direct" && L && s.nodeSel.length) { const keys = s.nodeSel; s.commit((p) => { const T = shapeOf(p, L.id); if (T) deleteNodes(T, keys); }); s.setNodeSel([]); }
+        else s.deleteSelected();
+      }
+      else if (e.shiftKey && e.key.toLowerCase() === "w") { s.setTool("width"); }
+      else if (!e.ctrlKey && !e.metaKey && !e.altKey && TOOL_KEYS[e.key.toLowerCase()] && !s.cameraMode) { s.setTool(TOOL_KEYS[e.key.toLowerCase()]); }
       else if (e.key === "ArrowRight") { s.setTime(s.time + (e.shiftKey ? 10 * fd : fd)); }
       else if (e.key === "ArrowLeft") { s.setTime(s.time - (e.shiftKey ? 10 * fd : fd)); }
       else if (e.key === "Home") { s.setTime(0); }
       else if (e.key === "Escape") { if (s.cameraMode) s.setCameraMode(false); else s.select(null); }
-      else if (e.key.toLowerCase() === "c" && !e.ctrlKey) { s.setCameraMode(!s.cameraMode); }
+      else if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey) { s.setCameraMode(!s.cameraMode); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -56,6 +67,7 @@ export default function App() {
       <Toolbar />
       <div className="main">
         <Library />
+        <ToolStrip />
         <Viewport />
         <Inspector />
       </div>

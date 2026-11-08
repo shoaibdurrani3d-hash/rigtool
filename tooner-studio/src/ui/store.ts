@@ -7,8 +7,18 @@ import type { CameraState, CharacterLayer, Clip, Layer, Project } from "../engin
 
 const MAX_UNDO = 100;
 
+export type Tool = "select" | "direct" | "pen" | "rect" | "ellipse" | "polygon" | "star" | "line" | "width";
+
 export interface State {
   project: Project;
+  tool: Tool;
+  multi: string[];               // extra selected layers (Shift+click) for boolean ops
+  nodeSel: string[];             // selected path nodes "pathIndex:nodeIndex" (Direct Select)
+  activeItem: number;            // appearance item being edited / used by the Width tool
+  setTool: (t: Tool) => void;
+  toggleMulti: (id: string) => void;
+  setNodeSel: (n: string[]) => void;
+  setActiveItem: (i: number) => void;
   filePath: string | null;
   dirty: boolean;
   time: number;
@@ -51,6 +61,14 @@ export function selectedCharacter(s: State): CharacterLayer | null {
 
 export const useStore = create<State>((set, get) => ({
   project: newProject(),
+  tool: "select",
+  multi: [],
+  nodeSel: [],
+  activeItem: -1,
+  setTool(t) { set({ tool: t, nodeSel: [] }); },
+  toggleMulti(id) { const m = get().multi; set({ multi: m.includes(id) ? m.filter((x) => x !== id) : [...m, id] }); },
+  setNodeSel(n) { set({ nodeSel: n }); },
+  setActiveItem(i) { set({ activeItem: i }); },
   filePath: null,
   dirty: false,
   time: 0,
@@ -70,7 +88,7 @@ export const useStore = create<State>((set, get) => ({
   load(p, path = null) { set({ project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
   setTime(t) { set({ time: Math.max(0, t) }); },
   setPlaying(b) { set({ playing: b }); },
-  select(id) { set({ selection: id, selectedClip: null }); },
+  select(id) { set({ selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1 }); },
   selectClip(id) { set({ selectedClip: id }); },
   setCameraMode(b) { set({ cameraMode: b }); },
   undo() {

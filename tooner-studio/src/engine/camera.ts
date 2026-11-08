@@ -63,3 +63,13 @@ export function makeProjector(c: CameraState, W: number, H: number): Projector {
 
 export function dot(a: V3, b: V3) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 export function cross(a: V3, b: V3): V3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+
+// Screen point -> world point on the plane Z = z (ray cast from the camera)
+export function unprojectToPlane(cam: Projector, W: number, H: number, sx: number, sy: number, z: number): V3 | null {
+  const dx = (sx - W / 2) / cam.focal, dy = (sy - H / 2) / cam.focal;
+  const dir: V3 = [cam.forward[0] + cam.right[0] * dx + cam.down[0] * dy, cam.forward[1] + cam.right[1] * dx + cam.down[1] * dy, cam.forward[2] + cam.right[2] * dx + cam.down[2] * dy];
+  if (Math.abs(dir[2]) < 1e-9) return null;
+  const k = (z - cam.pos[2]) / dir[2];
+  if (k <= 0) return null;
+  return [cam.pos[0] + dir[0] * k, cam.pos[1] + dir[1] * k, z];
+}

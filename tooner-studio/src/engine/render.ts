@@ -4,10 +4,13 @@ import { cameraStateAt, dot, makeProjector, type Projected, type Projector, type
 import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { poseAt, travelAt } from "./timeline";
-import type { CharacterLayer, ImageLayer, Project } from "./types";
+import type { CharacterLayer, ImageLayer, Project, ShapeLayer } from "./types";
+import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from "./charart";
+import { drawAppearance } from "../vector/stroke";
+import { ellipsePath, mapPath, type VPath } from "../vector/geom";
 
 export interface RenderOpts { selection?: string | null; guides?: boolean; transparent?: boolean }
-export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null }
+export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" }
 
 const imgCache = new Map<string, HTMLImageElement>();
 export function getImage(src: string): HTMLImageElement | null {
@@ -49,22 +52,6 @@ export function skeletonAt(layer: CharacterLayer, project: Project, t: number): 
   const wf = frontWeight(pose);
   (sk as Skeleton3D & { tExtra: number }).tExtra = ((sk.face.t || 0) - 60 * (1 - wf)) / 100;
   return sk;
-}
-
-function limbPath(ctx: CanvasRenderingContext2D, pts: Projected[], hose: number, toe?: Projected | null) {
-  const [A, B, E] = pts;
-  ctx.beginPath();
-  ctx.moveTo(A.x, A.y);
-  if (hose > 0) {
-    const tx = (E.x - A.x) * 0.3 * hose, ty = (E.y - A.y) * 0.3 * hose;
-    ctx.quadraticCurveTo(B.x - tx * 0.5, B.y - ty * 0.5, B.x, B.y);
-    ctx.quadraticCurveTo(B.x + tx * 0.5, B.y + ty * 0.5, E.x, E.y);
-  } else {
-    ctx.lineTo(B.x, B.y);
-    ctx.lineTo(E.x, E.y);
-  }
-  if (toe) ctx.lineTo(toe.x, toe.y);
-  ctx.stroke();
 }
 
 function drawFace(ctx: CanvasRenderingContext2D, R: number, tn: number, f: Skeleton3D["face"], blink: boolean, color: string, lw: number) {
@@ -110,23 +97,42 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   for (const k of Object.keys(sk.j)) { const p = cam.project(sk.j[k]); if (!p) return; J[k] = p; }
   const look = layer.look;
   const sHip = J.hip.s;
-  const lw = look.lineWidth * layer.scale * sHip;
+  const unitScale = layer.scale * sHip;          // character units -> screen px
+  const lw = look.lineWidth * unitScale;
+  const parts = partStrokes(look);
+  const P = SR.CHAR_TYPES[layer.charType];
+  const footOn = (look.footStyle || 0) > 0;
   ctx.save();
   ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = look.lineColor; ctx.lineWidth = lw;
   const nearR = (J.elbowR.depth + J.kneeR.depth) <= (J.elbowL.depth + J.kneeL.depth);
-  const arm = (s: "R" | "L") => () => { ctx.lineWidth = lw; ctx.strokeStyle = look.lineColor; limbPath(ctx, [J.chest, J["elbow" + s], J["hand" + s]], look.hose); };
-  const leg = (s: "R" | "L") => () => { ctx.lineWidth = lw; ctx.strokeStyle = look.lineColor; limbPath(ctx, [J.hip, J["knee" + s], J["ankle" + s]], look.hose, J["toe" + s]); };
+  const hg = sk.hg || [0, 0];
+  const handUnit = P.headR * 0.8 * unitScale, footUnit = P.foot * 1.7 * unitScale;
+  const arm = (s: "R" | "L") => () => {
+    drawPart(ctx, [limbVPath([J.chest, J["elbow" + s], J["hand" + s]], look.hose)], parts.arms, unitScale);
+    drawHand(ctx, look, J["elbow" + s], J["hand" + s], handUnit, s === "R" ? hg[0] : hg[1], s === "L", lw);
+  };
+  const leg = (s: "R" | "L") => () => {
+    drawPart(ctx, [limbVPath([J.hip, J["knee" + s], J["ankle" + s]], look.hose, footOn || (look.footStyle || 0) === 6 ? null : J["toe" + s])], parts.legs, unitScale);
+    if (footOn) drawFoot(ctx, look, J["ankle" + s], J["toe" + s], footUnit, lw);
+  };
   const body = () => {
-    ctx.lineWidth = lw; ctx.strokeStyle = look.lineColor;
-    ctx.beginPath(); ctx.moveTo(J.hip.x, J.hip.y); ctx.lineTo(J.chest.x, J.chest.y); ctx.lineTo(J.neckTop.x, J.neckTop.y); ctx.stroke();
+    drawPart(ctx, [{ closed: false, nodes: [J.hip, J.chest, J.neckTop].map((q) => ({ x: q.x, y: q.y, ix: 0, iy: 0, ox: 0, oy: 0 })) }], parts.body, unitScale);
+    const tp = torsoPath(J.hip, J.chest, look.bodyStyle || 0);
+    if (tp) {
+      ctx.save();
+      drawAppearance(ctx, [tp], { items: [{ kind: "fill", on: true, paint: { type: "solid", color: look.bodyFill || "#ffffff" }, opacity: 1, rule: "nonzero" }, ...parts.body] }, { scale: unitScale });
+      ctx.restore();
+    }
   };
   const head = () => {
     const H = J.headC, R = sk.headR * H.s;
     const ang = Math.atan2(H.y - J.neckTop.y, H.x - J.neckTop.x) + Math.PI / 2;
     ctx.save();
     ctx.translate(H.x, H.y); ctx.rotate(ang);
+    const hp = ellipsePath(0, 0, R, R);
     ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
-    ctx.fillStyle = look.headFill; ctx.fill(); ctx.lineWidth = lw; ctx.stroke();
+    ctx.fillStyle = look.headFill; ctx.fill();
+    drawPart(ctx, [hp], parts.head, unitScale);
     if (look.face) {
       const toCam: V3 = [-cam.forward[0], -cam.forward[1], -cam.forward[2]];
       const facing = dot(sk.forward, toCam);
@@ -149,7 +155,7 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     ctx.setLineDash([]);
   }
   ctx.restore();
-  if (hits) hits.push({ id: layer.id, head: J.headC, joints: J, ground });
+  if (hits) hits.push({ id: layer.id, head: J.headC, joints: J, ground, kind: "character" });
 }
 
 function drawImage(ctx: CanvasRenderingContext2D, l: ImageLayer, cam: Projector, base: DOMMatrix) {
@@ -168,6 +174,27 @@ function drawImage(ctx: CanvasRenderingContext2D, l: ImageLayer, cam: Projector,
   ctx.restore();
 }
 
+// shape layer: local path -> world (rotation/scale around origin, at depth z) -> camera
+export function shapeScreenPaths(l: ShapeLayer, cam: Projector): { paths: VPath[]; s: number } | null {
+  const c = cam.project([l.x, l.y, l.z]);
+  if (!c) return null;
+  const r = (l.rotation * Math.PI) / 180, cr = Math.cos(r), sr = Math.sin(r);
+  let ok = true;
+  const paths = l.paths.map((p) => mapPath(p, (x, y) => {
+    const wx = l.x + (x * cr - y * sr) * l.scale, wy = l.y + (x * sr + y * cr) * l.scale;
+    const q = cam.project([wx, wy, l.z]);
+    if (!q) { ok = false; return [0, 0]; }
+    return [q.x, q.y];
+  }));
+  return ok ? { paths, s: c.s * l.scale } : null;
+}
+function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector, hits?: CharHit[]) {
+  const sp = shapeScreenPaths(l, cam);
+  if (!sp) return;
+  drawAppearance(ctx, sp.paths, l.appearance, { scale: sp.s });
+  if (hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: sp.s, depth: 0 }, joints: {}, ground: null, shape: sp.paths, kind: "shape" });
+}
+
 // Renders one frame. Returns character hit info for viewport picking.
 export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts = {}): CharHit[] {
   const W = project.width, H = project.height;
@@ -182,6 +209,9 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: 
     if (l.kind === "image") {
       const c = cam.project([l.x, l.y, l.z]);
       items.push({ depth: c ? c.depth : 1e9, draw: () => drawImage(ctx, l, cam, base) });
+    } else if (l.kind === "shape") {
+      const c = cam.project([l.x, l.y, l.z]);
+      items.push({ depth: c ? c.depth - 0.001 : 1e9, draw: () => drawShape(ctx, l, cam, hits) });
     } else {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
