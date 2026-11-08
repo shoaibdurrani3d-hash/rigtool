@@ -169,3 +169,25 @@ describe("posing", () => {
     expect(poseAt(r, 0.5).a).toBeDefined();
   });
 });
+
+describe("user art: stroked line limbs named from the viewer's side", () => {
+  const user = fs.readFileSync(path.join(__dirname, "fixtures", "user-character.svg"), "utf8");
+  const r = newRigLayer(newProject(), importSvg(user, { split: splitGroup }), "User", "front");
+  const b = (n: string) => r.parts.find((q) => q.name === n)!.bone;
+  it("flips viewer-side names so the character's right is on screen left", () => {
+    expect(b("right arm")).toBe("ARM_L"); expect(b("left leg")).toBe("LEG_R"); expect(b("face")).toBe("HEAD"); expect(b("body")).toBe("TORSO");
+  });
+  it("puts pivots on the line ends, the elbow half way, the foot hook as the toe", () => {
+    const J = r.joints;
+    expect(near(J.shoulderL, [297.27, 483.96], 1)).toBe(true);
+    expect(near(J.wristL, [425.72, 812.82], 1)).toBe(true);
+    expect(near(J.hipR, [304.94, 836.37], 1)).toBe(true);
+    expect(near(J.ankleR, [265.23, 1194.35], 1)).toBe(true);
+    expect(J.toeR[1]).toBeCloseTo(J.ankleR[1], 3);
+    expect(J.elbowL[0]).toBeGreaterThan(380);           // on the curve, not on the chord
+  });
+  it("stray unnamed paths don't move the body pivots; thick strokes stay above the ground", () => {
+    expect(r.joints.hip[1]).toBeGreaterThan(830); expect(r.joints.hip[1]).toBeLessThan(840);
+    expect(rigMetrics(r).sole).toBeCloseTo(10, 3);
+  });
+});

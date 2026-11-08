@@ -37,8 +37,11 @@ export function rigMetrics(r: RigLayer): RigMetrics {
   let low = -Infinity, all = -Infinity;
   for (const p of r.parts) {
     if (p.visible === false) continue;
+    // half the thickest stroke reaches below the outline
+    let sw = 0;
+    for (const it of p.items) if (it.kind === "vector") for (const a of it.appearance.items) if (a.kind === "stroke" && a.on) sw = Math.max(sw, a.width / 2);
     const pts = itemPoints(p.items);
-    for (const q of pts) { all = Math.max(all, q[1]); if (/^(FOOT|LEG)_/.test(p.bone)) low = Math.max(low, q[1]); }
+    for (const q of pts) { all = Math.max(all, q[1] + sw); if (/^(FOOT|LEG)_/.test(p.bone)) low = Math.max(low, q[1] + sw); }
   }
   const ankleY = avg(J.ankleR[1], J.ankleL[1]);
   const sole = isFinite(low) ? Math.max(0, low - ankleY) : 0;

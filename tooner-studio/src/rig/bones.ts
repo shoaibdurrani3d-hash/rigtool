@@ -1,5 +1,5 @@
 // Bones of a custom rig, name -> bone matching and automatic pivots.
-import { bbox, flatten, type P2 } from "../vector/geom";
+import { bbox, flatten, type P2, type VPath } from "../vector/geom";
 import type { RigPart } from "../engine/types";
 import type { PartItem } from "./svg";
 
@@ -141,39 +141,103 @@ const lerp = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + 
 // Assigns bones from part names; limbs without a side get one from their position
 // (front art: the character's right is on screen left).
 export function autoMap(parts: RigPart[], view: "front" | "side"): void {
-  const box = partsBox(parts), cx = (box.x0 + box.x1) / 2;
+  const known = parts.filter((p) => matchName(p.name).group);
+  const core = known.filter((p) => ["head", "torso", "hips"].includes(matchName(p.name).group!));
+  const box = partsBox(core.length ? core : known.length ? known : parts), cx = (box.x0 + box.x1) / 2;
+  const centre = (p: RigPart) => { const pts = itemPoints(p.items); return pts.reduce((s, q) => s + q[0], 0) / Math.max(1, pts.length); };
+  // front view: the character's right is on screen left. If the art is named the
+  // other way round (from the viewer's side), flip the names' sides.
+  let flip = false;
+  if (view === "front") {
+    let agree = 0, disagree = 0;
+    for (const p of parts) {
+      const m = matchName(p.name);
+      if (!m.side || !m.group || !GROUP_TO_BONE[m.group]) continue;
+      const x = centre(p);
+      if (Math.abs(x - cx) < 1) continue;
+      if ((m.side === "R") === (x < cx)) agree++; else disagree++;
+    }
+    flip = disagree > agree;
+  }
   for (const p of parts) {
     const m = matchName(p.name);
-    let side: "R" | "L" = m.side || "R";
-    if (!m.side && m.group && GROUP_TO_BONE[m.group]) {
-      const pts = itemPoints(p.items);
-      const px = pts.reduce((s, q) => s + q[0], 0) / Math.max(1, pts.length);
-      side = view === "front" ? (px < cx ? "R" : "L") : "R";
-    }
-    const b = boneForName(p.name, side);
+    let side: "R" | "L" = m.side ? (flip ? (m.side === "R" ? "L" : "R") : m.side) : "R";
+    if (!m.side && m.group && GROUP_TO_BONE[m.group]) side = view === "front" ? (centre(p) < cx ? "R" : "L") : "R";
+    const b = m.group && GROUP_TO_BONE[m.group] ? GROUP_TO_BONE[m.group](side) : boneForName(p.name, side);
     p.bone = b || "TORSO";
     p.mode = b && BONE[b].chain ? "bend" : "rigid";
   }
-  // side art: two unsided parts of the same group -> the one drawn first is the far side (L)
+  // side art (facing right): two unsided parts of the same group -> the one drawn last is the near side (L)
   if (view === "side") {
     const seen: Record<string, RigPart[]> = {};
     for (const p of parts) {
       const m = matchName(p.name);
       if (m.group && GROUP_TO_BONE[m.group] && !m.side) (seen[m.group] = seen[m.group] || []).push(p);
     }
-    for (const list of Object.values(seen)) if (list.length >= 2) list[0].bone = list[0].bone.replace("_R", "_L");
+    for (const list of Object.values(seen)) if (list.length >= 2) list[list.length - 1].bone = list[list.length - 1].bone.replace("_R", "_L");
   }
+}
+
+// a limb drawn as one stroked line: its two ends, the point half way along it
+// and a short sharp end segment ("hook": a stick foot or hand) if there is one
+export interface LineLimb { a: P2; b: P2; mid: P2; hookA?: P2; hookB?: P2 }
+export function lineLimb(parts?: RigPart[]): LineLimb | null {
+  if (!parts || !parts.length) return null;
+  let best: VPath | null = null, bl = 0;
+  for (const p of parts) for (const it of p.items) {
+    if (it.kind !== "vector") return null;
+    const filled = it.appearance.items.some((i) => i.kind === "fill" && i.on);
+    for (const path of it.paths) {
+      if (path.closed && filled) return null;
+      if (path.closed) continue;
+      const L = flatten(path, 1).length;
+      if (L > bl) { bl = L; best = path; }
+    }
+  }
+  if (!best || best.nodes.length < 2) return null;
+  let nodes = best.nodes.slice();
+  const pt = (n: { x: number; y: number }): P2 => [n.x, n.y];
+  // sharp short last/first segment = hook
+  const hookAt = (ns: typeof nodes): P2 | undefined => {
+    if (ns.length < 3) return undefined;
+    const a = ns[ns.length - 3], b = ns[ns.length - 2], c = ns[ns.length - 1];
+    const d1: P2 = [b.x - (b.ix ? b.x + b.ix : a.x + a.ox), b.y - (b.iy ? b.y + b.iy : a.y + a.oy)];
+    if (!d1[0] && !d1[1]) { d1[0] = b.x - a.x; d1[1] = b.y - a.y; }
+    const d2: P2 = [c.x - b.x, c.y - b.y];
+    const l2 = Math.hypot(d2[0], d2[1]), l1 = Math.hypot(d1[0], d1[1]) || 1;
+    const cos = (d1[0] * d2[0] + d1[1] * d2[1]) / (l1 * (l2 || 1));
+    return l2 < bl * 0.25 && cos < 0.6 ? pt(c) : undefined;
+  };
+  const hookB = hookAt(nodes);
+  if (hookB) nodes = nodes.slice(0, -1);
+  const rev = nodes.slice().reverse();
+  const hookA = hookAt(rev);
+  if (hookA) nodes = nodes.slice(1);
+  const core: VPath = { closed: false, nodes };
+  const f = flatten(core, 0.5);
+  const half = f.length / 2;
+  let m = f.pts[0];
+  for (const q of f.pts) { m = q; if (q.d >= half) break; }
+  return { a: pt(nodes[0]), b: pt(nodes[nodes.length - 1]), mid: [m.x, m.y], hookA, hookB };
 }
 
 // ------------------------------------------------------------ auto pivots
 // Estimates every joint from the parts' shapes: each bone's principal axis gives
 // its two ends; ends shared between neighbouring bones become the joint.
 export function autoPivots(parts: RigPart[], view: "front" | "side"): Record<string, P2> {
-  const byBone: Record<string, P2[]> = {};
-  for (const p of parts) if (p.visible !== false) (byBone[p.bone] = byBone[p.bone] || []).push(...itemPoints(p.items));
+  // geometry per bone; parts whose names were recognised win over unnamed extras
+  // (stray dots or details that fell back to the torso)
+  const byBone: Record<string, P2[]> = {}, partsOf: Record<string, RigPart[]> = {};
+  const named = (p: RigPart) => boneForName(p.name) !== null;
+  for (const p of parts) if (p.visible !== false) (partsOf[p.bone] = partsOf[p.bone] || []).push(p);
+  for (const k of Object.keys(partsOf)) {
+    const list = partsOf[k].some(named) ? partsOf[k].filter(named) : partsOf[k];
+    partsOf[k] = list;
+    byBone[k] = list.flatMap((p) => itemPoints(p.items));
+  }
   const ax: Record<string, Axis | null> = {};
   for (const k of Object.keys(byBone)) ax[k] = principalAxis(byBone[k]);
-  const box = partsBox(parts);
+  const box = partsBox(parts.filter((p) => p.visible !== false && (named(p) || !parts.some(named))));
   const H = Math.max(1, box.y1 - box.y0), W = Math.max(1, box.x1 - box.x0), cx = (box.x0 + box.x1) / 2;
   const J: Record<string, P2> = {};
   const bb = (pts?: P2[]) => {
@@ -202,6 +266,13 @@ export function autoPivots(parts: RigPart[], view: "front" | "side"): Record<str
       const [u0, u1] = order(A[0].e0, A[0].e1, anchor);       // root, elbow side of the upper bone
       const [l0, l1] = order(A[1].e0, A[1].e1, u1);
       J[names[0]] = u0; J[names[1]] = mid(u1, l0); J[names[2]] = l1;
+    } else if (whole && lineLimb(partsOf[arm ? "ARM_" + s : "LEG_" + s])) {
+      const L = lineLimb(partsOf[arm ? "ARM_" + s : "LEG_" + s])!;
+      const fwd = dist(L.a, anchor) <= dist(L.b, anchor);
+      const r = fwd ? L.a : L.b, tip = fwd ? L.b : L.a;
+      J[names[0]] = r; J[names[2]] = tip; J[names[1]] = L.mid;
+      const hook = fwd ? L.hookB : L.hookA;
+      if (hook) J[names[3]] = arm ? hook : [tip[0] + Math.max(1, Math.abs(hook[0] - tip[0])), tip[1]];
     } else if (whole) {
       const [r, tip] = order(whole.e0, whole.e1, anchor);
       J[names[0]] = r; J[names[2]] = tip;

@@ -167,6 +167,39 @@ await page.mouse.click(ruler.x + 170 + 0.5 * 90, ruler.y + 10);
 await page.waitForTimeout(200);
 await page.screenshot({ path: path.join(out, "08-psd.png") });
 
+// the user's own Illustrator export (stroked line limbs, viewer-side names)
+fs.copyFileSync(path.join(root, "tests", "fixtures", "user-character.svg"), path.join(out, "art"));
+await page.locator("button", { hasText: /^New$/ }).click();
+await page.waitForTimeout(150);
+await page.locator("button", { hasText: "+ Rig my art" }).click();
+await page.waitForSelector(".rig-part");
+await page.waitForTimeout(300);
+await page.screenshot({ path: path.join(out, "10-user-rest.png") });
+await page.locator("button", { hasText: "Edit pivots" }).click();
+await page.waitForTimeout(150);
+await page.screenshot({ path: path.join(out, "11-user-pivots.png") });
+await page.locator("button", { hasText: "Done editing pivots" }).click();
+await page.locator(".tabs button", { hasText: "Animations" }).click();
+for (const [q, name] of [["walk", /^Walk$/], ["wave", /^Wave/], ["jumping jack", /Jumping Jack/]]) {
+  await page.fill(".library .search", q);
+  await page.waitForTimeout(100);
+  await page.locator(".library .item", { hasText: name }).first().click();
+  await page.waitForTimeout(100);
+}
+P = await save("user");
+R = rigOf(P);
+const ub = (n) => R.parts.find((p) => p.name === n)?.bone;
+ok(ub("right arm") === "ARM_L" && ub("left leg") === "LEG_R" && ub("face") === "HEAD" && Math.abs(R.joints.hip[1] - 836) < 4 && R.joints.ankleR[1] > 1150,
+  "user art: viewer-side names flipped, legs rooted at the hips: " + R.parts.map((p) => p.name + "=" + p.bone).join(", "));
+const uc = R.clips.map((c) => c.start);
+let shot = 12;
+for (const t of [0.3, 0.75, uc[1] + 0.5, uc[1] + 1.1, uc[2] + 0.4, uc[2] + 0.8]) {
+  await page.mouse.click(ruler.x + 170 + t * 90, ruler.y + 10);
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(out, (shot++) + "-user-t" + t.toFixed(2) + ".png") });
+}
+await page.locator(".viewport canvas").click({ position: { x: 5, y: 5 } });
+
 ok(dialogs.length === 1 && /Create Outlines/.test(dialogs[0]), "import warned about the text layer");
 ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
 await app.close();
