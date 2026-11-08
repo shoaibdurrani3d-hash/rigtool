@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { SR } from "../core/sr";
 import type { Animated, AudioLayer, CameraState, Clip, Layer } from "../engine/types";
 import { scrubAudio } from "./audio";
+import { slotState } from "../face/face";
+import { setFeature } from "../face/ops";
 import { isTrackAnim, POSE_TRACKS, trackLabel } from "../engine/tracks";
 import { PART } from "../engine/parts";
 import { isAnimated, isAnimProp, keyLists, keyTimes, paintLists, PLACE_PROPS, useStore, type KeyRef } from "./store";
@@ -63,6 +65,12 @@ export default function Timeline() {
     s.select(L.id); s.selectClip(c.id);
     drag.current = trim === "L" ? { kind: "trimL", id: c.id, x0: e.clientX, v0: c.start, v1: c.dur, v2: c.offset || 0, base: useStore.getState().project }
       : { kind: trim ? "trim" : "move", id: c.id, x0: e.clientX, v0: trim ? c.dur : c.start, base: useStore.getState().project };
+    capture();
+  }
+  function fxDown(e: React.MouseEvent, layer: string, xid: string, t0: number, t1: number, trim: "" | "R" | "L") {
+    e.stopPropagation();
+    s.select(layer);
+    drag.current = { kind: trim === "L" ? "trimL" : trim === "R" ? "trim" : "move", id: "fx:" + layer + ":" + xid, x0: e.clientX, v0: t0, v1: t1, base: useStore.getState().project };
     capture();
   }
   function audioDown(e: React.MouseEvent, l: AudioLayer, trim: "" | "R" | "L") {
@@ -128,6 +136,18 @@ export default function Timeline() {
       else if (d.edge === "out") b = Math.max(a + 1 / fps, snap(d.v1! + dt));
       else { a = Math.max(0, snap(d.v0 + dt)); b = a + span; }
       temp.workArea = { in: a, out: b };
+      useStore.setState({ project: temp });
+      return;
+    }
+    if (d.id?.startsWith("fx:")) {
+      const [, lid, xid] = d.id.split(":");
+      const L = temp.layers.find((q) => q.id === lid);
+      const x = L && L.kind === "face" ? L.extras.find((q) => q.id === xid) : null;
+      if (x) {
+        if (d.kind === "move") { const n = Math.max(0, snap(d.v0 + dt)); x.t1 = n + (d.v1! - d.v0); x.t0 = n; }
+        else if (d.kind === "trimL") x.t0 = Math.max(0, Math.min(d.v1! - 1 / fps, snap(d.v0 + dt)));
+        else x.t1 = Math.max(x.t0 + 1 / fps, snap(d.v1! + dt));
+      }
       useStore.setState({ project: temp });
       return;
     }
@@ -225,16 +245,18 @@ export default function Timeline() {
   function trackRow(L: Layer | null, owner: string, row: string) {
     const track = row.startsWith("t:") ? row.slice(2) : row;
     const boneName = L?.kind === "rig" && L.skeleton && /^(rot|len)\./.test(track) ? L.skeleton.bones.find((b) => b.id === track.slice(4))?.name : null;
-    const label = boneName ? (track.startsWith("rot.") ? "↻ " : "↔ ") + boneName : row.startsWith("cam.") ? CAM_LABEL[row.slice(4)] : track.startsWith("paint.") ? (track === "paint.head" ? "Head colour" : track === "paint.body" ? "Body colour" : "Fill " + (Number(track.slice(6)) + 1) + " colour") : L?.kind === "prop" ? PROP_LABEL[track] || track : row.startsWith("t:") ? trackLabel(track) : PLACE_LABEL[row.slice(4)];
+    const label = track.startsWith("face.") ? FACE_LABEL[track.slice(5)] : boneName ? (track.startsWith("rot.") ? "↻ " : "↔ ") + boneName : row.startsWith("cam.") ? CAM_LABEL[row.slice(4)] : track.startsWith("paint.") ? (track === "paint.head" ? "Head colour" : track === "paint.body" ? "Body colour" : "Fill " + (Number(track.slice(6)) + 1) + " colour") : L?.kind === "prop" ? PROP_LABEL[track] || track : row.startsWith("t:") ? trackLabel(track) : PLACE_LABEL[row.slice(4)];
     const A = L as Animated | null;
-    const on = row.startsWith("cam.") || track.startsWith("paint.") ? true : row.startsWith("t:") ? !!A && isTrackAnim(A, track) : !!A && isAnimProp(A, row.slice(4) as never);
+    const on = row.startsWith("cam.") || track.startsWith("paint.") || track.startsWith("face.") ? true : row.startsWith("t:") ? !!A && isTrackAnim(A, track) : !!A && isAnimProp(A, row.slice(4) as never);
     const toggle = () => {
+      if (track.startsWith("face.")) return;
       if (track.startsWith("paint.")) s.paintKeyOp(owner, track, "off");
       else if (row.startsWith("cam.")) s.toggleCamAnim(row.slice(4) as keyof CameraState);
       else if (row.startsWith("t:")) s.toggleTrackAnim(owner, track);
       else s.toggleAnim(owner, row.slice(4) as never);
     };
     const addKey = () => {
+      if (track.startsWith("face.")) { s.updateLayer(owner, (x) => { if (x.kind === "face") { const sl = track.slice(5) as keyof typeof x.feat; const cur = slotState(x, sl, s.time, p.fps).cur; setFeature(x, [sl], cur, s.time, { style: 5, dur: 1, amt: 0, cyc: 0 }); } }); return; }
       if (track.startsWith("paint.")) s.paintKeyOp(owner, track, "key");
       else if (row.startsWith("cam.")) s.toggleCamKeyAt(row.slice(4) as keyof CameraState);
       else if (row.startsWith("t:")) s.toggleTrackKeyAt(owner, track);
@@ -288,7 +310,8 @@ export default function Timeline() {
           </div>
           {open.camera && camRows.map((r) => trackRow(null, "camera", r))}
           {p.layers.map((l) => {
-            const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
+            const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" || l.kind === "face" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
+            if (l.kind === "face") rows.unshift(...(Object.keys(l.feat) as (keyof typeof l.feat)[]).filter((k) => l.feat[k].length).map((k) => "t:face." + k));
             const twirl = isAnimated(l) || rows.length > 0;
             return [
               <div key={l.id} className={"tl-track" + (s.selection === l.id ? " sel" : "") + (s.multi.includes(l.id) ? " multi" : "")} onMouseDown={(e) => { if ((e.target as HTMLElement).closest(".kf,.clip")) return; if (e.shiftKey && s.selection && s.selection !== l.id) s.toggleMulti(l.id); else if (s.selection !== l.id) s.select(l.id); }}>
@@ -309,6 +332,13 @@ export default function Timeline() {
                     <div className="trim l" onMouseDown={(e) => clipDown(e, l, c, "L")} title="Trim the start (later in-point)" />
                     <span>{clipName(c)}</span>
                     <div className="trim" onMouseDown={(e) => clipDown(e, l, c, "R")} title="Trim the end" />
+                  </div>
+                ))}
+                {l.kind === "face" && l.extras.map((x) => (
+                  <div key={x.id} className="clip emo" style={{ left: HEAD_W + x.t0 * pps, width: Math.max(6, (x.t1 - x.t0) * pps) }} onMouseDown={(e) => fxDown(e, l.id, x.id, x.t0, x.t1, "")} title={x.name + " (emotion) · drag to move, edges to trim"}>
+                    <div className="trim l" onMouseDown={(e) => fxDown(e, l.id, x.id, x.t0, x.t1, "L")} />
+                    <span>{x.name.replace(/_/g, " ")}</span>
+                    <div className="trim" onMouseDown={(e) => fxDown(e, l.id, x.id, x.t0, x.t1, "R")} />
                   </div>
                 ))}
                 {l.kind === "audio" && (
@@ -350,4 +380,5 @@ function Wave({ l, pps }: { l: AudioLayer; pps: number }) {
   for (let i = n; i >= 0; i--) { const tt = l.offset + (i / n) * l.dur, v = l.peaks[Math.floor(tt * 50)] || 0; pts.push(`${(i / n) * w},${12 + v * 11}`); }
   return <svg className="wave" width={w} height={24}><polygon points={pts.join(" ")} /></svg>;
 }
-const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 " };
+const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 " };
+const FACE_LABEL: Record<string, string> = { eyeL: "Eye L", eyeR: "Eye R", browL: "Brow L", browR: "Brow R", mouth: "Mouth" };

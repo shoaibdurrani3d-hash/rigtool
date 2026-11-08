@@ -40,7 +40,7 @@ export function cleanName(s: string): string {
 // ------------------------------------------------------------ transforms --
 // affine a b c d e f (see Mat below)
 const I: Mat = [1, 0, 0, 1, 0, 0];
-function mul(m: Mat, n: Mat): Mat {
+export function mul(m: Mat, n: Mat): Mat {
   return [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 }
 export function parseTransform(s?: string): Mat {
@@ -137,8 +137,8 @@ function arcToCubics(x1: number, y1: number, rx: number, ry: number, phiDeg: num
 }
 
 // ---------------------------------------------------------------- styles --
-type Style = Record<string, string>;
-function parseCss(text: string): Record<string, Style> {
+export type Style = Record<string, string>;
+export function parseCss(text: string): Record<string, Style> {
   const rules: Record<string, Style> = {};
   const re = /([^{}]+)\{([^}]*)\}/g;
   let m: RegExpExecArray | null;
@@ -154,7 +154,7 @@ function parseDecl(s: string): Style {
   return o;
 }
 const PROPS = ["opacity", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "fill-opacity", "stroke-opacity", "fill-rule", "stroke-dasharray", "display", "visibility", "stop-color", "stop-opacity"];
-function ownStyle(n: XNode, css: Record<string, Style>): Style {
+export function ownStyle(n: XNode, css: Record<string, Style>): Style {
   const st: Style = {};
   for (const p of PROPS) if (n.attrs[p] !== undefined) st[p] = n.attrs[p];
   for (const c of (n.attrs.class || "").split(/\s+/)) if (c && css["." + c]) Object.assign(st, css["." + c]);
@@ -234,8 +234,8 @@ export function importSvg(text: string, opt: { split?: (group: string, children:
   return { width, height, parts, warnings: Array.from(new Set(warnings)) };
 }
 
-function findFirst(n: XNode, tag: string): XNode | null { if (n.tag === tag) return n; for (const c of n.children) { const r = findFirst(c, tag); if (r) return r; } return null; }
-function walkAll(n: XNode, f: (n: XNode) => void) { f(n); for (const c of n.children) walkAll(c, f); }
+export function findFirst(n: XNode, tag: string): XNode | null { if (n.tag === tag) return n; for (const c of n.children) { const r = findFirst(c, tag); if (r) return r; } return null; }
+export function walkAll(n: XNode, f: (n: XNode) => void) { f(n); for (const c of n.children) walkAll(c, f); }
 
 function paintFrom(v: string | undefined, ids: Record<string, XNode>, css: Record<string, Style>): Paint | null {
   if (!v) return null;
@@ -263,7 +263,7 @@ function gradientStops(g: XNode, ids: Record<string, XNode>, css: Record<string,
   });
 }
 
-function collect(n: XNode, parent: Mat, inherited: Style, out: PartItem[], css: Record<string, Style>, ids: Record<string, XNode>, warn: string[], opacity: number) {
+export function collect(n: XNode, parent: Mat, inherited: Style, out: PartItem[], css: Record<string, Style>, ids: Record<string, XNode>, warn: string[], opacity: number) {
   if (SKIP.has(n.tag)) return;
   const own = ownStyle(n, css);
   const st: Style = { ...inherited, ...own };

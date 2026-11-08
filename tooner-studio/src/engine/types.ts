@@ -149,7 +149,37 @@ export interface PropLayer {
   trackAnim?: Record<string, boolean>;
   attach?: { layer: string; joint: string } | null;
 }
-export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer;
+// ---- face module (port of FaceRigPanel + emotion panel + colour events)
+export type FaceSlot = "eyeL" | "eyeR" | "browL" | "browR" | "mouth";
+// a feature change: morph to variant v starting at t, over dur frames, with an
+// animation style (0 snappy 1 bouncy 2 elastic 3 smooth 4 linear 5 instant 6 ease out
+// 7 ease in 8 wobble 9 wave 10 ripple 11 wiggle), amount % and cycles
+export interface FaceKey { t: number; v: string; style: number; dur: number; amt: number; cyc: number; ease?: Ease }
+export interface FaceExtra {
+  id: string; name: string; kind: "pack" | "mark";
+  t0: number; t1: number;                  // visible from t0 to t1 (pops in / out)
+  x: number; y: number; scale: number; rot: number;   // offset from its smart anchor (face units)
+  style?: "line" | "flat" | "sticker"; color?: string; motion?: string; mirror?: boolean;
+}
+export interface FaceColorEvent { id: string; kind: string; t: number; dur: number; hold: number; amount: number }
+export interface FaceLayer {
+  id: string; kind: "face"; name: string; visible: boolean;
+  char: string;                            // character pack (Man, Woman, Cat...)
+  x: number; y: number; z: number; scale: number;
+  attach?: { layer: string } | null;       // sits on a character's head (replaces its face)
+  feat: Record<FaceSlot, FaceKey[]>;
+  tracks: Record<string, Key<number>[]>;   // adjustments, pupils, turn, head motion (keyable)
+  trackAnim?: Record<string, boolean>;
+  keyMode?: boolean;
+  idles: { id: string; name: string; t0: number; t1: number; speed: number; amount: number }[];
+  actions: { id: string; name: string; t: number; speed: number }[];
+  extras: FaceExtra[];
+  skin?: Paint; skinKeys?: PaintKey[];     // face colour: solid or gradient, keyable
+  colorEvents: FaceColorEvent[];
+  colors: Record<string, string>;          // overrides "type:role:fill|stroke"
+  opts: { nose: boolean; ears: boolean; mouthLines: boolean; browThick: boolean };
+}
+export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer;
 
 export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number }
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }
@@ -163,5 +193,6 @@ export interface Project {
   camera: Camera;
   customPoses: Pose[];
   shapeSets?: ShapeSet[];
-  workArea?: { in: number; out: number };   // B / N: playback loop + export range        // custom hand / foot shapes (SVG import)
+  workArea?: { in: number; out: number };   // B / N: playback loop + export range
+  faceClips?: { name: string; len: number; feat: Record<string, FaceKey[]>; tracks: Record<string, { t: number; v: number; ease?: string }[]>; extras: FaceExtra[] }[];        // custom hand / foot shapes (SVG import)
 }

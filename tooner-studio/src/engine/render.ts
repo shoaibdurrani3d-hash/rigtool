@@ -9,6 +9,7 @@ import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, 
 import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
+import { drawFace as drawFaceLayer, facePlace } from "../face/draw";
 import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
 import { drawProp, propFrame } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
@@ -173,7 +174,7 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
     ctx.fillStyle = paintStyle(ctx, paintAt(look.headPaint || { type: "solid", color: look.headFill }, look.headPaintKeys, t), { x0: -R, y0: -R, x1: R, y1: R }); ctx.fill();
     drawPart(ctx, [hp], parts.head, unitScale);
-    if (look.face) {
+    if (look.face && !project.layers.some((f) => f.kind === "face" && f.visible && f.attach?.layer === layer.id)) {
       const toCam: V3 = [-cam.forward[0], -cam.forward[1], -cam.forward[2]];
       const facing = dot(sk.forward, toCam);
       if (facing > -0.35) {
@@ -377,6 +378,26 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
   if (hits) hits.push({ id: l.id, head: pr.J.headTop, joints: pr.J, ground, kind: "rig", box: [x0, y0, x1, y1] });
 }
 
+// a character's head on screen (for faces that sit on it)
+function headOf(h: Animated, project: Project, t: number, cam: Projector): { x: number; y: number; r: number; rot: number; depth: number } | null {
+  if (h.kind === "character") {
+    const sk = skeletonAt(h, project, t), H = cam.project(sk.j.headC), N = cam.project(sk.j.neckTop);
+    if (!H || !N) return null;
+    return { x: H.x, y: H.y, r: sk.headR * H.s * trackAt(h, "scale.HEAD", t), rot: Math.atan2(H.y - N.y, H.x - N.x) + Math.PI / 2, depth: H.depth };
+  }
+  if (h.kind === "rig" && !h.skeleton?.bones.length) {
+    const sk = rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks);
+    const N = cam.project(sk.j.neck), T = cam.project(sk.j.headTop);
+    if (!N || !T) return null;
+    return { x: (N.x + T.x) / 2, y: (N.y + T.y) / 2, r: Math.hypot(T.x - N.x, T.y - N.y) / 2, rot: Math.atan2(T.y - N.y, T.x - N.x) + Math.PI / 2, depth: N.depth };
+  }
+  return null;
+}
+function faceHitPath(p: { x: number; y: number; s: number }): VPath {
+  const r = 85 * p.s;
+  return { closed: true, nodes: [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => ({ x: p.x + a * r, y: p.y + b * r, ix: 0, iy: 0, ox: 0, oy: 0 })) };
+}
+
 // Renders one frame. Returns character hit info for viewport picking.
 export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts = {}): CharHit[] {
   const W = project.width, H = project.height;
@@ -388,6 +409,11 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: 
   const hits: CharHit[] = [];
   for (const l of project.layers) {
     if (!l.visible || l.kind === "audio") continue;
+    if (l.kind === "face") {
+      const place = facePlace(l, project, t, cam, (h) => headOf(h, project, t, cam));
+      if (place) items.push({ depth: place.depth, draw: () => { drawFaceLayer(ctx, l, project, t, place, base); if (hits) hits.push({ id: l.id, head: { x: place.x, y: place.y, s: place.s, depth: place.depth }, joints: { head: { x: place.x, y: place.y, s: place.s, depth: 0 } }, ground: null, shape: [faceHitPath(place)], kind: "shape" }); } });
+      continue;
+    }
     if (l.kind === "prop") {
       const f = propFrame(project, l, t, cam);
       items.push({ depth: f ? f.depth : 1e9, draw: () => { const q = drawProp(ctx, project, l, t, cam, base, getImage); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });

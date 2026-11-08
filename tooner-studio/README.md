@@ -2,6 +2,22 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 6: the face module
+
+Click **+ Face** in the toolbar. With a character selected, the face sits on its head (features only). Otherwise you get a free face from one of the 11 character packs. The face panel has nine tabs:
+
+- **Expressions**: 35 recipes (Happy, Angry, WTF?!…). They morph from the previous shape using the animation style row (Snappy, Bouncy, Elastic, Smooth… with frames, amount and cycles). You can delay eyes, brows and mouth separately. Colours can be linked (Happy blushes, Angry flushes red). Save your own poses.
+- **Features**: 16 eyes plus kaomoji/anime eyes, 8 brows, 22 mouths plus kaomoji mouths, the A–H/X lip-sync shapes, a letter picker and Blink.
+- **Adjust**: keyable size, spacing, rotation and height for eyes, brows and mouth. Also pupil look (pad) and size, lip curve and mouth stretch, with an option to keep brow thickness.
+- **Turn**: head turn from −90° to +90° (keyable, or "Animate to" a preset angle). Nose and ears appear as the head turns, and hair, beard and glasses wrap with it. Plus tilt and head rotate/move/scale/squash.
+- **Idle**: 68 idle loops over a time range (speed and amount) and 12 one-shot actions.
+- **Emotions**: 32 presets in Anime, Comic, Kawaii and Western sets, which you can mix. There are 29 marks (anger veins, sweat, gloom lines, sparkles, lightning, steam, Zzz, hearts, ✓ ✗ ! ?, bulbs, fire…) plus 43 pack emotions. Marks come in line, flat or sticker style, sit at a smart spot and have built-in motions. Each one can be moved, resized, recoloured or retimed, and shows as a purple bar on the timeline.
+- **Colours**: the face colour is solid or a gradient and can be keyed. Colour events fade in, hold and fade out: blush, embarrassed flush, rage, horror drain, shocked, sick, cold, fever, love, gloom.
+- **Lip sync**: import Rhubarb Lip Sync timings (JSON/TSV) for an audio layer, generate shapes automatically from the audio's loudness, or type a line.
+- **Clips**: save the face animation in the work area as a reusable clip, then apply it at the playhead or import/export it.
+
+Face keys appear on the face's timeline rows, where you can drag, copy or restyle them.
+
 ## Phase 5: 3D posing, any-creature rigs, muscle look
 
 - **True 3D posing:** every limb can **open / close** out of the pose plane (spread legs to sit by a fire, raise arms sideways). Lower limbs **twist** around the upper bone, and the **torso twists** against the hips. **Length** stretches any arm or leg segment and **Thickness** thickens premade limbs. Feet stay on the ground, and it all holds up when you orbit the camera.

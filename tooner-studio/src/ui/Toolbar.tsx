@@ -77,6 +77,7 @@ export default function Toolbar() {
           <option value="">+ Character</option>
           {SR.CHAR_ORDER.map((k) => <option key={k} value={k}>{SR.CHAR_TYPES[k].label}</option>)}
         </select>
+        <button onClick={() => { const st = useStore.getState(); const sel = st.project.layers.find((l) => l.id === st.selection); const host = sel && (sel.kind === "character" || sel.kind === "rig") ? sel.id : null; st.addFace(host ? "" : "Man", host); }} title="Add a face rig (expressions, emotions, lip sync). With a character selected, the face sits on its head">+ Face</button>
         <button onClick={() => importArtFlow()} title="Import your own character art (SVG from Illustrator, layered PSD or PNG) and rig it">+ Rig my art</button>
         <button onClick={importBackgroundFlow} title="Import a background image">+ Background</button>
         <button onClick={importPropFlow} title="Import an object (PNG, JPG or SVG) to animate or attach to a character's hand / head">+ Object</button>

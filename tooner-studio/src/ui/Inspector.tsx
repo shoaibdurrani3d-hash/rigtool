@@ -12,6 +12,7 @@ import { AnimPaint, AppearanceEditor } from "./AppearanceEditor";
 import { useStore } from "./store";
 import { AnimModePanel, Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim } from "./controls";
 import RigPanel, { ShapeSetPicker } from "./RigPanel";
+import FacePanel from "./FacePanel";
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { useState } from "react";
 
@@ -314,6 +315,7 @@ export default function Inspector() {
       {layer && layer.kind === "image" && <ImagePanel L={layer} />}
       {layer && layer.kind === "audio" && <AudioPanel L={layer} />}
       {layer && layer.kind === "prop" && <PropPanel L={layer} />}
+      {layer && layer.kind === "face" && <FacePanel F={layer} />}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
       {!layer && <ProjectPanel />}
     </div>

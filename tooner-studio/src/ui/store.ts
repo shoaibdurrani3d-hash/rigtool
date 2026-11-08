@@ -9,6 +9,7 @@ import type { Animated, CameraState, CharacterLayer, Clip, Ease, Key, Layer, Pro
 import { defaultCamera } from "../engine/camera";
 import { isTrackAnim, setTrack, trackAt } from "../engine/tracks";
 import { newPropTracks } from "../engine/props";
+import { newFace } from "../face/face";
 import type { PartItem } from "../rig/svg";
 import { paintAt, type PaintKey } from "../vector/animate";
 import type { Paint } from "../vector/stroke";
@@ -64,6 +65,7 @@ export interface State {
   addImage: (src: string, w: number, h: number, name: string) => void;
   addAudio: (src: string, name: string, srcDur: number, peaks: number[]) => void;
   addProp: (items: PartItem[], w: number, h: number, name: string) => void;
+  addFace: (char: string, attach: string | null) => void;
   deleteSelected: () => void;
   duplicateLayer: (id: string) => void;
   addClip: (kind: "anim" | "pose", ref: string, data?: Anim | Pose) => void;
@@ -146,6 +148,13 @@ export function keyLists(p: Project, owner: string, track?: string): Key<number>
     const pl = paintLists(l);
     if (track) return (pl[track] ? [pl[track] as unknown as Key<number>[]] : []);
     if (l.kind === "shape") return Object.values(pl) as unknown as Key<number>[][];
+  }
+  if (l && l.kind === "face") {
+    if (track) {
+      if (track.startsWith("face.")) { const f = l.feat[track.slice(5) as keyof typeof l.feat]; return f && f.length ? [f as unknown as Key<number>[]] : []; }
+      return isTrackAnim(l, track) && l.tracks[track] ? [l.tracks[track]] : [];
+    }
+    return [...Object.values(l.feat).filter((x) => x.length) as unknown as Key<number>[][], ...Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks[k])];
   }
   if (l && l.kind === "prop") {
     if (track) return isTrackAnim(l, track) && l.tracks[track] ? [l.tracks[track]] : [];
@@ -239,6 +248,16 @@ export const useStore = create<State>((set, get) => ({
   addCharacter(type) {
     let id = "";
     get().commit((p) => { const c = newCharacter(p, type); id = c.id; p.layers.push(c); });
+    set({ selection: id });
+  },
+  addFace(char, attach) {
+    let id = "";
+    get().commit((p) => {
+      id = "face_" + Date.now().toString(36);
+      const n = p.layers.filter((l) => l.kind === "face").length;
+      const host = attach ? p.layers.find((l) => l.id === attach) : null;
+      p.layers.push({ ...newFace(char), id, name: (host ? host.name + " face" : (char || "Face") + (n ? " " + (n + 1) : "")), x: p.width / 2 + (n % 3) * 120, y: p.height * 0.45, scale: attach ? 1 : 2.6, attach: attach ? { layer: attach } : null });
+    });
     set({ selection: id });
   },
   addProp(items, w, h, name) {
@@ -453,7 +472,7 @@ export const useStore = create<State>((set, get) => ({
           const keepV = evalKeys(list, r.t, 0);
           const rest = list.filter((x) => !near(x.t, r.t));
           list.length = 0;
-          list.push(...(rest.length || r.track?.startsWith("paint.") ? rest : [{ t: 0, v: keepV }]));
+          list.push(...(rest.length || r.track?.startsWith("paint.") || r.track?.startsWith("face.") || !r.track ? rest : [{ t: 0, v: keepV }]));
         }
       }
     });
@@ -475,7 +494,7 @@ export const useStore = create<State>((set, get) => ({
     const t0 = Math.min(...refs.map((r) => r.t));
     clipboard = [];
     for (const r of refs) {
-      if (!r.track || r.owner === "camera" || r.track.startsWith("paint.")) continue;
+      if (!r.track || r.owner === "camera" || r.track.startsWith("paint.") || r.track.startsWith("face.")) continue;
       for (const list of keyLists(s.project, r.owner, r.track)) for (const k of list) if (near(k.t, r.t)) clipboard.push({ track: r.track, dt: r.t - t0, v: k.v, ease: k.ease });
     }
   },
