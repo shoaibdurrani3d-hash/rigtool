@@ -5,17 +5,20 @@ import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, poseAt, travelAt } from "./timeline";
 import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLayer } from "./types";
-import { affApply, affMul, affScale, asView, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
+import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
+import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
+import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
 import { drawProp, propFrame } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
+import { autoFlexAmount, bendAngle, bendSide, flexWarp, flexWidths, morphItems } from "../vector/muscle";
 import type { StrokeStyle } from "../vector/stroke";
 import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from "./charart";
 import { drawAppearance, paintStyle } from "../vector/stroke";
-import { ellipsePath, mapPath, type VPath } from "../vector/geom";
+import { ellipsePath, flatten, mapPath, type VPath } from "../vector/geom";
 
-export interface RenderOpts { selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null }
+export interface RenderOpts { selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
 export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" | "rig"; box?: [number, number, number, number] }
 
 const imgCache = new Map<string, HTMLImageElement>();
@@ -63,8 +66,13 @@ export function skeletonAt(layer: CharacterLayer, project: Project, t: number): 
     headScale: layer.look.headScale, stroke: layer.look.lineWidth,
     shoulderWidth: layer.look.shoulderWidth, hipWidth: layer.look.hipWidth
   });
-  // authored head turn on top of the 3D facing (side poses are authored at 60)
+  // true 3D posing (open / close, twists, lengths) on top of the library pose
   const wf = frontWeight(pose);
+  if (has3D(layer.tracks)) {
+    const ph: V3 = [(1 - wf) * sk.forward[0] + wf * sk.left[0], 0, (1 - wf) * sk.forward[2] + wf * sk.left[2]];
+    apply3D(sk.j, ph, PREMADE_NAMES, (k) => trackAt(layer, k, t), layer.scale);
+  }
+  // authored head turn on top of the 3D facing (side poses are authored at 60)
   (sk as Skeleton3D & { tExtra: number }).tExtra = ((sk.face.t || 0) - 60 * (1 - wf)) / 100;
   return sk;
 }
@@ -126,11 +134,20 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   const handUnit = P.headR * 0.8 * unitScale, footUnit = P.foot * 1.7 * unitScale;
   const withBulge = (list: StrokeStyle[], k: string) => {
     const a = trackAt(layer, "bulge." + k, t);
-    const at = list.map((st) => itemAt(st, t));
+    const sz = trackAt(layer, "size." + k, t);
+    const at = list.map((st) => { const q = itemAt(st, t); return sz !== 1 ? { ...q, width: q.width * sz } : q; });
     return a > 0 ? at.map((st) => ({ ...st, widths: bulgeWidths(st.widths, 0.24, 0.12, a) })) : at;
   };
   const arm = (s: "R" | "L") => () => {
-    drawPart(ctx, [limbVPath([J.chest, J["elbow" + s], J["hand" + s]], look.hose)], withBulge(parts.arms, "arm" + s), unitScale);
+    // flex: one-sided bicep on the inside of the bend (keyable, or automatic from the elbow)
+    const C = J.chest, E = J["elbow" + s], Hd = J["hand" + s];
+    const flex = Math.min(1.5, trackAt(layer, "flex.arm" + s, t) + (layer.autoFlex ? autoFlexAmount(bendAngle(C, E, Hd)) : 0));
+    let strokes = withBulge(parts.arms, "arm" + s);
+    if (flex > 0) {
+      const up = Math.hypot(E.x - C.x, E.y - C.y), lo = Math.hypot(Hd.x - E.x, Hd.y - E.y);
+      strokes = strokes.map((st) => ({ ...st, widths: flexWidths(st.widths, flex, bendSide(C, E, Hd) > 0, up / Math.max(1e-6, up + lo)) }));
+    }
+    drawPart(ctx, [limbVPath([C, E, Hd], look.hose)], strokes, unitScale);
     const fixed = look.handPose ? look.handPose[s === "R" ? 0 : 1] : -1;
     drawHand(ctx, look, J["elbow" + s], J["hand" + s], handUnit, fixed >= 0 ? fixed : s === "R" ? hg[0] : hg[1], s === "L", lw, handSet);
   };
@@ -221,6 +238,7 @@ function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector,
 // custom rig: art posed by the library (or shown as drawn while it has no clips / is being rigged)
 export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projector, rest: boolean): { parts: PosedPart[]; J: Record<string, Projected> } | null {
   const place = placementOf(l, project, t);
+  if (l.skeleton?.bones.length) return customPosed(l, place, t, cam, rest);
   if (rest) {
     const aff = restAffine(l, place, cam);
     if (!aff) return null;
@@ -229,7 +247,7 @@ export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projecto
     for (const k of Object.keys(l.joints)) { const [x, y] = affApply(aff, l.joints[k][0], l.joints[k][1]); J[k] = { x, y, s, depth: 0 }; }
     return { parts: l.parts.filter((p) => p.visible !== false).map((part) => ({ part, aff, scale: s })), J };
   }
-  const sk = rigSkeleton(l, poseAt(l, t), place, l.depth !== "3d");
+  const sk = rigSkeleton(l, poseAt(l, t), place, l.depth !== "3d", (k) => trackAt(l, k, t), l.tracks);
   // pick the drawing for this angle (front / ¾ / side / ¾ back / back)
   let va: number;
   if (sk.flat) va = sk.wf > 0.5 ? 0 : 90;
@@ -239,8 +257,37 @@ export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projecto
   }
   return poseRig(asView(l, chooseView(l, va)), sk, cam, false, (b) => trackAt(l, "scale." + b, t));
 }
+// custom skeleton: FK / IK / elastic in art space, then the art-as-drawn placement
+function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, rest: boolean): { parts: PosedPart[]; J: Record<string, Projected> } | null {
+  const Ra = restAffine(l, place, cam);
+  if (!Ra) return null;
+  const bones = l.skeleton!.bones;
+  const P = rest ? Object.fromEntries(bones.map((b) => [b.id, { head: b.head, tail: b.tail, rot: 0 }])) : fk(l, t);
+  const s = affScale(Ra), J: Record<string, Projected> = {};
+  for (const b of bones) {
+    const h = affApply(Ra, P[b.id].head[0], P[b.id].head[1]), tl = affApply(Ra, P[b.id].tail[0], P[b.id].tail[1]);
+    J["h:" + b.id] = { x: h[0], y: h[1], s, depth: 0 }; J["t:" + b.id] = { x: tl[0], y: tl[1], s, depth: 0 };
+  }
+  const parts: PosedPart[] = [];
+  for (const part of l.parts) {
+    if (part.visible === false) continue;
+    const b = bones.find((q) => q.id === part.bone) || bones.find((q) => !q.parent) || bones[0];
+    const ch = part.mode === "bend" ? chainFrom(bones, b.id) : [b];
+    if (!rest && ch.length >= 2) {
+      const restPts: [number, number][] = [ch[0].head, ...ch.map((q) => q.tail)], posed: [number, number][] = [P[ch[0].id].head, ...ch.map((q) => P[q.id].tail)];
+      const bm = bendMapper(restPts, chainCurve(posed), 1);
+      const map = (x: number, y: number) => { const q = bm(x, y); return affApply(Ra, q[0], q[1]); };
+      parts.push({ part, aff: affMul(Ra, boneMap(b, P[b.id])), map, scale: s });
+    } else {
+      const aff = rest ? Ra : affMul(Ra, boneMap(b, P[b.id]));
+      parts.push({ part, aff, scale: affScale(aff) });
+    }
+  }
+  return { parts, J };
+}
+
 function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[]) {
-  const rest = !isPosed(l) || opts.rigEdit === l.id;
+  const rest = (!isPosed(l) && !l.skeleton?.bones.length) || opts.rigEdit === l.id;
   const pr = rigPosed(l, project, t, cam, rest);
   if (!pr) return;
   const M = rigMetrics(l);
@@ -277,13 +324,34 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
       };
     }
     const u0 = bm && !bm[3] ? 0.25 : 0.5;
-    for (const it of pp.part.items) {
+    // flex (muscle look) on arm parts: screen-space swell inside the bend + one-sided stroke widths
+    const am = /^(ARM)_([RL])(_UPPER|_LOWER)?$/.exec(bone);
+    let flex = 0, fw: ((x: number, y: number) => [number, number]) | null = null;
+    const S = am && pr.J["shoulder" + am[2]], E = am && pr.J["elbow" + am[2]], W = am && pr.J["wrist" + am[2]];
+    if (am && !rest && S && E && W) {
+      flex = Math.min(1.5, trackAt(l, "flex.arm" + am[2], t) + (l.autoFlex ? autoFlexAmount(bendAngle(S, E, W)) : 0));
+      if (flex > 0) fw = flexWarp(S, E, W, flex);
+    }
+    const upperFrac = am ? (am[3] === "_UPPER" ? 0.95 : am[3] === "_LOWER" ? 0.05 : 0.5) : 0.5;
+    // shape keys (morph targets), or the key being edited
+    const edit = opts.shapeEdit && opts.shapeEdit.part === pp.part.id ? opts.shapeEdit.key : null;
+    const items = pp.part.shapeKeys?.length
+      ? (edit ? (pp.part.shapeKeys.find((k) => k.id === edit)?.items || pp.part.items) : morphItems(pp.part.items, pp.part.shapeKeys.map((k) => ({ items: k.items, w: rest ? 0 : trackAt(l, "shape." + pp.part.id + "." + k.id, t) }))))
+      : pp.part.items;
+    for (const it of items) {
       if (it.kind === "vector") {
-        const f = pp.map ? pp.map : (x: number, y: number) => affApply(pp.aff, x, y);
+        const f0 = pp.map ? pp.map : (x: number, y: number) => affApply(pp.aff, x, y);
+        const f = fw ? (x: number, y: number) => { const q = f0(x, y); return fw!(q[0], q[1]); } : f0;
         const g = warp ? (x: number, y: number) => { const q = warp!(x, y); return f(q[0], q[1]); } : f;
-        const paths = pp.map || warp ? it.paths.map((p) => mapPathFn(subdivide(p, maxLen), g)) : it.paths.map((p) => mapPathFn(p, g));
+        const paths = pp.map || warp || fw ? it.paths.map((p) => mapPathFn(subdivide(p, maxLen), g)) : it.paths.map((p) => mapPathFn(p, g));
         let ap = appearanceAt(it.appearance, t);
         if (bAmt > 0) ap = { items: ap.items.map((a) => (a.kind === "stroke" ? { ...a, widths: bulgeWidths(a.widths, u0, 0.14, bAmt) } : a)) };
+        if (flex > 0 && paths[0] && paths[0].nodes.length > 1 && !paths[0].closed) {
+          // which side of this stroke is inside the bend
+          const fl = flatten(paths[0], 2).pts, a = fl[0], mI = fl[Math.floor(fl.length / 2)], c = fl[fl.length - 1];
+          const left = bendSide(a, mI, c) > 0;
+          ap = { items: ap.items.map((q) => (q.kind === "stroke" ? { ...q, widths: flexWidths(q.widths, flex, left, upperFrac) } : q)) };
+        }
         drawAppearance(ctx, paths, ap, { scale: pp.scale });
         if (hits) grow(paths);
       } else {

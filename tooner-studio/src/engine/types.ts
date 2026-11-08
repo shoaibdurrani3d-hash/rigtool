@@ -54,6 +54,7 @@ export interface CharacterLayer {
   pins?: string[];                              // pinned limbs ("footR", "handL"...) for IK
   locks?: string[];                             // locked joint tracks (e.g. "l1" = right knee)
   limits?: boolean;                             // natural joint limits (default on)
+  autoFlex?: boolean;                           // arms flex (bicep) automatically when the elbow bends
 
   scale: number;
   clips: Clip[];
@@ -81,6 +82,7 @@ export interface ShapeLayer {
 export interface RigPart {
   id: string; name: string; visible: boolean;
   depth?: number;               // 2.5D: art units toward the viewer (eyes, nose > 0; back hair < 0)
+  shapeKeys?: { id: string; name: string; items: PartItem[] }[];   // morph targets (weights: tracks "shape.<part>.<key>")
   bone: string;                 // see BONES in rig/bones.ts
   mode: "rigid" | "bend";
   items: PartItem[];            // art space
@@ -89,8 +91,18 @@ export interface RigPart {
 // right, 135 ¾ back, 180 back). Parts are matched to bones by name in every view.
 export interface RigArt { width: number; height: number; view: "front" | "side"; angle?: number }
 export interface RigView { art: RigArt; parts: RigPart[]; joints: Record<string, [number, number]> }
+// a free skeleton for any creature (birds, animals, fish, tails...): bones in art space
+export interface SkBone {
+  id: string; name: string; parent: string | null;
+  head: [number, number]; tail: [number, number];   // rest (art space)
+  ik?: number;          // dragging this bone's tip solves IK over this many bones (0 = FK)
+  elastic?: number;     // follow-through amount (0..1): lags and wobbles after the parent moves
+  stiff?: number;       // wobble speed (Hz)
+  wave?: { amp: number; speed: number; lag: number };   // procedural swimming / wagging motion
+}
 export interface RigLayer {
   id: string; kind: "rig"; name: string; visible: boolean;
+  skeleton?: { bones: SkBone[] };   // custom skeleton (replaces the human rig + library poses)
   art: RigArt;                  // the view being edited ("primary"); more views below
   views?: RigView[];
   parts: RigPart[];             // drawn bottom -> top (limbs re-sort when the body turns)
@@ -109,6 +121,7 @@ export interface RigLayer {
   pins?: string[];                              // pinned limbs ("footR", "handL"...) for IK
   locks?: string[];                             // locked joint tracks (e.g. "l1" = right knee)
   limits?: boolean;                             // natural joint limits (default on)
+  autoFlex?: boolean;                           // arms flex (bicep) automatically when the elbow bends
   scale: number;
   clips: Clip[];
   transition: { style: Ease; strength: number };

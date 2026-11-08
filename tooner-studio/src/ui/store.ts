@@ -38,6 +38,10 @@ export interface State {
   cameraMode: boolean;           // viewport drags orbit the camera
   rigEdit: string | null;        // rig layer whose pivots are being edited (shown unposed)
   pivotSel: string[];            // selected pivots while editing
+  boneTool: boolean;             // drawing new bones (custom skeleton, edit mode)
+  shapeEdit: { part: string; key: string } | null;   // shape key being edited (points)
+  setShapeEdit: (v: { part: string; key: string } | null) => void;
+  setBoneTool: (b: boolean) => void;
   rigPart: string | null;        // rig part being edited (appearance / points)
   setPivotSel: (k: string[]) => void;
   setRigPart: (id: string | null) => void;
@@ -193,8 +197,12 @@ export const useStore = create<State>((set, get) => ({
   cameraMode: false,
   rigEdit: null,
   pivotSel: [],
+  boneTool: false,
+  shapeEdit: null,
+  setShapeEdit(v) { set({ shapeEdit: v, nodeSel: [] }); },
+  setBoneTool(b) { set({ boneTool: b }); },
   rigPart: null,
-  setRigEdit(id) { set({ rigEdit: id, pivotSel: [], nodeSel: [] }); },
+  setRigEdit(id) { set((s) => ({ rigEdit: id, pivotSel: [], nodeSel: [], shapeEdit: id ? s.shapeEdit : null, boneTool: id ? s.boneTool : false })); },
   setPivotSel(k) { set({ pivotSel: k }); },
   setRigPart(id) { set({ rigPart: id, nodeSel: [], activeItem: -1 }); },
   addRig(art, name, view) {

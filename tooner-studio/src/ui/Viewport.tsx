@@ -7,9 +7,11 @@ import { BONES, JOINT_LABEL } from "../rig/bones";
 import { PART, partSeg, pickPart } from "../engine/parts";
 import { setTrack, trackAt } from "../engine/tracks";
 import { aimPart, constrain, moveHips, poseCtx, reachLimb, toPose2D } from "../engine/posing";
+import { partGizmo, ringHit, trackGain, type Gizmo } from "../engine/gizmo";
 import PartCard from "./PartCard";
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
-import type { Animated, CharacterLayer, Project, RigLayer, ShapeLayer } from "../engine/types";
+import type { Animated, CharacterLayer, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
+import { fk, newBoneId, solveIK } from "../rig/skeleton";
 import { flatten, mapPath, node, pointAt, tracePath, type VPath } from "../vector/geom";
 import { newStroke, widthAt, type StrokeStyle } from "../vector/stroke";
 import { mixColor, paintAt, widthsAt, type PaintKey } from "../vector/animate";
@@ -47,7 +49,10 @@ export default function Viewport() {
   const pivotSel = useStore((s) => s.pivotSel);
   const rigPart = useStore((s) => s.rigPart);
   const selPart = useStore((s) => s.selPart);
+  const shapeEdit = useStore((s) => s.shapeEdit);
   const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const gizmo = useRef<Gizmo | null>(null);
+  const mouse = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [tick, force] = useState(0);
 
   useEffect(() => {
@@ -66,6 +71,42 @@ export default function Viewport() {
     return () => window.removeEventListener("keydown", k);
   }, []);
   useEffect(() => { if (tool !== "pen") pen.current = null; }, [tool]);
+
+  // Blender-style keys on a selected body part: R rotate, G grab, X/Y/Z pick the
+  // ring (bend / open / twist), Esc cancels, click or Enter confirms
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const st = useStore.getState();
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (!st.selPart || st.tool !== "select" || st.rigEdit || e.ctrlKey || e.metaKey) return;
+      const L = st.project.layers.find((l) => l.id === st.selection) as Animated | undefined;
+      if (!L || (L.kind !== "character" && L.kind !== "rig")) return;
+      const key = e.key.toLowerCase(), d = drag.current;
+      const modal = d && d.mode.startsWith("modal");
+      if (modal && (e.key === "Escape")) { e.preventDefault(); e.stopImmediatePropagation(); cancelModal(); return; }
+      if (modal && e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); finish(); return; }
+      const g = gizmo.current;
+      if (key === "r" || (modal && "xyz".includes(key) && key.length === 1)) {
+        if (!g || !g.rings.length) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        const want = key === "r" ? "X" : key.toUpperCase();
+        const ring = g.rings.find((r) => r.key === want) || g.rings[0];
+        if (modal) cancelModal();
+        startRing(L, g, ring.track, "modalR", mouse.current);
+        return;
+      }
+      if (key === "g") {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (modal) cancelModal();
+        begin({ mode: "modalG", x: 0, y: 0, cx: 0, cy: 0, id: L.id });
+        (drag.current as Drag & { part?: string }).part = st.selPart;
+        force((n) => n + 1);
+      }
+    };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  });
 
   // redraw
   useEffect(() => {
@@ -87,7 +128,7 @@ export default function Viewport() {
     }
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
-    hits.current = renderFrame(ctx, project, time, { selection, guides: true, transparent: !project.background, rigEdit });
+    hits.current = renderFrame(ctx, project, time, { selection, guides: true, transparent: !project.background, rigEdit, shapeEdit: useStore.getState().shapeEdit });
     (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
     ctx.restore();
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
@@ -100,14 +141,23 @@ export default function Viewport() {
           const sp = rigPartPaths(RL, rigPart).map((q) => mapPath(q, (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]));
           ctx.save(); ctx.strokeStyle = "#ffd34d"; ctx.lineWidth = 2 / sc; ctx.setLineDash([5 / sc, 4 / sc]); ctx.beginPath(); for (const q of sp) tracePath(ctx, q); ctx.stroke(); ctx.restore();
         }
-        drawRigOverlay(ctx, hits.current.find((h) => h.id === rigEdit), sc, pivotSel);
+        if (RL?.skeleton?.bones.length) drawSkeleton(ctx, hits.current.find((h) => h.id === rigEdit), RL.skeleton.bones, sc, selPart, pivotSel, true);
+        else drawRigOverlay(ctx, hits.current.find((h) => h.id === rigEdit), sc, pivotSel);
       }
     }
     drawMarquee(ctx, marquee.current, sc);
     const selLayer = project.layers.find((l) => l.id === selection);
-    if (selPart && selLayer && (selLayer.kind === "character" || selLayer.kind === "rig") && !rigEdit) drawPartHighlight(ctx, hits.current.find((h) => h.id === selection), selPart, selLayer.kind === "rig", (selLayer.pins || []), sc);
+    if (selLayer && selLayer.kind === "rig" && selLayer.skeleton?.bones.length && !rigEdit) drawSkeleton(ctx, hits.current.find((h) => h.id === selection), selLayer.skeleton.bones, sc, selPart, [], false);
+    if (selPart && !selPart.startsWith("bone:") && selLayer && (selLayer.kind === "character" || selLayer.kind === "rig") && !rigEdit) {
+      drawPartHighlight(ctx, hits.current.find((h) => h.id === selection), selPart, selLayer.kind === "rig", (selLayer.pins || []), sc);
+      if (tool === "select") {
+        const g = partGizmo(selLayer, project, time, makeProjector(cameraStateAt(project.camera, time), project.width, project.height), selPart);
+        gizmo.current = g;
+        if (g) drawGizmo(ctx, g, sc, drag.current && (drag.current as Drag & { track?: string }).track || null);
+      }
+    } else gizmo.current = null;
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, tick]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick]);
 
   useEffect(() => {
     const pending = project.layers.filter((l) => l.kind === "image" && !getImage(l.src));
@@ -185,9 +235,23 @@ export default function Viewport() {
   }
   const findShape = (p: Project, id?: string) => p.layers.find((l) => l.id === id) as ShapeLayer | undefined;
 
+  // a ring drag (or R modal): rotation of the mouse around the joint drives one track
+  function startRing(L: Animated, g: Gizmo, track: string, mode: string, p: { x: number; y: number }) {
+    const st = useStore.getState();
+    const cam = makeProjector(cameraStateAt(st.project.camera, st.time), st.project.width, st.project.height);
+    const gain = trackGain(L, st.project, st.time, cam, g, track);
+    begin({ mode, x: 0, y: 0, cx: Math.atan2(p.y - g.pivot.y, p.x - g.pivot.x) * 180 / Math.PI, cy: 0, id: L.id });
+    Object.assign(drag.current!, { track, gain, piv: { x: g.pivot.x, y: g.pivot.y }, acc: 0, last: Math.atan2(p.y - g.pivot.y, p.x - g.pivot.x) * 180 / Math.PI });
+    force((n) => n + 1);
+  }
   function onDown(e: React.MouseEvent) {
     const s = useStore.getState();
     const p = toComp(e), t = s.time, P = s.project;
+    // modal R / G: a click confirms, right-click cancels
+    if (drag.current && drag.current.mode.startsWith("modal")) {
+      if (e.button === 2) cancelModal(); else finish();
+      return;
+    }
     if (e.button === 1 || e.button === 2) { drag.current = { mode: "pan", x: e.clientX, y: e.clientY, cx: view.current.panX, cy: view.current.panY }; return; }
     if (s.cameraMode) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     const tool = s.tool;
@@ -264,6 +328,16 @@ export default function Viewport() {
         if (tool === "direct") {
           const other = pickRigPart(RL, m, p.x, p.y, 6 / sc());
           if (other) { s.setRigPart(other); return; }
+        }
+        if (tool === "select" && RL.skeleton && s.boneTool) {
+          // draw a new bone: start near a bone tip to chain it to that bone
+          const h = hits.current.find((x) => x.id === s.rigEdit);
+          let parent: string | null = null, start = toArt(p.x, p.y);
+          if (h) for (const b of RL.skeleton.bones) { const q = h.joints["t:" + b.id]; if (q && Math.hypot(q.x - p.x, q.y - p.y) < 12 / sc()) { parent = b.id; start = [b.tail[0], b.tail[1]]; } }
+          if (!parent && s.selPart?.startsWith("bone:")) parent = s.selPart.slice(5);
+          begin({ mode: "newbone", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: RL.id, w0: start });
+          Object.assign(drag.current!, { parent, bid: newBoneId() });
+          return;
         }
         if (tool === "select") {
           const h = hits.current.find((x) => x.id === s.rigEdit);
@@ -345,8 +419,14 @@ export default function Viewport() {
     // it; dragging it poses it (FK, or IK for hands / feet, position for the hips)
     const selL = P.layers.find((l) => l.id === s.selection);
     if (selL && (selL.kind === "character" || selL.kind === "rig") && !e.shiftKey && !e.altKey) {
+      // gizmo rings first, unless the click is right on another body part
+      const g = gizmo.current;
+      const h0 = hits.current.find((x) => x.id === selL.id);
+      const direct = h0 && !(selL.kind === "rig" && selL.skeleton?.bones.length) ? pickPart(h0.joints, selL.kind === "rig", p.x, p.y, 5 / sc()) : null;
+      const ring = g && s.selPart && !(direct && direct !== s.selPart) ? ringHit(g, p.x, p.y, 7 / sc()) : null;
+      if (g && ring) { startRing(selL, g, ring.track, "ring", p); return; }
       const h = hits.current.find((x) => x.id === selL.id);
-      const part = h ? pickPart(h.joints, selL.kind === "rig", p.x, p.y, 14 / sc()) : null;
+      const part = h ? (selL.kind === "rig" && selL.skeleton?.bones.length ? pickBone(h.joints, selL.skeleton.bones, p.x, p.y, 12 / sc()) : pickPart(h.joints, selL.kind === "rig", p.x, p.y, 14 / sc())) : null;
       if (part) {
         s.setSelPart(part);
         begin({ mode: "part", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: selL.id });
@@ -369,9 +449,33 @@ export default function Viewport() {
     }
   }
 
+  function cancelModal() {
+    if (dragBase.current) useStore.setState({ project: dragBase.current });
+    drag.current = null; dragBase.current = null;
+    force((n) => n + 1);
+  }
   function onMove(e: React.MouseEvent) {
+    mouse.current = toComp(e);
     const d = drag.current;
     if (!d) return;
+    if ((d.mode === "ring" || d.mode === "modalR") && d.id) {
+      const q = toComp(e), R = d as Drag & { track: string; gain: number; piv: { x: number; y: number }; acc: number; last: number };
+      const a = Math.atan2(q.y - R.piv.y, q.x - R.piv.x) * 180 / Math.PI;
+      R.acc += (((a - R.last) % 360) + 540) % 360 - 180; R.last = a;
+      const base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as Animated;
+      const ctx = poseCtx(L, base, useStore.getState().time);
+      useStore.getState().nudgeTracks(d.id, constrain(ctx, { [R.track]: R.acc / R.gain }), base);
+      return;
+    }
+    if (d.mode === "modalG" && d.id) {
+      const st = useStore.getState(), base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as Animated;
+      const part = PART[(d as Drag & { part?: string }).part || ""], q = toComp(e);
+      const cam = makeProjector(cameraStateAt(base.camera, st.time), base.width, base.height);
+      const ctx = poseCtx(L, base, st.time), T = toPose2D(ctx, cam, base.width, base.height, q.x, q.y);
+      if (!T || !part) return;
+      st.nudgeTracks(d.id, constrain(ctx, part.ik ? reachLimb(ctx, part.ik, T) : part.id === "hips" ? moveHips(ctx, T, L.pins || []) : aimPart(ctx, part.track, T)), base);
+      return;
+    }
     const s = useStore.getState(), v = view.current, k = sc(), t = s.time;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     const p = toComp(e);
@@ -388,6 +492,27 @@ export default function Viewport() {
       const b = g.box, W = Math.max(1, b.x1 - b.x0), H = Math.max(1, b.y1 - b.y0);
       const n = (x: number, y: number): [number, number] => [(x - b.x0) / W, (y - b.y0) / H];
       live((q) => applyGradient(q, g, n(g.p0![0], g.p0![1]), n(p.x, p.y), e.altKey, t), true);
+      return;
+    }
+    if (d.mode === "part" && d.id && ((d as Drag & { part?: string }).part || "").startsWith("bone:")) {
+      // custom skeleton: IK chains reach, the root moves, other bones rotate (FK)
+      const base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as RigLayer | undefined;
+      const bid = (d as Drag & { part?: string }).part!.slice(5), b = L?.skeleton?.bones.find((x) => x.id === bid);
+      if (!L || !b || Math.hypot(dx, dy) < 2) return;
+      const m = restAffine(L, placementOf(L, base, t), makeProjector(cameraStateAt(base.camera, t), base.width, base.height));
+      if (!m) return;
+      const toArt = invAff(m), A = toArt(p.x, p.y);
+      if (b.ik && b.ik > 0) {
+        const ex = solveIK(L, t, b.id, A, b.ik);
+        s.nudgeTracks(d.id, Object.fromEntries(Object.entries(ex).map(([k, v]) => ["rot." + k, v])), base);
+      } else if (!b.parent) {
+        const A0 = toArt(p.x - dx / k, p.y - dy / k);
+        s.nudgeTracks(d.id, { "root.x": A[0] - A0[0], "root.y": A[1] - A0[1] }, base);
+      } else {
+        const P = fk(L, t), q = P[b.id];
+        const da = Math.atan2(A[1] - q.head[1], A[0] - q.head[0]) - Math.atan2(q.tail[1] - q.head[1], q.tail[0] - q.head[0]);
+        s.nudgeTracks(d.id, { ["rot." + b.id]: ((da * 180 / Math.PI + 540) % 360) - 180 }, base);
+      }
       return;
     }
     if (d.mode === "part" && d.id) {
@@ -413,6 +538,15 @@ export default function Viewport() {
       return;
     }
     const base = dragBase.current!;
+    if (d.mode === "newbone" && d.id) {
+      const base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as RigLayer | undefined;
+      if (!L || !L.skeleton || Math.hypot(dx, dy) < 4) return;
+      const m = restAffine(L, placementOf(L, base, t), makeProjector(cameraStateAt(base.camera, t), base.width, base.height));
+      if (!m) return;
+      const end = invAff(m)(p.x, p.y), N = d as Drag & { parent: string | null; bid: string };
+      live((q) => { const T = q.layers.find((l) => l.id === d.id) as RigLayer; T.skeleton!.bones.push({ id: N.bid, name: "Bone " + (T.skeleton!.bones.length + 1), parent: N.parent, head: d.w0 as [number, number], tail: [end[0], end[1]] }); }, true);
+      return;
+    }
     if (d.mode === "marquee" && marquee.current) {
       marquee.current.x1 = p.x; marquee.current.y1 = p.y; force((n) => n + 1);
       return;
@@ -433,6 +567,18 @@ export default function Viewport() {
           const J = { ...T.joints };
           for (const k of st.pivotSel) if (L.joints[k]) J[k] = [L.joints[k][0] + dx, L.joints[k][1] + dy];
           T.joints = J;
+          // custom skeleton: bone heads / tails (joined ends move together)
+          if (T.skeleton && L.skeleton) for (const k of st.pivotSel) {
+            const m2 = /^([ht]):(.+)$/.exec(k);
+            const src = m2 && L.skeleton.bones.find((b) => b.id === m2[2]);
+            if (!src) continue;
+            const old = m2![1] === "h" ? src.head : src.tail, nw: [number, number] = [old[0] + dx, old[1] + dy];
+            for (const b of T.skeleton.bones) {
+              const ob = L.skeleton.bones.find((x) => x.id === b.id)!;
+              if (Math.hypot(ob.head[0] - old[0], ob.head[1] - old[1]) < 1e-6) b.head = nw;
+              if (Math.hypot(ob.tail[0] - old[0], ob.tail[1] - old[1]) < 1e-6) b.tail = nw;
+            }
+          }
         }, true);
       } else {
         live((q) => {
@@ -570,9 +716,9 @@ export default function Viewport() {
   };
   return (
     <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap}>
-      <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={finish} onMouseLeave={finish} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
+      <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
       {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
-      <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
+      <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: drag rings (red bend · green open/turn · blue twist) · R rotate · G grab · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );
 }
@@ -588,7 +734,10 @@ function setStatic(keys: { t: number; v: number; ease?: string }[], t: number, v
 export function rigPartPaths(L: RigLayer, partId: string | null): VPath[] {
   const part = L.parts.find((q) => q.id === partId);
   if (!part) return [];
-  return part.items.flatMap((it) => (it.kind === "vector" ? it.paths : []));
+  // editing a shape key: its points instead of the base drawing
+  const se = useStore.getState().shapeEdit;
+  const items = se && se.part === part.id ? part.shapeKeys?.find((k) => k.id === se.key)?.items || part.items : part.items;
+  return items.flatMap((it) => (it.kind === "vector" ? it.paths : []));
 }
 // topmost rig part under a screen point (rest view)
 function pickRigPart(L: RigLayer, m: number[], x: number, y: number, tol: number): string | null {
@@ -754,4 +903,54 @@ function applyGradient(q: Project, g: GradTarget, p0: [number, number], p1: [num
     if (g.kind === "head") setPaint(lk.headPaint || { type: "solid", color: lk.headFill }, lk.headPaintKeys, (pp, k) => { lk.headPaint = pp; lk.headPaintKeys = k; });
     else setPaint(lk.bodyPaint || { type: "solid", color: lk.bodyFill || "#ffffff" }, lk.bodyPaintKeys, (pp, k) => { lk.bodyPaint = pp; lk.bodyPaintKeys = k; });
   }
+}
+
+function drawGizmo(ctx: CanvasRenderingContext2D, g: Gizmo, sc: number, active: string | null) {
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const r of g.rings) {
+    ctx.strokeStyle = r.color; ctx.globalAlpha = active && active !== r.track ? 0.35 : 0.95;
+    ctx.lineWidth = (active === r.track ? 4 : 2.5) / sc;
+    ctx.beginPath(); r.pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke();
+    const top = r.pts.reduce((b, q) => (q.y < b.y ? q : b), r.pts[0]);
+    if (top) { ctx.globalAlpha = 1; ctx.fillStyle = r.color; ctx.font = `bold ${11 / sc}px Segoe UI, sans-serif`; ctx.fillText(r.key, top.x + 4 / sc, top.y - 3 / sc); }
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = "#fff"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5 / sc;
+  ctx.beginPath(); ctx.arc(g.pivot.x, g.pivot.y, 4 / sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+// custom skeleton overlay: bones as tapered shapes, joints as dots
+function pickBone(J: Record<string, { x: number; y: number }>, bones: SkBone[], x: number, y: number, tol: number): string | null {
+  let best: string | null = null, bd = tol;
+  for (const b of bones) {
+    const a = J["h:" + b.id], c = J["t:" + b.id];
+    if (!a || !c) continue;
+    const dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy || 1;
+    const u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+    const d = Math.hypot(x - (a.x + dx * u), y - (a.y + dy * u)) - (u > 0.85 ? tol * 0.3 : 0);   // tips win (IK)
+    if (d < bd) { bd = d; best = "bone:" + b.id; }
+  }
+  return best;
+}
+function drawSkeleton(ctx: CanvasRenderingContext2D, h: CharHit | undefined, bones: SkBone[], sc: number, sel: string | null, pivotSel: string[], edit: boolean) {
+  if (!h) return;
+  ctx.save();
+  for (const b of bones) {
+    const a = h.joints["h:" + b.id], c = h.joints["t:" + b.id];
+    if (!a || !c) continue;
+    const on = sel === "bone:" + b.id, L = Math.hypot(c.x - a.x, c.y - a.y) || 1, nx = -(c.y - a.y) / L, ny = (c.x - a.x) / L, w = Math.min(10 / sc, L * 0.12);
+    const col = on ? "#ff7a3d" : b.ik ? "#c792ff" : b.elastic ? "#5fd35f" : b.wave ? "#4dd0e1" : "#3d9bff";
+    ctx.globalAlpha = edit ? 0.85 : 0.6;
+    ctx.fillStyle = col; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1 / sc;
+    const mx = a.x + (c.x - a.x) * 0.2, my = a.y + (c.y - a.y) * 0.2;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(mx + nx * w, my + ny * w); ctx.lineTo(c.x, c.y); ctx.lineTo(mx - nx * w, my - ny * w); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = 1;
+    for (const [k, q] of [["h:" + b.id, a], ["t:" + b.id, c]] as [string, { x: number; y: number }][]) {
+      ctx.fillStyle = pivotSel.includes(k) ? "#ffd34d" : "#fff"; ctx.strokeStyle = col; ctx.lineWidth = 1.5 / sc;
+      ctx.beginPath(); ctx.arc(q.x, q.y, (edit ? 4.5 : 3) / sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    if (edit || on) { ctx.fillStyle = "#111"; ctx.font = `${10 / sc}px Segoe UI, sans-serif`; ctx.fillText(b.name, mx + nx * (w + 3 / sc), my + ny * (w + 3 / sc)); }
+  }
+  ctx.restore();
 }

@@ -2,7 +2,7 @@
 // values with stopwatch + key buttons, IK pins and hand poses.
 import { useState } from "react";
 import type { CharHit } from "../engine/render";
-import type { Animated } from "../engine/types";
+import type { Animated, RigLayer, SkBone } from "../engine/types";
 import { PART, partSeg } from "../engine/parts";
 import { isTrackAnim, trackAt, trackLabel } from "../engine/tracks";
 import { HAND_POSE_NAMES } from "../engine/handshapes";
@@ -27,6 +27,7 @@ export default function PartCard({ view, hits }: { view: { fit: number; zoom: nu
   const [pos, setPos] = useState<{ x: number; y: number; part: string } | null>(null);
   const [dock, setDock] = useState(docked);
   const L = s.project.layers.find((l) => l.id === s.selection) as Animated | undefined;
+  if (L && L.kind === "rig" && s.selPart?.startsWith("bone:")) return <BoneCard L={L} id={s.selPart.slice(5)} />;
   const def = s.selPart ? PART[s.selPart] : null;
   if (!L || !def || (L.kind !== "character" && L.kind !== "rig")) return null;
   const h = hits.find((x) => x.id === L.id);
@@ -44,6 +45,7 @@ export default function PartCard({ view, hits }: { view: { fit: number; zoom: nu
     window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
   }
   const lockable = def.id !== "hips" && !def.track.startsWith("hg");
+  const limb = /^(arm|leg)[RL]/.exec(def.id)?.[0] || null;
   const locked = lockable && (L.locks || []).includes(def.track);
   const abs = !!L.keyMode;
   const rng = abs ? 360 : 180;
@@ -81,8 +83,20 @@ export default function PartCard({ view, hits }: { view: { fit: number; zoom: nu
         <TrackNum L={L} k={def.track} min={-rng} max={rng} label={abs ? "Rotation" : "Rotation +"} />
       )}
       {def.id === "head" && <TrackNum L={L} k="t" min={-100} max={100} label="Head turn" />}
+      {/* true 3D: open / close out of the pose plane, twists and lengths */}
+      {limb && def.id.endsWith("_up") && <TrackNum L={L} k={"out." + limb} min={-120} max={120} label="Open / close" />}
+      {limb && def.id.endsWith("_lo") && <TrackNum L={L} k={"tw." + limb} min={-120} max={120} label="Twist" />}
+      {def.id === "torso" && <TrackNum L={L} k="twist" min={-90} max={90} label="Torso twist" />}
+      {limb && (def.id.endsWith("_up") || def.id.endsWith("_lo")) && <TrackNum L={L} k={"len." + def.id} min={0.3} max={2.5} step={0.01} label="Length" />}
+      {limb && L.kind === "character" && <TrackNum L={L} k={"size." + limb} min={0.2} max={4} step={0.05} label="Thickness" />}
       {(L.kind === "rig" || def.id === "head") && <TrackNum L={L} k={"scale." + def.bone} min={0.2} max={3} step={0.01} label="Scale" />}
       {def.bulge && <TrackNum L={L} k={"bulge." + def.bulge} min={0} max={2} step={0.05} label="Muscle bulge" />}
+      {def.id.startsWith("arm") && (
+        <>
+          <TrackNum L={L} k={"flex." + def.id.slice(0, 4)} min={0} max={1.5} step={0.05} label="Flex 💪" />
+          <label className="check" title="The bicep pops when the elbow bends"><input type="checkbox" checked={!!L.autoFlex} onChange={(e) => s.updateLayer(L.id, (l) => { (l as Animated).autoFlex = e.target.checked; })} />Auto flex from the elbow</label>
+        </>
+      )}
       {def.pin && (
         <div className="presets">
           <button className={pinned ? "on" : ""} onClick={() => s.togglePin(L.id, def.pin!)} title="Keep this hand / foot in place while the body moves">📍 {pinned ? "Pinned" : "Pin"}</button>
@@ -90,6 +104,38 @@ export default function PartCard({ view, hits }: { view: { fit: number; zoom: nu
         </div>
       )}
       <div className="hint">{abs ? "Keyframe mode: values are the pose." : "Adjusts the clip: values add on top of it."} ⏱ animate · ◆ key at playhead</div>
+    </div>
+  );
+}
+
+// custom skeleton bone: rotation / length tracks, IK chain, elastic, wave
+function BoneCard({ L, id }: { L: RigLayer; id: string }) {
+  const s = useStore();
+  const b = L.skeleton?.bones.find((q) => q.id === id);
+  if (!b) return null;
+  const set = (fn: (q: SkBone) => void) => s.updateLayer(L.id, (l) => { const q = (l as RigLayer).skeleton?.bones.find((x) => x.id === id); if (q) fn(q); });
+  const depth = (() => { let n = 0, p = b.parent; while (p) { n++; p = L.skeleton!.bones.find((x) => x.id === p)?.parent || null; } return n; })();
+  return (
+    <div className="partcard docked" style={{ right: 10, top: 10 }} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="pc-head"><b>🦴 {b.name}</b><span className="pc-mode">{b.ik ? "IK: drag the tip" : !b.parent ? "root: drag to move" : "FK: drag to rotate"}</span><button className="mini" onClick={() => s.setSelPart(null)}>×</button></div>
+      {!b.parent && <><TrackNum L={L} k="root.x" min={-1500} max={1500} label="Root X" /><TrackNum L={L} k="root.y" min={-1500} max={1500} label="Root Y" /><TrackNum L={L} k="root.rot" min={-180} max={180} label="Root turn" /></>}
+      <TrackNum L={L} k={"rot." + id} min={-180} max={180} label="Rotation" />
+      <TrackNum L={L} k={"len." + id} min={0.2} max={3} step={0.01} label="Length" />
+      <div className="prop"><span className="lbl">IK chain</span>
+        <select value={b.ik || 0} onChange={(e) => set((q) => { q.ik = Number(e.target.value); })} title="Dragging this bone's tip bends this many bones (like a leg or a tail)">
+          <option value={0}>Off (FK)</option>{Array.from({ length: Math.max(1, depth + 1) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} bone{n > 1 ? "s" : ""}</option>)}
+        </select>
+      </div>
+      <h5>Elastic follow-through</h5>
+      <Num label="Amount" value={b.elastic || 0} min={0} max={1.5} step={0.05} onChange={(v) => set((q) => { q.elastic = v; })} />
+      <Num label="Wobble speed" value={b.stiff || 2.2} min={0.3} max={8} step={0.1} onChange={(v) => set((q) => { q.stiff = v; })} />
+      <h5>Wave (swim / wag)</h5>
+      <Num label="Amplitude°" value={b.wave?.amp || 0} min={0} max={60} onChange={(v) => set((q) => { q.wave = { amp: v, speed: q.wave?.speed ?? 1, lag: q.wave?.lag ?? 0.15 }; })} />
+      {b.wave && b.wave.amp > 0 && <>
+        <Num label="Speed (Hz)" value={b.wave.speed} min={0.05} max={5} step={0.05} onChange={(v) => set((q) => { q.wave = { ...q.wave!, speed: v }; })} />
+        <Num label="Lag per bone" value={b.wave.lag} min={0} max={0.5} step={0.01} onChange={(v) => set((q) => { q.wave = { ...q.wave!, lag: v }; })} />
+      </>}
+      <div className="hint">Elastic bones lag and wobble after their parent moves (tails, ears, antennae). Wave adds a travelling sway along the chain.</div>
     </div>
   );
 }

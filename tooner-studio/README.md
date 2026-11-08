@@ -2,6 +2,18 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 5: 3D posing, any-creature rigs, muscle look
+
+- **True 3D posing:** every limb can **open / close** out of the pose plane (spread legs to sit by a fire, raise arms sideways). Lower limbs **twist** around the upper bone, and the **torso twists** against the hips. **Length** stretches any arm or leg segment and **Thickness** thickens premade limbs. Feet stay on the ground, and it all holds up when you orbit the camera.
+- **Gizmo (Blender-style):** a selected part shows rings at its joint: **red = bend**, **green = open / turn**, **blue = twist**. Drag a ring to rotate, or press **R** (rotate, then **X / Y / Z** picks the ring) or **G** (grab: IK for hands/feet, hips move). Mouse-move to adjust, click or Enter to confirm, Esc or right-click to cancel.
+- **Custom skeletons for any creature:** the Rig panel's **Skeleton** offers templates: Quadruped, Bird, Fish, Snake / worm, Tail / chain, and a free Humanoid built on your art's pivots. You can also **✚ Draw bones** in Edit pivots (start at a bone tip to chain it), move bone ends, rename, re-parent and delete bones, and **Auto bind parts**.
+  - Posing: click a bone to pose it. It rotates (FK), the root moves, and bones with an **IK chain** reach for the mouse.
+  - **Elastic follow-through** (tails, ears, antennae lag and wobble; deterministic, so exports match) and **Wave** (swimming / wagging sway along a chain) are set per bone.
+  - Whole-chain parts bend smoothly through every bone (rubber hose).
+- **Muscle look:**
+  - **Flex 💪** grows a one-sided bicep on the inside of the elbow bend, plus a forearm bump outside. It works for strokes (premade characters, line-art rigs) and filled art. **Auto flex** pops the bicep when the elbow bends.
+  - **Shape keys:** for any rig part, **+ Copy as shape** and edit its points, or **+ From SVG** (a second drawing from Illustrator, matched by layer name; point counts are matched automatically). Keyable weights morph the part (flexed muscles, puffed cheeks, squash).
+
 ## Phase 4.5: timeline and polish
 
 - **Timeline:**

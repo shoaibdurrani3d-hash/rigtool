@@ -8,6 +8,7 @@ import type { RigArt, RigLayer, RigPart, RigView } from "../engine/types";
 import { frontWeight, frontYaw, lerpAngle } from "../engine/skeleton3d";
 import type { P2, VNode, VPath } from "../vector/geom";
 import { BONE, itemPoints } from "./bones";
+import { apply3D, has3D, RIG_NAMES } from "../engine/pose3d";
 import type { Mat } from "./svg";
 
 const D2R = Math.PI / 180;
@@ -91,7 +92,7 @@ export interface RigSkeleton { j: Record<string, V3>; forward: V3; left: V3; fla
 
 // world joints for a pose (same conventions as the stick figure's solve3D, plus
 // shoulder / hip offsets so the arms and legs hang where the art has them)
-export function rigSkeleton(r: RigLayer, pose: Pose, place: RigPlace, flat: boolean): RigSkeleton {
+export function rigSkeleton(r: RigLayer, pose: Pose, place: RigPlace, flat: boolean, tv?: (k: string) => number, tracks?: Record<string, unknown[]>): RigSkeleton {
   const M = rigMetrics(r);
   const sol = SR.solve(pose, M.P, { headScale: 1, stroke: M.sole * 2 });
   const wf = flat ? 1 : Math.max(0, Math.min(1, frontWeight(pose)));
@@ -137,6 +138,7 @@ export function rigSkeleton(r: RigLayer, pose: Pose, place: RigPlace, flat: bool
     }
     j[k] = [place.x + (a * F[0] + b * Lt[0] + ox) * sc, place.y + (y2 + oy) * sc, place.z + (a * F[2] + b * Lt[2] + oz) * sc];
   }
+  if (tv && has3D(tracks)) apply3D(j, [(1 - wf) * F[0] + wf * Lt[0], 0, (1 - wf) * F[2] + wf * Lt[2]], RIG_NAMES, tv, sc);
   return { j, forward: F, left: Lt, flat, wf: flat ? (frontWeight(pose) > 0.5 ? 1 : 0) : wf };
 }
 

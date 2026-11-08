@@ -13,10 +13,11 @@ export const TRACK_LABEL: Record<string, string> = {
   l0: "Thigh R", l1: "Shin R", l2: "Thigh L", l3: "Shin L", f0: "Foot R", f1: "Foot L", sq0: "Squash X", sq1: "Squash Y", fv: "Turn to camera",
   t: "Head turn", m: "Mood", o: "Mouth open", br: "Brow", e: "Eyelids", hg0: "Hand pose R", hg1: "Hand pose L"
 };
-export const trackLabel = (k: string) => TRACK_LABEL[k] || (k.startsWith("scale.") ? "Scale " + k.slice(6).replace(/_/g, " ").toLowerCase() : k.startsWith("bulge.") ? "Bulge " + k.slice(6).replace(/_/g, " ").toLowerCase() : k);
+const LIMB_NAME: Record<string, string> = { armR: "arm R", armL: "arm L", legR: "leg R", legL: "leg L" };
+export const trackLabel = (k: string) => TRACK_LABEL[k] || (k === "twist" ? "Torso twist" : k.startsWith("out.") ? "Open " + LIMB_NAME[k.slice(4)] : k.startsWith("tw.") ? "Twist " + LIMB_NAME[k.slice(3)] : k.startsWith("len.") ? "Length " + k.slice(4).replace("_up", " upper").replace("_lo", " lower") : k.startsWith("size.") ? "Thickness " + (LIMB_NAME[k.slice(5)] || k.slice(5)) : k.startsWith("flex.") ? "Flex " + LIMB_NAME[k.slice(5)] : k.startsWith("rot.") ? "Rotate " + k.slice(4) : k.startsWith("shape.") ? "Shape key" : null) || (k.startsWith("scale.") ? "Scale " + k.slice(6).replace(/_/g, " ").toLowerCase() : k.startsWith("bulge.") ? "Bulge " + k.slice(6).replace(/_/g, " ").toLowerCase() : k);
 // value of a track when it has no keys
 export function trackDefault(name: string, abs: boolean): number {
-  if (name.startsWith("scale.")) return 1;
+  if (name.startsWith("scale.") || name.startsWith("len.") || name.startsWith("size.")) return 1;
   if (!abs) return 0;
   if (name === "sq0" || name === "sq1") return 100;
   if (name === "m") return 25;

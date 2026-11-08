@@ -46,7 +46,11 @@ export default function App() {
       // Ctrl+S saves even while typing in a field
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveProjectFlow(e.shiftKey); return; }
       const tag = (e.target as HTMLElement).tagName;
-      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+        // Esc leaves the field, so the next key works on the canvas again
+        if (e.key === "Escape" || (e.key === "Enter" && tag !== "TEXTAREA")) (e.target as HTMLElement).blur();
+        return;
+      }
       const s = useStore.getState();
       const fd = 1 / s.project.fps;
       if (e.code === "Space") { e.preventDefault(); s.setPlaying(!s.playing); }

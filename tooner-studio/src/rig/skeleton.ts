@@ -1,0 +1,220 @@
+// Custom skeletons for any creature: forward kinematics with per-bone rotation /
+// length tracks, CCD inverse kinematics, elastic follow-through (a damped spring
+// driven by the parent's motion, deterministic so exports match), procedural
+// waves for tails / fins / snakes, and templates.
+import type { RigLayer, RigPart, SkBone } from "../engine/types";
+import { trackAt } from "../engine/tracks";
+import { evalKeys } from "../engine/keys";
+import { itemPoints, partsBox } from "./bones";
+
+type P2 = [number, number];
+const D = 180 / Math.PI;
+const rot = (v: P2, deg: number): P2 => { const a = deg / D, c = Math.cos(a), s = Math.sin(a); return [v[0] * c - v[1] * s, v[0] * s + v[1] * c]; };
+const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
+const add = (a: P2, b: P2): P2 => [a[0] + b[0], a[1] + b[1]];
+const ang = (v: P2) => Math.atan2(v[1], v[0]) * D;
+const wrap = (a: number) => ((a + 540) % 360) - 180;
+
+export interface PosedBone { head: P2; tail: P2; rot: number }      // art space, world rotation offset (deg)
+// bones ordered parents first
+export function ordered(bones: SkBone[]): SkBone[] {
+  const out: SkBone[] = [], seen = new Set<string>();
+  const visit = (b: SkBone) => { if (seen.has(b.id)) return; if (b.parent) { const p = bones.find((q) => q.id === b.parent); if (p) visit(p); } seen.add(b.id); out.push(b); };
+  bones.forEach(visit);
+  return out;
+}
+export const chainIndex = (bones: SkBone[], b: SkBone) => { let i = 0, p = b.parent; while (p) { i++; p = bones.find((q) => q.id === p)?.parent || null; } return i; };
+
+// FK at time t; extra: added rotation per bone (IK previews / elastic)
+export function fk(r: RigLayer, t: number, extra?: Record<string, number>, withDyn = true): Record<string, PosedBone> {
+  const bones = r.skeleton?.bones || [];
+  const out: Record<string, PosedBone> = {};
+  const rootOff: P2 = [trackAt(r, "root.x", t), trackAt(r, "root.y", t)];
+  const rootRot = trackAt(r, "root.rot", t);
+  for (const b of ordered(bones)) {
+    let own = trackAt(r, "rot." + b.id, t) + (extra?.[b.id] || 0);
+    if (withDyn && b.wave && b.wave.amp) own += b.wave.amp * Math.sin(2 * Math.PI * (b.wave.speed * t - b.wave.lag * chainIndex(bones, b)));
+    if (withDyn && b.elastic) own += elasticOffset(r, b, t);
+    const len = trackAt(r, "len." + b.id, t);
+    const p = b.parent ? out[b.parent] : null, pb = b.parent ? bones.find((q) => q.id === b.parent) : null;
+    let head: P2, world: number;
+    if (p && pb) {
+      world = p.rot + own;
+      head = add(p.head, rot(sub(b.head, pb.head), p.rot));
+      // a child that starts at the parent's tip follows the parent's length too
+      if (Math.hypot(b.head[0] - pb.tail[0], b.head[1] - pb.tail[1]) < 1e-3) head = p.tail;
+    } else {
+      world = own + rootRot;
+      const pivot = bones.find((q) => !q.parent)?.head || b.head;
+      head = add(add(pivot, rot(sub(b.head, pivot), rootRot)), rootOff);
+    }
+    const tail = add(head, rot([(b.tail[0] - b.head[0]) * len, (b.tail[1] - b.head[1]) * len], world));
+    out[b.id] = { head, tail, rot: world };
+  }
+  return out;
+}
+
+// elastic follow-through: impulse response of a damped spring to the parent's
+// angular velocity and the root's travel over the last second
+export function elasticOffset(r: RigLayer, b: SkBone, t: number): number {
+  const amt = b.elastic || 0, w = 2 * Math.PI * (b.stiff || 2.2), z = 0.25, dt = 1 / 60, N = 72;
+  if (!amt || !b.parent) return 0;
+  const parentRot = (tt: number) => fk(r, Math.max(0, tt), undefined, false)[b.parent!]?.rot || 0;
+  const travel = (tt: number) => evalKeys(r.x, Math.max(0, tt), 0) + trackAt(r, "root.x", Math.max(0, tt));
+  let acc = 0, prevA = parentRot(t), prevX = travel(t);
+  for (let i = 1; i <= N; i++) {
+    const tt = t - i * dt;
+    if (tt < -dt) break;
+    const a = parentRot(tt), x = travel(tt);
+    const omega = wrap(prevA - a) / dt, vx = (prevX - x) / dt;
+    const tau = (i - 0.5) * dt, h = Math.exp(-z * w * tau) * Math.sin(w * tau);
+    acc += h * (omega + vx * 0.25) * dt;
+    prevA = a; prevX = x;
+  }
+  return -acc * amt * 1.6;
+}
+
+// CCD IK: rotate the chain ending at `tip` so its tail reaches target (art space)
+export function solveIK(r: RigLayer, t: number, tip: string, target: P2, chainLen: number): Record<string, number> {
+  const bones = r.skeleton?.bones || [];
+  const chain: string[] = [];
+  let cur: SkBone | undefined = bones.find((b) => b.id === tip);
+  while (cur && chain.length < Math.max(1, chainLen)) { chain.push(cur.id); cur = cur.parent ? bones.find((b) => b.id === cur!.parent) : undefined; }
+  const extra: Record<string, number> = {};
+  for (let it = 0; it < 14; it++) {
+    for (const id of chain) {
+      const P = fk(r, t, extra, false);
+      const end = P[tip].tail, h = P[id].head;
+      const d = wrap(ang(sub(target, h)) - ang(sub(end, h)));
+      extra[id] = (extra[id] || 0) + d;
+    }
+  }
+  return extra;
+}
+
+// rest-to-posed affine for a bone (art space -> art space): rotation + stretch
+// along the bone (width across it is kept)
+export function boneMap(b: SkBone, pb: PosedBone): [number, number, number, number, number, number] {
+  const L = Math.hypot(b.tail[0] - b.head[0], b.tail[1] - b.head[1]) || 1;
+  const u: P2 = [(b.tail[0] - b.head[0]) / L, (b.tail[1] - b.head[1]) / L], v: P2 = [-u[1], u[0]];
+  const dx = pb.tail[0] - pb.head[0], dy = pb.tail[1] - pb.head[1], Lp = Math.hypot(dx, dy) || 1e-6;
+  const u2: P2 = [dx / Lp, dy / Lp], v2: P2 = [-u2[1], u2[0]], s = Lp / L;
+  // M = s * u2 u^T + v2 v^T
+  const A = s * u2[0] * u[0] + v2[0] * v[0], C = s * u2[0] * u[1] + v2[0] * v[1];
+  const B = s * u2[1] * u[0] + v2[1] * v[0], Dd = s * u2[1] * u[1] + v2[1] * v[1];
+  return [A, B, C, Dd, pb.head[0] - (A * b.head[0] + C * b.head[1]), pb.head[1] - (B * b.head[0] + Dd * b.head[1])];
+}
+// smooth curve through posed chain points (Catmull-Rom), sampled by arc length
+export function chainCurve(pts: P2[]): { pts: P2[]; cum: number[]; len: number } {
+  const out: P2[] = [];
+  const n = pts.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+    for (let k = 0; k < 16; k++) {
+      const t = k / 16, t2 = t * t, t3 = t2 * t;
+      out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]);
+    }
+  }
+  out.push(pts[n - 1]);
+  const cum = [0];
+  for (let i = 1; i < out.length; i++) cum.push(cum[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
+  return { pts: out, cum, len: cum[cum.length - 1] || 1e-6 };
+}
+// the single-child chain that starts at a bone (for bending parts)
+export function chainFrom(bones: SkBone[], id: string): SkBone[] {
+  const out: SkBone[] = [];
+  let cur = bones.find((b) => b.id === id);
+  while (cur) { out.push(cur); const kids = bones.filter((b) => b.parent === cur!.id); cur = kids.length === 1 ? kids[0] : undefined; }
+  return out;
+}
+
+// ------------------------------------------------------------ templates
+let seq = 0;
+const bid = () => "b" + Date.now().toString(36) + (seq++).toString(36);
+export const TEMPLATES = ["Quadruped", "Bird", "Fish", "Snake / worm", "Tail / chain", "Humanoid (free)"] as const;
+export function templateBones(kind: string, box: { x0: number; y0: number; x1: number; y1: number }): SkBone[] {
+  const W = box.x1 - box.x0, H = box.y1 - box.y0, X = (u: number) => box.x0 + u * W, Y = (v: number) => box.y0 + v * H;
+  const out: SkBone[] = [];
+  const mk = (name: string, parent: SkBone | null, h: P2, tl: P2, extra: Partial<SkBone> = {}) => { const b: SkBone = { id: bid(), name, parent: parent ? parent.id : null, head: h, tail: tl, ...extra }; out.push(b); return b; };
+  const chain = (name: string, parent: SkBone | null, pts: P2[], extra: Partial<SkBone> = {}) => { let p = parent; pts.slice(1).forEach((q, i) => { p = mk(name + " " + (i + 1), p, pts[i], q, extra); }); return p!; };
+  if (kind === "Quadruped") {
+    const hips = mk("Hips", null, [X(0.3), Y(0.4)], [X(0.68), Y(0.38)]);
+    const neck = mk("Neck", hips, [X(0.68), Y(0.38)], [X(0.8), Y(0.2)]);
+    mk("Head", neck, [X(0.8), Y(0.2)], [X(0.97), Y(0.24)]);
+    chain("Tail", hips, [[X(0.3), Y(0.4)], [X(0.18), Y(0.33)], [X(0.08), Y(0.3)], [X(0.0), Y(0.32)]], { elastic: 0.6 });
+    for (const [n, x] of [["Front leg R", 0.62], ["Front leg L", 0.66], ["Back leg R", 0.32], ["Back leg L", 0.36]] as [string, number][]) {
+      chain(n, hips, [[X(x), Y(0.45)], [X(x), Y(0.72)], [X(x), Y(0.95)], [X(x + 0.05), Y(1)]], { ik: 0 });
+    }
+    out.filter((b) => / 3$/.test(b.name) && /leg/.test(b.name)).forEach((b) => { b.ik = 3; });
+  } else if (kind === "Bird") {
+    const body = mk("Body", null, [X(0.35), Y(0.55)], [X(0.62), Y(0.45)]);
+    const neck = chain("Neck", body, [[X(0.62), Y(0.45)], [X(0.7), Y(0.3)], [X(0.74), Y(0.18)]]);
+    mk("Head", neck, [X(0.74), Y(0.18)], [X(0.92), Y(0.16)]);
+    for (const [n, dy] of [["Wing R", -0.02], ["Wing L", 0.02]] as [string, number][]) chain(n, body, [[X(0.5), Y(0.45 + dy)], [X(0.4), Y(0.25 + dy)], [X(0.25), Y(0.12 + dy)], [X(0.08), Y(0.05 + dy)]], { elastic: 0.35 });
+    chain("Tail", body, [[X(0.35), Y(0.55)], [X(0.18), Y(0.62)], [X(0.02), Y(0.66)]], { elastic: 0.5 });
+    for (const [n, x] of [["Leg R", 0.47], ["Leg L", 0.52]] as [string, number][]) chain(n, body, [[X(x), Y(0.62)], [X(x), Y(0.82)], [X(x + 0.04), Y(1)]]);
+    out.filter((b) => /Leg . 2$/.test(b.name)).forEach((b) => { b.ik = 2; });
+  } else if (kind === "Fish") {
+    const pts: P2[] = [[X(0.85), Y(0.5)], [X(0.62), Y(0.5)], [X(0.42), Y(0.5)], [X(0.24), Y(0.5)], [X(0.0), Y(0.5)]];
+    const spine = chain("Spine", null, pts, { wave: { amp: 10, speed: 1.2, lag: 0.18 } });
+    out[0].wave = undefined;
+    mk("Dorsal fin", out[1], [X(0.55), Y(0.4)], [X(0.45), Y(0.1)], { elastic: 0.5 });
+    mk("Fin R", out[0], [X(0.7), Y(0.6)], [X(0.6), Y(0.85)], { elastic: 0.5 });
+    void spine;
+  } else if (kind === "Snake / worm") {
+    const n = 8, pts: P2[] = [];
+    for (let i = 0; i <= n; i++) pts.push([X(1 - i / n), Y(0.5)]);
+    chain("Segment", null, pts, { wave: { amp: 14, speed: 0.8, lag: 0.12 } });
+  } else if (kind === "Tail / chain") {
+    const n = 5, pts: P2[] = [];
+    for (let i = 0; i <= n; i++) pts.push([X(0.5), Y(i / n)]);
+    chain("Link", null, pts, { elastic: 0.7 });
+    out.forEach((b, i) => { if (i === 0) b.elastic = 0; });
+  } else {
+    const hips = mk("Hips", null, [X(0.5), Y(0.55)], [X(0.5), Y(0.3)]);
+    const neck = mk("Neck", hips, [X(0.5), Y(0.3)], [X(0.5), Y(0.22)]);
+    mk("Head", neck, [X(0.5), Y(0.22)], [X(0.5), Y(0.02)]);
+    for (const [n, x] of [["Arm R", 0.32], ["Arm L", 0.68]] as [string, number][]) chain(n, hips, [[X(0.5 + (x - 0.5) * 0.5), Y(0.3)], [X(x), Y(0.42)], [X(x), Y(0.55)]]);
+    for (const [n, x] of [["Leg R", 0.42], ["Leg L", 0.58]] as [string, number][]) chain(n, hips, [[X(x), Y(0.55)], [X(x), Y(0.78)], [X(x), Y(1)]]);
+    out.filter((b) => / 2$/.test(b.name)).forEach((b) => { b.ik = 2; });
+  }
+  return out;
+}
+// a free humanoid skeleton built on the pivots the auto-rig found (bones sit on the art)
+export function humanoidFromJoints(J: Record<string, [number, number]>): SkBone[] {
+  const out: SkBone[] = [];
+  const mk = (name: string, parent: SkBone | null, a: string, b: string, extra: Partial<SkBone> = {}) => { const bo: SkBone = { id: bid(), name, parent: parent ? parent.id : null, head: J[a], tail: J[b], ...extra }; out.push(bo); return bo; };
+  const torso = mk("Torso", null, "hip", "chest");
+  const neck = mk("Neck", torso, "chest", "neck");
+  mk("Head", neck, "neck", "headTop");
+  for (const s of ["R", "L"]) {
+    const sh = { id: bid(), name: "Shoulder " + s, parent: torso.id, head: J.chest, tail: J["shoulder" + s] } as SkBone;
+    if (Math.hypot(J.chest[0] - J["shoulder" + s][0], J.chest[1] - J["shoulder" + s][1]) > 2) out.push(sh);
+    const up = mk("Arm " + s + " 1", out.includes(sh) ? sh : torso, "shoulder" + s, "elbow" + s);
+    const lo = mk("Arm " + s + " 2", up, "elbow" + s, "wrist" + s, { ik: 2 });
+    mk("Hand " + s, lo, "wrist" + s, "hand" + s);
+    const th = mk("Leg " + s + " 1", torso, "hip" + s, "knee" + s);
+    const sn = mk("Leg " + s + " 2", th, "knee" + s, "ankle" + s, { ik: 2 });
+    mk("Foot " + s, sn, "ankle" + s, "toe" + s);
+  }
+  return out;
+}
+// attach every part to the bone nearest its centre
+export function autoBind(parts: RigPart[], bones: SkBone[]) {
+  for (const p of parts) {
+    const pts = itemPoints(p.items);
+    if (!pts.length) continue;
+    const c: P2 = [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
+    let best = bones[0], bd = Infinity;
+    for (const b of bones) {
+      const v = sub(b.tail, b.head), l2 = v[0] * v[0] + v[1] * v[1] || 1;
+      const u = Math.max(0, Math.min(1, ((c[0] - b.head[0]) * v[0] + (c[1] - b.head[1]) * v[1]) / l2));
+      const d = Math.hypot(c[0] - (b.head[0] + v[0] * u), c[1] - (b.head[1] + v[1] * u));
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (best) { p.bone = best.id; p.mode = "rigid"; }
+  }
+}
+export function artBox(r: RigLayer) { return partsBox(r.parts); }
+export const newBoneId = bid;

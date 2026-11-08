@@ -1,8 +1,10 @@
 // Rig Builder: bones per part, pivots, art view and how the custom character moves.
 import { evalKeys } from "../engine/keys";
-import type { Ease, RigLayer } from "../engine/types";
+import type { Ease, RigLayer, RigPart } from "../engine/types";
+import { TrackNum } from "./PartCard";
 import { uid } from "../engine/project";
 import { autoMap, autoPivots, BONE, BONES, otherSide } from "../rig/bones";
+import { artBox, autoBind, humanoidFromJoints, templateBones, TEMPLATES } from "../rig/skeleton";
 import { artFromFile } from "../rig/importArt";
 import { bridge, pickFile } from "./bridge";
 import { AnimModePanel, Check, ClipPanel, EASES, Num, placeAnim } from "./controls";
@@ -66,7 +68,8 @@ export default function RigPanel({ L }: { L: RigLayer }) {
         })} title="Swap left and right">Swap L/R</button>
         <button onClick={() => importArtFlow(L.id)} title="Import more parts (SVG, PSD or PNG) into this rig">+ Add art</button>
       </div>
-      <ViewsPanel L={L} />
+      <SkeletonPanel L={L} />
+      {!L.skeleton && <ViewsPanel L={L} />}
       <div className="prop"><span className="lbl">Movement</span>
         <div className="seg">
           <button className={L.depth !== "3d" ? "on" : ""} onClick={() => upd((l) => { l.depth = "flat"; })} title="Limbs swing in the picture plane (classic 2D cut-out)">Flat 2D</button>
@@ -85,9 +88,9 @@ export default function RigPanel({ L }: { L: RigLayer }) {
             <input type="checkbox" onClick={(e) => e.stopPropagation()} checked={p.visible !== false} onChange={(e) => upd((l) => { l.parts[i].visible = e.target.checked; })} title="Visible" />
             <span className="nm" title={p.name}>{p.name}</span>
             <select onClick={(e) => e.stopPropagation()} value={p.bone} onChange={(e) => upd((l) => { const b = e.target.value; l.parts[i].bone = b; l.parts[i].mode = BONE[b]?.chain ? "bend" : "rigid"; })}>
-              {BONES.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+              {L.skeleton ? L.skeleton.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>) : BONES.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
             </select>
-            {BONE[p.bone]?.chain && (
+            {(L.skeleton ? L.skeleton.bones.filter((b) => b.parent === p.bone).length === 1 : BONE[p.bone]?.chain) && (
               <select onClick={(e) => e.stopPropagation()} value={p.mode} onChange={(e) => upd((l) => { l.parts[i].mode = e.target.value as "rigid" | "bend"; })} title="Bend: the art curves through the elbow/knee">
                 <option value="bend">bend</option><option value="rigid">rigid</option>
               </select>
@@ -158,8 +161,9 @@ function PartEditor({ L }: { L: RigLayer }) {
       <AppearanceEditor items={it.appearance.items} active={s.activeItem} setActive={s.setActiveItem}
         onChange={(items) => s.updateLayer(L.id, (l) => { const r = l as RigLayer; (r.parts[pi].items[cur.i] as VecItem).appearance.items = items; })} />
       <div className="presets">
-        <button onClick={() => { s.setRigEdit(L.id); s.setTool("direct"); }} title="Edit this part's points with Direct Select">✎ Edit points</button>
+        <button onClick={() => { s.setShapeEdit(null); s.setRigEdit(L.id); s.setTool("direct"); }} title="Edit this part's points with Direct Select">✎ Edit points</button>
       </div>
+      <ShapeKeys L={L} pi={pi} />
     </div>
   );
 }
@@ -268,6 +272,92 @@ function ViewsPanel({ L }: { L: RigLayer }) {
         <button onClick={() => upd((l) => autoDepth(l))} title="2.5D: give eyes, nose, mouth, hair… a depth so they slide when the head turns (3D turn)">Auto depth</button>
       </div>
       <div className="hint">{views.length ? `${views.length + 1} views: the right one is picked automatically from the facing and camera angle (use 3D turn for ¾ and back views; Flat 2D uses Front and Side).` : "One view: the art turns by stretching and mirroring. Add Side / ¾ / Back drawings (same layer names) for perfect turns."}</div>
+    </>
+  );
+}
+
+// custom skeleton for any creature (or the human rig that plays the library)
+function SkeletonPanel({ L }: { L: RigLayer }) {
+  const s = useStore();
+  const upd = (fn: (l: RigLayer) => void) => s.updateLayer(L.id, (l) => fn(l as RigLayer));
+  const [tpl, setTpl] = useState<string>(TEMPLATES[0]);
+  const bones = L.skeleton?.bones || [];
+  if (!L.skeleton) return (
+    <>
+      <div className="prop"><span className="lbl">Skeleton</span>
+        <select value={tpl} onChange={(e) => setTpl(e.target.value)} title="Skeleton template for animals, birds, fish, tails…">{TEMPLATES.map((k) => <option key={k}>{k}</option>)}</select>
+        <button className="mini" onClick={() => upd((l) => {
+          const human = tpl === "Humanoid (free)" && l.joints.hip && l.joints.shoulderR;
+          l.skeleton = { bones: human ? humanoidFromJoints(l.joints) : templateBones(tpl, artBox(l)) };
+          if (human) { const map: Record<string, string> = {}; for (const b of l.skeleton.bones) map[b.name] = b.id;
+            const conv: Record<string, string> = { TORSO: "Torso", HIPS: "Torso", HEAD: "Head", ARM_R_UPPER: "Arm R 1", ARM_R_LOWER: "Arm R 2", HAND_R: "Hand R", ARM_L_UPPER: "Arm L 1", ARM_L_LOWER: "Arm L 2", HAND_L: "Hand L", LEG_R_UPPER: "Leg R 1", LEG_R_LOWER: "Leg R 2", FOOT_R: "Foot R", LEG_L_UPPER: "Leg L 1", LEG_L_LOWER: "Leg L 2", FOOT_L: "Foot L", ARM_R: "Arm R 1", ARM_L: "Arm L 1", LEG_R: "Leg R 1", LEG_L: "Leg L 1" };
+            for (const pt of l.parts) { const n = conv[pt.bone]; pt.bone = n && map[n] ? map[n] : map.Torso; } }
+          else autoBind(l.parts, l.skeleton.bones);
+        })} title="Replace the human rig with a free skeleton (bones you can edit, IK / FK / elastic)">Create</button>
+      </div>
+      <div className="hint">Human rig: plays the 665 poses / 164 animations. Create a custom skeleton for animals, birds, fish, snakes or tails (any creature).</div>
+    </>
+  );
+  return (
+    <>
+      <div className="hint ok">Custom skeleton · {bones.length} bones. Click a bone on the selected character to pose it (drag = rotate, IK chains reach, the root moves). Edit pivots to move / draw bones.</div>
+      <div className="presets">
+        <button className={s.boneTool ? "on" : ""} onClick={() => { s.setRigEdit(L.id); s.setTool("select"); s.setBoneTool(!s.boneTool); }} title="Draw a new bone: drag from its start (near a bone tip to chain it) to its end">✚ Draw bones</button>
+        <button onClick={() => upd((l) => autoBind(l.parts, l.skeleton!.bones))} title="Attach every part to its nearest bone">Auto bind parts</button>
+        <button onClick={() => { if (confirm("Remove the custom skeleton and go back to the human rig?")) upd((l) => { delete l.skeleton; autoMap(l.parts, l.art.view); }); }}>Use human rig</button>
+      </div>
+      <div className="bone-list">
+        {bones.map((b) => (
+          <div key={b.id} className={"bone-row" + (s.selPart === "bone:" + b.id ? " sel" : "")} onClick={() => s.setSelPart("bone:" + b.id)}>
+            <input value={b.name} onClick={(e) => e.stopPropagation()} onChange={(e) => upd((l) => { const q = l.skeleton!.bones.find((x) => x.id === b.id); if (q) q.name = e.target.value; })} />
+            <select value={b.parent || ""} onClick={(e) => e.stopPropagation()} onChange={(e) => upd((l) => { const q = l.skeleton!.bones.find((x) => x.id === b.id); if (q) q.parent = e.target.value || null; })} title="Parent bone">
+              <option value="">(root)</option>{bones.filter((x) => x.id !== b.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+            <button className="mini" title="Delete bone (its children move to its parent)" onClick={(e) => { e.stopPropagation(); upd((l) => { const bs = l.skeleton!.bones; const q = bs.find((x) => x.id === b.id); for (const c of bs) if (c.parent === b.id) c.parent = q?.parent || null; l.skeleton!.bones = bs.filter((x) => x.id !== b.id); for (const pt of l.parts) if (pt.bone === b.id) pt.bone = q?.parent || l.skeleton!.bones[0]?.id || ""; }); }}>×</button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// shape keys (morph targets) of a part: copy the drawing and edit it, or import a
+// second drawing (same layer name) from Illustrator; weights are keyable
+function ShapeKeys({ L, pi }: { L: RigLayer; pi: number }) {
+  const s = useStore();
+  const part = L.parts[pi];
+  const keys = part.shapeKeys || [];
+  const add = (name: string, items: RigPart["items"]) => s.updateLayer(L.id, (l) => { const q = (l as RigLayer).parts[pi]; q.shapeKeys = [...(q.shapeKeys || []), { id: uid("sk"), name, items: JSON.parse(JSON.stringify(items)) }]; });
+  async function fromSvg() {
+    const f = await pickArt();
+    if (!f) return;
+    try {
+      const art = await artFromFile(f.name, f.data);
+      const match = art.parts.find((q) => q.name.toLowerCase() === part.name.toLowerCase()) || art.parts[0];
+      if (!match) throw new Error("no parts in the file");
+      add(f.name.replace(/\.[^.]+$/, "").replace(/^art$/, "Shape"), match.items);
+    } catch (e) { alert("Could not import the shape: " + (e as Error).message); }
+  }
+  return (
+    <>
+      <h5>Shape keys (morph)</h5>
+      {keys.map((k) => {
+        const editing = s.shapeEdit?.part === part.id && s.shapeEdit.key === k.id;
+        return (
+          <div key={k.id} className="shapekey">
+            <TrackNum L={L} k={"shape." + part.id + "." + k.id} min={0} max={1} step={0.01} label={k.name} />
+            <div className="presets">
+              <button className={editing ? "on" : ""} onClick={() => { if (editing) s.setShapeEdit(null); else { s.setShapeEdit({ part: part.id, key: k.id }); s.setRigEdit(L.id); s.setRigPart(part.id); s.setTool("direct"); } }} title="Edit this shape's points (Direct Select) — the art shows the shape while editing">{editing ? "✓ Done" : "✎ Edit shape"}</button>
+              <button onClick={() => s.updateLayer(L.id, (l) => { const q = (l as RigLayer).parts[pi]; q.shapeKeys = (q.shapeKeys || []).filter((x) => x.id !== k.id); })}>Delete</button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="presets">
+        <button onClick={() => add("Shape " + (keys.length + 1), part.items)} title="Copy the current drawing as a new shape, then edit its points (e.g. a flexed arm)">+ Copy as shape</button>
+        <button onClick={fromSvg} title="Import a second drawing of this part from Illustrator (same layer name); point counts are matched automatically">+ From SVG</button>
+      </div>
+      <div className="hint">Animate the shape slider (⏱) to morph: flexed muscles, puffed cheeks, squash…</div>
     </>
   );
 }

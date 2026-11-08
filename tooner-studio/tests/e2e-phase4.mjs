@@ -185,7 +185,9 @@ P = await save("baked");
 C = man(P);
 ok(C.keyMode === true && C.clips.length === 0 && C.tracks.a0.length >= 3 && C.tracks["bulge.armR"], "clips converted to per-part keyframes (" + C.tracks.a0.length + " keys on the upper arm)");
 
-// gradient tool on the head
+// gradient tool on the head (deselect the part first: with a part selected, G = grab)
+await page.evaluate(() => document.activeElement && document.activeElement.blur());
+await page.keyboard.press("Escape");
 await page.keyboard.press("g");
 J = await joints();
 await page.mouse.move(...M(J.headC.x - 20, J.headC.y - 30)); await page.mouse.down(); await page.mouse.move(...M(J.headC.x + 20, J.headC.y + 30), { steps: 6 }); await page.mouse.up();

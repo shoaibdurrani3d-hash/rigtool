@@ -23,7 +23,7 @@ export function newPropTracks(x: number, y: number): PropLayer["tracks"] {
 }
 function jointWorld(p: Project, l: Animated, t: number): Record<string, V3> | null {
   if (l.kind === "character") return skeletonAt(l, p, t).j;
-  if (l.kind === "rig") return rigSkeleton(l, poseAt(l, t), placementOf(l, p, t), l.depth !== "3d").j;
+  if (l.kind === "rig") return rigSkeleton(l, poseAt(l, t), placementOf(l, p, t), l.depth !== "3d", (k) => trackAt(l, k, t), l.tracks).j;
   return null;
 }
 // screen transform of a prop: centre, rotation (rad), scale (px per art unit), depth
