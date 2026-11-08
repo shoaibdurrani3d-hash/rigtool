@@ -5,6 +5,7 @@ import type { Project } from "../engine/types";
 import { bridge, download, imageSize, pickFile, readAsDataURL } from "./bridge";
 import ExportDialog from "./ExportDialog";
 import { useStore } from "./store";
+import { importArtFlow } from "./RigPanel";
 
 export async function openProjectFlow() {
   let text: string | null = null, path: string | null = null;
@@ -55,6 +56,7 @@ export default function Toolbar() {
           <option value="">+ Character</option>
           {SR.CHAR_ORDER.map((k) => <option key={k} value={k}>{SR.CHAR_TYPES[k].label}</option>)}
         </select>
+        <button onClick={() => importArtFlow()} title="Import your own character art (SVG from Illustrator, layered PSD or PNG) and rig it">+ Rig my art</button>
         <button onClick={importBackgroundFlow} title="Import a background image">+ Background</button>
         <button onClick={() => s.deleteSelected()} disabled={!s.selection && !s.selectedClip}>Delete</button>
       </div>

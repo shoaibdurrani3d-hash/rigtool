@@ -2,6 +2,16 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 3: rig your own art
+
+**+ Rig my art** imports a character drawn in Illustrator (SVG), Photoshop (layered PSD) or a PNG, and turns it into a rig that plays all 665 poses and 164 animations.
+
+- **Preparing art in Illustrator:** put each body part on its own layer or group and name it, e.g. `Head`, `Torso`, `Pants`, `Upper Arm R`, `Forearm R`, `Hand R`, `Thigh L`, `Shin L`, `Foot L`. A whole limb in one piece (`Arm R`, `Leg L`) bends smoothly through the elbow or knee. Draw the character standing, facing front (or side view facing right), with the arms hanging down. Outline text first (Type > Create Outlines), then export with File > Export > Export As > SVG, using Styling: Internal CSS and Images: Embed.
+- **Auto rig:** layer names map to bones. Illustrator's `_x5F_` escapes, camelCase, `R`/`L`/`Right`/`Left` and words like shoe, sleeve and skirt are understood. Groups made of several body parts are split. Pivots are placed where neighbouring parts meet.
+- **Rig builder (Inspector):** choose a bone per part, choose bend or rigid for whole limbs, reorder parts, and use Auto map, Auto pivots, Swap L/R and + Add art. **Edit pivots** shows the art as drawn so you can drag each pivot.
+- **Movement:** *Flat 2D* is a classic cut-out: limbs swing in the picture plane and Facing Right/Left mirrors the character. *3D turn* rotates the body with Facing: width foreshortens, and near/far limbs swap layers. *Limb bend* goes from straight to rubber-hose.
+- Vector art stays vector: fills, gradients, strokes (with stroke weight scaled) and dashes. PSD and PNG parts are positioned bitmaps.
+
 ## Phase 2: vector editing and Illustrator-style strokes
 
 - **Tools** (left strip): Select **V**, Direct Select **A** (points and handles; double-click a point = smooth/corner, double-click a segment = add point, Alt+drag a handle = break it, Delete = remove points), Pen **P**, Rectangle **M**, Ellipse **L**, Polygon **Y**, Star **S**, Line **\\**, Width tool **Shift+W**.

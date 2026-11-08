@@ -4,13 +4,14 @@ import { cameraStateAt, dot, makeProjector, type Projected, type Projector, type
 import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { poseAt, travelAt } from "./timeline";
-import type { CharacterLayer, ImageLayer, Project, ShapeLayer } from "./types";
+import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLayer } from "./types";
+import { affApply, affMul, affScale, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
 import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from "./charart";
 import { drawAppearance } from "../vector/stroke";
 import { ellipsePath, mapPath, type VPath } from "../vector/geom";
 
-export interface RenderOpts { selection?: string | null; guides?: boolean; transparent?: boolean }
-export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" }
+export interface RenderOpts { selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null }
+export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" | "rig"; box?: [number, number, number, number] }
 
 const imgCache = new Map<string, HTMLImageElement>();
 export function getImage(src: string): HTMLImageElement | null {
@@ -20,16 +21,24 @@ export function getImage(src: string): HTMLImageElement | null {
   return im.complete && im.naturalWidth ? im : null;
 }
 export function imagesReady(p: Project): Promise<void> {
-  const list = p.layers.filter((l): l is ImageLayer => l.kind === "image").map((l) => {
-    getImage(l.src);
-    const im = imgCache.get(l.src);
+  const srcs: string[] = [];
+  for (const l of p.layers) {
+    if (l.kind === "image") srcs.push(l.src);
+    if (l.kind === "rig") for (const pt of l.parts) for (const it of pt.items) if (it.kind === "image") srcs.push(it.src);
+  }
+  const list = srcs.map((src) => {
+    getImage(src);
+    const im = imgCache.get(src);
     return im && !im.complete ? new Promise<void>((r) => { im.onload = () => r(); im.onerror = () => r(); }) : Promise.resolve();
   });
   return Promise.all(list).then(() => undefined);
 }
 
-export function placementOf(layer: CharacterLayer, project: Project, t: number) {
-  const P = SR.CHAR_TYPES[layer.charType];
+export function charTypeOf(layer: Animated) {
+  return layer.kind === "rig" ? rigMetrics(layer).P : SR.CHAR_TYPES[layer.charType];
+}
+export function placementOf(layer: Animated, project: Project, t: number) {
+  const P = charTypeOf(layer);
   const yaw = evalKeys(layer.yaw, t, 0);
   const d = travelAt(layer, P, t) * layer.scale;
   const yr = (yaw * Math.PI) / 180;
@@ -195,6 +204,57 @@ function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector,
   if (hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: sp.s, depth: 0 }, joints: {}, ground: null, shape: sp.paths, kind: "shape" });
 }
 
+// custom rig: art posed by the library (or shown as drawn while it has no clips / is being rigged)
+export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projector, rest: boolean): { parts: PosedPart[]; J: Record<string, Projected> } | null {
+  const place = placementOf(l, project, t);
+  if (rest) {
+    const aff = restAffine(l, place, cam);
+    if (!aff) return null;
+    const J: Record<string, Projected> = {};
+    const s = affScale(aff);
+    for (const k of Object.keys(l.joints)) { const [x, y] = affApply(aff, l.joints[k][0], l.joints[k][1]); J[k] = { x, y, s, depth: 0 }; }
+    return { parts: l.parts.filter((p) => p.visible !== false).map((part) => ({ part, aff, scale: s })), J };
+  }
+  const sk = rigSkeleton(l, poseAt(l, t), place, l.depth !== "3d");
+  return poseRig(l, sk, cam, false);
+}
+function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[]) {
+  const rest = !l.clips.length || opts.rigEdit === l.id;
+  const pr = rigPosed(l, project, t, cam, rest);
+  if (!pr) return;
+  const M = rigMetrics(l);
+  const maxLen = Math.max(2, Math.min(M.P.ua, M.P.ul) / 6);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const grow = (paths: VPath[]) => { for (const p of paths) for (const n of p.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); } };
+  for (const pp of pr.parts) {
+    for (const it of pp.part.items) {
+      if (it.kind === "vector") {
+        const paths = pp.map ? it.paths.map((p) => mapPathFn(subdivide(p, maxLen), pp.map!)) : it.paths.map((p) => mapPathFn(p, (x, y) => affApply(pp.aff, x, y)));
+        drawAppearance(ctx, paths, it.appearance, { scale: pp.scale });
+        if (hits) grow(paths);
+      } else {
+        const im = getImage(it.src);
+        if (!im) continue;
+        const m = affMul(pp.aff, it.m);
+        ctx.save();
+        ctx.setTransform(base); ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+        ctx.drawImage(im, 0, 0, it.w, it.h);
+        ctx.restore();
+        if (hits) for (const [x, y] of [[0, 0], [it.w, 0], [0, it.h], [it.w, it.h]]) { const q = affApply(m, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+      }
+    }
+  }
+  const place = placementOf(l, project, t);
+  const ground = cam.project([place.x, project.groundY, place.z]);
+  if (opts.guides && opts.selection === l.id && ground && opts.rigEdit !== l.id) {
+    ctx.save();
+    ctx.strokeStyle = "#ff4d6a"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.ellipse(ground.x, ground.y, Math.max(30, (x1 - x0) / 2), 14 * ground.s * Math.max(0.3, l.scale), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  if (hits) hits.push({ id: l.id, head: pr.J.headTop, joints: pr.J, ground, kind: "rig", box: [x0, y0, x1, y1] });
+}
+
 // Renders one frame. Returns character hit info for viewport picking.
 export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts = {}): CharHit[] {
   const W = project.width, H = project.height;
@@ -212,6 +272,10 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: 
     } else if (l.kind === "shape") {
       const c = cam.project([l.x, l.y, l.z]);
       items.push({ depth: c ? c.depth - 0.001 : 1e9, draw: () => drawShape(ctx, l, cam, hits) });
+    } else if (l.kind === "rig") {
+      const pl = placementOf(l, project, t);
+      const c = cam.project([pl.x, pl.y, pl.z]);
+      items.push({ depth: c ? c.depth : 1e9, draw: () => drawRig(ctx, l, project, t, cam, opts, base, hits) });
     } else {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);

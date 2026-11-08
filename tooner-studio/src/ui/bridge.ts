@@ -5,6 +5,7 @@ export interface ToonerBridge {
   openProject(): Promise<{ path: string; text: string } | null>;
   saveProject(text: string, path: string | null, saveAs: boolean, name: string): Promise<string | null>;
   importImage(): Promise<{ name: string; dataUrl: string } | null>;
+  importArt(): Promise<{ name: string; data: ArrayBuffer } | null>;
   exportBegin(o: ExportOptions): Promise<{ job: string; target: string } | null>;
   exportFrame(job: string, png: ArrayBuffer): Promise<void>;
   exportEnd(job: string): Promise<{ path: string; error?: string }>;

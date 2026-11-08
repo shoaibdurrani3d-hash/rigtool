@@ -8,25 +8,10 @@ import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stro
 import type { BoolOp } from "../vector/boolean";
 import { AppearanceEditor } from "./AppearanceEditor";
 import { useStore } from "./store";
+import { Check, ClipPanel, Color, EASES, Num } from "./controls";
+import RigPanel from "./RigPanel";
 import { useState } from "react";
 
-function Num({ label, value, min, max, step = 1, onChange, onKey, keyed }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; onKey?: () => void; keyed?: boolean }) {
-  return (
-    <div className="prop">
-      <span className="lbl">{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <input type="number" className="num" step={step} value={Math.round(value * 100) / 100} onChange={(e) => { const v = Number(e.target.value); if (!isNaN(v)) onChange(v); }} />
-      {onKey && <button className={"key" + (keyed ? " on" : "")} title="Set keyframe at playhead" onClick={onKey}>◆</button>}
-    </div>
-  );
-}
-function Color({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return <div className="prop"><span className="lbl">{label}</span><input type="color" value={value || "#ffffff"} onChange={(e) => onChange(e.target.value)} /></div>;
-}
-function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  return <label className="prop check"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
-}
-const EASES: Ease[] = ["smooth", "linear", "snappy", "overshoot", "bouncy", "elastic", "anticipate"];
 
 function CharacterPanel({ L }: { L: CharacterLayer }) {
   const s = useStore();
@@ -34,7 +19,6 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
   const upd = (fn: (l: CharacterLayer) => void) => s.updateLayer(L.id, (l) => fn(l as CharacterLayer));
   const look = L.look;
   const yaw = evalKeys(L.yaw, t, 0);
-  const clip = L.clips.find((c) => c.id === s.selectedClip);
   return (
     <>
       <h4>{L.name} <small>{SR.CHAR_TYPES[L.charType]?.label}</small></h4>
@@ -74,18 +58,7 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
         <select value={L.transition.style} onChange={(e) => upd((l) => { l.transition.style = e.target.value as Ease; })}>{EASES.map((x) => <option key={x}>{x}</option>)}</select>
       </div>
       <Num label="Strength" value={L.transition.strength} min={0} max={1} step={0.05} onChange={(v) => upd((l) => { l.transition.strength = v; })} />
-      {clip && (
-        <>
-          <h5>Clip: {clip.kind === "anim" ? SR.ANIMS[clip.ref]?.n || (clip.data as { n?: string })?.n : SR.POSES[clip.ref]?.n || "Pose"}</h5>
-          <Num label="Start (s)" value={clip.start} min={0} max={Math.max(30, clip.start + 5)} step={0.01} onChange={(v) => s.updateClip(clip.id, { start: Math.max(0, v) })} />
-          <Num label="Length (s)" value={clip.dur} min={0.1} max={30} step={0.01} onChange={(v) => s.updateClip(clip.id, { dur: Math.max(0.05, v) })} />
-          {clip.kind === "anim" && <Num label="Speed" value={clip.speed} min={0.1} max={4} step={0.05} onChange={(v) => s.updateClip(clip.id, { speed: v })} />}
-          <Num label="Blend in (s)" value={clip.blend} min={0} max={2} step={0.05} onChange={(v) => s.updateClip(clip.id, { blend: v })} />
-          {clip.kind === "anim" && <Check label="Move forward (travel)" value={clip.travel} onChange={(v) => s.updateClip(clip.id, { travel: v })} />}
-          <Check label="Mirror" value={!!clip.mirror} onChange={(v) => s.updateClip(clip.id, { mirror: v })} />
-          <button onClick={() => s.deleteClip(clip.id)}>Delete clip</button>
-        </>
-      )}
+      <ClipPanel L={L} />
     </>
   );
 }
@@ -265,6 +238,7 @@ export default function Inspector() {
   return (
     <div className="inspector panel">
       {layer && layer.kind === "character" && <CharacterPanel L={layer} />}
+      {layer && layer.kind === "rig" && <RigPanel L={layer} />}
       {layer && layer.kind === "image" && <ImagePanel L={layer} />}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
       {!layer && <ProjectPanel />}

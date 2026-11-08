@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { cameraStateAt } from "../engine/camera";
+import { cameraStateAt, makeProjector } from "../engine/camera";
 import { evalKeys } from "../engine/keys";
-import { getImage, renderFrame, type CharHit } from "../engine/render";
+import { getImage, placementOf, renderFrame, type CharHit } from "../engine/render";
+import { restAffine } from "../rig/rigpose";
+import { BONES, JOINT_LABEL } from "../rig/bones";
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
-import type { CharacterLayer, Project, ShapeLayer } from "../engine/types";
+import type { CharacterLayer, Project, RigLayer, ShapeLayer } from "../engine/types";
 import { flatten, node, pointAt } from "../vector/geom";
 import { newStroke, widthAt, type StrokeStyle } from "../vector/stroke";
 import { useStore } from "./store";
@@ -33,6 +35,7 @@ export default function Viewport() {
   const multi = useStore((s) => s.multi);
   const nodeSel = useStore((s) => s.nodeSel);
   const activeItem = useStore((s) => s.activeItem);
+  const rigEdit = useStore((s) => s.rigEdit);
   const [, force] = useState(0);
 
   useEffect(() => {
@@ -72,11 +75,12 @@ export default function Viewport() {
     }
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
-    hits.current = renderFrame(ctx, project, time, { selection, guides: true, transparent: !project.background });
+    hits.current = renderFrame(ctx, project, time, { selection, guides: true, transparent: !project.background, rigEdit });
     ctx.restore();
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
+    if (rigEdit) drawRigOverlay(ctx, hits.current.find((h) => h.id === rigEdit), sc);
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit]);
 
   useEffect(() => {
     const pending = project.layers.filter((l) => l.kind === "image" && !getImage(l.src));
@@ -94,6 +98,7 @@ export default function Viewport() {
     for (let i = hits.current.length - 1; i >= 0; i--) {
       const h = hits.current[i];
       if (h.kind === "shape" && h.shape) { if (hitShape(h.shape, x, y, tol)) return h.id; continue; }
+      if (h.kind === "rig" && h.box && x >= h.box[0] - tol && x <= h.box[2] + tol && y >= h.box[1] - tol && y <= h.box[3] + tol) return h.id;
       for (const p of Object.values(h.joints)) if (Math.hypot(p.x - x, p.y - y) < 45) return h.id;
     }
     return null;
@@ -214,13 +219,23 @@ export default function Viewport() {
       return;
     }
 
+    // pivot editing: drag the joints of the rig being built
+    if (s.rigEdit && s.tool === "select") {
+      const h = hits.current.find((x) => x.id === s.rigEdit);
+      if (h) {
+        let best = "", bd = 10 / sc();
+        for (const [k, q] of Object.entries(h.joints)) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = k; } }
+        if (best) { begin({ mode: "pivot", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: s.rigEdit, w0: [0, 0], hit: { pi: 0, ni: 0, part: "node" } as NodeHit }); (drag.current as Drag & { joint?: string }).joint = best; return; }
+      }
+    }
+
     // select tool
     const id = pick(p.x, p.y);
     if (e.shiftKey && id && s.selection && id !== s.selection) { s.toggleMulti(id); return; }
     s.select(id);
     const layer = P.layers.find((l) => l.id === id);
     if (!layer) return;
-    if (layer.kind === "character") {
+    if (layer.kind === "character" || layer.kind === "rig") {
       begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(layer.x, t, 0), cy: evalKeys(layer.z, t, 0), id: layer.id });
     } else if (layer.kind === "shape") {
       const w = planePoint(P, t, p.x, p.y, layer.z);
@@ -247,6 +262,20 @@ export default function Viewport() {
       return;
     }
     const base = dragBase.current!;
+    if (d.mode === "pivot") {
+      const joint = (d as Drag & { joint?: string }).joint;
+      const L = base.layers.find((l) => l.id === d.id) as RigLayer | undefined;
+      if (!L || !joint) return;
+      const cam = makeProjector(cameraStateAt(base.camera, t), base.width, base.height);
+      const m = restAffine(L, placementOf(L, base, t), cam);
+      if (!m) return;
+      const det = m[0] * m[3] - m[1] * m[2];
+      if (Math.abs(det) < 1e-9) return;
+      const X = p.x - m[4], Y = p.y - m[5];
+      const ax = (m[3] * X - m[2] * Y) / det, ay = (-m[1] * X + m[0] * Y) / det;
+      live((q) => { const T = q.layers.find((l) => l.id === d.id) as RigLayer | undefined; if (T) T.joints = { ...T.joints, [joint]: [ax, ay] }; }, true);
+      return;
+    }
     if (d.mode === "shapemove" && d.w0) {
       const w = planePoint(base, t, p.x, p.y, d.z || 0);
       if (w) live((q) => { const T = findShape(q, d.id); if (T) { T.x = d.cx + w[0] - d.w0![0]; T.y = d.cy + w[1] - d.w0![1]; } }, true);
@@ -361,9 +390,9 @@ export default function Viewport() {
     width: "Width (Shift+W): drag on a stroke to widen/narrow at that point · Alt = one side · Delete point in the Appearance panel"
   };
   return (
-    <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool} ref={wrap}>
+    <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap}>
       <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={finish} onMouseLeave={finish} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
-      <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : HINTS[tool]}</div>
+      <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : rigEdit ? "Edit pivots: drag a dot to move that pivot · press “Done editing pivots” in the Rig panel when finished" : HINTS[tool]}</div>
     </div>
   );
 }
@@ -373,4 +402,30 @@ function setStatic(keys: { t: number; v: number; ease?: string }[], t: number, v
   const out = keys.filter((k) => Math.abs(k.t - t) > 1e-4);
   out.push({ t, v, ease: "smooth" as never });
   return out.sort((a, b) => a.t - b.t) as never;
+}
+
+// bones and pivots of the rig being built (drawn over the art as drawn)
+const SIDE_COL: Record<string, string> = { R: "#3d9bff", L: "#ff7a3d" };
+function drawRigOverlay(ctx: CanvasRenderingContext2D, h: CharHit | undefined, sc: number) {
+  if (!h) return;
+  const J = h.joints;
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const b of BONES) {
+    if (b.chain || !J[b.a] || !J[b.b]) continue;
+    ctx.strokeStyle = b.side ? SIDE_COL[b.side] : "#2ecc71";
+    ctx.lineWidth = 3 / sc; ctx.globalAlpha = 0.8;
+    ctx.beginPath(); ctx.moveTo(J[b.a].x, J[b.a].y); ctx.lineTo(J[b.b].x, J[b.b].y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.font = `${11 / sc}px Segoe UI, sans-serif`;
+  for (const [k, q] of Object.entries(J)) {
+    const side = /[RL]$/.test(k) && k !== "hip" ? k.slice(-1) : "";
+    ctx.fillStyle = side ? SIDE_COL[side] : "#2ecc71";
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5 / sc;
+    ctx.beginPath(); ctx.arc(q.x, q.y, 5.5 / sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#111";
+    ctx.fillText(JOINT_LABEL[k] || k, q.x + 8 / sc, q.y - 6 / sc);
+  }
+  ctx.restore();
 }

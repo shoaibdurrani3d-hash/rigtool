@@ -1,7 +1,7 @@
 {
   "name": "tooner-studio",
   "productName": "Tooner Studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Tooner Studio - character rigging and animation for YouTube creators",
   "main": "electron/main.cjs",
   "private": true,
@@ -11,7 +11,7 @@
     "dev": "npm run sync-core && vite",
     "build": "npm run sync-core && tsc --noEmit && vite build",
     "test": "npm run sync-core && vitest run",
-    "e2e": "npm run build && xvfb-run -a node tests/e2e-electron.mjs && xvfb-run -a node tests/e2e-phase2.mjs",
+    "e2e": "npm run build && xvfb-run -a node tests/e2e-electron.mjs && xvfb-run -a node tests/e2e-phase2.mjs && xvfb-run -a node tests/e2e-phase3.mjs",
     "start": "electron .",
     "dist:win": "npm run build && node scripts/win-ffmpeg.mjs && electron-builder --win --x64"
   },
@@ -49,6 +49,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "ag-psd": "^20.2.3",
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
     "ffmpeg-static": "^5.2.0",

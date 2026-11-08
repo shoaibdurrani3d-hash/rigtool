@@ -3,7 +3,7 @@
 import { SR, type Anim, type CharType, type Pose } from "../core/sr";
 import { easeU } from "./keys";
 import { frontWeight } from "./skeleton3d";
-import type { CharacterLayer, Clip } from "./types";
+import type { Animated, Clip } from "./types";
 
 export function clipAnim(c: Clip): Anim | null {
   if (c.kind !== "anim") return null;
@@ -63,11 +63,11 @@ export function poseInClip(c: Clip, t: number): Pose {
 
 export const REST_POSE: Pose = { v: "f", a: [10, -6, -10, 6], l: [9, 0, -9, 0], h: 3, m: 25 };
 
-export function sortedClips(layer: CharacterLayer): Clip[] {
+export function sortedClips(layer: Animated): Clip[] {
   return layer.clips.slice().sort((a, b) => a.start - b.start);
 }
 
-export function poseAt(layer: CharacterLayer, t: number): Pose {
+export function poseAt(layer: Animated, t: number): Pose {
   const clips = sortedClips(layer);
   let idx = -1;
   for (let i = 0; i < clips.length; i++) if (clips[i].start <= t + 1e-6) idx = i;
@@ -97,7 +97,7 @@ export function clipSpeed(c: Clip, P: CharType): number {
   return stride / cycle;
 }
 
-export function travelAt(layer: CharacterLayer, P: CharType, t: number): number {
+export function travelAt(layer: Animated, P: CharType, t: number): number {
   let d = 0;
   for (const c of layer.clips) {
     if (t <= c.start) continue;

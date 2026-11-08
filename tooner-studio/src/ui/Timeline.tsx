@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { SR } from "../core/sr";
-import type { CharacterLayer, Clip } from "../engine/types";
-import { useStore } from "./store";
+import type { Animated, Clip } from "../engine/types";
+import { isAnimated, useStore } from "./store";
 
 const PX_PER_S = 90, HEAD_W = 170;
 
@@ -23,7 +23,7 @@ export default function Timeline() {
     return Math.max(0, (clientX - r.left + area.current!.scrollLeft - HEAD_W) / PX_PER_S);
   };
   function scrubDown(e: React.MouseEvent) { drag.current = { kind: "scrub", x0: 0, v0: 0 }; s.setTime(timeAt(e.clientX)); }
-  function clipDown(e: React.MouseEvent, L: CharacterLayer, c: Clip, trim: boolean) {
+  function clipDown(e: React.MouseEvent, L: Animated, c: Clip, trim: boolean) {
     e.stopPropagation();
     s.select(L.id); s.selectClip(c.id);
     drag.current = { kind: trim ? "trim" : "move", id: c.id, x0: e.clientX, v0: trim ? c.dur : c.start, base: useStore.getState().project };
@@ -36,7 +36,7 @@ export default function Timeline() {
     const fps = p.fps;
     const snap = (v: number) => Math.round(v * fps) / fps;
     const temp = structuredClone(useStore.getState().project);
-    for (const l of temp.layers) if (l.kind === "character") for (const c of l.clips) if (c.id === d.id) {
+    for (const l of temp.layers) if (isAnimated(l)) for (const c of l.clips) if (c.id === d.id) {
       if (d.kind === "move") c.start = Math.max(0, snap(d.v0 + dt)); else c.dur = Math.max(1 / fps, snap(d.v0 + dt));
     }
     useStore.setState({ project: temp });
@@ -78,9 +78,9 @@ export default function Timeline() {
             <div key={l.id} className={"tl-track" + (s.selection === l.id ? " sel" : "") + (s.multi.includes(l.id) ? " multi" : "")} onMouseDown={(e) => { if (e.shiftKey && s.selection && s.selection !== l.id) s.toggleMulti(l.id); else s.select(l.id); }}>
               <div className="tl-head">
                 <input type="checkbox" checked={l.visible} onChange={(e) => s.updateLayer(l.id, (x) => { x.visible = e.target.checked; })} onMouseDown={(e) => e.stopPropagation()} title="Visible" />
-                {l.kind === "character" ? "🧍 " : l.kind === "shape" ? "✏️ " : "🖼 "}{l.name}
+                {l.kind === "character" ? "🧍 " : l.kind === "rig" ? "🦴 " : l.kind === "shape" ? "✏️ " : "🖼 "}{l.name}
               </div>
-              {l.kind === "character" && l.clips.map((c) => (
+              {isAnimated(l) && l.clips.map((c) => (
                 <div key={c.id} className={"clip " + c.kind + (s.selectedClip === c.id ? " sel" : "")} style={{ left: HEAD_W + c.start * PX_PER_S, width: Math.max(8, c.dur * PX_PER_S) }}
                   onMouseDown={(e) => clipDown(e, l, c, false)} title={clipName(c)}>
                   {c.blend > 0 && <div className="blend" style={{ width: c.blend * PX_PER_S }} />}

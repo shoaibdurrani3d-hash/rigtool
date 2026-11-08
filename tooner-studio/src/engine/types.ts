@@ -2,6 +2,7 @@
 import type { Pose } from "../core/sr";
 import type { VPath } from "../vector/geom";
 import type { Appearance, StrokeStyle } from "../vector/stroke";
+import type { PartItem } from "../rig/svg";
 
 export type Ease = "linear" | "smooth" | "snappy" | "overshoot" | "bouncy" | "elastic" | "anticipate";
 export interface Key<T> { t: number; v: T; ease?: Ease }
@@ -58,7 +59,30 @@ export interface ShapeLayer {
   x: number; y: number; z: number; rotation: number; scale: number;
 }
 
-export type Layer = CharacterLayer | ImageLayer | ShapeLayer;
+// Phase 3: a custom character rigged from imported art (SVG / PSD / PNG).
+// Art keeps its own coordinates; joints are pivots in art space; every part
+// follows one bone (rigid) or a whole limb (bend).
+export interface RigPart {
+  id: string; name: string; visible: boolean;
+  bone: string;                 // see BONES in rig/bones.ts
+  mode: "rigid" | "bend";
+  items: PartItem[];            // art space
+}
+export interface RigLayer {
+  id: string; kind: "rig"; name: string; visible: boolean;
+  art: { width: number; height: number; view: "front" | "side" };
+  parts: RigPart[];             // drawn bottom -> top (limbs re-sort when the body turns)
+  joints: Record<string, [number, number]>;   // art space pivots
+  bend: number;                 // 0 straight limbs ... 1 rubber-hose curve (bend parts)
+  depth: "flat" | "3d";         // flat: limbs move in the picture plane; 3d: the body turns with yaw
+  x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];
+  scale: number;
+  clips: Clip[];
+  transition: { style: Ease; strength: number };
+}
+export type Animated = CharacterLayer | RigLayer;
+
+export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer;
 
 export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number }
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }

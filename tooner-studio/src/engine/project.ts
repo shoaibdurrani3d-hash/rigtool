@@ -2,7 +2,9 @@
 import { SR } from "../core/sr";
 import { defaultCamera } from "./camera";
 import { clipNaturalDur } from "./timeline";
-import type { CharacterLayer, Clip, ImageLayer, Project } from "./types";
+import type { CharacterLayer, Clip, ImageLayer, Project, RigLayer, RigPart } from "./types";
+import { autoMap, autoPivots, partsBox, splitGroup } from "../rig/bones";
+import type { ImportedArt } from "../rig/svg";
 
 let seq = 0;
 export function uid(prefix: string) { seq++; return prefix + "_" + Date.now().toString(36) + "_" + seq.toString(36); }
@@ -45,6 +47,23 @@ export function makeClip(kind: "anim" | "pose", ref: string, start: number, data
 
 export function projectEnd(p: Project) {
   let end = 0;
-  for (const l of p.layers) if (l.kind === "character") for (const c of l.clips) end = Math.max(end, c.start + c.dur);
+  for (const l of p.layers) if (l.kind === "character" || l.kind === "rig") for (const c of l.clips) end = Math.max(end, c.start + c.dur);
   return end;
 }
+
+// custom character from imported art: bones from layer names, pivots from shapes,
+// scaled to about 60% of the frame height and standing on the ground
+export function newRigLayer(p: Project, art: ImportedArt, name: string, view: "front" | "side" = "front"): RigLayer {
+  const parts: RigPart[] = art.parts.map((a) => ({ id: uid("part"), name: a.name, visible: true, bone: "TORSO", mode: "rigid", items: a.items }));
+  autoMap(parts, view);
+  const joints = autoPivots(parts, view);
+  const box = partsBox(parts);
+  const h = Math.max(1, box.y1 - box.y0);
+  const others = p.layers.filter((l) => l.kind === "character" || l.kind === "rig").length;
+  return {
+    id: uid("rig"), kind: "rig", name, visible: true, art: { width: art.width, height: art.height, view }, parts, joints, bend: 0.35, depth: "flat",
+    x: [{ t: 0, v: others ? Math.min(p.width - 200, p.width / 2 + others * 300) : p.width / 2 }], z: [{ t: 0, v: 0 }], yaw: [{ t: 0, v: 0 }],
+    scale: Math.round(((p.height * 0.6) / h) * 1000) / 1000, clips: [], transition: { style: "smooth", strength: 0.5 }
+  };
+}
+export { splitGroup };

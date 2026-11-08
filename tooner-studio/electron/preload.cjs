@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("tooner", {
   openProject: () => ipcRenderer.invoke("project:open"),
   saveProject: (text, path, saveAs, name) => ipcRenderer.invoke("project:save", text, path, saveAs, name),
   importImage: () => ipcRenderer.invoke("image:import"),
+  importArt: () => ipcRenderer.invoke("art:import"),
   exportBegin: (o) => ipcRenderer.invoke("export:begin", o),
   exportFrame: (job, png) => ipcRenderer.invoke("export:frame", job, png),
   exportEnd: (job) => ipcRenderer.invoke("export:end", job),

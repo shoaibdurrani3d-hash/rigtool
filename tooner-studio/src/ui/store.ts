@@ -2,8 +2,9 @@
 import { create } from "zustand";
 import { SR, type Anim, type Pose } from "../core/sr";
 import { setKey } from "../engine/keys";
-import { makeClip, newCharacter, newImageLayer, newProject, projectEnd } from "../engine/project";
-import type { CameraState, CharacterLayer, Clip, Layer, Project } from "../engine/types";
+import { makeClip, newCharacter, newImageLayer, newProject, newRigLayer, projectEnd } from "../engine/project";
+import type { ImportedArt } from "../rig/svg";
+import type { Animated, CameraState, CharacterLayer, Clip, Layer, Project } from "../engine/types";
 
 const MAX_UNDO = 100;
 
@@ -26,6 +27,9 @@ export interface State {
   selection: string | null;      // layer id
   selectedClip: string | null;
   cameraMode: boolean;           // viewport drags orbit the camera
+  rigEdit: string | null;        // rig layer whose pivots are being edited (shown unposed)
+  setRigEdit: (id: string | null) => void;
+  addRig: (art: ImportedArt, name: string, view: "front" | "side") => void;
   past: Project[];
   future: Project[];
   // actions
@@ -58,6 +62,11 @@ export function selectedCharacter(s: State): CharacterLayer | null {
   const l = s.project.layers.find((x) => x.id === s.selection);
   return l && l.kind === "character" ? l : null;
 }
+export const isAnimated = (l: Layer): l is Animated => l.kind === "character" || l.kind === "rig";
+export function selectedAnimated(s: State): Animated | null {
+  const l = s.project.layers.find((x) => x.id === s.selection);
+  return l && isAnimated(l) ? l : null;
+}
 
 export const useStore = create<State>((set, get) => ({
   project: newProject(),
@@ -76,6 +85,13 @@ export const useStore = create<State>((set, get) => ({
   selection: null,
   selectedClip: null,
   cameraMode: false,
+  rigEdit: null,
+  setRigEdit(id) { set({ rigEdit: id }); },
+  addRig(art, name, view) {
+    let id = "";
+    get().commit((p) => { const r = newRigLayer(p, art, name, view); id = r.id; p.layers.push(r); });
+    set({ selection: id, rigEdit: null });
+  },
   past: [],
   future: [],
 
@@ -88,7 +104,7 @@ export const useStore = create<State>((set, get) => ({
   load(p, path = null) { set({ project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
   setTime(t) { set({ time: Math.max(0, t) }); },
   setPlaying(b) { set({ playing: b }); },
-  select(id) { set({ selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1 }); },
+  select(id) { set((s) => ({ selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null })); },
   selectClip(id) { set({ selectedClip: id }); },
   setCameraMode(b) { set({ cameraMode: b }); },
   undo() {
@@ -121,11 +137,11 @@ export const useStore = create<State>((set, get) => ({
   },
   addClip(kind, ref, data) {
     const s = get();
-    const ch = selectedCharacter(s) || (s.project.layers.find((l) => l.kind === "character") as CharacterLayer | undefined);
+    const ch = selectedAnimated(s) || s.project.layers.find(isAnimated);
     if (!ch) return;
     let cid = "";
     s.commit((p) => {
-      const L = p.layers.find((l) => l.id === ch.id) as CharacterLayer;
+      const L = p.layers.find((l) => l.id === ch.id) as Animated;
       // start at the playhead, or right after the clip under it
       let start = s.time;
       for (const c of L.clips) if (c.start <= start + 1e-6 && c.start + c.dur > start + 1e-6) start = c.start + c.dur;
@@ -139,20 +155,20 @@ export const useStore = create<State>((set, get) => ({
   },
   updateClip(id, patch) {
     get().commit((p) => {
-      for (const l of p.layers) if (l.kind === "character") for (const c of l.clips) if (c.id === id) Object.assign(c, patch);
+      for (const l of p.layers) if (isAnimated(l)) for (const c of l.clips) if (c.id === id) Object.assign(c, patch);
       const end = projectEnd(p);
       if (end > p.duration) p.duration = Math.ceil(end);
     });
   },
   deleteClip(id) {
-    get().commit((p) => { for (const l of p.layers) if (l.kind === "character") l.clips = l.clips.filter((c) => c.id !== id); });
+    get().commit((p) => { for (const l of p.layers) if (isAnimated(l)) l.clips = l.clips.filter((c) => c.id !== id); });
     set({ selectedClip: null });
   },
   updateLayer(id, fn) { get().commit((p) => { const l = p.layers.find((x) => x.id === id); if (l) fn(l); }); },
   keyCharacter(id, prop, v) {
     const t = get().time;
     get().commit((p) => {
-      const l = p.layers.find((x) => x.id === id) as CharacterLayer | undefined;
+      const l = p.layers.find((x) => x.id === id) as Animated | undefined;
       if (!l) return;
       // a single key acts as the static value; more keys animate
       if (l[prop].length <= 1 && t === 0) l[prop] = [{ t: 0, v }];

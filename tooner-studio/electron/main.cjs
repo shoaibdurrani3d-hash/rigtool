@@ -54,6 +54,13 @@ ipcMain.handle("image:import", async () => {
   const ext = path.extname(f).slice(1).toLowerCase();
   return { name: path.basename(f), dataUrl: "data:" + (MIME[ext] || "image/png") + ";base64," + fs.readFileSync(f).toString("base64") };
 });
+// character art for rigging: SVG (Illustrator export), PSD (layers) or a single image
+ipcMain.handle("art:import", async () => {
+  const f = await askOpen({ testName: "art", filters: [{ name: "Character art", extensions: ["svg", "psd", "png", "jpg", "jpeg", "webp"] }], properties: ["openFile"] });
+  if (!f) return null;
+  const b = fs.readFileSync(f);
+  return { name: path.basename(f), data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
+});
 ipcMain.handle("shell:reveal", (_e, p) => { shell.showItemInFolder(p); });
 
 // ---------------------------------------------------------------- export

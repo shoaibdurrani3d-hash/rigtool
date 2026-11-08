@@ -100,3 +100,10 @@ select, input[type=text], input:not([type]), input[type=number] { background: #1
 label.check { display: flex; align-items: center; gap: 4px; color: var(--text); font-size: 12px; }
 .viewport.tool-pen canvas, .viewport.tool-rect canvas, .viewport.tool-ellipse canvas, .viewport.tool-polygon canvas, .viewport.tool-star canvas, .viewport.tool-line canvas { cursor: crosshair; }
 .viewport.tool-width canvas { cursor: ew-resize; }
+/* ---- Phase 3: rig builder */
+.rig-parts { border: 1px solid var(--line); border-radius: 6px; max-height: 260px; overflow-y: auto; overflow-x: hidden; }
+.rig-part { display: flex; align-items: center; gap: 4px; padding: 3px 5px; border-bottom: 1px solid var(--line); background: #22252b; }
+.rig-part:last-child { border-bottom: none; }
+.rig-part .nm { flex: 1; min-width: 70px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rig-part select { max-width: 96px; font-size: 11.5px; padding: 1px 3px; }
+.viewport.rigedit canvas { cursor: crosshair; }

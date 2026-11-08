@@ -47,7 +47,7 @@ export default function Library() {
   const [q, setQ] = useState("");
   const custom = useStore((s) => s.project.customPoses);
   const addClip = useStore((s) => s.addClip);
-  const hasChar = useStore((s) => s.project.layers.some((l) => l.kind === "character"));
+  const hasChar = useStore((s) => s.project.layers.some((l) => l.kind === "character" || l.kind === "rig"));
 
   const cats = tab === "anim" ? SR.ANIM_CATS.map((c) => c.name) : SR.POSE_CATS.map((c) => c.name).concat(custom.length ? ["My Poses"] : []);
   const items: Item[] = useMemo(() => {
