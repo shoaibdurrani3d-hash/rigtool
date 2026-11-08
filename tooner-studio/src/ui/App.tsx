@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { demoProject, useStore } from "./store";
+import { playAudio, stopAudio } from "./audio";
 import Toolbar from "./Toolbar";
 import Library from "./Library";
 import Viewport from "./Viewport";
@@ -20,19 +21,23 @@ export default function App() {
 
   // playback clock (loops over the project length)
   useEffect(() => {
-    if (!playing) return;
+    if (!playing) { stopAudio(); return; }
+    void playAudio(useStore.getState().project, useStore.getState().time);
     let last = performance.now();
     const tick = (now: number) => {
       const s = useStore.getState();
-      const dur = s.totalDuration();
+      const dur = s.totalDuration(), wa = s.project.workArea;
       let t = s.time + (now - last) / 1000;
       last = now;
-      if (t > dur) t = 0;
+      let wrapped = false;
+      if (wa && wa.out > wa.in) { if (t > wa.out || t < wa.in - 0.05) { t = wa.in; wrapped = true; } }
+      else if (t > dur) { t = 0; wrapped = true; }
+      if (wrapped) void playAudio(s.project, t);
       s.setTime(t);
       raf.current = requestAnimationFrame(tick);
     };
     raf.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf.current);
+    return () => { cancelAnimationFrame(raf.current); stopAudio(); };
   }, [playing]);
 
   // keyboard shortcuts
@@ -67,6 +72,8 @@ export default function App() {
       else if (e.key === "ArrowRight") { s.setTime(s.time + (e.shiftKey ? 10 * fd : fd)); }
       else if (e.key === "ArrowLeft") { s.setTime(s.time - (e.shiftKey ? 10 * fd : fd)); }
       else if (e.key === "Home") { s.setTime(0); }
+      else if (e.key.toLowerCase() === "b" && !e.ctrlKey) { const wa = s.project.workArea; const out = wa ? wa.out : s.totalDuration(); s.commit((q) => { q.workArea = { in: Math.min(s.time, out - 1 / q.fps), out }; }); }
+      else if (e.key.toLowerCase() === "n" && !e.ctrlKey) { const wa = s.project.workArea; const inn = wa ? wa.in : 0; s.commit((q) => { q.workArea = { in: inn, out: Math.max(s.time, inn + 1 / q.fps) }; }); }
       else if (e.key === "Escape") { if (s.cameraMode) s.setCameraMode(false); else if (s.selPart) s.setSelPart(null); else if (s.selKeys.length) s.selectKey(null); else s.select(null); }
       else if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey) { s.setCameraMode(!s.cameraMode); }
     };

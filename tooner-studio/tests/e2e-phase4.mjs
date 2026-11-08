@@ -146,7 +146,7 @@ const rb = await row.boundingBox();
 await page.mouse.move(rb.x + 195, rb.y + 2); await page.mouse.down(); await page.mouse.move(rb.x + 190 + 1.4 * 90, rb.y + rb.height - 2, { steps: 6 }); await page.mouse.up();
 await page.waitForTimeout(80);
 ok(/2 keyframes/.test(await page.locator(".keypanel").textContent()), "box selection picked both keyframes");
-await page.locator(".keypanel select").selectOption("hold");
+await page.locator(".keypanel .ease-row button", { hasText: "Hold" }).click();
 P = await save("keys");
 C = man(P);
 ok(C.tracks.a3.length === 2 && C.tracks.a3.every((k) => k.ease === "hold"), "both keys got the Hold (instant) ease");

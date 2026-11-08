@@ -94,7 +94,7 @@ ok(await page.locator(".kf.layer").count() === 2, "two keyframe diamonds shown o
 await page.locator(".kf.layer").nth(1).click();
 await page.waitForTimeout(100);
 ok(await page.locator(".keypanel").count() === 1, "clicking a diamond selects the keyframe (keyframe panel)");
-await page.locator(".keypanel select").selectOption("bouncy");
+await page.locator(".keypanel .ease-row button", { hasText: "Bounce" }).click();
 P = await save("keys");
 man = P.layers.find((l) => l.kind === "character");
 ok(man.anim.x === true && man.x.length === 2 && man.x.find((k) => k.t === 0)?.ease === "smooth" && man.x.find((k) => Math.abs(k.t - 2) < 0.01) && man.x.some((k) => k.ease === "bouncy"), "stopwatch keys saved with edited ease: " + JSON.stringify(man.x));

@@ -61,14 +61,43 @@ ipcMain.handle("art:import", async () => {
   const b = fs.readFileSync(f);
   return { name: path.basename(f), data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
 });
+// audio for the timeline
+const AUDIO_MIME = { mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac" };
+ipcMain.handle("audio:import", async () => {
+  const f = await askOpen({ testName: "audio", filters: [{ name: "Audio", extensions: Object.keys(AUDIO_MIME) }], properties: ["openFile"] });
+  if (!f) return null;
+  const ext = path.extname(f).slice(1).toLowerCase() || "wav";
+  return { name: path.basename(f), dataUrl: "data:" + (AUDIO_MIME[ext] || "audio/wav") + ";base64," + fs.readFileSync(f).toString("base64") };
+});
 ipcMain.handle("shell:reveal", (_e, p) => { shell.showItemInFolder(p); });
 
 // ---------------------------------------------------------------- export
 const jobs = new Map();
 let jobSeq = 0;
 const EXT = { mp4: "mp4", prores: "mov", webm: "webm", gif: "gif" };
+// audio tracks: temp files + a filter that trims, delays, sets volume and mixes them
+function audioArgs(o, tmp) {
+  const list = (o.audio || []).filter((a) => a && a.data);
+  if (!list.length || o.format === "gif") return { inputs: [], map: [] };
+  const inputs = [], parts = [];
+  list.forEach((a, i) => {
+    const f = path.join(tmp, "tooner_audio_" + process.pid + "_" + i + "." + (a.ext || "wav"));
+    fs.writeFileSync(f, Buffer.from(a.data));
+    inputs.push("-i", f);
+    let rel = a.start - (o.t0 || 0), off = a.offset, dur = a.dur;
+    if (rel < 0) { off -= rel; dur += rel; rel = 0; }
+    if (dur <= 0) return;
+    parts.push(`[${i + 1}:a]atrim=start=${off.toFixed(3)}:duration=${dur.toFixed(3)},asetpts=PTS-STARTPTS,adelay=${Math.round(rel * 1000)}:all=1,volume=${(a.volume ?? 1).toFixed(3)}[a${i}]`);
+  });
+  if (!parts.length) return { inputs, map: [] };
+  const labels = parts.map((p) => p.slice(p.lastIndexOf("[")));
+  const fc = parts.join(";") + ";" + labels.join("") + `amix=inputs=${labels.length}:normalize=0:duration=longest[aout]`;
+  const codec = o.format === "webm" ? ["-c:a", "libopus", "-b:a", "160k"] : o.format === "prores" ? ["-c:a", "pcm_s16le"] : ["-c:a", "aac", "-b:a", "192k"];
+  return { inputs, map: ["-filter_complex", fc, "-map", "0:v", "-map", "[aout]", ...codec, "-t", String(o.duration || 0)] };
+}
 function ffArgs(o, out) {
-  const inp = ["-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(o.fps), "-c:v", "png", "-i", "-"];
+  const au = audioArgs(o, require("node:os").tmpdir());
+  const inp = ["-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(o.fps), "-c:v", "png", "-i", "-", ...au.inputs, ...au.map];
   if (o.format === "mp4") return inp.concat(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "medium", "-movflags", "+faststart", out]);
   if (o.format === "prores") return inp.concat(["-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", o.transparent ? "yuva444p10le" : "yuv444p10le", "-vendor", "apl0", out]);
   if (o.format === "webm") return inp.concat(["-c:v", "libvpx-vp9", "-pix_fmt", o.transparent ? "yuva420p" : "yuv420p", "-b:v", "0", "-crf", "28", "-row-mt", "1", out]);

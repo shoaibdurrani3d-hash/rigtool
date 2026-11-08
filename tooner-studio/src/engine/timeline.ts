@@ -45,7 +45,7 @@ function mirrorPose(p: Pose): Pose {
 }
 
 export function poseInClip(c: Clip, t: number): Pose {
-  const local = Math.max(0, Math.min(c.dur, t - c.start));
+  const local = Math.max(0, Math.min(c.dur, t - c.start)) + (c.offset || 0);
   let p: Pose;
   const an = clipAnim(c);
   if (an) {
@@ -151,24 +151,34 @@ export function clipNaturalDur(c: Pick<Clip, "kind" | "ref" | "data" | "speed">)
 export function bakeLayer(layer: Animated, P: CharType, yawAt: (t: number) => number) {
   if (layer.keyMode) return;
   const times = new Set<number>();
+  const easeAt = new Map<number, Ease>();          // keys that start a transition carry its style
   const q = (t: number) => Math.round(t * 1000) / 1000;
-  for (const c of sortedClips(layer)) {
+  const sorted = sortedClips(layer);
+  sorted.forEach((c, ci) => {
     times.add(q(c.start)); times.add(q(c.start + Math.min(c.blend, c.dur))); times.add(q(c.start + c.dur));
-    if (c.blend > 0) times.add(q(c.start + c.blend / 2));
+    if (ci > 0 && c.blend > 0) {
+      easeAt.set(q(c.start), layer.transition.style);
+      // a smart transition with a kneel in-between keeps its middle pose
+      const a = poseAt(layer, c.start), b = poseAt(layer, c.start + c.blend);
+      const man = SR.CHAR_TYPES.man;
+      if (layer.smart !== false && Math.abs(SR.solve(a, man).hip[1] - SR.solve(b, man).hip[1]) > (man.ul + man.ll) * 0.45) {
+        times.add(q(c.start + c.blend / 2)); easeAt.set(q(c.start + c.blend / 2), layer.transition.style);
+      }
+    }
     const an = clipAnim(c);
     if (an) {
       const fps = SR.FPS_BASE * c.speed;
       for (let rep = 0; rep < 200; rep++) {
         let done = false;
         for (const [f] of an.keys) {
-          const tt = c.start + (rep * an.len + f) / fps;
+          const tt = c.start - (c.offset || 0) + (rep * an.len + f) / fps;
           if (tt > c.start + c.dur + 1e-6) { done = true; break; }
           if (tt >= c.start) times.add(q(tt));
         }
         if (done || !an.loop) break;
       }
     }
-  }
+  });
   const list = [...times].sort((a, b) => a - b);
   if (!list.length) list.push(0);
   const poses = list.map((t) => poseAt(layer, t));
@@ -185,7 +195,7 @@ export function bakeLayer(layer: Animated, P: CharType, yawAt: (t: number) => nu
   const keep: Record<string, Key<number>[]> = {}, keepAnim: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(layer.tracks || {})) if (!(POSE_TRACKS as readonly string[]).includes(k)) { keep[k] = v; if (layer.trackAnim?.[k] !== undefined) keepAnim[k] = layer.trackAnim[k]; }
   layer.tracks = keep; layer.trackAnim = keepAnim;
-  list.forEach((t, i) => keyPoseAt(layer, t, poses[i], P, "linear"));
+  list.forEach((t, i) => keyPoseAt(layer, t, poses[i], P, easeAt.get(t) || "linear"));
   layer.clips = [];
   layer.keyMode = true;
 }
@@ -204,4 +214,30 @@ export function insertClipKeys(layer: Animated, kind: "anim" | "pose", ref: stri
     end = t;
   }
   return end;
+}
+
+// remove keys that a straight line through their neighbours already gives
+// (within tol degrees / units): fewer keys, same motion, much easier to edit
+export function simplifyTracks(layer: Animated, tol = 1.5): number {
+  let removed = 0;
+  for (const [k, list] of Object.entries(layer.tracks || {})) {
+    if (list.length < 3 || k.startsWith("hg")) continue;
+    const keep = new Array(list.length).fill(false);
+    keep[0] = keep[list.length - 1] = true;
+    const rdp = (i: number, j: number) => {
+      let best = -1, bd = tol;
+      for (let m = i + 1; m < j; m++) {
+        if (list[m].ease && list[m].ease !== "linear") { best = m; bd = Infinity; break; }   // styled keys always stay
+        const u = (list[m].t - list[i].t) / Math.max(1e-6, list[j].t - list[i].t);
+        const d = Math.abs(list[m].v - (list[i].v + (list[j].v - list[i].v) * u));
+        if (d > bd) { bd = d; best = m; }
+      }
+      if (best > 0) { keep[best] = true; rdp(i, best); rdp(best, j); }
+    };
+    rdp(0, list.length - 1);
+    const next = list.filter((_, i) => keep[i]);
+    removed += list.length - next.length;
+    layer.tracks![k] = next;
+  }
+  return removed;
 }

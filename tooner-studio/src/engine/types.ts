@@ -20,6 +20,7 @@ export interface Clip {
   blend: number;        // seconds of blend from the previous clip
   travel: boolean;      // move forward with the animation's stride
   mirror?: boolean;
+  offset?: number;      // in-point: seconds of the source skipped (trimmed from the left)
 }
 
 export type PartName = "arms" | "legs" | "body" | "head";
@@ -51,6 +52,8 @@ export interface CharacterLayer {
   keyMode?: boolean;                            // "Convert to keyframes": tracks are the whole pose
   smart?: boolean;                              // smart transitions (breakdown pose + overlapping timing), default on
   pins?: string[];                              // pinned limbs ("footR", "handL"...) for IK
+  locks?: string[];                             // locked joint tracks (e.g. "l1" = right knee)
+  limits?: boolean;                             // natural joint limits (default on)
 
   scale: number;
   clips: Clip[];
@@ -104,15 +107,38 @@ export interface RigLayer {
   keyMode?: boolean;                            // "Convert to keyframes": tracks are the whole pose
   smart?: boolean;                              // smart transitions (breakdown pose + overlapping timing), default on
   pins?: string[];                              // pinned limbs ("footR", "handL"...) for IK
+  locks?: string[];                             // locked joint tracks (e.g. "l1" = right knee)
+  limits?: boolean;                             // natural joint limits (default on)
   scale: number;
   clips: Clip[];
   transition: { style: Ease; strength: number };
 }
 export type Animated = CharacterLayer | RigLayer;
 
-export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer;
+// sound on the timeline (dialogue, music, effects); exported with the video
+export interface AudioLayer {
+  id: string; kind: "audio"; name: string; visible: boolean;   // visible = not muted
+  src: string;           // data URL (embedded)
+  start: number;         // timeline seconds where it begins
+  offset: number;        // seconds of the file skipped (trimmed from the left)
+  dur: number;           // seconds played
+  srcDur: number;        // file length
+  volume: number;        // 0..2
+  peaks: number[];       // waveform: max level per 1/50 s of the file
+}
+// an object (PNG / SVG) with keyable position, rotation, scale and opacity; it can
+// follow a character's joint (a cup in the hand, a hat on the head)
+export interface PropLayer {
+  id: string; kind: "prop"; name: string; visible: boolean;
+  items: PartItem[]; w: number; h: number;      // art (centred on w/2, h/2)
+  z: number;
+  tracks: Record<string, Key<number>[]>;        // x, y, rot, scale, opacity
+  trackAnim?: Record<string, boolean>;
+  attach?: { layer: string; joint: string } | null;
+}
+export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer;
 
-export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number }
+export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number }
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }
 
 export interface Project {
@@ -123,5 +149,6 @@ export interface Project {
   layers: Layer[];
   camera: Camera;
   customPoses: Pose[];
-  shapeSets?: ShapeSet[];        // custom hand / foot shapes (SVG import)
+  shapeSets?: ShapeSet[];
+  workArea?: { in: number; out: number };   // B / N: playback loop + export range        // custom hand / foot shapes (SVG import)
 }

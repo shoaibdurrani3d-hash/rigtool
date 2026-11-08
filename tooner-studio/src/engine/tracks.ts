@@ -5,6 +5,7 @@ import { SR, type CharType, type Pose } from "../core/sr";
 import { evalKeys, setKey } from "./keys";
 import { frontWeight } from "./skeleton3d";
 import type { Animated, Key } from "./types";
+export interface TrackHost { tracks?: Record<string, Key<number>[]>; trackAnim?: Record<string, boolean>; keyMode?: boolean }
 
 export const POSE_TRACKS = ["x", "lift", "b", "s", "h", "a0", "a1", "a2", "a3", "l0", "l1", "l2", "l3", "f0", "f1", "sq0", "sq1", "fv", "t", "m", "o", "br", "e", "hg0", "hg1"] as const;
 export const TRACK_LABEL: Record<string, string> = {
@@ -21,12 +22,12 @@ export function trackDefault(name: string, abs: boolean): number {
   if (name === "m") return 25;
   return 0;
 }
-export const isTrackAnim = (l: Animated, k: string) => l.trackAnim?.[k] ?? (l.tracks?.[k]?.length || 0) > 1;
-export function trackAt(l: Animated, k: string, t: number): number {
+export const isTrackAnim = (l: TrackHost, k: string) => l.trackAnim?.[k] ?? (l.tracks?.[k]?.length || 0) > 1;
+export function trackAt(l: TrackHost, k: string, t: number): number {
   return evalKeys(l.tracks?.[k], t, trackDefault(k, !!l.keyMode));
 }
 // set a track value: stopwatch on -> key at t; off -> one value for the whole timeline
-export function setTrack(l: Animated, k: string, t: number, v: number) {
+export function setTrack(l: TrackHost, k: string, t: number, v: number) {
   const tr = (l.tracks = l.tracks || {});
   if (isTrackAnim(l, k)) tr[k] = setKey(tr[k] || [], t, v, k.startsWith("hg") ? "hold" : "smooth");
   else tr[k] = [{ t: 0, v }];

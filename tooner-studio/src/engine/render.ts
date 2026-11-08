@@ -8,6 +8,7 @@ import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLaye
 import { affApply, affMul, affScale, asView, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
+import { drawProp, propFrame } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
 import type { StrokeStyle } from "../vector/stroke";
 import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from "./charart";
@@ -29,6 +30,7 @@ export function imagesReady(p: Project): Promise<void> {
   for (const l of p.layers) {
     if (l.kind === "image") srcs.push(l.src);
     if (l.kind === "rig") for (const pt of l.parts) for (const it of pt.items) if (it.kind === "image") srcs.push(it.src);
+    if (l.kind === "prop") for (const it of l.items) if (it.kind === "image") srcs.push(it.src);
   }
   const list = srcs.map((src) => {
     getImage(src);
@@ -317,7 +319,12 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: 
   const items: { depth: number; draw: () => void }[] = [];
   const hits: CharHit[] = [];
   for (const l of project.layers) {
-    if (!l.visible) continue;
+    if (!l.visible || l.kind === "audio") continue;
+    if (l.kind === "prop") {
+      const f = propFrame(project, l, t, cam);
+      items.push({ depth: f ? f.depth : 1e9, draw: () => { const q = drawProp(ctx, project, l, t, cam, base, getImage); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
+      continue;
+    }
     if (l.kind === "image") {
       const c = cam.project([l.x, l.y, l.z]);
       items.push({ depth: c ? c.depth : 1e9, draw: () => drawImage(ctx, l, cam, base) });

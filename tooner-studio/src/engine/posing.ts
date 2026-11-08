@@ -120,11 +120,42 @@ export function reachLimb(c: PoseCtx, limb: "armR" | "armL" | "legR" | "legL", T
   const al = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)))) * D;
   const be = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2)))) * D;
   const cur = arm ? q.a : q.l;
-  const sign = Math.abs(cur[i + 1]) > 1 ? Math.sign(cur[i + 1]) : arm ? -1 : 1;
+  const k0 = (arm ? "a" : "l") + i, k1 = (arm ? "a" : "l") + (i + 1);
+  const locks = c.layer.locks || [];
   const base = arm ? I.sp : 0;
+  if (locks.includes(k0) && locks.includes(k1)) return {};
+  // locked middle joint (knee / elbow): the limb swings as one rigid piece
+  if (locks.includes(k1)) {
+    const end = add(root, add(rot([0, L1], base + cur[i]), rot([0, L2], base + cur[i] + cur[i + 1])));
+    return { [k0]: wrap(th - fromDown(sub(end, root))) };
+  }
+  // locked first joint: only the lower bone aims at the target
+  if (locks.includes(k0)) return aimPart(c, k1, T);
+  // natural bend direction (knees forward, elbows back) when limits are on in side poses
+  const side = c.wf < 0.5 && c.layer.limits !== false;
+  const sign = side ? (arm ? -1 : 1) : Math.abs(cur[i + 1]) > 1 ? Math.sign(cur[i + 1]) : arm ? -1 : 1;
   // bend +: second angle positive, the first bone swings the other way
   const n0 = th - base + (sign > 0 ? -al : al), n1 = sign * (180 - be);
-  return arm ? { ["a" + i]: wrap(n0 - cur[i]), ["a" + (i + 1)]: n1 - cur[i + 1] } : { ["l" + i]: wrap(n0 - cur[i]), ["l" + (i + 1)]: n1 - cur[i + 1] };
+  return { [k0]: wrap(n0 - cur[i]), [k1]: n1 - cur[i + 1] };
+}
+// joint locks and natural limits applied to any set of deltas
+export function constrain(c: PoseCtx, d: Deltas): Deltas {
+  const q = SR.norm(c.pose), locks = c.layer.locks || [];
+  const out: Deltas = {};
+  const side = c.wf < 0.5 && c.layer.limits !== false;
+  for (const [k, v] of Object.entries(d)) {
+    if (locks.includes(k)) continue;
+    let nv = v;
+    if (side && /^[al][13]$/.test(k)) {
+      const cur = (k[0] === "a" ? q.a : q.l)[Number(k[1])];
+      const want = cur + v;
+      // knees bend forward only, elbows backward only (a little give for style)
+      const lim = k[0] === "l" ? Math.max(-5, want) : Math.min(5, want);
+      nv = lim - cur;
+    }
+    out[k] = nv;
+  }
+  return out;
 }
 // pose 2D end point of a limb now (hand / ankle)
 export function limbEnd(c: PoseCtx, limb: "armR" | "armL" | "legR" | "legL"): P2 {

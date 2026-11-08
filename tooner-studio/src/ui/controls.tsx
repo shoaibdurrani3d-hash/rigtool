@@ -2,6 +2,7 @@
 import { SR } from "../core/sr";
 import type { Animated, Ease } from "../engine/types";
 import { isAnimProp, keyLists, useStore } from "./store";
+import { trackLabel } from "../engine/tracks";
 
 // stopwatch (animate on/off) + key-at-playhead toggle, like After Effects
 export interface KeyCtl { on: boolean; atKey: boolean; toggle: () => void; toggleKey: () => void }
@@ -63,8 +64,18 @@ export function KeyPanel() {
   return (
     <div className="keypanel">
       <h5>{refs.length > 1 ? refs.length + " keyframes" : "Keyframe"} at frame {Math.round(k.t * fps)} ({k.t.toFixed(2)}s) {k.owner === "camera" ? "· camera" : ""}</h5>
-      {refs.length === 1 && key && k.track && <div className="hint">{k.track.startsWith("pos.") ? k.track.slice(4) : k.track.replace(/^cam\./, "camera ")} = {Math.round(key.v * 100) / 100}</div>}
-      <div className="prop"><span className="lbl">Ease out</span>
+      {refs.length === 1 && key && k.track && !k.track.startsWith("paint.") && (
+        <>
+          <div className="prop"><span className="lbl">{k.track.startsWith("pos.") ? "Position " + k.track.slice(4) : k.track.startsWith("cam.") ? "Camera " + k.track.slice(4) : trackLabel(k.track)}</span>
+            <input type="number" className="num" step={0.5} value={Math.round(key.v * 100) / 100} onChange={(e) => { const v = Number(e.target.value); if (!isNaN(v)) s.setKeyValue(k, v); }} title="Exact value" />
+          </div>
+          <div className="prop"><span className="lbl">Frame</span>
+            <input type="number" className="num" step={1} value={Math.round(k.t * fps)} onChange={(e) => { const f = Number(e.target.value); if (!isNaN(f) && f >= 0) { const st = useStore.getState(), base = st.project; st.moveSel(f / fps - k.t, base, st.selKeys); const fin = useStore.getState().project; useStore.setState({ project: base }); useStore.getState().commit((q) => { Object.assign(q, structuredClone(fin)); }); useStore.setState({ time: f / fps }); } }} title="Move to this frame" />
+          </div>
+        </>
+      )}
+      <div className="ease-row">{EASES.map((x) => <button key={x} className={"mini" + ((key?.ease || "smooth") === x ? " on" : "")} onClick={() => s.setKeysEase(k.owner, k.t, x, k.track)} title={EASE_LABEL[x] + ": from this key to the next"}>{EASE_ICON[x]} {EASE_LABEL[x]}</button>)}</div>
+      <div className="prop" style={{ display: "none" }}><span className="lbl">Ease out</span>
         <select value={key?.ease || "smooth"} onChange={(e) => s.setKeysEase(k.owner, k.t, e.target.value as Ease, k.track)}>{EASES.map((x) => <option key={x} value={x}>{EASE_LABEL[x]}</option>)}</select>
       </div>
       <div className="presets">
@@ -76,6 +87,7 @@ export function KeyPanel() {
     </div>
   );
 }
+export const EASE_ICON: Record<string, string> = { smooth: "◆", linear: "◇", snappy: "⬥", overshoot: "●", bouncy: "✦", elastic: "✺", anticipate: "◖", hold: "■" };
 export const EASE_LABEL: Record<string, string> = { smooth: "Smooth", linear: "Linear", snappy: "Snappy", overshoot: "Overshoot", bouncy: "Bounce", elastic: "Elastic", anticipate: "Anticipate", hold: "Hold (instant)" };
 // clips vs keyframes, smart transitions
 export function AnimModePanel({ L }: { L: Animated }) {
@@ -86,7 +98,10 @@ export function AnimModePanel({ L }: { L: Animated }) {
     <>
       <h5>Animation</h5>
       {L.keyMode ? (
-        <div className="hint ok">Keyframe mode: every part has its own keys (twirl ▸ open the track in the timeline). Library items are added as keys at the playhead.</div>
+        <>
+          <div className="hint ok">Keyframe mode: every part has its own keys (twirl ▸ open the track in the timeline). Library items are added as keys at the playhead. Select keys and pick a style (Snappy, Elastic, Bounce…).</div>
+          <div className="presets"><button onClick={() => s.simplify(L.id)} title="Remove in-between keys that a straight line already gives (styled keys stay)">Simplify keys</button></div>
+        </>
       ) : (
         <>
           <Check label="Smart transitions (kneel in-between, overlapping parts)" value={L.smart !== false} onChange={(v) => upd((l) => { l.smart = v; })} />

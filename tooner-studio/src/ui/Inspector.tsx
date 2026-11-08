@@ -1,7 +1,9 @@
 import { SR } from "../core/sr";
 import { cameraStateAt, focalFor } from "../engine/camera";
 import { evalKeys } from "../engine/keys";
-import type { CameraState, CharacterLayer, Ease, ImageLayer, PartName, ShapeLayer } from "../engine/types";
+import type { AudioLayer, CameraState, CharacterLayer, Ease, ImageLayer, PartName, PropLayer, ShapeLayer } from "../engine/types";
+import { ATTACH } from "../engine/props";
+import { TrackNum } from "./PartCard";
 import { partStrokes, PARTS } from "../engine/charart";
 import { mergeShapes } from "../engine/shapes";
 import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stroke";
@@ -171,6 +173,58 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
   );
 }
 
+function PropPanel({ L }: { L: PropLayer }) {
+  const s = useStore();
+  const upd = (fn: (l: PropLayer) => void) => s.updateLayer(L.id, (l) => fn(l as PropLayer));
+  const hosts = s.project.layers.filter((l) => l.kind === "character" || l.kind === "rig");
+  const tn = (k: string, label: string, min: number, max: number, step = 1) => <TrackNum L={L as never} k={k} label={label} min={min} max={max} step={step} />;
+  return (
+    <>
+      <h4>{L.name} <small>object</small></h4>
+      <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
+      <h5>Attach</h5>
+      <div className="prop"><span className="lbl">Follow</span>
+        <select value={L.attach ? L.attach.layer + "|" + L.attach.joint : ""} onChange={(e) => upd((l) => {
+          const v = e.target.value;
+          if (!v) { l.attach = null; return; }
+          const [layer, joint] = v.split("|");
+          l.attach = { layer, joint };
+          // start right on the joint
+          l.tracks.x = [{ t: 0, v: s.project.width / 2 }]; l.tracks.y = [{ t: 0, v: s.project.height / 2 }];
+        })}>
+          <option value="">Nothing (free)</option>
+          {hosts.flatMap((h) => Object.entries(ATTACH).map(([k, a]) => <option key={h.id + k} value={h.id + "|" + k}>{h.name}: {a.label}</option>))}
+        </select>
+      </div>
+      <div className="hint">{L.attach ? "Position is an offset from the joint, rotation follows the bone (draw the object upright for a hand)." : "Attach it to a hand to hold it, or to the head for a hat."}</div>
+      <h5>Transform</h5>
+      {tn("x", L.attach ? "Offset X" : "X", L.attach ? 260 : -1000, L.attach ? 1660 : 3000)}
+      {tn("y", L.attach ? "Offset Y" : "Y", L.attach ? -200 : -1000, L.attach ? 1280 : 2000)}
+      {tn("rot", "Rotation°", -360, 360)}
+      {tn("scale", "Scale", 0.02, 4, 0.01)}
+      {tn("opacity", "Opacity", 0, 1, 0.01)}
+      {!L.attach && <Num label="Depth (Z)" value={L.z} min={-1500} max={3000} onChange={(v) => upd((l) => { l.z = v; })} />}
+    </>
+  );
+}
+
+function AudioPanel({ L }: { L: AudioLayer }) {
+  const s = useStore();
+  const upd = (fn: (l: AudioLayer) => void) => s.updateLayer(L.id, (l) => fn(l as AudioLayer));
+  return (
+    <>
+      <h4>{L.name} <small>audio · {L.srcDur.toFixed(1)}s</small></h4>
+      <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
+      <Num label="Volume" value={L.volume} min={0} max={2} step={0.05} onChange={(v) => upd((l) => { l.volume = v; })} />
+      <Num label="Start (s)" value={L.start} min={0} max={Math.max(30, L.start + 10)} step={1 / s.project.fps} onChange={(v) => upd((l) => { l.start = Math.max(0, v); })} />
+      <Num label="In point (s)" value={L.offset} min={0} max={L.srcDur} step={0.01} onChange={(v) => upd((l) => { l.offset = Math.max(0, Math.min(l.srcDur - 0.05, v)); l.dur = Math.min(l.dur, l.srcDur - l.offset); })} />
+      <Num label="Length (s)" value={L.dur} min={0.05} max={L.srcDur - L.offset} step={0.01} onChange={(v) => upd((l) => { l.dur = Math.max(0.05, Math.min(l.srcDur - l.offset, v)); })} />
+      <Check label="Mute" value={!L.visible} onChange={(v) => upd((l) => { l.visible = !v; })} />
+      <div className="hint">Plays with the timeline (Space) and scrubs while you drag the playhead. Exported with MP4, MOV and WebM.</div>
+    </>
+  );
+}
+
 function ImagePanel({ L }: { L: ImageLayer }) {
   const s = useStore();
   const upd = (fn: (l: ImageLayer) => void) => s.updateLayer(L.id, (l) => fn(l as ImageLayer));
@@ -204,7 +258,8 @@ function ProjectPanel() {
       if (kind === "dolly") add("dist", [[0, b.dist], [2, b.dist * 0.55]]);
       if (kind === "pullback") add("dist", [[0, b.dist * 0.55], [2, b.dist]]);
       if (kind === "crane") { add("pitch", [[0, b.pitch], [3, b.pitch + 25]]); add("ty", [[0, b.ty], [3, b.ty - 120]]); }
-      if (kind === "clear") { q.camera.base = cameraStateAt({ ...q.camera, shake: 0 }, t); q.camera.keys = {}; }
+      if (kind === "clear") { const sh = cameraStateAt({ ...q.camera, base: { ...q.camera.base, shake: 0 }, keys: { ...q.camera.keys, shake: undefined } }, t); q.camera.base = { ...sh, shake: q.camera.base.shake ?? q.camera.shake ?? 0 }; q.camera.keys = {}; }
+      if (kind === "hit") { add("shake", [[0, 0], [0.05, 18], [0.6, 0]]); K.shake![0].ease = "linear"; }
     });
   }
   return (
@@ -213,7 +268,7 @@ function ProjectPanel() {
       <div className="prop"><span className="lbl">Name</span><input value={p.name} onChange={(e) => s.commit((q) => { q.name = e.target.value; })} /></div>
       <div className="prop"><span className="lbl">Size</span>
         <select value={p.width + "x" + p.height} onChange={(e) => { const [w, h] = e.target.value.split("x").map(Number); s.commit((q) => { q.width = w; q.height = h; q.groundY = Math.round(h * 0.85); q.camera.base.tx = w / 2; q.camera.base.ty = h / 2; q.camera.base.dist = focalFor(q.camera.base.fov, h); }); }}>
-          <option value="1920x1080">1920×1080 (YouTube)</option><option value="3840x2160">3840×2160 (4K)</option>
+          <option value="1920x1080">1920×1080 (YouTube)</option><option value="2560x1440">2560×1440 (1440p)</option><option value="3840x2160">3840×2160 (4K)</option>
           <option value="1080x1920">1080×1920 (Shorts)</option><option value="1080x1080">1080×1080 (Square)</option><option value="1280x720">1280×720</option>
         </select></div>
       <div className="prop"><span className="lbl">FPS</span><select value={p.fps} onChange={(e) => s.commit((q) => { q.fps = Number(e.target.value); })}>{[24, 25, 30, 60].map((f) => <option key={f}>{f}</option>)}</select></div>
@@ -230,13 +285,15 @@ function ProjectPanel() {
       {camNum("Target X", "tx", -1000, 3000)}
       {camNum("Target Y", "ty", -1000, 2000)}
       {camNum("Target Z", "tz", -2000, 3000)}
-      <Num label="Shake" value={p.camera.shake} min={0} max={40} onChange={(v) => s.commit((q) => { q.camera.shake = v; })} />
+      {camNum("Shake", "shake", 0, 40, 0.5)}
+      {camNum("Shake speed", "shakeSpeed", 0.1, 4, 0.05)}
       <div className="presets">
         <button onClick={() => preset("orbit")}>Orbit 360°</button>
         <button onClick={() => preset("swing")}>Swing</button>
         <button onClick={() => preset("dolly")}>Dolly In</button>
         <button onClick={() => preset("pullback")}>Pull Back</button>
         <button onClick={() => preset("crane")}>Crane Up</button>
+        <button onClick={() => preset("hit")} title="A shake that hits and fades out (keyed), for impacts">Impact Shake</button>
         <button onClick={() => preset("clear")} title="Remove all camera keyframes (keeps the current framing)">Clear Moves</button>
         <button onClick={() => s.resetCamera()} title="Remove all camera animation and go back to the default framing">Reset Camera</button>
       </div>
@@ -255,6 +312,8 @@ export default function Inspector() {
       {layer && layer.kind === "character" && <CharacterPanel L={layer} />}
       {layer && layer.kind === "rig" && <RigPanel L={layer} />}
       {layer && layer.kind === "image" && <ImagePanel L={layer} />}
+      {layer && layer.kind === "audio" && <AudioPanel L={layer} />}
+      {layer && layer.kind === "prop" && <PropPanel L={layer} />}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
       {!layer && <ProjectPanel />}
     </div>

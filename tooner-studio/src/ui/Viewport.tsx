@@ -5,7 +5,8 @@ import { getImage, placementOf, renderFrame, type CharHit } from "../engine/rend
 import { restAffine } from "../rig/rigpose";
 import { BONES, JOINT_LABEL } from "../rig/bones";
 import { PART, partSeg, pickPart } from "../engine/parts";
-import { aimPart, moveHips, poseCtx, reachLimb, toPose2D } from "../engine/posing";
+import { setTrack, trackAt } from "../engine/tracks";
+import { aimPart, constrain, moveHips, poseCtx, reachLimb, toPose2D } from "../engine/posing";
 import PartCard from "./PartCard";
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
 import type { Animated, CharacterLayer, Project, RigLayer, ShapeLayer } from "../engine/types";
@@ -360,6 +361,8 @@ export default function Viewport() {
     if (!layer) return;
     if (layer.kind === "character" || layer.kind === "rig") {
       begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(layer.x, t, 0), cy: evalKeys(layer.z, t, 0), id: layer.id });
+    } else if (layer.kind === "prop") {
+      begin({ mode: "propmove", x: e.clientX, y: e.clientY, cx: trackAt(layer, "x", t), cy: trackAt(layer, "y", t), id: layer.id });
     } else if (layer.kind === "shape") {
       const w = planePoint(P, t, p.x, p.y, layer.z);
       if (w) begin({ mode: "shapemove", x: e.clientX, y: e.clientY, cx: layer.x, cy: layer.y, id: layer.id, w0: w, z: layer.z });
@@ -375,6 +378,10 @@ export default function Viewport() {
     if (d.mode === "pan") { v.panX = d.cx + dx; v.panY = d.cy + dy; force((n) => n + 1); return; }
     if (d.mode === "orbit" && d.cam) { liveCamera({ yaw: d.cam.yaw - dx * 0.3, pitch: Math.max(-80, Math.min(80, d.cam.pitch + dy * 0.3)) }); return; }
     if (d.mode === "campan" && d.cam) { liveCamera({ tx: d.cam.tx - dx / k, ty: d.cam.ty - dy / k }); return; }
+    if (d.mode === "propmove" && d.id) {
+      live((q) => { const T = q.layers.find((l) => l.id === d.id); if (T && T.kind === "prop") { setTrack(T, "x", t, d.cx + dx / k); setTrack(T, "y", t, d.cy + dy / k); } }, true);
+      return;
+    }
     if (d.mode === "gradient") {
       const g = (d as Drag & { grad?: GradTarget }).grad;
       if (!g || Math.hypot(dx, dy) < 3) return;
@@ -392,7 +399,7 @@ export default function Viewport() {
       const ctx = poseCtx(L, base, t);
       const T = toPose2D(ctx, cam, base.width, base.height, p.x, p.y);
       if (!T) return;
-      const deltas = part.ik ? reachLimb(ctx, part.ik, T) : part.id === "hips" ? moveHips(ctx, T, L.pins || []) : aimPart(ctx, part.track, T);
+      const deltas = constrain(ctx, part.ik ? reachLimb(ctx, part.ik, T) : part.id === "hips" ? moveHips(ctx, T, L.pins || []) : aimPart(ctx, part.track, T));
       s.nudgeTracks(d.id, deltas, base);
       return;
     }

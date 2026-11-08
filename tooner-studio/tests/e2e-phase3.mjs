@@ -131,7 +131,7 @@ await page.keyboard.press("Escape");
 await page.locator(".inspector .prop", { hasText: "Duration" }).locator("input.num").fill("1");
 await page.locator("button.primary", { hasText: "Export" }).click();
 await page.selectOption(".modal select >> nth=0", "mp4");
-await page.selectOption(".modal select >> nth=1", "0.5");
+await page.selectOption(".modal select >> nth=1", "half");
 await page.locator(".modal button.primary", { hasText: "Export" }).click();
 await page.waitForSelector(".modal .hint.ok", { timeout: 120000 });
 const file = (await page.locator(".modal .hint.ok").textContent()).replace(/^Saved: /, "").replace(/Show$/, "").trim();

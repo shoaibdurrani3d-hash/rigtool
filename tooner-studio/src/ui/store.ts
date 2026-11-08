@@ -8,7 +8,11 @@ import type { ImportedArt } from "../rig/svg";
 import type { Animated, CameraState, CharacterLayer, Clip, Ease, Key, Layer, Project } from "../engine/types";
 import { defaultCamera } from "../engine/camera";
 import { isTrackAnim, setTrack, trackAt } from "../engine/tracks";
-import { bakeLayer, insertClipKeys } from "../engine/timeline";
+import { newPropTracks } from "../engine/props";
+import type { PartItem } from "../rig/svg";
+import { paintAt, type PaintKey } from "../vector/animate";
+import type { Paint } from "../vector/stroke";
+import { bakeLayer, insertClipKeys, simplifyTracks } from "../engine/timeline";
 import { charTypeOf } from "../engine/render";
 
 const MAX_UNDO = 100;
@@ -54,7 +58,10 @@ export interface State {
   // editing helpers
   addCharacter: (type: string) => void;
   addImage: (src: string, w: number, h: number, name: string) => void;
+  addAudio: (src: string, name: string, srcDur: number, peaks: number[]) => void;
+  addProp: (items: PartItem[], w: number, h: number, name: string) => void;
   deleteSelected: () => void;
+  duplicateLayer: (id: string) => void;
   addClip: (kind: "anim" | "pose", ref: string, data?: Anim | Pose) => void;
   updateClip: (id: string, patch: Partial<Clip>) => void;
   deleteClip: (id: string) => void;
@@ -75,6 +82,8 @@ export interface State {
   deleteSel: () => void;
   setKeysEase: (owner: string, t: number, ease: Ease, track?: string) => void;
   copySel: () => void;
+  setKeyValue: (r: KeyRef, v: number) => void;
+  simplify: (id: string) => void;
   pasteKeys: () => void;
   // part animation (FK / IK / tracks)
   selPart: string | null;
@@ -85,6 +94,8 @@ export interface State {
   toggleTrackKeyAt: (id: string, track: string) => void;
   bake: (id: string) => void;
   togglePin: (id: string, pin: string) => void;
+  toggleLock: (id: string, track: string) => void;
+  paintKeyOp: (id: string, track: string, op: "off" | "key") => void;
   keyCamera: (prop: keyof CameraState, v: number) => void;
   setCameraBase: (patch: Partial<CameraState>) => void;
   markSaved: (path: string) => void;
@@ -95,6 +106,22 @@ function clone<T>(o: T): T { return typeof structuredClone === "function" ? stru
 export function selectedCharacter(s: State): CharacterLayer | null {
   const l = s.project.layers.find((x) => x.id === s.selection);
   return l && l.kind === "character" ? l : null;
+}
+// colour keyframes of a layer by track id ("paint.head", "paint.body", "paint.<fill index>")
+export function paintLists(l: Layer): Record<string, PaintKey[]> {
+  const out: Record<string, PaintKey[]> = {};
+  if (l.kind === "character") {
+    if (l.look.headPaintKeys?.length) out["paint.head"] = l.look.headPaintKeys;
+    if (l.look.bodyPaintKeys?.length) out["paint.body"] = l.look.bodyPaintKeys;
+  }
+  if (l.kind === "shape") l.appearance.items.forEach((it, i) => { if (it.paintKeys?.length) out["paint." + i] = it.paintKeys; });
+  return out;
+}
+// a camera value at t without the shake noise
+export function camValue(cam: Project["camera"], t: number, k: keyof CameraState): number {
+  const st = cameraStateAt({ ...cam, shake: 0, base: { ...cam.base, shake: 0 }, keys: { ...cam.keys, shake: undefined } }, t);
+  if (k === "shake") return evalKeys(cam.keys.shake, t, cam.base.shake ?? cam.shake ?? 0);
+  return st[k];
 }
 export interface KeyRef { owner: string; t: number; track?: string }   // track: "pos.x|z|yaw", "cam.<prop>" or a part track
 let clipboard: { track: string; dt: number; v: number; ease?: Ease }[] = [];
@@ -111,6 +138,15 @@ export function keyLists(p: Project, owner: string, track?: string): Key<number>
     return Object.values(p.camera.keys).filter(Boolean) as Key<number>[][];
   }
   const l = p.layers.find((x) => x.id === owner);
+  if (l && (track ? track.startsWith("paint.") : true)) {
+    const pl = paintLists(l);
+    if (track) return (pl[track] ? [pl[track] as unknown as Key<number>[]] : []);
+    if (l.kind === "shape") return Object.values(pl) as unknown as Key<number>[][];
+  }
+  if (l && l.kind === "prop") {
+    if (track) return isTrackAnim(l, track) && l.tracks[track] ? [l.tracks[track]] : [];
+    return Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks[k]);
+  }
   if (!l || (l.kind !== "character" && l.kind !== "rig")) return [];
   if (track) {
     if (track.startsWith("pos.")) { const k = track.slice(4) as PlaceProp; return isAnimProp(l, k) ? [l[k]] : []; }
@@ -118,6 +154,7 @@ export function keyLists(p: Project, owner: string, track?: string): Key<number>
   }
   const out = PLACE_PROPS.filter((k) => isAnimProp(l, k)).map((k) => l[k]);
   for (const k of Object.keys(l.tracks || {})) if (isTrackAnim(l, k)) out.push(l.tracks![k]);
+  for (const v of Object.values(paintLists(l))) out.push(v as unknown as Key<number>[]);
   return out;
 }
 export function keyTimes(p: Project, owner: string, track?: string): number[] {
@@ -196,10 +233,45 @@ export const useStore = create<State>((set, get) => ({
     get().commit((p) => { const c = newCharacter(p, type); id = c.id; p.layers.push(c); });
     set({ selection: id });
   },
+  addProp(items, w, h, name) {
+    let id = "";
+    get().commit((p) => {
+      id = "prop_" + Date.now().toString(36);
+      const scale = Math.min(1, (p.height * 0.3) / Math.max(1, h));
+      const tr = newPropTracks(p.width / 2, p.height / 2);
+      tr.scale = [{ t: 0, v: Math.round(scale * 1000) / 1000 }];
+      p.layers.push({ id, kind: "prop", name, visible: true, items, w, h, z: -10, tracks: tr, attach: null });
+    });
+    set({ selection: id });
+  },
+  addAudio(src, name, srcDur, peaks) {
+    let id = "";
+    get().commit((p) => {
+      id = "aud_" + Date.now().toString(36);
+      p.layers.push({ id, kind: "audio", name, visible: true, src, start: get().time, offset: 0, dur: srcDur, srcDur, volume: 1, peaks });
+      const end = get().time + srcDur;
+      if (end > p.duration) p.duration = Math.ceil(end);
+    });
+    set({ selection: id });
+  },
   addImage(src, w, h, name) {
     let id = "";
     get().commit((p) => { const l = newImageLayer(p, src, w, h, name); id = l.id; p.layers.unshift(l); });
     set({ selection: id });
+  },
+  duplicateLayer(id) {
+    let nid = "";
+    get().commit((p) => {
+      const i = p.layers.findIndex((l) => l.id === id);
+      if (i < 0) return;
+      const c = clone(p.layers[i]);
+      nid = c.id = c.kind + "_" + Date.now().toString(36);
+      c.name = c.name + " copy";
+      if ("clips" in c) for (const k of c.clips) k.id = "clip_" + Math.random().toString(36).slice(2);
+      if (c.kind === "character" || c.kind === "rig") c.x = c.x.map((k) => ({ ...k, v: k.v + 120 }));
+      p.layers.splice(i + 1, 0, c);
+    });
+    set({ selection: nid });
   },
   deleteSelected() {
     const { selection, selectedClip, selKeys } = get();
@@ -283,7 +355,7 @@ export const useStore = create<State>((set, get) => ({
   toggleCamAnim(prop) {
     const t = get().time;
     get().commit((p) => {
-      const v = cameraStateAt({ ...p.camera, shake: 0 }, t)[prop];
+      const v = camValue(p.camera, t, prop);
       if (p.camera.keys[prop]?.length) { delete p.camera.keys[prop]; p.camera.base[prop] = v; }
       else p.camera.keys[prop] = [{ t, v, ease: "smooth" }];
     });
@@ -291,7 +363,7 @@ export const useStore = create<State>((set, get) => ({
   toggleCamKeyAt(prop) {
     const t = get().time;
     get().commit((p) => {
-      const v = cameraStateAt({ ...p.camera, shake: 0 }, t)[prop];
+      const v = camValue(p.camera, t, prop);
       const list = p.camera.keys[prop] || [];
       if (list.some((k) => near(k.t, t))) {
         const rest = list.filter((k) => !near(k.t, t));
@@ -343,7 +415,7 @@ export const useStore = create<State>((set, get) => ({
         for (const k of Object.keys(p.camera.keys) as (keyof CameraState)[]) {
           if (track && "cam." + k !== track) continue;
           const list = p.camera.keys[k]!;
-          const v = cameraStateAt({ ...p.camera, shake: 0 }, t)[k];
+          const v = camValue(p.camera, t, k);
           const rest = list.filter((x) => !near(x.t, t));
           if (rest.length) p.camera.keys[k] = rest; else if (list.length) { delete p.camera.keys[k]; p.camera.base[k] = v; }
         }
@@ -373,7 +445,7 @@ export const useStore = create<State>((set, get) => ({
           const keepV = evalKeys(list, r.t, 0);
           const rest = list.filter((x) => !near(x.t, r.t));
           list.length = 0;
-          list.push(...(rest.length ? rest : [{ t: 0, v: keepV }]));
+          list.push(...(rest.length || r.track?.startsWith("paint.") ? rest : [{ t: 0, v: keepV }]));
         }
       }
     });
@@ -383,13 +455,19 @@ export const useStore = create<State>((set, get) => ({
     const refs = get().selKeys.length ? get().selKeys : [{ owner, t, track }];
     get().commit((p) => { for (const r of refs) for (const list of keyLists(p, r.owner, r.track)) for (const k of list) if (near(k.t, r.t)) k.ease = ease; });
   },
+  setKeyValue(r, v) {
+    get().commit((p) => { for (const list of keyLists(p, r.owner, r.track)) for (const k of list) if (near(k.t, r.t)) k.v = v; });
+  },
+  simplify(id) {
+    get().commit((p) => { const l = p.layers.find((x) => x.id === id) as Animated | undefined; if (l) simplifyTracks(l); });
+  },
   copySel() {
     const s = get(), refs = s.selKeys;
     if (!refs.length) return;
     const t0 = Math.min(...refs.map((r) => r.t));
     clipboard = [];
     for (const r of refs) {
-      if (!r.track || r.owner === "camera") continue;
+      if (!r.track || r.owner === "camera" || r.track.startsWith("paint.")) continue;
       for (const list of keyLists(s.project, r.owner, r.track)) for (const k of list) if (near(k.t, r.t)) clipboard.push({ track: r.track, dt: r.t - t0, v: k.v, ease: k.ease });
     }
   },
@@ -452,6 +530,27 @@ export const useStore = create<State>((set, get) => ({
       bakeLayer(l, charTypeOf(l), (t) => evalKeys(l.yaw, t, 0));
     });
     set({ selectedClip: null });
+  },
+  paintKeyOp(id, track, op) {
+    const t = get().time;
+    get().commit((p) => {
+      const l = p.layers.find((x) => x.id === id);
+      if (!l) return;
+      // get / set the paint + its keys for this track
+      let cur: Paint | null = null, keys: PaintKey[] | undefined, put: (pp: Paint, k: PaintKey[] | undefined) => void = () => {};
+      if (l.kind === "character" && track === "paint.head") { cur = l.look.headPaint || { type: "solid", color: l.look.headFill }; keys = l.look.headPaintKeys; put = (pp, k) => { l.look.headPaint = pp; l.look.headPaintKeys = k; }; }
+      if (l.kind === "character" && track === "paint.body") { cur = l.look.bodyPaint || { type: "solid", color: l.look.bodyFill || "#ffffff" }; keys = l.look.bodyPaintKeys; put = (pp, k) => { l.look.bodyPaint = pp; l.look.bodyPaintKeys = k; }; }
+      if (l.kind === "shape") { const it = l.appearance.items[Number(track.slice(6))]; if (it) { cur = it.paint; keys = it.paintKeys; put = (pp, k) => { it.paint = pp; it.paintKeys = k; }; } }
+      if (!cur) return;
+      const now = paintAt(cur, keys, t);
+      if (op === "off") { put(now, undefined); return; }
+      const at = keys?.find((k) => near(k.t, t));
+      if (at) { const rest = (keys || []).filter((k) => k !== at); put(rest.length ? cur : now, rest.length ? rest : undefined); }
+      else put(cur, [...(keys || []), { t, paint: now, ease: "smooth" as Ease }].sort((a, b) => a.t - b.t));
+    });
+  },
+  toggleLock(id, track) {
+    get().commit((p) => { const l = p.layers.find((x) => x.id === id) as Animated | undefined; if (l) l.locks = (l.locks || []).includes(track) ? (l.locks || []).filter((x) => x !== track) : [...(l.locks || []), track]; });
   },
   togglePin(id, pin) {
     get().commit((p) => { const l = p.layers.find((x) => x.id === id) as Animated | undefined; if (l) l.pins = (l.pins || []).includes(pin) ? (l.pins || []).filter((x) => x !== pin) : [...(l.pins || []), pin]; });

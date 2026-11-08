@@ -16,7 +16,7 @@ export function focalFor(fov: number, H: number) { return (H / 2) / Math.tan((fo
 
 export function defaultCamera(W: number, H: number): Camera {
   const fov = 40;
-  return { base: { tx: W / 2, ty: H / 2, tz: 0, dist: focalFor(fov, H), yaw: 0, pitch: 0, roll: 0, fov }, keys: {}, shake: 0 };
+  return { base: { tx: W / 2, ty: H / 2, tz: 0, dist: focalFor(fov, H), yaw: 0, pitch: 0, roll: 0, fov, shake: 0, shakeSpeed: 1 }, keys: {}, shake: 0 };
 }
 
 export function cameraStateAt(cam: Camera, t: number): CameraState {
@@ -24,14 +24,15 @@ export function cameraStateAt(cam: Camera, t: number): CameraState {
   const s: CameraState = {
     tx: evalKeys(k.tx, t, b.tx), ty: evalKeys(k.ty, t, b.ty), tz: evalKeys(k.tz, t, b.tz),
     dist: evalKeys(k.dist, t, b.dist), yaw: evalKeys(k.yaw, t, b.yaw), pitch: evalKeys(k.pitch, t, b.pitch),
-    roll: evalKeys(k.roll, t, b.roll), fov: evalKeys(k.fov, t, b.fov)
+    roll: evalKeys(k.roll, t, b.roll), fov: evalKeys(k.fov, t, b.fov),
+    shake: evalKeys(k.shake, t, b.shake ?? cam.shake ?? 0), shakeSpeed: evalKeys(k.shakeSpeed, t, b.shakeSpeed ?? 1)
   };
-  if (cam.shake > 0) {
-    // smooth pseudo-random shake (sum of sines, deterministic per time)
-    const a = cam.shake;
-    s.tx += a * (Math.sin(t * 13.1) * 0.6 + Math.sin(t * 29.7) * 0.4);
-    s.ty += a * (Math.sin(t * 17.3 + 1) * 0.6 + Math.sin(t * 23.9 + 2) * 0.4);
-    s.roll += a * 0.02 * Math.sin(t * 11.3 + 3);
+  if (s.shake > 0) {
+    // smooth pseudo-random shake (sum of sines, deterministic per time); keyable amount + speed
+    const a = s.shake, q = t * (s.shakeSpeed || 1);
+    s.tx += a * (Math.sin(q * 13.1) * 0.6 + Math.sin(q * 29.7) * 0.4);
+    s.ty += a * (Math.sin(q * 17.3 + 1) * 0.6 + Math.sin(q * 23.9 + 2) * 0.4);
+    s.roll += a * 0.02 * Math.sin(q * 11.3 + 3);
   }
   return s;
 }

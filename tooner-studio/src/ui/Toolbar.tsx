@@ -5,7 +5,9 @@ import type { Project } from "../engine/types";
 import { bridge, download, imageSize, pickFile, readAsDataURL } from "./bridge";
 import ExportDialog from "./ExportDialog";
 import { useStore } from "./store";
-import { importArtFlow } from "./RigPanel";
+import { importArtFlow, pickArt } from "./RigPanel";
+import { artFromFile } from "../rig/importArt";
+import { bufferOf, peaksOf } from "./audio";
 
 export async function openProjectFlow() {
   let text: string | null = null, path: string | null = null;
@@ -30,6 +32,25 @@ export async function saveProjectFlow(saveAs = false) {
   }
 }
 
+// objects / props: PNG, JPG or SVG
+export async function importPropFlow() {
+  const f = await pickArt();
+  if (!f) return;
+  try {
+    const art = await artFromFile(f.name, f.data);
+    const items = art.parts.flatMap((q) => q.items);
+    if (!items.length) throw new Error("nothing to draw");
+    useStore.getState().addProp(items, art.width, art.height, f.name.replace(/\.[^.]+$/, "").replace(/^art$/, "Object"));
+  } catch (e) { alert("Could not import the object: " + (e as Error).message); }
+}
+export async function importAudioFlow() {
+  let name = "Audio", src: string | null = null;
+  if (bridge) { const r = await bridge.importAudio(); if (!r) return; name = r.name; src = r.dataUrl; }
+  else { const f = await pickFile("audio/*"); if (!f) return; name = f.name; src = await readAsDataURL(f); }
+  const buf = await bufferOf(src);
+  if (!buf) { alert("Could not read this audio file (try WAV or MP3)."); return; }
+  useStore.getState().addAudio(src, name.replace(/\.[^.]+$/, ""), buf.duration, peaksOf(buf));
+}
 export async function importBackgroundFlow() {
   let name = "Background", src: string | null = null;
   if (bridge) { const r = await bridge.importImage(); if (!r) return; name = r.name; src = r.dataUrl; }
@@ -58,6 +79,8 @@ export default function Toolbar() {
         </select>
         <button onClick={() => importArtFlow()} title="Import your own character art (SVG from Illustrator, layered PSD or PNG) and rig it">+ Rig my art</button>
         <button onClick={importBackgroundFlow} title="Import a background image">+ Background</button>
+        <button onClick={importPropFlow} title="Import an object (PNG, JPG or SVG) to animate or attach to a character's hand / head">+ Object</button>
+        <button onClick={importAudioFlow} title="Import audio (MP3, WAV, OGG, M4A): dialogue, music, effects">+ Audio</button>
         <button onClick={() => s.deleteSelected()} disabled={!s.selection && !s.selectedClip}>Delete</button>
       </div>
       <div className="group">

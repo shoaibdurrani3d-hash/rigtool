@@ -2,6 +2,23 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 4.5: timeline and polish
+
+- **Timeline:**
+  - 🗑 on every track; right-click a track to Rename, Duplicate, Hide or Delete (double-click the name renames it).
+  - The playhead has a grip, and every drag follows the mouse anywhere on screen.
+  - The ruler and work-area bar stay at the top while tracks scroll.
+- **Work area:** **B / N** set the work area at the playhead; drag its ends or the whole bar. Playback loops inside it, and export can render just that range.
+- **Clips:** clips trim from both edges. The left edge sets a later in-point, which helps line up blends.
+- **Key styles:** the diamond shape shows the style (◇ linear, ◆ smooth, ■ hold, ● overshoot/anticipate, ✦ bounce/elastic), and the tooltip shows frame, style and value. The key panel has one-click style buttons and exact value and frame fields. Keys under the playhead glow, and ◆ turns yellow there.
+- **Baking:** baking keeps the transition style on the key that starts each transition. **Simplify keys** removes the in-between keys a straight line already gives.
+- **Part card:** opens beside the part once and then stays put (drag its header, or 📌 dock it).
+- **Joints:** **🔒 Lock joint** (IK swings the limb around a locked knee or elbow). **Natural limits** keep knees bending forward and elbows backward.
+- **Audio:** **+ Audio** (MP3, WAV, OGG, M4A) adds a waveform track you can move and trim. It plays in sync, scrubs as you drag, and is mixed into MP4, MOV and WebM exports.
+- **Objects:** **+ Object** (PNG, JPG or SVG) has keyable position, rotation, scale and opacity. **Follow** attaches it to a character's hand, head, chest, hips or foot.
+- **Export:** 720p, 1080p, **1440p**, 4K or a custom size; whole project or work area.
+- **Camera and colours:** camera **shake and shake speed** are keyable, with an **Impact Shake** preset. Head, body and fill colour keys appear as timeline rows with full key styles.
+
 ## Phase 4: animation tools
 
 - **Pose any part:** click a selected character's body part (premade or custom rig) to highlight it. Drag it to rotate (FK); drag a hand or foot to reach (IK, the elbow or knee follows); drag the hips to move them. **📌 Pin** keeps hands or feet in place, so dragging the hips down with pinned feet makes a crouch.
