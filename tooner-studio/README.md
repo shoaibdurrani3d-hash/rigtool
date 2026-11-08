@@ -2,6 +2,15 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 3.5: views, keyframes, editing
+
+- **Character views:** a rig can have one drawing, or 3 to 5 (Front, ¾ Front, Side, ¾ Back, Back). The right drawing is picked automatically from the facing and camera angle; mirrored angles reuse the opposite view. Add views with **+ View from SVG/PSD** (same layer names), or **Generate ¾ Front / Back / ¾ Back** from the front view and refine them. **Auto depth** (2.5D) gives eyes, nose, hair and other features a depth, so they slide as the head turns in 3D. Use *3D turn* to see ¾ and back views; *Flat 2D* uses Front and Side.
+- **Keyframing:** each property has a ⏱ stopwatch. Off means one value for the whole timeline; on means changes set keys at the playhead (◆ adds or removes a key). Keys show as diamonds on the timeline: click to select (edit the ease or delete), drag to retime, press Delete to remove. **Reset Camera** removes all camera animation.
+- **Facing:** front poses now follow Facing (Away shows the back; ¾ turns them).
+- **Drag-selection:** drag a box with Direct Select (A) to pick many points; in Edit pivots, drag a box (or Shift+click) to move several pivots together.
+- **Edit imported characters:** click a part (in the list or on the art) to edit each shape's strokes and fills in the Appearance editor, and set its 2.5D depth. Use ✎ Edit points for Direct Select on the art. Line style applies weight ×, width profiles, colour, round caps or a brush to the whole character or one part.
+- **Hands & feet:** 9 new hand gestures (Rock On, OK, Claw, Spread, Call Me, Finger Gun, Pinch, Flat Palm, Three) and 6 new feet (Sandal, Clown Shoe, Slipper, Elf Shoe, Cowboy Boot, Flipper). Hand poses can be fixed per hand. **+ SVG** imports your own hand or foot shapes: one named group per shape (`fist`, `point`, `open`…), hands drawn hanging down, feet with the toe pointing right. Gestures are matched by name, for premade characters and custom rigs.
+
 ## Phase 3: rig your own art
 
 **+ Rig my art** imports a character drawn in Illustrator (SVG), Photoshop (layered PSD) or a PNG, and turns it into a rig that plays all 665 poses and 164 animations.

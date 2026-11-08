@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { SR } from "../core/sr";
 import type { Animated, Clip } from "../engine/types";
-import { isAnimated, useStore } from "./store";
+import { isAnimated, keyTimes, useStore } from "./store";
 
 const PX_PER_S = 90, HEAD_W = 170;
 
@@ -16,7 +16,7 @@ export default function Timeline() {
   const dur = s.totalDuration();
   const width = Math.max(800, (dur + 2) * PX_PER_S);
   const area = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ kind: "move" | "trim" | "scrub"; id?: string; x0: number; v0: number; base?: typeof p } | null>(null);
+  const drag = useRef<{ kind: "move" | "trim" | "scrub" | "key"; id?: string; x0: number; v0: number; base?: typeof p; cur?: number } | null>(null);
 
   const timeAt = (clientX: number) => {
     const r = area.current!.getBoundingClientRect();
@@ -28,6 +28,14 @@ export default function Timeline() {
     s.select(L.id); s.selectClip(c.id);
     drag.current = { kind: trim ? "trim" : "move", id: c.id, x0: e.clientX, v0: trim ? c.dur : c.start, base: useStore.getState().project };
   }
+  // keyframe diamonds: click selects (and jumps there), drag retimes
+  function keyDown(e: React.MouseEvent, owner: string, t: number) {
+    e.stopPropagation();
+    if (owner !== "camera") s.select(owner);
+    s.selectKey({ owner, t });
+    s.setTime(t);
+    drag.current = { kind: "key", id: owner, x0: e.clientX, v0: t, cur: t, base: useStore.getState().project };
+  }
   function onMove(e: React.MouseEvent) {
     const d = drag.current;
     if (!d) return;
@@ -35,6 +43,14 @@ export default function Timeline() {
     const dt = (e.clientX - d.x0) / PX_PER_S;
     const fps = p.fps;
     const snap = (v: number) => Math.round(v * fps) / fps;
+    if (d.kind === "key") {
+      const nt = Math.max(0, snap(d.v0 + dt));
+      if (nt === d.cur) return;
+      s.moveKeys(d.id!, d.v0, nt, d.base);
+      d.cur = nt;
+      useStore.setState({ selectedKey: { owner: d.id!, t: nt }, time: nt });
+      return;
+    }
     const temp = structuredClone(useStore.getState().project);
     for (const l of temp.layers) if (isAnimated(l)) for (const c of l.clips) if (c.id === d.id) {
       if (d.kind === "move") c.start = Math.max(0, snap(d.v0 + dt)); else c.dur = Math.max(1 / fps, snap(d.v0 + dt));
@@ -52,8 +68,9 @@ export default function Timeline() {
   }
   const ticks = [];
   for (let t = 0; t <= dur + 1; t++) ticks.push(t);
-  const camTimes = new Set<number>();
-  for (const k of Object.values(p.camera.keys)) for (const kk of k || []) camTimes.add(Math.round(kk.t * 100) / 100);
+  const camTimes = keyTimes(p, "camera");
+  const sk = s.selectedKey;
+  const kfCls = (owner: string, t: number, extra = "") => "kf" + extra + (sk && sk.owner === owner && Math.abs(sk.t - t) < 1e-3 ? " sel" : "");
   const fmt = (t: number) => { const f = Math.round(t * p.fps); return Math.floor(f / p.fps) + ":" + String(f % p.fps).padStart(2, "0"); };
 
   return (
@@ -72,7 +89,7 @@ export default function Timeline() {
           </div>
           <div className="tl-track cam">
             <div className="tl-head">🎥 Camera</div>
-            {[...camTimes].map((t) => <div key={t} className="kf" style={{ left: HEAD_W + t * PX_PER_S - 5 }} onClick={() => s.setTime(t)} />)}
+            {camTimes.map((t) => <div key={t} className={kfCls("camera", t)} style={{ left: HEAD_W + t * PX_PER_S - 5 }} onMouseDown={(e) => keyDown(e, "camera", t)} title={"Camera keyframe " + t.toFixed(2) + "s"} />)}
           </div>
           {p.layers.map((l) => (
             <div key={l.id} className={"tl-track" + (s.selection === l.id ? " sel" : "") + (s.multi.includes(l.id) ? " multi" : "")} onMouseDown={(e) => { if (e.shiftKey && s.selection && s.selection !== l.id) s.toggleMulti(l.id); else s.select(l.id); }}>
@@ -88,6 +105,7 @@ export default function Timeline() {
                   <div className="trim" onMouseDown={(e) => clipDown(e, l, c, true)} />
                 </div>
               ))}
+              {isAnimated(l) && keyTimes(p, l.id).map((t) => <div key={"k" + t} className={kfCls(l.id, t, " layer")} style={{ left: HEAD_W + t * PX_PER_S - 4 }} onMouseDown={(e) => keyDown(e, l.id, t)} title={"Position / facing keyframe " + t.toFixed(2) + "s"} />)}
             </div>
           ))}
           <div className="playhead" style={{ left: HEAD_W + s.time * PX_PER_S }} />

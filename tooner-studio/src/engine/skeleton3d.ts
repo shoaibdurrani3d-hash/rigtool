@@ -29,10 +29,20 @@ export function lerpAngle(a: number, b: number, w: number) {
   return a + d * w;
 }
 
+// Where front-view poses face. Side facings (Right/Left) keep the classic look:
+// front poses turn to the camera. Any other facing (¾, Camera, Away, ¾ back)
+// is respected, so Away shows the back and ¾ shows a ¾ front pose.
+export function frontYaw(f: number): number {
+  const a = ((f % 360) + 360) % 360;
+  const d = Math.min(Math.abs(a), Math.abs(a - 180), Math.abs(a - 360));     // distance to a pure side
+  const u = Math.max(0, Math.min(1, d / 45)), w = u * u * (3 - 2 * u);
+  return lerpAngle(90, f, w);
+}
+
 export function solve3D(pose: Pose, P: CharType, place: Placement, opt: { headScale: number; stroke: number; shoulderWidth: number; hipWidth: number }): Skeleton3D {
   const sol = SR.solve(pose, P, { headScale: opt.headScale, stroke: opt.stroke });
   const wf = Math.max(0, Math.min(1, frontWeight(pose)));
-  const yaw = lerpAngle(place.yaw, 90, wf) * D2R;
+  const yaw = lerpAngle(place.yaw, frontYaw(place.yaw), wf) * D2R;
   const F: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const Lt: V3 = [Math.sin(yaw), 0, -Math.cos(yaw)];
   const sc = place.scale;

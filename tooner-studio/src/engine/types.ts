@@ -3,6 +3,7 @@ import type { Pose } from "../core/sr";
 import type { VPath } from "../vector/geom";
 import type { Appearance, StrokeStyle } from "../vector/stroke";
 import type { PartItem } from "../rig/svg";
+import type { ShapeSet } from "./handshapes";
 
 export type Ease = "linear" | "smooth" | "snappy" | "overshoot" | "bouncy" | "elastic" | "anticipate";
 export interface Key<T> { t: number; v: T; ease?: Ease }
@@ -32,6 +33,8 @@ export interface CharacterLook {
   footStyle?: number;    // 0 line, 1 oval shoe, 2 sneaker, 3 boot, 4 bare foot, 5 high heel, 6 none
   bodyStyle?: number;    // 0 stick ... 1 bean ... 2 box ... 3 muscular (morphs)
   bodyFill?: string; handFill?: string; shoeColor?: string;
+  handPose?: [number, number];   // fixed gesture R/L (-1 = from the pose)
+  handSet?: string; footSet?: string;   // custom shape sets imported from SVG
 }
 
 export interface CharacterLayer {
@@ -39,6 +42,7 @@ export interface CharacterLayer {
   charType: string;
   look: CharacterLook;
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];   // world placement (yaw 0 = facing right)
+  anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;       // stopwatch on = keyframed, off = one static value
   scale: number;
   clips: Clip[];
   transition: { style: Ease; strength: number };
@@ -64,18 +68,27 @@ export interface ShapeLayer {
 // follows one bone (rigid) or a whole limb (bend).
 export interface RigPart {
   id: string; name: string; visible: boolean;
+  depth?: number;               // 2.5D: art units toward the viewer (eyes, nose > 0; back hair < 0)
   bone: string;                 // see BONES in rig/bones.ts
   mode: "rigid" | "bend";
   items: PartItem[];            // art space
 }
+// one drawing of the character from one direction (0 front, 45 ¾, 90 side facing
+// right, 135 ¾ back, 180 back). Parts are matched to bones by name in every view.
+export interface RigArt { width: number; height: number; view: "front" | "side"; angle?: number }
+export interface RigView { art: RigArt; parts: RigPart[]; joints: Record<string, [number, number]> }
 export interface RigLayer {
   id: string; kind: "rig"; name: string; visible: boolean;
-  art: { width: number; height: number; view: "front" | "side" };
+  art: RigArt;                  // the view being edited ("primary"); more views below
+  views?: RigView[];
   parts: RigPart[];             // drawn bottom -> top (limbs re-sort when the body turns)
   joints: Record<string, [number, number]>;   // art space pivots
   bend: number;                 // 0 straight limbs ... 1 rubber-hose curve (bend parts)
-  depth: "flat" | "3d";         // flat: limbs move in the picture plane; 3d: the body turns with yaw
+  depth: "flat" | "3d";
+  handSet?: string; footSet?: string;   // swap hand / foot parts for a custom shape set
+  handPose?: [number, number];         // flat: limbs move in the picture plane; 3d: the body turns with yaw
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];
+  anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;
   scale: number;
   clips: Clip[];
   transition: { style: Ease; strength: number };
@@ -95,4 +108,5 @@ export interface Project {
   layers: Layer[];
   camera: Camera;
   customPoses: Pose[];
+  shapeSets?: ShapeSet[];        // custom hand / foot shapes (SVG import)
 }

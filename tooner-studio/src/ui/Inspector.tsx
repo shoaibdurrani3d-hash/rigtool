@@ -8,8 +8,9 @@ import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stro
 import type { BoolOp } from "../vector/boolean";
 import { AppearanceEditor } from "./AppearanceEditor";
 import { useStore } from "./store";
-import { Check, ClipPanel, Color, EASES, Num } from "./controls";
-import RigPanel from "./RigPanel";
+import { Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim } from "./controls";
+import RigPanel, { ShapeSetPicker } from "./RigPanel";
+import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { useState } from "react";
 
 
@@ -24,9 +25,9 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
       <h4>{L.name} <small>{SR.CHAR_TYPES[L.charType]?.label}</small></h4>
       <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
       <h5>Placement & 3D facing</h5>
-      <Num label="X" value={evalKeys(L.x, t, 960)} min={-1000} max={3000} onChange={(v) => s.keyCharacter(L.id, "x", v)} keyed={L.x.length > 1} onKey={() => s.keyCharacter(L.id, "x", evalKeys(L.x, t, 960))} />
-      <Num label="Depth (Z)" value={evalKeys(L.z, t, 0)} min={-1500} max={3000} onChange={(v) => s.keyCharacter(L.id, "z", v)} keyed={L.z.length > 1} onKey={() => s.keyCharacter(L.id, "z", evalKeys(L.z, t, 0))} />
-      <Num label="Facing°" value={yaw} min={-180} max={360} onChange={(v) => s.keyCharacter(L.id, "yaw", v)} keyed={L.yaw.length > 1} onKey={() => s.keyCharacter(L.id, "yaw", yaw)} />
+      <Num label="X" value={evalKeys(L.x, t, 960)} min={-1000} max={3000} onChange={(v) => s.keyCharacter(L.id, "x", v)} anim={placeAnim(L, "x")} />
+      <Num label="Depth (Z)" value={evalKeys(L.z, t, 0)} min={-1500} max={3000} onChange={(v) => s.keyCharacter(L.id, "z", v)} anim={placeAnim(L, "z")} />
+      <Num label="Facing°" value={yaw} min={-180} max={360} onChange={(v) => s.keyCharacter(L.id, "yaw", v)} anim={placeAnim(L, "yaw")} />
       <div className="presets">
         {[["Right", 0], ["¾ Right", 45], ["Camera", 90], ["¾ Left", 135], ["Left", 180], ["Away", 270]].map(([n, v]) => (
           <button key={n} onClick={() => s.keyCharacter(L.id, "yaw", v as number)}>{n}</button>
@@ -64,7 +65,7 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
 }
 
 const HAND_STYLES = ["None (line end)", "Dot", "Cartoon Glove", "Solid Hand"];
-const FOOT_STYLES = ["Line", "Oval Shoe", "Sneaker", "Boot", "Bare Foot", "High Heel", "None"];
+const FOOT_STYLES = FOOT_STYLE_NAMES;
 // quick looks for all body parts at once
 function looks(color: string, w: number): Record<string, () => StrokeStyle[]> {
   return {
@@ -112,8 +113,16 @@ function CharacterStrokes({ L }: { L: CharacterLayer }) {
       <div className="prop"><span className="lbl">Hands</span><select value={look.handStyle || 0} onChange={(e) => upd((l) => { l.look.handStyle = Number(e.target.value); })}>{HAND_STYLES.map((h, i) => <option key={h} value={i}>{h}</option>)}</select></div>
       {(look.handStyle || 0) === 2 && <Color label="Glove colour" value={look.handFill || "#ffffff"} onChange={(v) => upd((l) => { l.look.handFill = v; })} />}
       <div className="prop"><span className="lbl">Feet</span><select value={look.footStyle || 0} onChange={(e) => upd((l) => { l.look.footStyle = Number(e.target.value); })}>{FOOT_STYLES.map((h, i) => <option key={h} value={i}>{h}</option>)}</select></div>
-      {[1, 2, 3, 5].includes(look.footStyle || 0) && <Color label="Shoe colour" value={look.shoeColor || look.lineColor} onChange={(v) => upd((l) => { l.look.shoeColor = v; })} />}
-      <div className="hint">Hand gestures come from the poses (point, fist, thumbs up, peace…).</div>
+      {![0, 4, 6, 7].includes(look.footStyle || 0) && <Color label="Shoe colour" value={look.shoeColor || look.lineColor} onChange={(v) => upd((l) => { l.look.shoeColor = v; })} />}
+      {(["R", "L"] as const).map((sd, k) => (
+        <div key={sd} className="prop"><span className="lbl">Hand pose {sd}</span>
+          <select value={look.handPose ? look.handPose[k] : -1} onChange={(e) => upd((l) => { const hp: [number, number] = l.look.handPose ? [...l.look.handPose] as [number, number] : [-1, -1]; hp[k] = Number(e.target.value); l.look.handPose = hp; })}>
+            <option value={-1}>From the pose</option>{HAND_POSE_NAMES.map((h, i) => <option key={h} value={i}>{h}</option>)}
+          </select></div>
+      ))}
+      <ShapeSetPicker kind="hand" value={look.handSet} onChange={(v) => upd((l) => { l.look.handSet = v; })} />
+      <ShapeSetPicker kind="foot" value={look.footSet} onChange={(v) => upd((l) => { l.look.footSet = v; })} />
+      <div className="hint">Hand gestures come from the poses (point, fist, thumbs up, peace…) unless fixed above.</div>
     </>
   );
 }
@@ -179,7 +188,8 @@ function ProjectPanel() {
   const p = s.project;
   const cs = cameraStateAt(p.camera, s.time);
   const camNum = (label: string, k: keyof CameraState, min: number, max: number, step = 1) => (
-    <Num label={label} value={cs[k]} min={min} max={max} step={step} onChange={(v) => s.setCameraBase({ [k]: v })} keyed={!!p.camera.keys[k]?.length} onKey={() => s.keyCamera(k, cs[k])} />
+    <Num label={label} value={cs[k]} min={min} max={max} step={step} onChange={(v) => s.setCameraBase({ [k]: v })}
+      anim={{ on: !!p.camera.keys[k]?.length, atKey: !!p.camera.keys[k]?.some((q) => Math.abs(q.t - s.time) < 1e-3), toggle: () => s.toggleCamAnim(k), toggleKey: () => s.toggleCamKeyAt(k) }} />
   );
   function preset(kind: string) {
     const t = s.time, b = cameraStateAt(p.camera, t);
@@ -191,7 +201,7 @@ function ProjectPanel() {
       if (kind === "dolly") add("dist", [[0, b.dist], [2, b.dist * 0.55]]);
       if (kind === "pullback") add("dist", [[0, b.dist * 0.55], [2, b.dist]]);
       if (kind === "crane") { add("pitch", [[0, b.pitch], [3, b.pitch + 25]]); add("ty", [[0, b.ty], [3, b.ty - 120]]); }
-      if (kind === "clear") q.camera.keys = {};
+      if (kind === "clear") { q.camera.base = cameraStateAt({ ...q.camera, shake: 0 }, t); q.camera.keys = {}; }
     });
   }
   return (
@@ -224,7 +234,8 @@ function ProjectPanel() {
         <button onClick={() => preset("dolly")}>Dolly In</button>
         <button onClick={() => preset("pullback")}>Pull Back</button>
         <button onClick={() => preset("crane")}>Crane Up</button>
-        <button onClick={() => preset("clear")}>Clear Moves</button>
+        <button onClick={() => preset("clear")} title="Remove all camera keyframes (keeps the current framing)">Clear Moves</button>
+        <button onClick={() => s.resetCamera()} title="Remove all camera animation and go back to the default framing">Reset Camera</button>
       </div>
       <div className="hint">Presets start at the playhead. Press C for camera mode to orbit/pan/dolly in the viewport.</div>
     </>
@@ -237,6 +248,7 @@ export default function Inspector() {
   useStore((s) => s.project);
   return (
     <div className="inspector panel">
+      <KeyPanel />
       {layer && layer.kind === "character" && <CharacterPanel L={layer} />}
       {layer && layer.kind === "rig" && <RigPanel L={layer} />}
       {layer && layer.kind === "image" && <ImagePanel L={layer} />}

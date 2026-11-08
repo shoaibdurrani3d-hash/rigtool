@@ -4,8 +4,8 @@
 // smooth curve through a whole limb (true vector bending, no mesh).
 import { SR, type CharType, type Pose } from "../core/sr";
 import type { Projected, Projector, V3 } from "../engine/camera";
-import type { RigLayer, RigPart } from "../engine/types";
-import { frontWeight, lerpAngle } from "../engine/skeleton3d";
+import type { RigArt, RigLayer, RigPart, RigView } from "../engine/types";
+import { frontWeight, frontYaw, lerpAngle } from "../engine/skeleton3d";
 import type { P2, VNode, VPath } from "../vector/geom";
 import { BONE, itemPoints } from "./bones";
 import type { Mat } from "./svg";
@@ -14,13 +14,44 @@ const D2R = Math.PI / 180;
 const d2 = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const avg = (...v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
 
+// ------------------------------------------------------------ views
+export const viewAngle = (a: RigArt) => a.angle ?? (a.view === "side" ? 90 : 0);
+export function allViews(r: RigLayer): RigView[] {
+  return [{ art: r.art, parts: r.parts, joints: r.joints }, ...(r.views || [])];
+}
+// the view nearest to the front measures the body (proportions, shoulder width)
+function baseView(r: RigLayer): RigView {
+  return allViews(r).reduce((b, v) => (viewAngle(v.art) < viewAngle(b.art) ? v : b));
+}
+export const asView = (r: RigLayer, v: RigView): RigLayer => (v.parts === r.parts ? r : { ...r, art: v.art, parts: v.parts, joints: v.joints });
+// which drawing to show: va = direction the camera sees the character from
+// (0 front, +90 its left side = a side view facing right, 180 back, <0 mirrored)
+export function chooseView(r: RigLayer, va: number): RigView {
+  const vs = allViews(r);
+  if (vs.length === 1) return vs[0];
+  const a = Math.abs(((va + 540) % 360) - 180);
+  return vs.reduce((b, v) => (Math.abs(viewAngle(v.art) - a) < Math.abs(viewAngle(b.art) - a) - 1e-6 ? v : b));
+}
+export function groundOf(parts: RigPart[], fallback: number): number {
+  let all = -Infinity;
+  for (const p of parts) {
+    if (p.visible === false) continue;
+    let sw = 0;
+    for (const it of p.items) if (it.kind === "vector") for (const a of it.appearance.items) if (a.kind === "stroke" && a.on) sw = Math.max(sw, a.width / 2);
+    for (const q of itemPoints(p.items)) all = Math.max(all, q[1] + sw);
+  }
+  return isFinite(all) ? all : fallback;
+}
+
 export interface RigMetrics { P: CharType; sole: number; sw: number; hw: number; hand: number; groundArt: number }
 const metricsCache = new WeakMap<object, RigMetrics>();
 // proportions of the custom character, measured from its pivots (art units)
-export function rigMetrics(r: RigLayer): RigMetrics {
+export function rigMetrics(rig: RigLayer): RigMetrics {
+  const bv = baseView(rig);
+  const r = { ...rig, art: bv.art, parts: bv.parts, joints: bv.joints };
   const key = r.joints;
   const hit = metricsCache.get(key) as (RigMetrics & { parts?: unknown; view?: string }) | undefined;
-  if (hit && hit.parts === r.parts && hit.view === r.art.view) return hit;
+  if (hit && hit.parts === r.parts && hit.view === r.art.view + viewAngle(r.art)) return hit;
   const J = r.joints, man = SR.CHAR_TYPES.man;
   const spine = Math.max(1, d2(J.hip, J.chest));
   const P: CharType = {
@@ -45,12 +76,12 @@ export function rigMetrics(r: RigLayer): RigMetrics {
   }
   const ankleY = avg(J.ankleR[1], J.ankleL[1]);
   const sole = isFinite(low) ? Math.max(0, low - ankleY) : 0;
-  const front = r.art.view === "front";
+  const front = viewAngle(r.art) === 0;
   const sw = front ? Math.abs(J.shoulderL[0] - J.shoulderR[0]) / 2 : spine * 0.2;
   const hw = front ? Math.abs(J.hipL[0] - J.hipR[0]) / 2 : spine * 0.1;
   const hand = Math.max(1, avg(d2(J.wristR, J.handR), d2(J.wristL, J.handL)));
   const m: RigMetrics = { P, sole, sw, hw, hand, groundArt: isFinite(all) ? all : J.ankleR[1] };
-  Object.assign(m, { parts: r.parts, view: r.art.view });
+  Object.assign(m, { parts: r.parts, view: r.art.view + viewAngle(r.art) });
   metricsCache.set(key, m);
   return m;
 }
@@ -64,7 +95,7 @@ export function rigSkeleton(r: RigLayer, pose: Pose, place: RigPlace, flat: bool
   const M = rigMetrics(r);
   const sol = SR.solve(pose, M.P, { headScale: 1, stroke: M.sole * 2 });
   const wf = flat ? 1 : Math.max(0, Math.min(1, frontWeight(pose)));
-  const yawDeg = flat ? place.yaw : lerpAngle(place.yaw, 90, wf);
+  const yawDeg = flat ? place.yaw : lerpAngle(place.yaw, frontYaw(place.yaw), wf);
   const yaw = yawDeg * D2R;
   const F: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const Lt: V3 = flat ? F : [Math.sin(yaw), 0, -Math.cos(yaw)];
@@ -252,8 +283,13 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
     const dir = sk.wf > 0.5 && s === "R" ? -1 : 1;
     art["toe" + s] = [an[0] + dir * len, an[1]];
   }
-  // width factor: how the art plane faces the camera (front art: character's left axis; side art: forward)
-  const ax = r.art.view === "front" ? sk.left : sk.forward;
+  // width factor: how the art plane faces the camera. The art's horizontal axis is
+  // the character's left (front), forward (side), or in between for ¾ views.
+  const va = viewAngle(r.art) * D2R, ca = Math.cos(va), sa = Math.sin(va);
+  const ax: V3 = [ca * sk.left[0] + sa * sk.forward[0], ca * sk.left[1] + sa * sk.forward[1], ca * sk.left[2] + sa * sk.forward[2]];
+  // 2.5D depth: parts with depth slide along the view's normal as the body turns
+  const nrm: V3 = [ca * sk.forward[0] + sa * sk.left[0], 0, ca * sk.forward[2] + sa * sk.left[2]];
+  const nx = sk.flat ? 0 : nrm[0] * cam.right[0] + nrm[2] * cam.right[2], ny = sk.flat ? 0 : nrm[0] * cam.down[0] + nrm[2] * cam.down[2];
   let fw = ax[0] * cam.right[0] + ax[1] * cam.right[1] + ax[2] * cam.right[2];
   if (sk.flat || rotateFlat) fw = fw < 0 ? -1 : 1;
   else fw = (fw < 0 ? -1 : 1) * Math.max(0.3, Math.abs(fw));
@@ -264,22 +300,26 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
     if (part.visible === false) continue;
     const bd = BONE[part.bone] || BONE.TORSO;
     const k = J[bd.a].s * sc * fw;
+    const dep = part.depth ? part.depth * J[bd.a].s * sc : 0;
+    const shift = (m: Aff): Aff => (dep ? [m[0], m[1], m[2], m[3], m[4] + nx * dep, m[5] + ny * dep] : m);
     if (bd.chain && part.mode === "bend") {
       const [a, b, c] = bd.chain;
       const cv = limbCurve(pj(a), pj(b), pj(c), r.bend);
-      const map = bendMapper([art[a], art[b], art[c]], cv, k);
-      out.push({ part, aff: boneAffine(art[a], art[c], pj(a), pj(c), k), map, scale: Math.abs(k) });
+      const bm = bendMapper([art[a], art[b], art[c]], cv, k);
+      const map = dep ? (x: number, y: number): P2 => { const q = bm(x, y); return [q[0] + nx * dep, q[1] + ny * dep]; } : bm;
+      out.push({ part, aff: shift(boneAffine(art[a], art[c], pj(a), pj(c), k)), map, scale: Math.abs(k) });
     } else {
       // rigid: a chain bone used rigidly follows its first segment
       const b = bd.chain ? bd.chain[1] : bd.b;
-      const aff = boneAffine(art[bd.a], art[b], pj(bd.a), pj(b), k);
+      const aff = shift(boneAffine(art[bd.a], art[b], pj(bd.a), pj(b), k));
       out.push({ part, aff, scale: affScale(aff) });
     }
   }
   // limbs re-layer when the other side comes nearer to the camera
   const near = (s: string) => J["shoulder" + s].depth + J["hip" + s].depth;
   const dz = near("R") - near("L");
-  const artNear = r.art.view === "side" ? "L" : sideOrder(r.parts);
+  const vAng = viewAngle(r.art);
+  const artNear = vAng > 1 && vAng < 179 ? "L" : sideOrder(r.parts);
   const nowNear = Math.abs(dz) < 1e-3 * Math.abs(near("R")) ? artNear : dz < 0 ? "R" : "L";
   if (artNear && nowNear !== artNear) return { parts: swapSides(out), J };
   return { parts: out, J };
@@ -308,13 +348,12 @@ function swapSides(list: PosedPart[]): PosedPart[] {
 
 // rest (unposed) placement: the art exactly as drawn, standing on the ground
 export function restAffine(r: RigLayer, place: RigPlace, cam: Projector): Aff | null {
-  const M = rigMetrics(r);
   const o = cam.project([place.x, place.y, place.z]);
   const ox = cam.project([place.x + 100, place.y, place.z]), oy = cam.project([place.x, place.y + 100, place.z]);
   if (!o || !ox || !oy) return null;
   const s = r.scale / 100;
-  const flip = Math.cos(place.yaw * D2R) < -1e-6 && r.art.view === "side" ? -1 : 1;
+  const flip = Math.cos(place.yaw * D2R) < -1e-6 && viewAngle(r.art) !== 0 && viewAngle(r.art) !== 180 ? -1 : 1;
   const a = (ox.x - o.x) * s * flip, b = (ox.y - o.y) * s * flip, c = (oy.x - o.x) * s, d = (oy.y - o.y) * s;
-  const ax = r.joints.hip[0], ay = M.groundArt;
+  const ax = r.joints.hip[0], ay = groundOf(r.parts, r.joints.ankleR[1]);
   return [a, b, c, d, o.x - (a * ax + c * ay), o.y - (b * ax + d * ay)];
 }

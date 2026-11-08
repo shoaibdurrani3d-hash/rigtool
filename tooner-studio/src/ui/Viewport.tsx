@@ -6,7 +6,7 @@ import { restAffine } from "../rig/rigpose";
 import { BONES, JOINT_LABEL } from "../rig/bones";
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
 import type { CharacterLayer, Project, RigLayer, ShapeLayer } from "../engine/types";
-import { flatten, node, pointAt } from "../vector/geom";
+import { flatten, mapPath, node, pointAt, tracePath, type VPath } from "../vector/geom";
 import { newStroke, widthAt, type StrokeStyle } from "../vector/stroke";
 import { useStore } from "./store";
 import {
@@ -36,7 +36,10 @@ export default function Viewport() {
   const nodeSel = useStore((s) => s.nodeSel);
   const activeItem = useStore((s) => s.activeItem);
   const rigEdit = useStore((s) => s.rigEdit);
-  const [, force] = useState(0);
+  const pivotSel = useStore((s) => s.pivotSel);
+  const rigPart = useStore((s) => s.rigPart);
+  const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [tick, force] = useState(0);
 
   useEffect(() => {
     const ro = new ResizeObserver(() => {
@@ -78,9 +81,21 @@ export default function Viewport() {
     hits.current = renderFrame(ctx, project, time, { selection, guides: true, transparent: !project.background, rigEdit });
     ctx.restore();
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
-    if (rigEdit) drawRigOverlay(ctx, hits.current.find((h) => h.id === rigEdit), sc);
+    if (rigEdit) {
+      const RL = project.layers.find((l) => l.id === rigEdit) as RigLayer | undefined;
+      const m = RL && restAffine(RL, placementOf(RL, project, time), makeProjector(cameraStateAt(project.camera, time), project.width, project.height));
+      if (RL && m && rigPart && tool === "direct") drawRigNodes(ctx, rigPartPaths(RL, rigPart).map((q) => mapPath(q, (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]])), nodeSel, sc);
+      else {
+        if (RL && m && rigPart) {
+          const sp = rigPartPaths(RL, rigPart).map((q) => mapPath(q, (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]));
+          ctx.save(); ctx.strokeStyle = "#ffd34d"; ctx.lineWidth = 2 / sc; ctx.setLineDash([5 / sc, 4 / sc]); ctx.beginPath(); for (const q of sp) tracePath(ctx, q); ctx.stroke(); ctx.restore();
+        }
+        drawRigOverlay(ctx, hits.current.find((h) => h.id === rigEdit), sc, pivotSel);
+      }
+    }
+    drawMarquee(ctx, marquee.current, sc);
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, tick]);
 
   useEffect(() => {
     const pending = project.layers.filter((l) => l.kind === "image" && !getImage(l.src));
@@ -115,6 +130,30 @@ export default function Viewport() {
     useStore.setState({ project: temp });
   }
   function finish() {
+    const dm = drag.current;
+    if (dm && dm.mode === "marquee" && marquee.current) {
+      const m = marquee.current, s = useStore.getState();
+      marquee.current = null; drag.current = null; dragBase.current = null;
+      const x0 = Math.min(m.x0, m.x1), x1 = Math.max(m.x0, m.x1), y0 = Math.min(m.y0, m.y1), y1 = Math.max(m.y0, m.y1);
+      const inside = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      const P = s.project, t = s.time;
+      const keysIn = (sp: VPath[]) => { const out: string[] = []; sp.forEach((q, pi) => q.nodes.forEach((n, ni) => { if (inside(n.x, n.y)) out.push(pi + ":" + ni); })); return out; };
+      if (dm.id === "pivots") {
+        const h = hits.current.find((x) => x.id === s.rigEdit);
+        const got = h ? Object.entries(h.joints).filter(([, q]) => inside(q.x, q.y)).map(([k]) => k) : [];
+        s.setPivotSel(Array.from(new Set([...s.pivotSel, ...got])));
+      } else if (dm.id === "rignodes") {
+        const RL = P.layers.find((l) => l.id === s.rigEdit) as RigLayer | undefined;
+        const mm = RL && restAffine(RL, placementOf(RL, P, t), makeProjector(cameraStateAt(P.camera, t), P.width, P.height));
+        if (RL && mm) s.setNodeSel(Array.from(new Set([...s.nodeSel, ...keysIn(rigPartPaths(RL, s.rigPart).map((q) => mapPath(q, (x, y) => [mm[0] * x + mm[2] * y + mm[4], mm[1] * x + mm[3] * y + mm[5]])))])));
+      } else {
+        const L = shapeOf(P, s.selection);
+        const sp = L && screenPaths(P, t, L);
+        if (sp) s.setNodeSel(Array.from(new Set([...s.nodeSel, ...keysIn(sp.paths)])));
+      }
+      force((n) => n + 1);
+      return;
+    }
     const d = drag.current, base = dragBase.current;
     drag.current = null; dragBase.current = null;
     if (!d || d.mode === "pan" || !base) return;
@@ -174,6 +213,56 @@ export default function Viewport() {
       return;
     }
 
+    // rig editing: pivots (select tool) or the selected part's points (direct select)
+    if (s.rigEdit && (tool === "select" || tool === "direct")) {
+      const RL = P.layers.find((l) => l.id === s.rigEdit) as RigLayer | undefined;
+      const cam = makeProjector(cameraStateAt(P.camera, t), P.width, P.height);
+      const m = RL && restAffine(RL, placementOf(RL, P, t), cam);
+      if (RL && m) {
+        const toArt = invAff(m);
+        if (tool === "direct" && s.rigPart) {
+          const sp = rigPartPaths(RL, s.rigPart).map((q) => mapPath(q, (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]));
+          const hit = pickNode(sp, p.x, p.y, 7 / sc(), s.nodeSel);
+          if (hit) {
+            const key = hit.pi + ":" + hit.ni;
+            if (hit.part === "node") {
+              if (e.shiftKey) s.setNodeSel(s.nodeSel.includes(key) ? s.nodeSel.filter((k) => k !== key) : [...s.nodeSel, key]);
+              else if (!s.nodeSel.includes(key)) s.setNodeSel([key]);
+              begin({ mode: "rignodes", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: RL.id, w0: toArt(p.x, p.y) });
+            } else begin({ mode: "righandle", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: RL.id, hit });
+            return;
+          }
+          const other = pickRigPart(RL, m, p.x, p.y, 6 / sc());
+          if (other && other !== s.rigPart && !e.shiftKey) { s.setRigPart(other); return; }
+          if (!e.shiftKey) s.setNodeSel([]);
+          marquee.current = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+          begin({ mode: "marquee", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: "rignodes" });
+          return;
+        }
+        if (tool === "direct") {
+          const other = pickRigPart(RL, m, p.x, p.y, 6 / sc());
+          if (other) { s.setRigPart(other); return; }
+        }
+        if (tool === "select") {
+          const h = hits.current.find((x) => x.id === s.rigEdit);
+          let best = "", bd = 10 / sc();
+          if (h) for (const [k, q] of Object.entries(h.joints)) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = k; } }
+          if (best) {
+            let sel = s.pivotSel;
+            if (e.shiftKey) sel = sel.includes(best) ? sel.filter((k) => k !== best) : [...sel, best];
+            else if (!sel.includes(best)) sel = [best];
+            s.setPivotSel(sel);
+            begin({ mode: "pivot", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: RL.id, w0: toArt(p.x, p.y) });
+            return;
+          }
+          if (!e.shiftKey) { s.setPivotSel([]); const pp = pickRigPart(RL, m, p.x, p.y, 4 / sc()); if (pp && pp !== s.rigPart) s.setRigPart(pp); }
+          marquee.current = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+          begin({ mode: "marquee", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: "pivots" });
+          return;
+        }
+      }
+    }
+
     if (tool === "direct" || tool === "width") {
       const L = shapeOf(P, s.selection);
       const sp = L ? screenPaths(P, t, L) : null;
@@ -215,18 +304,15 @@ export default function Viewport() {
       }
       const id = pick(p.x, p.y);
       const other = shapeOf(P, id);
+      if (tool === "direct" && L && (!other || other.id === L.id)) {
+        // drag a box to select points
+        if (!e.shiftKey) s.setNodeSel([]);
+        marquee.current = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+        begin({ mode: "marquee", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: "shape" });
+        return;
+      }
       s.select(other ? other.id : null);
       return;
-    }
-
-    // pivot editing: drag the joints of the rig being built
-    if (s.rigEdit && s.tool === "select") {
-      const h = hits.current.find((x) => x.id === s.rigEdit);
-      if (h) {
-        let best = "", bd = 10 / sc();
-        for (const [k, q] of Object.entries(h.joints)) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = k; } }
-        if (best) { begin({ mode: "pivot", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: s.rigEdit, w0: [0, 0], hit: { pi: 0, ni: 0, part: "node" } as NodeHit }); (drag.current as Drag & { joint?: string }).joint = best; return; }
-      }
     }
 
     // select tool
@@ -262,18 +348,36 @@ export default function Viewport() {
       return;
     }
     const base = dragBase.current!;
-    if (d.mode === "pivot") {
-      const joint = (d as Drag & { joint?: string }).joint;
+    if (d.mode === "marquee" && marquee.current) {
+      marquee.current.x1 = p.x; marquee.current.y1 = p.y; force((n) => n + 1);
+      return;
+    }
+    if (d.mode === "pivot" || d.mode === "rignodes" || d.mode === "righandle") {
       const L = base.layers.find((l) => l.id === d.id) as RigLayer | undefined;
-      if (!L || !joint) return;
+      if (!L) return;
       const cam = makeProjector(cameraStateAt(base.camera, t), base.width, base.height);
       const m = restAffine(L, placementOf(L, base, t), cam);
       if (!m) return;
-      const det = m[0] * m[3] - m[1] * m[2];
-      if (Math.abs(det) < 1e-9) return;
-      const X = p.x - m[4], Y = p.y - m[5];
-      const ax = (m[3] * X - m[2] * Y) / det, ay = (-m[1] * X + m[0] * Y) / det;
-      live((q) => { const T = q.layers.find((l) => l.id === d.id) as RigLayer | undefined; if (T) T.joints = { ...T.joints, [joint]: [ax, ay] }; }, true);
+      const [ax, ay] = invAff(m)(p.x, p.y);
+      const st = useStore.getState();
+      if (d.mode === "pivot") {
+        const dx = ax - d.w0![0], dy = ay - d.w0![1];
+        live((q) => {
+          const T = q.layers.find((l) => l.id === d.id) as RigLayer | undefined;
+          if (!T) return;
+          const J = { ...T.joints };
+          for (const k of st.pivotSel) if (L.joints[k]) J[k] = [L.joints[k][0] + dx, L.joints[k][1] + dy];
+          T.joints = J;
+        }, true);
+      } else {
+        live((q) => {
+          const T = q.layers.find((l) => l.id === d.id) as RigLayer | undefined;
+          if (!T) return;
+          const fake = { paths: rigPartPaths(T, st.rigPart) } as ShapeLayer;
+          if (d.mode === "rignodes") moveNodes(fake, st.nodeSel, ax - d.w0![0], ay - d.w0![1]);
+          else setHandle(fake, d.hit!, ax, ay, e.altKey);
+        }, true);
+      }
       return;
     }
     if (d.mode === "shapemove" && d.w0) {
@@ -377,8 +481,15 @@ export default function Viewport() {
       wheelTimer.current = window.setTimeout(finish, 300);
       return;
     }
-    const v = view.current;
+    // zoom toward the cursor
+    const v = view.current, r = cv.current!.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const old = v.fit * v.zoom;
     v.zoom = Math.max(0.1, Math.min(8, v.zoom * (e.deltaY > 0 ? 1 / 1.1 : 1.1)));
+    const nw = v.fit * v.zoom;
+    const cx = (mx - v.ox) / old, cy = (my - v.oy) / old;      // comp point under the cursor stays put
+    const baseX = (size.w - project.width * nw) / 2, baseY = (size.h - project.height * nw) / 2;
+    v.panX = mx - cx * nw - baseX; v.panY = my - cy * nw - baseY;
     force((n) => n + 1);
   }
 
@@ -392,7 +503,7 @@ export default function Viewport() {
   return (
     <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap}>
       <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={finish} onMouseLeave={finish} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
-      <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : rigEdit ? "Edit pivots: drag a dot to move that pivot · press “Done editing pivots” in the Rig panel when finished" : HINTS[tool]}</div>
+      <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );
 }
@@ -404,9 +515,61 @@ function setStatic(keys: { t: number; v: number; ease?: string }[], t: number, v
   return out.sort((a, b) => a.t - b.t) as never;
 }
 
+// rig part paths (art space) as one flat list, so path tools address them as "pi:ni"
+export function rigPartPaths(L: RigLayer, partId: string | null): VPath[] {
+  const part = L.parts.find((q) => q.id === partId);
+  if (!part) return [];
+  return part.items.flatMap((it) => (it.kind === "vector" ? it.paths : []));
+}
+// topmost rig part under a screen point (rest view)
+function pickRigPart(L: RigLayer, m: number[], x: number, y: number, tol: number): string | null {
+  for (let i = L.parts.length - 1; i >= 0; i--) {
+    const part = L.parts[i];
+    if (part.visible === false) continue;
+    for (const it of part.items) {
+      if (it.kind === "vector") {
+        const sp = it.paths.map((q) => mapPath(q, (px, py) => [m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5]]));
+        if (hitShape(sp, x, y, tol)) return part.id;
+      } else {
+        const q = invAff([m[0] * it.m[0] + m[2] * it.m[1], m[1] * it.m[0] + m[3] * it.m[1], m[0] * it.m[2] + m[2] * it.m[3], m[1] * it.m[2] + m[3] * it.m[3], m[0] * it.m[4] + m[2] * it.m[5] + m[4], m[1] * it.m[4] + m[3] * it.m[5] + m[5]])(x, y);
+        if (q[0] >= 0 && q[1] >= 0 && q[0] <= it.w && q[1] <= it.h) return part.id;
+      }
+    }
+  }
+  return null;
+}
+function invAff(m: number[]) {
+  const det = m[0] * m[3] - m[1] * m[2] || 1e-9;
+  return (x: number, y: number): [number, number] => { const X = x - m[4], Y = y - m[5]; return [(m[3] * X - m[2] * Y) / det, (-m[1] * X + m[0] * Y) / det]; };
+}
+function drawRigNodes(ctx: CanvasRenderingContext2D, sp: VPath[], sel: string[], sc: number) {
+  const px = 1 / sc;
+  ctx.save();
+  ctx.strokeStyle = "#3d9bff"; ctx.lineWidth = 1 * px;
+  ctx.beginPath(); for (const q of sp) tracePath(ctx, q); ctx.stroke();
+  sp.forEach((q, pi) => q.nodes.forEach((n, ni) => {
+    const on = sel.includes(pi + ":" + ni);
+    if (on) for (const [hx, hy] of [[n.ix, n.iy], [n.ox, n.oy]]) if (hx || hy) {
+      ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(n.x + hx, n.y + hy); ctx.stroke();
+      ctx.beginPath(); ctx.arc(n.x + hx, n.y + hy, 3 * px, 0, Math.PI * 2); ctx.fillStyle = "#3d9bff"; ctx.fill();
+    }
+    ctx.fillStyle = on ? "#3d9bff" : "#fff";
+    ctx.fillRect(n.x - 3.5 * px, n.y - 3.5 * px, 7 * px, 7 * px); ctx.strokeRect(n.x - 3.5 * px, n.y - 3.5 * px, 7 * px, 7 * px);
+  }));
+  ctx.restore();
+}
+function drawMarquee(ctx: CanvasRenderingContext2D, m: { x0: number; y0: number; x1: number; y1: number } | null, sc: number) {
+  if (!m) return;
+  ctx.save();
+  ctx.strokeStyle = "#3d9bff"; ctx.fillStyle = "#3d9bff22"; ctx.lineWidth = 1 / sc; ctx.setLineDash([4 / sc, 3 / sc]);
+  ctx.fillRect(Math.min(m.x0, m.x1), Math.min(m.y0, m.y1), Math.abs(m.x1 - m.x0), Math.abs(m.y1 - m.y0));
+  ctx.strokeRect(Math.min(m.x0, m.x1), Math.min(m.y0, m.y1), Math.abs(m.x1 - m.x0), Math.abs(m.y1 - m.y0));
+  ctx.restore();
+}
+
 // bones and pivots of the rig being built (drawn over the art as drawn)
 const SIDE_COL: Record<string, string> = { R: "#3d9bff", L: "#ff7a3d" };
-function drawRigOverlay(ctx: CanvasRenderingContext2D, h: CharHit | undefined, sc: number) {
+function drawRigOverlay(ctx: CanvasRenderingContext2D, h: CharHit | undefined, sc: number, sel: string[] = []) {
   if (!h) return;
   const J = h.joints;
   ctx.save();
@@ -423,7 +586,8 @@ function drawRigOverlay(ctx: CanvasRenderingContext2D, h: CharHit | undefined, s
     const side = /[RL]$/.test(k) && k !== "hip" ? k.slice(-1) : "";
     ctx.fillStyle = side ? SIDE_COL[side] : "#2ecc71";
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5 / sc;
-    ctx.beginPath(); ctx.arc(q.x, q.y, 5.5 / sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(q.x, q.y, (sel.includes(k) ? 7.5 : 5.5) / sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (sel.includes(k)) { ctx.save(); ctx.strokeStyle = "#ffd34d"; ctx.lineWidth = 2.5 / sc; ctx.beginPath(); ctx.arc(q.x, q.y, 10 / sc, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
     ctx.fillStyle = "#111";
     ctx.fillText(JOINT_LABEL[k] || k, q.x + 8 / sc, q.y - 6 / sc);
   }

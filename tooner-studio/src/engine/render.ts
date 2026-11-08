@@ -5,7 +5,8 @@ import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { poseAt, travelAt } from "./timeline";
 import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLayer } from "./types";
-import { affApply, affMul, affScale, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
+import { affApply, affMul, affScale, asView, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
+import { drawShapeDef, shapeFor } from "./handshapes";
 import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from "./charart";
 import { drawAppearance } from "../vector/stroke";
 import { ellipsePath, mapPath, type VPath } from "../vector/geom";
@@ -110,7 +111,9 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   const lw = look.lineWidth * unitScale;
   const parts = partStrokes(look);
   const P = SR.CHAR_TYPES[layer.charType];
-  const footOn = (look.footStyle || 0) > 0;
+  const handSet = look.handSet ? project.shapeSets?.find((q) => q.id === look.handSet) : undefined;
+  const footSet = look.footSet ? project.shapeSets?.find((q) => q.id === look.footSet) : undefined;
+  const footOn = (look.footStyle || 0) > 0 || !!footSet;
   ctx.save();
   ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = look.lineColor; ctx.lineWidth = lw;
   const nearR = (J.elbowR.depth + J.kneeR.depth) <= (J.elbowL.depth + J.kneeL.depth);
@@ -118,11 +121,12 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   const handUnit = P.headR * 0.8 * unitScale, footUnit = P.foot * 1.7 * unitScale;
   const arm = (s: "R" | "L") => () => {
     drawPart(ctx, [limbVPath([J.chest, J["elbow" + s], J["hand" + s]], look.hose)], parts.arms, unitScale);
-    drawHand(ctx, look, J["elbow" + s], J["hand" + s], handUnit, s === "R" ? hg[0] : hg[1], s === "L", lw);
+    const fixed = look.handPose ? look.handPose[s === "R" ? 0 : 1] : -1;
+    drawHand(ctx, look, J["elbow" + s], J["hand" + s], handUnit, fixed >= 0 ? fixed : s === "R" ? hg[0] : hg[1], s === "L", lw, handSet);
   };
   const leg = (s: "R" | "L") => () => {
     drawPart(ctx, [limbVPath([J.hip, J["knee" + s], J["ankle" + s]], look.hose, footOn || (look.footStyle || 0) === 6 ? null : J["toe" + s])], parts.legs, unitScale);
-    if (footOn) drawFoot(ctx, look, J["ankle" + s], J["toe" + s], footUnit, lw);
+    if (footOn) drawFoot(ctx, look, J["ankle" + s], J["toe" + s], footUnit, lw, footSet);
   };
   const body = () => {
     drawPart(ctx, [{ closed: false, nodes: [J.hip, J.chest, J.neckTop].map((q) => ({ x: q.x, y: q.y, ix: 0, iy: 0, ox: 0, oy: 0 })) }], parts.body, unitScale);
@@ -216,7 +220,14 @@ export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projecto
     return { parts: l.parts.filter((p) => p.visible !== false).map((part) => ({ part, aff, scale: s })), J };
   }
   const sk = rigSkeleton(l, poseAt(l, t), place, l.depth !== "3d");
-  return poseRig(l, sk, cam, false);
+  // pick the drawing for this angle (front / ¾ / side / ¾ back / back)
+  let va: number;
+  if (sk.flat) va = sk.wf > 0.5 ? 0 : 90;
+  else {
+    const c: V3 = [-cam.forward[0], 0, -cam.forward[2]];
+    va = (Math.atan2(dot(sk.left, c), dot(sk.forward, c)) * 180) / Math.PI;
+  }
+  return poseRig(asView(l, chooseView(l, va)), sk, cam, false);
 }
 function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[]) {
   const rest = !l.clips.length || opts.rigEdit === l.id;
@@ -226,7 +237,23 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
   const maxLen = Math.max(2, Math.min(M.P.ua, M.P.ul) / 6);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (paths: VPath[]) => { for (const p of paths) for (const n of p.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); } };
+  // custom hand / foot shape sets replace the rig's own hand / foot parts while animating
+  const handSet = !rest && l.handSet ? project.shapeSets?.find((q) => q.id === l.handSet) : undefined;
+  const footSet = !rest && l.footSet ? project.shapeSets?.find((q) => q.id === l.footSet) : undefined;
+  const hg = handSet ? poseAt(l, t).hg || [0, 0] : [0, 0];
   for (const pp of pr.parts) {
+    const bone = pp.part.bone, sd = bone.slice(-1);
+    if (handSet && /^HAND_[RL]$/.test(bone)) {
+      const fixed = l.handPose ? l.handPose[sd === "R" ? 0 : 1] : -1;
+      const sh = shapeFor(handSet, fixed >= 0 ? fixed : hg[sd === "R" ? 0 : 1]);
+      if (sh) drawShapeDef(ctx, sh, pr.J["wrist" + sd], pr.J["hand" + sd], sd === "L");
+      continue;
+    }
+    if (footSet && /^FOOT_[RL]$/.test(bone)) {
+      const sh = shapeFor(footSet, 0), A = pr.J["ankle" + sd], B = pr.J["toe" + sd];
+      if (sh) drawShapeDef(ctx, sh, A, [A.x + (B.x - A.x) * 1.4, A.y + (B.y - A.y) * 1.4], B.x < A.x);
+      continue;
+    }
     for (const it of pp.part.items) {
       if (it.kind === "vector") {
         const paths = pp.map ? it.paths.map((p) => mapPathFn(subdivide(p, maxLen), pp.map!)) : it.paths.map((p) => mapPathFn(p, (x, y) => affApply(pp.aff, x, y)));

@@ -2,6 +2,7 @@
 // (gestures), shoes and the morphing torso. Shared shapes come from the
 // StickRig rig (SR.HAND_GEO / SR.FOOT_GEO).
 import { SR } from "../core/sr";
+import { drawShapeDef, footGeo, handGeo, shapeFor, type ShapeSet } from "./handshapes";
 import { node, smoothThrough, type P2, type VPath } from "../vector/geom";
 import { drawStroke, newStroke, type StrokeStyle } from "../vector/stroke";
 import type { Projected } from "./camera";
@@ -32,7 +33,14 @@ export function drawPart(ctx: CanvasRenderingContext2D, paths: VPath[], strokes:
 }
 
 // ---------------------------------------------------------------- hands --
-export function drawHand(ctx: CanvasRenderingContext2D, look: CharacterLook, elbow: Projected, hand: Projected, unit: number, gesture: number, mirror: boolean, lw: number) {
+export function drawHand(ctx: CanvasRenderingContext2D, look: CharacterLook, elbow: Projected, hand: Projected, unit: number, gesture: number, mirror: boolean, lw: number, set?: ShapeSet) {
+  if (set) {
+    const sh = shapeFor(set, gesture);
+    if (!sh) return;
+    let dx = hand.x - elbow.x, dy = hand.y - elbow.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    drawShapeDef(ctx, sh, hand, [hand.x + dx * unit * 1.1, hand.y + dy * unit * 1.1], mirror);
+    return;
+  }
   const style = look.handStyle || 0;
   if (!style) return;
   const ang = Math.atan2(hand.y - elbow.y, hand.x - elbow.x) - Math.PI / 2;
@@ -45,7 +53,7 @@ export function drawHand(ctx: CanvasRenderingContext2D, look: CharacterLook, elb
     ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(0, 0.2, 0.375, 0, Math.PI * 2); ctx.fill();
     ctx.restore(); return;
   }
-  const G = SR.HAND_GEO[Math.max(0, Math.min(SR.HAND_GEO.length - 1, Math.round(gesture)))];
+  const G = handGeo(gesture);
   const fw = 0.2;
   const fingers = () => { ctx.beginPath(); for (const f of G.fingers) { ctx.moveTo(f[0][0], f[0][1]); for (let i = 1; i < f.length; i++) ctx.lineTo(f[i][0], f[i][1]); } };
   ctx.strokeStyle = ink; ctx.lineWidth = fw + line * 2; fingers(); ctx.stroke();
@@ -61,13 +69,18 @@ export function drawHand(ctx: CanvasRenderingContext2D, look: CharacterLook, elb
 }
 
 // ---------------------------------------------------------------- feet ---
-export function drawFoot(ctx: CanvasRenderingContext2D, look: CharacterLook, ankle: Projected, toe: Projected, unit: number, lw: number) {
+export function drawFoot(ctx: CanvasRenderingContext2D, look: CharacterLook, ankle: Projected, toe: Projected, unit: number, lw: number, set?: ShapeSet) {
   const style = look.footStyle || 0;
-  const G = SR.FOOT_GEO[style];
-  if (!G) return;
   let dx = toe.x - ankle.x, dy = toe.y - ankle.y;
   const len = Math.hypot(dx, dy);
   if (len < 1e-3) { dx = 1; dy = 0; } else { dx /= len; dy /= len; }
+  if (set) {
+    const sh = shapeFor(set, style);
+    if (sh) drawShapeDef(ctx, sh, ankle, [ankle.x + dx * Math.max(len, unit * 0.35) / 0.6, ankle.y + dy * Math.max(len, unit * 0.35) / 0.6], dx < 0);
+    return;
+  }
+  const G = footGeo(style);
+  if (!G) return;
   // local +y (sole) must point toward the ground
   let nx = -dy, ny = dx;
   if (ny < 0) { nx = -nx; ny = -ny; }

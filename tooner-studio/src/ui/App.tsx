@@ -8,6 +8,8 @@ import Timeline from "./Timeline";
 import ToolStrip, { TOOL_KEYS } from "./ToolStrip";
 import { saveProjectFlow } from "./Toolbar";
 import { deleteNodes, shapeOf } from "./vectorTools";
+import { rigPartPaths } from "./Viewport";
+import type { RigLayer } from "../engine/types";
 
 export default function App() {
   const playing = useStore((s) => s.playing);
@@ -47,7 +49,15 @@ export default function App() {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); s.redo(); }
       else if (e.key === "Delete" || e.key === "Backspace") {
         const L = shapeOf(s.project, s.selection);
-        if (s.tool === "direct" && L && s.nodeSel.length) { const keys = s.nodeSel; s.commit((p) => { const T = shapeOf(p, L.id); if (T) deleteNodes(T, keys); }); s.setNodeSel([]); }
+        if (s.tool === "direct" && s.rigEdit && s.rigPart && s.nodeSel.length) {
+          const keys = s.nodeSel, rid = s.rigEdit, part = s.rigPart;
+          s.commit((p) => {
+            const R = p.layers.find((l) => l.id === rid) as RigLayer | undefined;
+            if (!R) return;
+            rigPartPaths(R, part).forEach((path, pi) => { if (path.nodes.length > 2) path.nodes = path.nodes.filter((_, ni) => !keys.includes(pi + ":" + ni)); });
+          });
+          s.setNodeSel([]);
+        } else if (s.tool === "direct" && L && s.nodeSel.length) { const keys = s.nodeSel; s.commit((p) => { const T = shapeOf(p, L.id); if (T) deleteNodes(T, keys); }); s.setNodeSel([]); }
         else s.deleteSelected();
       }
       else if (e.shiftKey && e.key.toLowerCase() === "w") { s.setTool("width"); }
