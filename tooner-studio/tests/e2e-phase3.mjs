@@ -90,10 +90,10 @@ await page.waitForTimeout(100);
 await page.locator(".library .item", { hasText: /^Walk$/ }).first().click();
 await page.waitForTimeout(200);
 const ruler = await page.locator(".tl-ruler").boundingBox();
-await page.mouse.click(ruler.x + 170 + 0.4 * 90, ruler.y + 10);
+await page.mouse.click(ruler.x + 190 + 0.4 * 90, ruler.y + 10);
 await page.waitForTimeout(200);
 await page.screenshot({ path: path.join(out, "03-walk.png") });
-await page.mouse.click(ruler.x + 170 + 0.9 * 90, ruler.y + 10);
+await page.mouse.click(ruler.x + 190 + 0.9 * 90, ruler.y + 10);
 await page.waitForTimeout(150);
 await page.screenshot({ path: path.join(out, "03b-walk.png") });
 P = await save("walk");
@@ -108,7 +108,7 @@ await page.waitForTimeout(100);
 await page.locator(".library .item").first().click();
 await page.waitForTimeout(150);
 const t2 = (await rigOf(await save("pose")).clips[1]).start;
-await page.mouse.click(ruler.x + 170 + (t2 + 0.6) * 90, ruler.y + 10);
+await page.mouse.click(ruler.x + 190 + (t2 + 0.6) * 90, ruler.y + 10);
 await page.waitForTimeout(150);
 await page.screenshot({ path: path.join(out, "04-pose.png") });
 await page.locator(".inspector button", { hasText: "3D turn" }).click();
@@ -122,7 +122,7 @@ ok(R.depth === "3d" && R.clips.length === 2, "3D turn on, pose clip added (" + R
 // bend slider + rubber hose
 await page.locator(".inspector .prop", { hasText: "Limb bend" }).locator("input.num").fill("1");
 await page.locator(".inspector button", { hasText: "Flat 2D" }).click();
-await page.mouse.click(ruler.x + 170 + 0.4 * 90, ruler.y + 10);
+await page.mouse.click(ruler.x + 190 + 0.4 * 90, ruler.y + 10);
 await page.waitForTimeout(150);
 await page.screenshot({ path: path.join(out, "06-hose.png") });
 
@@ -163,7 +163,7 @@ R = rigOf(P);
 ok(R && R.parts.length === 6 && R.parts.every((p) => p.items[0].kind === "image") && R.parts.find((p) => p.name === "Head group").bone === "HEAD" && R.parts.find((p) => p.name === "Arm L").bone === "ARM_L",
   "PSD imported as image parts: " + (R ? R.parts.map((p) => p.name + "=" + p.bone).join(", ") : ""));
 await page.locator(".library .item").first().click();
-await page.mouse.click(ruler.x + 170 + 0.5 * 90, ruler.y + 10);
+await page.mouse.click(ruler.x + 190 + 0.5 * 90, ruler.y + 10);
 await page.waitForTimeout(200);
 await page.screenshot({ path: path.join(out, "08-psd.png") });
 
@@ -194,7 +194,7 @@ ok(ub("right arm") === "ARM_L" && ub("left leg") === "LEG_R" && ub("face") === "
 const uc = R.clips.map((c) => c.start);
 let shot = 12;
 for (const t of [0.3, 0.75, uc[1] + 0.5, uc[1] + 1.1, uc[2] + 0.4, uc[2] + 0.8]) {
-  await page.mouse.click(ruler.x + 170 + t * 90, ruler.y + 10);
+  await page.mouse.click(ruler.x + 190 + t * 90, ruler.y + 10);
   await page.waitForTimeout(120);
   await page.screenshot({ path: path.join(out, (shot++) + "-user-t" + t.toFixed(2) + ".png") });
 }

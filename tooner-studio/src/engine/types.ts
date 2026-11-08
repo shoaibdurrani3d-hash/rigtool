@@ -1,11 +1,12 @@
 // Project data model. Plain JSON so projects save/load as .tooner files.
 import type { Pose } from "../core/sr";
 import type { VPath } from "../vector/geom";
-import type { Appearance, StrokeStyle } from "../vector/stroke";
+import type { Appearance, Paint, StrokeStyle } from "../vector/stroke";
+import type { PaintKey } from "../vector/animate";
 import type { PartItem } from "../rig/svg";
 import type { ShapeSet } from "./handshapes";
 
-export type Ease = "linear" | "smooth" | "snappy" | "overshoot" | "bouncy" | "elastic" | "anticipate";
+export type Ease = "linear" | "smooth" | "snappy" | "overshoot" | "bouncy" | "elastic" | "anticipate" | "hold";
 export interface Key<T> { t: number; v: T; ease?: Ease }
 
 export interface Clip {
@@ -35,6 +36,8 @@ export interface CharacterLook {
   bodyFill?: string; handFill?: string; shoeColor?: string;
   handPose?: [number, number];   // fixed gesture R/L (-1 = from the pose)
   handSet?: string; footSet?: string;   // custom shape sets imported from SVG
+  headPaint?: Paint; headPaintKeys?: PaintKey[];   // gradient / animated head fill
+  bodyPaint?: Paint; bodyPaintKeys?: PaintKey[];
 }
 
 export interface CharacterLayer {
@@ -43,6 +46,12 @@ export interface CharacterLayer {
   look: CharacterLook;
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];   // world placement (yaw 0 = facing right)
   anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;       // stopwatch on = keyframed, off = one static value
+  tracks?: Record<string, Key<number>[]>;        // per-part animation (offsets on clips, or the pose in keyframe mode)
+  trackAnim?: Record<string, boolean>;          // stopwatch per track
+  keyMode?: boolean;                            // "Convert to keyframes": tracks are the whole pose
+  smart?: boolean;                              // smart transitions (breakdown pose + overlapping timing), default on
+  pins?: string[];                              // pinned limbs ("footR", "handL"...) for IK
+
   scale: number;
   clips: Clip[];
   transition: { style: Ease; strength: number };
@@ -86,9 +95,15 @@ export interface RigLayer {
   bend: number;                 // 0 straight limbs ... 1 rubber-hose curve (bend parts)
   depth: "flat" | "3d";
   handSet?: string; footSet?: string;   // swap hand / foot parts for a custom shape set
+  spacing?: { arms: number; legs: number };   // extra shoulder / hip spacing (art units)
   handPose?: [number, number];         // flat: limbs move in the picture plane; 3d: the body turns with yaw
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];
   anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;
+  tracks?: Record<string, Key<number>[]>;        // per-part animation (offsets on clips, or the pose in keyframe mode)
+  trackAnim?: Record<string, boolean>;          // stopwatch per track
+  keyMode?: boolean;                            // "Convert to keyframes": tracks are the whole pose
+  smart?: boolean;                              // smart transitions (breakdown pose + overlapping timing), default on
+  pins?: string[];                              // pinned limbs ("footR", "handL"...) for IK
   scale: number;
   clips: Clip[];
   transition: { style: Ease; strength: number };

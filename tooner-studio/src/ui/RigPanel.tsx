@@ -5,8 +5,9 @@ import { uid } from "../engine/project";
 import { autoMap, autoPivots, BONE, BONES, otherSide } from "../rig/bones";
 import { artFromFile } from "../rig/importArt";
 import { bridge, pickFile } from "./bridge";
-import { Check, ClipPanel, EASES, Num, placeAnim } from "./controls";
+import { AnimModePanel, Check, ClipPanel, EASES, Num, placeAnim } from "./controls";
 import { useStore } from "./store";
+import { isPosed } from "../engine/timeline";
 import { useState } from "react";
 import { AppearanceEditor } from "./AppearanceEditor";
 import { PROFILES, type AppearanceItem, type StrokeStyle } from "../vector/stroke";
@@ -72,8 +73,10 @@ export default function RigPanel({ L }: { L: RigLayer }) {
           <button className={L.depth === "3d" ? "on" : ""} onClick={() => upd((l) => { l.depth = "3d"; })} title="The body turns in 3D: width and limb layering follow the facing">3D turn</button>
         </div>
       </div>
+      <Num label="Arm spacing" value={L.spacing?.arms || 0} min={-200} max={300} onChange={(v) => upd((l) => { l.spacing = { arms: v, legs: l.spacing?.legs || 0 }; })} />
+      <Num label="Leg spacing" value={L.spacing?.legs || 0} min={-150} max={300} onChange={(v) => upd((l) => { l.spacing = { arms: l.spacing?.arms || 0, legs: v }; })} />
       <Num label="Limb bend" value={L.bend} min={0} max={1} step={0.05} onChange={(v) => upd((l) => { l.bend = v; })} />
-      <div className="hint">{editing ? "Drag the dots to move pivots. Bones show as lines; the art stays as drawn while editing." : L.clips.length ? "Add more poses and animations from the library." : "Click any pose or animation in the library to move this character."}</div>
+      <div className="hint">{editing ? "Drag the dots to move pivots. Bones show as lines; the art stays as drawn while editing." : isPosed(L) ? "Add more poses and animations from the library." : "Click any pose or animation in the library to move this character."}</div>
 
       <h5>Parts (bottom → top)</h5>
       <div className="rig-parts">
@@ -120,6 +123,7 @@ export default function RigPanel({ L }: { L: RigLayer }) {
       <Num label="Scale" value={L.scale} min={0.05} max={4} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
       <Check label="Visible" value={L.visible} onChange={(v) => upd((l) => { l.visible = v; })} />
 
+      <AnimModePanel L={L} />
       <h5>Transitions between clips</h5>
       <div className="prop"><span className="lbl">Style</span>
         <select value={L.transition.style} onChange={(e) => upd((l) => { l.transition.style = e.target.value as Ease; })}>{EASES.map((x) => <option key={x}>{x}</option>)}</select>

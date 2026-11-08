@@ -1,7 +1,7 @@
 // Shared inspector controls.
 import { SR } from "../core/sr";
 import type { Animated, Ease } from "../engine/types";
-import { isAnimProp, useStore } from "./store";
+import { isAnimProp, keyLists, useStore } from "./store";
 
 // stopwatch (animate on/off) + key-at-playhead toggle, like After Effects
 export interface KeyCtl { on: boolean; atKey: boolean; toggle: () => void; toggleKey: () => void }
@@ -13,7 +13,7 @@ export function Num({ label, value, min, max, step = 1, onChange, onKey, keyed, 
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
       <input type="number" className="num" step={step} value={Math.round(value * 100) / 100} onChange={(e) => { const v = Number(e.target.value); if (!isNaN(v)) onChange(v); }} />
       {onKey && <button className={"key" + (keyed ? " on" : "")} title="Set keyframe at playhead" onClick={onKey}>◆</button>}
-      {anim && anim.on && <button className={"key" + (anim.atKey ? " on" : "")} title={anim.atKey ? "Remove the keyframe at the playhead" : "Add a keyframe at the playhead"} onClick={anim.toggleKey}>◆</button>}
+      {anim && <button className={"key" + (anim.atKey ? " on" : "")} title={anim.atKey ? "Remove the keyframe at the playhead" : "Add a keyframe at the playhead with the current value (also starts animating) — use it to hold a value before the next move"} onClick={anim.toggleKey}>◆</button>}
     </div>
   );
 }
@@ -23,7 +23,7 @@ export function Color({ label, value, onChange }: { label: string; value: string
 export function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return <label className="prop check"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
 }
-export const EASES: Ease[] = ["smooth", "linear", "snappy", "overshoot", "bouncy", "elastic", "anticipate"];
+export const EASES: Ease[] = ["smooth", "linear", "snappy", "overshoot", "bouncy", "elastic", "anticipate", "hold"];
 
 // the selected clip of a character or rig
 export function ClipPanel({ L }: { L: Animated }) {
@@ -51,25 +51,51 @@ export function placeAnim(L: Animated, k: "x" | "z" | "yaw"): KeyCtl {
   const on = isAnimProp(L, k);
   return { on, atKey: on && L[k].some((q) => Math.abs(q.t - s.time) < 1e-3), toggle: () => useStore.getState().toggleAnim(L.id, k), toggleKey: () => useStore.getState().toggleKeyAt(L.id, k) };
 }
-// the selected keyframe (timeline diamond): ease + delete
+// the selected keyframes (timeline diamonds): ease + delete
 export function KeyPanel() {
   const s = useStore();
-  const k = s.selectedKey;
-  if (!k) return null;
-  const lists: { t: number; ease?: Ease }[][] = k.owner === "camera" ? (Object.values(s.project.camera.keys) as { t: number; ease?: Ease }[][]) : (() => { const l = s.project.layers.find((x) => x.id === k.owner) as Animated | undefined; return l ? [l.x, l.z, l.yaw] : []; })();
+  const refs = s.selKeys;
+  if (!refs.length) return null;
+  const k = refs[0];
+  const lists = keyLists(s.project, k.owner, k.track);
   const key = lists.flat().find((q) => q && Math.abs(q.t - k.t) < 1e-3);
-  if (!key) return null;
+  const fps = s.project.fps;
   return (
     <div className="keypanel">
-      <h5>Keyframe at {k.t.toFixed(2)}s {k.owner === "camera" ? "(camera)" : ""}</h5>
+      <h5>{refs.length > 1 ? refs.length + " keyframes" : "Keyframe"} at frame {Math.round(k.t * fps)} ({k.t.toFixed(2)}s) {k.owner === "camera" ? "· camera" : ""}</h5>
+      {refs.length === 1 && key && k.track && <div className="hint">{k.track.startsWith("pos.") ? k.track.slice(4) : k.track.replace(/^cam\./, "camera ")} = {Math.round(key.v * 100) / 100}</div>}
       <div className="prop"><span className="lbl">Ease out</span>
-        <select value={key.ease || "smooth"} onChange={(e) => s.setKeysEase(k.owner, k.t, e.target.value as Ease)}>{EASES.map((x) => <option key={x}>{x}</option>)}</select>
+        <select value={key?.ease || "smooth"} onChange={(e) => s.setKeysEase(k.owner, k.t, e.target.value as Ease, k.track)}>{EASES.map((x) => <option key={x} value={x}>{EASE_LABEL[x]}</option>)}</select>
       </div>
       <div className="presets">
-        <button onClick={() => s.deleteKeysAt(k.owner, k.t)}>Delete keyframe</button>
+        <button onClick={() => s.deleteSel()}>Delete</button>
+        <button onClick={() => s.copySel()} title="Ctrl+C">Copy</button>
         <button onClick={() => s.selectKey(null)}>Deselect</button>
       </div>
-      <div className="hint">Drag diamonds on the timeline to retime · Delete key removes the selected keyframe.</div>
+      <div className="hint">Drag diamonds to retime · Shift+click or drag a box to select more · Ctrl+V pastes at the playhead.</div>
     </div>
+  );
+}
+export const EASE_LABEL: Record<string, string> = { smooth: "Smooth", linear: "Linear", snappy: "Snappy", overshoot: "Overshoot", bouncy: "Bounce", elastic: "Elastic", anticipate: "Anticipate", hold: "Hold (instant)" };
+// clips vs keyframes, smart transitions
+export function AnimModePanel({ L }: { L: Animated }) {
+  const s = useStore();
+  const upd = (fn: (l: Animated) => void) => s.updateLayer(L.id, (l) => fn(l as Animated));
+  const nTracks = Object.keys(L.tracks || {}).filter((k) => (L.tracks![k] || []).length).length;
+  return (
+    <>
+      <h5>Animation</h5>
+      {L.keyMode ? (
+        <div className="hint ok">Keyframe mode: every part has its own keys (twirl ▸ open the track in the timeline). Library items are added as keys at the playhead.</div>
+      ) : (
+        <>
+          <Check label="Smart transitions (kneel in-between, overlapping parts)" value={L.smart !== false} onChange={(v) => upd((l) => { l.smart = v; })} />
+          <div className="presets">
+            <button onClick={() => { if (confirm("Convert the clips to keyframes on every body part? (Undo restores the clips)")) s.bake(L.id); }} disabled={!L.clips.length} title="Turn the library clips into editable keyframes for each body part, like After Effects">Convert to keyframes</button>
+          </div>
+          <div className="hint">{nTracks ? nTracks + " part adjustments on top of the clips." : "Click a body part of the selected character to adjust it on top of the clips."}</div>
+        </>
+      )}
+    </>
   );
 }

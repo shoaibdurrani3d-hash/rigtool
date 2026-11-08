@@ -4,10 +4,17 @@ import { evalKeys } from "../engine/keys";
 import { getImage, placementOf, renderFrame, type CharHit } from "../engine/render";
 import { restAffine } from "../rig/rigpose";
 import { BONES, JOINT_LABEL } from "../rig/bones";
+import { PART, partSeg, pickPart } from "../engine/parts";
+import { aimPart, moveHips, poseCtx, reachLimb, toPose2D } from "../engine/posing";
+import PartCard from "./PartCard";
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
-import type { CharacterLayer, Project, RigLayer, ShapeLayer } from "../engine/types";
+import type { Animated, CharacterLayer, Project, RigLayer, ShapeLayer } from "../engine/types";
 import { flatten, mapPath, node, pointAt, tracePath, type VPath } from "../vector/geom";
 import { newStroke, widthAt, type StrokeStyle } from "../vector/stroke";
+import { mixColor, paintAt, widthsAt, type PaintKey } from "../vector/animate";
+import { newFill, type FillStyle, type Paint } from "../vector/stroke";
+import { torsoPath } from "../engine/charart";
+import type { VecItem } from "../rig/svg";
 import { useStore } from "./store";
 import {
   activeStrokeIndex, addNodeAt, appendPenNode, drawOverlay, hitShape, makeShapeLayer, moveNodes, pickNode, pickSegment,
@@ -38,6 +45,7 @@ export default function Viewport() {
   const rigEdit = useStore((s) => s.rigEdit);
   const pivotSel = useStore((s) => s.pivotSel);
   const rigPart = useStore((s) => s.rigPart);
+  const selPart = useStore((s) => s.selPart);
   const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [tick, force] = useState(0);
 
@@ -79,6 +87,7 @@ export default function Viewport() {
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
     hits.current = renderFrame(ctx, project, time, { selection, guides: true, transparent: !project.background, rigEdit });
+    (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
     ctx.restore();
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
     if (rigEdit) {
@@ -94,8 +103,10 @@ export default function Viewport() {
       }
     }
     drawMarquee(ctx, marquee.current, sc);
+    const selLayer = project.layers.find((l) => l.id === selection);
+    if (selPart && selLayer && (selLayer.kind === "character" || selLayer.kind === "rig") && !rigEdit) drawPartHighlight(ctx, hits.current.find((h) => h.id === selection), selPart, selLayer.kind === "rig", (selLayer.pins || []), sc);
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, tick]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, tick]);
 
   useEffect(() => {
     const pending = project.layers.filter((l) => l.kind === "image" && !getImage(l.src));
@@ -207,6 +218,16 @@ export default function Viewport() {
       return;
     }
 
+    // gradient tool: drag on a fill to place a gradient (Alt = radial)
+    if (tool === "gradient") {
+      const g = gradientTarget(P, t, s.selection, s.rigEdit, s.rigPart, hits.current, p.x, p.y);
+      if (g) {
+        begin({ mode: "gradient", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: s.selection || "" });
+        (drag.current as Drag & { grad?: GradTarget }).grad = { ...g, p0: [p.x, p.y] };
+      }
+      return;
+    }
+
     if (SHAPE_TOOLS.includes(tool)) {
       const w = planePoint(P, t, p.x, p.y, 0);
       if (w) begin({ mode: "shape", x: e.clientX, y: e.clientY, cx: 0, cy: 0, w0: w });
@@ -286,10 +307,14 @@ export default function Viewport() {
       if (tool === "width" && L && sp) {
         const si = activeStrokeIndex(L, s.activeItem);
         if (si >= 0) {
-          const st = L.appearance.items[si] as StrokeStyle;
+          const st0 = L.appearance.items[si] as StrokeStyle;
+          const animW = !!st0.widthKeys?.length;
+          const st = animW ? { ...st0, widths: widthsAt(st0, t) } : st0;
           const wh = widthHit(sp.paths, st, sp.s, p.x, p.y);
           if (wh) {
             begin({ mode: "width", x: e.clientX, y: e.clientY, cx: wh.u, cy: 0, id: L.id, si, wi: wh.idx });
+            // animated: start from the widths at the playhead
+            if (animW) { live((q) => { const T = findShape(q, L!.id); (T!.appearance.items[si] as StrokeStyle).widths = st.widths.map((w) => ({ ...w })); }); dragBase.current = useStore.getState().project; }
             if (wh.idx < 0) {
               const [l, r] = widthAt(st.widths, wh.u);
               // like Illustrator: the first width point keeps the ends at the stroke weight
@@ -315,7 +340,19 @@ export default function Viewport() {
       return;
     }
 
-    // select tool
+    // select tool: on an already selected character, clicking a body part selects
+    // it; dragging it poses it (FK, or IK for hands / feet, position for the hips)
+    const selL = P.layers.find((l) => l.id === s.selection);
+    if (selL && (selL.kind === "character" || selL.kind === "rig") && !e.shiftKey && !e.altKey) {
+      const h = hits.current.find((x) => x.id === selL.id);
+      const part = h ? pickPart(h.joints, selL.kind === "rig", p.x, p.y, 14 / sc()) : null;
+      if (part) {
+        s.setSelPart(part);
+        begin({ mode: "part", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: selL.id });
+        (drag.current as Drag & { part?: string }).part = part;
+        return;
+      }
+    }
     const id = pick(p.x, p.y);
     if (e.shiftKey && id && s.selection && id !== s.selection) { s.toggleMulti(id); return; }
     s.select(id);
@@ -338,6 +375,27 @@ export default function Viewport() {
     if (d.mode === "pan") { v.panX = d.cx + dx; v.panY = d.cy + dy; force((n) => n + 1); return; }
     if (d.mode === "orbit" && d.cam) { liveCamera({ yaw: d.cam.yaw - dx * 0.3, pitch: Math.max(-80, Math.min(80, d.cam.pitch + dy * 0.3)) }); return; }
     if (d.mode === "campan" && d.cam) { liveCamera({ tx: d.cam.tx - dx / k, ty: d.cam.ty - dy / k }); return; }
+    if (d.mode === "gradient") {
+      const g = (d as Drag & { grad?: GradTarget }).grad;
+      if (!g || Math.hypot(dx, dy) < 3) return;
+      const b = g.box, W = Math.max(1, b.x1 - b.x0), H = Math.max(1, b.y1 - b.y0);
+      const n = (x: number, y: number): [number, number] => [(x - b.x0) / W, (y - b.y0) / H];
+      live((q) => applyGradient(q, g, n(g.p0![0], g.p0![1]), n(p.x, p.y), e.altKey, t), true);
+      return;
+    }
+    if (d.mode === "part" && d.id) {
+      const part = PART[(d as Drag & { part?: string }).part || ""];
+      const base = dragBase.current!;
+      const L = base.layers.find((l) => l.id === d.id) as Animated | undefined;
+      if (!part || !L || Math.hypot(dx, dy) < 2) return;
+      const cam = makeProjector(cameraStateAt(base.camera, t), base.width, base.height);
+      const ctx = poseCtx(L, base, t);
+      const T = toPose2D(ctx, cam, base.width, base.height, p.x, p.y);
+      if (!T) return;
+      const deltas = part.ik ? reachLimb(ctx, part.ik, T) : part.id === "hips" ? moveHips(ctx, T, L.pins || []) : aimPart(ctx, part.track, T);
+      s.nudgeTracks(d.id, deltas, base);
+      return;
+    }
     if ((d.mode === "move" || d.mode === "z") && d.id) {
       live((temp) => {
         const T = temp.layers.find((l) => l.id === d.id) as CharacterLayer | undefined;
@@ -442,6 +500,8 @@ export default function Viewport() {
         const T = findShape(q, d.id)!; const ws = (T.appearance.items[d.si!] as StrokeStyle).widths; const wp = ws[d.wi!];
         if (!wp) return;
         if (e.altKey) { if (nd >= 0) wp.l = m; else wp.r = m; } else { wp.l = m; wp.r = m; }
+        const S = T.appearance.items[d.si!] as StrokeStyle;
+        if (S.widthKeys?.length) S.widthKeys = [...S.widthKeys.filter((k) => Math.abs(k.t - t) > 1e-3), { t, widths: S.widths.map((w) => ({ ...w })) }].sort((a, b) => a.t - b.t);
       }, true);
     }
   }
@@ -494,15 +554,17 @@ export default function Viewport() {
   }
 
   const HINTS: Record<string, string> = {
-    select: "Select (V): click to select · drag to move · Shift+click to add shapes for booleans · Alt+drag = depth",
+    select: "Select (V): click to select · drag to move · click a part of the selected character to pose it (drag = rotate, hands/feet = IK, hips = position) · Esc = deselect part · Alt+drag = depth",
     direct: "Direct Select (A): drag points & handles · Shift+click multi · Alt+drag handle = break · double-click point = smooth/corner · double-click segment = add point · Delete = remove points",
     pen: "Pen (P): click = corner · drag = smooth · click first point to close · Enter/Esc = finish",
     rect: "Rectangle (M): drag · Shift = square", ellipse: "Ellipse (L): drag · Shift = circle", polygon: "Polygon (Y): drag from centre", star: "Star (S): drag from centre", line: "Line (\\): drag",
+    gradient: "Gradient (G): select a shape (or a character, or a rig part in Edit pivots), then drag on it: start = first colour, end = last · Alt = radial · animated colours get a key at the playhead",
     width: "Width (Shift+W): drag on a stroke to widen/narrow at that point · Alt = one side · Delete point in the Appearance panel"
   };
   return (
     <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap}>
       <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={finish} onMouseLeave={finish} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
+      {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
       <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );
@@ -592,4 +654,97 @@ function drawRigOverlay(ctx: CanvasRenderingContext2D, h: CharHit | undefined, s
     ctx.fillText(JOINT_LABEL[k] || k, q.x + 8 / sc, q.y - 6 / sc);
   }
   ctx.restore();
+}
+
+// highlight of the selected body part (+ pins)
+function drawPartHighlight(ctx: CanvasRenderingContext2D, h: CharHit | undefined, part: string, rig: boolean, pins: string[], sc: number) {
+  const def = PART[part];
+  if (!h || !def) return;
+  const sg = partSeg(def, h.joints, rig);
+  if (!sg) return;
+  ctx.save();
+  ctx.lineCap = "round"; ctx.strokeStyle = "#ff7a3d"; ctx.globalAlpha = 0.55; ctx.lineWidth = 14 / sc;
+  ctx.beginPath(); ctx.moveTo(sg[0].x, sg[0].y); ctx.lineTo(sg[1].x + 0.01, sg[1].y); ctx.stroke();
+  ctx.globalAlpha = 1; ctx.fillStyle = "#ff7a3d"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 / sc;
+  for (const q of [sg[0], sg[1]]) { ctx.beginPath(); ctx.arc(q.x, q.y, 6 / sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  if (def.id === "head" && !rig) { const r = Math.hypot(sg[1].x - sg[0].x, sg[1].y - sg[0].y); ctx.strokeStyle = "#ff7a3d"; ctx.lineWidth = 3 / sc; ctx.beginPath(); ctx.arc(sg[1].x, sg[1].y, r, 0, Math.PI * 2); ctx.stroke(); }
+  // pins
+  ctx.font = `${16 / sc}px Segoe UI Emoji, sans-serif`;
+  for (const pn of pins) {
+    const d = PART[pn];
+    const q = d && partSeg(d, h.joints, rig);
+    if (q) ctx.fillText("📌", q[1].x - 6 / sc, q[1].y - 8 / sc);
+  }
+  ctx.restore();
+}
+
+// ------------------------------------------------------------ gradient tool
+export interface GradTarget { kind: "shape" | "rigpart" | "head" | "body"; id: string; part?: string; item: number; box: { x0: number; y0: number; x1: number; y1: number }; p0?: [number, number] }
+function gradientTarget(P: Project, t: number, sel: string | null, rigEdit: string | null, rigPart: string | null, hits: CharHit[], x: number, y: number): GradTarget | null {
+  const L = P.layers.find((l) => l.id === sel);
+  if (!L) return null;
+  if (L.kind === "shape") {
+    const sp = screenPaths(P, t, L);
+    if (!sp) return null;
+    let item = L.appearance.items.findIndex((i) => i.kind === "fill");
+    if (item < 0) item = -1;
+    return { kind: "shape", id: L.id, item, box: bboxOf(sp.paths) };
+  }
+  if (L.kind === "rig" && rigEdit === L.id && rigPart) {
+    const part = L.parts.find((q) => q.id === rigPart);
+    const m = restAffine(L, placementOf(L, P, t), makeProjector(cameraStateAt(P.camera, t), P.width, P.height));
+    if (!part || !m) return null;
+    const items = part.items.map((it, i) => ({ it, i })).filter((q) => q.it.kind === "vector");
+    if (!items.length) return null;
+    // the shape under the mouse (else the biggest filled one)
+    const boxes = items.map((q) => ({ i: q.i, fill: (q.it as VecItem).appearance.items.some((a) => a.kind === "fill"), b: bboxOf((q.it as VecItem).paths.map((pp) => mapPath(pp, (px, py) => [m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5]]))) }));
+    const inside = boxes.filter((q) => q.fill && x >= q.b.x0 && x <= q.b.x1 && y >= q.b.y0 && y <= q.b.y1).sort((a, b) => (a.b.x1 - a.b.x0) * (a.b.y1 - a.b.y0) - (b.b.x1 - b.b.x0) * (b.b.y1 - b.b.y0));
+    const pick = inside[0] || boxes.filter((q) => q.fill).sort((a, b) => (b.b.x1 - b.b.x0) * (b.b.y1 - b.b.y0) - (a.b.x1 - a.b.x0) * (a.b.y1 - a.b.y0))[0] || boxes[0];
+    return { kind: "rigpart", id: L.id, part: rigPart, item: pick.i, box: pick.b };
+  }
+  if (L.kind === "character") {
+    const h = hits.find((q) => q.id === L.id);
+    if (!h) return null;
+    const H = h.joints.headC, N = h.joints.neckTop, R = Math.hypot(H.x - N.x, H.y - N.y);
+    if (Math.hypot(x - H.x, y - H.y) <= R * 1.15) return { kind: "head", id: L.id, item: 0, box: { x0: H.x - R, y0: H.y - R, x1: H.x + R, y1: H.y + R } };
+    const tp = torsoPath(h.joints.hip, h.joints.chest, L.look.bodyStyle || 0);
+    if (tp) return { kind: "body", id: L.id, item: 0, box: bboxOf([tp]) };
+  }
+  return null;
+}
+function bboxOf(paths: VPath[]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of paths) for (const n of p.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+  return { x0, y0, x1, y1 };
+}
+function gradOf(old: Paint, p0: [number, number], p1: [number, number], radial: boolean): Paint {
+  const stops = old.type === "solid" ? [{ o: 0, c: old.color }, { o: 1, c: mixColor(old.color, old.color.toLowerCase() === "#ffffff" ? "#ff9a8a" : "#000000", 0.45) }] : old.stops;
+  const type = radial ? "radial" : old.type === "solid" ? "linear" : old.type;
+  return { type, angle: (Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180) / Math.PI, stops, p0, p1 };
+}
+// writes the gradient into the target (into the key at the playhead when the paint is animated)
+function applyGradient(q: Project, g: GradTarget, p0: [number, number], p1: [number, number], radial: boolean, t: number) {
+  const L = q.layers.find((l) => l.id === g.id);
+  if (!L) return;
+  const setPaint = (cur: Paint, keys: PaintKey[] | undefined, put: (p: Paint, k: PaintKey[] | undefined) => void) => {
+    const now = paintAt(cur, keys, t), np = gradOf(now, p0, p1, radial);
+    if (keys?.length) put(cur, [...keys.filter((k) => Math.abs(k.t - t) > 1e-3), { t, paint: np, ease: "smooth" as const }].sort((a, b) => a.t - b.t));
+    else put(np, keys);
+  };
+  if (g.kind === "shape" && L.kind === "shape") {
+    if (g.item < 0) { L.appearance.items.unshift(newFill("#ffffff")); g.item = 0; }
+    const f = L.appearance.items[g.item] as FillStyle;
+    setPaint(f.paint, f.paintKeys, (pp, k) => { f.paint = pp; f.paintKeys = k; });
+  } else if (g.kind === "rigpart" && L.kind === "rig") {
+    const it = L.parts.find((x) => x.id === g.part)?.items[g.item];
+    if (!it || it.kind !== "vector") return;
+    let f = it.appearance.items.find((a) => a.kind === "fill") as FillStyle | undefined;
+    if (!f) { f = newFill("#ffffff"); it.appearance.items.unshift(f); }
+    const F = f;
+    setPaint(F.paint, F.paintKeys, (pp, k) => { F.paint = pp; F.paintKeys = k; });
+  } else if (L.kind === "character") {
+    const lk = L.look;
+    if (g.kind === "head") setPaint(lk.headPaint || { type: "solid", color: lk.headFill }, lk.headPaintKeys, (pp, k) => { lk.headPaint = pp; lk.headPaintKeys = k; });
+    else setPaint(lk.bodyPaint || { type: "solid", color: lk.bodyFill || "#ffffff" }, lk.bodyPaintKeys, (pp, k) => { lk.bodyPaint = pp; lk.bodyPaintKeys = k; });
+  }
 }

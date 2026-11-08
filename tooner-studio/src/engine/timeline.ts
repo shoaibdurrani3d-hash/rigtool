@@ -1,9 +1,10 @@
 // Evaluates a character's clips at time t: pose (with blends between clips),
 // mouth from talk animations, and distance travelled along its facing.
 import { SR, type Anim, type CharType, type Pose } from "../core/sr";
-import { easeU } from "./keys";
+import { easeU, evalKeys } from "./keys";
 import { frontWeight } from "./skeleton3d";
-import type { Animated, Clip } from "./types";
+import type { Animated, Clip, Ease, Key } from "./types";
+import { applyTracks, keyedPose, keyPoseAt, POSE_TRACKS } from "./tracks";
 
 export function clipAnim(c: Clip): Anim | null {
   if (c.kind !== "anim") return null;
@@ -67,7 +68,36 @@ export function sortedClips(layer: Animated): Clip[] {
   return layer.clips.slice().sort((a, b) => a.start - b.start);
 }
 
+// final pose: keyframe mode = the tracks; clip mode = clips (+ smart blends) + track offsets
 export function poseAt(layer: Animated, t: number): Pose {
+  if (layer.keyMode) return keyedPose(layer, t);
+  return applyTracks(clipPoseAt(layer, t), layer, t);
+}
+// does the layer animate at all (clips or tracks)?
+export const isPosed = (l: Animated) => l.clips.length > 0 || !!l.keyMode || Object.values(l.tracks || {}).some((k) => k.length);
+
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+// Smart transition: parts move with overlapping timing (legs lead, torso, then arms,
+// head last), and big level changes (standing <-> floor) pass through a kneel.
+export function smartBlend(a: Pose, b: Pose, u: number, style: Ease, strength: number, depth = 0): Pose {
+  const man = SR.CHAR_TYPES.man;
+  if (depth === 0) {
+    const ha = SR.solve(a, man).hip[1], hb = SR.solve(b, man).hip[1];
+    if (Math.abs(ha - hb) > (man.ul + man.ll) * 0.45) {
+      const mid = withFv(SR.norm(SR.POSES.highkneel || SR.POSES.fullkneel), frontWeight(a) * 0.5 + frontWeight(b) * 0.5);
+      return u < 0.5 ? smartBlend(a, mid, u * 2, style, strength, 1) : smartBlend(mid, b, u * 2 - 1, style, strength, 1);
+    }
+  }
+  const e = (x: number) => easeU(style, clamp01(x), strength);
+  const legs = blendPoses(a, b, e(u / 0.8)), torso = blendPoses(a, b, e(u)), arms = blendPoses(a, b, e((u - 0.1) / 0.9)), head = blendPoses(a, b, e((u - 0.2) / 0.8));
+  const r: Pose = { ...torso };
+  r.l = legs.l; r.f = legs.f; r.fe = legs.fe; r.lift = legs.lift;
+  r.a = arms.a; r.hg = arms.hg;
+  r.h = head.h; r.t = head.t; r.m = head.m; r.o = head.o; r.br = head.br; r.e = head.e;
+  return r;
+}
+
+export function clipPoseAt(layer: Animated, t: number): Pose {
   const clips = sortedClips(layer);
   let idx = -1;
   for (let i = 0; i < clips.length; i++) if (clips[i].start <= t + 1e-6) idx = i;
@@ -76,8 +106,9 @@ export function poseAt(layer: Animated, t: number): Pose {
   const p = poseInClip(c, t);
   if (idx > 0 && c.blend > 0 && t - c.start < c.blend) {
     const prev = poseInClip(clips[idx - 1], Math.min(t, clips[idx - 1].start + clips[idx - 1].dur));
-    const w = easeU(layer.transition.style, (t - c.start) / c.blend, layer.transition.strength);
-    return blendPoses(prev, p, w);
+    const u = (t - c.start) / c.blend;
+    if (layer.smart !== false) return smartBlend(prev, p, u, layer.transition.style, layer.transition.strength);
+    return blendPoses(prev, p, easeU(layer.transition.style, u, layer.transition.strength));
   }
   return p;
 }
@@ -113,4 +144,64 @@ export function clipNaturalDur(c: Pick<Clip, "kind" | "ref" | "data" | "speed">)
     if (an) return an.len / SR.FPS_BASE / (c.speed || 1);
   }
   return 1;
+}
+
+// "Convert to keyframes": samples the clips (with their blends and travel) into
+// keys on every track, so any part can be edited; the clips are removed.
+export function bakeLayer(layer: Animated, P: CharType, yawAt: (t: number) => number) {
+  if (layer.keyMode) return;
+  const times = new Set<number>();
+  const q = (t: number) => Math.round(t * 1000) / 1000;
+  for (const c of sortedClips(layer)) {
+    times.add(q(c.start)); times.add(q(c.start + Math.min(c.blend, c.dur))); times.add(q(c.start + c.dur));
+    if (c.blend > 0) times.add(q(c.start + c.blend / 2));
+    const an = clipAnim(c);
+    if (an) {
+      const fps = SR.FPS_BASE * c.speed;
+      for (let rep = 0; rep < 200; rep++) {
+        let done = false;
+        for (const [f] of an.keys) {
+          const tt = c.start + (rep * an.len + f) / fps;
+          if (tt > c.start + c.dur + 1e-6) { done = true; break; }
+          if (tt >= c.start) times.add(q(tt));
+        }
+        if (done || !an.loop) break;
+      }
+    }
+  }
+  const list = [...times].sort((a, b) => a - b);
+  if (!list.length) list.push(0);
+  const poses = list.map((t) => poseAt(layer, t));
+  // travel: bake the distance walked into the placement keys
+  const tr = list.map((t) => travelAt(layer, P, t) * layer.scale);
+  const anyTravel = tr.some((d) => Math.abs(d) > 1e-3);
+  if (anyTravel) {
+    const x0 = (k: { t: number; v: number }[] | undefined, t: number) => (k && k.length ? evalKeys(k, t, 0) : 0);
+    const xs = list.map((t, i) => ({ t, v: x0(layer.x, t) + Math.cos((yawAt(t) * Math.PI) / 180) * tr[i], ease: "linear" as Ease }));
+    const zs = list.map((t, i) => ({ t, v: x0(layer.z, t) - Math.sin((yawAt(t) * Math.PI) / 180) * tr[i], ease: "linear" as Ease }));
+    layer.x = xs; layer.z = zs; layer.anim = { ...(layer.anim || {}), x: true, z: true };
+  }
+  // pose tracks are replaced by the baked pose; scale / bulge tracks are kept
+  const keep: Record<string, Key<number>[]> = {}, keepAnim: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(layer.tracks || {})) if (!(POSE_TRACKS as readonly string[]).includes(k)) { keep[k] = v; if (layer.trackAnim?.[k] !== undefined) keepAnim[k] = layer.trackAnim[k]; }
+  layer.tracks = keep; layer.trackAnim = keepAnim;
+  list.forEach((t, i) => keyPoseAt(layer, t, poses[i], P, "linear"));
+  layer.clips = [];
+  layer.keyMode = true;
+}
+// keyframe mode: library items become keys at the playhead
+export function insertClipKeys(layer: Animated, kind: "anim" | "pose", ref: string, data: unknown, start: number, P: CharType): number {
+  const c = { id: "tmp", kind, ref, data, start, dur: 1, speed: 1, blend: 0, travel: false } as Clip;
+  const an = clipAnim(c);
+  if (!an) { const ps = clipPose(c); if (ps) keyPoseAt(layer, start, withFv(SR.norm(ps), frontWeight(ps)), P); return start + 0.5; }
+  const fps = SR.FPS_BASE;
+  const reps = an.loop ? 2 : 1;
+  let end = start;
+  for (let r = 0; r < reps; r++) for (const [f] of an.keys) {
+    if (r > 0 && f === 0) continue;
+    const t = start + (r * an.len + f) / fps;
+    keyPoseAt(layer, t, sampleAnim(an, f), P, "linear");
+    end = t;
+  }
+  return end;
 }

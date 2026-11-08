@@ -6,9 +6,9 @@ import { partStrokes, PARTS } from "../engine/charart";
 import { mergeShapes } from "../engine/shapes";
 import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stroke";
 import type { BoolOp } from "../vector/boolean";
-import { AppearanceEditor } from "./AppearanceEditor";
+import { AnimPaint, AppearanceEditor } from "./AppearanceEditor";
 import { useStore } from "./store";
-import { Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim } from "./controls";
+import { AnimModePanel, Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim } from "./controls";
 import RigPanel, { ShapeSetPicker } from "./RigPanel";
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { useState } from "react";
@@ -46,7 +46,9 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
         for (const k of PARTS) if (ps[k][0] && ps[k][0].paint.type === "solid" && ps[k][0].paint.color === l.look.lineColor) ps[k][0].paint = { type: "solid", color: v };
         l.look.parts = ps; l.look.lineColor = v;
       })} />
-      <Color label="Head fill" value={look.headFill} onChange={(v) => upd((l) => { l.look.headFill = v; })} />
+      <h5>Head fill</h5>
+      <AnimPaint paint={look.headPaint || { type: "solid", color: look.headFill }} keys={look.headPaintKeys} onChange={(pp, k) => upd((l) => { l.look.headPaint = pp; l.look.headPaintKeys = k; if (pp.type === "solid") l.look.headFill = pp.color; })} />
+      <div className="hint">Gradient tool (G): drag on the head or body to place the gradient.</div>
       <Num label="Rubber hose" value={look.hose} min={0} max={1} step={0.05} onChange={(v) => upd((l) => { l.look.hose = v; })} />
       <Num label="Head size" value={look.headScale} min={0.5} max={2} step={0.05} onChange={(v) => upd((l) => { l.look.headScale = v; })} />
       <Num label="Shoulder width" value={look.shoulderWidth} min={0} max={60} onChange={(v) => upd((l) => { l.look.shoulderWidth = v; })} />
@@ -54,6 +56,7 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
       <Check label="Face" value={look.face} onChange={(v) => upd((l) => { l.look.face = v; })} />
       <CharacterStrokes L={L} />
       <Check label="Auto blink" value={look.autoBlink} onChange={(v) => upd((l) => { l.look.autoBlink = v; })} />
+      <AnimModePanel L={L} />
       <h5>Transitions between clips</h5>
       <div className="prop"><span className="lbl">Style</span>
         <select value={L.transition.style} onChange={(e) => upd((l) => { l.transition.style = e.target.value as Ease; })}>{EASES.map((x) => <option key={x}>{x}</option>)}</select>
@@ -109,7 +112,7 @@ function CharacterStrokes({ L }: { L: CharacterLayer }) {
       <h5>Body, hands & feet</h5>
       <Num label="Body style" value={look.bodyStyle || 0} min={0} max={3} step={0.05} onChange={(v) => upd((l) => { l.look.bodyStyle = v; })} />
       <div className="hint">0 Stick · 1 Bean · 2 Box · 3 Muscular (in-between values morph)</div>
-      <Color label="Body fill" value={look.bodyFill || "#ffffff"} onChange={(v) => upd((l) => { l.look.bodyFill = v; })} />
+      <AnimPaint label="Body anim" paint={look.bodyPaint || { type: "solid", color: look.bodyFill || "#ffffff" }} keys={look.bodyPaintKeys} onChange={(pp, k) => upd((l) => { l.look.bodyPaint = pp; l.look.bodyPaintKeys = k; if (pp.type === "solid") l.look.bodyFill = pp.color; })} />
       <div className="prop"><span className="lbl">Hands</span><select value={look.handStyle || 0} onChange={(e) => upd((l) => { l.look.handStyle = Number(e.target.value); })}>{HAND_STYLES.map((h, i) => <option key={h} value={i}>{h}</option>)}</select></div>
       {(look.handStyle || 0) === 2 && <Color label="Glove colour" value={look.handFill || "#ffffff"} onChange={(v) => upd((l) => { l.look.handFill = v; })} />}
       <div className="prop"><span className="lbl">Feet</span><select value={look.footStyle || 0} onChange={(e) => upd((l) => { l.look.footStyle = Number(e.target.value); })}>{FOOT_STYLES.map((h, i) => <option key={h} value={i}>{h}</option>)}</select></div>

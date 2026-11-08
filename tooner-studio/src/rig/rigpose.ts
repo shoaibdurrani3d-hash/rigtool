@@ -113,14 +113,15 @@ export function rigSkeleton(r: RigLayer, pose: Pose, place: RigPlace, flat: bool
   for (const s of ["R", "L"] as const) {
     const o = s === "R" ? -1 : 1;
     const wr = pt["hand" + s], el = pt["elbow" + s];
-    src["shoulder" + s] = [pt.chest, o * M.sw, upAng];
-    src["elbow" + s] = [el, o * M.sw, upAng];
-    src["wrist" + s] = [wr, o * M.sw, upAng];
-    src["hand" + s] = [add(wr, norm(sub(wr, el)), M.hand), o * M.sw, upAng];
-    src["hip" + s] = [hip, o * M.hw, sol.b];
-    src["knee" + s] = [pt["knee" + s], o * M.hw, sol.b];
-    src["ankle" + s] = [pt["ankle" + s], o * M.hw, sol.b];
-    src["toe" + s] = [pt["toe" + s], o * M.hw, sol.b];
+    const SW = M.sw + (r.spacing?.arms || 0), HW = M.hw + (r.spacing?.legs || 0);
+    src["shoulder" + s] = [pt.chest, o * SW, upAng];
+    src["elbow" + s] = [el, o * SW, upAng];
+    src["wrist" + s] = [wr, o * SW, upAng];
+    src["hand" + s] = [add(wr, norm(sub(wr, el)), M.hand), o * SW, upAng];
+    src["hip" + s] = [hip, o * HW, sol.b];
+    src["knee" + s] = [pt["knee" + s], o * HW, sol.b];
+    src["ankle" + s] = [pt["ankle" + s], o * HW, sol.b];
+    src["toe" + s] = [pt["toe" + s], o * HW, sol.b];
   }
   const j: Record<string, V3> = {};
   for (const k of Object.keys(src)) {
@@ -271,7 +272,7 @@ export function mapPathFn(p: VPath, f: (x: number, y: number) => P2): VPath {
 export interface PosedPart { part: RigPart; aff: Aff; map?: (x: number, y: number) => P2; scale: number }
 export interface PosedRig { parts: PosedPart[]; J: Record<string, Projected> }
 
-export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat: boolean): PosedRig | null {
+export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat: boolean, scaleOf?: (bone: string) => number): PosedRig | null {
   const J: Record<string, Projected> = {};
   for (const k of Object.keys(sk.j)) { const p = cam.project(sk.j[k]); if (!p) return null; J[k] = p; }
   const A = r.joints;
@@ -311,7 +312,9 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
     } else {
       // rigid: a chain bone used rigidly follows its first segment
       const b = bd.chain ? bd.chain[1] : bd.b;
-      const aff = shift(boneAffine(art[bd.a], art[b], pj(bd.a), pj(b), k));
+      let aff = shift(boneAffine(art[bd.a], art[b], pj(bd.a), pj(b), k));
+      const sc2 = scaleOf ? scaleOf(bd.id) : 1;
+      if (Math.abs(sc2 - 1) > 1e-4) { const A0 = art[bd.a]; aff = affMul(aff, [sc2, 0, 0, sc2, A0[0] * (1 - sc2), A0[1] * (1 - sc2)]); }
       out.push({ part, aff, scale: affScale(aff) });
     }
   }

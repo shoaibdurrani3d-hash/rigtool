@@ -2,9 +2,10 @@
 import { SR } from "../core/sr";
 import type { Ease, Key } from "./types";
 
-const STYLE: Record<Ease, number> = { linear: 0, smooth: 1, snappy: 2, overshoot: 3, bouncy: 4, elastic: 5, anticipate: 6 };
+const STYLE: Record<Ease, number> = { linear: 0, smooth: 1, snappy: 2, overshoot: 3, bouncy: 4, elastic: 5, anticipate: 6, hold: 0 };
 
 export function easeU(ease: Ease | undefined, u: number, strength = 0.5, bounces = 2): number {
+  if (ease === "hold") return u >= 1 ? 1 : 0;      // instant: keep the value until the next key
   const st = STYLE[ease || "smooth"];
   if (!st) return u;
   return SR.ease(u, st, strength, bounces);

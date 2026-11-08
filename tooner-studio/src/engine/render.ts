@@ -3,12 +3,15 @@ import { SR } from "../core/sr";
 import { cameraStateAt, dot, makeProjector, type Projected, type Projector, type V3 } from "./camera";
 import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
-import { poseAt, travelAt } from "./timeline";
+import { isPosed, poseAt, travelAt } from "./timeline";
 import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLayer } from "./types";
 import { affApply, affMul, affScale, asView, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
 import { drawShapeDef, shapeFor } from "./handshapes";
+import { trackAt } from "./tracks";
+import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
+import type { StrokeStyle } from "../vector/stroke";
 import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from "./charart";
-import { drawAppearance } from "../vector/stroke";
+import { drawAppearance, paintStyle } from "../vector/stroke";
 import { ellipsePath, mapPath, type VPath } from "../vector/geom";
 
 export interface RenderOpts { selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null }
@@ -119,13 +122,18 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   const nearR = (J.elbowR.depth + J.kneeR.depth) <= (J.elbowL.depth + J.kneeL.depth);
   const hg = sk.hg || [0, 0];
   const handUnit = P.headR * 0.8 * unitScale, footUnit = P.foot * 1.7 * unitScale;
+  const withBulge = (list: StrokeStyle[], k: string) => {
+    const a = trackAt(layer, "bulge." + k, t);
+    const at = list.map((st) => itemAt(st, t));
+    return a > 0 ? at.map((st) => ({ ...st, widths: bulgeWidths(st.widths, 0.24, 0.12, a) })) : at;
+  };
   const arm = (s: "R" | "L") => () => {
-    drawPart(ctx, [limbVPath([J.chest, J["elbow" + s], J["hand" + s]], look.hose)], parts.arms, unitScale);
+    drawPart(ctx, [limbVPath([J.chest, J["elbow" + s], J["hand" + s]], look.hose)], withBulge(parts.arms, "arm" + s), unitScale);
     const fixed = look.handPose ? look.handPose[s === "R" ? 0 : 1] : -1;
     drawHand(ctx, look, J["elbow" + s], J["hand" + s], handUnit, fixed >= 0 ? fixed : s === "R" ? hg[0] : hg[1], s === "L", lw, handSet);
   };
   const leg = (s: "R" | "L") => () => {
-    drawPart(ctx, [limbVPath([J.hip, J["knee" + s], J["ankle" + s]], look.hose, footOn || (look.footStyle || 0) === 6 ? null : J["toe" + s])], parts.legs, unitScale);
+    drawPart(ctx, [limbVPath([J.hip, J["knee" + s], J["ankle" + s]], look.hose, footOn || (look.footStyle || 0) === 6 ? null : J["toe" + s])], withBulge(parts.legs, "leg" + s), unitScale);
     if (footOn) drawFoot(ctx, look, J["ankle" + s], J["toe" + s], footUnit, lw, footSet);
   };
   const body = () => {
@@ -133,18 +141,18 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     const tp = torsoPath(J.hip, J.chest, look.bodyStyle || 0);
     if (tp) {
       ctx.save();
-      drawAppearance(ctx, [tp], { items: [{ kind: "fill", on: true, paint: { type: "solid", color: look.bodyFill || "#ffffff" }, opacity: 1, rule: "nonzero" }, ...parts.body] }, { scale: unitScale });
+      drawAppearance(ctx, [tp], { items: [{ kind: "fill", on: true, paint: paintAt(look.bodyPaint || { type: "solid", color: look.bodyFill || "#ffffff" }, look.bodyPaintKeys, t), opacity: 1, rule: "nonzero" }, ...parts.body] }, { scale: unitScale });
       ctx.restore();
     }
   };
   const head = () => {
-    const H = J.headC, R = sk.headR * H.s;
+    const H = J.headC, R = sk.headR * H.s * trackAt(layer, "scale.HEAD", t);
     const ang = Math.atan2(H.y - J.neckTop.y, H.x - J.neckTop.x) + Math.PI / 2;
     ctx.save();
     ctx.translate(H.x, H.y); ctx.rotate(ang);
     const hp = ellipsePath(0, 0, R, R);
     ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
-    ctx.fillStyle = look.headFill; ctx.fill();
+    ctx.fillStyle = paintStyle(ctx, paintAt(look.headPaint || { type: "solid", color: look.headFill }, look.headPaintKeys, t), { x0: -R, y0: -R, x1: R, y1: R }); ctx.fill();
     drawPart(ctx, [hp], parts.head, unitScale);
     if (look.face) {
       const toCam: V3 = [-cam.forward[0], -cam.forward[1], -cam.forward[2]];
@@ -201,10 +209,10 @@ export function shapeScreenPaths(l: ShapeLayer, cam: Projector): { paths: VPath[
   }));
   return ok ? { paths, s: c.s * l.scale } : null;
 }
-function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector, hits?: CharHit[]) {
+function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector, t: number, hits?: CharHit[]) {
   const sp = shapeScreenPaths(l, cam);
   if (!sp) return;
-  drawAppearance(ctx, sp.paths, l.appearance, { scale: sp.s });
+  drawAppearance(ctx, sp.paths, appearanceAt(l.appearance, t), { scale: sp.s });
   if (hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: sp.s, depth: 0 }, joints: {}, ground: null, shape: sp.paths, kind: "shape" });
 }
 
@@ -227,10 +235,10 @@ export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projecto
     const c: V3 = [-cam.forward[0], 0, -cam.forward[2]];
     va = (Math.atan2(dot(sk.left, c), dot(sk.forward, c)) * 180) / Math.PI;
   }
-  return poseRig(asView(l, chooseView(l, va)), sk, cam, false);
+  return poseRig(asView(l, chooseView(l, va)), sk, cam, false, (b) => trackAt(l, "scale." + b, t));
 }
 function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[]) {
-  const rest = !l.clips.length || opts.rigEdit === l.id;
+  const rest = !isPosed(l) || opts.rigEdit === l.id;
   const pr = rigPosed(l, project, t, cam, rest);
   if (!pr) return;
   const M = rigMetrics(l);
@@ -254,10 +262,27 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
       if (sh) drawShapeDef(ctx, sh, A, [A.x + (B.x - A.x) * 1.4, A.y + (B.y - A.y) * 1.4], B.x < A.x);
       continue;
     }
+    // muscle bulge on upper arms / thighs (filled art swells around the bone, strokes get wider)
+    const bm = /^(ARM|LEG)_([RL])(_UPPER)?$/.exec(bone);
+    const bAmt = bm && !rest ? trackAt(l, "bulge." + (bm[1] === "ARM" ? "arm" : "leg") + bm[2], t) : 0;
+    let warp: ((x: number, y: number) => [number, number]) | null = null;
+    if (bAmt > 0) {
+      const J0 = l.joints[bm![1] === "ARM" ? "shoulder" + bm![2] : "hip" + bm![2]], J1 = l.joints[bm![1] === "ARM" ? "elbow" + bm![2] : "knee" + bm![2]];
+      const L0 = Math.hypot(J1[0] - J0[0], J1[1] - J0[1]) || 1, ux = (J1[0] - J0[0]) / L0, uy = (J1[1] - J0[1]) / L0;
+      warp = (x, y) => {
+        const px = x - J0[0], py = y - J0[1], a = px * ux + py * uy, b = -px * uy + py * ux, g = bulgeGain(a / L0, bAmt);
+        return [J0[0] + ux * a - uy * b * g, J0[1] + uy * a + ux * b * g];
+      };
+    }
+    const u0 = bm && !bm[3] ? 0.25 : 0.5;
     for (const it of pp.part.items) {
       if (it.kind === "vector") {
-        const paths = pp.map ? it.paths.map((p) => mapPathFn(subdivide(p, maxLen), pp.map!)) : it.paths.map((p) => mapPathFn(p, (x, y) => affApply(pp.aff, x, y)));
-        drawAppearance(ctx, paths, it.appearance, { scale: pp.scale });
+        const f = pp.map ? pp.map : (x: number, y: number) => affApply(pp.aff, x, y);
+        const g = warp ? (x: number, y: number) => { const q = warp!(x, y); return f(q[0], q[1]); } : f;
+        const paths = pp.map || warp ? it.paths.map((p) => mapPathFn(subdivide(p, maxLen), g)) : it.paths.map((p) => mapPathFn(p, g));
+        let ap = appearanceAt(it.appearance, t);
+        if (bAmt > 0) ap = { items: ap.items.map((a) => (a.kind === "stroke" ? { ...a, widths: bulgeWidths(a.widths, u0, 0.14, bAmt) } : a)) };
+        drawAppearance(ctx, paths, ap, { scale: pp.scale });
         if (hits) grow(paths);
       } else {
         const im = getImage(it.src);
@@ -298,7 +323,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: 
       items.push({ depth: c ? c.depth : 1e9, draw: () => drawImage(ctx, l, cam, base) });
     } else if (l.kind === "shape") {
       const c = cam.project([l.x, l.y, l.z]);
-      items.push({ depth: c ? c.depth - 0.001 : 1e9, draw: () => drawShape(ctx, l, cam, hits) });
+      items.push({ depth: c ? c.depth - 0.001 : 1e9, draw: () => drawShape(ctx, l, cam, t, hits) });
     } else if (l.kind === "rig") {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);

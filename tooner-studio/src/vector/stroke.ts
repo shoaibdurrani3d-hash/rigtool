@@ -3,11 +3,12 @@
 // corners), arrowheads, Width-tool points / profiles, calligraphic brush,
 // gradients within or along the stroke.
 import { bbox, flatten, tracePath, type Flat, type P2, type VPath } from "./geom";
+import type { PaintKey, WidthKey } from "./animate";
 
 export interface Stop { o: number; c: string }
 export type Paint =
   | { type: "solid"; color: string }
-  | { type: "linear" | "radial"; stops: Stop[]; angle: number };
+  | { type: "linear" | "radial"; stops: Stop[]; angle: number; p0?: [number, number]; p1?: [number, number] };   // p0/p1: gradient tool points (0..1 of the bounds)
 export interface WidthPt { u: number; l: number; r: number }        // arc-length fraction; multipliers per side
 export type ArrowType = "none" | "triangle" | "open" | "circle" | "square" | "bar";
 export interface ArrowHead { type: ArrowType; scale: number }
@@ -21,8 +22,10 @@ export interface StrokeStyle {
   widths: WidthPt[];                 // empty = uniform
   brush: Brush;
   gradientMode: "within" | "along";
+  widthKeys?: WidthKey[];            // animated width points
+  paintKeys?: PaintKey[];            // animated colour / gradient
 }
-export interface FillStyle { kind: "fill"; on: boolean; paint: Paint; opacity: number; rule: "nonzero" | "evenodd" }
+export interface FillStyle { kind: "fill"; on: boolean; paint: Paint; opacity: number; rule: "nonzero" | "evenodd"; paintKeys?: PaintKey[] }
 export type AppearanceItem = FillStyle | StrokeStyle;
 export interface Appearance { items: AppearanceItem[] }      // painted bottom -> top
 
@@ -78,7 +81,11 @@ export function paintStyle(ctx: CanvasRenderingContext2D, paint: Paint, box: { x
   const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
   const stops = paint.stops.slice().sort((a, b) => a.o - b.o);
   let g: CanvasGradient;
-  if (paint.type === "linear") {
+  const W = box.x1 - box.x0, H = box.y1 - box.y0;
+  if (paint.p0 && paint.p1) {
+    const x0 = box.x0 + paint.p0[0] * W, y0 = box.y0 + paint.p0[1] * H, x1 = box.x0 + paint.p1[0] * W, y1 = box.y0 + paint.p1[1] * H;
+    g = paint.type === "linear" ? ctx.createLinearGradient(x0, y0, x1, y1) : ctx.createRadialGradient(x0, y0, 0, x0, y0, Math.max(1, Math.hypot(x1 - x0, y1 - y0)));
+  } else if (paint.type === "linear") {
     const a = (paint.angle * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a);
     const half = Math.abs(dx) * (box.x1 - box.x0) / 2 + Math.abs(dy) * (box.y1 - box.y0) / 2 || 1;
     g = ctx.createLinearGradient(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half);

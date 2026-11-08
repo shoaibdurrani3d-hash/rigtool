@@ -117,3 +117,32 @@ label.check { display: flex; align-items: center; gap: 4px; color: var(--text); 
 .part-editor { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; margin: 6px 0; background: #1c1f24; }
 .views { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .view-chip { display: inline-flex; gap: 1px; }
+/* ---- Phase 4: posing */
+.partcard { position: absolute; z-index: 5; width: 290px; background: #1f2228f2; border: 1px solid var(--accent); border-radius: 8px; padding: 6px 8px; box-shadow: 0 6px 24px #0008; }
+.partcard .pc-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.partcard .pc-head b { flex: none; }
+.partcard .pc-mode { flex: 1; color: var(--dim); font-size: 11px; }
+.partcard .prop .lbl { width: 78px; }
+.tl-track.sub { height: 22px; background: #1b1d22; }
+.tl-head.sub { padding-left: 26px; font-size: 11.5px; color: var(--dim); gap: 3px; }
+.tl-head.sub .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.tl-head .twirl { padding: 0 4px; font-size: 11px; background: transparent; border: none; color: var(--dim); }
+.tl-head .twirl-sp { width: 16px; display: inline-block; }
+.kf.sub { top: 6px; width: 9px; height: 9px; background: #ffd34d; }
+.tl-box { position: absolute; border: 1px dashed var(--accent2); background: #3d9bff22; pointer-events: none; z-index: 4; }
+.tick.major { color: var(--text); border-left-color: #6a707b; }
+.tl-bar .zoom { display: flex; align-items: center; gap: 4px; }
+.tl-bar .zoom input { width: 110px; accent-color: var(--accent); }
+/* resizable panels */
+.library { width: var(--lib-w, 300px); flex: none; }
+.inspector { width: var(--insp-w, 320px); flex: none; }
+.timeline { height: var(--tl-h, 260px); flex: none; }
+.splitter { flex: none; background: var(--line); z-index: 6; }
+.splitter.v { width: 4px; cursor: col-resize; }
+.splitter.h { height: 4px; cursor: row-resize; }
+.splitter:hover { background: var(--accent); }
+.inspector { overflow-x: hidden; }
+.inspector .prop { min-width: 0; }
+.inspector .prop select { min-width: 0; max-width: 100%; flex: 1 1 auto; }
+.viewport.tool-gradient canvas { cursor: crosshair; }
+.watch.on, button.watch.on { background: transparent; border-color: transparent; color: var(--accent); font-weight: 700; }

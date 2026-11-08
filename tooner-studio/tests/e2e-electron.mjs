@@ -64,7 +64,7 @@ ok(await page.locator(".tl-track.cam .kf").count() >= 2, "camera swing keyframes
 await page.evaluate(() => {});
 // scrub to 1.5s to see the swing
 const ruler = await page.locator(".tl-ruler").boundingBox();
-await page.mouse.click(ruler.x + 170 + 1.5 * 90, ruler.y + 10);
+await page.mouse.click(ruler.x + 190 + 1.5 * 90, ruler.y + 10);
 await page.waitForTimeout(200);
 await page.screenshot({ path: path.join(out, "03-camera-swing.png") });
 

@@ -2,6 +2,18 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 4: animation tools
+
+- **Pose any part:** click a selected character's body part (premade or custom rig) to highlight it. Drag it to rotate (FK); drag a hand or foot to reach (IK, the elbow or knee follows); drag the hips to move them. **📌 Pin** keeps hands or feet in place, so dragging the hips down with pinned feet makes a crouch.
+- **Part card:** a floating card next to the part shows rotation, hips position, head turn, scale, muscle bulge and hand pose, each with ⏱ stopwatch and ◆ key.
+- **Adjust or convert:** part changes are added on top of library clips, so the clip stays intact. **Convert to keyframes** turns the clips into keys on every body part (like After Effects); library items then insert keys at the playhead.
+- **Smart transitions:** big level changes (stand to floor) pass through a kneel, and parts move with overlapping timing (legs, then torso, arms, head), so poses no longer "fall".
+- **Timeline:** frame ruler (or seconds), Ctrl+wheel or slider zoom. ▸ twirls open each character's part tracks, each row with ⏱ and ◆. Click, Shift+click or drag a box to select keys; drag to retime; Ctrl+C/V copy and paste at the playhead; Delete removes. Eases: Smooth, Linear, Snappy, Overshoot, Bounce, Elastic, Anticipate, **Hold (instant)**.
+- **◆ next to every stopwatch:** adds a key at the playhead with the current value, even when the stopwatch is off. Use it to hold a value before the next move.
+- **Resizable panels:** drag the edges of the library, inspector and timeline; the sizes are remembered.
+- **Rigs:** arm and leg spacing sliders. **Muscle bulge** (keyable) swells upper arms and thighs, for both strokes and filled art. **Width anim** keyframes width points on any stroke.
+- **Gradients:** **Gradient tool (G):** drag on a shape, a rig part (in Edit pivots) or a character's head or body; Alt makes it radial. Head and body fills support gradients, and every fill has a colour stopwatch, so a face can animate from solid to a blush gradient.
+
 ## Phase 3.5: views, keyframes, editing
 
 - **Character views:** a rig can have one drawing, or 3 to 5 (Front, ¾ Front, Side, ¾ Back, Back). The right drawing is picked automatically from the facing and camera angle; mirrored angles reuse the opposite view. Add views with **+ View from SVG/PSD** (same layer names), or **Generate ¾ Front / Back / ¾ Back** from the front view and refine them. **Auto depth** (2.5D) gives eyes, nose, hair and other features a depth, so they slide as the head turns in 3D. Use *3D turn* to see ¾ and back views; *Flat 2D* uses Front and Side.

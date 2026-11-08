@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { demoProject, useStore } from "./store";
 import Toolbar from "./Toolbar";
 import Library from "./Library";
@@ -47,6 +47,8 @@ export default function App() {
       if (e.code === "Space") { e.preventDefault(); s.setPlaying(!s.playing); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) s.redo(); else s.undo(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); s.redo(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && s.selKeys.length) { e.preventDefault(); s.copySel(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") { e.preventDefault(); s.pasteKeys(); }
       else if (e.key === "Delete" || e.key === "Backspace") {
         const L = shapeOf(s.project, s.selection);
         if (s.tool === "direct" && s.rigEdit && s.rigPart && s.nodeSel.length) {
@@ -65,22 +67,43 @@ export default function App() {
       else if (e.key === "ArrowRight") { s.setTime(s.time + (e.shiftKey ? 10 * fd : fd)); }
       else if (e.key === "ArrowLeft") { s.setTime(s.time - (e.shiftKey ? 10 * fd : fd)); }
       else if (e.key === "Home") { s.setTime(0); }
-      else if (e.key === "Escape") { if (s.cameraMode) s.setCameraMode(false); else s.select(null); }
+      else if (e.key === "Escape") { if (s.cameraMode) s.setCameraMode(false); else if (s.selPart) s.setSelPart(null); else if (s.selKeys.length) s.selectKey(null); else s.select(null); }
       else if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey) { s.setCameraMode(!s.cameraMode); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // resizable panels (sizes remembered)
+  const [sizes, setSizes] = useState<{ lib: number; insp: number; tl: number }>(() => {
+    try { return { lib: 300, insp: 320, tl: 260, ...JSON.parse(localStorage.getItem("tooner.panels") || "{}") }; } catch { return { lib: 300, insp: 320, tl: 260 }; }
+  });
+  useEffect(() => { try { localStorage.setItem("tooner.panels", JSON.stringify(sizes)); } catch { /* private mode */ } }, [sizes]);
+  function splitter(kind: "lib" | "insp" | "tl") {
+    return (e: React.MouseEvent) => {
+      e.preventDefault();
+      const x0 = e.clientX, y0 = e.clientY, s0 = { ...sizes };
+      const mv = (ev: MouseEvent) => {
+        if (kind === "lib") setSizes({ ...s0, lib: Math.max(180, Math.min(600, s0.lib + ev.clientX - x0)) });
+        if (kind === "insp") setSizes({ ...s0, insp: Math.max(240, Math.min(760, s0.insp - (ev.clientX - x0))) });
+        if (kind === "tl") setSizes({ ...s0, tl: Math.max(120, Math.min(window.innerHeight - 260, s0.tl - (ev.clientY - y0))) });
+      };
+      const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); };
+      window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
+    };
+  }
   return (
-    <div className="app">
+    <div className="app" style={{ "--lib-w": sizes.lib + "px", "--insp-w": sizes.insp + "px", "--tl-h": sizes.tl + "px" } as React.CSSProperties}>
       <Toolbar />
       <div className="main">
         <Library />
+        <div className="splitter v" onMouseDown={splitter("lib")} title="Drag to resize" />
         <ToolStrip />
         <Viewport />
+        <div className="splitter v" onMouseDown={splitter("insp")} title="Drag to resize" />
         <Inspector />
       </div>
+      <div className="splitter h" onMouseDown={splitter("tl")} title="Drag to resize" />
       <Timeline />
     </div>
   );

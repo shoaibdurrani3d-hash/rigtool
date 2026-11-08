@@ -1,5 +1,7 @@
 // Illustrator-style Appearance panel: a stack of fills and strokes.
 import { newFill, newStroke, PROFILES, type AppearanceItem, type ArrowType, type FillStyle, type Paint, type StrokeStyle } from "../vector/stroke";
+import { paintAt, widthsAt, type PaintKey } from "../vector/animate";
+import { useStore } from "./store";
 
 type Upd<T> = (fn: (x: T) => void) => void;
 
@@ -68,6 +70,7 @@ export function StrokeEditor({ st, upd }: { st: StrokeStyle; upd: Upd<StrokeStyl
         </select>
         <button className="mini" title="Flip profile" onClick={() => upd((x) => { x.widths = x.widths.map((w) => ({ u: 1 - w.u, l: w.r, r: w.l })); })}>⇄</button>
       </Row>
+      <WidthAnim st={st} upd={upd} />
       {st.widths.length > 0 && (
         <div className="widthpts">
           {st.widths.slice().sort((a, b) => a.u - b.u).map((w, i) => (
@@ -107,10 +110,28 @@ export function StrokeEditor({ st, upd }: { st: StrokeStyle; upd: Upd<StrokeStyl
   );
 }
 
+// a paint with keyframes: shows / edits the paint at the playhead
+export function AnimPaint({ paint, keys, onChange, label = "Colour anim" }: { paint: Paint; keys?: PaintKey[]; onChange: (p: Paint, keys: PaintKey[] | undefined) => void; label?: string }) {
+  const t = useStore((s) => s.time);
+  const on = !!keys?.length;
+  const cur = paintAt(paint, keys, t);
+  const at = keys?.find((k) => Math.abs(k.t - t) < 1e-3);
+  const upsert = (p: Paint) => [...(keys || []).filter((k) => Math.abs(k.t - t) > 1e-3), { t, paint: p, ease: "smooth" as const }].sort((a, b) => a.t - b.t);
+  return (
+    <>
+      <PaintEditor paint={cur} onChange={(p) => onChange(on ? paint : p, on ? upsert(p) : keys)} />
+      <Row label={label}>
+        <button className={"watch" + (on ? " on" : "")} title={on ? "Stop animating the colour (keeps the current one)" : "Animate the colour / gradient (e.g. solid skin to a blush gradient)"} onClick={() => onChange(cur, on ? undefined : [{ t, paint: cur, ease: "smooth" }])}>⏱</button>
+        <button className={"key" + (at ? " on" : "")} title={at ? "Remove the colour key at the playhead" : "Key the current colour at the playhead"} onClick={() => { if (at) { const rest = (keys || []).filter((k) => k !== at); onChange(rest.length ? paint : cur, rest.length ? rest : undefined); } else onChange(paint, upsert(cur)); }}>◆</button>
+        <span className="hint">{on ? keys!.length + " colour keys" : "off"}</span>
+      </Row>
+    </>
+  );
+}
 export function FillEditor({ fl, upd }: { fl: FillStyle; upd: Upd<FillStyle> }) {
   return (
     <div className="item-editor">
-      <PaintEditor paint={fl.paint} onChange={(p) => upd((x) => { x.paint = p; })} />
+      <AnimPaint paint={fl.paint} keys={fl.paintKeys} onChange={(p, k) => upd((x) => { x.paint = p; x.paintKeys = k; })} />
       <Row label="Opacity"><NumIn value={fl.opacity} min={0} max={1} step={0.01} onChange={(v) => upd((x) => { x.opacity = v; })} /></Row>
       <Row label="Rule"><Seg value={fl.rule} options={[["nonzero", "Non-zero"], ["evenodd", "Even-odd"]]} onChange={(v) => upd((x) => { x.rule = v; })} /></Row>
     </div>
@@ -148,8 +169,36 @@ export function AppearanceEditor({ items, onChange, active, setActive, allowFill
         <button onClick={() => { onChange([...items, newStroke("#141414", 6)]); setActive(items.length); }}>+ Stroke</button>
         {allowFill && <button onClick={() => { onChange([newFill("#ffffff"), ...items]); setActive(0); }}>+ Fill</button>}
       </div>
-      {items[cur] && items[cur].kind === "stroke" && <StrokeEditor st={items[cur] as StrokeStyle} upd={(fn) => upd(cur, fn as (x: AppearanceItem) => void)} />}
+      {items[cur] && items[cur].kind === "stroke" && <StrokeEditor st={items[cur] as StrokeStyle} upd={(fn) => upd(cur, (x) => {
+        // animated width points: edits go to the key at the playhead
+        const st = x as StrokeStyle, anim = !!st.widthKeys?.length, now = useStore.getState().time;
+        if (anim) st.widths = widthsAt(st, now);
+        const before = JSON.stringify(st.widths);
+        (fn as (x: AppearanceItem) => void)(st);
+        if (anim && st.widthKeys?.length && JSON.stringify(st.widths) !== before) st.widthKeys = [...st.widthKeys.filter((k) => Math.abs(k.t - now) > 1e-3), { t: now, widths: st.widths.map((w) => ({ ...w })) }].sort((a, b) => a.t - b.t);
+      })} />}
       {items[cur] && items[cur].kind === "fill" && <FillEditor fl={items[cur] as FillStyle} upd={(fn) => upd(cur, fn as (x: AppearanceItem) => void)} />}
     </div>
+  );
+}
+
+// width points over time (stopwatch + key at playhead), e.g. a bicep pump
+function WidthAnim({ st, upd }: { st: StrokeStyle; upd: Upd<StrokeStyle> }) {
+  const t = useStore((s) => s.time);
+  const keys = st.widthKeys || [];
+  const on = keys.length > 0;
+  const at = keys.find((k) => Math.abs(k.t - t) < 1e-3);
+  return (
+    <Row label="Width anim">
+      <button className={"watch" + (on ? " on" : "")} title={on ? "Stop animating the width points (keeps the current shape)" : "Animate the width points: edit them at different times (Width tool or profiles)"}
+        onClick={() => upd((x) => { if (x.widthKeys?.length) { x.widths = widthsAt(x, t); x.widthKeys = undefined; } else x.widthKeys = [{ t, widths: x.widths.map((w) => ({ ...w })) }]; })}>⏱</button>
+      <button className={"key" + (at ? " on" : "")} title={at ? "Remove the width key at the playhead" : "Key the current width points at the playhead"}
+        onClick={() => upd((x) => {
+          const cur = widthsAt(x, t);
+          if (at) { x.widthKeys = (x.widthKeys || []).filter((k) => Math.abs(k.t - t) > 1e-3); if (!x.widthKeys.length) { x.widthKeys = undefined; x.widths = cur; } }
+          else { x.widthKeys = [...(x.widthKeys || []).filter((k) => Math.abs(k.t - t) > 1e-3), { t, widths: cur.map((w) => ({ ...w })) }].sort((a, b) => a.t - b.t); }
+        })}>◆</button>
+      <span className="hint">{on ? keys.length + " width keys · edit at the playhead" : "off"}</span>
+    </Row>
   );
 }

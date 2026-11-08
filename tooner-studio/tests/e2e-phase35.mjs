@@ -43,7 +43,7 @@ async function save(name) {
   return JSON.parse(fs.readFileSync(path.join(out, name + ".tooner"), "utf8"));
 }
 const ruler = async () => page.locator(".tl-ruler").boundingBox();
-async function scrub(t) { const r = await ruler(); await page.mouse.click(r.x + 170 + t * 90, r.y + 10); await page.waitForTimeout(80); }
+async function scrub(t) { const r = await ruler(); await page.mouse.click(r.x + 190 + t * 90, r.y + 10); await page.waitForTimeout(80); }
 const canvasShot = async () => (await page.locator(".viewport canvas").screenshot()).toString("base64");
 const prop = (label) => page.locator(".inspector .prop", { hasText: label });
 
