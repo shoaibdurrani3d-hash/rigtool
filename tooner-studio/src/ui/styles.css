@@ -205,3 +205,6 @@ label.check { display: flex; align-items: center; gap: 4px; color: var(--text); 
 .pad button { width: 24px; height: 22px; padding: 0; font-size: 11px; }
 .padrow { display: flex; align-items: center; }
 details summary { cursor: pointer; color: var(--dim); font-size: 11.5px; margin: 4px 0; }
+/* face expression blocks (top half of the face row; emotion marks below) */
+.clip.expr { top: 2px; height: 12px; background: #2f7d6d; border-color: #4fc2a8; font-size: 9.5px; }
+.clip.expr span, .clip.emo span { padding: 0 4px; white-space: nowrap; }

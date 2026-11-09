@@ -6,12 +6,12 @@ import { ACTIONS, ADEF, ANGLES, IDLE, RECIPES, STYLE_NAMES } from "../face/packd
 import { EMO_PRESETS, KAO_LABEL, MARKS, MARK_STYLES } from "../face/marks";
 import { COLOR_EVENTS } from "../face/colors";
 import { applyCues, autoCues, parseRhubarb, textCues, LETTER_SHAPE } from "../face/lipsync";
-import { addExtra, applyEmotion, applyFaceClip, applyRecipe, blink, captureClip, linkedColor, setFeature, type AnimStyle } from "../face/ops";
+import { removeExpr, addExtra, applyEmotion, applyFaceClip, applyRecipe, blink, captureClip, linkedColor, setFeature, type AnimStyle } from "../face/ops";
 import { slotState, tv } from "../face/face";
 import { AnimPaint } from "./AppearanceEditor";
 import { TrackNum } from "./PartCard";
 import { Check, Num } from "./controls";
-import { useStore } from "./store";
+import { usePanelStore } from "./store";
 import { download, pickFile } from "./bridge";
 
 const TABS = ["Expressions", "Features", "Adjust", "Turn", "Idle", "Emotions", "Colours", "Lip sync", "Clips"] as const;
@@ -19,7 +19,7 @@ const pretty = (n: string) => (KAO_LABEL[n] || n).replace(/_/g, " ");
 const loadPoses = (): Record<string, unknown>[] => { try { return JSON.parse(localStorage.getItem("tooner.facePoses") || "[]"); } catch { return []; } };
 
 export default function FacePanel({ F }: { F: FaceLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [tab, setTab] = useState<(typeof TABS)[number]>(() => { try { return (localStorage.getItem("tooner.faceTab") as never) || "Expressions"; } catch { return "Expressions"; } });
   const [A, setA] = useState<AnimStyle>({ style: 0, dur: 5, amt: 18, cyc: 1 });
   const [link, setLink] = useState(true);
@@ -84,7 +84,7 @@ function AnimRow({ A, setA }: { A: AnimStyle; setA: (a: AnimStyle) => void }) {
 }
 
 function Expressions({ F, A, link, setLink }: { F: FaceLayer; A: AnimStyle; link: boolean; setLink: (b: boolean) => void }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [delays, setDelays] = useState({ e: 0, b: 0, m: 0 });
   const [custom, setCustom] = useState(loadPoses);
   const fps = s.project.fps;
@@ -104,6 +104,12 @@ function Expressions({ F, A, link, setLink }: { F: FaceLayer; A: AnimStyle; link
         mouth <input type="number" className="num tiny" value={delays.m} onChange={(e) => setDelays({ ...delays, m: Number(e.target.value) })} />
       </div>
       <div className="grid-btns">{(RECIPES as Record<string, unknown>[]).map((r) => <button key={String(r.n)} onClick={() => apply(r)}>{String(r.n)}</button>)}</div>
+      <h5>On this face ({(F.exprs || []).length})</h5>
+      {(F.exprs || []).length > 0 ? <div className="facelist">{(F.exprs || []).slice().sort((a, b) => a.t - b.t).map((x) => (
+        <div key={x.id} onClick={() => s.setTime(x.t)} title="Click to jump there">
+          <span>{x.name} · f {Math.round(x.t * fps)}</span>
+          <button className="mini" title="Remove this expression (its keys, marks and colours)" onClick={(e) => { e.stopPropagation(); s.updateLayer(F.id, (l) => removeExpr(l as FaceLayer, x.id)); }}>×</button>
+        </div>))}</div> : <div className="hint">Applied expressions show here and as green blocks on the face's timeline row (select one and press Delete to remove it).</div>}
       <h5>My poses</h5>
       <div className="grid-btns">
         {custom.map((r, i) => <button key={i} onClick={() => apply(r)} onContextMenu={(e) => { e.preventDefault(); const next = custom.filter((_, j) => j !== i); setCustom(next); try { localStorage.setItem("tooner.facePoses", JSON.stringify(next)); } catch { /* ignore */ } }} title="Right-click to delete">{String(r.n)}</button>)}
@@ -114,7 +120,7 @@ function Expressions({ F, A, link, setLink }: { F: FaceLayer; A: AnimStyle; link
 }
 
 function Features({ F, A }: { F: FaceLayer; A: AnimStyle }) {
-  const s = useStore();
+  const s = usePanelStore();
   const L = faceLib();
   const [linkE, setLinkE] = useState(true), [linkB, setLinkB] = useState(true);
   const set = (slots: FaceSlot[], v: string) => s.updateLayer(F.id, (l) => setFeature(l as FaceLayer, slots, v, s.time, A));
@@ -143,7 +149,7 @@ function Features({ F, A }: { F: FaceLayer; A: AnimStyle }) {
 }
 
 function Adjust({ F }: { F: FaceLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const T = (k: string, label: string, min: number, max: number, step = 1) => <TrackNum L={F as never} k={k} label={label} min={min} max={max} step={step} />;
   const pad = (kx: string, ky: string, d: number) => (
     <div className="pad">{[[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].map(([x, y], i) => (
@@ -163,7 +169,7 @@ function Adjust({ F }: { F: FaceLayer }) {
 }
 
 function Turn({ F, A }: { F: FaceLayer; A: AnimStyle }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [to, setTo] = useState(30);
   const T = (k: string, label: string, min: number, max: number, step = 1) => <TrackNum L={F as never} k={k} label={label} min={min} max={max} step={step} />;
   function animateTo() {
@@ -193,7 +199,7 @@ function Turn({ F, A }: { F: FaceLayer; A: AnimStyle }) {
 }
 
 function IdleAdd({ F }: { F: FaceLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [name, setName] = useState((IDLE as { n: string }[])[0].n);
   const [dur, setDur] = useState(5), [speed, setSpeed] = useState(1), [amount, setAmount] = useState(1);
   return (
@@ -209,7 +215,7 @@ function IdleAdd({ F }: { F: FaceLayer }) {
 }
 
 function Emotions({ F, A }: { F: FaceLayer; A: AnimStyle }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [cat, setCat] = useState<"Anime" | "Comic" | "Kawaii" | "Western">("Anime");
   const [style, setStyle] = useState<"line" | "flat" | "sticker">("sticker");
   const [mix, setMix] = useState(false), [col, setCol] = useState(true), [hold, setHold] = useState(2.5);
@@ -255,7 +261,7 @@ function Emotions({ F, A }: { F: FaceLayer; A: AnimStyle }) {
 }
 
 function Colours({ F }: { F: FaceLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [dur, setDur] = useState(0.8), [hold, setHold] = useState(1.5), [amount, setAmount] = useState(1);
   const t = s.time;
   const skin = faceLib().chars[F.char]?.slots.head?.parts.find((q) => q.fill)?.fill || "#f4eddd";
@@ -281,7 +287,7 @@ function Colours({ F }: { F: FaceLayer }) {
 }
 
 function LipSync({ F }: { F: FaceLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [minF, setMinF] = useState(2);
   const [text, setText] = useState(""), [tdur, setTdur] = useState(2);
   const audios = s.project.layers.filter((l) => l.kind === "audio");
@@ -326,7 +332,7 @@ function LipSync({ F }: { F: FaceLayer }) {
 }
 
 function Clips({ F }: { F: FaceLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [name, setName] = useState("My face clip");
   const clips = s.project.faceClips || [];
   const wa = s.project.workArea;

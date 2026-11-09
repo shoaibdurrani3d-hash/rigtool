@@ -1,7 +1,8 @@
 // Shared inspector controls.
+import { fastClone } from "../engine/clone";
 import { SR } from "../core/sr";
 import type { Animated, Ease } from "../engine/types";
-import { isAnimProp, keyLists, useStore } from "./store";
+import { isAnimProp, keyLists, usePanelStore, useStore } from "./store";
 import { trackLabel } from "../engine/tracks";
 
 // stopwatch (animate on/off) + key-at-playhead toggle, like After Effects
@@ -28,7 +29,7 @@ export const EASES: Ease[] = ["smooth", "linear", "snappy", "overshoot", "bouncy
 
 // the selected clip of a character or rig
 export function ClipPanel({ L }: { L: Animated }) {
-  const s = useStore();
+  const s = usePanelStore();
   const clip = L.clips.find((c) => c.id === s.selectedClip);
   if (!clip) return null;
   return (
@@ -54,7 +55,7 @@ export function placeAnim(L: Animated, k: "x" | "z" | "yaw"): KeyCtl {
 }
 // the selected keyframes (timeline diamonds): ease + delete
 export function KeyPanel() {
-  const s = useStore();
+  const s = usePanelStore();
   const refs = s.selKeys;
   if (!refs.length) return null;
   const k = refs[0];
@@ -70,7 +71,7 @@ export function KeyPanel() {
             <input type="number" className="num" step={0.5} value={Math.round(key.v * 100) / 100} onChange={(e) => { const v = Number(e.target.value); if (!isNaN(v)) s.setKeyValue(k, v); }} title="Exact value" />
           </div>
           <div className="prop"><span className="lbl">Frame</span>
-            <input type="number" className="num" step={1} value={Math.round(k.t * fps)} onChange={(e) => { const f = Number(e.target.value); if (!isNaN(f) && f >= 0) { const st = useStore.getState(), base = st.project; st.moveSel(f / fps - k.t, base, st.selKeys); const fin = useStore.getState().project; useStore.setState({ project: base }); useStore.getState().commit((q) => { Object.assign(q, structuredClone(fin)); }); useStore.setState({ time: f / fps }); } }} title="Move to this frame" />
+            <input type="number" className="num" step={1} value={Math.round(k.t * fps)} onChange={(e) => { const f = Number(e.target.value); if (!isNaN(f) && f >= 0) { const st = useStore.getState(), base = st.project; st.moveSel(f / fps - k.t, base, st.selKeys); const fin = useStore.getState().project; useStore.setState({ project: base }); useStore.getState().commit((q) => { Object.assign(q, fastClone(fin)); }); useStore.setState({ time: f / fps }); } }} title="Move to this frame" />
           </div>
         </>
       )}
@@ -91,7 +92,7 @@ export const EASE_ICON: Record<string, string> = { smooth: "◆", linear: "◇",
 export const EASE_LABEL: Record<string, string> = { smooth: "Smooth", linear: "Linear", snappy: "Snappy", overshoot: "Overshoot", bouncy: "Bounce", elastic: "Elastic", anticipate: "Anticipate", hold: "Hold (instant)" };
 // clips vs keyframes, smart transitions
 export function AnimModePanel({ L }: { L: Animated }) {
-  const s = useStore();
+  const s = usePanelStore();
   const upd = (fn: (l: Animated) => void) => s.updateLayer(L.id, (l) => fn(l as Animated));
   const nTracks = Object.keys(L.tracks || {}).filter((k) => (L.tracks![k] || []).length).length;
   return (

@@ -50,6 +50,7 @@ export function stopAudio() {
 // start every audio layer from timeline time t
 export async function playAudio(p: Project, t: number) {
   stopAudio();
+  if (!layers(p).length) return;              // no sound in the scene: don't start the audio engine
   const c = ac();
   if (!c) return;
   const when = c.currentTime + 0.03;
@@ -71,6 +72,7 @@ export async function scrubAudio(p: Project, t: number) {
   const now = performance.now();
   if (now - lastScrub < 70) return;
   lastScrub = now;
+  if (!layers(p).length) return;
   const c = ac();
   if (!c) return;
   for (const l of layers(p)) {

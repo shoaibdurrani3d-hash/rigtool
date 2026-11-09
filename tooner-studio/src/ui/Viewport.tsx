@@ -1,3 +1,4 @@
+import { fastClone } from "../engine/clone";
 import { useEffect, useRef, useState } from "react";
 import { cameraStateAt, makeProjector } from "../engine/camera";
 import { evalKeys } from "../engine/keys";
@@ -19,6 +20,8 @@ import { newFill, type FillStyle, type Paint } from "../vector/stroke";
 import { torsoPath } from "../engine/charart";
 import type { VecItem } from "../rig/svg";
 import { useStore } from "./store";
+import { activeAttach, propFrame } from "../engine/props";
+import { onFaceLoaded } from "../face/loader";
 import {
   activeStrokeIndex, addNodeAt, appendPenNode, drawOverlay, hitShape, makeShapeLayer, moveNodes, pickNode, pickSegment,
   planePoint, screenPaths, setHandle, shapeFromDrag, shapeOf, SHAPE_TOOLS, toggleSmooth, widthHit, type NodeHit
@@ -111,7 +114,7 @@ export default function Viewport() {
   // redraw
   useEffect(() => {
     const c = cv.current!, dpr = window.devicePixelRatio || 1;
-    c.width = size.w * dpr; c.height = size.h * dpr;
+    if (c.width !== Math.round(size.w * dpr) || c.height !== Math.round(size.h * dpr)) { c.width = Math.round(size.w * dpr); c.height = Math.round(size.h * dpr); }   // resizing reallocates: only when needed
     const ctx = c.getContext("2d")!;
     const v = view.current;
     v.fit = Math.min((size.w - 40) / project.width, (size.h - 40) / project.height);
@@ -122,9 +125,7 @@ export default function Viewport() {
     ctx.fillStyle = "#1b1d22"; ctx.fillRect(0, 0, size.w, size.h);
     ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * v.ox, dpr * v.oy);
     if (!project.background) {
-      ctx.fillStyle = "#ccc"; ctx.fillRect(0, 0, project.width, project.height);
-      ctx.fillStyle = "#eee";
-      for (let y = 0; y < project.height; y += 40) for (let x = (y / 40) % 2 ? 40 : 0; x < project.width; x += 80) ctx.fillRect(x, y, 40, 40);
+      ctx.fillStyle = checker(ctx); ctx.fillRect(0, 0, project.width, project.height);
     }
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
@@ -159,6 +160,7 @@ export default function Viewport() {
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
   }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick]);
 
+  useEffect(() => onFaceLoaded(() => force((n) => n + 1)), []);
   useEffect(() => {
     const pending = project.layers.filter((l) => l.kind === "image" && !getImage(l.src));
     if (pending.length) { const id = setTimeout(() => force((n) => n + 1), 150); return () => clearTimeout(id); }
@@ -187,7 +189,7 @@ export default function Viewport() {
   function begin(d: Drag) { drag.current = d; dragBase.current = useStore.getState().project; }
   function live(fn: (p: Project) => void, fromBase = false) {
     const src = fromBase && dragBase.current ? dragBase.current : useStore.getState().project;
-    const temp = structuredClone(src);
+    const temp = fastClone(src);
     fn(temp);
     useStore.setState({ project: temp });
   }
@@ -231,7 +233,7 @@ export default function Viewport() {
     const final = useStore.getState().project;
     if (final === base) return;
     useStore.setState({ project: base });
-    useStore.getState().commit((p) => { Object.assign(p, structuredClone(final)); });
+    useStore.getState().commit((p) => { Object.assign(p, fastClone(final)); });
   }
   const findShape = (p: Project, id?: string) => p.layers.find((l) => l.id === id) as ShapeLayer | undefined;
 
@@ -442,7 +444,10 @@ export default function Viewport() {
     if (layer.kind === "character" || layer.kind === "rig") {
       begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(layer.x, t, 0), cy: evalKeys(layer.z, t, 0), id: layer.id });
     } else if (layer.kind === "prop") {
-      begin({ mode: "propmove", x: e.clientX, y: e.clientY, cx: trackAt(layer, "x", t), cy: trackAt(layer, "y", t), id: layer.id });
+      const att = activeAttach(layer, t);
+      const host = att && project.layers.find((l) => l.id === att.layer);
+      const attached = !!(att && host);
+      begin({ mode: attached ? "propbone" : "propmove", x: e.clientX, y: e.clientY, cx: trackAt(layer, attached ? "ox" : "x", t), cy: trackAt(layer, attached ? "oy" : "y", t), id: layer.id });
     } else if (layer.kind === "shape") {
       const w = planePoint(P, t, p.x, p.y, layer.z);
       if (w) begin({ mode: "shapemove", x: e.clientX, y: e.clientY, cx: layer.x, cy: layer.y, id: layer.id, w0: w, z: layer.z });
@@ -482,6 +487,24 @@ export default function Viewport() {
     if (d.mode === "pan") { v.panX = d.cx + dx; v.panY = d.cy + dy; force((n) => n + 1); return; }
     if (d.mode === "orbit" && d.cam) { liveCamera({ yaw: d.cam.yaw - dx * 0.3, pitch: Math.max(-80, Math.min(80, d.cam.pitch + dy * 0.3)) }); return; }
     if (d.mode === "campan" && d.cam) { liveCamera({ tx: d.cam.tx - dx / k, ty: d.cam.ty - dy / k }); return; }
+    if (d.mode === "propbone" && d.id) {
+      // attached: turn the screen move into an offset along the bone's own axes
+      const base = dragBase.current!, L = base.layers.find((l) => l.id === d.id);
+      if (L && L.kind === "prop") {
+        const cam = makeProjector(cameraStateAt(base.camera, t), base.width, base.height);
+        const g = propFrame(base, L, t, cam), T = fastClone(L);
+        setTrack(T, "ox", t, d.cx + 1); const gx = propFrame(base, T, t, cam);
+        setTrack(T, "ox", t, d.cx); setTrack(T, "oy", t, d.cy + 1); const gy = propFrame(base, T, t, cam);
+        if (g && gx && gy) {
+          const a = gx.x - g.x, b = gx.y - g.y, c = gy.x - g.x, e2 = gy.y - g.y, det = a * e2 - b * c;
+          if (Math.abs(det) > 1e-9) {
+            const mx = dx / k, my = dy / k, ux = (e2 * mx - c * my) / det, uy = (-b * mx + a * my) / det;
+            live((q) => { const P = q.layers.find((l) => l.id === d.id); if (P && P.kind === "prop") { setTrack(P, "ox", t, d.cx + ux); setTrack(P, "oy", t, d.cy + uy); } }, true);
+          }
+        }
+      }
+      return;
+    }
     if (d.mode === "propmove" && d.id) {
       live((q) => { const T = q.layers.find((l) => l.id === d.id); if (T && T.kind === "prop") { setTrack(T, "x", t, d.cx + dx / k); setTrack(T, "y", t, d.cy + dy / k); } }, true);
       return;
@@ -953,4 +976,17 @@ function drawSkeleton(ctx: CanvasRenderingContext2D, h: CharHit | undefined, bon
     if (edit || on) { ctx.fillStyle = "#111"; ctx.font = `${10 / sc}px Segoe UI, sans-serif`; ctx.fillText(b.name, mx + nx * (w + 3 / sc), my + ny * (w + 3 / sc)); }
   }
   ctx.restore();
+}
+
+// transparency checkerboard as one cached pattern (instead of hundreds of rects per frame)
+let CHECK: { ctx: CanvasRenderingContext2D; pat: CanvasPattern } | null = null;
+function checker(ctx: CanvasRenderingContext2D): CanvasPattern | string {
+  if (CHECK && CHECK.ctx === ctx) return CHECK.pat;
+  const t = document.createElement("canvas"); t.width = t.height = 80;
+  const g = t.getContext("2d")!;
+  g.fillStyle = "#ccc"; g.fillRect(0, 0, 80, 80); g.fillStyle = "#eee"; g.fillRect(0, 0, 40, 40); g.fillRect(40, 40, 40, 40);
+  const pat = ctx.createPattern(t, "repeat");
+  if (!pat) return "#ccc";
+  CHECK = { ctx, pat };
+  return pat;
 }

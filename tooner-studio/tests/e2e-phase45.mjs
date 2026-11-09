@@ -156,8 +156,10 @@ await page.locator(".modal button", { hasText: "Close" }).click();
 fs.copyFileSync(path.join(root, "tests", "fixtures", "hands.svg"), path.join(out, "art"));
 await page.locator("button", { hasText: "+ Object" }).click();
 await page.waitForTimeout(300);
-const hostOpt = await page.locator(".inspector .prop", { hasText: "Follow" }).locator("option", { hasText: "Right hand" }).first().getAttribute("value");
-await page.locator(".inspector .prop", { hasText: "Follow" }).locator("select").selectOption(hostOpt);
+await page.locator(".inspector label", { hasText: "Keep it in place" }).locator("input").uncheck();     // snap onto the bone
+const propRow = (lbl) => page.locator(".inspector .prop").filter({ has: page.locator("span.lbl", { hasText: new RegExp("^" + lbl + "$") }) }).locator("select");
+await propRow("Follow").selectOption({ index: 1 });
+await propRow("Bone").selectOption("handR");
 await scrub(1.2);
 await page.screenshot({ path: path.join(out, "02-object-in-hand.png") });
 P = await save("prop");

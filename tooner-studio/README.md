@@ -2,6 +2,26 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 6.1: fixes, speed and objects in 3D
+
+- **Objects on any bone, in 3D.**
+  - Attach an object to any bone: hands, forearms, upper arms, head, neck, chest, hips, thighs, shins, feet, or any bone of a custom skeleton.
+  - It sits at a point along the bone in the bone's own 3D space, so it turns with the hand instead of spinning or jumping when the arm points at the camera.
+  - Offset X/Y/Z and Rotate X/Y/Z are all keyable.
+  - Draw order is automatic (behind the body when the bone is), always in front, or always behind.
+  - Optional: scale with the character, always face the camera.
+- **No jumps.** When you attach an object or change its bone, it stays exactly where it is. **Hand-offs** switch the parent from the playhead on (pass a ball from hand to hand, put a cup down) without a jump. Dragging an attached object moves it along the bone's axes.
+- **Expressions are removable blocks.** Each applied expression or emotion is a green block on the face's timeline row. Select it and press Delete to remove it with all its keys, marks and colours, or drag it to retime everything together. The Expressions tab lists them with ×.
+- **Emotion marks follow the head turn.** They slide around the head, narrow at the edge and fade on the far side.
+- **Hand and foot sets.** A hand drawn as one picture now imports as one whole shape. Before, each loose path became its own "shape", so only part of the hand showed. Each set has Size, Along, Across, Rotate and Flip controls, and "merge into one". Embedded images in a set are drawn too.
+- **Speed:**
+  - Panels follow the playhead about 8 times a second while playing, instead of redrawing every frame.
+  - Edits and drags copy the project about 80× faster (audio and image data are shared, not copied) and undo uses far less memory.
+  - Each character's skeleton is solved once per frame.
+  - The viewport no longer reallocates its canvas every frame, and the transparency checkerboard is a cached pattern.
+  - The face packs, the face panel and the export dialog load only when first used.
+  - No audio engine starts in scenes without sound.
+
 ## Phase 6: the face module
 
 Click **+ Face** in the toolbar. With a character selected, the face sits on its head (features only). Otherwise you get a free face from one of the 11 character packs. The face panel has nine tabs:

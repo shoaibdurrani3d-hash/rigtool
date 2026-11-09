@@ -201,11 +201,26 @@ function drawExtra(ctx: CanvasRenderingContext2D, F: FaceLayer, e: FaceExtra, t:
   if (!mo || mo.k <= 0.001) return;
   void fps;
   const anchor = e.kind === "pack" ? ((EPOS as Record<string, [number, number]>)[e.name] || [0, 0]) : (MARKS[e.name]?.anchor(anchors(F)) || [0, 0]);
+  // ride the head's surface when it turns: slide around the sphere, narrow at the
+  // edge and fade out on the far side (marks off the head just slide)
+  let x = anchor[0] + e.x, sx = 1, fade = 1;
+  const th = Math.max(-90, Math.min(90, tv(F, "turn", t)));
+  if (th) {
+    const R = 96, a = (th * Math.PI) / 180;
+    if (Math.abs(x) < R) {
+      const p0 = Math.asin(x / R), c1 = Math.cos(p0 + a);
+      x = R * Math.sin(p0 + a);
+      sx = Math.max(0.15, c1 / Math.max(0.2, Math.cos(p0)));
+      fade = Math.max(0, Math.min(1, c1 / 0.25));
+    } else x += R * Math.sin(a) * 0.6;
+  }
+  if (fade <= 0.01) return;
   ctx.save();
-  ctx.translate(CENTRE[0] + anchor[0] + e.x + mo.dx, CENTRE[1] + anchor[1] + e.y + mo.dy);
+  ctx.translate(CENTRE[0] + x + mo.dx, CENTRE[1] + anchor[1] + e.y + mo.dy);
+  ctx.scale(sx, 1);
   ctx.rotate(((e.rot + mo.rot) * Math.PI) / 180);
   ctx.scale(e.scale * mo.k * (e.mirror ? -1 : 1), e.scale * mo.k);
-  ctx.globalAlpha *= mo.op;
+  ctx.globalAlpha *= mo.op * fade;
   if (e.kind === "pack") {
     const v = faceLib().types.extra.variants[e.name];
     if (v) for (const [key, look] of Object.entries(v.fam)) {

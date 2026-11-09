@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { SR } from "../core/sr";
 import { newProject } from "../engine/project";
 import type { Project } from "../engine/types";
 import { bridge, download, imageSize, pickFile, readAsDataURL } from "./bridge";
-import ExportDialog from "./ExportDialog";
-import { useStore } from "./store";
+const ExportDialog = lazy(() => import("./ExportDialog"));
+import { usePanelStore, useStore } from "./store";
 import { importArtFlow, pickArt } from "./RigPanel";
 import { artFromFile } from "../rig/importArt";
 import { bufferOf, peaksOf } from "./audio";
@@ -60,7 +60,7 @@ export async function importBackgroundFlow() {
 }
 
 export default function Toolbar() {
-  const s = useStore();
+  const s = usePanelStore();
   const [showExport, setShowExport] = useState(false);
   const title = (s.project.name || "Untitled") + (s.dirty ? " •" : "");
   return (
@@ -93,7 +93,7 @@ export default function Toolbar() {
       </div>
       <div className="title">{title}</div>
       <button className="primary" onClick={() => setShowExport(true)}>Export</button>
-      {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
+      {showExport && <Suspense fallback={null}><ExportDialog onClose={() => setShowExport(false)} /></Suspense>}
     </div>
   );
 }

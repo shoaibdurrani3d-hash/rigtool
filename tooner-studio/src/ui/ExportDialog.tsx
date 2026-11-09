@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { imagesReady, renderFrame } from "../engine/render";
 import { bridge, download, type ExportOptions } from "./bridge";
 import { useStore } from "./store";
+import { loadFace } from "../face/loader";
 import { dataUrlBytes } from "./audio";
 import type { AudioLayer } from "../engine/types";
 
@@ -27,6 +28,7 @@ export async function exportProject(o: ExportOptions, onProgress: (f: number, n:
   });
   o.duration = dur; o.t0 = t0;
   await imagesReady(p);
+  if (p.layers.some((l) => l.kind === "face")) await loadFace();
   const cv = document.createElement("canvas");
   cv.width = o.width; cv.height = o.height;
   const ctx = cv.getContext("2d")!;
@@ -78,7 +80,8 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     } catch (e) { alert("Export failed: " + (e as Error).message); }
     setProg(null);
   }
-  function snapshot() {
+  async function snapshot() {
+    if (project.layers.some((l) => l.kind === "face")) await loadFace();
     const cv = document.createElement("canvas");
     cv.width = w; cv.height = h;
     const ctx = cv.getContext("2d")!;

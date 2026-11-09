@@ -7,7 +7,7 @@ import { PART, partSeg } from "../engine/parts";
 import { isTrackAnim, trackAt, trackLabel } from "../engine/tracks";
 import { HAND_POSE_NAMES } from "../engine/handshapes";
 import { Num, type KeyCtl } from "./controls";
-import { useStore } from "./store";
+import { usePanelStore, useStore } from "./store";
 
 export function trackCtl(L: Animated, k: string): KeyCtl {
   const s = useStore.getState();
@@ -15,7 +15,7 @@ export function trackCtl(L: Animated, k: string): KeyCtl {
   return { on, atKey: on && !!L.tracks?.[k]?.some((q) => Math.abs(q.t - s.time) < 1e-3), toggle: () => useStore.getState().toggleTrackAnim(L.id, k), toggleKey: () => useStore.getState().toggleTrackKeyAt(L.id, k) };
 }
 export function TrackNum({ L, k, min, max, step = 1, label }: { L: Animated; k: string; min: number; max: number; step?: number; label?: string }) {
-  const s = useStore();
+  const s = usePanelStore();
   return <Num label={label || trackLabel(k)} value={trackAt(L, k, s.time)} min={min} max={max} step={step} onChange={(v) => s.setTrackValue(L.id, k, v)} anim={trackCtl(L, k)} />;
 }
 
@@ -23,7 +23,7 @@ export function TrackNum({ L, k, min, max, step = 1, label }: { L: Animated; k: 
 // header to move it, or dock it in the corner) so it never jumps while posing
 let docked = (() => { try { return localStorage.getItem("tooner.cardDock") === "1"; } catch { return false; } })();
 export default function PartCard({ view, hits }: { view: { fit: number; zoom: number; ox: number; oy: number }; hits: CharHit[] }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [pos, setPos] = useState<{ x: number; y: number; part: string } | null>(null);
   const [dock, setDock] = useState(docked);
   const L = s.project.layers.find((l) => l.id === s.selection) as Animated | undefined;
@@ -110,7 +110,7 @@ export default function PartCard({ view, hits }: { view: { fit: number; zoom: nu
 
 // custom skeleton bone: rotation / length tracks, IK chain, elastic, wave
 function BoneCard({ L, id }: { L: RigLayer; id: string }) {
-  const s = useStore();
+  const s = usePanelStore();
   const b = L.skeleton?.bones.find((q) => q.id === id);
   if (!b) return null;
   const set = (fn: (q: SkBone) => void) => s.updateLayer(L.id, (l) => { const q = (l as RigLayer).skeleton?.bones.find((x) => x.id === id); if (q) fn(q); });

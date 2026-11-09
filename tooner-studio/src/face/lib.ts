@@ -105,7 +105,14 @@ function alignTo(c: VPath, ref: VPath): VPath {
   } else if (d2(c.nodes[0], ref.nodes[0]) + d2(c.nodes[n - 1], ref.nodes[n - 1]) > d2(c.nodes[0], ref.nodes[n - 1]) + d2(c.nodes[n - 1], ref.nodes[0])) c = reverseC(c);
   return c;
 }
-export const collapsed = (n: number, closed: boolean): VPath => ({ closed, nodes: Array.from({ length: n }, () => ({ x: 0, y: 0, ix: 0, iy: 0, ox: 0, oy: 0 })) });
+const COLLAPSED = new Map<string, VPath>();
+// a family squashed to a point (shared and read-only: built once per size)
+export const collapsed = (n: number, closed: boolean): VPath => {
+  const k = n + (closed ? "c" : "o");
+  let c = COLLAPSED.get(k);
+  if (!c) { c = { closed, nodes: Array.from({ length: n }, () => ({ x: 0, y: 0, ix: 0, iy: 0, ox: 0, oy: 0 })) }; COLLAPSED.set(k, c); }
+  return c;
+};
 const ROLEORDER: Record<string, string[]> = { eye: ["white", "pupil", "shine", "spiral"], mouth: ["line", "inner", "tongue", "teeth", "detail", "tongueout"] };
 function normalize(T: FType, type: string) {
   const fams: Record<string, { key: string; role: string; slot: number; closed: boolean; list: FamLook[] }> = {}, keys: string[] = [];

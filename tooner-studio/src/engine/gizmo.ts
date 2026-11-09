@@ -2,6 +2,7 @@
 // its joint (red = bend in the pose plane, green = open / turn, blue = twist).
 // Dragging a ring changes that part's track; how much is measured numerically
 // (track change -> screen rotation), so it works from any camera angle.
+import { fastClone } from "./clone";
 import type { Projected, Projector, V3 } from "./camera";
 import type { Animated, Project } from "./types";
 import { PART } from "./parts";
@@ -83,7 +84,7 @@ function screenAngle(l: Animated, p: Project, t: number, cam: Projector, pivot: 
 export function trackGain(l: Animated, p: Project, t: number, cam: Projector, g: Gizmo, track: string): number {
   if (track === "t") return 1;
   const a0 = screenAngle(l, p, t, cam, g.pivotName, g.measure);
-  const c = structuredClone(l) as Animated;
+  const c = fastClone(l) as Animated;
   setTrack(c, track, t, trackAt(c, track, t) + 2);
   const a1 = screenAngle(c, p, t, cam, g.pivotName, g.measure);
   if (a0 === null || a1 === null) return 1;

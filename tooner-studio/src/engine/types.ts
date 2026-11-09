@@ -145,29 +145,43 @@ export interface PropLayer {
   id: string; kind: "prop"; name: string; visible: boolean;
   items: PartItem[]; w: number; h: number;      // art (centred on w/2, h/2)
   z: number;
-  tracks: Record<string, Key<number>[]>;        // x, y, rot, scale, opacity
+  tracks: Record<string, Key<number>[]>;        // free: x, y, z · attached: ox, oy, oz · both: rx, ry, rot (= Z), scale, opacity
   trackAnim?: Record<string, boolean>;
-  attach?: { layer: string; joint: string } | null;
+  attach?: PropAttach | null;
+  parents?: { t: number; to: PropAttach | null }[];   // parent switches (from t on), keyable hand-offs
+  billboard?: boolean;                          // always face the camera (default for free objects)
+}
+// a bone an object follows: where along it (0 = start, 1 = tip), draw order, and
+// the hold-still compensation stored when it was attached / switched
+export interface PropAttach {
+  layer: string; joint: string; at?: number;
+  order?: "auto" | "front" | "back";
+  scaleWith?: boolean;
+  comp?: { ox?: number; oy?: number; oz?: number; rx?: number; ry?: number; rz?: number };
 }
 // ---- face module (port of FaceRigPanel + emotion panel + colour events)
 export type FaceSlot = "eyeL" | "eyeR" | "browL" | "browR" | "mouth";
 // a feature change: morph to variant v starting at t, over dur frames, with an
 // animation style (0 snappy 1 bouncy 2 elastic 3 smooth 4 linear 5 instant 6 ease out
 // 7 ease in 8 wobble 9 wave 10 ripple 11 wiggle), amount % and cycles
-export interface FaceKey { t: number; v: string; style: number; dur: number; amt: number; cyc: number; ease?: Ease }
+export interface FaceKey { t: number; v: string; style: number; dur: number; amt: number; cyc: number; ease?: Ease; src?: string }   // src: the expression block it belongs to
 export interface FaceExtra {
   id: string; name: string; kind: "pack" | "mark";
   t0: number; t1: number;                  // visible from t0 to t1 (pops in / out)
   x: number; y: number; scale: number; rot: number;   // offset from its smart anchor (face units)
   style?: "line" | "flat" | "sticker"; color?: string; motion?: string; mirror?: boolean;
+  src?: string;
 }
-export interface FaceColorEvent { id: string; kind: string; t: number; dur: number; hold: number; amount: number }
+export interface FaceColorEvent { id: string; kind: string; t: number; dur: number; hold: number; amount: number; src?: string }
+// an applied expression / emotion: a block on the timeline that owns its keys, marks and colours
+export interface FaceExpr { id: string; name: string; t: number }
 export interface FaceLayer {
   id: string; kind: "face"; name: string; visible: boolean;
   char: string;                            // character pack (Man, Woman, Cat...)
   x: number; y: number; z: number; scale: number;
   attach?: { layer: string } | null;       // sits on a character's head (replaces its face)
   feat: Record<FaceSlot, FaceKey[]>;
+  exprs?: FaceExpr[];
   tracks: Record<string, Key<number>[]>;   // adjustments, pupils, turn, head motion (keyable)
   trackAnim?: Record<string, boolean>;
   keyMode?: boolean;

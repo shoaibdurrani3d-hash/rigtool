@@ -1,15 +1,19 @@
 // App state: the project, playhead, selection and undo/redo history.
 import { create } from "zustand";
+import { fastClone } from "../engine/clone";
+import { useSyncExternalStore } from "react";
 import { SR, type Anim, type Pose } from "../core/sr";
 import { evalKeys, setKey } from "../engine/keys";
 import { cameraStateAt } from "../engine/camera";
 import { makeClip, newCharacter, newImageLayer, newProject, newRigLayer, projectEnd } from "../engine/project";
 import type { ImportedArt } from "../rig/svg";
-import type { Animated, CameraState, CharacterLayer, Clip, Ease, Key, Layer, Project } from "../engine/types";
+import type { Animated, CameraState, CharacterLayer, Clip, Ease, Key, Layer, Project, PropAttach, PropLayer } from "../engine/types";
 import { defaultCamera } from "../engine/camera";
 import { isTrackAnim, setTrack, trackAt } from "../engine/tracks";
-import { newPropTracks } from "../engine/props";
-import { newFace } from "../face/face";
+import { keepPlace, migrateProps, newPropTracks } from "../engine/props";
+import { makeProjector } from "../engine/camera";
+import { newFace } from "../face/newface";
+import { faceMod, loadFace } from "../face/loader";
 import type { PartItem } from "../rig/svg";
 import { paintAt, type PaintKey } from "../vector/animate";
 import type { Paint } from "../vector/stroke";
@@ -65,7 +69,10 @@ export interface State {
   addImage: (src: string, w: number, h: number, name: string) => void;
   addAudio: (src: string, name: string, srcDur: number, peaks: number[]) => void;
   addProp: (items: PartItem[], w: number, h: number, name: string) => void;
+  attachProp: (id: string, to: PropAttach | null, mode: "keep" | "snap") => void;
+  switchPropParent: (id: string, to: PropAttach | null) => void;
   addFace: (char: string, attach: string | null) => void;
+  addFaceNow: (char: string, attach: string | null) => void;
   deleteSelected: () => void;
   duplicateLayer: (id: string) => void;
   addClip: (kind: "anim" | "pose", ref: string, data?: Anim | Pose) => void;
@@ -108,7 +115,7 @@ export interface State {
   totalDuration: () => number;
 }
 
-function clone<T>(o: T): T { return typeof structuredClone === "function" ? structuredClone(o) : JSON.parse(JSON.stringify(o)); }
+const clone = fastClone;
 export function selectedCharacter(s: State): CharacterLayer | null {
   const l = s.project.layers.find((x) => x.id === s.selection);
   return l && l.kind === "character" ? l : null;
@@ -228,7 +235,7 @@ export const useStore = create<State>((set, get) => ({
     fn(next);
     set((s) => ({ project: next, past: [...s.past.slice(-MAX_UNDO + 1), prev], future: [], dirty: true }));
   },
-  load(p, path = null) { set({ project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
+  load(p, path = null) { migrateProps(p); set({ project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
   setTime(t) { set({ time: Math.max(0, t) }); },
   setPlaying(b) { set({ playing: b }); },
   select(id) { set((s) => ({ selectedKey: null, selKeys: [], selPart: s.selection === id ? s.selPart : null, selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null, rigPart: s.rigEdit === id ? s.rigPart : null })); },
@@ -251,6 +258,9 @@ export const useStore = create<State>((set, get) => ({
     set({ selection: id });
   },
   addFace(char, attach) {
+    void loadFace().then(() => get().addFaceNow(char, attach));
+  },
+  addFaceNow(char, attach) {
     let id = "";
     get().commit((p) => {
       id = "face_" + Date.now().toString(36);
@@ -260,6 +270,45 @@ export const useStore = create<State>((set, get) => ({
     });
     set({ selection: id });
   },
+  // attach / detach / change bone. "keep": the object stays exactly where it is on
+  // screen (values that aren't animated take the new offsets, animated ones keep
+  // their keys and the difference is stored); "snap": it jumps onto the bone.
+  attachProp(id, to, mode) {
+    const st = get(), p = st.project, t = st.time;
+    const L = p.layers.find((l) => l.id === id);
+    if (!L || L.kind !== "prop") return;
+    const cam = makeProjector(cameraStateAt(p.camera, t), p.width, p.height);
+    const next = clone(L) as PropLayer;
+    next.attach = to; next.parents = [];
+    const flat = (k: string) => !isTrackAnim(next, k);
+    const zero = (k: string, v = 0) => { if (flat(k)) next.tracks[k] = [{ t: 0, v }]; };
+    if (to) { zero("ox"); zero("oy"); zero("oz"); } 
+    zero("rot"); zero("rx"); zero("ry");
+    let comp: NonNullable<PropAttach["comp"]> = {};
+    if (mode === "keep") comp = keepPlace(p, L, next, t, cam, to);
+    // fold the compensation into values that aren't animated
+    const fold = (track: string, c: "ox" | "oy" | "oz" | "rx" | "ry" | "rz") => {
+      if (!comp[c] || !flat(track)) return;
+      const v0 = next.tracks[track]?.[0]?.v ?? (track === "x" ? p.width / 2 : track === "y" ? p.height / 2 : track === "z" ? L.z : 0);
+      next.tracks[track] = [{ t: 0, v: v0 + comp[c]! }]; delete comp[c];
+    };
+    fold(to ? "ox" : "x", "ox"); fold(to ? "oy" : "y", "oy"); fold(to ? "oz" : "z", "oz"); fold("rot", "rz");
+    if (to) next.attach = { ...to, comp: Object.keys(comp).some((k) => Math.abs(comp[k as keyof typeof comp] || 0) > 1e-6) ? comp : undefined };
+    else if (Object.values(comp).some((v) => Math.abs(v || 0) > 1e-6)) next.parents = [{ t: -1e9, to: { layer: "", joint: "", comp } }];   // animated values: keep the difference
+    get().commit((q) => { const i = q.layers.findIndex((l) => l.id === id); q.layers[i] = next; });
+  },
+  // from the playhead on, follow another bone (or nothing) without a jump
+  switchPropParent(id, to) {
+    const st = get(), p = st.project, t = st.time;
+    const L = p.layers.find((l) => l.id === id);
+    if (!L || L.kind !== "prop") return;
+    const cam = makeProjector(cameraStateAt(p.camera, t), p.width, p.height);
+    const comp = keepPlace(p, L, L, t, cam, to);
+    get().updateLayer(id, (l) => {
+      const P = l as PropLayer;
+      P.parents = [...(P.parents || []).filter((q) => Math.abs(q.t - t) > 1e-4), { t, to: to ? { ...to, comp } : { layer: "", joint: "", comp } }].sort((a, b) => a.t - b.t);
+    });
+  },
   addProp(items, w, h, name) {
     let id = "";
     get().commit((p) => {
@@ -267,6 +316,7 @@ export const useStore = create<State>((set, get) => ({
       const scale = Math.min(1, (p.height * 0.3) / Math.max(1, h));
       const tr = newPropTracks(p.width / 2, p.height / 2);
       tr.scale = [{ t: 0, v: Math.round(scale * 1000) / 1000 }];
+      tr.z = [{ t: 0, v: -10 }];
       p.layers.push({ id, kind: "prop", name, visible: true, items, w, h, z: -10, tracks: tr, attach: null });
     });
     set({ selection: id });
@@ -343,6 +393,19 @@ export const useStore = create<State>((set, get) => ({
     });
   },
   deleteClip(id) {
+    // face blocks: "expr:<layer>:<id>" (an expression and all it added), "fx:<layer>:<id>" (one emotion mark)
+    if (id.startsWith("expr:") || id.startsWith("fx:")) {
+      const [kind, lid, xid] = id.split(":");
+      const FM = faceMod();
+      get().commit((p) => {
+        const L = p.layers.find((l) => l.id === lid);
+        if (!L || L.kind !== "face") return;
+        if (kind === "fx") L.extras = L.extras.filter((x) => x.id !== xid);
+        else if (FM) FM.removeExpr(L, xid);
+      });
+      set({ selectedClip: null });
+      return;
+    }
     get().commit((p) => { for (const l of p.layers) if (isAnimated(l)) l.clips = l.clips.filter((c) => c.id !== id); });
     set({ selectedClip: null });
   },
@@ -602,6 +665,39 @@ export const useStore = create<State>((set, get) => ({
   // export/playback length = the project duration (adding or moving clips past it extends it)
   totalDuration() { return get().project.duration; }
 }));
+
+// Panels (inspector, timeline rows, toolbar) subscribe through this hook: while
+// playing, a change that only moves the playhead reaches them at most ~8 times a
+// second instead of every frame (the canvas and the playhead still update every
+// frame). Any other change - and pausing - goes through at once.
+let panelState: State = useStore.getState();
+let panelTimer: ReturnType<typeof setTimeout> | null = null;
+let panelLast = 0;
+const panelSubs = new Set<() => void>();
+const PANEL_MS = 120;
+function onlyTimeMoved(a: State, b: State) {
+  for (const k in b) if (k !== "time" && (a as unknown as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k]) return false;
+  return true;
+}
+function flushPanel() {
+  panelTimer = null; panelLast = performance.now();
+  panelState = useStore.getState();
+  for (const f of panelSubs) f();
+}
+useStore.subscribe((next) => {
+  if (next === panelState) return;
+  if (next.playing && onlyTimeMoved(panelState, next)) {
+    if (!panelTimer) panelTimer = setTimeout(flushPanel, Math.max(0, PANEL_MS - (performance.now() - panelLast)));
+    return;
+  }
+  if (panelTimer) { clearTimeout(panelTimer); panelTimer = null; }
+  flushPanel();
+});
+export function usePanelStore(): State {
+  return useSyncExternalStore((cb) => { panelSubs.add(cb); return () => { panelSubs.delete(cb); }; }, () => panelState);
+}
+// the playhead itself (for the few small components that must follow every frame)
+export const useTime = () => useStore((s) => s.time);
 
 // first-run demo scene so the app opens with something alive
 export function demoProject(): Project {

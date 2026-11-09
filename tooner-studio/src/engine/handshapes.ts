@@ -4,7 +4,7 @@ import { SR } from "../core/sr";
 import type { Projected } from "./camera";
 import type { PartItem } from "../rig/svg";
 import { drawAppearance } from "../vector/stroke";
-import { mapPath, type P2 } from "../vector/geom";
+import type { P2 } from "../vector/geom";
 
 type HandGeo = (typeof SR.HAND_GEO)[number];
 type FootGeo = NonNullable<(typeof SR.FOOT_GEO)[number]>;
@@ -48,7 +48,10 @@ export const footGeo = (i: number): FootGeo | null => {
 
 // ------------------------------------------------------------ custom sets
 export interface ShapeDef { name: string; items: PartItem[]; a: P2; b: P2 }   // a = wrist / ankle, b = finger tip / toe
-export interface ShapeSet { id: string; name: string; kind: "hand" | "foot"; shapes: ShapeDef[] }
+// size / position / turn applied to every shape of the set (fractions of the hand / foot length)
+export interface ShapeAdjust { scale: number; along: number; across: number; rot: number; flip: boolean }
+export interface ShapeSet { id: string; name: string; kind: "hand" | "foot"; shapes: ShapeDef[]; adj?: ShapeAdjust }
+export const SHAPE_ADJ0: ShapeAdjust = { scale: 1, along: 0, across: 0, rot: 0, flip: false };
 
 // pick the set's shape for a library gesture by name (e.g. "Fist" -> a group named "fist")
 export function shapeFor(set: ShapeSet, gesture: number): ShapeDef | null {
@@ -59,26 +62,59 @@ export function shapeFor(set: ShapeSet, gesture: number): ShapeDef | null {
   return set.shapes.find((s) => s.name.toLowerCase() === want) || set.shapes.find((s) => first && s.name.toLowerCase().includes(first)) || set.shapes[0];
 }
 
+// Turn imported SVG parts into shapes. A file with named groups ("fist", "open",
+// "point"...) gives one shape per group; a single drawing (loose paths, unnamed
+// groups) is ONE shape - before, every loose path became its own "shape", so only
+// a piece of the hand (often just the palm) was drawn.
+const GENERIC = /^((path|rect|circle|ellipse|line|polyline|polygon|image|use|text|g)\s\d+|(layer|group|g|svg|shape|object|part)[\s_-]*\d*|)$/i;
+export function shapesFromParts(parts: { name: string; items: PartItem[] }[], kind: "hand" | "foot", fileName: string): ShapeDef[] {
+  const usable = parts.filter((p) => p.items.length);
+  const named = usable.filter((p) => !GENERIC.test(p.name.trim()));
+  const mk = (name: string, items: PartItem[]): ShapeDef => ({ name, items, ...shapeAnchors(items, kind) });
+  if (named.length >= 2 && named.length >= usable.length * 0.6) {
+    // loose unnamed bits join the named shape that follows them (or the last one)
+    const out: ShapeDef[] = [];
+    let pending: PartItem[] = [];
+    for (const p of usable) {
+      if (GENERIC.test(p.name.trim())) { if (out.length) out[out.length - 1].items.push(...p.items); else pending.push(...p.items); continue; }
+      out.push({ name: p.name, items: [...pending, ...p.items], a: [0, 0], b: [0, 1] }); pending = [];
+    }
+    return out.map((q) => mk(q.name, q.items));
+  }
+  return [mk(fileName || (kind === "hand" ? "Hand" : "Foot"), usable.flatMap((p) => p.items))];
+}
+
 // draw a custom shape so its a->b axis lies along screen points A->B (mirrored for left limbs)
-export function drawShapeDef(ctx: CanvasRenderingContext2D, sh: ShapeDef, A: Projected | P2, B: Projected | P2, mirror: boolean) {
+export function drawShapeDef(ctx: CanvasRenderingContext2D, sh: ShapeDef, A: Projected | P2, B: Projected | P2, mirror: boolean, adj: ShapeAdjust = SHAPE_ADJ0, getImage?: (src: string) => HTMLImageElement | null) {
   const ax = "x" in A ? A.x : A[0], ay = "x" in A ? A.y : A[1], bx = "x" in B ? B.x : B[0], by = "x" in B ? B.y : B[1];
   const L = Math.hypot(sh.b[0] - sh.a[0], sh.b[1] - sh.a[1]) || 1;
   const ux = (sh.b[0] - sh.a[0]) / L, uy = (sh.b[1] - sh.a[1]) / L;
-  const dx = bx - ax, dy = by - ay, ls = Math.hypot(dx, dy) || 1e-6, k = ls / L;
-  const vx = -dy / ls, vy = dx / ls, sg = mirror ? -1 : 1;
-  const map = (x: number, y: number): P2 => {
-    const px = x - sh.a[0], py = y - sh.a[1];
-    const a = px * ux + py * uy, b = (px * -uy + py * ux) * sg;
-    return [ax + (dx / ls) * a * k + vx * b * k, ay + (dy / ls) * a * k + vy * b * k];
-  };
+  const ls = Math.hypot(bx - ax, by - ay) || 1e-6, sg = (mirror ? -1 : 1) * (adj.flip ? -1 : 1);
+  // target axis, turned by the set's rotation; origin moved along / across it
+  const r = (adj.rot * Math.PI) / 180 * (mirror ? -1 : 1);
+  let dx = (bx - ax) / ls, dy = (by - ay) / ls;
+  [dx, dy] = [dx * Math.cos(r) - dy * Math.sin(r), dx * Math.sin(r) + dy * Math.cos(r)];
+  const vx = -dy, vy = dx, k = (ls / L) * adj.scale;
+  const ox = ax + (dx * adj.along + vx * adj.across * (mirror ? -1 : 1)) * ls, oy = ay + (dy * adj.along + vy * adj.across * (mirror ? -1 : 1)) * ls;
+  // art -> screen affine: art axis u -> d, its normal (times the mirror sign) -> v
+  const a11 = (dx * ux - vx * uy * sg) * k, a21 = (dy * ux - vy * uy * sg) * k;
+  const a12 = (dx * uy + vx * ux * sg) * k, a22 = (dy * uy + vy * ux * sg) * k;
+  ctx.save();
+  ctx.transform(a11, a21, a12, a22, ox - (a11 * sh.a[0] + a12 * sh.a[1]), oy - (a21 * sh.a[0] + a22 * sh.a[1]));
   for (const it of sh.items) {
-    if (it.kind === "vector") drawAppearance(ctx, it.paths.map((p) => mapPath(p, map)), it.appearance, { scale: k });
+    if (it.kind === "vector") drawAppearance(ctx, it.paths, it.appearance, { scale: 1 });
+    else if (getImage) { const im = getImage(it.src); if (im) { ctx.save(); ctx.transform(it.m[0], it.m[1], it.m[2], it.m[3], it.m[4], it.m[5]); ctx.drawImage(im, 0, 0, it.w, it.h); ctx.restore(); } }
   }
+  ctx.restore();
 }
-// art-space affine for a shape (used when a rig swaps its hand parts)
+// wrist / tip of a shape from its bounds (images included)
 export function shapeAnchors(items: PartItem[], kind: "hand" | "foot"): { a: P2; b: P2 } {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const it of items) if (it.kind === "vector") for (const p of it.paths) for (const n of p.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+  const grow = (x: number, y: number) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (const it of items) {
+    if (it.kind === "vector") for (const p of it.paths) for (const n of p.nodes) grow(n.x, n.y);
+    else for (const [u, v] of [[0, 0], [it.w, 0], [0, it.h], [it.w, it.h]]) grow(it.m[0] * u + it.m[2] * v + it.m[4], it.m[1] * u + it.m[3] * v + it.m[5]);
+  }
   if (!isFinite(x0)) return { a: [0, 0], b: [0, 1] };
   // hands: drawn hanging down (wrist at the top centre); feet: toe to the right, ankle above the heel
   if (kind === "hand") return { a: [(x0 + x1) / 2, y0], b: [(x0 + x1) / 2, y1] };

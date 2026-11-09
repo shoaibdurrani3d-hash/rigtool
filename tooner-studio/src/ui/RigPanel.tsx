@@ -8,7 +8,7 @@ import { artBox, autoBind, humanoidFromJoints, templateBones, TEMPLATES } from "
 import { artFromFile } from "../rig/importArt";
 import { bridge, pickFile } from "./bridge";
 import { AnimModePanel, Check, ClipPanel, EASES, Num, placeAnim } from "./controls";
-import { useStore } from "./store";
+import { usePanelStore, useStore } from "./store";
 import { isPosed } from "../engine/timeline";
 import { useState } from "react";
 import { AppearanceEditor } from "./AppearanceEditor";
@@ -16,7 +16,8 @@ import { PROFILES, type AppearanceItem, type StrokeStyle } from "../vector/strok
 import type { VecItem } from "../rig/svg";
 import { angleName, autoDepth, editView, generateView, VIEW_ANGLES } from "../rig/views";
 import { viewAngle } from "../rig/rigpose";
-import { HAND_POSE_NAMES, shapeAnchors, type ShapeDef, type ShapeSet } from "../engine/handshapes";
+import { HAND_POSE_NAMES, SHAPE_ADJ0, shapesFromParts, type ShapeAdjust, type ShapeSet } from "../engine/handshapes";
+import { importSvg } from "../rig/svg";
 
 export async function pickArt(): Promise<{ name: string; data: ArrayBuffer } | null> {
   if (bridge) return bridge.importArt();
@@ -44,7 +45,7 @@ export async function importArtFlow(addTo?: string) {
 }
 
 export default function RigPanel({ L }: { L: RigLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const t = s.time;
   const upd = (fn: (l: RigLayer) => void) => s.updateLayer(L.id, (l) => fn(l as RigLayer));
   const editing = s.rigEdit === L.id;
@@ -139,7 +140,7 @@ export default function RigPanel({ L }: { L: RigLayer }) {
 
 // strokes & fills of the selected part (Illustrator-style appearance per shape)
 function PartEditor({ L }: { L: RigLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [item, setItem] = useState(0);
   const pi = L.parts.findIndex((p) => p.id === s.rigPart);
   if (pi < 0) return <div className="hint">Click a part (in the list, or on the art while editing) to edit its strokes, fills and points.</div>;
@@ -170,7 +171,7 @@ function PartEditor({ L }: { L: RigLayer }) {
 
 // whole-character line styling, like the premade characters' quick looks
 function RigStyle({ L }: { L: RigLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const scope = s.rigPart ? L.parts.filter((p) => p.id === s.rigPart) : L.parts;
   const eachStroke = (fn: (st: StrokeStyle) => void) => s.updateLayer(L.id, (l) => {
     for (const p of (l as RigLayer).parts) if (!s.rigPart || p.id === s.rigPart) for (const it of p.items) if (it.kind === "vector") for (const a of it.appearance.items) if (a.kind === "stroke") fn(a);
@@ -198,15 +199,19 @@ function RigStyle({ L }: { L: RigLayer }) {
   );
 }
 
-// custom hand / foot shapes: SVG with one named group per shape (e.g. "fist", "point", "open")
+// custom hand / foot shapes: SVG with one named group per shape (e.g. "fist", "point",
+// "open"), or a single drawing that becomes one shape
 export async function importShapeSetFlow(kind: "hand" | "foot"): Promise<string | null> {
   const f = await pickArt();
   if (!f) return null;
   try {
-    const art = await artFromFile(f.name, f.data);
-    const shapes: ShapeDef[] = art.parts.filter((p) => p.items.some((i) => i.kind === "vector")).map((p) => ({ name: p.name, items: p.items, ...shapeAnchors(p.items, kind) }));
-    if (!shapes.length) throw new Error("no vector groups found");
-    const set: ShapeSet = { id: uid("set"), name: f.name.replace(/\.[^.]+$/, "").replace(/^art$/, kind === "hand" ? "My hands" : "My feet"), kind, shapes };
+    const base = f.name.replace(/\.[^.]+$/, "").replace(/^art$/, kind === "hand" ? "My hands" : "My feet");
+    const isSvg = /\.svg$/i.test(f.name) || new TextDecoder().decode(new Uint8Array(f.data).slice(0, 400)).includes("<svg");
+    // SVG: keep each group whole (never split a hand into finger parts)
+    const art = isSvg ? importSvg(new TextDecoder().decode(new Uint8Array(f.data))) : await artFromFile(f.name, f.data);
+    const shapes = shapesFromParts(art.parts, kind, base);
+    if (!shapes.length) throw new Error("nothing to draw in this file");
+    const set: ShapeSet = { id: uid("set"), name: base, kind, shapes, adj: { ...SHAPE_ADJ0 } };
     useStore.getState().commit((p) => { p.shapeSets = [...(p.shapeSets || []), set]; });
     return set.id;
   } catch (e) { alert("Could not import shapes: " + (e as Error).message); return null; }
@@ -214,22 +219,34 @@ export async function importShapeSetFlow(kind: "hand" | "foot"): Promise<string 
 export function ShapeSetPicker({ kind, value, onChange }: { kind: "hand" | "foot"; value?: string; onChange: (v: string | undefined) => void }) {
   const sets = useStore((s) => s.project.shapeSets || []).filter((q) => q.kind === kind);
   const cur = sets.find((q) => q.id === value);
+  const adj = cur?.adj || SHAPE_ADJ0;
+  const setAdj = (patch: Partial<ShapeAdjust>) => useStore.getState().commit((p) => { const q = (p.shapeSets || []).find((x) => x.id === value); if (q) q.adj = { ...(q.adj || SHAPE_ADJ0), ...patch }; });
+  const merge = () => useStore.getState().commit((p) => { const q = (p.shapeSets || []).find((x) => x.id === value); if (q) q.shapes = shapesFromParts([{ name: q.name, items: q.shapes.flatMap((sh) => sh.items) }], q.kind, q.name); });
   return (
     <>
       <div className="prop"><span className="lbl">{kind === "hand" ? "Hand shapes" : "Foot shapes"}</span>
         <select value={value || ""} onChange={(e) => onChange(e.target.value || undefined)}>
           <option value="">Built-in</option>{sets.map((q) => <option key={q.id} value={q.id}>{q.name} ({q.shapes.length})</option>)}
         </select>
-        <button className="mini" title={"Import " + kind + " shapes from SVG: one named group per shape, " + (kind === "hand" ? "drawn hanging down (wrist at the top)" : "toe pointing right")} onClick={async () => { const id = await importShapeSetFlow(kind); if (id) onChange(id); }}>+ SVG</button>
+        <button className="mini" title={"Import " + kind + " shapes from SVG: one named group per shape (fist, open, point…) or a single drawing, " + (kind === "hand" ? "drawn hanging down (wrist at the top)" : "toe pointing right")} onClick={async () => { const id = await importShapeSetFlow(kind); if (id) onChange(id); }}>+ SVG</button>
       </div>
-      {cur && <div className="hint">{cur.shapes.map((q) => q.name).join(" · ")}</div>}
+      {cur && (
+        <div className="part-editor">
+          <Num label="Size" value={adj.scale} min={0.1} max={5} step={0.01} onChange={(v) => setAdj({ scale: v })} />
+          <Num label="Along" value={adj.along} min={-1.5} max={1.5} step={0.01} onChange={(v) => setAdj({ along: v })} />
+          <Num label="Across" value={adj.across} min={-1.5} max={1.5} step={0.01} onChange={(v) => setAdj({ across: v })} />
+          <Num label="Rotate°" value={adj.rot} min={-180} max={180} onChange={(v) => setAdj({ rot: v })} />
+          <Check label="Flip" value={adj.flip} onChange={(v) => setAdj({ flip: v })} />
+          <div className="hint">{cur.shapes.map((q) => q.name).join(" · ")}{cur.shapes.length > 1 && <> · <button className="mini" onClick={merge} title="Use the whole file as one shape">merge into one</button></>}</div>
+        </div>
+      )}
     </>
   );
 }
 
 // views: one drawing per angle; the app switches between them as the character turns
 function ViewsPanel({ L }: { L: RigLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const upd = (fn: (l: RigLayer) => void) => s.updateLayer(L.id, (l) => fn(l as RigLayer));
   const views = L.views || [];
   const used = new Set([viewAngle(L.art), ...views.map((v) => viewAngle(v.art))]);
@@ -278,7 +295,7 @@ function ViewsPanel({ L }: { L: RigLayer }) {
 
 // custom skeleton for any creature (or the human rig that plays the library)
 function SkeletonPanel({ L }: { L: RigLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const upd = (fn: (l: RigLayer) => void) => s.updateLayer(L.id, (l) => fn(l as RigLayer));
   const [tpl, setTpl] = useState<string>(TEMPLATES[0]);
   const bones = L.skeleton?.bones || [];
@@ -324,7 +341,7 @@ function SkeletonPanel({ L }: { L: RigLayer }) {
 // shape keys (morph targets) of a part: copy the drawing and edit it, or import a
 // second drawing (same layer name) from Illustrator; weights are keyable
 function ShapeKeys({ L, pi }: { L: RigLayer; pi: number }) {
-  const s = useStore();
+  const s = usePanelStore();
   const part = L.parts[pi];
   const keys = part.shapeKeys || [];
   const add = (name: string, items: RigPart["items"]) => s.updateLayer(L.id, (l) => { const q = (l as RigLayer).parts[pi]; q.shapeKeys = [...(q.shapeKeys || []), { id: uid("sk"), name, items: JSON.parse(JSON.stringify(items)) }]; });

@@ -1,7 +1,7 @@
 // Illustrator-style Appearance panel: a stack of fills and strokes.
 import { newFill, newStroke, PROFILES, type AppearanceItem, type ArrowType, type FillStyle, type Paint, type StrokeStyle } from "../vector/stroke";
 import { paintAt, widthsAt, type PaintKey } from "../vector/animate";
-import { useStore } from "./store";
+import { usePanelStore, useStore } from "./store";
 
 type Upd<T> = (fn: (x: T) => void) => void;
 
@@ -112,7 +112,7 @@ export function StrokeEditor({ st, upd }: { st: StrokeStyle; upd: Upd<StrokeStyl
 
 // a paint with keyframes: shows / edits the paint at the playhead
 export function AnimPaint({ paint, keys, onChange, label = "Colour anim" }: { paint: Paint; keys?: PaintKey[]; onChange: (p: Paint, keys: PaintKey[] | undefined) => void; label?: string }) {
-  const t = useStore((s) => s.time);
+  const t = usePanelStore().time;
   const on = !!keys?.length;
   const cur = paintAt(paint, keys, t);
   const at = keys?.find((k) => Math.abs(k.t - t) < 1e-3);
@@ -184,7 +184,7 @@ export function AppearanceEditor({ items, onChange, active, setActive, allowFill
 
 // width points over time (stopwatch + key at playhead), e.g. a bicep pump
 function WidthAnim({ st, upd }: { st: StrokeStyle; upd: Upd<StrokeStyle> }) {
-  const t = useStore((s) => s.time);
+  const t = usePanelStore().time;
   const keys = st.widthKeys || [];
   const on = keys.length > 0;
   const at = keys.find((k) => Math.abs(k.t - t) < 1e-3);

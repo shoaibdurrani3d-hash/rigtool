@@ -9,7 +9,7 @@ import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, 
 import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
-import { drawFace as drawFaceLayer, facePlace } from "../face/draw";
+import { faceMod, loadFace } from "../face/loader";
 import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
 import { drawProp, propFrame } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
@@ -60,7 +60,16 @@ export function placementOf(layer: Animated, project: Project, t: number) {
   };
 }
 
+// one solve per character per frame: while a frame is drawn, the body, the face on
+// its head and objects in its hands all share the same skeleton
+let SK_FRAME: Map<CharacterLayer, Skeleton3D> | null = null;
 export function skeletonAt(layer: CharacterLayer, project: Project, t: number): Skeleton3D {
+  if (!SK_FRAME) return solveSkeleton(layer, project, t);
+  let sk = SK_FRAME.get(layer);
+  if (!sk) { sk = solveSkeleton(layer, project, t); SK_FRAME.set(layer, sk); }
+  return sk;
+}
+function solveSkeleton(layer: CharacterLayer, project: Project, t: number): Skeleton3D {
   const P = SR.CHAR_TYPES[layer.charType];
   const pose = poseAt(layer, t);
   const sk = solve3D(pose, P, placementOf(layer, project, t), {
@@ -150,11 +159,11 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     }
     drawPart(ctx, [limbVPath([C, E, Hd], look.hose)], strokes, unitScale);
     const fixed = look.handPose ? look.handPose[s === "R" ? 0 : 1] : -1;
-    drawHand(ctx, look, J["elbow" + s], J["hand" + s], handUnit, fixed >= 0 ? fixed : s === "R" ? hg[0] : hg[1], s === "L", lw, handSet);
+    drawHand(ctx, look, J["elbow" + s], J["hand" + s], handUnit, fixed >= 0 ? fixed : s === "R" ? hg[0] : hg[1], s === "L", lw, handSet, getImage);
   };
   const leg = (s: "R" | "L") => () => {
     drawPart(ctx, [limbVPath([J.hip, J["knee" + s], J["ankle" + s]], look.hose, footOn || (look.footStyle || 0) === 6 ? null : J["toe" + s])], withBulge(parts.legs, "leg" + s), unitScale);
-    if (footOn) drawFoot(ctx, look, J["ankle" + s], J["toe" + s], footUnit, lw, footSet);
+    if (footOn) drawFoot(ctx, look, J["ankle" + s], J["toe" + s], footUnit, lw, footSet, getImage);
   };
   const body = () => {
     drawPart(ctx, [{ closed: false, nodes: [J.hip, J.chest, J.neckTop].map((q) => ({ x: q.x, y: q.y, ix: 0, iy: 0, ox: 0, oy: 0 })) }], parts.body, unitScale);
@@ -304,12 +313,12 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
     if (handSet && /^HAND_[RL]$/.test(bone)) {
       const fixed = l.handPose ? l.handPose[sd === "R" ? 0 : 1] : -1;
       const sh = shapeFor(handSet, fixed >= 0 ? fixed : hg[sd === "R" ? 0 : 1]);
-      if (sh) drawShapeDef(ctx, sh, pr.J["wrist" + sd], pr.J["hand" + sd], sd === "L");
+      if (sh) drawShapeDef(ctx, sh, pr.J["wrist" + sd], pr.J["hand" + sd], sd === "L", handSet.adj, getImage);
       continue;
     }
     if (footSet && /^FOOT_[RL]$/.test(bone)) {
       const sh = shapeFor(footSet, 0), A = pr.J["ankle" + sd], B = pr.J["toe" + sd];
-      if (sh) drawShapeDef(ctx, sh, A, [A.x + (B.x - A.x) * 1.4, A.y + (B.y - A.y) * 1.4], B.x < A.x);
+      if (sh) drawShapeDef(ctx, sh, A, [A.x + (B.x - A.x) * 1.4, A.y + (B.y - A.y) * 1.4], B.x < A.x, footSet.adj, getImage);
       continue;
     }
     // muscle bulge on upper arms / thighs (filled art swells around the bone, strokes get wider)
@@ -400,6 +409,10 @@ function faceHitPath(p: { x: number; y: number; s: number }): VPath {
 
 // Renders one frame. Returns character hit info for viewport picking.
 export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts = {}): CharHit[] {
+  SK_FRAME = new Map();
+  try { return renderFrameInner(ctx, project, t, opts); } finally { SK_FRAME = null; }
+}
+function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts): CharHit[] {
   const W = project.width, H = project.height;
   const base = ctx.getTransform();
   ctx.clearRect(0, 0, W, H);
@@ -410,13 +423,16 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: 
   for (const l of project.layers) {
     if (!l.visible || l.kind === "audio") continue;
     if (l.kind === "face") {
+      const FM = faceMod();
+      if (!FM) { void loadFace(); continue; }          // drawn once the packs have loaded
+      const { facePlace, drawFace: drawFaceLayer } = FM;
       const place = facePlace(l, project, t, cam, (h) => headOf(h, project, t, cam));
       if (place) items.push({ depth: place.depth, draw: () => { drawFaceLayer(ctx, l, project, t, place, base); if (hits) hits.push({ id: l.id, head: { x: place.x, y: place.y, s: place.s, depth: place.depth }, joints: { head: { x: place.x, y: place.y, s: place.s, depth: 0 } }, ground: null, shape: [faceHitPath(place)], kind: "shape" }); } });
       continue;
     }
     if (l.kind === "prop") {
       const f = propFrame(project, l, t, cam);
-      items.push({ depth: f ? f.depth : 1e9, draw: () => { const q = drawProp(ctx, project, l, t, cam, base, getImage); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
+      items.push({ depth: f ? f.depth : 1e9, draw: () => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
       continue;
     }
     if (l.kind === "image") {

@@ -1,24 +1,24 @@
 import { SR } from "../core/sr";
 import { cameraStateAt, focalFor } from "../engine/camera";
 import { evalKeys } from "../engine/keys";
-import type { AudioLayer, CameraState, CharacterLayer, Ease, ImageLayer, PartName, PropLayer, ShapeLayer } from "../engine/types";
-import { ATTACH } from "../engine/props";
+import type { AudioLayer, CameraState, CharacterLayer, Ease, ImageLayer, PartName, PropAttach, PropLayer, ShapeLayer } from "../engine/types";
+import { attachBones } from "../engine/props";
 import { TrackNum } from "./PartCard";
 import { partStrokes, PARTS } from "../engine/charart";
 import { mergeShapes } from "../engine/shapes";
 import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stroke";
 import type { BoolOp } from "../vector/boolean";
 import { AnimPaint, AppearanceEditor } from "./AppearanceEditor";
-import { useStore } from "./store";
+import { usePanelStore } from "./store";
 import { AnimModePanel, Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim } from "./controls";
 import RigPanel, { ShapeSetPicker } from "./RigPanel";
-import FacePanel from "./FacePanel";
+const FacePanel = lazy(() => import("./FacePanel"));
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 
 function CharacterPanel({ L }: { L: CharacterLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const t = s.time;
   const upd = (fn: (l: CharacterLayer) => void) => s.updateLayer(L.id, (l) => fn(l as CharacterLayer));
   const look = L.look;
@@ -86,7 +86,7 @@ function looks(color: string, w: number): Record<string, () => StrokeStyle[]> {
 }
 
 function CharacterStrokes({ L }: { L: CharacterLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const [part, setPart] = useState<PartName | "all">("all");
   const [active, setActive] = useState(-1);
   const look = L.look;
@@ -134,7 +134,7 @@ function CharacterStrokes({ L }: { L: CharacterLayer }) {
 }
 
 function ShapePanel({ L }: { L: ShapeLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const upd = (fn: (l: ShapeLayer) => void) => s.updateLayer(L.id, (l) => fn(l as ShapeLayer));
   const others = s.multi.map((id) => s.project.layers.find((l) => l.id === id)).filter((l): l is ShapeLayer => !!l && l.kind === "shape");
   function boolean(op: BoolOp) {
@@ -175,42 +175,74 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
 }
 
 function PropPanel({ L }: { L: PropLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const upd = (fn: (l: PropLayer) => void) => s.updateLayer(L.id, (l) => fn(l as PropLayer));
   const hosts = s.project.layers.filter((l) => l.kind === "character" || l.kind === "rig");
+  const [keep, setKeep] = useState(true);
+  const [swTo, setSwTo] = useState("");
   const tn = (k: string, label: string, min: number, max: number, step = 1) => <TrackNum L={L as never} k={k} label={label} min={min} max={max} step={step} />;
+  const A = L.attach || null;
+  const host = A ? hosts.find((h) => h.id === A.layer) : undefined;
+  const bones = host ? attachBones(host) : [];
+  const setAttach = (to: PropAttach | null) => s.attachProp(L.id, to, keep ? "keep" : "snap");
+  const setOpt = (patch: Partial<PropAttach>) => upd((l) => { if (l.attach) l.attach = { ...l.attach, ...patch }; });
+  const targets = [{ v: "", label: "Nothing (free)" }, ...hosts.flatMap((h) => attachBones(h).map((b) => ({ v: h.id + "|" + b.key, label: h.name + ": " + b.label })))];
+  const switches = (L.parents || []).filter((q) => q.t > -1e8);
+  const fps = s.project.fps;
   return (
     <>
       <h4>{L.name} <small>object</small></h4>
       <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
       <h5>Attach</h5>
       <div className="prop"><span className="lbl">Follow</span>
-        <select value={L.attach ? L.attach.layer + "|" + L.attach.joint : ""} onChange={(e) => upd((l) => {
-          const v = e.target.value;
-          if (!v) { l.attach = null; return; }
-          const [layer, joint] = v.split("|");
-          l.attach = { layer, joint };
-          // start right on the joint
-          l.tracks.x = [{ t: 0, v: s.project.width / 2 }]; l.tracks.y = [{ t: 0, v: s.project.height / 2 }];
-        })}>
+        <select value={A ? A.layer : ""} onChange={(e) => { const h = hosts.find((q) => q.id === e.target.value); setAttach(h ? { layer: h.id, joint: attachBones(h)[0]?.key || "handR", at: 1, order: "auto", scaleWith: true } : null); }}>
           <option value="">Nothing (free)</option>
-          {hosts.flatMap((h) => Object.entries(ATTACH).map(([k, a]) => <option key={h.id + k} value={h.id + "|" + k}>{h.name}: {a.label}</option>))}
+          {hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
         </select>
       </div>
-      <div className="hint">{L.attach ? "Position is an offset from the joint, rotation follows the bone (draw the object upright for a hand)." : "Attach it to a hand to hold it, or to the head for a hat."}</div>
-      <h5>Transform</h5>
-      {tn("x", L.attach ? "Offset X" : "X", L.attach ? 260 : -1000, L.attach ? 1660 : 3000)}
-      {tn("y", L.attach ? "Offset Y" : "Y", L.attach ? -200 : -1000, L.attach ? 1280 : 2000)}
-      {tn("rot", "Rotation°", -360, 360)}
+      {A && (
+        <>
+          <div className="prop"><span className="lbl">Bone</span>
+            <select value={A.joint} onChange={(e) => setAttach({ ...A, joint: e.target.value, comp: undefined })}>
+              {bones.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
+            </select>
+          </div>
+          <Num label="Along bone" value={A.at ?? 1} min={0} max={1} step={0.01} onChange={(v) => setOpt({ at: v })} />
+          <div className="prop"><span className="lbl">Draw order</span>
+            <select value={A.order || "auto"} onChange={(e) => setOpt({ order: e.target.value as PropAttach["order"] })}>
+              <option value="auto">Auto (behind the body when the bone is)</option><option value="front">Always in front</option><option value="back">Always behind</option>
+            </select>
+          </div>
+          <Check label="Scale with the character" value={!!A.scaleWith} onChange={(v) => setOpt({ scaleWith: v })} />
+        </>
+      )}
+      <Check label={A ? "Keep it in place when changing bone" : "Keep it in place when attaching"} value={keep} onChange={setKeep} />
+      <Check label="Always face the camera" value={L.billboard ?? !A} onChange={(v) => upd((l) => { l.billboard = v; })} />
+      <div className="hint">{A ? "Offsets and rotations are in the bone's own space (Y along the bone, X across, Z out of it), so the object turns with the hand in 3D." : "Attach it to any bone: hold it in a hand, wear it on the head, strap it to a leg."}</div>
+      <h5>Position</h5>
+      {A ? <>{tn("ox", "Offset X", -600, 600)}{tn("oy", "Offset Y", -600, 600)}{tn("oz", "Offset Z", -600, 600)}</>
+        : <>{tn("x", "X", -1000, 3000)}{tn("y", "Y", -1000, 2000)}{tn("z", "Z (depth)", -1500, 3000)}</>}
+      <h5>Rotation</h5>
+      {tn("rx", "Rotate X°", -180, 180)}{tn("ry", "Rotate Y°", -180, 180)}{tn("rot", "Rotate Z°", -360, 360)}
+      <h5>Look</h5>
       {tn("scale", "Scale", 0.02, 4, 0.01)}
       {tn("opacity", "Opacity", 0, 1, 0.01)}
-      {!L.attach && <Num label="Depth (Z)" value={L.z} min={-1500} max={3000} onChange={(v) => upd((l) => { l.z = v; })} />}
+      <h5>Hand-offs</h5>
+      <div className="prop"><span className="lbl">From playhead</span>
+        <select value={swTo} onChange={(e) => setSwTo(e.target.value)}>{targets.map((q) => <option key={q.v} value={q.v}>{q.label}</option>)}</select>
+        <button className="mini" onClick={() => { const [layer, joint] = swTo.split("|"); s.switchPropParent(L.id, swTo ? { layer, joint, at: 1, order: "auto", scaleWith: true } : null); }} title="From this frame on, follow another bone (or stay put) without a jump: pass a ball from hand to hand, put a cup down">Switch</button>
+      </div>
+      {switches.length > 0 && <div className="facelist">{switches.map((q) => {
+        const h = q.to && hosts.find((x) => x.id === q.to!.layer);
+        const lbl = h ? h.name + ": " + (attachBones(h).find((b) => b.key === q.to!.joint)?.label || q.to!.joint) : "Nothing (stays put)";
+        return <div key={q.t}><span>f {Math.round(q.t * fps)} → {lbl}</span><button className="mini" onClick={() => upd((l) => { l.parents = (l.parents || []).filter((x) => x.t !== q.t); })}>×</button></div>;
+      })}</div>}
     </>
   );
 }
 
 function AudioPanel({ L }: { L: AudioLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const upd = (fn: (l: AudioLayer) => void) => s.updateLayer(L.id, (l) => fn(l as AudioLayer));
   return (
     <>
@@ -227,7 +259,7 @@ function AudioPanel({ L }: { L: AudioLayer }) {
 }
 
 function ImagePanel({ L }: { L: ImageLayer }) {
-  const s = useStore();
+  const s = usePanelStore();
   const upd = (fn: (l: ImageLayer) => void) => s.updateLayer(L.id, (l) => fn(l as ImageLayer));
   return (
     <>
@@ -242,7 +274,7 @@ function ImagePanel({ L }: { L: ImageLayer }) {
 }
 
 function ProjectPanel() {
-  const s = useStore();
+  const s = usePanelStore();
   const p = s.project;
   const cs = cameraStateAt(p.camera, s.time);
   const camNum = (label: string, k: keyof CameraState, min: number, max: number, step = 1) => (
@@ -304,9 +336,8 @@ function ProjectPanel() {
 }
 
 export default function Inspector() {
-  const layer = useStore((s) => s.project.layers.find((l) => l.id === s.selection));
-  useStore((s) => s.time);
-  useStore((s) => s.project);
+  const ps = usePanelStore();       // follows the playhead at panel rate, not every frame
+  const layer = ps.project.layers.find((l) => l.id === ps.selection);
   return (
     <div className="inspector panel">
       <KeyPanel />
@@ -315,7 +346,7 @@ export default function Inspector() {
       {layer && layer.kind === "image" && <ImagePanel L={layer} />}
       {layer && layer.kind === "audio" && <AudioPanel L={layer} />}
       {layer && layer.kind === "prop" && <PropPanel L={layer} />}
-      {layer && layer.kind === "face" && <FacePanel F={layer} />}
+      {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
       {!layer && <ProjectPanel />}
     </div>

@@ -1,61 +1,187 @@
-// Props: placement (free or following a joint) and drawing.
-import type { Projector, V3 } from "./camera";
-import type { Animated, Project, PropLayer } from "./types";
+// Objects (props): free in the scene or attached to any bone of a character or rig.
+//
+// An attached object lives in the bone's own 3D frame: Y runs along the bone,
+// X across it, Z out of it. The frame comes from the bone's rest direction turned
+// the shortest way onto its current direction, so it never flips when the bone
+// points at the camera (the old screen-angle method spun there). Offsets and
+// rotations are keyable on all three axes, the object is drawn as a card in 3D,
+// and its draw order follows the host (in front of / behind the body).
+import type { Projected, Projector, V3 } from "./camera";
+import type { Animated, Layer, Project, PropLayer, PropAttach } from "./types";
 import { trackAt } from "./tracks";
 import { placementOf, skeletonAt } from "./render";
-import { rigSkeleton } from "../rig/rigpose";
+import { rigSkeleton, restAffine, affApply } from "../rig/rigpose";
+import { fk } from "../rig/skeleton";
 import { poseAt } from "./timeline";
+import { frontWeight } from "./skeleton3d";
 import { drawAppearance } from "../vector/stroke";
 import { appearanceAt } from "../vector/animate";
 
-// attach points: [bone start, bone end] joints for premade characters / custom rigs
-export const ATTACH: Record<string, { label: string; char: [string, string]; rig: [string, string] }> = {
-  handR: { label: "Right hand", char: ["elbowR", "handR"], rig: ["wristR", "handR"] },
-  handL: { label: "Left hand", char: ["elbowL", "handL"], rig: ["wristL", "handL"] },
-  head: { label: "Head", char: ["neckTop", "headC"], rig: ["neck", "headTop"] },
-  chest: { label: "Chest", char: ["hip", "chest"], rig: ["hip", "chest"] },
-  hips: { label: "Hips", char: ["chest", "hip"], rig: ["chest", "hip"] },
-  footR: { label: "Right foot", char: ["ankleR", "toeR"], rig: ["ankleR", "toeR"] },
-  footL: { label: "Left foot", char: ["ankleL", "toeL"], rig: ["ankleL", "toeL"] }
+type Rest = "down" | "up" | "fwd";
+// bones of premade characters [from, to] and of humanoid rigs; rest = direction in the rest pose
+export const ATTACH: Record<string, { label: string; char: [string, string]; rig: [string, string]; rest: Rest }> = {
+  handR: { label: "Right hand", char: ["elbowR", "handR"], rig: ["wristR", "handR"], rest: "down" },
+  forearmR: { label: "Right forearm", char: ["elbowR", "handR"], rig: ["elbowR", "wristR"], rest: "down" },
+  upperArmR: { label: "Right upper arm", char: ["chest", "elbowR"], rig: ["shoulderR", "elbowR"], rest: "down" },
+  handL: { label: "Left hand", char: ["elbowL", "handL"], rig: ["wristL", "handL"], rest: "down" },
+  forearmL: { label: "Left forearm", char: ["elbowL", "handL"], rig: ["elbowL", "wristL"], rest: "down" },
+  upperArmL: { label: "Left upper arm", char: ["chest", "elbowL"], rig: ["shoulderL", "elbowL"], rest: "down" },
+  head: { label: "Head", char: ["neckTop", "headC"], rig: ["neck", "headTop"], rest: "up" },
+  neck: { label: "Neck", char: ["chest", "neckTop"], rig: ["chest", "neck"], rest: "up" },
+  chest: { label: "Chest", char: ["hip", "chest"], rig: ["hip", "chest"], rest: "up" },
+  hips: { label: "Hips", char: ["chest", "hip"], rig: ["chest", "hip"], rest: "down" },
+  thighR: { label: "Right thigh", char: ["hip", "kneeR"], rig: ["hipR", "kneeR"], rest: "down" },
+  shinR: { label: "Right shin", char: ["kneeR", "ankleR"], rig: ["kneeR", "ankleR"], rest: "down" },
+  footR: { label: "Right foot", char: ["ankleR", "toeR"], rig: ["ankleR", "toeR"], rest: "fwd" },
+  thighL: { label: "Left thigh", char: ["hip", "kneeL"], rig: ["hipL", "kneeL"], rest: "down" },
+  shinL: { label: "Left shin", char: ["kneeL", "ankleL"], rig: ["kneeL", "ankleL"], rest: "down" },
+  footL: { label: "Left foot", char: ["ankleL", "toeL"], rig: ["ankleL", "toeL"], rest: "fwd" }
 };
+// every bone an object can follow on a host (custom skeletons list their own bones)
+export function attachBones(h: Layer): { key: string; label: string }[] {
+  if (h.kind === "rig" && h.skeleton?.bones.length) return h.skeleton.bones.map((b) => ({ key: "bone:" + b.id, label: b.name }));
+  if (h.kind === "character" || h.kind === "rig") return Object.entries(ATTACH).map(([key, a]) => ({ key, label: a.label }));
+  return [];
+}
 export function newPropTracks(x: number, y: number): PropLayer["tracks"] {
   return { x: [{ t: 0, v: x }], y: [{ t: 0, v: y }], rot: [{ t: 0, v: 0 }], scale: [{ t: 0, v: 1 }], opacity: [{ t: 0, v: 1 }] };
 }
-function jointWorld(p: Project, l: Animated, t: number): Record<string, V3> | null {
-  if (l.kind === "character") return skeletonAt(l, p, t).j;
-  if (l.kind === "rig") return rigSkeleton(l, poseAt(l, t), placementOf(l, p, t), l.depth !== "3d", (k) => trackAt(l, k, t), l.tracks).j;
-  return null;
+
+// ------------------------------------------------------------------ vectors
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a: V3): V3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+// rotate v about unit axis k by angle (cos c, sin s)
+const rodrigues = (v: V3, k: V3, c: number, s: number): V3 => add(add(mul(v, c), cross(k, v), s), k, dot(k, v) * (1 - c));
+const D2R = Math.PI / 180;
+
+// a frame: origin + three axes (world units), plus how to put it on screen
+export interface Frame3 { o: V3; X: V3; Y: V3; Z: V3; unit: number; screen?: boolean; hostDepth?: number; refDepth?: number }
+
+// the bone frame at time t
+export function boneFrame(p: Project, host: Animated, joint: string, at: number, t: number, cam: Projector): Frame3 | null {
+  const unit = host.kind === "character" ? host.scale : host.kind === "rig" ? placementOf(host, p, t).scale : 1;
+  const pl = placementOf(host, p, t), hc = cam.project([pl.x, pl.y, pl.z]);
+  // custom skeletons pose in art space, drawn flat: a screen-space frame
+  if (joint.startsWith("bone:") && host.kind === "rig" && host.skeleton?.bones.length) {
+    const b = host.skeleton.bones.find((q) => q.id === joint.slice(5));
+    const Ra = restAffine(host, placementOf(host, p, t), cam);
+    if (!b || !Ra) return null;
+    const P = fk(host, t)[b.id];
+    const h = affApply(Ra, P.head[0], P.head[1]), tl = affApply(Ra, P.tail[0], P.tail[1]);
+    const o: V3 = [h[0] + (tl[0] - h[0]) * at, h[1] + (tl[1] - h[1]) * at, 0];
+    const Y = norm([tl[0] - h[0], tl[1] - h[1], 0]);
+    const X: V3 = [-Y[1], Y[0], 0];          // a bone pointing down gives X = screen right
+    const s = Math.hypot(Ra[0], Ra[1]);
+    return { o, X, Y, Z: [0, 0, -1], unit: s, screen: true, hostDepth: hc ? hc.depth : 0, refDepth: hc ? hc.depth : 0 };
+  }
+  const A = ATTACH[joint];
+  if (!A) return null;
+  let J: Record<string, V3>, L: V3, F: V3, wf: number;
+  if (host.kind === "character") { const sk = skeletonAt(host, p, t); J = sk.j; L = sk.left; F = sk.forward; wf = Math.max(0, Math.min(1, frontWeight(poseAt(host, t)))); }
+  else if (host.kind === "rig") { const sk = rigSkeleton(host, poseAt(host, t), placementOf(host, p, t), host.depth !== "3d", (k) => trackAt(host, k, t), host.tracks); J = sk.j; L = sk.left; F = sk.forward; wf = sk.wf; }
+  else return null;
+  const [ja, jb] = host.kind === "rig" ? A.rig : A.char;
+  const a = J[ja], b = J[jb];
+  if (!a || !b) return null;
+  const o = add(a, sub(b, a), at);
+  const Y = len(sub(b, a)) > 1e-6 ? norm(sub(b, a)) : [0, 1, 0] as V3;
+  const d0: V3 = A.rest === "down" ? [0, 1, 0] : A.rest === "up" ? [0, -1, 0] : norm([F[0], 0, F[2]]);
+  // X: across the pose plane (the body's side for front poses, its facing for side
+  // poses, as the 2D library poses are drawn), carried by the shortest turn from
+  // the rest direction
+  let X0 = norm([(1 - wf) * F[0] + wf * L[0], 0, (1 - wf) * F[2] + wf * L[2]]);
+  const ax = cross(d0, Y), s = len(ax), c = dot(d0, Y);
+  if (s > 1e-6) X0 = rodrigues(X0, mul(ax, 1 / s), c, s);
+  else if (c < 0) X0 = rodrigues(X0, X0, -1, 0);             // exactly reversed: turn about the side axis
+  const X = norm(sub(X0, mul(Y, dot(X0, Y))));
+  const Z = cross(X, Y);
+  const ref = J.chest || J.hip;
+  return { o, X, Y, Z, unit, hostDepth: hc ? hc.depth : 0, refDepth: ref ? cam.project(ref)?.depth : undefined };
 }
-// screen transform of a prop: centre, rotation (rad), scale (px per art unit), depth
-export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector): { x: number; y: number; rot: number; s: number; depth: number } | null {
-  const v = (k: string, d: number) => (l.tracks[k]?.length ? trackAt(l, k, t) : d);
-  const x = v("x", p.width / 2), y = v("y", p.height / 2), rot = (v("rot", 0) * Math.PI) / 180, sc = v("scale", 1);
-  if (l.attach) {
-    const host = p.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined;
-    const A = ATTACH[l.attach.joint];
-    const J = host && A && (host.kind === "character" || host.kind === "rig") ? jointWorld(p, host, t) : null;
-    if (J && A) {
-      const [ja, jb] = host!.kind === "rig" ? A.rig : A.char;
-      const a = J[ja] && cam.project(J[ja]), b = J[jb] && cam.project(J[jb]);
-      if (a && b) {
-        // the offset (x, y) and rotation follow the bone; a prop drawn upright sits in a hanging-down hand
-        const ang = Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2;
-        const ox = (x - p.width / 2) * b.s, oy = (y - p.height / 2) * b.s;
-        const ca = Math.cos(ang), sa = Math.sin(ang);
-        return { x: b.x + ox * ca - oy * sa, y: b.y + ox * sa + oy * ca, rot: rot + ang, s: sc * b.s, depth: b.depth - 0.5 };
-      }
+
+// which parent is active at t (keyable parent switching) and its compensation
+export function activeAttach(l: PropLayer, t: number): PropAttach | null {
+  let cur: PropAttach | null = l.attach || null;
+  for (const sw of l.parents || []) if (sw.t <= t + 1e-6) cur = sw.to;
+  return cur;
+}
+const tv = (l: PropLayer, k: string, t: number, d: number) => (l.tracks[k]?.length ? trackAt(l, k, t) : d);
+
+export interface PropPlace { o: Projected; ax: [number, number]; ay: [number, number]; depth: number; x: number; y: number; rot: number; s: number }
+// where the object is at t: screen origin + screen vectors for one art pixel along x / y
+export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, att: PropAttach | null = activeAttach(l, t)): PropPlace | null {
+  const W = p.width, H = p.height;
+  const sc = tv(l, "scale", t, 1);
+  const c = att?.comp || {};
+  const rx = tv(l, "rx", t, 0) + (c.rx || 0), ry = tv(l, "ry", t, 0) + (c.ry || 0), rz = tv(l, "rot", t, 0) + (c.rz || 0);
+  let F: Frame3 | null = null, off: V3 = [0, 0, 0], size = sc;
+  const host = att ? p.layers.find((q) => q.id === att.layer) as Animated | undefined : undefined;
+  if (att && host && (host.kind === "character" || host.kind === "rig")) {
+    F = boneFrame(p, host, att.joint, att.at ?? 1, t, cam);
+    if (F) {
+      const ox = l.tracks.ox ? tv(l, "ox", t, 0) : tv(l, "x", t, W / 2) - W / 2;     // older files: x / y were offsets from the centre
+      const oy = l.tracks.oy ? tv(l, "oy", t, 0) : tv(l, "y", t, H / 2) - H / 2;
+      const u = att.scaleWith || F.screen ? F.unit : 1;          // flat skeletons work in art pixels
+      off = [(ox + (c.ox || 0)) * u, (oy + (c.oy || 0)) * u, (tv(l, "oz", t, 0) + (c.oz || 0)) * u];
+      if (att.scaleWith || F.screen) size *= F.unit;
+      if (l.billboard) F = { ...F, X: F.screen ? [1, 0, 0] : cam.right as V3, Y: F.screen ? [0, 1, 0] : cam.down as V3, Z: F.screen ? [0, 0, -1] : mul(cam.forward as V3, -1) };
     }
   }
-  const c = cam.project([x, y, l.z]);
-  return c ? { x: c.x, y: c.y, rot, s: sc * c.s, depth: c.depth } : null;
+  if (!F) {
+    // free in the scene: x / y / z, facing the camera unless it is a 3D card
+    const pos: V3 = [tv(l, "x", t, W / 2) + (c.ox || 0), tv(l, "y", t, H / 2) + (c.oy || 0), tv(l, "z", t, l.z) + (c.oz || 0)];
+    F = l.billboard === false ? { o: pos, X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, -1], unit: 1 } : { o: pos, X: cam.right as V3, Y: cam.down as V3, Z: mul(cam.forward as V3, -1), unit: 1 };
+  }
+  // object axes: rotate X, then Y, then Z (degrees) inside the frame
+  const R = (v: V3): V3 => {
+    let q = v;
+    q = [q[0], q[1] * Math.cos(rx * D2R) - q[2] * Math.sin(rx * D2R), q[1] * Math.sin(rx * D2R) + q[2] * Math.cos(rx * D2R)];
+    q = [q[0] * Math.cos(ry * D2R) + q[2] * Math.sin(ry * D2R), q[1], -q[0] * Math.sin(ry * D2R) + q[2] * Math.cos(ry * D2R)];
+    q = [q[0] * Math.cos(rz * D2R) - q[1] * Math.sin(rz * D2R), q[0] * Math.sin(rz * D2R) + q[1] * Math.cos(rz * D2R), q[2]];
+    return q;
+  };
+  const Fr = F;
+  const toW = (v: V3): V3 => add(add(mul(Fr.X, v[0]), Fr.Y, v[1]), Fr.Z, v[2]);
+  const ex = toW(R([1, 0, 0])), ey = toW(R([0, 1, 0]));
+  let o: Projected | null, ax: [number, number], ay: [number, number];
+  if (F.screen) {
+    // flat: frame axes are screen directions; Z only foreshortens (cos of the X / Y turn)
+    const O = add(F.o, toW(off));
+    o = { x: O[0], y: O[1], s: size, depth: F.hostDepth || 0 };
+    ax = [ex[0] * size, ex[1] * size]; ay = [ey[0] * size, ey[1] * size];
+  } else {
+    const O = add(F.o, toW(off));
+    const k = Math.max(1, Math.max(l.w, l.h) / 2) * size;      // sample across the object: perspective stays right
+    o = cam.project(O);
+    const px = cam.project(add(O, ex, k)), py = cam.project(add(O, ey, k));
+    if (!o || !px || !py) return null;
+    ax = [((px.x - o.x) / k) * size, ((px.y - o.y) / k) * size]; ay = [((py.x - o.x) / k) * size, ((py.y - o.y) / k) * size];
+  }
+  if (!o) return null;
+  // draw order next to the host: in front, behind, or by where the bone is
+  let depth = o.depth;
+  if (att && F.hostDepth !== undefined) {
+    const order = att.order || "auto";
+    const behind = order === "back" || (order === "auto" && F.refDepth !== undefined && o.depth > F.refDepth + 4);
+    depth = F.hostDepth + (behind ? 0.5 : -0.5);
+  }
+  return { o, ax, ay, depth, x: o.x, y: o.y, rot: Math.atan2(ax[1], ax[0]), s: Math.hypot(ax[0], ax[1]) };
 }
-export function drawProp(ctx: CanvasRenderingContext2D, p: Project, l: PropLayer, t: number, cam: Projector, base: DOMMatrix, getImage: (src: string) => HTMLImageElement | null) {
-  const f = propFrame(p, l, t, cam);
+
+export function drawProp(ctx: CanvasRenderingContext2D, p: Project, l: PropLayer, t: number, cam: Projector, base: DOMMatrix, getImage: (src: string) => HTMLImageElement | null, f: PropPlace | null = propFrame(p, l, t, cam)) {
   if (!f) return null;
   const op = l.tracks.opacity?.length ? trackAt(l, "opacity", t) : 1;
+  const [a, b] = f.ax, [c, d] = f.ay;
+  if (Math.abs(a * d - b * c) < 1e-6) return null;             // seen exactly edge-on
   ctx.save();
   ctx.setTransform(base);
-  ctx.translate(f.x, f.y); ctx.rotate(f.rot); ctx.scale(f.s, f.s); ctx.translate(-l.w / 2, -l.h / 2);
+  ctx.transform(a, b, c, d, f.o.x, f.o.y);
+  ctx.translate(-l.w / 2, -l.h / 2);
   ctx.globalAlpha *= Math.max(0, Math.min(1, op));
   for (const it of l.items) {
     if (it.kind === "vector") drawAppearance(ctx, it.paths, appearanceAt(it.appearance, t), { scale: 1 });
@@ -63,7 +189,41 @@ export function drawProp(ctx: CanvasRenderingContext2D, p: Project, l: PropLayer
   }
   ctx.restore();
   // hit outline (screen)
-  const ca = Math.cos(f.rot), sa = Math.sin(f.rot), hw = (l.w / 2) * f.s, hh = (l.h / 2) * f.s;
-  const corner = (dx: number, dy: number) => ({ x: f.x + dx * ca - dy * sa, y: f.y + dx * sa + dy * ca, ix: 0, iy: 0, ox: 0, oy: 0 });
+  const hw = l.w / 2, hh = l.h / 2;
+  const corner = (u: number, v: number) => ({ x: f.o.x + a * u + c * v, y: f.o.y + b * u + d * v, ix: 0, iy: 0, ox: 0, oy: 0 });
   return { closed: true, nodes: [corner(-hw, -hh), corner(hw, -hh), corner(hw, hh), corner(-hw, hh)] };
+}
+
+// The compensation that keeps the object exactly where it is on screen when it
+// changes parent at t (attach, detach or switch): solved on screen for position
+// (Newton steps, so perspective is handled) and for the in-plane angle.
+// `from` is the layer as it is now; `next` is the layer with its new tracks.
+export function keepPlace(p: Project, from: PropLayer, next: PropLayer, t: number, cam: Projector, to: PropAttach | null): NonNullable<PropAttach["comp"]> {
+  const want = propFrame(p, from, t, cam);
+  const comp = { ox: 0, oy: 0, oz: 0, rx: 0, ry: 0, rz: 0 };
+  if (!want) return comp;
+  const tryAt = (cc: typeof comp) => propFrame(p, next, t, cam, to ? { ...to, comp: cc } : { layer: "", joint: "", comp: cc });
+  const wrap = (a: number) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  for (let it = 0; it < 4; it++) {
+    const g = tryAt(comp);
+    if (!g) break;
+    comp.rz += (wrap(want.rot - g.rot) * 180) / Math.PI;
+    const g1 = tryAt(comp), gx = tryAt({ ...comp, ox: comp.ox + 1 }), gy = tryAt({ ...comp, oy: comp.oy + 1 });
+    if (!g1 || !gx || !gy) break;
+    const j00 = gx.x - g1.x, j10 = gx.y - g1.y, j01 = gy.x - g1.x, j11 = gy.y - g1.y, det = j00 * j11 - j01 * j10;
+    if (Math.abs(det) < 1e-9) break;
+    const ex = want.x - g1.x, ey = want.y - g1.y;
+    comp.ox += (j11 * ex - j01 * ey) / det; comp.oy += (-j10 * ex + j00 * ey) / det;
+  }
+  return comp;
+}
+// files from before 6.1 stored attached offsets as x / y around the frame centre
+export function migrateProps(p: Project) {
+  for (const l of p.layers) {
+    if (l.kind !== "prop") continue;
+    if (!l.tracks.z) l.tracks.z = [{ t: 0, v: l.z }];
+    if (!l.attach || l.tracks.ox) continue;
+    l.tracks.ox = (l.tracks.x || [{ t: 0, v: p.width / 2 }]).map((k) => ({ ...k, v: k.v - p.width / 2 }));
+    l.tracks.oy = (l.tracks.y || [{ t: 0, v: p.height / 2 }]).map((k) => ({ ...k, v: k.v - p.height / 2 }));
+  }
 }

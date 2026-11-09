@@ -33,12 +33,12 @@ export function drawPart(ctx: CanvasRenderingContext2D, paths: VPath[], strokes:
 }
 
 // ---------------------------------------------------------------- hands --
-export function drawHand(ctx: CanvasRenderingContext2D, look: CharacterLook, elbow: Projected, hand: Projected, unit: number, gesture: number, mirror: boolean, lw: number, set?: ShapeSet) {
+export function drawHand(ctx: CanvasRenderingContext2D, look: CharacterLook, elbow: Projected, hand: Projected, unit: number, gesture: number, mirror: boolean, lw: number, set?: ShapeSet, img?: (src: string) => HTMLImageElement | null) {
   if (set) {
     const sh = shapeFor(set, gesture);
     if (!sh) return;
     let dx = hand.x - elbow.x, dy = hand.y - elbow.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
-    drawShapeDef(ctx, sh, hand, [hand.x + dx * unit * 1.1, hand.y + dy * unit * 1.1], mirror);
+    drawShapeDef(ctx, sh, hand, [hand.x + dx * unit * 1.1, hand.y + dy * unit * 1.1], mirror, set.adj, img);
     return;
   }
   const style = look.handStyle || 0;
@@ -69,14 +69,14 @@ export function drawHand(ctx: CanvasRenderingContext2D, look: CharacterLook, elb
 }
 
 // ---------------------------------------------------------------- feet ---
-export function drawFoot(ctx: CanvasRenderingContext2D, look: CharacterLook, ankle: Projected, toe: Projected, unit: number, lw: number, set?: ShapeSet) {
+export function drawFoot(ctx: CanvasRenderingContext2D, look: CharacterLook, ankle: Projected, toe: Projected, unit: number, lw: number, set?: ShapeSet, img?: (src: string) => HTMLImageElement | null) {
   const style = look.footStyle || 0;
   let dx = toe.x - ankle.x, dy = toe.y - ankle.y;
   const len = Math.hypot(dx, dy);
   if (len < 1e-3) { dx = 1; dy = 0; } else { dx /= len; dy /= len; }
   if (set) {
     const sh = shapeFor(set, style);
-    if (sh) drawShapeDef(ctx, sh, ankle, [ankle.x + dx * Math.max(len, unit * 0.35) / 0.6, ankle.y + dy * Math.max(len, unit * 0.35) / 0.6], dx < 0);
+    if (sh) drawShapeDef(ctx, sh, ankle, [ankle.x + dx * Math.max(len, unit * 0.35) / 0.6, ankle.y + dy * Math.max(len, unit * 0.35) / 0.6], dx < 0, set.adj, img);
     return;
   }
   const G = footGeo(style);
