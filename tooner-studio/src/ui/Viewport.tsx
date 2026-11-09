@@ -591,7 +591,8 @@ export default function Viewport() {
       if (selL.kind === "character" && h0?.ground) {
         const G = h0.ground, k = G.s * selL.scale, cy = G.y + RING_DROP * k;
         const dx = (p.x - G.x) / (70 * k + 6 / sc()), dy = (p.y - cy) / (14 * k + 8 / sc());
-        if (dx * dx + dy * dy <= 1) { begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(selL.x, t, 0), cy: evalKeys(selL.z, t, 0), id: selL.id }); return; }
+        // clearly under the feet only: a click on a foot still picks the foot
+        if (dx * dx + dy * dy <= 1 && p.y > G.y + 10 * k) { begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(selL.x, t, 0), cy: evalKeys(selL.z, t, 0), id: selL.id }); return; }
       }
       const direct = h0 && !(selL.kind === "rig" && selL.skeleton?.bones.length) ? pickPart(h0.joints, selL.kind === "rig", p.x, p.y, 5 / sc()) : null;
       const ring = g && s.selPart && !(direct && direct !== s.selPart) ? ringHit(g, p.x, p.y, 7 / sc()) : null;

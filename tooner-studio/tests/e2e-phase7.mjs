@@ -100,15 +100,15 @@ await numSet("Close", 0); await numSet("Rotate°", 0, 0); await numSet("Rotate°
 
 // ---- brows straight <-> curve
 await tab("Brows");
-await numSet("Straight ↔ curve", 0, 0); await numSet("Straight ↔ curve", 0, 1);
+await numSet("Straight ↔ curve", 0, 0);                      // both brows (linked by default)
 await crop("brow-straight");
-await numSet("Straight ↔ curve", 1.4, 0); await numSet("Straight ↔ curve", 1.4, 1);
-await numSet("Curve down ↔ up", 0.6, 0); await numSet("Curve down ↔ up", 0.6, 1);
+await numSet("Straight ↔ curve", 1.4, 0);
+await numSet("Curve down ↔ up", 0.6, 0);
 await crop("brow-curve-up");
 P = await save("kit-brows"); K = kitOf(P);
 const brow = K.parts.find((p) => p.kind === "brow");
 ok(K.tracks["fk." + brow.id + ".smooth"]?.[0]?.v === 1.4 && K.tracks["fk." + brow.id + ".curve"]?.[0]?.v === 0.6, "brow smooth / curve values stored");
-await numSet("Straight ↔ curve", 1, 0); await numSet("Straight ↔ curve", 1, 1); await numSet("Curve down ↔ up", 0, 0); await numSet("Curve down ↔ up", 0, 1);
+await numSet("Straight ↔ curve", 1, 0); await numSet("Curve down ↔ up", 0, 0);
 
 // ---- slider multiplier
 const mrow = row("Curve down ↔ up").first();
