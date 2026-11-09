@@ -4,6 +4,7 @@ import { SR } from "../core/sr";
 import type { Animated, AudioLayer, CameraState, Clip, Layer } from "../engine/types";
 import { scrubAudio } from "./audio";
 import { faceMod } from "../face/loader";
+import { CTRL } from "../facerig/controls";
 import { isTrackAnim, POSE_TRACKS, trackLabel } from "../engine/tracks";
 import { PART } from "../engine/parts";
 import { isAnimated, isAnimProp, keyLists, keyTimes, paintLists, PLACE_PROPS, usePanelStore, useStore, useTime, type KeyRef } from "./store";
@@ -150,10 +151,10 @@ export default function Timeline() {
       const [, lid, xid] = d.id.split(":");
       const L = temp.layers.find((q) => q.id === lid), FM = faceMod();
       const B = d.base?.layers.find((q) => q.id === lid);
-      if (L && B && L.kind === "face" && B.kind === "face" && FM) {
+      if (L && B && FM && ((L.kind === "face" && B.kind === "face") || (L.kind === "facerig" && B.kind === "facerig"))) {
         const n = Math.max(0, snap(d.v0 + dt));
         const i = temp.layers.indexOf(L), copy = fastClone(B);
-        FM.moveExpr(copy, xid, n - d.v0);
+        if (copy.kind === "face") FM.moveExpr(copy, xid, n - d.v0); else if (copy.kind === "facerig") FM.rigMoveExpr(copy, xid, n - d.v0);
         temp.layers[i] = copy;
       }
       useStore.setState({ project: temp });
@@ -162,7 +163,7 @@ export default function Timeline() {
     if (d.id?.startsWith("fx:")) {
       const [, lid, xid] = d.id.split(":");
       const L = temp.layers.find((q) => q.id === lid);
-      const x = L && L.kind === "face" ? L.extras.find((q) => q.id === xid) : null;
+      const x = L && (L.kind === "face" || L.kind === "facerig") ? L.extras.find((q) => q.id === xid) : null;
       if (x) {
         if (d.kind === "move") { const n = Math.max(0, snap(d.v0 + dt)); x.t1 = n + (d.v1! - d.v0); x.t0 = n; }
         else if (d.kind === "trimL") x.t0 = Math.max(0, Math.min(d.v1! - 1 / fps, snap(d.v0 + dt)));
@@ -265,7 +266,7 @@ export default function Timeline() {
   function trackRow(L: Layer | null, owner: string, row: string) {
     const track = row.startsWith("t:") ? row.slice(2) : row;
     const boneName = L?.kind === "rig" && L.skeleton && /^(rot|len)\./.test(track) ? L.skeleton.bones.find((b) => b.id === track.slice(4))?.name : null;
-    const label = track.startsWith("face.") ? FACE_LABEL[track.slice(5)] : boneName ? (track.startsWith("rot.") ? "↻ " : "↔ ") + boneName : row.startsWith("cam.") ? CAM_LABEL[row.slice(4)] : track.startsWith("paint.") ? (track === "paint.head" ? "Head colour" : track === "paint.body" ? "Body colour" : "Fill " + (Number(track.slice(6)) + 1) + " colour") : L?.kind === "prop" ? PROP_LABEL[track] || track : row.startsWith("t:") ? trackLabel(track) : PLACE_LABEL[row.slice(4)];
+    const label = track.startsWith("face.") ? FACE_LABEL[track.slice(5)] : boneName ? (track.startsWith("rot.") ? "↻ " : "↔ ") + boneName : row.startsWith("cam.") ? CAM_LABEL[row.slice(4)] : track.startsWith("paint.") ? (track === "paint.head" ? "Head colour" : track === "paint.body" ? "Body colour" : "Fill " + (Number(track.slice(6)) + 1) + " colour") : L?.kind === "prop" ? PROP_LABEL[track] || track : L?.kind === "facerig" ? (CTRL[track] ? CTRL[track].group + " · " + CTRL[track].label : track) : row.startsWith("t:") ? trackLabel(track) : PLACE_LABEL[row.slice(4)];
     const A = L as Animated | null;
     const on = row.startsWith("cam.") || track.startsWith("paint.") || track.startsWith("face.") ? true : row.startsWith("t:") ? !!A && isTrackAnim(A, track) : !!A && isAnimProp(A, row.slice(4) as never);
     const toggle = () => {
@@ -330,7 +331,7 @@ export default function Timeline() {
           </div>
           {open.camera && camRows.map((r) => trackRow(null, "camera", r))}
           {p.layers.map((l) => {
-            const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" || l.kind === "face" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
+            const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" || l.kind === "face" || l.kind === "facerig" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
             if (l.kind === "face") rows.unshift(...(Object.keys(l.feat) as (keyof typeof l.feat)[]).filter((k) => l.feat[k].length).map((k) => "t:face." + k));
             const twirl = isAnimated(l) || rows.length > 0;
             return [
@@ -354,15 +355,15 @@ export default function Timeline() {
                     <div className="trim" onMouseDown={(e) => clipDown(e, l, c, "R")} title="Trim the end" />
                   </div>
                 ))}
-                {l.kind === "face" && faceMod() && (l.exprs || []).map((x) => {
-                  const [a, b] = faceMod()!.exprSpan(l, x.id, fps), sel = s.selectedClip === "expr:" + l.id + ":" + x.id;
+                {(l.kind === "face" || l.kind === "facerig") && faceMod() && (l.exprs || []).map((x) => {
+                  const [a, b] = l.kind === "face" ? faceMod()!.exprSpan(l, x.id, fps) : faceMod()!.rigExprSpan(l, x.id), sel = s.selectedClip === "expr:" + l.id + ":" + x.id;
                   return (
                     <div key={x.id} className={"clip expr" + (sel ? " sel" : "")} style={{ left: HEAD_W + a * pps, width: Math.max(8, (b - a) * pps) }} onMouseDown={(e) => exprDown(e, l.id, x.id, x.t)} title={x.name + " · drag to move · Delete removes it (and its keys, marks and colours)"}>
                       <span>{x.name}</span>
                     </div>
                   );
                 })}
-                {l.kind === "face" && l.extras.map((x) => (
+                {(l.kind === "face" || l.kind === "facerig") && l.extras.map((x) => (
                   <div key={x.id} className={"clip emo" + (s.selectedClip === "fx:" + l.id + ":" + x.id ? " sel" : "")} style={{ left: HEAD_W + x.t0 * pps, width: Math.max(6, (x.t1 - x.t0) * pps) }} onMouseDown={(e) => fxDown(e, l.id, x.id, x.t0, x.t1, "")} title={x.name + " (emotion) · drag to move, edges to trim"}>
                     <div className="trim l" onMouseDown={(e) => fxDown(e, l.id, x.id, x.t0, x.t1, "L")} />
                     <span>{x.name.replace(/_/g, " ")}</span>
@@ -408,7 +409,7 @@ function Wave({ l, pps }: { l: AudioLayer; pps: number }) {
   for (let i = n; i >= 0; i--) { const tt = l.offset + (i / n) * l.dur, v = l.peaks[Math.floor(tt * 50)] || 0; pts.push(`${(i / n) * w},${12 + v * 11}`); }
   return <svg className="wave" width={w} height={24}><polygon points={pts.join(" ")} /></svg>;
 }
-const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 " };
+const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 ", facerig: "😀 " };
 const FACE_LABEL: Record<string, string> = { eyeL: "Eye L", eyeR: "Eye R", browL: "Brow L", browR: "Brow R", mouth: "Mouth" };
 
 // these follow the playhead every frame; the rest of the timeline updates at panel rate

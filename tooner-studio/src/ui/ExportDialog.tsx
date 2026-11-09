@@ -28,7 +28,7 @@ export async function exportProject(o: ExportOptions, onProgress: (f: number, n:
   });
   o.duration = dur; o.t0 = t0;
   await imagesReady(p);
-  if (p.layers.some((l) => l.kind === "face")) await loadFace();
+  if (p.layers.some((l) => l.kind === "face" || l.kind === "facerig")) await loadFace();
   const cv = document.createElement("canvas");
   cv.width = o.width; cv.height = o.height;
   const ctx = cv.getContext("2d")!;
@@ -81,7 +81,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     setProg(null);
   }
   async function snapshot() {
-    if (project.layers.some((l) => l.kind === "face")) await loadFace();
+    if (project.layers.some((l) => l.kind === "face" || l.kind === "facerig")) await loadFace();
     const cv = document.createElement("canvas");
     cv.width = w; cv.height = h;
     const ctx = cv.getContext("2d")!;

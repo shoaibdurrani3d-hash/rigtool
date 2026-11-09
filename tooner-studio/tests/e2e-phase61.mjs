@@ -59,7 +59,7 @@ const numSet = async (lbl, v) => { const i = row(lbl).locator("input.num, input[
 
 // ---- 1. expression blocks: apply two, delete one from the timeline, one from the list
 await blur();
-await page.locator(".toolbar button", { hasText: "+ Face" }).click();
+await page.locator(".toolbar select.facesel").selectOption("legacy");
 await page.waitForTimeout(300);
 await row("Name").locator("input").fill("Face A");
 await blur();
@@ -99,7 +99,7 @@ ok(F.extras.some((x) => x.kind === "mark") && F.tracks.turn.some((k) => k.v === 
 await page.locator(".tl-track", { hasText: F.name }).first().locator("input[type=checkbox]").uncheck();
 
 // ---- 3. object on a bone, kept in place, then offset in Z and handed off
-await page.locator(".toolbar select").selectOption("man");
+await page.locator(".toolbar select:not(.facesel)").selectOption("man");
 await page.waitForTimeout(150);
 await page.locator(".tabs button", { hasText: "Poses" }).click();
 await page.fill(".library .search", "salute");

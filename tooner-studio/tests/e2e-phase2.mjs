@@ -125,7 +125,7 @@ ok(shapes(P).length === 4 && shapes(P).some((s) => /unite/.test(s.name)), "unite
 await page.screenshot({ path: path.join(out, "02-shapes.png") });
 
 // character styling
-await page.locator(".toolbar select").selectOption("man");
+await page.locator(".toolbar select:not(.facesel)").selectOption("man");
 await page.waitForTimeout(150);
 await page.locator(".inspector .prop", { hasText: "Quick look" }).locator("select").selectOption("Ink taper");
 await page.locator(".inspector .prop", { hasText: "Hands" }).locator("select").selectOption("2");

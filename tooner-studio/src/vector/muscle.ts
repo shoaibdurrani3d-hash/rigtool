@@ -52,7 +52,7 @@ export function flexWarp(S: { x: number; y: number }, E: { x: number; y: number 
 
 // ------------------------------------------------------------ shape keys
 // resample a path to n nodes (as a smooth curve) so different drawings can morph
-function resample(p: VPath, n: number): VPath {
+export function resample(p: VPath, n: number): VPath {
   const f = flatten(p, 0.5), pts: P2[] = [];
   const m = p.closed ? n : n - 1;
   for (let i = 0; i <= m; i++) {

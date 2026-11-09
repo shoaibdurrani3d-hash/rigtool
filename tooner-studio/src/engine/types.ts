@@ -3,11 +3,11 @@ import type { Pose } from "../core/sr";
 import type { VPath } from "../vector/geom";
 import type { Appearance, Paint, StrokeStyle } from "../vector/stroke";
 import type { PaintKey } from "../vector/animate";
-import type { PartItem } from "../rig/svg";
+import type { PartItem, VecItem } from "../rig/svg";
 import type { ShapeSet } from "./handshapes";
 
 export type Ease = "linear" | "smooth" | "snappy" | "overshoot" | "bouncy" | "elastic" | "anticipate" | "hold";
-export interface Key<T> { t: number; v: T; ease?: Ease }
+export interface Key<T> { t: number; v: T; ease?: Ease; src?: string }   // src: the expression block a key belongs to (face rigs)
 
 export interface Clip {
   id: string;
@@ -193,7 +193,40 @@ export interface FaceLayer {
   colors: Record<string, string>;          // overrides "type:role:fill|stroke"
   opts: { nose: boolean; ears: boolean; mouthLines: boolean; browThick: boolean };
 }
-export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer;
+// ---- face rig 2.0: your own parts (SVG with a naming scheme) driven by controls
+// a sub-part (eye "white", "pupil", "shine", "lid_top"; mouth "inner", "teeth_top"...)
+export interface FRSub {
+  name: string;
+  items: VecItem[];
+  keys: Record<string, VecItem[]>;          // shape keys (same order as items), driven by the control of that name
+  visible?: boolean;
+  fill?: string; stroke?: string; width?: number;   // colour / line overrides
+}
+export type FRRole = "head" | "ear" | "eye" | "brow" | "nose" | "cheek" | "mouth" | "hair_front" | "hair_back" | "acc";
+export interface FRPart {
+  id: string; role: FRRole; side: "L" | "R" | ""; name: string; visible: boolean;
+  sub: FRSub[];
+  anchor: [number, number];                 // centre of the drawing (face units: head centre 0,0, radius 100)
+  dx: number; dy: number; scale: number; rot: number;   // your adjustments
+  depth: number;                            // how far it stands off the head surface (nose, ears)
+  mirrored?: boolean;                       // made from the other side's drawing
+}
+export interface FaceRigLayer {
+  id: string; kind: "facerig"; name: string; visible: boolean;
+  set: string;                              // starter set / file it came from
+  x: number; y: number; z: number; scale: number;
+  attach?: { layer: string } | null;
+  parts: FRPart[];
+  sphere: { on: boolean; flat: number };    // head turn on a sphere (flat 0 = card .. 1 = full sphere)
+  autoTurn?: boolean;                       // follow the character's facing and the camera
+  tracks: Record<string, Key<number>[]>;    // controls (mouth.open, eyeL.blink, head.turn...)
+  trackAnim?: Record<string, boolean>;
+  exprs?: FaceExpr[];
+  extras: FaceExtra[];
+  colorEvents: FaceColorEvent[];
+  skin?: Paint; skinKeys?: PaintKey[];
+}
+export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer;
 
 export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number }
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }
@@ -208,5 +241,6 @@ export interface Project {
   customPoses: Pose[];
   shapeSets?: ShapeSet[];
   workArea?: { in: number; out: number };   // B / N: playback loop + export range
+  faceExprs?: { name: string; v: Record<string, number> }[];   // expressions you saved (any face rig)
   faceClips?: { name: string; len: number; feat: Record<string, FaceKey[]>; tracks: Record<string, { t: number; v: number; ease?: string }[]>; extras: FaceExtra[] }[];        // custom hand / foot shapes (SVG import)
 }

@@ -51,7 +51,7 @@ await page.locator("button", { hasText: /^New$/ }).click();
 await page.waitForTimeout(150);
 
 // 1. wheel zoom redraws immediately (no click needed)
-await page.locator(".toolbar select").selectOption("man");
+await page.locator(".toolbar select:not(.facesel)").selectOption("man");
 await page.waitForTimeout(150);
 const before = await canvasShot();
 const M0 = await mapper();
@@ -168,7 +168,7 @@ await page.keyboard.press("v");
 
 // 6. hand shape set from SVG (on a premade character)
 fs.copyFileSync(path.join(root, "tests", "fixtures", "hands.svg"), path.join(out, "art"));
-await page.locator(".toolbar select").selectOption("man");
+await page.locator(".toolbar select:not(.facesel)").selectOption("man");
 await page.waitForTimeout(150);
 await prop("Hands").first().locator("select").selectOption("2");
 await prop("Hand pose R").locator("select").selectOption({ label: "Rock On" });

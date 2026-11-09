@@ -5,6 +5,7 @@ import type { Project } from "../engine/types";
 import { bridge, download, imageSize, pickFile, readAsDataURL } from "./bridge";
 const ExportDialog = lazy(() => import("./ExportDialog"));
 import { usePanelStore, useStore } from "./store";
+import { STARTER_SETS, TEMPLATE_SVG } from "../facerig/sets";
 import { importArtFlow, pickArt } from "./RigPanel";
 import { artFromFile } from "../rig/importArt";
 import { bufferOf, peaksOf } from "./audio";
@@ -59,6 +60,20 @@ export async function importBackgroundFlow() {
   useStore.getState().addImage(src, w, h, name.replace(/\.[^.]+$/, ""));
 }
 
+async function addFace(v: string) {
+  const st = useStore.getState();
+  const sel = st.project.layers.find((l) => l.id === st.selection);
+  const host = sel && (sel.kind === "character" || sel.kind === "rig") ? sel.id : null;
+  if (v === "legacy") { st.addFace(host ? "" : "Man", host); return; }
+  if (v === "template") { download("tooner-face-template.svg", new Blob([TEMPLATE_SVG], { type: "image/svg+xml" })); return; }
+  if (v === "svg") {
+    const f = await pickArt();
+    if (!f) return;
+    await st.addFaceRig({ svg: new TextDecoder().decode(new Uint8Array(f.data)), name: f.name.replace(/\.[^.]+$/, "").replace(/^art$/, "My face") }, host);
+    return;
+  }
+  await st.addFaceRig({ set: v }, host);
+}
 export default function Toolbar() {
   const s = usePanelStore();
   const [showExport, setShowExport] = useState(false);
@@ -77,7 +92,13 @@ export default function Toolbar() {
           <option value="">+ Character</option>
           {SR.CHAR_ORDER.map((k) => <option key={k} value={k}>{SR.CHAR_TYPES[k].label}</option>)}
         </select>
-        <button onClick={() => { const st = useStore.getState(); const sel = st.project.layers.find((l) => l.id === st.selection); const host = sel && (sel.kind === "character" || sel.kind === "rig") ? sel.id : null; st.addFace(host ? "" : "Man", host); }} title="Add a face rig (expressions, emotions, lip sync). With a character selected, the face sits on its head">+ Face</button>
+        <select className="facesel" value="" title="Add a face rig (expressions, emotions, lip sync). With a character selected, the face sits on its head" onChange={(e) => { const v = e.target.value; e.target.value = ""; if (v) addFace(v); }}>
+          <option value="">+ Face</option>
+          {STARTER_SETS.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
+          <option value="svg">Your SVG face…</option>
+          <option value="template">Download the template SVG</option>
+          <option value="legacy">Character pack (classic faces)</option>
+        </select>
         <button onClick={() => importArtFlow()} title="Import your own character art (SVG from Illustrator, layered PSD or PNG) and rig it">+ Rig my art</button>
         <button onClick={importBackgroundFlow} title="Import a background image">+ Background</button>
         <button onClick={importPropFlow} title="Import an object (PNG, JPG or SVG) to animate or attach to a character's hand / head">+ Object</button>

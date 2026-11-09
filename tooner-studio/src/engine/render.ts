@@ -183,7 +183,7 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
     ctx.fillStyle = paintStyle(ctx, paintAt(look.headPaint || { type: "solid", color: look.headFill }, look.headPaintKeys, t), { x0: -R, y0: -R, x1: R, y1: R }); ctx.fill();
     drawPart(ctx, [hp], parts.head, unitScale);
-    if (look.face && !project.layers.some((f) => f.kind === "face" && f.visible && f.attach?.layer === layer.id)) {
+    if (look.face && !project.layers.some((f) => (f.kind === "face" || f.kind === "facerig") && f.visible && f.attach?.layer === layer.id)) {
       const toCam: V3 = [-cam.forward[0], -cam.forward[1], -cam.forward[2]];
       const facing = dot(sk.forward, toCam);
       if (facing > -0.35) {
@@ -387,6 +387,14 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
   if (hits) hits.push({ id: l.id, head: pr.J.headTop, joints: pr.J, ground, kind: "rig", box: [x0, y0, x1, y1] });
 }
 
+// which way a character's face points, seen from the camera (0 = at the camera,
+// +90 = to screen right): face rigs turn with it
+export function hostYaw(h: Animated, project: Project, t: number, cam: Projector): number {
+  const f = h.kind === "character" ? skeletonAt(h, project, t).forward : rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks).forward;
+  const x = f[0] * cam.right[0] + f[1] * cam.right[1] + f[2] * cam.right[2];
+  const z = -(f[0] * cam.forward[0] + f[1] * cam.forward[1] + f[2] * cam.forward[2]);
+  return (Math.atan2(x, z) * 180) / Math.PI;
+}
 // a character's head on screen (for faces that sit on it)
 function headOf(h: Animated, project: Project, t: number, cam: Projector): { x: number; y: number; r: number; rot: number; depth: number } | null {
   if (h.kind === "character") {
@@ -428,6 +436,28 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const { facePlace, drawFace: drawFaceLayer } = FM;
       const place = facePlace(l, project, t, cam, (h) => headOf(h, project, t, cam));
       if (place) items.push({ depth: place.depth, draw: () => { drawFaceLayer(ctx, l, project, t, place, base); if (hits) hits.push({ id: l.id, head: { x: place.x, y: place.y, s: place.s, depth: place.depth }, joints: { head: { x: place.x, y: place.y, s: place.s, depth: 0 } }, ground: null, shape: [faceHitPath(place)], kind: "shape" }); } });
+      continue;
+    }
+    if (l.kind === "facerig") {
+      const FM = faceMod();
+      if (!FM) { void loadFace(); continue; }
+      let place: { x: number; y: number; s: number; rot: number; depth: number } | null = null, yaw = 0;
+      const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
+      if (host && (host.kind === "character" || host.kind === "rig")) {
+        const h = headOf(host, project, t, cam);
+        if (h) place = { x: h.x, y: h.y, s: (h.r / 100) * l.scale, rot: h.rot, depth: h.depth - 0.01 };
+        if (l.autoTurn) yaw = hostYaw(host, project, t, cam);
+      }
+      if (!place) { const c = cam.project([l.x, l.y, l.z]); place = c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null; }
+      if (place) {
+        const P = place;
+        items.push({ depth: P.depth, draw: () => {
+          ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
+          FM.drawFaceRig(ctx, l, t, yaw);
+          ctx.restore();
+          if (hits) hits.push({ id: l.id, head: { x: P.x, y: P.y, s: P.s, depth: P.depth }, joints: { head: { x: P.x, y: P.y, s: P.s, depth: 0 } }, ground: null, shape: [FM.rigHitPath(P.x, P.y, P.s)], kind: "shape" });
+        } });
+      }
       continue;
     }
     if (l.kind === "prop") {

@@ -16,11 +16,11 @@ await page.waitForSelector(".viewport canvas");
 const startup = Date.now() - t0;
 await page.locator("button", { hasText: /^New$/ }).click();
 for (let i = 0; i < (process.env.EMPTY ? 0 : 5); i++) {
-  await page.locator(".toolbar select").selectOption(i % 2 ? "woman" : "man");
+  await page.locator(".toolbar select:not(.facesel)").selectOption(i % 2 ? "woman" : "man");
   await page.waitForTimeout(60);
   await page.locator(".library .item").nth(i).click();
   await page.waitForTimeout(60);
-  if (i < 2) { await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.locator(".toolbar button", { hasText: "+ Face" }).click(); await page.waitForTimeout(60);
+  if (i < 2) { await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.locator(".toolbar select.facesel").selectOption("legacy"); await page.waitForTimeout(60);
     await page.locator(".facetabs button", { hasText: /^Expressions$/ }).click(); await page.locator(".grid-btns button", { hasText: /^Happy$/ }).first().click(); }
 }
 async function fps(ms) {

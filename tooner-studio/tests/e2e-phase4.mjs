@@ -68,7 +68,7 @@ const ib1 = (await page.locator(".inspector").boundingBox()).width;
 ok(ib1 > ib0 + 100, `inspector resized by dragging its edge (${Math.round(ib0)} -> ${Math.round(ib1)}px)`);
 
 // character + standing then push-up with a long blend (smart transition)
-await page.locator(".toolbar select").selectOption("man");
+await page.locator(".toolbar select:not(.facesel)").selectOption("man");
 await page.waitForTimeout(100);
 await page.locator(".tabs button", { hasText: "Poses" }).click();
 await page.fill(".library .search", "relaxed");

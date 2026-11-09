@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 520"><g transform="translate(260 260) scale(2)">
+  <g id="head"><circle r="100" fill="#ffd23f" stroke="#3b2a14" stroke-width="5"/></g>
+  <g id="eye_L">
+    <ellipse id="eye_L--white" cx="-31" cy="-20" rx="21" ry="27" fill="#ffffff" stroke="#3b2a14" stroke-width="4"/>
+    <circle id="eye_L--pupil" cx="-28" cy="-14" r="9.5" fill="#2b1a0e"/>
+    <circle id="eye_L--shine" cx="-24.5" cy="-18.5" r="3.2" fill="#ffffff"/>
+  </g>
+  <path id="brow_L" d="M-54 -60 C-44 -70 -26 -72 -12 -63" fill="none" stroke="#3b2a14" stroke-width="7" stroke-linecap="round"/>
+  <g id="mouth">
+    <path id="mouth--inner" d="M-36 30 C-24 37 -12 40 0 40 C12 40 24 37 36 30 C24 37 12 40 0 40 C-12 40 -24 37 -36 30 Z" fill="#7a1f2b" stroke="#3b2a14" stroke-width="4.5" stroke-linejoin="round"/>
+    <path id="mouth--teeth_top" d="M-30 26 L30 26 L30 44 C10 47 -10 47 -30 44 Z" fill="#ffffff"/>
+    <path id="mouth--tongue" d="M-20 44 C-20 30 20 30 20 44 Z" fill="#ff7b8a"/>
+  </g>
+<path id="mouth--inner__smile" style="display:none" d="M-38 22 C-24 36 -12 40 0 40 C12 40 24 36 38 22 C24 36 12 40 0 40 C-12 40 -24 36 -38 22 Z" fill="#7a1f2b" stroke="#3b2a14" stroke-width="4.5"/></g></svg>

@@ -56,7 +56,7 @@ const faceOf = (P) => P.layers.find((l) => l.kind === "face");
 
 // ---- a free face (Man pack)
 await page.evaluate(() => document.activeElement && document.activeElement.blur());
-await page.locator(".toolbar button", { hasText: "+ Face" }).click();
+await page.locator(".toolbar select.facesel").selectOption("legacy");
 await page.waitForTimeout(200);
 ok(await page.locator(".facetabs").count() === 1, "face panel opens");
 let h = await hitOf("shape");
@@ -129,10 +129,10 @@ P = await save("clip");
 ok((P.faceClips || []).length === 1 && P.faceClips[0].feat.mouth.length > 3, "face clip saved");
 
 // ---- face on a premade character's head
-await page.locator(".toolbar select").selectOption("man");
+await page.locator(".toolbar select:not(.facesel)").selectOption("man");
 await page.waitForTimeout(150);
 await page.evaluate(() => document.activeElement && document.activeElement.blur());
-await page.locator(".toolbar button", { hasText: "+ Face" }).click();
+await page.locator(".toolbar select.facesel").selectOption("legacy");
 await page.waitForTimeout(150);
 await tab("Expressions");
 await page.locator(".grid-btns button", { hasText: /^Angry$/ }).first().click();

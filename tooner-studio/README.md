@@ -2,6 +2,31 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 6.5: face rig 2.0
+
+**+ Face** is now a menu. Pick a starter set (Classic Cartoon, Big Eyes with Lids, Minimal / Kawaii), **Your SVG face…**, the template, or the older **Character pack** faces. With a character selected, the face sits on its head.
+
+- **Your own face parts.** Draw a face in Illustrator or Inkscape and name the groups:
+
+  | Name | What it is |
+  |---|---|
+  | `head`, `eye_L`, `brow_L`, `ear_L`, `cheek_L`, `nose`, `mouth`, `hair_front`, `hair_back`, `acc_glasses`… | parts |
+  | `eye_L--white`, `eye_L--pupil`, `eye_L--shine`, `eye_L--lid_top`, `eye_L--lash`, `mouth--inner`, `mouth--teeth_top`, `mouth--teeth_bottom`, `mouth--tongue`, `mouth--line` | sub-parts |
+  | `mouth--inner__smile`, `brow_L__angry`, `eye_L--lid_top__blink`… | shape keys (can be hidden layers) |
+
+  Every part is optional. A single eye, brow, ear or cheek is mirrored for the other side, and a drawing with both eyes in one group is split. Everything is scaled to the head. **+ Face → Download the template SVG** gives an annotated example.
+- **Controls instead of fixed shapes (Duik-style).**
+  - Head: turn / nod / tilt.
+  - Eyes: look pad, pupil size, eye style (normal, happy ^ ^, closed, heart, spiral, star, X, dot, ring), and blink / squint / wide / lid angle per side.
+  - Brows: raise / inner / outer per side.
+  - Mouth: open, wide ↔ narrow, smile ↔ frown, smirk, teeth, tongue, move. Cheeks.
+
+  Each control is keyable. Shape keys named after a control are blended by it. Without keys the face still moves: lids close inside the eye white, the jaw drops (even a mouth that is just a line opens), corners smile, brows bend along their length, and pupils stay inside the eye.
+- **Expressions are control snapshots.** There are 34 built in. You can build your own in **Create** and **Save** it to use on every face rig. Each applied expression is a block on the timeline (Delete removes it, dragging retimes it), with an ease and a length in frames.
+- **Sphere head (optional).** Turn the sphere off for scenes without head turns. **Flat ↔ full sphere** chooses between features sliding like a card and curving all the way around. Features ride the hidden sphere, the far eye narrows, the nose stands off the surface, ears come round to the front, and nothing slips off the outline. **Turn with the character and the camera** follows a character's facing automatically.
+- **Parts tab:** show, hide or remove any part; move, scale, rotate it and set its depth; recolour each sub-part (fill, line, width); replace a part from another SVG, or add parts.
+- Emotions (marks + colour events), face colour (solid / gradient, keyable) and lip sync (Rhubarb, auto from audio, typed text) all work on the rig. Lip sync drives the mouth controls, so any mouth you draw can talk.
+
 ## Phase 6.1: fixes, speed and objects in 3D
 
 - **Objects on any bone, in 3D.**

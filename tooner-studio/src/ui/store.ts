@@ -73,6 +73,7 @@ export interface State {
   switchPropParent: (id: string, to: PropAttach | null) => void;
   addFace: (char: string, attach: string | null) => void;
   addFaceNow: (char: string, attach: string | null) => void;
+  addFaceRig: (src: { set?: string; svg?: string; name?: string }, attach: string | null) => Promise<void>;
   deleteSelected: () => void;
   duplicateLayer: (id: string) => void;
   addClip: (kind: "anim" | "pose", ref: string, data?: Anim | Pose) => void;
@@ -163,7 +164,7 @@ export function keyLists(p: Project, owner: string, track?: string): Key<number>
     }
     return [...Object.values(l.feat).filter((x) => x.length) as unknown as Key<number>[][], ...Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks[k])];
   }
-  if (l && l.kind === "prop") {
+  if (l && (l.kind === "prop" || l.kind === "facerig")) {
     if (track) return isTrackAnim(l, track) && l.tracks[track] ? [l.tracks[track]] : [];
     return Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks[k]);
   }
@@ -259,6 +260,22 @@ export const useStore = create<State>((set, get) => ({
   },
   addFace(char, attach) {
     void loadFace().then(() => get().addFaceNow(char, attach));
+  },
+  // face rig 2.0 from a starter set or an SVG drawn with the naming scheme
+  async addFaceRig(src, attach) {
+    const FM = await loadFace();
+    let made: ReturnType<typeof FM.newFaceRig>;
+    try { made = FM.newFaceRig(src); } catch (e) { alert("Could not use this face: " + (e as Error).message); return; }
+    const { warnings, ...rig } = made;
+    let id = "";
+    get().commit((p) => {
+      id = "frig_" + Date.now().toString(36);
+      const n = p.layers.filter((l) => l.kind === "facerig").length;
+      const host = attach ? p.layers.find((l) => l.id === attach) : null;
+      p.layers.push({ ...rig, id, name: host ? host.name + " face" : rig.set + (n ? " " + (n + 1) : ""), x: p.width / 2 + (n % 3) * 140, y: p.height * 0.45, scale: attach ? 1 : 2.4, attach: attach ? { layer: attach } : null });
+    });
+    set({ selection: id });
+    if (warnings.length) setTimeout(() => alert(warnings.join("\n")), 50);
   },
   addFaceNow(char, attach) {
     let id = "";
@@ -399,9 +416,10 @@ export const useStore = create<State>((set, get) => ({
       const FM = faceMod();
       get().commit((p) => {
         const L = p.layers.find((l) => l.id === lid);
-        if (!L || L.kind !== "face") return;
+        if (!L || (L.kind !== "face" && L.kind !== "facerig")) return;
         if (kind === "fx") L.extras = L.extras.filter((x) => x.id !== xid);
-        else if (FM) FM.removeExpr(L, xid);
+        else if (FM && L.kind === "face") FM.removeExpr(L, xid);
+        else if (FM && L.kind === "facerig") FM.rigRemoveExpr(L, xid);
       });
       set({ selectedClip: null });
       return;
