@@ -238,15 +238,17 @@ export interface FKLayerDef {
   clip?: string;                                  // clipped inside this layer of the same part (lids -> eyeball)
   style: FKStyle;
   poses: Record<string, FKBez>;                   // pose name -> drawn path
-  quality: number;                                // 1 = your points ... 5 = smoothest morph
+  quality: number;                                // (older files) 1 = your points ... 5 = resampled
+  extra?: number;                                 // points added to your drawing (shape unchanged): 0, 1, 2...
   pivot?: FKPt;                                   // hinge for rotation (lids)
-  pathKeys?: { t: number; d: number[]; ease?: Ease }[];   // path keyframes (point offsets)
+  pathKeys?: { t: number; d: number[]; ease?: Ease; pose?: string }[];   // path keyframes (point offsets), tied to the pose they were made on
 }
 export interface FKMark { on: boolean; curve: number; len: number; dir: "follow" | "fixed" | "flip"; angle: number }
 export interface FKPart {
   id: string; kind: "eye" | "brow" | "mouth" | "nose" | "head" | "other"; side: "L" | "R" | ""; name: string; visible: boolean;
   layers: FKLayerDef[]; poses: string[]; rest: string;
   marks?: { L: FKMark; R: FKMark; B: FKMark; width: number };
+  blink?: "auto" | "lids" | "eye" | "cornea" | "none";   // what closes when the eye blinks
 }
 export interface FKPoseKey { t: number; v: string; ease: Ease; frames: number; src?: string }
 export interface FaceKitLayer {
@@ -259,6 +261,7 @@ export interface FaceKitLayer {
   exprs?: FaceExpr[]; extras: FaceExtra[]; colorEvents: FaceColorEvent[];
   blink: { auto: boolean; every: number; random: number; frames: number; double: number; seed: number };
   mouthMap?: Record<string, string>;              // lip sync shape -> mouth pose name
+  sphere?: { on: boolean; flat: number; auto: boolean };   // features slide round the head when it turns (auto = with the character)
   lipTiming?: Record<string, number>;             // frames each mouth shape holds
 }
 export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer;

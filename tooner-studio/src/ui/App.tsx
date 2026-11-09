@@ -78,7 +78,7 @@ export default function App() {
       else if (e.key === "Home") { s.setTime(0); }
       else if (e.key.toLowerCase() === "b" && !e.ctrlKey) { const wa = s.project.workArea; const out = wa ? wa.out : s.totalDuration(); s.commit((q) => { q.workArea = { in: Math.min(s.time, out - 1 / q.fps), out }; }); }
       else if (e.key.toLowerCase() === "n" && !e.ctrlKey) { const wa = s.project.workArea; const inn = wa ? wa.in : 0; s.commit((q) => { q.workArea = { in: inn, out: Math.max(s.time, inn + 1 / q.fps) }; }); }
-      else if (e.key === "Escape") { if (s.cameraMode) s.setCameraMode(false); else if (s.selPart) s.setSelPart(null); else if (s.selKeys.length) s.selectKey(null); else s.select(null); }
+      else if (e.key === "Escape") { if (s.cameraMode) s.setCameraMode(false); else if (s.kitEdit) s.setKitEdit(null); else if (s.kitSel) s.setKitSel(null); else if (s.selPart) s.setSelPart(null); else if (s.selKeys.length) s.selectKey(null); else s.select(null); }
       else if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey) { s.setCameraMode(!s.cameraMode); }
     };
     window.addEventListener("keydown", onKey);

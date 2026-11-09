@@ -1,31 +1,31 @@
 // Face Kit at a frame: pose blend -> path keyframes -> lids (hinge rotation, close,
 // padded so they never open a gap) -> look -> brow straight/curve -> marks -> draw.
-import type { FaceKitLayer, FKLayerDef, FKPart, FKStyle } from "../engine/types";
+import type { Ease, FaceKitLayer, FKLayerDef, FKPart, FKStyle } from "../engine/types";
 import { easeU } from "../engine/keys";
 import { trackAt } from "../engine/tracks";
-import { addFlat, affB, alignTo, bbox, mapB, mixB, pointAt, resampleB, subdivideTo, traceB, type Bez, type P } from "./bez";
+import { addFlat, affB, alignTo, bbox, flatB, mapB, mixB, pointAt, resampleB, subdivEven, subdivideTo, traceB, type Bez, type P } from "./bez";
 
 // ------------------------------------------------------------ controls
 const tv = (L: FaceKitLayer, k: string, t: number, d = 0) => (L.tracks[k]?.length ? trackAt(L, k, t) : d);
 export const ctl = tv;
 
 // ------------------------------------------------------------ canonical (matched) poses per layer
-const CANON = new WeakMap<object, { q: number; rest: string; poses: Record<string, Bez> }>();
+const CANON = new WeakMap<object, { q: number; rest: string; poses: Record<string, Bez>; ex: number }>();
 export function canonical(l: FKLayerDef, part: FKPart): Record<string, Bez> {
-  const c = CANON.get(l.poses);
-  if (c && c.q === l.quality && c.rest === part.rest) return c.poses;
+  const c = CANON.get(l.poses), ex = Math.max(0, Math.round(l.extra || 0));
+  if (c && c.q === l.quality && c.rest === part.rest && c.ex === ex) return c.poses;
   const names = Object.keys(l.poses);
   const rest0 = l.poses[part.rest] || l.poses[names[0]];
-  const n = Math.max(...names.map((k) => l.poses[k].segs.length));
+  const n = Math.max(...names.map((k) => l.poses[k].segs.length)) + ex;     // "Points": one more at a time, the shape stays
   const rest = subdivideTo(rest0, n);
-  const q = Math.max(1, Math.min(5, Math.round(l.quality || 1)));
+  const q = l.extra !== undefined ? 1 : Math.max(1, Math.min(5, Math.round(l.quality || 1)));   // older files: resampled quality
   const out: Record<string, Bez> = {};
   for (const k of names) {
     let b = alignTo(rest, subdivideTo(l.poses[k], n));
     if (q > 1) b = resampleB(b, n * q * (b.closed ? 2 : 1));
     out[k] = b;
   }
-  CANON.set(l.poses, { q: l.quality, rest: part.rest, poses: out });
+  CANON.set(l.poses, { q: l.quality, rest: part.rest, poses: out, ex });
   return out;
 }
 
@@ -39,24 +39,69 @@ export function poseAt(L: FaceKitLayer, part: FKPart, t: number, fps: number): {
   const u = k.frames > 0 ? Math.max(0, Math.min(1, ((t - k.t) * fps) / k.frames)) : 1;
   return { a: prev, b: k.v, f: easeU(k.ease === "hold" ? "linear" : k.ease, u) };
 }
-export function layerShape(L: FaceKitLayer, part: FKPart, l: FKLayerDef, t: number, fps: number): Bez | null {
+// the pose blend alone (what your path edits sit on)
+export function poseShape(L: FaceKitLayer, part: FKPart, l: FKLayerDef, t: number, fps: number): { s: Bez; ps: { a: string; b: string; f: number } } | null {
   const C = canonical(l, part), ps = poseAt(L, part, t, fps);
-  const a = C[ps.a] || C[part.rest], b = C[ps.b] || a;
+  const a = C[ps.a] || C[part.rest] || Object.values(C)[0], b = C[ps.b] || a;
   if (!a) return null;
-  let s = mixB(a, b, ps.f);
-  // path keyframes: point offsets, eased between keys
-  const pk = l.pathKeys;
-  if (pk?.length) {
-    let j = -1;
-    for (let i = 0; i < pk.length; i++) if (pk[i].t <= t + 1e-6) j = i;
-    if (j < 0) s = addFlat(s, pk[0].d);
-    else if (j === pk.length - 1) s = addFlat(s, pk[j].d);
-    else {
-      const k0 = pk[j], k1 = pk[j + 1], u = easeU(k1.ease || "smooth", (t - k0.t) / Math.max(1e-6, k1.t - k0.t));
-      if (k0.d.length === k1.d.length) s = addFlat(s, k0.d.map((v, i) => v + (k1.d[i] - v) * u));
-    }
+  let out = mixB(a, b, ps.f);
+  // expression sliders (fk.x.<name>): add the way that pose differs from rest, by weight
+  // (several mix; above 1 exaggerates)
+  const R0 = C[part.rest];
+  if (R0) for (const k of Object.keys(L.tracks)) {
+    if (!k.startsWith("fk.x.")) continue;
+    const w = tv(L, k, t);
+    if (!w) continue;
+    const pose = exprPoseFor(part, k.slice(5));
+    const T = pose && C[pose];
+    if (!T || pose === part.rest) continue;
+    const r = flatB(R0), q = flatB(T);
+    out = addFlat(out, q.map((v, i) => v - r[i]), w);
   }
-  return s;
+  return { s: out, ps };
+}
+// which pose of a part plays a whole-face expression (eyes / brows by name, the mouth a matching one)
+export const EXPR_MOUTH: Record<string, string[]> = { angry: ["angry", "frown"], sad: ["sad", "frown"], bored: ["bored", "neutral", "rest"], happy: ["happy", "smile"], neutral: ["neutral", "rest"], surprised: ["O", "surprised"] };
+export function exprPoseFor(part: FKPart, name: string): string | null {
+  if (part.poses.includes(name)) return name;
+  if (part.kind === "mouth") return [...(EXPR_MOUTH[name.toLowerCase()] || [])].find((q) => part.poses.includes(q)) || null;
+  return null;
+}
+// the pose a new path key belongs to (the one mostly showing)
+export const poseNow = (ps: { a: string; b: string; f: number }) => (ps.f >= 0.5 ? ps.b : ps.a);
+// path keyframes: each key belongs to the pose it was made on and only shows with that pose
+// (it fades out while the face blends to another pose, so expressions keep working)
+function interp(keys: { t: number; d: number[]; ease?: Ease }[], t: number): number[] | null {
+  if (!keys.length) return null;
+  let j = -1;
+  for (let i = 0; i < keys.length; i++) if (keys[i].t <= t + 1e-6) j = i;
+  if (j < 0) return keys[0].d;
+  if (j === keys.length - 1) return keys[j].d;
+  const k0 = keys[j], k1 = keys[j + 1], u = easeU(k1.ease || "smooth", (t - k0.t) / Math.max(1e-6, k1.t - k0.t));
+  return k0.d.map((v, i) => v + (k1.d[i] - v) * u);
+}
+export function pathOffset(l: FKLayerDef, ps: { a: string; b: string; f: number }, t: number, n: number): number[] | null {
+  const pk = (l.pathKeys || []).filter((k) => k.d.length === n);
+  if (!pk.length) return null;
+  const groups = new Map<string, typeof pk>();
+  for (const k of pk) { const g = k.pose ?? "\u0000all"; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(k); }
+  const out = new Array(n).fill(0);
+  let any = false;
+  for (const [g, keys] of groups) {
+    const w = g === "\u0000all" ? 1 : (ps.a === g ? 1 - ps.f : 0) + (ps.b === g ? ps.f : 0);
+    if (w <= 1e-6) continue;
+    const d = interp(keys.sort((a, b) => a.t - b.t), t);
+    if (!d) continue;
+    any = true;
+    for (let i = 0; i < n; i++) out[i] += d[i] * w;
+  }
+  return any ? out : null;
+}
+export function layerShape(L: FaceKitLayer, part: FKPart, l: FKLayerDef, t: number, fps: number): Bez | null {
+  const P0 = poseShape(L, part, l, t, fps);
+  if (!P0) return null;
+  const off = pathOffset(l, P0.ps, t, 2 + P0.s.segs.length * 6);
+  return off ? addFlat(P0.s, off) : P0.s;
 }
 
 // ------------------------------------------------------------ auto blink
@@ -77,7 +122,9 @@ export function blinkAmount(L: FaceKitLayer, t: number, fps: number): number {
 }
 
 // ------------------------------------------------------------ the frame
-export interface FKDraw { part: FKPart; layer: FKLayerDef; shape: Bez; style: FKStyle; op: number; base: Bez; mat: M }
+export interface FKDraw { part: FKPart; layer: FKLayerDef; shape: Bez; style: FKStyle; op: number; base: Bez; mat: M; disp?: number[]; pose: string }
+// base = posed + your path edits; disp = what the lid padding / brow bend adds to each
+// base point (so a point you drag sits on the drawn line); shape = (base + bend) through mat
 // 2D affine [a b c d e f]: (x, y) -> (a x + c y + e, b x + d y + f)
 export type M = [number, number, number, number, number, number];
 const I: M = [1, 0, 0, 1, 0, 0];
@@ -87,60 +134,135 @@ const mRot = (c: P, deg: number): M => { if (!deg) return I; const a = (deg * Ma
 const mScale = (c: P, kx: number, ky = kx): M => [kx, 0, 0, ky, c[0] - c[0] * kx, c[1] - c[1] * ky];
 export const mInv = (m: M): M => { const det = m[0] * m[3] - m[1] * m[2] || 1e-9; return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det]; };
 export const mApply = (m: M, p: P): P => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
-export interface FKFrame { parts: { part: FKPart; draws: FKDraw[]; marks: { shape: Bez; style: FKStyle }[]; anchors: Record<string, Bez> }[] }
+export interface FKFrame { parts: { part: FKPart; draws: FKDraw[]; marks: { shape: Bez; style: FKStyle }[]; anchors: Record<string, Bez> }[]; clip?: Bez }   // clip: the head, while it turns (features wrap round it)
 // lids reach well past the eye (hidden by the clip) so rotating / closing never opens a gap
-function pad(b: Bez, up: boolean, h: number): Bez {
-  const B = bbox([b]), edge = up ? B.y1 : B.y0, span = Math.max(1, B.h);
+function pad(b: Bez, up: boolean, h: number, box?: ReturnType<typeof bbox>): Bez {
+  const B = box || bbox([b]), edge = up ? B.y1 : B.y0, span = Math.max(1, B.h);
   return mapB(b, ([x, y]) => {
     const w = up ? (edge - y) / span : (y - edge) / span;           // 0 at the working edge, 1 at the far side
     const k = Math.max(0, Math.min(1, w * 1.6 - 0.25));
     return [B.cx + (x - B.cx) * (1 + 0.45 * k), y + (up ? -1 : 1) * h * k];
   });
 }
-export function kitFrame(L: FaceKitLayer, t: number, fps: number): FKFrame {
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+// displacement a non-linear touch adds, per base point (computed on the pose alone so
+// editing one point never moves the others)
+function dispOf(pose: Bez, touched: Bez): number[] { const a = flatB(pose), b = flatB(touched); return a.length === b.length ? b.map((v, i) => v - a[i]) : new Array(a.length).fill(0); }
+// brow bend works on an evenly split copy; per base point we take the displacement at its anchor
+function browDisp(poseSub: Bez, bentSub: Bez, k: number, nBase: number): { sub: number[]; base: number[] } {
+  const sub = dispOf(poseSub, bentSub), base = new Array(2 + nBase * 6).fill(0);
+  const anchorSub = (j: number) => (j === 0 ? 0 : 2 + (j * k - 1) * 6 + 4);
+  for (let j = 0; j <= nBase; j++) {
+    const ai = anchorSub(j), bi = j === 0 ? 0 : 2 + (j - 1) * 6 + 4;
+    if (ai + 1 >= sub.length) continue;
+    base[bi] = sub[ai]; base[bi + 1] = sub[ai + 1];
+    if (j < nBase) { base[2 + j * 6] = sub[ai]; base[2 + j * 6 + 1] = sub[ai + 1]; }          // handles ride with their anchor
+    if (j > 0) { base[2 + (j - 1) * 6 + 2] = sub[ai]; base[2 + (j - 1) * 6 + 3] = sub[ai + 1]; }
+  }
+  return { sub, base };
+}
+export interface KitOpts { turn?: number; nod?: number }   // extra head turn / nod in degrees (from the character)
+export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts = {}): FKFrame {
   const out: FKFrame = { parts: [] };
-  const lookX = tv(L, "fk.look.x", t), lookY = tv(L, "fk.look.y", t), turn = tv(L, "fk.head.turn", t);
+  const lookX = tv(L, "fk.look.x", t), lookY = tv(L, "fk.look.y", t);
+  const turnDeg = clamp(tv(L, "fk.head.turn", t) + (opt.turn || 0), -100, 100), nodDeg = clamp(tv(L, "fk.head.nod", t) + (opt.nod || 0), -60, 60);
+  const sph = L.sphere || { on: true, flat: 0.35, auto: true };
   const blink = blinkAmount(L, t, fps);
+  const headPart = L.parts.find((p) => p.kind === "head");
+  const headC: P = (() => { const l = headPart?.layers[0]; const b = l && (l.poses[headPart!.rest] || Object.values(l.poses)[0]); if (!b) return [0, 0]; const B = bbox([b]); return [B.cx, B.cy]; })();
+  const R = Math.max(1, L.radius);
   for (const part of L.parts) {
     if (!part.visible) continue;
     const id = "fk." + part.id + ".";
     const base: Record<string, Bez> = {};                // posed + path keyframes (what you edit)
-    for (const l of part.layers) { const s = layerShape(L, part, l, t, fps); if (s) base[l.role] = s; }
+    const pose0: Record<string, Bez> = {};               // the pose alone
+    let posName = part.rest;
+    for (const l of part.layers) {
+      const P0 = poseShape(L, part, l, t, fps);
+      if (!P0) continue;
+      pose0[l.role] = P0.s; posName = poseNow(P0.ps);
+      const off = pathOffset(l, P0.ps, t, 2 + P0.s.segs.length * 6);
+      base[l.role] = off ? addFlat(P0.s, off) : P0.s;
+    }
     const shapes: Record<string, Bez> = { ...base };     // + non-linear touches (lid padding, brow bend)
+    const disp: Record<string, number[]> = {};
     const pre: Record<string, M> = {};                   // + moves that are affine (look, lid hinge / close)
     const ball = base.ball ? bbox([base.ball]) : null;
-    // ---- eyes: look, lids
-    if (part.kind === "eye" && ball) {
+    // ---- eyes: look, lids, blink
+    if (part.kind === "eye") {
+      const eyeBox = ball || bbox(Object.values(base));
       const cor = base.cornea ? bbox([base.cornea]) : null;
-      const mx = cor ? Math.max(0, ball.w / 2 - cor.w / 2) * 0.85 : 0, my = cor ? Math.max(0, ball.h / 2 - cor.h / 2) * 0.8 : 0;
-      for (const r of ["cornea", "pupil", "shine"]) if (base[r]) pre[r] = mT(lookX * mx, lookY * my);
-      if (base.lid) {
+      if (ball) {
+        const mx = cor ? Math.max(0, ball.w / 2 - cor.w / 2) * 0.85 : 0, my = cor ? Math.max(0, ball.h / 2 - cor.h / 2) * 0.8 : 0;
+        for (const r of ["cornea", "pupil", "shine"]) if (base[r]) pre[r] = mT(lookX * mx, lookY * my);
+      } else if (cor) for (const r of ["cornea", "pupil", "shine"]) if (base[r]) pre[r] = mT(lookX * cor.w * 0.25, lookY * cor.h * 0.2);
+      const close = clamp(Math.max(tv(L, id + "close", t), blink), 0, 1);
+      const mode = part.blink && part.blink !== "auto" ? part.blink : base.lid && ball ? "lids" : "eye";
+      if (base.lid && ball) {
         const lb = bbox([base.lid]), piv = (part.layers.find((q) => q.role === "lid")?.pivot) || [lb.cx, lb.y1];
-        const close = Math.max(tv(L, id + "close", t), blink), rot = tv(L, id + "lid.rot", t);
-        const moveDown = close * (ball.y1 - lb.y1 - Math.max(2, ball.h * 0.06));      // closed: the lid line rests just inside the eye
+        const rot = tv(L, id + "lid.rot", t), c2 = mode === "lids" ? close : 0;
+        const moveDown = c2 * (ball.y1 - lb.y1 - Math.max(2, ball.h * 0.06));      // closed: the lid line rests just inside the eye
         pre.lid = mMul(mT(0, moveDown), mRot([piv[0], lb.y1], rot));
         if (base.lidShadow) pre.lidShadow = pre.lid;
-        shapes.lid = pad(base.lid, true, ball.h * 1.2);
+        const pb = pose0.lid ? bbox([pose0.lid]) : lb;
+        disp.lid = dispOf(pose0.lid || base.lid, pad(pose0.lid || base.lid, true, ball.h * 1.2, pb));
+        shapes.lid = addFlat(base.lid, disp.lid);
       }
-      if (base.lower) {
+      if (base.lower && ball) {
         const ob = bbox([base.lower]), rise = tv(L, id + "lower", t), rot = tv(L, id + "lower.rot", t);
         pre.lower = mMul(mT(0, -rise * Math.max(0, ob.y0 - (ball.y0 + ball.h * 0.35))), mRot([ob.cx, ob.y0], rot));
-        shapes.lower = pad(base.lower, false, ball.h * 1.2);
+        const pb = pose0.lower ? bbox([pose0.lower]) : ob;
+        disp.lower = dispOf(pose0.lower || base.lower, pad(pose0.lower || base.lower, false, ball.h * 1.2, pb));
+        shapes.lower = addFlat(base.lower, disp.lower);
+      }
+      // blink without lids: the whole eye (or just the cornea) squashes to a line
+      if (close > 0 && (mode === "eye" || mode === "cornea")) {
+        const k = 1 - close * 0.9;
+        if (mode === "eye") { const S = mScale([eyeBox.cx, eyeBox.cy], 1, k); for (const r of Object.keys(base)) pre[r] = mMul(S, pre[r] || I); }
+        else if (cor) { const S = mScale([cor.cx, cor.cy], 1, k); for (const r of ["cornea", "pupil", "shine"]) if (base[r]) pre[r] = mMul(S, pre[r] || I); }
       }
     }
     // ---- brows: straight <-> drawn curve, extra arch up / down, where the peak sits
     if (part.kind === "brow") {
       const smooth = tv(L, id + "smooth", t, 1), curve = tv(L, id + "curve", t), peak = tv(L, id + "peak", t);
-      const ref = base.browBack || base.browFront;                     // one frame for both strokes so they stay together
-      if (ref && (smooth !== 1 || curve || peak)) { const A = ref.start, B = ref.segs[ref.segs.length - 1][2]; for (const r of ["browBack", "browFront"]) if (base[r]) shapes[r] = browShape(resampleB(base[r], 8), smooth, curve, peak, part.side, A, B); }
+      const refP = pose0.browBack || pose0.browFront;                  // one frame for both strokes so they stay together
+      if (refP && (smooth !== 1 || curve || peak)) {
+        const A = refP.start, B = refP.segs[refP.segs.length - 1][2];
+        for (const r of ["browBack", "browFront"]) if (base[r] && pose0[r]) {
+          const k = Math.max(1, Math.ceil(8 / base[r].segs.length));
+          const ps = subdivEven(pose0[r], k), bs = subdivEven(base[r], k);
+          const D = browDisp(ps, browShape(ps, smooth, curve, peak, part.side, A, B), k, base[r].segs.length);
+          shapes[r] = addFlat(bs, D.sub); disp[r] = D.base;
+        }
+      }
     }
-    // ---- part transform (+ simple head turn), then per-layer transforms (all keyable)
+    // ---- part transform: head turn on a sphere, feature size / spacing / height, then the part's own keys
     const all = bbox(Object.values(base));
     const pc: P = [all.cx, all.cy];
-    const depth = part.kind === "nose" ? 1.3 : part.kind === "head" ? 0 : 1;
-    const dx = tv(L, id + "x", t) + turn * L.radius * 0.32 * depth, dy = tv(L, id + "y", t), pr = tv(L, id + "rot", t), ps = tv(L, id + "scale", t, 1);
-    const sx = part.kind === "head" ? 1 : 1 - Math.abs(turn) * 0.18 * (part.side === (turn > 0 ? "L" : "R") ? 1.6 : 0.6);
-    const PM = mMul(mT(dx, dy), mMul(mScale(pc, ps * sx, ps), mRot(pc, pr)));
+    let dx = tv(L, id + "x", t), dy = tv(L, id + "y", t), sx = 1, sy = 1, fade = 1;
+    if (part.kind !== "head") {
+      const fk = "fk.feat." + part.kind + ".", side = Math.sign(pc[0] - headC[0]);
+      const fs = tv(L, fk + "scale", t, 1);
+      sx *= fs; sy *= fs;
+      dx += side * tv(L, fk + "spread", t); dy += tv(L, fk + "y", t);
+      if (turnDeg || nodDeg) {
+        const depth = part.kind === "nose" ? 1.15 : 1;
+        const tr = (turnDeg * Math.PI) / 180, nr = (nodDeg * Math.PI) / 180;
+        const lon0 = Math.asin(clamp((pc[0] - headC[0]) / (R * depth), -0.95, 0.95)), lat0 = Math.asin(clamp((pc[1] - headC[1]) / (R * depth), -0.95, 0.95));
+        const lon = lon0 + tr, lat = lat0 + nr;
+        // full sphere: slide round and foreshorten; flat: slide sideways only
+        const sphX = R * depth * Math.sin(lon) - (pc[0] - headC[0]), sphY = R * depth * Math.sin(lat) - (pc[1] - headC[1]);
+        const sqX = Math.max(0.04, Math.cos(lon) / Math.cos(lon0)), sqY = Math.max(0.04, Math.cos(lat) / Math.cos(lat0));
+        const flatX = Math.sin(tr) * R * 0.32 * depth, flatY = Math.sin(nr) * R * 0.25 * depth;
+        const f = sph.on ? clamp(sph.flat, 0, 1) : 1;
+        dx += sphX * (1 - f) + flatX * f; dy += sphY * (1 - f) + flatY * f;
+        sx *= sqX * (1 - f) + (1 - Math.abs(Math.sin(tr)) * 0.18) * f; sy *= sqY * (1 - f) + 1 * f;
+        if (sph.on && f < 1) fade = clamp((Math.cos(lon) + 0.05) / 0.25, 0, 1) * clamp((Math.cos(lat) + 0.05) / 0.25, 0, 1);
+      }
+    }
+    if (fade <= 0.01) continue;
+    const pr = tv(L, id + "rot", t), ps = tv(L, id + "scale", t, 1);
+    const PM = mMul(mT(dx, dy), mMul(mScale(pc, ps * sx, ps * sy), mRot(pc, pr)));
     const draws: FKDraw[] = [];
     for (const l of part.layers) {
       const s0 = shapes[l.role];
@@ -149,7 +271,7 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number): FKFrame {
       const B = bbox([base[l.role]]), c: P = l.role === "lid" ? [B.cx, B.y1] : l.role === "lower" ? [B.cx, B.y0] : [B.cx, B.cy];
       const LM = mMul(mT(tv(L, k + "x", t), tv(L, k + "y", t)), mMul(mScale(c, tv(L, k + "scale", t, 1)), mRot(c, tv(L, k + "rot", t))));
       const mat = mMul(PM, mMul(LM, pre[l.role] || I));
-      draws.push({ part, layer: l, shape: affB(s0, mat), style: l.style, op: Math.max(0, Math.min(1, tv(L, k + "op", t, 1))), base: base[l.role], mat });
+      draws.push({ part, layer: l, shape: affB(s0, mat), style: l.style, op: fade * clamp(tv(L, k + "op", t, 1), 0, 1), base: base[l.role], mat, disp: disp[l.role], pose: posName });
     }
     const anchors: Record<string, Bez> = {};
     for (const d of draws) anchors[d.layer.role] = d.shape;
@@ -158,6 +280,7 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number): FKFrame {
     if (part.kind === "mouth" && part.marks && anchors.lip) marks.push(...lipMarks(L, part, anchors.lip, t));
     out.parts.push({ part, draws, marks, anchors });
   }
+  if ((turnDeg || nodDeg) && sph.on && sph.flat < 1) { const h = out.parts.find((q) => q.part.kind === "head")?.draws[0]; if (h) out.clip = h.shape; }
   return out;
 }
 function browShape(b: Bez, smooth: number, curve: number, peak: number, side: string, A: P, Bp: P): Bez {
@@ -211,13 +334,15 @@ function paint(ctx: CanvasRenderingContext2D, b: Bez, st: FKStyle, op: number, w
   ctx.save();
   ctx.globalAlpha *= op * (st.opacity ?? 1);
   ctx.beginPath(); traceB(ctx, b);
-  if ((what === "fill" || what === "both") && st.fill && b.closed) { ctx.fillStyle = st.fill; ctx.fill(); }
+  if ((what === "fill" || what === "both") && st.fill) { ctx.fillStyle = st.fill; ctx.fill(); }   // open paths fill too (like Illustrator)
   if ((what === "stroke" || what === "both") && st.stroke && st.width > 0) { ctx.strokeStyle = st.stroke; ctx.lineWidth = st.width; ctx.lineCap = st.cap; ctx.lineJoin = st.join; ctx.stroke(); }
   ctx.restore();
 }
 export function drawKit(ctx: CanvasRenderingContext2D, F: FKFrame) {
   const order = ["head", "other", "eye", "brow", "nose", "mouth"];
   for (const P of F.parts.slice().sort((a, b) => order.indexOf(a.part.kind) - order.indexOf(b.part.kind))) {
+    const wrap = !!F.clip && P.part.kind !== "head";
+    if (wrap) { ctx.save(); ctx.beginPath(); traceB(ctx, F.clip!); ctx.clip(); }
     const byRole: Record<string, FKDraw> = {};
     for (const d of P.draws) byRole[d.layer.role] = d;
     const clipChain = (d: FKDraw): Bez[] => { const out: Bez[] = []; let c = d.layer.clip, guard = 0; while (c && byRole[c] && guard++ < 5) { out.push(byRole[c].shape); c = byRole[c].layer.clip; } return out; };
@@ -234,6 +359,7 @@ export function drawKit(ctx: CanvasRenderingContext2D, F: FKFrame) {
       paint(ctx, d.shape, d.style, d.op, "stroke"); ctx.restore();
     }
     for (const m of P.marks) paint(ctx, m.shape, m.style, 1, "stroke");
+    if (wrap) ctx.restore();
   }
 }
 export function kitHitPath(x: number, y: number, s: number, r: number) {

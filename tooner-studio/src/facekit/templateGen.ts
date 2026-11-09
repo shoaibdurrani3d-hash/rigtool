@@ -48,7 +48,10 @@ function mouthParts(m0: MouthDef) {
 }
 
 // ---------------------------------------------------------------- the sheet
-export function buildTemplate(eyesSvg: string): string {
+export type PartFile = "eyes" | "brows" | "mouth" | "nose";
+// the whole kit, or one part file (eyes / brows / mouth / nose) with the head as a size guide
+export function buildTemplate(eyesSvg: string, only?: PartFile): string {
+  const want = (k: PartFile) => !only || only === k;
   used = new Set();
   const eyes = importKit(eyesSvg);
   const part = (kind: string, side: string) => eyes.parts.find((p) => p.kind === kind && p.side === side) as FKPart;
@@ -80,10 +83,11 @@ export function buildTemplate(eyesSvg: string): string {
     const cb = "clip_ball_" + ++clipN, cl = "clip_lid_" + clipN;
     clipDefs.push(`<clipPath id="${cb}"><path d="${dOf(ball)}"/></clipPath>`);
     if (lid) clipDefs.push(`<clipPath id="${cl}"><path d="${dOf(lid)}"/></clipPath>`);
+    const brows = pathEl("eye brow stroke", T(eyeLayerAt("brow", side, "browBack", pose)!), attrs(style("brow", side, "browBack"))) + "\n" + pathEl("eye brow", T(eyeLayerAt("brow", side, "browFront", pose)!), attrs(style("brow", side, "browFront")));
+    if (only === "brows") return group(`brow ${sideW} ${pose}`, brows);
     let body = "";
     body += pathEl("eye ball", ball, attrs(style("eye", side, "ball")));
-    body += "\n" + pathEl("eye brow stroke", T(eyeLayerAt("brow", side, "browBack", pose)!), attrs(style("brow", side, "browBack")));
-    body += "\n" + pathEl("eye brow", T(eyeLayerAt("brow", side, "browFront", pose)!), attrs(style("brow", side, "browFront")));
+    if (!only) body += "\n" + brows;
     body += "\n" + group("inside eye", [
       pathEl("eye cornea", at("eye", "cornea")!, attrs(style("eye", side, "cornea"))),
       pathEl("pupil", at("eye", "shine")!, attrs(style("eye", side, "shine"))),
@@ -105,20 +109,20 @@ export function buildTemplate(eyesSvg: string): string {
   const parts: string[] = [], labels: string[] = [];
   // the face (rest poses)
   parts.push(group("head", `<circle id="${idOf("head shape")}" data-name="head shape" cx="${FX}" cy="${FY + 15}" r="165" fill="${skin}" stroke="${ink}" stroke-width="3"/>`));
-  parts.push(eyeGroup("L", "neutral", FX, FY + EYE_Y), eyeGroup("R", "neutral", FX, FY + EYE_Y));
-  parts.push(group("nose", pathEl("nose stroke", { start: [FX - 4, FY + NOSE_Y - 10], closed: false, segs: [[[FX + 9, FY + NOSE_Y - 5], [FX + 10, FY + NOSE_Y + 7], [FX - 3, FY + NOSE_Y + 9]]] }, `fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round"`)));
-  parts.push(mouthGroup(MOUTHS[0], FX, FY + MOUTH_Y));
-  labels.push(label(FX, 40, "FACE (rest poses) - replace any shape, keep the layer names"));
+  if (want("eyes") || want("brows")) parts.push(eyeGroup("L", "neutral", FX, FY + EYE_Y), eyeGroup("R", "neutral", FX, FY + EYE_Y));
+  if (want("nose")) parts.push(group("nose", pathEl("nose stroke", { start: [FX - 4, FY + NOSE_Y - 10], closed: false, segs: [[[FX + 9, FY + NOSE_Y - 5], [FX + 10, FY + NOSE_Y + 7], [FX - 3, FY + NOSE_Y + 9]]] }, `fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round"`)));
+  if (want("mouth")) parts.push(mouthGroup(MOUTHS[0], FX, FY + MOUTH_Y));
+  labels.push(label(FX, 40, only ? only.toUpperCase() + " (rest) - the head circle is only a size guide" : "FACE (rest poses) - replace any shape, keep the layer names"));
   // pose sheet: eyes (one row), mouths (grid)
   const SX = 680;
-  labels.push(label(SX + 360, 40, "EYE POSES (eyes + brows move together)"));
-  eyePoses.slice(1).forEach((pose, i) => {
+  if (want("eyes") || want("brows")) labels.push(label(SX + 360, 40, only === "eyes" ? "EYE POSES" : only === "brows" ? "BROW POSES" : "EYE POSES (eyes + brows move together)"));
+  if (want("eyes") || want("brows")) eyePoses.slice(1).forEach((pose, i) => {
     const ox = SX + 120 + i * 240, oy = 150;
     parts.push(eyeGroup("L", pose, ox, oy), eyeGroup("R", pose, ox, oy));
     labels.push(label(ox, oy + 95, pose));
   });
-  labels.push(label(SX + 360, 300, "MOUTH POSES (expressions + 8 lip sync shapes)"));
-  MOUTHS.slice(1).forEach((m, i) => {
+  if (want("mouth")) labels.push(label(SX + 360, 300, "MOUTH POSES (expressions + 8 lip sync shapes)"));
+  if (want("mouth")) MOUTHS.slice(1).forEach((m, i) => {
     const col = i % 4, row = Math.floor(i / 4), ox = SX + 90 + col * 180, oy = 370 + row * 120;
     parts.push(mouthGroup(m, ox, oy));
     labels.push(label(ox, oy + 50, m.label));

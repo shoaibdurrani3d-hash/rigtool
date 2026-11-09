@@ -7,7 +7,7 @@ import { evalKeys, setKey } from "../engine/keys";
 import { cameraStateAt } from "../engine/camera";
 import { makeClip, newCharacter, newImageLayer, newProject, newRigLayer, projectEnd } from "../engine/project";
 import type { ImportedArt } from "../rig/svg";
-import type { Animated, CameraState, CharacterLayer, Clip, Ease, Key, Layer, Project, PropAttach, PropLayer } from "../engine/types";
+import type { Animated, CameraState, CharacterLayer, Clip, Ease, FaceKitLayer, Key, Layer, Project, PropAttach, PropLayer } from "../engine/types";
 import { defaultCamera } from "../engine/camera";
 import { isTrackAnim, setTrack, trackAt } from "../engine/tracks";
 import { keepPlace, migrateProps, newPropTracks } from "../engine/props";
@@ -47,6 +47,10 @@ export interface State {
   shapeEdit: { part: string; key: string } | null;   // shape key being edited (points)
   kitEdit: { layer: string; part: string; role: string } | null;   // face kit layer whose points are edited on the canvas
   setKitEdit: (v: { layer: string; part: string; role: string } | null) => void;
+  kitSel: { layer: string; part: string } | null;   // face kit part selected on the canvas (G / R / S)
+  setKitSel: (v: { layer: string; part: string } | null) => void;
+  grid3d: boolean;                                   // ground grid in the viewport (always on while orbiting)
+  setGrid3d: (v: boolean) => void;
   onion: { on: boolean; before: number; after: number; step: number; opacity: number; top?: boolean };
   setOnion: (o: Partial<State["onion"]>) => void;
   setShapeEdit: (v: { part: string; key: string } | null) => void;
@@ -143,7 +147,7 @@ export function camValue(cam: Project["camera"], t: number, k: keyof CameraState
   return st[k];
 }
 export interface KeyRef { owner: string; t: number; track?: string }   // track: "pos.x|z|yaw", "cam.<prop>" or a part track
-let clipboard: { track: string; dt: number; v: number; ease?: Ease }[] = [];
+let clipboard: { track: string; dt: number; v: number; ease?: Ease; key?: Record<string, unknown> }[] = [];
 export type PlaceProp = "x" | "z" | "yaw";
 export const PLACE_PROPS: PlaceProp[] = ["x", "z", "yaw"];
 // stopwatch state (older projects: more than one key = animated)
@@ -233,6 +237,10 @@ export const useStore = create<State>((set, get) => ({
   setShapeEdit(v) { set({ shapeEdit: v, nodeSel: [] }); },
   kitEdit: null,
   setKitEdit(v) { set({ kitEdit: v }); },
+  kitSel: null,
+  setKitSel(v) { set({ kitSel: v }); },
+  grid3d: (() => { try { return localStorage.getItem("tooner.grid3d") === "1"; } catch { return false; } })(),
+  setGrid3d(v) { set({ grid3d: v }); try { localStorage.setItem("tooner.grid3d", v ? "1" : "0"); } catch { /* ignore */ } },
   onion: (() => { try { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35, ...JSON.parse(localStorage.getItem("tooner.onion") || "{}"), } as State["onion"]; } catch { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35 }; } })(),
   setOnion(o) { const n = { ...get().onion, ...o }; set({ onion: n }); try { localStorage.setItem("tooner.onion", JSON.stringify(n)); } catch { /* ignore */ } },
   setBoneTool(b) { set({ boneTool: b }); },
@@ -257,7 +265,7 @@ export const useStore = create<State>((set, get) => ({
   load(p, path = null) { migrateProps(p); set({ project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
   setTime(t) { set({ time: Math.max(0, t) }); },
   setPlaying(b) { set({ playing: b }); },
-  select(id) { set((s) => ({ selectedKey: null, selKeys: [], selPart: s.selection === id ? s.selPart : null, selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null, rigPart: s.rigEdit === id ? s.rigPart : null })); },
+  select(id) { set((s) => ({ selectedKey: null, selKeys: [], selPart: s.selection === id ? s.selPart : null, selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null, rigPart: s.rigEdit === id ? s.rigPart : null, kitSel: s.kitSel && s.kitSel.layer === id ? s.kitSel : null, kitEdit: s.kitEdit && s.kitEdit.layer === id ? s.kitEdit : null })); },
   selectClip(id) { set({ selectedClip: id }); },
   setCameraMode(b) { set({ cameraMode: b }); },
   undo() {
@@ -617,8 +625,9 @@ export const useStore = create<State>((set, get) => ({
     const t0 = Math.min(...refs.map((r) => r.t));
     clipboard = [];
     for (const r of refs) {
-      if (!r.track || r.owner === "camera" || r.track.startsWith("paint.") || r.track.startsWith("face.") || r.track.startsWith("pose.") || r.track.startsWith("path.")) continue;
-      for (const list of keyLists(s.project, r.owner, r.track)) for (const k of list) if (near(k.t, r.t)) clipboard.push({ track: r.track, dt: r.t - t0, v: k.v, ease: k.ease });
+      if (!r.track || r.owner === "camera" || r.track.startsWith("paint.") || r.track.startsWith("face.")) continue;
+      // face kit pose / path keys are copied whole (pose name, blend, point offsets)
+      for (const list of keyLists(s.project, r.owner, r.track)) for (const k of list) if (near(k.t, r.t)) clipboard.push({ track: r.track, dt: r.t - t0, v: k.v, ease: k.ease, key: r.track.startsWith("pose.") || r.track.startsWith("path.") ? clone(k as unknown as Record<string, unknown>) : undefined });
     }
   },
   pasteKeys() {
@@ -626,7 +635,29 @@ export const useStore = create<State>((set, get) => ({
     const id = s.selection, t = s.time;
     if (!clipboard.length || !id) return;
     s.commit((p) => {
-      const l = p.layers.find((x) => x.id === id) as Animated | undefined;
+      const fk = p.layers.find((x) => x.id === id);
+      if (fk && fk.kind === "facekit") {
+        for (const c of clipboard) {
+          const at = t + c.dt;
+          if (c.track.startsWith("pose.") && c.key) {
+            const pid = c.track.slice(5), part = fk.parts.find((q) => q.id === pid);
+            if (!part || !part.poses.includes(String(c.key.v))) continue;
+            const { src: _src, ...k } = c.key as { src?: string } & Record<string, unknown>; void _src;
+            fk.poseKeys[pid] = [...(fk.poseKeys[pid] || []).filter((q) => !near(q.t, at)), { ...(k as unknown as FaceKitLayer["poseKeys"][string][number]), t: at }].sort((a, b) => a.t - b.t);
+          } else if (c.track.startsWith("path.") && c.key) {
+            const [, pid, role] = c.track.split(".");
+            const ly = fk.parts.find((q) => q.id === pid)?.layers.find((q) => q.role === role);
+            const key = c.key as { d: number[]; ease?: Ease; pose?: string };
+            if (!ly) continue;
+            ly.pathKeys = [...(ly.pathKeys || []).filter((q) => !(near(q.t, at) && q.pose === key.pose)), { ...key, t: at }].sort((a, b) => a.t - b.t);
+          } else if (c.track.startsWith("fk.")) {
+            fk.trackAnim = { ...(fk.trackAnim || {}), [c.track]: true };
+            fk.tracks[c.track] = setKey(fk.tracks[c.track] && isTrackAnim(fk, c.track) ? fk.tracks[c.track] : [], at, c.v, c.ease);
+          }
+        }
+        return;
+      }
+      const l = fk as Animated | undefined;
       if (!l || !isAnimated(l)) return;
       for (const c of clipboard) {
         if (c.track.startsWith("pos.")) { const k = c.track.slice(4) as PlaceProp; l.anim = { ...(l.anim || {}), [k]: true }; l[k] = setKey(isAnimProp(l, k) ? l[k] : [], t + c.dt, c.v, c.ease); }

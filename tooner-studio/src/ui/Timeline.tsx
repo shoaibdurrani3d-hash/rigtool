@@ -29,7 +29,9 @@ function kitLabel(L: FaceKitLayer, track: string): string {
   if (track.startsWith("path.")) { const [, pid, role] = track.split("."); const P = part(pid); return (P?.name || pid) + " · " + (P?.layers.find((q) => q.role === role)?.name || role) + " path"; }
   const seg = track.split(".");
   if (seg[1] === "look") return "Look " + (seg[2] || "").toUpperCase();
-  if (seg[1] === "head") return "Head turn";
+  if (seg[1] === "x") return "Expression · " + seg.slice(2).join(".");
+  if (seg[1] === "feat") return ({ eye: "Eyes", brow: "Brows", mouth: "Mouth", nose: "Nose" } as Record<string, string>)[seg[2]] + " · " + ({ scale: "Size", spread: "Spacing", y: "Height" } as Record<string, string>)[seg[3]];
+  if (seg[1] === "head") return seg[2] === "nod" ? "Head nod" : "Head turn";
   const P = part(seg[1]), pn = P?.name || seg[1], rest = seg.slice(2).join(".");
   if (KIT_PROP[rest]) return pn + " · " + KIT_PROP[rest];
   if (MARK[seg[2]]) return pn + " · " + MARK[seg[2]] + " " + (KIT_PROP[seg[3]] || seg[3]);
@@ -144,7 +146,16 @@ export default function Timeline() {
     st.setSelKeys(sel);
     if (refs[0].owner !== "camera" && st.selection !== refs[0].owner) useStore.setState({ selection: refs[0].owner });
     if (!e.shiftKey) st.setTime(refs[0].t);
-    drag.current = { kind: "key", x0: e.clientX, v0: refs[0].t, base: st.project, refs: sel };
+    // Alt+drag: duplicate the selected keys (the copies stay, the dragged ones move)
+    let base = st.project;
+    if (e.altKey) {
+      base = fastClone(st.project);
+      for (const r of sel) for (const list of keyLists(base, r.owner, r.track)) {
+        const k = list.find((q) => Math.abs(q.t - r.t) < 1e-3 && !(q as { _m?: boolean })._m);
+        if (k) { const c = fastClone(k) as typeof k & { _m?: boolean; src?: string }; c._m = true; delete c.src; list.splice(list.indexOf(k), 0, c); }
+      }
+    }
+    drag.current = { kind: "key", x0: e.clientX, v0: refs[0].t, base, refs: sel, add: e.altKey };
     capture();
   }
   function areaDown(e: React.MouseEvent) {
@@ -245,6 +256,7 @@ export default function Timeline() {
       return;
     }
     if (!d || d.kind === "scrub" || !d.base) return;
+    if (d.kind === "key" && d.add && !d.moved) return;              // Alt+click without a drag: nothing to copy
     const final = useStore.getState().project;
     if (final === d.base) return;
     useStore.setState({ project: d.base });
@@ -373,6 +385,7 @@ export default function Timeline() {
             </div>
           )}
         </span>
+        <button className={"mini" + (s.grid3d ? " on" : "")} onClick={() => s.setGrid3d(!s.grid3d)} title="3D ground grid in the viewport (always shown while orbiting the camera)">▦ Grid</button>
         <span className="zoom">🔍<input type="range" min={20} max={900} value={pps} onChange={(e) => setPps(Number(e.target.value))} title="Timeline zoom (Ctrl+wheel)" /></span>
         <span className="hint">Ctrl+wheel = zoom · ▸ opens part tracks · drag diamonds to retime · Shift/box = multi-select · Ctrl+C/V copy keys · Delete removes</span>
       </div>

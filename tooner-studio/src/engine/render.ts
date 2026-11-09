@@ -202,7 +202,8 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   const ground = cam.project([sk.j.hip[0], project.groundY, sk.j.hip[2]]);
   if (opts.guides && opts.selection === layer.id && ground) {
     ctx.strokeStyle = "#ff4d6a"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
-    ctx.beginPath(); ctx.ellipse(ground.x, ground.y, 70 * ground.s * layer.scale, 14 * ground.s * layer.scale, 0, 0, Math.PI * 2); ctx.stroke();
+    // the move ring sits a little under the feet (click it to move the character, not a leg)
+    ctx.beginPath(); ctx.ellipse(ground.x, ground.y + RING_DROP * ground.s * layer.scale, 70 * ground.s * layer.scale, 14 * ground.s * layer.scale, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
   }
   ctx.restore();
@@ -416,6 +417,7 @@ function faceHitPath(p: { x: number; y: number; s: number }): VPath {
   return { closed: true, nodes: [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => ({ x: p.x + a * r, y: p.y + b * r, ix: 0, iy: 0, ox: 0, oy: 0 })) };
 }
 
+export const RING_DROP = 26;                       // how far below the feet the selection ring sits (scaled)
 // Renders one frame. Returns character hit info for viewport picking.
 export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts = {}): CharHit[] {
   SK_FRAME = new Map();
@@ -444,6 +446,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (!FM) { void loadFace(); continue; }
       let place: { x: number; y: number; s: number; rot: number; depth: number } | null = null;
       const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
+      let kturn = 0;                                       // the face turns with the character (sphere)
+      if (host && (host.kind === "character" || host.kind === "rig") && (l.sphere?.auto ?? true)) { const y = hostYaw(host, project, t, cam); kturn = Math.max(-100, Math.min(100, y)); }
       if (host && (host.kind === "character" || host.kind === "rig")) {
         const h = headOf(host, project, t, cam);
         if (h) place = { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01 };
@@ -451,10 +455,10 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (!place) { const c = cam.project([l.x, l.y, l.z]); place = c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null; }
       if (place) {
         const P = place;
-        KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot });
+        KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot, turn: kturn });
         items.push({ depth: P.depth, draw: () => {
           ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
-          FM.drawKit(ctx, FM.kitFrame(l, t, project.fps));
+          FM.drawKit(ctx, FM.kitFrame(l, t, project.fps, { turn: kturn }));
           ctx.restore();
           if (hits) hits.push({ id: l.id, head: { x: P.x, y: P.y, s: P.s, depth: P.depth }, joints: { head: { x: P.x, y: P.y, s: P.s, depth: 0 } }, ground: null, shape: [FM.kitHitPath(P.x, P.y, P.s, l.radius)], kind: "shape" });
         } });

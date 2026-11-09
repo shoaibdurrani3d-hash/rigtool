@@ -1,7 +1,7 @@
 // Face Kit edits used by the panel / timeline (pure functions on the layer).
 import type { Ease, FaceKitLayer, FKPart } from "../engine/types";
-import { canonical } from "./kit";
-import { flatB } from "./bez";
+import { canonical, layerShape } from "./kit";
+import { affB, bbox, flatB } from "./bez";
 
 let seq = 0;
 const nid = (p: string) => p + Date.now().toString(36) + (seq++).toString(36);
@@ -95,8 +95,9 @@ export function pathKeyLen(part: FKPart, role: string): number {
 import { easeU } from "../engine/keys";
 import type { FKLayerDef } from "../engine/types";
 import type { Bez } from "./bez";
-export function pathOffsetAt(l: FKLayerDef, t: number, n: number): number[] {
-  const pk = (l.pathKeys || []).filter((k) => k.d.length === n);
+// offsets of the keys made on `pose` (or the older keys made before poses were tracked)
+export function pathOffsetAt(l: FKLayerDef, t: number, n: number, pose?: string): number[] {
+  const pk = (l.pathKeys || []).filter((k) => k.d.length === n && (k.pose === pose || (pose !== undefined && k.pose === undefined && !(l.pathKeys || []).some((q) => q.pose === pose))));
   if (!pk.length) return new Array(n).fill(0);
   let j = -1;
   for (let i = 0; i < pk.length; i++) if (pk[i].t <= t + 1e-6) j = i;
@@ -105,30 +106,167 @@ export function pathOffsetAt(l: FKLayerDef, t: number, n: number): number[] {
   const a = pk[j], b = pk[j + 1], u = easeU(b.ease || "smooth", (t - a.t) / Math.max(1e-6, b.t - a.t));
   return a.d.map((v, i) => v + (b.d[i] - v) * u);
 }
-export function setPathKey(l: FKLayerDef, t: number, d: number[]) {
-  const rest = (l.pathKeys || []).filter((k) => Math.abs(k.t - t) > 1e-4 && k.d.length === d.length);
-  rest.push({ t, d: d.map((v) => Math.round(v * 1000) / 1000), ease: "smooth" });
+export function setPathKey(l: FKLayerDef, t: number, d: number[], pose?: string) {
+  // the old untracked keys of this layer join the pose they are edited on
+  const keys = (l.pathKeys || []).filter((k) => k.d.length === d.length).map((k) => (k.pose === undefined && pose !== undefined ? { ...k, pose } : k));
+  const rest = keys.filter((k) => !(Math.abs(k.t - t) <= 1e-4 && k.pose === pose));
+  rest.push({ t, d: d.map((v) => Math.round(v * 1000) / 1000), ease: "smooth", ...(pose !== undefined ? { pose } : {}) });
   l.pathKeys = rest.sort((a, b) => a.t - b.t);
 }
 // editable points of a shape: anchors (moving one carries its two handles) and handles
 // `at` = flat index of the point's x; `moves` = flat x-indices that move with it
-export interface EditPt { kind: "a" | "h"; at: number; moves: number[]; p: [number, number]; anchor?: [number, number] }
+export interface EditPt { kind: "a" | "h"; at: number; moves: number[]; p: [number, number]; anchor?: [number, number]; anchorAt?: number; opp?: number; layer?: string }
 export function editPoints(b: Bez): EditPt[] {
   const out: EditPt[] = [], n = b.segs.length;
   const A = (j: number) => (j === 0 ? 0 : 2 + (j - 1) * 6 + 4);           // anchor j (0 = start)
   const P = (i: number): [number, number] => i === 0 ? b.start : b.segs[Math.floor((i - 2) / 6)][((i - 2) % 6) / 2];
   const count = b.closed ? n : n + 1;
+  const outH = (j: number) => (j < n ? 2 + j * 6 : -1);                    // handle leaving anchor j
+  const inH = (j: number) => (j > 0 ? 2 + (j - 1) * 6 + 2 : b.closed && n ? 2 + (n - 1) * 6 + 2 : -1);   // handle arriving at anchor j
   for (let j = 0; j < count; j++) {
     const moves = [A(j)];
-    if (j < n) moves.push(2 + j * 6);                                       // outgoing handle
-    if (j > 0) moves.push(2 + (j - 1) * 6 + 2);                             // incoming handle
-    if (b.closed && j === 0 && n) { moves.push(A(n), 2 + (n - 1) * 6 + 2); } // closing point + its handle
+    if (outH(j) >= 0) moves.push(outH(j));
+    if (inH(j) >= 0) moves.push(inH(j));
+    if (b.closed && j === 0 && n) moves.push(A(n));                         // the closing point is the start point
     out.push({ kind: "a", at: A(j), moves, p: P(A(j)) });
   }
-  for (let j = 0; j < n; j++) {
-    const a0 = P(A(j)), a1 = P(A(j + 1));
-    out.push({ kind: "h", at: 2 + j * 6, moves: [2 + j * 6], p: P(2 + j * 6), anchor: a0 });
-    out.push({ kind: "h", at: 2 + j * 6 + 2, moves: [2 + j * 6 + 2], p: P(2 + j * 6 + 2), anchor: a1 });
+  for (let j = 0; j < count; j++) {
+    const o = outH(j), i = inH(j);
+    if (o >= 0) out.push({ kind: "h", at: o, moves: [o], p: P(o), anchor: P(A(j)), anchorAt: A(j), opp: i >= 0 ? i : undefined });
+    if (i >= 0 && !(b.closed && j === 0 && false)) out.push({ kind: "h", at: i, moves: [i], p: P(i), anchor: P(A(j)), anchorAt: A(j), opp: o >= 0 ? o : undefined });
   }
   return out;
+}
+
+// ---- mirror a part to the other side (shapes, path keys, keyed values: flipped)
+const flipB = (b: Bez): Bez => ({ start: [-b.start[0], b.start[1]], closed: b.closed, segs: b.segs.map((s) => s.map((p) => [-p[0], p[1]]) as [P2, P2, P2]) });
+type P2 = [number, number];
+const FLIP_SUFFIX = /\.(x|rot|lid\.rot|lower\.rot)$/;
+export function mirrorPart(L: FaceKitLayer, partId: string): string | null {
+  const src = L.parts.find((p) => p.id === partId);
+  if (!src || !src.side) return null;
+  const dst = L.parts.find((p) => p.kind === src.kind && p.side === (src.side === "L" ? "R" : "L"));
+  if (!dst) return null;
+  const idMap: Record<string, string> = {};
+  dst.layers = src.layers.map((l) => {
+    const old = dst.layers.find((q) => q.role === l.role);
+    const id = old ? old.id : l.id + "m";
+    idMap[l.id] = id;
+    const poses: Record<string, Bez> = {};
+    for (const [k, b] of Object.entries(l.poses)) poses[k] = flipB(b);
+    return {
+      ...l, id, poses: poses as FKLayerDef["poses"], style: { ...l.style }, pivot: l.pivot ? [-l.pivot[0], l.pivot[1]] : undefined,
+      pathKeys: l.pathKeys?.map((k) => ({ ...k, d: k.d.map((v, i) => (i % 2 === 0 ? -v : v)) }))
+    };
+  });
+  dst.poses = [...src.poses]; dst.rest = src.rest; dst.blink = src.blink;
+  L.poseKeys[dst.id] = (L.poseKeys[src.id] || []).map((k) => ({ ...k }));
+  // keyed values: fk.<src>.<...> -> fk.<dst>.<...>, sideways moves and rotations flipped
+  for (const k of Object.keys(L.tracks)) {
+    if (!k.startsWith("fk." + src.id + ".")) continue;
+    let rest = k.slice(("fk." + src.id + ".").length);
+    const lid = rest.split(".")[0];
+    if (idMap[lid]) rest = idMap[lid] + rest.slice(lid.length);
+    const nk = "fk." + dst.id + "." + rest, flip = FLIP_SUFFIX.test(k);
+    L.tracks[nk] = L.tracks[k].map((q) => ({ ...q, v: flip ? -q.v : q.v }));
+    if (L.trackAnim?.[k]) L.trackAnim = { ...L.trackAnim, [nk]: true };
+  }
+  return dst.name;
+}
+
+// ---- your edited shape becomes a pose (next to angry, sad...) or updates one
+export function savePose(L: FaceKitLayer, partId: string, name: string, t: number, fps: number, key = true): boolean {
+  const part = L.parts.find((p) => p.id === partId);
+  if (!part || !name.trim()) return false;
+  name = name.trim();
+  for (const l of part.layers) {
+    const s = layerShape(L, part, l, t, fps);
+    if (s) l.poses = { ...l.poses, [name]: { start: [...s.start] as P2, closed: s.closed, segs: s.segs.map((g) => g.map((p) => [...p]) as [P2, P2, P2]) } };   // a new object: the matched-shape cache is keyed on it
+  }
+  if (!part.poses.includes(name)) part.poses = [...part.poses, name];
+  // the edits that made it are now part of the pose
+  for (const l of part.layers) l.pathKeys = (l.pathKeys || []).filter((k) => Math.abs(k.t - t) > 1e-4);
+  if (key) setPose(L, [part.id], name, t, { ease: "smooth", frames: 0 });
+  return true;
+}
+export function updatePose(L: FaceKitLayer, partId: string, pose: string, t: number, fps: number): boolean {
+  const part = L.parts.find((p) => p.id === partId);
+  if (!part || !part.poses.includes(pose)) return false;
+  for (const l of part.layers) {
+    const s = layerShape(L, part, l, t, fps);
+    if (s) l.poses = { ...l.poses, [pose]: s };
+    l.pathKeys = (l.pathKeys || []).filter((k) => k.pose !== pose && k.pose !== undefined);
+  }
+  return true;
+}
+
+// ---- one part file (eyes / brows / mouth / nose): only those parts change, fitted to
+// the old ones; poses the new art lacks borrow the old art's motion
+export interface PartImportOpts { fit: boolean; borrow: boolean; browsFollow: boolean; head?: boolean }
+export function importParts(L: FaceKitLayer, parts: FKPart[], radius: number, o: PartImportOpts): string[] {
+  const notes: string[] = [];
+  const k0 = L.radius / Math.max(1, radius);
+  const restBox = (p: FKPart) => { const bs = p.layers.map((l) => l.poses[p.rest] || Object.values(l.poses)[0]).filter(Boolean); return bs.length ? bbox(bs) : null; };
+  const moved: Record<string, [number, number]> = {};
+  for (const np0 of parts) {
+    if (np0.kind === "head" && !o.head && !parts.every((q) => q.kind === "head")) continue;     // a guide head in a part file
+    const old = L.parts.find((p) => p.kind === np0.kind && p.side === np0.side);
+    let np = np0;
+    // to this face's units, then onto the old part
+    const scaleAll = (p: FKPart, m: [number, number, number, number, number, number]) => { for (const l of p.layers) { for (const k of Object.keys(l.poses)) l.poses[k] = affB(l.poses[k], m); if (l.pivot) { const q = affB({ start: l.pivot, segs: [], closed: false }, m).start; l.pivot = q as P2; } } };
+    scaleAll(np, [k0, 0, 0, k0, 0, 0]);
+    if (old) {
+      // fit like with like: the eyeball to the eyeball, a cornea-only (dot) eye to the old cornea...
+      const role = ["ball", "cornea", "lip", "browBack", "browFront", "nose", "head"].find((r) => old.layers.some((l) => l.role === r) && np.layers.some((l) => l.role === r));
+      const roleBox = (p: FKPart) => { const l = role ? p.layers.find((q) => q.role === role) : undefined; const b = l && (l.poses[p.rest] || Object.values(l.poses)[0]); return b ? bbox([b]) : restBox(p); };
+      const ob = roleBox(old), nb = roleBox(np);
+      if (o.fit && ob && nb && nb.w > 0 && nb.h > 0) {
+        const s = np.kind === "eye" ? Math.sqrt((ob.w * ob.h) / (nb.w * nb.h)) : ob.w / nb.w;
+        scaleAll(np, [s, 0, 0, s, ob.cx - nb.cx * s, ob.cy - nb.cy * s]);
+      } else if (ob && nb) moved[np.kind + np.side] = [nb.cx - ob.cx, nb.cy - ob.cy];
+      // borrow the old art's poses (their motion, moved onto the new drawing)
+      if (o.borrow) {
+        const lost = old.poses.filter((q) => !np.poses.includes(q));
+        for (const pose of lost) {
+          let did = false;
+          for (const nl of np.layers) {
+            const ol = old.layers.find((q) => q.role === nl.role) || (nl.role === "cornea" ? old.layers.find((q) => q.role === "ball") : undefined);
+            const nr = nl.poses[np.rest] || Object.values(nl.poses)[0];
+            if (!ol || !nr) continue;
+            const C = canonical(ol, old), oR = C[old.rest], oP = C[pose];
+            if (!oR || !oP) continue;
+            nl.poses[pose] = transferPose(nr, oR, oP);
+            did = true;
+          }
+          if (did) np.poses = [...np.poses, pose];
+        }
+        if (lost.length) notes.push(`${np.name}: ${lost.filter((q) => np.poses.includes(q)).length} pose(s) borrowed from the old art (${lost.join(", ")}). Draw them in your file to replace them.`);
+      }
+      // same ids so keys, tracks and expressions keep working
+      np = { ...np, id: old.id, blink: old.blink, marks: np.marks || old.marks, layers: np.layers.map((l) => { const ol = old.layers.find((q) => q.role === l.role); return ol ? { ...l, id: ol.id, visible: ol.visible } : l; }) };
+      for (const ol of old.layers) if (ol.pathKeys?.length && np.layers.some((l) => l.role === ol.role)) notes.push(`${np.name} · ${ol.name}: path keyframes were cleared (new drawing).`);
+      L.parts = L.parts.map((p) => (p === old ? np : p));
+    } else L.parts.push(np);
+  }
+  // brows keep their place above eyes that moved
+  if (o.browsFollow) for (const [k, d] of Object.entries(moved)) if (k.startsWith("eye")) {
+    const brow = L.parts.find((p) => p.kind === "brow" && p.side === k.slice(3));
+    if (brow && !parts.some((p) => p.kind === "brow")) for (const l of brow.layers) for (const q of Object.keys(l.poses)) l.poses[q] = affB(l.poses[q], [1, 0, 0, 1, d[0], d[1]]);
+  }
+  return notes;
+}
+// move a new drawing the way the old one moved from rest to `pose` (each point follows the
+// nearest old points, weighted)
+export function transferPose(nr: Bez, oR: Bez, oP: Bez): Bez {
+  const RA = [oR.start, ...oR.segs.map((s) => s[2])], PA = [oP.start, ...oP.segs.map((s) => s[2])];
+  const RAll = flatB(oR), PAll = flatB(oP), pts: P2[] = [];
+  for (let i = 0; i < RAll.length; i += 2) pts.push([RAll[i], RAll[i + 1]]);
+  const D: P2[] = []; for (let i = 0; i < PAll.length; i += 2) D.push([PAll[i] - RAll[i], PAll[i + 1] - RAll[i + 1]]);
+  void RA; void PA;
+  const move = (p: P2): P2 => {
+    let wx = 0, wy = 0, ws = 0;
+    for (let i = 0; i < pts.length; i++) { const d2 = (pts[i][0] - p[0]) ** 2 + (pts[i][1] - p[1]) ** 2 + 1e-3; const w = 1 / (d2 * d2); wx += D[i][0] * w; wy += D[i][1] * w; ws += w; }
+    return [p[0] + wx / ws, p[1] + wy / ws];
+  };
+  return { start: move(nr.start), closed: nr.closed, segs: nr.segs.map((s) => s.map(move) as [P2, P2, P2]) };
 }

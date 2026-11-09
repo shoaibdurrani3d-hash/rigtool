@@ -193,7 +193,7 @@ await page.locator(".tl-bar button", { hasText: "Onion" }).click();
 fs.copyFileSync(path.join(root, "tests", "fixtures", "user-eyes.svg"), path.join(out, "art"));
 const before = Object.values(K.poseKeys).flat().length;
 await tab("Art");
-await page.locator("button", { hasText: "Replace art from SVG" }).click();
+await page.locator("button", { hasText: "Replace all art from SVG" }).click();
 await page.waitForTimeout(500);
 P = await save("kit-replaced"); K = kitOf(P);
 ok(Object.values(K.poseKeys).flat().length === before && K.parts.filter((p) => p.kind === "eye").every((p) => p.poses.includes("angry")), "replacing the art keeps all pose keys");

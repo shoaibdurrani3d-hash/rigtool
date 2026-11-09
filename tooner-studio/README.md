@@ -2,6 +2,42 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 7.5: work on the face directly
+
+- **Pick parts on the canvas.** Hover a face part to see a yellow outline. Click it to select the whole part: eye, brow, mouth or nose. Drag to move it.
+- **Blender keys.** **G** moves the selected part, **R** rotates it and **S** scales it; X/Y locks the move to one axis, click or Enter confirms, and Esc or right-click cancels. Each change is a keyframe at the playhead.
+- **Edit the whole eye.** Double-click a part, or choose **Edit eye** in Layers, to see the points of every visible layer of that part at once. Hidden layers, such as a lid parked above the eye, are left out.
+- **Proper Bezier editing:**
+  - A point carries its handles.
+  - A smooth point keeps both handles in line.
+  - **Alt+drag** breaks a handle free.
+  - **Alt+click a handle** pulls it in, so that side has no curve.
+  - **Alt+click a point** switches between corner and smooth.
+  - Moving one point never moves the others, lids and brows included.
+  - Points sit exactly on the drawn line.
+- **Points slider.** Adds one point at a time (3 → 4 → 5…) without changing the shape. It replaces the old quality steps.
+- **Edits and expressions together.** A path edit belongs to the pose it was made on and blends out when the face changes pose, so premade expressions keep working. **Save as pose** turns an edited shape into a pose next to angry and sad. **Update pose** bakes the edit into an existing pose.
+- **Mirror → other side.** Copies an eye or brow (shapes, poses, path keys and keyed values) to the other side, flipped.
+- **Expression sliders.** One slider per expression, mixable and keyable. The ×2 / ×5 / ×10 multiplier exaggerates past 100%.
+- **Brows together.** Both brows are controlled together by default, with rotation mirrored. A toggle separates them.
+- **Face tab:**
+  - Size, spacing and height for eyes, brows, mouth and nose, separate from the face size.
+  - Head turn and nod on a sphere, turning with the character automatically.
+  - Sphere on/off and a flat ↔ round slider. Features squash at the edge and wrap round the head.
+- **Blink options.** Choose what blinks: upper lids, the whole eye squashing to a line, the cornea only, or nothing. Auto uses lids if the eye has them and squashes otherwise, so simple dot eyes blink too.
+- **One part file at a time.** **Art → Import part SVG** changes only the parts in the file. There are templates for eyes, brows, the mouth with its 8 lip-sync shapes, and the nose. Options:
+  - **Fit to this face** matches like with like: an eyeball to the eyeball, a dot eye to the old cornea.
+  - **Borrow missing poses** gives a new simpler style the old art's angry, sad and other motion.
+  - **Brows keep their place** above eyes that moved.
+- **Lid shadow fixed.** Open paths with a fill (like the shadow in the bored and sad eyes) are filled, as in Illustrator.
+- **Keys:**
+  - Ctrl+C / Ctrl+V copies and pastes face keys (poses, path keys, values) at the playhead.
+  - **Alt+drag** in the timeline duplicates keys.
+- **Character ring.** The red ring sits under the feet. Drag it to move the character without grabbing a leg.
+- **3D grid.** A ground grid shows while orbiting the camera, and the timeline's ▦ Grid button keeps it on.
+- **Esc steps back one level:** points edit, then part selection, then the layer.
+- **One face system.** The face rig from 6.5 / 6.6 is gone from the menu. Older files that use it still open. The legacy character-pack faces stay.
+
 ## Phase 7: Face Kit (your strokes and shapes, poses, lip sync)
 
 **+ Face → Face kit** builds a face the way you draw one: strokes and shapes of 3–4 points. The eyeball, lids and cornea are separate shapes, the lids are copies clipped inside the eyeball, and each brow is two strokes (a wider back stroke in a different colour, plus the front stroke). The premade kit uses your own angry, bored and sad eyes.

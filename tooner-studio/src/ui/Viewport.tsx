@@ -1,8 +1,8 @@
 import { fastClone } from "../engine/clone";
 import { useEffect, useRef, useState } from "react";
 import { cameraStateAt, makeProjector } from "../engine/camera";
-import { evalKeys } from "../engine/keys";
-import { getImage, placementOf, renderFrame, type CharHit } from "../engine/render";
+import { evalKeys, setKey } from "../engine/keys";
+import { getImage, placementOf, renderFrame, RING_DROP, type CharHit } from "../engine/render";
 import { restAffine } from "../rig/rigpose";
 import { BONES, JOINT_LABEL } from "../rig/bones";
 import { PART, partSeg, pickPart } from "../engine/parts";
@@ -12,7 +12,7 @@ import { partGizmo, ringHit, trackGain, type Gizmo } from "../engine/gizmo";
 import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
-import type { Animated, CharacterLayer, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
+import type { Animated, CharacterLayer, Ease, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
 import { fk, newBoneId, solveIK } from "../rig/skeleton";
 import { flatten, mapPath, node, pointAt, tracePath, type VPath } from "../vector/geom";
 import { newStroke, widthAt, type StrokeStyle } from "../vector/stroke";
@@ -23,7 +23,9 @@ import type { VecItem } from "../rig/svg";
 import { useStore } from "./store";
 import { activeAttach, propFrame } from "../engine/props";
 import { faceMod, onFaceLoaded } from "../face/loader";
-import { KIT_PLACE, toComp as kitToComp, toFace as kitToFace } from "../engine/kitPlace";
+import { KIT_PLACE } from "../engine/kitPlace";
+import { altClickTargets, compToFaceDelta, dragTargets, drawEditPoints, drawGrid3d, drawPartOutline, kitEntries, kitPartAt, partCenter, pickEditPoint, startPtDrag, type PtDrag } from "./kitCanvas";
+import { flatB } from "../facekit/bez";
 import {
   activeStrokeIndex, addNodeAt, appendPenNode, drawOverlay, hitShape, makeShapeLayer, moveNodes, pickNode, pickSegment,
   planePoint, screenPaths, setHandle, shapeFromDrag, shapeOf, SHAPE_TOOLS, toggleSmooth, widthHit, type NodeHit
@@ -56,6 +58,9 @@ export default function Viewport() {
   const selPart = useStore((s) => s.selPart);
   const shapeEdit = useStore((s) => s.shapeEdit);
   const kitEdit = useStore((s) => s.kitEdit);
+  const kitSelPart = useStore((s) => s.kitSel);
+  const grid3d = useStore((s) => s.grid3d);
+  const kitHover = useRef<{ layer: string; part: string } | null>(null);
   const onion = useStore((s) => s.onion);
   const playing = useStore((s) => s.playing);
   const ghosts = useRef(new Map<string, HTMLCanvasElement>());
@@ -73,9 +78,19 @@ export default function Viewport() {
     return () => ro.disconnect();
   }, []);
 
+  // the mouse in comp px wherever it is (G / R / S start from it even if the canvas missed a move)
+  useEffect(() => {
+    const mv = (e: MouseEvent) => {
+      const c = cv.current; if (!c) return;
+      const r = c.getBoundingClientRect(), v = view.current, k = v.fit * v.zoom;
+      mouse.current = { x: (e.clientX - r.left - v.ox) / k, y: (e.clientY - r.top - v.oy) / k };
+    };
+    window.addEventListener("mousemove", mv, true);
+    return () => window.removeEventListener("mousemove", mv, true);
+  }, []);
   // finish the pen path on Enter / Esc / tool change
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === "Escape") pen.current = null; if (e.key === "Escape" && useStore.getState().kitEdit) useStore.getState().setKitEdit(null); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === "Escape") pen.current = null; };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
@@ -88,6 +103,14 @@ export default function Viewport() {
       const st = useStore.getState();
       const tag = (document.activeElement as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      // face kit part: G move, R rotate, S scale (X / Y lock the move), Enter / click confirm, Esc cancel
+      if (st.kitSel && !st.kitEdit && !e.ctrlKey && !e.metaKey) {
+        const key = e.key.toLowerCase(), d = drag.current, kmodal = d && d.mode.startsWith("modalKit");
+        if (kmodal && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancelModal(); return; }
+        if (kmodal && e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); finish(); return; }
+        if (kmodal && d!.mode === "modalKitG" && (key === "x" || key === "y")) { e.preventDefault(); e.stopImmediatePropagation(); const K = d as Drag & { axis?: string }; K.axis = K.axis === key ? "" : key; return; }
+        if (key === "g" || key === "r" || key === "s") { e.preventDefault(); e.stopImmediatePropagation(); if (kmodal) cancelModal(); startKitModal(key.toUpperCase() as "G" | "R" | "S"); return; }
+      }
       if (!st.selPart || st.tool !== "select" || st.rigEdit || e.ctrlKey || e.metaKey) return;
       const L = st.project.layers.find((l) => l.id === st.selection) as Animated | undefined;
       if (!L || (L.kind !== "character" && L.kind !== "rig")) return;
@@ -190,7 +213,15 @@ export default function Viewport() {
     }
     (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
-    if (kitEdit) drawKitPoints(ctx, kitCtx(project, time), sc, kitSel.current);
+    if (cameraMode || grid3d) drawGrid3d(ctx, project, time, sc);
+    // face kit: hover / selected part, points being edited
+    const hv = kitHover.current;
+    if (hv && !kitEdit && !(kitSelPart && kitSelPart.layer === hv.layer && kitSelPart.part === hv.part)) drawPartOutline(ctx, project, time, hv, sc, false);
+    if (kitSelPart && !kitEdit) {
+      const o = drawPartOutline(ctx, project, time, kitSelPart, sc, true);
+      if (o) { ctx.save(); ctx.font = `${12 / sc}px sans-serif`; ctx.fillStyle = "#ffd34d"; ctx.textAlign = "center"; ctx.fillText(o.name + "  ·  G move  R rotate  S scale  ·  double-click: edit points", o.top[0], o.top[1] - 10 / sc); ctx.restore(); }
+    }
+    if (kitEdit) drawEditPoints(ctx, kitEntries(project, time, kitEdit), sc, ptSel.current);
     if (rigEdit) {
       const RL = project.layers.find((l) => l.id === rigEdit) as RigLayer | undefined;
       const m = RL && restAffine(RL, placementOf(RL, project, time), makeProjector(cameraStateAt(project.camera, time), project.width, project.height));
@@ -216,23 +247,36 @@ export default function Viewport() {
       }
     } else gizmo.current = null;
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing, kitSelPart, grid3d]);
 
-  // face kit point editing: the edited layer's points on the canvas (comp px)
-  const kitSel = useRef<number | null>(null);
-  function kitCtx(P: Project, t: number) {
-    const ke = useStore.getState().kitEdit, FM = faceMod();
-    if (!ke || !FM) return null;
-    const L = P.layers.find((l) => l.id === ke.layer);
-    const place = KIT_PLACE.get(ke.layer);
-    if (!L || L.kind !== "facekit" || !place) return null;
-    const fp = FM.kitFrame(L, t, P.fps).parts.find((q) => q.part.id === ke.part);
-    const d = fp?.draws.find((q) => q.layer.role === ke.role);
-    if (!d) return null;
-    const toC = (q: [number, number]) => { const f = FM.mApply(d.mat, q); return kitToComp(place, f[0], f[1]); };
-    return { L, d, place, toC, pts: FM.editPoints(d.base), FM };
+  // face kit point editing: the selected point (layer role + flat index)
+  const ptSel = useRef<{ role: string; at: number } | null>(null);
+  // face kit part transforms are keyed at the playhead
+  function keyKit(L: { tracks: Record<string, { t: number; v: number; ease?: Ease }[]>; trackAnim?: Record<string, boolean> }, k: string, t: number, v: number) {
+    if (!L.trackAnim?.[k]) { L.trackAnim = { ...(L.trackAnim || {}), [k]: true }; L.tracks[k] = (L.tracks[k] || []).length > 1 ? L.tracks[k] : []; }
+    L.tracks[k] = setKey(L.tracks[k] || [], t, v, "smooth");
   }
-
+  function startKitModal(mode: "G" | "R" | "S") {
+    const st = useStore.getState(), sel = st.kitSel;
+    const L = sel && st.project.layers.find((l) => l.id === sel.layer);
+    if (!sel || !L || L.kind !== "facekit") return;
+    const k = "fk." + sel.part + ".", c = partCenter(st.project, st.time, sel);
+    if (!c) return;
+    const m = mouse.current;
+    begin({ mode: "modalKit" + mode, x: m.x, y: m.y, cx: 0, cy: 0, id: sel.layer });
+    Object.assign(drag.current!, { part: sel.part, c, v0: { x: trackAt(L as never, k + "x", st.time), y: trackAt(L as never, k + "y", st.time), rot: trackAt(L as never, k + "rot", st.time), scale: trackAt(L as never, k + "scale", st.time) }, axis: "" });
+    force((n) => n + 1);
+  }
+  // write new base positions for some points of a layer as a path keyframe (tied to the pose showing)
+  function writePts(P: Project, layerId: string, partId: string, role: string, pose: string, t: number, b0: number[], targets: Record<number, [number, number]>) {
+    const FM = faceMod();
+    const L = P.layers.find((l) => l.id === layerId);
+    const ly = L && L.kind === "facekit" ? L.parts.find((x) => x.id === partId)?.layers.find((x) => x.role === role) : null;
+    if (!FM || !ly) return;
+    const off = FM.pathOffsetAt(ly, t, b0.length, pose);
+    for (const [k, v] of Object.entries(targets)) { const i = Number(k); off[i] += v[0] - b0[i]; off[i + 1] += v[1] - b0[i + 1]; }
+    FM.setPathKey(ly, t, off, pose);
+  }
 
   useEffect(() => onFaceLoaded(() => force((n) => n + 1)), []);
   useEffect(() => {
@@ -294,6 +338,15 @@ export default function Viewport() {
     }
     const d = drag.current, base = dragBase.current;
     drag.current = null; dragBase.current = null;
+    if (d && d.mode === "kitpt") {
+      const K = d as Drag & { pd: PtDrag; alt: boolean; moved: boolean };
+      if (K.alt && !K.moved && K.pd.pt.kind === "h") {
+        // Alt+click a handle: pull it in (no curve on that side)
+        const en = K.pd.e, tg = altClickTargets(en, K.pd.pt), st = useStore.getState();
+        st.commit((Q) => writePts(Q, en.L.id, en.d.part.id, en.d.layer.role, en.d.pose, st.time, K.pd.b0, tg));
+        return;
+      }
+    }
     if (!d || d.mode === "pan" || !base) return;
     if (d.mode === "shape" && !d.id) {
       // a click without dragging: default-size shape
@@ -323,6 +376,7 @@ export default function Viewport() {
   function onDown(e: React.MouseEvent) {
     const s = useStore.getState();
     const p = toComp(e), t = s.time, P = s.project;
+    mouse.current = p;
     // modal R / G: a click confirms, right-click cancels
     if (drag.current && drag.current.mode.startsWith("modal")) {
       if (e.button === 2) cancelModal(); else finish();
@@ -333,23 +387,38 @@ export default function Viewport() {
     const tool = s.tool;
 
     if (s.kitEdit) {
-      const K = kitCtx(P, t);
-      if (K) {
-        const tol = 7 / sc();
-        // handles first (they sit on top of anchors when short)
-        const order = [...K.pts.filter((q) => q.kind === "h"), ...K.pts.filter((q) => q.kind === "a")];
-        const hit = order.find((q) => { const c = K.toC(q.p); return Math.hypot(c[0] - p.x, c[1] - p.y) < tol; });
-        if (hit) {
-          const inv = K.FM.mInv(K.d.mat), f = kitToFace(K.place, p.x, p.y), b0 = K.FM.mApply(inv, f);
-          const n = 2 + K.d.base.segs.length * 6;
-          const orig = K.FM.pathOffsetAt(K.d.layer, t, n);
-          kitSel.current = hit.at;
-          begin({ mode: "kitpt", x: p.x, y: p.y, cx: b0[0], cy: b0[1] });
-          Object.assign(drag.current!, { kit: { moves: hit.moves, inv, orig, place: K.place, part: K.d.part.id, role: K.d.layer.role, layer: K.L.id } });
-          force((q) => q + 1);
+      const E = kitEntries(P, t, s.kitEdit);
+      const hit = pickEditPoint(E, p.x, p.y, 7 / sc());
+      if (hit) {
+        const en = hit.e, pt = hit.pt;
+        ptSel.current = { role: en.d.layer.role, at: pt.at };
+        if (pt.kind === "a" && e.altKey) {
+          // Alt+click an anchor: corner <-> smooth
+          const tg = altClickTargets(en, pt), b0 = flatB(en.d.base);
+          s.commit((Q) => writePts(Q, en.L.id, en.d.part.id, en.d.layer.role, en.d.pose, t, b0, tg));
           return;
         }
+        begin({ mode: "kitpt", x: p.x, y: p.y, cx: 0, cy: 0 });
+        Object.assign(drag.current!, { pd: startPtDrag(en, pt), alt: e.altKey, moved: false });
+        force((q) => q + 1);
+        return;
       }
+    }
+    // face kit parts: hover shows them, a click selects the whole part (drag moves it)
+    if (tool === "select" && !e.shiftKey && !s.kitEdit) {
+      const hp = kitPartAt(P, t, p.x, p.y, sc());
+      if (hp) {
+        if (s.selection !== hp.layer) s.select(hp.layer);
+        s.setKitSel(hp);
+        const L = P.layers.find((l) => l.id === hp.layer);
+        if (L && L.kind === "facekit") {
+          const k = "fk." + hp.part + ".";
+          begin({ mode: "kitmove", x: p.x, y: p.y, cx: trackAt(L as never, k + "x", t), cy: trackAt(L as never, k + "y", t), id: hp.layer });
+          (drag.current as Drag & { part?: string }).part = hp.part;
+        }
+        return;
+      }
+      if (s.kitSel) s.setKitSel(null);
     }
 
     if (tool === "pen") {
@@ -518,6 +587,12 @@ export default function Viewport() {
       // gizmo rings first, unless the click is right on another body part
       const g = gizmo.current;
       const h0 = hits.current.find((x) => x.id === selL.id);
+      // the red ring under a character: drag it to move the whole character
+      if (selL.kind === "character" && h0?.ground) {
+        const G = h0.ground, k = G.s * selL.scale, cy = G.y + RING_DROP * k;
+        const dx = (p.x - G.x) / (70 * k + 6 / sc()), dy = (p.y - cy) / (14 * k + 8 / sc());
+        if (dx * dx + dy * dy <= 1) { begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(selL.x, t, 0), cy: evalKeys(selL.z, t, 0), id: selL.id }); return; }
+      }
       const direct = h0 && !(selL.kind === "rig" && selL.skeleton?.bones.length) ? pickPart(h0.joints, selL.kind === "rig", p.x, p.y, 5 / sc()) : null;
       const ring = g && s.selPart && !(direct && direct !== s.selPart) ? ringHit(g, p.x, p.y, 7 / sc()) : null;
       if (g && ring) { startRing(selL, g, ring.track, "ring", p); return; }
@@ -556,19 +631,49 @@ export default function Viewport() {
   function onMove(e: React.MouseEvent) {
     mouse.current = toComp(e);
     const d = drag.current;
-    if (!d) return;
+    if (!d) {
+      const st = useStore.getState();
+      if (st.tool === "select" && !st.kitEdit && st.project.layers.some((l) => l.kind === "facekit")) {
+        const hp = kitPartAt(st.project, st.time, mouse.current.x, mouse.current.y, sc()), cur = kitHover.current;
+        if ((hp?.part || "") + (hp?.layer || "") !== (cur?.part || "") + (cur?.layer || "")) { kitHover.current = hp; force((n) => n + 1); }
+      } else if (kitHover.current) { kitHover.current = null; force((n) => n + 1); }
+      return;
+    }
     if (d.mode === "kitpt") {
       const FM = faceMod(), q = toComp(e), st = useStore.getState();
-      const K = (d as Drag & { kit: { moves: number[]; inv: [number, number, number, number, number, number]; orig: number[]; place: { x: number; y: number; s: number; rot: number }; part: string; role: string; layer: string } }).kit;
+      const K = d as Drag & { pd: PtDrag; alt: boolean; moved: boolean };
       if (!FM) return;
-      const b = FM.mApply(K.inv, kitToFace(K.place, q.x, q.y)), dx = b[0] - d.cx, dy = b[1] - d.cy;
+      if (!K.moved && Math.hypot(q.x - d.x, q.y - d.y) * sc() < 2) return;
+      K.moved = true;
+      const f = compToFaceDelta(K.pd.e.place, q.x - d.x, q.y - d.y), inv = FM.mInv(K.pd.e.d.mat);
+      const dx = inv[0] * f[0] + inv[2] * f[1], dy = inv[1] * f[0] + inv[3] * f[1];
+      const tg = dragTargets(K.pd, dx, dy, K.alt || e.altKey), en = K.pd.e;
+      live((P) => writePts(P, en.L.id, en.d.part.id, en.d.layer.role, en.d.pose, st.time, K.pd.b0, tg), true);
+      return;
+    }
+    if (d.mode === "kitmove" || d.mode === "modalKitG" || d.mode === "modalKitR" || d.mode === "modalKitS") {
+      const q = toComp(e), st = useStore.getState();
+      const K = d as Drag & { part: string; moved?: boolean; c?: [number, number]; v0?: { x: number; y: number; rot: number; scale: number }; axis?: string };
+      const place = KIT_PLACE.get(d.id!);
+      if (!place) return;
+      if (d.mode === "kitmove") { if (!K.moved && Math.hypot(q.x - d.x, q.y - d.y) * sc() < 3) return; K.moved = true; }
+      const k = "fk." + K.part + ".";
       live((P) => {
-        const L = P.layers.find((l) => l.id === K.layer);
-        const ly = L && L.kind === "facekit" ? L.parts.find((x) => x.id === K.part)?.layers.find((x) => x.role === K.role) : null;
-        if (!ly) return;
-        const off = K.orig.slice();
-        for (const i of K.moves) { off[i] += dx; off[i + 1] += dy; }
-        FM.setPathKey(ly, st.time, off);
+        const L = P.layers.find((l) => l.id === d.id);
+        if (!L || L.kind !== "facekit") return;
+        if (d.mode === "kitmove" || d.mode === "modalKitG") {
+          const f = compToFaceDelta(place, q.x - d.x, q.y - d.y);
+          if (K.axis === "x") f[1] = 0; if (K.axis === "y") f[0] = 0;
+          const x0 = d.mode === "kitmove" ? d.cx : K.v0!.x, y0 = d.mode === "kitmove" ? d.cy : K.v0!.y;
+          keyKit(L, k + "x", st.time, x0 + f[0]); keyKit(L, k + "y", st.time, y0 + f[1]);
+        } else if (d.mode === "modalKitR") {
+          const c = K.c!, a0 = Math.atan2(d.y - c[1], d.x - c[0]), a1 = Math.atan2(q.y - c[1], q.x - c[0]);
+          let deg = ((a1 - a0) * 180) / Math.PI; deg = ((deg % 360) + 540) % 360 - 180;
+          keyKit(L, k + "rot", st.time, Math.round((K.v0!.rot + deg) * 10) / 10);
+        } else {
+          const c = K.c!, r0 = Math.hypot(d.x - c[0], d.y - c[1]) || 1, r1 = Math.hypot(q.x - c[0], q.y - c[1]);
+          keyKit(L, k + "scale", st.time, Math.max(0.05, Math.round(K.v0!.scale * (r1 / r0) * 1000) / 1000));
+        }
       }, true);
       return;
     }
@@ -802,6 +907,10 @@ export default function Viewport() {
   }
   function onDouble(e: React.MouseEvent) {
     const s = useStore.getState();
+    if (s.tool === "select" && !s.kitEdit) {
+      const p0 = toComp(e), hp = kitPartAt(s.project, s.time, p0.x, p0.y, sc());
+      if (hp) { s.select(hp.layer); s.setKitSel(hp); s.setKitEdit({ layer: hp.layer, part: hp.part, role: "*" }); return; }
+    }
     const L = shapeOf(s.project, s.selection);
     if (s.tool === "direct" && L) {
       const sp = screenPaths(s.project, s.time, L), p = toComp(e);
@@ -1101,23 +1210,3 @@ function checker(ctx: CanvasRenderingContext2D): CanvasPattern | string {
   return pat;
 }
 
-type KitCtx = { toC: (q: [number, number]) => [number, number]; pts: { kind: "a" | "h"; at: number; p: [number, number]; anchor?: [number, number] }[] } | null;
-function drawKitPoints(ctx: CanvasRenderingContext2D, K: KitCtx, sc: number, sel: number | null) {
-  (window as unknown as { __toonerKitPts?: unknown }).__toonerKitPts = K ? K.pts.map((q) => ({ kind: q.kind, at: q.at, c: K.toC(q.p) })) : null;   // read by the e2e tests
-  if (!K) return;
-  ctx.save();
-  ctx.lineWidth = 1 / sc; ctx.strokeStyle = "#7fb8ff";
-  for (const q of K.pts) if (q.kind === "h" && q.anchor) {
-    const a = K.toC(q.anchor), h = K.toC(q.p);
-    if (Math.hypot(a[0] - h[0], a[1] - h[1]) < 0.5) continue;           // a handle on its anchor: hide
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(h[0], h[1]); ctx.stroke();
-    ctx.fillStyle = sel === q.at ? "#ffd34d" : "#7fb8ff";
-    ctx.beginPath(); ctx.arc(h[0], h[1], 3.2 / sc, 0, Math.PI * 2); ctx.fill();
-  }
-  for (const q of K.pts) if (q.kind === "a") {
-    const a = K.toC(q.p), r = 4.5 / sc;
-    ctx.fillStyle = sel === q.at ? "#ffd34d" : "#ffffff"; ctx.strokeStyle = "#1e6cff"; ctx.lineWidth = 1.5 / sc;
-    ctx.fillRect(a[0] - r, a[1] - r, r * 2, r * 2); ctx.strokeRect(a[0] - r, a[1] - r, r * 2, r * 2);
-  }
-  ctx.restore();
-}

@@ -75,6 +75,18 @@ export function subdivideTo(b: Bez, n: number): Bez {
   }
   return { start: b.start, closed: b.closed, segs };
 }
+// every segment split into k equal parts (shape unchanged, same structure for same input structure)
+export function subdivEven(b: Bez, k: number): Bez {
+  if (k <= 1) return b;
+  const segs: Seg[] = [];
+  let p0 = b.start;
+  for (const s of b.segs) {
+    let rest = s, q0 = p0;
+    for (let i = k; i > 1; i--) { const [x, y] = split(q0, rest, 1 / i); segs.push(x); q0 = x[2]; rest = y; }
+    segs.push(rest); p0 = s[2];
+  }
+  return { start: b.start, closed: b.closed, segs };
+}
 export function reverseB(b: Bez): Bez {
   const A = anchors(b), segs: Seg[] = [];
   for (let i = b.segs.length - 1; i >= 0; i--) segs.push([b.segs[i][1], b.segs[i][0], A[i]]);
