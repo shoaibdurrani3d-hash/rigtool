@@ -239,7 +239,7 @@ details summary { cursor: pointer; color: var(--dim); font-size: 11.5px; margin:
 .kitlayer.sel { background: var(--sel); outline: 1px solid var(--accent); }
 .kitlayer span:first-of-type { flex: 1; }
 .chip { font-size: 10px; padding: 0 5px; border-radius: 8px; background: #2b2f38; color: #aeb3bd; }
-.chip.clip { background: #24384f; color: #9cc7ff; }
+.chip.clipto { background: #24384f; color: #9cc7ff; }
 .liptable { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .liptable td { padding: 2px 4px; border-bottom: 1px solid var(--line); }
 .liptable select { max-width: 120px; }
@@ -260,3 +260,5 @@ button.mini.on { background: var(--accent); color: #fff; }
 .onion-wrap { position: relative; display: inline-flex; gap: 2px; }
 .onion-pop { position: absolute; bottom: 100%; left: 0; z-index: 20; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; min-width: 180px; }
 .onion-pop label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.kitlayer .chip { flex: none !important; }
+.kitlayer span:first-of-type { flex: 1 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

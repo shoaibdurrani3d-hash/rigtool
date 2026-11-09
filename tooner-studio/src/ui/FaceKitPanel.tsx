@@ -81,6 +81,14 @@ function Poses({ L, A }: { L: FaceKitLayer; A: Anim }) {
   );
 }
 
+// <input type=color> only takes #rrggbb: expand #rgb, names and rgb()
+function hex(c: string | null | undefined, d = "#000000"): string {
+  if (!c) return d;
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+  if (/^#[0-9a-f]{3}$/i.test(c)) return "#" + c.slice(1).split("").map((x) => x + x).join("");
+  try { const x = document.createElement("canvas").getContext("2d")!; x.fillStyle = "#000"; x.fillStyle = c; const v = String(x.fillStyle); if (/^#[0-9a-f]{6}$/i.test(v)) return v; const m = v.match(/\d+/g); if (m) return "#" + m.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join(""); } catch { /* ignore */ }
+  return d;
+}
 const pts = (l: FKLayerDef, p: FKPart) => { const b = l.poses[p.rest] || Object.values(l.poses)[0]; return b ? b.segs.length + (b.closed ? 0 : 1) : 0; };
 function Layers({ L }: { L: FaceKitLayer }) {
   const s = usePanelStore();
@@ -101,7 +109,7 @@ function Layers({ L }: { L: FaceKitLayer }) {
           {P.layers.map((Ly) => (
             <div key={Ly.role} className={"kitlayer" + (P.id === pid && Ly.role === role ? " sel" : "")} onClick={() => setSel(P.id + "|" + Ly.role)}>
               <input type="checkbox" checked={Ly.visible} onClick={(e) => e.stopPropagation()} onChange={(e) => s.updateLayer(L.id, (x) => { const q = (x as FaceKitLayer).parts.find((pp) => pp.id === P.id)?.layers.find((ll) => ll.role === Ly.role); if (q) q.visible = e.target.checked; })} />
-              <span>{ROLE_LABEL[Ly.role] || Ly.name}</span><span className="chip">{pts(Ly, P)} pts</span>{Ly.clip && <span className="chip clip">⤓ {ROLE_LABEL[Ly.clip] || Ly.clip}</span>}{Ly.pathKeys?.length ? <span className="chip">◆ {Ly.pathKeys.length}</span> : null}
+              <span>{ROLE_LABEL[Ly.role] || Ly.name}</span><span className="chip">{pts(Ly, P)} pts</span>{Ly.clip && <span className="chip clipto">⤓ {ROLE_LABEL[Ly.clip] || Ly.clip}</span>}{Ly.pathKeys?.length ? <span className="chip">◆ {Ly.pathKeys.length}</span> : null}
             </div>))}
         </div>))}
       </div>
@@ -112,8 +120,8 @@ function Layers({ L }: { L: FaceKitLayer }) {
             <button className={"mini" + (editing ? " on" : "")} onClick={() => s.setKitEdit(editing ? null : { layer: L.id, part: pid, role })} title="Drag this layer's points and handles on the canvas: each change is a path keyframe at the playhead (like After Effects)">{editing ? "✓ Editing points" : "Edit points"}</button>
             {layer.pathKeys?.length ? <button className="mini" onClick={() => upd((l) => { l.pathKeys = []; })} title="Remove this layer's path keyframes">Clear path keys</button> : null}
           </div>
-          <div className="prop"><span className="lbl">Fill</span><input type="color" value={layer.style.fill || "#000000"} onChange={(e) => upd((l) => { l.style = { ...l.style, fill: e.target.value }; })} /><label className="check"><input type="checkbox" checked={!layer.style.fill} onChange={(e) => upd((l) => { l.style = { ...l.style, fill: e.target.checked ? null : "#ffffff" }; })} />none</label></div>
-          <div className="prop"><span className="lbl">Stroke</span><input type="color" value={layer.style.stroke || "#000000"} onChange={(e) => upd((l) => { l.style = { ...l.style, stroke: e.target.value }; })} /><label className="check"><input type="checkbox" checked={!layer.style.stroke} onChange={(e) => upd((l) => { l.style = { ...l.style, stroke: e.target.checked ? null : "#2d1f0f" }; })} />none</label></div>
+          <div className="prop"><span className="lbl">Fill</span><input type="color" value={hex(layer.style.fill)} onChange={(e) => upd((l) => { l.style = { ...l.style, fill: e.target.value }; })} /><label className="check"><input type="checkbox" checked={!layer.style.fill} onChange={(e) => upd((l) => { l.style = { ...l.style, fill: e.target.checked ? null : "#ffffff" }; })} />none</label></div>
+          <div className="prop"><span className="lbl">Stroke</span><input type="color" value={hex(layer.style.stroke)} onChange={(e) => upd((l) => { l.style = { ...l.style, stroke: e.target.value }; })} /><label className="check"><input type="checkbox" checked={!layer.style.stroke} onChange={(e) => upd((l) => { l.style = { ...l.style, stroke: e.target.checked ? null : "#2d1f0f" }; })} />none</label></div>
           <Num label="Stroke width" value={layer.style.width} min={0} max={20} step={0.1} onChange={(v) => upd((l) => { l.style = { ...l.style, width: v }; })} />
           <div className="prop"><span className="lbl">Caps</span><div className="seg">{(["round", "butt", "square"] as const).map((c) => <button key={c} className={layer.style.cap === c ? "on" : ""} onClick={() => upd((l) => { l.style = { ...l.style, cap: c, join: c === "round" ? "round" : l.style.join }; })}>{c}</button>)}</div></div>
           <Num label="Path quality" value={layer.quality || 1} min={1} max={5} step={1} onChange={(v) => upd((l) => { if (l.pathKeys?.length && !confirm("Changing the quality clears this layer's path keyframes. Continue?")) return; l.pathKeys = []; l.quality = Math.round(v); })} />
