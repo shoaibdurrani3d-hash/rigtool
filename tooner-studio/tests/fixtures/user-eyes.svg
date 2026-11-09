@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 537.17 106.95">
+  <defs>
+    <style>
+      .cls-1 {
+        clip-path: url(#clippath-4);
+      }
+
+      .cls-2, .cls-3, .cls-4, .cls-5 {
+        fill: none;
+      }
+
+      .cls-2, .cls-4, .cls-6, .cls-7 {
+        stroke-miterlimit: 10;
+        stroke-width: 2px;
+      }
+
+      .cls-2, .cls-7 {
+        stroke: #351401;
+      }
+
+      .cls-3 {
+        stroke: #462827;
+        stroke-width: 15px;
+      }
+
+      .cls-3, .cls-5 {
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .cls-8 {
+        fill: #fac39a;
+      }
+
+      .cls-9, .cls-7 {
+        fill: #fff;
+      }
+
+      .cls-10, .cls-6 {
+        fill: #ffd7ae;
+      }
+
+      .cls-4, .cls-6 {
+        stroke: #2d1f0f;
+      }
+
+      .cls-11 {
+        clip-path: url(#clippath-1);
+      }
+
+      .cls-12 {
+        clip-path: url(#clippath-3);
+      }
+
+      .cls-13 {
+        fill: #4c3832;
+      }
+
+      .cls-5 {
+        stroke: #a06b5d;
+        stroke-width: 10px;
+      }
+
+      .cls-14 {
+        clip-path: url(#clippath-2);
+      }
+
+      .cls-15 {
+        clip-path: url(#clippath);
+      }
+    </style>
+    <clipPath id="clippath">
+      <path class="cls-6" d="M282.86,70.42c0,11.74-14.99,3.83-31.47,3.83s-28.21,7.66-28.21-3.83c0-19.18,10.81-27.68,27.3-27.68s32.39,8.5,32.39,27.68Z"/>
+    </clipPath>
+    <clipPath id="clippath-1">
+      <path class="cls-6" d="M290.88,70.42c0,11.74,14.96,3.83,31.4,3.83s28.14,7.66,28.14-3.83c0-19.18-10.48-27.68-26.92-27.68s-32.61,8.5-32.61,27.68Z"/>
+    </clipPath>
+    <clipPath id="clippath-2">
+      <path id="eye_ball-6" data-name="eye ball" class="cls-7" d="M415.73,46.41c14.8-6.79,45.01,3.16,46.29,25.82,2.06,36.41-39.9,44.95-55.35,17.7-8.33-14.69-4.71-37.19,9.06-43.51Z"/>
+    </clipPath>
+    <clipPath id="clippath-3">
+      <path class="cls-6" d="M462.02,70.42c0,11.74-14.99,3.83-31.47,3.83s-28.21,7.66-28.21-3.83c0-19.18,10.81-27.68,27.3-27.68s32.39,8.5,32.39,27.68Z"/>
+    </clipPath>
+    <clipPath id="clippath-4">
+      <path class="cls-6" d="M470.04,70.42c0,11.74,14.96,3.83,31.4,3.83s28.14,7.66,28.14-3.83c0-19.18-10.48-27.68-26.92-27.68s-32.61,8.5-32.61,27.68Z"/>
+    </clipPath>
+  </defs>
+  <g id="bored">
+    <g id="eye_left_angry" data-name="eye left angry">
+      <path id="eye_ball" data-name="eye ball" class="cls-7" d="M11.1,42.1c14.8-6.79,57.01,14.36,57.49,30.64.62,20.83-37.68,24.32-56.21,14.3-14.85-8.03-15.05-38.61-1.28-44.94Z"/>
+      <path id="eye_brow_stroke" data-name="eye brow stroke" class="cls-3" d="M11.83,22.16s31.32-9.96,57.36,29.11"/>
+      <path id="eye_brow" data-name="eye brow" class="cls-5" d="M11.83,22.16s31.32-9.96,57.36,29.11"/>
+      <circle id="eye_cornea" data-name="eye cornea" class="cls-13" cx="50.02" cy="71.57" r="8.36"/>
+      <circle id="pupil" class="cls-9" cx="47.84" cy="69.39" r="4.18"/>
+    </g>
+    <g id="eye_right_angry" data-name="eye right angry">
+      <path id="eye_ball-2" data-name="eye ball" class="cls-7" d="M147.52,42.1c-14.54-6.79-56.01,14.36-56.49,30.64-.61,20.83,37.03,24.32,55.23,14.3,14.59-8.03,14.79-38.61,1.25-44.94Z"/>
+      <path id="eye_brow_stroke-2" data-name="eye brow stroke" class="cls-3" d="M146.81,22.16s-30.77-9.96-56.36,29.11"/>
+      <path id="eye_brow-2" data-name="eye brow" class="cls-5" d="M146.81,22.16s-30.77-9.96-56.36,29.11"/>
+      <ellipse id="eye_cornea-2" data-name="eye cornea" class="cls-13" cx="109.28" cy="71.57" rx="8.22" ry="8.36"/>
+      <ellipse id="pupil-2" data-name="pupil" class="cls-9" cx="111.42" cy="69.39" rx="4.11" ry="4.18"/>
+    </g>
+  </g>
+  <g id="angry">
+    <g id="eye_left_bored" data-name="eye left bored">
+      <path id="eye_ball-3" data-name="eye ball" class="cls-7" d="M236.57,46.41c14.8-6.79,45.01,3.16,46.29,25.82,2.06,36.41-39.9,44.95-55.35,17.7-8.33-14.69-4.71-37.19,9.06-43.51Z"/>
+      <path id="eye_brow_stroke-3" data-name="eye brow stroke" class="cls-3" d="M269.44,11.37s-17.84-15.79-46.36,16.4"/>
+      <path id="eye_brow-3" data-name="eye brow" class="cls-5" d="M269.44,11.37s-6.08-5.38-16.81-3.46c-7.66,1.37-17.68,6.45-29.56,19.86"/>
+      <circle id="eye_cornea-3" data-name="eye cornea" class="cls-13" cx="252.63" cy="76.14" r="12.69"/>
+      <circle id="eye_pupil" data-name="eye pupil" class="cls-9" cx="259.1" cy="81.11" r="4.25"/>
+      <g id="eye_lid_inner_shadow" data-name="eye lid inner shadow">
+        <path class="cls-10" d="M282.86,70.42c0,11.74-14.99,3.83-31.47,3.83s-28.21,7.66-28.21-3.83c0-19.18,10.81-27.68,27.3-27.68s32.39,8.5,32.39,27.68Z"/>
+        <g class="cls-15">
+          <path class="cls-8" d="M250.47,42.74s-25.87-1.44-15.66,33.4-24.51-11.38-24.51-11.38l12.88-25.02s10.78-5.11,27.3,3.01"/>
+        </g>
+        <path class="cls-4" d="M282.86,70.42c0,11.74-14.99,3.83-31.47,3.83s-28.21,7.66-28.21-3.83c0-19.18,10.81-27.68,27.3-27.68s32.39,8.5,32.39,27.68Z"/>
+      </g>
+    </g>
+    <g id="eye_right_bored" data-name="eye right bored">
+      <path id="eye_ball-4" data-name="eye ball" class="cls-7" d="M337.05,46.41c-14.77-6.79-44.9,3.16-46.17,25.82-2.05,36.41,39.8,44.95,55.22,17.7,8.31-14.69,4.7-37.19-9.04-43.51Z"/>
+      <path id="eye_brow_stroke-4" data-name="eye brow stroke" class="cls-3" d="M304.27,11.37s17.79-15.79,46.25,16.4"/>
+      <path id="eye_brow-4" data-name="eye brow" class="cls-5" d="M304.27,11.37s17.79-15.79,46.25,16.4"/>
+      <ellipse id="eye_cornea-4" data-name="eye cornea" class="cls-13" cx="321.03" cy="76.14" rx="12.66" ry="12.69"/>
+      <ellipse id="eye_pupil-2" data-name="eye pupil" class="cls-9" cx="314.58" cy="81.11" rx="4.24" ry="4.25"/>
+      <g id="eye_lid_inner_shadow-2" data-name="eye lid inner shadow">
+        <path class="cls-10" d="M290.88,70.42c0,11.74,14.96,3.83,31.4,3.83s28.14,7.66,28.14-3.83c0-19.18-10.48-27.68-26.92-27.68s-32.61,8.5-32.61,27.68Z"/>
+        <g class="cls-11">
+          <path class="cls-8" d="M323.49,42.74s25.5-1.44,15.32,33.4,24.46-11.38,24.46-11.38l-12.85-25.02s-10.45-5.11-26.92,3.01"/>
+        </g>
+        <path class="cls-4" d="M290.88,70.42c0,11.74,14.96,3.83,31.4,3.83s28.14,7.66,28.14-3.83c0-19.18-10.48-27.68-26.92-27.68s-32.61,8.5-32.61,27.68Z"/>
+      </g>
+    </g>
+  </g>
+  <g id="sad">
+    <g id="eye_left_sad" data-name="eye left sad">
+      <g>
+        <path id="eye_ball-5" data-name="eye ball" class="cls-9" d="M415.73,46.41c14.8-6.79,45.01,3.16,46.29,25.82,2.06,36.41-39.9,44.95-55.35,17.7-8.33-14.69-4.71-37.19,9.06-43.51Z"/>
+        <g class="cls-14">
+          <path class="cls-6" d="M406.39,103.76s5.69-12.26,27.61-12.26,26.26,11.23,26.26,11.23c0,0-20.17,22.21-53.87,1.02Z"/>
+        </g>
+        <path id="eye_ball-7" data-name="eye ball" class="cls-2" d="M415.73,46.41c14.8-6.79,45.01,3.16,46.29,25.82,2.06,36.41-39.9,44.95-55.35,17.7-8.33-14.69-4.71-37.19,9.06-43.51Z"/>
+      </g>
+      <path id="eye_brow_stroke-5" data-name="eye brow stroke" class="cls-3" d="M448.59,11.37s-17.84-15.79-46.36,16.4"/>
+      <path id="eye_brow-5" data-name="eye brow" class="cls-5" d="M448.59,11.37s-6.08-5.38-16.81-3.46c-7.66,1.37-17.68,6.45-29.56,19.86"/>
+      <circle id="eye_cornea-5" data-name="eye cornea" class="cls-13" cx="431.79" cy="76.14" r="12.69"/>
+      <circle id="eye_pupil-3" data-name="eye pupil" class="cls-9" cx="438.26" cy="81.11" r="4.25"/>
+      <g id="eye_lid_inner_shadow-3" data-name="eye lid inner shadow">
+        <path class="cls-10" d="M462.02,70.42c0,11.74-14.99,3.83-31.47,3.83s-28.21,7.66-28.21-3.83c0-19.18,10.81-27.68,27.3-27.68s32.39,8.5,32.39,27.68Z"/>
+        <g class="cls-12">
+          <path class="cls-8" d="M429.63,42.74s-25.87-1.44-15.66,33.4-24.51-11.38-24.51-11.38l12.88-25.02s10.78-5.11,27.3,3.01"/>
+        </g>
+        <path class="cls-4" d="M462.02,70.42c0,11.74-14.99,3.83-31.47,3.83s-28.21,7.66-28.21-3.83c0-19.18,10.81-27.68,27.3-27.68s32.39,8.5,32.39,27.68Z"/>
+      </g>
+    </g>
+    <g id="eye_right_sad" data-name="eye right sad">
+      <path id="eye_ball-8" data-name="eye ball" class="cls-7" d="M516.21,46.41c-14.77-6.79-44.9,3.16-46.17,25.82-2.05,36.41,39.8,44.95,55.22,17.7,8.31-14.69,4.7-37.19-9.04-43.51Z"/>
+      <path id="eye_brow_stroke-6" data-name="eye brow stroke" class="cls-3" d="M483.43,11.37s17.79-15.79,46.25,16.4"/>
+      <path id="eye_brow-6" data-name="eye brow" class="cls-5" d="M483.43,11.37s17.79-15.79,46.25,16.4"/>
+      <ellipse id="eye_cornea-6" data-name="eye cornea" class="cls-13" cx="500.19" cy="76.14" rx="12.66" ry="12.69"/>
+      <ellipse id="eye_pupil-4" data-name="eye pupil" class="cls-9" cx="493.74" cy="81.11" rx="4.24" ry="4.25"/>
+      <g id="eye_lid_inner_shadow-4" data-name="eye lid inner shadow">
+        <path class="cls-10" d="M470.04,70.42c0,11.74,14.96,3.83,31.4,3.83s28.14,7.66,28.14-3.83c0-19.18-10.48-27.68-26.92-27.68s-32.61,8.5-32.61,27.68Z"/>
+        <g class="cls-1">
+          <path class="cls-8" d="M502.65,42.74s25.5-1.44,15.32,33.4,24.46-11.38,24.46-11.38l-12.85-25.02s-10.45-5.11-26.92,3.01"/>
+        </g>
+        <path class="cls-4" d="M470.04,70.42c0,11.74,14.96,3.83,31.4,3.83s28.14,7.66,28.14-3.83c0-19.18-10.48-27.68-26.92-27.68s-32.61,8.5-32.61,27.68Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

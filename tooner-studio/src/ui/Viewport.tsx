@@ -22,7 +22,8 @@ import { torsoPath } from "../engine/charart";
 import type { VecItem } from "../rig/svg";
 import { useStore } from "./store";
 import { activeAttach, propFrame } from "../engine/props";
-import { onFaceLoaded } from "../face/loader";
+import { faceMod, onFaceLoaded } from "../face/loader";
+import { KIT_PLACE, toComp as kitToComp, toFace as kitToFace } from "../engine/kitPlace";
 import {
   activeStrokeIndex, addNodeAt, appendPenNode, drawOverlay, hitShape, makeShapeLayer, moveNodes, pickNode, pickSegment,
   planePoint, screenPaths, setHandle, shapeFromDrag, shapeOf, SHAPE_TOOLS, toggleSmooth, widthHit, type NodeHit
@@ -54,6 +55,10 @@ export default function Viewport() {
   const rigPart = useStore((s) => s.rigPart);
   const selPart = useStore((s) => s.selPart);
   const shapeEdit = useStore((s) => s.shapeEdit);
+  const kitEdit = useStore((s) => s.kitEdit);
+  const onion = useStore((s) => s.onion);
+  const playing = useStore((s) => s.playing);
+  const ghosts = useRef(new Map<string, HTMLCanvasElement>());
   const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const gizmo = useRef<Gizmo | null>(null);
   const mouse = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -70,7 +75,7 @@ export default function Viewport() {
 
   // finish the pen path on Enter / Esc / tool change
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === "Escape") pen.current = null; };
+    const k = (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === "Escape") pen.current = null; if (e.key === "Escape" && useStore.getState().kitEdit) useStore.getState().setKitEdit(null); };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
@@ -128,12 +133,64 @@ export default function Viewport() {
     if (!project.background) {
       ctx.fillStyle = checker(ctx); ctx.fillRect(0, 0, project.width, project.height);
     }
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
-    hits.current = renderFrame(ctx, project, time, { selection, guides: true, transparent: !project.background, rigEdit, shapeEdit: useStore.getState().shapeEdit });
+    // onion skin: the selected layer (and what sits on it) a few frames before (red) and
+    // after (green), behind the current frame like Animate (or on top, as chosen)
+    const opts = { selection, guides: true, transparent: !project.background, rigEdit, shapeEdit: useStore.getState().shapeEdit };
+    const keep = onion.on && !playing && selection ? new Set([selection, ...project.layers.filter((l) => (l as { attach?: { layer: string } | null }).attach?.layer === selection).map((l) => l.id)]) : null;
+    const layer = (key: string) => {
+      let g = ghosts.current.get(key);
+      if (!g) { g = document.createElement("canvas"); ghosts.current.set(key, g); }
+      if (g.width !== c.width || g.height !== c.height) { g.width = c.width; g.height = c.height; }
+      const gx = g.getContext("2d")!;
+      gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, g.width, g.height);
+      gx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * v.ox, dpr * v.oy);
+      return { g, gx };
+    };
+    const blit = (g: HTMLCanvasElement, a = 1) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.drawImage(g, 0, 0); ctx.restore(); };
+    if (!keep) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
+      hits.current = renderFrame(ctx, project, time, opts);
+      ctx.restore();
+    } else {
+      const solo = { ...project, background: "", layers: project.layers.map((l) => (keep.has(l.id) ? l : { ...l, visible: false })) } as Project;
+      // face ghosts leave out the head shape so the features' motion shows
+      const ghostP = { ...solo, layers: solo.layers.map((l) => (l.kind === "facekit" ? { ...l, parts: l.parts.filter((q) => q.kind !== "head") } : l)) } as Project;
+      const selL = project.layers.find((l) => l.id === selection);
+      const onTop = onion.top ?? (!!selL && (selL.kind === "face" || selL.kind === "facerig" || selL.kind === "facekit"));
+      const rest = { ...project, layers: project.layers.map((l) => (keep.has(l.id) ? { ...l, visible: false } : l)) } as Project;
+      const ghostList: { g: HTMLCanvasElement; a: number }[] = [];
+      const ks: number[] = [];
+      for (let i = onion.before; i >= 1; i--) ks.push(-i);
+      for (let i = 1; i <= onion.after; i++) ks.push(i);
+      for (const k of ks) {
+        const tt = time + (k * onion.step) / project.fps;
+        if (tt < 0) continue;
+        const { g, gx } = layer("g" + k);
+        gx.save(); gx.beginPath(); gx.rect(0, 0, project.width, project.height); gx.clip();
+        renderFrame(gx, ghostP, tt, { transparent: true });
+        gx.restore();
+        gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalCompositeOperation = "source-atop";
+        gx.fillStyle = k < 0 ? "rgba(255,60,80,0.6)" : "rgba(40,210,110,0.6)"; gx.fillRect(0, 0, g.width, g.height);
+        gx.globalCompositeOperation = "source-over";
+        const far = (Math.abs(k) - 1) / Math.max(1, k < 0 ? onion.before : onion.after);
+        ghostList.push({ g, a: Math.max(0.05, Math.min(1, onion.opacity * (1 - far * 0.6))) });
+      }
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
+      const ha = renderFrame(ctx, rest, time, opts);
+      ctx.restore();
+      const { g: cur, gx: cx } = layer("cur");
+      cx.save(); cx.beginPath(); cx.rect(0, 0, project.width, project.height); cx.clip();
+      const hb = renderFrame(cx, solo, time, { ...opts, transparent: true });
+      cx.restore();
+      if (onTop) { blit(cur); for (const q of ghostList) blit(q.g, q.a); }
+      else { for (const q of ghostList) blit(q.g, q.a); blit(cur); }
+      hits.current = [...ha, ...hb];
+    }
     (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
-    ctx.restore();
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
+    if (kitEdit) drawKitPoints(ctx, kitCtx(project, time), sc, kitSel.current);
     if (rigEdit) {
       const RL = project.layers.find((l) => l.id === rigEdit) as RigLayer | undefined;
       const m = RL && restAffine(RL, placementOf(RL, project, time), makeProjector(cameraStateAt(project.camera, time), project.width, project.height));
@@ -159,7 +216,23 @@ export default function Viewport() {
       }
     } else gizmo.current = null;
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing]);
+
+  // face kit point editing: the edited layer's points on the canvas (comp px)
+  const kitSel = useRef<number | null>(null);
+  function kitCtx(P: Project, t: number) {
+    const ke = useStore.getState().kitEdit, FM = faceMod();
+    if (!ke || !FM) return null;
+    const L = P.layers.find((l) => l.id === ke.layer);
+    const place = KIT_PLACE.get(ke.layer);
+    if (!L || L.kind !== "facekit" || !place) return null;
+    const fp = FM.kitFrame(L, t, P.fps).parts.find((q) => q.part.id === ke.part);
+    const d = fp?.draws.find((q) => q.layer.role === ke.role);
+    if (!d) return null;
+    const toC = (q: [number, number]) => { const f = FM.mApply(d.mat, q); return kitToComp(place, f[0], f[1]); };
+    return { L, d, place, toC, pts: FM.editPoints(d.base), FM };
+  }
+
 
   useEffect(() => onFaceLoaded(() => force((n) => n + 1)), []);
   useEffect(() => {
@@ -258,6 +331,26 @@ export default function Viewport() {
     if (e.button === 1 || e.button === 2) { drag.current = { mode: "pan", x: e.clientX, y: e.clientY, cx: view.current.panX, cy: view.current.panY }; return; }
     if (s.cameraMode) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     const tool = s.tool;
+
+    if (s.kitEdit) {
+      const K = kitCtx(P, t);
+      if (K) {
+        const tol = 7 / sc();
+        // handles first (they sit on top of anchors when short)
+        const order = [...K.pts.filter((q) => q.kind === "h"), ...K.pts.filter((q) => q.kind === "a")];
+        const hit = order.find((q) => { const c = K.toC(q.p); return Math.hypot(c[0] - p.x, c[1] - p.y) < tol; });
+        if (hit) {
+          const inv = K.FM.mInv(K.d.mat), f = kitToFace(K.place, p.x, p.y), b0 = K.FM.mApply(inv, f);
+          const n = 2 + K.d.base.segs.length * 6;
+          const orig = K.FM.pathOffsetAt(K.d.layer, t, n);
+          kitSel.current = hit.at;
+          begin({ mode: "kitpt", x: p.x, y: p.y, cx: b0[0], cy: b0[1] });
+          Object.assign(drag.current!, { kit: { moves: hit.moves, inv, orig, place: K.place, part: K.d.part.id, role: K.d.layer.role, layer: K.L.id } });
+          force((q) => q + 1);
+          return;
+        }
+      }
+    }
 
     if (tool === "pen") {
       const cur = shapeOf(P, pen.current);
@@ -464,6 +557,21 @@ export default function Viewport() {
     mouse.current = toComp(e);
     const d = drag.current;
     if (!d) return;
+    if (d.mode === "kitpt") {
+      const FM = faceMod(), q = toComp(e), st = useStore.getState();
+      const K = (d as Drag & { kit: { moves: number[]; inv: [number, number, number, number, number, number]; orig: number[]; place: { x: number; y: number; s: number; rot: number }; part: string; role: string; layer: string } }).kit;
+      if (!FM) return;
+      const b = FM.mApply(K.inv, kitToFace(K.place, q.x, q.y)), dx = b[0] - d.cx, dy = b[1] - d.cy;
+      live((P) => {
+        const L = P.layers.find((l) => l.id === K.layer);
+        const ly = L && L.kind === "facekit" ? L.parts.find((x) => x.id === K.part)?.layers.find((x) => x.role === K.role) : null;
+        if (!ly) return;
+        const off = K.orig.slice();
+        for (const i of K.moves) { off[i] += dx; off[i + 1] += dy; }
+        FM.setPathKey(ly, st.time, off);
+      }, true);
+      return;
+    }
     if ((d.mode === "ring" || d.mode === "modalR") && d.id) {
       const q = toComp(e), R = d as Drag & { track: string; gain: number; piv: { x: number; y: number }; acc: number; last: number };
       const a = Math.atan2(q.y - R.piv.y, q.x - R.piv.x) * 180 / Math.PI;
@@ -743,7 +851,7 @@ export default function Viewport() {
       <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
       {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
       <FaceOverlay />
-      <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: drag rings (red bend · green open/turn · blue twist) · R rotate · G grab · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
+      <div className="vp-hint">{kitEdit ? "Face points: drag a square (the point and its handles) or a round handle · every drag is a path keyframe at the playhead · Esc / the panel button ends editing" : cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: drag rings (red bend · green open/turn · blue twist) · R rotate · G grab · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );
 }
@@ -991,4 +1099,25 @@ function checker(ctx: CanvasRenderingContext2D): CanvasPattern | string {
   if (!pat) return "#ccc";
   CHECK = { ctx, pat };
   return pat;
+}
+
+type KitCtx = { toC: (q: [number, number]) => [number, number]; pts: { kind: "a" | "h"; at: number; p: [number, number]; anchor?: [number, number] }[] } | null;
+function drawKitPoints(ctx: CanvasRenderingContext2D, K: KitCtx, sc: number, sel: number | null) {
+  (window as unknown as { __toonerKitPts?: unknown }).__toonerKitPts = K ? K.pts.map((q) => ({ kind: q.kind, at: q.at, c: K.toC(q.p) })) : null;   // read by the e2e tests
+  if (!K) return;
+  ctx.save();
+  ctx.lineWidth = 1 / sc; ctx.strokeStyle = "#7fb8ff";
+  for (const q of K.pts) if (q.kind === "h" && q.anchor) {
+    const a = K.toC(q.anchor), h = K.toC(q.p);
+    if (Math.hypot(a[0] - h[0], a[1] - h[1]) < 0.5) continue;           // a handle on its anchor: hide
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(h[0], h[1]); ctx.stroke();
+    ctx.fillStyle = sel === q.at ? "#ffd34d" : "#7fb8ff";
+    ctx.beginPath(); ctx.arc(h[0], h[1], 3.2 / sc, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const q of K.pts) if (q.kind === "a") {
+    const a = K.toC(q.p), r = 4.5 / sc;
+    ctx.fillStyle = sel === q.at ? "#ffd34d" : "#ffffff"; ctx.strokeStyle = "#1e6cff"; ctx.lineWidth = 1.5 / sc;
+    ctx.fillRect(a[0] - r, a[1] - r, r * 2, r * 2); ctx.strokeRect(a[0] - r, a[1] - r, r * 2, r * 2);
+  }
+  ctx.restore();
 }

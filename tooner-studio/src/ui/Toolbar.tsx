@@ -65,6 +65,14 @@ async function addFace(v: string) {
   const sel = st.project.layers.find((l) => l.id === st.selection);
   const host = sel && (sel.kind === "character" || sel.kind === "rig") ? sel.id : null;
   if (v === "legacy") { st.addFace(host ? "" : "Man", host); return; }
+  if (v === "kit") { await st.addFaceKit(null, null, host); return; }
+  if (v === "kit-template") { const { KIT_TEMPLATE } = await import("../facekit/kitTemplate"); download("tooner-face-kit.svg", new Blob([KIT_TEMPLATE], { type: "image/svg+xml" })); return; }
+  if (v === "kit-svg") {
+    const f = await pickArt();
+    if (!f) return;
+    await st.addFaceKit(new TextDecoder().decode(new Uint8Array(f.data)), f.name.replace(/\.[^.]+$/, "").replace(/^art$/, "My face kit"), host);
+    return;
+  }
   if (v === "template") { download("tooner-face-template.svg", new Blob([TEMPLATE_SVG], { type: "image/svg+xml" })); return; }
   if (v === "svg") {
     const f = await pickArt();
@@ -94,6 +102,10 @@ export default function Toolbar() {
         </select>
         <select className="facesel" value="" title="Add a face rig (expressions, emotions, lip sync). With a character selected, the face sits on its head" onChange={(e) => { const v = e.target.value; e.target.value = ""; if (v) addFace(v); }}>
           <option value="">+ Face</option>
+          <option value="kit">Face kit (premade: your eyes + mouth set)</option>
+          <option value="kit-svg">Your face kit SVG…</option>
+          <option value="kit-template">Download the face kit template (SVG)</option>
+          <option disabled>──────────</option>
           {STARTER_SETS.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
           <option value="svg">Your SVG face…</option>
           <option value="template">Download the template SVG</option>

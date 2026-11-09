@@ -14,6 +14,7 @@ import { AnimModePanel, Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim
 import RigPanel, { ShapeSetPicker } from "./RigPanel";
 const FacePanel = lazy(() => import("./FacePanel"));
 const FaceRigPanel = lazy(() => import("./FaceRigPanel"));
+const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { lazy, Suspense, useState } from "react";
 
@@ -347,6 +348,7 @@ export default function Inspector() {
       {layer && layer.kind === "image" && <ImagePanel L={layer} />}
       {layer && layer.kind === "audio" && <AudioPanel L={layer} />}
       {layer && layer.kind === "prop" && <PropPanel L={layer} />}
+      {layer && layer.kind === "facekit" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceKitPanel L={layer} /></Suspense>}
       {layer && layer.kind === "facerig" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceRigPanel L={layer} /></Suspense>}
       {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}

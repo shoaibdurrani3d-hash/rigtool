@@ -229,3 +229,34 @@ details summary { cursor: pointer; color: var(--dim); font-size: 11.5px; margin:
 .fb-ak { color: #5a2a10; font-size: 11.5px; justify-content: center; margin-top: 4px; }
 .faceoverlay .faceboard .fb-row.joys .dbox { width: 108px !important; height: 108px !important; }
 .faceoverlay .fb-row.joys { flex-wrap: wrap; }
+
+/* slider range multiplier */
+.prop .mult { padding: 0 4px; min-width: 26px; font-size: 10.5px; height: 20px; line-height: 18px; color: var(--dim); background: transparent; border: 1px solid var(--line); border-radius: 4px; }
+.prop .mult.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+
+/* face kit */
+.kitlayer { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 22px; font-size: 12px; cursor: pointer; border-radius: 4px; }
+.kitlayer.sel { background: var(--sel); outline: 1px solid var(--accent); }
+.kitlayer span:first-of-type { flex: 1; }
+.chip { font-size: 10px; padding: 0 5px; border-radius: 8px; background: #2b2f38; color: #aeb3bd; }
+.chip.clip { background: #24384f; color: #9cc7ff; }
+.liptable { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.liptable td { padding: 2px 4px; border-bottom: 1px solid var(--line); }
+.liptable select { max-width: 120px; }
+button.mini.on { background: var(--accent); color: #fff; }
+
+/* timeline: children under their character, stretched rows, pose names, onion */
+.tl-track.child .tl-head { padding-left: 22px; }
+.tl-track.child .tl-head::before { content: "└"; position: absolute; left: 10px; color: #5b616c; }
+.tl-head.sub { position: sticky; }
+.tl-track.sub.tall .tl-head.sub { align-items: flex-start; padding-top: 2px; }
+.row-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; cursor: ns-resize; }
+.row-grip:hover { background: var(--accent); opacity: 0.6; }
+.pose-name { position: absolute; top: 4px; font-size: 10px; color: #c9b8ff; pointer-events: none; white-space: nowrap; }
+.tl-curve { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.tl-curve path { fill: none; stroke: #6fb3ff; stroke-width: 1.5; }
+.tl-curve circle { fill: #ffd34d; }
+.tl-curve text { fill: #7d838e; font-size: 9px; }
+.onion-wrap { position: relative; display: inline-flex; gap: 2px; }
+.onion-pop { position: absolute; bottom: 100%; left: 0; z-index: 20; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; min-width: 180px; }
+.onion-pop label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

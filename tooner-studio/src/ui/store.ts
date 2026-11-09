@@ -45,6 +45,10 @@ export interface State {
   pivotSel: string[];            // selected pivots while editing
   boneTool: boolean;             // drawing new bones (custom skeleton, edit mode)
   shapeEdit: { part: string; key: string } | null;   // shape key being edited (points)
+  kitEdit: { layer: string; part: string; role: string } | null;   // face kit layer whose points are edited on the canvas
+  setKitEdit: (v: { layer: string; part: string; role: string } | null) => void;
+  onion: { on: boolean; before: number; after: number; step: number; opacity: number; top?: boolean };
+  setOnion: (o: Partial<State["onion"]>) => void;
   setShapeEdit: (v: { part: string; key: string } | null) => void;
   setBoneTool: (b: boolean) => void;
   rigPart: string | null;        // rig part being edited (appearance / points)
@@ -74,6 +78,7 @@ export interface State {
   addFace: (char: string, attach: string | null) => void;
   addFaceNow: (char: string, attach: string | null) => void;
   addFaceRig: (src: { set?: string; svg?: string; name?: string }, attach: string | null) => Promise<void>;
+  addFaceKit: (svg: string | null, name: string | null, attach: string | null) => Promise<void>;
   deleteSelected: () => void;
   duplicateLayer: (id: string) => void;
   addClip: (kind: "anim" | "pose", ref: string, data?: Anim | Pose) => void;
@@ -164,6 +169,15 @@ export function keyLists(p: Project, owner: string, track?: string): Key<number>
     }
     return [...Object.values(l.feat).filter((x) => x.length) as unknown as Key<number>[][], ...Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks[k])];
   }
+  if (l && l.kind === "facekit") {
+    // pose keys (a pose name per key) live on "pose.<part>" rows; numbers on fk.* tracks
+    if (track) {
+      if (track.startsWith("pose.")) { const k = l.poseKeys[track.slice(5)]; return k && k.length ? [k as unknown as Key<number>[]] : []; }
+      if (track.startsWith("path.")) { const [, pid, role] = track.split("."); const k = l.parts.find((q) => q.id === pid)?.layers.find((q) => q.role === role)?.pathKeys; return k && k.length ? [k as unknown as Key<number>[]] : []; }
+      return isTrackAnim(l, track) && l.tracks[track] ? [l.tracks[track]] : [];
+    }
+    return [...Object.values(l.poseKeys).filter((x) => x.length) as unknown as Key<number>[][], ...l.parts.flatMap((q) => q.layers.filter((y) => y.pathKeys?.length).map((y) => y.pathKeys as unknown as Key<number>[])), ...Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks[k])];
+  }
   if (l && (l.kind === "prop" || l.kind === "facerig")) {
     if (track) return isTrackAnim(l, track) && l.tracks[track] ? [l.tracks[track]] : [];
     return Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks[k]);
@@ -217,6 +231,10 @@ export const useStore = create<State>((set, get) => ({
   boneTool: false,
   shapeEdit: null,
   setShapeEdit(v) { set({ shapeEdit: v, nodeSel: [] }); },
+  kitEdit: null,
+  setKitEdit(v) { set({ kitEdit: v }); },
+  onion: (() => { try { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35, ...JSON.parse(localStorage.getItem("tooner.onion") || "{}"), } as State["onion"]; } catch { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35 }; } })(),
+  setOnion(o) { const n = { ...get().onion, ...o }; set({ onion: n }); try { localStorage.setItem("tooner.onion", JSON.stringify(n)); } catch { /* ignore */ } },
   setBoneTool(b) { set({ boneTool: b }); },
   rigPart: null,
   setRigEdit(id) { set((s) => ({ rigEdit: id, pivotSel: [], nodeSel: [], shapeEdit: id ? s.shapeEdit : null, boneTool: id ? s.boneTool : false })); },
@@ -261,6 +279,22 @@ export const useStore = create<State>((set, get) => ({
   addFace(char, attach) {
     void loadFace().then(() => get().addFaceNow(char, attach));
   },
+  // face kit: the premade kit or your SVG (few-point strokes / shapes, poses on a sheet)
+  async addFaceKit(svg, name, attach) {
+    const FM = await loadFace();
+    let made: ReturnType<typeof FM.newFaceKit>;
+    try { made = FM.newFaceKit(svg || undefined, name || undefined); } catch (e) { alert("Could not use this face: " + (e as Error).message); return; }
+    const { warnings, ...kit } = made;
+    let id = "";
+    get().commit((p) => {
+      id = "fkit_" + Date.now().toString(36);
+      const n = p.layers.filter((l) => l.kind === "facekit").length;
+      const host = attach ? p.layers.find((l) => l.id === attach) : null;
+      insertUnder(p, { ...kit, id, name: host ? host.name + " face" : kit.set + (n ? " " + (n + 1) : ""), x: p.width / 2 + (n % 3) * 160, y: p.height * 0.45, scale: attach ? 1 : 1.6, attach: attach ? { layer: attach } : null });
+    });
+    set({ selection: id });
+    if (warnings.length) setTimeout(() => alert(warnings.join("\n")), 50);
+  },
   // face rig 2.0 from a starter set or an SVG drawn with the naming scheme
   async addFaceRig(src, attach) {
     const FM = await loadFace();
@@ -272,7 +306,7 @@ export const useStore = create<State>((set, get) => ({
       id = "frig_" + Date.now().toString(36);
       const n = p.layers.filter((l) => l.kind === "facerig").length;
       const host = attach ? p.layers.find((l) => l.id === attach) : null;
-      p.layers.push({ ...rig, id, name: host ? host.name + " face" : rig.set + (n ? " " + (n + 1) : ""), x: p.width / 2 + (n % 3) * 140, y: p.height * 0.45, scale: attach ? 1 : 2.4, attach: attach ? { layer: attach } : null });
+      insertUnder(p, { ...rig, id, name: host ? host.name + " face" : rig.set + (n ? " " + (n + 1) : ""), x: p.width / 2 + (n % 3) * 140, y: p.height * 0.45, scale: attach ? 1 : 2.4, attach: attach ? { layer: attach } : null });
     });
     set({ selection: id });
     if (warnings.length) setTimeout(() => alert(warnings.join("\n")), 50);
@@ -283,7 +317,7 @@ export const useStore = create<State>((set, get) => ({
       id = "face_" + Date.now().toString(36);
       const n = p.layers.filter((l) => l.kind === "face").length;
       const host = attach ? p.layers.find((l) => l.id === attach) : null;
-      p.layers.push({ ...newFace(char), id, name: (host ? host.name + " face" : (char || "Face") + (n ? " " + (n + 1) : "")), x: p.width / 2 + (n % 3) * 120, y: p.height * 0.45, scale: attach ? 1 : 2.6, attach: attach ? { layer: attach } : null });
+      insertUnder(p, { ...newFace(char), id, name: (host ? host.name + " face" : (char || "Face") + (n ? " " + (n + 1) : "")), x: p.width / 2 + (n % 3) * 120, y: p.height * 0.45, scale: attach ? 1 : 2.6, attach: attach ? { layer: attach } : null });
     });
     set({ selection: id });
   },
@@ -416,6 +450,7 @@ export const useStore = create<State>((set, get) => ({
       const FM = faceMod();
       get().commit((p) => {
         const L = p.layers.find((l) => l.id === lid);
+        if (L && L.kind === "facekit") { if (FM) FM.kitRemoveExpr(L, xid); return; }
         if (!L || (L.kind !== "face" && L.kind !== "facerig")) return;
         if (kind === "fx") L.extras = L.extras.filter((x) => x.id !== xid);
         else if (FM && L.kind === "face") FM.removeExpr(L, xid);
@@ -529,6 +564,13 @@ export const useStore = create<State>((set, get) => ({
         }
         return;
       }
+      const fk = p.layers.find((x) => x.id === owner);
+      if (fk && fk.kind === "facekit") {
+        for (const id of Object.keys(fk.poseKeys)) if (!track || track === "pose." + id) fk.poseKeys[id] = fk.poseKeys[id].filter((x) => !near(x.t, t));
+        for (const q of fk.parts) for (const y of q.layers) if (y.pathKeys?.length && (!track || track === "path." + q.id + "." + y.role)) y.pathKeys = y.pathKeys.filter((x) => !near(x.t, t));
+        for (const k of Object.keys(fk.tracks)) if (isTrackAnim(fk, k) && (!track || track === k)) { const list = fk.tracks[k], rest = list.filter((x) => !near(x.t, t)); fk.tracks[k] = rest.length ? rest : [{ t: 0, v: evalKeys(list, t, 0) }]; }
+        return;
+      }
       const l = p.layers.find((x) => x.id === owner) as Animated | undefined;
       if (!l) return;
       for (const k of PLACE_PROPS) if (isAnimProp(l, k) && (!track || track === "pos." + k)) {
@@ -553,7 +595,7 @@ export const useStore = create<State>((set, get) => ({
           const keepV = evalKeys(list, r.t, 0);
           const rest = list.filter((x) => !near(x.t, r.t));
           list.length = 0;
-          list.push(...(rest.length || r.track?.startsWith("paint.") || r.track?.startsWith("face.") || !r.track ? rest : [{ t: 0, v: keepV }]));
+          list.push(...(rest.length || r.track?.startsWith("paint.") || r.track?.startsWith("face.") || r.track?.startsWith("pose.") || r.track?.startsWith("path.") || !r.track ? rest : [{ t: 0, v: keepV }]));
         }
       }
     });
@@ -575,7 +617,7 @@ export const useStore = create<State>((set, get) => ({
     const t0 = Math.min(...refs.map((r) => r.t));
     clipboard = [];
     for (const r of refs) {
-      if (!r.track || r.owner === "camera" || r.track.startsWith("paint.") || r.track.startsWith("face.")) continue;
+      if (!r.track || r.owner === "camera" || r.track.startsWith("paint.") || r.track.startsWith("face.") || r.track.startsWith("pose.") || r.track.startsWith("path.")) continue;
       for (const list of keyLists(s.project, r.owner, r.track)) for (const k of list) if (near(k.t, r.t)) clipboard.push({ track: r.track, dt: r.t - t0, v: k.v, ease: k.ease });
     }
   },
@@ -711,6 +753,15 @@ useStore.subscribe((next) => {
   if (panelTimer) { clearTimeout(panelTimer); panelTimer = null; }
   flushPanel();
 });
+// a layer that sits on a character (a face) goes right under it, after its other children
+export function insertUnder(p: Project, l: Layer) {
+  const host = (l as { attach?: { layer: string } | null }).attach?.layer;
+  const i = host ? p.layers.findIndex((q) => q.id === host) : -1;
+  if (i < 0) { p.layers.push(l); return; }
+  let j = i + 1;
+  while (j < p.layers.length && (p.layers[j] as { attach?: { layer: string } | null }).attach?.layer === host) j++;
+  p.layers.splice(j, 0, l);
+}
 export function usePanelStore(): State {
   return useSyncExternalStore((cb) => { panelSubs.add(cb); return () => { panelSubs.delete(cb); }; }, () => panelState);
 }

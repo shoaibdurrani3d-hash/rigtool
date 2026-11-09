@@ -2,6 +2,39 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 7: Face Kit (your strokes and shapes, poses, lip sync)
+
+**+ Face → Face kit** builds a face the way you draw one: strokes and shapes of 3–4 points. The eyeball, lids and cornea are separate shapes, the lids are copies clipped inside the eyeball, and each brow is two strokes (a wider back stroke in a different colour, plus the front stroke). The premade kit uses your own angry, bored and sad eyes.
+
+- **Poses.** Every group in the SVG is a pose: `eye left angry`, `eye brow right sad`, `mouth O`. Poses blend point for point with the ease and frame count you choose. Whole-face buttons set the eyes, brows and a matching mouth together. Each one becomes a block on the timeline, which you can drag or delete with all its keys.
+- **Every part and layer is editable:**
+  - visible on/off, fill, stroke, width, caps
+  - path quality 1–5 (more points for smoother blends)
+  - keyable opacity, position, rotation and scale for each layer and each part
+- **Path keyframes, as in After Effects.** In Layers, choose **Edit points**, then drag points or handles on the canvas. Each drag is a path keyframe at the playhead, and the keys blend over time. Path keyframes get their own timeline row. Press Esc to stop editing.
+- **Eyes.** Upper lid close and upper lid rotation, plus lower lid raise and lower lid rotation. Each is a separate keyable value with its own timeline row. The lids stay inside the eyeball and turn on their own hinge, so they never open a gap (sleepy, squint and suspicious work). There is a look pad, and the eyes can be linked with mirrored rotation.
+- **Brows.** A Straight ↔ curve slider (0 is a straight line, 1 is your drawing, more is stronger), a curve down ↔ up value and peak inner ↔ outer. Both strokes follow together.
+- **Mouth.** 12 premade mouths: neutral, smile, frown, sad, and the 8 lip-sync shapes AEI, O, U, E, L, FV, MBP and CDK. There are small marks at the left and right lip corners and under the middle of the lower lip, pinned through every pose. Each mark has its own settings:
+  - line ↔ curve
+  - length
+  - direction: follow, fixed or flipped
+  - angle
+  - keyable rotate and scale
+  - for the bottom mark only, keyable position
+- **Nose.** An optional stroke, which you can edit like any layer.
+- **Lip sync from text.** Type the line and choose **Make lip sync at playhead**. You control how many frames each mouth shape stays on screen, plus speed, blend, word gap, comma and full-stop pauses. You can also fit the result to a length or to an audio layer. You choose which of your mouths plays each shape. The result is one block you can move or delete.
+- **Auto blink.** Set how often (every N seconds ± random), how long, and the chance of a double blink. **Blink at playhead** adds keyed blinks.
+- **Your art.** **Download the face kit template**, draw over it in Illustrator (keep the group names) and import it with **Your face kit SVG…**. You can also use **Art → Replace art from SVG** on an animated face, and the animation stays. Both naming styles work (`eye left angry > eye ball` and `eye_L__angry`). The templates are now valid SVG with an XML header and no `--` in comments, so they open in Illustrator and Photoshop.
+
+Also in this phase:
+
+- **Timeline.**
+  - A face sits right under its character, indented.
+  - Pose keys show on rows (one per part) with the pose names.
+  - Drag a row's bottom edge down to see its value curve.
+- **Onion skin (🧅).** The selected layer a few frames before (red) and after (green). You can set before/after, the frame step and opacity. Ghosts are drawn behind characters and on top for faces.
+- **Slider multiplier.** Every slider has a ×1 / ×2 / ×5 / ×10 button that widens its range. The setting is remembered per slider.
+
 ## Phase 6.6: professional face morphing and Duik-style controllers
 
 - **Morphing that keeps its shape.** Every drawing of a feature, and every pose of it, becomes a dense outline matched point for point with the rest shape (rotated and reversed to line up). Blends are clean, with no twisted handles, no rounded-off corners and no popping.

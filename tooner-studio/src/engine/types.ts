@@ -228,7 +228,40 @@ export interface FaceRigLayer {
   colorEvents: FaceColorEvent[];
   skin?: Paint; skinKeys?: PaintKey[];
 }
-export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer;
+// ---- face kit (phase 7): your few-point strokes and shapes, poses from an SVG sheet,
+// lids clipped inside the eyeball, path keyframes like After Effects
+export type FKPt = [number, number];
+export interface FKBez { start: FKPt; segs: [FKPt, FKPt, FKPt][]; closed: boolean }
+export interface FKStyle { fill: string | null; stroke: string | null; width: number; cap: "round" | "butt" | "square"; join: "round" | "miter" | "bevel"; opacity: number }
+export interface FKLayerDef {
+  id: string; role: string; name: string; visible: boolean;
+  clip?: string;                                  // clipped inside this layer of the same part (lids -> eyeball)
+  style: FKStyle;
+  poses: Record<string, FKBez>;                   // pose name -> drawn path
+  quality: number;                                // 1 = your points ... 5 = smoothest morph
+  pivot?: FKPt;                                   // hinge for rotation (lids)
+  pathKeys?: { t: number; d: number[]; ease?: Ease }[];   // path keyframes (point offsets)
+}
+export interface FKMark { on: boolean; curve: number; len: number; dir: "follow" | "fixed" | "flip"; angle: number }
+export interface FKPart {
+  id: string; kind: "eye" | "brow" | "mouth" | "nose" | "head" | "other"; side: "L" | "R" | ""; name: string; visible: boolean;
+  layers: FKLayerDef[]; poses: string[]; rest: string;
+  marks?: { L: FKMark; R: FKMark; B: FKMark; width: number };
+}
+export interface FKPoseKey { t: number; v: string; ease: Ease; frames: number; src?: string }
+export interface FaceKitLayer {
+  id: string; kind: "facekit"; name: string; visible: boolean; set: string;
+  x: number; y: number; z: number; scale: number; attach?: { layer: string } | null;
+  radius: number;                                 // face units -> size on a character's head
+  parts: FKPart[];
+  poseKeys: Record<string, FKPoseKey[]>;          // part id -> pose keyframes
+  tracks: Record<string, Key<number>[]>; trackAnim?: Record<string, boolean>;
+  exprs?: FaceExpr[]; extras: FaceExtra[]; colorEvents: FaceColorEvent[];
+  blink: { auto: boolean; every: number; random: number; frames: number; double: number; seed: number };
+  mouthMap?: Record<string, string>;              // lip sync shape -> mouth pose name
+  lipTiming?: Record<string, number>;             // frames each mouth shape holds
+}
+export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer;
 
 export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number }
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }

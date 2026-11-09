@@ -10,6 +10,7 @@ import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
 import { faceMod, loadFace } from "../face/loader";
+import { KIT_PLACE } from "./kitPlace";
 import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
 import { drawProp, propFrame } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
@@ -183,7 +184,7 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
     ctx.fillStyle = paintStyle(ctx, paintAt(look.headPaint || { type: "solid", color: look.headFill }, look.headPaintKeys, t), { x0: -R, y0: -R, x1: R, y1: R }); ctx.fill();
     drawPart(ctx, [hp], parts.head, unitScale);
-    if (look.face && !project.layers.some((f) => (f.kind === "face" || f.kind === "facerig") && f.visible && f.attach?.layer === layer.id)) {
+    if (look.face && !project.layers.some((f) => (f.kind === "face" || f.kind === "facerig" || f.kind === "facekit") && f.visible && f.attach?.layer === layer.id)) {
       const toCam: V3 = [-cam.forward[0], -cam.forward[1], -cam.forward[2]];
       const facing = dot(sk.forward, toCam);
       if (facing > -0.35) {
@@ -436,6 +437,28 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const { facePlace, drawFace: drawFaceLayer } = FM;
       const place = facePlace(l, project, t, cam, (h) => headOf(h, project, t, cam));
       if (place) items.push({ depth: place.depth, draw: () => { drawFaceLayer(ctx, l, project, t, place, base); if (hits) hits.push({ id: l.id, head: { x: place.x, y: place.y, s: place.s, depth: place.depth }, joints: { head: { x: place.x, y: place.y, s: place.s, depth: 0 } }, ground: null, shape: [faceHitPath(place)], kind: "shape" }); } });
+      continue;
+    }
+    if (l.kind === "facekit") {
+      const FM = faceMod();
+      if (!FM) { void loadFace(); continue; }
+      let place: { x: number; y: number; s: number; rot: number; depth: number } | null = null;
+      const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
+      if (host && (host.kind === "character" || host.kind === "rig")) {
+        const h = headOf(host, project, t, cam);
+        if (h) place = { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01 };
+      }
+      if (!place) { const c = cam.project([l.x, l.y, l.z]); place = c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null; }
+      if (place) {
+        const P = place;
+        KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot });
+        items.push({ depth: P.depth, draw: () => {
+          ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
+          FM.drawKit(ctx, FM.kitFrame(l, t, project.fps));
+          ctx.restore();
+          if (hits) hits.push({ id: l.id, head: { x: P.x, y: P.y, s: P.s, depth: P.depth }, joints: { head: { x: P.x, y: P.y, s: P.s, depth: 0 } }, ground: null, shape: [FM.kitHitPath(P.x, P.y, P.s, l.radius)], kind: "shape" });
+        } });
+      }
       continue;
     }
     if (l.kind === "facerig") {

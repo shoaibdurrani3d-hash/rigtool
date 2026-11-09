@@ -1,3 +1,4 @@
+import { useState } from "react";
 // Shared inspector controls.
 import { fastClone } from "../engine/clone";
 import { SR } from "../core/sr";
@@ -7,12 +8,22 @@ import { trackLabel } from "../engine/tracks";
 
 // stopwatch (animate on/off) + key-at-playhead toggle, like After Effects
 export interface KeyCtl { on: boolean; atKey: boolean; toggle: () => void; toggleKey: () => void }
+// slider range multiplier (x1 / x2 / x5 / x10), remembered per slider label
+const MULTS = [1, 2, 5, 10];
+const multStore: Record<string, number> = (() => { try { return JSON.parse(localStorage.getItem("tooner.mult") || "{}"); } catch { return {}; } })();
+function useMult(label: string): [number, () => void] {
+  const [m, setM] = useState(multStore[label] || 1);
+  return [m, () => { const n = MULTS[(MULTS.indexOf(m) + 1) % MULTS.length]; multStore[label] = n; setM(n); try { localStorage.setItem("tooner.mult", JSON.stringify(multStore)); } catch { /* ignore */ } }];
+}
 export function Num({ label, value, min, max, step = 1, onChange, onKey, keyed, anim }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; onKey?: () => void; keyed?: boolean; anim?: KeyCtl }) {
+  const [m, cycle] = useMult(label);
+  const lo = min < 0 && max > 0 ? min * m : min, hi = min < 0 && max > 0 ? max * m : min + (max - min) * m;
   return (
     <div className="prop">
       {anim && <button className={"watch" + (anim.on ? " on" : "")} title={anim.on ? "Stopwatch on: changes set keyframes. Click to remove all keyframes" : "Animate this property (stopwatch)"} onClick={anim.toggle}>⏱</button>}
       <span className="lbl">{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" min={lo} max={hi} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <button className={"mult" + (m > 1 ? " on" : "")} title="Slider range multiplier: click for x2, x5, x10 (typing any value works too)" onClick={cycle}>×{m}</button>
       <input type="number" className="num" step={step} value={Math.round(value * 100) / 100} onChange={(e) => { const v = Number(e.target.value); if (!isNaN(v)) onChange(v); }} />
       {onKey && <button className={"key" + (keyed ? " on" : "")} title="Set keyframe at playhead" onClick={onKey}>◆</button>}
       {anim && <button className={"key" + (anim.atKey ? " on" : "")} title={anim.atKey ? "Remove the keyframe at the playhead" : "Add a keyframe at the playhead with the current value (also starts animating) — use it to hold a value before the next move"} onClick={anim.toggleKey}>◆</button>}

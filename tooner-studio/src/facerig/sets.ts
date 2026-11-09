@@ -11,7 +11,7 @@ export const STARTER_SETS: StarterSet[] = [
 ];
 
 // a template to draw your own (Illustrator / Inkscape): names are the group / layer names
-export const TEMPLATE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-130 -130 260 260">
+const TEMPLATE_RAW = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-130 -130 260 260">
   <!--
     Tooner Studio face template. Name your groups / layers like this (Illustrator:
     the layer name; Inkscape: the label or id). Every part is optional.
@@ -39,3 +39,6 @@ export const TEMPLATE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1
 ${toonClassic().replace(/^<svg[^>]*>\n/, "").replace(/\n<\/svg>$/, "")}
   <path id="mouth--inner__smile" style="display:none" d="M-38 22 C-24 36 -12 40 0 40 C12 40 24 36 38 22 C24 36 12 40 0 40 C-12 40 -24 36 -38 22 Z" fill="#7a1f2b" stroke="#3b2a14" stroke-width="4.5"/>
 </svg>`;
+
+// XML forbids "--" inside comments (Illustrator / Photoshop refuse the file): write "- -" there
+export const TEMPLATE_SVG = `<?xml version="1.0" encoding="UTF-8"?>\n` + TEMPLATE_RAW.replace(/<!--([\s\S]*?)-->/g, (_m, b: string) => "<!--" + b.replace(/--/g, "- -") + "-->");
