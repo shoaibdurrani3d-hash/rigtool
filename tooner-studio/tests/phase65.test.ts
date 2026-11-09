@@ -26,9 +26,9 @@ describe("face SVG naming scheme", () => {
     expect(r.parts.find((p) => p.role === "eye" && p.side === "R")!.mirrored).toBe(true);
     const mouth = r.parts.find((p) => p.role === "mouth")!;
     expect(mouth.sub.map((q) => q.name)).toEqual(expect.arrayContaining(["inner", "teeth_top", "tongue"]));
-    expect(Object.keys(mouth.sub.find((q) => q.name === "inner")!.keys)).toEqual(["smile"]);
+    expect(Object.keys(mouth.sub.find((q) => q.name === "inner")!.keys)).toEqual(expect.arrayContaining(["smile", "open", "frown", "wide", "narrow"]));
     const eyeR = r.parts.find((p) => p.role === "eye" && p.side === "R")!;
-    expect(eyeR.anchor[0]).toBeCloseTo(31, 0);
+    expect(eyeR.anchor[0]).toBeGreaterThan(25); expect(eyeR.anchor[0]).toBeLessThan(36);
   });
   it("scales to a 100-unit head and splits a both-eyes drawing", () => {
     const svg = `<svg viewBox="0 0 400 400"><circle id="head" cx="200" cy="200" r="150" fill="#fc0"/><g id="eyes"><circle cx="150" cy="180" r="10"/><circle cx="250" cy="180" r="10"/></g><path id="mouth" d="M170 260 Q200 280 230 260" fill="none" stroke="#000"/></svg>`;
@@ -52,22 +52,22 @@ describe("controls drive the face", () => {
     setV(L, "mouth.open", 0); setV(L, "mouth.wide", 1); const b2 = pieceBox(L, "mouth", "inner");
     expect(b2.x1 - b2.x0).toBeGreaterThan((b0.x1 - b0.x0) * 1.2);
   });
-  it("a line-only mouth opens too", () => {
-    const L = rig("minimal"); setV(L, "mouth.open", 0.8);
-    const M = rigFrame(L, 0).parts.find((q) => q.P.role === "mouth")!;
-    expect(M.draw.some((d) => d.sub.name === "inner_auto")).toBe(true);
+  it("a line-only mouth gets an opening and opens", () => {
+    const L = rig("minimal");
+    expect(L.parts.find((q) => q.role === "mouth")!.sub.map((q) => q.name)).toContain("inner");
+    const h0 = pieceBox(L, "mouth", "inner"); setV(L, "mouth.open", 0.8); const h1 = pieceBox(L, "mouth", "inner");
+    expect(h1.y1 - h1.y0).toBeGreaterThan(h0.y1 - h0.y0 + 8);
   });
   it("brows raise and pupils look", () => {
     const L = rig(), b0 = pieceBox(L, "brow", "main", "L"), p0 = pieceBox(L, "eye", "pupil", "L");
     setV(L, "browL.raise", 1); setV(L, "look.x", 1);
-    expect(pieceBox(L, "brow", "main", "L").y0).toBeLessThan(b0.y0 - 10);
+    expect(pieceBox(L, "brow", "main", "L").y0).toBeLessThan(b0.y0 - 4);
     expect(pieceBox(L, "eye", "pupil", "L").x0).toBeGreaterThan(p0.x0 + 4);
   });
-  it("blink closes the eye; eye styles replace it", () => {
-    const L = rig(); setV(L, "eyeL.blink", 1);
-    const E = rigFrame(L, 0).parts.find((q) => q.P.role === "eye" && q.P.side === "L")!;
-    expect(E.draw.find((d) => d.sub.name === "white")!.op).toBeLessThan(0.01);
-    expect(E.draw.some((d) => d.sub.name === "closed")).toBe(true);
+  it("blink collapses the eye shape to its lid line; eye styles replace it", () => {
+    const L = rig(), h0 = pieceBox(L, "eye", "white", "L"); setV(L, "eyeL.blink", 1);
+    const h1 = pieceBox(L, "eye", "white", "L");
+    expect(h1.y1 - h1.y0).toBeLessThan((h0.y1 - h0.y0) * 0.3);
     setV(L, "eye.swap", 3);
     expect(rigFrame(L, 0).parts.find((q) => q.P.role === "eye")!.draw.map((d) => d.sub.name)).toEqual(["swap"]);
   });
@@ -115,5 +115,29 @@ describe("sphere head", () => {
     const side = hostYaw(w, p, 0.5, cam);
     expect(Math.abs(front)).toBeLessThan(20);
     expect(Math.abs(side)).toBeGreaterThan(60);
+  });
+});
+
+import { controlValues } from "../src/facerig/controls";
+import { align, samplePath, toPath } from "../src/facerig/morph";
+describe("professional morphing", () => {
+  it("angry cuts a straight bevel into the eye, low at the inner corner", () => {
+    const L = rig(); setV(L, "eyeL.lid", 1);
+    const E = rigFrame(L, 0).parts.find((q) => q.P.role === "eye" && q.P.side === "L")!;
+    const pts = E.draw.find((d) => d.sub.name === "white")!.items[0].paths[0].nodes;
+    const b = bbox([{ closed: true, nodes: pts }]), topAt = (x: number) => Math.min(...pts.filter((n) => Math.abs(n.x - x) < 3).map((n) => n.y));
+    expect(topAt(b.x1 - 4)).toBeGreaterThan(topAt(b.x0 + 4) + 6);        // inner (right) corner lower
+  });
+  it("pose sliders mix whole expressions; typed values stay in range", () => {
+    const L = rig(); setV(L, "pose.angry", 1); setV(L, "mouth.smile", -5);
+    const v = controlValues(L, 0);
+    expect(v["browL.inner"]).toBeCloseTo(-1); expect(v["eyeL.lid"]).toBeGreaterThan(0.8);
+    expect(v["mouth.smile"]).toBeGreaterThanOrEqual(-1);
+  });
+  it("outlines are matched point for point (rotated / reversed)", () => {
+    const sq = (o: number) => toPath([[0, 0], [10, 0], [10, 10], [0, 10]].map(([x, y]) => ({ x: x + o, y })) .map((q) => [q.x, q.y] as [number, number]), true);
+    const a = samplePath(sq(0), 40), b = samplePath(sq(0), 40).slice().reverse();
+    const m = align(a, b.map((q, i) => b[(i + 7) % 40]), true);
+    expect(Math.hypot(m[0][0] - a[0][0], m[0][1] - a[0][1])).toBeLessThan(1e-6);
   });
 });

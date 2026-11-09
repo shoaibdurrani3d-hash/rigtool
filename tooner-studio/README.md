@@ -2,6 +2,19 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 6.6: professional face morphing and Duik-style controllers
+
+- **Morphing that keeps its shape.** Every drawing of a feature, and every pose of it, becomes a dense outline matched point for point with the rest shape (rotated and reversed to line up). Blends are clean, with no twisted handles, no rounded-off corners and no popping.
+- **Real shape changes instead of overlays:**
+  - Eyes: an angry eye gets a straight bevelled lid, low at the inner corner. A sad eye slants the other way. A closing eye collapses to its own lid line. Happy eyes become crescents, and there are squint and wide poses. Pupils stay inside the changing eye shape.
+  - Brows bend with a crisp elbow for angry and sad.
+  - Mouths smile, frown, open, widen and narrow with teeth and tongue following, and a line-only mouth gets an opening so it can talk.
+- **Drawn poses always win.** Name them `eye_L--white__angry`, `brow_L__sad`, `mouth--inner__open`… (they can be hidden layers). For anything you didn't draw, the pose is built from your drawing at import.
+- **Duik-style controllers.** ▽ sliders on a line and joystick boxes with a dot (Head, Eye, Mouth), shown beside the face over the viewport. There are also whole-face pose sliders: Angry, Happy, Sad, Surprised, Confused, Disgust, Scared, Sleepy. Drag to set, double-click to reset. With **Auto-key** on, each move sets a keyframe, and a whole drag is one undo step. The Create tab shows every control in the same style.
+- **Properties for every part:** keyable opacity, position, scale and rotation, plus fill, line, width and opacity for each sub-part.
+- Typed values are kept in range (Smile −5 is treated as −1). Expressions blend with a smooth ease by default.
+- **New starter art** drawn as filled, tapered shapes: Toon Classic, Big Eyes with Lids, Bold Ink (hand-inked brows, big mouth, chin line), and Minimal / Kawaii.
+
 ## Phase 6.5: face rig 2.0
 
 **+ Face** is now a menu. Pick a starter set (Classic Cartoon, Big Eyes with Lids, Minimal / Kawaii), **Your SVG face…**, the template, or the older **Character pack** faces. With a character selected, the face sits on its head.

@@ -208,3 +208,24 @@ details summary { cursor: pointer; color: var(--dim); font-size: 11.5px; margin:
 /* face expression blocks (top half of the face row; emotion marks below) */
 .clip.expr { top: 2px; height: 12px; background: #2f7d6d; border-color: #4fc2a8; font-size: 9.5px; }
 .clip.expr span, .clip.emo span { padding: 0 4px; white-space: nowrap; }
+/* ---- Duik-style face controllers */
+.faceoverlay { position: absolute; top: 8px; right: 8px; bottom: 8px; width: 262px; background: rgba(255, 228, 200, 0.94); border: 1px solid #e3b48e; border-radius: 10px; overflow-y: auto; padding: 6px 8px 10px; z-index: 5; box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+.faceoverlay.shut { bottom: auto; width: auto; padding: 4px; overflow: visible; }
+.fo-tog { background: #e8955f; color: #fff; border: 0; font-weight: 700; font-size: 11.5px; padding: 3px 8px; border-radius: 6px; }
+.faceboard { display: flex; flex-direction: column; gap: 4px; }
+.faceboard .fb-row { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: center; }
+.faceboard .fb-row.joys { gap: 10px; }
+.faceboard.full { background: #ffe4c8; border-radius: 10px; padding: 8px 6px; margin: 6px 0; }
+.dctl { display: flex; flex-direction: column; align-items: center; user-select: none; }
+.dctl svg { display: block; touch-action: none; }
+.dline { stroke: #d98a5f; stroke-width: 5; stroke-linecap: round; }
+.dtick { stroke: #b5683d; stroke-width: 2.5; }
+.dtri { fill: rgba(255, 240, 225, 0.6); stroke: #b5683d; stroke-width: 4; stroke-linejoin: round; pointer-events: none; }
+.dlabel { color: #5a2a10; font-weight: 800; font-size: 15px; margin-top: -4px; letter-spacing: .2px; }
+.dlabel span { font-weight: 600; font-size: 10.5px; color: #9a6a4a; margin-left: 3px; }
+.dbox { position: relative; border: 4px solid #d98a5f; border-radius: 12px; background: rgba(255, 245, 235, 0.55); cursor: grab; touch-action: none; }
+.ddot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #6b2a0e; pointer-events: none; box-shadow: 0 1px 0 rgba(255,255,255,.5) inset; }
+.joy .dlabel { font-size: 17px; margin-top: 2px; }
+.fb-ak { color: #5a2a10; font-size: 11.5px; justify-content: center; margin-top: 4px; }
+.faceoverlay .faceboard .fb-row.joys .dbox { width: 108px !important; height: 108px !important; }
+.faceoverlay .fb-row.joys { flex-wrap: wrap; }

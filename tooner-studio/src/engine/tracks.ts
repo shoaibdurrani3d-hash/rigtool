@@ -18,6 +18,7 @@ export const trackLabel = (k: string) => TRACK_LABEL[k] || (k === "twist" ? "Tor
 // value of a track when it has no keys
 export function trackDefault(name: string, abs: boolean): number {
   if (name.startsWith("scale.") || name.startsWith("len.") || name.startsWith("size.")) return 1;
+  if (name.startsWith("part.") && (name.endsWith(".s") || name.endsWith(".op"))) return 1;   // face rig part scale / opacity
   if (!abs) return 0;
   if (name === "sq0" || name === "sq1") return 100;
   if (name === "m") return 25;

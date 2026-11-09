@@ -201,6 +201,7 @@ export interface FRSub {
   keys: Record<string, VecItem[]>;          // shape keys (same order as items), driven by the control of that name
   visible?: boolean;
   fill?: string; stroke?: string; width?: number;   // colour / line overrides
+  opacity?: number;
 }
 export type FRRole = "head" | "ear" | "eye" | "brow" | "nose" | "cheek" | "mouth" | "hair_front" | "hair_back" | "acc";
 export interface FRPart {
@@ -209,6 +210,7 @@ export interface FRPart {
   anchor: [number, number];                 // centre of the drawing (face units: head centre 0,0, radius 100)
   dx: number; dy: number; scale: number; rot: number;   // your adjustments
   depth: number;                            // how far it stands off the head surface (nose, ears)
+  opacity?: number;
   mirrored?: boolean;                       // made from the other side's drawing
 }
 export interface FaceRigLayer {

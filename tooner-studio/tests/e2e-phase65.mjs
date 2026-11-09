@@ -63,7 +63,7 @@ async function crop(name) {
   await page.screenshot({ path: path.join(out, name + ".png"), clip: { x: ox + f.x * fit - pad, y: oy + f.y * fit - pad, width: f.w * fit + pad * 2, height: f.h * fit + pad * 2 } });
 }
 const EX = ["Neutral", "Happy", "Angry", "Surprised", "Laugh", "Sad", "Wink", "Shocked", "Sleepy", "In love", "Smirk", "Yell"];
-for (const set of ["classic", "bigeyes", "minimal"]) {
+for (const set of ["classic", "bigeyes", "boldink", "minimal"]) {
   await page.locator("button", { hasText: /^New$/ }).click();
   await page.waitForTimeout(150);
   await blur();
@@ -105,21 +105,37 @@ await page.locator(".clip.expr", { hasText: "Angry" }).click(); await blur();
 await page.keyboard.press("Delete");
 P = await save("rig-del"); R = P.layers.find((l) => l.kind === "facerig");
 ok(R.exprs.length === 1 && !Object.values(R.tracks).some((list) => list.some((k) => k.src && !R.exprs.find((e) => e.id === k.src))), "Delete removes an expression block and its keys");
-// create: sliders + save
-await tab("Create");
+// Duik-style controllers over the viewport: drag the mouth dot down (open), the Angry ▽ right
+ok(await page.locator(".faceoverlay .dbox").count() === 3 && await page.locator(".faceoverlay .dctl svg").count() >= 9, "controller board (3 joysticks + ▽ sliders) shows for the face");
 await scrub(2.5);
-await numSet("Open", 0.6);
-await numSet("Smile ↔ frown", -0.5);
+const mbox = await page.locator(".faceoverlay .dctl.joy", { hasText: "Mouth" }).locator(".dbox").boundingBox();
+await page.mouse.move(mbox.x + mbox.width / 2, mbox.y + mbox.height / 2); await page.mouse.down();
+await page.mouse.move(mbox.x + mbox.width / 2, mbox.y + mbox.height * 0.85, { steps: 6 }); await page.mouse.up();
+const ang = await page.locator(".faceoverlay .dctl", { hasText: "Angry" }).locator("svg rect").boundingBox();
+await page.mouse.move(ang.x + 2, ang.y + ang.height / 2); await page.mouse.down();
+await page.mouse.move(ang.x + ang.width * 0.8, ang.y + ang.height / 2, { steps: 6 }); await page.mouse.up();
+await page.waitForTimeout(100);
+P = await save("rig-ctl"); R = P.layers.find((l) => l.kind === "facerig");
+const at = (k) => (R.tracks[k] || []).find((q) => Math.abs(q.t - 2.5) < 0.02)?.v;
+ok(at("mouth.open") > 0.5 && at("pose.angry") > 0.6, `joystick and ▽ slider set keyframes (open ${at("mouth.open")}, angry ${at("pose.angry")})`);
+await crop("check-controllers");
+await shot("board");
+await tab("Create");
 await row("Save as").locator("input").fill("Gasp");
 await row("Save as").locator("button").click();
 P = await save("rig-saved"); R = P.layers.find((l) => l.kind === "facerig");
-ok((P.faceExprs || []).some((e) => e.name === "Gasp" && Math.abs(e.v["mouth.open"] - 0.6) < 1e-6), "a face built with sliders is saved as an expression");
-await crop("check-create");
+ok((P.faceExprs || []).some((e) => e.name === "Gasp" && e.v["mouth.open"] > 0.5), "the face at the playhead is saved as an expression");
 // parts: hide the brows
 await tab("Parts");
 await page.locator(".facelist.parts > div", { hasText: "brow L" }).locator("input").uncheck();
 P = await save("rig-parts"); R = P.layers.find((l) => l.kind === "facerig");
 ok(R.parts.find((q) => q.role === "brow" && q.side === "L").visible === false, "parts can be hidden one by one");
+await page.locator(".facelist.parts > div", { hasText: "mouth" }).click();
+await numSet("Opacity", 0.5);
+P = await save("rig-op"); R = P.layers.find((l) => l.kind === "facerig");
+const mp = R.parts.find((q) => q.role === "mouth");
+ok(R.tracks["part." + mp.id + ".op"]?.[0]?.v === 0.5, "part opacity (keyable property)");
+await numSet("Opacity", 1);
 await page.locator(".facelist.parts > div", { hasText: "brow L" }).locator("input").check();
 // emotions + lip sync
 await tab("Emotions");

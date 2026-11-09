@@ -10,6 +10,7 @@ import { setTrack, trackAt } from "../engine/tracks";
 import { aimPart, constrain, moveHips, poseCtx, reachLimb, toPose2D } from "../engine/posing";
 import { partGizmo, ringHit, trackGain, type Gizmo } from "../engine/gizmo";
 import PartCard from "./PartCard";
+import { FaceOverlay } from "./FaceControls";
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
 import type { Animated, CharacterLayer, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
 import { fk, newBoneId, solveIK } from "../rig/skeleton";
@@ -741,6 +742,7 @@ export default function Viewport() {
     <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap}>
       <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
       {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
+      <FaceOverlay />
       <div className="vp-hint">{cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: drag rings (red bend · green open/turn · blue twist) · R rotate · G grab · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );

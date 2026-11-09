@@ -12,7 +12,9 @@ import type { FRPart, FRRole, FRSub } from "../engine/types";
 import type { VPath } from "../vector/geom";
 import { bbox, mapPath } from "../vector/geom";
 import { cleanName, collect, findFirst, mul, ownStyle, parseCss, parseTransform, parseXml, walkAll, type Mat, type PartItem, type Style, type VecItem, type XNode } from "../rig/svg";
-import { resample } from "../vector/muscle";
+import { align, ptsOf, samplePath, toPath } from "./morph";
+import { addPoses } from "./poses";
+import { newStroke } from "../vector/stroke";
 
 const ROLE_RE = /^(head|face|ears?|eyes?|eyebrows?|brows?|nose|cheeks?|blush|mouth|hair[_ -]?front|hair[_ -]?back|hair|bangs|acc\w*|glasses|hat)(?:[_ -](L|R|left|right))?(?:--((?:[a-z0-9]|_(?!_))+))?(?:__([a-z0-9_]+))?$/i;
 const SUB_NAMES = new Set(["white", "pupil", "iris", "shine", "highlight", "lid_top", "lid_bottom", "lid", "lash", "lashes", "inner", "teeth_top", "teeth_bottom", "teeth", "tongue", "line", "lips", "main"]);
@@ -154,7 +156,7 @@ export function importFaceSvg(text: string, setName = "My face"): FaceImport {
   let n = 0;
   const out: FRPart[] = [];
   for (const P of [...parts.values()].sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role) || a.side.localeCompare(b.side))) {
-    const sub: FRSub[] = [...P.subs.entries()].map(([name, b]) => alignKeys({ name, items: b.base, keys: b.keys }));
+    const sub: FRSub[] = [...P.subs.entries()].map(([name, b]) => ({ name, items: b.base, keys: b.keys }));
     const bb = bbox(sub.flatMap((s) => s.items.flatMap((i) => i.paths)));
     out.push({
       id: "fp" + (n++) + "_" + P.role + P.side, role: P.role, side: P.side, visible: true,
@@ -162,30 +164,46 @@ export function importFaceSvg(text: string, setName = "My face"): FaceImport {
       sub, anchor: [(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2], dx: 0, dy: 0, scale: 1, rot: 0, depth: DEPTH[P.role],
       ...((P as Acc & { mirrored?: boolean }).mirrored ? { mirrored: true } : {})
     });
+    finishPart(out[out.length - 1]);
   }
   void setName;
   return { parts: out, warnings: Array.from(new Set(warnings)) };
 }
 
-// shape keys must match the base path for path: resample once here so morphing is
-// a plain blend every frame
-function alignKeys(s: FRSub): FRSub {
-  const keys = Object.entries(s.keys);
-  if (!keys.length) return s;
-  const items = s.items.map((it, i) => {
-    const paths = it.paths.map((p, j) => {
-      const counts = [p.nodes.length, ...keys.map(([, v]) => v[i]?.paths[j]?.nodes.length ?? p.nodes.length)];
-      return counts.every((c) => c === counts[0]) ? p : resample(p, Math.max(24, Math.max(...counts) * 3));
-    });
-    return { ...it, paths };
-  });
-  const out: Record<string, VecItem[]> = {};
-  for (const [kn, v] of keys) {
-    out[kn] = items.map((it, i) => {
+// morph-ready: features (and anything with drawn poses) become dense outlines,
+// every pose matched point for point with the rest shape
+function densify(s: FRSub): FRSub {
+  const items = s.items.map((it) => ({ ...it, paths: it.paths.map((p) => toPath(samplePath(p), p.closed)) }));
+  const keys: Record<string, VecItem[]> = {};
+  for (const [kn, v] of Object.entries(s.keys)) {
+    keys[kn] = items.map((it, i) => {
       const ki = v[i];
       if (!ki) return it;
-      return { ...ki, paths: it.paths.map((p, j) => { const q = ki.paths[j]; if (!q) return p; return q.nodes.length === p.nodes.length ? q : resample(q, p.nodes.length); }) };
+      return { ...ki, paths: it.paths.map((p, j) => { const q = ki.paths[j]; if (!q) return p; return toPath(align(ptsOf(p), samplePath(q, p.nodes.length), p.closed), p.closed); }) };
     });
   }
-  return { ...s, items, keys: out };
+  return { ...s, items, keys };
+}
+// a mouth drawn as a single line gets an opening under it (so it can talk)
+function autoInner(P: FRPart) {
+  if (P.role !== "mouth" || P.sub.some((q) => q.name === "inner")) return;
+  const line = P.sub.find((q) => q.name === "line") || P.sub.find((q) => q.name === "main" && q.items.some((i) => i.paths.some((p) => !p.closed)));
+  const lp = line?.items.flatMap((i) => i.paths).find((p) => !p.closed && p.nodes.length > 1);
+  if (!line || !lp) return;
+  const top = ptsOf(lp), lens = [...top, ...top.slice(1, -1).reverse()];
+  const st = line.items[0].appearance.items.find((a) => a.kind === "stroke");
+  const col = st && st.paint.type === "solid" ? st.paint.color : "#1d1d1d", w = st && st.kind === "stroke" ? st.width : 4;
+  const inner: FRSub = { name: "inner", keys: {}, items: [{ kind: "vector", paths: [toPath(lens, true)], appearance: { items: [
+    { kind: "fill", on: true, paint: { type: "solid", color: "#5c1e2a" }, opacity: 1, rule: "nonzero" },
+    { ...newStroke(col, w), cap: "round", join: "round" }
+  ] } }] };
+  if (line.name === "main") line.name = "line";
+  P.sub.unshift(inner);
+}
+export function finishPart(P: FRPart): FRPart {
+  const feature = P.role === "eye" || P.role === "brow" || P.role === "mouth";
+  P.sub = P.sub.map((q) => (feature || Object.keys(q.keys).length ? densify(q) : q));
+  autoInner(P);
+  addPoses(P);
+  return P;
 }

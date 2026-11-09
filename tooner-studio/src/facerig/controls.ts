@@ -11,34 +11,46 @@ export const CONTROLS: Control[] = [
   C("look.x", "Look X", "Eyes", -1, 1), C("look.y", "Look Y", "Eyes", -1, 1), C("pupil.size", "Pupil size %", "Eyes", 30, 220, 100, 1),
   C("eye.swap", "Eye style", "Eyes", 0, EYE_SWAPS.length - 1, 0, 1, true),
   ...(["L", "R"] as const).flatMap((s) => [
-    C(`eye${s}.blink`, "Blink " + s, "Eyes", 0, 1), C(`eye${s}.squint`, "Squint " + s, "Eyes", 0, 1),
+    C(`eye${s}.blink`, "Blink " + s, "Eyes", 0, 1), C(`eye${s}.happy`, "Happy " + s, "Eyes", 0, 1), C(`eye${s}.squint`, "Squint " + s, "Eyes", 0, 1),
     C(`eye${s}.wide`, "Wide " + s, "Eyes", 0, 1), C(`eye${s}.lid`, "Lid angle " + s + " (sad ↔ angry)", "Eyes", -1, 1),
     C(`brow${s}.raise`, "Raise " + s, "Brows", -1, 1), C(`brow${s}.inner`, "Inner " + s, "Brows", -1, 1), C(`brow${s}.outer`, "Outer " + s, "Brows", -1, 1)
   ]),
   C("mouth.open", "Open", "Mouth", 0, 1), C("mouth.wide", "Wide ↔ narrow", "Mouth", -1, 1), C("mouth.smile", "Smile ↔ frown", "Mouth", -1, 1),
   C("mouth.skew", "Smirk (one side)", "Mouth", -1, 1), C("mouth.teeth", "Teeth", "Mouth", 0, 1, 1), C("mouth.tongue", "Tongue", "Mouth", 0, 1, 1),
   C("mouth.x", "Move X", "Mouth", -40, 40, 0, 1), C("mouth.y", "Move Y", "Mouth", -40, 40, 0, 1),
-  C("cheek.blush", "Cheeks", "Cheeks", 0, 1, 1)
+  C("cheek.blush", "Cheeks", "Cheeks", 0, 1, 1),
+  // whole-face pose sliders (like Duik's Angry / Confused / Disgust): they mix in expressions
+  ...["happy", "angry", "sad", "surprised", "confused", "disgust", "scared", "sleepy"].map((n) => C("pose." + n, n[0].toUpperCase() + n.slice(1), "Poses", 0, 1))
 ];
+export const POSE_EXPR: Record<string, string> = { happy: "Happy", angry: "Angry", sad: "Sad", surprised: "Surprised", confused: "Confused", disgust: "Disgusted", scared: "Scared", sleepy: "Sleepy" };
 export const CTRL: Record<string, Control> = Object.fromEntries(CONTROLS.map((c) => [c.key, c]));
 // controls an expression sets (the rest - turn, mouth position - are left alone)
-export const EXPR_KEYS = CONTROLS.filter((c) => c.group !== "Head" && c.key !== "mouth.x" && c.key !== "mouth.y" && !c.key.startsWith("look.")).map((c) => c.key);
+export const EXPR_KEYS = CONTROLS.filter((c) => c.group !== "Head" && c.group !== "Poses" && c.key !== "mouth.x" && c.key !== "mouth.y" && !c.key.startsWith("look.")).map((c) => c.key);
 
 // control value at t (its default when never keyed)
 export function cv(L: FaceRigLayer, key: string, t: number): number {
-  const d = CTRL[key]?.def ?? 0;
-  return L.tracks[key]?.length ? trackAt(L, key, t) : d;
+  const c = CTRL[key], d = c?.def ?? 0;
+  const v = L.tracks[key]?.length ? trackAt(L, key, t) : d;
+  return c ? Math.max(c.min, Math.min(c.max, v)) : v;           // typed values stay in range
 }
+// everything the face needs at t: the controls, plus the pose sliders mixed in
 export function controlValues(L: FaceRigLayer, t: number): Record<string, number> {
   const o: Record<string, number> = {};
   for (const c of CONTROLS) o[c.key] = cv(L, c.key, t);
+  for (const [n, ex] of Object.entries(POSE_EXPR)) {
+    const w = o["pose." + n];
+    if (!w) continue;
+    const e = EXPRESSIONS.find((q) => q.n === ex);
+    if (!e) continue;
+    for (const [k, x] of Object.entries(expand(e.v))) { const c = CTRL[k]; if (c && !c.hold) o[k] = Math.max(c.min, Math.min(c.max, o[k] + (x - c.def) * w)); }
+  }
   return o;
 }
 // "eye.blink" / "brow.raise" set both sides
 export function expand(v: Record<string, number>): Record<string, number> {
   const o: Record<string, number> = {};
   for (const [k, x] of Object.entries(v)) {
-    const m = /^(eye|brow)\.(blink|squint|wide|lid|raise|inner|outer)$/.exec(k);
+    const m = /^(eye|brow)\.(blink|happy|squint|wide|lid|raise|inner|outer)$/.exec(k);
     if (m) { o[`${m[1]}L.${m[2]}`] = x; o[`${m[1]}R.${m[2]}`] = x; } else o[k] = x;
   }
   return o;
@@ -47,9 +59,9 @@ export function expand(v: Record<string, number>): Record<string, number> {
 // built-in expressions (control snapshots)
 export const EXPRESSIONS: { n: string; v: Record<string, number> }[] = [
   { n: "Neutral", v: {} },
-  { n: "Happy", v: { "mouth.smile": 0.8, "mouth.open": 0.2, "eye.squint": 0.3, "brow.raise": 0.2 } },
-  { n: "Big grin", v: { "mouth.smile": 1, "mouth.open": 0.25, "mouth.wide": 0.45, "eye.squint": 0.45, "brow.raise": 0.3 } },
-  { n: "Laugh", v: { "mouth.smile": 1, "mouth.open": 0.85, "mouth.wide": 0.3, "eye.swap": 1, "brow.raise": 0.5 } },
+  { n: "Happy", v: { "mouth.smile": 0.8, "mouth.open": 0.2, "eye.happy": 0.35, "brow.raise": 0.2 } },
+  { n: "Big grin", v: { "mouth.smile": 1, "mouth.open": 0.25, "mouth.wide": 0.45, "eye.happy": 0.55, "brow.raise": 0.3 } },
+  { n: "Laugh", v: { "mouth.smile": 1, "mouth.open": 0.85, "mouth.wide": 0.3, "eye.happy": 1, "brow.raise": 0.5 } },
   { n: "Sad", v: { "mouth.smile": -0.7, "brow.inner": 0.9, "brow.outer": -0.4, "eye.lid": -0.6, "look.y": 0.3 } },
   { n: "Crying", v: { "mouth.smile": -1, "mouth.open": 0.55, "mouth.wide": 0.2, "brow.inner": 1, "brow.outer": -0.5, "eye.lid": -0.8, "eye.blink": 0.45 } },
   { n: "Angry", v: { "brow.inner": -1, "brow.outer": 0.3, "eye.lid": 0.9, "mouth.smile": -0.5, "mouth.open": 0.1 } },

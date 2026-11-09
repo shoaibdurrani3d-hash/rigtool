@@ -11,6 +11,7 @@ import { TrackNum } from "./PartCard";
 import { AnimPaint } from "./AppearanceEditor";
 import { Check, EASES, Num } from "./controls";
 import { usePanelStore } from "./store";
+import { FaceBoard } from "./FaceControls";
 import { pickArt } from "./RigPanel";
 import { pickFile } from "./bridge";
 
@@ -21,7 +22,7 @@ const nid = (p: string) => p + Date.now().toString(36) + (seq++).toString(36);
 export default function FaceRigPanel({ L }: { L: FaceRigLayer }) {
   const s = usePanelStore();
   const [tab, setTab] = useState<(typeof TABS)[number]>(() => { try { return (localStorage.getItem("tooner.rigTab") as never) || "Expressions"; } catch { return "Expressions"; } });
-  const [A, setA] = useState<Anim>({ ease: "overshoot", frames: 6 });
+  const [A, setA] = useState<Anim>({ ease: "smooth", frames: 8 });
   const upd = (fn: (l: FaceRigLayer) => void) => s.updateLayer(L.id, (l) => fn(l as FaceRigLayer));
   const hosts = s.project.layers.filter((l) => l.kind === "character" || l.kind === "rig");
   const go = (x: (typeof TABS)[number]) => { setTab(x); try { localStorage.setItem("tooner.rigTab", x); } catch { /* ignore */ } };
@@ -74,19 +75,9 @@ function Expressions({ L, A }: { L: FaceRigLayer; A: Anim }) {
 
 function Create({ L }: { L: FaceRigLayer }) {
   const s = usePanelStore();
-  const [link, setLink] = useState(true);
   const [name, setName] = useState("My expression");
   const t = s.time;
   const set = (k: string, v: number) => s.setTrackValue(L.id, k, v);
-  const both = (k: string, label: string) => {
-    const c = CTRL[k.replace("*", "L")];
-    return <Num key={k} label={label} value={cv(L, k.replace("*", "L"), t)} min={c.min} max={c.max} step={c.step || 0.01} onChange={(v) => { set(k.replace("*", "L"), v); set(k.replace("*", "R"), v); }} />;
-  };
-  const T = (k: string) => { const c = CTRL[k]; return <TrackNum key={k} L={L as never} k={k} label={c.label} min={c.min} max={c.max} step={c.step || 0.01} />; };
-  const pad = (
-    <div className="pad">{[[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].map(([x, y], i) => (
-      <button key={i} onClick={() => { set("look.x", x); set("look.y", y); }}>{["↖", "↑", "↗", "←", "●", "→", "↙", "↓", "↘"][i]}</button>))}</div>
-  );
   function save() {
     const v: Record<string, number> = {};
     for (const k of [...EXPR_KEYS, "look.x", "look.y"]) { const x = cv(L, k, t); if (Math.abs(x - (CTRL[k]?.def ?? 0)) > 1e-3) v[k] = Math.round(x * 1000) / 1000; }
@@ -94,23 +85,13 @@ function Create({ L }: { L: FaceRigLayer }) {
   }
   return (
     <>
-      <div className="hint">Every slider is keyable (⏱): move them at different frames to animate, or set a face and save it as an expression.</div>
-      <h5>Eyes</h5>
-      <div className="padrow">{pad}<div style={{ flex: 1 }}>{T("look.x")}{T("look.y")}{T("pupil.size")}</div></div>
+      <div className="hint">Drag the ▽ sliders and the dots (double-click resets one). With Auto-key on, every move sets a keyframe: build a face, or animate one frame by frame.</div>
       <div className="prop"><span className="lbl">Eye style</span>
         <select value={Math.round(cv(L, "eye.swap", t))} onChange={(e) => set("eye.swap", Number(e.target.value))}>{EYE_SWAPS.map((n, i) => <option key={n} value={i}>{n}</option>)}</select>
       </div>
-      <Check label="Both sides together" value={link} onChange={setLink} />
-      {link ? <>{both("eye*.blink", "Blink")}{both("eye*.squint", "Squint")}{both("eye*.wide", "Wide")}{both("eye*.lid", "Lid (sad ↔ angry)")}</>
-        : <>{["L", "R"].flatMap((sd) => [T(`eye${sd}.blink`), T(`eye${sd}.squint`), T(`eye${sd}.wide`), T(`eye${sd}.lid`)])}</>}
-      <h5>Brows</h5>
-      {link ? <>{both("brow*.raise", "Raise")}{both("brow*.inner", "Inner (angry ↔ sad)")}{both("brow*.outer", "Outer")}</>
-        : <>{["L", "R"].flatMap((sd) => [T(`brow${sd}.raise`), T(`brow${sd}.inner`), T(`brow${sd}.outer`)])}</>}
-      <h5>Mouth</h5>
-      {["mouth.open", "mouth.wide", "mouth.smile", "mouth.skew", "mouth.teeth", "mouth.tongue", "mouth.x", "mouth.y"].map(T)}
-      <h5>Cheeks</h5>{T("cheek.blush")}
+      <FaceBoard L={L} full />
       <div className="prop"><span className="lbl">Save as</span><input value={name} onChange={(e) => setName(e.target.value)} /><button className="mini" onClick={save} title="Save the face at the playhead as an expression (works on every face rig)">Save</button></div>
-      <div className="presets"><button onClick={() => { for (const k of [...EXPR_KEYS, "look.x", "look.y"]) set(k, CTRL[k].def); }} title="Every control back to its rest value (at the playhead)">Reset face</button></div>
+      <div className="presets"><button onClick={() => { s.updateLayer(L.id, (l) => { const R = l as FaceRigLayer; for (const k of [...EXPR_KEYS, "look.x", "look.y", ...Object.keys(CTRL).filter((q) => q.startsWith("pose."))]) { if (R.tracks[k]?.length) { R.tracks[k] = R.tracks[k].filter((q) => Math.abs(q.t - t) > 1e-4); R.tracks[k].push({ t, v: CTRL[k].def, ease: "smooth" }); R.tracks[k].sort((a, b) => a.t - b.t); } } }); }} title="Every control back to rest at the playhead">Reset face</button></div>
     </>
   );
 }
@@ -149,10 +130,12 @@ function Parts({ L }: { L: FaceRigLayer }) {
         if (!P) return <div className="hint">Click a part to edit it. Every part is optional: hide or remove what you don't want.</div>;
         return (
           <div className="part-editor">
-            <Num label="X" value={P.dx} min={-80} max={80} onChange={(v) => upd(P.id, (q) => { q.dx = v; })} />
-            <Num label="Y" value={P.dy} min={-80} max={80} onChange={(v) => upd(P.id, (q) => { q.dy = v; })} />
-            <Num label="Size" value={P.scale} min={0.2} max={3} step={0.01} onChange={(v) => upd(P.id, (q) => { q.scale = v; })} />
-            <Num label="Rotate" value={P.rot} min={-180} max={180} onChange={(v) => upd(P.id, (q) => { q.rot = v; })} />
+            <h5>{P.name} · properties (keyable ⏱)</h5>
+            <TrackNum L={L as never} k={"part." + P.id + ".op"} label="Opacity" min={0} max={1} step={0.01} />
+            <TrackNum L={L as never} k={"part." + P.id + ".x"} label="Position X" min={-80} max={80} step={0.5} />
+            <TrackNum L={L as never} k={"part." + P.id + ".y"} label="Position Y" min={-80} max={80} step={0.5} />
+            <TrackNum L={L as never} k={"part." + P.id + ".s"} label="Scale" min={0.2} max={3} step={0.01} />
+            <TrackNum L={L as never} k={"part." + P.id + ".r"} label="Rotation" min={-180} max={180} step={0.5} />
             {P.role !== "head" && <Num label="Depth" value={P.depth} min={-40} max={60} onChange={(v) => upd(P.id, (q) => { q.depth = v; })} />}
             {P.sub.map((q, i) => (
               <div key={q.name + i} className="prop subrow">
@@ -160,6 +143,7 @@ function Parts({ L }: { L: FaceRigLayer }) {
                 <input type="color" title="Fill" value={q.fill || firstColor(q, "fill") || "#000000"} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].fill = e.target.value; })} />
                 <input type="color" title="Line" value={q.stroke || firstColor(q, "stroke") || "#000000"} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].stroke = e.target.value; })} />
                 <input type="number" className="num tiny" title="Line width" value={q.width ?? firstWidth(q) ?? 0} min={0} max={30} step={0.5} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].width = Number(e.target.value); })} />
+                <input type="range" title="Opacity" min={0} max={1} step={0.01} value={q.opacity ?? 1} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].opacity = Number(e.target.value); })} style={{ width: 60 }} />
               </div>
             ))}
             <div className="presets"><button onClick={() => addFrom(P)} title="Swap this part for the one in an SVG (same name, e.g. eye_L)">Replace from SVG…</button></div>
