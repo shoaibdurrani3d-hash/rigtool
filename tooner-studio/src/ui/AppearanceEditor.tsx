@@ -1,5 +1,6 @@
 // Illustrator-style Appearance panel: a stack of fills and strokes.
 import { newFill, newStroke, PROFILES, type AppearanceItem, type ArrowType, type FillStyle, type Paint, type StrokeStyle } from "../vector/stroke";
+import { ColorPick } from "./ColorPick";
 import { paintAt, widthsAt, type PaintKey } from "../vector/animate";
 import { usePanelStore, useStore } from "./store";
 
@@ -30,13 +31,13 @@ export function PaintEditor({ paint, onChange }: { paint: Paint; onChange: (p: P
   return (
     <>
       <Row label="Paint"><Seg value={kind} options={[["solid", "Solid"], ["linear", "Linear"], ["radial", "Radial"]]} onChange={setKind} /></Row>
-      {paint.type === "solid" && <Row label="Colour"><input type="color" value={paint.color} onChange={(e) => onChange({ type: "solid", color: e.target.value })} /></Row>}
+      {paint.type === "solid" && <Row label="Colour"><ColorPick value={paint.color} onChange={(e) => onChange({ type: "solid", color: e.target.value })} /></Row>}
       {paint.type !== "solid" && (
         <>
           {paint.type === "linear" && <Row label="Angle°"><NumIn value={paint.angle} min={-180} max={180} onChange={(v) => onChange({ ...paint, angle: v })} /></Row>}
           {paint.stops.map((st, i) => (
             <Row key={i} label={"Stop " + (i + 1)}>
-              <input type="color" value={st.c} onChange={(e) => onChange({ ...paint, stops: paint.stops.map((x, j) => (j === i ? { ...x, c: e.target.value } : x)) })} />
+              <ColorPick value={st.c} onChange={(e) => onChange({ ...paint, stops: paint.stops.map((x, j) => (j === i ? { ...x, c: e.target.value } : x)) })} />
               <input type="range" min={0} max={1} step={0.01} value={st.o} onChange={(e) => onChange({ ...paint, stops: paint.stops.map((x, j) => (j === i ? { ...x, o: Number(e.target.value) } : x)) })} />
               {paint.stops.length > 2 && <button className="mini" onClick={() => onChange({ ...paint, stops: paint.stops.filter((_, j) => j !== i) })}>×</button>}
             </Row>

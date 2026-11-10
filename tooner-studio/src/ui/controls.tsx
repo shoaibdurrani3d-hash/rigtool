@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ColorPick } from "./ColorPick";
 // Shared inspector controls.
 import { fastClone } from "../engine/clone";
 import { SR } from "../core/sr";
@@ -31,7 +32,7 @@ export function Num({ label, value, min, max, step = 1, onChange, onKey, keyed, 
   );
 }
 export function Color({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return <div className="prop"><span className="lbl">{label}</span><input type="color" value={value || "#ffffff"} onChange={(e) => onChange(e.target.value)} /></div>;
+  return <div className="prop"><span className="lbl">{label}</span><ColorPick value={value || "#ffffff"} onChange={(e) => onChange(e.target.value)} /></div>;
 }
 export function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return <label className="prop check"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />{label}</label>;

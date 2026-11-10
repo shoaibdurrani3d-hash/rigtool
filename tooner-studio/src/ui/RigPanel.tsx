@@ -1,5 +1,6 @@
 // Rig Builder: bones per part, pivots, art view and how the custom character moves.
 import { evalKeys } from "../engine/keys";
+import { ColorPick } from "./ColorPick";
 import type { Ease, RigLayer, RigPart } from "../engine/types";
 import { TrackNum } from "./PartCard";
 import { uid } from "../engine/project";
@@ -190,7 +191,7 @@ function RigStyle({ L }: { L: RigLayer }) {
         </select>
       </div>
       <div className="prop"><span className="lbl">Line colour</span>
-        <input type="color" value={firstColor && firstColor.type === "solid" ? firstColor.color : "#141414"} onChange={(e) => { const c = e.target.value; eachStroke((st) => { st.paint = { type: "solid", color: c }; }); }} />
+        <ColorPick value={firstColor && firstColor.type === "solid" ? firstColor.color : "#141414"} onChange={(e) => { const c = e.target.value; eachStroke((st) => { st.paint = { type: "solid", color: c }; }); }} />
         <button className="mini" title="Round caps & joins" onClick={() => eachStroke((st) => { st.cap = "round"; st.join = "round"; })}>round</button>
         <button className="mini" title="Calligraphic brush" onClick={() => eachStroke((st) => { st.brush = { type: "calligraphic", angle: 35, roundness: 0.3 }; })}>brush</button>
       </div>

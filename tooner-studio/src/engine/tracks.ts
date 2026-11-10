@@ -19,7 +19,7 @@ export const trackLabel = (k: string) => TRACK_LABEL[k] || (k === "twist" ? "Tor
 export function trackDefault(name: string, abs: boolean): number {
   if (name.startsWith("scale.") || name.startsWith("len.") || name.startsWith("size.")) return 1;
   if (name.startsWith("part.") && (name.endsWith(".s") || name.endsWith(".op"))) return 1;
-  if (name.startsWith("fk.") && /\.(scale|op|smooth)$/.test(name)) return 1;      // face kit scale / opacity / brow smoothness
+  if (name.startsWith("fk.") && /\.(scale|op|smooth|sx|sy)$/.test(name)) return 1;      // face kit scale / opacity / brow smoothness
   if (!abs) return 0;
   if (name === "sq0" || name === "sq1") return 100;
   if (name === "m") return 25;

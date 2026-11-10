@@ -1,6 +1,7 @@
 // Face rig 2.0 panel: expressions, the control sliders (build your own), parts,
 // the head sphere, emotions (marks + colours), colours and lip sync.
 import { useState } from "react";
+import { ColorPick } from "./ColorPick";
 import type { Ease, FaceRigLayer, FRPart } from "../engine/types";
 import { applyExpression, applyVisemes, blinkAt, CONTROLS, CTRL, cv, emotionExpr, EXPR_KEYS, EXPRESSIONS, EYE_SWAPS, removeExpr, type Anim } from "../facerig/controls";
 import { importFaceSvg } from "../facerig/import";
@@ -140,8 +141,8 @@ function Parts({ L }: { L: FaceRigLayer }) {
             {P.sub.map((q, i) => (
               <div key={q.name + i} className="prop subrow">
                 <label className="check"><input type="checkbox" checked={q.visible !== false} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].visible = e.target.checked; })} />{q.name}{Object.keys(q.keys).length ? " · keys: " + Object.keys(q.keys).join(", ") : ""}</label>
-                <input type="color" title="Fill" value={q.fill || firstColor(q, "fill") || "#000000"} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].fill = e.target.value; })} />
-                <input type="color" title="Line" value={q.stroke || firstColor(q, "stroke") || "#000000"} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].stroke = e.target.value; })} />
+                <ColorPick title="Fill" value={q.fill || firstColor(q, "fill") || "#000000"} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].fill = e.target.value; })} />
+                <ColorPick title="Line" value={q.stroke || firstColor(q, "stroke") || "#000000"} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].stroke = e.target.value; })} />
                 <input type="number" className="num tiny" title="Line width" value={q.width ?? firstWidth(q) ?? 0} min={0} max={30} step={0.5} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].width = Number(e.target.value); })} />
                 <input type="range" title="Opacity" min={0} max={1} step={0.01} value={q.opacity ?? 1} onChange={(e) => upd(P.id, (pp) => { pp.sub[i].opacity = Number(e.target.value); })} style={{ width: 60 }} />
               </div>

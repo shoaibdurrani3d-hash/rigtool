@@ -123,8 +123,11 @@ describe("expressions, blink, path keys, replace art", () => {
     expect(hits).toBeGreaterThan(3);
     const K2 = kit();
     blinkKeys(K2, 1, fps, 6);
-    const e = K2.parts.find((p) => p.kind === "eye")!;
-    expect(K2.tracks["fk." + e.id + ".close"].map((k) => k.v)).toEqual([0, 1, 0]);
+    // a keyed blink is its own layer on top of the lid animation (it never rewrites lid keys)
+    expect(K2.blinks?.length).toBe(1);
+    expect(blinkAmount(K2, 1 + 3 / fps, fps)).toBeGreaterThan(0.9);
+    expect(blinkAmount(K2, 1 + 7 / fps, fps)).toBe(0);
+    expect(Object.keys(K2.tracks).length).toBe(0);
   });
   it("path keyframes: dragging an anchor moves its handles, keys interpolate", () => {
     const K = kit();

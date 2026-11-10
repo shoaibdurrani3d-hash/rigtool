@@ -10,3 +10,4 @@ export { newFaceKit } from "../facekit/new";
 export { exprSpan as kitExprSpan, removeExpr as kitRemoveExpr, moveExpr as kitMoveExpr } from "../facekit/ops";
 export { editPoints, pathOffsetAt, setPathKey } from "../facekit/ops";
 export { mApply, mInv } from "../facekit/kit";
+export { trimExpr as kitTrimExpr, bakeExpr as kitBakeExpr } from "../facekit/ops";

@@ -2,6 +2,28 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 7.6: fixes from your projects, Duik board, faster editing
+
+- **Points really stay put.** Your eye file showed the cause. A scaled eye was scaled around the middle of its outline, and that middle moved when you dragged a point, so the eye slid the other way. Every centre and hinge now comes from the pose, never from your edits.
+- **Faces and held objects no longer vanish for a few frames.** They sort with their character, not by their own point in space. They also keep turning with the character under an orbited camera.
+- **Part → layer → points:**
+  - Click a part. Double-click goes inside it: its layers (eyeball, cornea, lids, shadow) light up on hover, and a click picks one.
+  - Double-click a layer to edit its points. Only that layer's points show, and handles appear only for the point you pick. The parts of a lid hidden outside the eye are hidden (hold Shift to see them).
+  - **G / R / S** work on parts and layers. **S then X or Y** scales one way, and there are Scale X / Scale Y sliders too.
+  - **Ctrl+click** selects several parts or layers, and G / R / S moves them all.
+  - The selected part's rows light up in the timeline.
+- **On-screen board (Duik Angela style).** Head and eye joysticks, plus ▽ sliders for blink, every expression and the lip-sync mouths. Each section has a ×1 / ×2 / ×5 range. One drag is one undo step, and Auto-key keys the playhead.
+- **Poses like pose clips.** A pose or expression now gets an end key: it blends in, holds (frames you set), then returns, or stays if you untick **return**. Drag a block's end to change the hold. **Bake** turns a block into ordinary keys.
+- **Save pose that works.** Save for this part, both sides, or the whole face. The pose then appears in the pose buttons and in Whole face.
+- **Blinks never rewrite your animation.** A blink is its own layer on top of the lid keys.
+- **Lips.** Your SVG lips or a simple line mouth, with width and colour. Mirror the left corner mark to the right.
+- **Keyable opacity for a whole face part.** Objects get facing buttons (Right, ¾, Camera, ¾ L, Left, Away).
+- **Undo per gesture.** A whole slider drag, or typing in one field, is one undo step.
+- **New colour picker.** A fast built-in one: colour square, hue bar, hex field, recent colours and an eyedropper.
+- **Fixed background.** A background fills the frame, ignores the camera and is always behind every character and object. "In the scene" keeps the old 3D placement.
+- **Viewport.** Zoom from 2% to 6400%. What's outside the frame is shown under a light gray veil.
+- **Timeline.** Dragging keys no longer selects or drags the layer names.
+
 ## Phase 7.5: work on the face directly
 
 - **Pick parts on the canvas.** Hover a face part to see a yellow outline. Click it to select the whole part: eye, brow, mouth or nose. Drag to move it.

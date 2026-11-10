@@ -225,7 +225,8 @@ function PropPanel({ L }: { L: PropLayer }) {
       {A ? <>{tn("ox", "Offset X", -600, 600)}{tn("oy", "Offset Y", -600, 600)}{tn("oz", "Offset Z", -600, 600)}</>
         : <>{tn("x", "X", -1000, 3000)}{tn("y", "Y", -1000, 2000)}{tn("z", "Z (depth)", -1500, 3000)}</>}
       <h5>Rotation</h5>
-      {tn("rx", "Rotate X°", -180, 180)}{tn("ry", "Rotate Y°", -180, 180)}{tn("rot", "Rotate Z°", -360, 360)}
+      <div className="prop"><span className="lbl">Facing</span><div className="seg">{([["Right", -90], ["¾ R", -45], ["Camera", 0], ["¾ L", 45], ["Left", 90], ["Away", 180]] as const).map(([n, v]) => <button key={n} title={"Turn the object to face " + n.toLowerCase() + " (Rotate Y " + v + "°, keyed if animated)"} onClick={() => s.setTrackValue(L.id, "ry", v)}>{n}</button>)}</div></div>
+      {tn("ry", "Facing° (Rotate Y)", -180, 180)}{tn("rx", "Rotate X°", -180, 180)}{tn("rot", "Rotate Z°", -360, 360)}
       <h5>Look</h5>
       {tn("scale", "Scale", 0.02, 4, 0.01)}
       {tn("opacity", "Opacity", 0, 1, 0.01)}
@@ -266,11 +267,16 @@ function ImagePanel({ L }: { L: ImageLayer }) {
   return (
     <>
       <h4>{L.name} <small>image</small></h4>
+      <div className="prop"><span className="lbl">Placement</span><div className="seg">
+        <button className={L.fit === "cover" ? "on" : ""} onClick={() => upd((l) => { l.fit = "cover"; })} title="Fills the frame, stays put when the camera moves, and is always behind every character and object">Background (fixed)</button>
+        <button className={L.fit !== "cover" ? "on" : ""} onClick={() => upd((l) => { l.fit = "free"; })} title="A picture placed in the 3D scene (depth, parallax)">In the scene</button></div></div>
+      {L.fit === "cover" ? <div className="hint">Fills the frame, ignores the camera and is always behind everything.</div> : <>
       <Num label="Depth (Z)" value={L.z} min={-500} max={5000} onChange={(v) => upd((l) => { l.z = v; })} />
       <Num label="Scale" value={L.scale} min={0.05} max={10} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
       <Num label="X" value={L.x} min={-2000} max={4000} onChange={(v) => upd((l) => { l.x = v; })} />
       <Num label="Y" value={L.y} min={-2000} max={4000} onChange={(v) => upd((l) => { l.y = v; })} />
       <div className="hint">Deeper layers move less when the camera moves (parallax).</div>
+    </>}
     </>
   );
 }

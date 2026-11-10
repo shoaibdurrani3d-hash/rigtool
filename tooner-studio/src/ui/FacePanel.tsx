@@ -1,5 +1,6 @@
 // Face panel (port of FaceRigPanel + emotion panel + colour events + lip sync).
 import { useState } from "react";
+import { ColorPick } from "./ColorPick";
 import type { FaceLayer, FaceSlot } from "../engine/types";
 import { faceLib } from "../face/lib";
 import { ACTIONS, ADEF, ANGLES, IDLE, RECIPES, STYLE_NAMES } from "../face/packdata";
@@ -250,7 +251,7 @@ function Emotions({ F, A }: { F: FaceLayer; A: AnimStyle }) {
           <Num label="Rotate" value={x.rot} min={-180} max={180} onChange={(v) => setX((e) => { e.rot = v; })} />
           <div className="prop"><span className="lbl">Motion</span><select value={x.motion || (MARKS[x.name]?.motion ?? "none")} onChange={(e) => setX((q) => { q.motion = e.target.value; })}>{["none", "pulse", "float", "shake", "spin", "wobble", "drip", "throb", "bounce", "flicker"].map((m) => <option key={m}>{m}</option>)}</select></div>
           {x.kind === "mark" && <div className="prop"><span className="lbl">Style</span><div className="seg">{MARK_STYLES.map((m) => <button key={m} className={(x.style || "flat") === m ? "on" : ""} onClick={() => setX((q) => { q.style = m; })}>{m}</button>)}</div></div>}
-          <div className="prop"><span className="lbl">Colour</span><input type="color" value={x.color || MARKS[x.name]?.color || "#ff4d7d"} onChange={(e) => setX((q) => { q.color = e.target.value; })} /><label className="check"><input type="checkbox" checked={!!x.mirror} onChange={(e) => setX((q) => { q.mirror = e.target.checked; })} />mirror</label></div>
+          <div className="prop"><span className="lbl">Colour</span><ColorPick value={x.color || MARKS[x.name]?.color || "#ff4d7d"} onChange={(e) => setX((q) => { q.color = e.target.value; })} /><label className="check"><input type="checkbox" checked={!!x.mirror} onChange={(e) => setX((q) => { q.mirror = e.target.checked; })} />mirror</label></div>
           <Num label="Start (s)" value={x.t0} min={0} max={Math.max(30, x.t1)} step={0.05} onChange={(v) => setX((e) => { e.t0 = Math.min(v, e.t1 - 0.05); })} />
           <Num label="End (s)" value={x.t1} min={0} max={Math.max(30, x.t1 + 5)} step={0.05} onChange={(v) => setX((e) => { e.t1 = Math.max(v, e.t0 + 0.05); })} />
         </div>
@@ -266,7 +267,7 @@ function Colours({ F }: { F: FaceLayer }) {
   const t = s.time;
   const skin = faceLib().chars[F.char]?.slots.head?.parts.find((q) => q.fill)?.fill || "#f4eddd";
   const over = (key: string, label: string, def: string) => (
-    <div className="prop"><span className="lbl">{label}</span><input type="color" value={F.colors[key] || def} onChange={(e) => s.updateLayer(F.id, (l) => { (l as FaceLayer).colors[key] = e.target.value; })} />
+    <div className="prop"><span className="lbl">{label}</span><ColorPick value={F.colors[key] || def} onChange={(e) => s.updateLayer(F.id, (l) => { (l as FaceLayer).colors[key] = e.target.value; })} />
       {F.colors[key] && <button className="mini" onClick={() => s.updateLayer(F.id, (l) => { delete (l as FaceLayer).colors[key]; })}>reset</button>}</div>
   );
   return (

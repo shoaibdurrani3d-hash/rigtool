@@ -12,7 +12,7 @@ import { trackAt } from "./tracks";
 import { faceMod, loadFace } from "../face/loader";
 import { KIT_PLACE } from "./kitPlace";
 import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
-import { drawProp, propFrame } from "./props";
+import { activeAttach, drawProp, propFrame } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
 import { autoFlexAmount, bendAngle, bendSide, flexWarp, flexWidths, morphItems } from "../vector/muscle";
 import type { StrokeStyle } from "../vector/stroke";
@@ -429,7 +429,11 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   ctx.clearRect(0, 0, W, H);
   if (!opts.transparent && project.background) { ctx.fillStyle = project.background; ctx.fillRect(0, 0, W, H); }
   const cam = makeProjector(cameraStateAt(project.camera, t), W, H);
-  const items: { depth: number; draw: () => void }[] = [];
+  // host = the character a face / held object belongs to: it sorts next to that character
+  // (not by its own point, which flips in front of / behind the body for a few frames)
+  const items: { depth: number; draw: () => void; host?: string; front?: boolean }[] = [];
+  const hostDepth: Record<string, number> = {};
+  const backs: (() => void)[] = [];
   const hits: CharHit[] = [];
   for (const l of project.layers) {
     if (!l.visible || l.kind === "audio") continue;
@@ -438,7 +442,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (!FM) { void loadFace(); continue; }          // drawn once the packs have loaded
       const { facePlace, drawFace: drawFaceLayer } = FM;
       const place = facePlace(l, project, t, cam, (h) => headOf(h, project, t, cam));
-      if (place) items.push({ depth: place.depth, draw: () => { drawFaceLayer(ctx, l, project, t, place, base); if (hits) hits.push({ id: l.id, head: { x: place.x, y: place.y, s: place.s, depth: place.depth }, joints: { head: { x: place.x, y: place.y, s: place.s, depth: 0 } }, ground: null, shape: [faceHitPath(place)], kind: "shape" }); } });
+      if (place) items.push({ depth: place.depth, host: l.attach?.layer, front: true, draw: () => { drawFaceLayer(ctx, l, project, t, place, base); if (hits) hits.push({ id: l.id, head: { x: place.x, y: place.y, s: place.s, depth: place.depth }, joints: { head: { x: place.x, y: place.y, s: place.s, depth: 0 } }, ground: null, shape: [faceHitPath(place)], kind: "shape" }); } });
       continue;
     }
     if (l.kind === "facekit") {
@@ -456,7 +460,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (place) {
         const P = place;
         KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot, turn: kturn });
-        items.push({ depth: P.depth, draw: () => {
+        items.push({ depth: P.depth, host: l.attach?.layer, front: true, draw: () => {
           ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
           FM.drawKit(ctx, FM.kitFrame(l, t, project.fps, { turn: kturn }));
           ctx.restore();
@@ -478,7 +482,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (!place) { const c = cam.project([l.x, l.y, l.z]); place = c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null; }
       if (place) {
         const P = place;
-        items.push({ depth: P.depth, draw: () => {
+        items.push({ depth: P.depth, host: l.attach?.layer, front: true, draw: () => {
           ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
           FM.drawFaceRig(ctx, l, t, yaw);
           ctx.restore();
@@ -489,7 +493,13 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     }
     if (l.kind === "prop") {
       const f = propFrame(project, l, t, cam);
-      items.push({ depth: f ? f.depth : 1e9, draw: () => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
+      const att = activeAttach(l, t);
+      items.push({ depth: f ? f.depth : 1e9, host: att?.layer, front: f ? undefined : true, draw: () => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
+      continue;
+    }
+    if (l.kind === "image" && l.fit === "cover") {
+      // a background: fills the frame, ignores the camera, always behind everything
+      backs.push(() => { const im = getImage(l.src); if (!im) return; const k = Math.max(W / l.w, H / l.h), w = l.w * k, h = l.h * k; ctx.save(); ctx.setTransform(base); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); ctx.restore(); });
       continue;
     }
     if (l.kind === "image") {
@@ -501,14 +511,23 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     } else if (l.kind === "rig") {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
+      if (c) hostDepth[l.id] = c.depth;
       items.push({ depth: c ? c.depth : 1e9, draw: () => drawRig(ctx, l, project, t, cam, opts, base, hits) });
     } else {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
+      if (c) hostDepth[l.id] = c.depth;
       items.push({ depth: c ? c.depth : 1e9, draw: () => drawCharacter(ctx, l, project, t, cam, opts, hits) });
     }
   }
+  for (const it of items) {
+    const hd = it.host !== undefined ? hostDepth[it.host] : undefined;
+    if (hd === undefined) continue;
+    const front = it.front ?? it.depth <= hd + 12;                    // a held object goes behind only when its hand clearly is
+    it.depth = hd + (front ? -1e-3 : 1e-3);
+  }
   items.sort((a, b) => b.depth - a.depth);
+  for (const b of backs) b();
   for (const it of items) it.draw();
   return hits;
 }

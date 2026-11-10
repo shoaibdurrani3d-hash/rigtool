@@ -47,8 +47,12 @@ export interface State {
   shapeEdit: { part: string; key: string } | null;   // shape key being edited (points)
   kitEdit: { layer: string; part: string; role: string } | null;   // face kit layer whose points are edited on the canvas
   setKitEdit: (v: { layer: string; part: string; role: string } | null) => void;
-  kitSel: { layer: string; part: string } | null;   // face kit part selected on the canvas (G / R / S)
-  setKitSel: (v: { layer: string; part: string } | null) => void;
+  kitSel: KitSel | null;                             // face kit part (or one layer of it: role) selected on the canvas (G / R / S)
+  setKitSel: (v: KitSel | null) => void;
+  kitMulti: KitSel[];                                // more parts picked with Ctrl+click (G / R / S move them all)
+  setKitMulti: (v: KitSel[]) => void;
+  kitScope: { layer: string; part: string } | null;  // double-clicked into a part: its layers can be picked
+  setKitScope: (v: { layer: string; part: string } | null) => void;
   grid3d: boolean;                                   // ground grid in the viewport (always on while orbiting)
   setGrid3d: (v: boolean) => void;
   onion: { on: boolean; before: number; after: number; step: number; opacity: number; top?: boolean };
@@ -147,6 +151,14 @@ export function camValue(cam: Project["camera"], t: number, k: keyof CameraState
   return st[k];
 }
 export interface KeyRef { owner: string; t: number; track?: string }   // track: "pos.x|z|yaw", "cam.<prop>" or a part track
+// undo grouping: which mouse press is going on (0 = none) and the last commit
+const undoGroup = { press: 0, pressCommitted: -1, at: 0, el: null as Element | null };
+let pressN = 0;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => { undoGroup.press = ++pressN; }, true);
+  window.addEventListener("pointerup", () => { undoGroup.press = 0; }, true);
+  window.addEventListener("blur", () => { undoGroup.press = 0; });
+}
 let clipboard: { track: string; dt: number; v: number; ease?: Ease; key?: Record<string, unknown> }[] = [];
 export type PlaceProp = "x" | "z" | "yaw";
 export const PLACE_PROPS: PlaceProp[] = ["x", "z", "yaw"];
@@ -238,7 +250,11 @@ export const useStore = create<State>((set, get) => ({
   kitEdit: null,
   setKitEdit(v) { set({ kitEdit: v }); },
   kitSel: null,
-  setKitSel(v) { set({ kitSel: v }); },
+  setKitSel(v) { set({ kitSel: v, kitMulti: [] }); },
+  kitMulti: [],
+  setKitMulti(v) { set({ kitMulti: v }); },
+  kitScope: null,
+  setKitScope(v) { set({ kitScope: v }); },
   grid3d: (() => { try { return localStorage.getItem("tooner.grid3d") === "1"; } catch { return false; } })(),
   setGrid3d(v) { set({ grid3d: v }); try { localStorage.setItem("tooner.grid3d", v ? "1" : "0"); } catch { /* ignore */ } },
   onion: (() => { try { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35, ...JSON.parse(localStorage.getItem("tooner.onion") || "{}"), } as State["onion"]; } catch { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35 }; } })(),
@@ -260,12 +276,19 @@ export const useStore = create<State>((set, get) => ({
     const prev = get().project;
     const next = clone(prev);
     fn(next);
-    set((s) => ({ project: next, past: [...s.past.slice(-MAX_UNDO + 1), prev], future: [], dirty: true }));
+    // one undo step per gesture: every change during one mouse press (a slider drag) or one
+    // burst of typing in the same field is merged into the first
+    const now = Date.now(), el = typeof document !== "undefined" ? document.activeElement : null;
+    const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el === undoGroup.el && now - undoGroup.at < 900;
+    const merge = (undoGroup.press > 0 && undoGroup.pressCommitted === undoGroup.press) || typing;
+    undoGroup.at = now; undoGroup.el = el; undoGroup.pressCommitted = undoGroup.press;
+    if (merge && get().past.length) set({ project: next, future: [], dirty: true });
+    else set((s) => ({ project: next, past: [...s.past.slice(-MAX_UNDO + 1), prev], future: [], dirty: true }));
   },
   load(p, path = null) { migrateProps(p); set({ project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
   setTime(t) { set({ time: Math.max(0, t) }); },
   setPlaying(b) { set({ playing: b }); },
-  select(id) { set((s) => ({ selectedKey: null, selKeys: [], selPart: s.selection === id ? s.selPart : null, selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null, rigPart: s.rigEdit === id ? s.rigPart : null, kitSel: s.kitSel && s.kitSel.layer === id ? s.kitSel : null, kitEdit: s.kitEdit && s.kitEdit.layer === id ? s.kitEdit : null })); },
+  select(id) { set((s) => ({ selectedKey: null, selKeys: [], selPart: s.selection === id ? s.selPart : null, selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null, rigPart: s.rigEdit === id ? s.rigPart : null, kitSel: s.kitSel && s.kitSel.layer === id ? s.kitSel : null, kitMulti: s.kitSel && s.kitSel.layer === id ? s.kitMulti : [], kitScope: s.kitScope && s.kitScope.layer === id ? s.kitScope : null, kitEdit: s.kitEdit && s.kitEdit.layer === id ? s.kitEdit : null })); },
   selectClip(id) { set({ selectedClip: id }); },
   setCameraMode(b) { set({ cameraMode: b }); },
   undo() {
@@ -785,6 +808,7 @@ useStore.subscribe((next) => {
   flushPanel();
 });
 // a layer that sits on a character (a face) goes right under it, after its other children
+export interface KitSel { layer: string; part: string; role?: string }
 export function insertUnder(p: Project, l: Layer) {
   const host = (l as { attach?: { layer: string } | null }).attach?.layer;
   const i = host ? p.layers.findIndex((q) => q.id === host) : -1;

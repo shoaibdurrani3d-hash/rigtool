@@ -2,8 +2,10 @@
 // path keyframes on the canvas), eyes (lids, look), brows (straight <-> curve), mouth
 // (marks, nose), lip sync from text with timing, auto blink, replace your art.
 import { useEffect, useState } from "react";
+import { ColorPick } from "./ColorPick";
 import type { Ease, FaceKitLayer, FKLayerDef, FKPart } from "../engine/types";
-import { applyExpression, blinkKeys, expressionNames, importParts, mirrorPart, removeExpr, savePose, setPose, updatePose, type Anim } from "../facekit/ops";
+import { mirrorMark } from "../facekit/ops";
+import { applyExpression, bakeExpr, blinkKeys, expressionNames, importParts, mirrorPart, removeExpr, saveFacePose, setPose, updatePose, type Anim } from "../facekit/ops";
 import { poseAt, poseNow } from "../facekit/kit";
 import { trackAt } from "../engine/tracks";
 import { trackCtl } from "./PartCard";
@@ -22,7 +24,8 @@ const store = (k: string, d: string) => { try { return localStorage.getItem(k) |
 export default function FaceKitPanel({ L }: { L: FaceKitLayer }) {
   const s = usePanelStore();
   const [tab, setTab] = useState<Tab>(() => store("tooner.kitTab", "Poses") as Tab);
-  const [A, setA] = useState<Anim>({ ease: "smooth", frames: 6 });
+  const [A, setA0] = useState<Anim>(() => { try { return { ease: "smooth", frames: 6, hold: 24, back: true, ...JSON.parse(localStorage.getItem("tooner.kitAnim") || "{}") }; } catch { return { ease: "smooth", frames: 6, hold: 24, back: true }; } });
+  const setA = (a: Anim) => { setA0(a); try { localStorage.setItem("tooner.kitAnim", JSON.stringify(a)); } catch { /* ignore */ } };
   const upd = (fn: (l: FaceKitLayer) => void) => s.updateLayer(L.id, (l) => fn(l as FaceKitLayer));
   const hosts = s.project.layers.filter((l) => l.kind === "character" || l.kind === "rig");
   const go = (x: Tab) => { setTab(x); try { localStorage.setItem("tooner.kitTab", x); } catch { /* ignore */ } };
@@ -40,7 +43,9 @@ export default function FaceKitPanel({ L }: { L: FaceKitLayer }) {
       <div className="facetabs">{TABS.map((x) => <button key={x} className={tab === x ? "on" : ""} onClick={() => go(x)}>{x}</button>)}</div>
       <div className="animrow">
         <select value={A.ease} onChange={(e) => setA({ ...A, ease: e.target.value as Ease })} title="How poses blend in">{EASES.map((e) => <option key={e} value={e}>{e}</option>)}</select>
-        <label title="Frames to blend into the new pose">frames <input type="number" className="num tiny" value={A.frames} min={0} max={120} onChange={(e) => setA({ ...A, frames: Number(e.target.value) })} /></label>
+        <label title="Frames to blend into the new pose">blend <input type="number" className="num tiny" value={A.frames} min={0} max={120} onChange={(e) => setA({ ...A, frames: Number(e.target.value) })} /></label>
+        <label title="Frames the pose holds before its end key (0 = no end key, it just stays)">hold <input type="number" className="num tiny" value={A.hold ?? 0} min={0} max={600} onChange={(e) => setA({ ...A, hold: Number(e.target.value) })} /></label>
+        <label title="After the hold: blend back to the pose before (like a pose clip), or stay"><input type="checkbox" checked={A.back !== false} onChange={(e) => setA({ ...A, back: e.target.checked })} />return</label>
       </div>
       {tab === "Poses" && <Poses L={L} A={A} />}
       {tab === "Layers" && <Layers L={L} />}
@@ -107,14 +112,14 @@ function Poses({ L, A }: { L: FaceKitLayer; A: Anim }) {
     return sets.map((grp) => (
       <div key={label + grp.map((p) => p.id).join()}>
         <h5>{grp.length > 1 ? label : grp[0].name}</h5>
-        <div className="grid-btns">{grp[0].poses.map((pose) => <button key={pose} onClick={() => s.updateLayer(L.id, (l) => setPose(l as FaceKitLayer, grp.map((p) => p.id), pose, s.time, A))}>{pose}</button>)}</div>
+        <div className="grid-btns">{grp[0].poses.map((pose) => <button key={pose} onClick={() => s.updateLayer(L.id, (l) => { const K = l as FaceKitLayer, id = "xp" + Date.now().toString(36); setPose(K, grp.map((p) => p.id), pose, s.time, A, id, s.project.fps); K.exprs = [...(K.exprs || []), { id, name: (grp.length > 1 ? label : grp[0].name) + ": " + pose, t: s.time }]; })}>{pose}</button>)}</div>
       </div>
     ));
   };
   return (
     <>
       <h5>Whole face</h5>
-      <div className="grid-btns">{expressionNames(L).map((n) => <button key={n} onClick={() => s.updateLayer(L.id, (l) => { applyExpression(l as FaceKitLayer, n, s.time, A); })} title="Eyes + brows + a matching mouth, as one block on the timeline">{n}</button>)}</div>
+      <div className="grid-btns">{expressionNames(L).map((n) => <button key={n} onClick={() => s.updateLayer(L.id, (l) => { applyExpression(l as FaceKitLayer, n, s.time, A, s.project.fps); })} title="Eyes + brows + a matching mouth, as one block on the timeline">{n}</button>)}</div>
       <h5>Expression sliders</h5>
       {expressionNames(L).filter((n) => n !== (L.parts.find((p) => p.kind === "eye")?.rest)).map((n) => <TrackNum key={n} L={L as never} k={"fk.x." + n} label={n} min={0} max={1} step={0.01} />)}
       <div className="hint">Each slider adds that expression on top of the keyed poses: mix several, use ×2 / ×5 / ×10 to push past 100%. ⏱ to animate.</div>
@@ -123,6 +128,7 @@ function Poses({ L, A }: { L: FaceKitLayer; A: Anim }) {
       <h5>On this face ({(L.exprs || []).length})</h5>
       <div className="facelist">{(L.exprs || []).slice().sort((a, b) => a.t - b.t).map((x) => (
         <div key={x.id} onClick={() => s.setTime(x.t)}><span>{x.name} · f {Math.round(x.t * fps)}</span>
+          <button className="mini" title="Bake: the block's keys become ordinary keys you can edit one by one" onClick={(e) => { e.stopPropagation(); s.updateLayer(L.id, (l) => bakeExpr(l as FaceKitLayer, x.id)); }}>bake</button>
           <button className="mini" title="Remove (with its keys)" onClick={(e) => { e.stopPropagation(); s.updateLayer(L.id, (l) => removeExpr(l as FaceKitLayer, x.id)); }}>×</button></div>))}</div>
       <div className="hint">Pose keys show on the face's timeline rows (one per part). Expressions are green blocks: select + Delete, or drag.</div>
     </>
@@ -145,12 +151,15 @@ function Layers({ L }: { L: FaceKitLayer }) {
   const part = L.parts.find((p) => p.id === pid), layer = part?.layers.find((l) => l.role === role);
   const upd = (fn: (l: FKLayerDef, p: FKPart) => void) => s.updateLayer(L.id, (x) => { const P = (x as FaceKitLayer).parts.find((q) => q.id === pid); const Ly = P?.layers.find((q) => q.role === role); if (P && Ly) fn(Ly, P); });
   const editing = s.kitEdit && s.kitEdit.layer === L.id && s.kitEdit.part === pid && s.kitEdit.role === role;
-  const editingPart = s.kitEdit && s.kitEdit.layer === L.id && s.kitEdit.part === pid && s.kitEdit.role === "*";
+  const editingPart = !!s.kitScope && s.kitScope.layer === L.id && s.kitScope.part === pid;
   const k = "fk." + pid + "." + (layer?.id || role) + ".";
   // a part picked on the canvas opens here
   const cs = s.kitSel && s.kitSel.layer === L.id ? s.kitSel.part : null;
-  useEffect(() => { if (cs && cs !== pid) { const P = L.parts.find((q) => q.id === cs); if (P) setSel(P.id + "|" + (P.layers[0]?.role || "")); } }, [cs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const cr = s.kitSel && s.kitSel.layer === L.id ? s.kitSel.role : undefined;
+  useEffect(() => { if (cs && (cs !== pid || (cr && cr !== role))) { const P = L.parts.find((q) => q.id === cs); if (P) setSel(P.id + "|" + (cr || P.layers[0]?.role || "")); } }, [cs, cr]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [poseName, setPoseName] = useState("");
+  const [saveFor, setSaveFor] = useState<"part" | "both" | "face">("both");
+  const [saved, setSaved] = useState("");
   const nowPose = part ? poseNow(poseAt(L, part, s.time, s.project.fps)) : "";
   const other = part && part.side ? L.parts.find((q) => q.kind === part.kind && q.side === (part.side === "L" ? "R" : "L")) : undefined;
   return (
@@ -172,13 +181,15 @@ function Layers({ L }: { L: FaceKitLayer }) {
         <div className="part-editor">
           <h5>{part.name} (whole part)</h5>
           <div className="presets">
-            <button className={editingPart ? "on" : ""} onClick={() => { s.setKitSel({ layer: L.id, part: pid }); s.setKitEdit(editingPart ? null : { layer: L.id, part: pid, role: "*" }); }} title="Edit the points of every layer of this part on the canvas (or double-click the part)">{editingPart ? "✓ Editing " + part.name : "Edit " + part.name.toLowerCase()}</button>
+            <button className={editingPart ? "on" : ""} onClick={() => { s.setKitEdit(null); if (editingPart) { s.setKitScope(null); s.setKitSel({ layer: L.id, part: pid }); } else { s.setKitScope({ layer: L.id, part: pid }); s.setKitSel({ layer: L.id, part: pid }); } }} title="Go inside this part on the canvas: hover / click its layers, double-click one to edit its points (or double-click the part)">{editingPart ? "✓ Inside " + part.name : "Edit " + part.name.toLowerCase()}</button>
             {other && <button onClick={() => { if (confirm(`Copy ${part.name} (shapes, poses, path keys, keyed values) to ${other.name}, mirrored?`)) s.updateLayer(L.id, (x) => { mirrorPart(x as FaceKitLayer, pid); }); }} title={"Copy every change of " + part.name + " to " + other.name + ", mirrored"}>Mirror → {other.name}</button>}
           </div>
           <div className="prop"><span className="lbl">Now showing</span><b style={{ flex: 1 }}>{nowPose}</b>
             <button className="mini" onClick={() => { if (confirm(`Make your edits part of the pose "${nowPose}" everywhere it is used?`)) s.updateLayer(L.id, (x) => { updatePose(x as FaceKitLayer, pid, nowPose, s.time, s.project.fps); }); }} title="Bake the edited shape into this pose (every key using it updates)">Update pose</button></div>
           <div className="prop"><span className="lbl">New pose</span><input value={poseName} placeholder="e.g. squint" onChange={(e) => setPoseName(e.target.value)} style={{ flex: 1 }} />
-            <button className="mini" disabled={!poseName.trim() || part.poses.includes(poseName.trim())} onClick={() => { s.updateLayer(L.id, (x) => { savePose(x as FaceKitLayer, pid, poseName, s.time, s.project.fps); }); setPoseName(""); }} title="Save the shape you see now as a new pose (next to angry, sad…); it blends with all the others">Save as pose</button></div>
+            <select value={saveFor} onChange={(e) => setSaveFor(e.target.value as "part")} title="Where the new pose is saved"><option value="part">this part</option><option value="both">both sides</option><option value="face">whole face</option></select>
+            <button className="mini" disabled={!poseName.trim()} onClick={() => { const ids = saveFor === "face" ? L.parts.filter((q) => q.kind !== "head").map((q) => q.id) : saveFor === "both" ? L.parts.filter((q) => q.kind === part.kind).map((q) => q.id) : [pid]; let n = 0; s.updateLayer(L.id, (x) => { n = saveFacePose(x as FaceKitLayer, ids, poseName, s.time, s.project.fps); }); setPoseName(""); if (n) setSaved(`"${poseName.trim()}" saved on ${n} part(s): it is in the pose buttons${saveFor === "face" ? " and Whole face" : ""}.`); }} title="Save the face you see now as a pose (next to angry, sad…); it blends with all the others">Save</button></div>
+          {saved && <div className="hint ok">{saved}</div>}
           <div className="hint">Your path edits belong to the pose they were made on ({nowPose}): other expressions still work and blend. Save as pose to reuse an edited shape anywhere.</div>
         </div>
       )}
@@ -189,8 +200,8 @@ function Layers({ L }: { L: FaceKitLayer }) {
             <button className={"mini" + (editing ? " on" : "")} onClick={() => s.setKitEdit(editing ? null : { layer: L.id, part: pid, role })} title="Drag this layer's points and handles on the canvas: each change is a path keyframe at the playhead (like After Effects)">{editing ? "✓ Editing points" : "Edit points"}</button>
             {layer.pathKeys?.length ? <button className="mini" onClick={() => upd((l) => { l.pathKeys = []; })} title="Remove this layer's path keyframes">Clear path keys</button> : null}
           </div>
-          <div className="prop"><span className="lbl">Fill</span><input type="color" value={hex(layer.style.fill)} onChange={(e) => upd((l) => { l.style = { ...l.style, fill: e.target.value }; })} /><label className="check"><input type="checkbox" checked={!layer.style.fill} onChange={(e) => upd((l) => { l.style = { ...l.style, fill: e.target.checked ? null : "#ffffff" }; })} />none</label></div>
-          <div className="prop"><span className="lbl">Stroke</span><input type="color" value={hex(layer.style.stroke)} onChange={(e) => upd((l) => { l.style = { ...l.style, stroke: e.target.value }; })} /><label className="check"><input type="checkbox" checked={!layer.style.stroke} onChange={(e) => upd((l) => { l.style = { ...l.style, stroke: e.target.checked ? null : "#2d1f0f" }; })} />none</label></div>
+          <div className="prop"><span className="lbl">Fill</span><ColorPick value={hex(layer.style.fill)} onChange={(e) => upd((l) => { l.style = { ...l.style, fill: e.target.value }; })} /><label className="check"><input type="checkbox" checked={!layer.style.fill} onChange={(e) => upd((l) => { l.style = { ...l.style, fill: e.target.checked ? null : "#ffffff" }; })} />none</label></div>
+          <div className="prop"><span className="lbl">Stroke</span><ColorPick value={hex(layer.style.stroke)} onChange={(e) => upd((l) => { l.style = { ...l.style, stroke: e.target.value }; })} /><label className="check"><input type="checkbox" checked={!layer.style.stroke} onChange={(e) => upd((l) => { l.style = { ...l.style, stroke: e.target.checked ? null : "#2d1f0f" }; })} />none</label></div>
           <Num label="Stroke width" value={layer.style.width} min={0} max={20} step={0.1} onChange={(v) => upd((l) => { l.style = { ...l.style, width: v }; })} />
           <div className="prop"><span className="lbl">Caps</span><div className="seg">{(["round", "butt", "square"] as const).map((c) => <button key={c} className={layer.style.cap === c ? "on" : ""} onClick={() => upd((l) => { l.style = { ...l.style, cap: c, join: c === "round" ? "round" : l.style.join }; })}>{c}</button>)}</div></div>
           <Num label={"Points (" + (Math.max(...Object.values(layer.poses).map((b) => b.segs.length)) + (layer.extra || 0) + (Object.values(layer.poses)[0]?.closed ? 0 : 1)) + ")"} value={layer.extra || 0} min={0} max={20} step={1} onChange={(v) => upd((l) => { const n = Math.max(0, Math.round(v)); if (n === (l.extra || 0)) return; if (l.pathKeys?.length && !confirm("Changing the points clears this layer's path keyframes. Continue?")) return; l.pathKeys = []; l.extra = n; l.quality = 1; })} />
@@ -201,11 +212,16 @@ function Layers({ L }: { L: FaceKitLayer }) {
           <TrackNum L={L as never} k={k + "y"} label="Position Y" min={-60} max={60} step={0.5} />
           <TrackNum L={L as never} k={k + "rot"} label="Rotation" min={-90} max={90} step={0.5} />
           <TrackNum L={L as never} k={k + "scale"} label="Scale" min={0.2} max={3} step={0.01} />
+          <TrackNum L={L as never} k={k + "sx"} label="Scale X" min={0.1} max={3} step={0.01} />
+          <TrackNum L={L as never} k={k + "sy"} label="Scale Y" min={0.1} max={3} step={0.01} />
           <h5>{part.name} (whole part, keyable)</h5>
+          <TrackNum L={L as never} k={"fk." + pid + ".op"} label="Opacity" min={0} max={1} step={0.01} />
           <TrackNum L={L as never} k={"fk." + pid + ".x"} label="Position X" min={-80} max={80} step={0.5} />
           <TrackNum L={L as never} k={"fk." + pid + ".y"} label="Position Y" min={-80} max={80} step={0.5} />
           <TrackNum L={L as never} k={"fk." + pid + ".rot"} label="Rotation" min={-90} max={90} step={0.5} />
           <TrackNum L={L as never} k={"fk." + pid + ".scale"} label="Scale" min={0.2} max={3} step={0.01} />
+          <TrackNum L={L as never} k={"fk." + pid + ".sx"} label="Scale X" min={0.1} max={3} step={0.01} />
+          <TrackNum L={L as never} k={"fk." + pid + ".sy"} label="Scale Y" min={0.1} max={3} step={0.01} />
         </div>
       )}
     </>
@@ -299,6 +315,16 @@ function Mouth({ L }: { L: FaceKitLayer }) {
   );
   return (
     <>
+      <h5>Lips</h5>
+      <div className="prop"><span className="lbl">Type</span><div className="seg">
+        <button className={mouth.lips?.style !== "line" ? "on" : ""} onClick={() => s.updateLayer(L.id, (x) => { const P = (x as FaceKitLayer).parts.find((p) => p.id === mouth.id); if (P) P.lips = { width: P.lips?.width ?? 4, color: P.lips?.color ?? null, style: "art" }; })} title="Your SVG lips (fill, teeth, tongue): replace them from the Art tab">Your lips art</button>
+        <button className={mouth.lips?.style === "line" ? "on" : ""} onClick={() => s.updateLayer(L.id, (x) => { const P = (x as FaceKitLayer).parts.find((p) => p.id === mouth.id); if (P) P.lips = { width: P.lips?.width ?? 4, color: P.lips?.color ?? null, style: "line" }; })} title="A simple line mouth (it still takes every pose and lip-sync shape)">Simple line</button></div></div>
+      {mouth.lips?.style === "line" && <>
+        <Num label="Line width" value={mouth.lips.width} min={0.5} max={16} step={0.1} onChange={(v) => s.updateLayer(L.id, (x) => { const P = (x as FaceKitLayer).parts.find((p) => p.id === mouth.id); if (P?.lips) P.lips.width = v; })} />
+        <div className="prop"><span className="lbl">Line colour</span><ColorPick value={mouth.lips.color || "#2d1f0f"} onChange={(e) => s.updateLayer(L.id, (x) => { const P = (x as FaceKitLayer).parts.find((p) => p.id === mouth.id); if (P?.lips) P.lips.color = e.target.value; })} /></div>
+      </>}
+      <h5>Corner marks</h5>
+      <div className="presets"><button onClick={() => s.updateLayer(L.id, (x) => mirrorMark(x as FaceKitLayer, mouth.id, "L"))} title="Copy the left mark (settings and keyed rotate / scale) to the right, mirrored">Mirror left mark → right</button><button onClick={() => s.updateLayer(L.id, (x) => mirrorMark(x as FaceKitLayer, mouth.id, "R"))}>right → left</button></div>
       <div className="hint">Small marks pinned to the lip corners (left, right) and under the middle of the lower lip. They follow the mouth through every pose.</div>
       {mark("L", "Left corner mark")}{mark("R", "Right corner mark")}{mark("B", "Bottom mark")}
       {M && <Num label="Mark line weight ×" value={M.width} min={0.2} max={3} step={0.05} onChange={(v) => setM((m) => { m.width = v; })} />}

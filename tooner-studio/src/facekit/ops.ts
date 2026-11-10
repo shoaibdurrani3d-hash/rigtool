@@ -5,15 +5,22 @@ import { affB, bbox, flatB } from "./bez";
 
 let seq = 0;
 const nid = (p: string) => p + Date.now().toString(36) + (seq++).toString(36);
-export interface Anim { ease: Ease; frames: number }
+export interface Anim { ease: Ease; frames: number; hold?: number; back?: boolean }   // hold = frames the pose stays; back = return to the pose before after it
 // put a pose key on parts (replaces a key at the same time)
-export function setPose(L: FaceKitLayer, partIds: string[], pose: string, t: number, A: Anim, src?: string) {
+export function setPose(L: FaceKitLayer, partIds: string[], pose: string, t: number, A: Anim, src?: string, fps = 30) {
   for (const id of partIds) {
     const part = L.parts.find((p) => p.id === id);
     if (!part || !part.poses.includes(pose)) continue;
+    const before = (L.poseKeys[id] || []).filter((k) => k.t < t - 1e-4).pop()?.v ?? part.rest;
     const list = (L.poseKeys[id] || []).filter((k) => Math.abs(k.t - t) > 1e-4);
     list.push({ t, v: pose, ease: A.ease, frames: A.frames, ...(src ? { src } : {}) });
-    L.poseKeys[id] = list.sort((a, b) => a.t - b.t);
+    // the end key (like a pose clip): the pose holds, then blends back (or just stays)
+    if (A.hold && A.hold > 0) {
+      const te = t + (A.frames + A.hold) / fps;
+      const rest = list.filter((k) => !(k.t > t + 1e-4 && k.t <= te + 1e-4 && k.src === src && src));
+      rest.push({ t: te, v: A.back === false ? pose : before, ease: A.ease, frames: A.back === false ? 0 : Math.max(1, A.frames), ...(src ? { src } : {}) });
+      L.poseKeys[id] = rest.sort((a, b) => a.t - b.t);
+    } else L.poseKeys[id] = list.sort((a, b) => a.t - b.t);
   }
 }
 const MOUTH_FOR: Record<string, string[]> = { angry: ["angry", "frown"], sad: ["sad", "frown"], bored: ["bored", "neutral", "rest"], happy: ["happy", "smile"], neutral: ["neutral", "rest"], surprised: ["O", "surprised"] };
@@ -22,12 +29,12 @@ export function expressionNames(L: FaceKitLayer): string[] {
   const eyes = L.parts.find((p) => p.kind === "eye");
   return eyes ? eyes.poses : [];
 }
-export function applyExpression(L: FaceKitLayer, name: string, t: number, A: Anim): string {
+export function applyExpression(L: FaceKitLayer, name: string, t: number, A: Anim, fps = 30): string {
   const id = nid("xp");
-  const ids = L.parts.filter((p) => (p.kind === "eye" || p.kind === "brow") && p.poses.includes(name)).map((p) => p.id);
-  setPose(L, ids, name, t, A, id);
+  const ids = L.parts.filter((p) => (p.kind === "eye" || p.kind === "brow" || p.kind === "nose") && p.poses.includes(name)).map((p) => p.id);
+  setPose(L, ids, name, t, A, id, fps);
   const mouth = L.parts.find((p) => p.kind === "mouth");
-  if (mouth) { const m = [name, ...(MOUTH_FOR[name.toLowerCase()] || [])].find((q) => mouth.poses.includes(q)); if (m) setPose(L, [mouth.id], m, t, A, id); }
+  if (mouth) { const m = [name, ...(MOUTH_FOR[name.toLowerCase()] || [])].find((q) => mouth.poses.includes(q)); if (m) setPose(L, [mouth.id], m, t, A, id, fps); }
   L.exprs = [...(L.exprs || []), { id, name, t }];
   return id;
 }
@@ -36,28 +43,50 @@ export function exprSpan(L: FaceKitLayer, id: string, fps: number): [number, num
   let a = e ? e.t : Infinity, b = e ? e.t + 0.3 : -Infinity;
   for (const list of Object.values(L.poseKeys)) for (const k of list) if (k.src === id) { a = Math.min(a, k.t); b = Math.max(b, k.t + Math.max(1, k.frames) / fps); }
   for (const list of Object.values(L.tracks)) for (const k of list) if (k.src === id) { a = Math.min(a, k.t); b = Math.max(b, k.t); }
+  for (const q of L.blinks || []) if (q.id === id) { a = Math.min(a, q.t); b = Math.max(b, q.t + q.frames / fps); }
   return [a, Math.max(b, a + 0.25)];
+}
+// drag a block's end: its last keys move (the hold gets longer / shorter)
+export function trimExpr(L: FaceKitLayer, id: string, newEnd: number, fps: number) {
+  let last = -Infinity, first = Infinity;
+  for (const list of Object.values(L.poseKeys)) for (const k of list) if (k.src === id) { last = Math.max(last, k.t); first = Math.min(first, k.t); }
+  for (const list of Object.values(L.tracks)) for (const k of list) if (k.src === id) { last = Math.max(last, k.t); first = Math.min(first, k.t); }
+  if (!isFinite(last) || last - first < 1e-4) return;
+  const to = Math.max(first + 1 / fps, newEnd);
+  for (const k of Object.keys(L.poseKeys)) { for (const q of L.poseKeys[k]) if (q.src === id && Math.abs(q.t - last) < 1e-4) q.t = to; L.poseKeys[k].sort((a, b) => a.t - b.t); }
+  for (const k of Object.keys(L.tracks)) { for (const q of L.tracks[k]) if (q.src === id && Math.abs(q.t - last) < 1e-4) q.t = to; L.tracks[k].sort((a, b) => a.t - b.t); }
+}
+// bake: the block's keys become ordinary keys you edit one by one (the block goes away)
+export function bakeExpr(L: FaceKitLayer, id: string) {
+  for (const list of Object.values(L.poseKeys)) for (const k of list) if (k.src === id) delete k.src;
+  for (const list of Object.values(L.tracks)) for (const k of list) if (k.src === id) delete k.src;
+  const b = (L.blinks || []).filter((q) => q.id === id);
+  for (const q of b) for (const p of L.parts.filter((x) => x.kind === "eye")) {          // a baked blink becomes lid keys
+    const k = "fk." + p.id + ".close", d = q.frames / 30;
+    L.tracks[k] = [...(L.tracks[k] || []), { t: q.t, v: 0, ease: "smooth" as const }, { t: q.t + d / 2, v: 1, ease: "smooth" as const }, { t: q.t + d, v: 0, ease: "smooth" as const }].sort((x, y) => x.t - y.t);
+    L.trackAnim = { ...(L.trackAnim || {}), [k]: true };
+  }
+  L.blinks = (L.blinks || []).filter((q) => q.id !== id);
+  L.exprs = (L.exprs || []).filter((q) => q.id !== id);
 }
 export function removeExpr(L: FaceKitLayer, id: string) {
   for (const k of Object.keys(L.poseKeys)) L.poseKeys[k] = L.poseKeys[k].filter((q) => q.src !== id);
   for (const k of Object.keys(L.tracks)) L.tracks[k] = L.tracks[k].filter((q) => q.src !== id);
+  L.blinks = (L.blinks || []).filter((q) => q.id !== id);
   L.exprs = (L.exprs || []).filter((q) => q.id !== id);
 }
 export function moveExpr(L: FaceKitLayer, id: string, dt: number) {
   for (const k of Object.keys(L.poseKeys)) { for (const q of L.poseKeys[k]) if (q.src === id) q.t += dt; L.poseKeys[k].sort((a, b) => a.t - b.t); }
   for (const k of Object.keys(L.tracks)) { for (const q of L.tracks[k]) if (q.src === id) q.t += dt; L.tracks[k].sort((a, b) => a.t - b.t); }
+  for (const q of L.blinks || []) if (q.id === id) q.t += dt;
   for (const e of L.exprs || []) if (e.id === id) e.t += dt;
 }
 // a keyed blink (both lids close and open over `frames`)
-export function blinkKeys(L: FaceKitLayer, t: number, fps: number, frames = 6) {
+export function blinkKeys(L: FaceKitLayer, t: number, _fps: number, frames = 6) {
+  // a blink is its own little layer: it closes the lids on top of whatever they do, so your
+  // lid animation before and after it stays exactly as it was
   const id = nid("bl");
-  for (const p of L.parts.filter((q) => q.kind === "eye")) {
-    const k = "fk." + p.id + ".close", d = frames / fps;
-    const list = (L.tracks[k] || []).filter((q) => q.t < t - 1e-4 || q.t > t + d + 1e-4);
-    list.push({ t, v: 0, ease: "smooth", src: id }, { t: t + d / 2, v: 1, ease: "smooth", src: id }, { t: t + d, v: 0, ease: "smooth", src: id });
-    L.tracks[k] = list.sort((a, b) => a.t - b.t);
-    L.trackAnim = { ...(L.trackAnim || {}), [k]: true };
-  }
+  L.blinks = [...(L.blinks || []), { id, t, frames }];
   L.exprs = [...(L.exprs || []), { id, name: "Blink", t }];
 }
 // new art, same animation: parts match by kind + side, layers by role
@@ -175,6 +204,15 @@ export function mirrorPart(L: FaceKitLayer, partId: string): string | null {
 }
 
 // ---- your edited shape becomes a pose (next to angry, sad...) or updates one
+// save the face as you see it as a pose on several parts at once (both eyes, or the whole face):
+// it then plays from the whole-face buttons and both-sides rows like the premade ones
+export function saveFacePose(L: FaceKitLayer, partIds: string[], name: string, t: number, fps: number): number {
+  let n = 0;
+  const src = nid("xp");
+  for (const id of partIds) if (savePose(L, id, name, t, fps, false)) { setPose(L, [id], name.trim(), t, { ease: "smooth", frames: 0 }, src); n++; }
+  if (n) L.exprs = [...(L.exprs || []), { id: src, name: name.trim(), t }];
+  return n;
+}
 export function savePose(L: FaceKitLayer, partId: string, name: string, t: number, fps: number, key = true): boolean {
   const part = L.parts.find((p) => p.id === partId);
   if (!part || !name.trim()) return false;
@@ -269,4 +307,16 @@ export function transferPose(nr: Bez, oR: Bez, oP: Bez): Bez {
     return [p[0] + wx / ws, p[1] + wy / ws];
   };
   return { start: move(nr.start), closed: nr.closed, segs: nr.segs.map((s) => s.map(move) as [P2, P2, P2]) };
+}
+
+// copy the left corner mark's settings (and its keyed rotate / scale) to the right one, mirrored
+export function mirrorMark(L: FaceKitLayer, mouthId: string, from: "L" | "R" = "L") {
+  const m = L.parts.find((p) => p.id === mouthId)?.marks;
+  if (!m) return;
+  const to = from === "L" ? "R" : "L";
+  m[to] = { ...m[from] };
+  for (const k of ["rot", "scale"]) {
+    const a = "fk." + mouthId + ".mark" + from + "." + k, b = "fk." + mouthId + ".mark" + to + "." + k;
+    if (L.tracks[a]) { L.tracks[b] = L.tracks[a].map((q) => ({ ...q, v: k === "rot" ? -q.v : q.v })); if (L.trackAnim?.[a]) L.trackAnim = { ...L.trackAnim, [b]: true }; }
+  }
 }

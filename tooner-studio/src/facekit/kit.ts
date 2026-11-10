@@ -107,6 +107,11 @@ export function layerShape(L: FaceKitLayer, part: FKPart, l: FKLayerDef, t: numb
 // ------------------------------------------------------------ auto blink
 function rnd(seed: number) { let x = Math.sin(seed * 12.9898) * 43758.5453; return x - Math.floor(x); }
 export function blinkAmount(L: FaceKitLayer, t: number, fps: number): number {
+  let keyed = 0;                                  // blinks placed on the timeline (added on top)
+  for (const q of L.blinks || []) { const d = Math.max(2, q.frames) / fps, u = (t - q.t) / d; if (u >= 0 && u <= 1) keyed = Math.max(keyed, Math.min(1, (1 - Math.abs(u * 2 - 1)) * 1.15)); }
+  return Math.max(keyed, autoBlink(L, t, fps));
+}
+function autoBlink(L: FaceKitLayer, t: number, fps: number): number {
   const B = L.blink;
   if (!B?.auto) return 0;
   const d = Math.max(2, B.frames) / fps;
@@ -187,11 +192,14 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
     const shapes: Record<string, Bez> = { ...base };     // + non-linear touches (lid padding, brow bend)
     const disp: Record<string, number[]> = {};
     const pre: Record<string, M> = {};                   // + moves that are affine (look, lid hinge / close)
-    const ball = base.ball ? bbox([base.ball]) : null;
+    // centres / hinges come from the pose alone, never from your path edits: dragging one point
+    // must not move the pivot (that slid the whole eye the other way when it was scaled)
+    const pb = (r: string) => (pose0[r] || base[r] ? bbox([pose0[r] || base[r]]) : null);
+    const ball = pb("ball");
     // ---- eyes: look, lids, blink
     if (part.kind === "eye") {
-      const eyeBox = ball || bbox(Object.values(base));
-      const cor = base.cornea ? bbox([base.cornea]) : null;
+      const eyeBox = ball || bbox(Object.values(pose0).length ? Object.values(pose0) : Object.values(base));
+      const cor = pb("cornea");
       if (ball) {
         const mx = cor ? Math.max(0, ball.w / 2 - cor.w / 2) * 0.85 : 0, my = cor ? Math.max(0, ball.h / 2 - cor.h / 2) * 0.8 : 0;
         for (const r of ["cornea", "pupil", "shine"]) if (base[r]) pre[r] = mT(lookX * mx, lookY * my);
@@ -199,20 +207,18 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
       const close = clamp(Math.max(tv(L, id + "close", t), blink), 0, 1);
       const mode = part.blink && part.blink !== "auto" ? part.blink : base.lid && ball ? "lids" : "eye";
       if (base.lid && ball) {
-        const lb = bbox([base.lid]), piv = (part.layers.find((q) => q.role === "lid")?.pivot) || [lb.cx, lb.y1];
+        const lb = pb("lid")!, piv = (part.layers.find((q) => q.role === "lid")?.pivot) || [lb.cx, lb.y1];
         const rot = tv(L, id + "lid.rot", t), c2 = mode === "lids" ? close : 0;
         const moveDown = c2 * (ball.y1 - lb.y1 - Math.max(2, ball.h * 0.06));      // closed: the lid line rests just inside the eye
         pre.lid = mMul(mT(0, moveDown), mRot([piv[0], lb.y1], rot));
         if (base.lidShadow) pre.lidShadow = pre.lid;
-        const pb = pose0.lid ? bbox([pose0.lid]) : lb;
-        disp.lid = dispOf(pose0.lid || base.lid, pad(pose0.lid || base.lid, true, ball.h * 1.2, pb));
+        disp.lid = dispOf(pose0.lid || base.lid, pad(pose0.lid || base.lid, true, ball.h * 1.2, lb));
         shapes.lid = addFlat(base.lid, disp.lid);
       }
       if (base.lower && ball) {
-        const ob = bbox([base.lower]), rise = tv(L, id + "lower", t), rot = tv(L, id + "lower.rot", t);
+        const ob = pb("lower")!, rise = tv(L, id + "lower", t), rot = tv(L, id + "lower.rot", t);
         pre.lower = mMul(mT(0, -rise * Math.max(0, ob.y0 - (ball.y0 + ball.h * 0.35))), mRot([ob.cx, ob.y0], rot));
-        const pb = pose0.lower ? bbox([pose0.lower]) : ob;
-        disp.lower = dispOf(pose0.lower || base.lower, pad(pose0.lower || base.lower, false, ball.h * 1.2, pb));
+        disp.lower = dispOf(pose0.lower || base.lower, pad(pose0.lower || base.lower, false, ball.h * 1.2, ob));
         shapes.lower = addFlat(base.lower, disp.lower);
       }
       // blink without lids: the whole eye (or just the cornea) squashes to a line
@@ -237,7 +243,7 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
       }
     }
     // ---- part transform: head turn on a sphere, feature size / spacing / height, then the part's own keys
-    const all = bbox(Object.values(base));
+    const all = bbox(Object.values(pose0).length ? Object.values(pose0) : Object.values(base));
     const pc: P = [all.cx, all.cy];
     let dx = tv(L, id + "x", t), dy = tv(L, id + "y", t), sx = 1, sy = 1, fade = 1;
     if (part.kind !== "head") {
@@ -261,17 +267,23 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
       }
     }
     if (fade <= 0.01) continue;
-    const pr = tv(L, id + "rot", t), ps = tv(L, id + "scale", t, 1);
-    const PM = mMul(mT(dx, dy), mMul(mScale(pc, ps * sx, ps * sy), mRot(pc, pr)));
+    const pr = tv(L, id + "rot", t), ps = tv(L, id + "scale", t, 1), psx = tv(L, id + "sx", t, 1), psy = tv(L, id + "sy", t, 1);
+    const PM = mMul(mT(dx, dy), mMul(mScale(pc, ps * psx * sx, ps * psy * sy), mRot(pc, pr)));
+    const partOp = clamp(tv(L, id + "op", t, 1), 0, 1);
+    if (partOp <= 0.001) continue;
     const draws: FKDraw[] = [];
+    const lineLips = part.kind === "mouth" && part.lips?.style === "line";
     for (const l of part.layers) {
       const s0 = shapes[l.role];
       if (!s0 || !l.visible) continue;
+      if (lineLips && l.role !== "lip") continue;                       // a line mouth: just the lip line
       const k = id + l.id + ".";
-      const B = bbox([base[l.role]]), c: P = l.role === "lid" ? [B.cx, B.y1] : l.role === "lower" ? [B.cx, B.y0] : [B.cx, B.cy];
-      const LM = mMul(mT(tv(L, k + "x", t), tv(L, k + "y", t)), mMul(mScale(c, tv(L, k + "scale", t, 1)), mRot(c, tv(L, k + "rot", t))));
+      const B = pb(l.role)!, c: P = l.role === "lid" ? [B.cx, B.y1] : l.role === "lower" ? [B.cx, B.y0] : [B.cx, B.cy];
+      const ls = tv(L, k + "scale", t, 1);
+      const LM = mMul(mT(tv(L, k + "x", t), tv(L, k + "y", t)), mMul(mScale(c, ls * tv(L, k + "sx", t, 1), ls * tv(L, k + "sy", t, 1)), mRot(c, tv(L, k + "rot", t))));
       const mat = mMul(PM, mMul(LM, pre[l.role] || I));
-      draws.push({ part, layer: l, shape: affB(s0, mat), style: l.style, op: fade * clamp(tv(L, k + "op", t, 1), 0, 1), base: base[l.role], mat, disp: disp[l.role], pose: posName });
+      const style = lineLips ? { ...l.style, fill: null, stroke: part.lips!.color || l.style.stroke || "#2d1f0f", width: part.lips!.width, cap: "round" as const, join: "round" as const } : l.style;
+      draws.push({ part, layer: l, shape: affB(s0, mat), style, op: fade * partOp * clamp(tv(L, k + "op", t, 1), 0, 1), base: base[l.role], mat, disp: disp[l.role], pose: posName });
     }
     const anchors: Record<string, Bez> = {};
     for (const d of draws) anchors[d.layer.role] = d.shape;

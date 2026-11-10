@@ -249,6 +249,7 @@ export interface FKPart {
   layers: FKLayerDef[]; poses: string[]; rest: string;
   marks?: { L: FKMark; R: FKMark; B: FKMark; width: number };
   blink?: "auto" | "lids" | "eye" | "cornea" | "none";   // what closes when the eye blinks
+  lips?: { style: "art" | "line"; width: number; color: string | null };   // mouth: your lips art, or a simple line
 }
 export interface FKPoseKey { t: number; v: string; ease: Ease; frames: number; src?: string }
 export interface FaceKitLayer {
@@ -261,7 +262,8 @@ export interface FaceKitLayer {
   exprs?: FaceExpr[]; extras: FaceExtra[]; colorEvents: FaceColorEvent[];
   blink: { auto: boolean; every: number; random: number; frames: number; double: number; seed: number };
   mouthMap?: Record<string, string>;              // lip sync shape -> mouth pose name
-  sphere?: { on: boolean; flat: number; auto: boolean };   // features slide round the head when it turns (auto = with the character)
+  sphere?: { on: boolean; flat: number; auto: boolean };
+  blinks?: { id: string; t: number; frames: number }[];   // keyed blinks: added on top of the lid animation (never rewrite it)   // features slide round the head when it turns (auto = with the character)
   lipTiming?: Record<string, number>;             // frames each mouth shape holds
 }
 export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer;

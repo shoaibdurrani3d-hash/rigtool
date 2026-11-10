@@ -1,5 +1,5 @@
 import { fastClone } from "../engine/clone";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { cameraStateAt, makeProjector } from "../engine/camera";
 import { evalKeys, setKey } from "../engine/keys";
 import { getImage, placementOf, renderFrame, RING_DROP, type CharHit } from "../engine/render";
@@ -11,6 +11,7 @@ import { aimPart, constrain, moveHips, poseCtx, reachLimb, toPose2D } from "../e
 import { partGizmo, ringHit, trackGain, type Gizmo } from "../engine/gizmo";
 import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
+const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
 import type { Animated, CharacterLayer, Ease, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
 import { fk, newBoneId, solveIK } from "../rig/skeleton";
@@ -20,7 +21,7 @@ import { mixColor, paintAt, widthsAt, type PaintKey } from "../vector/animate";
 import { newFill, type FillStyle, type Paint } from "../vector/stroke";
 import { torsoPath } from "../engine/charart";
 import type { VecItem } from "../rig/svg";
-import { useStore } from "./store";
+import { useStore, type KitSel } from "./store";
 import { activeAttach, propFrame } from "../engine/props";
 import { faceMod, onFaceLoaded } from "../face/loader";
 import { KIT_PLACE } from "../engine/kitPlace";
@@ -59,8 +60,10 @@ export default function Viewport() {
   const shapeEdit = useStore((s) => s.shapeEdit);
   const kitEdit = useStore((s) => s.kitEdit);
   const kitSelPart = useStore((s) => s.kitSel);
+  const selKind = useStore((s) => s.project.layers.find((l) => l.id === s.selection)?.kind);
   const grid3d = useStore((s) => s.grid3d);
-  const kitHover = useRef<{ layer: string; part: string } | null>(null);
+  const kitHover = useRef<KitSel | null>(null);
+  const kitScope = useStore((s) => s.kitScope), kitMulti = useStore((s) => s.kitMulti);
   const onion = useStore((s) => s.onion);
   const playing = useStore((s) => s.playing);
   const ghosts = useRef(new Map<string, HTMLCanvasElement>());
@@ -108,7 +111,7 @@ export default function Viewport() {
         const key = e.key.toLowerCase(), d = drag.current, kmodal = d && d.mode.startsWith("modalKit");
         if (kmodal && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancelModal(); return; }
         if (kmodal && e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); finish(); return; }
-        if (kmodal && d!.mode === "modalKitG" && (key === "x" || key === "y")) { e.preventDefault(); e.stopImmediatePropagation(); const K = d as Drag & { axis?: string }; K.axis = K.axis === key ? "" : key; return; }
+        if (kmodal && (d!.mode === "modalKitG" || d!.mode === "modalKitS") && (key === "x" || key === "y")) { e.preventDefault(); e.stopImmediatePropagation(); const K = d as Drag & { axis?: string }; K.axis = K.axis === key ? "" : key; return; }
         if (key === "g" || key === "r" || key === "s") { e.preventDefault(); e.stopImmediatePropagation(); if (kmodal) cancelModal(); startKitModal(key.toUpperCase() as "G" | "R" | "S"); return; }
       }
       if (!st.selPart || st.tool !== "select" || st.rigEdit || e.ctrlKey || e.metaKey) return;
@@ -172,8 +175,7 @@ export default function Viewport() {
     const blit = (g: HTMLCanvasElement, a = 1) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.drawImage(g, 0, 0); ctx.restore(); };
     if (!keep) {
       ctx.save();
-      ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
-      hits.current = renderFrame(ctx, project, time, opts);
+      hits.current = renderFrame(ctx, project, time, opts);                 // not clipped: what is outside the frame shows under a veil
       ctx.restore();
     } else {
       const solo = { ...project, background: "", layers: project.layers.map((l) => (keep.has(l.id) ? l : { ...l, visible: false })) } as Project;
@@ -200,7 +202,6 @@ export default function Viewport() {
         ghostList.push({ g, a: Math.max(0.05, Math.min(1, onion.opacity * (1 - far * 0.6))) });
       }
       ctx.save();
-      ctx.beginPath(); ctx.rect(0, 0, project.width, project.height); ctx.clip();
       const ha = renderFrame(ctx, rest, time, opts);
       ctx.restore();
       const { g: cur, gx: cx } = layer("cur");
@@ -212,15 +213,21 @@ export default function Viewport() {
       hits.current = [...ha, ...hb];
     }
     (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
+    // outside the frame: still visible, under a light gray veil (only the frame is exported)
+    { const W = project.width, H = project.height, B = 1e5; ctx.save(); ctx.fillStyle = "rgba(196,198,204,0.62)"; ctx.fillRect(-B, -B, 2 * B, B); ctx.fillRect(-B, H, 2 * B, B); ctx.fillRect(-B, 0, B, H); ctx.fillRect(W, 0, B, H); ctx.restore(); }
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
     if (cameraMode || grid3d) drawGrid3d(ctx, project, time, sc);
     // face kit: hover / selected part, points being edited
-    const hv = kitHover.current;
-    if (hv && !kitEdit && !(kitSelPart && kitSelPart.layer === hv.layer && kitSelPart.part === hv.part)) drawPartOutline(ctx, project, time, hv, sc, false);
+    const hv = kitHover.current, KS = useStore.getState();
+    if (KS.kitScope && !kitEdit) drawPartOutline(ctx, project, time, KS.kitScope, sc, false, true);
+    if (hv && !kitEdit && !(kitSelPart && kitSelPart.layer === hv.layer && kitSelPart.part === hv.part && (kitSelPart.role || "") === ((hv as KitSel).role || ""))) drawPartOutline(ctx, project, time, hv, sc, false);
     if (kitSelPart && !kitEdit) {
+      for (const m of KS.kitMulti) drawPartOutline(ctx, project, time, m, sc, true);
       const o = drawPartOutline(ctx, project, time, kitSelPart, sc, true);
-      if (o) { ctx.save(); ctx.font = `${12 / sc}px sans-serif`; ctx.fillStyle = "#ffd34d"; ctx.textAlign = "center"; ctx.fillText(o.name + "  ·  G move  R rotate  S scale  ·  double-click: edit points", o.top[0], o.top[1] - 10 / sc); ctx.restore(); }
+      // a small name tag next to the selection (the keys are in the hint bar)
+      if (o) { const label = o.name + (KS.kitMulti.length ? "  +" + KS.kitMulti.length : ""); ctx.save(); ctx.font = `600 ${11 / sc}px sans-serif`; const w = ctx.measureText(label).width + 10 / sc; ctx.fillStyle = "rgba(20,22,26,0.85)"; ctx.fillRect(o.top[0] - w / 2, o.top[1] - 24 / sc, w, 16 / sc); ctx.fillStyle = "#ffd34d"; ctx.textAlign = "center"; ctx.fillText(label, o.top[0], o.top[1] - 12 / sc); ctx.restore(); }
     }
+    (window as unknown as { __toonerKitParts?: unknown }).__toonerKitParts = project.layers.filter((l) => l.kind === "facekit").flatMap((l) => l.kind === "facekit" ? l.parts.map((q) => ({ layer: l.id, part: q.id, c: partCenter(project, time, { layer: l.id, part: q.id }) })) : []);   // read by the e2e tests
     if (kitEdit) drawEditPoints(ctx, kitEntries(project, time, kitEdit), sc, ptSel.current);
     if (rigEdit) {
       const RL = project.layers.find((l) => l.id === rigEdit) as RigLayer | undefined;
@@ -247,7 +254,7 @@ export default function Viewport() {
       }
     } else gizmo.current = null;
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing, kitSelPart, grid3d]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing, kitSelPart, grid3d, kitScope, kitMulti]);
 
   // face kit point editing: the selected point (layer role + flat index)
   const ptSel = useRef<{ role: string; at: number } | null>(null);
@@ -256,15 +263,29 @@ export default function Viewport() {
     if (!L.trackAnim?.[k]) { L.trackAnim = { ...(L.trackAnim || {}), [k]: true }; L.tracks[k] = (L.tracks[k] || []).length > 1 ? L.tracks[k] : []; }
     L.tracks[k] = setKey(L.tracks[k] || [], t, v, "smooth");
   }
+  // what G / R / S / a drag move: the selected part(s) or layer(s), each with its key prefix
+  type KitTarget = { pre: string; c: [number, number]; v0: { x: number; y: number; rot: number; scale: number; sx: number; sy: number } };
+  function kitTargets(P: Project, t: number, sels: KitSel[]): KitTarget[] {
+    const out: KitTarget[] = [];
+    for (const sel of sels) {
+      const L = P.layers.find((l) => l.id === sel.layer);
+      if (!L || L.kind !== "facekit") continue;
+      const ly = sel.role ? L.parts.find((q) => q.id === sel.part)?.layers.find((q) => q.role === sel.role) : undefined;
+      const pre = "fk." + sel.part + "." + (ly ? ly.id + "." : ""), c = partCenter(P, t, sel);
+      if (!c) continue;
+      const tv = (k: string) => trackAt(L as never, pre + k, t);
+      out.push({ pre, c, v0: { x: tv("x"), y: tv("y"), rot: tv("rot"), scale: tv("scale"), sx: tv("sx"), sy: tv("sy") } });
+    }
+    return out;
+  }
   function startKitModal(mode: "G" | "R" | "S") {
     const st = useStore.getState(), sel = st.kitSel;
-    const L = sel && st.project.layers.find((l) => l.id === sel.layer);
-    if (!sel || !L || L.kind !== "facekit") return;
-    const k = "fk." + sel.part + ".", c = partCenter(st.project, st.time, sel);
-    if (!c) return;
+    if (!sel) return;
+    const T = kitTargets(st.project, st.time, [sel, ...st.kitMulti]);
+    if (!T.length) return;
     const m = mouse.current;
     begin({ mode: "modalKit" + mode, x: m.x, y: m.y, cx: 0, cy: 0, id: sel.layer });
-    Object.assign(drag.current!, { part: sel.part, c, v0: { x: trackAt(L as never, k + "x", st.time), y: trackAt(L as never, k + "y", st.time), rot: trackAt(L as never, k + "rot", st.time), scale: trackAt(L as never, k + "scale", st.time) }, axis: "" });
+    Object.assign(drag.current!, { T, axis: "" });
     force((n) => n + 1);
   }
   // write new base positions for some points of a layer as a path keyframe (tied to the pose showing)
@@ -388,7 +409,7 @@ export default function Viewport() {
 
     if (s.kitEdit) {
       const E = kitEntries(P, t, s.kitEdit);
-      const hit = pickEditPoint(E, p.x, p.y, 7 / sc());
+      const hit = pickEditPoint(E, p.x, p.y, 7 / sc(), ptSel.current, e.shiftKey);
       if (hit) {
         const en = hit.e, pt = hit.pt;
         ptSel.current = { role: en.d.layer.role, at: pt.at };
@@ -404,18 +425,26 @@ export default function Viewport() {
         return;
       }
     }
-    // face kit parts: hover shows them, a click selects the whole part (drag moves it)
+    // face kit: click a part (inside a double-clicked part: one of its layers); Ctrl adds more;
+    // dragging moves them all (keyed at the playhead)
     if (tool === "select" && !e.shiftKey && !s.kitEdit) {
-      const hp = kitPartAt(P, t, p.x, p.y, sc());
+      let hp: KitSel | null = s.kitScope ? kitPartAt(P, t, p.x, p.y, sc(), s.kitScope) : null;
+      if (!hp) { hp = kitPartAt(P, t, p.x, p.y, sc()); if (hp && s.kitScope && hp.part !== s.kitScope.part) s.setKitScope(null); if (!hp && s.kitScope) s.setKitScope(null); }
       if (hp) {
         if (s.selection !== hp.layer) s.select(hp.layer);
-        s.setKitSel(hp);
-        const L = P.layers.find((l) => l.id === hp.layer);
-        if (L && L.kind === "facekit") {
-          const k = "fk." + hp.part + ".";
-          begin({ mode: "kitmove", x: p.x, y: p.y, cx: trackAt(L as never, k + "x", t), cy: trackAt(L as never, k + "y", t), id: hp.layer });
-          (drag.current as Drag & { part?: string }).part = hp.part;
+        const same = (a: KitSel, b: KitSel) => a.layer === b.layer && a.part === b.part && (a.role || "") === (b.role || "");
+        const st2 = useStore.getState();
+        if ((e.ctrlKey || e.metaKey) && st2.kitSel && st2.kitSel.layer === hp.layer) {
+          if (same(st2.kitSel, hp)) { const [first, ...rest] = st2.kitMulti; if (first) { st2.setKitSel(first); st2.setKitMulti(rest); } }
+          else st2.setKitMulti(st2.kitMulti.some((q) => same(q, hp!)) ? st2.kitMulti.filter((q) => !same(q, hp!)) : [...st2.kitMulti, hp]);
+          return;
         }
+        const keep = st2.kitSel && (same(st2.kitSel, hp) || st2.kitMulti.some((q) => same(q, hp!)));
+        if (!keep) st2.setKitSel(hp);
+        const S2 = useStore.getState();
+        const T = kitTargets(P, t, S2.kitSel ? [S2.kitSel, ...S2.kitMulti] : [hp]);
+        begin({ mode: "kitmove", x: p.x, y: p.y, cx: 0, cy: 0, id: hp.layer });
+        Object.assign(drag.current!, { T });
         return;
       }
       if (s.kitSel) s.setKitSel(null);
@@ -635,8 +664,9 @@ export default function Viewport() {
     if (!d) {
       const st = useStore.getState();
       if (st.tool === "select" && !st.kitEdit && st.project.layers.some((l) => l.kind === "facekit")) {
-        const hp = kitPartAt(st.project, st.time, mouse.current.x, mouse.current.y, sc()), cur = kitHover.current;
-        if ((hp?.part || "") + (hp?.layer || "") !== (cur?.part || "") + (cur?.layer || "")) { kitHover.current = hp; force((n) => n + 1); }
+        const hp = (st.kitScope && kitPartAt(st.project, st.time, mouse.current.x, mouse.current.y, sc(), st.kitScope)) || kitPartAt(st.project, st.time, mouse.current.x, mouse.current.y, sc()), cur = kitHover.current as KitSel | null;
+        const key = (q: KitSel | null) => (q ? q.layer + q.part + (q.role || "") : "");
+        if (key(hp) !== key(cur)) { kitHover.current = hp; force((n) => n + 1); }
       } else if (kitHover.current) { kitHover.current = null; force((n) => n + 1); }
       return;
     }
@@ -654,26 +684,33 @@ export default function Viewport() {
     }
     if (d.mode === "kitmove" || d.mode === "modalKitG" || d.mode === "modalKitR" || d.mode === "modalKitS") {
       const q = toComp(e), st = useStore.getState();
-      const K = d as Drag & { part: string; moved?: boolean; c?: [number, number]; v0?: { x: number; y: number; rot: number; scale: number }; axis?: string };
+      const K = d as Drag & { moved?: boolean; axis?: string };
       const place = KIT_PLACE.get(d.id!);
       if (!place) return;
       if (d.mode === "kitmove") { if (!K.moved && Math.hypot(q.x - d.x, q.y - d.y) * sc() < 3) return; K.moved = true; }
-      const k = "fk." + K.part + ".";
+      const T = (d as Drag & { T: KitTarget[] }).T || [];
       live((P) => {
         const L = P.layers.find((l) => l.id === d.id);
         if (!L || L.kind !== "facekit") return;
-        if (d.mode === "kitmove" || d.mode === "modalKitG") {
-          const f = compToFaceDelta(place, q.x - d.x, q.y - d.y);
-          if (K.axis === "x") f[1] = 0; if (K.axis === "y") f[0] = 0;
-          const x0 = d.mode === "kitmove" ? d.cx : K.v0!.x, y0 = d.mode === "kitmove" ? d.cy : K.v0!.y;
-          keyKit(L, k + "x", st.time, x0 + f[0]); keyKit(L, k + "y", st.time, y0 + f[1]);
-        } else if (d.mode === "modalKitR") {
-          const c = K.c!, a0 = Math.atan2(d.y - c[1], d.x - c[0]), a1 = Math.atan2(q.y - c[1], q.x - c[0]);
-          let deg = ((a1 - a0) * 180) / Math.PI; deg = ((deg % 360) + 540) % 360 - 180;
-          keyKit(L, k + "rot", st.time, Math.round((K.v0!.rot + deg) * 10) / 10);
-        } else {
-          const c = K.c!, r0 = Math.hypot(d.x - c[0], d.y - c[1]) || 1, r1 = Math.hypot(q.x - c[0], q.y - c[1]);
-          keyKit(L, k + "scale", st.time, Math.max(0.05, Math.round(K.v0!.scale * (r1 / r0) * 1000) / 1000));
+        for (const g of T) {
+          if (d.mode === "kitmove" || d.mode === "modalKitG") {
+            const f = compToFaceDelta(place, q.x - d.x, q.y - d.y);
+            if (K.axis === "x") f[1] = 0; if (K.axis === "y") f[0] = 0;
+            if (f[0] || !K.axis) keyKit(L, g.pre + "x", st.time, Math.round((g.v0.x + f[0]) * 100) / 100);
+            if (f[1] || !K.axis) keyKit(L, g.pre + "y", st.time, Math.round((g.v0.y + f[1]) * 100) / 100);
+          } else if (d.mode === "modalKitR") {
+            const c = g.c, a0 = Math.atan2(d.y - c[1], d.x - c[0]), a1 = Math.atan2(q.y - c[1], q.x - c[0]);
+            let deg = ((a1 - a0) * 180) / Math.PI; deg = ((deg % 360) + 540) % 360 - 180;
+            keyKit(L, g.pre + "rot", st.time, Math.round((g.v0.rot + deg) * 10) / 10);
+          } else {
+            // S scales; S then X or Y scales one way only
+            const c = g.c, r0 = K.axis === "x" ? Math.abs(d.x - c[0]) || 1 : K.axis === "y" ? Math.abs(d.y - c[1]) || 1 : Math.hypot(d.x - c[0], d.y - c[1]) || 1;
+            const r1 = K.axis === "x" ? Math.abs(q.x - c[0]) : K.axis === "y" ? Math.abs(q.y - c[1]) : Math.hypot(q.x - c[0], q.y - c[1]);
+            const k = Math.max(0.05, r1 / r0);
+            if (K.axis === "x") keyKit(L, g.pre + "sx", st.time, Math.round(g.v0.sx * k * 1000) / 1000);
+            else if (K.axis === "y") keyKit(L, g.pre + "sy", st.time, Math.round(g.v0.sy * k * 1000) / 1000);
+            else keyKit(L, g.pre + "scale", st.time, Math.round(g.v0.scale * k * 1000) / 1000);
+          }
         }
       }, true);
       return;
@@ -909,8 +946,18 @@ export default function Viewport() {
   function onDouble(e: React.MouseEvent) {
     const s = useStore.getState();
     if (s.tool === "select" && !s.kitEdit) {
-      const p0 = toComp(e), hp = kitPartAt(s.project, s.time, p0.x, p0.y, sc());
-      if (hp) { s.select(hp.layer); s.setKitSel(hp); s.setKitEdit({ layer: hp.layer, part: hp.part, role: "*" }); return; }
+      // double-click a part: go inside it (its layers can be picked); double-click a layer
+      // inside: edit that layer's points
+      const p0 = toComp(e);
+      const inner = s.kitScope ? kitPartAt(s.project, s.time, p0.x, p0.y, sc(), s.kitScope) : null;
+      if (inner && inner.role) { s.setKitSel(inner); ptSel.current = null; s.setKitEdit({ layer: inner.layer, part: inner.part, role: inner.role }); return; }
+      const hp = kitPartAt(s.project, s.time, p0.x, p0.y, sc());
+      if (hp) {
+        s.select(hp.layer); s.setKitScope({ layer: hp.layer, part: hp.part });
+        const sub = kitPartAt(s.project, s.time, p0.x, p0.y, sc(), { layer: hp.layer, part: hp.part });
+        s.setKitSel(sub || hp);
+        return;
+      }
     }
     const L = shapeOf(s.project, s.selection);
     if (s.tool === "direct" && L) {
@@ -940,7 +987,7 @@ export default function Viewport() {
     const v = view.current, r = cv.current!.getBoundingClientRect();
     const mx = e.clientX - r.left, my = e.clientY - r.top;
     const old = v.fit * v.zoom;
-    v.zoom = Math.max(0.1, Math.min(8, v.zoom * (e.deltaY > 0 ? 1 / 1.1 : 1.1)));
+    v.zoom = Math.max(0.02, Math.min(64, v.zoom * (e.deltaY > 0 ? 1 / 1.12 : 1.12)));
     const nw = v.fit * v.zoom;
     const cx = (mx - v.ox) / old, cy = (my - v.oy) / old;      // comp point under the cursor stays put
     const baseX = (size.w - project.width * nw) / 2, baseY = (size.h - project.height * nw) / 2;
@@ -961,7 +1008,8 @@ export default function Viewport() {
       <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
       {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
       <FaceOverlay />
-      <div className="vp-hint">{kitEdit ? "Face points: drag a square (the point and its handles) or a round handle · every drag is a path keyframe at the playhead · Esc / the panel button ends editing" : cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: drag rings (red bend · green open/turn · blue twist) · R rotate · G grab · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
+      {selKind === "facekit" && <Suspense fallback={null}><KitOverlay /></Suspense>}
+      <div className="vp-hint">{kitEdit ? "Points: click a point to show its handles · drag · Alt+drag a handle breaks it · Alt+click a handle = no curve that side · Alt+click a point = corner / smooth · Shift = show hidden points · every drag is a path key at the playhead · Esc = back" : kitSelPart ? (kitScope ? "Inside " + "the part: click a layer (eyeball, lid, shadow…) · G move · R rotate · S scale (then X / Y = one direction) · Ctrl+click adds · double-click a layer = edit its points · Esc = back" : "Face part: G move · R rotate · S scale (then X / Y = one direction) · drag to move · Ctrl+click adds parts · double-click = go inside · Esc = back") : cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: drag rings (red bend · green open/turn · blue twist) · R rotate · G grab · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );
 }

@@ -21,7 +21,7 @@ const PROP_LABEL: Record<string, string> = { x: "Position X", y: "Position Y", z
 const PLACE_LABEL: Record<string, string> = { x: "Position X", z: "Depth Z", yaw: "Facing" };
 const CAM_LABEL: Record<string, string> = { tx: "Target X", ty: "Target Y", tz: "Target Z", dist: "Distance", yaw: "Orbit", pitch: "Tilt", roll: "Roll", fov: "Field of view", shake: "Shake", shakeSpeed: "Shake speed" };
 
-const KIT_PROP: Record<string, string> = { x: "X", y: "Y", rot: "Rotation", scale: "Scale", op: "Opacity", close: "Upper lid close", "lid.rot": "Upper lid rotate", lower: "Lower lid raise", "lower.rot": "Lower lid rotate", smooth: "Straight ↔ curve", curve: "Curve", peak: "Peak" };
+const KIT_PROP: Record<string, string> = { x: "X", y: "Y", rot: "Rotation", scale: "Scale", sx: "Scale X", sy: "Scale Y", op: "Opacity", close: "Upper lid close", "lid.rot": "Upper lid rotate", lower: "Lower lid raise", "lower.rot": "Lower lid rotate", smooth: "Straight ↔ curve", curve: "Curve", peak: "Peak" };
 const MARK: Record<string, string> = { markL: "Left mark", markR: "Right mark", markB: "Bottom mark" };
 function kitLabel(L: FaceKitLayer, track: string): string {
   const part = (id: string) => L.parts.find((q) => q.id === id);
@@ -195,6 +195,14 @@ export default function Timeline() {
       useStore.setState({ project: temp });
       return;
     }
+    if (d.id?.startsWith("et:")) {
+      // a face block's end: its last keys move
+      const [, lid, xid] = d.id.split(":");
+      const L = temp.layers.find((q) => q.id === lid), FM = faceMod(), B = d.base?.layers.find((q) => q.id === lid);
+      if (L && B && FM && B.kind === "facekit") { const i = temp.layers.indexOf(L), copy = fastClone(B); FM.kitTrimExpr(copy, xid, snap(d.v0 + dt), fps); temp.layers[i] = copy; }
+      useStore.setState({ project: temp });
+      return;
+    }
     if (d.id?.startsWith("ex:")) {
       // an expression block: everything it added slides together (from the drag start)
       const [, lid, xid] = d.id.split(":");
@@ -313,6 +321,17 @@ export default function Timeline() {
   };
   const camRows = (Object.keys(p.camera.keys) as (keyof CameraState)[]).filter((k) => p.camera.keys[k]?.length).map((k) => "cam." + k);
 
+  // rows of the face part selected on the canvas light up
+  function kitRowHl(L: Layer | null, track: string): boolean {
+    const ks = s.kitSel;
+    if (!ks || !L || L.kind !== "facekit" || L.id !== ks.layer) return false;
+    const sels = [ks, ...s.kitMulti];
+    return sels.some((q) => {
+      const ly = q.role ? L.parts.find((p) => p.id === q.part)?.layers.find((x) => x.role === q.role) : undefined;
+      if (ly) return track.startsWith("fk." + q.part + "." + ly.id + ".") || track === "path." + q.part + "." + q.role;
+      return track.startsWith("fk." + q.part + ".") || track === "pose." + q.part || track.startsWith("path." + q.part + ".");
+    });
+  }
   function trackRow(L: Layer | null, owner: string, row: string) {
     const track = row.startsWith("t:") ? row.slice(2) : row;
     const boneName = L?.kind === "rig" && L.skeleton && /^(rot|len)\./.test(track) ? L.skeleton.bones.find((b) => b.id === track.slice(4))?.name : null;
@@ -351,7 +370,7 @@ export default function Timeline() {
     const lists = keyLists(p, owner, track);
     const poseNames = track.startsWith("pose.") && lists[0] ? (lists[0] as unknown as { t: number; v: string }[]) : null;
     return (
-      <div key={owner + row} className={"tl-track sub" + (h > 22 ? " tall" : "")} style={{ height: h }}>
+      <div key={owner + row} className={"tl-track sub" + (h > 22 ? " tall" : "") + (kitRowHl(L, track) ? " hl" : "")} style={{ height: h }}>
         <div className="tl-head sub">
           <button className={"watch" + (on ? " on" : "")} onClick={toggle} title={kitRow ? "Keys made by the face panel / canvas" : "Stopwatch: animate this property"} disabled={kitRow}>⏱</button>
           <span className="nm" title={label}>{label}</span>
@@ -366,7 +385,7 @@ export default function Timeline() {
   }
 
   return (
-    <div className="timeline panel" onClick={() => menu && setMenu(null)}>
+    <div className="timeline panel" onClick={() => menu && setMenu(null)} onDragStart={(e) => e.preventDefault()}>
       <div className="tl-bar">
         <button onClick={() => s.setTime(0)} title="Go to start (Home)">⏮</button>
         <button className="play" onClick={() => s.setPlaying(!s.playing)} title="Play / pause (Space)">{s.playing ? "⏸" : "▶"}</button>
@@ -448,6 +467,7 @@ export default function Timeline() {
                   return (
                     <div key={x.id} className={"clip expr" + (sel ? " sel" : "")} style={{ left: HEAD_W + a * pps, width: Math.max(8, (b - a) * pps) }} onMouseDown={(e) => exprDown(e, l.id, x.id, x.t)} title={x.name + " · drag to move · Delete removes it (and its keys, marks and colours)"}>
                       <span>{x.name}</span>
+                      {l.kind === "facekit" && <div className="trim" title="Drag to make the hold longer / shorter" onMouseDown={(e) => { e.stopPropagation(); s.select(l.id); s.selectClip("expr:" + l.id + ":" + x.id); drag.current = { kind: "trim", id: "et:" + l.id + ":" + x.id, x0: e.clientX, v0: b, base: useStore.getState().project }; capture(); }} />}
                     </div>
                   );
                 })}
