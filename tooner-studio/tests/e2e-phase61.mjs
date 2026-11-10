@@ -124,7 +124,7 @@ await page.locator(".inspector label", { hasText: "Keep it in place" }).locator(
 await row("Bone").locator("select").selectOption("handR");
 await page.waitForTimeout(100);
 await numSet("Offset Z", 60);
-await numSet("Rotate Y°", 40);
+await numSet("Facing°", 40);
 await numSet("Scale", 0.6);
 P = await save("offsets");
 O = P.layers.find((l) => l.kind === "prop");

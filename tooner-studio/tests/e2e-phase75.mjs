@@ -66,19 +66,17 @@ ok(!(await page.locator(".toolbar select.facesel option").allTextContents()).som
 let P = await save("start"), K = kitOf(P);
 const eyeL = K.parts.find((p) => p.kind === "eye" && p.side === "L"), eyeR = K.parts.find((p) => p.kind === "eye" && p.side === "R");
 const browL = K.parts.find((p) => p.kind === "brow" && p.side === "L"), browR = K.parts.find((p) => p.kind === "brow" && p.side === "R");
-// where the eye is: open whole-eye editing from the panel, read its points
+// where the eye is (7.6: the panel's Edit eye button goes inside the eye)
 await tab("Layers");
 await page.locator(".kitlayer", { hasText: "Eyeball" }).first().click();
 await page.locator(".part-editor button", { hasText: /^Edit eye l$/i }).click();
 await page.waitForTimeout(200);
-let E = await pts();
-ok(new Set(E.map((q) => q.role)).size >= 3, "whole-eye editing shows the points of every layer that shows (" + [...new Set(E.map((q) => q.role))].join(", ") + ")");
-await crop("edit-whole-eye");
-const ballPts = E.filter((q) => q.role === "ball" && q.kind === "a");
-const [ex, ey] = center(ballPts);
-await page.keyboard.press("Escape");
+ok(/Inside/.test(await page.locator(".vp-hint").textContent()), "Edit eye goes inside the eye (its layers can be picked)");
+const eyeC = (await page.evaluate(() => window.__toonerKitParts)).find((q) => q.part === eyeL.id).c;
+const [ex, ey] = [eyeC[0] + 18, eyeC[1] - 4];
+let E = [];
+await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
 await page.waitForTimeout(100);
-
 // ---- hover + click selects the whole eye; G / R / S keyed at the playhead
 const s0 = await S();
 const [sx, sy] = s0.at(ex - 25, ey + 10);
@@ -106,11 +104,17 @@ await crop("grs");
 await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
 await page.waitForTimeout(100);
 
-// ---- double-click: edit all the eye's points; a smooth handle keeps its partner in line, Alt+click pulls one in
-await page.mouse.dblclick(sx, sy);
-await page.waitForTimeout(200);
-E = await pts();
+// ---- the eyeball's points (Layers > Eyeball > Edit points): pick a point to see its handles;
+// a smooth handle keeps its partner in line, Alt+click pulls one in
+await tab("Layers");
+await page.locator(".kitlayer", { hasText: "Eyeball" }).first().click();
+await page.locator("button", { hasText: "Edit points" }).click();
+await page.waitForTimeout(150);
 const s1 = await S();
+E = await pts();
+const anc0 = E.filter((q) => q.role === "ball" && q.kind === "a");
+await page.mouse.click(...s1.at(anc0[1].c[0], anc0[1].c[1]));
+E = await pts();
 const handles = E.filter((q) => q.role === "ball" && q.kind === "h");
 const hp = handles[0];
 const [hx, hy] = s1.at(hp.c[0], hp.c[1]);
@@ -120,14 +124,16 @@ let ball = K.parts.find((p) => p.id === eyeL.id).layers.find((l) => l.role === "
 const moved = ball.pathKeys?.[0]?.d.reduce((n, v, i) => n + (i % 2 === 0 && (Math.abs(v) > 0.01 || Math.abs(ball.pathKeys[0].d[i + 1]) > 0.01) ? 1 : 0), 0) || 0;
 ok(ball.pathKeys?.length === 1 && ball.pathKeys[0].pose && moved >= 1, `dragging a handle makes a path key on the pose showing (${ball.pathKeys?.[0]?.pose}; ${moved} point(s) moved)`);
 await crop("handle-drag");
+await page.mouse.click(...s1.at(anc0[2].c[0], anc0[2].c[1]));
 E = await pts();
-const h2 = E.filter((q) => q.role === "ball" && q.kind === "h")[2];
+const h2 = E.filter((q) => q.role === "ball" && q.kind === "h")[0];
 const [h2x, h2y] = s1.at(h2.c[0], h2.c[1]);
 await page.keyboard.down("Alt"); await page.mouse.click(h2x, h2y); await page.keyboard.up("Alt");
 await page.waitForTimeout(100);
+P = await save("alt"); K = kitOf(P);
+ball = K.parts.find((p) => p.id === eyeL.id).layers.find((l) => l.role === "ball");
 E = await pts();
-const h2b = E.find((q) => q.role === "ball" && q.kind === "h" && q.at === h2.at), anc = E.filter((q) => q.role === "ball" && q.kind === "a");
-ok(h2b && anc.some((a) => Math.hypot(a.c[0] - h2b.c[0], a.c[1] - h2b.c[1]) < 0.5), "Alt+click a handle pulls it into its point (no curve on that side)");
+ok(!E.some((q) => q.kind === "h" && q.at === h2.at) || E.some((q) => q.kind === "h" && q.at === h2.at && anc0.some((a) => Math.hypot(a.c[0] - q.c[0], a.c[1] - q.c[1]) < 0.5)), "Alt+click a handle pulls it into its point (no curve on that side)");
 // drag one anchor: the other anchors stay put
 const before = (await pts()).filter((q) => q.role === "ball" && q.kind === "a");
 const a1 = before[1], [ax, ay] = s1.at(a1.c[0], a1.c[1]);

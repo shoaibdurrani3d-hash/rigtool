@@ -149,7 +149,7 @@ ok(K.blink.auto && K.blink.every === 1.5, "auto blink with timing");
 // ---- path keyframes on the canvas
 await scrub(0.1);
 await tab("Layers");
-await page.locator(".kitlayer", { hasText: "Upper lid" }).first().click();
+await page.locator(".kitlayer", { hasText: "Eyeball" }).first().click();                // (7.6: a parked lid hides its points)
 await page.locator("button", { hasText: "Edit points" }).click();
 await page.waitForTimeout(200);
 const pts = await page.evaluate(() => window.__toonerKitPts);
@@ -161,7 +161,7 @@ const [sx, sy] = S.at(a.c[0], a.c[1]);
 await page.mouse.move(sx, sy); await page.mouse.down(); await page.mouse.move(sx + 12, sy + 18, { steps: 5 }); await page.mouse.up();
 await page.waitForTimeout(150);
 P = await save("kit-path"); K = kitOf(P);
-const lid = K.parts.find((p) => p.kind === "eye").layers.find((l) => l.role === "lid");
+const lid = K.parts.find((p) => p.kind === "eye").layers.find((l) => l.role === "ball");
 ok(lid.pathKeys?.length === 1 && lid.pathKeys[0].d.some((v) => Math.abs(v) > 1), "dragging a point makes a path keyframe at the playhead");
 await crop("edit-points-moved");
 await page.keyboard.press("Escape");
@@ -171,7 +171,11 @@ await page.locator(".tl-track:not(.sub) .twirl").last().click();
 await page.waitForTimeout(100);
 ok(await page.locator(".tl-track.sub .nm", { hasText: "· pose" }).count() >= 3 && await page.locator(".pose-name").count() > 5, "pose keys get their own rows with pose names");
 ok(await page.locator(".tl-track.sub .nm", { hasText: "path" }).count() === 1, "path keyframes get a row");
-const lidRow = page.locator(".tl-track.sub", { has: page.locator(".nm", { hasText: "Upper lid close" }) }).first();
+// a keyed value row (7.6: blinks no longer write lid keys): key the brows' curve
+await tab("Brows");
+await page.locator(".inspector .prop", { has: page.locator("span.lbl", { hasText: /^Straight . curve$/ }) }).first().locator("button.watch").click();
+await page.waitForTimeout(150);
+const lidRow = page.locator(".tl-track.sub", { has: page.locator(".nm", { hasText: "Straight ↔ curve" }) }).first();
 await lidRow.scrollIntoViewIfNeeded();
 await page.locator(".tl-area").evaluate((el) => { el.scrollTop += 120; });
 const g = await lidRow.locator(".row-grip").boundingBox();

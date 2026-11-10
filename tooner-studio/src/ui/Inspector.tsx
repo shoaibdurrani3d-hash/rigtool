@@ -226,7 +226,7 @@ function PropPanel({ L }: { L: PropLayer }) {
         : <>{tn("x", "X", -1000, 3000)}{tn("y", "Y", -1000, 2000)}{tn("z", "Z (depth)", -1500, 3000)}</>}
       <h5>Rotation</h5>
       <div className="prop"><span className="lbl">Facing</span><div className="seg">{([["Right", -90], ["¾ R", -45], ["Camera", 0], ["¾ L", 45], ["Left", 90], ["Away", 180]] as const).map(([n, v]) => <button key={n} title={"Turn the object to face " + n.toLowerCase() + " (Rotate Y " + v + "°, keyed if animated)"} onClick={() => s.setTrackValue(L.id, "ry", v)}>{n}</button>)}</div></div>
-      {tn("ry", "Facing° (Rotate Y)", -180, 180)}{tn("rx", "Rotate X°", -180, 180)}{tn("rot", "Rotate Z°", -360, 360)}
+      {tn("ry", "Facing°", -180, 180)}{tn("rx", "Rotate X°", -180, 180)}{tn("rot", "Rotate Z°", -360, 360)}
       <h5>Look</h5>
       {tn("scale", "Scale", 0.02, 4, 0.01)}
       {tn("opacity", "Opacity", 0, 1, 0.01)}
