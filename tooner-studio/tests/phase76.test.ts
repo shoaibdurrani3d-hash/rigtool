@@ -112,3 +112,39 @@ describe("blinks never rewrite the lid animation", () => {
     expect(lid(1 + 3 / fps)).toBeGreaterThan(lid(0.9) + 3);
   });
 });
+
+// ---- 7.7: the 35-expression set and the eyes' detail lines
+import { EXPRESSION_NAMES, addExpressionSet } from "../src/facekit/expressions";
+import { importKit } from "../src/facekit/import";
+import { KIT_TEMPLATE } from "../src/facekit/kitTemplate";
+import { fastClone } from "../src/engine/clone";
+describe("expression set", () => {
+  it("a new face has all 35 on eyes, brows and mouth; drawn poses are kept", () => {
+    const K = kit(), e = eyeOf(K), drawn = importKit(KIT_TEMPLATE).parts.find((p) => p.id === e.id)!;
+    for (const kind of ["eye", "brow", "mouth"]) for (const p of K.parts.filter((q) => q.kind === kind)) for (const n of EXPRESSION_NAMES) expect(p.poses, p.name + " " + n).toContain(n);
+    const ball = e.layers.find((l) => l.role === "ball")!;
+    expect(ball.poses.angry).toEqual(drawn.layers.find((l) => l.role === "ball")!.poses.angry);
+    expect(expressionNames(K).length).toBeGreaterThanOrEqual(36);
+  });
+  it("each expression slider changes the face; the set can be added to an older face", () => {
+    const rest = JSON.stringify(kitFrame(kit(), 0, fps).parts.map((p) => p.draws.map((d) => flatB(d.shape))));
+    for (const n of EXPRESSION_NAMES.filter((x) => x !== "calm")) { const K = kit(); K.tracks["fk.x." + n] = [{ t: 0, v: 1 }]; expect(JSON.stringify(kitFrame(K, 0, fps).parts.map((p) => p.draws.map((d) => flatB(d.shape)))), n).not.toBe(rest); }
+    const old = { ...kit(), parts: importKit(KIT_TEMPLATE).parts } as FaceKitLayer;
+    expect(addExpressionSet(old)).toBeGreaterThan(100);
+    expect(addExpressionSet(old)).toBe(0);
+  });
+  it("detail lines hide at rest, show in the poses that use them or with their own value", () => {
+    const K = kit(), e = eyeOf(K);
+    const roles = (L: FaceKitLayer) => kitFrame(L, 0, fps).parts.find((q) => q.part.id === e.id)!.draws.map((d) => d.layer.role);
+    expect(roles(K)).not.toContain("lineBottom");
+    K.tracks["fk.x.tired"] = [{ t: 0, v: 1 }];
+    expect(roles(K)).toContain("lineBottom");
+    const M = kit(); M.tracks["fk." + e.id + ".lineTop"] = [{ t: 0, v: 1 }];
+    expect(roles(M)).toContain("lineTop");
+  });
+  it("copies share the pose shapes (cheap edits with many expressions)", () => {
+    const K = kit(), c = fastClone(K);
+    expect(c.parts[1].layers[0].poses).toBe(K.parts[1].layers[0].poses);
+    expect(c.parts[1].layers[0]).not.toBe(K.parts[1].layers[0]);
+  });
+});

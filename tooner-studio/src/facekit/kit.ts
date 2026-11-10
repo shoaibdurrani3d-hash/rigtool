@@ -141,12 +141,21 @@ export const mInv = (m: M): M => { const det = m[0] * m[3] - m[1] * m[2] || 1e-9
 export const mApply = (m: M, p: P): P => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
 export interface FKFrame { parts: { part: FKPart; draws: FKDraw[]; marks: { shape: Bez; style: FKStyle }[]; anchors: Record<string, Bez> }[]; clip?: Bez }   // clip: the head, while it turns (features wrap round it)
 // lids reach well past the eye (hidden by the clip) so rotating / closing never opens a gap
-function pad(b: Bez, up: boolean, h: number, box?: ReturnType<typeof bbox>): Bez {
-  const B = box || bbox([b]), edge = up ? B.y1 : B.y0, span = Math.max(1, B.h);
-  return mapB(b, ([x, y]) => {
-    const w = up ? (edge - y) / span : (y - edge) / span;           // 0 at the working edge, 1 at the far side
-    const k = Math.max(0, Math.min(1, w * 1.6 - 0.25));
-    return [B.cx + (x - B.cx) * (1 + 0.45 * k), y + (up ? -1 : 1) * h * k];
+function pad(b: Bez, up: boolean, h: number, _box?: unknown): Bez {
+  // measured from the lid's own working edge (the line through its two corners), so a lid
+  // drawn or posed at a tilt is padded the same way as a level one
+  const A = [b.start, ...b.segs.map((s) => s[2])];
+  let Lc = A[0], Rc = A[0];
+  for (const p of A) { if (p[0] < Lc[0]) Lc = p; if (p[0] > Rc[0]) Rc = p; }
+  const len = Math.hypot(Rc[0] - Lc[0], Rc[1] - Lc[1]) || 1, d: P = [(Rc[0] - Lc[0]) / len, (Rc[1] - Lc[1]) / len];
+  const n: P = up ? [d[1], -d[0]] : [-d[1], d[0]];                    // away from the working edge
+  const hgt = (p: P) => (p[0] - Lc[0]) * n[0] + (p[1] - Lc[1]) * n[1];
+  const span = Math.max(1, ...A.map(hgt));
+  return mapB(b, (p) => {
+    const a = (p[0] - Lc[0]) * d[0] + (p[1] - Lc[1]) * d[1], g = hgt(p);
+    const k = Math.max(0, Math.min(1, (g / span) * 1.6 - 0.25));
+    const a2 = len / 2 + (a - len / 2) * (1 + 0.45 * k), g2 = g + h * k;
+    return [Lc[0] + d[0] * a2 + n[0] * g2, Lc[1] + d[1] * a2 + n[1] * g2];
   });
 }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -186,6 +195,11 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
       const P0 = poseShape(L, part, l, t, fps);
       if (!P0) continue;
       pose0[l.role] = P0.s; posName = poseNow(P0.ps);
+      // an eye's detail lines: hidden (a point) unless a pose shows them or their own value does
+      if (l.role === "lineTop" || l.role === "lineBottom") {
+        const w = tv(L, id + l.role, t), C = canonical(l, part), on = C._on, r0 = C[part.rest];
+        if (w && on && r0) { const a = flatB(r0), b = flatB(on); P0.s = addFlat(P0.s, b.map((v, i) => v - a[i]), w); pose0[l.role] = P0.s; }
+      }
       const off = pathOffset(l, P0.ps, t, 2 + P0.s.segs.length * 6);
       base[l.role] = off ? addFlat(P0.s, off) : P0.s;
     }
@@ -276,7 +290,8 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
     for (const l of part.layers) {
       const s0 = shapes[l.role];
       if (!s0 || !l.visible) continue;
-      if (lineLips && l.role !== "lip") continue;                       // a line mouth: just the lip line
+      if (lineLips && l.role !== "lip") continue;
+      if (l.role === "lineTop" || l.role === "lineBottom") { const lb = bbox([s0]); if (lb.w < 1 && lb.h < 1) continue; }   // not showing                       // a line mouth: just the lip line
       const k = id + l.id + ".";
       const B = pb(l.role)!, c: P = l.role === "lid" ? [B.cx, B.y1] : l.role === "lower" ? [B.cx, B.y0] : [B.cx, B.cy];
       const ls = tv(L, k + "scale", t, 1);

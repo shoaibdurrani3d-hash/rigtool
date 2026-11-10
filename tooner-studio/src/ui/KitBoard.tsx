@@ -101,7 +101,9 @@ export function KitBoard({ L }: { L: FaceKitLayer }) {
   const [ak, setAk] = useState(autoKey);
   const eyes = L.parts.filter((p) => p.kind === "eye"), mouth = L.parts.find((p) => p.kind === "mouth");
   const rest = eyes[0]?.rest;
-  const exprs = expressionNames(L).filter((n) => n !== rest);
+  // only the expressions in use (pick more from the icons in the Poses tab), so the board stays small
+  const allX = expressionNames(L).filter((n) => n !== rest), usedX = allX.filter((n) => L.tracks["fk.x." + n]?.length);
+  const exprs = usedX.length >= 3 ? usedX : [...usedX, ...allX.filter((n) => !usedX.includes(n))].slice(0, 3);
   const map = mouth ? mouthMap(L, mouth) : null;
   const mouths = map ? [...new Set(SHAPES.filter((sh) => sh !== "REST").map((sh) => map[sh]).filter((p) => p && p !== mouth!.rest))] : [];
   return (

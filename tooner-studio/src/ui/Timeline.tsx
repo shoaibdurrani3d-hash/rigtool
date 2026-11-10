@@ -21,7 +21,7 @@ const PROP_LABEL: Record<string, string> = { x: "Position X", y: "Position Y", z
 const PLACE_LABEL: Record<string, string> = { x: "Position X", z: "Depth Z", yaw: "Facing" };
 const CAM_LABEL: Record<string, string> = { tx: "Target X", ty: "Target Y", tz: "Target Z", dist: "Distance", yaw: "Orbit", pitch: "Tilt", roll: "Roll", fov: "Field of view", shake: "Shake", shakeSpeed: "Shake speed" };
 
-const KIT_PROP: Record<string, string> = { x: "X", y: "Y", rot: "Rotation", scale: "Scale", sx: "Scale X", sy: "Scale Y", op: "Opacity", close: "Upper lid close", "lid.rot": "Upper lid rotate", lower: "Lower lid raise", "lower.rot": "Lower lid rotate", smooth: "Straight ↔ curve", curve: "Curve", peak: "Peak" };
+const KIT_PROP: Record<string, string> = { x: "X", y: "Y", rot: "Rotation", scale: "Scale", sx: "Scale X", sy: "Scale Y", op: "Opacity", close: "Upper lid close", "lid.rot": "Upper lid rotate", lower: "Lower lid raise", "lower.rot": "Lower lid rotate", lineTop: "Line above", lineBottom: "Line below", smooth: "Straight ↔ curve", curve: "Curve", peak: "Peak" };
 const MARK: Record<string, string> = { markL: "Left mark", markR: "Right mark", markB: "Bottom mark" };
 function kitLabel(L: FaceKitLayer, track: string): string {
   const part = (id: string) => L.parts.find((q) => q.id === id);

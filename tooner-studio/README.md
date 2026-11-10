@@ -2,6 +2,15 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 7.7: the 35-expression set
+
+- **35 expressions on every face kit:** happy, sad, angry, confused, pleased, pain, scared, serious, silly, flirty, nervous, tired, shocked, irritated, WTF, rage, disgusted, confident, drunk, concerned, curious, pouty, sick, laughing, shame, incredulous, bored, snooty, cold, calm, crying, devious, pensive, excited and triumph.
+- **Built from the face's own shapes** (lid close and tilt, look, eye size, closed-eye arcs, brow raise, tilt and bend, and a mouth shape), so they also work on your own art. Poses you drew yourself are kept. Older projects get an **Add the missing expressions** button, and importing new art rebuilds the set.
+- **Expression icons.** The Poses tab shows a 100×100 icon per expression. Click one to get its slider (mixable, keyable, with the × multiplier) and **Add at playhead**. A yellow dot marks expressions in use. The on-screen board only lists the expressions in use.
+- **Detail lines.** Each eye has a line above and a line below. They're hidden at rest, appear in the expressions that use them (tired, sick, nervous, crying), and have their own keyable **Line above / Line below** values in the Eyes tab. They're normal layers, so shape, colour, width and transforms are editable.
+- **Tilted lids.** Lids posed at an angle are now padded along their own edge, so slanted lids (rage, irritated, devious) show correctly.
+- **Faster edits.** Pose shapes are shared between undo copies, so the larger pose set doesn't slow down dragging.
+
 ## Phase 7.6: fixes from your projects, Duik board, faster editing
 
 - **Points really stay put.** Your eye file showed the cause. A scaled eye was scaled around the middle of its outline, and that middle moved when you dragged a point, so the eye slid the other way. Every centre and hinge now comes from the pose, never from your edits.

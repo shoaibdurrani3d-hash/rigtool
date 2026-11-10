@@ -66,9 +66,12 @@ let P = await save("kit"), K = kitOf(P);
 ok(K && K.parts.some((p) => p.kind === "eye") && K.parts.some((p) => p.kind === "mouth") && K.parts.some((p) => p.kind === "nose"), "face kit added (" + (K && K.parts.map((p) => p.name).join(", ")) + ")");
 await page.waitForSelector(".facetabs");
 await tab("Poses");
-const EX = await page.locator(".grid-btns").first().locator("button").allTextContents();
-ok(EX.includes("angry") && EX.includes("sad") && EX.includes("bored"), "whole-face expressions: " + EX.join(", "));
-for (let i = 0; i < EX.length; i++) { await scrub(0.2 + i * 0.6); await page.locator(".grid-btns").first().locator("button", { hasText: new RegExp("^" + EX[i] + "$") }).click(); }
+// (7.7: expressions are icons; click one, then "Add at playhead")
+const ALLX = await page.locator(".xicon").evaluateAll((els) => els.map((e) => e.dataset.name));
+ok(ALLX.length >= 36, "expression icons: " + ALLX.length);
+const EX = ["neutral", "angry", "bored", "sad"];
+ok(EX.every((n) => ALLX.includes(n)), "whole-face expressions: " + EX.join(", "));
+for (let i = 0; i < EX.length; i++) { await scrub(0.2 + i * 0.6); await page.locator(`.xicon[data-name="${EX[i]}"]`).click(); await page.locator("button", { hasText: "Add at playhead" }).click(); }
 for (let i = 0; i < EX.length; i++) { await scrub(0.2 + i * 0.6 + 0.4); await crop("expr-" + EX[i]); }
 ok(await page.locator(".clip.expr").count() === EX.length, "each expression is a block on the timeline");
 await page.locator(".clip.expr").last().click(); await blur();

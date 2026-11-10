@@ -2,7 +2,9 @@
 // so they are shared (image / audio data URLs are not copied), and big read-only
 // number arrays (audio waveform peaks) are shared too. Much cheaper than
 // structuredClone on every drag move, and the undo history stays small.
-const SHARED_KEYS = new Set(["peaks"]);
+// face kit pose shapes ("poses") are never changed in place (a new object replaces them), so
+// they are shared too: copies stay cheap with many expressions and the matched-shape cache holds
+const SHARED_KEYS = new Set(["peaks", "poses"]);
 export function fastClone<T>(o: T): T {
   return cl(o) as T;
 }

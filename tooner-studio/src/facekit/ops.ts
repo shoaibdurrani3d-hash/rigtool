@@ -289,7 +289,7 @@ export function importParts(L: FaceKitLayer, parts: FKPart[], radius: number, o:
   // brows keep their place above eyes that moved
   if (o.browsFollow) for (const [k, d] of Object.entries(moved)) if (k.startsWith("eye")) {
     const brow = L.parts.find((p) => p.kind === "brow" && p.side === k.slice(3));
-    if (brow && !parts.some((p) => p.kind === "brow")) for (const l of brow.layers) for (const q of Object.keys(l.poses)) l.poses[q] = affB(l.poses[q], [1, 0, 0, 1, d[0], d[1]]);
+    if (brow && !parts.some((p) => p.kind === "brow")) for (const l of brow.layers) { const np: typeof l.poses = {}; for (const q of Object.keys(l.poses)) np[q] = affB(l.poses[q], [1, 0, 0, 1, d[0], d[1]]); l.poses = np; }
   }
   return notes;
 }

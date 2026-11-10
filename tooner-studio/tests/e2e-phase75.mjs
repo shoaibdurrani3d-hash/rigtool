@@ -161,7 +161,7 @@ let eL = K.parts.find((p) => p.id === eyeL.id);
 ok(eL.poses.includes("my squint") && K.poseKeys[eyeL.id]?.some((k) => k.v === "my squint"), "Save as pose: the edited eye is a pose of its own");
 await scrub(1);
 await tab("Poses");
-await page.locator(".grid-btns").first().locator("button", { hasText: /^angry$/ }).click();
+await page.locator('.xicon[data-name="angry"]').click(); await page.locator("button", { hasText: "Add at playhead" }).click();
 await scrub(1.6);
 await crop("angry-after-edit");
 P = await save("angry-after"); K = kitOf(P);
@@ -186,8 +186,9 @@ ok(n1 === n0 + 1, `Points slider adds one point (${n0} -> ${n1})`);
 
 // ---- expression sliders with the × multiplier
 await tab("Poses");
-await numSet("angry", 0.6);
-await numSet("sad", 0.4);
+const pickX = async (n) => { if (!(await page.locator(`.xicon.sel[data-name="${n}"]`).count())) await page.locator(`.xicon[data-name="${n}"]`).click(); };
+await pickX("sad"); await numSet("sad", 0.4);
+await pickX("angry"); await numSet("angry", 0.6);
 P = await save("sliders"); K = kitOf(P);
 ok(Math.abs(K.tracks["fk.x.angry"][0].v - 0.6) < 1e-6 && Math.abs(K.tracks["fk.x.sad"][0].v - 0.4) < 1e-6, "expression sliders (mix angry + sad)");
 const er = row("angry").first();
@@ -196,7 +197,7 @@ await er.locator("button.mult").click();
 const max1 = Number(await er.locator("input[type=range]").getAttribute("max"));
 ok(max1 === max0 * 2, `× multiplier on the expression sliders (${max0} -> ${max1})`);
 await crop("slider-mix");
-await numSet("angry", 0); await numSet("sad", 0);
+await numSet("angry", 0); await pickX("sad"); await numSet("sad", 0);
 
 // ---- brows linked by default
 await tab("Brows");
@@ -231,7 +232,7 @@ await page.locator("button", { hasText: "Import part SVG" }).click();
 await page.waitForTimeout(400);
 P = await save("dots"); K = kitOf(P);
 const de = K.parts.find((p) => p.id === eyeL.id);
-ok(de.layers.map((l) => l.role).join() === "cornea" && ["angry", "sad", "bored"].every((q) => de.poses.includes(q)) && K.parts.some((p) => p.kind === "mouth"), "eyes-only file: just the eyes change, poses borrowed");
+ok(de.layers.map((l) => l.role).filter((r) => !r.startsWith("line")).join() === "cornea" && ["angry", "sad", "bored"].every((q) => de.poses.includes(q)) && K.parts.some((p) => p.kind === "mouth"), "eyes-only file: just the eyes change, poses borrowed");
 await crop("dots");
 await tab("Blink");
 await page.locator("button", { hasText: "Blink at playhead" }).click();

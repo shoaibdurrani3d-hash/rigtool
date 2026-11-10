@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { ColorPick } from "./ColorPick";
 import type { Ease, FaceKitLayer, FKLayerDef, FKPart } from "../engine/types";
 import { mirrorMark } from "../facekit/ops";
+import { addExpressionSet, EXPRESSION_LABEL, EXPRESSION_NAMES } from "../facekit/expressions";
+import exprSheet from "../facekit/exprIcons.jpg";
 import { applyExpression, bakeExpr, blinkKeys, expressionNames, importParts, mirrorPart, removeExpr, saveFacePose, setPose, updatePose, type Anim } from "../facekit/ops";
 import { poseAt, poseNow } from "../facekit/kit";
 import { trackAt } from "../engine/tracks";
@@ -106,6 +108,10 @@ function Poses({ L, A }: { L: FaceKitLayer; A: Anim }) {
   const [both, setBoth] = useState(true);
   const fps = s.project.fps;
   const parts = (kind: FKPart["kind"]) => L.parts.filter((p) => p.kind === kind);
+  const [pick, setPick] = useState("");
+  const have = expressionNames(L), restName = L.parts.find((p) => p.kind === "eye")?.rest;
+  const names = [...have.filter((n) => !EXPRESSION_NAMES.includes(n)), ...EXPRESSION_NAMES.filter((n) => have.includes(n))];   // yours first, then the set in sheet order
+  const missing = EXPRESSION_NAMES.filter((n) => !have.includes(n)).length;
   const row = (label: string, list: FKPart[]) => {
     if (!list.length) return null;
     const sets = both ? [list] : list.map((p) => [p]);
@@ -118,11 +124,19 @@ function Poses({ L, A }: { L: FaceKitLayer; A: Anim }) {
   };
   return (
     <>
-      <h5>Whole face</h5>
-      <div className="grid-btns">{expressionNames(L).map((n) => <button key={n} onClick={() => s.updateLayer(L.id, (l) => { applyExpression(l as FaceKitLayer, n, s.time, A, s.project.fps); })} title="Eyes + brows + a matching mouth, as one block on the timeline">{n}</button>)}</div>
-      <h5>Expression sliders</h5>
-      {expressionNames(L).filter((n) => n !== (L.parts.find((p) => p.kind === "eye")?.rest)).map((n) => <TrackNum key={n} L={L as never} k={"fk.x." + n} label={n} min={0} max={1} step={0.01} />)}
-      <div className="hint">Each slider adds that expression on top of the keyed poses: mix several, use ×2 / ×5 / ×10 to push past 100%. ⏱ to animate.</div>
+      <h5>Expressions</h5>
+      {missing > 0 && <div className="presets"><button onClick={() => s.updateLayer(L.id, (l) => { addExpressionSet(l as FaceKitLayer); })} title="Builds the expression set from this face's own shapes (poses you drew are kept)">Add the {missing} missing expressions</button></div>}
+      <div className="xgrid">{names.map((n) => {
+        const i = EXPRESSION_NAMES.indexOf(n), v = L.tracks["fk.x." + n]?.length ? trackAt(L as never, "fk.x." + n, s.time) : 0;
+        return <button key={n} className={"xicon" + (pick === n ? " sel" : "") + (v ? " used" : "")} data-name={n} title={(EXPRESSION_LABEL[n] || n) + " · click for its slider"} onClick={() => setPick(pick === n ? "" : n)}
+          style={i >= 0 ? { backgroundImage: `url(${exprSheet})`, backgroundPosition: `-${(i % 5) * 100}px -${Math.floor(i / 5) * 100}px` } : undefined}>{i < 0 && <span>{n}</span>}<em>{EXPRESSION_LABEL[n] || n}</em></button>;
+      })}</div>
+      {pick && names.includes(pick) && <div className="part-editor">
+        <h5>{EXPRESSION_LABEL[pick] || pick}</h5>
+        {pick !== restName && <TrackNum L={L as never} k={"fk.x." + pick} label={pick} min={0} max={1} step={0.01} />}
+        <div className="presets"><button onClick={() => s.updateLayer(L.id, (l) => { applyExpression(l as FaceKitLayer, pick, s.time, A, s.project.fps); })} title="Eyes + brows + mouth take this expression at the playhead, as one block on the timeline (blend / hold / return above)">Add at playhead</button></div>
+        <div className="hint">The slider adds the expression on top of the keyed poses: mix several, use ×2 / ×5 / ×10 to push past 100%, ⏱ to animate.</div>
+      </div>}
       <Check label="Left and right together" value={both} onChange={setBoth} />
       {row("Eyes", parts("eye"))}{row("Brows", parts("brow"))}{row("Mouth", parts("mouth"))}{row("Nose", parts("nose"))}
       <h5>On this face ({(L.exprs || []).length})</h5>
@@ -254,6 +268,10 @@ function Eyes({ L }: { L: FaceKitLayer }) {
           <TrackNum L={L as never} k={"fk." + e.id + ".lower"} label="Lower lid raise" min={0} max={1} step={0.01} />
           <TrackNum L={L as never} k={"fk." + e.id + ".lower.rot"} label="Lower lid rotate°" min={-45} max={45} step={0.5} />
         </div>))}
+      <h5>Detail lines (above / below the eye)</h5>
+      <LinkNum L={L} keys={eyes.map((e) => "fk." + e.id + ".lineTop")} label="Line above" min={0} max={1} />
+      <LinkNum L={L} keys={eyes.map((e) => "fk." + e.id + ".lineBottom")} label="Line below" min={0} max={1} />
+      <div className="hint">Small strokes that add detail (tired, sick, nervous…). Expressions show them on their own; these values show them any time (keyable). Edit their shape, colour and width in Layers.</div>
       <h5>Blink</h5>
       <div className="prop"><span className="lbl">What blinks</span>
         <select value={eyes[0]?.blink || "auto"} onChange={(e) => s.updateLayer(L.id, (x) => { for (const p of (x as FaceKitLayer).parts) if (p.kind === "eye") p.blink = e.target.value as FKPart["blink"]; })}>
@@ -403,7 +421,7 @@ function Art({ L }: { L: FaceKitLayer }) {
       const kinds = [...new Set(imp.parts.filter((p) => p.kind !== "head").map((p) => p.kind))];
       const use = kind === "all" ? imp.parts : imp.parts.filter((p) => p.kind !== "head");
       let n: string[] = [];
-      s.updateLayer(L.id, (x) => { n = importParts(x as FaceKitLayer, use, imp.radius, { fit: kind === "part" ? fit : fit && kinds.length < 3, borrow, browsFollow: follow, head: kind === "all" }); });
+      s.updateLayer(L.id, (x) => { n = importParts(x as FaceKitLayer, use, imp.radius, { fit: kind === "part" ? fit : fit && kinds.length < 3, borrow, browsFollow: follow, head: kind === "all" }); addExpressionSet(x as FaceKitLayer); });
       setNotes([...imp.warnings, ...n, (kind === "all" ? "Art replaced: " : "Updated: ") + use.filter((p) => p.kind !== "head" || kind === "all").map((p) => p.name + " (" + p.poses.length + " poses)").join(", ")]);
     } catch (e) { alert("Could not read this SVG: " + (e as Error).message); }
   }
