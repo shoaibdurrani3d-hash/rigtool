@@ -78,3 +78,71 @@ describe("word timing on recorded speech", () => {
     R.lines.forEach((L, i) => { const tl = T.truth.filter((w: { line: number }) => w.line === i); expect(Math.abs(L.t0 - tl[0].t0)).toBeLessThan(0.05); });
   });
 });
+
+import { parseScript, dialogue } from "../src/story/script";
+import { findAction, lipCues } from "../src/story/build";
+import { applyShots, newShot, shotState } from "../src/engine/shots";
+import { transitionAt } from "../src/engine/transitions";
+import { cueWords } from "../src/engine/captions";
+import { newProject, newCharacter } from "../src/engine/project";
+import { cameraStateAt } from "../src/engine/camera";
+
+const SCRIPT = `TITLE: Test
+SIZE: vertical
+CAST: Bob = man (kit) | Ann = woman (legacy)
+CAPTIONS: bold
+# a note
+SHOT wide | dolly-in
+Bob (happy) [wave]: Hello there!
+SHOT close-up on Ann | 3s | in: dissolve 0.5 | angle: low
+Ann (sad): Oh no.
+[Bob: walk]
+(Ann: angry)
+PAUSE 1.5
+SHOT two-shot on Bob and Ann | orbit left | in: whip
+Bob: Bye.
+Zed: Who am I?
+SHOT sideways
+`;
+describe("story script", () => {
+  it("reads the header, shots and lines", () => {
+    const d = parseScript(SCRIPT);
+    expect(d.title).toBe("Test"); expect(d.size).toEqual([1080, 1920]); expect(d.captions).toBe("bold");
+    expect(d.cast.slice(0, 2)).toEqual([{ name: "Bob", type: "man", face: "kit" }, { name: "Ann", type: "woman", face: "legacy" }]);
+    expect(d.shots.length).toBe(4);
+    expect(d.shots[0]).toMatchObject({ framing: "wide", move: "dolly-in" });
+    expect(d.shots[1]).toMatchObject({ framing: "close", on: ["Ann"], dur: 3, angle: "low", trans: { kind: "dissolve", dur: 0.5 } });
+    expect(d.shots[2]).toMatchObject({ framing: "two", on: ["Bob", "Ann"], move: "orbit-left", trans: { kind: "whip", dur: 0.4 } });
+    expect(d.shots[0].items[0]).toMatchObject({ kind: "line", who: "Bob", emotion: "happy", action: "wave", text: "Hello there!" });
+    expect(d.shots[1].items.map((i) => i.kind)).toEqual(["line", "action", "action", "pause"]);
+    expect(dialogue(d).length).toBe(4);
+    expect(d.errors.map((e) => e.msg).join("|")).toMatch(/Zed.*not in the CAST/);
+    expect(d.errors.map((e) => e.msg).join("|")).toMatch(/Unknown framing "sideways"/);
+    expect(d.cast.some((c) => c.name === "Zed")).toBe(true);           // added so the line still plays
+  });
+  it("actions and mouth shapes", () => {
+    expect(findAction("wave")).toEqual({ kind: "anim", ref: "wave" });
+    expect(findAction("scratch head")?.ref).toBe("scratch");
+    expect(findAction("salute")?.kind).toBeTruthy();
+    expect(findAction("zzzz")).toBeNull();
+    const c = lipCues([{ w: "Bob", line: 0, t0: 1, t1: 1.3 }, { w: "ok", line: 0, t0: 2, t1: 2.2 }]);
+    expect(c[0]).toEqual({ t: 1, shape: "MBP" });
+    expect(c.some((q) => q.shape === "REST" && Math.abs(q.t - 1.3) < 1e-6)).toBe(true);
+  });
+});
+describe("shots, transitions, captions", () => {
+  it("framings get closer, moves move, cuts hold", () => {
+    const p = newProject(); const a = newCharacter(p, "man"); p.layers.push(a); const b = newCharacter(p, "woman"); p.layers.push(b);
+    const wide = newShot(p, 0, 2, { framing: "wide" }), close = newShot(p, 2, 4, { framing: "close", targets: [b.id], move: "dolly-in", in: { kind: "dissolve", dur: 0.4 } });
+    expect(shotState(p, close, 0).dist).toBeLessThan(shotState(p, wide, 0).dist * 0.4);
+    expect(shotState(p, close, 1).dist).toBeLessThan(shotState(p, close, 0).dist);
+    expect(Math.abs(shotState(p, close, 0).tx - b.x[0].v)).toBeLessThan(1);
+    p.shots = [wide, close]; applyShots(p);
+    expect(cameraStateAt(p.camera, 1.99).dist).toBeCloseTo(shotState(p, wide, 1).dist, 0);
+    expect(cameraStateAt(p.camera, 2.0).dist).toBeCloseTo(shotState(p, close, 0).dist, 0);       // a cut: no blend between shots
+    expect(transitionAt(p.shots, 1.7)).toBeNull();
+    const tr = transitionAt(p.shots, 2.1)!;
+    expect(tr.kind).toBe("dissolve"); expect(tr.T).toBe(2); expect(tr.u).toBeCloseTo(0.75);
+    expect(cueWords({ id: "c", t0: 0, t1: 2, text: "one two" }).map((w) => w.t0)).toEqual([0, 1]);
+  });
+});

@@ -24,7 +24,8 @@ function targetsOf(p: Project, s: Shot): Animated[] {
 // the camera for a shot at u (0 = start … 1 = end)
 export function shotState(p: Project, s: Shot, u: number): CameraState {
   const fov = p.camera.base.fov || 40, t = s.t0 + (s.t1 - s.t0) * u, a = s.amount ?? 1;
-  const T = targetsOf(p, s).map((l) => subject(p, l, t));
+  let T = targetsOf(p, s).map((l) => subject(p, l, t));
+  if ((s.framing === "close" || s.framing === "xclose") && T.length > 1) T = T.slice(0, 1);    // a close-up of a group: the first one named
   const base: CameraState = { ...p.camera.base, shake: 0, shakeSpeed: 1, roll: 0, pitch: 0, yaw: s.side || 0, fov };
   if (!T.length) return { ...base, tx: p.width / 2, ty: p.height / 2, tz: 0, dist: focalFor(fov, p.height) };
   const Hm = Math.max(...T.map((q) => q.H));

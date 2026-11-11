@@ -2,6 +2,65 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 9: story pipeline (script → scene → video)
+
+**📜 Story** (toolbar): write or paste a script, pick your voice audio and a background, then
+click **Build scene**. You get:
+- the cast with faces (face kit or legacy face)
+- idle and action clips
+- expressions
+- lip sync timed to the words
+- captions
+- shots with camera moves and transitions
+
+The project stays fully editable.
+
+```
+TITLE: The Lost Ticket          SIZE: 1920x1080 (or vertical)     FPS: 30
+CAST: Bob = man (kit) | Ann = woman (legacy)      (types: man, woman, oldman, child; faces: kit, legacy, none)
+CAPTIONS: karaoke               (karaoke, bold, pop, subtitle, off)
+
+SHOT wide | dolly-in
+Bob (happy) [wave]: Hello there! How are you doing today?
+SHOT close-up on Ann | in: dissolve 0.5 | angle: low
+Ann (surprised): Oh, hi Bob. I lost my ticket, again.
+[Bob: walk]   (Ann: sad)   PAUSE 1.5
+```
+- Lines are written `Name (emotion) [action]: words`. Emotions use the 35-expression names
+  (happy, sad, shocked, angry, crying…) plus common words such as surprised, worried or neutral.
+  Actions are matched to the 164 animations and the poses by name (wave, walk, scratch head,
+  crying, jump…).
+- `SHOT <framing> [on names] | 3s | <move> | in: <transition> 0.4 | angle: low/high/dutch | side: 30`
+  - Framings: establishing, wide, full, medium, close-up, extreme close-up, two-shot, over the shoulder.
+  - Moves: static, dolly in/out, pan left/right, orbit left/right, crane up/down, punch in, shake, handheld.
+  - Transitions: cut, dissolve, fade through black, wipe, whip pan, zoom.
+
+**Word times, worked out on your computer** (no AI model, nothing online): the audio is split
+into speech and pauses, and the script's known words are matched to them. Sentence and line
+breaks go to real pauses, and words share the speech by their syllables. On the test voice, half
+the words land within 0.05 s and all of them within 0.2 s. With no audio, lines are timed from
+the text at a speaking pace. "Import word times…" takes timings from any other tool ("start end
+word" lines, SRT/VTT, or JSON). Word times can be fixed per word in the caption settings.
+
+**Shots** (🎬 row in the timeline): click a shot to change its framing, which characters it is
+on, the move, angle, side, transition and timing. Shots write the camera keys (a hold at every
+cut), so the viewport, picking and export all see the same camera. Transitions mix the two
+shots around the cut. "+ Shot at playhead" (project panel, nothing selected) splits a shot or
+adds one.
+
+**Captions** (💬 layer): Subtitles, Karaoke (the word being said lights up and pops), One big
+word, or Bold shorts. Settings: size, height, words at once, colours, outline, box, capitals,
+speaker name and font. Lines and their words are editable.
+
+**Tooner Render** (command line, no editor window):
+```
+tooner-render --script story.txt --audio voice.wav --out video.mp4 [--save scene.tooner] [--scale 0.5]
+tooner-render --render scene.tooner --out video.mp4 [--from 2 --to 8] [--format mp4|webm|prores|gif|png]
+tooner-render --render scene.tooner --still 3.5 --out frame.png
+```
+`tooner-render.cmd` sits next to `Tooner Studio.exe`. You can also call the exe directly with the
+same options. Progress and errors go to `%TEMP%\tooner-render.log`.
+
 ## Phase 8.1: faces with the camera, lip sync ball, shapes as face parts, gizmos
 
 **Faces and the camera**
