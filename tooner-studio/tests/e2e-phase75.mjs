@@ -264,7 +264,7 @@ await page.locator(".timeline").screenshot({ path: path.join(out, "timeline.png"
 // ---- the character ring: drag it to move the character (no leg keys)
 await page.locator("button", { hasText: /^New$/ }).click();
 await page.waitForTimeout(150);
-await page.locator(".toolbar select:not(.facesel)").first().selectOption("man");
+await page.locator(".toolbar select:not(.facesel):not(.lightsel)").first().selectOption("man");
 await page.waitForTimeout(200);
 const ch = await page.evaluate(() => window.__toonerHits.find((h) => h.kind === "character"));
 const s2 = await S();

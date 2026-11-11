@@ -51,7 +51,7 @@ await page.locator("button", { hasText: /^New$/ }).click();
 await page.waitForTimeout(150);
 
 // ---- 3D posing on a premade character: sit, open the legs, view from 50°
-await page.locator(".toolbar select:not(.facesel)").selectOption("man");
+await page.locator(".toolbar select:not(.facesel):not(.lightsel)").selectOption("man");
 await page.locator(".tabs button", { hasText: "Poses" }).click();
 await page.fill(".library .search", "cross-legged");
 await page.waitForTimeout(100);

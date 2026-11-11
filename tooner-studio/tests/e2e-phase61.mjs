@@ -99,7 +99,7 @@ ok(F.extras.some((x) => x.kind === "mark") && F.tracks.turn.some((k) => k.v === 
 await page.locator(".tl-track", { hasText: F.name }).first().locator("input[type=checkbox]").uncheck();
 
 // ---- 3. object on a bone, kept in place, then offset in Z and handed off
-await page.locator(".toolbar select:not(.facesel)").selectOption("man");
+await page.locator(".toolbar select:not(.facesel):not(.lightsel)").selectOption("man");
 await page.waitForTimeout(150);
 await page.locator(".tabs button", { hasText: "Poses" }).click();
 await page.fill(".library .search", "salute");

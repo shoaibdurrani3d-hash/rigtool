@@ -122,7 +122,7 @@ export default function Viewport() {
       // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
       if (!st.selPart && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && (e.key === "g" || e.key === "r")) {
         const C = st.project.layers.find((l) => l.id === st.selection);
-        if (C && (C.kind === "character" || C.kind === "rig")) { st.setGizmoMode(e.key === "g" ? "move" : "rotate"); return; }
+        if (C && (C.kind === "character" || C.kind === "rig")) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : "rotate"); force((n) => n + 1); return; }
       }
       if (!st.selPart || st.tool !== "select" || st.rigEdit || e.ctrlKey || e.metaKey) return;
       const L = st.project.layers.find((l) => l.id === st.selection) as Animated | undefined;

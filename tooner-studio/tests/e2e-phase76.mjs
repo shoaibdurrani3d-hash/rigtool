@@ -163,7 +163,7 @@ ok(!K.blinks?.length && K.tracks["fk." + eL.id + ".close"].length > 3, "Bake tur
 // ---- one undo per slider drag
 await tab("Face");
 const sz = page.locator(".inspector .prop").filter({ has: page.locator("span.lbl", { hasText: /^Size$/ }) }).nth(1).locator("input[type=range]");
-const sb = await sz.boundingBox();
+await sz.scrollIntoViewIfNeeded(); const sb = await sz.boundingBox();
 await page.mouse.move(sb.x + sb.width * 0.3, sb.y + sb.height / 2); await page.mouse.down();
 for (let i = 1; i <= 8; i++) await page.mouse.move(sb.x + sb.width * (0.3 + i * 0.06), sb.y + sb.height / 2);
 await page.mouse.up();

@@ -10,7 +10,7 @@ const TOOLS: { id: Tool; icon: string; name: string; key: string }[] = [
   { id: "star", icon: "☆", name: "Star", key: "S" },
   { id: "line", icon: "╱", name: "Line", key: "\\" },
   { id: "width", icon: "⟗", name: "Width tool", key: "Shift+W" },
-  { id: "gradient", icon: "◐", name: "Gradient tool: drag on a fill (shape, rig part in Edit, or a character's head / body) · Alt = radial", key: "G" }
+  { id: "gradient", icon: "◐", name: "Gradient tool: drag on a fill (shape, rig part in Edit, or a character's head / body) · Alt = radial · G (with a character selected, G shows the move gizmo)", key: "G" }
 ];
 export const TOOL_KEYS: Record<string, Tool> = { v: "select", a: "direct", p: "pen", m: "rect", l: "ellipse", y: "polygon", s: "star", "\\": "line", g: "gradient" };
 

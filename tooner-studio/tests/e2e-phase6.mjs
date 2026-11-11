@@ -129,7 +129,7 @@ P = await save("clip");
 ok((P.faceClips || []).length === 1 && P.faceClips[0].feat.mouth.length > 3, "face clip saved");
 
 // ---- face on a premade character's head
-await page.locator(".toolbar select:not(.facesel)").selectOption("man");
+await page.locator(".toolbar select:not(.facesel):not(.lightsel)").selectOption("man");
 await page.waitForTimeout(150);
 await page.evaluate(() => document.activeElement && document.activeElement.blur());
 await page.locator(".toolbar select.facesel").selectOption("legacy");

@@ -68,7 +68,7 @@ const ib1 = (await page.locator(".inspector").boundingBox()).width;
 ok(ib1 > ib0 + 100, `inspector resized by dragging its edge (${Math.round(ib0)} -> ${Math.round(ib1)}px)`);
 
 // character + standing then push-up with a long blend (smart transition)
-await page.locator(".toolbar select:not(.facesel)").selectOption("man");
+await page.locator(".toolbar select:not(.facesel):not(.lightsel)").selectOption("man");
 await page.waitForTimeout(100);
 await page.locator(".tabs button", { hasText: "Poses" }).click();
 await page.fill(".library .search", "relaxed");
@@ -188,7 +188,7 @@ ok(C.keyMode === true && C.clips.length === 0 && C.tracks.a0.length >= 3 && C.tr
 // gradient tool on the head (deselect the part first: with a part selected, G = grab)
 await page.evaluate(() => document.activeElement && document.activeElement.blur());
 await page.keyboard.press("Escape");
-await page.keyboard.press("g");
+await page.evaluate(() => window.__tooner.getState().setTool("gradient"));     // (with a character selected, G now shows the move gizmo)
 J = await joints();
 await page.mouse.move(...M(J.headC.x - 20, J.headC.y - 30)); await page.mouse.down(); await page.mouse.move(...M(J.headC.x + 20, J.headC.y + 30), { steps: 6 }); await page.mouse.up();
 P = await save("head-grad");

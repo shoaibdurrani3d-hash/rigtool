@@ -2,6 +2,63 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 8.1: faces with the camera, lip sync ball, shapes as face parts, gizmos
+
+**Faces and the camera**
+- A face on a character (legacy face, face kit, face rig) is drawn with that character's head.
+  An arm or hand in front of the face now covers it properly, from any camera angle.
+- Legacy faces and face kits turn all the way round with the character and the camera. The
+  features slide to the side, then fade out on the back of the head. "Turn with the character
+  and camera" can be switched off for faces you turn by hand. The turn slider goes to ±180°.
+  If an older project has hand-keyed turns to follow the camera, delete those keys or switch the
+  option off.
+- The legacy face's skin colour (solid or gradient) now paints the character's own head when
+  the face uses it.
+
+**Lip sync and face boards**
+- A lip sync ball pad (8 mouths round a square, Rest in the middle) on both the legacy face and
+  the face kit boards. Drag the ball and the nearest mouth is keyed at the playhead. The ball
+  shows the current mouth.
+- The legacy face gets an on-screen board: Head (turn, tilt) and Eyes joysticks plus the ball.
+- The legacy face Lip sync tab has the 8-mouth text lip sync with the same timing controls as
+  the face kit (speed, blend, pauses, fit to audio, frames per mouth). The result is one
+  removable "Lip sync" block.
+
+**Shapes and paths as face parts** (shape settings → Use as a face part)
+- Pick the face and the part: both eyes, both eyebrows, one side, the mouth, or the nose (face
+  kit). The shape is mirrored for the right side.
+- It works as that part. It follows size, spacing, turn, blinks and expressions because it
+  is fitted to the part's outline. Size slider. Delete the shape, or choose "Nothing", to bring
+  the original back.
+- Swap over time (keyed): "Shape on at playhead" / "Original at playhead" keys with Cut, Fade,
+  Pop, Spin, Squash or Flip effects and a change time.
+- "Turn into an object" makes any drawn shape an object you can attach to body or face parts.
+
+**Effects and objects on face parts**: the Bone list of an object now includes left eye, right
+eye, both eyes, brows, mouth, nose and face centre. "Both eyes" makes a mirrored copy for the
+right eye. New particle presets: Tears and Tear stream.
+
+**Paths: corner radius** (Illustrator-style live corners): select points with the Direct Select
+tool (A) and drag the round widget inside a corner, or use "Corner radius" in the shape settings
+(the selected points, or all corners).
+
+**Gizmos and camera**
+- G shows the move arrows (X / Y for a body part, X / Z depth for the whole character), and
+  R shows the rotate rings. Upper arms and legs now have all three rings (bend, open, twist).
+- Alt + drag orbits the camera anywhere, like Blender (Shift + Alt pans). Moving a character in
+  depth is now Ctrl + drag.
+- Motion chain (⛓ Chain in the timeline bar): a chain along the path the hands, feet and head
+  (or the selected part) travel around the playhead. Past is blue, future is orange, arrows show
+  the direction, and a curved arrow shows which way the selected part turns.
+
+**Face layer 3D form** (face kit → Face tab): Round (sphere) or Flat plate with an Extrude
+(thickness) that turns edge-on and shows its side. Corner smoothness goes from circle to rounded
+square. Face rotation and squash / stretch X / Y are keyable.
+
+**Facing**: "Keep facing (match the pose before)" in the library makes a new pose or animation
+face the way the previous one does (front / side and left / right). Each clip also has a Facing
+setting: Its own, Front, Three-quarter or Side.
+
 ## Phase 8: library, VFX, particles and lighting
 
 **Objects library** (left panel → Objects tab, kept on this computer)

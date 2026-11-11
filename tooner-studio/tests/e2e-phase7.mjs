@@ -209,7 +209,7 @@ await scrub(0.2 + 1 * 0.6 + 0.4); await crop("replaced");
 // ---- faces under their character in the timeline
 await page.locator("button", { hasText: /^New$/ }).click();
 await page.waitForTimeout(150);
-const csel = page.locator(".toolbar select:not(.facesel)").first();
+const csel = page.locator(".toolbar select:not(.facesel):not(.lightsel)").first();
 await csel.selectOption("man"); await page.waitForTimeout(150);
 await csel.selectOption("woman"); await page.waitForTimeout(150);
 const names = async () => page.locator(".tl-track:not(.sub) .lname").allTextContents();

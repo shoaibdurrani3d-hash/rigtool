@@ -16,7 +16,7 @@ await page.waitForSelector(".viewport canvas");
 const startup = Date.now() - t0;
 await page.locator("button", { hasText: /^New$/ }).click();
 for (let i = 0; i < (process.env.EMPTY ? 0 : 5); i++) {
-  await page.locator(".toolbar select:not(.facesel)").selectOption(i % 2 ? "woman" : "man");
+  await page.locator(".toolbar select:not(.facesel):not(.lightsel)").selectOption(i % 2 ? "woman" : "man");
   await page.waitForTimeout(60);
   await page.locator(".library .item").nth(i).click();
   await page.waitForTimeout(60);
