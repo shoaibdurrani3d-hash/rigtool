@@ -8,7 +8,8 @@ import { BONES, JOINT_LABEL } from "../rig/bones";
 import { PART, partSeg, pickPart } from "../engine/parts";
 import { setTrack, trackAt } from "../engine/tracks";
 import { aimPart, constrain, moveHips, poseCtx, reachLimb, toPose2D } from "../engine/posing";
-import { partGizmo, ringHit, trackGain, type Gizmo } from "../engine/gizmo";
+import { partGizmo, ringHit, trackGain, worldSkeleton, type Gizmo } from "../engine/gizmo";
+import { chainPaths, drawChain, drawTurnArrow } from "../engine/motionChain";
 import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
@@ -67,6 +68,8 @@ export default function Viewport() {
   const kitHandles = useRef<{ kind: string; axis: string; p: [number, number] }[]>([]);
   const kitScope = useStore((s) => s.kitScope), kitMulti = useStore((s) => s.kitMulti);
   const onion = useStore((s) => s.onion);
+  const gizmoMode = useStore((s) => s.gizmoMode), motionChain = useStore((s) => s.motionChain);
+  const moveGiz = useRef<{ x: number; y: number; kind: "part" | "char"; part?: string } | null>(null);
   const playing = useStore((s) => s.playing);
   const ghosts = useRef(new Map<string, HTMLCanvasElement>());
   const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -116,6 +119,11 @@ export default function Viewport() {
         if (kmodal && (d!.mode === "modalKitG" || d!.mode === "modalKitS") && (key === "x" || key === "y")) { e.preventDefault(); e.stopImmediatePropagation(); const K = d as Drag & { axis?: string }; K.axis = K.axis === key ? "" : key; return; }
         if (key === "g" || key === "r" || key === "s") { e.preventDefault(); e.stopImmediatePropagation(); if (kmodal) cancelModal(); startKitModal(key.toUpperCase() as "G" | "R" | "S"); return; }
       }
+      // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
+      if (!st.selPart && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && (e.key === "g" || e.key === "r")) {
+        const C = st.project.layers.find((l) => l.id === st.selection);
+        if (C && (C.kind === "character" || C.kind === "rig")) { st.setGizmoMode(e.key === "g" ? "move" : "rotate"); return; }
+      }
       if (!st.selPart || st.tool !== "select" || st.rigEdit || e.ctrlKey || e.metaKey) return;
       const L = st.project.layers.find((l) => l.id === st.selection) as Animated | undefined;
       if (!L || (L.kind !== "character" && L.kind !== "rig")) return;
@@ -124,13 +132,17 @@ export default function Viewport() {
       if (modal && (e.key === "Escape")) { e.preventDefault(); e.stopImmediatePropagation(); cancelModal(); return; }
       if (modal && e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); finish(); return; }
       const g = gizmo.current;
+      if (key === "r" && !modal) st.setGizmoMode("rotate");
+      if (key === "g" && !modal) st.setGizmoMode("move");
       if (key === "r" || (modal && "xyz".includes(key) && key.length === 1)) {
-        if (!g || !g.rings.length) return;
+        const g2 = g && g.rings.length ? g : partGizmo(L, st.project, st.time, makeProjector(cameraStateAt(st.project.camera, st.time), st.project.width, st.project.height), st.selPart);
+        if (g2) gizmo.current = g2;
+        if (!g2 || !g2.rings.length) return;
         e.preventDefault(); e.stopImmediatePropagation();
         const want = key === "r" ? "X" : key.toUpperCase();
-        const ring = g.rings.find((r) => r.key === want) || g.rings[0];
+        const ring = g2.rings.find((r) => r.key === want) || g2.rings[0];
         if (modal) cancelModal();
-        startRing(L, g, ring.track, "modalR", mouse.current);
+        startRing(L, g2, ring.track, "modalR", mouse.current);
         return;
       }
       if (key === "g") {
@@ -250,16 +262,45 @@ export default function Viewport() {
     drawMarquee(ctx, marquee.current, sc);
     const selLayer = project.layers.find((l) => l.id === selection);
     if (selLayer && selLayer.kind === "rig" && selLayer.skeleton?.bones.length && !rigEdit) drawSkeleton(ctx, hits.current.find((h) => h.id === selection), selLayer.skeleton.bones, sc, selPart, [], false);
-    if (selPart && !selPart.startsWith("bone:") && selLayer && (selLayer.kind === "character" || selLayer.kind === "rig") && !rigEdit) {
-      drawPartHighlight(ctx, hits.current.find((h) => h.id === selection), selPart, selLayer.kind === "rig", (selLayer.pins || []), sc);
-      if (tool === "select") {
-        const g = partGizmo(selLayer, project, time, makeProjector(cameraStateAt(project.camera, time), project.width, project.height), selPart);
-        gizmo.current = g;
-        if (g) drawGizmo(ctx, g, sc, drag.current && (drag.current as Drag & { track?: string }).track || null);
+    moveGiz.current = null;
+    const isBody = !!selLayer && (selLayer.kind === "character" || selLayer.kind === "rig") && !rigEdit;
+    if (isBody && motionChain && !playing) {
+      // the motion chain: where the part (or hands, feet, head) goes over the frames around the playhead
+      const camP = makeProjector(cameraStateAt(project.camera, time), project.width, project.height), part = selPart && !selPart.startsWith("bone:") ? selPart : null;
+      drawChain(ctx, chainPaths(selLayer as Animated, project, time, camP, part), sc);
+      const def = part ? PART[part] : null;
+      if (def && def.seg[0] !== def.seg[1]) {
+        const [ja, jb] = selLayer!.kind === "rig" ? def.rseg : def.seg;
+        const ang = (tt: number) => { const w = worldSkeleton(selLayer as Animated, project, tt), a = w.j[ja] && camP.project(w.j[ja]), b = w.j[jb] && camP.project(w.j[jb]); return a && b ? { a, d: Math.atan2(b.y - a.y, b.x - a.x) } : null; };
+        const A0 = ang(time), A1 = ang(time + 2 / project.fps);
+        if (A0 && A1) drawTurnArrow(ctx, A0.a.x, A0.a.y, ((((A1.d - A0.d) * 180) / Math.PI + 540) % 360) - 180, 24 / sc, sc);
       }
-    } else gizmo.current = null;
+    }
+    if (selPart && !selPart.startsWith("bone:") && isBody) {
+      drawPartHighlight(ctx, hits.current.find((h) => h.id === selection), selPart, selLayer!.kind === "rig", (selLayer!.pins || []), sc);
+      if (tool === "select") {
+        if (gizmoMode === "move") {
+          // G: move arrows at the part's end (hand / foot reach, hips, or the end it aims)
+          gizmo.current = null;
+          const def = PART[selPart], h = hits.current.find((q) => q.id === selection);
+          const jn = def ? (def.ik ? (selLayer!.kind === "rig" ? def.rseg[0] : def.seg[0]) : (selLayer!.kind === "rig" ? def.rseg[1] : def.seg[1])) : "";
+          const J = h?.joints[jn];
+          if (J) { moveGiz.current = { x: J.x, y: J.y, kind: "part", part: selPart }; drawMoveGizmo(ctx, J.x, J.y, sc, "XY"); }
+        } else {
+          const g = partGizmo(selLayer as Animated, project, time, makeProjector(cameraStateAt(project.camera, time), project.width, project.height), selPart);
+          gizmo.current = g;
+          if (g) drawGizmo(ctx, g, sc, drag.current && (drag.current as Drag & { track?: string }).track || null);
+        }
+      }
+    } else {
+      gizmo.current = null;
+      if (isBody && !selPart && tool === "select" && gizmoMode === "move" && selLayer!.kind === "character") {
+        const G = hits.current.find((q) => q.id === selection)?.ground;
+        if (G) { moveGiz.current = { x: G.x, y: G.y, kind: "char" }; drawMoveGizmo(ctx, G.x, G.y, sc, "XZ"); }
+      }
+    }
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing, kitSelPart, grid3d, kitScope, kitMulti]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing, kitSelPart, grid3d, kitScope, kitMulti, gizmoMode, motionChain]);
 
   // face kit point editing: the selected point (layer role + flat index)
   const ptSel = useRef<{ role: string; at: number } | null>(null);
@@ -411,6 +452,21 @@ export default function Viewport() {
     if (e.button === 1 || e.button === 2) { drag.current = { mode: "pan", x: e.clientX, y: e.clientY, cx: view.current.panX, cy: view.current.panY }; return; }
     if (s.cameraMode) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     const tool = s.tool;
+    // Alt + drag orbits the camera (Shift + Alt pans), like Blender: no need to pick the camera
+    if (e.altKey && !s.kitEdit && !["direct", "pen", "width"].includes(tool)) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
+    // G mode arrows
+    if (tool === "select" && moveGiz.current) {
+      const G = moveGiz.current, ax = moveGizmoHit(G, G.kind === "char" ? "XZ" : "XY", p.x, p.y, sc());
+      if (ax && G.kind === "char") {
+        const C = P.layers.find((l) => l.id === s.selection) as CharacterLayer | undefined;
+        if (C) { begin({ mode: ax === "z" ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(C.x, t, 0), cy: evalKeys(C.z, t, 0), id: C.id }); return; }
+      }
+      if (ax && G.kind === "part" && G.part) {
+        begin({ mode: "gmove", x: e.clientX, y: e.clientY, cx: G.x, cy: G.y, id: s.selection! });
+        Object.assign(drag.current!, { part: G.part, axis: ax });
+        return;
+      }
+    }
 
     if (s.kitEdit) {
       const E = kitEntries(P, t, s.kitEdit);
@@ -638,7 +694,7 @@ export default function Viewport() {
       // the red ring under the feet moves the character, unless the click is right on a body part (a foot)
       if (selL.kind === "character" && h0?.ground && !direct) {
         const G = h0.ground, k = G.s * selL.scale, dx = (p.x - G.x) / (70 * k + 6 / sc()), dy = (p.y - (G.y + RING_DROP * k)) / (14 * k + 8 / sc());
-        if (dx * dx + dy * dy <= 1 && p.y > G.y + 4 * k) { begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(selL.x, t, 0), cy: evalKeys(selL.z, t, 0), id: selL.id }); return; }
+        if (dx * dx + dy * dy <= 1 && p.y > G.y + 4 * k) { begin({ mode: e.ctrlKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(selL.x, t, 0), cy: evalKeys(selL.z, t, 0), id: selL.id }); return; }
       }
       const ring = g && s.selPart && !(direct && direct !== s.selPart) ? ringHit(g, p.x, p.y, 7 / sc()) : null;
       if (g && ring) { startRing(selL, g, ring.track, "ring", p); return; }
@@ -657,7 +713,7 @@ export default function Viewport() {
     const layer = P.layers.find((l) => l.id === id);
     if (!layer) return;
     if (layer.kind === "character" || layer.kind === "rig") {
-      begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(layer.x, t, 0), cy: evalKeys(layer.z, t, 0), id: layer.id });
+      begin({ mode: e.ctrlKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(layer.x, t, 0), cy: evalKeys(layer.z, t, 0), id: layer.id });
     } else if (layer.kind === "prop") {
       const att = activeAttach(layer, t);
       const host = att && project.layers.find((l) => l.id === att.layer);
@@ -744,9 +800,10 @@ export default function Viewport() {
       useStore.getState().nudgeTracks(d.id, constrain(ctx, { [R.track]: R.acc / R.gain }), base);
       return;
     }
-    if (d.mode === "modalG" && d.id) {
+    if ((d.mode === "modalG" || d.mode === "gmove") && d.id) {
       const st = useStore.getState(), base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as Animated;
       const part = PART[(d as Drag & { part?: string }).part || ""], q = toComp(e);
+      if (d.mode === "gmove") { const ax = (d as Drag & { axis?: string }).axis; if (ax === "x") q.y = d.cy; else if (ax === "y") q.x = d.cx; }
       const cam = makeProjector(cameraStateAt(base.camera, st.time), base.width, base.height);
       const ctx = poseCtx(L, base, st.time), T = toPose2D(ctx, cam, base.width, base.height, q.x, q.y);
       if (!T || !part) return;
@@ -1025,7 +1082,7 @@ export default function Viewport() {
   }
 
   const HINTS: Record<string, string> = {
-    select: "Select (V): click to select · drag to move · click a part of the selected character to pose it (drag = rotate, hands/feet = IK, hips = position) · Esc = deselect part · Alt+drag = depth",
+    select: "Select (V): click to select · drag to move · click a part of the selected character to pose it (drag = rotate, hands/feet = IK, hips = position) · Esc = deselect part · Ctrl+drag = depth · Alt+drag = orbit the camera · G / R = move / rotate gizmo",
     direct: "Direct Select (A): drag points & handles · Shift+click multi · Alt+drag handle = break · double-click point = smooth/corner · double-click segment = add point · Delete = remove points",
     pen: "Pen (P): click = corner · drag = smooth · click first point to close · Enter/Esc = finish",
     rect: "Rectangle (M): drag · Shift = square", ellipse: "Ellipse (L): drag · Shift = circle", polygon: "Polygon (Y): drag from centre", star: "Star (S): drag from centre", line: "Line (\\): drag",
@@ -1045,7 +1102,7 @@ export default function Viewport() {
       {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
       <FaceOverlay />
       {(selKind === "facekit" || selKind === "face") && <Suspense fallback={null}><KitOverlay /></Suspense>}
-      <div className="vp-hint">{kitEdit ? "Points: click a point to show its handles · drag · Alt+drag a handle breaks it · Alt+click a handle = no curve that side · Alt+click a point = corner / smooth · Shift = show hidden points · every drag is a path key at the playhead · Esc = back" : kitSelPart ? (kitScope ? "Inside " + "the part: click a layer (eyeball, lid, shadow…) · G move · R rotate · S scale (then X / Y = one direction) · Ctrl+click adds · double-click a layer = edit its points · Esc = back" : "Face part: G move · R rotate · S scale (then X / Y = one direction) · drag to move · Ctrl+click adds parts · double-click = go inside · Esc = back") : cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: drag rings (red bend · green open/turn · blue twist) · R rotate · G grab · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
+      <div className="vp-hint">{kitEdit ? "Points: click a point to show its handles · drag · Alt+drag a handle breaks it · Alt+click a handle = no curve that side · Alt+click a point = corner / smooth · Shift = show hidden points · every drag is a path key at the playhead · Esc = back" : kitSelPart ? (kitScope ? "Inside " + "the part: click a layer (eyeball, lid, shadow…) · G move · R rotate · S scale (then X / Y = one direction) · Ctrl+click adds · double-click a layer = edit its points · Esc = back" : "Face part: G move · R rotate · S scale (then X / Y = one direction) · drag to move · Ctrl+click adds parts · double-click = go inside · Esc = back") : cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: R = rotate rings (red bend · green open/turn · blue twist) · G = move arrows · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK · Alt+drag = orbit" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );
 }
@@ -1232,6 +1289,31 @@ function applyGradient(q: Project, g: GradTarget, p0: [number, number], p1: [num
   }
 }
 
+// G mode: arrows to move along one axis (X red, Y green, Z blue = depth) + a square for free moves
+const ARROW = 52;
+function moveGizmoHit(G: { x: number; y: number }, axes: string, x: number, y: number, sc: number): "x" | "y" | "z" | "free" | null {
+  const L = ARROW / sc, tol = 7 / sc;
+  if (Math.abs(x - G.x) < tol && Math.abs(y - G.y) < tol) return "free";
+  if (Math.abs(y - G.y) < tol && x > G.x && x < G.x + L + tol) return "x";
+  if (Math.abs(x - G.x) < tol && y < G.y && y > G.y - L - tol) return axes.includes("Z") ? "z" : "y";
+  return null;
+}
+function drawMoveGizmo(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number, axes: "XY" | "XZ") {
+  const L = ARROW / sc, h = 9 / sc;
+  ctx.save(); ctx.lineWidth = 3 / sc; ctx.lineCap = "round";
+  const arrow = (dx: number, dy: number, c: string, lab: string) => {
+    ctx.strokeStyle = c; ctx.fillStyle = c;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx * L, y + dy * L); ctx.stroke();
+    const ex = x + dx * (L + h), ey = y + dy * (L + h);
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(x + dx * L - dy * h * 0.6, y + dy * L + dx * h * 0.6); ctx.lineTo(x + dx * L + dy * h * 0.6, y + dy * L - dx * h * 0.6); ctx.closePath(); ctx.fill();
+    ctx.font = `bold ${11 / sc}px Segoe UI, sans-serif`; ctx.fillText(lab, ex + 4 / sc, ey - 2 / sc);
+  };
+  arrow(1, 0, "#ff4d5e", "X");
+  arrow(0, -1, axes === "XZ" ? "#4d8dff" : "#5ed15e", axes === "XZ" ? "Z" : "Y");
+  ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5 / sc;
+  ctx.fillRect(x - 5 / sc, y - 5 / sc, 10 / sc, 10 / sc); ctx.strokeRect(x - 5 / sc, y - 5 / sc, 10 / sc, 10 / sc);
+  ctx.restore();
+}
 function drawGizmo(ctx: CanvasRenderingContext2D, g: Gizmo, sc: number, active: string | null) {
   ctx.save();
   ctx.lineCap = "round";

@@ -35,7 +35,7 @@ function ringTracks(part: string): [string | null, string | null, string | null]
   const d = PART[part];
   if (!d) return [null, null, null];
   const limb = /^(arm|leg)[RL]/.exec(part)?.[0];
-  if (part.endsWith("_up")) return [d.track, "out." + limb, null];
+  if (part.endsWith("_up")) return [d.track, "out." + limb, "tw." + limb];
   if (part.endsWith("_lo")) return [d.track, null, "tw." + limb];
   if (part === "torso") return ["s", null, "twist"];
   if (part === "head") return ["h", "t", null];

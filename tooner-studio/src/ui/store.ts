@@ -60,6 +60,10 @@ export interface State {
   setGrid3d: (v: boolean) => void;
   onion: { on: boolean; before: number; after: number; step: number; opacity: number; top?: boolean };
   setOnion: (o: Partial<State["onion"]>) => void;
+  gizmoMode: "rotate" | "move";                         // G shows the move arrows, R the rotate rings
+  setGizmoMode: (m: "rotate" | "move") => void;
+  motionChain: boolean;                                 // the chain showing where parts move (frames around the playhead)
+  setMotionChain: (on: boolean) => void;
   setShapeEdit: (v: { part: string; key: string } | null) => void;
   setBoneTool: (b: boolean) => void;
   rigPart: string | null;        // rig part being edited (appearance / points)
@@ -267,6 +271,10 @@ export const useStore = create<State>((set, get) => ({
   grid3d: (() => { try { return localStorage.getItem("tooner.grid3d") === "1"; } catch { return false; } })(),
   setGrid3d(v) { set({ grid3d: v }); try { localStorage.setItem("tooner.grid3d", v ? "1" : "0"); } catch { /* ignore */ } },
   onion: (() => { try { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35, ...JSON.parse(localStorage.getItem("tooner.onion") || "{}"), } as State["onion"]; } catch { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35 }; } })(),
+  gizmoMode: (() => { try { return localStorage.getItem("tooner.gizmo") === "move" ? "move" : "rotate"; } catch { return "rotate"; } })() as "rotate" | "move",
+  setGizmoMode(m) { set({ gizmoMode: m }); try { localStorage.setItem("tooner.gizmo", m); } catch { /* ignore */ } },
+  motionChain: (() => { try { return localStorage.getItem("tooner.chain") === "1"; } catch { return false; } })(),
+  setMotionChain(on) { set({ motionChain: on }); try { localStorage.setItem("tooner.chain", on ? "1" : "0"); } catch { /* ignore */ } },
   setOnion(o) { const n = { ...get().onion, ...o }; set({ onion: n }); try { localStorage.setItem("tooner.onion", JSON.stringify(n)); } catch { /* ignore */ } },
   setBoneTool(b) { set({ boneTool: b }); },
   rigPart: null,

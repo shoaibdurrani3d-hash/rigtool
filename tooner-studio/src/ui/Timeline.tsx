@@ -392,6 +392,7 @@ export default function Timeline() {
         <button className="play" onClick={() => s.setPlaying(!s.playing)} title="Play / pause (Space)">{s.playing ? "⏸" : "▶"}</button>
         <TimeCode fmt={fmt} dur={dur} />
         <button className={frames ? "on mini" : "mini"} onClick={() => setFrames(!frames)} title="Show frames or seconds">{frames ? "frames" : "seconds"}</button>
+        <button className={"mini chain-btn" + (s.motionChain ? " on" : "")} onClick={() => s.setMotionChain(!s.motionChain)} title="Motion chain: a chain along the path the selected character's hands, feet and head (or the selected part) travel around the playhead · arrows show the direction · a curved arrow shows which way a part turns">⛓ Chain</button>
         <span className="onion-wrap">
           <button className={"mini" + (s.onion.on ? " on" : "")} onClick={() => s.setOnion({ on: !s.onion.on })} title="Onion skin: the selected layer a few frames before (red) and after (green)">🧅 Onion</button>
           <button className="mini" onClick={() => setOnionUi(!onionUi)} title="Onion skin settings">▾</button>

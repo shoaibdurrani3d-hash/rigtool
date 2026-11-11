@@ -39,7 +39,7 @@ describe("true 3D posing", () => {
     const p = newProject(); const c = newCharacter(p, "man"); c.clips.push(makeClip("pose", "relaxed", 0)); p.layers.push(c);
     const cam = makeProjector(cameraStateAt(p.camera, 0), p.width, p.height);
     const g = partGizmo(c, p, 0.5, cam, "armR_up")!;
-    expect(g.rings.map((r) => r.key)).toEqual(["X", "Y"]);
+    expect(g.rings.map((r) => r.key)).toEqual(["X", "Y", "Z"]);
     expect(Math.abs(trackGain(c, p, 0.5, cam, g, "a0"))).toBeGreaterThan(0.5);
   });
 });
