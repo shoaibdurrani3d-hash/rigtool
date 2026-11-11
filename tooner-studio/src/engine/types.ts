@@ -191,6 +191,7 @@ export interface FaceLayer {
   char: string;                            // character pack (Man, Woman, Cat...)
   x: number; y: number; z: number; scale: number;
   attach?: { layer: string } | null;       // sits on a character's head (replaces its face)
+  autoTurn?: boolean;                      // turn with the character and the camera (default on)
   feat: Record<FaceSlot, FaceKey[]>;
   exprs?: FaceExpr[];
   tracks: Record<string, Key<number>[]>;   // adjustments, pupils, turn, head motion (keyable)

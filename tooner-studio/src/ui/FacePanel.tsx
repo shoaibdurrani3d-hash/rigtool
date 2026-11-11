@@ -185,7 +185,8 @@ function Turn({ F, A }: { F: FaceLayer; A: AnimStyle }) {
   }
   return (
     <>
-      {T("turn", "Turn°", -90, 90)}
+      {F.attach && <Check label="Turn with the character and camera (all the way round)" value={F.autoTurn ?? true} onChange={(v) => s.updateLayer(F.id, (l) => { (l as FaceLayer).autoTurn = v; })} />}
+      {T("turn", F.attach && (F.autoTurn ?? true) ? "Extra turn°" : "Turn°", -180, 180)}
       <div className="prop"><span className="lbl">Animate to</span>
         <select value={to} onChange={(e) => setTo(Number(e.target.value))}>{(ANGLES as [number, string][]).map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select>
         <button className="mini" onClick={animateTo} title="Hold the current turn at the playhead, then turn there with the style above">Go</button>

@@ -126,7 +126,7 @@ function drawFace(ctx: CanvasRenderingContext2D, R: number, tn: number, f: Skele
   }
 }
 
-function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, hits?: CharHit[]) {
+function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, hits?: CharHit[], onHead?: () => void) {
   const sk = skeletonAt(layer, project, t);
   const J: Record<string, Projected> = {};
   for (const k of Object.keys(sk.j)) { const p = cam.project(sk.j[k]); if (!p) return; J[k] = p; }
@@ -197,6 +197,8 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
       }
     }
     ctx.restore();
+    // faces on this head are drawn right here: over the head, under an arm that is in front of it
+    if (onHead) { ctx.save(); onHead(); ctx.restore(); }
   };
   // each arm goes in front of or behind the body and head by where it really is (its hand and
   // elbow against the chest and head), not just by which side faces the camera: a hand raised
@@ -327,7 +329,7 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
   return { parts, J };
 }
 
-function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[]) {
+function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[], onHead?: () => void) {
   const rest = (!isPosed(l) && !l.skeleton?.bones.length) || opts.rigEdit === l.id;
   const pr = rigPosed(l, project, t, cam, rest);
   if (!pr) return;
@@ -339,7 +341,11 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
   const handSet = !rest && l.handSet ? project.shapeSets?.find((q) => q.id === l.handSet) : undefined;
   const footSet = !rest && l.footSet ? project.shapeSets?.find((q) => q.id === l.footSet) : undefined;
   const hg = handSet ? poseAt(l, t).hg || [0, 0] : [0, 0];
-  for (const pp of pr.parts) {
+  let headDone = !onHead, seenHead = false;
+  const lastHead = pr.parts.reduce((k, q, i) => (q.part.bone === "HEAD" ? i : k), -1);
+  for (const [pi, pp] of pr.parts.entries()) {
+    if (!headDone && seenHead && pi > lastHead) { headDone = true; ctx.save(); onHead!(); ctx.restore(); }
+    if (pp.part.bone === "HEAD") seenHead = true;
     const bone = pp.part.bone, sd = bone.slice(-1);
     if (handSet && /^HAND_[RL]$/.test(bone)) {
       const fixed = l.handPose ? l.handPose[sd === "R" ? 0 : 1] : -1;
@@ -407,6 +413,7 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
       }
     }
   }
+  if (!headDone) { ctx.save(); onHead!(); ctx.restore(); }
   const place = placementOf(l, project, t);
   const ground = cam.project([place.x, project.groundY, place.z]);
   if (opts.guides && opts.selection === l.id && ground && opts.rigEdit !== l.id) {
@@ -460,9 +467,10 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   const cam = makeProjector(cameraStateAt(project.camera, t), W, H);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
-  const items: { depth: number; draw: (c: CanvasRenderingContext2D) => void; host?: string; front?: boolean; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
+  const items: { depth: number; draw: (c: CanvasRenderingContext2D) => void; host?: string; front?: boolean; face?: boolean; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
   const charH = (l: Animated) => { const P = charTypeOf(l); return ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1); };
   const hostDepth: Record<string, number> = {};
+  const heads: Record<string, ((c: CanvasRenderingContext2D) => void)[]> = {};     // faces drawn with their character's head
   const backs: ((c: CanvasRenderingContext2D) => void)[] = [];
   const hits: CharHit[] = [];
   for (const l of project.layers) {
@@ -472,7 +480,9 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (!FM) { void loadFace(); continue; }          // drawn once the packs have loaded
       const { facePlace, drawFace: drawFaceLayer } = FM;
       const place = facePlace(l, project, t, cam, (h) => headOf(h, project, t, cam));
-      if (place) items.push({ depth: place.depth, host: l.attach?.layer, front: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => { drawFaceLayer(ctx, l, project, t, place, base); if (hits) hits.push({ id: l.id, head: { x: place.x, y: place.y, s: place.s, depth: place.depth }, joints: { head: { x: place.x, y: place.y, s: place.s, depth: 0 } }, ground: null, shape: [faceHitPath(place)], kind: "shape" }); } });
+      const fhost = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
+      if (place && fhost && (fhost.kind === "character" || fhost.kind === "rig") && (l.autoTurn ?? true)) place.turn = hostYaw(fhost, project, t, cam);
+      if (place) items.push({ depth: place.depth, host: l.attach?.layer, front: true, face: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => { drawFaceLayer(ctx, l, project, t, place, base); if (hits) hits.push({ id: l.id, head: { x: place.x, y: place.y, s: place.s, depth: place.depth }, joints: { head: { x: place.x, y: place.y, s: place.s, depth: 0 } }, ground: null, shape: [faceHitPath(place)], kind: "shape" }); } });
       continue;
     }
     if (l.kind === "facekit") {
@@ -481,7 +491,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       let place: { x: number; y: number; s: number; rot: number; depth: number } | null = null;
       const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
       let kturn = 0;                                       // the face turns with the character (sphere)
-      if (host && (host.kind === "character" || host.kind === "rig") && (l.sphere?.auto ?? true)) { const y = hostYaw(host, project, t, cam); kturn = Math.max(-100, Math.min(100, y)); }
+      if (host && (host.kind === "character" || host.kind === "rig") && (l.sphere?.auto ?? true)) { kturn = hostYaw(host, project, t, cam); }
       if (host && (host.kind === "character" || host.kind === "rig")) {
         const h = headOf(host, project, t, cam);
         if (h) place = { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01 };
@@ -490,7 +500,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (place) {
         const P = place;
         KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot, turn: kturn });
-        items.push({ depth: P.depth, host: l.attach?.layer, front: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
+        items.push({ depth: P.depth, host: l.attach?.layer, front: true, face: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
           ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
           FM.drawKit(ctx, FM.kitFrame(l, t, project.fps, { turn: kturn }));
           ctx.restore();
@@ -512,7 +522,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (!place) { const c = cam.project([l.x, l.y, l.z]); place = c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null; }
       if (place) {
         const P = place;
-        items.push({ depth: P.depth, host: l.attach?.layer, front: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
+        items.push({ depth: P.depth, host: l.attach?.layer, front: true, face: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
           ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
           FM.drawFaceRig(ctx, l, t, yaw);
           ctx.restore();
@@ -547,13 +557,18 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
-      items.push({ depth: c ? c.depth : 1e9, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits) });
+      items.push({ depth: c ? c.depth : 1e9, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined) });
     } else {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
-      items.push({ depth: c ? c.depth : 1e9, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawCharacter(ctx, l, project, t, cam, opts, hits) });
+      items.push({ depth: c ? c.depth : 1e9, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawCharacter(ctx, l, project, t, cam, opts, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined) });
     }
+  }
+  // a face on a character is part of its head: drawn in the character's own order (arms in front cover it)
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.face && it.host && hostDepth[it.host] !== undefined) { (heads[it.host] = heads[it.host] || []).unshift(it.draw); items.splice(i, 1); }
   }
   for (const it of items) {
     const hd = it.host !== undefined ? hostDepth[it.host] : undefined;

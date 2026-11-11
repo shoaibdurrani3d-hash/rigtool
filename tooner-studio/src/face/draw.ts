@@ -10,7 +10,7 @@ import { CENTRE, EPOS } from "./packdata";
 import { drawMark, MARKS } from "./marks";
 import { drawColorEvents } from "./colors";
 
-export interface FacePlace { x: number; y: number; s: number; rot: number; depth: number }
+export interface FacePlace { x: number; y: number; s: number; rot: number; depth: number; turn?: number }   // turn: extra degrees from the character + camera
 // where the face sits on screen (pack units -> px)
 export function facePlace(F: FaceLayer, p: Project, t: number, cam: Projector, headOf: (l: Animated) => { x: number; y: number; r: number; rot: number; depth: number } | null): FacePlace | null {
   if (F.attach) {
@@ -43,7 +43,16 @@ function drawFam(ctx: CanvasRenderingContext2D, F: FaceLayer, type: string, g: F
 }
 const shift = (c: VPath, dx: number, dy: number, sx = 1, sy = 1, cx = 0, cy = 0): VPath => ({ closed: c.closed, nodes: c.nodes.map((n) => ({ ...n, x: cx + (n.x - cx) * sx + dx, y: cy + (n.y - cy) * sy + dy, ix: n.ix * sx, iy: n.iy * sy, ox: n.ox * sx, oy: n.oy * sy })) });
 
-export function drawFace(ctx: CanvasRenderingContext2D, F: FaceLayer, p: Project, t: number, place: FacePlace, base: DOMMatrix) {
+export const wrap180 = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
+// the face's turn all the way round: features slide to the side, then fade out on the back of the head
+export function faceTurn(F: FaceLayer, t: number, extra = 0): { F: FaceLayer; op: number } {
+  const raw = tv(F, "turn", t) + extra, w = wrap180(raw);
+  const op = Math.max(0, Math.min(1, (Math.cos((w * Math.PI) / 180) + 0.12) / 0.3));
+  if (!extra && Math.abs(raw) <= 90) return { F, op: 1 };
+  return { F: { ...F, tracks: { ...F.tracks, turn: [{ t: 0, v: Math.max(-90, Math.min(90, w)) }] } }, op };
+}
+export function drawFace(ctx: CanvasRenderingContext2D, F0: FaceLayer, p: Project, t: number, place: FacePlace, base: DOMMatrix) {
+  const { F, op: featOp } = faceTurn(F0, t, place.turn || 0);
   const L = faceLib(), ch = L.chars[F.char], fps = p.fps;
   const ov = overlayAt(F, t), hx = headXform(F, t, ov), th = Math.max(-90, Math.min(90, tv(F, "turn", t)));
   ctx.save();
@@ -93,6 +102,17 @@ export function drawFace(ctx: CanvasRenderingContext2D, F: FaceLayer, p: Project
       if (part.stroke && part.sw) { ctx.strokeStyle = strokeOf(F, "head", part.role, part.stroke)!; ctx.lineWidth = part.sw; ctx.stroke(); }
     }
   }
+  else if (F.skin || F.skinKeys?.length || F.colors["head:skin:fill"] || F.colorEvents?.length) {
+    // a face on a character's own head (no head drawing): the skin colour goes on that head
+    const r = 80 / Math.max(0.05, (F.scale || 1) * Math.max(Math.abs(hx.sx), 0.05)) - 3, cc: VPath = { closed: true, nodes: [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => ({ x: CENTRE[0] + a * r, y: CENTRE[1] + b * r, ix: b * r * 0.5523, iy: -a * r * 0.5523, ox: -b * r * 0.5523, oy: a * r * 0.5523 })) };
+    const bb = bboxOf([cc]);
+    pathOf(ctx, [cc]);
+    if (F.skin || F.skinKeys?.length || F.colors["head:skin:fill"]) { ctx.fillStyle = paintStyle(ctx, paintAt(F.skin || { type: "solid", color: F.colors["head:skin:fill"]! }, F.skinKeys, t), bb); ctx.fill(); }
+    drawColorEvents(ctx, F, t, [cc], bb);
+    drawShades(ctx, F, t, [cc], bb);
+  }
+  const alpha0 = ctx.globalAlpha;
+  ctx.globalAlpha = alpha0 * featOp;
   ear(true);
   stat("beard");
   // features
@@ -147,8 +167,10 @@ export function drawFace(ctx: CanvasRenderingContext2D, F: FaceLayer, p: Project
   }
   stat("mustache");
   stat("glasses");
+  ctx.globalAlpha = alpha0;                                  // hair and hats stay seen from behind
   stat("hairFront");
   stat("hat");
+  ctx.globalAlpha = alpha0 * featOp;
   for (const e of F.extras) drawExtra(ctx, F, e, t, fps);   // marks sit over hair and hats
   ctx.restore();
 }

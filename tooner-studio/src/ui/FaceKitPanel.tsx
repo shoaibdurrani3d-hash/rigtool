@@ -94,7 +94,7 @@ function FaceTab({ L }: { L: FaceKitLayer }) {
       <Check label="Sphere head (features slide round when it turns)" value={sph.on} onChange={(v) => setS({ on: v })} />
       {sph.on && <Num label="Flat ↔ round" value={1 - sph.flat} min={0} max={1} step={0.01} onChange={(v) => setS({ flat: 1 - v })} />}
       {L.attach && <Check label="Turn with the character" value={sph.auto} onChange={(v) => setS({ auto: v })} />}
-      <TrackNum L={L as never} k="fk.head.turn" label="Turn°" min={-90} max={90} step={0.5} />
+      <TrackNum L={L as never} k="fk.head.turn" label={L.attach && sph.auto ? "Extra turn°" : "Turn°"} min={-180} max={180} step={0.5} />
       <TrackNum L={L as never} k="fk.head.nod" label="Nod°" min={-45} max={45} step={0.5} />
       <div className="hint">On a character the face follows its facing on its own; Turn / Nod add to it. Round = a full ball (features squash at the edge and hide behind), flat = they slide sideways only.</div>
       <h5>Features (apart from the face size)</h5>

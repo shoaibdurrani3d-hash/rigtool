@@ -179,7 +179,8 @@ export interface KitOpts { turn?: number; nod?: number }   // extra head turn / 
 export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts = {}): FKFrame {
   const out: FKFrame = { parts: [] };
   const lookX = tv(L, "fk.look.x", t), lookY = tv(L, "fk.look.y", t);
-  const turnDeg = clamp(tv(L, "fk.head.turn", t) + (opt.turn || 0), -100, 100), nodDeg = clamp(tv(L, "fk.head.nod", t) + (opt.nod || 0), -60, 60);
+  const turnRaw = tv(L, "fk.head.turn", t) + (opt.turn || 0), turnDeg = ((((turnRaw + 180) % 360) + 360) % 360) - 180,      // all the way round
+    backFade = clamp((Math.cos((turnDeg * Math.PI) / 180) + 0.12) / 0.3, 0, 1), nodDeg = clamp(tv(L, "fk.head.nod", t) + (opt.nod || 0), -60, 60);
   const sph = L.sphere || { on: true, flat: 0.35, auto: true };
   const blink = blinkAmount(L, t, fps);
   const headPart = L.parts.find((p) => p.kind === "head");
@@ -289,6 +290,7 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
         dx += sphX * (1 - f) + flatX * f; dy += sphY * (1 - f) + flatY * f;
         sx *= sqX * (1 - f) + (1 - Math.abs(Math.sin(tr)) * 0.18) * f; sy *= sqY * (1 - f) + 1 * f;
         if (sph.on && f < 1) fade = clamp((Math.cos(lon) + 0.05) / 0.25, 0, 1) * clamp((Math.cos(lat) + 0.05) / 0.25, 0, 1);
+        fade = Math.min(fade, f >= 0.5 || !sph.on ? backFade : 1);          // flat faces: gone on the back of the head too
       }
     }
     if (fade <= 0.01) continue;

@@ -1,5 +1,8 @@
 import { createRoot } from "react-dom/client";
 import App from "./ui/App";
+import { useStore } from "./ui/store";
+import { renderFrame } from "./engine/render";
 import "./ui/styles.css";
 
+Object.assign(window, { __tooner: useStore, __render: renderFrame });     // for the test scripts
 createRoot(document.getElementById("root")!).render(<App />);
