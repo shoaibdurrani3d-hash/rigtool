@@ -291,7 +291,9 @@ export interface LightLayer {
   cast: boolean;                                  // ground shadows (sun)
   tracks: Record<string, Key<number>[]>; trackAnim?: Record<string, boolean>;
 }
-export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer | LightLayer;
+// captions (Phase 9): cues with word timings, drawn on top of the frame
+export interface CaptionLayer { id: string; kind: "caption"; name: string; visible: boolean; cues: import("./captions").CaptionCue[]; style: import("./captions").CaptionStyle }
+export type Layer = CaptionLayer | CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer | LightLayer;
 
 export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number }
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }
@@ -306,6 +308,7 @@ export interface Project {
   customPoses: Pose[];
   shapeSets?: ShapeSet[];
   workArea?: { in: number; out: number };   // B / N: playback loop + export range
+  shots?: import("./transitions").Shot[];   // Phase 9: shots (framing, move, transition) baked into the camera keys
   faceExprs?: { name: string; v: Record<string, number> }[];   // expressions you saved (any face rig)
   faceClips?: { name: string; len: number; feat: Record<string, FaceKey[]>; tracks: Record<string, { t: number; v: number; ease?: string }[]>; extras: FaceExtra[] }[];        // custom hand / foot shapes (SVG import)
 }

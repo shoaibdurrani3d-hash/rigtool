@@ -4,5 +4,5 @@ import { useStore } from "./ui/store";
 import { renderFrame } from "./engine/render";
 import "./ui/styles.css";
 
-Object.assign(window, { __tooner: useStore, __render: renderFrame });     // for the test scripts
+Object.assign(window, { __tooner: useStore, __render: renderFrame, __story: () => import("./story/index") });     // for the test scripts
 createRoot(document.getElementById("root")!).render(<App />);

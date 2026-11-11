@@ -6,6 +6,8 @@ import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, poseAt, travelAt } from "./timeline";
 import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLayer } from "./types";
 import { swapsFor } from "./faceSwap";
+import { drawTransition, transitionAt } from "./transitions";
+import { drawCaptions } from "./captions";
 import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LitAnchor } from "./lighting";
 import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
 import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
@@ -22,7 +24,7 @@ import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from 
 import { drawAppearance, paintStyle } from "../vector/stroke";
 import { ellipsePath, flatten, liveCorners, mapPath, type VPath } from "../vector/geom";
 
-export interface RenderOpts { noLights?: boolean; selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
+export interface RenderOpts { noLights?: boolean; camT?: number; noCaptions?: boolean; noTransition?: boolean; selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
 export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" | "rig"; box?: [number, number, number, number] }
 
 const imgCache = new Map<string, HTMLImageElement>();
@@ -458,14 +460,35 @@ export const RING_DROP = 26;                       // how far below the feet the
 // Renders one frame. Returns character hit info for viewport picking.
 export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts = {}): CharHit[] {
   SK_FRAME = new Map();
-  try { return renderFrameInner(ctx, project, t, opts); } finally { SK_FRAME = null; }
+  try {
+    let hits: CharHit[];
+    const tr = !opts.noTransition && canLight() ? transitionAt(project.shots, t) : null;
+    if (tr) {
+      // a transition between two shots: the frame with the outgoing camera and with the incoming one, mixed
+      const W = ctx.canvas.width, H = ctx.canvas.height, base = ctx.getTransform();
+      const A = transBuf(0, W, H), B = transBuf(1, W, H), a = A.getContext("2d")!, b = B.getContext("2d")!;
+      a.setTransform(base); renderFrameInner(a, project, t, { ...opts, camT: tr.T - 1e-3 });
+      b.setTransform(base); hits = renderFrameInner(b, project, t, { ...opts, camT: tr.T + 1e-4 });
+      ctx.clearRect(0, 0, project.width, project.height);
+      drawTransition(ctx, A, B, W, H, tr.kind, tr.u);
+    } else hits = renderFrameInner(ctx, project, t, opts);
+    if (!opts.noCaptions && project.layers.some((l) => l.kind === "caption")) { const m = ctx.getTransform(); drawCaptions(ctx, project, t); ctx.setTransform(m); }
+    return hits;
+  } finally { SK_FRAME = null; }
+}
+const TRANS: HTMLCanvasElement[] = [];
+function transBuf(i: number, w: number, h: number) {
+  let c = TRANS[i];
+  if (!c) { c = document.createElement("canvas"); TRANS[i] = c; }
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else { const x = c.getContext("2d")!; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); }
+  return c;
 }
 function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts): CharHit[] {
   const W = project.width, H = project.height;
   const base = ctx.getTransform();
   ctx.clearRect(0, 0, W, H);
   if (!opts.transparent && project.background) { ctx.fillStyle = project.background; ctx.fillRect(0, 0, W, H); }
-  const cam = makeProjector(cameraStateAt(project.camera, t), W, H);
+  const cam = makeProjector(cameraStateAt(project.camera, opts.camT ?? t), W, H);
   facePartsPass(project, t, cam);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
@@ -476,7 +499,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   const backs: ((c: CanvasRenderingContext2D) => void)[] = [];
   const hits: CharHit[] = [];
   for (const l of project.layers) {
-    if (!l.visible || l.kind === "audio" || l.kind === "light") continue;
+    if (!l.visible || l.kind === "audio" || l.kind === "light" || l.kind === "caption") continue;
     if (l.kind === "face") {
       const FM = faceMod();
       if (!FM) { void loadFace(); continue; }          // drawn once the packs have loaded
