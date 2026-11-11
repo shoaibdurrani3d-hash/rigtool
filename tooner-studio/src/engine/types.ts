@@ -24,6 +24,7 @@ export interface Clip {
   travel: boolean;      // move forward with the animation's stride
   mirror?: boolean;
   offset?: number;      // in-point: seconds of the source skipped (trimmed from the left)
+  fv?: number;          // facing override: 0 = side view … 1 = front (set to match the pose before it)
 }
 
 export type PartName = "arms" | "legs" | "body" | "head";
@@ -279,6 +280,7 @@ export interface FaceKitLayer {
   sphere?: { on: boolean; flat: number; auto: boolean };
   blinks?: { id: string; t: number; frames: number }[];   // keyed blinks: added on top of the lid animation (never rewrite it)   // features slide round the head when it turns (auto = with the character)
   lipTiming?: Record<string, number>;             // frames each mouth shape holds
+  plate?: { shape: "round" | "flat"; extrude: number; corner: number; side?: string };   // the face layer as a 3D form: sphere, or a flat plate with thickness; corner 1 = circle … 0 = square
 }
 // a light (phase 8): sun, point light or ambient level; keyable values in tracks (lighting.ts)
 export interface LightLayer {

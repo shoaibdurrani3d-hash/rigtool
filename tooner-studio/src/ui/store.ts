@@ -18,7 +18,8 @@ import { faceMod, loadFace } from "../face/loader";
 import type { PartItem } from "../rig/svg";
 import { paintAt, type PaintKey } from "../vector/animate";
 import type { Paint } from "../vector/stroke";
-import { bakeLayer, insertClipKeys, simplifyTracks } from "../engine/timeline";
+import { bakeLayer, insertClipKeys, poseAt, simplifyTracks, sortedClips } from "../engine/timeline";
+import { frontWeight } from "../engine/skeleton3d";
 import { charTypeOf } from "../engine/render";
 
 const MAX_UNDO = 100;
@@ -60,6 +61,8 @@ export interface State {
   setGrid3d: (v: boolean) => void;
   onion: { on: boolean; before: number; after: number; step: number; opacity: number; top?: boolean };
   setOnion: (o: Partial<State["onion"]>) => void;
+  keepFacing: boolean;                                  // new poses / animations face the way the pose before them does
+  setKeepFacing: (on: boolean) => void;
   gizmoMode: "rotate" | "move";                         // G shows the move arrows, R the rotate rings
   setGizmoMode: (m: "rotate" | "move") => void;
   motionChain: boolean;                                 // the chain showing where parts move (frames around the playhead)
@@ -271,6 +274,8 @@ export const useStore = create<State>((set, get) => ({
   grid3d: (() => { try { return localStorage.getItem("tooner.grid3d") === "1"; } catch { return false; } })(),
   setGrid3d(v) { set({ grid3d: v }); try { localStorage.setItem("tooner.grid3d", v ? "1" : "0"); } catch { /* ignore */ } },
   onion: (() => { try { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35, ...JSON.parse(localStorage.getItem("tooner.onion") || "{}"), } as State["onion"]; } catch { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35 }; } })(),
+  keepFacing: (() => { try { return localStorage.getItem("tooner.keepFacing") === "1"; } catch { return false; } })(),
+  setKeepFacing(on) { set({ keepFacing: on }); try { localStorage.setItem("tooner.keepFacing", on ? "1" : "0"); } catch { /* ignore */ } },
   gizmoMode: (() => { try { return localStorage.getItem("tooner.gizmo") === "move" ? "move" : "rotate"; } catch { return "rotate"; } })() as "rotate" | "move",
   setGizmoMode(m) { set({ gizmoMode: m }); try { localStorage.setItem("tooner.gizmo", m); } catch { /* ignore */ } },
   motionChain: (() => { try { return localStorage.getItem("tooner.chain") === "1"; } catch { return false; } })(),
@@ -500,6 +505,13 @@ export const useStore = create<State>((set, get) => ({
       for (const c of L.clips) if (c.start <= start + 1e-6 && c.start + c.dur > start + 1e-6) start = c.start + c.dur;
       const clip = makeClip(kind, ref, start, data);
       cid = clip.id;
+      if (s.keepFacing && L.clips.length && start > 0) {
+        // face the same way as the pose just before it: same front / side amount, same direction
+        const prev = poseAt(L, Math.max(0, start - 1e-3));
+        clip.fv = Math.round(frontWeight(prev) * 1000) / 1000;
+        const under = sortedClips(L).filter((c) => c.start < start - 1e-6).pop();
+        if (under) clip.mirror = !!under.mirror;
+      }
       L.clips.push(clip);
       const end = projectEnd(p);
       if (end > p.duration) p.duration = Math.ceil(end);

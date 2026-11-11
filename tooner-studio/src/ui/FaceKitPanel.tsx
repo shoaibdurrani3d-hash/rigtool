@@ -95,6 +95,18 @@ function FaceTab({ L }: { L: FaceKitLayer }) {
       {sph.on && <Num label="Flat ↔ round" value={1 - sph.flat} min={0} max={1} step={0.01} onChange={(v) => setS({ flat: 1 - v })} />}
       {L.attach && <Check label="Turn with the character" value={sph.auto} onChange={(v) => setS({ auto: v })} />}
       <TrackNum L={L as never} k="fk.head.turn" label={L.attach && sph.auto ? "Extra turn°" : "Turn°"} min={-180} max={180} step={0.5} />
+      <h5>Face layer (3D form)</h5>
+      <div className="prop"><span className="lbl">Form</span>
+        <select className="plate-shape" value={L.plate?.shape || "round"} onChange={(e) => s.updateLayer(L.id, (x) => { const K = x as FaceKitLayer; K.plate = { extrude: 0.25, corner: 1, ...(K.plate || {}), shape: e.target.value as "round" | "flat" }; })}>
+          <option value="round">Round (sphere: features slide round)</option>
+          <option value="flat">Flat plate (turns edge-on, with thickness)</option>
+        </select>
+      </div>
+      {L.plate?.shape === "flat" && <Num label="Extrude (thickness)" value={L.plate.extrude} min={0} max={1.5} step={0.01} onChange={(v) => s.updateLayer(L.id, (x) => { const K = x as FaceKitLayer; K.plate = { ...K.plate!, extrude: v }; })} />}
+      <Num label="Corner smoothness" value={L.plate?.corner ?? 1} min={0} max={1} step={0.01} onChange={(v) => s.updateLayer(L.id, (x) => { const K = x as FaceKitLayer; K.plate = { shape: "round", extrude: 0.25, ...(K.plate || {}), corner: v }; })} />
+      <TrackNum L={L as never} k="fk.face.rot" label="Face rotation°" min={-180} max={180} step={0.5} />
+      <TrackNum L={L as never} k="fk.face.sx" label="Squash / stretch X" min={0.3} max={2} step={0.01} />
+      <TrackNum L={L as never} k="fk.face.sy" label="Squash / stretch Y" min={0.3} max={2} step={0.01} />
       <TrackNum L={L as never} k="fk.head.nod" label="Nod°" min={-45} max={45} step={0.5} />
       <div className="hint">On a character the face follows its facing on its own; Turn / Nod add to it. Round = a full ball (features squash at the edge and hide behind), flat = they slide sideways only.</div>
       <h5>Features (apart from the face size)</h5>

@@ -59,6 +59,7 @@ export function poseInClip(c: Clip, t: number): Pose {
     p = withFv(SR.norm(ps), frontWeight(ps));
     if (ps.hg) p.hg = ps.hg.slice(0);
   }
+  if (typeof c.fv === "number") p = withFv(p, c.fv);
   return c.mirror ? mirrorPose(p) : p;
 }
 

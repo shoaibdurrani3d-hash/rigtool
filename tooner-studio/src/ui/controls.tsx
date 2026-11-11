@@ -53,6 +53,11 @@ export function ClipPanel({ L }: { L: Animated }) {
           <Num label="Blend in (s)" value={clip.blend} min={0} max={2} step={0.05} onChange={(v) => s.updateClip(clip.id, { blend: v })} />
           {clip.kind === "anim" && <Check label="Move forward (travel)" value={clip.travel} onChange={(v) => s.updateClip(clip.id, { travel: v })} />}
           <Check label="Mirror" value={!!clip.mirror} onChange={(v) => s.updateClip(clip.id, { mirror: v })} />
+          <div className="prop"><span className="lbl">Facing</span>
+            <select className="clip-facing" value={clip.fv === undefined ? "" : clip.fv >= 0.75 ? "1" : clip.fv <= 0.25 ? "0" : "0.5"} onChange={(e) => s.updateClip(clip.id, { fv: e.target.value === "" ? undefined : Number(e.target.value) })} title="Turn this clip to face the camera, the side, or in between (its own facing = as authored)">
+              <option value="">Its own</option><option value="1">Front</option><option value="0.5">Three-quarter</option><option value="0">Side</option>
+            </select>
+          </div>
           <Check label="Overlay (plays on top of the other clips)" value={!!clip.over} onChange={(v) => s.updateClip(clip.id, { over: v })} />
           {clip.over && <>
             <div className="prop"><span className="lbl">Blends by</span><div className="seg"><button className={clip.mix !== "mix" ? "on" : ""} onClick={() => s.updateClip(clip.id, { mix: "add" })} title="Adds its motion to what is underneath (walk + shiver, idle + wave)">Adding</button><button className={clip.mix === "mix" ? "on" : ""} onClick={() => s.updateClip(clip.id, { mix: "mix" })} title="Mixes towards this clip's pose by its strength">Mixing</button></div></div>

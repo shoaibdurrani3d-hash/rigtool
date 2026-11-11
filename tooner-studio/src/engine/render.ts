@@ -501,9 +501,10 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (!place) { const c = cam.project([l.x, l.y, l.z]); place = c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null; }
       if (place) {
         const P = place;
-        KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot, turn: kturn });
+        const fRot = (trackAt(l, "fk.face.rot", t) * Math.PI) / 180, fSx = trackAt(l, "fk.face.sx", t), fSy = trackAt(l, "fk.face.sy", t);   // the whole face layer: rotation, squash / stretch
+        KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot + fRot, turn: kturn });
         items.push({ depth: P.depth, host: l.attach?.layer, front: true, face: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
-          ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
+          ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot + fRot); ctx.scale(P.s * fSx, P.s * fSy);
           const sw = swapsFor(project, l.id, t);
           if (sw) {
             // the face without expressions / blinks: what a shape used as a part is fitted to

@@ -140,7 +140,7 @@ const mRot = (c: P, deg: number): M => { if (!deg) return I; const a = (deg * Ma
 const mScale = (c: P, kx: number, ky = kx): M => [kx, 0, 0, ky, c[0] - c[0] * kx, c[1] - c[1] * ky];
 export const mInv = (m: M): M => { const det = m[0] * m[3] - m[1] * m[2] || 1e-9; return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det]; };
 export const mApply = (m: M, p: P): P => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
-export interface FKFrame { parts: { part: FKPart; draws: FKDraw[]; marks: { shape: Bez; style: FKStyle }[]; anchors: Record<string, Bez>; close?: number }[]; clip?: Bez }   // clip: the head, while it turns (features wrap round it)
+export interface FKFrame { turn?: number; plate?: FaceKitLayer["plate"]; parts: { part: FKPart; draws: FKDraw[]; marks: { shape: Bez; style: FKStyle }[]; anchors: Record<string, Bez>; close?: number }[]; clip?: Bez }   // clip: the head, while it turns (features wrap round it)
 // lids reach well past the eye (hidden by the clip) so rotating / closing never opens a gap
 function pad(b: Bez, up: boolean, h: number, _box?: unknown): Bez {
   // measured from the lid's own working edge (the line through its two corners), so a lid
@@ -178,6 +178,7 @@ function browDisp(poseSub: Bez, bentSub: Bez, k: number, nBase: number): { sub: 
 }
 export interface KitOpts { turn?: number; nod?: number }   // extra head turn / nod in degrees (from the character)
 export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts = {}): FKFrame {
+  const flatPlate = L.plate?.shape === "flat";
   const out: FKFrame = { parts: [] };
   const lookX = tv(L, "fk.look.x", t), lookY = tv(L, "fk.look.y", t);
   const turnRaw = tv(L, "fk.head.turn", t) + (opt.turn || 0), turnDeg = ((((turnRaw + 180) % 360) + 360) % 360) - 180,      // all the way round
@@ -278,7 +279,7 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
       const fs = tv(L, fk + "scale", t, 1);
       sx *= fs; sy *= fs;
       dx += side * tv(L, fk + "spread", t); dy += tv(L, fk + "y", t);
-      if (turnDeg || nodDeg) {
+      if ((turnDeg || nodDeg) && !flatPlate) {
         const depth = part.kind === "nose" ? 1.15 : 1;
         const tr = (turnDeg * Math.PI) / 180, nr = (nodDeg * Math.PI) / 180;
         const lon0 = Math.asin(clamp((pc[0] - headC[0]) / (R * depth), -0.95, 0.95)), lat0 = Math.asin(clamp((pc[1] - headC[1]) / (R * depth), -0.95, 0.95));
@@ -329,7 +330,8 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
     if (part.kind === "mouth" && part.marks && anchors.lip) marks.push(...lipMarks(L, part, anchors.lip, t));
     out.parts.push({ part, draws, marks, anchors, close: part.kind === "eye" ? clamp(Math.max(tv(L, id + "close", t), blink), 0, 1) : 0 });
   }
-  if ((turnDeg || nodDeg) && sph.on && sph.flat < 1) { const h = out.parts.find((q) => q.part.kind === "head")?.draws[0]; if (h) out.clip = h.shape; }
+  if ((turnDeg || nodDeg) && sph.on && sph.flat < 1 && !flatPlate) { const h = out.parts.find((q) => q.part.kind === "head")?.draws[0]; if (h) out.clip = h.shape; }
+  out.turn = turnDeg; out.plate = L.plate;
   return out;
 }
 function browShape(b: Bez, smooth: number, curve: number, peak: number, side: string, A: P, Bp: P): Bez {
@@ -462,7 +464,49 @@ function avgThickness(b: Bez): number {
 export interface KitSwaps { swaps: Record<string, FaceSwap>; rest: FKFrame; t: number }
 const slotKey = (p: FKPart) => (p.kind === "eye" || p.kind === "brow" ? p.kind + (p.side || "L") : p.kind);
 const boxOfB = (bs: Bez[]): Box | null => { if (!bs.length) return null; const b = bbox(bs); return { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }; };
-export function drawKit(ctx: CanvasRenderingContext2D, F: FKFrame, X?: KitSwaps) {
+// a closed shape -> its superellipse inside the same box (corner 1 = ellipse … 0 = nearly square)
+export function superB(b: Bez, corner: number): Bez {
+  const B = bbox([b]), a = B.w / 2, h = B.h / 2, n = 2 + (1 - Math.max(0, Math.min(1, corner))) * 10, N = 32;
+  const pts: P[] = [];
+  for (let i = 0; i < N; i++) { const t = (i / N) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); pts.push([B.cx + a * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), B.cy + h * Math.sign(s) * Math.pow(Math.abs(s), 2 / n)]); }
+  const segs: [P, P, P][] = pts.map((p, i) => { const p0 = pts[(i - 1 + N) % N], p2 = pts[(i + 1) % N], p3 = pts[(i + 2) % N]; return [[p[0] + (p2[0] - p0[0]) / 6, p[1] + (p2[1] - p0[1]) / 6], [p2[0] - (p3[0] - p[0]) / 6, p2[1] - (p3[1] - p[1]) / 6], p2]; });
+  return { start: pts[0], closed: true, segs };
+}
+const darker = (c: string | null, k: number) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ""); if (!m) return c || "#c9a07a"; const n = parseInt(m[1], 16); return "#" + [16, 8, 0].map((sh) => Math.round(((n >> sh) & 255) * k).toString(16).padStart(2, "0")).join(""); };
+export function drawKit(ctx: CanvasRenderingContext2D, F0: FKFrame, X?: KitSwaps) {
+  let F = F0;
+  const pl = F.plate;
+  if (pl && pl.corner < 0.999) {
+    // the face layer's corners: circle -> rounded square
+    F = { ...F, parts: F.parts.map((P) => (P.part.kind === "head" ? { ...P, draws: P.draws.map((d) => (d.shape.closed ? { ...d, shape: superB(d.shape, pl.corner) } : d)) } : P)) };
+    if (F.clip) F.clip = superB(F.clip, pl.corner);
+  }
+  if (pl?.shape === "flat" && F.turn) {
+    // a flat plate: it turns edge-on (foreshortened), shows its thickness, and its back from behind
+    const head = F.parts.find((q) => q.part.kind === "head"), hd = head?.draws.find((d) => d.shape.closed);
+    const tr = (F.turn * Math.PI) / 180, k = Math.cos(tr), sn = Math.sin(tr);
+    const box = hd ? bbox([hd.shape]) : { cx: 0, w: 200 };
+    const ex = (pl.extrude || 0) * box.w * 0.5 * -sn;
+    ctx.save();
+    if (hd && Math.abs(ex) > 0.3) {
+      const steps = Math.min(24, Math.max(2, Math.round(Math.abs(ex) / 2)));
+      const side = pl.side || darker(hd.style.fill, 0.72);
+      for (let i = steps; i >= 1; i--) {
+        const dx = (ex * i) / steps;
+        ctx.save(); ctx.translate(box.cx + dx, 0); ctx.scale(Math.max(0.02, Math.abs(k)), 1); ctx.translate(-box.cx, 0);
+        paint(ctx, hd.shape, { ...hd.style, fill: side, stroke: i === steps ? hd.style.stroke : null }, hd.op, i === steps ? "both" : "fill");
+        ctx.restore();
+      }
+    }
+    ctx.translate(box.cx, 0); ctx.scale(Math.max(0.02, Math.abs(k)), 1); ctx.translate(-box.cx, 0);
+    const back = k < 0;
+    drawKitParts(ctx, back ? { ...F, parts: F.parts.filter((q) => q.part.kind === "head") } : F, X);
+    ctx.restore();
+    return;
+  }
+  drawKitParts(ctx, F, X);
+}
+function drawKitParts(ctx: CanvasRenderingContext2D, F: FKFrame, X?: KitSwaps) {
   const order = ["head", "other", "eye", "brow", "nose", "mouth"];
   for (const P of F.parts.slice().sort((a, b) => order.indexOf(a.part.kind) - order.indexOf(b.part.kind))) {
     const W = X?.swaps[slotKey(P.part)];

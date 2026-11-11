@@ -64,6 +64,11 @@ function Objects() {
     </>
   );
 }
+// new poses / animations face the way the pose before them does (front / side, left / right)
+function KeepFacing() {
+  const on = useStore((s) => s.keepFacing), set = useStore((s) => s.setKeepFacing);
+  return <label className="check keepfacing" title="When you add a pose or animation after another one, it turns to face the same way (front / side amount and left / right) instead of its own facing"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />Keep facing (match the pose before)</label>;
+}
 // the asset being dragged to the viewport
 export const DRAG: { current: Asset | null } = { current: null };
 
@@ -138,6 +143,7 @@ export default function Library() {
         <button className={tab === "obj" ? "on" : ""} onClick={() => setTab("obj")} title="Your objects, animated sprite sheets / clips and particle effects">Objects</button>
       </div>
       {tab === "obj" ? <Objects /> : <>
+      <KeepFacing />
       <input className="search" placeholder={"Search " + (tab === "anim" ? "164 animations" : "665 poses") + "…"} value={q} onChange={(e) => setQ(e.target.value)} />
       <select value={cat} onChange={(e) => setCat(e.target.value)} disabled={!!q.trim()}>
         <option>All</option>
