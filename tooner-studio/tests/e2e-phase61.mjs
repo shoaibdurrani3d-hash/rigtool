@@ -107,6 +107,9 @@ await page.waitForTimeout(100);
 await page.locator(".library .item").first().click();
 fs.copyFileSync(path.join(root, "tests", "fixtures", "hands.svg"), path.join(out, "art"));
 await page.locator("button", { hasText: "+ Object" }).click();
+await page.waitForTimeout(500);
+await page.locator(".library .item.asset.user").first().click();          // (8: objects land in the library; click to place)
+await page.locator(".library .tabs button", { hasText: "Animations" }).click();
 await page.waitForTimeout(300);
 await scrub(0.6);
 const before = await page.evaluate(() => { const h = window.__toonerHits.filter((q) => q.kind === "shape").pop(); const n = h.shape[0].nodes; return [(n[0].x + n[2].x) / 2, (n[0].y + n[2].y) / 2]; });

@@ -318,3 +318,9 @@ button.mini.on { background: var(--accent); color: #fff; }
 .xover { padding: 6px; }
 .xover button { white-space: nowrap; min-width: 0; }
 .xover .watch, .xover .key { width: 22px; padding: 0; }
+
+/* objects / effects library */
+.library .item.asset { position: relative; }
+.library .item.asset .adel { position: absolute; top: 2px; right: 2px; padding: 0 5px; height: 18px; opacity: 0; }
+.library .item.asset:hover .adel { opacity: 1; }
+.library .item.asset img { border-radius: 4px; background: repeating-conic-gradient(#2a2d34 0% 25%, #23262c 0% 50%) 50% / 12px 12px; }

@@ -6,7 +6,6 @@ import { bridge, download, imageSize, pickFile, readAsDataURL } from "./bridge";
 const ExportDialog = lazy(() => import("./ExportDialog"));
 import { usePanelStore, useStore } from "./store";
 import { importArtFlow, pickArt } from "./RigPanel";
-import { artFromFile } from "../rig/importArt";
 import { bufferOf, peaksOf } from "./audio";
 
 export async function openProjectFlow() {
@@ -33,14 +32,14 @@ export async function saveProjectFlow(saveAs = false) {
 }
 
 // objects / props: PNG, JPG or SVG
+// objects go to the library (the Objects tab), not straight into the scene
 export async function importPropFlow() {
   const f = await pickArt();
   if (!f) return;
   try {
-    const art = await artFromFile(f.name, f.data);
-    const items = art.parts.flatMap((q) => q.items);
-    if (!items.length) throw new Error("nothing to draw");
-    useStore.getState().addProp(items, art.width, art.height, f.name.replace(/\.[^.]+$/, "").replace(/^art$/, "Object"));
+    const { assetFromFile, saveAsset } = await import("./assetLib");
+    await saveAsset(await assetFromFile(f.name, f.data));
+    useStore.getState().setLibTab("obj");
   } catch (e) { alert("Could not import the object: " + (e as Error).message); }
 }
 export async function importAudioFlow() {
@@ -101,7 +100,7 @@ export default function Toolbar() {
         </select>
         <button onClick={() => importArtFlow()} title="Import your own character art (SVG from Illustrator, layered PSD or PNG) and rig it">+ Rig my art</button>
         <button onClick={importBackgroundFlow} title="Import a background image">+ Background</button>
-        <button onClick={importPropFlow} title="Import an object (PNG, JPG or SVG) to animate or attach to a character's hand / head">+ Object</button>
+        <button onClick={importPropFlow} title="Import an object, sprite sheet or SVG into your library (the Objects tab); click or drag it from there into the scene. Old: animate or attach to a character's hand / head">+ Object</button>
         <button onClick={importAudioFlow} title="Import audio (MP3, WAV, OGG, M4A): dialogue, music, effects">+ Audio</button>
         <button onClick={() => s.deleteSelected()} disabled={!s.selection && !s.selectedClip}>Delete</button>
       </div>

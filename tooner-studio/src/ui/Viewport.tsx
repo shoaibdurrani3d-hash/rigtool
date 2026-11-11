@@ -22,6 +22,7 @@ import { newFill, type FillStyle, type Paint } from "../vector/stroke";
 import { torsoPath } from "../engine/charart";
 import type { VecItem } from "../rig/svg";
 import { useStore, type KitSel } from "./store";
+import { DRAG as LIBDRAG } from "./Library";
 import { activeAttach, propFrame } from "../engine/props";
 import { faceMod, onFaceLoaded } from "../face/loader";
 import { KIT_PLACE } from "../engine/kitPlace";
@@ -1016,7 +1017,14 @@ export default function Viewport() {
   };
   return (
     <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap}>
-      <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDoubleClick={onDouble} />
+      <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDragOver={(e) => { if (LIBDRAG.current) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }} onDrop={(e) => {
+        // a library object / effect dropped into the scene: placed where it was dropped
+        const a = LIBDRAG.current; LIBDRAG.current = null;
+        if (!a) return;
+        e.preventDefault();
+        const st = useStore.getState(), q = toComp(e as unknown as React.MouseEvent), w = planePoint(st.project, st.time, q.x, q.y, -10);
+        st.addAsset(a, w || [q.x, q.y]);
+      }} onDoubleClick={onDouble} />
       {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
       <FaceOverlay />
       {selKind === "facekit" && <Suspense fallback={null}><KitOverlay /></Suspense>}

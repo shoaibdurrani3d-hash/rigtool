@@ -6,6 +6,7 @@
 // points at the camera (the old screen-angle method spun there). Offsets and
 // rotations are keyable on all three axes, the object is drawn as a card in 3D,
 // and its draw order follows the host (in front of / behind the body).
+import { drawParticles } from "./particles";
 import type { Projected, Projector, V3 } from "./camera";
 import type { Animated, Layer, Project, PropLayer, PropAttach } from "./types";
 import { trackAt } from "./tracks";
@@ -181,13 +182,28 @@ export function drawProp(ctx: CanvasRenderingContext2D, p: Project, l: PropLayer
   ctx.save();
   ctx.setTransform(base);
   ctx.transform(a, b, c, d, f.o.x, f.o.y);
-  ctx.translate(-l.w / 2, -l.h / 2);
   ctx.globalAlpha *= Math.max(0, Math.min(1, op));
+  const lt = t - (l.start || 0);
+  if (l.fx) { drawParticles(ctx, l.fx, lt); ctx.restore(); return hitBox(l, f); }
+  ctx.translate(-l.w / 2, -l.h / 2);
+  if (l.blend && l.blend !== "normal") ctx.globalCompositeOperation = l.blend === "add" ? "lighter" : l.blend;
+  if (l.sheet) {
+    // one frame of the sheet (cells left to right, top to bottom)
+    const S = l.sheet, it = l.items.find((q) => q.kind === "image"), im = it && it.kind === "image" ? getImage(it.src) : null;
+    let fr = Math.floor(lt * S.fps);
+    if (S.loop) fr = ((fr % S.frames) + S.frames) % S.frames;
+    if (im && it && it.kind === "image" && fr >= 0 && fr < S.frames) { const cw = it.w / S.cols, ch = it.h / S.rows; ctx.drawImage(im, (fr % S.cols) * (im.naturalWidth / S.cols), Math.floor(fr / S.cols) * (im.naturalHeight / S.rows), im.naturalWidth / S.cols, im.naturalHeight / S.rows, 0, 0, cw, ch); }
+    ctx.restore(); return hitBox(l, f);
+  }
   for (const it of l.items) {
     if (it.kind === "vector") drawAppearance(ctx, it.paths, appearanceAt(it.appearance, t), { scale: 1 });
     else { const im = getImage(it.src); if (im) { ctx.save(); ctx.transform(it.m[0], it.m[1], it.m[2], it.m[3], it.m[4], it.m[5]); ctx.drawImage(im, 0, 0, it.w, it.h); ctx.restore(); } }
   }
   ctx.restore();
+  return hitBox(l, f);
+}
+function hitBox(l: PropLayer, f: PropPlace) {
+  const [a, b] = f.ax, [c, d] = f.ay;
   // hit outline (screen)
   const hw = l.w / 2, hh = l.h / 2;
   const corner = (u: number, v: number) => ({ x: f.o.x + a * u + c * v, y: f.o.y + b * u + d * v, ix: 0, iy: 0, ox: 0, oy: 0 });

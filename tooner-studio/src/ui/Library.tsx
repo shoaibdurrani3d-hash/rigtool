@@ -1,6 +1,54 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SR, type Anim, type Pose } from "../core/sr";
 import { useStore } from "./store";
+import type { Asset } from "../engine/types";
+import { FX_PRESETS, drawParticles, type ParticleDef } from "../engine/particles";
+import { assetFromFile, assetFromVideo, loadLibrary, removeAsset, saveAsset, useAssets } from "./assetLib";
+import { pickArt } from "./RigPanel";
+import { pickFile } from "./bridge";
+
+// a still of a particle effect for its tile
+function FxThumb({ fx }: { fx: ParticleDef }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current!, x = c.getContext("2d")!;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#15171b"; x.fillRect(0, 0, c.width, c.height);
+    x.translate(c.width / 2, c.height * (fx.gravity > 200 || fx.angle > 0 ? 0.3 : 0.72)); x.scale(0.22, 0.22);
+    drawParticles(x, { ...fx, seed: 3 }, fx.burst ? fx.life * 0.35 : Math.max(0.6, fx.life));
+  }, [fx]);
+  return <canvas ref={ref} width={72} height={80} />;
+}
+function Objects() {
+  const assets = useAssets();
+  const addAsset = useStore((s) => s.addAsset);
+  const [filter, setFilter] = useState("all");
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState("");
+  useEffect(() => { void loadLibrary(); }, []);
+  const builtin: Asset[] = useMemo(() => FX_PRESETS.map((fx) => ({ id: "fx:" + fx.name, name: fx.name, kind: "fx" as const, fx, tags: "effect particles" })), []);
+  const all = [...assets.slice().reverse(), ...builtin].filter((a) => (filter === "all" || (filter === "fx" ? a.kind === "fx" : filter === "sheet" ? a.kind === "sheet" : a.kind === "object")) && (!q.trim() || (a.name + " " + (a.tags || "")).toLowerCase().includes(q.trim().toLowerCase())));
+  async function imp() { const f = await pickArt(); if (!f) return; setBusy("Importing…"); try { await saveAsset(await assetFromFile(f.name, f.data)); } catch (e) { alert("Could not import: " + (e as Error).message); } setBusy(""); }
+  async function vid() { const f = await pickFile("video/*,.mp4,.webm,.mov"); if (!f) return; setBusy("Reading the video frames…"); try { await saveAsset(await assetFromVideo(f)); } catch (e) { alert("Could not import the video: " + (e as Error).message); } setBusy(""); }
+  return (
+    <>
+      <div className="presets" style={{ margin: "6px 0" }}><button onClick={imp} title="PNG / JPG / SVG / PSD. A sprite sheet is recognised from its name (fire_8x4.png) or its transparent gaps; set the grid later in the object's settings">+ Image / sheet</button><button onClick={vid} title="A short video clip (explosion, smoke…) becomes an animated effect (up to 64 frames)">+ Video clip</button></div>
+      <input className="search" placeholder="Search objects and effects…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All</option><option value="object">Objects</option><option value="sheet">Sprite sheets / clips</option><option value="fx">Particle effects</option></select>
+      <div className="count">{busy || all.length + " items · click to add at the playhead, or drag into the scene"}</div>
+      <div className="grid">
+        {all.map((a) => (
+          <div key={a.id} className={"item asset " + a.kind + (a.id.startsWith("fx:") ? "" : " user")} title={a.name + (a.kind === "sheet" ? " · animated" : a.kind === "fx" ? " · particle effect" : "")} draggable onDragStart={(e) => { e.dataTransfer.setData("application/x-tooner-asset", a.id); e.dataTransfer.effectAllowed = "copy"; DRAG.current = a; }} onClick={() => addAsset(a)}>
+            {a.fx ? <FxThumb fx={a.fx} /> : a.thumb ? <img src={a.thumb} width={72} height={80} style={{ objectFit: "contain" }} draggable={false} /> : <div style={{ width: 72, height: 80, display: "grid", placeItems: "center", fontSize: 26 }}>📦</div>}
+            <div className="name">{a.kind === "sheet" ? "▶ " : a.kind === "fx" ? "✨ " : ""}{a.name}</div>
+            {!a.id.startsWith("fx:") && <button className="mini adel" title="Remove from the library" onClick={(e) => { e.stopPropagation(); if (confirm(`Remove "${a.name}" from your library? (Scenes that already use it keep their copy.)`)) void removeAsset(a.id); }}>×</button>}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+// the asset being dragged to the viewport
+export const DRAG: { current: Asset | null } = { current: null };
 
 // tiny 2D drawing of a pose for thumbnails
 function drawThumb(c: HTMLCanvasElement, pose: Pose) {
@@ -42,7 +90,7 @@ function Thumb({ pose }: { pose: Pose }) {
 type Item = { kind: "pose"; it: Pose } | { kind: "anim"; it: Anim };
 
 export default function Library() {
-  const [tab, setTab] = useState<"anim" | "pose">("anim");
+  const tab = useStore((s) => s.libTab) as "anim" | "pose" | "obj", setTab = useStore((s) => s.setLibTab);
   const [cat, setCat] = useState("All");
   const [q, setQ] = useState("");
   const custom = useStore((s) => s.project.customPoses);
@@ -70,7 +118,9 @@ export default function Library() {
       <div className="tabs">
         <button className={tab === "anim" ? "on" : ""} onClick={() => { setTab("anim"); setCat("All"); }}>Animations</button>
         <button className={tab === "pose" ? "on" : ""} onClick={() => { setTab("pose"); setCat("All"); }}>Poses</button>
+        <button className={tab === "obj" ? "on" : ""} onClick={() => setTab("obj")} title="Your objects, animated sprite sheets / clips and particle effects">Objects</button>
       </div>
+      {tab === "obj" ? <Objects /> : <>
       <input className="search" placeholder={"Search " + (tab === "anim" ? "164 animations" : "665 poses") + "…"} value={q} onChange={(e) => setQ(e.target.value)} />
       <select value={cat} onChange={(e) => setCat(e.target.value)} disabled={!!q.trim()}>
         <option>All</option>
@@ -86,6 +136,7 @@ export default function Library() {
         ))}
         {items.length > 400 && <div className="more">Showing 400 of {items.length}: refine with search or a category</div>}
       </div>
+      </>}
     </div>
   );
 }

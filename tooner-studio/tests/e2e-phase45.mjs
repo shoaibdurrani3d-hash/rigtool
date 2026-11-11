@@ -155,6 +155,9 @@ await page.locator(".modal button", { hasText: "Close" }).click();
 // object attached to the right hand
 fs.copyFileSync(path.join(root, "tests", "fixtures", "hands.svg"), path.join(out, "art"));
 await page.locator("button", { hasText: "+ Object" }).click();
+await page.waitForTimeout(500);
+await page.locator(".library .item.asset.user").first().click();          // (8: objects land in the library; click to place)
+await page.locator(".library .tabs button", { hasText: "Animations" }).click();
 await page.waitForTimeout(300);
 await page.locator(".inspector label", { hasText: "Keep it in place" }).locator("input").uncheck();     // snap onto the bone
 const propRow = (lbl) => page.locator(".inspector .prop").filter({ has: page.locator("span.lbl", { hasText: new RegExp("^" + lbl + "$") }) }).locator("select");

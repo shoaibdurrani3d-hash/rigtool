@@ -154,7 +154,14 @@ export interface PropLayer {
   attach?: PropAttach | null;
   parents?: { t: number; to: PropAttach | null }[];   // parent switches (from t on), keyable hand-offs
   billboard?: boolean;                          // always face the camera (default for free objects)
+  sheet?: SheetDef;                             // the art is a sprite sheet: play its frames (animated VFX)
+  fx?: import("./particles").ParticleDef;       // a particle effect instead of art
+  blend?: "normal" | "add" | "screen" | "multiply";   // how it mixes with what is behind (add / screen for fire, flashes, black-background clips)
+  start?: number;                               // when the effect starts playing (s)
 }
+export interface SheetDef { cols: number; rows: number; frames: number; fps: number; loop: boolean }
+// something kept in the library to drop into scenes: an object, an animated sprite sheet / clip, or a particle effect
+export interface Asset { id: string; name: string; kind: "object" | "sheet" | "fx"; tags?: string; thumb?: string; items?: PartItem[]; w?: number; h?: number; sheet?: SheetDef; blend?: PropLayer["blend"]; fx?: import("./particles").ParticleDef }
 // a bone an object follows: where along it (0 = start, 1 = tip), draw order, and
 // the hold-still compensation stored when it was attached / switched
 export interface PropAttach {

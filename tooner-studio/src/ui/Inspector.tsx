@@ -14,6 +14,7 @@ import { AnimModePanel, Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim
 import RigPanel, { ShapeSetPicker } from "./RigPanel";
 const FacePanel = lazy(() => import("./FacePanel"));
 const FaceRigPanel = lazy(() => import("./FaceRigPanel"));
+import FxPanel from "./FxPanel";
 const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { lazy, Suspense, useState } from "react";
@@ -195,6 +196,7 @@ function PropPanel({ L }: { L: PropLayer }) {
     <>
       <h4>{L.name} <small>object</small></h4>
       <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
+      <FxPanel L={L} />
       <h5>Attach</h5>
       <div className="prop"><span className="lbl">Follow</span>
         <select value={A ? A.layer : ""} onChange={(e) => { const h = hosts.find((q) => q.id === e.target.value); setAttach(h ? { layer: h.id, joint: attachBones(h)[0]?.key || "handR", at: 1, order: "auto", scaleWith: true } : null); }}>

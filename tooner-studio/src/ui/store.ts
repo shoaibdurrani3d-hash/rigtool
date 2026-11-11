@@ -7,7 +7,7 @@ import { evalKeys, setKey } from "../engine/keys";
 import { cameraStateAt } from "../engine/camera";
 import { makeClip, newCharacter, newImageLayer, newProject, newRigLayer, projectEnd } from "../engine/project";
 import type { ImportedArt } from "../rig/svg";
-import type { Animated, CameraState, CharacterLayer, Clip, Ease, FaceKitLayer, Key, Layer, Project, PropAttach, PropLayer } from "../engine/types";
+import type { Asset, Animated, CameraState, CharacterLayer, Clip, Ease, FaceKitLayer, Key, Layer, Project, PropAttach, PropLayer } from "../engine/types";
 import { defaultCamera } from "../engine/camera";
 import { isTrackAnim, setTrack, trackAt } from "../engine/tracks";
 import { keepPlace, migrateProps, newPropTracks } from "../engine/props";
@@ -83,6 +83,8 @@ export interface State {
   addImage: (src: string, w: number, h: number, name: string) => void;
   addAudio: (src: string, name: string, srcDur: number, peaks: number[]) => void;
   addProp: (items: PartItem[], w: number, h: number, name: string) => void;
+  addAsset: (a: Asset, at?: [number, number]) => void;     // a library item into the scene (at a comp point, or the centre)
+  libTab: string; setLibTab: (v: string) => void;          // the library panel's tab
   attachProp: (id: string, to: PropAttach | null, mode: "keep" | "snap") => void;
   switchPropParent: (id: string, to: PropAttach | null) => void;
   addFace: (char: string, attach: string | null) => void;
@@ -394,6 +396,21 @@ export const useStore = create<State>((set, get) => ({
       const P = l as PropLayer;
       P.parents = [...(P.parents || []).filter((q) => Math.abs(q.t - t) > 1e-4), { t, to: to ? { ...to, comp } : { layer: "", joint: "", comp } }].sort((a, b) => a.t - b.t);
     });
+  },
+  libTab: "anim",
+  setLibTab(v) { set({ libTab: v }); },
+  addAsset(a, at) {
+    let id = "";
+    const t = get().time;
+    get().commit((p) => {
+      id = "prop_" + Date.now().toString(36);
+      const S = a.sheet, w = a.fx ? 140 : S ? (a.w || 100) / S.cols : a.w || 100, h = a.fx ? 140 : S ? (a.h || 100) / S.rows : a.h || 100;
+      const tr = newPropTracks(at ? at[0] : p.width / 2, at ? at[1] : p.height / 2);
+      tr.scale = [{ t: 0, v: a.fx ? 1 : Math.round(Math.min(1, (p.height * 0.3) / Math.max(1, h)) * 1000) / 1000 }];
+      tr.z = [{ t: 0, v: -10 }];
+      p.layers.push({ id, kind: "prop", name: a.name, visible: true, items: clone(a.items || []), w, h, z: -10, tracks: tr, attach: null, ...(S ? { sheet: { ...S } } : {}), ...(a.fx ? { fx: { ...a.fx } } : {}), ...(a.blend && a.blend !== "normal" ? { blend: a.blend } : {}), ...(S || a.fx ? { start: t } : {}) });
+    });
+    set({ selection: id });
   },
   addProp(items, w, h, name) {
     let id = "";
