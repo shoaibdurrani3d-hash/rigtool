@@ -93,10 +93,62 @@ const f = row("Speed (fps)").locator("input.num"); await f.fill("24"); await f.p
 await row("Blend").locator("select").selectOption("add");
 P = await save("sheet2"); S = P.layers.filter((l) => l.kind === "prop").pop();
 ok(S.sheet.fps === 24 && S.blend === "add", "sheet speed and blend mode");
+// ---- sounds and 3D models in the library
+function wav() { const n = 8000, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin(i / 8) * 8000), 44 + i * 2); return b; }
+fs.writeFileSync(path.join(out, "boing.wav"), wav());
+fs.writeFileSync(path.join(out, "crate.obj"), "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+for (const [btn, file] of [["+ Sound", "boing.wav"], ["+ 3D model", "crate.obj"]]) {
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".library button", { hasText: btn }).click()]);
+  await fc.setFiles(path.join(out, file)); await page.waitForTimeout(700);
+}
+ok(await page.locator(".library .item.asset.user.audio", { hasText: "boing" }).count() === 1 && await page.locator(".library .item.asset.user.model", { hasText: "crate" }).count() === 1, "sounds and 3D models go into the library");
+await scrub(1);
+await page.locator(".library .item.asset.user.audio").first().click(); await page.waitForTimeout(200);
+P = await save("sound"); const Au = P.layers.find((l) => l.kind === "audio");
+ok(Au && Math.abs(Au.start - 1) < 0.05 && Math.abs(Au.srcDur - 1) < 0.05, "clicking a sound adds it at the playhead (1 s long)");
+await page.locator(".library .item.asset.user.model").first().click(); await page.waitForTimeout(150);
+ok(/3D stage/.test(await page.locator(".library .count").textContent()), "a 3D model says it is kept for the 3D stage");
+// ---- lighting: a sun with presets, shadow side, rim and ground shadow; keyable
+await page.locator("button", { hasText: /^New$/ }).click(); await page.waitForTimeout(200);
+await page.locator(".toolbar select").first().selectOption({ index: 1 }); await page.waitForTimeout(200);
+await page.locator(".toolbar select").first().selectOption({ index: 2 }); await page.waitForTimeout(200);
+await page.locator("button", { hasText: /^New$/ }).count();
+await shot("light-none");
+await page.locator(".toolbar .lightsel").selectOption("Noon"); await page.waitForTimeout(300);
+P = await save("light"); let Lt = P.layers.find((l) => l.kind === "light");
+ok(Lt && Lt.type === "sun" && Lt.cast && Lt.tracks.height[0].v === 75, "+ Light adds a sun with the preset (Noon)");
+await shot("light-noon");
+await row("Preset").locator("select").selectOption("Sunset"); await page.waitForTimeout(250);
+await shot("light-sunset");
+P = await save("light2"); Lt = P.layers.find((l) => l.kind === "light");
+ok(Lt.color === "#ff9a52" && Lt.tracks.height[0].v === 10, "presets change colour, height and the rest (Sunset)");
+await row("Preset").locator("select").selectOption("Night"); await page.waitForTimeout(250);
+await shot("light-night");
+// key the sun direction: stopwatch, then a second value later
+await scrub(0);
+await row("Sun direction").locator("button.watch").click();
+await scrub(2);
+const sd = row("Sun direction").locator("input.num"); await sd.fill("20"); await sd.press("Enter");
+P = await save("light3"); Lt = P.layers.find((l) => l.kind === "light");
+ok(Lt.tracks.angle.length === 2 && Lt.tracks.angle[1].v === 20, "the sun direction is keyable (" + Lt.tracks.angle.length + " keys)");
+// the dial sets direction + height
+const dial = await page.locator(".sundial").boundingBox();
+await page.mouse.click(dial.x + dial.width * 0.5, dial.y + dial.height * 0.95);
+P = await save("light4"); Lt = P.layers.find((l) => l.kind === "light");
+const ang = Lt.tracks.angle.find((k) => Math.abs(k.t - 2) < 0.05)?.v;
+ok(Math.abs(ang - 90) < 6 && Lt.tracks.height[0].v < 15, "the sun dial: bottom = from the camera, edge = low (" + ang + "°, " + Lt.tracks.height[0].v + "°)");
+// a lamp
+await page.locator(".toolbar .lightsel").selectOption("Fire glow"); await page.waitForTimeout(300);
+P = await save("light5");
+ok(P.layers.filter((l) => l.kind === "light").length === 2 && P.layers.some((l) => l.kind === "light" && l.type === "point"), "a point light (Fire glow) next to the sun");
+await shot("light-lamp");
+// the image is really lit: the character's pixels differ from the unlit render
+const diff = await page.evaluate(() => { const c = document.querySelector(".viewport canvas"); const x = c.getContext("2d"); const d = x.getImageData(0, 0, c.width, c.height).data; let warm = 0; for (let i = 0; i < d.length; i += 16) if (d[i] > d[i + 2] + 30 && d[i + 3] > 0) warm++; return warm; });
+ok(diff > 50, "lights change the picture (" + diff + " warm px)");
 // reload: the library is still there
 await page.reload(); await page.waitForSelector(".viewport canvas"); await page.waitForTimeout(400);
 await page.locator(".library .tabs button", { hasText: "Objects" }).click(); await page.waitForTimeout(400);
-ok(await page.locator(".library .item.asset.user").count() === 2, "the library survives a restart (kept on this computer)");
+ok(await page.locator(".library .item.asset.user").count() === 4, "the library survives a restart (kept on this computer)");
 ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
 await app.close();
 console.log(`\n${checks - fails}/${checks} checks passed`);

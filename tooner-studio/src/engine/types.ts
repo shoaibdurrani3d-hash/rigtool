@@ -161,7 +161,7 @@ export interface PropLayer {
 }
 export interface SheetDef { cols: number; rows: number; frames: number; fps: number; loop: boolean }
 // something kept in the library to drop into scenes: an object, an animated sprite sheet / clip, or a particle effect
-export interface Asset { id: string; name: string; kind: "object" | "sheet" | "fx"; tags?: string; thumb?: string; items?: PartItem[]; w?: number; h?: number; sheet?: SheetDef; blend?: PropLayer["blend"]; fx?: import("./particles").ParticleDef }
+export interface Asset { id: string; name: string; kind: "object" | "sheet" | "fx" | "audio" | "model"; src?: string; dur?: number; peaks?: number[]; ext?: string; tags?: string; thumb?: string; items?: PartItem[]; w?: number; h?: number; sheet?: SheetDef; blend?: PropLayer["blend"]; fx?: import("./particles").ParticleDef }
 // a bone an object follows: where along it (0 = start, 1 = tip), draw order, and
 // the hold-still compensation stored when it was attached / switched
 export interface PropAttach {
@@ -278,7 +278,16 @@ export interface FaceKitLayer {
   blinks?: { id: string; t: number; frames: number }[];   // keyed blinks: added on top of the lid animation (never rewrite it)   // features slide round the head when it turns (auto = with the character)
   lipTiming?: Record<string, number>;             // frames each mouth shape holds
 }
-export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer;
+// a light (phase 8): sun, point light or ambient level; keyable values in tracks (lighting.ts)
+export interface LightLayer {
+  id: string; kind: "light"; name: string; visible: boolean;
+  type: "sun" | "point" | "ambient";
+  color: string; shadow: string;                  // light colour, shadow colour
+  style: "cel" | "bands" | "soft";                // hard shadow edge, two steps, or soft
+  cast: boolean;                                  // ground shadows (sun)
+  tracks: Record<string, Key<number>[]>; trackAnim?: Record<string, boolean>;
+}
+export type Layer = CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer | LightLayer;
 
 export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number }
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }

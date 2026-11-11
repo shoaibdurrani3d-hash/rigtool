@@ -1,4 +1,5 @@
 // App state: the project, playhead, selection and undo/redo history.
+import { newLight } from "../engine/lighting";
 import { create } from "zustand";
 import { fastClone } from "../engine/clone";
 import { useSyncExternalStore } from "react";
@@ -83,7 +84,8 @@ export interface State {
   addImage: (src: string, w: number, h: number, name: string) => void;
   addAudio: (src: string, name: string, srcDur: number, peaks: number[]) => void;
   addProp: (items: PartItem[], w: number, h: number, name: string) => void;
-  addAsset: (a: Asset, at?: [number, number]) => void;     // a library item into the scene (at a comp point, or the centre)
+  addAsset: (a: Asset, at?: [number, number]) => void;
+  addLight: (preset: string) => void;                   // a sun / lamp / ambient light (phase 8)     // a library item into the scene (at a comp point, or the centre)
   libTab: string; setLibTab: (v: string) => void;          // the library panel's tab
   attachProp: (id: string, to: PropAttach | null, mode: "keep" | "snap") => void;
   switchPropParent: (id: string, to: PropAttach | null) => void;
@@ -229,6 +231,7 @@ export function selectedAnimated(s: State): Animated | null {
   return l && isAnimated(l) ? l : null;
 }
 
+const uniqueName = (p: Project, n: string) => { let k = 1, out = n; while (p.layers.some((l) => l.name === out)) out = n + " " + ++k; return out; };
 export const useStore = create<State>((set, get) => ({
   project: newProject(),
   tool: "select",
@@ -400,6 +403,8 @@ export const useStore = create<State>((set, get) => ({
   libTab: "anim",
   setLibTab(v) { set({ libTab: v }); },
   addAsset(a, at) {
+    if (a.kind === "audio") { if (a.src) get().addAudio(a.src, a.name, a.dur || 1, a.peaks || []); return; }
+    if (a.kind === "model") return;                        // kept for the 3D stage
     let id = "";
     const t = get().time;
     get().commit((p) => {
@@ -411,6 +416,11 @@ export const useStore = create<State>((set, get) => ({
       p.layers.push({ id, kind: "prop", name: a.name, visible: true, items: clone(a.items || []), w, h, z: -10, tracks: tr, attach: null, ...(S ? { sheet: { ...S } } : {}), ...(a.fx ? { fx: { ...a.fx } } : {}), ...(a.blend && a.blend !== "normal" ? { blend: a.blend } : {}), ...(S || a.fx ? { start: t } : {}) });
     });
     set({ selection: id });
+  },
+  addLight(preset) {
+    const L = newLight(preset);
+    get().commit((p) => { L.name = uniqueName(p, L.name); if (L.type === "point") { L.tracks.x = [{ t: 0, v: p.width / 2 + 220 }]; L.tracks.y = [{ t: 0, v: -260 }]; L.tracks.z = [{ t: 0, v: -80 }]; } p.layers.push(L); });
+    set({ selection: L.id });
   },
   addProp(items, w, h, name) {
     let id = "";

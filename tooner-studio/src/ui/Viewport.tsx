@@ -656,6 +656,8 @@ export default function Viewport() {
       const host = att && project.layers.find((l) => l.id === att.layer);
       const attached = !!(att && host);
       begin({ mode: attached ? "propbone" : "propmove", x: e.clientX, y: e.clientY, cx: trackAt(layer, attached ? "ox" : "x", t), cy: trackAt(layer, attached ? "oy" : "y", t), id: layer.id });
+    } else if (layer.kind === "light") {
+      begin({ mode: "propmove", x: e.clientX, y: e.clientY, cx: trackAt(layer, "x", t), cy: trackAt(layer, "y", t), id: layer.id });
     } else if (layer.kind === "shape") {
       const w = planePoint(P, t, p.x, p.y, layer.z);
       if (w) begin({ mode: "shapemove", x: e.clientX, y: e.clientY, cx: layer.x, cy: layer.y, id: layer.id, w0: w, z: layer.z });
@@ -769,7 +771,7 @@ export default function Viewport() {
       return;
     }
     if (d.mode === "propmove" && d.id) {
-      live((q) => { const T = q.layers.find((l) => l.id === d.id); if (T && T.kind === "prop") { setTrack(T, "x", t, d.cx + dx / k); setTrack(T, "y", t, d.cy + dy / k); } }, true);
+      live((q) => { const T = q.layers.find((l) => l.id === d.id); if (T && (T.kind === "prop" || T.kind === "light")) { setTrack(T, "x", t, d.cx + dx / k); setTrack(T, "y", t, d.cy + dy / k); } }, true);
       return;
     }
     if (d.mode === "gradient") {

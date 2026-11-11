@@ -1,3 +1,4 @@
+import { LIGHT_PRESETS } from "../engine/lighting";
 import { lazy, Suspense, useState } from "react";
 import { SR } from "../core/sr";
 import { newProject } from "../engine/project";
@@ -101,6 +102,10 @@ export default function Toolbar() {
         <button onClick={() => importArtFlow()} title="Import your own character art (SVG from Illustrator, layered PSD or PNG) and rig it">+ Rig my art</button>
         <button onClick={importBackgroundFlow} title="Import a background image">+ Background</button>
         <button onClick={importPropFlow} title="Import an object, sprite sheet or SVG into your library (the Objects tab); click or drag it from there into the scene. Old: animate or attach to a character's hand / head">+ Object</button>
+        <select className="lightsel" value="" title="Add a light: a sun with shadows, a lamp / fire glow, or an overall level. Pick a time of day" onChange={(e) => { const v = e.target.value; e.target.value = ""; if (v) s.addLight(v); }}>
+          <option value="">+ Light</option>
+          {LIGHT_PRESETS.map((p) => <option key={p.name} value={p.name}>{p.type === "point" ? "💡 " : p.type === "ambient" ? "◐ " : "☀ "}{p.name}</option>)}
+        </select>
         <button onClick={importAudioFlow} title="Import audio (MP3, WAV, OGG, M4A): dialogue, music, effects">+ Audio</button>
         <button onClick={() => s.deleteSelected()} disabled={!s.selection && !s.selectedClip}>Delete</button>
       </div>

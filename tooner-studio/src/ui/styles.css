@@ -324,3 +324,10 @@ button.mini.on { background: var(--accent); color: #fff; }
 .library .item.asset .adel { position: absolute; top: 2px; right: 2px; padding: 0 5px; height: 18px; opacity: 0; }
 .library .item.asset:hover .adel { opacity: 1; }
 .library .item.asset img { border-radius: 4px; background: repeating-conic-gradient(#2a2d34 0% 25%, #23262c 0% 50%) 50% / 12px 12px; }
+
+/* ---- lights (phase 8) */
+.sundial-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 4px 0 8px; }
+.sundial { position: relative; width: 132px; height: 132px; border-radius: 50%; background: radial-gradient(circle, #3b4a6b 0%, #1d2333 70%); border: 1px solid #556; cursor: crosshair; touch-action: none; }
+.sundial .sd-ring { position: absolute; inset: 25%; border-radius: 50%; border: 1px dashed #6a7899; pointer-events: none; }
+.sundial .sd-char { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 18px; pointer-events: none; }
+.sundial .sd-sun { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 10px #ffd27a; pointer-events: none; }

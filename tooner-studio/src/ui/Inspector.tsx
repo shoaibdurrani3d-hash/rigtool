@@ -1,3 +1,4 @@
+import LightPanel from "./LightPanel";
 import { SR } from "../core/sr";
 import { cameraStateAt, focalFor } from "../engine/camera";
 import { evalKeys } from "../engine/keys";
@@ -366,6 +367,7 @@ export default function Inspector() {
       {layer && layer.kind === "facerig" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceRigPanel L={layer} /></Suspense>}
       {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
+      {layer && layer.kind === "light" && <LightPanel L={layer} />}
       {!layer && <ProjectPanel />}
     </div>
   );

@@ -3,9 +3,10 @@ import { SR, type Anim, type Pose } from "../core/sr";
 import { useStore } from "./store";
 import type { Asset } from "../engine/types";
 import { FX_PRESETS, drawParticles, type ParticleDef } from "../engine/particles";
-import { assetFromFile, assetFromVideo, loadLibrary, removeAsset, saveAsset, useAssets } from "./assetLib";
+import { assetFromFile, assetFromVideo, assetId, loadLibrary, removeAsset, saveAsset, useAssets } from "./assetLib";
 import { pickArt } from "./RigPanel";
-import { pickFile } from "./bridge";
+import { pickFile, readAsDataURL } from "./bridge";
+import { bufferOf, peaksOf } from "./audio";
 
 // a still of a particle effect for its tile
 function FxThumb({ fx }: { fx: ParticleDef }) {
@@ -26,20 +27,36 @@ function Objects() {
   const [busy, setBusy] = useState("");
   useEffect(() => { void loadLibrary(); }, []);
   const builtin: Asset[] = useMemo(() => FX_PRESETS.map((fx) => ({ id: "fx:" + fx.name, name: fx.name, kind: "fx" as const, fx, tags: "effect particles" })), []);
-  const all = [...assets.slice().reverse(), ...builtin].filter((a) => (filter === "all" || (filter === "fx" ? a.kind === "fx" : filter === "sheet" ? a.kind === "sheet" : a.kind === "object")) && (!q.trim() || (a.name + " " + (a.tags || "")).toLowerCase().includes(q.trim().toLowerCase())));
+  const all = [...assets.slice().reverse(), ...builtin].filter((a) => (filter === "all" || (filter === "fx" ? a.kind === "fx" : filter === "sheet" ? a.kind === "sheet" : a.kind === filter)) && (!q.trim() || (a.name + " " + (a.tags || "")).toLowerCase().includes(q.trim().toLowerCase())));
   async function imp() { const f = await pickArt(); if (!f) return; setBusy("Importing…"); try { await saveAsset(await assetFromFile(f.name, f.data)); } catch (e) { alert("Could not import: " + (e as Error).message); } setBusy(""); }
+  async function snd() {
+    const f = await pickFile("audio/*,.mp3,.wav,.ogg,.m4a"); if (!f) return; setBusy("Reading the sound…");
+    try { const src = await readAsDataURL(f), buf = await bufferOf(src); if (!buf) throw new Error("unreadable audio (try WAV or MP3)"); await saveAsset({ id: assetId(), name: f.name.replace(/\.[^.]+$/, ""), kind: "audio", src, dur: buf.duration, peaks: peaksOf(buf), tags: "sound audio" }); }
+    catch (e) { alert("Could not import the sound: " + (e as Error).message); }
+    setBusy("");
+  }
+  async function model() {
+    const f = await pickFile(".glb,.gltf,.fbx,.obj"); if (!f) return; setBusy("Saving the model…");
+    try { await saveAsset({ id: assetId(), name: f.name.replace(/\.[^.]+$/, ""), kind: "model", src: await readAsDataURL(f), ext: (f.name.split(".").pop() || "").toLowerCase(), tags: "3d model" }); }
+    catch (e) { alert("Could not import the model: " + (e as Error).message); }
+    setBusy("");
+  }
+  function use(a: Asset) {
+    if (a.kind === "model") { setBusy(`"${a.name}" is kept in your library for the 3D stage (coming next); it can't go in a 2D scene yet.`); setTimeout(() => setBusy(""), 3500); return; }
+    addAsset(a);
+  }
   async function vid() { const f = await pickFile("video/*,.mp4,.webm,.mov"); if (!f) return; setBusy("Reading the video frames…"); try { await saveAsset(await assetFromVideo(f)); } catch (e) { alert("Could not import the video: " + (e as Error).message); } setBusy(""); }
   return (
     <>
-      <div className="presets" style={{ margin: "6px 0" }}><button onClick={imp} title="PNG / JPG / SVG / PSD. A sprite sheet is recognised from its name (fire_8x4.png) or its transparent gaps; set the grid later in the object's settings">+ Image / sheet</button><button onClick={vid} title="A short video clip (explosion, smoke…) becomes an animated effect (up to 64 frames)">+ Video clip</button></div>
+      <div className="presets" style={{ margin: "6px 0" }}><button onClick={imp} title="PNG / JPG / SVG / PSD. A sprite sheet is recognised from its name (fire_8x4.png) or its transparent gaps; set the grid later in the object's settings">+ Image / sheet</button><button onClick={vid} title="A short video clip (explosion, smoke…) becomes an animated effect (up to 64 frames)">+ Video clip</button><button onClick={snd} title="Sound effects and music (MP3, WAV, OGG, M4A): click to add at the playhead">+ Sound</button><button onClick={model} title="3D models (GLB, GLTF, FBX, OBJ), kept for the 3D stage">+ 3D model</button></div>
       <input className="search" placeholder="Search objects and effects…" value={q} onChange={(e) => setQ(e.target.value)} />
-      <select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All</option><option value="object">Objects</option><option value="sheet">Sprite sheets / clips</option><option value="fx">Particle effects</option></select>
+      <select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All</option><option value="object">Objects</option><option value="sheet">Sprite sheets / clips</option><option value="fx">Particle effects</option><option value="audio">Sounds</option><option value="model">3D models</option></select>
       <div className="count">{busy || all.length + " items · click to add at the playhead, or drag into the scene"}</div>
       <div className="grid">
         {all.map((a) => (
-          <div key={a.id} className={"item asset " + a.kind + (a.id.startsWith("fx:") ? "" : " user")} title={a.name + (a.kind === "sheet" ? " · animated" : a.kind === "fx" ? " · particle effect" : "")} draggable onDragStart={(e) => { e.dataTransfer.setData("application/x-tooner-asset", a.id); e.dataTransfer.effectAllowed = "copy"; DRAG.current = a; }} onClick={() => addAsset(a)}>
-            {a.fx ? <FxThumb fx={a.fx} /> : a.thumb ? <img src={a.thumb} width={72} height={80} style={{ objectFit: "contain" }} draggable={false} /> : <div style={{ width: 72, height: 80, display: "grid", placeItems: "center", fontSize: 26 }}>📦</div>}
-            <div className="name">{a.kind === "sheet" ? "▶ " : a.kind === "fx" ? "✨ " : ""}{a.name}</div>
+          <div key={a.id} className={"item asset " + a.kind + (a.id.startsWith("fx:") ? "" : " user")} title={a.name + (a.kind === "sheet" ? " · animated" : a.kind === "fx" ? " · particle effect" : "")} draggable onDragStart={(e) => { e.dataTransfer.setData("application/x-tooner-asset", a.id); e.dataTransfer.effectAllowed = "copy"; DRAG.current = a; }} onClick={() => use(a)}>
+            {a.fx ? <FxThumb fx={a.fx} /> : a.thumb ? <img src={a.thumb} width={72} height={80} style={{ objectFit: "contain" }} draggable={false} /> : <div style={{ width: 72, height: 80, display: "grid", placeItems: "center", fontSize: 26 }}>{a.kind === "audio" ? "🔊" : a.kind === "model" ? "🧊" : "📦"}</div>}
+            <div className="name">{a.kind === "sheet" ? "▶ " : a.kind === "fx" ? "✨ " : a.kind === "model" ? (a.ext || "3d").toUpperCase() + " · " : ""}{a.name}{a.kind === "audio" && a.dur ? " · " + a.dur.toFixed(1) + "s" : ""}</div>
             {!a.id.startsWith("fx:") && <button className="mini adel" title="Remove from the library" onClick={(e) => { e.stopPropagation(); if (confirm(`Remove "${a.name}" from your library? (Scenes that already use it keep their copy.)`)) void removeAsset(a.id); }}>×</button>}
           </div>
         ))}

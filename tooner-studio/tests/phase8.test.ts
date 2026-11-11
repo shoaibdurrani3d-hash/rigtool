@@ -39,3 +39,48 @@ describe("library assets into the scene", () => {
     expect(L[1].tracks.x[0].v).toBe(300);
   });
 });
+
+// ---- lighting
+import { applyLightPreset, LIGHT_PRESETS, lightRigAt, newLight, sunDir, mixColor } from "../src/engine/lighting";
+describe("lighting", () => {
+  it("sun direction: angle around, height up (world Y down, Z into the screen)", () => {
+    const r = sunDir(0, 45), f = sunDir(90, 45), b = sunDir(270, 45), up = sunDir(0, 89.5);
+    expect(r[0]).toBeGreaterThan(0.6); expect(r[1]).toBeLessThan(-0.6);
+    expect(f[2]).toBeLessThan(-0.6);                  // from the camera side
+    expect(b[2]).toBeGreaterThan(0.6);                // from behind
+    expect(up[1]).toBeLessThan(-0.99);
+  });
+  it("new lights carry every value; presets set colours and values", () => {
+    const L = newLight("Sunset", "l1");
+    expect(L.type).toBe("sun"); expect(L.cast).toBe(true);
+    for (const k of ["angle", "height", "band", "rim", "castOp", "radius"]) expect(L.tracks[k]?.length).toBe(1);
+    expect(L.tracks.height[0].v).toBe(10);
+    applyLightPreset(L, "Noon", 0);
+    expect(L.color).toBe("#fffaf0"); expect(L.tracks.height[0].v).toBe(75);
+    expect(LIGHT_PRESETS.length).toBeGreaterThanOrEqual(8);
+  });
+  it("presets key animated values at the playhead", () => {
+    const L = newLight("Morning", "l2");
+    L.trackAnim = { angle: true };
+    applyLightPreset(L, "Sunset", 3);
+    expect(L.tracks.angle.map((k) => k.t)).toEqual([0, 3]);
+    expect(L.tracks.angle[1].v).toBe(170);
+  });
+  it("the scene rig: none without lights; keyed sun; points; darkest ambient", () => {
+    const p = newProject();
+    expect(lightRigAt(p, 0)).toBeNull();
+    const S = newLight("Noon", "s"); S.tracks.angle = [{ t: 0, v: 0 }, { t: 2, v: 180 }];
+    const P = newLight("Indoor lamp", "p");
+    p.layers.push(S, P);
+    const a = lightRigAt(p, 0)!, b = lightRigAt(p, 2)!;
+    expect(a.key!.dir[0]).toBeGreaterThan(0); expect(b.key!.dir[0]).toBeLessThan(0);
+    expect(a.points.length).toBe(1);
+    expect(a.ambient).toBeCloseTo(0.65);
+    S.visible = false; P.visible = false;
+    expect(lightRigAt(p, 0)).toBeNull();
+  });
+  it("colour mixing", () => {
+    expect(mixColor("#000000", "#ffffff", 0.5)).toBe("#808080");
+    expect(mixColor("#ff0000", "#0000ff", 0)).toBe("#ff0000");
+  });
+});

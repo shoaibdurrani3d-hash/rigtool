@@ -2,6 +2,43 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 8: library, VFX, particles and lighting
+
+**Objects library** (left panel → Objects tab, kept on this computer)
+- "+ Object", "+ Image / sheet", "+ Video clip", "+ Sound" and "+ 3D model" all add to the library
+  instead of dropping straight into the scene. Click a tile to add it at the playhead, or drag it
+  into the viewport to drop it where you let go. Search, filter, and × to remove.
+- Sprite sheets are recognised from the file name (`fire_8x4.png`) or the transparent gaps
+  between frames. Set columns, rows, frames, speed and loop in the object's settings.
+- Video clips (MP4 / WebM / MOV) are turned into an animated sprite sheet (up to 64 frames).
+  Clips on black use the Screen blend, so the black disappears.
+- Sounds are added as an audio layer at the playhead. 3D models (GLB / GLTF / FBX / OBJ) are
+  kept for the 3D stage, which comes in a later phase.
+
+**Particle effects**: 20 presets: fire, smoke, sparks, explosion, dust puff, rain, water splash,
+water drip, confetti, muzzle flash, blood, blood drip, hit stars, impact ring, magic sparkle,
+debris, bubbles, snow, wind streaks and speed dust.
+- Each effect is an object: move it, scale it, or attach it to a hand (a muzzle flash on a gun).
+  It starts at the playhead.
+- The settings panel controls rate, burst, life, speed, spread, gravity, drag, wind, size,
+  colours, fade, shape, spin, floor bounce and blend. "Shuffle" gives a new random look.
+  "Save to library" keeps your version as a preset.
+- Effects are worked out from the time alone, so scrubbing and export always match.
+
+**Lighting** ("+ Light" in the toolbar)
+- **Sun**: direction and height (drag the sun dial), a cel shadow side on characters and objects
+  (Cel, Two bands or Soft), a rim of light on the lit edge, and a shadow cast on the ground away
+  from the sun.
+- **Point light** (lamp, fire glow): a warm pool of light, a glow, and shading from its
+  direction. Drag the lamp's dot in the viewport to move it.
+- **Ambient**: the overall light level. "Tint background" sets how much the background takes the
+  light's colour.
+- **Presets**: Morning, Noon, Afternoon, Sunset, Night, Moonlight, Indoor lamp, Fire glow,
+  Dramatic and Ambient only.
+- Every value is keyable with ⏱. Choosing a preset on an animated value keys it at the playhead,
+  so you can key a whole day from Morning to Night.
+- Shading follows the camera: orbit it and the shadow side stays on the side away from the sun.
+
 ## Phase 7.8: fixes and polish
 
 - **On-screen board** keeps only Head, Eyes and Blink.

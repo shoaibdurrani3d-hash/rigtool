@@ -1,3 +1,4 @@
+import { LIGHT_LABEL } from "../engine/lighting";
 import { fastClone } from "../engine/clone";
 import { useEffect, useRef, useState } from "react";
 import { SR } from "../core/sr";
@@ -335,7 +336,7 @@ export default function Timeline() {
   function trackRow(L: Layer | null, owner: string, row: string) {
     const track = row.startsWith("t:") ? row.slice(2) : row;
     const boneName = L?.kind === "rig" && L.skeleton && /^(rot|len)\./.test(track) ? L.skeleton.bones.find((b) => b.id === track.slice(4))?.name : null;
-    const label = L?.kind === "facekit" ? kitLabel(L, track) : track.startsWith("face.") ? FACE_LABEL[track.slice(5)] : boneName ? (track.startsWith("rot.") ? "↻ " : "↔ ") + boneName : row.startsWith("cam.") ? CAM_LABEL[row.slice(4)] : track.startsWith("paint.") ? (track === "paint.head" ? "Head colour" : track === "paint.body" ? "Body colour" : "Fill " + (Number(track.slice(6)) + 1) + " colour") : L?.kind === "prop" ? PROP_LABEL[track] || track : L?.kind === "facerig" ? (CTRL[track] ? CTRL[track].group + " · " + CTRL[track].label : track.startsWith("part.") ? (L.parts.find((q) => q.id === track.split(".")[1])?.name || "part") + " · " + ({ op: "Opacity", x: "X", y: "Y", s: "Scale", r: "Rotation" } as Record<string, string>)[track.split(".")[2]] : track) : row.startsWith("t:") ? trackLabel(track) : PLACE_LABEL[row.slice(4)];
+    const label = L?.kind === "facekit" ? kitLabel(L, track) : track.startsWith("face.") ? FACE_LABEL[track.slice(5)] : boneName ? (track.startsWith("rot.") ? "↻ " : "↔ ") + boneName : row.startsWith("cam.") ? CAM_LABEL[row.slice(4)] : track.startsWith("paint.") ? (track === "paint.head" ? "Head colour" : track === "paint.body" ? "Body colour" : "Fill " + (Number(track.slice(6)) + 1) + " colour") : L?.kind === "prop" ? PROP_LABEL[track] || track : L?.kind === "light" ? LIGHT_LABEL[track] || track : L?.kind === "facerig" ? (CTRL[track] ? CTRL[track].group + " · " + CTRL[track].label : track.startsWith("part.") ? (L.parts.find((q) => q.id === track.split(".")[1])?.name || "part") + " · " + ({ op: "Opacity", x: "X", y: "Y", s: "Scale", r: "Rotation" } as Record<string, string>)[track.split(".")[2]] : track) : row.startsWith("t:") ? trackLabel(track) : PLACE_LABEL[row.slice(4)];
     const A = L as Animated | null;
     const kitRow = track.startsWith("pose.") || track.startsWith("path.");
     const on = row.startsWith("cam.") || track.startsWith("paint.") || track.startsWith("face.") || kitRow ? true : row.startsWith("t:") ? !!A && isTrackAnim(A, track) : !!A && isAnimProp(A, row.slice(4) as never);
@@ -434,7 +435,7 @@ export default function Timeline() {
           </div>
           {open.camera && camRows.map((r) => trackRow(null, "camera", r))}
           {grouped(p.layers).map(({ l, child }) => {
-            const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" || l.kind === "face" || l.kind === "facerig" || l.kind === "facekit" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
+            const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" || l.kind === "light" || l.kind === "face" || l.kind === "facerig" || l.kind === "facekit" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
             if (l.kind === "facekit") {
               rows.unshift(...l.parts.filter((q) => l.poseKeys[q.id]?.length).map((q) => "t:pose." + q.id));
               rows.push(...l.parts.flatMap((q) => q.layers.filter((y) => y.pathKeys?.length).map((y) => "t:path." + q.id + "." + y.role)));
@@ -517,7 +518,7 @@ function Wave({ l, pps }: { l: AudioLayer; pps: number }) {
   for (let i = n; i >= 0; i--) { const tt = l.offset + (i / n) * l.dur, v = l.peaks[Math.floor(tt * 50)] || 0; pts.push(`${(i / n) * w},${12 + v * 11}`); }
   return <svg className="wave" width={w} height={24}><polygon points={pts.join(" ")} /></svg>;
 }
-const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 ", facerig: "😀 ", facekit: "👁 " };
+const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 ", facerig: "😀 ", facekit: "👁 ", light: "💡 " };
 const FACE_LABEL: Record<string, string> = { eyeL: "Eye L", eyeR: "Eye R", browL: "Brow L", browR: "Brow R", mouth: "Mouth" };
 
 // these follow the playhead every frame; the rest of the timeline updates at panel rate
