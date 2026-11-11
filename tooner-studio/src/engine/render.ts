@@ -20,7 +20,7 @@ import { autoFlexAmount, bendAngle, bendSide, flexWarp, flexWidths, morphItems }
 import type { StrokeStyle } from "../vector/stroke";
 import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from "./charart";
 import { drawAppearance, paintStyle } from "../vector/stroke";
-import { ellipsePath, flatten, mapPath, type VPath } from "../vector/geom";
+import { ellipsePath, flatten, liveCorners, mapPath, type VPath } from "../vector/geom";
 
 export interface RenderOpts { noLights?: boolean; selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
 export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" | "rig"; box?: [number, number, number, number] }
@@ -273,7 +273,7 @@ export function shapeScreenPaths(l: ShapeLayer, cam: Projector): { paths: VPath[
   return ok ? { paths, s: c.s * l.scale } : null;
 }
 function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector, t: number, hits?: CharHit[]) {
-  const sp = shapeScreenPaths(l, cam);
+  const sp = shapeScreenPaths(l.paths.some((q) => q.nodes.some((n) => n.r)) ? { ...l, paths: l.paths.map(liveCorners) } : l, cam);
   if (!sp) return;
   drawAppearance(ctx, sp.paths, appearanceAt(l.appearance, t), { scale: sp.s });
   if (hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: sp.s, depth: 0 }, joints: {}, ground: null, shape: sp.paths, kind: "shape" });

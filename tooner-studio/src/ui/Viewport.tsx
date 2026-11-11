@@ -29,7 +29,7 @@ import { KIT_PLACE } from "../engine/kitPlace";
 import { altClickTargets, compToFaceDelta, dragTargets, drawEditPoints, drawGrid3d, drawPartOutline, kitEntries, kitPartAt, partCenter, pickEditPoint, startPtDrag, type PtDrag } from "./kitCanvas";
 import { flatB } from "../facekit/bez";
 import {
-  activeStrokeIndex, addNodeAt, appendPenNode, drawOverlay, hitShape, makeShapeLayer, moveNodes, pickNode, pickSegment,
+  activeStrokeIndex, addNodeAt, appendPenNode, cornerWidgets, drawOverlay, hitShape, makeShapeLayer, moveNodes, pickNode, pickSegment,
   planePoint, screenPaths, setHandle, shapeFromDrag, shapeOf, SHAPE_TOOLS, toggleSmooth, widthHit, type NodeHit
 } from "./vectorTools";
 
@@ -568,6 +568,13 @@ export default function Viewport() {
       const L = shapeOf(P, s.selection);
       const sp = L ? screenPaths(P, t, L) : null;
       if (tool === "direct" && L && sp) {
+        // a round-corner widget of a selected corner: drag it to round the selected corners
+        const cw = cornerWidgets(L, sp, s.nodeSel, sc()).find((w) => Math.hypot(w.x - p.x, w.y - p.y) < 8 / sc());
+        if (cw) {
+          begin({ mode: "corner", x: e.clientX, y: e.clientY, cx: L.paths[cw.pi]?.nodes[cw.ni]?.r || 0, cy: sp.s, id: L.id });
+          (drag.current as Drag & { cw?: typeof cw }).cw = cw;
+          return;
+        }
         const hit = pickNode(sp.paths, p.x, p.y, 7 / sc(), s.nodeSel);
         if (hit) {
           const key = hit.pi + ":" + hit.ni;
@@ -767,6 +774,14 @@ export default function Viewport() {
             live((q) => { const P = q.layers.find((l) => l.id === d.id); if (P && P.kind === "prop") { setTrack(P, "ox", t, d.cx + ux); setTrack(P, "oy", t, d.cy + uy); } }, true);
           }
         }
+      }
+      return;
+    }
+    if (d.mode === "corner" && d.id) {
+      const cw = (d as Drag & { cw?: { w: [number, number]; th: number } }).cw;
+      if (cw) {
+        const along = (dx * cw.w[0] + dy * cw.w[1]) / k, r = Math.max(0, d.cx + (along * Math.sin(cw.th / 2)) / Math.max(1e-6, d.cy));
+        live((q) => { const T = findShape(q, d.id!); if (T) for (const key of useStore.getState().nodeSel) { const [pi, ni] = key.split(":").map(Number); const n = T.paths[pi]?.nodes[ni]; if (n) n.r = Math.round(r * 10) / 10; } }, true);
       }
       return;
     }

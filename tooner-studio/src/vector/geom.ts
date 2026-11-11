@@ -3,7 +3,7 @@
 
 export type P2 = [number, number];
 // A node: anchor + handles relative to the anchor (Illustrator style).
-export interface VNode { x: number; y: number; ix: number; iy: number; ox: number; oy: number; smooth?: boolean }
+export interface VNode { x: number; y: number; ix: number; iy: number; ox: number; oy: number; smooth?: boolean; r?: number }   // r: live corner radius
 export interface VPath { closed: boolean; nodes: VNode[] }
 
 export const node = (x: number, y: number, ix = 0, iy = 0, ox = 0, oy = 0, smooth = false): VNode => ({ x, y, ix, iy, ox, oy, smooth });
@@ -206,4 +206,38 @@ export function smoothThrough(pts: P2[], closed: boolean, tension = 1 / 6): VPat
     return node(p[0], p[1], -tx, -ty, tx, ty, !end);
   });
   return { closed, nodes };
+}
+
+// ---- live corners (8.1, like Illustrator): a node with r > 0 is drawn as a round corner of that
+// radius (clamped so it never overruns half of either side); the path itself keeps the sharp node
+export function cornerInfo(p: VPath, i: number): { u: [number, number]; v: [number, number]; theta: number; lu: number; lv: number } | null {
+  const n = p.nodes, N = n.length, k = n[i];
+  if (N < 3 && !p.closed) return null;
+  if (!p.closed && (i === 0 || i === N - 1)) return null;
+  const P = n[(i - 1 + N) % N], Q = n[(i + 1) % N];
+  const ux0 = k.ix || k.iy ? k.ix : P.x - k.x, uy0 = k.ix || k.iy ? k.iy : P.y - k.y;
+  const vx0 = k.ox || k.oy ? k.ox : Q.x - k.x, vy0 = k.ox || k.oy ? k.oy : Q.y - k.y;
+  const lu = Math.hypot(P.x - k.x, P.y - k.y), lv = Math.hypot(Q.x - k.x, Q.y - k.y), a = Math.hypot(ux0, uy0), b = Math.hypot(vx0, vy0);
+  if (lu < 1e-6 || lv < 1e-6 || a < 1e-6 || b < 1e-6) return null;
+  const u: [number, number] = [ux0 / a, uy0 / a], v: [number, number] = [vx0 / b, vy0 / b];
+  const theta = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1])));
+  if (theta < 0.02 || theta > Math.PI - 0.02) return null;          // straight through: nothing to round
+  return { u, v, theta, lu, lv };
+}
+// the largest radius a corner can take (half of the shorter side)
+export const maxCornerR = (p: VPath, i: number) => { const c = cornerInfo(p, i); return c ? Math.min(c.lu, c.lv) * 0.5 * Math.tan(c.theta / 2) : 0; };
+export function liveCorners(p: VPath): VPath {
+  if (!p.nodes.some((q) => (q.r || 0) > 0)) return p;
+  const out: VNode[] = [];
+  p.nodes.forEach((k, i) => {
+    const c = (k.r || 0) > 0 ? cornerInfo(p, i) : null;
+    if (!c) { out.push({ ...k, r: undefined }); return; }
+    const r = Math.min(k.r!, maxCornerR(p, i)), d = r / Math.tan(c.theta / 2);
+    const phi = Math.PI - c.theta, h = (4 / 3) * Math.tan(phi / 4) * r;
+    const A = { x: k.x + c.u[0] * d, y: k.y + c.u[1] * d }, B = { x: k.x + c.v[0] * d, y: k.y + c.v[1] * d };
+    const keepIn = k.ix || k.iy ? 1 - d / Math.max(d + 1e-6, Math.hypot(k.ix, k.iy) * 3) : 0, keepOut = k.ox || k.oy ? 1 - d / Math.max(d + 1e-6, Math.hypot(k.ox, k.oy) * 3) : 0;
+    out.push({ x: A.x, y: A.y, ix: k.ix * keepIn, iy: k.iy * keepIn, ox: -c.u[0] * h, oy: -c.u[1] * h });
+    out.push({ x: B.x, y: B.y, ix: -c.v[0] * h, iy: -c.v[1] * h, ox: k.ox * keepOut, oy: k.oy * keepOut });
+  });
+  return { closed: p.closed, nodes: out };
 }

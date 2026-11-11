@@ -4,7 +4,7 @@ import { cameraStateAt, makeProjector, unprojectToPlane, type Projector } from "
 import { shapeScreenPaths } from "../engine/render";
 import { localToWorld, newShapeLayer, worldToLocal } from "../engine/shapes";
 import type { Project, ShapeLayer } from "../engine/types";
-import { ellipsePath, flatten, insertNode, linePath, nearest, node, polygonPath, rectPath, starPath, tracePath, type VPath } from "../vector/geom";
+import { cornerInfo, ellipsePath, flatten, insertNode, linePath, maxCornerR, nearest, node, polygonPath, rectPath, starPath, tracePath, type VPath } from "../vector/geom";
 import { widthAt, type StrokeStyle } from "../vector/stroke";
 import type { Tool } from "./store";
 
@@ -159,6 +159,11 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, p: Project, t: number
       ctx.fillStyle = on ? "#3d9bff" : "#fff";
       ctx.fillRect(n.x - r, n.y - r, 2 * r, 2 * r); ctx.strokeRect(n.x - r, n.y - r, 2 * r, 2 * r);
     });
+    // live corner widgets on the selected corners: drag to round them
+    if (tool === "direct") for (const w of cornerWidgets(l, sp, nodeSel, sc)) {
+      ctx.beginPath(); ctx.arc(w.x, w.y, 5 * px, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.strokeStyle = "#3d9bff"; ctx.lineWidth = 1.5 * px; ctx.stroke();
+      ctx.beginPath(); ctx.arc(w.x, w.y, 2 * px, 0, Math.PI * 2); ctx.fillStyle = "#3d9bff"; ctx.fill();
+    }
   }
   if (tool === "width") {
     const si = activeStrokeIndex(l, active);
@@ -179,4 +184,20 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, p: Project, t: number
   }
   ctx.restore();
   void localToWorld; void worldToLocal;
+}
+
+// where the round-corner widgets of the selected corners sit (screen), and the inward direction
+export function cornerWidgets(l: ShapeLayer, sp: { paths: VPath[]; s: number }, nodeSel: string[], sc: number): { pi: number; ni: number; x: number; y: number; w: [number, number]; th: number }[] {
+  const out: { pi: number; ni: number; x: number; y: number; w: [number, number]; th: number }[] = [];
+  for (const key of nodeSel) {
+    const [pi, ni] = key.split(":").map(Number);
+    const q = sp.paths[pi], c = q ? cornerInfo(q, ni) : null;
+    if (!c) continue;
+    const wx = c.u[0] + c.v[0], wy = c.u[1] + c.v[1], wl = Math.hypot(wx, wy) || 1;
+    const r = l.paths[pi]?.nodes[ni]?.r || 0, rs = Math.min(r * sp.s, maxCornerR(q, ni));
+    const dist = Math.max(16 / sc, rs / Math.sin(c.theta / 2) + 8 / sc);
+    const n = q.nodes[ni];
+    out.push({ pi, ni, x: n.x + (wx / wl) * dist, y: n.y + (wy / wl) * dist, w: [wx / wl, wy / wl], th: c.theta });
+  }
+  return out;
 }

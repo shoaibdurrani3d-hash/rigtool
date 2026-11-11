@@ -6,7 +6,7 @@
 import type { Project, ShapeLayer } from "./types";
 import { appearanceAt } from "../vector/animate";
 import { drawAppearance } from "../vector/stroke";
-import type { VPath } from "../vector/geom";
+import { liveCorners, type VPath } from "../vector/geom";
 
 export type SwapTarget = "eyes" | "eyeL" | "eyeR" | "brows" | "browL" | "browR" | "mouth" | "nose";
 export type SwapFx = "cut" | "fade" | "pop" | "spin" | "squash" | "flip";
@@ -85,6 +85,6 @@ export function drawSwapShape(ctx: CanvasRenderingContext2D, W: FaceSwap, rest: 
   ctx.save();
   applyLook(ctx, cur, W.shape);
   ctx.translate(cx, cy); ctx.scale(k * ex * (mirror ? -1 : 1), k * Math.max(0.02, ey)); ctx.translate(-(sb.x0 + sb.x1) / 2, -(sb.y0 + sb.y1) / 2);
-  drawAppearance(ctx, W.S.paths, appearanceAt(W.S.appearance, t), { scale: 1 });
+  drawAppearance(ctx, W.S.paths.map(liveCorners), appearanceAt(W.S.appearance, t), { scale: 1 });
   ctx.restore();
 }

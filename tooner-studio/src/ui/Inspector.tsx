@@ -1,3 +1,5 @@
+import { liveCorners } from "../vector/geom";
+import { newPropTracks } from "../engine/props";
 import { SWAP_FX, SWAP_TARGETS, type ShapeFeature, type SwapFx, type SwapTarget } from "../engine/faceSwap";
 import LightPanel from "./LightPanel";
 import { SR } from "../core/sr";
@@ -207,6 +209,27 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
       <Num label="Depth (Z)" value={L.z} min={-1500} max={4000} onChange={(v) => upd((l) => { l.z = v; })} />
       <Num label="Rotation°" value={L.rotation} min={-180} max={180} onChange={(v) => upd((l) => { l.rotation = v; })} />
       <Num label="Scale" value={L.scale} min={0.05} max={10} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
+      {(() => {
+        const keys = s.nodeSel.length ? s.nodeSel : L.paths.flatMap((q, pi) => q.nodes.map((_, ni) => pi + ":" + ni));
+        const first = keys.map((k) => k.split(":").map(Number)).map(([pi, ni]) => L.paths[pi]?.nodes[ni]?.r || 0);
+        return <Num label={s.nodeSel.length ? "Corner radius (" + s.nodeSel.length + " pts)" : "Corner radius (all)"} value={first.length ? Math.max(...first) : 0} min={0} max={200} step={0.5}
+          onChange={(v) => upd((l) => { for (const k of keys) { const [pi, ni] = k.split(":").map(Number); const n = l.paths[pi]?.nodes[ni]; if (n) n.r = v; } })} />;
+      })()}
+      <div className="presets"><button className="to-object" title="Make this shape an object: it can then follow a hand, the head, an eye, the mouth… (Attach in its settings)" onClick={() => {
+        let id = "";
+        s.commit((p) => {
+          const i = p.layers.findIndex((l) => l.id === L.id);
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (const q of L.paths) for (const n of q.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+          const pad = 12, w = Math.max(4, x1 - x0) + pad * 2, h = Math.max(4, y1 - y0) + pad * 2, dx = pad - x0, dy = pad - y0;
+          const paths = L.paths.map(liveCorners).map((q) => ({ ...q, nodes: q.nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy })) }));
+          const tr = newPropTracks(L.x + (x0 + x1) / 2 * L.scale, L.y + (y0 + y1) / 2 * L.scale);
+          tr.scale = [{ t: 0, v: L.scale }]; tr.rot = [{ t: 0, v: L.rotation }]; tr.z = [{ t: 0, v: L.z }];
+          id = "prop_" + Date.now().toString(36);
+          p.layers.splice(i, 1, { id, kind: "prop", name: L.name, visible: true, items: [{ kind: "vector", paths, appearance: JSON.parse(JSON.stringify(L.appearance)) }], w, h, z: L.z, tracks: tr, attach: null });
+        });
+        s.select(id);
+      }}>Turn into an object (attach to body / face parts)</button></div>
       <FacePartFrom L={L} />
       <h5>Pathfinder</h5>
       {others.length ? (
