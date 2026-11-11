@@ -71,7 +71,7 @@ const ALLX = await page.locator(".xicon").evaluateAll((els) => els.map((e) => e.
 ok(ALLX.length >= 36, "expression icons: " + ALLX.length);
 const EX = ["neutral", "angry", "bored", "sad"];
 ok(EX.every((n) => ALLX.includes(n)), "whole-face expressions: " + EX.join(", "));
-for (let i = 0; i < EX.length; i++) { await scrub(0.2 + i * 0.6); await page.locator(`.xicon[data-name="${EX[i]}"]`).click(); await page.locator("button", { hasText: "Add at playhead" }).click(); }
+for (let i = 0; i < EX.length; i++) { await scrub(0.2 + i * 0.6); await page.locator(`.xicon[data-name="${EX[i]}"]`).click(); await page.locator(`.xicon[data-name="${EX[i]}"] .xover .add`).click(); }
 for (let i = 0; i < EX.length; i++) { await scrub(0.2 + i * 0.6 + 0.4); await crop("expr-" + EX[i]); }
 ok(await page.locator(".clip.expr").count() === EX.length, "each expression is a block on the timeline");
 await page.locator(".clip.expr").last().click(); await blur();

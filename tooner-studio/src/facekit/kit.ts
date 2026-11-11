@@ -127,7 +127,7 @@ function autoBlink(L: FaceKitLayer, t: number, fps: number): number {
 }
 
 // ------------------------------------------------------------ the frame
-export interface FKDraw { part: FKPart; layer: FKLayerDef; shape: Bez; style: FKStyle; op: number; base: Bez; mat: M; disp?: number[]; pose: string }
+export interface FKDraw { part: FKPart; layer: FKLayerDef; shape: Bez; style: FKStyle; op: number; base: Bez; mat: M; disp?: number[]; pose: string; line?: boolean }
 // base = posed + your path edits; disp = what the lid padding / brow bend adds to each
 // base point (so a point you drag sits on the drawn line); shape = (base + bend) through mat
 // 2D affine [a b c d e f]: (x, y) -> (a x + c y + e, b x + d y + f)
@@ -242,6 +242,17 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
         else if (cor) { const S = mScale([cor.cx, cor.cy], 1, k); for (const r of ["cornea", "pupil", "shine"]) if (base[r]) pre[r] = mMul(S, pre[r] || I); }
       }
     }
+    // ---- an eye's detail lines take the brow controls too (straight <-> curve, arch, peak)
+    if (part.kind === "eye") for (const r of ["lineTop", "lineBottom"]) {
+      if (!base[r] || !pose0[r]) continue;
+      const k0 = id + r + ".", smooth = tv(L, k0 + "smooth", t, 1), curve = tv(L, k0 + "curve", t), peak = tv(L, k0 + "peak", t);
+      const A = pose0[r].start, B = pose0[r].segs[pose0[r].segs.length - 1][2];
+      if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 1 || (smooth === 1 && !curve && !peak)) continue;
+      const k = Math.max(1, Math.ceil(8 / base[r].segs.length));
+      const ps = subdivEven(pose0[r], k), bs = subdivEven(base[r], k);
+      const D = browDisp(ps, browShape(ps, smooth, r === "lineBottom" ? -curve : curve, peak, part.side, A, B), k, base[r].segs.length);
+      shapes[r] = addFlat(bs, D.sub); disp[r] = D.base;
+    }
     // ---- brows: straight <-> drawn curve, extra arch up / down, where the peak sits
     if (part.kind === "brow") {
       const smooth = tv(L, id + "smooth", t, 1), curve = tv(L, id + "curve", t), peak = tv(L, id + "peak", t);
@@ -287,19 +298,27 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
     if (partOp <= 0.001) continue;
     const draws: FKDraw[] = [];
     const lineLips = part.kind === "mouth" && part.lips?.style === "line";
+    // how open the lips are (average thickness): thin = the line shows, open = the mouth shape
+    let lineA = 0, lineDraw: FKDraw | null = null;
+    if (lineLips && shapes.lip) { const th = avgThickness(shapes.lip), a = R * 0.03, b = R * 0.046; lineA = clamp((b - th) / (b - a), 0, 1); }
     for (const l of part.layers) {
       const s0 = shapes[l.role];
       if (!s0 || !l.visible) continue;
-      if (lineLips && l.role !== "lip") continue;
       if (l.role === "lineTop" || l.role === "lineBottom") { const lb = bbox([s0]); if (lb.w < 1 && lb.h < 1) continue; }   // not showing                       // a line mouth: just the lip line
       const k = id + l.id + ".";
       const B = pb(l.role)!, c: P = l.role === "lid" ? [B.cx, B.y1] : l.role === "lower" ? [B.cx, B.y0] : [B.cx, B.cy];
       const ls = tv(L, k + "scale", t, 1);
       const LM = mMul(mT(tv(L, k + "x", t), tv(L, k + "y", t)), mMul(mScale(c, ls * tv(L, k + "sx", t, 1), ls * tv(L, k + "sy", t, 1)), mRot(c, tv(L, k + "rot", t))));
       const mat = mMul(PM, mMul(LM, pre[l.role] || I));
-      const style = lineLips ? { ...l.style, fill: null, stroke: part.lips!.color || l.style.stroke || "#2d1f0f", width: part.lips!.width, cap: "round" as const, join: "round" as const } : l.style;
-      draws.push({ part, layer: l, shape: affB(s0, mat), style, op: fade * partOp * clamp(tv(L, k + "op", t, 1), 0, 1), base: base[l.role], mat, disp: disp[l.role], pose: posName });
+      let shape = affB(s0, mat);
+      if (l.smooth) shape = smoothB(shape, l.smooth);
+      if (l.rough) shape = roughB(shape, l.rough);
+      const op = fade * partOp * clamp(tv(L, k + "op", t, 1), 0, 1);
+      draws.push({ part, layer: l, shape, style: l.style, op: op * (lineLips ? 1 - lineA : 1), base: base[l.role], mat, disp: disp[l.role], pose: posName });
+      // a simple line mouth: one stroke along the middle of the lips while they are (nearly) closed
+      if (lineLips && l.role === "lip" && lineA > 0.01) lineDraw = { part, layer: l, shape: centreLine(shape), style: { ...l.style, fill: null, stroke: part.lips!.color || l.style.stroke || "#2d1f0f", width: part.lips!.width, cap: "round", join: "round" }, op: op * lineA, base: base[l.role], mat, disp: disp[l.role], pose: posName, line: true };
     }
+    if (lineDraw) draws.push(lineDraw);
     const anchors: Record<string, Bez> = {};
     for (const d of draws) anchors[d.layer.role] = d.shape;
     // ---- lip marks
@@ -362,8 +381,79 @@ function paint(ctx: CanvasRenderingContext2D, b: Bez, st: FKStyle, op: number, w
   ctx.globalAlpha *= op * (st.opacity ?? 1);
   ctx.beginPath(); traceB(ctx, b);
   if ((what === "fill" || what === "both") && st.fill) { ctx.fillStyle = st.fill; ctx.fill(); }   // open paths fill too (like Illustrator)
-  if ((what === "stroke" || what === "both") && st.stroke && st.width > 0) { ctx.strokeStyle = st.stroke; ctx.lineWidth = st.width; ctx.lineCap = st.cap; ctx.lineJoin = st.join; ctx.stroke(); }
+  if ((what === "stroke" || what === "both") && st.stroke && st.width > 0) {
+    if (st.profile && st.profile !== "uniform") { ctx.fillStyle = st.stroke; profileStroke(ctx, b, st.width, st.profile); }
+    else { ctx.strokeStyle = st.stroke; ctx.lineWidth = st.width; ctx.lineCap = st.cap; ctx.lineJoin = st.join; ctx.stroke(); }
+  }
   ctx.restore();
+}
+// ---- path helpers for the look of a line
+function samples(b: Bez, n = 10): P[] { const out: P[] = [b.start]; let p0 = b.start; for (const s of b.segs) { for (let i = 1; i <= n; i++) out.push(pointAt(p0, s, i / n)); p0 = s[2]; } return out; }
+// a stroke whose weight changes along it (taper, brush...), drawn as a filled outline
+export function profileStroke(ctx: CanvasRenderingContext2D, b: Bez, width: number, profile: string) {
+  const pts = samples(b), n = pts.length;
+  if (n < 2) return;
+  const cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const len = cum[n - 1] || 1, Lf: P[] = [], Rt: P[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(n - 1, i + 1)], dx = c[0] - a[0], dy = c[1] - a[1], d = Math.hypot(dx, dy) || 1, u = cum[i] / len;
+    const f = profile === "taper" ? Math.pow(Math.sin(Math.PI * u), 0.7) : profile === "start" ? 1 - u : profile === "end" ? u : profile === "pinch" ? 0.3 + 0.7 * Math.abs(2 * u - 1) : 0.3 + 0.7 * Math.abs(Math.sin(Math.atan2(dy, dx) - 0.6));
+    const w = (width / 2) * Math.max(0.06, f), nx = -dy / d, ny = dx / d;
+    Lf.push([pts[i][0] + nx * w, pts[i][1] + ny * w]); Rt.push([pts[i][0] - nx * w, pts[i][1] - ny * w]);
+  }
+  ctx.beginPath(); ctx.moveTo(Lf[0][0], Lf[0][1]);
+  for (let i = 1; i < n; i++) ctx.lineTo(Lf[i][0], Lf[i][1]);
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(Rt[i][0], Rt[i][1]);
+  ctx.closePath(); ctx.fill();
+}
+// rounder: handles move toward the smooth direction through each point (k 0..1)
+export function smoothB(b: Bez, k: number): Bez {
+  const n = b.segs.length, A: P[] = [b.start, ...b.segs.map((s) => s[2])], segs = b.segs.map((s) => [s[0].slice(), s[1].slice(), s[2]] as [P, P, P]);
+  const kk = Math.max(0, Math.min(1, k));
+  for (let j = 0; j <= n; j++) {
+    if (b.closed && j === n) continue;
+    const prev = j > 0 ? A[j - 1] : b.closed ? A[n - 1] : null, next = j < n ? A[j + 1] : null;
+    if (!prev || !next) continue;
+    const p = A[j], dx = next[0] - prev[0], dy = next[1] - prev[1], d = Math.hypot(dx, dy) || 1, lo = Math.hypot(next[0] - p[0], next[1] - p[1]) / 3, li = Math.hypot(p[0] - prev[0], p[1] - prev[1]) / 3;
+    const out = segs[j][0], inn = segs[j > 0 ? j - 1 : n - 1][1];
+    out[0] += (p[0] + (dx / d) * lo - out[0]) * kk; out[1] += (p[1] + (dy / d) * lo - out[1]) * kk;
+    inn[0] += (p[0] - (dx / d) * li - inn[0]) * kk; inn[1] += (p[1] - (dy / d) * li - inn[1]) * kk;
+  }
+  return { start: b.start, closed: b.closed, segs };
+}
+// rough: a hand-drawn wobble (the same every frame, so it does not boil)
+export function roughB(b: Bez, amt: number): Bez {
+  const sub = subdivEven(b, 3), n = sub.segs.length;
+  const h = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
+  const segs = sub.segs.map((s) => [s[0].slice(), s[1].slice(), s[2].slice()] as [P, P, P]);
+  for (let j = 1; j <= n; j++) {
+    if (j === n && (b.closed || true)) continue;                          // ends stay where they are
+    const dx = h(j) * amt, dy = h(j + 57) * amt;
+    segs[j - 1][2][0] += dx; segs[j - 1][2][1] += dy; segs[j - 1][1][0] += dx; segs[j - 1][1][1] += dy;
+    if (j < n) { segs[j][0][0] += dx; segs[j][0][1] += dy; }
+  }
+  return { start: sub.start, closed: sub.closed, segs };
+}
+// lips as one line: the middle of the (thin) closed shape, corner to corner
+function centreLine(b: Bez): Bez {
+  // the outline's points, gathered in columns across the mouth: the average height of each
+  // column is the middle line (works for a thin lens and for a wavy band alike)
+  const pts = samples(b, 24), M = 28;
+  let x0 = Infinity, x1 = -Infinity, yL = 0, yR = 0;
+  for (const p of pts) { if (p[0] < x0) { x0 = p[0]; yL = p[1]; } if (p[0] > x1) { x1 = p[0]; yR = p[1]; } }
+  const sum = new Array(M + 1).fill(0), cnt = new Array(M + 1).fill(0), w = Math.max(1e-6, x1 - x0);
+  for (const p of pts) { const i = Math.round(((p[0] - x0) / w) * M); sum[i] += p[1]; cnt[i]++; }
+  const ys: number[] = []; for (let i = 0; i <= M; i++) ys.push(cnt[i] ? sum[i] / cnt[i] : NaN);
+  ys[0] = yL; ys[M] = yR;
+  for (let i = 1; i < M; i++) if (isNaN(ys[i])) { let j = i + 1; while (isNaN(ys[j])) j++; ys[i] = ys[i - 1] + (ys[j] - ys[i - 1]) / (j - i + 1); }
+  const mid: P[] = ys.map((y, i) => [x0 + (w * i) / M, y]);
+  const segs: [P, P, P][] = []; for (let i = 1; i <= M; i++) { const p = mid[i - 1], q = mid[i]; segs.push([[p[0] + (q[0] - p[0]) / 3, p[1] + (q[1] - p[1]) / 3], [p[0] + ((q[0] - p[0]) * 2) / 3, p[1] + ((q[1] - p[1]) * 2) / 3], q]); }
+  return smoothB({ start: mid[0], closed: false, segs }, 0.8);
+}
+function avgThickness(b: Bez): number {
+  const pts = samples(b, 8); let a = 0, x0 = Infinity, x1 = -Infinity;
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); }
+  return Math.abs(a / 2) / Math.max(1, x1 - x0);
 }
 export function drawKit(ctx: CanvasRenderingContext2D, F: FKFrame) {
   const order = ["head", "other", "eye", "brow", "nose", "mouth"];
@@ -371,9 +461,9 @@ export function drawKit(ctx: CanvasRenderingContext2D, F: FKFrame) {
     const wrap = !!F.clip && P.part.kind !== "head";
     if (wrap) { ctx.save(); ctx.beginPath(); traceB(ctx, F.clip!); ctx.clip(); }
     const byRole: Record<string, FKDraw> = {};
-    for (const d of P.draws) byRole[d.layer.role] = d;
+    for (const d of P.draws) if (!d.line) byRole[d.layer.role] = d;
     const clipChain = (d: FKDraw): Bez[] => { const out: Bez[] = []; let c = d.layer.clip, guard = 0; while (c && byRole[c] && guard++ < 5) { out.push(byRole[c].shape); c = byRole[c].layer.clip; } return out; };
-    const isTarget = (d: FKDraw) => P.draws.some((q) => q.layer.clip === d.layer.role);
+    const isTarget = (d: FKDraw) => !d.line && P.draws.some((q) => q.layer.clip === d.layer.role);
     for (const d of P.draws) {
       ctx.save();
       for (const c of clipChain(d)) { ctx.beginPath(); traceB(ctx, c); ctx.clip(); }

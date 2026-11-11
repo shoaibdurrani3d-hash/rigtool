@@ -63,6 +63,7 @@ export default function Viewport() {
   const selKind = useStore((s) => s.project.layers.find((l) => l.id === s.selection)?.kind);
   const grid3d = useStore((s) => s.grid3d);
   const kitHover = useRef<KitSel | null>(null);
+  const kitHandles = useRef<{ kind: string; axis: string; p: [number, number] }[]>([]);
   const kitScope = useStore((s) => s.kitScope), kitMulti = useStore((s) => s.kitMulti);
   const onion = useStore((s) => s.onion);
   const playing = useStore((s) => s.playing);
@@ -221,9 +222,12 @@ export default function Viewport() {
     const hv = kitHover.current, KS = useStore.getState();
     if (KS.kitScope && !kitEdit) drawPartOutline(ctx, project, time, KS.kitScope, sc, false, true);
     if (hv && !kitEdit && !(kitSelPart && kitSelPart.layer === hv.layer && kitSelPart.part === hv.part && (kitSelPart.role || "") === ((hv as KitSel).role || ""))) drawPartOutline(ctx, project, time, hv, sc, false);
+    if (!kitSelPart || kitEdit) kitHandles.current = [];
     if (kitSelPart && !kitEdit) {
       for (const m of KS.kitMulti) drawPartOutline(ctx, project, time, m, sc, true);
       const o = drawPartOutline(ctx, project, time, kitSelPart, sc, true);
+      kitHandles.current = o ? o.handles : [];
+      if (o) { ctx.save(); for (const h of o.handles) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#e0a800"; ctx.lineWidth = 1.5 / sc; ctx.beginPath(); if (h.kind === "r") ctx.arc(h.p[0], h.p[1], 5 / sc, 0, Math.PI * 2); else ctx.rect(h.p[0] - 4 / sc, h.p[1] - 4 / sc, 8 / sc, 8 / sc); ctx.fill(); ctx.stroke(); } ctx.restore(); }
       // a small name tag next to the selection (the keys are in the hint bar)
       if (o) { const label = o.name + (KS.kitMulti.length ? "  +" + KS.kitMulti.length : ""); ctx.save(); ctx.font = `600 ${11 / sc}px sans-serif`; const w = ctx.measureText(label).width + 10 / sc; ctx.fillStyle = "rgba(20,22,26,0.85)"; ctx.fillRect(o.top[0] - w / 2, o.top[1] - 24 / sc, w, 16 / sc); ctx.fillStyle = "#ffd34d"; ctx.textAlign = "center"; ctx.fillText(label, o.top[0], o.top[1] - 12 / sc); ctx.restore(); }
     }
@@ -425,6 +429,12 @@ export default function Viewport() {
         return;
       }
     }
+    // the selected part's handles: corners / sides scale, the round knob rotates (drag, release to finish)
+    if (tool === "select" && s.kitSel && !s.kitEdit) {
+      const h = kitHandles.current.find((q) => Math.hypot(q.p[0] - p.x, q.p[1] - p.y) < 8 / sc());
+      const T = h ? kitTargets(P, t, [s.kitSel, ...s.kitMulti]) : [];
+      if (h && T.length) { begin({ mode: h.kind === "r" ? "dragKitR" : "dragKitS", x: p.x, y: p.y, cx: 0, cy: 0, id: s.kitSel.layer }); Object.assign(drag.current!, { T, axis: h.axis }); return; }
+    }
     // face kit: click a part (inside a double-clicked part: one of its layers); Ctrl adds more;
     // dragging moves them all (keyed at the playhead)
     if (tool === "select" && !e.shiftKey && !s.kitEdit) {
@@ -616,14 +626,12 @@ export default function Viewport() {
       // gizmo rings first, unless the click is right on another body part
       const g = gizmo.current;
       const h0 = hits.current.find((x) => x.id === selL.id);
-      // the red ring under a character: drag it to move the whole character
-      if (selL.kind === "character" && h0?.ground) {
-        const G = h0.ground, k = G.s * selL.scale, cy = G.y + RING_DROP * k;
-        const dx = (p.x - G.x) / (70 * k + 6 / sc()), dy = (p.y - cy) / (14 * k + 8 / sc());
-        // clearly under the feet only: a click on a foot still picks the foot
-        if (dx * dx + dy * dy <= 1 && p.y > G.y + 10 * k) { begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(selL.x, t, 0), cy: evalKeys(selL.z, t, 0), id: selL.id }); return; }
-      }
       const direct = h0 && !(selL.kind === "rig" && selL.skeleton?.bones.length) ? pickPart(h0.joints, selL.kind === "rig", p.x, p.y, 5 / sc()) : null;
+      // the red ring under the feet moves the character, unless the click is right on a body part (a foot)
+      if (selL.kind === "character" && h0?.ground && !direct) {
+        const G = h0.ground, k = G.s * selL.scale, dx = (p.x - G.x) / (70 * k + 6 / sc()), dy = (p.y - (G.y + RING_DROP * k)) / (14 * k + 8 / sc());
+        if (dx * dx + dy * dy <= 1 && p.y > G.y + 4 * k) { begin({ mode: e.altKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(selL.x, t, 0), cy: evalKeys(selL.z, t, 0), id: selL.id }); return; }
+      }
       const ring = g && s.selPart && !(direct && direct !== s.selPart) ? ringHit(g, p.x, p.y, 7 / sc()) : null;
       if (g && ring) { startRing(selL, g, ring.track, "ring", p); return; }
       const h = hits.current.find((x) => x.id === selL.id);
@@ -682,7 +690,7 @@ export default function Viewport() {
       live((P) => writePts(P, en.L.id, en.d.part.id, en.d.layer.role, en.d.pose, st.time, K.pd.b0, tg), true);
       return;
     }
-    if (d.mode === "kitmove" || d.mode === "modalKitG" || d.mode === "modalKitR" || d.mode === "modalKitS") {
+    if (d.mode === "kitmove" || d.mode === "modalKitG" || d.mode === "modalKitR" || d.mode === "modalKitS" || d.mode === "dragKitR" || d.mode === "dragKitS") {
       const q = toComp(e), st = useStore.getState();
       const K = d as Drag & { moved?: boolean; axis?: string };
       const place = KIT_PLACE.get(d.id!);
@@ -692,19 +700,21 @@ export default function Viewport() {
       live((P) => {
         const L = P.layers.find((l) => l.id === d.id);
         if (!L || L.kind !== "facekit") return;
+        // one shared pivot for the gesture, so several parts get exactly the same turn / scale
+        const cAll: [number, number] = [T.reduce((a, g) => a + g.c[0], 0) / (T.length || 1), T.reduce((a, g) => a + g.c[1], 0) / (T.length || 1)];
         for (const g of T) {
           if (d.mode === "kitmove" || d.mode === "modalKitG") {
             const f = compToFaceDelta(place, q.x - d.x, q.y - d.y);
             if (K.axis === "x") f[1] = 0; if (K.axis === "y") f[0] = 0;
             if (f[0] || !K.axis) keyKit(L, g.pre + "x", st.time, Math.round((g.v0.x + f[0]) * 100) / 100);
             if (f[1] || !K.axis) keyKit(L, g.pre + "y", st.time, Math.round((g.v0.y + f[1]) * 100) / 100);
-          } else if (d.mode === "modalKitR") {
-            const c = g.c, a0 = Math.atan2(d.y - c[1], d.x - c[0]), a1 = Math.atan2(q.y - c[1], q.x - c[0]);
+          } else if (d.mode.endsWith("KitR")) {
+            const c = cAll, a0 = Math.atan2(d.y - c[1], d.x - c[0]), a1 = Math.atan2(q.y - c[1], q.x - c[0]);
             let deg = ((a1 - a0) * 180) / Math.PI; deg = ((deg % 360) + 540) % 360 - 180;
             keyKit(L, g.pre + "rot", st.time, Math.round((g.v0.rot + deg) * 10) / 10);
           } else {
             // S scales; S then X or Y scales one way only
-            const c = g.c, r0 = K.axis === "x" ? Math.abs(d.x - c[0]) || 1 : K.axis === "y" ? Math.abs(d.y - c[1]) || 1 : Math.hypot(d.x - c[0], d.y - c[1]) || 1;
+            const c = cAll, r0 = K.axis === "x" ? Math.abs(d.x - c[0]) || 1 : K.axis === "y" ? Math.abs(d.y - c[1]) || 1 : Math.hypot(d.x - c[0], d.y - c[1]) || 1;
             const r1 = K.axis === "x" ? Math.abs(q.x - c[0]) : K.axis === "y" ? Math.abs(q.y - c[1]) : Math.hypot(q.x - c[0], q.y - c[1]);
             const k = Math.max(0.05, r1 / r0);
             if (K.axis === "x") keyKit(L, g.pre + "sx", st.time, Math.round(g.v0.sx * k * 1000) / 1000);
@@ -950,12 +960,13 @@ export default function Viewport() {
       // inside: edit that layer's points
       const p0 = toComp(e);
       const inner = s.kitScope ? kitPartAt(s.project, s.time, p0.x, p0.y, sc(), s.kitScope) : null;
-      if (inner && inner.role) { s.setKitSel(inner); ptSel.current = null; s.setKitEdit({ layer: inner.layer, part: inner.part, role: inner.role }); return; }
+      if (inner && inner.role) { s.setKitSel(inner); s.setKitTab("Layers"); ptSel.current = null; s.setKitEdit({ layer: inner.layer, part: inner.part, role: inner.role }); return; }
       const hp = kitPartAt(s.project, s.time, p0.x, p0.y, sc());
       if (hp) {
         s.select(hp.layer); s.setKitScope({ layer: hp.layer, part: hp.part });
         const sub = kitPartAt(s.project, s.time, p0.x, p0.y, sc(), { layer: hp.layer, part: hp.part });
         s.setKitSel(sub || hp);
+        s.setKitTab("Layers");                              // its layer settings open in the side panel
         return;
       }
     }

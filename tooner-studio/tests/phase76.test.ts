@@ -48,14 +48,31 @@ describe("X / Y scale, part opacity, line lips", () => {
     K.tracks["fk." + e.id + ".op"] = [{ t: 0, v: 0 }];
     expect(kitFrame(K, 0, fps).parts.some((q) => q.part.id === e.id)).toBe(false);
   });
-  it("simple line lips: one stroke, no fill, no teeth", () => {
+  it("simple line lips: a single open stroke when closed, the mouth shape when open", () => {
     const K = kit(), m = K.parts.find((p) => p.kind === "mouth")!;
-    m.lips = { style: "line", width: 5, color: "#111111" };
-    setPose(K, [m.id], "AEI", 0, { ease: "smooth", frames: 0 });
+    expect(m.lips?.style).toBe("line");                                   // the default
     const ds = kitFrame(K, 0, fps).parts.find((q) => q.part.id === m.id)!.draws;
-    expect(ds.map((d) => d.layer.role)).toEqual(["lip"]);
-    expect(ds[0].style.fill).toBeNull();
-    expect(ds[0].style.width).toBe(5);
+    const line = ds.find((d) => d.line)!;
+    expect(line.shape.closed).toBe(false);
+    expect(line.style.fill).toBeNull();
+    expect(line.op).toBeGreaterThan(0.95);
+    expect(ds.filter((d) => !d.line).every((d) => d.op < 0.05)).toBe(true);
+    setPose(K, [m.id], "AEI", 0, { ease: "smooth", frames: 0 });
+    const open = kitFrame(K, 0, fps).parts.find((q) => q.part.id === m.id)!.draws;
+    expect(open.find((d) => d.line)).toBeUndefined();
+    expect(open.find((d) => d.layer.role === "lip")!.op).toBeGreaterThan(0.95);
+  });
+  it("eye lines take the brow controls; smooth / rough / weight profile change the stroke", () => {
+    const K = kit(), e = eyeOf(K);
+    K.tracks["fk." + e.id + ".lineTop"] = [{ t: 0, v: 1 }];
+    const a = flatB(draw(K, e.id, "lineTop").shape);
+    K.tracks["fk." + e.id + ".lineTop.curve"] = [{ t: 0, v: 0.8 }];
+    expect(flatB(draw(K, e.id, "lineTop").shape)).not.toEqual(a);
+    const ball = e.layers.find((l) => l.role === "ball")!, b0 = flatB(draw(K, e.id, "ball").shape);
+    ball.smooth = 1;
+    expect(flatB(draw(K, e.id, "ball").shape)).not.toEqual(b0);
+    ball.smooth = 0; ball.rough = 2;
+    expect(draw(K, e.id, "ball").shape.segs.length).toBeGreaterThan(3);
   });
   it("mirror the left corner mark to the right", () => {
     const K = kit(), m = K.parts.find((p) => p.kind === "mouth")!;
@@ -146,5 +163,20 @@ describe("expression set", () => {
     const K = kit(), c = fastClone(K);
     expect(c.parts[1].layers[0].poses).toBe(K.parts[1].layers[0].poses);
     expect(c.parts[1].layers[0]).not.toBe(K.parts[1].layers[0]);
+  });
+});
+
+import { clipPoseAt } from "../src/engine/timeline";
+import { newProject, newCharacter, makeClip } from "../src/engine/project";
+describe("overlay clips (animation blending)", () => {
+  it("an overlay adds its motion on top of the base clip on the same frames", () => {
+    const p = newProject(), c = newCharacter(p, "man");
+    c.clips.push({ ...makeClip("anim", "walk", 0), dur: 3 });
+    const base = JSON.stringify(clipPoseAt(c, 1.03));
+    c.clips.push({ ...makeClip("anim", "wave", 0.5), dur: 2, over: true, blend: 0.2 });
+    expect(JSON.stringify(clipPoseAt(c, 1.03))).not.toBe(base);          // changed while the overlay plays
+    expect(JSON.stringify(clipPoseAt(c, 2.9))).toBe(JSON.stringify(clipPoseAt({ ...c, clips: [c.clips[0]] }, 2.9)));   // the base alone after it
+    c.clips[1].weight = 0;
+    expect(JSON.stringify(clipPoseAt(c, 1.03))).toBe(base);
   });
 });

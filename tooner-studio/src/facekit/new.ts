@@ -12,6 +12,7 @@ export function newFaceKit(svg?: string, name?: string): Omit<FaceKitLayer, "id"
     blink: { auto: false, every: 3.2, random: 1.2, frames: 6, double: 0.15, seed: Math.floor(Math.random() * 1000) },
     warnings: imp.warnings
   };
+  for (const p of L.parts) if (p.kind === "mouth") { p.lips = { style: "line", width: 4, color: null }; if (p.marks) { p.marks.L.on = false; p.marks.R.on = false; } }   // the default mouth: a single line (opens into the mouth shape)
   addExpressionSet(L as unknown as FaceKitLayer);          // the 35 expressions + the eyes' detail lines
   return L as Omit<FaceKitLayer, "id" | "name" | "x" | "y"> & { warnings: string[] };
 }

@@ -2,6 +2,22 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 7.8: fixes and polish
+
+- **On-screen board** keeps only Head, Eyes and Blink.
+- **Expression slider on the icon.** Click an expression icon and its slider, value, range (×1 / ×2 / ×5), stopwatch, key and **＋ add** sit on the icon itself.
+- **Even multi-select transforms.** Several selected parts share one pivot, so both eyes or both brows get exactly the same scale or turn.
+- **Mouse handles.** A selected part shows a box: corners scale, side and bottom handles scale one way, the round knob rotates.
+- **Double-click a part** opens its settings in the Layers tab.
+- **Single-line mouth by default.** The mouth is one stroke while closed and opens into the mouth shape for open poses. It's selectable, movable, rotatable and scalable like any part. Corner marks are off by default.
+- **Path look per layer:** Smooth, Rough, and a **weight profile** (uniform, taper, thick → thin, thin → thick, thin middle, brush) for eyes, lids, mouth, brows and lines.
+- **Eye detail lines** have the brow controls: show, straight ↔ curve, curve down ↔ up, peak, position, rotation, weight profile.
+- **Hands are no longer cut off by the head or body.** Each arm is drawn in front or behind by where its hand and elbow really are.
+- **Colour picker dragging fixed** (the first drag did nothing).
+- **Background image placement:** fixed to the screen, a wall locked to the grid (turnable, "stand on the ground"), or a floor lying on the grid, drawn with true perspective when the camera orbits.
+- **Animation blending.** Tick **Overlay** on a clip to play it on top of the base clips over the same frames (walk + shiver), adding or mixing, with a strength and fade.
+- **Character ring** no longer blocks the feet: a click right on a foot picks the foot.
+
 ## Phase 7.7: the 35-expression set
 
 - **35 expressions on every face kit:** happy, sad, angry, confused, pleased, pain, scared, serious, silly, flirty, nervous, tired, shocked, irritated, WTF, rage, disgusted, confident, drunk, concerned, curious, pouty, sick, laughing, shame, incredulous, bored, snooty, cold, calm, crying, devious, pensive, excited and triumph.

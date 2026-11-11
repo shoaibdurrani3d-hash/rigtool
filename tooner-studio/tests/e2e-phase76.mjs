@@ -65,20 +65,19 @@ const eL = K.parts.find((p) => p.kind === "eye" && p.side === "L"), eR = K.parts
 
 // ---- on-screen board (Duik style)
 ok(await page.locator(".kitboard").count() === 1 && await page.locator(".kitboard .dbox").count() === 2, "on-screen board: head + eye joysticks");
-const exprSlider = page.locator(".kitboard .kb-sec", { hasText: "Expressions" }).locator(".dctl").first();
-const er = await exprSlider.locator("rect").boundingBox();
+ok(await page.locator(".kitboard .dctl").count() === 3, "the board keeps only Head, Eyes and Blink");
+const er = await page.locator(".kitboard .dctl", { hasText: "Blink" }).locator("rect").boundingBox();
 await page.mouse.move(er.x + 2, er.y + er.height / 2); await page.mouse.down(); await page.mouse.move(er.x + er.width * 0.7, er.y + er.height / 2, { steps: 6 }); await page.mouse.up();
 const hb = await page.locator(".kitboard .dbox").first().boundingBox();
 await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.mouse.down(); await page.mouse.move(hb.x + hb.width * 0.8, hb.y + hb.height * 0.4, { steps: 6 }); await page.mouse.up();
 P = await save("board"); K = kitOf(P);
-const xk = Object.keys(K.tracks).find((k) => k.startsWith("fk.x."));
-ok(xk && K.tracks[xk][0].v > 0.5 && K.tracks["fk.head.turn"][0].v > 10, `board sliders key the face (${xk} ${xk && K.tracks[xk][0].v}, turn ${K.tracks["fk.head.turn"]?.[0]?.v})`);
-await page.locator(".kitboard .kb-sec", { hasText: "Expressions" }).locator(".kb-mult button", { hasText: "×2" }).click();
-ok(await page.locator(".kitboard .kb-sec", { hasText: "Expressions" }).locator(".kb-mult button.on").textContent() === "×2", "board sections have ×1 / ×2 / ×5");
+ok(K.tracks["fk." + eL.id + ".close"]?.[0]?.v > 0.5 && K.tracks["fk.head.turn"][0].v > 10, `board sliders key the face (blink ${K.tracks["fk." + eL.id + ".close"]?.[0]?.v}, turn ${K.tracks["fk.head.turn"]?.[0]?.v})`);
+await page.locator(".kitboard .kb-sec").first().locator(".kb-mult button", { hasText: "×2" }).click();
+ok(await page.locator(".kitboard .kb-sec").first().locator(".kb-mult button.on").textContent() === "×2", "board sections have ×1 / ×2 / ×5");
 await crop("board-face");
 await page.screenshot({ path: path.join(out, "board.png") });
 await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
-await page.locator(".kitboard .kb-sec", { hasText: "Expressions" }).locator(".kb-mult button", { hasText: "×1" }).click();
+await page.locator(".kitboard .kb-sec").first().locator(".kb-mult button", { hasText: "×1" }).click();
 await page.locator(".fo-tog").click();                                    // fold the board so it does not cover the face
 
 // ---- click a part, Ctrl+click another: G moves both; the timeline rows light up
@@ -96,7 +95,16 @@ await crop("multi");
 await page.locator(".tl-track:not(.sub) .twirl").last().click();
 await page.waitForTimeout(100);
 ok(await page.locator(".tl-track.sub.hl").count() >= 2, "the selected parts' rows light up in the timeline");
+// (7.8) both eyes selected: S then X gives both exactly the same scale
+await page.mouse.move(lx + 60, ly + 15);
+await page.keyboard.press("s"); await page.keyboard.press("x");
+await page.mouse.move(lx + 110, ly + 15, { steps: 5 });
+await page.keyboard.press("Enter");
+P = await save("multi-sx"); K = kitOf(P);
+ok(K.tracks["fk." + eL.id + ".sx"]?.[0]?.v !== undefined && K.tracks["fk." + eL.id + ".sx"][0].v === K.tracks["fk." + eR.id + ".sx"]?.[0]?.v, `two selected eyes scale evenly on X (${K.tracks["fk." + eL.id + ".sx"]?.[0]?.v} / ${K.tracks["fk." + eR.id + ".sx"]?.[0]?.v})`);
+await page.keyboard.press("Control+z");
 // S then X: scale one way
+await page.keyboard.press("Escape");
 [lx, ly] = await partAt(eL.id);
 await page.mouse.click(lx, ly);
 await page.mouse.move(lx + 20, ly);
@@ -110,6 +118,7 @@ ok(K.tracks["fk." + eL.id + ".sx"]?.[0]?.v > 1.2 && !K.tracks["fk." + eL.id + ".
 [lx, ly] = await partAt(eL.id);
 await page.mouse.dblclick(lx, ly);
 await page.waitForTimeout(150);
+ok(await page.locator(".facetabs button.on").textContent() === "Layers", "double-click a part opens its layer settings (Layers tab)");
 await page.mouse.move(lx + 1, ly + 1);
 await crop("inside-eye");
 await page.mouse.click(lx, ly);
@@ -169,6 +178,13 @@ await tab("Layers");
 await page.locator(".kitlayer", { hasText: "Eyeball" }).first().click();
 await page.locator(".part-editor .prop", { has: page.locator("span.lbl", { hasText: /^Fill$/ }) }).locator(".cpick").click();
 ok(await page.locator(".cpanel").count() === 1, "the colour picker opens");
+const svb = await page.locator(".cpanel .cp-sv").boundingBox();
+await page.mouse.move(svb.x + svb.width * 0.2, svb.y + svb.height * 0.2); await page.mouse.down(); await page.mouse.move(svb.x + svb.width * 0.9, svb.y + svb.height * 0.5, { steps: 5 }); await page.mouse.up();
+const hub = await page.locator(".cpanel .cp-hue").boundingBox();
+await page.mouse.move(hub.x + 5, hub.y + 5); await page.mouse.down(); await page.mouse.move(hub.x + hub.width * 0.6, hub.y + 5, { steps: 5 }); await page.mouse.up();
+await page.waitForTimeout(100);
+const dragged = kitOf(await save("colour-drag")).parts.find((p) => p.id === eL.id).layers.find((l) => l.role === "ball").style.fill;
+ok(/^#[0-9a-f]{6}$/.test(dragged) && dragged !== "#ffffff" && dragged !== "#fff", "dragging in the colour square and hue bar changes the colour (" + dragged + ")");
 await page.locator(".cpanel .cp-hex").fill("#ff8800");
 await page.waitForTimeout(100);
 await page.mouse.click(5, 300);

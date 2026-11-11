@@ -454,7 +454,7 @@ export default function Timeline() {
                   <button className="mini del" title="Delete this layer" onMouseDown={(e) => e.stopPropagation()} onClick={() => { s.select(l.id); s.deleteSelected(); }}>🗑</button>
                 </div>
                 {isAnimated(l) && l.clips.map((c) => (
-                  <div key={c.id} className={"clip " + c.kind + (s.selectedClip === c.id ? " sel" : "")} style={{ left: HEAD_W + c.start * pps, width: Math.max(8, c.dur * pps) }}
+                  <div key={c.id} className={"clip " + c.kind + (c.over ? " over" : "") + (s.selectedClip === c.id ? " sel" : "")} style={{ left: HEAD_W + c.start * pps, width: Math.max(8, c.dur * pps) }}
                     onMouseDown={(e) => clipDown(e, l, c, "")} title={clipName(c) + (c.offset ? " · starts " + Math.round(c.offset * fps) + "f in" : "")}>
                     {c.blend > 0 && <div className="blend" style={{ width: c.blend * pps }} />}
                     <div className="trim l" onMouseDown={(e) => clipDown(e, l, c, "L")} title="Trim the start (later in-point)" />

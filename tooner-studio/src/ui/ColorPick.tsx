@@ -38,18 +38,22 @@ export function ColorPick({ value, onChange, title }: { value: string; onChange:
 function Panel({ at, value, onChange, onClose }: { at: DOMRect; value: string; onChange: (e: Ev) => void; onClose: () => void }) {
   const [hsv, setHsv] = useState(() => hexToHsv(value));
   const [txt, setTxt] = useState(value);
+  const hsvRef = useRef(hsv); hsvRef.current = hsv;
   const box = useRef<HTMLDivElement>(null), sv = useRef<HTMLDivElement>(null), hue = useRef<HTMLDivElement>(null);
   const pending = useRef<string | null>(null), raf = useRef(0);
   const send = (c: string) => { pending.current = c; if (!raf.current) raf.current = requestAnimationFrame(() => { raf.current = 0; if (pending.current) onChange({ target: { value: pending.current } }); }); };
-  const apply = (h: number, s: number, v: number) => { setHsv([h, s, v]); const c = hsvToHex(h, s, v); setTxt(c); send(c); };
+  const apply = (h: number, s: number, v: number) => { hsvRef.current = [h, s, v]; setHsv([h, s, v]); const c = hsvToHex(h, s, v); setTxt(c); send(c); };
   useEffect(() => {
     const out = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) { remember(hsvToHex(...hsvRef.current)); onClose(); } };
     const t = setTimeout(() => window.addEventListener("mousedown", out), 0);
     return () => { clearTimeout(t); window.removeEventListener("mousedown", out); };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const hsvRef = useRef(hsv); hsvRef.current = hsv;
-  const dragIn = (el: HTMLDivElement | null, fn: (fx: number, fy: number) => void) => (e: React.PointerEvent) => {
-    if (!el) return; e.preventDefault();
+
+  // (the element is read when the drag starts: on the first render the ref is still empty)
+  const dragIn = (ref: React.RefObject<HTMLDivElement>, fn: (fx: number, fy: number) => void) => (e: React.PointerEvent) => {
+    const el = ref.current;
+    if (!el) return; e.preventDefault(); e.stopPropagation();
+    try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     const r = el.getBoundingClientRect(), mv = (ev: PointerEvent) => fn(clamp((ev.clientX - r.left) / r.width), clamp((ev.clientY - r.top) / r.height));
     mv(e.nativeEvent);
     const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
@@ -60,11 +64,11 @@ function Panel({ at, value, onChange, onClose }: { at: DOMRect; value: string; o
   const Eye = (window as unknown as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
   return (
     <div ref={box} className="cpanel" style={{ left, top, width: W }} onMouseDown={(e) => e.stopPropagation()}>
-      <div ref={sv} className="cp-sv" style={{ background: `hsl(${hsv[0]} 100% 50%)` }} onPointerDown={dragIn(sv.current, (x, y) => apply(hsv[0], x, 1 - y))}>
+      <div ref={sv} className="cp-sv" style={{ background: `hsl(${hsv[0]} 100% 50%)` }} onPointerDown={dragIn(sv, (x, y) => apply(hsvRef.current[0], x, 1 - y))}>
         <div className="cp-w" /><div className="cp-b" />
         <div className="cp-dot" style={{ left: hsv[1] * 100 + "%", top: (1 - hsv[2]) * 100 + "%", background: hsvToHex(...hsv) }} />
       </div>
-      <div ref={hue} className="cp-hue" onPointerDown={dragIn(hue.current, (x) => apply(x * 360, hsv[1], hsv[2]))}><div className="cp-hk" style={{ left: (hsv[0] / 360) * 100 + "%" }} /></div>
+      <div ref={hue} className="cp-hue" onPointerDown={dragIn(hue, (x) => apply(Math.min(359.9, x * 360), hsvRef.current[1], hsvRef.current[2]))}><div className="cp-hk" style={{ left: (hsv[0] / 360) * 100 + "%" }} /></div>
       <div className="cp-row">
         <span className="cp-now" style={{ background: hsvToHex(...hsv) }} />
         <input className="cp-hex" value={txt} onChange={(e) => { setTxt(e.target.value); const c = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(c)) pick(c.startsWith("#") ? c : "#" + c); }} />

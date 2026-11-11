@@ -51,6 +51,8 @@ export interface State {
   setKitSel: (v: KitSel | null) => void;
   kitMulti: KitSel[];                                // more parts picked with Ctrl+click (G / R / S move them all)
   setKitMulti: (v: KitSel[]) => void;
+  kitTab: string;                                    // the face panel's tab (the canvas can switch it)
+  setKitTab: (v: string) => void;
   kitScope: { layer: string; part: string } | null;  // double-clicked into a part: its layers can be picked
   setKitScope: (v: { layer: string; part: string } | null) => void;
   grid3d: boolean;                                   // ground grid in the viewport (always on while orbiting)
@@ -253,6 +255,8 @@ export const useStore = create<State>((set, get) => ({
   setKitSel(v) { set({ kitSel: v, kitMulti: [] }); },
   kitMulti: [],
   setKitMulti(v) { set({ kitMulti: v }); },
+  kitTab: (() => { try { return localStorage.getItem("tooner.kitTab") || "Poses"; } catch { return "Poses"; } })(),
+  setKitTab(v) { set({ kitTab: v }); try { localStorage.setItem("tooner.kitTab", v); } catch { /* ignore */ } },
   kitScope: null,
   setKitScope(v) { set({ kitScope: v }); },
   grid3d: (() => { try { return localStorage.getItem("tooner.grid3d") === "1"; } catch { return false; } })(),

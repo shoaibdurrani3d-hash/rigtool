@@ -18,6 +18,9 @@ export interface Clip {
   dur: number;          // seconds on the timeline
   speed: number;        // 1 = authored speed
   blend: number;        // seconds of blend from the previous clip
+  over?: boolean;       // overlay: plays on top of the base clips at the same time (walk + shiver)
+  mix?: "add" | "mix";  // overlay: add its motion to the base (default), or cross-mix towards it
+  weight?: number;      // overlay strength (1 = full)
   travel: boolean;      // move forward with the animation's stride
   mirror?: boolean;
   offset?: number;      // in-point: seconds of the source skipped (trimmed from the left)
@@ -67,6 +70,7 @@ export interface ImageLayer {
   w: number; h: number;  // natural size
   x: number; y: number; z: number; scale: number;
   fit: "cover" | "free";
+  plane?: "wall" | "floor"; yaw?: number;   // in the scene: a wall standing on the grid (turned by yaw) or lying flat on the ground
 }
 
 export interface ShapeLayer {
@@ -232,13 +236,14 @@ export interface FaceRigLayer {
 // lids clipped inside the eyeball, path keyframes like After Effects
 export type FKPt = [number, number];
 export interface FKBez { start: FKPt; segs: [FKPt, FKPt, FKPt][]; closed: boolean }
-export interface FKStyle { fill: string | null; stroke: string | null; width: number; cap: "round" | "butt" | "square"; join: "round" | "miter" | "bevel"; opacity: number }
+export interface FKStyle { fill: string | null; stroke: string | null; width: number; cap: "round" | "butt" | "square"; join: "round" | "miter" | "bevel"; opacity: number; profile?: "uniform" | "taper" | "start" | "end" | "pinch" | "brush" }   // profile = line weight along the stroke
 export interface FKLayerDef {
   id: string; role: string; name: string; visible: boolean;
   clip?: string;                                  // clipped inside this layer of the same part (lids -> eyeball)
   style: FKStyle;
   poses: Record<string, FKBez>;                   // pose name -> drawn path
   quality: number;                                // (older files) 1 = your points ... 5 = resampled
+  smooth?: number; rough?: number;                // path look: 0..1 rounder corners; hand-drawn wobble (face units)
   extra?: number;                                 // points added to your drawing (shape unchanged): 0, 1, 2...
   pivot?: FKPt;                                   // hinge for rotation (lids)
   pathKeys?: { t: number; d: number[]; ease?: Ease; pose?: string }[];   // path keyframes (point offsets), tied to the pose they were made on

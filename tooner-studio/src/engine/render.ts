@@ -197,7 +197,15 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     }
     ctx.restore();
   };
-  const order = nearR ? [arm("L"), leg("L"), body, head, leg("R"), arm("R")] : [arm("R"), leg("R"), body, head, leg("L"), arm("L")];
+  // each arm goes in front of or behind the body and head by where it really is (its hand and
+  // elbow against the chest and head), not just by which side faces the camera: a hand raised
+  // in front of the face is never cut off by the head
+  const armFront = (sd: "R" | "L") => {
+    const a = (J["hand" + sd].depth + J["elbow" + sd].depth) / 2, b = (J.chest.depth + J.headC.depth) / 2;
+    return Math.abs(a - b) < 3 ? (sd === "R") === nearR : a < b;
+  };
+  const backArms = (["L", "R"] as const).filter((q) => !armFront(q)).map(arm), frontArms = (["L", "R"] as const).filter(armFront).sort((a, b) => J["hand" + b].depth - J["hand" + a].depth).map(arm);
+  const order = nearR ? [...backArms, leg("L"), body, head, leg("R"), ...frontArms] : [...backArms, leg("R"), body, head, leg("L"), ...frontArms];
   for (const f of order) f();
   const ground = cam.project([sk.j.hip[0], project.groundY, sk.j.hip[2]]);
   if (opts.guides && opts.selection === layer.id && ground) {
@@ -210,19 +218,39 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   if (hits) hits.push({ id: layer.id, head: J.headC, joints: J, ground, kind: "character" });
 }
 
-function drawImage(ctx: CanvasRenderingContext2D, l: ImageLayer, cam: Projector, base: DOMMatrix) {
+// a picture in the scene: a wall standing on the grid (turned by yaw) or lying flat on the ground.
+// Drawn as a small mesh so it keeps true perspective when the camera orbits.
+function drawImage(ctx: CanvasRenderingContext2D, l: ImageLayer, cam: Projector, base: DOMMatrix, groundY = 0) {
   const im = getImage(l.src);
   if (!im) return;
-  const w = l.w * l.scale, h = l.h * l.scale;
-  const tl = cam.project([l.x - w / 2, l.y - h / 2, l.z]);
-  const tr = cam.project([l.x + w / 2, l.y - h / 2, l.z]);
-  const bl = cam.project([l.x - w / 2, l.y + h / 2, l.z]);
-  if (!tl || !tr || !bl) return;
+  const w = l.w * l.scale, h = l.h * l.scale, ya = ((l.yaw || 0) * Math.PI) / 180, co = Math.cos(ya), si = Math.sin(ya);
+  const world = (u: number, v: number): V3 => l.plane === "floor" ? [l.x + (u - 0.5) * w * co - (0.5 - v) * h * si, groundY, l.z + (u - 0.5) * w * si + (0.5 - v) * h * co] : [l.x + (u - 0.5) * w * co, l.y + (v - 0.5) * h, l.z + (u - 0.5) * w * si];
+  const N = 10, G: (Projected | null)[][] = [];
+  for (let j = 0; j <= N; j++) { G.push([]); for (let i = 0; i <= N; i++) { const q = cam.project(world(i / N, j / N)); G[j].push(q && q.depth > 1 ? q : null); } }
   ctx.save();
-  // affine through three projected corners (exact for the default camera, close under perspective)
   ctx.setTransform(base);
-  ctx.transform((tr.x - tl.x) / l.w, (tr.y - tl.y) / l.w, (bl.x - tl.x) / l.h, (bl.y - tl.y) / l.h, tl.x, tl.y);
-  ctx.drawImage(im, 0, 0, l.w, l.h);
+  const tri = (s0: number[], s1: number[], s2: number[], d0: Projected, d1: Projected, d2: Projected) => {
+    // affine map of the source triangle (image px) onto the screen triangle
+    const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
+    if (Math.abs(den) < 1e-9) return;
+    const a = ((d1.x - d0.x) * (s2[1] - s0[1]) - (d2.x - d0.x) * (s1[1] - s0[1])) / den, c = ((d2.x - d0.x) * (s1[0] - s0[0]) - (d1.x - d0.x) * (s2[0] - s0[0])) / den;
+    const b = ((d1.y - d0.y) * (s2[1] - s0[1]) - (d2.y - d0.y) * (s1[1] - s0[1])) / den, d = ((d2.y - d0.y) * (s1[0] - s0[0]) - (d1.y - d0.y) * (s2[0] - s0[0])) / den;
+    const cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3, g = (p: Projected) => [p.x + (p.x - cx) * 0.03 + Math.sign(p.x - cx) * 0.6, p.y + (p.y - cy) * 0.03 + Math.sign(p.y - cy) * 0.6];   // a hair bigger: no seams
+    ctx.save();
+    ctx.beginPath(); const [g0, g1, g2] = [g(d0), g(d1), g(d2)]; ctx.moveTo(g0[0], g0[1]); ctx.lineTo(g1[0], g1[1]); ctx.lineTo(g2[0], g2[1]); ctx.closePath(); ctx.clip();
+    ctx.transform(a, b, c, d, d0.x - a * s0[0] - c * s0[1], d0.y - b * s0[0] - d * s0[1]);
+    const x0 = Math.min(s0[0], s1[0], s2[0]) - 1, y0 = Math.min(s0[1], s1[1], s2[1]) - 1, x1 = Math.max(s0[0], s1[0], s2[0]) + 1, y1 = Math.max(s0[1], s1[1], s2[1]) + 1;
+    const sx = Math.max(0, x0), sy = Math.max(0, y0), sw = Math.min(l.w, x1) - sx, sh = Math.min(l.h, y1) - sy;
+    if (sw > 0 && sh > 0) ctx.drawImage(im, sx, sy, sw, sh, sx, sy, sw, sh);
+    ctx.restore();
+  };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const p00 = G[j][i], p10 = G[j][i + 1], p01 = G[j + 1][i], p11 = G[j + 1][i + 1];
+    if (!p00 || !p10 || !p01 || !p11) continue;
+    const u0 = (i / N) * l.w, u1 = ((i + 1) / N) * l.w, v0 = (j / N) * l.h, v1 = ((j + 1) / N) * l.h;
+    tri([u0, v0], [u1, v0], [u0, v1], p00, p10, p01);
+    tri([u1, v0], [u1, v1], [u0, v1], p10, p11, p01);
+  }
   ctx.restore();
 }
 
@@ -504,7 +532,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     }
     if (l.kind === "image") {
       const c = cam.project([l.x, l.y, l.z]);
-      items.push({ depth: c ? c.depth : 1e9, draw: () => drawImage(ctx, l, cam, base) });
+      items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, draw: () => drawImage(ctx, l, cam, base, project.groundY) });
     } else if (l.kind === "shape") {
       const c = cam.project([l.x, l.y, l.z]);
       items.push({ depth: c ? c.depth - 0.001 : 1e9, draw: () => drawShape(ctx, l, cam, t, hits) });

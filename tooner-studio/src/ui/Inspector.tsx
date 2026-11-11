@@ -267,15 +267,21 @@ function ImagePanel({ L }: { L: ImageLayer }) {
   return (
     <>
       <h4>{L.name} <small>image</small></h4>
-      <div className="prop"><span className="lbl">Placement</span><div className="seg">
-        <button className={L.fit === "cover" ? "on" : ""} onClick={() => upd((l) => { l.fit = "cover"; })} title="Fills the frame, stays put when the camera moves, and is always behind every character and object">Background (fixed)</button>
-        <button className={L.fit !== "cover" ? "on" : ""} onClick={() => upd((l) => { l.fit = "free"; })} title="A picture placed in the 3D scene (depth, parallax)">In the scene</button></div></div>
-      {L.fit === "cover" ? <div className="hint">Fills the frame, ignores the camera and is always behind everything.</div> : <>
+      <div className="prop"><span className="lbl">Placement</span>
+        <select value={L.fit === "cover" ? "screen" : L.plane === "floor" ? "floor" : "wall"} onChange={(e) => upd((l) => { const v = e.target.value; l.fit = v === "screen" ? "cover" : "free"; l.plane = v === "floor" ? "floor" : "wall"; })}>
+          <option value="screen">Fixed to the screen (ignores the camera)</option><option value="wall">Wall in the scene (locked to the grid)</option><option value="floor">Floor (lies on the grid)</option>
+        </select></div>
+      {L.fit === "cover" ? <div className="hint">Fills the frame, ignores the camera and is always behind everything. Use Wall or Floor if it should move with the grid when the camera orbits.</div> : <>
+      <div className="presets">
+        {L.plane !== "floor" && <button onClick={() => upd((l) => { l.y = s.project.groundY - (l.h * l.scale) / 2; })} title="Put its bottom edge on the ground line">Stand on the ground</button>}
+        <button onClick={() => upd((l) => { l.x = s.project.width / 2; if (l.plane === "floor") l.z = 0; })} title="Centre it on the grid">Centre on the grid</button>
+      </div>
+      <Num label="Turn° (around the grid)" value={L.yaw || 0} min={-180} max={180} step={1} onChange={(v) => upd((l) => { l.yaw = v; })} />
       <Num label="Depth (Z)" value={L.z} min={-500} max={5000} onChange={(v) => upd((l) => { l.z = v; })} />
       <Num label="Scale" value={L.scale} min={0.05} max={10} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
       <Num label="X" value={L.x} min={-2000} max={4000} onChange={(v) => upd((l) => { l.x = v; })} />
-      <Num label="Y" value={L.y} min={-2000} max={4000} onChange={(v) => upd((l) => { l.y = v; })} />
-      <div className="hint">Deeper layers move less when the camera moves (parallax).</div>
+      {L.plane !== "floor" && <Num label="Y" value={L.y} min={-2000} max={4000} onChange={(v) => upd((l) => { l.y = v; })} />}
+      <div className="hint">Locked to the grid: it keeps its place in the 3D scene and shows true perspective when the camera orbits. Deeper (Z) = further back.</div>
     </>}
     </>
   );

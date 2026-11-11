@@ -7,8 +7,6 @@ import { fastClone } from "../engine/clone";
 import { setKey } from "../engine/keys";
 import { setTrack, trackAt } from "../engine/tracks";
 import { useStore } from "./store";
-import { expressionNames } from "../facekit/ops";
-import { mouthMap, SHAPES } from "../facekit/lipsync";
 
 const store = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 let autoKey = store("tooner.autoKey", "1") !== "0";
@@ -99,13 +97,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 export function KitBoard({ L }: { L: FaceKitLayer }) {
   const [ak, setAk] = useState(autoKey);
-  const eyes = L.parts.filter((p) => p.kind === "eye"), mouth = L.parts.find((p) => p.kind === "mouth");
-  const rest = eyes[0]?.rest;
-  // only the expressions in use (pick more from the icons in the Poses tab), so the board stays small
-  const allX = expressionNames(L).filter((n) => n !== rest), usedX = allX.filter((n) => L.tracks["fk.x." + n]?.length);
-  const exprs = usedX.length >= 3 ? usedX : [...usedX, ...allX.filter((n) => !usedX.includes(n))].slice(0, 3);
-  const map = mouth ? mouthMap(L, mouth) : null;
-  const mouths = map ? [...new Set(SHAPES.filter((sh) => sh !== "REST").map((sh) => map[sh]).filter((p) => p && p !== mouth!.rest))] : [];
+  const eyes = L.parts.filter((p) => p.kind === "eye");
   return (
     <div className="faceboard kitboard">
       <Section id="look" title="Head & eyes">{(m) => <>
@@ -113,8 +105,6 @@ export function KitBoard({ L }: { L: FaceKitLayer }) {
         <KJoy L={L} label="Eyes" kx="fk.look.x" ky="fk.look.y" rx={1 * m} ry={1 * m} />
         {eyes.length > 0 && <KSlider L={L} label="Blink" keys={eyes.map((e) => "fk." + e.id + ".close")} max={1} />}
       </>}</Section>
-      {exprs.length > 0 && <Section id="expr" title="Expressions">{(m) => exprs.map((n) => <KSlider key={n} L={L} label={n} keys={["fk.x." + n]} max={m} />)}</Section>}
-      {mouths.length > 0 && <Section id="lips" title="Mouth (lip sync shapes)">{(m) => mouths.map((n) => <KSlider key={n} L={L} label={n} keys={["fk.x." + n]} max={m} />)}</Section>}
       <label className="check fb-ak"><input type="checkbox" checked={ak} onChange={(e) => { autoKey = e.target.checked; setAk(autoKey); try { localStorage.setItem("tooner.autoKey", autoKey ? "1" : "0"); } catch { /* ignore */ } }} />Auto-key (every move sets a keyframe)</label>
     </div>
   );

@@ -161,7 +161,7 @@ let eL = K.parts.find((p) => p.id === eyeL.id);
 ok(eL.poses.includes("my squint") && K.poseKeys[eyeL.id]?.some((k) => k.v === "my squint"), "Save as pose: the edited eye is a pose of its own");
 await scrub(1);
 await tab("Poses");
-await page.locator('.xicon[data-name="angry"]').click(); await page.locator("button", { hasText: "Add at playhead" }).click();
+await page.locator('.xicon[data-name="angry"]').click(); await page.locator('.xicon[data-name="angry"] .xover .add').click();
 await scrub(1.6);
 await crop("angry-after-edit");
 P = await save("angry-after"); K = kitOf(P);
@@ -186,18 +186,19 @@ ok(n1 === n0 + 1, `Points slider adds one point (${n0} -> ${n1})`);
 
 // ---- expression sliders with the × multiplier
 await tab("Poses");
+// (7.8: the slider sits on the picked expression icon)
 const pickX = async (n) => { if (!(await page.locator(`.xicon.sel[data-name="${n}"]`).count())) await page.locator(`.xicon[data-name="${n}"]`).click(); };
-await pickX("sad"); await numSet("sad", 0.4);
-await pickX("angry"); await numSet("angry", 0.6);
+const setX = async (n, v) => { await pickX(n); const i = page.locator(`.xicon[data-name="${n}"] .xover input.num`); await i.fill(String(v)); await i.press("Enter"); await page.waitForTimeout(60); };
+await setX("sad", 0.4); await setX("angry", 0.6);
 P = await save("sliders"); K = kitOf(P);
 ok(Math.abs(K.tracks["fk.x.angry"][0].v - 0.6) < 1e-6 && Math.abs(K.tracks["fk.x.sad"][0].v - 0.4) < 1e-6, "expression sliders (mix angry + sad)");
-const er = row("angry").first();
-const max0 = Number(await er.locator("input[type=range]").getAttribute("max"));
-await er.locator("button.mult").click();
-const max1 = Number(await er.locator("input[type=range]").getAttribute("max"));
+const xo = page.locator('.xicon[data-name="angry"] .xover');
+const max0 = Number(await xo.locator("input[type=range]").getAttribute("max"));
+await xo.locator("button", { hasText: "×1" }).click();
+const max1 = Number(await xo.locator("input[type=range]").getAttribute("max"));
 ok(max1 === max0 * 2, `× multiplier on the expression sliders (${max0} -> ${max1})`);
 await crop("slider-mix");
-await numSet("angry", 0); await pickX("sad"); await numSet("sad", 0);
+await setX("angry", 0); await setX("sad", 0);
 
 // ---- brows linked by default
 await tab("Brows");

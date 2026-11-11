@@ -302,3 +302,19 @@ button.mini.on { background: var(--accent); color: #fff; }
 .xicon.used::after { content: ""; position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: #ffd34d; border: 1px solid #0006; }
 .xicon em { position: absolute; left: 0; right: 0; bottom: 0; font-style: normal; font-size: 10px; line-height: 14px; color: #fff; background: rgba(0,0,0,.55); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .xicon span { color: #cfd3da; font-size: 12px; font-weight: 600; }
+
+/* slider on a picked expression icon */
+.xicon { display: inline-flex; align-items: center; justify-content: center; }
+.xover { position: absolute; inset: 0; background: rgba(18,20,24,.78); display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 6px 16px; cursor: default; }
+.xover input[type=range] { width: 100%; margin: 0; }
+.xover .xrow { display: flex; gap: 3px; align-items: center; justify-content: center; }
+.xover .num { width: 44px; padding: 1px 3px; font-size: 11px; }
+.xover button { padding: 0 5px; font-size: 10.5px; height: 20px; }
+.xover .add { background: var(--accent); color: #fff; border: 0; border-radius: 4px; }
+
+/* overlay clips (blend on top): the lower half of the row */
+.clip.over { top: 16px; height: 12px; z-index: 3; background: repeating-linear-gradient(45deg, #b0683a, #b0683a 6px, #c98152 6px, #c98152 12px); border-color: #ffb787; font-size: 9px; }
+.xicon.sel em { display: none; }
+.xover { padding: 6px; }
+.xover button { white-space: nowrap; min-width: 0; }
+.xover .watch, .xover .key { width: 22px; padding: 0; }

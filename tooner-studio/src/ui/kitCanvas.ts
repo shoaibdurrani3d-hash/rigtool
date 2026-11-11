@@ -93,7 +93,14 @@ export function drawPartOutline(ctx: CanvasRenderingContext2D, P: Project, t: nu
   if (x0 === Infinity) return null;
   const c = toComp(place, (x0 + x1) / 2, (y0 + y1) / 2), top = toComp(place, (x0 + x1) / 2, y0);
   const ln = sel.role ? fp.draws.find((d) => d.layer.role === sel.role)?.layer.name : "";
-  return { cx: c[0], cy: c[1], top, name: fp.part.name + (ln ? " › " + ln : "") };
+  // handles for the mouse: corners scale, side / bottom scale one way, the knob above rotates
+  const m = 4 / k, X0 = x0 - m, Y0 = y0 - m, X1 = x1 + m, Y1 = y1 + m, C = (x: number, y: number) => toComp(place, x, y);
+  const handles = strong ? [
+    { kind: "s", axis: "", p: C(X0, Y0) }, { kind: "s", axis: "", p: C(X1, Y0) }, { kind: "s", axis: "", p: C(X1, Y1) }, { kind: "s", axis: "", p: C(X0, Y1) },
+    { kind: "s", axis: "x", p: C(X1, (Y0 + Y1) / 2) }, { kind: "s", axis: "x", p: C(X0, (Y0 + Y1) / 2) }, { kind: "s", axis: "y", p: C((X0 + X1) / 2, Y1) },
+    { kind: "r", axis: "", p: C((X0 + X1) / 2, Y0 - 22 / k) }
+  ] : [];
+  return { cx: c[0], cy: c[1], top, name: fp.part.name + (ln ? " › " + ln : ""), handles };
 }
 // centre of a part in comp px (for R / S)
 export function partCenter(P: Project, t: number, sel: { layer: string; part: string; role?: string }): P2 | null {

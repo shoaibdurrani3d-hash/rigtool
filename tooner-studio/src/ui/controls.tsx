@@ -53,6 +53,12 @@ export function ClipPanel({ L }: { L: Animated }) {
           <Num label="Blend in (s)" value={clip.blend} min={0} max={2} step={0.05} onChange={(v) => s.updateClip(clip.id, { blend: v })} />
           {clip.kind === "anim" && <Check label="Move forward (travel)" value={clip.travel} onChange={(v) => s.updateClip(clip.id, { travel: v })} />}
           <Check label="Mirror" value={!!clip.mirror} onChange={(v) => s.updateClip(clip.id, { mirror: v })} />
+          <Check label="Overlay (plays on top of the other clips)" value={!!clip.over} onChange={(v) => s.updateClip(clip.id, { over: v })} />
+          {clip.over && <>
+            <div className="prop"><span className="lbl">Blends by</span><div className="seg"><button className={clip.mix !== "mix" ? "on" : ""} onClick={() => s.updateClip(clip.id, { mix: "add" })} title="Adds its motion to what is underneath (walk + shiver, idle + wave)">Adding</button><button className={clip.mix === "mix" ? "on" : ""} onClick={() => s.updateClip(clip.id, { mix: "mix" })} title="Mixes towards this clip's pose by its strength">Mixing</button></div></div>
+            <Num label="Strength" value={clip.weight ?? 1} min={0} max={2} step={0.01} onChange={(v) => s.updateClip(clip.id, { weight: v })} />
+            <div className="hint">An overlay sits on the lower half of the row, over the same frames as the base clips. Blend in (s) fades it in and out.</div>
+          </>}
           <button onClick={() => s.deleteClip(clip.id)}>Delete clip</button>
         </>
       

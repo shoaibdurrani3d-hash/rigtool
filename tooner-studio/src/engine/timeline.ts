@@ -65,7 +65,7 @@ export function poseInClip(c: Clip, t: number): Pose {
 export const REST_POSE: Pose = { v: "f", a: [10, -6, -10, 6], l: [9, 0, -9, 0], h: 3, m: 25 };
 
 export function sortedClips(layer: Animated): Clip[] {
-  return layer.clips.slice().sort((a, b) => a.start - b.start);
+  return layer.clips.filter((c) => !c.over).sort((a, b) => a.start - b.start);     // the base sequence (overlays play on top)
 }
 
 // final pose: keyframe mode = the tracks; clip mode = clips (+ smart blends) + track offsets
@@ -97,7 +97,29 @@ export function smartBlend(a: Pose, b: Pose, u: number, style: Ease, strength: n
   return r;
 }
 
+// numbers of a pose, combined: base + w * (over - ref)
+function addPose<T>(base: T, over: T, ref: T, w: number): T {
+  if (typeof base === "number") return (typeof over === "number" && typeof ref === "number" ? base + w * (over - ref) : base) as T;
+  if (Array.isArray(base)) return base.map((v, i) => addPose(v, (over as unknown[] | undefined)?.[i] ?? v, (ref as unknown[] | undefined)?.[i] ?? v, w)) as T;
+  if (base && typeof base === "object") { const o: Record<string, unknown> = {}; for (const k of Object.keys(base)) { const b = (base as Record<string, unknown>)[k], ov = (over as Record<string, unknown> | undefined)?.[k], rf = (ref as Record<string, unknown> | undefined)?.[k]; o[k] = ov === undefined || rf === undefined ? b : addPose(b, ov, rf, w); } return o as T; }
+  return base;
+}
+// overlay clips: a second animation on the same frames (walk + shiver, talk + wave...)
 export function clipPoseAt(layer: Animated, t: number): Pose {
+  let p = basePoseAt(layer, t);
+  const overs = layer.clips.filter((c) => c.over && t >= c.start - 1e-6 && t <= c.start + c.dur + 1e-6);
+  if (!overs.length) return p;
+  const rest = withFv(SR.norm(REST_POSE), 1);
+  for (const c of overs) {
+    // fades in and out over its blend time so it never pops
+    const fade = c.blend > 0 ? Math.max(0, Math.min(1, (t - c.start) / c.blend, (c.start + c.dur - t) / c.blend)) : 1, w = (c.weight ?? 1) * fade;
+    if (w <= 0) continue;
+    const o = poseInClip(c, t);
+    p = c.mix === "mix" ? blendPoses(p, o, Math.min(1, w)) : addPose(p, o, rest, w);
+  }
+  return p;
+}
+function basePoseAt(layer: Animated, t: number): Pose {
   const clips = sortedClips(layer);
   let idx = -1;
   for (let i = 0; i < clips.length; i++) if (clips[i].start <= t + 1e-6) idx = i;
