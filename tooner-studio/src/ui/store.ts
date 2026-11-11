@@ -1,4 +1,6 @@
 // App state: the project, playhead, selection and undo/redo history.
+import { applyShots } from "../engine/shots";
+import type { Shot } from "../engine/transitions";
 import { newLight } from "../engine/lighting";
 import { create } from "zustand";
 import { fastClone } from "../engine/clone";
@@ -92,7 +94,8 @@ export interface State {
   addAudio: (src: string, name: string, srcDur: number, peaks: number[]) => void;
   addProp: (items: PartItem[], w: number, h: number, name: string) => void;
   addAsset: (a: Asset, at?: [number, number]) => void;
-  addLight: (preset: string) => void;                   // a sun / lamp / ambient light (phase 8)     // a library item into the scene (at a comp point, or the centre)
+  addLight: (preset: string) => void;
+  updateShot: (id: string, fn: (s: Shot) => void) => void;   // edit a shot; the camera keys follow                   // a sun / lamp / ambient light (phase 8)     // a library item into the scene (at a comp point, or the centre)
   libTab: string; setLibTab: (v: string) => void;          // the library panel's tab
   attachProp: (id: string, to: PropAttach | null, mode: "keep" | "snap") => void;
   switchPropParent: (id: string, to: PropAttach | null) => void;
@@ -430,6 +433,7 @@ export const useStore = create<State>((set, get) => ({
     });
     set({ selection: id });
   },
+  updateShot(id, fn) { get().commit((p) => { const S = (p.shots || []).find((q) => q.id === id); if (S) { fn(S); p.shots!.sort((a, b) => a.t0 - b.t0); applyShots(p); } }); },
   addLight(preset) {
     const L = newLight(preset);
     get().commit((p) => { L.name = uniqueName(p, L.name); if (L.type === "point") { L.tracks.x = [{ t: 0, v: p.width / 2 + 220 }]; L.tracks.y = [{ t: 0, v: -260 }]; L.tracks.z = [{ t: 0, v: -80 }]; } p.layers.push(L); });
@@ -526,6 +530,9 @@ export const useStore = create<State>((set, get) => ({
     });
   },
   deleteClip(id) {
+    // a shot ("shot:<id>") or a caption cue ("cue:<layer>:<id>")
+    if (id.startsWith("shot:")) { get().commit((p) => { p.shots = (p.shots || []).filter((q) => q.id !== id.slice(5)); if (p.shots.length) applyShots(p); else p.shots = undefined; }); set({ selectedClip: null }); return; }
+    if (id.startsWith("cue:")) { const [, lid, cid] = id.split(":"); get().commit((p) => { const L = p.layers.find((l) => l.id === lid); if (L && L.kind === "caption") L.cues = L.cues.filter((c) => c.id !== cid); }); set({ selectedClip: null }); return; }
     // face blocks: "expr:<layer>:<id>" (an expression and all it added), "fx:<layer>:<id>" (one emotion mark)
     if (id.startsWith("expr:") || id.startsWith("fx:")) {
       const [kind, lid, xid] = id.split(":");

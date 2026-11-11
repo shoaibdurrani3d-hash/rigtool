@@ -1,7 +1,7 @@
 // Desktop bridge (Electron preload). Falls back to browser file APIs when
 // running in a plain browser (development / tests).
 export interface ExportAudio { data: ArrayBuffer; ext: string; start: number; offset: number; dur: number; volume: number }
-export interface ExportOptions { format: "png" | "mp4" | "prores" | "webm" | "gif"; width: number; height: number; fps: number; transparent: boolean; name: string; audio?: ExportAudio[]; t0?: number; duration?: number }
+export interface ExportOptions { format: "png" | "mp4" | "prores" | "webm" | "gif"; width: number; height: number; fps: number; transparent: boolean; name: string; audio?: ExportAudio[]; t0?: number; duration?: number; outPath?: string }   // outPath: Tooner Render writes there without asking
 export interface ToonerBridge {
   openProject(): Promise<{ path: string; text: string } | null>;
   saveProject(text: string, path: string | null, saveAs: boolean, name: string): Promise<string | null>;

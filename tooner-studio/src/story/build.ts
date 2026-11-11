@@ -65,7 +65,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     ids[c.name.toLowerCase()] = id;
     useStore.getState().updateLayer(id, (l) => { const C = l as CharacterLayer; C.name = c.name; C.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; });
     if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; }
-    else if (c.face === "legacy") { useStore.getState().addFace("", id); faceOf[id] = useStore.getState().selection!; }
+    else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }   // (faces are loaded above)
   }
   // when each line is said: the aligned audio, or the text at a speaking pace
   const lines = dialogue(doc);

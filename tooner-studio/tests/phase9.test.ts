@@ -63,3 +63,18 @@ describe("word timing (forced alignment)", () => {
     expect(parseTimings('[{"word":"hi","start":0.1,"end":0.3}]')[0].t1).toBe(0.3);
   });
 });
+
+// real speech (espeak-ng, word by word, so the true times are known): the words land within ~0.2 s
+import fs from "node:fs";
+describe("word timing on recorded speech", () => {
+  it("the fixture voice", () => {
+    const buf = fs.readFileSync(new URL("./fixtures/voice.wav", import.meta.url)), rate = buf.readUInt32LE(24), n = (buf.length - 44) / 2, x = new Float32Array(n);
+    for (let i = 0; i < n; i++) x[i] = buf.readInt16LE(44 + i * 2) / 32768;
+    const T = JSON.parse(fs.readFileSync(new URL("./fixtures/voice-truth.json", import.meta.url), "utf8"));
+    const R = align(T.lines.map((t: string) => ({ text: t })), x, rate);
+    const err = R.words.map((w, i) => Math.abs(w.t0 - T.truth[i].t0)).sort((a, b) => a - b);
+    expect(err[Math.floor(err.length / 2)]).toBeLessThan(0.08);
+    expect(err[err.length - 1]).toBeLessThan(0.3);
+    R.lines.forEach((L, i) => { const tl = T.truth.filter((w: { line: number }) => w.line === i); expect(Math.abs(L.t0 - tl[0].t0)).toBeLessThan(0.05); });
+  });
+});

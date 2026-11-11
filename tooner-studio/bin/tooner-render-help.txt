@@ -1,0 +1,13 @@
+Tooner Render - render without opening the editor
+
+  tooner-render --render scene.tooner --out video.mp4
+      [--scale 0.5]  [--from 2 --to 8]  [--format mp4|webm|prores|gif|png]
+
+  tooner-render --script story.txt --out video.mp4
+      [--audio voice.wav] [--background park.png] [--timings words.json] [--save scene.tooner]
+      (AUDIO: and BACKGROUND: lines in the script are used when the options are left out;
+       file names are relative to the script)
+
+  tooner-render --render scene.tooner --still 3.5 --out frame.png      one frame
+
+Progress and errors are written to %TEMP%\tooner-render.log (shown at the end).

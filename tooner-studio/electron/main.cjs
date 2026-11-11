@@ -12,6 +12,64 @@ function ffmpegPath() {
   return require("ffmpeg-static");
 }
 
+// ---------------------------------------------------------------- Tooner Render (command line)
+// "Tooner Studio.exe" --render scene.tooner --out video.mp4 [--format mp4|webm|prores|gif|png] [--scale 0.5] [--from 2 --to 8]
+// "Tooner Studio.exe" --script story.txt [--audio voice.wav] [--background bg.png] [--timings words.json] --out video.mp4 [--save scene.tooner]
+// --still 3.5 --out frame.png renders one frame. Progress goes to the console and to tooner-render.log (temp folder).
+function parseCli(argv) {
+  const a = argv.filter((q) => !q.startsWith("--no-sandbox") && !q.startsWith("--inspect") && q !== "."), o = {};
+  for (let i = 0; i < a.length; i++) {
+    const k = a[i];
+    if (!k.startsWith("--")) continue;
+    const v = a[i + 1] && !a[i + 1].startsWith("--") ? a[++i] : "1";
+    o[k.slice(2)] = v;
+  }
+  return o.render || o.script ? o : null;
+}
+const CLI = parseCli(process.argv.slice(1));
+const MIME_OF = (f) => ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac" })[path.extname(f).slice(1).toLowerCase()] || "application/octet-stream";
+const dataUrlOf = (f) => "data:" + MIME_OF(f) + ";base64," + fs.readFileSync(f).toString("base64");
+let logFile = null;
+function cliLog(m) { const line = "[" + new Date().toISOString().slice(11, 19) + "] " + m; try { process.stdout.write(line + "\n"); } catch (e) { /* no console */ } try { fs.appendFileSync(logFile, line + "\n"); } catch (e) { /* ignore */ } }
+async function runCli(o) {
+  logFile = path.join(require("node:os").tmpdir(), "tooner-render.log");
+  try { fs.writeFileSync(logFile, ""); } catch (e) { /* ignore */ }
+  const abs = (f) => path.resolve(process.cwd(), f);
+  const job = {};
+  try {
+    if (o.render) job.project = fs.readFileSync(abs(o.render), "utf8");
+    else {
+      const sp = abs(o.script), dir = path.dirname(sp);
+      job.script = fs.readFileSync(sp, "utf8");
+      const hdr = (k) => { const m = new RegExp("^\\s*" + k + "\\s*:\\s*(.+)$", "im").exec(job.script); return m ? m[1].trim() : null; };
+      const au = o.audio ? abs(o.audio) : hdr("AUDIO") ? path.resolve(dir, hdr("AUDIO")) : null;
+      const bg = o.background ? abs(o.background) : (hdr("BACKGROUND") || hdr("BG")) ? path.resolve(dir, hdr("BACKGROUND") || hdr("BG")) : null;
+      if (au) { if (!fs.existsSync(au)) throw new Error("audio not found: " + au); job.audio = { src: dataUrlOf(au), name: path.basename(au, path.extname(au)) }; }
+      if (bg) { if (!fs.existsSync(bg)) throw new Error("background not found: " + bg); job.background = { src: dataUrlOf(bg), name: path.basename(bg) }; }
+      if (o.timings) job.timings = fs.readFileSync(abs(o.timings), "utf8");
+    }
+  } catch (e) { cliLog("error: " + e.message); app.exit(2); return; }
+  if (o.out) job.out = abs(o.out);
+  if (o.format) job.format = o.format;
+  else if (o.out) { const ext = path.extname(o.out).slice(1).toLowerCase(); job.format = ext === "mov" ? "prores" : ["mp4", "webm", "gif"].includes(ext) ? ext : ext === "png" && o.still === undefined ? "png" : "mp4"; }
+  if (o.scale) job.scale = Number(o.scale);
+  if (o.from) job.from = Number(o.from);
+  if (o.to) job.to = Number(o.to);
+  if (o.still !== undefined) job.still = Number(o.still);
+  if (o.save) job.save = true;
+  win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } });
+  win.webContents.on("console-message", (_e, _lvl, msg) => { if (String(msg).startsWith("[tooner] ")) cliLog(String(msg).slice(9)); });
+  await win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  cliLog("Tooner Render: " + (o.render ? "project " + o.render : "script " + o.script));
+  await new Promise((r) => setTimeout(r, 300));
+  const res = await win.webContents.executeJavaScript("window.__toonerCli(" + JSON.stringify(job) + ")");
+  if (res && res.project && o.save) { fs.writeFileSync(abs(o.save), res.project); cliLog("scene saved: " + abs(o.save)); }
+  if (res && res.png) { fs.writeFileSync(job.out, Buffer.from(res.png.split(",")[1], "base64")); cliLog("frame saved: " + job.out); }
+  if (!res || !res.ok) { cliLog("error: " + (res ? res.error : "no result")); app.exit(1); return; }
+  if (res.path) cliLog("done: " + res.path);
+  app.exit(0);
+}
+
 let win;
 function createWindow() {
   win = new BrowserWindow({
@@ -22,7 +80,7 @@ function createWindow() {
   if (process.env.VITE_DEV_URL) win.loadURL(process.env.VITE_DEV_URL);
   else win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
 }
-app.whenReady().then(createWindow);
+app.whenReady().then(() => (CLI ? runCli(CLI) : createWindow()));
 app.on("window-all-closed", () => app.quit());
 
 async function askOpen(opts) {
@@ -107,18 +165,19 @@ function ffArgs(o, out) {
 ipcMain.handle("export:begin", async (_e, o) => {
   const id = "job" + (++jobSeq);
   if (o.format === "png") {
-    const dir = await askSave({ defaultPath: o.name + "_frames", title: "Folder name for the PNG sequence" });
+    const dir = o.outPath || await askSave({ defaultPath: o.name + "_frames", title: "Folder name for the PNG sequence" });
     if (!dir) return null;
     fs.mkdirSync(dir, { recursive: true });
     jobs.set(id, { o, dir, n: 0 });
     return { job: id, target: dir };
   }
-  const out = await askSave({ defaultPath: o.name + "." + EXT[o.format], filters: [{ name: o.format, extensions: [EXT[o.format]] }] });
+  if (o.outPath) fs.mkdirSync(path.dirname(o.outPath), { recursive: true });
+  const out = o.outPath || await askSave({ defaultPath: o.name + "." + EXT[o.format], filters: [{ name: o.format, extensions: [EXT[o.format]] }] });
   if (!out) return null;
   const proc = spawn(ffmpegPath(), ffArgs(o, out), { stdio: ["pipe", "ignore", "pipe"] });
   const job = { o, out, proc, err: "", done: null };
   proc.stderr.on("data", (d) => { job.err += d.toString(); });
-  job.done = new Promise((r) => proc.on("close", (code) => r(code)));
+  job.done = new Promise((r) => proc.on("close", (code) => { job.closed = true; r(code); }));
   proc.stdin.on("error", () => {});
   jobs.set(id, job);
   return { job: id, target: out };
@@ -128,7 +187,9 @@ ipcMain.handle("export:frame", async (_e, id, buf) => {
   if (!job) throw new Error("no export job");
   const data = Buffer.from(buf);
   if (job.dir) { job.n++; fs.writeFileSync(path.join(job.dir, "frame_" + String(job.n).padStart(5, "0") + ".png"), data); return; }
-  if (!job.proc.stdin.write(data)) await new Promise((r) => job.proc.stdin.once("drain", r));
+  if (job.closed) throw new Error("FFmpeg stopped: " + job.err.slice(-400));
+  if (!job.proc.stdin.write(data)) await new Promise((r) => { job.proc.stdin.once("drain", r); job.done.then(r); });
+  if (job.closed) throw new Error("FFmpeg stopped: " + job.err.slice(-400));
 });
 ipcMain.handle("export:end", async (_e, id) => {
   const job = jobs.get(id);

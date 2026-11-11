@@ -435,6 +435,18 @@ export default function Timeline() {
             {summary("camera", camRows, "")}
           </div>
           {open.camera && camRows.map((r) => trackRow(null, "camera", r))}
+          {(p.shots?.length || 0) > 0 && (
+            <div className="tl-track shots">
+              <div className="tl-head"><span className="twirl-sp" />🎬 Shots</div>
+              {p.shots!.slice().sort((a, b) => a.t0 - b.t0).map((sh, i) => (
+                <div key={sh.id} className={"clip shot" + (s.selectedClip === "shot:" + sh.id ? " sel" : "")} style={{ left: HEAD_W + sh.t0 * pps, width: Math.max(8, (sh.t1 - sh.t0) * pps) }}
+                  onMouseDown={(e) => { e.stopPropagation(); s.select(null); s.selectClip("shot:" + sh.id); }} title={(sh.name || "Shot " + (i + 1)) + " · " + sh.framing + " · " + sh.move + (sh.in.kind !== "cut" ? " · " + sh.in.kind + " in" : "") + " · click to set it up"}>
+                  {sh.in.kind !== "cut" && <div className="blend" style={{ width: Math.max(2, (sh.in.dur / 2) * pps) }} />}
+                  <span>{(sh.name || String(i + 1)) + " · " + sh.framing}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {grouped(p.layers).map(({ l, child }) => {
             const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" || l.kind === "light" || l.kind === "face" || l.kind === "facerig" || l.kind === "facekit" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
             if (l.kind === "facekit") {
@@ -480,6 +492,10 @@ export default function Timeline() {
                     <div className="trim" onMouseDown={(e) => fxDown(e, l.id, x.id, x.t0, x.t1, "R")} />
                   </div>
                 ))}
+                {l.kind === "caption" && l.cues.map((c) => (
+                  <div key={c.id} className={"clip cue" + (s.selectedClip === "cue:" + l.id + ":" + c.id ? " sel" : "")} style={{ left: HEAD_W + c.t0 * pps, width: Math.max(6, (c.t1 - c.t0) * pps) }}
+                    onMouseDown={(e) => { e.stopPropagation(); s.select(l.id); s.selectClip("cue:" + l.id + ":" + c.id); s.setTime(c.t0 + 0.001); }} title={(c.who ? c.who + ": " : "") + c.text}><span>{c.text}</span></div>
+                ))}
                 {l.kind === "audio" && (
                   <div className="clip audio" style={{ left: HEAD_W + l.start * pps, width: Math.max(8, l.dur * pps) }} onMouseDown={(e) => audioDown(e, l, "")} title={l.name + " · drag to move, edges to trim"}>
                     <div className="trim l" onMouseDown={(e) => audioDown(e, l, "L")} />
@@ -519,7 +535,7 @@ function Wave({ l, pps }: { l: AudioLayer; pps: number }) {
   for (let i = n; i >= 0; i--) { const tt = l.offset + (i / n) * l.dur, v = l.peaks[Math.floor(tt * 50)] || 0; pts.push(`${(i / n) * w},${12 + v * 11}`); }
   return <svg className="wave" width={w} height={24}><polygon points={pts.join(" ")} /></svg>;
 }
-const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 ", facerig: "😀 ", facekit: "👁 ", light: "💡 " };
+const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 ", facerig: "😀 ", facekit: "👁 ", light: "💡 ", caption: "💬 " };
 const FACE_LABEL: Record<string, string> = { eyeL: "Eye L", eyeR: "Eye R", browL: "Brow L", browR: "Brow R", mouth: "Mouth" };
 
 // these follow the playhead every frame; the rest of the timeline updates at panel rate

@@ -1,3 +1,4 @@
+import { CaptionPanel, ShotPanel, ShotsBox } from "./StoryPanels";
 import { liveCorners } from "../vector/geom";
 import { newPropTracks } from "../engine/props";
 import { SWAP_FX, SWAP_TARGETS, type ShapeFeature, type SwapFx, type SwapTarget } from "../engine/faceSwap";
@@ -410,6 +411,7 @@ function ProjectPanel() {
       <Color label="Background" value={p.background} onChange={(v) => s.commit((q) => { q.background = v; })} />
       <Check label="Transparent background" value={!p.background} onChange={(v) => s.commit((q) => { q.background = v ? "" : "#ffffff"; })} />
       <Num label="Ground line" value={p.groundY} min={0} max={p.height} onChange={(v) => s.commit((q) => { q.groundY = v; })} />
+      <ShotsBox />
       <h4>3D Camera</h4>
       {camNum("Orbit°", "yaw", -180, 180)}
       {camNum("Tilt°", "pitch", -80, 80)}
@@ -452,7 +454,9 @@ export default function Inspector() {
       {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
       {layer && layer.kind === "light" && <LightPanel L={layer} />}
-      {!layer && <ProjectPanel />}
+      {layer && layer.kind === "caption" && <CaptionPanel L={layer} />}
+      {!layer && ps.selectedClip?.startsWith("shot:") && <ShotPanel id={ps.selectedClip.slice(5)} />}
+      {!layer && !ps.selectedClip?.startsWith("shot:") && <ProjectPanel />}
     </div>
   );
 }

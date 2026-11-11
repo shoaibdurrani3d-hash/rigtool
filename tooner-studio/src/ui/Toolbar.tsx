@@ -5,6 +5,7 @@ import { newProject } from "../engine/project";
 import type { Project } from "../engine/types";
 import { bridge, download, imageSize, pickFile, readAsDataURL } from "./bridge";
 const ExportDialog = lazy(() => import("./ExportDialog"));
+const StoryDialog = lazy(() => import("./StoryDialog"));
 import { usePanelStore, useStore } from "./store";
 import { importArtFlow, pickArt } from "./RigPanel";
 import { bufferOf, peaksOf } from "./audio";
@@ -76,6 +77,7 @@ async function addFace(v: string) {
 export default function Toolbar() {
   const s = usePanelStore();
   const [showExport, setShowExport] = useState(false);
+  const [showStory, setShowStory] = useState(false);
   const title = (s.project.name || "Untitled") + (s.dirty ? " •" : "");
   return (
     <div className="toolbar">
@@ -116,8 +118,10 @@ export default function Toolbar() {
       <div className="group">
         <button className={s.cameraMode ? "on" : ""} onClick={() => s.setCameraMode(!s.cameraMode)} title="Camera mode (C): drag to orbit, Shift+drag to pan, wheel to dolly">🎥 Camera</button>
       </div>
+      <div className="group"><button className="story-btn" onClick={() => setShowStory(true)} title="Story: a script (and your voice audio) becomes a whole scene: cast, lip sync, expressions, actions, captions, shots and cuts">📜 Story</button></div>
       <div className="title">{title}</div>
       <button className="primary" onClick={() => setShowExport(true)}>Export</button>
+      {showStory && <Suspense fallback={null}><StoryDialog onClose={() => setShowStory(false)} /></Suspense>}
       {showExport && <Suspense fallback={null}><ExportDialog onClose={() => setShowExport(false)} /></Suspense>}
     </div>
   );

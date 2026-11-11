@@ -207,7 +207,7 @@ export default function Viewport() {
         if (tt < 0) continue;
         const { g, gx } = layer("g" + k);
         gx.save(); gx.beginPath(); gx.rect(0, 0, project.width, project.height); gx.clip();
-        renderFrame(gx, ghostP, tt, { transparent: true });
+        renderFrame(gx, ghostP, tt, { transparent: true, noCaptions: true, noTransition: true });
         gx.restore();
         gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalCompositeOperation = "source-atop";
         gx.fillStyle = k < 0 ? "rgba(255,60,80,0.6)" : "rgba(40,210,110,0.6)"; gx.fillRect(0, 0, g.width, g.height);
@@ -220,7 +220,7 @@ export default function Viewport() {
       ctx.restore();
       const { g: cur, gx: cx } = layer("cur");
       cx.save(); cx.beginPath(); cx.rect(0, 0, project.width, project.height); cx.clip();
-      const hb = renderFrame(cx, solo, time, { ...opts, transparent: true });
+      const hb = renderFrame(cx, solo, time, { ...opts, transparent: true, noCaptions: true });
       cx.restore();
       if (onTop) { blit(cur); for (const q of ghostList) blit(q.g, q.a); }
       else { for (const q of ghostList) blit(q.g, q.a); blit(cur); }

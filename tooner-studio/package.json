@@ -44,7 +44,17 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "ToonerStudio-Setup-${version}.exe"
-    }
+    },
+    "extraFiles": [
+      {
+        "from": "bin/tooner-render.cmd",
+        "to": "tooner-render.cmd"
+      },
+      {
+        "from": "bin/tooner-render-help.txt",
+        "to": "tooner-render-help.txt"
+      }
+    ]
   },
   "devDependencies": {
     "@types/react": "^18.3.12",

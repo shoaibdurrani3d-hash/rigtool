@@ -340,3 +340,29 @@ button.mini.on { background: var(--accent); color: #fff; }
 .lippad .lp-ball { position: absolute; width: 26px; height: 26px; margin: -20px 0 0 -20px; border-radius: 50%; background: #0b4fd6; pointer-events: none; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .lp-l { position: absolute; white-space: nowrap; pointer-events: none; }
 .lp-l.on { font-weight: 700; color: #0b4fd6; }
+
+/* ---- story (phase 9) */
+.tl-track.shots .clip.shot { background: #5a4a8a; border-color: #8c7ad6; }
+.tl-track.shots .clip.shot.sel { outline: 2px solid #ffd23d; }
+.clip.cue { background: #2f6d6a; border-color: #4fb3ad; font-size: 10px; }
+.cue-list { max-height: 220px; overflow-y: auto; }
+.cue-list .cue { display: flex; gap: 4px; align-items: center; margin: 2px 0; }
+.cue-list .cue input { flex: 1; min-width: 0; }
+.cue-list .cue.on input { outline: 1px solid #ffd23d; }
+.word-times { display: flex; flex-wrap: wrap; gap: 4px; }
+.word-times label { display: flex; flex-direction: column; font-size: 10px; color: #aab; }
+.word-times input { width: 58px; }
+.story-dlg { position: fixed; inset: 40px 60px; background: #1f2229; border: 1px solid #444; border-radius: 10px; z-index: 50; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.story-dlg header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #333; }
+.story-dlg header h3 { margin: 0; flex: 1; font-size: 15px; }
+.story-body { flex: 1; display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; padding: 10px; min-height: 0; }
+.story-body textarea.script { width: 100%; height: 100%; resize: none; font: 13px/1.45 Consolas, monospace; background: #15171c; color: #dde; border: 1px solid #333; border-radius: 6px; padding: 8px; box-sizing: border-box; }
+.story-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; font-size: 12px; }
+.story-side .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.story-side .errs div { color: #ff8a8a; }
+.story-side .ok { color: #8fe08f; }
+.story-lines { border: 1px solid #333; border-radius: 6px; padding: 4px; max-height: 260px; overflow-y: auto; }
+.story-lines .ln { padding: 2px 0; border-bottom: 1px solid #2a2d35; }
+.story-lines .ln b { color: #9fc4ff; }
+.story-lines .t { color: #ffd23d; font-family: Consolas, monospace; margin-right: 6px; }
+.story-help { background: #15171c; border: 1px solid #333; border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; font: 11px/1.4 Consolas, monospace; color: #bbc; }
