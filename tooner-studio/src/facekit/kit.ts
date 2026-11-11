@@ -1,5 +1,6 @@
 // Face Kit at a frame: pose blend -> path keyframes -> lids (hinge rotation, close,
 // padded so they never open a gap) -> look -> brow straight/curve -> marks -> draw.
+import { applyLook, drawSwapShape, type Box, type FaceSwap } from "../engine/faceSwap";
 import type { Ease, FaceKitLayer, FKLayerDef, FKPart, FKStyle } from "../engine/types";
 import { easeU } from "../engine/keys";
 import { trackAt } from "../engine/tracks";
@@ -139,7 +140,7 @@ const mRot = (c: P, deg: number): M => { if (!deg) return I; const a = (deg * Ma
 const mScale = (c: P, kx: number, ky = kx): M => [kx, 0, 0, ky, c[0] - c[0] * kx, c[1] - c[1] * ky];
 export const mInv = (m: M): M => { const det = m[0] * m[3] - m[1] * m[2] || 1e-9; return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det]; };
 export const mApply = (m: M, p: P): P => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
-export interface FKFrame { parts: { part: FKPart; draws: FKDraw[]; marks: { shape: Bez; style: FKStyle }[]; anchors: Record<string, Bez> }[]; clip?: Bez }   // clip: the head, while it turns (features wrap round it)
+export interface FKFrame { parts: { part: FKPart; draws: FKDraw[]; marks: { shape: Bez; style: FKStyle }[]; anchors: Record<string, Bez>; close?: number }[]; clip?: Bez }   // clip: the head, while it turns (features wrap round it)
 // lids reach well past the eye (hidden by the clip) so rotating / closing never opens a gap
 function pad(b: Bez, up: boolean, h: number, _box?: unknown): Bez {
   // measured from the lid's own working edge (the line through its two corners), so a lid
@@ -326,7 +327,7 @@ export function kitFrame(L: FaceKitLayer, t: number, fps: number, opt: KitOpts =
     // ---- lip marks
     const marks: { shape: Bez; style: FKStyle }[] = [];
     if (part.kind === "mouth" && part.marks && anchors.lip) marks.push(...lipMarks(L, part, anchors.lip, t));
-    out.parts.push({ part, draws, marks, anchors });
+    out.parts.push({ part, draws, marks, anchors, close: part.kind === "eye" ? clamp(Math.max(tv(L, id + "close", t), blink), 0, 1) : 0 });
   }
   if ((turnDeg || nodDeg) && sph.on && sph.flat < 1) { const h = out.parts.find((q) => q.part.kind === "head")?.draws[0]; if (h) out.clip = h.shape; }
   return out;
@@ -457,10 +458,31 @@ function avgThickness(b: Bez): number {
   for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); }
   return Math.abs(a / 2) / Math.max(1, x1 - x0);
 }
-export function drawKit(ctx: CanvasRenderingContext2D, F: FKFrame) {
+// X: shapes used as face parts (8.1) with the frame at rest (no expressions) to fit them to
+export interface KitSwaps { swaps: Record<string, FaceSwap>; rest: FKFrame; t: number }
+const slotKey = (p: FKPart) => (p.kind === "eye" || p.kind === "brow" ? p.kind + (p.side || "L") : p.kind);
+const boxOfB = (bs: Bez[]): Box | null => { if (!bs.length) return null; const b = bbox(bs); return { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }; };
+export function drawKit(ctx: CanvasRenderingContext2D, F: FKFrame, X?: KitSwaps) {
   const order = ["head", "other", "eye", "brow", "nose", "mouth"];
   for (const P of F.parts.slice().sort((a, b) => order.indexOf(a.part.kind) - order.indexOf(b.part.kind))) {
-    const wrap = !!F.clip && P.part.kind !== "head";
+    const W = X?.swaps[slotKey(P.part)];
+    if (W) {
+      const cur = boxOfB(P.draws.map((d) => d.shape)), restP = X!.rest.parts.find((q) => q.part.id === P.part.id), rest = restP ? boxOfB(restP.draws.map((d) => d.shape)) : cur;
+      if (cur && rest) {
+        const clipOn = !!F.clip;
+        if (clipOn) { ctx.save(); ctx.beginPath(); traceB(ctx, F.clip!); ctx.clip(); }
+        if (W.orig.a > 0.001) { ctx.save(); applyLook(ctx, cur, W.orig); drawKitPart(ctx, F, P, false); ctx.restore(); }
+        drawSwapShape(ctx, W, rest, cur, P.part.side === "R" && W.f.mirror !== false, X!.t, W.shape.a > 0 && P.part.kind === "eye" ? (P.close || 0) : 0);
+        if (clipOn) ctx.restore();
+        continue;
+      }
+    }
+    drawKitPart(ctx, F, P, true);
+  }
+}
+function drawKitPart(ctx: CanvasRenderingContext2D, F: FKFrame, P: FKFrame["parts"][number], clip: boolean) {
+  {
+    const wrap = clip && !!F.clip && P.part.kind !== "head";
     if (wrap) { ctx.save(); ctx.beginPath(); traceB(ctx, F.clip!); ctx.clip(); }
     const byRole: Record<string, FKDraw> = {};
     for (const d of P.draws) if (!d.line) byRole[d.layer.role] = d;

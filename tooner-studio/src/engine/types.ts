@@ -78,6 +78,7 @@ export interface ShapeLayer {
   paths: VPath[];        // local coordinates around the layer origin
   appearance: Appearance;
   x: number; y: number; z: number; rotation: number; scale: number;
+  feature?: import("./faceSwap").ShapeFeature;   // used as a face part (replaces eyes / brows / mouth / nose)
 }
 
 // Phase 3: a custom character rigged from imported art (SVG / PSD / PNG).

@@ -1,3 +1,4 @@
+import { SWAP_FX, SWAP_TARGETS, type ShapeFeature, type SwapFx, type SwapTarget } from "../engine/faceSwap";
 import LightPanel from "./LightPanel";
 import { SR } from "../core/sr";
 import { cameraStateAt, focalFor } from "../engine/camera";
@@ -137,6 +138,49 @@ function CharacterStrokes({ L }: { L: CharacterLayer }) {
   );
 }
 
+// use this shape as a face part: pick the face and the part; optional keyed swaps with an effect
+function FacePartFrom({ L }: { L: ShapeLayer }) {
+  const s = usePanelStore();
+  const faces = s.project.layers.filter((l) => l.kind === "facekit" || l.kind === "face");
+  const host = (id?: string | null) => s.project.layers.find((q) => q.id === id)?.name;
+  const f = L.feature;
+  const upd = (fn: (x: ShapeFeature) => void) => s.updateLayer(L.id, (l) => { const S = l as ShapeLayer; if (S.feature) { S.feature = { ...S.feature }; fn(S.feature); } });
+  const swaps = (f?.swaps || []).slice().sort((a, b) => a.t - b.t);
+  const fps = s.project.fps;
+  const addSwap = (on: boolean) => upd((x) => { x.keyed = true; x.swaps = [...(x.swaps || []).filter((k) => Math.abs(k.t - s.time) > 1e-4), { t: s.time, on, fx: swapFx }].sort((a, b) => a.t - b.t); });
+  const [swapFx, setSwapFx] = useState<SwapFx>("pop");
+  return (
+    <>
+      <h5>Use as a face part</h5>
+      <div className="prop"><span className="lbl">Replace on</span>
+        <select className="feat-face" value={f?.layer || ""} onChange={(e) => s.updateLayer(L.id, (l) => { const S = l as ShapeLayer; S.feature = e.target.value ? { part: "eyes", ...(S.feature || {}), layer: e.target.value } : undefined; })}>
+          <option value="">Nothing (a normal shape)</option>
+          {faces.map((q) => <option key={q.id} value={q.id}>{q.name}{q.kind === "face" || q.kind === "facekit" ? (q.attach ? " (on " + (host(q.attach.layer) || "?") + ")" : "") : ""}</option>)}
+        </select>
+      </div>
+      {f && <>
+        <div className="prop"><span className="lbl">Part</span>
+          <select className="feat-part" value={f.part} onChange={(e) => upd((x) => { x.part = e.target.value as SwapTarget; })}>{SWAP_TARGETS.map((q) => <option key={q.v} value={q.v}>{q.label}</option>)}</select>
+        </div>
+        <Num label="Size" value={f.size ?? 1} min={0.2} max={3} step={0.01} onChange={(v) => upd((x) => { x.size = v; })} />
+        <Check label="Mirror on the right side" value={f.mirror !== false} onChange={(v) => upd((x) => { x.mirror = v; })} />
+        <div className="hint">It works as that part: size, spacing, turn, blinks and expressions move and stretch it. Delete this shape (or choose "Nothing") to bring the original back.</div>
+        <h5>Swap over time (keyed)</h5>
+        <Check label="Switch between the original and this shape with keys" value={!!f.keyed} onChange={(v) => upd((x) => { x.keyed = v; })} />
+        {f.keyed && <>
+          <div className="prop"><span className="lbl">Effect</span><select value={swapFx} onChange={(e) => setSwapFx(e.target.value as SwapFx)}>{SWAP_FX.map((q) => <option key={q.v} value={q.v}>{q.label}</option>)}</select></div>
+          <Num label="Change time (s)" value={f.dur ?? 0.3} min={0.02} max={2} step={0.01} onChange={(v) => upd((x) => { x.dur = v; })} />
+          <div className="presets"><button className="swap-on" onClick={() => addSwap(true)}>Shape on at playhead</button><button className="swap-off" onClick={() => addSwap(false)}>Original at playhead</button></div>
+          {swaps.map((k, i) => <div key={i} className="prop swapkey"><span className="lbl">f {Math.round(k.t * fps)}</span><span style={{ flex: 1 }}>{k.on ? "→ shape" : "→ original"}</span>
+            <select value={k.fx} onChange={(e) => upd((x) => { x.swaps = (x.swaps || []).map((q) => (Math.abs(q.t - k.t) < 1e-6 ? { ...q, fx: e.target.value as SwapFx } : q)); })}>{SWAP_FX.map((q) => <option key={q.v} value={q.v}>{q.label}</option>)}</select>
+            <button className="mini" title="Go there" onClick={() => s.setTime(k.t)}>⏵</button>
+            <button className="mini" title="Remove" onClick={() => upd((x) => { x.swaps = (x.swaps || []).filter((q) => Math.abs(q.t - k.t) > 1e-6); })}>×</button></div>)}
+          {!swaps.length && <div className="hint">No keys yet: the original shows. Add "Shape on" and "Original" keys for crazy part swaps.</div>}
+        </>}
+      </>}
+    </>
+  );
+}
 function ShapePanel({ L }: { L: ShapeLayer }) {
   const s = usePanelStore();
   const upd = (fn: (l: ShapeLayer) => void) => s.updateLayer(L.id, (l) => fn(l as ShapeLayer));
@@ -163,6 +207,7 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
       <Num label="Depth (Z)" value={L.z} min={-1500} max={4000} onChange={(v) => upd((l) => { l.z = v; })} />
       <Num label="Rotation°" value={L.rotation} min={-180} max={180} onChange={(v) => upd((l) => { l.rotation = v; })} />
       <Num label="Scale" value={L.scale} min={0.05} max={10} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
+      <FacePartFrom L={L} />
       <h5>Pathfinder</h5>
       {others.length ? (
         <div className="presets">

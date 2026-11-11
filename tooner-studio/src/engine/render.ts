@@ -5,6 +5,7 @@ import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, poseAt, travelAt } from "./timeline";
 import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLayer } from "./types";
+import { swapsFor } from "./faceSwap";
 import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LitAnchor } from "./lighting";
 import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
 import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
@@ -502,7 +503,12 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
         KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot, turn: kturn });
         items.push({ depth: P.depth, host: l.attach?.layer, front: true, face: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
           ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.s, P.s);
-          FM.drawKit(ctx, FM.kitFrame(l, t, project.fps, { turn: kturn }));
+          const sw = swapsFor(project, l.id, t);
+          if (sw) {
+            // the face without expressions / blinks: what a shape used as a part is fitted to
+            const calm = { ...l, poseKeys: {}, blinks: [], blink: { ...l.blink, auto: false }, tracks: Object.fromEntries(Object.entries(l.tracks).filter(([k]) => !/\.close$|^fk\.x\./.test(k))) };
+            FM.drawKit(ctx, FM.kitFrame(l, t, project.fps, { turn: kturn }), { swaps: sw, rest: FM.kitFrame(calm, t, project.fps, { turn: kturn }), t });
+          } else FM.drawKit(ctx, FM.kitFrame(l, t, project.fps, { turn: kturn }));
           ctx.restore();
           if (hits) hits.push({ id: l.id, head: { x: P.x, y: P.y, s: P.s, depth: P.depth }, joints: { head: { x: P.x, y: P.y, s: P.s, depth: 0 } }, ground: null, shape: [FM.kitHitPath(P.x, P.y, P.s, l.radius)], kind: "shape" });
         } });
@@ -551,6 +557,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const c = cam.project([l.x, l.y, l.z]);
       items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, lit: { A: null, mode: "scene" }, draw: (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY) });
     } else if (l.kind === "shape") {
+      if (l.feature && project.layers.some((q) => q.id === l.feature!.layer && q.visible && (q.kind === "facekit" || q.kind === "face"))) continue;   // drawn as part of that face
       const c = cam.project([l.x, l.y, l.z]);
       items.push({ depth: c ? c.depth - 0.001 : 1e9, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => drawShape(ctx, l, cam, t, hits) });
     } else if (l.kind === "rig") {

@@ -1,4 +1,5 @@
 // Draws a face layer: placed freely in the scene or on a character's head.
+import { applyLook, boxOfPaths, drawSwapShape, swapsFor } from "../engine/faceSwap";
 import type { Projector } from "../engine/camera";
 import type { Animated, FaceExtra, FaceLayer, Project } from "../engine/types";
 import { tracePath, type VPath } from "../vector/geom";
@@ -53,6 +54,7 @@ export function faceTurn(F: FaceLayer, t: number, extra = 0): { F: FaceLayer; op
 }
 export function drawFace(ctx: CanvasRenderingContext2D, F0: FaceLayer, p: Project, t: number, place: FacePlace, base: DOMMatrix) {
   const { F, op: featOp } = faceTurn(F0, t, place.turn || 0);
+  const swaps = swapsFor(p, F0.id, t);
   const L = faceLib(), ch = L.chars[F.char], fps = p.fps;
   const ov = overlayAt(F, t), hx = headXform(F, t, ov), th = Math.max(-90, Math.min(90, tv(F, "turn", t)));
   ctx.save();
@@ -132,6 +134,10 @@ export function drawFace(ctx: CanvasRenderingContext2D, F0: FaceLayer, p: Projec
     ctx.save();
     ctx.globalAlpha *= xf.op;
     ctx.translate(xf.x, xf.y); ctx.rotate((xf.rot * Math.PI) / 180); ctx.scale(xf.sx, xf.sy);
+    // a shape used as this part (8.1): fitted to the part at rest, stretched as the part changes
+    const W = swaps?.[s];
+    const curB = W ? boxOfPaths(geo.filter((g) => g.used > 0.01).map((g) => g.c)) : null;
+    if (W && curB) { ctx.save(); applyLook(ctx, curB, W.orig); }
     if (type === "brow" && F.opts.browThick) ctx.lineWidth = 1;
     if (type === "eye") {
       const white = geo.find((g) => g.def.key === "white#0c");
@@ -162,6 +168,11 @@ export function drawFace(ctx: CanvasRenderingContext2D, F0: FaceLayer, p: Projec
     } else {
       const k = F.opts.browThick ? 1 / Math.max(0.2, tv(F, "browSize", t, 100) / 100) : 1;
       for (const g of geo) drawFam(ctx, F, type, { ...g, sw: g.sw * k }, g.c);
+    }
+    if (W && curB) {
+      ctx.restore();
+      const restB = boxOfPaths(featureGeo({ ...F, feat: { ...F.feat, [s]: [] } }, s, t, fps, ov).filter((g) => g.used > 0.01).map((g) => g.c)) || curB;
+      drawSwapShape(ctx, W, restB, curB, false, t);
     }
     ctx.restore();
   }
