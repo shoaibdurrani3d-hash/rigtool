@@ -331,3 +331,12 @@ button.mini.on { background: var(--accent); color: #fff; }
 .sundial .sd-ring { position: absolute; inset: 25%; border-radius: 50%; border: 1px dashed #6a7899; pointer-events: none; }
 .sundial .sd-char { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 18px; pointer-events: none; }
 .sundial .sd-sun { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 10px #ffd27a; pointer-events: none; }
+
+/* ---- lip sync ball pad (8.1) */
+.lippad-wrap { display: flex; justify-content: center; padding: 2px 0 4px; }
+.lippad-lbls { position: relative; height: 196px; font-size: 11px; color: #222; }
+.lippad { position: absolute; border: 7px solid #0b4fd6; border-radius: 16px; color: #0b4fd6; background: rgba(255,255,255,.65); cursor: grab; touch-action: none; box-sizing: border-box; }
+.lippad svg { position: absolute; left: -7px; top: -7px; pointer-events: none; }
+.lippad .lp-ball { position: absolute; width: 26px; height: 26px; margin: -20px 0 0 -20px; border-radius: 50%; background: #0b4fd6; pointer-events: none; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.lp-l { position: absolute; white-space: nowrap; pointer-events: none; }
+.lp-l.on { font-weight: 700; color: #0b4fd6; }

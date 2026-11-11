@@ -6,7 +6,8 @@ import { faceLib } from "../face/lib";
 import { ACTIONS, ADEF, ANGLES, IDLE, RECIPES, STYLE_NAMES } from "../face/packdata";
 import { EMO_PRESETS, KAO_LABEL, MARKS, MARK_STYLES } from "../face/marks";
 import { COLOR_EVENTS } from "../face/colors";
-import { applyCues, autoCues, parseRhubarb, textCues, LETTER_SHAPE } from "../face/lipsync";
+import { applyCues, applyLipSync8, autoCues, parseRhubarb, textCues, LETTER_SHAPE } from "../face/lipsync";
+import { LipTimingControls, useLipTiming } from "./LipTiming";
 import { removeExpr, addExtra, applyEmotion, applyFaceClip, applyRecipe, blink, captureClip, linkedColor, setFeature, type AnimStyle } from "../face/ops";
 import { slotState, tv } from "../face/face";
 import { AnimPaint } from "./AppearanceEditor";
@@ -295,6 +296,7 @@ function LipSync({ F }: { F: FaceLayer }) {
   const audios = s.project.layers.filter((l) => l.kind === "audio");
   const [aid, setAid] = useState(audios[0]?.id || "");
   const [msg, setMsg] = useState("");
+  const [text8, setText8] = useState("Hello there, how are you?"), [T, saveT] = useLipTiming(), [fit, setFit] = useState(0);
   async function rhubarb() {
     const f = await pickFile(".json,.tsv,.txt");
     if (!f) return;
@@ -323,7 +325,11 @@ function LipSync({ F }: { F: FaceLayer }) {
         <button onClick={auto} disabled={!aid} title="Mouth shapes from the loudness of the audio (no extra tools needed)">Auto from audio</button>
         <button onClick={rhubarb} title="Rhubarb Lip Sync output (JSON or TSV), timed to the audio layer">Import Rhubarb…</button>
       </div>
-      <h5>Type the line</h5>
+      <h5>Text → 8 mouths (with timing)</h5>
+      <div className="prop"><span className="lbl">Line</span><textarea className="lip8-text" value={text8} onChange={(e) => setText8(e.target.value)} rows={2} style={{ flex: 1 }} /></div>
+      <LipTimingControls T={T} saveT={saveT} fit={fit} setFit={setFit} />
+      <div className="presets"><button className="lip8-go" disabled={!text8.trim()} onClick={() => { let n = 0; s.updateLayer(F.id, (l) => { n = applyLipSync8(l as FaceLayer, text8, s.time, s.project.fps, { ...T, fitSeconds: fit || undefined }); }); setMsg(n + " mouth shapes from the playhead (one removable Lip sync block)"); }}>Make lip sync at playhead</button></div>
+      <h5>Quick: type the line (even spacing)</h5>
       <div className="prop"><span className="lbl">Text</span><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Hello there" /></div>
       <Num label="Over (s)" value={tdur} min={0.2} max={20} step={0.1} onChange={setTdur} />
       <div className="presets"><button disabled={!text.trim()} onClick={() => { let n = 0; s.updateLayer(F.id, (l) => { n = applyCues(l as FaceLayer, textCues(text, tdur), s.time, s.project.fps, 1); }); setMsg(n + " mouth keys from text"); }}>Sync text at playhead</button></div>

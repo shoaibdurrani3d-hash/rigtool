@@ -65,3 +65,19 @@ export function textCues(text: string, dur: number): Cue[] {
   const d = dur / chars.length;
   return chars.map((c, i) => ({ start: i * d, end: (i + 1) * d, value: LETTER_SHAPE[c] || "B" })).concat([{ start: dur, end: dur + 0.2, value: "X" }]);
 }
+
+// ---- the 8-mouth text lip sync (same timing engine as the face kit) on a legacy face
+import { textToShapes, timeShapes, type LipTiming, type Shape } from "../facekit/lipsync";
+import { newExpr } from "./ops";
+export const SHAPE_VIS: Record<Shape, string> = { AEI: "vis_D", O: "vis_E", U: "vis_F", E: "vis_C", L: "vis_H", FV: "vis_G", MBP: "vis_A", CDK: "vis_B", REST: "vis_X" };
+export const VIS_SHAPE: Record<string, Shape> = Object.fromEntries(Object.entries(SHAPE_VIS).map(([k, v]) => [v, k as Shape]));
+export function applyLipSync8(F: FaceLayer, text: string, t0: number, fps: number, T: LipTiming, map: Partial<Record<Shape, string>> = {}): number {
+  const cues = timeShapes(textToShapes(text), T, fps);
+  if (!cues.length) return 0;
+  const id = newExpr(F, "Lip sync: " + (text.length > 18 ? text.slice(0, 18) + "…" : text), t0);
+  const end = t0 + cues[cues.length - 1].t + cues[cues.length - 1].frames / fps;
+  const keep = F.feat.mouth.filter((k) => k.t < t0 - 1e-6 || k.t > end + 1e-6);
+  const keys = cues.map((c) => ({ t: t0 + c.t, v: map[c.shape] || SHAPE_VIS[c.shape], style: T.blend > 0 ? 3 : 5, dur: Math.max(1, Math.min(T.blend, c.frames)), amt: 0, cyc: 0, src: id } as FaceKey));
+  F.feat.mouth = [...keep, ...keys].sort((a, b) => a.t - b.t);
+  return cues.length;
+}

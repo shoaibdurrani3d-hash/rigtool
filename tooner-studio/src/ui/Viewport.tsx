@@ -1029,7 +1029,7 @@ export default function Viewport() {
       }} onDoubleClick={onDouble} />
       {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
       <FaceOverlay />
-      {selKind === "facekit" && <Suspense fallback={null}><KitOverlay /></Suspense>}
+      {(selKind === "facekit" || selKind === "face") && <Suspense fallback={null}><KitOverlay /></Suspense>}
       <div className="vp-hint">{kitEdit ? "Points: click a point to show its handles · drag · Alt+drag a handle breaks it · Alt+click a handle = no curve that side · Alt+click a point = corner / smooth · Shift = show hidden points · every drag is a path key at the playhead · Esc = back" : kitSelPart ? (kitScope ? "Inside " + "the part: click a layer (eyeball, lid, shadow…) · G move · R rotate · S scale (then X / Y = one direction) · Ctrl+click adds · double-click a layer = edit its points · Esc = back" : "Face part: G move · R rotate · S scale (then X / Y = one direction) · drag to move · Ctrl+click adds parts · double-click = go inside · Esc = back") : cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: drag rings (red bend · green open/turn · blue twist) · R rotate · G grab · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );
