@@ -6,6 +6,7 @@
 // points at the camera (the old screen-angle method spun there). Offsets and
 // rotations are keyable on all three axes, the object is drawn as a card in 3D,
 // and its draw order follows the host (in front of / behind the body).
+import { FACE_JOINTS, FACE_PARTS } from "./kitPlace";
 import { drawParticles } from "./particles";
 import type { Projected, Projector, V3 } from "./camera";
 import type { Animated, Layer, Project, PropLayer, PropAttach } from "./types";
@@ -40,8 +41,8 @@ export const ATTACH: Record<string, { label: string; char: [string, string]; rig
 };
 // every bone an object can follow on a host (custom skeletons list their own bones)
 export function attachBones(h: Layer): { key: string; label: string }[] {
-  if (h.kind === "rig" && h.skeleton?.bones.length) return h.skeleton.bones.map((b) => ({ key: "bone:" + b.id, label: b.name }));
-  if (h.kind === "character" || h.kind === "rig") return Object.entries(ATTACH).map(([key, a]) => ({ key, label: a.label }));
+  if (h.kind === "rig" && h.skeleton?.bones.length) return [...h.skeleton.bones.map((b) => ({ key: "bone:" + b.id, label: b.name })), ...FACE_JOINTS];
+  if (h.kind === "character" || h.kind === "rig") return [...Object.entries(ATTACH).map(([key, a]) => ({ key, label: a.label })), ...FACE_JOINTS];
   return [];
 }
 export function newPropTracks(x: number, y: number): PropLayer["tracks"] {
@@ -79,6 +80,13 @@ export function boneFrame(p: Project, host: Animated, joint: string, at: number,
     const X: V3 = [-Y[1], Y[0], 0];          // a bone pointing down gives X = screen right
     const s = Math.hypot(Ra[0], Ra[1]);
     return { o, X, Y, Z: [0, 0, -1], unit: s, screen: true, hostDepth: hc ? hc.depth : 0, refDepth: hc ? hc.depth : 0 };
+  }
+  if (joint.startsWith("face:")) {
+    // a face part (eye, mouth...) of the face on this character: a screen frame at that point
+    const fp = FACE_PARTS.get(host.id)?.[joint === "face:eyes" ? "eyeL" : joint.slice(5)];
+    if (!fp) return boneFrame(p, host, "head", 1, t, cam);          // no face on it: the head
+    const c = Math.cos(fp.rot), s = Math.sin(fp.rot);
+    return { o: [fp.x, fp.y, 0], X: [c, s, 0], Y: [-s, c, 0], Z: [0, 0, -1], unit: fp.s, screen: true, hostDepth: fp.depth - 1, refDepth: fp.depth };
   }
   const A = ATTACH[joint];
   if (!A) return null;

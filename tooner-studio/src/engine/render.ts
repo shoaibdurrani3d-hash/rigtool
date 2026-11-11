@@ -12,7 +12,7 @@ import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
 import { faceMod, loadFace } from "../face/loader";
-import { KIT_PLACE } from "./kitPlace";
+import { FACE_PARTS, KIT_PLACE, toComp } from "./kitPlace";
 import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
 import { activeAttach, drawProp, propFrame } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
@@ -466,6 +466,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   ctx.clearRect(0, 0, W, H);
   if (!opts.transparent && project.background) { ctx.fillStyle = project.background; ctx.fillRect(0, 0, W, H); }
   const cam = makeProjector(cameraStateAt(project.camera, t), W, H);
+  facePartsPass(project, t, cam);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
   const items: { depth: number; draw: (c: CanvasRenderingContext2D) => void; host?: string; front?: boolean; face?: boolean; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
@@ -617,4 +618,32 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     hits.push({ id: l.id, head: { ...pp, depth: 0 }, joints: { head: pp }, ground: null, shape: [faceHitPath({ x: pp.x, y: pp.y, s: 0.16 })], kind: "shape" });
   }
   return hits;
+}
+
+// where the face parts of faces on characters are this frame (objects attached to "face:eyeL"...)
+const usesFaceJoint = (j?: string) => !!j && j.startsWith("face:");
+function facePartsPass(project: Project, t: number, cam: Projector) {
+  FACE_PARTS.clear();
+  if (!project.layers.some((l) => l.kind === "prop" && (usesFaceJoint(l.attach?.joint) || l.parents?.some((q) => usesFaceJoint(q.to?.joint))))) return;
+  const FM = faceMod();
+  if (!FM) { void loadFace(); return; }
+  for (const l of project.layers) {
+    if (!l.visible || (l.kind !== "face" && l.kind !== "facekit") || !l.attach) continue;
+    const host = project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined;
+    if (!host || (host.kind !== "character" && host.kind !== "rig")) continue;
+    const h = headOf(host, project, t, cam);
+    if (!h) continue;
+    let pts: Record<string, [number, number]>;
+    if (l.kind === "facekit") {
+      const P = { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot };
+      const fr = FM.kitFrame(l, t, project.fps, { turn: (l.sphere?.auto ?? true) ? hostYaw(host, project, t, cam) : 0 });
+      pts = Object.fromEntries(Object.entries(FM.kitAnchors(fr)).map(([k, [x, y]]) => [k, toComp(P, x, y)]));
+    } else {
+      const place = FM.facePlace(l, project, t, cam, (hh) => headOf(hh, project, t, cam));
+      if (!place) continue;
+      if (l.autoTurn ?? true) place.turn = hostYaw(host, project, t, cam);
+      pts = FM.faceAnchors(l, t, place);
+    }
+    FACE_PARTS.set(host.id, Object.fromEntries(Object.entries(pts).map(([k, [x, y]]) => [k, { x, y, s: h.r / 50, rot: h.rot, depth: h.depth }])));
+  }
 }

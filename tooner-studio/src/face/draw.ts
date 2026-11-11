@@ -52,6 +52,18 @@ export function faceTurn(F: FaceLayer, t: number, extra = 0): { F: FaceLayer; op
   if (!extra && Math.abs(raw) <= 90) return { F, op: 1 };
   return { F: { ...F, tracks: { ...F.tracks, turn: [{ t: 0, v: Math.max(-90, Math.min(90, w)) }] } }, op };
 }
+// screen points of the face parts (for objects attached to an eye / the mouth...)
+export function faceAnchors(F0: FaceLayer, t: number, place: FacePlace): Record<string, [number, number]> {
+  const { F } = faceTurn(F0, t, place.turn || 0);
+  const ov = overlayAt(F, t), hx = headXform(F, t, ov);
+  const a = place.rot + (hx.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const map = (x: number, y: number): [number, number] => { const u = (x - CENTRE[0] + hx.dx) * place.s * hx.sx, v = (y - CENTRE[1] + hx.dy) * place.s * hx.sy; return [place.x + u * c - v * s, place.y + u * s + v * c]; };
+  const out: Record<string, [number, number]> = { centre: map(CENTRE[0], CENTRE[1]) };
+  for (const sl of SLOTS) { const xf = slotXform(F, sl, t, ov); out[sl] = map(xf.x, xf.y); }
+  const m = out.mouth, eL = out.eyeL, eR = out.eyeR;
+  out.nose = [(eL[0] + eR[0]) / 2 * 0.5 + m[0] * 0.5, (eL[1] + eR[1]) / 2 * 0.5 + m[1] * 0.5];
+  return out;
+}
 export function drawFace(ctx: CanvasRenderingContext2D, F0: FaceLayer, p: Project, t: number, place: FacePlace, base: DOMMatrix) {
   const { F, op: featOp } = faceTurn(F0, t, place.turn || 0);
   const swaps = swapsFor(p, F0.id, t);

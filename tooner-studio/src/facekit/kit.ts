@@ -507,3 +507,15 @@ export function kitHitPath(x: number, y: number, s: number, r: number) {
   const R = r * 1.05 * s;
   return { closed: true, nodes: [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => ({ x: x + a * R, y: y + b * R, ix: 0, iy: 0, ox: 0, oy: 0 })) };
 }
+// face-unit centres of the parts (eyeL, eyeR, browL, browR, mouth, nose, centre)
+export function kitAnchors(F: FKFrame): Record<string, [number, number]> {
+  const out: Record<string, [number, number]> = {};
+  for (const P of F.parts) {
+    const b = boxOfB(P.draws.map((d) => d.shape));
+    if (!b) continue;
+    const c: [number, number] = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    if (P.part.kind === "head") out.centre = c; else out[slotKey(P.part)] = c;
+  }
+  if (!out.centre) out.centre = [0, 0];
+  return out;
+}

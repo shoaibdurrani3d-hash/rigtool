@@ -253,7 +253,23 @@ function PropPanel({ L }: { L: PropLayer }) {
       {A && (
         <>
           <div className="prop"><span className="lbl">Bone</span>
-            <select value={A.joint} onChange={(e) => setAttach({ ...A, joint: e.target.value, comp: undefined })}>
+            <select value={A.joint} onChange={(e) => {
+              const j = e.target.value;
+              if (j !== "face:eyes") { setAttach({ ...A, joint: j, comp: undefined }); return; }
+              // both eyes: this one on the left eye, a mirrored copy on the right eye
+              s.commit((p) => {
+                const i = p.layers.findIndex((l) => l.id === L.id), P = p.layers[i] as PropLayer;
+                if (!P || !P.attach) return;
+                P.attach = { ...P.attach, joint: "face:eyeL", comp: undefined };
+                const c = JSON.parse(JSON.stringify(P)) as PropLayer;
+                c.id = "prop_" + Date.now().toString(36); c.name = P.name.replace(/ \(right eye\)$/, "") + " (right eye)";
+                c.attach = { ...P.attach, joint: "face:eyeR" };
+                if (c.tracks.ox) c.tracks.ox = c.tracks.ox.map((k) => ({ ...k, v: -k.v }));
+                if (c.tracks.rot) c.tracks.rot = c.tracks.rot.map((k) => ({ ...k, v: -k.v }));
+                if (c.fx) c.fx = { ...c.fx, angle: 180 - c.fx.angle, wind: -(c.fx.wind || 0) };
+                p.layers.splice(i + 1, 0, c);
+              });
+            }}>
               {bones.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
             </select>
           </div>

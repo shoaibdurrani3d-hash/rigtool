@@ -34,6 +34,8 @@ export const FX_PRESETS: ParticleDef[] = [
   P("Confetti", { rate: 0, burst: 120, dur: 0.01, life: 2.6, speed: 560, speedVar: 0.6, spread: 70, gravity: 520, drag: 1.4, wind: 30, size0: 12, size1: 12, color0: "#ff4d6d", color1: "#4dd2ff", op0: 1, op1: 1, shape: "square", spin: 540 }),
   P("Muzzle flash", { rate: 0, burst: 14, dur: 0.01, life: 0.12, lifeVar: 0.2, speed: 700, angle: 0, spread: 24, size0: 46, size1: 6, color0: "#fff6c0", color1: "#ff8a1a", shape: "spark", blend: "add" }),
   P("Blood", { rate: 0, burst: 34, dur: 0.01, life: 0.9, speed: 330, speedVar: 0.6, spread: 70, gravity: 1200, size0: 12, size1: 7, color0: "#c0121f", color1: "#8a0c16", op0: 1, op1: 0.9, shape: "drop", ground: 80, bounce: 0.05 }),
+  P("Tears", { rate: 3, life: 0.9, lifeVar: 0.15, speed: 30, speedVar: 0.3, angle: 100, spread: 12, gravity: 420, area: 4, size0: 9, size1: 7, color0: "#8ccff2", color1: "#5aa9dd", op0: 0.95, op1: 0.6, shape: "drop" }),
+  P("Tear stream", { rate: 26, life: 0.7, lifeVar: 0.1, speed: 160, speedVar: 0.2, angle: 60, spread: 10, gravity: 700, area: 2, size0: 7, size1: 5, color0: "#9fd8f7", color1: "#4f9fd6", op0: 0.95, op1: 0.5, shape: "drop" }),
   P("Blood drip", { rate: 2.5, life: 1.1, lifeVar: 0.05, speed: 8, angle: 90, spread: 0, gravity: 800, area: 3, size0: 10, size1: 10, color0: "#c0121f", color1: "#8a0c16", op0: 1, op1: 1, shape: "drop" }),
   P("Hit stars", { rate: 0, burst: 9, dur: 0.01, life: 0.6, speed: 300, spread: 360, drag: 3, size0: 30, size1: 12, color0: "#fff27a", color1: "#ffb400", shape: "star", spin: 240 }),
   P("Impact ring", { rate: 0, burst: 1, dur: 0.01, life: 0.4, lifeVar: 0, speed: 0, spread: 0, area: 0, size0: 20, size1: 220, sizeVar: 0, color0: "#ffffff", color1: "#ffffff", op0: 0.9, shape: "ring" }),
