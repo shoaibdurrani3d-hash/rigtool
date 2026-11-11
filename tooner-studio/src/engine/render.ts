@@ -500,6 +500,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   const hits: CharHit[] = [];
   for (const l of project.layers) {
     if (!l.visible || l.kind === "audio" || l.kind === "light" || l.kind === "caption") continue;
+    if (l.kind === "image" && ((l.t0 !== undefined && t < l.t0) || (l.t1 !== undefined && t >= l.t1))) continue;
     if (l.kind === "face") {
       const FM = faceMod();
       if (!FM) { void loadFace(); continue; }          // drawn once the packs have loaded

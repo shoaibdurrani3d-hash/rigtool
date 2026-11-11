@@ -7,6 +7,7 @@ import { applyShots, newShot } from "../engine/shots";
 import { newCaptionStyle, type CaptionCue } from "../engine/captions";
 import type { ShotAngle, ShotFraming, ShotMove, TransKind } from "../engine/transitions";
 import type { CaptionLayer, CharacterLayer, FaceKey, FaceKitLayer, FaceLayer, Project } from "../engine/types";
+import { newLight as newLightLayer } from "../engine/lighting";
 import { useStore } from "../ui/store";
 import { loadFace } from "../face/loader";
 import { dialogue, type StoryDoc } from "./script";
@@ -16,11 +17,24 @@ import { applyExpression, expressionNames, setPose } from "../facekit/ops";
 import { applyRecipe } from "../face/ops";
 import { RECIPES } from "../face/packdata";
 import { SHAPE_VIS } from "../face/lipsync";
+import { keyOut } from "./key";
+import { detectGrid } from "../ui/assetLib";
+import { bufferOf, peaksOf } from "../ui/audio";
+import { newPropTracks } from "../engine/props";
+import { focalFor } from "../engine/camera";
+import { EXPRESSION_NAMES } from "../facekit/expressions";
+import { FX_PRESETS } from "../engine/particles";
+import { LIGHT_PRESETS, applyLightPreset } from "../engine/lighting";
+import type { ImageLayer, PropLayer, AudioLayer } from "../engine/types";
+const base = (f: string) => f.replace(/\\/g, "/").split("/").pop()!.toLowerCase();
 
-export interface StoryAssets { audio?: { src: string; name: string; dur: number; peaks: number[] }; background?: { src: string; w: number; h: number } }
+export interface StoryAssets {
+  audio?: { src: string; name: string; dur: number; peaks: number[] }; background?: { src: string; w: number; h: number };
+  files?: Record<string, { src: string; name: string }>;     // files the script names (props, set layers, sounds, music), by file name
+}
 export interface BuildReport { duration: number; shots: number; lines: number; actions: string[]; missing: string[] }
 
-const SYN: Record<string, string> = { smile: "happy", joy: "happy", glad: "happy", surprised: "shocked", surprise: "shocked", shock: "shocked", mad: "angry", furious: "rage", afraid: "scared", fear: "scared", frightened: "scared", cry: "crying", sob: "crying", laugh: "laughing", worried: "concerned", worry: "concerned", neutral: "calm", normal: "calm", embarrassed: "shame", shy: "shame", proud: "confident", thinking: "pensive", think: "pensive", unsure: "confused", disgust: "disgusted", love: "flirty", sleepy: "tired" };
+const SYN: Record<string, string> = { flat: "bored", unimpressed: "bored", deadpan: "bored", meh: "bored", grin: "happy", proud: "confident", smile: "happy", joy: "happy", glad: "happy", surprised: "shocked", surprise: "shocked", shock: "shocked", mad: "angry", furious: "rage", afraid: "scared", fear: "scared", frightened: "scared", cry: "crying", sob: "crying", laugh: "laughing", worried: "concerned", worry: "concerned", neutral: "calm", normal: "calm", embarrassed: "shame", shy: "shame", thinking: "pensive", think: "pensive", unsure: "confused", disgust: "disgusted", love: "flirty", sleepy: "tired" };
 const emo = (e: string) => { const k = e.toLowerCase().trim(); return SYN[k] || k; };
 // "wave" -> the animation (or pose) whose id / name fits best
 export function findAction(name: string): { kind: "anim" | "pose"; ref: string } | null {
@@ -54,6 +68,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   st.load(p0); st.setTime(0);
   if (doc.cast.some((c) => c.face !== "none")) await loadFace();
   const report: BuildReport = { duration: 0, shots: 0, lines: 0, actions: [], missing: [] };
+  const file = (f: string) => { const q = assets.files?.[base(f)]; if (!q) report.missing.push(`file "${f}"`); return q; };
   if (assets.background) st.addImage(assets.background.src, assets.background.w, assets.background.h, "Background");
   // cast, spread across the stage
   const ids: Record<string, string> = {}, faceOf: Record<string, string> = {};
@@ -63,7 +78,9 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     useStore.getState().addCharacter(type);
     const id = useStore.getState().selection!;
     ids[c.name.toLowerCase()] = id;
-    useStore.getState().updateLayer(id, (l) => { const C = l as CharacterLayer; C.name = c.name; C.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; });
+    const T0 = SR.CHAR_TYPES[type], h0 = T0.ul + T0.ll + T0.spine + T0.neck + T0.headR * 2;
+    const scale = doc.sets.length ? Math.round(((H * 0.42) / h0) * 100) / 100 : 1;          // in a set: big enough for the painted backgrounds
+    useStore.getState().updateLayer(id, (l) => { const C = l as CharacterLayer; C.name = c.name; C.scale = scale; C.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; });
     if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; }
     else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }   // (faces are loaded above)
   }
@@ -74,6 +91,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   const shotSpan: { t0: number; t1: number }[] = [];
   let cursor = 0.3, li = 0;
   const events: { who: string; t: number; t1: number; action?: string; emotion?: string }[] = [];
+  const cueEv: { who: string; what: string; t: number; shot: number }[] = [];
   for (const s of doc.shots) {
     const s0 = shotSpan.length ? shotSpan[shotSpan.length - 1].t1 : 0;
     if (!T) cursor = Math.max(cursor, s0 + 0.25);
@@ -85,7 +103,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       if (T) { const ws = T.words.filter((w) => w.line === li); span = { t0: T.lines[li].t0, t1: T.lines[li].t1, words: ws }; }
       else { const R = timeFromText([{ text: it.text }], cursor); span = { t0: R.lines[0].t0, t1: R.lines[0].t1, words: R.words.map((w) => ({ ...w, line: li })) }; cursor = span.t1 + 0.45; }
       lineTime.push(span); li++;
-      events.push({ who: it.who, t: span.t0, t1: span.t1, action: it.action, emotion: it.emotion });
+      if (it.who !== "Narrator" || it.action || it.emotion) events.push({ who: it.who, t: span.t0, t1: span.t1, action: it.action, emotion: it.emotion });
+      for (const c of it.cues || []) cueEv.push({ who: c.who, what: c.what, t: span.words[c.at] ? span.words[c.at].t0 : span.t1, shot: doc.shots.indexOf(s) });
       lastEnd = Math.max(lastEnd, span.t1);
     }
     const t1 = Math.max(s0 + (s.dur || 0), lastEnd + 0.4, s0 + 0.5);
@@ -103,6 +122,47 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   }
   const total = Math.max(shotSpan.length ? shotSpan[shotSpan.length - 1].t1 : 1, assets.audio ? assets.audio.dur : 0, lineTime.length ? lineTime[lineTime.length - 1].t1 + 0.5 : 1);
   report.duration = total; report.lines = lineTime.length;
+  // word cues: expressions and actions for the cast, props, sounds and effects
+  const castName = (n: string) => doc.cast.find((c) => c.name.toLowerCase() === n.toLowerCase());
+  const propNames = new Set(doc.props.map((q) => q.name));
+  const emoNames = new Set([...EXPRESSION_NAMES, ...Object.keys(SYN)]);
+  const propCues: { kind: "hold" | "play" | "drop" | "fx" | "sfx"; who: string; what: string; t: number }[] = [];
+  for (const c of cueEv) {
+    const w = c.what.toLowerCase().trim(), who = c.who.trim();
+    let m: RegExpExecArray | null;
+    if (/^sfx$/i.test(who) || /^sfx\s/i.test(w)) propCues.push({ kind: "sfx", who, what: w.replace(/^sfx\s+/, ""), t: c.t });
+    else if (propNames.has(who.toLowerCase())) propCues.push({ kind: /drop|hide|away/.test(w) ? "drop" : "play", who: who.toLowerCase(), what: w, t: c.t });
+    else if ((m = /^(?:play|open)\s+(.+)$/.exec(w)) && propNames.has(m[1])) propCues.push({ kind: "play", who: m[1], what: w, t: c.t });
+    else if ((m = /^(?:hold|holds|take|takes|grab|grabs|show)\s+(.+)$/.exec(w))) propCues.push({ kind: "hold", who, what: m[1].trim(), t: c.t });
+    else if ((m = /^(?:drop|hide|puts? away)\s+(.+)$/.exec(w))) propCues.push({ kind: "drop", who, what: m[1].trim(), t: c.t });
+    else if (!castName(who)) report.missing.push(`cue {${c.who}: ${c.what}}: "${c.who}" is not in the cast`);
+    else if (emoNames.has(w) || emoNames.has(emo(w))) events.push({ who, t: c.t, t1: c.t + 99, emotion: w });
+    else if (FX_PRESETS.some((f) => f.name.toLowerCase() === w)) propCues.push({ kind: "fx", who, what: w, t: c.t });
+    else events.push({ who, t: c.t, t1: c.t + 1.2, action: w });
+  }
+  // an expression lasts until the next one for that character (or the end)
+  // an expression (and a pose) lasts until the next one for that character (or the end)
+  for (const e of events) {
+    const same = (q: (typeof events)[number]) => q.who.toLowerCase() === e.who.toLowerCase() && q.t > e.t + 1e-6;
+    if (e.emotion) { const nx = events.filter((q) => q.emotion && same(q)).sort((a, b) => a.t - b.t)[0]; e.t1 = nx ? nx.t : total; }
+    if (e.action && findAction(e.action)?.kind === "pose") { const nx = events.filter((q) => q.action && findAction(q.action) && same(q)).sort((a, b) => a.t - b.t)[0]; e.t1 = nx ? nx.t : total; }
+  }
+  // set layers, keyed out of their magenta background; prop images; sounds
+  const setImgs: Record<string, { name: string; src: string; w: number; h: number; depth: number }[]> = {};
+  for (const S of doc.sets) {
+    setImgs[S.name] = [];
+    for (const L of S.layers) { const f = file(L.file); if (!f) continue; const k = await keyOut(f.src); setImgs[S.name].push({ name: S.name + " · " + L.name, src: k.src, w: k.w, h: k.h, depth: L.depth }); }
+  }
+  const propImgs: Record<string, { src: string; w: number; h: number; grid: { cols: number; rows: number } | null }> = {};
+  for (const P of doc.props) {
+    const f = file(P.file); if (!f) continue;
+    const k = await keyOut(f.src), grid = await detectGrid(P.file, k.src);
+    propImgs[P.name] = { src: k.src, w: k.w, h: k.h, grid };
+  }
+  const sounds: Record<string, { src: string; name: string; dur: number; peaks: number[] }> = {};
+  const loadSound = async (n: string, f?: { src: string; name: string }) => { if (!f) return; const b = await bufferOf(f.src); if (b) sounds[n] = { src: f.src, name: f.name, dur: b.duration, peaks: peaksOf(b) }; else report.missing.push(`sound "${f.name}" could not be read`); };
+  for (const q of doc.sfx) await loadSound(q.name, file(q.file));
+  if (doc.music) await loadSound("__music", file(doc.music.file));
   if (assets.audio) { useStore.getState().setTime(0); useStore.getState().addAudio(assets.audio.src, assets.audio.name, assets.audio.dur, assets.audio.peaks); }
   useStore.getState().commit((p: Project) => {
     p.duration = Math.ceil(total);
@@ -131,13 +191,13 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       const id = ids[c.name.toLowerCase()], fid = faceOf[id], F = p.layers.find((l) => l.id === fid);
       if (!F) continue;
       for (const e of events.filter((q) => q.who.toLowerCase() === c.name.toLowerCase() && q.emotion)) {
-        const want = emo(e.emotion!), hold = Math.max(6, Math.round((e.t1 - e.t) * fps));
+        const want = emo(e.emotion!);
         if (F.kind === "facekit") {
           const nm = expressionNames(F).find((n) => n.toLowerCase() === want) || expressionNames(F).find((n) => n.toLowerCase().startsWith(want));
-          if (nm) applyExpression(F, nm, e.t, { ease: "smooth", frames: 5, hold, back: true }, fps); else report.missing.push(`expression "${e.emotion}"`);
+          if (nm) applyExpression(F, nm, e.t, { ease: "smooth", frames: 5 }, fps); else report.missing.push(`expression "${e.emotion}"`);     // it lasts until the next one
         } else if (F.kind === "face") {
           const r = (RECIPES as { n: string }[]).find((q) => q.n.toLowerCase() === want) || (RECIPES as { n: string }[]).find((q) => q.n.toLowerCase().includes(want));
-          if (r) applyRecipe(F, r as Record<string, unknown>, e.t, { style: 3, dur: 5, amt: 0, cyc: 0 }, { hold }); else report.missing.push(`expression "${e.emotion}"`);
+          if (r) applyRecipe(F, r as Record<string, unknown>, e.t, { style: 3, dur: 5, amt: 0, cyc: 0 }); else report.missing.push(`expression "${e.emotion}"`);
         }
       }
       const mine = lines.map((ln, i) => ({ ln, i })).filter((q) => q.ln.who.toLowerCase() === c.name.toLowerCase());
@@ -176,6 +236,60 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     }));
     report.shots = p.shots.length;
     applyShots(p);
+    // sets: each shot shows its set (the one it names, or the first); layers at their depth, big enough for every shot
+    if (doc.sets.length) {
+      const fov = p.camera.base.fov || 40, dist0 = focalFor(fov, H);
+      let maxDist = dist0;
+      for (const k of p.camera.keys.dist || []) maxDist = Math.max(maxDist, k.v);
+      const spans: Record<string, [number, number][]> = {};
+      doc.shots.forEach((sh, i) => { const nm = sh.set && setImgs[sh.set] ? sh.set : doc.sets[0].name; const L = (spans[nm] = spans[nm] || []); const last = L[L.length - 1]; if (last && Math.abs(last[1] - shotSpan[i].t0) < 1e-3) last[1] = shotSpan[i].t1; else L.push([shotSpan[i].t0, shotSpan[i].t1]); });
+      if (doc.shots.some((q) => q.set && !setImgs[q.set])) report.missing.push("a SHOT names a set that is not defined");
+      const layers: ImageLayer[] = [];
+      for (const [nm, list] of Object.entries(spans)) for (const [a, b] of list) for (const im of [...(setImgs[nm] || [])].sort((x, y) => y.depth - x.depth)) {
+        const cover = Math.max(W / im.w, H / im.h) * ((maxDist + im.depth) / dist0) * 1.12;
+        const span = Object.keys(spans).length > 1 || list.length > 1;
+        layers.push({ id: "img_" + Math.random().toString(36).slice(2, 9), kind: "image", name: im.name, visible: true, src: im.src, w: im.w, h: im.h, x: W / 2, y: H / 2 + (H * 0.12) * (im.depth / Math.max(1, maxDist)), z: im.depth, scale: cover, fit: "free", ...(span ? { t0: a, t1: b } : {}) });
+      }
+      p.layers.unshift(...layers);
+    }
+    // props held in a hand (a sprite sheet plays once on its cue and holds its last frame)
+    for (const q of propCues.filter((c) => c.kind === "hold")) {
+      const img = propImgs[q.what.toLowerCase()], who = castName(q.who), id = who && ids[who.name.toLowerCase()];
+      if (!img || !id) { report.missing.push(`prop "${q.what}" for ${q.who}`); continue; }
+      const G = img.grid, cw = G ? img.w / G.cols : img.w, ch = G ? img.h / G.rows : img.h;
+      const C = p.layers.find((l) => l.id === id) as CharacterLayer, T = SR.CHAR_TYPES[C.charType];
+      const tr = newPropTracks(0, 0);
+      tr.ox = [{ t: 0, v: 0 }]; tr.oy = [{ t: 0, v: 0 }];
+      tr.scale = [{ t: 0, v: Math.round(((T.headR * 2.4) / cw) * 1000) / 1000 }];
+      tr.opacity = [{ t: 0, v: 0, ease: "hold" }, { t: q.t, v: 1, ease: "hold" }];
+      const drops = propCues.filter((c) => c.kind === "drop" && c.what.toLowerCase() === q.what.toLowerCase() && c.t > q.t).sort((a, b) => a.t - b.t);
+      if (drops[0]) tr.opacity.push({ t: drops[0].t, v: 0, ease: "hold" });
+      const play = propCues.find((c) => c.kind === "play" && c.who === q.what.toLowerCase());
+      const P: PropLayer = { id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: q.what, visible: true, items: [{ kind: "image", src: img.src, w: img.w, h: img.h, m: [1, 0, 0, 1, 0, 0] }], w: cw, h: ch, z: 0, tracks: tr,
+        attach: { layer: id, joint: "chest", at: 0.55, order: "front", scaleWith: true }, billboard: true,     // held in front of the chest (both hands)
+        ...(G ? { sheet: { cols: G.cols, rows: G.rows, frames: G.cols * G.rows, fps: 12, loop: false, hold: true }, start: play ? play.t : 1e6 } : {}) };
+      p.layers.push(P);
+    }
+    // effects on a character's head
+    for (const q of propCues.filter((c) => c.kind === "fx")) {
+      const fx = FX_PRESETS.find((f) => f.name.toLowerCase() === q.what), who = castName(q.who), id = who && ids[who.name.toLowerCase()];
+      if (!fx || !id) continue;
+      const tr = newPropTracks(0, 0); tr.ox = [{ t: 0, v: 0 }]; tr.oy = [{ t: 0, v: 0 }];
+      p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: fx.name, visible: true, items: [], w: 140, h: 140, z: 0, tracks: tr, attach: { layer: id, joint: "head", at: 1, order: "front", scaleWith: true }, fx: { ...fx }, start: q.t, ...(fx.blend !== "normal" ? { blend: fx.blend } : {}) } as PropLayer);
+    }
+    // light: the script's preset, then each shot's (keyed, so the day can turn to night)
+    if (doc.light || doc.shots.some((q) => q.light)) {
+      const first = LIGHT_PRESETS.find((q) => q.name.toLowerCase() === (doc.light || doc.shots.find((x) => x.light)!.light!).toLowerCase()) || LIGHT_PRESETS[1];
+      const L = newLightLayer(first.name);
+      const keyed = doc.shots.some((q) => q.light);
+      if (keyed) { L.trackAnim = Object.fromEntries(Object.keys(L.tracks).map((k) => [k, true])); }
+      doc.shots.forEach((sh, i) => { const nm = sh.light || (i === 0 ? first.name : null); if (nm && keyed) { const pr = LIGHT_PRESETS.find((q) => q.name.toLowerCase() === nm.toLowerCase()); if (pr) applyLightPreset(L, pr.name, shotSpan[i].t0); else report.missing.push(`light "${nm}"`); } });
+      p.layers.push(L);
+    }
+    // music and sound effects
+    const audioLayer = (snd: { src: string; name: string; dur: number; peaks: number[] }, start: number, volume: number): AudioLayer => ({ id: "aud_" + Math.random().toString(36).slice(2, 9), kind: "audio", name: snd.name, visible: true, src: snd.src, start, offset: 0, dur: Math.min(snd.dur, Math.max(0.1, total - start + 0.5)), srcDur: snd.dur, volume, peaks: snd.peaks });
+    if (sounds.__music) p.layers.push(audioLayer(sounds.__music, 0, doc.music!.volume));
+    for (const q of propCues.filter((c) => c.kind === "sfx")) { const snd = sounds[q.what]; if (snd) p.layers.push(audioLayer(snd, q.t, 0.9)); else report.missing.push(`sound "${q.what}"`); }
   });
   useStore.getState().select(null); useStore.getState().setTime(0);
   return report;

@@ -45,7 +45,8 @@ export function drawCaptions(ctx: CanvasRenderingContext2D, p: Project, t: numbe
 function drawCaptionLayer(ctx: CanvasRenderingContext2D, p: Project, L: CaptionLayer, t: number) {
   const c = L.cues.find((q) => t >= q.t0 && t < q.t1);
   if (!c) return;
-  const S = L.style, k = p.height / 1080, size = S.size * k, W = p.width;
+  const S = L.style, k = Math.min(p.width, p.height) / 1080, W = p.width;
+  let size = S.size * k;
   ctx.save();
   ctx.font = `${S.preset === "subtitle" ? 600 : 900} ${size}px ${S.font}`;
   ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
@@ -58,6 +59,8 @@ function drawCaptionLayer(ctx: CanvasRenderingContext2D, p: Project, L: CaptionL
     shown = words.slice(g * n, g * n + n);
     if (S.preset === "pop" && cur < 0) shown = [];
   }
+  // one long word must still fit: shrink the type to the frame width
+  if (S.preset !== "subtitle") { const widest = Math.max(1, ...shown.map((w) => ctx.measureText(txt(w.w)).width)); if (widest > W * 0.86) { size *= (W * 0.86) / widest; ctx.font = `900 ${size}px ${S.font}`; } }
   const lead = S.speaker && c.who ? txt(c.who) + ": " : "";
   const lines = wrap(ctx, shown.map((w) => txt(w.w)), W * 0.84);
   if (lead && lines.length) lines[0].unshift(lead.trim());

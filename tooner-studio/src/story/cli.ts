@@ -13,7 +13,7 @@ import { loadFace } from "../face/loader";
 import type { ExportOptions } from "../ui/bridge";
 
 export interface CliJob {
-  project?: string; script?: string; audio?: { src: string; name: string }; background?: { src: string; name: string }; timings?: string;
+  project?: string; script?: string; audio?: { src: string; name: string }; background?: { src: string; name: string }; timings?: string; files?: Record<string, { src: string; name: string }>;
   out?: string; format?: ExportOptions["format"]; scale?: number; from?: number; to?: number; still?: number; save?: boolean;
 }
 const log = (m: string) => console.log("[tooner] " + m);
@@ -36,7 +36,7 @@ export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string;
       }
       let background;
       if (job.background) { const { w, h } = await imageSize(job.background.src); background = { src: job.background.src, w, h }; }
-      const r = await buildStory(doc, timing, { audio, background });
+      const r = await buildStory(doc, timing, { audio, background, files: job.files });
       log(`scene built: ${r.duration.toFixed(1)} s, ${r.shots} shots, ${r.lines} lines` + (r.missing.length ? " (not found: " + r.missing.join(", ") + ")" : ""));
     }
     const p = useStore.getState().project;

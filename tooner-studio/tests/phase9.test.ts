@@ -146,3 +146,43 @@ describe("shots, transitions, captions", () => {
     expect(cueWords({ id: "c", t0: 0, t1: 2, text: "one two" }).map((w) => w.t0)).toEqual([0, 1]);
   });
 });
+
+import { splitCues } from "../src/story/script";
+describe("story script additions (narrator, word cues, props, sets, light, music, punch-in)", () => {
+  it("word cues fire on the next word", () => {
+    const r = splitCues("{Rusty: hold wallet} and it {wallet: play} cost him {Rusty: flat} everything.");
+    expect(r.text).toBe("and it cost him everything.");
+    expect(r.cues).toEqual([{ at: 0, who: "Rusty", what: "hold wallet" }, { at: 2, who: "wallet", what: "play" }, { at: 4, who: "Rusty", what: "flat" }]);
+  });
+  it("reads narrator lines, PROP, SFX, SET, LIGHT, MUSIC and shot options", () => {
+    const d = parseScript(`CAST: Rusty = man (kit)
+PROP: wallet = art/wallet-open_13x1.png
+SFX: whoosh = sfx/whoosh.wav
+MUSIC: theme.mp3 30%
+LIGHT: Noon
+SET: park = sky: sky.png 4000 | deck: deck.png 60
+SHOT full on Rusty | set: park | light: Sunset
+NARRATOR: He was the first {Rusty: grin} to go upside down,
+SHOT medium on Rusty | in: punch
+VO: and it cost him {sfx: whoosh} everything.`);
+    expect(d.errors).toEqual([]);
+    expect(d.cast.map((c) => c.name)).toEqual(["Rusty"]);            // the narrator is not cast
+    expect(d.props).toEqual([{ name: "wallet", file: "art/wallet-open_13x1.png" }]);
+    expect(d.sfx[0].name).toBe("whoosh"); expect(d.music).toEqual({ file: "theme.mp3", volume: 0.3 }); expect(d.light).toBe("Noon");
+    expect(d.sets[0]).toEqual({ name: "park", layers: [{ name: "sky", file: "sky.png", depth: 4000 }, { name: "deck", file: "deck.png", depth: 60 }] });
+    expect(d.shots[0]).toMatchObject({ set: "park", light: "Sunset" });
+    expect(d.shots[1].trans).toEqual({ kind: "move", dur: 0.35 });
+    const lines = dialogue(d);
+    expect(lines[0]).toMatchObject({ who: "Narrator", text: "He was the first to go upside down," });
+    expect(lines[0].cues).toEqual([{ at: 4, who: "Rusty", what: "grin" }]);
+    expect(lines[1]).toMatchObject({ who: "Narrator", text: "and it cost him everything." });
+  });
+  it("a punch-in glides the camera into the next framing (no cut)", () => {
+    const p = newProject(); const a = newCharacter(p, "man"); p.layers.push(a);
+    p.shots = [newShot(p, 0, 3, { framing: "full" }), newShot(p, 3, 5, { framing: "close", in: { kind: "move", dur: 0.4 } })];
+    applyShots(p);
+    const d0 = cameraStateAt(p.camera, 2.9).dist, d1 = cameraStateAt(p.camera, 3.2).dist, d2 = cameraStateAt(p.camera, 3.5).dist;
+    expect(d1).toBeLessThan(d0); expect(d1).toBeGreaterThan(d2);       // on its way in at 3.2 s, arrived by 3.5 s
+    expect(transitionAt(p.shots, 3.1)).toBeNull();
+  });
+});

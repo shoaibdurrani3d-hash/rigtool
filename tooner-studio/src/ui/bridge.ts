@@ -25,6 +25,14 @@ export function pickFile(accept: string): Promise<File | null> {
     inp.click();
   });
 }
+export function pickFiles(accept: string): Promise<File[]> {
+  return new Promise((resolve) => {
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = accept; inp.multiple = true;
+    inp.onchange = () => resolve(inp.files ? Array.from(inp.files) : []);
+    inp.click();
+  });
+}
 export function readAsDataURL(f: Blob): Promise<string> {
   return new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsDataURL(f); });
 }

@@ -13,15 +13,33 @@
 // Lines: Name (emotion) [action]: what they say. Shots: framing [on names] | length | move |
 // in: transition [seconds] | angle: low/high/dutch | side: degrees. "#" starts a note.
 export interface CastMember { name: string; type: string; face: "kit" | "legacy" | "none" }
+// {Rusty: flat} inside a line: fires on the next word (at = word index in the line)
+export interface WordCue { at: number; who: string; what: string }
 export type StoryItem =
-  | { kind: "line"; who: string; emotion?: string; action?: string; text: string; src: number }
+  | { kind: "line"; who: string; emotion?: string; action?: string; text: string; src: number; cues?: WordCue[] }
   | { kind: "action"; who: string; emotion?: string; action?: string; src: number }
   | { kind: "pause"; dur: number; src: number };
-export interface StoryShot { framing: string; on: string[]; dur?: number; move: string; angle: string; side?: number; amount?: number; trans: { kind: string; dur: number }; items: StoryItem[]; src: number }
+export interface StoryShot { framing: string; on: string[]; dur?: number; move: string; angle: string; side?: number; amount?: number; trans: { kind: string; dur: number }; items: StoryItem[]; src: number; set?: string; light?: string; x?: number }
+export interface StorySet { name: string; layers: { name: string; file: string; depth: number }[] }
 export interface StoryDoc {
   title: string; size?: [number, number]; fps?: number; cast: CastMember[];
   background?: string; audio?: string; captions: string;
   shots: StoryShot[]; errors: { line: number; msg: string }[];
+  props: { name: string; file: string }[]; sfx: { name: string; file: string }[]; sets: StorySet[];
+  light?: string; music?: { file: string; volume: number };
+}
+export const NARRATOR = /^(narrator|vo|voice ?over|v\.o\.)$/i;
+// "words {Who: what} more words" -> clean text + the cues, each on the word after it
+export function splitCues(text: string): { text: string; cues: WordCue[] } {
+  const cues: WordCue[] = [];
+  let words = 0, out = "";
+  for (const part of text.split(/(\{[^}]*\})/)) {
+    const m = /^\{\s*(?:([^:}]+?)\s*:)?\s*([^}]*?)\s*\}$/.exec(part);
+    if (m) { cues.push({ at: words, who: (m[1] || "").trim(), what: m[2].trim() }); continue; }
+    out += part;
+    words += part.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  }
+  return { text: out.replace(/\s+/g, " ").trim(), cues };
 }
 const FRAMING: Record<string, string> = {
   establishing: "establish", establish: "establish", ews: "establish", "extreme wide": "establish", wide: "wide", ws: "wide", "long shot": "wide", ls: "wide",
@@ -36,19 +54,19 @@ const MOVE: Record<string, string> = {
   "orbit-right": "orbit-right", "orbit right": "orbit-right", "crane-up": "crane-up", "crane up": "crane-up", "crane-down": "crane-down", "crane down": "crane-down",
   punch: "push-punch", "punch in": "push-punch", "punch-in": "push-punch", "push-punch": "push-punch", "crash zoom": "push-punch", shake: "shake", impact: "shake", handheld: "handheld"
 };
-const TRANS: Record<string, string> = { cut: "cut", dissolve: "dissolve", "cross dissolve": "dissolve", mix: "dissolve", fade: "fade", "fade to black": "fade", wipe: "wipe", whip: "whip", "whip pan": "whip", zoom: "zoom" };
+const TRANS: Record<string, string> = { punch: "move", "punch in": "move", "punch-in": "move", move: "move", glide: "move", "camera move": "move", cut: "cut", dissolve: "dissolve", "cross dissolve": "dissolve", mix: "dissolve", fade: "fade", "fade to black": "fade", wipe: "wipe", whip: "whip", "whip pan": "whip", zoom: "zoom" };
 export const framingOf = (s: string) => FRAMING[s.trim().toLowerCase()];
 export const moveOf = (s: string) => MOVE[s.trim().toLowerCase()];
 
 export function parseScript(text: string): StoryDoc {
-  const doc: StoryDoc = { title: "Story", cast: [], captions: "karaoke", shots: [], errors: [] };
+  const doc: StoryDoc = { title: "Story", cast: [], captions: "karaoke", shots: [], errors: [], props: [], sfx: [], sets: [] };
   let shot: StoryShot | null = null;
   const ensureShot = (src: number) => { if (!shot) { shot = { framing: "wide", on: [], move: "static", angle: "eye", trans: { kind: "cut", dur: 0 }, items: [], src }; doc.shots.push(shot); } return shot; };
   const names = () => doc.cast.map((c) => c.name.toLowerCase());
   text.split(/\r?\n/).forEach((raw, i) => {
     const src = i + 1, line = raw.replace(/\s+#.*$/, "").trim();
     if (!line || line.startsWith("#") || line.startsWith("//")) return;
-    const hdr = /^(TITLE|SIZE|FPS|CAST|BACKGROUND|BG|AUDIO|CAPTIONS)\s*:\s*(.*)$/i.exec(line);
+    const hdr = /^(TITLE|SIZE|FPS|CAST|BACKGROUND|BG|AUDIO|CAPTIONS|PROP|SFX|SET|LIGHT|MUSIC)\s*:\s*(.*)$/i.exec(line);
     if (hdr) {
       const k = hdr[1].toUpperCase(), v = hdr[2].trim();
       if (k === "TITLE") doc.title = v;
@@ -63,6 +81,22 @@ export function parseScript(text: string): StoryDoc {
       else if (k === "BACKGROUND" || k === "BG") doc.background = v;
       else if (k === "AUDIO") doc.audio = v;
       else if (k === "CAPTIONS") doc.captions = v.toLowerCase();
+      else if (k === "PROP" || k === "SFX") {
+        const m = /^\s*([^=]+?)\s*=\s*(.+?)\s*$/.exec(v);
+        if (m) (k === "PROP" ? doc.props : doc.sfx).push({ name: m[1].toLowerCase(), file: m[2] }); else doc.errors.push({ line: src, msg: `${k}: write it like  ${k === "PROP" ? "wallet = wallet.png" : "whoosh = whoosh.wav"}` });
+      } else if (k === "SET") {
+        // SET park = sky: sky.png 4000 | hills: far.png 1500 | track: coaster.png 300 | deck: platform.png 40
+        const m = /^\s*([^=]+?)\s*=\s*(.+)$/.exec(v);
+        if (!m) { doc.errors.push({ line: src, msg: "SET: write it like  park = sky: sky.png 4000 | deck: platform.png 40" }); return; }
+        const set: StorySet = { name: m[1].trim().toLowerCase(), layers: [] };
+        for (const part of m[2].split("|")) {
+          const q = /^\s*(?:([\w -]+?)\s*:)?\s*(\S+\.(?:png|jpe?g|webp|gif|svg))\s*(-?\d+(?:\.\d+)?)?\s*$/i.exec(part);
+          if (q) set.layers.push({ name: (q[1] || q[2]).trim(), file: q[2], depth: Number(q[3] ?? 500) });
+          else if (part.trim()) doc.errors.push({ line: src, msg: `SET layer "${part.trim()}" should look like  sky: sky.png 4000  (name: file depth)` });
+        }
+        doc.sets.push(set);
+      } else if (k === "LIGHT") doc.light = v;
+      else if (k === "MUSIC") { const m = /^(.+?)\s*(?:\s(\d+(?:\.\d+)?)%?)?$/.exec(v); doc.music = { file: m ? m[1].trim() : v, volume: m && m[2] ? Number(m[2]) / (Number(m[2]) > 1 ? 100 : 1) : 0.35 }; }
       return;
     }
     const sh = /^SHOT\b\s*(.*)$/i.exec(line);
@@ -78,10 +112,12 @@ export function parseScript(text: string): StoryDoc {
           if (f) shot!.framing = f; else doc.errors.push({ line: src, msg: `Unknown framing "${fr}" (wide, medium, close-up, extreme close-up, full, two-shot, over the shoulder, establishing)` });
           if (on) shot!.on = on[2].split(/,|\band\b|&/).map((q) => q.trim()).filter(Boolean);
         } else if ((m = /^(\d+(?:\.\d+)?)\s*s(?:ec(?:onds?)?)?$/i.exec(p))) shot!.dur = Number(m[1]);
-        else if ((m = /^in\s*:\s*([a-z -]+?)\s*(\d+(?:\.\d+)?)?\s*s?$/i.exec(p))) { const k = TRANS[m[1].trim().toLowerCase()]; if (k) shot!.trans = { kind: k, dur: k === "cut" ? 0 : Number(m[2] || (k === "fade" ? 0.8 : 0.4)) }; else doc.errors.push({ line: src, msg: `Unknown transition "${m[1]}"` }); }
+        else if ((m = /^in\s*:\s*([a-z -]+?)\s*(\d+(?:\.\d+)?)?\s*s?$/i.exec(p))) { const k = TRANS[m[1].trim().toLowerCase()]; if (k) shot!.trans = { kind: k, dur: k === "cut" ? 0 : Number(m[2] || (k === "fade" ? 0.8 : k === "move" ? 0.35 : 0.4)) }; else doc.errors.push({ line: src, msg: `Unknown transition "${m[1]}"` }); }
         else if ((m = /^angle\s*:\s*(\w+)/i.exec(p))) shot!.angle = /low/i.test(m[1]) ? "low" : /high/i.test(m[1]) ? "high" : /dutch|tilt/i.test(m[1]) ? "dutch" : "eye";
         else if ((m = /^side\s*:\s*(-?\d+(?:\.\d+)?)/i.exec(p))) shot!.side = Number(m[1]);
         else if ((m = /^amount\s*:\s*(\d+(?:\.\d+)?)/i.exec(p))) shot!.amount = Number(m[1]);
+        else if ((m = /^set\s*:\s*(.+)$/i.exec(p))) shot!.set = m[1].trim().toLowerCase();
+        else if ((m = /^light\s*:\s*(.+)$/i.exec(p))) shot!.light = m[1].trim();
         else if (moveOf(p)) shot!.move = moveOf(p);
         else doc.errors.push({ line: src, msg: `Not understood in SHOT: "${p}"` });
       });
@@ -99,14 +135,16 @@ export function parseScript(text: string): StoryDoc {
     m = /^([^\[(:]+?)\s*(?:\(([^)]*)\))?\s*(?:\[([^\]]*)\])?\s*(?:\(([^)]*)\))?\s*(?::\s*(.*))?$/.exec(line);
     if (m && (m[5] !== undefined || m[2] || m[3] || m[4])) {
       const who = m[1].trim(), emotion = (m[2] || m[4] || "").trim() || undefined, action = (m[3] || "").trim() || undefined, said = (m[5] || "").trim();
-      if (doc.cast.length && !names().includes(who.toLowerCase())) doc.errors.push({ line: src, msg: `"${who}" is not in the CAST` });
-      ensureShot(src).items.push(said ? { kind: "line", who, emotion, action, text: said, src } : { kind: "action", who, emotion, action, src });
+      const narr = NARRATOR.test(who);
+      if (doc.cast.length && !narr && !names().includes(who.toLowerCase())) doc.errors.push({ line: src, msg: `"${who}" is not in the CAST` });
+      const sp = splitCues(said);
+      ensureShot(src).items.push(said ? { kind: "line", who: narr ? "Narrator" : who, emotion, action, text: sp.text, src, ...(sp.cues.length ? { cues: sp.cues } : {}) } : { kind: "action", who, emotion, action, src });
       return;
     }
     doc.errors.push({ line: src, msg: `Not understood: "${line.slice(0, 60)}"` });
   });
   // people who speak but were not cast: men / women alternating
-  for (const s of doc.shots) for (const it of s.items) if (it.kind !== "pause" && !names().includes(it.who.toLowerCase())) doc.cast.push({ name: it.who, type: doc.cast.length % 2 ? "woman" : "man", face: "kit" });
+  for (const s of doc.shots) for (const it of s.items) if (it.kind !== "pause" && !NARRATOR.test(it.who) && it.who !== "Narrator" && !names().includes(it.who.toLowerCase())) doc.cast.push({ name: it.who, type: doc.cast.length % 2 ? "woman" : "man", face: "kit" });
   return doc;
 }
 export const dialogue = (doc: StoryDoc) => doc.shots.flatMap((s) => s.items.filter((i): i is Extract<StoryItem, { kind: "line" }> => i.kind === "line"));

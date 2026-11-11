@@ -1,7 +1,7 @@
 // Story: script (+ your voice audio) -> a whole scene (Phase 9). Write or paste the script, pick the
 // audio and a background, find the word times (local alignment, or import them), build.
 import { useMemo, useState } from "react";
-import { pickFile, readAsDataURL, imageSize } from "./bridge";
+import { pickFile, pickFiles, readAsDataURL, imageSize } from "./bridge";
 import { bufferOf, peaksOf } from "./audio";
 import { useStore } from "./store";
 import { parseScript, dialogue } from "../story/script";
@@ -38,6 +38,14 @@ SHOT <framing> [on Bob, Ann] | 3s | <move> | in: <transition> 0.4 | angle: low |
 
 Bob (happy) [wave]: What Bob says.        (emotion) and [action] are optional
 [Bob: walk]   (Ann: sad)   PAUSE 1.5      action / expression without words, a pause
+NARRATOR: He was rich {Bob: grin} once {Bob: flat}.    voice-over (no mouth) · {Who: what} fires on the next word
+  what: an expression, an action, "hold wallet", "drop wallet", an effect (Sparks, Tears…)
+  {wallet: play} plays a prop's sprite sheet · {sfx: whoosh} plays a sound
+
+PROP: wallet = wallet-open_13x1.png        a picture or sprite sheet ("13x1" in the name = 13 frames)
+SFX: whoosh = whoosh.wav     MUSIC: theme.mp3 30%     LIGHT: Noon (Morning, Sunset, Night…)
+SET: park = sky: sky.png 4000 | hills: far.png 1500 | deck: platform.png 40    (name: file depth; magenta is cut out)
+SHOT … | set: park | light: Sunset | in: punch 0.35      (punch = the camera moves into the new framing)
 # a note`;
 const store = (k: string, d: string) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 
@@ -49,6 +57,8 @@ export default function StoryDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState("");
   const [report, setReport] = useState<BuildReport | null>(null);
   const [help, setHelp] = useState(false);
+  const [files, setFiles] = useState<Record<string, { src: string; name: string }>>({});
+  const named = useMemo(() => Array.from(new Set(Array.from(text.matchAll(/([^\s|=:,]+\.(?:png|jpe?g|webp|gif|svg|wav|mp3|ogg|m4a|aac|flac))/gi)).map((m) => m[1].replace(/\\/g, "/").split("/").pop()!.toLowerCase()))), [text]);
   const doc = useMemo(() => parseScript(text), [text]);
   const lines = dialogue(doc);
   const save = (v: string) => { setText(v); setTiming(null); try { localStorage.setItem("tooner.story", v); } catch { /* ignore */ } };
@@ -82,7 +92,7 @@ export default function StoryDialog({ onClose }: { onClose: () => void }) {
     if (useStore.getState().dirty && !confirm("Build a new scene from the script? Unsaved changes to the current project are replaced (Undo brings them back).")) return;
     setBusy("Building the scene…");
     try {
-      const r = await buildStory(doc, timing?.r || null, { audio: audio || undefined, background: bg || undefined });
+      const r = await buildStory(doc, timing?.r || null, { audio: audio || undefined, background: bg || undefined, files });
       setReport(r);
     } catch (e) { alert("Could not build: " + (e as Error).message); }
     setBusy("");
@@ -113,6 +123,10 @@ export default function StoryDialog({ onClose }: { onClose: () => void }) {
             <button onClick={async () => { const f = await pickFile("image/*"); if (!f) return; const src = await readAsDataURL(f); const { w, h } = await imageSize(src); setBg({ src, w, h, name: f.name }); }}>Choose image…</button>
             {bg && <span>{bg.name} <button className="mini" onClick={() => setBg(null)}>×</button></span>}
           </div>
+          {named.length > 0 && <><h5>Files the script uses</h5>
+            <div className="row"><button className="story-files" onClick={async () => { const fs = await pickFiles("image/*,audio/*,.svg"); const add: typeof files = {}; for (const f of fs) add[f.name.toLowerCase()] = { src: await readAsDataURL(f), name: f.name.replace(/\.[^.]+$/, "") }; setFiles((o) => ({ ...o, ...add })); }}>Add files…</button>
+              <span>{named.filter((n) => files[n]).length} / {named.length} added</span></div>
+            <div className="hint">{named.map((n) => <span key={n} style={{ color: files[n] ? "#8fe08f" : "#ff8a8a", marginRight: 8 }}>{files[n] ? "✓" : "✗"} {n}</span>)}</div></>}
           <h5>Word times</h5>
           <div className="row">
             <button className="story-times" onClick={findTimes} disabled={!lines.length}>{audio ? "Find word times in the audio" : "Time from the text"}</button>

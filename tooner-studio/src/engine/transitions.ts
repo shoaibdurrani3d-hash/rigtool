@@ -4,7 +4,7 @@
 export type ShotFraming = "establish" | "wide" | "full" | "medium" | "close" | "xclose" | "two" | "ots";
 export type ShotMove = "static" | "dolly-in" | "dolly-out" | "pan-left" | "pan-right" | "orbit-left" | "orbit-right" | "crane-up" | "crane-down" | "push-punch" | "shake" | "handheld";
 export type ShotAngle = "eye" | "low" | "high" | "dutch";
-export type TransKind = "cut" | "dissolve" | "fade" | "wipe" | "whip" | "zoom";
+export type TransKind = "cut" | "dissolve" | "fade" | "wipe" | "whip" | "zoom" | "move";   // move: the camera itself travels into the new framing (a punch-in)
 export interface Shot {
   id: string; name?: string;
   t0: number; t1: number;                   // on the timeline (s)
@@ -24,14 +24,14 @@ export const MOVES: { v: ShotMove; label: string }[] = [
 ];
 export const ANGLES: { v: ShotAngle; label: string }[] = [{ v: "eye", label: "Eye level" }, { v: "low", label: "Low angle (looking up)" }, { v: "high", label: "High angle (looking down)" }, { v: "dutch", label: "Dutch (tilted)" }];
 export const TRANSITIONS: { v: TransKind; label: string }[] = [
-  { v: "cut", label: "Cut" }, { v: "dissolve", label: "Dissolve" }, { v: "fade", label: "Fade through black" }, { v: "wipe", label: "Wipe" }, { v: "whip", label: "Whip pan" }, { v: "zoom", label: "Zoom" }
+  { v: "cut", label: "Cut" }, { v: "move", label: "Camera move (punch-in / glide)" }, { v: "dissolve", label: "Dissolve" }, { v: "fade", label: "Fade through black" }, { v: "wipe", label: "Wipe" }, { v: "whip", label: "Whip pan" }, { v: "zoom", label: "Zoom" }
 ];
 export const sortedShots = (shots?: Shot[]) => (shots || []).slice().sort((a, b) => a.t0 - b.t0);
 // the change in progress at t: between shot A (ending at T) and shot B (starting at T); u = 0..1
 export function transitionAt(shots: Shot[] | undefined, t: number): { kind: TransKind; T: number; u: number } | null {
   if (!shots?.length) return null;
   for (const s of shots) {
-    if (s.in.kind === "cut" || s.in.dur <= 0) continue;
+    if (s.in.kind === "cut" || s.in.kind === "move" || s.in.dur <= 0) continue;
     const a = s.t0 - s.in.dur / 2, b = s.t0 + s.in.dur / 2;
     if (t >= a && t < b && shots.some((q) => q !== s && q.t1 >= s.t0 - 1e-3 && q.t0 < s.t0)) return { kind: s.in.kind, T: s.t0, u: (t - a) / (b - a) };
   }

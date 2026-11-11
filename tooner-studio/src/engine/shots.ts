@@ -75,14 +75,18 @@ export function applyShots(p: Project) {
   if (!shots.length) return;
   const keys: Partial<Record<keyof CameraState, Key<number>[]>> = {};
   for (const k of PROPS) keys[k] = [];
-  for (const s of shots) {
+  shots.forEach((s, i) => {
     const ease: Ease = s.move === "push-punch" ? "snappy" : s.move === "static" || s.move === "shake" || s.move === "handheld" ? "hold" : "smooth";
     const A = shotState(p, s, 0), B = shotState(p, s, 1), end = Math.max(s.t0 + 0.01, s.t1 - 0.001);
+    const glide = s.in.kind === "move" && i > 0 && s.in.dur > 0;
+    const next = shots[i + 1], intoNext = next && next.in.kind === "move" && next.in.dur > 0;
     for (const k of PROPS) {
-      keys[k]!.push({ t: s.t0, v: Math.round(A[k] * 1000) / 1000, ease: ease === "hold" ? "linear" : ease });
-      keys[k]!.push({ t: end, v: Math.round((ease === "hold" ? A[k] : B[k]) * 1000) / 1000, ease: "hold" });
+      // a camera move in: the last key of the shot before eases straight into this framing
+      if (glide) { const prev = keys[k]!; if (prev.length) prev[prev.length - 1] = { t: s.t0, v: prev[prev.length - 1].v, ease: "snappy" }; }
+      keys[k]!.push({ t: glide ? s.t0 + s.in.dur : s.t0, v: Math.round(A[k] * 1000) / 1000, ease: ease === "hold" ? "linear" : ease });
+      keys[k]!.push({ t: end, v: Math.round((ease === "hold" ? A[k] : B[k]) * 1000) / 1000, ease: intoNext ? "smooth" : "hold" });
     }
-  }
+  });
   p.camera.keys = keys as Project["camera"]["keys"];
 }
 let n = 0;

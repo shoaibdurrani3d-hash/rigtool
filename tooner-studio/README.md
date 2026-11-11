@@ -52,6 +52,25 @@ adds one.
 word, or Bold shorts. Settings: size, height, words at once, colours, outline, box, capitals,
 speaker name and font. Lines and their words are editable.
 
+**More script commands (9.1)**
+- **Narration and word cues:** `NARRATOR: He was rich {Rusty: grin} once {Rusty: flat}.` is a
+  voice-over (captions, no mouth). Each `{Who: what}` fires on the next word. `what` can be an
+  expression, an action or pose, `hold wallet` / `drop wallet`, or an effect (Sparks, Tears…).
+  `{wallet: play}` plays a prop's sprite sheet (it shows its first frame until then and holds its
+  last frame after), and `{sfx: whoosh}` plays a sound.
+- **Assets:**
+  - `PROP: wallet = wallet-open_13x1.png`
+  - `SFX: whoosh = whoosh.wav`
+  - `MUSIC: theme.mp3 30%`
+  - `LIGHT: Noon` (any light preset)
+- **Sets:** `SET: park = sky: sky.png 4000 | hills: far.png 1500 | deck: platform.png 60` makes
+  layered backgrounds at those depths, giving real parallax when the camera moves. Magenta
+  (#FF00FF) backgrounds are cut out automatically, and the cast is scaled to fit the set.
+- **Shot options:** `set: park`, `light: Sunset` (keyed, so the day can turn to night), and
+  `in: punch 0.35`, where the camera itself moves into the new framing.
+- **Files:** in the Story dialog, "Add files…" takes every file the script names. Tooner Render
+  finds them next to the script.
+
 **Tooner Render** (command line, no editor window):
 ```
 tooner-render --script story.txt --audio voice.wav --out video.mp4 [--save scene.tooner] [--scale 0.5]

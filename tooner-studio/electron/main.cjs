@@ -47,6 +47,13 @@ async function runCli(o) {
       if (au) { if (!fs.existsSync(au)) throw new Error("audio not found: " + au); job.audio = { src: dataUrlOf(au), name: path.basename(au, path.extname(au)) }; }
       if (bg) { if (!fs.existsSync(bg)) throw new Error("background not found: " + bg); job.background = { src: dataUrlOf(bg), name: path.basename(bg) }; }
       if (o.timings) job.timings = fs.readFileSync(abs(o.timings), "utf8");
+      // every file the script names (props, set layers, sounds, music), relative to the script
+      job.files = {};
+      for (const m of job.script.matchAll(/([^\s|=:,]+\.(?:png|jpe?g|webp|gif|svg|wav|mp3|ogg|m4a|aac|flac))/gi)) {
+        const f = path.resolve(dir, m[1]);
+        if (fs.existsSync(f)) job.files[path.basename(f).toLowerCase()] = { src: dataUrlOf(f), name: path.basename(f, path.extname(f)) };
+        else cliLog("not found: " + f);
+      }
     }
   } catch (e) { cliLog("error: " + e.message); app.exit(2); return; }
   if (o.out) job.out = abs(o.out);

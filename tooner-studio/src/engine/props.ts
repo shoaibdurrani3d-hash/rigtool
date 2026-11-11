@@ -200,6 +200,7 @@ export function drawProp(ctx: CanvasRenderingContext2D, p: Project, l: PropLayer
     const S = l.sheet, it = l.items.find((q) => q.kind === "image"), im = it && it.kind === "image" ? getImage(it.src) : null;
     let fr = Math.floor(lt * S.fps);
     if (S.loop) fr = ((fr % S.frames) + S.frames) % S.frames;
+    else if (S.hold) fr = Math.max(0, Math.min(S.frames - 1, fr));
     if (im && it && it.kind === "image" && fr >= 0 && fr < S.frames) { const cw = it.w / S.cols, ch = it.h / S.rows; ctx.drawImage(im, (fr % S.cols) * (im.naturalWidth / S.cols), Math.floor(fr / S.cols) * (im.naturalHeight / S.rows), im.naturalWidth / S.cols, im.naturalHeight / S.rows, 0, 0, cw, ch); }
     ctx.restore(); return hitBox(l, f);
   }
