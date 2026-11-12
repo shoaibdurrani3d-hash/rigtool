@@ -7,6 +7,7 @@ import { applyShots, newShot } from "../engine/shots";
 import { DEFAULT_LIFE } from "../engine/timeline";
 import { applyLens, facingYaw, fxFor, objectPositions, placeCast, resolve, shotLights, type B2 } from "./build2";
 import { applyFeature, applyMix, gaze, modifier, parseWalk, posture, turnTo, walkSpeed, type Mix, type Walk } from "./behave";
+import { runPhysics, type EnvColl, type ObjOp, type Release } from "./phys";
 import { attachFor, catchGesture, catchPoint, fall, fly, handAt, parseHandOp, pickGesture, reach, throwGesture, type Hand, type HandOp } from "./hands";
 import { parseRule, runRules, type Fact, type Rule, type RuleCtx } from "./rules";
 import { colorWord } from "./script2";
@@ -73,7 +74,7 @@ export interface StoryAssets {
   audio?: { src: string; name: string; dur: number; peaks: number[] }; background?: { src: string; w: number; h: number };
   files?: Record<string, { src: string; name: string }>;     // files the script names (props, set layers, sounds, music), by file name
 }
-export interface BuildReport { duration: number; shots: number; lines: number; actions: string[]; missing: string[]; notes?: string[]; rules?: string[]; notYet?: string[]; shotTimes?: { t0: number; t1: number; label?: string }[] }
+export interface BuildReport { contacts?: string[]; duration: number; shots: number; lines: number; actions: string[]; missing: string[]; notes?: string[]; rules?: string[]; notYet?: string[]; shotTimes?: { t0: number; t1: number; label?: string }[] }
 // a free object's position from t on (keys before stay, so its place before the hand-off stays)
 const putFree = (list: Key<number>[] | undefined, t: number, v: number): Key<number>[] => { const out = (list || []).filter((k) => k.t < t - 1e-4); if (!out.length && list?.length) out.push({ ...list[0], t: 0, ease: "hold" }); out.push({ t, v: Math.round(v * 100) / 100, ease: "linear" }); return out.sort((a, b) => a.t - b.t); };
 // Story 2 behaviour words that are layered modifiers (built in Phase 10B), not actions of their own
@@ -177,7 +178,10 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   const walks: (Walk & { ev: number })[] = [];
   const blinkAt: { who: string; t: number }[] = [];
   const facts: Fact[] = [];             // what happens, for the RULES (10B)
-  const handOps: HandOp[] = [];         // holding, picking up, dropping, giving, throwing, putting down (10C)
+  const handOps: HandOp[] = [];
+  const releases: Release[] = [];
+  let physContacts: import("./phys").PhysOut["contacts"] = [];        // objects let go of (thrown at something, dropped): physics flies them (10D)
+  const objOps: ObjOp[] = [];            // object events: drive, push, kick, fall (10D)         // holding, picking up, dropping, giving, throwing, putting down (10C)
   const cueEv: { who: string; what: string; t: number; shot: number; t1?: number; cut?: boolean }[] = [];
   const notes: string[] = [], notYet: string[] = [];
   report.notes = notes; report.notYet = notYet;
@@ -188,6 +192,11 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     let lastEnd = s0;
     for (const it of s.items) {
       if (it.kind === "pause") { cursor += it.dur; lastEnd = Math.max(lastEnd, cursor); continue; }
+      if (it.kind === "timed" && !doc.cast.some((q) => q.name.toLowerCase() === it.who.toLowerCase()) && (doc.objects || []).some((q) => q.name.toLowerCase() === it.who.toLowerCase())) {
+        objOps.push({ who: it.who, what: it.what, t: s0 + it.t0, t1: it.t1 !== undefined ? s0 + it.t1 : undefined });
+        if (!s.dur) lastEnd = Math.max(lastEnd, s0 + (it.t1 ?? it.t0 + 0.5));
+        continue;
+      }
       if (it.kind === "timed") {
         // Story 2: at a time in the shot
         cueEv.push({ who: it.who, what: it.what, t: s0 + it.t0, t1: it.t1 !== undefined ? s0 + it.t1 : undefined, shot: doc.shots.indexOf(s), cut: true });
@@ -325,6 +334,24 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   for (const q of doc.sfx) await loadSound(q.name, file(q.file));
   if (doc.music) await loadSound("__music", file(doc.music.file));
   if (assets.audio) { useStore.getState().setTime(0); useStore.getState().addAudio(assets.audio.src, assets.audio.name, assets.audio.dur, assets.audio.peaks); }
+  // 3D models' collision boxes (sets: every mesh; props: the whole model), worked out before the scene is built
+  const envColl: EnvColl[] = [], modelBoxes: Record<string, { all: { min: [number, number, number]; max: [number, number, number] }; size: number }> = {};
+  const setFiles = (doc.objects || []).filter((o) => o.kind === "set" && o.file && /\.(glb|gltf)$/i.test(o.file));
+  if (doc.version === 2 && (setFiles.length || Object.keys(modelSrc).length)) {
+    try {
+      const MM = await import("../engine/models");
+      for (const o of setFiles) {
+        const f = file(o.file!); if (!f) continue;
+        await MM.loadModel(f.src);
+        const mb = MM.meshBoxes(f.src), mu = MM.modelUnits(f.src);
+        if (!mb || !mu || /off|no|none/i.test(o.opts.collider || "")) continue;
+        const sp = (o.opts.spot || o.opts.center || "").split(/[\s,]+/).filter(Boolean).map(Number);
+        const ax = sp.length >= 2 ? sp[0] : 0, az = sp.length >= 2 ? sp[sp.length - 1] : 0;
+        envColl.push({ name: o.name, boxes: mb.boxes, ground: sp.length >= 3 ? sp[1] : MM.groundAt(f.src, ax, az) ?? 0, units: mu.size });
+      }
+      for (const src of Object.values(modelSrc)) { await MM.loadModel(src); const mb = MM.meshBoxes(src, false), mu = MM.modelUnits(src); if (mb && mu) modelBoxes[src] = { all: mb.all, size: mu.size }; }
+    } catch (e) { notes.push("3D colliders: " + (e as Error).message); }
+  }
   useStore.getState().commit((p: Project) => {
     p.duration = Math.ceil(total);
     // Story 2: where everyone stands, faces and who is in each shot, first (walks and gaze start from there)
@@ -454,8 +481,9 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
             const from = holder ? handAt(holder.L, p, op.t, holder.L === L ? hand : holder.hand) : null;
             if (!from) continue;
             toFree(op.t, from);
-            const land = fall(O, from, gy - halfH, op.t, U);
-            facts.push({ type: "drops", who: op.who, target: nm, t: op.t }, { type: "touches", who: def?.name || nm, target: "ground", t: land, at: { x: from[0], z: from[2] } });
+            // a real fall (physics): it lands, bounces, rolls, hits what is below it
+            releases.push({ O, name: def?.name || nm, t: op.t, from: kindOf === "model" ? [from[0], from[1] - (def?.size || 0.3) * U * 0.5, from[2]] : from, vel: [0, 0, 0], group: L.id });
+            facts.push({ type: "drops", who: op.who, target: nm, t: op.t });
             holder = null;
           } else if (op.kind === "give" && op.to) {
             const R = layerOf(op.to);
@@ -474,8 +502,16 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
             if (!to) { notes.push(`throw: "${op.to}" not found`); continue; }
             const dist = Math.hypot(to[0] - from[0], to[2] - from[2], to[1] - from[1]) / U, dur = Math.max(0.35, Math.min(1.4, dist / 6.5));
             toFree(op.t, from);
-            fly(O, from, to, op.t, dur, (0.25 * dist + 0.35) * U, 540);
             const Rc = layerOf(op.to);
+            if (!(op.on === "catch" && Rc)) {
+              // thrown at something: a real flight (physics) aimed to arrive there; it hits, bounces off, falls
+              const g = 9.8 * U, vx = (to[0] - from[0]) / dur, vz = (to[2] - from[2]) / dur, vy = (to[1] - from[1]) / dur - 0.5 * g * dur;
+              releases.push({ O, name: def?.name || nm, t: op.t, from, vel: [vx, vy, vz], group: L.id });
+              facts.push({ type: "throws", who: op.who, target: nm, t: op.t });
+              holder = null;
+              continue;
+            }
+            fly(O, from, to, op.t, dur, (0.25 * dist + 0.35) * U, 540);
             if (op.on === "catch" && Rc) {
               catchGesture(Rc, p, rh, to, op.t + dur);
               parents.push({ t: op.t + dur, to: attachFor(Rc.id, rh) });
@@ -919,6 +955,12 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     }
     // Story 2 (10C): hands
     if (doc.version === 2 && handOps.length) applyHands();
+    // physics (10D): thrown / dropped objects, dynamic props, driven vehicles, the set's trees and rocks, characters
+    if (doc.version === 2 && (releases.length || objOps.length || (doc.objects || []).some((o) => /dynamic|rigid/i.test(o.opts.physics || "")))) {
+      const ph = runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops: objOps, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing });
+      if (ph.contacts.length) notes.push(`physics: ${ph.bodies} bodies, ${ph.contacts.length} contacts`);
+      physContacts = ph.contacts;
+    }
     // objects riding on objects (10D): "Flames = effect (fire) | on: Fireball | mode: trail" (or lock), a model or a
     // picture "on:" something follows its position and turn; an offset with "at: (x, y, z)" in metres
     if (doc.version === 2) for (const o of doc.objects || []) {
@@ -959,6 +1001,9 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     }
     // Story 2 (10B): RULES
     if (doc.version === 2) runStoryRules();
+    // collisions on the world map even without rules
+    if (physContacts.length && !(p.storyEvents || []).some((e) => e.kind === "hit")) p.storyEvents = [...(p.storyEvents || []), ...facts.filter((f) => f.type === "hits" || f.type === "touches").map((f) => ({ t: f.t, label: `${f.who} ${f.type} ${f.target}`, x: f.at?.x, z: f.at?.z, kind: "hit" as const }))];
+    report.contacts = physContacts.filter((q) => q.bName !== "ground" || q.speed > 2 * (doc.units || 180)).slice(0, 60).map((q) => `${q.t.toFixed(2)} s: ${q.aName} → ${q.bName} (${((q.speed) / (doc.units || 180)).toFixed(1)} m/s)`);
     // music and sound effects
     const audioLayer = (snd: { src: string; name: string; dur: number; peaks: number[] }, start: number, volume: number): AudioLayer => ({ id: "aud_" + Math.random().toString(36).slice(2, 9), kind: "audio", name: snd.name, visible: true, src: snd.src, start, offset: 0, dur: Math.min(snd.dur, Math.max(0.1, total - start + 0.5)), srcDur: snd.dur, volume, peaks: snd.peaks });
     if (sounds.__music) p.layers.push(audioLayer(sounds.__music, 0, doc.music!.volume));

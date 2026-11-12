@@ -57,7 +57,7 @@ const toThree = (p: V3) => new THREE.Vector3(p[0], -p[1], -p[2]);       // world
 const col = (c: string) => new THREE.Color(c || "#ffffff");
 
 // draw one model at a world position (its base), turned (degrees about the vertical, then tilt), sized to `size` world px
-export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0, far?: number): boolean {
+export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0, far?: number, targets: V3[] = []): boolean {
   const m = cache.get(src);
   if (!m) { void loadModel(src); return false; }
   if (m === "loading" || m === "failed") return false;
@@ -92,12 +92,24 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   // a set: anything between the camera and the subject (a tree right in front of the lens) steps out of the way,
   // like a film crew moving foliage; the ground (the widest mesh) always stays
   const hidden: THREE.Object3D[] = [];
-  if (clear > 0) {
+  if (clear > 0 || targets.length) {
     g.updateMatrixWorld(true);
     const eye = C.position, reach = clear, B = new THREE.Box3();
+    // lines from the camera to the characters: foreground things on them (in the near part of the line) step aside
+    const segs = targets.map((q) => { const e = toThree(q); return { e, d: e.clone().sub(eye) }; });
+    const blocks = (b: THREE.Box3) => segs.some(({ d }) => {
+      let t0 = 0, t1 = 0.45;                                   // only the near 45 % of the way
+      for (const ax of ["x", "y", "z"] as const) {
+        const o = eye[ax], dd = d[ax], lo = b.min[ax], hi = b.max[ax];
+        if (Math.abs(dd) < 1e-9) { if (o < lo || o > hi) return false; continue; }
+        let a = (lo - o) / dd, c = (hi - o) / dd; if (a > c) [a, c] = [c, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) return false;
+      }
+      return true;
+    });
     let wide: THREE.Object3D | null = null, ws = 0;
     m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { B.setFromObject(q); const s = B.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = q; } } });
-    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); if (B.distanceToPoint(eye) < reach) { q.visible = false; hidden.push(q); } });
+    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && blocks(B))) { q.visible = false; hidden.push(q); } });
   }
   renderer.render(scene, C);
   for (const q of hidden) q.visible = true;
@@ -105,3 +117,20 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(renderer.domElement, 0, 0); ctx.restore();
   return true;
 }
+
+// collision boxes of a model in its own units (10D): every mesh's box, the widest (the ground of a set) left out
+// when asked, and the whole model's box
+export function meshBoxes(src: string, skipGround = true): { boxes: { min: [number, number, number]; max: [number, number, number] }[]; all: { min: [number, number, number]; max: [number, number, number] } } | null {
+  const m = cache.get(src);
+  if (!m || m === "loading" || m === "failed") return null;
+  const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.inner.updateMatrixWorld(true);
+  const list: { o: THREE.Object3D; b: THREE.Box3 }[] = [];
+  m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) list.push({ o: q, b: new THREE.Box3().setFromObject(q) }); });
+  const all = new THREE.Box3().setFromObject(m.inner);
+  m.inner.position.copy(sav); m.inner.updateMatrixWorld(true);
+  let wide = -1, ws = 0;
+  list.forEach((q, i) => { const s = q.b.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = i; } });
+  const v = (p: THREE.Vector3): [number, number, number] => [p.x, p.y, p.z];
+  return { boxes: list.filter((_, i) => !(skipGround && i === wide)).map((q) => ({ min: v(q.b.min), max: v(q.b.max) })), all: { min: v(all.min), max: v(all.max) } };
+}
+export const modelUnits = (src: string) => { const m = cache.get(src); return m && m !== "loading" && m !== "failed" ? { size: m.size, base: [m.base.x, m.base.y, m.base.z] as [number, number, number] } : null; };

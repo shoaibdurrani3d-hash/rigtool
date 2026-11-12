@@ -369,7 +369,7 @@ function eventLine(c: Node, shot: StoryShot, doc?: StoryDoc) {
   const t = c.key ? c.key + ": " + c.value : c.value;
   // "at 1.8s: Ann picks Ticket", "at 3s: Bob throws Ball at Ann", "1.2-2s: Bob walk to Fire": a timed action for that character
   const m = /^(?:at\s+)?(\d+(?:\.\d+)?)\s*s?\s*(?:[-–]\s*(\d+(?:\.\d+)?)\s*s?)?\s*:\s*(\w+)\s+(.+)$/i.exec(t);
-  if (m && (!doc || doc.cast.some((q) => lc(q.name) === lc(m[3])))) shot.items.push({ kind: "timed", who: m[3], t0: Number(m[1]), t1: m[2] ? Number(m[2]) : undefined, what: m[4].trim(), src: c.src });
+  if (m && (!doc || doc.cast.some((q) => lc(q.name) === lc(m[3])) || (doc.objects || []).some((q) => lc(q.name) === lc(m[3])))) shot.items.push({ kind: "timed", who: m[3], t0: Number(m[1]), t1: m[2] ? Number(m[2]) : undefined, what: m[4].trim(), src: c.src });
 }
 function effectLine(c: Node, shot: StoryShot, err: (l: number, m: string) => void) {
   const t = c.key ? c.key + ": " + c.value : c.value;

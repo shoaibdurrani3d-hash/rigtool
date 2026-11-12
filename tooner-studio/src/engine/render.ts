@@ -668,10 +668,12 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const M = l.model, sc = l.tracks.scale?.length ? trackAt(l, "scale", t) : 1;
       // a set clears only what blocks the lens (within ~1.5 m of the camera); M.clear: 0 = keep everything
       const clearPx = M.clear !== undefined ? M.clear * (project.units || 180) : M.env ? 1.5 * (project.units || 180) : 0;
+      // the characters: the set keeps the lines from the camera to them clear of foreground clutter
+      const targets: V3[] = M.env && M.clear !== 0 ? project.layers.filter((q): q is Animated => (q.kind === "character" || q.kind === "rig") && q.visible).map((q) => { const pl = placementOf(q, project, t); return [pl.x, pl.y - 1.1 * (project.units || 180), pl.z] as V3; }) : [];
       const paint = (ctx: CanvasRenderingContext2D, far?: number) => {
         if (!MM) { void modelsMod(); return; }
         ctx.save(); ctx.globalAlpha = op;
-        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: Wp.rot }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, clearPx, far);
+        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: Wp.rot }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, clearPx, far, targets);
         ctx.restore();
       };
       // a set: drawn behind everything, and again in front of each character / object for the parts nearer the camera
