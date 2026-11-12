@@ -6,6 +6,7 @@ import type { Project } from "../engine/types";
 import { bridge, download, imageSize, pickFile, readAsDataURL } from "./bridge";
 const ExportDialog = lazy(() => import("./ExportDialog"));
 const StoryDialog = lazy(() => import("./StoryDialog"));
+const StoryNodes = lazy(() => import("./StoryNodes"));
 import { usePanelStore, useStore } from "./store";
 import { importArtFlow, pickArt } from "./RigPanel";
 import { bufferOf, peaksOf } from "./audio";
@@ -78,6 +79,7 @@ export default function Toolbar() {
   const s = usePanelStore();
   const [showExport, setShowExport] = useState(false);
   const [showStory, setShowStory] = useState(false);
+  const [showNodes, setShowNodes] = useState(false);
   const showMap = useStore((q) => q.showMap);
   const title = (s.project.name || "Untitled") + (s.dirty ? " •" : "");
   return (
@@ -119,10 +121,11 @@ export default function Toolbar() {
       <div className="group">
         <button className={s.cameraMode ? "on" : ""} onClick={() => s.setCameraMode(!s.cameraMode)} title="Camera mode (C): drag to orbit, Shift+drag to pan, wheel to dolly">🎥 Camera</button>
       </div>
-      <div className="group"><button className={"map-btn" + (showMap ? " on" : "")} onClick={() => useStore.getState().setShowMap(!showMap)} title="World map: the scene from above (or a small 3D view): characters, objects, lights, the camera and where it goes">🗺 Map</button><button className="story-btn" onClick={() => setShowStory(true)} title="Story: a script (and your voice audio) becomes a whole scene: cast, lip sync, expressions, actions, captions, shots and cuts">📜 Story</button></div>
+      <div className="group"><button className={"map-btn" + (showMap ? " on" : "")} onClick={() => useStore.getState().setShowMap(!showMap)} title="World map: the scene from above (or a small 3D view): characters, objects, lights, the camera and where it goes">🗺 Map</button><button className="story-btn" onClick={() => setShowStory(true)} title="Story: a script (and your voice audio) becomes a whole scene: cast, lip sync, expressions, actions, captions, shots and cuts">📜 Story</button><button className="nodes-btn" onClick={() => setShowNodes(true)} title="Story Nodes: build the story from nodes (characters, camera, light, shots, actions, When / If / Then logic), like ComfyUI">🧩 Nodes</button></div>
       <div className="title">{title}</div>
       <button className="primary" onClick={() => setShowExport(true)}>Export</button>
       {showStory && <Suspense fallback={null}><StoryDialog onClose={() => setShowStory(false)} /></Suspense>}
+      {showNodes && <Suspense fallback={null}><StoryNodes onClose={() => setShowNodes(false)} /></Suspense>}
       {showExport && <Suspense fallback={null}><ExportDialog onClose={() => setShowExport(false)} /></Suspense>}
     </div>
   );

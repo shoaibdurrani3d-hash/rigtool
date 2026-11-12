@@ -169,6 +169,7 @@ export interface PropLayer {
   billboard?: boolean;                          // always face the camera (default for free objects)
   sheet?: SheetDef;                             // the art is a sprite sheet: play its frames (animated VFX)
   fx?: import("./particles").ParticleDef;       // a particle effect instead of art
+  model?: { src: string; size: number; anchor?: { x: number; z: number; y?: number }; env?: boolean; clear?: number };   // a 3D model (glTF / GLB): drawn by three.js through the scene camera; size = its largest side in world px; free: x / y / z is its base (or the anchor: a point in the model's own units, y = the ground there when left out); env = a whole set, drawn behind everything
   blend?: "normal" | "add" | "screen" | "multiply";   // how it mixes with what is behind (add / screen for fire, flashes, black-background clips)
   start?: number;                               // when the effect starts playing (s)
 }
@@ -332,6 +333,7 @@ export interface Project {
   customPoses: Pose[];
   shapeSets?: ShapeSet[];
   workArea?: { in: number; out: number };   // B / N: playback loop + export range
+  storyGraph?: import("../story/nodes").Graph;   // Phase 10C: the story as nodes (the Story Nodes editor)
   shots?: import("./transitions").Shot[];   // Phase 9: shots (framing, move, transition) baked into the camera keys
   faceExprs?: { name: string; v: Record<string, number> }[];   // expressions you saved (any face rig)
   faceClips?: { name: string; len: number; feat: Record<string, FaceKey[]>; tracks: Record<string, { t: number; v: number; ease?: string }[]>; extras: FaceExtra[] }[];        // custom hand / foot shapes (SVG import)

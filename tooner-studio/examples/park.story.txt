@@ -1,0 +1,28 @@
+STORY: 2
+TITLE: Park
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.1
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi)
+  Bo = assets/rusty_rig.svg (kit kiwi)
+  Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1
+  Ball = prop (assets/ball.svg) | size: 0.25m
+
+SHOT 1: wide clearing
+DURATION: 5s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+  lens: 32mm
+LIGHTING:
+  preset: afternoon
+CHARACTERS:
+  Rusty:
+    start: { position: (-0.9, 0, 0), facing: camera, pose: standing, expression: calm }
+    behavior:
+      - 0.0s: hold Ball (left hand)
+      - 2.5s: throw Ball to Bo (catch left)
+  Bo:
+    start: { position: (0.9, 0, 0), facing: camera, pose: standing, expression: calm }

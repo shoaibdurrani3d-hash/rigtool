@@ -30,7 +30,7 @@ function parseCli(argv) {
   return o.render || o.script || o.library ? o : null;
 }
 const CLI = parseCli(process.argv.slice(1));
-const MIME_OF = (f) => ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac" })[path.extname(f).slice(1).toLowerCase()] || "application/octet-stream";
+const MIME_OF = (f) => ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", glb: "model/gltf-binary", gltf: "model/gltf+json", wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac" })[path.extname(f).slice(1).toLowerCase()] || "application/octet-stream";
 const dataUrlOf = (f) => "data:" + MIME_OF(f) + ";base64," + fs.readFileSync(f).toString("base64");
 let logFile = null;
 function cliLog(m) { const line = "[" + new Date().toISOString().slice(11, 19) + "] " + m; try { process.stdout.write(line + "\n"); } catch (e) { /* no console */ } try { fs.appendFileSync(logFile, line + "\n"); } catch (e) { /* ignore */ } }
@@ -54,9 +54,9 @@ async function runCli(o) {
       // every file the script names (props, set layers, sounds, music), relative to the script
       // USE: other story files (a shared cast, sets, defines)
       job.includes = {};
-      for (const m of job.script.matchAll(/^USE\s*:\s*(.+)$/gm)) { const f = path.resolve(dir, m[1].trim()); if (fs.existsSync(f)) { job.includes[m[1].trim()] = fs.readFileSync(f, "utf8"); job.script += "\n# (from " + m[1].trim() + ")\n" + job.includes[m[1].trim()].split("\n").filter((q) => /\.(png|jpe?g|webp|gif|svg|wav|mp3|ogg)/i.test(q)).map((q) => "# " + q).join("\n"); } else cliLog("not found: " + f); }
+      for (const m of job.script.matchAll(/^USE\s*:\s*(.+)$/gm)) { const f = path.resolve(dir, m[1].trim()); if (fs.existsSync(f)) { job.includes[m[1].trim()] = fs.readFileSync(f, "utf8"); job.script += "\n# (from " + m[1].trim() + ")\n" + job.includes[m[1].trim()].split("\n").filter((q) => /\.(png|jpe?g|webp|gif|svg|glb|gltf|wav|mp3|ogg)/i.test(q)).map((q) => "# " + q).join("\n"); } else cliLog("not found: " + f); }
       job.files = {};
-      for (const m of job.script.matchAll(/([^\s|=:,(){}"]+\.(?:png|jpe?g|webp|gif|svg|wav|mp3|ogg|m4a|aac|flac))/gi)) {
+      for (const m of job.script.matchAll(/([^\s|=:,(){}"]+\.(?:png|jpe?g|webp|gif|svg|glb|gltf|wav|mp3|ogg|m4a|aac|flac))/gi)) {
         const f = path.resolve(dir, m[1]);
         if (fs.existsSync(f)) job.files[path.basename(f).toLowerCase()] = { src: dataUrlOf(f), name: path.basename(f, path.extname(f)) };
         else cliLog("not found: " + f);

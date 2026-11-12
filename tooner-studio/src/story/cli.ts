@@ -92,7 +92,7 @@ export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string;
 }
 
 // everything a script can name, so a script (or Claude writing one) uses real names
-async function libraryJson() {
+export async function libraryJson() {
   const { SR } = await import("../core/sr");
   const { EXPRESSION_NAMES } = await import("../facekit/expressions");
   const { FX_PRESETS } = await import("../engine/particles");

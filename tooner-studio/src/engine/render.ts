@@ -17,7 +17,7 @@ import { trackAt } from "./tracks";
 import { faceMod, loadFace } from "../face/loader";
 import { FACE_PARTS, KIT_PLACE, toComp } from "./kitPlace";
 import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
-import { activeAttach, drawProp, propFrame } from "./props";
+import { activeAttach, boneFrame, drawProp, propFrame } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
 import { autoFlexAmount, bendAngle, bendSide, flexWarp, flexWidths, morphItems } from "../vector/muscle";
 import type { StrokeStyle } from "../vector/stroke";
@@ -35,7 +35,14 @@ export function getImage(src: string): HTMLImageElement | null {
   if (!im) { im = new Image(); im.src = src; imgCache.set(src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
+// 3D models (three.js) load only when a project has one
+let MM: typeof import("./models") | null = null, mmPending: Promise<void> | null = null;
+const modelWaiters = new Set<() => void>();
+export function onModelsReady(f: () => void) { modelWaiters.add(f); return () => { modelWaiters.delete(f); }; }
+function modelsMod(): Promise<void> { if (!mmPending) mmPending = import("./models").then((m) => { MM = m; m.onModelLoaded(() => { for (const f of modelWaiters) f(); }); for (const f of modelWaiters) f(); }); return mmPending; }
 export function imagesReady(p: Project): Promise<void> {
+  const models = p.layers.filter((l): l is import("./types").PropLayer => l.kind === "prop" && !!l.model).map((l) => l.model!.src);
+  const mp = models.length ? modelsMod().then(() => Promise.all(models.map((s) => MM!.loadModel(s)))).then(() => undefined) : Promise.resolve();
   const srcs: string[] = [];
   for (const l of p.layers) {
     if (l.kind === "image") srcs.push(l.src);
@@ -47,7 +54,7 @@ export function imagesReady(p: Project): Promise<void> {
     const im = imgCache.get(src);
     return im && !im.complete ? new Promise<void>((r) => { im.onload = () => r(); im.onerror = () => r(); }) : Promise.resolve();
   });
-  return Promise.all(list).then(() => undefined);
+  return Promise.all([...list, mp]).then(() => undefined);
 }
 
 export function charTypeOf(layer: Animated) {
@@ -525,6 +532,16 @@ export function headWorld(h: Animated, project: Project, t: number): V3 | null {
   const pl = placementOf(h, project, t);
   return [pl.x, pl.y, pl.z];
 }
+// a hand in world space ("R" / "L"), or between both hands
+export function handWorld(h: Animated, project: Project, t: number, side: "R" | "L" | "both"): V3 | null {
+  let J: Record<string, number[]>;
+  if (h.kind === "character") J = skeletonAt(h, project, t).j as unknown as Record<string, number[]>;
+  else if (h.kind === "rig" && !h.skeleton?.bones.length) J = rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks).j as unknown as Record<string, number[]>;
+  else return null;
+  const g = (k: string) => (J["hand" + k] || J["wrist" + k]) as V3 | undefined;
+  if (side === "both") { const a = g("R"), b = g("L"); return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] : null; }
+  return g(side) || null;
+}
 // what the camera path needs from this project: the path shape in world space, and followed heads
 export function syncCameraScene(project: Project) {
   camScene.paths.clear();
@@ -638,6 +655,23 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
           if (hits) hits.push({ id: l.id, head: { x: P.x, y: P.y, s: P.s, depth: P.depth }, joints: { head: { x: P.x, y: P.y, s: P.s, depth: 0 } }, ground: null, shape: [FM.rigHitPath(P.x, P.y, P.s)], kind: "shape" });
         } });
       }
+      continue;
+    }
+    if (l.kind === "prop" && l.model) {
+      // a 3D model: its base point (free: x / y / z; held: the joint), drawn already lit by three.js
+      const att = activeAttach(l, t), hostL = att ? project.layers.find((q) => q.id === att.layer) as Animated | undefined : undefined;
+      let at: V3;
+      if (att && hostL) { const F = boneFrame(project, hostL, att.joint, att.at ?? 1, t, cam); if (!F) continue; at = [F.o[0] + trackAt(l, "ox", t), F.o[1] + trackAt(l, "oy", t), F.o[2]]; }
+      else at = [trackAt(l, "x", t), trackAt(l, "y", t), l.tracks.z?.length ? trackAt(l, "z", t) : l.z];
+      const c = cam.project(at), op = l.tracks.opacity?.length ? trackAt(l, "opacity", t) : 1;
+      if (!c || op <= 0.01) continue;
+      const M = l.model, sc = l.tracks.scale?.length ? trackAt(l, "scale", t) : 1;
+      items.push({ depth: M.env ? 2e8 : att && hostL && hostDepth[hostL.id] !== undefined ? hostDepth[hostL.id] - 1e-3 : c.depth, host: att?.layer, draw: (ctx: CanvasRenderingContext2D) => {
+        if (!MM) { void modelsMod(); return; }
+        ctx.save(); ctx.globalAlpha = op;
+        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: trackAt(l, "rot", t) }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, M.clear ?? (M.env ? 0.6 : 0));
+        ctx.restore();
+      } });
       continue;
     }
     if (l.kind === "prop") {

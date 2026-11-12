@@ -1,0 +1,107 @@
+// 3D models in the scene (Phase 10C): glTF / GLB objects drawn with three.js through the scene's own camera
+// (same position, direction, lens) and lit by the scene's lights, then laid into the frame at their depth like
+// any other object. Loaded only when a project has a model (three.js is big).
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type { Projector, V3 } from "./camera";
+import type { LightRig } from "./lighting";
+
+const cache = new Map<string, { obj: THREE.Object3D; inner: THREE.Object3D; base: THREE.Vector3; size: number; ground: Map<string, number> } | "loading" | "failed">();
+const waiting = new Set<() => void>();
+export function onModelLoaded(f: () => void) { waiting.add(f); return () => { waiting.delete(f); }; }
+
+const bytesOf = (src: string): ArrayBuffer => { const b = atob(src.slice(src.indexOf(",") + 1)); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+export function loadModel(src: string): Promise<void> {
+  if (cache.has(src)) return Promise.resolve();
+  cache.set(src, "loading");
+  return new Promise((res) => {
+    const done = (obj: THREE.Object3D | null) => {
+      if (!obj) { cache.set(src, "failed"); res(); return; }
+      const box = new THREE.Box3().setFromObject(obj), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+      // stand it on its base, centred: the object's origin is the middle of its footprint
+      const base = new THREE.Vector3(c.x, box.min.y, c.z);
+      obj.position.copy(base).negate();
+      obj.traverse((q) => { const M = q as THREE.Mesh; if (M.isMesh) { M.castShadow = true; M.receiveShadow = true; } });
+      const g = new THREE.Group(); g.add(obj);
+      cache.set(src, { obj: g, inner: obj, base, size: Math.max(sz.x, sz.y, sz.z) || 1, ground: new Map() });
+      res(); for (const f of waiting) f();
+    };
+    try {
+      const L = new GLTFLoader();
+      if (src.startsWith("data:")) L.parse(bytesOf(src), "", (g) => done(g.scene), () => done(null));
+      else L.load(src, (g) => done(g.scene), undefined, () => done(null));
+    } catch { done(null); }
+  });
+}
+export const modelReady = (src: string) => { const q = cache.get(src); return !!q && q !== "loading"; };
+// the ground height of a model at (x, z) in its own units: the top of the widest mesh under that point (the terrain,
+// not a tree or a cloud above it)
+export function groundAt(src: string, x: number, z: number): number | null {
+  const m = cache.get(src);
+  if (!m || m === "loading" || m === "failed") return null;
+  const key = x + "," + z, had = m.ground.get(key);
+  if (had !== undefined) return had;
+  const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.inner.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, 1e5, z), new THREE.Vector3(0, -1, 0));
+  const hits = ray.intersectObject(m.inner, true);
+  m.inner.position.copy(sav); m.inner.updateMatrixWorld(true);
+  const span = (o: THREE.Object3D) => { const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()); return s.x * s.z; };
+  let best: number | null = null, wide = 0;
+  for (const h of hits) { const w = span(h.object); if (w > wide * 1.01 || (Math.abs(w - wide) <= wide * 0.01 && best !== null && h.point.y > best)) { wide = w; best = h.point.y; } }
+  m.ground.set(key, best ?? 0);
+  return best ?? 0;
+}
+
+let renderer: THREE.WebGLRenderer | null = null;
+const toThree = (p: V3) => new THREE.Vector3(p[0], -p[1], -p[2]);       // world: x right, y down, z away -> three: y up, z toward the viewer
+const col = (c: string) => new THREE.Color(c || "#ffffff");
+
+// draw one model at a world position (its base), turned (degrees about the vertical, then tilt), sized to `size` world px
+export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0): boolean {
+  const m = cache.get(src);
+  if (!m) { void loadModel(src); return false; }
+  if (m === "loading" || m === "failed") return false;
+  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  if (!renderer) { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
+  renderer.shadowMap.enabled = shadows;
+  if (renderer.domElement.width !== cw || renderer.domElement.height !== ch) renderer.setSize(cw, ch, false);
+  const scene = new THREE.Scene();
+  // the scene's camera: vertical field of view from the focal length, the same up vector (roll included)
+  const fovV = (2 * Math.atan(H / 2 / cam.focal) * 180) / Math.PI;
+  const C = new THREE.PerspectiveCamera(fovV, W / H, 1, 1e6);
+  C.position.copy(toThree(cam.pos));
+  C.up.copy(toThree([-cam.down[0], -cam.down[1], -cam.down[2]]));
+  C.lookAt(toThree([cam.pos[0] + cam.forward[0], cam.pos[1] + cam.forward[1], cam.pos[2] + cam.forward[2]]));
+  if (cam.cx !== undefined && cam.cy !== undefined && (Math.abs(cam.cx - W / 2) > 0.5 || Math.abs(cam.cy - H / 2) > 0.5)) C.setViewOffset(W, H, W / 2 - cam.cx, H / 2 - cam.cy, W, H);
+  // light: the scene's key (sun) and lamps, plus its ambient level
+  scene.add(new THREE.AmbientLight(rig ? col(rig.tint) : 0xffffff, rig ? 0.55 + rig.ambient * 0.5 : 1.1));
+  const k = size / m.size;
+  const sun = rig?.key ? new THREE.DirectionalLight(col(rig.key.color), 1.6 * rig.key.strength) : new THREE.DirectionalLight(0xffffff, 1.2);
+  const dir = rig?.key ? toThree(rig.key.dir).normalize() : new THREE.Vector3(0.3, 0.8, 0.6).normalize();
+  if (dir.y < 0.15) dir.y = 0.15;
+  sun.position.copy(toThree(at)).add(dir.clone().multiplyScalar(size)); sun.target.position.copy(toThree(at)); scene.add(sun, sun.target);
+  if (shadows) { sun.castShadow = true; const r = size * 0.75; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: size * 3 }); sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = size * 0.0006; sun.shadow.camera.updateProjectionMatrix(); }
+  for (const p of rig?.points || []) { const L = new THREE.PointLight(col(p.color), 2.5 * p.strength, p.radius * 3, 1); L.position.copy(toThree(p.pos)); scene.add(L); }
+  const g = m.obj;
+  g.position.copy(toThree(at));
+  g.scale.setScalar(k);
+  // the anchor (a point in the model's own units) sits at `at`; otherwise the middle of its base
+  if (anchor) { const gy = anchor.y ?? groundAt(src, anchor.x, anchor.z) ?? 0; m.inner.position.set(-anchor.x, -gy, -anchor.z); } else m.inner.position.copy(m.base).negate();
+  g.rotation.set((rot.pitch * Math.PI) / 180, (rot.yaw * Math.PI) / 180, (rot.roll * Math.PI) / 180, "YXZ");
+  scene.add(g);
+  // a set: anything between the camera and the subject (a tree right in front of the lens) steps out of the way,
+  // like a film crew moving foliage; the ground (the widest mesh) always stays
+  const hidden: THREE.Object3D[] = [];
+  if (clear > 0) {
+    g.updateMatrixWorld(true);
+    const eye = C.position, reach = eye.distanceTo(g.position) * clear, B = new THREE.Box3();
+    let wide: THREE.Object3D | null = null, ws = 0;
+    m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { B.setFromObject(q); const s = B.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = q; } } });
+    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); if (B.distanceToPoint(eye) < reach) { q.visible = false; hidden.push(q); } });
+  }
+  renderer.render(scene, C);
+  for (const q of hidden) q.visible = true;
+  scene.remove(g);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(renderer.domElement, 0, 0); ctx.restore();
+  return true;
+}

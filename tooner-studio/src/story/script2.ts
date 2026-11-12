@@ -180,11 +180,11 @@ function castBlock(n: Node, doc: StoryDoc, err: (l: number, m: string) => void) 
     if (!m) { if (part.trim()) err(n.src, `CAST: "${part.trim()}" should look like  Bob = man (kit)`); continue; }
     const name = m[1].trim(), type = m[2], inner = (m[3] || "").trim();
     const o = opts(rest.join(" | "));
-    if (/^(prop|object|vehicle|effect|fx|particles|light|lamp)$/i.test(type)) {
-      const kind = /vehicle/i.test(type) ? "vehicle" : /effect|fx|particles/i.test(type) ? "effect" : /light|lamp/i.test(type) ? "light" : "prop";
+    if (/^(prop|object|vehicle|effect|fx|particles|light|lamp|set|environment|world|location|model)$/i.test(type)) {
+      const kind = /vehicle/i.test(type) ? "vehicle" : /effect|fx|particles/i.test(type) ? "effect" : /light|lamp/i.test(type) ? "light" : /set|environment|world|location/i.test(type) ? "set" : "prop";
       const file = /\.(png|jpe?g|svg|webp|gif|glb|gltf|obj)$/i.test(inner) ? inner : undefined;
       doc.objects!.push({ name, kind, file, fx: kind === "effect" ? inner || name : undefined, size: num(o.size), opts: o });
-      if (file && kind !== "effect") doc.props.push({ name: lc(name), file });
+      if (file && kind !== "effect" && kind !== "set") doc.props.push({ name: lc(name), file });
       continue;
     }
     const f = lc(inner.replace(/:/g, " ") || "kit");
@@ -232,7 +232,7 @@ function shotBlock(n: Node, shot: StoryShot, doc: StoryDoc, err: (l: number, m: 
     return;
   }
   if (K === "effects" || K === "effects / physics" || K === "layers") { for (const c of n.children) effectLine(c, shot, err); return; }
-  if (K === "events") { for (const c of n.children) { (shot.events = shot.events || []).push({ text: flat(c), src: c.src }); eventLine(c, shot); } return; }
+  if (K === "events") { for (const c of n.children) { (shot.events = shot.events || []).push({ text: flat(c), src: c.src }); eventLine(c, shot, doc); } return; }
   if (K === "rules") { for (const c of n.children) (shot.rules = shot.rules || []).push({ text: flat(c), src: c.src }); return; }
   if (K === "transitions") {
     const o = { ...opts(n.value), ...kv(n) };
@@ -365,10 +365,11 @@ function behaviorLine(b: Node, who: string, shot: StoryShot, err: (l: number, m:
   }
 }
 // EVENTS that 10A can already do: "at 1.8s: Ann picks Ticket", "at 3.0s: sparks at Bob head"; the rest wait for 10B-10D
-function eventLine(c: Node, shot: StoryShot) {
+function eventLine(c: Node, shot: StoryShot, doc?: StoryDoc) {
   const t = c.key ? c.key + ": " + c.value : c.value;
-  const m = /^at\s+(\d+(?:\.\d+)?)\s*s?\s*:\s*(\w+)\s+(picks?|takes?|grabs?|holds?|drops?)\s+(\w+)/i.exec(t);
-  if (m) shot.items.push({ kind: "timed", who: m[2], t0: Number(m[1]), what: (/drop/i.test(m[3]) ? "drop " : "hold ") + lc(m[4]), src: c.src });
+  // "at 1.8s: Ann picks Ticket", "at 3s: Bob throws Ball at Ann", "1.2-2s: Bob walk to Fire": a timed action for that character
+  const m = /^(?:at\s+)?(\d+(?:\.\d+)?)\s*s?\s*(?:[-–]\s*(\d+(?:\.\d+)?)\s*s?)?\s*:\s*(\w+)\s+(.+)$/i.exec(t);
+  if (m && (!doc || doc.cast.some((q) => lc(q.name) === lc(m[3])))) shot.items.push({ kind: "timed", who: m[3], t0: Number(m[1]), t1: m[2] ? Number(m[2]) : undefined, what: m[4].trim(), src: c.src });
 }
 function effectLine(c: Node, shot: StoryShot, err: (l: number, m: string) => void) {
   const t = c.key ? c.key + ": " + c.value : c.value;

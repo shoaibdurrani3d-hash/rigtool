@@ -2,6 +2,38 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 10C: Story Nodes, hands and 3D sets
+
+Examples: `examples/park.story.txt` (Rusty and Bo in a low-poly 3D park, a ball thrown and caught),
+`examples/hands.story.txt` (pick up, give, drop, throw to / at).
+
+- **Story Nodes** (🧩 Nodes in the toolbar): build the story as a node graph, like ComfyUI. Character, Object and
+  3D Set nodes are the cast; a **Shot** node takes a **Camera**, a **Lighting**, the **Characters in Shot**
+  (start position, facing, pose, expression, end position, what they say), **Place Prop** and **Effect** nodes and
+  its rules; every shot goes into the **Story** node and they play in order of their number. A Character in Shot
+  takes action nodes in time: **Animation / Pose** (any library action), **Expression** (mixes, over a time,
+  overshoot), **Hands**, **Walk / Run**, **Look / Turn** and **Behaviour**.
+  Logic: **When** (turns to, looks at, hits, near, expression, says, starts / ends, picks / drops / catches /
+  throws / gives, arrives, at a time, every N s) → **If** (variable test, once, cooldown, delay) → **Then**, with
+  **Do** nodes wired into the Then: Character, Light, Effect, Camera Shake, Sound, Variable, Physics (physics is
+  worked out by the physics phase; until then the report lists it). A Then goes into a Shot (that shot only) or
+  the Story (always).
+  Sockets are typed and coloured, wires only join matching types; double-click (or drop a wire on empty space)
+  to search for a node, right-click for menus, wheel to zoom, drag to pan, Shift-drag to select, Delete,
+  Ctrl+D / C / V / Z / A, F to fit. The graph compiles live to a Story 2 script (shown on the right; "To script"
+  sends it to the Story editor, "From script" turns a script into nodes) and **▶ Build scene** builds it.
+  The graph is saved with the project.
+- **Hands**: `hold Ball (left hand)`, `pick Hammer (right hand)`, `drop Ball`, `give Ticket to Ann`,
+  `throw Ball to Bo` (caught), `throw Ball at Anvil` (a hit), `put Cup on Table`. Throw, drop, give and put use the
+  hand that holds the object unless you name one (`throw Ball to Bo (left hand)`); naming the other hand passes it
+  across first. The receiving hand: `throw Ball to Bo (catch left)` or `give Ticket to Ann's left hand`.
+- **3D sets**: `Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1 | turn: 0 | sky: #a8d4ee`. A glTF / GLB
+  environment drawn by three.js through the scene camera (same position, lens and roll) and lit by the scene's
+  sun and lamps, with soft shadows. `spot` is the point of the model (in its own units) that sits under the middle
+  of the stage, standing on the model's ground there; things between the camera and the stage (a tree right in
+  front of the lens) step aside (`clear: off` keeps them). A `.glb` prop (`Car = vehicle (car.glb) | size: 4m`)
+  stands where PROPS places it.
+
 ## Phase 10B: behaviour, expression mixes, walking and logic rules
 
 Example: `examples/blacksmith.story.txt` (Rusty walks to an anvil, hammers it; the hit fires rules).

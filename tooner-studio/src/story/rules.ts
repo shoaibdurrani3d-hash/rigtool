@@ -57,7 +57,7 @@ export function parseRule(text: string, src: number): Rule | string {
   else if ((m = /^when (\w+) (?:is|gets|becomes|looks) (\w+)$/i.exec(t))) trig = { k: "expression", who: m[1], name: lc(m[2]), op: ">", v: 40 };
   else if ((m = /^when (\w+) says "(.+)"$/i.exec(t))) trig = { k: "says", who: m[1], word: lc(m[2]) };
   else if ((m = /^when (\w+) (starts|ends|finishes|stops) (\w+)$/i.exec(t))) trig = { k: /start/i.test(m[2]) ? "start" : "end", who: m[1], action: lc(m[3]) };
-  else if ((m = /^when (\w+) (picks?(?: up)?|takes?|grabs?|drops?) (\w+)$/i.exec(t))) trig = { k: /drop/i.test(m[2]) ? "drops" : "picks", who: m[1], target: m[3] };
+  else if ((m = /^when (\w+) (picks?(?: up)?|takes?|grabs?|drops?|catch(?:es)?|throws?|tosses|gives?)(?: the| a)? (\w+)(?: to (\w+))?$/i.exec(t))) trig = { k: /drop/i.test(m[2]) ? "drops" : /catch/i.test(m[2]) ? "catches" : /throw|toss/i.test(m[2]) ? "throws" : /give/i.test(m[2]) ? "gives" : "picks", who: m[1], target: /give/i.test(m[2]) ? m[4] || "anyone" : m[3] };
   else if ((m = /^when (\w+) (?:arrives?|gets?|reaches?) (?:at |to )?(\w+)$/i.exec(t))) trig = { k: "arrives", who: m[1], target: m[2] };
   else if ((m = /^at ([\d.]+)\s*s?$/i.exec(t))) trig = { k: "at", t: Number(m[1]) };
   else if ((m = /^every ([\d.]+)\s*s?(?: while (\w+))?$/i.exec(t))) trig = { k: "every", dt: Math.max(0.1, Number(m[1])), while: m[2] };
@@ -83,7 +83,7 @@ function matches(r: Rule, f: Fact, prevW: Map<string, number>): boolean {
     }
     case "says": return f.type === "says" && same(T.who, f.who) && (f.word === T.word || (T.word!.includes(" ") && (f.word || "").includes(T.word!)));
     case "start": case "end": return f.type === T.k && same(T.who, f.who) && !!f.action && lc(f.action).includes(T.action!);
-    case "picks": case "drops": return f.type === T.k && same(T.who, f.who) && same(T.target, f.target);
+    case "picks": case "drops": case "catches": case "throws": case "gives": return f.type === T.k && same(T.who, f.who) && same(T.target, f.target);
     case "arrives": return f.type === "arrives" && same(T.who, f.who) && same(T.target, f.target);
     case "at": case "every": return f.type === "time" && (f as { rule?: Rule }).rule === r;
   }

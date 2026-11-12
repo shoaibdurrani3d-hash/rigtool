@@ -31,6 +31,7 @@ import { useStore, type KitSel } from "./store";
 import { DRAG as LIBDRAG } from "./Library";
 import { activeAttach, propFrame } from "../engine/props";
 import { faceMod, onFaceLoaded } from "../face/loader";
+import { onModelsReady } from "../engine/render";
 import { KIT_PLACE } from "../engine/kitPlace";
 import { altClickTargets, compToFaceDelta, dragTargets, drawEditPoints, drawGrid3d, drawPartOutline, kitEntries, kitPartAt, partCenter, pickEditPoint, startPtDrag, type PtDrag } from "./kitCanvas";
 import { flatB } from "../facekit/bez";
@@ -362,6 +363,7 @@ export default function Viewport() {
   }
 
   useEffect(() => onFaceLoaded(() => force((n) => n + 1)), []);
+  useEffect(() => onModelsReady(() => force((n) => n + 1)), []);
   useEffect(() => {
     const pending = project.layers.filter((l) => l.kind === "image" && !getImage(l.src));
     if (pending.length) { const id = setTimeout(() => force((n) => n + 1), 150); return () => clearTimeout(id); }

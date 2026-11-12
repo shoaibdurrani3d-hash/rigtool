@@ -7,6 +7,7 @@ import { applyShots, newShot } from "../engine/shots";
 import { DEFAULT_LIFE } from "../engine/timeline";
 import { applyLens, facingYaw, fxFor, objectPositions, placeCast, resolve, shotLights, type B2 } from "./build2";
 import { applyFeature, applyMix, gaze, modifier, parseWalk, posture, turnTo, walkSpeed, type Mix, type Walk } from "./behave";
+import { attachFor, fall, fly, handAt, parseHandOp, reach, type Hand, type HandOp } from "./hands";
 import { parseRule, runRules, type Fact, type Rule, type RuleCtx } from "./rules";
 import { colorWord } from "./script2";
 import { expressionMix, strongest } from "./script2";
@@ -40,7 +41,7 @@ import { artFromFile } from "../rig/importArt";
 import { charTypeOf, headWorld } from "../engine/render";
 import { newShapeLayer } from "../engine/shapes";
 import type { VPath } from "../vector/geom";
-import type { Animated, Ease, RigLayer, LightLayer } from "../engine/types";
+import type { Animated, Ease, Key, RigLayer, LightLayer } from "../engine/types";
 // face styles for a face kit (CAST: Rusty = rusty.svg (kit kiwi))
 export function styleFaceKit(K: FaceKitLayer, style: string) {
   if (style !== "kiwi") return false;
@@ -73,6 +74,8 @@ export interface StoryAssets {
   files?: Record<string, { src: string; name: string }>;     // files the script names (props, set layers, sounds, music), by file name
 }
 export interface BuildReport { duration: number; shots: number; lines: number; actions: string[]; missing: string[]; notes?: string[]; rules?: string[]; notYet?: string[]; shotTimes?: { t0: number; t1: number; label?: string }[] }
+// a free object's position from t on (keys before stay, so its place before the hand-off stays)
+const putFree = (list: Key<number>[] | undefined, t: number, v: number): Key<number>[] => { const out = (list || []).filter((k) => k.t < t - 1e-4); if (!out.length && list?.length) out.push({ ...list[0], t: 0, ease: "hold" }); out.push({ t, v: Math.round(v * 100) / 100, ease: "linear" }); return out.sort((a, b) => a.t - b.t); };
 // Story 2 behaviour words that are layered modifiers (built in Phase 10B), not actions of their own
 const MODIFIER = /^(slight[_ ]?)?(sway|swaying|breathe|breathing|blink|blinks|micro[_ ]?blinks?|lean[_ ]?(forward|back(ward)?)?.*|look[_ ]?(at|down|up|around|away).*|gaze.*|head[_ ]?turn.*|occasional[_ ]?.*|slow[_ ]?head[_ ]?turn.*|shocked[_ ]?hold|hold[_ ]?still|nod.*)$/i;
 
@@ -174,6 +177,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   const walks: (Walk & { ev: number })[] = [];
   const blinkAt: { who: string; t: number }[] = [];
   const facts: Fact[] = [];             // what happens, for the RULES (10B)
+  const handOps: HandOp[] = [];         // holding, picking up, dropping, giving, throwing, putting down (10C)
   const cueEv: { who: string; what: string; t: number; shot: number; t1?: number; cut?: boolean }[] = [];
   const notes: string[] = [], notYet: string[] = [];
   report.notes = notes; report.notYet = notYet;
@@ -224,7 +228,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       if (ch.end?.position && !/^same$/i.test(ch.end.position)) { walks.push({ who: ch.name, t0: sp.t1, t1: sp.t1, to: ch.end.position, run: false, src: ch.src, shot: i, ev: events.length, endOfShot: true } as Walk & { ev: number }); events.push({ who: ch.name, t: sp.t1, t1: sp.t1, action: "walk", cut: true, range: true, noTravel: true, walk: walks.length - 1 }); }
       if (ch.end?.pose && !/^same$/i.test(ch.end.pose)) events.push({ who: ch.name, t: Math.max(sp.t0, sp.t1 - 0.7), t1: sp.t1, action: ch.end.pose, cut: true, range: true });
     }
-    for (const e of s.events || []) if (!/^at\s+[\d.]+\s*s?\s*:\s*\w+\s+(picks?|takes?|grabs?|holds?|drops?)\s/i.test(e.text)) notYet.push(`line ${e.src}: event "${e.text.split("\n")[0].slice(0, 60)}" (interactions and physics: Phase 10C / 10D)`);
+    for (const e of s.events || []) if (!/^(?:at\s+)?[\d.]+\s*s?\s*(?:[-–]\s*[\d.]+\s*s?)?\s*:\s*\w+\s/i.test(e.text) || !doc.cast.some((q) => new RegExp("^(?:at\\s+)?[\\d.]+\\s*s?\\s*(?:[-–]\\s*[\\d.]+\\s*s?)?\\s*:\\s*" + q.name + "\\s", "i").test(e.text))) notYet.push(`line ${e.src}: event "${e.text.split("\n")[0].slice(0, 60)}" (interactions and physics: Phase 10C / 10D)`);
     if (s.post?.length) notYet.push(`shot ${i + 1}: post ${s.post.join(" + ")} (Phase 10E)`);
   });
   report.shotTimes = shotSpan.map((q, i) => ({ ...q, label: doc.shots[i].label }));
@@ -261,6 +265,13 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       if ((m = /^(?:gaze(?:s)?(?:\s+at)?|look(?:s|ing)?[_ ]at|watch(?:es|ing)?|stare(?:s)?[_ ]at|glance(?:s)?[_ ]at)\s+(\w+)\s*(?:\((eyes|head|body)(?:\s+only)?\))?/.exec(w))) { gazes.push({ who, target: m[1], mode: (m[2] as "eyes" | "head" | "body") || (/glance/.test(w) ? "eyes" : "head"), t: c.t, t1: t1c }); continue; }
       // turning the body: "turn to Ann", "turns_face to Bob", "face Fire"
       if ((m = /^(?:turn(?:s)?(?:[_ ]face)?|face(?:s)?|turn(?:s)?[_ ]around[_ ]to)\s+(?:to(?:ward(?:s)?)?\s+)?(\w+)$/.exec(w))) { turns.push({ who, target: m[1], t: c.t }); continue; }
+      // hands (10C): hold / pick up / drop / give / throw / put down an object
+      const ho = parseHandOp(who, c.what, c.t);
+      if (ho) {
+        handOps.push(ho);
+        if (ho.kind === "throw") { const a = findAction("throw") || findAction("toss"); if (a) events.push({ who, t: Math.max(0, c.t - 0.45), t1: c.t + 0.4, action: a.ref, cut: true, range: true }); }
+        continue;
+      }
       // hitting / touching something: "hit Anvil with Hammer", "hammers Anvil", "kick Ball", "touch Ann"
       if ((m = /^(hit|hits|strike|strikes|hammer|hammers|punch|punches|kick|kicks|touch|touches|tap|taps|poke|pokes|knock|knocks)\s+(?:the\s+)?(\w+)(?:\s+with\s+(?:the\s+|a\s+)?(\w+))?$/.exec(w.replace(/\s*\([^)]*\)\s*/g, " ").trim()))) {
         const verb = m[1], soft = /touch|tap|poke/.test(verb);
@@ -302,8 +313,10 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     for (const L of S.layers) { const f = file(L.file); if (!f) continue; const k = await keyOut(f.src); setImgs[S.name].push({ name: S.name + " · " + L.name, src: k.src, w: k.w, h: k.h, depth: L.depth, y: L.y || 0 }); }
   }
   const propImgs: Record<string, { src: string; w: number; h: number; grid: { cols: number; rows: number } | null }> = {};
+  const modelSrc: Record<string, string> = {};     // 3D models (glTF / GLB) by object name
   for (const P of doc.props) {
     const f = file(P.file); if (!f) continue;
+    if (/\.(glb|gltf)$/i.test(P.file)) { modelSrc[P.name] = f.src; continue; }
     const k = await keyOut(f.src), grid = await detectGrid(P.file, k.src);
     propImgs[P.name] = { src: k.src, w: k.w, h: k.h, grid };
   }
@@ -376,6 +389,108 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         facts.push({ type: "looks_at", who: g.who, target: g.target, t: g.t });
       }
       for (const b of blinkAt) { const L = layerOf(b.who), F = L && p.layers.find((l) => l.id === faceOf[L.id]); if (F && F.kind === "facekit") F.blinks = [...(F.blinks || []), { id: "bk" + Math.random().toString(36).slice(2, 7), t: b.t, frames: 6 }]; }
+    }
+    // objects in hands: parent switches at the contact, the arm reaching, drops and throws flying
+    function applyHands() {
+      const U = doc.units || 180, gy = p.groundY;
+      const layerOf = (n: string) => p.layers.find((l) => l.id === ids[n.toLowerCase()]) as Animated | undefined;
+      const shotAt = (t: number) => Math.max(0, shotSpan.findIndex((q) => t >= q.t0 - 1e-6 && t < q.t1));
+      const byObj = new Map<string, HandOp[]>();
+      for (const o of [...handOps].sort((a, b) => a.t - b.t)) { const k = o.what.toLowerCase(); byObj.set(k, [...(byObj.get(k) || []), o]); }
+      for (const [nm, ops] of byObj) {
+        const def = (doc.objects || []).find((q) => q.name.toLowerCase() === nm), img = propImgs[nm];
+        let O = p.layers.find((l): l is PropLayer => l.kind === "prop" && l.name.toLowerCase() === nm && !l.fx);
+        if (!O && !img) { report.missing.push(`object "${nm}" (no picture for it: add it to the CAST with a file)`); continue; }
+        const cw = img ? (img.grid ? img.w / img.grid.cols : img.w) : O!.w, ch = img ? (img.grid ? img.h / img.grid.rows : img.h) : O!.h;
+        const scale = ((def?.size || 0.3) * U) / Math.max(cw, ch), halfH = (ch * scale) / 2;
+        if (!O) {
+          // not placed in the scene: it appears in the first holder's hand
+          const first = ops[0], L = layerOf(first.who);
+          if (!L) { report.missing.push(`hands: "${first.who}" is not in the cast`); continue; }
+          O = { id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: def?.name || nm, visible: true, items: [{ kind: "image", src: img!.src, w: img!.w, h: img!.h, m: [1, 0, 0, 1, 0, 0] }], w: cw, h: ch, z: 0, tracks: newPropTracks(W / 2, gy - halfH), attach: attachFor(L.id, first.hand), billboard: true } as PropLayer;
+          O.tracks.opacity = [{ t: 0, v: 0, ease: "hold" }, { t: first.t, v: 1, ease: "hold" }];
+          p.layers.push(O);
+        }
+        O.tracks.scale = [{ t: 0, v: Math.round(scale * 1000) / 1000 }];
+        // where the hand holds it: grip point (fractions of the picture) and a turn
+        const gm = /\(?\s*([\d.]+)\s*,\s*([\d.]+)\s*\)?/.exec(def?.opts.grip || ""), gx = gm ? Number(gm[1]) : 0.5, gyf = gm ? Number(gm[2]) : 0.5;
+        O.tracks.ox = [{ t: 0, v: Math.round((0.5 - gx) * cw * scale) }]; O.tracks.oy = [{ t: 0, v: Math.round((0.5 - gyf) * ch * scale) }];
+        if (def?.opts.rot) O.tracks.rot = [{ t: 0, v: Number(/-?[\d.]+/.exec(def.opts.rot)?.[0] || 0) }];
+        const parents = (O.parents = O.parents || []);
+        let holder: { L: Animated; who: string; hand: Hand } | null = O.attach ? { L: p.layers.find((l) => l.id === O!.attach!.layer) as Animated, who: ops[0].who, hand: ops[0].hand } : null;
+        const freeAt = (t: number): [number, number, number] => [evalKeys(O!.tracks.x, t, W / 2), evalKeys(O!.tracks.y, t, gy - halfH), evalKeys(O!.tracks.z, t, O!.z)];
+        const posOf = (n: string, t: number): [number, number, number] | null => { const L = layerOf(n); if (L) return handAt(L, p, t, "R") || [evalKeys(L.x, t, W / 2), gy - U, evalKeys(L.z, t, 0)]; const q = objPos[shotAt(t)]?.[n.toLowerCase()]; if (!q) return null; const d2 = (doc.objects || []).find((x) => x.name.toLowerCase() === n.toLowerCase()); return [q.x, gy - (d2?.size || 0.8) * U * 0.9, q.z]; };
+        const toFree = (t: number, at: [number, number, number]) => { parents.push({ t, to: null }); O!.tracks.x = putFree(O!.tracks.x, t, at[0]); O!.tracks.y = putFree(O!.tracks.y, t, at[1]); O!.tracks.z = putFree(O!.tracks.z, t, at[2]); };
+        for (const op of ops) {
+          const L = layerOf(op.who);
+          if (!L) { report.missing.push(`hands: "${op.who}" is not in the cast`); continue; }
+          // the hand that lets go: the one named, else the one holding it (no surprise swap to the right hand)
+          const releasing = op.kind === "drop" || op.kind === "give" || op.kind === "throw" || op.kind === "put";
+          const hand: Hand = releasing && !op.handSet && holder && holder.L === L ? holder.hand : op.hand;
+          const side = hand === "L" ? "L" : "R";
+          // named a different hand than the one holding it: pass it across first
+          if (releasing && op.handSet && holder && holder.L === L && holder.hand !== hand) {
+            const ts = Math.max(0, op.t - 0.45);
+            const mid = handAt(L, p, ts, holder.hand);
+            if (mid) reach(L, p, side, mid, ts, 0.3, 0.2);
+            parents.push({ t: ts, to: attachFor(L.id, hand) });
+            holder = { L, who: op.who, hand };
+          }
+          const rh: Hand = op.toHand || "R", rside = rh === "L" ? "L" : "R";
+          if (op.kind === "hold" || op.kind === "pick") {
+            if (!holder && !(op === ops[0] && O.attach)) {
+              const at = freeAt(op.t);
+              if (op.kind === "pick" || parents.length || !O.attach) reach(L, p, side, at, op.t);
+              parents.push({ t: op.t, to: attachFor(L.id, op.hand) });
+            }
+            holder = { L, who: op.who, hand: op.hand };
+            facts.push({ type: "picks", who: op.who, target: nm, t: op.t });
+          } else if (op.kind === "drop") {
+            const from = holder ? handAt(holder.L, p, op.t, holder.L === L ? hand : holder.hand) : null;
+            if (!from) continue;
+            toFree(op.t, from);
+            const land = fall(O, from, gy - halfH, op.t, U);
+            facts.push({ type: "drops", who: op.who, target: nm, t: op.t }, { type: "touches", who: def?.name || nm, target: "ground", t: land, at: { x: from[0], z: from[2] } });
+            holder = null;
+          } else if (op.kind === "give" && op.to) {
+            const R = layerOf(op.to);
+            if (!R) { report.missing.push(`give: "${op.to}" is not in the cast`); continue; }
+            const a = handAt(L, p, op.t, hand) || freeAt(op.t), b = handAt(R, p, op.t, rh) || a, mid: [number, number, number] = [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 0.05 * U, (a[2] + b[2]) / 2];
+            reach(L, p, side, mid, op.t, 0.5, 0.25); if (rh !== "both") reach(R, p, rside, mid, op.t, 0.4, 0.35);
+            parents.push({ t: op.t, to: attachFor(R.id, rh) });
+            facts.push({ type: "gives", who: op.who, target: op.to, t: op.t }, { type: "picks", who: op.to, target: nm, t: op.t });
+            holder = { L: R, who: op.to, hand: rh };
+          } else if (op.kind === "throw" && op.to) {
+            const Rc0 = layerOf(op.to);
+            const from = handAt(L, p, op.t, hand) || freeAt(op.t), to = op.on === "catch" && Rc0 ? handAt(Rc0, p, op.t + 0.5, rh) || posOf(op.to, op.t + 0.5) : posOf(op.to, op.t + 0.5);
+            if (!to) { notes.push(`throw: "${op.to}" not found`); continue; }
+            const dist = Math.hypot(to[0] - from[0], to[2] - from[2], to[1] - from[1]) / U, dur = Math.max(0.35, Math.min(1.4, dist / 6.5));
+            toFree(op.t, from);
+            fly(O, from, to, op.t, dur, (0.25 * dist + 0.35) * U, 540);
+            const Rc = layerOf(op.to);
+            if (op.on === "catch" && Rc) {
+              if (rh !== "both") reach(Rc, p, rside, to, op.t + dur, 0.35, 0.3);
+              parents.push({ t: op.t + dur, to: attachFor(Rc.id, rh) });
+              holder = { L: Rc, who: op.to, hand: rh };
+              facts.push({ type: "catches", who: op.to, target: nm, t: op.t + dur });
+            } else {
+              facts.push({ type: "hits", who: def?.name || nm, target: op.to, with: def?.name || nm, t: op.t + dur, at: { x: to[0], z: to[2] } });
+              fall(O, to, gy - halfH, op.t + dur, U);
+              holder = null;
+            }
+            facts.push({ type: "throws", who: op.who, target: nm, t: op.t });
+          } else if (op.kind === "put" && op.on) {
+            const q = objPos[shotAt(op.t)]?.[op.on.toLowerCase()] || (() => { const Lr = layerOf(op.on!); return Lr ? { x: evalKeys(Lr.x, op.t, W / 2), z: evalKeys(Lr.z, op.t, 0) } : null; })();
+            if (!q) { notes.push(`put: "${op.on}" not found`); continue; }
+            const d2 = (doc.objects || []).find((x) => x.name.toLowerCase() === op.on!.toLowerCase()), top = gy - (d2?.size || 0) * U * 0.82 - halfH;
+            reach(L, p, side, [q.x, top, q.z], op.t, 0.5, 0.35);
+            toFree(op.t, [q.x, top, q.z]);
+            facts.push({ type: "drops", who: op.who, target: nm, t: op.t });
+            holder = null;
+          }
+        }
+        parents.sort((a, b) => a.t - b.t);
+      }
     }
     // the RULES: facts from everything built, then the rules work out (and do) what follows
     function runStoryRules() {
@@ -465,6 +580,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           // a character: "Ann smiles 0.8s", "Ann: look_at Bob", "Ann: expression happy 60 over 0.3s", "Bob nods", "Ann: wave"
           const cm = /^(\w+)\s*:?\s+(.+)$/.exec(a);
           const C = cm && layerOf(cm[1]);
+          if (cm && C && /^physics\b/i.test(cm[2].trim())) { (report.notYet ||= []).push(`physics "${cm[1]}: ${cm[2].trim()}" (rule at ${t.toFixed(2)} s) waits for the physics phase`); return []; }
           if (cm && C) {
             const who = cm[1];
             let what = cm[2].trim().toLowerCase().replace(/^(smiles|laughs|frowns|cries|nods|waves|blinks|winks|shrugs)\b/, (x) => x.replace(/s$/, ""));
@@ -754,6 +870,32 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         tr.opacity = [{ t: 0, v: i === 0 ? 1 : 0, ease: "hold" }, { t: span(i).t0, v: 1, ease: "hold" }];
         p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [{ kind: "image", src: img.src, w: img.w, h: img.h, m: [1, 0, 0, 1, 0, 0] }], w: cw, h: chh, z: at.z, tracks: tr, billboard: true } as PropLayer);
       } });
+      // 3D sets (CAST: Park = set (park.glb) | size: 50m | spot: 0, 2 | turn: 30): the whole model stands in the world,
+      // its spot (a point in the model's own units, on its ground) under the middle of the stage; drawn behind everything
+      for (const o of doc.objects || []) {
+        if (o.kind !== "set" || !o.file) continue;
+        const f = file(o.file); if (!f) continue;
+        if (!/\.(glb|gltf)$/i.test(o.file)) { (report.notYet ||= []).push(`set "${o.name}": only glTF / GLB models for now`); continue; }
+        const sp = (o.opts.spot || o.opts.center || "").split(/[\s,]+/).filter(Boolean).map(Number);
+        const anchor = sp.length >= 2 && sp.every(isFinite) ? { x: sp[0], z: sp[sp.length - 1], ...(sp.length >= 3 ? { y: sp[1] } : {}) } : { x: 0, z: 0 };
+        const at = (o.opts.at || "").split(/[\s,]+/).filter(Boolean).map(Number);
+        const tr = newPropTracks(W / 2 + (at[0] || 0) * (doc.units || 180), groundY);
+        tr.ry = [{ t: 0, v: Number(o.opts.turn || o.opts.rot || 0) || 0 }];
+        p.layers.unshift({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [], w: 100, h: 100, z: (at[1] || 0) * (doc.units || 180), tracks: tr,
+          model: { src: f.src, size: (o.size || 30) * (doc.units || 180), anchor, env: true, ...(o.opts.clear ? { clear: /off|no/i.test(o.opts.clear) ? 0 : Number(o.opts.clear) || 0.6 } : {}) } } as PropLayer);
+        p.background = (o.opts.sky && (colorWord(o.opts.sky) || o.opts.sky)) || "#a8d4ee";
+      }
+      // 3D model props placed with PROPS
+      doc.shots.forEach((s, i) => { for (const o of s.objects || []) {
+        const nm = o.name.toLowerCase(), src = modelSrc[nm], at = objPos[i][nm];
+        if (!src || !at || placed.has(nm)) continue;
+        placed.add(nm);
+        const def = (doc.objects || []).find((q) => q.name.toLowerCase() === nm);
+        const tr = newPropTracks(at.x, groundY);
+        tr.ry = [{ t: 0, v: Number(def?.opts.rot || def?.opts.turn || 0) || 0 }];
+        tr.opacity = [{ t: 0, v: i === 0 ? 1 : 0, ease: "hold" }, { t: span(i).t0, v: 1, ease: "hold" }];
+        p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [], w: 100, h: 100, z: at.z, tracks: tr, model: { src, size: (def?.size || 1) * (doc.units || 180) } } as PropLayer);
+      } });
       // EFFECTS: continuous on an object / character for the shot, or a burst at a time (on a body part)
       const JOINT: Record<string, string> = { head: "head", face: "head", hand: "handR", right_hand: "handR", left_hand: "handL", hands: "hands", chest: "chest", body: "chest", hips: "hips", foot: "footR", feet: "footR" };
       doc.shots.forEach((s, i) => { for (const e of s.effects || []) {
@@ -767,6 +909,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         else fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + (e.at ? " · " + e.at : ""), at || { x: W / 2, z: 0 }, null, t0, t1);
       } });
     }
+    // Story 2 (10C): hands
+    if (doc.version === 2 && handOps.length) applyHands();
     // Story 2 (10B): named lights from the CAST (LampA = light (point) | at: Anvil | color: warm | intensity: 0.8 | radius: 3m)
     if (doc.version === 2) for (const o of (doc.objects || []).filter((q) => q.kind === "light")) {
       const sun = /sun|key|direction/i.test(o.fx || "") || /^sun$/i.test(o.opts._ || "");
