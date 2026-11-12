@@ -7,6 +7,7 @@
 import type { Animated, Ease, Key, Project, PropLayer } from "../engine/types";
 import { evalKeys } from "../engine/keys";
 import { placementOf } from "../engine/render";
+import { ragdoll } from "./ragdoll";
 import { simulate, simplify, type Body, type Contact, type V3 } from "../engine/physics";
 import type { Fact } from "./rules";
 import type { StoryDoc } from "./script";
@@ -334,7 +335,14 @@ export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U:
     faceHit(p, L, t, "pain", 0.6 + 0.3 * a, 1.1);
     return;
   }
-  // thrown: flies along the hit, tumbles, lands, slides and stays down
+  // thrown: flies along the hit, goes limp limb by limb (ragdoll), lands, slides and stays down
+  if (style === "ragdoll" || J >= 45) {
+    const vr = Math.min(6, 1.2 + J / 350) * U;
+    if (ragdoll(p, L, { t, dir: nrm, speed: vr, up: (1.2 + 0.25 * vr / U) * U, U, gy, dur: 2.8 })) {
+      faceHit(p, L, t, "shocked", 0.9, 0.7); faceHit(p, L, t + 0.6, "pain", 0.9, 2.5);
+      return;
+    }
+  }
   const v = Math.min(5.5, 1.5 + J / 400) * U, g = 9.8 * U;
   const hx = nrm[0], hz = nrm[2], hn = Math.hypot(hx, hz) || 1;
   const vx = (hx / hn) * v, vz = (hz / hn) * v, vy = (2.2 + 0.2 * v / U) * U;
