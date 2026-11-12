@@ -12,7 +12,7 @@
 //
 // Lines: Name (emotion) [action]: what they say. Shots: framing [on names] | length | move |
 // in: transition [seconds] | angle: low/high/dutch | side: degrees. "#" starts a note.
-export interface CastMember { name: string; type: string; face: "kit" | "legacy" | "none" }
+export interface CastMember { name: string; type: string; face: "kit" | "legacy" | "none"; opts?: string[] }   // type: a character type, or an art file (SVG / PSD / PNG) to rig; opts: face style words (kiwi…)
 // {Rusty: flat} inside a line: fires on the next word (at = word index in the line)
 export interface WordCue { at: number; who: string; what: string }
 export type StoryItem =
@@ -20,13 +20,14 @@ export type StoryItem =
   | { kind: "action"; who: string; emotion?: string; action?: string; src: number }
   | { kind: "pause"; dur: number; src: number };
 export interface StoryShot { framing: string; on: string[]; dur?: number; move: string; angle: string; side?: number; amount?: number; trans: { kind: string; dur: number }; items: StoryItem[]; src: number; set?: string; light?: string; x?: number }
-export interface StorySet { name: string; layers: { name: string; file: string; depth: number }[] }
+export interface StorySet { name: string; layers: { name: string; file: string; depth: number; y?: number }[] }   // y: move the layer up (-) or down (+), frame pixels
 export interface StoryDoc {
   title: string; size?: [number, number]; fps?: number; cast: CastMember[];
   background?: string; audio?: string; captions: string;
   shots: StoryShot[]; errors: { line: number; msg: string }[];
   props: { name: string; file: string }[]; sfx: { name: string; file: string }[]; sets: StorySet[];
   light?: string; music?: { file: string; volume: number };
+  motion?: string;        // overshoot / bouncy / smooth: how poses and expressions change
 }
 export const NARRATOR = /^(narrator|vo|voice ?over|v\.o\.)$/i;
 // "words {Who: what} more words" -> clean text + the cues, each on the word after it
@@ -66,17 +67,17 @@ export function parseScript(text: string): StoryDoc {
   text.split(/\r?\n/).forEach((raw, i) => {
     const src = i + 1, line = raw.replace(/\s+#.*$/, "").trim();
     if (!line || line.startsWith("#") || line.startsWith("//")) return;
-    const hdr = /^(TITLE|SIZE|FPS|CAST|BACKGROUND|BG|AUDIO|CAPTIONS|PROP|SFX|SET|LIGHT|MUSIC)\s*:\s*(.*)$/i.exec(line);
+    const hdr = /^(TITLE|SIZE|FPS|CAST|BACKGROUND|BG|AUDIO|CAPTIONS|PROP|SFX|SET|LIGHT|MUSIC|MOTION)\s*:\s*(.*)$/i.exec(line);
     if (hdr) {
       const k = hdr[1].toUpperCase(), v = hdr[2].trim();
       if (k === "TITLE") doc.title = v;
       else if (k === "SIZE") { const m = /(\d+)\s*[x×]\s*(\d+)/.exec(v); if (m) doc.size = [Number(m[1]), Number(m[2])]; else if (/vertical|9:16|short/i.test(v)) doc.size = [1080, 1920]; else if (/square|1:1/i.test(v)) doc.size = [1080, 1080]; else doc.errors.push({ line: src, msg: "SIZE: write it like 1920x1080" }); }
       else if (k === "FPS") doc.fps = Math.max(1, Math.min(120, Number(v) || 30));
       else if (k === "CAST") for (const part of v.split(/[|;]/)) {
-        const m = /^\s*([^=]+?)\s*=\s*([\w-]+)\s*(?:\(([^)]*)\))?\s*$/.exec(part);
+        const m = /^\s*([^=]+?)\s*=\s*([\w./\\-]+)\s*(?:\(([^)]*)\))?\s*$/.exec(part);
         if (!m) { if (part.trim()) doc.errors.push({ line: src, msg: `CAST: "${part.trim()}" should look like  Bob = man (kit)` }); continue; }
         const f = (m[3] || "kit").toLowerCase();
-        doc.cast.push({ name: m[1], type: m[2].toLowerCase(), face: /legacy|pack|old/.test(f) ? "legacy" : /none|no/.test(f) ? "none" : "kit" });
+        doc.cast.push({ name: m[1], type: /\.(svg|psd|png)$/i.test(m[2]) ? m[2] : m[2].toLowerCase(), face: /legacy|pack|old/.test(f) ? "legacy" : /\bnone\b|\bno face\b/.test(f) ? "none" : "kit", opts: f.split(/[\s,]+/).filter((w) => w && !/^(kit|legacy|none)$/.test(w)) });
       }
       else if (k === "BACKGROUND" || k === "BG") doc.background = v;
       else if (k === "AUDIO") doc.audio = v;
@@ -90,12 +91,13 @@ export function parseScript(text: string): StoryDoc {
         if (!m) { doc.errors.push({ line: src, msg: "SET: write it like  park = sky: sky.png 4000 | deck: platform.png 40" }); return; }
         const set: StorySet = { name: m[1].trim().toLowerCase(), layers: [] };
         for (const part of m[2].split("|")) {
-          const q = /^\s*(?:([\w -]+?)\s*:)?\s*(\S+\.(?:png|jpe?g|webp|gif|svg))\s*(-?\d+(?:\.\d+)?)?\s*$/i.exec(part);
-          if (q) set.layers.push({ name: (q[1] || q[2]).trim(), file: q[2], depth: Number(q[3] ?? 500) });
+          const q = /^\s*(?:([\w -]+?)\s*:)?\s*(\S+\.(?:png|jpe?g|webp|gif|svg))\s*(-?\d+(?:\.\d+)?)?(?:\s+y\s*([+-]?\d+(?:\.\d+)?))?\s*$/i.exec(part);
+          if (q) set.layers.push({ name: (q[1] || q[2]).trim(), file: q[2], depth: Number(q[3] ?? 500), ...(q[4] ? { y: Number(q[4]) } : {}) });
           else if (part.trim()) doc.errors.push({ line: src, msg: `SET layer "${part.trim()}" should look like  sky: sky.png 4000  (name: file depth)` });
         }
         doc.sets.push(set);
       } else if (k === "LIGHT") doc.light = v;
+      else if (k === "MOTION") doc.motion = v.toLowerCase();
       else if (k === "MUSIC") { const m = /^(.+?)\s*(?:\s(\d+(?:\.\d+)?)%?)?$/.exec(v); doc.music = { file: m ? m[1].trim() : v, volume: m && m[2] ? Number(m[2]) / (Number(m[2]) > 1 ? 100 : 1) : 0.35 }; }
       return;
     }

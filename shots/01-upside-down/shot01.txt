@@ -1,17 +1,15 @@
-# Shot 01 - "...upside down, and it cost him everything."   (Tooner Render script)
 TITLE: Shot 01 - Upside down
 SIZE: 1080x1920
 FPS: 30
-CAST: Rusty = man (kit)
+CAST: Rusty = character/rusty_rig.svg (kit kiwi)
+MOTION: overshoot
 CAPTIONS: pop
-LIGHT: Noon
+LIGHT: Noon soft
 AUDIO: audio/narration.mp3
-PROP: wallet = placeholder/wallet-open_13x1.png
-SET: park = sky: placeholder/env_sky.png 4000 | hills: placeholder/env_far.png 1500 | track: placeholder/env_coaster.png 500 | deck: placeholder/env_platform.png 60
-
-SHOT full on Rusty | dolly-in | amount: 0.6
+PROP: wallet = wallet/wallet-open_13x1.png
+SET: park = sky: env/env_sky.jpg 4000 | hills: env/env_far.jpg 1500 y+150 | track: env/env_coaster.jpg 500 | deck: env/env_platform.jpg 60 y+380
+SHOT wide on Rusty | dolly-in | amount: 0.6
 Rusty (happy) [akimbo]
-NARRATOR: He became the first man ever to go upside down,
-
+NARRATOR: He built the {Rusty: talkgesture} first coaster to go {Rusty: excited} {Rusty: woo} upside down,
 SHOT medium on Rusty | in: punch 0.35
-NARRATOR: {Rusty: cf_standing_holdingobject} {Rusty: hold wallet} {Rusty: excited} and {wallet: play} it cost him {Rusty: flat} everything.
+NARRATOR: {Rusty: holddoc} {Rusty: hold wallet} and {wallet: play} it cost him {Rusty: flat} everything.

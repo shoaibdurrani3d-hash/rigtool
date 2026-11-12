@@ -246,7 +246,9 @@ export function autoPivots(parts: RigPart[], view: "front" | "side"): Record<str
     for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     return { x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   };
-  const torso = bb(byBone.TORSO), head = bb(byBone.HEAD), hips = bb(byBone.HIPS);
+  // the head itself, not a hat / hair / ears on the head bone (the face goes on it)
+  const headOnly = (partsOf.HEAD || []).filter((p) => /^(head|face|skull)\b/i.test(p.name.replace(/[_-]/g, " ")));
+  const torso = bb(byBone.TORSO), head = bb(headOnly.length ? headOnly.flatMap((p) => itemPoints(p.items)) : byBone.HEAD), hips = bb(byBone.HIPS);
   // body column
   const colX = torso ? torso.cx : head ? head.cx : cx;
   const topBody = torso ? torso.y0 : box.y0 + H * 0.2;

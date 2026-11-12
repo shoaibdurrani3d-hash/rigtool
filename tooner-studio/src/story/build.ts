@@ -26,6 +26,34 @@ import { EXPRESSION_NAMES } from "../facekit/expressions";
 import { FX_PRESETS } from "../engine/particles";
 import { LIGHT_PRESETS, applyLightPreset } from "../engine/lighting";
 import type { ImageLayer, PropLayer, AudioLayer } from "../engine/types";
+import { artFromFile } from "../rig/importArt";
+import { charTypeOf } from "../engine/render";
+import type { Ease, RigLayer, LightLayer } from "../engine/types";
+// face styles for a face kit (CAST: Rusty = rusty.svg (kit kiwi))
+export function styleFaceKit(K: FaceKitLayer, style: string) {
+  if (style !== "kiwi") return false;
+  // the reference look: dark "kiwi" ovals with a shine on the character's own white head, a single line mouth, no brows / nose
+  const ink = "#231f20", skin = "#fefefd";
+  for (const p of K.parts) {
+    if (p.kind === "head" || p.kind === "brow" || p.kind === "nose") { p.visible = false; continue; }
+    if (p.kind === "eye") for (const l of p.layers) {
+      if (l.role === "ball") l.style = { ...l.style, fill: skin, stroke: null };
+      else if (l.role === "cornea") { l.style = { ...l.style, fill: ink }; K.tracks["fk." + p.id + "." + l.id + ".sx"] = [{ t: 0, v: 1.35 }]; K.tracks["fk." + p.id + "." + l.id + ".sy"] = [{ t: 0, v: 1.75 }]; }
+      else if (l.role === "shine") l.style = { ...l.style, fill: skin };
+      else if (l.role === "lid" || l.role === "lower") l.style = { ...l.style, fill: skin, stroke: ink, width: 5 };
+      else if (l.role === "lidShadow" || l.role === "lineTop" || l.role === "lineBottom") l.visible = false;
+    }
+    if (p.kind === "mouth") { p.lips = { style: "line", width: 7, color: ink }; for (const l of p.layers) if (l.role === "lip") l.style = { ...l.style, stroke: ink, width: 6 }; }
+  }
+  K.tracks["fk.feat.eye.scale"] = [{ t: 0, v: 1.25 }];
+  K.tracks["fk.feat.eye.spread"] = [{ t: 0, v: 8 }];
+  K.tracks["fk.feat.mouth.y"] = [{ t: 0, v: 34 }];
+  K.tracks["fk.feat.eye.y"] = [{ t: 0, v: 38 }];          // under a cap brim
+  K.blink = { ...K.blink, auto: true };
+  K.sphere = { on: false, flat: 1, auto: false };    // a flat face drawn on the head: it does not slide round with the body's turn
+  return true;
+}
+const dataBytes = (src: string) => { const b = atob(src.slice(src.indexOf(",") + 1)); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
 const base = (f: string) => f.replace(/\\/g, "/").split("/").pop()!.toLowerCase();
 
 export interface StoryAssets {
@@ -45,7 +73,8 @@ export function findAction(name: string): { kind: "anim" | "pose"; ref: string }
   if (exact) return { kind: "anim", ref: exact[0] };
   const part = A.find(([k, v]) => k.startsWith(qs) || (v.n || "").toLowerCase().startsWith(q)) || A.find(([k, v]) => k.includes(qs) || (v.n || "").toLowerCase().includes(q));
   if (part) return { kind: "anim", ref: part[0] };
-  const P = Object.keys(SR.POSES).find((k) => k === qs) || Object.keys(SR.POSES).find((k) => k.includes(qs));
+  const nk = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const P = Object.keys(SR.POSES).find((k) => nk(k) === qs) || Object.keys(SR.POSES).find((k) => nk(k).includes(qs));
   return P ? { kind: "pose", ref: P } : null;
 }
 // mouth shapes from timed words: each word's shapes share its time; a rest in the gaps
@@ -72,7 +101,24 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   if (assets.background) st.addImage(assets.background.src, assets.background.w, assets.background.h, "Background");
   // cast, spread across the stage
   const ids: Record<string, string> = {}, faceOf: Record<string, string> = {};
+  const lightStyle = doc.light ? ((/\s(soft|cel|bands)\s*$/i.exec(doc.light)?.[1].toLowerCase() as LightLayer["style"] | undefined) ?? null) : null;
+  const motion: Ease = doc.motion && /overshoot|bouncy|elastic|snappy/.test(doc.motion) ? (doc.motion.match(/overshoot|bouncy|elastic|snappy/)![0] as Ease) : "smooth";
   for (const [i, c] of doc.cast.entries()) {
+    if (/\.(svg|psd|png)$/i.test(c.type)) {
+      // your own art: rigged (part names give the bones), rubber-hose limbs, a face kit on its head
+      const f = file(c.type);
+      if (f) {
+        const art = await artFromFile(base(c.type), dataBytes(f.src));
+        useStore.getState().addRig(art, c.name, "front");
+        const id = useStore.getState().selection!;
+        ids[c.name.toLowerCase()] = id;
+        useStore.getState().updateLayer(id, (l) => { const R = l as RigLayer; R.bend = 1; R.scale = Math.round(R.scale * (doc.sets.length ? 0.7 : 1) * 1000) / 1000; R.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; R.transition = { style: motion, strength: 0.6 }; });
+        if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; for (const st of c.opts || []) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) report.missing.push(`face style "${st}"`); }); }
+        else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }
+        continue;
+      }
+      c.type = "man";
+    }
     const type = SR.CHAR_TYPES[c.type] ? c.type : /woman|girl|female|lady/.test(c.type) ? "woman" : /old|grand/.test(c.type) ? "oldman" : /child|kid|boy/.test(c.type) ? "child" : "man";
     if (type !== c.type) report.missing.push(`cast type "${c.type}" → ${type}`);
     useStore.getState().addCharacter(type);
@@ -80,8 +126,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     ids[c.name.toLowerCase()] = id;
     const T0 = SR.CHAR_TYPES[type], h0 = T0.ul + T0.ll + T0.spine + T0.neck + T0.headR * 2;
     const scale = doc.sets.length ? Math.round(((H * 0.42) / h0) * 100) / 100 : 1;          // in a set: big enough for the painted backgrounds
-    useStore.getState().updateLayer(id, (l) => { const C = l as CharacterLayer; C.name = c.name; C.scale = scale; C.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; });
-    if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; }
+    useStore.getState().updateLayer(id, (l) => { const C = l as CharacterLayer; C.name = c.name; C.scale = scale; C.transition = { style: motion, strength: 0.6 }; C.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; });
+    if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; for (const st of c.opts || []) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) report.missing.push(`face style "${st}"`); }); }
     else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }   // (faces are loaded above)
   }
   // when each line is said: the aligned audio, or the text at a speaking pace
@@ -148,10 +194,10 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     if (e.action && findAction(e.action)?.kind === "pose") { const nx = events.filter((q) => q.action && findAction(q.action) && same(q)).sort((a, b) => a.t - b.t)[0]; e.t1 = nx ? nx.t : total; }
   }
   // set layers, keyed out of their magenta background; prop images; sounds
-  const setImgs: Record<string, { name: string; src: string; w: number; h: number; depth: number }[]> = {};
+  const setImgs: Record<string, { name: string; src: string; w: number; h: number; depth: number; y: number }[]> = {};
   for (const S of doc.sets) {
     setImgs[S.name] = [];
-    for (const L of S.layers) { const f = file(L.file); if (!f) continue; const k = await keyOut(f.src); setImgs[S.name].push({ name: S.name + " · " + L.name, src: k.src, w: k.w, h: k.h, depth: L.depth }); }
+    for (const L of S.layers) { const f = file(L.file); if (!f) continue; const k = await keyOut(f.src); setImgs[S.name].push({ name: S.name + " · " + L.name, src: k.src, w: k.w, h: k.h, depth: L.depth, y: L.y || 0 }); }
   }
   const propImgs: Record<string, { src: string; w: number; h: number; grid: { cols: number; rows: number } | null }> = {};
   for (const P of doc.props) {
@@ -194,7 +240,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const want = emo(e.emotion!);
         if (F.kind === "facekit") {
           const nm = expressionNames(F).find((n) => n.toLowerCase() === want) || expressionNames(F).find((n) => n.toLowerCase().startsWith(want));
-          if (nm) applyExpression(F, nm, e.t, { ease: "smooth", frames: 5 }, fps); else report.missing.push(`expression "${e.emotion}"`);     // it lasts until the next one
+          if (nm) applyExpression(F, nm, e.t, { ease: motion, frames: motion === "smooth" ? 5 : 7 }, fps); else report.missing.push(`expression "${e.emotion}"`);     // it lasts until the next one
         } else if (F.kind === "face") {
           const r = (RECIPES as { n: string }[]).find((q) => q.n.toLowerCase() === want) || (RECIPES as { n: string }[]).find((q) => q.n.toLowerCase().includes(want));
           if (r) applyRecipe(F, r as Record<string, unknown>, e.t, { style: 3, dur: 5, amt: 0, cyc: 0 }); else report.missing.push(`expression "${e.emotion}"`);
@@ -248,7 +294,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       for (const [nm, list] of Object.entries(spans)) for (const [a, b] of list) for (const im of [...(setImgs[nm] || [])].sort((x, y) => y.depth - x.depth)) {
         const cover = Math.max(W / im.w, H / im.h) * ((maxDist + im.depth) / dist0) * 1.12;
         const span = Object.keys(spans).length > 1 || list.length > 1;
-        layers.push({ id: "img_" + Math.random().toString(36).slice(2, 9), kind: "image", name: im.name, visible: true, src: im.src, w: im.w, h: im.h, x: W / 2, y: H / 2 + (H * 0.12) * (im.depth / Math.max(1, maxDist)), z: im.depth, scale: cover, fit: "free", ...(span ? { t0: a, t1: b } : {}) });
+        layers.push({ id: "img_" + Math.random().toString(36).slice(2, 9), kind: "image", name: im.name, visible: true, src: im.src, w: im.w, h: im.h, x: W / 2, y: H / 2 + (H * 0.12) * (im.depth / Math.max(1, maxDist)) + im.y * ((dist0 + im.depth) / dist0), z: im.depth, scale: cover, fit: "free", ...(span ? { t0: a, t1: b } : {}) });
       }
       p.layers.unshift(...layers);
     }
@@ -257,7 +303,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       const img = propImgs[q.what.toLowerCase()], who = castName(q.who), id = who && ids[who.name.toLowerCase()];
       if (!img || !id) { report.missing.push(`prop "${q.what}" for ${q.who}`); continue; }
       const G = img.grid, cw = G ? img.w / G.cols : img.w, ch = G ? img.h / G.rows : img.h;
-      const C = p.layers.find((l) => l.id === id) as CharacterLayer, T = SR.CHAR_TYPES[C.charType];
+      const C = p.layers.find((l) => l.id === id) as CharacterLayer | RigLayer, T = charTypeOf(C);
       const tr = newPropTracks(0, 0);
       tr.ox = [{ t: 0, v: 0 }]; tr.oy = [{ t: 0, v: 0 }];
       tr.scale = [{ t: 0, v: Math.round(((T.headR * 2.4) / cw) * 1000) / 1000 }];
@@ -279,8 +325,12 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     }
     // light: the script's preset, then each shot's (keyed, so the day can turn to night)
     if (doc.light || doc.shots.some((q) => q.light)) {
+      // LIGHT: Noon soft   (a shadow style after the preset: soft, cel or bands)
+      const styleOf = (v: string) => { const m = /^(.*?)\s+(soft|cel|bands)$/i.exec(v.trim()); return m ? { name: m[1], style: m[2].toLowerCase() as LightLayer["style"] } : { name: v.trim(), style: null }; };
+      if (doc.light) doc.light = styleOf(doc.light).name;
       const first = LIGHT_PRESETS.find((q) => q.name.toLowerCase() === (doc.light || doc.shots.find((x) => x.light)!.light!).toLowerCase()) || LIGHT_PRESETS[1];
       const L = newLightLayer(first.name);
+      if (lightStyle) L.style = lightStyle;
       const keyed = doc.shots.some((q) => q.light);
       if (keyed) { L.trackAnim = Object.fromEntries(Object.keys(L.tracks).map((k) => [k, true])); }
       doc.shots.forEach((sh, i) => { const nm = sh.light || (i === 0 ? first.name : null); if (nm && keyed) { const pr = LIGHT_PRESETS.find((q) => q.name.toLowerCase() === nm.toLowerCase()); if (pr) applyLightPreset(L, pr.name, shotSpan[i].t0); else report.missing.push(`light "${nm}"`); } });

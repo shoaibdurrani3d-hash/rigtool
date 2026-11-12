@@ -108,7 +108,7 @@ describe("story script", () => {
   it("reads the header, shots and lines", () => {
     const d = parseScript(SCRIPT);
     expect(d.title).toBe("Test"); expect(d.size).toEqual([1080, 1920]); expect(d.captions).toBe("bold");
-    expect(d.cast.slice(0, 2)).toEqual([{ name: "Bob", type: "man", face: "kit" }, { name: "Ann", type: "woman", face: "legacy" }]);
+    expect(d.cast.slice(0, 2)).toMatchObject([{ name: "Bob", type: "man", face: "kit" }, { name: "Ann", type: "woman", face: "legacy" }]);
     expect(d.shots.length).toBe(4);
     expect(d.shots[0]).toMatchObject({ framing: "wide", move: "dolly-in" });
     expect(d.shots[1]).toMatchObject({ framing: "close", on: ["Ann"], dur: 3, angle: "low", trans: { kind: "dissolve", dur: 0.5 } });

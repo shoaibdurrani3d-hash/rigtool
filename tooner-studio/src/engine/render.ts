@@ -580,7 +580,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       continue;
     }
     if (l.kind === "image") {
-      const c = cam.project([l.x, l.y, l.z]);
+      // depth measured at the ground (like a character's feet): a tilted camera must not bring a tall backdrop in front
+      const c = cam.project([l.x, project.groundY ?? l.y, l.z]);
       items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, lit: { A: null, mode: "scene" }, draw: (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY) });
     } else if (l.kind === "shape") {
       if (l.feature && project.layers.some((q) => q.id === l.feature!.layer && q.visible && (q.kind === "facekit" || q.kind === "face"))) continue;   // drawn as part of that face
