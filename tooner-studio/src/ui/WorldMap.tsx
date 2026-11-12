@@ -88,7 +88,7 @@ export default function WorldMap({ onClose }: { onClose: () => void }) {
         <button onClick={onClose} title="Close">×</button>
       </div>
       <canvas ref={cv} onMouseDown={down} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} />
-      <div className="wm-legend"><span className="c-char">● character</span><span className="c-prop">■ object</span><span className="c-fx">✦ effect</span><span className="c-light">☀ light</span><span className="c-cam">▲ camera</span></div>
+      <div className="wm-legend"><span className="c-char">● character</span><span className="c-prop">■ object</span><span className="c-fx">✦ effect</span><span className="c-light">☀ light</span><span className="c-cam">▲ camera</span><span style={{ color: "#cfb3ff" }}>⚡ rule</span><span style={{ color: "#ff8a70" }}>💥 hit</span></div>
     </div>
   );
 }
@@ -188,6 +188,19 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
     ctx.strokeStyle = "#ffd36a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(feet[0], feet[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke(); ctx.lineWidth = 1;
     ctx.fillStyle = "#e8eaf0"; ctx.font = "11px sans-serif"; ctx.fillText(L.name + (shown ? "" : " (off)"), feet[0] + 9, feet[1] - 6);
     ctx.globalAlpha = 1;
+  }
+  // what the story's rules and hits did, around now: a ring that pulses out, and what happened
+  let stack = 0;
+  for (const e of P.storyEvents || []) {
+    const age = t - e.t;
+    if (age < -0.05 || age > 0.9) continue;
+    let x = e.x, z = e.z;
+    if (x === undefined || z === undefined) { const who = chars.find((c) => e.label.toLowerCase().startsWith(c.name.toLowerCase())); if (who) { const pl = placementOf(who, P, t); x = pl.x; z = pl.z; } }
+    if (x === undefined || z === undefined) continue;
+    const [sx, sy] = S([x, gy, z]), u = Math.max(0, age) / 0.9;
+    ctx.strokeStyle = e.kind === "hit" ? "rgba(255,90,70," + (1 - u) + ")" : "rgba(190,140,255," + (1 - u) + ")"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx, sy, 8 + u * 26, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.fillStyle = e.kind === "hit" ? "#ff8a70" : "#cfb3ff"; ctx.font = "10px sans-serif"; ctx.fillText((e.kind === "hit" ? "💥 " : "⚡ ") + e.label.slice(0, 40), Math.min(w - 160, sx + 10), sy + 22 + 12 * stack++);
   }
   ctx.fillStyle = "#7d8394"; ctx.font = "10px sans-serif"; ctx.fillText(`t ${t.toFixed(2)} s · 1 square = 1 m · drag = ${v.pitch > 80 ? "pan" : "orbit"} · drag a character / object = move it`, 6, h - 6);
 }

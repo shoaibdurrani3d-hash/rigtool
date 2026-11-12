@@ -180,8 +180,8 @@ function castBlock(n: Node, doc: StoryDoc, err: (l: number, m: string) => void) 
     if (!m) { if (part.trim()) err(n.src, `CAST: "${part.trim()}" should look like  Bob = man (kit)`); continue; }
     const name = m[1].trim(), type = m[2], inner = (m[3] || "").trim();
     const o = opts(rest.join(" | "));
-    if (/^(prop|object|vehicle|effect|fx|particles)$/i.test(type)) {
-      const kind = /vehicle/i.test(type) ? "vehicle" : /effect|fx|particles/i.test(type) ? "effect" : "prop";
+    if (/^(prop|object|vehicle|effect|fx|particles|light|lamp)$/i.test(type)) {
+      const kind = /vehicle/i.test(type) ? "vehicle" : /effect|fx|particles/i.test(type) ? "effect" : /light|lamp/i.test(type) ? "light" : "prop";
       const file = /\.(png|jpe?g|svg|webp|gif|glb|gltf|obj)$/i.test(inner) ? inner : undefined;
       doc.objects!.push({ name, kind, file, fx: kind === "effect" ? inner || name : undefined, size: num(o.size), opts: o });
       if (file && kind !== "effect") doc.props.push({ name: lc(name), file });

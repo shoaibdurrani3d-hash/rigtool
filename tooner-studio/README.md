@@ -2,6 +2,53 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 10B: behaviour, expression mixes, walking and logic rules
+
+Example: `examples/blacksmith.story.txt` (Rusty walks to an anvil, hammers it; the hit fires rules).
+
+- **Expression mixes**: `expression: concerned 70, sad 30` blends the expressions by weight (the face's expression
+  sliders over its rest pose; a single full expression uses the expression itself). Changes over time:
+  `- at 2s: expression -> worried 60, sad 40 over 0.4s (overshoot)`. Short ones that return: `smile 0.8s`,
+  `pulse happy 60 0.8s`. One feature: `eyes: shocked`, `mouth -> smile`, `brows angry`.
+- **Posture from emotion**: the body follows the face (sad drops the head and sinks, happy lifts, angry widens,
+  scared shrinks). `STYLE: no posture` turns it off.
+- **Layered behaviour** (on top of the action, `+` between them): `sway`, `slight_sway`, `lean_forward 0.3`,
+  `lean_back`, `posture: slump 0.6 / tense / proud`, `nod`, `shake_head`, `head_turn 35° left`, `look_down`,
+  `look_up`, `shiver`, `blink`.
+- **Gaze and turning**: `look_at Ann (eyes | head | body)`, `gaze Fire`, `watch Bob`, `turn to Ann` / `face Fire`.
+- **Walking**: `walk to left_of Anvil 0.75m`, `run from left_of_frame to Car | speed: fast | arrive_pose: stand`.
+  The walk animation plays in place while the walk moves the character (eased start and stop), facing into the
+  path; its length comes from the distance and pace unless you give a time range. An `end: { position: … }`
+  different from the start walks there at the end of the shot.
+- **Hitting / touching**: `hit Anvil with Hammer`, `hammer Anvil`, `kick Ball`, `punch Bag`, `touch Ann`: the
+  action plus a hit fact at the moment of contact (for the rules).
+- **Named lights** in the CAST: `LampA = light (point) | at: Anvil | color: warm | intensity: 0.6 | radius: 3m`.
+- **RULES** (global or per shot), worked out at build time in story order, chained:
+
+```
+RULES:
+  - when Rusty hits Anvil with Hammer:
+      LampA: intensity x3 over 0.05s, back over 0.5s
+      effect: sparks at contact | burst 40
+      camera: shake 0.3
+  - when Rusty hits Anvil delay 0.15s: Bo smiles 1.4s
+  - when Bo expression excited > 50: Bo: look_at Rusty (head) 1.2s
+  - when Bo turns_face to Rusty: Rusty: wave 1.2s
+  - when Bo says "spark": Rusty: expression -> excited over 0.2s
+  - when Ann near Bob < 1m once: Ann: expression happy 60 over 0.3s
+  - every 2s while Fire: effect embers at Fire | burst 6
+  - at 3.5s: key: flicker 0.6s
+```
+
+  Triggers: `turns_face to`, `looks_at`, `hits … (with …)`, `touches`, `near … < d m`, `expression NAME > v` (when it
+  crosses), `is / gets NAME`, `says "word"`, `starts / ends ACTION`, `picks / drops`, `arrives at`, `at T`,
+  `every T (while X)`. Conditions: `once`, `cooldown 1s`, `delay 0.2s`, `if VAR > n`. Actions: anything for a
+  character (expressions and mixes, pulses, look / turn, modifiers, library actions), lights by name or `key`
+  (`intensity x1.8 over 0.05s, back over 0.4s`, `off / on`, `flicker 1s`, `color red 0.5s`), `effect: NAME at
+  contact / at Name part | burst 40`, `camera: shake 0.3 0.5s`, `sound: clang` (an SFX), variables
+  (`set count = 1`, `count += 1`). `--report` lists every firing (when, why, what it did); the world map shows
+  them as rings at the place (⚡ rule, 💥 hit).
+
 ## Phase 10A: Story 2.0 (block format) and the world map
 
 Start a script with `STORY: 2` for the block format (the one-line format still works, and its lines can be used

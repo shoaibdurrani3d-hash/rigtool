@@ -1,0 +1,50 @@
+// Phase 10B end-to-end: the blacksmith story (Rusty rigs) built by Tooner Render: walking, hits, expression mixes,
+// posture, gaze / turns, rules (light flare, sparks, shake, chained reactions); the world map shows rule markers.
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+const require = createRequire(import.meta.url);
+let pw;
+try { pw = require("playwright"); } catch { pw = require(path.join(execFileSync("npm", ["root", "-g"]).toString().trim(), "playwright")); }
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = path.join(root, "test-output", "phase10b");
+fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+let fails = 0, checks = 0;
+const ok = (c, m) => { checks++; if (!c) { fails++; console.log("FAIL: " + m); } else console.log("ok   " + m); };
+const story = path.join(root, "examples", "blacksmith.story.txt");
+const run = (args) => spawnSync(require("electron"), ["--no-sandbox", root, ...args], { cwd: root, encoding: "utf8", timeout: 300000 });
+run(["--script", story, "--save", path.join(out, "bs.tooner"), "--report", path.join(out, "report.json"), "--contact", path.join(out, "contact.png")]);
+const P = JSON.parse(fs.readFileSync(path.join(out, "bs.tooner"), "utf8")), R = JSON.parse(fs.readFileSync(path.join(out, "report.json"), "utf8"));
+const ev = (keys, t, d) => { if (!keys || !keys.length) return d; let i = -1; for (let j = 0; j < keys.length; j++) if (keys[j].t <= t + 1e-6) i = j; if (i < 0) return keys[0].v; const a = keys[i], b = keys[i + 1]; if (!b || a.ease === "hold") return a.v; const u = (t - a.t) / (b.t - a.t); return a.v + (b.v - a.v) * u; };
+const rusty = P.layers.find((l) => l.name === "Rusty"), bo = P.layers.find((l) => l.name === "Bo");
+ok(R.errors.length === 0 && R.missing.length === 0, "the story builds with no errors or missing pieces (" + R.missing.join(", ") + ")");
+ok(ev(rusty.x, 2.3, 0) - ev(rusty.x, 0.1, 0) > 400, "Rusty walks to the anvil (" + ev(rusty.x, 0.1, 0).toFixed(0) + " → " + ev(rusty.x, 2.3, 0).toFixed(0) + ")");
+ok(rusty.clips.some((c) => c.ref === "walk" && c.travel === false), "the walk animation plays in place while the walk moves him");
+const rf = P.layers.find((l) => l.kind === "facekit" && l.attach?.layer === rusty.id);
+ok(rf && Object.keys(rf.tracks).some((k) => k.startsWith("fk.x.excited")) && ev(rf.tracks["fk.x.excited"], 4.2, 0) > 0.6, "Rusty's face is a mix (excited 70 %, pleased 30 %)");
+ok(ev(bo.tracks.h, 2.0, 0) > 3, "Bo slumps (posture)");
+ok(R.rules.length >= 5 && R.rules.some((q) => /hits Anvil with Hammer/.test(q)) && R.rules.some((q) => /Bo expression excited/.test(q)), "the rules fire, chained (" + R.rules.length + ")");
+const lamp = P.layers.find((l) => l.kind === "light" && l.name === "LampA");
+ok(lamp && Math.max(...lamp.tracks.strength.map((k) => k.v)) > 1.5, "the hit flares LampA");
+ok(P.layers.some((l) => l.kind === "prop" && /Sparks \(rule\)/.test(l.name)), "sparks burst at the contact");
+ok((P.camera.keys.shake || []).some((k) => k.v > 5), "the camera shakes on the hit");
+ok(rusty.clips.some((c) => c.ref === "wave"), "Rusty waves when Bo turns to him (a rule in shot 2)");
+ok((P.storyEvents || []).some((e) => e.kind === "hit") && (P.storyEvents || []).filter((e) => e.kind === "rule").length >= 5, "rule and hit events are kept for the world map");
+// ---- the world map shows the hit
+const app = await pw._electron.launch({ executablePath: require("electron"), args: ["--no-sandbox", root], cwd: root, env: { ...process.env, TOONER_TEST_DIR: out } });
+const page = await app.firstWindow();
+const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+await page.setViewportSize({ width: 1600, height: 960 });
+await page.waitForSelector(".viewport canvas"); await page.waitForTimeout(400);
+await page.evaluate((t) => { const s = window.__tooner.getState(); s.load(JSON.parse(t)); s.setTime(2.85); }, fs.readFileSync(path.join(out, "bs.tooner"), "utf8"));
+await page.waitForTimeout(600);
+await page.locator(".map-btn").click(); await page.waitForTimeout(500);
+const reds = await page.evaluate(() => { const c = document.querySelector(".world-map canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 140 && d[i + 2] < 130) n++; return n; });
+ok(reds > 20, "the world map marks the hit at the anvil (" + reds + " px)");
+await page.screenshot({ path: path.join(out, "map.png"), clip: await page.locator(".world-map").boundingBox() });
+ok(errors.length === 0, "no errors (" + errors.slice(0, 3).join(" | ") + ")");
+await app.close();
+console.log(`\n${checks - fails}/${checks} checks passed`);
+process.exit(fails ? 1 : 0);

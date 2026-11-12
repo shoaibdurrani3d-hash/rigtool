@@ -326,6 +326,7 @@ export interface Project {
   background: string;    // canvas colour ("" = transparent on export)
   groundY: number;
   units?: number;        // pixels per metre (stories: UNITS: 1m = 180px); the world map's grid
+  storyEvents?: { t: number; label: string; x?: number; z?: number; kind: string }[];   // what the story's rules / hits did (shown on the world map)
   layers: Layer[];
   camera: Camera;
   customPoses: Pose[];

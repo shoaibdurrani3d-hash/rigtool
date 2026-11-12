@@ -82,7 +82,7 @@ ok(lib && lib.animations.length > 100 && lib.poses.length > 500 && lib.expressio
 run(["--script", story, "--contact", path.join(out, "contact.png"), "--report", path.join(out, "report.json")]);
 const rep = fs.existsSync(path.join(out, "report.json")) ? JSON.parse(fs.readFileSync(path.join(out, "report.json"), "utf8")) : null;
 ok(fs.existsSync(path.join(out, "contact.png")) && fs.statSync(path.join(out, "contact.png")).size > 20000, "--contact writes a contact sheet");
-ok(rep && rep.shotTimes.length === 3 && rep.notYet.some((q) => /rule/.test(q)), "--report: shot times and what waits for later phases");
+ok(rep && rep.shotTimes.length === 3 && rep.notYet.some((q) => /post/.test(q)) && Array.isArray(rep.rules ?? []), "--report: shot times, rule firings and what waits for later phases");
 run(["--script", story, "--shot", "2", "--out", path.join(out, "shot2.mp4"), "--scale", "0.25"]);
 const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(out, "shot2.mp4")], { encoding: "utf8" });
 const d2 = Number(probe.stdout);

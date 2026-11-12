@@ -5,8 +5,11 @@ import { SR } from "../core/sr";
 import { makeClip, newProject } from "../engine/project";
 import { applyShots, newShot } from "../engine/shots";
 import { DEFAULT_LIFE } from "../engine/timeline";
-import { applyLens, fxFor, objectPositions, placeCast, shotLights, type B2 } from "./build2";
-import { strongest } from "./script2";
+import { applyLens, facingYaw, fxFor, objectPositions, placeCast, resolve, shotLights, type B2 } from "./build2";
+import { applyFeature, applyMix, gaze, modifier, parseWalk, posture, turnTo, walkSpeed, type Mix, type Walk } from "./behave";
+import { parseRule, runRules, type Fact, type Rule, type RuleCtx } from "./rules";
+import { colorWord } from "./script2";
+import { expressionMix, strongest } from "./script2";
 import { fovFromLens } from "../engine/camera";
 import type { ParticleDef } from "../engine/particles";
 import { DEFAULT_WOBBLE, type WobbleStyle } from "../engine/wobble";
@@ -69,7 +72,7 @@ export interface StoryAssets {
   audio?: { src: string; name: string; dur: number; peaks: number[] }; background?: { src: string; w: number; h: number };
   files?: Record<string, { src: string; name: string }>;     // files the script names (props, set layers, sounds, music), by file name
 }
-export interface BuildReport { duration: number; shots: number; lines: number; actions: string[]; missing: string[]; notes?: string[]; notYet?: string[]; shotTimes?: { t0: number; t1: number; label?: string }[] }
+export interface BuildReport { duration: number; shots: number; lines: number; actions: string[]; missing: string[]; notes?: string[]; rules?: string[]; notYet?: string[]; shotTimes?: { t0: number; t1: number; label?: string }[] }
 // Story 2 behaviour words that are layered modifiers (built in Phase 10B), not actions of their own
 const MODIFIER = /^(slight[_ ]?)?(sway|swaying|breathe|breathing|blink|blinks|micro[_ ]?blinks?|lean[_ ]?(forward|back(ward)?)?.*|look[_ ]?(at|down|up|around|away).*|gaze.*|head[_ ]?turn.*|occasional[_ ]?.*|slow[_ ]?head[_ ]?turn.*|shocked[_ ]?hold|hold[_ ]?still|nod.*)$/i;
 
@@ -163,7 +166,14 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   const lineTime: { t0: number; t1: number; words: AlignWord[] }[] = [];
   const shotSpan: { t0: number; t1: number }[] = [];
   let cursor = 0.3, li = 0;
-  const events: { who: string; t: number; t1: number; action?: string; emotion?: string; cut?: boolean; range?: boolean }[] = [];
+  const events: { who: string; t: number; t1: number; action?: string; emotion?: string; cut?: boolean; range?: boolean; mix?: Mix[]; over?: number; ease?: Ease; feature?: string; noTravel?: boolean; walk?: number; pulse?: number }[] = [];
+  // Story 2 behaviour (10B): layered modifiers, gaze, turns, walks, blinks
+  const mods: { who: string; w: string; t: number; t1: number }[] = [];
+  const gazes: { who: string; target: string; mode: "eyes" | "head" | "body"; t: number; t1: number }[] = [];
+  const turns: { who: string; target: string; t: number }[] = [];
+  const walks: (Walk & { ev: number })[] = [];
+  const blinkAt: { who: string; t: number }[] = [];
+  const facts: Fact[] = [];             // what happens, for the RULES (10B)
   const cueEv: { who: string; what: string; t: number; shot: number; t1?: number; cut?: boolean }[] = [];
   const notes: string[] = [], notYet: string[] = [];
   report.notes = notes; report.notYet = notYet;
@@ -208,15 +218,15 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     const sp = shotSpan[i];
     for (const ch of s.chars || []) {
       if (ch.start?.pose) events.push({ who: ch.name, t: sp.t0, t1: sp.t1, action: ch.start.pose, cut: true, range: true });
-      if (ch.start?.expression) { const e = strongest(ch.start.expression); if (e) events.push({ who: ch.name, t: sp.t0, t1: sp.t1, emotion: e }); }
-      if (ch.end?.expression && !/^same$/i.test(ch.end.expression)) { const e = strongest(ch.end.expression); if (e) events.push({ who: ch.name, t: Math.max(sp.t0, sp.t1 - 0.45), t1: sp.t1, emotion: e }); }
+      if (ch.start?.expression) { const e = strongest(ch.start.expression); if (e) events.push({ who: ch.name, t: sp.t0, t1: sp.t1, emotion: e, mix: expressionMix(ch.start.expression), over: 0.05 }); }
+      if (ch.end?.expression && !/^same$/i.test(ch.end.expression)) { const e = strongest(ch.end.expression); if (e) events.push({ who: ch.name, t: Math.max(sp.t0, sp.t1 - 0.45), t1: sp.t1, emotion: e, mix: expressionMix(ch.end.expression) }); }
+      // end position different from the start: walk there at the end of the shot (length from the distance, worked out when placed)
+      if (ch.end?.position && !/^same$/i.test(ch.end.position)) { walks.push({ who: ch.name, t0: sp.t1, t1: sp.t1, to: ch.end.position, run: false, src: ch.src, shot: i, ev: events.length, endOfShot: true } as Walk & { ev: number }); events.push({ who: ch.name, t: sp.t1, t1: sp.t1, action: "walk", cut: true, range: true, noTravel: true, walk: walks.length - 1 }); }
       if (ch.end?.pose && !/^same$/i.test(ch.end.pose)) events.push({ who: ch.name, t: Math.max(sp.t0, sp.t1 - 0.7), t1: sp.t1, action: ch.end.pose, cut: true, range: true });
     }
     for (const e of s.events || []) if (!/^at\s+[\d.]+\s*s?\s*:\s*\w+\s+(picks?|takes?|grabs?|holds?|drops?)\s/i.test(e.text)) notYet.push(`line ${e.src}: event "${e.text.split("\n")[0].slice(0, 60)}" (interactions and physics: Phase 10C / 10D)`);
-    for (const r0 of s.rules || []) notYet.push(`line ${r0.src}: rule "${r0.text.split("\n")[0].slice(0, 60)}" (logic: Phase 10B)`);
     if (s.post?.length) notYet.push(`shot ${i + 1}: post ${s.post.join(" + ")} (Phase 10E)`);
   });
-  for (const r0 of doc.rules || []) notYet.push(`line ${r0.src}: rule "${r0.text.split("\n")[0].slice(0, 60)}" (logic: Phase 10B)`);
   report.shotTimes = shotSpan.map((q, i) => ({ ...q, label: doc.shots[i].label }));
   const total = Math.max(shotSpan.length ? shotSpan[shotSpan.length - 1].t1 : 1, assets.audio ? assets.audio.dur : 0, lineTime.length ? lineTime[lineTime.length - 1].t1 + 0.5 : 1);
   report.duration = total; report.lines = lineTime.length;
@@ -231,9 +241,40 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     let m: RegExpExecArray | null;
     if (c.cut) {
       // Story 2 behaviour: "expr:" mixes, "(right_hand)" details, layered modifiers
-      if (w.startsWith("expr:")) { const e = strongest(w.slice(5)); if (e) events.push({ who, t: c.t, t1: c.t + 99, emotion: e }); continue; }
+      const t1c = c.t1 ?? c.t + 1.5;
+      // expression mixes and changes over time: "-> worried 60, sad 40 over 0.4s (overshoot)"
+      if (w.startsWith("expr:") && !w.slice(5).trim().startsWith("->") && !expressionMix(w.slice(5)).every((q) => emoNames.has(q.name.replace(/_/g, " ")) || emoNames.has(emo(q.name.replace(/_/g, " "))))) w = w.slice(5).trim();     // "lean_forward 0.3" is not an expression
+      if (w.startsWith("expr:")) {
+        const x = w.slice(5), mix = expressionMix(x), over = Number(/over\s+([\d.]+)/.exec(x)?.[1] ?? NaN), ez = /\b(overshoot|bouncy|elastic|snappy|anticipate|linear|smooth)\b/.exec(x)?.[1] as Ease | undefined;
+        if (mix.length) events.push({ who, t: c.t, t1: c.t + 99, emotion: strongest(x), mix, over: isFinite(over) ? over : undefined, ease: ez });
+        continue;
+      }
+      // a short expression that returns to what was there: "pulse happy 60 0.8s", "smile 0.8s"
+      if ((m = /^(?:pulse\s+)?(.+?)\s+([\d.]+)\s*s$/.exec(w)) && expressionMix(m[1]).length && expressionMix(m[1]).every((q) => emoNames.has(q.name.replace(/_/g, " ")) || emoNames.has(emo(q.name)))) {
+        const mix = expressionMix(m[1]).map((q) => ({ ...q, name: emo(q.name.replace(/_/g, " ")) }));
+        events.push({ who, t: c.t, t1: c.t + Number(m[2]), emotion: mix[0].name, mix, pulse: Number(m[2]) } as (typeof events)[number]);
+        continue;
+      }
+      // one feature: "eyes: shocked", "mouth -> smile", "brows angry"
+      if ((m = /^(eyes?|brows?|mouth|lips)\s*(?:->|:)?\s*([a-z_ ]+?)(?:\s+\d+%?)?$/.exec(w))) { events.push({ who, t: c.t, t1: c.t + 99, emotion: emo(m[2].trim()), feature: m[1] }); continue; }
+      // gaze: "gaze Ann", "look_at Bob (head)", "watch Fire", "looks at Ann (eyes)"
+      if ((m = /^(?:gaze(?:s)?(?:\s+at)?|look(?:s|ing)?[_ ]at|watch(?:es|ing)?|stare(?:s)?[_ ]at|glance(?:s)?[_ ]at)\s+(\w+)\s*(?:\((eyes|head|body)(?:\s+only)?\))?/.exec(w))) { gazes.push({ who, target: m[1], mode: (m[2] as "eyes" | "head" | "body") || (/glance/.test(w) ? "eyes" : "head"), t: c.t, t1: t1c }); continue; }
+      // turning the body: "turn to Ann", "turns_face to Bob", "face Fire"
+      if ((m = /^(?:turn(?:s)?(?:[_ ]face)?|face(?:s)?|turn(?:s)?[_ ]around[_ ]to)\s+(?:to(?:ward(?:s)?)?\s+)?(\w+)$/.exec(w))) { turns.push({ who, target: m[1], t: c.t }); continue; }
+      // hitting / touching something: "hit Anvil with Hammer", "hammers Anvil", "kick Ball", "touch Ann"
+      if ((m = /^(hit|hits|strike|strikes|hammer|hammers|punch|punches|kick|kicks|touch|touches|tap|taps|poke|pokes|knock|knocks)\s+(?:the\s+)?(\w+)(?:\s+with\s+(?:the\s+|a\s+)?(\w+))?$/.exec(w.replace(/\s*\([^)]*\)\s*/g, " ").trim()))) {
+        const verb = m[1], soft = /touch|tap|poke/.test(verb);
+        const anim = findAction(/kick/.test(verb) ? "kick" : /punch/.test(verb) ? "punch" : soft ? "point" : "hammer") || findAction("punch");
+        if (anim) events.push({ who, t: c.t, t1: c.t1 ?? c.t + 0.9, action: anim.ref, cut: true, range: true });
+        facts.push({ type: soft ? "touches" : "hits", who, target: m[2], with: m[3], t: c.t + (soft ? 0.25 : 0.32) });
+        continue;
+      }
+      // walking: "walk to Ann", "run from left_of_frame to Car | speed: fast"
+      const wk = parseWalk(c.what.replace(/\s*\([^)]*\)\s*/g, " "));
+      if (wk) { walks.push({ who, t0: c.t, t1: c.t1 ?? c.t, to: wk.to, from: wk.from, run: wk.run, style: [wk.style, wk.speed].filter(Boolean).join(" "), arrive: wk.arrive, src: 0, shot: c.shot, ev: events.length }); events.push({ who, t: c.t, t1: c.t1 ?? c.t + 2, action: wk.run ? "run" : "walk", cut: true, range: true, noTravel: true, walk: walks.length - 1 }); continue; }
+      if (/^(blink|blinks|micro[_ ]?blinks?)$/.test(w)) { blinkAt.push({ who, t: c.t }); if (c.t1) for (let q = c.t + 1.3; q < c.t1; q += 1.6) blinkAt.push({ who, t: q }); continue; }
       w = w.replace(/\s*\([^)]*\)\s*/g, " ").trim();
-      if (MODIFIER.test(w)) { notYet.push(`${who}: "${c.what}" at ${c.t.toFixed(2)} s (layered behaviour: Phase 10B)`); continue; }
+      if (MODIFIER.test(w) || /^(posture|nod|shake[_ ]head|head[_ ]turn|shiver|tremble)/.test(w)) { mods.push({ who, w, t: c.t, t1: t1c }); continue; }
       if (/^(idle[_ ]talk|talk(ing)?|speak(ing)?|idle[_ ]?chat)$/.test(w)) w = "talk";
       if (/^(idle|stand[_ ]?idle|sit[_ ]?idle|sad[_ ]?idle)$/.test(w)) w = /sit/.test(w) ? "sit" : "idle";
     }
@@ -273,7 +314,202 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   if (assets.audio) { useStore.getState().setTime(0); useStore.getState().addAudio(assets.audio.src, assets.audio.name, assets.audio.dur, assets.audio.peaks); }
   useStore.getState().commit((p: Project) => {
     p.duration = Math.ceil(total);
+    // Story 2: where everyone stands, faces and who is in each shot, first (walks and gaze start from there)
+    const b2: B2 = { doc, p, ids, spans: shotSpan, W, H, note: (q) => notes.push(q) };
+    const objPos = objectPositions(b2);
+    if (doc.version === 2) placeCast(b2, objPos);
+    // walks: from where they are to where they go, as long as the distance takes at their pace
+    for (const wk of walks) {
+      const L = p.layers.find((l) => l.id === ids[wk.who.toLowerCase()]) as Animated | undefined;
+      if (!L) { report.missing.push(`walk: "${wk.who}" is not in the cast`); continue; }
+      const sp = shotSpan[wk.shot] || shotSpan[0];
+      const at0 = { x: evalKeys(L.x, wk.t0, W / 2), z: evalKeys(L.z, wk.t0, 0) };
+      const from = wk.from ? resolve(b2, wk.from, wk.shot, objPos[wk.shot]) || at0 : at0;
+      const to = resolve(b2, wk.to, wk.shot, objPos[wk.shot], from);
+      if (!to) { notes.push(`${wk.who}: walk to "${wk.to}" not understood`); continue; }
+      const dist = Math.hypot(to.x - from.x, to.z - from.z) / (doc.units || 180), v = walkSpeed(wk.run, wk.style);
+      let dur = wk.t1 > wk.t0 + 0.05 ? wk.t1 - wk.t0 : Math.max(0.6, dist / v);
+      if ((wk as { endOfShot?: boolean }).endOfShot) { dur = Math.min(Math.max(0.6, dist / v), Math.max(0.6, sp.t1 - sp.t0 - 0.3)); wk.t0 = sp.t1 - dur - 0.15; }
+      wk.t1 = wk.t0 + dur;
+      const e = events[wk.ev]; if (e) { e.t = wk.t0; e.t1 = wk.t1; }
+      // position: from -> to (eased start and stop), facing into the path, then the arrival
+      L.x = [...(L.x || []).filter((k) => k.t < wk.t0 - 1e-3 || k.t > wk.t1 + 1e-3), { t: wk.t0, v: from.x, ease: "smooth" as Ease }, { t: wk.t1, v: to.x, ease: "hold" as Ease }].sort((a, b) => a.t - b.t);
+      L.z = [...(L.z || []).filter((k) => k.t < wk.t0 - 1e-3 || k.t > wk.t1 + 1e-3), { t: wk.t0, v: from.z, ease: "smooth" as Ease }, { t: wk.t1, v: to.z, ease: "hold" as Ease }].sort((a, b) => a.t - b.t);
+      const dx = to.x - from.x, dz = to.z - from.z;
+      if (Math.hypot(dx, dz) > 1) {
+        const yaw0 = evalKeys(L.yaw, wk.t0, L.kind === "character" ? 90 : 0);
+        const along = L.kind === "rig" && L.depth !== "3d" ? (dx >= 0 ? 0 : 180) : (Math.atan2(-dz, dx) * 180) / Math.PI;
+        turnTo(L, along, wk.t0, 0.25);
+        if (L.kind === "character") turnTo(L, yaw0 === along ? 90 : yaw0, wk.t1, 0.35);
+        else turnTo(L, yaw0, wk.t1, 0.2);
+      }
+      facts.push({ type: "arrives", who: wk.who, target: wk.to.replace(/^.*\s(\w+)(\s+[\d.]+m?)?$/, "$1"), t: wk.t1 });
+      if (wk.arrive) events.push({ who: wk.who, t: wk.t1, t1: wk.t1 + 1.5, action: wk.arrive, cut: true });
+    }
     if (doc.units) p.units = doc.units;
+    // layered behaviour (Story 2, 10B): modifiers, turning to face, gaze, blinks
+    function applyBehaviour() {
+      const layerOf = (n: string) => p.layers.find((l) => l.id === ids[n.toLowerCase()]) as Animated | undefined;
+      const shotAt = (t: number) => Math.max(0, shotSpan.findIndex((q) => t >= q.t0 - 1e-6 && t < q.t1));
+      const posOf = (n: string, t: number): { x: number; y: number; z: number } | null => {
+        const L = layerOf(n);
+        if (L) { const T = charTypeOf(L), Hh = ((T?.ul || 60) + (T?.ll || 60) + (T?.spine || 60) + (T?.headR || 30) * 2) * (L.scale || 1); return { x: evalKeys(L.x, t, W / 2), y: p.groundY - Hh * 0.85, z: evalKeys(L.z, t, 0) }; }
+        const o = objPos[shotAt(t)]?.[n.toLowerCase()];
+        return o ? { x: o.x, y: p.groundY - 60, z: o.z } : null;
+      };
+      const sideOf = (L: Animated, t: number) => { const y = evalKeys(L.yaw, t, L.kind === "character" ? 90 : 0); return L.kind === "rig" && L.depth !== "3d" ? (Math.abs(((y % 360) + 360) % 360 - 180) < 90 ? -1 : 1) : Math.cos((y * Math.PI) / 180) >= 0 ? 1 : -1; };
+      for (const m of mods) { const L = layerOf(m.who); if (!L) continue; if (!modifier(L, m.w, m.t, m.t1, sideOf(L, m.t))) notes.push(`${m.who}: "${m.w}" at ${m.t.toFixed(2)} s is not a modifier there is`); }
+      for (const tn of turns) {
+        const L = layerOf(tn.who), me = posOf(tn.who, tn.t), sh = shotAt(tn.t);
+        if (!L || !me) continue;
+        const y = facingYaw(b2, L, tn.target, sh, objPos[sh], me);
+        if (y === null) { notes.push(`${tn.who}: turn to "${tn.target}": nothing by that name`); continue; }
+        turnTo(L, y, tn.t);
+        facts.push({ type: "turns_face", who: tn.who, target: tn.target, t: tn.t });
+      }
+      for (const g of gazes) {
+        const L = layerOf(g.who), me = posOf(g.who, g.t), to = posOf(g.target, g.t), sh = shotAt(g.t);
+        if (!L || !me || !to) { notes.push(`${g.who}: look at "${g.target}": nothing by that name`); continue; }
+        const F = p.layers.find((l) => l.id === faceOf[L.id]);
+        if (g.mode === "body") { const y = facingYaw(b2, L, g.target, sh, objPos[sh], me); if (y !== null) turnTo(L, y, g.t); }
+        gaze(F && F.kind === "facekit" ? F : null, L, g.mode, to.x - me.x, (to.y - me.y) * 0.6, g.t, g.t1);
+        facts.push({ type: "looks_at", who: g.who, target: g.target, t: g.t });
+      }
+      for (const b of blinkAt) { const L = layerOf(b.who), F = L && p.layers.find((l) => l.id === faceOf[L.id]); if (F && F.kind === "facekit") F.blinks = [...(F.blinks || []), { id: "bk" + Math.random().toString(36).slice(2, 7), t: b.t, frames: 6 }]; }
+    }
+    // the RULES: facts from everything built, then the rules work out (and do) what follows
+    function runStoryRules() {
+      const rules: Rule[] = [];
+      for (const r0 of [...(doc.rules || []), ...doc.shots.flatMap((q) => q.rules || [])]) { const q = parseRule(r0.text, r0.src); if (typeof q === "string") notes.push(`line ${r0.src}: ${q}`); else rules.push(q); }
+      if (!rules.length) return;
+      const U = doc.units || 180;
+      const layerOf = (n: string) => p.layers.find((l) => l.id === ids[n.toLowerCase()]) as Animated | undefined;
+      const lightOf = (n: string, t: number) => {
+        const k = n.toLowerCase().replace(/[\s_]+/g, "");
+        const ls = p.layers.filter((l): l is LightLayer => l.kind === "light" && (l.t0 === undefined || t >= l.t0) && (l.t1 === undefined || t < l.t1));
+        return ls.find((l) => l.name.toLowerCase().replace(/[\s_·]+/g, "") === k) || ls.find((l) => l.name.toLowerCase().replace(/[\s_·]+/g, "").endsWith(k))
+          || (/^(key|sun|main|light)$/.test(k) ? ls.find((l) => l.type === "sun") : undefined) || (/^(fill|ambient)$/.test(k) ? ls.find((l) => l.type === "sun") : undefined);
+      };
+      const shotAt = (t: number) => Math.max(0, shotSpan.findIndex((q) => t >= q.t0 - 1e-6 && t < q.t1));
+      const posOf = (n: string, t: number) => { const L = layerOf(n); if (L) return { x: evalKeys(L.x, t, W / 2), z: evalKeys(L.z, t, 0) }; return objPos[shotAt(t)]?.[n.toLowerCase()] || null; };
+      // facts not gathered on the way: words said, actions starting / ending, props picked / dropped
+      lines.forEach((ln, i) => { for (const wd of lineTime[i]?.words || []) facts.push({ type: "says", who: ln.who, word: wd.w.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, ""), t: wd.t0 }); });
+      for (const e of events) if (e.action) { facts.push({ type: "start", who: e.who, action: e.action, t: e.t }); facts.push({ type: "end", who: e.who, action: e.action, t: e.t1 }); }
+      for (const q of propCues) if (q.kind === "hold" || q.kind === "drop") facts.push({ type: q.kind === "hold" ? "picks" : "drops", who: q.who, target: q.what, t: q.t });
+      for (const f of facts) if ((f.type === "hits" || f.type === "touches") && f.target && !f.at) { const q = posOf(f.target, f.t); if (q) f.at = q; }
+      const insertClip = (L: Animated, ref: string, kind: "anim" | "pose", t: number, dur: number) => {
+        const out = [];
+        for (const cl of L.clips) {
+          if (cl.start + cl.dur <= t || cl.start >= t + dur) { out.push(cl); continue; }
+          if (cl.start < t) out.push({ ...cl, dur: t - cl.start });
+          if (cl.start + cl.dur > t + dur) out.push({ ...makeClip("anim", idle, t + dur), dur: cl.start + cl.dur - (t + dur) });
+        }
+        out.push({ ...makeClip(kind, ref, t), dur });
+        L.clips = out.sort((a, b) => a.start - b.start);
+      };
+      const ctx: RuleCtx = {
+        duration: total,
+        isName: (n) => !!(layerOf(n) || objPos[0]?.[n.toLowerCase()] || p.layers.some((l) => l.kind === "light" && l.name.toLowerCase() === n.toLowerCase())),
+        near: (a, b, d) => {
+          const out: number[] = []; let was = false;
+          for (let t = 0; t <= total; t += 1 / 15) { const A = posOf(a, t), B = posOf(b, t); const is = !!A && !!B && Math.hypot(A.x - B.x, A.z - B.z) / U < d; if (is && !was) out.push(Math.round(t * 1000) / 1000); was = is; }
+          return out;
+        },
+        run: (a, t, f) => {
+          let m: RegExpExecArray | null;
+          // effects: "effect: sparks at contact | burst 40", "effect embers at Fire", "effect sparks at Bob head"
+          if ((m = /^effects?\s*:?\s*([\w -]+?)(?:\s+(?:at|on)\s+(\w+)(?:\s+([\w_]+))?)?\s*(?:\|\s*(burst|continuous)\s*(\d+)?(?:\s+([\d.]+)\s*s)?)?$/i.exec(a))) {
+            const fx = fxFor(m[1]);
+            if (!fx) return `no effect "${m[1]}"`;
+            const where = !m[2] || /^contact$/i.test(m[2]) ? f.at || (f.target ? posOf(f.target, t) : null) || (f.who ? posOf(f.who, t) : null) : posOf(m[2], t);
+            const who = m[2] && !/^contact$/i.test(m[2]) ? layerOf(m[2]) : undefined, burst = !/continuous/i.test(m[4] || "");
+            const def = burst ? { ...fx, burst: Number(m[5] || Math.max(fx.burst || 0, 24)), rate: 0 } : fx;
+            const tr = newPropTracks(where ? where.x : W / 2, p.groundY - (f.type === "hits" || f.type === "touches" ? 0.9 * U : 0));
+            tr.opacity = [{ t: 0, v: 0, ease: "hold" }, { t, v: 1, ease: "hold" }, { t: t + (burst ? 1.4 : Number(m[6] || 2)), v: 0, ease: "hold" }];
+            if (who) { tr.ox = [{ t: 0, v: 0 }]; tr.oy = [{ t: 0, v: 0 }]; }
+            const JOINT: Record<string, string> = { head: "head", hand: "handR", right_hand: "handR", left_hand: "handL", hands: "hands", chest: "chest", feet: "footR" };
+            p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: fx.name + " (rule)", visible: true, items: [], w: 140, h: 140, z: where ? where.z : 0, tracks: tr, ...(who ? { attach: { layer: who.id, joint: JOINT[(m[3] || "head").toLowerCase()] || "head", at: 1, order: "front", scaleWith: true } } : {}), fx: { ...def }, start: t, ...(fx.blend !== "normal" ? { blend: fx.blend } : {}) } as PropLayer);
+            return [];
+          }
+          // camera: "camera: shake 0.2 [0.5s]"
+          if ((m = /^camera\s*:\s*shake\s*([\d.]+)?(?:\s+([\d.]+)\s*s)?$/i.exec(a))) {
+            const A = Number(m[1] || 0.3), peak = A <= 1 ? A * 30 : A, d = Number(m[2] || 0.45), K = p.camera.keys;
+            const base = evalKeys(K.shake, t, p.camera.base.shake || 0);
+            K.shake = [...(K.shake || []).filter((k) => k.t < t - 1e-3 || k.t > t + d + 1e-3), { t, v: base, ease: "linear" as Ease }, { t: t + 0.03, v: peak, ease: "smooth" as Ease }, { t: t + d, v: base, ease: "hold" as Ease }].sort((x, y) => x.t - y.t);
+            return [];
+          }
+          // sound: "sound: clang"
+          if ((m = /^(?:sound|sfx)\s*:\s*(\w+)/i.exec(a))) { const snd = sounds[m[1].toLowerCase()]; if (!snd) return `no sound "${m[1]}" (add it with SFX)`; p.layers.push({ id: "aud_" + Math.random().toString(36).slice(2, 9), kind: "audio", name: snd.name, visible: true, src: snd.src, start: t, offset: 0, dur: snd.dur, srcDur: snd.dur, volume: 0.9, peaks: snd.peaks }); return []; }
+          // a light: "Light A: intensity x1.8 over 0.05s, back over 0.4s", "LampA: color red 0.5s", "key: off", "Fire: flicker 1s"
+          const tm = /^(?:light\s+)?([\w ]+?)\s*:\s*(.+)$/i.exec(a);
+          const L = tm && !layerOf(tm[1]) && lightOf(tm[1], t);
+          if (tm && L) {
+            const cmd = tm[2].trim().toLowerCase(), base = evalKeys(L.tracks.strength, t, 1);
+            const setStrength = (pts: { t: number; v: number }[]) => { L.tracks.strength = [...(L.tracks.strength || [{ t: 0, v: base }]).filter((k) => k.t < pts[0].t - 1e-3 || k.t > pts[pts.length - 1].t + 1e-3), ...pts.map((q) => ({ ...q, ease: "smooth" as Ease }))].sort((x, y) => x.t - y.t); L.trackAnim = { ...(L.trackAnim || {}), strength: true }; };
+            if ((m = /^intensity\s+(x|×|\*)?\s*([\d.]+)(?:\s+over\s+([\d.]+)\s*s?)?(?:\s*,?\s*back\s+over\s+([\d.]+)\s*s?)?/.exec(cmd))) {
+              const v = m[1] ? base * Number(m[2]) : Number(m[2]), up = Number(m[3] || 0.08), back = m[4] !== undefined ? Number(m[4]) : m[1] ? 0.4 : NaN;
+              setStrength([{ t, v: base }, { t: t + up, v }, ...(isFinite(back) ? [{ t: t + up + back, v: base }] : [])]);
+              return [];
+            }
+            if ((m = /^(off|on)(?:\s+over\s+([\d.]+)\s*s?)?/.exec(cmd))) { const d = Number(m[2] || 0.1); setStrength([{ t, v: base }, { t: t + d, v: m[1] === "off" ? 0 : Math.max(base, 1) }]); return []; }
+            if ((m = /^flicker(?:\s+([\d.]+)\s*s?)?/.exec(cmd))) { const d = Number(m[1] || 0.8), pts = [{ t, v: base }]; let r0 = 11; for (let q = t + 0.05; q < t + d; q += 0.06) { r0 = (r0 * 16807) % 2147483647; pts.push({ t: q, v: base * (0.3 + (r0 / 2147483647) * 0.9) }); } pts.push({ t: t + d, v: base }); setStrength(pts); return []; }
+            if ((m = /^colou?r\s+([#\w]+)(?:\s+([\d.]+)\s*s?)?/.exec(cmd))) {
+              const col = colorWord(m[1]); if (!col) return `colour "${m[1]}" not known`;
+              const d = Number(m[2] || 0.5), C: LightLayer = JSON.parse(JSON.stringify(L));
+              C.id = "light_" + Math.random().toString(36).slice(2, 9); C.name = L.name + " (" + m[1] + ")"; C.color = col; C.t0 = t; C.t1 = t + d;
+              p.layers.splice(p.layers.indexOf(L), 0, C);          // in front of it: it leads while it lasts
+              return [];
+            }
+            return `"${tm[2]}" is not something a light does (intensity x1.8 over 0.1s, back over 0.4s · off / on · flicker 1s · color red 0.5s)`;
+          }
+          // a character: "Ann smiles 0.8s", "Ann: look_at Bob", "Ann: expression happy 60 over 0.3s", "Bob nods", "Ann: wave"
+          const cm = /^(\w+)\s*:?\s+(.+)$/.exec(a);
+          const C = cm && layerOf(cm[1]);
+          if (cm && C) {
+            const who = cm[1];
+            let what = cm[2].trim().toLowerCase().replace(/^(smiles|laughs|frowns|cries|nods|waves|blinks|winks|shrugs)\b/, (x) => x.replace(/s$/, ""));
+            what = what.replace(/^frown\b/, "angry").replace(/^cry\b/, "crying").replace(/^laugh\b/, "laughing");
+            const F = p.layers.find((l) => l.id === faceOf[C.id]);
+            const out: Fact[] = [];
+            let q: RegExpExecArray | null;
+            const dur = Number(/([\d.]+)\s*s\s*$/.exec(what)?.[1] ?? NaN);
+            const exprPart = what.replace(/^expression\s*(->)?\s*/, "").replace(/\s+over\s+[\d.]+\s*s?.*$/, "").replace(/\s+[\d.]+\s*s$/, "");
+            const mix = expressionMix(exprPart).map((x) => ({ ...x, name: emo(x.name.replace(/_/g, " ")) }));
+            if (F && F.kind === "facekit" && mix.length && mix.every((x) => emoNames.has(x.name) || emoNames.has(emo(x.name)))) {
+              const over = Number(/over\s+([\d.]+)/.exec(what)?.[1] ?? 0.25);
+              const prevMix = facts.filter((x) => x.type === "expression" && x.who?.toLowerCase() === who.toLowerCase() && x.t <= t).pop()?.mix || [{ name: "calm", w: 100 }];
+              applyMix(F, mix, t, over, motion, fps);
+              posture(C, mix, t);
+              out.push({ type: "expression", who, mix, t });
+              if (isFinite(dur)) { applyMix(F, prevMix, t + dur, 0.3, "smooth", fps); posture(C, prevMix, t + dur); out.push({ type: "expression", who, mix: prevMix, t: t + dur }); }
+              return out;
+            }
+            if ((q = /^(?:look(?:s)?[_ ]at|gaze(?:s)?(?: at)?|watch(?:es)?)\s+(\w+)\s*(?:\((eyes|head|body)\))?/.exec(what))) {
+              const me = posOf(who, t), to = posOf(q[1], t);
+              if (!me || !to) return `nothing called "${q[1]}"`;
+              gaze(F && F.kind === "facekit" ? F : null, C, (q[2] as "eyes" | "head" | "body") || "head", to.x - me.x, 0, t, t + (isFinite(dur) ? dur : 1.5));
+              return [{ type: "looks_at", who, target: q[1], t }];
+            }
+            if ((q = /^(?:turn(?:s)?(?:[_ ]face)?|face(?:s)?)\s+(?:to(?:ward(?:s)?)?\s+)?(\w+)/.exec(what))) {
+              const me = posOf(who, t); const y = me && facingYaw(b2, C, q[1], shotAt(t), objPos[shotAt(t)], me);
+              if (y === null || y === undefined) return `nothing called "${q[1]}"`;
+              turnTo(C, y, t); return [{ type: "turns_face", who, target: q[1], t }];
+            }
+            if (/^blink/.test(what) && F && F.kind === "facekit") { F.blinks = [...(F.blinks || []), { id: "bk" + Math.random().toString(36).slice(2, 7), t, frames: 6 }]; return []; }
+            const sideY = evalKeys(C.yaw, t, C.kind === "character" ? 90 : 0);
+            if (modifier(C, what.replace(/\s+[\d.]+\s*s$/, ""), t, t + (isFinite(dur) ? dur : 1), Math.cos((sideY * Math.PI) / 180) >= 0 ? 1 : -1)) return [];
+            const act = findAction(what.replace(/\s+[\d.]+\s*s$/, ""));
+            if (act) { insertClip(C, act.ref, act.kind, t, isFinite(dur) ? dur : act.kind === "pose" ? 1.2 : 1.5); return [{ type: "start", who, action: act.ref, t }]; }
+            return `"${cm[2]}" is not an expression, look, turn, modifier or action`;
+          }
+          return "not understood (a character, a light, effect:, camera:, sound: or a variable)";
+        }
+      };
+      const res = runRules(rules, facts, ctx);
+      notes.push(...res.notes);
+      report.rules = res.firings.map((q) => `${q.t.toFixed(2)} s · line ${q.src}: ${q.rule} — because ${q.because} → ${q.did.join("; ")}`);
+      p.storyEvents = [...res.firings.map((q) => ({ t: q.t, label: q.rule.replace(/^when\s+/i, ""), x: q.at?.x, z: q.at?.z, kind: "rule" })), ...facts.filter((f) => f.type === "hits" || f.type === "touches").map((f) => ({ t: f.t, label: `${f.who} ${f.type} ${f.target}`, x: f.at?.x, z: f.at?.z, kind: "hit" }))];
+    }
     // body: actions where asked, idle in between
     const idle = SR.ANIMS.idle ? "idle" : Object.keys(SR.ANIMS)[0];
     for (const c of doc.cast) {
@@ -296,6 +532,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const cl = makeClip(a.kind, a.ref, t0);
         if (a.kind === "pose") cl.dur = Math.max(0.8, e.t1 - e.t);
         else if (e.range) cl.dur = Math.max(0.3, e.t1 - e.t);
+        if (e.noTravel) cl.travel = false;
         clips.push(cl); report.actions.push(c.name + ": " + e.action + " → " + a.ref);
         at = t0 + cl.dur;
       }
@@ -306,8 +543,28 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     for (const c of doc.cast) {
       const id = ids[c.name.toLowerCase()], fid = faceOf[id], F = p.layers.find((l) => l.id === fid);
       if (!F) continue;
-      for (const e of events.filter((q) => q.who.toLowerCase() === c.name.toLowerCase() && q.emotion)) {
+      const Lc = p.layers.find((l) => l.id === id) as Animated | undefined;
+      const postureOn = doc.version === 2 && !/no posture|posture:?\s*off/.test(doc.style || "");
+      const mine0 = events.filter((q) => q.who.toLowerCase() === c.name.toLowerCase() && q.emotion).sort((a, b) => a.t - b.t);
+      for (const e of mine0) {
         const want = emo(e.emotion!);
+        if (F.kind === "facekit" && doc.version === 2) {
+          const ez = e.ease || motion, over = e.over ?? (motion === "smooth" ? 5 : 7) / fps;
+          if (e.feature) { if (!applyFeature(F, e.feature, want, e.t, over, ez, fps)) report.missing.push(`${e.feature} "${e.emotion}"`); continue; }
+          const mix = (e.mix && e.mix.length ? e.mix : [{ name: want, w: 100 }]).map((q) => ({ ...q, name: emo(q.name.replace(/_/g, " ")) }));
+          applyMix(F, mix, e.t, over, ez, fps, (m) => report.missing.push(m));
+          if (postureOn && Lc) posture(Lc, mix, e.t);
+          facts.push({ type: "expression", who: c.name, mix, t: e.t });
+          if (e.pulse) {
+            // back to the expression before after the pulse
+            const prev = mine0.filter((q) => q.t < e.t - 1e-4 && !q.pulse && !q.feature).pop();
+            const back = prev ? (prev.mix && prev.mix.length ? prev.mix : [{ name: emo(prev.emotion!), w: 100 }]).map((q) => ({ ...q, name: emo(q.name.replace(/_/g, " ")) })) : [{ name: "calm", w: 100 }];
+            applyMix(F, back, e.t + e.pulse, 0.3, "smooth", fps);
+            if (postureOn && Lc) posture(Lc, back, e.t + e.pulse);
+            facts.push({ type: "expression", who: c.name, mix: back, t: e.t + e.pulse });
+          }
+          continue;
+        }
         if (F.kind === "facekit") {
           const nm = expressionNames(F).find((n) => n.toLowerCase() === want) || expressionNames(F).find((n) => n.toLowerCase().startsWith(want));
           if (nm) applyExpression(F, nm, e.t, { ease: motion, frames: motion === "smooth" ? 5 : 7 }, fps); else report.missing.push(`expression "${e.emotion}"`);     // it lasts until the next one
@@ -352,10 +609,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       targets: s.on.map((n) => ids[n.toLowerCase()]).filter(Boolean), in: { kind: (i === 0 ? "cut" : s.trans.kind) as TransKind, dur: i === 0 ? 0 : s.trans.dur }
     }));
     report.shots = p.shots.length;
-    // Story 2: where everyone stands and faces in each shot (before the camera frames them)
-    const b2: B2 = { doc, p, ids, spans: shotSpan, W, H, note: (q) => notes.push(q) };
-    const objPos = objectPositions(b2);
-    if (doc.version === 2) placeCast(b2, objPos);
+    // Story 2 (10B): layered behaviour on top of the actions: modifiers, gaze, turning, blinks
+    if (doc.version === 2) applyBehaviour();
     applyShots(p);
     if (doc.version === 2) applyLens(b2);
     // camera paths: "path: bottom-right" = the camera flies in from that side along a curve, looking at the
@@ -512,6 +767,21 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         else fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + (e.at ? " · " + e.at : ""), at || { x: W / 2, z: 0 }, null, t0, t1);
       } });
     }
+    // Story 2 (10B): named lights from the CAST (LampA = light (point) | at: Anvil | color: warm | intensity: 0.8 | radius: 3m)
+    if (doc.version === 2) for (const o of (doc.objects || []).filter((q) => q.kind === "light")) {
+      const sun = /sun|key|direction/i.test(o.fx || "") || /^sun$/i.test(o.opts._ || "");
+      const L = newLightLayer(sun ? "Noon" : "Indoor lamp", "light_" + Math.random().toString(36).slice(2, 9));
+      L.name = o.name;
+      const U = doc.units || 180, at = o.opts.at ? resolve(b2, o.opts.at, 0, objPos[0]) : null;
+      if (at) { L.tracks.x = [{ t: 0, v: at.x }]; L.tracks.z = [{ t: 0, v: at.z }]; L.tracks.y = [{ t: 0, v: -(Number(/[\d.]+/.exec(o.opts.height || "")?.[0]) || 1.2) * U }]; }
+      const col = colorWord(o.opts.color); if (col) L.color = col;
+      const inten = Number(o.opts.intensity); if (isFinite(inten) && o.opts.intensity) L.tracks.strength = [{ t: 0, v: inten }];
+      const rad = Number(/[\d.]+/.exec(o.opts.radius || "")?.[0]); if (isFinite(rad) && o.opts.radius) L.tracks.radius = [{ t: 0, v: rad * U }];
+      if (/off/i.test(o.opts.state || "")) L.tracks.strength = [{ t: 0, v: 0 }];
+      p.layers.push(L);
+    }
+    // Story 2 (10B): RULES
+    if (doc.version === 2) runStoryRules();
     // music and sound effects
     const audioLayer = (snd: { src: string; name: string; dur: number; peaks: number[] }, start: number, volume: number): AudioLayer => ({ id: "aud_" + Math.random().toString(36).slice(2, 9), kind: "audio", name: snd.name, visible: true, src: snd.src, start, offset: 0, dur: Math.min(snd.dur, Math.max(0.1, total - start + 0.5)), srcDur: snd.dur, volume, peaks: snd.peaks });
     if (sounds.__music) p.layers.push(audioLayer(sounds.__music, 0, doc.music!.volume));

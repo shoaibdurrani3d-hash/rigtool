@@ -1,0 +1,73 @@
+STORY: 2
+TITLE: The Blacksmith
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.12
+CAPTIONS: pop
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi)
+  Bo = assets/rusty_rig.svg (kit kiwi)
+  Anvil = prop (assets/anvil.svg) | size: 0.9m
+  Forge = effect (fire)
+  LampA = light (point) | at: Anvil | color: warm | intensity: 0.6 | radius: 3m
+SET yard = sky: ../../shots/01-upside-down/env/env_sky.jpg 4000 | deck: ../../shots/01-upside-down/env/env_platform.jpg 60 y+380
+DEFINE bored_look = expression: bored 70, tired 30
+
+# ---------- SHOT 1 ----------
+SHOT 1: wide establishing
+DURATION: 5.5s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+  movement: dolly-in (speed: slow)
+  lens: 35mm
+LIGHTING:
+  preset: afternoon
+  key: soft_sun | intensity: 0.9 | direction: 45° left-front | color: warm
+  practical: Forge | flicker: true
+PROPS:
+  Anvil: position: (0.6, 0, 0.3)
+  Forge: position: (2.0, 0, 1.2)
+CHARACTERS:
+  Rusty:
+    start: { position: (-2.6, 0, 0), facing: camera, pose: standing, expression: calm }
+    behavior:
+      - 0.2s: walk to left_of Anvil 0.75m
+      - 2.4-3.3s: hit Anvil with Hammer
+      - 3.5-5.5s: expression -> excited 70, pleased 30 over 0.3s (overshoot)
+      - 3.5-5.0s: nod
+  Bo:
+    use: bored_look
+    start: { position: (-1.2, 0, 1.0), facing: Rusty, pose: standing }
+    behavior:
+      - 0.0-5.5s: sway + posture: slump 0.6
+TRANSITIONS:
+  out: punch 0.35
+
+# ---------- SHOT 2 ----------
+SHOT 2: medium reaction
+DURATION: 4.5s
+CAMERA:
+  preset: medium
+  target: Bo
+  lens: 50mm
+CHARACTERS:
+  Bo:
+    start: { position: (-1.2, 0, 1.0), facing: camera, expression: surprised 60, pleased 40 }
+    behavior:
+      - 0.6s: turn to Rusty
+      - 2.0-4.5s: expression -> excited 60, surprised 40 over 0.4s
+    dialogue: "That spark was huge!"
+  Rusty:
+    start: { position: left_of Anvil 0.75m, facing: camera, expression: pleased }
+
+RULES:
+  - when Rusty hits Anvil with Hammer:
+      LampA: intensity x3 over 0.05s, back over 0.5s
+      effect: sparks at contact | burst 40
+      camera: shake 0.3
+  - when Rusty hits Anvil delay 0.15s: Bo smiles 1.4s
+  - when Bo expression excited > 50: Bo: look_at Rusty (head) 1.2s
+  - when Bo turns_face to Rusty: Rusty: wave 1.2s
+  - when Bo says "spark": Rusty: expression -> excited over 0.2s
