@@ -559,7 +559,17 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       }
     }
     // the RULES: facts from everything built, then the rules work out (and do) what follows
-    function runStoryRules() {
+    // a rule action that is physics: an object pushed / kicked / falling / breaking, a character knocked back / ragdoll
+    function physActOf(a: string, f: Fact): ObjOp | null {
+      const m = /^(\w+)\s*:?\s+((?:push(?:ed|es)?|kick(?:ed|s)?|knock(?:ed|s)?(?: back| over| down)?|falls?|fall over|breaks?|shatters?|explodes?|smash(?:es)?|ragdoll|physics\s+.+|launch(?:ed|es)?|stumbles?|flies back)\b.*)$/i.exec(a.trim());
+      if (!m) return null;
+      const nm = m[1].toLowerCase();
+      const isObj = (doc.objects || []).some((o) => o.name.toLowerCase() === nm), isChar = doc.cast.some((c) => c.name.toLowerCase() === nm);
+      if (!isObj && !isChar) return null;
+      const what = m[2].replace(/^physics\s+/i, "").trim();
+      return { who: m[1], what, t: f.t, from: f.at ? [f.at.x, 0, f.at.z] : undefined, by: f.who };
+    }
+    function runStoryRules(dry?: (op: ObjOp) => void) {
       const rules: Rule[] = [];
       for (const r0 of [...(doc.rules || []), ...doc.shots.flatMap((q) => q.rules || [])]) { const q = parseRule(r0.text, r0.src); if (typeof q === "string") notes.push(`line ${r0.src}: ${q}`); else rules.push(q); }
       if (!rules.length) return;
@@ -597,6 +607,11 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           return out;
         },
         run: (a, t, f) => {
+          // physics actions ("Crate: push (2, 1, 0)", "Bob: knocked back", "Vase: breaks", "Bo: ragdoll"): in the dry
+          // pass they are collected (the physics runs again with them); in the real pass they are already done
+          const pa = physActOf(a, f);
+          if (pa) { if (dry) dry({ ...pa, t }); return []; }
+          if (dry) return [];
           let m: RegExpExecArray | null;
           // effects: "effect: sparks at contact | burst 40", "effect embers at Fire", "effect sparks at Bob head"
           if ((m = /^effects?\s*:?\s*([\w -]+?)(?:\s+(?:at|on)\s+(\w+)(?:\s+([\w_]+))?)?\s*(?:\|\s*(burst|continuous)\s*(\d+)?(?:\s+([\d.]+)\s*s)?)?$/i.exec(a))) {
@@ -646,7 +661,6 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           // a character: "Ann smiles 0.8s", "Ann: look_at Bob", "Ann: expression happy 60 over 0.3s", "Bob nods", "Ann: wave"
           const cm = /^(\w+)\s*:?\s+(.+)$/.exec(a);
           const C = cm && layerOf(cm[1]);
-          if (cm && C && /^physics\b/i.test(cm[2].trim())) { (report.notYet ||= []).push(`physics "${cm[1]}: ${cm[2].trim()}" (rule at ${t.toFixed(2)} s) waits for the physics phase`); return []; }
           if (cm && C) {
             const who = cm[1];
             let what = cm[2].trim().toLowerCase().replace(/^(smiles|laughs|frowns|cries|nods|waves|blinks|winks|shrugs)\b/, (x) => x.replace(/s$/, ""));
@@ -688,6 +702,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         }
       };
       const res = runRules(rules, facts, ctx);
+      if (dry) return;
       notes.push(...res.notes);
       report.rules = res.firings.map((q) => `${q.t.toFixed(2)} s · line ${q.src}: ${q.rule} — because ${q.because} → ${q.did.join("; ")}`);
       p.storyEvents = [...res.firings.map((q) => ({ t: q.t, label: q.rule.replace(/^when\s+/i, ""), x: q.at?.x, z: q.at?.z, kind: "rule" })), ...facts.filter((f) => f.type === "hits" || f.type === "touches").map((f) => ({ t: f.t, label: `${f.who} ${f.type} ${f.target}`, x: f.at?.x, z: f.at?.z, kind: "hit" }))];
@@ -978,8 +993,24 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     // Story 2 (10C): hands
     if (doc.version === 2 && handOps.length) applyHands();
     // physics (10D): thrown / dropped objects, dynamic props, driven vehicles, the set's trees and rocks, characters
-    if (doc.version === 2 && (releases.length || objOps.length || (doc.objects || []).some((o) => /dynamic|rigid/i.test(o.opts.physics || "")))) {
-      const ph = runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops: objOps, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing, fx: (n) => fxFor(n) });
+    const ruleTexts = [...(doc.rules || []), ...doc.shots.flatMap((q) => q.rules || [])].map((r) => r.text).join("\n");
+    const rulesMove = doc.version === 2 && /:\s*(?:\w+\s*:\s*)?(?:push|kick|knock|falls?\b|breaks?|shatters?|explodes?|ragdoll|physics|launch|stumbles?)/i.test(ruleTexts);
+    if (doc.version === 2 && (releases.length || objOps.length || rulesMove || (doc.objects || []).some((o) => /dynamic|rigid/i.test(o.opts.physics || "")))) {
+      const nFacts = facts.length, nNotes = notes.length, before = rulesMove ? JSON.stringify(p.layers) : "";
+      const sim = (ops: ObjOp[]) => runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing, fx: (n) => fxFor(n) });
+      let ph = sim(objOps);
+      // rules that move things: a dry pass of the rules over what happened collects their physics, then the
+      // physics runs again from the start with it (twice at most, for a chain: a push that knocks something over)
+      for (let pass = 0; rulesMove && pass < 2; pass++) {
+        const extra: ObjOp[] = [];
+        runStoryRules((op) => extra.push(op));
+        const fresh = extra.filter((q) => !objOps.some((o) => o.who === q.who && o.what === q.what && Math.abs(o.t - q.t) < 1e-3));
+        if (!fresh.length) break;
+        objOps.push(...fresh);
+        p.layers = JSON.parse(before); facts.length = nFacts; notes.length = nNotes;
+        notes.push(`rules move things: ${fresh.map((q) => `${q.who} ${q.what} at ${q.t.toFixed(2)} s`).join(", ")}`);
+        ph = sim(objOps);
+      }
       if (ph.contacts.length) notes.push(`physics: ${ph.bodies} bodies, ${ph.contacts.length} contacts`);
       physContacts = ph.contacts;
     }

@@ -1,0 +1,28 @@
+STORY: 2
+TITLE: Rules move things
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+CAST:
+  Rusty = man (kit)
+  Bo = man (kit)
+  Crate = prop (../../examples/assets/crate.svg) | size: 0.7m | physics: dynamic | mass: 10kg
+  Vase = prop (../../examples/assets/anvil.svg) | size: 0.5m
+
+SHOT 1: wide
+DURATION: 5s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+PROPS:
+  Crate: position: (0, 0, 0)
+  Vase: position: (2.6, 0, 0.6)
+CHARACTERS:
+  Rusty:
+    start: { position: (-1.5, 0, 0), facing: camera }
+  Bo:
+    start: { position: (1.5, 0, 0), facing: camera }
+RULES:
+  - at 1s: Crate: push (6, 1.5, 0)
+  - when Crate hits Bo: Bo: knocked back
+  - at 3.5s: Vase: breaks

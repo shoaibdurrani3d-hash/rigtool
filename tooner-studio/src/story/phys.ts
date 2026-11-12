@@ -12,7 +12,7 @@ import type { Fact } from "./rules";
 import type { StoryDoc } from "./script";
 
 export interface Release { O: PropLayer; name: string; t: number; from: V3; vel: V3; thrower?: string; until?: number; held?: "center" | "base"; spin?: number }   // until: picked up again then
-export interface ObjOp { who: string; what: string; t: number; t1?: number }
+export interface ObjOp { who: string; what: string; t: number; t1?: number; from?: V3; by?: string }   // from: where it came from (rules: the contact point); by: what caused it
 export interface EnvColl { name: string; boxes: { min: V3; max: V3 }[]; ground: number; units: number }   // a set's mesh boxes in its own units
 export interface PhysCtx {
   p: Project; doc: StoryDoc; U: number; gy: number; duration: number;
@@ -97,7 +97,12 @@ export function runPhysics(c: PhysCtx): PhysOut {
     dynamics.set(id, { L: r.O, base: !!r.O.model, hy: R * 0.9 });
   }
   // object events: drive / move (follows a path), push / kick (a kick of speed), fall (wakes up)
+  const charOps: ObjOp[] = [], breakOps: ObjOp[] = [];
   for (const op of c.ops) {
+    // a character: knocked back / over, stumbles, falls, ragdoll (worked out after the simulation)
+    const CL = p.layers.find((l) => (l.kind === "character" || l.kind === "rig") && l.name.toLowerCase() === op.who.toLowerCase());
+    if (CL) { charOps.push(op); continue; }
+    if (/^(?:breaks?|shatters?|explodes?|smash(?:es)?)\b/i.test(op.what.trim())) { breakOps.push(op); continue; }
     const B = bodies.find((b) => b.name.toLowerCase() === op.who.toLowerCase() && b.kind !== "static" || (b.name.toLowerCase() === op.who.toLowerCase() && !b.id.includes("#")));
     const L = layerByName(op.who) as PropLayer | undefined;
     let m: RegExpExecArray | null;
@@ -153,7 +158,7 @@ export function runPhysics(c: PhysCtx): PhysOut {
       }
     }
   }
-  if (!bodies.some((b) => b.kind === "dynamic") && !meets.length) return { contacts: [], bodies: bodies.length };
+  if (!bodies.some((b) => b.kind === "dynamic") && !meets.length && !charOps.length && !breakOps.length) return { contacts: [], bodies: bodies.length };
   const res = bodies.some((b) => b.kind === "dynamic") ? simulate({ gravity: 9.8 * U, groundY: gy, units: U, bodies, t0: 0, t1: c.duration }) : { tracks: {}, contacts: [] as Contact[] };
   res.contacts.push(...meets);
   res.contacts.sort((a, b) => a.t - b.t);
@@ -183,11 +188,20 @@ export function runPhysics(c: PhysCtx): PhysOut {
   // breakable objects: hit hard enough, they shatter into pieces that fly with physics (2D pictures into shards of
   // the picture, 3D models into chunks), with dust and debris
   const breaks: { L: PropLayer; t: number; at: V3; vel: V3 }[] = [];
+  // told to break (a rule, an event): it breaks then, whatever hit it
+  for (const op of breakOps) {
+    const L = layerByName(op.who) as PropLayer | undefined;
+    if (!L || L.kind !== "prop") { c.missing.push(`"${op.who}" to break is not an object in the scene`); continue; }
+    const tr = res.tracks[L.id], at0 = tr?.find((k) => k.t >= op.t - 1e-3);
+    const pos: V3 = at0 ? at0.pos : [evalKeys(L.tracks.x, op.t, 0), evalKeys(L.tracks.y, op.t, gy), L.tracks.z?.length ? evalKeys(L.tracks.z, op.t, L.z) : L.z];
+    const out = /explode/i.test(op.what) ? 2.5 : 1;
+    breaks.push({ L, t: op.t, at: pos, vel: [0, -1.5 * U * out, 0] });
+  }
   for (const q of res.contacts) {
     for (const id0 of [q.a, q.b]) {
       const id = id0.split("~")[0];
       const L = p.layers.find((l): l is PropLayer => l.id === id && l.kind === "prop");
-      if (!L || breaks.some((b) => b.L.id === id)) continue;
+      if (!L || breaks.some((b) => b.L.id === id && b.t <= q.t)) continue;
       const d = objDef(L.name), br = d?.opts.breakable ?? d?.opts.breaks;
       if (!br || /no|off|false/i.test(br)) continue;
       const need = (num(br) ?? 3) * U;                       // metres a second it takes to break it
@@ -254,6 +268,18 @@ export function runPhysics(c: PhysCtx): PhysOut {
     const hitter = bodies.find((b) => b.id === q.a), J = ((hitter?.mass ?? 1) * q.speed) / U;    // kg m/s
     react(p, who, q.t, q.normal, J, U, gy);
   }
+  // characters told to react by a rule or an event: away from what caused it (or the contact point)
+  for (const op of charOps) {
+    const L = p.layers.find((l) => (l.kind === "character" || l.kind === "rig") && l.name.toLowerCase() === op.who.toLowerCase()) as Animated;
+    const me = placementOf(L, p, op.t), src = op.from || (op.by ? (() => { const S = layerByName(op.by!); if (!S) return null; if (S.kind === "character" || S.kind === "rig") { const q = placementOf(S as Animated, p, op.t); return [q.x, 0, q.z] as V3; } const P2 = S as PropLayer; return [evalKeys(P2.tracks.x, op.t, 0), 0, P2.tracks.z?.length ? evalKeys(P2.tracks.z, op.t, P2.z) : P2.z] as V3; })() : null);
+    let nx = src ? me.x - src[0] : 1, nz = src ? me.z - src[2] : 0; const n = Math.hypot(nx, nz) || 1; nx /= n; nz /= n;
+    if (n < 2) { nx = 1; nz = 0; }
+    const sp = num(/([\d.]+)\s*m\/s/i.exec(op.what)?.[1]);
+    const w = op.what.toLowerCase();
+    const J = /stumble/.test(w) ? 25 : /fall|ragdoll|collapse/.test(w) && !/back|over/.test(w) ? 70 : (sp ?? 4) * 60;
+    react(p, L, op.t, [nx, 0, nz], J, U, gy, /ragdoll|fall|collapse|knock/.test(w) ? "ragdoll" : undefined);
+    c.facts.push({ type: "knocked", who: L.name, target: op.by || "rule", t: op.t, at: { x: me.x, z: me.z } });
+  }
   return { contacts: out, bodies: bodies.length };
 }
 
@@ -297,7 +323,7 @@ function faceHit(p: Project, L: Animated, t: number, name: string, w: number, ho
   if (!F) return;
   bump(F, "fk.x." + name, t, t + hold, (u) => w * (u < 0.15 ? sm(u / 0.15) : u > 0.7 ? sm((1 - u) / 0.3) : 1), 10);
 }
-export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U: number, gy: number) {
+export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U: number, gy: number, style?: "ragdoll") {
   const dir = Math.sign(nrm[0] || 1);                       // the way the body goes (on screen: right = clockwise)
   if (J < 0.6) return;
   if (J < 45) {
