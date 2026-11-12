@@ -2,6 +2,42 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 10D: physics, 2D in 3D worlds, holding anything, live map
+
+Examples: `examples/crash.story.txt` (a ball breaks a crate, a car knocks Rusty and Bo down),
+`examples/fireball.story.txt` (a fireball with trailing fire thrown at Bo), `examples/heavy.story.txt` (a 30 kg anvil
+carried in both hands, a ball that squashes), `examples/park.story.txt` (throw and catch).
+
+- **Arms that throw and catch**: a throw winds up out on the throwing arm's side, cocks high, releases towards the
+  target and follows through; the catcher reaches up and gives with it; picking up crouches (deeper and slower when
+  heavy). Either hand, facing any way (IK on top of the action).
+- **Hold anything**: pictures, SVGs, sprite sheets, 3D models (glb) and particle effects can be held, picked up,
+  thrown and dropped. **Objects ride on objects**: `Flames = effect (fire) | on: Fireball | mode: trail` —
+  `mode: lock` moves the particles rigidly with the object (position and turn), `mode: trail` lets every particle
+  keep its own physics from where it was born. Pictures and models ride too (`| on: Car | offset: (0, 1, 0)`).
+- **2D characters inside 3D sets**: the parts of a set nearer the camera than a character cover it (a rock, a tree,
+  a car in front), so the camera can look from behind things. Foreground clutter on the line from the camera to a
+  character steps aside automatically (`clear: off` keeps everything, `clear: 2` clears 2 m around the camera).
+- **Physics** (worked out at build time and baked into keys, so every render is the same), one world for 2D and 3D:
+  - objects: `physics: dynamic` (or solid by default, `collider: none`), `mass: 15kg`, `bounce: 0.2`, `friction`,
+    `collider: sphere | box`; thrown and dropped objects fly for real (they hit, bounce, roll);
+  - the meshes of a 3D set (trees, rocks) are colliders; characters are capsules that follow their animation;
+  - object events (`EVENTS:` block): `- 2.6-3.6s: Car drives to (8, 0, 0.6)` (it pushes what it meets),
+    `- 2s: Crate push (2, 1, 0)`, `- 1s: Ball kick toward Bo 6 m/s`, `- 3s: Crate falls`;
+  - contacts are facts for the RULES (`hits`, `touches`, `when Crate breaks: …`) and markers on the world map.
+- **Impacts**: `breakable: 4` (m/s it takes) `| pieces: 9` — a picture shatters into pieces of itself, a 3D model
+  into chunks, with dust and debris; characters react: a flinch and a wince for a light hit, thrown, tumbling and
+  lying down for a heavy one (a car).
+- **Weight**: `mass: 30kg` on something carried bends the knees, sinks the hips, leans back and pulls the arms down.
+- **Modifiers** (a stack, like Blender's): `modifiers: spin 180 + float 0.1 + wobble 8 + pulse 0.1 + squash +
+  jiggle + follow Bo 1.2 + look_at Bo + trail`.
+- **Live world map** in the Story Nodes editor (🗺 Map tab, resizable) and the Story editor (🗺 Map): a preview build
+  of the story as you edit — where everyone and everything is, the camera, lights, the paths things move along, and
+  every collision — with its own clock; your project is left as it is until you build.
+- Nodes: physics, mass, bounce, breaks-at, modifiers and rides-on on the Object node; a new **Object Motion** node
+  (drive / move / push / kick / fall) wired into a Shot's events.
+- Tooner Render: `--frames 2,2.2,2.4 --out grid.png [--crop x,y,w,h]` renders chosen moments side by side.
+
 ## Phase 10C: Story Nodes, hands and 3D sets
 
 Examples: `examples/park.story.txt` (Rusty and Bo in a low-poly 3D park, a ball thrown and caught),
