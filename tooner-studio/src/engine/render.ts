@@ -574,7 +574,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   facePartsPass(project, t, cam);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
-  const items: { depth: number; draw: (c: CanvasRenderingContext2D) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
+  const items: { depth: number; draw: (c: CanvasRenderingContext2D) => void; env?: (c: CanvasRenderingContext2D, far: number) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
   const charH = (l: Animated) => { const P = charTypeOf(l); return ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1); };
   const hostDepth: Record<string, number> = {};
   const heads: Record<string, ((c: CanvasRenderingContext2D) => void)[]> = {};     // faces drawn with their character's head
@@ -666,12 +666,16 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const c = cam.project(at), op = l.tracks.opacity?.length ? trackAt(l, "opacity", t) : 1;
       if (!c || op <= 0.01) continue;
       const M = l.model, sc = l.tracks.scale?.length ? trackAt(l, "scale", t) : 1;
-      items.push({ depth: M.env ? 2e8 : att && hostL && hostDepth[hostL.id] !== undefined ? hostDepth[hostL.id] - 1e-3 : c.depth, host: att?.layer, draw: (ctx: CanvasRenderingContext2D) => {
+      // a set clears only what blocks the lens (within ~1.5 m of the camera); M.clear: 0 = keep everything
+      const clearPx = M.clear !== undefined ? M.clear * (project.units || 180) : M.env ? 1.5 * (project.units || 180) : 0;
+      const paint = (ctx: CanvasRenderingContext2D, far?: number) => {
         if (!MM) { void modelsMod(); return; }
         ctx.save(); ctx.globalAlpha = op;
-        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: Wp.rot }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, M.clear ?? (M.env ? 0.6 : 0));
+        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: Wp.rot }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, clearPx, far);
         ctx.restore();
-      } });
+      };
+      // a set: drawn behind everything, and again in front of each character / object for the parts nearer the camera
+      items.push({ depth: M.env ? 2e8 : att && hostL && hostDepth[hostL.id] !== undefined ? hostDepth[hostL.id] - 1e-3 : c.depth, host: att?.layer, draw: (ctx) => paint(ctx), ...(M.env && M.occlude !== false ? { env: (ctx: CanvasRenderingContext2D, far: number) => paint(ctx, far) } : {}) });
       continue;
     }
     if (l.kind === "prop") {
@@ -724,19 +728,32 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   }
   items.sort((a, b) => b.depth - a.depth);
   for (const b of backs) b(ctx);
+  // 2D in a 3D world: after a character or object (or a group of them at about the same depth), the parts of each 3D
+  // set nearer the camera than it are drawn again over it, so a car or a tree in front covers it
+  const envs = items.filter((q) => q.env);
+  const occlude = (i: number, c: CanvasRenderingContext2D) => {
+    if (!envs.length) return;
+    const it = items[i];
+    if (it.env || it.depth >= 1e8 || it.depth <= 0) return;
+    const nx = items[i + 1];
+    if (nx && !nx.env && nx.depth > 0 && nx.depth < 1e8 && Math.abs(nx.depth - it.depth) < it.depth * 0.03) return;   // same depth: one pass for the group
+    for (const e of envs) e.env!(c, it.depth);
+  };
   const rig = !opts.noLights && canLight() ? lightRigAt(project, t) : null;
   const zoomF = Math.hypot(base.a, base.b) || 1;
   const blurOf = (it: { depth: number }) => (canLight() ? dofBlur(cs, it.depth, H) * zoomF : 0);
   if (!rig) {
     resetBuffers();
-    for (const it of items) {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
       const b = blurOf(it);
-      if (b < 0.4) { it.draw(ctx); continue; }
+      if (b < 0.4) { it.draw(ctx); occlude(i, ctx); continue; }
       // out of focus: drawn on its own buffer, then blurred onto the frame
       const mark = resetBuffers.mark(), buf = buffer(ctx.canvas.width, ctx.canvas.height), bx = buf.getContext("2d")!;
       bx.setTransform(base); it.draw(bx);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = `blur(${b.toFixed(1)}px)`; ctx.drawImage(buf, 0, 0); ctx.restore();
       resetBuffers.release(mark);
+      occlude(i, ctx);
     }
     return hits;
   }
@@ -744,8 +761,9 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   resetBuffers();
   tintScene(ctx, rig);
   const cw = ctx.canvas.width, chh = ctx.canvas.height, zoom = Math.hypot(base.a, base.b) || 1;
-  for (const it of items) {
-    if (!it.lit) { it.draw(ctx); continue; }
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it.lit) { it.draw(ctx); occlude(i, ctx); continue; }
     const mark = resetBuffers.mark();
     const buf = buffer(cw, chh), bx = buf.getContext("2d")!;
     bx.setTransform(base);
@@ -768,6 +786,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     const b = blurOf(it);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (b >= 0.4) ctx.filter = `blur(${b.toFixed(1)}px)`; ctx.drawImage(buf, 0, 0); ctx.restore();
     resetBuffers.release(mark);
+    occlude(i, ctx);
   }
   ctx.save(); ctx.setTransform(base); drawLightGlows(ctx, rig, cam); ctx.restore();
   if (opts.guides) for (const l of project.layers) {

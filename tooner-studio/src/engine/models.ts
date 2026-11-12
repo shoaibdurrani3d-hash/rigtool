@@ -57,7 +57,7 @@ const toThree = (p: V3) => new THREE.Vector3(p[0], -p[1], -p[2]);       // world
 const col = (c: string) => new THREE.Color(c || "#ffffff");
 
 // draw one model at a world position (its base), turned (degrees about the vertical, then tilt), sized to `size` world px
-export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0): boolean {
+export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0, far?: number): boolean {
   const m = cache.get(src);
   if (!m) { void loadModel(src); return false; }
   if (m === "loading" || m === "failed") return false;
@@ -68,7 +68,7 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   const scene = new THREE.Scene();
   // the scene's camera: vertical field of view from the focal length, the same up vector (roll included)
   const fovV = (2 * Math.atan(H / 2 / cam.focal) * 180) / Math.PI;
-  const C = new THREE.PerspectiveCamera(fovV, W / H, 1, 1e6);
+  const C = new THREE.PerspectiveCamera(fovV, W / H, 1, far !== undefined ? Math.max(2, far) : 1e6);
   C.position.copy(toThree(cam.pos));
   C.up.copy(toThree([-cam.down[0], -cam.down[1], -cam.down[2]]));
   C.lookAt(toThree([cam.pos[0] + cam.forward[0], cam.pos[1] + cam.forward[1], cam.pos[2] + cam.forward[2]]));
@@ -94,7 +94,7 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   const hidden: THREE.Object3D[] = [];
   if (clear > 0) {
     g.updateMatrixWorld(true);
-    const eye = C.position, reach = eye.distanceTo(g.position) * clear, B = new THREE.Box3();
+    const eye = C.position, reach = clear, B = new THREE.Box3();
     let wide: THREE.Object3D | null = null, ws = 0;
     m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { B.setFromObject(q); const s = B.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = q; } } });
     m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); if (B.distanceToPoint(eye) < reach) { q.visible = false; hidden.push(q); } });
