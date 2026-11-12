@@ -1,0 +1,30 @@
+STORY: 2
+TITLE: Fireball
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.1
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi)
+  Bo = assets/rusty_rig.svg (kit kiwi)
+  Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1
+  Fireball = prop (assets/ball.svg) | size: 0.22m
+  Flames = effect (fire) | on: Fireball | mode: trail | size: 1.4
+  Glow = effect (magic sparkle) | on: Fireball | mode: lock | size: 0.5
+
+SHOT 1: wide clearing
+DURATION: 4.5s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+  lens: 32mm
+LIGHTING:
+  preset: afternoon
+CHARACTERS:
+  Rusty:
+    start: { position: (-1.2, 0, 0), facing: camera, pose: standing, expression: angry 60 }
+    behavior:
+      - 0.0s: hold Fireball (right hand)
+      - 2.0s: throw Fireball at Bo
+  Bo:
+    start: { position: (1.2, 0, 0), facing: camera, pose: standing, expression: calm }

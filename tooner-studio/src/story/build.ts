@@ -7,7 +7,7 @@ import { applyShots, newShot } from "../engine/shots";
 import { DEFAULT_LIFE } from "../engine/timeline";
 import { applyLens, facingYaw, fxFor, objectPositions, placeCast, resolve, shotLights, type B2 } from "./build2";
 import { applyFeature, applyMix, gaze, modifier, parseWalk, posture, turnTo, walkSpeed, type Mix, type Walk } from "./behave";
-import { attachFor, fall, fly, handAt, parseHandOp, reach, type Hand, type HandOp } from "./hands";
+import { attachFor, catchGesture, catchPoint, fall, fly, handAt, parseHandOp, pickGesture, reach, throwGesture, type Hand, type HandOp } from "./hands";
 import { parseRule, runRules, type Fact, type Rule, type RuleCtx } from "./rules";
 import { colorWord } from "./script2";
 import { expressionMix, strongest } from "./script2";
@@ -399,22 +399,27 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       for (const o of [...handOps].sort((a, b) => a.t - b.t)) { const k = o.what.toLowerCase(); byObj.set(k, [...(byObj.get(k) || []), o]); }
       for (const [nm, ops] of byObj) {
         const def = (doc.objects || []).find((q) => q.name.toLowerCase() === nm), img = propImgs[nm];
-        let O = p.layers.find((l): l is PropLayer => l.kind === "prop" && l.name.toLowerCase() === nm && !l.fx);
-        if (!O && !img) { report.missing.push(`object "${nm}" (no picture for it: add it to the CAST with a file)`); continue; }
-        const cw = img ? (img.grid ? img.w / img.grid.cols : img.w) : O!.w, ch = img ? (img.grid ? img.h / img.grid.rows : img.h) : O!.h;
-        const scale = ((def?.size || 0.3) * U) / Math.max(cw, ch), halfH = (ch * scale) / 2;
+        // anything can be held: a picture / SVG / sprite sheet, a 3D model, a particle effect
+        const msrc = modelSrc[nm], fxd = !img && !msrc && def?.kind === "effect" ? fxFor(def.fx || def.name) : null;
+        let O = p.layers.find((l): l is PropLayer => l.kind === "prop" && l.name.toLowerCase() === nm && (!!fxd || !l.fx));
+        if (!O && !img && !msrc && !fxd) { report.missing.push(`object "${nm}" (no picture, model or effect for it: add it to the CAST with a file)`); continue; }
+        const kindOf = msrc ? "model" : fxd ? "fx" : "image";
+        const cw = img ? (img.grid ? img.w / img.grid.cols : img.w) : O ? O.w : 100, ch = img ? (img.grid ? img.h / img.grid.rows : img.h) : O ? O.h : 100;
+        const scale = kindOf === "image" ? ((def?.size || 0.3) * U) / Math.max(cw, ch) : 1, halfH = kindOf === "image" ? (ch * scale) / 2 : 0;
         if (!O) {
           // not placed in the scene: it appears in the first holder's hand
           const first = ops[0], L = layerOf(first.who);
           if (!L) { report.missing.push(`hands: "${first.who}" is not in the cast`); continue; }
-          O = { id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: def?.name || nm, visible: true, items: [{ kind: "image", src: img!.src, w: img!.w, h: img!.h, m: [1, 0, 0, 1, 0, 0] }], w: cw, h: ch, z: 0, tracks: newPropTracks(W / 2, gy - halfH), attach: attachFor(L.id, first.hand), billboard: true } as PropLayer;
+          O = { id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: def?.name || nm, visible: true, items: img ? [{ kind: "image", src: img.src, w: img.w, h: img.h, m: [1, 0, 0, 1, 0, 0] }] : [], w: cw, h: ch, z: 0, tracks: newPropTracks(W / 2, gy - halfH), attach: attachFor(L.id, first.hand), billboard: true,
+            ...(msrc ? { model: { src: msrc, size: (def?.size || 0.3) * U } } : {}), ...(fxd ? { fx: { ...fxd }, start: 0, ...(fxd.blend !== "normal" ? { blend: fxd.blend } : {}), ...(/trail/i.test(def?.opts.mode || "") ? { fxMode: "trail" } : {}) } : {}) } as PropLayer;
           O.tracks.opacity = [{ t: 0, v: 0, ease: "hold" }, { t: first.t, v: 1, ease: "hold" }];
           p.layers.push(O);
         }
         O.tracks.scale = [{ t: 0, v: Math.round(scale * 1000) / 1000 }];
         // where the hand holds it: grip point (fractions of the picture) and a turn
         const gm = /\(?\s*([\d.]+)\s*,\s*([\d.]+)\s*\)?/.exec(def?.opts.grip || ""), gx = gm ? Number(gm[1]) : 0.5, gyf = gm ? Number(gm[2]) : 0.5;
-        O.tracks.ox = [{ t: 0, v: Math.round((0.5 - gx) * cw * scale) }]; O.tracks.oy = [{ t: 0, v: Math.round((0.5 - gyf) * ch * scale) }];
+        if (kindOf === "image") { O.tracks.ox = [{ t: 0, v: Math.round((0.5 - gx) * cw * scale) }]; O.tracks.oy = [{ t: 0, v: Math.round((0.5 - gyf) * ch * scale) }]; }
+        else if (kindOf === "model") { const sz = (def?.size || 0.3) * U; O.tracks.ox = [{ t: 0, v: Math.round((0.5 - gx) * sz * 0.6) }]; O.tracks.oy = [{ t: 0, v: Math.round(sz * gyf) }]; }   // a model stands on its base: the hand holds it at the grip height
         if (def?.opts.rot) O.tracks.rot = [{ t: 0, v: Number(/-?[\d.]+/.exec(def.opts.rot)?.[0] || 0) }];
         const parents = (O.parents = O.parents || []);
         let holder: { L: Animated; who: string; hand: Hand } | null = O.attach ? { L: p.layers.find((l) => l.id === O!.attach!.layer) as Animated, who: ops[0].who, hand: ops[0].hand } : null;
@@ -440,7 +445,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           if (op.kind === "hold" || op.kind === "pick") {
             if (!holder && !(op === ops[0] && O.attach)) {
               const at = freeAt(op.t);
-              if (op.kind === "pick" || parents.length || !O.attach) reach(L, p, side, at, op.t);
+              if (op.kind === "pick" || parents.length || !O.attach) pickGesture(L, p, hand, at, op.t);
               parents.push({ t: op.t, to: attachFor(L.id, op.hand) });
             }
             holder = { L, who: op.who, hand: op.hand };
@@ -462,14 +467,17 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
             holder = { L: R, who: op.to, hand: rh };
           } else if (op.kind === "throw" && op.to) {
             const Rc0 = layerOf(op.to);
-            const from = handAt(L, p, op.t, hand) || freeAt(op.t), to = op.on === "catch" && Rc0 ? handAt(Rc0, p, op.t + 0.5, rh) || posOf(op.to, op.t + 0.5) : posOf(op.to, op.t + 0.5);
+            const h0 = handAt(L, p, op.t, hand) || freeAt(op.t);
+            const aim = op.on === "catch" && Rc0 ? catchPoint(Rc0, p, op.t + 0.5, h0, rh) || handAt(Rc0, p, op.t + 0.5, rh) || posOf(op.to, op.t + 0.5) : posOf(op.to, op.t + 0.5);
+            if (aim && hand !== "both") throwGesture(L, p, side, aim, op.t, Math.min(1.5, (def?.size || 0.3) + 0.6));   // wind-up, release, follow-through
+            const from = handAt(L, p, op.t, hand) || freeAt(op.t), to = aim;
             if (!to) { notes.push(`throw: "${op.to}" not found`); continue; }
             const dist = Math.hypot(to[0] - from[0], to[2] - from[2], to[1] - from[1]) / U, dur = Math.max(0.35, Math.min(1.4, dist / 6.5));
             toFree(op.t, from);
             fly(O, from, to, op.t, dur, (0.25 * dist + 0.35) * U, 540);
             const Rc = layerOf(op.to);
             if (op.on === "catch" && Rc) {
-              if (rh !== "both") reach(Rc, p, rside, to, op.t + dur, 0.35, 0.3);
+              catchGesture(Rc, p, rh, to, op.t + dur);
               parents.push({ t: op.t + dur, to: attachFor(Rc.id, rh) });
               holder = { L: Rc, who: op.to, hand: rh };
               facts.push({ type: "catches", who: op.to, target: nm, t: op.t + dur });
@@ -911,6 +919,31 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     }
     // Story 2 (10C): hands
     if (doc.version === 2 && handOps.length) applyHands();
+    // objects riding on objects (10D): "Flames = effect (fire) | on: Fireball | mode: trail" (or lock), a model or a
+    // picture "on:" something follows its position and turn; an offset with "at: (x, y, z)" in metres
+    if (doc.version === 2) for (const o of doc.objects || []) {
+      const on = o.opts.on || o.opts.attached_to || o.opts.attach; if (!on) continue;
+      const host = p.layers.find((l) => l.kind === "prop" && l.name.toLowerCase() === on.toLowerCase() && !l.name.endsWith("(rule)"))
+        || p.layers.find((l) => (l.kind === "character" || l.kind === "rig") && l.name.toLowerCase() === on.split(/\s+/)[0].toLowerCase());
+      if (!host) { report.missing.push(`"${o.name}" rides on "${on}", which is not in the scene`); continue; }
+      const U = doc.units || 180, offs = (o.opts.offset || "").match(/-?[\d.]+/g)?.map(Number) || [];
+      const tr = newPropTracks(0, 0); tr.ox = [{ t: 0, v: (offs[0] || 0) * U }]; tr.oy = [{ t: 0, v: -(offs[1] || 0) * U }]; tr.oz = [{ t: 0, v: (offs[2] || 0) * U }];
+      const attach = host.kind === "prop" ? { layer: host.id, joint: "", at: 1, order: "front" as const, scaleWith: false } : { layer: host.id, joint: (/\b(head|chest|hip|handL|handR)\b/i.exec(on)?.[1] || "chest"), at: 1, order: "front" as const, scaleWith: true };
+      const existing = p.layers.find((l): l is PropLayer => l.kind === "prop" && l.name.toLowerCase() === o.name.toLowerCase());
+      if (existing) { existing.attach = attach; existing.tracks = { ...existing.tracks, ...tr }; if (existing.fx && /trail/i.test(o.opts.mode || "")) existing.fxMode = "trail"; continue; }
+      if (o.kind === "effect") {
+        const fx = fxFor(o.fx || o.name);
+        if (!fx) { report.missing.push(`effect "${o.fx || o.name}"`); continue; }
+        p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [], w: 140, h: 140, z: 0, tracks: tr, attach, fx: { ...fx, ...(o.size ? { area: fx.area * o.size, size0: fx.size0 * o.size, size1: fx.size1 * o.size } : {}) }, start: 0, ...(fx.blend !== "normal" ? { blend: fx.blend } : {}), ...(/trail/i.test(o.opts.mode || "") ? { fxMode: "trail" } : {}) } as PropLayer);
+      } else if (modelSrc[o.name.toLowerCase()]) {
+        p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [], w: 100, h: 100, z: 0, tracks: tr, attach, model: { src: modelSrc[o.name.toLowerCase()], size: (o.size || 0.3) * U } } as PropLayer);
+      } else {
+        const img = propImgs[o.name.toLowerCase()]; if (!img) { report.missing.push(`object "${o.name}" (no picture, model or effect)`); continue; }
+        const cw = img.grid ? img.w / img.grid.cols : img.w, chh = img.grid ? img.h / img.grid.rows : img.h;
+        tr.scale = [{ t: 0, v: Math.round((((o.size || 0.3) * U) / Math.max(cw, chh)) * 1000) / 1000 }];
+        p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [{ kind: "image", src: img.src, w: img.w, h: img.h, m: [1, 0, 0, 1, 0, 0] }], w: cw, h: chh, z: 0, tracks: tr, attach, billboard: true } as PropLayer);
+      }
+    }
     // Story 2 (10B): named lights from the CAST (LampA = light (point) | at: Anvil | color: warm | intensity: 0.8 | radius: 3m)
     if (doc.version === 2) for (const o of (doc.objects || []).filter((q) => q.kind === "light")) {
       const sun = /sun|key|direction/i.test(o.fx || "") || /^sun$/i.test(o.opts._ || "");

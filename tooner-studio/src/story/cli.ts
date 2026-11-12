@@ -14,7 +14,7 @@ import type { ExportOptions } from "../ui/bridge";
 
 export interface CliJob {
   project?: string; script?: string; audio?: { src: string; name: string }; background?: { src: string; name: string }; timings?: string; files?: Record<string, { src: string; name: string }>;
-  out?: string; format?: ExportOptions["format"]; scale?: number; from?: number; to?: number; still?: number; save?: boolean;
+  out?: string; format?: ExportOptions["format"]; scale?: number; from?: number; to?: number; still?: number; frames?: number[]; crop?: number[]; save?: boolean;
   library?: boolean; report?: boolean; contact?: boolean; shot?: number; includes?: Record<string, string>;
 }
 const log = (m: string) => console.log("[tooner] " + m);
@@ -71,6 +71,24 @@ export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string;
         sx.fillStyle = "#e8e8ec"; sx.font = "13px sans-serif";
         sx.fillText((k === 0 ? `Shot ${(job.shot || r + 1)}${q.label ? ": " + q.label : ""}  ` : "") + t.toFixed(2) + " s", x + 2, y - 6);
       }));
+      return { ok: true, png: sheet.toDataURL("image/png"), project: projectText, report };
+    }
+    // --frames 2,2.2,2.4 --out grid.png: those moments side by side (4 a row), with --crop x,y,w,h (0-1) to zoom in
+    if (job.frames?.length && job.out) {
+      await imagesReady(p);
+      if (p.layers.some((l) => l.kind === "face" || l.kind === "facerig" || l.kind === "facekit")) await loadFace();
+      const cr = job.crop || [0, 0, 1, 1], cols = Math.min(4, job.frames.length), rows = Math.ceil(job.frames.length / cols);
+      const full = document.createElement("canvas"); full.width = W; full.height = H; const fc = full.getContext("2d")!;
+      const cw = Math.round(W * cr[2]), ch = Math.round(H * cr[3]), k = Math.min(1, 480 / cw), tw = Math.round(cw * k), th = Math.round(ch * k), pad = 22;
+      const sheet = document.createElement("canvas"); sheet.width = cols * (tw + 6) + 6; sheet.height = rows * (th + pad) + 6;
+      const sx = sheet.getContext("2d")!; sx.fillStyle = "#1c1e24"; sx.fillRect(0, 0, sheet.width, sheet.height);
+      job.frames.forEach((t, i) => {
+        fc.setTransform(1, 0, 0, 1, 0, 0); fc.clearRect(0, 0, W, H); fc.setTransform(W / p.width, 0, 0, H / p.height, 0, 0);
+        renderFrame(fc, p, t, {});
+        const x = 6 + (i % cols) * (tw + 6), y = Math.floor(i / cols) * (th + pad) + pad;
+        sx.drawImage(full, cr[0] * W, cr[1] * H, cw, ch, x, y, tw, th);
+        sx.fillStyle = "#e8e8ec"; sx.font = "13px sans-serif"; sx.fillText(t.toFixed(2) + " s", x + 2, y - 6);
+      });
       return { ok: true, png: sheet.toDataURL("image/png"), project: projectText, report };
     }
     if (!job.out) return { ok: true, project: projectText, report };

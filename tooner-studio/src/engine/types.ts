@@ -169,6 +169,7 @@ export interface PropLayer {
   billboard?: boolean;                          // always face the camera (default for free objects)
   sheet?: SheetDef;                             // the art is a sprite sheet: play its frames (animated VFX)
   fx?: import("./particles").ParticleDef;       // a particle effect instead of art
+  fxMode?: "lock" | "trail";                   // lock: the particles move rigidly with the object (position, turn); trail: each particle keeps its own motion from where it was born (fire trailing behind a fireball)
   model?: { src: string; size: number; anchor?: { x: number; z: number; y?: number }; env?: boolean; clear?: number };   // a 3D model (glTF / GLB): drawn by three.js through the scene camera; size = its largest side in world px; free: x / y / z is its base (or the anchor: a point in the model's own units, y = the ground there when left out); env = a whole set, drawn behind everything
   blend?: "normal" | "add" | "screen" | "multiply";   // how it mixes with what is behind (add / screen for fire, flashes, black-background clips)
   start?: number;                               // when the effect starts playing (s)

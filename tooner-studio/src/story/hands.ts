@@ -79,3 +79,97 @@ export function fall(O: PropLayer, from: [number, number, number], groundY: numb
   return t0 + tf;
 }
 export const handAt = (L: Animated, P: Project, t: number, hand: Hand): [number, number, number] | null => handWorld(L, P, t, hand) as [number, number, number] | null;
+
+// ---------------------------------------------------------------- arm gestures (10D)
+// A gesture: the hand goes through world points at times (IK at each moment, on top of the action), easing in
+// from and back out to the action. Works for either arm, facing any way.
+type V3 = [number, number, number];
+export interface GKey { t: number; at: V3; w: number }
+export function gesture(L: Animated, P: Project, side: "R" | "L", keys: GKey[], fps = 30) {
+  if (keys.length < 2) return;
+  keys = [...keys].sort((a, b) => a.t - b.t);
+  const arm = side === "L" ? "armL" : "armR";
+  const ds = keys.map((k) => { const c = poseCtx(L, P, Math.max(0, k.t)); return { t: Math.max(0, k.t), d: k.w > 0 ? reachLimb(c, arm, worldToPose(c, k.at)) : {}, w: k.w }; });
+  const names = Array.from(new Set(ds.flatMap((q) => Object.keys(q.d))));
+  // angles: each key takes the turn closest to the one before (no swing the long way round, through the head)
+  for (const k of names) { let prev = 0; for (const q of ds) { if (q.d[k] === undefined) continue; let v = q.d[k]; while (v - prev > 180) v -= 360; while (v - prev < -180) v += 360; q.d[k] = v; prev = v; } }
+  const t0 = ds[0].t, t1 = ds[ds.length - 1].t;
+  const at = (name: string, t: number) => {
+    let i = 0; while (i < ds.length - 2 && t > ds[i + 1].t) i++;
+    const a = ds[i], b = ds[i + 1], u = smooth((t - a.t) / Math.max(1e-4, b.t - a.t));
+    return (a.d[name] ?? 0) * a.w * (1 - u) + (b.d[name] ?? 0) * b.w * u;
+  };
+  const step = 2 / fps;
+  for (const k of names) {
+    const base = L.tracks?.[k], old = base || [];
+    const out = old.filter((q) => q.t < t0 - 1e-4 || q.t > t1 + 1e-4);
+    if (!old.length) out.push({ t: 0, v: 0, ease: "smooth" });
+    for (let t = t0; t <= t1 + 1e-6; t += step) { const v = evalKeys(old, t, 0) + at(k, t); if (isFinite(v)) out.push({ t: Math.round(t * 1000) / 1000, v: Math.round(v * 100) / 100, ease: "smooth" }); }
+    L.tracks = { ...(L.tracks || {}), [k]: out.sort((a, b) => a.t - b.t) };
+  }
+}
+// bend the knees / lean while picking something up from low (front: knees out, side: hips back and spine forward)
+export function crouch(L: Animated, P: Project, t: number, amount: number, before = 0.45, after = 0.45) {
+  const c = poseCtx(L, P, Math.max(0, t)), fw = c.wf, sw = 1 - fw, t0 = Math.max(0, t - before), t1 = t + after, T = t1 - t0, pk = (t - t0) / T;
+  const env = (u: number) => (u < pk ? smooth(u / Math.max(1e-3, pk)) : smooth(1 - (u - pk) / Math.max(1e-3, 1 - pk)));
+  const add: Record<string, number> = { s: 40 * sw, h: -10 * sw, l0: 30 * fw - 30 * sw, l1: -40 * fw + 50 * sw, l2: -30 * fw - 20 * sw, l3: 40 * fw + 40 * sw };
+  for (const [k, v] of Object.entries(add)) if (Math.abs(v) > 0.1) L.tracks = { ...(L.tracks || {}), [k]: overlay(L.tracks?.[k], t0, t1, (u) => v * amount * env(u), 12) };
+}
+// shoulder (chest) and the facing of a character at t, in world space
+export function bodyAt(L: Animated, P: Project, t: number): { chest: V3; unit: number } | null {
+  const c = poseCtx(L, P, Math.max(0, t));
+  const cp = c.sol.pts.chest as [number, number] | undefined;
+  if (!cp) return null;
+  const chest: V3 = [c.origin[0] + c.ph[0] * cp[0] * c.sc, c.origin[1] + cp[1] * c.sc, c.origin[2] + c.ph[2] * cp[0] * c.sc];
+  const hip = c.sol.pts.hip as [number, number];
+  return { chest, unit: Math.abs(hip[1]) * c.sc / 0.95 };   // unit: about a metre on this body
+}
+// the throw: wind up behind and above the shoulder, whip through towards the target, follow through down and across
+export function throwGesture(L: Animated, P: Project, side: "R" | "L", target: V3, t: number, power = 1) {
+  const b = bodyAt(L, P, t); if (!b) return;
+  const { chest, unit: u } = b;
+  let dx = target[0] - chest[0], dz = target[2] - chest[2]; const n = Math.hypot(dx, dz) || 1; dx /= n; dz /= n;
+  // the throwing arm's own side (where its hand hangs), so the wind-up goes up and out on that side, never across the face
+  const h0 = handWorld(L, P, Math.max(0, t - wind0(power) - 0.25), side);
+  let sx = h0 ? h0[0] - chest[0] : side === "R" ? -1 : 1, sz = h0 ? h0[2] - chest[2] : 0; const sn = Math.hypot(sx, sz) || 1; sx /= sn; sz /= sn;
+  const back = (f: number) => [-dx * f + sx * Math.abs(f) * 1.4, -dz * f + sz * Math.abs(f) * 1.4];
+  const p = (f: number, up: number, out = 0): V3 => { const [bx, bz] = f < 0 ? back(-f).map((q) => q) : [dx * f, dz * f]; return [chest[0] + (bx + sx * out) * u, chest[1] - up * u, chest[2] + (bz + sz * out) * u]; };
+  const wind = wind0(power);
+  gesture(L, P, side, [
+    { t: t - wind - 0.3, at: p(0, 0), w: 0 },
+    { t: t - wind - 0.12, at: p(0, -0.1, 0.7), w: 1 },  // arm swings out to its side first
+    { t: t - wind, at: p(-0.15, 0.4, 0.55), w: 1 },    // wind-up: up and out on the arm's side
+    { t: t - 0.12, at: p(-0.12, 0.85, 0.45), w: 1 },   // cocked high
+    { t, at: p(0.85, 0.35), w: 1 },                    // release in front, towards the target
+    { t: t + 0.22, at: p(0.45, -0.3), w: 1 },          // follow-through down
+    { t: t + 0.6, at: p(0, 0), w: 0 },
+  ]);
+}
+const wind0 = (power: number) => 0.3 + 0.25 * power;
+// where a catcher's hands meet a ball thrown from `from`: in front of the chest, a little towards the thrower
+export function catchPoint(L: Animated, P: Project, t: number, from: V3, side: Hand): V3 | null {
+  const b = bodyAt(L, P, t); if (!b) return null;
+  let dx = from[0] - b.chest[0], dz = from[2] - b.chest[2]; const n = Math.hypot(dx, dz) || 1; dx /= n; dz /= n;
+  const h = side === "both" ? null : handWorld(L, P, t, side);
+  const ox = h ? (h[0] - b.chest[0]) * 0.35 : 0, oz = h ? (h[2] - b.chest[2]) * 0.35 : 0;
+  return [b.chest[0] + dx * 0.4 * b.unit + ox, b.chest[1] + 0.05 * b.unit, b.chest[2] + dz * 0.4 * b.unit + oz];
+}
+// the catch: hands come up towards where the object arrives, give a little with it, then settle
+export function catchGesture(L: Animated, P: Project, side: "R" | "L" | "both", at: V3, t: number) {
+  const b = bodyAt(L, P, t); if (!b) return;
+  const sides: ("R" | "L")[] = side === "both" ? ["R", "L"] : [side];
+  for (const s of sides) gesture(L, P, s, [
+    { t: t - 0.5, at, w: 0 },
+    { t: t - 0.12, at, w: 1 },
+    { t: t + 0.08, at: [at[0] + (b.chest[0] - at[0]) * 0.35, at[1] + 0.08 * b.unit, at[2] + (b.chest[2] - at[2]) * 0.35], w: 1 },   // gives with it
+    { t: t + 0.45, at, w: 0 },
+  ]);
+}
+// picking up: crouch if it is low, reach, close the hand, come back up
+export function pickGesture(L: Animated, P: Project, side: "R" | "L" | "both", at: V3, t: number) {
+  const b = bodyAt(L, P, t); if (!b) return;
+  const low = Math.max(0, Math.min(1, (at[1] - (b.chest[1] + 0.6 * b.unit)) / (0.7 * b.unit)));   // below the waist -> crouch
+  if (low > 0.05) crouch(L, P, t, low);
+  const sides: ("R" | "L")[] = side === "both" ? ["R", "L"] : [side];
+  for (const s of sides) gesture(L, P, s, [{ t: t - 0.55, at, w: 0 }, { t: t - 0.08, at, w: 1 }, { t: t + 0.08, at, w: 1 }, { t: t + 0.5, at, w: 0 }]);
+}

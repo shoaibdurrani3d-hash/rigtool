@@ -65,11 +65,13 @@ async function runCli(o) {
   } catch (e) { cliLog("error: " + e.message); app.exit(2); return; }
   if (o.out) job.out = abs(o.out);
   if (o.format) job.format = o.format;
-  else if (o.out) { const ext = path.extname(o.out).slice(1).toLowerCase(); job.format = ext === "mov" ? "prores" : ["mp4", "webm", "gif"].includes(ext) ? ext : ext === "png" && o.still === undefined ? "png" : "mp4"; }
+  else if (o.out) { const ext = path.extname(o.out).slice(1).toLowerCase(); job.format = ext === "mov" ? "prores" : ["mp4", "webm", "gif"].includes(ext) ? ext : ext === "png" && o.still === undefined && !o.frames ? "png" : "mp4"; }
   if (o.scale) job.scale = Number(o.scale);
   if (o.from) job.from = Number(o.from);
   if (o.to) job.to = Number(o.to);
   if (o.still !== undefined) job.still = Number(o.still);
+  if (o.frames) job.frames = String(o.frames).split(",").map(Number).filter((v) => isFinite(v));
+  if (o.crop) job.crop = String(o.crop).split(",").map(Number);
   if (o.save) job.save = true;
   if (o.report) job.report = true;
   if (o.contact) job.contact = true;

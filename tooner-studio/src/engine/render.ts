@@ -17,7 +17,7 @@ import { trackAt } from "./tracks";
 import { faceMod, loadFace } from "../face/loader";
 import { FACE_PARTS, KIT_PLACE, toComp } from "./kitPlace";
 import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
-import { activeAttach, boneFrame, drawProp, propFrame } from "./props";
+import { activeAttach, drawProp, propFrame, propWorld } from "./props";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
 import { autoFlexAmount, bendAngle, bendSide, flexWarp, flexWidths, morphItems } from "../vector/muscle";
 import type { StrokeStyle } from "../vector/stroke";
@@ -660,16 +660,16 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     if (l.kind === "prop" && l.model) {
       // a 3D model: its base point (free: x / y / z; held: the joint), drawn already lit by three.js
       const att = activeAttach(l, t), hostL = att ? project.layers.find((q) => q.id === att.layer) as Animated | undefined : undefined;
-      let at: V3;
-      if (att && hostL) { const F = boneFrame(project, hostL, att.joint, att.at ?? 1, t, cam); if (!F) continue; at = [F.o[0] + trackAt(l, "ox", t), F.o[1] + trackAt(l, "oy", t), F.o[2]]; }
-      else at = [trackAt(l, "x", t), trackAt(l, "y", t), l.tracks.z?.length ? trackAt(l, "z", t) : l.z];
+      const Wp = propWorld(project, l, t, cam);
+      if (!Wp) continue;
+      const at = Wp.pos;
       const c = cam.project(at), op = l.tracks.opacity?.length ? trackAt(l, "opacity", t) : 1;
       if (!c || op <= 0.01) continue;
       const M = l.model, sc = l.tracks.scale?.length ? trackAt(l, "scale", t) : 1;
       items.push({ depth: M.env ? 2e8 : att && hostL && hostDepth[hostL.id] !== undefined ? hostDepth[hostL.id] - 1e-3 : c.depth, host: att?.layer, draw: (ctx: CanvasRenderingContext2D) => {
         if (!MM) { void modelsMod(); return; }
         ctx.save(); ctx.globalAlpha = op;
-        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: trackAt(l, "rot", t) }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, M.clear ?? (M.env ? 0.6 : 0));
+        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: Wp.rot }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, M.clear ?? (M.env ? 0.6 : 0));
         ctx.restore();
       } });
       continue;

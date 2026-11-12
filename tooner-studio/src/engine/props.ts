@@ -135,6 +135,24 @@ export function activeAttach(l: PropLayer, t: number): PropAttach | null {
 }
 const tv = (l: PropLayer, k: string, t: number, d: number) => (l.tracks[k]?.length ? trackAt(l, k, t) : d);
 
+// where an object is in the world at t: free (x, y, z), on a body part, or riding on another object (a flame on a
+// fireball), with the turn it carries from what it rides on
+export function propWorld(p: Project, l: PropLayer, t: number, cam: Projector, depth = 0): { pos: V3; rot: number } | null {
+  const att = activeAttach(l, t), host = att ? p.layers.find((q) => q.id === att.layer) : undefined;
+  const ox = tv(l, "ox", t, 0), oy = tv(l, "oy", t, 0), oz = tv(l, "oz", t, 0);
+  if (att && host && (host.kind === "character" || host.kind === "rig")) {
+    const F = boneFrame(p, host as Animated, att.joint, att.at ?? 1, t, cam);
+    return F ? { pos: [F.o[0] + ox, F.o[1] + oy, F.o[2] + oz], rot: tv(l, "rot", t, 0) } : null;
+  }
+  if (att && host && host.kind === "prop" && depth < 8) {
+    const H = propWorld(p, host as PropLayer, t, cam, depth + 1);
+    if (!H) return null;
+    const a = (H.rot * Math.PI) / 180, c = Math.cos(a), s2 = Math.sin(a);
+    return { pos: [H.pos[0] + ox * c - oy * s2, H.pos[1] + ox * s2 + oy * c, H.pos[2] + oz], rot: H.rot + tv(l, "rot", t, 0) };
+  }
+  return { pos: [tv(l, "x", t, p.width / 2), tv(l, "y", t, p.height / 2), tv(l, "z", t, l.z)], rot: tv(l, "rot", t, 0) };
+}
+
 export interface PropPlace { o: Projected; ax: [number, number]; ay: [number, number]; depth: number; x: number; y: number; rot: number; s: number }
 // where the object is at t: screen origin + screen vectors for one art pixel along x / y
 export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, att: PropAttach | null = activeAttach(l, t)): PropPlace | null {
@@ -144,6 +162,15 @@ export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, a
   const rx = tv(l, "rx", t, 0) + (c.rx || 0), ry = tv(l, "ry", t, 0) + (c.ry || 0), rz = tv(l, "rot", t, 0) + (c.rz || 0);
   let F: Frame3 | null = null, off: V3 = [0, 0, 0], size = sc;
   const host = att ? p.layers.find((q) => q.id === att.layer) as Animated | undefined : undefined;
+  const hostP = att ? p.layers.find((q) => q.id === att.layer) : undefined;
+  if (att && hostP && hostP.kind === "prop") {
+    // riding on another object: its position and turn (the offset turns with it)
+    const Wp = propWorld(p, l, t, cam);
+    if (!Wp) return null;
+    F = { o: Wp.pos, X: cam.right as V3, Y: cam.down as V3, Z: mul(cam.forward as V3, -1), unit: 1 };
+    const hr = Wp.rot - tv(l, "rot", t, 0);
+    return placeFrom(F, [0, 0, 0], size, rx, ry, rz + hr, l, cam, null);
+  }
   if (att && host && (host.kind === "character" || host.kind === "rig")) {
     F = boneFrame(p, host, att.joint, att.at ?? 1, t, cam);
     if (F) {
@@ -161,6 +188,9 @@ export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, a
     const pos: V3 = [tv(l, "x", t, W / 2) + (c.ox || 0), tv(l, "y", t, H / 2) + (c.oy || 0), tv(l, "z", t, l.z) + (c.oz || 0)];
     F = l.billboard === false ? { o: pos, X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, -1], unit: 1 } : { o: pos, X: cam.right as V3, Y: cam.down as V3, Z: mul(cam.forward as V3, -1), unit: 1 };
   }
+  return placeFrom(F, off, size, rx, ry, rz, l, cam, att);
+}
+function placeFrom(F: Frame3, off: V3, size: number, rx: number, ry: number, rz: number, l: PropLayer, cam: Projector, att: PropAttach | null): PropPlace | null {
   // object axes: rotate X, then Y, then Z (degrees) inside the frame
   const R = (v: V3): V3 => {
     let q = v;
@@ -207,6 +237,12 @@ export function drawProp(ctx: CanvasRenderingContext2D, p: Project, l: PropLayer
   ctx.transform(a, b, c, d, f.o.x, f.o.y);
   ctx.globalAlpha *= Math.max(0, Math.min(1, op));
   const lt = t - (l.start || 0);
+  if (l.fx && l.fxMode === "trail") {
+    // trailing: every particle is drawn where the emitter was when it was born (moving with the object's past)
+    const st = l.start || 0;
+    drawParticles(ctx, l.fx, lt, (b) => { const g = propFrame(p, l, st + b, cam); if (!g) return null; const M = new DOMMatrix([base.a, base.b, base.c, base.d, base.e, base.f]); return M.multiply(new DOMMatrix([g.ax[0], g.ax[1], g.ay[0], g.ay[1], g.o.x, g.o.y])); });
+    ctx.restore(); return hitBox(l, f);
+  }
   if (l.fx) { drawParticles(ctx, l.fx, lt); ctx.restore(); return hitBox(l, f); }
   ctx.translate(-l.w / 2, -l.h / 2);
   if (l.blend && l.blend !== "normal") ctx.globalCompositeOperation = l.blend === "add" ? "lighter" : l.blend;

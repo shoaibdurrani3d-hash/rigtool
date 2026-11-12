@@ -50,7 +50,7 @@ export const newFx = (name = "Sparks"): ParticleDef => ({ ...(FX_PRESETS.find((p
 
 const rnd = (i: number, k: number, seed: number) => { const x = Math.sin(i * 127.1 + k * 311.7 + seed * 74.7) * 43758.5453; return x - Math.floor(x); };
 const hex = (c: string): [number, number, number] => { let h = c.replace("#", ""); if (h.length === 3) h = h.split("").map((x) => x + x).join(""); const n = parseInt(h, 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-export interface Particle { x: number; y: number; size: number; rot: number; op: number; color: string; vx: number; vy: number }
+export interface Particle { x: number; y: number; size: number; rot: number; op: number; color: string; vx: number; vy: number; b: number }   // b: when it was born
 // the particles alive at time t (seconds since the effect started)
 export function particlesAt(d: ParticleDef, t: number, max = 700): Particle[] {
   const out: Particle[] = [];
@@ -68,7 +68,7 @@ export function particlesAt(d: ParticleDef, t: number, max = 700): Particle[] {
     const size = Math.max(0.2, (d.size0 + (d.size1 - d.size0) * u) * (1 + (rnd(i, 6, d.seed) * 2 - 1) * d.sizeVar));
     const m = rnd(i, 7, d.seed) < 0.5 || d.shape !== "square" ? u : 1 - u;             // confetti: two colour families
     const col = `rgb(${Math.round(c0[0] + (c1[0] - c0[0]) * m)},${Math.round(c0[1] + (c1[1] - c0[1]) * m)},${Math.round(c0[2] + (c1[2] - c0[2]) * m)})`;
-    out.push({ x, y, size, rot: ((d.spin * age * (rnd(i, 8, d.seed) > 0.5 ? 1 : -1)) * Math.PI) / 180 + rnd(i, 9, d.seed) * 6.28, op: Math.max(0, (d.op0 + (d.op1 - d.op0) * u) * Math.min(1, age / Math.max(0.02, life * 0.08))), color: col, vx, vy });
+    out.push({ x, y, size, rot: ((d.spin * age * (rnd(i, 8, d.seed) > 0.5 ? 1 : -1)) * Math.PI) / 180 + rnd(i, 9, d.seed) * 6.28, op: Math.max(0, (d.op0 + (d.op1 - d.op0) * u) * Math.min(1, age / Math.max(0.02, life * 0.08))), color: col, vx, vy, b: birth });
   };
   for (let i = 0; i < Math.min(d.burst, max); i++) one(i + 100000, 0);
   if (d.rate > 0) {
@@ -77,13 +77,18 @@ export function particlesAt(d: ParticleDef, t: number, max = 700): Particle[] {
   }
   return out;
 }
-export function drawParticles(ctx: CanvasRenderingContext2D, d: ParticleDef, t: number) {
+// frameAt (trailing effects): the drawing frame the emitter had when a particle was born, so each particle stays
+// where it was let go and moves on its own from there
+export function drawParticles(ctx: CanvasRenderingContext2D, d: ParticleDef, t: number, frameAt?: (birth: number) => DOMMatrix | null) {
   const list = particlesAt(d, t);
   if (!list.length) return;
   ctx.save();
+  const q = new Map<number, DOMMatrix | null>();
+  const frame = (b: number) => { const k = Math.round(b * 60); if (!q.has(k)) q.set(k, frameAt!(k / 60)); return q.get(k)!; };
   ctx.globalCompositeOperation = d.blend === "add" ? "lighter" : d.blend === "normal" ? "source-over" : d.blend;
   const base = ctx.globalAlpha;
   for (const p of list) {
+    if (frameAt) { const M = frame(p.b); if (!M) continue; ctx.setTransform(M); }
     ctx.globalAlpha = base * Math.min(1, p.op);
     ctx.fillStyle = p.color; ctx.strokeStyle = p.color;
     const s = p.size;
