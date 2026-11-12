@@ -82,7 +82,7 @@ const mulColor = (c: string, k: number) => { const A = hex(c); return toHex(A[0]
 
 // the lights of the scene at time t (null = no lights: draw as before)
 export function lightRigAt(project: Project, t: number): LightRig | null {
-  const ls = project.layers.filter((l): l is LightLayer => l.kind === "light" && l.visible);
+  const ls = project.layers.filter((l): l is LightLayer => l.kind === "light" && l.visible && (l.t0 === undefined || t >= l.t0 - 1e-6) && (l.t1 === undefined || t < l.t1));
   if (!ls.length) return null;
   let key: KeyLight | null = null;
   const points: PointLight[] = [];

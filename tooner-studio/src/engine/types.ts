@@ -55,6 +55,7 @@ export interface CharacterLayer {
   charType: string;
   look: CharacterLook;
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];   // world placement (yaw 0 = facing right)
+  show?: Key<number>[];          // in the scene (1) or not (0) over time: a story's shots bring characters in and out
   anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;       // stopwatch on = keyframed, off = one static value
   tracks?: Record<string, Key<number>[]>;        // per-part animation (offsets on clips, or the pose in keyframe mode)
   trackAnim?: Record<string, boolean>;          // stopwatch per track
@@ -128,6 +129,7 @@ export interface RigLayer {
   spacing?: { arms: number; legs: number };   // extra shoulder / hip spacing (art units)
   handPose?: [number, number];         // flat: limbs move in the picture plane; 3d: the body turns with yaw
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];
+  show?: Key<number>[];          // in the scene (1) or not (0) over time
   anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;
   tracks?: Record<string, Key<number>[]>;        // per-part animation (offsets on clips, or the pose in keyframe mode)
   trackAnim?: Record<string, boolean>;          // stopwatch per track
@@ -296,6 +298,7 @@ export interface FaceKitLayer {
 export interface LightLayer {
   id: string; kind: "light"; name: string; visible: boolean;
   type: "sun" | "point" | "ambient";
+  t0?: number; t1?: number;                       // lit only from t0 until t1 (a shot's own lights)
   color: string; shadow: string;                  // light colour, shadow colour
   style: "cel" | "bands" | "soft";                // hard shadow edge, two steps, or soft
   cast: boolean;                                  // ground shadows (sun)
@@ -322,6 +325,7 @@ export interface Project {
   name: string; width: number; height: number; fps: number; duration: number;
   background: string;    // canvas colour ("" = transparent on export)
   groundY: number;
+  units?: number;        // pixels per metre (stories: UNITS: 1m = 180px); the world map's grid
   layers: Layer[];
   camera: Camera;
   customPoses: Pose[];

@@ -1,0 +1,49 @@
+{
+ "errors": [],
+ "duration": 13.010000000000002,
+ "shots": 3,
+ "lines": 3,
+ "actions": [
+  "Bob: standing_relaxed → relaxed",
+  "Bob: wave → wave",
+  "Bob: talk → talk",
+  "Bob: standing → relaxed",
+  "Bob: scratch_head → scratch",
+  "Bob: talk → talk",
+  "Ann: standing → relaxed",
+  "Ann: idle → idle",
+  "Ann: standing → relaxed",
+  "Ann: idle → idle"
+ ],
+ "missing": [
+  "file \"grill.png\""
+ ],
+ "notes": [
+  "Bob: face style \"casual\" is not one there is (kiwi)",
+  "Ann: face style \"casual\" is not one there is (kiwi)"
+ ],
+ "notYet": [
+  "line 119: rule \"when Bob turns_face to Ann: Ann smiles 0.8s\" (logic: Phase 10B)",
+  "shot 3: post vignette + warm_grade (Phase 10E)",
+  "Bob: \"slight_sway\" at 1.20 s (layered behaviour: Phase 10B)",
+  "Ann: \"blink\" at 4.80 s (layered behaviour: Phase 10B)",
+  "Bob: \"lean_forward\" at 9.51 s (layered behaviour: Phase 10B)"
+ ],
+ "shotTimes": [
+  {
+   "t0": 0,
+   "t1": 4.2,
+   "label": "wide establishing"
+  },
+  {
+   "t0": 4.2,
+   "t1": 8.010000000000002,
+   "label": "close-up reaction"
+  },
+  {
+   "t0": 8.010000000000002,
+   "t1": 13.010000000000002,
+   "label": "two-shot concern"
+  }
+ ]
+}

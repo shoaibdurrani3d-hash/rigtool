@@ -16,6 +16,9 @@ function ffmpegPath() {
 // "Tooner Studio.exe" --render scene.tooner --out video.mp4 [--format mp4|webm|prores|gif|png] [--scale 0.5] [--from 2 --to 8]
 // "Tooner Studio.exe" --script story.txt [--audio voice.wav] [--background bg.png] [--timings words.json] --out video.mp4 [--save scene.tooner]
 // --still 3.5 --out frame.png renders one frame. Progress goes to the console and to tooner-render.log (temp folder).
+// Story tools: --library [library.json] lists every action, pose, expression, effect, light preset and word the script
+// knows · --report report.json writes what was built (warnings, what waits for later phases, shot times)
+// · --contact sheet.png renders a contact sheet (start / middle / end of every shot) · --shot N renders only shot N
 function parseCli(argv) {
   const a = argv.filter((q) => !q.startsWith("--no-sandbox") && !q.startsWith("--inspect") && q !== "."), o = {};
   for (let i = 0; i < a.length; i++) {
@@ -24,7 +27,7 @@ function parseCli(argv) {
     const v = a[i + 1] && !a[i + 1].startsWith("--") ? a[++i] : "1";
     o[k.slice(2)] = v;
   }
-  return o.render || o.script ? o : null;
+  return o.render || o.script || o.library ? o : null;
 }
 const CLI = parseCli(process.argv.slice(1));
 const MIME_OF = (f) => ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac" })[path.extname(f).slice(1).toLowerCase()] || "application/octet-stream";
@@ -37,7 +40,8 @@ async function runCli(o) {
   const abs = (f) => path.resolve(process.cwd(), f);
   const job = {};
   try {
-    if (o.render) job.project = fs.readFileSync(abs(o.render), "utf8");
+    if (o.library) job.library = true;
+    else if (o.render) job.project = fs.readFileSync(abs(o.render), "utf8");
     else {
       const sp = abs(o.script), dir = path.dirname(sp);
       job.script = fs.readFileSync(sp, "utf8");
@@ -48,8 +52,11 @@ async function runCli(o) {
       if (bg) { if (!fs.existsSync(bg)) throw new Error("background not found: " + bg); job.background = { src: dataUrlOf(bg), name: path.basename(bg) }; }
       if (o.timings) job.timings = fs.readFileSync(abs(o.timings), "utf8");
       // every file the script names (props, set layers, sounds, music), relative to the script
+      // USE: other story files (a shared cast, sets, defines)
+      job.includes = {};
+      for (const m of job.script.matchAll(/^USE\s*:\s*(.+)$/gm)) { const f = path.resolve(dir, m[1].trim()); if (fs.existsSync(f)) { job.includes[m[1].trim()] = fs.readFileSync(f, "utf8"); job.script += "\n# (from " + m[1].trim() + ")\n" + job.includes[m[1].trim()].split("\n").filter((q) => /\.(png|jpe?g|webp|gif|svg|wav|mp3|ogg)/i.test(q)).map((q) => "# " + q).join("\n"); } else cliLog("not found: " + f); }
       job.files = {};
-      for (const m of job.script.matchAll(/([^\s|=:,]+\.(?:png|jpe?g|webp|gif|svg|wav|mp3|ogg|m4a|aac|flac))/gi)) {
+      for (const m of job.script.matchAll(/([^\s|=:,(){}"]+\.(?:png|jpe?g|webp|gif|svg|wav|mp3|ogg|m4a|aac|flac))/gi)) {
         const f = path.resolve(dir, m[1]);
         if (fs.existsSync(f)) job.files[path.basename(f).toLowerCase()] = { src: dataUrlOf(f), name: path.basename(f, path.extname(f)) };
         else cliLog("not found: " + f);
@@ -64,6 +71,9 @@ async function runCli(o) {
   if (o.to) job.to = Number(o.to);
   if (o.still !== undefined) job.still = Number(o.still);
   if (o.save) job.save = true;
+  if (o.report) job.report = true;
+  if (o.contact) job.contact = true;
+  if (o.shot) job.shot = Number(o.shot);
   win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } });
   win.webContents.on("console-message", (_e, _lvl, msg) => { if (String(msg).startsWith("[tooner] ")) cliLog(String(msg).slice(9)); });
   await win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
@@ -71,7 +81,9 @@ async function runCli(o) {
   await new Promise((r) => setTimeout(r, 300));
   const res = await win.webContents.executeJavaScript("window.__toonerCli(" + JSON.stringify(job) + ")");
   if (res && res.project && o.save) { fs.writeFileSync(abs(o.save), res.project); cliLog("scene saved: " + abs(o.save)); }
-  if (res && res.png) { fs.writeFileSync(job.out, Buffer.from(res.png.split(",")[1], "base64")); cliLog("frame saved: " + job.out); }
+  if (res && res.png) { const f = o.contact && o.contact !== "1" ? abs(o.contact) : job.out; fs.writeFileSync(f, Buffer.from(res.png.split(",")[1], "base64")); cliLog((o.contact ? "contact sheet saved: " : "frame saved: ") + f); }
+  if (res && res.library) { const f = o.library !== "1" ? abs(o.library) : null; if (f) { fs.writeFileSync(f, res.library); cliLog("library saved: " + f); } else process.stdout.write(res.library + "\n"); }
+  if (res && res.report && o.report) { fs.writeFileSync(abs(o.report), res.report); cliLog("report saved: " + abs(o.report)); }
   if (!res || !res.ok) { cliLog("error: " + (res ? res.error : "no result")); app.exit(1); return; }
   if (res.path) cliLog("done: " + res.path);
   app.exit(0);

@@ -5,6 +5,10 @@ import { SR } from "../core/sr";
 import { makeClip, newProject } from "../engine/project";
 import { applyShots, newShot } from "../engine/shots";
 import { DEFAULT_LIFE } from "../engine/timeline";
+import { applyLens, fxFor, objectPositions, placeCast, shotLights, type B2 } from "./build2";
+import { strongest } from "./script2";
+import { fovFromLens } from "../engine/camera";
+import type { ParticleDef } from "../engine/particles";
 import { DEFAULT_WOBBLE, type WobbleStyle } from "../engine/wobble";
 import { newCaptionStyle, type CaptionCue } from "../engine/captions";
 import type { ShotAngle, ShotFraming, ShotMove, TransKind } from "../engine/transitions";
@@ -65,14 +69,21 @@ export interface StoryAssets {
   audio?: { src: string; name: string; dur: number; peaks: number[] }; background?: { src: string; w: number; h: number };
   files?: Record<string, { src: string; name: string }>;     // files the script names (props, set layers, sounds, music), by file name
 }
-export interface BuildReport { duration: number; shots: number; lines: number; actions: string[]; missing: string[] }
+export interface BuildReport { duration: number; shots: number; lines: number; actions: string[]; missing: string[]; notes?: string[]; notYet?: string[]; shotTimes?: { t0: number; t1: number; label?: string }[] }
+// Story 2 behaviour words that are layered modifiers (built in Phase 10B), not actions of their own
+const MODIFIER = /^(slight[_ ]?)?(sway|swaying|breathe|breathing|blink|blinks|micro[_ ]?blinks?|lean[_ ]?(forward|back(ward)?)?.*|look[_ ]?(at|down|up|around|away).*|gaze.*|head[_ ]?turn.*|occasional[_ ]?.*|slow[_ ]?head[_ ]?turn.*|shocked[_ ]?hold|hold[_ ]?still|nod.*)$/i;
 
 const SYN: Record<string, string> = { flat: "bored", unimpressed: "bored", deadpan: "bored", meh: "bored", grin: "happy", proud: "confident", smile: "happy", joy: "happy", glad: "happy", surprised: "shocked", surprise: "shocked", shock: "shocked", mad: "angry", furious: "rage", afraid: "scared", fear: "scared", frightened: "scared", cry: "crying", sob: "crying", laugh: "laughing", worried: "concerned", worry: "concerned", neutral: "calm", normal: "calm", embarrassed: "shame", shy: "shame", thinking: "pensive", think: "pensive", unsure: "confused", disgust: "disgusted", love: "flirty", sleepy: "tired" };
 const emo = (e: string) => { const k = e.toLowerCase().trim(); return SYN[k] || k; };
 // "wave" -> the animation (or pose) whose id / name fits best
+// words the library calls by another name
+const ACTION_SYN: Record<string, string> = { standing: "relaxed", stand: "relaxed", "standing relaxed": "relaxed", "relaxed standing": "relaxed", "standing tense": "nervous", tense: "nervous", "standing hunched": "sad", hunched: "sad", "standing neutral": "anatomical", neutral: "anatomical", "scratch head": "scratch", "head scratch": "scratch", "hands on hips": "akimbo", "arms crossed": "armscrossed", "cross arms": "armscrossed" };
 export function findAction(name: string): { kind: "anim" | "pose"; ref: string } | null {
-  const q = name.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim(), qs = q.replace(/\s+/g, "");
+  const q0 = name.toLowerCase().replace(/[_-]+/g, " ").replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+  const q = ACTION_SYN[q0] || q0, qs = q.replace(/\s+/g, "");
   if (!q) return null;
+  const stem = (w: string) => w.replace(/(ing|ed|s)$/, "").replace(/(.)\1$/, "$1");          // sitting -> sit, legged -> leg
+  const words = q.split(" ").filter((w) => w.length > 2).map(stem);
   const A = Object.entries(SR.ANIMS) as [string, { n?: string }][];
   const exact = A.find(([k, v]) => k === qs || (v.n || "").toLowerCase() === q);
   if (exact) return { kind: "anim", ref: exact[0] };
@@ -80,7 +91,13 @@ export function findAction(name: string): { kind: "anim" | "pose"; ref: string }
   if (part) return { kind: "anim", ref: part[0] };
   const nk = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
   const P = Object.keys(SR.POSES).find((k) => nk(k) === qs) || Object.keys(SR.POSES).find((k) => nk(k).includes(qs));
-  return P ? { kind: "pose", ref: P } : null;
+  if (P) return { kind: "pose", ref: P };
+  // every word of the name somewhere in a library name, in any order ("standing relaxed" = "Relaxed Standing")
+  const hasAll = (n: string) => { const t = n.toLowerCase(); return words.length > 0 && words.every((w) => t.includes(w)); };
+  const A2 = A.find(([k, v]) => hasAll(k + " " + (v.n || "")));
+  if (A2) return { kind: "anim", ref: A2[0] };
+  const P2 = Object.entries(SR.POSES).find(([k, v]) => hasAll(k + " " + ((v as { n?: string }).n || "")));
+  return P2 ? { kind: "pose", ref: P2[0] } : null;
 }
 // mouth shapes from timed words: each word's shapes share its time; a rest in the gaps
 export function lipCues(words: AlignWord[]): { t: number; shape: Shape }[] {
@@ -105,7 +122,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   const file = (f: string) => { const q = assets.files?.[base(f)]; if (!q) report.missing.push(`file "${f}"`); return q; };
   if (assets.background) st.addImage(assets.background.src, assets.background.w, assets.background.h, "Background");
   // cast, spread across the stage
-  const ids: Record<string, string> = {}, faceOf: Record<string, string> = {};
+  const ids: Record<string, string> = {}, faceOf: Record<string, string> = {}, styleNotes: string[] = [];
   const lightStyle = doc.light ? ((/\s(soft|cel|bands)\s*$/i.exec(doc.light)?.[1].toLowerCase() as LightLayer["style"] | undefined) ?? null) : null;
   // MOTION: overshoot wobble 0.15  -> faces stretch and settle on each expression change (style from the motion)
   const wobbleOn = !!doc.motion && /wobble|stretch/.test(doc.motion);
@@ -123,7 +140,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const id = useStore.getState().selection!;
         ids[c.name.toLowerCase()] = id;
         useStore.getState().updateLayer(id, (l) => { const R = l as RigLayer; R.bend = 1; R.scale = Math.round(R.scale * (doc.sets.length ? 0.7 : 1) * 1000) / 1000; R.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; R.transition = { style: motion, strength: 0.6 }; if (!c.opts?.includes("still")) R.life = { ...DEFAULT_LIFE }; });
-        if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; addWobble(faceOf[id]); for (const st of (c.opts || []).filter((o) => !/^(still|life)$/.test(o))) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) report.missing.push(`face style "${st}"`); }); }
+        if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; addWobble(faceOf[id]); for (const st of (c.opts || []).filter((o) => !/^(still|life)$/.test(o))) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) styleNotes.push(`${c.name}: face style "${st}" is not one there is (kiwi)`); }); }
         else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }
         continue;
       }
@@ -137,7 +154,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     const T0 = SR.CHAR_TYPES[type], h0 = T0.ul + T0.ll + T0.spine + T0.neck + T0.headR * 2;
     const scale = doc.sets.length ? Math.round(((H * 0.42) / h0) * 100) / 100 : 1;          // in a set: big enough for the painted backgrounds
     useStore.getState().updateLayer(id, (l) => { const C = l as CharacterLayer; C.name = c.name; C.scale = scale; C.transition = { style: motion, strength: 0.6 }; if (!c.opts?.includes("still")) C.life = { ...DEFAULT_LIFE }; C.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; });
-    if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; addWobble(faceOf[id]); for (const st of (c.opts || []).filter((o) => !/^(still|life)$/.test(o))) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) report.missing.push(`face style "${st}"`); }); }
+    if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; addWobble(faceOf[id]); for (const st of (c.opts || []).filter((o) => !/^(still|life)$/.test(o))) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) styleNotes.push(`${c.name}: face style "${st}" is not one there is (kiwi)`); }); }
     else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }   // (faces are loaded above)
   }
   // when each line is said: the aligned audio, or the text at a speaking pace
@@ -146,14 +163,23 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   const lineTime: { t0: number; t1: number; words: AlignWord[] }[] = [];
   const shotSpan: { t0: number; t1: number }[] = [];
   let cursor = 0.3, li = 0;
-  const events: { who: string; t: number; t1: number; action?: string; emotion?: string }[] = [];
-  const cueEv: { who: string; what: string; t: number; shot: number }[] = [];
+  const events: { who: string; t: number; t1: number; action?: string; emotion?: string; cut?: boolean; range?: boolean }[] = [];
+  const cueEv: { who: string; what: string; t: number; shot: number; t1?: number; cut?: boolean }[] = [];
+  const notes: string[] = [], notYet: string[] = [];
+  report.notes = notes; report.notYet = notYet;
+  notes.push(...styleNotes);
   for (const s of doc.shots) {
     const s0 = shotSpan.length ? shotSpan[shotSpan.length - 1].t1 : 0;
     if (!T) cursor = Math.max(cursor, s0 + 0.25);
     let lastEnd = s0;
     for (const it of s.items) {
       if (it.kind === "pause") { cursor += it.dur; lastEnd = Math.max(lastEnd, cursor); continue; }
+      if (it.kind === "timed") {
+        // Story 2: at a time in the shot
+        cueEv.push({ who: it.who, what: it.what, t: s0 + it.t0, t1: it.t1 !== undefined ? s0 + it.t1 : undefined, shot: doc.shots.indexOf(s), cut: true });
+        if (!s.dur) lastEnd = Math.max(lastEnd, s0 + (it.t1 ?? it.t0 + 0.5));
+        continue;
+      }
       if (it.kind === "action") { events.push({ who: it.who, t: Math.max(s0, T ? lastEnd : cursor), t1: Math.max(s0, T ? lastEnd : cursor) + 1.5, action: it.action, emotion: it.emotion }); continue; }
       let span: { t0: number; t1: number; words: AlignWord[] };
       if (T) { const ws = T.words.filter((w) => w.line === li); span = { t0: T.lines[li].t0, t1: T.lines[li].t1, words: ws }; }
@@ -169,6 +195,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   }
   // with audio the next shot starts just before its first line
   if (T) for (let i = 0; i < doc.shots.length - 1; i++) {
+    if (doc.version === 2 && doc.shots[i].dur) continue;
     const firstNext = doc.shots[i + 1].items.find((q) => q.kind === "line");
     if (!firstNext) continue;
     const idx = lines.indexOf(firstNext as (typeof lines)[number]);
@@ -176,6 +203,21 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     shotSpan[i].t1 = start; shotSpan[i + 1].t0 = start;
     if (shotSpan[i + 1].t1 < start + 0.5) shotSpan[i + 1].t1 = start + 0.5;
   }
+  // Story 2: each character's start state (pose, expression) at the shot's start, end state near its end
+  doc.shots.forEach((s, i) => {
+    const sp = shotSpan[i];
+    for (const ch of s.chars || []) {
+      if (ch.start?.pose) events.push({ who: ch.name, t: sp.t0, t1: sp.t1, action: ch.start.pose, cut: true, range: true });
+      if (ch.start?.expression) { const e = strongest(ch.start.expression); if (e) events.push({ who: ch.name, t: sp.t0, t1: sp.t1, emotion: e }); }
+      if (ch.end?.expression && !/^same$/i.test(ch.end.expression)) { const e = strongest(ch.end.expression); if (e) events.push({ who: ch.name, t: Math.max(sp.t0, sp.t1 - 0.45), t1: sp.t1, emotion: e }); }
+      if (ch.end?.pose && !/^same$/i.test(ch.end.pose)) events.push({ who: ch.name, t: Math.max(sp.t0, sp.t1 - 0.7), t1: sp.t1, action: ch.end.pose, cut: true, range: true });
+    }
+    for (const e of s.events || []) if (!/^at\s+[\d.]+\s*s?\s*:\s*\w+\s+(picks?|takes?|grabs?|holds?|drops?)\s/i.test(e.text)) notYet.push(`line ${e.src}: event "${e.text.split("\n")[0].slice(0, 60)}" (interactions and physics: Phase 10C / 10D)`);
+    for (const r0 of s.rules || []) notYet.push(`line ${r0.src}: rule "${r0.text.split("\n")[0].slice(0, 60)}" (logic: Phase 10B)`);
+    if (s.post?.length) notYet.push(`shot ${i + 1}: post ${s.post.join(" + ")} (Phase 10E)`);
+  });
+  for (const r0 of doc.rules || []) notYet.push(`line ${r0.src}: rule "${r0.text.split("\n")[0].slice(0, 60)}" (logic: Phase 10B)`);
+  report.shotTimes = shotSpan.map((q, i) => ({ ...q, label: doc.shots[i].label }));
   const total = Math.max(shotSpan.length ? shotSpan[shotSpan.length - 1].t1 : 1, assets.audio ? assets.audio.dur : 0, lineTime.length ? lineTime[lineTime.length - 1].t1 + 0.5 : 1);
   report.duration = total; report.lines = lineTime.length;
   // word cues: expressions and actions for the cast, props, sounds and effects
@@ -184,8 +226,17 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   const emoNames = new Set([...EXPRESSION_NAMES, ...Object.keys(SYN)]);
   const propCues: { kind: "hold" | "play" | "drop" | "fx" | "sfx"; who: string; what: string; t: number }[] = [];
   for (const c of cueEv) {
-    const w = c.what.toLowerCase().trim(), who = c.who.trim();
+    let w = c.what.toLowerCase().trim();
+    const who = c.who.trim();
     let m: RegExpExecArray | null;
+    if (c.cut) {
+      // Story 2 behaviour: "expr:" mixes, "(right_hand)" details, layered modifiers
+      if (w.startsWith("expr:")) { const e = strongest(w.slice(5)); if (e) events.push({ who, t: c.t, t1: c.t + 99, emotion: e }); continue; }
+      w = w.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+      if (MODIFIER.test(w)) { notYet.push(`${who}: "${c.what}" at ${c.t.toFixed(2)} s (layered behaviour: Phase 10B)`); continue; }
+      if (/^(idle[_ ]talk|talk(ing)?|speak(ing)?|idle[_ ]?chat)$/.test(w)) w = "talk";
+      if (/^(idle|stand[_ ]?idle|sit[_ ]?idle|sad[_ ]?idle)$/.test(w)) w = /sit/.test(w) ? "sit" : "idle";
+    }
     if (/^sfx$/i.test(who) || /^sfx\s/i.test(w)) propCues.push({ kind: "sfx", who, what: w.replace(/^sfx\s+/, ""), t: c.t });
     else if (propNames.has(who.toLowerCase())) propCues.push({ kind: /drop|hide|away/.test(w) ? "drop" : "play", who: who.toLowerCase(), what: w, t: c.t });
     else if ((m = /^(?:play|open)\s+(.+)$/.exec(w)) && propNames.has(m[1])) propCues.push({ kind: "play", who: m[1], what: w, t: c.t });
@@ -194,7 +245,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     else if (!castName(who)) report.missing.push(`cue {${c.who}: ${c.what}}: "${c.who}" is not in the cast`);
     else if (emoNames.has(w) || emoNames.has(emo(w))) events.push({ who, t: c.t, t1: c.t + 99, emotion: w });
     else if (FX_PRESETS.some((f) => f.name.toLowerCase() === w)) propCues.push({ kind: "fx", who, what: w, t: c.t });
-    else events.push({ who, t: c.t, t1: c.t + 1.2, action: w });
+    else events.push({ who, t: c.t, t1: c.t1 ?? c.t + 1.2, action: w, cut: c.cut, range: c.t1 !== undefined });
   }
   // an expression lasts until the next one for that character (or the end)
   // an expression (and a pose) lasts until the next one for that character (or the end)
@@ -222,6 +273,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   if (assets.audio) { useStore.getState().setTime(0); useStore.getState().addAudio(assets.audio.src, assets.audio.name, assets.audio.dur, assets.audio.peaks); }
   useStore.getState().commit((p: Project) => {
     p.duration = Math.ceil(total);
+    if (doc.units) p.units = doc.units;
     // body: actions where asked, idle in between
     const idle = SR.ANIMS.idle ? "idle" : Object.keys(SR.ANIMS)[0];
     for (const c of doc.cast) {
@@ -232,10 +284,18 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       let at = 0;
       for (const { e, a } of acts.sort((x, y) => x.e.t - y.e.t)) {
         if (!a) { report.missing.push(`action "${e.action}"`); continue; }
-        const t0 = Math.max(at, e.t);
+        let t0 = Math.max(at, e.t);
+        if (e.cut && e.t < at - 1e-3 && clips.length) {
+          // Story 2: an action at its time cuts the one before it short
+          const last = clips[clips.length - 1];
+          last.dur = Math.max(0.1, e.t - last.start);
+          if (last.dur <= 0.1 + 1e-6 && last.start >= e.t - 0.1) clips.pop();
+          t0 = e.t;
+        }
         if (t0 > at + 0.05) { const cI = makeClip("anim", idle, at); cI.dur = t0 - at; clips.push(cI); }
         const cl = makeClip(a.kind, a.ref, t0);
         if (a.kind === "pose") cl.dur = Math.max(0.8, e.t1 - e.t);
+        else if (e.range) cl.dur = Math.max(0.3, e.t1 - e.t);
         clips.push(cl); report.actions.push(c.name + ": " + e.action + " → " + a.ref);
         at = t0 + cl.dur;
       }
@@ -287,11 +347,17 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     }
     // shots -> camera
     p.shots = doc.shots.map((s, i) => newShot(p, shotSpan[i].t0, shotSpan[i].t1, {
-      name: "Shot " + (i + 1), framing: s.framing as ShotFraming, move: s.move as ShotMove, angle: s.angle as ShotAngle, side: s.side, amount: s.amount,
+      name: s.label ? "Shot " + (i + 1) + ": " + s.label : "Shot " + (i + 1), framing: s.framing as ShotFraming, move: s.move as ShotMove, angle: s.angle as ShotAngle, side: s.side,
+      amount: s.amount ?? (s.orbit !== undefined && /orbit/.test(s.move) ? s.orbit / 40 : s.speed ? (/slow/.test(s.speed) ? 0.6 : /fast|quick/.test(s.speed) ? 1.6 : 1) : undefined),
       targets: s.on.map((n) => ids[n.toLowerCase()]).filter(Boolean), in: { kind: (i === 0 ? "cut" : s.trans.kind) as TransKind, dur: i === 0 ? 0 : s.trans.dur }
     }));
     report.shots = p.shots.length;
+    // Story 2: where everyone stands and faces in each shot (before the camera frames them)
+    const b2: B2 = { doc, p, ids, spans: shotSpan, W, H, note: (q) => notes.push(q) };
+    const objPos = objectPositions(b2);
+    if (doc.version === 2) placeCast(b2, objPos);
     applyShots(p);
+    if (doc.version === 2) applyLens(b2);
     // camera paths: "path: bottom-right" = the camera flies in from that side along a curve, looking at the
     // character's head, and settles in front of it; "zoom: 1.3" = the lens zooms at the end; "dof: 2.8" = depth of field
     const DIRS: Record<string, [number, number]> = { "bottom-right": [1, 1], "bottom-left": [-1, 1], "top-right": [1, -1], "top-left": [-1, -1], right: [1, 0.15], left: [-1, 0.15], below: [0.15, 1], bottom: [0.15, 1], above: [0.15, -1], top: [0.15, -1] };
@@ -326,7 +392,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       }
       if (sh.zoom && sh.zoom > 0) {
         const F = (p.camera.keys.fov = (p.camera.keys.fov || []).filter((k) => k.t < t0 || k.t > t1));
-        const f0 = p.camera.base.fov || 40, f1 = (2 * Math.atan(Math.tan((f0 * Math.PI) / 360) / sh.zoom) * 180) / Math.PI;
+        const f0 = sh.lens ? fovFromLens(sh.lens, W, H) : p.camera.base.fov || 40, f1 = (2 * Math.atan(Math.tan((f0 * Math.PI) / 360) / sh.zoom) * 180) / Math.PI;
         F.push({ t: t0, v: f0, ease: "hold" }, { t: t0 + span * 0.7, v: f0, ease: "smooth" }, { t: t1 - 0.05, v: Math.round(f1 * 100) / 100, ease: "hold" });
         F.sort((a, b) => a.t - b.t);
       }
@@ -384,7 +450,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: fx.name, visible: true, items: [], w: 140, h: 140, z: 0, tracks: tr, attach: { layer: id, joint: "head", at: 1, order: "front", scaleWith: true }, fx: { ...fx }, start: q.t, ...(fx.blend !== "normal" ? { blend: fx.blend } : {}) } as PropLayer);
     }
     // light: the script's preset, then each shot's (keyed, so the day can turn to night)
-    if (doc.light || doc.shots.some((q) => q.light)) {
+    const v2Lights = doc.version === 2 && doc.shots.some((q) => q.lights) && shotLights(b2, objPos, doc.light ? doc.light.replace(/\s+(soft|cel|bands)\s*$/i, "") : undefined);
+    if (!v2Lights && (doc.light || doc.shots.some((q) => q.light))) {
       // LIGHT: Noon soft   (a shadow style after the preset: soft, cel or bands)
       const styleOf = (v: string) => { const m = /^(.*?)\s+(soft|cel|bands)$/i.exec(v.trim()); return m ? { name: m[1], style: m[2].toLowerCase() as LightLayer["style"] } : { name: v.trim(), style: null }; };
       if (doc.light) doc.light = styleOf(doc.light).name;
@@ -395,6 +462,55 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       if (keyed) { L.trackAnim = Object.fromEntries(Object.keys(L.tracks).map((k) => [k, true])); }
       doc.shots.forEach((sh, i) => { const nm = sh.light || (i === 0 ? first.name : null); if (nm && keyed) { const pr = LIGHT_PRESETS.find((q) => q.name.toLowerCase() === nm.toLowerCase()); if (pr) applyLightPreset(L, pr.name, shotSpan[i].t0); else report.missing.push(`light "${nm}"`); } });
       p.layers.push(L);
+    }
+    // Story 2: objects placed in the scene, and effects on objects / characters
+    if (doc.version === 2) {
+      const groundY = p.groundY;
+      const span = (i: number) => shotSpan[i];
+      const fxLayer = (fx: ParticleDef, name: string, at: { x: number; z: number } | null, attachTo: { id: string; joint: string } | null, t0: number, t1?: number) => {
+        const tr = newPropTracks(at ? at.x : W / 2, groundY);
+        tr.opacity = [{ t: 0, v: 0, ease: "hold" }, { t: t0, v: 1, ease: "hold" }, ...(t1 !== undefined ? [{ t: t1, v: 0, ease: "hold" as const }] : [])];
+        if (attachTo) { tr.ox = [{ t: 0, v: 0 }]; tr.oy = [{ t: 0, v: 0 }]; }
+        p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name, visible: true, items: [], w: 140, h: 140, z: at ? at.z : 0, tracks: tr, ...(attachTo ? { attach: { layer: attachTo.id, joint: attachTo.joint, at: 1, order: "front", scaleWith: true } } : {}), fx: { ...fx }, start: t0, ...(fx.blend !== "normal" ? { blend: fx.blend } : {}) } as PropLayer);
+      };
+      // effect objects from the CAST (Fire = effect (fire)) burn where they are placed, all the time
+      // effect objects (Fire = effect (fire)) burn in the shots that use them: placed (PROPS), named in EFFECTS, or lit by
+      for (const o of doc.objects || []) if (o.kind === "effect") {
+        const fx = fxFor(o.fx || o.name), nm = o.name.toLowerCase();
+        if (!fx) { report.missing.push(`effect "${o.fx || o.name}"`); continue; }
+        const uses = doc.shots.map((s) => !!(s.objects?.some((q) => q.name.toLowerCase() === nm) || s.effects?.some((q) => q.at?.toLowerCase() === nm) || s.lights?.practical?.some((q) => q.on.toLowerCase() === nm) || s.chars?.some((ch) => new RegExp("\\b" + nm + "\\b", "i").test((ch.start?.position || "") + " " + (ch.start?.facing || "")))));
+        for (let i = 0; i < uses.length; i++) {
+          if (!uses[i]) continue;
+          let j = i; while (j + 1 < uses.length && uses[j + 1]) j++;
+          fxLayer(fx, o.name, objPos[i][nm], null, span(i).t0, j === uses.length - 1 ? undefined : span(j).t1);
+          i = j;
+        }
+      }
+      // picture objects placed with PROPS: standing in the scene at their place, from the shot that places them
+      const placed = new Set<string>();
+      doc.shots.forEach((s, i) => { for (const o of s.objects || []) {
+        const nm = o.name.toLowerCase(), img = propImgs[nm], at = objPos[i][nm];
+        if (!img || !at || placed.has(nm)) continue;
+        placed.add(nm);
+        const def = (doc.objects || []).find((q) => q.name.toLowerCase() === nm), meters = def?.size || 1, cw = img.grid ? img.w / img.grid.cols : img.w, chh = img.grid ? img.h / img.grid.rows : img.h;
+        const sc = (meters * (doc.units || 180)) / Math.max(cw, chh);
+        const tr = newPropTracks(at.x, groundY - (chh * sc) / 2);
+        tr.scale = [{ t: 0, v: Math.round(sc * 1000) / 1000 }];
+        tr.opacity = [{ t: 0, v: i === 0 ? 1 : 0, ease: "hold" }, { t: span(i).t0, v: 1, ease: "hold" }];
+        p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [{ kind: "image", src: img.src, w: img.w, h: img.h, m: [1, 0, 0, 1, 0, 0] }], w: cw, h: chh, z: at.z, tracks: tr, billboard: true } as PropLayer);
+      } });
+      // EFFECTS: continuous on an object / character for the shot, or a burst at a time (on a body part)
+      const JOINT: Record<string, string> = { head: "head", face: "head", hand: "handR", right_hand: "handR", left_hand: "handL", hands: "hands", chest: "chest", body: "chest", hips: "hips", foot: "footR", feet: "footR" };
+      doc.shots.forEach((s, i) => { for (const e of s.effects || []) {
+        const fx = fxFor(e.what);
+        if (!fx) { report.missing.push(`effect "${e.what}" (line ${e.src})`); continue; }
+        const sp = span(i), t0 = sp.t0 + (e.t ?? 0), who = e.at ? castName(e.at) : undefined, id = who && ids[who.name.toLowerCase()];
+        const at = e.at ? objPos[i][e.at.toLowerCase()] : null;
+        if (doc.objects?.some((o) => o.kind === "effect" && e.at && o.name.toLowerCase() === e.at.toLowerCase() && fxFor(o.fx || o.name)?.name === fx.name) && e.mode === "continuous") continue;   // that fire already burns
+        const t1 = e.mode === "burst" ? t0 + 1.2 : e.t1 !== undefined ? sp.t0 + e.t1 : sp.t1;
+        if (id) fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + " · " + who!.name, null, { id, joint: JOINT[(e.part || "head").toLowerCase()] || "head" }, t0, t1);
+        else fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + (e.at ? " · " + e.at : ""), at || { x: W / 2, z: 0 }, null, t0, t1);
+      } });
     }
     // music and sound effects
     const audioLayer = (snd: { src: string; name: string; dur: number; peaks: number[] }, start: number, volume: number): AudioLayer => ({ id: "aud_" + Math.random().toString(36).slice(2, 9), kind: "audio", name: snd.name, visible: true, src: snd.src, start, offset: 0, dur: Math.min(snd.dur, Math.max(0.1, total - start + 0.5)), srcDur: snd.dur, volume, peaks: snd.peaks });

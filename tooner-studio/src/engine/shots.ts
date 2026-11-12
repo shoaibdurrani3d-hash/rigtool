@@ -7,6 +7,7 @@ import { focalFor } from "./camera";
 import { charTypeOf, placementOf } from "./render";
 import { sortedShots, type Shot } from "./transitions";
 import type { Animated } from "./types";
+import { isShown } from "./render";
 
 const SPAN: Record<string, number> = { establish: 3.6, wide: 2.4, full: 1.3, medium: 0.85, close: 0.5, xclose: 0.3, two: 1, ots: 0.7 };
 const FOCUS: Record<string, number> = { establish: 0.5, wide: 0.5, full: 0.5, medium: 0.7, close: 0.86, xclose: 0.9, two: 0.6, ots: 0.8 };   // fraction of the height above the ground
@@ -17,7 +18,8 @@ function subject(p: Project, l: Animated, t: number) {
   return { x: pl.x, y: pl.y, z: pl.z, H };
 }
 function targetsOf(p: Project, s: Shot): Animated[] {
-  const all = p.layers.filter((l): l is Animated => (l.kind === "character" || l.kind === "rig") && l.visible);
+  const mid = (s.t0 + s.t1) / 2;
+  const all = p.layers.filter((l): l is Animated => (l.kind === "character" || l.kind === "rig") && l.visible && isShown(l, mid));
   const pick = all.filter((l) => s.targets.includes(l.id));
   return pick.length ? pick : all;
 }

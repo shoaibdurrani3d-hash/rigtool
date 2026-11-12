@@ -5,7 +5,7 @@ import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
 import { faceWobbleAt, hostHeadWobble } from "./wobble";
-import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLayer } from "./types";
+import type { Animated, CharacterLayer, ImageLayer, Key, Project, RigLayer, ShapeLayer } from "./types";
 import { swapsFor } from "./faceSwap";
 import { drawTransition, transitionAt } from "./transitions";
 import { drawCaptions } from "./captions";
@@ -512,6 +512,8 @@ function withMode(ctx: CanvasRenderingContext2D, name: string, f: () => void) {
   if (m === "draw") { f(); return; }
   ctx.save(); ctx.globalCompositeOperation = "destination-out"; f(); ctx.restore();
 }
+// is a character in the scene at t (a story's shots bring characters in and out)
+export const isShown = (l: { show?: Key<number>[] }, t: number) => !l.show?.length || evalKeys(l.show, t, 1) >= 0.5;
 // a character's head in world space (a camera can follow it)
 export function headWorld(h: Animated, project: Project, t: number): V3 | null {
   if (h.kind === "character") return skeletonAt(h, project, t).j.headC as V3;
@@ -563,9 +565,13 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   const rigHost = new Set(project.layers.filter((q) => q.kind === "rig" && q.visible && !q.skeleton?.bones.length).map((q) => q.id));
   const backs: ((c: CanvasRenderingContext2D) => void)[] = [];
   const hits: CharHit[] = [];
+  const hostById = new Map(project.layers.filter((q): q is Animated => q.kind === "character" || q.kind === "rig").map((q) => [q.id, q]));
   for (const l of project.layers) {
     if (!l.visible || l.kind === "audio" || l.kind === "light" || l.kind === "caption") continue;
     if (l.kind === "shape" && (l.guide || project.camera.paths?.some((q) => q.layer === l.id)) && !opts.guides) continue;   // a camera path is a guide
+    if ((l.kind === "character" || l.kind === "rig") && !isShown(l, t)) continue;            // not in this shot
+    if (l.kind === "prop") { const a = activeAttach(l, t), h = a && hostById.get(a.layer); if (h && !isShown(h, t)) continue; }
+    if ("attach" in l && l.attach && (l.kind === "facekit" || l.kind === "face" || l.kind === "facerig")) { const h = hostById.get(l.attach.layer); if (h && !isShown(h, t)) continue; }
     if (l.kind === "image" && ((l.t0 !== undefined && t < l.t0) || (l.t1 !== undefined && t >= l.t1))) continue;
     if (l.kind === "face") {
       const FM = faceMod();

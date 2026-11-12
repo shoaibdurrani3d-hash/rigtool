@@ -2,6 +2,75 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 10A: Story 2.0 (block format) and the world map
+
+Start a script with `STORY: 2` for the block format (the one-line format still works, and its lines can be used
+inside block shots). Full example: `examples/lost-ticket.story.txt`; the whole plan: `docs/STORY2-PLAN.md`.
+
+```
+STORY: 2
+TITLE: The Lost Ticket          SIZE: 1920x1080         UNITS: 1m = 180px
+CAST:
+  Bob = man (kit)
+  Fire = effect (fire)
+  Grill = prop (grill.png) | size: 0.9m
+MARK fire = (0, 0, 0)
+DEFINE sad_look = expression: sad 70, tired 30
+
+SHOT 3: two-shot concern
+DURATION: 5.0s
+CAMERA:
+  preset: two-shot | targets: Bob, Ann | movement: orbit-left (degrees: 25, speed: slow) | lens: 50mm | angle: slight-low
+LIGHTING:
+  key: soft_sun | intensity: 0.8 | direction: 45° left-front | color: warm
+  fill: ambient_sky | intensity: 0.35
+  rim: subtle
+  practical: Fire | flicker: true
+CHARACTERS:
+  Bob:
+    start: { position: left_of Ann 1.6m, facing: Ann, pose: standing, expression: concerned 70, sad 30 }
+    behavior:
+      - 0.0-1.5s: scratch_head (right_hand)
+      - 1.5-5.0s: talk + lean_forward
+      - at 2.4s: expression -> worried
+    end: { expression: concerned }
+    dialogue: "Wait, the roller coaster ticket?"
+  Ann:
+    use: sad_look
+    start: { position: center, facing: Bob }
+PROPS:
+  Grill: position: right_of Fire 3.5m
+EFFECTS:
+  - Fire: particles fire_embers | continuous
+  - at 3.2s: sparks at Bob head | burst
+TRANSITIONS:
+  in: whip 0.3 | out: dissolve 0.4
+```
+
+- **Cascading**: a shot without CAMERA / LIGHTING / ENVIRONMENT keeps the shot before's light, set and lens; a
+  shot's `out:` transition becomes the next one's `in:`.
+- **Who is in a shot**: the characters its CHARACTERS block names (a shot without one keeps who was there).
+  Effect objects appear in the shots that place, light or use them.
+- **Positions** (metres): `(x, y, z)`, `(x, y, z) relative_to Fire`, `left_of / right_of / behind / in_front_of /
+  near Name 1.5m`, `center`, `left_of_frame`, `right_of_frame`, a MARK, an object. **Facing**: `camera`, `left`,
+  `right`, `away`, `Name` (three quarters toward them), `profile Name`, `30° left`, `slightly left`.
+- **Camera**: preset (framing), targets / focus, movement (dolly, orbit by degrees, crane, pan, punch, handheld,
+  with speed), angle / height, lens in mm (framing kept, perspective changes), f-stop, path, zoom.
+- **Lighting per shot**: preset or time of day, key (direction words, intensity, colour, soft / hard, none),
+  fill, rim, practical lights on objects (with flicker). Each shot's rig is lit only during its shots.
+- **Behaviour lines**: `start-end: action (+ more)` and `at T:`; actions from the library by any wording
+  ("standing_relaxed" = Relaxed Standing), expressions in the mix (the strongest is used until the mixer in 10B).
+  Layered modifiers (sway, lean, gaze…), rules, physics events and post effects are read and listed in the
+  report as waiting for their phase.
+- **World map** (🗺 Map): the scene from above or as a small 3D view, following the playhead: characters with
+  facing arrows (dimmed when not in the shot), objects and effects, the sun's direction, lamps and their reach,
+  the camera's frustum, target and its path over the whole video, set layers as walls. Drag a character or an
+  object to move it.
+- **Tooner Render**: `--library [file.json]` (every action, pose, expression, effect, preset and word),
+  `--report report.json` (errors, missing, notes, what waits for later phases, shot times), `--contact
+  sheet.png` (start / middle / end of each shot), `--shot N` (render one shot). `USE:` files are read next to
+  the script.
+
 ## Phase 9.6: held objects, smooth cuts, free view, cleaner keying, light per part
 
 - **Held in both hands**: objects attach to **Both hands (held)** and sit between the hands, as wide as the grip;

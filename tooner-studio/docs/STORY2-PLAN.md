@@ -164,6 +164,48 @@ along the impulse and a bounce and slide on the ground's friction, as a mix of l
 procedural ragdoll-lite (rubber-hose limbs flail and trail). The car's contact deformation and stop are
 animations too.
 
+### Logic (rules)
+
+Cause → effect, in a `RULES:` block (global or per shot). Evaluated at build time in story order, so the result
+is baked and repeatable.
+
+```
+RULES:
+  - when Bob turns_face to Ann: Ann smiles 0.8s
+  - when Bob hits Anvil with Hammer:
+      Light A: intensity x1.8 over 0.05s, back over 0.4s
+      Light B: color orange 0.2s
+      effect: sparks at contact | burst 40
+      camera: shake 0.2
+      sound: clang
+  - when Ann near Bob < 1m once: Ann: expression happy 60 over 0.3s
+  - when Bob expression angry > 50: Light A: color red 0.5
+  - when Ball touches ground: effect dust at contact + sound: bounce
+  - when Bob says "ticket": Ann: look_at Bob
+  - every 2s while Fire: effect embers burst 6
+```
+
+- **Triggers**: `turns_face to X`, `looks_at X`, `hits X (with Y)`, `touches X`, `near X < d`, `enters zone Z`,
+  `expression NAME > v`, `says "word"`, `starts / ends ACTION`, `picks / drops X`, `at T`, `every T (while …)`.
+- **Conditions**: `and / or / not`, `once`, `cooldown 1s`, `delay 0.2s`, variables (`set tickets = 1`,
+  `if tickets > 0`).
+- **Actions**: anything a behaviour line or event can do (actions, expressions, gaze), plus lights (intensity,
+  colour, on / off, flicker), effects (bursts at the contact point or a body part), camera (shake, focus, cut,
+  slow motion), sound and variables.
+- The report lists every rule that fired, when and why; the world map marks them on the timeline.
+
+### World map (3D preview)
+
+A small panel that shows the scene like a game map, following the playhead:
+
+- Top view (or orbit as a small 3D view) of the ground grid, set layers as planes, characters as capsules with
+  facing arrows and gaze lines, objects with their collider shapes, held objects linked to the hand.
+- Lights: position, direction rays or cones, colour and intensity; practical lights on their objects.
+- Camera: frustum, focus point, path, and where the next shot's camera will be.
+- Motion: walk paths, thrown arcs, vehicle routes, with past and future ghost positions.
+- Events: collisions flash at their contact point with the impulse arrow; rule firings show as markers.
+- Click anything to select it in the scene; drag to move it (writes back to the project).
+
 ## 3. Systems to build (engine)
 
 1. **Story 2.0 parser + compiler.** Block grammar, cascading defaults, DEFINE / USE, units, named places and
@@ -199,7 +241,11 @@ animations too.
 12. **Audio.** Dialogue per character (your recordings; optional free local text-to-speech such as Piper, if
     you want it), auto lip sync per speaker, auto sound effects from events (footsteps by ground, impacts),
     music that ducks under dialogue.
-13. **Rules (reactive).** `when X looks_at Y / gets near Y / is hit / says a line: Z does …`, evaluated at
+13. **Logic (rules).** Triggers from gaze, facing, contact, distance, zones, expressions, dialogue words,
+    actions and time; conditions, once / cooldown / delay, variables; actions on characters, lights, effects,
+    camera, sound. Baked at build time.
+14. **World map.** The 3D preview panel above (positions, lights, camera, paths, collisions, rule markers).
+15. **Rules (reactive), old note.** `when X looks_at Y / gets near Y / is hit / says a line: Z does …`, evaluated at
     build time in story order (deterministic).
 
 ## 4. Story tools (app)
@@ -229,10 +275,10 @@ animations too.
 
 | Phase | Builds | You can then |
 |---|---|---|
-| **10A** Story 2.0 core | parser and compiler, cascading defaults, DEFINE/USE, marks and relative positions, per-shot CAMERA / LIGHTING / ENVIRONMENT / TRANSITIONS, several lights, report, CLI `--library --report --contact --shot` | write the block format; old scripts still work |
-| **10B** Behaviour | layered character tracks, start → behaviour → end, locomotion along paths, facing and turn-to, gaze / head chain, **expression mixer** (weights, curves, per feature), posture from emotion | multi-character shots with individual timelines |
+| **10A** Story 2.0 core + world map | parser and compiler, cascading defaults, DEFINE/USE, marks and relative positions, per-shot CAMERA / LIGHTING / ENVIRONMENT / TRANSITIONS, several lights, start states and simple behaviour lines, report, CLI `--library --report --contact --shot`, **world map panel** | write the block format; check every placement on the map |
+| **10B** Behaviour + logic | layered character tracks, start → behaviour → end, locomotion along paths, facing and turn-to, gaze / head chain, **expression mixer** (weights, curves, per feature), posture from emotion, **rules engine** (facing / gaze / expression / dialogue / time triggers → character, light, effect, camera actions) | multi-character shots with individual timelines and cause → effect |
 | **10C** Objects and hands | one object system (image, SVG sprite, glTF 3D, particles, light), body-part attachments, pick / drop / give / throw with IK reach, grip points | characters handle props, hand them over |
-| **10D** Physics and reactions | baked rigid-body solver, colliders, vehicles on paths, hit table with directional fly / fall / get-up, ragdoll-lite, hit-stop / slow-motion, auto shake / effects / sound | "Car hits Bob": he flies the right way, the car brakes |
+| **10D** Physics and reactions | contact / hit triggers for the rules, baked rigid-body solver, colliders, vehicles on paths, hit table with directional fly / fall / get-up, ragdoll-lite, hit-stop / slow-motion, auto shake / effects / sound | "Car hits Bob": he flies the right way, the car brakes |
 | **10E** Effects, light and post | event-driven emitters, screen effects, post grade / vignette / bloom, practical lights and flicker, time of day | campfire nights, impacts that feel heavy |
 | **10F** Audio and dialogue | per-character dialogue and lip sync, auto sound effects, music ducking, optional local text-to-speech | dialogue scenes with several voices |
 | **10G** Story tools | storyboard view, script editor with autocomplete, draft from narration, styles / templates, beat markers, animatic, shot list export, continuity checks, reactive rules | plan and iterate whole videos quickly |

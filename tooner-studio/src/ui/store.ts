@@ -45,7 +45,9 @@ export interface State {
   selection: string | null;      // layer id
   selectedClip: string | null;
   cameraMode: boolean;           // viewport drags orbit the camera
-  viewCam: CameraState | null;   // free view (C): an editor-only camera to look round the scene; the shot camera is untouched
+  viewCam: CameraState | null;
+  showMap: boolean;              // the world map panel
+  setShowMap: (b: boolean) => void;   // free view (C): an editor-only camera to look round the scene; the shot camera is untouched
   rigEdit: string | null;        // rig layer whose pivots are being edited (shown unposed)
   pivotSel: string[];            // selected pivots while editing
   boneTool: boolean;             // drawing new bones (custom skeleton, edit mode)
@@ -263,6 +265,8 @@ export const useStore = create<State>((set, get) => ({
   selectedClip: null,
   cameraMode: false,
   viewCam: null,
+  showMap: false,
+  setShowMap(b) { set({ showMap: b }); },
   rigEdit: null,
   pivotSel: [],
   boneTool: false,

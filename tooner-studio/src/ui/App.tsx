@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import WorldMap from "./WorldMap";
 import { demoProject, useStore, type KeyRef } from "./store";
 import { playAudio, stopAudio } from "./audio";
 import Toolbar from "./Toolbar";
@@ -13,6 +14,7 @@ import { rigPartPaths } from "./Viewport";
 import type { RigLayer } from "../engine/types";
 
 export default function App() {
+  const showMap = useStore((q) => q.showMap);
   const playing = useStore((s) => s.playing);
   const raf = useRef(0);
 
@@ -126,6 +128,7 @@ export default function App() {
         <Viewport />
         <div className="splitter v" onMouseDown={splitter("insp")} title="Drag to resize" />
         <Inspector />
+        {showMap && <WorldMap onClose={() => useStore.getState().setShowMap(false)} />}
       </div>
       <div className="splitter h" onMouseDown={splitter("tl")} title="Drag to resize" />
       <Timeline />

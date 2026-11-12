@@ -18,9 +18,27 @@ export interface WordCue { at: number; who: string; what: string }
 export type StoryItem =
   | { kind: "line"; who: string; emotion?: string; action?: string; text: string; src: number; cues?: WordCue[] }
   | { kind: "action"; who: string; emotion?: string; action?: string; src: number }
-  | { kind: "pause"; dur: number; src: number };
+  | { kind: "pause"; dur: number; src: number }
+  | { kind: "timed"; who: string; t0: number; t1?: number; what: string; src: number };   // Story 2: at a time in the shot (seconds from its start)
+// Story 2 (block format): what a shot says about each character, its light, objects and effects
+export interface StoryPlace { position?: string; facing?: string; pose?: string; expression?: string }
+export interface StoryCharShot { name: string; start?: StoryPlace; end?: StoryPlace; src: number }
+export interface StoryLightSpec {
+  preset?: string;
+  key?: { intensity?: number; angle?: number; height?: number; color?: string; style?: string; off?: boolean };
+  fill?: { intensity?: number; color?: string };
+  rim?: { intensity?: number };
+  practical?: { on: string; color?: string; intensity?: number; flicker?: boolean; radius?: number }[];
+}
+export interface StoryObjPlace { name: string; position?: string; particles?: string; src: number }
+export interface StoryEffect { t?: number; t1?: number; what: string; at?: string; part?: string; mode: "burst" | "continuous"; src: number }
 export interface StoryShot { framing: string; on: string[]; dur?: number; move: string; angle: string; side?: number; amount?: number; trans: { kind: string; dur: number }; items: StoryItem[]; src: number; set?: string; light?: string; x?: number;
-  path?: string; pathAmount?: number; dof?: number; zoom?: number }   // path: the camera flies in from that side (bottom-right...), dof: f-stop, zoom: lens zoom at the end
+  path?: string; pathAmount?: number; dof?: number; zoom?: number;
+  // Story 2
+  label?: string; lens?: number; focus?: string; orbit?: number; speed?: string; ease?: string; height?: string;
+  chars?: StoryCharShot[]; lights?: StoryLightSpec; objects?: StoryObjPlace[]; effects?: StoryEffect[];
+  env?: { location?: string; time?: string; ground?: string; weather?: string };
+  events?: { text: string; src: number }[]; rules?: { text: string; src: number }[]; post?: string[]; transOut?: { kind: string; dur: number } }   // path: the camera flies in from that side (bottom-right...), dof: f-stop, zoom: lens zoom at the end
 export interface StorySet { name: string; layers: { name: string; file: string; depth: number; y?: number }[] }   // y: move the layer up (-) or down (+), frame pixels
 export interface StoryDoc {
   title: string; size?: [number, number]; fps?: number; cast: CastMember[];
@@ -29,6 +47,11 @@ export interface StoryDoc {
   props: { name: string; file: string }[]; sfx: { name: string; file: string }[]; sets: StorySet[];
   light?: string; music?: { file: string; volume: number };
   motion?: string;        // overshoot / bouncy / smooth: how poses and expressions change
+  // Story 2
+  version?: number; units?: number; style?: string; duration?: number;
+  marks?: Record<string, string>; defines?: Record<string, string>;
+  objects?: { name: string; kind: "prop" | "vehicle" | "effect"; file?: string; fx?: string; size?: number; opts: Record<string, string> }[];
+  rules?: { text: string; src: number }[];
 }
 export const NARRATOR = /^(narrator|vo|voice ?over|v\.o\.)$/i;
 // "words {Who: what} more words" -> clean text + the cues, each on the word after it
@@ -60,7 +83,8 @@ const TRANS: Record<string, string> = { punch: "move", "punch in": "move", "punc
 export const framingOf = (s: string) => FRAMING[s.trim().toLowerCase()];
 export const moveOf = (s: string) => MOVE[s.trim().toLowerCase()];
 
-export function parseScript(text: string): StoryDoc {
+export function parseScript(text: string, include?: (file: string) => string | undefined): StoryDoc {
+  if (/^\s*STORY\s*:\s*2\b/im.test(text)) return parseStory2(text, include);
   const doc: StoryDoc = { title: "Story", cast: [], captions: "karaoke", shots: [], errors: [], props: [], sfx: [], sets: [] };
   let shot: StoryShot | null = null;
   const ensureShot = (src: number) => { if (!shot) { shot = { framing: "wide", on: [], move: "static", angle: "eye", trans: { kind: "cut", dur: 0 }, items: [], src }; doc.shots.push(shot); } return shot; };
@@ -154,3 +178,5 @@ export function parseScript(text: string): StoryDoc {
   return doc;
 }
 export const dialogue = (doc: StoryDoc) => doc.shots.flatMap((s) => s.items.filter((i): i is Extract<StoryItem, { kind: "line" }> => i.kind === "line"));
+
+import { parseStory2 } from "./script2";

@@ -15,14 +15,18 @@ import type { ExportOptions } from "../ui/bridge";
 export interface CliJob {
   project?: string; script?: string; audio?: { src: string; name: string }; background?: { src: string; name: string }; timings?: string; files?: Record<string, { src: string; name: string }>;
   out?: string; format?: ExportOptions["format"]; scale?: number; from?: number; to?: number; still?: number; save?: boolean;
+  library?: boolean; report?: boolean; contact?: boolean; shot?: number; includes?: Record<string, string>;
 }
 const log = (m: string) => console.log("[tooner] " + m);
-export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string; project?: string; png?: string; error?: string }> {
+export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string; project?: string; png?: string; error?: string; library?: string; report?: string }> {
   try {
     const st = useStore.getState();
+    if (job.library) return { ok: true, library: JSON.stringify(await libraryJson(), null, 1) };
+    let built: Awaited<ReturnType<typeof buildStory>> | null = null, errors: { line: number; msg: string }[] = [];
     if (job.project) { st.load(JSON.parse(job.project)); log("project loaded"); }
     else if (job.script) {
-      const doc = parseScript(job.script);
+      const doc = parseScript(job.script, (f) => job.includes?.[f]);
+      errors = doc.errors;
       for (const e of doc.errors) log("script line " + e.line + ": " + e.msg);
       let audio;
       if (job.audio) { const b = await bufferOf(job.audio.src); if (!b) throw new Error("could not read the audio " + job.audio.name); audio = { src: job.audio.src, name: job.audio.name, dur: b.duration, peaks: peaksOf(b) }; }
@@ -37,25 +41,76 @@ export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string;
       let background;
       if (job.background) { const { w, h } = await imageSize(job.background.src); background = { src: job.background.src, w, h }; }
       const r = await buildStory(doc, timing, { audio, background, files: job.files });
+      built = r;
       log(`scene built: ${r.duration.toFixed(1)} s, ${r.shots} shots, ${r.lines} lines` + (r.missing.length ? " (not found: " + r.missing.join(", ") + ")" : ""));
+      for (const n of r.notes || []) log("note: " + n);
+      if (r.notYet?.length) log(r.notYet.length + " things wait for later phases (see --report)");
     }
     const p = useStore.getState().project;
     const projectText = job.save ? JSON.stringify(p, null, 1) : undefined;
-    if (!job.out) return { ok: true, project: projectText };
+    const report = job.report ? JSON.stringify({ errors, ...(built || {}) }, null, 1) : undefined;
     const sc = job.scale || 1, W = Math.max(2, Math.round((p.width * sc) / 2) * 2), H = Math.max(2, Math.round((p.height * sc) / 2) * 2);
+    // one shot only: its time range
+    if (job.shot && built?.shotTimes?.[job.shot - 1]) { const q = built.shotTimes[job.shot - 1]; job.from = q.t0; job.to = q.t1; log(`shot ${job.shot}: ${q.t0.toFixed(2)}–${q.t1.toFixed(2)} s`); }
+    if (job.contact) {
+      // contact sheet: start / middle / end of every shot (or every 2 s without shots), labelled
+      await imagesReady(p);
+      if (p.layers.some((l) => l.kind === "face" || l.kind === "facerig" || l.kind === "facekit")) await loadFace();
+      const spans = built?.shotTimes?.length ? built.shotTimes : (p.shots?.length ? p.shots.map((q) => ({ t0: q.t0, t1: q.t1, label: q.name })) : Array.from({ length: Math.ceil(useStore.getState().totalDuration() / 2) }, (_, i) => ({ t0: i * 2, t1: i * 2 + 2, label: "" })));
+      const pick = job.shot ? spans.filter((_, i) => i === job.shot! - 1) : spans;
+      const tw = Math.round(360 * Math.min(1, p.width / p.height) * (p.width > p.height ? 1.6 : 1)), th = Math.round((tw * p.height) / p.width), cols = 3, pad = 28;
+      const sheet = document.createElement("canvas"); sheet.width = cols * tw + (cols + 1) * 8; sheet.height = pick.length * (th + pad) + 8;
+      const sx = sheet.getContext("2d")!; sx.fillStyle = "#1c1e24"; sx.fillRect(0, 0, sheet.width, sheet.height);
+      const fr = document.createElement("canvas"); fr.width = tw; fr.height = th; const fx = fr.getContext("2d")!;
+      pick.forEach((q, r) => [0.06, 0.5, 0.94].forEach((u, k) => {
+        const t = q.t0 + (q.t1 - q.t0) * u;
+        fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, tw, th); fx.setTransform(tw / p.width, 0, 0, th / p.height, 0, 0);
+        renderFrame(fx, p, t, {});
+        const x = 8 + k * (tw + 8), y = 8 + r * (th + pad) + pad - 8;
+        sx.drawImage(fr, x, y);
+        sx.fillStyle = "#e8e8ec"; sx.font = "13px sans-serif";
+        sx.fillText((k === 0 ? `Shot ${(job.shot || r + 1)}${q.label ? ": " + q.label : ""}  ` : "") + t.toFixed(2) + " s", x + 2, y - 6);
+      }));
+      return { ok: true, png: sheet.toDataURL("image/png"), project: projectText, report };
+    }
+    if (!job.out) return { ok: true, project: projectText, report };
     if (job.still !== undefined) {
       await imagesReady(p);
       if (p.layers.some((l) => l.kind === "face" || l.kind === "facerig" || l.kind === "facekit")) await loadFace();
       const c = document.createElement("canvas"); c.width = W; c.height = H;
       const ctx = c.getContext("2d")!; ctx.setTransform(W / p.width, 0, 0, H / p.height, 0, 0);
       renderFrame(ctx, p, job.still, {});
-      return { ok: true, png: c.toDataURL("image/png"), project: projectText };
+      return { ok: true, png: c.toDataURL("image/png"), project: projectText, report };
     }
     const t0 = job.from || 0, t1 = job.to ?? useStore.getState().totalDuration();
     const fmt = job.format || "mp4";
     let last = -1;
     const path = await exportProject({ format: fmt, width: W, height: H, fps: p.fps, transparent: fmt !== "mp4" && fmt !== "gif" && !p.background, name: p.name || "render", t0, duration: Math.max(1 / p.fps, t1 - t0), outPath: job.out },
       (f, n) => { const pc = Math.floor((f / n) * 100); if (pc !== last && pc % 5 === 0) { last = pc; log("rendering " + pc + "% (" + f + "/" + n + ")"); } }, () => false);
-    return { ok: true, path, project: projectText };
+    return { ok: true, path, project: projectText, report };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+// everything a script can name, so a script (or Claude writing one) uses real names
+async function libraryJson() {
+  const { SR } = await import("../core/sr");
+  const { EXPRESSION_NAMES } = await import("../facekit/expressions");
+  const { FX_PRESETS } = await import("../engine/particles");
+  const { LIGHT_PRESETS } = await import("../engine/lighting");
+  return {
+    animations: Object.entries(SR.ANIMS).map(([id, a]) => ({ id, name: (a as { n?: string }).n || id, loop: !!(a as { loop?: boolean }).loop })),
+    poses: Object.entries(SR.POSES).map(([id, q]) => ({ id, name: (q as { n?: string }).n || id, category: (q as { cat?: string }).cat })),
+    expressions: EXPRESSION_NAMES, expressionWords: ["smile", "grin", "flat", "deadpan", "neutral", "surprised", "worried", "fear", "cry", "laugh", "thinking"],
+    effects: FX_PRESETS.map((f) => f.name), effectWords: ["embers", "flame", "spark", "steam", "puff", "dust", "splash", "stars", "ring", "sparkle", "boom"],
+    lightPresets: LIGHT_PRESETS.map((q) => q.name), timesOfDay: ["morning", "noon", "afternoon", "sunset", "night", "moonlight", "indoor", "campfire", "dramatic"],
+    framings: ["establishing", "wide", "full", "medium", "close-up", "extreme close-up", "two-shot", "over the shoulder"],
+    moves: ["static", "dolly-in", "dolly-out", "pan-left", "pan-right", "orbit-left (degrees: 25)", "orbit-right", "crane-up", "crane-down", "punch", "shake", "handheld"],
+    transitions: ["cut", "dissolve 0.4", "fade 0.8", "wipe 0.4", "whip 0.3", "zoom 0.4", "punch 0.35"],
+    cameraPaths: ["bottom-right", "bottom-left", "top-right", "top-left", "left", "right", "below", "above"],
+    positions: ["(x, y, z)  metres", "(x, y, z) relative_to Name", "left_of Name 1.5m", "right_of Name", "behind Name", "in_front_of Name", "near Name", "center", "left_of_frame", "right_of_frame", "far_left", "far_right", "same", "a MARK name", "an object name"],
+    facing: ["camera", "left", "right", "away", "Name (three quarters toward)", "profile Name", "30° left", "slightly left", "3/4 right"],
+    lightDirections: ["45° left-front", "front-right", "left", "right", "behind", "above-right", "30° left"],
+    colors: ["warm", "cool", "white", "orange", "red", "blue", "green", "purple", "pink", "yellow", "gold", "moon", "fire", "#rrggbb"],
+    blocks: { global: ["STORY", "TITLE", "SIZE", "FPS", "DURATION", "UNITS", "STYLE", "CAST", "CAPTIONS", "AUDIO", "MUSIC", "MOTION", "LIGHT", "SET", "PROP", "SFX", "MARK", "DEFINE", "USE", "RULES"], shot: ["DURATION", "CAMERA", "LIGHTING", "ENVIRONMENT", "CHARACTERS", "PROPS", "EVENTS", "EFFECTS", "RULES", "TRANSITIONS"], character: ["start", "behavior", "end", "dialogue", "use"] }
+  };
 }
