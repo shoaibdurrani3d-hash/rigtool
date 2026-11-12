@@ -8,6 +8,7 @@ import { DEFAULT_LIFE } from "../engine/timeline";
 import { applyLens, facingYaw, fxFor, objectPositions, placeCast, resolve, shotLights, type B2 } from "./build2";
 import { applyFeature, applyMix, gaze, modifier, parseWalk, posture, turnTo, walkSpeed, type Mix, type Walk } from "./behave";
 import { applyModifiers } from "./modifiers";
+import { applyElastic, parseElastic } from "./elastic";
 import { runPhysics, type EnvColl, type ObjOp, type Release } from "./phys";
 import { attachFor, carryWeight, catchGesture, catchPoint, fall, fly, handAt, parseHandOp, pickGesture, reach, throwGesture, type Hand, type HandOp } from "./hands";
 import { parseRule, runRules, type Fact, type Rule, type RuleCtx } from "./rules";
@@ -1058,6 +1059,15 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       p.layers.push(L);
     }
     // Story 2 (10B): RULES
+    // elastic joints (10E): springy follow-through on every joint, worked out on the finished motion
+    if (doc.version === 2) {
+      const all = /\b(elastic|springy|bouncy|stiff)\b(\s+[\d.]+)?/i.exec(doc.motion || "")?.[0];
+      for (const c of doc.cast) {
+        const e = parseElastic(c.joints) || (c.joints ? null : parseElastic(all));
+        const L = p.layers.find((l) => l.id === ids[c.name.toLowerCase()]) as Animated | undefined;
+        if (e && L) applyElastic(L, e, 0, p.duration, fps);
+      }
+    }
     // modifiers (10D): spin, float, wobble, pulse, squash, jiggle, follow, look_at, trail — on top of everything else
     if (doc.version === 2 && (doc.objects || []).some((o) => o.opts.modifiers || o.opts.modifier || o.opts.mods)) applyModifiers({ p, doc, U: doc.units || 180, duration: p.duration, notes, contacts: physContacts, fx: (n) => fxFor(n) });
     if (doc.version === 2) runStoryRules();

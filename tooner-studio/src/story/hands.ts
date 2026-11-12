@@ -84,7 +84,7 @@ export const handAt = (L: Animated, P: Project, t: number, hand: Hand): [number,
 // A gesture: the hand goes through world points at times (IK at each moment, on top of the action), easing in
 // from and back out to the action. Works for either arm, facing any way.
 type V3 = [number, number, number];
-export interface GKey { t: number; at: V3; w: number }
+export interface GKey { t: number; at: V3; w: number; ease?: "in" | "out" | "smooth" | "linear" }   // ease: how it moves into this key (in: speeding up, out: slowing down)
 export function gesture(L: Animated, P: Project, side: "R" | "L", keys: GKey[], fps = 30) {
   if (keys.length < 2) return;
   keys = [...keys].sort((a, b) => a.t - b.t);
@@ -96,7 +96,8 @@ export function gesture(L: Animated, P: Project, side: "R" | "L", keys: GKey[], 
   const t0 = ds[0].t, t1 = ds[ds.length - 1].t;
   const at = (name: string, t: number) => {
     let i = 0; while (i < ds.length - 2 && t > ds[i + 1].t) i++;
-    const a = ds[i], b = ds[i + 1], u = smooth((t - a.t) / Math.max(1e-4, b.t - a.t));
+    const a = ds[i], b = ds[i + 1], r = Math.max(0, Math.min(1, (t - a.t) / Math.max(1e-4, b.t - a.t)));
+    const e = keys[i + 1]?.ease, u = e === "in" ? r * r * r : e === "out" ? 1 - (1 - r) ** 3 : e === "linear" ? r : smooth(r);
     return (a.d[name] ?? 0) * a.w * (1 - u) + (b.d[name] ?? 0) * b.w * u;
   };
   const step = 2 / fps;
@@ -136,16 +137,17 @@ export function throwGesture(L: Animated, P: Project, side: "R" | "L", target: V
   const p = (f: number, up: number, out = 0): V3 => { const [bx, bz] = f < 0 ? back(-f).map((q) => q) : [dx * f, dz * f]; return [chest[0] + (bx + sx * out) * u, chest[1] - up * u, chest[2] + (bz + sz * out) * u]; };
   const wind = wind0(power);
   gesture(L, P, side, [
-    { t: t - wind - 0.3, at: p(0, 0), w: 0 },
-    { t: t - wind - 0.12, at: p(0, -0.1, 0.7), w: 1 },  // arm swings out to its side first
-    { t: t - wind, at: p(-0.15, 0.4, 0.55), w: 1 },    // wind-up: up and out on the arm's side
-    { t: t - 0.12, at: p(-0.12, 0.85, 0.45), w: 1 },   // cocked high
-    { t, at: p(0.85, 0.35), w: 1 },                    // release in front, towards the target
-    { t: t + 0.22, at: p(0.45, -0.3), w: 1 },          // follow-through down
-    { t: t + 0.6, at: p(0, 0), w: 0 },
+    // anticipation, then a snap: it speeds into the release and slows through the follow-through
+    { t: t - wind - 0.24, at: p(0, 0), w: 0 },
+    { t: t - wind - 0.1, at: p(0, -0.1, 0.7), w: 1, ease: "smooth" },   // arm swings out to its side first
+    { t: t - wind, at: p(-0.15, 0.4, 0.55), w: 1, ease: "smooth" },     // wind-up
+    { t: t - 0.1, at: p(-0.18, 0.88, 0.45), w: 1, ease: "out" },        // cocked high and back (held a beat)
+    { t, at: p(0.9, 0.35), w: 1, ease: "in" },                          // whip through to the release
+    { t: t + 0.13, at: p(0.55, -0.35), w: 1, ease: "out" },             // follow-through down and across
+    { t: t + 0.5, at: p(0, 0), w: 0, ease: "smooth" },
   ]);
 }
-const wind0 = (power: number) => 0.3 + 0.25 * power;
+const wind0 = (power: number) => 0.2 + 0.16 * power;
 // where a catcher's hands meet a ball thrown from `from`: in front of the chest, a little towards the thrower
 export function catchPoint(L: Animated, P: Project, t: number, from: V3, side: Hand): V3 | null {
   const b = bodyAt(L, P, t); if (!b) return null;

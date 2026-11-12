@@ -3,7 +3,7 @@ TITLE: Park
 SIZE: 1920x1080
 FPS: 30
 UNITS: 1m = 250px
-MOTION: overshoot wobble 0.1
+MOTION: overshoot wobble 0.1 elastic 0.8
 CAST:
   Rusty = assets/rusty_rig.svg (kit kiwi)
   Bo = assets/rusty_rig.svg (kit kiwi)
