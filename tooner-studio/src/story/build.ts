@@ -181,7 +181,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   const facts: Fact[] = [];             // what happens, for the RULES (10B)
   const handOps: HandOp[] = [];
   const releases: Release[] = [];
-  let physContacts: import("./phys").PhysOut["contacts"] = [];        // objects let go of (thrown at something, dropped): physics flies them (10D)
+  let physContacts: import("./phys").PhysOut["contacts"] = [];
+  const repicks: { L: Animated; O: PropLayer; hand: Hand; t: number; heavy: number }[] = [];   // picked up again after a flight (10E)        // objects let go of (thrown at something, dropped): physics flies them (10D)
   const objOps: ObjOp[] = [];            // object events: drive, push, kick, fall (10D)         // holding, picking up, dropping, giving, throwing, putting down (10C)
   const cueEv: { who: string; what: string; t: number; shot: number; t1?: number; cut?: boolean }[] = [];
   const notes: string[] = [], notYet: string[] = [];
@@ -474,8 +475,15 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           const rh: Hand = op.toHand || "R", rside = rh === "L" ? "L" : "R";
           if (op.kind === "hold" || op.kind === "pick") {
             if (!holder && !(op === ops[0] && O.attach)) {
-              const at = freeAt(op.t);
-              if (op.kind === "pick" || parents.length || !O.attach) pickGesture(L, p, hand, at, op.t, heavy);
+              const flown = [...releases].reverse().find((q) => q.O === O && q.until === undefined);
+              if (flown) {
+                // it was thrown / dropped: its flight ends here, and the reach goes to where physics leaves it (after physics)
+                flown.until = op.t;
+                repicks.push({ L, O, hand, t: op.t, heavy });
+              } else {
+                const at = freeAt(op.t);
+                if (op.kind === "pick" || parents.length || !O.attach) pickGesture(L, p, hand, at, op.t, heavy);
+              }
               parents.push({ t: op.t, to: attachFor(L.id, op.hand) });
             }
             holder = { L, who: op.who, hand: op.hand };
@@ -485,7 +493,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
             if (!from) continue;
             toFree(op.t, from);
             // a real fall (physics): it lands, bounces, rolls, hits what is below it
-            releases.push({ O, name: def?.name || nm, t: op.t, from: kindOf === "model" ? [from[0], from[1] - (def?.size || 0.3) * U * 0.5, from[2]] : from, vel: [0, 0, 0], group: L.id, spin: 30 });
+            releases.push({ O, name: def?.name || nm, t: op.t, from: kindOf === "model" ? [from[0], from[1] - (def?.size || 0.3) * U * 0.5, from[2]] : from, vel: [0, 0, 0], thrower: L.id, spin: 30 });
             facts.push({ type: "drops", who: op.who, target: nm, t: op.t });
             holder = null;
           } else if (op.kind === "give" && op.to) {
@@ -509,7 +517,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
             if (!(op.on === "catch" && Rc)) {
               // thrown at something: a real flight (physics) aimed to arrive there; it hits, bounces off, falls
               const g = 9.8 * U, vx = (to[0] - from[0]) / dur, vz = (to[2] - from[2]) / dur, vy = (to[1] - from[1]) / dur - 0.5 * g * dur;
-              releases.push({ O, name: def?.name || nm, t: op.t, from, vel: [vx, vy, vz], group: L.id });
+              releases.push({ O, name: def?.name || nm, t: op.t, from, vel: [vx, vy, vz], thrower: L.id });
               facts.push({ type: "throws", who: op.who, target: nm, t: op.t });
               holder = null;
               continue;
@@ -974,6 +982,11 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       const ph = runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops: objOps, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing, fx: (n) => fxFor(n) });
       if (ph.contacts.length) notes.push(`physics: ${ph.bodies} bodies, ${ph.contacts.length} contacts`);
       physContacts = ph.contacts;
+    }
+    // picked up again after a flight: the reach goes to where physics left it
+    for (const r of repicks) {
+      const O = r.O, at: [number, number, number] = [evalKeys(O.tracks.x, r.t, 0), evalKeys(O.tracks.y, r.t, p.groundY), O.tracks.z?.length ? evalKeys(O.tracks.z, r.t, O.z) : O.z];
+      pickGesture(r.L, p, r.hand, at, r.t, r.heavy);
     }
     // objects riding on objects (10D): "Flames = effect (fire) | on: Fireball | mode: trail" (or lock), a model or a
     // picture "on:" something follows its position and turn; an offset with "at: (x, y, z)" in metres

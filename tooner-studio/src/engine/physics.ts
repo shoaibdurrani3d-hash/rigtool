@@ -23,7 +23,8 @@ export interface Body {
   path?: (t: number) => V3;   // kinematic: where it is at t
   t0?: number; t1?: number;   // dynamic: when it joins the world (a thrown ball) and leaves it
   sleep?: boolean;         // dynamic: stays put until something touches it
-  group?: string;          // bodies in the same group do not collide (a thrower and the ball at release)
+  group?: string;          // bodies in the same group do not collide (pieces of one broken thing)
+  ignore?: { id: string; until: number };   // does not meet this body until then (the hand that just let it go)
 }
 export interface Contact { t: number; a: string; b: string; at: V3; speed: number; impulse: number; normal: V3 }
 export interface Track { t: number; pos: V3; rot: number; vel: V3 }
@@ -110,6 +111,7 @@ export function simulate(w: World): SimResult {
       // static and moving (kinematic) colliders
       for (const o of others) {
         if (o.group && o.group === B.group) continue;
+        if (B.ignore && B.ignore.id === o.id && t < B.ignore.until) continue;
         const op = o.kind === "kinematic" ? kinPos(o, t) : o.pos;
         const bx = aabb(o.shape, op);
         if (d.p[0] + r < bx.min[0] || d.p[0] - r > bx.max[0] || d.p[1] + r < bx.min[1] || d.p[1] - r > bx.max[1] || d.p[2] + r < bx.min[2] || d.p[2] - r > bx.max[2]) continue;

@@ -730,7 +730,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   }
   items.sort((a, b) => b.depth - a.depth);
   for (const b of backs) b(ctx);
-  // 2D in a 3D world: after a character or object (or a group of them at about the same depth), the parts of each 3D
+  // 2D in a 3D world: after each character or object, the parts of each 3D
   // set nearer the camera than it are drawn again over it, so a car or a tree in front covers it
   const envs = items.filter((q) => q.env);
   const occlude = (i: number, c: CanvasRenderingContext2D) => {
@@ -738,7 +738,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     const it = items[i];
     if (it.env || it.depth >= 1e8 || it.depth <= 0) return;
     const nx = items[i + 1];
-    if (nx && !nx.env && nx.depth > 0 && nx.depth < 1e8 && Math.abs(nx.depth - it.depth) < it.depth * 0.03) return;   // same depth: one pass for the group
+    if (nx && !nx.env && nx.depth > 0 && nx.depth < 1e8 && Math.abs(nx.depth - it.depth) < 1 && nx.host === it.host) return;   // exactly the same depth (parts of one thing): one pass
     for (const e of envs) e.env!(c, it.depth);
   };
   const rig = !opts.noLights && canLight() ? lightRigAt(project, t) : null;

@@ -11,7 +11,7 @@ import { simulate, simplify, type Body, type Contact, type V3 } from "../engine/
 import type { Fact } from "./rules";
 import type { StoryDoc } from "./script";
 
-export interface Release { O: PropLayer; name: string; t: number; from: V3; vel: V3; group?: string; held?: "center" | "base"; spin?: number }
+export interface Release { O: PropLayer; name: string; t: number; from: V3; vel: V3; thrower?: string; until?: number; held?: "center" | "base"; spin?: number }   // until: picked up again then
 export interface ObjOp { who: string; what: string; t: number; t1?: number }
 export interface EnvColl { name: string; boxes: { min: V3; max: V3 }[]; ground: number; units: number }   // a set's mesh boxes in its own units
 export interface PhysCtx {
@@ -84,12 +84,17 @@ export function runPhysics(c: PhysCtx): PhysOut {
     if (dyn) dynamics.set(L.id, { L, base, hy: shape.type === "box" ? h[1] : shape.r });
   }
   // let go of: thrown at something, dropped — a real flight from the hand
+  const flights = new Map<string, number>();
   for (const r of c.releases) {
     const d = objDef(r.name), sc = evalKeys(r.O.tracks.scale, r.t, 1);
     const R = r.O.model ? r.O.model.size / 2 : Math.max(r.O.w, r.O.h) * sc / 2;
-    bodies.push({ id: r.O.id, name: r.O.name, kind: "dynamic", shape: { type: "sphere", r: Math.max(4, R * 0.9) }, mass: num(d?.opts.mass) ?? 0.5, bounce: num(d?.opts.bounce) ?? 0.45, friction: num(d?.opts.friction) ?? 0.4, drag: 0.05, pos: r.from, vel: r.vel, t0: r.t, group: r.group, spin: r.spin ?? 540 });
-    names[r.O.id] = r.O.name;
-    dynamics.set(r.O.id, { L: r.O, base: !!r.O.model, hy: R * 0.9 });
+    // each flight is its own body (an object can be thrown, picked up and thrown again); the hand that let it go
+    // is out of its way for a moment, then it can be hit by it like anyone else
+    const k = flights.get(r.O.id) || 0; flights.set(r.O.id, k + 1);
+    const id = k ? `${r.O.id}~${k}` : r.O.id;
+    bodies.push({ id, name: r.O.name, kind: "dynamic", shape: { type: "sphere", r: Math.max(4, R * 0.9) }, mass: num(d?.opts.mass) ?? 0.5, bounce: num(d?.opts.bounce) ?? 0.45, friction: num(d?.opts.friction) ?? 0.4, drag: 0.05, pos: r.from, vel: r.vel, t0: r.t, t1: r.until, ...(r.thrower ? { ignore: { id: r.thrower, until: r.t + 0.3 } } : {}), spin: r.spin ?? 540 });
+    names[id] = r.O.name;
+    dynamics.set(id, { L: r.O, base: !!r.O.model, hy: R * 0.9 });
   }
   // object events: drive / move (follows a path), push / kick (a kick of speed), fall (wakes up)
   for (const op of c.ops) {
@@ -162,22 +167,25 @@ export function runPhysics(c: PhysCtx): PhysOut {
     const moved = tr.some((q) => Math.hypot(q.pos[0] - tr[0].pos[0], q.pos[1] - tr[0].pos[1], q.pos[2] - tr[0].pos[2]) > 1);
     if (!moved && B.sleep) continue;
     const yOff = D.base ? D.hy : 0;
-    const keep = (list: Key<number>[] | undefined) => (list || []).filter((k) => k.t < t0 - 1e-4);
+    const t1 = B.t1 ?? Infinity;
+    const keep = (list: Key<number>[] | undefined) => (list || []).filter((k) => k.t < t0 - 1e-4 || k.t > t1 + 1e-4);
     L.tracks.x = keep(L.tracks.x); L.tracks.y = keep(L.tracks.y); L.tracks.z = keep(L.tracks.z); L.tracks.rot = keep(L.tracks.rot);
     const r0 = evalKeys(L.tracks.rot, t0, 0);
     for (const q of tr) {
-      if (q.t < t0 - 1e-4) continue;
+      if (q.t < t0 - 1e-4 || q.t > t1 + 1e-4) continue;
       L.tracks.x.push({ t: q.t, v: q.pos[0], ease: "linear" }); L.tracks.y.push({ t: q.t, v: q.pos[1] + yOff, ease: "linear" }); L.tracks.z.push({ t: q.t, v: q.pos[2], ease: "linear" });
       L.tracks.rot.push({ t: q.t, v: Math.round((r0 + (L.model ? 0 : q.rot)) * 10) / 10, ease: "linear" });
       if (L.model) L.tracks.rx = [...(L.tracks.rx || []).filter((k) => k.t < q.t - 1e-4), { t: q.t, v: q.rot, ease: "linear" }];
     }
+    for (const k of ["x", "y", "z", "rot", "rx"] as const) if (L.tracks[k]) L.tracks[k] = L.tracks[k]!.sort((a, b) => a.t - b.t);
     L.trackAnim = { ...(L.trackAnim || {}), x: true, y: true, z: true, rot: true };
   }
   // breakable objects: hit hard enough, they shatter into pieces that fly with physics (2D pictures into shards of
   // the picture, 3D models into chunks), with dust and debris
   const breaks: { L: PropLayer; t: number; at: V3; vel: V3 }[] = [];
   for (const q of res.contacts) {
-    for (const id of [q.a, q.b]) {
+    for (const id0 of [q.a, q.b]) {
+      const id = id0.split("~")[0];
       const L = p.layers.find((l): l is PropLayer => l.id === id && l.kind === "prop");
       if (!L || breaks.some((b) => b.L.id === id)) continue;
       const d = objDef(L.name), br = d?.opts.breakable ?? d?.opts.breaks;
