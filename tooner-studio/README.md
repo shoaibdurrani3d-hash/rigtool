@@ -2,6 +2,23 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 9.6: held objects, smooth cuts, free view, cleaner keying, light per part
+
+- **Held in both hands**: objects attach to **Both hands (held)** and sit between the hands, as wide as the grip;
+  order **Held: in front of the body, behind the arms** draws them inside the character, so the hands are over
+  them. New library poses: *Holding in Front* and *Holding Up in Front* (both hands). Story props held with
+  `{Name: hold wallet}` use this and appear once the hands reach them.
+- **No jump between shots**: a camera path can **Blend in** (seconds) from wherever the camera was. Story shots
+  that glide in (`in: punch` / `move`) do it on their own.
+- **Free view (C)**: orbit / pan / dolly an editor-only view to look round the scene. The shot camera, its keys,
+  paths and shots are not touched. An orange mark shows the shot camera and its target; **Camera to this view**
+  puts the camera there. C again goes back to the camera.
+- **Keying**: the background colour is measured from the image (generators rarely give pure #FF00FF); the rim
+  next to the cut is choked and the magenta cast is taken out, so no pink outline is left.
+- **Lighting per part**: on rigs (each part) and characters (head, body, arms, legs): **casts** (throws a ground
+  shadow) and **lit** (takes light and shading). Parts drawn over an unlit part still cover it.
+- Panels that fail to draw show the error and a Retry button instead of going blank.
+
 ## Phase 9.5: path camera, idle life, face wobble
 
 **Camera**

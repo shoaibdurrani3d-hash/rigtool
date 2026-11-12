@@ -130,6 +130,29 @@ P = await proj();
 const fk = P.layers.find((l) => l.kind === "facekit");
 ok(fk.wobble?.on && fk.wobble.style === "elastic", "wobble on, style elastic");
 
+// ---- 9.6: free view (C) leaves the shot camera alone
+await st(() => window.__tooner.getState().select(null)); await page.waitForTimeout(200);
+const camBefore = JSON.stringify((await proj()).camera);
+await page.mouse.move((await vp()).x + 400, (await vp()).y + 300);
+await page.keyboard.press("c"); await page.waitForTimeout(200);
+ok(await page.locator(".vp-free").count() === 1, "C opens free view (with Camera to this view / Back to camera)");
+const vb = await vp();
+await page.mouse.move(vb.x + 400, vb.y + 300); await page.mouse.down(); await page.mouse.move(vb.x + 600, vb.y + 360, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(250);
+const vc = await st(() => window.__tooner.getState().viewCam);
+ok(vc && Math.abs(vc.yaw) > 20, "dragging orbits the free view (yaw " + (vc ? vc.yaw.toFixed(0) : "?") + "°)");
+ok(JSON.stringify((await proj()).camera) === camBefore, "the shot camera is unchanged");
+await shot("04-free-view");
+await page.keyboard.press("c"); await page.waitForTimeout(200);
+ok(await st(() => window.__tooner.getState().viewCam) === null && await page.locator(".vp-free").count() === 0, "C again goes back to the shot camera");
+
+// ---- 9.6: lighting per part on a character, held objects
+await st((id) => window.__tooner.getState().select(id), man); await page.waitForTimeout(300);
+ok(await page.locator(".inspector h5", { hasText: "Lighting per part" }).count() === 1, "characters have lighting per part");
+await page.locator(".light-parts .light-row").filter({ hasText: "Right arm" }).locator("label", { hasText: "casts" }).locator("input").uncheck(); await page.waitForTimeout(200);
+await page.locator(".light-parts .light-row").filter({ hasText: "Head" }).locator("label", { hasText: "lit" }).locator("input").uncheck(); await page.waitForTimeout(200);
+P = await proj();
+const mc = P.layers.find((l) => l.id === man);
+ok(mc.noCast?.includes("armR") && mc.noLight?.includes("head"), "right arm out of the shadow, head kept unlit");
 ok(errors.length === 0, "no errors (" + errors.slice(0, 3).join(" | ") + ")");
 await app.close();
 console.log(`\n${checks - fails}/${checks} checks passed`);

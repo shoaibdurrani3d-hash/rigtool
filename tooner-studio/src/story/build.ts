@@ -316,7 +316,9 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           const S = newShapeLayer("Camera path " + (i + 1), 0, 0, E[2], [path]);
           S.guide = true;
           p.layers.push(S);
-          (p.camera.paths = p.camera.paths || []).push({ layer: S.id, mode: "target", follow: close ? host.id : null, bank: 0, t0, t1 });
+          // a shot that glides in (in: punch / move) eases from the last camera instead of jumping to the new path's start
+          const glideIn = i > 0 && sh.trans.kind === "move" ? Math.max(0.5, sh.trans.dur * 1.6) : 0;
+          (p.camera.paths = p.camera.paths || []).push({ layer: S.id, mode: "target", follow: close ? host.id : null, bank: 0, t0, t1, ...(glideIn ? { blendIn: glideIn } : {}) });
           // it arrives at 80% of the shot and holds (the zoom finishes the move); keep it moving to the end
           const A = (p.camera.keys.along = p.camera.keys.along || []);
           A.push({ t: t0, v: 0, ease: "smooth" }, { t: t0 + span * (sh.zoom ? 0.75 : 1) - 1e-3, v: 1, ease: "hold" });
@@ -361,13 +363,16 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       const C = p.layers.find((l) => l.id === id) as CharacterLayer | RigLayer, T = charTypeOf(C);
       const tr = newPropTracks(0, 0);
       tr.ox = [{ t: 0, v: 0 }]; tr.oy = [{ t: 0, v: 0 }];
-      tr.scale = [{ t: 0, v: Math.round(((T.headR * 2.4) / cw) * 1000) / 1000 }];
-      tr.opacity = [{ t: 0, v: 0, ease: "hold" }, { t: q.t, v: 1, ease: "hold" }];
+      tr.scale = [{ t: 0, v: 1 }];          // sized by the grip (hand to hand)
+      void T;
+      // shown once the hands have come to it (the pose change takes a moment), not mid-swing
+      const appear = q.t + 0.35;
+      tr.opacity = [{ t: 0, v: 0, ease: "hold" }, { t: appear - 0.08, v: 0, ease: "smooth" }, { t: appear, v: 1, ease: "hold" }];
       const drops = propCues.filter((c) => c.kind === "drop" && c.what.toLowerCase() === q.what.toLowerCase() && c.t > q.t).sort((a, b) => a.t - b.t);
       if (drops[0]) tr.opacity.push({ t: drops[0].t, v: 0, ease: "hold" });
       const play = propCues.find((c) => c.kind === "play" && c.who === q.what.toLowerCase());
       const P: PropLayer = { id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: q.what, visible: true, items: [{ kind: "image", src: img.src, w: img.w, h: img.h, m: [1, 0, 0, 1, 0, 0] }], w: cw, h: ch, z: 0, tracks: tr,
-        attach: { layer: id, joint: "chest", at: 0.55, order: "front", scaleWith: true }, billboard: true,     // held in front of the chest (both hands)
+        attach: { layer: id, joint: "hands", at: 0.5, order: "between", scaleWith: true }, billboard: true,     // held in both hands: in front of the body, the hands over it
         ...(G ? { sheet: { cols: G.cols, rows: G.rows, frames: G.cols * G.rows, fps: 12, loop: false, hold: true }, start: play ? play.t : 1e6 } : {}) };
       p.layers.push(P);
     }

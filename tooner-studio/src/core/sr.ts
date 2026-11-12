@@ -59,3 +59,14 @@ interface SRApi {
   HAND_STYLES: string[]; HAND_POSES: string[]; FOOT_STYLES: string[]; BODY_STYLES: string[];
 }
 export const SR = SRjs as unknown as SRApi;
+
+// Tooner additions to the pose library
+{
+  const extra: Pose[] = [
+    // both hands out in front at belly height, a body's width apart: holding a wallet, a box, a sign low
+    { id: "holdfront", n: "Holding in Front (both hands)", v: "f", a: [75, -113, -75, 113], l: [9, 0, -9, 0], m: 40, g: "hold carry wallet box both hands" },
+    { id: "holdfrontup", n: "Holding Up in Front (both hands)", v: "f", a: [80, -140, -80, 140], l: [9, 0, -9, 0], m: 50, g: "hold show present both hands" },
+  ];
+  const cat = SR.POSE_CATS.find((c) => /hold|prop|object|everyday/i.test(c.name)) || SR.POSE_CATS[0];
+  for (const p of extra) if (!SR.POSES[p.id!]) { p.cat = cat.name; cat.poses.push(p); SR.POSES[p.id!] = p; }
+}

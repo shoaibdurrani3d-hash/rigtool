@@ -42,7 +42,7 @@ export const ATTACH: Record<string, { label: string; char: [string, string]; rig
 // every bone an object can follow on a host (custom skeletons list their own bones)
 export function attachBones(h: Layer): { key: string; label: string }[] {
   if (h.kind === "rig" && h.skeleton?.bones.length) return [...h.skeleton.bones.map((b) => ({ key: "bone:" + b.id, label: b.name })), ...FACE_JOINTS];
-  if (h.kind === "character" || h.kind === "rig") return [...Object.entries(ATTACH).map(([key, a]) => ({ key, label: a.label })), ...FACE_JOINTS];
+  if (h.kind === "character" || h.kind === "rig") return [{ key: "hands", label: "Both hands (held)" }, ...Object.entries(ATTACH).map(([key, a]) => ({ key, label: a.label })), ...FACE_JOINTS];
   return [];
 }
 export function newPropTracks(x: number, y: number): PropLayer["tracks"] {
@@ -62,7 +62,7 @@ const rodrigues = (v: V3, k: V3, c: number, s: number): V3 => add(add(mul(v, c),
 const D2R = Math.PI / 180;
 
 // a frame: origin + three axes (world units), plus how to put it on screen
-export interface Frame3 { o: V3; X: V3; Y: V3; Z: V3; unit: number; screen?: boolean; hostDepth?: number; refDepth?: number }
+export interface Frame3 { o: V3; X: V3; Y: V3; Z: V3; unit: number; screen?: boolean; hostDepth?: number; refDepth?: number; grip?: number }   // grip: hand to hand (the "hands" joint)
 
 // the bone frame at time t
 export function boneFrame(p: Project, host: Animated, joint: string, at: number, t: number, cam: Projector): Frame3 | null {
@@ -87,6 +87,20 @@ export function boneFrame(p: Project, host: Animated, joint: string, at: number,
     if (!fp) return boneFrame(p, host, "head", 1, t, cam);          // no face on it: the head
     const c = Math.cos(fp.rot), s = Math.sin(fp.rot);
     return { o: [fp.x, fp.y, 0], X: [c, s, 0], Y: [-s, c, 0], Z: [0, 0, -1], unit: fp.s, screen: true, hostDepth: fp.depth - 1, refDepth: fp.depth };
+  }
+  if (joint === "hands") {
+    // held in both hands: between them, level with them, as wide as the grip
+    let J: Record<string, V3>;
+    if (host.kind === "character") J = skeletonAt(host, p, t).j;
+    else if (host.kind === "rig") J = rigSkeleton(host, poseAt(host, t), placementOf(host, p, t), host.depth !== "3d", (k) => trackAt(host, k, t), host.tracks).j;
+    else return null;
+    const a = J.handR || J.wristR, b = J.handL || J.wristL;
+    if (!a || !b) return null;
+    const o = add(a, sub(b, a), 0.5);
+    let X: V3 = len(sub(b, a)) > 1e-6 ? norm(sub(b, a)) : [1, 0, 0];
+    if (X[0] < 0) X = mul(X, -1);                               // never mirrored
+    const Y0: V3 = [0, 1, 0], Y = norm(sub(Y0, mul(X, dot(Y0, X)))), Z = cross(X, Y);
+    return { o, X, Y, Z, unit, hostDepth: hc ? hc.depth : 0, refDepth: hc ? hc.depth : undefined, grip: len(sub(b, a)) };
   }
   const A = ATTACH[joint];
   if (!A) return null;
@@ -138,6 +152,7 @@ export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, a
       const u = att.scaleWith || F.screen ? F.unit : 1;          // flat skeletons work in art pixels
       off = [(ox + (c.ox || 0)) * u, (oy + (c.oy || 0)) * u, (tv(l, "oz", t, 0) + (c.oz || 0)) * u];
       if (att.scaleWith || F.screen) size *= F.unit;
+      if (F.grip !== undefined) size = sc * Math.max(F.grip * 1.12, (F.unit || 1) * 60) / Math.max(1, l.w);      // as wide as the hands hold it
       if (l.billboard) F = { ...F, X: F.screen ? [1, 0, 0] : cam.right as V3, Y: F.screen ? [0, 1, 0] : cam.down as V3, Z: F.screen ? [0, 0, -1] : mul(cam.forward as V3, -1) };
     }
   }
@@ -176,7 +191,7 @@ export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, a
   let depth = o.depth;
   if (att && F.hostDepth !== undefined) {
     const order = att.order || "auto";
-    const behind = order === "back" || (order === "auto" && F.refDepth !== undefined && o.depth > F.refDepth + 4);
+    const behind = order === "back" || (order === "auto" && F.refDepth !== undefined && o.depth > F.refDepth + 4);   // ("between" is drawn inside the character, see render)
     depth = F.hostDepth + (behind ? 0.5 : -0.5);
   }
   return { o, ax, ay, depth, x: o.x, y: o.y, rot: Math.atan2(ax[1], ax[0]), s: Math.hypot(ax[0], ax[1]) };

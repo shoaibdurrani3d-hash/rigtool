@@ -12,4 +12,4 @@ SHOT wide on Rusty | dolly-in | amount: 0.6 | path: bottom-right 1.2 | dof: 4
 Rusty (calm) [akimbo]
 NARRATOR: He built the {Rusty: talkgesture} first coaster to go {Rusty: excited} {Rusty: woo} upside down,
 SHOT medium on Rusty | in: punch 0.35 | path: left 0.3 | zoom: 1.1 | dof: 2.8
-NARRATOR: {Rusty: holddoc} {Rusty: hold wallet} and {wallet: play} it cost him {Rusty: flat} everything.
+NARRATOR: {Rusty: holdfront} {Rusty: hold wallet} and {wallet: play} it cost him {Rusty: flat} everything.

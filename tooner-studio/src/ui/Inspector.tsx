@@ -21,6 +21,7 @@ const FacePanel = lazy(() => import("./FacePanel"));
 const FaceRigPanel = lazy(() => import("./FaceRigPanel"));
 import FxPanel from "./FxPanel";
 import LifeBox from "./LifeBox";
+import { PanelGuard } from "./PanelGuard";
 const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { lazy, Suspense, useState } from "react";
@@ -37,6 +38,16 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
       <h4>{L.name} <small>{SR.CHAR_TYPES[L.charType]?.label}</small></h4>
       <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
       <LifeBox L={L} />
+      <h5>Lighting per part</h5>
+      <div className="light-parts">
+        {(["head", "body", "armR", "armL", "legR", "legL"] as const).map((nm) => (
+          <div key={nm} className="light-row">
+            <span className="nm">{{ head: "Head", body: "Body", armR: "Right arm", armL: "Left arm", legR: "Right leg", legL: "Left leg" }[nm]}</span>
+            <label><input type="checkbox" checked={!L.noCast?.includes(nm)} onChange={(e) => upd((l) => { l.noCast = e.target.checked ? (l.noCast || []).filter((q) => q !== nm) : [...(l.noCast || []), nm]; })} />casts</label>
+            <label><input type="checkbox" checked={!L.noLight?.includes(nm)} onChange={(e) => upd((l) => { l.noLight = e.target.checked ? (l.noLight || []).filter((q) => q !== nm) : [...(l.noLight || []), nm]; })} />lit</label>
+          </div>
+        ))}
+      </div>
       <h5>Placement & 3D facing</h5>
       <Num label="X" value={evalKeys(L.x, t, 960)} min={-1000} max={3000} onChange={(v) => s.keyCharacter(L.id, "x", v)} anim={placeAnim(L, "x")} />
       <Num label="Depth (Z)" value={evalKeys(L.z, t, 0)} min={-1500} max={3000} onChange={(v) => s.keyCharacter(L.id, "z", v)} anim={placeAnim(L, "z")} />
@@ -303,7 +314,7 @@ function PropPanel({ L }: { L: PropLayer }) {
           <Num label="Along bone" value={A.at ?? 1} min={0} max={1} step={0.01} onChange={(v) => setOpt({ at: v })} />
           <div className="prop"><span className="lbl">Draw order</span>
             <select value={A.order || "auto"} onChange={(e) => setOpt({ order: e.target.value as PropAttach["order"] })}>
-              <option value="auto">Auto (behind the body when the bone is)</option><option value="front">Always in front</option><option value="back">Always behind</option>
+              <option value="auto">Auto (behind the body when the bone is)</option><option value="front">Always in front</option><option value="back">Always behind</option><option value="between">Held: in front of the body, behind the arms</option>
             </select>
           </div>
           <Check label="Scale with the character" value={!!A.scaleWith} onChange={(v) => setOpt({ scaleWith: v })} />
@@ -406,6 +417,7 @@ function CameraPathBox({ L }: { L: ShapeLayer }) {
           <option value="">Target point (Target X / Y / Z)</option>{chars.map((c) => <option key={c.id} value={c.id}>{c.name}'s head</option>)}</select></div>}
         <Num label="Used from (s)" value={P.t0 ?? 0} min={0} max={s.project.duration} step={0.05} onChange={(v) => setP((c) => { c.t0 = v; })} />
         <Num label="Used until (s)" value={P.t1 ?? s.project.duration} min={0} max={s.project.duration} step={0.05} onChange={(v) => setP((c) => { c.t1 = v; })} />
+        <Num label="Blend in (s)" value={P.blendIn || 0} min={0} max={3} step={0.05} onChange={(v) => setP((c) => { c.blendIn = v; })} />
         <Num label="Bank (lean in turns)" value={P.bank || 0} min={-3} max={3} step={0.1} onChange={(v) => setP((c) => { c.bank = v; })} />
         <div className="presets">
           <button onClick={() => s.commit((q) => { const sl = q.layers.find((l) => l.id === L.id) as ShapeLayer; if (sl) sl.guide = !sl.guide; })}>{L.guide ? "Show in render" : "Hide in render"}</button>
@@ -497,6 +509,7 @@ export default function Inspector() {
   const layer = ps.project.layers.find((l) => l.id === ps.selection);
   return (
     <div className="inspector panel">
+      <PanelGuard resetKey={(layer?.id || "none") + ":" + ps.kitTab + ":" + (ps.selectedClip || "")}>
       <KeyPanel />
       {layer && layer.kind === "character" && <CharacterPanel L={layer} />}
       {layer && layer.kind === "rig" && <RigPanel L={layer} />}
@@ -511,6 +524,7 @@ export default function Inspector() {
       {layer && layer.kind === "caption" && <CaptionPanel L={layer} />}
       {!layer && ps.selectedClip?.startsWith("shot:") && <ShotPanel id={ps.selectedClip.slice(5)} />}
       {!layer && !ps.selectedClip?.startsWith("shot:") && <ProjectPanel />}
+      </PanelGuard>
     </div>
   );
 }

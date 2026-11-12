@@ -105,6 +105,17 @@ export default function RigPanel({ L }: { L: RigLayer }) {
         ))}
       </div>
 
+      <h5>Lighting per part</h5>
+      <div className="light-parts">
+        {L.parts.map((p, i) => (
+          <div key={p.id} className="light-row">
+            <span className="nm" title={p.name}>{p.name}</span>
+            <label title="This part throws a shadow on the ground"><input type="checkbox" checked={!p.noCast} onChange={(e) => upd((l) => { l.parts[i].noCast = !e.target.checked; })} />casts</label>
+            <label title="Light and shading fall on this part (off = drawn as it is)"><input type="checkbox" checked={!p.noLight} onChange={(e) => upd((l) => { l.parts[i].noLight = !e.target.checked; })} />lit</label>
+          </div>
+        ))}
+      </div>
+
       <h5>Hands & feet</h5>
       <ShapeSetPicker kind="hand" value={L.handSet} onChange={(v) => upd((l) => { l.handSet = v; })} />
       {L.handSet && (["R", "L"] as const).map((sd, k) => (

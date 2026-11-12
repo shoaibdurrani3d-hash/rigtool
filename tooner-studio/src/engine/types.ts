@@ -51,6 +51,7 @@ export interface IdleLife { on: boolean; breath: number; sway: number; legs: num
 export interface CharacterLayer {
   id: string; kind: "character"; name: string; visible: boolean;
   life?: IdleLife;
+  noCast?: string[]; noLight?: string[];   // lighting: body parts (armR armL legR legL body head) left out of the shadow / kept unlit
   charType: string;
   look: CharacterLook;
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];   // world placement (yaw 0 = facing right)
@@ -97,6 +98,7 @@ export interface RigPart {
   shapeKeys?: { id: string; name: string; items: PartItem[] }[];   // morph targets (weights: tracks "shape.<part>.<key>")
   bone: string;                 // see BONES in rig/bones.ts
   mode: "rigid" | "bend";
+  noCast?: boolean; noLight?: boolean;   // lighting: leave this part out of the cast shadow / keep it unlit
   items: PartItem[];            // art space
 }
 // one drawing of the character from one direction (0 front, 45 ¾, 90 side facing
@@ -175,7 +177,7 @@ export interface Asset { id: string; name: string; kind: "object" | "sheet" | "f
 // the hold-still compensation stored when it was attached / switched
 export interface PropAttach {
   layer: string; joint: string; at?: number;
-  order?: "auto" | "front" | "back";
+  order?: "auto" | "front" | "back" | "between";   // between: in front of the body, behind the arms (held in the hands)
   scaleWith?: boolean;
   comp?: { ox?: number; oy?: number; oz?: number; rx?: number; ry?: number; rz?: number };
 }
@@ -312,7 +314,7 @@ export interface CameraState {
 // the camera follows a path drawn with the pen tool. target: it keeps looking at the target point (tx / ty / tz,
 // or a character it follows); free: it looks straight ahead (yaw / pitch add a turn), so the path is where the
 // frame centre travels. dist = how far in front of the path's plane the camera flies.
-export interface CameraPath { layer: string; mode: "target" | "free"; follow?: string | null; bank?: number; t0?: number; t1?: number }   // t0..t1: when it is used (none = always)
+export interface CameraPath { layer: string; mode: "target" | "free"; follow?: string | null; bank?: number; t0?: number; t1?: number; blendIn?: number }   // blendIn: seconds to ease from where the camera was (no jump); t0..t1: when it is used (none = always)
 export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number; paths?: CameraPath[] }
 
 export interface Project {

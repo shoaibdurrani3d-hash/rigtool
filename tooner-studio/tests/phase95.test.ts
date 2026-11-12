@@ -117,3 +117,42 @@ describe("story script 9.5", () => {
     expect(d.motion).toContain("wobble");
   });
 });
+
+describe("9.6", () => {
+  it("a path blends in from the camera before it (no jump at the cut)", () => {
+    const p = newProject(1080, 1920);
+    camScene.paths.set("A", { flat: flatten(line(540, 900, 540, 900.5)), z: 0 });
+    camScene.paths.set("B", { flat: flatten(line(100, 900, 540, 900)), z: 0 });
+    p.camera.base.tx = 540; p.camera.base.ty = 900;
+    p.camera.paths = [{ layer: "A", mode: "target", t0: 0, t1: 2 }, { layer: "B", mode: "target", t0: 2, t1: 4, blendIn: 0.5 }];
+    p.camera.keys.along = [{ t: 0, v: 0, ease: "linear" }, { t: 1.99, v: 1, ease: "hold" }, { t: 2, v: 0, ease: "linear" }, { t: 4, v: 1, ease: "linear" }];
+    const before = cameraStateAt(p.camera, 1.999), at = cameraStateAt(p.camera, 2.0001), later = cameraStateAt(p.camera, 2.6);
+    expect(Math.abs(at.yaw - before.yaw)).toBeLessThan(0.5);           // continuous at the boundary
+    const noBlend = { ...p.camera, paths: [p.camera.paths[0], { ...p.camera.paths[1], blendIn: 0 }] };
+    expect(Math.abs(cameraStateAt(noBlend, 2.0001).yaw - before.yaw)).toBeGreaterThan(5);   // without it: a jump
+    expect(later.yaw).toBeCloseTo(cameraStateAt(noBlend, 2.6).yaw, 5);  // after the blend: the path's own view
+  });
+});
+
+import { keyPixels } from "../src/story/key";
+describe("keying", () => {
+  it("cuts the generator's magenta (not pure #FF00FF) and leaves no pink rim", () => {
+    const w = 40, h = 40, px = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, inside = x >= 10 && x < 30 && y >= 10 && y < 30, rim = !inside && x >= 9 && x < 31 && y >= 9 && y < 31;
+      const c = inside ? [150, 90, 40] : rim ? [200, 70, 150] : [238, 47, 239];      // brown art, a pinkish anti-aliased rim, magenta key
+      px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255;
+    }
+    expect(keyPixels(px, w, h)).toBe(true);
+    const A = (x: number, y: number) => px[(y * w + x) * 4 + 3], G = (x: number, y: number) => px[(y * w + x) * 4 + 1], R = (x: number, y: number) => px[(y * w + x) * 4];
+    expect(A(2, 2)).toBe(0);                      // key gone
+    expect(A(20, 20)).toBe(255);                  // art kept
+    expect(R(20, 20)).toBe(150);                  // and untouched inside
+    expect(A(9, 20)).toBeLessThan(60);            // the pink rim is choked away
+    const keep = A(10, 20) > 0 ? R(10, 20) - G(10, 20) : 0; expect(keep).toBeLessThan(80);   // edge pixel: no magenta cast
+  });
+  it("leaves images without a magenta background alone", () => {
+    const px = new Uint8ClampedArray(16 * 16 * 4).fill(120);
+    expect(keyPixels(px, 16, 16)).toBe(false);
+  });
+});

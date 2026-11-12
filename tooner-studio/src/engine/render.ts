@@ -154,7 +154,8 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     const at = list.map((st) => { const q = itemAt(st, t); return sz !== 1 ? { ...q, width: q.width * sz } : q; });
     return a > 0 ? at.map((st) => ({ ...st, widths: bulgeWidths(st.widths, 0.24, 0.12, a) })) : at;
   };
-  const arm = (s: "R" | "L") => () => {
+  const tag = (nm: string, f: () => void) => Object.assign(f, { nm });
+  const arm = (s: "R" | "L") => tag("arm" + s, () => {
     // flex: one-sided bicep on the inside of the bend (keyable, or automatic from the elbow)
     const C = J.chest, E = J["elbow" + s], Hd = J["hand" + s];
     const flex = Math.min(1.5, trackAt(layer, "flex.arm" + s, t) + (layer.autoFlex ? autoFlexAmount(bendAngle(C, E, Hd)) : 0));
@@ -166,11 +167,11 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
     drawPart(ctx, [limbVPath([C, E, Hd], look.hose)], strokes, unitScale);
     const fixed = look.handPose ? look.handPose[s === "R" ? 0 : 1] : -1;
     drawHand(ctx, look, J["elbow" + s], J["hand" + s], handUnit, fixed >= 0 ? fixed : s === "R" ? hg[0] : hg[1], s === "L", lw, handSet, getImage);
-  };
-  const leg = (s: "R" | "L") => () => {
+  });
+  const leg = (s: "R" | "L") => tag("leg" + s, () => {
     drawPart(ctx, [limbVPath([J.hip, J["knee" + s], J["ankle" + s]], look.hose, footOn || (look.footStyle || 0) === 6 ? null : J["toe" + s])], withBulge(parts.legs, "leg" + s), unitScale);
     if (footOn) drawFoot(ctx, look, J["ankle" + s], J["toe" + s], footUnit, lw, footSet, getImage);
-  };
+  });
   const body = () => {
     drawPart(ctx, [{ closed: false, nodes: [J.hip, J.chest, J.neckTop].map((q) => ({ x: q.x, y: q.y, ix: 0, iy: 0, ox: 0, oy: 0 })) }], parts.body, unitScale);
     const tp = torsoPath(J.hip, J.chest, look.bodyStyle || 0);
@@ -213,7 +214,7 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   };
   const backArms = (["L", "R"] as const).filter((q) => !armFront(q)).map(arm), frontArms = (["L", "R"] as const).filter(armFront).sort((a, b) => J["hand" + b].depth - J["hand" + a].depth).map(arm);
   const order = nearR ? [...backArms, leg("L"), body, head, leg("R"), ...frontArms] : [...backArms, leg("R"), body, head, leg("L"), ...frontArms];
-  for (const f of order) f();
+  for (const f of order) withMode(ctx, (f as { nm?: string }).nm || (f === body ? "body" : "head"), f);
   const ground = cam.project([sk.j.hip[0], project.groundY, sk.j.hip[2]]);
   if (opts.guides && opts.selection === layer.id && ground) {
     ctx.strokeStyle = "#ff4d6a"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
@@ -337,7 +338,7 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
   return { parts, J };
 }
 
-function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[], onHead?: () => void) {
+function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[], onHead?: () => void, onMid?: () => void) {
   const rest = (!isPosed(l) && !l.skeleton?.bones.length) || opts.rigEdit === l.id;
   const pr = rigPosed(l, project, t, cam, rest);
   if (!pr) return;
@@ -351,9 +352,20 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
   const hg = handSet ? poseAt(l, t).hg || [0, 0] : [0, 0];
   let headDone = !onHead, seenHead = false;
   const lastHead = pr.parts.reduce((k, q, i) => (q.part.bone === "HEAD" ? i : k), -1);
+  // held objects ("between"): after the body, before the arms that come after it
+  const lastBody = pr.parts.reduce((k, q, i) => (/^(TORSO|HIPS|CHEST|SPINE)/.test(q.part.bone) ? i : k), -1);
+  let midAt = pr.parts.findIndex((q, i) => i > lastBody && /^(ARM|HAND|FOREARM)/.test(q.part.bone));
+  if (midAt < 0) midAt = pr.parts.length;
+  let midDone = !onMid;
+  const headName = pr.parts[lastHead]?.part.id || "head";      // a face on the head goes with the head part
   for (const [pi, pp] of pr.parts.entries()) {
-    if (!headDone && seenHead && pi > lastHead) { headDone = true; ctx.save(); onHead!(); ctx.restore(); }
+    if (!midDone && pi >= midAt) { midDone = true; ctx.save(); withMode(ctx, "held", onMid!); ctx.restore(); }
+    if (!headDone && seenHead && pi > lastHead) { headDone = true; ctx.save(); withMode(ctx, headName, onHead!); ctx.restore(); }
     if (pp.part.bone === "HEAD") seenHead = true;
+    const pm = PART_MODE ? PART_MODE(pp.part.id) : "draw";
+    if (pm === "skip") continue;
+    ctx.save(); if (pm === "erase") ctx.globalCompositeOperation = "destination-out";
+    try {
     const bone = pp.part.bone, sd = bone.slice(-1);
     if (handSet && /^HAND_[RL]$/.test(bone)) {
       const fixed = l.handPose ? l.handPose[sd === "R" ? 0 : 1] : -1;
@@ -420,8 +432,10 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
         if (hits) for (const [x, y] of [[0, 0], [it.w, 0], [0, it.h], [it.w, it.h]]) { const q = affApply(m, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
       }
     }
+    } finally { ctx.restore(); }
   }
-  if (!headDone) { ctx.save(); onHead!(); ctx.restore(); }
+  if (!headDone) { ctx.save(); withMode(ctx, headName, onHead!); ctx.restore(); }
+  if (!midDone) { ctx.save(); withMode(ctx, "held", onMid!); ctx.restore(); }
   const place = placementOf(l, project, t);
   const ground = cam.project([place.x, project.groundY, place.z]);
   if (opts.guides && opts.selection === l.id && ground && opts.rigEdit !== l.id) {
@@ -488,6 +502,16 @@ function transBuf(i: number, w: number, h: number) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else { const x = c.getContext("2d")!; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); }
   return c;
 }
+// per-part draw mode for the light passes: a part skipped (not casting a shadow) or erased (to find the
+// visible pixels of the parts that do not take light). null = draw everything.
+type PartMode = "draw" | "skip" | "erase";
+let PART_MODE: ((name: string) => PartMode) | null = null;
+function withMode(ctx: CanvasRenderingContext2D, name: string, f: () => void) {
+  const m = PART_MODE ? PART_MODE(name) : "draw";
+  if (m === "skip") return;
+  if (m === "draw") { f(); return; }
+  ctx.save(); ctx.globalCompositeOperation = "destination-out"; f(); ctx.restore();
+}
 // a character's head in world space (a camera can follow it)
 export function headWorld(h: Animated, project: Project, t: number): V3 | null {
   if (h.kind === "character") return skeletonAt(h, project, t).j.headC as V3;
@@ -531,10 +555,12 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   facePartsPass(project, t, cam);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
-  const items: { depth: number; draw: (c: CanvasRenderingContext2D) => void; host?: string; front?: boolean; face?: boolean; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
+  const items: { depth: number; draw: (c: CanvasRenderingContext2D) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
   const charH = (l: Animated) => { const P = charTypeOf(l); return ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1); };
   const hostDepth: Record<string, number> = {};
   const heads: Record<string, ((c: CanvasRenderingContext2D) => void)[]> = {};     // faces drawn with their character's head
+  const mids: Record<string, ((c: CanvasRenderingContext2D) => void)[]> = {};      // objects held between the body and the arms
+  const rigHost = new Set(project.layers.filter((q) => q.kind === "rig" && q.visible && !q.skeleton?.bones.length).map((q) => q.id));
   const backs: ((c: CanvasRenderingContext2D) => void)[] = [];
   const hits: CharHit[] = [];
   for (const l of project.layers) {
@@ -616,7 +642,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const hp = hostL && (hostL.kind === "character" || hostL.kind === "rig") ? placementOf(hostL, project, t) : null;
       const pA: LitAnchor = hp ? { foot: [hp.x, hp.y, hp.z], size: charH(hostL!) * 0.4, s: 1 } : { foot: [trackAt(l, "x", t), trackAt(l, "y", t) + ph / 2, trackAt(l, "z", t)], size: ph, s: 1 };
       const plain = !!l.fx || (l.blend && l.blend !== "normal");
-      items.push({ depth: f ? f.depth : 1e9, host: att?.layer, front: f ? undefined : true, lit: plain ? undefined : { A: pA, mode: "full" }, draw: (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
+      items.push({ depth: f ? f.depth : 1e9, host: att?.layer, mid: att?.order === "between", front: f ? undefined : true, lit: plain ? undefined : { A: pA, mode: "full" }, draw: (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
       continue;
     }
     if (l.kind === "image" && l.fit === "cover") {
@@ -636,18 +662,19 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
-      items.push({ depth: c ? c.depth : 1e9, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined) });
+      items.push({ depth: c ? c.depth : 1e9, who: l, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined, mids[l.id] ? () => { for (const f of mids[l.id]) f(ctx); } : undefined) });
     } else {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
-      items.push({ depth: c ? c.depth : 1e9, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawCharacter(ctx, l, project, t, cam, opts, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined) });
+      items.push({ depth: c ? c.depth : 1e9, who: l, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawCharacter(ctx, l, project, t, cam, opts, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined) });
     }
   }
   // a face on a character is part of its head: drawn in the character's own order (arms in front cover it)
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
     if (it.face && it.host && hostDepth[it.host] !== undefined) { (heads[it.host] = heads[it.host] || []).unshift(it.draw); items.splice(i, 1); }
+    else if (it.mid && it.host && rigHost.has(it.host)) { (mids[it.host] = mids[it.host] || []).unshift(it.draw); items.splice(i, 1); }
   }
   for (const it of items) {
     const hd = it.host !== undefined ? hostDepth[it.host] : undefined;
@@ -685,8 +712,19 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     it.draw(bx);
     const A = it.lit.A;
     if (A) { const pr = cam.project(A.foot); if (pr) A.s = A.s * pr.s; }
-    if (it.lit.cast && A) castShadow(ctx, buf, rig, cam, A, base);
+    // parts left out of the light: no shadow from them, and / or drawn unlit over the lit result
+    const who = it.who, noCast = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noCast).map((q) => q.id) : who.noCast || []) : [];
+    const noLight = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noLight).map((q) => q.id) : who.noLight || []) : [];
+    const pass = (mode: (n: string) => PartMode) => { const b = buffer(cw, chh), x = b.getContext("2d")!; x.setTransform(base); PART_MODE = mode; try { it.draw(x); } finally { PART_MODE = null; } return b; };
+    if (it.lit.cast && A) castShadow(ctx, noCast.length ? pass((n) => (noCast.includes(n) ? "skip" : "draw")) : buf, rig, cam, A, base);
+    const unlit = noLight.length ? (() => { const u = buffer(cw, chh), ux = u.getContext("2d")!; ux.drawImage(buf, 0, 0); return u; })() : null;
     lightBuffer(buf, rig, cam, A, it.lit.mode, zoom);
+    if (unlit) {
+      // only where those parts are seen (parts drawn over them still cover them)
+      const mask = pass((n) => (noLight.includes(n) ? "draw" : "erase"));
+      const ux = unlit.getContext("2d")!; ux.save(); ux.setTransform(1, 0, 0, 1, 0, 0); ux.globalCompositeOperation = "destination-in"; ux.drawImage(mask, 0, 0); ux.restore();
+      const bx2 = buf.getContext("2d")!; bx2.save(); bx2.setTransform(1, 0, 0, 1, 0, 0); bx2.drawImage(unlit, 0, 0); bx2.restore();
+    }
     const b = blurOf(it);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (b >= 0.4) ctx.filter = `blur(${b.toFixed(1)}px)`; ctx.drawImage(buf, 0, 0); ctx.restore();
     resetBuffers.release(mark);

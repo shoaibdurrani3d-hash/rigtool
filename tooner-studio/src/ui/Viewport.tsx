@@ -1,6 +1,11 @@
 import { fastClone } from "../engine/clone";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { cameraStateAt, makeProjector } from "../engine/camera";
+import { cameraStateAt as camStateAt, makeProjector } from "../engine/camera";
+import type { Camera, CameraState, Project as Proj } from "../engine/types";
+// free view (C): the viewport looks through an editor-only camera; everything else uses the shot camera
+const freeView = () => useStore.getState().viewCam;
+const cameraStateAt = (cam: Camera, t: number): CameraState => freeView() || camStateAt(cam, t);
+const viewProject = (P: Proj, v: CameraState | null): Proj => (v ? { ...P, camera: { ...P.camera, base: { ...v, fstop: 0 }, keys: {}, paths: [] } } : P);   // (sharp: no depth of field while looking round)
 import { evalKeys, setKey } from "../engine/keys";
 import { getImage, placementOf, renderFrame, RING_DROP, type CharHit } from "../engine/render";
 import { restAffine } from "../rig/rigpose";
@@ -47,7 +52,8 @@ export default function Viewport() {
   const view = useRef({ zoom: 1, panX: 0, panY: 0, fit: 1, ox: 0, oy: 0 });
   const pen = useRef<string | null>(null);        // shape layer being drawn with the pen
   const [size, setSize] = useState({ w: 800, h: 450 });
-  const project = useStore((s) => s.project);
+  const viewCam = useStore((s) => s.viewCam);
+  const project = viewProject(useStore((s) => s.project), viewCam);
   const time = useStore((s) => s.time);
   const selection = useStore((s) => s.selection);
   const cameraMode = useStore((s) => s.cameraMode);
@@ -228,7 +234,17 @@ export default function Viewport() {
     }
     (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
     // outside the frame: still visible, under a light gray veil (only the frame is exported)
-    { const W = project.width, H = project.height, B = 1e5; ctx.save(); ctx.fillStyle = "rgba(196,198,204,0.62)"; ctx.fillRect(-B, -B, 2 * B, B); ctx.fillRect(-B, H, 2 * B, B); ctx.fillRect(-B, 0, B, H); ctx.fillRect(W, 0, B, H); ctx.restore(); }
+    if (viewCam) {
+      // where the shot camera is, seen from the free view: a camera mark, its line of sight and its target
+      const real = useStore.getState().project, rc = camStateAt(real.camera, time), rp = makeProjector(rc, real.width, real.height), fp = makeProjector(viewCam, project.width, project.height);
+      const a = fp.project(rp.pos), b = fp.project([rc.tx, rc.ty, rc.tz]);
+      ctx.save(); ctx.lineWidth = 3 / sc; ctx.strokeStyle = "#ff8a3d"; ctx.fillStyle = "#ff8a3d";
+      if (a && b) { ctx.setLineDash([12 / sc, 8 / sc]); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]); }
+      if (a) { const r = 18 / sc; ctx.fillRect(a.x - r, a.y - r * 0.7, r * 2, r * 1.4); ctx.beginPath(); ctx.moveTo(a.x + r, a.y); ctx.lineTo(a.x + r * 1.9, a.y - r * 0.7); ctx.lineTo(a.x + r * 1.9, a.y + r * 0.7); ctx.closePath(); ctx.fill(); }
+      if (b) { ctx.beginPath(); ctx.arc(b.x, b.y, 8 / sc, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.restore();
+    }
+    if (!viewCam) { const W = project.width, H = project.height, B = 1e5; ctx.save(); ctx.fillStyle = "rgba(196,198,204,0.62)"; ctx.fillRect(-B, -B, 2 * B, B); ctx.fillRect(-B, H, 2 * B, B); ctx.fillRect(-B, 0, B, H); ctx.fillRect(W, 0, B, H); ctx.restore(); }
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
     if (cameraMode || grid3d) drawGrid3d(ctx, project, time, sc);
     // face kit: hover / selected part, points being edited
@@ -826,6 +842,12 @@ export default function Viewport() {
     };
     const p = toComp(e);
     if (d.mode === "pan") { v.panX = d.cx + dx; v.panY = d.cy + dy; force((n) => n + 1); return; }
+    if ((d.mode === "orbit" || d.mode === "campan") && d.cam && freeView()) {
+      // free view: turn / move the editor view (yaw turns the pan direction with it)
+      const c = d.cam, yr = (c.yaw * Math.PI) / 180, kk = c.dist / 1000;
+      useStore.getState().setViewCam(d.mode === "orbit" ? { ...c, yaw: c.yaw - dx * 0.3, pitch: Math.max(-85, Math.min(85, c.pitch + dy * 0.3)) } : { ...c, tx: c.tx - (dx * Math.cos(yr)) * kk * 1.5, tz: c.tz + (dx * Math.sin(yr)) * kk * 1.5, ty: c.ty - dy * kk * 1.5 });
+      return;
+    }
     if (d.mode === "orbit" && d.cam) { liveCamera({ yaw: d.cam.yaw - dx * 0.3, pitch: Math.max(-80, Math.min(80, d.cam.pitch + dy * 0.3)) }); return; }
     if (d.mode === "campan" && d.cam) { liveCamera({ tx: d.cam.tx - dx / k, ty: d.cam.ty - dy / k }); return; }
     if (d.mode === "propbone" && d.id) {
@@ -1073,6 +1095,7 @@ export default function Viewport() {
   const wheelTimer = useRef<number | null>(null);
   function onWheel(e: React.WheelEvent) {
     const s = useStore.getState();
+    if (s.cameraMode && s.viewCam) { s.setViewCam({ ...s.viewCam, dist: Math.max(30, s.viewCam.dist * (e.deltaY > 0 ? 1.1 : 1 / 1.1)) }); return; }
     if (s.cameraMode) {
       if (!drag.current) begin({ mode: "wheel", x: 0, y: 0, cx: 0, cy: 0 });
       const st = cameraStateAt(s.project.camera, s.time);
@@ -1114,7 +1137,12 @@ export default function Viewport() {
       {selPart && !rigEdit && <PartCard view={view.current} hits={hits.current} />}
       <FaceOverlay />
       {(selKind === "facekit" || selKind === "face") && <Suspense fallback={null}><KitOverlay /></Suspense>}
-      <div className="vp-hint">{kitEdit ? "Points: click a point to show its handles · drag · Alt+drag a handle breaks it · Alt+click a handle = no curve that side · Alt+click a point = corner / smooth · Shift = show hidden points · every drag is a path key at the playhead · Esc = back" : kitSelPart ? (kitScope ? "Inside " + "the part: click a layer (eyeball, lid, shadow…) · G move · R rotate · S scale (then X / Y = one direction) · Ctrl+click adds · double-click a layer = edit its points · Esc = back" : "Face part: G move · R rotate · S scale (then X / Y = one direction) · drag to move · Ctrl+click adds parts · double-click = go inside · Esc = back") : cameraMode ? "Camera: drag = orbit · Shift+drag = pan · wheel = dolly · C to exit" : selPart && tool === "select" ? "Part selected: R = rotate rings (red bend · green open/turn · blue twist) · G = move arrows · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK · Alt+drag = orbit" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
+      {viewCam && <div className="vp-free">
+        <span>Free view</span>
+        <button title="Put the shot camera here (keys it at the playhead when the camera is animated)" onClick={() => { const v = useStore.getState().viewCam!; useStore.getState().setCameraBase({ tx: v.tx, ty: v.ty, tz: v.tz, dist: v.dist, yaw: v.yaw, pitch: v.pitch, roll: v.roll, fov: v.fov }); }}>Camera to this view</button>
+        <button onClick={() => useStore.getState().setCameraMode(false)}>Back to camera (C)</button>
+      </div>}
+      <div className="vp-hint">{kitEdit ? "Points: click a point to show its handles · drag · Alt+drag a handle breaks it · Alt+click a handle = no curve that side · Alt+click a point = corner / smooth · Shift = show hidden points · every drag is a path key at the playhead · Esc = back" : kitSelPart ? (kitScope ? "Inside " + "the part: click a layer (eyeball, lid, shadow…) · G move · R rotate · S scale (then X / Y = one direction) · Ctrl+click adds · double-click a layer = edit its points · Esc = back" : "Face part: G move · R rotate · S scale (then X / Y = one direction) · drag to move · Ctrl+click adds parts · double-click = go inside · Esc = back") : cameraMode ? "Free view: drag = orbit · Shift+drag = pan · wheel = dolly · the shot camera is not changed · C = back to the camera" : selPart && tool === "select" ? "Part selected: R = rotate rings (red bend · green open/turn · blue twist) · G = move arrows · then X/Y/Z = ring · click/Enter confirm · Esc cancel · drag the part = FK / IK · Alt+drag = orbit" : rigEdit ? (tool === "direct" ? "Edit points (A): pick a part in the Rig panel · drag points/handles · drag a box to select many · Shift = add · Delete = remove points" : "Edit pivots (V): drag a pivot · drag a box or Shift+click to select several and move them together · A = edit the selected part's points") : HINTS[tool]}</div>
     </div>
   );
 }

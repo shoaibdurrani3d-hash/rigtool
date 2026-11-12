@@ -64,6 +64,12 @@ export function cameraStateAt(cam: Camera, t: number): CameraState {
     }
     // banking: lean into the path's turns
     if (CP.bank) s.roll += CP.bank * pc.tangent[0] * 8;
+    // blend in: ease from the camera as it was just before this path took over, so there is no jump
+    const t0 = CP.t0 ?? -Infinity, bl = CP.blendIn || 0;
+    if (bl > 0 && isFinite(t0) && t < t0 + bl) {
+      const A = cameraStateAt(cam, t0 - 1e-4), u = Math.max(0, Math.min(1, (t - t0) / bl)), e = u * u * (3 - 2 * u);
+      for (const k of Object.keys(s) as (keyof CameraState)[]) { const a = A[k], b = s[k]; if (typeof a === "number" && typeof b === "number") (s as unknown as Record<string, number>)[k] = a + (b - a) * e; }
+    }
   }
   if (s.shake > 0) {
     // smooth pseudo-random shake (sum of sines, deterministic per time); keyable amount + speed

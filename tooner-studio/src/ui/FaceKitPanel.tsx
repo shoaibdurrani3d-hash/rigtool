@@ -16,6 +16,7 @@ import { applyLipSync, mouthMap, SHAPES, SHAPE_LABEL, DEFAULT_TIMING, type LipTi
 import { TrackNum } from "./PartCard";
 import { Check, EASES, Num } from "./controls";
 import { usePanelStore } from "./store";
+import { PanelGuard } from "./PanelGuard";
 import { DEFAULT_WOBBLE, WOBBLE_STYLES, type FaceWobble, type WobbleStyle } from "../engine/wobble";
 import { pickArt } from "./RigPanel";
 import { download } from "./bridge";
@@ -50,6 +51,7 @@ export default function FaceKitPanel({ L }: { L: FaceKitLayer }) {
         <label title="Frames the pose holds before its end key (0 = no end key, it just stays)">hold <input type="number" className="num tiny" value={A.hold ?? 0} min={0} max={600} onChange={(e) => setA({ ...A, hold: Number(e.target.value) })} /></label>
         <label title="After the hold: blend back to the pose before (like a pose clip), or stay"><input type="checkbox" checked={A.back !== false} onChange={(e) => setA({ ...A, back: e.target.checked })} />return</label>
       </div>
+      <PanelGuard resetKey={L.id + ":" + tab}>
       {tab === "Poses" && <Poses L={L} A={A} />}
       {tab === "Layers" && <Layers L={L} />}
       {tab === "Face" && <FaceTab L={L} />}
@@ -59,6 +61,7 @@ export default function FaceKitPanel({ L }: { L: FaceKitLayer }) {
       {tab === "Lip sync" && <LipSync L={L} />}
       {tab === "Blink" && <Blink L={L} />}
       {tab === "Art" && <Art L={L} />}
+      </PanelGuard>
     </>
   );
 }

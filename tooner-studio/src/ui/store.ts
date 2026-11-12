@@ -45,6 +45,7 @@ export interface State {
   selection: string | null;      // layer id
   selectedClip: string | null;
   cameraMode: boolean;           // viewport drags orbit the camera
+  viewCam: CameraState | null;   // free view (C): an editor-only camera to look round the scene; the shot camera is untouched
   rigEdit: string | null;        // rig layer whose pivots are being edited (shown unposed)
   pivotSel: string[];            // selected pivots while editing
   boneTool: boolean;             // drawing new bones (custom skeleton, edit mode)
@@ -86,6 +87,7 @@ export interface State {
   select: (id: string | null) => void;
   selectClip: (id: string | null) => void;
   setCameraMode: (b: boolean) => void;
+  setViewCam: (v: CameraState | null) => void;
   undo: () => void;
   redo: () => void;
   // editing helpers
@@ -260,6 +262,7 @@ export const useStore = create<State>((set, get) => ({
   selection: null,
   selectedClip: null,
   cameraMode: false,
+  viewCam: null,
   rigEdit: null,
   pivotSel: [],
   boneTool: false,
@@ -316,7 +319,12 @@ export const useStore = create<State>((set, get) => ({
   setPlaying(b) { set({ playing: b }); },
   select(id) { set((s) => ({ selectedKey: null, selKeys: [], selPart: s.selection === id ? s.selPart : null, selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null, rigPart: s.rigEdit === id ? s.rigPart : null, kitSel: s.kitSel && s.kitSel.layer === id ? s.kitSel : null, kitMulti: s.kitSel && s.kitSel.layer === id ? s.kitMulti : [], kitScope: s.kitScope && s.kitScope.layer === id ? s.kitScope : null, kitEdit: s.kitEdit && s.kitEdit.layer === id ? s.kitEdit : null })); },
   selectClip(id) { set({ selectedClip: id }); },
-  setCameraMode(b) { set({ cameraMode: b }); },
+  setCameraMode(b) {
+    // C: free view from where the shot camera is now; C again: back to the camera
+    const s = get();
+    set({ cameraMode: b, viewCam: b ? { ...cameraStateAt(s.project.camera, s.time), shake: 0 } : null });
+  },
+  setViewCam(v) { set({ viewCam: v }); },
   undo() {
     const { past, project, future } = get();
     if (!past.length) return;
