@@ -4,7 +4,7 @@ import { applyLook, drawSwapShape, type Box, type FaceSwap } from "../engine/fac
 import type { Ease, FaceKitLayer, FKLayerDef, FKPart, FKStyle } from "../engine/types";
 import { easeU } from "../engine/keys";
 import { trackAt } from "../engine/tracks";
-import { addFlat, affB, alignTo, bbox, flatB, mapB, mixB, pointAt, resampleB, subdivEven, subdivideTo, traceB, type Bez, type P } from "./bez";
+import { addFlat, affB, alignTo, bbox, flatB, mapB, mixB, pointAt, resampleB, subdivEven, subdivideTo, traceB, type Bez, type P, type Seg } from "./bez";
 
 // ------------------------------------------------------------ controls
 const tv = (L: FaceKitLayer, k: string, t: number, d = 0) => (L.tracks[k]?.length ? trackAt(L, k, t) : d);
@@ -562,4 +562,23 @@ export function kitAnchors(F: FKFrame): Record<string, [number, number]> {
   }
   if (!out.centre) out.centre = [0, 0];
   return out;
+}
+
+// face warp (9.5): bend every drawn point of the frame. bulge: the middle swells (fisheye, - pinches);
+// taper: the top widens (- narrows); bend: the face curves sideways like a banana. R = the face radius.
+export function warpFrame(F: FKFrame, R: number, w: { bulge: number; taper: number; bend: number }): FKFrame {
+  if (!w.bulge && !w.taper && !w.bend) return F;
+  const f = (p: P): P => {
+    let [x, y] = p;
+    const u = x / R, v = y / R;
+    if (w.bulge) { const r2 = Math.min(1.5, u * u + v * v), k = 1 + w.bulge * Math.max(0, 1 - r2) * 0.6; x *= k; y *= k; }
+    if (w.taper) x *= 1 - w.taper * 0.5 * (y / R);
+    if (w.bend) x += w.bend * R * 0.35 * (y / R) * (y / R);
+    return [x, y];
+  };
+  const wb = (b: Bez): Bez => ({ start: f(b.start), segs: b.segs.map((s) => [f(s[0]), f(s[1]), f(s[2])] as Seg), closed: b.closed });
+  return {
+    ...F, clip: F.clip ? wb(F.clip) : F.clip,
+    parts: F.parts.map((P0) => ({ ...P0, draws: P0.draws.map((d) => ({ ...d, shape: wb(d.shape) })), marks: P0.marks.map((m) => ({ ...m, shape: wb(m.shape) })), anchors: Object.fromEntries(Object.entries(P0.anchors).map(([k, b]) => [k, wb(b)])) }))
+  };
 }

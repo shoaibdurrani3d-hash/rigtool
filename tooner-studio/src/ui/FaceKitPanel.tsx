@@ -16,6 +16,7 @@ import { applyLipSync, mouthMap, SHAPES, SHAPE_LABEL, DEFAULT_TIMING, type LipTi
 import { TrackNum } from "./PartCard";
 import { Check, EASES, Num } from "./controls";
 import { usePanelStore } from "./store";
+import { DEFAULT_WOBBLE, WOBBLE_STYLES, type FaceWobble, type WobbleStyle } from "../engine/wobble";
 import { pickArt } from "./RigPanel";
 import { download } from "./bridge";
 
@@ -108,6 +109,25 @@ function FaceTab({ L }: { L: FaceKitLayer }) {
       <TrackNum L={L as never} k="fk.face.sx" label="Squash / stretch X" min={0.3} max={2} step={0.01} />
       <TrackNum L={L as never} k="fk.face.sy" label="Squash / stretch Y" min={0.3} max={2} step={0.01} />
       <TrackNum L={L as never} k="fk.head.nod" label="Nod°" min={-45} max={45} step={0.5} />
+      <h5>Face warp</h5>
+      <TrackNum L={L as never} k="fk.face.bulge" label="Bulge (- pinch)" min={-1} max={1} step={0.01} />
+      <TrackNum L={L as never} k="fk.face.taper" label="Taper (top wide / narrow)" min={-1} max={1} step={0.01} />
+      <TrackNum L={L as never} k="fk.face.bend" label="Bend sideways" min={-1} max={1} step={0.01} />
+      <h5>Wobble on expression change</h5>
+      {(() => {
+        const W = L.wobble || { ...DEFAULT_WOBBLE, on: false };
+        const setW = (patch: Partial<FaceWobble>) => s.updateLayer(L.id, (x) => { const K = x as FaceKitLayer; K.wobble = { ...(K.wobble || { ...DEFAULT_WOBBLE, on: false }), ...patch }; });
+        return <>
+          <Check label="Stretch and settle when the expression changes" value={W.on} onChange={(v) => setW({ on: v })} />
+          {W.on && <>
+            <div className="prop"><span className="lbl">Style</span><select value={W.style} onChange={(e) => setW({ style: e.target.value as WobbleStyle })}>{WOBBLE_STYLES.map((q) => <option key={q} value={q}>{q === "anticipate" ? "anticipate (squash first)" : q}</option>)}</select></div>
+            <div className="prop"><span className="lbl">Direction</span><select value={W.dir} onChange={(e) => setW({ dir: e.target.value as FaceWobble["dir"] })}><option value="up-down">up and down</option><option value="sideways">sideways</option><option value="pop">pop (grow and shrink)</option></select></div>
+            <Num label="Intensity" value={W.amount} min={0} max={0.6} step={0.005} onChange={(v) => setW({ amount: v })} />
+            <Num label="Length (s)" value={W.dur} min={0.1} max={2} step={0.05} onChange={(v) => setW({ dur: v })} />
+            <Check label="Stretch the character's head too" value={W.head} onChange={(v) => setW({ head: v })} />
+          </>}
+        </>;
+      })()}
       <div className="hint">On a character the face follows its facing on its own; Turn / Nod add to it. Round = a full ball (features squash at the edge and hide behind), flat = they slide sideways only.</div>
       <h5>Features (apart from the face size)</h5>
       {feat("eye", "Eyes", true)}{feat("brow", "Brows", true)}{feat("mouth", "Mouth", false)}{feat("nose", "Nose", false)}

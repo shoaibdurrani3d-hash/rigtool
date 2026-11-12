@@ -3,7 +3,7 @@
 import { SR, type Anim, type CharType, type Pose } from "../core/sr";
 import { easeU, evalKeys } from "./keys";
 import { frontWeight } from "./skeleton3d";
-import type { Animated, Clip, Ease, Key } from "./types";
+import type { Animated, Clip, Ease, IdleLife, Key } from "./types";
 import { applyTracks, keyedPose, keyPoseAt, POSE_TRACKS } from "./tracks";
 
 export function clipAnim(c: Clip): Anim | null {
@@ -71,11 +71,43 @@ export function sortedClips(layer: Animated): Clip[] {
 
 // final pose: keyframe mode = the tracks; clip mode = clips (+ smart blends) + track offsets
 export function poseAt(layer: Animated, t: number): Pose {
-  if (layer.keyMode) return keyedPose(layer, t);
-  return applyTracks(clipPoseAt(layer, t), layer, t);
+  const p = layer.keyMode ? keyedPose(layer, t) : applyTracks(clipPoseAt(layer, t), layer, t);
+  return layer.life?.on ? withLife(p, layer, t) : p;
+}
+export const DEFAULT_LIFE: IdleLife = { on: true, breath: 1, sway: 1, legs: 1, arms: 1, head: 1, speed: 1 };
+const seedOf = (id: string) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 9973; return h / 9973; };
+// the idle life signals at t: breathing (-1..1), sway (-1..1), a slower drift
+export function lifeWaves(layer: Animated, t: number) {
+  const L = layer.life || DEFAULT_LIFE, sp = Math.max(0.05, L.speed || 1), ph = seedOf(layer.id) * Math.PI * 2, q = t * sp;
+  const breath = Math.sin((q / 3.4) * Math.PI * 2 + ph);
+  const sway = Math.sin((q / 5.3) * Math.PI * 2 + ph * 1.7) * 0.75 + Math.sin((q / 2.9) * Math.PI * 2 + ph * 0.6) * 0.25;
+  const drift = Math.sin((q / 8.1) * Math.PI * 2 + ph * 2.3);
+  return { breath, sway, drift, L };
+}
+// breathing, sway and weight shifts added to a pose (small numbers: it never fights the action)
+export function withLife(p: Pose, layer: Animated, t: number): Pose {
+  const { breath, sway, drift, L } = lifeWaves(layer, t);
+  const q: Pose = { ...p, a: (p.a || [0, 0, 0, 0]).slice(), l: (p.l || [0, 0, 0, 0]).slice(), sq: ((p.sq as number[]) || [100, 100]).slice() };
+  const sq = q.sq as number[];
+  sq[1] += 1.1 * L.breath * breath; sq[0] -= 0.45 * L.breath * breath;       // chest rises: a little taller and narrower
+  q.a![0] += 1.6 * L.arms * breath + 1.2 * L.arms * drift; q.a![2] -= 1.6 * L.arms * breath + 1.2 * L.arms * drift * 0.7;   // shoulders lift, arms hang and drift
+  q.a![1] += 1.5 * L.arms * sway; q.a![3] -= 1.5 * L.arms * sway * 0.8;
+  q.h = (p.h || 0) + 1.4 * L.head * Math.sin(Math.asin(breath) + 0.7) + 1.2 * L.head * drift;
+  q.b = (p.b || 0) + 1.3 * L.sway * sway;                                    // the body sways
+  q.x = (p.x || 0) + 3 * L.sway * sway;
+  // weight shifts from leg to leg: the thighs swing with the sway, one knee softens
+  q.l![0] += 2.2 * L.legs * sway; q.l![2] += 2.2 * L.legs * sway;
+  q.l![1] += 1.8 * L.legs * (0.5 + 0.5 * sway); q.l![3] -= 1.8 * L.legs * (0.5 - 0.5 * sway);
+  return q;
+}
+// breathing on a rig's torso (scale of the chest part)
+export function lifeTorsoScale(layer: Animated, t: number): number {
+  if (!layer.life?.on) return 1;
+  const { breath, L } = lifeWaves(layer, t);
+  return 1 + 0.014 * L.breath * breath;
 }
 // does the layer animate at all (clips or tracks)?
-export const isPosed = (l: Animated) => l.clips.length > 0 || !!l.keyMode || Object.values(l.tracks || {}).some((k) => k.length);
+export const isPosed = (l: Animated) => l.clips.length > 0 || !!l.keyMode || !!l.life?.on || Object.values(l.tracks || {}).some((k) => k.length);
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 // Smart transition: parts move with overlapping timing (legs lead, torso, then arms,

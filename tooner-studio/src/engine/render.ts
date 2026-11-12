@@ -1,9 +1,10 @@
 // Draws a project frame to a 2D canvas through the 3D camera.
 import { SR } from "../core/sr";
-import { cameraStateAt, dot, makeProjector, type Projected, type Projector, type V3 } from "./camera";
+import { cameraStateAt, camScene, dot, makeProjector, type Projected, type Projector, type V3 } from "./camera";
 import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
-import { isPosed, poseAt, travelAt } from "./timeline";
+import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
+import { faceWobbleAt, hostHeadWobble } from "./wobble";
 import type { Animated, CharacterLayer, ImageLayer, Project, RigLayer, ShapeLayer } from "./types";
 import { swapsFor } from "./faceSwap";
 import { drawTransition, transitionAt } from "./transitions";
@@ -301,7 +302,11 @@ export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projecto
     const c: V3 = [-cam.forward[0], 0, -cam.forward[2]];
     va = (Math.atan2(dot(sk.left, c), dot(sk.forward, c)) * 180) / Math.PI;
   }
-  return poseRig(asView(l, chooseView(l, va)), sk, cam, false, (b) => trackAt(l, "scale." + b, t));
+  const breathe = lifeTorsoScale(l, t), hw = hostHeadWobble(project, l.id, t);
+  return poseRig(asView(l, chooseView(l, va)), sk, cam, false, (b) => {
+    const v = trackAt(l, "scale." + b, t) * (b === "TORSO" ? breathe : 1);
+    return b === "HEAD" && hw ? [v * hw[0], v * hw[1]] : v;
+  });
 }
 // custom skeleton: FK / IK / elastic in art space, then the art-as-drawn placement
 function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, rest: boolean): { parts: PosedPart[]; J: Record<string, Projected> } | null {
@@ -483,12 +488,46 @@ function transBuf(i: number, w: number, h: number) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else { const x = c.getContext("2d")!; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); }
   return c;
 }
+// a character's head in world space (a camera can follow it)
+export function headWorld(h: Animated, project: Project, t: number): V3 | null {
+  if (h.kind === "character") return skeletonAt(h, project, t).j.headC as V3;
+  if (h.kind === "rig" && !h.skeleton?.bones.length) {
+    const sk = rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks);
+    const N = sk.j.neck as V3, T = sk.j.headTop as V3;
+    return [(N[0] + T[0]) / 2, (N[1] + T[1]) / 2, (N[2] + T[2]) / 2];
+  }
+  const pl = placementOf(h, project, t);
+  return [pl.x, pl.y, pl.z];
+}
+// what the camera path needs from this project: the path shape in world space, and followed heads
+export function syncCameraScene(project: Project) {
+  camScene.paths.clear();
+  for (const P of project.camera.paths || []) {
+    const L = project.layers.find((l) => l.id === P.layer);
+    if (L && L.kind === "shape" && L.paths[0]) {
+      const r = (L.rotation * Math.PI) / 180, cr = Math.cos(r), sr = Math.sin(r);
+      const w = mapPath(L.paths[0], (x, y) => [L.x + (x * cr - y * sr) * L.scale, L.y + (x * sr + y * cr) * L.scale]);
+      camScene.paths.set(L.id, { flat: flatten(w, 1), z: L.z });
+    }
+  }
+  camScene.follow = (id, tt) => { const h = project.layers.find((l) => l.id === id); return h && (h.kind === "character" || h.kind === "rig") ? headWorld(h as Animated, project, tt) : null; };
+}
+// depth of field: blur (frame px) for something at this depth; 0 = sharp
+export function dofBlur(cs: { fstop?: number; focus?: number; dist: number }, depth: number, H: number): number {
+  const f = cs.fstop || 0;
+  if (f <= 0 || !isFinite(depth) || depth <= 0 || depth > 1e7) return 0;
+  const focus = cs.focus && cs.focus > 0 ? cs.focus : cs.dist;
+  const b = (H / 100) * (4 / f) * Math.abs(depth - focus) / depth;
+  return Math.min(b, H * 0.03);
+}
 function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts): CharHit[] {
   const W = project.width, H = project.height;
   const base = ctx.getTransform();
   ctx.clearRect(0, 0, W, H);
   if (!opts.transparent && project.background) { ctx.fillStyle = project.background; ctx.fillRect(0, 0, W, H); }
-  const cam = makeProjector(cameraStateAt(project.camera, opts.camT ?? t), W, H);
+  syncCameraScene(project);
+  const cs = cameraStateAt(project.camera, opts.camT ?? t);
+  const cam = makeProjector(cs, W, H);
   facePartsPass(project, t, cam);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
@@ -500,6 +539,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   const hits: CharHit[] = [];
   for (const l of project.layers) {
     if (!l.visible || l.kind === "audio" || l.kind === "light" || l.kind === "caption") continue;
+    if (l.kind === "shape" && (l.guide || project.camera.paths?.some((q) => q.layer === l.id)) && !opts.guides) continue;   // a camera path is a guide
     if (l.kind === "image" && ((l.t0 !== undefined && t < l.t0) || (l.t1 !== undefined && t >= l.t1))) continue;
     if (l.kind === "face") {
       const FM = faceMod();
@@ -529,12 +569,17 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
         KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot + fRot, turn: kturn });
         items.push({ depth: P.depth, host: l.attach?.layer, front: true, face: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
           ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot + fRot); ctx.scale(P.s * fSx, P.s * fSy);
+          // wobble on expression changes: stretches about the neck (the bottom of the face), like the head
+          const [wx, wy] = faceWobbleAt(l, t), Rn = l.radius;
+          if (wx !== 1 || wy !== 1) { ctx.translate(0, Rn); ctx.scale(wx, wy); ctx.translate(0, -Rn); }
+          const warp = { bulge: trackAt(l, "fk.face.bulge", t), taper: trackAt(l, "fk.face.taper", t), bend: trackAt(l, "fk.face.bend", t) };
+          const W = (F: ReturnType<typeof FM.kitFrame>) => FM.warpFrame(F, Rn, warp);
           const sw = swapsFor(project, l.id, t);
           if (sw) {
             // the face without expressions / blinks: what a shape used as a part is fitted to
             const calm = { ...l, poseKeys: {}, blinks: [], blink: { ...l.blink, auto: false }, tracks: Object.fromEntries(Object.entries(l.tracks).filter(([k]) => !/\.close$|^fk\.x\./.test(k))) };
-            FM.drawKit(ctx, FM.kitFrame(l, t, project.fps, { turn: kturn }), { swaps: sw, rest: FM.kitFrame(calm, t, project.fps, { turn: kturn }), t });
-          } else FM.drawKit(ctx, FM.kitFrame(l, t, project.fps, { turn: kturn }));
+            FM.drawKit(ctx, W(FM.kitFrame(l, t, project.fps, { turn: kturn })), { swaps: sw, rest: W(FM.kitFrame(calm, t, project.fps, { turn: kturn })), t });
+          } else FM.drawKit(ctx, W(FM.kitFrame(l, t, project.fps, { turn: kturn })));
           ctx.restore();
           if (hits) hits.push({ id: l.id, head: { x: P.x, y: P.y, s: P.s, depth: P.depth }, joints: { head: { x: P.x, y: P.y, s: P.s, depth: 0 } }, ground: null, shape: [FM.kitHitPath(P.x, P.y, P.s, l.radius)], kind: "shape" });
         } });
@@ -613,7 +658,21 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   items.sort((a, b) => b.depth - a.depth);
   for (const b of backs) b(ctx);
   const rig = !opts.noLights && canLight() ? lightRigAt(project, t) : null;
-  if (!rig) { for (const it of items) it.draw(ctx); return hits; }
+  const zoomF = Math.hypot(base.a, base.b) || 1;
+  const blurOf = (it: { depth: number }) => (canLight() ? dofBlur(cs, it.depth, H) * zoomF : 0);
+  if (!rig) {
+    resetBuffers();
+    for (const it of items) {
+      const b = blurOf(it);
+      if (b < 0.4) { it.draw(ctx); continue; }
+      // out of focus: drawn on its own buffer, then blurred onto the frame
+      const mark = resetBuffers.mark(), buf = buffer(ctx.canvas.width, ctx.canvas.height), bx = buf.getContext("2d")!;
+      bx.setTransform(base); it.draw(bx);
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = `blur(${b.toFixed(1)}px)`; ctx.drawImage(buf, 0, 0); ctx.restore();
+      resetBuffers.release(mark);
+    }
+    return hits;
+  }
   // lit: each layer on its own buffer (same pixels as the canvas), shadow under it, then shaded
   resetBuffers();
   tintScene(ctx, rig);
@@ -628,7 +687,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     if (A) { const pr = cam.project(A.foot); if (pr) A.s = A.s * pr.s; }
     if (it.lit.cast && A) castShadow(ctx, buf, rig, cam, A, base);
     lightBuffer(buf, rig, cam, A, it.lit.mode, zoom);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(buf, 0, 0); ctx.restore();
+    const b = blurOf(it);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (b >= 0.4) ctx.filter = `blur(${b.toFixed(1)}px)`; ctx.drawImage(buf, 0, 0); ctx.restore();
     resetBuffers.release(mark);
   }
   ctx.save(); ctx.setTransform(base); drawLightGlows(ctx, rig, cam); ctx.restore();

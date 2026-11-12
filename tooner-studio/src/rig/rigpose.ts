@@ -274,7 +274,7 @@ export function mapPathFn(p: VPath, f: (x: number, y: number) => P2): VPath {
 export interface PosedPart { part: RigPart; aff: Aff; map?: (x: number, y: number) => P2; scale: number }
 export interface PosedRig { parts: PosedPart[]; J: Record<string, Projected> }
 
-export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat: boolean, scaleOf?: (bone: string) => number): PosedRig | null {
+export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat: boolean, scaleOf?: (bone: string) => number | [number, number]): PosedRig | null {
   const J: Record<string, Projected> = {};
   for (const k of Object.keys(sk.j)) { const p = cam.project(sk.j[k]); if (!p) return null; J[k] = p; }
   const A = r.joints;
@@ -315,8 +315,8 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
       // rigid: a chain bone used rigidly follows its first segment
       const b = bd.chain ? bd.chain[1] : bd.b;
       let aff = shift(boneAffine(art[bd.a], art[b], pj(bd.a), pj(b), k));
-      const sc2 = scaleOf ? scaleOf(bd.id) : 1;
-      if (Math.abs(sc2 - 1) > 1e-4) { const A0 = art[bd.a]; aff = affMul(aff, [sc2, 0, 0, sc2, A0[0] * (1 - sc2), A0[1] * (1 - sc2)]); }
+      const sc2 = scaleOf ? scaleOf(bd.id) : 1, [sx2, sy2] = typeof sc2 === "number" ? [sc2, sc2] : sc2;
+      if (Math.abs(sx2 - 1) > 1e-4 || Math.abs(sy2 - 1) > 1e-4) { const A0 = art[bd.a]; aff = affMul(aff, [sx2, 0, 0, sy2, A0[0] * (1 - sx2), A0[1] * (1 - sy2)]); }   // about the joint (head: the neck)
       out.push({ part, aff, scale: affScale(aff) });
     }
   }

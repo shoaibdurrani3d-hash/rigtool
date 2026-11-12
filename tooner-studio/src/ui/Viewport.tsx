@@ -812,6 +812,18 @@ export default function Viewport() {
     }
     const s = useStore.getState(), v = view.current, k = sc(), t = s.time;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    // everything else selected (Ctrl+A / Shift+click) moves along by the same amount
+    const moveOthers = (q: Project, wx: number, wy: number) => {
+      const B0 = dragBase.current, ids = useStore.getState().multi.filter((id) => id !== d.id);
+      if (!B0 || !ids.length) return;
+      for (const id of ids) {
+        const B = B0.layers.find((l) => l.id === id), T = q.layers.find((l) => l.id === id);
+        if (!B || !T) continue;
+        if ((B.kind === "character" || B.kind === "rig") && (T.kind === "character" || T.kind === "rig")) T.x = setStatic(T.x, t, evalKeys(B.x, t, 0) + wx);
+        else if (B.kind === "shape" && T.kind === "shape") { T.x = B.x + wx; T.y = B.y + wy; }
+        else if (B.kind === "prop" && T.kind === "prop" && !activeAttach(B, t)) { setTrack(T, "x", t, trackAt(B, "x", t) + wx); setTrack(T, "y", t, trackAt(B, "y", t) + wy); }
+      }
+    };
     const p = toComp(e);
     if (d.mode === "pan") { v.panX = d.cx + dx; v.panY = d.cy + dy; force((n) => n + 1); return; }
     if (d.mode === "orbit" && d.cam) { liveCamera({ yaw: d.cam.yaw - dx * 0.3, pitch: Math.max(-80, Math.min(80, d.cam.pitch + dy * 0.3)) }); return; }
@@ -843,7 +855,7 @@ export default function Viewport() {
       return;
     }
     if (d.mode === "propmove" && d.id) {
-      live((q) => { const T = q.layers.find((l) => l.id === d.id); if (T && (T.kind === "prop" || T.kind === "light")) { setTrack(T, "x", t, d.cx + dx / k); setTrack(T, "y", t, d.cy + dy / k); } }, true);
+      live((q) => { const T = q.layers.find((l) => l.id === d.id); if (T && (T.kind === "prop" || T.kind === "light")) { setTrack(T, "x", t, d.cx + dx / k); setTrack(T, "y", t, d.cy + dy / k); moveOthers(q, dx / k, dy / k); } }, true);
       return;
     }
     if (d.mode === "gradient") {
@@ -892,7 +904,7 @@ export default function Viewport() {
       live((temp) => {
         const T = temp.layers.find((l) => l.id === d.id) as CharacterLayer | undefined;
         if (!T) return;
-        if (d.mode === "move") T.x = setStatic(T.x, t, d.cx + dx / k);
+        if (d.mode === "move") { T.x = setStatic(T.x, t, d.cx + dx / k); moveOthers(temp, dx / k, dy / k); }
         else T.z = setStatic(T.z, t, d.cy - dy * 3);
       });
       return;
@@ -953,7 +965,7 @@ export default function Viewport() {
     }
     if (d.mode === "shapemove" && d.w0) {
       const w = planePoint(base, t, p.x, p.y, d.z || 0);
-      if (w) live((q) => { const T = findShape(q, d.id); if (T) { T.x = d.cx + w[0] - d.w0![0]; T.y = d.cy + w[1] - d.w0![1]; } }, true);
+      if (w) live((q) => { const T = findShape(q, d.id); if (T) { T.x = d.cx + w[0] - d.w0![0]; T.y = d.cy + w[1] - d.w0![1]; moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
       return;
     }
     if (d.mode === "shape" && d.w0) {

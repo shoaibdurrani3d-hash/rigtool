@@ -4,6 +4,8 @@
 import { SR } from "../core/sr";
 import { makeClip, newProject } from "../engine/project";
 import { applyShots, newShot } from "../engine/shots";
+import { DEFAULT_LIFE } from "../engine/timeline";
+import { DEFAULT_WOBBLE, type WobbleStyle } from "../engine/wobble";
 import { newCaptionStyle, type CaptionCue } from "../engine/captions";
 import type { ShotAngle, ShotFraming, ShotMove, TransKind } from "../engine/transitions";
 import type { CaptionLayer, CharacterLayer, FaceKey, FaceKitLayer, FaceLayer, Project } from "../engine/types";
@@ -27,8 +29,10 @@ import { FX_PRESETS } from "../engine/particles";
 import { LIGHT_PRESETS, applyLightPreset } from "../engine/lighting";
 import type { ImageLayer, PropLayer, AudioLayer } from "../engine/types";
 import { artFromFile } from "../rig/importArt";
-import { charTypeOf } from "../engine/render";
-import type { Ease, RigLayer, LightLayer } from "../engine/types";
+import { charTypeOf, headWorld } from "../engine/render";
+import { newShapeLayer } from "../engine/shapes";
+import type { VPath } from "../vector/geom";
+import type { Animated, Ease, RigLayer, LightLayer } from "../engine/types";
 // face styles for a face kit (CAST: Rusty = rusty.svg (kit kiwi))
 export function styleFaceKit(K: FaceKitLayer, style: string) {
   if (style !== "kiwi") return false;
@@ -102,6 +106,11 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   // cast, spread across the stage
   const ids: Record<string, string> = {}, faceOf: Record<string, string> = {};
   const lightStyle = doc.light ? ((/\s(soft|cel|bands)\s*$/i.exec(doc.light)?.[1].toLowerCase() as LightLayer["style"] | undefined) ?? null) : null;
+  // MOTION: overshoot wobble 0.15  -> faces stretch and settle on each expression change (style from the motion)
+  const wobbleOn = !!doc.motion && /wobble|stretch/.test(doc.motion);
+  const wobbleAmt = Number(/(?:wobble|stretch)\s+(\d*\.?\d+)/.exec(doc.motion || "")?.[1] || 0.12);
+  const wobbleStyle: WobbleStyle = /elastic/.test(doc.motion || "") ? "elastic" : /bounc/.test(doc.motion || "") ? "bounce" : /anticipat/.test(doc.motion || "") ? "anticipate" : "overshoot";
+  const addWobble = (fid: string) => { if (wobbleOn) useStore.getState().updateLayer(fid, (l) => { if (l.kind === "facekit") l.wobble = { ...DEFAULT_WOBBLE, style: wobbleStyle, amount: wobbleAmt }; }); };
   const motion: Ease = doc.motion && /overshoot|bouncy|elastic|snappy/.test(doc.motion) ? (doc.motion.match(/overshoot|bouncy|elastic|snappy/)![0] as Ease) : "smooth";
   for (const [i, c] of doc.cast.entries()) {
     if (/\.(svg|psd|png)$/i.test(c.type)) {
@@ -112,8 +121,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         useStore.getState().addRig(art, c.name, "front");
         const id = useStore.getState().selection!;
         ids[c.name.toLowerCase()] = id;
-        useStore.getState().updateLayer(id, (l) => { const R = l as RigLayer; R.bend = 1; R.scale = Math.round(R.scale * (doc.sets.length ? 0.7 : 1) * 1000) / 1000; R.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; R.transition = { style: motion, strength: 0.6 }; });
-        if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; for (const st of c.opts || []) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) report.missing.push(`face style "${st}"`); }); }
+        useStore.getState().updateLayer(id, (l) => { const R = l as RigLayer; R.bend = 1; R.scale = Math.round(R.scale * (doc.sets.length ? 0.7 : 1) * 1000) / 1000; R.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; R.transition = { style: motion, strength: 0.6 }; if (!c.opts?.includes("still")) R.life = { ...DEFAULT_LIFE }; });
+        if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; addWobble(faceOf[id]); for (const st of (c.opts || []).filter((o) => !/^(still|life)$/.test(o))) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) report.missing.push(`face style "${st}"`); }); }
         else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }
         continue;
       }
@@ -126,8 +135,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     ids[c.name.toLowerCase()] = id;
     const T0 = SR.CHAR_TYPES[type], h0 = T0.ul + T0.ll + T0.spine + T0.neck + T0.headR * 2;
     const scale = doc.sets.length ? Math.round(((H * 0.42) / h0) * 100) / 100 : 1;          // in a set: big enough for the painted backgrounds
-    useStore.getState().updateLayer(id, (l) => { const C = l as CharacterLayer; C.name = c.name; C.scale = scale; C.transition = { style: motion, strength: 0.6 }; C.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; });
-    if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; for (const st of c.opts || []) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) report.missing.push(`face style "${st}"`); }); }
+    useStore.getState().updateLayer(id, (l) => { const C = l as CharacterLayer; C.name = c.name; C.scale = scale; C.transition = { style: motion, strength: 0.6 }; if (!c.opts?.includes("still")) C.life = { ...DEFAULT_LIFE }; C.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; });
+    if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; addWobble(faceOf[id]); for (const st of (c.opts || []).filter((o) => !/^(still|life)$/.test(o))) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) report.missing.push(`face style "${st}"`); }); }
     else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }   // (faces are loaded above)
   }
   // when each line is said: the aligned audio, or the text at a speaking pace
@@ -282,6 +291,44 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     }));
     report.shots = p.shots.length;
     applyShots(p);
+    // camera paths: "path: bottom-right" = the camera flies in from that side along a curve, looking at the
+    // character's head, and settles in front of it; "zoom: 1.3" = the lens zooms at the end; "dof: 2.8" = depth of field
+    const DIRS: Record<string, [number, number]> = { "bottom-right": [1, 1], "bottom-left": [-1, 1], "top-right": [1, -1], "top-left": [-1, -1], right: [1, 0.15], left: [-1, 0.15], below: [0.15, 1], bottom: [0.15, 1], above: [0.15, -1], top: [0.15, -1] };
+    let pathReach = 0;
+    doc.shots.forEach((sh, i) => {
+      const { t0, t1 } = shotSpan[i], span = Math.max(0.1, t1 - t0);
+      if (sh.path) {
+        const d = DIRS[sh.path], who = ids[(sh.on[0] || doc.cast[0]?.name || "").toLowerCase()], host = p.layers.find((l) => l.id === who) as Animated | undefined;
+        if (!d || !host) report.missing.push(`camera path "${sh.path}"` + (host ? "" : " (no character to look at)"));
+        else {
+          const E = headWorld(host, p, t0) || [W / 2, H / 2, 0];
+          const ox = d[0] * W * 0.42, oy = d[1] * H * 0.22;
+          pathReach = Math.max(pathReach, Math.hypot(ox / W, oy / H));
+          // from the side, sweeping in so it arrives straight in front of the face
+          const path: VPath = { closed: false, nodes: [
+            { x: E[0] + ox, y: E[1] + oy, ix: 0, iy: 0, ox: 0, oy: -oy * 0.55, smooth: true },
+            { x: E[0], y: E[1], ix: ox * 0.55, iy: 0, ox: 0, oy: 0, smooth: true }] };
+          const S = newShapeLayer("Camera path " + (i + 1), 0, 0, E[2], [path]);
+          S.guide = true;
+          p.layers.push(S);
+          (p.camera.paths = p.camera.paths || []).push({ layer: S.id, mode: "target", follow: host.id, bank: 0, t0, t1 });
+          // it arrives at 80% of the shot and holds (the zoom finishes the move); keep it moving to the end
+          const A = (p.camera.keys.along = p.camera.keys.along || []);
+          A.push({ t: t0, v: 0, ease: "smooth" }, { t: t0 + span * (sh.zoom ? 0.75 : 1) - 1e-3, v: 1, ease: "hold" });
+        }
+      }
+      if (sh.zoom && sh.zoom > 0) {
+        const F = (p.camera.keys.fov = (p.camera.keys.fov || []).filter((k) => k.t < t0 || k.t > t1));
+        const f0 = p.camera.base.fov || 40, f1 = (2 * Math.atan(Math.tan((f0 * Math.PI) / 360) / sh.zoom) * 180) / Math.PI;
+        F.push({ t: t0, v: f0, ease: "hold" }, { t: t0 + span * 0.7, v: f0, ease: "smooth" }, { t: t1 - 0.05, v: Math.round(f1 * 100) / 100, ease: "hold" });
+        F.sort((a, b) => a.t - b.t);
+      }
+      if (sh.dof) {
+        const D = (p.camera.keys.fstop = (p.camera.keys.fstop || []).filter((k) => k.t < t0 || k.t > t1));
+        D.push({ t: t0, v: sh.dof, ease: "hold" }); D.sort((a, b) => a.t - b.t);
+      } else if (doc.shots.some((q) => q.dof)) (p.camera.keys.fstop = p.camera.keys.fstop || []).push({ t: t0, v: 0, ease: "hold" });
+    });
+    if (p.camera.keys.fstop) p.camera.keys.fstop.sort((a, b) => a.t - b.t);
     // sets: each shot shows its set (the one it names, or the first); layers at their depth, big enough for every shot
     if (doc.sets.length) {
       const fov = p.camera.base.fov || 40, dist0 = focalFor(fov, H);
@@ -292,7 +339,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       if (doc.shots.some((q) => q.set && !setImgs[q.set])) report.missing.push("a SHOT names a set that is not defined");
       const layers: ImageLayer[] = [];
       for (const [nm, list] of Object.entries(spans)) for (const [a, b] of list) for (const im of [...(setImgs[nm] || [])].sort((x, y) => y.depth - x.depth)) {
-        const cover = Math.max(W / im.w, H / im.h) * ((maxDist + im.depth) / dist0) * 1.12;
+        const cover = Math.max(W / im.w, H / im.h) * ((maxDist + im.depth) / dist0) * 1.12 * (1 + pathReach * 0.8);
         const span = Object.keys(spans).length > 1 || list.length > 1;
         layers.push({ id: "img_" + Math.random().toString(36).slice(2, 9), kind: "image", name: im.name, visible: true, src: im.src, w: im.w, h: im.h, x: W / 2, y: H / 2 + (H * 0.12) * (im.depth / Math.max(1, maxDist)) + im.y * ((dist0 + im.depth) / dist0), z: im.depth, scale: cover, fit: "free", ...(span ? { t0: a, t1: b } : {}) });
       }

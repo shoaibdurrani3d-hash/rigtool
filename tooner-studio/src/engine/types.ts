@@ -45,8 +45,12 @@ export interface CharacterLook {
   bodyPaint?: Paint; bodyPaintKeys?: PaintKey[];
 }
 
+// idle life (phase 9.5): the character never stands dead still. Breathing, a slow sway and weight shifts
+// on top of whatever pose or action plays. 1 = natural, 0 = off.
+export interface IdleLife { on: boolean; breath: number; sway: number; legs: number; arms: number; head: number; speed: number }
 export interface CharacterLayer {
   id: string; kind: "character"; name: string; visible: boolean;
+  life?: IdleLife;
   charType: string;
   look: CharacterLook;
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];   // world placement (yaw 0 = facing right)
@@ -81,6 +85,7 @@ export interface ShapeLayer {
   appearance: Appearance;
   x: number; y: number; z: number; rotation: number; scale: number;
   feature?: import("./faceSwap").ShapeFeature;   // used as a face part (replaces eyes / brows / mouth / nose)
+  guide?: boolean;       // a guide (camera path): shown while editing, never in renders
 }
 
 // Phase 3: a custom character rigged from imported art (SVG / PSD / PNG).
@@ -109,6 +114,7 @@ export interface SkBone {
 }
 export interface RigLayer {
   id: string; kind: "rig"; name: string; visible: boolean;
+  life?: IdleLife;
   skeleton?: { bones: SkBone[] };   // custom skeleton (replaces the human rig + library poses)
   art: RigArt;                  // the view being edited ("primary"); more views below
   views?: RigView[];
@@ -281,7 +287,8 @@ export interface FaceKitLayer {
   sphere?: { on: boolean; flat: number; auto: boolean };
   blinks?: { id: string; t: number; frames: number }[];   // keyed blinks: added on top of the lid animation (never rewrite it)   // features slide round the head when it turns (auto = with the character)
   lipTiming?: Record<string, number>;             // frames each mouth shape holds
-  plate?: { shape: "round" | "flat"; extrude: number; corner: number; side?: string };   // the face layer as a 3D form: sphere, or a flat plate with thickness; corner 1 = circle … 0 = square
+  plate?: { shape: "round" | "flat"; extrude: number; corner: number; side?: string };
+  wobble?: import("./wobble").FaceWobble;        // stretch + settle on every expression change (9.5); warp: tracks fk.face.warp / bulge / taper   // the face layer as a 3D form: sphere, or a flat plate with thickness; corner 1 = circle … 0 = square
 }
 // a light (phase 8): sun, point light or ambient level; keyable values in tracks (lighting.ts)
 export interface LightLayer {
@@ -296,8 +303,17 @@ export interface LightLayer {
 export interface CaptionLayer { id: string; kind: "caption"; name: string; visible: boolean; cues: import("./captions").CaptionCue[]; style: import("./captions").CaptionStyle }
 export type Layer = CaptionLayer | CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer | LightLayer;
 
-export interface CameraState { tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number }
-export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number }
+export interface CameraState {
+  tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number;
+  // phase 9.5 (optional in older files): position along the camera path 0..1, lens shift (frame fractions),
+  // depth of field: f-stop (0 = off) and focus distance (0 = the target / look-at point)
+  along?: number; shiftX?: number; shiftY?: number; fstop?: number; focus?: number;
+}
+// the camera follows a path drawn with the pen tool. target: it keeps looking at the target point (tx / ty / tz,
+// or a character it follows); free: it looks straight ahead (yaw / pitch add a turn), so the path is where the
+// frame centre travels. dist = how far in front of the path's plane the camera flies.
+export interface CameraPath { layer: string; mode: "target" | "free"; follow?: string | null; bank?: number; t0?: number; t1?: number }   // t0..t1: when it is used (none = always)
+export interface Camera { keys: { [K in keyof CameraState]?: Key<number>[] }; base: CameraState; shake: number; paths?: CameraPath[] }
 
 export interface Project {
   app: "tooner-studio"; version: 1;

@@ -1,5 +1,6 @@
 // Rig Builder: bones per part, pivots, art view and how the custom character moves.
 import { evalKeys } from "../engine/keys";
+import LifeBox from "./LifeBox";
 import { ColorPick } from "./ColorPick";
 import type { Ease, RigLayer, RigPart } from "../engine/types";
 import { TrackNum } from "./PartCard";
@@ -56,6 +57,7 @@ export default function RigPanel({ L }: { L: RigLayer }) {
     <>
       <h4>{L.name} <small>custom rig · {L.parts.length} parts</small></h4>
       <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
+      <LifeBox L={L} />
 
       <h5>Rig builder</h5>
       <div className="presets">

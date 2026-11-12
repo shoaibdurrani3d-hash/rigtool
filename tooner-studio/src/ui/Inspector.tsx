@@ -4,7 +4,7 @@ import { newPropTracks } from "../engine/props";
 import { SWAP_FX, SWAP_TARGETS, type ShapeFeature, type SwapFx, type SwapTarget } from "../engine/faceSwap";
 import LightPanel from "./LightPanel";
 import { SR } from "../core/sr";
-import { cameraStateAt, focalFor } from "../engine/camera";
+import { cameraStateAt, focalFor, fovFromLens, lensFromFov } from "../engine/camera";
 import { evalKeys } from "../engine/keys";
 import type { AudioLayer, CameraState, CharacterLayer, Ease, ImageLayer, PartName, PropAttach, PropLayer, ShapeLayer } from "../engine/types";
 import { attachBones } from "../engine/props";
@@ -20,6 +20,7 @@ import RigPanel, { ShapeSetPicker } from "./RigPanel";
 const FacePanel = lazy(() => import("./FacePanel"));
 const FaceRigPanel = lazy(() => import("./FaceRigPanel"));
 import FxPanel from "./FxPanel";
+import LifeBox from "./LifeBox";
 const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { lazy, Suspense, useState } from "react";
@@ -35,6 +36,7 @@ function CharacterPanel({ L }: { L: CharacterLayer }) {
     <>
       <h4>{L.name} <small>{SR.CHAR_TYPES[L.charType]?.label}</small></h4>
       <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
+      <LifeBox L={L} />
       <h5>Placement & 3D facing</h5>
       <Num label="X" value={evalKeys(L.x, t, 960)} min={-1000} max={3000} onChange={(v) => s.keyCharacter(L.id, "x", v)} anim={placeAnim(L, "x")} />
       <Num label="Depth (Z)" value={evalKeys(L.z, t, 0)} min={-1500} max={3000} onChange={(v) => s.keyCharacter(L.id, "z", v)} anim={placeAnim(L, "z")} />
@@ -210,6 +212,7 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
       <Num label="Depth (Z)" value={L.z} min={-1500} max={4000} onChange={(v) => upd((l) => { l.z = v; })} />
       <Num label="Rotation°" value={L.rotation} min={-180} max={180} onChange={(v) => upd((l) => { l.rotation = v; })} />
       <Num label="Scale" value={L.scale} min={0.05} max={10} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
+      <CameraPathBox L={L} />
       {(() => {
         const keys = s.nodeSel.length ? s.nodeSel : L.paths.flatMap((q, pi) => q.nodes.map((_, ni) => pi + ":" + ni));
         const first = keys.map((k) => k.split(":").map(Number)).map(([pi, ni]) => L.paths[pi]?.nodes[ni]?.r || 0);
@@ -375,12 +378,51 @@ function ImagePanel({ L }: { L: ImageLayer }) {
   );
 }
 
+// a pen path as the camera's route
+function CameraPathBox({ L }: { L: ShapeLayer }) {
+  const s = usePanelStore();
+  const P = s.project.camera.paths?.find((q) => q.layer === L.id), on = !!P;
+  const setP = (fn: (q: import("../engine/types").CameraPath) => void) => s.commit((q) => { const c = q.camera.paths?.find((x) => x.layer === L.id); if (c) fn(c); });
+  const chars = s.project.layers.filter((l) => l.kind === "character" || l.kind === "rig");
+  function use(mode: "target" | "free") {
+    const t = s.time, dur = Math.max(1, s.project.duration - t);
+    s.commit((q) => {
+      const head = chars[0];
+      q.camera.paths = [...(q.camera.paths || []).filter((x) => x.layer !== L.id), { layer: L.id, mode, follow: mode === "target" && head ? head.id : null, bank: 0 }];
+      q.camera.keys.along = [{ t, v: 0, ease: "smooth" }, { t: t + dur, v: 1, ease: "smooth" }];
+      const sl = q.layers.find((l) => l.id === L.id) as ShapeLayer; if (sl) sl.guide = true;
+    });
+  }
+  return (
+    <>
+      <h4>Camera path</h4>
+      {!on && <div className="presets">
+        <button onClick={() => use("target")} title="The camera flies along this path and keeps looking at the target (a character's head)">Camera path: Target</button>
+        <button onClick={() => use("free")} title="The camera flies along this path looking straight ahead: the path is where the frame centre travels">Camera path: Free</button>
+      </div>}
+      {on && P && <>
+        <div className="prop"><span className="lbl">Mode</span><select value={P.mode} onChange={(e) => setP((c) => { c.mode = e.target.value as "target" | "free"; })}><option value="target">Target (looks at a point)</option><option value="free">Free (looks ahead)</option></select></div>
+        {P.mode === "target" && <div className="prop"><span className="lbl">Look at</span><select value={P.follow || ""} onChange={(e) => setP((c) => { c.follow = e.target.value || null; })}>
+          <option value="">Target point (Target X / Y / Z)</option>{chars.map((c) => <option key={c.id} value={c.id}>{c.name}'s head</option>)}</select></div>}
+        <Num label="Used from (s)" value={P.t0 ?? 0} min={0} max={s.project.duration} step={0.05} onChange={(v) => setP((c) => { c.t0 = v; })} />
+        <Num label="Used until (s)" value={P.t1 ?? s.project.duration} min={0} max={s.project.duration} step={0.05} onChange={(v) => setP((c) => { c.t1 = v; })} />
+        <Num label="Bank (lean in turns)" value={P.bank || 0} min={-3} max={3} step={0.1} onChange={(v) => setP((c) => { c.bank = v; })} />
+        <div className="presets">
+          <button onClick={() => s.commit((q) => { const sl = q.layers.find((l) => l.id === L.id) as ShapeLayer; if (sl) sl.guide = !sl.guide; })}>{L.guide ? "Show in render" : "Hide in render"}</button>
+          <button onClick={() => s.commit((q) => { q.camera.paths = (q.camera.paths || []).filter((x) => x.layer !== L.id); if (!q.camera.paths.length) delete q.camera.keys.along; const sl = q.layers.find((l) => l.id === L.id) as ShapeLayer; if (sl) sl.guide = false; })}>Stop using as camera path</button>
+        </div>
+        <div className="hint">"Along path" (0 = start, 1 = end) is keyed on the camera: change its keys in the timeline to set the speed. Distance = how far in front of the path the camera flies.</div>
+      </>}
+    </>
+  );
+}
+
 function ProjectPanel() {
   const s = usePanelStore();
   const p = s.project;
   const cs = cameraStateAt(p.camera, s.time);
   const camNum = (label: string, k: keyof CameraState, min: number, max: number, step = 1) => (
-    <Num label={label} value={cs[k]} min={min} max={max} step={step} onChange={(v) => s.setCameraBase({ [k]: v })}
+    <Num label={label} value={cs[k] ?? 0} min={min} max={max} step={step} onChange={(v) => s.setCameraBase({ [k]: v })}
       anim={{ on: !!p.camera.keys[k]?.length, atKey: !!p.camera.keys[k]?.some((q) => Math.abs(q.t - s.time) < 1e-3), toggle: () => s.toggleCamAnim(k), toggleKey: () => s.toggleCamKeyAt(k) }} />
   );
   function preset(kind: string) {
@@ -418,11 +460,23 @@ function ProjectPanel() {
       {camNum("Roll°", "roll", -45, 45)}
       {camNum("Distance", "dist", 200, 6000)}
       {camNum("Field of view", "fov", 10, 100)}
+      <Num label="Lens (mm)" value={Math.round(lensFromFov(cs.fov, p.width, p.height) * 10) / 10} min={8} max={300} step={1} onChange={(v) => s.setCameraBase({ fov: Math.round(fovFromLens(v, p.width, p.height) * 100) / 100 })} />
+      {camNum("Shift X", "shiftX", -1, 1, 0.01)}
+      {camNum("Shift Y", "shiftY", -1, 1, 0.01)}
       {camNum("Target X", "tx", -1000, 3000)}
       {camNum("Target Y", "ty", -1000, 2000)}
       {camNum("Target Z", "tz", -2000, 3000)}
       {camNum("Shake", "shake", 0, 40, 0.5)}
       {camNum("Shake speed", "shakeSpeed", 0.1, 4, 0.05)}
+      <h4>Depth of field</h4>
+      {camNum("F-stop (0 = off)", "fstop", 0, 22, 0.1)}
+      {camNum("Focus distance (0 = target)", "focus", 0, 10000, 10)}
+      <div className="hint">Lower f-stop = more blur away from the focus. Focus 0 keeps the target (or the followed head) sharp.</div>
+      <h4>Camera path</h4>
+      {p.camera.paths?.length ? <>
+        <div className="hint">Following {p.camera.paths.map((c) => `"${p.layers.find((l) => l.id === c.layer)?.name || "missing path"}" (${c.mode})`).join(", ")}. Select a path for its options.</div>
+        {camNum("Along path", "along", 0, 1, 0.001)}
+      </> : <div className="hint">Draw a path with the pen tool, select it, and choose "Camera path: Target" or "Free".</div>}
       <div className="presets">
         <button onClick={() => preset("orbit")}>Orbit 360°</button>
         <button onClick={() => preset("swing")}>Swing</button>

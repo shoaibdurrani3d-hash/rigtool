@@ -83,11 +83,13 @@ export function applyShots(p: Project) {
     for (const k of PROPS) {
       // a camera move in: the last key of the shot before eases straight into this framing
       if (glide) { const prev = keys[k]!; if (prev.length) prev[prev.length - 1] = { t: s.t0, v: prev[prev.length - 1].v, ease: "snappy" }; }
-      keys[k]!.push({ t: glide ? s.t0 + s.in.dur : s.t0, v: Math.round(A[k] * 1000) / 1000, ease: ease === "hold" ? "linear" : ease });
-      keys[k]!.push({ t: end, v: Math.round((ease === "hold" ? A[k] : B[k]) * 1000) / 1000, ease: intoNext ? "smooth" : "hold" });
+      keys[k]!.push({ t: glide ? s.t0 + s.in.dur : s.t0, v: Math.round((A[k] ?? 0) * 1000) / 1000, ease: ease === "hold" ? "linear" : ease });
+      keys[k]!.push({ t: end, v: Math.round(((ease === "hold" ? A[k] : B[k]) ?? 0) * 1000) / 1000, ease: intoNext ? "smooth" : "hold" });
     }
   });
-  p.camera.keys = keys as Project["camera"]["keys"];
+  // other camera keys (path progress, lens shift, depth of field) are not the shots' to rewrite
+  const rest = Object.fromEntries(Object.entries(p.camera.keys).filter(([k]) => !PROPS.includes(k as keyof CameraState)));
+  p.camera.keys = { ...rest, ...keys } as Project["camera"]["keys"];
 }
 let n = 0;
 export function newShot(p: Project, t0: number, t1: number, patch: Partial<Shot> = {}): Shot {

@@ -2,6 +2,41 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 9.5: path camera, idle life, face wobble
+
+**Camera**
+- **Camera path**: draw a route with the pen tool, select it, and pick **Camera path: Target** (the camera
+  flies along the path and keeps looking at a character's head or the target point) or **Free** (it looks
+  straight ahead, so the path is where the middle of the frame travels). "Along path" (0 → 1) is keyed on the
+  camera, so the speed is in its keys. The path is a guide: it shows while editing and never in renders.
+  Each path has a time range (Used from / until), so different shots can fly different routes. Bank leans the
+  camera into turns.
+- **Lens (mm)** (36 mm sensor, like Blender), **Shift X / Y** (moves the frame without turning the camera).
+- **Depth of field**: F-stop (0 = off) and Focus distance (0 = keep the target / followed head sharp). Things
+  in front of and behind the focus blur more as the f-stop gets lower. All of them are keyable.
+- Story script, per shot: `| path: bottom-right` (also bottom-left, top-right, top-left, left, right, below,
+  above): the camera sweeps in from that side to the character's face over the shot. `| zoom: 1.3` zooms
+  the lens at the end of the shot. `| dof: 2.8` sets the f-stop.
+
+**Idle life** (characters and rigs): **Breathe and move while idle** adds breathing (the chest rises, shoulders
+lift, the head bobs), a slow body sway and weight shifts from leg to leg on top of every pose and action, so a
+character never stands frozen. Breathing, sway, legs, arms, head and speed each have an amount. Story-built
+characters have it on (write `still` in the CAST options to turn it off).
+
+**Face**
+- **Wobble on expression change** (Face Kit › Face): the face stretches and settles every time the expression
+  changes. Style overshoot, elastic, anticipate (squashes first) or bounce; direction up-down, sideways or
+  pop; intensity and length. "Stretch the character's head too" stretches the rig's own head with it. In a
+  story: `MOTION: overshoot wobble 0.15` (elastic / bouncy / anticipate pick the style).
+- **Face warp**: Bulge (or pinch), Taper (top wider or narrower) and Bend sideways. All keyable, next to the
+  face's squash / stretch.
+
+**Timeline and canvas**
+- **Ctrl+drag a selected key** stretches the timing of all selected keys about the far end (like After Effects'
+  Alt+drag). Alt+drag still duplicates.
+- **Ctrl+A** over the timeline selects every key of the selected layer (the camera's when none is selected); on
+  the canvas it selects every character and object. Dragging one then moves them all.
+
 ## Phase 9: story pipeline (script → scene → video)
 
 **📜 Story** (toolbar): write or paste a script, pick your voice audio and a background, then

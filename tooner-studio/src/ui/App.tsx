@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { demoProject, useStore } from "./store";
+import { demoProject, useStore, type KeyRef } from "./store";
 import { playAudio, stopAudio } from "./audio";
 import Toolbar from "./Toolbar";
 import Library from "./Library";
@@ -58,6 +58,19 @@ export default function App() {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); s.redo(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && s.selKeys.length) { e.preventDefault(); s.copySel(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") { e.preventDefault(); s.pasteKeys(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+        // Ctrl+A: over the timeline = every key of the selected layer (or the camera); elsewhere = every object and character
+        e.preventDefault();
+        const tl = document.querySelector(".timeline:hover");
+        if (tl) {
+          const owner = s.selection || "camera", refs: KeyRef[] = [];
+          tl.querySelectorAll<HTMLElement>("[data-kref]").forEach((el) => { for (const r of JSON.parse(el.dataset.kref!) as KeyRef[]) if (r.owner === owner && !refs.some((q) => q.owner === r.owner && q.track === r.track && Math.abs(q.t - r.t) < 1e-3)) refs.push(r); });
+          s.setSelKeys(refs);
+        } else {
+          const ids = s.project.layers.filter((l) => l.visible && ["character", "rig", "prop", "shape", "facekit", "face", "facerig"].includes(l.kind) && !(l.kind === "facekit" || l.kind === "face" || l.kind === "facerig" ? l.attach : false)).map((l) => l.id);
+          if (ids.length) { s.select(ids[0]); useStore.setState({ multi: ids.slice(1) }); }
+        }
+      }
       else if (e.key === "Delete" || e.key === "Backspace") {
         const L = shapeOf(s.project, s.selection);
         if (s.tool === "direct" && s.rigEdit && s.rigPart && s.nodeSel.length) {

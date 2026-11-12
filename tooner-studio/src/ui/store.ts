@@ -121,6 +121,7 @@ export interface State {
   setSelKeys: (k: KeyRef[]) => void;
   moveKeys: (owner: string, t0: number, t1: number, base?: Project, track?: string) => void;
   moveSel: (dt: number, base: Project, refs: KeyRef[]) => void;
+  retimeSel: (fn: (t: number) => number, base: Project, refs: KeyRef[]) => void;   // every selected key to fn(its time) (Ctrl+drag stretches)
   deleteKeysAt: (owner: string, t: number, track?: string) => void;
   deleteSel: () => void;
   setKeysEase: (owner: string, t: number, ease: Ease, track?: string) => void;
@@ -164,7 +165,7 @@ export function paintLists(l: Layer): Record<string, PaintKey[]> {
 export function camValue(cam: Project["camera"], t: number, k: keyof CameraState): number {
   const st = cameraStateAt({ ...cam, shake: 0, base: { ...cam.base, shake: 0 }, keys: { ...cam.keys, shake: undefined } }, t);
   if (k === "shake") return evalKeys(cam.keys.shake, t, cam.base.shake ?? cam.shake ?? 0);
-  return st[k];
+  return st[k] ?? 0;
 }
 export interface KeyRef { owner: string; t: number; track?: string }   // track: "pos.x|z|yaw", "cam.<prop>" or a part track
 // undo grouping: which mouse press is going on (0 = none) and the last commit
@@ -628,10 +629,11 @@ export const useStore = create<State>((set, get) => ({
     }
     if (base) set({ project: next }); else get().commit((p) => { Object.assign(p, next); });
   },
-  moveSel(dt, base, refs) {
+  moveSel(dt, base, refs) { get().retimeSel((t) => t + dt, base, refs); },
+  retimeSel(fn, base, refs) {
     const next = clone(base);
     for (const r of refs) for (const list of keyLists(next, r.owner, r.track)) {
-      for (const k of list) if (near(k.t, r.t) && !(k as Key<number> & { _m?: boolean })._m) { k.t = Math.max(0, r.t + dt); (k as Key<number> & { _m?: boolean })._m = true; }
+      for (const k of list) if (near(k.t, r.t) && !(k as Key<number> & { _m?: boolean })._m) { k.t = Math.max(0, fn(r.t)); (k as Key<number> & { _m?: boolean })._m = true; }
     }
     // clean marks, keep lists sorted, later keys win on collisions
     for (const r of refs) for (const list of keyLists(next, r.owner, r.track)) {
@@ -639,7 +641,7 @@ export const useStore = create<State>((set, get) => ({
       list.sort((a, b) => a.t - b.t);
       for (let i = list.length - 1; i > 0; i--) if (near(list[i].t, list[i - 1].t)) list.splice(i - 1, 1);
     }
-    set({ project: next, selKeys: refs.map((r) => ({ ...r, t: Math.max(0, r.t + dt) })), selectedKey: refs[0] ? { ...refs[0], t: Math.max(0, refs[0].t + dt) } : null });
+    set({ project: next, selKeys: refs.map((r) => ({ ...r, t: Math.max(0, fn(r.t)) })), selectedKey: refs[0] ? { ...refs[0], t: Math.max(0, fn(refs[0].t)) } : null });
   },
   deleteKeysAt(owner, t, track) {
     get().commit((p) => {

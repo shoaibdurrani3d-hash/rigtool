@@ -75,7 +75,7 @@ export default function Timeline() {
   const width = Math.max(800, (dur + 2) * pps);
   const area = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const drag = useRef<{ kind: "move" | "trim" | "trimL" | "scrub" | "key" | "box" | "wa"; id?: string; x0: number; y0?: number; v0: number; v1?: number; v2?: number; base?: typeof p; refs?: KeyRef[]; moved?: boolean; add?: boolean; edge?: "in" | "out" | "both" } | null>(null);
+  const drag = useRef<{ kind: "move" | "trim" | "trimL" | "scrub" | "key" | "box" | "wa"; id?: string; x0: number; y0?: number; v0: number; v1?: number; v2?: number; base?: typeof p; refs?: KeyRef[]; moved?: boolean; add?: boolean; edge?: "in" | "out" | "both"; anchor?: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [rowH, setRowH] = useState<Record<string, number>>({});        // stretched rows (value curves)
@@ -156,7 +156,13 @@ export default function Timeline() {
         if (k) { const c = fastClone(k) as typeof k & { _m?: boolean; src?: string }; c._m = true; delete c.src; list.splice(list.indexOf(k), 0, c); }
       }
     }
-    drag.current = { kind: "key", x0: e.clientX, v0: refs[0].t, base, refs: sel, add: e.altKey };
+    // Ctrl+drag (like After Effects' Alt+drag): stretch the selected keys' timing about the far end
+    let anchor: number | undefined;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && sel.length > 1) {
+      const ts = sel.map((q) => q.t), lo = Math.min(...ts), hi = Math.max(...ts);
+      anchor = Math.abs(refs[0].t - lo) < 1e-3 ? hi : lo;
+    }
+    drag.current = { kind: "key", x0: e.clientX, v0: refs[0].t, base, refs: sel, add: e.altKey, anchor };
     capture();
   }
   function areaDown(e: React.MouseEvent) {
@@ -181,6 +187,12 @@ export default function Timeline() {
       const shift = snap(d.v0 + dt) - d.v0;
       if (!d.moved && Math.abs(e.clientX - d.x0) < 3) return;
       d.moved = true;
+      if (d.anchor !== undefined && Math.abs(d.v0 - d.anchor) > 1e-3) {
+        const A = d.anchor, k = Math.max(0.02, (snap(d.v0 + dt) - A) / (d.v0 - A));
+        s.retimeSel((t) => Math.round((A + (t - A) * k) * fps * 1000) / (fps * 1000), d.base!, d.refs!);
+        useStore.setState({ time: Math.max(0, A + (d.v0 - A) * k) });
+        return;
+      }
       s.moveSel(shift, d.base!, d.refs!);
       useStore.setState({ time: Math.max(0, d.v0 + shift) });
       return;

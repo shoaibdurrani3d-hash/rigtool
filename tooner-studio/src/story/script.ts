@@ -19,7 +19,8 @@ export type StoryItem =
   | { kind: "line"; who: string; emotion?: string; action?: string; text: string; src: number; cues?: WordCue[] }
   | { kind: "action"; who: string; emotion?: string; action?: string; src: number }
   | { kind: "pause"; dur: number; src: number };
-export interface StoryShot { framing: string; on: string[]; dur?: number; move: string; angle: string; side?: number; amount?: number; trans: { kind: string; dur: number }; items: StoryItem[]; src: number; set?: string; light?: string; x?: number }
+export interface StoryShot { framing: string; on: string[]; dur?: number; move: string; angle: string; side?: number; amount?: number; trans: { kind: string; dur: number }; items: StoryItem[]; src: number; set?: string; light?: string; x?: number;
+  path?: string; dof?: number; zoom?: number }   // path: the camera flies in from that side (bottom-right...), dof: f-stop, zoom: lens zoom at the end
 export interface StorySet { name: string; layers: { name: string; file: string; depth: number; y?: number }[] }   // y: move the layer up (-) or down (+), frame pixels
 export interface StoryDoc {
   title: string; size?: [number, number]; fps?: number; cast: CastMember[];
@@ -120,6 +121,9 @@ export function parseScript(text: string): StoryDoc {
         else if ((m = /^amount\s*:\s*(\d+(?:\.\d+)?)/i.exec(p))) shot!.amount = Number(m[1]);
         else if ((m = /^set\s*:\s*(.+)$/i.exec(p))) shot!.set = m[1].trim().toLowerCase();
         else if ((m = /^light\s*:\s*(.+)$/i.exec(p))) shot!.light = m[1].trim();
+        else if ((m = /^path\s*:\s*([a-z -]+)$/i.exec(p))) shot!.path = m[1].trim().toLowerCase().replace(/\s+/g, "-");
+        else if ((m = /^dof\s*:\s*f?\/?(\d+(?:\.\d+)?)$/i.exec(p))) shot!.dof = Number(m[1]);
+        else if ((m = /^zoom\s*:\s*(\d+(?:\.\d+)?)x?$/i.exec(p))) shot!.zoom = Number(m[1]);
         else if (moveOf(p)) shot!.move = moveOf(p);
         else doc.errors.push({ line: src, msg: `Not understood in SHOT: "${p}"` });
       });
