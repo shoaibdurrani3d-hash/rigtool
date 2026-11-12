@@ -7,8 +7,9 @@ import { applyShots, newShot } from "../engine/shots";
 import { DEFAULT_LIFE } from "../engine/timeline";
 import { applyLens, facingYaw, fxFor, objectPositions, placeCast, resolve, shotLights, type B2 } from "./build2";
 import { applyFeature, applyMix, gaze, modifier, parseWalk, posture, turnTo, walkSpeed, type Mix, type Walk } from "./behave";
+import { applyModifiers } from "./modifiers";
 import { runPhysics, type EnvColl, type ObjOp, type Release } from "./phys";
-import { attachFor, catchGesture, catchPoint, fall, fly, handAt, parseHandOp, pickGesture, reach, throwGesture, type Hand, type HandOp } from "./hands";
+import { attachFor, carryWeight, catchGesture, catchPoint, fall, fly, handAt, parseHandOp, pickGesture, reach, throwGesture, type Hand, type HandOp } from "./hands";
 import { parseRule, runRules, type Fact, type Rule, type RuleCtx } from "./rules";
 import { colorWord } from "./script2";
 import { expressionMix, strongest } from "./script2";
@@ -450,6 +451,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         if (def?.opts.rot) O.tracks.rot = [{ t: 0, v: Number(/-?[\d.]+/.exec(def.opts.rot)?.[0] || 0) }];
         const parents = (O.parents = O.parents || []);
         let holder: { L: Animated; who: string; hand: Hand } | null = O.attach ? { L: p.layers.find((l) => l.id === O!.attach!.layer) as Animated, who: ops[0].who, hand: ops[0].hand } : null;
+        // weight (10D): mass in kg -> 0 (light) .. 1 (as heavy as can be carried), and who carried it when
+        const kg = Number(/[\d.]+/.exec(def?.opts.mass || def?.opts.weight || "")?.[0] || 0), heavy = Math.max(0, Math.min(1, (kg - 3) / 37));
         const freeAt = (t: number): [number, number, number] => [evalKeys(O!.tracks.x, t, W / 2), evalKeys(O!.tracks.y, t, gy - halfH), evalKeys(O!.tracks.z, t, O!.z)];
         const posOf = (n: string, t: number): [number, number, number] | null => { const L = layerOf(n); if (L) return handAt(L, p, t, "R") || [evalKeys(L.x, t, W / 2), gy - U, evalKeys(L.z, t, 0)]; const q = objPos[shotAt(t)]?.[n.toLowerCase()]; if (!q) return null; const d2 = (doc.objects || []).find((x) => x.name.toLowerCase() === n.toLowerCase()); return [q.x, gy - (d2?.size || 0.8) * U * 0.9, q.z]; };
         const toFree = (t: number, at: [number, number, number]) => { parents.push({ t, to: null }); O!.tracks.x = putFree(O!.tracks.x, t, at[0]); O!.tracks.y = putFree(O!.tracks.y, t, at[1]); O!.tracks.z = putFree(O!.tracks.z, t, at[2]); };
@@ -472,7 +475,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           if (op.kind === "hold" || op.kind === "pick") {
             if (!holder && !(op === ops[0] && O.attach)) {
               const at = freeAt(op.t);
-              if (op.kind === "pick" || parents.length || !O.attach) pickGesture(L, p, hand, at, op.t);
+              if (op.kind === "pick" || parents.length || !O.attach) pickGesture(L, p, hand, at, op.t, heavy);
               parents.push({ t: op.t, to: attachFor(L.id, op.hand) });
             }
             holder = { L, who: op.who, hand: op.hand };
@@ -482,7 +485,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
             if (!from) continue;
             toFree(op.t, from);
             // a real fall (physics): it lands, bounces, rolls, hits what is below it
-            releases.push({ O, name: def?.name || nm, t: op.t, from: kindOf === "model" ? [from[0], from[1] - (def?.size || 0.3) * U * 0.5, from[2]] : from, vel: [0, 0, 0], group: L.id });
+            releases.push({ O, name: def?.name || nm, t: op.t, from: kindOf === "model" ? [from[0], from[1] - (def?.size || 0.3) * U * 0.5, from[2]] : from, vel: [0, 0, 0], group: L.id, spin: 30 });
             facts.push({ type: "drops", who: op.who, target: nm, t: op.t });
             holder = null;
           } else if (op.kind === "give" && op.to) {
@@ -534,6 +537,17 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           }
         }
         parents.sort((a, b) => a.t - b.t);
+        // heavy things weigh on whoever carries them (from the parent switches: who held it, from when to when)
+        if (heavy > 0.05) {
+          const spans: { at: import("../engine/types").PropAttach | null; t0: number }[] = [{ at: O.attach || null, t0: 0 }, ...parents.map((q) => ({ at: q.to, t0: q.t }))];
+          spans.forEach((sp, i) => {
+            const H = sp.at && p.layers.find((l) => l.id === sp.at!.layer && (l.kind === "character" || l.kind === "rig")) as Animated | undefined;
+            if (!H || !sp.at) return;
+            const t1 = i + 1 < spans.length ? spans[i + 1].t0 : p.duration, side: Hand = sp.at.joint === "hands" ? "both" : sp.at.joint === "handL" ? "L" : "R";
+            if (O!.tracks.opacity?.length && evalKeys(O!.tracks.opacity, (sp.t0 + t1) / 2, 1) < 0.5) return;
+            carryWeight(H, p, sp.t0 + 0.15, t1, heavy, side);
+          });
+        }
       }
     }
     // the RULES: facts from everything built, then the rules work out (and do) what follows
@@ -1000,6 +1014,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       p.layers.push(L);
     }
     // Story 2 (10B): RULES
+    // modifiers (10D): spin, float, wobble, pulse, squash, jiggle, follow, look_at, trail — on top of everything else
+    if (doc.version === 2 && (doc.objects || []).some((o) => o.opts.modifiers || o.opts.modifier || o.opts.mods)) applyModifiers({ p, doc, U: doc.units || 180, duration: p.duration, notes, contacts: physContacts, fx: (n) => fxFor(n) });
     if (doc.version === 2) runStoryRules();
     // collisions on the world map even without rules
     if (physContacts.length && !(p.storyEvents || []).some((e) => e.kind === "hit")) p.storyEvents = [...(p.storyEvents || []), ...facts.filter((f) => f.type === "hits" || f.type === "touches").map((f) => ({ t: f.t, label: `${f.who} ${f.type} ${f.target}`, x: f.at?.x, z: f.at?.z, kind: "hit" as const }))];

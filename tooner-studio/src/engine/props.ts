@@ -169,7 +169,7 @@ export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, a
     if (!Wp) return null;
     F = { o: Wp.pos, X: cam.right as V3, Y: cam.down as V3, Z: mul(cam.forward as V3, -1), unit: 1 };
     const hr = Wp.rot - tv(l, "rot", t, 0);
-    return placeFrom(F, [0, 0, 0], size, rx, ry, rz + hr, l, cam, null);
+    return placeFrom(F, [0, 0, 0], size, rx, ry, rz + hr, l, cam, null, t);
   }
   if (att && host && (host.kind === "character" || host.kind === "rig")) {
     F = boneFrame(p, host, att.joint, att.at ?? 1, t, cam);
@@ -179,7 +179,7 @@ export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, a
       const u = att.scaleWith || F.screen ? F.unit : 1;          // flat skeletons work in art pixels
       off = [(ox + (c.ox || 0)) * u, (oy + (c.oy || 0)) * u, (tv(l, "oz", t, 0) + (c.oz || 0)) * u];
       if (att.scaleWith || F.screen) size *= F.unit;
-      if (F.grip !== undefined) size = sc * Math.max(F.grip * 1.12, (F.unit || 1) * 60) / Math.max(1, l.w);      // as wide as the hands hold it
+      if (F.grip !== undefined && !att.keepSize) size = sc * Math.max(F.grip * 1.12, (F.unit || 1) * 60) / Math.max(1, l.w);      // as wide as the hands hold it
       if (l.billboard) F = { ...F, X: F.screen ? [1, 0, 0] : cam.right as V3, Y: F.screen ? [0, 1, 0] : cam.down as V3, Z: F.screen ? [0, 0, -1] : mul(cam.forward as V3, -1) };
     }
   }
@@ -188,9 +188,9 @@ export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, a
     const pos: V3 = [tv(l, "x", t, W / 2) + (c.ox || 0), tv(l, "y", t, H / 2) + (c.oy || 0), tv(l, "z", t, l.z) + (c.oz || 0)];
     F = l.billboard === false ? { o: pos, X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, -1], unit: 1 } : { o: pos, X: cam.right as V3, Y: cam.down as V3, Z: mul(cam.forward as V3, -1), unit: 1 };
   }
-  return placeFrom(F, off, size, rx, ry, rz, l, cam, att);
+  return placeFrom(F, off, size, rx, ry, rz, l, cam, att, t);
 }
-function placeFrom(F: Frame3, off: V3, size: number, rx: number, ry: number, rz: number, l: PropLayer, cam: Projector, att: PropAttach | null): PropPlace | null {
+function placeFrom(F: Frame3, off: V3, size: number, rx: number, ry: number, rz: number, l: PropLayer, cam: Projector, att: PropAttach | null, T0 = 0): PropPlace | null {
   // object axes: rotate X, then Y, then Z (degrees) inside the frame
   const R = (v: V3): V3 => {
     let q = v;
@@ -224,6 +224,9 @@ function placeFrom(F: Frame3, off: V3, size: number, rx: number, ry: number, rz:
     const behind = order === "back" || (order === "auto" && F.refDepth !== undefined && o.depth > F.refDepth + 4);   // ("between" is drawn inside the character, see render)
     depth = F.hostDepth + (behind ? 0.5 : -0.5);
   }
+  // squash and stretch (x / y scale of the art)
+  const sxk = l.tracks.sx?.length ? trackAt(l, "sx", T0) : 1, syk = l.tracks.sy?.length ? trackAt(l, "sy", T0) : 1;
+  if (sxk !== 1 || syk !== 1) { ax = [ax[0] * sxk, ax[1] * sxk]; ay = [ay[0] * syk, ay[1] * syk]; }
   return { o, ax, ay, depth, x: o.x, y: o.y, rot: Math.atan2(ax[1], ax[0]), s: Math.hypot(ax[0], ax[1]) };
 }
 

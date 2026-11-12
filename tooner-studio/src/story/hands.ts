@@ -35,7 +35,7 @@ function parseOp(who: string, clean: string, t: number, hand: Hand): HandOp | nu
   return null;
 }
 
-export const attachFor = (layer: string, hand: Hand): PropAttach => (hand === "both" ? { layer, joint: "hands", at: 0.5, order: "between", scaleWith: false } : { layer, joint: hand === "L" ? "handL" : "handR", at: 1, order: "front", scaleWith: false });
+export const attachFor = (layer: string, hand: Hand): PropAttach => (hand === "both" ? { layer, joint: "hands", at: 0.5, order: "between", scaleWith: false, keepSize: true } : { layer, joint: hand === "L" ? "handL" : "handR", at: 1, order: "front", scaleWith: false });
 
 // world point -> the character's pose plane (the space reachLimb works in)
 export function worldToPose(c: PoseCtx, p: [number, number, number]): [number, number] {
@@ -166,10 +166,37 @@ export function catchGesture(L: Animated, P: Project, side: "R" | "L" | "both", 
   ]);
 }
 // picking up: crouch if it is low, reach, close the hand, come back up
-export function pickGesture(L: Animated, P: Project, side: "R" | "L" | "both", at: V3, t: number) {
+export function pickGesture(L: Animated, P: Project, side: "R" | "L" | "both", at: V3, t: number, weight = 0) {
   const b = bodyAt(L, P, t); if (!b) return;
   const low = Math.max(0, Math.min(1, (at[1] - (b.chest[1] + 0.6 * b.unit)) / (0.7 * b.unit)));   // below the waist -> crouch
-  if (low > 0.05) crouch(L, P, t, low);
+  const up = 0.5 + 0.7 * weight;                             // heavy: a slow, straining rise
+  if (low > 0.05 || weight > 0.3) crouch(L, P, t, Math.min(1.2, low + 0.4 * weight), 0.45, up);
   const sides: ("R" | "L")[] = side === "both" ? ["R", "L"] : [side];
-  for (const s of sides) gesture(L, P, s, [{ t: t - 0.55, at, w: 0 }, { t: t - 0.08, at, w: 1 }, { t: t + 0.08, at, w: 1 }, { t: t + 0.5, at, w: 0 }]);
+  for (const s of sides) gesture(L, P, s, [{ t: t - 0.55, at, w: 0 }, { t: t - 0.08, at, w: 1 }, { t: t + 0.08 + 0.2 * weight, at, w: 1 }, { t: t + up, at, w: 0 }]);
+}
+
+// ---------------------------------------------------------------- weight (10D)
+// carrying something heavy: knees give, the hips sink, the spine leans back to balance, the arm(s) hang straight
+// down with it; w = 0 (light) .. 1 (as heavy as can be carried)
+export function carryWeight(L: Animated, P: Project, t0: number, t1: number, w: number, hand: Hand) {
+  if (w < 0.05 || t1 - t0 < 0.2) return;
+  const c = poseCtx(L, P, Math.max(0, t0)), fw = c.wf, sw = 1 - fw, ramp = Math.min(0.35 + 0.3 * w, (t1 - t0) / 3);
+  const env = (u: number) => { const t = t0 + (t1 - t0) * u; return t < t0 + ramp ? smooth((t - t0) / ramp) : t > t1 - ramp ? smooth((t1 - t) / ramp) : 1; };
+  const add: Record<string, number> = { l0: 18 * fw - 18 * sw, l1: -26 * fw + 30 * sw, l2: -18 * fw - 12 * sw, l3: 26 * fw + 24 * sw, s: -10 * sw, h: 6, sq0: 4, sq1: -6 };
+  const n = Math.max(8, Math.round((t1 - t0) * 6));
+  for (const [k, v] of Object.entries(add)) L.tracks = { ...(L.tracks || {}), [k]: overlay(L.tracks?.[k], t0, t1, (u) => v * w * env(u), n) };
+  // the arm(s): hanging down, the hand near the hip (both hands: together in front of the belly)
+  const b = bodyAt(L, P, t0); if (!b) return;
+  const sides: ("R" | "L")[] = hand === "both" ? ["R", "L"] : [hand];
+  for (const s of sides) {
+    const keys: GKey[] = [];
+    const steps = Math.max(2, Math.round((t1 - t0) / 0.5));
+    for (let i = 0; i <= steps; i++) {
+      const t = t0 + ((t1 - t0) * i) / steps, bb = bodyAt(L, P, t); if (!bb) continue;
+      const h0 = handWorld(L, P, t, s); if (!h0) continue;
+      const ox = hand === "both" ? (bb.chest[0] - h0[0]) * 0.6 : 0, oz = hand === "both" ? (bb.chest[2] - h0[2]) * 0.6 : 0;
+      keys.push({ t, at: [h0[0] + ox, Math.max(h0[1], bb.chest[1] + 0.62 * bb.unit) + 0.06 * w * bb.unit, h0[2] + oz], w: i === 0 || i === steps ? 0 : w });
+    }
+    gesture(L, P, s, keys);
+  }
 }

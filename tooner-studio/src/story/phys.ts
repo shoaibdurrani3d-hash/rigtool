@@ -11,7 +11,7 @@ import { simulate, simplify, type Body, type Contact, type V3 } from "../engine/
 import type { Fact } from "./rules";
 import type { StoryDoc } from "./script";
 
-export interface Release { O: PropLayer; name: string; t: number; from: V3; vel: V3; group?: string; held?: "center" | "base" }
+export interface Release { O: PropLayer; name: string; t: number; from: V3; vel: V3; group?: string; held?: "center" | "base"; spin?: number }
 export interface ObjOp { who: string; what: string; t: number; t1?: number }
 export interface EnvColl { name: string; boxes: { min: V3; max: V3 }[]; ground: number; units: number }   // a set's mesh boxes in its own units
 export interface PhysCtx {
@@ -37,7 +37,7 @@ export function runPhysics(c: PhysCtx): PhysOut {
   for (const L of p.layers) {
     if (L.kind !== "character" && L.kind !== "rig") continue;
     const A = L as Animated;
-    bodies.push({ id: L.id, name: L.name, kind: "kinematic", shape: { type: "capsule", r: 0.24 * U, h: 1.65 * U }, mass: 70, bounce: 0.2, friction: 0.6, pos: [0, 0, 0], vel: [0, 0, 0], path: (t) => { const q = placementOf(A, p, t); return [q.x, gy, q.z]; } });
+    bodies.push({ id: L.id, name: L.name, kind: "kinematic", group: L.id, shape: { type: "capsule", r: 0.24 * U, h: 1.65 * U }, mass: 70, bounce: 0.2, friction: 0.6, pos: [0, 0, 0], vel: [0, 0, 0], path: (t) => { const q = placementOf(A, p, t); return [q.x, gy, q.z]; } });
     names[L.id] = L.name;
   }
   // 3D sets: every mesh (trees, rocks, a house) is a solid box
@@ -87,7 +87,7 @@ export function runPhysics(c: PhysCtx): PhysOut {
   for (const r of c.releases) {
     const d = objDef(r.name), sc = evalKeys(r.O.tracks.scale, r.t, 1);
     const R = r.O.model ? r.O.model.size / 2 : Math.max(r.O.w, r.O.h) * sc / 2;
-    bodies.push({ id: r.O.id, name: r.O.name, kind: "dynamic", shape: { type: "sphere", r: Math.max(4, R * 0.9) }, mass: num(d?.opts.mass) ?? 0.5, bounce: num(d?.opts.bounce) ?? 0.45, friction: num(d?.opts.friction) ?? 0.4, drag: 0.05, pos: r.from, vel: r.vel, t0: r.t, group: r.group, spin: 540 });
+    bodies.push({ id: r.O.id, name: r.O.name, kind: "dynamic", shape: { type: "sphere", r: Math.max(4, R * 0.9) }, mass: num(d?.opts.mass) ?? 0.5, bounce: num(d?.opts.bounce) ?? 0.45, friction: num(d?.opts.friction) ?? 0.4, drag: 0.05, pos: r.from, vel: r.vel, t0: r.t, group: r.group, spin: r.spin ?? 540 });
     names[r.O.id] = r.O.name;
     dynamics.set(r.O.id, { L: r.O, base: !!r.O.model, hy: R * 0.9 });
   }

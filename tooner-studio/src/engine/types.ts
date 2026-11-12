@@ -184,6 +184,7 @@ export interface PropAttach {
   layer: string; joint: string; at?: number;
   order?: "auto" | "front" | "back" | "between";   // between: in front of the body, behind the arms (held in the hands)
   scaleWith?: boolean;
+  keepSize?: boolean;     // held in both hands: keep its own size (do not stretch to the hands' width)
   comp?: { ox?: number; oy?: number; oz?: number; rx?: number; ry?: number; rz?: number };
 }
 // ---- face module (port of FaceRigPanel + emotion panel + colour events)
