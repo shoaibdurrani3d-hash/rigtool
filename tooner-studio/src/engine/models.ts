@@ -108,8 +108,22 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
       return true;
     });
     let wide: THREE.Object3D | null = null, ws = 0;
+    // near the camera and filling a big part of the frame (a trunk right in front of the lens)
+    const nearest = segs.length ? Math.min(...segs.map((q) => q.d.length())) : 0;
+    C.updateMatrixWorld(true);
+    const fills = (b: THREE.Box3) => {
+      if (b.distanceToPoint(eye) > nearest * 0.5) return false;
+      let x0 = 1, x1 = -1, y0 = 1, y1 = -1, behind = 0;
+      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+        const v = new THREE.Vector3(x, y, z).project(C); if (v.z > 1) { behind++; continue; }
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+      if (behind === 8) return false;
+      const w2 = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)), h2 = Math.max(0, Math.min(1, y1) - Math.max(-1, y0));
+      return (w2 * h2) / 4 > 0.12;
+    };
     m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { B.setFromObject(q); const s = B.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = q; } } });
-    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && blocks(B))) { q.visible = false; hidden.push(q); } });
+    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && (blocks(B) || fills(B)))) { q.visible = false; hidden.push(q); } });
   }
   renderer.render(scene, C);
   for (const q of hidden) q.visible = true;

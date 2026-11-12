@@ -957,7 +957,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     if (doc.version === 2 && handOps.length) applyHands();
     // physics (10D): thrown / dropped objects, dynamic props, driven vehicles, the set's trees and rocks, characters
     if (doc.version === 2 && (releases.length || objOps.length || (doc.objects || []).some((o) => /dynamic|rigid/i.test(o.opts.physics || "")))) {
-      const ph = runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops: objOps, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing });
+      const ph = runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops: objOps, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing, fx: (n) => fxFor(n) });
       if (ph.contacts.length) notes.push(`physics: ${ph.bodies} bodies, ${ph.contacts.length} contacts`);
       physContacts = ph.contacts;
     }

@@ -245,6 +245,7 @@ export function drawProp(ctx: CanvasRenderingContext2D, p: Project, l: PropLayer
   }
   if (l.fx) { drawParticles(ctx, l.fx, lt); ctx.restore(); return hitBox(l, f); }
   ctx.translate(-l.w / 2, -l.h / 2);
+  if (l.clip && l.clip.length > 2) { ctx.beginPath(); l.clip.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.clip(); }
   if (l.blend && l.blend !== "normal") ctx.globalCompositeOperation = l.blend === "add" ? "lighter" : l.blend;
   if (l.sheet) {
     // one frame of the sheet (cells left to right, top to bottom)

@@ -59,6 +59,7 @@ export function parseRule(text: string, src: number): Rule | string {
   else if ((m = /^when (\w+) (starts|ends|finishes|stops) (\w+)$/i.exec(t))) trig = { k: /start/i.test(m[2]) ? "start" : "end", who: m[1], action: lc(m[3]) };
   else if ((m = /^when (\w+) (picks?(?: up)?|takes?|grabs?|drops?|catch(?:es)?|throws?|tosses|gives?)(?: the| a)? (\w+)(?: to (\w+))?$/i.exec(t))) trig = { k: /drop/i.test(m[2]) ? "drops" : /catch/i.test(m[2]) ? "catches" : /throw|toss/i.test(m[2]) ? "throws" : /give/i.test(m[2]) ? "gives" : "picks", who: m[1], target: /give/i.test(m[2]) ? m[4] || "anyone" : m[3] };
   else if ((m = /^when (\w+) (?:arrives?|gets?|reaches?) (?:at |to )?(\w+)$/i.exec(t))) trig = { k: "arrives", who: m[1], target: m[2] };
+  else if ((m = /^when (\w+) (?:breaks|shatters|smashes|is broken)$/i.exec(t))) trig = { k: "breaks", who: m[1] };
   else if ((m = /^at ([\d.]+)\s*s?$/i.exec(t))) trig = { k: "at", t: Number(m[1]) };
   else if ((m = /^every ([\d.]+)\s*s?(?: while (\w+))?$/i.exec(t))) trig = { k: "every", dt: Math.max(0.1, Number(m[1])), while: m[2] };
   if (!trig) return `rule trigger "${t}" is not known (turns_face to, looks_at, hits … with, touches, near … < 1m, expression NAME > 50, says "word", starts / ends ACTION, picks / drops, arrives at, at 3s, every 2s)`;
@@ -70,6 +71,7 @@ const cmp = (a: number, op: string, b: number) => (op === ">" ? a > b : op === "
 function matches(r: Rule, f: Fact, prevW: Map<string, number>): boolean {
   const T = r.trig;
   switch (T.k) {
+    case "breaks": return f.type === "breaks" && same(T.who, f.who);
     case "turns_face": return f.type === "turns_face" && same(T.who, f.who) && same(T.target, f.target);
     case "looks_at": return (f.type === "looks_at" || f.type === "turns_face") && same(T.who, f.who) && same(T.target, f.target);
     case "hits": return f.type === "hits" && same(T.who, f.who) && same(T.target, f.target) && same(T.with, f.with);

@@ -19,6 +19,7 @@ export interface PhysCtx {
   releases: Release[]; ops: ObjOp[]; env: EnvColl[];
   modelBox: (src: string) => { all: { min: V3; max: V3 }; size: number } | null;
   facts: Fact[]; notes: string[]; missing: string[];
+  fx: (name: string) => import("../engine/particles").ParticleDef | null;
 }
 export interface PhysOut { contacts: (Contact & { aName: string; bName: string })[]; bodies: number }
 
@@ -130,8 +131,27 @@ export function runPhysics(c: PhysCtx): PhysOut {
     if (/^(?:falls?|drops?|tips over|wakes?)/i.test(w)) { if (B && B.kind === "dynamic") { B.t0 = op.t; B.sleep = false; } continue; }
     c.notes.push(`"${op.who}: ${w}" is not an object motion (drives to (x, 0, z), push (x, y, z), kick toward Name 5 m/s, falls)`);
   }
-  if (!bodies.some((b) => b.kind === "dynamic")) return { contacts: [], bodies: bodies.length };
-  const res = simulate({ gravity: 9.8 * U, groundY: gy, units: U, bodies, t0: 0, t1: c.duration });
+  // moving colliders (a driven car) against characters: the solver moves neither, so their meetings are found here
+  const meets: Contact[] = [];
+  for (const k of bodies) {
+    if (k.kind !== "kinematic" || !k.path || k.shape.type !== "box" || names[k.id] === undefined || p.layers.find((l) => l.id === k.id)?.kind !== "prop") continue;
+    const h = k.shape.h;
+    for (const ch of bodies) {
+      if (ch.kind !== "kinematic" || ch.shape.type !== "capsule" || !ch.path) continue;
+      for (let t = 0; t <= c.duration; t += 1 / 60) {
+        const a = k.path(t), b = ch.path(t), r = ch.shape.r;
+        if (Math.abs(a[0] - b[0]) < h[0] + r && Math.abs(a[2] - b[2]) < h[2] + r && a[1] + h[1] > b[1] - ch.shape.h && a[1] - h[1] < b[1]) {
+          const a2 = k.path(t + 0.02), v: V3 = [(a2[0] - a[0]) * 50, 0, (a2[2] - a[2]) * 50], sp = Math.hypot(v[0], v[2]);
+          if (sp > 0.3 * U) meets.push({ t: Math.round(t * 1000) / 1000, a: k.id, b: ch.id, at: [b[0], b[1] - 0.9 * U, b[2]], speed: sp, impulse: (k.mass * sp) / U, normal: sp ? [v[0] / sp, 0, v[2] / sp] : [1, 0, 0] });
+          break;
+        }
+      }
+    }
+  }
+  if (!bodies.some((b) => b.kind === "dynamic") && !meets.length) return { contacts: [], bodies: bodies.length };
+  const res = bodies.some((b) => b.kind === "dynamic") ? simulate({ gravity: 9.8 * U, groundY: gy, units: U, bodies, t0: 0, t1: c.duration }) : { tracks: {}, contacts: [] as Contact[] };
+  res.contacts.push(...meets);
+  res.contacts.sort((a, b) => a.t - b.t);
   // bake: the motion of every dynamic body into its object's keys
   for (const [id, D] of dynamics) {
     const tr = simplify(res.tracks[id] || []);
@@ -153,6 +173,65 @@ export function runPhysics(c: PhysCtx): PhysOut {
     }
     L.trackAnim = { ...(L.trackAnim || {}), x: true, y: true, z: true, rot: true };
   }
+  // breakable objects: hit hard enough, they shatter into pieces that fly with physics (2D pictures into shards of
+  // the picture, 3D models into chunks), with dust and debris
+  const breaks: { L: PropLayer; t: number; at: V3; vel: V3 }[] = [];
+  for (const q of res.contacts) {
+    for (const id of [q.a, q.b]) {
+      const L = p.layers.find((l): l is PropLayer => l.id === id && l.kind === "prop");
+      if (!L || breaks.some((b) => b.L.id === id)) continue;
+      const d = objDef(L.name), br = d?.opts.breakable ?? d?.opts.breaks;
+      if (!br || /no|off|false/i.test(br)) continue;
+      const need = (num(br) ?? 3) * U;                       // metres a second it takes to break it
+      if (q.speed < need) continue;
+      const tr = res.tracks[id], at0 = tr?.find((k) => k.t >= q.t - 1e-3);
+      const B = bodies.find((b) => b.id === id)!;
+      const pos: V3 = at0 ? at0.pos : B.kind === "kinematic" && B.path ? B.path(q.t) : B.pos;
+      breaks.push({ L, t: q.t, at: pos, vel: at0 ? at0.vel : [q.normal[0] * q.speed * 0.4, -0.3 * q.speed, q.normal[2] * q.speed * 0.4] });
+    }
+  }
+  if (breaks.length) {
+    const shards: Body[] = [], made: { L: PropLayer; B: Body; yOff: number }[] = [];
+    for (const b of breaks) {
+      const L = b.L, d = objDef(L.name), pieces = Math.max(3, Math.min(24, num(d?.opts.pieces) ?? 8));
+      L.tracks.opacity = [...(L.tracks.opacity || [{ t: 0, v: 1, ease: "hold" as Ease }]).filter((k) => k.t < b.t - 1e-4), { t: b.t, v: 0, ease: "hold" }];
+      c.facts.push({ type: "breaks", who: L.name, target: L.name, t: b.t, at: { x: b.at[0], z: b.at[2] } });
+      let seed = L.name.length * 7.13;
+      const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+      const sc = evalKeys(L.tracks.scale, b.t, 1), it = L.items.find((q) => q.kind === "image");
+      const cells = L.model || !it ? null : voronoi(L.w, L.h, pieces, rnd);
+      for (let i = 0; i < (cells ? cells.length : pieces); i++) {
+        let cx = 0, cy = 0, size: number, clip: [number, number][] | undefined;
+        if (cells) { const cl = cells[i]; [cx, cy] = centroid(cl); clip = cl.map(([x, y]) => [x - cx + L.w / 2, y - cy + L.h / 2] as [number, number]); size = Math.sqrt(area(cl)) * sc; }
+        else size = (L.model ? L.model.size : Math.max(L.w, L.h) * sc) * 0.35;
+        const off: V3 = cells ? [(cx - L.w / 2) * sc, (cy - L.h / 2) * sc, 0] : [(rnd() - 0.5) * size, (rnd() - 0.5) * size, (rnd() - 0.5) * size];
+        const pos = add3(b.at, off), n = Math.hypot(off[0], off[1], off[2]) || 1, burst = (1.5 + rnd() * 2.5) * U;
+        const vel: V3 = [b.vel[0] * 0.5 + (off[0] / n) * burst, b.vel[1] * 0.5 - (1.5 + rnd() * 2) * U, b.vel[2] * 0.5 + (off[2] / n) * burst + (rnd() - 0.5) * U];
+        const id = `${L.id}_shard${i}`;
+        const S: PropLayer = { ...L, id, name: `${L.name} piece ${i + 1}`, parents: undefined, attach: undefined, tracks: { x: [{ t: 0, v: pos[0] }], y: [{ t: 0, v: pos[1] }], z: [{ t: 0, v: pos[2] }], rot: [{ t: 0, v: 0 }], scale: L.model ? [{ t: 0, v: 0.35 }] : (L.tracks.scale || [{ t: 0, v: 1 }]), opacity: [{ t: 0, v: 0, ease: "hold" }, { t: b.t, v: 1, ease: "hold" }] },
+          items: it && cells ? [{ ...it, m: [1, 0, 0, 1, -(cx - L.w / 2), -(cy - L.h / 2)] as [number, number, number, number, number, number] }] : L.items, ...(clip ? { clip } : {}), trackAnim: undefined };
+        p.layers.push(S);
+        const Bd: Body = { id, name: S.name, kind: "dynamic", shape: { type: "sphere", r: Math.max(6, size * 0.4) }, mass: 1, bounce: 0.3, friction: 0.6, drag: 0.1, pos, vel, t0: b.t, spin: (rnd() - 0.5) * 1400, group: "shards" + L.id };
+        shards.push(Bd); made.push({ L: S, B: Bd, yOff: L.model ? size * 0.4 : 0 });
+      }
+      // dust and debris where it broke
+      for (const [nm2, k] of [["Debris", 1], ["Dust puff", 1.6]] as const) {
+        const fx = c.fx(nm2); if (!fx) continue;
+        p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: `${nm2} · ${L.name}`, visible: true, items: [], w: 140, h: 140, z: b.at[2], tracks: { x: [{ t: 0, v: b.at[0] }], y: [{ t: 0, v: b.at[1] }], z: [{ t: 0, v: b.at[2] }], scale: [{ t: 0, v: k }] }, fx: { ...fx, burst: Math.max(fx.burst, 24), rate: 0 }, start: b.t, ...(fx.blend !== "normal" ? { blend: fx.blend } : {}) } as PropLayer);
+      }
+    }
+    // the pieces fly in the same world (statics, the ground, the characters), from the moment it broke
+    const world2 = bodies.filter((q) => q.kind !== "dynamic" && !breaks.some((b) => b.L.id === q.id));
+    const r2 = simulate({ gravity: 9.8 * U, groundY: gy, units: U, bodies: [...world2, ...shards], t0: Math.min(...breaks.map((b) => b.t)), t1: c.duration });
+    for (const m of made) {
+      const tr = simplify(r2.tracks[m.B.id] || []);
+      for (const q of tr) { m.L.tracks.x.push({ t: q.t, v: q.pos[0], ease: "linear" }); m.L.tracks.y.push({ t: q.t, v: q.pos[1] + m.yOff, ease: "linear" }); m.L.tracks.z!.push({ t: q.t, v: q.pos[2], ease: "linear" }); m.L.tracks.rot.push({ t: q.t, v: q.rot, ease: "linear" }); }
+      m.L.trackAnim = { x: true, y: true, z: true, rot: true };
+    }
+    c.notes.push(`broke: ${breaks.map((b) => `${b.L.name} at ${b.t.toFixed(2)} s`).join(", ")}`);
+  }
+  // a broken object is gone: nothing it would have touched afterwards happens
+  res.contacts = res.contacts.filter((q) => !breaks.some((b) => (q.a === b.L.id || q.b === b.L.id) && q.t > b.t + 1e-3));
   // contacts -> facts for the rules (and the world map): fast ones are hits, slow ones touches
   const nm = (id: string) => (id === "ground" ? "ground" : names[id] || id);
   const out = res.contacts.map((q) => ({ ...q, aName: nm(q.a), bName: nm(q.b) }));
@@ -160,5 +239,88 @@ export function runPhysics(c: PhysCtx): PhysOut {
     if (q.bName === "ground" && q.speed < 2 * U) continue;
     c.facts.push({ type: q.speed > 1.5 * U ? "hits" : "touches", who: q.aName, target: q.bName, with: q.aName, t: q.t, at: { x: q.at[0], z: q.at[2] }, why: `${Math.round((q.speed / U) * 10) / 10} m/s` });
   }
+  // characters react to what hits them: a flinch for a light hit, thrown down for a heavy one
+  for (const q of out) {
+    const who = p.layers.find((l) => l.id === q.b && (l.kind === "character" || l.kind === "rig")) as Animated | undefined;
+    if (!who) continue;
+    const hitter = bodies.find((b) => b.id === q.a), J = ((hitter?.mass ?? 1) * q.speed) / U;    // kg m/s
+    react(p, who, q.t, q.normal, J, U, gy);
+  }
   return { contacts: out, bodies: bodies.length };
+}
+
+// ---------------------------------------------------------------- shards
+const add3 = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+type Poly = [number, number][];
+const area = (P: Poly) => Math.abs(P.reduce((s, [x, y], i) => { const [x2, y2] = P[(i + 1) % P.length]; return s + x * y2 - x2 * y; }, 0)) / 2;
+const centroid = (P: Poly): [number, number] => [P.reduce((s, q) => s + q[0], 0) / P.length, P.reduce((s, q) => s + q[1], 0) / P.length];
+// the rectangle cut into cells around random points (each cell: the part nearer its point than any other)
+export function voronoi(w: number, h: number, n: number, rnd: () => number): Poly[] {
+  const pts: [number, number][] = Array.from({ length: n }, () => [w * (0.1 + 0.8 * rnd()), h * (0.1 + 0.8 * rnd())]);
+  return pts.map((a, i) => {
+    let P: Poly = [[0, 0], [w, 0], [w, h], [0, h]];
+    pts.forEach((b, j) => {
+      if (i === j || P.length < 3) return;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, nx = b[0] - a[0], ny = b[1] - a[1];
+      const inside = (q: [number, number]) => (q[0] - mx) * nx + (q[1] - my) * ny <= 0;
+      const out: Poly = [];
+      for (let k = 0; k < P.length; k++) {
+        const A = P[k], Bq = P[(k + 1) % P.length], ia = inside(A), ib = inside(Bq);
+        if (ia) out.push(A);
+        if (ia !== ib) { const da = (A[0] - mx) * nx + (A[1] - my) * ny, db = (Bq[0] - mx) * nx + (Bq[1] - my) * ny, u = da / (da - db); out.push([A[0] + (Bq[0] - A[0]) * u, A[1] + (Bq[1] - A[1]) * u]); }
+      }
+      P = out;
+    });
+    return P;
+  }).filter((P) => P.length >= 3 && area(P) > 4);
+}
+
+// ---------------------------------------------------------------- reactions
+const sm = (x: number) => { const q = Math.max(0, Math.min(1, x)); return q * q * (3 - 2 * q); };
+function bump(L: Animated, k: string, t0: number, t1: number, f: (u: number) => number, n = 14) {
+  const old = L.tracks?.[k] || [], out = old.filter((q) => q.t < t0 - 1e-4 || q.t > t1 + 1e-4);
+  if (!old.length) out.push({ t: 0, v: 0, ease: "smooth" });
+  for (let i = 0; i <= n; i++) { const u = i / n, t = t0 + (t1 - t0) * u; out.push({ t: Math.round(t * 1000) / 1000, v: Math.round((evalKeys(old, t, 0) + f(u)) * 100) / 100, ease: "smooth" }); }
+  L.tracks = { ...(L.tracks || {}), [k]: out.sort((a, b) => a.t - b.t) };
+}
+// the face on a character: a short expression on its sliders
+function faceHit(p: Project, L: Animated, t: number, name: string, w: number, hold: number) {
+  const F = p.layers.find((l) => l.kind === "facekit" && (l as { attach?: { layer: string } }).attach?.layer === L.id) as Animated | undefined;
+  if (!F) return;
+  bump(F, "fk.x." + name, t, t + hold, (u) => w * (u < 0.15 ? sm(u / 0.15) : u > 0.7 ? sm((1 - u) / 0.3) : 1), 10);
+}
+export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U: number, gy: number) {
+  const dir = Math.sign(nrm[0] || 1);                       // the way the body goes (on screen: right = clockwise)
+  if (J < 0.6) return;
+  if (J < 45) {
+    // a flinch: the body leans away, the head snaps, a wince
+    const a = Math.min(1, Math.max(0.3, J / 5));
+    bump(L, "b", t, t + 0.7, (u) => dir * 14 * a * (u < 0.12 ? sm(u / 0.12) : sm((1 - u) / 0.88)));
+    bump(L, "h", t, t + 0.7, (u) => -12 * a * (u < 0.1 ? sm(u / 0.1) : sm((1 - u) / 0.9)));
+    faceHit(p, L, t, "pain", 0.6 + 0.3 * a, 1.1);
+    return;
+  }
+  // thrown: flies along the hit, tumbles, lands, slides and stays down
+  const v = Math.min(5.5, 1.5 + J / 400) * U, g = 9.8 * U;
+  const hx = nrm[0], hz = nrm[2], hn = Math.hypot(hx, hz) || 1;
+  const vx = (hx / hn) * v, vz = (hz / hn) * v, vy = (2.2 + 0.2 * v / U) * U;
+  const T = (2 * vy) / g, x0 = evalKeys(L.x, t, p.width / 2), z0 = evalKeys(L.z, t, 0);
+  const slideV = v * 0.35, slideT = slideV / (6 * U), sc = Math.max(0.05, L.scale || 1);
+  const keep = (k: { t: number }[]) => k.filter((q) => q.t < t - 1e-4);
+  const xs = keep(L.x || []), zs = keep(L.z || []);
+  xs.push({ t, v: x0, ease: "linear" } as never); zs.push({ t, v: z0, ease: "linear" } as never);
+  const n = 10;
+  for (let i = 1; i <= n; i++) { const u = i / n, tt = t + T * u; xs.push({ t: Math.round(tt * 1000) / 1000, v: Math.round(x0 + vx * T * u), ease: "linear" } as never); zs.push({ t: Math.round(tt * 1000) / 1000, v: Math.round(z0 + vz * T * u), ease: "linear" } as never); }
+  const xl = x0 + vx * T, zl = z0 + vz * T, k = slideT * slideV / 2 / (v || 1);
+  xs.push({ t: Math.round((t + T + slideT) * 1000) / 1000, v: Math.round(xl + vx * k), ease: "hold" } as never); zs.push({ t: Math.round((t + T + slideT) * 1000) / 1000, v: Math.round(zl + vz * k), ease: "hold" } as never);
+  L.x = xs as never; L.z = zs as never;
+  // up and down (lift above the ground), and the tumble: a turn and a quarter if hard, then lying
+  bump(L, "lift", t, t + T, (u) => ((vy * T * u - 0.5 * g * (T * u) ** 2) / sc) * 0.6, 16);
+  const turns = v > 7 * U ? 360 : 0, end = dir * (turns + 90);
+  bump(L, "b", t, t + T, (u) => dir * (turns + 90) * sm(u) - (u >= 1 ? 0 : 0), 16);
+  const old = L.tracks?.b || [];
+  L.tracks = { ...(L.tracks || {}), b: [...old.filter((q) => q.t <= t + T + 1e-4), { t: Math.round((t + T + 0.05) * 1000) / 1000, v: end, ease: "hold" }] };
+  bump(L, "h", t, t + T, (u) => -20 * Math.sin(u * Math.PI));
+  faceHit(p, L, t, "shocked", 0.9, T + 0.2); faceHit(p, L, t + T + 0.1, "pain", 0.9, 2.5);
+  void gy;
 }
