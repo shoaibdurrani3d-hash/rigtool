@@ -49,6 +49,7 @@ await page.locator(".nodes-btn").click(); await page.waitForSelector(".gnode"); 
 const n0 = await page.locator(".gnode").count();
 ok(n0 >= 15, "the node editor opens with the example graph (" + n0 + " nodes)");
 ok(await page.locator(".gnode[data-type=when]").count() === 2 && await page.locator(".gnode[data-type=then]").count() === 2, "two When → Then rules are nodes");
+await page.locator(".nodes-right .tabs button", { hasText: "Script" }).click(); await page.waitForSelector(".nodes-script");
 ok(/when Bob turns_face to Ann: Ann: smiles/.test(await page.textContent(".nodes-script")), "the graph compiles to the script (rules included)");
 await page.screenshot({ path: path.join(out, "nodes.png") });
 // add a node from the search
