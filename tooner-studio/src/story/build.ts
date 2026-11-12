@@ -24,6 +24,7 @@ import { detectGrid } from "../ui/assetLib";
 import { bufferOf, peaksOf } from "../ui/audio";
 import { newPropTracks } from "../engine/props";
 import { focalFor } from "../engine/camera";
+import { evalKeys } from "../engine/keys";
 import { EXPRESSION_NAMES } from "../facekit/expressions";
 import { FX_PRESETS } from "../engine/particles";
 import { LIGHT_PRESETS, applyLightPreset } from "../engine/lighting";
@@ -53,7 +54,7 @@ export function styleFaceKit(K: FaceKitLayer, style: string) {
   K.tracks["fk.feat.eye.spread"] = [{ t: 0, v: 8 }];
   K.tracks["fk.feat.mouth.y"] = [{ t: 0, v: 34 }];
   K.tracks["fk.feat.eye.y"] = [{ t: 0, v: 38 }];          // under a cap brim
-  K.blink = { ...K.blink, auto: true };
+  K.blink = { ...K.blink, auto: true, every: 2.2, random: 0.7 };      // blinks you can see in short shots
   K.sphere = { on: false, flat: 1, auto: false };    // a flat face drawn on the head: it does not slide round with the body's turn
   return true;
 }
@@ -301,9 +302,13 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const d = DIRS[sh.path], who = ids[(sh.on[0] || doc.cast[0]?.name || "").toLowerCase()], host = p.layers.find((l) => l.id === who) as Animated | undefined;
         if (!d || !host) report.missing.push(`camera path "${sh.path}"` + (host ? "" : " (no character to look at)"));
         else {
-          const E = headWorld(host, p, t0) || [W / 2, H / 2, 0];
-          const ox = d[0] * W * 0.42, oy = d[1] * H * 0.22;
-          pathReach = Math.max(pathReach, Math.hypot(ox / W, oy / H));
+          // aim: a close-up looks at the face; wider shots at the shot's own framing point (body and props stay in)
+          const close = /close/.test(sh.framing);
+          const E = close ? (headWorld(host, p, t0) || [W / 2, H / 2, 0]) : [evalKeys(p.camera.keys.tx, t0, p.camera.base.tx), evalKeys(p.camera.keys.ty, t0, p.camera.base.ty), evalKeys(p.camera.keys.tz, t0, p.camera.base.tz)];
+          // the swing is an angle seen from the camera (about 28° across, 16° up / down at amount 1), so it reads at any distance
+          const dist0 = evalKeys(p.camera.keys.dist, t0, p.camera.base.dist), amt = sh.pathAmount ?? 1;
+          const ox = d[0] * dist0 * Math.tan((28 * Math.PI) / 180) * amt, oy = d[1] * dist0 * Math.tan((16 * Math.PI) / 180) * amt;
+          pathReach = Math.max(pathReach, Math.hypot(ox, oy) / dist0);
           // from the side, sweeping in so it arrives straight in front of the face
           const path: VPath = { closed: false, nodes: [
             { x: E[0] + ox, y: E[1] + oy, ix: 0, iy: 0, ox: 0, oy: -oy * 0.55, smooth: true },
@@ -311,7 +316,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           const S = newShapeLayer("Camera path " + (i + 1), 0, 0, E[2], [path]);
           S.guide = true;
           p.layers.push(S);
-          (p.camera.paths = p.camera.paths || []).push({ layer: S.id, mode: "target", follow: host.id, bank: 0, t0, t1 });
+          (p.camera.paths = p.camera.paths || []).push({ layer: S.id, mode: "target", follow: close ? host.id : null, bank: 0, t0, t1 });
           // it arrives at 80% of the shot and holds (the zoom finishes the move); keep it moving to the end
           const A = (p.camera.keys.along = p.camera.keys.along || []);
           A.push({ t: t0, v: 0, ease: "smooth" }, { t: t0 + span * (sh.zoom ? 0.75 : 1) - 1e-3, v: 1, ease: "hold" });
@@ -339,9 +344,12 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       if (doc.shots.some((q) => q.set && !setImgs[q.set])) report.missing.push("a SHOT names a set that is not defined");
       const layers: ImageLayer[] = [];
       for (const [nm, list] of Object.entries(spans)) for (const [a, b] of list) for (const im of [...(setImgs[nm] || [])].sort((x, y) => y.depth - x.depth)) {
-        const cover = Math.max(W / im.w, H / im.h) * ((maxDist + im.depth) / dist0) * 1.12 * (1 + pathReach * 0.8);
+        // a camera path swings the view: bigger backdrops, grown about the ground line so the floor stays under the feet
+        const grow = 1 + pathReach * 1.4, gy = p.groundY;
+        const cover = Math.max(W / im.w, H / im.h) * ((maxDist + im.depth) / dist0) * 1.12 * grow;
+        const y0 = H / 2 + (H * 0.12) * (im.depth / Math.max(1, maxDist)) + im.y * ((dist0 + im.depth) / dist0);
         const span = Object.keys(spans).length > 1 || list.length > 1;
-        layers.push({ id: "img_" + Math.random().toString(36).slice(2, 9), kind: "image", name: im.name, visible: true, src: im.src, w: im.w, h: im.h, x: W / 2, y: H / 2 + (H * 0.12) * (im.depth / Math.max(1, maxDist)) + im.y * ((dist0 + im.depth) / dist0), z: im.depth, scale: cover, fit: "free", ...(span ? { t0: a, t1: b } : {}) });
+        layers.push({ id: "img_" + Math.random().toString(36).slice(2, 9), kind: "image", name: im.name, visible: true, src: im.src, w: im.w, h: im.h, x: W / 2, y: gy + (y0 - gy) * grow, z: im.depth, scale: cover, fit: "free", ...(span ? { t0: a, t1: b } : {}) });
       }
       p.layers.unshift(...layers);
     }

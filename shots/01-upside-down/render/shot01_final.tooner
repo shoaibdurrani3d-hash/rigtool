@@ -10,7 +10,7 @@
  "groundY": 1632,
  "layers": [
   {
-   "id": "img_p9hjaqq",
+   "id": "img_lzn1s52",
    "kind": "image",
    "name": "park · sky",
    "visible": true,
@@ -18,13 +18,13 @@
    "w": 2752,
    "h": 1536,
    "x": 540,
-   "y": 1309.4114248955543,
+   "y": 982.0196908765702,
    "z": 4000,
-   "scale": 3.523159699886181,
+   "scale": 7.098777227562364,
    "fit": "free"
   },
   {
-   "id": "img_969641a",
+   "id": "img_181lxgi",
    "kind": "image",
    "name": "park · hills",
    "visible": true,
@@ -32,13 +32,13 @@
    "w": 1536,
    "h": 2752,
    "x": 540,
-   "y": 1326.3348079919742,
+   "y": 1016.1184365400326,
    "z": 1500,
-   "scale": 1.2353539991947415,
+   "scale": 2.489101711098998,
    "fit": "free"
   },
   {
-   "id": "img_vedc4p0",
+   "id": "img_17gt9by",
    "kind": "image",
    "name": "park · track",
    "visible": true,
@@ -46,13 +46,13 @@
    "w": 1536,
    "h": 2752,
    "x": 540,
-   "y": 1003.6764281119442,
+   "y": 365.9974785123509,
    "z": 500,
-   "scale": 0.9367846663982471,
+   "scale": 1.8875175193370648,
    "fit": "free"
   },
   {
-   "id": "img_q82z7y0",
+   "id": "img_31v6t7w",
    "kind": "image",
    "name": "park · deck",
    "visible": true,
@@ -60,13 +60,13 @@
    "w": 1536,
    "h": 2752,
    "x": 540,
-   "y": 1353.8854644372555,
+   "y": 1071.6299629078196,
    "z": 60,
-   "scale": 0.8054141599677896,
+   "scale": 1.6228204749618145,
    "fit": "free"
   },
   {
-   "id": "rig_mwcuemvz_e",
+   "id": "rig_mwcz5fqv_e",
    "kind": "rig",
    "name": "Rusty",
    "visible": true,
@@ -77,7 +77,7 @@
    },
    "parts": [
     {
-     "id": "part_mwcuemuu_7",
+     "id": "part_mwcz5fq5_7",
      "name": "right_leg",
      "visible": true,
      "bone": "LEG_R",
@@ -346,7 +346,7 @@
      ]
     },
     {
-     "id": "part_mwcuemuu_8",
+     "id": "part_mwcz5fq5_8",
      "name": "left_leg",
      "visible": true,
      "bone": "LEG_L",
@@ -570,7 +570,7 @@
      ]
     },
     {
-     "id": "part_mwcuemuu_9",
+     "id": "part_mwcz5fq5_9",
      "name": "torso",
      "visible": true,
      "bone": "TORSO",
@@ -8080,7 +8080,7 @@
      ]
     },
     {
-     "id": "part_mwcuemuu_a",
+     "id": "part_mwcz5fq5_a",
      "name": "head",
      "visible": true,
      "bone": "HEAD",
@@ -8181,7 +8181,7 @@
      ]
     },
     {
-     "id": "part_mwcuemuu_b",
+     "id": "part_mwcz5fq5_b",
      "name": "hat",
      "visible": true,
      "bone": "HEAD",
@@ -11453,7 +11453,7 @@
      ]
     },
     {
-     "id": "part_mwcuemuu_c",
+     "id": "part_mwcz5fq5_c",
      "name": "right_arm",
      "visible": true,
      "bone": "ARM_R",
@@ -11526,7 +11526,7 @@
      ]
     },
     {
-     "id": "part_mwcuemuu_d",
+     "id": "part_mwcz5fq5_d",
      "name": "left_arm",
      "visible": true,
      "bone": "ARM_L",
@@ -11704,7 +11704,7 @@
    "scale": 0.598,
    "clips": [
     {
-     "id": "clip_mwcueo6u_f",
+     "id": "clip_mwcz5gwv_f",
      "kind": "pose",
      "ref": "akimbo",
      "start": 0,
@@ -11714,7 +11714,7 @@
      "travel": true
     },
     {
-     "id": "clip_mwcueo6u_g",
+     "id": "clip_mwcz5gwv_g",
      "kind": "pose",
      "ref": "talkgesture",
      "start": 0.8485512467491167,
@@ -11724,7 +11724,7 @@
      "travel": true
     },
     {
-     "id": "clip_mwcueo6u_h",
+     "id": "clip_mwcz5gwv_h",
      "kind": "pose",
      "ref": "woo",
      "start": 2.1104593739575974,
@@ -11734,7 +11734,7 @@
      "travel": true
     },
     {
-     "id": "clip_mwcueo6u_i",
+     "id": "clip_mwcz5gwv_i",
      "kind": "pose",
      "ref": "holddoc",
      "start": 3.18000001,
@@ -11747,6 +11747,15 @@
    "transition": {
     "style": "overshoot",
     "strength": 0.6
+   },
+   "life": {
+    "on": true,
+    "breath": 1,
+    "sway": 1,
+    "legs": 1,
+    "arms": 1,
+    "head": 1,
+    "speed": 1
    }
   },
   {
@@ -11756,7 +11765,7 @@
    "z": 0,
    "scale": 1,
    "attach": {
-    "layer": "rig_mwcuemvz_e"
+    "layer": "rig_mwcz5fqv_e"
    },
    "radius": 165,
    "parts": [
@@ -59091,116 +59100,116 @@
     "eyeL": [
      {
       "t": 0,
-      "v": "happy",
+      "v": "calm",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6u0"
+      "src": "xpmwcz5gwv0"
      },
      {
       "t": 2.1104593739575974,
       "v": "excited",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v1"
+      "src": "xpmwcz5gww1"
      },
      {
       "t": 4.23000001,
       "v": "bored",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v2"
+      "src": "xpmwcz5gww2"
      }
     ],
     "eyeR": [
      {
       "t": 0,
-      "v": "happy",
+      "v": "calm",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6u0"
+      "src": "xpmwcz5gwv0"
      },
      {
       "t": 2.1104593739575974,
       "v": "excited",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v1"
+      "src": "xpmwcz5gww1"
      },
      {
       "t": 4.23000001,
       "v": "bored",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v2"
+      "src": "xpmwcz5gww2"
      }
     ],
     "browL": [
      {
       "t": 0,
-      "v": "happy",
+      "v": "calm",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6u0"
+      "src": "xpmwcz5gwv0"
      },
      {
       "t": 2.1104593739575974,
       "v": "excited",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v1"
+      "src": "xpmwcz5gww1"
      },
      {
       "t": 4.23000001,
       "v": "bored",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v2"
+      "src": "xpmwcz5gww2"
      }
     ],
     "browR": [
      {
       "t": 0,
-      "v": "happy",
+      "v": "calm",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6u0"
+      "src": "xpmwcz5gwv0"
      },
      {
       "t": 2.1104593739575974,
       "v": "excited",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v1"
+      "src": "xpmwcz5gww1"
      },
      {
       "t": 4.23000001,
       "v": "bored",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v2"
+      "src": "xpmwcz5gww2"
      }
     ],
     "mouth": [
      {
       "t": 0,
-      "v": "happy",
+      "v": "calm",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6u0"
+      "src": "xpmwcz5gwv0"
      },
      {
       "t": 2.1104593739575974,
       "v": "excited",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v1"
+      "src": "xpmwcz5gww1"
      },
      {
       "t": 4.23000001,
       "v": "bored",
       "ease": "overshoot",
       "frames": 7,
-      "src": "xpmwcueo6v2"
+      "src": "xpmwcz5gww2"
      }
     ]
    },
@@ -59258,33 +59267,41 @@
    "colorEvents": [],
    "exprs": [
     {
-     "id": "xpmwcueo6u0",
-     "name": "happy",
+     "id": "xpmwcz5gwv0",
+     "name": "calm",
      "t": 0
     },
     {
-     "id": "xpmwcueo6v1",
+     "id": "xpmwcz5gww1",
      "name": "excited",
      "t": 2.1104593739575974
     },
     {
-     "id": "xpmwcueo6v2",
+     "id": "xpmwcz5gww2",
      "name": "bored",
      "t": 4.23000001
     }
    ],
    "blink": {
     "auto": true,
-    "every": 3.2,
-    "random": 1.2,
+    "every": 2.2,
+    "random": 0.7,
     "frames": 6,
     "double": 0.15,
-    "seed": 165
+    "seed": 162
    },
-   "id": "fkit_mwcuemxk",
+   "id": "fkit_mwcz5fst",
    "name": "Rusty face",
    "x": 540,
    "y": 864,
+   "wobble": {
+    "on": true,
+    "style": "overshoot",
+    "amount": 0.14,
+    "dur": 0.6,
+    "dir": "up-down",
+    "head": true
+   },
    "sphere": {
     "on": false,
     "flat": 1,
@@ -59292,7 +59309,7 @@
    }
   },
   {
-   "id": "aud_mwcueo6s",
+   "id": "aud_mwcz5gws",
    "kind": "audio",
    "name": "narration",
    "visible": true,
@@ -59562,7 +59579,7 @@
    ]
   },
   {
-   "id": "cap_mwcueo6v",
+   "id": "cap_mwcz5gww",
    "kind": "caption",
    "name": "Captions",
    "visible": true,
@@ -59672,7 +59689,153 @@
    }
   },
   {
-   "id": "prop_8dq8bhs",
+   "id": "shape_mwcz5gx2_j",
+   "kind": "shape",
+   "name": "Camera path 1",
+   "visible": true,
+   "paths": [
+    {
+     "closed": false,
+     "nodes": [
+      {
+       "x": 2191.168980295148,
+       "y": 2160.414318048322,
+       "ix": 0,
+       "iy": 0,
+       "ox": 0,
+       "oy": -489.75207492657717,
+       "smooth": true
+      },
+      {
+       "x": 540,
+       "y": 1269.956,
+       "ix": 908.1429391623312,
+       "iy": 0,
+       "ox": 0,
+       "oy": 0,
+       "smooth": true
+      }
+     ]
+    }
+   ],
+   "x": 0,
+   "y": 0,
+   "z": 0,
+   "rotation": 0,
+   "scale": 1,
+   "appearance": {
+    "items": [
+     {
+      "kind": "stroke",
+      "on": true,
+      "paint": {
+       "type": "solid",
+       "color": "#141414"
+      },
+      "opacity": 1,
+      "width": 6,
+      "cap": "round",
+      "join": "round",
+      "miter": 4,
+      "align": "center",
+      "dash": [],
+      "dashOffset": 0,
+      "dashAlign": false,
+      "start": {
+       "type": "none",
+       "scale": 1
+      },
+      "end": {
+       "type": "none",
+       "scale": 1
+      },
+      "widths": [],
+      "brush": {
+       "type": "basic",
+       "angle": 30,
+       "roundness": 0.3
+      },
+      "gradientMode": "within"
+     }
+    ]
+   },
+   "guide": true
+  },
+  {
+   "id": "shape_mwcz5gx2_k",
+   "kind": "shape",
+   "name": "Camera path 2",
+   "visible": true,
+   "paths": [
+    {
+     "closed": false,
+     "nodes": [
+      {
+       "x": 195.75249142847787,
+       "y": 1297.803367029036,
+       "ix": 0,
+       "iy": 0,
+       "ox": 0,
+       "oy": -15.316051865969921,
+       "smooth": true
+      },
+      {
+       "x": 540,
+       "y": 1269.956,
+       "ix": -189.33612971433718,
+       "iy": 0,
+       "ox": 0,
+       "oy": 0,
+       "smooth": true
+      }
+     ]
+    }
+   ],
+   "x": 0,
+   "y": 0,
+   "z": 0,
+   "rotation": 0,
+   "scale": 1,
+   "appearance": {
+    "items": [
+     {
+      "kind": "stroke",
+      "on": true,
+      "paint": {
+       "type": "solid",
+       "color": "#141414"
+      },
+      "opacity": 1,
+      "width": 6,
+      "cap": "round",
+      "join": "round",
+      "miter": 4,
+      "align": "center",
+      "dash": [],
+      "dashOffset": 0,
+      "dashAlign": false,
+      "start": {
+       "type": "none",
+       "scale": 1
+      },
+      "end": {
+       "type": "none",
+       "scale": 1
+      },
+      "widths": [],
+      "brush": {
+       "type": "basic",
+       "angle": 30,
+       "roundness": 0.3
+      },
+      "gradientMode": "within"
+     }
+    ]
+   },
+   "guide": true
+  },
+  {
+   "id": "prop_001zpbx",
    "kind": "prop",
    "name": "wallet",
    "visible": true,
@@ -59746,7 +59909,7 @@
     ]
    },
    "attach": {
-    "layer": "rig_mwcuemvz_e",
+    "layer": "rig_mwcz5fqv_e",
     "joint": "chest",
     "at": 0.55,
     "order": "front",
@@ -59764,7 +59927,7 @@
    "start": 3.41500001
   },
   {
-   "id": "light_mwcueo70",
+   "id": "light_mwcz5gx2",
    "kind": "light",
    "name": "Sun",
    "visible": true,
@@ -60044,16 +60207,16 @@
     {
      "t": 2.98000001,
      "v": 40,
-     "ease": "snappy"
+     "ease": "hold"
     },
     {
-     "t": 3.33000001,
+     "t": 4.6390000030000005,
      "v": 40,
-     "ease": "linear"
+     "ease": "smooth"
     },
     {
-     "t": 5.349,
-     "v": 40,
+     "t": 5.300000000000001,
+     "v": 36.62,
      "ease": "hold"
     }
    ],
@@ -60100,19 +60263,71 @@
      "v": 1,
      "ease": "hold"
     }
+   ],
+   "along": [
+    {
+     "t": 0,
+     "v": 0,
+     "ease": "smooth"
+    },
+    {
+     "t": 2.97900001,
+     "v": 1,
+     "ease": "hold"
+    },
+    {
+     "t": 2.98000001,
+     "v": 0,
+     "ease": "smooth"
+    },
+    {
+     "t": 4.7565000025,
+     "v": 1,
+     "ease": "hold"
+    }
+   ],
+   "fstop": [
+    {
+     "t": 0,
+     "v": 4,
+     "ease": "hold"
+    },
+    {
+     "t": 2.98000001,
+     "v": 2.8,
+     "ease": "hold"
+    }
    ]
   },
-  "shake": 0
+  "shake": 0,
+  "paths": [
+   {
+    "layer": "shape_mwcz5gx2_j",
+    "mode": "target",
+    "follow": null,
+    "bank": 0,
+    "t0": 0,
+    "t1": 2.98000001
+   },
+   {
+    "layer": "shape_mwcz5gx2_k",
+    "mode": "target",
+    "follow": null,
+    "bank": 0,
+    "t0": 2.98000001,
+    "t1": 5.3500000000000005
+   }
+  ]
  },
  "customPoses": [],
  "shots": [
   {
-   "id": "shot_mwcueo6v0",
+   "id": "shot_mwcz5gww0",
    "t0": 0,
    "t1": 2.98000001,
    "framing": "wide",
    "targets": [
-    "rig_mwcuemvz_e"
+    "rig_mwcz5fqv_e"
    ],
    "move": "dolly-in",
    "angle": "eye",
@@ -60124,12 +60339,12 @@
    "amount": 0.6
   },
   {
-   "id": "shot_mwcueo6v1",
+   "id": "shot_mwcz5gww1",
    "t0": 2.98000001,
    "t1": 5.3500000000000005,
    "framing": "medium",
    "targets": [
-    "rig_mwcuemvz_e"
+    "rig_mwcz5fqv_e"
    ],
    "move": "static",
    "angle": "eye",
