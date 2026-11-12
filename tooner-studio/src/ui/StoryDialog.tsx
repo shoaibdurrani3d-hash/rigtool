@@ -1,6 +1,8 @@
 // Story: script (+ your voice audio) -> a whole scene (Phase 9). Write or paste the script, pick the
 // audio and a background, find the word times (local alignment, or import them), build.
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { usePreviewBuild } from "./previewBuild";
+const WorldMap = lazy(() => import("./WorldMap"));
 import { pickFile, pickFiles, readAsDataURL, imageSize } from "./bridge";
 import { bufferOf, peaksOf } from "./audio";
 import { useStore } from "./store";
@@ -58,6 +60,8 @@ export default function StoryDialog({ onClose }: { onClose: () => void }) {
   const [report, setReport] = useState<BuildReport | null>(null);
   const [help, setHelp] = useState(false);
   const [files, setFiles] = useState<Record<string, { src: string; name: string }>>({});
+  const [map, setMap] = useState(true);
+  const { preview, busy: previewing } = usePreviewBuild(text, files, map);
   const named = useMemo(() => Array.from(new Set(Array.from(text.matchAll(/([^\s|=:,]+\.(?:png|jpe?g|webp|gif|svg|wav|mp3|ogg|m4a|aac|flac))/gi)).map((m) => m[1].replace(/\\/g, "/").split("/").pop()!.toLowerCase()))), [text]);
   const doc = useMemo(() => parseScript(text), [text]);
   const lines = dialogue(doc);
@@ -101,6 +105,7 @@ export default function StoryDialog({ onClose }: { onClose: () => void }) {
   return (
     <div className="story-dlg" onMouseDown={(e) => e.stopPropagation()}>
       <header><h3>📜 Story → scene</h3>
+        <button className={"story-map-btn" + (map ? " on" : "")} onClick={() => setMap(!map)} title="A live world map of the story: where everyone and everything is, the camera, lights, paths, collisions">🗺 Map</button>
         <button onClick={() => setHelp(!help)}>{help ? "Hide" : "Script"} help</button>
         <button onClick={async () => { const f = await pickFile(".txt,.md,.fountain,.tscript"); if (f) save(await f.text()); }}>Open script…</button>
         <button onClick={() => { if (confirm("Replace the script with the example?")) save(SAMPLE); }}>Example</button>
@@ -108,6 +113,7 @@ export default function StoryDialog({ onClose }: { onClose: () => void }) {
       </header>
       <div className="story-body">
         <textarea className="script" spellCheck={false} value={text} onChange={(e) => save(e.target.value)} />
+        {map && <div className="story-map"><Suspense fallback={null}><WorldMap docked preview={preview} busy={previewing} /></Suspense></div>}
         <div className="story-side">
           {help && <div className="story-help">{HELP}</div>}
           <div><b>{doc.title}</b> · {doc.cast.length} cast · {doc.shots.length} shots · {lines.length} lines · captions {doc.captions}</div>

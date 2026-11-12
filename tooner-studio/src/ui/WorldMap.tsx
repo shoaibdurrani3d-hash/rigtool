@@ -20,9 +20,19 @@ const setStatic = (keys: Key<number>[], t: number, v: number): Key<number>[] => 
   const out = keys.filter((k) => Math.abs(k.t - t) > 1e-3); out.push({ t, v, ease: "smooth" }); return out.sort((a, b) => a.t - b.t);
 };
 
-export default function WorldMap({ onClose }: { onClose: () => void }) {
+// docked (in the Story Nodes editor): shows a preview project with its own clock; read only
+export default function WorldMap({ onClose, preview, docked, busy }: { onClose?: () => void; preview?: Project | null; docked?: boolean; busy?: boolean }) {
   const cv = useRef<HTMLCanvasElement>(null);
-  const project = useStore((s) => s.project), time = useStore((s) => s.time), selection = useStore((s) => s.selection);
+  const storeProject = useStore((s) => s.project), storeTime = useStore((s) => s.time), storeSel = useStore((s) => s.selection);
+  const [ptime, setPtime] = useState(0), [playing, setPlaying] = useState(false);
+  const project = preview || storeProject, time = preview ? ptime : storeTime, selection = preview ? null : storeSel;
+  useEffect(() => {
+    if (!playing || !preview) return;
+    let raf = 0, last = performance.now();
+    const step = (now: number) => { const dt = (now - last) / 1000; last = now; setPtime((t) => { const d = Math.max(0.5, preview.duration || 1); return t + dt > d ? 0 : t + dt; }); raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, preview]);
   const [mode, setMode] = useState<"top" | "3d">("top");
   const view = useRef<View>({ yaw: 0, pitch: 90, zoom: 1, panX: 0, panZ: 0 });
   const items = useRef<Item[]>([]);
@@ -49,7 +59,7 @@ export default function WorldMap({ onClose }: { onClose: () => void }) {
   };
   const down = (e: React.MouseEvent) => {
     const r = cv.current!.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-    const hit = e.button === 0 && !e.altKey ? pick(mx, my) : null;
+    const hit = e.button === 0 && !e.altKey && !preview ? pick(mx, my) : null;
     if (hit) { useStore.getState().select(hit.id); drag.current = { kind: "move", x: e.clientX, y: e.clientY, id: hit.id, v0: { ...view.current }, base: useStore.getState().project }; }
     else drag.current = { kind: e.shiftKey || e.button === 1 || mode === "top" ? "pan" : "orbit", x: e.clientX, y: e.clientY, v0: { ...view.current } };
     const mv = (ev: MouseEvent) => {
@@ -80,14 +90,16 @@ export default function WorldMap({ onClose }: { onClose: () => void }) {
   const wheel = (e: React.WheelEvent) => { view.current.zoom = Math.max(0.2, Math.min(8, view.current.zoom * (e.deltaY > 0 ? 1 / 1.15 : 1.15))); force((n) => n + 1); };
 
   return (
-    <div className="world-map">
+    <div className={"world-map" + (docked ? " docked" : "")}>
       <div className="wm-head">
-        <b>World map</b>
+        <b>World map{preview ? " · preview" : ""}{busy ? " · updating…" : ""}</b>
         <div className="seg"><button className={mode === "top" ? "on" : ""} onClick={() => setMode("top")}>Top</button><button className={mode === "3d" ? "on" : ""} onClick={() => setMode("3d")}>3D</button></div>
         <button title="Fit everything" onClick={() => { view.current.zoom = 1; view.current.panX = 0; view.current.panZ = 0; force((n) => n + 1); }}>Fit</button>
-        <button onClick={onClose} title="Close">×</button>
+        {onClose && <button onClick={onClose} title="Close">×</button>}
       </div>
       <canvas ref={cv} onMouseDown={down} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} />
+      {preview && <div className="wm-time"><button onClick={() => setPlaying(!playing)}>{playing ? "❚❚" : "▶"}</button>
+        <input type="range" min={0} max={Math.max(0.5, preview.duration || 1)} step={1 / 30} value={ptime} onChange={(e) => { setPlaying(false); setPtime(Number(e.target.value)); }} /><span>{ptime.toFixed(2)} s</span></div>}
       <div className="wm-legend"><span className="c-char">● character</span><span className="c-prop">■ object</span><span className="c-fx">✦ effect</span><span className="c-light">☀ light</span><span className="c-cam">▲ camera</span><span style={{ color: "#cfb3ff" }}>⚡ rule</span><span style={{ color: "#ff8a70" }}>💥 hit</span></div>
     </div>
   );
@@ -166,6 +178,24 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
     const c0 = S([pl.pos[0], gy, pl.pos[2]]);
     ctx.strokeStyle = pl.color; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.arc(c0[0], c0[1], pl.radius * k, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
     ctx.fillStyle = pl.color; ctx.beginPath(); ctx.arc(c0[0], c0[1], 5, 0, Math.PI * 2); ctx.fill();
+  }
+  // where things go over the whole video: moving objects (thrown, dropped, driven, pushed) and characters
+  const pathOf = (f: (tt: number) => V3 | null) => { const pts: V3[] = []; for (let i = 0; i <= 90; i++) { const q = f((dur * i) / 90); if (q) pts.push(q); } return pts; };
+  const drawPath = (pts: V3[], col: string) => {
+    if (pts.length < 2) return;
+    const moved = pts.some((q) => Math.hypot(q[0] - pts[0][0], q[2] - pts[0][2]) > U * 0.15);
+    if (!moved) return;
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.setLineDash([3, 3]); ctx.beginPath();
+    pts.forEach((q, i) => { const [x, y] = S(q); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  };
+  for (const L of props) { if (L.model?.env || L.fx || !(L.tracks.x?.length > 1 || (L.tracks.z?.length || 0) > 1)) continue; drawPath(pathOf((tt) => (activeAttach(L, tt) ? null : [trackAt(L, "x", tt), trackAt(L, "y", tt), L.tracks.z?.length ? trackAt(L, "z", tt) : L.z])), "#7fd1a8"); }
+  for (const L of chars) drawPath(pathOf((tt) => { const q = placementOf(L, P, tt); return [q.x, gy, q.z]; }), "#5aa9ff");
+  // every collision over the video: a small cross with its time (now: the pulsing ring below)
+  for (const e of P.storyEvents || []) {
+    if (e.kind !== "hit" || e.x === undefined || e.z === undefined || Math.abs(t - e.t) < 0.9) continue;
+    const [sx, sy] = S([e.x, gy, e.z]);
+    ctx.strokeStyle = "rgba(255,110,90,0.55)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx - 4, sy - 4); ctx.lineTo(sx + 4, sy + 4); ctx.moveTo(sx + 4, sy - 4); ctx.lineTo(sx - 4, sy + 4); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.fillStyle = "rgba(255,140,120,0.7)"; ctx.font = "9px sans-serif"; ctx.fillText(e.t.toFixed(1) + "s", sx + 6, sy - 4);
   }
   // objects and effects
   for (const q of it.filter((x) => x.kind !== "char")) {

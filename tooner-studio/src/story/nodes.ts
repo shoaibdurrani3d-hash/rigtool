@@ -5,7 +5,7 @@
 // same text the script editor and Tooner Render read, so a graph and a script are two views of one story.
 import { parseScript, type StoryDoc } from "./script";
 
-export type Sock = "character" | "object" | "set" | "shot" | "camera" | "light" | "actor" | "action" | "place" | "effect" | "trigger" | "rule" | "do";
+export type Sock = "character" | "object" | "set" | "shot" | "camera" | "light" | "actor" | "action" | "place" | "effect" | "trigger" | "rule" | "do" | "event";
 export interface WidgetDef { k: string; label: string; type: "text" | "num" | "select" | "bool" | "area"; options?: string[]; def: string | number | boolean; ph?: string; list?: string }
 export interface InDef { k: string; label: string; t: Sock[]; multi?: boolean }
 export interface OutDef { k: string; label: string; t: Sock }
@@ -15,7 +15,7 @@ export interface Wire { id: string; from: string; out: string; to: string; in: s
 export interface Graph { nodes: GNode[]; wires: Wire[]; view?: { x: number; y: number; z: number } }
 
 export const SOCK_COLOR: Record<Sock, string> = {
-  character: "#f0a640", object: "#5ab4ec", set: "#6fd36f", shot: "#c38cff", camera: "#ff6b6b", light: "#ffd84a", actor: "#f59bb0",
+  event: "#ff7eb6", character: "#f0a640", object: "#5ab4ec", set: "#6fd36f", shot: "#c38cff", camera: "#ff6b6b", light: "#ffd84a", actor: "#f59bb0",
   action: "#9bdcff", place: "#4fd6c8", effect: "#ff9f40", trigger: "#e872ff", rule: "#b6b6ff", do: "#86efa0",
 };
 
@@ -41,13 +41,15 @@ export const NODE_DEFS: NodeDef[] = [
     ins: [], outs: [{ k: "out", label: "character", t: "character" }], widgets: [T("name", "name", "Rusty"), T("file", "rig / type", "assets/rusty_rig.svg"), T("face", "face", "kit kiwi")] },
   { type: "object", title: "Object", cat: "Cast", color: "#1f4f6e", help: "A prop, vehicle, light or particle effect: picture / SVG / sprite sheet / 3D model (glb), its size in metres.",
     ins: [], outs: [{ k: "out", label: "object", t: "object" }],
-    widgets: [T("name", "name", "Hammer"), S("kind", "kind", ["prop", "vehicle", "light", "effect"]), T("file", "file / effect", "assets/hammer.svg"), N("size", "size m", 0.5), T("extra", "more", "", "grip: (0.5, 0.85) | color: warm")] },
+    widgets: [T("name", "name", "Hammer"), S("kind", "kind", ["prop", "vehicle", "light", "effect"]), T("file", "file / effect", "assets/hammer.svg"), N("size", "size m", 0.5),
+      S("physics", "physics", ["solid", "dynamic", "none"]), N("mass", "mass kg", 0), N("bounce", "bounce", 0), N("breakable", "breaks at m/s", 0), T("mods", "modifiers", "", "spin 90 + float 0.1 + squash"),
+      T("on", "rides on", "", "Fireball · Bo head"), S("mode", "particles", ["lock", "trail"]), T("extra", "more", "", "grip: (0.5, 0.85) | color: warm")] },
   { type: "set3d", title: "3D Set", cat: "Cast", color: "#24572a", help: "A whole 3D environment (glTF / GLB). spot = the point of the model (its own units) where the stage is; turn = degrees.",
     ins: [], outs: [{ k: "out", label: "set", t: "set" }],
     widgets: [T("name", "name", "Park"), T("file", "model", "assets/park.glb"), N("size", "size m", 45), T("spot", "spot x, z", "0, 2.1"), N("turn", "turn °", 0), T("sky", "sky", "#a8d4ee"), B("clear", "clear the lens", true)] },
   // ---- shots ----
   { type: "shot", title: "Shot", cat: "Shot", color: "#4b2f6e", help: "One shot: wire its camera, light, the characters in it, props, effects and rules. Shots play in order of their number.",
-    ins: [{ k: "camera", label: "camera", t: ["camera"] }, { k: "light", label: "lighting", t: ["light"] }, { k: "actors", label: "characters", t: ["actor"], multi: true }, { k: "props", label: "props", t: ["place"], multi: true }, { k: "effects", label: "effects", t: ["effect"], multi: true }, { k: "rules", label: "rules", t: ["rule"], multi: true }],
+    ins: [{ k: "camera", label: "camera", t: ["camera"] }, { k: "light", label: "lighting", t: ["light"] }, { k: "actors", label: "characters", t: ["actor"], multi: true }, { k: "props", label: "props", t: ["place"], multi: true }, { k: "effects", label: "effects", t: ["effect"], multi: true }, { k: "events", label: "object motion", t: ["event"], multi: true }, { k: "rules", label: "rules", t: ["rule"], multi: true }],
     outs: [{ k: "out", label: "shot", t: "shot" }], widgets: [N("n", "number", 1), T("label", "label", "wide establishing"), N("dur", "seconds", 5), T("out", "transition out", "", "punch 0.35 · dissolve 0.4")] },
   { type: "camera", title: "Camera", cat: "Shot", color: "#6e2a2a", help: "The shot's camera: framing, who it frames, the move and the lens.",
     ins: [], outs: [{ k: "out", label: "camera", t: "camera" }],
@@ -79,6 +81,9 @@ export const NODE_DEFS: NodeDef[] = [
   { type: "effect", title: "Effect", cat: "Objects", color: "#6b3d12", help: "A particle effect at a time, on an object or a body part: a burst, or continuous over a time span.",
     ins: [], outs: [{ k: "out", label: "effect", t: "effect" }],
     widgets: [T("t", "time", "2s", "2s  or  0-8s"), T("what", "effect", "sparks", "", "effects"), T("at", "at", "", "Anvil · Bo"), T("part", "part", "", "head · hand"), S("mode", "mode", ["burst", "continuous"])] },
+  { type: "motion", title: "Object Motion", cat: "Objects", color: "#6e1f4a", help: "Move an object with physics: drive / move to a place (it pushes and knocks what it meets), push or kick it (needs physics: dynamic), or let it fall.",
+    ins: [{ k: "what", label: "object", t: ["object"] }], outs: [{ k: "out", label: "motion", t: "event" }],
+    widgets: [T("t", "time", "1-2s", "1s  or  1-2s"), S("how", "does", ["drives to", "moves to", "push", "kick toward", "falls"]), T("value", "where / how", "(4, 0, 0)", "(4, 0, 0) · Bo 6 m/s · (2, 1, 0)")] },
   // ---- logic ----
   { type: "when", title: "When", cat: "Logic", color: "#5a1f66", help: "What starts a rule: someone turns to / looks at / hits / is near / says / picks up…, a time, or every N seconds.",
     ins: [], outs: [{ k: "out", label: "trigger", t: "trigger" }],
@@ -191,7 +196,9 @@ export function compile(g: Graph): CompileResult {
     if (n.type === "character") L.push(`  ${s(q.name)} = ${s(q.file) || "man"}${s(q.face) ? " (" + s(q.face) + ")" : ""}`);
     else if (n.type === "object") {
       const k = s(q.kind) || "prop", f = s(q.file);
-      L.push(`  ${s(q.name)} = ${k}${f ? " (" + f + ")" : ""}${Number(q.size) && k !== "light" && k !== "effect" ? " | size: " + Number(q.size) + "m" : ""}${s(q.extra) ? " | " + s(q.extra) : ""}`);
+      const more = [s(q.physics) === "dynamic" ? "physics: dynamic" : s(q.physics) === "none" ? "collider: none" : "", Number(q.mass) ? `mass: ${Number(q.mass)}kg` : "", Number(q.bounce) ? `bounce: ${Number(q.bounce)}` : "", Number(q.breakable) ? `breakable: ${Number(q.breakable)}` : "",
+        s(q.mods) ? `modifiers: ${s(q.mods)}` : "", s(q.on) ? `on: ${s(q.on)}` + (k === "effect" ? ` | mode: ${s(q.mode) || "lock"}` : "") : "", s(q.extra)].filter(Boolean);
+      L.push(`  ${s(q.name)} = ${k}${f ? " (" + f + ")" : ""}${Number(q.size) && k !== "light" && (k !== "effect" || s(q.on)) ? " | size: " + Number(q.size) + (k === "effect" ? "" : "m") : ""}${more.length ? " | " + more.join(" | ") : ""}`);
     } else L.push(`  ${s(q.name)} = set (${s(q.file)}) | size: ${Number(q.size) || 30}m${s(q.spot) ? " | spot: " + s(q.spot) : ""}${Number(q.turn) ? " | turn: " + Number(q.turn) : ""}${s(q.sky) ? " | sky: " + s(q.sky) : ""}${q.clear === false ? " | clear: off" : ""}`);
   }
   // shots in order of their number (then left to right)
@@ -228,6 +235,8 @@ export function compile(g: Graph): CompileResult {
       if (acts.length) { L.push("    behavior:"); for (const q of acts) L.push("      - " + q.line); }
       if (s(p.dialogue)) L.push(`    dialogue: "${s(p.dialogue).replace(/"/g, "'")}"`);
     }
+    const evs = inputs(sh, "events");
+    if (evs.length) { L.push("EVENTS:"); for (const e of evs) { const o = inputs(e, "what")[0]; if (!o) { errors.push(`an Object Motion in shot ${i + 1} has no object wired`); continue; } const how = s(e.v.how), val = s(e.v.value); L.push(`  - ${secs(e.v.t) || "0s"}: ${s(o.v.name)} ${how === "kick toward" ? "kick toward " + val : how === "push" ? "push " + val : how === "falls" ? "falls" : how + " " + val}`); } }
     const fx = inputs(sh, "effects");
     if (fx.length) { L.push("EFFECTS:"); for (const e of fx) { const q = e.v, cont = s(q.mode) === "continuous"; L.push(`  ${/-/.test(s(q.t)) ? "" : "at "}${secs(q.t) || "0s"}: ${s(q.what) || "sparks"}${s(q.at) ? " at " + s(q.at) + (s(q.part) ? " " + s(q.part) : "") : ""}${cont && !/-/.test(s(q.t)) ? " | continuous" : ""}`); } }
     const rules = inputs(sh, "rules").map((r) => ruleText(g, r, errors)).filter(Boolean) as string[];
@@ -324,10 +333,12 @@ export function fromDoc(doc: StoryDoc, text = ""): Graph {
   let cy = 40;
   for (const c of doc.cast) { const n = add("character", 40, cy, { name: c.name, file: c.type, face: [c.face, ...(c.opts || []).filter((o) => o !== "still")].join(" ") }); cast[c.name.toLowerCase()] = n; wire(n, story, "cast"); cy += nodeHeight(n) + GAP; }
   for (const o of doc.objects || []) {
-    const rest = Object.entries(o.opts).filter(([k]) => !/^(size|spot|turn|sky|clear|center)$/.test(k)).map(([k, v]) => k + ": " + v).join(" | ");
+    const rest = Object.entries(o.opts).filter(([k]) => !/^(size|spot|turn|sky|clear|center|physics|mass|bounce|breakable|modifiers|on|mode|collider)$/.test(k)).map(([k, v]) => k + ": " + v).join(" | ");
+    const num0 = (v?: string) => Number(/[\d.]+/.exec(v || "")?.[0] || 0);
     const n = o.kind === "set"
       ? add("set3d", 40, cy, { name: o.name, file: o.file || "", size: o.size || 30, spot: o.opts.spot || "0, 0", turn: Number(o.opts.turn || 0), sky: o.opts.sky || "#a8d4ee", clear: !/off|no/i.test(o.opts.clear || "") })
-      : add("object", 40, cy, { name: o.name, kind: o.kind, file: o.file || o.fx || "", size: o.size || 0, extra: rest });
+      : add("object", 40, cy, { name: o.name, kind: o.kind, file: o.file || o.fx || "", size: o.size || 0, extra: rest, physics: /dynamic|rigid/i.test(o.opts.physics || "") ? "dynamic" : /none|off/i.test(o.opts.collider || "") ? "none" : "solid",
+          mass: num0(o.opts.mass), bounce: num0(o.opts.bounce), breakable: o.opts.breakable ? num0(o.opts.breakable) || 3 : 0, mods: o.opts.modifiers || "", on: o.opts.on || "", mode: /trail/i.test(o.opts.mode || "") ? "trail" : "lock" });
     cast[o.name.toLowerCase()] = n; wire(n, story, "cast"); cy += nodeHeight(n) + GAP;
   }
   let sy = 40;
@@ -359,6 +370,18 @@ export function fromDoc(doc: StoryDoc, text = ""): Graph {
         wire(n, a, "actions"); ty += nodeHeight(n) + GAP;
       }
       ay = Math.max(ay + nodeHeight(a) + GAP, ty);
+    }
+    for (const it of sh.items) {
+      if (it.kind !== "timed" || !(doc.objects || []).some((o) => o.name.toLowerCase() === it.who.toLowerCase()) || doc.cast.some((c) => c.name.toLowerCase() === it.who.toLowerCase())) continue;
+      const w = it.what.trim(), tt = it.t1 !== undefined ? `${+it.t0.toFixed(2)}-${+it.t1.toFixed(2)}s` : `${+it.t0.toFixed(2)}s`;
+      let how = "moves to", value = w, m: RegExpExecArray | null;
+      if ((m = /^(drives?|moves?|rolls?|slides?)\s+(?:to\s+)?(.+)$/i.exec(w))) { how = /drive/i.test(m[1]) ? "drives to" : "moves to"; value = m[2]; }
+      else if ((m = /^kick\w*\s+toward\s+(.+)$/i.exec(w))) { how = "kick toward"; value = m[1]; }
+      else if ((m = /^(?:push\w*|pushed|kick\w*)\s*(.*)$/i.exec(w))) { how = "push"; value = m[1]; }
+      else if (/^fall/i.test(w)) { how = "falls"; value = ""; }
+      const n = add("motion", X, y, { t: tt, how, value });
+      const tgt = cast[it.who.toLowerCase()]; if (tgt) wire(tgt, n, "what");
+      wire(n, shot, "events"); y += nodeHeight(n) + GAP;
     }
     for (const e of sh.effects || []) { const n = add("effect", X, y, { t: e.t1 !== undefined ? `${e.t ?? 0}-${e.t1}` : `${e.t ?? 0}s`, what: e.what, at: e.at || "", part: e.part || "", mode: e.mode }); wire(n, shot, "effects"); y += nodeHeight(n) + GAP; }
     let ry = Math.max(y, ay, y0 + nodeHeight(shot) + GAP);

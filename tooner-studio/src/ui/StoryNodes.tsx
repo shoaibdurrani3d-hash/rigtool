@@ -1,7 +1,8 @@
 // Story Nodes editor (Phase 10C): the story as a ComfyUI-style node graph. Nodes with settings, typed coloured
 // sockets, curved wires, pan / zoom, double-click (or drop a wire on empty space) to search and add a node,
 // right-click menus, Delete / Ctrl+D / Ctrl+C / Ctrl+V. The graph compiles to a Story 2 script and builds the scene.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { usePreviewBuild } from "./previewBuild";
 import { pickFile, pickFiles, readAsDataURL } from "./bridge";
 import { useStore } from "./store";
 import { parseScript } from "../story/script";
@@ -9,6 +10,7 @@ import { buildStory, type BuildReport } from "../story/build";
 import { DEF, NODE_DEFS, NODE_SAMPLE, NODE_W, NODE_HEAD, NODE_ROW, nodeHeight, SOCK_COLOR, compile, connect, fromScript, makeNode, removeNode, type GNode, type Graph, type Sock } from "../story/nodes";
 
 const W0 = NODE_W, HEAD = NODE_HEAD, ROW = NODE_ROW;
+const WorldMap = lazy(() => import("./WorldMap"));
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
 const sockRows = (n: GNode) => Math.max(DEF[n.type].ins.length, DEF[n.type].outs.length);
@@ -39,6 +41,8 @@ export default function StoryNodes({ onClose }: { onClose: () => void }) {
   const [search, setSearch] = useState<Search | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; node?: string } | null>(null);
   const [showScript, setShowScript] = useState(true);
+  const [tab, setTab] = useState<"map" | "script">("map");
+  const [rightW, setRightW] = useState(() => Number(lsGet("tooner.nodes.rightW")) || 460);
   const [busy, setBusy] = useState("");
   const [report, setReport] = useState<BuildReport | null>(null);
   const [files, setFiles] = useState<Record<string, { src: string; name: string }>>({});
@@ -47,6 +51,8 @@ export default function StoryNodes({ onClose }: { onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const undo = useRef<Graph[]>([]);
   const comp = useMemo(() => compile(g), [g]);
+  // live preview for the map (the same build as "Build scene", into a copy; the real project stays as it was)
+  const { preview, busy: previewing } = usePreviewBuild(comp.text, files, showScript && tab === "map");
   const named = useMemo(() => Array.from(new Set(Array.from(comp.text.matchAll(/([^\s|=:,(){}"]+\.(?:png|jpe?g|webp|gif|svg|glb|gltf|wav|mp3|ogg))/gi)).map((m) => m[1].replace(/\\/g, "/").split("/").pop()!.toLowerCase()))), [comp.text]);
 
   useEffect(() => { const h = setTimeout(() => lsSet("tooner.nodes", JSON.stringify({ ...g, view })), 300); return () => clearTimeout(h); }, [g, view]);
@@ -259,7 +265,12 @@ export default function StoryNodes({ onClose }: { onClose: () => void }) {
               <div className="subm">{NODE_DEFS.filter((d) => d.cat === c).map((d) => <div key={d.type} onClick={() => { const r = box.current!.getBoundingClientRect(); const [gx, gy] = toGraph(menu.x + r.left, menu.y + r.top); addNode(d.type, gx, gy); setMenu(null); }}><span className="sw" style={{ background: d.color }} />{d.title}</div>)}</div></div>)}
           </div>}
         </div>
-        {showScript && <div className="nodes-side">
+        {showScript && <div className="nodes-right" style={{ width: rightW }}>
+          <div className="nodes-split" onMouseDown={(e) => { const x0 = e.clientX, w0 = rightW; const mv = (ev: MouseEvent) => setRightW(Math.max(260, Math.min(window.innerWidth * 0.7, w0 - (ev.clientX - x0)))); const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); lsSet("tooner.nodes.rightW", String(rightW)); }; window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up); }} />
+          <div className="tabs"><button className={"nodes-tab-map" + (tab === "map" ? " on" : "")} onClick={() => setTab("map")}>🗺 Map</button><button className={tab === "script" ? "on" : ""} onClick={() => setTab("script")}>Script</button>
+            <span className="hint" style={{ marginLeft: "auto" }}>{comp.errors.length ? comp.errors.length + " problem(s)" : "Graph OK"}</span></div>
+          {tab === "map" && <div className="pane nodes-map"><Suspense fallback={null}><WorldMap docked preview={preview} busy={previewing} /></Suspense></div>}
+          {tab === "script" && <div className="pane"><div className="nodes-side">
           <h5>Script from the nodes</h5>
           {comp.errors.length ? <div className="errs">{comp.errors.map((q, i) => <div key={i}>{q}</div>)}</div> : <div className="ok">Graph OK</div>}
           <pre className="nodes-script">{comp.text}</pre>
@@ -271,6 +282,7 @@ export default function StoryNodes({ onClose }: { onClose: () => void }) {
           {report && <div className="ok nodes-report">Built: {report.duration.toFixed(1)} s · {report.shots} shots{report.actions.length ? " · " + report.actions.length + " actions" : ""}{report.rules?.length ? " · " + report.rules.length + " rule firings" : ""}
             {report.missing.length > 0 && <div className="errs">{report.missing.map((m, i) => <div key={i}>Not found: {m}</div>)}</div>}
             {(report.notYet || []).length > 0 && <div className="hint">{report.notYet!.map((m, i) => <div key={i}>Later: {m}</div>)}</div>}</div>}
+        </div></div>}
         </div>}
       </div>
     </div>
