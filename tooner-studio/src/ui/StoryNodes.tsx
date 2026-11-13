@@ -11,6 +11,7 @@ import { DEF, NODE_DEFS, NODE_SAMPLE, NODE_W, NODE_HEAD, NODE_ROW, nodeHeight, S
 
 const W0 = NODE_W, HEAD = NODE_HEAD, ROW = NODE_ROW;
 const WorldMap = lazy(() => import("./WorldMap"));
+import type { MapPlace } from "./WorldMap";
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
 const sockRows = (n: GNode) => Math.max(DEF[n.type].ins.length, DEF[n.type].outs.length);
@@ -75,6 +76,27 @@ export default function StoryNodes({ onClose }: { onClose: () => void }) {
       return r;
     });
     setSel(new Set([n.id]));
+  }
+  // right-click on the docked map: new nodes for that spot (in metres from the stage centre), next to the view's middle
+  function placeFromMap(q: MapPlace) {
+    const W = preview?.width || 1920, U = preview?.units || 180, mx = Math.round(((q.x - W / 2) / U) * 10) / 10, mz = Math.round((q.z / U) * 10) / 10;
+    const r = box.current?.getBoundingClientRect(), [gx, gy] = r ? toGraph(r.left + r.width * 0.45, r.top + r.height * 0.4) : [0, 0];
+    const pos = `(${mx}, 0, ${mz})`, made: GNode[] = [];
+    const sel1 = g.nodes.find((n) => sel.has(n.id));
+    if (q.kind === "character") made.push(makeNode("character", gx, gy, { name: "New" + (g.nodes.filter((n) => n.type === "character").length + 1) }));
+    if (q.kind === "object" || q.kind === "light") { const nm = q.kind === "light" ? "Lamp" : "Crate"; made.push(makeNode("object", gx, gy, { name: nm, kind: q.kind === "light" ? "light" : "prop" }), makeNode("place", gx + 260, gy, { position: pos })); }
+    if (q.kind === "effect") made.push(makeNode("effect", gx, gy, { what: (q.what || "sparks").toLowerCase(), at: pos }));
+    if (q.kind === "walk") made.push(makeNode("walk", gx, gy, { to: pos }));
+    if (!made.length) return;
+    edit((x) => {
+      let r2: Graph = { ...x, nodes: [...x.nodes, ...made] };
+      // an object and its placing: wired together
+      if (made.length === 2 && made[1].type === "place") r2 = connect(r2, made[0].id, "out", made[1].id, "what");
+      // walk: under the selected character's actor node, if there is one
+      if (q.kind === "walk" && sel1) { const o = DEF[sel1.type]?.outs.find((s2) => DEF.walk.ins.some((i) => i.t.includes(s2.t))); const i = o && DEF.walk.ins.find((i2) => i2.t.includes(o.t)); if (o && i) r2 = connect(r2, sel1.id, o.k, made[0].id, i.k); }
+      return r2;
+    });
+    setSel(new Set(made.map((n) => n.id)));
   }
   function duplicate(ids: string[], dx = 30, dy = 30) {
     const src = g.nodes.filter((n) => ids.includes(n.id)), map: Record<string, string> = {};
@@ -269,7 +291,7 @@ export default function StoryNodes({ onClose }: { onClose: () => void }) {
           <div className="nodes-split" onMouseDown={(e) => { const x0 = e.clientX, w0 = rightW; const mv = (ev: MouseEvent) => setRightW(Math.max(260, Math.min(window.innerWidth * 0.7, w0 - (ev.clientX - x0)))); const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); lsSet("tooner.nodes.rightW", String(rightW)); }; window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up); }} />
           <div className="tabs"><button className={"nodes-tab-map" + (tab === "map" ? " on" : "")} onClick={() => setTab("map")}>🗺 Map</button><button className={tab === "script" ? "on" : ""} onClick={() => setTab("script")}>Script</button>
             <span className="hint" style={{ marginLeft: "auto" }}>{comp.errors.length ? comp.errors.length + " problem(s)" : "Graph OK"}</span></div>
-          {tab === "map" && <div className="pane nodes-map"><Suspense fallback={null}><WorldMap docked preview={preview} busy={previewing} /></Suspense></div>}
+          {tab === "map" && <div className="pane nodes-map"><Suspense fallback={null}><WorldMap docked preview={preview} busy={previewing} onPlace={placeFromMap} /></Suspense></div>}
           {tab === "script" && <div className="pane"><div className="nodes-side">
           <h5>Script from the nodes</h5>
           {comp.errors.length ? <div className="errs">{comp.errors.map((q, i) => <div key={i}>{q}</div>)}</div> : <div className="ok">Graph OK</div>}

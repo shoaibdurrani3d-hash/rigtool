@@ -256,3 +256,77 @@ export function fracture(src: string, n: number, seed: number): { centers: [numb
   return { centers, sizes };
 }
 export const pieceGroup = (src: string, n: number, seed: number, i: number) => pieceCache.get(src + "#" + n + "#" + seed)?.groups[i] || null;
+
+// ---- the world map (top view of a set, the surface under the mouse) ----
+// the set placed in the world exactly as drawModel places it (three.js coordinates)
+function placed(src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, anchor?: { x: number; z: number; y?: number }) {
+  const m = cache.get(src);
+  if (!m || m === "loading" || m === "failed") return null;
+  const g = m.obj;
+  g.position.copy(toThree(at)); g.scale.setScalar(size / m.size);
+  if (anchor) { const gy = anchor.y ?? groundAt(src, anchor.x, anchor.z) ?? 0; m.inner.position.set(-anchor.x, -gy, -anchor.z); } else m.inner.position.copy(m.base).negate();
+  g.rotation.set((rot.pitch * Math.PI) / 180, (rot.yaw * Math.PI) / 180, (rot.roll * Math.PI) / 180, "YXZ");
+  g.updateMatrixWorld(true);
+  return g;
+}
+// things floating high over the set (clouds, birds, a sky dome's lid): their lowest point is well above the ground
+const lowOf = new WeakMap<THREE.Object3D, number>();
+let aloftMemo: { key: string; out: THREE.Object3D[] } | null = null;
+function aloft(g: THREE.Object3D): THREE.Object3D[] {
+  const key = g.uuid + g.matrixWorld.elements.map((v) => v.toFixed(3)).join(",");
+  if (aloftMemo?.key === key) return aloftMemo.out;
+  const all = new THREE.Box3().setFromObject(g), cut = all.min.y + (all.max.y - all.min.y) * 0.4, out: THREE.Object3D[] = [];
+  g.traverse((q) => { if (!(q as THREE.Mesh).isMesh) return; const lo = new THREE.Box3().setFromObject(q).min.y; lowOf.set(q, lo); if (lo > cut) out.push(q); });
+  aloftMemo = { key, out };
+  return out;
+}
+let mapRenderer: THREE.WebGLRenderer | null = null;
+const tops = new Map<string, { img: HTMLCanvasElement; x0: number; x1: number; z0: number; z1: number }>();
+// the set seen straight from above (world x right, farther z up), for the map; cached per placement
+export function topView(src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, anchor?: { x: number; z: number; y?: number }, px = 1024): { img: HTMLCanvasElement; x0: number; x1: number; z0: number; z1: number } | null {
+  const key = [src.length, src.slice(-40), at.map(Math.round).join(","), Math.round(size), rot.yaw, rot.pitch, rot.roll, anchor ? [anchor.x, anchor.z, anchor.y].join(",") : "", px].join("|");
+  const had = tops.get(key); if (had) return had;
+  const g = placed(src, at, size, rot, anchor); if (!g) return null;
+  const box = new THREE.Box3().setFromObject(g);
+  const x0 = box.min.x, x1 = box.max.x, z0 = -box.max.z, z1 = -box.min.z;      // world z = -three z
+  const ww = Math.max(1, x1 - x0), wd = Math.max(1, z1 - z0), iw = Math.round(ww >= wd ? px : (px * ww) / wd), ih = Math.round(wd >= ww ? px : (px * wd) / ww);
+  try {
+    if (!mapRenderer) { mapRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); mapRenderer.setClearColor(0x000000, 0); mapRenderer.outputColorSpace = THREE.SRGBColorSpace; }
+    mapRenderer.setSize(iw, ih, false);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(box.getCenter(new THREE.Vector3()).x + ww * 0.3, box.max.y + ww, box.getCenter(new THREE.Vector3()).z + wd * 0.4); scene.add(sun);
+    // looking straight down; screen up = three -z (world farther)
+    const C = new THREE.OrthographicCamera(x0, x1, -box.min.z, -box.max.z, 0.1, (box.max.y - box.min.y) + 1000);
+    C.position.set(0, box.max.y + 500, 0); C.up.set(0, 0, -1); C.lookAt(0, box.min.y - 1, 0); C.updateProjectionMatrix();
+    // (view space: x0..x1 right; up = -(three z), so the top is three z = box.min.z, the farthest world z)
+    scene.add(g);
+    const sky = aloft(g); sky.forEach((q) => { q.visible = false; });
+    mapRenderer.render(scene, C);
+    sky.forEach((q) => { q.visible = true; });
+    scene.remove(g);
+    const img = document.createElement("canvas"); img.width = iw; img.height = ih;
+    img.getContext("2d")!.drawImage(mapRenderer.domElement, 0, 0);
+    const out = { img, x0, x1, z0, z1 };
+    if (tops.size > 6) tops.clear();
+    tops.set(key, out);
+    return out;
+  } catch { return null; }
+}
+const spans = new WeakMap<THREE.Object3D, number>();
+// the surface of the set under a world point (x, z): its height (world y, down = +) and its normal (world), the
+// terrain (a hill, a rock) rather than a tree or a lamp post on it
+export function surfaceAt(src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, anchor: { x: number; z: number; y?: number } | undefined, x: number, z: number): { y: number; n: V3 } | null {
+  const g = placed(src, at, size, rot, anchor); if (!g) return null;
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, 1e7, -z), new THREE.Vector3(0, -1, 0));
+  const sky = new Set(aloft(g));
+  const hits = ray.intersectObject(g, true).filter((h) => !sky.has(h.object));
+  if (!hits.length) return null;
+  const span = (o: THREE.Object3D) => { let s = spans.get(o); if (s === undefined) { const b = new THREE.Box3().setFromObject(o), q = b.getSize(new THREE.Vector3()); s = q.x * q.z; spans.set(o, s); } return s; };
+  // the topmost surface big enough to stand on (a hill over the ground plane), not a tree or a post
+  const most = Math.max(...hits.map((h) => span(h.object)));
+  const best = hits.find((h) => span(h.object) >= most * 0.02) || hits[0];
+  const nl = best.face ? best.face.normal.clone().transformDirection(best.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+  if (nl.y < 0) nl.negate();
+  return { y: -best.point.y, n: [nl.x, -nl.y, -nl.z] };
+}

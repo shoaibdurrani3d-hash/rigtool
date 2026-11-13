@@ -43,6 +43,18 @@ Examples: `examples/crash.story.txt` (a car knocks Rusty and Bo over: ragdoll; a
   and object only the set's pixels nearer the camera are laid back over it — exact, and much lighter.
 - Nodes: a **Cloth** node (wired from a character), **joints** on the Character node, the physics choices on
   **Do: Physics**, and the `breaks` trigger on **When**.
+- **Bodies stay on top of things**: a fallen body (ragdoll) collides part by part with the ground and with whatever
+  is under it (a crate, a rock, the terrain of a 3D set): hips, back, head and limbs each keep their own thickness.
+- **Gizmo** (posing): bigger by default and sizeable (toolbar slider, `[` / `]`); **Local / World** like 3ds Max
+  (toolbar or `Q`): Local follows the bone, World uses the scene's X / Y / Z. The **hips** have turn and twist rings
+  (the whole body turns about the hip joint), every bone has its bend / open / twist rings. **Hold Shift while
+  dragging** to move or turn at a quarter of the speed for fine posing.
+- **World map**: the 3D set is drawn from above under everything (top and tilted views; clouds and other things high
+  in the sky left out). The mouse shows a **yellow ring lying on the surface** under it: on a hill or a slope the ring
+  tilts with the ground, with the height and slope next to it. **Right-click** anywhere to put something there: a
+  character, an object, an effect (fire, smoke, sparks…), a lamp, the camera (standing there, still looking at its
+  target) or the camera's aim. On the map docked in the Story Nodes editor it adds nodes instead (Object + Place
+  Prop at that spot, an Effect, a Walk to there for the selected character).
 
 ## Phase 10D: physics, 2D in 3D worlds, holding anything, live map
 

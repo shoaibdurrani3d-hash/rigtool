@@ -6,12 +6,17 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "./store";
 import { cameraStateAt, makeProjector, type V3 } from "../engine/camera";
 import { charTypeOf, isShown, placementOf, syncCameraScene } from "../engine/render";
-import { lightRigAt } from "../engine/lighting";
+import { lightRigAt, newLight } from "../engine/lighting";
 import { evalKeys } from "../engine/keys";
-import { activeAttach } from "../engine/props";
+import { activeAttach, propWorld } from "../engine/props";
+import { FX_PRESETS } from "../engine/particles";
 import { trackAt, setTrack } from "../engine/tracks";
 import type { Animated, Key, Project, PropLayer } from "../engine/types";
 
+type MMod = typeof import("../engine/models");
+export type MapPlace = { kind: "character" | "object" | "effect" | "light" | "camera" | "aim" | "walk"; x: number; y: number; z: number; what?: string; who?: string };
+type Hover = { x: number; z: number; y: number; n: V3; onSet: boolean };
+type XF = { toScreen: (p: V3) => [number, number]; fromScreen: (mx: number, my: number, y?: number) => [number, number]; k: number };
 type View = { yaw: number; pitch: number; zoom: number; panX: number; panZ: number };
 interface Item { id: string; x: number; z: number; y: number; r: number; kind: "char" | "prop" | "fx" }
 
@@ -21,7 +26,18 @@ const setStatic = (keys: Key<number>[], t: number, v: number): Key<number>[] => 
 };
 
 // docked (in the Story Nodes editor): shows a preview project with its own clock; read only
-export default function WorldMap({ onClose, preview, docked, busy }: { onClose?: () => void; preview?: Project | null; docked?: boolean; busy?: boolean }) {
+// the set (a 3D environment) as placed at time t: what the map needs to render it from above and read its surface
+function envOf(P: Project, t: number) {
+  const L = P.layers.find((l): l is PropLayer => l.kind === "prop" && l.visible && !!l.model?.env);
+  if (!L || !L.model) return null;
+  const cam = makeProjector(cameraStateAt(P.camera, t), P.width, P.height), W = propWorld(P, L, t, cam);
+  if (!W) return null;
+  const sc = L.tracks.scale?.length ? trackAt(L, "scale", t) : 1;
+  return { src: L.model.src, at: W.pos, size: L.model.size * sc, rot: { yaw: trackAt(L, "ry", t), pitch: trackAt(L, "rx", t), roll: W.rot }, anchor: L.model.anchor };
+}
+const CRATE = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="4" y="4" width="92" height="92" rx="4" fill="#b98546" stroke="#5a3b1c" stroke-width="6"/><path d="M8 8L92 92M92 8L8 92" stroke="#7a5228" stroke-width="7"/><rect x="4" y="4" width="92" height="92" rx="4" fill="none" stroke="#5a3b1c" stroke-width="6"/></svg>');
+
+export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { onClose?: () => void; preview?: Project | null; docked?: boolean; busy?: boolean; onPlace?: (q: MapPlace) => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const storeProject = useStore((s) => s.project), storeTime = useStore((s) => s.time), storeSel = useStore((s) => s.selection);
   const [ptime, setPtime] = useState(0), [playing, setPlaying] = useState(false);
@@ -36,7 +52,18 @@ export default function WorldMap({ onClose, preview, docked, busy }: { onClose?:
   const [mode, setMode] = useState<"top" | "3d">("top");
   const view = useRef<View>({ yaw: 0, pitch: 90, zoom: 1, panX: 0, panZ: 0 });
   const items = useRef<Item[]>([]);
-  const xf = useRef<{ toScreen: (p: V3) => [number, number]; k: number } | null>(null);
+  const xf = useRef<XF | null>(null);
+  // three.js (only when the project has a 3D set), the surface under the mouse, the right-click menu
+  const MM = useRef<MMod | null>(null);
+  const hover = useRef<Hover | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; at: Hover } | null>(null);
+  const env = envOf(project, time);
+  useEffect(() => {
+    if (!env) return;
+    let off = () => {};
+    void import("../engine/models").then(async (m) => { MM.current = m; off = m.onModelLoaded(() => force((n) => n + 1)); await m.loadModel(env.src); force((n) => n + 1); });
+    return () => off();
+  }, [env?.src]);
   const drag = useRef<{ kind: "orbit" | "pan" | "move"; x: number; y: number; id?: string; v0: View; base?: Project } | null>(null);
   const [, force] = useState(0);
 
@@ -48,7 +75,7 @@ export default function WorldMap({ onClose, preview, docked, busy }: { onClose?:
     if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const ctx = c.getContext("2d")!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#14161b"; ctx.fillRect(0, 0, w, h);
-    draw(ctx, w, h, project, time, selection, view.current, items, xf);
+    draw(ctx, w, h, project, time, selection, view.current, items, xf, env && MM.current ? { M: MM.current, ...env } : null, hover.current);
   });
 
   const pick = (mx: number, my: number) => {
@@ -87,6 +114,40 @@ export default function WorldMap({ onClose, preview, docked, busy }: { onClose?:
     };
     window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
   };
+  // the point of the world under the mouse: on a 3D set, its surface (height and slope); else the ground
+  const surfaceUnder = (mx: number, my: number): Hover | null => {
+    const X = xf.current; if (!X) return null;
+    const gy = project.groundY;
+    let [x, z] = X.fromScreen(mx, my, gy), y = gy, n: V3 = [0, -1, 0], onSet = false;
+    if (env && MM.current) {
+      // tilted: the point drawn under the mouse is up the slope, so settle it (a few rounds)
+      for (let i = 0; i < 4; i++) {
+        const s = MM.current.surfaceAt(env.src, env.at, env.size, env.rot, env.anchor, x, z);
+        if (!s) break;
+        y = s.y; n = s.n; onSet = true;
+        const q = X.fromScreen(mx, my, y); if (Math.hypot(q[0] - x, q[1] - z) < 1) { x = q[0]; z = q[1]; break; } x = q[0]; z = q[1];
+      }
+    }
+    return { x, z, y, n, onSet };
+  };
+  const moveHover = (e: React.MouseEvent) => {
+    if (drag.current || menu) return;
+    const r = cv.current!.getBoundingClientRect();
+    hover.current = surfaceUnder(e.clientX - r.left, e.clientY - r.top); force((n) => n + 1);
+    (window as unknown as { __toonerMapHover?: Hover | null }).__toonerMapHover = hover.current;     // read by the e2e tests
+  };
+  const context = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const r = cv.current!.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, at = surfaceUnder(mx, my);
+    if (at) { hover.current = at; setMenu({ x: Math.max(0, Math.min(mx, r.width - 200)), y: Math.max(0, Math.min(my, r.height - 210)), at }); }
+  };
+  const place = (kind: MapPlace["kind"], what?: string) => {
+    const at = menu?.at; setMenu(null);
+    if (!at) return;
+    const q: MapPlace = { kind, x: at.x, y: at.y, z: at.z, what };
+    if (onPlace) { onPlace(q); return; }
+    placeInProject(q);
+  };
   const wheel = (e: React.WheelEvent) => { view.current.zoom = Math.max(0.2, Math.min(8, view.current.zoom * (e.deltaY > 0 ? 1 / 1.15 : 1.15))); force((n) => n + 1); };
 
   return (
@@ -97,7 +158,18 @@ export default function WorldMap({ onClose, preview, docked, busy }: { onClose?:
         <button title="Fit everything" onClick={() => { view.current.zoom = 1; view.current.panX = 0; view.current.panZ = 0; force((n) => n + 1); }}>Fit</button>
         {onClose && <button onClick={onClose} title="Close">×</button>}
       </div>
-      <canvas ref={cv} onMouseDown={down} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} />
+      <canvas ref={cv} onMouseDown={(e) => { if (e.button === 2) return; setMenu(null); down(e); }} onMouseMove={moveHover} onMouseLeave={() => { if (!menu) { hover.current = null; force((n) => n + 1); } }} onWheel={wheel} onContextMenu={context} />
+      {menu && <div className="wm-menu" style={{ left: menu.x, top: menu.y + (cv.current?.offsetTop || 0) }} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="wm-menu-h">Put here · {(Math.abs(project.groundY - menu.at.y) < 9 ? 0 : (project.groundY - menu.at.y) / (project.units || 180)).toFixed(1)} m up{menu.at.onSet ? " · " + slopeOf(menu.at.n).toFixed(0) + "° slope" : ""}</div>
+        <div onClick={() => place("character")}>🧍 Character</div>
+        {onPlace && <div onClick={() => place("walk")}>🚶 Walk here (the selected character)</div>}
+        <div onClick={() => place("object")}>📦 Object</div>
+        <div className="wm-sub">✦ Effect ▸<div className="wm-subm">{["fire", "smoke", "sparks", "explosion", "dust", "rain", "snow", "confetti", "bubbles", "sparkle"].map((n) => { const d = FX_PRESETS.find((f) => f.name.toLowerCase().includes(n)); return d ? <div key={n} onClick={() => place("effect", d.name)}>{d.name}</div> : null; })}</div></div>
+        <div onClick={() => place("light")}>💡 Lamp (point light)</div>
+        <div onClick={() => place("camera")}>🎥 Camera here (looking at its target)</div>
+        <div onClick={() => place("aim")}>🎯 Aim the camera here</div>
+        <div className="wm-menu-x" onClick={() => setMenu(null)}>Cancel</div>
+      </div>}
       {preview && <div className="wm-time"><button onClick={() => setPlaying(!playing)}>{playing ? "❚❚" : "▶"}</button>
         <input type="range" min={0} max={Math.max(0.5, preview.duration || 1)} step={1 / 30} value={ptime} onChange={(e) => { setPlaying(false); setPtime(Number(e.target.value)); }} /><span>{ptime.toFixed(2)} s</span></div>}
       <div className="wm-legend"><span className="c-char">● character</span><span className="c-prop">■ object</span><span className="c-fx">✦ effect</span><span className="c-light">☀ light</span><span className="c-cam">▲ camera</span><span style={{ color: "#cfb3ff" }}>⚡ rule</span><span style={{ color: "#ff8a70" }}>💥 hit</span></div>
@@ -105,7 +177,40 @@ export default function WorldMap({ onClose, preview, docked, busy }: { onClose?:
   );
 }
 
-function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t: number, selection: string | null, v: View, items: React.MutableRefObject<Item[]>, xf: React.MutableRefObject<{ toScreen: (p: V3) => [number, number]; k: number } | null>) {
+const slopeOf = (n: V3) => (Math.acos(Math.min(1, Math.abs(n[1]))) * 180) / Math.PI;
+
+// right-click on the main map: the thing goes into the project at that point (keyed at the playhead when animated)
+function placeInProject(q: MapPlace) {
+  const S = useStore.getState(), P = S.project, U = P.units || 180, t = S.time;
+  if (q.kind === "character") {
+    S.addCharacter("man");
+    const id = useStore.getState().selection;
+    S.commit((p) => { const L = p.layers.find((l) => l.id === id) as Animated | undefined; if (L) { L.x = [{ t: 0, v: Math.round(q.x) }]; L.z = [{ t: 0, v: Math.round(q.z) }]; } });
+    return;
+  }
+  if (q.kind === "object" || q.kind === "effect") {
+    const fx = q.kind === "effect" ? FX_PRESETS.find((f) => f.name === q.what) : undefined;
+    if (q.kind === "effect" && !fx) return;
+    S.addAsset(fx ? { id: "", kind: "fx", name: fx.name, fx: { ...fx } } as never : { id: "", kind: "image", name: "Crate", w: 100, h: 100, items: [{ kind: "image", src: CRATE, w: 100, h: 100, m: [1, 0, 0, 1, 0, 0] }] } as never);
+    const id = useStore.getState().selection;
+    S.commit((p) => { const L = p.layers.find((l) => l.id === id) as PropLayer | undefined; if (!L) return; L.tracks.x = [{ t: 0, v: Math.round(q.x) }]; L.tracks.y = [{ t: 0, v: Math.round(q.y) }]; L.tracks.z = [{ t: 0, v: Math.round(q.z) }]; L.z = Math.round(q.z); });
+    return;
+  }
+  if (q.kind === "light") {
+    const L = newLight("Indoor lamp");
+    S.commit((p) => { L.tracks.x = [{ t: 0, v: Math.round(q.x) }]; L.tracks.y = [{ t: 0, v: Math.round(q.y - 2 * U) }]; L.tracks.z = [{ t: 0, v: Math.round(q.z) }]; p.layers.push(L); });
+    useStore.setState({ selection: L.id });
+    return;
+  }
+  const cs = cameraStateAt(P.camera, t);
+  if (q.kind === "aim") { S.setCameraBase({ tx: Math.round(q.x), ty: Math.round(q.y - 1.1 * U), tz: Math.round(q.z) }); return; }
+  // the camera at eye height over that point, still looking at its target
+  const pos: V3 = [q.x, q.y - 1.6 * U, q.z], d: V3 = [cs.tx - pos[0], cs.ty - pos[1], cs.tz - pos[2]], dist = Math.hypot(d[0], d[1], d[2]) || 1;
+  S.setCameraBase({ dist: Math.round(dist), yaw: Math.round((Math.atan2(d[0], d[2]) * 180) / Math.PI * 10) / 10, pitch: Math.round((Math.asin(d[1] / dist) * 180) / Math.PI * 10) / 10 });
+}
+
+type EnvDraw = { M: MMod; src: string; at: V3; size: number; rot: { yaw: number; pitch: number; roll: number }; anchor?: { x: number; z: number; y?: number } };
+function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t: number, selection: string | null, v: View, items: React.MutableRefObject<Item[]>, xf: React.MutableRefObject<XF | null>, env: EnvDraw | null = null, hover: Hover | null = null) {
   syncCameraScene(P);
   const gy = P.groundY, U = P.units || 180;
   const chars = P.layers.filter((l): l is Animated => (l.kind === "character" || l.kind === "rig") && l.visible);
@@ -131,7 +236,21 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
   const a = (v.yaw * Math.PI) / 180, b = (v.pitch * Math.PI) / 180;
   // (screen y: farther = up; height shows only when tilted)
   const S = (p: V3): [number, number] => { const x = p[0] - cx, z = p[2] - cz, y = p[1] - gy; const xr = x * Math.cos(a) - z * Math.sin(a), zr = x * Math.sin(a) + z * Math.cos(a); return [w / 2 + xr * k, h / 2 - (zr * Math.sin(b)) * k + y * Math.cos(b) * k]; };
-  xf.current = { toScreen: S, k };
+  // screen -> the world point on the plane at height y (the inverse of S)
+  const fromScreen = (mx: number, my: number, y = gy): [number, number] => {
+    const xr = (mx - w / 2) / k, zr = (h / 2 - my + (y - gy) * Math.cos(b) * k) / (k * Math.max(0.05, Math.sin(b)));
+    return [xr * Math.cos(a) + zr * Math.sin(a) + cx, -xr * Math.sin(a) + zr * Math.cos(a) + cz];
+  };
+  xf.current = { toScreen: S, fromScreen, k };
+  // the 3D set seen from above, laid on the ground (rendered once per placement)
+  if (env) {
+    const top = env.M.topView(env.src, env.at, env.size, env.rot, env.anchor);
+    if (top) {
+      const O = S([top.x0, gy, top.z1]), X1 = S([top.x1, gy, top.z1]), Z0 = S([top.x0, gy, top.z0]), iw = top.img.width, ih = top.img.height;
+      ctx.save(); ctx.transform((X1[0] - O[0]) / iw, (X1[1] - O[1]) / iw, (Z0[0] - O[0]) / ih, (Z0[1] - O[1]) / ih, O[0], O[1]);
+      ctx.globalAlpha = 0.9; ctx.imageSmoothingQuality = "high"; ctx.drawImage(top.img, 0, 0); ctx.restore();
+    }
+  }
   // ground grid: 1 m squares
   ctx.lineWidth = 1;
   const gx0 = Math.floor((cx - span) / U) * U, gx1 = cx + span, gz0 = Math.floor((cz - span) / U) * U, gz1 = cz + span;
@@ -232,5 +351,21 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
     ctx.beginPath(); ctx.arc(sx, sy, 8 + u * 26, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
     ctx.fillStyle = e.kind === "hit" ? "#ff8a70" : "#cfb3ff"; ctx.font = "10px sans-serif"; ctx.fillText((e.kind === "hit" ? "💥 " : "⚡ ") + e.label.slice(0, 40), Math.min(w - 160, sx + 10), sy + 22 + 12 * stack++);
   }
-  ctx.fillStyle = "#7d8394"; ctx.font = "10px sans-serif"; ctx.fillText(`t ${t.toFixed(2)} s · 1 square = 1 m · drag = ${v.pitch > 80 ? "pan" : "orbit"} · drag a character / object = move it`, 6, h - 6);
+  // the mouse on the world: a yellow ring lying on the surface (tilted with the slope), its height and slope
+  if (hover) {
+    const n = hover.n, r = U * 0.6, c: V3 = [hover.x, hover.y, hover.z];
+    const ref: V3 = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const cr = (p: V3, q: V3): V3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let u = cr(n, ref); const ul = Math.hypot(...u) || 1; u = [u[0] / ul, u[1] / ul, u[2] / ul];
+    const vv = cr(n, u);
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) { const th = (i / 40) * Math.PI * 2, p = S([c[0] + r * (u[0] * Math.cos(th) + vv[0] * Math.sin(th)), c[1] + r * (u[1] * Math.cos(th) + vv[1] * Math.sin(th)), c[2] + r * (u[2] * Math.cos(th) + vv[2] * Math.sin(th))]); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }
+    ctx.fillStyle = "rgba(255,214,64,0.18)"; ctx.fill(); ctx.strokeStyle = "#ffd640"; ctx.lineWidth = 2; ctx.stroke();
+    // the slope: a tick from the middle along the surface normal (downhill on the top view)
+    const c0 = S(c), c1 = S([c[0] + n[0] * r, c[1] + n[1] * r, c[2] + n[2] * r]);
+    ctx.beginPath(); ctx.moveTo(c0[0], c0[1]); ctx.lineTo(c1[0], c1[1]); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.fillStyle = "#ffd640"; ctx.beginPath(); ctx.arc(c0[0], c0[1], 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "10px sans-serif"; ctx.fillText(`${((hover.x - P.width / 2) / U).toFixed(1)}, ${(hover.z / U).toFixed(1)} m · ${(Math.abs(gy - hover.y) < U * 0.05 ? 0 : (gy - hover.y) / U).toFixed(1)} m up${hover.onSet ? " · " + slopeOf(n).toFixed(0) + "°" : ""}`, c0[0] + 12, c0[1] - 10);
+  }
+  ctx.fillStyle = "#7d8394"; ctx.font = "10px sans-serif"; ctx.fillText(`t ${t.toFixed(2)} s · 1 square = 1 m · drag = ${v.pitch > 80 ? "pan" : "orbit"} · drag a character / object = move it · right-click = put something here`, 6, h - 6);
 }

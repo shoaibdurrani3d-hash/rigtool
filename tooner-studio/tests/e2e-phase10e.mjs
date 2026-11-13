@@ -78,6 +78,33 @@ const px = await page.evaluate(async (src) => {
   return { blue: count(1120, 610, 160, 160, (r, g, b) => b > r + 45 && b > g + 15 && b < 210), helmet: count(1120, 380, 160, 140, (r, g, b) => r > 150 && g < 110 && b < 90) };
 }, "data:image/png;base64," + fs.readFileSync(path.join(out, "occlusion.png")).toString("base64"));
 ok(px.blue < 300 && px.helmet > 200, "per pixel: Bo's body is behind the rock, his helmet above it (" + JSON.stringify(px) + ")");
+// ---- gizmo: size and Local / World (keys), Shift slows dragging
+await page.locator(".viewport canvas").click({ position: { x: 20, y: 20 } });
+const gz0 = await page.evaluate(() => window.__tooner.getState().gizmoSize);
+await page.keyboard.press("BracketRight"); await page.keyboard.press("q"); await page.waitForTimeout(100);
+const gz1 = await page.evaluate(() => ({ s: window.__tooner.getState().gizmoSize, sp: window.__tooner.getState().gizmoSpace }));
+ok(gz1.s > gz0 && gz0 >= 1.5, "the gizmo is bigger and grows with ] (" + gz0 + " -> " + gz1.s + ")");
+ok(gz1.sp === "world", "Q switches the gizmo to World");
+await page.keyboard.press("q");
+// ---- the map: the 3D set from above, a ring on its surface, right-click to put things there
+await page.evaluate((s) => { const S = window.__tooner; S.setState({ project: JSON.parse(s) }); S.getState().setShowMap(true); }, fs.readFileSync(path.join(out, "park.tooner"), "utf8"));
+await page.waitForSelector(".world-map canvas"); await page.evaluate(() => { const m = document.querySelector(".world-map"); m.style.width = "700px"; m.style.height = "560px"; });
+await page.waitForTimeout(3500);
+const mb = await page.locator(".world-map canvas").boundingBox();
+const green = await page.evaluate(() => { const c = document.querySelector(".world-map canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i + 1] > d[i] + 30 && d[i + 1] > d[i + 2] + 30) n++; return n / (d.length / 16); });
+ok(green > 0.3, "the map shows the park from above (" + Math.round(green * 100) + "% grass)");
+let slope = 0, onSet = 0;
+for (let i = 0; i < 49; i++) { await page.mouse.move(mb.x + mb.width * (0.08 + 0.84 * (i % 7) / 6), mb.y + mb.height * (0.08 + 0.84 * Math.floor(i / 7) / 6)); const h = await page.evaluate(() => window.__toonerMapHover); if (h?.onSet) { onSet++; slope = Math.max(slope, Math.acos(Math.min(1, Math.abs(h.n[1]))) * 180 / Math.PI); } }
+ok(onSet > 30, "the hover ring sits on the set's surface (" + onSet + "/49 points)");
+ok(slope > 3, "…tilted with the ground's slope (up to " + Math.round(slope) + "°)");
+await page.locator(".world-map").screenshot({ path: path.join(out, "map.png") });
+const nl = await page.evaluate(() => window.__tooner.getState().project.layers.length);
+await page.mouse.click(mb.x + mb.width * 0.5, mb.y + mb.height * 0.5, { button: "right" }); await page.waitForSelector(".wm-menu");
+await page.locator(".wm-menu div", { hasText: "Lamp" }).click();
+await page.mouse.click(mb.x + mb.width * 0.6, mb.y + mb.height * 0.5, { button: "right" }); await page.locator(".wm-menu div", { hasText: "Object" }).first().click();
+const added = await page.evaluate(() => window.__tooner.getState().project.layers.slice(-2).map((l) => l.kind));
+ok(added.join() === "light,prop" && (await page.evaluate(() => window.__tooner.getState().project.layers.length)) === nl + 2, "right-click on the map puts a lamp and an object there (" + added.join() + ")");
+await page.evaluate(() => window.__tooner.getState().setShowMap(false));
 // ---- the node editor knows cloth
 await page.evaluate(() => localStorage.removeItem("tooner.nodes"));
 await page.locator(".nodes-btn").click(); await page.waitForSelector(".gnode");
