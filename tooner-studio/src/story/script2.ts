@@ -180,11 +180,12 @@ function castBlock(n: Node, doc: StoryDoc, err: (l: number, m: string) => void) 
     if (!m) { if (part.trim()) err(n.src, `CAST: "${part.trim()}" should look like  Bob = man (kit)`); continue; }
     const name = m[1].trim(), type = m[2], inner = (m[3] || "").trim();
     const o = opts(rest.join(" | "));
-    if (/^(prop|object|vehicle|effect|fx|particles|light|lamp|set|environment|world|location|model)$/i.test(type)) {
-      const kind = /vehicle/i.test(type) ? "vehicle" : /effect|fx|particles/i.test(type) ? "effect" : /light|lamp/i.test(type) ? "light" : /set|environment|world|location/i.test(type) ? "set" : "prop";
+    if (/^(prop|object|vehicle|effect|fx|particles|light|lamp|set|environment|world|location|model|cloth|cape|scarf|ribbon|flag|sash|tail|strap)$/i.test(type)) {
+      const kind = /cloth|cape|scarf|ribbon|flag|sash|tail|strap/i.test(type) ? "cloth" : /vehicle/i.test(type) ? "vehicle" : /effect|fx|particles/i.test(type) ? "effect" : /light|lamp/i.test(type) ? "light" : /set|environment|world|location/i.test(type) ? "set" : "prop";
       const file = /\.(png|jpe?g|svg|webp|gif|glb|gltf|obj)$/i.test(inner) ? inner : undefined;
       doc.objects!.push({ name, kind, file, fx: kind === "effect" ? inner || name : undefined, size: num(o.size), opts: o });
-      if (file && kind !== "effect" && kind !== "set") doc.props.push({ name: lc(name), file });
+      if (kind === "cloth") o.cloth_kind = /cape|flag/i.test(type) ? "cape" : "strip";
+      if (file && kind !== "effect" && kind !== "set" && kind !== "cloth") doc.props.push({ name: lc(name), file });
       continue;
     }
     const f = lc(inner.replace(/:/g, " ") || "kit");

@@ -9,6 +9,7 @@ import { applyLens, facingYaw, fxFor, objectPositions, placeCast, resolve, shotL
 import { applyFeature, applyMix, gaze, modifier, parseWalk, posture, turnTo, walkSpeed, type Mix, type Walk } from "./behave";
 import { applyModifiers } from "./modifiers";
 import { applyElastic, parseElastic } from "./elastic";
+import { clothLayer } from "./cloth";
 import { runPhysics, type EnvColl, type ObjOp, type Release } from "./phys";
 import { attachFor, carryWeight, catchGesture, catchPoint, fall, fly, handAt, parseHandOp, pickGesture, reach, throwGesture, type Hand, type HandOp } from "./hands";
 import { parseRule, runRules, type Fact, type Rule, type RuleCtx } from "./rules";
@@ -1023,7 +1024,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     // objects riding on objects (10D): "Flames = effect (fire) | on: Fireball | mode: trail" (or lock), a model or a
     // picture "on:" something follows its position and turn; an offset with "at: (x, y, z)" in metres
     if (doc.version === 2) for (const o of doc.objects || []) {
-      const on = o.opts.on || o.opts.attached_to || o.opts.attach; if (!on) continue;
+      const on = o.opts.on || o.opts.attached_to || o.opts.attach; if (!on || o.kind === "cloth") continue;
       const host = p.layers.find((l) => l.kind === "prop" && l.name.toLowerCase() === on.toLowerCase() && !l.name.endsWith("(rule)"))
         || p.layers.find((l) => (l.kind === "character" || l.kind === "rig") && l.name.toLowerCase() === on.split(/\s+/)[0].toLowerCase());
       if (!host) { report.missing.push(`"${o.name}" rides on "${on}", which is not in the scene`); continue; }
@@ -1067,6 +1068,19 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const L = p.layers.find((l) => l.id === ids[c.name.toLowerCase()]) as Animated | undefined;
         if (e && L) applyElastic(L, e, 0, p.duration, fps);
       }
+    }
+    // cloth (10E): scarves, capes, tails hanging from a joint, simulated on the finished motion
+    if (doc.version === 2) for (const o of doc.objects || []) {
+      if (o.kind !== "cloth") continue;
+      const on = (o.opts.on || o.opts.attached_to || "").trim(), [whoName, ...jw] = on.split(/\s+/);
+      const H = p.layers.find((l) => l.id === ids[(whoName || "").toLowerCase()]) as Animated | undefined;
+      if (!H) { report.missing.push(`cloth "${o.name}" hangs on "${on}" (a character and a body part: Rusty neck)`); continue; }
+      const U2 = doc.units || 180, m = (v: string | undefined, d: number) => { const q = /([\d.]+)\s*(m|cm)?/.exec(v || ""); return q ? Number(q[1]) * (q[2] === "cm" ? 0.01 : 1) : d; };
+      const cape = o.opts.cloth_kind === "cape";
+      const col = colorWord(o.opts.color || "") || o.opts.color || (cape ? "#3a6fd8" : "#d8403a");
+      p.layers.push(clothLayer(p, o.name, { host: H, joint: jw.join("_") || (cape ? "back" : "neck"), length: m(o.opts.length, cape ? 1 : 0.7) * U2, width: m(o.opts.width, cape ? 0.5 : 0.14) * U2, segments: Number(o.opts.segments || 10),
+        stiffness: Number(o.opts.stiffness ?? 0.5), wind: Number(o.opts.wind ?? 0.3), drag: Number(o.opts.drag ?? 0.02), color: col, outline: colorWord(o.opts.outline || "") || o.opts.outline || "#3b2a22",
+        side: /front/i.test(o.opts.side || "") ? "front" : /back/i.test(o.opts.side || "") || cape ? "back" : "auto", taper: Number(o.opts.taper ?? (cape ? 1 : 0.7)), kind: cape ? "cape" : "strip" }, p.duration, U2, fps));
     }
     // modifiers (10D): spin, float, wobble, pulse, squash, jiggle, follow, look_at, trail — on top of everything else
     if (doc.version === 2 && (doc.objects || []).some((o) => o.opts.modifiers || o.opts.modifier || o.opts.mods)) applyModifiers({ p, doc, U: doc.units || 180, duration: p.duration, notes, contacts: physContacts, fx: (n) => fxFor(n) });

@@ -485,6 +485,7 @@ function faceHitPath(p: { x: number; y: number; s: number }): VPath {
 export const RING_DROP = 26;                       // how far below the feet the selection ring sits (scaled)
 // Renders one frame. Returns character hit info for viewport picking.
 export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts = {}): CharHit[] {
+  MM?.newFrame();                       // 3D sets: one render (picture + depth) per frame, reused by the cover passes
   SK_FRAME = new Map();
   try {
     let hits: CharHit[];
@@ -541,6 +542,15 @@ export function handWorld(h: Animated, project: Project, t: number, side: "R" | 
   const g = (k: string) => (J["hand" + k] || J["wrist" + k]) as V3 | undefined;
   if (side === "both") { const a = g("R"), b = g("L"); return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] : null; }
   return g(side) || null;
+}
+// any joint of a character in the world (the first of the names it has): neck, chest, hips, a hand, a foot…
+export function jointWorld(h: Animated, project: Project, t: number, names: string[]): V3 | null {
+  let J: Record<string, number[]>;
+  if (h.kind === "character") J = skeletonAt(h, project, t).j as unknown as Record<string, number[]>;
+  else if (h.kind === "rig" && !h.skeleton?.bones.length) J = rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks).j as unknown as Record<string, number[]>;
+  else return null;
+  for (const n of names) if (J[n]) return J[n] as V3;
+  return null;
 }
 // what the camera path needs from this project: the path shape in world space, and followed heads
 export function syncCameraScene(project: Project) {
@@ -655,6 +665,33 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
           if (hits) hits.push({ id: l.id, head: { x: P.x, y: P.y, s: P.s, depth: P.depth }, joints: { head: { x: P.x, y: P.y, s: P.s, depth: 0 } }, ground: null, shape: [FM.rigHitPath(P.x, P.y, P.s)], kind: "shape" });
         } });
       }
+      continue;
+    }
+    if (l.kind === "prop" && l.cloth) {
+      // cloth (10E): the simulated chain as a ribbon facing the camera, next to its host (behind for a cape)
+      const C = l.cloth, fi = Math.max(0, Math.min(C.frames.length - 1, Math.round((t - C.t0) * C.fps)));
+      const fr = C.frames[fi]; if (!fr) continue;
+      const pts: Projected[] = [];
+      for (let i = 0; i + 2 < fr.length; i += 3) { const q = cam.project([fr[i], fr[i + 1], fr[i + 2]]); if (q) pts.push(q); }
+      if (pts.length < 2) continue;
+      const att = l.attach, hd = att ? hostDepth[att.layer] : undefined;
+      const depth = hd !== undefined ? hd + (att!.order === "back" ? 2 : att!.order === "front" ? -2 : 0.5) : pts[0].depth;
+      items.push({ depth, host: att?.layer, front: att?.order === "front" ? true : att?.order === "back" ? false : undefined, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
+        const L2: [number, number][] = [], R2: [number, number][] = [];
+        pts.forEach((q, i) => {
+          const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, dl = Math.hypot(dx, dy) || 1;
+          const u = i / (pts.length - 1), w = (C.width * q.s * (1 - (1 - C.taper) * u) * (C.kind === "cape" ? 1 + 0.6 * u : 1)) / 2;
+          L2.push([q.x - (dy / dl) * w, q.y + (dx / dl) * w]); R2.push([q.x + (dy / dl) * w, q.y - (dx / dl) * w]);
+        });
+        ctx.save(); ctx.setTransform(base);
+        ctx.beginPath(); L2.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); for (let i = R2.length - 1; i >= 0; i--) ctx.lineTo(R2[i][0], R2[i][1]); ctx.closePath();
+        ctx.fillStyle = C.color; ctx.fill();
+        // folds: a darker line down the middle, an outline in the art's style
+        ctx.strokeStyle = "rgba(0,0,0,0.18)"; ctx.lineWidth = Math.max(1, pts[0].s * 3); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke();
+        ctx.strokeStyle = C.outline; ctx.lineWidth = Math.max(1.5, pts[0].s * 5); ctx.lineJoin = "round";
+        ctx.beginPath(); L2.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); for (let i = R2.length - 1; i >= 0; i--) ctx.lineTo(R2[i][0], R2[i][1]); ctx.closePath(); ctx.stroke();
+        ctx.restore();
+      } });
       continue;
     }
     if (l.kind === "prop" && l.model) {

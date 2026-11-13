@@ -50,7 +50,7 @@ export interface StoryDoc {
   // Story 2
   version?: number; units?: number; style?: string; duration?: number;
   marks?: Record<string, string>; defines?: Record<string, string>;
-  objects?: { name: string; kind: "prop" | "vehicle" | "effect" | "light" | "set"; file?: string; fx?: string; size?: number; opts: Record<string, string> }[];
+  objects?: { name: string; kind: "prop" | "vehicle" | "effect" | "light" | "set" | "cloth"; file?: string; fx?: string; size?: number; opts: Record<string, string> }[];
   rules?: { text: string; src: number }[];
 }
 export const NARRATOR = /^(narrator|vo|voice ?over|v\.o\.)$/i;

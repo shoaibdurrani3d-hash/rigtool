@@ -53,6 +53,32 @@ export function groundAt(src: string, x: number, z: number): number | null {
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
+// one render of a set per frame: its picture and depth; the cover passes in front of characters reuse them
+let FRAME = 0;
+export const newFrame = () => { FRAME++; };
+let shot: { frame: number; key: string; rt: THREE.WebGLRenderTarget; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; near: number; far: number } | null = null;
+let quad: { scene: THREE.Scene; cam: THREE.OrthographicCamera; mat: THREE.ShaderMaterial } | null = null;
+// the set's pixels nearer the camera than `cut` (view distance), from the frame's picture and depth
+function coverPass(ctx: CanvasRenderingContext2D, cut: number, cw: number, ch: number) {
+  if (!renderer || !shot) return;
+  if (!quad) {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { tColor: { value: null }, tDepth: { value: null }, near: { value: 1 }, far: { value: 1000 }, cut: { value: 0 } },
+      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: `uniform sampler2D tColor; uniform sampler2D tDepth; uniform float near; uniform float far; uniform float cut; varying vec2 vUv;
+        void main() { float d = texture2D(tDepth, vUv).x; if (d >= 1.0) discard; float z = (near * far) / (far - d * (far - near));
+          if (z >= cut) discard; vec4 c = texture2D(tColor, vec2(vUv.x, 1.0 - vUv.y)); gl_FragColor = vec4(c.rgb * c.a, c.a); }`,
+      depthTest: false, depthWrite: false, blending: THREE.NoBlending, transparent: true,
+    });
+    const sc = new THREE.Scene(); sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    quad = { scene: sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat };
+  }
+  const u = quad.mat.uniforms; u.tColor.value = shot.tex; u.tDepth.value = shot.rt.depthTexture; u.near.value = shot.near; u.far.value = shot.far; u.cut.value = cut;
+  const se = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
+  renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(quad.scene, quad.cam);
+  renderer.shadowMap.enabled = se;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(renderer.domElement, 0, 0); ctx.restore();
+}
 const toThree = (p: V3) => new THREE.Vector3(p[0], -p[1], -p[2]);       // world: x right, y down, z away -> three: y up, z toward the viewer
 const col = (c: string) => new THREE.Color(c || "#ffffff");
 
@@ -68,7 +94,12 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   const scene = new THREE.Scene();
   // the scene's camera: vertical field of view from the focal length, the same up vector (roll included)
   const fovV = (2 * Math.atan(H / 2 / cam.focal) * 180) / Math.PI;
-  const C = new THREE.PerspectiveCamera(fovV, W / H, 1, far !== undefined ? Math.max(2, far) : 1e6);
+  // near / far fitted to the model (depth precision for the per-pixel cover pass)
+  const reachFar = Math.hypot(cam.pos[0] - at[0], cam.pos[1] - at[1], cam.pos[2] - at[2]) + size * 1.6;
+  const C = new THREE.PerspectiveCamera(fovV, W / H, 2, Math.max(1000, reachFar));
+  // a cover pass (the parts nearer than a character): from this frame's picture and depth, no new render
+  const key = src + "|" + at.join(",") + "|" + size + "|" + cw + "x" + ch;
+  if (far !== undefined && shot && shot.frame === FRAME && shot.key === key) { coverPass(ctx, far, cw, ch); return true; }
   C.position.copy(toThree(cam.pos));
   C.up.copy(toThree([-cam.down[0], -cam.down[1], -cam.down[2]]));
   C.lookAt(toThree([cam.pos[0] + cam.forward[0], cam.pos[1] + cam.forward[1], cam.pos[2] + cam.forward[2]]));
@@ -126,8 +157,25 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
     m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && (blocks(B) || fills(B)))) { q.visible = false; hidden.push(q); } });
   }
   renderer.render(scene, C);
+  // keep this frame's picture and its depth (for the cover passes in front of characters)
+  if (shadows) {
+    if (!shot || shot.rt.width !== cw || shot.rt.height !== ch) {
+      shot?.rt.dispose();
+      const dt = new THREE.DepthTexture(cw, ch); dt.type = THREE.FloatType;
+      const cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.flipY = false; tex.minFilter = THREE.NearestFilter; tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+      shot = { frame: -1, key: "", rt: new THREE.WebGLRenderTarget(cw, ch, { depthTexture: dt, depthBuffer: true }), canvas: cv, tex, near: 2, far: 1000 };
+    }
+    const cx2 = shot.canvas.getContext("2d")!; cx2.clearRect(0, 0, cw, ch); cx2.drawImage(renderer.domElement, 0, 0);
+    shot.tex.needsUpdate = true;
+    const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(shot.rt); renderer.render(scene, C); renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = au;
+    Object.assign(shot, { frame: FRAME, key, near: C.near, far: C.far });
+  }
   for (const q of hidden) q.visible = true;
   scene.remove(g);
+  if (far !== undefined && shot && shot.frame === FRAME && shot.key === key) { coverPass(ctx, far, cw, ch); return true; }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(renderer.domElement, 0, 0); ctx.restore();
   return true;
 }
