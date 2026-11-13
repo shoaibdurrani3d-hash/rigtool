@@ -57,6 +57,13 @@ ok((RBR.contacts || []).some((c) => /Ball → Bo/.test(c)), "Bo is hit by the ba
 const ball = named(RB, "Ball"), bo = named(RB, "Bo");
 ok((ball.parents || []).some((q) => q.to && q.to.layer === bo.id && Math.abs(q.t - 3.6) < 0.01), "Bo picks the ball up again where it ended up");
 ok(Math.abs(ev(bo.tracks.a0, 3.55) - ev(bo.tracks.a0, 2.0)) > 10, "…reaching for it");
+// ---- body-part hits: the head snaps away and comes back, the knee buckles, no ragdoll for a ball
+const [HT, HTR] = build("hits", ex("hits.story.txt"));
+const hb = named(HT, "Bo"), hitT = Number(/([\d.]+) s: Ball → Bo/.exec((HTR.contacts || []).join("|"))?.[1] || 0);
+ok(hitT > 0 && Math.abs(ev(hb.tracks.h, hitT + 0.12)) > 15 && Math.abs(ev(hb.tracks.h, hitT + 1.6)) < 6, "a ball on the head snaps Bo's head away, and it comes back (" + Math.round(ev(hb.tracks.h, hitT + 0.12)) + "°)");
+ok(Math.abs(ev(hb.tracks.b, hitT + 0.12)) < 25, "…only the part that was hit (and a little of what is near it), not the whole body thrown");
+const shin = Math.max(Math.abs(ev(hb.tracks.l1, 4.68) - ev(hb.tracks.l1, 4.4)), Math.abs(ev(hb.tracks.l3, 4.68) - ev(hb.tracks.l3, 4.4)));
+ok(shin > 10, "a rock on the shin buckles the knee (" + Math.round(shin) + "°)");
 // ---- per-pixel occlusion (the rock covers Bo)
 run(["--script", fx("occlusion.story.txt"), "--still", "1", "--out", path.join(out, "occlusion.png")]);
 const app = await pw._electron.launch({ executablePath: require("electron"), args: ["--no-sandbox", root], cwd: root, env: { ...process.env, TOONER_TEST_DIR: out } });

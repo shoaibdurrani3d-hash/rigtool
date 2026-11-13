@@ -11,7 +11,16 @@ Examples: `examples/crash.story.txt` (a car knocks Rusty and Bo over: ragdoll; a
 - **Ragdoll**: a character hit hard (a car, `knocked back`, `ragdoll`) goes limp limb by limb — a verlet body of
   hips, chest, neck, head, elbows, hands, knees and ankles with the character's own bone lengths, braced so the torso
   stays whole and joints do not fold flat, thrown by the hit, pulled by gravity, stopped by the ground — turned back
-  into the character's joint angles every frame, so it lands in a real lying pose.
+  into the character's joint angles every frame, bone by bone, with the left and right limbs moving on their own,
+  so it lands in a real lying pose.
+- **Body-part hits**: what hits a character moves the part it hits — a ball on the head snaps the head away, on the
+  hand flings the arm, on the shin buckles the knee — as a spring kick that holds a moment, swings back past rest and
+  settles. Per character: `Bo = rusty_rig.svg (kit kiwi) | hit: strength 1 pressure 0.4 spread 0.5 arms fk legs ik
+  ragdoll 150` — `strength` (how much it moves), `pressure` (how long the push holds), `spread` (how far it carries
+  into the neighbouring parts), `arms` / `legs` `fk` (the limb swings from the hit joint out) or `ik` (the hand / foot
+  stays, the elbow / knee gives), `stagger` (from this hard a hit: a step back), `ragdoll` (from this hard: limp;
+  `no ragdoll` to never). Throws can aim at a part: `throw Ball at Bo head` (head, chest, hips, legs, knee, foot,
+  hand, arm). The Character node has a "when hit" field.
 - **Cloth**: `Scarf = scarf | on: Rusty neck | length: 0.7m | width: 0.13m | color: #d8403a | stiffness: 0.5 |
   wind: 0.4`, `Cape = cape | on: Bo back | length: 1m | width: 0.45m` (also `tail`, `sash`, `ribbon`, `flag`; on
   `neck`, `back`, `hips`, `head`, `right_hand`…). A verlet chain pinned to the joint, with stretch and bend stiffness,

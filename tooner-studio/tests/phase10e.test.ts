@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { simulate } from "../src/engine/physics";
 import { parseElastic } from "../src/story/elastic";
+import { parseHit, HIT_DEFAULT } from "../src/story/hits";
 import { parseScript } from "../src/story/script";
 import { parseRule } from "../src/story/rules";
 import { DEF, compile, connect, fromScript, makeNode, type Graph } from "../src/story/nodes";
@@ -33,11 +34,19 @@ describe("elastic joints", () => {
   });
 });
 
+describe("body-part hits", () => {
+  it("parses the hit options", () => {
+    expect(parseHit("strength 1.5 pressure 0.6 spread 0.2 arms ik legs fk ragdoll 90")).toMatchObject({ strength: 1.5, pressure: 0.6, spread: 0.2, arms: "ik", legs: "fk", ragdoll: 90 });
+    expect(parseHit(undefined)).toEqual(HIT_DEFAULT);
+    expect(parseHit("no ragdoll").ragdoll).toBe(Infinity);
+  });
+});
+
 describe("script and nodes", () => {
   const S = `STORY: 2
 MOTION: overshoot elastic 0.6
 CAST:
-  Rusty = man (kit) | joints: bouncy 0.8
+  Rusty = man (kit) | joints: bouncy 0.8 | hit: strength 1.2 legs fk
   Bo = man (kit)
   Scarf = scarf | on: Rusty neck | length: 0.7m | width: 0.12m | color: red | wind: 0.5
   Cape = cape | on: Bo back | length: 1m
@@ -61,7 +70,7 @@ RULES:
     expect(r.errors).toEqual([]);
     expect(g.nodes.filter((n) => n.type === "cloth").length).toBe(2);
     expect(g.nodes.find((n) => n.type === "character" && n.v.name === "Rusty")!.v.joints).toBe("bouncy");
-    expect(r.text).toMatch(/Rusty = man \(kit\) \| joints: bouncy 0\.8/);
+    expect(r.text).toMatch(/Rusty = man \(kit\) \| joints: bouncy 0\.8 \| hit: strength 1\.2 legs fk/);
     expect(r.text).toMatch(/Scarf = scarf \| on: Rusty neck \| length: 0\.7m/);
     expect(r.text).toMatch(/when Barrel breaks: Bo: ragdoll/);
     expect(parseScript(r.text).errors).toEqual([]);

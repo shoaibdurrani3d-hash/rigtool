@@ -38,7 +38,7 @@ export const NODE_DEFS: NodeDef[] = [
     outs: [], widgets: [T("title", "title", "My Story"), S("size", "size", ["1920x1080", "1080x1920", "1280x720", "3840x2160"]), N("fps", "fps", 30), N("units", "1m = px", 250), T("motion", "motion", "overshoot wobble 0.1"), S("captions", "captions", ["off", "karaoke", "pop", "bold", "subtitle"])] },
   // ---- cast ----
   { type: "character", title: "Character", cat: "Cast", color: "#6b4a1e", help: "A character: a rig SVG (or a type: man, woman…) and its face kit.",
-    ins: [], outs: [{ k: "out", label: "character", t: "character" }], widgets: [T("name", "name", "Rusty"), T("file", "rig / type", "assets/rusty_rig.svg"), T("face", "face", "kit kiwi"), S("joints", "joints", ["(story)", "elastic", "springy", "bouncy", "stiff", "off"]), N("jamount", "joint amount", 0.7)] },
+    ins: [], outs: [{ k: "out", label: "character", t: "character" }], widgets: [T("name", "name", "Rusty"), T("file", "rig / type", "assets/rusty_rig.svg"), T("face", "face", "kit kiwi"), S("joints", "joints", ["(story)", "elastic", "springy", "bouncy", "stiff", "off"]), N("jamount", "joint amount", 0.7), T("hit", "when hit", "", "strength 1 pressure 0.4 spread 0.5 arms fk legs ik ragdoll 150")] },
   { type: "cloth", title: "Cloth", cat: "Cast", color: "#7a2f5c", help: "Cloth that hangs from a body part and swings with it: a scarf, a cape, a tail, a sash (simulated: gravity, wind, the body, the ground).",
     ins: [{ k: "who", label: "character", t: ["character"] }], outs: [{ k: "out", label: "cloth", t: "object" }],
     widgets: [T("name", "name", "Scarf"), S("kind", "kind", ["scarf", "cape", "tail", "sash", "ribbon"]), S("joint", "on", ["neck", "back", "hips", "head", "right_hand", "left_hand"]), N("length", "length m", 0.7), N("width", "width m", 0.14), T("color", "colour", "#d8403a"), N("stiffness", "stiffness", 0.5), N("wind", "wind", 0.3)] },
@@ -196,7 +196,7 @@ export function compile(g: Graph): CompileResult {
   for (const n of [...castNodes].sort((a, b) => a.y - b.y)) {
     const q = n.v;
     if (!s(q.name)) { errors.push(`a ${DEF[n.type].title} has no name`); continue; }
-    if (n.type === "character") L.push(`  ${s(q.name)} = ${s(q.file) || "man"}${s(q.face) ? " (" + s(q.face) + ")" : ""}${s(q.joints) && s(q.joints) !== "(story)" ? " | joints: " + s(q.joints) + (s(q.joints) !== "off" ? " " + (Number(q.jamount) || 0.7) : "") : ""}`);
+    if (n.type === "character") L.push(`  ${s(q.name)} = ${s(q.file) || "man"}${s(q.face) ? " (" + s(q.face) + ")" : ""}${s(q.joints) && s(q.joints) !== "(story)" ? " | joints: " + s(q.joints) + (s(q.joints) !== "off" ? " " + (Number(q.jamount) || 0.7) : "") : ""}${s(q.hit) ? " | hit: " + s(q.hit) : ""}`);
     else if (n.type === "cloth") {
       const who = inputs(n, "who")[0];
       if (!who) { errors.push(`the cloth "${s(q.name)}" is not wired to a character`); continue; }
@@ -341,7 +341,7 @@ export function fromDoc(doc: StoryDoc, text = ""): Graph {
   const cast: Record<string, GNode> = {};
   let cy = 40;
   for (const c of doc.cast) { const jw = /^(elastic|springy|bouncy|stiff|off)\s*([\d.]+)?/i.exec(c.joints || "");
-    const n = add("character", 40, cy, { name: c.name, file: c.type, face: [c.face, ...(c.opts || []).filter((o) => o !== "still")].join(" "), joints: jw ? jw[1].toLowerCase() : "(story)", jamount: jw?.[2] ? Number(jw[2]) : 0.7 }); cast[c.name.toLowerCase()] = n; wire(n, story, "cast"); cy += nodeHeight(n) + GAP; }
+    const n = add("character", 40, cy, { name: c.name, file: c.type, face: [c.face, ...(c.opts || []).filter((o) => o !== "still")].join(" "), joints: jw ? jw[1].toLowerCase() : "(story)", jamount: jw?.[2] ? Number(jw[2]) : 0.7, hit: c.hit || "" }); cast[c.name.toLowerCase()] = n; wire(n, story, "cast"); cy += nodeHeight(n) + GAP; }
   for (const o of doc.objects || []) {
     const rest = Object.entries(o.opts).filter(([k]) => !/^(size|spot|turn|sky|clear|center|physics|mass|bounce|breakable|modifiers|on|mode|collider)$/.test(k)).map(([k, v]) => k + ": " + v).join(" | ");
     const num0 = (v?: string) => Number(/[\d.]+/.exec(v || "")?.[0] || 0);
