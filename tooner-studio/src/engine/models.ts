@@ -33,6 +33,13 @@ export function loadModel(src: string): Promise<void> {
     } catch { done(null); }
   });
 }
+// work in the model's own units: the shared group as it was last drawn (moved, scaled, turned) is put back to the
+// origin while fn runs, then restored
+function enterOwn(m: { obj: THREE.Object3D; inner: THREE.Object3D }): () => void {
+  const P = m.obj.position.clone(), S = m.obj.scale.clone(), R = m.obj.rotation.clone(), I = m.inner.position.clone();
+  m.obj.position.set(0, 0, 0); m.obj.scale.setScalar(1); m.obj.rotation.set(0, 0, 0); m.inner.position.set(0, 0, 0); m.obj.updateMatrixWorld(true);
+  return () => { m.obj.position.copy(P); m.obj.scale.copy(S); m.obj.rotation.copy(R); m.inner.position.copy(I); m.obj.updateMatrixWorld(true); };
+}
 export const modelReady = (src: string) => { const q = cache.get(src); return !!q && q !== "loading"; };
 // the ground height of a model at (x, z) in its own units: the top of the widest mesh under that point (the terrain,
 // not a tree or a cloud above it)
@@ -41,13 +48,13 @@ export function groundAt(src: string, x: number, z: number): number | null {
   if (!m || m === "loading" || m === "failed") return null;
   const key = x + "," + z, had = m.ground.get(key);
   if (had !== undefined) return had;
-  const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.inner.updateMatrixWorld(true);
+  const own = enterOwn(m);
   const ray = new THREE.Raycaster(new THREE.Vector3(x, 1e5, z), new THREE.Vector3(0, -1, 0));
   const hits = ray.intersectObject(m.inner, true);
-  m.inner.position.copy(sav); m.inner.updateMatrixWorld(true);
   const span = (o: THREE.Object3D) => { const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()); return s.x * s.z; };
   let best: number | null = null, wide = 0;
   for (const h of hits) { const w = span(h.object); if (w > wide * 1.01 || (Math.abs(w - wide) <= wide * 0.01 && best !== null && h.point.y > best)) { wide = w; best = h.point.y; } }
+  own();
   m.ground.set(key, best ?? 0);
   return best ?? 0;
 }
@@ -173,9 +180,10 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
       return (w2 * h2) / 4 > 0.12;
     };
     m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { B.setFromObject(q); const s = B.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = q; } } });
-    // (the ground and hills, the big surfaces, always stay: only things standing on them step aside)
-    const big = ws * 0.02;
-    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); { const s2 = B.getSize(new THREE.Vector3()); if (s2.x * s2.z >= big && s2.y < Math.max(s2.x, s2.z) * 0.6) return; } if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && (blocks(B) || fills(B)))) { q.visible = false; hidden.push(q); } });
+    // (what the characters stand on — the ground, a hill — always stays; anything else in the way steps aside)
+    const under = new Set<THREE.Object3D>(), down = new THREE.Raycaster();
+    for (const q of targets) { const e = toThree(q); down.set(new THREE.Vector3(e.x, e.y + 1, e.z), new THREE.Vector3(0, -1, 0)); const h = down.intersectObject(m.inner, true)[0]; if (h) under.add(h.object); }
+    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible || under.has(q)) return; B.setFromObject(q); if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && (blocks(B) || fills(B)))) { q.visible = false; hidden.push(q); } });
   }
   renderer.setClearColor(0x000000, 0);
   renderer.render(scene, C);
@@ -221,11 +229,11 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
 export function meshBoxes(src: string, skipGround = true): { boxes: { min: [number, number, number]; max: [number, number, number] }[]; all: { min: [number, number, number]; max: [number, number, number] } } | null {
   const m = cache.get(src);
   if (!m || m === "loading" || m === "failed") return null;
-  const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.inner.updateMatrixWorld(true);
+  const own = enterOwn(m);
   const list: { o: THREE.Object3D; b: THREE.Box3 }[] = [];
   m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) list.push({ o: q, b: new THREE.Box3().setFromObject(q) }); });
   const all = new THREE.Box3().setFromObject(m.inner);
-  m.inner.position.copy(sav); m.inner.updateMatrixWorld(true);
+  own();
   let wide = -1, ws = 0;
   list.forEach((q, i) => { const s = q.b.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = i; } });
   const v = (p: THREE.Vector3): [number, number, number] => [p.x, p.y, p.z];
@@ -245,7 +253,7 @@ export function fracture(src: string, n: number, seed: number): { centers: [numb
   if (!m || m === "loading" || m === "failed") return null;
   let sd = seed * 9301 + 49297;
   const rnd = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
-  const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.inner.updateMatrixWorld(true);
+  const own = enterOwn(m);
   const box = new THREE.Box3().setFromObject(m.inner), sz = box.getSize(new THREE.Vector3());
   const seeds = Array.from({ length: n }, () => new THREE.Vector3(box.min.x + sz.x * (0.1 + 0.8 * rnd()), box.min.y + sz.y * (0.1 + 0.8 * rnd()), box.min.z + sz.z * (0.1 + 0.8 * rnd())));
   const tris: { pos: number[]; nor: number[]; mat: THREE.Material }[][] = seeds.map(() => []);
@@ -266,7 +274,7 @@ export function fracture(src: string, n: number, seed: number): { centers: [numb
       bucket.pos.push(...P); bucket.nor.push(...Nn);
     }
   });
-  m.inner.position.copy(sav); m.inner.updateMatrixWorld(true);
+  own();
   const groups: THREE.Group[] = [], centers: [number, number, number][] = [], sizes: number[] = [];
   for (const parts of tris) {
     if (!parts.length) continue;
@@ -399,10 +407,10 @@ export function terrainOf(src: string, at: V3, size: number, rot: { yaw: number;
 export function terrainMeshes(src: string, skipShare = 0.02): Set<number> {
   const m = cache.get(src), out = new Set<number>();
   if (!m || m === "loading" || m === "failed") return out;
-  const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.inner.updateMatrixWorld(true);
+  const own = enterOwn(m);
   const list: number[] = [];
   m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { const s = new THREE.Box3().setFromObject(q).getSize(new THREE.Vector3()); list.push(s.x * s.z); } });
-  m.inner.position.copy(sav); m.inner.updateMatrixWorld(true);
+  own();
   const most = Math.max(0, ...list);
   list.forEach((a, i) => { if (a >= most * skipShare) out.add(i); });
   return out;
@@ -416,7 +424,7 @@ export function frontView(src: string, px = 256): HTMLCanvasElement | null {
   const m = cache.get(src);
   if (!m || m === "loading" || m === "failed") return null;
   try {
-    const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.obj.position.set(0, 0, 0); m.obj.scale.setScalar(1); m.obj.rotation.set(0, 0, 0); m.obj.updateMatrixWorld(true);
+    const own = enterOwn(m);
     const box = new THREE.Box3().setFromObject(m.obj), w = Math.max(1e-3, box.max.x - box.min.x), h = Math.max(1e-3, box.max.y - box.min.y);
     const iw = Math.round(w >= h ? px : (px * w) / h), ih = Math.round(h >= w ? px : (px * h) / w);
     if (!mapRenderer) { mapRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); mapRenderer.setClearColor(0x000000, 0); mapRenderer.outputColorSpace = THREE.SRGBColorSpace; }
@@ -425,7 +433,7 @@ export function frontView(src: string, px = 256): HTMLCanvasElement | null {
     const C = new THREE.OrthographicCamera(box.min.x, box.max.x, box.max.y, box.min.y, 0.1, (box.max.z - box.min.z) + 1000);
     C.position.set(0, 0, box.max.z + 500); C.lookAt(0, 0, 0); C.updateProjectionMatrix();
     scene.add(m.obj); mapRenderer.render(scene, C); scene.remove(m.obj);
-    m.inner.position.copy(sav);
+    own();
     const c = document.createElement("canvas"); c.width = iw; c.height = ih; c.getContext("2d")!.drawImage(mapRenderer.domElement, 0, 0);
     fronts.set(key, c);
     return c;

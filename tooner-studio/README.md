@@ -2,6 +2,33 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 11B: physics, colliders, impact modifiers, zones and the bake — in the editor
+
+Example: `examples/window.story.txt` + the physics set up in `tests/e2e-phase11b.mjs` (render: `examples/render/window.mp4`):
+Rusty runs at a wall, jumps (physics takes over), smashes the window's glass (only the pane breaks; its corners stay in
+the frame), lands on a trampoline (bouncy only on its mat), bounces off and lands hard (ragdoll).
+
+Select an object, a 3D model or a character → Inspector › **Physics** (like Blender's physics panels):
+- **Rigid body**: Off · Dynamic (falls, is pushed) · Static (never moves) · Animated (follows its keys and pushes
+  things). Mass, bounce, friction, air drag. A dynamic body can **take over** from the start, at a time (its keys until
+  then: run up, jump) or when it first touches something, with a **push** (m/s right, up, away).
+- **Collider**: auto (its box) · box · sphere · capsule · mesh (a 3D model's own parts, so a window opening stays
+  open); a size override in metres (e.g. a character tucked for a dive); **Show the collider** draws it in the viewport.
+- **Character**: breaks breakable things it hits, or bounces off them; a hard landing goes limp (ragdoll) or lands on
+  its feet.
+- **Impact modifiers** (stacked, each on/off): **Breakable** (strength in m/s, pieces, how much speed the hitter keeps
+  going through) · **Bouncy** (rebound — over 1 throws it back faster, a trampoline — and a squash where it is hit) ·
+  **Soft** (gives and wobbles, no break) · **Sticky** (stops dead).
+- **Zones** limit a modifier to part of the object: circle, rectangle, a drawn outline, or a **mask layer** (a shape or a
+  picture's opaque area), with strength, a soft edge and invert. Drawn on the object's front view in the panel (drag,
+  size, click to add outline points) and shown on it in the viewport. Pieces of a broken thing outside its zone stay in
+  place.
+- **Bake** (also under Project): frame range, **a key every N frames**, simplify (tolerance), position / rotation, and
+  shot cameras following the baked motion. **Bake again** works it out from the scene as it was; **Clear bake** puts
+  it back. The keys are ordinary keys, edited like any others.
+- Also: 3D models squash and stretch; a "run to (x, 0, z)" in a story now reaches its point; 3D models measured in
+  their own units in the editor (colliders, ground) whatever their last drawn place and size.
+
 ## Phase 11A: speed, real ground, the catch, objects on bones
 
 - **Editor speed with 3D sets**: a set is rendered once and reused while nothing it depends on changes (posing a

@@ -191,7 +191,7 @@ export interface PhysicsSettings {
   breaks?: boolean;                                 // it breaks breakable things it hits (else it bounces off them)
   land?: "ragdoll" | "feet";                        // a hard landing: goes limp, or lands on its feet
 }
-export interface BakeOpts { t0: number; t1: number; every: number; tolerance: number; channels: { pos: boolean; rot: boolean; scale: boolean } }
+export interface BakeOpts { t0: number; t1: number; every: number; tolerance: number; channels: { pos: boolean; rot: boolean; scale: boolean }; reframe?: boolean }   // reframe: shot cameras follow the baked motion
 export interface BakeRecord { opts: BakeOpts; at: number; backup: Record<string, unknown>; made: string[]; notes: string[] }
 export interface PropLayer {
   id: string; kind: "prop"; name: string; visible: boolean;

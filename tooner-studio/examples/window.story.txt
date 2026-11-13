@@ -1,0 +1,50 @@
+STORY: 2
+TITLE: Window jump
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.15 elastic 0.9
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi) | joints: bouncy 0.9
+  Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1
+  Wall = prop (assets/wall_window.glb) | size: 3.5m | turn: 90
+  Glass = prop (assets/glass_pane.glb) | size: 2.01m | turn: 90
+  Trampoline = prop (assets/trampoline.glb) | size: 2.06m
+
+SHOT 1: game face
+DURATION: 1.1s
+CAMERA:
+  preset: close
+  targets: Rusty
+  movement: push-punch
+  lens: 50mm
+  orbit: -20
+LIGHTING:
+  preset: afternoon
+PROPS:
+  Wall: position: (0, 0, 0)
+  Glass: position: (0, 0, 0)
+  Trampoline: position: (-2.1, 0, 0)
+CHARACTERS:
+  Rusty:
+    start: { position: (4.6, 0, 0), facing: left, pose: standing, expression: serious 60 }
+    behavior:
+      - 0.0-0.5s: expression -> serious 80, angry 40 over 0.1s (overshoot)
+      - 0.5-1.1s: expression -> angry 90, confident 60 over 0.06s (overshoot)
+      - 0.75s: run to (-1.5, 0, 0)
+
+SHOT 2: through the window
+DURATION: 5.4s
+CAMERA:
+  preset: wide
+  targets: Rusty
+  lens: 24mm
+  orbit: -50
+  movement: handheld
+CHARACTERS:
+  Rusty:
+    behavior:
+      - 0.0-0.6s: expression -> excited 90, angry 40 over 0.06s (overshoot)
+      - 0.75-2.0s: falling (flailing)
+      - 0.6-1.9s: expression -> shocked 95, scared 70 over 0.05s (overshoot)
+      - 1.9-5.4s: expression -> pain 70, confused 80 over 0.08s (overshoot)

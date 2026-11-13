@@ -237,6 +237,7 @@ export function BakePanel({ compact }: { compact?: boolean }) {
         <label><input type="checkbox" checked={o.channels.pos} onChange={(e) => setO({ channels: { ...o.channels, pos: e.target.checked } })} /> position</label>
         <label><input type="checkbox" checked={o.channels.rot} onChange={(e) => setO({ channels: { ...o.channels, rot: e.target.checked } })} /> rotation</label>
       </div>
+      {(p.shots?.length || 0) > 0 && <Check label="Shot cameras follow the baked motion" value={o.reframe !== false} onChange={(v) => setO({ reframe: v })} />}
       <div className="prop">
         <button className="bake-go" disabled={busy || !bodies} onClick={async () => { setBusy(true); try { setMsg(await s.bakePhysics()); } finally { setBusy(false); } }}>{busy ? "Baking…" : p.bake?.last ? "Bake again" : "Bake physics"}</button>
         <button className="bake-clear" disabled={!p.bake?.last} onClick={() => { s.clearBake(); setMsg([]); }}>Clear bake</button>

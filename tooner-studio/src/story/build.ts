@@ -295,7 +295,8 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         continue;
       }
       // walking: "walk to Ann", "run from left_of_frame to Car | speed: fast"
-      const wk = parseWalk(c.what.replace(/\s*\([^)]*\)\s*/g, " "));
+      // (notes in brackets are dropped, coordinates "(x, 0, z)" kept)
+      const wk = parseWalk(c.what.replace(/\s*\((?!\s*-?[\d.]+\s*,)[^)]*\)\s*/g, " "));
       if (wk) { walks.push({ who, t0: c.t, t1: c.t1 ?? c.t, to: wk.to, from: wk.from, run: wk.run, style: [wk.style, wk.speed].filter(Boolean).join(" "), arrive: wk.arrive, src: 0, shot: c.shot, ev: events.length }); events.push({ who, t: c.t, t1: c.t1 ?? c.t + 2, action: wk.run ? "run" : "walk", cut: true, range: true, noTravel: true, walk: walks.length - 1 }); continue; }
       if (/^(blink|blinks|micro[_ ]?blinks?)$/.test(w)) { blinkAt.push({ who, t: c.t }); if (c.t1) for (let q = c.t + 1.3; q < c.t1; q += 1.6) blinkAt.push({ who, t: q }); continue; }
       w = w.replace(/\s*\([^)]*\)\s*/g, " ").trim();

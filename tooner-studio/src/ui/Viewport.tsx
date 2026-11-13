@@ -240,6 +240,7 @@ export default function Viewport() {
       hits.current = [...ha, ...hb];
     }
     (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
+    (window as unknown as { __toonerPlace?: unknown }).__toonerPlace = (id: string, t: number) => { const P = useStore.getState().project, L = P.layers.find((l) => l.id === id); return L && (L.kind === "character" || L.kind === "rig") ? placementOf(L, P, t) : null; };
     // outside the frame: still visible, under a light gray veil (only the frame is exported)
     if (viewCam) {
       // where the shot camera is, seen from the free view: a camera mark, its line of sight and its target

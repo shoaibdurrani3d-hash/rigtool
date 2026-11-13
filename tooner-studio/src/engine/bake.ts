@@ -49,7 +49,7 @@ export function zoneWeight(z: PhysZone, u: number, v: number, mask?: ((u: number
 }
 
 // ---------------------------------------------------------------- the object's box (front view) and its body
-interface Obj { L: PropLayer | Animated; S: PhysicsSettings; kind: "prop" | "model" | "character"; half: V3; posAt: (t: number) => V3; yOff: number; rotAt: (t: number) => number; scaleAt: (t: number) => number; boxes?: { c: V3; h: V3 }[] }
+interface Obj { L: PropLayer | Animated; S: PhysicsSettings; kind: "prop" | "model" | "character"; half: V3; local?: V3; yaw?: number; posAt: (t: number) => V3; yOff: number; rotAt: (t: number) => number; scaleAt: (t: number) => number; boxes?: { c: V3; h: V3 }[] }
 const tv = (l: PropLayer, k: string, t: number, d: number) => (l.tracks[k]?.length ? evalKeys(l.tracks[k], t, d) : d);
 
 function objOf(p: Project, L: PropLayer | Animated, MM: MMod | null | undefined, U: number): Obj | null {
@@ -59,7 +59,8 @@ function objOf(p: Project, L: PropLayer | Animated, MM: MMod | null | undefined,
   if (L.kind === "character" || L.kind === "rig") {
     const A = L as Animated, top = jointWorld(A, p, 0, ["headTop", "headC", "head", "neckTop"]), pl0 = placementOf(A, p, 0);
     const tall = sz ? sz[1] * 2 : top ? Math.max(0.8 * U, pl0.y - top[1] + 0.12 * U) : 1.65 * U;
-    return { L, S, kind: "character", half: [sz ? sz[0] : 0.24 * U * (A.scale || 1), tall / 2, sz ? sz[2] : 0.24 * U], posAt: (t) => { const q = placementOf(A, p, t); return [q.x, q.y, q.z]; }, yOff: 0, rotAt: (t) => evalKeys(A.tracks?.b, t, 0), scaleAt: () => 1 };
+    const rad = sz ? sz[0] : Math.max(0.15 * U, Math.min(0.32 * U, tall * 0.13));      // as wide as the body for its height
+    return { L, S, kind: "character", half: [rad, tall / 2, sz ? sz[2] : rad], posAt: (t) => { const q = placementOf(A, p, t); return [q.x, q.y, q.z]; }, yOff: 0, rotAt: (t) => evalKeys(A.tracks?.b, t, 0), scaleAt: () => 1 };
   }
   const P = L as PropLayer;
   if (P.kind !== "prop" || P.fx || P.cloth || P.model?.env) return null;
@@ -69,15 +70,18 @@ function objOf(p: Project, L: PropLayer | Animated, MM: MMod | null | undefined,
     const mb = MM?.meshBoxes(P.model.src, false), mu = MM?.modelUnits?.(P.model.src);
     const k = mb && mu ? P.model.size / mu.size : 1;
     const dims: V3 = mb ? [(mb.all.max[0] - mb.all.min[0]) * k / 2, (mb.all.max[1] - mb.all.min[1]) * k / 2, (mb.all.max[2] - mb.all.min[2]) * k / 2] : [P.model.size / 2, P.model.size / 2, P.model.size / 2];
-    const half = sz || dims;
+    const local = sz || dims, yaw = (tv(P, "ry", 0, 0) * Math.PI) / 180, ac = Math.abs(Math.cos(yaw)), as = Math.abs(Math.sin(yaw));
+    // turned: its box in the world is the turned box's extent (zones stay in its own front view: local)
+    const half: V3 = [ac * local[0] + as * local[2], local[1], as * local[0] + ac * local[2]];
     // a model stands on its base point: its middle is half its height above it
-    const o: Obj = { L, S, kind: "model", half, posAt: (t) => { const q = posAt(t), s = scaleAt(t); return [q[0], q[1] - half[1] * s, q[2]]; }, yOff: half[1], rotAt: (t) => tv(P, "rx", t, 0), scaleAt };
+    const o: Obj = { L, S, kind: "model", half, local, yaw, posAt: (t) => { const q = posAt(t), s = scaleAt(t); return [q[0], q[1] - half[1] * s, q[2]]; }, yOff: half[1], rotAt: (t) => tv(P, "rx", t, 0), scaleAt };
     if (S.collider.shape === "mesh" && mb && S.body !== "dynamic") {
       const yaw = (tv(P, "ry", 0, 0) * Math.PI) / 180, cs = Math.cos(yaw), sn = Math.sin(yaw), base = posAt(0), bmin = mb.all.min, bcx = (mb.all.min[0] + mb.all.max[0]) / 2, bcz = (mb.all.min[2] + mb.all.max[2]) / 2;
       o.boxes = mb.boxes.map((b) => {
         const cx = ((b.min[0] + b.max[0]) / 2 - bcx) * k, cy = ((b.min[1] + b.max[1]) / 2 - bmin[1]) * k, cz = ((b.min[2] + b.max[2]) / 2 - bcz) * k;
         const rx = cx * cs + cz * sn, rz = -cx * sn + cz * cs;
-        return { c: [base[0] + rx, base[1] - cy, base[2] - rz] as V3, h: [(b.max[0] - b.min[0]) * k / 2, (b.max[1] - b.min[1]) * k / 2, (b.max[2] - b.min[2]) * k / 2] as V3 };
+        const hx = (b.max[0] - b.min[0]) * k / 2, hz = (b.max[2] - b.min[2]) * k / 2, ac2 = Math.abs(cs), as2 = Math.abs(sn);
+        return { c: [base[0] + rx, base[1] - cy, base[2] - rz] as V3, h: [ac2 * hx + as2 * hz, (b.max[1] - b.min[1]) * k / 2, as2 * hx + ac2 * hz] as V3 };
       });
     }
     return o;
@@ -89,12 +93,21 @@ export const physObj = (p: Project, L: PropLayer | Animated, MM: MMod | null | u
 export type PhysObj = Obj;
 // the object's front view (u, v) -> a world point (the inverse of uvOf): for drawing zones on it
 export function uvToWorld(o: Obj, u: number, v: number, t: number): V3 {
+  if (o.kind === "model" && o.local) {
+    // its own front view, turned with it: local x -> world (x cos + z sin, x sin - z cos), y down
+    const c = o.posAt(t), s = o.scaleAt(t), lx = (u - 0.5) * 2 * o.local[0] * s, ly = (v - 0.5) * 2 * o.local[1] * s, lz = o.local[2] * s, cs = Math.cos(o.yaw || 0), sn = Math.sin(o.yaw || 0);
+    return [c[0] + lx * cs + lz * sn, c[1] + ly, c[2] + lx * sn - lz * cs];
+  }
   const c = o.posAt(t), s = o.kind === "prop" ? 1 : o.scaleAt(t), a = (o.kind === "prop" ? o.rotAt(t) : 0) * Math.PI / 180;
   const dx = (u - 0.5) * 2 * o.half[0] * s, dy = (v - 0.5) * 2 * o.half[1] * s;
   return [c[0] + dx * Math.cos(a) - dy * Math.sin(a), c[1] + dx * Math.sin(a) + dy * Math.cos(a), c[2] - o.half[2] * s];
 }
 // a world point -> the object's front view (u right, v down, 0..1 over its box)
 function uvOf(o: Obj, at: V3, t: number): [number, number] {
+  if (o.kind === "model" && o.local) {
+    const c = o.posAt(t), s = o.scaleAt(t), dx = at[0] - c[0], dz = at[2] - c[2], cs = Math.cos(o.yaw || 0), sn = Math.sin(o.yaw || 0);
+    return [(dx * cs + dz * sn) / (2 * o.local[0] * s) + 0.5, (at[1] - c[1]) / (2 * o.local[1] * s) + 0.5];
+  }
   const c = o.posAt(t), s = o.kind === "prop" ? 1 : o.scaleAt(t), a = (-o.rotAt(t) * Math.PI) / 180;
   let dx = at[0] - c[0], dy = at[1] - c[1];
   if (o.kind === "prop") { const x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a); dx = x; dy = y; }
@@ -136,6 +149,7 @@ export function clearBake(p: Project) {
   const B = p.bake?.last;
   if (!B) return;
   p.layers = p.layers.filter((l) => !B.made.includes(l.id)).map((l) => (B.backup[l.id] ? (JSON.parse(JSON.stringify(B.backup[l.id])) as typeof l) : l));
+  if (B.backup.__camera) p.camera = JSON.parse(JSON.stringify(B.backup.__camera));
   p.bake = { ...p.bake, last: undefined };
 }
 
@@ -150,6 +164,7 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
   const record: BakeRecord = { opts, at: Date.now(), backup: {}, made: [], notes };
   if (!objs.some((o) => o.S.body === "dynamic")) { notes.push("nothing to bake: no object has a dynamic body"); p.bake = { opts, last: record }; return record; }
   for (const o of objs) record.backup[o.L.id] = snap(o.L);
+  record.backup.__camera = JSON.parse(JSON.stringify(p.camera));
   const masks = new Map<string, (u: number, v: number) => number>();
   for (const o of objs) for (const z of o.S.zones || []) if (z.shape === "mask" && z.mask && !masks.has(z.mask)) { const f = maskFn(p, z.mask, o); if (f) masks.set(z.mask, f); }
   const byId = new Map(objs.map((o) => [o.L.id, o]));
@@ -170,7 +185,7 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
       };
       const hasReact = mods(o, "sticky").length || mods(o, "bouncy").length || mods(o, "soft").length;
       const shape: Body["shape"] = o.kind === "character" || S.collider.shape === "capsule" ? { type: "capsule", r: o.half[0], h: o.half[1] * 2 } : S.collider.shape === "sphere" ? { type: "sphere", r: Math.max(...o.half) } : { type: "box", h: o.half };
-      const common = { name: o.L.name, mass: S.mass, bounce: S.bounce, friction: S.friction, drag: S.drag, ...(hasReact ? { react } : {}), ...(br ? { t1: br.t - 1e-4 } : {}) };
+      const common = { name: o.L.name, mass: S.mass, bounce: S.bounce, friction: S.friction, drag: S.drag, ...(hasReact ? { react } : {}), ...(br ? { t1: br.t - 1.5 / 240 } : {}) };       // (contact times are rounded: gone a step before it)
       // a character's capsule stands on its feet; boxes and spheres are placed by their middle
       const at = (t: number): V3 => o.posAt(t);
       if (S.body === "static" || (S.body !== "dynamic" && S.body !== "animated")) {
@@ -183,7 +198,7 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
         if (S.start === "start") { b.vel = v0 || [0, 0, 0]; }
         else { b.follow = at; b.kick = v0; if (S.start === "time") b.freeAt = S.t0 ?? opts.t0; else b.freeOnContact = true; }
         const hb = breaks.filter((q) => q.hitter === id);
-        if (hb.length) b.kicks = hb.map((q) => ({ t: q.t, mul: q.keep }));
+        if (hb.length) b.kicks = hb.map((q) => ({ t: q.t - 1.5 / 240, mul: q.keep }));
         out.push(b);
       }
     }
@@ -234,7 +249,8 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
     }
     return out;
   };
-  const world = (breaks: Break[], shards: Shard[]) => simulate({ gravity: 9.8 * U, groundY: p.groundY, units: U, bodies: [...bodiesFor(breaks), ...shards.map((q) => q.B)], t0: opts.t0, t1: opts.t1, sample: fps / Math.max(1, opts.every), ...(G.real ? { groundAt: G.height, groundN: G.normal } : {}) });
+  // (pieces that stay in place are not colliders: they sit in what held the thing, a frame, a wall)
+  const world = (breaks: Break[], shards: Shard[]) => simulate({ gravity: 9.8 * U, groundY: p.groundY, units: U, bodies: [...bodiesFor(breaks), ...shards.filter((q) => q.B.kind === "dynamic").map((q) => q.B)], t0: opts.t0, t1: opts.t1, sample: fps / Math.max(1, opts.every), ...(G.real ? { groundAt: G.height, groundN: G.normal } : {}) });
 
   // breaking: each break changes what happens after it, so the world is worked out again (up to 4 times)
   let breaks: Break[] = [], shards: Shard[] = [], res = world(breaks, shards);
@@ -339,6 +355,42 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
         L.tracks[key] = [...(L.tracks[key] || []).filter((x) => x.t < q.t - 0.02 || x.t > q.t + 0.6), ...[0, 0.08, 0.2, 0.32, 0.45, 0.6].map((d, i) => ({ t: q.t + d, v: r0 + (i % 2 ? 1 : -1) * a * Math.pow(0.55, i) * (i ? 1 : 0), ease: "smooth" as const }))].sort((a, b) => a.t - b.t);
       }
     }
+  }
+  // the shots' cameras follow where their characters went (they were framed on the motion before the bake): the
+  // camera keeps all it had (lens, turn, moves) and is carried by how far each shot's characters moved, like an operator
+  // following the action (a little behind it)
+  if (opts.reframe !== false && p.shots?.length) {
+    let moved = false;
+    const K = p.camera.keys, base = p.camera.base;
+    for (const sh of p.shots) {
+      const who = objs.filter((o) => o.kind === "character" && o.S.body === "dynamic" && (sh.targets.length ? sh.targets.includes(o.L.id) : true));
+      if (!who.length) continue;
+      const at = (t: number, old: boolean): V3 => {
+        const d: V3 = [0, 0, 0];
+        for (const o of who) { const q = placementOf((old ? record.backup[o.L.id] : o.L) as Animated, p, t); d[0] += q.x / who.length; d[1] += q.y / who.length; d[2] += q.z / who.length; }
+        return d;
+      };
+      const step = 1 / 15, ts: number[] = []; for (let t = sh.t0; t < sh.t1 - 1e-3; t += step) ts.push(t); ts.push(sh.t1 - 1e-3);
+      if (!ts.some((t) => { const a = at(t, false), b = at(t, true); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 1; })) continue;
+      moved = true;
+      // the framing the shot had at its start (camera target minus where they were), kept while it follows them
+      const old: Record<"tx" | "ty" | "tz", Key<number>[]> = { tx: (K.tx || []) as Key<number>[], ty: (K.ty || []) as Key<number>[], tz: (K.tz || []) as Key<number>[] };
+      const s0 = at(sh.t0, true), off0: V3 = [evalKeys(old.tx, sh.t0, base.tx) - s0[0], 0, evalKeys(old.tz, sh.t0, base.tz) - s0[2]];
+      let f = at(sh.t0, false), fy = 0;
+      const keys: { t: number; v: V3 }[] = [];
+      for (const t of ts) {
+        const a = at(t, false), b = at(t, true), k = 1 - Math.exp(-step / 0.12);
+        f = [f[0] + (a[0] - f[0]) * k, 0, f[2] + (a[2] - f[2]) * k]; fy += ((a[1] - b[1]) * 0.6 - fy) * k;
+        keys.push({ t, v: [f[0] + off0[0], evalKeys(old.ty, t, base.ty) + fy, f[2] + off0[2]] });
+      }
+      for (const [ax, i] of [["tx", 0], ["ty", 1], ["tz", 2]] as const) {
+        const inside = (t: number) => t >= sh.t0 - 1e-4 && t <= sh.t1 + 1e-4;
+        const nk = keys.map((q) => ({ t: Math.round(q.t * 1000) / 1000, v: Math.round(q.v[i] * 10) / 10, ease: "linear" as const }));
+        if (nk.length) (nk[nk.length - 1] as { ease: string }).ease = "hold";
+        K[ax] = [...old[ax].filter((k) => !inside(k.t)), ...nk].sort((a, b) => a.t - b.t) as Key<number>[];
+      }
+    }
+    if (moved) notes.push("shot cameras follow the baked motion");
   }
   notes.push(`baked ${objs.filter((o) => o.S.body === "dynamic").length} bodies, ${opts.t0.toFixed(2)}–${opts.t1.toFixed(2)} s, a key every ${opts.every} frame${opts.every > 1 ? "s" : ""}${opts.tolerance > 0 ? `, simplified (${opts.tolerance})` : ""}`);
   p.bake = { opts, last: record };
