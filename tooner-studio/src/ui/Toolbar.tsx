@@ -80,6 +80,7 @@ export default function Toolbar() {
   const [showExport, setShowExport] = useState(false);
   const [showStory, setShowStory] = useState(false);
   const [showNodes, setShowNodes] = useState(false);
+  const gizmoSpace = useStore((s) => s.gizmoSpace), gizmoSize = useStore((s) => s.gizmoSize);
   const showMap = useStore((q) => q.showMap);
   const title = (s.project.name || "Untitled") + (s.dirty ? " •" : "");
   return (
@@ -121,7 +122,7 @@ export default function Toolbar() {
       <div className="group">
         <button className={s.cameraMode ? "on" : ""} onClick={() => s.setCameraMode(!s.cameraMode)} title="Camera mode (C): drag to orbit, Shift+drag to pan, wheel to dolly">🎥 Camera</button>
       </div>
-      <div className="group"><button className={"map-btn" + (showMap ? " on" : "")} onClick={() => useStore.getState().setShowMap(!showMap)} title="World map: the scene from above (or a small 3D view): characters, objects, lights, the camera and where it goes">🗺 Map</button><button className="story-btn" onClick={() => setShowStory(true)} title="Story: a script (and your voice audio) becomes a whole scene: cast, lip sync, expressions, actions, captions, shots and cuts">📜 Story</button><button className="nodes-btn" onClick={() => setShowNodes(true)} title="Story Nodes: build the story from nodes (characters, camera, light, shots, actions, When / If / Then logic), like ComfyUI">🧩 Nodes</button></div>
+      <div className="group gizmo-ctl" title="Gizmo: Local (along the bone) / World (scene axes) — Q · size — [ and ] · hold Shift while dragging to move / turn slowly"><button className={"giz-space" + (gizmoSpace === "local" ? " on" : "")} onClick={() => useStore.getState().setGizmoSpace("local")}>Local</button><button className={"giz-space" + (gizmoSpace === "world" ? " on" : "")} onClick={() => useStore.getState().setGizmoSpace("world")}>World</button><input className="giz-size" type="range" min={0.8} max={3.5} step={0.1} value={gizmoSize} onChange={(e) => useStore.getState().setGizmoSize(Number(e.target.value))} /></div><div className="group"><button className={"map-btn" + (showMap ? " on" : "")} onClick={() => useStore.getState().setShowMap(!showMap)} title="World map: the scene from above (or a small 3D view): characters, objects, lights, the camera and where it goes">🗺 Map</button><button className="story-btn" onClick={() => setShowStory(true)} title="Story: a script (and your voice audio) becomes a whole scene: cast, lip sync, expressions, actions, captions, shots and cuts">📜 Story</button><button className="nodes-btn" onClick={() => setShowNodes(true)} title="Story Nodes: build the story from nodes (characters, camera, light, shots, actions, When / If / Then logic), like ComfyUI">🧩 Nodes</button></div>
       <div className="title">{title}</div>
       <button className="primary" onClick={() => setShowExport(true)}>Export</button>
       {showStory && <Suspense fallback={null}><StoryDialog onClose={() => setShowStory(false)} /></Suspense>}

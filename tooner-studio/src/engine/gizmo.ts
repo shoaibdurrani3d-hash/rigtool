@@ -39,11 +39,11 @@ function ringTracks(part: string): [string | null, string | null, string | null]
   if (part.endsWith("_lo")) return [d.track, null, "tw." + limb];
   if (part === "torso") return ["s", null, "twist"];
   if (part === "head") return ["h", "t", null];
-  if (part === "hips") return ["b", null, null];
+  if (part === "hips") return ["b", "yaw", "twist"];                  // lean the whole body, turn it, twist the spine
   if (part.startsWith("foot")) return [d.track, null, null];
   return [null, null, null];
 }
-export function partGizmo(l: Animated, p: Project, t: number, cam: Projector, part: string): Gizmo | null {
+export function partGizmo(l: Animated, p: Project, t: number, cam: Projector, part: string, size = 1, space: "local" | "world" = "local"): Gizmo | null {
   const d = PART[part];
   if (!d || d.track.startsWith("hg")) return null;
   const ws = worldSkeleton(l, p, t);
@@ -55,7 +55,7 @@ export function partGizmo(l: Animated, p: Project, t: number, cam: Projector, pa
   const pp = cam.project(P);
   if (!pp) return null;
   const bone = norm(sub(Q, P)), ph = norm(ws.ph), n = norm(cross(ph, ws.down));
-  const R = Math.max(18 / Math.max(pp.s, 1e-3), Math.hypot(Q[0] - P[0], Q[1] - P[1], Q[2] - P[2]) * 0.55);
+  const R = Math.max((34 * size) / Math.max(pp.s, 1e-3), Math.hypot(Q[0] - P[0], Q[1] - P[1], Q[2] - P[2]) * 0.55 * size);   // never smaller than ~34 px a size step on screen
   const circle = (axis: V3) => {
     let u = norm(cross(axis, [0, 1, 0]));
     if (Math.hypot(...cross(axis, [0, 1, 0])) < 1e-3) u = norm(cross(axis, [1, 0, 0]));
@@ -69,9 +69,11 @@ export function partGizmo(l: Animated, p: Project, t: number, cam: Projector, pa
   };
   const [tx, ty, tz] = ringTracks(part);
   const rings: Ring[] = [];
-  if (tx) rings.push({ track: tx, color: "#ff4d5e", label: "Bend", key: "X", pts: circle(n) });
-  if (ty) rings.push({ track: ty, color: "#5fd35f", label: part === "head" ? "Turn" : "Open / close", key: "Y", pts: circle(ph) });
-  if (tz) rings.push({ track: tz, color: "#4d9bff", label: "Twist", key: "Z", pts: circle(bone) });
+  // local: about the bone's own axes; world: about the scene's X (red), Y (green, up) and Z (blue, towards the camera)
+  const ax = space === "world" ? { bend: [0, 0, 1] as V3, open: [0, 1, 0] as V3, twist: [1, 0, 0] as V3 } : { bend: n, open: ph, twist: bone };
+  if (tx) rings.push({ track: tx, color: space === "world" ? "#4d9bff" : "#ff4d5e", label: "Bend", key: space === "world" ? "Z" : "X", pts: circle(ax.bend) });
+  if (ty) rings.push({ track: ty, color: "#5fd35f", label: part === "head" || part === "hips" ? "Turn" : "Open / close", key: "Y", pts: circle(ax.open) });
+  if (tz) rings.push({ track: tz, color: space === "world" ? "#ff4d5e" : "#4d9bff", label: "Twist", key: space === "world" ? "X" : "Z", pts: circle(ax.twist) });
   return { pivot: pp, rings, measure, pivotName };
 }
 // screen angle (deg) of the measured joint around the pivot
@@ -82,7 +84,7 @@ function screenAngle(l: Animated, p: Project, t: number, cam: Projector, pivot: 
 }
 // degrees of screen rotation per unit of track change (sign included)
 export function trackGain(l: Animated, p: Project, t: number, cam: Projector, g: Gizmo, track: string): number {
-  if (track === "t") return 1;
+  if (track === "t" || track === "yaw") return 1;
   const a0 = screenAngle(l, p, t, cam, g.pivotName, g.measure);
   const c = fastClone(l) as Animated;
   setTrack(c, track, t, trackAt(c, track, t) + 2);

@@ -444,3 +444,6 @@ button.mini.on { background: var(--accent); color: #fff; }
 .nodes-split { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 4; }
 .story-map { width: 38%; min-width: 280px; border-left: 1px solid #333; border-right: 1px solid #333; display: flex; }
 .story-dlg header button.on { background: #3d4a6b; }
+.gizmo-ctl { display: flex; align-items: center; gap: 3px; }
+.gizmo-ctl button.on { background: #3d4a6b; }
+.gizmo-ctl .giz-size { width: 70px; }

@@ -75,8 +75,9 @@ export default function Viewport() {
   const kitHandles = useRef<{ kind: string; axis: string; p: [number, number] }[]>([]);
   const kitScope = useStore((s) => s.kitScope), kitMulti = useStore((s) => s.kitMulti);
   const onion = useStore((s) => s.onion);
-  const gizmoMode = useStore((s) => s.gizmoMode), motionChain = useStore((s) => s.motionChain);
-  const moveGiz = useRef<{ x: number; y: number; kind: "part" | "char"; part?: string } | null>(null);
+  const gizmoMode = useStore((s) => s.gizmoMode), motionChain = useStore((s) => s.motionChain), gizmoSize = useStore((s) => s.gizmoSize), gizmoSpace = useStore((s) => s.gizmoSpace);
+  const fine = useRef<{ d: unknown; cx: number; cy: number; ex: number; ey: number } | null>(null);   // Shift while dragging: a quarter of the speed
+  const moveGiz = useRef<{ x: number; y: number; kind: "part" | "char"; part?: string; ang?: number; size?: number } | null>(null);
   const playing = useStore((s) => s.playing);
   const ghosts = useRef(new Map<string, HTMLCanvasElement>());
   const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -126,6 +127,9 @@ export default function Viewport() {
         if (kmodal && (d!.mode === "modalKitG" || d!.mode === "modalKitS") && (key === "x" || key === "y")) { e.preventDefault(); e.stopImmediatePropagation(); const K = d as Drag & { axis?: string }; K.axis = K.axis === key ? "" : key; return; }
         if (key === "g" || key === "r" || key === "s") { e.preventDefault(); e.stopImmediatePropagation(); if (kmodal) cancelModal(); startKitModal(key.toUpperCase() as "G" | "R" | "S"); return; }
       }
+      // gizmo: [ / ] smaller / bigger, Q local / world (like 3ds Max's reference coordinate system)
+      if (!e.ctrlKey && !e.metaKey && (e.key === "[" || e.key === "]")) { e.preventDefault(); st.setGizmoSize(st.gizmoSize + (e.key === "]" ? 0.25 : -0.25)); return; }
+      if (!e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "q" && !st.kitSel) { e.preventDefault(); st.setGizmoSpace(st.gizmoSpace === "local" ? "world" : "local"); return; }
       // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
       if (!st.selPart && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && (e.key === "g" || e.key === "r")) {
         const C = st.project.layers.find((l) => l.id === st.selection);
@@ -142,7 +146,7 @@ export default function Viewport() {
       if (key === "r" && !modal) st.setGizmoMode("rotate");
       if (key === "g" && !modal) st.setGizmoMode("move");
       if (key === "r" || (modal && "xyz".includes(key) && key.length === 1)) {
-        const g2 = g && g.rings.length ? g : partGizmo(L, st.project, st.time, makeProjector(cameraStateAt(st.project.camera, st.time), st.project.width, st.project.height), st.selPart);
+        const g2 = g && g.rings.length ? g : partGizmo(L, st.project, st.time, makeProjector(cameraStateAt(st.project.camera, st.time), st.project.width, st.project.height), st.selPart, st.gizmoSize, st.gizmoSpace);
         if (g2) gizmo.current = g2;
         if (!g2 || !g2.rings.length) return;
         e.preventDefault(); e.stopImmediatePropagation();
@@ -302,22 +306,25 @@ export default function Viewport() {
           const def = PART[selPart], h = hits.current.find((q) => q.id === selection);
           const jn = def ? (def.ik ? (selLayer!.kind === "rig" ? def.rseg[0] : def.seg[0]) : (selLayer!.kind === "rig" ? def.rseg[1] : def.seg[1])) : "";
           const J = h?.joints[jn];
-          if (J) { moveGiz.current = { x: J.x, y: J.y, kind: "part", part: selPart }; drawMoveGizmo(ctx, J.x, J.y, sc, "XY"); }
+          // local: arrows along the bone (and across it); world: screen right / up
+          const jb = def ? (selLayer!.kind === "rig" ? def.rseg : def.seg) : null, A0 = jb && h?.joints[jb[0]], B0 = jb && h?.joints[jb[1]];
+          const ang = gizmoSpace === "local" && A0 && B0 ? Math.atan2(B0.y - A0.y, B0.x - A0.x) : 0;
+          if (J) { moveGiz.current = { x: J.x, y: J.y, kind: "part", part: selPart, ang, size: gizmoSize }; drawMoveGizmo(ctx, J.x, J.y, sc, "XY", gizmoSize, ang); }
         } else {
-          const g = partGizmo(selLayer as Animated, project, time, makeProjector(cameraStateAt(project.camera, time), project.width, project.height), selPart);
+          const g = partGizmo(selLayer as Animated, project, time, makeProjector(cameraStateAt(project.camera, time), project.width, project.height), selPart, gizmoSize, gizmoSpace);
           gizmo.current = g;
-          if (g) drawGizmo(ctx, g, sc, drag.current && (drag.current as Drag & { track?: string }).track || null);
+          if (g) drawGizmo(ctx, g, sc, drag.current && (drag.current as Drag & { track?: string }).track || null, gizmoSize);
         }
       }
     } else {
       gizmo.current = null;
       if (isBody && !selPart && tool === "select" && gizmoMode === "move" && selLayer!.kind === "character") {
         const G = hits.current.find((q) => q.id === selection)?.ground;
-        if (G) { moveGiz.current = { x: G.x, y: G.y, kind: "char" }; drawMoveGizmo(ctx, G.x, G.y, sc, "XZ"); }
+        if (G) { moveGiz.current = { x: G.x, y: G.y, kind: "char", ang: 0, size: gizmoSize }; drawMoveGizmo(ctx, G.x, G.y, sc, "XZ", gizmoSize, 0); }
       }
     }
     ctx.strokeStyle = "#555"; ctx.lineWidth = 1 / sc; ctx.strokeRect(0, 0, project.width, project.height);
-  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing, kitSelPart, grid3d, kitScope, kitMulti, gizmoMode, motionChain]);
+  }, [project, time, selection, size, cameraMode, tool, multi, nodeSel, activeItem, rigEdit, pivotSel, rigPart, selPart, shapeEdit, tick, kitEdit, onion, playing, kitSelPart, grid3d, kitScope, kitMulti, gizmoMode, motionChain, gizmoSize, gizmoSpace]);
 
   // face kit point editing: the selected point (layer role + flat index)
   const ptSel = useRef<{ role: string; at: number } | null>(null);
@@ -474,14 +481,14 @@ export default function Viewport() {
     if (e.altKey && !s.kitEdit && !["direct", "pen", "width"].includes(tool)) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     // G mode arrows
     if (tool === "select" && moveGiz.current) {
-      const G = moveGiz.current, ax = moveGizmoHit(G, G.kind === "char" ? "XZ" : "XY", p.x, p.y, sc());
+      const G = moveGiz.current, ax = moveGizmoHit(G, G.kind === "char" ? "XZ" : "XY", p.x, p.y, sc(), G.size || 1, G.ang || 0);
       if (ax && G.kind === "char") {
         const C = P.layers.find((l) => l.id === s.selection) as CharacterLayer | undefined;
         if (C) { begin({ mode: ax === "z" ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(C.x, t, 0), cy: evalKeys(C.z, t, 0), id: C.id }); return; }
       }
       if (ax && G.kind === "part" && G.part) {
         begin({ mode: "gmove", x: e.clientX, y: e.clientY, cx: G.x, cy: G.y, id: s.selection! });
-        Object.assign(drag.current!, { part: G.part, axis: ax });
+        Object.assign(drag.current!, { part: G.part, axis: ax, ang: G.ang || 0 });
         return;
       }
     }
@@ -750,7 +757,15 @@ export default function Viewport() {
     drag.current = null; dragBase.current = null;
     force((n) => n + 1);
   }
-  function onMove(e: React.MouseEvent) {
+  function onMove(e0: React.MouseEvent) {
+    let e = e0;
+    if (drag.current) {
+      const F = fine.current;
+      if (!F || F.d !== drag.current) fine.current = { d: drag.current, cx: e0.clientX, cy: e0.clientY, ex: e0.clientX, ey: e0.clientY };
+      else { const k = e0.shiftKey ? 0.25 : 1; F.ex += (e0.clientX - F.cx) * k; F.ey += (e0.clientY - F.cy) * k; F.cx = e0.clientX; F.cy = e0.clientY; }
+      const G = fine.current!;
+      e = Object.assign(Object.create(e0), { clientX: G.ex, clientY: G.ey, shiftKey: e0.shiftKey, altKey: e0.altKey, ctrlKey: e0.ctrlKey, metaKey: e0.metaKey, buttons: e0.buttons, button: e0.button }) as React.MouseEvent;
+    } else fine.current = null;
     mouse.current = toComp(e);
     const d = drag.current;
     if (!d) {
@@ -814,6 +829,12 @@ export default function Viewport() {
       const a = Math.atan2(q.y - R.piv.y, q.x - R.piv.x) * 180 / Math.PI;
       R.acc += (((a - R.last) % 360) + 540) % 360 - 180; R.last = a;
       const base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as Animated;
+      if (R.track === "yaw") {
+        // the hips' turn ring turns the whole body (its facing)
+        const t2 = useStore.getState().time;
+        live((qq) => { const T = qq.layers.find((l) => l.id === d.id) as Animated | undefined; if (T) T.yaw = setStatic(L.yaw, t2, evalKeys(L.yaw, t2, L.kind === "character" ? 90 : 0) - R.acc); }, true);
+        return;
+      }
       const ctx = poseCtx(L, base, useStore.getState().time);
       useStore.getState().nudgeTracks(d.id, constrain(ctx, { [R.track]: R.acc / R.gain }), base);
       return;
@@ -821,7 +842,11 @@ export default function Viewport() {
     if ((d.mode === "modalG" || d.mode === "gmove") && d.id) {
       const st = useStore.getState(), base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as Animated;
       const part = PART[(d as Drag & { part?: string }).part || ""], q = toComp(e);
-      if (d.mode === "gmove") { const ax = (d as Drag & { axis?: string }).axis; if (ax === "x") q.y = d.cy; else if (ax === "y") q.x = d.cx; }
+      if (d.mode === "gmove") {
+        // along one arrow only: the move projected on it (local arrows follow the bone)
+        const D2 = d as Drag & { axis?: string; ang?: number }, ax = D2.axis, an = D2.ang || 0;
+        if (ax === "x" || ax === "y") { const ux = ax === "x" ? Math.cos(an) : Math.sin(an), uy = ax === "x" ? Math.sin(an) : -Math.cos(an), k2 = (q.x - d.cx) * ux + (q.y - d.cy) * uy; q.x = d.cx + ux * k2; q.y = d.cy + uy * k2; }
+      }
       const cam = makeProjector(cameraStateAt(base.camera, st.time), base.width, base.height);
       const ctx = poseCtx(L, base, st.time), T = toPose2D(ctx, cam, base.width, base.height, q.x, q.y);
       if (!T || !part) return;
@@ -1333,16 +1358,19 @@ function applyGradient(q: Project, g: GradTarget, p0: [number, number], p1: [num
 
 // G mode: arrows to move along one axis (X red, Y green, Z blue = depth) + a square for free moves
 const ARROW = 52;
-function moveGizmoHit(G: { x: number; y: number }, axes: string, x: number, y: number, sc: number): "x" | "y" | "z" | "free" | null {
-  const L = ARROW / sc, tol = 7 / sc;
-  if (Math.abs(x - G.x) < tol && Math.abs(y - G.y) < tol) return "free";
-  if (Math.abs(y - G.y) < tol && x > G.x && x < G.x + L + tol) return "x";
-  if (Math.abs(x - G.x) < tol && y < G.y && y > G.y - L - tol) return axes.includes("Z") ? "z" : "y";
+function moveGizmoHit(G: { x: number; y: number }, axes: string, x: number, y: number, sc: number, size = 1, ang = 0): "x" | "y" | "z" | "free" | null {
+  const L = (ARROW * size) / sc, tol = (8 + 2 * size) / sc;
+  // into the arrows' own frame (local arrows are turned with the bone)
+  const dx = x - G.x, dy = y - G.y, c = Math.cos(-ang), s = Math.sin(-ang), lx = dx * c - dy * s, ly = dx * s + dy * c;
+  if (Math.abs(lx) < tol && Math.abs(ly) < tol) return "free";
+  if (Math.abs(ly) < tol && lx > 0 && lx < L + tol) return "x";
+  if (Math.abs(lx) < tol && ly < 0 && ly > -L - tol) return axes.includes("Z") ? "z" : "y";
   return null;
 }
-function drawMoveGizmo(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number, axes: "XY" | "XZ") {
-  const L = ARROW / sc, h = 9 / sc;
-  ctx.save(); ctx.lineWidth = 3 / sc; ctx.lineCap = "round";
+function drawMoveGizmo(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number, axes: "XY" | "XZ", size = 1, ang = 0) {
+  const L = (ARROW * size) / sc, h = (9 + 3 * size) / sc;
+  ctx.save(); ctx.lineWidth = (2 + 1.2 * size) / sc; ctx.lineCap = "round";
+  ctx.translate(x, y); ctx.rotate(ang); ctx.translate(-x, -y);
   const arrow = (dx: number, dy: number, c: string, lab: string) => {
     ctx.strokeStyle = c; ctx.fillStyle = c;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx * L, y + dy * L); ctx.stroke();
@@ -1353,15 +1381,16 @@ function drawMoveGizmo(ctx: CanvasRenderingContext2D, x: number, y: number, sc: 
   arrow(1, 0, "#ff4d5e", "X");
   arrow(0, -1, axes === "XZ" ? "#4d8dff" : "#5ed15e", axes === "XZ" ? "Z" : "Y");
   ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5 / sc;
-  ctx.fillRect(x - 5 / sc, y - 5 / sc, 10 / sc, 10 / sc); ctx.strokeRect(x - 5 / sc, y - 5 / sc, 10 / sc, 10 / sc);
+  const b = (4 + 2 * size) / sc;
+  ctx.fillRect(x - b, y - b, 2 * b, 2 * b); ctx.strokeRect(x - b, y - b, 2 * b, 2 * b);
   ctx.restore();
 }
-function drawGizmo(ctx: CanvasRenderingContext2D, g: Gizmo, sc: number, active: string | null) {
+function drawGizmo(ctx: CanvasRenderingContext2D, g: Gizmo, sc: number, active: string | null, size = 1) {
   ctx.save();
   ctx.lineCap = "round";
   for (const r of g.rings) {
     ctx.strokeStyle = r.color; ctx.globalAlpha = active && active !== r.track ? 0.35 : 0.95;
-    ctx.lineWidth = (active === r.track ? 4 : 2.5) / sc;
+    ctx.lineWidth = ((active === r.track ? 4 : 2.5) + size) / sc;
     ctx.beginPath(); r.pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke();
     const top = r.pts.reduce((b, q) => (q.y < b.y ? q : b), r.pts[0]);
     if (top) { ctx.globalAlpha = 1; ctx.fillStyle = r.color; ctx.font = `bold ${11 / sc}px Segoe UI, sans-serif`; ctx.fillText(r.key, top.x + 4 / sc, top.y - 3 / sc); }
