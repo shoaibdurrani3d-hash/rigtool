@@ -32,7 +32,7 @@ ok(fire && fire.fx && fire.fxMode === "trail" && fire.attach?.layer === ball.id,
 ok(glow && glow.fxMode !== "trail" && glow.attach?.layer === ball.id, "the glow rides on it locked (moves with it)");
 ok((FR.contacts || []).some((c) => /Fireball → Bo/.test(c)), "the fireball flies with physics and hits Bo (" + (FR.contacts || []).slice(0, 2).join("; ") + ")");
 const bo = FB.layers.find((l) => l.name === "Bo"), hitT = Number(/([\d.]+) s: Fireball → Bo/.exec((FR.contacts || []).join("|"))?.[1] || 0);
-ok(Math.abs(ev(bo.tracks?.b, hitT + 0.1)) > 2, "Bo flinches when it hits him");
+ok(["h", "s", "b", "a0", "a1", "a2", "a3", "l0", "l1", "l2", "l3"].some((k) => Math.abs(ev(bo.tracks?.[k], hitT + 0.1) - ev(bo.tracks?.[k], hitT - 0.05)) > 3), "the part of Bo it hits reacts");
 
 // ---- crash: the car knocks them down, the crate shatters
 const [CR, CRR] = build("crash", ex("crash.story.txt"));

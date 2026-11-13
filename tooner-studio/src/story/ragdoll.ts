@@ -17,7 +17,7 @@ const MINS: [N, N, number][] = [["chest", "handR", 0.45], ["chest", "handL", 0.4
 // how much of the hit each part takes (the hit lands on the upper body: the body turns over as well as flies)
 const SHARE: Record<N, number> = { hip: 0.9, chest: 1.25, neckTop: 1.35, headC: 1.45, elbowR: 1.2, handR: 1.3, elbowL: 1.2, handL: 1.3, kneeR: 0.7, ankleR: 0.45, kneeL: 0.7, ankleL: 0.45 };
 
-export interface RagdollOpts { t: number; dir: [number, number, number]; speed: number; up: number; U: number; gy: number; dur?: number; fps?: number; limp?: number }
+export interface RagdollOpts { t: number; dir: [number, number, number]; speed: number; up: number; U: number; gy: number; dur?: number; fps?: number; limp?: number; groundAt?: (x: number, z: number) => number }   // groundAt: the top of what is under a world point (the ground, a rock, a crate)
 
 export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
   const fps = o.fps || 30, c0 = poseCtx(L, p, o.t), sc = Math.max(0.05, c0.sc);
@@ -38,6 +38,12 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
   const rest = STICKS.map(([a, b]) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]));
   const mins = MINS.map(([a, b, f]) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]) * f);
   const g = (9.8 * o.U) / sc, ground = 0, limp = o.limp ?? 0.985;
+  // thickness of each part (pose units): the torso is wide, the head round, the limbs thin
+  const torso = (0.15 * o.U) / sc, limb = (0.05 * o.U) / sc;
+  const THICK: Partial<Record<N, number>> = { hip: torso, chest: torso, neckTop: torso * 0.8, headC: headR, elbowR: limb, elbowL: limb, handR: limb, handL: limb, kneeR: limb * 1.2, kneeL: limb * 1.2, ankleR: limb, ankleL: limb };
+  // the ground under a point of the body (pose x): what lies there (world) turned into pose units (0 = the floor)
+  const ox0 = c0.origin[0], oz0 = c0.origin[2];
+  const groundUnder = (px: number) => { if (!o.groundAt) return ground; const wx = ox0 + ax[0] * px * sc, wz = oz0 + ax[1] * px * sc; return Math.min(ground, (o.groundAt(wx, wz) - o.gy) / sc); };
   const dur = o.dur ?? 2.6, n = Math.round(dur / dt), every = Math.round(240 / fps);
   const frames: { t: number; P: Record<N, P2> }[] = [];
   let slide = 1;
@@ -58,10 +64,12 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
         if (d >= mins[j]) return;
         const f = (d - mins[j]) / d / 2; A[0] += dx * f; A[1] += dy * f; B[0] -= dx * f; B[1] -= dy * f;
       });
-      // the ground: nothing goes under it (the head is round); friction where it touches
+      // the ground and what lies on it (a rock, a crate): nothing goes under it — the torso, head and limbs each keep
+      // their thickness above it; friction where they touch
       for (const k of NAMES) {
-        const r = k === "headC" ? headR : 4;
-        if (P[k][1] > ground - r) { P[k][1] = ground - r; Q[k][0] = P[k][0] - (P[k][0] - Q[k][0]) * 0.6; Q[k][1] = Math.max(Q[k][1], P[k][1]) ; }
+        const r = THICK[k] ?? 4;
+        const g = groundUnder(P[k][0]);
+        if (P[k][1] > g - r) { P[k][1] = g - r; Q[k][0] = P[k][0] - (P[k][0] - Q[k][0]) * 0.6; Q[k][1] = Math.max(Q[k][1], P[k][1]); }
       }
     }
     if (i % every === 0) frames.push({ t: o.t + i * dt, P: Object.fromEntries(NAMES.map((k) => [k, [P[k][0], P[k][1]]])) as Record<N, P2> });
@@ -102,7 +110,9 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
     const c3 = poseCtx(L, p, t), cur3 = c3.sol.pts as unknown as Record<string, P2>;
     for (const [k, a, b] of SEG2) { const d = wrap(ang(F.P[a], F.P[b]) - ang(cur3[a], cur3[b])) * sgn[k]; put(k, t, evalKeys(L.tracks?.[k], t, 0) + d); }
     // where the body is: carried with the hips (along the plane), slid across it, lifted while in the air
-    const low = Math.max(...NAMES.map((k) => F.P[k][1] + (k === "headC" ? headR : 0)));
+    // the solver stands the lowest joint on the floor: lift it by how far the body really is above the floor (its
+    // thickness, and what it lies on)
+    const low = Math.max(...NAMES.map((k) => F.P[k][1] + (THICK[k] ?? 0) * (k === "headC" ? 1 : 0.9)));
     put("lift", t, Math.max(0, -low));
     acrossDist += ((o.speed * 0.6) / fps) * Math.exp(-2.2 * (t - o.t));
     const dx = (F.P.hip[0] - hip0[0]) * sc;

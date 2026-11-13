@@ -147,6 +147,17 @@ export function runPhysics(c: PhysCtx): PhysOut {
     if (/^(?:falls?|drops?|tips over|wakes?)/i.test(w)) { if (B && B.kind === "dynamic") { B.t0 = op.t; B.sleep = false; } continue; }
     c.notes.push(`"${op.who}: ${w}" is not an object motion (drives to (x, 0, z), push (x, y, z), kick toward Name 5 m/s, falls)`);
   }
+  // what a falling body can land on: the tops of solid things under a point (not trees taller than a person)
+  const solids = bodies.filter((b) => b.kind === "static" && b.shape.type === "box");
+  TOP_AT = (x, z) => {
+    let y = gy;
+    for (const b of solids) {
+      const h = (b.shape as { h: V3 }).h, top = b.pos[1] - h[1];
+      if (top < gy - 1.2 * U) continue;
+      if (Math.abs(x - b.pos[0]) <= h[0] && Math.abs(z - b.pos[2]) <= h[2]) y = Math.min(y, top);
+    }
+    return y;
+  };
   // moving colliders (a driven car) against characters: the solver moves neither, so their meetings are found here
   const meets: Contact[] = [];
   for (const k of bodies) {
@@ -351,6 +362,7 @@ function faceHit(p: Project, L: Animated, t: number, name: string, w: number, ho
   if (!F) return;
   bump(F, "fk.x." + name, t, t + hold, (u) => w * (u < 0.15 ? sm(u / 0.15) : u > 0.7 ? sm((1 - u) / 0.3) : 1), 10);
 }
+let TOP_AT: ((x: number, z: number) => number) | undefined;     // the top of what is under a point (set per physics run)
 export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U: number, gy: number, style?: "ragdoll", at?: V3 | null, ho: HitOpts = HIT_DEFAULT) {
   const dir = Math.sign(nrm[0] || 1);                       // the way the body goes (on screen: right = clockwise)
   if (J < 0.6) return;
@@ -371,7 +383,7 @@ export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U:
   // thrown: flies along the hit, goes limp limb by limb (ragdoll), lands, slides and stays down
   if (style === "ragdoll" || J * ho.strength >= ho.ragdoll) {
     const vr = Math.min(6, 1.2 + J / 350) * U;
-    if (ragdoll(p, L, { t, dir: nrm, speed: vr, up: (1.2 + 0.25 * vr / U) * U, U, gy, dur: 2.8 })) {
+    if (ragdoll(p, L, { t, dir: nrm, speed: vr, up: (1.2 + 0.25 * vr / U) * U, U, gy, dur: 2.8, groundAt: TOP_AT })) {
       faceHit(p, L, t, "shocked", 0.9, 0.7); faceHit(p, L, t + 0.6, "pain", 0.9, 2.5);
       return;
     }
