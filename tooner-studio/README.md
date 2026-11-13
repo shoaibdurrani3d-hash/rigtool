@@ -2,6 +2,27 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 11A: speed, real ground, the catch, objects on bones
+
+- **Editor speed with 3D sets**: a set is rendered once and reused while nothing it depends on changes (posing a
+  character, editing keys, scrubbing a still shot: no 3D work at all). Its picture and distance per pixel are read
+  from the GPU once, and the parts in front of each character are cut from them on the CPU (before: one GPU wait per
+  character per redraw). While dragging or playing, the set is drawn at half resolution with lighter shadows (exports
+  are always full quality). Character lighting works on a crop around each character, not the whole frame. Posing in
+  front of the park went from about 1 s to under 0.1 s per redraw.
+- **The real ground of a 3D set**: characters stand on its terrain (their feet follow hills and slopes as they move),
+  objects rest on it, fallen bodies lie on it part by part, cloth drapes on it, and thrown or dropped things bounce
+  off its slope and roll down. The ground and hills are a surface, not boxes; rocks, trees and houses are still solid.
+  The shot camera rises over a hill rather than looking through it, and a set is drawn even when its centre is
+  behind the camera.
+- **The catch**: the catcher uses the hand on the thrower's side (never the far hand, which would catch behind the
+  body), reaching out in front of the chest.
+- **Objects on bones** (Inspector › Attach): **Rotation**: *turns with the bone, stays flat (2D)* (the new default:
+  a picture stays facing the camera and turns with the bone's angle on screen, so it never squashes or flips),
+  *turns with the bone in 3D*, or *position only* (stays upright). **Scale with the character** is off by default.
+  A bone swung past its reverse direction (an arm overhead) no longer flips the object over. **Hand-offs** blend
+  over a set time (default 0.15 s) instead of popping; attaching and switching keep the object where it is.
+
 ## Phase 10E: ragdoll, cloth, elastic joints, true fracture, rules that move things
 
 Examples: `examples/crash.story.txt` (a car knocks Rusty and Bo over: ragdoll; a scarf and a cape),
