@@ -188,6 +188,10 @@ export interface PropAttach {
   order?: "auto" | "front" | "back" | "between";   // between: in front of the body, behind the arms (held in the hands)
   scaleWith?: boolean;
   keepSize?: boolean;     // held in both hands: keep its own size (do not stretch to the hands' width)
+  // what it takes from the bone (11A), like parent constraints in 3D tools: rot "3d" = turns with the bone in 3D (older
+  // files), "2d" = stays flat to the camera and turns only with the bone's angle on screen, "none" = position only
+  follow?: { rot?: "3d" | "2d" | "none"; scale?: boolean };
+  blend?: number;         // a hand-off to this parent eases over this many seconds (no pop)
   comp?: { ox?: number; oy?: number; oz?: number; rx?: number; ry?: number; rz?: number };
 }
 // ---- face module (port of FaceRigPanel + emotion panel + colour events)

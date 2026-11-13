@@ -266,7 +266,7 @@ function PropPanel({ L }: { L: PropLayer }) {
   const upd = (fn: (l: PropLayer) => void) => s.updateLayer(L.id, (l) => fn(l as PropLayer));
   const hosts = s.project.layers.filter((l) => l.kind === "character" || l.kind === "rig");
   const [keep, setKeep] = useState(true);
-  const [swTo, setSwTo] = useState("");
+  const [swTo, setSwTo] = useState(""), [swBlend, setSwBlend] = useState(0.15);
   const tn = (k: string, label: string, min: number, max: number, step = 1) => <TrackNum L={L as never} k={k} label={label} min={min} max={max} step={step} />;
   const A = L.attach || null;
   const host = A ? hosts.find((h) => h.id === A.layer) : undefined;
@@ -283,7 +283,7 @@ function PropPanel({ L }: { L: PropLayer }) {
       <FxPanel L={L} />
       <h5>Attach</h5>
       <div className="prop"><span className="lbl">Follow</span>
-        <select value={A ? A.layer : ""} onChange={(e) => { const h = hosts.find((q) => q.id === e.target.value); setAttach(h ? { layer: h.id, joint: attachBones(h)[0]?.key || "handR", at: 1, order: "auto", scaleWith: true } : null); }}>
+        <select value={A ? A.layer : ""} onChange={(e) => { const h = hosts.find((q) => q.id === e.target.value); setAttach(h ? { layer: h.id, joint: attachBones(h)[0]?.key || "handR", at: 1, order: "auto", follow: { rot: "2d", scale: false } } : null); }}>
           <option value="">Nothing (free)</option>
           {hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
         </select>
@@ -317,7 +317,12 @@ function PropPanel({ L }: { L: PropLayer }) {
               <option value="auto">Auto (behind the body when the bone is)</option><option value="front">Always in front</option><option value="back">Always behind</option><option value="between">Held: in front of the body, behind the arms</option>
             </select>
           </div>
-          <Check label="Scale with the character" value={!!A.scaleWith} onChange={(v) => setOpt({ scaleWith: v })} />
+          <div className="prop"><span className="lbl">Rotation</span>
+            <select value={A.follow?.rot || "3d"} title="How it turns with the bone" onChange={(e) => setOpt({ follow: { scale: A.follow ? !!A.follow.scale : !!A.scaleWith, rot: e.target.value as "3d" | "2d" | "none" } })}>
+              <option value="2d">Turns with the bone, stays flat (2D)</option><option value="3d">Turns with the bone in 3D</option><option value="none">Position only (stays upright)</option>
+            </select>
+          </div>
+          <Check label="Scale with the character" value={A.follow ? !!A.follow.scale : !!A.scaleWith} onChange={(v) => setOpt({ follow: { rot: A.follow?.rot || "3d", scale: v } })} />
         </>
       )}
       <Check label={A ? "Keep it in place when changing bone" : "Keep it in place when attaching"} value={keep} onChange={setKeep} />
@@ -335,8 +340,9 @@ function PropPanel({ L }: { L: PropLayer }) {
       <h5>Hand-offs</h5>
       <div className="prop"><span className="lbl">From playhead</span>
         <select value={swTo} onChange={(e) => setSwTo(e.target.value)}>{targets.map((q) => <option key={q.v} value={q.v}>{q.label}</option>)}</select>
-        <button className="mini" onClick={() => { const [layer, joint] = swTo.split("|"); s.switchPropParent(L.id, swTo ? { layer, joint, at: 1, order: "auto", scaleWith: true } : null); }} title="From this frame on, follow another bone (or stay put) without a jump: pass a ball from hand to hand, put a cup down">Switch</button>
+        <button className="mini" onClick={() => { const [layer, joint] = swTo.split("|"); s.switchPropParent(L.id, swTo ? { layer, joint, at: 1, order: "auto", follow: A?.follow || { rot: "2d", scale: false }, blend: swBlend } : null); }} title="From this frame on, follow another bone (or stay put) without a jump: pass a ball from hand to hand, put a cup down">Switch</button>
       </div>
+      <Num label="Blend (s)" value={swBlend} min={0} max={1} step={0.05} onChange={setSwBlend} />
       {switches.length > 0 && <div className="facelist">{switches.map((q) => {
         const h = q.to && hosts.find((x) => x.id === q.to!.layer);
         const lbl = h ? h.name + ": " + (attachBones(h).find((b) => b.key === q.to!.joint)?.label || q.to!.joint) : "Nothing (stays put)";

@@ -62,7 +62,7 @@ const rodrigues = (v: V3, k: V3, c: number, s: number): V3 => add(add(mul(v, c),
 const D2R = Math.PI / 180;
 
 // a frame: origin + three axes (world units), plus how to put it on screen
-export interface Frame3 { o: V3; X: V3; Y: V3; Z: V3; unit: number; screen?: boolean; hostDepth?: number; refDepth?: number; grip?: number }   // grip: hand to hand (the "hands" joint)
+export interface Frame3 { o: V3; X: V3; Y: V3; Z: V3; unit: number; screen?: boolean; hostDepth?: number; refDepth?: number; grip?: number; rest?: V3 }   // rest: the bone's rest direction (world)   // grip: hand to hand (the "hands" joint)
 
 // the bone frame at time t
 export function boneFrame(p: Project, host: Animated, joint: string, at: number, t: number, cam: Projector): Frame3 | null {
@@ -118,13 +118,22 @@ export function boneFrame(p: Project, host: Animated, joint: string, at: number,
   // poses, as the 2D library poses are drawn), carried by the shortest turn from
   // the rest direction
   let X0 = norm([(1 - wf) * F[0] + wf * L[0], 0, (1 - wf) * F[2] + wf * L[2]]);
-  const ax = cross(d0, Y), s = len(ax), c = dot(d0, Y);
-  if (s > 1e-6) X0 = rodrigues(X0, mul(ax, 1 / s), c, s);
-  else if (c < 0) X0 = rodrigues(X0, X0, -1, 0);             // exactly reversed: turn about the side axis
+  let ax = cross(d0, Y);
+  const c = dot(d0, Y);
+  // close to pointing the other way, the turn's axis is undefined (it would spin the object over): there it leans
+  // on a fixed one, at right angles to the rest direction and the body's side (an arm swung up overhead)
+  if (c < -0.8) {
+    let fix = cross(d0, X0); if (len(fix) < 1e-6) fix = cross(d0, [0, 0, 1]);
+    fix = norm(fix); if (dot(fix, ax) < 0) fix = mul(fix, -1);
+    const w = Math.min(1, (-0.8 - c) / 0.2), s0 = len(ax) || 1e-9;
+    ax = add(mul(ax, (1 - w) / s0), fix, w);
+  }
+  const s = len(ax);
+  if (s > 1e-9) { const k = mul(ax, 1 / s), sn = Math.sqrt(Math.max(0, 1 - c * c)); X0 = rodrigues(X0, k, c, sn); }
   const X = norm(sub(X0, mul(Y, dot(X0, Y))));
   const Z = cross(X, Y);
   const ref = J.chest || J.hip;
-  return { o, X, Y, Z, unit, hostDepth: hc ? hc.depth : 0, refDepth: ref ? cam.project(ref)?.depth : undefined };
+  return { o, X, Y, Z, unit, hostDepth: hc ? hc.depth : 0, refDepth: ref ? cam.project(ref)?.depth : undefined, rest: d0 };
 }
 
 // which parent is active at t (keyable parent switching) and its compensation
@@ -155,7 +164,21 @@ export function propWorld(p: Project, l: PropLayer, t: number, cam: Projector, d
 
 export interface PropPlace { o: Projected; ax: [number, number]; ay: [number, number]; depth: number; x: number; y: number; rot: number; s: number }
 // where the object is at t: screen origin + screen vectors for one art pixel along x / y
-export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, att: PropAttach | null = activeAttach(l, t)): PropPlace | null {
+export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, att?: PropAttach | null): PropPlace | null {
+  if (att !== undefined) return propFrameAt(p, l, t, cam, att);
+  // a hand-off with a blend: for a moment it eases from where the old parent carries it to the new one (no pop)
+  let prev: PropAttach | null = l.attach || null, sw: { t: number; to: PropAttach | null } | null = null;
+  for (const q of l.parents || []) { if (q.t <= t + 1e-6) { if (sw) prev = sw.to; sw = q; } }
+  const cur = sw ? sw.to : prev, bl = sw?.to?.blend || 0;
+  if (!sw || bl <= 0 || t >= sw.t + bl) return propFrameAt(p, l, t, cam, cur);
+  const A = propFrameAt(p, l, t, cam, prev), B = propFrameAt(p, l, t, cam, cur);
+  if (!A || !B) return B || A;
+  const u0 = (t - sw.t) / bl, u = u0 * u0 * (3 - 2 * u0), m = (a: number, b: number) => a + (b - a) * u;
+  const o = { ...B.o, x: m(A.o.x, B.o.x), y: m(A.o.y, B.o.y), s: m(A.o.s, B.o.s) };
+  const ax: [number, number] = [m(A.ax[0], B.ax[0]), m(A.ax[1], B.ax[1])], ay: [number, number] = [m(A.ay[0], B.ay[0]), m(A.ay[1], B.ay[1])];
+  return { ...B, o, ax, ay, x: o.x, y: o.y, rot: Math.atan2(ax[1], ax[0]), s: Math.hypot(ax[0], ax[1]) };
+}
+function propFrameAt(p: Project, l: PropLayer, t: number, cam: Projector, att: PropAttach | null): PropPlace | null {
   const W = p.width, H = p.height;
   const sc = tv(l, "scale", t, 1);
   const c = att?.comp || {};
@@ -173,13 +196,25 @@ export function propFrame(p: Project, l: PropLayer, t: number, cam: Projector, a
   }
   if (att && host && (host.kind === "character" || host.kind === "rig")) {
     F = boneFrame(p, host, att.joint, att.at ?? 1, t, cam);
+    const fr = att.follow?.rot;
+    if (F && !F.screen && (fr === "2d" || fr === "none")) {
+      // flat (2D): facing the camera, turned only by the bone's angle on screen from its rest angle; none: upright
+      let phi = 0;
+      if (fr === "2d") {
+        const a0 = cam.project(F.o), a1 = cam.project(add(F.o, F.Y, 50)), r1 = F.rest ? cam.project(add(F.o, F.rest, 50)) : null;
+        if (a0 && a1) phi = Math.atan2(a1.y - a0.y, a1.x - a0.x) - (r1 ? Math.atan2(r1.y - a0.y, r1.x - a0.x) : Math.PI / 2);
+      }
+      const R = cam.right as V3, Dn = cam.down as V3, cs = Math.cos(phi), sn = Math.sin(phi);
+      F = { ...F, X: add(mul(R, cs), Dn, sn), Y: add(mul(R, -sn), Dn, cs), Z: mul(cam.forward as V3, -1) };
+    }
     if (F) {
       const ox = l.tracks.ox ? tv(l, "ox", t, 0) : tv(l, "x", t, W / 2) - W / 2;     // older files: x / y were offsets from the centre
       const oy = l.tracks.oy ? tv(l, "oy", t, 0) : tv(l, "y", t, H / 2) - H / 2;
-      const u = att.scaleWith || F.screen ? F.unit : 1;          // flat skeletons work in art pixels
+      const fs = att.follow ? !!att.follow.scale : att.scaleWith;     // (follow.scale replaces scaleWith)
+      const u = fs || F.screen ? F.unit : 1;          // flat skeletons work in art pixels
       off = [(ox + (c.ox || 0)) * u, (oy + (c.oy || 0)) * u, (tv(l, "oz", t, 0) + (c.oz || 0)) * u];
-      if (att.scaleWith || F.screen) size *= F.unit;
-      if (F.grip !== undefined && !att.keepSize) size = sc * Math.max(F.grip * 1.12, (F.unit || 1) * 60) / Math.max(1, l.w);      // as wide as the hands hold it
+      if (fs || F.screen) size *= F.unit;
+      if (F.grip !== undefined && !att.keepSize && !att.follow) size = sc * Math.max(F.grip * 1.12, (F.unit || 1) * 60) / Math.max(1, l.w);      // as wide as the hands hold it
       if (l.billboard) F = { ...F, X: F.screen ? [1, 0, 0] : cam.right as V3, Y: F.screen ? [0, 1, 0] : cam.down as V3, Z: F.screen ? [0, 0, -1] : mul(cam.forward as V3, -1) };
     }
   }
