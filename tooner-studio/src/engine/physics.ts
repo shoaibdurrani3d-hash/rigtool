@@ -25,10 +25,16 @@ export interface Body {
   sleep?: boolean;         // dynamic: stays put until something touches it
   group?: string;          // bodies in the same group do not collide (pieces of one broken thing)
   ignore?: { id: string; until: number };   // does not meet this body until then (the hand that just let it go)
+  // 11B: a dynamic body that follows its animation (follow) until a time (freeAt) or its first touch (freeOnContact),
+  // then flies on with the speed it had, plus a push (kick)
+  follow?: (t: number) => V3; freeAt?: number; freeOnContact?: boolean; kick?: V3;
+  kicks?: { t: number; mul: number }[];      // its speed scaled at these times (breaking through a pane of glass)
+  // how this surface treats what hits it, at the contact point (a trampoline's mat, a sticky wall; zones decide where)
+  react?: (at: V3, t: number) => { rebound?: number; sticky?: boolean; soft?: number } | null;
 }
 export interface Contact { t: number; a: string; b: string; at: V3; speed: number; impulse: number; normal: V3 }
 export interface Track { t: number; pos: V3; rot: number; vel: V3 }
-export interface SimResult { tracks: Record<string, Track[]>; contacts: Contact[] }
+export interface SimResult { tracks: Record<string, Track[]>; contacts: Contact[]; released?: Record<string, number> }
 export interface World { gravity: number; groundY: number | null; units: number; bodies: Body[]; t0: number; t1: number; hz?: number; sample?: number; groundAt?: (x: number, z: number) => number; groundN?: (x: number, z: number) => V3 }   // groundAt / groundN: a real terrain (11A) instead of the flat ground
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -57,7 +63,11 @@ const halfDown = (s: Shape) => (s.type === "sphere" ? s.r : s.type === "box" ? s
 export function simulate(w: World): SimResult {
   const hz = w.hz || 240, dt = 1 / hz, every = Math.max(1, Math.round(hz / (w.sample || 30)));
   const g = w.gravity;
-  const dyn = w.bodies.filter((b) => b.kind === "dynamic").map((b) => ({ b, p: [...b.pos] as V3, v: [...b.vel] as V3, rot: 0, spin: b.spin || 0, awake: !b.sleep, rest: 0 }));
+  const dyn = w.bodies.filter((b) => b.kind === "dynamic").map((b) => ({ b, p: [...b.pos] as V3, v: [...b.vel] as V3, rot: 0, spin: b.spin || 0, awake: !b.sleep, rest: 0, free: !b.follow, stuck: null as { o: Body; off: V3 } | null, kicked: 0 }));
+  const released: Record<string, number> = {};
+  const live = (o: Body, t: number) => !((o.t0 !== undefined && t < o.t0) || (o.t1 !== undefined && t > o.t1));
+  // where a dynamic body is tested: one sphere, or three along a standing capsule (feet, middle, head)
+  const centres = (B: Body, p: V3): V3[] => B.shape.type === "capsule" ? [[p[0], p[1] - B.shape.r, p[2]], [p[0], p[1] - B.shape.h / 2, p[2]], [p[0], p[1] - B.shape.h + B.shape.r, p[2]]] : [p];
   const others = w.bodies.filter((b) => b.kind !== "dynamic");
   const tracks: Record<string, Track[]> = Object.fromEntries(dyn.map((d) => [d.b.id, [] as Track[]]));
   const contacts: Contact[] = [];
@@ -77,7 +87,15 @@ export function simulate(w: World): SimResult {
       const B = d.b;
       if (B.t0 !== undefined && t < B.t0) continue;
       if (B.t1 !== undefined && t > B.t1) continue;
-      if (d.awake) {
+      // following its animation (until a time or a touch); stuck to what it hit; speed changes (breaking through)
+      if (!d.free && B.follow) {
+        const a = B.follow(t - 0.01), b2 = B.follow(t + 0.01);
+        d.p = B.follow(t); d.v = mul(sub(b2, a), 50);
+        if (B.freeAt !== undefined && t >= B.freeAt) { d.free = true; released[B.id] = t; if (B.kick) d.v = add(d.v, B.kick); }
+      } else if (d.stuck) {
+        const o = d.stuck.o; d.p = add(o.kind === "kinematic" ? kinPos(o, t) : o.pos, d.stuck.off); d.v = o.kind === "kinematic" ? kinVel(o, t) : [0, 0, 0]; d.spin = 0;
+      } else if (d.awake) {
+        while (B.kicks && d.kicked < B.kicks.length && t >= B.kicks[d.kicked].t) { d.v = mul(d.v, B.kicks[d.kicked].mul); d.kicked++; }
         d.v[1] += g * dt;
         if (B.drag) d.v = mul(d.v, Math.exp(-B.drag * dt));
         d.p = add(d.p, d.v, dt);
@@ -85,7 +103,7 @@ export function simulate(w: World): SimResult {
       }
       const r = radiusOf(B.shape);
       // the ground: flat, or the terrain under the body (its slope bounces it sideways)
-      if (w.groundY !== null) {
+      if (w.groundY !== null && d.free && !d.stuck) {
         const G = w.groundAt ? w.groundAt(d.p[0], d.p[2]) : w.groundY;
         const bottom = d.p[1] + halfDown(B.shape);
         if (bottom > G) {
@@ -111,23 +129,39 @@ export function simulate(w: World): SimResult {
         }
       }
       // static and moving (kinematic) colliders
+      if (d.stuck) continue;
       for (const o of others) {
         if (o.group && o.group === B.group) continue;
+        if (!live(o, t)) continue;
         // the hand that let it go: out of its way for a moment, and for as long as it is still inside it
         const ign = !!B.ignore && B.ignore.id === o.id;
         const op = o.kind === "kinematic" ? kinPos(o, t) : o.pos;
         const bx = aabb(o.shape, op);
-        if (d.p[0] + r < bx.min[0] || d.p[0] - r > bx.max[0] || d.p[1] + r < bx.min[1] || d.p[1] - r > bx.max[1] || d.p[2] + r < bx.min[2] || d.p[2] - r > bx.max[2]) { if (ign && t >= B.ignore!.until) B.ignore = undefined; continue; }
-        const c = closest(o.shape, op, d.p), dv = sub(d.p, c), dist = len(dv);
-        if (dist >= r) { if (ign && t >= B.ignore!.until) B.ignore = undefined; continue; }
+        // the deepest of its test spheres inside the collider
+        let best: { cc: V3; c: V3; dist: number } | null = null;
+        for (const cc of centres(B, d.p)) {
+          if (cc[0] + r < bx.min[0] || cc[0] - r > bx.max[0] || cc[1] + r < bx.min[1] || cc[1] - r > bx.max[1] || cc[2] + r < bx.min[2] || cc[2] - r > bx.max[2]) continue;
+          const c = closest(o.shape, op, cc), dist = len(sub(cc, c));
+          if (dist < r && (!best || dist < best.dist)) best = { cc, c, dist };
+        }
+        if (!best) { if (ign && t >= B.ignore!.until) B.ignore = undefined; continue; }
         if (ign) continue;
+        const { cc, c, dist } = best, dv = sub(cc, c);
         const nrm: V3 = dist > 1e-6 ? mul(dv, 1 / dist) : [0, -1, 0];
-        d.p = add(c, nrm, r + 0.01);
         const ov = o.kind === "kinematic" ? kinVel(o, t) : [0, 0, 0] as V3;
+        // still following its animation: a touch can set it free (else it goes on through, as animated)
+        if (!d.free) {
+          if (!B.freeOnContact) { record(t, B.id, o.id, c, len(sub(d.v, ov)), (B.mass * len(sub(d.v, ov))) / w.units, nrm); continue; }
+          d.free = true; released[B.id] = t; if (B.kick) d.v = add(d.v, B.kick);
+        }
+        d.p = add(d.p, add(add(c, nrm, r + 0.01), cc, -1));
         const rel = sub(d.v, ov), vn = dot(rel, nrm);
         if (vn < 0) {
           d.awake = true;
-          const e = Math.abs(vn) > 0.6 * w.units ? Math.max(B.bounce, o.bounce * 0.5) : 0;
+          const R = o.react ? o.react(c, t) : null;
+          if (R?.sticky) { d.stuck = { o, off: sub(d.p, op) }; d.v = ov; d.spin = 0; record(t, B.id, o.id, c, -vn, (B.mass * -vn) / w.units, nrm); continue; }
+          let e = R?.rebound !== undefined ? R.rebound : Math.abs(vn) > 0.6 * w.units ? Math.max(B.bounce, o.bounce * 0.5) : 0;
+          if (R?.soft) e *= 1 - Math.min(1, R.soft);
           d.v = add(d.v, nrm, -(1 + e) * vn);
           const tang = sub(rel, mul(nrm, vn)), tl = len(tang);
           if (tl > 1e-6) d.v = add(d.v, tang, -Math.min(1, ((B.friction + o.friction) / 2) * (Math.abs(vn) / tl)));
@@ -143,7 +177,9 @@ export function simulate(w: World): SimResult {
       if (A.b.group && A.b.group === Bd.b.group) continue;
       const ra = radiusOf(A.b.shape), rb = radiusOf(Bd.b.shape), dv = sub(Bd.p, A.p), dist = len(dv);
       if (dist >= ra + rb || dist < 1e-6) continue;
-      const nrm = mul(dv, 1 / dist), over = ra + rb - dist, ma = A.b.mass, mb = Bd.b.mass, tot = ma + mb;
+      if (!A.free && !Bd.free) continue;
+      // (one still following its animation pushes the other and is not pushed)
+      const nrm = mul(dv, 1 / dist), over = ra + rb - dist, ma = A.free ? A.b.mass : 1e9, mb = Bd.free ? Bd.b.mass : 1e9, tot = ma + mb;
       A.p = add(A.p, nrm, -over * (mb / tot)); Bd.p = add(Bd.p, nrm, over * (ma / tot));
       const vn = dot(sub(Bd.v, A.v), nrm);
       if (vn < 0) {
@@ -163,7 +199,7 @@ export function simulate(w: World): SimResult {
       if (Math.abs(d.v[1]) < 0.05 * w.units && Math.hypot(d.v[0], d.v[2]) < 0.05 * w.units && w.groundY !== null && Math.abs(d.p[1] + halfDown(B.shape) - (w.groundAt ? w.groundAt(d.p[0], d.p[2]) : w.groundY)) < 1) { d.rest++; if (d.rest > 6) { d.v = [0, 0, 0]; d.spin = 0; } } else d.rest = 0;
     }
   }
-  return { tracks, contacts };
+  return { tracks, contacts, released };
 }
 
 // keys from a track (drop points that lie on a straight line between their neighbours, to keep files small)

@@ -56,6 +56,7 @@ export interface CharacterLayer {
   look: CharacterLook;
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];   // world placement (yaw 0 = facing right)
   gy?: Key<number>[];            // where the feet are (world y) when it is not the ground line: standing on a 3D set's terrain (11A)
+  physics?: PhysicsSettings;     // a body in the physics bake (11B)
   show?: Key<number>[];          // in the scene (1) or not (0) over time: a story's shots bring characters in and out
   anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;       // stopwatch on = keyframed, off = one static value
   tracks?: Record<string, Key<number>[]>;        // per-part animation (offsets on clips, or the pose in keyframe mode)
@@ -131,6 +132,7 @@ export interface RigLayer {
   handPose?: [number, number];         // flat: limbs move in the picture plane; 3d: the body turns with yaw
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];
   gy?: Key<number>[];            // where the feet are (world y) when not the ground line (11A)
+  physics?: PhysicsSettings;
   show?: Key<number>[];          // in the scene (1) or not (0) over time
   anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;
   tracks?: Record<string, Key<number>[]>;        // per-part animation (offsets on clips, or the pose in keyframe mode)
@@ -160,12 +162,44 @@ export interface AudioLayer {
 }
 // an object (PNG / SVG) with keyable position, rotation, scale and opacity; it can
 // follow a character's joint (a cup in the hand, a hat on the head)
+// ---- physics set up in the editor (11B), like Blender's physics / collision panels; baked into keys
+// a zone limits where an effect works on an object: in its front view (u right, v down, 0..1 over its box)
+export interface PhysZone {
+  id: string; shape: "circle" | "rect" | "path" | "mask";
+  x: number; y: number; w: number; h: number;      // circle / rect: centre and size (fractions of the object's box)
+  points?: [number, number][];                     // path: a drawn outline (fractions)
+  mask?: string;                                   // mask: a layer (shape or picture) whose filled / opaque area is the zone
+  strength: number;                                // 0..1
+  falloff: number;                                 // soft edge (fraction of the zone's size)
+  invert?: boolean;
+}
+export type PhysModifier =
+  | { kind: "breakable"; on: boolean; strength: number; pieces: number; keepSpeed: number; zone?: string }   // strength: m/s it takes; keepSpeed: how much of its speed the hitter keeps going through (0..1)
+  | { kind: "bouncy"; on: boolean; rebound: number; squash: number; zone?: string }                         // rebound > 1 throws it back faster (a trampoline)
+  | { kind: "soft"; on: boolean; give: number; wobble: number; zone?: string }                             // a little give and spring back, no break
+  | { kind: "sticky"; on: boolean; zone?: string };                                                        // whatever hits it stops dead there
+export interface PhysicsSettings {
+  body: "off" | "dynamic" | "static" | "animated";   // animated: follows its keys and pushes things (kinematic)
+  mass: number; bounce: number; friction: number; drag: number;
+  start: "start" | "time" | "contact";              // dynamic: from the start, from a time (t0), or when it first touches something
+  t0?: number;
+  vel0?: [number, number, number];                  // a push when physics takes over (m/s: right, up, away)
+  collider: { shape: "auto" | "box" | "sphere" | "capsule" | "mesh"; size?: [number, number, number]; offset?: [number, number, number]; show?: boolean };   // size in metres (0 = from the object)
+  modifiers: PhysModifier[];
+  zones?: PhysZone[];
+  // characters
+  breaks?: boolean;                                 // it breaks breakable things it hits (else it bounces off them)
+  land?: "ragdoll" | "feet";                        // a hard landing: goes limp, or lands on its feet
+}
+export interface BakeOpts { t0: number; t1: number; every: number; tolerance: number; channels: { pos: boolean; rot: boolean; scale: boolean } }
+export interface BakeRecord { opts: BakeOpts; at: number; backup: Record<string, unknown>; made: string[]; notes: string[] }
 export interface PropLayer {
   id: string; kind: "prop"; name: string; visible: boolean;
   items: PartItem[]; w: number; h: number;      // art (centred on w/2, h/2)
   z: number;
   tracks: Record<string, Key<number>[]>;        // free: x, y, z · attached: ox, oy, oz · both: rx, ry, rot (= Z), scale, opacity
   trackAnim?: Record<string, boolean>;
+  physics?: PhysicsSettings;
   attach?: PropAttach | null;
   parents?: { t: number; to: PropAttach | null }[];   // parent switches (from t on), keyable hand-offs
   billboard?: boolean;                          // always face the camera (default for free objects)
@@ -336,6 +370,7 @@ export interface Project {
   name: string; width: number; height: number; fps: number; duration: number;
   background: string;    // canvas colour ("" = transparent on export)
   groundY: number;
+  bake?: { opts?: BakeOpts; last?: BakeRecord };     // the physics bake (11B): its settings and what the last one changed
   units?: number;        // pixels per metre (stories: UNITS: 1m = 180px); the world map's grid
   storyEvents?: { t: number; label: string; x?: number; z?: number; kind: string }[];   // what the story's rules / hits did (shown on the world map)
   layers: Layer[];
