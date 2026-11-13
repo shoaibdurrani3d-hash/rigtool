@@ -9,7 +9,7 @@ import { poseCtx, reachLimb, type PoseCtx } from "../engine/posing";
 import { overlay } from "./behave";
 
 export type Hand = "R" | "L" | "both";
-export interface HandOp { kind: "hold" | "pick" | "drop" | "give" | "throw" | "put"; who: string; what: string; t: number; hand: Hand; handSet?: boolean; to?: string; toHand?: Hand; on?: string; src?: number }   // handSet: the hand was named (else: the hand holding it); toHand: the hand that receives / catches
+export interface HandOp { kind: "hold" | "pick" | "drop" | "give" | "throw" | "put"; who: string; what: string; t: number; hand: Hand; handSet?: boolean; to?: string; toHand?: Hand; on?: string; part?: string; src?: number }   // part: aimed at a body part (throw Ball at Bo head)   // handSet: the hand was named (else: the hand holding it); toHand: the hand that receives / catches
 
 // "hold Hammer (right hand)", "picks up Ticket", "drop Ball", "give Ticket to Ann", "throw Ball at Bob", "put Cup on Table"
 export function parseHandOp(who: string, text: string, t: number): HandOp | null {
@@ -30,7 +30,7 @@ function parseOp(who: string, clean: string, t: number, hand: Hand): HandOp | nu
   if ((m = /^(?:pick|picks|picking)(?:\s+up)?\s+(?:the |a )?(\w+)(?:\s+up)?$|^(?:grab|grabs|take|takes|lift|lifts)\s+(?:the |a )?(\w+)$/.exec(clean))) return { kind: "pick", who, what: m[1] || m[2], t, hand };
   if ((m = /^(?:drop|drops|dropping|let go of|lets go of|put down|puts down)\s+(?:the |a )?(\w+)$/.exec(clean))) return { kind: "drop", who, what: m[1], t, hand };
   if ((m = /^(?:give|gives|giving|hand|hands|pass|passes)\s+(?:the |a )?(\w+)\s+to\s+(\w+)$/.exec(clean))) return { kind: "give", who, what: m[1], t, hand, to: m[2] };
-  if ((m = /^(?:throw|throws|throwing|toss|tosses|tossing|lob|lobs)\s+(?:the |a )?(\w+)\s+(at|to|toward|towards)\s+(\w+)$/.exec(clean))) return { kind: "throw", who, what: m[1], t, hand, to: m[3], on: m[2] === "to" ? "catch" : "hit" };
+  if ((m = /^(?:throw|throws|throwing|toss|tosses|tossing|lob|lobs)\s+(?:the |a )?(\w+)\s+(at|to|toward|towards)\s+(\w+?)(?:'s)?(?:\s+(head|face|chest|body|belly|hips|legs?|knees?|shins?|feet|foot|hands?|arms?))?$/.exec(clean))) return { kind: "throw", who, what: m[1], t, hand, to: m[3], on: m[2] === "to" ? "catch" : "hit", ...(m[4] ? { part: m[4] } : {}) };
   if ((m = /^(?:put|puts|place|places|set|sets)\s+(?:the |a )?(\w+)\s+(?:on|onto|at|in)\s+(?:the )?(.+)$/.exec(clean))) return { kind: "put", who, what: m[1], t, hand, on: m[2] };
   return null;
 }

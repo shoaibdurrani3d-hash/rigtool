@@ -12,7 +12,7 @@
 //
 // Lines: Name (emotion) [action]: what they say. Shots: framing [on names] | length | move |
 // in: transition [seconds] | angle: low/high/dutch | side: degrees. "#" starts a note.
-export interface CastMember { name: string; type: string; face: "kit" | "legacy" | "none"; opts?: string[]; joints?: string }   // joints: elastic / springy / bouncy / stiff (10E)   // type: a character type, or an art file (SVG / PSD / PNG) to rig; opts: face style words (kiwi…)
+export interface CastMember { name: string; type: string; face: "kit" | "legacy" | "none"; opts?: string[]; joints?: string; hit?: string }   // joints: elastic / springy / bouncy / stiff (10E)   // type: a character type, or an art file (SVG / PSD / PNG) to rig; opts: face style words (kiwi…)
 // {Rusty: flat} inside a line: fires on the next word (at = word index in the line)
 export interface WordCue { at: number; who: string; what: string }
 export type StoryItem =

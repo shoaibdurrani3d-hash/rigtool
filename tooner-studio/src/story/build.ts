@@ -42,7 +42,7 @@ import { FX_PRESETS } from "../engine/particles";
 import { LIGHT_PRESETS, applyLightPreset } from "../engine/lighting";
 import type { ImageLayer, PropLayer, AudioLayer } from "../engine/types";
 import { artFromFile } from "../rig/importArt";
-import { charTypeOf, headWorld } from "../engine/render";
+import { charTypeOf, headWorld, jointWorld } from "../engine/render";
 import { newShapeLayer } from "../engine/shapes";
 import type { VPath } from "../vector/geom";
 import type { Animated, Ease, Key, RigLayer, LightLayer } from "../engine/types";
@@ -510,7 +510,9 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           } else if (op.kind === "throw" && op.to) {
             const Rc0 = layerOf(op.to);
             const h0 = handAt(L, p, op.t, hand) || freeAt(op.t);
-            const aim = op.on === "catch" && Rc0 ? catchPoint(Rc0, p, op.t + 0.5, h0, rh) || handAt(Rc0, p, op.t + 0.5, rh) || posOf(op.to, op.t + 0.5) : posOf(op.to, op.t + 0.5);
+            const PARTJ: Record<string, string[]> = { head: ["headC", "head"], face: ["headC", "head"], chest: ["chest"], body: ["chest"], belly: ["hip", "chest"], hips: ["hip"], leg: ["kneeR"], legs: ["kneeR"], knee: ["kneeR"], knees: ["kneeR"], shin: ["kneeR", "ankleR"], shins: ["kneeR"], foot: ["ankleR"], feet: ["ankleR"], hand: ["handR"], hands: ["handR"], arm: ["elbowR"], arms: ["elbowR"] };
+            const partAim = op.part && Rc0 ? jointWorld(Rc0, p, op.t + 0.5, PARTJ[op.part] || ["chest"]) : null;
+            const aim = op.on === "catch" && Rc0 ? catchPoint(Rc0, p, op.t + 0.5, h0, rh) || handAt(Rc0, p, op.t + 0.5, rh) || posOf(op.to, op.t + 0.5) : (partAim as [number, number, number] | null) || posOf(op.to, op.t + 0.5);
             if (aim && hand !== "both") throwGesture(L, p, side, aim, op.t, Math.min(1.5, (def?.size || 0.3) + 0.6));   // wind-up, release, follow-through
             const from = handAt(L, p, op.t, hand) || freeAt(op.t), to = aim;
             if (!to) { notes.push(`throw: "${op.to}" not found`); continue; }

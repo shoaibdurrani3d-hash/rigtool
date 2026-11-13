@@ -5,7 +5,8 @@
 // the head from the neck, the limbs by IK onto the elbows / hands / knees / ankles, and the body carried along.
 import type { Animated, Ease, Key, Project } from "../engine/types";
 import { evalKeys } from "../engine/keys";
-import { poseCtx, reachLimb } from "../engine/posing";
+import { poseCtx } from "../engine/posing";
+import { SR } from "../core/sr";
 
 type P2 = [number, number];
 const NAMES = ["hip", "chest", "neckTop", "headC", "elbowR", "handR", "elbowL", "handL", "kneeR", "ankleR", "kneeL", "ankleL"] as const;
@@ -30,7 +31,10 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
   // points, last points (verlet), rest lengths
   const P: Record<N, P2> = {} as Record<N, P2>, Q: Record<N, P2> = {} as Record<N, P2>;
   const dt = 1 / 240;
-  for (const k of NAMES) { P[k] = [pts[k][0], pts[k][1]]; const s = SHARE[k]; Q[k] = [P[k][0] - vIn * s * dt, P[k][1] + vUp * (0.6 + 0.4 * s) * dt]; }
+  // left and right limbs start a little apart and take the hit a little differently, so they move on their own
+  const SPLIT: Partial<Record<N, [number, number]>> = { kneeL: [9, 0], ankleL: [16, 0], elbowL: [8, 2], handL: [14, 4], kneeR: [-5, 0], ankleR: [-9, 0], elbowR: [-4, 0], handR: [-7, 2] };
+  const SIDE: Partial<Record<N, number>> = { kneeL: 0.8, ankleL: 0.7, elbowL: 0.85, handL: 0.75, kneeR: 1.1, ankleR: 1.2, elbowR: 1.1, handR: 1.2 };
+  for (const k of NAMES) { const o2 = SPLIT[k] || [0, 0]; P[k] = [pts[k][0] + o2[0], pts[k][1] + o2[1]]; const s = SHARE[k] * (SIDE[k] || 1); Q[k] = [P[k][0] - vIn * s * dt, P[k][1] + vUp * (0.6 + 0.4 * s) * dt]; }
   const rest = STICKS.map(([a, b]) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]));
   const mins = MINS.map(([a, b, f]) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]) * f);
   const g = (9.8 * o.U) / sc, ground = 0, limp = o.limp ?? 0.985;
@@ -68,6 +72,18 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
   const ang = (a: P2, b: P2) => (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
   const wrap = (x: number) => { while (x > 180) x -= 360; while (x < -180) x += 360; return x; };
   const x0 = evalKeys(L.x, o.t, p.width / 2), z0 = evalKeys(L.z, o.t, 0);
+  // which way each joint turns its bone on screen (measured once on the solver: front / side views differ)
+  const SEG1: [string, N, N][] = [["a0", "chest", "elbowR"], ["a2", "chest", "elbowL"], ["l0", "hip", "kneeR"], ["l2", "hip", "kneeL"]];
+  const SEG2: [string, N, N][] = [["a1", "elbowR", "handR"], ["a3", "elbowL", "handL"], ["l1", "kneeR", "ankleR"], ["l3", "kneeL", "ankleL"]];
+  const sgn: Record<string, number> = {};
+  for (const [k, a, b] of [...SEG1, ...SEG2]) {
+    const arr = k[0] === "a" ? "a" : "l", i = Number(k[1]);
+    const pose2 = JSON.parse(JSON.stringify(c0.pose)) as Record<string, unknown>;
+    const list = ((pose2[arr] as number[] | undefined) || [0, 0, 0, 0]).slice(); list[i] = (list[i] || 0) + 10; pose2[arr] = list;
+    const s2 = SR.solve(pose2 as never, c0.P, c0.opt).pts as unknown as Record<string, P2>;
+    const dA = wrap(ang(s2[a], s2[b]) - ang(pts[a], pts[b]));
+    sgn[k] = dA < 0 ? -1 : 1;
+  }
   const xs = (L.x || []).filter((q) => q.t < o.t - 1e-4), zs = (L.z || []).filter((q) => q.t < o.t - 1e-4);
   const hip0 = frames[0].P.hip;
   let acrossDist = 0;
@@ -81,13 +97,10 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
     put("b", t, evalKeys(L.tracks?.b, t, 0) + db);
     const c2 = poseCtx(L, p, t), cur2 = c2.sol.pts as unknown as Record<string, P2>;
     put("h", t, evalKeys(L.tracks?.h, t, 0) + wrap(ang(F.P.neckTop, F.P.headC) - ang(cur2.neckTop, cur2.headC)));
-    // limbs: IK onto the ragdoll's hands / feet (in the body's frame, so the hip is the anchor)
-    const off: P2 = [F.P.hip[0] - cur2.hip[0], F.P.hip[1] - cur2.hip[1]];
-    const toPose = (q: P2): P2 => [q[0] - off[0], q[1] - off[1]];
-    for (const [limb, end] of [["armR", "handR"], ["armL", "handL"], ["legR", "ankleR"], ["legL", "ankleL"]] as const) {
-      const d = reachLimb(c2, limb, toPose(F.P[end]));
-      for (const [k, v] of Object.entries(d)) if (isFinite(v)) put(k, t, evalKeys(L.tracks?.[k], t, 0) + v);
-    }
+    // limbs: joint by joint (FK), each bone turned to the ragdoll's bone — upper bones first, then the lower ones
+    for (const [k, a, b] of SEG1) { const d = wrap(ang(F.P[a], F.P[b]) - ang(cur2[a], cur2[b])) * sgn[k]; put(k, t, evalKeys(L.tracks?.[k], t, 0) + d); }
+    const c3 = poseCtx(L, p, t), cur3 = c3.sol.pts as unknown as Record<string, P2>;
+    for (const [k, a, b] of SEG2) { const d = wrap(ang(F.P[a], F.P[b]) - ang(cur3[a], cur3[b])) * sgn[k]; put(k, t, evalKeys(L.tracks?.[k], t, 0) + d); }
     // where the body is: carried with the hips (along the plane), slid across it, lifted while in the air
     const low = Math.max(...NAMES.map((k) => F.P[k][1] + (k === "headC" ? headR : 0)));
     put("lift", t, Math.max(0, -low));

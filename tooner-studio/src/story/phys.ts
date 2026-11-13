@@ -6,8 +6,9 @@
 // breaking and reactions.
 import type { Animated, Ease, Key, Project, PropLayer } from "../engine/types";
 import { evalKeys } from "../engine/keys";
-import { placementOf } from "../engine/render";
+import { jointWorld, placementOf } from "../engine/render";
 import { ragdoll } from "./ragdoll";
+import { bodyHit, HIT_DEFAULT, parseHit, type HitOpts } from "./hits";
 import { simulate, simplify, type Body, type Contact, type V3 } from "../engine/physics";
 import type { Fact } from "./rules";
 import type { StoryDoc } from "./script";
@@ -39,7 +40,9 @@ export function runPhysics(c: PhysCtx): PhysOut {
   for (const L of p.layers) {
     if (L.kind !== "character" && L.kind !== "rig") continue;
     const A = L as Animated;
-    bodies.push({ id: L.id, name: L.name, kind: "kinematic", group: L.id, shape: { type: "capsule", r: 0.24 * U, h: 1.65 * U }, mass: 70, bounce: 0.2, friction: 0.6, pos: [0, 0, 0], vel: [0, 0, 0], path: (t) => { const q = placementOf(A, p, t); return [q.x, gy, q.z]; } });
+    // as tall as the character (to the top of the head)
+    const top = jointWorld(A, p, 0, ["headTop", "headC", "head", "neckTop"]), tall = top ? Math.max(0.8 * U, gy - top[1] + (top === null ? 0 : 0.12 * U)) : 1.65 * U;
+    bodies.push({ id: L.id, name: L.name, kind: "kinematic", group: L.id, shape: { type: "capsule", r: 0.24 * U, h: tall }, mass: 70, bounce: 0.2, friction: 0.6, pos: [0, 0, 0], vel: [0, 0, 0], path: (t) => { const q = placementOf(A, p, t); return [q.x, gy, q.z]; } });
     names[L.id] = L.name;
   }
   // 3D sets: every mesh (trees, rocks, a house) is a solid box
@@ -100,6 +103,7 @@ export function runPhysics(c: PhysCtx): PhysOut {
   }
   // object events: drive / move (follows a path), push / kick (a kick of speed), fall (wakes up)
   const charOps: ObjOp[] = [], breakOps: ObjOp[] = [];
+  const hitOf = (name: string) => parseHit(doc.cast.find((q) => q.name.toLowerCase() === name.toLowerCase())?.hit);
   for (const op of c.ops) {
     // a character: knocked back / over, stumbles, falls, ragdoll (worked out after the simulation)
     const CL = p.layers.find((l) => (l.kind === "character" || l.kind === "rig") && l.name.toLowerCase() === op.who.toLowerCase());
@@ -286,7 +290,11 @@ export function runPhysics(c: PhysCtx): PhysOut {
     const who = p.layers.find((l) => l.id === q.b && (l.kind === "character" || l.kind === "rig")) as Animated | undefined;
     if (!who) continue;
     const hitter = bodies.find((b) => b.id === q.a), J = ((hitter?.mass ?? 1) * q.speed) / U;    // kg m/s
-    react(p, who, q.t, q.normal, J, U, gy);
+    // which way the hit goes: the way the hitter was moving (a contact's normal points back out at the hitter)
+    const tr = res.tracks[q.a], kv = tr ? [...tr].reverse().find((k) => k.t <= q.t - 0.02) || tr[0] : null;     // just before it touched
+    const v = kv && Math.hypot(kv.vel[0], kv.vel[2]) > 1 ? kv.vel : null;
+    const dir: V3 = hitter?.kind === "dynamic" ? (v ? [v[0] / Math.hypot(v[0], v[2]), 0, v[2] / Math.hypot(v[0], v[2])] : [-q.normal[0], 0, -q.normal[2]]) : q.normal;
+    react(p, who, q.t, dir, J, U, gy, undefined, q.at, hitOf(who.name));
   }
   // characters told to react by a rule or an event: away from what caused it (or the contact point)
   for (const op of charOps) {
@@ -297,7 +305,7 @@ export function runPhysics(c: PhysCtx): PhysOut {
     const sp = num(/([\d.]+)\s*m\/s/i.exec(op.what)?.[1]);
     const w = op.what.toLowerCase();
     const J = /stumble/.test(w) ? 25 : /fall|ragdoll|collapse/.test(w) && !/back|over/.test(w) ? 70 : (sp ?? 4) * 60;
-    react(p, L, op.t, [nx, 0, nz], J, U, gy, /ragdoll|fall|collapse|knock/.test(w) ? "ragdoll" : undefined);
+    react(p, L, op.t, [nx, 0, nz], J, U, gy, /ragdoll|fall|collapse|knock/.test(w) ? "ragdoll" : undefined, null, hitOf(L.name));
     c.facts.push({ type: "knocked", who: L.name, target: op.by || "rule", t: op.t, at: { x: me.x, z: me.z } });
   }
   return { contacts: out, bodies: bodies.length };
@@ -343,10 +351,16 @@ function faceHit(p: Project, L: Animated, t: number, name: string, w: number, ho
   if (!F) return;
   bump(F, "fk.x." + name, t, t + hold, (u) => w * (u < 0.15 ? sm(u / 0.15) : u > 0.7 ? sm((1 - u) / 0.3) : 1), 10);
 }
-export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U: number, gy: number, style?: "ragdoll") {
+export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U: number, gy: number, style?: "ragdoll", at?: V3 | null, ho: HitOpts = HIT_DEFAULT) {
   const dir = Math.sign(nrm[0] || 1);                       // the way the body goes (on screen: right = clockwise)
   if (J < 0.6) return;
-  if (J < 45) {
+  // below the ragdoll threshold: the part that was hit reacts (and a stagger step when it is hard enough)
+  if (style !== "ragdoll" && J * ho.strength < ho.ragdoll) {
+    const r = bodyHit(p, L, t, at || null, nrm, J, U, ho);
+    faceHit(p, L, t, "pain", Math.min(0.95, 0.45 + 0.35 * r.amount), 1.1);
+    return;
+  }
+  if (J < 0) {
     // a flinch: the body leans away, the head snaps, a wince
     const a = Math.min(1, Math.max(0.3, J / 5));
     bump(L, "b", t, t + 0.7, (u) => dir * 14 * a * (u < 0.12 ? sm(u / 0.12) : sm((1 - u) / 0.88)));
@@ -355,7 +369,7 @@ export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U:
     return;
   }
   // thrown: flies along the hit, goes limp limb by limb (ragdoll), lands, slides and stays down
-  if (style === "ragdoll" || J >= 45) {
+  if (style === "ragdoll" || J * ho.strength >= ho.ragdoll) {
     const vr = Math.min(6, 1.2 + J / 350) * U;
     if (ragdoll(p, L, { t, dir: nrm, speed: vr, up: (1.2 + 0.25 * vr / U) * U, U, gy, dur: 2.8 })) {
       faceHit(p, L, t, "shocked", 0.9, 0.7); faceHit(p, L, t + 0.6, "pain", 0.9, 2.5);

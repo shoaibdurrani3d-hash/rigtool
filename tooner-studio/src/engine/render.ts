@@ -549,6 +549,9 @@ export function jointWorld(h: Animated, project: Project, t: number, names: stri
   if (h.kind === "character") J = skeletonAt(h, project, t).j as unknown as Record<string, number[]>;
   else if (h.kind === "rig" && !h.skeleton?.bones.length) J = rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks).j as unknown as Record<string, number[]>;
   else return null;
+  // rigs name the head by its top and the neck: its middle is between them
+  if (!J.headC && J.headTop && J.neck) J = { ...J, headC: [(J.headTop[0] + J.neck[0]) / 2, (J.headTop[1] + J.neck[1]) / 2, (J.headTop[2] + J.neck[2]) / 2] };
+  if (!J.neckTop && J.neck) J = { ...J, neckTop: J.neck };
   for (const n of names) if (J[n]) return J[n] as V3;
   return null;
 }

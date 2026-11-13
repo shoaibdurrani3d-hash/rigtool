@@ -1,0 +1,37 @@
+STORY: 2
+TITLE: Hits
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.1 elastic 0.7
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi)
+  Bo = assets/rusty_rig.svg (kit kiwi) | hit: strength 1.2 pressure 0.4 spread 0.5 arms fk legs ik ragdoll 150
+  Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1
+  Ball = prop (assets/ball.svg) | size: 0.25m | mass: 1kg
+  Rock = prop (assets/ball.svg) | size: 0.3m | mass: 4kg
+  Crate = prop (assets/crate.svg) | size: 0.5m | physics: dynamic | mass: 12kg
+  Scarf = scarf | on: Bo neck | length: 0.6m | width: 0.12m | color: #d8403a
+
+SHOT 1: wide clearing
+DURATION: 7s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+  lens: 30mm
+LIGHTING:
+  preset: afternoon
+PROPS:
+  Crate: position: (-0.2, 0, 0)
+CHARACTERS:
+  Rusty:
+    start: { position: (-1.6, 0, 0), facing: camera, pose: standing, expression: calm }
+    behavior:
+      - 0.0s: hold Ball (right hand)
+      - 0.0s: hold Rock (left hand)
+      - 0.8s: throw Ball at Bo head
+      - 2.6s: throw Rock at Bo hand
+  Bo:
+    start: { position: (1.4, 0, 0), facing: camera, pose: standing, expression: calm }
+RULES:
+  - at 4.4s: Crate: push (6, 0.3, 0)
