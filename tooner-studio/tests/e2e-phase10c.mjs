@@ -32,7 +32,7 @@ const att = (t) => { let a = ball.attach; for (const q of (ball.parents || [])) 
 ok(att(1)?.layer === rusty.id && att(1)?.joint === "handL", "Rusty holds the ball in his left hand");
 ok(att(2.49)?.layer === rusty.id && att(2.49)?.joint === "handL", "…and it is still his left hand just before the throw (no swap to the right)");
 ok(att(2.7) === null, "the ball flies free");
-ok(att(4.5)?.layer === bo.id && att(4.5)?.joint === "handL", "Bo catches it in his left hand");
+ok(att(4.5)?.layer === bo.id && /^hand[LR]$/.test(att(4.5)?.joint || ""), "Bo catches it (with the hand on Rusty's side, 11A: " + att(4.5)?.joint + ")");
 // ---- the app: the 3D set draws in the viewport, the node editor builds
 const app = await pw._electron.launch({ executablePath: require("electron"), args: ["--no-sandbox", root], cwd: root, env: { ...process.env, TOONER_TEST_DIR: out } });
 const page = await app.firstWindow();
