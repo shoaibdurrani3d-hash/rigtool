@@ -85,6 +85,14 @@ function objOf(p: Project, L: PropLayer | Animated, MM: MMod | null | undefined,
   const s0 = scaleAt(0), half: V3 = sz || [(P.w * s0) / 2, (P.h * s0) / 2, Math.max(0.04 * U, Math.min(P.w, P.h) * s0 * 0.1)];
   return { L, S, kind: "prop", half, posAt, yOff: 0, rotAt: (t) => tv(P, "rot", t, 0), scaleAt };
 }
+export const physObj = (p: Project, L: PropLayer | Animated, MM: MMod | null | undefined) => objOf(p, L, MM, p.units || 180);
+export type PhysObj = Obj;
+// the object's front view (u, v) -> a world point (the inverse of uvOf): for drawing zones on it
+export function uvToWorld(o: Obj, u: number, v: number, t: number): V3 {
+  const c = o.posAt(t), s = o.kind === "prop" ? 1 : o.scaleAt(t), a = (o.kind === "prop" ? o.rotAt(t) : 0) * Math.PI / 180;
+  const dx = (u - 0.5) * 2 * o.half[0] * s, dy = (v - 0.5) * 2 * o.half[1] * s;
+  return [c[0] + dx * Math.cos(a) - dy * Math.sin(a), c[1] + dx * Math.sin(a) + dy * Math.cos(a), c[2] - o.half[2] * s];
+}
 // a world point -> the object's front view (u right, v down, 0..1 over its box)
 function uvOf(o: Obj, at: V3, t: number): [number, number] {
   const c = o.posAt(t), s = o.kind === "prop" ? 1 : o.scaleAt(t), a = (-o.rotAt(t) * Math.PI) / 180;

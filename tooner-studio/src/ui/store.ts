@@ -105,6 +105,8 @@ export interface State {
   libTab: string; setLibTab: (v: string) => void;          // the library panel's tab
   attachProp: (id: string, to: PropAttach | null, mode: "keep" | "snap") => void;
   switchPropParent: (id: string, to: PropAttach | null) => void;
+  bakePhysics: (opts?: Partial<import("../engine/types").BakeOpts>) => Promise<string[]>;     // 11B: the physics on the layers -> keys
+  clearBake: () => void;
   addFace: (char: string, attach: string | null) => void;
   addFaceNow: (char: string, attach: string | null) => void;
   addFaceRig: (src: { set?: string; svg?: string; name?: string }, attach: string | null) => Promise<void>;
@@ -428,6 +430,16 @@ export const useStore = create<State>((set, get) => ({
     get().commit((q) => { const i = q.layers.findIndex((l) => l.id === id); q.layers[i] = next; });
   },
   // from the playhead on, follow another bone (or nothing) without a jump
+  async bakePhysics(opts) {
+    const [B, PT] = await Promise.all([import("../engine/bake"), import("../engine/particles")]);
+    const srcs = get().project.layers.flatMap((l) => (l.kind === "prop" && l.model ? [l.model.src] : []));
+    let MM: typeof import("../engine/models") | null = null;
+    if (srcs.length) { MM = await import("../engine/models"); await Promise.all(srcs.map((q) => MM!.loadModel(q))); }
+    let notes: string[] = [];
+    get().commit((p) => { const r = B.bakePhysics(p, opts, { MM, fx: (n) => PT.FX_PRESETS.find((f) => f.name.toLowerCase() === n.toLowerCase()) || null }); notes = r.notes; });
+    return notes;
+  },
+  clearBake() { void import("../engine/bake").then((B) => get().commit((p) => B.clearBake(p))); },
   switchPropParent(id, to) {
     const st = get(), p = st.project, t = st.time;
     const L = p.layers.find((l) => l.id === id);

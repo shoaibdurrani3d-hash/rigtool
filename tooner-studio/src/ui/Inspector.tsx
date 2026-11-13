@@ -17,6 +17,7 @@ import { AnimPaint, AppearanceEditor } from "./AppearanceEditor";
 import { usePanelStore } from "./store";
 import { AnimModePanel, Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim } from "./controls";
 import RigPanel, { ShapeSetPicker } from "./RigPanel";
+import { BakePanel, PhysicsPanel } from "./PhysicsPanel";
 const FacePanel = lazy(() => import("./FacePanel"));
 const FaceRigPanel = lazy(() => import("./FaceRigPanel"));
 import FxPanel from "./FxPanel";
@@ -506,6 +507,8 @@ function ProjectPanel() {
         <button onClick={() => s.resetCamera()} title="Remove all camera animation and go back to the default framing">Reset Camera</button>
       </div>
       <div className="hint">Presets start at the playhead. Press C for camera mode to orbit/pan/dolly in the viewport.</div>
+      <h5>Physics</h5>
+      <BakePanel />
     </>
   );
 }
@@ -526,6 +529,7 @@ export default function Inspector() {
       {layer && layer.kind === "facerig" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceRigPanel L={layer} /></Suspense>}
       {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
+      {layer && (layer.kind === "prop" || layer.kind === "character" || layer.kind === "rig") && <PhysicsPanel key={"ph" + layer.id} L={layer} />}
       {layer && layer.kind === "light" && <LightPanel L={layer} />}
       {layer && layer.kind === "caption" && <CaptionPanel L={layer} />}
       {!layer && ps.selectedClip?.startsWith("shot:") && <ShotPanel id={ps.selectedClip.slice(5)} />}

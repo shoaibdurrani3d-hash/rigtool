@@ -458,3 +458,14 @@ button.mini.on { background: var(--accent); color: #fff; }
 .world-map .wm-menu .wm-sub:hover .wm-subm { display: block; }
 .world-map .wm-menu .wm-subm > div { padding: 3px 8px; border-radius: 3px; }
 .world-map .wm-menu .wm-subm > div:hover { background: #3a4252; }
+/* physics panels (11B) */
+.phys-panel h5.fold { cursor: pointer; user-select: none; }
+.phys-panel h6, .bake-panel h6 { margin: 10px 0 4px; font-size: 11px; color: #9aa3b5; text-transform: uppercase; letter-spacing: 0.04em; }
+.phys-panel h6 small, .bake-panel h6 small { text-transform: none; letter-spacing: 0; color: #7d8394; }
+.phys-panel .num3, .bake-panel .num3 { width: 52px; }
+.phys-mod { border: 1px solid #343a47; border-radius: 6px; padding: 4px 6px; margin: 4px 0; background: #1d2027; }
+.phys-mod-head { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.phys-mod-head label { flex: 1; }
+.zone-ed canvas { display: block; border: 1px solid #3a3f4b; border-radius: 4px; cursor: crosshair; margin: 4px 0; }
+.bake-panel .bake-go { background: #2f6fda; color: #fff; }
+.bake-notes div { margin: 1px 0; }

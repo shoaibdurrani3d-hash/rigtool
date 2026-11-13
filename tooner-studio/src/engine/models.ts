@@ -89,7 +89,7 @@ function coverOf(S: Shot, cut: number): HTMLCanvasElement {
   return c;
 }
 const blit = (ctx: CanvasRenderingContext2D, c: HTMLCanvasElement) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(c, 0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); };
-export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0, far?: number, targets: V3[] = [], piece?: { n: number; seed: number; i: number }): boolean {
+export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0, far?: number, targets: V3[] = [], piece?: { n: number; seed: number; i: number }, squash: [number, number] = [1, 1]): boolean {
   const m = cache.get(src);
   if (!m) { void loadModel(src); return false; }
   if (m === "loading" || m === "failed") return false;
@@ -99,7 +99,7 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   const q = QUALITY, rw = Math.max(1, Math.round(cw * q)), rh = Math.max(1, Math.round(ch * q));
   const id = src.length + ":" + src.slice(-48) + (piece ? "#" + piece.i : "") + "@" + at.map(Math.round).join(",");
   const key = [id, size, rot.yaw, rot.pitch, rot.roll, anchor ? [anchor.x, anchor.z, anchor.y].join(",") : "", ...cam.pos.map(r1), ...cam.forward.map((v) => v.toFixed(5)), ...cam.down.map((v) => v.toFixed(5)), r1(cam.focal), cam.cx ?? "", cam.cy ?? "", W, H, rw, rh,
-    rig ? JSON.stringify(rig) : "", shadows, clear, targets.map((t) => t.map((v) => Math.round(v / 40)).join(",")).join(";")].join("|");
+    rig ? JSON.stringify(rig) : "", shadows, clear, squash.join(","), targets.map((t) => t.map((v) => Math.round(v / 40)).join(",")).join(";")].join("|");
   const S0 = shots.get(id);
   if (S0 && S0.key === key) {
     S0.used = FRAME;
@@ -134,7 +134,7 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   if (piece && !pg) return false;
   const g = pg || m.obj;
   g.position.copy(toThree(at));
-  g.scale.setScalar(k);
+  g.scale.set(k * squash[0], k * squash[1], k * squash[0]);      // squash and stretch (a trampoline hit)
   // the anchor (a point in the model's own units) sits at `at`; otherwise the middle of its base
   if (!pg) { if (anchor) { const gy = anchor.y ?? groundAt(src, anchor.x, anchor.z) ?? 0; m.inner.position.set(-anchor.x, -gy, -anchor.z); } else m.inner.position.copy(m.base).negate(); }
   g.rotation.set((rot.pitch * Math.PI) / 180, (rot.yaw * Math.PI) / 180, (rot.roll * Math.PI) / 180, "YXZ");
@@ -406,4 +406,28 @@ export function terrainMeshes(src: string, skipShare = 0.02): Set<number> {
   const most = Math.max(0, ...list);
   list.forEach((a, i) => { if (a >= most * skipShare) out.add(i); });
   return out;
+}
+
+// a model seen straight from the front (its own box, no turn), for drawing zones on it (11B)
+const fronts = new Map<string, HTMLCanvasElement>();
+export function frontView(src: string, px = 256): HTMLCanvasElement | null {
+  const key = src.length + ":" + src.slice(-40) + ":" + px, had = fronts.get(key);
+  if (had) return had;
+  const m = cache.get(src);
+  if (!m || m === "loading" || m === "failed") return null;
+  try {
+    const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.obj.position.set(0, 0, 0); m.obj.scale.setScalar(1); m.obj.rotation.set(0, 0, 0); m.obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(m.obj), w = Math.max(1e-3, box.max.x - box.min.x), h = Math.max(1e-3, box.max.y - box.min.y);
+    const iw = Math.round(w >= h ? px : (px * w) / h), ih = Math.round(h >= w ? px : (px * h) / w);
+    if (!mapRenderer) { mapRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); mapRenderer.setClearColor(0x000000, 0); mapRenderer.outputColorSpace = THREE.SRGBColorSpace; }
+    mapRenderer.setSize(iw, ih, false);
+    const scene = new THREE.Scene(); scene.add(new THREE.AmbientLight(0xffffff, 1.2)); const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(0.4, 1, 1); scene.add(sun);
+    const C = new THREE.OrthographicCamera(box.min.x, box.max.x, box.max.y, box.min.y, 0.1, (box.max.z - box.min.z) + 1000);
+    C.position.set(0, 0, box.max.z + 500); C.lookAt(0, 0, 0); C.updateProjectionMatrix();
+    scene.add(m.obj); mapRenderer.render(scene, C); scene.remove(m.obj);
+    m.inner.position.copy(sav);
+    const c = document.createElement("canvas"); c.width = iw; c.height = ih; c.getContext("2d")!.drawImage(mapRenderer.domElement, 0, 0);
+    fronts.set(key, c);
+    return c;
+  } catch { return null; }
 }

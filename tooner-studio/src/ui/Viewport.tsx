@@ -32,6 +32,7 @@ import { DRAG as LIBDRAG } from "./Library";
 import { activeAttach, propFrame } from "../engine/props";
 import { faceMod, onFaceLoaded } from "../face/loader";
 import { onModelsReady, setModelQuality } from "../engine/render";
+import { drawPhysics } from "./physOverlay";
 import { KIT_PLACE } from "../engine/kitPlace";
 import { altClickTargets, compToFaceDelta, dragTargets, drawEditPoints, drawGrid3d, drawPartOutline, kitEntries, kitPartAt, partCenter, pickEditPoint, startPtDrag, type PtDrag } from "./kitCanvas";
 import { flatB } from "../facekit/bez";
@@ -252,6 +253,7 @@ export default function Viewport() {
     }
     if (!viewCam) { const W = project.width, H = project.height, B = 1e5; ctx.save(); ctx.fillStyle = "rgba(196,198,204,0.62)"; ctx.fillRect(-B, -B, 2 * B, B); ctx.fillRect(-B, H, 2 * B, B); ctx.fillRect(-B, 0, B, H); ctx.fillRect(W, 0, B, H); ctx.restore(); }
     drawOverlay(ctx, project, time, tool, selection, multi, nodeSel, activeItem, sc);
+    drawPhysics(ctx, project, time, selection, sc);
     if (cameraMode || grid3d) drawGrid3d(ctx, project, time, sc);
     // face kit: hover / selected part, points being edited
     const hv = kitHover.current, KS = useStore.getState();
