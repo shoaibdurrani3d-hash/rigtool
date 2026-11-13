@@ -1004,6 +1004,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       let ph = sim(objOps);
       // rules that move things: a dry pass of the rules over what happened collects their physics, then the
       // physics runs again from the start with it (twice at most, for a chain: a push that knocks something over)
+      const moved: ObjOp[] = [];
       for (let pass = 0; rulesMove && pass < 2; pass++) {
         const extra: ObjOp[] = [];
         runStoryRules((op) => extra.push(op));
@@ -1015,9 +1016,10 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const re = <T extends { id: string }>(x: T) => (p.layers.find((l) => l.id === x.id) as unknown as T) || x;
         for (const r of releases) r.O = re(r.O);
         for (const r of repicks) { r.O = re(r.O); r.L = re(r.L); }
-        notes.push(`rules move things: ${fresh.map((q) => `${q.who} ${q.what} at ${q.t.toFixed(2)} s`).join(", ")}`);
+        moved.push(...fresh);
         ph = sim(objOps);
       }
+      if (moved.length) notes.push(`rules move things: ${moved.map((q) => `${q.who} ${q.what} at ${q.t.toFixed(2)} s`).join(", ")}`);
       if (ph.contacts.length) notes.push(`physics: ${ph.bodies} bodies, ${ph.contacts.length} contacts`);
       physContacts = ph.contacts;
     }

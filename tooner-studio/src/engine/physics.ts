@@ -111,12 +111,14 @@ export function simulate(w: World): SimResult {
       // static and moving (kinematic) colliders
       for (const o of others) {
         if (o.group && o.group === B.group) continue;
-        if (B.ignore && B.ignore.id === o.id && t < B.ignore.until) continue;
+        // the hand that let it go: out of its way for a moment, and for as long as it is still inside it
+        const ign = !!B.ignore && B.ignore.id === o.id;
         const op = o.kind === "kinematic" ? kinPos(o, t) : o.pos;
         const bx = aabb(o.shape, op);
-        if (d.p[0] + r < bx.min[0] || d.p[0] - r > bx.max[0] || d.p[1] + r < bx.min[1] || d.p[1] - r > bx.max[1] || d.p[2] + r < bx.min[2] || d.p[2] - r > bx.max[2]) continue;
+        if (d.p[0] + r < bx.min[0] || d.p[0] - r > bx.max[0] || d.p[1] + r < bx.min[1] || d.p[1] - r > bx.max[1] || d.p[2] + r < bx.min[2] || d.p[2] - r > bx.max[2]) { if (ign && t >= B.ignore!.until) B.ignore = undefined; continue; }
         const c = closest(o.shape, op, d.p), dv = sub(d.p, c), dist = len(dv);
-        if (dist >= r) continue;
+        if (dist >= r) { if (ign && t >= B.ignore!.until) B.ignore = undefined; continue; }
+        if (ign) continue;
         const nrm: V3 = dist > 1e-6 ? mul(dv, 1 / dist) : [0, -1, 0];
         d.p = add(c, nrm, r + 0.01);
         const ov = o.kind === "kinematic" ? kinVel(o, t) : [0, 0, 0] as V3;

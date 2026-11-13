@@ -2,6 +2,39 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 10E: ragdoll, cloth, elastic joints, true fracture, rules that move things
+
+Examples: `examples/crash.story.txt` (a car knocks Rusty and Bo over: ragdoll; a scarf and a cape),
+`examples/barrel.story.txt` (a 3D barrel breaks into pieces of its own mesh; a rule reacts), `examples/rebound.story.txt`
+(a ball comes back at whoever threw it; picked up again where it lands), `examples/park.story.txt` (elastic throw).
+
+- **Ragdoll**: a character hit hard (a car, `knocked back`, `ragdoll`) goes limp limb by limb — a verlet body of
+  hips, chest, neck, head, elbows, hands, knees and ankles with the character's own bone lengths, braced so the torso
+  stays whole and joints do not fold flat, thrown by the hit, pulled by gravity, stopped by the ground — turned back
+  into the character's joint angles every frame, so it lands in a real lying pose.
+- **Cloth**: `Scarf = scarf | on: Rusty neck | length: 0.7m | width: 0.13m | color: #d8403a | stiffness: 0.5 |
+  wind: 0.4`, `Cape = cape | on: Bo back | length: 1m | width: 0.45m` (also `tail`, `sash`, `ribbon`, `flag`; on
+  `neck`, `back`, `hips`, `head`, `right_hand`…). A verlet chain pinned to the joint, with stretch and bend stiffness,
+  drag, wind gusts, the body (it cannot pass through it) and the ground; drawn as a ribbon in front of or behind the
+  character (capes behind).
+- **Elastic joints**: `Rusty = rusty_rig.svg (kit kiwi) | joints: elastic 0.7` (or `springy`, `bouncy`, `stiff`,
+  `off`), or for everyone `MOTION: overshoot elastic 0.6`. Every joint lags fast moves, overshoots where they stop and
+  settles (outer bones most: forearms, shins, head) — on walks, throws, picks, everything.
+- **The throw** has real timing: an anticipation, a cock held for a beat, a snap that speeds into the release and a
+  follow-through that slows; with elastic joints the forearm whips.
+- **True fracture of 3D models**: `breakable: 3 | pieces: 12` on a glb object cuts its mesh into cells (a 3D
+  Voronoi of its triangles) — the pieces are the model's own surface, each turning about its middle as it flies.
+- **Rules start physics**: `- at 1s: Crate: push (6, 1.5, 0)`, `- when Crate hits Bo: Bo: knocked back`,
+  `- at 3.5s: Vase: breaks`, `Bo: ragdoll`, `Bo: stumbles`, `Ball: kick toward Ann 5 m/s`, `explodes`. The rules run
+  once over what happened to collect the physics they ask for, the physics runs again with it (chains: a push that
+  makes something hit someone), then the rules run for real. The **Do: Physics** node offers these.
+- **Thrown objects can hit their thrower** (after 0.3 s), and **can be picked up again** after a flight: the flight
+  ends there and the reach goes to where physics left it.
+- **Per-pixel occlusion**: each frame a 3D set is drawn once (its picture and its depth); in front of every character
+  and object only the set's pixels nearer the camera are laid back over it — exact, and much lighter.
+- Nodes: a **Cloth** node (wired from a character), **joints** on the Character node, the physics choices on
+  **Do: Physics**, and the `breaks` trigger on **When**.
+
 ## Phase 10D: physics, 2D in 3D worlds, holding anything, live map
 
 Examples: `examples/crash.story.txt` (a ball breaks a crate, a car knocks Rusty and Bo down),

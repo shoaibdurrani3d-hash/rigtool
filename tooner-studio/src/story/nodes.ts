@@ -29,7 +29,7 @@ const TIME = T("t", "time", "0s", "0.6s  or  1.6-2.5s");
 export const FRAMINGS = ["wide", "medium", "close-up", "extreme close-up", "full", "two-shot", "over the shoulder", "establishing"];
 export const MOVES = ["static", "dolly-in", "dolly-out", "pan left", "pan right", "orbit left", "orbit right", "crane up", "crane down", "punch in", "handheld", "shake"];
 export const LIGHTS = ["afternoon", "noon", "morning", "sunset", "night", "moonlight", "indoor lamp", "studio"];
-export const TRIGGERS = ["turns_face to", "looks_at", "hits", "touches", "near", "expression", "is", "says", "starts", "ends", "picks", "drops", "catches", "throws", "gives", "arrives at", "at time", "every"];
+export const TRIGGERS = ["turns_face to", "looks_at", "hits", "touches", "near", "expression", "is", "says", "starts", "ends", "picks", "drops", "catches", "throws", "gives", "breaks", "arrives at", "at time", "every"];
 
 export const NODE_DEFS: NodeDef[] = [
   // ---- the story ----
@@ -38,7 +38,10 @@ export const NODE_DEFS: NodeDef[] = [
     outs: [], widgets: [T("title", "title", "My Story"), S("size", "size", ["1920x1080", "1080x1920", "1280x720", "3840x2160"]), N("fps", "fps", 30), N("units", "1m = px", 250), T("motion", "motion", "overshoot wobble 0.1"), S("captions", "captions", ["off", "karaoke", "pop", "bold", "subtitle"])] },
   // ---- cast ----
   { type: "character", title: "Character", cat: "Cast", color: "#6b4a1e", help: "A character: a rig SVG (or a type: man, woman…) and its face kit.",
-    ins: [], outs: [{ k: "out", label: "character", t: "character" }], widgets: [T("name", "name", "Rusty"), T("file", "rig / type", "assets/rusty_rig.svg"), T("face", "face", "kit kiwi")] },
+    ins: [], outs: [{ k: "out", label: "character", t: "character" }], widgets: [T("name", "name", "Rusty"), T("file", "rig / type", "assets/rusty_rig.svg"), T("face", "face", "kit kiwi"), S("joints", "joints", ["(story)", "elastic", "springy", "bouncy", "stiff", "off"]), N("jamount", "joint amount", 0.7)] },
+  { type: "cloth", title: "Cloth", cat: "Cast", color: "#7a2f5c", help: "Cloth that hangs from a body part and swings with it: a scarf, a cape, a tail, a sash (simulated: gravity, wind, the body, the ground).",
+    ins: [{ k: "who", label: "character", t: ["character"] }], outs: [{ k: "out", label: "cloth", t: "object" }],
+    widgets: [T("name", "name", "Scarf"), S("kind", "kind", ["scarf", "cape", "tail", "sash", "ribbon"]), S("joint", "on", ["neck", "back", "hips", "head", "right_hand", "left_hand"]), N("length", "length m", 0.7), N("width", "width m", 0.14), T("color", "colour", "#d8403a"), N("stiffness", "stiffness", 0.5), N("wind", "wind", 0.3)] },
   { type: "object", title: "Object", cat: "Cast", color: "#1f4f6e", help: "A prop, vehicle, light or particle effect: picture / SVG / sprite sheet / 3D model (glb), its size in metres.",
     ins: [], outs: [{ k: "out", label: "object", t: "object" }],
     widgets: [T("name", "name", "Hammer"), S("kind", "kind", ["prop", "vehicle", "light", "effect"]), T("file", "file / effect", "assets/hammer.svg"), N("size", "size m", 0.5),
@@ -105,8 +108,8 @@ export const NODE_DEFS: NodeDef[] = [
     ins: [], outs: [{ k: "out", label: "do", t: "do" }], widgets: [T("name", "sound", "clang")] },
   { type: "do_var", title: "Do: Variable", cat: "Logic", color: "#1f5a35", help: "Count things: score += 1 (test it with an If node).",
     ins: [], outs: [{ k: "out", label: "do", t: "do" }], widgets: [T("name", "name", "score"), S("op", "op", ["+=", "-=", "="]), N("value", "value", 1)] },
-  { type: "do_physics", title: "Do: Physics", cat: "Logic", color: "#1f5a35", help: "Physics reactions (falls, flies back, knocked over) — worked out by the physics phase; until then it is noted in the report.",
-    ins: [], outs: [{ k: "out", label: "do", t: "do" }], widgets: [T("who", "who", "Bob"), S("what", "reaction", ["falls", "flies back", "knocked over", "stumbles", "bounces"]), T("dir", "direction", "away from contact")] },
+  { type: "do_physics", title: "Do: Physics", cat: "Logic", color: "#1f5a35", help: "Physics from a rule: a character goes limp (ragdoll), is knocked back, stumbles or falls; an object breaks, is pushed or kicked. The physics runs again with it.",
+    ins: [], outs: [{ k: "out", label: "do", t: "do" }], widgets: [T("who", "who", "Bob"), S("what", "reaction", ["ragdoll", "knocked back", "stumbles", "falls", "flies back", "breaks", "push (2, 1, 0)", "kick toward Bo 6 m/s"]), T("dir", "more", "", "6 m/s")] },
 ];
 export const DEF: Record<string, NodeDef> = Object.fromEntries(NODE_DEFS.map((d) => [d.type, d]));
 
@@ -188,12 +191,17 @@ export function compile(g: Graph): CompileResult {
   if (s(v.captions) && s(v.captions) !== "off") L.push("CAPTIONS: " + s(v.captions));
   // cast: wired into the story, plus anything a shot uses
   const castNodes = new Set(inputs(story, "cast"));
-  for (const n of g.nodes) if (n.type === "character" || n.type === "object" || n.type === "set3d") { if (g.wires.some((w) => w.from === n.id)) castNodes.add(n); }
+  for (const n of g.nodes) if (n.type === "character" || n.type === "object" || n.type === "set3d" || n.type === "cloth") { if (g.wires.some((w) => w.from === n.id) || n.type === "cloth") castNodes.add(n); }
   L.push("CAST:");
   for (const n of [...castNodes].sort((a, b) => a.y - b.y)) {
     const q = n.v;
     if (!s(q.name)) { errors.push(`a ${DEF[n.type].title} has no name`); continue; }
-    if (n.type === "character") L.push(`  ${s(q.name)} = ${s(q.file) || "man"}${s(q.face) ? " (" + s(q.face) + ")" : ""}`);
+    if (n.type === "character") L.push(`  ${s(q.name)} = ${s(q.file) || "man"}${s(q.face) ? " (" + s(q.face) + ")" : ""}${s(q.joints) && s(q.joints) !== "(story)" ? " | joints: " + s(q.joints) + (s(q.joints) !== "off" ? " " + (Number(q.jamount) || 0.7) : "") : ""}`);
+    else if (n.type === "cloth") {
+      const who = inputs(n, "who")[0];
+      if (!who) { errors.push(`the cloth "${s(q.name)}" is not wired to a character`); continue; }
+      L.push(`  ${s(q.name)} = ${s(q.kind) || "scarf"} | on: ${s(who.v.name)} ${s(q.joint) || "neck"} | length: ${Number(q.length) || 0.7}m | width: ${Number(q.width) || 0.14}m | color: ${s(q.color) || "#d8403a"} | stiffness: ${Number(q.stiffness) ?? 0.5} | wind: ${Number(q.wind) ?? 0.3}`);
+    }
     else if (n.type === "object") {
       const k = s(q.kind) || "prop", f = s(q.file);
       const more = [s(q.physics) === "dynamic" ? "physics: dynamic" : s(q.physics) === "none" ? "collider: none" : "", Number(q.mass) ? `mass: ${Number(q.mass)}kg` : "", Number(q.bounce) ? `bounce: ${Number(q.bounce)}` : "", Number(q.breakable) ? `breakable: ${Number(q.breakable)}` : "",
@@ -283,6 +291,7 @@ function triggerText(n: GNode): string {
     case "picks": case "drops": case "catches": case "throws": return `when ${who} ${verb} ${tg}`;
     case "gives": return `when ${who} gives ${tg}${w ? " to " + w : ""}`;
     case "arrives at": return `when ${who} arrives at ${tg}`;
+    case "breaks": return `when ${who} breaks`;
     case "at time": return `at ${parseFloat(w || tg) || 0}s`;
     case "every": return `every ${parseFloat(w) || 2}s${tg ? " while " + tg : ""}`;
   }
@@ -297,7 +306,7 @@ function doText(n: GNode): string {
     case "do_camera": return `camera: shake ${Number(q.amount) || 0.3}${Number(q.dur) ? " " + Number(q.dur) + "s" : ""}`;
     case "do_sound": return `sound: ${s(q.name)}`;
     case "do_var": return `set ${s(q.name)} ${s(q.op) || "+="} ${Number(q.value) || 0}`;
-    case "do_physics": return `${s(q.who)}: physics ${s(q.what)}${s(q.dir) ? " (" + s(q.dir) + ")" : ""}`;
+    case "do_physics": return `${s(q.who)}: ${s(q.what)}${s(q.dir) ? " " + s(q.dir) : ""}`;
   }
   return "";
 }
@@ -331,10 +340,18 @@ export function fromDoc(doc: StoryDoc, text = ""): Graph {
   const story = add("story", 1700, 40, { title: doc.title || "Story", size: doc.size ? doc.size.join("x") : "1920x1080", fps: doc.fps || 30, units: doc.units || 250, motion: motion || doc.motion || "", captions: /^CAPTIONS\s*:/im.test(text) ? doc.captions || "off" : "off" });
   const cast: Record<string, GNode> = {};
   let cy = 40;
-  for (const c of doc.cast) { const n = add("character", 40, cy, { name: c.name, file: c.type, face: [c.face, ...(c.opts || []).filter((o) => o !== "still")].join(" ") }); cast[c.name.toLowerCase()] = n; wire(n, story, "cast"); cy += nodeHeight(n) + GAP; }
+  for (const c of doc.cast) { const jw = /^(elastic|springy|bouncy|stiff|off)\s*([\d.]+)?/i.exec(c.joints || "");
+    const n = add("character", 40, cy, { name: c.name, file: c.type, face: [c.face, ...(c.opts || []).filter((o) => o !== "still")].join(" "), joints: jw ? jw[1].toLowerCase() : "(story)", jamount: jw?.[2] ? Number(jw[2]) : 0.7 }); cast[c.name.toLowerCase()] = n; wire(n, story, "cast"); cy += nodeHeight(n) + GAP; }
   for (const o of doc.objects || []) {
     const rest = Object.entries(o.opts).filter(([k]) => !/^(size|spot|turn|sky|clear|center|physics|mass|bounce|breakable|modifiers|on|mode|collider)$/.test(k)).map(([k, v]) => k + ": " + v).join(" | ");
     const num0 = (v?: string) => Number(/[\d.]+/.exec(v || "")?.[0] || 0);
+    if (o.kind === "cloth") {
+      const [whoN, ...jw] = (o.opts.on || "").split(/\s+/), who = cast[(whoN || "").toLowerCase()];
+      const mm = (v?: string) => { const q = /([\d.]+)\s*(cm|m)?/.exec(v || ""); return q ? Number(q[1]) * (q[2] === "cm" ? 0.01 : 1) : 0; };
+      const cl = add("cloth", 40, cy, { name: o.name, kind: o.opts.cloth_kind === "cape" ? "cape" : "scarf", joint: jw.join("_") || "neck", length: mm(o.opts.length) || 0.7, width: mm(o.opts.width) || 0.14, color: o.opts.color || "#d8403a", stiffness: Number(o.opts.stiffness ?? 0.5), wind: Number(o.opts.wind ?? 0.3) });
+      if (who) wire(who, cl, "who");
+      cast[o.name.toLowerCase()] = cl; cy += nodeHeight(cl) + GAP; continue;
+    }
     const n = o.kind === "set"
       ? add("set3d", 40, cy, { name: o.name, file: o.file || "", size: o.size || 30, spot: o.opts.spot || "0, 0", turn: Number(o.opts.turn || 0), sky: o.opts.sky || "#a8d4ee", clear: !/off|no/i.test(o.opts.clear || "") })
       : add("object", 40, cy, { name: o.name, kind: o.kind, file: o.file || o.fx || "", size: o.size || 0, extra: rest, physics: /dynamic|rigid/i.test(o.opts.physics || "") ? "dynamic" : /none|off/i.test(o.opts.collider || "") ? "none" : "solid",
@@ -437,6 +454,7 @@ function ruleNodes(g: Graph, text: string, x: number, y: number): { then: GNode;
   else if ((m = /^when (\w+) (picks|drops|catches|throws) (\w+)$/i.exec(trig))) Object.assign(wv, { who: m[1], verb: m[2].toLowerCase(), target: m[3] });
   else if ((m = /^when (\w+) gives (\w+)(?: to (\w+))?$/i.exec(trig))) Object.assign(wv, { who: m[1], verb: "gives", target: m[2], with: m[3] || "" });
   else if ((m = /^when (\w+) arrives at (\w+)$/i.exec(trig))) Object.assign(wv, { who: m[1], verb: "arrives at", target: m[2] });
+  else if ((m = /^when (\w+) (?:breaks|shatters|smashes)$/i.exec(trig))) Object.assign(wv, { who: m[1], verb: "breaks", target: "" });
   else if ((m = /^when (\w+) is (\w+)$/i.exec(trig))) Object.assign(wv, { who: m[1], verb: "is", target: m[2] });
   else if ((m = /^at ([\d.]+)\s*s?$/i.exec(trig))) Object.assign(wv, { verb: "at time", with: m[1] + "s" });
   else if ((m = /^every ([\d.]+)\s*s?(?: while (\w+))?$/i.exec(trig))) Object.assign(wv, { verb: "every", with: m[1] + "s", target: m[2] || "" });

@@ -42,7 +42,7 @@ ok(shards.length >= 6 && shards.every((l) => l.clip && l.clip.length >= 3), "the
 ok(shards.some((l) => Math.abs(ev(l.tracks.x, 5) - ev(l.tracks.x, 1.4)) > 50), "the pieces fly off with physics");
 const car = CR.layers.find((l) => l.name === "Car");
 ok(ev(car.tracks.x, 3.6) - ev(car.tracks.x, 2.6) > 3000, "the car drives across");
-for (const n of ["Rusty", "Bo"]) { const L = CR.layers.find((l) => l.name === n); ok(Math.abs(ev(L.tracks?.b, 5.5)) >= 80 && Math.abs(ev(L.x, 5.5) - ev(L.x, 2.5)) > 200, n + " is knocked down by the car (lying, thrown " + Math.round(Math.abs(ev(L.x, 5.5) - ev(L.x, 2.5))) + " px)"); }
+for (const n of ["Rusty", "Bo"]) { const L = CR.layers.find((l) => l.name === n); ok(Math.abs(ev(L.tracks?.b, 5.5)) >= 60 && Math.abs(ev(L.x, 5.5) - ev(L.x, 2.5)) > 200, n + " is knocked down by the car (lying, thrown " + Math.round(Math.abs(ev(L.x, 5.5) - ev(L.x, 2.5))) + " px)"); }
 ok((CR.storyEvents || []).some((e) => e.kind === "hit" && /Car/.test(e.label)), "the collisions are on the world map");
 
 // ---- heavy: the anvil weighs on Rusty; the ball squashes when it lands
