@@ -339,11 +339,12 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
   if (doc.music) await loadSound("__music", file(doc.music.file));
   if (assets.audio) { useStore.getState().setTime(0); useStore.getState().addAudio(assets.audio.src, assets.audio.name, assets.audio.dur, assets.audio.peaks); }
   // 3D models' collision boxes (sets: every mesh; props: the whole model), worked out before the scene is built
+  let MMmod: typeof import("../engine/models") | null = null;
   const envColl: EnvColl[] = [], modelBoxes: Record<string, { all: { min: [number, number, number]; max: [number, number, number] }; size: number }> = {};
   const setFiles = (doc.objects || []).filter((o) => o.kind === "set" && o.file && /\.(glb|gltf)$/i.test(o.file));
   if (doc.version === 2 && (setFiles.length || Object.keys(modelSrc).length)) {
     try {
-      const MM = await import("../engine/models");
+      const MM = await import("../engine/models"); MMmod = MM;
       for (const o of setFiles) {
         const f = file(o.file!); if (!f) continue;
         await MM.loadModel(f.src);
@@ -999,7 +1000,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     const rulesMove = doc.version === 2 && /:\s*(?:\w+\s*:\s*)?(?:push|kick|knock|falls?\b|breaks?|shatters?|explodes?|ragdoll|physics|launch|stumbles?)/i.test(ruleTexts);
     if (doc.version === 2 && (releases.length || objOps.length || rulesMove || (doc.objects || []).some((o) => /dynamic|rigid/i.test(o.opts.physics || "")))) {
       const nFacts = facts.length, nNotes = notes.length, before = rulesMove ? JSON.stringify(p.layers) : "";
-      const sim = (ops: ObjOp[]) => runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing, fx: (n) => fxFor(n) });
+      const sim = (ops: ObjOp[]) => runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing, fx: (n) => fxFor(n), pieces: (src, n, seed) => MMmod?.fracture(src, n, seed) || null });
       let ph = sim(objOps);
       // rules that move things: a dry pass of the rules over what happened collects their physics, then the
       // physics runs again from the start with it (twice at most, for a chain: a push that knocks something over)
@@ -1010,6 +1011,10 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         if (!fresh.length) break;
         objOps.push(...fresh);
         p.layers = JSON.parse(before); facts.length = nFacts; notes.length = nNotes;
+        // what points at layers points at the restored ones
+        const re = <T extends { id: string }>(x: T) => (p.layers.find((l) => l.id === x.id) as unknown as T) || x;
+        for (const r of releases) r.O = re(r.O);
+        for (const r of repicks) { r.O = re(r.O); r.L = re(r.L); }
         notes.push(`rules move things: ${fresh.map((q) => `${q.who} ${q.what} at ${q.t.toFixed(2)} s`).join(", ")}`);
         ph = sim(objOps);
       }

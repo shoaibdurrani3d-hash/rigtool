@@ -710,7 +710,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const paint = (ctx: CanvasRenderingContext2D, far?: number) => {
         if (!MM) { void modelsMod(); return; }
         ctx.save(); ctx.globalAlpha = op;
-        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: Wp.rot }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, clearPx, far, targets);
+        MM.drawModel(ctx, M.src, at, M.size * sc, { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: Wp.rot }, cam, W, H, canLight() ? lightRigAt(project, t) : null, M.anchor, !!M.env, clearPx, far, targets, M.piece);
         ctx.restore();
       };
       // a set: drawn behind everything, and again in front of each character / object for the parts nearer the camera

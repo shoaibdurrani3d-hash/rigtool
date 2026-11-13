@@ -83,7 +83,7 @@ const toThree = (p: V3) => new THREE.Vector3(p[0], -p[1], -p[2]);       // world
 const col = (c: string) => new THREE.Color(c || "#ffffff");
 
 // draw one model at a world position (its base), turned (degrees about the vertical, then tilt), sized to `size` world px
-export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0, far?: number, targets: V3[] = []): boolean {
+export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, cam: Projector, W: number, H: number, rig: LightRig | null, anchor?: { x: number; z: number; y?: number }, shadows = false, clear = 0, far?: number, targets: V3[] = [], piece?: { n: number; seed: number; i: number }): boolean {
   const m = cache.get(src);
   if (!m) { void loadModel(src); return false; }
   if (m === "loading" || m === "failed") return false;
@@ -113,11 +113,14 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   sun.position.copy(toThree(at)).add(dir.clone().multiplyScalar(size)); sun.target.position.copy(toThree(at)); scene.add(sun, sun.target);
   if (shadows) { sun.castShadow = true; const r = size * 0.75; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: size * 3 }); sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = size * 0.0006; sun.shadow.camera.updateProjectionMatrix(); }
   for (const p of rig?.points || []) { const L = new THREE.PointLight(col(p.color), 2.5 * p.strength, p.radius * 3, 1); L.position.copy(toThree(p.pos)); scene.add(L); }
-  const g = m.obj;
+  // a piece of a broken model: its own middle sits at `at` (it turns about it)
+  const pg = piece ? (fracture(src, piece.n, piece.seed), pieceGroup(src, piece.n, piece.seed, piece.i)) : null;
+  if (piece && !pg) return false;
+  const g = pg || m.obj;
   g.position.copy(toThree(at));
   g.scale.setScalar(k);
   // the anchor (a point in the model's own units) sits at `at`; otherwise the middle of its base
-  if (anchor) { const gy = anchor.y ?? groundAt(src, anchor.x, anchor.z) ?? 0; m.inner.position.set(-anchor.x, -gy, -anchor.z); } else m.inner.position.copy(m.base).negate();
+  if (!pg) { if (anchor) { const gy = anchor.y ?? groundAt(src, anchor.x, anchor.z) ?? 0; m.inner.position.set(-anchor.x, -gy, -anchor.z); } else m.inner.position.copy(m.base).negate(); }
   g.rotation.set((rot.pitch * Math.PI) / 180, (rot.yaw * Math.PI) / 180, (rot.roll * Math.PI) / 180, "YXZ");
   scene.add(g);
   // a set: anything between the camera and the subject (a tree right in front of the lens) steps out of the way,
@@ -196,3 +199,60 @@ export function meshBoxes(src: string, skipGround = true): { boxes: { min: [numb
   return { boxes: list.filter((_, i) => !(skipGround && i === wide)).map((q) => ({ min: v(q.b.min), max: v(q.b.max) })), all: { min: v(all.min), max: v(all.max) } };
 }
 export const modelUnits = (src: string) => { const m = cache.get(src); return m && m !== "loading" && m !== "failed" ? { size: m.size, base: [m.base.x, m.base.y, m.base.z] as [number, number, number] } : null; };
+
+// ---------------------------------------------------------------- fracture (10E)
+// a model cut into pieces: every triangle goes to the nearest of n points scattered through it (cells of a 3D
+// Voronoi), so the pieces are the model's own surface; each piece turns about its own middle. The insides are open
+// (seen from inside, faces draw both sides).
+const pieceCache = new Map<string, { groups: THREE.Group[]; centers: [number, number, number][]; sizes: number[] }>();
+export function fracture(src: string, n: number, seed: number): { centers: [number, number, number][]; sizes: number[] } | null {
+  const k = src + "#" + n + "#" + seed;
+  const had = pieceCache.get(k); if (had) return { centers: had.centers, sizes: had.sizes };
+  const m = cache.get(src);
+  if (!m || m === "loading" || m === "failed") return null;
+  let sd = seed * 9301 + 49297;
+  const rnd = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+  const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.inner.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(m.inner), sz = box.getSize(new THREE.Vector3());
+  const seeds = Array.from({ length: n }, () => new THREE.Vector3(box.min.x + sz.x * (0.1 + 0.8 * rnd()), box.min.y + sz.y * (0.1 + 0.8 * rnd()), box.min.z + sz.z * (0.1 + 0.8 * rnd())));
+  const tris: { pos: number[]; nor: number[]; mat: THREE.Material }[][] = seeds.map(() => []);
+  m.inner.traverse((q) => {
+    const M = q as THREE.Mesh; if (!M.isMesh) return;
+    const geo = M.geometry.index ? M.geometry.toNonIndexed() : M.geometry, pa = geo.getAttribute("position"), na = geo.getAttribute("normal");
+    const mat = Array.isArray(M.material) ? M.material[0] : M.material;
+    const nm = new THREE.Matrix3().getNormalMatrix(M.matrixWorld), v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let i = 0; i + 2 < pa.count; i += 3) {
+      const P: number[] = [], Nn: number[] = []; c.set(0, 0, 0);
+      for (let j = 0; j < 3; j++) {
+        v.fromBufferAttribute(pa, i + j).applyMatrix4(M.matrixWorld); P.push(v.x, v.y, v.z); c.add(v);
+        if (na) { v.fromBufferAttribute(na, i + j).applyMatrix3(nm).normalize(); Nn.push(v.x, v.y, v.z); }
+      }
+      c.multiplyScalar(1 / 3);
+      let best = 0, bd = Infinity; seeds.forEach((s, si) => { const d = s.distanceToSquared(c); if (d < bd) { bd = d; best = si; } });
+      let bucket = tris[best].find((q2) => q2.mat === mat); if (!bucket) { bucket = { pos: [], nor: [], mat }; tris[best].push(bucket); }
+      bucket.pos.push(...P); bucket.nor.push(...Nn);
+    }
+  });
+  m.inner.position.copy(sav); m.inner.updateMatrixWorld(true);
+  const groups: THREE.Group[] = [], centers: [number, number, number][] = [], sizes: number[] = [];
+  for (const parts of tris) {
+    if (!parts.length) continue;
+    const g = new THREE.Group(), inner = new THREE.Group(), bb = new THREE.Box3();
+    for (const b of parts) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(b.pos, 3));
+      if (b.nor.length === b.pos.length) geo.setAttribute("normal", new THREE.Float32BufferAttribute(b.nor, 3)); else geo.computeVertexNormals();
+      const mat = b.mat.clone(); mat.side = THREE.DoubleSide;
+      const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; inner.add(mesh);
+      geo.computeBoundingBox(); bb.union(geo.boundingBox!);
+    }
+    const cc = bb.getCenter(new THREE.Vector3()), s3 = bb.getSize(new THREE.Vector3());
+    inner.position.copy(cc).negate(); g.add(inner);
+    groups.push(g);
+    // the piece's middle relative to the model's base point (what the renderer stands at the object's x / y / z)
+    centers.push([cc.x - m.base.x, cc.y - m.base.y, cc.z - m.base.z]); sizes.push(Math.max(s3.x, s3.y, s3.z));
+  }
+  pieceCache.set(k, { groups, centers, sizes });
+  return { centers, sizes };
+}
+export const pieceGroup = (src: string, n: number, seed: number, i: number) => pieceCache.get(src + "#" + n + "#" + seed)?.groups[i] || null;

@@ -1,0 +1,34 @@
+STORY: 2
+TITLE: Barrel
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.1 elastic 0.7
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi)
+  Bo = assets/rusty_rig.svg (kit kiwi)
+  Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1
+  Barrel = prop (assets/barrel.glb) | size: 1.0m | breakable: 3 | pieces: 12
+  Ball = prop (assets/ball.svg) | size: 0.3m | mass: 3kg
+  Scarf = scarf | on: Rusty neck | length: 0.7m | width: 0.13m | color: #d8403a
+
+SHOT 1: wide clearing
+DURATION: 5s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+  lens: 30mm
+LIGHTING:
+  preset: afternoon
+PROPS:
+  Barrel: position: (0.2, 0, 0)
+CHARACTERS:
+  Rusty:
+    start: { position: (-1.6, 0, 0), facing: camera, pose: standing, expression: angry 50 }
+    behavior:
+      - 0.0s: hold Ball (right hand)
+      - 1.2s: throw Ball at Barrel
+  Bo:
+    start: { position: (1.8, 0, 0), facing: camera, pose: standing, expression: calm }
+RULES:
+  - when Barrel breaks: Bo: stumbles

@@ -21,6 +21,7 @@ export interface PhysCtx {
   modelBox: (src: string) => { all: { min: V3; max: V3 }; size: number } | null;
   facts: Fact[]; notes: string[]; missing: string[];
   fx: (name: string) => import("../engine/particles").ParticleDef | null;
+  pieces?: (src: string, n: number, seed: number) => { centers: V3[]; sizes: number[] } | null;   // a 3D model cut into pieces (10E)
 }
 export interface PhysOut { contacts: (Contact & { aName: string; bName: string })[]; bodies: number }
 
@@ -223,19 +224,37 @@ export function runPhysics(c: PhysCtx): PhysOut {
       const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
       const sc = evalKeys(L.tracks.scale, b.t, 1), it = L.items.find((q) => q.kind === "image");
       const cells = L.model || !it ? null : voronoi(L.w, L.h, pieces, rnd);
-      for (let i = 0; i < (cells ? cells.length : pieces); i++) {
+      // a 3D model breaks along its own surface: pieces of the mesh (true fracture), each turning about its middle
+      const seedN = Math.round(L.name.length * 7 + pieces);
+      const frac = L.model && c.pieces ? c.pieces(L.model.src, pieces, seedN) : null;
+      const mb = L.model ? c.modelBox(L.model.src) : null, mk = L.model && mb ? L.model.size / mb.size : 1;
+      const yaw = L.model ? (evalKeys(L.tracks.ry, b.t, 0) * Math.PI) / 180 : 0;
+      const baseW: V3 = L.model ? [b.at[0], evalKeys(L.tracks.y, b.t, gy), b.at[2]] : b.at;
+      const count = cells ? cells.length : frac ? frac.centers.length : pieces;
+      for (let i = 0; i < count; i++) {
         let cx = 0, cy = 0, size: number, clip: [number, number][] | undefined;
         if (cells) { const cl = cells[i]; [cx, cy] = centroid(cl); clip = cl.map(([x, y]) => [x - cx + L.w / 2, y - cy + L.h / 2] as [number, number]); size = Math.sqrt(area(cl)) * sc; }
+        else if (frac) size = frac.sizes[i] * mk;
         else size = (L.model ? L.model.size : Math.max(L.w, L.h) * sc) * 0.35;
-        const off: V3 = cells ? [(cx - L.w / 2) * sc, (cy - L.h / 2) * sc, 0] : [(rnd() - 0.5) * size, (rnd() - 0.5) * size, (rnd() - 0.5) * size];
-        const pos = add3(b.at, off), n = Math.hypot(off[0], off[1], off[2]) || 1, burst = (1.5 + rnd() * 2.5) * U;
+        let off: V3, pos: V3;
+        if (frac) {
+          // the piece's middle in the world: the model's base point + its offset (turned with the model)
+          const [px, py, pz] = frac.centers[i], x3 = px * mk, z3 = pz * mk, rx = x3 * Math.cos(yaw) + z3 * Math.sin(yaw), rz = -x3 * Math.sin(yaw) + z3 * Math.cos(yaw);
+          off = [rx, -py * mk, -rz]; pos = add3(baseW, off);
+          off = [pos[0] - b.at[0], pos[1] - b.at[1], pos[2] - b.at[2]];
+        } else {
+          off = cells ? [(cx - L.w / 2) * sc, (cy - L.h / 2) * sc, 0] : [(rnd() - 0.5) * size, (rnd() - 0.5) * size, (rnd() - 0.5) * size];
+          pos = add3(b.at, off);
+        }
+        const n = Math.hypot(off[0], off[1], off[2]) || 1, burst = (1.5 + rnd() * 2.5) * U;
         const vel: V3 = [b.vel[0] * 0.5 + (off[0] / n) * burst, b.vel[1] * 0.5 - (1.5 + rnd() * 2) * U, b.vel[2] * 0.5 + (off[2] / n) * burst + (rnd() - 0.5) * U];
         const id = `${L.id}_shard${i}`;
-        const S: PropLayer = { ...L, id, name: `${L.name} piece ${i + 1}`, parents: undefined, attach: undefined, tracks: { x: [{ t: 0, v: pos[0] }], y: [{ t: 0, v: pos[1] }], z: [{ t: 0, v: pos[2] }], rot: [{ t: 0, v: 0 }], scale: L.model ? [{ t: 0, v: 0.35 }] : (L.tracks.scale || [{ t: 0, v: 1 }]), opacity: [{ t: 0, v: 0, ease: "hold" }, { t: b.t, v: 1, ease: "hold" }] },
+        const S: PropLayer = { ...L, id, name: `${L.name} piece ${i + 1}`, parents: undefined, attach: undefined, tracks: { x: [{ t: 0, v: pos[0] }], y: [{ t: 0, v: pos[1] }], z: [{ t: 0, v: pos[2] }], rot: [{ t: 0, v: 0 }], ...(L.model ? { ry: [{ t: 0, v: Math.round((yaw * 180) / Math.PI) }] } : {}), scale: L.model ? [{ t: 0, v: frac ? 1 : 0.35 }] : (L.tracks.scale || [{ t: 0, v: 1 }]), opacity: [{ t: 0, v: 0, ease: "hold" }, { t: b.t, v: 1, ease: "hold" }] },
+          ...(L.model && frac ? { model: { ...L.model, piece: { n: pieces, seed: seedN, i } } } : {}),
           items: it && cells ? [{ ...it, m: [1, 0, 0, 1, -(cx - L.w / 2), -(cy - L.h / 2)] as [number, number, number, number, number, number] }] : L.items, ...(clip ? { clip } : {}), trackAnim: undefined };
         p.layers.push(S);
         const Bd: Body = { id, name: S.name, kind: "dynamic", shape: { type: "sphere", r: Math.max(6, size * 0.4) }, mass: 1, bounce: 0.3, friction: 0.6, drag: 0.1, pos, vel, t0: b.t, spin: (rnd() - 0.5) * 1400, group: "shards" + L.id };
-        shards.push(Bd); made.push({ L: S, B: Bd, yOff: L.model ? size * 0.4 : 0 });
+        shards.push(Bd); made.push({ L: S, B: Bd, yOff: L.model && !frac ? size * 0.4 : 0 });
       }
       // dust and debris where it broke
       for (const [nm2, k] of [["Debris", 1], ["Dust puff", 1.6]] as const) {
