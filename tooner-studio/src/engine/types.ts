@@ -55,6 +55,7 @@ export interface CharacterLayer {
   charType: string;
   look: CharacterLook;
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];   // world placement (yaw 0 = facing right)
+  gy?: Key<number>[];            // where the feet are (world y) when it is not the ground line: standing on a 3D set's terrain (11A)
   show?: Key<number>[];          // in the scene (1) or not (0) over time: a story's shots bring characters in and out
   anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;       // stopwatch on = keyframed, off = one static value
   tracks?: Record<string, Key<number>[]>;        // per-part animation (offsets on clips, or the pose in keyframe mode)
@@ -129,6 +130,7 @@ export interface RigLayer {
   spacing?: { arms: number; legs: number };   // extra shoulder / hip spacing (art units)
   handPose?: [number, number];         // flat: limbs move in the picture plane; 3d: the body turns with yaw
   x: Key<number>[]; z: Key<number>[]; yaw: Key<number>[];
+  gy?: Key<number>[];            // where the feet are (world y) when not the ground line (11A)
   show?: Key<number>[];          // in the scene (1) or not (0) over time
   anim?: Partial<Record<"x" | "z" | "yaw", boolean>>;
   tracks?: Record<string, Key<number>[]>;        // per-part animation (offsets on clips, or the pose in keyframe mode)

@@ -75,7 +75,7 @@ const px = await page.evaluate(async (src) => {
   const im = new Image(); im.src = src; await im.decode();
   const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0);
   const count = (x0, y0, w, h, f) => { const d = x.getImageData(x0, y0, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (f(d[i], d[i + 1], d[i + 2])) n++; return n; };
-  return { blue: count(1120, 610, 160, 160, (r, g, b) => b > r + 45 && b > g + 15 && b < 210), helmet: count(1120, 380, 160, 140, (r, g, b) => r > 150 && g < 110 && b < 90) };
+  return { blue: count(1120, 610, 160, 160, (r, g, b) => b > r + 45 && b > g + 15 && b < 210), helmet: count(1120, 320, 160, 120, (r, g, b) => r > 150 && g < 110 && b < 90) };
 }, "data:image/png;base64," + fs.readFileSync(path.join(out, "occlusion.png")).toString("base64"));
 ok(px.blue < 300 && px.helmet > 200, "per pixel: Bo's body is behind the rock, his helmet above it (" + JSON.stringify(px) + ")");
 // ---- gizmo: size and Local / World (keys), Shift slows dragging

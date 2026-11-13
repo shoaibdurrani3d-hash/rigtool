@@ -15,6 +15,7 @@ import type { StoryDoc } from "./script";
 
 export interface Release { O: PropLayer; name: string; t: number; from: V3; vel: V3; thrower?: string; until?: number; held?: "center" | "base"; spin?: number }   // until: picked up again then
 export interface ObjOp { who: string; what: string; t: number; t1?: number; from?: V3; by?: string }   // from: where it came from (rules: the contact point); by: what caused it
+import type { Ground } from "./terrain";
 export interface EnvColl { name: string; boxes: { min: V3; max: V3 }[]; ground: number; units: number }   // a set's mesh boxes in its own units
 export interface PhysCtx {
   p: Project; doc: StoryDoc; U: number; gy: number; duration: number;
@@ -23,6 +24,7 @@ export interface PhysCtx {
   facts: Fact[]; notes: string[]; missing: string[];
   fx: (name: string) => import("../engine/particles").ParticleDef | null;
   pieces?: (src: string, n: number, seed: number) => { centers: V3[]; sizes: number[] } | null;   // a 3D model cut into pieces (10E)
+  ground?: Ground;                  // the real terrain of a 3D set (11A): standing, landing, bouncing on it
 }
 export interface PhysOut { contacts: (Contact & { aName: string; bName: string })[]; bodies: number }
 
@@ -41,8 +43,8 @@ export function runPhysics(c: PhysCtx): PhysOut {
     if (L.kind !== "character" && L.kind !== "rig") continue;
     const A = L as Animated;
     // as tall as the character (to the top of the head)
-    const top = jointWorld(A, p, 0, ["headTop", "headC", "head", "neckTop"]), tall = top ? Math.max(0.8 * U, gy - top[1] + (top === null ? 0 : 0.12 * U)) : 1.65 * U;
-    bodies.push({ id: L.id, name: L.name, kind: "kinematic", group: L.id, shape: { type: "capsule", r: 0.24 * U, h: tall }, mass: 70, bounce: 0.2, friction: 0.6, pos: [0, 0, 0], vel: [0, 0, 0], path: (t) => { const q = placementOf(A, p, t); return [q.x, gy, q.z]; } });
+    const top = jointWorld(A, p, 0, ["headTop", "headC", "head", "neckTop"]), tall = top ? Math.max(0.8 * U, placementOf(A, p, 0).y - top[1] + 0.12 * U) : 1.65 * U;
+    bodies.push({ id: L.id, name: L.name, kind: "kinematic", group: L.id, shape: { type: "capsule", r: 0.24 * U, h: tall }, mass: 70, bounce: 0.2, friction: 0.6, pos: [0, 0, 0], vel: [0, 0, 0], path: (t) => { const q = placementOf(A, p, t); return [q.x, q.y, q.z]; } });
     names[L.id] = L.name;
   }
   // 3D sets: every mesh (trees, rocks, a house) is a solid box
@@ -149,11 +151,12 @@ export function runPhysics(c: PhysCtx): PhysOut {
   }
   // what a falling body can land on: the tops of solid things under a point (not trees taller than a person)
   const solids = bodies.filter((b) => b.kind === "static" && b.shape.type === "box");
+  const G = c.ground;
   TOP_AT = (x, z) => {
-    let y = gy;
+    let y = G ? G.height(x, z) : gy;
     for (const b of solids) {
       const h = (b.shape as { h: V3 }).h, top = b.pos[1] - h[1];
-      if (top < gy - 1.2 * U) continue;
+      if (top < (G ? G.height(b.pos[0], b.pos[2]) : gy) - 1.2 * U) continue;
       if (Math.abs(x - b.pos[0]) <= h[0] && Math.abs(z - b.pos[2]) <= h[2]) y = Math.min(y, top);
     }
     return y;
@@ -176,7 +179,7 @@ export function runPhysics(c: PhysCtx): PhysOut {
     }
   }
   if (!bodies.some((b) => b.kind === "dynamic") && !meets.length && !charOps.length && !breakOps.length) return { contacts: [], bodies: bodies.length };
-  const res = bodies.some((b) => b.kind === "dynamic") ? simulate({ gravity: 9.8 * U, groundY: gy, units: U, bodies, t0: 0, t1: c.duration }) : { tracks: {}, contacts: [] as Contact[] };
+  const res = bodies.some((b) => b.kind === "dynamic") ? simulate({ gravity: 9.8 * U, groundY: gy, units: U, bodies, t0: 0, t1: c.duration, ...(G?.real ? { groundAt: G.height, groundN: G.normal } : {}) }) : { tracks: {}, contacts: [] as Contact[] };
   res.contacts.push(...meets);
   res.contacts.sort((a, b) => a.t - b.t);
   // bake: the motion of every dynamic body into its object's keys
@@ -279,7 +282,7 @@ export function runPhysics(c: PhysCtx): PhysOut {
     }
     // the pieces fly in the same world (statics, the ground, the characters), from the moment it broke
     const world2 = bodies.filter((q) => q.kind !== "dynamic" && !breaks.some((b) => b.L.id === q.id));
-    const r2 = simulate({ gravity: 9.8 * U, groundY: gy, units: U, bodies: [...world2, ...shards], t0: Math.min(...breaks.map((b) => b.t)), t1: c.duration });
+    const r2 = simulate({ gravity: 9.8 * U, groundY: gy, units: U, bodies: [...world2, ...shards], t0: Math.min(...breaks.map((b) => b.t)), t1: c.duration, ...(G?.real ? { groundAt: G.height, groundN: G.normal } : {}) });
     for (const m of made) {
       const tr = simplify(r2.tracks[m.B.id] || []);
       for (const q of tr) { m.L.tracks.x.push({ t: q.t, v: q.pos[0], ease: "linear" }); m.L.tracks.y.push({ t: q.t, v: q.pos[1] + m.yOff, ease: "linear" }); m.L.tracks.z!.push({ t: q.t, v: q.pos[2], ease: "linear" }); m.L.tracks.rot.push({ t: q.t, v: q.rot, ease: "linear" }); }
@@ -383,7 +386,11 @@ export function react(p: Project, L: Animated, t: number, nrm: V3, J: number, U:
   // thrown: flies along the hit, goes limp limb by limb (ragdoll), lands, slides and stays down
   if (style === "ragdoll" || J * ho.strength >= ho.ragdoll) {
     const vr = Math.min(6, 1.2 + J / 350) * U;
-    if (ragdoll(p, L, { t, dir: nrm, speed: vr, up: (1.2 + 0.25 * vr / U) * U, U, gy, dur: 2.8, groundAt: TOP_AT })) {
+    // (on a terrain: the body falls from where its feet were; the ground under each part is measured from there)
+    const fy = placementOf(L, p, t).y;
+    if (ragdoll(p, L, { t, dir: nrm, speed: vr, up: (1.2 + 0.25 * vr / U) * U, U, gy: fy, dur: 2.8, groundAt: TOP_AT })) {
+      if (L.gy?.length) L.gy = [...L.gy.filter((k) => k.t < t - 1e-3), { t, v: fy, ease: "hold" }];
+
       faceHit(p, L, t, "shocked", 0.9, 0.7); faceHit(p, L, t + 0.6, "pain", 0.9, 2.5);
       return;
     }

@@ -43,7 +43,7 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
   const THICK: Partial<Record<N, number>> = { hip: torso, chest: torso, neckTop: torso * 0.8, headC: headR, elbowR: limb, elbowL: limb, handR: limb, handL: limb, kneeR: limb * 1.2, kneeL: limb * 1.2, ankleR: limb, ankleL: limb };
   // the ground under a point of the body (pose x): what lies there (world) turned into pose units (0 = the floor)
   const ox0 = c0.origin[0], oz0 = c0.origin[2];
-  const groundUnder = (px: number) => { if (!o.groundAt) return ground; const wx = ox0 + ax[0] * px * sc, wz = oz0 + ax[1] * px * sc; return Math.min(ground, (o.groundAt(wx, wz) - o.gy) / sc); };
+  const groundUnder = (px: number) => { if (!o.groundAt) return ground; const wx = ox0 + ax[0] * px * sc, wz = oz0 + ax[1] * px * sc; return (o.groundAt(wx, wz) - o.gy) / sc; };      // (a slope down from where it stood: lower; a rock: higher)
   const dur = o.dur ?? 2.6, n = Math.round(dur / dt), every = Math.round(240 / fps);
   const frames: { t: number; P: Record<N, P2> }[] = [];
   let slide = 1;

@@ -9,7 +9,7 @@ import type { Animated, Project, PropLayer } from "../engine/types";
 import { jointWorld, placementOf } from "../engine/render";
 
 type V3 = [number, number, number];
-export interface ClothSpec { host: Animated; joint: string; length: number; width: number; segments: number; stiffness: number; wind: number; drag: number; color: string; outline: string; side: "front" | "back" | "auto"; taper: number; kind: "strip" | "cape" }
+export interface ClothSpec { host: Animated; joint: string; length: number; width: number; segments: number; stiffness: number; wind: number; drag: number; color: string; outline: string; side: "front" | "back" | "auto"; taper: number; kind: "strip" | "cape"; groundAt?: (x: number, z: number) => number }
 
 const JOINTS: Record<string, string[]> = {
   neck: ["neckTop", "neck", "chest"], back: ["chest", "neckTop"], chest: ["chest"], shoulders: ["chest", "neckTop"], head: ["headC", "head", "neckTop"],
@@ -66,7 +66,8 @@ export function simulateCloth(p: Project, c: ClothSpec, t0: number, t1: number, 
           if (dl < B.r) { const nd: V3 = dl > 1e-3 ? [d[0] / dl, d[1] / dl, d[2] / dl] : [0, 0, c.side === "back" ? 1 : -1]; P[k] = [cp[0] + nd[0] * B.r, cp[1] + nd[1] * B.r, cp[2] + nd[2] * B.r]; }
         }
         // the ground: it lies on it and drags
-        if (P[k][1] > p.groundY - 2) { P[k][1] = p.groundY - 2; Q[k][0] = P[k][0] - (P[k][0] - Q[k][0]) * 0.5; Q[k][2] = P[k][2] - (P[k][2] - Q[k][2]) * 0.5; }
+        const gk = (c.groundAt ? c.groundAt(P[k][0], P[k][2]) : p.groundY) - 2;
+        if (P[k][1] > gk) { P[k][1] = gk; Q[k][0] = P[k][0] - (P[k][0] - Q[k][0]) * 0.5; Q[k][2] = P[k][2] - (P[k][2] - Q[k][2]) * 0.5; }
       }
     }
     if (i >= 0 && i % every === 0) frames.push(P.flatMap((q) => [Math.round(q[0]), Math.round(q[1]), Math.round(q[2])]));

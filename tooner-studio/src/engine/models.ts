@@ -173,7 +173,9 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
       return (w2 * h2) / 4 > 0.12;
     };
     m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { B.setFromObject(q); const s = B.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = q; } } });
-    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && (blocks(B) || fills(B)))) { q.visible = false; hidden.push(q); } });
+    // (the ground and hills, the big surfaces, always stay: only things standing on them step aside)
+    const big = ws * 0.02;
+    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible) return; B.setFromObject(q); { const s2 = B.getSize(new THREE.Vector3()); if (s2.x * s2.z >= big && s2.y < Math.max(s2.x, s2.z) * 0.6) return; } if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && (blocks(B) || fills(B)))) { q.visible = false; hidden.push(q); } });
   }
   renderer.setClearColor(0x000000, 0);
   renderer.render(scene, C);
@@ -360,4 +362,48 @@ export function surfaceAt(src: string, at: V3, size: number, rot: { yaw: number;
   const nl = best.face ? best.face.normal.clone().transformDirection(best.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
   if (nl.y < 0) nl.negate();
   return { y: -best.point.y, n: [nl.x, -nl.y, -nl.z] };
+}
+
+// ---- the terrain of a set (11A): its real surface, for standing, falling, cloth and physics ----
+// world height (y down) of the set's surface under a world point, sampled on a grid (only where asked) and
+// smoothed between the grid points; null where the set has no surface (outside it)
+export interface Terrain { height: (x: number, z: number) => number | null; normal: (x: number, z: number) => V3; cell: number; bigShare: number }
+export function terrainOf(src: string, at: V3, size: number, rot: { yaw: number; pitch: number; roll: number }, anchor: { x: number; z: number; y?: number } | undefined, cell: number): Terrain | null {
+  const m = cache.get(src);
+  if (!m || m === "loading" || m === "failed") return null;
+  const grid = new Map<string, number | null>();
+  const node = (i: number, k: number): number | null => {
+    const key = i + "," + k, had = grid.get(key);
+    if (had !== undefined) return had;
+    const s = surfaceAt(src, at, size, rot, anchor, i * cell, k * cell);
+    grid.set(key, s ? s.y : null);
+    return s ? s.y : null;
+  };
+  const height = (x: number, z: number): number | null => {
+    const fi = x / cell, fk = z / cell, i = Math.floor(fi), k = Math.floor(fk), u = fi - i, v = fk - k;
+    const a = node(i, k), b = node(i + 1, k), c = node(i, k + 1), d = node(i + 1, k + 1);
+    const q = [a, b, c, d].filter((y): y is number => y !== null);
+    if (!q.length) return null;
+    const f = (y: number | null) => (y === null ? q.reduce((s, w) => s + w, 0) / q.length : y);
+    return (f(a) * (1 - u) + f(b) * u) * (1 - v) + (f(c) * (1 - u) + f(d) * u) * v;
+  };
+  const normal = (x: number, z: number): V3 => {
+    const e = cell * 0.5, h0 = height(x, z) ?? 0, hx = (height(x + e, z) ?? h0) - (height(x - e, z) ?? h0), hz = (height(x, z + e) ?? h0) - (height(x, z - e) ?? h0);
+    // y down: the surface rises (y smaller) uphill; the normal points up (−y) and away from the rise
+    const n: V3 = [hx / (2 * e), -1, hz / (2 * e)], l = Math.hypot(n[0], n[1], n[2]) || 1;
+    return [n[0] / l, n[1] / l, n[2] / l];
+  };
+  return { height, normal, cell, bigShare: 0.02 };
+}
+// which meshes the terrain covers (big surfaces: the ground, hills): their boxes are not colliders (the surface is)
+export function terrainMeshes(src: string, skipShare = 0.02): Set<number> {
+  const m = cache.get(src), out = new Set<number>();
+  if (!m || m === "loading" || m === "failed") return out;
+  const sav = m.inner.position.clone(); m.inner.position.set(0, 0, 0); m.inner.updateMatrixWorld(true);
+  const list: number[] = [];
+  m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { const s = new THREE.Box3().setFromObject(q).getSize(new THREE.Vector3()); list.push(s.x * s.z); } });
+  m.inner.position.copy(sav); m.inner.updateMatrixWorld(true);
+  const most = Math.max(0, ...list);
+  list.forEach((a, i) => { if (a >= most * skipShare) out.add(i); });
+  return out;
 }

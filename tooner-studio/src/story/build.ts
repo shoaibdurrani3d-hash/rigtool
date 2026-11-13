@@ -1,6 +1,7 @@
 // Script + word timing -> a scene (Phase 9): the cast with faces, background, audio, idle and action
 // clips, expressions, lip sync from the word times, captions and shots (camera framing, moves,
 // transitions). Runs in the app (Story dialog) and in Tooner Render (command line).
+import { groundOf, standOnGround } from "./terrain";
 import { SR } from "../core/sr";
 import { makeClip, newProject } from "../engine/project";
 import { applyShots, newShot } from "../engine/shots";
@@ -15,7 +16,7 @@ import { attachFor, carryWeight, catchGesture, catchPoint, fall, fly, handAt, pa
 import { parseRule, runRules, type Fact, type Rule, type RuleCtx } from "./rules";
 import { colorWord } from "./script2";
 import { expressionMix, strongest } from "./script2";
-import { fovFromLens } from "../engine/camera";
+import { cameraStateAt, fovFromLens, makeProjector } from "../engine/camera";
 import type { ParticleDef } from "../engine/particles";
 import { DEFAULT_WOBBLE, type WobbleStyle } from "../engine/wobble";
 import { newCaptionStyle, type CaptionCue } from "../engine/captions";
@@ -352,7 +353,9 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         if (!mb || !mu || /off|no|none/i.test(o.opts.collider || "")) continue;
         const sp = (o.opts.spot || o.opts.center || "").split(/[\s,]+/).filter(Boolean).map(Number);
         const ax = sp.length >= 2 ? sp[0] : 0, az = sp.length >= 2 ? sp[sp.length - 1] : 0;
-        envColl.push({ name: o.name, boxes: mb.boxes, ground: sp.length >= 3 ? sp[1] : MM.groundAt(f.src, ax, az) ?? 0, units: mu.size });
+        // (the terrain itself, the ground and hills, is a surface (11A), not boxes: only rocks, trees, houses are)
+        const tm = MM.terrainMeshes(f.src), allB = MM.meshBoxes(f.src, false)!;
+        envColl.push({ name: o.name, boxes: allB.boxes.filter((_, i) => !tm.has(i)), ground: sp.length >= 3 ? sp[1] : MM.groundAt(f.src, ax, az) ?? 0, units: mu.size });
       }
       for (const src of Object.values(modelSrc)) { await MM.loadModel(src); const mb = MM.meshBoxes(src, false), mu = MM.modelUnits(src); if (mb && mu) modelBoxes[src] = { all: mb.all, size: mu.size }; }
     } catch (e) { notes.push("3D colliders: " + (e as Error).message); }
@@ -363,6 +366,23 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     const b2: B2 = { doc, p, ids, spans: shotSpan, W, H, note: (q) => notes.push(q) };
     const objPos = objectPositions(b2);
     if (doc.version === 2) placeCast(b2, objPos);
+    // 3D sets (CAST: Park = set (park.glb) | size: 50m | spot: 0, 2 | turn: 30): the whole model stands in the world,
+    // its spot (a point in the model's own units, on its ground) under the middle of the stage; drawn behind everything
+    for (const o of doc.objects || []) {
+      if (o.kind !== "set" || !o.file) continue;
+      const f = file(o.file); if (!f) continue;
+      if (!/\.(glb|gltf)$/i.test(o.file)) { (report.notYet ||= []).push(`set "${o.name}": only glTF / GLB models for now`); continue; }
+      const sp = (o.opts.spot || o.opts.center || "").split(/[\s,]+/).filter(Boolean).map(Number);
+      const anchor = sp.length >= 2 && sp.every(isFinite) ? { x: sp[0], z: sp[sp.length - 1], ...(sp.length >= 3 ? { y: sp[1] } : {}) } : { x: 0, z: 0 };
+      const at = (o.opts.at || "").split(/[\s,]+/).filter(Boolean).map(Number);
+      const tr = newPropTracks(W / 2 + (at[0] || 0) * (doc.units || 180), p.groundY);
+      tr.ry = [{ t: 0, v: Number(o.opts.turn || o.opts.rot || 0) || 0 }];
+      p.layers.unshift({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [], w: 100, h: 100, z: (at[1] || 0) * (doc.units || 180), tracks: tr,
+        model: { src: f.src, size: (o.size || 30) * (doc.units || 180), anchor, env: true, ...(o.opts.clear ? { clear: /off|no/i.test(o.opts.clear) ? 0 : Number(o.opts.clear) || 0.6 } : {}) } } as PropLayer);
+      p.background = (o.opts.sky && (colorWord(o.opts.sky) || o.opts.sky)) || "#a8d4ee";
+    }
+    // where the feet are on a 3D set's terrain (again after walks and hands, below): the cameras frame them there
+    if (doc.version === 2) standOnGround(p, groundOf(p, MMmod));
     // walks: from where they are to where they go, as long as the distance takes at their pace
     for (const wk of walks) {
       const L = p.layers.find((l) => l.id === ids[wk.who.toLowerCase()]) as Animated | undefined;
@@ -398,7 +418,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       const shotAt = (t: number) => Math.max(0, shotSpan.findIndex((q) => t >= q.t0 - 1e-6 && t < q.t1));
       const posOf = (n: string, t: number): { x: number; y: number; z: number } | null => {
         const L = layerOf(n);
-        if (L) { const T = charTypeOf(L), Hh = ((T?.ul || 60) + (T?.ll || 60) + (T?.spine || 60) + (T?.headR || 30) * 2) * (L.scale || 1); return { x: evalKeys(L.x, t, W / 2), y: p.groundY - Hh * 0.85, z: evalKeys(L.z, t, 0) }; }
+        if (L) { const T = charTypeOf(L), Hh = ((T?.ul || 60) + (T?.ll || 60) + (T?.spine || 60) + (T?.headR || 30) * 2) * (L.scale || 1); return { x: evalKeys(L.x, t, W / 2), y: (L.gy?.length ? evalKeys(L.gy, t, p.groundY) : p.groundY) - Hh * 0.85, z: evalKeys(L.z, t, 0) }; }
         const o = objPos[shotAt(t)]?.[n.toLowerCase()];
         return o ? { x: o.x, y: p.groundY - 60, z: o.z } : null;
       };
@@ -813,6 +833,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     report.shots = p.shots.length;
     // Story 2 (10B): layered behaviour on top of the actions: modifiers, gaze, turning, blinks
     if (doc.version === 2) applyBehaviour();
+    if (doc.version === 2) standOnGround(p, groundOf(p, MMmod));        // (after the walks: the cameras frame where the feet are)
     applyShots(p);
     if (doc.version === 2) applyLens(b2);
     // camera paths: "path: bottom-right" = the camera flies in from that side along a curve, looking at the
@@ -859,6 +880,31 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       } else if (doc.shots.some((q) => q.dof)) (p.camera.keys.fstop = p.camera.keys.fstop || []).push({ t: t0, v: 0, ease: "hold" });
     });
     if (p.camera.keys.fstop) p.camera.keys.fstop.sort((a, b) => a.t - b.t);
+    // the camera never sinks into a 3D set's terrain (11A): where it would be inside a hill, it rises and looks down
+    if (doc.version === 2) {
+      const G = groundOf(p, MMmod);
+      if (G.real && !(p.camera.paths || []).length) {
+        const U0 = doc.units || 180, clear = 0.6 * U0, dur = Math.max(0.5, p.duration);
+        const fix: Key<number>[] = [];
+        // (inside the ground, or a hill between the camera and what it looks at: it rises and looks down until it is clear)
+        const blocked = (cs: ReturnType<typeof cameraStateAt>) => {
+          const cam = makeProjector(cs, W, H), tgt = [cs.tx, cs.ty, cs.tz];
+          if (cam.pos[1] > G.height(cam.pos[0], cam.pos[2]) - clear) return true;
+          for (let k = 1; k < 12; k++) {
+            const u = k / 12, x = cam.pos[0] + (tgt[0] - cam.pos[0]) * u, y = cam.pos[1] + (tgt[1] - cam.pos[1]) * u, z = cam.pos[2] + (tgt[2] - cam.pos[2]) * u;
+            if (u < 0.85 && y > G.height(x, z) - 0.15 * U0) return true;
+          }
+          return false;
+        };
+        for (let t = 0; t <= dur + 1e-6; t += 0.2) {
+          const cs = cameraStateAt(p.camera, t);
+          let pitch = cs.pitch;
+          while (pitch < 70 && blocked({ ...cs, pitch })) pitch += 3;
+          fix.push({ t: Math.round(t * 1000) / 1000, v: Math.round(pitch * 10) / 10, ease: "linear" });
+        }
+        if (fix.some((k, i) => Math.abs(k.v - cameraStateAt(p.camera, k.t).pitch) > 0.5 && i >= 0)) { p.camera.keys.pitch = fix; notes.push("camera: kept above the set's ground"); }
+      }
+    }
     // sets: each shot shows its set (the one it names, or the first); layers at their depth, big enough for every shot
     if (doc.sets.length) {
       const fov = p.camera.base.fov || 40, dist0 = focalFor(fov, H);
@@ -956,21 +1002,6 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         tr.opacity = [{ t: 0, v: i === 0 ? 1 : 0, ease: "hold" }, { t: span(i).t0, v: 1, ease: "hold" }];
         p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [{ kind: "image", src: img.src, w: img.w, h: img.h, m: [1, 0, 0, 1, 0, 0] }], w: cw, h: chh, z: at.z, tracks: tr, billboard: true } as PropLayer);
       } });
-      // 3D sets (CAST: Park = set (park.glb) | size: 50m | spot: 0, 2 | turn: 30): the whole model stands in the world,
-      // its spot (a point in the model's own units, on its ground) under the middle of the stage; drawn behind everything
-      for (const o of doc.objects || []) {
-        if (o.kind !== "set" || !o.file) continue;
-        const f = file(o.file); if (!f) continue;
-        if (!/\.(glb|gltf)$/i.test(o.file)) { (report.notYet ||= []).push(`set "${o.name}": only glTF / GLB models for now`); continue; }
-        const sp = (o.opts.spot || o.opts.center || "").split(/[\s,]+/).filter(Boolean).map(Number);
-        const anchor = sp.length >= 2 && sp.every(isFinite) ? { x: sp[0], z: sp[sp.length - 1], ...(sp.length >= 3 ? { y: sp[1] } : {}) } : { x: 0, z: 0 };
-        const at = (o.opts.at || "").split(/[\s,]+/).filter(Boolean).map(Number);
-        const tr = newPropTracks(W / 2 + (at[0] || 0) * (doc.units || 180), groundY);
-        tr.ry = [{ t: 0, v: Number(o.opts.turn || o.opts.rot || 0) || 0 }];
-        p.layers.unshift({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name: o.name, visible: true, items: [], w: 100, h: 100, z: (at[1] || 0) * (doc.units || 180), tracks: tr,
-          model: { src: f.src, size: (o.size || 30) * (doc.units || 180), anchor, env: true, ...(o.opts.clear ? { clear: /off|no/i.test(o.opts.clear) ? 0 : Number(o.opts.clear) || 0.6 } : {}) } } as PropLayer);
-        p.background = (o.opts.sky && (colorWord(o.opts.sky) || o.opts.sky)) || "#a8d4ee";
-      }
       // 3D model props placed with PROPS
       doc.shots.forEach((s, i) => { for (const o of s.objects || []) {
         const nm = o.name.toLowerCase(), src = modelSrc[nm], at = objPos[i][nm];
@@ -997,12 +1028,16 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     }
     // Story 2 (10C): hands
     if (doc.version === 2 && handOps.length) applyHands();
+    // the ground (11A): a 3D set's real terrain under everyone's feet (and under falling, bouncing, draping things)
+    const ground = groundOf(p, MMmod);
+    standOnGround(p, ground);
+    if (ground.real) { const U0 = doc.units || 180, hs: number[] = []; for (let i = -8; i <= 8; i += 2) for (let k = -8; k <= 8; k += 2) hs.push(ground.height(W / 2 + i * U0, k * U0)); const hi = hs.indexOf(Math.min(...hs)); notes.push(`ground: the set's terrain (${((p.groundY - Math.min(...hs)) / U0).toFixed(1)} m highest at (${-8 + 2 * Math.floor(hi / 9)}, 0, ${-8 + 2 * (hi % 9)}), ${((p.groundY - Math.max(...hs)) / U0).toFixed(1)} m lowest within 8 m)`); }
     // physics (10D): thrown / dropped objects, dynamic props, driven vehicles, the set's trees and rocks, characters
     const ruleTexts = [...(doc.rules || []), ...doc.shots.flatMap((q) => q.rules || [])].map((r) => r.text).join("\n");
     const rulesMove = doc.version === 2 && /:\s*(?:\w+\s*:\s*)?(?:push|kick|knock|falls?\b|breaks?|shatters?|explodes?|ragdoll|physics|launch|stumbles?)/i.test(ruleTexts);
     if (doc.version === 2 && (releases.length || objOps.length || rulesMove || (doc.objects || []).some((o) => /dynamic|rigid/i.test(o.opts.physics || "")))) {
       const nFacts = facts.length, nNotes = notes.length, before = rulesMove ? JSON.stringify(p.layers) : "";
-      const sim = (ops: ObjOp[]) => runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing, fx: (n) => fxFor(n), pieces: (src, n, seed) => MMmod?.fracture(src, n, seed) || null });
+      const sim = (ops: ObjOp[]) => runPhysics({ p, doc, U: doc.units || 180, gy: p.groundY, duration: p.duration, releases, ops, env: envColl, modelBox: (src) => modelBoxes[src] || null, facts, notes, missing: report.missing, fx: (n) => fxFor(n), pieces: (src, n, seed) => MMmod?.fracture(src, n, seed) || null, ground });
       let ph = sim(objOps);
       // rules that move things: a dry pass of the rules over what happened collects their physics, then the
       // physics runs again from the start with it (twice at most, for a chain: a push that knocks something over)
@@ -1089,7 +1124,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
       const col = colorWord(o.opts.color || "") || o.opts.color || (cape ? "#3a6fd8" : "#d8403a");
       p.layers.push(clothLayer(p, o.name, { host: H, joint: jw.join("_") || (cape ? "back" : "neck"), length: m(o.opts.length, cape ? 1 : 0.7) * U2, width: m(o.opts.width, cape ? 0.5 : 0.14) * U2, segments: Number(o.opts.segments || 10),
         stiffness: Number(o.opts.stiffness ?? 0.5), wind: Number(o.opts.wind ?? 0.3), drag: Number(o.opts.drag ?? 0.02), color: col, outline: colorWord(o.opts.outline || "") || o.opts.outline || "#3b2a22",
-        side: /front/i.test(o.opts.side || "") ? "front" : /back/i.test(o.opts.side || "") || cape ? "back" : "auto", taper: Number(o.opts.taper ?? (cape ? 1 : 0.7)), kind: cape ? "cape" : "strip" }, p.duration, U2, fps));
+        side: /front/i.test(o.opts.side || "") ? "front" : /back/i.test(o.opts.side || "") || cape ? "back" : "auto", taper: Number(o.opts.taper ?? (cape ? 1 : 0.7)), kind: cape ? "cape" : "strip", groundAt: ground.real ? ground.height : undefined }, p.duration, U2, fps));
     }
     // modifiers (10D): spin, float, wobble, pulse, squash, jiggle, follow, look_at, trail — on top of everything else
     if (doc.version === 2 && (doc.objects || []).some((o) => o.opts.modifiers || o.opts.modifier || o.opts.mods)) applyModifiers({ p, doc, U: doc.units || 180, duration: p.duration, notes, contacts: physContacts, fx: (n) => fxFor(n) });

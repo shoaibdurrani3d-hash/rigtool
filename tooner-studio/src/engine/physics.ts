@@ -29,7 +29,7 @@ export interface Body {
 export interface Contact { t: number; a: string; b: string; at: V3; speed: number; impulse: number; normal: V3 }
 export interface Track { t: number; pos: V3; rot: number; vel: V3 }
 export interface SimResult { tracks: Record<string, Track[]>; contacts: Contact[] }
-export interface World { gravity: number; groundY: number | null; units: number; bodies: Body[]; t0: number; t1: number; hz?: number; sample?: number }
+export interface World { gravity: number; groundY: number | null; units: number; bodies: Body[]; t0: number; t1: number; hz?: number; sample?: number; groundAt?: (x: number, z: number) => number; groundN?: (x: number, z: number) => V3 }   // groundAt / groundN: a real terrain (11A) instead of the flat ground
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -84,26 +84,28 @@ export function simulate(w: World): SimResult {
         d.rot += d.spin * dt;
       }
       const r = radiusOf(B.shape);
-      // the ground
+      // the ground: flat, or the terrain under the body (its slope bounces it sideways)
       if (w.groundY !== null) {
+        const G = w.groundAt ? w.groundAt(d.p[0], d.p[2]) : w.groundY;
         const bottom = d.p[1] + halfDown(B.shape);
-        if (bottom > w.groundY) {
-          const vn = d.v[1];
-          d.p[1] -= bottom - w.groundY;
+        if (bottom > G) {
+          const n: V3 = w.groundN ? w.groundN(d.p[0], d.p[2]) : [0, -1, 0];       // up, out of the surface
+          const vn = -(d.v[0] * n[0] + d.v[1] * n[1] + d.v[2] * n[2]);               // speed into the surface
+          d.p[1] -= bottom - G;
           if (vn > 0) {
             const bounce = Math.abs(vn) > 0.6 * w.units ? B.bounce : 0;
-            d.v[1] = -vn * bounce;
-            const vt: V3 = [d.v[0], 0, d.v[2]], vtl = len(vt);
+            const vN: V3 = [-n[0] * vn, -n[1] * vn, -n[2] * vn], vt: V3 = [d.v[0] - vN[0], d.v[1] - vN[1], d.v[2] - vN[2]], vtl = len(vt);
             // friction: slows the slide; rolling: spin from the speed along the ground
-            const dv = Math.min(vtl, B.friction * vn * 1.2);
-            if (vtl > 1e-6) { d.v[0] -= (vt[0] / vtl) * dv; d.v[2] -= (vt[2] / vtl) * dv; }
+            const dv = Math.min(vtl, B.friction * vn * 1.2), kt = vtl > 1e-6 ? (vtl - dv) / vtl : 0;
+            d.v = [vt[0] * kt + n[0] * vn * bounce, vt[1] * kt + n[1] * vn * bounce, vt[2] * kt + n[2] * vn * bounce];
             if (B.shape.type === "sphere") d.spin = (Math.sign(d.v[0] || 1) * Math.hypot(d.v[0], d.v[2]) / Math.max(1, r)) * 57.3;
             else d.spin *= 0.6;
-            record(t, B.id, "ground", [d.p[0], w.groundY, d.p[2]], vn, (B.mass * vn * (1 + bounce)) / w.units, [0, -1, 0]);
+            record(t, B.id, "ground", [d.p[0], G, d.p[2]], vn, (B.mass * vn * (1 + bounce)) / w.units, n);
           } else {
-            // resting / rolling on the ground: rolling resistance
+            // resting / rolling on the ground: rolling resistance (and on a slope, it rolls down)
             const k = Math.exp(-(B.shape.type === "sphere" ? 0.6 : 4) * B.friction * dt);
             d.v[0] *= k; d.v[2] *= k; d.spin *= B.shape.type === "sphere" ? k : Math.exp(-6 * dt);
+            if (d.v[1] > 0) d.v[1] = 0;
             if (B.shape.type === "sphere") d.spin = (Math.sign(d.v[0] || 1) * Math.hypot(d.v[0], d.v[2]) / Math.max(1, r)) * 57.3;
           }
         }
@@ -158,7 +160,7 @@ export function simulate(w: World): SimResult {
       if (B.t1 !== undefined && t > B.t1 + 1e-9) continue;
       tracks[B.id].push({ t: Math.round(t * 1000) / 1000, pos: d.p.map((q) => Math.round(q * 10) / 10) as V3, rot: Math.round(d.rot * 10) / 10, vel: d.v.map((q) => Math.round(q)) as V3 });
       // at rest on the ground: stop the tiny jitter
-      if (Math.abs(d.v[1]) < 0.05 * w.units && Math.hypot(d.v[0], d.v[2]) < 0.05 * w.units && w.groundY !== null && Math.abs(d.p[1] + halfDown(B.shape) - w.groundY) < 1) { d.rest++; if (d.rest > 6) { d.v = [0, 0, 0]; d.spin = 0; } } else d.rest = 0;
+      if (Math.abs(d.v[1]) < 0.05 * w.units && Math.hypot(d.v[0], d.v[2]) < 0.05 * w.units && w.groundY !== null && Math.abs(d.p[1] + halfDown(B.shape) - (w.groundAt ? w.groundAt(d.p[0], d.p[2]) : w.groundY)) < 1) { d.rest++; if (d.rest > 6) { d.v = [0, 0, 0]; d.spin = 0; } } else d.rest = 0;
     }
   }
   return { tracks, contacts };

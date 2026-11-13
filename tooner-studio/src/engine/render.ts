@@ -70,7 +70,7 @@ export function placementOf(layer: Animated, project: Project, t: number) {
   const yr = (yaw * Math.PI) / 180;
   return {
     x: evalKeys(layer.x, t, project.width / 2) + Math.cos(yr) * d,
-    y: project.groundY,
+    y: layer.gy?.length ? evalKeys(layer.gy, t, project.groundY) : project.groundY,      // on a 3D set's terrain (11A)
     z: evalKeys(layer.z, t, 0) - Math.sin(yr) * d,
     yaw, scale: layer.scale
   };
@@ -225,7 +225,7 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
   const backArms = (["L", "R"] as const).filter((q) => !armFront(q)).map(arm), frontArms = (["L", "R"] as const).filter(armFront).sort((a, b) => J["hand" + b].depth - J["hand" + a].depth).map(arm);
   const order = nearR ? [...backArms, leg("L"), body, head, leg("R"), ...frontArms] : [...backArms, leg("R"), body, head, leg("L"), ...frontArms];
   for (const f of order) withMode(ctx, (f as { nm?: string }).nm || (f === body ? "body" : "head"), f);
-  const ground = cam.project([sk.j.hip[0], project.groundY, sk.j.hip[2]]);
+  const ground = cam.project([sk.j.hip[0], placementOf(layer, project, t).y, sk.j.hip[2]]);
   if (opts.guides && opts.selection === layer.id && ground) {
     ctx.strokeStyle = "#ff4d6a"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
     // the move ring sits a little under the feet (click it to move the character, not a leg)
@@ -447,7 +447,7 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
   if (!headDone) { ctx.save(); withMode(ctx, headName, onHead!); ctx.restore(); }
   if (!midDone) { ctx.save(); withMode(ctx, "held", onMid!); ctx.restore(); }
   const place = placementOf(l, project, t);
-  const ground = cam.project([place.x, project.groundY, place.z]);
+  const ground = cam.project([place.x, place.y, place.z]);
   if (opts.guides && opts.selection === l.id && ground && opts.rigEdit !== l.id) {
     ctx.save();
     ctx.strokeStyle = "#ff4d6a"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
@@ -707,7 +707,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       if (!Wp) continue;
       const at = Wp.pos;
       const c = cam.project(at), op = l.tracks.opacity?.length ? trackAt(l, "opacity", t) : 1;
-      if (!c || op <= 0.01) continue;
+      // (a set surrounds the camera: its anchor can be behind it and the set still fills the view)
+      if ((!c && !l.model.env) || op <= 0.01) continue;
       const M = l.model, sc = l.tracks.scale?.length ? trackAt(l, "scale", t) : 1;
       // a set clears only what blocks the lens (within ~1.5 m of the camera); M.clear: 0 = keep everything
       const clearPx = M.clear !== undefined ? M.clear * (project.units || 180) : M.env ? 1.5 * (project.units || 180) : 0;
@@ -720,7 +721,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
         ctx.restore();
       };
       // a set: drawn behind everything, and again in front of each character / object for the parts nearer the camera
-      items.push({ depth: M.env ? 2e8 : att && hostL && hostDepth[hostL.id] !== undefined ? hostDepth[hostL.id] - 1e-3 : c.depth, host: att?.layer, draw: (ctx) => paint(ctx), ...(M.env && M.occlude !== false ? { env: (ctx: CanvasRenderingContext2D, far: number) => paint(ctx, far) } : {}) });
+      items.push({ depth: M.env ? 2e8 : att && hostL && hostDepth[hostL.id] !== undefined ? hostDepth[hostL.id] - 1e-3 : c ? c.depth : 1e9, host: att?.layer, draw: (ctx) => paint(ctx), ...(M.env && M.occlude !== false ? { env: (ctx: CanvasRenderingContext2D, far: number) => paint(ctx, far) } : {}) });
       continue;
     }
     if (l.kind === "prop") {

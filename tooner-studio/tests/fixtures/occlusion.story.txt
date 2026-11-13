@@ -25,4 +25,4 @@ CHARACTERS:
       - 0.0s: hold Ball (left hand)
 
   Bo:
-    start: { position: (2.6, 0, 7.5), facing: camera, pose: standing, expression: calm }
+    start: { position: (2.6, 0, 5), facing: camera, pose: standing, expression: calm }
