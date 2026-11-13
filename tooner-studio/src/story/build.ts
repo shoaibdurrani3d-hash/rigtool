@@ -495,7 +495,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
             parents.push({ t: ts, to: attachFor(L.id, hand) });
             holder = { L, who: op.who, hand };
           }
-          const rh: Hand = op.toHand || "R", rside = rh === "L" ? "L" : "R";
+          const rh0: Hand = op.toHand || "R", rh = rh0, rside = rh === "L" ? "L" : "R";
           if (op.kind === "hold" || op.kind === "pick") {
             if (!holder && !(op === ops[0] && O.attach)) {
               const flown = [...releases].reverse().find((q) => q.O === O && q.until === undefined);
@@ -530,6 +530,15 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
           } else if (op.kind === "throw" && op.to) {
             const Rc0 = layerOf(op.to);
             const h0 = handAt(L, p, op.t, hand) || freeAt(op.t);
+            // the catch (11A): with the hand on the thrower's side (the far one would catch behind the body, out of sight)
+            let rh = rh0;
+            if (op.on === "catch" && Rc0 && rh0 !== "both") {
+              const hr = handAt(Rc0, p, op.t + 0.5, "R"), hl = handAt(Rc0, p, op.t + 0.5, "L");
+              if (hr && hl) {
+                const near: Hand = Math.hypot(hr[0] - h0[0], hr[2] - h0[2]) <= Math.hypot(hl[0] - h0[0], hl[2] - h0[2]) ? "R" : "L";
+                if (near !== rh0) { if (op.toHand) notes.push(`${op.to} catches ${def?.name || nm} with the ${near === "L" ? "left" : "right"} hand (the one on ${op.who}'s side)`); rh = near; }
+              }
+            }
             const PARTJ: Record<string, string[]> = { head: ["headC", "head"], face: ["headC", "head"], chest: ["chest"], body: ["chest"], belly: ["hip", "chest"], hips: ["hip"], leg: ["kneeR"], legs: ["kneeR"], knee: ["kneeR"], knees: ["kneeR"], shin: ["kneeR", "ankleR"], shins: ["kneeR"], foot: ["ankleR"], feet: ["ankleR"], hand: ["handR"], hands: ["handR"], arm: ["elbowR"], arms: ["elbowR"] };
             const partAim = op.part && Rc0 ? jointWorld(Rc0, p, op.t + 0.5, PARTJ[op.part] || ["chest"]) : null;
             const aim = op.on === "catch" && Rc0 ? catchPoint(Rc0, p, op.t + 0.5, h0, rh) || handAt(Rc0, p, op.t + 0.5, rh) || posOf(op.to, op.t + 0.5) : (partAim as [number, number, number] | null) || posOf(op.to, op.t + 0.5);
