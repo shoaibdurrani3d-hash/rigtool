@@ -31,7 +31,7 @@ import { useStore, type KitSel } from "./store";
 import { DRAG as LIBDRAG } from "./Library";
 import { activeAttach, propFrame } from "../engine/props";
 import { faceMod, onFaceLoaded } from "../face/loader";
-import { onModelsReady } from "../engine/render";
+import { onModelsReady, setModelQuality } from "../engine/render";
 import { KIT_PLACE } from "../engine/kitPlace";
 import { altClickTargets, compToFaceDelta, dragTargets, drawEditPoints, drawGrid3d, drawPartOutline, kitEntries, kitPartAt, partCenter, pickEditPoint, startPtDrag, type PtDrag } from "./kitCanvas";
 import { flatB } from "../facekit/bez";
@@ -198,6 +198,7 @@ export default function Viewport() {
       return { g, gx };
     };
     const blit = (g: HTMLCanvasElement, a = 1) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.drawImage(g, 0, 0); ctx.restore(); };
+    setModelQuality(playing || drag.current ? 0.5 : 1);
     if (!keep) {
       ctx.save();
       hits.current = renderFrame(ctx, project, time, opts);                 // not clipped: what is outside the frame shows under a veil
@@ -430,6 +431,7 @@ export default function Viewport() {
     }
     const d = drag.current, base = dragBase.current;
     drag.current = null; dragBase.current = null;
+    if (d) force((n) => n + 1);           // back to full quality
     if (d && d.mode === "kitpt") {
       const K = d as Drag & { pd: PtDrag; alt: boolean; moved: boolean };
       if (K.alt && !K.moved && K.pd.pt.kind === "h") {

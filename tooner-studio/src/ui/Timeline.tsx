@@ -327,8 +327,11 @@ export default function Timeline() {
   // summary diamonds select every key of the owner at that time
   const summary = (owner: string, rows: string[], cls: string) => {
     const times = keyTimes(p, owner);
+    // which rows have a key at each time (one pass per row, not per time)
+    const at = new Map<number, string[]>(), slot = (x: number) => Math.round(x * 1000);
+    for (const tr of rows) for (const x of keyTimes(p, owner, tr)) { const k = slot(x); for (const kk of [k - 1, k, k + 1]) { const l = at.get(kk); if (l) { if (!l.includes(tr)) l.push(tr); } else at.set(kk, [tr]); } }
     return times.map((t) => {
-      const refs: KeyRef[] = rows.filter((tr) => keyTimes(p, owner, tr).some((x) => Math.abs(x - t) < 1e-3)).map((track) => ({ owner, track, t }));
+      const refs: KeyRef[] = (at.get(slot(t)) || []).map((track) => ({ owner, track, t }));
       return diamond(refs.length ? refs : [{ owner, t }], t, cls, "Keyframe");
     });
   };

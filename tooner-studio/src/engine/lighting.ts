@@ -156,7 +156,7 @@ function edgeMask(src: HTMLCanvasElement, dx: number, dy: number, color: string,
 }
 
 // light a layer's buffer in place. full = band + rim (characters, objects); tint = colour only; scene = background tint
-export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor | null, mode: "full" | "tint" | "scene", zoom = 1) {
+export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor | null, mode: "full" | "tint" | "scene", zoom = 1, mat?: DOMMatrix) {
   const full = mode === "full";
   if (mode === "scene") {                                          // backgrounds / images: the scene tint only
     if (rig.scene <= 0.01) return;
@@ -180,7 +180,7 @@ export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector,
     if (fall <= 0.01) continue;
     if (full) { const d = screenDir(cam, mid, dir); if (d) shades.push({ d, band: P.band, shade: P.shade * fall, rim: P.rim * fall, color: P.color, shadow: P.shadow, style: P.style, k: fall }); }
     const sp = cam.project(P.pos);
-    if (sp) glows.push({ sx: sp.x, sy: sp.y, r: P.radius * sp.s * zoom, color: P.color, k: fall });
+    if (sp) glows.push({ sx: mat ? mat.a * sp.x + mat.c * sp.y + mat.e : sp.x, sy: mat ? mat.b * sp.x + mat.d * sp.y + mat.f : sp.y, r: P.radius * sp.s * zoom, color: P.color, k: fall });
   }
   // 2) tint: ambient level × light colour
   const base = mulColor(rig.tint, Math.min(1, rig.ambient + (shades.length ? 0.12 : 0)));
@@ -213,7 +213,7 @@ export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector,
 function copyOf(c: HTMLCanvasElement) { const b = buffer(c.width, c.height); b.getContext("2d")!.drawImage(c, 0, 0); return b; }
 
 // the silhouette laid on the ground away from the sun (drawn under the layer)
-export function castShadow(dst: CanvasRenderingContext2D, src: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor, zoom: DOMMatrix) {
+export function castShadow(dst: CanvasRenderingContext2D, src: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor, zoom: DOMMatrix, ox = 0, oy = 0) {
   const K = rig.key;
   if (!K || !K.cast || K.castOp <= 0.01) return;
   const F = cam.project(A.foot), T = cam.project([A.foot[0], A.foot[1] - A.size, A.foot[2]]);
@@ -231,7 +231,8 @@ export function castShadow(dst: CanvasRenderingContext2D, src: HTMLCanvasElement
   x.drawImage(src, 0, 0);
   x.globalCompositeOperation = "source-in"; x.fillStyle = K.shadow; x.fillRect(0, 0, m.width, m.height);
   dst.save();
-  dst.setTransform(1, 0, c, d, -c * f.y, f.y - d * f.y);
+  // (the buffer may be a crop of the canvas starting at ox, oy)
+  dst.setTransform(1, 0, 0, 1, ox, oy); dst.transform(1, 0, c, d, -c * f.y, f.y - d * f.y);
   const blur = Math.max(0, Math.min(3, cot * 0.6)) * Math.max(1, Math.hypot(zoom.a, zoom.b));
   if (blur > 0.5) dst.filter = `blur(${blur.toFixed(1)}px)`;
   dst.globalAlpha = Math.min(1, K.castOp * Math.min(1, K.strength));

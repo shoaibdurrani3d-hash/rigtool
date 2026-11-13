@@ -39,7 +39,10 @@ export function getImage(src: string): HTMLImageElement | null {
 let MM: typeof import("./models") | null = null, mmPending: Promise<void> | null = null;
 const modelWaiters = new Set<() => void>();
 export function onModelsReady(f: () => void) { modelWaiters.add(f); return () => { modelWaiters.delete(f); }; }
-function modelsMod(): Promise<void> { if (!mmPending) mmPending = import("./models").then((m) => { MM = m; m.onModelLoaded(() => { for (const f of modelWaiters) f(); }); for (const f of modelWaiters) f(); }); return mmPending; }
+// the editor draws 3D sets lighter while something is being dragged or played (exports: always full)
+let modelQ = 1;
+export function setModelQuality(q: number) { modelQ = q; MM?.setQuality(q); }
+function modelsMod(): Promise<void> { if (!mmPending) mmPending = import("./models").then((m) => { MM = m; m.setQuality(modelQ); m.onModelLoaded(() => { for (const f of modelWaiters) f(); }); for (const f of modelWaiters) f(); }); return mmPending; }
 export function imagesReady(p: Project): Promise<void> {
   const models = p.layers.filter((l): l is import("./types").PropLayer => l.kind === "prop" && !!l.model).map((l) => l.model!.src);
   const mp = models.length ? modelsMod().then(() => Promise.all(models.map((s) => MM!.loadModel(s)))).then(() => undefined) : Promise.resolve();
@@ -807,18 +810,42 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     const it = items[i];
     if (!it.lit) { it.draw(ctx); occlude(i, ctx); continue; }
     const mark = resetBuffers.mark();
-    const buf = buffer(cw, chh), bx = buf.getContext("2d")!;
-    bx.setTransform(base);
-    it.draw(bx);
     const A = it.lit.A;
     if (A) { const pr = cam.project(A.foot); if (pr) A.s = A.s * pr.s; }
+    // the area around it only (its buffers, shading, rim and shadow): a character is a small part of the frame
+    let x0 = 0, y0 = 0, bw = cw, bh = chh;
+    if (A) {
+      const F = cam.project(A.foot), T = cam.project([A.foot[0], A.foot[1] - A.size, A.foot[2]]);
+      if (F && T) {
+        const P = (q: { x: number; y: number }) => [base.a * q.x + base.c * q.y + base.e, base.b * q.x + base.d * q.y + base.f];
+        const [fx, fy] = P(F), [tx, ty] = P(T), hh = Math.max(8, Math.hypot(tx - fx, ty - fy));
+        const l = Math.floor(Math.max(0, Math.min(fx, tx) - hh * 0.95)), r = Math.ceil(Math.min(cw, Math.max(fx, tx) + hh * 0.95));
+        const tp = Math.floor(Math.max(0, Math.min(fy, ty) - hh * 0.45)), bt = Math.ceil(Math.min(chh, Math.max(fy, ty) + hh * 0.3));
+        if (r - l > 4 && bt - tp > 4) { x0 = l; y0 = tp; bw = r - l; bh = bt - tp; }
+        else { resetBuffers.release(mark); occlude(i, ctx); continue; }      // off screen
+      }
+    }
+    const crop = new DOMMatrix([1, 0, 0, 1, -x0, -y0]).multiply(base);
+    // drawing code sets the frame's own transform (faces, props on the body): shifted by the crop while it draws
+    const drawCropped = (x: CanvasRenderingContext2D) => {
+      x.setTransform(crop);
+      if (!x0 && !y0) { it.draw(x); return; }
+      const own = x.setTransform.bind(x), shift = new DOMMatrix([1, 0, 0, 1, -x0, -y0]);
+      (x as unknown as { setTransform: (...a: unknown[]) => void }).setTransform = (...a: unknown[]) => {
+        const m = a.length >= 6 ? new DOMMatrix(a.slice(0, 6) as number[]) : a[0] instanceof DOMMatrix ? a[0] : DOMMatrix.fromMatrix(a[0] as DOMMatrix2DInit);
+        own(shift.multiply(m));
+      };
+      try { it.draw(x); } finally { delete (x as unknown as { setTransform?: unknown }).setTransform; }
+    };
+    const buf = buffer(bw, bh), bx = buf.getContext("2d")!;
+    drawCropped(bx);
     // parts left out of the light: no shadow from them, and / or drawn unlit over the lit result
     const who = it.who, noCast = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noCast).map((q) => q.id) : who.noCast || []) : [];
     const noLight = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noLight).map((q) => q.id) : who.noLight || []) : [];
-    const pass = (mode: (n: string) => PartMode) => { const b = buffer(cw, chh), x = b.getContext("2d")!; x.setTransform(base); PART_MODE = mode; try { it.draw(x); } finally { PART_MODE = null; } return b; };
-    if (it.lit.cast && A) castShadow(ctx, noCast.length ? pass((n) => (noCast.includes(n) ? "skip" : "draw")) : buf, rig, cam, A, base);
-    const unlit = noLight.length ? (() => { const u = buffer(cw, chh), ux = u.getContext("2d")!; ux.drawImage(buf, 0, 0); return u; })() : null;
-    lightBuffer(buf, rig, cam, A, it.lit.mode, zoom);
+    const pass = (mode: (n: string) => PartMode) => { const b = buffer(bw, bh), x = b.getContext("2d")!; PART_MODE = mode; try { drawCropped(x); } finally { PART_MODE = null; } return b; };
+    if (it.lit.cast && A) castShadow(ctx, noCast.length ? pass((n) => (noCast.includes(n) ? "skip" : "draw")) : buf, rig, cam, A, crop, x0, y0);
+    const unlit = noLight.length ? (() => { const u = buffer(bw, bh), ux = u.getContext("2d")!; ux.drawImage(buf, 0, 0); return u; })() : null;
+    lightBuffer(buf, rig, cam, A, it.lit.mode, zoom, crop);
     if (unlit) {
       // only where those parts are seen (parts drawn over them still cover them)
       const mask = pass((n) => (noLight.includes(n) ? "draw" : "erase"));
@@ -826,7 +853,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const bx2 = buf.getContext("2d")!; bx2.save(); bx2.setTransform(1, 0, 0, 1, 0, 0); bx2.drawImage(unlit, 0, 0); bx2.restore();
     }
     const b = blurOf(it);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (b >= 0.4) ctx.filter = `blur(${b.toFixed(1)}px)`; ctx.drawImage(buf, 0, 0); ctx.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (b >= 0.4) ctx.filter = `blur(${b.toFixed(1)}px)`; ctx.drawImage(buf, x0, y0); ctx.restore();
     resetBuffers.release(mark);
     occlude(i, ctx);
   }

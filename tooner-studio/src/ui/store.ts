@@ -232,9 +232,13 @@ export function keyLists(p: Project, owner: string, track?: string): Key<number>
   return out;
 }
 export function keyTimes(p: Project, owner: string, track?: string): number[] {
+  // (sorted, then neighbours merged: baked tracks have thousands of keys)
+  const all: number[] = [];
+  for (const list of keyLists(p, owner, track)) for (const k of list) all.push(k.t);
+  all.sort((a, b) => a - b);
   const out: number[] = [];
-  for (const list of keyLists(p, owner, track)) for (const k of list) if (!out.some((t) => near(t, k.t))) out.push(k.t);
-  return out.sort((a, b) => a - b);
+  for (const t of all) if (!out.length || !near(out[out.length - 1], t)) out.push(t);
+  return out;
 }
 // after removing keys: a track with no keys keeps its value as a static one
 function settle(p: Project, owner: string) {
