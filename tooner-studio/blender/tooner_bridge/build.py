@@ -140,6 +140,7 @@ def build(folder, out_height=None, log=print):
     sc.render.resolution_x = int(round(H * S["width"] / S["height"] / 2) * 2)
     sc.render.resolution_percentage = 100
     B = Built()
+    B.shots = S.get("shots", [])
     rules = {r["who"]: r for r in S.get("rules", [])}
 
     # -------- 3D objects
@@ -186,6 +187,7 @@ def build(folder, out_height=None, log=print):
     _physics(sc, sp, S, B, rules, N, fps, folder, log)
     for name, card in B.cards.items():
         _shadow_card(sc, card, N)
+    _keep_in_frame(sc, B, N)
     sc.frame_set(1)
     return B
 
@@ -692,7 +694,7 @@ def _flatten(sc, body, fc, N):
     set_interp(body, "LINEAR", "rotation")
 
 
-def _camera_follow(sc, S, body, fc, N, k=0.85, lag=0.12):
+def _camera_follow(sc, S, body, fc, N, k=1.0, lag=0.08):
     """the shot the hit happens in: the camera pans along with where physics takes the character (smoothed), so a
     character thrown across the set stays in the frame; later shots are left as Tooner framed them"""
     cam = sc.camera
@@ -707,6 +709,71 @@ def _camera_follow(sc, S, body, fc, N, k=0.85, lag=0.12):
         want = Vector((d.x * k, d.y * k, max(0.0, d.z) * 0.35))
         off = off + (want - off) * a
         cam.location = cam.location + off
+        cam.keyframe_insert("location", frame=f)
+    set_interp(cam, "CONSTANT")
+
+
+def _keep_in_frame(sc, B, N, edge=0.22, smooth=4.0):
+    """a character never leaves the frame: where one drifts within `edge` of a side (a walk the shot camera lags
+    behind, a throw), the camera pans along its own right / up axes just enough, smoothed both ways in time (no
+    jerks), and only inside each shot (cuts stay cuts)"""
+    from bpy_extras.object_utils import world_to_camera_view
+    cam = sc.camera
+    if not cam or not B.bodies:
+        return
+    want = []
+    for f in range(1, N + 1):
+        sc.frame_set(f)
+        dx = dy = 0.0
+        for name, body in B.bodies.items():
+            card = B.cards[name]
+            if card.hide_render:
+                continue
+            h = float(B.chars[name]["height"])
+            M = body.matrix_world
+            for q in (M @ Vector((0, 0, 0)), M @ Vector((0, 0, 0.5 * h)), M @ Vector((0, 0, -0.45 * h))):
+                v = world_to_camera_view(sc, cam, q)
+                if v.z <= 0:
+                    continue
+                if v.x < edge: dx = min(dx, v.x - edge)
+                if v.x > 1 - edge: dx = max(dx, v.x - (1 - edge))
+                if v.y < 0.08: dy = min(dy, v.y - 0.08)
+                if v.y > 0.92: dy = max(dy, v.y - 0.92)
+        want.append((dx, dy))
+    if not any(abs(a) + abs(b) > 1e-4 for a, b in want):
+        return
+    # shots: smooth within each, never across a cut
+    cuts = sorted({1} | {int(q.get("f0", 0)) + 1 for q in B.shots} | {N + 1})
+    out = list(want)
+    a = 1 - math.exp(-1 / smooth)
+    for c0, c1 in zip(cuts, cuts[1:]):
+        seg = list(range(c0, min(c1, N + 1)))
+        for k in (0, 1):
+            vals = [want[f - 1][k] for f in seg]
+            # zero-lag smoothing: forward then backward, then never less than what is needed at that frame
+            fw = []; m = vals[0] if vals else 0
+            for v in vals: m = m + (v - m) * a; fw.append(m)
+            bw = [0.0] * len(vals); m = fw[-1] if fw else 0
+            for i in range(len(vals) - 1, -1, -1): m = m + (fw[i] - m) * a; bw[i] = m
+            for i, f in enumerate(seg):
+                v, need = bw[i], vals[i]
+                if need > 0: v = max(v, need)
+                if need < 0: v = min(v, need)
+                o = list(out[f - 1]); o[k] = v; out[f - 1] = tuple(o)
+    # turn screen fractions into a sideways / up move of the camera at the character's distance
+    for f in range(1, N + 1):
+        dx, dy = out[f - 1]
+        if abs(dx) + abs(dy) < 1e-5:
+            continue
+        sc.frame_set(f)
+        Mc = cam.matrix_world
+        body = next(iter(B.bodies.values()))
+        dist = max(0.5, -(Mc.inverted() @ body.matrix_world.translation).z)
+        fr = cam.data.view_frame(scene=sc)
+        wv = (fr[0] - fr[2]).length / max(1e-6, abs(fr[0].z)) * dist           # frame width at that distance
+        hv = (fr[0] - fr[1]).length / max(1e-6, abs(fr[0].z)) * dist
+        right, up = Mc.to_3x3() @ Vector((1, 0, 0)), Mc.to_3x3() @ Vector((0, 1, 0))
+        cam.location = cam.location + right * (dx * wv) + up * (dy * hv)
         cam.keyframe_insert("location", frame=f)
     set_interp(cam, "CONSTANT")
 

@@ -1046,7 +1046,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const t1 = e.mode === "burst" ? t0 + 1.2 : e.t1 !== undefined ? sp.t0 + e.t1 : sp.t1;
         // "top" / "head_top": from the top of the head (steam out of an angry head), not the face
         const top = /^(top|head[_ ]?top|top[_ ]of[_ ]head)$/i.test(e.part || "");
-        if (id) fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + " · " + who!.name, null, { id, joint: top ? "head" : JOINT[(e.part || "head").toLowerCase()] || "head", oy: top ? 0.3 * (doc.units || 180) * ((who as { height?: number }).height || 1.25) / 1.25 : 0 }, t0, t1);
+        if (id) fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + " · " + who!.name, null, { id, joint: top ? "head" : JOINT[(e.part || "head").toLowerCase()] || "head", oy: top ? 0.5 * (doc.units || 180) * ((who as { height?: number }).height || 1.25) / 1.25 : 0 }, t0, t1);
         else fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + (e.at ? " · " + e.at : ""), at || { x: W / 2, z: 0 }, null, t0, t1);
       } });
     }

@@ -12,9 +12,9 @@ CAST:
 SHOT 1: walk in
 DURATION: 3s
 CAMERA:
-  preset: wide
+  preset: full
   targets: Rusty
-  lens: 24mm
+  lens: 28mm
   movement: dolly-in (speed: slow)
 LIGHTING:
   preset: afternoon
@@ -22,7 +22,7 @@ PROPS:
   Barrel: position: (5, 0, 0.4)
 CHARACTERS:
   Rusty:
-    start: { position: (-2.2, 0, 0), facing: right, pose: standing, expression: calm }
+    start: { position: (-1.1, 0, 0), facing: right, pose: standing, expression: calm }
     behavior:
       - 0.1s: walk to (0, 0, 0)
       - 2.2s: turn to camera
@@ -47,7 +47,7 @@ EFFECTS:
 SHOT 3: barrel
 DURATION: 4s
 CAMERA:
-  preset: wide
+  preset: full
   targets: Rusty
   lens: 26mm
   orbit: -15
