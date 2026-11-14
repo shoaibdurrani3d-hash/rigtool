@@ -283,7 +283,10 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
   // foot points to the character's right), so the art foot bone is levelled to match
   for (const s of ["R", "L"]) {
     const an = A["ankle" + s], len = Math.max(1, d2(an, A["toe" + s]));
-    const dir = sk.wf > 0.5 && s === "R" ? -1 : 1;
+    // (which way the toe points is the art's own: a shoe drawn pointing left stays a left-pointing shoe; forcing it
+    // right mapped its heel to the front, so it pointed backwards)
+    const drawn = Math.sign((A["toe" + s]?.[0] ?? an[0]) - an[0]);
+    const dir = drawn || (sk.wf > 0.5 && s === "R" ? -1 : 1);
     art["toe" + s] = [an[0] + dir * len, an[1]];
   }
   // width factor: how the art plane faces the camera. The art's horizontal axis is
@@ -302,7 +305,16 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
   for (const part of r.parts) {
     if (part.visible === false) continue;
     const bd = BONE[part.bone] || BONE.TORSO;
-    const k = J[bd.a].s * sc * fw;
+    // a shoe drawn pointing left: its bone runs left, and turning it to point forward must mirror it (not turn it
+    // over, which would put its sole on top)
+    // (the sole, the art's downward side, must stay under the foot on screen: flip when the art toe and the posed toe
+    // point to opposite sides, after the body's own mirror)
+    let flipFoot = 1;
+    if (/^ankle/.test(bd.a) && art[bd.b] && J[bd.b]) {
+      const ux = art[bd.b][0] - art[bd.a][0], sx = J[bd.b].x - J[bd.a].x;
+      if (Math.abs(sx) > 1e-3 && Math.abs(ux) > 1e-3 && Math.sign(ux) * Math.sign(fw) * Math.sign(sx) < 0) flipFoot = -1;
+    }
+    const k = J[bd.a].s * sc * fw * flipFoot;
     const dep = part.depth ? part.depth * J[bd.a].s * sc : 0;
     const shift = (m: Aff): Aff => (dep ? [m[0], m[1], m[2], m[3], m[4] + nx * dep, m[5] + ny * dep] : m);
     if (bd.chain && part.mode === "bend") {
