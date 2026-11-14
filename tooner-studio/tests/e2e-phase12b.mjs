@@ -79,7 +79,7 @@ await page.evaluate(([tj, fieldId]) => {
     R.physics = { body: "dynamic", mass: 60, bounce: 0.1, friction: 0.6, drag: 0.02, start: "time", t0: tj, vel0: [-1.6, 4.8, 0], collider: { shape: "capsule", size: [0.5, 1.5, 0.5] }, modifiers: [], breaks: true, land: "ragdoll" };
     // the field: everywhere, strong sideways gusts while he flies
     const F = p.layers.find((l) => l.id === fieldId);
-    Object.assign(F.helper, { strength: 9, radius: 0, noise: 1.2, t0: tj, t1: tj + 1.6 });
+    Object.assign(F.helper, { strength: 2.5, radius: 0, noise: 1.2, t0: tj, t1: tj + 0.9 });
     // the collider: out of the way (behind the camera's view), just to have one in the scene
     const C = p.layers.find((l) => l.helper?.kind === "collider"); C.tracks.x = [{ t: 0, v: p.width / 2 + 12 * U }];
   });
@@ -96,7 +96,7 @@ const bake = async () => {
   return page.evaluate(() => {
     const P = window.__tooner.getState().project, L = (n) => P.layers.find((l) => l.name === n), R = L("Rusty"), U = P.units || 250;
     const ev = (k, t, d) => { if (!k || !k.length) return d; let i = -1; for (let j = 0; j < k.length; j++) if (k[j].t <= t + 1e-6) i = j; if (i < 0) return k[0].v; const a = k[i], b = k[i + 1]; if (!b || a.ease === "hold") return a.v; return a.v + (b.v - a.v) * ((t - a.t) / (b.t - a.t)); };
-    const hs = []; for (let t = 1.5; t < 6.5; t += 0.05) hs.push({ t: Math.round(t * 100) / 100, h: Math.round(((P.groundY - ev(R.gy, t, P.groundY)) / U) * 100) / 100, x: Math.round(((ev(R.x, t, 0) - P.width / 2) / U) * 100) / 100, z: Math.round((ev(R.z, t, 0) / U) * 100) / 100 });
+    const hs = []; for (let t = 1.5; t < 6.5; t += 0.05) hs.push({ t: Math.round(t * 100) / 100, h: Math.round(((ev(R.gy, t, P.groundY) - window.__toonerLow(R.id, t)) / U) * 100) / 100, x: Math.round(((ev(R.x, t, 0) - P.width / 2) / U) * 100) / 100, z: Math.round((ev(R.z, t, 0) / U) * 100) / 100 });
     return { notes: P.bake.last.notes, hs, sq: (L("Trampoline").tracks.sy || []).length, pieces: P.layers.filter((l) => /Glass piece/.test(l.name)).length };
   });
 };

@@ -137,3 +137,34 @@ describe("12B bake with Jolt: colliders and force fields as scene objects", () =
     expect(ops.filter((o) => o === "lineTo").length).toBeGreaterThan(50);
   });
 });
+
+describe("12C regressions: terrain and full-body ragdoll", () => {
+  const hill = (x: number, z: number) => -0.6 * U * Math.exp(-((x * x + z * z) / (2 * (2 * U) ** 2)));   // a hill 0.6 m high round x = z = 0
+  it("things land and stay on a terrain (its surface faces up), even past the mesh's edge", () => {
+    const r = simulateJolt(world([ball({ pos: [0.3 * U, -3 * U, 0] }), ball({ id: "far", pos: [40 * U, -3 * U, 0] })], { t1: 3, groundAt: hill }));
+    const tr = r.tracks.ball, end = tr[tr.length - 1].pos;
+    expect(end[1]).toBeLessThan(hill(end[0], end[2]) + 2);                       // on (above) the hill's surface
+    expect(Math.max(...tr.map((k) => k.pos[1] - hill(k.pos[0], k.pos[2])))).toBeLessThan(0.15 * U);   // never sank into it
+    expect(r.tracks.far[r.tracks.far.length - 1].pos[1]).toBeGreaterThan(-0.5 * U);   // the far one still stops (the floor under it all)
+    expect(r.tracks.far[r.tracks.far.length - 1].pos[1]).toBeLessThan(0.1 * U);
+  });
+  it("a character goes limp as a ragdoll: every part collides, nothing ends up under the ground", () => {
+    const J: Record<string, [number, number, number]> = { hip: [0, -0.9 * U, 0], chest: [0, -1.25 * U, 0], neckTop: [0, -1.45 * U, 0], headC: [0, -1.65 * U, 0], elbowR: [-0.25 * U, -1.1 * U, 0], handR: [-0.35 * U, -0.85 * U, 0], elbowL: [0.25 * U, -1.1 * U, 0], handL: [0.35 * U, -0.85 * U, 0], kneeR: [-0.1 * U, -0.48 * U, 0], ankleR: [-0.1 * U, -0.06 * U, 0], kneeL: [0.1 * U, -0.48 * U, 0], ankleL: [0.1 * U, -0.06 * U, 0] };
+    const lift = (t: number) => Object.fromEntries(Object.entries(J).map(([k, q]) => [k, [q[0] + t * 2 * U, q[1] - 0.8 * U, q[2]]])) as typeof J;
+    const step: Body = { id: "step", name: "step", kind: "static", shape: { type: "box", h: [0.3 * U, 0.2 * U, U] }, mass: 1, bounce: 0.1, friction: 0.6, pos: [1.6 * U, -0.2 * U, 0], vel: [0, 0, 0] };
+    const who: Body = { id: "rusty", name: "Rusty", kind: "dynamic", shape: { type: "capsule", r: 0.2 * U, h: 1.6 * U }, mass: 50, bounce: 0.1, friction: 0.6, pos: [0, -0.8 * U, 0], vel: [0, 0, 0],
+      follow: (t) => [t * 2 * U, -0.8 * U, 0], freeAt: 0.4, rag: { at: lift, thick: { torso: 0.15 * U, limb: 0.05 * U, head: 0.16 * U } } };
+    const r = simulateJolt(world([who, step], { t1: 3 }));
+    const F = r.rag.rusty;
+    expect(F.length).toBeGreaterThan(40);
+    expect(Object.keys(F[0].J).sort()).toEqual(Object.keys(J).sort());
+    const lowest = Math.max(...F.flatMap((f) => Object.values(f.J).map((q) => q[1])));
+    expect(lowest).toBeLessThan(0.02 * U);                                        // no joint under the ground
+    expect(r.contacts.some((c) => /rusty#/.test(c.a + c.b) && /step/.test(c.a + c.b))).toBe(true);   // a part (not a capsule) hit the step
+    const last = F[F.length - 1].J, span = Math.max(...Object.values(last).map((q) => q[1])) - Math.min(...Object.values(last).map((q) => q[1]));
+    expect(span).toBeLessThan(0.9 * U);                                           // lying down at the end, not standing
+    // bones keep their length (the joints hold together)
+    const d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    expect(d(last.kneeR, last.ankleR)).toBeCloseTo(d(J.kneeR, J.ankleR), -1);
+  });
+});

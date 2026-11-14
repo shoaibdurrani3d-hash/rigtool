@@ -44,6 +44,8 @@ import { LIGHT_PRESETS, applyLightPreset } from "../engine/lighting";
 import type { ImageLayer, PropLayer, AudioLayer } from "../engine/types";
 import { artFromFile } from "../rig/importArt";
 import { charTypeOf, headWorld, jointWorld } from "../engine/render";
+import { itemPoints } from "../rig/bones";
+import { rigMetrics } from "../rig/rigpose";
 import { newShapeLayer } from "../engine/shapes";
 import type { VPath } from "../vector/geom";
 import type { Animated, Ease, Key, RigLayer, LightLayer } from "../engine/types";
@@ -151,6 +153,16 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const id = useStore.getState().selection!;
         ids[c.name.toLowerCase()] = id;
         useStore.getState().updateLayer(id, (l) => { const R = l as RigLayer; R.bend = 1; R.scale = Math.round(R.scale * (doc.sets.length ? 0.7 : 1) * 1000) / 1000; R.x = [{ t: 0, v: Math.round((W * (i + 1)) / (doc.cast.length + 1)) }]; R.transition = { style: motion, strength: 0.6 }; if (!c.opts?.includes("still")) R.life = { ...DEFAULT_LIFE }; });
+        // a real height in a 3D set (12C): head to toe in metres (given, or 1.25 m for a cartoon character), so doors,
+        // windows and furniture fit them; painted backgrounds keep the old frame-relative size
+        const has3D = (doc.objects || []).some((o) => o.kind === "set" && /\.(glb|gltf)$/i.test(o.file || "")) || (doc.objects || []).some((o) => /\.(glb|gltf)$/i.test(o.file || ""));
+        if (c.height || has3D) {
+          // its drawn height (art top to the soles) in the world at its current scale
+          const P0 = useStore.getState().project, R0 = P0.layers.find((l) => l.id === id) as RigLayer;
+          let top = Infinity; for (const pt of R0.parts) if (pt.visible !== false) for (const q of itemPoints(pt.items)) top = Math.min(top, q[1]);
+          const artTall = isFinite(top) ? rigMetrics(R0).groundArt - top : 0, want = (c.height || 1.25) * (doc.units || P0.units || 180);
+          if (artTall > 1) useStore.getState().updateLayer(id, (l) => { const R = l as RigLayer; R.scale = Math.round((want / artTall) * 1000) / 1000; });   // (world px per art unit)
+        }
         if (c.face === "kit") { await useStore.getState().addFaceKit(null, null, id); faceOf[id] = useStore.getState().selection!; addWobble(faceOf[id]); for (const st of (c.opts || []).filter((o) => !/^(still|life)$/.test(o))) useStore.getState().updateLayer(faceOf[id], (l) => { if (!styleFaceKit(l as FaceKitLayer, st)) styleNotes.push(`${c.name}: face style "${st}" is not one there is (kiwi)`); }); }
         else if (c.face === "legacy") { useStore.getState().addFaceNow("", id); faceOf[id] = useStore.getState().selection!; }
         continue;
@@ -838,7 +850,7 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     p.shots = doc.shots.map((s, i) => newShot(p, shotSpan[i].t0, shotSpan[i].t1, {
       name: s.label ? "Shot " + (i + 1) + ": " + s.label : "Shot " + (i + 1), framing: s.framing as ShotFraming, move: s.move as ShotMove, angle: s.angle as ShotAngle, side: s.side,
       amount: s.amount ?? (s.orbit !== undefined && /orbit/.test(s.move) ? s.orbit / 40 : s.speed ? (/slow/.test(s.speed) ? 0.6 : /fast|quick/.test(s.speed) ? 1.6 : 1) : undefined),
-      targets: s.on.map((n) => ids[n.toLowerCase()]).filter(Boolean), in: { kind: (i === 0 ? "cut" : s.trans.kind) as TransKind, dur: i === 0 ? 0 : s.trans.dur }
+      targets: s.on.map((n) => ids[n.toLowerCase()] || p.layers.find((l) => l.kind === "prop" && l.name.toLowerCase() === n.toLowerCase())?.id).filter((q): q is string => !!q), in: { kind: (i === 0 ? "cut" : s.trans.kind) as TransKind, dur: i === 0 ? 0 : s.trans.dur }
     }));
     report.shots = p.shots.length;
     // Story 2 (10B): layered behaviour on top of the actions: modifiers, gaze, turning, blinks

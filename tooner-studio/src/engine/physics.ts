@@ -33,6 +33,9 @@ export interface Body {
   react?: (at: V3, t: number) => { rebound?: number; sticky?: boolean; soft?: number } | null;
   // 12B (Jolt): its starting turn (three.js axes) and whether it turns only in the picture plane or freely
   q0?: [number, number, number, number]; dof?: "plane" | "all";
+  // 12C (Jolt): a character that goes limp limb by limb when physics takes over: its joints (world) at a time, and
+  // how thick its parts are (px). From then on every part collides on its own (head, torso, arms, legs)
+  rag?: { at: (t: number) => Record<string, V3>; thick: { torso: number; limb: number; head: number } };
 }
 export interface Contact { t: number; a: string; b: string; at: V3; speed: number; impulse: number; normal: V3 }
 export interface Track { t: number; pos: V3; rot: number; vel: V3; q?: [number, number, number, number] }   // q: full turn (Jolt, three.js axes)

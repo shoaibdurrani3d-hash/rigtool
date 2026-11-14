@@ -123,7 +123,7 @@ function card(i: number): Card {
   if (!C) {
     const canvas = document.createElement("canvas");
     const tex = new THREE.CanvasTexture(canvas);
-    tex.premultiplyAlpha = true; tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+    tex.premultiplyAlpha = true; tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
     const mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: tex }, rect: { value: new THREE.Vector4() }, view: { value: new THREE.Vector4() }, alpha: { value: 1 } },
       vertexShader: CARD_VERT, fragmentShader: CARD_FRAG, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
@@ -146,7 +146,7 @@ export function cardCanvas(w: number, h: number): HTMLCanvasElement {
   if (C.canvas.width !== w || C.canvas.height !== h) {
     // a canvas resized keeps its texture's old size on the GPU: a new texture
     C.canvas.width = w; C.canvas.height = h;
-    C.tex.dispose(); const t = new THREE.CanvasTexture(C.canvas); t.premultiplyAlpha = true; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+    C.tex.dispose(); const t = new THREE.CanvasTexture(C.canvas); t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
     C.tex = t; C.mat.uniforms.map.value = t;
   } else { const x = C.canvas.getContext("2d")!; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); }
   return C.canvas;
@@ -188,7 +188,7 @@ export function addCard(x: number, y: number, w: number, h: number, plane: CardP
 // the side it narrows, from behind it shows the art mirrored. Its shadow is the card itself thrown along the sun onto
 // the ground (exact on flat ground, and it never makes the set draw again).
 const cardScene = new THREE.Scene();
-interface WCard { mesh: THREE.Mesh; geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; sgeo: THREE.BufferGeometry; smat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }
+interface WCard { mesh: THREE.Mesh; geo: THREE.BufferGeometry; mat: THREE.ShaderMaterial; shadow: THREE.Mesh; sgeo: THREE.BufferGeometry; smat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }
 const wcards: WCard[] = [];
 let nW = 0;
 const SH_VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
@@ -200,13 +200,15 @@ const quadGeo = () => {
   g.setIndex([0, 2, 1, 2, 3, 1]);
   return g;
 };
-const newTex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
+const newTex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; return t; };
 function wcard(i: number): WCard {
   let C = wcards[i];
   if (!C) {
     const canvas = document.createElement("canvas"), tex = newTex(canvas);
     const geo = quadGeo(), sgeo = quadGeo();
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+    // (the picture's own colours, untouched: no colour-space round trip, which lightens soft edges into a white rim)
+    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex } }, vertexShader: SH_VERT, fragmentShader: "uniform sampler2D map; varying vec2 vUv; void main() { vec4 c = texture2D(map, vUv); if (c.a < 0.004) discard; gl_FragColor = c; }",
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     const smat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, color: { value: new THREE.Color(0, 0, 0) }, opacity: { value: 0.35 } }, vertexShader: SH_VERT, fragmentShader: SH_FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     const mesh = new THREE.Mesh(geo, mat), shadow = new THREE.Mesh(sgeo, smat);
@@ -222,7 +224,7 @@ export function worldCardCanvas(w: number, h: number): HTMLCanvasElement {
   if (C.canvas.width !== w || C.canvas.height !== h) {
     C.canvas.width = w; C.canvas.height = h;
     C.tex.dispose(); const t = newTex(C.canvas);
-    C.tex = t; C.mat.map = t; C.smat.uniforms.map.value = t; C.mat.needsUpdate = true;
+    C.tex = t; C.mat.uniforms.map.value = t; C.smat.uniforms.map.value = t;
   } else { const x = C.canvas.getContext("2d")!; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); }
   return C.canvas;
 }

@@ -16,7 +16,7 @@ import { aimPart, constrain, moveHips, poseCtx, reachLimb, toPose2D } from "../e
 import { partGizmo, ringHit, trackGain, worldSkeleton, type Gizmo } from "../engine/gizmo";
 import { dragGizmo3d, drawGizmo3d, gizmo3d, hitGizmo3d, type G3, type G3Axis } from "./gizmo3d";
 import { propWorld } from "../engine/props";
-import { modelCornersOf, pickModelAt } from "../engine/render";
+import { jointWorld, modelCornersOf, pickModelAt } from "../engine/render";
 import { drawHelpers, type HelperHit } from "../engine/helpers";
 import { AddMenu } from "./Outliner";
 import { chainPaths, drawChain, drawTurnArrow } from "../engine/motionChain";
@@ -261,6 +261,7 @@ export default function Viewport() {
     }
     (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
     (window as unknown as { __toonerView?: { ox: number; oy: number; sc: number } }).__toonerView = { ox: v.ox, oy: v.oy, sc };
+    (window as unknown as { __toonerLow?: unknown }).__toonerLow = (id: string, t: number) => { const P = useStore.getState().project, L = P.layers.find((l) => l.id === id); if (!L || (L.kind !== "character" && L.kind !== "rig")) return null; let lo = -Infinity; for (const n of ["hip", "neckTop", "headC", "handR", "handL", "kneeR", "kneeL", "ankleR", "ankleL", "elbowR", "elbowL"]) { const q = jointWorld(L, P, t, [n]); if (q) lo = Math.max(lo, q[1]); } return lo; };   // (e2e: the lowest point of the body)
     (window as unknown as { __toonerPlace?: unknown }).__toonerPlace = (id: string, t: number) => { const P = useStore.getState().project, L = P.layers.find((l) => l.id === id); return L && (L.kind === "character" || L.kind === "rig") ? placementOf(L, P, t) : null; };
     // outside the frame: still visible, under a light gray veil (only the frame is exported)
     if (viewCam) {

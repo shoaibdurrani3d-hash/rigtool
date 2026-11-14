@@ -4,6 +4,7 @@
 // picking and export see the same camera; transitions mix the two shots around a cut.
 import type { CameraState, Ease, Key, Project } from "./types";
 import { focalFor } from "./camera";
+import { evalKeys } from "./keys";
 import { charTypeOf, placementOf } from "./render";
 import { sortedShots, type Shot } from "./transitions";
 import type { Animated } from "./types";
@@ -27,15 +28,24 @@ function targetsOf(p: Project, s: Shot): Animated[] {
 export function shotState(p: Project, s: Shot, u: number): CameraState {
   const fov = p.camera.base.fov || 40, t = s.t0 + (s.t1 - s.t0) * u, a = s.amount ?? 1;
   let T = targetsOf(p, s).map((l) => subject(p, l, t));
+  // objects named as targets (a wall, a trampoline): framed with the characters (their base, their height)
+  for (const id of s.targets) {
+    const O = p.layers.find((l) => l.id === id);
+    if (!O || O.kind !== "prop" || !O.visible) continue;
+    const ev = (k: string, d: number) => (O.tracks[k]?.length ? evalKeys(O.tracks[k], t, d) : d);
+    const sc = ev("scale", 1), H = O.model ? O.model.size * sc * 0.8 : O.h * sc;
+    T.push({ x: ev("x", p.width / 2), y: O.model ? ev("y", p.groundY) : ev("y", p.groundY) + H / 2, z: ev("z", O.z), H: Math.min(H, Math.max(1, ...T.map((q) => q.H)) * 2) });
+  }
   if ((s.framing === "close" || s.framing === "xclose") && T.length > 1) T = T.slice(0, 1);    // a close-up of a group: the first one named
   const base: CameraState = { ...p.camera.base, shake: 0, shakeSpeed: 1, roll: 0, pitch: 0, yaw: s.side || 0, fov };
   if (!T.length) return { ...base, tx: p.width / 2, ty: p.height / 2, tz: 0, dist: focalFor(fov, p.height) };
-  const Hm = Math.max(...T.map((q) => q.H));
+  // wider framings show a person-sized space at least (a small cartoon character in a 3D set keeps the set around it)
+  const Hm = Math.max(...T.map((q) => q.H), /^(wide|establish|full)$/.test(s.framing) && p.units ? 2.5 * p.units : 0);
   let fx = T.reduce((v, q) => v + q.x, 0) / T.length, fz = T.reduce((v, q) => v + q.z, 0) / T.length;
   let span = Hm * SPAN[s.framing];
   const focusOf = (q: { y: number; H: number }) => q.y - q.H * FOCUS[s.framing];
   let fy = T.reduce((v, q) => v + focusOf(q), 0) / T.length;
-  if (s.framing === "two" || (T.length > 1 && (s.framing === "wide" || s.framing === "full" || s.framing === "medium"))) {
+  if (s.framing === "two" || (T.length > 1 && (s.framing === "wide" || s.framing === "full" || s.framing === "medium" || s.framing === "establish"))) {
     // fit everyone: width and height of the group, with a margin
     const x0 = Math.min(...T.map((q) => q.x)) - Hm * 0.45, x1 = Math.max(...T.map((q) => q.x)) + Hm * 0.45;
     span = Math.max(span, ((x1 - x0) / (p.width / p.height)) * 1.08, Hm * 1.15);

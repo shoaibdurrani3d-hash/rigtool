@@ -899,11 +899,14 @@ function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, bas
   // its own camera: level, looking along its facing, as far away as the scene camera (same detail on screen)
   const y = (pl.yaw * Math.PI) / 180;
   const right: V3 = [Math.cos(y), 0, -Math.sin(y)], down: V3 = [0, 1, 0], forward: V3 = [Math.sin(y), 0, Math.cos(y)];
-  const zoom = Math.hypot(base.a, base.b) || 1, dist = Math.max(200, fc.depth), focal = cam.focal * zoom;
-  const k = focal / dist;
-  const P = charTypeOf(l), hh = ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1) * k;
-  const span = Math.min(2400, Math.max(32, hh * 2.1));
-  const w = Math.ceil(span), h = Math.ceil(span), cx = w / 2, cy = h * 0.78;
+  const zoom = Math.hypot(base.a, base.b) || 1, dist = Math.max(200, fc.depth);
+  // detail: a little finer than the screen (smooth edges); a character filling the frame keeps all of itself in the
+  // card (less detail per pixel, never cropped)
+  const P = charTypeOf(l), tall = ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1);
+  let focal = cam.focal * zoom * 1.5, k = focal / dist;
+  if (tall * k * 2.4 > 3072) { k = 3072 / (tall * 2.4); focal = k * dist; }
+  const hh = tall * k, span = Math.max(32, hh * 2.4);
+  const w = Math.ceil(span), h = Math.ceil(span), cx = w / 2, cy = h * 0.7;
   const pos: V3 = [foot[0] - forward[0] * dist, foot[1], foot[2] - forward[2] * dist];
   const home: Projector = { pos, forward, right, down, focal, cx, cy, project(q: V3) {
     const d: V3 = [q[0] - pos[0], q[1] - pos[1], q[2] - pos[2]], zc = dot(d, forward);

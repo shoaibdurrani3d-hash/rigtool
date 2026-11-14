@@ -75,6 +75,17 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
     if (i % every === 0) frames.push({ t: o.t + i * dt, P: Object.fromEntries(NAMES.map((k) => [k, [P[k][0], P[k][1]]])) as Record<N, P2> });
     slide *= Math.exp(-2.2 * dt);
   }
+  applyRagFrames(p, L, o, frames, c0, THICK, sc, ax, across, null);
+  return true;
+}
+
+// a ragdoll's frames (pose units: x along the body's plane, y down, 0 = the floor) -> the character's own keys: the
+// body turn (spine), the head (neck), the limbs joint by joint, a lift off the floor, and where the body is: from
+// xz (world, per time: a ragdoll worked out in the 3D world, 12C) or carried with the hips along the plane
+export type RagFrame = { t: number; P: Record<N, P2> };
+export function applyRagFrames(p: Project, L: Animated, o: { t: number; speed: number }, frames: RagFrame[], c0: ReturnType<typeof poseCtx>, THICK: Partial<Record<N, number>>, sc: number, ax: [number, number], across: [number, number], xz: ((t: number) => [number, number]) | null) {
+  const fps = Math.round(1 / Math.max(1e-3, (frames[1]?.t ?? frames[0].t + 1 / 30) - frames[0].t));
+  const pts = c0.sol.pts as unknown as Record<string, P2>;
   // keys: per frame, the body turn (spine), the head (neck), the limbs (IK), where the body is
   const put = (k: string, t: number, v: number, ease: Ease = "linear") => { const old = (L.tracks?.[k] || []) as Key<number>[]; const out = old.filter((q) => Math.abs(q.t - t) > 1e-4); out.push({ t: Math.round(t * 1000) / 1000, v: Math.round(v * 100) / 100, ease }); L.tracks = { ...(L.tracks || {}), [k]: out.sort((a, b) => a.t - b.t) }; };
   const ang = (a: P2, b: P2) => (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
@@ -116,12 +127,13 @@ export function ragdoll(p: Project, L: Animated, o: RagdollOpts) {
     put("lift", t, Math.max(0, -low));
     acrossDist += ((o.speed * 0.6) / fps) * Math.exp(-2.2 * (t - o.t));
     const dx = (F.P.hip[0] - hip0[0]) * sc;
-    xs.push({ t: Math.round(t * 1000) / 1000, v: Math.round(x0 + ax[0] * dx + across[0] * acrossDist), ease: "linear" } as Key<number>);
-    zs.push({ t: Math.round(t * 1000) / 1000, v: Math.round(z0 + ax[1] * dx + across[1] * acrossDist), ease: "linear" } as Key<number>);
+    const w = xz ? xz(t) : null;
+    xs.push({ t: Math.round(t * 1000) / 1000, v: Math.round(w ? w[0] : x0 + ax[0] * dx + across[0] * acrossDist), ease: "linear" } as Key<number>);
+    zs.push({ t: Math.round(t * 1000) / 1000, v: Math.round(w ? w[1] : z0 + ax[1] * dx + across[1] * acrossDist), ease: "linear" } as Key<number>);
     if (i === frames.length - 1) { for (const k of ["b", "h", "lift", "a0", "a1", "a2", "a3", "l0", "l1", "l2", "l3"]) { const tr = L.tracks?.[k]; if (tr?.length) tr[tr.length - 1] = { ...tr[tr.length - 1], ease: "hold" }; } }
   });
   if (xs.length) xs[xs.length - 1] = { ...xs[xs.length - 1], ease: "hold" };
   if (zs.length) zs[zs.length - 1] = { ...zs[zs.length - 1], ease: "hold" };
   L.x = xs; L.z = zs;
-  return true;
 }
+export const RAG_NAMES = NAMES;

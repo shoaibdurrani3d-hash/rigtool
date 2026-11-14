@@ -15,7 +15,8 @@ import { evalKeys } from "./keys";
 import { jointWorld, placementOf, charTypeOf } from "./render";
 import { groundOf } from "../story/terrain";
 import { voronoi } from "../story/phys";
-import { ragdoll } from "../story/ragdoll";
+import { ragdoll, applyRagFrames, RAG_NAMES, type RagFrame } from "../story/ragdoll";
+import { poseCtx } from "./posing";
 import type { ParticleDef } from "./particles";
 
 type MMod = typeof import("./models");
@@ -225,6 +226,13 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
           // Jolt: a 3D model is its own box, turned as it is, and turns freely; flat things turn in the picture
           if (o.kind === "model" && o.local && S.collider.shape !== "sphere") { const s0 = o.scaleAt(opts.t0); b.shape = { type: "box", h: [o.local[0] * s0, o.local[1] * s0, o.local[2] * s0] }; }
           if (o.kind === "model") { const L2 = o.L as PropLayer; b.q0 = modelEulerToQuat(tv(L2, "rx", opts.t0, 0), tv(L2, "ry", opts.t0, 0), tv(L2, "rot", opts.t0, 0)); b.dof = "all"; } else b.dof = "plane";
+          // 12C: a character goes limp limb by limb as physics takes over: every part collides (Jolt ragdoll)
+          if (o.kind === "character" && o.S.land !== "feet") {
+            const A = o.L as Animated;
+            const at = (t: number) => { const J: Record<string, V3> = {}; for (const n of RAG_NAMES) { const q = jointWorld(A, p, t, [n]); if (q) J[n] = q; } return J; };
+            const j0 = at(opts.t0), hd = j0.headC && j0.neckTop ? Math.hypot(j0.headC[0] - j0.neckTop[0], j0.headC[1] - j0.neckTop[1], j0.headC[2] - j0.neckTop[2]) : o.half[0];
+            b.rag = { at, thick: { torso: o.half[0] * 0.8, limb: Math.max(0.025 * U, o.half[0] * 0.3), head: Math.max(0.06 * U, hd * 0.9) } };
+          }
         }
         if (S.start === "start") { b.vel = v0 || [0, 0, 0]; }
         else { b.follow = at; b.kick = v0; if (S.start === "time") b.freeAt = S.t0 ?? opts.t0; else b.freeOnContact = true; }
@@ -337,6 +345,28 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
     const id = o.L.id, tr0 = res.tracks[id] || [], from = Math.max(opts.t0, res.released?.[id] ?? (o.S.start === "start" ? opts.t0 : Infinity));
     let tr = keysOf(tr0.filter((k) => k.t >= from - 1e-4 && inRange(k.t)));
     if (!tr.length) continue;
+    const RF = (res as { rag?: Record<string, { t: number; J: Record<string, V3> }[]> }).rag?.[id];
+    if (o.kind === "character" && RF?.length) {
+      // 12C: the ragdoll's limbs, fitted onto the character's own joints; its body where its hips are, on the ground
+      const A = o.L as Animated, frames = RF.filter((f) => f.t >= from - 1e-4 && inRange(f.t));
+      if (frames.length) {
+        const c0 = poseCtx(A, p, from), sc = Math.max(0.05, c0.sc), pl = Math.hypot(c0.ph[0], c0.ph[2]) || 1, ax: [number, number] = [c0.ph[0] / pl, c0.ph[2] / pl];
+        const hip0 = (c0.sol.pts as unknown as Record<string, [number, number]>).hip;
+        const floor = (x: number, z: number) => (G.real ? G.height(x, z) : p.groundY);
+        const trav = (t: number) => { const q = placementOf(A, p, t), x0 = evalKeys(A.x, t, p.width / 2), z0 = evalKeys(A.z, t, 0); return [q.x - x0, q.z - z0]; };
+        const fr: RagFrame[] = frames.map((f) => { const H = f.J.hip, gy = floor(H[0], H[2]); return { t: f.t, P: Object.fromEntries(RAG_NAMES.filter((n) => f.J[n]).map((n) => { const q = f.J[n]; return [n, [hip0[0] + ((q[0] - H[0]) * ax[0] + (q[2] - H[2]) * ax[1]) / sc, (q[1] - gy) / sc]]; })) as RagFrame["P"] }; });
+        const hipAt = (t: number) => { let k = 0; while (k + 1 < frames.length && frames[k + 1].t <= t + 1e-6) k++; return frames[k].J.hip; };
+        const thick = { torso: (o.half[0] * 0.8) / sc, limb: Math.max(0.025 * U, o.half[0] * 0.3) / sc };
+        const TH = { hip: thick.torso, chest: thick.torso, neckTop: thick.torso * 0.8, headC: thick.torso * 1.2, elbowR: thick.limb, elbowL: thick.limb, handR: thick.limb, handL: thick.limb, kneeR: thick.limb, kneeL: thick.limb, ankleR: thick.limb, ankleL: thick.limb };
+        if (opts.channels.pos) {
+          A.gy = put(A.gy?.length ? A.gy : [{ t: 0, v: p.groundY }], from, frames.map((f) => ({ t: f.t, v: floor(f.J.hip[0], f.J.hip[2]) })));
+          A.anim = { ...(A.anim || {}), x: true, z: true };
+        }
+        applyRagFrames(p, A, { t: from, speed: 0 }, fr, c0, TH, sc, ax, [0, 0], (t) => { const H = hipAt(t), d = trav(t); return [H[0] - d[0], H[2] - d[1]]; });
+        notes.push(`${A.name} goes limp from ${from.toFixed(2)} s: every part collides (ragdoll)`);
+      }
+      continue;
+    }
     if (o.kind === "character") {
       const A = o.L as Animated, P = charTypeOf(A);
       // a hard landing on the ground: from there the body goes limp limb by limb (ragdoll), or lands on its feet

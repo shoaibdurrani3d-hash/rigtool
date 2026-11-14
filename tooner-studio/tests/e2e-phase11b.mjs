@@ -80,7 +80,7 @@ await page.waitForTimeout(500);
 const res = await page.evaluate(() => {
   const P = window.__tooner.getState().project, L = (n) => P.layers.find((l) => l.name === n), R = L("Rusty"), U = P.units || 250;
   const ev = (k, t, d) => { if (!k || !k.length) return d; let i = -1; for (let j = 0; j < k.length; j++) if (k[j].t <= t + 1e-6) i = j; if (i < 0) return k[0].v; const a = k[i], b = k[i + 1]; if (!b || a.ease === "hold") return a.v; return a.v + (b.v - a.v) * ((t - a.t) / (b.t - a.t)); };
-  const gy = (t) => (P.groundY - ev(R.gy, t, P.groundY)) / U;
+  const gy = (t) => (ev(R.gy, t, P.groundY) - window.__toonerLow(R.id, t)) / U;      // the lowest point of his body above the ground under him
   const hs = []; for (let t = 1.5; t < 6.5; t += 0.05) hs.push({ t: Math.round(t * 100) / 100, h: Math.round(gy(t) * 100) / 100, x: Math.round(((ev(R.x, t, 0) - P.width / 2) / U) * 100) / 100 });
   return { notes: P.bake.last.notes, pieces: P.layers.filter((l) => /Glass piece/.test(l.name)).length, flying: P.layers.filter((l) => /Glass piece/.test(l.name) && (l.tracks.x || []).length > 3).length, hs, every: (() => { const k = (R.gy || []).filter((q) => q.t > 1.7 && q.t < 2.4); return k.length > 2 ? Math.round((k[2].t - k[1].t) * P.fps) : 0; })(), sq: (L("Trampoline").tracks.sy || []).length, rag: (R.tracks.a0 || []).filter((q) => q.t > 3).length };
 });

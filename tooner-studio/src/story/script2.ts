@@ -192,6 +192,7 @@ function castBlock(n: Node, doc: StoryDoc, err: (l: number, m: string) => void) 
     const c: CastMember = { name, type: /\.(svg|psd|png)$/i.test(type) ? type : lc(type), face: /legacy|pack|old/.test(f) ? "legacy" : /\bnone\b|\bno face\b/.test(f) ? "none" : "kit", opts: f.split(/[\s,]+/).filter((w) => w && !/^(kit|legacy|none)$/.test(w)) };
     if (o.life && /off|no/i.test(o.life)) c.opts!.push("still");
     if (o.hit || o.hits) c.hit = o.hit || o.hits;
+    if (o.height || o.tall) c.height = num(o.height || o.tall);
     if (o.joints || o.elastic || o.spring) c.joints = o.joints || (o.elastic ? "elastic " + o.elastic : "springy " + o.spring);
     doc.cast.push(c);
   }
