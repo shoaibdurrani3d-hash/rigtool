@@ -7,16 +7,18 @@ A Windows desktop app for rigging and animating characters for YouTube videos. I
 The first step of the new framework (option A). Frames with 3D models are now drawn as **one three.js scene on the
 GPU, through one camera**, instead of rendering each model separately and laying 2D pictures over it:
 - **3D models stay loaded as scene objects**: they are moved, not re-rendered for every character in front of them.
-  The sun's shadow map is redrawn only when a model or the sun changes. (Scenes with no 3D models and no turned camera
-  still use the plain 2D path.)
+  The 3D part of the frame (with its depth) is kept while the set, the lights and the camera stay still, so posing a
+  character in front of a set or scrubbing a still shot draws only the characters (in the park test: ~350 ms → ~80 ms
+  per redraw on the software GPU of the test machine; a real graphics card is far faster). (Scenes with no 3D models
+  and no turned camera still use the plain 2D path.)
 - **Depth per pixel**: characters, faces, held objects and their shadows are **cards standing at their place in the
   world**, so the depth buffer decides what is in front, pixel by pixel: Rusty is in front of the glass before he breaks
   it, and the window frame hides him as he goes through. The shot and the free view agree.
 - **Zoom / pan apply to 3D**: the scene camera's projection carries the editor's zoom and pan, so the set no longer
   stays put while the 2D zooms.
 - **Flat (2D) rigs are paper cut-outs in the world**: drawn straight from in front of their own facing, then stood on
-  their pose plane. Orbiting the camera narrows them, from behind they show the art mirrored, and they **cast real
-  shadows** on the set (or on the ground when there is no set). They no longer turn to face the camera.
+  their pose plane. Orbiting the camera narrows them, from behind they show the art mirrored, and their shadow is the
+  cut-out thrown along the sun onto the ground (it turns with the sun and the character). They no longer turn to face the camera.
 - **3D objects in the viewport**: click a 3D object to select it (a dashed box outlines it). **G** = move arrows along
   the world X / Y (up) / Z axes, **R** = rings to turn about each axis, **S** = cubes to scale (the middle square scales
   evenly). Drags set keys at the playhead like any other edit. Clicking a set's ground does not select the set (pick it

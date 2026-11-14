@@ -798,14 +798,14 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     const env = items.find((q) => q.model?.env)?.model;
     const castCards = !!(rig?.key?.cast && rig.key.castOp > 0.01 && flatRigs.length);
     const firstFoot = flatRigs.length ? placementOf(flatRigs[0], project, t) : null;
-    ST.beginFrame({ cam, W, H, base, cw: ctx.canvas.width, ch: ctx.canvas.height, quality: MM.getQuality(), rig, shadows: !!env || castCards, reach, focus: env?.at ?? (firstFoot ? [firstFoot.x, firstFoot.y, firstFoot.z] : undefined), ground: env ? undefined : project.groundY });
+    ST.beginFrame({ cam, W, H, base, cw: ctx.canvas.width, ch: ctx.canvas.height, quality: MM.getQuality(), rig, shadows: !!env, reach, focus: env?.at ?? (firstFoot ? [firstFoot.x, firstFoot.y, firstFoot.z] : undefined), ground: env ? undefined : project.groundY });
     let order = 0;
     resetBuffers();
     const carded = new Set(flatRigs.map((q) => q.id));
     for (const it of items) {
       if (it.model) { ST.addModel({ ...it.model, highlight: !!opts.guides && opts.selection === it.model.layer }); continue; }
       if (it.host && carded.has(it.host) && it.who?.id !== it.host) continue;          // drawn on its character's card
-      if (it.who && carded.has(it.who.id)) { worldCard(it.who as RigLayer, project, t, cam, base, opts, order++, castCards, hits); continue; }
+      if (it.who && carded.has(it.who.id)) { worldCard(it.who as RigLayer, project, t, cam, base, opts, order++, castCards && rig?.key ? { dir: rig.key.dir, ground: placementOf(it.who, project, t).y, color: rig.key.shadow, opacity: Math.min(1, rig.key.castOp * Math.min(1, rig.key.strength)) } : null, hits); continue; }
       const mark = resetBuffers.mark();
       const L = layerOf(it, ctx, base, cam, it.lit ? rig : null, blurOf);
       if (L) {
@@ -891,7 +891,7 @@ function finishFrame(ctx: CanvasRenderingContext2D, project: Project, t: number,
 
 // a flat rig as a paper cut-out in the world (12A): drawn from straight in front of its facing (with its face, what
 // it holds, its light) onto a card standing on its pose plane; the scene camera sees that card from wherever it is
-function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, base: DOMMatrix, opts: RenderOpts, order: number, cast: boolean, hits: CharHit[]) {
+function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, base: DOMMatrix, opts: RenderOpts, order: number, cast: import("./stage").CardShadow | null, hits: CharHit[]) {
   const pl = placementOf(l, project, t), foot: V3 = [pl.x, pl.y, pl.z];
   const fc = cam.project(foot);
   if (!fc) return;

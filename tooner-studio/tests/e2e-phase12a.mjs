@@ -93,8 +93,10 @@ const Gz = await page.evaluate((n) => { const s = window.__tooner.getState(); re
 await page.evaluate((id) => window.__tooner.getState().select(id), Gz); await page.waitForTimeout(600);
 const Go = await page.evaluate(() => window.__toonerGiz3);
 if (Go) {
-  // a point a little above the gizmo's base: on the object
-  const c = await client({ x: Go.o.x, y: Go.o.y - 25 / zoomed });
+  // halfway up the Y arrow (a pane stands up from its base), kept inside the view
+  const c0 = await client({ x: (Go.o.x + Go.ends.y.x) / 2, y: (Go.o.y + Go.ends.y.y) / 2 });
+  const c = { x: Math.max(box.x + 4, Math.min(box.x + box.width - 4, c0.x)), y: Math.max(box.y + 4, Math.min(box.y + box.height - 4, c0.y)) };
+  console.log("   zoom", zoomed.toFixed(2), "click at", Math.round(c.x - box.x), Math.round(c.y - box.y));
   await page.evaluate(() => window.__tooner.getState().select(null)); await page.waitForTimeout(300);
   await page.mouse.click(c.x, c.y); await page.waitForTimeout(600);
 }

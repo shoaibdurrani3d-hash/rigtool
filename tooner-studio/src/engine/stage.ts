@@ -178,32 +178,42 @@ export function addCard(x: number, y: number, w: number, h: number, plane: CardP
     m4.multiply(new THREE.Matrix4().makeScale(S, S, 1));
   }
   M.matrix.copy(m4); M.matrixWorldNeedsUpdate = true;
-  M.renderOrder = 1000 + order;
+  M.renderOrder = 1000 + order * 2 + 1;
   M.visible = true;
-  if (!M.parent) scene.add(M);
+  if (!M.parent) cardScene.add(M);
 }
 
 // ---------- world cards: a flat (paper cut-out) character standing in the world on its own plane ----------
 // Drawn from straight in front of its facing, the card turns with the character, not with the camera: seen from
-// the side it narrows, from behind it shows the art mirrored, and it casts a real shadow on the set.
-interface WCard { mesh: THREE.Mesh; geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial; depthMat: THREE.MeshDepthMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }
+// the side it narrows, from behind it shows the art mirrored. Its shadow is the card itself thrown along the sun onto
+// the ground (exact on flat ground, and it never makes the set draw again).
+const cardScene = new THREE.Scene();
+interface WCard { mesh: THREE.Mesh; geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; sgeo: THREE.BufferGeometry; smat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }
 const wcards: WCard[] = [];
-let nW = 0, castingCards = 0;
+let nW = 0;
+const SH_VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+const SH_FRAG = "uniform sampler2D map; uniform vec3 color; uniform float opacity; varying vec2 vUv; void main() { float a = texture2D(map, vUv).a * opacity; if (a < 0.004) discard; gl_FragColor = vec4(color * a, a); }";
+const quadGeo = () => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2));
+  g.setIndex([0, 2, 1, 2, 3, 1]);
+  return g;
+};
+const newTex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
 function wcard(i: number): WCard {
   let C = wcards[i];
   if (!C) {
-    const canvas = document.createElement("canvas");
-    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.premultiplyAlpha = true; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
-    geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2));
-    geo.setIndex([0, 2, 1, 2, 3, 1]);
+    const canvas = document.createElement("canvas"), tex = newTex(canvas);
+    const geo = quadGeo(), sgeo = quadGeo();
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-    const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.customDepthMaterial = depthMat; mesh.frustumCulled = false;
-    C = { mesh, geo, mat, depthMat, tex, canvas };
+    const smat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, color: { value: new THREE.Color(0, 0, 0) }, opacity: { value: 0.35 } }, vertexShader: SH_VERT, fragmentShader: SH_FRAG,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+    const mesh = new THREE.Mesh(geo, mat), shadow = new THREE.Mesh(sgeo, smat);
+    mesh.frustumCulled = false; shadow.frustumCulled = false;
+    C = { mesh, geo, mat, shadow, sgeo, smat, tex, canvas };
     wcards[i] = C;
+    cardScene.add(mesh, shadow);
   }
   return C;
 }
@@ -211,34 +221,39 @@ export function worldCardCanvas(w: number, h: number): HTMLCanvasElement {
   const C = wcard(nW);
   if (C.canvas.width !== w || C.canvas.height !== h) {
     C.canvas.width = w; C.canvas.height = h;
-    C.tex.dispose(); const t = new THREE.CanvasTexture(C.canvas); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
-    C.tex = t; C.mat.map = t; C.depthMat.map = t; C.mat.needsUpdate = true; C.depthMat.needsUpdate = true;
+    C.tex.dispose(); const t = newTex(C.canvas);
+    C.tex = t; C.mat.map = t; C.smat.uniforms.map.value = t; C.mat.needsUpdate = true;
   } else { const x = C.canvas.getContext("2d")!; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); }
   return C.canvas;
 }
-// the card last handed out by worldCardCanvas, with its corners in the world (top-left, top-right, bottom-left, bottom-right)
-export function addWorldCard(corners: [V3, V3, V3, V3], order: number, cast: boolean) {
+export interface CardShadow { dir: V3; ground: number; color: string; opacity: number }
+// the card last handed out by worldCardCanvas, with its corners in the world (top-left, top-right, bottom-left,
+// bottom-right); with a shadow: dir = toward the sun (world), ground = the ground's height under it
+export function addWorldCard(corners: [V3, V3, V3, V3], order: number, sh: CardShadow | null) {
   const C = wcard(nW++);
   C.tex.needsUpdate = true;
   const pos = C.geo.getAttribute("position") as THREE.BufferAttribute;
   corners.forEach((q, i) => { const v = toThree(q); pos.setXYZ(i, v.x, v.y, v.z); });
-  pos.needsUpdate = true; C.geo.computeBoundingSphere();
-  C.mesh.castShadow = cast; C.mesh.receiveShadow = false;
-  C.mesh.renderOrder = 1000 + order; C.mesh.visible = true;
-  if (cast) castingCards++;
-  if (!C.mesh.parent) scene.add(C.mesh);
+  pos.needsUpdate = true;
+  C.mesh.renderOrder = 1000 + order * 2 + 1; C.mesh.visible = true;
+  C.shadow.visible = !!sh;
+  if (sh) {
+    // each corner along the light onto the ground (world y grows down: away from the sun = -dir), a hair above it
+    const L = Math.hypot(...sh.dir) || 1, d: V3 = [-sh.dir[0] / L, Math.max(0.12, -sh.dir[1] / L), -sh.dir[2] / L];
+    const sp = C.sgeo.getAttribute("position") as THREE.BufferAttribute;
+    corners.forEach((q, i) => { const tt = Math.max(0, (sh.ground - q[1]) / d[1]); const v = toThree([q[0] + d[0] * tt, sh.ground - 1.5, q[2] + d[2] * tt]); sp.setXYZ(i, v.x, v.y, v.z); });
+    sp.needsUpdate = true;
+    C.smat.uniforms.color.value.set(sh.color); C.smat.uniforms.opacity.value = sh.opacity;
+    C.shadow.renderOrder = 1000 + order * 2;
+  }
 }
-// the ground that shows those shadows when there is no 3D set under them
-const catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32 }));
-catcher.rotation.x = -Math.PI / 2; catcher.receiveShadow = true; catcher.visible = false; catcher.renderOrder = 999;
-scene.add(catcher);
 
 // ---------- the frame ----------
 export interface StageFrame { cam: Projector; W: number; H: number; base: DOMMatrix; cw: number; ch: number; quality: number; rig: LightRig | null; shadows: boolean; reach: number; focus?: V3; ground?: number }
 let SHADOWS = false;
 // start a frame: the camera (with the editor's zoom / pan in its projection) and the lights
 export function beginFrame(F: StageFrame) {
-  FRAME++; nCards = 0; nW = 0; castingCards = 0;
+  FRAME++; nCards = 0; nW = 0;
   for (const C of cards) C.mesh.visible = false;
   for (const C of wcards) C.mesh.visible = false;
   for (const I of insts.values()) I.root.visible = false;
@@ -289,9 +304,6 @@ function lightsFor(F: StageFrame, q: number) {
   sun.position.copy(focus).addScaledVector(dir, r * 1.5); sun.target.position.copy(focus);
   sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
   SHADOWS = F.shadows;
-  // no set: an invisible ground at the comp's ground line catches the characters' shadows
-  catcher.visible = SHADOWS && F.ground !== undefined;
-  if (catcher.visible) { catcher.position.set(focus.x, -F.ground!, focus.z); catcher.scale.set(r * 4, r * 4, 1); }
   R!.shadowMap.enabled = SHADOWS;
   sun.castShadow = SHADOWS;
   if (SHADOWS) {
@@ -310,23 +322,64 @@ function lightsFor(F: StageFrame, q: number) {
 function shadowsDue() {
   if (!SHADOWS) return;
   R!.shadowMap.autoUpdate = false;
-  if (castingCards) { R!.shadowMap.needsUpdate = true; shadowKey = ""; return; }     // characters move: every frame
   let k = sun.position.toArray().map((v) => v.toFixed(1)).join(",") + "|" + sun.shadow.mapSize.x;
   for (const I of insts.values()) if (I.root.visible) { I.root.updateMatrixWorld(); k += "|" + I.root.uuid + ":" + I.root.matrixWorld.elements.map((v) => v.toFixed(2)).join(","); }
   R!.shadowMap.autoUpdate = false;
   if (k !== shadowKey) { shadowKey = k; R!.shadowMap.needsUpdate = true; }
 }
 export const addModel = (P: ModelPlace) => placeModel(P);
+// the 3D part of the frame (models, their light and shadows) with its depth, kept while none of it changes: posing a
+// character in front of a still set, or scrubbing with a still camera, draws only the cards
+let cacheRT: THREE.WebGLRenderTarget | null = null, cacheKey = "";
+const BLIT_FRAG = `uniform sampler2D tColor; uniform sampler2D tDepth; varying vec2 vUv;
+float toSRGB(float c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }
+void main() { vec4 c = texture2D(tColor, vUv); gl_FragDepth = texture2D(tDepth, vUv).r;
+  if (c.a < 0.002) { gl_FragColor = vec4(0.0); return; }
+  vec3 s = c.rgb / c.a; gl_FragColor = vec4(vec3(toSRGB(s.r), toSRGB(s.g), toSRGB(s.b)) * c.a, c.a); }`;
+const blitMat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: null }, tDepth: { value: null } }, vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: BLIT_FRAG,
+  depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+const blitScene = new THREE.Scene(), blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMat));
+const stateKey = () => {
+  let k = cam.matrixWorld.elements.map((v) => v.toFixed(3)).join(",") + "|" + cam.projectionMatrix.elements.map((v) => v.toPrecision(7)).join(",") + "|" + R!.domElement.width + "x" + R!.domElement.height;
+  k += "|" + [amb.color.getHexString(), amb.intensity, sun.color.getHexString(), sun.intensity, sun.position.toArray().map((v) => v.toFixed(1)).join(","), SHADOWS].join(",");
+  for (const L of lamps) k += "|" + (L.visible ? [L.color.getHexString(), L.intensity, L.distance, L.position.toArray().map((v) => v.toFixed(1)).join(",")].join(",") : "-");
+  for (const I of insts.values()) {
+    if (!I.root.visible) continue;
+    I.root.updateMatrixWorld();
+    k += "|" + I.root.uuid + ":" + I.root.matrixWorld.elements.map((v) => v.toFixed(2)).join(",");
+    I.root.traverse((q) => { const M = q as THREE.Mesh; if (M.isMesh) { const m = (Array.isArray(M.material) ? M.material[0] : M.material) as THREE.MeshStandardMaterial; k += (M.visible ? "v" : "h") + m.opacity.toFixed(2) + (m.emissive ? m.emissive.getHexString() : ""); } });
+  }
+  return k;
+};
+export let lastFrameCached = false;
 // draw the frame and lay it over ctx (canvas pixels)
 export function endFrame(ctx: CanvasRenderingContext2D) {
   // models no layer asked for this frame: hidden, and dropped after a while
   for (const [id, I] of insts) if (FRAME - I.used > 120) { scene.remove(I.root); insts.delete(id); }
   for (let i = nCards; i < cards.length; i++) cards[i].mesh.visible = false;
-  for (let i = nW; i < wcards.length; i++) wcards[i].mesh.visible = false;
-  shadowsDue();
+  for (let i = nW; i < wcards.length; i++) { wcards[i].mesh.visible = false; wcards[i].shadow.visible = false; }
+  const rw = R!.domElement.width, rh = R!.domElement.height;
+  if (!cacheRT || cacheRT.width !== rw || cacheRT.height !== rh) {
+    cacheRT?.dispose();
+    cacheRT = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: 4, depthBuffer: true });
+    cacheRT.depthTexture = new THREE.DepthTexture(rw, rh, THREE.UnsignedIntType);
+    cacheKey = "";
+  }
+  const key = stateKey();
+  lastFrameCached = key === cacheKey;
+  if (!lastFrameCached) {
+    shadowsDue();
+    R!.setRenderTarget(cacheRT); R!.setClearColor(0x000000, 0); R!.clear(); R!.render(scene, cam);
+    cacheKey = key;
+  }
+  // the 3D part with its depth, then the cards tested against it
   R!.setRenderTarget(null);
-  R!.clear();
-  R!.render(scene, cam);
+  R!.autoClear = false; R!.clear();
+  blitMat.uniforms.tColor.value = cacheRT.texture; blitMat.uniforms.tDepth.value = cacheRT.depthTexture;
+  R!.render(blitScene, blitCam);
+  R!.render(cardScene, cam);
+  R!.autoClear = true;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true;
   ctx.drawImage(R!.domElement, 0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.restore();
