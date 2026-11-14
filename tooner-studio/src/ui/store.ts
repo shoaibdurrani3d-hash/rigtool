@@ -431,7 +431,8 @@ export const useStore = create<State>((set, get) => ({
   },
   // from the playhead on, follow another bone (or nothing) without a jump
   async bakePhysics(opts) {
-    const [B, PT] = await Promise.all([import("../engine/bake"), import("../engine/particles")]);
+    const [B, PT, JL] = await Promise.all([import("../engine/bake"), import("../engine/particles"), import("../engine/jolt")]);
+    if ((opts?.solver ?? get().project.bake?.opts?.solver) !== "classic") await JL.loadJolt();      // 12B: Jolt (WebAssembly) on first use
     const srcs = get().project.layers.flatMap((l) => (l.kind === "prop" && l.model ? [l.model.src] : []));
     let MM: typeof import("../engine/models") | null = null;
     if (srcs.length) { MM = await import("../engine/models"); await Promise.all(srcs.map((q) => MM!.loadModel(q))); }

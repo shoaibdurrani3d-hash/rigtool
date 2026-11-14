@@ -9,7 +9,7 @@ import type { Animated, BakeOpts, Layer, PhysicsSettings, PhysModifier, PhysZone
 import { drawAppearance } from "../vector/stroke";
 import { appearanceAt } from "../vector/animate";
 
-const MOD_LABEL: Record<PhysModifier["kind"], string> = { breakable: "Breakable", bouncy: "Bouncy (trampoline)", soft: "Soft (give, no break)", sticky: "Sticky (stops dead)" };
+const MOD_LABEL: Record<PhysModifier["kind"], string> = { breakable: "Breakable", bouncy: "Bouncy (trampoline)", soft: "Soft (give, no break)", sticky: "Sticky (stops dead)", softbody: "Soft body (Jolt: a sheet that gives and throws back)" };
 
 export function PhysicsPanel({ L }: { L: PropLayer | Animated }) {
   const s = usePanelStore();

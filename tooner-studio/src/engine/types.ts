@@ -177,7 +177,13 @@ export type PhysModifier =
   | { kind: "breakable"; on: boolean; strength: number; pieces: number; keepSpeed: number; zone?: string }   // strength: m/s it takes; keepSpeed: how much of its speed the hitter keeps going through (0..1)
   | { kind: "bouncy"; on: boolean; rebound: number; squash: number; zone?: string }                         // rebound > 1 throws it back faster (a trampoline)
   | { kind: "soft"; on: boolean; give: number; wobble: number; zone?: string }                             // a little give and spring back, no break
-  | { kind: "sticky"; on: boolean; zone?: string };                                                        // whatever hits it stops dead there
+  | { kind: "sticky"; on: boolean; zone?: string }                                                         // whatever hits it stops dead there
+  | { kind: "softbody"; on: boolean; stiffness: number; damping: number; mass: number; res: number; zone?: string };   // 12B (Jolt): its top is a cloth sheet pinned at the rim (a trampoline's mat): it gives and throws back
+// 12B scene objects placed like Blender's: a collider (an invisible solid) or a force field. Where: x / y / z (y = its
+// middle, world px); turn: rx / ry / rot; size: scale. Fields point along their turned +X (wind) or turned up (vortex).
+export type HelperSpec =
+  | { kind: "collider"; shape: "box" | "sphere" | "plane" | "capsule"; size: [number, number, number]; bounce: number; friction: number; animated?: boolean }   // size in metres
+  | { kind: "field"; field: "wind" | "turbulence" | "vortex" | "point" | "drag"; strength: number; radius: number; falloff: number; noise: number; seed: number; t0?: number; t1?: number };   // strength m/s² (drag: per s); radius m (0 = everywhere)
 export interface PhysicsSettings {
   body: "off" | "dynamic" | "static" | "animated";   // animated: follows its keys and pushes things (kinematic)
   mass: number; bounce: number; friction: number; drag: number;
@@ -191,7 +197,7 @@ export interface PhysicsSettings {
   breaks?: boolean;                                 // it breaks breakable things it hits (else it bounces off them)
   land?: "ragdoll" | "feet";                        // a hard landing: goes limp, or lands on its feet
 }
-export interface BakeOpts { t0: number; t1: number; every: number; tolerance: number; channels: { pos: boolean; rot: boolean; scale: boolean }; reframe?: boolean }   // reframe: shot cameras follow the baked motion
+export interface BakeOpts { t0: number; t1: number; every: number; tolerance: number; channels: { pos: boolean; rot: boolean; scale: boolean }; reframe?: boolean; solver?: "jolt" | "classic"; substeps?: number }   // reframe: shot cameras follow the baked motion; solver: Jolt (12B) or the built-in one; substeps: physics steps per second
 export interface BakeRecord { opts: BakeOpts; at: number; backup: Record<string, unknown>; made: string[]; notes: string[] }
 export interface PropLayer {
   id: string; kind: "prop"; name: string; visible: boolean;
@@ -200,6 +206,7 @@ export interface PropLayer {
   tracks: Record<string, Key<number>[]>;        // free: x, y, z · attached: ox, oy, oz · both: rx, ry, rot (= Z), scale, opacity
   trackAnim?: Record<string, boolean>;
   physics?: PhysicsSettings;
+  helper?: HelperSpec;                          // 12B: a scene object with no picture (a collider, a force field): shown only in the editor
   attach?: PropAttach | null;
   parents?: { t: number; to: PropAttach | null }[];   // parent switches (from t on), keyable hand-offs
   billboard?: boolean;                          // always face the camera (default for free objects)

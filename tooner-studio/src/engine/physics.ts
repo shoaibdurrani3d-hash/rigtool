@@ -31,9 +31,11 @@ export interface Body {
   kicks?: { t: number; mul: number }[];      // its speed scaled at these times (breaking through a pane of glass)
   // how this surface treats what hits it, at the contact point (a trampoline's mat, a sticky wall; zones decide where)
   react?: (at: V3, t: number) => { rebound?: number; sticky?: boolean; soft?: number } | null;
+  // 12B (Jolt): its starting turn (three.js axes) and whether it turns only in the picture plane or freely
+  q0?: [number, number, number, number]; dof?: "plane" | "all";
 }
 export interface Contact { t: number; a: string; b: string; at: V3; speed: number; impulse: number; normal: V3 }
-export interface Track { t: number; pos: V3; rot: number; vel: V3 }
+export interface Track { t: number; pos: V3; rot: number; vel: V3; q?: [number, number, number, number] }   // q: full turn (Jolt, three.js axes)
 export interface SimResult { tracks: Record<string, Track[]>; contacts: Contact[]; released?: Record<string, number> }
 export interface World { gravity: number; groundY: number | null; units: number; bodies: Body[]; t0: number; t1: number; hz?: number; sample?: number; groundAt?: (x: number, z: number) => number; groundN?: (x: number, z: number) => V3 }   // groundAt / groundN: a real terrain (11A) instead of the flat ground
 

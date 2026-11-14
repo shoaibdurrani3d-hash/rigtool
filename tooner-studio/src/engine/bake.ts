@@ -7,8 +7,9 @@
 //   start      a dynamic body can follow its animation until a time or until it first touches something, then fly
 //   collider   auto (from the object) · box · sphere · capsule · mesh (a 3D model's own meshes, for walls and props)
 //   modifiers  breakable · bouncy (a trampoline: rebound > 1) · soft · sticky — each limited to a zone if wanted
-import type { Animated, BakeOpts, BakeRecord, Key, PhysicsSettings, PhysModifier, PhysZone, Project, PropLayer } from "./types";
-import { simulate, simplify, type Body, type Contact, type Track, type V3 } from "./physics";
+import type { Animated, HelperSpec, BakeOpts, BakeRecord, Key, PhysicsSettings, PhysModifier, PhysZone, Project, PropLayer } from "./types";
+import { simulate, simplify, type Body, type Contact, type SimResult, type Track, type V3 } from "./physics";
+import { joltReady, modelEulerToQuat, quatToModelEuler, simulateJolt, type FieldSpec, type SoftSpec } from "./jolt";
 import { evalKeys } from "./keys";
 import { jointWorld, placementOf, charTypeOf } from "./render";
 import { groundOf } from "../story/terrain";
@@ -28,7 +29,29 @@ export function newModifier(kind: PhysModifier["kind"]): PhysModifier {
   if (kind === "breakable") return { kind, on: true, strength: 2, pieces: 10, keepSpeed: 0.7 };
   if (kind === "bouncy") return { kind, on: true, rebound: 1.1, squash: 0.35 };
   if (kind === "soft") return { kind, on: true, give: 0.6, wobble: 0.5 };
+  if (kind === "softbody") return { kind, on: true, stiffness: 0.55, damping: 0.25, mass: 6, res: 14 };
   return { kind: "sticky", on: true };
+}
+// 12B helpers: a collider / force field object's world direction (its turned +X; up for a vortex)
+const D2R = Math.PI / 180;
+export function helperDir(L: PropLayer, t: number, up = false): V3 {
+  const yaw = tv(L, "ry", t, 0) * D2R, pitch = tv(L, "rx", t, 0) * D2R, roll = tv(L, "rot", t, 0) * D2R;
+  // world: x right, y down, z away. Start: +X (or up = -Y), then roll (about z), pitch (about x), yaw (about up)
+  let v: V3 = up ? [0, -1, 0] : [1, 0, 0];
+  v = [v[0] * Math.cos(roll) - v[1] * Math.sin(roll), v[0] * Math.sin(roll) + v[1] * Math.cos(roll), v[2]];
+  v = [v[0], v[1] * Math.cos(pitch) - v[2] * Math.sin(pitch), v[1] * Math.sin(pitch) + v[2] * Math.cos(pitch)];
+  v = [v[0] * Math.cos(yaw) + v[2] * Math.sin(yaw), v[1], -v[0] * Math.sin(yaw) + v[2] * Math.cos(yaw)];
+  const n = Math.hypot(...v) || 1; return [v[0] / n, v[1] / n, v[2] / n];
+}
+export function helperPos(L: PropLayer, p: Project, t: number): V3 { return [tv(L, "x", t, p.width / 2), tv(L, "y", t, p.groundY - 90), tv(L, "z", t, L.z)]; }
+export function fieldsOf(p: Project): FieldSpec[] {
+  const U = p.units || 180, out: FieldSpec[] = [];
+  for (const L of p.layers) {
+    if (L.kind !== "prop" || !L.visible || L.helper?.kind !== "field") continue;
+    const H = L.helper as Extract<HelperSpec, { kind: "field" }>;
+    out.push({ id: L.id, kind: H.field, pos: helperPos(L, p, 0), dir: helperDir(L, 0, H.field === "vortex"), strength: H.strength, radius: H.radius * U * tv(L, "scale", 0, 1), falloff: H.falloff, noise: H.noise, seed: H.seed, t0: H.t0, t1: H.t1 });
+  }
+  return out;
 }
 export const newZone = (shape: PhysZone["shape"]): PhysZone => ({ id: "z" + Math.random().toString(36).slice(2, 7), shape, x: 0.5, y: 0.5, w: 0.5, h: 0.5, strength: 1, falloff: 0.1, ...(shape === "path" ? { points: [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]] as [number, number][] } : {}) });
 
@@ -171,8 +194,18 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
   const mods = (o: Obj, k: PhysModifier["kind"]) => o.S.modifiers.filter((m) => m.on && m.kind === k);
 
   // the bodies
+  const useJolt = opts.solver !== "classic" && joltReady();
   const bodiesFor = (breaks: Break[]): Body[] => {
     const out: Body[] = [];
+    // 12B collider objects: invisible solids placed in the scene (static, or following their keys)
+    for (const L of p.layers) {
+      if (L.kind !== "prop" || !L.visible || L.helper?.kind !== "collider") continue;
+      const H = L.helper, sc = tv(L, "scale", 0, 1), h: V3 = [H.size[0] * U * sc / 2, H.size[1] * U * sc / 2, H.size[2] * U * sc / 2];
+      const shape: Body["shape"] = H.shape === "sphere" ? { type: "sphere", r: h[0] } : H.shape === "capsule" ? { type: "capsule", r: h[0], h: h[1] * 2 } : H.shape === "plane" ? { type: "box", h: [h[0], Math.max(2, 0.01 * U), h[2]] } : { type: "box", h };
+      const at = (t: number): V3 => { const q = helperPos(L, p, t); return H.shape === "capsule" ? [q[0], q[1] + h[1], q[2]] : q; };
+      const q0 = modelEulerToQuat(tv(L, "rx", 0, 0), tv(L, "ry", 0, 0), tv(L, "rot", 0, 0));
+      out.push({ id: L.id, name: L.name, kind: H.animated ? "kinematic" : "static", shape, mass: 1e4, bounce: H.bounce, friction: H.friction, pos: at(opts.t0), vel: [0, 0, 0], q0, ...(H.animated ? { path: at } : {}) });
+    }
     for (const o of objs) {
       const S = o.S, br = breaks.find((b) => b.id === o.L.id), id = o.L.id;
       const react = (at: V3, t: number) => {
@@ -189,12 +222,21 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
       // a character's capsule stands on its feet; boxes and spheres are placed by their middle
       const at = (t: number): V3 => o.posAt(t);
       if (S.body === "static" || (S.body !== "dynamic" && S.body !== "animated")) {
-        if (o.boxes) o.boxes.forEach((b, i) => out.push({ id: `${id}#${i}`, kind: "static", shape: { type: "box", h: b.h }, pos: b.c, vel: [0, 0, 0], ...common }));
+        if (useJolt && mods(o, "softbody").length) {
+          // its top is a soft sheet (Jolt): only the parts under the top stay solid (a trampoline's legs and frame)
+          const top = o.posAt(opts.t0)[1] - o.half[1] * (o.kind === "model" ? o.scaleAt(opts.t0) : 1);
+          if (o.boxes) o.boxes.forEach((b, i) => { if (b.c[1] - b.h[1] > top + 0.08 * U) out.push({ id: `${id}#${i}`, kind: "static", shape: { type: "box", h: b.h }, pos: b.c, vel: [0, 0, 0], ...common }); });
+        } else if (o.boxes) o.boxes.forEach((b, i) => out.push({ id: `${id}#${i}`, kind: "static", shape: { type: "box", h: b.h }, pos: b.c, vel: [0, 0, 0], ...common }));
         else out.push({ id, kind: "static", shape, pos: at(opts.t0), vel: [0, 0, 0], ...common });
       } else if (S.body === "animated") out.push({ id, kind: "kinematic", shape, pos: at(opts.t0), vel: [0, 0, 0], path: at, ...common });
       else {
         const v0 = S.vel0 ? [S.vel0[0] * U, -S.vel0[1] * U, S.vel0[2] * U] as V3 : undefined;
         const b: Body = { id, kind: "dynamic", shape, pos: at(opts.t0), vel: [0, 0, 0], spin: 0, ...common };
+        if (useJolt) {
+          // Jolt: a 3D model is its own box, turned as it is, and turns freely; flat things turn in the picture
+          if (o.kind === "model" && o.local && S.collider.shape !== "sphere") { const s0 = o.scaleAt(opts.t0); b.shape = { type: "box", h: [o.local[0] * s0, o.local[1] * s0, o.local[2] * s0] }; }
+          if (o.kind === "model") { const L2 = o.L as PropLayer; b.q0 = modelEulerToQuat(tv(L2, "rx", opts.t0, 0), tv(L2, "ry", opts.t0, 0), tv(L2, "rot", opts.t0, 0)); b.dof = "all"; } else b.dof = "plane";
+        }
         if (S.start === "start") { b.vel = v0 || [0, 0, 0]; }
         else { b.follow = at; b.kick = v0; if (S.start === "time") b.freeAt = S.t0 ?? opts.t0; else b.freeOnContact = true; }
         const hb = breaks.filter((q) => q.hitter === id);
@@ -250,7 +292,20 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
     return out;
   };
   // (pieces that stay in place are not colliders: they sit in what held the thing, a frame, a wall)
-  const world = (breaks: Break[], shards: Shard[]) => simulate({ gravity: 9.8 * U, groundY: p.groundY, units: U, bodies: [...bodiesFor(breaks), ...shards.filter((q) => q.B.kind === "dynamic").map((q) => q.B)], t0: opts.t0, t1: opts.t1, sample: fps / Math.max(1, opts.every), ...(G.real ? { groundAt: G.height, groundN: G.normal } : {}) });
+  const fields = fieldsOf(p);
+  const softs: SoftSpec[] = useJolt ? objs.filter((o) => o.S.body !== "dynamic" && mods(o, "softbody").length).map((o) => {
+    const m = mods(o, "softbody")[0] as { stiffness: number; damping: number; mass: number; res: number }, s0 = o.kind === "model" ? o.scaleAt(opts.t0) : 1, c = o.posAt(opts.t0), lc = o.local || o.half;
+    return { id: o.L.id, top: [c[0], c[1] - o.half[1] * s0, c[2]] as V3, half: [lc[0] * s0 * 0.92, lc[2] * s0 * 0.92] as [number, number], yaw: ((o.yaw || 0) * 180) / Math.PI, stiffness: m.stiffness, damping: m.damping, mass: m.mass, res: m.res };
+  }) : [];
+  let softDip: Record<string, { t: number; dip: number }[]> = {};
+  if (!useJolt && objs.some((o) => mods(o, "softbody").length)) notes.push("soft bodies need the Jolt solver (they act as bouncy here)");
+  if (!useJolt && fields.length) notes.push("force fields need the Jolt solver");
+  const run = (w: Parameters<typeof simulate>[0]): SimResult => {
+    if (!useJolt) return simulate(w);
+    const r = simulateJolt({ ...w, hz: opts.substeps || 120 }, { fields, softs }); softDip = r.soft; return r;
+  };
+  if (useJolt) notes.push("solver: Jolt");
+  const world = (breaks: Break[], shards: Shard[]) => run({ gravity: 9.8 * U, groundY: p.groundY, units: U, bodies: [...bodiesFor(breaks), ...shards.filter((q) => q.B.kind === "dynamic").map((q) => q.B)], t0: opts.t0, t1: opts.t1, sample: fps / Math.max(1, opts.every), ...(G.real ? { groundAt: G.height, groundN: G.normal } : {}) });
 
   // breaking: each break changes what happens after it, so the world is worked out again (up to 4 times)
   let breaks: Break[] = [], shards: Shard[] = [], res = world(breaks, shards);
@@ -316,6 +371,21 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
       continue;
     }
     const L = o.L as PropLayer;
+    if (L.model && tr[0]?.q) {
+      // Jolt: the model's full turn (rx / ry / rot, kept continuous), and its base point carried round its middle
+      const E = tr.map((k) => quatToModelEuler(k.q!));
+      for (let i = 1; i < E.length; i++) for (const a of ["rx", "ry", "rot"] as const) { let d = E[i][a] - E[i - 1][a]; while (d > 180) { E[i][a] -= 360; d -= 360; } while (d < -180) { E[i][a] += 360; d += 360; } }
+      const base = tr.map((k) => {
+        const [x, y, z, w2] = k.q!, s = o.scaleAt(k.t), hy = -o.yOff * s;      // (three axes: the base is below the middle)
+        // rotate (0, hy, 0) by q
+        const vx = 2 * (x * y - w2 * z) * hy, vy = (1 - 2 * (x * x + z * z)) * hy, vz = 2 * (y * z + w2 * x) * hy;
+        return [k.pos[0] + vx, k.pos[1] - vy, k.pos[2] - vz] as V3;
+      });
+      if (opts.channels.pos) { L.tracks.x = put(L.tracks.x, from, tr.map((k, i) => ({ t: k.t, v: base[i][0] }))); L.tracks.y = put(L.tracks.y, from, tr.map((k, i) => ({ t: k.t, v: base[i][1] }))); L.tracks.z = put(L.tracks.z, from, tr.map((k, i) => ({ t: k.t, v: base[i][2] }))); }
+      if (opts.channels.rot) for (const a of ["rx", "ry", "rot"] as const) L.tracks[a] = put(L.tracks[a], from, tr.map((k, i) => ({ t: k.t, v: E[i][a] })));
+      L.trackAnim = { ...(L.trackAnim || {}), x: true, y: true, z: true, rx: true, ry: true, rot: true };
+      continue;
+    }
     if (opts.channels.pos) { L.tracks.x = put(L.tracks.x, from, tr.map((k) => ({ t: k.t, v: k.pos[0] }))); L.tracks.y = put(L.tracks.y, from, tr.map((k) => ({ t: k.t, v: k.pos[1] + o.yOff * o.scaleAt(k.t) }))); L.tracks.z = put(L.tracks.z, from, tr.map((k) => ({ t: k.t, v: k.pos[2] }))); }
     if (opts.channels.rot) { const r0 = o.rotAt(from), key = L.model ? "rx" : "rot"; L.tracks[key] = put(L.tracks[key], from, tr.map((k) => ({ t: k.t, v: r0 + k.rot }))); }
     L.trackAnim = { ...(L.trackAnim || {}), x: true, y: true, z: true, rot: true };
@@ -335,9 +405,19 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
     }
     p.layers.push(s.L); record.made.push(s.L.id);
   }
+  // soft sheets (Jolt): the mat's dip, baked as its squash (and the bouncy squash is not added on top)
+  for (const o of objs) {
+    const d = softDip[o.L.id];
+    if (!d?.length || o.kind === "character") continue;
+    const L = o.L as PropLayer, H = 2 * o.half[1] * (o.kind === "model" ? o.scaleAt(opts.t0) : 1);
+    const ks = d.filter((q) => inRange(q.t)).map((q) => ({ t: q.t, v: Math.max(0.4, 1 - Math.max(0, q.dip) / Math.max(1, H) * 0.9) }));
+    const sm = keysOf(ks.map((q) => ({ t: q.t, pos: [0, q.v * 100, 0] as V3, rot: 0, vel: [0, 0, 0] as V3 }))).map((q) => ({ t: q.t, v: Math.round(q.pos[1]) / 100, ease: "linear" as const }));
+    L.tracks.sy = sm; L.tracks.sx = sm.map((q) => ({ ...q, v: Math.round((1 + (1 - q.v) * 0.35) * 100) / 100 }));
+    notes.push(`${L.name}: soft mat dips up to ${Math.round(Math.max(...d.map((q) => q.dip)))} px`);
+  }
   // squash on bouncy things where they were hit, a wobble on soft ones
   for (const o of objs) {
-    if (o.kind === "character") continue;
+    if (o.kind === "character" || softDip[o.L.id]?.length) continue;
     const L = o.L as PropLayer, bo = mods(o, "bouncy")[0] as { squash: number } | undefined, so = mods(o, "soft")[0] as { wobble: number } | undefined;
     if (!bo && !so) continue;
     const hits = contactsOf(o.L.id).filter((q) => q.a !== "ground" && q.b !== "ground" && q.speed > 1.2 * U && inRange(q.t));
