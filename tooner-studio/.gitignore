@@ -4,3 +4,4 @@ release/
 vendor/
 src/core/sr.generated.js
 test-output/
+__pycache__/
