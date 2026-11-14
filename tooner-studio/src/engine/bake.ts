@@ -281,7 +281,10 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
           tracks: { x: [{ t: 0, v: pos[0] }], y: [{ t: 0, v: pos[1] + (L.model ? 0 : 0) }], z: [{ t: 0, v: pos[2] }], rot: [{ t: 0, v: tv(L, "rot", b.t, 0) }], ...(L.model ? { ry: [{ t: 0, v: Math.round((yaw * 180) / Math.PI) }] } : {}), scale: L.model ? [{ t: 0, v: frac ? 1 : 0.35 }] : (L.tracks.scale || [{ t: 0, v: 1 }]), opacity: [{ t: 0, v: 0, ease: "hold" }, { t: b.t, v: 1, ease: "hold" }] },
           ...(L.model && frac ? { model: { ...L.model, piece: { n: pieces, seed: seedN, i } } } : {}),
           items: it && cells ? [{ ...it, m: [1, 0, 0, 1, -(cx - L.w / 2), -(cy - L.h / 2)] as [number, number, number, number, number, number] }] : L.items, ...(clip ? { clip } : {}), trackAnim: undefined };
-        const B: Body = inZone ? { id, name: S.name, kind: "dynamic", shape: { type: "sphere", r: Math.max(4, size * 0.35) }, mass: 0.5, bounce: 0.3, friction: 0.6, drag: 0.15, pos, vel, t0: b.t, spin: (rnd() - 0.5) * 1200, group: "pieces" + L.id }
+        // (Jolt, a 3D object's piece: a thin slab like the thing it broke from, tumbling freely: it lands flat)
+        const slab = useJolt && !!frac;
+        const B: Body = inZone ? { id, name: S.name, kind: "dynamic", shape: slab ? { type: "box", h: [Math.max(3, size * 0.4), Math.max(3, size * 0.4), Math.max(2, Math.min(size * 0.12, 0.02 * U))] } : { type: "sphere", r: Math.max(4, size * 0.35) }, mass: 0.5, bounce: 0.3, friction: 0.6, drag: 0.15, pos, vel, t0: b.t, spin: (rnd() - 0.5) * 1200, group: "pieces" + L.id,
+            ...(slab ? { q0: modelEulerToQuat(0, (yaw * 180) / Math.PI, 0), dof: "all" as const } : {}), ...(b.hitter ? { ignore: { id: b.hitter, until: b.t + 0.4 } } : {}) }
           : { id, name: S.name, kind: "static", shape: { type: "box", h: [size / 2, size / 2, Math.max(4, o.half[2])] }, mass: 1e4, bounce: 0.3, friction: 0.6, pos, vel: [0, 0, 0], t0: b.t, group: "pieces" + L.id };
         out.push({ L: S, B, yOff: 0 });
       }
@@ -419,7 +422,15 @@ export function bakePhysics(p: Project, optsIn?: Partial<BakeOpts>, deps: BakeDe
   for (const s of shards) {
     if (s.B.kind === "dynamic") {
       const tr = keysOf((res.tracks[s.B.id] || []).filter((k) => inRange(k.t)));
-      for (const q of tr) { s.L.tracks.x.push({ t: q.t, v: q.pos[0], ease: "linear" }); s.L.tracks.y.push({ t: q.t, v: q.pos[1], ease: "linear" }); s.L.tracks.z!.push({ t: q.t, v: q.pos[2], ease: "linear" }); s.L.tracks.rot.push({ t: q.t, v: q.rot, ease: "linear" }); }
+      const E = s.L.model && tr[0]?.q ? tr.map((q) => quatToModelEuler(q.q!)) : null;
+      if (E) for (let i = 1; i < E.length; i++) for (const a of ["rx", "ry", "rot"] as const) { let d = E[i][a] - E[i - 1][a]; while (d > 180) { E[i][a] -= 360; d -= 360; } while (d < -180) { E[i][a] += 360; d += 360; } }
+      if (E) { s.L.tracks.rx = []; s.L.tracks.ry = []; }
+      tr.forEach((q, i) => {
+        s.L.tracks.x.push({ t: q.t, v: q.pos[0], ease: "linear" }); s.L.tracks.y.push({ t: q.t, v: q.pos[1], ease: "linear" }); s.L.tracks.z!.push({ t: q.t, v: q.pos[2], ease: "linear" });
+        // a 3D piece: its full turn (it lies flat where it lands); a picture's piece: its turn in the picture
+        if (E) { s.L.tracks.rx.push({ t: q.t, v: E[i].rx, ease: "linear" }); s.L.tracks.ry.push({ t: q.t, v: E[i].ry, ease: "linear" }); s.L.tracks.rot.push({ t: q.t, v: E[i].rot, ease: "linear" }); }
+        else s.L.tracks.rot.push({ t: q.t, v: q.rot, ease: "linear" });
+      });
       s.L.trackAnim = { x: true, y: true, z: true, rot: true };
     }
     p.layers.push(s.L); record.made.push(s.L.id);

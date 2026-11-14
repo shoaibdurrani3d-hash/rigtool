@@ -5,6 +5,8 @@
 import type { CameraState, Ease, Key, Project } from "./types";
 import { focalFor } from "./camera";
 import { evalKeys } from "./keys";
+import { itemPoints } from "../rig/bones";
+import { rigMetrics } from "../rig/rigpose";
 import { charTypeOf, placementOf } from "./render";
 import { sortedShots, type Shot } from "./transitions";
 import type { Animated } from "./types";
@@ -15,7 +17,9 @@ const FOCUS: Record<string, number> = { establish: 0.5, wide: 0.5, full: 0.5, me
 
 function subject(p: Project, l: Animated, t: number) {
   const P = charTypeOf(l), pl = placementOf(l, p, t);
-  const H = ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1);
+  let H = ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1);
+  // a drawn character: its art's own height (hats, hair, a big head stay in the frame)
+  if (l.kind === "rig" && !l.skeleton?.bones.length) { let top = Infinity; for (const pt of l.parts) if (pt.visible !== false) for (const q of itemPoints(pt.items)) top = Math.min(top, q[1]); if (isFinite(top)) H = Math.max(1, (rigMetrics(l).groundArt - top) * l.scale); }
   return { x: pl.x, y: pl.y, z: pl.z, H };
 }
 function targetsOf(p: Project, s: Shot): Animated[] {

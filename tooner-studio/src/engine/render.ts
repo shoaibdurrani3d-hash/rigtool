@@ -806,7 +806,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     for (const it of items) {
       if (it.model) { ST.addModel({ ...it.model, highlight: !!opts.guides && opts.selection === it.model.layer }); continue; }
       if (it.host && carded.has(it.host) && it.who?.id !== it.host) continue;          // drawn on its character's card
-      if (it.who && carded.has(it.who.id)) { worldCard(it.who as RigLayer, project, t, cam, base, opts, order++, castCards && rig?.key ? { dir: rig.key.dir, ground: placementOf(it.who, project, t).y, color: rig.key.shadow, opacity: Math.min(1, rig.key.castOp * Math.min(1, rig.key.strength)) } : null, hits); continue; }
+      if (it.who && carded.has(it.who.id)) { worldCard(it.who as RigLayer, project, t, cam, base, opts, order++, castCards && rig?.key ? { dir: rig.key.dir, ground: placementOf(it.who, project, t).y, color: rig.key.shadow, opacity: Math.min(1, rig.key.castOp * Math.min(1, rig.key.strength)) } : null, hits, ctx.canvas.width, ctx.canvas.height); continue; }
       const mark = resetBuffers.mark();
       const L = layerOf(it, ctx, base, cam, it.lit ? rig : null, blurOf);
       if (L) {
@@ -892,7 +892,7 @@ function finishFrame(ctx: CanvasRenderingContext2D, project: Project, t: number,
 
 // a flat rig as a paper cut-out in the world (12A): drawn from straight in front of its facing (with its face, what
 // it holds, its light) onto a card standing on its pose plane; the scene camera sees that card from wherever it is
-function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, base: DOMMatrix, opts: RenderOpts, order: number, cast: import("./stage").CardShadow | null, hits: CharHit[]) {
+function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, base: DOMMatrix, opts: RenderOpts, order: number, cast: import("./stage").CardShadow | null, hits: CharHit[], cw: number, ch: number) {
   const pl = placementOf(l, project, t), foot: V3 = [pl.x, pl.y, pl.z];
   const fc = cam.project(foot);
   if (!fc) return;
@@ -903,10 +903,31 @@ function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, bas
   // detail: a little finer than the screen (smooth edges); a character filling the frame keeps all of itself in the
   // card (less detail per pixel, never cropped)
   const P = charTypeOf(l), tall = ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1);
-  let focal = cam.focal * zoom * 1.5, k = focal / dist;
-  if (tall * k * 2.4 > 3072) { k = 3072 / (tall * 2.4); focal = k * dist; }
+  const focal = cam.focal * zoom * 1.5, k = focal / dist;
   const hh = tall * k, span = Math.max(32, hh * 2.4);
-  const w = Math.ceil(span), h = Math.ceil(span), cx = w / 2, cy = h * 0.7;
+  // the card: the whole character, or (a close-up) only what the camera sees of it, so it never has to shrink
+  let u0 = 0, v0 = 0, u1 = span, v1 = span;
+  {
+    const ccx = cam.cx ?? project.width / 2, ccy = cam.cy ?? project.height / 2, inv = base.inverse(), n = forward, pts: [number, number][] = [];
+    for (const [px, py] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const q = inv.transformPoint(new DOMPoint(px * cw, py * ch));
+      const dx = (q.x - ccx) / cam.focal, dy = (q.y - ccy) / cam.focal;
+      const dir: V3 = [cam.forward[0] + cam.right[0] * dx + cam.down[0] * dy, cam.forward[1] + cam.right[1] * dx + cam.down[1] * dy, cam.forward[2] + cam.right[2] * dx + cam.down[2] * dy];
+      const den = dot(dir, n);
+      if (Math.abs(den) < 1e-4) { pts.length = 0; break; }
+      const tt = dot([foot[0] - cam.pos[0], foot[1] - cam.pos[1], foot[2] - cam.pos[2]], n) / den;
+      if (tt <= 0) { pts.length = 0; break; }
+      const P2: V3 = [cam.pos[0] + dir[0] * tt, cam.pos[1] + dir[1] * tt, cam.pos[2] + dir[2] * tt];
+      pts.push([span / 2 + dot([P2[0] - foot[0], 0, P2[2] - foot[2]], right) * k, span * 0.7 + (P2[1] - foot[1]) * k]);
+    }
+    if (pts.length === 4) {
+      const m = span * 0.04;
+      u0 = Math.max(0, Math.floor(Math.min(...pts.map((q) => q[0])) - m)); u1 = Math.min(span, Math.ceil(Math.max(...pts.map((q) => q[0])) + m));
+      v0 = Math.max(0, Math.floor(Math.min(...pts.map((q) => q[1])) - m)); v1 = Math.min(span, Math.ceil(Math.max(...pts.map((q) => q[1])) + m));
+      if (u1 - u0 < 8 || v1 - v0 < 8) return;                  // nothing of it in view
+    }
+  }
+  const w = Math.ceil(u1 - u0), h = Math.ceil(v1 - v0), cx = span / 2 - u0, cy = span * 0.7 - v0;
   const pos: V3 = [foot[0] - forward[0] * dist, foot[1], foot[2] - forward[2] * dist];
   const home: Projector = { pos, forward, right, down, focal, cx, cy, project(q: V3) {
     const d: V3 = [q[0] - pos[0], q[1] - pos[1], q[2] - pos[2]], zc = dot(d, forward);

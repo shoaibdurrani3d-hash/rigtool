@@ -173,7 +173,7 @@ export function simulateJolt(w: World, ext: { fields?: FieldSpec[]; softs?: Soft
     const A = byKey.get(J.wrapPointer(b1, J.Body).GetID().GetIndexAndSequenceNumber()), B = byKey.get(J.wrapPointer(b2, J.Body).GetID().GetIndexAndSequenceNumber());
     if (A && B && A !== "ground" && B !== "ground") {
       if (A.B.group && A.B.group === B.B.group) return J.ValidateResult_RejectAllContactsForThisBodyPair;
-      for (const [x, y] of [[A, B], [B, A]] as const) if (x.B.ignore && x.B.ignore.id === y.B.id && tNow < x.B.ignore.until) return J.ValidateResult_RejectAllContactsForThisBodyPair;
+      for (const [x, y] of [[A, B], [B, A]] as const) if (x.B.ignore && x.B.ignore.id === y.B.id.split("#")[0] && tNow < x.B.ignore.until) return J.ValidateResult_RejectAllContactsForThisBodyPair;      // (any limb of a ragdoll)
     }
     return J.ValidateResult_AcceptAllContactsForThisBodyPair;
   };
