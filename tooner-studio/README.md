@@ -6,7 +6,7 @@ A Windows desktop app for rigging and animating characters for YouTube videos. I
 
 - **Outliner** (above the Inspector): every object in one tree, like Blender's — Characters (their faces and what they
   hold under them), 3D objects, 2D objects, Effects, Colliders, Force fields, Lights, the Camera. Click a row to select,
-  the eye to hide / show (hidden objects are left out of the bake too), **+ Add** for colliders, force fields and
+  the eye to hide / show (a hidden collider or field is left out of the bake), **+ Add** for colliders, force fields and
   lights. **Shift+A** over the viewport opens the same Add menu at the mouse.
 - **Colliders** (box, sphere, plane, capsule) and **force fields** (wind, turbulence, vortex, attract / repel, drag) are
   objects you place and turn with the **G / R / S** gizmo, drawn in wireframe in the editor (never in renders), keyed like
