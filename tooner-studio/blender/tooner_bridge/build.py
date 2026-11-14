@@ -731,14 +731,17 @@ def _keep_in_frame(sc, B, N, edge=0.22, smooth=4.0):
                 continue
             h = float(B.chars[name]["height"])
             M = body.matrix_world
-            for q in (M @ Vector((0, 0, 0)), M @ Vector((0, 0, 0.5 * h)), M @ Vector((0, 0, -0.45 * h))):
+            # sideways: the body's middle and the head stay inside; up / down: only the head (the top of the
+            # head stays in the frame; feet may be cut on purpose in medium / close shots)
+            for q in (M @ Vector((0, 0, 0)), M @ Vector((0, 0, 0.5 * h))):
                 v = world_to_camera_view(sc, cam, q)
                 if v.z <= 0:
                     continue
                 if v.x < edge: dx = min(dx, v.x - edge)
                 if v.x > 1 - edge: dx = max(dx, v.x - (1 - edge))
-                if v.y < 0.08: dy = min(dy, v.y - 0.08)
-                if v.y > 0.92: dy = max(dy, v.y - 0.92)
+            top = world_to_camera_view(sc, cam, M @ Vector((0, 0, 0.62 * h)))
+            if top.z > 0 and top.y > 0.97:
+                dy = max(dy, top.y - 0.97)
         want.append((dx, dy))
     if not any(abs(a) + abs(b) > 1e-4 for a, b in want):
         return
