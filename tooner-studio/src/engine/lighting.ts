@@ -213,7 +213,7 @@ export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector,
 function copyOf(c: HTMLCanvasElement) { const b = buffer(c.width, c.height); b.getContext("2d")!.drawImage(c, 0, 0); return b; }
 
 // the silhouette laid on the ground away from the sun (drawn under the layer)
-export function castShadow(dst: CanvasRenderingContext2D, src: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor, zoom: DOMMatrix, ox = 0, oy = 0) {
+export function castShadow(dst: CanvasRenderingContext2D | null, src: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor, zoom: DOMMatrix, ox = 0, oy = 0, measure?: { x0: number; y0: number; x1: number; y1: number }) {
   const K = rig.key;
   if (!K || !K.cast || K.castOp <= 0.01) return;
   const F = cam.project(A.foot), T = cam.project([A.foot[0], A.foot[1] - A.size, A.foot[2]]);
@@ -227,9 +227,17 @@ export function castShadow(dst: CanvasRenderingContext2D, src: HTMLCanvasElement
   const ux = tp.x - f.x, uy = tp.y - f.y, wx = sp.x - f.x, wy = sp.y - f.y;
   if (Math.abs(uy) < 1) return;
   const c = (wx - ux) / uy, d = wy / uy;
+  if (measure) {
+    // where the shadow lands (canvas px): the buffer's corners through the shear, plus the blur
+    const xs: number[] = [], ys: number[] = [];
+    for (const [X, Y] of [[0, 0], [src.width, 0], [0, src.height], [src.width, src.height]]) { xs.push(ox + X + c * Y - c * f.y); ys.push(oy + d * Y + f.y - d * f.y); }
+    measure.x0 = Math.min(...xs) - 8; measure.x1 = Math.max(...xs) + 8; measure.y0 = Math.min(...ys) - 8; measure.y1 = Math.max(...ys) + 8;
+    return;
+  }
   const m = buffer(src.width, src.height), x = m.getContext("2d")!;
   x.drawImage(src, 0, 0);
   x.globalCompositeOperation = "source-in"; x.fillStyle = K.shadow; x.fillRect(0, 0, m.width, m.height);
+  if (!dst) return;
   dst.save();
   // (the buffer may be a crop of the canvas starting at ox, oy)
   dst.setTransform(1, 0, 0, 1, ox, oy); dst.transform(1, 0, c, d, -c * f.y, f.y - d * f.y);

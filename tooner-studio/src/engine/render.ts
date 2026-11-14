@@ -9,7 +9,7 @@ import type { Animated, CharacterLayer, ImageLayer, Key, Project, RigLayer, Shap
 import { swapsFor } from "./faceSwap";
 import { drawTransition, transitionAt } from "./transitions";
 import { drawCaptions } from "./captions";
-import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LitAnchor } from "./lighting";
+import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LightRig, type LitAnchor } from "./lighting";
 import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
 import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
 import { drawShapeDef, shapeFor } from "./handshapes";
@@ -25,7 +25,7 @@ import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from 
 import { drawAppearance, paintStyle } from "../vector/stroke";
 import { ellipsePath, flatten, liveCorners, mapPath, type VPath } from "../vector/geom";
 
-export interface RenderOpts { noLights?: boolean; camT?: number; noCaptions?: boolean; noTransition?: boolean; selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
+export interface RenderOpts { gpu?: boolean; noLights?: boolean; camT?: number; noCaptions?: boolean; noTransition?: boolean; selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
 export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" | "rig"; box?: [number, number, number, number] }
 
 const imgCache = new Map<string, HTMLImageElement>();
@@ -37,12 +37,13 @@ export function getImage(src: string): HTMLImageElement | null {
 }
 // 3D models (three.js) load only when a project has one
 let MM: typeof import("./models") | null = null, mmPending: Promise<void> | null = null;
+let ST: typeof import("./stage") | null = null;
 const modelWaiters = new Set<() => void>();
 export function onModelsReady(f: () => void) { modelWaiters.add(f); return () => { modelWaiters.delete(f); }; }
 // the editor draws 3D sets lighter while something is being dragged or played (exports: always full)
 let modelQ = 1;
 export function setModelQuality(q: number) { modelQ = q; MM?.setQuality(q); }
-function modelsMod(): Promise<void> { if (!mmPending) mmPending = import("./models").then((m) => { MM = m; m.setQuality(modelQ); m.onModelLoaded(() => { for (const f of modelWaiters) f(); }); for (const f of modelWaiters) f(); }); return mmPending; }
+function modelsMod(): Promise<void> { if (!mmPending) mmPending = Promise.all([import("./models"), import("./stage")]).then(([m, st]) => { MM = m; ST = st; m.setQuality(modelQ); m.onModelLoaded(() => { for (const f of modelWaiters) f(); }); for (const f of modelWaiters) f(); }); return mmPending; }
 export function imagesReady(p: Project): Promise<void> {
   const models = p.layers.filter((l): l is import("./types").PropLayer => l.kind === "prop" && !!l.model).map((l) => l.model!.src);
   const mp = models.length ? modelsMod().then(() => Promise.all(models.map((s) => MM!.loadModel(s)))).then(() => undefined) : Promise.resolve();
@@ -590,9 +591,10 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   facePartsPass(project, t, cam);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
-  const items: { depth: number; draw: (c: CanvasRenderingContext2D) => void; env?: (c: CanvasRenderingContext2D, far: number) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
+  const items: { depth: number; model?: import("./stage").ModelPlace; plane?: import("./stage").CardPlane; draw: (c: CanvasRenderingContext2D) => void; env?: (c: CanvasRenderingContext2D, far: number) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
   const charH = (l: Animated) => { const P = charTypeOf(l); return ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1); };
   const hostDepth: Record<string, number> = {};
+  const hostFoot: Record<string, V3> = {};
   const heads: Record<string, ((c: CanvasRenderingContext2D) => void)[]> = {};     // faces drawn with their character's head
   const mids: Record<string, ((c: CanvasRenderingContext2D) => void)[]> = {};      // objects held between the body and the arms
   const rigHost = new Set(project.layers.filter((q) => q.kind === "rig" && q.visible && !q.skeleton?.bones.length).map((q) => q.id));
@@ -721,7 +723,9 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
         ctx.restore();
       };
       // a set: drawn behind everything, and again in front of each character / object for the parts nearer the camera
-      items.push({ depth: M.env ? 2e8 : att && hostL && hostDepth[hostL.id] !== undefined ? hostDepth[hostL.id] - 1e-3 : c ? c.depth : 1e9, host: att?.layer, draw: (ctx) => paint(ctx), ...(M.env && M.occlude !== false ? { env: (ctx: CanvasRenderingContext2D, far: number) => paint(ctx, far) } : {}) });
+      const model = { layer: l.id, src: M.src, at, size: M.size * sc, rot: { yaw: trackAt(l, "ry", t), pitch: trackAt(l, "rx", t), roll: Wp.rot }, anchor: M.anchor, piece: M.piece, env: !!M.env, clear: clearPx, targets, opacity: op,
+        squash: [l.tracks.sx?.length ? trackAt(l, "sx", t) : 1, l.tracks.sy?.length ? trackAt(l, "sy", t) : 1] as [number, number] };
+      items.push({ depth: M.env ? 2e8 : att && hostL && hostDepth[hostL.id] !== undefined ? hostDepth[hostL.id] - 1e-3 : c ? c.depth : 1e9, host: att?.layer, model, draw: (ctx) => paint(ctx), ...(M.env && M.occlude !== false ? { env: (ctx: CanvasRenderingContext2D, far: number) => paint(ctx, far) } : {}) });
       continue;
     }
     if (l.kind === "prop") {
@@ -732,7 +736,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const hp = hostL && (hostL.kind === "character" || hostL.kind === "rig") ? placementOf(hostL, project, t) : null;
       const pA: LitAnchor = hp ? { foot: [hp.x, hp.y, hp.z], size: charH(hostL!) * 0.4, s: 1 } : { foot: [trackAt(l, "x", t), trackAt(l, "y", t) + ph / 2, trackAt(l, "z", t)], size: ph, s: 1 };
       const plain = !!l.fx || (l.blend && l.blend !== "normal");
-      items.push({ depth: f ? f.depth : 1e9, host: att?.layer, mid: att?.order === "between", front: f ? undefined : true, lit: plain ? undefined : { A: pA, mode: "full" }, draw: (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
+      items.push({ depth: f ? f.depth : 1e9, host: att?.layer, plane: { kind: "screen", at: [trackAt(l, "x", t), trackAt(l, "y", t), trackAt(l, "z", t)] }, mid: att?.order === "between", front: f ? undefined : true, lit: plain ? undefined : { A: pA, mode: "full" }, draw: (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
       continue;
     }
     if (l.kind === "image" && l.fit === "cover") {
@@ -743,21 +747,23 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     if (l.kind === "image") {
       // depth measured at the ground (like a character's feet): a tilted camera must not bring a tall backdrop in front
       const c = cam.project([l.x, project.groundY ?? l.y, l.z]);
-      items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, lit: { A: null, mode: "scene" }, draw: (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY) });
+      items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, plane: l.plane === "floor" ? { kind: "floor", y: project.groundY ?? l.y } : { kind: "stand", foot: [l.x, project.groundY ?? l.y, l.z] }, lit: { A: null, mode: "scene" }, draw: (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY) });
     } else if (l.kind === "shape") {
       if (l.feature && project.layers.some((q) => q.id === l.feature!.layer && q.visible && (q.kind === "facekit" || q.kind === "face"))) continue;   // drawn as part of that face
       const c = cam.project([l.x, l.y, l.z]);
-      items.push({ depth: c ? c.depth - 0.001 : 1e9, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => drawShape(ctx, l, cam, t, hits) });
+      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [l.x, l.y, l.z] }, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => drawShape(ctx, l, cam, t, hits) });
     } else if (l.kind === "rig") {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
-      items.push({ depth: c ? c.depth : 1e9, who: l, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined, mids[l.id] ? () => { for (const f of mids[l.id]) f(ctx); } : undefined) });
+      hostFoot[l.id] = [pl.x, pl.y, pl.z];
+      items.push({ depth: c ? c.depth : 1e9, who: l, plane: { kind: "stand", foot: [pl.x, pl.y, pl.z] }, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined, mids[l.id] ? () => { for (const f of mids[l.id]) f(ctx); } : undefined) });
     } else {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
-      items.push({ depth: c ? c.depth : 1e9, who: l, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawCharacter(ctx, l, project, t, cam, opts, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined) });
+      hostFoot[l.id] = [pl.x, pl.y, pl.z];
+      items.push({ depth: c ? c.depth : 1e9, who: l, plane: { kind: "stand", foot: [pl.x, pl.y, pl.z] }, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawCharacter(ctx, l, project, t, cam, opts, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined) });
     }
   }
   // a face on a character is part of its head: drawn in the character's own order (arms in front cover it)
@@ -774,6 +780,40 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   }
   items.sort((a, b) => b.depth - a.depth);
   for (const b of backs) b(ctx);
+  // 12A: with 3D models in the frame, one GPU scene: models as scene objects, everything else as cards at its depth
+  if (opts.gpu !== false && ST && MM && items.some((q) => q.model) && ST.stageOK()) {
+    const rig = !opts.noLights && canLight() ? lightRigAt(project, t) : null;
+    if (rig) tintScene(ctx, rig);
+    const zoomF = Math.hypot(base.a, base.b) || 1;
+    const blurOf = (it: { depth: number }) => (canLight() ? dofBlur(cs, it.depth, H) * zoomF : 0);
+    let reach = 4000;
+    for (const it of items) if (it.model) reach = Math.max(reach, Math.hypot(cam.pos[0] - it.model.at[0], cam.pos[1] - it.model.at[1], cam.pos[2] - it.model.at[2]) + it.model.size * 1.6);
+    ST.beginFrame({ cam, W, H, base, cw: ctx.canvas.width, ch: ctx.canvas.height, quality: MM.getQuality(), rig, shadows: items.some((q) => q.model?.env), reach, focus: items.find((q) => q.model?.env)?.model?.at });
+    let order = 0;
+    resetBuffers();
+    for (const it of items) {
+      if (it.model) { ST.addModel({ ...it.model, highlight: !!opts.guides && opts.selection === it.model.layer }); continue; }
+      const mark = resetBuffers.mark();
+      const L = layerOf(it, ctx, base, cam, it.lit ? rig : null, blurOf);
+      if (L) {
+        // where it stands: its own foot, its host's (held things, faces, cloth), or its point in the air
+        const plane = it.host && hostFoot[it.host] ? { kind: "stand" as const, foot: hostFoot[it.host] } : it.plane || { kind: "screen" as const, at: [cam.pos[0] + cam.forward[0] * it.depth, cam.pos[1] + cam.forward[1] * it.depth, cam.pos[2] + cam.forward[2] * it.depth] as V3 };
+        if (L.shadow && plane.kind === "stand") {
+          const m = { x0: 0, y0: 0, x1: 0, y1: 0 };
+          L.shadow(null, 0, 0, m);
+          const sx = Math.max(0, Math.floor(m.x0)), sy = Math.max(0, Math.floor(m.y0)), sw = Math.min(ctx.canvas.width, Math.ceil(m.x1)) - sx, sh = Math.min(ctx.canvas.height, Math.ceil(m.y1)) - sy;
+          if (sw > 2 && sh > 2) { const c = ST.cardCanvas(sw, sh); L.shadow(c.getContext("2d")!, sx, sy); ST.addCard(sx, sy, sw, sh, { kind: "floor", y: plane.foot[1] }, order++); }
+        }
+        const c = ST.cardCanvas(L.bw, L.bh), x = c.getContext("2d")!;
+        if (L.blur >= 0.4) x.filter = `blur(${L.blur.toFixed(1)}px)`;
+        x.drawImage(L.buf, 0, 0); x.filter = "none";
+        ST.addCard(L.x0, L.y0, L.bw, L.bh, plane, order++);
+      }
+      resetBuffers.release(mark);
+    }
+    ST.endFrame(ctx);
+    return finishFrame(ctx, project, t, cam, base, rig, opts, hits);
+  }
   // 2D in a 3D world: after each character or object, the parts of each 3D
   // set nearer the camera than it are drawn again over it, so a car or a tree in front covers it
   const envs = items.filter((q) => q.env);
@@ -806,59 +846,22 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   // lit: each layer on its own buffer (same pixels as the canvas), shadow under it, then shaded
   resetBuffers();
   tintScene(ctx, rig);
-  const cw = ctx.canvas.width, chh = ctx.canvas.height, zoom = Math.hypot(base.a, base.b) || 1;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!it.lit) { it.draw(ctx); occlude(i, ctx); continue; }
     const mark = resetBuffers.mark();
-    const A = it.lit.A;
-    if (A) { const pr = cam.project(A.foot); if (pr) A.s = A.s * pr.s; }
-    // the area around it only (its buffers, shading, rim and shadow): a character is a small part of the frame
-    let x0 = 0, y0 = 0, bw = cw, bh = chh;
-    if (A) {
-      const F = cam.project(A.foot), T = cam.project([A.foot[0], A.foot[1] - A.size, A.foot[2]]);
-      if (F && T) {
-        const P = (q: { x: number; y: number }) => [base.a * q.x + base.c * q.y + base.e, base.b * q.x + base.d * q.y + base.f];
-        const [fx, fy] = P(F), [tx, ty] = P(T), hh = Math.max(8, Math.hypot(tx - fx, ty - fy));
-        const l = Math.floor(Math.max(0, Math.min(fx, tx) - hh * 0.95)), r = Math.ceil(Math.min(cw, Math.max(fx, tx) + hh * 0.95));
-        const tp = Math.floor(Math.max(0, Math.min(fy, ty) - hh * 0.45)), bt = Math.ceil(Math.min(chh, Math.max(fy, ty) + hh * 0.3));
-        if (r - l > 4 && bt - tp > 4) { x0 = l; y0 = tp; bw = r - l; bh = bt - tp; }
-        else { resetBuffers.release(mark); occlude(i, ctx); continue; }      // off screen
-      }
+    const L = layerOf(it, ctx, base, cam, rig, blurOf);
+    if (L) {
+      L.shadow?.(ctx, 0, 0);
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (L.blur >= 0.4) ctx.filter = `blur(${L.blur.toFixed(1)}px)`; ctx.drawImage(L.buf, L.x0, L.y0); ctx.restore();
     }
-    const crop = new DOMMatrix([1, 0, 0, 1, -x0, -y0]).multiply(base);
-    // drawing code sets the frame's own transform (faces, props on the body): shifted by the crop while it draws
-    const drawCropped = (x: CanvasRenderingContext2D) => {
-      x.setTransform(crop);
-      if (!x0 && !y0) { it.draw(x); return; }
-      const own = x.setTransform.bind(x), shift = new DOMMatrix([1, 0, 0, 1, -x0, -y0]);
-      (x as unknown as { setTransform: (...a: unknown[]) => void }).setTransform = (...a: unknown[]) => {
-        const m = a.length >= 6 ? new DOMMatrix(a.slice(0, 6) as number[]) : a[0] instanceof DOMMatrix ? a[0] : DOMMatrix.fromMatrix(a[0] as DOMMatrix2DInit);
-        own(shift.multiply(m));
-      };
-      try { it.draw(x); } finally { delete (x as unknown as { setTransform?: unknown }).setTransform; }
-    };
-    const buf = buffer(bw, bh), bx = buf.getContext("2d")!;
-    drawCropped(bx);
-    // parts left out of the light: no shadow from them, and / or drawn unlit over the lit result
-    const who = it.who, noCast = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noCast).map((q) => q.id) : who.noCast || []) : [];
-    const noLight = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noLight).map((q) => q.id) : who.noLight || []) : [];
-    const pass = (mode: (n: string) => PartMode) => { const b = buffer(bw, bh), x = b.getContext("2d")!; PART_MODE = mode; try { drawCropped(x); } finally { PART_MODE = null; } return b; };
-    if (it.lit.cast && A) castShadow(ctx, noCast.length ? pass((n) => (noCast.includes(n) ? "skip" : "draw")) : buf, rig, cam, A, crop, x0, y0);
-    const unlit = noLight.length ? (() => { const u = buffer(bw, bh), ux = u.getContext("2d")!; ux.drawImage(buf, 0, 0); return u; })() : null;
-    lightBuffer(buf, rig, cam, A, it.lit.mode, zoom, crop);
-    if (unlit) {
-      // only where those parts are seen (parts drawn over them still cover them)
-      const mask = pass((n) => (noLight.includes(n) ? "draw" : "erase"));
-      const ux = unlit.getContext("2d")!; ux.save(); ux.setTransform(1, 0, 0, 1, 0, 0); ux.globalCompositeOperation = "destination-in"; ux.drawImage(mask, 0, 0); ux.restore();
-      const bx2 = buf.getContext("2d")!; bx2.save(); bx2.setTransform(1, 0, 0, 1, 0, 0); bx2.drawImage(unlit, 0, 0); bx2.restore();
-    }
-    const b = blurOf(it);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (b >= 0.4) ctx.filter = `blur(${b.toFixed(1)}px)`; ctx.drawImage(buf, x0, y0); ctx.restore();
     resetBuffers.release(mark);
     occlude(i, ctx);
   }
-  ctx.save(); ctx.setTransform(base); drawLightGlows(ctx, rig, cam); ctx.restore();
+  return finishFrame(ctx, project, t, cam, base, rig, opts, hits);
+}
+function finishFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, cam: Projector, base: DOMMatrix, rig: LightRig | null, opts: RenderOpts, hits: CharHit[]): CharHit[] {
+  if (rig) { ctx.save(); ctx.setTransform(base); drawLightGlows(ctx, rig, cam); ctx.restore(); }
   if (opts.guides) for (const l of project.layers) {
     // lamps show where they are while editing (click to select)
     if (l.kind !== "light" || l.type !== "point" || !l.visible) continue;
@@ -871,6 +874,64 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     hits.push({ id: l.id, head: { ...pp, depth: 0 }, joints: { head: pp }, ground: null, shape: [faceHitPath({ x: pp.x, y: pp.y, s: 0.16 })], kind: "shape" });
   }
   return hits;
+}
+
+// one thing in the frame on its own buffer: the area around it (a character is a small part of the frame), lit and
+// shaded, its shadow ready to cast; x0 / y0: where the buffer sits on the canvas (px)
+interface Layer { buf: HTMLCanvasElement; x0: number; y0: number; bw: number; bh: number; blur: number; shadow?: (dst: CanvasRenderingContext2D | null, ox: number, oy: number, measure?: { x0: number; y0: number; x1: number; y1: number }) => void }
+type LayerItem = { depth: number; draw: (c: CanvasRenderingContext2D) => void; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } };
+function layerOf(it: LayerItem, ctx: CanvasRenderingContext2D, base: DOMMatrix, cam: Projector, rig: LightRig | null, blurOf?: (it: { depth: number }) => number): Layer | null {
+  const cw = ctx.canvas.width, chh = ctx.canvas.height, zoom = Math.hypot(base.a, base.b) || 1;
+  if (!it.lit) it = { ...it, lit: { A: null, mode: "tint" } };
+  if (!it.lit) return null;
+  const A = it.lit.A ? { ...it.lit.A } : null;
+  if (A) { const pr = cam.project(A.foot); if (pr) A.s = A.s * pr.s; }
+  // the area around it only (its buffers, shading, rim and shadow): a character is a small part of the frame
+  let x0 = 0, y0 = 0, bw = cw, bh = chh;
+  if (A) {
+    const F = cam.project(A.foot), T = cam.project([A.foot[0], A.foot[1] - A.size, A.foot[2]]);
+    if (F && T) {
+      const P = (q: { x: number; y: number }) => [base.a * q.x + base.c * q.y + base.e, base.b * q.x + base.d * q.y + base.f];
+      const [fx, fy] = P(F), [tx, ty] = P(T), hh = Math.max(8, Math.hypot(tx - fx, ty - fy));
+      const l = Math.floor(Math.max(0, Math.min(fx, tx) - hh * 0.95)), r = Math.ceil(Math.min(cw, Math.max(fx, tx) + hh * 0.95));
+      const tp = Math.floor(Math.max(0, Math.min(fy, ty) - hh * 0.45)), bt = Math.ceil(Math.min(chh, Math.max(fy, ty) + hh * 0.3));
+      if (r - l > 4 && bt - tp > 4) { x0 = l; y0 = tp; bw = r - l; bh = bt - tp; }
+      else return null;      // off screen
+    }
+  }
+  const crop = new DOMMatrix([1, 0, 0, 1, -x0, -y0]).multiply(base);
+  // drawing code sets the frame's own transform (faces, props on the body): shifted by the crop while it draws
+  const drawCropped = (x: CanvasRenderingContext2D) => {
+    x.setTransform(crop);
+    if (!x0 && !y0) { it.draw(x); return; }
+    const own = x.setTransform.bind(x), shift = new DOMMatrix([1, 0, 0, 1, -x0, -y0]);
+    (x as unknown as { setTransform: (...a: unknown[]) => void }).setTransform = (...a: unknown[]) => {
+      const m = a.length >= 6 ? new DOMMatrix(a.slice(0, 6) as number[]) : a[0] instanceof DOMMatrix ? a[0] : DOMMatrix.fromMatrix(a[0] as DOMMatrix2DInit);
+      own(shift.multiply(m));
+    };
+    try { it.draw(x); } finally { delete (x as unknown as { setTransform?: unknown }).setTransform; }
+  };
+  const buf = buffer(bw, bh), bx = buf.getContext("2d")!;
+  drawCropped(bx);
+  // parts left out of the light: no shadow from them, and / or drawn unlit over the lit result
+  const who = it.who, noCast = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noCast).map((q) => q.id) : who.noCast || []) : [];
+  const noLight = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noLight).map((q) => q.id) : who.noLight || []) : [];
+  const pass = (mode: (n: string) => PartMode) => { const b = buffer(bw, bh), x = b.getContext("2d")!; PART_MODE = mode; try { drawCropped(x); } finally { PART_MODE = null; } return b; };
+  let shadow: Layer["shadow"];
+  if (it.lit.cast && A && rig) {
+    const sb = noCast.length ? pass((n) => (noCast.includes(n) ? "skip" : "draw")) : buffer(bw, bh);
+    if (!noCast.length) sb.getContext("2d")!.drawImage(buf, 0, 0);
+    shadow = (dst, ox, oy, measure) => castShadow(dst, sb, rig, cam, A, crop, x0 - ox, y0 - oy, measure);
+  }
+  const unlit = noLight.length ? (() => { const u = buffer(bw, bh), ux = u.getContext("2d")!; ux.drawImage(buf, 0, 0); return u; })() : null;
+  if (rig) lightBuffer(buf, rig, cam, A, it.lit.mode, zoom, crop);
+  if (unlit) {
+    // only where those parts are seen (parts drawn over them still cover them)
+    const mask = pass((n) => (noLight.includes(n) ? "draw" : "erase"));
+    const ux = unlit.getContext("2d")!; ux.save(); ux.setTransform(1, 0, 0, 1, 0, 0); ux.globalCompositeOperation = "destination-in"; ux.drawImage(mask, 0, 0); ux.restore();
+    const bx2 = buf.getContext("2d")!; bx2.save(); bx2.setTransform(1, 0, 0, 1, 0, 0); bx2.drawImage(unlit, 0, 0); bx2.restore();
+  }
+  return { buf, x0, y0, bw, bh, blur: blurOf ? blurOf(it) : 0, shadow };
 }
 
 // where the face parts of faces on characters are this frame (objects attached to "face:eyeL"...)

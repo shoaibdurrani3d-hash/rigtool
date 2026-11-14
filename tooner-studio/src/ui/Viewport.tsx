@@ -202,7 +202,9 @@ export default function Viewport() {
     setModelQuality(playing || drag.current ? 0.5 : 1);
     if (!keep) {
       ctx.save();
-      hits.current = renderFrame(ctx, project, time, opts);                 // not clipped: what is outside the frame shows under a veil
+      const t0 = performance.now();
+      hits.current = renderFrame(ctx, project, time, { ...opts, gpu: (window as unknown as { __toonerGpu?: boolean }).__toonerGpu });                 // not clipped: what is outside the frame shows under a veil
+      (window as unknown as { __toonerFrameMs?: number }).__toonerFrameMs = performance.now() - t0;
       ctx.restore();
     } else {
       const solo = { ...project, background: "", layers: project.layers.map((l) => (keep.has(l.id) ? l : { ...l, visible: false })) } as Project;

@@ -40,6 +40,8 @@ function enterOwn(m: { obj: THREE.Object3D; inner: THREE.Object3D }): () => void
   m.obj.position.set(0, 0, 0); m.obj.scale.setScalar(1); m.obj.rotation.set(0, 0, 0); m.inner.position.set(0, 0, 0); m.obj.updateMatrixWorld(true);
   return () => { m.obj.position.copy(P); m.obj.scale.copy(S); m.obj.rotation.copy(R); m.inner.position.copy(I); m.obj.updateMatrixWorld(true); };
 }
+export function modelEntry(src: string) { const m = cache.get(src); return m && m !== "loading" && m !== "failed" ? m : null; }
+export { toThree };
 export const modelReady = (src: string) => { const q = cache.get(src); return !!q && q !== "loading"; };
 // the ground height of a model at (x, z) in its own units: the top of the widest mesh under that point (the terrain,
 // not a tree or a cloud above it)
@@ -66,6 +68,7 @@ let FRAME = 0;
 export const newFrame = () => { FRAME++; };
 // editor quality while dragging / playing (1 = full; renders and exports always use 1)
 let QUALITY = 1;
+export const getQuality = () => QUALITY;
 export const setQuality = (q: number) => { QUALITY = Math.max(0.25, Math.min(1, q)); };
 // a finished render of a model, reused while nothing it depends on changes (posing a character in front of a set,
 // scrubbing a shot with a still camera: no 3D work at all). pic: the picture; z: view distance per pixel (sets only,
@@ -148,43 +151,7 @@ export function drawModel(ctx: CanvasRenderingContext2D, src: string, at: V3, si
   scene.add(g);
   // a set: anything between the camera and the subject (a tree right in front of the lens) steps out of the way,
   // like a film crew moving foliage; the ground (the widest mesh) always stays
-  const hidden: THREE.Object3D[] = [];
-  if (clear > 0 || targets.length) {
-    g.updateMatrixWorld(true);
-    const eye = C.position, reach = clear, B = new THREE.Box3();
-    // lines from the camera to the characters: foreground things on them (in the near part of the line) step aside
-    const segs = targets.map((q) => { const e = toThree(q); return { e, d: e.clone().sub(eye) }; });
-    const blocks = (b: THREE.Box3) => segs.some(({ d }) => {
-      let t0 = 0, t1 = 0.45;                                   // only the near 45 % of the way
-      for (const ax of ["x", "y", "z"] as const) {
-        const o = eye[ax], dd = d[ax], lo = b.min[ax], hi = b.max[ax];
-        if (Math.abs(dd) < 1e-9) { if (o < lo || o > hi) return false; continue; }
-        let a = (lo - o) / dd, c = (hi - o) / dd; if (a > c) [a, c] = [c, a];
-        t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) return false;
-      }
-      return true;
-    });
-    let wide: THREE.Object3D | null = null, ws = 0;
-    // near the camera and filling a big part of the frame (a trunk right in front of the lens)
-    const nearest = segs.length ? Math.min(...segs.map((q) => q.d.length())) : 0;
-    C.updateMatrixWorld(true);
-    const fills = (b: THREE.Box3) => {
-      if (b.distanceToPoint(eye) > nearest * 0.5) return false;
-      let x0 = 1, x1 = -1, y0 = 1, y1 = -1, behind = 0;
-      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
-        const v = new THREE.Vector3(x, y, z).project(C); if (v.z > 1) { behind++; continue; }
-        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
-      }
-      if (behind === 8) return false;
-      const w2 = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)), h2 = Math.max(0, Math.min(1, y1) - Math.max(-1, y0));
-      return (w2 * h2) / 4 > 0.12;
-    };
-    m.inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { B.setFromObject(q); const s = B.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = q; } } });
-    // (what the characters stand on — the ground, a hill — always stays; anything else in the way steps aside)
-    const under = new Set<THREE.Object3D>(), down = new THREE.Raycaster();
-    for (const q of targets) { const e = toThree(q); down.set(new THREE.Vector3(e.x, e.y + 1, e.z), new THREE.Vector3(0, -1, 0)); const h = down.intersectObject(m.inner, true)[0]; if (h) under.add(h.object); }
-    m.inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible || under.has(q)) return; B.setFromObject(q); if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && (blocks(B) || fills(B)))) { q.visible = false; hidden.push(q); } });
-  }
+  const hidden = clearView(m.inner, g, C, clear, targets);
   renderer.setClearColor(0x000000, 0);
   renderer.render(scene, C);
   // the picture (read once), and for a set its distance per pixel (one more render, read once)
@@ -297,6 +264,49 @@ export function fracture(src: string, n: number, seed: number): { centers: [numb
   return { centers, sizes };
 }
 export const pieceGroup = (src: string, n: number, seed: number, i: number) => pieceCache.get(src + "#" + n + "#" + seed)?.groups[i] || null;
+
+// a set: anything between the camera and the subject (a tree right in front of the lens) steps out of the way,
+// like a film crew moving foliage; the ground (the widest mesh) always stays. Returns what was hidden.
+export function clearView(inner: THREE.Object3D, g: THREE.Object3D, C: THREE.Camera, clear: number, targets: V3[]): THREE.Object3D[] {
+  const hidden: THREE.Object3D[] = [];
+  if (clear > 0 || targets.length) {
+    g.updateMatrixWorld(true);
+    const eye = C.position, reach = clear, B = new THREE.Box3();
+    // lines from the camera to the characters: foreground things on them (in the near part of the line) step aside
+    const segs = targets.map((q) => { const e = toThree(q); return { e, d: e.clone().sub(eye) }; });
+    const blocks = (b: THREE.Box3) => segs.some(({ d }) => {
+      let t0 = 0, t1 = 0.45;                                   // only the near 45 % of the way
+      for (const ax of ["x", "y", "z"] as const) {
+        const o = eye[ax], dd = d[ax], lo = b.min[ax], hi = b.max[ax];
+        if (Math.abs(dd) < 1e-9) { if (o < lo || o > hi) return false; continue; }
+        let a = (lo - o) / dd, c = (hi - o) / dd; if (a > c) [a, c] = [c, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) return false;
+      }
+      return true;
+    });
+    let wide: THREE.Object3D | null = null, ws = 0;
+    // near the camera and filling a big part of the frame (a trunk right in front of the lens)
+    const nearest = segs.length ? Math.min(...segs.map((q) => q.d.length())) : 0;
+    C.updateMatrixWorld(true);
+    const fills = (b: THREE.Box3) => {
+      if (b.distanceToPoint(eye) > nearest * 0.5) return false;
+      let x0 = 1, x1 = -1, y0 = 1, y1 = -1, behind = 0;
+      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+        const v = new THREE.Vector3(x, y, z).project(C); if (v.z > 1) { behind++; continue; }
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+      if (behind === 8) return false;
+      const w2 = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)), h2 = Math.max(0, Math.min(1, y1) - Math.max(-1, y0));
+      return (w2 * h2) / 4 > 0.12;
+    };
+    inner.traverse((q) => { if ((q as THREE.Mesh).isMesh) { B.setFromObject(q); const s = B.getSize(new THREE.Vector3()); if (s.x * s.z > ws) { ws = s.x * s.z; wide = q; } } });
+    // (what the characters stand on — the ground, a hill — always stays; anything else in the way steps aside)
+    const under = new Set<THREE.Object3D>(), down = new THREE.Raycaster();
+    for (const q of targets) { const e = toThree(q); down.set(new THREE.Vector3(e.x, e.y + 1, e.z), new THREE.Vector3(0, -1, 0)); const h = down.intersectObject(inner, true)[0]; if (h) under.add(h.object); }
+    inner.traverse((q) => { if (!(q as THREE.Mesh).isMesh || q === wide || !q.visible || under.has(q)) return; B.setFromObject(q); if ((reach > 0 && B.distanceToPoint(eye) < reach) || (segs.length && (blocks(B) || fills(B)))) { q.visible = false; hidden.push(q); } });
+  }
+  return hidden;
+}
 
 // ---- the world map (top view of a set, the surface under the mouse) ----
 // the set placed in the world exactly as drawModel places it (three.js coordinates)
