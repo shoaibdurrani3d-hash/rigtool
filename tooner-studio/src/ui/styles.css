@@ -469,3 +469,30 @@ button.mini.on { background: var(--accent); color: #fff; }
 .zone-ed canvas { display: block; border: 1px solid #3a3f4b; border-radius: 4px; cursor: crosshair; margin: 4px 0; }
 .bake-panel .bake-go { background: #2f6fda; color: #fff; }
 .bake-notes div { margin: 1px 0; }
+
+/* ---- 12B: outliner, add menu */
+.right-col { width: var(--insp-w, 320px); flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+.right-col .inspector { width: auto; flex: 1; min-height: 0; border-left: none; }
+.outliner { flex: none; max-height: 34%; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); position: relative; font-size: 12px; }
+.outliner.folded { max-height: none; }
+.ol-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: #1d2027; }
+.ol-head b { flex: 1; }
+.ol-fold { padding: 0 4px; background: transparent; border: none; color: var(--dim); }
+.ol-add { padding: 1px 8px; font-size: 11px; }
+.ol-count { color: var(--dim); font-size: 10px; margin-left: 4px; }
+.ol-body { overflow-y: auto; padding: 2px 0 6px; }
+.ol-cat-head { padding: 3px 8px; color: var(--accent); cursor: pointer; user-select: none; font-size: 11px; }
+.ol-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px; cursor: pointer; border-radius: 3px; margin: 0 4px; }
+.ol-row:hover { background: #2a2d34; }
+.ol-row.sel { background: #2f4a63; }
+.ol-row.hidden .ol-name { opacity: 0.45; }
+.ol-ico { width: 16px; text-align: center; flex: none; font-size: 11px; }
+.ol-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-eye { padding: 0 4px; font-size: 10px; background: transparent; border: none; color: var(--dim); }
+.add-menu { position: absolute; z-index: 20; top: 28px; right: 6px; background: #1f2229; border: 1px solid #3a3f4b; border-radius: 6px; padding: 6px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); display: flex; gap: 10px; }
+.add-group { display: flex; flex-direction: column; gap: 2px; min-width: 96px; }
+.add-head { color: var(--accent); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; padding: 2px 4px; }
+.add-item { text-align: left; padding: 3px 6px; font-size: 12px; background: transparent; border: none; }
+.add-item:hover { background: #2f4a63; }
+.viewport .add-menu { position: absolute; }
+.helper-panel .row { display: flex; gap: 4px; flex-wrap: wrap; }

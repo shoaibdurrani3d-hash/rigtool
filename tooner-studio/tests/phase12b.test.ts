@@ -71,3 +71,69 @@ describe("12B Jolt solver", () => {
     }
   });
 });
+
+import { newProject } from "../src/engine/project";
+import { newPropTracks } from "../src/engine/props";
+import { bakePhysics, defaultPhysics } from "../src/engine/bake";
+import { newHelper, helperDir, drawHelpers } from "../src/engine/helpers";
+import type { Project, PropLayer } from "../src/engine/types";
+import { evalKeys } from "../src/engine/keys";
+
+describe("12B bake with Jolt: colliders and force fields as scene objects", () => {
+  const scene = () => {
+    const p = newProject(); p.units = U; p.duration = 2.5; p.layers = [];
+    const box: PropLayer = { id: "box", kind: "prop", name: "Box", visible: true, items: [], w: 0.4 * U, h: 0.4 * U, z: 0, tracks: newPropTracks(960, p.groundY - 3 * U), attach: null, physics: { ...defaultPhysics("prop"), bounce: 0.05 } };
+    p.layers.push(box);
+    return { p, box };
+  };
+  const last = (p: Project, k: string) => { const L = p.layers.find((l) => l.id === "box") as PropLayer; const tr = L.tracks[k]; return tr[tr.length - 1].v; };
+  it("a box falls onto a collider object (not through it to the ground)", () => {
+    const { p } = scene();
+    const C = newHelper(p, "collider", "box"); C.tracks.x = [{ t: 0, v: 960 }]; C.tracks.y = [{ t: 0, v: p.groundY - 0.5 * U }];      // a 1 m block standing on the ground
+    p.layers.push(C);
+    const rec = bakePhysics(p, { tolerance: 0, solver: "jolt" });
+    expect(rec.notes.join(" ")).toMatch(/solver: Jolt/);
+    expect(last(p, "y")).toBeLessThan(p.groundY - 1 * U);           // rests on the block's top (1 m up), its middle 0.2 m above
+    expect(last(p, "y")).toBeGreaterThan(p.groundY - 1.3 * U);
+  });
+  it("a wind field blows it sideways while it falls; outside the field's time nothing", () => {
+    const a = scene(); bakePhysics(a.p, { tolerance: 0, solver: "jolt" });
+    const b = scene(); const F = newHelper(b.p, "field", "wind"); (F.helper as { strength: number }).strength = 8; b.p.layers.push(F);
+    bakePhysics(b.p, { tolerance: 0, solver: "jolt" });
+    expect(last(b.p, "x") - last(a.p, "x")).toBeGreaterThan(0.5 * U);
+    const c = scene(); const F2 = newHelper(c.p, "field", "wind"); Object.assign(F2.helper!, { strength: 8, t0: 5 }); c.p.layers.push(F2);
+    bakePhysics(c.p, { tolerance: 0, solver: "jolt" });
+    expect(Math.abs(last(c.p, "x") - last(a.p, "x"))).toBeLessThan(2);
+    // turned 180° about up: it blows the other way
+    const d = scene(); const F3 = newHelper(d.p, "field", "wind"); (F3.helper as { strength: number }).strength = 8; F3.tracks.ry = [{ t: 0, v: 180 }]; d.p.layers.push(F3);
+    expect(helperDir(F3, 0)[0]).toBeCloseTo(-1, 5);
+    bakePhysics(d.p, { tolerance: 0, solver: "jolt" });
+    expect(last(d.p, "x")).toBeLessThan(last(a.p, "x") - 0.5 * U);
+  });
+  it("follows its keys, then physics takes over at a time (Blender's Animated off)", () => {
+    const { p, box } = scene();
+    box.tracks.x = [{ t: 0, v: 400 }, { t: 1, v: 400 + 2 * U }];
+    box.physics = { ...box.physics!, start: "time", t0: 0.6 };
+    bakePhysics(p, { tolerance: 0, solver: "jolt" });
+    const L = p.layers.find((l) => l.id === "box") as PropLayer;
+    expect(Math.abs(evalKeys(L.tracks.x, 0.3, 0) - (400 + 0.6 * U))).toBeLessThan(25);       // (its own eased keys until then)
+    expect(evalKeys(L.tracks.y, 0.5, 0)).toBeCloseTo(p.groundY - 3 * U, -1);     // held up by its keys
+    expect(evalKeys(L.tracks.y, 1.2, 0)).toBeGreaterThan(p.groundY - 2.5 * U);   // then it falls
+    expect(evalKeys(L.tracks.x, 1.0, 0)).toBeGreaterThan(400 + 1.2 * U);          // carrying its speed on
+  });
+  it("the classic solver is still there", () => {
+    const { p } = scene();
+    const rec = bakePhysics(p, { tolerance: 0, solver: "classic" });
+    expect(rec.notes.join(" ")).not.toMatch(/Jolt/);
+    expect(last(p, "y")).toBeGreaterThan(p.groundY - 0.3 * U);
+  });
+  it("helpers have no picture in the render and draw as wireframes in the editor", () => {
+    const p = newProject(); p.layers = [newHelper(p, "collider", "sphere"), newHelper(p, "field", "vortex")];
+    const ops: string[] = [];
+    const ctx = new Proxy({}, { get: (_t, k) => (k === "canvas" ? { width: 100, height: 100 } : typeof k === "string" && /^(save|restore|beginPath|moveTo|lineTo|stroke|fill|arc|fillText|setLineDash)$/.test(k) ? () => ops.push(k) : undefined), set: () => true }) as unknown as CanvasRenderingContext2D;
+    const cam = { project: (q: [number, number, number]) => ({ x: q[0], y: q[1], s: 1, depth: 1000 }), pos: [0, 0, -1000], forward: [0, 0, 1], right: [1, 0, 0], down: [0, 1, 0], focal: 1000 } as never;
+    const hits = drawHelpers(ctx, p, 0, cam, 1, null);
+    expect(hits.length).toBe(2);
+    expect(ops.filter((o) => o === "lineTo").length).toBeGreaterThan(50);
+  });
+});

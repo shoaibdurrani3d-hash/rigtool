@@ -18,6 +18,7 @@ import { usePanelStore } from "./store";
 import { AnimModePanel, Check, ClipPanel, Color, EASES, KeyPanel, Num, placeAnim } from "./controls";
 import RigPanel, { ShapeSetPicker } from "./RigPanel";
 import { BakePanel, PhysicsPanel } from "./PhysicsPanel";
+import HelperPanel from "./HelperPanel";
 const FacePanel = lazy(() => import("./FacePanel"));
 const FaceRigPanel = lazy(() => import("./FaceRigPanel"));
 import FxPanel from "./FxPanel";
@@ -524,12 +525,13 @@ export default function Inspector() {
       {layer && layer.kind === "rig" && <RigPanel L={layer} />}
       {layer && layer.kind === "image" && <ImagePanel L={layer} />}
       {layer && layer.kind === "audio" && <AudioPanel L={layer} />}
-      {layer && layer.kind === "prop" && <PropPanel L={layer} />}
+      {layer && layer.kind === "prop" && layer.helper && <HelperPanel L={layer} />}
+      {layer && layer.kind === "prop" && !layer.helper && <PropPanel L={layer} />}
       {layer && layer.kind === "facekit" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceKitPanel L={layer} /></Suspense>}
       {layer && layer.kind === "facerig" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceRigPanel L={layer} /></Suspense>}
       {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
-      {layer && (layer.kind === "prop" || layer.kind === "character" || layer.kind === "rig") && <PhysicsPanel key={"ph" + layer.id} L={layer} />}
+      {layer && ((layer.kind === "prop" && !layer.helper) || layer.kind === "character" || layer.kind === "rig") && <PhysicsPanel key={"ph" + layer.id} L={layer} />}
       {layer && layer.kind === "light" && <LightPanel L={layer} />}
       {layer && layer.kind === "caption" && <CaptionPanel L={layer} />}
       {!layer && ps.selectedClip?.startsWith("shot:") && <ShotPanel id={ps.selectedClip.slice(5)} />}

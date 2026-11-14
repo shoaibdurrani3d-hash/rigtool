@@ -9,6 +9,7 @@
 //   modifiers  breakable · bouncy (a trampoline: rebound > 1) · soft · sticky — each limited to a zone if wanted
 import type { Animated, HelperSpec, BakeOpts, BakeRecord, Key, PhysicsSettings, PhysModifier, PhysZone, Project, PropLayer } from "./types";
 import { simulate, simplify, type Body, type Contact, type SimResult, type Track, type V3 } from "./physics";
+import { helperDir, helperPos } from "./helpers";
 import { joltReady, modelEulerToQuat, quatToModelEuler, simulateJolt, type FieldSpec, type SoftSpec } from "./jolt";
 import { evalKeys } from "./keys";
 import { jointWorld, placementOf, charTypeOf } from "./render";
@@ -32,18 +33,6 @@ export function newModifier(kind: PhysModifier["kind"]): PhysModifier {
   if (kind === "softbody") return { kind, on: true, stiffness: 0.55, damping: 0.25, mass: 6, res: 14 };
   return { kind: "sticky", on: true };
 }
-// 12B helpers: a collider / force field object's world direction (its turned +X; up for a vortex)
-const D2R = Math.PI / 180;
-export function helperDir(L: PropLayer, t: number, up = false): V3 {
-  const yaw = tv(L, "ry", t, 0) * D2R, pitch = tv(L, "rx", t, 0) * D2R, roll = tv(L, "rot", t, 0) * D2R;
-  // world: x right, y down, z away. Start: +X (or up = -Y), then roll (about z), pitch (about x), yaw (about up)
-  let v: V3 = up ? [0, -1, 0] : [1, 0, 0];
-  v = [v[0] * Math.cos(roll) - v[1] * Math.sin(roll), v[0] * Math.sin(roll) + v[1] * Math.cos(roll), v[2]];
-  v = [v[0], v[1] * Math.cos(pitch) - v[2] * Math.sin(pitch), v[1] * Math.sin(pitch) + v[2] * Math.cos(pitch)];
-  v = [v[0] * Math.cos(yaw) + v[2] * Math.sin(yaw), v[1], -v[0] * Math.sin(yaw) + v[2] * Math.cos(yaw)];
-  const n = Math.hypot(...v) || 1; return [v[0] / n, v[1] / n, v[2] / n];
-}
-export function helperPos(L: PropLayer, p: Project, t: number): V3 { return [tv(L, "x", t, p.width / 2), tv(L, "y", t, p.groundY - 90), tv(L, "z", t, L.z)]; }
 export function fieldsOf(p: Project): FieldSpec[] {
   const U = p.units || 180, out: FieldSpec[] = [];
   for (const L of p.layers) {

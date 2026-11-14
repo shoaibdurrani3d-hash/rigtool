@@ -1,3 +1,4 @@
+import Outliner from "./Outliner";
 import { useEffect, useRef, useState } from "react";
 import WorldMap from "./WorldMap";
 import { demoProject, useStore, type KeyRef } from "./store";
@@ -127,7 +128,10 @@ export default function App() {
         <ToolStrip />
         <Viewport />
         <div className="splitter v" onMouseDown={splitter("insp")} title="Drag to resize" />
-        <Inspector />
+        <div className="right-col">
+          <Outliner />
+          <Inspector />
+        </div>
         {showMap && <WorldMap onClose={() => useStore.getState().setShowMap(false)} />}
       </div>
       <div className="splitter h" onMouseDown={splitter("tl")} title="Drag to resize" />

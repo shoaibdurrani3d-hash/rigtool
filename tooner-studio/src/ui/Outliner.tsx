@@ -1,0 +1,108 @@
+// 12B: the Outliner — every object in the scene in one tree, like Blender's: characters (with their faces and what
+// they hold under them), 3D objects, 2D objects, effects, colliders, force fields, lights, the camera. Click to
+// select, the eye to hide / show, + Add (or Shift+A in the viewport) to add colliders, force fields and lights.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "./store";
+import { activeAttach } from "../engine/props";
+import { FIELD_KINDS, FIELD_LABEL, COLLIDER_SHAPES } from "../engine/helpers";
+import type { Layer } from "../engine/types";
+
+type Cat = "char" | "model" | "obj" | "fx" | "collider" | "field" | "light" | "other";
+const CATS: { k: Cat; label: string; icon: string }[] = [
+  { k: "char", label: "Characters", icon: "🧍" }, { k: "model", label: "3D objects", icon: "🧊" }, { k: "obj", label: "2D objects", icon: "🖼" },
+  { k: "fx", label: "Effects", icon: "✨" }, { k: "collider", label: "Colliders", icon: "▣" }, { k: "field", label: "Force fields", icon: "🌀" },
+  { k: "light", label: "Lights", icon: "💡" }, { k: "other", label: "Shapes, pictures, sound", icon: "◇" },
+];
+function catOf(l: Layer): Cat {
+  if (l.kind === "character" || l.kind === "rig") return "char";
+  if (l.kind === "light") return "light";
+  if (l.kind === "prop") { if (l.helper) return l.helper.kind === "collider" ? "collider" : "field"; if (l.model) return "model"; if (l.fx || l.cloth) return "fx"; return "obj"; }
+  return "other";
+}
+// what belongs to a character (shown under it): faces on it, what it holds
+function hostOf(l: Layer, t: number): string | null {
+  if (l.kind === "face" || l.kind === "facekit" || l.kind === "facerig") return l.attach?.layer || null;
+  if (l.kind === "prop") return activeAttach(l, t)?.layer || null;
+  return null;
+}
+const iconOf = (l: Layer) => (l.kind === "face" || l.kind === "facekit" || l.kind === "facerig" ? "☺" : l.kind === "prop" ? (l.model ? "🧊" : l.fx ? "✨" : "🖼") : l.kind === "caption" ? "💬" : l.kind === "audio" ? "♪" : "•");
+
+export const ADD_MENU: { group: string; items: { label: string; run: () => void }[] }[] = [
+  { group: "Collider", items: COLLIDER_SHAPES.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), run: () => useStore.getState().addHelper("collider", k) })) },
+  { group: "Force field", items: FIELD_KINDS.map((k) => ({ label: FIELD_LABEL[k], run: () => useStore.getState().addHelper("field", k) })) },
+  { group: "Light", items: [["Sun", "Noon"], ["Lamp", "Indoor lamp"], ["Ambient", "Ambient only"]].map(([n, p]) => ({ label: n, run: () => useStore.getState().addLight(p) })) },
+];
+export function AddMenu({ onClose, style }: { onClose: () => void; style?: React.CSSProperties }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const off = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("mousedown", off); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", off); window.removeEventListener("keydown", esc); };
+  }, [onClose]);
+  return (
+    <div className="add-menu" ref={ref} style={style}>
+      {ADD_MENU.map((g) => (
+        <div key={g.group} className="add-group">
+          <div className="add-head">{g.group}</div>
+          {g.items.map((it) => <button key={it.label} className="add-item" onClick={() => { it.run(); onClose(); }}>{it.label}</button>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function Outliner() {
+  const layers = useStore((s) => s.project.layers), selection = useStore((s) => s.selection), time = useStore((s) => s.time);
+  const [open, setOpen] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("tooner.outliner") || "{}"); } catch { return {}; } });
+  const [adding, setAdding] = useState(false);
+  const [folded, setFolded] = useState(() => { try { return localStorage.getItem("tooner.outliner.fold") === "1"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("tooner.outliner", JSON.stringify(open)); localStorage.setItem("tooner.outliner.fold", folded ? "1" : "0"); } catch { /* private */ } }, [open, folded]);
+  const tree = useMemo(() => {
+    const kids = new Map<string, Layer[]>(), roots: Record<Cat, Layer[]> = { char: [], model: [], obj: [], fx: [], collider: [], field: [], light: [], other: [] };
+    const ids = new Set(layers.map((l) => l.id));
+    for (const l of layers) { const h = hostOf(l, time); if (h && ids.has(h)) (kids.get(h) || kids.set(h, []).get(h)!).push(l); else roots[catOf(l)].push(l); }
+    return { kids, roots };
+  }, [layers, time]);
+  const st = useStore.getState;
+  const row = (l: Layer, depth: number) => (
+    <div key={l.id}>
+      <div className={"ol-row" + (selection === l.id ? " sel" : "") + (l.visible ? "" : " hidden")} style={{ paddingLeft: 6 + depth * 14 }} data-id={l.id}
+        onClick={() => st().select(l.id)} title={l.name}>
+        <span className="ol-ico">{l.kind === "character" || l.kind === "rig" ? "🧍" : l.kind === "light" ? "💡" : l.kind === "prop" && l.helper ? (l.helper.kind === "collider" ? "▣" : "🌀") : iconOf(l)}</span>
+        <span className="ol-name">{l.name}</span>
+        <button className="ol-eye" title={l.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); st().updateLayer(l.id, (x) => { x.visible = !x.visible; }); }}>{l.visible ? "👁" : "–"}</button>
+      </div>
+      {(tree.kids.get(l.id) || []).map((k) => row(k, depth + 1))}
+    </div>
+  );
+  return (
+    <div className={"outliner panel" + (folded ? " folded" : "")}>
+      <div className="ol-head">
+        <button className="ol-fold" onClick={() => setFolded(!folded)} title="Fold / unfold">{folded ? "▸" : "▾"}</button>
+        <b>Outliner</b>
+        <span className="ol-count">{layers.length}</span>
+        <button className="ol-add" onClick={() => setAdding(!adding)} title="Add a collider, force field or light (Shift+A in the viewport)">+ Add</button>
+      </div>
+      {adding && <AddMenu onClose={() => setAdding(false)} />}
+      {!folded && (
+        <div className="ol-body">
+          <div className={"ol-row ol-cam" + (selection === null ? "" : "")} onClick={() => st().select(null)} title="The camera: shots and moves are in the Inspector when nothing is selected">
+            <span className="ol-ico">🎥</span><span className="ol-name">Camera</span>
+          </div>
+          {CATS.map((c) => {
+            const list = tree.roots[c.k];
+            if (!list.length) return null;
+            const isOpen = open[c.k] !== false;
+            return (
+              <div key={c.k} className="ol-cat" data-cat={c.k}>
+                <div className="ol-cat-head" onClick={() => setOpen({ ...open, [c.k]: !isOpen })}>{isOpen ? "▾" : "▸"} {c.icon} {c.label} <span className="ol-count">{list.length}</span></div>
+                {isOpen && list.map((l) => row(l, 1))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

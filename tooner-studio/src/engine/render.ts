@@ -610,6 +610,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     if (!l.visible || l.kind === "audio" || l.kind === "light" || l.kind === "caption") continue;
     if (l.kind === "shape" && (l.guide || project.camera.paths?.some((q) => q.layer === l.id)) && !opts.guides) continue;   // a camera path is a guide
     if ((l.kind === "character" || l.kind === "rig") && !isShown(l, t)) continue;            // not in this shot
+    if (l.kind === "prop" && l.helper) continue;                                              // colliders / force fields: editor only
     if (l.kind === "prop") { const a = activeAttach(l, t), h = a && hostById.get(a.layer); if (h && !isShown(h, t)) continue; }
     if ("attach" in l && l.attach && (l.kind === "facekit" || l.kind === "face" || l.kind === "facerig")) { const h = hostById.get(l.attach.layer); if (h && !isShown(h, t)) continue; }
     if (l.kind === "image" && ((l.t0 !== undefined && t < l.t0) || (l.t1 !== undefined && t >= l.t1))) continue;

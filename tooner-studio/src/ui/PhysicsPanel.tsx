@@ -110,7 +110,14 @@ function Modifiers({ P, set }: { P: PhysicsSettings; set: (fn: (q: PhysicsSettin
             <Num label="Give" value={m.give} min={0} max={1} step={0.01} onChange={(v) => set((q) => { (q.modifiers[i] as typeof m).give = v; })} />
             <Num label="Wobble" value={m.wobble} min={0} max={1} step={0.01} onChange={(v) => set((q) => { (q.modifiers[i] as typeof m).wobble = v; })} />
           </>}
-          {zoneSel(m, i)}
+          {m.kind === "softbody" && <>
+            <div className="hint">Its top becomes a cloth sheet pinned at the rim (Jolt): it sags under what lands and throws it back. Tip: stiffer = a harder, higher bounce; more damping = it settles sooner.</div>
+            <Num label="Stiffness" value={m.stiffness} min={0} max={1} step={0.01} onChange={(v) => set((q) => { (q.modifiers[i] as typeof m).stiffness = v; })} />
+            <Num label="Damping" value={m.damping} min={0} max={1} step={0.01} onChange={(v) => set((q) => { (q.modifiers[i] as typeof m).damping = v; })} />
+            <Num label="Sheet mass kg" value={m.mass} min={0.5} max={60} step={0.5} onChange={(v) => set((q) => { (q.modifiers[i] as typeof m).mass = v; })} />
+            <Num label="Detail (cells)" value={m.res} min={6} max={24} step={1} onChange={(v) => set((q) => { (q.modifiers[i] as typeof m).res = v; })} />
+          </>}
+          {m.kind !== "softbody" && zoneSel(m, i)}
         </div>
       ))}
       <div className="prop"><span className="lbl">Add</span>
@@ -233,6 +240,15 @@ export function BakePanel({ compact }: { compact?: boolean }) {
         <select className="bake-every" value={o.every} onChange={(e) => setO({ every: Number(e.target.value) })}>{[1, 2, 3, 4, 6, 8, 12].map((n) => <option key={n} value={n}>{n === 1 ? "frame" : n + " frames"} ({Math.round((p.fps / n) * 10) / 10} a second)</option>)}</select>
       </div>
       <Num label="Simplify" value={o.tolerance} min={0} max={10} step={0.1} onChange={(v) => setO({ tolerance: v })} />
+      <div className="prop"><span className="lbl">Solver</span>
+        <select className="bake-solver" value={o.solver || "jolt"} onChange={(e) => setO({ solver: e.target.value as "jolt" | "classic" })}>
+          <option value="jolt">Jolt (rigid + soft bodies, force fields)</option>
+          <option value="classic">Built-in (simple, older scenes)</option>
+        </select>
+      </div>
+      {(o.solver || "jolt") === "jolt" && <div className="prop"><span className="lbl">Substeps</span>
+        <select className="bake-substeps" value={o.substeps || 120} onChange={(e) => setO({ substeps: Number(e.target.value) })} title="Physics steps per second: more = fast, thin things are hit more exactly (slower to bake)">{[60, 120, 240, 480].map((n) => <option key={n} value={n}>{n} a second</option>)}</select>
+      </div>}
       <div className="prop"><span className="lbl">Bake</span>
         <label><input type="checkbox" checked={o.channels.pos} onChange={(e) => setO({ channels: { ...o.channels, pos: e.target.checked } })} /> position</label>
         <label><input type="checkbox" checked={o.channels.rot} onChange={(e) => setO({ channels: { ...o.channels, rot: e.target.checked } })} /> rotation</label>

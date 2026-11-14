@@ -101,6 +101,7 @@ export interface State {
   addProp: (items: PartItem[], w: number, h: number, name: string) => void;
   addAsset: (a: Asset, at?: [number, number]) => void;
   addLight: (preset: string) => void;
+  addHelper: (kind: "collider" | "field", sub: string) => void;      // 12B
   updateShot: (id: string, fn: (s: Shot) => void) => void;   // edit a shot; the camera keys follow                   // a sun / lamp / ambient light (phase 8)     // a library item into the scene (at a comp point, or the centre)
   libTab: string; setLibTab: (v: string) => void;          // the library panel's tab
   attachProp: (id: string, to: PropAttach | null, mode: "keep" | "snap") => void;
@@ -474,6 +475,13 @@ export const useStore = create<State>((set, get) => ({
     const L = newLight(preset);
     get().commit((p) => { L.name = uniqueName(p, L.name); if (L.type === "point") { L.tracks.x = [{ t: 0, v: p.width / 2 + 220 }]; L.tracks.y = [{ t: 0, v: -260 }]; L.tracks.z = [{ t: 0, v: -80 }]; } p.layers.push(L); });
     set({ selection: L.id });
+  },
+  addHelper(kind, sub) {
+    let id = "";
+    void import("../engine/helpers").then((Hm) => {
+      get().commit((p) => { const L = Hm.newHelper(p, kind, sub); L.name = uniqueName(p, L.name); id = L.id; p.layers.push(L); });
+      set({ selection: id });
+    });
   },
   addProp(items, w, h, name) {
     let id = "";

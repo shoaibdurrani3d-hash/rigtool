@@ -2,6 +2,36 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 12B: the Outliner, colliders and force fields as scene objects, Jolt physics
+
+- **Outliner** (above the Inspector): every object in one tree, like Blender's — Characters (their faces and what they
+  hold under them), 3D objects, 2D objects, Effects, Colliders, Force fields, Lights, the Camera. Click a row to select,
+  the eye to hide / show (hidden objects are left out of the bake too), **+ Add** for colliders, force fields and
+  lights. **Shift+A** over the viewport opens the same Add menu at the mouse.
+- **Colliders** (box, sphere, plane, capsule) and **force fields** (wind, turbulence, vortex, attract / repel, drag) are
+  objects you place and turn with the **G / R / S** gizmo, drawn in wireframe in the editor (never in renders), keyed like
+  anything else. Their panel: a collider's shape, size in metres, bounce, friction and *Animated* (follows its keys and
+  pushes things); a field's type, strength (m/s²; drag per second; attract with +, repel with −), reach (0 =
+  everywhere), falloff, gusts / change speed, seed, and the time it is on. Wind blows along its turned X; a vortex
+  turns round its turned up axis.
+- **Jolt physics** (the solver of the Bake panel, loaded the first time you bake; the built-in one stays as a choice).
+  Same set-up as before, worked out by a real rigid / soft body engine:
+  - rigid bodies with mass, bounce, friction, drag; 3D models turn freely and their **full turn is baked** (X / Y / Z);
+    flat things and characters turn in the picture plane;
+  - **Animated → Dynamic** (Blender's *Animated* switched off): a body follows its keys (still hitting things on the way)
+    until its time or first touch, then flies on with the speed it had plus a push;
+  - impact modifiers (breakable, bouncy, soft, sticky) and zones work as before;
+  - **Soft body** modifier: the object's top becomes a cloth sheet pinned at its rim (a trampoline's mat) that sags under
+    what lands on it and throws it back; stiffness, damping, sheet mass, detail. Its dip is baked as the object's squash;
+  - force fields push every dynamic body each step;
+  - **Substeps** (60–480 a second): more for fast, thin things.
+  Tuning, like Blender: heavier = harder to push by fields; stiffer mat = smaller dip and a sharper throw; more damping =
+  it settles sooner; raise substeps if something fast passes through something thin.
+
+Example: `examples/render/window_12b.tooner` / `.mp4` (the window run with a turbulence field during the flight and a
+soft-body trampoline). Tests: `tests/phase12b.test.ts` (Jolt: falling and resting, animated → dynamic at a time and on
+touch, rebound, fields, soft sheet catching and throwing back, colliders and fields in the bake), `tests/e2e-phase12b.mjs`.
+
 ## Phase 12A: the new scene core (one GPU scene), 3D object gizmos, paper cut-out characters
 
 The first step of the new framework (option A). Frames with 3D models are now drawn as **one three.js scene on the

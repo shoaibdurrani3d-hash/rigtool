@@ -17,6 +17,8 @@ import { partGizmo, ringHit, trackGain, worldSkeleton, type Gizmo } from "../eng
 import { dragGizmo3d, drawGizmo3d, gizmo3d, hitGizmo3d, type G3, type G3Axis } from "./gizmo3d";
 import { propWorld } from "../engine/props";
 import { modelCornersOf, pickModelAt } from "../engine/render";
+import { drawHelpers, type HelperHit } from "../engine/helpers";
+import { AddMenu } from "./Outliner";
 import { chainPaths, drawChain, drawTurnArrow } from "../engine/motionChain";
 import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
@@ -86,8 +88,11 @@ export default function Viewport() {
   const ghosts = useRef(new Map<string, HTMLCanvasElement>());
   const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const gizmo = useRef<Gizmo | null>(null);
-  const giz3 = useRef<G3 | null>(null);             // 12A: the gizmo of a selected 3D object
+  const giz3 = useRef<G3 | null>(null);
+  const helperHits = useRef<HelperHit[]>([]);
+  const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);   // Shift+A: the Add menu at the mouse       // 12B: colliders / force fields on screen             // 12A: the gizmo of a selected 3D object
   const mouse = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lastClient = useRef<{ x: number; y: number }>({ x: -1, y: -1 });
   const [tick, force] = useState(0);
 
   useEffect(() => {
@@ -124,6 +129,10 @@ export default function Viewport() {
       const st = useStore.getState();
       const tag = (document.activeElement as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "a" && !st.kitSel && !st.rigEdit) {
+        const r = wrap.current?.getBoundingClientRect(), m = lastClient.current;
+        if (r && m.x >= r.left && m.x <= r.right && m.y >= r.top && m.y <= r.bottom) { e.preventDefault(); e.stopImmediatePropagation(); setAddAt({ x: m.x - r.left, y: m.y - r.top }); return; }
+      }
       // face kit part: G move, R rotate, S scale (X / Y lock the move), Enter / click confirm, Esc cancel
       if (st.kitSel && !st.kitEdit && !e.ctrlKey && !e.metaKey) {
         const key = e.key.toLowerCase(), d = drag.current, kmodal = d && d.mode.startsWith("modalKit");
@@ -138,7 +147,7 @@ export default function Viewport() {
       // a 3D object: G / R / S = move / rotate / scale gizmo
       if (st.tool === "select" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "g" || e.key === "r" || e.key === "s")) {
         const O = st.project.layers.find((l) => l.id === st.selection);
-        if (O && O.kind === "prop" && O.model) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
+        if (O && O.kind === "prop" && (O.model || O.helper)) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
       }
       // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
       if (!st.selPart && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && (e.key === "g" || e.key === "r")) {
@@ -301,10 +310,12 @@ export default function Viewport() {
     if (selLayer && selLayer.kind === "rig" && selLayer.skeleton?.bones.length && !rigEdit) drawSkeleton(ctx, hits.current.find((h) => h.id === selection), selLayer.skeleton.bones, sc, selPart, [], false);
     moveGiz.current = null;
     giz3.current = null;
-    if (selLayer && selLayer.kind === "prop" && selLayer.model && tool === "select" && !playing) {
+    // colliders and force fields (12B): wireframes, clickable
+    helperHits.current = project.layers.some((l) => l.kind === "prop" && l.helper) ? drawHelpers(ctx, project, time, makeProjector(cameraStateAt(project.camera, time), project.width, project.height), sc, selection) : [];
+    if (selLayer && selLayer.kind === "prop" && (selLayer.model || selLayer.helper) && tool === "select" && !playing) {
       const camP = makeProjector(cameraStateAt(project.camera, time), project.width, project.height), Wp = propWorld(project, selLayer, time, camP);
       // its outline: the box around it, through the camera
-      const K = modelCornersOf(selLayer.id), Pc = K ? K.map((q) => camP.project(q)) : [];
+      const K = selLayer.model ? modelCornersOf(selLayer.id) : null, Pc = K ? K.map((q) => camP.project(q)) : [];
       if (K && Pc.every(Boolean)) {
         ctx.save(); ctx.strokeStyle = "#4fc3ff"; ctx.lineWidth = 1.5 / sc; ctx.setLineDash([6 / sc, 4 / sc]);
         ctx.beginPath();
@@ -420,6 +431,9 @@ export default function Viewport() {
       if (h.kind === "rig" && h.box && x >= h.box[0] - tol && x <= h.box[2] + tol && y >= h.box[1] - tol && y <= h.box[3] + tol) return h.id;
       for (const p of Object.values(h.joints)) if (Math.hypot(p.x - x, p.y - y) < 45) return h.id;
     }
+    // colliders / force fields: their middle, or their outline's box when small on screen
+    for (const H of helperHits.current) if (Math.hypot(x - H.cx, y - H.cy) < 14 / sc()) return H.id;
+    for (const H of helperHits.current) { const pad = 6 / sc(); if (x >= H.x0 - pad && x <= H.x1 + pad && y >= H.y0 - pad && y <= H.y1 + pad && (H.x1 - H.x0) * (H.y1 - H.y0) < 400 * 400 / (sc() * sc())) return H.id; }
     // 3D objects under the point (a set only where nothing else is: clicking its ground deselects)
     const v = view.current, dpr = window.devicePixelRatio || 1, c = cv.current;
     if (c) return pickModelAt((x * sc() + v.ox) * dpr, (y * sc() + v.oy) * dpr, c.width, c.height);
@@ -789,7 +803,7 @@ export default function Viewport() {
     if (!layer) return;
     if (layer.kind === "character" || layer.kind === "rig") {
       begin({ mode: e.ctrlKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(layer.x, t, 0), cy: evalKeys(layer.z, t, 0), id: layer.id });
-    } else if (layer.kind === "prop" && layer.model) {
+    } else if (layer.kind === "prop" && (layer.model || layer.helper)) {
       force((n) => n + 1);                       // a 3D object: selected (highlighted, its gizmo moves it)
     } else if (layer.kind === "prop") {
       const att = activeAttach(layer, t);
@@ -1222,7 +1236,8 @@ export default function Viewport() {
     width: "Width (Shift+W): drag on a stroke to widen/narrow at that point · Alt = one side · Delete point in the Appearance panel"
   };
   return (
-    <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap}>
+    <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap} onMouseMove={(e) => { lastClient.current = { x: e.clientX, y: e.clientY }; }}>
+      {addAt && <AddMenu style={{ left: addAt.x, top: addAt.y, right: "auto" }} onClose={() => setAddAt(null)} />}
       <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDragOver={(e) => { if (LIBDRAG.current) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }} onDrop={(e) => {
         // a library object / effect dropped into the scene: placed where it was dropped
         const a = LIBDRAG.current; LIBDRAG.current = null;
