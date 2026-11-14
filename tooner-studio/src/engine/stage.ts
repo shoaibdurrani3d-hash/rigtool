@@ -31,7 +31,7 @@ export function stageOK(): boolean {
 export const stageCanvas = () => R?.domElement || null;
 
 // ---------- models: one scene object per layer, kept between frames ----------
-interface Inst { root: THREE.Object3D; inner: THREE.Object3D | null; src: string; used: number; hidden: THREE.Object3D[]; clearKey: string; layer: string }
+interface Inst { root: THREE.Object3D; inner: THREE.Object3D | null; src: string; used: number; hidden: THREE.Object3D[]; clearKey: string; layer: string; env?: boolean }
 const insts = new Map<string, Inst>();
 let FRAME = 0;
 export interface ModelPlace {
@@ -69,7 +69,7 @@ function placeModel(P: ModelPlace) {
   if (!I) return false;
   const m = modelEntry(P.src)!;
   const k = P.size / m.size, sq = P.squash || [1, 1];
-  I.used = FRAME; I.root.visible = true;
+  I.used = FRAME; I.root.visible = true; I.env = P.env;
   I.root.position.copy(toThree(P.at));
   I.root.scale.set(k * sq[0], k * sq[1], k * sq[0]);
   if (I.inner) {
@@ -183,13 +183,64 @@ export function addCard(x: number, y: number, w: number, h: number, plane: CardP
   if (!M.parent) scene.add(M);
 }
 
+// ---------- world cards: a flat (paper cut-out) character standing in the world on its own plane ----------
+// Drawn from straight in front of its facing, the card turns with the character, not with the camera: seen from
+// the side it narrows, from behind it shows the art mirrored, and it casts a real shadow on the set.
+interface WCard { mesh: THREE.Mesh; geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial; depthMat: THREE.MeshDepthMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }
+const wcards: WCard[] = [];
+let nW = 0, castingCards = 0;
+function wcard(i: number): WCard {
+  let C = wcards[i];
+  if (!C) {
+    const canvas = document.createElement("canvas");
+    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.premultiplyAlpha = true; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2));
+    geo.setIndex([0, 2, 1, 2, 3, 1]);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+    const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.customDepthMaterial = depthMat; mesh.frustumCulled = false;
+    C = { mesh, geo, mat, depthMat, tex, canvas };
+    wcards[i] = C;
+  }
+  return C;
+}
+export function worldCardCanvas(w: number, h: number): HTMLCanvasElement {
+  const C = wcard(nW);
+  if (C.canvas.width !== w || C.canvas.height !== h) {
+    C.canvas.width = w; C.canvas.height = h;
+    C.tex.dispose(); const t = new THREE.CanvasTexture(C.canvas); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+    C.tex = t; C.mat.map = t; C.depthMat.map = t; C.mat.needsUpdate = true; C.depthMat.needsUpdate = true;
+  } else { const x = C.canvas.getContext("2d")!; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); }
+  return C.canvas;
+}
+// the card last handed out by worldCardCanvas, with its corners in the world (top-left, top-right, bottom-left, bottom-right)
+export function addWorldCard(corners: [V3, V3, V3, V3], order: number, cast: boolean) {
+  const C = wcard(nW++);
+  C.tex.needsUpdate = true;
+  const pos = C.geo.getAttribute("position") as THREE.BufferAttribute;
+  corners.forEach((q, i) => { const v = toThree(q); pos.setXYZ(i, v.x, v.y, v.z); });
+  pos.needsUpdate = true; C.geo.computeBoundingSphere();
+  C.mesh.castShadow = cast; C.mesh.receiveShadow = false;
+  C.mesh.renderOrder = 1000 + order; C.mesh.visible = true;
+  if (cast) castingCards++;
+  if (!C.mesh.parent) scene.add(C.mesh);
+}
+// the ground that shows those shadows when there is no 3D set under them
+const catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32 }));
+catcher.rotation.x = -Math.PI / 2; catcher.receiveShadow = true; catcher.visible = false; catcher.renderOrder = 999;
+scene.add(catcher);
+
 // ---------- the frame ----------
-export interface StageFrame { cam: Projector; W: number; H: number; base: DOMMatrix; cw: number; ch: number; quality: number; rig: LightRig | null; shadows: boolean; reach: number; focus?: V3 }
+export interface StageFrame { cam: Projector; W: number; H: number; base: DOMMatrix; cw: number; ch: number; quality: number; rig: LightRig | null; shadows: boolean; reach: number; focus?: V3; ground?: number }
 let SHADOWS = false;
 // start a frame: the camera (with the editor's zoom / pan in its projection) and the lights
 export function beginFrame(F: StageFrame) {
-  FRAME++; nCards = 0;
+  FRAME++; nCards = 0; nW = 0; castingCards = 0;
   for (const C of cards) C.mesh.visible = false;
+  for (const C of wcards) C.mesh.visible = false;
   for (const I of insts.values()) I.root.visible = false;
   const q = F.quality, rw = Math.max(1, Math.round(F.cw * q)), rh = Math.max(1, Math.round(F.ch * q));
   if (R!.domElement.width !== rw || R!.domElement.height !== rh) R!.setSize(rw, rh, false);
@@ -238,6 +289,9 @@ function lightsFor(F: StageFrame, q: number) {
   sun.position.copy(focus).addScaledVector(dir, r * 1.5); sun.target.position.copy(focus);
   sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
   SHADOWS = F.shadows;
+  // no set: an invisible ground at the comp's ground line catches the characters' shadows
+  catcher.visible = SHADOWS && F.ground !== undefined;
+  if (catcher.visible) { catcher.position.set(focus.x, -F.ground!, focus.z); catcher.scale.set(r * 4, r * 4, 1); }
   R!.shadowMap.enabled = SHADOWS;
   sun.castShadow = SHADOWS;
   if (SHADOWS) {
@@ -255,6 +309,8 @@ function lightsFor(F: StageFrame, q: number) {
 // the shadow map is drawn again only when what casts shadows (models, the sun) changed
 function shadowsDue() {
   if (!SHADOWS) return;
+  R!.shadowMap.autoUpdate = false;
+  if (castingCards) { R!.shadowMap.needsUpdate = true; shadowKey = ""; return; }     // characters move: every frame
   let k = sun.position.toArray().map((v) => v.toFixed(1)).join(",") + "|" + sun.shadow.mapSize.x;
   for (const I of insts.values()) if (I.root.visible) { I.root.updateMatrixWorld(); k += "|" + I.root.uuid + ":" + I.root.matrixWorld.elements.map((v) => v.toFixed(2)).join(","); }
   R!.shadowMap.autoUpdate = false;
@@ -266,6 +322,7 @@ export function endFrame(ctx: CanvasRenderingContext2D) {
   // models no layer asked for this frame: hidden, and dropped after a while
   for (const [id, I] of insts) if (FRAME - I.used > 120) { scene.remove(I.root); insts.delete(id); }
   for (let i = nCards; i < cards.length; i++) cards[i].mesh.visible = false;
+  for (let i = nW; i < wcards.length; i++) wcards[i].mesh.visible = false;
   shadowsDue();
   R!.setRenderTarget(null);
   R!.clear();
@@ -279,10 +336,22 @@ export function pickModel(x: number, y: number, cw: number, ch: number): string 
   if (!R) return null;
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2((x / cw) * 2 - 1, 1 - (y / ch) * 2), cam);
-  const roots = [...insts.values()].filter((I) => I.root.visible && I.used === FRAME);
+  const roots = [...insts.values()].filter((I) => I.root.visible && I.used === FRAME && !I.env);
   const hits = ray.intersectObjects(roots.map((I) => I.root), true).filter((h) => h.object.visible);
   if (!hits.length) return null;
   let o: THREE.Object3D | null = hits[0].object;
   while (o) { const I = roots.find((q) => q.root === o); if (I) return I.layer; o = o.parent; }
   return null;
+}
+
+// the corners of a 3D object's box as it was last drawn (world coordinates: y down, z away), for its outline
+export function modelCorners(layer: string): V3[] | null {
+  const I = [...insts.entries()].filter(([id, q]) => (id === layer || id.startsWith(layer + "#")) && q.used === FRAME).map(([, q]) => q);
+  if (!I.length) return null;
+  const B = new THREE.Box3();
+  for (const q of I) { q.root.updateMatrixWorld(true); B.union(new THREE.Box3().setFromObject(q.root)); }
+  if (B.isEmpty()) return null;
+  const out: V3[] = [];
+  for (const x of [B.min.x, B.max.x]) for (const y of [B.min.y, B.max.y]) for (const z of [B.min.z, B.max.z]) out.push([x, -y, -z]);
+  return out;
 }

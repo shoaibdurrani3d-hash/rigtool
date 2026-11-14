@@ -25,7 +25,7 @@ import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from 
 import { drawAppearance, paintStyle } from "../vector/stroke";
 import { ellipsePath, flatten, liveCorners, mapPath, type VPath } from "../vector/geom";
 
-export interface RenderOpts { gpu?: boolean; noLights?: boolean; camT?: number; noCaptions?: boolean; noTransition?: boolean; selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
+export interface RenderOpts { gpu?: boolean; cam?: Projector; noCast?: boolean; noLights?: boolean; camT?: number; noCaptions?: boolean; noTransition?: boolean; selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
 export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" | "rig"; box?: [number, number, number, number] }
 
 const imgCache = new Map<string, HTMLImageElement>();
@@ -488,6 +488,9 @@ function faceHitPath(p: { x: number; y: number; s: number }): VPath {
 
 export const RING_DROP = 26;                       // how far below the feet the selection ring sits (scaled)
 // Renders one frame. Returns character hit info for viewport picking.
+// the 3D object (not a set) under a canvas pixel of the last GPU frame
+export const pickModelAt = (x: number, y: number, cw: number, ch: number): string | null => (ST ? ST.pickModel(x, y, cw, ch) : null);
+export const modelCornersOf = (layer: string): V3[] | null => (ST ? ST.modelCorners(layer) : null);
 export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, opts: RenderOpts = {}): CharHit[] {
   MM?.newFrame();                       // 3D sets: one render (picture + depth) per frame, reused by the cover passes
   SK_FRAME = new Map();
@@ -517,6 +520,7 @@ function transBuf(i: number, w: number, h: number) {
 // per-part draw mode for the light passes: a part skipped (not casting a shadow) or erased (to find the
 // visible pixels of the parts that do not take light). null = draw everything.
 type PartMode = "draw" | "skip" | "erase";
+let NO_CAST = false;
 let PART_MODE: ((name: string) => PartMode) | null = null;
 function withMode(ctx: CanvasRenderingContext2D, name: string, f: () => void) {
   const m = PART_MODE ? PART_MODE(name) : "draw";
@@ -587,7 +591,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   if (!opts.transparent && project.background) { ctx.fillStyle = project.background; ctx.fillRect(0, 0, W, H); }
   syncCameraScene(project);
   const cs = cameraStateAt(project.camera, opts.camT ?? t);
-  const cam = makeProjector(cs, W, H);
+  const cam = opts.cam ?? makeProjector(cs, W, H);
+  NO_CAST = !!opts.noCast;
   facePartsPass(project, t, cam);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
@@ -781,18 +786,26 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   items.sort((a, b) => b.depth - a.depth);
   for (const b of backs) b(ctx);
   // 12A: with 3D models in the frame, one GPU scene: models as scene objects, everything else as cards at its depth
-  if (opts.gpu !== false && ST && MM && items.some((q) => q.model) && ST.stageOK()) {
+  const flatRigs = items.filter((q) => q.who?.kind === "rig" && q.who.depth !== "3d").map((q) => q.who as RigLayer);
+  const angled = Math.abs(cam.forward[0]) > 0.02 || Math.abs(cam.forward[1]) > 0.35;      // the camera turned off the comp's front
+  if (opts.gpu !== false && ST && MM && !opts.cam && (items.some((q) => q.model) || (flatRigs.length && angled) || opts.gpu === true) && ST.stageOK()) {
     const rig = !opts.noLights && canLight() ? lightRigAt(project, t) : null;
-    if (rig) tintScene(ctx, rig);
+    if (rig && !opts.transparent) tintScene(ctx, rig);
     const zoomF = Math.hypot(base.a, base.b) || 1;
     const blurOf = (it: { depth: number }) => (canLight() ? dofBlur(cs, it.depth, H) * zoomF : 0);
     let reach = 4000;
     for (const it of items) if (it.model) reach = Math.max(reach, Math.hypot(cam.pos[0] - it.model.at[0], cam.pos[1] - it.model.at[1], cam.pos[2] - it.model.at[2]) + it.model.size * 1.6);
-    ST.beginFrame({ cam, W, H, base, cw: ctx.canvas.width, ch: ctx.canvas.height, quality: MM.getQuality(), rig, shadows: items.some((q) => q.model?.env), reach, focus: items.find((q) => q.model?.env)?.model?.at });
+    const env = items.find((q) => q.model?.env)?.model;
+    const castCards = !!(rig?.key?.cast && rig.key.castOp > 0.01 && flatRigs.length);
+    const firstFoot = flatRigs.length ? placementOf(flatRigs[0], project, t) : null;
+    ST.beginFrame({ cam, W, H, base, cw: ctx.canvas.width, ch: ctx.canvas.height, quality: MM.getQuality(), rig, shadows: !!env || castCards, reach, focus: env?.at ?? (firstFoot ? [firstFoot.x, firstFoot.y, firstFoot.z] : undefined), ground: env ? undefined : project.groundY });
     let order = 0;
     resetBuffers();
+    const carded = new Set(flatRigs.map((q) => q.id));
     for (const it of items) {
       if (it.model) { ST.addModel({ ...it.model, highlight: !!opts.guides && opts.selection === it.model.layer }); continue; }
+      if (it.host && carded.has(it.host) && it.who?.id !== it.host) continue;          // drawn on its character's card
+      if (it.who && carded.has(it.who.id)) { worldCard(it.who as RigLayer, project, t, cam, base, opts, order++, castCards, hits); continue; }
       const mark = resetBuffers.mark();
       const L = layerOf(it, ctx, base, cam, it.lit ? rig : null, blurOf);
       if (L) {
@@ -845,7 +858,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   }
   // lit: each layer on its own buffer (same pixels as the canvas), shadow under it, then shaded
   resetBuffers();
-  tintScene(ctx, rig);
+  if (!opts.transparent) tintScene(ctx, rig);          // (multiply would paint a transparent frame)
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!it.lit) { it.draw(ctx); occlude(i, ctx); continue; }
@@ -861,7 +874,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   return finishFrame(ctx, project, t, cam, base, rig, opts, hits);
 }
 function finishFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, cam: Projector, base: DOMMatrix, rig: LightRig | null, opts: RenderOpts, hits: CharHit[]): CharHit[] {
-  if (rig) { ctx.save(); ctx.setTransform(base); drawLightGlows(ctx, rig, cam); ctx.restore(); }
+  if (rig && !opts.cam) { ctx.save(); ctx.setTransform(base); drawLightGlows(ctx, rig, cam); ctx.restore(); }
   if (opts.guides) for (const l of project.layers) {
     // lamps show where they are while editing (click to select)
     if (l.kind !== "light" || l.type !== "point" || !l.visible) continue;
@@ -874,6 +887,46 @@ function finishFrame(ctx: CanvasRenderingContext2D, project: Project, t: number,
     hits.push({ id: l.id, head: { ...pp, depth: 0 }, joints: { head: pp }, ground: null, shape: [faceHitPath({ x: pp.x, y: pp.y, s: 0.16 })], kind: "shape" });
   }
   return hits;
+}
+
+// a flat rig as a paper cut-out in the world (12A): drawn from straight in front of its facing (with its face, what
+// it holds, its light) onto a card standing on its pose plane; the scene camera sees that card from wherever it is
+function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, base: DOMMatrix, opts: RenderOpts, order: number, cast: boolean, hits: CharHit[]) {
+  const pl = placementOf(l, project, t), foot: V3 = [pl.x, pl.y, pl.z];
+  const fc = cam.project(foot);
+  if (!fc) return;
+  // its own camera: level, looking along its facing, as far away as the scene camera (same detail on screen)
+  const y = (pl.yaw * Math.PI) / 180;
+  const right: V3 = [Math.cos(y), 0, -Math.sin(y)], down: V3 = [0, 1, 0], forward: V3 = [Math.sin(y), 0, Math.cos(y)];
+  const zoom = Math.hypot(base.a, base.b) || 1, dist = Math.max(200, fc.depth), focal = cam.focal * zoom;
+  const k = focal / dist;
+  const P = charTypeOf(l), hh = ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1) * k;
+  const span = Math.min(2400, Math.max(32, hh * 2.1));
+  const w = Math.ceil(span), h = Math.ceil(span), cx = w / 2, cy = h * 0.78;
+  const pos: V3 = [foot[0] - forward[0] * dist, foot[1], foot[2] - forward[2] * dist];
+  const home: Projector = { pos, forward, right, down, focal, cx, cy, project(q: V3) {
+    const d: V3 = [q[0] - pos[0], q[1] - pos[1], q[2] - pos[2]], zc = dot(d, forward);
+    if (zc < 1) return null;
+    const s = focal / zc;
+    return { x: cx + dot(d, right) * s, y: cy + dot(d, down) * s, s, depth: zc };
+  } };
+  // its layers: the rig, what is attached to it (faces, held 2D objects, cloth), and the lights
+  const mine = (q: Project["layers"][number]) => q.id === l.id || q.kind === "light" || (q.kind !== "prop" || !q.model) && (("attach" in q && (q as { attach?: { layer: string } | null }).attach?.layer === l.id) || (q.kind === "prop" && activeAttach(q, t)?.layer === l.id));
+  const sub = { ...project, width: w, height: h, background: "", layers: project.layers.filter(mine) } as Project;
+  const c = ST!.worldCardCanvas(w, h), x = c.getContext("2d")!;
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  const sh = renderFrameInner(x, sub, t, { ...opts, cam: home, gpu: false, transparent: true, noCaptions: true, noTransition: true, noCast: true, guides: false });
+  NO_CAST = false;
+  // the canvas' corners on the pose plane
+  const at = (u: number, v: number): V3 => [foot[0] + right[0] * (u - cx) / k, foot[1] + (v - cy) / k, foot[2] + right[2] * (u - cx) / k];
+  ST!.addWorldCard([at(0, 0), at(w, 0), at(0, h), at(w, h)], order, cast);
+  // what the editor picks: the card's points seen by the scene camera (canvas comp px)
+  const map = (q: { x: number; y: number; s: number; depth: number }) => { const r = cam.project(at(q.x, q.y)); return r ? { ...r } : { ...q, x: -1e6, y: -1e6 }; };
+  for (const H of sh) {
+    const box = H.box ? (() => { const a = map({ x: H.box![0], y: H.box![1], s: 1, depth: 0 }), b = map({ x: H.box![2], y: H.box![3], s: 1, depth: 0 }), c2 = map({ x: H.box![0], y: H.box![3], s: 1, depth: 0 }), d = map({ x: H.box![2], y: H.box![1], s: 1, depth: 0 }); return [Math.min(a.x, b.x, c2.x, d.x), Math.min(a.y, b.y, c2.y, d.y), Math.max(a.x, b.x, c2.x, d.x), Math.max(a.y, b.y, c2.y, d.y)] as [number, number, number, number]; })() : undefined;
+    hits.push({ ...H, head: map(H.head), joints: Object.fromEntries(Object.entries(H.joints).map(([n, q]) => [n, map(q)])), ground: H.ground ? map(H.ground) : null, box,
+      shape: H.shape?.map((pth) => ({ ...pth, nodes: pth.nodes.map((n) => { const a = map({ x: n.x, y: n.y, s: 1, depth: 0 }), i = map({ x: n.x + n.ix, y: n.y + n.iy, s: 1, depth: 0 }), o = map({ x: n.x + n.ox, y: n.y + n.oy, s: 1, depth: 0 }); return { ...n, x: a.x, y: a.y, ix: i.x - a.x, iy: i.y - a.y, ox: o.x - a.x, oy: o.y - a.y }; }) })) });
+  }
 }
 
 // one thing in the frame on its own buffer: the area around it (a character is a small part of the frame), lit and
@@ -918,7 +971,7 @@ function layerOf(it: LayerItem, ctx: CanvasRenderingContext2D, base: DOMMatrix, 
   const noLight = who ? (who.kind === "rig" ? who.parts.filter((q) => q.noLight).map((q) => q.id) : who.noLight || []) : [];
   const pass = (mode: (n: string) => PartMode) => { const b = buffer(bw, bh), x = b.getContext("2d")!; PART_MODE = mode; try { drawCropped(x); } finally { PART_MODE = null; } return b; };
   let shadow: Layer["shadow"];
-  if (it.lit.cast && A && rig) {
+  if (it.lit.cast && A && rig && !NO_CAST) {
     const sb = noCast.length ? pass((n) => (noCast.includes(n) ? "skip" : "draw")) : buffer(bw, bh);
     if (!noCast.length) sb.getContext("2d")!.drawImage(buf, 0, 0);
     shadow = (dst, ox, oy, measure) => castShadow(dst, sb, rig, cam, A, crop, x0 - ox, y0 - oy, measure);

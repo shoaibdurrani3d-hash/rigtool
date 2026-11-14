@@ -2,6 +2,31 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 12A: the new scene core (one GPU scene), 3D object gizmos, paper cut-out characters
+
+The first step of the new framework (option A). Frames with 3D models are now drawn as **one three.js scene on the
+GPU, through one camera**, instead of rendering each model separately and laying 2D pictures over it:
+- **3D models stay loaded as scene objects**: they are moved, not re-rendered for every character in front of them.
+  The sun's shadow map is redrawn only when a model or the sun changes. (Scenes with no 3D models and no turned camera
+  still use the plain 2D path.)
+- **Depth per pixel**: characters, faces, held objects and their shadows are **cards standing at their place in the
+  world**, so the depth buffer decides what is in front, pixel by pixel: Rusty is in front of the glass before he breaks
+  it, and the window frame hides him as he goes through. The shot and the free view agree.
+- **Zoom / pan apply to 3D**: the scene camera's projection carries the editor's zoom and pan, so the set no longer
+  stays put while the 2D zooms.
+- **Flat (2D) rigs are paper cut-outs in the world**: drawn straight from in front of their own facing, then stood on
+  their pose plane. Orbiting the camera narrows them, from behind they show the art mirrored, and they **cast real
+  shadows** on the set (or on the ground when there is no set). They no longer turn to face the camera.
+- **3D objects in the viewport**: click a 3D object to select it (a dashed box outlines it). **G** = move arrows along
+  the world X / Y (up) / Z axes, **R** = rings to turn about each axis, **S** = cubes to scale (the middle square scales
+  evenly). Drags set keys at the playhead like any other edit. Clicking a set's ground does not select the set (pick it
+  from the layer list).
+- **Feet**: a foot drawn pointing the other way (front-view art) follows its drawing and keeps the sole down, so the right
+  shoe no longer points backwards.
+
+Tests: `tests/stage.test.ts` (the scene camera projects exactly like the 2D camera with zoom / pan; the gizmo's world
+axes and drags), `tests/e2e-phase12a.mjs`.
+
 ## Phase 11B: physics, colliders, impact modifiers, zones and the bake — in the editor
 
 Example: `examples/window.story.txt` + the physics set up in `tests/e2e-phase11b.mjs` (render: `examples/render/window.mp4`):

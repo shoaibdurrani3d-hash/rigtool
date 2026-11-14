@@ -14,6 +14,9 @@ import { PART, partSeg, pickPart } from "../engine/parts";
 import { setTrack, trackAt } from "../engine/tracks";
 import { aimPart, constrain, moveHips, poseCtx, reachLimb, toPose2D } from "../engine/posing";
 import { partGizmo, ringHit, trackGain, worldSkeleton, type Gizmo } from "../engine/gizmo";
+import { dragGizmo3d, drawGizmo3d, gizmo3d, hitGizmo3d, type G3, type G3Axis } from "./gizmo3d";
+import { propWorld } from "../engine/props";
+import { modelCornersOf, pickModelAt } from "../engine/render";
 import { chainPaths, drawChain, drawTurnArrow } from "../engine/motionChain";
 import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
@@ -83,6 +86,7 @@ export default function Viewport() {
   const ghosts = useRef(new Map<string, HTMLCanvasElement>());
   const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const gizmo = useRef<Gizmo | null>(null);
+  const giz3 = useRef<G3 | null>(null);             // 12A: the gizmo of a selected 3D object
   const mouse = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [tick, force] = useState(0);
 
@@ -131,6 +135,11 @@ export default function Viewport() {
       // gizmo: [ / ] smaller / bigger, Q local / world (like 3ds Max's reference coordinate system)
       if (!e.ctrlKey && !e.metaKey && (e.key === "[" || e.key === "]")) { e.preventDefault(); st.setGizmoSize(st.gizmoSize + (e.key === "]" ? 0.25 : -0.25)); return; }
       if (!e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "q" && !st.kitSel) { e.preventDefault(); st.setGizmoSpace(st.gizmoSpace === "local" ? "world" : "local"); return; }
+      // a 3D object: G / R / S = move / rotate / scale gizmo
+      if (st.tool === "select" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "g" || e.key === "r" || e.key === "s")) {
+        const O = st.project.layers.find((l) => l.id === st.selection);
+        if (O && O.kind === "prop" && O.model) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
+      }
       // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
       if (!st.selPart && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && (e.key === "g" || e.key === "r")) {
         const C = st.project.layers.find((l) => l.id === st.selection);
@@ -242,6 +251,7 @@ export default function Viewport() {
       hits.current = [...ha, ...hb];
     }
     (window as unknown as { __toonerHits?: CharHit[] }).__toonerHits = hits.current;     // read by the e2e tests
+    (window as unknown as { __toonerView?: { ox: number; oy: number; sc: number } }).__toonerView = { ox: v.ox, oy: v.oy, sc };
     (window as unknown as { __toonerPlace?: unknown }).__toonerPlace = (id: string, t: number) => { const P = useStore.getState().project, L = P.layers.find((l) => l.id === id); return L && (L.kind === "character" || L.kind === "rig") ? placementOf(L, P, t) : null; };
     // outside the frame: still visible, under a light gray veil (only the frame is exported)
     if (viewCam) {
@@ -290,6 +300,20 @@ export default function Viewport() {
     const selLayer = project.layers.find((l) => l.id === selection);
     if (selLayer && selLayer.kind === "rig" && selLayer.skeleton?.bones.length && !rigEdit) drawSkeleton(ctx, hits.current.find((h) => h.id === selection), selLayer.skeleton.bones, sc, selPart, [], false);
     moveGiz.current = null;
+    giz3.current = null;
+    if (selLayer && selLayer.kind === "prop" && selLayer.model && tool === "select" && !playing) {
+      const camP = makeProjector(cameraStateAt(project.camera, time), project.width, project.height), Wp = propWorld(project, selLayer, time, camP);
+      // its outline: the box around it, through the camera
+      const K = modelCornersOf(selLayer.id), Pc = K ? K.map((q) => camP.project(q)) : [];
+      if (K && Pc.every(Boolean)) {
+        ctx.save(); ctx.strokeStyle = "#4fc3ff"; ctx.lineWidth = 1.5 / sc; ctx.setLineDash([6 / sc, 4 / sc]);
+        ctx.beginPath();
+        for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) { ctx.moveTo(Pc[a]!.x, Pc[a]!.y); ctx.lineTo(Pc[b]!.x, Pc[b]!.y); }
+        ctx.stroke(); ctx.restore();
+      }
+      const G3 = Wp ? gizmo3d(camP, Wp.pos, gizmoMode, (78 * gizmoSize) / sc) : null;
+      if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
+    }
     const isBody = !!selLayer && (selLayer.kind === "character" || selLayer.kind === "rig") && !rigEdit;
     if (isBody && motionChain && !playing) {
       // the motion chain: where the part (or hands, feet, head) goes over the frames around the playhead
@@ -396,6 +420,9 @@ export default function Viewport() {
       if (h.kind === "rig" && h.box && x >= h.box[0] - tol && x <= h.box[2] + tol && y >= h.box[1] - tol && y <= h.box[3] + tol) return h.id;
       for (const p of Object.values(h.joints)) if (Math.hypot(p.x - x, p.y - y) < 45) return h.id;
     }
+    // 3D objects under the point (a set only where nothing else is: clicking its ground deselects)
+    const v = view.current, dpr = window.devicePixelRatio || 1, c = cv.current;
+    if (c) return pickModelAt((x * sc() + v.ox) * dpr, (y * sc() + v.oy) * dpr, c.width, c.height);
     return null;
   }
 
@@ -486,6 +513,22 @@ export default function Viewport() {
     const tool = s.tool;
     // Alt + drag orbits the camera (Shift + Alt pans), like Blender: no need to pick the camera
     if (e.altKey && !s.kitEdit && !["direct", "pen", "width"].includes(tool)) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
+    // a 3D object's gizmo: move along / turn about / scale on one world axis
+    if (tool === "select" && giz3.current && s.selection) {
+      const ax = hitGizmo3d(giz3.current, p.x, p.y, sc());
+      const O = P.layers.find((l) => l.id === s.selection);
+      if (ax && O && O.kind === "prop") {
+        const att = activeAttach(O, t), pre = att ? "o" : "";
+        const v0: Record<string, number> = {};
+        for (const k of ["x", "y", "z"]) v0[k] = trackAt(O, pre + k, t);
+        if (!att) v0.z = trackAt(O, "z", t) || O.z;
+        for (const k of ["rx", "ry", "rot", "scale"]) v0[k] = trackAt(O, k, t);
+        if (!O.tracks.scale?.length) v0.scale = 1;
+        begin({ mode: "g3", x: p.x, y: p.y, cx: 0, cy: 0, id: O.id });
+        Object.assign(drag.current!, { axis3: ax, g3: giz3.current, v0, pre });
+        return;
+      }
+    }
     // G mode arrows
     if (tool === "select" && moveGiz.current) {
       const G = moveGiz.current, ax = moveGizmoHit(G, G.kind === "char" ? "XZ" : "XY", p.x, p.y, sc(), G.size || 1, G.ang || 0);
@@ -746,6 +789,8 @@ export default function Viewport() {
     if (!layer) return;
     if (layer.kind === "character" || layer.kind === "rig") {
       begin({ mode: e.ctrlKey ? "z" : "move", x: e.clientX, y: e.clientY, cx: evalKeys(layer.x, t, 0), cy: evalKeys(layer.z, t, 0), id: layer.id });
+    } else if (layer.kind === "prop" && layer.model) {
+      force((n) => n + 1);                       // a 3D object: selected (highlighted, its gizmo moves it)
     } else if (layer.kind === "prop") {
       const att = activeAttach(layer, t);
       const host = att && project.layers.find((l) => l.id === att.layer);
@@ -844,6 +889,24 @@ export default function Viewport() {
       }
       const ctx = poseCtx(L, base, useStore.getState().time);
       useStore.getState().nudgeTracks(d.id, constrain(ctx, { [R.track]: R.acc / R.gain }), base);
+      return;
+    }
+    if (d.mode === "g3" && d.id) {
+      const D = d as Drag & { axis3: G3Axis; g3: G3; v0: Record<string, number>; pre: string }, q = toComp(e), tt = useStore.getState().time;
+      const v = dragGizmo3d(D.g3, D.axis3, d.x, d.y, q.x, q.y);
+      live((qq) => {
+        const O = qq.layers.find((l) => l.id === d.id); if (!O || O.kind !== "prop") return;
+        if (D.g3.mode === "move") {
+          // world axes: X right, Y up (world y grows down), Z away
+          if (D.axis3 === "x") setTrack(O, D.pre + "x", tt, D.v0.x + v);
+          if (D.axis3 === "y") setTrack(O, D.pre + "y", tt, D.v0.y - v);
+          if (D.axis3 === "z") setTrack(O, D.pre + "z", tt, D.v0.z + v);
+          if (D.axis3 === "free") { const k = D.g3.len / 78; setTrack(O, D.pre + "x", tt, D.v0.x + (q.x - d.x) * k * 2); setTrack(O, D.pre + "y", tt, D.v0.y + (q.y - d.y) * k * 2); }
+        } else if (D.g3.mode === "rotate") {
+          const tr = D.axis3 === "x" ? "rx" : D.axis3 === "z" ? "rot" : "ry";
+          setTrack(O, tr, tt, Math.round((D.v0[tr] + (D.axis3 === "y" ? -v : v)) * 10) / 10);
+        } else setTrack(O, "scale", tt, Math.max(0.02, D.v0.scale * v));
+      }, true);
       return;
     }
     if ((d.mode === "modalG" || d.mode === "gmove") && d.id) {

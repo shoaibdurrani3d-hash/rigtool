@@ -68,10 +68,10 @@ export interface State {
   setOnion: (o: Partial<State["onion"]>) => void;
   keepFacing: boolean;                                  // new poses / animations face the way the pose before them does
   setKeepFacing: (on: boolean) => void;
-  gizmoMode: "rotate" | "move";                         // G shows the move arrows, R the rotate rings
+  gizmoMode: "rotate" | "move" | "scale";               // G shows the move arrows, R the rotate rings, S scale (3D objects)
   gizmoSize: number; setGizmoSize: (n: number) => void;  // how big the gizmo is drawn (1 = small … 3)
   gizmoSpace: "local" | "world"; setGizmoSpace: (m: "local" | "world") => void;   // rings / arrows along the bone (local) or the world axes
-  setGizmoMode: (m: "rotate" | "move") => void;
+  setGizmoMode: (m: "rotate" | "move" | "scale") => void;
   motionChain: boolean;                                 // the chain showing where parts move (frames around the playhead)
   setMotionChain: (on: boolean) => void;
   setShapeEdit: (v: { part: string; key: string } | null) => void;
@@ -295,7 +295,7 @@ export const useStore = create<State>((set, get) => ({
   onion: (() => { try { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35, ...JSON.parse(localStorage.getItem("tooner.onion") || "{}"), } as State["onion"]; } catch { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35 }; } })(),
   keepFacing: (() => { try { return localStorage.getItem("tooner.keepFacing") === "1"; } catch { return false; } })(),
   setKeepFacing(on) { set({ keepFacing: on }); try { localStorage.setItem("tooner.keepFacing", on ? "1" : "0"); } catch { /* ignore */ } },
-  gizmoMode: (() => { try { return localStorage.getItem("tooner.gizmo") === "move" ? "move" : "rotate"; } catch { return "rotate"; } })() as "rotate" | "move",
+  gizmoMode: (() => { try { const g = localStorage.getItem("tooner.gizmo"); return g === "move" || g === "scale" ? g : "rotate"; } catch { return "rotate"; } })() as "rotate" | "move" | "scale",
   setGizmoMode(m) { set({ gizmoMode: m }); try { localStorage.setItem("tooner.gizmo", m); } catch { /* ignore */ } },
   gizmoSize: (() => { try { return Number(localStorage.getItem("tooner.gizmoSize")) || 1.8; } catch { return 1.8; } })(),
   setGizmoSize(n) { const v = Math.max(0.8, Math.min(3.5, n)); set({ gizmoSize: v }); try { localStorage.setItem("tooner.gizmoSize", String(v)); } catch { /* ignore */ } },
