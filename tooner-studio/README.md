@@ -31,6 +31,11 @@ the rest to Blender: the 3D set and objects, the camera, the sun and lamps, the 
   up, `spin` °/s in the card's plane), bakes again, keeps the tumble in the card's plane (a cut-out spinning across
   the screen), pans the shot's camera along with him, and switches the card to Tooner's reaction drawings
   (`react`: where the reaction starts in the story) at the real contact frame.
+- **Never under the ground**: after a hit, every frame the lowest point of the actual drawing (its drawn bounds,
+  exported per frame) is kept on the set's surface below it. **Never out of frame**: a character drifting near a side
+  (or the head near the top) pans the camera just enough, smoothed, within each shot.
+- **Rubber-hose arms keep their drawn curve**: an arm drawn as an outward arc always bends to that side (no S-kink,
+  no inverted elbow), and hanging arms keep the drawing's outward angle (no arms lying across a round belly).
 - **Steam** effect (white puffs) and `from Name head_top` for effects that come out of the top of the head.
 - Example: `examples/blender.story.txt` (Barrel day: walk in, steaming, the barrel hit).
 

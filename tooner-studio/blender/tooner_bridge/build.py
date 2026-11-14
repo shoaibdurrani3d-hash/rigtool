@@ -633,6 +633,8 @@ def _physics(sc, sp, S, B, rules, N, fps, folder, log):
     # a cut-out tumbles in its own plane: physics moves the body freely, then its turn is kept to the card's plane
     for body, fc in getattr(B, "flat", []):
         _flatten(sc, body, fc, N)
+        name = next(n for n, b in B.bodies.items() if b is body)
+        _stay_on_ground(sc, body, B.cards[name], B.chars[name], fc, N)
         _camera_follow(sc, S, body, fc, N)
 
 
@@ -692,6 +694,48 @@ def _flatten(sc, body, fc, N):
         body.keyframe_insert("rotation_euler", frame=f)
     set_interp(body, "LINEAR", "location")
     set_interp(body, "LINEAR", "rotation")
+
+
+def _stay_on_ground(sc, body, card, c, fc, N, gap=0.01):
+    """from the hit on, every frame: the lowest point of the actual drawing (its drawn bounds on the card, from
+    Tooner) never goes below the ground under it (a ray down onto the set); if it would, the body is lifted"""
+    boxes = c.get("boxes") or []
+    if not boxes:
+        return
+    e = card.data.vertices[1].co.x                      # half the card's side
+    hide = [card.hide_get(), body.hide_get()]
+    for f in range(fc, N + 1):
+        b = boxes[f - 1] if f - 1 < len(boxes) else []
+        if not b:
+            continue
+        sc.frame_set(f)
+        Mc = card.matrix_world
+        pts = [Mc @ Vector(((u - 0.5) * 2 * e, 0, (0.5 - v) * 2 * e)) for u in (b[0], b[2]) for v in (b[1], b[3])]
+        # also the middle of each edge (a tilted card's lowest point can be between corners)
+        pts += [(pts[0] + pts[1]) / 2, (pts[2] + pts[3]) / 2, (pts[0] + pts[2]) / 2, (pts[1] + pts[3]) / 2]
+        lift = 0.0
+        for q in pts:
+            g = _ground_z(sc, q, exclude=(body, card))
+            lift = max(lift, g + gap - q.z)
+        lift = min(lift, 1.0)                           # never more than a metre (a bad hit must not launch him)
+        if lift > 1e-4:
+            body.location.z += lift
+            body.keyframe_insert("location", index=2, frame=f)
+    set_interp(body, "LINEAR", "location")
+
+
+def _ground_z(sc, q, exclude=()):
+    """the height of the set straight below (or above) a point; 0 when nothing is there"""
+    dg = bpy.context.evaluated_depsgraph_get()
+    o = Vector((q.x, q.y, q.z + 1.5))          # from just above the point: not the top of a tree overhead
+    for _ in range(6):
+        hit, loc, nrm, idx, ob, mtx = sc.ray_cast(dg, o, Vector((0, 0, -1)), distance=200)
+        if not hit:
+            return 0.0
+        if ob and ob.original not in exclude and not ob.name.endswith("_shadow") and ob.type == "MESH" and ob.rigid_body and ob.rigid_body.type == "PASSIVE":
+            return loc.z
+        o = loc - Vector((0, 0, 0.001))
+    return 0.0
 
 
 def _camera_follow(sc, S, body, fc, N, k=1.0, lag=0.08):

@@ -89,6 +89,14 @@ function cardCamera(main: Projector, foot: V3, h: number, px: number) {
   return { cam, E, corners: [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)] as V3[] };   // top-left, top-right, bottom-right, bottom-left
 }
 
+// the drawn pixels' bounds on a card, as fractions (u0, v0, u1, v1); [] when empty. Sampled every 4th pixel.
+function alphaBox(ctx: CanvasRenderingContext2D, px: number): number[] {
+  const d = ctx.getImageData(0, 0, px, px).data;
+  let x0 = px, y0 = px, x1 = -1, y1 = -1;
+  for (let y = 0; y < px; y += 4) for (let x = 0; x < px; x += 4) if (d[(y * px + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < 0 ? [] : [r4(x0 / px), r4(y0 / px), r4(Math.min(px, x1 + 4) / px), r4(Math.min(px, y1 + 4) / px)];
+}
+
 export async function exportForBlender(p: Project, job: BlenderJob, write: Write, shotTimes?: { t0: number; t1: number; label?: string }[]) {
   await imagesReady(p);
   if (p.layers.some((l) => l.kind === "face" || l.kind === "facerig" || l.kind === "facekit")) await loadFace();
@@ -139,6 +147,7 @@ export async function exportForBlender(p: Project, job: BlenderJob, write: Write
     const canvas = document.createElement("canvas"); canvas.width = px; canvas.height = px;
     const ctx = canvas.getContext("2d")!;
     const joints: Record<string, [number, number]>[] = [];
+    const boxes: number[][] = [];
     log(`card ${c.name}: ${N} frames at ${px}×${px}`);
     for (let i = 0; i < N; i++) {
       const t = t0 + i / fps;
@@ -151,10 +160,12 @@ export async function exportForBlender(p: Project, job: BlenderJob, write: Write
       const hh = hits.find((q) => q.id === c.id);
       if (hh) for (const [n, q] of Object.entries(hh.joints)) J[n] = [r4(q.x / px), r4(q.y / px)];
       joints.push(J);
+      // where the drawing really is on the card (u0, v0, u1, v1): Blender keeps its lowest point on the ground
+      boxes.push(alphaBox(ctx, px));
       await write(dir + "/" + String(i + 1).padStart(4, "0") + ".png", canvas.toDataURL("image/png").split(",")[1], true);
       if (i % 24 === 0) log(`  ${c.name} ${i}/${N}`);
     }
-    charOut.push({ id: c.id, name: c.name, dir, px, height: r4(charHeight(c) / U), frames: cards[c.id], joints });
+    charOut.push({ id: c.id, name: c.name, dir, px, height: r4(charHeight(c) / U), frames: cards[c.id], joints, boxes });
   }
   for (const [src, f] of Object.entries(assets)) void src, void f;
   const objOut = models.map((l) => ({ id: l.id, name: l.name, file: fileOf(l.model!.src, l.name), env: !!l.model!.env, frames: objs[l.id] }));

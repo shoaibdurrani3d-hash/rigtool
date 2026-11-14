@@ -37,3 +37,22 @@ describe("Phase 13: BLENDER block", () => {
     expect(r[2].args).toMatchObject({ when: "Barrel", then: "tumble", react: "6.3s", launch: "1.2" });
   });
 });
+
+import { bendLikeArt } from "../src/rig/rigpose";
+describe("Phase 13: rubber-hose arms bend the way they are drawn", () => {
+  // drawn arm: shoulder (0,0) -> elbow bowing to the left (-20, 50) -> wrist (0, 100)
+  const A0: [number, number] = [0, 0], A1: [number, number] = [-20, 50], A2: [number, number] = [0, 100];
+  it("an elbow posed to the other side is mirrored back to the drawn side", () => {
+    const p = bendLikeArt(A0, A1, A2, [0, 0], [15, 50], [0, 100], 1);
+    expect(p[0]).toBeCloseTo(-15); expect(p[1]).toBeCloseTo(50);
+  });
+  it("an elbow already on the drawn side is kept", () => {
+    expect(bendLikeArt(A0, A1, A2, [0, 0], [-15, 50], [0, 100], 1)).toEqual([-15, 50]);
+  });
+  it("a mirrored drawing (k < 0) flips which side is right", () => {
+    expect(bendLikeArt(A0, A1, A2, [0, 0], [15, 50], [0, 100], -1)).toEqual([15, 50]);
+  });
+  it("a straight drawn limb keeps the pose", () => {
+    expect(bendLikeArt([0, 0], [1, 50], [0, 100], [0, 0], [15, 50], [0, 100], 1)).toEqual([15, 50]);
+  });
+});

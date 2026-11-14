@@ -186,6 +186,47 @@ export function chainParam(c: Chain, p: P2): [number, number] {
 }
 // a smooth posed curve through the limb, sampled by arc length
 export interface Curve { pts: P2[]; cum: number[]; len: number }
+function keepArmsOut(J: Record<string, Projected>, art: Record<string, P2>, fw: number) {
+  if (!J.chest || !J.hip || !art.chest || !art.hip) return;
+  const nrm = (v: P2): P2 => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+  for (const s of ["R", "L"]) {
+    const S0 = J["shoulder" + s], W0 = J["wrist" + s], aS = art["shoulder" + s], aW = art["wrist" + s];
+    if (!S0 || !W0 || !aS || !aW) continue;
+    const outA = Math.sign(aS[0] - art.chest[0]) || (s === "R" ? -1 : 1);
+    const dA = nrm([art.hip[0] - art.chest[0], art.hip[1] - art.chest[1]]);
+    const oA: P2 = [-dA[1] * Math.sign(-dA[1] * outA || 1) * Math.sign(outA), 0]; void oA;
+    // angle of the arm away from the body's down axis, toward its own side (art, then screen)
+    const ang = (v: P2, d: P2, out: number) => { const o: P2 = [d[1], -d[0]]; const sg = Math.sign(o[0]) === Math.sign(out) ? 1 : -1; return Math.atan2((v[0] * o[0] + v[1] * o[1]) * sg, v[0] * d[0] + v[1] * d[1]); };
+    const artAng = ang([aW[0] - aS[0], aW[1] - aS[1]], dA, outA);
+    if (artAng < 0.12) continue;                                   // drawn hanging straight: nothing to keep
+    const d = nrm([J.hip.x - J.chest.x, J.hip.y - J.chest.y]), out = outA * (fw < 0 ? -1 : 1);
+    const v: P2 = [W0.x - S0.x, W0.y - S0.y];
+    if (v[0] * d[0] + v[1] * d[1] <= 0) continue;                  // raised arms are the pose's own
+    const a = ang(v, d, out), want = artAng * 0.85;
+    if (a >= want) continue;
+    // turn elbow, wrist and hand about the shoulder, away from the body
+    const o: P2 = [d[1], -d[0]], sg = Math.sign(o[0]) === Math.sign(out) ? 1 : -1;
+    const sense = Math.sign(d[0] * o[1] * sg - d[1] * o[0] * sg) || 1, da = (want - a) * sense, c = Math.cos(da), si = Math.sin(da);
+    for (const k of ["elbow" + s, "wrist" + s, "hand" + s]) {
+      const q = J[k]; if (!q) continue;
+      const x = q.x - S0.x, y = q.y - S0.y;
+      J[k] = { ...q, x: S0.x + x * c - y * si, y: S0.y + x * si + y * c };
+    }
+  }
+}
+// the posed middle joint, put on the same side of the limb as in the drawing (screen space; k < 0 = drawn mirrored).
+// A nearly straight drawing (less than ~4% bow) keeps the pose as it is.
+export function bendLikeArt(A0: P2, A1: P2, A2: P2, P0: P2, P1: P2, P2: P2, k: number): P2 {
+  const side = (a: P2, b: P2, c: P2) => (c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0]);
+  const La = d2(A0, A2) || 1, artSide = side(A0, A1, A2) / (La * La);
+  if (Math.abs(artSide) < 0.04) return P1;
+  const posed = side(P0, P1, P2);
+  if (Math.sign(posed) * Math.sign(k) === Math.sign(artSide) || Math.abs(posed) < 1e-6) return P1;
+  // mirror the elbow across the shoulder-wrist line
+  const dx = P2[0] - P0[0], dy = P2[1] - P0[1], L2 = dx * dx + dy * dy || 1;
+  const t = ((P1[0] - P0[0]) * dx + (P1[1] - P0[1]) * dy) / L2, fx = P0[0] + dx * t, fy = P0[1] + dy * t;
+  return [2 * fx - P1[0], 2 * fy - P1[1]];
+}
 export function limbCurve(J0: P2, J1: P2, J2: P2, bend: number): Curve {
   const mx = (J0[0] + J2[0]) / 2, my = (J0[1] + J2[1]) / 2;
   const through: P2 = [2 * J1[0] - mx, 2 * J1[1] - my];
@@ -302,6 +343,9 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
   const sc = r.scale;
   const out: PosedPart[] = [];
   const pj = (k: string): P2 => [J[k].x, J[k].y];
+  // rubber-hose arms hang outside the body like the drawing: a hanging arm tucked closer to the body than ~85% of
+  // its drawn angle swings out to it (a round body's arms otherwise lie across the belly)
+  if (r.parts.some((q) => /^ARM_[RL]$/.test(q.bone) && q.mode === "bend")) keepArmsOut(J, art, fw);
   for (const part of r.parts) {
     if (part.visible === false) continue;
     const bd = BONE[part.bone] || BONE.TORSO;
@@ -319,7 +363,11 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
     const shift = (m: Aff): Aff => (dep ? [m[0], m[1], m[2], m[3], m[4] + nx * dep, m[5] + ny * dep] : m);
     if (bd.chain && part.mode === "bend") {
       const [a, b, c] = bd.chain;
-      const cv = limbCurve(pj(a), pj(b), pj(c), r.bend);
+      // rubber-hose arms bend the way they are drawn: an arm drawn as an arc bowing outward keeps bowing outward
+      // (an elbow posed to the other side would turn the drawing into an S with a kink: an "inverted elbow")
+      let pb = pj(b);
+      if (/^ARM/.test(part.bone)) pb = bendLikeArt(art[a], art[b], art[c], pj(a), pb, pj(c), k);
+      const cv = limbCurve(pj(a), pb, pj(c), r.bend);
       const bm = bendMapper([art[a], art[b], art[c]], cv, k);
       const map = dep ? (x: number, y: number): P2 => { const q = bm(x, y); return [q[0] + nx * dep, q[1] + ny * dep]; } : bm;
       out.push({ part, aff: shift(boneAffine(art[a], art[c], pj(a), pj(c), k)), map, scale: Math.abs(k) });
