@@ -1,7 +1,7 @@
 {
   "name": "tooner-studio",
   "productName": "Tooner Studio",
-  "version": "0.12.2",
+  "version": "0.13.0",
   "description": "Tooner Studio - character rigging and animation for YouTube creators",
   "main": "electron/main.cjs",
   "private": true,
@@ -11,7 +11,7 @@
     "dev": "npm run sync-core && vite",
     "build": "npm run sync-core && tsc --noEmit && vite build",
     "test": "npm run sync-core && vitest run",
-    "e2e": "npm run build && xvfb-run -a node tests/e2e-electron.mjs && xvfb-run -a node tests/e2e-phase2.mjs && xvfb-run -a node tests/e2e-phase3.mjs && xvfb-run -a node tests/e2e-phase35.mjs && xvfb-run -a node tests/e2e-phase4.mjs && xvfb-run -a node tests/e2e-phase45.mjs && xvfb-run -a node tests/e2e-phase5.mjs && xvfb-run -a node tests/e2e-phase6.mjs && xvfb-run -a node tests/e2e-phase61.mjs && xvfb-run -a node tests/e2e-phase7.mjs && xvfb-run -a node tests/e2e-phase75.mjs && xvfb-run -a node tests/e2e-phase76.mjs && xvfb-run -a node tests/e2e-phase8.mjs && xvfb-run -a node tests/e2e-phase81.mjs && xvfb-run -a node tests/e2e-phase9.mjs && xvfb-run -a node tests/e2e-phase95.mjs && xvfb-run -a node tests/e2e-phase10a.mjs && xvfb-run -a node tests/e2e-phase10b.mjs && xvfb-run -a node tests/e2e-phase10c.mjs && xvfb-run -a node tests/e2e-phase10d.mjs && xvfb-run -a node tests/e2e-phase10e.mjs && xvfb-run -a node tests/e2e-phase11a.mjs && xvfb-run -a node tests/e2e-phase11b.mjs && xvfb-run -a node tests/e2e-phase12a.mjs && xvfb-run -a node tests/e2e-phase12b.mjs",
+    "e2e": "npm run build && xvfb-run -a node tests/e2e-electron.mjs && xvfb-run -a node tests/e2e-phase2.mjs && xvfb-run -a node tests/e2e-phase3.mjs && xvfb-run -a node tests/e2e-phase35.mjs && xvfb-run -a node tests/e2e-phase4.mjs && xvfb-run -a node tests/e2e-phase45.mjs && xvfb-run -a node tests/e2e-phase5.mjs && xvfb-run -a node tests/e2e-phase6.mjs && xvfb-run -a node tests/e2e-phase61.mjs && xvfb-run -a node tests/e2e-phase7.mjs && xvfb-run -a node tests/e2e-phase75.mjs && xvfb-run -a node tests/e2e-phase76.mjs && xvfb-run -a node tests/e2e-phase8.mjs && xvfb-run -a node tests/e2e-phase81.mjs && xvfb-run -a node tests/e2e-phase9.mjs && xvfb-run -a node tests/e2e-phase95.mjs && xvfb-run -a node tests/e2e-phase10a.mjs && xvfb-run -a node tests/e2e-phase10b.mjs && xvfb-run -a node tests/e2e-phase10c.mjs && xvfb-run -a node tests/e2e-phase10d.mjs && xvfb-run -a node tests/e2e-phase10e.mjs && xvfb-run -a node tests/e2e-phase11a.mjs && xvfb-run -a node tests/e2e-phase11b.mjs && xvfb-run -a node tests/e2e-phase12a.mjs && xvfb-run -a node tests/e2e-phase12b.mjs && xvfb-run -a node tests/e2e-phase13.mjs",
     "start": "electron .",
     "dist:win": "npm run build && node scripts/win-ffmpeg.mjs && electron-builder --win --x64",
     "gen-kit": "vitest run -c scripts/vitest.gen.config.ts"

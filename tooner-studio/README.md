@@ -2,6 +2,38 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 13: the Blender bridge — Tooner makes the characters, Blender renders the world and does the physics
+
+Tooner keeps what it is good at (rigs, poses, walks, the face kit, expressions, lip sync, its cel shading) and hands
+the rest to Blender: the 3D set and objects, the camera, the sun and lamps, the render (Eevee), and **all physics**
+(Blender's Rigid Body World). No more Tooner physics glitches: nothing is simulated in Tooner for these scenes.
+
+- **Export**: `"Tooner Studio.exe" --script story.txt --blender folder [--height 640]` writes `scene.json`, one
+  drawing per frame per character (`cards/<name>/0001.png …`, drawn as seen from the shot camera's side, no
+  cropping), and the 3D models (`assets/*.glb`). Camera, lights and object placements are written for every frame.
+- **Blender**: `blender/render.bat` (double-click on Windows) or `blender -b -P blender/tooner_render.py -- folder
+  [--height 640] [--out video.mp4] [--save scene.blend]`. Or install `blender/tooner_bridge` as an add-on:
+  File › Import › Tooner scene (.json), then the Tooner tab in the 3D view's sidebar.
+- **In Blender each character is a cut-out card** on a physics body (a box around the character), turned to face
+  the camera's side; a hidden twin card turned to the sun casts the shadow (a card edge-on to the sun casts none);
+  an **armature with the rig's own joints** (hip, chest, neck, head, arms, legs) follows the drawing every frame.
+- **Physics rules** — a `BLENDER:` block at the end of the story:
+
+  ```
+  BLENDER:
+    - Park: ground                                    # passive mesh collider
+    - Barrel: active | mass: 60kg | shape: cylinder | push: (-8, 0, 0) at 5.4s | bounce: 0.2
+    - Rusty: card | mass: 20kg | tumble when hit by Barrel | react: 6.3s | launch: 1.2 | kick: 4.5 | spin: 540
+  ```
+
+  `push` = a short run-up at that speed (m/s: right, up, away), then physics. `tumble when hit by X`: Blender bakes,
+  finds the first frame X touches the character, sends the body flying from there (X's speed × `launch`, `kick` m/s
+  up, `spin` °/s in the card's plane), bakes again, keeps the tumble in the card's plane (a cut-out spinning across
+  the screen), pans the shot's camera along with him, and switches the card to Tooner's reaction drawings
+  (`react`: where the reaction starts in the story) at the real contact frame.
+- **Steam** effect (white puffs) and `from Name head_top` for effects that come out of the top of the head.
+- Example: `examples/blender.story.txt` (Barrel day: walk in, steaming, the barrel hit).
+
 ## Phase 12C: fixes from the 12B video — ground, full-body physics, clean cut-outs, real sizes
 
 - **Nothing goes under the ground any more**: Jolt's terrain faced down (things fell through the hills, glass pieces

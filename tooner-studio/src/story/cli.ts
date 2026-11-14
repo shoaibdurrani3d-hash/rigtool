@@ -16,16 +16,19 @@ export interface CliJob {
   project?: string; script?: string; audio?: { src: string; name: string }; background?: { src: string; name: string }; timings?: string; files?: Record<string, { src: string; name: string }>;
   out?: string; format?: ExportOptions["format"]; scale?: number; from?: number; to?: number; still?: number; frames?: number[]; crop?: number[]; save?: boolean;
   library?: boolean; report?: boolean; contact?: boolean; shot?: number; includes?: Record<string, string>;
+  blender?: boolean; blenderHeight?: number;
 }
 const log = (m: string) => console.log("[tooner] " + m);
 export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string; project?: string; png?: string; error?: string; library?: string; report?: string }> {
   try {
     const st = useStore.getState();
     if (job.library) return { ok: true, library: JSON.stringify(await libraryJson(), null, 1) };
-    let built: Awaited<ReturnType<typeof buildStory>> | null = null, errors: { line: number; msg: string }[] = [];
+    let built: Awaited<ReturnType<typeof buildStory>> | null = null, errors: { line: number; msg: string }[] = [], blenderRules = "";
     if (job.project) { st.load(JSON.parse(job.project)); log("project loaded"); }
     else if (job.script) {
-      const doc = parseScript(job.script, (f) => job.includes?.[f]);
+      const bl = (await import("./blender")).splitBlenderBlock(job.script);
+      blenderRules = bl.rules;
+      const doc = parseScript(bl.story, (f) => job.includes?.[f]);
       errors = doc.errors;
       for (const e of doc.errors) log("script line " + e.line + ": " + e.msg);
       let audio;
@@ -52,6 +55,13 @@ export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string;
     const sc = job.scale || 1, W = Math.max(2, Math.round((p.width * sc) / 2) * 2), H = Math.max(2, Math.round((p.height * sc) / 2) * 2);
     // one shot only: its time range
     if (job.shot && built?.shotTimes?.[job.shot - 1]) { const q = built.shotTimes[job.shot - 1]; job.from = q.t0; job.to = q.t1; log(`shot ${job.shot}: ${q.t0.toFixed(2)}–${q.t1.toFixed(2)} s`); }
+    if (job.blender) {
+      // Phase 13: write the scene for Blender (cards, camera, lights, objects, physics rules) into the --blender folder
+      const B = await import("./blender");
+      const w = (window as unknown as { tooner: { cliWrite: (rel: string, data: string, b64: boolean) => Promise<void> } }).tooner.cliWrite;
+      await B.exportForBlender(p, { dir: "", height: job.blenderHeight, rules: blenderRules, t0: job.from, t1: job.to }, w, built?.shotTimes);
+      return { ok: true, project: projectText, report };
+    }
     if (job.contact) {
       // contact sheet: start / middle / end of every shot (or every 2 s without shots), labelled
       await imagesReady(p);

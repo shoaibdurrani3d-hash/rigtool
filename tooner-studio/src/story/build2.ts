@@ -195,7 +195,7 @@ export function shotLights(c: B2, objs: Record<string, P2>[], baseLight?: string
 // a particle preset for a name like fire_embers, smoke_light, sparks, dust
 export function fxFor(name: string): ParticleDef | null {
   const toks = lc(name).split(/[_\s-]+/).filter(Boolean);
-  const alias: Record<string, string> = { embers: "fire", ember: "fire", flame: "fire", flames: "fire", campfire: "fire", spark: "sparks", steam: "smoke", puff: "dust puff", dust: "dust puff", splash: "water splash", drip: "water drip", stars: "hit stars", ring: "impact ring", sparkle: "magic sparkle", magic: "magic sparkle", tear: "tears", crying: "tears", speed: "speed dust", wind: "wind streaks", boom: "explosion", explode: "explosion" };
+  const alias: Record<string, string> = { embers: "fire", ember: "fire", flame: "fire", flames: "fire", campfire: "fire", spark: "sparks", steam: "steam", puff: "dust puff", dust: "dust puff", splash: "water splash", drip: "water drip", stars: "hit stars", ring: "impact ring", sparkle: "magic sparkle", magic: "magic sparkle", tear: "tears", crying: "tears", speed: "speed dust", wind: "wind streaks", boom: "explosion", explode: "explosion" };
   for (const t of toks) { const want = alias[t] || t; const f = FX_PRESETS.find((q) => lc(q.name) === want) || FX_PRESETS.find((q) => lc(q.name).includes(want)); if (f) return f; }
   return null;
 }

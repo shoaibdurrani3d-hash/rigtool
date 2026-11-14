@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld("tooner", {
   exportFrame: (job, png) => ipcRenderer.invoke("export:frame", job, png),
   exportEnd: (job) => ipcRenderer.invoke("export:end", job),
   exportCancel: (job) => ipcRenderer.invoke("export:cancel", job),
-  reveal: (p) => ipcRenderer.invoke("shell:reveal", p)
+  reveal: (p) => ipcRenderer.invoke("shell:reveal", p),
+  cliWrite: (rel, data, b64) => ipcRenderer.invoke("cli:write", rel, data, b64)
 });

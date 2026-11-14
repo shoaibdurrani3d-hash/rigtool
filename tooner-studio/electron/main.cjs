@@ -76,6 +76,11 @@ async function runCli(o) {
   if (o.report) job.report = true;
   if (o.contact) job.contact = true;
   if (o.shot) job.shot = Number(o.shot);
+  if (o.blender) {
+    // Phase 13: --blender folder [--height 640] writes the scene for Blender there (renderer -> cli:write)
+    blenderDir = abs(o.blender); fs.mkdirSync(blenderDir, { recursive: true });
+    job.blender = true; if (o.height) job.blenderHeight = Number(o.height);
+  }
   win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } });
   win.webContents.on("console-message", (_e, _lvl, msg) => { if (String(msg).startsWith("[tooner] ")) cliLog(String(msg).slice(9)); });
   await win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
@@ -91,7 +96,15 @@ async function runCli(o) {
   app.exit(0);
 }
 
-let win;
+let win, blenderDir = null;
+// the renderer writes the Blender export through this (only in CLI mode, only inside the --blender folder)
+ipcMain.handle("cli:write", async (_e, rel, data, b64) => {
+  if (!blenderDir) throw new Error("no --blender folder");
+  const f = path.resolve(blenderDir, rel);
+  if (!f.startsWith(blenderDir + path.sep)) throw new Error("outside the export folder: " + rel);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, b64 ? Buffer.from(data, "base64") : data);
+});
 function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 960, minWidth: 1100, minHeight: 700, backgroundColor: "#16181d", title: "Tooner Studio",

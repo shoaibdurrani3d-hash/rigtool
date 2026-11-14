@@ -25,6 +25,7 @@ const P = (name: string, o: Partial<ParticleDef>): ParticleDef => ({ ...D, name,
 export const FX_PRESETS: ParticleDef[] = [
   P("Fire", { rate: 70, life: 0.8, speed: 150, spread: 26, gravity: -160, area: 16, size0: 34, size1: 6, color0: "#ffd23a", color1: "#e0340c", op0: 0.9, shape: "soft", blend: "add" }),
   P("Smoke", { rate: 22, life: 2.4, speed: 60, spread: 30, gravity: -30, drag: 0.4, wind: 12, area: 10, size0: 22, size1: 90, color0: "#6a6a6a", color1: "#bdbdbd", op0: 0.5, shape: "soft" }),
+  P("Steam", { rate: 0, burst: 24, dur: 0.01, life: 0.9, lifeVar: 0.35, speed: 260, speedVar: 0.5, angle: -90, spread: 50, gravity: -120, drag: 2.0, area: 26, size0: 26, size1: 70, color0: "#ffffff", color1: "#f2f2f2", op0: 0.95, op1: 0, shape: "soft" }),
   P("Sparks", { rate: 60, life: 0.7, speed: 420, speedVar: 0.6, spread: 70, gravity: 900, size0: 16, size1: 4, color0: "#fff2a8", color1: "#ff7a1a", shape: "spark", blend: "add", ground: 120, bounce: 0.35 }),
   P("Explosion", { rate: 0, burst: 90, dur: 0.01, life: 0.9, speed: 520, speedVar: 0.7, angle: -90, spread: 360, gravity: 200, drag: 2.2, area: 8, size0: 60, size1: 12, color0: "#fff0a0", color1: "#d13a0a", op0: 1, shape: "soft", blend: "add" }),
   P("Dust puff", { rate: 0, burst: 26, dur: 0.01, life: 1.1, speed: 160, spread: 150, gravity: -20, drag: 2.5, area: 14, size0: 18, size1: 60, color0: "#cdb89a", color1: "#e6dccb", op0: 0.6, shape: "soft" }),

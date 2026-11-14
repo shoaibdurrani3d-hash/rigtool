@@ -992,10 +992,10 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
     if (doc.version === 2) {
       const groundY = p.groundY;
       const span = (i: number) => shotSpan[i];
-      const fxLayer = (fx: ParticleDef, name: string, at: { x: number; z: number } | null, attachTo: { id: string; joint: string } | null, t0: number, t1?: number) => {
+      const fxLayer = (fx: ParticleDef, name: string, at: { x: number; z: number } | null, attachTo: { id: string; joint: string; oy?: number } | null, t0: number, t1?: number) => {
         const tr = newPropTracks(at ? at.x : W / 2, groundY);
         tr.opacity = [{ t: 0, v: 0, ease: "hold" }, { t: t0, v: 1, ease: "hold" }, ...(t1 !== undefined ? [{ t: t1, v: 0, ease: "hold" as const }] : [])];
-        if (attachTo) { tr.ox = [{ t: 0, v: 0 }]; tr.oy = [{ t: 0, v: 0 }]; }
+        if (attachTo) { tr.ox = [{ t: 0, v: 0 }]; tr.oy = [{ t: 0, v: attachTo.oy || 0 }]; }
         p.layers.push({ id: "prop_" + Math.random().toString(36).slice(2, 9), kind: "prop", name, visible: true, items: [], w: 140, h: 140, z: at ? at.z : 0, tracks: tr, ...(attachTo ? { attach: { layer: attachTo.id, joint: attachTo.joint, at: 1, order: "front", scaleWith: true } } : {}), fx: { ...fx }, start: t0, ...(fx.blend !== "normal" ? { blend: fx.blend } : {}) } as PropLayer);
       };
       // effect objects from the CAST (Fire = effect (fire)) burn where they are placed, all the time
@@ -1044,7 +1044,9 @@ export async function buildStory(doc: StoryDoc, timing: AlignResult | null, asse
         const at = e.at ? objPos[i][e.at.toLowerCase()] : null;
         if (doc.objects?.some((o) => o.kind === "effect" && e.at && o.name.toLowerCase() === e.at.toLowerCase() && fxFor(o.fx || o.name)?.name === fx.name) && e.mode === "continuous") continue;   // that fire already burns
         const t1 = e.mode === "burst" ? t0 + 1.2 : e.t1 !== undefined ? sp.t0 + e.t1 : sp.t1;
-        if (id) fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + " · " + who!.name, null, { id, joint: JOINT[(e.part || "head").toLowerCase()] || "head" }, t0, t1);
+        // "top" / "head_top": from the top of the head (steam out of an angry head), not the face
+        const top = /^(top|head[_ ]?top|top[_ ]of[_ ]head)$/i.test(e.part || "");
+        if (id) fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + " · " + who!.name, null, { id, joint: top ? "head" : JOINT[(e.part || "head").toLowerCase()] || "head", oy: top ? 0.3 * (doc.units || 180) * ((who as { height?: number }).height || 1.25) / 1.25 : 0 }, t0, t1);
         else fxLayer(e.mode === "burst" ? { ...fx, burst: Math.max(fx.burst || 0, 24), rate: 0 } as ParticleDef : fx, fx.name + (e.at ? " · " + e.at : ""), at || { x: W / 2, z: 0 }, null, t0, t1);
       } });
     }
