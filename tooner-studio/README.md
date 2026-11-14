@@ -2,6 +2,26 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 12C: fixes from the 12B video — ground, full-body physics, clean cut-outs, real sizes
+
+- **Nothing goes under the ground any more**: Jolt's terrain faced down (things fell through the hills, glass pieces
+  flew off for ever); it faces up now, with a floor under the whole set as well.
+- **Every part of a character collides**: when physics takes over, the character becomes a Jolt ragdoll — head,
+  torso, upper and lower arms and legs, joined at the joints — so a hand hits the window frame, the head the
+  trampoline, the legs the ground. Its motion is fitted back onto the rig's own joints (the art follows the bones).
+- **Trampolines**: the soft-body mat is a spring surface (stiffness = how hard and fast it throws back, damping = how
+  soon it settles); it never gives back more speed than it took. A rebound over 1 (Bouncy) boosts the first bounce
+  and fades after it, so it bounces 2–3 times and settles.
+- **Broken 3D things**: their pieces are thin slabs that tumble freely and lie flat where they land (not standing
+  slivers in the air), and let the body that broke them pass for a moment.
+- **Cut-outs render clean**: no white rim (the colour-space round trip that lightened soft edges is gone), smoother
+  (finer detail, mipmapped), and a close-up draws only the part of the character the camera sees — never cropped or
+  shrunk.
+- **Real sizes**: a character in a 3D set gets a real height (CAST `| height: 1.3m`, default 1.25 m) so doors and
+  windows fit; close-ups frame a drawn character by its art's own height (hats stay in); wide shots keep a set-sized
+  frame; objects can be shot targets (`targets: Rusty, Wall`).
+- **docs/CHARACTER_GUIDE.md**: how to draw a character so it rigs, collides and renders cleanly.
+
 ## Phase 12B: the Outliner, colliders and force fields as scene objects, Jolt physics
 
 - **Outliner** (above the Inspector): every object in one tree, like Blender's — Characters (their faces and what they
