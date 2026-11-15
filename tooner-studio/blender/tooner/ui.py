@@ -112,6 +112,8 @@ class ToonerSettings(bpy.types.PropertyGroup):
     anim: EnumProperty(name="Animation", items=_items("animations"))
     speed: FloatProperty(name="Speed", default=1.0, min=0.1, max=5)
     rec_name: StringProperty(name="Preset name", default="My animation")
+    rig_type: EnumProperty(name="Rig", items=[(k, v[0], v[1]) for k, v in R.RIG_TYPES.items()], default="biped")
+    body_lines: EnumProperty(name="Body lines", items=[("crisp", "Crisp", ""), ("soft", "Soft", ""), ("sketchy", "Sketchy", ""), ("marker", "Marker", "")], default="crisp")
     life_strength: FloatProperty(name="Alive", default=1.0, min=0.0, max=3.0, description="How much the idle life moves: 0.5 subtle, 1 natural, 2 lively")
     life_speed: FloatProperty(name="Speed", default=1.0, min=0.2, max=4.0)
     path_anim: StringProperty(name="Cycle", default="Walk cycle", description="The animation looped along the path (any animation name: Walk cycle, Run cycle, Sneak, Happy Walk ...)")
@@ -132,6 +134,86 @@ class ToonerSettings(bpy.types.PropertyGroup):
 
 
 # ---------------------------------------------------------------- operators
+class TOONER_OT_setup_start(bpy.types.Operator, ImportHelper):
+    bl_idname = "tooner.setup_start"; bl_label = "Rig setup: start"
+    bl_description = "Bring in a drawing (SVG) with the bones placed on it, not bound yet: move / scale the bones and choose what each part follows, then Finish"
+    filename_ext = ".svg"
+    filter_glob: StringProperty(default="*.svg", options={"HIDDEN"})
+
+    def execute(self, context):
+        s = context.scene.tooner
+        name = os.path.splitext(os.path.basename(self.filepath))[0].replace("_rig", "").title()
+        rig = R.setup_start(self.filepath, name, s.height, s.rig_type)
+        for o in context.view_layer.objects:
+            o.select_set(False)
+        rig.select_set(True); context.view_layer.objects.active = rig
+        bpy.ops.tooner.setup_edit()
+        return {"FINISHED"}
+
+
+class TOONER_OT_setup_edit(bpy.types.Operator):
+    bl_idname = "tooner.setup_edit"; bl_label = "Edit bones"
+    bl_description = "Only this character in the view, from the front, bones on top: drag a bone's ends (G) or scale it (S) over the drawing"
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        if not rig:
+            return {"CANCELLED"}
+        rig.show_in_front = True
+        for o in context.view_layer.objects:
+            o.select_set(o == rig or o.parent == rig)
+        context.view_layer.objects.active = rig
+        area = next((a for a in context.screen.areas if a.type == "VIEW_3D"), None) if context.screen else None
+        if area:
+            region = next(r for r in area.regions if r.type == "WINDOW")
+            with context.temp_override(area=area, region=region):
+                if not area.spaces[0].local_view:
+                    bpy.ops.view3d.localview()
+                bpy.ops.view3d.view_axis(type="FRONT")
+                bpy.ops.view3d.view_selected()
+        for o in context.view_layer.objects:
+            o.select_set(o == rig)
+        bpy.ops.object.mode_set(mode="EDIT")
+        return {"FINISHED"}
+
+
+class TOONER_OT_setup_finish(bpy.types.Operator):
+    bl_idname = "tooner.setup_finish"; bl_label = "Finish setup"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Bind every part to the bones as they are now (run again any time after moving bones)"
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        if not rig:
+            return {"CANCELLED"}
+        R.setup_finish(rig)
+        area = next((a for a in context.screen.areas if a.type == "VIEW_3D"), None) if context.screen else None
+        if area and area.spaces[0].local_view:
+            region = next(r for r in area.regions if r.type == "WINDOW")
+            with context.temp_override(area=area, region=region):
+                bpy.ops.view3d.localview()
+        self.report({"INFO"}, "Rigged " + rig.get("tooner_character", rig.name))
+        return {"FINISHED"}
+
+
+class TOONER_OT_look(bpy.types.Operator):
+    bl_idname = "tooner.look"; bl_label = "Body look"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Show the character as meshes or as Grease Pencil (built the first time)"
+    look: StringProperty()
+
+    def execute(self, context):
+        from . import gpchar
+        rig = _active_rig(context)
+        if not rig:
+            return {"CANCELLED"}
+        try:
+            gpchar.set_look(rig, self.look)
+        except ValueError as e:
+            self.report({"WARNING"}, str(e)); return {"CANCELLED"}
+        if self.look == "gp":
+            gpchar.set_body_lines(rig, context.scene.tooner.body_lines)
+        return {"FINISHED"}
+
+
 class TOONER_OT_import_svg(bpy.types.Operator, ImportHelper):
     bl_idname = "tooner.import_svg"; bl_label = "Character from SVG"
     bl_description = "Import a drawn character (SVG with named parts: head, torso, right_arm, left_leg, hat…) and rig it"
@@ -140,7 +222,7 @@ class TOONER_OT_import_svg(bpy.types.Operator, ImportHelper):
 
     def execute(self, context):
         name = os.path.splitext(os.path.basename(self.filepath))[0].replace("_rig", "").title()
-        rig = R.make_character(self.filepath, name, context.scene.tooner.height)
+        rig = R.make_character(self.filepath, name, context.scene.tooner.height, context.scene.tooner.rig_type)
         for o in context.view_layer.objects:
             o.select_set(False)
         rig.select_set(True); context.view_layer.objects.active = rig
@@ -382,23 +464,47 @@ class TOONER_PT_character(_Panel, bpy.types.Panel):
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner; rig = _active_rig(context)
-        row = L.row(align=True); row.prop(s, "height")
+        row = L.row(align=True); row.prop(s, "height"); row.prop(s, "rig_type", text="")
         row = L.row(align=True)
         row.operator(TOONER_OT_default_character.bl_idname, icon="OUTLINER_OB_ARMATURE")
         row.operator(TOONER_OT_import_svg.bl_idname, icon="IMPORT")
+        if rig and rig.get("tooner_setup"):
+            box = L.box(); box.label(text="Rig setup: " + rig.get("tooner_character", rig.name), icon="BONE_DATA")
+            col = box.column(align=True)
+            col.label(text="1  Edit bones: drag bone ends (G), scale (S)")
+            col.label(text="2  Choose what each part follows")
+            col.label(text="3  Finish")
+            box.operator(TOONER_OT_setup_edit.bl_idname, icon="EDITMODE_HLT")
+            for o in sorted([c for c in rig.children if c.type == "MESH"], key=lambda c: c.name):
+                r = box.row(align=True); r.label(text=str(o.get("tooner_part", o.name)).replace("_", " ")); r.prop(o, "tooner_bind_as", text="")
+            box.operator(TOONER_OT_setup_finish.bl_idname, icon="CHECKMARK")
+            return
+        L.operator(TOONER_OT_setup_start.bl_idname, icon="BONE_DATA")
         if rig:
             L.label(text=rig.get("tooner_character", rig.name), icon="ARMATURE_DATA")
+            r = L.row(align=True)
+            look = rig.get("look", "mesh")
+            r.operator(TOONER_OT_look.bl_idname, text="Mesh", depress=look == "mesh").look = "mesh"
+            r.operator(TOONER_OT_look.bl_idname, text="Grease Pencil", depress=look == "gp").look = "gp"
+            if look == "gp":
+                r = L.row(align=True); r.prop(s, "body_lines", text="Lines")
+                r.operator(TOONER_OT_look.bl_idname, text="", icon="FILE_REFRESH").look = "gp"
             col = L.column(align=True)
             col.label(text="Limb style: normal · soft · rubber · elastic")
             col.prop(rig, '["style_arms"]', text="Arms", slider=True)
             col.prop(rig, '["style_legs"]', text="Legs", slider=True)
             L.operator(TOONER_OT_key_style.bl_idname, icon="KEY_HLT")
+            r = L.row(align=True)
+            r.operator(TOONER_OT_setup_edit.bl_idname, text="Edit bones", icon="EDITMODE_HLT")
+            r.operator(TOONER_OT_setup_finish.bl_idname, text="Re-bind", icon="FILE_REFRESH")
             box = L.box(); box.label(text="Parts (show / hide, in view and in render)", icon="HIDE_OFF")
-            for o in sorted([c for c in rig.children if c.type == "MESH"], key=lambda c: c.name):
+            gp = look == "gp"
+            for o in sorted([c for c in rig.children if c.get("tooner_part") and bool(c.get("tooner_gp_part")) == gp and c.type in ("MESH", "GREASEPENCIL")], key=lambda c: c.name):
                 r = box.row(align=True)
                 r.label(text=str(o.get("tooner_part", o.name)).replace("_", " "))
                 r.prop(o, "hide_viewport", text="", emboss=False)
                 r.prop(o, "hide_render", text="", emboss=False)
+                r.prop(o, "tooner_bind_as", text="")
         else:
             L.label(text="Select a character", icon="INFO")
 
@@ -469,7 +575,7 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
         L.operator(TOONER_OT_open_library.bl_idname, icon="FILE_FOLDER")
 
 
-CLASSES = (ToonerSettings, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
+CLASSES = (ToonerSettings, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
            TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims)
 
 
@@ -488,6 +594,8 @@ def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Scene.tooner = PointerProperty(type=ToonerSettings)
+    bpy.types.Object.tooner_bind_as = EnumProperty(name="Follows", items=R.ASSIGN, default="auto",
+                                                    description="Which body part this drawing part moves with (Finish / Re-bind to apply)")
     bpy.types.TOPBAR_MT_file_import.append(menu_import)
 
 
@@ -495,5 +603,6 @@ def unregister():
     _free_previews()
     bpy.types.TOPBAR_MT_file_import.remove(menu_import)
     del bpy.types.Scene.tooner
+    del bpy.types.Object.tooner_bind_as
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

@@ -439,14 +439,14 @@ def _sheet_of(folder, feat):
     return None
 
 
-_PACKS = [0.0, None]
+_PACKS = [None, None]
 
 
 def list_packs():
     """-> {name: {feature: path}}: a traced pack (<feature>.json) or a raw sheet (<feature>.png / .svg / .psd ...)
     that is traced the first time it is used (the disk is looked at most every 2 s: panels redraw constantly)"""
-    import time
-    if _PACKS[1] is not None and time.time() - _PACKS[0] < 2.0:
+    stamp = tuple(os.path.getmtime(d) if os.path.isdir(d) else 0 for d in pack_dirs())
+    if _PACKS[1] is not None and _PACKS[0] == stamp:        # a pack added / removed changes its folder's time
         return _PACKS[1]
     out = {}
     for d in pack_dirs():
@@ -464,7 +464,7 @@ def list_packs():
                     sh = _sheet_of(folder, feat)
                     if sh:
                         out.setdefault(n, {})[feat] = sh
-    _PACKS[0], _PACKS[1] = time.time(), out
+    _PACKS[0], _PACKS[1] = stamp, out
     return out
 
 

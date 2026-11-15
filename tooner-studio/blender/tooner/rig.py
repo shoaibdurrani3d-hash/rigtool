@@ -8,14 +8,15 @@ import os
 #   0.33  soft    — a rounded joint
 #   0.66  rubber  — one smooth arc from shoulder to wrist (a bendy bone), bending the way the art is drawn
 #   1     elastic — a longer, noodle-like bow; stretches thin
-# How: every limb mesh is deformed twice and the two results are mixed by the style —
-#   1. by the hinge bones of the main rig;
-#   2. by a second armature (<name>_hose) whose bendy "hose" bones run shoulder->wrist / hip->ankle, follow the
-#      main rig by constraints, and curve by drivers from how far the elbow / knee sits off the straight line.
+# How: a limb is deformed by one of two rigs, switched by the style (below 0.2 / from 0.2) —
+#   1. the hinge bones of the main rig (normal);
+#   2. a second armature (<name>_hose) whose bendy "hose" bones run shoulder->wrist / hip->ankle, follow the
+#      main rig by constraints, and curve by drivers from how far the elbow / knee sits off the straight line,
+#      more as the style goes up (soft, rubber, elastic).
 import math
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 SIDES = (("R", ("right", "_r", ".r", " r")), ("L", ("left", "_l", ".l", " l")))
 ARM_WORDS, LEG_WORDS = ("arm", "hand"), ("leg", "foot", "shoe")
@@ -142,7 +143,7 @@ def _edit(ob):
     bpy.ops.object.mode_set(mode="EDIT")
 
 
-def build_rig(name, built, joints, collection):
+def build_rig(name, built, joints, collection, with_hose=True, rig_type="biped"):
     to3 = built["to3"]
     P = {k: to3(v) for k, v in joints.items() if isinstance(v, tuple)}
     ground_z = 0.0
@@ -174,7 +175,34 @@ def build_rig(name, built, joints, collection):
     for pb in rig.pose.bones:
         pb.rotation_mode = "XYZ"
 
-    # the hose rig: bendy bones following the main rig
+    drop = RIG_DROP.get(rig_type, ())
+    if drop:
+        _edit(rig)
+        for b in drop:
+            e = rig.data.edit_bones.get(b)
+            if e:
+                rig.data.edit_bones.remove(e)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    rig["tooner_rig_type"] = rig_type
+    hose = build_hose(name, rig, collection) if with_hose else None
+    return rig, hose
+
+
+RIG_TYPES = {
+    "biped": ("Biped", "Hips, head, hat / hair, arms with hands, legs with feet"),
+    "biped_simple": ("Biped, no hands / feet", "Arms and legs in two pieces each; hands and feet ride on them"),
+    "blob": ("Body + head", "No limbs: hips, head and hat only (blobs, objects, simple mascots)"),
+}
+RIG_DROP = {"biped": (), "biped_simple": ("hand.R", "hand.L", "foot.R", "foot.L"),
+            "blob": tuple(b for b, *_ in BONES if b not in ("hips", "head", "hat"))}
+
+
+def build_hose(name, rig, collection):
+    """the bendy-limb helper rig, following the main rig's bones (made again after the bones are edited)"""
+    arm = rig.data
+    old = bpy.data.objects.get(name + "_hose")
+    if old and old.parent == rig:
+        bpy.data.objects.remove(old)
     harm = bpy.data.armatures.new(name + "_hose")
     hose = bpy.data.objects.new(name + "_hose", harm)
     collection.objects.link(hose)
@@ -216,8 +244,8 @@ def build_rig(name, built, joints, collection):
             v.targets[0].transform_type = "LOC_X"; v.targets[0].transform_space = "LOCAL_SPACE"
             v2 = d.variables.new(); v2.name = "s"; v2.type = "SINGLE_PROP"
             v2.targets[0].id = rig; v2.targets[0].data_path = '["%s"]' % prop
-            d.expression = "e * 1.33 * (1 + max(0, s - 0.66) * 1.0)"
-    return rig, hose
+            d.expression = "e * 1.33 * min(max(s, 0) / 0.66, 1) * (1 + max(0, s - 0.66) * 1.0)"
+    return hose
 
 
 # ---------------------------------------------------------------- binding the drawing to the bones
@@ -228,12 +256,35 @@ def _seg_t(p, a, b):
     return t, (a + ab * t - p).length
 
 
+ASSIGN = [("auto", "Auto (from its name)", ""), ("torso", "Body", ""), ("head", "Head", ""), ("hat", "Hat / hair / on the head", ""),
+          ("right_arm", "Right arm", "The character's right (picture left)"), ("left_arm", "Left arm", ""),
+          ("right_leg", "Right leg", ""), ("left_leg", "Left leg", "")]
+
+
+def bind_as(ob, part):
+    """what a part follows: its own name ("auto") or the choice made in the rig setup"""
+    a = getattr(ob, "tooner_bind_as", None) if ob is not None else None
+    if a is None and ob is not None:
+        v = ob.get("tooner_bind_as", "auto")
+        a = ASSIGN[v][0] if isinstance(v, int) and 0 <= v < len(ASSIGN) else v
+    return part if a in ("auto", "", None) else ("hat" if a == "hat" else a)
+
+
+def prop_name(_, kind):
+    return "style_arms" if kind == "arm" else "style_legs"
+
+
 def bind(built, rig, hose):
     arm = rig.data
     B = lambda n: (arm.bones[n].head_local, arm.bones[n].tail_local) if n in arm.bones else None
     for part, ob in built["objects"]:
-        kind, s = classify(part)
+        kind, s = classify(bind_as(ob, part))
         me = ob.data
+        if kind in ("arm", "leg") and not (B(LIMBS[("arm." if kind == "arm" else "leg.") + s][0]) and B(LIMBS[("arm." if kind == "arm" else "leg.") + s][1])):
+            kind = "torso"          # this rig has no such limb: the part rides on the body
+        for m in list(ob.modifiers):
+            ob.modifiers.remove(m)
+        ob.vertex_groups.clear()
         mod = ob.modifiers.new("Rig", "ARMATURE"); mod.object = rig; mod.use_vertex_groups = True
         if kind in ("torso", "head", "acc"):
             g = ob.vertex_groups.new(name={"torso": "hips", "head": "head", "acc": "hat" if "hat" in arm.bones else "head"}[kind])
@@ -274,23 +325,20 @@ def bind(built, rig, hose):
             if w > 0:
                 gl.add([v.index], w, "REPLACE")
             gh.add([v.index], 1.0, "REPLACE")
-        # the hose rig's hand / foot bone is named like the main one: rename that group for modifier 2 only
-        # (modifier 1 uses `end`; modifier 2 reads the same name from the hose armature) -> both work as `end`
+        # the hose rig's hand / foot bone is named like the main one, so the hand / foot group serves both
         if ghe:
             ob.vertex_groups.remove(ghe)
-        # 1. style -> the mix weight (constant over the limb, driven by the rig property)
-        wm = ob.modifiers.new("Style", "VERTEX_WEIGHT_MIX")
-        wm.vertex_group_a = "stylemix"; wm.default_weight_b = 1.0; wm.mix_mode = "SET"; wm.mix_set = "ALL"
-        fc = wm.driver_add("mask_constant")
-        d = fc.driver; d.type = "SCRIPTED"
-        v = d.variables.new(); v.name = "s"; v.type = "SINGLE_PROP"; v.targets[0].id = rig; v.targets[0].data_path = '["%s"]' % prop
-        d.expression = "min(1, max(0, s / 0.66))"
-        # order: weight mix first, then hinge, then hose (mixed by the style weight)
-        bpy.context.view_layer.objects.active = ob
-        while ob.modifiers[0].name != "Style":
-            bpy.ops.object.modifier_move_up(modifier="Style")
+        ob.vertex_groups.remove(gmix)
+        # limb style: below 0.2 the hinge rig (normal), from 0.2 the bendy hose rig, its curve growing with the
+        # style (soft, rubber, elastic). One switch, not a weight blend (Blender's armature multi-modifier does not
+        # give the hose shape back), and only one armature deforms the limb at a time (light).
         m2 = ob.modifiers.new("Hose", "ARMATURE"); m2.object = hose; m2.use_vertex_groups = True
-        m2.use_multi_modifier = True; m2.vertex_group = "stylemix"
+        for mod, expr in ((mod, "s < 0.2"), (m2, "s >= 0.2")):
+            for prop in ("show_viewport", "show_render"):
+                fc = mod.driver_add(prop)
+                d = fc.driver; d.type = "SCRIPTED"
+                v = d.variables.new(); v.name = "s"; v.type = "SINGLE_PROP"; v.targets[0].id = rig; v.targets[0].data_path = '["%s"]' % prop_name(prop, kind)
+                d.expression = expr
 
 
 def merge_parts(objects):
@@ -312,27 +360,69 @@ def merge_parts(objects):
     return out
 
 
-DEFAULT_CHARACTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "library", "characters", "toonie.svg")
 
 
-def make_character(svg_path, name="Character", height=1.3):
+def setup_start(svg_path, name="Character", height=1.3, rig_type="biped"):
+    """step 1 of the rig setup: the drawing and the bones placed on it, not bound yet (move / scale the bones,
+    choose what each part follows, then setup_finish)"""
     from . import svgimport
     built = svgimport.build_character(svg_path, name, height)
     built["objects"] = merge_parts(built["objects"])
-    # "front" layers (hair_front, a fringe, a front ear) go in front of the face drawing that is added later
     for part, ob in built["objects"]:
         if "front" in part.lower():
             for v in ob.data.vertices:
                 v.co.y -= 0.025 * height
     J = find_joints(built["elements"])
-    rig, hose = build_rig(name, built, J, built["collection"])
-    bind(built, rig, hose)
-    for _, ob in built["objects"]:
+    rig, _ = build_rig(name, built, J, built["collection"], with_hose=False, rig_type=rig_type)
+    for _p, ob in built["objects"]:
         ob.parent = rig
         ob.matrix_parent_inverse = rig.matrix_world.inverted()
     rig["tooner_character"] = name
     rig["tooner_height"] = height
-    # the bendy-limb helper rig works hidden: no big bone boxes to draw over the character, lighter viewport
+    rig["tooner_svg"] = os.path.abspath(svg_path)
+    rig["tooner_map"] = built["map"]
+    rig["look"] = "mesh"
+    rig["tooner_setup"] = 1
+    return rig
+
+
+def setup_finish(rig):
+    """step 2: the bendy-limb helper from the bones as they are now, every part bound to its bones"""
+    if rig.mode != "OBJECT":
+        bpy.context.view_layer.objects.active = rig
+        bpy.ops.object.mode_set(mode="OBJECT")
+    name = rig.get("tooner_character", rig.name.replace("_rig", ""))
+    coll = rig.users_collection[0] if rig.users_collection else bpy.context.scene.collection
+    hose = build_hose(name, rig, coll)
+    parts = [(o.get("tooner_part", o.name), o) for o in rig.children if o.type == "MESH" and o.get("tooner_part")]
+    mw = {o: o.matrix_world.copy() for _, o in parts}
+    for _, o in parts:                      # bind in the rest pose, in world space
+        o.parent = None; o.matrix_world = mw[o]
+        o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
+    bind({"objects": parts}, rig, hose)
+    for _, ob in parts:
+        ob.parent = rig
+        ob.matrix_parent_inverse = rig.matrix_world.inverted()
     hose.hide_viewport = True
     hose.hide_select = True
+    if "tooner_setup" in rig:
+        del rig["tooner_setup"]
+    # a Grease Pencil body made before: make it again on the new bones
+    from . import gpchar
+    had = gpchar.gp_parts(rig)
+    if had:
+        look = rig.get("look", "mesh")
+        for o in had:
+            bpy.data.objects.remove(o)
+        gpchar.build_gp(rig)
+        gpchar.set_look(rig, look)
     return rig
+
+
+DEFAULT_CHARACTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "library", "characters", "toonie.svg")
+
+
+def make_character(svg_path, name="Character", height=1.3, rig_type="biped"):
+    """one click: setup_start + setup_finish with the bones as found from the drawing"""
+    rig = setup_start(svg_path, name, height, rig_type)
+    return setup_finish(rig)

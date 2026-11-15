@@ -133,3 +133,21 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
   control. Their first notch (far left) is "off", which leaves the panel picker and slider in charge. Controls that
   only drive the classic face (brows, mouth box, expression slider) are hidden while a pack replaces those parts.
 - Bigger, cleaner board, laid out beside the face.
+
+## Stage 16A
+- **The limb style really works now**: Arms and Legs go normal → soft → rubber hose → elastic. Before, the two
+  rigs were mixed by a weight blend that Blender's armature multi-modifier doesn't honour, so limbs stayed stiff
+  hinges. Now below 0.2 the hinge bones move the limb, and from 0.2 the bendy hose bones do, curving more as the
+  style goes up. Only one rig deforms a limb at a time, which is lighter too. (Characters made before this update:
+  use **Re-bind** once.)
+- **Grease Pencil body** (Character panel › Mesh | Grease Pencil): the same SVG as Grease Pencil, one object per
+  part. SVG strokes become real GP lines, fills become GP fills, holes are cut out. Same bones, weights and limb
+  style. **Lines** applies crisp / soft / sketchy / marker to the whole body, and any GP modifier works on it.
+  Switch back and forth any time.
+- **Rig setup** (step by step, instead of one click):
+  1. pick a **rig type**: Biped, Biped without hands / feet, or Body + head;
+  2. **Rig setup: start** brings in the SVG with the bones placed on it but not bound, and opens **Edit bones**:
+     only this character, from the front, bones on top; drag bone ends (G) and scale (S) over your drawing;
+  3. for each part choose what it **Follows** (body, head, hat / hair, an arm, a leg), whatever its name;
+  4. **Finish setup** binds everything. Later, **Edit bones** + **Re-bind** redo it (the Grease Pencil body too).
+- A character standing away from the scene centre keeps its Grease Pencil body together (fixed).

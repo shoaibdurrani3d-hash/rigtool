@@ -395,6 +395,7 @@ def build_character(path, name="Character", height=1.3, layer_gap=0.0006):
         raise ValueError("nothing drawn in " + path)
     x0, y0, x1, y1 = _bounds(els)
     k = height / max(1e-6, (y1 - y0))
+    k0 = k
     cx = (x0 + x1) / 2
     to3 = lambda p, d=0.0: Vector(((p[0] - cx) * k, -d, (y1 - p[1]) * k))
     coll = bpy.data.collections.new(name)
@@ -449,6 +450,7 @@ def build_character(path, name="Character", height=1.3, layer_gap=0.0006):
     # exact size from what was really built (curves bulge past their points; strokes have width): head to toe =
     # height, the lowest point on the ground, centred on X
     vs = [v.co for _, mo in meshes for v in mo.data.vertices]
+    xmid, zmin, f = 0.0, 0.0, 1.0
     if vs:
         zmin, zmax = min(v.z for v in vs), max(v.z for v in vs)
         xmid = (min(v.x for v in vs) + max(v.x for v in vs)) / 2
@@ -460,4 +462,5 @@ def build_character(path, name="Character", height=1.3, layer_gap=0.0006):
         base = to3
         to3 = lambda p, d=0.0: Vector(((base(p).x - xmid) * f, -d, (base(p).z - zmin) * f))
         k *= f
-    return {"collection": coll, "objects": meshes, "to3": to3, "scale": k, "elements": els}
+    return {"collection": coll, "objects": meshes, "to3": to3, "scale": k, "elements": els,
+            "map": [k0, cx, y1, xmid, zmin, f, layer_gap]}
