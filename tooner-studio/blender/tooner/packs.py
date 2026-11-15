@@ -25,7 +25,7 @@ DEFAULT_PART_LAYERS = {
     "mouth": ["lips", "mouth_inside", "tongue", "teeth_lo", "teeth_up", "mouth_line", "folds"],
 }
 # where a pack's drawings sit on a face, in face sizes: centre and how wide one sheet cell is
-PLACE = {"eyes": ((0.0, 0.14), 1.25), "mouth": ((0.0, -0.42), 1.15)}
+PLACE = {"eyes": ((0.0, 0.14), 1.25), "mouth": ((0.0, -0.32), 1.1)}
 MOD = "Tooner pack"
 
 
@@ -703,6 +703,19 @@ def switch(ob, feature, index, frame=None, frames=3, behavior=None):
     """change to drawing `index`: an animated morph from what is showing now over `frames` frames (keyed at
     `frame` with the in-between look: snappy / elastic / bounce / smooth ...), or at once when frame is None"""
     cur = showing(ob, feature)
+    from .compat import fcurves_of
+    first = not any(fc.data_path == '["%s_t"]' % feature for fc in fcurves_of(ob))
+    if frame is not None and first:
+        # nothing keyed yet for this feature: start on this drawing (nothing to morph from)
+        ob[feature + "_a"] = ob[feature + "_b"] = int(index); ob[feature + "_t"] = 1.0
+        for p in ("_a", "_b", "_t"):
+            ob.keyframe_insert('["%s%s"]' % (feature, p), frame=frame)
+        for fc in fcurves_of(ob):
+            if fc.data_path.startswith('["%s_' % feature):
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "CONSTANT"
+        ob.update_tag()
+        return
     if frame is None:
         ob[feature + "_a"] = cur; ob[feature + "_b"] = int(index); ob[feature + "_t"] = 1.0
         ob.update_tag()

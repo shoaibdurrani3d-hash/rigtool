@@ -19,22 +19,22 @@
    "angle": -167.8
   },
   "upper_arm.R": {
-   "angle": -47.0
+   "angle": -26.6
   },
   "forearm.R": {
-   "angle": -149.0
+   "angle": -173.4
   },
   "hand.R": {
-   "angle": -149.0
+   "angle": -173.4
   },
   "upper_arm.L": {
-   "angle": 45.0
+   "angle": 35.0
   },
   "forearm.L": {
-   "angle": -114.2
+   "angle": 173.4
   },
   "hand.L": {
-   "angle": -114.2
+   "angle": 173.4
   },
   "thigh.R": {
    "angle": -54.6

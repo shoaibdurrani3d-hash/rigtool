@@ -79,7 +79,8 @@ face["eyes_a"], face["eyes_b"], face["eyes_t"] = 4, 12, 0.5; mid = ink()
 err = max((m - (p + q) / 2).length for m, p, q in zip(mid, a4, a12))
 ok(max((p - q).length for p, q in zip(a4, a12)) > 0.01 and err < 1e-5, "switching changes the drawing; halfway = exact point-for-point morph (err %.1e)" % err)
 sc = bpy.context.scene
-K.switch(face, "eyes", 4); face["eyes_a"] = 4
+K.switch(face, "eyes", 4, frame=1)
+ok(face["eyes_a"] == 4 and face["eyes_b"] == 4 and face["eyes_t"] == 1.0, "the first keyed switch starts on that drawing (no morph from nothing)")
 K.switch(face, "eyes", 20, frame=10, frames=4, behavior={"style": "smooth"})
 sc.frame_set(9); s9 = K.showing(face, "eyes"); sc.frame_set(11); t11 = face["eyes_t"]; sc.frame_set(15); s15 = K.showing(face, "eyes")
 ok(s9 == 4 and 0.0 < t11 < 1.0 and s15 == 20, "keyed switch: holds, morphs over the frames, lands (4 -> t %.2f -> 20)" % t11)
