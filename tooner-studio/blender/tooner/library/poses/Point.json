@@ -1,0 +1,58 @@
+{
+ "name": "Point",
+ "tags": "action",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0
+ ],
+ "bones": {
+  "upper_arm.R": {
+   "angle": -40
+  },
+  "forearm.R": {
+   "angle": -20
+  },
+  "hand.R": {
+   "angle": -15
+  },
+  "thigh.R": {
+   "angle": -4
+  },
+  "shin.R": {
+   "angle": -4
+  },
+  "foot.R": {
+   "angle": -85
+  },
+  "upper_arm.L": {
+   "angle": 95
+  },
+  "forearm.L": {
+   "angle": 92
+  },
+  "hand.L": {
+   "angle": 92
+  },
+  "thigh.L": {
+   "angle": 4
+  },
+  "shin.L": {
+   "angle": 4
+  },
+  "foot.L": {
+   "angle": 85
+  },
+  "hips": {
+   "angle": 180
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  }
+ }
+}

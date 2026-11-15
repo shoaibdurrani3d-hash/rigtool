@@ -1,0 +1,307 @@
+# Tooner for Blender — auto rig for a drawn character, with the limb style system.
+#
+# Bones (one standard body, the same names for every character so poses and presets work on all of them):
+#   root · hips (torso) · head · upper_arm/forearm/hand .R/.L · thigh/shin/foot .R/.L
+# Limb style (rig properties "style_arms" / "style_legs", 0..1, keyable):
+#   0     normal  — two hinged bones, a real elbow / knee
+#   0.33  soft    — a rounded joint
+#   0.66  rubber  — one smooth arc from shoulder to wrist (a bendy bone), bending the way the art is drawn
+#   1     elastic — a longer, noodle-like bow; stretches thin
+# How: every limb mesh is deformed twice and the two results are mixed by the style —
+#   1. by the hinge bones of the main rig;
+#   2. by a second armature (<name>_hose) whose bendy "hose" bones run shoulder->wrist / hip->ankle, follow the
+#      main rig by constraints, and curve by drivers from how far the elbow / knee sits off the straight line.
+import math
+
+import bpy
+from mathutils import Vector
+
+SIDES = (("R", ("right", "_r", ".r", " r")), ("L", ("left", "_l", ".l", " l")))
+ARM_WORDS, LEG_WORDS = ("arm", "hand"), ("leg", "foot", "shoe")
+HEAD_WORDS = ("head", "face", "eye", "glass", "ear", "nose", "mouth", "brow")
+ACC_WORDS = ("hat", "helmet", "hair", "cap", "hood", "crown", "antenna")
+
+
+def classify(part):
+    p = part.lower()
+    side = next((s for s, ws in SIDES if any(w in p for w in ws)), None)
+    if any(w in p for w in ARM_WORDS) and side:
+        return "arm", side
+    if any(w in p for w in LEG_WORDS) and side:
+        return "leg", side
+    if any(w in p for w in ACC_WORDS):
+        return "acc", None
+    if any(w in p for w in HEAD_WORDS):
+        return "head", None
+    return "torso", None
+
+
+# ---------------------------------------------------------------- joints from the drawing
+def _bez_samples(sub, n=12):
+    out = [sub["start"]]
+    p0 = sub["start"]
+    for c1, c2, p in sub["segs"]:
+        for k in range(1, n + 1):
+            t = k / n; u = 1 - t
+            out.append((u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p[0],
+                        u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p[1]))
+        p0 = p
+    return out
+
+
+def _arc_point(pts, f):
+    L = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        L.append(L[-1] + math.dist(a, b))
+    s = f * L[-1]
+    for i in range(1, len(pts)):
+        if L[i] >= s:
+            w = (s - L[i - 1]) / max(1e-9, L[i] - L[i - 1])
+            return (pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * w, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * w)
+    return pts[-1]
+
+
+def find_joints(elements):
+    """svg-space joints from the named parts: shoulders/elbows/wrists from the arm strokes, hips/knees/ankles/toes from
+    the legs, the torso's hip and chest, the head's base and top"""
+    parts = {}
+    for e in elements:
+        parts.setdefault(e.part, []).append(e)
+    pts_of = lambda es: [q for e in es for s in e.subs for q in _bez_samples(s, 6)]
+    torso_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "torso"]) or pts_of(elements)
+    tx0, ty0 = min(p[0] for p in torso_pts), min(p[1] for p in torso_pts)
+    tx1, ty1 = max(p[0] for p in torso_pts), max(p[1] for p in torso_pts)
+    tc = ((tx0 + tx1) / 2, (ty0 + ty1) / 2)
+    J = {"hip": (tc[0], ty1 - (ty1 - ty0) * 0.18), "chest": (tc[0], ty0 + (ty1 - ty0) * 0.15), "neck": (tc[0], ty0)}
+    head_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "head"])
+    if head_pts:
+        hx = (min(p[0] for p in head_pts) + max(p[0] for p in head_pts)) / 2
+        J["head"] = (hx, max(p[1] for p in head_pts) - (max(p[1] for p in head_pts) - min(p[1] for p in head_pts)) * 0.1)
+        J["headTop"] = (hx, min(p[1] for p in head_pts))
+    else:
+        J["head"], J["headTop"] = J["neck"], (J["neck"][0], J["neck"][1] - (ty1 - ty0) * 0.6)
+    acc_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "acc"])
+    if acc_pts:
+        ax = (min(p[0] for p in acc_pts) + max(p[0] for p in acc_pts)) / 2
+        J["acc"] = (ax, max(p[1] for p in acc_pts)); J["accTop"] = (ax, min(p[1] for p in acc_pts))
+    for p, es in parts.items():
+        kind, s = classify(p)
+        if kind == "arm":
+            # the longest drawn path is the arm; its end nearer the torso's top is the shoulder
+            best = max((sub for e in es for sub in e.subs), key=lambda sub: math.dist(sub["start"], sub["segs"][-1][2]))
+            pts = _bez_samples(best, 16)
+            a, b = pts[0], pts[-1]
+            d = lambda q: math.dist(q, (tc[0], ty0))
+            if d(b) < d(a):
+                pts = pts[::-1]
+            J["shoulder" + s], J["elbow" + s], J["wrist" + s] = pts[0], _arc_point(pts, 0.5), pts[-1]
+            v = (pts[-1][0] - pts[-2][0], pts[-1][1] - pts[-2][1]); n = math.hypot(*v) or 1
+            arm_len = math.dist(pts[0], pts[-1])
+            J["hand" + s] = (pts[-1][0] + v[0] / n * arm_len * 0.18, pts[-1][1] + v[1] / n * arm_len * 0.18)
+        elif kind == "leg":
+            lp = pts_of(es)
+            y0, y1 = min(q[1] for q in lp), max(q[1] for q in lp)
+            H = y1 - y0
+            top = [q for q in lp if q[1] < y0 + H * 0.04]
+            hipx = sum(q[0] for q in top) / len(top)
+            band = [q for q in lp if y1 - H * 0.2 < q[1] < y1 - H * 0.12]
+            ankx = sum(q[0] for q in band) / len(band) if band else hipx
+            foot = [q for q in lp if q[1] > y1 - H * 0.1]
+            ankle = (ankx, y1 - H * 0.08)
+            toe = max(foot, key=lambda q: abs(q[0] - ankx)) if foot else (ankx, y1)
+            J["hip" + s] = (hipx, y0 + H * 0.02)
+            J["ankle" + s] = ankle
+            J["knee" + s] = ((hipx + ankx) / 2, (y0 + ankle[1]) / 2)
+            J["toe" + s] = (toe[0], y1 - H * 0.02)
+            J["ground"] = y1
+    return J
+
+
+# ---------------------------------------------------------------- the armature
+BONES = [  # name, head joint, tail joint, parent, deform
+    ("hips", "hip", "chest", "root", True),
+    ("head", "head", "headTop", "hips", True),
+    ("hat", "acc", "accTop", "head", True),
+]
+for s in ("R", "L"):
+    BONES += [("upper_arm." + s, "shoulder" + s, "elbow" + s, "hips", True), ("forearm." + s, "elbow" + s, "wrist" + s, "upper_arm." + s, True),
+              ("hand." + s, "wrist" + s, "hand" + s, "forearm." + s, True),
+              ("thigh." + s, "hip" + s, "knee" + s, "hips", True), ("shin." + s, "knee" + s, "ankle" + s, "thigh." + s, True),
+              ("foot." + s, "ankle" + s, "toe" + s, "shin." + s, True)]
+LIMBS = {}   # limb -> (upper, lower, end, hose name, style prop)
+for s in ("R", "L"):
+    LIMBS["arm." + s] = ("upper_arm." + s, "forearm." + s, "hand." + s, "hose_arm." + s, "style_arms")
+    LIMBS["leg." + s] = ("thigh." + s, "shin." + s, "foot." + s, "hose_leg." + s, "style_legs")
+
+
+def _edit(ob):
+    bpy.context.view_layer.objects.active = ob
+    for o in bpy.context.view_layer.objects:
+        o.select_set(o == ob)
+    bpy.ops.object.mode_set(mode="EDIT")
+
+
+def build_rig(name, built, joints, collection):
+    to3 = built["to3"]
+    P = {k: to3(v) for k, v in joints.items() if isinstance(v, tuple)}
+    ground_z = 0.0
+    arm = bpy.data.armatures.new(name + "_rig")
+    rig = bpy.data.objects.new(name + "_rig", arm)
+    collection.objects.link(rig)
+    rig.show_in_front = True
+    arm.display_type = "STICK"
+    _edit(rig)
+    eb = arm.edit_bones
+    root = eb.new("root"); root.head = (0, 0, ground_z); root.tail = (0, 0, ground_z + 0.25); root.use_deform = False
+    made = {"root": root}
+    for bn, a, b, par, deform in BONES:
+        if a not in P or b not in P:
+            continue
+        e = eb.new(bn)
+        e.head, e.tail = P[a], P[b]
+        if (e.tail - e.head).length < 1e-3:
+            e.tail = e.head + Vector((0, 0, 0.02))
+        e.parent = made.get(par)
+        e.use_connect = False
+        e.use_deform = deform
+        e.align_roll(Vector((0, -1, 0)))        # local Z toward the camera: local X is the in-picture sideways axis
+        made[bn] = e
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for k in ("style_arms", "style_legs"):
+        rig[k] = 0.66
+        rig.id_properties_ui(k).update(min=0.0, max=1.0, soft_min=0.0, soft_max=1.0, description="Limb style: 0 normal, 0.33 soft, 0.66 rubber hose, 1 elastic")
+    for pb in rig.pose.bones:
+        pb.rotation_mode = "XYZ"
+
+    # the hose rig: bendy bones following the main rig
+    harm = bpy.data.armatures.new(name + "_hose")
+    hose = bpy.data.objects.new(name + "_hose", harm)
+    collection.objects.link(hose)
+    hose.parent = rig
+    hose.hide_viewport = False
+    harm.display_type = "BBONE"
+    _edit(hose)
+    hb = harm.edit_bones
+    for limb, (up, lo, end, hn, _) in LIMBS.items():
+        if up not in arm.bones or lo not in arm.bones:
+            continue
+        a, m, b = arm.bones[up].head_local, arm.bones[up].tail_local, arm.bones[lo].tail_local
+        h = hb.new(hn); h.head, h.tail = a, b; h.bbone_segments = 16; h.use_deform = True
+        h.align_roll(Vector((0, -1, 0)))
+        r = hb.new("elbow_ref." + limb); r.head = m; r.tail = m + (b - a).normalized() * 0.03; r.parent = h; r.use_deform = False
+        r.align_roll(Vector((0, -1, 0)))
+        # the hand / foot moves with the main rig's
+        if end in arm.bones:
+            eb2 = hb.new(end); eb2.head, eb2.tail = arm.bones[end].head_local, arm.bones[end].tail_local; eb2.use_deform = True
+            eb2.align_roll(Vector((0, -1, 0)))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for limb, (up, lo, end, hn, prop) in LIMBS.items():
+        if hn not in hose.pose.bones:
+            continue
+        hp = hose.pose.bones[hn]
+        c = hp.constraints.new("COPY_LOCATION"); c.target = rig; c.subtarget = up
+        c = hp.constraints.new("STRETCH_TO"); c.target = rig; c.subtarget = lo; c.head_tail = 1.0; c.volume = "VOLUME_XZX"; c.bulge = 1.0
+        rp = hose.pose.bones["elbow_ref." + limb]
+        c = rp.constraints.new("COPY_LOCATION"); c.target = rig; c.subtarget = lo; c.head_tail = 0.0
+        if end in hose.pose.bones:
+            c = hose.pose.bones[end].constraints.new("COPY_TRANSFORMS"); c.target = rig; c.subtarget = end
+        # curve: how far the elbow sits off the shoulder-wrist line (in the hose bone's sideways axis), times a
+        # factor that grows with the style (rubber: the arc passes the elbow; elastic: bows further)
+        for chan in ("bbone_curveinx", "bbone_curveoutx"):
+            fc = hp.driver_add(chan)
+            d = fc.driver
+            d.type = "SCRIPTED"
+            v = d.variables.new(); v.name = "e"; v.type = "TRANSFORMS"
+            v.targets[0].id = hose; v.targets[0].bone_target = "elbow_ref." + limb
+            v.targets[0].transform_type = "LOC_X"; v.targets[0].transform_space = "LOCAL_SPACE"
+            v2 = d.variables.new(); v2.name = "s"; v2.type = "SINGLE_PROP"
+            v2.targets[0].id = rig; v2.targets[0].data_path = '["%s"]' % prop
+            d.expression = "e * 1.33 * (1 + max(0, s - 0.66) * 1.0)"
+    return rig, hose
+
+
+# ---------------------------------------------------------------- binding the drawing to the bones
+def _seg_t(p, a, b):
+    ab = b - a
+    L2 = ab.length_squared or 1e-9
+    t = max(0.0, min(1.0, (p - a).dot(ab) / L2))
+    return t, (a + ab * t - p).length
+
+
+def bind(built, rig, hose):
+    arm = rig.data
+    B = lambda n: (arm.bones[n].head_local, arm.bones[n].tail_local) if n in arm.bones else None
+    for part, ob in built["objects"]:
+        kind, s = classify(part)
+        me = ob.data
+        mod = ob.modifiers.new("Rig", "ARMATURE"); mod.object = rig; mod.use_vertex_groups = True
+        if kind in ("torso", "head", "acc"):
+            g = ob.vertex_groups.new(name={"torso": "hips", "head": "head", "acc": "hat" if "hat" in arm.bones else "head"}[kind])
+            g.add(range(len(me.vertices)), 1.0, "REPLACE")
+            continue
+        limb = ("arm." if kind == "arm" else "leg.") + s
+        up, lo, end, hn, prop = LIMBS[limb]
+        if not (B(up) and B(lo)):
+            continue
+        gu, gl = ob.vertex_groups.new(name=up), ob.vertex_groups.new(name=lo)
+        ge = ob.vertex_groups.new(name=end) if B(end) else None
+        gh = ob.vertex_groups.new(name=hn)
+        ghe = ob.vertex_groups.new(name=end + "@hose") if B(end) else None
+        gmix = ob.vertex_groups.new(name="stylemix")
+        (ua, ub), (la, lb) = B(up), B(lo)
+        ends = B(end)
+        L = (ub - ua).length + (lb - la).length
+        for v in me.vertices:
+            p = v.co
+            tu, du = _seg_t(p, ua, ub)
+            tl, dl = _seg_t(p, la, lb)
+            on_end = False
+            if ends and kind == "leg":
+                te, de = _seg_t(p, ends[0], ends[1])
+                on_end = p.z < ends[0].z + 0.02 and de < min(du, dl) + 0.01
+            elif ends and kind == "arm":
+                on_end = tl >= 0.999 and (p - lb).length > 0.02
+            gmix.add([v.index], 0.0, "REPLACE")
+            if on_end:
+                ge.add([v.index], 1.0, "REPLACE")
+                ghe.add([v.index], 1.0, "REPLACE")
+                continue
+            # hinge: upper / lower, blended over 8 % of the limb around the elbow
+            w = (du - dl) / max(1e-6, 0.08 * L) * 0.5 + 0.5
+            w = max(0.0, min(1.0, w))
+            if w < 1:
+                gu.add([v.index], 1 - w, "REPLACE")
+            if w > 0:
+                gl.add([v.index], w, "REPLACE")
+            gh.add([v.index], 1.0, "REPLACE")
+        # the hose rig's hand / foot bone is named like the main one: rename that group for modifier 2 only
+        # (modifier 1 uses `end`; modifier 2 reads the same name from the hose armature) -> both work as `end`
+        if ghe:
+            ob.vertex_groups.remove(ghe)
+        # 1. style -> the mix weight (constant over the limb, driven by the rig property)
+        wm = ob.modifiers.new("Style", "VERTEX_WEIGHT_MIX")
+        wm.vertex_group_a = "stylemix"; wm.default_weight_b = 1.0; wm.mix_mode = "SET"; wm.mix_set = "ALL"
+        fc = wm.driver_add("mask_constant")
+        d = fc.driver; d.type = "SCRIPTED"
+        v = d.variables.new(); v.name = "s"; v.type = "SINGLE_PROP"; v.targets[0].id = rig; v.targets[0].data_path = '["%s"]' % prop
+        d.expression = "min(1, max(0, s / 0.66))"
+        # order: weight mix first, then hinge, then hose (mixed by the style weight)
+        bpy.context.view_layer.objects.active = ob
+        while ob.modifiers[0].name != "Style":
+            bpy.ops.object.modifier_move_up(modifier="Style")
+        m2 = ob.modifiers.new("Hose", "ARMATURE"); m2.object = hose; m2.use_vertex_groups = True
+        m2.use_multi_modifier = True; m2.vertex_group = "stylemix"
+
+
+def make_character(svg_path, name="Character", height=1.3):
+    from . import svgimport
+    built = svgimport.build_character(svg_path, name, height)
+    J = find_joints(built["elements"])
+    rig, hose = build_rig(name, built, J, built["collection"])
+    bind(built, rig, hose)
+    for _, ob in built["objects"]:
+        ob.parent = rig
+        ob.matrix_parent_inverse = rig.matrix_world.inverted()
+    rig["tooner_character"] = name
+    rig["tooner_height"] = height
+    return rig

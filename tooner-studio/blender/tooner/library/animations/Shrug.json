@@ -1,0 +1,31 @@
+{
+ "name": "Shrug",
+ "kind": "animation",
+ "behavior": {
+  "style": "snappy",
+  "amount": 0.4,
+  "hold": 0.2,
+  "overlap": 2
+ },
+ "keys": [
+  {
+   "pose": "Stand",
+   "at": 0
+  },
+  {
+   "pose": "Shrug",
+   "at": 8
+  },
+  {
+   "pose": "Shrug",
+   "at": 20
+  },
+  {
+   "pose": "Stand",
+   "at": 30,
+   "behavior": {
+    "style": "smooth"
+   }
+  }
+ ]
+}

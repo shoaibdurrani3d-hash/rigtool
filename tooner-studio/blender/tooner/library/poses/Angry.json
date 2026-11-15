@@ -1,0 +1,58 @@
+{
+ "name": "Angry",
+ "tags": "emotion angry",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.01
+ ],
+ "bones": {
+  "upper_arm.R": {
+   "angle": -24
+  },
+  "forearm.R": {
+   "angle": -8
+  },
+  "hand.R": {
+   "angle": -5
+  },
+  "thigh.R": {
+   "angle": -8
+  },
+  "shin.R": {
+   "angle": -8
+  },
+  "foot.R": {
+   "angle": -85
+  },
+  "upper_arm.L": {
+   "angle": 24
+  },
+  "forearm.L": {
+   "angle": 8
+  },
+  "hand.L": {
+   "angle": 5
+  },
+  "thigh.L": {
+   "angle": 8
+  },
+  "shin.L": {
+   "angle": 8
+  },
+  "foot.L": {
+   "angle": 85
+  },
+  "hips": {
+   "angle": 178
+  },
+  "head": {
+   "angle": 178
+  },
+  "hat": {
+   "angle": 180
+  }
+ }
+}

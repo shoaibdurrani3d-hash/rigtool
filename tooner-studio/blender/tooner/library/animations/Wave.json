@@ -1,0 +1,43 @@
+{
+ "name": "Wave",
+ "kind": "animation",
+ "behavior": {
+  "style": "elastic",
+  "amount": 0.5,
+  "overlap": 1.5
+ },
+ "loop": 1,
+ "keys": [
+  {
+   "pose": "Stand",
+   "at": 0
+  },
+  {
+   "pose": "Wave A",
+   "at": 8
+  },
+  {
+   "pose": "Wave B",
+   "at": 14
+  },
+  {
+   "pose": "Wave A",
+   "at": 20
+  },
+  {
+   "pose": "Wave B",
+   "at": 26
+  },
+  {
+   "pose": "Wave A",
+   "at": 32
+  },
+  {
+   "pose": "Stand",
+   "at": 44,
+   "behavior": {
+    "style": "smooth"
+   }
+  }
+ ]
+}

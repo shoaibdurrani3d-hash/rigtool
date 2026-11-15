@@ -1,0 +1,58 @@
+{
+ "name": "Flail B",
+ "tags": "action panic",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0
+ ],
+ "bones": {
+  "upper_arm.R": {
+   "angle": -150
+  },
+  "forearm.R": {
+   "angle": -100
+  },
+  "hand.R": {
+   "angle": -15
+  },
+  "thigh.R": {
+   "angle": -5
+  },
+  "shin.R": {
+   "angle": -20
+  },
+  "foot.R": {
+   "angle": -85
+  },
+  "upper_arm.L": {
+   "angle": 75
+  },
+  "forearm.L": {
+   "angle": 130
+  },
+  "hand.L": {
+   "angle": 140
+  },
+  "thigh.L": {
+   "angle": 30
+  },
+  "shin.L": {
+   "angle": -5
+  },
+  "foot.L": {
+   "angle": 85
+  },
+  "hips": {
+   "angle": 180
+  },
+  "head": {
+   "angle": 174
+  },
+  "hat": {
+   "angle": 180
+  }
+ }
+}

@@ -1,0 +1,58 @@
+{
+ "name": "Hands on hips",
+ "tags": "idle confident",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0
+ ],
+ "bones": {
+  "upper_arm.R": {
+   "angle": -62
+  },
+  "forearm.R": {
+   "angle": 35
+  },
+  "hand.R": {
+   "angle": 60
+  },
+  "thigh.R": {
+   "angle": -4
+  },
+  "shin.R": {
+   "angle": -4
+  },
+  "foot.R": {
+   "angle": -85
+  },
+  "upper_arm.L": {
+   "angle": 62
+  },
+  "forearm.L": {
+   "angle": -35
+  },
+  "hand.L": {
+   "angle": -60
+  },
+  "thigh.L": {
+   "angle": 4
+  },
+  "shin.L": {
+   "angle": 4
+  },
+  "foot.L": {
+   "angle": 85
+  },
+  "hips": {
+   "angle": 180
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "name": "Panic flail",
+ "kind": "animation",
+ "behavior": {
+  "style": "elastic",
+  "amount": 0.6,
+  "overlap": 1
+ },
+ "loop": 3,
+ "keys": [
+  {
+   "pose": "Flail A",
+   "at": 0
+  },
+  {
+   "pose": "Flail B",
+   "at": 5
+  }
+ ],
+ "gap": 5
+}

@@ -1,0 +1,44 @@
+{
+ "name": "Angry stomp",
+ "kind": "animation",
+ "behavior": {
+  "style": "snappy",
+  "amount": 0.8,
+  "overlap": 1,
+  "parts": {
+   "hat": {
+    "style": "elastic",
+    "amount": 1.0
+   }
+  }
+ },
+ "keys": [
+  {
+   "pose": "Stand",
+   "at": 0
+  },
+  {
+   "pose": "Angry",
+   "at": 5,
+   "behavior": {
+    "anticipate": 0.4
+   }
+  },
+  {
+   "pose": "Crouch",
+   "at": 10,
+   "groups": [
+    "body",
+    "legs",
+    "feet"
+   ],
+   "behavior": {
+    "style": "bounce"
+   }
+  },
+  {
+   "pose": "Angry",
+   "at": 16
+  }
+ ]
+}

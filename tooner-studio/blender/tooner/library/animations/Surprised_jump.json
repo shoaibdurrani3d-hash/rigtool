@@ -1,0 +1,56 @@
+{
+ "name": "Surprised jump",
+ "kind": "animation",
+ "behavior": {
+  "style": "snappy",
+  "amount": 0.6,
+  "overlap": 1.5,
+  "parts": {
+   "hat": {
+    "style": "elastic",
+    "amount": 0.9
+   }
+  }
+ },
+ "keys": [
+  {
+   "pose": "Stand",
+   "at": 0
+  },
+  {
+   "pose": "Crouch",
+   "at": 6,
+   "behavior": {
+    "style": "smooth"
+   }
+  },
+  {
+   "pose": "Jump",
+   "at": 12
+  },
+  {
+   "pose": "Arms up",
+   "at": 16,
+   "groups": [
+    "arms",
+    "hands",
+    "head"
+   ]
+  },
+  {
+   "pose": "Crouch",
+   "at": 24,
+   "behavior": {
+    "style": "bounce"
+   }
+  },
+  {
+   "pose": "Arms up",
+   "at": 34,
+   "behavior": {
+    "style": "elastic",
+    "amount": 0.7
+   }
+  }
+ ]
+}

@@ -1,0 +1,58 @@
+{
+ "name": "Crouch",
+ "tags": "action",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.09
+ ],
+ "bones": {
+  "upper_arm.R": {
+   "angle": -55
+  },
+  "forearm.R": {
+   "angle": -25
+  },
+  "hand.R": {
+   "angle": -15
+  },
+  "thigh.R": {
+   "angle": -38
+  },
+  "shin.R": {
+   "angle": 28
+  },
+  "foot.R": {
+   "angle": -80
+  },
+  "upper_arm.L": {
+   "angle": 55
+  },
+  "forearm.L": {
+   "angle": 25
+  },
+  "hand.L": {
+   "angle": 15
+  },
+  "thigh.L": {
+   "angle": 38
+  },
+  "shin.L": {
+   "angle": -28
+  },
+  "foot.L": {
+   "angle": 80
+  },
+  "hips": {
+   "angle": 180
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  }
+ }
+}

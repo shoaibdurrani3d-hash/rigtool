@@ -1,0 +1,58 @@
+{
+ "name": "Jump",
+ "tags": "action",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0.16
+ ],
+ "bones": {
+  "upper_arm.R": {
+   "angle": -140
+  },
+  "forearm.R": {
+   "angle": -170
+  },
+  "hand.R": {
+   "angle": -172
+  },
+  "thigh.R": {
+   "angle": -22
+  },
+  "shin.R": {
+   "angle": 18
+  },
+  "foot.R": {
+   "angle": -60
+  },
+  "upper_arm.L": {
+   "angle": 140
+  },
+  "forearm.L": {
+   "angle": 170
+  },
+  "hand.L": {
+   "angle": 172
+  },
+  "thigh.L": {
+   "angle": 22
+  },
+  "shin.L": {
+   "angle": -18
+  },
+  "foot.L": {
+   "angle": 60
+  },
+  "hips": {
+   "angle": 180
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  }
+ }
+}
