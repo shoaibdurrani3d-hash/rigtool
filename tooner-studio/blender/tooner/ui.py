@@ -26,19 +26,60 @@ def _active_rig(context):
 _ENUM_CACHE = {}
 
 
+def _flt(kind, s):
+    pre = "pose" if kind == "poses" else "anim"
+    return getattr(s, pre + "_cat", "All"), getattr(s, pre + "_filter", "")
+
+
+_PREV = {}
+
+
+def icon_of(kind, name):
+    """the library picture (stick figure) of a pose / animation as a Blender icon id (0 if none)"""
+    import bpy.utils.previews
+    from . import thumbs as T
+    pc = _PREV.get("p")
+    if pc is None:
+        pc = _PREV["p"] = bpy.utils.previews.new()
+    key = kind + "|" + name
+    if key not in pc:
+        path = T.thumb_path(kind, name)
+        if not path:
+            return 0
+        pc.load(key, path, "IMAGE")
+    return pc[key].icon_id
+
+
 def _items(kind):
     def f(self, context):
         lib = P.list_items(kind)
-        items = [(n, n, str(lib[n].get("tags", ""))) for n in sorted(lib)] or [("none", "(empty)", "")]
+        cat, q = _flt(kind, self)
+        names = P.find(kind, cat, q)
+        items = [(n, n, "%s · %s" % (P.category_of(lib[n]), lib[n].get("tags", "")), icon_of(kind, n), i) for i, n in enumerate(names)] or [("none", "(nothing matches)", "", 0, 0)]
         _ENUM_CACHE[kind] = items           # Blender needs these strings kept alive
+        return items
+    return f
+
+
+def _cats(kind):
+    def f(self, context):
+        lib = P.list_items(kind)
+        counts = {}
+        for it in lib.values():
+            c = P.category_of(it); counts[c] = counts.get(c, 0) + 1
+        items = [("All", "All (%d)" % len(lib), "")] + [(c, "%s (%d)" % (c, counts[c]), "") for c in P.categories(kind)]
+        _ENUM_CACHE["cat_" + kind] = items
         return items
     return f
 
 
 class ToonerSettings(bpy.types.PropertyGroup):
     height: FloatProperty(name="Height", default=1.3, min=0.1, max=10, unit="LENGTH", description="Character height, head to toe")
+    pose_cat: EnumProperty(name="Category", items=_cats("poses"), update=lambda s, c: setattr(s, "grid_page_p", 0))
+    pose_filter: StringProperty(name="Search", default="", options={"TEXTEDIT_UPDATE"}, update=lambda s, c: setattr(s, "grid_page_p", 0))
+    grid_page_p: bpy.props.IntProperty(default=0, min=0)
+    grid_page_a: bpy.props.IntProperty(default=0, min=0)
     pose: EnumProperty(name="Pose", items=_items("poses"))
-    pose_filter: StringProperty(name="Search", default="")
     amount: FloatProperty(name="Blend", default=1.0, min=0, max=1, subtype="FACTOR", description="How far toward the pose (from the current one)")
     exaggerate: FloatProperty(name="Exaggerate", default=1.0, min=0.2, max=2.5, description="Push the pose further (>1) or tone it down (<1)")
     mirror: BoolProperty(name="Mirror", default=False)
@@ -55,6 +96,8 @@ class ToonerSettings(bpy.types.PropertyGroup):
     p_hat: EnumProperty(name="Hat", items=PARTS, default="elastic"); p_head: EnumProperty(name="Head", items=PARTS, default="same")
     p_arms: EnumProperty(name="Arms", items=PARTS, default="same"); p_hands: EnumProperty(name="Hands", items=PARTS, default="same")
     p_legs: EnumProperty(name="Legs", items=PARTS, default="same"); p_body: EnumProperty(name="Body", items=PARTS, default="same")
+    anim_cat: EnumProperty(name="Category", items=_cats("animations"), update=lambda s, c: setattr(s, "grid_page_a", 0))
+    anim_filter: StringProperty(name="Search", default="", options={"TEXTEDIT_UPDATE"}, update=lambda s, c: setattr(s, "grid_page_a", 0))
     anim: EnumProperty(name="Animation", items=_items("animations"))
     speed: FloatProperty(name="Speed", default=1.0, min=0.1, max=5)
     rec_name: StringProperty(name="Preset name", default="My animation")
@@ -115,7 +158,13 @@ class TOONER_OT_save_pose(bpy.types.Operator):
         rig = _active_rig(context); s = context.scene.tooner
         if not rig:
             return {"CANCELLED"}
-        path = P.save_item("poses", P.capture(rig, s.new_name, s.new_tags, s.groups()))
+        pose = P.capture(rig, s.new_name, s.new_tags, s.groups())
+        path = P.save_item("poses", pose)
+        try:
+            from . import thumbs
+            thumbs.make("poses", pose["name"], pose)
+        except Exception as e:          # the pose is saved either way
+            print("Tooner: no picture for", pose["name"], e)
         self.report({"INFO"}, "Saved " + path)
         return {"FINISHED"}
 
@@ -163,7 +212,13 @@ class TOONER_OT_save_anim(bpy.types.Operator):
             sc.frame_set(f)
             keys.append({"pose": P.capture(rig, "%s %d" % (s.rec_name, f)), "at": f - frames[0]})
         sc.frame_set(cur)
-        path = P.save_item("animations", {"name": s.rec_name, "kind": "animation", "behavior": s.behavior(), "keys": keys})
+        data = {"name": s.rec_name, "kind": "animation", "behavior": s.behavior(), "keys": keys}
+        path = P.save_item("animations", data)
+        try:
+            from . import thumbs
+            thumbs.make("animations", data["name"], data, P.list_items("poses"))
+        except Exception as e:
+            print("Tooner: no picture for", data["name"], e)
         self.report({"INFO"}, "Saved " + path)
         return {"FINISHED"}
 
@@ -184,6 +239,52 @@ class TOONER_OT_key_style(bpy.types.Operator):
         rig = _active_rig(context)
         if rig:
             rig.keyframe_insert('["style_arms"]'); rig.keyframe_insert('["style_legs"]')
+        return {"FINISHED"}
+
+
+PER_PAGE = 12
+
+
+def _picture_grid(L, kind, names, current, page, page_prop):
+    """the library as stick-figure pictures, 12 at a time; click one to use it"""
+    pages = max(1, (len(names) + PER_PAGE - 1) // PER_PAGE)
+    page = min(page, pages - 1)
+    g = L.grid_flow(columns=3, even_columns=True, align=False)
+    for n in names[page * PER_PAGE:(page + 1) * PER_PAGE]:
+        col = g.column(align=True)
+        ic = icon_of(kind, n)
+        if ic:
+            col.template_icon(icon_value=ic, scale=3.6)
+        op = col.operator(TOONER_OT_pick.bl_idname, text=n[:18], depress=(n == current)); op.kind = kind; op.name = n
+    r = L.row(align=True)
+    a = r.operator(TOONER_OT_page.bl_idname, text="", icon="TRIA_LEFT"); a.prop = page_prop; a.step = -1
+    r.label(text="%d / %d  (%d)" % (page + 1, pages, len(names)))
+    b = r.operator(TOONER_OT_page.bl_idname, text="", icon="TRIA_RIGHT"); b.prop = page_prop; b.step = 1
+
+
+class TOONER_OT_page(bpy.types.Operator):
+    bl_idname = "tooner.page"; bl_label = "Page"; bl_description = "Previous / next page of pictures"
+    prop: StringProperty(); step: bpy.props.IntProperty(default=1)
+
+    def execute(self, context):
+        s = context.scene.tooner
+        setattr(s, self.prop, max(0, getattr(s, self.prop) + self.step))
+        return {"FINISHED"}
+
+
+class TOONER_OT_pick(bpy.types.Operator):
+    bl_idname = "tooner.pick"; bl_label = "Pick"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Choose this one (a pose is also applied to the selected character right away)"
+    kind: StringProperty(); name: StringProperty()
+
+    def execute(self, context):
+        s = context.scene.tooner
+        if self.kind == "poses":
+            s.pose = self.name
+            if _active_rig(context):
+                bpy.ops.tooner.apply_pose(key=False)
+        else:
+            s.anim = self.name
         return {"FINISHED"}
 
 
@@ -214,7 +315,12 @@ class TOONER_PT_poses(_Panel, bpy.types.Panel):
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner
-        L.prop(s, "pose", text="")
+        r = L.row(align=True); r.prop(s, "pose_cat", text=""); r.prop(s, "pose_filter", text="", icon="VIEWZOOM")
+        found = P.find("poses", s.pose_cat, s.pose_filter)
+        L.template_icon_view(s, "pose", show_labels=True, scale=5.0, scale_popup=4.0)
+        L.label(text=s.pose if s.pose != "none" else "")
+        if found:
+            _picture_grid(L, "poses", found, s.pose, s.grid_page_p, "grid_page_p")
         col = L.column(align=True)
         col.prop(s, "amount", slider=True); col.prop(s, "exaggerate", slider=True)
         L.prop(s, "mirror")
@@ -249,19 +355,32 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner
-        L.prop(s, "anim", text=""); L.prop(s, "speed")
+        r = L.row(align=True); r.prop(s, "anim_cat", text=""); r.prop(s, "anim_filter", text="", icon="VIEWZOOM")
+        found = P.find("animations", s.anim_cat, s.anim_filter)
+        L.template_icon_view(s, "anim", show_labels=True, scale=5.0, scale_popup=4.0)
+        L.label(text=s.anim if s.anim != "none" else "")
+        if found:
+            _picture_grid(L, "animations", found, s.anim, s.grid_page_a, "grid_page_a")
+        L.prop(s, "speed")
         L.operator(TOONER_OT_apply_anim.bl_idname, icon="ACTION")
         box = L.box(); box.label(text="Save my keys as a preset")
         box.prop(s, "rec_name"); box.operator(TOONER_OT_save_anim.bl_idname, icon="FILE_TICK")
         L.operator(TOONER_OT_open_library.bl_idname, icon="FILE_FOLDER")
 
 
-CLASSES = (ToonerSettings, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
+CLASSES = (ToonerSettings, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
            TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims)
 
 
 def menu_import(self, context):
     self.layout.operator(TOONER_OT_import_svg.bl_idname, text="Tooner character (.svg)")
+
+
+def _free_previews():
+    import bpy.utils.previews
+    for pc in _PREV.values():
+        bpy.utils.previews.remove(pc)
+    _PREV.clear()
 
 
 def register():
@@ -272,6 +391,7 @@ def register():
 
 
 def unregister():
+    _free_previews()
     bpy.types.TOPBAR_MT_file_import.remove(menu_import)
     del bpy.types.Scene.tooner
     for c in reversed(CLASSES):

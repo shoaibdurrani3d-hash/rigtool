@@ -41,7 +41,15 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
 - **Save keys as animation preset**: your keyed poses within the scene or preview range become a preset in your library.
 
 ## Library
-Plain JSON files, so you can copy, share and edit them:
+- **The whole Tooner library is here**: 665 poses (standing, sitting, kneeling, lying, action, martial arts, yoga,
+  sports, emotions, office, anime and all the combo sets) and 164 animations (locomotion, walk and run styles,
+  idles, gestures, fights, sports loops, everyday tasks…). They were converted with Tooner's own pose solver, so they
+  match the app. Hip moves are in leg lengths, so short-legged characters still sit and lie on the ground.
+- **Stick-figure pictures**: every pose and animation has one (blue = left limbs, orange = right; animations are an
+  onion skin of their keys). The Poses and Animations panels show them as a picture grid (12 per page) and a big
+  picker, with **category** and **search** filters. Click a picture to use it; a pose is applied straight away.
+  Poses and animations you save get their own picture.
+- Plain JSON files, so you can copy, share and edit them:
 - Built-in: `tooner/library/poses` and `tooner/library/animations`.
 - Yours: Blender's user scripts folder › `tooner_library` (Animations › **Open my library folder**).
 

@@ -42,20 +42,66 @@ def library_dirs(kind):
     return out
 
 
+_LIB_CACHE = {}
+
+
+def _read_dir(d):
+    """every pose / animation in one library folder: single-item files and bundles ({"kind": "bundle", "items": [...]})"""
+    stamp = tuple((f, os.path.getmtime(os.path.join(d, f))) for f in sorted(os.listdir(d)) if f.endswith(".json"))
+    hit = _LIB_CACHE.get(d)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    items = {}
+    for f, _ in stamp:
+        path = os.path.join(d, f)
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for it in (data.get("items", []) if data.get("kind") == "bundle" else [data]):
+            it["_file"] = path
+            items[it.get("name") or f[:-5]] = it
+    _LIB_CACHE[d] = (stamp, items)
+    return items
+
+
 def list_items(kind):
+    """all poses / animations by name: built-in (incl. the Tooner library bundle), then yours (yours win on a name clash)"""
     items = {}
     for d in library_dirs(kind):
-        if not os.path.isdir(d):
-            continue
-        for f in sorted(os.listdir(d)):
-            if f.endswith(".json"):
-                try:
-                    data = json.load(open(os.path.join(d, f), encoding="utf-8"))
-                    data["_file"] = os.path.join(d, f)
-                    items[data.get("name") or f[:-5]] = data
-                except (OSError, ValueError):
-                    pass
+        if os.path.isdir(d):
+            items.update(_read_dir(d))
     return items
+
+
+def categories(kind):
+    """category names in library order ("Mine" for your own, "Tooner for Blender" for the add-on's own)"""
+    out = []
+    for it in list_items(kind).values():
+        c = category_of(it)
+        if c not in out:
+            out.append(c)
+    return out
+
+
+def category_of(it):
+    if it.get("cat"):
+        return it["cat"]
+    f = it.get("_file", "")
+    return "Mine" if f.startswith(user_library()) else "Tooner for Blender"
+
+
+def find(kind, category="All", query=""):
+    """names in a category, matching every word of the search (name, tags, category)"""
+    words = query.lower().split()
+    out = []
+    for n, it in list_items(kind).items():
+        if category not in ("All", "") and category_of(it) != category:
+            continue
+        hay = " ".join([n, str(it.get("tags", "")), category_of(it)]).lower()
+        if all(w in hay for w in words):
+            out.append(n)
+    return out
 
 
 def save_item(kind, data):
@@ -70,6 +116,14 @@ def save_item(kind, data):
 # ---------------------------------------------------------------- reading / writing poses
 def _height(rig):
     return float(rig.get("tooner_height", 1.3))
+
+
+def _leg(rig):
+    """the character's own hip height at rest (thigh + shin + foot drop), for moves stored in leg lengths"""
+    b = rig.data.bones
+    if "thigh.L" in b and "shin.L" in b:
+        return (b["thigh.L"].head_local.z - min(b["shin.L"].tail_local.z, b["foot.L"].tail_local.z if "foot.L" in b else 1e9))
+    return _height(rig) * 0.45
 
 
 def _dir_of(spec):
@@ -147,7 +201,7 @@ def apply(rig, pose, amount=1.0, groups=None, exaggerate=1.0, mirror=False):
             continue
         if name == "root":
             if "move" in pose:
-                h = _height(rig)
+                h = _leg(rig) if pose.get("move_unit") == "leg" else _height(rig)
                 tgt = rig.data.bones["root"].matrix_local.to_3x3().inverted() @ (Vector(pose["move"]) * h)   # character space -> bone-local
                 pb.location = pb.location.lerp(tgt, amount)
             continue

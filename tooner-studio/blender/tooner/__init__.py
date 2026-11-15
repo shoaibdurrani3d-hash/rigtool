@@ -15,12 +15,12 @@ bl_info = {
 
 if "bpy" in locals():
     import importlib
-    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, ui_face
-    for m in (compat, svgimport, rig, poses, inbetween, facekit, gpwave, packs, ui, ui_face):
+    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, ui_face
+    for m in (compat, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, ui, ui_face):
         importlib.reload(m)
 else:
     import bpy
-    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, ui_face
+    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, ui_face
 
 
 def register():
