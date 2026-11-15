@@ -3,7 +3,7 @@
  "kind": "animation",
  "behavior": {
   "style": "snappy",
-  "amount": 0.8,
+  "amount": 0.45,
   "overlap": 1,
   "parts": {
    "hat": {
@@ -33,7 +33,8 @@
     "feet"
    ],
    "behavior": {
-    "style": "bounce"
+    "style": "snappy",
+    "amount": 0.3
    }
   },
   {
