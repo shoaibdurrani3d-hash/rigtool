@@ -1,0 +1,59 @@
+{
+ "name": "Blown back",
+ "tags": "fall hit",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0.05
+ ],
+ "bones": {
+  "hips": {
+   "angle": -144.3
+  },
+  "head": {
+   "angle": -144.3
+  },
+  "hat": {
+   "angle": -144.3
+  },
+  "upper_arm.R": {
+   "angle": -54.2
+  },
+  "forearm.R": {
+   "angle": -24.2
+  },
+  "hand.R": {
+   "angle": -24.2
+  },
+  "upper_arm.L": {
+   "angle": 113.5
+  },
+  "forearm.L": {
+   "angle": 115.0
+  },
+  "hand.L": {
+   "angle": 115.0
+  },
+  "thigh.R": {
+   "angle": 34.5
+  },
+  "shin.R": {
+   "angle": 53.6
+  },
+  "foot.R": {
+   "angle": -36.4
+  },
+  "thigh.L": {
+   "angle": -56.3
+  },
+  "shin.L": {
+   "angle": 54.5
+  },
+  "foot.L": {
+   "angle": -35.5
+  }
+ },
+ "source": "pose sheet"
+}

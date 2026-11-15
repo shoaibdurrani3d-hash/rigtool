@@ -1,0 +1,59 @@
+{
+ "name": "Run D (reach)",
+ "tags": "run",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.075
+ ],
+ "bones": {
+  "hips": {
+   "angle": 180.0
+  },
+  "head": {
+   "angle": 180.0
+  },
+  "hat": {
+   "angle": 180.0
+  },
+  "upper_arm.R": {
+   "angle": -84.8
+  },
+  "forearm.R": {
+   "angle": -87.1
+  },
+  "hand.R": {
+   "angle": -87.1
+  },
+  "upper_arm.L": {
+   "angle": 42.6
+  },
+  "forearm.L": {
+   "angle": 140.7
+  },
+  "hand.L": {
+   "angle": 140.7
+  },
+  "thigh.R": {
+   "angle": -44.0
+  },
+  "shin.R": {
+   "angle": -119.7
+  },
+  "foot.R": {
+   "angle": -29.7
+  },
+  "thigh.L": {
+   "angle": 35.0
+  },
+  "shin.L": {
+   "angle": 32.0
+  },
+  "foot.L": {
+   "angle": 122.0
+  }
+ },
+ "source": "pose sheet"
+}

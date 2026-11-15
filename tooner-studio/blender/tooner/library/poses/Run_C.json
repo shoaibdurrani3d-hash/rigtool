@@ -1,0 +1,59 @@
+{
+ "name": "Run C (pass)",
+ "tags": "run",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.08
+ ],
+ "bones": {
+  "hips": {
+   "angle": 160.0
+  },
+  "head": {
+   "angle": 160.0
+  },
+  "hat": {
+   "angle": 160.0
+  },
+  "upper_arm.R": {
+   "angle": -79.3
+  },
+  "forearm.R": {
+   "angle": -38.0
+  },
+  "hand.R": {
+   "angle": -38.0
+  },
+  "upper_arm.L": {
+   "angle": 31.0
+  },
+  "forearm.L": {
+   "angle": 129.8
+  },
+  "hand.L": {
+   "angle": 129.8
+  },
+  "thigh.R": {
+   "angle": -32.0
+  },
+  "shin.R": {
+   "angle": -36.9
+  },
+  "foot.R": {
+   "angle": 53.1
+  },
+  "thigh.L": {
+   "angle": 74.1
+  },
+  "shin.L": {
+   "angle": -62.8
+  },
+  "foot.L": {
+   "angle": 27.2
+  }
+ },
+ "source": "pose sheet"
+}

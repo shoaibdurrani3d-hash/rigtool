@@ -1,0 +1,59 @@
+{
+ "name": "Run A (stride)",
+ "tags": "run",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.189
+ ],
+ "bones": {
+  "hips": {
+   "angle": 150.5
+  },
+  "head": {
+   "angle": 150.5
+  },
+  "hat": {
+   "angle": 150.5
+  },
+  "upper_arm.R": {
+   "angle": -102.5
+  },
+  "forearm.R": {
+   "angle": -45.0
+  },
+  "hand.R": {
+   "angle": -45.0
+  },
+  "upper_arm.L": {
+   "angle": 26.6
+  },
+  "forearm.L": {
+   "angle": 90.0
+  },
+  "hand.L": {
+   "angle": 90.0
+  },
+  "thigh.R": {
+   "angle": -38.0
+  },
+  "shin.R": {
+   "angle": -93.1
+  },
+  "foot.R": {
+   "angle": -3.1
+  },
+  "thigh.L": {
+   "angle": 80.1
+  },
+  "shin.L": {
+   "angle": 7.1
+  },
+  "foot.L": {
+   "angle": 97.1
+  }
+ },
+ "source": "pose sheet"
+}

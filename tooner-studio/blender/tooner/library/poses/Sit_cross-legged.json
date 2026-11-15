@@ -1,0 +1,59 @@
+{
+ "name": "Sit cross-legged",
+ "tags": "sit",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.3
+ ],
+ "bones": {
+  "hips": {
+   "angle": 180
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  },
+  "upper_arm.R": {
+   "angle": -20
+  },
+  "forearm.R": {
+   "angle": -55
+  },
+  "hand.R": {
+   "angle": -60
+  },
+  "upper_arm.L": {
+   "angle": 20
+  },
+  "forearm.L": {
+   "angle": 55
+  },
+  "hand.L": {
+   "angle": 60
+  },
+  "thigh.R": {
+   "angle": -80
+  },
+  "shin.R": {
+   "angle": 70
+  },
+  "foot.R": {
+   "angle": 110
+  },
+  "thigh.L": {
+   "angle": 80
+  },
+  "shin.L": {
+   "angle": -70
+  },
+  "foot.L": {
+   "angle": -110
+  }
+ },
+ "source": "pose sheet"
+}

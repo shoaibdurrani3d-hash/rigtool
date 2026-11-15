@@ -1,0 +1,59 @@
+{
+ "name": "Jump up kick",
+ "tags": "jump",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0.14
+ ],
+ "bones": {
+  "hips": {
+   "angle": -168.7
+  },
+  "head": {
+   "angle": -168.7
+  },
+  "hat": {
+   "angle": -168.7
+  },
+  "upper_arm.R": {
+   "angle": -174.3
+  },
+  "forearm.R": {
+   "angle": -138.6
+  },
+  "hand.R": {
+   "angle": -138.6
+  },
+  "upper_arm.L": {
+   "angle": 106.4
+  },
+  "forearm.L": {
+   "angle": 123.3
+  },
+  "hand.L": {
+   "angle": 123.3
+  },
+  "thigh.R": {
+   "angle": -18.0
+  },
+  "shin.R": {
+   "angle": 55.8
+  },
+  "foot.R": {
+   "angle": 145.8
+  },
+  "thigh.L": {
+   "angle": 115.7
+  },
+  "shin.L": {
+   "angle": 45.0
+  },
+  "foot.L": {
+   "angle": 135.0
+  }
+ },
+ "source": "pose sheet"
+}

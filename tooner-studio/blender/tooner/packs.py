@@ -1,0 +1,779 @@
+# Tooner: face feature packs — eye and lip sheets (SVG, PSD, PNG, JPG ...) turned into Grease Pencil shapes that
+# switch and morph on a face.
+#
+# A sheet is a grid of drawings (one eye pair with its brows per cell, or one mouth per cell). Importing it:
+#   1. reads the picture (SVG drawn here at high resolution; PSD / PNG / JPG ... read by Blender),
+#   2. finds the grid (drawn grid lines, empty gutters, or the rows x columns you give),
+#   3. traces every drawing in every cell into smooth outlines: the dark ink (with its holes: an "O" eye is a ring)
+#      and each coloured part (tears, blush, tongue ...) separately, with its colour,
+#   4. gives every drawing the SAME set of shape slots (left eye, right eye, brows, holes, extras ... each outline
+#      re-sampled to the same number of points), so any drawing can morph into any other one, point for point:
+#      parts a drawing does not have shrink to a point inside a neighbouring part and grow out of it.
+# The pack is saved in your library (face_packs/<name>/pack.json + thumbnails) and goes on any face:
+#   apply_pack(face, "Doodle", "eyes") -> the face's eyes (and brows) become the pack's shapes,
+#   switch(face, "eyes", 12, frame, frames=3, behavior) -> animated change from what is showing to shape 12,
+#   face["eyes_a"], face["eyes_b"], face["eyes_t"] -> morph between any two shapes by hand (keyable),
+#   eyes_x / eyes_y / eyes_scale (and mouth_*) place them. The default face parts stay as they are (style: Default).
+import bpy, os, json, math
+import numpy as np
+
+M_PTS = 64                       # points per outline (every shape in a pack has the same)
+FEATURES = ("eyes", "mouth")
+POOLS = ("color", "ink", "hole", "inner", "hole2")      # draw order, bottom to top (an eye ring, its hole, the pupil, its shine)
+DEFAULT_PART_LAYERS = {
+    "eyes": ["eye_white", "iris", "pupil", "highlight", "lid_lo", "lid_up", "brow"],
+    "mouth": ["lips", "mouth_inside", "tongue", "teeth_lo", "teeth_up", "mouth_line", "folds"],
+}
+# where a pack's drawings sit on a face, in face sizes: centre and how wide one sheet cell is
+PLACE = {"eyes": ((0.0, 0.14), 1.25), "mouth": ((0.0, -0.42), 1.15)}
+MOD = "Tooner pack"
+
+
+# ================================================================ reading the picture
+def load_image(path, svg_px=2000):
+    """-> H x W x 3 float array (0..1, sRGB as drawn, top row first), transparent parts over white"""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".svg":
+        return raster_svg(path, svg_px)
+    img = bpy.data.images.load(path, check_existing=False)
+    try:
+        w, h = img.size
+        px = np.empty(w * h * 4, dtype=np.float32)
+        img.pixels.foreach_get(px)
+    finally:
+        bpy.data.images.remove(img)
+    a = px.reshape(h, w, 4)[::-1]
+    rgb = a[..., :3] * a[..., 3:4] + (1.0 - a[..., 3:4])
+    return np.clip(rgb, 0, 1).astype(np.float32)
+
+
+def _flatten(sub, n=12):
+    pts = [sub["start"]]
+    p0 = sub["start"]
+    for c1, c2, p3 in sub["segs"]:
+        for i in range(1, n + 1):
+            t = i / n; u = 1 - t
+            pts.append((u ** 3 * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t ** 3 * p3[0],
+                        u ** 3 * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t ** 3 * p3[1]))
+        p0 = p3
+    return np.array(pts, dtype=np.float64)
+
+
+def _fill_poly(cov, polys, rule="nonzero"):
+    """scan-line fill of closed polygons (pixel units) into a coverage array (1 = inside)"""
+    H, W = cov.shape
+    edges = []
+    for P in polys:
+        Q = np.vstack([P, P[:1]])
+        edges.append(np.hstack([Q[:-1], Q[1:]]))
+    if not edges:
+        return
+    E = np.vstack(edges)
+    E = E[E[:, 1] != E[:, 3]]
+    if not len(E):
+        return
+    y0, y1 = max(0, int(np.floor(E[:, [1, 3]].min()))), min(H - 1, int(np.ceil(E[:, [1, 3]].max())))
+    up = E[:, 3] > E[:, 1]
+    ya, yb = np.minimum(E[:, 1], E[:, 3]), np.maximum(E[:, 1], E[:, 3])
+    for y in range(y0, y1 + 1):
+        yc = y + 0.5
+        m = (ya <= yc) & (yb > yc)
+        if not m.any():
+            continue
+        e = E[m]
+        xs = e[:, 0] + (yc - e[:, 1]) * (e[:, 2] - e[:, 0]) / (e[:, 3] - e[:, 1])
+        wd = np.where(up[m], 1, -1)
+        o = np.argsort(xs); xs, wd = xs[o], wd[o]
+        acc = np.cumsum(wd)
+        inside = (acc != 0) if rule == "nonzero" else (np.cumsum(np.ones_like(wd)) % 2 == 1)
+        for i in range(len(xs) - 1):
+            if inside[i]:
+                a, b = int(np.ceil(xs[i] - 0.5)), int(np.floor(xs[i + 1] - 0.5))
+                if b >= a:
+                    cov[y, max(a, 0):min(b + 1, W)] = 1.0
+
+
+def _stroke_poly(cov, P, r, closed):
+    H, W = cov.shape
+    Q = np.vstack([P, P[:1]]) if closed else P
+    for (ax, ay), (bx, by) in zip(Q[:-1], Q[1:]):
+        x0, x1 = int(max(0, np.floor(min(ax, bx) - r - 1))), int(min(W - 1, np.ceil(max(ax, bx) + r + 1)))
+        y0, y1 = int(max(0, np.floor(min(ay, by) - r - 1))), int(min(H - 1, np.ceil(max(ay, by) + r + 1)))
+        if x1 < x0 or y1 < y0:
+            continue
+        yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1] + 0.5
+        dx, dy = bx - ax, by - ay
+        L2 = dx * dx + dy * dy
+        t = np.clip(((xx - ax) * dx + (yy - ay) * dy) / L2, 0, 1) if L2 > 0 else np.zeros_like(xx)
+        d2 = (xx - ax - t * dx) ** 2 + (yy - ay - t * dy) ** 2
+        cov[y0:y1 + 1, x0:x1 + 1] = np.maximum(cov[y0:y1 + 1, x0:x1 + 1], (d2 <= r * r).astype(np.float32))
+
+
+def raster_svg(path, px=2000):
+    """draw an SVG (fills and strokes, in order) to an RGB array, 2x super-sampled"""
+    from .svgimport import read_svg, _bounds, _color, _num
+    els = read_svg(path)
+    x0, y0, x1, y1 = _bounds(els)
+    pad = 0.02 * max(x1 - x0, y1 - y0)
+    x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
+    ss = 2
+    s = px * ss / (x1 - x0)
+    W, H = int(px * ss), int((y1 - y0) * s) + 1
+    img = np.ones((H, W, 3), dtype=np.float32)
+    for e in els:
+        st = e.style
+        polys = [(_flatten(sb) - (x0, y0)) * s for sb in e.subs]
+        op = float(st.get("opacity", 1) or 1)
+        fill = st.get("fill", "#000000")
+        fc = _color(fill) if fill and fill != "none" else None
+        if fc is not None:
+            cov = np.zeros((H, W), np.float32)
+            _fill_poly(cov, [p for p in polys if len(p) > 2], "evenodd" if st.get("fill-rule") == "evenodd" else "nonzero")
+            a = cov[..., None] * op * float(st.get("fill-opacity", 1) or 1)
+            img = img * (1 - a) + np.array(fc, np.float32) * a
+        stroke = st.get("stroke")
+        sc = _color(stroke) if stroke and stroke != "none" else None
+        if sc is not None:
+            r = max(_num(st.get("stroke-width", 1), 1.0) * s / 2, 0.5)
+            cov = np.zeros((H, W), np.float32)
+            for p, sb in zip(polys, e.subs):
+                _stroke_poly(cov, p, r, sb["closed"])
+            a = cov[..., None] * op * float(st.get("stroke-opacity", 1) or 1)
+            img = img * (1 - a) + np.array(sc, np.float32) * a
+    # 2x2 average -> anti-aliased
+    H2, W2 = H // 2 * 2, W // 2 * 2
+    img = img[:H2, :W2].reshape(H2 // 2, 2, W2 // 2, 2, 3).mean(axis=(1, 3))
+    return img
+
+
+# ================================================================ the grid of cells
+def _runs(mask):
+    out, start = [], None
+    for i, v in enumerate(list(mask) + [False]):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            out.append((start, i)); start = None
+    return out
+
+
+def find_cells(rgb, rows=0, cols=0):
+    """-> [(x0, y0, x1, y1)] row by row. Uses the drawn grid lines; else empty gutters; or rows x cols given."""
+    H, W = rgb.shape[:2]
+    lum = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+
+    def bounds(n, length, frac, axis_len):
+        if n:
+            return [round(i * length / n) for i in range(n + 1)]
+        lines = [(a + b) / 2 for a, b in _runs(frac > 0.5) if b - a <= max(6, length * 0.01)]
+        if len(lines) >= 1:
+            cuts = [0] + [l for l in lines if 4 < l < length - 4] + [length]
+            return sorted(set(int(round(c)) for c in cuts))
+        return None
+
+    dark = lum < 0.85
+    bx = bounds(cols, W, dark.mean(axis=0), H)
+    by = bounds(rows, H, dark.mean(axis=1), W)
+    if bx is None or by is None:
+        # no grid lines: split at empty gutters
+        ink = (lum < 0.7) | ((rgb.max(-1) - rgb.min(-1)) > 0.2)
+        def gut(profile, length, n):
+            if n:
+                return [round(i * length / n) for i in range(n + 1)]
+            empty = _runs(profile == 0)
+            gaps = [(a, b) for a, b in empty if b - a >= max(6, length * 0.012)]
+            cuts = [0] + [(a + b) // 2 for a, b in gaps if a > 0 and b < length] + [length]
+            return cuts
+        if bx is None:
+            bx = gut(ink.sum(axis=0), W, cols)
+        if by is None:
+            by = gut(ink.sum(axis=1), H, rows)
+    cells = []
+    for ya, yb in zip(by[:-1], by[1:]):
+        for xa, xb in zip(bx[:-1], bx[1:]):
+            if xb - xa > 12 and yb - ya > 12:
+                cells.append((xa, ya, xb, yb))
+    return cells
+
+
+# ================================================================ tracing
+_SEG = {1: ((3, 2),), 2: ((2, 1),), 3: ((3, 1),), 4: ((0, 1),), 6: ((0, 2),), 7: ((0, 3),), 8: ((0, 3),),
+        9: ((0, 2),), 11: ((0, 1),), 12: ((3, 1),), 13: ((2, 1),), 14: ((3, 2),)}   # edges: 0 top 1 right 2 bottom 3 left
+
+
+def contours(f, lv=0.5):
+    """marching squares: closed outlines (N x 2 arrays of x, y pixel coordinates) where the field crosses lv"""
+    f = np.pad(f.astype(np.float32), 1)
+    H, W = f.shape
+    b = f > lv
+    case = (b[:-1, :-1] * 8 + b[:-1, 1:] * 4 + b[1:, 1:] * 2 + b[1:, :-1] * 1).astype(np.int8)
+    ys, xs = np.nonzero((case > 0) & (case < 15))
+    pos, adj = {}, {}
+
+    def ep(y, x, e):
+        if e == 0:
+            k = (y * W + x) * 2; a, c = f[y, x], f[y, x + 1]; t = (lv - a) / (c - a); p = (x + t, y)
+        elif e == 2:
+            k = ((y + 1) * W + x) * 2; a, c = f[y + 1, x], f[y + 1, x + 1]; t = (lv - a) / (c - a); p = (x + t, y + 1)
+        elif e == 3:
+            k = (y * W + x) * 2 + 1; a, c = f[y, x], f[y + 1, x]; t = (lv - a) / (c - a); p = (x, y + t)
+        else:
+            k = (y * W + x + 1) * 2 + 1; a, c = f[y, x + 1], f[y + 1, x + 1]; t = (lv - a) / (c - a); p = (x + 1, y + t)
+        pos[k] = p
+        return k
+
+    for y, x in zip(ys.tolist(), xs.tolist()):
+        c = int(case[y, x])
+        if c in (5, 10):
+            centre = (f[y, x] + f[y, x + 1] + f[y + 1, x] + f[y + 1, x + 1]) / 4 > lv
+            if c == 5:
+                segs = ((3, 0), (2, 1)) if centre else ((3, 2), (0, 1))
+            else:
+                segs = ((0, 1), (3, 2)) if centre else ((0, 3), (2, 1))
+        else:
+            segs = _SEG[c]
+        for e1, e2 in segs:
+            k1, k2 = ep(y, x, e1), ep(y, x, e2)
+            adj.setdefault(k1, []).append(k2); adj.setdefault(k2, []).append(k1)
+    out, seen = [], set()
+    for k0 in adj:
+        if k0 in seen:
+            continue
+        loop = [k0]; seen.add(k0); prev, cur = None, k0
+        while True:
+            nx = [n for n in adj[cur] if n != prev and n not in seen]
+            if not nx:
+                break
+            prev, cur = cur, nx[0]; seen.add(cur); loop.append(cur)
+        if len(loop) >= 4:
+            out.append(np.array([pos[k] for k in loop], np.float64) - 1.0)
+    return out
+
+
+def _area(P):
+    x, y = P[:, 0], P[:, 1]
+    return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+
+def _inside(pt, P):
+    x, y = pt
+    xs, ys = P[:, 0], P[:, 1]
+    xn, yn = np.roll(xs, -1), np.roll(ys, -1)
+    c = ((ys > y) != (yn > y)) & (x < (xn - xs) * (y - ys) / (yn - ys + 1e-12) + xs)
+    return bool(c.sum() % 2)
+
+
+def _smooth(P, it=2):
+    for _ in range(it):
+        P = 0.5 * P + 0.25 * (np.roll(P, 1, 0) + np.roll(P, -1, 0))
+    return P
+
+
+def resample(P, n=M_PTS):
+    """closed outline -> n points evenly along it, counter-clockwise (v up), starting at the top"""
+    if _area(P) > 0:          # image y points down: positive area here is clockwise on screen
+        P = P[::-1]
+    Q = np.vstack([P, P[:1]])
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
+    if d[-1] <= 1e-9:
+        return np.repeat(P[:1], n, 0)
+    t = np.linspace(0, d[-1], n, endpoint=False)
+    R = np.c_[np.interp(t, d, Q[:, 0]), np.interp(t, d, Q[:, 1])]
+    i0 = int(np.argmin(R[:, 1] + 1e-3 * R[:, 0]))       # the top point first
+    return np.roll(R, -i0, 0)
+
+
+def _colour_classes(rgb):
+    """the colours used besides ink: hue clusters of the saturated pixels -> [(hue, mean rgb)]"""
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = (mx - mn) / (mx + 1e-6)
+    m = (sat > 0.18) & (mx > 0.3)
+    if m.sum() < 30:
+        return []
+    px = rgb[m]
+    r, g, b = px[:, 0], px[:, 1], px[:, 2]
+    mxp, mnp = px.max(-1), px.min(-1)
+    dl = mxp - mnp + 1e-6
+    h = np.where(mxp == r, ((g - b) / dl) % 6, np.where(mxp == g, (b - r) / dl + 2, (r - g) / dl + 4)) * 60
+    hist, edges = np.histogram(h, bins=36, range=(0, 360))
+    peaks = []
+    for i in np.argsort(-hist):
+        if hist[i] < max(30, 0.02 * m.sum()):
+            break
+        hc = (edges[i] + edges[i + 1]) / 2
+        if all(min(abs(hc - p), 360 - abs(hc - p)) > 30 for p in peaks):
+            peaks.append(hc)
+    out = []
+    for hc in peaks:
+        dh = np.minimum(abs(h - hc), 360 - abs(h - hc))
+        sel = px[(dh < 20) & ((mxp - mnp) / (mxp + 1e-6) > 0.22)]
+        out.append((hc, (sel.mean(0) if len(sel) else px[dh < 20].mean(0)).tolist()))
+    return out
+
+
+def _fields(rgb, classes):
+    lum = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = (mx - mn) / (mx + 1e-6)
+    colourful = np.clip((sat - 0.08) / 0.16, 0, 1) * (mx > 0.3)
+    ink = np.clip(0.5 + (0.47 - lum) / 0.3, 0, 1) * (1 - colourful)
+    fs = [("ink", ink, (0.05, 0.05, 0.05))]
+    if classes:
+        r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+        dl = mx - mn + 1e-6
+        h = np.where(mx == r, ((g - b) / dl) % 6, np.where(mx == g, (b - r) / dl + 2, (r - g) / dl + 4)) * 60
+        for hc, col in classes:
+            dh = np.minimum(abs(h - hc), 360 - abs(h - hc))
+            fs.append(("color", colourful * np.clip((40 - dh) / 20, 0, 1), tuple(col)))
+    return fs
+
+
+def trace_cell(rgb, classes, min_area=8.0):
+    """-> components: dict(pool, pts (dense, cell pixels), area, centre, colour)"""
+    comps = []
+    for kind, f, col in _fields(rgb, classes):
+        cs = [_smooth(c) for c in contours(f) if abs(_area(c)) >= min_area]
+        for i, c in enumerate(cs):
+            depth = sum(1 for j, o in enumerate(cs) if j != i and abs(_area(o)) > abs(_area(c)) and _inside(c[0], o))
+            if kind == "color":
+                if depth % 2:
+                    continue
+                pool = "color"
+            else:
+                pool = "ink" if depth == 0 else ("inner" if depth % 2 == 0 else ("hole" if depth == 1 else "hole2"))
+            comps.append({"pool": pool, "pts": c, "area": abs(_area(c)), "centre": c.mean(0), "colour": col})
+    return comps
+
+
+# ================================================================ a pack: every drawing on the same slots
+def _side(cu, feature):
+    if feature != "eyes":
+        return "C"
+    return "L" if cu < -0.07 else ("R" if cu > 0.07 else "C")
+
+
+def build_pack(path, feature="eyes", name=None, rows=0, cols=0, keep=None):
+    """trace a sheet into a pack dict (not yet saved). keep: indices of the cells to use (default all with drawings)"""
+    rgb = load_image(path)
+    cells = find_cells(rgb, rows, cols)
+    classes = _colour_classes(rgb)
+    inset = 4
+    traced = []
+    for ci, (x0, y0, x1, y1) in enumerate(cells):
+        if keep is not None and ci not in keep:
+            continue
+        sub = rgb[y0 + inset:y1 - inset, x0 + inset:x1 - inset]
+        comps = trace_cell(sub, classes)
+        if not comps:
+            continue
+        for c in comps:
+            c["pts"] = c["pts"] + inset; c["centre"] = c["centre"] + inset
+        traced.append((ci, (x0, y0, x1, y1), comps))
+    if not traced:
+        raise ValueError("no drawings found in " + path)
+    cw = float(np.median([b[2] - b[0] for _, b, _ in traced]))
+    # one centre for the whole pack (cell-relative), so every drawing keeps its place in its cell
+    allp = np.vstack([c["pts"] for _, _, cs in traced for c in cs])
+    cx, cy = (allp[:, 0].min() + allp[:, 0].max()) / 2, (allp[:, 1].min() + allp[:, 1].max()) / 2
+    to_uv = lambda P: np.c_[(P[:, 0] - cx) / cw, -(P[:, 1] - cy) / cw]
+    # slots: (pool, side, rank by size)
+    per = []
+    counts = {}
+    for ci, box, comps in traced:
+        groups = {}
+        for c in comps:
+            uv = to_uv(c["pts"]); c["uv"] = uv; c["cu"] = uv[:, 0].mean(); c["cv"] = uv[:, 1].mean()
+            groups.setdefault((c["pool"], _side(c["cu"], feature)), []).append(c)
+        for k, g in groups.items():
+            g.sort(key=lambda c: -c["area"])
+            counts[k] = max(counts.get(k, 0), len(g))
+        per.append((ci, box, groups))
+    slot_keys = [(pool, side, r) for pool in POOLS for side in ("L", "R", "C") for r in range(counts.get((pool, side), 0))]
+    shapes = []
+    for ci, box, groups in per:
+        sl, cols_ = [], []
+        for pool, side, r in slot_keys:
+            g = groups.get((pool, side), [])
+            if r < len(g):
+                c = g[r]
+                sl.append(resample(c["uv"] * [1, -1])[:, :] * [1, -1])   # resample in screen orientation, back to v-up
+                cols_.append(list(c["colour"]) + [1.0])
+            else:
+                # not in this drawing: a point inside the nearest part of the same side (it grows out of there)
+                same = [c for (pl, sd), gg in groups.items() if sd == side for c in gg] or [c for gg in groups.values() for c in gg]
+                same.sort(key=lambda c: (0 if c["pool"] == ("ink" if pool in ("hole", "inner", "hole2") else pool) else 1, -c["area"]))
+                a = (same[0]["cu"], same[0]["cv"]) if same else (0.0, 0.0)
+                sl.append(np.tile(np.array(a), (M_PTS, 1)))
+                cols_.append([0.0, 0.0, 0.0, 0.0])
+        shapes.append({"cell": ci, "box": [int(v) for v in box],
+                       "slots": [np.round(s, 5).tolist() for s in sl], "colors": [[round(v, 4) for v in c] for c in cols_]})
+    return {"name": name or os.path.splitext(os.path.basename(path))[0], "feature": feature, "points": M_PTS,
+            "slots": [list(k) for k in slot_keys], "shapes": shapes, "source": os.path.basename(path)}, rgb
+
+
+# ================================================================ the library
+def _lib():
+    from .facekit import _lib as L
+    return L("face_packs")
+
+
+def builtin_dir():
+    return os.path.join(os.path.dirname(__file__), "library", "face_packs")
+
+
+def pack_dirs():
+    return [builtin_dir(), _lib()]
+
+
+def list_packs():
+    """-> {name: {feature: path}}"""
+    out = {}
+    for d in pack_dirs():
+        if not os.path.isdir(d):
+            continue
+        for n in sorted(os.listdir(d)):
+            for feat in FEATURES:
+                p = os.path.join(d, n, feat + ".json")
+                if os.path.isfile(p):
+                    out.setdefault(n, {})[feat] = p
+    return out
+
+
+def load_pack(name, feature):
+    p = list_packs().get(name, {}).get(feature)
+    if not p:
+        raise KeyError("no %s in face pack %r" % (feature, name))
+    return json.load(open(p, encoding="utf-8"))
+
+
+def save_pack(pack, rgb=None, folder=None):
+    """write <library>/face_packs/<name>/<feature>.json (+ a thumbnail per drawing for the picker)"""
+    d = os.path.join(folder or _lib(), pack["name"])
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, pack["feature"] + ".json")
+    json.dump(pack, open(p, "w", encoding="utf-8"), separators=(",", ":"))
+    if rgb is not None:
+        td = os.path.join(d, "thumbs_" + pack["feature"]); os.makedirs(td, exist_ok=True)
+        for i, s in enumerate(pack["shapes"]):
+            x0, y0, x1, y1 = s["box"]
+            _save_png(rgb[y0 + 3:y1 - 3, x0 + 3:x1 - 3], os.path.join(td, "%02d.png" % i), 96)
+    return p
+
+
+def _save_png(rgb, path, size):
+    h, w = rgb.shape[:2]
+    s = size / max(h, w)
+    nh, nw = max(1, int(h * s)), max(1, int(w * s))
+    yi = (np.arange(nh) / s).astype(int).clip(0, h - 1); xi = (np.arange(nw) / s).astype(int).clip(0, w - 1)
+    small = np.ones((size, size, 3), np.float32)
+    oy, ox = (size - nh) // 2, (size - nw) // 2
+    small[oy:oy + nh, ox:ox + nw] = rgb[yi][:, xi]
+    img = bpy.data.images.new("tooner_thumb", size, size)
+    px = np.concatenate([small[::-1], np.ones((size, size, 1), np.float32)], -1).ravel()
+    img.pixels.foreach_set(px)
+    img.filepath_raw = path; img.file_format = "PNG"; img.save()
+    bpy.data.images.remove(img)
+
+
+def import_sheet(path, feature="eyes", name=None, rows=0, cols=0, folder=None):
+    """trace a sheet and save it as a pack in your library -> (pack, json path)"""
+    pack, rgb = build_pack(path, feature, name, rows, cols)
+    return pack, save_pack(pack, rgb, folder)
+
+
+def thumbs(name, feature):
+    for d in pack_dirs():
+        td = os.path.join(d, name, "thumbs_" + feature)
+        if os.path.isdir(td):
+            return [os.path.join(td, f) for f in sorted(os.listdir(td)) if f.endswith(".png")]
+    return []
+
+
+# ================================================================ on a face
+def _material(gp, name, rgb, holdout=False):
+    from .facekit import _gp_material
+    m = bpy.data.materials.get(name) or _gp_material(name, None, rgb)
+    if holdout:
+        m.grease_pencil.use_fill_holdout = True
+    if m.name not in [x.name for x in gp.materials if x]:
+        gp.materials.append(m)
+    return [x.name if x else "" for x in gp.materials].index(m.name)
+
+
+def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
+    """put a pack's drawings on a face for one feature ('eyes' = eyes + brows, 'mouth' = lips): new layers
+    pk_<feature>_<pool>, every drawing stored as p_<i> positions (+ c_<i> colours); the default parts hide"""
+    pack = pack or load_pack(name, feature)
+    gp = ob.data
+    size = ob.get("tooner_face_size", 0.3)
+    remove_pack(ob, feature, show_default=False)
+    (pu, pv), cell = PLACE[feature]
+    k = cell * size
+    fid = FEATURES.index(feature) + 1
+    slots = [tuple(s) for s in pack["slots"]]
+    mat = {"color": _material(gp, "pack_colour", (1, 1, 1)), "ink": _material(gp, "pack_ink", (0.05, 0.05, 0.05)),
+           "hole": _material(gp, "pack_hole", (1, 1, 1), holdout=True), "inner": _material(gp, "pack_ink", (0.05, 0.05, 0.05))}
+    mat["hole2"] = mat["hole"]
+    from .facekit import _lin
+    for pool in POOLS:
+        idx = [i for i, s in enumerate(slots) if s[0] == pool]
+        if not idx:
+            continue
+        L = gp.layers.new("pk_%s_%s" % (feature, pool))
+        dr = L.frames.new(1).drawing
+        dr.add_strokes([M_PTS] * len(idx))
+        for si, st in zip(idx, dr.strokes):
+            st.cyclic = True
+            st.material_index = mat[pool]
+            st.fill_id = 1 + si
+            first = pack["shapes"][0]["slots"][si]
+            for p, (u, v) in zip(st.points, first):
+                p.position = (pu * size + u * k, 0.0, pv * size + v * k)
+                p.radius = size * 0.004
+        npt = len(idx) * M_PTS
+        for i, sh in enumerate(pack["shapes"]):
+            at = dr.attributes.new("p_%d" % i, "FLOAT_VECTOR", "POINT")
+            flat = [(pu * size + u * k, 0.0, pv * size + v * k) for si in idx for (u, v) in sh["slots"][si]]
+            at.data.foreach_set("vector", [c for xyz in flat for c in xyz])
+            if pool == "color":
+                ca = dr.attributes.new("c_%d" % i, "FLOAT_COLOR", "CURVE")
+                cl = []
+                for si in idx:
+                    r, g, b, a = sh["colors"][si]
+                    lr, lg, lb = _lin((r, g, b))
+                    cl += [lr, lg, lb, a]
+                ca.data.foreach_set("color", cl)
+        pk = dr.attributes.new("pk", "INT", "POINT")
+        pk.data.foreach_set("value", [fid] * npt)
+        ww = dr.attributes.new("wave_w", "FLOAT", "POINT")
+        ww.data.foreach_set("value", [1.0] * npt)
+    for part in DEFAULT_PART_LAYERS[feature]:
+        if part in gp.layers:
+            gp.layers[part].hide = True
+    if feature == "eyes" and hide_nose and "nose" in gp.layers:
+        gp.layers["nose"].hide = True          # the sheet faces have no nose (show it again any time)
+    if feature == "mouth":
+        ob["pack_mouth_visemes"] = viseme_map(pack)
+    n = len(pack["shapes"])
+    ob["pack_" + feature] = pack["name"]
+    ob["pack_%s_n" % feature] = n
+    for p, dv, lo, hi in (("_a", 0, 0, n - 1), ("_b", 0, 0, n - 1), ("_t", 1.0, 0.0, 1.0),
+                          ("_x", 0.0, -1.0, 1.0), ("_y", 0.0, -1.0, 1.0), ("_scale", 1.0, 0.1, 3.0)):
+        key = feature + p
+        if key not in ob or p in ("_a", "_b"):
+            ob[key] = dv if p not in ("_a", "_b") else 0
+        if p in ("_a", "_b"):
+            ob.id_properties_ui(key).update(min=lo, max=hi, soft_min=lo, soft_max=hi)
+        else:
+            ob.id_properties_ui(key).update(min=lo, max=hi, soft_min=lo, soft_max=hi)
+    _pack_modifier(ob)
+    if "line_wave" in ob:
+        from . import gpwave
+        gpwave.add_wave(ob, size, after=MOD)
+    ob.update_tag()
+    return ob
+
+
+def remove_pack(ob, feature, show_default=True):
+    gp = ob.data
+    for L in list(gp.layers):
+        if L.name.startswith("pk_%s_" % feature):
+            gp.layers.remove(L)
+    if show_default:
+        for part in DEFAULT_PART_LAYERS[feature]:
+            if part in gp.layers:
+                gp.layers[part].hide = (part == "lips" and ob.get("mouth_style", 0.0) == 0.0)
+        if "pack_" + feature in ob:
+            del ob["pack_" + feature]
+        if feature == "eyes" and "nose" in gp.layers:
+            gp.layers["nose"].hide = False
+        if feature == "mouth" and "pack_mouth_visemes" in ob:
+            del ob["pack_mouth_visemes"]
+        if any(("pack_" + f) in ob for f in FEATURES):
+            _pack_modifier(ob)
+        else:
+            m = ob.modifiers.get(MOD)
+            if m:
+                ob.modifiers.remove(m)
+
+
+def _pack_modifier(ob):
+    """geometry nodes: for each feature with a pack, position = mix(p_<a>, p_<b>, t) x scale + offset, and the
+    fill colour = mix(c_<a>, c_<b>, t); a, b, t, x, y, scale are keyable properties on the face (drivers)"""
+    old = ob.modifiers.get(MOD)
+    if old:
+        ng = old.node_group; ob.modifiers.remove(old)
+        if ng and ng.users == 0:
+            bpy.data.node_groups.remove(ng)
+    if ob.animation_data:
+        for fc in list(ob.animation_data.drivers):
+            if fc.data_path.startswith('modifiers["%s"]' % MOD):
+                ob.animation_data.drivers.remove(fc)
+    feats = [f for f in FEATURES if ("pack_" + f) in ob]
+    if not feats:
+        return None
+    size = ob.get("tooner_face_size", 0.3)
+    ng = bpy.data.node_groups.new(ob.name + "_pack", "GeometryNodeTree")
+    I = ng.interface
+    I.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    I.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    N, Lk = ng.nodes, ng.links
+    gi = N.new("NodeGroupInput"); go = N.new("NodeGroupOutput")
+    geo = gi.outputs["Geometry"]
+    wires = []
+    for fi, feat in enumerate(feats):
+        fid = FEATURES.index(feat) + 1
+        socks = {}
+        for s in ("a", "b", "t", "x", "y", "scale"):
+            I.new_socket("%s_%s" % (feat, s), in_out="INPUT", socket_type="NodeSocketFloat")
+            socks[s] = gi.outputs["%s_%s" % (feat, s)]
+            wires.append(("%s_%s" % (feat, s), s))
+        y0 = -fi * 900
+
+        def name_of(prefix, v):
+            vs = N.new("FunctionNodeValueToString"); vs.inputs["Decimals"].default_value = 0
+            Lk.new(v, vs.inputs["Value"])
+            j = N.new("GeometryNodeStringJoin")
+            pre = N.new("FunctionNodeInputString"); pre.string = prefix
+            # a multi-input socket lists its newest link first: link the number, then the prefix -> "p_" + "3"
+            Lk.new(vs.outputs[0], j.inputs["Strings"]); Lk.new(pre.outputs[0], j.inputs["Strings"])
+            order = [l.from_node for l in j.inputs["Strings"].links]
+            if order and order[0] != pre:          # (older Blender versions add links at the end)
+                for l in list(j.inputs["Strings"].links):
+                    Lk.remove(l)
+                Lk.new(pre.outputs[0], j.inputs["Strings"]); Lk.new(vs.outputs[0], j.inputs["Strings"])
+            return j.outputs[0]
+        attr = {}
+        for which in ("a", "b"):
+            na = N.new("GeometryNodeInputNamedAttribute"); na.data_type = "FLOAT_VECTOR"
+            Lk.new(name_of("p_", socks[which]), na.inputs["Name"])
+            nc = N.new("GeometryNodeInputNamedAttribute"); nc.data_type = "FLOAT_COLOR"
+            Lk.new(name_of("c_", socks[which]), nc.inputs["Name"])
+            attr[which] = (na.outputs["Attribute"], nc.outputs["Attribute"])
+        mx = N.new("ShaderNodeMix"); mx.data_type = "VECTOR"
+        Lk.new(socks["t"], mx.inputs[0]); Lk.new(attr["a"][0], mx.inputs[4]); Lk.new(attr["b"][0], mx.inputs[5])
+        # scale about the feature's own centre, then offset
+        (pu, pv), _ = PLACE[feat]
+        ctr = (pu * size, 0.0, pv * size)
+        sub = N.new("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"; Lk.new(mx.outputs[1], sub.inputs[0]); sub.inputs[1].default_value = ctr
+        scl = N.new("ShaderNodeVectorMath"); scl.operation = "SCALE"; Lk.new(sub.outputs[0], scl.inputs[0]); Lk.new(socks["scale"], scl.inputs["Scale"])
+        off = N.new("ShaderNodeCombineXYZ"); Lk.new(socks["x"], off.inputs[0]); Lk.new(socks["y"], off.inputs[2])
+        ad1 = N.new("ShaderNodeVectorMath"); ad1.operation = "ADD"; Lk.new(scl.outputs[0], ad1.inputs[0]); ad1.inputs[1].default_value = ctr
+        ad2 = N.new("ShaderNodeVectorMath"); ad2.operation = "ADD"; Lk.new(ad1.outputs[0], ad2.inputs[0]); Lk.new(off.outputs[0], ad2.inputs[1])
+        pk = N.new("GeometryNodeInputNamedAttribute"); pk.data_type = "INT"; pk.inputs["Name"].default_value = "pk"
+        eq = N.new("FunctionNodeCompare"); eq.data_type = "INT"; eq.operation = "EQUAL"
+        Lk.new(pk.outputs["Attribute"], eq.inputs["A"]); eq.inputs["B"].default_value = fid
+        sp = N.new("GeometryNodeSetPosition")
+        Lk.new(geo, sp.inputs["Geometry"]); Lk.new(eq.outputs[0], sp.inputs["Selection"]); Lk.new(ad2.outputs[0], sp.inputs["Position"])
+        cm = N.new("ShaderNodeMix"); cm.data_type = "RGBA"
+        Lk.new(socks["t"], cm.inputs[0]); Lk.new(attr["a"][1], cm.inputs[6]); Lk.new(attr["b"][1], cm.inputs[7])
+        sa = N.new("GeometryNodeStoreNamedAttribute"); sa.data_type = "FLOAT_COLOR"; sa.domain = "CURVE"
+        sa.inputs["Name"].default_value = "fill_color"
+        Lk.new(sp.outputs[0], sa.inputs["Geometry"]); Lk.new(eq.outputs[0], sa.inputs["Selection"]); Lk.new(cm.outputs[2], sa.inputs["Value"])
+        geo = sa.outputs[0]
+        for q, nd in enumerate(N):
+            pass
+    Lk.new(geo, go.inputs[0])
+    m = ob.modifiers.new(MOD, "NODES"); m.node_group = ng
+    ids = {it.name: it.identifier for it in ng.interface.items_tree if getattr(it, "in_out", "") == "INPUT" and it.name != "Geometry"}
+    for sock, s in wires:
+        feat = sock.rsplit("_", 1)[0] if not sock.endswith("_scale") else sock[:-6]
+        prop = "%s_%s" % (feat, s)
+        expr = {"x": "v * %r" % size, "y": "v * %r" % size}.get(s, "v")
+        if s in ("a", "b"):
+            expr = "min(max(round(v), 0), %d)" % (ob["pack_%s_n" % feat] - 1)
+        fc = ob.driver_add('modifiers["%s"].properties.inputs.%s.value' % (MOD, ids[sock]))
+        d = fc.driver; d.type = "SCRIPTED"; d.expression = expr
+        v = d.variables.new(); v.name = "v"; v.type = "SINGLE_PROP"; v.targets[0].id = ob; v.targets[0].data_path = '["%s"]' % prop
+    # right after the expression morph, before the wave and the line look
+    names = [md.name for md in ob.modifiers]
+    want = names.index("Tooner face morph") + 1 if "Tooner face morph" in names else 0
+    i = names.index(MOD)
+    if i != want:
+        ob.modifiers.move(i, want)
+    return m
+
+
+def showing(ob, feature):
+    """the shape on screen now (b once the change is more than half way)"""
+    return int(ob.get(feature + "_b", 0)) if ob.get(feature + "_t", 1.0) >= 0.5 else int(ob.get(feature + "_a", 0))
+
+
+def switch(ob, feature, index, frame=None, frames=3, behavior=None):
+    """change to drawing `index`: an animated morph from what is showing now over `frames` frames (keyed at
+    `frame` with the in-between look: snappy / elastic / bounce / smooth ...), or at once when frame is None"""
+    cur = showing(ob, feature)
+    if frame is None:
+        ob[feature + "_a"] = cur; ob[feature + "_b"] = int(index); ob[feature + "_t"] = 1.0
+        ob.update_tag()
+        return
+    if frame is not None and ob.animation_data and ob.animation_data.action:
+        # what shows at `frame` given the keys already there
+        bpy.context.scene.frame_set(int(frame))
+        cur = showing(ob, feature)
+    ob[feature + "_a"] = cur; ob[feature + "_b"] = int(index); ob[feature + "_t"] = 0.0
+    for p in ("_a", "_b", "_t"):
+        ob.keyframe_insert('["%s%s"]' % (feature, p), frame=frame)
+    ob[feature + "_t"] = 1.0
+    ob.keyframe_insert('["%s_t"]' % feature, frame=frame + max(1, frames))
+    from .compat import fcurves_of
+    from .inbetween import _set_segment
+    for fc in fcurves_of(ob):
+        if fc.data_path in ('["%s_a"]' % feature, '["%s_b"]' % feature):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+        elif fc.data_path == '["%s_t"]' % feature:
+            kps = sorted(fc.keyframe_points, key=lambda k: k.co[0])
+            for i, kp in enumerate(kps):
+                if abs(kp.co[0] - frame) < 0.5 and i + 1 < len(kps):
+                    _set_segment(kp, behavior or {"style": "snappy", "amount": 0.3}, 1.0)
+                if abs(kp.co[0] - (frame + max(1, frames))) < 0.5:
+                    kp.interpolation = "CONSTANT"   # holds until the next change
+    ob.update_tag()
+
+
+# ================================================================ lip sync with a pack's mouths
+def viseme_map(pack):
+    """pick a pack mouth for each lip-sync mouth shape from the drawings' size and shape:
+    rest / MBP = thin closed line, A = biggest open, O = tall and round, U = small round, E = wide and low,
+    FV = small filled, L = medium open"""
+    if pack.get("visemes"):                      # chosen by hand in the pack file
+        return dict(pack["visemes"])
+    info = []
+    for i, sh in enumerate(pack["shapes"]):
+        P = [np.array(s) for s, k in zip(sh["slots"], pack["slots"]) if k[0] != "color" and np.ptp(np.array(s), axis=0).max() > 1e-4]
+        if not P:
+            continue
+        A = np.vstack(P)
+        w, h = np.ptp(A[:, 0]), np.ptp(A[:, 1])
+        area = sum(abs(_area(p)) for p in P)
+        fill = area / max(w * h, 1e-6)
+        info.append((i, w, h, area, fill))
+    if not info:
+        return {}
+    pick = lambda key, pool=info: min(pool, key=key)[0]
+    lines = [t for t in info if t[4] < 0.45 and t[2] < 0.6 * t[1]]          # thin strokes, not filled shapes
+    filled = [t for t in info if t[4] >= 0.45] or info
+    m = {}
+    m["rest"] = pick(lambda t: abs(t[2] / max(t[1], 1e-6)) + abs(t[1] - 0.15), lines or info)
+    flat = [t for t in (lines or info) if t[2] < 0.25 * t[1]] or lines or info
+    m["MBP"] = pick(lambda t: t[2] / max(t[1], 1e-6), flat)
+    m["A"] = pick(lambda t: -t[3], filled)
+    m["O"] = pick(lambda t: -(t[2] / max(t[1], 1e-6)) * t[3] ** 0.3, filled)
+    m["E"] = pick(lambda t: -(t[1] / max(t[2], 1e-6)) * t[3] ** 0.5, filled)
+    m["U"] = pick(lambda t: abs(t[2] / max(t[1], 1e-6) - 1.0) + 40 * t[3], filled)
+    m["FV"] = pick(lambda t: t[3] + 0.02 * abs(t[1] / max(t[2], 1e-6) - 2.0), filled)
+    mid = sorted(filled, key=lambda t: t[3])[len(filled) // 2]
+    m["L"] = mid[0]
+    return m
+
+
+def set_viseme(ob, name, frame=None, frames=1):
+    """lip sync on a face whose mouth is a pack: switch to the mouth mapped to that sound"""
+    vm = ob.get("pack_mouth_visemes")
+    if not vm:
+        return False
+    vm = dict(vm)
+    if name in vm:
+        switch(ob, "mouth", int(vm[name]), frame, frames, {"style": "smooth"})
+    return True

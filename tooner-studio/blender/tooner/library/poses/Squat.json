@@ -1,0 +1,59 @@
+{
+ "name": "Squat",
+ "tags": "crouch",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.3
+ ],
+ "bones": {
+  "hips": {
+   "angle": 175
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  },
+  "upper_arm.R": {
+   "angle": -25
+  },
+  "forearm.R": {
+   "angle": 30
+  },
+  "hand.R": {
+   "angle": 35
+  },
+  "upper_arm.L": {
+   "angle": 25
+  },
+  "forearm.L": {
+   "angle": -30
+  },
+  "hand.L": {
+   "angle": -35
+  },
+  "thigh.R": {
+   "angle": -100
+  },
+  "shin.R": {
+   "angle": 10
+  },
+  "foot.R": {
+   "angle": -80
+  },
+  "thigh.L": {
+   "angle": 100
+  },
+  "shin.L": {
+   "angle": -10
+  },
+  "foot.L": {
+   "angle": 80
+  }
+ },
+ "source": "pose sheet"
+}

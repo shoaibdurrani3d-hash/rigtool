@@ -1,0 +1,59 @@
+{
+ "name": "Punch",
+ "tags": "fight",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.029
+ ],
+ "bones": {
+  "hips": {
+   "angle": -141.0
+  },
+  "head": {
+   "angle": -141.0
+  },
+  "hat": {
+   "angle": -141.0
+  },
+  "upper_arm.R": {
+   "angle": -63.4
+  },
+  "forearm.R": {
+   "angle": -146.3
+  },
+  "hand.R": {
+   "angle": -146.3
+  },
+  "upper_arm.L": {
+   "angle": 103.4
+  },
+  "forearm.L": {
+   "angle": 100.8
+  },
+  "hand.L": {
+   "angle": 100.8
+  },
+  "thigh.R": {
+   "angle": -21.8
+  },
+  "shin.R": {
+   "angle": 18.9
+  },
+  "foot.R": {
+   "angle": 108.9
+  },
+  "thigh.L": {
+   "angle": 78.4
+  },
+  "shin.L": {
+   "angle": 67.3
+  },
+  "foot.L": {
+   "angle": 157.3
+  }
+ },
+ "source": "pose sheet"
+}

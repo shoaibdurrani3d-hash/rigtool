@@ -1,0 +1,41 @@
+{
+ "name": "Magic blast",
+ "kind": "animation",
+ "source": "pose sheet",
+ "behavior": {
+  "style": "snappy",
+  "amount": 0.4,
+  "overlap": 1.5
+ },
+ "keys": [
+  {
+   "pose": "Stand",
+   "at": 0
+  },
+  {
+   "pose": "Cast",
+   "at": 7,
+   "behavior": {
+    "style": "smooth"
+   }
+  },
+  {
+   "pose": "Blast",
+   "at": 15,
+   "behavior": {
+    "anticipate": 0.5
+   }
+  },
+  {
+   "pose": "Blast",
+   "at": 25
+  },
+  {
+   "pose": "Stand",
+   "at": 34,
+   "behavior": {
+    "style": "smooth"
+   }
+  }
+ ]
+}

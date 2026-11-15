@@ -1,4 +1,4 @@
-# Tooner for Blender: stages 14A and 14B
+# Tooner for Blender: stages 14A, 14B and 14B.2
 
 Drawn characters in Blender with limbs that go from real joints to rubber hose to elastic, a pose and animation
 library that works on any character, and in-betweens you control.
@@ -18,6 +18,9 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
   Every value in between works. Under the hood: hinge bones, plus a bendy-bone "hose" rig, mixed by the style.
 
 ## Poses
+- 42 built-in poses. New ones traced from your pose sheets: run (4 phases), walk (2), star jump, leap, long jump,
+  hurdle jump, jump-up kick, fight stance, guard, jab, punch, high kick, side kick, sneak, low crouch, cast, blast,
+  kneel cast, blown back, stumble, sit cross-legged, hug knees, kneel, sit on edge and squat.
 - Built-in poses, plus **Save current pose** to your own library. Poses store where each bone points rather than
   its angles, so a pose made on one character fits any other.
 - Apply with **Blend** (part way from the current pose), **Exaggerate**, **Mirror**, and only to some parts
@@ -32,7 +35,9 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
 - These are ordinary Blender keyframes, so you can fine-tune them in the Graph Editor.
 
 ## Animations
-- Presets: wave, surprised jump, angry stomp, panic flail and shrug, with a speed setting.
+- Presets: wave, surprised jump, angry stomp, panic flail, shrug, and (from your pose sheets) run cycle, walk cycle,
+  sneak, jump, punch combo, high kick, magic blast and knocked back, with a speed setting. Cycles loop; a key can
+  `"swap"` left and right limbs (the other step) or `"mirror"` (face the other way).
 - **Save keys as animation preset**: your keyed poses within the scene or preview range become a preset in your library.
 
 ## Library
@@ -54,8 +59,36 @@ Plain JSON files, so you can copy, share and edit them:
   pick. Drag them (G) and key them (K); they add to the panel sliders.
 - **Mouth**: as a line (opening shows the inside, teeth and tongue) or as a lips shape. Lip-sync shapes: rest, A, E,
   O, U, M-B-P, F-V, L.
-- **Line style**: crisp, soft, rough (the noise can re-roll every frame like hand-drawn lines) or marker. These are
+- **Line style**: crisp, soft, sketchy (pencil jitter that can re-roll every frame) or marker. These are
   ordinary Grease Pencil modifiers after the morph, so you can add or change your own.
 - **Your library**: *Save face as expression* stores the face as it looks now, including any mix, controls or hand
   edits, as a new expression on the face and as a file. Every new face gets your saved expressions. *Save part as
   shape* and *Use shape on part* reuse a drawn shape on any face; it is resampled so every expression still morphs it.
+
+## Line shape: smooth ↔ wavy (stage 14B.2)
+- **Smooth → wavy** slider (with keys): lines go from a clean arc to a wavy, rippled line, like the reference sketch.
+  **Round → zigzag** sharpens the waves; **wave height** and **wave length** size them; **ripple speed** makes the
+  waves travel along the lines. Presets: smooth, wavy, zigzag, ripple and wobbly.
+- It's a Geometry Nodes modifier: strokes that wave get more points, and every point moves sideways by the wave. A
+  filled shape (brows, lips) waves along its long side, so it keeps its thickness. The wave is laid out across the
+  face, so the mouth line, the inside of the mouth and the teeth wave together, and it fades out at the ends so the
+  corners of the mouth stay put.
+- How much each part waves is the `wave_w` attribute: lips, mouth and brows 1, ears 0.3, eyes 0
+  (`gpwave.set_part_wave(face, "ears", 1.0)` to change it).
+
+## Feature packs: eye and lip sheets as face styles (stage 14B.2)
+- **Eyes** and **Lips** style selectors: *Default* (the face kit above) or any feature pack. The default parts stay
+  on the face and come back when you switch back.
+- **Load feature pack** takes an SVG, PSD, PNG, JPG… sheet with one drawing per grid cell: eyes with their brows (kept
+  together), or mouths. It finds the grid (drawn lines, empty gaps, or the rows × columns you give) and traces every
+  drawing into smooth Grease Pencil outlines: ink with its holes (ring eyes, eye shine), plus each colour separately
+  (tears, blush, tongue, drool). Every drawing gets the same slots and point counts, so any one morphs into any
+  other; parts a drawing doesn't have grow out of a neighbouring part. The pack is saved to your library
+  (`face_packs/<name>/eyes.json` or `mouth.json`, plus thumbnails) and works on any face.
+- **Built-in pack "Doodle"**: your 45 eyes and 45 mouths.
+- **Picker and sliders**: a thumbnail grid and an **Eyes slider** / **Lips slider**. Each change keys an animated
+  morph from the drawing showing to the new one over N frames (snappy, smooth, elastic, bounce, linear, or cut).
+  This gives the quick expression changes from the reference videos. Turn off *Key the change* to just look.
+- **Morph between any two**: A, B and A → B (keyable), plus X / Y / size to place the pack on the face.
+- **Lip sync** uses the pack's mouths when the lips are a pack (the mapping is in the pack file, `"visemes"`).
+- Wavy lines work on pack shapes too.

@@ -1,0 +1,47 @@
+{
+ "name": "Knocked back",
+ "kind": "animation",
+ "source": "pose sheet",
+ "behavior": {
+  "style": "snappy",
+  "amount": 0.5,
+  "overlap": 2,
+  "parts": {
+   "hat": {
+    "style": "elastic",
+    "amount": 1.0
+   }
+  }
+ },
+ "keys": [
+  {
+   "pose": "Stand",
+   "at": 0
+  },
+  {
+   "pose": "Blown back",
+   "at": 3
+  },
+  {
+   "pose": "Stumble",
+   "at": 10,
+   "behavior": {
+    "style": "smooth"
+   }
+  },
+  {
+   "pose": "Squat",
+   "at": 17,
+   "behavior": {
+    "style": "bounce"
+   }
+  },
+  {
+   "pose": "Stand",
+   "at": 28,
+   "behavior": {
+    "style": "smooth"
+   }
+  }
+ ]
+}

@@ -4,8 +4,87 @@ import bpy
 from bpy.props import EnumProperty, FloatProperty, PointerProperty, StringProperty
 
 from . import facekit as F
+from . import packs as K
+from . import gpwave as W
 
 _CACHE = {}
+_PREVIEWS = {}
+_GUARD = [False]
+
+
+def _previews():
+    import bpy.utils.previews
+    if "pcoll" not in _PREVIEWS:
+        _PREVIEWS["pcoll"] = bpy.utils.previews.new()
+    return _PREVIEWS["pcoll"]
+
+
+def _style_items(feature):
+    def items(self, context):
+        out = [("default", "Default", "The face kit's own %s (expressions, sliders)" % ("eyes and brows" if feature == "eyes" else "mouth"))]
+        for n, feats in K.list_packs().items():
+            if feature in feats:
+                out.append((n, n, "Feature pack: " + n))
+        _CACHE["style_" + feature] = out
+        return out
+    return items
+
+
+def _pick_items(feature):
+    def items(self, context):
+        f = active_face(context)
+        name = f.get("pack_" + feature) if f else None
+        if not name:
+            _CACHE["pick_" + feature] = [("0", "(no pack)", "", 0, 0)]
+            return _CACHE["pick_" + feature]
+        pc = _previews()
+        out = []
+        for i, path in enumerate(K.thumbs(name, feature)):
+            key = "%s|%s|%d" % (name, feature, i)
+            if key not in pc:
+                pc.load(key, path, "IMAGE")
+            out.append((str(i), "%s %02d" % (feature.title(), i + 1), "Switch to drawing %d" % (i + 1), pc[key].icon_id, i))
+        if not out:
+            out = [(str(i), "%02d" % (i + 1), "", 0, i) for i in range(int(f.get("pack_%s_n" % feature, 1)))]
+        _CACHE["pick_" + feature] = out
+        return out
+    return items
+
+
+def _do_switch(context, feature, index):
+    f = active_face(context)
+    if not f or not f.get("pack_" + feature) or _GUARD[0]:
+        return
+    s = context.scene.tooner_face
+    index = max(0, min(int(index), int(f.get("pack_%s_n" % feature, 1)) - 1))
+    if s.pack_key:
+        K.switch(f, feature, index, context.scene.frame_current, s.pack_frames, {"style": s.pack_style, "amount": 0.4})
+    else:
+        K.switch(f, feature, index)
+    _GUARD[0] = True
+    try:
+        setattr(s, feature + "_slider", index)
+        try:
+            setattr(s, feature + "_pick", str(index))
+        except TypeError:
+            pass
+    finally:
+        _GUARD[0] = False
+    f.update_tag()
+
+
+def _upd_style(feature):
+    def upd(self, context):
+        f = active_face(context)
+        if not f or _GUARD[0]:
+            return
+        v = getattr(self, feature + "_style")
+        if v == "default":
+            K.remove_pack(f, feature)
+        else:
+            K.apply_pack(f, v, feature)
+        f.update_tag()
+    return upd
 
 
 def active_face(context):
@@ -63,6 +142,20 @@ class ToonerFaceSettings(bpy.types.PropertyGroup):
     part: EnumProperty(name="Part", items=[(p, p.replace("_", " "), "") for p in F.PARTS], default="brow")
     shape_name: StringProperty(name="Shape name", default="My shape")
     shape: EnumProperty(name="Shape", items=_shape_items)
+    # feature packs
+    eyes_style: EnumProperty(name="Eyes", items=_style_items("eyes"), update=_upd_style("eyes"))
+    mouth_style: EnumProperty(name="Lips", items=_style_items("mouth"), update=_upd_style("mouth"))
+    eyes_pick: EnumProperty(name="Eyes", items=_pick_items("eyes"), update=lambda s, c: _do_switch(c, "eyes", s.eyes_pick))
+    mouth_pick: EnumProperty(name="Lips", items=_pick_items("mouth"), update=lambda s, c: _do_switch(c, "mouth", s.mouth_pick))
+    eyes_slider: bpy.props.IntProperty(name="Eyes", min=0, max=199, default=0, description="Slide through the pack's eyes: each change morphs from the one showing",
+                                       update=lambda s, c: _do_switch(c, "eyes", s.eyes_slider))
+    mouth_slider: bpy.props.IntProperty(name="Lips", min=0, max=199, default=0, description="Slide through the pack's lips: each change morphs from the one showing",
+                                        update=lambda s, c: _do_switch(c, "mouth", s.mouth_slider))
+    pack_key: bpy.props.BoolProperty(name="Key the change", default=True, description="Each change is keyed at the current frame as an animated morph (off: changes at once, no keys)")
+    pack_frames: bpy.props.IntProperty(name="Frames", default=3, min=1, max=48, description="How many frames the morph from one drawing to the next takes")
+    pack_style: EnumProperty(name="Change", items=[("snappy", "Snappy", "Quick, with a little overshoot"), ("smooth", "Smooth", "Eased"), ("elastic", "Elastic", "Wobbles into place"),
+                                                   ("bounce", "Bounce", "Bounces into place"), ("linear", "Linear", "Even"), ("stepped", "Cut", "No in-between: swaps on the frame")], default="snappy")
+    wave_preset: EnumProperty(name="Line shape", items=[(k, k.title(), "") for k in W.PRESETS], default="smooth")
 
 
 class TOONER_OT_add_face(bpy.types.Operator):
@@ -166,6 +259,65 @@ class TOONER_OT_face_apply_shape(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class TOONER_OT_face_wave(bpy.types.Operator):
+    bl_idname = "tooner.face_wave"; bl_label = "Line shape"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Smooth / wavy / zigzag / ripple / wobbly lines (keyed at this frame with Key)"
+    preset: StringProperty()
+    key: bpy.props.BoolProperty(default=False)
+
+    def execute(self, context):
+        f = active_face(context)
+        if f:
+            if W.MOD not in f.modifiers:
+                W.add_wave(f, after="Tooner pack" if "Tooner pack" in f.modifiers else "Tooner face morph")
+            W.set_wave(f, self.preset or context.scene.tooner_face.wave_preset, context.scene.frame_current if self.key else None)
+        return {"FINISHED"}
+
+
+class TOONER_OT_pack_import(bpy.types.Operator):
+    bl_idname = "tooner.pack_import"; bl_label = "Load feature pack (SVG / PSD / image)"
+    bl_description = "Turn a sheet of eye or lip drawings (one per grid cell) into a feature pack of animated, morphing Grease Pencil shapes, saved to your library"
+    filepath: StringProperty(subtype="FILE_PATH")
+    filter_glob: StringProperty(default="*.svg;*.psd;*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.webp;*.bmp;*.tga", options={"HIDDEN"})
+    feature: EnumProperty(name="Sheet of", items=[("eyes", "Eyes (with brows)", ""), ("mouth", "Lips / mouths", "")], default="eyes")
+    name: StringProperty(name="Pack name", default="My pack")
+    rows: bpy.props.IntProperty(name="Rows", default=0, min=0, max=60, description="0 = find the grid by itself (grid lines or empty gaps)")
+    cols: bpy.props.IntProperty(name="Columns", default=0, min=0, max=60, description="0 = find the grid by itself")
+    use: bpy.props.BoolProperty(name="Use on the face now", default=True)
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        try:
+            pack, path = K.import_sheet(bpy.path.abspath(self.filepath), self.feature, self.name, self.rows, self.cols)
+        except Exception as e:
+            self.report({"ERROR"}, "Could not read the sheet: %s" % e); return {"CANCELLED"}
+        self.report({"INFO"}, "%d drawings -> %s" % (len(pack["shapes"]), path))
+        f = active_face(context)
+        if f and self.use:
+            K.apply_pack(f, pack["name"], self.feature)
+            _GUARD[0] = True
+            try:
+                setattr(context.scene.tooner_face, self.feature + "_style", pack["name"])
+            finally:
+                _GUARD[0] = False
+        return {"FINISHED"}
+
+
+class TOONER_OT_pack_step(bpy.types.Operator):
+    bl_idname = "tooner.pack_step"; bl_label = "Next / previous drawing"; bl_options = {"REGISTER", "UNDO"}
+    feature: StringProperty(); step: bpy.props.IntProperty(default=1)
+
+    def execute(self, context):
+        f = active_face(context)
+        if f and f.get("pack_" + self.feature):
+            n = int(f.get("pack_%s_n" % self.feature, 1))
+            _do_switch(context, self.feature, (K.showing(f, self.feature) + self.step) % n)
+        return {"FINISHED"}
+
+
 class TOONER_PT_face(bpy.types.Panel):
     bl_label = "Face"; bl_space_type = "VIEW_3D"; bl_region_type = "UI"; bl_category = "Tooner"
 
@@ -196,6 +348,42 @@ class TOONER_PT_face(bpy.types.Panel):
         for v in F.VISEMES:
             g.operator(TOONER_OT_face_viseme.bl_idname, text=v).name = v
         L.operator(TOONER_OT_face_style.bl_idname, icon="BRUSH_DATA")
+        # line shape: smooth <-> wavy
+        box = L.box(); box.label(text="Line shape (smooth ↔ wavy)", icon="MOD_WAVE")
+        r = box.row(align=True)
+        for k in W.PRESETS:
+            r.operator(TOONER_OT_face_wave.bl_idname, text=k.title()).preset = k
+        col = box.column(align=True)
+        for k, lab in (("line_wave", "Smooth → wavy"), ("wave_size", "Wave height"), ("wave_length", "Wave length"), ("wave_zigzag", "Round → zigzag"), ("wave_speed", "Ripple speed")):
+            if k in f:
+                col.prop(f, '["%s"]' % k, text=lab, slider=True)
+        r = box.row(align=True); r.prop(s, "wave_preset", text="")
+        op = r.operator(TOONER_OT_face_wave.bl_idname, text="Key", icon="KEY_HLT"); op.preset = ""; op.key = True
+        # feature packs
+        box = L.box(); box.label(text="Feature pack style (eyes + brows, lips)", icon="IMAGE_DATA")
+        r = box.row(align=True); r.prop(s, "eyes_style"); r.prop(s, "mouth_style")
+        box.operator(TOONER_OT_pack_import.bl_idname, icon="FILEBROWSER")
+        any_pack = False
+        for feat, lab in (("eyes", "Eyes"), ("mouth", "Lips")):
+            if not f.get("pack_" + feat):
+                continue
+            any_pack = True
+            sub = box.box()
+            hdr = sub.row(align=True); hdr.label(text="%s: %s" % (lab, f["pack_" + feat]))
+            a = hdr.operator(TOONER_OT_pack_step.bl_idname, text="", icon="TRIA_LEFT"); a.feature = feat; a.step = -1
+            b = hdr.operator(TOONER_OT_pack_step.bl_idname, text="", icon="TRIA_RIGHT"); b.feature = feat; b.step = 1
+            sub.template_icon_view(s, feat + "_pick", show_labels=True, scale=4.0, scale_popup=3.0)
+            sub.prop(s, feat + "_slider", text=lab + " slider", slider=True)
+            m = sub.column(align=True); m.label(text="Morph between any two (keyable)")
+            rr = m.row(align=True); rr.prop(f, '["%s_a"]' % feat, text="A"); rr.prop(f, '["%s_b"]' % feat, text="B")
+            m.prop(f, '["%s_t"]' % feat, text="A → B", slider=True)
+            rr = m.row(align=True)
+            for k, t in (("_x", "X"), ("_y", "Y"), ("_scale", "Size")):
+                rr.prop(f, '["%s%s"]' % (feat, k), text=t)
+        if any_pack:
+            r = box.row(align=True); r.prop(s, "pack_key"); r.prop(s, "pack_frames"); r.prop(s, "pack_style", text="")
+            if "nose" in f.data.layers:
+                box.prop(f.data.layers["nose"], "hide", text="Hide nose")
         box = L.box(); box.label(text="Save to my library")
         box.prop(s, "new_expr"); box.operator(TOONER_OT_face_save_expr.bl_idname, icon="FILE_TICK")
         box.prop(s, "part"); box.prop(s, "shape_name"); box.operator(TOONER_OT_face_save_shape.bl_idname, icon="FILE_TICK")
@@ -203,7 +391,8 @@ class TOONER_PT_face(bpy.types.Panel):
 
 
 CLASSES = (ToonerFaceSettings, TOONER_OT_add_face, TOONER_OT_face_expr, TOONER_OT_face_viseme, TOONER_OT_face_mix, TOONER_OT_face_style,
-           TOONER_OT_face_save_expr, TOONER_OT_face_save_shape, TOONER_OT_face_apply_shape, TOONER_PT_face)
+           TOONER_OT_face_save_expr, TOONER_OT_face_save_shape, TOONER_OT_face_apply_shape, TOONER_OT_face_wave, TOONER_OT_pack_import,
+           TOONER_OT_pack_step, TOONER_PT_face)
 
 
 def register():
@@ -213,6 +402,10 @@ def register():
 
 
 def unregister():
+    import bpy.utils.previews
+    for pc in _PREVIEWS.values():
+        bpy.utils.previews.remove(pc)
+    _PREVIEWS.clear()
     del bpy.types.Scene.tooner_face
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

@@ -1,0 +1,59 @@
+{
+ "name": "Low crouch",
+ "tags": "stealth crouch",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.219
+ ],
+ "bones": {
+  "hips": {
+   "angle": 161.6
+  },
+  "head": {
+   "angle": 161.6
+  },
+  "hat": {
+   "angle": 161.6
+  },
+  "upper_arm.R": {
+   "angle": -35.5
+  },
+  "forearm.R": {
+   "angle": -9.9
+  },
+  "hand.R": {
+   "angle": -9.9
+  },
+  "upper_arm.L": {
+   "angle": 33.7
+  },
+  "forearm.L": {
+   "angle": 14.0
+  },
+  "hand.L": {
+   "angle": 14.0
+  },
+  "thigh.R": {
+   "angle": 53.1
+  },
+  "shin.R": {
+   "angle": -61.4
+  },
+  "foot.R": {
+   "angle": 28.6
+  },
+  "thigh.L": {
+   "angle": 49.4
+  },
+  "shin.L": {
+   "angle": 33.7
+  },
+  "foot.L": {
+   "angle": 123.7
+  }
+ },
+ "source": "pose sheet"
+}

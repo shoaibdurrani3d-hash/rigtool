@@ -1,0 +1,31 @@
+{
+ "name": "Run cycle",
+ "kind": "animation",
+ "source": "pose sheet",
+ "loop": 3,
+ "gap": 3,
+ "behavior": {
+  "style": "smooth",
+  "overlap": 1
+ },
+ "keys": [
+  {
+   "pose": "Run A (stride)",
+   "at": 0
+  },
+  {
+   "pose": "Run C (pass)",
+   "at": 3
+  },
+  {
+   "pose": "Run A (stride)",
+   "at": 6,
+   "swap": true
+  },
+  {
+   "pose": "Run C (pass)",
+   "at": 9,
+   "swap": true
+  }
+ ]
+}

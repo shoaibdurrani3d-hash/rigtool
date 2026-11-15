@@ -1,0 +1,59 @@
+{
+ "name": "High kick",
+ "tags": "fight kick",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.114
+ ],
+ "bones": {
+  "hips": {
+   "angle": -168.7
+  },
+  "head": {
+   "angle": -168.7
+  },
+  "hat": {
+   "angle": -168.7
+  },
+  "upper_arm.R": {
+   "angle": -68.2
+  },
+  "forearm.R": {
+   "angle": -23.4
+  },
+  "hand.R": {
+   "angle": -23.4
+  },
+  "upper_arm.L": {
+   "angle": 80.1
+  },
+  "forearm.L": {
+   "angle": -65.6
+  },
+  "hand.L": {
+   "angle": -65.6
+  },
+  "thigh.R": {
+   "angle": 6.3
+  },
+  "shin.R": {
+   "angle": 6.3
+  },
+  "foot.R": {
+   "angle": 96.3
+  },
+  "thigh.L": {
+   "angle": 135.0
+  },
+  "shin.L": {
+   "angle": 142.1
+  },
+  "foot.L": {
+   "angle": 232.1
+  }
+ },
+ "source": "pose sheet"
+}

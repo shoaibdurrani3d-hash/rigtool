@@ -139,7 +139,8 @@ def key_pose(rig, pose, frame, behavior=None, amount=1.0, groups=None, exaggerat
 
 
 def apply_preset(rig, preset, start, speed=1.0, behavior=None, mirror=False):
-    """an animation preset: {"name", "loop": n, "keys": [{"pose": name | {inline pose}, "at": frames, "behavior": {...}}]}"""
+    """an animation preset: {"name", "loop": n, "gap": frames, "keys": [{"pose": name | {inline pose}, "at": frames,
+    "behavior": {...}, "swap": true (left and right limbs traded: the other step), "mirror": true (facing the other way)}]}"""
     lib = P.list_items("poses")
     t = start
     reps = int(preset.get("loop", 1))
@@ -149,6 +150,8 @@ def apply_preset(rig, preset, start, speed=1.0, behavior=None, mirror=False):
             pose = k["pose"] if isinstance(k["pose"], dict) else lib.get(k["pose"])
             if not pose:
                 continue
+            if k.get("swap"):
+                pose = P.swapped(pose)
             b = dict(preset.get("behavior", {})); b.update(k.get("behavior", {})); b.update(behavior or {})
             f = int(round(start + (r * length + k["at"]) / max(0.05, speed)))
             key_pose(rig, pose, f, b, amount=k.get("amount", 1.0), groups=k.get("groups"), mirror=mirror ^ bool(k.get("mirror")))

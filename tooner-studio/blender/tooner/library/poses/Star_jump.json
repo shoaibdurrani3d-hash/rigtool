@@ -1,0 +1,59 @@
+{
+ "name": "Star jump",
+ "tags": "jump",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0.14
+ ],
+ "bones": {
+  "hips": {
+   "angle": -173.5
+  },
+  "head": {
+   "angle": -173.5
+  },
+  "hat": {
+   "angle": -173.5
+  },
+  "upper_arm.R": {
+   "angle": -105.1
+  },
+  "forearm.R": {
+   "angle": 172.1
+  },
+  "hand.R": {
+   "angle": 172.1
+  },
+  "upper_arm.L": {
+   "angle": 108.4
+  },
+  "forearm.L": {
+   "angle": 176.9
+  },
+  "hand.L": {
+   "angle": 176.9
+  },
+  "thigh.R": {
+   "angle": -21.8
+  },
+  "shin.R": {
+   "angle": -20.0
+  },
+  "foot.R": {
+   "angle": -105.0
+  },
+  "thigh.L": {
+   "angle": 23.4
+  },
+  "shin.L": {
+   "angle": 24.4
+  },
+  "foot.L": {
+   "angle": 109.4
+  }
+ },
+ "source": "pose sheet"
+}

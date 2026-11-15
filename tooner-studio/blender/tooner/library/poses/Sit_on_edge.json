@@ -1,0 +1,67 @@
+{
+ "name": "Sit on edge",
+ "tags": "sit",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.2
+ ],
+ "bones": {
+  "hips": {
+   "angle": 180
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  },
+  "upper_arm.R": {
+   "angle": -15
+  },
+  "forearm.R": {
+   "angle": -5
+  },
+  "hand.R": {
+   "angle": -5
+  },
+  "upper_arm.L": {
+   "angle": 15
+  },
+  "forearm.L": {
+   "angle": 5
+  },
+  "hand.L": {
+   "angle": 5
+  },
+  "thigh.R": {
+   "dir": [
+    -0.12,
+    -0.99,
+    0.0
+   ]
+  },
+  "shin.R": {
+   "angle": -3
+  },
+  "foot.R": {
+   "angle": -85
+  },
+  "thigh.L": {
+   "dir": [
+    0.12,
+    -0.99,
+    0.0
+   ]
+  },
+  "shin.L": {
+   "angle": 3
+  },
+  "foot.L": {
+   "angle": 85
+  }
+ },
+ "source": "pose sheet"
+}

@@ -1,0 +1,59 @@
+{
+ "name": "Guard",
+ "tags": "fight",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.095
+ ],
+ "bones": {
+  "hips": {
+   "angle": -167.8
+  },
+  "head": {
+   "angle": -167.8
+  },
+  "hat": {
+   "angle": -167.8
+  },
+  "upper_arm.R": {
+   "angle": -47.0
+  },
+  "forearm.R": {
+   "angle": -149.0
+  },
+  "hand.R": {
+   "angle": -149.0
+  },
+  "upper_arm.L": {
+   "angle": 45.0
+  },
+  "forearm.L": {
+   "angle": -114.2
+  },
+  "hand.L": {
+   "angle": -114.2
+  },
+  "thigh.R": {
+   "angle": -54.6
+  },
+  "shin.R": {
+   "angle": 15.1
+  },
+  "foot.R": {
+   "angle": 105.1
+  },
+  "thigh.L": {
+   "angle": 39.2
+  },
+  "shin.L": {
+   "angle": 36.9
+  },
+  "foot.L": {
+   "angle": 126.9
+  }
+ },
+ "source": "pose sheet"
+}

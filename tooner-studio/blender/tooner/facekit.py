@@ -282,8 +282,16 @@ def build_face(name="Face", size=0.3, colors=None, line_width=None, mouth="line"
     ob["mouth_style"] = 0.0 if mouth == "line" else 1.0
     _store_shapes(ob, size)
     _morph_modifier(ob)
+    from . import gpwave
+    for part in PARTS:
+        gpwave.set_part_wave(ob, part, WAVE_PARTS.get(part, 0.0))
+    gpwave.add_wave(ob, size, after="Tooner face morph")
     set_mouth_style(ob, mouth)
     return ob
+
+
+# how much each part goes wavy with the line_wave slider (set your own with gpwave.set_part_wave)
+WAVE_PARTS = {"mouth_line": 1.0, "lips": 1.0, "mouth_inside": 1.0, "teeth_up": 1.0, "teeth_lo": 1.0, "tongue": 1.0, "brow": 1.0, "folds": 0.0, "nose": 0.0, "ears": 0.3, "eye_white": 0.0}
 
 
 def _deltas(p, base, size):
@@ -429,6 +437,9 @@ def set_expression(ob, name, amount=1.0, frame=None, behavior=None, mix=False):
 
 
 def set_viseme(ob, name, frame=None):
+    from . import packs
+    if ob.get("pack_mouth") and packs.set_viseme(ob, name, frame):
+        return
     for k in list(ob.keys()):
         if k.startswith("v_"):
             ob[k] = 1.0 if k == "v_" + name else 0.0
@@ -563,13 +574,15 @@ def apply_shape(ob, part, shape):
 LINE_PRESETS = {
     "crisp": {"thickness": 1.0, "smooth": 0.0, "noise": 0.0, "boil": 0.0},
     "soft": {"thickness": 1.25, "smooth": 0.6, "noise": 0.0, "boil": 0.0},
-    "rough": {"thickness": 1.0, "smooth": 0.0, "noise": 0.004, "boil": 1.0},
+    "sketchy": {"thickness": 1.0, "smooth": 0.0, "noise": 0.004, "boil": 1.0},   # pencil jitter, re-drawn each frame
     "marker": {"thickness": 1.45, "smooth": 0.3, "noise": 0.0008, "boil": 0.0},
 }
 
 
 def set_line_style(ob, preset="crisp"):
     """Blender Grease Pencil modifiers after the morph: thickness, smooth, noise (rough; 'boil' re-rolls it per frame)"""
+    if preset == "rough":
+        preset = "sketchy"
     s = LINE_PRESETS[preset] if isinstance(preset, str) else preset
     for mod in list(ob.modifiers):
         if mod.name.startswith("Line "):

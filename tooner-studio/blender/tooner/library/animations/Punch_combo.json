@@ -1,0 +1,41 @@
+{
+ "name": "Punch combo",
+ "kind": "animation",
+ "source": "pose sheet",
+ "behavior": {
+  "style": "snappy",
+  "amount": 0.45,
+  "overlap": 1
+ },
+ "keys": [
+  {
+   "pose": "Fight stance",
+   "at": 0
+  },
+  {
+   "pose": "Jab",
+   "at": 4,
+   "behavior": {
+    "anticipate": 0.3
+   }
+  },
+  {
+   "pose": "Fight stance",
+   "at": 9
+  },
+  {
+   "pose": "Punch",
+   "at": 13,
+   "behavior": {
+    "anticipate": 0.45
+   }
+  },
+  {
+   "pose": "Guard",
+   "at": 24,
+   "behavior": {
+    "style": "smooth"
+   }
+  }
+ ]
+}

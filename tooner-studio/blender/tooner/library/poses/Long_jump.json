@@ -1,0 +1,59 @@
+{
+ "name": "Long jump",
+ "tags": "jump",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0.12
+ ],
+ "bones": {
+  "hips": {
+   "angle": 168.1
+  },
+  "head": {
+   "angle": 168.1
+  },
+  "hat": {
+   "angle": 168.1
+  },
+  "upper_arm.R": {
+   "angle": -81.2
+  },
+  "forearm.R": {
+   "angle": -54.5
+  },
+  "hand.R": {
+   "angle": -54.5
+  },
+  "upper_arm.L": {
+   "angle": 96.8
+  },
+  "forearm.L": {
+   "angle": 90.0
+  },
+  "hand.L": {
+   "angle": 90.0
+  },
+  "thigh.R": {
+   "angle": -24.2
+  },
+  "shin.R": {
+   "angle": 38.0
+  },
+  "foot.R": {
+   "angle": 128.0
+  },
+  "thigh.L": {
+   "angle": 110.3
+  },
+  "shin.L": {
+   "angle": 8.1
+  },
+  "foot.L": {
+   "angle": 98.1
+  }
+ },
+ "source": "pose sheet"
+}

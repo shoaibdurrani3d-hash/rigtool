@@ -1,0 +1,59 @@
+{
+ "name": "Walk B (pass)",
+ "tags": "walk",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0.0
+ ],
+ "bones": {
+  "hips": {
+   "angle": 178
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  },
+  "upper_arm.R": {
+   "angle": 5
+  },
+  "forearm.R": {
+   "angle": 15
+  },
+  "hand.R": {
+   "angle": 15
+  },
+  "upper_arm.L": {
+   "angle": -5
+  },
+  "forearm.L": {
+   "angle": -5
+  },
+  "hand.L": {
+   "angle": -5
+  },
+  "thigh.R": {
+   "angle": -2
+  },
+  "shin.R": {
+   "angle": -25
+  },
+  "foot.R": {
+   "angle": 65
+  },
+  "thigh.L": {
+   "angle": 8
+  },
+  "shin.L": {
+   "angle": -2
+  },
+  "foot.L": {
+   "angle": 88
+  }
+ },
+ "source": "pose sheet"
+}

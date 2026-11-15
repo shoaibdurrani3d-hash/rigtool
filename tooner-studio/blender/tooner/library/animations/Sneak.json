@@ -1,0 +1,31 @@
+{
+ "name": "Sneak",
+ "kind": "animation",
+ "source": "pose sheet",
+ "loop": 2,
+ "gap": 8,
+ "behavior": {
+  "style": "smooth",
+  "overlap": 2
+ },
+ "keys": [
+  {
+   "pose": "Sneak",
+   "at": 0
+  },
+  {
+   "pose": "Low crouch",
+   "at": 8
+  },
+  {
+   "pose": "Sneak",
+   "at": 16,
+   "swap": true
+  },
+  {
+   "pose": "Low crouch",
+   "at": 24,
+   "swap": true
+  }
+ ]
+}

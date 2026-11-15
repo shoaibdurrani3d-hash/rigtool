@@ -1,0 +1,59 @@
+{
+ "name": "Leap",
+ "tags": "jump",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0.12
+ ],
+ "bones": {
+  "hips": {
+   "angle": 167.7
+  },
+  "head": {
+   "angle": 167.7
+  },
+  "hat": {
+   "angle": 167.7
+  },
+  "upper_arm.R": {
+   "angle": -49.4
+  },
+  "forearm.R": {
+   "angle": -43.7
+  },
+  "hand.R": {
+   "angle": -43.7
+  },
+  "upper_arm.L": {
+   "angle": 149.0
+  },
+  "forearm.L": {
+   "angle": 120.8
+  },
+  "hand.L": {
+   "angle": 120.8
+  },
+  "thigh.R": {
+   "angle": -35.0
+  },
+  "shin.R": {
+   "angle": -68.2
+  },
+  "foot.R": {
+   "angle": 21.8
+  },
+  "thigh.L": {
+   "angle": 90.0
+  },
+  "shin.L": {
+   "angle": 3.8
+  },
+  "foot.L": {
+   "angle": 93.8
+  }
+ },
+ "source": "pose sheet"
+}

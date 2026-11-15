@@ -1,0 +1,59 @@
+{
+ "name": "Run B (push)",
+ "tags": "run",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.095
+ ],
+ "bones": {
+  "hips": {
+   "angle": 163.3
+  },
+  "head": {
+   "angle": 163.3
+  },
+  "hat": {
+   "angle": 163.3
+  },
+  "upper_arm.R": {
+   "angle": -97.1
+  },
+  "forearm.R": {
+   "angle": -49.8
+  },
+  "hand.R": {
+   "angle": -49.8
+  },
+  "upper_arm.L": {
+   "angle": 29.7
+  },
+  "forearm.L": {
+   "angle": 156.8
+  },
+  "hand.L": {
+   "angle": 156.8
+  },
+  "thigh.R": {
+   "angle": -45.0
+  },
+  "shin.R": {
+   "angle": -76.0
+  },
+  "foot.R": {
+   "angle": 14.0
+  },
+  "thigh.L": {
+   "angle": 47.4
+  },
+  "shin.L": {
+   "angle": 23.0
+  },
+  "foot.L": {
+   "angle": 113.0
+  }
+ },
+ "source": "pose sheet"
+}

@@ -1,0 +1,59 @@
+{
+ "name": "Side kick",
+ "tags": "fight kick",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.055
+ ],
+ "bones": {
+  "hips": {
+   "angle": -146.3
+  },
+  "head": {
+   "angle": -146.3
+  },
+  "hat": {
+   "angle": -146.3
+  },
+  "upper_arm.R": {
+   "angle": -63.4
+  },
+  "forearm.R": {
+   "angle": 2.6
+  },
+  "hand.R": {
+   "angle": 2.6
+  },
+  "upper_arm.L": {
+   "angle": 59.0
+  },
+  "forearm.L": {
+   "angle": -74.1
+  },
+  "hand.L": {
+   "angle": -74.1
+  },
+  "thigh.R": {
+   "angle": -5.7
+  },
+  "shin.R": {
+   "angle": 10.1
+  },
+  "foot.R": {
+   "angle": 100.1
+  },
+  "thigh.L": {
+   "angle": 108.4
+  },
+  "shin.L": {
+   "angle": 99.5
+  },
+  "foot.L": {
+   "angle": 189.5
+  }
+ },
+ "source": "pose sheet"
+}

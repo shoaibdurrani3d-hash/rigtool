@@ -1,0 +1,59 @@
+{
+ "name": "Kneel cast",
+ "tags": "magic kneel",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.198
+ ],
+ "bones": {
+  "hips": {
+   "angle": -170.2
+  },
+  "head": {
+   "angle": -170.2
+  },
+  "hat": {
+   "angle": -170.2
+  },
+  "upper_arm.R": {
+   "angle": -115.9
+  },
+  "forearm.R": {
+   "angle": -146.7
+  },
+  "hand.R": {
+   "angle": -146.7
+  },
+  "upper_arm.L": {
+   "angle": 117.8
+  },
+  "forearm.L": {
+   "angle": 149.0
+  },
+  "hand.L": {
+   "angle": 149.0
+  },
+  "thigh.R": {
+   "angle": 10.1
+  },
+  "shin.R": {
+   "angle": 87.6
+  },
+  "foot.R": {
+   "angle": 2.6
+  },
+  "thigh.L": {
+   "angle": -82.9
+  },
+  "shin.L": {
+   "angle": 11.0
+  },
+  "foot.L": {
+   "angle": 96.0
+  }
+ },
+ "source": "pose sheet"
+}

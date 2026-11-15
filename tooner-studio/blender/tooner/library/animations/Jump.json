@@ -1,0 +1,55 @@
+{
+ "name": "Jump",
+ "kind": "animation",
+ "source": "pose sheet",
+ "behavior": {
+  "style": "snappy",
+  "amount": 0.4,
+  "overlap": 1.5,
+  "parts": {
+   "hat": {
+    "style": "elastic",
+    "amount": 0.9
+   }
+  }
+ },
+ "keys": [
+  {
+   "pose": "Stand",
+   "at": 0
+  },
+  {
+   "pose": "Squat",
+   "at": 5,
+   "behavior": {
+    "style": "smooth"
+   }
+  },
+  {
+   "pose": "Leap",
+   "at": 9
+  },
+  {
+   "pose": "Long jump",
+   "at": 16,
+   "behavior": {
+    "style": "smooth"
+   }
+  },
+  {
+   "pose": "Squat",
+   "at": 21,
+   "behavior": {
+    "style": "linear"
+   }
+  },
+  {
+   "pose": "Stand",
+   "at": 28,
+   "behavior": {
+    "style": "elastic",
+    "amount": 0.4
+   }
+  }
+ ]
+}

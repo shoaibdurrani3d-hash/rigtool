@@ -6,7 +6,7 @@
 bl_info = {
     "name": "Tooner",
     "author": "Tooner Studio",
-    "version": (0, 14, 1),
+    "version": (0, 14, 2),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar (N) > Tooner; File > Import > Tooner character (.svg)",
     "description": "Drawn characters with rubber-hose-to-elastic limbs, pose and animation libraries, in-between behaviours",
@@ -15,12 +15,12 @@ bl_info = {
 
 if "bpy" in locals():
     import importlib
-    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, ui_face
-    for m in (compat, svgimport, rig, poses, inbetween, facekit, ui, ui_face):
+    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, ui_face
+    for m in (compat, svgimport, rig, poses, inbetween, facekit, gpwave, packs, ui, ui_face):
         importlib.reload(m)
 else:
     import bpy
-    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, ui_face
+    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, ui_face
 
 
 def register():

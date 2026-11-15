@@ -1,0 +1,34 @@
+{
+ "name": "High kick",
+ "kind": "animation",
+ "source": "pose sheet",
+ "behavior": {
+  "style": "snappy",
+  "amount": 0.5,
+  "overlap": 1
+ },
+ "keys": [
+  {
+   "pose": "Fight stance",
+   "at": 0
+  },
+  {
+   "pose": "Guard",
+   "at": 4
+  },
+  {
+   "pose": "High kick",
+   "at": 9,
+   "behavior": {
+    "anticipate": 0.5
+   }
+  },
+  {
+   "pose": "Fight stance",
+   "at": 21,
+   "behavior": {
+    "style": "smooth"
+   }
+  }
+ ]
+}

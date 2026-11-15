@@ -121,6 +121,16 @@ def mirrored(pose):
     return out
 
 
+def swapped(pose):
+    """the same pose with the left and right limbs traded, still facing the same way (the other step of a walk)"""
+    out = json.loads(json.dumps(pose))
+    out["bones"] = {}
+    for b, e in pose["bones"].items():
+        nb = b[:-2] + (".L" if b.endswith(".R") else ".R") if b[-2:] in (".R", ".L") else b
+        out["bones"][nb] = dict(e)
+    return out
+
+
 def apply(rig, pose, amount=1.0, groups=None, exaggerate=1.0, mirror=False):
     """pose the rig (FK, parents first). amount blends from the current pose; exaggerate pushes each bone further
     from its rest direction; groups limits it to some body parts"""

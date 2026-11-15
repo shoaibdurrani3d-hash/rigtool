@@ -1,0 +1,59 @@
+{
+ "name": "Jab",
+ "tags": "fight",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.125
+ ],
+ "bones": {
+  "hips": {
+   "angle": -176.9
+  },
+  "head": {
+   "angle": -176.9
+  },
+  "hat": {
+   "angle": -176.9
+  },
+  "upper_arm.R": {
+   "angle": -39.8
+  },
+  "forearm.R": {
+   "angle": -70.7
+  },
+  "hand.R": {
+   "angle": -70.7
+  },
+  "upper_arm.L": {
+   "angle": 108.4
+  },
+  "forearm.L": {
+   "angle": 115.6
+  },
+  "hand.L": {
+   "angle": 115.6
+  },
+  "thigh.R": {
+   "angle": -43.3
+  },
+  "shin.R": {
+   "angle": 14.0
+  },
+  "foot.R": {
+   "angle": 104.0
+  },
+  "thigh.L": {
+   "angle": 42.0
+  },
+  "shin.L": {
+   "angle": 45.0
+  },
+  "foot.L": {
+   "angle": 135.0
+  }
+ },
+ "source": "pose sheet"
+}

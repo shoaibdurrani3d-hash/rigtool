@@ -1,0 +1,59 @@
+{
+ "name": "Cast",
+ "tags": "magic",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.144
+ ],
+ "bones": {
+  "hips": {
+   "angle": -163.2
+  },
+  "head": {
+   "angle": -163.2
+  },
+  "hat": {
+   "angle": -163.2
+  },
+  "upper_arm.R": {
+   "angle": -16.9
+  },
+  "forearm.R": {
+   "angle": 65.6
+  },
+  "hand.R": {
+   "angle": 65.6
+  },
+  "upper_arm.L": {
+   "angle": 97.7
+  },
+  "forearm.L": {
+   "angle": 122.0
+  },
+  "hand.L": {
+   "angle": 122.0
+  },
+  "thigh.R": {
+   "angle": -41.2
+  },
+  "shin.R": {
+   "angle": -42.4
+  },
+  "foot.R": {
+   "angle": -127.4
+  },
+  "thigh.L": {
+   "angle": 48.6
+  },
+  "shin.L": {
+   "angle": 45.0
+  },
+  "foot.L": {
+   "angle": 130.0
+  }
+ },
+ "source": "pose sheet"
+}

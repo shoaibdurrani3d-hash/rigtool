@@ -1,0 +1,59 @@
+{
+ "name": "Stumble",
+ "tags": "fall hit",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.007
+ ],
+ "bones": {
+  "hips": {
+   "angle": -142.1
+  },
+  "head": {
+   "angle": -142.1
+  },
+  "hat": {
+   "angle": -142.1
+  },
+  "upper_arm.R": {
+   "angle": -20.3
+  },
+  "forearm.R": {
+   "angle": -10.1
+  },
+  "hand.R": {
+   "angle": -10.1
+  },
+  "upper_arm.L": {
+   "angle": 110.0
+  },
+  "forearm.L": {
+   "angle": 90.0
+  },
+  "hand.L": {
+   "angle": 90.0
+  },
+  "thigh.R": {
+   "angle": 7.1
+  },
+  "shin.R": {
+   "angle": 12.5
+  },
+  "foot.R": {
+   "angle": -77.5
+  },
+  "thigh.L": {
+   "angle": 90.0
+  },
+  "shin.L": {
+   "angle": 63.4
+  },
+  "foot.L": {
+   "angle": -26.6
+  }
+ },
+ "source": "pose sheet"
+}

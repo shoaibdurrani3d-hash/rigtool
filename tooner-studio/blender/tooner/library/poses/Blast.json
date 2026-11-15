@@ -1,0 +1,59 @@
+{
+ "name": "Blast",
+ "tags": "magic",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.067
+ ],
+ "bones": {
+  "hips": {
+   "angle": -171.7
+  },
+  "head": {
+   "angle": -171.7
+  },
+  "hat": {
+   "angle": -171.7
+  },
+  "upper_arm.R": {
+   "angle": 33.7
+  },
+  "forearm.R": {
+   "angle": 90.0
+  },
+  "hand.R": {
+   "angle": 90.0
+  },
+  "upper_arm.L": {
+   "angle": 75.5
+  },
+  "forearm.L": {
+   "angle": 105.5
+  },
+  "hand.L": {
+   "angle": 105.5
+  },
+  "thigh.R": {
+   "angle": -32.0
+  },
+  "shin.R": {
+   "angle": -31.0
+  },
+  "foot.R": {
+   "angle": 59.0
+  },
+  "thigh.L": {
+   "angle": 28.5
+  },
+  "shin.L": {
+   "angle": 18.9
+  },
+  "foot.L": {
+   "angle": 108.9
+  }
+ },
+ "source": "pose sheet"
+}

@@ -1,0 +1,59 @@
+{
+ "name": "Walk A",
+ "tags": "walk",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.02
+ ],
+ "bones": {
+  "hips": {
+   "angle": 176
+  },
+  "head": {
+   "angle": 180
+  },
+  "hat": {
+   "angle": 180
+  },
+  "upper_arm.R": {
+   "angle": 25
+  },
+  "forearm.R": {
+   "angle": 45
+  },
+  "hand.R": {
+   "angle": 45
+  },
+  "upper_arm.L": {
+   "angle": -25
+  },
+  "forearm.L": {
+   "angle": -15
+  },
+  "hand.L": {
+   "angle": -15
+  },
+  "thigh.R": {
+   "angle": -22
+  },
+  "shin.R": {
+   "angle": -30
+  },
+  "foot.R": {
+   "angle": 60
+  },
+  "thigh.L": {
+   "angle": 24
+  },
+  "shin.L": {
+   "angle": 4
+  },
+  "foot.L": {
+   "angle": 94
+  }
+ },
+ "source": "pose sheet"
+}

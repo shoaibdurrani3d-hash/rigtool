@@ -1,0 +1,59 @@
+{
+ "name": "Sneak",
+ "tags": "stealth crouch",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.231
+ ],
+ "bones": {
+  "hips": {
+   "angle": -153.4
+  },
+  "head": {
+   "angle": -153.4
+  },
+  "hat": {
+   "angle": -153.4
+  },
+  "upper_arm.R": {
+   "angle": -27.8
+  },
+  "forearm.R": {
+   "angle": -24.7
+  },
+  "hand.R": {
+   "angle": -24.7
+  },
+  "upper_arm.L": {
+   "angle": 46.7
+  },
+  "forearm.L": {
+   "angle": 18.1
+  },
+  "hand.L": {
+   "angle": 18.1
+  },
+  "thigh.R": {
+   "angle": -81.5
+  },
+  "shin.R": {
+   "angle": 32.0
+  },
+  "foot.R": {
+   "angle": 122.0
+  },
+  "thigh.L": {
+   "angle": 32.0
+  },
+  "shin.L": {
+   "angle": 28.6
+  },
+  "foot.L": {
+   "angle": 118.6
+  }
+ },
+ "source": "pose sheet"
+}

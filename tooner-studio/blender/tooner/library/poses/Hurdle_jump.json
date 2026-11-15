@@ -1,0 +1,59 @@
+{
+ "name": "Hurdle jump",
+ "tags": "jump",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  0.12
+ ],
+ "bones": {
+  "hips": {
+   "angle": 157.3
+  },
+  "head": {
+   "angle": 157.3
+  },
+  "hat": {
+   "angle": 157.3
+  },
+  "upper_arm.R": {
+   "angle": -119.7
+  },
+  "forearm.R": {
+   "angle": -153.4
+  },
+  "hand.R": {
+   "angle": -153.4
+  },
+  "upper_arm.L": {
+   "angle": 90.0
+  },
+  "forearm.L": {
+   "angle": 104.0
+  },
+  "hand.L": {
+   "angle": 104.0
+  },
+  "thigh.R": {
+   "angle": -53.5
+  },
+  "shin.R": {
+   "angle": -87.1
+  },
+  "foot.R": {
+   "angle": 2.9
+  },
+  "thigh.L": {
+   "angle": 125.8
+  },
+  "shin.L": {
+   "angle": 50.2
+  },
+  "foot.L": {
+   "angle": 140.2
+  }
+ },
+ "source": "pose sheet"
+}

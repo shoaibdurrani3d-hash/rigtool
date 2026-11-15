@@ -1,0 +1,59 @@
+{
+ "name": "Fight stance",
+ "tags": "fight",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.1
+ ],
+ "bones": {
+  "hips": {
+   "angle": 177.1
+  },
+  "head": {
+   "angle": 177.1
+  },
+  "hat": {
+   "angle": 177.1
+  },
+  "upper_arm.R": {
+   "angle": -64.1
+  },
+  "forearm.R": {
+   "angle": -90.0
+  },
+  "hand.R": {
+   "angle": -90.0
+  },
+  "upper_arm.L": {
+   "angle": 86.2
+  },
+  "forearm.L": {
+   "angle": 51.3
+  },
+  "hand.L": {
+   "angle": 51.3
+  },
+  "thigh.R": {
+   "angle": -45.0
+  },
+  "shin.R": {
+   "angle": -25.9
+  },
+  "foot.R": {
+   "angle": -110.9
+  },
+  "thigh.L": {
+   "angle": 45.9
+  },
+  "shin.L": {
+   "angle": 31.9
+  },
+  "foot.L": {
+   "angle": 116.9
+  }
+ },
+ "source": "pose sheet"
+}

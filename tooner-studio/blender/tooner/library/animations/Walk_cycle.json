@@ -1,0 +1,31 @@
+{
+ "name": "Walk cycle",
+ "kind": "animation",
+ "source": "pose sheet",
+ "loop": 2,
+ "gap": 6,
+ "behavior": {
+  "style": "smooth",
+  "overlap": 1.5
+ },
+ "keys": [
+  {
+   "pose": "Walk A",
+   "at": 0
+  },
+  {
+   "pose": "Walk B (pass)",
+   "at": 6
+  },
+  {
+   "pose": "Walk A",
+   "at": 12,
+   "swap": true
+  },
+  {
+   "pose": "Walk B (pass)",
+   "at": 18,
+   "swap": true
+  }
+ ]
+}

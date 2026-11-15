@@ -1,0 +1,59 @@
+{
+ "name": "Hug knees",
+ "tags": "sit",
+ "kind": "pose",
+ "format": 1,
+ "move": [
+  0,
+  0,
+  -0.3
+ ],
+ "bones": {
+  "hips": {
+   "angle": 160
+  },
+  "head": {
+   "angle": 150
+  },
+  "hat": {
+   "angle": 150
+  },
+  "upper_arm.R": {
+   "angle": 60
+  },
+  "forearm.R": {
+   "angle": 100
+  },
+  "hand.R": {
+   "angle": 100
+  },
+  "upper_arm.L": {
+   "angle": 65
+  },
+  "forearm.L": {
+   "angle": 105
+  },
+  "hand.L": {
+   "angle": 105
+  },
+  "thigh.R": {
+   "angle": 118
+  },
+  "shin.R": {
+   "angle": 8
+  },
+  "foot.R": {
+   "angle": 98
+  },
+  "thigh.L": {
+   "angle": 122
+  },
+  "shin.L": {
+   "angle": 12
+  },
+  "foot.L": {
+   "angle": 102
+  }
+ },
+ "source": "pose sheet"
+}
