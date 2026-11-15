@@ -321,8 +321,14 @@ def _store_shapes(ob, size):
     ob["tooner_extra"] = extra
 
 
+# shapes that pull the parts they touch TO a target instead of adding on top: a blink closes the eye from any
+# expression (adding the closing offset to an already half-shut "bored" lid would push it past closed)
+OVERRIDE = ("f_blink_L", "f_blink_R")
+
+
 def write_delta(ob, key, d):
-    """store one offset set as the point attribute d_<key> on every part"""
+    """store one offset set as the point attribute d_<key> on every part (override shapes also get m_<key>: 1 on
+    every point of a stroke the shape moves)"""
     gp = ob.data
     for L in gp.layers:
         dr = L.frames[0].drawing
@@ -332,11 +338,18 @@ def write_delta(ob, key, d):
         n = len(at.data)
         for i in range(n):
             at.data[i].vector = flat[i] if i < len(flat) else (0, 0, 0)
+        if key in OVERRIDE:
+            mk = dr.attributes.get("m_" + key) or dr.attributes.new("m_" + key, "FLOAT", "POINT")
+            mask = [1.0 if any(abs(c) > 1e-9 for v in stroke for c in v) else 0.0
+                    for stroke in d.get(L.name, []) for v in stroke]
+            for i in range(len(mk.data)):
+                mk.data[i].value = mask[i] if i < len(mask) else 0.0
 
 
 def _morph_modifier(ob):
     """the morph: position += sum of weight x offset over every stored shape; each weight is a control on the face
-    object (keyable custom properties), wired by drivers"""
+    object (keyable custom properties), wired by drivers. Override shapes (blinks) then pull the strokes they touch
+    toward their own target: position = mix(position, rest + offset, weight)"""
     keys = list(all_shapes().keys()) + list(ob.get("tooner_extra", []))
     ng = bpy.data.node_groups.new(ob.name + "_morph", "GeometryNodeTree")
     ng.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
@@ -344,8 +357,9 @@ def _morph_modifier(ob):
     N, Lk = ng.nodes, ng.links
     gi = N.new("NodeGroupInput"); go = N.new("NodeGroupOutput")
     total = None
-    for i, k in enumerate(keys):
+    for k in keys:
         ng.interface.new_socket(k, in_out="INPUT", socket_type="NodeSocketFloat")
+    for i, k in enumerate([k for k in keys if k not in OVERRIDE]):
         na = N.new("GeometryNodeInputNamedAttribute"); na.data_type = "FLOAT_VECTOR"; na.inputs["Name"].default_value = "d_" + k
         sc = N.new("ShaderNodeVectorMath"); sc.operation = "SCALE"
         Lk.new(na.outputs["Attribute"], sc.inputs[0]); Lk.new(gi.outputs[k], sc.inputs["Scale"])
@@ -355,8 +369,23 @@ def _morph_modifier(ob):
         else:
             add = N.new("ShaderNodeVectorMath"); add.operation = "ADD"; add.location = (440, -i * 160)
             Lk.new(total, add.inputs[0]); Lk.new(sc.outputs[0], add.inputs[1]); total = add.outputs[0]
-    sp = N.new("GeometryNodeSetPosition"); sp.location = (700, 0)
-    Lk.new(gi.outputs["Geometry"], sp.inputs["Geometry"]); Lk.new(total, sp.inputs["Offset"]); Lk.new(sp.outputs[0], go.inputs[0])
+    pos = N.new("GeometryNodeInputPosition"); pos.location = (440, 200)
+    cur = N.new("ShaderNodeVectorMath"); cur.operation = "ADD"; cur.location = (600, 200)
+    Lk.new(pos.outputs[0], cur.inputs[0]); Lk.new(total, cur.inputs[1]); cur = cur.outputs[0]
+    for j, k in enumerate([k for k in keys if k in OVERRIDE]):
+        na = N.new("GeometryNodeInputNamedAttribute"); na.data_type = "FLOAT_VECTOR"; na.inputs["Name"].default_value = "d_" + k
+        nm = N.new("GeometryNodeInputNamedAttribute"); nm.data_type = "FLOAT"; nm.inputs["Name"].default_value = "m_" + k
+        tg = N.new("ShaderNodeVectorMath"); tg.operation = "ADD"
+        Lk.new(pos.outputs[0], tg.inputs[0]); Lk.new(na.outputs["Attribute"], tg.inputs[1])
+        fac = N.new("ShaderNodeMath"); fac.operation = "MULTIPLY"; fac.use_clamp = True
+        Lk.new(gi.outputs[k], fac.inputs[0]); Lk.new(nm.outputs["Attribute"], fac.inputs[1])
+        mx = N.new("ShaderNodeMix"); mx.data_type = "VECTOR"
+        Lk.new(fac.outputs[0], mx.inputs[0]); Lk.new(cur, mx.inputs[4]); Lk.new(tg.outputs[0], mx.inputs[5])
+        for q, nd in enumerate((na, nm, tg, fac, mx)):
+            nd.location = (760 + q * 180, 400 + j * 260)
+        cur = mx.outputs[1]
+    sp = N.new("GeometryNodeSetPosition"); sp.location = (1700, 0)
+    Lk.new(gi.outputs["Geometry"], sp.inputs["Geometry"]); Lk.new(cur, sp.inputs["Position"]); Lk.new(sp.outputs[0], go.inputs[0])
     m = ob.modifiers.new("Tooner face morph", "NODES"); m.node_group = ng
     ids = {it.name: it.identifier for it in ng.interface.items_tree if getattr(it, "in_out", "") == "INPUT" and it.name != "Geometry"}
     for k in keys:

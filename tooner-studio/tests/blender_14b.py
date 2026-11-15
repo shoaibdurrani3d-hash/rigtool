@@ -73,6 +73,13 @@ ok(max(p.z for p in gr["mouth_inside"]) - min(p.z for p in gr["mouth_inside"]) >
 os.remove(path)
 F.set_line_style(face, "rough")
 ok(any(m.type == "GREASE_PENCIL_NOISE" for m in face.modifiers) and face.modifiers[0].name == "Tooner face morph", "line style = Grease Pencil modifiers after the morph")
+# a blink closes the eye from any expression (it pulls the lids to closed instead of adding on top)
+F.set_line_style(face, "crisp")
+F.set_expression(face, "calm"); face["f_blink_L"] = face["f_blink_R"] = 1.0; shut = pts(face)
+F.set_expression(face, "bored"); bshut = pts(face)
+errb = max((a - b).length for part in ("lid_up", "lid_lo") for a, b in zip(shut[part], bshut[part]))
+ok(errb < 1e-5, "blink from 'bored' closes the lids exactly like from calm (no overshoot, err %.1e)" % errb)
+face["f_blink_L"] = face["f_blink_R"] = 0.0
 # on a character
 rg = R.make_character(os.path.join(HERE, "..", "examples", "assets", "rusty_rig.svg"), "Rusty", 1.3)
 c, r = F.face_area(rg)
