@@ -439,9 +439,15 @@ def _sheet_of(folder, feat):
     return None
 
 
+_PACKS = [0.0, None]
+
+
 def list_packs():
     """-> {name: {feature: path}}: a traced pack (<feature>.json) or a raw sheet (<feature>.png / .svg / .psd ...)
-    that is traced the first time it is used"""
+    that is traced the first time it is used (the disk is looked at most every 2 s: panels redraw constantly)"""
+    import time
+    if _PACKS[1] is not None and time.time() - _PACKS[0] < 2.0:
+        return _PACKS[1]
     out = {}
     for d in pack_dirs():
         if not os.path.isdir(d):
@@ -458,6 +464,7 @@ def list_packs():
                     sh = _sheet_of(folder, feat)
                     if sh:
                         out.setdefault(n, {})[feat] = sh
+    _PACKS[0], _PACKS[1] = time.time(), out
     return out
 
 
@@ -497,6 +504,7 @@ def save_pack(pack, rgb=None, folder=None):
     d = os.path.join(folder or _lib(), pack["name"])
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, pack["feature"] + ".json")
+    _PACKS[1] = None
     json.dump(pack, open(p, "w", encoding="utf-8"), separators=(",", ":"))
     if rgb is not None:
         td = os.path.join(d, "thumbs_" + pack["feature"]); os.makedirs(td, exist_ok=True)
@@ -657,6 +665,8 @@ def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
         else:
             ob.id_properties_ui(key).update(min=lo, max=hi, soft_min=lo, soft_max=hi)
     _pack_modifier(ob)
+    from .facekit import update_board
+    update_board(ob)
     if "line_wave" in ob:
         from . import gpwave
         gpwave.add_wave(ob, size, after=MOD)
@@ -685,6 +695,8 @@ def remove_pack(ob, feature, show_default=True):
             m = ob.modifiers.get(MOD)
             if m:
                 ob.modifiers.remove(m)
+        from .facekit import update_board
+        update_board(ob)
 
 
 def _pack_modifier(ob):
@@ -804,17 +816,38 @@ def _pack_modifier(ob):
     Lk.new(geo, go.inputs[0])
     m = ob.modifiers.new(MOD, "NODES"); m.node_group = ng
     ids = {it.name: it.identifier for it in ng.interface.items_tree if getattr(it, "in_out", "") == "INPUT" and it.name != "Geometry"}
+    from .facekit import control_ball, BAR_OFF, CTL
+    lim = size * CTL
     for sock, s in wires:
         feat = sock.split("_", 1)[0]
         prop = {"blinkL": "f_blink_L", "blinkR": "f_blink_R", "lookx": "f_look_x", "looky": "f_look_y"}.get(s, "%s_%s" % (feat, s))
         if prop not in ob:
             ob[prop] = 0.0
         expr = {"x": "v * %r" % size, "y": "v * %r" % size, "rot": "-v"}.get(s, "v")
-        if s in ("a", "b"):
-            expr = "min(max(round(v), 0), %d)" % (ob["pack_%s_n" % feat] - 1)
         fc = ob.driver_add('modifiers["%s"].properties.inputs.%s.value' % (MOD, ids[sock]))
-        d = fc.driver; d.type = "SCRIPTED"; d.expression = expr
+        d = fc.driver; d.type = "SCRIPTED"
+        for vv in list(d.variables):
+            d.variables.remove(vv)
         v = d.variables.new(); v.name = "v"; v.type = "SINGLE_PROP"; v.targets[0].id = ob; v.targets[0].data_path = '["%s"]' % prop
+        # the on-screen controls add to the panel values (blink lines, look ball) or take over (pack bars)
+        ctl = {"blinkL": ("blink_L", "LOC_Z"), "blinkR": ("blink_R", "LOC_Z"), "lookx": ("look", "LOC_X"), "looky": ("look", "LOC_Z")}.get(s)
+        bar = control_ball(ob, "eyes_bar" if feat == "eyes" else "lips_bar") if feat in ("eyes", "mouth") and s in ("a", "b", "t") else None
+        if ctl and control_ball(ob, ctl[0]):
+            b = d.variables.new(); b.name = "b"; b.type = "TRANSFORMS"; b.targets[0].id = control_ball(ob, ctl[0])
+            b.targets[0].transform_type = ctl[1]; b.targets[0].transform_space = "LOCAL_SPACE"
+            expr = "v + b / %.6f" % lim
+        if s in ("a", "b", "t"):
+            N = ob["pack_%s_n" % feat] - 1
+            base = "min(max(round(v), 0), %d)" % N if s != "t" else "v"
+            if bar:
+                b = d.variables.new(); b.name = "r"; b.type = "TRANSFORMS"; b.targets[0].id = bar
+                b.targets[0].transform_type = "LOC_Z"; b.targets[0].transform_space = "LOCAL_SPACE"
+                k = "(max(r / %.6f - %g, 0) / %g * %d)" % (lim, BAR_OFF, 1 - BAR_OFF, N)
+                live = {"a": "min(floor(%s), %d)" % (k, N), "b": "min(floor(%s) + 1, %d)" % (k, N), "t": "%s - floor(%s)" % (k, k)}[s]
+                expr = "%s if r < %.6f else %s" % (base, BAR_OFF * lim, live)
+            else:
+                expr = base
+        d.expression = expr
     # right after the expression morph, before the wave and the line look
     names = [md.name for md in ob.modifiers]
     want = names.index("Tooner face morph") + 1 if "Tooner face morph" in names else 0

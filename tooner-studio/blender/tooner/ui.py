@@ -50,13 +50,20 @@ def icon_of(kind, name):
     return pc[key].icon_id
 
 
+_ITEMS_MEMO = {}
+
+
 def _items(kind):
     def f(self, context):
         lib = P.list_items(kind)
         cat, q = _flt(kind, self)
         names = P.find(kind, cat, q)
+        mk = (kind, id(names))
+        if _ITEMS_MEMO.get(kind, (None,))[0] == mk:
+            return _ITEMS_MEMO[kind][1]
         items = [(n, n, "%s · %s" % (P.category_of(lib[n]), lib[n].get("tags", "")), icon_of(kind, n), i) for i, n in enumerate(names)] or [("none", "(nothing matches)", "", 0, 0)]
         _ENUM_CACHE[kind] = items           # Blender needs these strings kept alive
+        _ITEMS_MEMO[kind] = (mk, items)
         return items
     return f
 
@@ -64,11 +71,15 @@ def _items(kind):
 def _cats(kind):
     def f(self, context):
         lib = P.list_items(kind)
+        hit = _ENUM_CACHE.get("catkey_" + kind)
+        if hit == id(lib):
+            return _ENUM_CACHE["cat_" + kind]
         counts = {}
         for it in lib.values():
             c = P.category_of(it); counts[c] = counts.get(c, 0) + 1
         items = [("All", "All (%d)" % len(lib), "")] + [(c, "%s (%d)" % (c, counts[c]), "") for c in P.categories(kind)]
         _ENUM_CACHE["cat_" + kind] = items
+        _ENUM_CACHE["catkey_" + kind] = id(lib)
         return items
     return f
 

@@ -26,10 +26,13 @@ GROUP_OF = {b: g for g, bs in GROUPS.items() for b in bs}
 
 
 def user_library():
+    if _USER_LIB:
+        return _USER_LIB[0]
     try:
         base = bpy.utils.user_resource("SCRIPTS", path="tooner_library", create=True)
     except Exception:
         base = os.path.join(os.path.expanduser("~"), ".tooner_library")
+    _USER_LIB.append(base)
     return base
 
 
@@ -37,7 +40,8 @@ def library_dirs(kind):
     """built-in first, then yours (yours wins on the same name)"""
     out = [os.path.join(BUILTIN, kind)]
     u = os.path.join(user_library(), kind)
-    os.makedirs(u, exist_ok=True)
+    if not os.path.isdir(u):
+        os.makedirs(u, exist_ok=True)
     out.append(u)
     return out
 
@@ -45,8 +49,17 @@ def library_dirs(kind):
 _LIB_CACHE = {}
 
 
+_CHECKED = {}
+_USER_LIB = []
+
+
 def _read_dir(d):
     """every pose / animation in one library folder: single-item files and bundles ({"kind": "bundle", "items": [...]})"""
+    import time
+    hit = _LIB_CACHE.get(d)
+    if hit and time.time() - _CHECKED.get(d, 0) < 2.0:      # panels redraw constantly: look at the disk at most every 2 s
+        return hit[1]
+    _CHECKED[d] = time.time()
     stamp = tuple((f, os.path.getmtime(os.path.join(d, f))) for f in sorted(os.listdir(d)) if f.endswith(".json"))
     hit = _LIB_CACHE.get(d)
     if hit and hit[0] == stamp:
@@ -65,34 +78,57 @@ def _read_dir(d):
     return items
 
 
+_MERGED = {}
+
+
 def list_items(kind):
     """all poses / animations by name: built-in (incl. the Tooner library bundle), then yours (yours win on a name clash)"""
+    parts = [_read_dir(d) for d in library_dirs(kind) if os.path.isdir(d)]
+    key = tuple(id(p) for p in parts)
+    hit = _MERGED.get(kind)
+    if hit and hit[0] == key:
+        return hit[1]
     items = {}
-    for d in library_dirs(kind):
-        if os.path.isdir(d):
-            items.update(_read_dir(d))
+    for p in parts:
+        items.update(p)
+    _MERGED[kind] = (key, items)
+    _FIND.clear()
     return items
+
+
+_FIND = {}
 
 
 def categories(kind):
     """category names in library order ("Mine" for your own, "Tooner for Blender" for the add-on's own)"""
+    items = list_items(kind)
+    key = ("cats", kind, id(items))
+    if key in _FIND:
+        return _FIND[key]
     out = []
-    for it in list_items(kind).values():
+    for it in items.values():
         c = category_of(it)
         if c not in out:
             out.append(c)
+    _FIND[key] = out
     return out
 
 
 def category_of(it):
-    if it.get("cat"):
-        return it["cat"]
+    c = it.get("cat") or it.get("_cat")
+    if c:
+        return c
     f = it.get("_file", "")
-    return "Mine" if f.startswith(user_library()) else "Tooner for Blender"
+    it["_cat"] = c = "Mine" if f.startswith(user_library()) else "Tooner for Blender"
+    return c
 
 
 def find(kind, category="All", query=""):
     """names in a category, matching every word of the search (name, tags, category)"""
+    items = list_items(kind)
+    key = (kind, category, query, id(items))
+    if key in _FIND:
+        return _FIND[key]
     words = query.lower().split()
     out = []
     for n, it in list_items(kind).items():
@@ -101,6 +137,7 @@ def find(kind, category="All", query=""):
         hay = " ".join([n, str(it.get("tags", "")), category_of(it)]).lower()
         if all(w in hay for w in words):
             out.append(n)
+    _FIND[key] = out
     return out
 
 
@@ -110,6 +147,7 @@ def save_item(kind, data):
     safe = "".join(c if c.isalnum() or c in "-_ " else "_" for c in data["name"]).strip().replace(" ", "_")
     path = os.path.join(d, safe + ".json")
     json.dump(data, open(path, "w", encoding="utf-8"), indent=1)
+    _CHECKED.clear()                       # show it in the library right away
     return path
 
 

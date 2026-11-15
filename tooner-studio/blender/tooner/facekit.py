@@ -646,14 +646,21 @@ def attach_to_character(face, rig, head_bone="head", offset=(0.0, -0.01, 0.0)):
 # ---------------------------------------------------------------- on-screen controls (in the 3D view)
 # Each control is a frame (a square or a line) with a ball inside; drag the ball (G), key it (K). The ball's
 # position adds to the face's own control values, so panel sliders, keys and on-screen balls all work together.
+CTL = 0.4          # control size (a box's half width, a slider's length) in face sizes
 CONTROLS = {   # name: (offset beside the face in face units, kind, ball x -> feature, ball z -> feature, z sign)
-    "look":   ((1.55, 0.55), "box", "f_look_x", "f_look_y", 1),
-    "brows":  ((1.55, 0.05), "box", "f_brow_angle", "f_brow_up", 1),
-    "mouth":  ((1.55, -0.45), "box", "f_smile", "f_open", -1),
-    "blink_L": ((2.25, 0.55), "line", None, "f_blink_L", 1),
-    "blink_R": ((2.45, 0.55), "line", None, "f_blink_R", 1),
-    "mix":    ((1.95, -1.05), "hline", "mix", None, 1),
+    "look":   ((2.0, 0.55), "box", "f_look_x", "f_look_y", 1),
+    "blink_L": ((2.75, 0.95), "line", None, "f_blink_L", 1),
+    "blink_R": ((3.05, 0.95), "line", None, "f_blink_R", 1),
+    "brows":  ((2.0, -0.45), "box", "f_brow_angle", "f_brow_up", 1),
+    "mouth":  ((2.0, -1.45), "box", "f_smile", "f_open", -1),
+    "mix":    ((2.6, -1.3), "hline", "mix", None, 1),
+    # feature packs: drag along the bar to morph through the pack's drawings; the first notch = off (panel picks)
+    "eyes_bar": ((2.6, -0.2), "hline", "pack_eyes", None, 1),
+    "lips_bar": ((2.6, -0.6), "hline", "pack_mouth", None, 1),
 }
+PACK_CONTROLS = {"eyes_bar", "lips_bar"}            # shown when the face uses a pack
+CLASSIC_CONTROLS = {"brows", "mouth", "mix"}        # only move the classic parts: hidden while packs replace them
+BAR_OFF = 0.03                                      # the bar's "off" notch (fraction of its length)
 
 
 def _empty(name, display, size, parent, loc):
@@ -671,19 +678,27 @@ def add_controls(face):
     """the on-screen joysticks / sliders for a face, beside it, wired into its morph"""
     s = face.get("tooner_face_size", 0.3)
     made = {}
+    # the board hangs on the character (not on the head bone that the face rides): posing never moves it, so the
+    # face is not re-evaluated on every bone move (that was the pose-mode lag)
+    holder = face.parent if (face.parent and face.parent.type == "ARMATURE") else None
+    bpy.context.view_layer.update()
+    fm = face.matrix_world.copy()
     for name, ((ox, oz), kind, fx, fz, zsign) in CONTROLS.items():
-        frame = _empty("%s_ctl_%s" % (face.name, name), "CUBE" if kind == "box" else "SINGLE_ARROW", s * 0.22, face, (ox * s, 0, oz * s))
+        frame = _empty("%s_ctl_%s" % (face.name, name), "CUBE" if kind == "box" else "SINGLE_ARROW", s * CTL, holder, (0, 0, 0))
+        frame["tooner_board"] = face.name
         if kind == "box":
             frame.scale = (1, 0.02, 1)
         elif kind == "line":
             frame.rotation_euler = (math.pi, 0, 0)           # arrow points down: drag down to close
         else:
             frame.rotation_euler = (0, math.pi / 2, 0)       # sideways slider
-        ball = _empty("%s_%s" % (face.name, name), "SPHERE", s * 0.05, frame, (0, 0, 0))
+        from mathutils import Matrix, Euler
+        frame.matrix_world = fm @ Matrix.Translation((ox * s, 0, oz * s)) @ Euler(frame.rotation_euler).to_matrix().to_4x4() @ Matrix.Diagonal(tuple(frame.scale) + (1,))
+        ball = _empty("%s_%s" % (face.name, name), "SPHERE", s * 0.075, frame, (0, 0, 0))
         ball.hide_render = True
         # stay inside the frame
         c = ball.constraints.new("LIMIT_LOCATION"); c.owner_space = "LOCAL"; c.use_transform_limit = True
-        lim = s * 0.22
+        lim = s * CTL
         c.use_min_x = c.use_max_x = c.use_min_y = c.use_max_y = c.use_min_z = c.use_max_z = True
         c.min_y = c.max_y = 0
         if kind == "box":
@@ -696,9 +711,33 @@ def add_controls(face):
         made[name] = (ball, lim, kind, fx, fz, zsign)
     face["tooner_controls"] = [n for n in made]
     _wire_controls(face, made)
+    from . import packs
+    if any(face.get("pack_" + f) for f in packs.FEATURES):
+        packs._pack_modifier(face)          # the pack reads the balls too
+        if "line_wave" in face:
+            from . import gpwave
+            gpwave.add_wave(face, s, after=packs.MOD)
+    update_board(face)
     face["mix_a"] = "calm"; face["mix_b"] = "happy"
     set_mix_pair(face, "calm", "happy")
     return made
+
+
+def control_ball(face, name):
+    return bpy.data.objects.get("%s_%s" % (face.name, name))
+
+
+def update_board(face):
+    """show the controls that do something for this face: pack bars with packs, classic controls without"""
+    packed = bool(face.get("pack_eyes") or face.get("pack_mouth"))
+    for name in face.get("tooner_controls", []):
+        fr = bpy.data.objects.get("%s_ctl_%s" % (face.name, name))
+        ball = control_ball(face, name)
+        hide = (name in PACK_CONTROLS and not face.get("pack_" + ("eyes" if name == "eyes_bar" else "mouth"))) or \
+               (name in CLASSIC_CONTROLS and packed)
+        for o in (fr, ball):
+            if o:
+                o.hide_viewport = hide
 
 
 def _wire_controls(face, made):
@@ -726,7 +765,7 @@ def set_mix_pair(face, a, b):
     ids = {it.name: it.identifier for it in m.node_group.interface.items_tree if getattr(it, "in_out", "") == "INPUT"}
     ball = bpy.data.objects.get("%s_mix" % face.name)
     face["mix_a"], face["mix_b"] = a, b
-    lim = face.get("tooner_face_size", 0.3) * 0.22
+    lim = face.get("tooner_face_size", 0.3) * CTL
     for key, ident in ids.items():
         if not key.startswith("x_"):
             continue

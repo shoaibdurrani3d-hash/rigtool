@@ -122,3 +122,14 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
 - **Walk along a path**: *New path* puts a curve in front of the character; edit it, select it with the
   character, and *Walk along path* makes it walk (or run, sneak…) from the current frame to the end of the path,
   facing the way it goes.
+
+## Stage 15B (fixes)
+- **No more lag in Pose Mode**: the on-screen control board used to hang on the head bone, so every bone move
+  rebuilt the whole face (pose update 8 ms → 1 ms). It now hangs on the character, so it still moves with the
+  character but posing doesn't touch it. The pose and animation lists are also cached instead of being re-read for
+  every panel redraw.
+- **On-screen controls work on pack faces**: the look ball moves the pupils and the two blink lines close each eye.
+  The new **Eyes bar** and **Lips bar** morph through the pack's drawings as you drag them; key them like any
+  control. Their first notch (far left) is "off", which leaves the panel picker and slider in charge. Controls that
+  only drive the classic face (brows, mouth box, expression slider) are hidden while a pack replaces those parts.
+- Bigger, cleaner board, laid out beside the face.
