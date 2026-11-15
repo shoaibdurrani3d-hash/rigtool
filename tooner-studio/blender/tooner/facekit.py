@@ -619,7 +619,9 @@ def face_area(rig):
         mid = [v for v in av if x0 + (x1 - x0) * 0.25 < v.x < x0 + (x1 - x0) * 0.75 and z0 < v.z < z1]
         if mid:
             top = min(top, min(v.z for v in mid))
-    acc_y = min([y0] + ([(o.matrix_world @ v.co).y for o in acc for v in o.data.vertices] if acc else []))
+    # the face goes in front of the head and the hair / hat over it, but behind "front" layers (hair_front)
+    acc_y = min([y0] + ([(o.matrix_world @ v.co).y for o in acc if "front" not in str(o.get("tooner_part", "")).lower()
+                         for v in o.data.vertices] if acc else []))
     # as wide as the head (ears at its sides); the eyes just under whatever covers the top of the head
     r = (x1 - x0) / 2 * 0.98
     cz = z0 + (z1 - z0) / 2 if top >= z1 - 1e-6 else max(z0 + r * 0.5, top - 0.55 * r)

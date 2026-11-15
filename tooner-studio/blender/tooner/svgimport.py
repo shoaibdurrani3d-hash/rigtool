@@ -331,8 +331,12 @@ _MATS = {}
 def flat_material(rgb, alpha=1.0):
     key = (round(rgb[0], 3), round(rgb[1], 3), round(rgb[2], 3), round(alpha, 2))
     m = _MATS.get(key)
-    if m and m.name in bpy.data.materials:
-        return m
+    try:
+        if m and bpy.data.materials.get(m.name) == m:
+            return m
+    except ReferenceError:            # deleted (another character removed, undo, new file): make a fresh one
+        pass
+    _MATS.pop(key, None)
     lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
     m = bpy.data.materials.new("toon_%02x%02x%02x" % tuple(int(c * 255) for c in rgb))
     m.use_nodes = True

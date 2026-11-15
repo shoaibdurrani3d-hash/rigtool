@@ -18,14 +18,17 @@ import bpy, os, json, math
 import numpy as np
 
 M_PTS = 64                       # points per outline (every shape in a pack has the same)
-FEATURES = ("eyes", "mouth")
+FEATURES = ("eyes", "mouth", "brows", "nose", "ears", "hair")
 POOLS = ("color", "ink", "hole", "inner", "hole2")      # draw order, bottom to top (an eye ring, its hole, the pupil, its shine)
 DEFAULT_PART_LAYERS = {
     "eyes": ["eye_white", "iris", "pupil", "highlight", "lid_lo", "lid_up", "brow"],
     "mouth": ["lips", "mouth_inside", "tongue", "teeth_lo", "teeth_up", "mouth_line", "folds"],
+    "brows": ["brow"], "nose": ["nose"], "ears": ["ears"], "hair": [],
 }
+LABELS = {"eyes": "Eyes", "mouth": "Lips", "brows": "Brows", "nose": "Nose", "ears": "Ears", "hair": "Hair"}
 # where a pack's drawings sit on a face, in face sizes: centre and how wide one sheet cell is
-PLACE = {"eyes": ((0.0, 0.14), 1.25), "mouth": ((0.0, -0.32), 1.1)}
+PLACE = {"eyes": ((0.0, 0.12), 1.55), "mouth": ((0.0, -0.31), 1.3), "brows": ((0.0, 0.42), 1.55), "nose": ((0.0, -0.08), 0.8),
+         "ears": ((0.0, 0.02), 2.3), "hair": ((0.0, 0.55), 2.4)}
 MOD = "Tooner pack"
 
 
@@ -347,7 +350,7 @@ def trace_cell(rgb, classes, min_area=8.0):
 
 # ================================================================ a pack: every drawing on the same slots
 def _side(cu, feature):
-    if feature != "eyes":
+    if feature not in ("eyes", "brows", "ears"):
         return "C"
     return "L" if cu < -0.07 else ("R" if cu > 0.07 else "C")
 
@@ -425,24 +428,67 @@ def pack_dirs():
     return [builtin_dir(), _lib()]
 
 
+SHEET_EXT = (".svg", ".psd", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp", ".tga")
+
+
+def _sheet_of(folder, feat):
+    for ext in SHEET_EXT:
+        p = os.path.join(folder, feat + ext)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
 def list_packs():
-    """-> {name: {feature: path}}"""
+    """-> {name: {feature: path}}: a traced pack (<feature>.json) or a raw sheet (<feature>.png / .svg / .psd ...)
+    that is traced the first time it is used"""
     out = {}
     for d in pack_dirs():
         if not os.path.isdir(d):
             continue
         for n in sorted(os.listdir(d)):
+            folder = os.path.join(d, n)
+            if not os.path.isdir(folder) or n.startswith(("_", ".")):
+                continue
             for feat in FEATURES:
-                p = os.path.join(d, n, feat + ".json")
+                p = os.path.join(folder, feat + ".json")
                 if os.path.isfile(p):
                     out.setdefault(n, {})[feat] = p
+                else:
+                    sh = _sheet_of(folder, feat)
+                    if sh:
+                        out.setdefault(n, {})[feat] = sh
     return out
+
+
+def _grid_hint(folder, feat):
+    """optional pack.json in the pack folder: {"eyes": {"rows": 5, "cols": 9}, "mouth": {...}}"""
+    try:
+        meta = json.load(open(os.path.join(folder, "pack.json"), encoding="utf-8"))
+        g = meta.get(feat, {})
+        return int(g.get("rows", 0)), int(g.get("cols", 0)), meta
+    except (OSError, ValueError):
+        return 0, 0, {}
 
 
 def load_pack(name, feature):
     p = list_packs().get(name, {}).get(feature)
     if not p:
         raise KeyError("no %s in face pack %r" % (feature, name))
+    if not p.endswith(".json"):
+        # a raw sheet: trace it once, save the result next to it (thumbnails too)
+        folder = os.path.dirname(p)
+        rows, cols, meta = _grid_hint(folder, feature)
+        pack, rgb = build_pack(p, feature, name, rows, cols)
+        if meta.get("visemes") and feature == "mouth":
+            pack["visemes"] = meta["visemes"]
+        if meta.get("blink") is not None and feature == "eyes":
+            pack["blink"] = meta["blink"]
+        try:
+            save_pack(pack, rgb, os.path.dirname(folder))
+        except OSError:
+            pass
+        return pack
     return json.load(open(p, encoding="utf-8"))
 
 
@@ -500,6 +546,40 @@ def _material(gp, name, rgb, holdout=False):
     return [x.name if x else "" for x in gp.materials].index(m.name)
 
 
+def eye_roles(pack):
+    """for every eye drawing and slot: (blink weight, blink centre v, look weight). Blink squashes each eye flat
+    toward its middle (brows, tears and blush stay); look moves the pupils (or a dot eye itself)."""
+    slots = [tuple(s) for s in pack["slots"]]
+    out = []
+    for sh in pack["shapes"]:
+        P = [np.array(s) for s in sh["slots"]]
+        live = [np.ptp(p, axis=0).max() > 1e-4 for p in P]
+        roles = [[0.0, 0.0, 0.0] for _ in slots]
+        for side in ("L", "R"):
+            ids = [i for i, k in enumerate(slots) if k[1] == side and live[i] and k[0] != "color"]
+            if not ids:
+                continue
+            box = {i: (P[i][:, 0].min(), P[i][:, 0].max(), P[i][:, 1].min(), P[i][:, 1].max()) for i in ids}
+            area = {i: abs(_area(P[i])) for i in ids}
+            ink = [i for i in ids if slots[i][0] == "ink"] or ids
+            # the eye: the biggest roundish ink part (a brow is long and thin)
+            round_ = [i for i in ink if (box[i][1] - box[i][0]) < 2.4 * max(box[i][3] - box[i][2], 1e-6)]
+            eye = max(round_ or ink, key=lambda i: area[i])
+            x0, x1, y0, y1 = box[eye]
+            h = max(y1 - y0, 1e-4)
+            cv = (y0 + y1) / 2
+            inner = [i for i in ids if slots[i][0] in ("inner", "hole2") and box[i][2] >= y0 - 0.2 * h and box[i][3] <= y1 + 0.2 * h]
+            for i in ids:
+                bx0, bx1, by0, by1 = box[i]
+                c = (by0 + by1) / 2
+                if y0 - 0.25 * h <= c <= y1 + 0.25 * h and not (i != eye and (bx1 - bx0) > 2.4 * (by1 - by0) and c > cv):
+                    roles[i][0], roles[i][1] = 1.0, cv
+                if i in inner or (not inner and i == eye) or (not inner and slots[i][0] in ("hole", "hole2") and box[i][2] >= y0 and box[i][3] <= y1):
+                    roles[i][2] = 1.0
+        out.append(roles)
+    return out
+
+
 def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
     """put a pack's drawings on a face for one feature ('eyes' = eyes + brows, 'mouth' = lips): new layers
     pk_<feature>_<pool>, every drawing stored as p_<i> positions (+ c_<i> colours); the default parts hide"""
@@ -514,6 +594,7 @@ def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
     mat = {"color": _material(gp, "pack_colour", (1, 1, 1)), "ink": _material(gp, "pack_ink", (0.05, 0.05, 0.05)),
            "hole": _material(gp, "pack_hole", (1, 1, 1), holdout=True), "inner": _material(gp, "pack_ink", (0.05, 0.05, 0.05))}
     mat["hole2"] = mat["hole"]
+    roles = eye_roles(pack) if feature == "eyes" else []
     from .facekit import _lin
     for pool in POOLS:
         idx = [i for i, s in enumerate(slots) if s[0] == pool]
@@ -531,6 +612,15 @@ def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
                 p.position = (pu * size + u * k, 0.0, pv * size + v * k)
                 p.radius = size * 0.004
         npt = len(idx) * M_PTS
+        if feature == "eyes":
+            hl = dr.attributes.new("hl", "FLOAT", "POINT")
+            hl.data.foreach_set("value", [1.0 if pool in ("hole", "hole2") else 0.0] * npt)
+            sd = dr.attributes.new("sd", "FLOAT", "POINT")
+            sd.data.foreach_set("value", [(-1.0 if slots[si][1] == "L" else (1.0 if slots[si][1] == "R" else 0.0)) for si in idx for _ in range(M_PTS)])
+            for i, rl in enumerate(roles):
+                for nm, j, scale_ in (("bw_%d" % i, 0, 1.0), ("bc_%d" % i, 1, k), ("lw_%d" % i, 2, 1.0)):
+                    a_ = dr.attributes.new(nm, "FLOAT", "POINT")
+                    a_.data.foreach_set("value", [rl[si][j] * scale_ + (pv * size if j == 1 else 0.0) for si in idx for _ in range(M_PTS)])
         for i, sh in enumerate(pack["shapes"]):
             at = dr.attributes.new("p_%d" % i, "FLOAT_VECTOR", "POINT")
             flat = [(pu * size + u * k, 0.0, pv * size + v * k) for si in idx for (u, v) in sh["slots"][si]]
@@ -550,7 +640,7 @@ def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
     for part in DEFAULT_PART_LAYERS[feature]:
         if part in gp.layers:
             gp.layers[part].hide = True
-    if feature == "eyes" and hide_nose and "nose" in gp.layers:
+    if feature == "eyes" and hide_nose and "nose" in gp.layers and not ob.get("pack_nose"):
         gp.layers["nose"].hide = True          # the sheet faces have no nose (show it again any time)
     if feature == "mouth":
         ob["pack_mouth_visemes"] = viseme_map(pack)
@@ -558,7 +648,7 @@ def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
     ob["pack_" + feature] = pack["name"]
     ob["pack_%s_n" % feature] = n
     for p, dv, lo, hi in (("_a", 0, 0, n - 1), ("_b", 0, 0, n - 1), ("_t", 1.0, 0.0, 1.0),
-                          ("_x", 0.0, -1.0, 1.0), ("_y", 0.0, -1.0, 1.0), ("_scale", 1.0, 0.1, 3.0)):
+                          ("_x", 0.0, -1.0, 1.0), ("_y", 0.0, -1.0, 1.0), ("_scale", 1.0, 0.1, 3.0), ("_rot", 0.0, -3.1416, 3.1416)):
         key = feature + p
         if key not in ob or p in ("_a", "_b"):
             ob[key] = dv if p not in ("_a", "_b") else 0
@@ -624,7 +714,8 @@ def _pack_modifier(ob):
     for fi, feat in enumerate(feats):
         fid = FEATURES.index(feat) + 1
         socks = {}
-        for s in ("a", "b", "t", "x", "y", "scale"):
+        extra = ("blinkL", "blinkR", "lookx", "looky") if feat == "eyes" else ()
+        for s in ("a", "b", "t", "x", "y", "scale", "rot") + extra:
             I.new_socket("%s_%s" % (feat, s), in_out="INPUT", socket_type="NodeSocketFloat")
             socks[s] = gi.outputs["%s_%s" % (feat, s)]
             wires.append(("%s_%s" % (feat, s), s))
@@ -652,13 +743,50 @@ def _pack_modifier(ob):
             attr[which] = (na.outputs["Attribute"], nc.outputs["Attribute"])
         mx = N.new("ShaderNodeMix"); mx.data_type = "VECTOR"
         Lk.new(socks["t"], mx.inputs[0]); Lk.new(attr["a"][0], mx.inputs[4]); Lk.new(attr["b"][0], mx.inputs[5])
-        # scale about the feature's own centre, then offset
+        pos = mx.outputs[1]
+        if feat == "eyes":
+            def fattr(prefix):
+                fa = N.new("GeometryNodeInputNamedAttribute"); fa.data_type = "FLOAT"; Lk.new(name_of(prefix, socks["a"]), fa.inputs["Name"])
+                fb = N.new("GeometryNodeInputNamedAttribute"); fb.data_type = "FLOAT"; Lk.new(name_of(prefix, socks["b"]), fb.inputs["Name"])
+                fm = N.new("ShaderNodeMix"); fm.data_type = "FLOAT"
+                Lk.new(socks["t"], fm.inputs[0]); Lk.new(fa.outputs["Attribute"], fm.inputs[2]); Lk.new(fb.outputs["Attribute"], fm.inputs[3])
+                return fm.outputs[0]
+            def M(op, a_, b_=None):
+                nd = N.new("ShaderNodeMath"); nd.operation = op
+                for k_, v_ in enumerate((a_, b_)):
+                    if v_ is None:
+                        continue
+                    if isinstance(v_, (int, float)):
+                        nd.inputs[k_].default_value = v_
+                    else:
+                        Lk.new(v_, nd.inputs[k_])
+                return nd.outputs[0]
+            bw, bc, lw = fattr("bw_"), fattr("bc_"), fattr("lw_")
+            sd = N.new("GeometryNodeInputNamedAttribute"); sd.data_type = "FLOAT"; sd.inputs["Name"].default_value = "sd"
+            bl = M("ADD", M("MULTIPLY", socks["blinkL"], M("LESS_THAN", sd.outputs["Attribute"], 0.0)),
+                   M("MULTIPLY", socks["blinkR"], M("GREATER_THAN", sd.outputs["Attribute"], 0.0)))
+            b = M("MULTIPLY", M("MINIMUM", M("MAXIMUM", bl, 0.0), 1.0), bw)
+            sep = N.new("ShaderNodeSeparateXYZ"); Lk.new(pos, sep.inputs[0])
+            # blink: each eye squashes toward its middle line, ending as a closed-eye line (never thinner than a
+            # pen line, so it stays visible); look: the pupils move
+            d = M("SUBTRACT", sep.outputs["Z"], bc)
+            hl = N.new("GeometryNodeInputNamedAttribute"); hl.data_type = "FLOAT"; hl.inputs["Name"].default_value = "hl"
+            band = M("MULTIPLY", M("MULTIPLY", M("SIGN", d), M("MINIMUM", M("ABSOLUTE", d), 0.014 * size)),
+                     M("SUBTRACT", 1.0, hl.outputs["Attribute"]))     # holes (an eye ring's inside) close all the way
+            z = M("ADD", bc, M("ADD", M("MULTIPLY", d, M("SUBTRACT", 1.0, b)), M("MULTIPLY", band, b)))
+            x = M("ADD", sep.outputs["X"], M("MULTIPLY", M("MULTIPLY", socks["lookx"], lw), 0.05 * size))
+            z = M("ADD", z, M("MULTIPLY", M("MULTIPLY", socks["looky"], lw), 0.035 * size))
+            cx_ = N.new("ShaderNodeCombineXYZ"); Lk.new(x, cx_.inputs[0]); Lk.new(sep.outputs["Y"], cx_.inputs[1]); Lk.new(z, cx_.inputs[2])
+            pos = cx_.outputs[0]
+        # scale and turn about the feature's own centre, then offset
         (pu, pv), _ = PLACE[feat]
         ctr = (pu * size, 0.0, pv * size)
-        sub = N.new("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"; Lk.new(mx.outputs[1], sub.inputs[0]); sub.inputs[1].default_value = ctr
+        sub = N.new("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"; Lk.new(pos, sub.inputs[0]); sub.inputs[1].default_value = ctr
         scl = N.new("ShaderNodeVectorMath"); scl.operation = "SCALE"; Lk.new(sub.outputs[0], scl.inputs[0]); Lk.new(socks["scale"], scl.inputs["Scale"])
+        rot = N.new("ShaderNodeVectorRotate"); rot.rotation_type = "Y_AXIS"; rot.inputs["Center"].default_value = (0, 0, 0)
+        Lk.new(scl.outputs[0], rot.inputs["Vector"]); Lk.new(socks["rot"], rot.inputs["Angle"])
         off = N.new("ShaderNodeCombineXYZ"); Lk.new(socks["x"], off.inputs[0]); Lk.new(socks["y"], off.inputs[2])
-        ad1 = N.new("ShaderNodeVectorMath"); ad1.operation = "ADD"; Lk.new(scl.outputs[0], ad1.inputs[0]); ad1.inputs[1].default_value = ctr
+        ad1 = N.new("ShaderNodeVectorMath"); ad1.operation = "ADD"; Lk.new(rot.outputs[0], ad1.inputs[0]); ad1.inputs[1].default_value = ctr
         ad2 = N.new("ShaderNodeVectorMath"); ad2.operation = "ADD"; Lk.new(ad1.outputs[0], ad2.inputs[0]); Lk.new(off.outputs[0], ad2.inputs[1])
         pk = N.new("GeometryNodeInputNamedAttribute"); pk.data_type = "INT"; pk.inputs["Name"].default_value = "pk"
         eq = N.new("FunctionNodeCompare"); eq.data_type = "INT"; eq.operation = "EQUAL"
@@ -677,9 +805,11 @@ def _pack_modifier(ob):
     m = ob.modifiers.new(MOD, "NODES"); m.node_group = ng
     ids = {it.name: it.identifier for it in ng.interface.items_tree if getattr(it, "in_out", "") == "INPUT" and it.name != "Geometry"}
     for sock, s in wires:
-        feat = sock.rsplit("_", 1)[0] if not sock.endswith("_scale") else sock[:-6]
-        prop = "%s_%s" % (feat, s)
-        expr = {"x": "v * %r" % size, "y": "v * %r" % size}.get(s, "v")
+        feat = sock.split("_", 1)[0]
+        prop = {"blinkL": "f_blink_L", "blinkR": "f_blink_R", "lookx": "f_look_x", "looky": "f_look_y"}.get(s, "%s_%s" % (feat, s))
+        if prop not in ob:
+            ob[prop] = 0.0
+        expr = {"x": "v * %r" % size, "y": "v * %r" % size, "rot": "-v"}.get(s, "v")
         if s in ("a", "b"):
             expr = "min(max(round(v), 0), %d)" % (ob["pack_%s_n" % feat] - 1)
         fc = ob.driver_add('modifiers["%s"].properties.inputs.%s.value' % (MOD, ids[sock]))

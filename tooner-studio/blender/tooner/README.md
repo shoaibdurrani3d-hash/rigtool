@@ -1,4 +1,4 @@
-# Tooner for Blender: stages 14A, 14B and 14B.2
+# Tooner for Blender: stages 14A, 14B, 14B.2 and 15A
 
 Drawn characters in Blender with limbs that go from real joints to rubber hose to elastic, a pose and animation
 library that works on any character, and in-betweens you control.
@@ -100,3 +100,25 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
 - **Morph between any two**: A, B and A → B (keyable), plus X / Y / size to place the pack on the face.
 - **Lip sync** uses the pack's mouths when the lips are a pack (the mapping is in the pack file, `"visemes"`).
 - Wavy lines work on pack shapes too.
+
+## Stage 15A
+- **Default character** (Character panel): a built-in rigged character with hair front and back layers. The fringe
+  sits in front of the face. Add as many as you like; each new one stands next to the last.
+- **Several characters** in one scene: importing another SVG works (fixed a crash after characters or materials were
+  deleted).
+- **Lighter rigs**: one mesh per body part instead of one per SVG shape (Rusty: 79 objects → 7), and the bendy-limb
+  helper rig is hidden. That helper was the big white boxes around the parts.
+- **Hair layers**: name SVG groups `hair_back` and `hair_front`. Any group with *front* in its name goes in front of
+  the face.
+- **Show / hide parts**: the Character panel lists every body part (view and render toggles). The Face panel has
+  *Face parts* buttons for eyes, brows, nose, ears, mouth, teeth, tongue and folds, which also cover pack parts.
+- **Pack face is the default face** (*New face: Pack: Doodle*). It has blink (each eye closes to a line, brows and
+  tears stay), look (the pupils move), and **Turn** besides X / Y / Size, all with key buttons. The on-screen blink
+  sliders and look ball drive it.
+- **More pack parts**: brows, nose, ears and hair sheets, besides eyes and lips. See `FEATURE_PACKS.md` for how to
+  make your own packs.
+- **Alive** (Animations panel): breathing, head drift, arm and leg sway added on top of any animation, with
+  strength and speed. *Remove* takes it off.
+- **Walk along a path**: *New path* puts a curve in front of the character; edit it, select it with the
+  character, and *Walk along path* makes it walk (or run, sneak…) from the current frame to the end of the path,
+  facing the way it goes.

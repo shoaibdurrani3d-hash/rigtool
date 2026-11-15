@@ -101,6 +101,11 @@ class ToonerSettings(bpy.types.PropertyGroup):
     anim: EnumProperty(name="Animation", items=_items("animations"))
     speed: FloatProperty(name="Speed", default=1.0, min=0.1, max=5)
     rec_name: StringProperty(name="Preset name", default="My animation")
+    life_strength: FloatProperty(name="Alive", default=1.0, min=0.0, max=3.0, description="How much the idle life moves: 0.5 subtle, 1 natural, 2 lively")
+    life_speed: FloatProperty(name="Speed", default=1.0, min=0.2, max=4.0)
+    path_anim: StringProperty(name="Cycle", default="Walk cycle", description="The animation looped along the path (any animation name: Walk cycle, Run cycle, Sneak, Happy Walk ...)")
+    path_turn: BoolProperty(name="Turn with the path", default=False, description="Turn the character to the path's direction (for 3D sets); off keeps a 2D character facing the camera")
+    path_speed: FloatProperty(name="Pace", default=1.0, min=0.2, max=4.0)
 
     def groups(self):
         g = [k for k in ("body", "head", "hat", "arms", "hands", "legs", "feet") if getattr(self, "g_" + k)]
@@ -129,6 +134,25 @@ class TOONER_OT_import_svg(bpy.types.Operator, ImportHelper):
             o.select_set(False)
         rig.select_set(True); context.view_layer.objects.active = rig
         self.report({"INFO"}, "Rigged " + name)
+        return {"FINISHED"}
+
+
+class TOONER_OT_default_character(bpy.types.Operator):
+    bl_idname = "tooner.default_character"; bl_label = "Default character"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Add the built-in character (rigged, with hair front / back layers) and give it a face"
+    face: BoolProperty(name="With face", default=True)
+
+    def execute(self, context):
+        n = len([o for o in bpy.data.objects if o.get("tooner_character")])
+        rig = R.make_character(R.DEFAULT_CHARACTER, "Toonie" + ("" if n == 0 else " %d" % (n + 1)), context.scene.tooner.height)
+        rig.location.x += n * context.scene.tooner.height * 0.8          # side by side, not on top of each other
+        for o in context.view_layer.objects:
+            o.select_set(False)
+        rig.select_set(True); context.view_layer.objects.active = rig
+        if self.face:
+            context.view_layer.update()
+            bpy.ops.tooner.add_face()
+            rig.select_set(True); context.view_layer.objects.active = rig
         return {"FINISHED"}
 
 
@@ -272,6 +296,55 @@ class TOONER_OT_page(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class TOONER_OT_life(bpy.types.Operator):
+    bl_idname = "tooner.life"; bl_label = "Alive idle"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Breathing, head drift, arm and leg sway, added on top of the animation (Remove takes it off)"
+    remove: BoolProperty(default=False)
+
+    def execute(self, context):
+        from . import life
+        rig = _active_rig(context); s = context.scene.tooner
+        if not rig:
+            self.report({"WARNING"}, "Select a Tooner character"); return {"CANCELLED"}
+        if self.remove:
+            life.remove_life(rig)
+        else:
+            life.add_life(rig, s.life_strength, s.life_speed)
+        return {"FINISHED"}
+
+
+class TOONER_OT_make_path(bpy.types.Operator):
+    bl_idname = "tooner.make_path"; bl_label = "New path"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "A curve on the ground in front of the character: edit it (Tab, move the points), then Walk along path"
+
+    def execute(self, context):
+        from . import life
+        rig = _active_rig(context)
+        if not rig:
+            self.report({"WARNING"}, "Select a Tooner character"); return {"CANCELLED"}
+        cv = life.make_path(rig, float(rig.get("tooner_height", 1.3)) * 2.5)
+        for o in context.view_layer.objects:
+            o.select_set(False)
+        cv.select_set(True); rig.select_set(True); context.view_layer.objects.active = rig
+        return {"FINISHED"}
+
+
+class TOONER_OT_walk_path(bpy.types.Operator):
+    bl_idname = "tooner.walk_path"; bl_label = "Walk along path"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "The selected character follows the selected curve from this frame, looping the walk / run cycle"
+
+    def execute(self, context):
+        from . import life
+        rig = _active_rig(context); s = context.scene.tooner
+        curves = [o for o in context.selected_objects if o.type == "CURVE"]
+        if not rig or not curves:
+            self.report({"WARNING"}, "Select the character and a curve (the path)"); return {"CANCELLED"}
+        end = life.walk_along(rig, curves[0], context.scene.frame_current, None, s.path_anim, s.path_speed, s.path_turn)
+        context.scene.frame_end = max(context.scene.frame_end, end + 10)
+        self.report({"INFO"}, "Walks frames %d to %d" % (context.scene.frame_current, end))
+        return {"FINISHED"}
+
+
 class TOONER_OT_pick(bpy.types.Operator):
     bl_idname = "tooner.pick"; bl_label = "Pick"; bl_options = {"REGISTER", "UNDO"}
     bl_description = "Choose this one (a pose is also applied to the selected character right away)"
@@ -298,7 +371,10 @@ class TOONER_PT_character(_Panel, bpy.types.Panel):
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner; rig = _active_rig(context)
-        row = L.row(align=True); row.prop(s, "height"); row.operator(TOONER_OT_import_svg.bl_idname, icon="IMPORT")
+        row = L.row(align=True); row.prop(s, "height")
+        row = L.row(align=True)
+        row.operator(TOONER_OT_default_character.bl_idname, icon="OUTLINER_OB_ARMATURE")
+        row.operator(TOONER_OT_import_svg.bl_idname, icon="IMPORT")
         if rig:
             L.label(text=rig.get("tooner_character", rig.name), icon="ARMATURE_DATA")
             col = L.column(align=True)
@@ -306,6 +382,12 @@ class TOONER_PT_character(_Panel, bpy.types.Panel):
             col.prop(rig, '["style_arms"]', text="Arms", slider=True)
             col.prop(rig, '["style_legs"]', text="Legs", slider=True)
             L.operator(TOONER_OT_key_style.bl_idname, icon="KEY_HLT")
+            box = L.box(); box.label(text="Parts (show / hide, in view and in render)", icon="HIDE_OFF")
+            for o in sorted([c for c in rig.children if c.type == "MESH"], key=lambda c: c.name):
+                r = box.row(align=True)
+                r.label(text=str(o.get("tooner_part", o.name)).replace("_", " "))
+                r.prop(o, "hide_viewport", text="", emboss=False)
+                r.prop(o, "hide_render", text="", emboss=False)
         else:
             L.label(text="Select a character", icon="INFO")
 
@@ -362,13 +444,21 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
         if found:
             _picture_grid(L, "animations", found, s.anim, s.grid_page_a, "grid_page_a")
         L.prop(s, "speed")
+        box = L.box(); box.label(text="Alive (breathing, sway)", icon="FORCE_HARMONIC")
+        r = box.row(align=True); r.prop(s, "life_strength", slider=True); r.prop(s, "life_speed")
+        r = box.row(align=True); r.operator(TOONER_OT_life.bl_idname, text="Make alive", icon="PLAY").remove = False
+        r.operator(TOONER_OT_life.bl_idname, text="Remove", icon="X").remove = True
+        box = L.box(); box.label(text="Walk along a path", icon="CURVE_PATH")
+        box.operator(TOONER_OT_make_path.bl_idname, icon="CURVE_BEZCURVE")
+        box.prop(s, "path_anim"); r = box.row(align=True); r.prop(s, "path_speed"); r.prop(s, "path_turn")
+        box.operator(TOONER_OT_walk_path.bl_idname, icon="ANIM")
         L.operator(TOONER_OT_apply_anim.bl_idname, icon="ACTION")
         box = L.box(); box.label(text="Save my keys as a preset")
         box.prop(s, "rec_name"); box.operator(TOONER_OT_save_anim.bl_idname, icon="FILE_TICK")
         L.operator(TOONER_OT_open_library.bl_idname, icon="FILE_FOLDER")
 
 
-CLASSES = (ToonerSettings, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
+CLASSES = (ToonerSettings, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
            TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims)
 
 

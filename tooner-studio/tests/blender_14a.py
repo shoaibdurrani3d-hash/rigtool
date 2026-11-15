@@ -21,14 +21,14 @@ rg = R.make_character(SVG, "Rusty", 1.3)
 parts = sorted({o["tooner_part"] for o in rg.children if "tooner_part" in o})
 ok(parts == ["hat", "head", "left_arm", "left_leg", "right_arm", "right_leg", "torso"], "every named SVG group comes in: " + ", ".join(parts))
 meshes = [o for o in rg.children if o.type == "MESH"]
-ok(len(meshes) > 60, "%d drawn shapes as meshes" % len(meshes))
+ok(len(meshes) == 7 and sum(len(o.data.materials) for o in meshes) > 10, "one mesh per body part (%d meshes), every colour kept as a material" % len(meshes))
 dg = bpy.context.evaluated_depsgraph_get()
 zs = [ (o.matrix_world @ v.co).z for o in meshes for v in o.data.vertices ]
 ok(abs(min(zs)) < 0.01 and abs(max(zs) - 1.3) < 0.01, "sized to 1.3 m, standing on the ground (%.3f .. %.3f)" % (min(zs), max(zs)))
 need = ["root", "hips", "head", "hat", "upper_arm.R", "forearm.R", "hand.R", "thigh.L", "shin.L", "foot.L"]
 ok(all(b in rg.data.bones for b in need), "standard bones: " + ", ".join(need))
 hose = next(o for o in rg.children if o.name.endswith("_hose"))
-ok("hose_arm.R" in hose.data.bones and hose.data.bones["hose_arm.R"].bbone_segments == 16, "bendy hose bones for the rubber / elastic limbs")
+ok("hose_arm.R" in hose.data.bones and hose.data.bones["hose_arm.R"].bbone_segments >= 8 and hose.hide_viewport, "bendy hose bones for the rubber / elastic limbs (hidden helper)")
 
 def arm_shape(style):
     rg["style_arms"] = style; rg.update_tag(); bpy.context.view_layer.update()

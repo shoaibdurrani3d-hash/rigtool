@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1200">
+  <!-- Tooner default character. Group names are what the rig reads:
+       hair_back, right_leg, left_leg, torso, head, hair_front, right_arm, left_arm
+       (right = the character's right = picture left). Arms and legs: the longest path in the group is the limb. -->
+  <g id="hair_back">
+    <path d="M128,300 C110,150 220,90 300,92 C380,90 490,150 472,300 C482,380 470,440 440,470 L420,400 L180,400 L160,470 C130,440 118,380 128,300 Z"
+          fill="#3b2417" stroke="#1e1e24" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+  <g id="right_leg">
+    <path d="M262,780 C258,880 254,960 250,1130" fill="none" stroke="#1e1e24" stroke-width="66" stroke-linecap="round"/>
+    <path d="M262,780 C258,880 254,960 250,1130" fill="none" stroke="#2d3b55" stroke-width="50" stroke-linecap="round"/>
+    <path d="M205,1150 C205,1118 240,1110 262,1112 C290,1114 298,1140 290,1160 L215,1164 C208,1162 205,1157 205,1150 Z" fill="#26262e" stroke="#1e1e24" stroke-width="8"/>
+  </g>
+  <g id="left_leg">
+    <path d="M338,780 C342,880 346,960 350,1130" fill="none" stroke="#1e1e24" stroke-width="66" stroke-linecap="round"/>
+    <path d="M338,780 C342,880 346,960 350,1130" fill="none" stroke="#2d3b55" stroke-width="50" stroke-linecap="round"/>
+    <path d="M395,1150 C395,1118 360,1110 338,1112 C310,1114 302,1140 310,1160 L385,1164 C392,1162 395,1157 395,1150 Z" fill="#26262e" stroke="#1e1e24" stroke-width="8"/>
+  </g>
+  <g id="torso">
+    <path d="M275,430 L325,430 L325,480 L275,480 Z" fill="#ffd9b8" stroke="#1e1e24" stroke-width="8"/>
+    <path d="M200,700 L400,700 L408,800 C360,815 240,815 192,800 Z" fill="#2d3b55" stroke="#1e1e24" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M220,470 C260,455 340,455 380,470 C405,480 412,520 410,560 L404,720 C350,738 250,738 196,720 L190,560 C188,520 195,480 220,470 Z"
+          fill="#3f7fd9" stroke="#1e1e24" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M268,470 Q300,505 332,470" fill="none" stroke="#1e1e24" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <g id="head">
+    <circle cx="152" cy="300" r="30" fill="#ffd9b8" stroke="#1e1e24" stroke-width="9"/>
+    <circle cx="448" cy="300" r="30" fill="#ffd9b8" stroke="#1e1e24" stroke-width="9"/>
+    <circle cx="300" cy="290" r="150" fill="#ffd9b8" stroke="#1e1e24" stroke-width="10"/>
+  </g>
+  <g id="hair_front">
+    <path d="M152,268 C150,170 225,128 300,128 C385,128 452,175 448,262 L420,236 L400,268 L370,226 L340,262 L310,220 L280,258 L250,222 L222,262 L196,232 L176,276 Z"
+          fill="#3b2417" stroke="#1e1e24" stroke-width="9" stroke-linejoin="round"/>
+  </g>
+  <g id="right_arm">
+    <path d="M205,492 C178,560 160,620 150,745" fill="none" stroke="#1e1e24" stroke-width="56" stroke-linecap="round"/>
+    <path d="M205,492 C178,560 160,620 150,745" fill="none" stroke="#3f7fd9" stroke-width="40" stroke-linecap="round"/>
+    <circle cx="148" cy="770" r="28" fill="#ffd9b8" stroke="#1e1e24" stroke-width="8"/>
+  </g>
+  <g id="left_arm">
+    <path d="M395,492 C422,560 440,620 450,745" fill="none" stroke="#1e1e24" stroke-width="56" stroke-linecap="round"/>
+    <path d="M395,492 C422,560 440,620 450,745" fill="none" stroke="#3f7fd9" stroke-width="40" stroke-linecap="round"/>
+    <circle cx="452" cy="770" r="28" fill="#ffd9b8" stroke="#1e1e24" stroke-width="8"/>
+  </g>
+</svg>

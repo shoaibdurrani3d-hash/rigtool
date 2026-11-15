@@ -1,3 +1,4 @@
+import os
 # Tooner for Blender — auto rig for a drawn character, with the limb style system.
 #
 # Bones (one standard body, the same names for every character so poses and presets work on all of them):
@@ -178,15 +179,14 @@ def build_rig(name, built, joints, collection):
     hose = bpy.data.objects.new(name + "_hose", harm)
     collection.objects.link(hose)
     hose.parent = rig
-    hose.hide_viewport = False
-    harm.display_type = "BBONE"
+    harm.display_type = "WIRE"        # a helper: hidden once built (it still drives the bendy limbs)
     _edit(hose)
     hb = harm.edit_bones
     for limb, (up, lo, end, hn, _) in LIMBS.items():
         if up not in arm.bones or lo not in arm.bones:
             continue
         a, m, b = arm.bones[up].head_local, arm.bones[up].tail_local, arm.bones[lo].tail_local
-        h = hb.new(hn); h.head, h.tail = a, b; h.bbone_segments = 16; h.use_deform = True
+        h = hb.new(hn); h.head, h.tail = a, b; h.bbone_segments = 10; h.use_deform = True
         h.align_roll(Vector((0, -1, 0)))
         r = hb.new("elbow_ref." + limb); r.head = m; r.tail = m + (b - a).normalized() * 0.03; r.parent = h; r.use_deform = False
         r.align_roll(Vector((0, -1, 0)))
@@ -293,9 +293,37 @@ def bind(built, rig, hose):
         m2.use_multi_modifier = True; m2.vertex_group = "stylemix"
 
 
+def merge_parts(objects):
+    """one mesh per body part (head, hair, left arm ...) instead of one per SVG shape: far fewer objects to draw and
+    keep track of. Layer order is kept (each shape keeps its depth), every colour stays a material slot."""
+    groups = {}
+    for part, ob in objects:
+        groups.setdefault(part, []).append(ob)
+    out = []
+    for part, obs in groups.items():
+        if len(obs) == 1:
+            out.append((part, obs[0])); continue
+        base = obs[0]
+        with bpy.context.temp_override(active_object=base, selected_editable_objects=obs, selected_objects=obs, object=base):
+            bpy.ops.object.join()
+        base.name = base.name.split(".")[0].rsplit("_", 1)[0] if "_" in base.name else base.name
+        base.name = part
+        out.append((part, base))
+    return out
+
+
+DEFAULT_CHARACTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "library", "characters", "toonie.svg")
+
+
 def make_character(svg_path, name="Character", height=1.3):
     from . import svgimport
     built = svgimport.build_character(svg_path, name, height)
+    built["objects"] = merge_parts(built["objects"])
+    # "front" layers (hair_front, a fringe, a front ear) go in front of the face drawing that is added later
+    for part, ob in built["objects"]:
+        if "front" in part.lower():
+            for v in ob.data.vertices:
+                v.co.y -= 0.025 * height
     J = find_joints(built["elements"])
     rig, hose = build_rig(name, built, J, built["collection"])
     bind(built, rig, hose)
@@ -304,4 +332,7 @@ def make_character(svg_path, name="Character", height=1.3):
         ob.matrix_parent_inverse = rig.matrix_world.inverted()
     rig["tooner_character"] = name
     rig["tooner_height"] = height
+    # the bendy-limb helper rig works hidden: no big bone boxes to draw over the character, lighter viewport
+    hose.hide_viewport = True
+    hose.hide_select = True
     return rig
