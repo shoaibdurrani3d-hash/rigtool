@@ -6,7 +6,7 @@
 bl_info = {
     "name": "Tooner",
     "author": "Tooner Studio",
-    "version": (0, 16, 0),
+    "version": (0, 17, 0),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar (N) > Tooner; File > Import > Tooner character (.svg)",
     "description": "Drawn characters with rubber-hose-to-elastic limbs, pose and animation libraries, in-between behaviours",
@@ -15,19 +15,21 @@ bl_info = {
 
 if "bpy" in locals():
     import importlib
-    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, life, gpchar, ui_face
-    for m in (compat, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, life, gpchar, ui, ui_face):
+    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood
+    for m in (compat, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui, ui_face, ui_mood):
         importlib.reload(m)
 else:
     import bpy
-    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, life, gpchar, ui_face
+    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood
 
 
 def register():
     ui.register()
     ui_face.register()
+    ui_mood.register()
 
 
 def unregister():
+    ui_mood.unregister()
     ui_face.unregister()
     ui.unregister()

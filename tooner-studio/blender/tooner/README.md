@@ -151,3 +151,28 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
   3. for each part choose what it **Follows** (body, head, hat / hair, an arm, a leg), whatever its name;
   4. **Finish setup** binds everything. Later, **Edit bones** + **Re-bind** redo it (the Grease Pencil body too).
 - A character standing away from the scene centre keeps its Grease Pencil body together (fixed).
+
+## Stage 17A: moods, liquid fill, emotion symbols (Tooner › Mood panel)
+- **One-click moods** (keyed from the current frame for *Frames*): Furious, Annoyed, Sad, Gloomy, In love, Embarrassed,
+  Shocked, Confused, Dizzy, Sleepy, Idea!, Nervous, Sick, Frozen, Electric, On fire, Joy, Angel, Heartbroken,
+  Frustrated. Each one is a liquid fill + symbols + the face's drawings (pack eyes / lips, or a classic expression),
+  all ordinary objects and keys you can then change. *Add to what's there* stacks moods.
+- **Liquid / mood fill**: colour fills the head, clipped to its outline.
+  - Where from: *from a side* at any **Angle**, *from a point* (**Origin**), or *from the edges*.
+  - The front's shape: flat, wave, bumps, zigzag, drips, blobby — **Shape A**, **Shape B** and **Morph A → B**, with
+    **Amplitude**, **Frequency** and **Wobble** (moving over time).
+  - **Level** 0..1, keyed with **Fill / Drain** using the in-between styles (snappy, elastic, bounce, smooth…).
+  - **Particles** inside, any mix of bubble, star, heart, sparkle, drop, square, ring, flower, dot, note, skull, bolt:
+    amount, size, speed (negative = sinking), spin, sway.
+  - **Colours**: liquid (solid or gradient), surface line, particles. *Key shape + colours* keys everything, so
+    different keys later morph one look into another (direction, shape and colour together).
+  - Presets: Rage, Gloom, Love, Sick, Freeze, Embarrassed, Electric, Joy. Several fills can sit on one face.
+- **Emotion symbols** (30 built in): anger vein, # vein, sweat drop(s), tears, sparkles, ZZZ, ?, !, !!, ?!, hearts,
+  broken heart, light bulb, dizzy stars, spiral, scribble, steam, shock lines, emphasis ticks, gloom lines, blush,
+  music notes, bolts, dots, burst, rain cloud, fire aura, halo, slime drips.
+  - Every symbol is an SVG; each `<g id>` group is a **part** (its own Grease Pencil layer, turning about its centre).
+  - **Single** animations move the whole symbol: pop, bounce in, float, pulse, wiggle, spin, shake, fade, drip.
+  - **Multipart** animations move part after part with a **Delay**: stagger pop, rise in sequence, radiate, drip in
+    sequence, twinkle, orbit, flicker, pulse in sequence, split.
+  - Place: top right / left, above, forehead, cheeks, eyes, around (behind the head), halo. Strength and length.
+  - **My symbols folder**: drop your own SVGs there; name the groups to choose the parts.

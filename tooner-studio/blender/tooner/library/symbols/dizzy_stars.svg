@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<g id="a"><path d="M20 39 L22.9095 45.9954 L30.4616 46.6008 L24.7077 51.5296 L26.4656 58.8992 L20 54.95 L13.5344 58.8992 L15.2923 51.5296 L9.53838 46.6008 L17.0905 45.9954 Z" fill="#ffd23a" stroke="#1e1e24" stroke-width="3" stroke-linejoin="round"/></g>
+<g id="b"><path d="M50 31 L52.3805 36.7235 L58.5595 37.2188 L53.8518 41.2515 L55.2901 47.2812 L50 44.05 L44.7099 47.2812 L46.1482 41.2515 L41.4405 37.2188 L47.6195 36.7235 Z" fill="#ffd23a" stroke="#1e1e24" stroke-width="3" stroke-linejoin="round"/></g>
+<g id="c"><path d="M80 39 L82.9095 45.9954 L90.4616 46.6008 L84.7077 51.5296 L86.4656 58.8992 L80 54.95 L73.5344 58.8992 L75.2923 51.5296 L69.5384 46.6008 L77.0905 45.9954 Z" fill="#ffd23a" stroke="#1e1e24" stroke-width="3" stroke-linejoin="round"/></g>
+<g id="ring"><ellipse cx="50" cy="52" rx="42" ry="12" fill="none" stroke="#1e1e24" stroke-width="2.5"/></g>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<g id="cloud"><path d="M30 48 a12 12 0 0 1 8 -20 a14 14 0 0 1 24 -4 a12 12 0 0 1 12 20 a16 12 0 0 1 -44 4 Z" fill="#9aa3b5" stroke="#1e1e24" stroke-width="3" stroke-linejoin="round"/></g>
+<g id="r1"><path d="M34 62 l-4 14" fill="none" stroke="#4aa3e8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="r2"><path d="M50 64 l-4 14" fill="none" stroke="#4aa3e8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="r3"><path d="M66 62 l-4 14" fill="none" stroke="#4aa3e8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
