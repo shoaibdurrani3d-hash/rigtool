@@ -533,9 +533,9 @@ def apply_shape(ob, part, shape):
 # ---------------------------------------------------------------- line style
 LINE_PRESETS = {
     "crisp": {"thickness": 1.0, "smooth": 0.0, "noise": 0.0, "boil": 0.0},
-    "soft": {"thickness": 1.6, "smooth": 0.6, "noise": 0.0, "boil": 0.0},
+    "soft": {"thickness": 1.25, "smooth": 0.6, "noise": 0.0, "boil": 0.0},
     "rough": {"thickness": 1.0, "smooth": 0.0, "noise": 0.004, "boil": 1.0},
-    "marker": {"thickness": 2.2, "smooth": 0.3, "noise": 0.001, "boil": 0.0},
+    "marker": {"thickness": 1.45, "smooth": 0.3, "noise": 0.0008, "boil": 0.0},
 }
 
 
@@ -580,7 +580,7 @@ def face_area(rig):
     acc_y = min([y0] + ([(o.matrix_world @ v.co).y for o in acc for v in o.data.vertices] if acc else []))
     # as wide as the head (ears at its sides); the eyes just under whatever covers the top of the head
     r = (x1 - x0) / 2 * 0.98
-    cz = z0 + (z1 - z0) / 2 if top >= z1 - 1e-6 else max(z0 + r * 0.55, top - 0.36 * r)
+    cz = z0 + (z1 - z0) / 2 if top >= z1 - 1e-6 else max(z0 + r * 0.5, top - 0.55 * r)
     return Vector(((x0 + x1) / 2, min(y0, acc_y), cz)), r
 
 
