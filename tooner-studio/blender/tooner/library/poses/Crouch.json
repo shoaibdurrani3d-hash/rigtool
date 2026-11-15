@@ -19,10 +19,10 @@
    "angle": -15
   },
   "thigh.R": {
-   "angle": -38
+   "angle": -32
   },
   "shin.R": {
-   "angle": 28
+   "angle": 6
   },
   "foot.R": {
    "angle": -80
@@ -37,10 +37,10 @@
    "angle": 15
   },
   "thigh.L": {
-   "angle": 38
+   "angle": 32
   },
   "shin.L": {
-   "angle": -28
+   "angle": -6
   },
   "foot.L": {
    "angle": 80
