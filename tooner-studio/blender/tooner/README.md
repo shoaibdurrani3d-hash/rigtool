@@ -1,4 +1,4 @@
-# Tooner for Blender: stage 14A
+# Tooner for Blender: stages 14A and 14B
 
 Drawn characters in Blender with limbs that go from real joints to rubber hose to elastic, a pose and animation
 library that works on any character, and in-betweens you control.
@@ -39,3 +39,23 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
 Plain JSON files, so you can copy, share and edit them:
 - Built-in: `tooner/library/poses` and `tooner/library/animations`.
 - Yours: Blender's user scripts folder › `tooner_library` (Animations › **Open my library folder**).
+
+## Face kit (stage 14B)
+- **Add face kit** (Face panel) puts a Grease Pencil face on the selected character's head, under the hat, as wide
+  as the head and following the head bone. Every part is its own layer: ears, eye whites, irises, pupils,
+  highlights, upper and lower lids, brows, nose, lips, the inside of the mouth, upper and lower teeth, tongue, the
+  mouth line, and the folds around the mouth. Lines stay sharp at any size.
+- **35 expressions** that really morph. Every part keeps the same points in every expression, and a Geometry Nodes
+  modifier blends stored per-point offsets. Sliding from happy to bored moves each point in a straight line: the
+  crescent eyes open and the lids come down half-way, with no pops. Expressions mix (rage 90 + shocked 20) and key
+  with the same in-betweens as the body (snappy, elastic, bounce…).
+- **On-screen controls** next to the face: joystick balls for eye direction, brows (height and angle) and mouth
+  (smile and open), a slider for each eyelid, and an expression slider that morphs between any two expressions you
+  pick. Drag them (G) and key them (K); they add to the panel sliders.
+- **Mouth**: as a line (opening shows the inside, teeth and tongue) or as a lips shape. Lip-sync shapes: rest, A, E,
+  O, U, M-B-P, F-V, L.
+- **Line style**: crisp, soft, rough (the noise can re-roll every frame like hand-drawn lines) or marker. These are
+  ordinary Grease Pencil modifiers after the morph, so you can add or change your own.
+- **Your library**: *Save face as expression* stores the face as it looks now, including any mix, controls or hand
+  edits, as a new expression on the face and as a file. Every new face gets your saved expressions. *Save part as
+  shape* and *Use shape on part* reuse a drawn shape on any face; it is resampled so every expression still morphs it.

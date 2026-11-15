@@ -1,11 +1,12 @@
 # Tooner for Blender: 2D cut-out characters in 3D, the Tooner way.
-# Stage 14A: characters from SVG with an auto rig and the limb style system (normal / soft / rubber hose / elastic),
+# Stage 14B: a Grease Pencil face kit (every face part, 35 expressions + yours with real morphing, lip sync,
+# on-screen joysticks / sliders, crisp / soft / rough lines). Stage 14A: characters from SVG with an auto rig and the limb style system (normal / soft / rubber hose / elastic),
 # a pose library and animation presets that work on any character, saved as plain JSON you can edit and share, and
 # in-betweens with breaks (holds), anticipation, overlap and snappy / elastic / bounce behaviour per body part.
 bl_info = {
     "name": "Tooner",
     "author": "Tooner Studio",
-    "version": (0, 14, 0),
+    "version": (0, 14, 1),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar (N) > Tooner; File > Import > Tooner character (.svg)",
     "description": "Drawn characters with rubber-hose-to-elastic limbs, pose and animation libraries, in-between behaviours",
@@ -14,17 +15,19 @@ bl_info = {
 
 if "bpy" in locals():
     import importlib
-    from . import svgimport, rig, poses, inbetween, ui, compat
-    for m in (compat, svgimport, rig, poses, inbetween, ui):
+    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, ui_face
+    for m in (compat, svgimport, rig, poses, inbetween, facekit, ui, ui_face):
         importlib.reload(m)
 else:
     import bpy
-    from . import compat, svgimport, rig, poses, inbetween, ui
+    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, ui_face
 
 
 def register():
     ui.register()
+    ui_face.register()
 
 
 def unregister():
+    ui_face.unregister()
     ui.unregister()
