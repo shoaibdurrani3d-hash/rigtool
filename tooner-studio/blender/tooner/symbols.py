@@ -257,6 +257,7 @@ def clear(ob):
     for idb in (ob, ob.data):
         if idb.animation_data:
             idb.animation_data_clear()
+    ob.hide_viewport = ob.hide_render = False
     for L in ob.data.layers:
         L.translation = tuple(ob["homes"].get(L.name, (0, 0, 0))) if "homes" in ob else (0, 0, 0); L.rotation = (0, 0, 0); L.scale = (1, 1, 1); L.opacity = 1.0
     ob.scale = (1, 1, 1); ob.rotation_euler = (0, 0, 0)
@@ -373,6 +374,16 @@ def animate(ob, anim, start, length=36, stagger=4, strength=1.0, loop=True, seed
             if anim == "orbit" and fc.data_path.endswith("translation"):
                 for kp in fc.keyframe_points:
                     kp.handle_left_type = kp.handle_right_type = "AUTO"
+    # visible only while it plays (a layer scaled to 0 still draws its line width as a dot)
+    for prop in ("hide_viewport", "hide_render"):
+        for fr, v in ((start - 1, True), (start, False), (end + 1, True)):
+            if fr < 0:
+                continue
+            setattr(ob, prop, v); ob.keyframe_insert(prop, frame=fr)
+    for fc in fcurves_of(ob):
+        if fc.data_path in ("hide_viewport", "hide_render"):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
     ob["anim"] = anim
     return end
 

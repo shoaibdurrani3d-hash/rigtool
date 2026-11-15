@@ -66,7 +66,7 @@ from tooner.compat import fcurves_of
 paths = {fc.data_path for fc in fcurves_of(s.data)}
 ok(any('layers["c"]' in p for p in paths) and end == 37, "multipart animation keys every part")
 first = {}
-for fc in fcurves_of(s.data):
+for fc in [f for f in fcurves_of(s.data) if f.data_path.startswith("layers[")]:
     nm = fc.data_path.split('"')[1]
     first[nm] = min(first.get(nm, 1e9), min(k.co[0] for k in fc.keyframe_points))
 ok(first["b"] - first["a"] == 5 and first["c"] - first["b"] == 5, "parts start one after another (stagger)")
