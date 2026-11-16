@@ -885,6 +885,11 @@ class TOONER_PT_character(_Panel, bpy.types.Panel):
             if look == "gp":
                 r = L.row(align=True); r.prop(s, "body_lines", text="Lines")
                 r.operator(TOONER_OT_look.bl_idname, text="", icon="FILE_REFRESH").look = "gp"
+                b = L.box(); b.label(text="Depth (side views)", icon="MOD_SOLIDIFY")
+                r = b.row(align=True)
+                r.prop(rig, "tooner_gp_thickness", text="Thickness", slider=True)
+                r.prop(rig, "tooner_gp_spacing", text="Spacing")
+                b.row(align=True).prop(rig, "tooner_gp_order", expand=True)
             col = L.column(align=True)
             col.label(text="Limb style: normal · soft · rubber · elastic")
             col.prop(rig, '["style_arms"]', text="Arms", slider=True)
@@ -1217,6 +1222,16 @@ def _free_previews():
     _PREV.clear()
 
 
+def _gp_depth_update(self, context):
+    from . import gpchar
+    gpchar.layout_depth(self)
+
+
+def _gp_order_update(self, context):
+    from . import gpchar
+    gpchar.set_stroke_order(self, self.tooner_gp_order)
+
+
 def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
@@ -1224,6 +1239,20 @@ def register():
     bpy.types.Object.tooner_bind_as = EnumProperty(name="Follows", items=R.ASSIGN, default="auto",
                                                     description="Which body part this drawing part moves with (Finish / Re-bind to apply)")
     bpy.types.Object.tooner_bone = StringProperty(name="Bone", default="", description="The bone (or the chain's name) this part follows (Re-bind to apply)")
+    from . import gpchar as _G
+    bpy.types.Object.tooner_gp_thickness = FloatProperty(
+        name="Thickness", default=0.3, min=0.0, max=1.0,
+        description="Grease Pencil look: how thick each part is (share of its narrow side) — 0 = paper flat",
+        update=_gp_depth_update)
+    bpy.types.Object.tooner_gp_spacing = FloatProperty(
+        name="Spacing", default=0.006, min=0.0, max=0.3, unit="LENGTH",
+        description="Grease Pencil look: the gap between parts, front to back",
+        update=_gp_depth_update)
+    bpy.types.Object.tooner_gp_order = EnumProperty(
+        name="Stroke order", default="2D",
+        items=[("2D", "2D order", "Drawing order: no flicker when the camera moves (best for the cartoon look)"),
+               ("3D", "3D location", "True 3D location of every stroke")],
+        update=_gp_order_update)
     bpy.types.TOPBAR_MT_file_import.append(menu_import)
 
 
@@ -1233,5 +1262,8 @@ def unregister():
     del bpy.types.Scene.tooner
     del bpy.types.Object.tooner_bind_as
     del bpy.types.Object.tooner_bone
+    for n in ("tooner_gp_thickness", "tooner_gp_spacing", "tooner_gp_order"):
+        if hasattr(bpy.types.Object, n):
+            delattr(bpy.types.Object, n)
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

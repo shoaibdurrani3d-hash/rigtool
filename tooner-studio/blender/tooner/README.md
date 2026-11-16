@@ -354,3 +354,16 @@ on, a mood is keyed at the frame (a day can turn into night); **Key** keys the a
 
 Every setting is a scene property (`atm_*`), keyable. Fog and shafts need Eevee; the grade and glow run in the
 compositor (on in the render, and in the viewport with the compositor preview).
+
+## Stage 20C: Grease Pencil depth (side views)
+Every Grease Pencil part now has real depth, on Bob, new characters and imported ones (made automatically when the
+Grease Pencil look is built). **Tooner Rig › Character › Depth (side views)**, shown in the Grease Pencil look:
+- **Thickness**: each part is a slab (stacked copies of the drawing, so it reads as solid from the side and in 3/4
+  views; from the front nothing changes). 0 = paper flat.
+- **Spacing**: the gap between parts front to back. Parts follow the drawing's order: a part sits in front of the
+  parts drawn before it that it can cover — arms and legs in front of everything they could cross, the head in
+  front of the body, front hair in front of the face, back hair behind the head.
+- **2D order / 3D location**: the stroke order for every Grease Pencil part of the character (face, hands and feet
+  too). 2D is the default (no flicker when the camera moves).
+The face sits on the head's front and the hands & feet drawings on their limb's front; in the mesh look they go
+back to where they were.

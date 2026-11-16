@@ -8,7 +8,7 @@
 bl_info = {
     "name": "Tooner",
     "author": "Tooner Studio",
-    "version": (0, 22, 0),
+    "version": (0, 22, 1),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar (N) > Tooner; File > Import > Tooner character (.svg)",
     "description": "Drawn characters with rubber-hose-to-elastic limbs, pose and animation libraries, in-between behaviours",

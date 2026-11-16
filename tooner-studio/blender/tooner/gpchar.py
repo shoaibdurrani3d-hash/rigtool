@@ -243,9 +243,137 @@ def build_gp(rig):
         # "front" layers in front of the face, like the mesh look
         if "front" in part.lower():
             ob.location.y -= 0.025 * float(rig.get("tooner_height", 1.3))
+        ob["gp_base_y"] = ob.location.y      # its place in the drawing's stacking order (depth sorts from this)
         ob.hide_viewport = ob.hide_render = True
         made.append(ob)
     return made
+
+
+# ---------------------------------------------------------------- depth: thickness + spacing (side views)
+# Every Grease Pencil part gets real depth: a thickness (stacked copies of the drawing, so it reads as a slab from the
+# side; seen from the front nothing changes) and a place front-to-back. Parts follow the drawing's order: a part
+# goes in front of every part drawn before it that it can cover (arms and legs can cover anything, they move; the
+# head, body, hair … only what they overlap), with a gap between. The face sits on the head's front, the hands & feet
+# drawings on their limb's front. Settings: Object.tooner_gp_thickness / tooner_gp_spacing on the rig (sliders).
+def _gp_box(ob):
+    pts = [p.position for L in ob.data.layers for fr in L.frames[:1] for st in fr.drawing.strokes for p in st.points]
+    if not pts:
+        return (0, 0, 0.05, 0.05)
+    return (min(p.x for p in pts), min(p.z for p in pts), max(p.x for p in pts), max(p.z for p in pts))
+
+
+def _thick(rig):
+    return float(getattr(rig, "tooner_gp_thickness", rig.get("gp_thickness", 0.3)))
+
+
+def _gap(rig):
+    v = getattr(rig, "tooner_gp_spacing", None)
+    return float(v if v is not None else rig.get("gp_spacing", 0.006)) * float(rig.get("tooner_height", 1.3)) / 1.3
+
+
+def layout_depth(rig, *_args):
+    """place every Grease Pencil part front-to-back with its thickness (safe to run again: new parts, new pieces)"""
+    parts = gp_parts(rig)
+    if not parts:
+        return {}
+    h = float(rig.get("tooner_height", 1.3))
+    T, G = _thick(rig), _gap(rig)
+    for o in parts:
+        if "gp_base_y" not in o:
+            o["gp_base_y"] = o.location.y
+    limbs = {m.get("tooner_part") for m in mesh_parts(rig) if m.get("tooner_limb")}
+    order = sorted(parts, key=lambda o: -float(o["gp_base_y"]))           # back-most first (+y = away from camera)
+    placed = []
+    front_of = {}
+    m = 0.02 * h
+    pad = 0.004 * h
+    head = next((o for o in parts if o.get("tooner_part") == "head"), None)
+    hbox = _gp_box(head) if head else None
+    face_done = [hbox is None]
+
+    def lap(a, b):
+        return not (a[2] < b[0] - m or b[2] < a[0] - m or a[3] < b[1] - m or b[3] < a[1] - m)
+
+    def place_face():
+        # the face: in front of everything at the head (skin, head, hair behind…), behind the "front" layers
+        f = min([qf for q, qb, qf in placed if q is not None and q.get("tooner_part") not in limbs and lap(qb, hbox)] or [0.0]) - pad
+        placed.append((None, hbox, f - pad))
+        front_of["__face__"] = f
+        face_done[0] = True
+
+    for o in order:
+        if not face_done[0] and "front" in str(o.get("tooner_part", "")).lower():
+            place_face()
+        x0, z0, x1, z1 = _gp_box(o)
+        size = min(max(0.005, min(x1 - x0, z1 - z0)), 0.12 * h)
+        t = T * size
+        back = t / 2                                                        # centred on the character's plane
+        mover = o.get("tooner_part") in limbs
+        for q, qb, qfront in placed:
+            covers = mover or lap((x0, z0, x1, z1), qb)
+            if covers:
+                back = min(back, qfront - G)
+        front = back - t
+        placed.append((o, (x0, z0, x1, z1), front))
+        front_of[o.get("tooner_part")] = front
+        if o.animation_data:                                                # (older builds drove these)
+            for fc in [f for f in o.animation_data.drivers if f.data_path == "location" or "Tooner depth" in f.data_path]:
+                o.animation_data.drivers.remove(fc)
+        o.location.y = back
+        md = o.modifiers.get("Tooner depth") or o.modifiers.new("Tooner depth", "GREASE_PENCIL_ARRAY")
+        cnt = int(max(2, min(12, round(t / max(0.003 * h, 1e-4)) + 1)))
+        md.count = cnt
+        md.use_relative_offset = False; md.use_constant_offset = True
+        # the copies run toward the camera: the front-most is drawn last, so the drawing stays on top in 2D order
+        md.constant_offset = (0.0, -t / max(1, cnt - 1), 0.0)
+        md.show_viewport = md.show_render = t > 1e-6
+        o["gp_depth"] = (back, front)
+    if not face_done[0]:
+        place_face()
+    rig["gp_face_y"] = front_of.get("__face__", 0.0)
+    place_attached(rig, front_of)
+    return front_of
+
+
+def place_attached(rig, front_of=None):
+    """the face on the head's front, hands & feet drawings on their limb's front (Grease Pencil look), back where
+    they were in the mesh look"""
+    gp = rig.get("look") == "gp"
+    if front_of is None:
+        front_of = {o.get("tooner_part"): o.get("gp_depth", (0, 0))[1] for o in gp_parts(rig)}
+        if "gp_face_y" in rig:
+            front_of["__face__"] = float(rig["gp_face_y"])
+    h = float(rig.get("tooner_height", 1.3))
+    pad = 0.004 * h
+    limb_of = {m.get("tooner_limb"): m.get("tooner_part") for m in mesh_parts(rig) if m.get("tooner_limb")}
+    for ob in rig.children:
+        if ob.get("tooner_face"):
+            part = "__face__"
+        elif ob.get("tooner_piece"):
+            bone = ob["tooner_piece"]
+            part = limb_of.get(("right_" if bone.endswith("R") else "left_") + ("arm" if bone.startswith("hand") else "leg"), "body")
+        else:
+            continue
+        if "gp_rest_y" not in ob:
+            ob["gp_rest_y"] = ob.location.y
+        if gp and front_of:
+            f = front_of.get(part, front_of.get("body", min(front_of.values())))
+            ob.location.y = f if part == "__face__" else f - pad
+        else:
+            ob.location.y = float(ob["gp_rest_y"])
+
+
+setup_depth = layout_depth
+
+
+def set_stroke_order(rig, order="2D"):
+    """'2D' (drawing order, no flicker) or '3D' (true 3D location) on every Grease Pencil part of the character"""
+    for o in rig.children:
+        if o.type == "GREASEPENCIL":
+            o.data.stroke_depth_order = order
+    rig["gp_order"] = order
+    if getattr(rig, "tooner_gp_order", order) != order:
+        rig.tooner_gp_order = order
 
 
 def gp_parts(rig):
@@ -265,6 +393,11 @@ def set_look(rig, look):
     for o in mesh_parts(rig):
         o.hide_viewport = o.hide_render = look == "gp"
     rig["look"] = look
+    if look == "gp":
+        layout_depth(rig)
+    else:
+        place_attached(rig)
+    rig.update_tag()
 
 
 def set_body_lines(rig, preset):
