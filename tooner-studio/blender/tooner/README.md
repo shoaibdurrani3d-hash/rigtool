@@ -371,3 +371,13 @@ Grease Pencil look is built). **Tooner Rig › Character › Depth (side views)*
   too). 2D is the default (no flicker when the camera moves).
 The face sits on the head's front and the hands & feet drawings on their limb's front; in the mesh look they go
 back to where they were.
+
+### Depth & facing section (Tooner Rig › Depth & facing — no flat parts)
+One place for every option that keeps a 2D character from looking flat when the camera turns:
+- **Whole character — Face camera** (0..1, keyable, key button): the character turns about its up axis to face the
+  camera, in both looks; at 1 it never goes edge-on (great for orbiting or tracking shots).
+- **Thickness / Spacing / Lines / 2D–3D order** (Grease Pencil look): slab depth for every part, the gap between
+  parts, the width of every line (wider lines keep their width at any angle), stroke order.
+- **Parts**: every part listed — body parts, the **face (all its features: eyes, mouth, brows …)**, the hands & feet
+  drawings — each with **Depth** on/off and its own ×, **Line** on/off and its own ×, and for the face and the hands &
+  feet a **camera** toggle that turns just that part to face the camera. **All on / All off** for the lot.

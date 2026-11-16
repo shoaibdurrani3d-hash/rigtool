@@ -257,6 +257,26 @@ def _gp_box(ob):
     return (min(p.x for p in pts), min(p.z for p in pts), max(p.x for p in pts), max(p.z for p in pts))
 
 
+def _mul(ob):
+    """a part's own depth multiplier (1 = the character's thickness)"""
+    if ob is None:
+        return 1.0
+    if not getattr(ob, "tooner_depth_on", True):
+        return 0.0
+    return float(getattr(ob, "tooner_depth_mul", ob.get("depth_mul", 1.0)))
+
+
+def _array(ob, t, h):
+    """a Grease Pencil object as a slab t deep (copies toward the camera; the front one drawn last)"""
+    md = ob.modifiers.get("Tooner depth") or ob.modifiers.new("Tooner depth", "GREASE_PENCIL_ARRAY")
+    cnt = int(max(2, min(12, round(t / max(0.003 * h, 1e-4)) + 1)))
+    md.count = cnt
+    md.use_relative_offset = False; md.use_constant_offset = True
+    md.constant_offset = (0.0, -t / max(1, cnt - 1), 0.0)
+    md.show_viewport = md.show_render = t > 1e-6
+    return md
+
+
 def _thick(rig):
     return float(getattr(rig, "tooner_gp_thickness", rig.get("gp_thickness", 0.0)))
 
@@ -292,7 +312,9 @@ def layout_depth(rig, *_args):
     def place_face():
         # the face: in front of everything at the head (skin, head, hair behind…), behind the "front" layers
         f = min([qf for q, qb, qf in placed if q is not None and q.get("tooner_part") not in limbs and lap(qb, hbox)] or [0.0]) - pad
-        placed.append((None, hbox, f - pad))
+        fc = next((c for c in rig.children if c.get("tooner_face")), None)
+        tf = T * float(fc.get("tooner_face_size", 0.3)) * 0.5 * _mul(fc) if fc else 0.0
+        placed.append((None, hbox, f - tf - pad))
         front_of["__face__"] = f
         face_done[0] = True
 
@@ -301,7 +323,7 @@ def layout_depth(rig, *_args):
             place_face()
         x0, z0, x1, z1 = _gp_box(o)
         size = min(max(0.005, min(x1 - x0, z1 - z0)), 0.12 * h)
-        t = T * size
+        t = T * size * _mul(o)
         back = t / 2                                                        # centred on the character's plane
         mover = o.get("tooner_part") in limbs
         for q, qb, qfront in placed:
@@ -315,19 +337,80 @@ def layout_depth(rig, *_args):
             for fc in [f for f in o.animation_data.drivers if f.data_path == "location" or "Tooner depth" in f.data_path]:
                 o.animation_data.drivers.remove(fc)
         o.location.y = back
-        md = o.modifiers.get("Tooner depth") or o.modifiers.new("Tooner depth", "GREASE_PENCIL_ARRAY")
-        cnt = int(max(2, min(12, round(t / max(0.003 * h, 1e-4)) + 1)))
-        md.count = cnt
-        md.use_relative_offset = False; md.use_constant_offset = True
-        # the copies run toward the camera: the front-most is drawn last, so the drawing stays on top in 2D order
-        md.constant_offset = (0.0, -t / max(1, cnt - 1), 0.0)
-        md.show_viewport = md.show_render = t > 1e-6
+        _array(o, t, h)
         o["gp_depth"] = (back, front)
     if not face_done[0]:
         place_face()
     rig["gp_face_y"] = front_of.get("__face__", 0.0)
     place_attached(rig, front_of)
+    for ob in rig.children:
+        if ob.type != "GREASEPENCIL":
+            continue
+        if ob.get("tooner_face"):
+            _array(ob, T * float(ob.get("tooner_face_size", 0.3)) * 0.5 * _mul(ob), h)
+        elif ob.get("tooner_piece"):
+            _array(ob, T * float(ob.get("tooner_face_size", 0.2)) * 0.4 * _mul(ob), h)
+    lines(rig)
     return front_of
+
+
+# ---------------------------------------------------------------- line width + facing the camera
+def _drv_props(owner, path, expr, ids):
+    fc = owner.driver_add(path)
+    d = fc.driver; d.type = "SCRIPTED"
+    for v in list(d.variables):
+        d.variables.remove(v)
+    for vn, idb, prop in ids:
+        v = d.variables.new(); v.name = vn; v.type = "SINGLE_PROP"; v.targets[0].id = idb; v.targets[0].data_path = prop
+    d.expression = expr
+    return fc
+
+
+def lines(rig):
+    """every Grease Pencil object of the character (body parts, face, hands & feet) gets a line-width control:
+    the character's Lines × the part's own Line (wider strokes keep their width when the view turns)"""
+    for ob in rig.children:
+        if ob.type != "GREASEPENCIL":
+            continue
+        m = ob.modifiers.get("Tooner line")
+        if m is None:
+            m = ob.modifiers.new("Tooner line", "GREASE_PENCIL_THICKNESS")
+            m.use_uniform_thickness = False
+            m.thickness_factor = 1.0
+            _drv_props(m, "thickness_factor", "1 + c * (a * b - 1)",
+                       (("a", rig, "tooner_gp_line"), ("b", ob, "tooner_line_mul"), ("c", ob, "tooner_line_on")))
+
+
+def part_face_camera(ob, cam=None):
+    """the face (all its features) or a hand / foot drawing turns to face the camera on its own (tooner_cam_on)"""
+    on = bool(getattr(ob, "tooner_cam_on", False))
+    if ob.get("tooner_piece"):
+        ob["face_camera"] = 1.0 if on else 0.0          # the hands & feet drawings have their own camera constraint
+        ob.update_tag()
+        return
+    cam = cam or bpy.context.scene.camera
+    c = ob.constraints.get("Tooner face camera")
+    if c is None:
+        c = ob.constraints.new("LOCKED_TRACK"); c.name = "Tooner face camera"
+        c.lock_axis = "LOCK_Z"; c.track_axis = "TRACK_NEGATIVE_Y"
+        _drv_props(c, "influence", "a", (("a", ob, "tooner_cam_on"),))
+    if cam is not None:
+        c.target = cam
+    return c
+
+
+def face_camera(rig, cam=None):
+    """the character turns (about its up axis) to face the camera, by rig.tooner_face_camera (0..1, keyable): its
+    drawing is never seen edge-on, in either look"""
+    cam = cam or bpy.context.scene.camera
+    c = rig.constraints.get("Tooner face camera")
+    if c is None:
+        c = rig.constraints.new("LOCKED_TRACK"); c.name = "Tooner face camera"
+        c.lock_axis = "LOCK_Z"; c.track_axis = "TRACK_NEGATIVE_Y"
+        _drv_props(c, "influence", "a", (("a", rig, "tooner_face_camera"),))
+    if cam is not None:
+        c.target = cam
+    return c
 
 
 def place_attached(rig, front_of=None):

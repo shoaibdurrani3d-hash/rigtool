@@ -572,6 +572,20 @@ class TOONER_OT_wave(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class TOONER_OT_face_cam_key(bpy.types.Operator):
+    """Key Face camera at this frame (turn toward the camera for a shot, away for another)"""
+    bl_idname = "tooner.face_cam_key"; bl_label = "Key face camera"; bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        if rig is None:
+            return {"CANCELLED"}
+        from . import gpchar
+        gpchar.face_camera(rig)
+        rig.keyframe_insert("tooner_face_camera")
+        return {"FINISHED"}
+
+
 class TOONER_OT_look(bpy.types.Operator):
     bl_idname = "tooner.look"; bl_label = "Body look"; bl_options = {"REGISTER", "UNDO"}
     bl_description = "Show the character as meshes or as Grease Pencil (built the first time)"
@@ -885,11 +899,6 @@ class TOONER_PT_character(_Panel, bpy.types.Panel):
             if look == "gp":
                 r = L.row(align=True); r.prop(s, "body_lines", text="Lines")
                 r.operator(TOONER_OT_look.bl_idname, text="", icon="FILE_REFRESH").look = "gp"
-                b = L.box(); b.label(text="Depth (side views)", icon="MOD_SOLIDIFY")
-                r = b.row(align=True)
-                r.prop(rig, "tooner_gp_thickness", text="Thickness", slider=True)
-                r.prop(rig, "tooner_gp_spacing", text="Spacing")
-                b.row(align=True).prop(rig, "tooner_gp_order", expand=True)
             col = L.column(align=True)
             col.label(text="Limb style: normal · soft · rubber · elastic")
             col.prop(rig, '["style_arms"]', text="Arms", slider=True)
@@ -1093,6 +1102,66 @@ class TOONER_PT_pieces(_Panel, bpy.types.Panel):
                     op.piece = o.name; op.pack = nm
 
 
+class TOONER_PT_depth(_Panel, bpy.types.Panel):
+    bl_label = "Depth & facing (no flat parts)"; bl_category = "Tooner Rig"
+
+    @classmethod
+    def poll(cls, context):
+        return _active_rig(context) is not None
+
+    def draw(self, context):
+        L = self.layout; rig = _active_rig(context)
+        b = L.box(); b.label(text="Whole character", icon="ARMATURE_DATA")
+        r = b.row(align=True)
+        r.prop(rig, "tooner_face_camera", text="Face camera", slider=True)
+        r.operator(TOONER_OT_face_cam_key.bl_idname, text="", icon="KEY_HLT")
+        if rig.get("look") != "gp":
+            b.label(text="Depth and lines: switch to the Grease Pencil look.", icon="INFO")
+            return
+        r = b.row(align=True)
+        r.prop(rig, "tooner_gp_thickness", text="Thickness", slider=True)
+        r.prop(rig, "tooner_gp_spacing", text="Spacing")
+        b.prop(rig, "tooner_gp_line", text="Lines", slider=True)
+        b.row(align=True).prop(rig, "tooner_gp_order", expand=True)
+        b = L.box(); b.label(text="Parts: turn each option on / off", icon="OUTLINER_OB_GREASEPENCIL")
+        obs = sorted([c for c in rig.children if c.type == "GREASEPENCIL" and not c.hide_viewport],
+                     key=lambda c: (0 if c.get("tooner_gp_part") else 1 if c.get("tooner_face") else 2, c.name))
+        for o in obs:
+            face = bool(o.get("tooner_face")); piece = bool(o.get("tooner_piece"))
+            nm = "Face (eyes, mouth, brows … all features)" if face else str(o.get("tooner_part") or o.get("tooner_piece") or o.name).replace("_", " ")
+            col = b.column(align=True)
+            col.label(text=nm)
+            r = col.row(align=True)
+            r.prop(o, "tooner_depth_on", text="Depth", toggle=True)
+            sub = r.row(align=True); sub.active = o.tooner_depth_on; sub.prop(o, "tooner_depth_mul", text="×")
+            r.prop(o, "tooner_line_on", text="Line", toggle=True)
+            sub = r.row(align=True); sub.active = o.tooner_line_on; sub.prop(o, "tooner_line_mul", text="×")
+            if face or piece:
+                r.prop(o, "tooner_cam_on", text="", icon="CAMERA_DATA", toggle=True)
+        r = L.row(align=True)
+        op = r.operator(TOONER_OT_depth_all.bl_idname, text="All on", icon="CHECKBOX_HLT"); op.on = True
+        op = r.operator(TOONER_OT_depth_all.bl_idname, text="All off", icon="CHECKBOX_DEHLT"); op.on = False
+
+
+class TOONER_OT_depth_all(bpy.types.Operator):
+    """Depth and line on (or off) for every part of the character"""
+    bl_idname = "tooner.depth_all"; bl_label = "All parts"; bl_options = {"REGISTER", "UNDO"}
+    on: BoolProperty(default=True)
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        if rig is None:
+            return {"CANCELLED"}
+        from . import gpchar
+        for o in rig.children:
+            if o.type == "GREASEPENCIL":
+                o["_tooner_quiet"] = 1
+                o.tooner_depth_on = self.on; o.tooner_line_on = self.on
+                del o["_tooner_quiet"]
+        gpchar.layout_depth(rig)
+        return {"FINISHED"}
+
+
 class TOONER_PT_bones(_Panel, bpy.types.Panel):
     bl_label = "Bones (any animal)"; bl_category = "Tooner Rig"; bl_options = {"DEFAULT_CLOSED"}
 
@@ -1207,8 +1276,8 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
         L.operator(TOONER_OT_open_library.bl_idname, icon="FILE_FOLDER")
 
 
-CLASSES = (ToonerSettings, TOONER_OT_pieces, TOONER_OT_piece_shape, TOONER_OT_piece_sheet, TOONER_OT_piece_pack, TOONER_OT_fx_add, TOONER_OT_fx_remove, TOONER_OT_fx_preset, TOONER_OT_quad, TOONER_OT_ikfk, TOONER_OT_joint_lock, TOONER_OT_pick_bone, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
-           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_rig2, TOONER_PT_pieces, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold, TOONER_PT_fx)
+CLASSES = (ToonerSettings, TOONER_OT_face_cam_key, TOONER_OT_pieces, TOONER_OT_piece_shape, TOONER_OT_piece_sheet, TOONER_OT_piece_pack, TOONER_OT_fx_add, TOONER_OT_fx_remove, TOONER_OT_fx_preset, TOONER_OT_quad, TOONER_OT_ikfk, TOONER_OT_joint_lock, TOONER_OT_pick_bone, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
+           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_depth, TOONER_OT_depth_all, TOONER_PT_rig2, TOONER_PT_pieces, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold, TOONER_PT_fx)
 
 
 def menu_import(self, context):
@@ -1225,6 +1294,31 @@ def _free_previews():
 def _gp_depth_update(self, context):
     from . import gpchar
     gpchar.layout_depth(self)
+
+
+def _depth_mul_update(self, context):
+    if self.get("_tooner_quiet"):
+        return
+    from . import gpchar
+    r = self
+    while r is not None and r.type != "ARMATURE":
+        r = r.parent
+    if r is not None and r.get("look") == "gp":
+        gpchar.layout_depth(r)
+
+
+def _tag_update(self, context):
+    self.update_tag()
+
+
+def _cam_on_update(self, context):
+    from . import gpchar
+    gpchar.part_face_camera(self)
+
+
+def _face_cam_update(self, context):
+    from . import gpchar
+    gpchar.face_camera(self)
 
 
 def _gp_order_update(self, context):
@@ -1248,6 +1342,25 @@ def register():
         name="Spacing", default=0.006, min=0.0, max=0.3, unit="LENGTH",
         description="Grease Pencil look: the gap between parts, front to back",
         update=_gp_depth_update)
+    bpy.types.Object.tooner_gp_line = FloatProperty(
+        name="Lines", default=1.0, min=0.0, max=6.0,
+        description="Grease Pencil look: width of every line of the character (wider lines keep their width when the view turns)")
+    bpy.types.Object.tooner_depth_mul = FloatProperty(
+        name="Depth", default=1.0, min=0.0, max=6.0,
+        description="This part's thickness × the character's Thickness (0 = flat)", update=_depth_mul_update)
+    bpy.types.Object.tooner_line_mul = FloatProperty(
+        name="Line", default=1.0, min=0.0, max=6.0, description="This part's line width × the character's Lines",
+        update=_tag_update)
+    bpy.types.Object.tooner_depth_on = BoolProperty(name="Depth", default=True,
+                                                    description="This part has depth (thickness)", update=_depth_mul_update)
+    bpy.types.Object.tooner_line_on = BoolProperty(name="Line", default=True,
+                                                   description="This part's lines follow the Lines width (off: as drawn)", update=_tag_update)
+    bpy.types.Object.tooner_cam_on = BoolProperty(name="Face camera", default=False,
+                                                  description="This part turns to face the camera on its own", update=_cam_on_update)
+    bpy.types.Object.tooner_face_camera = FloatProperty(
+        name="Face camera", default=0.0, min=0.0, max=1.0,
+        description="The character turns to face the camera (0 = stays put, 1 = always faces it): never seen edge-on. Keyable",
+        update=_face_cam_update)
     bpy.types.Object.tooner_gp_order = EnumProperty(
         name="Stroke order", default="2D",
         items=[("2D", "2D order", "Drawing order: no flicker when the camera moves (best for the cartoon look)"),
@@ -1262,7 +1375,8 @@ def unregister():
     del bpy.types.Scene.tooner
     del bpy.types.Object.tooner_bind_as
     del bpy.types.Object.tooner_bone
-    for n in ("tooner_gp_thickness", "tooner_gp_spacing", "tooner_gp_order"):
+    for n in ("tooner_gp_thickness", "tooner_gp_spacing", "tooner_gp_order", "tooner_gp_line", "tooner_depth_mul",
+              "tooner_line_mul", "tooner_face_camera", "tooner_depth_on", "tooner_line_on", "tooner_cam_on"):
         if hasattr(bpy.types.Object, n):
             delattr(bpy.types.Object, n)
     for c in reversed(CLASSES):

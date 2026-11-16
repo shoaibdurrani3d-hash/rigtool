@@ -90,5 +90,49 @@ p2 = G.gp_parts(r2)
 d3 = {o["tooner_part"]: tuple(o["gp_depth"]) for o in p2}
 ok(len(p2) >= 5 and all(o.modifiers.get("Tooner depth") for o in p2), "imported character: every Grease Pencil part has depth (%d parts)" % len(p2))
 ok(d3["hair_front"][1] < d3["head"][1] and d3["hair_back"][0] > d3["head"][0], "imported: hair back behind the head, hair front in front")
+# ---- per-part options (Depth & facing section): every part, the face and the hands & feet
+G.set_look(rig, "gp")
+rig.tooner_gp_thickness = 0.3
+allgp = [o for o in rig.children if o.type == "GREASEPENCIL"]
+ok(all(o.modifiers.get("Tooner line") and o.modifiers.get("Tooner depth") for o in allgp),
+   "every Grease Pencil object (parts, face, hands & feet) has depth + line options")
+ok(face.modifiers["Tooner depth"].show_render, "the face (all features) gets depth too")
+body = next(o for o in parts if o["tooner_part"] == "body")
+t_on = body["gp_depth"][0] - body["gp_depth"][1]
+body.tooner_depth_on = False
+t_off = body["gp_depth"][0] - body["gp_depth"][1]
+ok(t_on > 0.01 and t_off < 1e-6 and not body.modifiers["Tooner depth"].show_render, "Depth off on one part: that part goes flat (others keep theirs)")
+body.tooner_depth_on = True
+body.tooner_depth_mul = 2.0
+ok(body["gp_depth"][0] - body["gp_depth"][1] > t_on * 1.8, "Depth × 2 on a part: twice as thick")
+body.tooner_depth_mul = 1.0
+legp = next(o for o in parts if o["tooner_part"] == "leg")
+rig.tooner_gp_line = 2.0; sc.frame_set(2); sc.frame_set(1)
+ok(abs(legp.modifiers["Tooner line"].thickness_factor - 2.0) < 1e-4, "Lines × 2: lines twice as wide")
+legp.tooner_line_on = False; sc.frame_set(2); sc.frame_set(1)
+ok(abs(legp.modifiers["Tooner line"].thickness_factor - 1.0) < 1e-4, "Line off on a part: drawn width")
+legp.tooner_line_on = True; rig.tooner_gp_line = 1.0
+bpy.context.view_layer.objects.active = rig
+bpy.ops.tooner.depth_all(on=False)
+ok(all(not o.tooner_depth_on and not o.tooner_line_on for o in allgp), "All off")
+bpy.ops.tooner.depth_all(on=True)
+ok(all(o.tooner_depth_on and o.tooner_line_on for o in allgp), "All on")
+# facing the camera
+cam.location = (5, 0, 0.7); cam.rotation_euler = (math.radians(90), 0, math.radians(90))
+rig.tooner_face_camera = 1.0; sc.frame_set(1); bpy.context.view_layer.update()
+fwd = rig.matrix_world.to_3x3() @ __import__("mathutils").Vector((0, -1, 0))
+ok(fwd.x > 0.95, "Face camera 1: the character turns to the camera at the side (front now along +x: %.2f)" % fwd.x)
+bpy.ops.tooner.face_cam_key()
+ok(rig.animation_data and any(fc.data_path == "tooner_face_camera" for fc in __import__("tooner.compat", fromlist=["x"]).fcurves_of(rig)), "Face camera is keyable")
+rig.animation_data_clear()
+rig.tooner_face_camera = 0.0; bpy.context.view_layer.update()
+face.tooner_cam_on = True; bpy.context.view_layer.update()
+ff = face.matrix_world.to_3x3() @ __import__("mathutils").Vector((0, -1, 0))
+ok(ff.x > 0.9 and face.constraints.get("Tooner face camera"), "the face on its own faces the camera (%.2f)" % ff.x)
+face.tooner_cam_on = False
+pc = next(o for o in rig.children if o.get("tooner_piece"))
+pc.tooner_cam_on = True
+ok(pc["face_camera"] == 1.0, "a hand / foot drawing faces the camera when turned on")
+pc.tooner_cam_on = False
 print("\n%d/%d checks passed" % (checks - fails, checks))
 sys.exit(1 if fails else 0)
