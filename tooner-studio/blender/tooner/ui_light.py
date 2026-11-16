@@ -3,6 +3,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, StringProperty
 
 from . import toonlight as T
+from . import atmos as A
 from .ui import _active_rig, _autokey
 
 _PRESETS = [(k, k, "") for k in T.PRESETS]
@@ -119,7 +120,118 @@ class TOONER_PT_light(bpy.types.Panel):
         r.operator(TOONER_OT_toon_on.bl_idname, text="Update parts", icon="FILE_REFRESH")
 
 
-CLASSES = (TOONER_OT_toon_on, TOONER_OT_toon_preset, TOONER_OT_toon_key, TOONER_OT_toon_skip, TOONER_OT_toon_ground, TOONER_PT_light)
+_MOODS = [(k, k, "") for k in A.MOODS]
+
+
+class TOONER_OT_light_mood(bpy.types.Operator):
+    """A whole mood: the characters' toon light, fog, glow and colour grade (keyed when Auto key is on)"""
+    bl_idname = "tooner.light_mood"; bl_label = "Light mood"; bl_options = {"REGISTER", "UNDO"}
+    mood: EnumProperty(items=_MOODS)
+
+    def execute(self, context):
+        A.apply_mood(context.scene, self.mood, frame=_autokey(context))
+        return {"FINISHED"}
+
+
+class TOONER_OT_atmos(bpy.types.Operator):
+    """Fog, glow and grading for this scene (Setup), key them now (Key), or take them away (Clear)"""
+    bl_idname = "tooner.atmos"; bl_label = "Atmosphere"; bl_options = {"REGISTER", "UNDO"}
+    what: EnumProperty(items=[("setup", "Setup", ""), ("key", "Key", ""), ("clear", "Clear", ""),
+                              ("shaft", "Light shaft", ""), ("fire", "Fire light", "")])
+
+    def execute(self, context):
+        sc = context.scene
+        if self.what == "setup":
+            A.setup(sc)
+        elif self.what == "key":
+            A.key_atmos(sc)
+        elif self.what == "clear":
+            A.clear(sc)
+        elif self.what == "shaft":
+            if not sc.get("tooner_atmos"):
+                A.setup(sc)
+            if float(sc["atm_fog"]) == 0:
+                sc["atm_fog"] = 0.03
+            A.add_shaft(sc, target=_active_rig(context))
+        elif self.what == "fire":
+            r = _active_rig(context)
+            c = r.matrix_world.translation if r else (0, 0, 0)
+            A.add_fire(sc, location=(c[0] + 0.8, c[1] - 0.6, c[2] + 0.25))
+        return {"FINISHED"}
+
+
+class TOONER_OT_flicker(bpy.types.Operator):
+    """The active light flickers (fire, candle, broken neon); 0 stops it"""
+    bl_idname = "tooner.flicker"; bl_label = "Flicker"; bl_options = {"REGISTER", "UNDO"}
+    amount: bpy.props.FloatProperty(name="Amount", default=0.4, min=0.0, max=1.0)
+    speed: bpy.props.FloatProperty(name="Speed (frames)", default=4.0, min=0.5, max=60.0)
+
+    def execute(self, context):
+        ob = context.active_object
+        if not ob or ob.type != "LIGHT":
+            self.report({"WARNING"}, "Select a light"); return {"CANCELLED"}
+        A.flicker(ob, self.amount, self.speed)
+        return {"FINISHED"}
+
+
+class TOONER_OT_glow(bpy.types.Operator):
+    """Selected parts glow (brighter than white, caught by the bloom) and are not shaded: eyes, fire, a lamp"""
+    bl_idname = "tooner.glow"; bl_label = "Glow"; bl_options = {"REGISTER", "UNDO"}
+    amount: bpy.props.FloatProperty(name="Glow", default=2.0, min=0.0, max=20.0)
+
+    def execute(self, context):
+        obs = [o for o in context.selected_objects if o.type == "MESH"]
+        for o in obs:
+            A.set_glow(o, self.amount)
+        if self.amount > 0 and context.scene.get("tooner_atmos") and float(context.scene["atm_bloom"]) == 0:
+            context.scene["atm_bloom"] = 0.5
+        return {"FINISHED"}
+
+
+class TOONER_PT_atmos(bpy.types.Panel):
+    bl_space_type = "VIEW_3D"; bl_region_type = "UI"; bl_category = "Tooner Light"
+    bl_label = "Atmosphere · moods"
+
+    def draw(self, context):
+        L = self.layout; sc = context.scene
+        L.label(text="Moods")
+        g = L.grid_flow(columns=2, align=True)
+        for k in A.MOODS:
+            g.operator(TOONER_OT_light_mood.bl_idname, text=k, depress=(sc.get("atm_mood") == k)).mood = k
+        if not sc.get("tooner_atmos"):
+            L.operator(TOONER_OT_atmos.bl_idname, text="Fog, glow & grade", icon="ADD").what = "setup"
+            return
+        r = L.row(align=True)
+        r.prop(sc.tool_settings, "use_keyframe_insert_auto", text="Auto key", toggle=True, icon="REC")
+        r.operator(TOONER_OT_atmos.bl_idname, text="Key", icon="KEY_HLT").what = "key"
+        r.operator(TOONER_OT_atmos.bl_idname, text="Clear", icon="X").what = "clear"
+        b = L.box(); b.label(text="Fog", icon="OUTLINER_OB_VOLUME")
+        r = b.row(align=True); r.prop(sc, '["atm_fog"]', text="Density"); r.prop(sc, '["atm_fog_color"]', text="")
+        r = b.row(align=True); r.prop(sc, '["atm_fog_height"]', text="Height"); r.prop(sc, '["atm_fog_glow"]', text="Glow", slider=True)
+        r = b.row(align=True)
+        r.operator(TOONER_OT_atmos.bl_idname, text="Light shaft", icon="LIGHT_SPOT").what = "shaft"
+        r.operator(TOONER_OT_atmos.bl_idname, text="Fire light", icon="LIGHT_POINT").what = "fire"
+        b = L.box(); b.label(text="Glow (bloom)", icon="LIGHT_SUN")
+        r = b.row(align=True); r.prop(sc, '["atm_bloom"]', text="Amount"); r.prop(sc, '["atm_bloom_threshold"]', text="Threshold")
+        b.prop(sc, '["atm_bloom_size"]', text="Size", slider=True)
+        b.operator(TOONER_OT_glow.bl_idname, text="Selected parts glow", icon="SHADING_RENDERED")
+        ob = context.active_object
+        if ob and "toon_glow" in ob:
+            b.prop(ob, '["toon_glow"]', text="%s glow" % ob.name)
+        if ob and ob.type == "LIGHT":
+            r = b.row(align=True)
+            r.operator(TOONER_OT_flicker.bl_idname, text="Flicker %s" % ob.name, icon="OUTLINER_DATA_LIGHT")
+            if ob.get("flicker"):
+                r.operator(TOONER_OT_flicker.bl_idname, text="Stop", icon="X").amount = 0.0
+        b = L.box(); b.label(text="Grade", icon="COLOR")
+        r = b.row(align=True); r.prop(sc, '["atm_exposure"]', text="Exposure"); r.prop(sc, '["atm_contrast"]', text="Contrast")
+        b.prop(sc, '["atm_saturation"]', text="Saturation", slider=True)
+        r = b.row(align=True); r.prop(sc, '["atm_gain"]', text="Lights"); r.prop(sc, '["atm_lift"]', text="Shadows")
+        b.prop(sc, '["atm_vignette"]', text="Vignette", slider=True)
+
+
+CLASSES = (TOONER_OT_toon_on, TOONER_OT_toon_preset, TOONER_OT_toon_key, TOONER_OT_toon_skip, TOONER_OT_toon_ground, TOONER_PT_light,
+           TOONER_OT_light_mood, TOONER_OT_atmos, TOONER_OT_flicker, TOONER_OT_glow, TOONER_PT_atmos)
 
 
 def register():

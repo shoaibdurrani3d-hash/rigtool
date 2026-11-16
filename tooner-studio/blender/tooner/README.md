@@ -332,3 +332,25 @@ shader (*Tooner Toon <name>*), so two characters can be lit differently in the s
 imported characters, in 2D, box and tube parts (box sides are lit by their own direction). The shading needs
 Eevee (Material Preview / Rendered view): Cycles has no Shader-to-RGB, so render toon-lit shots in Eevee (or set
 Toon to 0 for Cycles).
+
+## Stage 20B: atmosphere — fog, light shafts, glow, flicker, grading, moods (Tooner Light › Atmosphere · moods)
+**Moods**: one click for a whole look — the characters' toon light (20A) + fog + glow + colour grade, with extra
+lights where the mood needs them:
+*Clean* · *Clear day* · *Golden hour* (warm low sun, warm haze) · *Misty morning* (ground mist, soft) · *Moonlit
+night* (cool, a moon shaft through the haze) · *Haunted* (green mist, the key light flickers, dark corners) ·
+*Campfire* (a warm flickering fire light by the character) · *Neon city* (pink / cyan, strong glow). With **Auto key**
+on, a mood is keyed at the frame (a day can turn into night); **Key** keys the atmosphere by hand.
+
+- **Fog**: a volume box around the set (*Tooner Fog*). *Density*, *colour*, *Height* (low = mist on the ground, high
+  = a haze everywhere), *Glow* (how much light glows through it: halos round lamps, beams from spot lights).
+  **Light shaft**: a spot light from above / behind the character whose beam shows in the fog. **Fire light**: a warm
+  flickering lamp low by the character.
+- **Glow (bloom)**: anything brighter than the *Threshold* glows (*Amount*, *Size*). **Selected parts glow**: a part
+  becomes brighter than white and unshaded — glowing eyes, a lamp, fire — and the bloom catches it.
+- **Flicker**: select any light → *Flicker* (amount, speed); *Stop* takes it away. Fire, candles, a broken neon tube.
+- **Grade** (the compositor, *Tooner Grade*): *Exposure*, *Contrast*, *Saturation*, a tint for the light parts
+  (*Lights*) and for the dark parts (*Shadows*), *Vignette*.
+- **Clear**: no fog, no grade (the toon light stays).
+
+Every setting is a scene property (`atm_*`), keyable. Fog and shafts need Eevee; the grade and glow run in the
+compositor (on in the render, and in the viewport with the compositor preview).

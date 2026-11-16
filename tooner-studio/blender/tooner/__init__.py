@@ -8,7 +8,7 @@
 bl_info = {
     "name": "Tooner",
     "author": "Tooner Studio",
-    "version": (0, 21, 0),
+    "version": (0, 22, 0),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar (N) > Tooner; File > Import > Tooner character (.svg)",
     "description": "Drawn characters with rubber-hose-to-elastic limbs, pose and animation libraries, in-between behaviours",
@@ -17,12 +17,12 @@ bl_info = {
 
 if "bpy" in locals():
     import importlib
-    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold, ikfk, layers, quadparts, fx, turn, maskmedia, endpieces, toonlight, ui_light
-    for m in (compat, fx, turn, maskmedia, endpieces, toonlight, ikfk, layers, quadparts, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, hold, ui, ui_face, ui_mood, ui_light):
+    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold, ikfk, layers, quadparts, fx, turn, maskmedia, endpieces, toonlight, atmos, ui_light
+    for m in (compat, fx, turn, maskmedia, endpieces, toonlight, atmos, ikfk, layers, quadparts, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, hold, ui, ui_face, ui_mood, ui_light):
         importlib.reload(m)
 else:
     import bpy
-    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold, ikfk, layers, quadparts, fx, turn, maskmedia, endpieces, toonlight, ui_light
+    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold, ikfk, layers, quadparts, fx, turn, maskmedia, endpieces, toonlight, atmos, ui_light
 
 
 def register():

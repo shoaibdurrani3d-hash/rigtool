@@ -310,6 +310,9 @@ def build_group(rig):
     out = _mixc(nt, "MIX", amt, col, out, 1000, 300)
     em = _n(nt, "ShaderNodeEmission", 1200, 300)
     L.new(out, em.inputs["Color"])
+    # glow: a part brighter than white (its object property toon_glow), which the bloom picks up
+    glow = _n(nt, "ShaderNodeAttribute", 900, 600, attribute_type="OBJECT", attribute_name="toon_glow")
+    L.new(_math(nt, "ADD", glow.outputs["Fac"], 1.0, 1050, 600), em.inputs["Strength"])
     L.new(em.outputs[0], go.inputs["Shader"])
     return ng
 
