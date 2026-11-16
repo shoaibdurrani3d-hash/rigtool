@@ -1241,8 +1241,8 @@ def register():
     bpy.types.Object.tooner_bone = StringProperty(name="Bone", default="", description="The bone (or the chain's name) this part follows (Re-bind to apply)")
     from . import gpchar as _G
     bpy.types.Object.tooner_gp_thickness = FloatProperty(
-        name="Thickness", default=0.3, min=0.0, max=1.0,
-        description="Grease Pencil look: how thick each part is (share of its narrow side) — 0 = paper flat",
+        name="Thickness", default=0.0, min=0.0, max=1.0,
+        description="Grease Pencil look: extra slab thickness for filled parts (share of their narrow side), 0 = off (lines keep their own stroke width)",
         update=_gp_depth_update)
     bpy.types.Object.tooner_gp_spacing = FloatProperty(
         name="Spacing", default=0.006, min=0.0, max=0.3, unit="LENGTH",

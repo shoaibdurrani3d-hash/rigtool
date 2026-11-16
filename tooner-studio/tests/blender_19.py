@@ -83,9 +83,12 @@ ok(not E.pieces(rig), "hands and feet are optional (remove)")
 G.set_look(rig, "gp")
 gps = G.gp_parts(rig)
 ok(gps and all(o.data.stroke_depth_order == "2D" for o in gps), "Grease Pencil body: 2D stroke order")
-ok(all(st.cyclic for o in gps for L in o.data.layers for st in L.frames[0].drawing.strokes), "every Grease Pencil stroke is a closed shape")
+body_gp = next(o for o in gps if o.get("tooner_part") == "body")
+ok(all(st.cyclic for L in body_gp.data.layers for st in L.frames[0].drawing.strokes), "a filled part (body): every stroke closed")
 legp = next(o for o in gps if o.get("tooner_part") == "leg")
-ok(any(st.fill_id > 0 for L in legp.data.layers for st in L.frames[0].drawing.strokes), "a line part (leg) becomes a filled shape with an outline")
+lst = [st for L in legp.data.layers for st in L.frames[0].drawing.strokes]
+ok(lst and all(not st.cyclic for st in lst) and max(p.radius for st in lst for p in st.points) > 0.005,
+   "a line part (leg) stays a real Grease Pencil stroke with its own width (round, visible in every view)")
 G.set_look(rig, "mesh")
 # ---- box parts
 parts = [o for o in rig.children if o.type == "MESH" and o.get("tooner_part")]

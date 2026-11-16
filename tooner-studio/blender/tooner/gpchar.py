@@ -169,13 +169,8 @@ def build_gp(rig):
             depth = e.order * gap
             polys = [_tidy(_sample(sb), sb["closed"]) for sb in e.subs]
             polys = [(P, c) for P, c in polys if len(P) >= 2]
-            if not fill and stroke and sw > 0 and polys and not any(c for _, c in polys):
-                # a part drawn as a line (an arm, a leg): a closed shape around the line, filled with its colour
-                # and outlined — every part is a closed shape with an outline (clean in every view and pose)
-                fill = stroke
-                polys = [(_capsule(P, svgimport._num(st.get("stroke-width"), 1.0) / 2), True) for P, _c in polys]
-                st = dict(st); st["stroke-width"] = str(svgimport._num(st.get("stroke-width"), 1.0) * 0.12)
-                sw = svgimport._num(st.get("stroke-width"), 1.0) * k * f
+            # a part drawn as a line (an arm, a leg) stays a real Grease Pencil stroke: round, with its own
+            # thickness, so it keeps its width in every view (like strokes you draw yourself)
             if fill and (any(c for _, c in polys) or len(polys) == 1):
                 outer = [p for p, _ in polys]
                 # the first / biggest subpath is the shape, subpaths inside it are holes
@@ -263,7 +258,7 @@ def _gp_box(ob):
 
 
 def _thick(rig):
-    return float(getattr(rig, "tooner_gp_thickness", rig.get("gp_thickness", 0.3)))
+    return float(getattr(rig, "tooner_gp_thickness", rig.get("gp_thickness", 0.0)))
 
 
 def _gap(rig):

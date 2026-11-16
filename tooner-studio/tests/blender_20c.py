@@ -25,6 +25,12 @@ face = next(o for o in rig.children if o.get("tooner_face"))
 face_rest = face.location.y
 bpy.ops.tooner.look(look="gp")
 parts = G.gp_parts(rig)
+ok(rig.tooner_gp_thickness == 0.0 and all(not o.modifiers["Tooner depth"].show_render for o in parts),
+   "default: no extra slab thickness (Grease Pencil strokes keep their own width)")
+legp = next(o for o in parts if o["tooner_part"] == "leg")
+ok(max(p.radius for L in legp.data.layers for st in L.frames[0].drawing.strokes for p in st.points) > 0.005,
+   "legs / arms are real strokes with width")
+rig.tooner_gp_thickness = 0.3
 ok(parts and all(o.modifiers.get("Tooner depth") and o.modifiers["Tooner depth"].count >= 2 for o in parts), "every Grease Pencil part has a thickness (Tooner depth)")
 d = {o["tooner_part"]: tuple(o["gp_depth"]) for o in parts}
 span = max(b for b, f in d.values()) - min(f for b, f in d.values())
@@ -55,7 +61,8 @@ rig.tooner_gp_thickness = 0.0
 flat_front = shot("flat_front", *FRONT); flat_side = shot("flat_side", *SIDE)
 bg = np.array([0.25, 0.25, 0.27])
 cover = lambda px: (np.abs(px - px[0, 0]).sum(axis=2) > 0.08).sum()
-ok(cover(thick_side) > cover(flat_side) * 3, "side view: a thick character (%d px) vs a paper-thin one (%d px)" % (cover(thick_side), cover(flat_side)))
+ok(cover(flat_side) > 40, "side view with no slab: the strokes keep their width (%d px), not a hairline" % cover(flat_side))
+ok(cover(thick_side) > cover(flat_side) * 1.3, "side view: Thickness adds slabs (%d px vs %d px)" % (cover(thick_side), cover(flat_side)))
 ok(abs(cover(thick_front) - cover(flat_front)) < cover(flat_front) * 0.12, "front view: the same drawing with or without thickness")
 ok(all(not o.modifiers["Tooner depth"].show_render for o in parts), "thickness 0: no copies")
 rig.tooner_gp_thickness = 0.3
