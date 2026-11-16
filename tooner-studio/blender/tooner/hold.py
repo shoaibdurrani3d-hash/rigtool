@@ -417,7 +417,7 @@ def bend_to(rig, side, at, frame):
     d0 = (sh() - tgt).length
     best, bc = (0.0, 0.0), cost(0, 0, d0)
     if d0 > L:
-        for sq in [legs * k / 10 for k in range(0, 7)]:
+        for sq in [legs * k / 10 for k in range(0, 9)]:
             for sg in (1.0, -1.0):
                 for k in range(0, 8):
                     lean = sg * 0.5 * k / 7
@@ -436,7 +436,10 @@ def bend_keys(rig, f0, f1, f2, lean, squat):
     bpy.context.scene.frame_set(int(f0)); _update()
     base = _bend_base(rig)
     pb = rig.pose.bones
-    for f, k in ((f0, 0.0), (f1, 1.0), (f2, 0.0)):
+    ease = lambda u: u * u * (3 - 2 * u)
+    steps = [(f, ease((f - f0) / max(1, f1 - f0))) for f in range(int(f0), int(f1), 2)] + \
+            [(f, 1 - ease((f - f1) / max(1, f2 - f1))) for f in range(int(f1), int(f2), 2)] + [(f2, 0.0)]
+    for f, k in steps:               # keyed every 2 frames so the feet stay planted on the way down and up
         _set_bend(rig, lean * k, squat * k, base)
         for b in base:
             pb[b].keyframe_insert("rotation_euler", frame=f)
@@ -445,9 +448,12 @@ def bend_keys(rig, f0, f1, f2, lean, squat):
     _set_bend(rig, 0.0, 0.0, base)
 
 
-def throw(rig, ob, side="R", frame=None, to=None, catcher=None, catch_side="R", flight=18, height=None, spin=1.5, windup=8):
-    """wind up, throw at release; it flies to `to` (a point), or to `catcher` who reaches out and catches it"""
+def throw(rig, ob, side="R", frame=None, to=None, catcher=None, catch_side="auto", flight=18, height=None, spin=1.5, windup=8):
+    """wind up, throw at release; it flies to `to` (a point), or to `catcher` who reaches out and catches it
+    (catch_side 'auto': the catcher's hand nearer the thrower)"""
     f = int(bpy.context.scene.frame_current if frame is None else frame)
+    if catcher is not None and catch_side == "auto":
+        catch_side = nearest_side(catcher, _shoulder(rig, side, f), f)
     S = _shoulder(rig, side, f)
     L = _arm_len(rig, side)
     if catcher is not None:
@@ -482,19 +488,33 @@ def throw(rig, ob, side="R", frame=None, to=None, catcher=None, catch_side="R", 
     return arrive
 
 
-def pass_to(rig, ob, other, side="R", other_side="L", frame=None, length=14):
-    """hand it over: both reach toward each other, the other takes it where the hands meet"""
+def pass_to(rig, ob, other, side="R", other_side="auto", frame=None, length=14):
+    """hand it over: both reach toward each other, the other takes it where the hands meet
+    (other_side 'auto': their hand nearer the giver)"""
     f = int(bpy.context.scene.frame_current if frame is None else frame)
+    if other_side == "auto":
+        other_side = nearest_side(other, _shoulder(rig, side, f), f)
     meet = f + length // 2
     A, B = _shoulder(rig, side, meet), _shoulder(other, other_side, meet)
     m = (A + B) / 2
     m.z = min(A.z, B.z) - 0.25 * _arm_len(rig, side)
     key_arm(rig, side, f); key_arm(other, other_side, f)
     rest_a = _arm_rot(rig, side, f)
-    reach(rig, side, m, meet); reach(other, other_side, m + Vector((0, 0, 0.01)), meet)
-    add_event(ob, {"k": "hold", "f": meet + 1, "rig": other.name, "side": other_side})
-    _put_arm(rig, side, rest_a, f + length + 4)
-    reach(other, other_side, hold_point(other, other_side, f + length), f + length, interp="BACK", easing="EASE_OUT")
+    ga = reach(rig, side, m, meet); gb = reach(other, other_side, m + Vector((0, 0, 0.01)), meet)
+    gap = (ga - gb).length
+    if gap > 0.06:
+        # the hands don't meet (they stand too far apart): a short underhand toss into the other hand
+        k = max(3, int(round(gap * 8)))
+        reach(other, other_side, m + Vector((0, 0, 0.01)), meet + k)
+        bpy.context.scene.frame_set(meet + k); _update()
+        add_event(ob, {"k": "throw", "f": meet, "f2": meet + k, "to": list(grip(other, other_side)), "h": 0.08 + 0.1 * gap,
+                       "spin": 0.3, "catch": other.name})
+        add_event(ob, {"k": "catch", "f": meet + k, "rig": other.name, "side": other_side})
+        meet += k
+    else:
+        add_event(ob, {"k": "hold", "f": meet + 1, "rig": other.name, "side": other_side})
+    _put_arm(rig, side, rest_a, max(f + length + 4, meet + 6))
+    reach(other, other_side, hold_point(other, other_side, max(f + length, meet + 8)), max(f + length, meet + 8), interp="BACK", easing="EASE_OUT")
     bake(ob)
     return meet
 
