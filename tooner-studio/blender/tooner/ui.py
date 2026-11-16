@@ -99,6 +99,7 @@ class ToonerSettings(bpy.types.PropertyGroup):
     hold_frames: IntProperty(name="Frames", default=16, min=4, max=200, description="How long the move takes")
     hold_flight: IntProperty(name="Flight", default=18, min=3, max=300, description="Frames in the air")
     hold_spin: FloatProperty(name="Spin", default=1.5, min=-10, max=10, description="Turns while flying")
+    tq_depth: FloatProperty(name="Depth", default=0.5, min=0.02, max=2.0, description="Box thickness / tube roundness (part widths)")
     wave_amp: FloatProperty(name="Swing", default=15.0, min=0.0, max=90.0, description="Degrees")
     wave_cycle: IntProperty(name="Cycle", default=24, min=2, max=500, description="Frames per wave")
     wave_delay: FloatProperty(name="Delay", default=0.15, min=0.0, max=1.0, description="Wave delay from bone to bone")
@@ -119,8 +120,13 @@ class ToonerSettings(bpy.types.PropertyGroup):
     beh_amount: FloatProperty(name="Strength", default=0.5, min=0, max=1, subtype="FACTOR", description="Overshoot / wobble / bounce strength")
     hold: FloatProperty(name="Hold (breaks)", default=0.0, min=0, max=0.9, subtype="FACTOR", description="How long the old pose holds before moving")
     anticipate: FloatProperty(name="Anticipation", default=0.0, min=0, max=1, subtype="FACTOR", description="Small wind-up the other way first")
-    wobble: FloatProperty(name="Wobble", default=0.0, min=0, max=2, subtype="FACTOR", description="After arriving the parts wobble back and forth and settle (jelly / wiggle)")
-    stretch: FloatProperty(name="Stretch", default=0.0, min=0, max=2, subtype="FACTOR", description="Limbs and body stretch along the move and squash as they land")
+    anim_layer: BoolProperty(name="As a layer", default=False, description="Put the animation in its own layer (NLA strip): blends in / out, mixes with others, can be muted or removed")
+    layer_blend: EnumProperty(name="Mix", items=[("REPLACE", "Replace", "Takes over from what is under it (by its influence)"),
+                                                 ("ADD", "Add", "Adds on top of what is under it (a wave on a walk)"),
+                                                 ("COMBINE", "Combine", "Adds turns, multiplies sizes")], default="REPLACE")
+    layer_influence: FloatProperty(name="Influence", default=1.0, min=0, max=1, subtype="FACTOR")
+    layer_in: IntProperty(name="Blend in", default=6, min=0, max=200, description="Frames to blend in")
+    layer_out: IntProperty(name="Blend out", default=6, min=0, max=200, description="Frames to blend out")
     overlap: FloatProperty(name="Overlap", default=1.5, min=0, max=8, description="Frames each part trails the one it hangs from (head, arms, hands, hat)")
     p_hat: EnumProperty(name="Hat", items=PARTS, default="elastic"); p_head: EnumProperty(name="Head", items=PARTS, default="same")
     p_arms: EnumProperty(name="Arms", items=PARTS, default="same"); p_hands: EnumProperty(name="Hands", items=PARTS, default="same")
@@ -149,7 +155,7 @@ class ToonerSettings(bpy.types.PropertyGroup):
             if v and v != "same":
                 parts[k] = {"style": v}
         return {"style": self.style, "amount": self.beh_amount, "hold": self.hold, "anticipate": self.anticipate, "overlap": self.overlap,
-                "wobble": self.wobble, "stretch": self.stretch, "parts": parts}
+                "parts": parts}
 
 
 # ---------------------------------------------------------------- operators
@@ -256,6 +262,92 @@ class TOONER_OT_hold(bpy.types.Operator):
         except ValueError as e:
             self.report({"ERROR"}, str(e)); return {"CANCELLED"}
         context.scene.frame_set(f)
+        return {"FINISHED"}
+
+
+def _autokey(context):
+    """the frame to key at when Auto Keying is on (None otherwise)"""
+    ts = context.scene.tool_settings
+    return context.scene.frame_current if ts.use_keyframe_insert_auto else None
+
+
+class TOONER_OT_quad(bpy.types.Operator):
+    bl_idname = "tooner.quad"; bl_label = "Rebuild parts"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Remake body parts as quad grids with these rows / columns and look (2D plane, box, tube), then bind them again"
+    part: StringProperty(default="")       # empty: every part
+    mode: StringProperty(default="")
+
+    def execute(self, context):
+        from . import quadparts as Q
+        rig = _active_rig(context); s = context.scene.tooner
+        if not rig:
+            return {"CANCELLED"}
+        if rig.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        obs = [o for o in rig.children if o.type == "MESH" and o.get("tooner_part") and (not self.part or o.name == self.part)]
+        if self.part:
+            Q.rebuild(rig, obs)
+        else:
+            Q.rebuild(rig, obs, mode=self.mode or None, depth=s.tq_depth)
+        context.view_layer.objects.active = rig
+        return {"FINISHED"}
+
+
+class TOONER_OT_ikfk(bpy.types.Operator):
+    bl_idname = "tooner.ikfk"; bl_label = "IK / FK"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Switch this limb to IK or FK keeping its pose, or pin it (IK + keyed where it is now)"
+    prop: StringProperty(); mode: StringProperty(default="ik")
+
+    def execute(self, context):
+        from . import ikfk as K
+        rig = _active_rig(context)
+        if not rig:
+            return {"CANCELLED"}
+        mode_ = rig.mode
+        if mode_ == "EDIT":
+            bpy.ops.object.mode_set(mode="POSE")
+        f = context.scene.frame_current if self.mode == "pin" else _autokey(context)
+        if self.prop == "ik_spine":
+            (K.spine_to_ik if self.mode in ("ik", "pin") else K.spine_to_fk)(rig, f)
+        elif self.mode in ("ik", "pin"):
+            K.to_ik(rig, self.prop, f)
+        else:
+            K.to_fk(rig, self.prop, f)
+        return {"FINISHED"}
+
+
+class TOONER_OT_joint_lock(bpy.types.Operator):
+    bl_idname = "tooner.joint_lock"; bl_label = "Lock joint"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "A locked joint does not turn (by hand or by IK): the limb swings as one piece"
+    bone: StringProperty()
+
+    def execute(self, context):
+        from . import ikfk as K
+        rig = _active_rig(context)
+        if rig and self.bone in rig.pose.bones:
+            K.set_lock(rig, self.bone, not K.is_locked(rig, self.bone))
+        return {"FINISHED"}
+
+
+class TOONER_OT_pick_bone(bpy.types.Operator):
+    bl_idname = "tooner.pick_bone"; bl_label = "Select joint"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Select this joint / control in pose mode (then R to turn, G to move)"
+    bone: StringProperty()
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        if not rig or self.bone not in rig.data.bones:
+            return {"CANCELLED"}
+        for o in context.view_layer.objects:
+            o.select_set(o == rig)
+        context.view_layer.objects.active = rig
+        if rig.mode != "POSE":
+            bpy.ops.object.mode_set(mode="POSE")
+        for b in rig.data.bones:
+            b.select = b.select_head = b.select_tail = False
+        b = rig.data.bones[self.bone]
+        b.select = True
+        rig.data.bones.active = b
         return {"FINISHED"}
 
 
@@ -434,8 +526,24 @@ class TOONER_OT_apply_anim(bpy.types.Operator):
         a = P.list_items("animations").get(s.anim)
         if not rig or not a:
             return {"CANCELLED"}
-        end = IB.apply_preset(rig, a, context.scene.frame_current, s.speed, behavior=({"wobble": s.wobble, "stretch": s.stretch} if (s.wobble or s.stretch) else None), mirror=s.mirror)
+        if s.anim_layer:
+            from . import layers as LY
+            _tr, end = LY.add_layer(rig, a, context.scene.frame_current, s.speed, s.mirror, s.layer_blend, s.layer_influence, s.layer_in, s.layer_out)
+        else:
+            end = IB.apply_preset(rig, a, context.scene.frame_current, s.speed, mirror=s.mirror)
         context.scene.frame_end = max(context.scene.frame_end, end + 2)
+        return {"FINISHED"}
+
+
+class TOONER_OT_layer_remove(bpy.types.Operator):
+    bl_idname = "tooner.layer_remove"; bl_label = "Remove layer"; bl_options = {"REGISTER", "UNDO"}
+    name: StringProperty()
+
+    def execute(self, context):
+        from . import layers as LY
+        rig = _active_rig(context)
+        if rig:
+            LY.remove(rig, self.name)
         return {"FINISHED"}
 
 
@@ -667,6 +775,75 @@ class TOONER_PT_hold(_Panel, bpy.types.Panel):
             L.operator(TOONER_OT_hold.bl_idname, text="Bake again (after changing the animation)", icon="FILE_REFRESH").action = "bake"
 
 
+class TOONER_PT_rig2(_Panel, bpy.types.Panel):
+    bl_label = "Joints · IK / FK"; bl_category = "Tooner Rig"
+
+    @classmethod
+    def poll(cls, context):
+        r = _active_rig(context)
+        return r is not None and r.get("tooner_rig2")
+
+    def draw(self, context):
+        from . import ikfk as K
+        L = self.layout; rig = _active_rig(context)
+        ts = context.scene.tool_settings
+        r = L.row(align=True)
+        r.prop(ts, "use_keyframe_insert_auto", text="Auto key", toggle=True, icon="REC")
+        r.prop(rig, '["limits"]', text="Natural limits", slider=True)
+        box = L.box(); box.label(text="IK / FK (0 = FK: turn each part · 1 = IK: drag the end)", icon="CON_KINEMATIC")
+        rows = [("Right arm", "ik_arm.R", "hand_ik.R", "elbow_pole.R"), ("Left arm", "ik_arm.L", "hand_ik.L", "elbow_pole.L"),
+                ("Right leg", "ik_leg.R", "foot_ik.R", "knee_pole.R"), ("Left leg", "ik_leg.L", "foot_ik.L", "knee_pole.L"),
+                ("Spine + head", "ik_spine", "head_ik", None)]
+        for label, prop, ctl, pole in rows:
+            if prop not in rig:
+                continue
+            col = box.column(align=True)
+            r = col.row(align=True)
+            r.prop(rig, '["%s"]' % prop, text=label, slider=True)
+            r = col.row(align=True)
+            o = r.operator(TOONER_OT_ikfk.bl_idname, text="→ IK"); o.prop = prop; o.mode = "ik"
+            o = r.operator(TOONER_OT_ikfk.bl_idname, text="→ FK"); o.prop = prop; o.mode = "fk"
+            o = r.operator(TOONER_OT_ikfk.bl_idname, text="Pin", icon="PINNED"); o.prop = prop; o.mode = "pin"
+            r.operator(TOONER_OT_pick_bone.bl_idname, text="", icon="RESTRICT_SELECT_OFF").bone = ctl
+            if pole:
+                r.operator(TOONER_OT_pick_bone.bl_idname, text="", icon="DECORATE_KEYFRAME").bone = pole
+        box = L.box(); box.label(text="Joints: select · lock", icon="BONE_DATA")
+        g = box.grid_flow(columns=2, align=True)
+        for n in ("root", "pelvis", "hips", "head", "upper_arm.R", "upper_arm.L", "forearm.R", "forearm.L", "hand.R", "hand.L",
+                  "thigh.R", "thigh.L", "shin.R", "shin.L", "foot.R", "foot.L"):
+            if n not in rig.pose.bones:
+                continue
+            r = g.row(align=True)
+            r.operator(TOONER_OT_pick_bone.bl_idname, text=n.replace("_", " ").replace(".R", " R").replace(".L", " L")).bone = n
+            if n not in ("root", "pelvis"):
+                lk = K.is_locked(rig, n)
+                r.operator(TOONER_OT_joint_lock.bl_idname, text="", icon="LOCKED" if lk else "UNLOCKED", depress=lk).bone = n
+
+
+class TOONER_PT_quads(_Panel, bpy.types.Panel):
+    bl_label = "Body parts (quad grids)"; bl_category = "Tooner Rig"; bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        return _active_rig(context) is not None
+
+    def draw(self, context):
+        L = self.layout; s = context.scene.tooner; rig = _active_rig(context)
+        col = L.column(align=True)
+        col.label(text="Every part: rectangles along it (Y rows) and across (X).")
+        r = L.row(align=True)
+        for m, t, ic in (("2d", "2D plane", "MESH_PLANE"), ("box", "Box", "MESH_CUBE"), ("tube", "Tube", "MESH_CYLINDER")):
+            o = r.operator(TOONER_OT_quad.bl_idname, text=t, icon=ic); o.mode = m; o.part = ""
+        L.prop(s, "tq_depth")
+        for o in sorted([c for c in rig.children if c.type == "MESH" and c.get("tooner_part")], key=lambda c: c.name):
+            if not o.get("tooner_quad"):
+                continue
+            box = L.box()
+            r = box.row(align=True); r.label(text=str(o["tooner_part"]).replace("_", " ") + "  (%s)" % o.get("tq_mode", "2d"))
+            r.operator(TOONER_OT_quad.bl_idname, text="", icon="FILE_REFRESH").part = o.name
+            r = box.row(align=True); r.prop(o, '["tq_nx"]', text="X"); r.prop(o, '["tq_ny"]', text="Y")
+
+
 class TOONER_PT_bones(_Panel, bpy.types.Panel):
     bl_label = "Bones (any animal)"; bl_category = "Tooner Rig"; bl_options = {"DEFAULT_CLOSED"}
 
@@ -731,8 +908,6 @@ class TOONER_PT_inbetween(_Panel, bpy.types.Panel):
         L.prop(s, "style")
         col = L.column(align=True)
         col.prop(s, "beh_amount", slider=True); col.prop(s, "hold", slider=True); col.prop(s, "anticipate", slider=True); col.prop(s, "overlap")
-        col = L.column(align=True); col.label(text="Stretchy · wobbly")
-        col.prop(s, "stretch", slider=True); col.prop(s, "wobble", slider=True)
         box = L.box(); box.label(text="Per part")
         g = box.grid_flow(columns=2, align=True)
         for k in ("hat", "head", "arms", "hands", "legs", "body"):
@@ -759,14 +934,32 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
         box.operator(TOONER_OT_make_path.bl_idname, icon="CURVE_BEZCURVE")
         box.prop(s, "path_anim"); r = box.row(align=True); r.prop(s, "path_speed"); r.prop(s, "path_turn")
         box.operator(TOONER_OT_walk_path.bl_idname, icon="ANIM")
-        L.operator(TOONER_OT_apply_anim.bl_idname, icon="ACTION")
+        box = L.box()
+        r = box.row(align=True); r.prop(s, "anim_layer", toggle=True, icon="NLA")
+        if s.anim_layer:
+            r.prop(s, "layer_blend", text="")
+            r = box.row(align=True); r.prop(s, "layer_influence", slider=True)
+            r = box.row(align=True); r.prop(s, "layer_in"); r.prop(s, "layer_out")
+        box.operator(TOONER_OT_apply_anim.bl_idname, icon="ACTION")
+        rig = _active_rig(context)
+        if rig:
+            from . import layers as LY
+            for t in LY.layers(rig):
+                st = t.strips[0] if len(t.strips) else None
+                r = box.row(align=True)
+                r.prop(t, "mute", text="", icon="HIDE_ON" if t.mute else "HIDE_OFF", emboss=False)
+                r.label(text=t.name[len(LY.PREFIX):])
+                if st:
+                    r.prop(st, "influence", text="", slider=True)
+                    r.prop(st, "blend_type", text="")
+                r.operator(TOONER_OT_layer_remove.bl_idname, text="", icon="X").name = t.name
         box = L.box(); box.label(text="Save my keys as a preset")
         box.prop(s, "rec_name"); box.operator(TOONER_OT_save_anim.bl_idname, icon="FILE_TICK")
         L.operator(TOONER_OT_open_library.bl_idname, icon="FILE_FOLDER")
 
 
-CLASSES = (ToonerSettings, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
-           TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold)
+CLASSES = (ToonerSettings, TOONER_OT_quad, TOONER_OT_ikfk, TOONER_OT_joint_lock, TOONER_OT_pick_bone, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
+           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_rig2, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold)
 
 
 def menu_import(self, context):

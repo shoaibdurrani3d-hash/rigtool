@@ -17,12 +17,12 @@ bl_info = {
 
 if "bpy" in locals():
     import importlib
-    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold
-    for m in (compat, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, hold, ui, ui_face, ui_mood):
+    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold, ikfk, layers, quadparts
+    for m in (compat, ikfk, layers, quadparts, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, hold, ui, ui_face, ui_mood):
         importlib.reload(m)
 else:
     import bpy
-    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold
+    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold, ikfk, layers, quadparts
 
 
 def register():

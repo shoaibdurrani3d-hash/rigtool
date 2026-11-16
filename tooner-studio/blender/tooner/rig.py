@@ -79,6 +79,7 @@ def find_joints(elements):
     tx1, ty1 = max(p[0] for p in torso_pts), max(p[1] for p in torso_pts)
     tc = ((tx0 + tx1) / 2, (ty0 + ty1) / 2)
     J = {"hip": (tc[0], ty1 - (ty1 - ty0) * 0.18), "chest": (tc[0], ty0 + (ty1 - ty0) * 0.15), "neck": (tc[0], ty0)}
+    J["waist"] = (tc[0], J["hip"][1] - (J["hip"][1] - J["chest"][1]) * 0.3)
     head_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "head"])
     if head_pts:
         hx = (min(p[0] for p in head_pts) + max(p[0] for p in head_pts)) / 2
@@ -126,14 +127,15 @@ def find_joints(elements):
 
 # ---------------------------------------------------------------- the armature
 BONES = [  # name, head joint, tail joint, parent, deform
-    ("hips", "hip", "chest", "root", True),
+    ("pelvis", "hip", "waist", "root", True),        # carries the legs and the body
+    ("hips", "waist", "chest", "pelvis", True),      # the spine: bends the body, not the legs
     ("head", "head", "headTop", "hips", True),
     ("hat", "acc", "accTop", "head", True),
 ]
 for s in ("R", "L"):
     BONES += [("upper_arm." + s, "shoulder" + s, "elbow" + s, "hips", True), ("forearm." + s, "elbow" + s, "wrist" + s, "upper_arm." + s, True),
               ("hand." + s, "wrist" + s, "hand" + s, "forearm." + s, True),
-              ("thigh." + s, "hip" + s, "knee" + s, "hips", True), ("shin." + s, "knee" + s, "ankle" + s, "thigh." + s, True),
+              ("thigh." + s, "hip" + s, "knee" + s, "pelvis", True), ("shin." + s, "knee" + s, "ankle" + s, "thigh." + s, True),
               ("foot." + s, "ankle" + s, "toe" + s, "shin." + s, True)]
 LIMBS = {}   # limb -> (upper, lower, end, hose name, style prop)
 for s in ("R", "L"):
@@ -189,7 +191,10 @@ def build_rig(name, built, joints, collection, with_hose=True, rig_type="biped")
                 rig.data.edit_bones.remove(e)
         bpy.ops.object.mode_set(mode="OBJECT")
     rig["tooner_rig_type"] = rig_type
+    rig["tooner_height"] = float(built.get("height", rig.get("tooner_height", 1.3)))
     hose = build_hose(name, rig, collection) if with_hose else None
+    from . import ikfk
+    ikfk.build(rig)
     return rig, hose
 
 
@@ -199,7 +204,7 @@ RIG_TYPES = {
     "blob": ("Body + head", "No limbs: hips, head and hat only (blobs, objects, simple mascots)"),
 }
 RIG_DROP = {"biped": (), "biped_simple": ("hand.R", "hand.L", "foot.R", "foot.L"),
-            "blob": tuple(b for b, *_ in BONES if b not in ("hips", "head", "hat"))}
+            "blob": tuple(b for b, *_ in BONES if b not in ("pelvis", "hips", "head", "hat"))}
 
 
 def build_hose(name, rig, collection):
@@ -329,6 +334,12 @@ def prop_name(_, kind):
     return "style_arms" if kind == "arm" else "style_legs"
 
 
+def _depth_last(ob):
+    i = ob.modifiers.find("Tooner depth")
+    if i >= 0 and i != len(ob.modifiers) - 1:
+        ob.modifiers.move(i, len(ob.modifiers) - 1)
+
+
 def bind(built, rig, hose):
     arm = rig.data
     B = lambda n: (arm.bones[n].head_local, arm.bones[n].tail_local) if n in arm.bones else None
@@ -338,9 +349,11 @@ def bind(built, rig, hose):
         if kind in ("arm", "leg") and not (B(LIMBS[("arm." if kind == "arm" else "leg.") + s][0]) and B(LIMBS[("arm." if kind == "arm" else "leg.") + s][1])):
             kind = "torso"          # this rig has no such limb: the part rides on the body
         for m in list(ob.modifiers):
-            ob.modifiers.remove(m)
+            if m.name != "Tooner depth":                 # a box part keeps its thickness
+                ob.modifiers.remove(m)
         ob.vertex_groups.clear()
         mod = ob.modifiers.new("Rig", "ARMATURE"); mod.object = rig; mod.use_vertex_groups = True
+        _depth_last(ob)
         fm, fb = follow_mode(ob, part, arm)
         if fm != "std":
             groups = {}
@@ -351,6 +364,16 @@ def bind(built, rig, hose):
             for g, (ii, ww) in groups.items():
                 vg = ob.vertex_groups.new(name=g)
                 for i, w in zip(ii, ww):
+                    vg.add([i], w, "REPLACE")
+            continue
+        if kind == "torso" and "pelvis" in arm.bones:
+            groups = {}
+            for v in me.vertices:
+                for g, w in torso_weights(arm, v.co).items():
+                    groups.setdefault(g, []).append((v.index, w))
+            for g, iw in groups.items():
+                vg = ob.vertex_groups.new(name=g)
+                for i, w in iw:
                     vg.add([i], w, "REPLACE")
             continue
         if kind in ("torso", "head", "acc"):
@@ -400,12 +423,29 @@ def bind(built, rig, hose):
         # style (soft, rubber, elastic). One switch, not a weight blend (Blender's armature multi-modifier does not
         # give the hose shape back), and only one armature deforms the limb at a time (light).
         m2 = ob.modifiers.new("Hose", "ARMATURE"); m2.object = hose; m2.use_vertex_groups = True
+        _depth_last(ob)
         for mod, expr in ((mod, "s < 0.2"), (m2, "s >= 0.2")):
             for prop in ("show_viewport", "show_render"):
                 fc = mod.driver_add(prop)
                 d = fc.driver; d.type = "SCRIPTED"
                 v = d.variables.new(); v.name = "s"; v.type = "SINGLE_PROP"; v.targets[0].id = rig; v.targets[0].data_path = '["%s"]' % prop_name(prop, kind)
                 d.expression = expr
+
+
+def torso_weights(arm, p):
+    """the body: the pelvis below the waist, the spine (hips) above, blended over the belly so it bends smoothly"""
+    pz = arm.bones["pelvis"].head_local.z
+    wz = arm.bones["hips"].head_local.z if "hips" in arm.bones else pz
+    cz = arm.bones["hips"].tail_local.z if "hips" in arm.bones else wz + 0.1
+    band = max(1e-4, (cz - wz) * 0.35)
+    w = max(0.0, min(1.0, (p.z - (wz - band * 0.5)) / band))
+    w = w * w * (3 - 2 * w)
+    out = {}
+    if w < 0.999:
+        out["pelvis"] = 1 - w
+    if w > 0.001 and "hips" in arm.bones:
+        out["hips"] = w
+    return out or {"pelvis": 1.0}
 
 
 def merge_parts(objects):
@@ -440,6 +480,7 @@ def setup_start(svg_path, name="Character", height=1.3, rig_type="biped"):
             for v in ob.data.vertices:
                 v.co.y -= 0.025 * height
     J = find_joints(built["elements"])
+    built.setdefault("height", height)
     rig, _ = build_rig(name, built, J, built["collection"], with_hose=False, rig_type=rig_type)
     for _p, ob in built["objects"]:
         ob.parent = rig
@@ -466,12 +507,21 @@ def setup_finish(rig):
     for _, o in parts:                      # bind in the rest pose, in world space
         o.parent = None; o.matrix_world = mw[o]
         o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
+    # every part as a clean quad grid (rows along the bones / down the body) with its drawing on it
+    if rig.get("tq_auto", 1):
+        from . import quadparts
+        todo = [o for _, o in parts if not o.get("tooner_quad")]
+        if todo:
+            quadparts.quadify(rig, todo, mode=rig.get("tq_mode", "2d"), depth=rig.get("tq_depth", 0.5))
     bind({"objects": parts}, rig, hose)
     for _, ob in parts:
         ob.parent = rig
         ob.matrix_parent_inverse = rig.matrix_world.inverted()
     hose.hide_viewport = True
     hose.hide_select = True
+    from . import ikfk
+    if "pelvis" in rig.data.bones:
+        ikfk.build(rig)
     if "tooner_setup" in rig:
         del rig["tooner_setup"]
     # a Grease Pencil body made before: make it again on the new bones

@@ -19,7 +19,7 @@ from mathutils import Vector
 
 from . import poses as P
 
-DEPTH = {"root": 0, "hips": 0, "head": 1, "hat": 2, "upper_arm.R": 1, "upper_arm.L": 1, "forearm.R": 2, "forearm.L": 2,
+DEPTH = {"root": 0, "pelvis": 0, "hips": 0, "head": 1, "hat": 2, "upper_arm.R": 1, "upper_arm.L": 1, "forearm.R": 2, "forearm.L": 2,
          "hand.R": 3, "hand.L": 3, "thigh.R": 1, "thigh.L": 1, "shin.R": 2, "shin.L": 2, "foot.R": 3, "foot.L": 3}
 DEFAULT = {"style": "snappy", "amount": 0.5, "hold": 0.0, "anticipate": 0.0, "overlap": 1.5, "wobble": 0.0, "stretch": 0.0,
            "parts": {}}
@@ -62,7 +62,7 @@ def _set_segment(kp, beh, dv=0.0):
 def _key_bone(rig, name, frame):
     pb = rig.pose.bones[name]
     for ch in CHANNELS:
-        if ch == "location" and name not in ("root", "hips"):
+        if ch == "location" and name not in ("root", "pelvis", "hips"):
             continue
         pb.keyframe_insert(ch, frame=frame, group=name)
 
@@ -124,6 +124,9 @@ def key_pose(rig, pose, frame, behavior=None, amount=1.0, groups=None, exaggerat
     for n in names:
         delay = int(round(beh["overlap"] * DEPTH.get(n, 1))) if prev is not None else 0
         _key_bone(rig, n, frame + delay)
+    # limbs on IK: their controls go to the new pose too (keyed)
+    from . import ikfk
+    ikfk.sync_ik(rig, frame)
     # stretch: along the move each part stretches (and thins), then lands a little squashed and recovers
     if prev is not None and beh.get("stretch", 0) > 0 and gap > 3:
         st = beh["stretch"]

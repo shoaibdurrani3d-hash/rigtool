@@ -64,11 +64,13 @@ def point_weights(arm, part, p):
         lb = R.LIMBS[("arm." if kind == "arm" else "leg.") + s]
         if lb[0] not in arm.bones or lb[1] not in arm.bones:
             kind = "torso"
+    if kind == "torso" and "pelvis" in arm.bones:
+        return R.torso_weights(arm, p)
     if kind in ("torso", "head", "acc"):
         return {{"torso": "hips", "head": "head", "acc": "hat" if ("hat" in arm.bones and not R.is_hair(part)) else "head"}[kind]: 1.0}
     up, lo, end, hn, prop = R.LIMBS[("arm." if kind == "arm" else "leg.") + s]
     if up not in arm.bones or lo not in arm.bones:
-        return {"hips": 1.0}
+        return R.torso_weights(arm, p) if "pelvis" in arm.bones else {"hips": 1.0}
     B = lambda n: (arm.bones[n].head_local, arm.bones[n].tail_local) if n in arm.bones else None
     (ua, ub), (la, lb) = B(up), B(lo)
     ends = B(end)

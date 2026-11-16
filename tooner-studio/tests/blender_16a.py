@@ -64,7 +64,7 @@ R.setup_finish(r2)
 ok("tooner_setup" not in r2 and [g.name for g in hb.vertex_groups] == ["hips"], "finish binds every part; a part follows what you chose (hair back -> body)")
 pose = P.list_items("poses")["Run A (stride)"]; P.apply(r2, pose); bpy.context.view_layer.update()
 ok(True, "the set-up character takes poses")
-for t, nb in (("biped_simple", 11), ("blob", 3)):   # hair rides on the head bone: no hat bone without a hat
+for t, nb in (("biped_simple", 21), ("blob", 5)):   # hair rides on the head bone: no hat bone without a hat
     r3 = R.make_character(R.DEFAULT_CHARACTER, "T_" + t, 1.3, t)
     ok(len(r3.data.bones) == nb, "rig type %s: %d bones" % (t, len(r3.data.bones)))
 print("\n%d/%d checks passed" % (checks - fails, checks))

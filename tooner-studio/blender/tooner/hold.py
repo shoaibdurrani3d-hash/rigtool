@@ -55,6 +55,18 @@ def _update():
 def reach(rig, side, target, frame, key=True, interp="BEZIER", easing="AUTO"):
     """pose the arm so the hand's grip reaches `target` (a world point) at `frame`; the elbow keeps its bend side"""
     bpy.context.scene.frame_set(int(frame)); _update()
+    prop = "ik_arm." + side
+    if rig.get(prop, 0) > 0.5 and ("hand_ik." + side) in rig.pose.bones:
+        # the arm is on IK: move its hand control so the grip lands on the target
+        ctl = rig.pose.bones["hand_ik." + side]
+        for _i in range(3):
+            g = grip(rig, side)
+            M = ctl.matrix.copy(); M.translation += rig.matrix_world.inverted().to_3x3() @ (Vector(target) - g)
+            ctl.matrix = M; _update()
+        if key:
+            ctl.keyframe_insert("location", frame=frame, group=ctl.name)
+            _set_interp(rig, (ctl.name,), frame, interp, easing)
+        return grip(rig, side)
     for _i in range(3):
         _solve(rig, side, target)
     up, lo, hand = _bones(rig, side)
@@ -112,7 +124,7 @@ def _solve2(rig, up, lo, end, target, default_bend=1.0, outward=0.0):
 
 def _set_interp(rig, bones, frame, interp, easing):
     from .compat import fcurves_of
-    paths = {'pose.bones["%s"].rotation_euler' % b for b in bones}
+    paths = {'pose.bones["%s"].%s' % (b, ch) for b in bones for ch in ("rotation_euler", "location")}
     for fc in fcurves_of(rig):
         if fc.data_path in paths:
             for kp in fc.keyframe_points:
@@ -388,7 +400,8 @@ def _set_bend(rig, lean, squat, base):
     _update()
     feet = {a: _w(rig, pb[b].tail) for a, b in _legs(rig)}
     pb["hips"].rotation_euler[2] = base["hips"][0][2] + lean
-    pb["hips"].location[1] = base["hips"][1][1] - squat          # hips' local Y points up the body
+    sq = "pelvis" if "pelvis" in pb else "hips"                   # the pelvis carries the legs (rig 2.0)
+    pb[sq].location[1] = base[sq][1][1] - squat                   # its local Y points up the body
     _update()
     for a, b in _legs(rig):
         out = 1.0 if feet[a].x > _w(rig, pb["hips"].head).x else -1.0      # knees bend outward (front view)
@@ -398,7 +411,7 @@ def _set_bend(rig, lean, squat, base):
 
 def _bend_base(rig):
     pb = rig.pose.bones
-    names = ["hips"] + [x for ab in _legs(rig) for x in ab]
+    names = ["pelvis", "hips"] + [x for ab in _legs(rig) for x in ab]
     return {b: (tuple(pb[b].rotation_euler), tuple(pb[b].location)) for b in names if b in pb}
 
 
@@ -420,7 +433,7 @@ def bend_to(rig, side, at, frame):
         for sq in [legs * k / 10 for k in range(0, 9)]:
             for sg in (1.0, -1.0):
                 for k in range(0, 8):
-                    lean = sg * 0.5 * k / 7
+                    lean = sg * 0.8 * k / 7
                     _set_bend(rig, lean, sq, base)
                     c = cost(lean, sq, (sh() - tgt).length)
                     if c < bc:
@@ -443,7 +456,7 @@ def bend_keys(rig, f0, f1, f2, lean, squat):
         _set_bend(rig, lean * k, squat * k, base)
         for b in base:
             pb[b].keyframe_insert("rotation_euler", frame=f)
-            if b == "hips":
+            if b in ("hips", "pelvis"):
                 pb[b].keyframe_insert("location", frame=f)
     _set_bend(rig, 0.0, 0.0, base)
 

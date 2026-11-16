@@ -15,10 +15,10 @@ from mathutils import Matrix, Quaternion, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILTIN = os.path.join(HERE, "library")
-ORDER = ["root", "hips", "head", "hat", "upper_arm.R", "forearm.R", "hand.R", "upper_arm.L", "forearm.L", "hand.L",
+ORDER = ["root", "pelvis", "hips", "head", "hat", "upper_arm.R", "forearm.R", "hand.R", "upper_arm.L", "forearm.L", "hand.L",
          "thigh.R", "shin.R", "foot.R", "thigh.L", "shin.L", "foot.L"]
 GROUPS = {   # body-part groups (apply a pose to only some of them; behaviours per group)
-    "body": ["root", "hips"], "head": ["head"], "hat": ["hat"],
+    "body": ["root", "pelvis", "hips"], "head": ["head"], "hat": ["hat"],
     "arms": ["upper_arm.R", "forearm.R", "upper_arm.L", "forearm.L"], "hands": ["hand.R", "hand.L"],
     "legs": ["thigh.R", "shin.R", "thigh.L", "shin.L"], "feet": ["foot.R", "foot.L"],
 }
