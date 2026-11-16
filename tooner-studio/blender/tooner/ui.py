@@ -366,6 +366,88 @@ class TOONER_OT_quad(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class TOONER_OT_pieces(bpy.types.Operator):
+    bl_idname = "tooner.pieces"; bl_label = "Hands & feet pieces"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Add (or remove) swappable hand and foot drawings at the wrists and ankles"
+    remove: BoolProperty(default=False)
+    hands: BoolProperty(name="Hands", default=True)
+    feet: BoolProperty(name="Feet", default=True)
+
+    def execute(self, context):
+        from . import endpieces as E
+        rig = _active_rig(context)
+        if not rig:
+            return {"CANCELLED"}
+        if self.remove:
+            E.remove_all(rig)
+        else:
+            which = (("hand.R", "hand.L") if self.hands else ()) + (("foot.R", "foot.L") if self.feet else ())
+            E.add_all(rig, which)
+        context.view_layer.objects.active = rig
+        return {"FINISHED"}
+
+
+class TOONER_OT_piece_shape(bpy.types.Operator):
+    bl_idname = "tooner.piece_shape"; bl_label = "Hand / foot shape"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Change to this drawing (keyed when Auto Keying is on, morphing from the one before)"
+    piece: StringProperty(); index: IntProperty(); both: BoolProperty(default=False)
+
+    def execute(self, context):
+        from . import endpieces as E
+        rig = _active_rig(context)
+        if not rig:
+            return {"CANCELLED"}
+        ts = context.scene.tool_settings
+        f = context.scene.frame_current if ts.use_keyframe_insert_auto else None
+        targets = [o for o in E.pieces(rig) if o.name == self.piece]
+        if self.both and targets:
+            kind = targets[0]["tooner_piece"].split(".")[0]
+            targets = [o for o in E.pieces(rig) if o["tooner_piece"].startswith(kind)]
+        for o in targets:
+            E.set_shape(o, self.index, f)
+            o.update_tag()
+        return {"FINISHED"}
+
+
+class TOONER_OT_piece_sheet(bpy.types.Operator, ImportHelper):
+    bl_idname = "tooner.piece_sheet"; bl_label = "Load hands / feet sheet"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = ("A sheet of hand (or foot) drawings, one per cell, all cells the same size. Hands: the wrist at the top middle "
+                      "of the cell, fingers down, thumb to the right. Feet: the ankle at the left middle, toes to the right")
+    filter_glob: StringProperty(default="*.svg;*.psd;*.png;*.jpg;*.jpeg;*.webp;*.tif;*.tiff", options={"HIDDEN"})
+    kind: EnumProperty(name="Sheet of", items=[("hands", "Hands", ""), ("feet", "Feet", "")])
+    rows: IntProperty(name="Rows", default=0, min=0, max=40)
+    cols: IntProperty(name="Columns", default=0, min=0, max=40)
+
+    def execute(self, context):
+        import os
+        from . import endpieces as E, packs as K
+        rig = _active_rig(context)
+        name = os.path.splitext(os.path.basename(self.filepath))[0]
+        try:
+            pack, _p = K.import_sheet(bpy.path.abspath(self.filepath), self.kind, name, self.rows, self.cols)
+        except Exception as e:
+            self.report({"ERROR"}, "Could not read the sheet: %s" % e); return {"CANCELLED"}
+        if rig:
+            for o in E.pieces(rig):
+                if E.PIECE_BONES[o["tooner_piece"]] == self.kind:
+                    E.set_pack(o, pack["name"])
+        self.report({"INFO"}, "%d drawings" % len(pack["shapes"]))
+        return {"FINISHED"}
+
+
+class TOONER_OT_piece_pack(bpy.types.Operator):
+    bl_idname = "tooner.piece_pack"; bl_label = "Use this set"; bl_options = {"REGISTER", "UNDO"}
+    piece: StringProperty(); pack: StringProperty()
+
+    def execute(self, context):
+        from . import endpieces as E
+        rig = _active_rig(context)
+        for o in (E.pieces(rig) if rig else []):
+            if o.name == self.piece:
+                E.set_pack(o, self.pack)
+        return {"FINISHED"}
+
+
 class TOONER_OT_ikfk(bpy.types.Operator):
     bl_idname = "tooner.ikfk"; bl_label = "IK / FK"; bl_options = {"REGISTER", "UNDO"}
     bl_description = "Switch this limb to IK or FK keeping its pose, or pin it (IK + keyed where it is now)"
@@ -532,7 +614,7 @@ class TOONER_OT_default_character(bpy.types.Operator):
 
     def execute(self, context):
         n = len([o for o in bpy.data.objects if o.get("tooner_character")])
-        rig = R.make_character(R.DEFAULT_CHARACTER, "Toonie" + ("" if n == 0 else " %d" % (n + 1)), context.scene.tooner.height)
+        rig = R.make_character(R.DEFAULT_CHARACTER, "Bob" + ("" if n == 0 else " %d" % (n + 1)), context.scene.tooner.height)
         rig.location.x += n * context.scene.tooner.height * 0.8          # side by side, not on top of each other
         for o in context.view_layer.objects:
             o.select_set(False)
@@ -885,7 +967,7 @@ class TOONER_PT_rig2(_Panel, bpy.types.Panel):
                 r.operator(TOONER_OT_pick_bone.bl_idname, text="", icon="DECORATE_KEYFRAME").bone = pole
         box = L.box(); box.label(text="Joints: select · lock", icon="BONE_DATA")
         g = box.grid_flow(columns=2, align=True)
-        for n in ("root", "pelvis", "hips", "head", "upper_arm.R", "upper_arm.L", "forearm.R", "forearm.L", "hand.R", "hand.L",
+        for n in ("root", "pelvis", "hips", "chest", "neck", "head", "shoulder.R", "shoulder.L", "upper_arm.R", "upper_arm.L", "forearm.R", "forearm.L", "hand.R", "hand.L",
                   "thigh.R", "thigh.L", "shin.R", "shin.L", "foot.R", "foot.L"):
             if n not in rig.pose.bones:
                 continue
@@ -958,6 +1040,52 @@ class TOONER_PT_quads(_Panel, bpy.types.Panel):
             r = box.row(align=True); r.label(text=str(o["tooner_part"]).replace("_", " ") + "  (%s)" % o.get("tq_mode", "2d"))
             r.operator(TOONER_OT_quad.bl_idname, text="", icon="FILE_REFRESH").part = o.name
             r = box.row(align=True); r.prop(o, '["tq_nx"]', text="X"); r.prop(o, '["tq_ny"]', text="Y")
+
+
+class TOONER_PT_pieces(_Panel, bpy.types.Panel):
+    bl_label = "Hands & feet (drawings)"; bl_category = "Tooner Rig"; bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        return _active_rig(context) is not None
+
+    def draw(self, context):
+        from . import endpieces as E, packs as K
+        L = self.layout; rig = _active_rig(context)
+        ps = E.pieces(rig)
+        r = L.row(align=True)
+        if not ps:
+            r.operator(TOONER_OT_pieces.bl_idname, text="Add hands & feet", icon="ADD").remove = False
+            L.label(text="Optional: drawings at the wrists / ankles you can swap.")
+            return
+        r.operator(TOONER_OT_pieces.bl_idname, text="Make again", icon="FILE_REFRESH").remove = False
+        r.operator(TOONER_OT_pieces.bl_idname, text="Remove", icon="X").remove = True
+        L.operator(TOONER_OT_piece_sheet.bl_idname, icon="IMPORT")
+        L.prop(context.scene.tool_settings, "use_keyframe_insert_auto", text="Auto key", toggle=True, icon="REC")
+        for o in sorted(ps, key=lambda o: o["tooner_piece"]):
+            feat = E.PIECE_BONES[o["tooner_piece"]]
+            box = L.box()
+            r = box.row(align=True)
+            r.label(text={"hand.R": "Right hand", "hand.L": "Left hand", "foot.R": "Right foot", "foot.L": "Left foot"}[o["tooner_piece"]])
+            r.prop(o, "hide_viewport", text="", emboss=False); r.prop(o, "hide_render", text="", emboss=False)
+            r = box.row(align=True)
+            r.prop(o, '["follow"]', text="Follow wrist" if feat == "hands" else "Follow foot", slider=True)
+            r.prop(o, '["face_camera"]', text="Face camera", slider=True)
+            r = box.row(align=True); r.prop(o, '["piece_size"]', text="Size")
+            r.prop(o, '["%s_rot"]' % feat, text="Turn")
+            n = int(o.get("pack_%s_n" % feat, 0))
+            cur = K.showing(o, feat)
+            names = list(o.get("piece_names", [])) or [str(i) for i in range(n)]
+            g = box.grid_flow(columns=4, align=True)
+            for i in range(n):
+                op = g.operator(TOONER_OT_piece_shape.bl_idname, text=names[i] if i < len(names) else str(i), depress=(i == cur))
+                op.piece = o.name; op.index = i; op.both = False
+            sets = E.pack_names(feat)
+            if len(sets) > 1:
+                r = box.row(align=True)
+                for nm in sets:
+                    op = r.operator(TOONER_OT_piece_pack.bl_idname, text=nm, depress=(nm == o.get("piece_pack")))
+                    op.piece = o.name; op.pack = nm
 
 
 class TOONER_PT_bones(_Panel, bpy.types.Panel):
@@ -1074,8 +1202,8 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
         L.operator(TOONER_OT_open_library.bl_idname, icon="FILE_FOLDER")
 
 
-CLASSES = (ToonerSettings, TOONER_OT_fx_add, TOONER_OT_fx_remove, TOONER_OT_fx_preset, TOONER_OT_quad, TOONER_OT_ikfk, TOONER_OT_joint_lock, TOONER_OT_pick_bone, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
-           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_rig2, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold, TOONER_PT_fx)
+CLASSES = (ToonerSettings, TOONER_OT_pieces, TOONER_OT_piece_shape, TOONER_OT_piece_sheet, TOONER_OT_piece_pack, TOONER_OT_fx_add, TOONER_OT_fx_remove, TOONER_OT_fx_preset, TOONER_OT_quad, TOONER_OT_ikfk, TOONER_OT_joint_lock, TOONER_OT_pick_bone, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
+           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_rig2, TOONER_PT_pieces, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold, TOONER_PT_fx)
 
 
 def menu_import(self, context):

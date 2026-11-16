@@ -27,7 +27,7 @@ def _parse_css(text):
 
 def _style_of(el, css, inherited):
     st = dict(inherited)
-    for k in ("fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "stroke-linecap", "fill-rule", "display"):
+    for k in ("fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "fill-rule", "display"):
         if el.get(k) is not None:
             st[k] = el.get(k)
     for c in (el.get("class") or "").split():
@@ -388,6 +388,16 @@ def _curve_from(name, subs, to3, closed_fill, bevel=0.0):
     return cu
 
 
+def _disc(c, r):
+    """a closed circle sub-path (4 cubic arcs) around c"""
+    k = 0.5523 * r
+    x, y = c
+    pts = [(x + r, y), (x, y + r), (x - r, y), (x, y - r)]
+    ctl = [((x + r, y + k), (x + k, y + r)), ((x - k, y + r), (x - r, y + k)), ((x - r, y - k), (x - k, y - r)), ((x + k, y - r), (x + r, y - k))]
+    segs = [(ctl[i][0], ctl[i][1], pts[(i + 1) % 4]) for i in range(4)]
+    return {"start": pts[0], "segs": segs, "closed": True}
+
+
 def build_character(path, name="Character", height=1.3, layer_gap=0.0006):
     """-> {"collection", "objects": [(part, obj)], "to3": fn(svg xy) -> Vector, "scale": m per svg unit}"""
     els = read_svg(path)
@@ -417,6 +427,19 @@ def build_character(path, name="Character", height=1.3, layer_gap=0.0006):
         if stroke and sw > 0:
             cu = _curve_from(e.part + "_line", e.subs, flat, False, bevel=sw / 2)
             made.append((cu, stroke, op * _num(st.get("stroke-opacity"), 1.0), depth + layer_gap * 0.5))
+            # round line ends / corners (stroke-linecap / stroke-linejoin: round): discs where the line ends and bends
+            r = _num(st.get("stroke-width"), 1.0) / 2
+            dots = []
+            for sb in e.subs:
+                if not sb["segs"]:
+                    continue
+                if st.get("stroke-linecap") == "round" and not sb["closed"]:
+                    dots += [sb["start"], sb["segs"][-1][2]]
+                if st.get("stroke-linejoin") == "round":
+                    dots += [sg[2] for sg in sb["segs"][:-1]]
+            if dots:
+                cu2 = _curve_from(e.part + "_caps", [_disc(c, r) for c in dots], flat, True)
+                made.append((cu2, stroke, op * _num(st.get("stroke-opacity"), 1.0), depth + layer_gap * 0.5))
         for cu, rgb, a, dd in made:
             ob = bpy.data.objects.new(cu.name, cu)
             # built flat in X-Y (2D curves fill in their own plane), stood up into X-Z, nearer the camera by drawing order

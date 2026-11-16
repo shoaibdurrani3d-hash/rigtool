@@ -1,4 +1,4 @@
-# Tooner for Blender: stages 14A to 18
+# Tooner for Blender: stages 14A to 19
 
 Drawn characters in Blender with limbs that go from real joints to rubber hose to elastic, a pose and animation
 library that works on any character, and in-betweens you control.
@@ -274,3 +274,30 @@ position sliders.
 **Keys**: every **Key** button also switches **Auto Keying** on; with it on, poses, expressions, feature-pack
 drawings, sounds and wave presets key themselves at the current frame. Line shape: **Key these** keys the sliders as
 you set them (it used to re-apply the preset), plus a **Direction** slider (across ↔ along the line).
+
+## Stage 19: Bob, the reference skeleton, hands & feet drawings, clean 3D and Grease Pencil bodies
+**Bob is the default character** (the only built-in one). The skeleton follows the reference:
+`root → pelvis → hips (lower spine) → chest → neck → head`, collar bones `shoulder.R / .L` from the neck out to the
+shoulders, then `upper_arm → forearm → hand`; legs `thigh → shin → foot` from the pelvis. Joints are found on any
+drawing: arms and legs by the words in their names (arm, hand, leg, foot …) and their **side by where they are
+drawn** (the picture's left is the character's right) — so parts named "leg" / "leg1", or named left / right from
+the viewer's side, rig and pose correctly; the neck sits on the shoulder line, the hip between the legs' tops.
+Poses, animations, IK / FK, objects in hand and effects work on Bob, on new characters and on imported ones.
+
+**Hands & feet drawings** (Tooner Rig › Hands & feet) — optional on any character:
+- **Add hands & feet**: a drawing at each wrist and ankle, from a sheet (built in: *Cartoon* — 16 hands: Relaxed,
+  Open, Fist, Point, Thumbs up, Peace, Grab, Rock on, OK, Claw, Wave, Call me, Finger gun, Pinch, Stop, Three; 11
+  feet: Oval shoe, Sneaker, Boot, Bare foot, High heel, Sandal, Clown shoe, Slipper, Elf shoe, Cowboy boot, Flipper).
+- Click a drawing to switch (it morphs from the one before; keyed with Auto Keying on). **Follow wrist / foot** (turns
+  with it, or stays upright), **Face camera**, **Size**, **Turn**, show / hide per piece; the right side is the left
+  one mirrored.
+- **Load hands / feet sheet**: your own SVG / PSD / image, one drawing per equal cell — hands: the wrist at the top
+  middle of the cell, fingers down, thumb to the right; feet: the ankle at the left middle, toes to the right.
+
+**3D box parts**: the sides now follow the drawing's own outline (exact silhouette, clean quads) with a plain-coloured
+back — no more slabs the size of the grid. **Round line ends**: lines with round caps / joins in the SVG (Bob's arms
+and legs) keep them.
+
+**Grease Pencil body**: 2D stroke order (no shading flicker when the camera moves); every part is a closed shape with
+an outline — lines (arms, legs) become closed shapes around the line, nearly-closed paths are closed, doubled end
+points removed.

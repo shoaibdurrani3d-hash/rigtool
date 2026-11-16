@@ -8,6 +8,8 @@ from mathutils import Vector
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import tooner
 tooner.register()
+from tooner import rig as _R
+_R.DEFAULT_CHARACTER = DATA_TOONIE = os.path.join(HERE, "data", "toonie.svg")   # these tests use the earlier default (Toonie)
 from tooner import hold as H, rig as R
 
 fails = 0; checks = 0

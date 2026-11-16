@@ -67,73 +67,137 @@ def _arc_point(pts, f):
     return pts[-1]
 
 
+def limb_kind(part):
+    """'arm' / 'leg' from the words in a part's name (side or not), else None"""
+    p = part.lower()
+    if any(w in p for w in ARM_WORDS):
+        return "arm"
+    if any(w in p for w in LEG_WORDS):
+        return "leg"
+    return None
+
+
+def _bbox(pts):
+    return min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
+
+
 def find_joints(elements):
-    """svg-space joints from the named parts: shoulders/elbows/wrists from the arm strokes, hips/knees/ankles/toes from
-    the legs, the torso's hip and chest, the head's base and top"""
+    """svg-space joints, laid out like the Tooner skeleton:
+         headTop
+           |  head (head base)
+           |  neck ── shoulders (collar bones) ── elbows ── wrists ── hands
+           |  spine (middle of the body)
+           |  hip ── hip L / R ── knees ── ankles ── toes
+    Arms and legs are found by the words in their names (arm, hand, leg, foot …) and their side by WHERE they are
+    drawn (the picture's left is the character's right), so "leg" / "leg1" or a mirrored left / right naming rig the
+    same. J["_limbs"] = {part: "right_arm" / "left_leg" …}."""
     parts = {}
     for e in elements:
         parts.setdefault(e.part, []).append(e)
     pts_of = lambda es: [q for e in es for s in e.subs for q in _bez_samples(s, 6)]
-    torso_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "torso"]) or pts_of(elements)
-    tx0, ty0 = min(p[0] for p in torso_pts), min(p[1] for p in torso_pts)
-    tx1, ty1 = max(p[0] for p in torso_pts), max(p[1] for p in torso_pts)
-    tc = ((tx0 + tx1) / 2, (ty0 + ty1) / 2)
-    J = {"hip": (tc[0], ty1 - (ty1 - ty0) * 0.18), "chest": (tc[0], ty0 + (ty1 - ty0) * 0.15), "neck": (tc[0], ty0)}
-    J["waist"] = (tc[0], J["hip"][1] - (J["hip"][1] - J["chest"][1]) * 0.3)
-    head_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "head"])
-    if head_pts:
-        hx = (min(p[0] for p in head_pts) + max(p[0] for p in head_pts)) / 2
-        J["head"] = (hx, max(p[1] for p in head_pts) - (max(p[1] for p in head_pts) - min(p[1] for p in head_pts)) * 0.1)
-        J["headTop"] = (hx, min(p[1] for p in head_pts))
-    else:
-        J["head"], J["headTop"] = J["neck"], (J["neck"][0], J["neck"][1] - (ty1 - ty0) * 0.6)
-    # a hat / helmet gets its own bone; hair rides on the head bone itself (same pivot: it never leaves the head)
-    acc_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "acc" and not is_hair(p)])
-    if acc_pts:
-        ax = (min(p[0] for p in acc_pts) + max(p[0] for p in acc_pts)) / 2
-        J["acc"] = (ax, max(p[1] for p in acc_pts)); J["accTop"] = (ax, min(p[1] for p in acc_pts))
-    for p, es in parts.items():
-        kind, s = classify(p)
+    limb_parts = {p: limb_kind(p) for p in parts if limb_kind(p)}
+    torso_pts = pts_of([e for p, es in parts.items() for e in es if p not in limb_parts and classify(p)[0] == "torso"])
+    if not torso_pts:
+        torso_pts = pts_of([e for p, es in parts.items() for e in es if p not in limb_parts]) or pts_of(elements)
+    tx0, ty0, tx1, ty1 = _bbox(torso_pts)
+    tcx = (tx0 + tx1) / 2
+    # sides from the drawing: left of the body's middle in the picture = the character's right
+    sides, limbs = {}, {}
+    for p, kind in limb_parts.items():
+        lp = pts_of(parts[p])
+        cx = sum(q[0] for q in lp) / len(lp)
+        s = "R" if cx < tcx else "L"
+        k = (kind, s)
+        n = 2
+        while k in sides.values():              # two parts on one side (e.g. a sleeve and a hand): keep the first
+            k = (kind, s + str(n)); n += 1
+        sides[p] = k
+        if len(k[1]) == 1:
+            limbs[p] = ("right_" if s == "R" else "left_") + kind
+    J = {"_limbs": limbs}
+    arm_top = []
+    for p, (kind, s) in sides.items():
+        if len(s) != 1:
+            continue
+        es = parts[p]
         if kind == "arm":
-            # the longest drawn path is the arm; its end nearer the torso's top is the shoulder
-            best = max((sub for e in es for sub in e.subs), key=lambda sub: math.dist(sub["start"], sub["segs"][-1][2]))
+            # the longest drawn path is the arm; its end nearer the body's top is the shoulder
+            best = max((sub for e in es for sub in e.subs), key=lambda sub: math.dist(sub["start"], sub["segs"][-1][2]) if sub["segs"] else 0)
             pts = _bez_samples(best, 16)
             a, b = pts[0], pts[-1]
-            d = lambda q: math.dist(q, (tc[0], ty0))
+            d = lambda q: math.dist(q, (tcx, ty0))
             if d(b) < d(a):
                 pts = pts[::-1]
             J["shoulder" + s], J["elbow" + s], J["wrist" + s] = pts[0], _arc_point(pts, 0.5), pts[-1]
-            v = (pts[-1][0] - pts[-2][0], pts[-1][1] - pts[-2][1]); n = math.hypot(*v) or 1
+            v = (pts[-1][0] - pts[-2][0], pts[-1][1] - pts[-2][1]); nn = math.hypot(*v) or 1
             arm_len = math.dist(pts[0], pts[-1])
-            J["hand" + s] = (pts[-1][0] + v[0] / n * arm_len * 0.18, pts[-1][1] + v[1] / n * arm_len * 0.18)
-        elif kind == "leg":
+            J["hand" + s] = (pts[-1][0] + v[0] / nn * arm_len * 0.18, pts[-1][1] + v[1] / nn * arm_len * 0.18)
+            arm_top.append(pts[0][1])
+        else:
             lp = pts_of(es)
-            y0, y1 = min(q[1] for q in lp), max(q[1] for q in lp)
+            x0, y0, x1, y1 = _bbox(lp)
             H = y1 - y0
             top = [q for q in lp if q[1] < y0 + H * 0.04]
             hipx = sum(q[0] for q in top) / len(top)
             band = [q for q in lp if y1 - H * 0.2 < q[1] < y1 - H * 0.12]
             ankx = sum(q[0] for q in band) / len(band) if band else hipx
             foot = [q for q in lp if q[1] > y1 - H * 0.1]
-            ankle = (ankx, y1 - H * 0.08)
-            toe = max(foot, key=lambda q: abs(q[0] - ankx)) if foot else (ankx, y1)
+            out = -1.0 if s == "R" else 1.0
+            if (x1 - x0) < H * 0.12:
+                # a leg drawn as a line: the ankle is its end, a short foot points outward
+                ankle = (ankx, y1)
+                toe = (ankx + out * H * 0.12, y1)
+            else:
+                ankle = (ankx, y1 - H * 0.08)
+                toe = max(foot, key=lambda q: abs(q[0] - ankx)) if foot else (ankx + out * H * 0.1, y1)
+                toe = (toe[0], y1 - H * 0.02)
             J["hip" + s] = (hipx, y0 + H * 0.02)
             J["ankle" + s] = ankle
             J["knee" + s] = ((hipx + ankx) / 2, (y0 + ankle[1]) / 2)
-            J["toe" + s] = (toe[0], y1 - H * 0.02)
+            J["toe" + s] = toe
             J["ground"] = y1
+    # the trunk: hip centre between the legs' tops (else low in the body), neck on the shoulder line (else the top)
+    if "hipR" in J and "hipL" in J:
+        J["hip"] = ((J["hipR"][0] + J["hipL"][0]) / 2, (J["hipR"][1] + J["hipL"][1]) / 2)
+    else:
+        J["hip"] = (tcx, ty1 - (ty1 - ty0) * 0.18)
+    J["neck"] = (tcx, sum(arm_top) / len(arm_top)) if arm_top else (tcx, ty0 + (ty1 - ty0) * 0.08)
+    if J["neck"][1] >= J["hip"][1]:
+        J["neck"] = (tcx, ty0)
+    J["spine"] = (tcx, (J["hip"][1] + J["neck"][1]) / 2)
+    J["pelvisTop"] = (tcx, J["hip"][1] - (J["hip"][1] - J["spine"][1]) * 0.3)
+    head_pts = pts_of([e for p, es in parts.items() for e in es if p not in limb_parts and classify(p)[0] == "head"])
+    if head_pts:
+        hx0, hy0, hx1, hy1 = _bbox(head_pts)
+        hx = (hx0 + hx1) / 2
+        base = min(hy1, J["neck"][1] - (J["neck"][1] - hy0) * 0.12)
+        J["head"] = (hx, base)                    # the head turns here (the bottom of the head)
+        J["headTop"] = (hx, hy0)
+    else:
+        J["head"] = (tcx, J["neck"][1] - (ty1 - ty0) * 0.12)
+        J["headTop"] = (tcx, J["neck"][1] - (ty1 - ty0) * 0.6)
+    # a hat / helmet gets its own bone; hair rides on the head bone itself (same pivot: it never leaves the head)
+    acc_pts = pts_of([e for p, es in parts.items() for e in es if p not in limb_parts and classify(p)[0] == "acc" and not is_hair(p)])
+    if acc_pts:
+        ax0, ay0, ax1, ay1 = _bbox(acc_pts)
+        J["acc"] = ((ax0 + ax1) / 2, ay1); J["accTop"] = ((ax0 + ax1) / 2, ay0)
+    J["chest"] = J["neck"]                      # older name
+    J["waist"] = J["pelvisTop"]
     return J
 
 
 # ---------------------------------------------------------------- the armature
 BONES = [  # name, head joint, tail joint, parent, deform
-    ("pelvis", "hip", "waist", "root", True),        # carries the legs and the body
-    ("hips", "waist", "chest", "pelvis", True),      # the spine: bends the body, not the legs
-    ("head", "head", "headTop", "hips", True),
+    ("pelvis", "hip", "pelvisTop", "root", True),    # carries the legs and the body
+    ("hips", "hip", "spine", "pelvis", True),        # lower spine: bends the body, not the legs
+    ("chest", "spine", "neck", "hips", True),        # upper spine
+    ("neck", "neck", "head", "chest", True),
+    ("head", "head", "headTop", "neck", True),
     ("hat", "acc", "accTop", "head", True),
 ]
 for s in ("R", "L"):
-    BONES += [("upper_arm." + s, "shoulder" + s, "elbow" + s, "hips", True), ("forearm." + s, "elbow" + s, "wrist" + s, "upper_arm." + s, True),
+    BONES += [("shoulder." + s, "neck", "shoulder" + s, "chest", True),          # collar bone
+              ("upper_arm." + s, "shoulder" + s, "elbow" + s, "shoulder." + s, True), ("forearm." + s, "elbow" + s, "wrist" + s, "upper_arm." + s, True),
               ("hand." + s, "wrist" + s, "hand" + s, "forearm." + s, True),
               ("thigh." + s, "hip" + s, "knee" + s, "pelvis", True), ("shin." + s, "knee" + s, "ankle" + s, "thigh." + s, True),
               ("foot." + s, "ankle" + s, "toe" + s, "shin." + s, True)]
@@ -204,7 +268,7 @@ RIG_TYPES = {
     "blob": ("Body + head", "No limbs: hips, head and hat only (blobs, objects, simple mascots)"),
 }
 RIG_DROP = {"biped": (), "biped_simple": ("hand.R", "hand.L", "foot.R", "foot.L"),
-            "blob": tuple(b for b, *_ in BONES if b not in ("pelvis", "hips", "head", "hat"))}
+            "blob": tuple(b for b, *_ in BONES if b not in ("pelvis", "hips", "chest", "neck", "head", "hat"))}
 
 
 def build_hose(name, rig, collection):
@@ -327,7 +391,11 @@ def bind_as(ob, part):
     if a is None and ob is not None:
         v = ob.get("tooner_bind_as", "auto")
         a = ASSIGN[v][0] if isinstance(v, int) and 0 <= v < len(ASSIGN) else v
-    return part if a in ("auto", "", None) else ("hat" if a == "hat" else a)
+    if a in ("auto", "", None):
+        # a limb named without a side, or named from the picture's side: its side from where it is drawn
+        lim = ob.get("tooner_limb") if ob is not None else None
+        return lim or part
+    return "hat" if a == "hat" else a
 
 
 def prop_name(_, kind):
@@ -433,19 +501,22 @@ def bind(built, rig, hose):
 
 
 def torso_weights(arm, p):
-    """the body: the pelvis below the waist, the spine (hips) above, blended over the belly so it bends smoothly"""
+    """the body: the pelvis at the bottom, the lower spine (hips) in the middle, the chest at the top, blended so it
+    bends smoothly"""
     pz = arm.bones["pelvis"].head_local.z
-    wz = arm.bones["hips"].head_local.z if "hips" in arm.bones else pz
-    cz = arm.bones["hips"].tail_local.z if "hips" in arm.bones else wz + 0.1
-    band = max(1e-4, (cz - wz) * 0.35)
-    w = max(0.0, min(1.0, (p.z - (wz - band * 0.5)) / band))
-    w = w * w * (3 - 2 * w)
-    out = {}
-    if w < 0.999:
-        out["pelvis"] = 1 - w
-    if w > 0.001 and "hips" in arm.bones:
-        out["hips"] = w
-    return out or {"pelvis": 1.0}
+    if "hips" not in arm.bones:
+        return {"pelvis": 1.0}
+    sz = arm.bones["hips"].tail_local.z
+    nz = arm.bones["chest"].tail_local.z if "chest" in arm.bones else sz + 0.1
+    def blend(z, a, b, w):
+        t = max(0.0, min(1.0, (z - (a - w / 2)) / max(w, 1e-5)))
+        return t * t * (3 - 2 * t)
+    w1 = blend(p.z, pz + (sz - pz) * 0.35, 0, (sz - pz) * 0.4)
+    out = {"pelvis": 1 - w1, "hips": w1}
+    if "chest" in arm.bones:
+        w2 = blend(p.z, sz, 0, (nz - sz) * 0.5)
+        out = {"pelvis": out["pelvis"] * (1 - w2), "hips": out["hips"] * (1 - w2), "chest": w2}
+    return {k: v for k, v in out.items() if v > 0.001} or {"pelvis": 1.0}
 
 
 def merge_parts(objects):
@@ -480,6 +551,9 @@ def setup_start(svg_path, name="Character", height=1.3, rig_type="biped"):
             for v in ob.data.vertices:
                 v.co.y -= 0.025 * height
     J = find_joints(built["elements"])
+    for part, ob in built["objects"]:
+        if part in J.get("_limbs", {}):
+            ob["tooner_limb"] = J["_limbs"][part]
     built.setdefault("height", height)
     rig, _ = build_rig(name, built, J, built["collection"], with_hose=False, rig_type=rig_type)
     for _p, ob in built["objects"]:
@@ -536,7 +610,7 @@ def setup_finish(rig):
     return rig
 
 
-DEFAULT_CHARACTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "library", "characters", "toonie.svg")
+DEFAULT_CHARACTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "library", "characters", "bob.svg")
 
 
 def make_character(svg_path, name="Character", height=1.3, rig_type="biped"):

@@ -19,16 +19,20 @@ import numpy as np
 
 M_PTS = 64                       # points per outline (every shape in a pack has the same)
 FEATURES = ("eyes", "mouth", "brows", "nose", "ears", "hair")
+PIECES = ("hands", "feet")                      # hand / foot pieces at the wrists and ankles (not on the face)
+ALL_FEATURES = FEATURES + PIECES
+FID = {f: i + 1 for i, f in enumerate(ALL_FEATURES)}
+ANCHOR = {"hands": (0.5, 0.15), "feet": (0.25, 0.5)}   # where the wrist / ankle is in a cell (fractions) by default
 POOLS = ("color", "ink", "hole", "inner", "hole2")      # draw order, bottom to top (an eye ring, its hole, the pupil, its shine)
 DEFAULT_PART_LAYERS = {
     "eyes": ["eye_white", "iris", "pupil", "highlight", "lid_lo", "lid_up", "brow"],
     "mouth": ["lips", "mouth_inside", "tongue", "teeth_lo", "teeth_up", "mouth_line", "folds"],
-    "brows": ["brow"], "nose": ["nose"], "ears": ["ears"], "hair": [],
+    "brows": ["brow"], "nose": ["nose"], "ears": ["ears"], "hair": [], "hands": [], "feet": [],
 }
-LABELS = {"eyes": "Eyes", "mouth": "Lips", "brows": "Brows", "nose": "Nose", "ears": "Ears", "hair": "Hair"}
+LABELS = {"eyes": "Eyes", "mouth": "Lips", "brows": "Brows", "nose": "Nose", "ears": "Ears", "hair": "Hair", "hands": "Hands", "feet": "Feet"}
 # where a pack's drawings sit on a face, in face sizes: centre and how wide one sheet cell is
 PLACE = {"eyes": ((0.0, 0.12), 1.55), "mouth": ((0.0, -0.31), 1.3), "brows": ((0.0, 0.42), 1.55), "nose": ((0.0, -0.08), 0.8),
-         "ears": ((0.0, 0.02), 2.3), "hair": ((0.0, 0.55), 2.4)}
+         "ears": ((0.0, 0.02), 2.3), "hair": ((0.0, 0.55), 2.4), "hands": ((0.0, 0.0), 1.0), "feet": ((0.0, 0.0), 1.0)}
 MOD = "Tooner pack"
 
 
@@ -355,7 +359,7 @@ def _side(cu, feature):
     return "L" if cu < -0.07 else ("R" if cu > 0.07 else "C")
 
 
-def build_pack(path, feature="eyes", name=None, rows=0, cols=0, keep=None):
+def build_pack(path, feature="eyes", name=None, rows=0, cols=0, keep=None, anchor=None):
     """trace a sheet into a pack dict (not yet saved). keep: indices of the cells to use (default all with drawings)"""
     rgb = load_image(path)
     cells = find_cells(rgb, rows, cols)
@@ -410,8 +414,15 @@ def build_pack(path, feature="eyes", name=None, rows=0, cols=0, keep=None):
                 cols_.append([0.0, 0.0, 0.0, 0.0])
         shapes.append({"cell": ci, "box": [int(v) for v in box],
                        "slots": [np.round(s, 5).tolist() for s in sl], "colors": [[round(v, 4) for v in c] for c in cols_]})
-    return {"name": name or os.path.splitext(os.path.basename(path))[0], "feature": feature, "points": M_PTS,
-            "slots": [list(k) for k in slot_keys], "shapes": shapes, "source": os.path.basename(path)}, rgb
+    out = {"name": name or os.path.splitext(os.path.basename(path))[0], "feature": feature, "points": M_PTS,
+           "slots": [list(k) for k in slot_keys], "shapes": shapes, "source": os.path.basename(path)}
+    anchor = anchor or ANCHOR.get(feature)
+    if anchor:
+        # the wrist / ankle point of a cell, in the pack's own units (the piece hangs from it)
+        b = traced[0][1]
+        ax, ay = anchor[0] * (b[2] - b[0]), anchor[1] * (b[3] - b[1])
+        out["anchor"] = [round((ax - cx) / cw, 5), round(-(ay - cy) / cw, 5)]
+    return out, rgb
 
 
 # ================================================================ the library
@@ -456,7 +467,7 @@ def list_packs():
             folder = os.path.join(d, n)
             if not os.path.isdir(folder) or n.startswith(("_", ".")):
                 continue
-            for feat in FEATURES:
+            for feat in ALL_FEATURES:
                 p = os.path.join(folder, feat + ".json")
                 if os.path.isfile(p):
                     out.setdefault(n, {})[feat] = p
@@ -486,7 +497,11 @@ def load_pack(name, feature):
         # a raw sheet: trace it once, save the result next to it (thumbnails too)
         folder = os.path.dirname(p)
         rows, cols, meta = _grid_hint(folder, feature)
-        pack, rgb = build_pack(p, feature, name, rows, cols)
+        fm = meta.get(feature) or {}
+        keep = list(range(len(fm["names"]))) if fm.get("names") else None      # named cells only (no stray empty cell)
+        pack, rgb = build_pack(p, feature, name, rows, cols, keep=keep, anchor=fm.get("anchor"))
+        if (meta.get(feature) or {}).get("names"):
+            pack["names"] = list(meta[feature]["names"])[:len(pack["shapes"])]
         if meta.get("visemes") and feature == "mouth":
             pack["visemes"] = meta["visemes"]
         if meta.get("blink") is not None and feature == "eyes":
@@ -707,8 +722,11 @@ def _apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
     size = ob.get("tooner_face_size", 0.3)
     remove_pack(ob, feature, show_default=False)
     (pu, pv), cell = PLACE[feature]
+    if feature in PIECES:
+        a = pack.get("anchor", (0.0, 0.0))
+        pu, pv = -a[0] * cell, -a[1] * cell           # the wrist / ankle at the object's origin
     k = cell * size
-    fid = FEATURES.index(feature) + 1
+    fid = FID[feature]
     slots = [tuple(s) for s in pack["slots"]]
     mat = {"color": _material(gp, "pack_colour", (1, 1, 1)), "ink": _material(gp, "pack_ink", (0.05, 0.05, 0.05)),
            "hole": _material(gp, "pack_hole", (1, 1, 1), holdout=True), "inner": _material(gp, "pack_ink", (0.05, 0.05, 0.05))}
@@ -800,7 +818,7 @@ def _remove_pack(ob, feature, show_default=True):
             gp.layers["nose"].hide = False
         if feature == "mouth" and "pack_mouth_visemes" in ob:
             del ob["pack_mouth_visemes"]
-        if any(("pack_" + f) in ob for f in FEATURES):
+        if any(("pack_" + f) in ob for f in ALL_FEATURES):
             _pack_modifier(ob)
         else:
             m = ob.modifiers.get(MOD)
@@ -822,7 +840,7 @@ def _pack_modifier(ob):
         for fc in list(ob.animation_data.drivers):
             if fc.data_path.startswith('modifiers["%s"]' % MOD):
                 ob.animation_data.drivers.remove(fc)
-    feats = [f for f in FEATURES if ("pack_" + f) in ob]
+    feats = [f for f in ALL_FEATURES if ("pack_" + f) in ob]
     if not feats:
         return None
     size = ob.get("tooner_face_size", 0.3)
@@ -835,7 +853,7 @@ def _pack_modifier(ob):
     geo = gi.outputs["Geometry"]
     wires = []
     for fi, feat in enumerate(feats):
-        fid = FEATURES.index(feat) + 1
+        fid = FID[feat]
         socks = {}
         extra = ("blinkL", "blinkR", "lookx", "looky") if feat == "eyes" else ()
         for s in ("a", "b", "t", "x", "y", "scale", "rot") + extra:

@@ -9,6 +9,8 @@ import numpy as np
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import tooner
 tooner.register()
+from tooner import rig as _R
+_R.DEFAULT_CHARACTER = DATA_TOONIE = os.path.join(HERE, "data", "toonie.svg")   # these tests use the earlier default (Toonie)
 from tooner import fx as FX, packs as K, turn as T, gpwave as W, moodfill as MF, maskmedia as MM, facekit as F
 from tooner.compat import fcurves_of
 

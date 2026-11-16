@@ -1,8 +1,8 @@
 # Tooner rig 2.0: the Tooner app's way of posing on a Blender armature.
 #
-#   root ─ pelvis ─┬─ hips (spine) ─┬─ head ─ hat
-#                  │                └─ upper_arm ─ forearm ─ hand   (R, L)
-#                  └─ thigh ─ shin ─ foot                           (R, L)
+#   root ─ pelvis ─┬─ hips (lower spine) ─ chest ─┬─ neck ─ head ─ hat
+#                  │                              └─ shoulder ─ upper_arm ─ forearm ─ hand   (R, L)
+#                  └─ thigh ─ shin ─ foot                                                    (R, L)
 #
 #   - pelvis carries the legs (move it down: a crouch; the feet stay put when the legs are on IK), hips is the spine
 #     (bend the body without swinging the legs);
@@ -23,10 +23,11 @@ LIMB_IK = {   # prop: (upper, lower, end, ik control, pole, kind)
     "ik_leg.R": ("thigh.R", "shin.R", "foot.R", "foot_ik.R", "knee_pole.R", "leg"),
     "ik_leg.L": ("thigh.L", "shin.L", "foot.L", "foot_ik.L", "knee_pole.L", "leg"),
 }
-SPINE_IK = ("ik_spine", ("hips", "head"), "head_ik")
+SPINE_IK = ("ik_spine", ("hips", "chest", "neck", "head"), "head_ik")
+SPINE = ("hips", "chest", "neck", "head")
 CONTROLS = [c for v in LIMB_IK.values() for c in (v[3], v[4])] + ["head_ik"]
 LIMITS = {   # natural limits (degrees, in the picture plane): (min, max) of the bend, signed per side at build
-    "forearm": (-165, 165), "shin": (-155, 155), "hand": (-90, 90), "foot": (-60, 60), "head": (-80, 80),
+    "forearm": (-165, 165), "shin": (-155, 155), "hand": (-90, 90), "foot": (-60, 60), "head": (-80, 80), "neck": (-60, 60),
 }
 WGT = "Tooner widgets"
 
@@ -121,10 +122,14 @@ def build(rig):
             cr = pbs[end].constraints.new("COPY_ROTATION"); cr.name = "Tooner IK turn"
             cr.target = rig; cr.subtarget = ctl
             _driver(cr, "influence", rig, prop)
+    for n in ("chest", "neck", "head"):
+        if n in pbs:
+            pbs[n].lock_ik_x = pbs[n].lock_ik_y = True        # the spine bends in the picture plane
     if "head_ik" in pbs:
         _prop(rig, "ik_spine", 0.0, desc="Spine + head: 0 FK … 1 IK (drag head_ik: the body bends to follow)")
         c = pbs["head"].constraints.new("IK"); c.name = "Tooner IK"
-        c.target = rig; c.subtarget = "head_ik"; c.chain_count = 2; c.use_tail = True; c.use_stretch = False
+        c.target = rig; c.subtarget = "head_ik"; c.use_tail = True; c.use_stretch = False
+        c.chain_count = sum(1 for n in ("head", "neck", "chest") if n in pbs) or 2
         _driver(c, "influence", rig, "ik_spine")
     for prop, (up, lo, end, ctl, pole, kind) in LIMB_IK.items():
         for n in (up, lo):
@@ -361,10 +366,10 @@ def spine_to_ik(rig, frame=None):
 def spine_to_fk(rig, frame=None):
     pbs = rig.pose.bones
     bpy.context.view_layer.update()
-    want = {n: pbs[n].matrix.copy() for n in ("hips", "head") if n in pbs}
+    want = {n: pbs[n].matrix.copy() for n in SPINE if n in pbs}
     rig["ik_spine"] = 0.0
     bpy.context.view_layer.update()
-    for n in ("hips", "head"):
+    for n in SPINE:
         if n in want:
             _set_armature_matrix(rig, n, want[n]); bpy.context.view_layer.update()
     if frame is not None:
@@ -399,4 +404,4 @@ def set_lock(rig, bone, on):
     pb.lock_rotation = (on, on, on)
     pb.lock_ik_z = on
     if not on:
-        pb.lock_ik_x = pb.lock_ik_y = bone.split(".")[0] in ("upper_arm", "forearm", "thigh", "shin", "hand", "foot", "head")
+        pb.lock_ik_x = pb.lock_ik_y = bone.split(".")[0] in ("upper_arm", "forearm", "thigh", "shin", "hand", "foot", "head", "neck", "chest")

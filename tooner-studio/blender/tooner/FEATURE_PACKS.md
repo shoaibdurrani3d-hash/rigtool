@@ -103,3 +103,14 @@ Rules that keep the drawings from being cut or mixed up:
 - One drawing per layer (all its parts on that layer: lips, teeth, tongue). Flat colours and clean outlines trace best.
 - An unnamed sheet still works: sounds are then guessed from the shapes, and you can give any sound the mouth you
   pick with the slider (*Pick a mouth with the slider, then give it to a sound*).
+
+## 7. Hands and feet sheets
+Tooner Rig › Hands & feet › **Load hands / feet sheet** turns a sheet into swappable hand or foot drawings for the
+wrists / ankles (same slider and morphing as the eyes and lips).
+- One drawing per cell, all cells the same size, a margin all round (nothing touching the cell edge).
+- **Hands**: the wrist at the **top middle** of each cell, fingers pointing down, thumb to the right (that is the
+  left hand; the right one is mirrored for you).
+- **Feet**: the ankle at the **left middle** of each cell, toes pointing right, the sole at the bottom.
+- Optional `pack.json` next to `hands.svg` / `feet.svg` in a pack folder: `{"hands": {"rows": 4, "cols": 4,
+  "anchor": [0.5, 0.18], "names": ["Relaxed", "Fist", …]}}` — anchor = where the wrist / ankle is in a cell
+  (fractions of its width and height), names label the buttons.

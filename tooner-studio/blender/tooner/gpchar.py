@@ -48,6 +48,43 @@ def _sample(sub, n=8):
     return out
 
 
+def _tidy(P, closed):
+    """drop repeated points; a path whose ends (nearly) meet is closed, without a doubled end point"""
+    out = [P[0]] if P else []
+    for q in P[1:]:
+        if math.dist(q, out[-1]) > 1e-6:
+            out.append(q)
+    if len(out) > 2:
+        size = max(max(q[0] for q in out) - min(q[0] for q in out), max(q[1] for q in out) - min(q[1] for q in out), 1e-9)
+        if math.dist(out[0], out[-1]) < size * 0.02:
+            closed = True
+        if closed and math.dist(out[0], out[-1]) < 1e-6:
+            out = out[:-1]
+    return out, closed
+
+
+def _capsule(P, r, cap=8):
+    """the outline of a thick line (round ends) as one closed path"""
+    import math as m
+    if len(P) < 2:
+        return P
+    def nrm(a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]; L = m.hypot(dx, dy) or 1e-9
+        return (-dy / L, dx / L)
+    left, right = [], []
+    for i, p in enumerate(P):
+        a, b = P[max(0, i - 1)], P[min(len(P) - 1, i + 1)]
+        n = nrm(a, b)
+        left.append((p[0] + n[0] * r, p[1] + n[1] * r)); right.append((p[0] - n[0] * r, p[1] - n[1] * r))
+    def arc(c, d, start):
+        a0 = m.atan2(d[1], d[0])
+        return [(c[0] + r * m.cos(a0 + (m.pi * k / cap) * start), c[1] + r * m.sin(a0 + (m.pi * k / cap) * start)) for k in range(1, cap)]
+    n0 = nrm(P[0], P[1]); n1 = nrm(P[-2], P[-1])
+    end = arc(P[-1], n1, -1)                 # round end: from the left side round to the right
+    start = arc(P[0], (-n0[0], -n0[1]), -1)  # round start: from the right side round to the left
+    return left + end + right[::-1] + start
+
+
 def _inside(pt, poly):
     x, y = pt
     c = False
@@ -114,7 +151,7 @@ def build_gp(rig):
     made = []
     for part, es in parts.items():
         gp = bpy.data.grease_pencils.new(part + "_gp")
-        gp.stroke_depth_order = "3D"
+        gp.stroke_depth_order = "2D"          # layer / stroke order (no depth fighting when the camera moves)
         ob = bpy.data.objects.new(rig.get("tooner_character", "Character") + "_" + part + "_gp", gp)
         coll.objects.link(ob)
         ob.use_grease_pencil_lights = False
@@ -130,7 +167,15 @@ def build_gp(rig):
             stroke = svgimport._color(st.get("stroke"))
             sw = svgimport._num(st.get("stroke-width"), 1.0) * k * f
             depth = e.order * gap
-            polys = [(_sample(sb), sb["closed"]) for sb in e.subs]
+            polys = [_tidy(_sample(sb), sb["closed"]) for sb in e.subs]
+            polys = [(P, c) for P, c in polys if len(P) >= 2]
+            if not fill and stroke and sw > 0 and polys and not any(c for _, c in polys):
+                # a part drawn as a line (an arm, a leg): a closed shape around the line, filled with its colour
+                # and outlined — every part is a closed shape with an outline (clean in every view and pose)
+                fill = stroke
+                polys = [(_capsule(P, svgimport._num(st.get("stroke-width"), 1.0) / 2), True) for P, _c in polys]
+                st = dict(st); st["stroke-width"] = str(svgimport._num(st.get("stroke-width"), 1.0) * 0.12)
+                sw = svgimport._num(st.get("stroke-width"), 1.0) * k * f
             if fill and (any(c for _, c in polys) or len(polys) == 1):
                 outer = [p for p, _ in polys]
                 # the first / biggest subpath is the shape, subpaths inside it are holes
@@ -148,6 +193,12 @@ def build_gp(rig):
                 mi = _material(gp, mats, stroke, op * svgimport._num(st.get("stroke-opacity"), 1.0), "line")
                 for P, closed in polys:
                     strokes.append(([to3(q, depth + gap * 0.5) for q in P], closed, sw / 2, mi, 0))
+        # the object sits at its part's depth (objects are sorted by it), its strokes drawn flat in order
+        if strokes:
+            ymid = sum(q.y for P, *_r in strokes for q in P) / max(1, sum(len(P) for P, *_r in strokes))
+            strokes = [([Vector((q.x, q.y - ymid, q.z)) for q in P],) + tuple(rest) for P, *rest in strokes]
+        else:
+            ymid = 0.0
         L = gp.layers.new(part)
         dr = L.frames.new(1).drawing
         dr.add_strokes([len(P) for P, _, _, _, _ in strokes])
@@ -161,7 +212,8 @@ def build_gp(rig):
                 pt.position = co
                 pt.radius = rad
                 fm, fb = follow.get(part) or R.follow_mode(None, part, arm)
-                ws = R.smooth_weights(arm, fb, co) if fm != "std" else point_weights(arm, assign.get(part, part), co)
+                cw = Vector((co.x, co.y + ymid, co.z))
+                ws = R.smooth_weights(arm, fb, cw) if fm != "std" else point_weights(arm, assign.get(part, part), cw)
                 for g, w in ws.items():
                     groups.setdefault(g, ([], []))
                     groups[g][0].append(idx); groups[g][1].append(w)
@@ -187,6 +239,7 @@ def build_gp(rig):
         ob.parent = rig                      # the points are in the character's own space: no parent inverse
         from mathutils import Matrix
         ob.matrix_parent_inverse = Matrix.Identity(4)
+        ob.location.y += ymid
         # "front" layers in front of the face, like the mesh look
         if "front" in part.lower():
             ob.location.y -= 0.025 * float(rig.get("tooner_height", 1.3))

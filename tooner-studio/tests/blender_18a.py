@@ -8,6 +8,8 @@ from mathutils import Vector
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import tooner
 tooner.register()
+from tooner import rig as _R
+_R.DEFAULT_CHARACTER = DATA_TOONIE = os.path.join(HERE, "data", "toonie.svg")   # these tests use the earlier default (Toonie)
 from tooner import ikfk as K, quadparts as Q, layers as LY, poses as P
 
 fails = 0; checks = 0
@@ -21,8 +23,8 @@ sc = bpy.context.scene
 bpy.ops.tooner.default_character(); rig = bpy.context.view_layer.objects.active
 pbs = rig.pose.bones; B = rig.data.bones
 upd = lambda: bpy.context.view_layer.update()
-ok(B["thigh.R"].parent.name == "pelvis" and B["hips"].parent.name == "pelvis" and B["upper_arm.R"].parent.name == "hips",
-   "hierarchy: pelvis carries legs and spine, arms on the spine")
+ok(B["thigh.R"].parent.name == "pelvis" and B["hips"].parent.name == "pelvis" and B["upper_arm.R"].parent.name == "shoulder.R" and B["shoulder.R"].parent.name == "chest",
+   "hierarchy: pelvis carries legs and spine, arms on the collar bones")
 ok(all(n in B for n in ("hand_ik.R", "hand_ik.L", "foot_ik.R", "foot_ik.L", "elbow_pole.R", "knee_pole.L", "head_ik")), "IK controls and poles")
 ok(all(p in rig for p in ("ik_arm.R", "ik_arm.L", "ik_leg.R", "ik_leg.L", "ik_spine", "limits")), "IK/FK switches on every limb + spine/head")
 upd(); t0 = {b.name: b.tail.copy() for b in pbs}
@@ -57,7 +59,8 @@ ok(arm["tq_ny"] >= 10 and any(g.name == "forearm.R" for g in arm.vertex_groups),
 Q.rebuild(rig, [arm], nx=6, ny=24)
 ok(len(arm.data.polygons) == 6 * 24, "rows / columns are yours (X 6 x Y 24)")
 Q.rebuild(rig, parts, mode="box", depth=0.5)
-ok(all(o.modifiers.get("Tooner depth") for o in parts) and all(o.modifiers[-1].name == "Tooner depth" for o in parts), "3D box: thickness after the rig")
+ok(all(max(v.co.y for v in o.data.vertices) - min(v.co.y for v in o.data.vertices) > 1e-3 and any(p.material_index == 2 for p in o.data.polygons) for o in parts),
+   "3D box: a back and walls along the drawing's outline")
 Q.rebuild(rig, parts, mode="tube", depth=0.6)
 ys = [v.co.y for v in arm.data.vertices]
 ok(max(ys) - min(ys) > 0.01 and not arm.modifiers.get("Tooner depth"), "3D tube: round limbs")

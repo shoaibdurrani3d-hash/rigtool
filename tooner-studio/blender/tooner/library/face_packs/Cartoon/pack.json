@@ -1,0 +1,49 @@
+{
+ "hands": {
+  "rows": 4,
+  "cols": 4,
+  "anchor": [
+   0.5,
+   0.18181818181818182
+  ],
+  "names": [
+   "Relaxed",
+   "Open",
+   "Fist",
+   "Point",
+   "Thumbs up",
+   "Peace",
+   "Grab",
+   "Rock on",
+   "OK",
+   "Claw",
+   "Wave",
+   "Call me",
+   "Finger gun",
+   "Pinch",
+   "Stop",
+   "Three"
+  ]
+ },
+ "feet": {
+  "rows": 3,
+  "cols": 4,
+  "anchor": [
+   0.23076923076923078,
+   0.5
+  ],
+  "names": [
+   "Oval shoe",
+   "Sneaker",
+   "Boot",
+   "Bare foot",
+   "High heel",
+   "Sandal",
+   "Clown shoe",
+   "Slipper",
+   "Elf shoe",
+   "Cowboy boot",
+   "Flipper"
+  ]
+ }
+}

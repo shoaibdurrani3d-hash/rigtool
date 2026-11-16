@@ -19,7 +19,7 @@ from mathutils import Vector
 
 from . import poses as P
 
-DEPTH = {"root": 0, "pelvis": 0, "hips": 0, "head": 1, "hat": 2, "upper_arm.R": 1, "upper_arm.L": 1, "forearm.R": 2, "forearm.L": 2,
+DEPTH = {"root": 0, "pelvis": 0, "hips": 0, "chest": 0, "neck": 1, "shoulder.R": 1, "shoulder.L": 1, "head": 1, "hat": 2, "upper_arm.R": 1, "upper_arm.L": 1, "forearm.R": 2, "forearm.L": 2,
          "hand.R": 3, "hand.L": 3, "thigh.R": 1, "thigh.L": 1, "shin.R": 2, "shin.L": 2, "foot.R": 3, "foot.L": 3}
 DEFAULT = {"style": "snappy", "amount": 0.5, "hold": 0.0, "anticipate": 0.0, "overlap": 1.5, "wobble": 0.0, "stretch": 0.0,
            "parts": {}}

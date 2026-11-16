@@ -8,6 +8,8 @@ import numpy as np
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import tooner
 tooner.register()
+from tooner import rig as _R
+_R.DEFAULT_CHARACTER = DATA_TOONIE = os.path.join(HERE, "data", "toonie.svg")   # these tests use the earlier default (Toonie)
 from tooner import rig as R, gpchar as G, poses as P
 
 fails = 0; checks = 0
@@ -61,10 +63,10 @@ bpy.context.view_layer.objects.active = r2; bpy.ops.object.mode_set(mode="EDIT")
 r2.data.edit_bones["head"].head.z += 0.03; bpy.ops.object.mode_set(mode="OBJECT")
 hb = next(o for o in r2.children if o.get("tooner_part") == "hair_back"); hb.tooner_bind_as = "torso"
 R.setup_finish(r2)
-ok("tooner_setup" not in r2 and [g.name for g in hb.vertex_groups] == ["hips"], "finish binds every part; a part follows what you chose (hair back -> body)")
+ok("tooner_setup" not in r2 and {g.name for g in hb.vertex_groups} <= {"pelvis", "hips", "chest"} and len(hb.vertex_groups) >= 1, "finish binds every part; a part follows what you chose (hair back -> body)")
 pose = P.list_items("poses")["Run A (stride)"]; P.apply(r2, pose); bpy.context.view_layer.update()
 ok(True, "the set-up character takes poses")
-for t, nb in (("biped_simple", 21), ("blob", 5)):   # hair rides on the head bone: no hat bone without a hat
+for t, nb in (("biped_simple", 25), ("blob", 7)):   # hair rides on the head bone: no hat bone without a hat
     r3 = R.make_character(R.DEFAULT_CHARACTER, "T_" + t, 1.3, t)
     ok(len(r3.data.bones) == nb, "rig type %s: %d bones" % (t, len(r3.data.bones)))
 print("\n%d/%d checks passed" % (checks - fails, checks))

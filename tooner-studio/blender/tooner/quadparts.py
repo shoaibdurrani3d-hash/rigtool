@@ -223,13 +223,45 @@ def build_grid(rig, ob, nx=None, ny=None, mode="2d", depth=0.5, res=1024, pictur
             for j in range(nx):
                 a0 = i * (nx + 1) + j
                 faces.append((a0, a0 + 1, a0 + nx + 2, a0 + nx + 1))
+    mats = [0] * len(faces)
+    if mode == "box":
+        # front faces toward the camera first (the back and walls are built facing out from there)
+        tmp = bpy.data.meshes.new("_tq_tmp"); tmp.from_pydata(verts, [], faces); tmp.update()
+        if sum(p.normal.y for p in tmp.polygons) > 0:
+            faces = [tuple(reversed(f)) for f in faces]
+        bpy.data.meshes.remove(tmp)
+        wavg = sum(r - l for l, r in ext) / max(1, len(ext))
+        th = max(0.002, depth * wavg * 0.5)
+        nv = len(verts)
+        # the back: the same grid behind, facing away (plain colour, cut to the drawing like the front)
+        verts += [(x, y + th, z) for x, y, z in verts[:nv]]
+        faces += [tuple(reversed([i + nv for i in f])) for f in faces[:len(faces)]]
+        mats += [1] * (len(faces) - len(mats))
+        # the sides: walls along the drawing's own outline (not the grid's edge), so the slab has its exact shape
+        for ring in _outline_rings(A, frame, step):
+            n0 = len(verts)
+            k = len(ring)
+            verts += [(x, ydep, z) for x, z in ring] + [(x, ydep + th, z) for x, z in ring]
+            for i in range(k):
+                j = (i + 1) % k
+                faces.append((n0 + i, n0 + j, n0 + k + j, n0 + k + i))
+                mats.append(2)
     me = bpy.data.meshes.new(ob.data.name + "_quads")
     me.from_pydata(verts, [], faces)
     # front faces toward the camera (-Y)
     me.update()
-    flip = sum(p.normal.y for p in me.polygons) > 0 if mode != "tube" else False
+    flip = sum(p.normal.y for p in me.polygons) > 0 if mode == "2d" else False
     if flip:
         me.flip_normals()
+    if mode == "box":
+        me.polygons.foreach_set("material_index", mats)
+        # walls face outward
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(me)
+        bm.faces.ensure_lookup_table()
+        walls = [f for f in bm.faces if f.material_index == 2]
+        bmesh.ops.recalc_face_normals(bm, faces=walls)
+        bm.to_mesh(me); bm.free()
     uvl = me.uv_layers.new(name="UVMap")
     for poly in me.polygons:
         for li in poly.loop_indices:
@@ -247,17 +279,28 @@ def build_grid(rig, ob, nx=None, ny=None, mode="2d", depth=0.5, res=1024, pictur
         bpy.data.meshes.remove(old)
     for m in [m for m in ob.modifiers if m.name == "Tooner depth"]:
         ob.modifiers.remove(m)
-    if mode == "box":
-        sm = ob.modifiers.new("Tooner depth", "SOLIDIFY")
-        wavg = sum(r - l for l, r in ext) / max(1, len(ext))
-        sm.thickness = max(0.002, depth * wavg)
-        sm.offset = -1.0                  # grows backward: the front stays in the drawing's plane
-        sm.use_rim = True; sm.material_offset = 1; sm.material_offset_rim = 2   # back: plain colour cut to shape; sides: plain
     ob["tooner_quad"] = 1; ob["tq_nx"] = nx; ob["tq_ny"] = ny; ob["tq_mode"] = mode; ob["tq_depth"] = depth
     ob["tq_frame"] = list(frame)
     ob.id_properties_ui("tq_nx").update(min=1, max=64, description="Columns across the part (X)")
     ob.id_properties_ui("tq_ny").update(min=1, max=128, description="Rows along the part (Y)")
     return me
+
+
+def _outline_rings(A, frame, step):
+    """the drawing's outlines (from its picture) as closed rings of world (x, z) points, about one per row step"""
+    from .packs import contours, resample, _area
+    x0, z0, W, H = frame
+    hh, ww = A.shape
+    rings = []
+    for c in contours(A, 0.5):
+        if abs(_area(c)) < 0.0015 * ww * hh:
+            continue
+        per = sum(((c[i] - c[i - 1]) ** 2).sum() ** 0.5 for i in range(len(c)))
+        per_m = per / max(ww, hh) * max(W, H)
+        n = int(max(12, min(240, per_m / max(step * 0.5, 1e-4))))
+        r = resample(c, n)
+        rings.append([(x0 + float(px) / (ww - 1) * W, z0 + float(py) / (hh - 1) * H) for px, py in r])
+    return rings
 
 
 def _picture_material(img):
