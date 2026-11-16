@@ -92,6 +92,9 @@ def add_piece(rig, bone, pack=None, index=0, size=None):
         _driver(ob, "scale", ob, "piece_size", ("v * -1" if (i == 0 and side == "R") else "v"), index=i)
     ob["piece_pack"] = pack or DEFAULT_PACK
     _names(ob, feature)
+    if rig.get("tooner_toon"):
+        from . import toonlight
+        toonlight.apply_gp(rig, ob)
     return ob
 
 

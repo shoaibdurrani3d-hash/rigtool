@@ -301,3 +301,34 @@ and legs) keep them.
 **Grease Pencil body**: 2D stroke order (no shading flicker when the camera moves); every part is a closed shape with
 an outline — lines (arms, legs) become closed shapes around the line, nearly-closed paths are closed, doubled end
 points removed.
+
+## Stage 20A: toon lighting on 2D characters (Tooner Light tab)
+Real Blender lights (sun, point, spot, area, any colour) now light the drawn parts like a cartoon, in **Eevee**.
+Each part gets a **puffed surface** baked from its own outline (a round profile across it: a head shades like a
+ball, an arm like a tube, a body like a pillow), so light from the left puts the right edge of each part in shadow —
+in a band, not a gradient. Parts **cast shadows** onto the 3D world (ground, walls, boxes) and receive them.
+
+**Tooner Light › Toon lighting** (select a character):
+- **Light this character**: turns it on (a *Soft* look, plus a key sun if the scene has no lights). Off by default:
+  until then a character looks exactly as drawn.
+- **Looks**: *Flat* (as drawn), *Soft*, *Cel* (hard band + highlight + rim), *Sunset*, *Night*, *Silhouette* (a dark
+  figure with a bright rim, for back-lit night scenes), *Neon*. A look sets the character's settings, a key sun and
+  a rim lamp behind (collection *Tooner Lights*) and the world colour. With **Auto key** on, the look is keyed at
+  this frame — so the light can change over time (sunset at 1, night at 90 …); **Key the light** keys it by hand
+  (settings, lamps and world colour).
+- **Toon**: 0 = as drawn … 1 = fully lit (keyable, per character).
+- **Shadow**: *Band* (where light turns to shadow), *Soft* (0 = hard cel line), *Colour* (multiplies the drawing —
+  a cool purple reads better than grey).
+- **Highlight**: amount and band (a brighter band where the light hits straight on; ink lines stay ink).
+- **Rim**: amount, width, *Angle* (in the picture: 0 = from the right, 90 = from above, follows the camera) and
+  colour.
+- **Ambient**: tints everything. **GP tint**: the face, hands & feet drawings and Grease Pencil bodies blend toward
+  a colour (full in *Silhouette*).
+- **No light on selected**: those parts keep their drawn colours (glowing eyes, fire, a lamp); **Lit** undoes it.
+- **Add a shadow ground**: a plain floor that shows the shadows.
+
+Every setting is a property on the character's rig (`toon_*`), keyable like any other. Each character has its own
+shader (*Tooner Toon <name>*), so two characters can be lit differently in the same scene. Works on Bob, new and
+imported characters, in 2D, box and tube parts (box sides are lit by their own direction). The shading needs
+Eevee (Material Preview / Rendered view): Cycles has no Shader-to-RGB, so render toon-lit shots in Eevee (or set
+Toon to 0 for Cycles).

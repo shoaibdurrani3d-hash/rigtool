@@ -272,6 +272,9 @@ def build_grid(rig, ob, nx=None, ny=None, mode="2d", depth=0.5, res=1024, pictur
     me.materials.append(_picture_material(img))
     me.materials.append(_side_material(img))
     me.materials.append(_side_material(img, cut=False))
+    from . import toonlight             # lit like a cartoon by the scene's lights (off until Toon is turned up)
+    toonlight._skip_prop(ob)
+    toonlight.apply_part(rig, ob, img=img)
     if mode == "tube":
         for poly in me.polygons:          # the back half: plain colour (not the drawing mirrored)
             poly.material_index = 1 if poly.normal.y > 0.05 else 0
