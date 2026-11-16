@@ -696,20 +696,23 @@ def add_controls(face):
         frame.matrix_world = fm @ Matrix.Translation((ox * s, 0, oz * s)) @ Euler(frame.rotation_euler).to_matrix().to_4x4() @ Matrix.Diagonal(tuple(frame.scale) + (1,))
         ball = _empty("%s_%s" % (face.name, name), "SPHERE", s * 0.075, frame, (0, 0, 0))
         ball.hide_render = True
-        # stay inside the frame
+        # moves only along its slider (no end stops: drag past the frame to push further; Range multiplies)
         c = ball.constraints.new("LIMIT_LOCATION"); c.owner_space = "LOCAL"; c.use_transform_limit = True
         lim = s * CTL
-        c.use_min_x = c.use_max_x = c.use_min_y = c.use_max_y = c.use_min_z = c.use_max_z = True
+        c.use_min_y = c.use_max_y = True
         c.min_y = c.max_y = 0
-        if kind == "box":
-            c.min_x, c.max_x, c.min_z, c.max_z = -lim, lim, -lim, lim
-        elif kind == "line":
-            c.min_x = c.max_x = 0; c.min_z, c.max_z = 0, lim
-        else:
-            c.min_x = c.max_x = 0; c.min_z, c.max_z = 0, lim
+        if kind != "box":
+            c.use_min_x = c.use_max_x = True
+            c.min_x = c.max_x = 0
         ball["tooner_ctl"] = name
         made[name] = (ball, lim, kind, fx, fz, zsign)
     face["tooner_controls"] = [n for n in made]
+    face["ctl_gain"] = 1.0
+    face.id_properties_ui("ctl_gain").update(min=0.0, max=100.0, soft_min=0.0, soft_max=5.0,
+                                             description="How far the on-screen controls push (1 = the frame is the normal range)")
+    for k in list(face.keys()):
+        if k.startswith("f_"):          # feature values: no 0..1 cage
+            face.id_properties_ui(k).update(min=-100.0, max=100.0, soft_min=-1.0, soft_max=1.0)
     _wire_controls(face, made)
     from . import packs
     if any(face.get("pack_" + f) for f in packs.FEATURES):
@@ -756,7 +759,8 @@ def _wire_controls(face, made):
             v = d.variables.new(); v.name = "p"; v.type = "SINGLE_PROP"; v.targets[0].id = face; v.targets[0].data_path = '["%s"]' % feat
             b = d.variables.new(); b.name = "b"; b.type = "TRANSFORMS"; b.targets[0].id = ball
             b.targets[0].transform_type = axis; b.targets[0].transform_space = "LOCAL_SPACE"
-            d.expression = "p + %s * b / %.6f" % ("-1" if sign < 0 else "1", lim)
+            g = d.variables.new(); g.name = "g"; g.type = "SINGLE_PROP"; g.targets[0].id = face; g.targets[0].data_path = '["ctl_gain"]'
+            d.expression = "p + %s * b * g / %.6f" % ("-1" if sign < 0 else "1", lim)
 
 
 def set_mix_pair(face, a, b):
@@ -789,3 +793,27 @@ def set_mix_pair(face, a, b):
             d.expression = "p + %s" % (t if key == "x_" + b else "(1 - %s)" % t)
         else:
             d.expression = "p"
+
+
+# ---------------------------------------------------------------- blinks
+def key_blink(face, frame, double=False, length=5, which=("L", "R")):
+    """key a blink (closed at frame+2, open again at frame+length); a double blink repeats it straight after"""
+    starts = [frame] + ([frame + length + 1] if double else [])
+    for f0 in starts:
+        for f, v in ((f0, 0.0), (f0 + 2, 1.0), (f0 + length, 0.0)):
+            for side in which:
+                face["f_blink_" + side] = v
+                face.keyframe_insert('["f_blink_%s"]' % side, frame=f)
+    return starts[-1] + length
+
+
+def auto_blink(face, start, end, every=60, double_chance=0.25, seed=1):
+    """natural blinking over a frame range: a blink every ~`every` frames (varied), sometimes a double blink"""
+    import random
+    rnd = random.Random(seed)
+    f = start + rnd.randint(6, max(7, every // 2))
+    n = 0
+    while f < end - 8:
+        f = key_blink(face, f, double=rnd.random() < double_chance) + int(every * rnd.uniform(0.6, 1.4))
+        n += 1
+    return n

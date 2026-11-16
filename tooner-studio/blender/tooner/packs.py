@@ -832,19 +832,39 @@ def _pack_modifier(ob):
         # the on-screen controls add to the panel values (blink lines, look ball) or take over (pack bars)
         ctl = {"blinkL": ("blink_L", "LOC_Z"), "blinkR": ("blink_R", "LOC_Z"), "lookx": ("look", "LOC_X"), "looky": ("look", "LOC_Z")}.get(s)
         bar = control_ball(ob, "eyes_bar" if feat == "eyes" else "lips_bar") if feat in ("eyes", "mouth") and s in ("a", "b", "t") else None
+
+        def var(name, data_path, idb=ob):
+            vv = d.variables.new(); vv.name = name; vv.type = "SINGLE_PROP"; vv.targets[0].id = idb; vv.targets[0].data_path = data_path
         if ctl and control_ball(ob, ctl[0]):
             b = d.variables.new(); b.name = "b"; b.type = "TRANSFORMS"; b.targets[0].id = control_ball(ob, ctl[0])
             b.targets[0].transform_type = ctl[1]; b.targets[0].transform_space = "LOCAL_SPACE"
-            expr = "v + b / %.6f" % lim
+            if "ctl_gain" in ob:
+                var("g", '["ctl_gain"]'); expr = "v + b * g / %.6f" % lim
+            else:
+                expr = "v + b / %.6f" % lim
         if s in ("a", "b", "t"):
             N = ob["pack_%s_n" % feat] - 1
             base = "min(max(round(v), 0), %d)" % N if s != "t" else "v"
             if bar:
+                # the bar moves through the drawings from the one the panel shows, both ways, without end (it
+                # wraps round); between two drawings only the middle `zone` of the step morphs (no long in-between
+                # shapes); bar at rest (0) = the panel's own values
+                for k_, dv in (("_span", 12.0), ("_zone", 0.35)):
+                    if feat + k_ not in ob:
+                        ob[feat + k_] = dv
+                ob.id_properties_ui(feat + "_span").update(min=0.0, max=1000.0, soft_min=1.0, soft_max=60.0,
+                                                          description="Drawings per bar length (how fast the on-screen bar moves through them)")
+                ob.id_properties_ui(feat + "_zone").update(min=0.0, max=1.0, soft_min=0.0, soft_max=1.0,
+                                                          description="How much of each step morphs (0 = cut, 1 = always in between)")
                 b = d.variables.new(); b.name = "r"; b.type = "TRANSFORMS"; b.targets[0].id = bar
                 b.targets[0].transform_type = "LOC_Z"; b.targets[0].transform_space = "LOCAL_SPACE"
-                k = "(max(r / %.6f - %g, 0) / %g * %d)" % (lim, BAR_OFF, 1 - BAR_OFF, N)
-                live = {"a": "min(floor(%s), %d)" % (k, N), "b": "min(floor(%s) + 1, %d)" % (k, N), "t": "%s - floor(%s)" % (k, k)}[s]
-                expr = "%s if r < %.6f else %s" % (base, BAR_OFF * lim, live)
+                var("p", '["%s_b"]' % feat); var("sp", '["%s_span"]' % feat); var("z", '["%s_zone"]' % feat)
+                M = N + 1
+                k = "(round(p) + r / %.6f * sp)" % lim
+                wrap = lambda e: "fmod(fmod(%s, %d) + %d, %d)" % (e, M, M, M)
+                live = {"a": wrap("floor(%s)" % k), "b": wrap("floor(%s) + 1" % k),
+                        "t": "min(max((%s - floor(%s) - (0.5 - z / 2)) / max(z, 0.001), 0), 1)" % (k, k)}[s]
+                expr = "%s if abs(r) < 0.000001 else %s" % (base, live)
             else:
                 expr = base
         d.expression = expr
@@ -953,3 +973,130 @@ def set_viseme(ob, name, frame=None, frames=1):
     if name in vm:
         switch(ob, "mouth", int(vm[name]), frame, frames, {"style": "smooth"})
     return True
+
+
+# ================================================================ your own drawing -> a new item in a pack
+def _srgb(c):
+    return tuple((12.92 * x if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055) for x in c[:3])
+
+
+def _raster_gp(face, src, feature, px=420):
+    """draw a Grease Pencil object's strokes (as placed over the face) into an image in the pack's uv window
+    -> (rgb, uv_of_pixel function)"""
+    size = face.get("tooner_face_size", 0.3)
+    (pu, pv), cell = PLACE[feature]
+    k = cell * size
+    inv = face.matrix_world.inverted()
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = src.evaluated_get(dg)
+    strokes = []
+    for L in ev.data.layers:
+        if L.hide:
+            continue
+        fr = L.current_frame() if hasattr(L, "current_frame") else (L.frames[0] if len(L.frames) else None)
+        if fr is None:
+            continue
+        for st in fr.drawing.strokes:
+            pts = [inv @ (src.matrix_world @ p.position) for p in st.points]
+            uv = [((q.x - pu * size) / k, (q.z - pv * size) / k) for q in pts]
+            m = ev.data.materials[st.material_index] if st.material_index < len(ev.data.materials) else None
+            g = m.grease_pencil if m else None
+            rad = (sum(p.radius for p in st.points) / max(1, len(st.points))) / k
+            strokes.append((uv, st.cyclic, rad, g))
+    allp = [q for uv, *_ in strokes for q in uv]
+    if not allp:
+        raise ValueError("the drawing is empty")
+    span = 1.2
+    W = px
+    img = np.ones((W, W, 3), np.float32)
+    to_px = lambda q: ((q[0] / span + 0.5) * W, (0.5 - q[1] / span) * W)
+    for uv, closed, rad, g in strokes:
+        P = np.array([to_px(q) for q in uv])
+        if g is not None and g.show_fill and len(P) > 2 and (closed or True) and g.fill_color[3] > 0.05:
+            cov = np.zeros((W, W), np.float32); _fill_poly(cov, [P])
+            img = img * (1 - cov[..., None]) + np.array(_srgb(g.fill_color), np.float32) * cov[..., None]
+        if g is None or (g.show_stroke and g.color[3] > 0.05):
+            cov = np.zeros((W, W), np.float32)
+            _stroke_poly(cov, P, max(1.5, rad / span * W), closed)
+            col = _srgb(g.color) if g else (0.05, 0.05, 0.05)
+            img = img * (1 - cov[..., None]) + np.array(col, np.float32) * cov[..., None]
+    return img, (lambda P: np.c_[(P[:, 0] / W - 0.5) * span, (0.5 - P[:, 1] / W) * span])
+
+
+def _raster_file(path, px=420):
+    rgb = load_image(path)
+    h, w = rgb.shape[:2]
+    s = max(h, w)
+    pad = np.ones((s, s, 3), np.float32)
+    pad[(s - h) // 2:(s - h) // 2 + h, (s - w) // 2:(s - w) // 2 + w] = rgb
+    return pad, (lambda P: np.c_[(P[:, 0] / s - 0.5), (0.5 - P[:, 1] / s)])
+
+
+def add_drawing(face, feature, source, select=True):
+    """add a drawing to the face's pack for `feature` (eyes, mouth, brows, nose, ears, hair) as a new item at the end
+    of its slider. `source` is a Grease Pencil object drawn over the face, or an SVG / image file (one drawing, the
+    same scale as a sheet cell). The pack is saved (to your library) and put back on the face; eyes get blink and
+    look like every other drawing. -> the new item's index"""
+    name = face.get("pack_" + feature)
+    if not name:
+        raise ValueError("this face has no %s pack: pick one first" % feature)
+    pack = load_pack(name, feature)
+    if isinstance(source, str):
+        rgb, uv_of = _raster_file(source)
+    else:
+        rgb, uv_of = _raster_gp(face, source, feature)
+    comps = trace_cell(rgb, _colour_classes(rgb))
+    if not comps:
+        raise ValueError("nothing found in the drawing")
+    groups = {}
+    for c in comps:
+        uv = uv_of(c["pts"]); c["uv"] = uv; c["cu"] = uv[:, 0].mean(); c["cv"] = uv[:, 1].mean()
+        groups.setdefault((c["pool"], _side(c["cu"], feature)), []).append(c)
+    for g in groups.values():
+        g.sort(key=lambda c: -c["area"])
+    slots = [tuple(s) for s in pack["slots"]]
+    # more parts of a kind than the pack has slots for: new slots for every drawing (collapsed in the old ones)
+    for key, g in groups.items():
+        have = sum(1 for s in slots if (s[0], s[1]) == key)
+        for r in range(have, len(g)):
+            slots.append((key[0], key[1], r))
+            for sh in pack["shapes"]:
+                pts = [np.array(p) for p in sh["slots"]]
+                live = [p for p in pts if np.ptp(p, axis=0).max() > 1e-4] or pts
+                anchor = live[0].mean(0)
+                sh["slots"].append(np.round(np.tile(anchor, (M_PTS, 1)), 5).tolist())
+                sh["colors"].append([0.0, 0.0, 0.0, 0.0])
+    new = {"slots": [], "colors": [], "cell": -1, "box": [0, 0, 1, 1], "user": True}
+    for pool, side, r in slots:
+        g = groups.get((pool, side), [])
+        if r < len(g):
+            c = g[r]
+            new["slots"].append(np.round(resample(c["uv"] * [1, -1]) * [1, -1], 5).tolist())
+            new["colors"].append([round(v, 4) for v in (list(c["colour"]) + [1.0])])
+        else:
+            same = [c for (pl, sd), gg in groups.items() if sd == side for c in gg] or comps
+            a = (same[0]["cu"], same[0]["cv"])
+            new["slots"].append(np.round(np.tile(np.array(a), (M_PTS, 1)), 5).tolist())
+            new["colors"].append([0.0, 0.0, 0.0, 0.0])
+    pack["slots"] = [list(s) for s in slots]
+    pack["shapes"].append(new)
+    idx = len(pack["shapes"]) - 1
+    # save to your library (a built-in pack is copied there with the new drawing; the original stays as it was)
+    d = os.path.join(_lib(), pack["name"])
+    os.makedirs(d, exist_ok=True)
+    src_dir = os.path.dirname(list_packs().get(pack["name"], {}).get(feature, ""))
+    tdst = os.path.join(d, "thumbs_" + feature)
+    if src_dir and os.path.isdir(os.path.join(src_dir, "thumbs_" + feature)) and os.path.abspath(src_dir) != os.path.abspath(d):
+        import shutil
+        shutil.copytree(os.path.join(src_dir, "thumbs_" + feature), tdst, dirs_exist_ok=True)
+    json.dump(pack, open(os.path.join(d, feature + ".json"), "w", encoding="utf-8"), separators=(",", ":"))
+    os.makedirs(tdst, exist_ok=True)
+    _save_png(rgb, os.path.join(tdst, "%02d.png" % idx), 96)
+    _PACKS[1] = None
+    keep = {k: face[k] for k in ("%s_x" % feature, "%s_y" % feature, "%s_scale" % feature, "%s_rot" % feature) if k in face}
+    apply_pack(face, pack["name"], feature, pack=pack)
+    for k_, v_ in keep.items():
+        face[k_] = v_
+    if select:
+        switch(face, feature, idx)
+    return idx

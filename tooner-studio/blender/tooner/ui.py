@@ -20,7 +20,12 @@ def _active_rig(context):
         ob = ob.parent
     if ob and ob.get("tooner_character") is None and ob.parent and ob.parent.type == "ARMATURE":
         ob = ob.parent
-    return ob if ob and ob.type == "ARMATURE" else None
+    if ob and ob.type == "ARMATURE":
+        return ob
+    # a new mesh is active (not on a character yet): a selected character, or the only one in the scene
+    rigs = [o for o in context.selected_objects if o.type == "ARMATURE" and o.get("tooner_character")] or \
+           [o for o in context.scene.objects if o.type == "ARMATURE" and o.get("tooner_character")]
+    return rigs[0] if len(rigs) == 1 else None
 
 
 _ENUM_CACHE = {}
@@ -86,6 +91,17 @@ def _cats(kind):
 
 class ToonerSettings(bpy.types.PropertyGroup):
     height: FloatProperty(name="Height", default=1.3, min=0.1, max=10, unit="LENGTH", description="Character height, head to toe")
+    hold_object: PointerProperty(name="Object", type=bpy.types.Object, description="The thing to hold / pick / throw / pass")
+    hold_side: EnumProperty(name="Hand", items=[("auto", "Nearest hand", ""), ("R", "Right hand", ""), ("L", "Left hand", "")], default="auto")
+    hold_other: PointerProperty(name="To", type=bpy.types.Object, poll=lambda s, o: o.type == "ARMATURE" and o.get("tooner_character") is not None,
+                                description="The character who catches it / gets it")
+    hold_other_side: EnumProperty(name="Their hand", items=[("auto", "Nearest hand", ""), ("R", "Right hand", ""), ("L", "Left hand", "")], default="auto")
+    hold_frames: IntProperty(name="Frames", default=16, min=4, max=200, description="How long the move takes")
+    hold_flight: IntProperty(name="Flight", default=18, min=3, max=300, description="Frames in the air")
+    hold_spin: FloatProperty(name="Spin", default=1.5, min=-10, max=10, description="Turns while flying")
+    wave_amp: FloatProperty(name="Swing", default=15.0, min=0.0, max=90.0, description="Degrees")
+    wave_cycle: IntProperty(name="Cycle", default=24, min=2, max=500, description="Frames per wave")
+    wave_delay: FloatProperty(name="Delay", default=0.15, min=0.0, max=1.0, description="Wave delay from bone to bone")
     pose_cat: EnumProperty(name="Category", items=_cats("poses"), update=lambda s, c: setattr(s, "grid_page_p", 0))
     pose_filter: StringProperty(name="Search", default="", options={"TEXTEDIT_UPDATE"}, update=lambda s, c: setattr(s, "grid_page_p", 0))
     grid_page_p: bpy.props.IntProperty(default=0, min=0)
@@ -103,6 +119,8 @@ class ToonerSettings(bpy.types.PropertyGroup):
     beh_amount: FloatProperty(name="Strength", default=0.5, min=0, max=1, subtype="FACTOR", description="Overshoot / wobble / bounce strength")
     hold: FloatProperty(name="Hold (breaks)", default=0.0, min=0, max=0.9, subtype="FACTOR", description="How long the old pose holds before moving")
     anticipate: FloatProperty(name="Anticipation", default=0.0, min=0, max=1, subtype="FACTOR", description="Small wind-up the other way first")
+    wobble: FloatProperty(name="Wobble", default=0.0, min=0, max=2, subtype="FACTOR", description="After arriving the parts wobble back and forth and settle (jelly / wiggle)")
+    stretch: FloatProperty(name="Stretch", default=0.0, min=0, max=2, subtype="FACTOR", description="Limbs and body stretch along the move and squash as they land")
     overlap: FloatProperty(name="Overlap", default=1.5, min=0, max=8, description="Frames each part trails the one it hangs from (head, arms, hands, hat)")
     p_hat: EnumProperty(name="Hat", items=PARTS, default="elastic"); p_head: EnumProperty(name="Head", items=PARTS, default="same")
     p_arms: EnumProperty(name="Arms", items=PARTS, default="same"); p_hands: EnumProperty(name="Hands", items=PARTS, default="same")
@@ -130,7 +148,8 @@ class ToonerSettings(bpy.types.PropertyGroup):
             v = getattr(self, "p_" + k)
             if v and v != "same":
                 parts[k] = {"style": v}
-        return {"style": self.style, "amount": self.beh_amount, "hold": self.hold, "anticipate": self.anticipate, "overlap": self.overlap, "parts": parts}
+        return {"style": self.style, "amount": self.beh_amount, "hold": self.hold, "anticipate": self.anticipate, "overlap": self.overlap,
+                "wobble": self.wobble, "stretch": self.stretch, "parts": parts}
 
 
 # ---------------------------------------------------------------- operators
@@ -192,6 +211,117 @@ class TOONER_OT_setup_finish(bpy.types.Operator):
             with context.temp_override(area=area, region=region):
                 bpy.ops.view3d.localview()
         self.report({"INFO"}, "Rigged " + rig.get("tooner_character", rig.name))
+        return {"FINISHED"}
+
+
+class TOONER_OT_hold(bpy.types.Operator):
+    bl_idname = "tooner.hold"; bl_label = "Object in hand"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Hold / pick / throw / pass / drop / put the object, from the current frame (arm keys + the object's keys)"
+    action: StringProperty()
+
+    def execute(self, context):
+        from . import hold as H
+        s = context.scene.tooner; rig = _active_rig(context); ob = s.hold_object
+        if not rig or not ob:
+            self.report({"WARNING"}, "Select a character and pick the object"); return {"CANCELLED"}
+        f = context.scene.frame_current
+        side = s.hold_side
+        if side == "auto":
+            side = H.nearest_side(rig, ob.matrix_world.translation, f)
+        try:
+            if self.action == "pick":
+                H.pick(rig, ob, side, f, s.hold_frames)
+            elif self.action == "hold":
+                H.hold(rig, ob, side, f)
+            elif self.action in ("throw_to", "pass") and not s.hold_other:
+                self.report({"WARNING"}, "Pick the character in 'To'"); return {"CANCELLED"}
+            elif self.action == "throw_to":
+                o = s.hold_other
+                os_ = s.hold_other_side if s.hold_other_side != "auto" else H.nearest_side(o, H.grip(rig, side), f)
+                H.throw(rig, ob, side, f, catcher=o, catch_side=os_, flight=s.hold_flight, spin=s.hold_spin)
+            elif self.action == "throw":
+                H.throw(rig, ob, side, f, to=tuple(context.scene.cursor.location), flight=s.hold_flight, spin=s.hold_spin)
+            elif self.action == "pass":
+                o = s.hold_other
+                os_ = s.hold_other_side if s.hold_other_side != "auto" else H.nearest_side(o, H.grip(rig, side), f)
+                H.pass_to(rig, ob, o, side, os_, f, s.hold_frames)
+            elif self.action == "drop":
+                H.drop(rig, ob, side, f)
+            elif self.action == "put":
+                H.put(rig, ob, tuple(context.scene.cursor.location), side, f, s.hold_frames)
+            elif self.action == "bake":
+                H.bake(ob)
+            elif self.action == "clear":
+                H.clear(ob)
+        except ValueError as e:
+            self.report({"ERROR"}, str(e)); return {"CANCELLED"}
+        context.scene.frame_set(f)
+        return {"FINISHED"}
+
+
+class TOONER_OT_add_parts(bpy.types.Operator):
+    bl_idname = "tooner.add_parts"; bl_label = "Add selected as parts"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Meshes you made or imported (a tail, fins, tentacles...) become parts of this character; Re-bind to attach them"
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        if not rig:
+            return {"CANCELLED"}
+        n = 0
+        for o in context.selected_objects:
+            if o.type == "MESH" and (o.parent != rig or not o.get("tooner_part")) and not o.get("tooner_face"):
+                o["tooner_part"] = o.get("tooner_part") or o.name
+                mw = o.matrix_world.copy(); o.parent = rig; o.matrix_world = mw
+                n += 1
+        self.report({"INFO"}, "%d part(s) added: Re-bind to attach" % n)
+        return {"FINISHED"}
+
+
+class TOONER_OT_chain(bpy.types.Operator):
+    bl_idname = "tooner.chain"; bl_label = "Bone chain for part"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Make a chain of bones along the selected part (tail, tentacle, fin, snake body...) and bind it to them"
+    count: IntProperty(name="Bones", default=4, min=1, max=30)
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        obs = [o for o in context.selected_objects if o.type == "MESH" and o.get("tooner_part")]
+        if not rig or not obs:
+            self.report({"WARNING"}, "Select the part(s) (meshes of the character)"); return {"CANCELLED"}
+        for o in obs:
+            R.chain_for_part(rig, o, self.count)
+        R.setup_finish(rig)
+        context.view_layer.objects.active = rig
+        return {"FINISHED"}
+
+
+class TOONER_OT_creature(bpy.types.Operator):
+    bl_idname = "tooner.creature"; bl_label = "Skeleton template"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Bone chains for every part named tail / fin / tentacle / wing / ear / body... and bind them"
+    template: StringProperty(default="any")
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        if not rig:
+            return {"CANCELLED"}
+        made = R.creature_chains(rig, self.template)
+        R.setup_finish(rig)
+        context.view_layer.objects.active = rig
+        self.report({"INFO"}, "Chains: " + (", ".join(made) if made else "no part names matched (name parts tail, fin, tentacle...)"))
+        return {"FINISHED"}
+
+
+class TOONER_OT_wave(bpy.types.Operator):
+    bl_idname = "tooner.wave"; bl_label = "Swim / wave"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "A wave running down a bone chain (tail swish, tentacles, swimming), forever"
+    chain: StringProperty(name="Chain")
+
+    def execute(self, context):
+        rig = _active_rig(context); s = context.scene.tooner
+        if not rig:
+            return {"CANCELLED"}
+        names = [self.chain] if self.chain else sorted({b.name.rsplit(".", 1)[0] for b in rig.data.bones if b.name.rsplit(".", 1)[0] not in R.STD_BONES and "." in b.name and b.name.rsplit(".", 1)[1].isdigit()})
+        for n in names:
+            R.wave_chain(rig, n, s.wave_amp, s.wave_cycle, s.wave_delay)
         return {"FINISHED"}
 
 
@@ -304,7 +434,7 @@ class TOONER_OT_apply_anim(bpy.types.Operator):
         a = P.list_items("animations").get(s.anim)
         if not rig or not a:
             return {"CANCELLED"}
-        end = IB.apply_preset(rig, a, context.scene.frame_current, s.speed, mirror=s.mirror)
+        end = IB.apply_preset(rig, a, context.scene.frame_current, s.speed, behavior=({"wobble": s.wobble, "stretch": s.stretch} if (s.wobble or s.stretch) else None), mirror=s.mirror)
         context.scene.frame_end = max(context.scene.frame_end, end + 2)
         return {"FINISHED"}
 
@@ -460,7 +590,7 @@ class _Panel:
 
 
 class TOONER_PT_character(_Panel, bpy.types.Panel):
-    bl_label = "Character"
+    bl_label = "Character"; bl_category = "Tooner Rig"
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner; rig = _active_rig(context)
@@ -509,8 +639,66 @@ class TOONER_PT_character(_Panel, bpy.types.Panel):
             L.label(text="Select a character", icon="INFO")
 
 
+class TOONER_PT_hold(_Panel, bpy.types.Panel):
+    bl_label = "Objects in hand"; bl_category = "Tooner Anim"
+
+    def draw(self, context):
+        from . import hold as H
+        L = self.layout; s = context.scene.tooner
+        rig = _active_rig(context)
+        L.label(text=(rig.get("tooner_character", rig.name) if rig else "Select a character"), icon="ARMATURE_DATA" if rig else "INFO")
+        L.prop(s, "hold_object")
+        r = L.row(align=True); r.prop(s, "hold_side", text=""); r.prop(s, "hold_frames")
+        g = L.grid_flow(columns=3, align=True)
+        for a, t, ic in (("pick", "Pick up", "TRIA_UP"), ("hold", "Hold", "HAND"), ("drop", "Drop", "TRIA_DOWN"),
+                         ("put", "Put at cursor", "PIVOT_CURSOR"), ("throw", "Throw at cursor", "FORCE_FORCE"), ("clear", "Clear", "X")):
+            g.operator(TOONER_OT_hold.bl_idname, text=t, icon=ic).action = a
+        box = L.box(); box.label(text="With another character", icon="COMMUNITY")
+        box.prop(s, "hold_other")
+        r = box.row(align=True); r.prop(s, "hold_other_side", text=""); r.prop(s, "hold_flight"); r.prop(s, "hold_spin")
+        r = box.row(align=True)
+        r.operator(TOONER_OT_hold.bl_idname, text="Throw (they catch)", icon="FORCE_FORCE").action = "throw_to"
+        r.operator(TOONER_OT_hold.bl_idname, text="Pass", icon="EVENT_TAB").action = "pass"
+        ob = s.hold_object
+        if ob and H.events(ob):
+            col = L.column(align=True)
+            for e in H.events(ob):
+                col.label(text="%4d  %s %s" % (e["f"], e["k"], ("· " + e["rig"] + " " + e["side"]) if e.get("rig") else ""))
+            L.operator(TOONER_OT_hold.bl_idname, text="Bake again (after changing the animation)", icon="FILE_REFRESH").action = "bake"
+
+
+class TOONER_PT_bones(_Panel, bpy.types.Panel):
+    bl_label = "Bones (any animal)"; bl_category = "Tooner Rig"; bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        L = self.layout; s = context.scene.tooner
+        rig = _active_rig(context)
+        if not rig:
+            L.label(text="Select a character", icon="INFO"); return
+        col = L.column(align=True)
+        col.label(text="Your own bones: add them in Edit bones, then")
+        col.label(text="set the part to follow them and Re-bind.")
+        L.operator(TOONER_OT_add_parts.bl_idname, icon="ADD")
+        r = L.row(align=True); r.operator(TOONER_OT_chain.bl_idname, icon="BONE_DATA")
+        r.operator(TOONER_OT_setup_finish.bl_idname, text="Re-bind", icon="FILE_REFRESH")
+        box = L.box(); box.label(text="Skeleton templates (by part names)", icon="OUTLINER_OB_ARMATURE")
+        g = box.grid_flow(columns=3, align=True)
+        for k, (_w, desc) in R.CREATURES.items():
+            g.operator(TOONER_OT_creature.bl_idname, text=k.title()).template = k
+        box = L.box(); box.label(text="Parts and the bones they follow", icon="GROUP_BONE")
+        for o in sorted([c for c in rig.children if c.type == "MESH" and c.get("tooner_part")], key=lambda c: c.name):
+            r = box.row(align=True)
+            r.label(text=str(o.get("tooner_part")).replace("_", " "))
+            r.prop(o, "tooner_bind_as", text="")
+            if o.tooner_bind_as in ("bone", "chain"):
+                r.prop_search(o, "tooner_bone", rig.data, "bones", text="")
+        box = L.box(); box.label(text="Swim / wave on chains", icon="MOD_WAVE")
+        r = box.row(align=True); r.prop(s, "wave_amp"); r.prop(s, "wave_cycle"); r.prop(s, "wave_delay")
+        box.operator(TOONER_OT_wave.bl_idname, text="Wave every chain", icon="PLAY").chain = ""
+
+
 class TOONER_PT_poses(_Panel, bpy.types.Panel):
-    bl_label = "Poses"
+    bl_label = "Poses"; bl_category = "Tooner Pose"
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner
@@ -536,13 +724,15 @@ class TOONER_PT_poses(_Panel, bpy.types.Panel):
 
 
 class TOONER_PT_inbetween(_Panel, bpy.types.Panel):
-    bl_label = "In-between"
+    bl_label = "In-between"; bl_category = "Tooner Pose"
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner
         L.prop(s, "style")
         col = L.column(align=True)
         col.prop(s, "beh_amount", slider=True); col.prop(s, "hold", slider=True); col.prop(s, "anticipate", slider=True); col.prop(s, "overlap")
+        col = L.column(align=True); col.label(text="Stretchy · wobbly")
+        col.prop(s, "stretch", slider=True); col.prop(s, "wobble", slider=True)
         box = L.box(); box.label(text="Per part")
         g = box.grid_flow(columns=2, align=True)
         for k in ("hat", "head", "arms", "hands", "legs", "body"):
@@ -550,7 +740,7 @@ class TOONER_PT_inbetween(_Panel, bpy.types.Panel):
 
 
 class TOONER_PT_anims(_Panel, bpy.types.Panel):
-    bl_label = "Animations"
+    bl_label = "Animations"; bl_category = "Tooner Anim"
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner
@@ -575,8 +765,8 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
         L.operator(TOONER_OT_open_library.bl_idname, icon="FILE_FOLDER")
 
 
-CLASSES = (ToonerSettings, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
-           TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims)
+CLASSES = (ToonerSettings, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
+           TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold)
 
 
 def menu_import(self, context):
@@ -596,6 +786,7 @@ def register():
     bpy.types.Scene.tooner = PointerProperty(type=ToonerSettings)
     bpy.types.Object.tooner_bind_as = EnumProperty(name="Follows", items=R.ASSIGN, default="auto",
                                                     description="Which body part this drawing part moves with (Finish / Re-bind to apply)")
+    bpy.types.Object.tooner_bone = StringProperty(name="Bone", default="", description="The bone (or the chain's name) this part follows (Re-bind to apply)")
     bpy.types.TOPBAR_MT_file_import.append(menu_import)
 
 
@@ -604,5 +795,6 @@ def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(menu_import)
     del bpy.types.Scene.tooner
     del bpy.types.Object.tooner_bind_as
+    del bpy.types.Object.tooner_bone
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

@@ -41,6 +41,11 @@ PROPS = {   # name: (default, min, max, description)
     "p_speed": (0.35, -3.0, 3.0, "Particle rise / spread speed"),
     "p_spin": (0.5, -6.0, 6.0, "Particle spin"),
     "p_sway": (0.06, 0.0, 0.5, "Side to side drift"),
+    "p_shine": (1.0, 0.0, 1.0, "Shine dot on bubbles, drops, hearts"),
+    "grad_depth": (0.35, 0.0, 3.0, "How deep the colour bands go (the gradient), in head sizes"),
+    "edge_noise": (0.0, 0.0, 0.5, "Rough / bumpy liquid edge"),
+    "edge_noise_size": (0.3, 0.01, 5.0, "Size of the bumps"),
+    "edge_smooth": (0.0, 0.0, 1.0, "Soften the liquid edge"),
 }
 COLORS = {"liquid": (0.55, 0.25, 0.85, 1.0), "liquid2": (0.25, 0.08, 0.45, 1.0), "surface": (0.85, 0.7, 1.0, 1.0), "particle": (0.95, 0.9, 1.0, 1.0)}
 
@@ -157,23 +162,106 @@ def head_outline(face):
 
 
 # ---------------------------------------------------------------- build
-def add_fill(face, name="Mood", particles=("bubble",), count=24, colors=None, seed=1):
+NB = 7          # colour bands (the gradient): band 0 the surface colour, deeper bands toward the second colour
+
+
+def shape_from_image(path, n=40):
+    """a particle shape traced from a picture (SVG / PNG / JPG ...): its biggest outline, centred, size 1"""
+    from . import packs as K
+    import numpy as np
+    rgb = K.load_image(path, 600)
+    lum = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sol = np.clip((0.92 - lum) / 0.2, 0, 1)
+    sol = np.maximum(sol, np.clip(((mx - mn) / (mx + 1e-6) - 0.1) / 0.2, 0, 1))
+    cs = K.contours(sol)
+    if not cs:
+        raise ValueError("no shape found in " + path)
+    P = max(cs, key=lambda c: abs(K._area(c)))
+    P = K.resample(K._smooth(P), n)
+    c = P.mean(0)
+    r = np.abs(P - c).max()
+    inside = rgb[sol > 0.5]
+    col = tuple(float(x) for x in inside.mean(0)) if len(inside) else (1, 1, 1)
+    return [((x - c[0]) / r, -(y - c[1]) / r) for x, y in P], col
+
+
+def add_fill(face, name="Mood", particles=("bubble",), count=24, colors=None, seed=1, custom=()):
     """a liquid / mood fill on a face (or any Grease Pencil face object) -> the fill object"""
-    C = dict(COLORS); C.update(colors or {})
-    outline, (cx, cz), R = head_outline(face)
     gp = bpy.data.grease_pencils.new(face.name + "_" + name)
-    gp.stroke_depth_order = "3D"              # sorted with the meshes: a hair fringe in front stays in front
     ob = bpy.data.objects.new(face.name + "_" + name, gp)
     (face.users_collection[0] if face.users_collection else bpy.context.scene.collection).objects.link(ob)
     ob.parent = face
     ob.location = (0, 0.0015, 0)            # just behind the face's features, in front of the head
     ob.use_grease_pencil_lights = False
     ob["tooner_mood"] = 1
+    for k, (dv, lo, hi, desc) in PROPS.items():
+        ob[k] = dv
+        ob.id_properties_ui(k).update(min=lo, max=hi, soft_min=lo, soft_max=hi, description=desc)
+    ob["gradient"] = 1
+    _build(ob, face, particles, count, colors, seed, custom)
+    return ob
+
+
+def current_colors(ob):
+    out = {}
+    for m in ob.data.materials:
+        g = m.grease_pencil
+        role = m.get("role", "")
+        if role in ("liquid", "particle", "shine"):
+            out[role] = tuple(_srgb1(g.fill_color[:3])) + (g.fill_color[3],)
+        elif role == "surface":
+            out[role] = tuple(_srgb1(g.color[:3])) + (g.color[3],)
+    if "c_liquid2" in ob:
+        out["liquid2"] = tuple(ob["c_liquid2"])
+    return out
+
+
+def _srgb1(c):
+    return [12.92 * x if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055 for x in c]
+
+
+def rebuild(ob, particles=None, count=None, custom=None, seed=None):
+    """make the fill again (other particles / count / your own shapes), keeping every setting, colour and key"""
+    face = ob.parent
+    cols = current_colors(ob)
+    particles = particles or tuple(p for p in ob.get("particles", "bubble").split(",") if p)
+    custom = list(custom if custom is not None else ob.get("custom", []))
+    _build(ob, face, particles, count or ob.get("count", 24), cols, seed or ob.get("seed", 1), custom)
+
+
+def _build(ob, face, particles, count, colors, seed, custom):
+    C = dict(COLORS); C.update(colors or {})
+    outline, (cx, cz), R = head_outline(face)
+    gp = ob.data
+    for L in list(gp.layers):
+        gp.layers.remove(L)
+    gp.materials.clear()
+    for m_ in list(ob.modifiers):
+        ng = getattr(m_, "node_group", None)
+        ob.modifiers.remove(m_)
+        if ng and ng.users == 0:
+            bpy.data.node_groups.remove(ng)
+    if ob.animation_data:
+        for fc in list(ob.animation_data.drivers):
+            ob.animation_data.drivers.remove(fc)
+    # drawn as one flat sheet (no depth fighting with the head behind it)
+    gp.stroke_depth_order = "2D"
     ob["head_center"] = (cx, cz); ob["head_radius"] = R
-    m_mask = _material(gp, ob.name + "_mask", "mask", (1, 1, 1, 1))
-    m_liq = _material(gp, ob.name + "_liquid", "fill", C["liquid"], C["liquid2"])
-    m_surf = _material(gp, ob.name + "_surface", "line", C["surface"])
-    m_par = _material(gp, ob.name + "_particle", "fill", C["particle"])
+    ob["particles"] = ",".join(particles); ob["count"] = int(count); ob["seed"] = int(seed); ob["custom"] = list(custom)
+
+    def mat(role, kind, rgba):
+        mi = _material(gp, "%s_%s" % (ob.name, role), kind, rgba)
+        gp.materials[mi]["role"] = role
+        return mi
+    m_mask = mat("mask", "mask", (1, 1, 1, 1))
+    bands = [mat("band%d" % k, "fill", C["liquid"]) for k in range(NB)]
+    for k, mi in enumerate(bands):
+        gp.materials[mi]["band"] = k
+    m_surf = mat("surface", "line", C["surface"])
+    m_par = mat("particle", "fill", C["particle"])
+    m_shine = mat("shine", "fill", C.get("shine", (1, 1, 1, 0.85)))
+    gp.materials[bands[0]]["role"] = "liquid"
     # mask: the head
     Lm = gp.layers.new("mask")
     dm = Lm.frames.new(1).drawing
@@ -181,56 +269,90 @@ def add_fill(face, name="Mood", particles=("bubble",), count=24, colors=None, se
     st = dm.strokes[0]; st.cyclic = True; st.material_index = m_mask; st.fill_id = 1
     for p, (x, z) in zip(st.points, outline):
         p.position = (x, 0.0, z); p.radius = 0.0001
-    Lm.hide = False
     Lm.opacity = 0.0                         # a mask only: not drawn itself
-    # liquid strokes: 0 linear square, 1 radial circle, 2 ring outer square, 3 ring hole, 4 surface line
+    # liquid: per colour band — 0 linear, 1 radial, 2 ring outer square, 3 ring hole; 4 the surface line (band 0)
     NF = 64
-    lin_base = [((2 * i / (NF - 1) - 1) * 1.8, 0.0) for i in range(NF)] + [(1.8, -2.2), (-1.8, -2.2)]
-    strokes = [
-        (0, [(b, (i / (NF - 1) if i < NF else 0.0), 1.0 if i < NF else 0.0) for i, b in enumerate(lin_base)], True, m_liq, 1),
-        (1, [((0, 0), i / NF, 1.0) for i in range(NF)], True, m_liq, 2),
-        (2, [((-2.6, -2.6), 0, 0), ((2.6, -2.6), 0, 0), ((2.6, 2.6), 0, 0), ((-2.6, 2.6), 0, 0)], True, m_liq, 3),
-        (3, [((0, 0), i / NF, 1.0) for i in range(NF)], True, m_liq, 3),
-        (4, [((2 * i / (NF - 1) - 1) * 1.8, 0.0) and (((2 * i / (NF - 1) - 1) * 1.8, 0.0), i / (NF - 1), 1.0) for i in range(NF)], False, m_surf, 0),
-    ]
+    lin_base = [((2 * i / (NF - 1) - 1) * 1.8, 0.0) for i in range(NF)] + [(1.8, -2.4), (-1.8, -2.4)]
+    strokes = []
+    for k in range(NB):
+        bd = k / (NB - 1)
+        strokes += [
+            (0, bd, [(b, (i / (NF - 1) if i < NF else 0.0), 1.0 if i < NF else 0.0) for i, b in enumerate(lin_base)], True, bands[k], 1 + 10 * k),
+            (1, bd, [((0, 0), i / NF, 1.0) for i in range(NF)], True, bands[k], 2 + 10 * k),
+            (2, bd, [((-2.6, -2.6), 0, 0), ((2.6, -2.6), 0, 0), ((2.6, 2.6), 0, 0), ((-2.6, 2.6), 0, 0)], True, bands[k], 3 + 10 * k),
+            (3, bd, [((0, 0), i / NF, 1.0) for i in range(NF)], True, bands[k], 3 + 10 * k),
+        ]
+    strokes.append((4, 0.0, [(((2 * i / (NF - 1) - 1) * 1.8, 0.0), i / (NF - 1), 1.0) for i in range(NF)], False, m_surf, 0))
     Ll = gp.layers.new("liquid")
     dl = Ll.frames.new(1).drawing
-    dl.add_strokes([len(s[1]) for s in strokes])
-    attrs = {"lk": [], "u": [], "fr": [], "b": []}
-    for (lk, pts, closed, mi, fid), stk in zip(strokes, dl.strokes):
+    dl.add_strokes([len(s_[2]) for s_ in strokes])
+    attrs = {"lk": [], "u": [], "fr": [], "b": [], "bd": []}
+    for (lk, bd, pts, closed, mi, fid), stk in zip(strokes, dl.strokes):
         stk.cyclic = closed; stk.material_index = mi; stk.fill_id = fid
         for p, (b, u, fr) in zip(stk.points, pts):
             p.position = (b[0] * R + cx, 0, b[1] * R + cz)
             p.radius = 0.004 * R if lk == 4 else 0.0002
-            attrs["lk"].append(float(lk)); attrs["u"].append(u); attrs["fr"].append(fr); attrs["b"].append((b[0], 0.0, b[1]))
+            attrs["lk"].append(float(lk)); attrs["u"].append(u); attrs["fr"].append(fr); attrs["b"].append((b[0], 0.0, b[1])); attrs["bd"].append(bd)
     _set_attrs(dl, attrs)
-    # particles
+    # particles (+ a shine dot on each)
     rnd = random.Random(seed)
     Lp = gp.layers.new("particles")
     dp = Lp.frames.new(1).drawing
-    shapes = [_shape(k) for k in (particles or ("bubble",))]
-    kinds = [rnd.randrange(len(shapes)) for _ in range(count)]
-    dp.add_strokes([len(shapes[k]) for k in kinds])
-    pa = {"s1": [], "s2": [], "s3": [], "s4": [], "o": [], "pp": []}
-    for j, (k, stk) in enumerate(zip(kinds, dp.strokes)):
-        s1, s2, s3, s4 = rnd.random(), rnd.random(), rnd.random(), rnd.random()
-        stk.cyclic = True; stk.material_index = m_par; stk.fill_id = 10 + j      # each particle its own fill
-        ring = (particles or ("bubble",))[k] == "ring"
+    kinds = [(p_, _shape(p_), m_par) for p_ in particles]
+    for path in custom:
+        try:
+            shp, col = shape_from_image(path)
+        except Exception as e:                  # a missing file never breaks the fill
+            print("Tooner: particle picture", path, e)
+            continue
+        mi = mat("custom_%d" % len(kinds), "fill", tuple(col) + (1.0,))
+        kinds.append(("custom", shp, mi))
+    if not kinds:
+        kinds = [("bubble", _shape("bubble"), m_par)]
+    picks = [rnd.randrange(len(kinds)) for _ in range(count)]
+    shine = [(0.28 * math.cos(2 * math.pi * i / 10) - 0.35, 0.22 * math.sin(2 * math.pi * i / 10) + 0.35) for i in range(10)]
+    plist = []
+    for j, kk in enumerate(picks):
+        plist.append((kk, kinds[kk][1], False, j))
+        if kinds[kk][0] in ("bubble", "drop", "heart", "dot", "custom"):
+            plist.append((kk, shine, True, j))
+    dp.add_strokes([len(sh) for _, sh, _, _ in plist])
+    pa = {"s1": [], "s2": [], "s3": [], "s4": [], "o": [], "pp": [], "sh": []}
+    seeds = [(rnd.random(), rnd.random(), rnd.random(), rnd.random()) for _ in range(count)]
+    for (kk, shp, is_shine, j), stk in zip(plist, dp.strokes):
+        s1, s2, s3, s4 = seeds[j]
+        name_ = kinds[kk][0]
+        stk.cyclic = True; stk.fill_id = 100 + 2 * j + (1 if is_shine else 0)
+        stk.material_index = m_shine if is_shine else kinds[kk][2]
+        ring = name_ == "ring" and not is_shine
         if ring:
             stk.material_index = m_surf; stk.fill_id = 0
-        for p, (x, y) in zip(stk.points, shapes[k]):
+        for p, (x, y) in zip(stk.points, shp):
             p.position = (cx, 0, cz); p.radius = 0.004 * R if ring else 0.0002
-            pa["s1"].append(s1); pa["s2"].append(s2); pa["s3"].append(s3); pa["s4"].append(s4); pa["o"].append((x, 0.0, y)); pa["pp"].append(1.0)
+            pa["s1"].append(s1); pa["s2"].append(s2); pa["s3"].append(s3); pa["s4"].append(s4)
+            pa["o"].append((x, 0.0, y)); pa["pp"].append(1.0); pa["sh"].append(1.0 if is_shine else 0.0)
     _set_attrs(dp, pa)
     for L in (Ll, Lp):
         L.use_masks = True
         L.mask_layers.add(Lm)
-    ob["particles"] = ",".join(particles or ("bubble",))
-    for k, (dv, lo, hi, desc) in PROPS.items():
-        ob[k] = dv
-        ob.id_properties_ui(k).update(min=lo, max=hi, soft_min=lo, soft_max=hi, description=desc)
     _modifier(ob, (cx, cz), R)
-    return ob
+    _edge_modifiers(ob, R)
+    set_colors(ob, C)
+
+
+def _edge_modifiers(ob, R):
+    """Grease Pencil modifiers on the liquid's outline: rough / bumpy edge (noise) and soft edge (smooth)"""
+    nz = ob.modifiers.new("Liquid edge noise", "GREASE_PENCIL_NOISE")
+    ob.data.layers["liquid"].pass_index = 3
+    nz.layer_pass_filter = 3; nz.use_layer_pass_filter = True
+    nz.factor = 0.0; nz.factor_strength = 0.0; nz.factor_thickness = 0.0
+    nz.noise_scale = 0.3
+    sm = ob.modifiers.new("Liquid edge smooth", "GREASE_PENCIL_SMOOTH")
+    sm.layer_pass_filter = 3; sm.use_layer_pass_filter = True; sm.factor = 0.0; sm.step = 2
+    for prop, (mod, attr, mul) in {"edge_noise": (nz, "factor", R), "edge_noise_size": (nz, "noise_scale", 1.0), "edge_smooth": (sm, "factor", 1.0)}.items():
+        fc = mod.driver_add(attr)
+        d = fc.driver; d.type = "SCRIPTED"; d.expression = "v * %r" % mul
+        v = d.variables.new(); v.name = "v"; v.type = "SINGLE_PROP"; v.targets[0].id = ob; v.targets[0].data_path = '["%s"]' % prop
 
 
 def _set_attrs(dr, attrs):
@@ -310,19 +432,24 @@ def _modifier(ob, centre, R):
     u = attr("u"); lk = attr("lk"); fr = attr("fr"); bx, by = sep(attr("b", True))
     prof = M("MULTIPLY", mix(S["morph"], profile(u, S["shape_a"]), profile(u, S["shape_b"])), S["amplitude"])
     mode = S["mode"]; w_lin, w_rad, w_ring = eq(mode, 0), eq(mode, 1), eq(mode, 2)
+    # colour bands (the gradient): band k sits grad_depth * k / (NB-1) behind the front, following its shape
+    dep = M("MULTIPLY", attr("bd"), S["grad_depth"])
     # linear front height (in flow space, before rotation)
     y_front = M("ADD", M("ADD", -1.25, M("MULTIPLY", S["level"], 2.5)), prof)
     # radial radius / ring radius
     r_rad = M("MAXIMUM", M("ADD", M("MULTIPLY", S["level"], 2.0), M("MULTIPLY", prof, M("MINIMUM", M("MULTIPLY", S["level"], 4.0), 1.0))), 0.0)
     r_ring = M("MAXIMUM", M("ADD", M("MULTIPLY", M("SUBTRACT", 1.0, S["level"]), 1.6), prof), 0.0)
+    y_band = M("SUBTRACT", y_front, dep)
+    r_rad_b = M("MAXIMUM", M("SUBTRACT", r_rad, dep), 0.0)
+    r_ring_b = M("ADD", r_ring, dep)
     ang = M("MULTIPLY", u, TAU)
     cx_ = M("COSINE", ang); sy_ = M("SINE", ang)
     ox, oy = S["origin_x"], S["origin_y"]
     # per stroke kind: x, y in flow space and whether it is on
     lin_x = bx
-    lin_y = M("ADD", M("MULTIPLY", fr, y_front), M("MULTIPLY", M("SUBTRACT", 1.0, fr), by))
-    rad_x, rad_y = M("ADD", ox, M("MULTIPLY", cx_, r_rad)), M("ADD", oy, M("MULTIPLY", sy_, r_rad))
-    ring_x, ring_y = M("ADD", ox, M("MULTIPLY", cx_, r_ring)), M("ADD", oy, M("MULTIPLY", sy_, r_ring))
+    lin_y = M("ADD", M("MULTIPLY", fr, y_band), M("MULTIPLY", M("SUBTRACT", 1.0, fr), by))
+    rad_x, rad_y = M("ADD", ox, M("MULTIPLY", cx_, r_rad_b)), M("ADD", oy, M("MULTIPLY", sy_, r_rad_b))
+    ring_x, ring_y = M("ADD", ox, M("MULTIPLY", cx_, r_ring_b)), M("ADD", oy, M("MULTIPLY", sy_, r_ring_b))
     k0, k1, k2, k3, k4 = (eq(lk, i) for i in range(5))
     on = M("ADD", M("ADD", M("MULTIPLY", M("ADD", k0, k4), w_lin), M("MULTIPLY", k1, w_rad)), M("MULTIPLY", M("ADD", k2, k3), w_ring))
     on = M("MULTIPLY", on, M("GREATER_THAN", S["level"], 0.001))
@@ -346,7 +473,9 @@ def _modifier(ob, centre, R):
     PY = M("ADD", M("ADD", M("MULTIPLY", w_lin, ply), M("MULTIPLY", w_rad, pry)), M("MULTIPLY", w_ring, pgy))
     shown = M("MULTIPLY", M("LESS_THAN", s4, S["p_amount"]), M("GREATER_THAN", S["level"], 0.02))
     psz = M("MULTIPLY", M("MULTIPLY", S["p_size"], M("ADD", 0.6, M("MULTIPLY", s2, 0.8))), M("MULTIPLY", shown, M("SINE", M("MULTIPLY", life, math.pi))))
-    rot = M("MULTIPLY", M("MULTIPLY", t, S["p_spin"]), M("SUBTRACT", s1, 0.5))
+    sh = attr("sh")             # the shine dot: sized by p_shine, does not spin (the light stays top-left)
+    psz = M("MULTIPLY", psz, mix(sh, 1.0, S["p_shine"]))
+    rot = M("MULTIPLY", M("MULTIPLY", M("MULTIPLY", t, S["p_spin"]), M("SUBTRACT", s1, 0.5)), M("SUBTRACT", 1.0, sh))
     cr, sr = M("COSINE", rot), M("SINE", rot)
     rox = M("SUBTRACT", M("MULTIPLY", ox_, cr), M("MULTIPLY", oz_, sr))
     roy = M("ADD", M("MULTIPLY", ox_, sr), M("MULTIPLY", oz_, cr))
@@ -399,16 +528,42 @@ PRESETS = {   # mood fills: properties + colours + particles
 
 
 def set_colors(ob, colors):
+    """colours: liquid (the surface colour), liquid2 (deep colour of the gradient), surface (line), particle, shine"""
+    have = current_colors(ob) if ob.data.materials else {}
+    C = dict(COLORS); C.update(have); C.update(colors)
+    grad = ob.get("gradient", 1)
     for m in ob.data.materials:
         g = m.grease_pencil
-        for key, which in (("liquid", "_liquid"), ("surface", "_surface"), ("particle", "_particle")):
-            if m.name.endswith(which) and key in colors:
-                if key == "surface":
-                    g.color = _lc(colors[key])
-                else:
-                    g.fill_color = _lc(colors[key])
-        if m.name.endswith("_liquid") and "liquid2" in colors:
-            g.mix_color = _lc(colors["liquid2"])
+        role = m.get("role", "")
+        if "band" in m:
+            k = int(m["band"])
+            t = k / (NB - 1) if grad else 0.0
+            a, b = C["liquid"], C["liquid2"]
+            g.fill_color = _lc(tuple(a[i] + (b[i] - a[i]) * t for i in range(4)))
+        elif role == "surface":
+            g.color = _lc(C["surface"])
+        elif role == "particle":
+            g.fill_color = _lc(C["particle"])
+        elif role == "shine":
+            g.fill_color = _lc(C.get("shine", (1, 1, 1, 0.85)))
+    ob["c_liquid2"] = list(C["liquid2"])
+
+
+def set_gradient(ob, on):
+    ob["gradient"] = 1 if on else 0
+    set_colors(ob, {})
+
+
+def set_lit(ob, on):
+    """the fill (liquid and particles) takes the scene's lights"""
+    ob.use_grease_pencil_lights = bool(on)
+
+
+def set_clip(ob, on):
+    """clip to the head (on) or spill out over the whole face area (off)"""
+    for L in ob.data.layers:
+        if L.name != "mask":
+            L.use_masks = bool(on)
 
 
 def apply_preset(ob, name):

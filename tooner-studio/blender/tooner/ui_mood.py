@@ -1,7 +1,8 @@
 # Tooner for Blender — sidebar (N) > Tooner > Mood: one-click moods, liquid / mood fills (any direction, shapes,
 # morph, particles, colours, keyed with in-betweens) and animated emotion symbols (single and multipart).
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, StringProperty
+from bpy_extras.io_utils import ImportHelper
 
 from . import moodfill as MF, moods as MO, symbols as SY
 from .ui_face import active_face
@@ -51,6 +52,10 @@ class ToonerMoodSettings(bpy.types.PropertyGroup):
     stagger: IntProperty(name="Delay", default=4, min=0, max=60, description="Frames between parts")
     strength: FloatProperty(name="Strength", default=1.0, min=0.1, max=3.0)
     sym_length: IntProperty(name="Frames", default=36, min=6, max=2000)
+    liquid_col: FloatVectorProperty(name="Liquid", subtype="COLOR", size=4, min=0, max=1, default=(0.55, 0.25, 0.85, 1))
+    liquid2_col: FloatVectorProperty(name="Deep", subtype="COLOR", size=4, min=0, max=1, default=(0.25, 0.08, 0.45, 1))
+    surface_col: FloatVectorProperty(name="Line", subtype="COLOR", size=4, min=0, max=1, default=(0.85, 0.7, 1, 1))
+    particle_col: FloatVectorProperty(name="Particles", subtype="COLOR", size=4, min=0, max=1, default=(0.95, 0.9, 1, 1))
 
 
 class TOONER_OT_mood(bpy.types.Operator):
@@ -132,6 +137,66 @@ class TOONER_OT_fill_preset(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class TOONER_OT_fill_toggle(bpy.types.Operator):
+    bl_idname = "tooner.fill_toggle"; bl_label = "Fill option"; bl_options = {"REGISTER", "UNDO"}
+    what: StringProperty()
+
+    def execute(self, context):
+        ob = _active_fill(context)
+        if not ob:
+            return {"CANCELLED"}
+        if self.what == "gradient":
+            MF.set_gradient(ob, not ob.get("gradient", 1))
+        elif self.what == "lit":
+            MF.set_lit(ob, not ob.use_grease_pencil_lights)
+        elif self.what == "clip":
+            MF.set_clip(ob, not all(L.use_masks for L in ob.data.layers if L.name != "mask"))
+        elif self.what == "nocustom":
+            MF.rebuild(ob, custom=[])
+        return {"FINISHED"}
+
+
+class TOONER_OT_fill_particles(bpy.types.Operator):
+    bl_idname = "tooner.fill_particles"; bl_label = "Use these particles"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Make the fill's particles again from the Particles list and Count (keeps every setting and key)"
+
+    def execute(self, context):
+        ob = _active_fill(context); s = context.scene.tooner_mood
+        if not ob:
+            return {"CANCELLED"}
+        parts = tuple(p.strip() for p in s.particles.split(",") if p.strip() in MF.PARTICLES)
+        MF.rebuild(ob, particles=parts or None, count=s.count)
+        return {"FINISHED"}
+
+
+class TOONER_OT_fill_particle_image(bpy.types.Operator, ImportHelper):
+    bl_idname = "tooner.fill_particle_image"; bl_label = "Particle from picture"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Trace a picture (PNG, JPG, SVG...) into a particle shape and add it to the fill's particles"
+    filter_glob: StringProperty(default="*.png;*.jpg;*.jpeg;*.svg;*.webp;*.bmp;*.tga", options={"HIDDEN"})
+
+    def execute(self, context):
+        ob = _active_fill(context)
+        if not ob:
+            return {"CANCELLED"}
+        try:
+            MF.shape_from_image(self.filepath)
+        except Exception as e:
+            self.report({"ERROR"}, str(e)); return {"CANCELLED"}
+        MF.rebuild(ob, custom=list(ob.get("custom", [])) + [self.filepath])
+        return {"FINISHED"}
+
+
+class TOONER_OT_fill_colors(bpy.types.Operator):
+    bl_idname = "tooner.fill_colors"; bl_label = "Use these colours"; bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        ob = _active_fill(context); s = context.scene.tooner_mood
+        if not ob:
+            return {"CANCELLED"}
+        MF.set_colors(ob, {"liquid": tuple(s.liquid_col), "liquid2": tuple(s.liquid2_col), "surface": tuple(s.surface_col), "particle": tuple(s.particle_col)})
+        return {"FINISHED"}
+
+
 class TOONER_OT_symbol_add(bpy.types.Operator):
     bl_idname = "tooner.symbol_add"; bl_label = "Add symbol"; bl_options = {"REGISTER", "UNDO"}
     bl_description = "Put the symbol on the face, animated from the current frame"
@@ -181,7 +246,7 @@ class TOONER_OT_symbol_folder(bpy.types.Operator):
 
 
 class TOONER_PT_mood(bpy.types.Panel):
-    bl_label = "Mood"; bl_space_type = "VIEW_3D"; bl_region_type = "UI"; bl_category = "Tooner"
+    bl_label = "Mood"; bl_space_type = "VIEW_3D"; bl_region_type = "UI"; bl_category = "Tooner Mood"
 
     def draw(self, context):
         L = self.layout; s = context.scene.tooner_mood; f = active_face(context)
@@ -215,21 +280,32 @@ class TOONER_PT_mood(bpy.types.Panel):
             col.prop(ob, '["morph"]', text="Morph A → B", slider=True)
             for k in ("amplitude", "frequency", "wobble"):
                 col.prop(ob, '["%s"]' % k, text=k.title())
-            col = box.column(align=True); col.label(text="Particles")
-            for k, t in (("p_amount", "Amount"), ("p_size", "Size"), ("p_speed", "Speed"), ("p_spin", "Spin"), ("p_sway", "Sway")):
+            col = box.column(align=True); col.label(text="Outside shape (edge)")
+            for k, t in (("edge_noise", "Rough edge"), ("edge_noise_size", "Bump size"), ("edge_smooth", "Soft edge")):
                 col.prop(ob, '["%s"]' % k, text=t)
-            col = box.column(align=True); col.label(text="Colours")
-            for m in ob.data.materials:
-                g_ = m.grease_pencil
-                nm = m.name.rsplit("_", 1)[-1]
-                if nm == "mask":
-                    continue
-                r = col.row(align=True); r.label(text=nm.title())
-                r.prop(g_, "color" if nm == "surface" else "fill_color", text="")
-                if nm == "liquid":
-                    r.prop(g_, "fill_style", text="")
-                    if g_.fill_style == "GRADIENT":
-                        r = col.row(align=True); r.prop(g_, "mix_color", text=""); r.prop(g_, "gradient_type", text="")
+            r = col.row(align=True)
+            clip = all(L.use_masks for L in ob.data.layers if L.name != "mask")
+            r.operator(TOONER_OT_fill_toggle.bl_idname, text="Clip to head", icon="CHECKBOX_HLT" if clip else "CHECKBOX_DEHLT", depress=clip).what = "clip"
+            col = box.column(align=True); col.label(text="Particles")
+            for k, t in (("p_amount", "Amount"), ("p_size", "Size"), ("p_speed", "Speed"), ("p_spin", "Spin"), ("p_sway", "Sway"), ("p_shine", "Shine")):
+                col.prop(ob, '["%s"]' % k, text=t)
+            r = col.row(align=True)
+            r.operator(TOONER_OT_fill_particles.bl_idname, text="Use these particles", icon="FILE_REFRESH")
+            r.operator(TOONER_OT_fill_particle_image.bl_idname, text="Particle from picture", icon="IMAGE_DATA")
+            if ob.get("custom"):
+                r = col.row(align=True); r.label(text="%d picture particle(s)" % len(ob["custom"]))
+                r.operator(TOONER_OT_fill_toggle.bl_idname, text="", icon="X").what = "nocustom"
+            col = box.column(align=True); col.label(text="Colours and light")
+            r = col.row(align=True)
+            grad = bool(ob.get("gradient", 1))
+            r.operator(TOONER_OT_fill_toggle.bl_idname, text="Gradient", icon="CHECKBOX_HLT" if grad else "CHECKBOX_DEHLT", depress=grad).what = "gradient"
+            r.operator(TOONER_OT_fill_toggle.bl_idname, text="Scene lights", icon="LIGHT_SUN" if ob.use_grease_pencil_lights else "LIGHT",
+                       depress=ob.use_grease_pencil_lights).what = "lit"
+            if grad:
+                col.prop(ob, '["grad_depth"]', text="Gradient depth")
+            r = col.row(align=True); r.prop(s, "liquid_col", text="Liquid"); r.prop(s, "liquid2_col", text="Deep")
+            r = col.row(align=True); r.prop(s, "surface_col", text="Line"); r.prop(s, "particle_col", text="Particles")
+            col.operator(TOONER_OT_fill_colors.bl_idname, text="Use these colours", icon="COLOR")
             box.operator(TOONER_OT_fill_keyall.bl_idname, icon="KEY_HLT")
         # symbols
         box = L.box(); box.label(text="Emotion symbols", icon="OUTLINER_OB_FONT")
@@ -242,7 +318,8 @@ class TOONER_PT_mood(bpy.types.Panel):
 
 
 CLASSES = (ToonerMoodSettings, TOONER_OT_mood, TOONER_OT_mood_clear, TOONER_OT_fill_add, TOONER_OT_fill_key, TOONER_OT_fill_keyall,
-           TOONER_OT_fill_preset, TOONER_OT_symbol_add, TOONER_OT_symbol_reanimate, TOONER_OT_symbol_folder, TOONER_PT_mood)
+           TOONER_OT_fill_preset, TOONER_OT_fill_toggle, TOONER_OT_fill_particles, TOONER_OT_fill_particle_image, TOONER_OT_fill_colors,
+           TOONER_OT_symbol_add, TOONER_OT_symbol_reanimate, TOONER_OT_symbol_folder, TOONER_PT_mood)
 
 
 def register():

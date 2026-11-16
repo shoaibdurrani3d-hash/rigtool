@@ -1,4 +1,6 @@
 # Tooner for Blender: 2D cut-out characters in 3D, the Tooner way.
+# Stage 17B / 14C: objects in hand (pick, hold, throw + catch, pass, drop, put), your own bones (any animal: chains,
+# templates, swim / wave), liquid fill 2.0 (gradient bands, edge shape, shine, lights, picture particles).
 # Stage 14B: a Grease Pencil face kit (every face part, 35 expressions + yours with real morphing, lip sync,
 # on-screen joysticks / sliders, crisp / soft / rough lines). Stage 14A: characters from SVG with an auto rig and the limb style system (normal / soft / rubber hose / elastic),
 # a pose library and animation presets that work on any character, saved as plain JSON you can edit and share, and
@@ -6,7 +8,7 @@
 bl_info = {
     "name": "Tooner",
     "author": "Tooner Studio",
-    "version": (0, 17, 0),
+    "version": (0, 18, 0),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar (N) > Tooner; File > Import > Tooner character (.svg)",
     "description": "Drawn characters with rubber-hose-to-elastic limbs, pose and animation libraries, in-between behaviours",
@@ -15,12 +17,12 @@ bl_info = {
 
 if "bpy" in locals():
     import importlib
-    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood
-    for m in (compat, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui, ui_face, ui_mood):
+    from . import svgimport, rig, poses, inbetween, ui, compat, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold
+    for m in (compat, svgimport, rig, poses, inbetween, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, hold, ui, ui_face, ui_mood):
         importlib.reload(m)
 else:
     import bpy
-    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood
+    from . import compat, svgimport, rig, poses, inbetween, ui, facekit, gpwave, packs, thumbs, life, gpchar, moodfill, symbols, moods, ui_face, ui_mood, hold
 
 
 def register():

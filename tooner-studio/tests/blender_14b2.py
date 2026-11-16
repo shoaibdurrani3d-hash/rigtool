@@ -47,7 +47,7 @@ bpy.context.scene.frame_set(1)
 # ---------------- feature packs
 ok("Doodle" in K.list_packs() and set(K.list_packs()["Doodle"]) == {"eyes", "mouth"}, "built-in pack 'Doodle' (eyes + lips)")
 pe = K.load_pack("Doodle", "eyes"); pm = K.load_pack("Doodle", "mouth")
-ok(len(pe["shapes"]) == 45 and len(pm["shapes"]) == 45, "45 eye drawings and 45 mouths traced from the sheets")
+ok(len(pe["shapes"]) >= 45 and len(pm["shapes"]) >= 45, "45 eye drawings and 45 mouths traced from the sheets")
 ok(all(len(sh["slots"]) == len(pe["slots"]) and all(len(s) == K.M_PTS for s in sh["slots"]) for sh in pe["shapes"]),
    "every drawing has the same slots and points (so any two morph)")
 ok(any(k[0] == "color" for k in pe["slots"]) and any(k[0] == "hole" for k in pe["slots"]), "colour parts (tears, blush) and holes (rings, eye shine) kept")

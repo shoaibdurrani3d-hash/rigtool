@@ -47,9 +47,9 @@ h = np.ptp(pts()[:, 2])
 for n in ("blink_L", "blink_R"): F.control_ball(face, n).location.z = 0
 ok(h < np.ptp(base[:, 2]) * 0.3, "the blink lines close the pack eyes")
 bar = F.control_ball(face, "eyes_bar"); bar.location.z = lim * 0.5
-mid = pts(); bar.location.z = lim * 0.52; mid2 = pts(); bar.location.z = 0; back = pts()
-ok(np.abs(mid - base).max() > 0.005 and np.abs(mid2 - mid).max() > 1e-5 and np.abs(back - base).max() < 1e-6,
-   "the eyes bar morphs through the drawings as it moves, and its off notch gives the panel back")
+mid = pts(); bar.location.z = lim * 0.25; mid2 = pts(); bar.location.z = -lim * 0.3; neg = pts(); bar.location.z = 0; back = pts()
+ok(np.abs(mid - base).max() > 0.005 and np.abs(mid2 - mid).max() > 1e-5 and np.abs(neg - base).max() > 0.005 and np.abs(back - base).max() < 1e-6,
+   "the eyes bar morphs through the drawings both ways from the current one, and its off notch gives the panel back")
 lb = F.control_ball(face, "lips_bar"); m0 = pts("pk_mouth_ink"); lb.location.z = lim * 0.7; m1 = pts("pk_mouth_ink"); lb.location.z = 0
 ok(np.abs(m1 - m0).max() > 0.003, "the lips bar changes the mouth")
 s = bpy.context.scene.tooner

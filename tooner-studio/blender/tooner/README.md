@@ -1,4 +1,4 @@
-# Tooner for Blender: stages 14A, 14B, 14B.2 and 15A
+# Tooner for Blender: stages 14A to 17B
 
 Drawn characters in Blender with limbs that go from real joints to rubber hose to elastic, a pose and animation
 library that works on any character, and in-betweens you control.
@@ -176,3 +176,57 @@ Zip the `tooner` folder, then in Blender: Edit › Preferences › Add-ons › I
     sequence, twinkle, orbit, flicker, pulse in sequence, split.
   - Place: top right / left, above, forehead, cheeks, eyes, around (behind the head), halo. Strength and length.
   - **My symbols folder**: drop your own SVGs there; name the groups to choose the parts.
+
+## Stage 17B: your fixes + objects in hand (14C)
+The sidebar is now in separate tabs: **Tooner Rig** (character, bones), **Tooner Pose** (poses, in-between),
+**Tooner Anim** (animations, objects in hand), **Tooner Face** (expressions, lines, feature packs, library — each a
+fold-out panel) and **Tooner Mood**.
+
+**Face sliders**
+- The eye and lip bars move both ways from the drawing the panel is showing, without limits (they wrap round the
+  pack): *Bar speed* is how many drawings one full bar length goes through, *Morph zone* how much of the way between
+  two drawings is the morph (the rest holds a clean drawing, no in-between distortion). Back at 0 the panel's
+  choice comes back, so the sidebar sliders and expressions keep working after you use the bars.
+- Every on-screen control moves without a limit; **Control multiplier** (`ctl_gain`) scales them all. Feature
+  sliders take any value (soft range ±1).
+- **Blinks**: single or **double blink**, or **Auto blink** over a range (*every* N frames, a chance of doubles).
+
+**Add my drawing to a pack** (Tooner Face › Feature packs): select a Grease Pencil drawing (or pick a PNG / SVG) and
+it becomes a new eye / mouth / brow / ear / hair item of that pack: traced, matched to the pack's parts (eye white,
+iris, pupil, lids…), saved in your library with a thumbnail and selected. New eyes blink and look like the others.
+
+**Stretchy · wobbly in-betweens** (Tooner Pose › In-between): *Stretch* squashes and stretches the moving parts
+mid-move and on landing, *Wobble* adds a decaying jelly shake after each move. Used by poses and animations.
+
+**Hair** always rides on the head (no separate hat bone for hair), so it stays on the head in every pose.
+
+**Your own bones — any animal** (Tooner Rig › Bones)
+- Add bones in **Edit bones**, then **Re-bind**: a part named like a bone (or bone chain) follows it automatically.
+- Each part's **Follows** can now also be **One bone** (pick any bone), **Bone chain (smooth)** (bends along
+  `name.01, name.02…`) or **Nearest bones (smooth)** (soft bodies, blobs, jellyfish).
+- **Add selected as parts**: meshes you modelled or imported become parts of the character.
+- **Bone chain for part**: a chain of N bones along the selected part (tail, tentacle, fin, snake body, ear…),
+  from the body end to the tip, bound smoothly.
+- **Skeleton templates**: Fish, Octopus, Snake, Quadruped, Bird, Any — chains for every part named tail, fin,
+  tentacle, wing, ear, body…
+- **Swim / wave**: a wave travelling down every chain (swing, cycle, delay), endless, on top of other animation.
+- The Grease Pencil body uses the same rules.
+
+**Liquid fill 2.0** (Tooner Mood)
+- Drawn flat: no see-through lines or stripes.
+- **Gradient** that follows the liquid's shape (colour bands from the surface colour to the deep colour,
+  *Gradient depth*), on / off.
+- **Outside shape**: *Rough edge* and *Bump size* (noise), *Soft edge* (smooth), *Clip to head* on / off.
+- **Particles**: *Shine* highlight, **Scene lights** toggle (the fill and its particles take the scene's lights),
+  **Particle from picture** (a PNG / JPG / SVG traced into a particle with its colour — bubbles, coins, leaves…),
+  **Use these particles** remakes them from the list and count, keeping every setting and key.
+- Colour pickers for liquid, deep, line and particles.
+
+**Objects in hand** (Tooner Anim › Objects in hand) — pick any object, then from the current frame:
+- **Pick up**: the character crouches (feet planted, knees out) and leans if needed, the nearest hand reaches it,
+  grabs it and brings it up to the carry pose.
+- **Hold** (from now), **Drop** (falls with real gravity, bounces, rests), **Put at cursor** (places it, e.g. on a
+  table), **Throw at cursor** (wind-up, snap, follow-through; it flies an arc, spins, lands and bounces).
+- **Throw (they catch)** to another character, who reaches out and catches it; **Pass** hand to hand.
+- Arms are keyed like any pose (limb styles still work); the object is baked to keys frame by frame — after you
+  change the animation, **Bake again**. Script use: `tooner.hold.pick / hold / throw / pass_to / drop / put`.

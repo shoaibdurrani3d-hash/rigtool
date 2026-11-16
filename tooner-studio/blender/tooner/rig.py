@@ -24,6 +24,10 @@ HEAD_WORDS = ("head", "face", "eye", "glass", "ear", "nose", "mouth", "brow")
 ACC_WORDS = ("hat", "helmet", "hair", "cap", "hood", "crown", "antenna")
 
 
+def is_hair(part):
+    return "hair" in part.lower() or "fringe" in part.lower() or "bang" in part.lower()
+
+
 def classify(part):
     p = part.lower()
     side = next((s for s, ws in SIDES if any(w in p for w in ws)), None)
@@ -82,7 +86,8 @@ def find_joints(elements):
         J["headTop"] = (hx, min(p[1] for p in head_pts))
     else:
         J["head"], J["headTop"] = J["neck"], (J["neck"][0], J["neck"][1] - (ty1 - ty0) * 0.6)
-    acc_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "acc"])
+    # a hat / helmet gets its own bone; hair rides on the head bone itself (same pivot: it never leaves the head)
+    acc_pts = pts_of([e for p, es in parts.items() for e in es if classify(p)[0] == "acc" and not is_hair(p)])
     if acc_pts:
         ax = (min(p[0] for p in acc_pts) + max(p[0] for p in acc_pts)) / 2
         J["acc"] = (ax, max(p[1] for p in acc_pts)); J["accTop"] = (ax, min(p[1] for p in acc_pts))
@@ -256,9 +261,59 @@ def _seg_t(p, a, b):
     return t, (a + ab * t - p).length
 
 
-ASSIGN = [("auto", "Auto (from its name)", ""), ("torso", "Body", ""), ("head", "Head", ""), ("hat", "Hat / hair / on the head", ""),
+ASSIGN = [("auto", "Auto (from its name)", "Its name: a body part word, or the name of a bone / bone chain"),
+          ("torso", "Body", ""), ("head", "Head", ""), ("hat", "Hat / hair / on the head", ""),
           ("right_arm", "Right arm", "The character's right (picture left)"), ("left_arm", "Left arm", ""),
-          ("right_leg", "Right leg", ""), ("left_leg", "Left leg", "")]
+          ("right_leg", "Right leg", ""), ("left_leg", "Left leg", ""),
+          ("bone", "One bone", "Moves with the bone picked in 'Bone' (any bone, also ones you added)"),
+          ("chain", "Bone chain (smooth)", "Bends smoothly along every bone whose name starts with 'Bone' (tail, tentacle, fin...)"),
+          ("nearest", "Nearest bones (smooth)", "Each point follows the bones closest to it, blended (soft bodies, blobs, sea animals)")]
+STD_BONES = {b for b, *_ in BONES} | {"root"}
+
+
+def chain_bones(arm, prefix):
+    """bones of a chain: the bone named `prefix` and every `prefix.NN` / `prefix_NN`, in order"""
+    if not prefix:
+        return []
+    out = [b.name for b in arm.bones if b.use_deform and (b.name == prefix or b.name.startswith(prefix + ".") or b.name.startswith(prefix + "_"))]
+    return sorted(out, key=lambda n: (len(n), n))
+
+
+def follow_mode(ob, part, arm):
+    """-> (mode, bones): ('std', None) for the body-part rules, or ('bone' | 'chain' | 'nearest', [bone names])"""
+    a = getattr(ob, "tooner_bind_as", None) if ob is not None else None
+    bone = (getattr(ob, "tooner_bone", "") or (ob.get("tooner_bone_name", "") if ob is not None else "")) if ob is not None else ""
+    if a == "bone" and bone in arm.bones:
+        return "bone", [bone]
+    if a == "chain":
+        bs = chain_bones(arm, bone) or chain_bones(arm, part)
+        if bs:
+            return "chain", bs
+    if a == "nearest":
+        return "nearest", [b.name for b in arm.bones if b.use_deform]
+    if a in ("auto", "", None):
+        # a part named like a bone / bone chain you added (tail, fin.L, tentacle_3...) follows it
+        for key in (bone, part, part.split(".")[0]):
+            bs = chain_bones(arm, key)
+            if bs and not set(bs) <= STD_BONES:
+                return ("chain" if len(bs) > 1 else "bone"), bs
+    return "std", None
+
+
+def smooth_weights(arm, bones, p, power=4.0, keep=3):
+    """weights for a point from the bones nearest to it (inverse distance, normalised, the closest `keep`)"""
+    ds = []
+    for n in bones:
+        b = arm.bones[n]
+        _t, d = _seg_t(p, b.head_local, b.tail_local)
+        ds.append((d, n))
+    ds.sort()
+    ds = ds[:keep]
+    if ds[0][0] < 1e-6:
+        return {ds[0][1]: 1.0}
+    w = [(1.0 / (d + 1e-4) ** power, n) for d, n in ds]
+    tot = sum(x for x, _ in w)
+    return {n: x / tot for x, n in w if x / tot > 0.01}
 
 
 def bind_as(ob, part):
@@ -286,8 +341,20 @@ def bind(built, rig, hose):
             ob.modifiers.remove(m)
         ob.vertex_groups.clear()
         mod = ob.modifiers.new("Rig", "ARMATURE"); mod.object = rig; mod.use_vertex_groups = True
+        fm, fb = follow_mode(ob, part, arm)
+        if fm != "std":
+            groups = {}
+            for v in me.vertices:
+                for g, w in smooth_weights(arm, fb, v.co).items():
+                    groups.setdefault(g, ([], []))
+                    groups[g][0].append(v.index); groups[g][1].append(w)
+            for g, (ii, ww) in groups.items():
+                vg = ob.vertex_groups.new(name=g)
+                for i, w in zip(ii, ww):
+                    vg.add([i], w, "REPLACE")
+            continue
         if kind in ("torso", "head", "acc"):
-            g = ob.vertex_groups.new(name={"torso": "hips", "head": "head", "acc": "hat" if "hat" in arm.bones else "head"}[kind])
+            g = ob.vertex_groups.new(name={"torso": "hips", "head": "head", "acc": "hat" if ("hat" in arm.bones and not is_hair(bind_as(ob, part))) else "head"}[kind])
             g.add(range(len(me.vertices)), 1.0, "REPLACE")
             continue
         limb = ("arm." if kind == "arm" else "leg.") + s
@@ -426,3 +493,127 @@ def make_character(svg_path, name="Character", height=1.3, rig_type="biped"):
     """one click: setup_start + setup_finish with the bones as found from the drawing"""
     rig = setup_start(svg_path, name, height, rig_type)
     return setup_finish(rig)
+
+
+# ---------------------------------------------------------------- your own bones: chains for any part, any animal
+def _part_points(ob):
+    mw = ob.matrix_world
+    return [mw @ v.co for v in ob.data.vertices] if ob.type == "MESH" else []
+
+
+def chain_for_part(rig, ob, count=4, name=None, root_bone=None):
+    """a chain of `count` bones along a part's long side (tail, tentacle, fin, snake body, ear...), from the end
+    nearest the body to its tip; the part is set to bend along it. -> the bone names"""
+    import numpy as np
+    from mathutils import Vector as V
+    part = str(ob.get("tooner_part", ob.name))
+    name = name or part.replace(" ", "_")
+    if rig.mode != "OBJECT":
+        bpy.context.view_layer.objects.active = rig
+        bpy.ops.object.mode_set(mode="OBJECT")
+    pose = rig.data.pose_position
+    rig.data.pose_position = "REST"; bpy.context.view_layer.update()
+    P = np.array([tuple(rig.matrix_world.inverted() @ q) for q in _part_points(ob)])
+    rig.data.pose_position = pose
+    if len(P) < 3:
+        raise ValueError("no points in " + part)
+    c = P.mean(0)
+    xz = P[:, [0, 2]] - c[[0, 2]]
+    _u, _s, vt = np.linalg.svd(xz, full_matrices=False)
+    ax = vt[0]
+    t = xz @ ax
+    a = V((c[0] + ax[0] * t.min(), c[1], c[2] + ax[1] * t.min()))
+    b = V((c[0] + ax[0] * t.max(), c[1], c[2] + ax[1] * t.max()))
+    arm = rig.data
+    # the root end: the end nearer to the body (another deform bone), so the tip swings
+    others = [bn for bn in arm.bones if bn.use_deform and not bn.name.startswith(name)]
+    if root_bone and root_bone in arm.bones:
+        parent = arm.bones[root_bone]
+    elif others:
+        da = min(_seg_t(a, o.head_local, o.tail_local)[1] for o in others)
+        db = min(_seg_t(b, o.head_local, o.tail_local)[1] for o in others)
+        if db < da:
+            a, b = b, a
+        parent = min(others, key=lambda o: _seg_t(a, o.head_local, o.tail_local)[1])
+    else:
+        parent = None
+    pname = parent.name if parent else None
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.edit_bones
+    if name in eb and not eb[name].get("tooner_chain"):
+        name = name + "_chain"           # a bone you made with this name stays as it is
+    for e in [e for e in eb if e.name.startswith(name + ".") and e.name[len(name) + 1:].isdigit()]:
+        eb.remove(e)
+    names = []
+    prev = eb.get(pname) if pname else None
+    for i in range(count):
+        e = eb.new("%s.%02d" % (name, i + 1))
+        e.head = a.lerp(b, i / count); e.tail = a.lerp(b, (i + 1) / count)
+        e.parent = prev; e.use_connect = i > 0; e.use_deform = True
+        e.align_roll(Vector((0, -1, 0)))
+        e["tooner_chain"] = name
+        prev = e; names.append(e.name)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for n in names:
+        rig.pose.bones[n].rotation_mode = "XYZ"
+    try:
+        ob.tooner_bind_as = "chain"
+        ob.tooner_bone = name
+    except (AttributeError, TypeError):
+        ob["tooner_bone_name"] = name
+    return names
+
+
+CREATURES = {   # template: part words -> bones per chain
+    "fish": ({"tail": 4, "fin": 3, "body": 5}, "Fish: a bending body, a tail and fins"),
+    "octopus": ({"tentacle": 5, "arm": 5, "leg": 5}, "Octopus / squid / jellyfish: every tentacle a chain of 5"),
+    "snake": ({"body": 8, "tail": 5}, "Snake / worm / eel: the whole body one long chain"),
+    "quadruped": ({"tail": 4, "ear": 2, "leg": 3}, "Four legs: each leg, the tail and ears as chains"),
+    "bird": ({"wing": 3, "tail": 2}, "Bird / bat: wings and tail as chains"),
+    "any": ({"tail": 4, "fin": 3, "tentacle": 5, "wing": 3, "ear": 2, "antenna": 3, "whisker": 2}, "Any extra part named tail, fin, tentacle, wing, ear..."),
+}
+
+
+def creature_chains(rig, template="any", count=None):
+    """bone chains for every part whose name has one of the template's words; -> {part: [bones]}"""
+    words, _ = CREATURES[template]
+    made = {}
+    parts = [o for o in rig.children if o.type == "MESH" and o.get("tooner_part")]
+    for ob in parts:
+        p = str(ob.get("tooner_part")).lower()
+        w = next((w for w in words if w in p), None)
+        if not w:
+            continue
+        if template not in ("octopus", "quadruped") and classify(p)[0] in ("arm", "leg"):
+            continue
+        made[ob.get("tooner_part")] = chain_for_part(rig, ob, count or words[w])
+    return made
+
+
+def wave_chain(rig, prefix, amplitude=15.0, cycle=24, delay=0.18, start=None, axis=2):
+    """swim / wave: every bone of the chain swings like a wave travelling to the tip (keyless: an F-curve
+    generator on its bend, so it runs for ever); amplitude in degrees, cycle in frames, delay per bone in cycles"""
+    import math as m
+    from .compat import fcurves_of
+    bones = chain_bones(rig.data, prefix)
+    if not rig.animation_data:
+        rig.animation_data_create()
+    if not rig.animation_data.action:
+        rig.animation_data.action = bpy.data.actions.new(rig.name + "_action")
+    f0 = bpy.context.scene.frame_current if start is None else start
+    for i, n in enumerate(bones):
+        pb = rig.pose.bones[n]
+        pb.rotation_mode = "XYZ"
+        path = 'pose.bones["%s"].rotation_euler' % n
+        pb.keyframe_insert("rotation_euler", index=axis, frame=f0)
+        fc = next(f for f in fcurves_of(rig) if f.data_path == path and f.array_index == axis)
+        for md in [md for md in fc.modifiers if md.type == "FNGENERATOR"]:
+            fc.modifiers.remove(md)
+        g = fc.modifiers.new("FNGENERATOR")
+        g.function_type = "SIN"
+        g.amplitude = m.radians(amplitude) * (0.6 + 0.4 * (i + 1) / max(1, len(bones)))
+        g.phase_multiplier = 2 * m.pi / cycle
+        g.phase_offset = -2 * m.pi * delay * i - 2 * m.pi * f0 / cycle
+        g.use_additive = True
+    return bones

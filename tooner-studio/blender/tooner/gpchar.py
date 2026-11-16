@@ -65,7 +65,7 @@ def point_weights(arm, part, p):
         if lb[0] not in arm.bones or lb[1] not in arm.bones:
             kind = "torso"
     if kind in ("torso", "head", "acc"):
-        return {{"torso": "hips", "head": "head", "acc": "hat" if "hat" in arm.bones else "head"}[kind]: 1.0}
+        return {{"torso": "hips", "head": "head", "acc": "hat" if ("hat" in arm.bones and not R.is_hair(part)) else "head"}[kind]: 1.0}
     up, lo, end, hn, prop = R.LIMBS[("arm." if kind == "arm" else "leg.") + s]
     if up not in arm.bones or lo not in arm.bones:
         return {"hips": 1.0}
@@ -108,6 +108,7 @@ def build_gp(rig):
     for e in els:
         parts.setdefault(e.part, []).append(e)
     assign = {o.get("tooner_part"): R.bind_as(o, o.get("tooner_part")) for o in mesh_parts(rig)}
+    follow = {o.get("tooner_part"): R.follow_mode(o, o.get("tooner_part"), arm) for o in mesh_parts(rig)}
     made = []
     for part, es in parts.items():
         gp = bpy.data.grease_pencils.new(part + "_gp")
@@ -157,7 +158,9 @@ def build_gp(rig):
             for pt, co in zip(stk.points, P):
                 pt.position = co
                 pt.radius = rad
-                for g, w in point_weights(arm, assign.get(part, part), co).items():
+                fm, fb = follow.get(part) or R.follow_mode(None, part, arm)
+                ws = R.smooth_weights(arm, fb, co) if fm != "std" else point_weights(arm, assign.get(part, part), co)
+                for g, w in ws.items():
                     groups.setdefault(g, ([], []))
                     groups[g][0].append(idx); groups[g][1].append(w)
                 idx += 1
@@ -168,6 +171,8 @@ def build_gp(rig):
         # same rig + limb-style switch as the mesh parts
         m = ob.modifiers.new("Rig", "GREASE_PENCIL_ARMATURE"); m.object = rig; m.use_vertex_groups = True
         kind, _s = R.classify(assign.get(part, part))
+        if (follow.get(part) or ("std",))[0] != "std":
+            kind = "custom"
         if kind in ("arm", "leg") and hose:
             m2 = ob.modifiers.new("Hose", "GREASE_PENCIL_ARMATURE"); m2.object = hose; m2.use_vertex_groups = True
             for mod, expr in ((m, "s < 0.2"), (m2, "s >= 0.2")):
