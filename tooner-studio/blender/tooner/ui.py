@@ -99,6 +99,10 @@ class ToonerSettings(bpy.types.PropertyGroup):
     hold_frames: IntProperty(name="Frames", default=16, min=4, max=200, description="How long the move takes")
     hold_flight: IntProperty(name="Flight", default=18, min=3, max=300, description="Frames in the air")
     hold_spin: FloatProperty(name="Spin", default=1.5, min=-10, max=10, description="Turns while flying")
+    fx_part: StringProperty(name="Part", default="", description="Body part (bone) or face part (layer) for new effects; empty: the selected bone")
+    fx_length: IntProperty(name="Frames", default=24, min=2, max=2000)
+    fx_preset: EnumProperty(name="Preset", items=lambda s, c: _fx_presets(s, c))
+    fx_preset_name: StringProperty(name="Name", default="My effect")
     tq_depth: FloatProperty(name="Depth", default=0.5, min=0.02, max=2.0, description="Box thickness / tube roundness (part widths)")
     wave_amp: FloatProperty(name="Swing", default=15.0, min=0.0, max=90.0, description="Degrees")
     wave_cycle: IntProperty(name="Cycle", default=24, min=2, max=500, description="Frames per wave")
@@ -269,6 +273,75 @@ def _autokey(context):
     """the frame to key at when Auto Keying is on (None otherwise)"""
     ts = context.scene.tool_settings
     return context.scene.frame_current if ts.use_keyframe_insert_auto else None
+
+
+def _fx_target(context):
+    """the object effects go on: a face (Grease Pencil) or the character's rig"""
+    ob = context.active_object
+    if ob and ob.type == "GREASEPENCIL" and ob.get("tooner_face"):
+        return ob
+    return _active_rig(context) or ob
+
+
+def _fx_presets(self, context):
+    from . import fx as FX
+    items = [(n, n, "") for n in FX.list_presets()]
+    _ENUM_CACHE["fxp"] = items or [("none", "(no presets)", "")]
+    return _ENUM_CACHE["fxp"]
+
+
+class TOONER_OT_fx_add(bpy.types.Operator):
+    bl_idname = "tooner.fx_add"; bl_label = "Add effect"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Add this effect on the chosen part from the current frame (change any setting afterwards: it updates live)"
+    kind: StringProperty(default="wobble")
+
+    def execute(self, context):
+        from . import fx as FX
+        ob = _fx_target(context); s = context.scene.tooner
+        if not ob:
+            return {"CANCELLED"}
+        part = s.fx_part
+        if ob.type == "ARMATURE" and context.active_pose_bone and context.active_object == ob:
+            part = part or context.active_pose_bone.name
+        if part not in FX.targets(ob):
+            part = (FX.targets(ob) or ["(object)"])[0]
+            if ob.type == "ARMATURE" and "hips" in ob.data.bones:
+                part = "hips"
+        FX.add(ob, part, self.kind, context.scene.frame_current, s.fx_length)
+        return {"FINISHED"}
+
+
+class TOONER_OT_fx_remove(bpy.types.Operator):
+    bl_idname = "tooner.fx_remove"; bl_label = "Remove effect"; bl_options = {"REGISTER", "UNDO"}
+    index: IntProperty()
+
+    def execute(self, context):
+        from . import fx as FX
+        ob = _fx_target(context)
+        if ob and 0 <= self.index < len(ob.tooner_fx):
+            FX.remove(ob, self.index)
+        return {"FINISHED"}
+
+
+class TOONER_OT_fx_preset(bpy.types.Operator):
+    bl_idname = "tooner.fx_preset"; bl_label = "Effect preset"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Save this character's / face's effects as a preset, or add a preset from the current frame"
+    save: BoolProperty(default=False)
+
+    def execute(self, context):
+        from . import fx as FX
+        ob = _fx_target(context); s = context.scene.tooner
+        if not ob:
+            return {"CANCELLED"}
+        if self.save:
+            if not FX.save_preset(ob, s.fx_preset_name or "My effect"):
+                self.report({"WARNING"}, "No effects to save"); return {"CANCELLED"}
+            self.report({"INFO"}, "Saved preset " + (s.fx_preset_name or "My effect"))
+        else:
+            if s.fx_preset == "none":
+                return {"CANCELLED"}
+            FX.load_preset(ob, s.fx_preset, context.scene.frame_current, part=s.fx_part or None)
+        return {"FINISHED"}
 
 
 class TOONER_OT_quad(bpy.types.Operator):
@@ -483,6 +556,8 @@ class TOONER_OT_apply_pose(bpy.types.Operator):
         if not pose:
             return {"CANCELLED"}
         if self.key:
+            context.scene.tool_settings.use_keyframe_insert_auto = True     # from now on every change keys itself
+        if self.key or context.scene.tool_settings.use_keyframe_insert_auto:
             IB.key_pose(rig, pose, context.scene.frame_current, s.behavior(), s.amount, s.groups(), s.exaggerate, s.mirror)
         else:
             P.apply(rig, pose, s.amount, s.groups(), s.exaggerate, s.mirror)
@@ -591,6 +666,7 @@ class TOONER_OT_key_style(bpy.types.Operator):
     bl_description = "Key the limb style here (e.g. normal while standing, elastic for a hit)"
 
     def execute(self, context):
+        context.scene.tool_settings.use_keyframe_insert_auto = True
         rig = _active_rig(context)
         if rig:
             rig.keyframe_insert('["style_arms"]'); rig.keyframe_insert('["style_legs"]')
@@ -820,6 +896,46 @@ class TOONER_PT_rig2(_Panel, bpy.types.Panel):
                 r.operator(TOONER_OT_joint_lock.bl_idname, text="", icon="LOCKED" if lk else "UNLOCKED", depress=lk).bone = n
 
 
+class TOONER_PT_fx(_Panel, bpy.types.Panel):
+    bl_label = "Effects: wobble · stretch · shake"; bl_category = "Tooner Anim"
+
+    def draw(self, context):
+        from . import fx as FX
+        L = self.layout; s = context.scene.tooner
+        ob = _fx_target(context)
+        if not ob:
+            L.label(text="Select a character or a face", icon="INFO"); return
+        L.label(text="On: " + ob.name, icon="ARMATURE_DATA" if ob.type == "ARMATURE" else "OUTLINER_OB_GREASEPENCIL")
+        if ob.type == "ARMATURE":
+            L.prop_search(s, "fx_part", ob.data, "bones", text="Part")
+        elif ob.type == "GREASEPENCIL":
+            L.prop_search(s, "fx_part", ob.data, "layers", text="Part")
+        r = L.row(align=True); r.prop(s, "fx_length")
+        r = L.row(align=True)
+        for k, t, ic in (("wobble", "Wobble", "FORCE_HARMONIC"), ("stretch", "Stretch", "FULLSCREEN_ENTER"), ("shake", "Shake", "FORCE_TURBULENCE")):
+            r.operator(TOONER_OT_fx_add.bl_idname, text=t, icon=ic).kind = k
+        for i, e in enumerate(ob.tooner_fx):
+            box = L.box()
+            r = box.row(align=True)
+            r.prop(e, "enabled", text="")
+            r.prop(e, "kind", text="")
+            if ob.type == "ARMATURE":
+                r.prop_search(e, "part", ob.data, "bones", text="")
+            elif ob.type == "GREASEPENCIL":
+                r.prop_search(e, "part", ob.data, "layers", text="")
+            r.operator(TOONER_OT_fx_remove.bl_idname, text="", icon="X").index = i
+            r = box.row(align=True); r.prop(e, "start"); r.prop(e, "length")
+            col = box.column(align=True)
+            col.prop(e, "amount", slider=True); col.prop(e, "speed"); col.prop(e, "fade", slider=True); col.prop(e, "ease_in")
+            if e.kind == "shake":
+                r = box.row(align=True); r.prop(e, "axis", expand=True); r.prop(e, "seed")
+        box = L.box(); box.label(text="Presets", icon="PRESET")
+        r = box.row(align=True); r.prop(s, "fx_preset", text="")
+        r.operator(TOONER_OT_fx_preset.bl_idname, text="Add here", icon="IMPORT").save = False
+        r = box.row(align=True); r.prop(s, "fx_preset_name", text="")
+        r.operator(TOONER_OT_fx_preset.bl_idname, text="Save", icon="FILE_TICK").save = True
+
+
 class TOONER_PT_quads(_Panel, bpy.types.Panel):
     bl_label = "Body parts (quad grids)"; bl_category = "Tooner Rig"; bl_options = {"DEFAULT_CLOSED"}
 
@@ -958,8 +1074,8 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
         L.operator(TOONER_OT_open_library.bl_idname, icon="FILE_FOLDER")
 
 
-CLASSES = (ToonerSettings, TOONER_OT_quad, TOONER_OT_ikfk, TOONER_OT_joint_lock, TOONER_OT_pick_bone, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
-           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_rig2, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold)
+CLASSES = (ToonerSettings, TOONER_OT_fx_add, TOONER_OT_fx_remove, TOONER_OT_fx_preset, TOONER_OT_quad, TOONER_OT_ikfk, TOONER_OT_joint_lock, TOONER_OT_pick_bone, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
+           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_rig2, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold, TOONER_PT_fx)
 
 
 def menu_import(self, context):

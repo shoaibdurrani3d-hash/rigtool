@@ -530,9 +530,120 @@ def _save_png(rgb, path, size):
 
 
 def import_sheet(path, feature="eyes", name=None, rows=0, cols=0, folder=None):
-    """trace a sheet and save it as a pack in your library -> (pack, json path)"""
+    """trace a sheet and save it as a pack in your library -> (pack, json path). Named PSD layers / SVG groups
+    (A, E, O, U, MBP, FV, L, WQ, TH, rest ...) name the drawings: lip-sync sounds are then matched by name."""
     pack, rgb = build_pack(path, feature, name, rows, cols)
+    try:
+        labels = sheet_labels(path, rgb.shape[1], rgb.shape[0])
+    except Exception as e:                     # names are a bonus: a sheet without them still works
+        print("Tooner: no layer names in", path, e)
+        labels = []
+    if labels:
+        cells = find_cells(rgb, rows, cols)
+        names = []
+        for sh in pack["shapes"]:
+            x0, y0, x1, y1 = cells[sh["cell"]] if sh["cell"] < len(cells) else sh["box"]
+            hit = [n for n, (cx, cy) in labels if x0 <= cx <= x1 and y0 <= cy <= y1]
+            names.append(hit[0] if hit else "")
+        pack["names"] = names
+        if feature == "mouth":
+            vm = {}
+            for i, n in enumerate(names):
+                v = sound_of(n)
+                if v and v not in vm:
+                    vm[v] = i
+            if vm:
+                pack["visemes"] = vm
     return pack, save_pack(pack, rgb, folder)
+
+
+# lip-sync sounds and the names that mean them (layer / group names, any case; "A", "mouth_A", "A_ai" all work)
+SOUNDS = {
+    "rest": ("rest", "closed", "neutral", "idle", "x", "silence"),
+    "A": ("a", "ai", "aa", "ah"), "E": ("e", "ee", "eh", "i", "ei"), "O": ("o", "oh", "ou"), "U": ("u", "oo", "uu", "w", "wq", "q"),
+    "MBP": ("mbp", "m", "b", "p", "mb", "bmp"), "FV": ("fv", "f", "v"), "L": ("l", "th", "d", "t", "n", "ldn", "ltd"),
+    "WQ": ("wq",), "TH": ("th",), "CDG": ("cdg", "c", "g", "k", "s", "z", "etc", "cdgknstxyz"),
+}
+
+
+def sound_of(name):
+    import re
+    if not name:
+        return None
+    toks = [t for t in re.split(r"[^a-z0-9]+", name.lower()) if t and t not in ("mouth", "lips", "lip", "viseme", "sound")]
+    for t in toks or [name.lower()]:
+        for v in ("rest", "MBP", "FV", "CDG", "WQ", "TH", "A", "E", "O", "U", "L"):
+            if t == v.lower() or t in SOUNDS[v]:
+                return {"WQ": "U", "TH": "L", "CDG": "E"}.get(v, v)
+    return None
+
+
+def sheet_labels(path, w, h):
+    """[(name, (x, y) centre in the sheet's pixels)] from PSD layers or SVG groups"""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".psd":
+        return [(n, ((l + r) / 2, (t + b) / 2)) for n, (t, l, b, r) in psd_layers(path) if r > l and b > t]
+    if ext == ".svg":
+        from .svgimport import read_svg, _bounds
+        els = read_svg(path)
+        x0, y0, x1, y1 = _bounds(els)
+        pad = 0.02 * max(x1 - x0, y1 - y0)
+        x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
+        k = w / (x1 - x0)
+        out = {}
+        for e in els:
+            if not e.part:
+                continue
+            pts = [q for sub in e.subs for q in [sub["start"]] + [sg[2] for sg in sub["segs"]]]
+            if not pts:
+                continue
+            bb = out.setdefault(e.part, [1e9, 1e9, -1e9, -1e9])
+            for x, y in pts:
+                bb[0] = min(bb[0], x); bb[1] = min(bb[1], y); bb[2] = max(bb[2], x); bb[3] = max(bb[3], y)
+        return [(n, (((b[0] + b[2]) / 2 - x0) * k, ((b[1] + b[3]) / 2 - y0) * k)) for n, b in out.items()]
+    return []
+
+
+def psd_layers(path):
+    """layer names and bounds (top, left, bottom, right) from a Photoshop file (no other library needed)"""
+    import struct
+    out = []
+    with open(path, "rb") as f:
+        d = f.read()
+    if d[:4] != b"8BPS":
+        return out
+    ver = struct.unpack(">H", d[4:6])[0]
+    big = ver == 2                              # PSB: 8-byte lengths
+    o = 26
+    n = struct.unpack(">I", d[o:o + 4])[0]; o += 4 + n          # colour mode data
+    n = struct.unpack(">I", d[o:o + 4])[0]; o += 4 + n          # image resources
+    o += 8 if big else 4                                         # layer and mask info length
+    o += 8 if big else 4                                         # layer info length
+    count = abs(struct.unpack(">h", d[o:o + 2])[0]); o += 2
+    for _ in range(count):
+        t, l, b, r = struct.unpack(">iiii", d[o:o + 16]); o += 16
+        nch = struct.unpack(">H", d[o:o + 2])[0]; o += 2
+        o += nch * (10 if big else 6)
+        o += 4 + 4 + 4                                           # '8BIM', blend mode, opacity / clipping / flags / filler
+        extra = struct.unpack(">I", d[o:o + 4])[0]; o += 4
+        e0 = o
+        mlen = struct.unpack(">I", d[o:o + 4])[0]; o += 4 + mlen  # mask data
+        blen = struct.unpack(">I", d[o:o + 4])[0]; o += 4 + blen  # blending ranges
+        nl = d[o]; name = d[o + 1:o + 1 + nl].decode("latin-1", "replace")
+        o += ((1 + nl + 3) // 4) * 4
+        # a unicode name ('luni') when there is one
+        while o + 12 <= e0 + extra:
+            sig, key = d[o:o + 4], d[o + 4:o + 8]
+            ln = struct.unpack(">I", d[o + 8:o + 12])[0]
+            if sig not in (b"8BIM", b"8B64"):
+                break
+            if key == b"luni":
+                cnt = struct.unpack(">I", d[o + 12:o + 16])[0]
+                name = d[o + 16:o + 16 + cnt * 2].decode("utf-16-be", "replace")
+            o += 12 + ln + (ln % 2)
+        o = e0 + extra
+        out.append((name.strip(), (t, l, b, r)))
+    return out
 
 
 def thumbs(name, feature):
@@ -588,7 +699,7 @@ def eye_roles(pack):
     return out
 
 
-def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
+def _apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
     """put a pack's drawings on a face for one feature ('eyes' = eyes + brows, 'mouth' = lips): new layers
     pk_<feature>_<pool>, every drawing stored as p_<i> positions (+ c_<i> colours); the default parts hide"""
     pack = pack or load_pack(name, feature)
@@ -674,7 +785,7 @@ def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
     return ob
 
 
-def remove_pack(ob, feature, show_default=True):
+def _remove_pack(ob, feature, show_default=True):
     gp = ob.data
     for L in list(gp.layers):
         if L.name.startswith("pk_%s_" % feature):
@@ -1100,3 +1211,87 @@ def add_drawing(face, feature, source, select=True):
     if select:
         switch(face, feature, idx)
     return idx
+
+
+LIPSYNC_ORDER = ["rest", "A", "E", "O", "U", "MBP", "FV", "L", "WQ", "TH"]
+
+
+def write_psd(path, w, h, layers, composite):
+    """a minimal layered Photoshop file. layers: [(name, rgba uint8 H x W x 4)] bottom first; composite: H x W x 3"""
+    import struct
+    out = bytearray()
+    out += b"8BPS" + struct.pack(">H6xHIIHH", 1, 3, h, w, 8, 3)
+    out += struct.pack(">I", 0)              # colour mode data
+    out += struct.pack(">I", 0)              # image resources
+    recs, chans = bytearray(), bytearray()
+    for name, px in layers:
+        ys, xs = np.nonzero(px[..., 3] > 0)
+        if len(xs):
+            t, l, b, r = int(ys.min()), int(xs.min()), int(ys.max()) + 1, int(xs.max()) + 1
+        else:
+            t, l, b, r = 0, 0, 1, 1
+        sub = px[t:b, l:r]
+        data = []
+        for ci, idx in ((-1, 3), (0, 0), (1, 1), (2, 2)):
+            raw = struct.pack(">H", 0) + sub[..., idx].astype(np.uint8).tobytes()
+            data.append((ci, raw))
+        recs += struct.pack(">iiiiH", t, l, b, r, 4)
+        for ci, raw in data:
+            recs += struct.pack(">hI", ci, len(raw))
+        nm = name.encode("latin-1", "replace")[:255]
+        pn = bytes([len(nm)]) + nm
+        pn += b"\0" * ((4 - len(pn) % 4) % 4)
+        extra = struct.pack(">I", 0) + struct.pack(">I", 0) + pn
+        recs += b"8BIM" + b"norm" + struct.pack(">BBBB", 255, 0, 8, 0) + struct.pack(">I", len(extra)) + extra
+        for ci, raw in data:
+            chans += raw
+    linfo = struct.pack(">h", len(layers)) + recs + chans
+    if len(linfo) % 2:
+        linfo += b"\0"
+    lmi = struct.pack(">I", len(linfo)) + linfo + struct.pack(">I", 0)
+    out += struct.pack(">I", len(lmi)) + lmi
+    out += struct.pack(">H", 0)
+    for c in range(3):
+        out += composite[..., c].astype(np.uint8).tobytes()
+    with open(path, "wb") as f:
+        f.write(out)
+
+
+def write_lipsync_template(path, cell=256, cols=5, names=None):
+    """an empty lip-sync sheet: a grid of equal cells with guide lines, one named layer per sound — draw each mouth on
+    its layer inside its cell (centred, leaving a margin), save, load it as Lips."""
+    names = names or LIPSYNC_ORDER
+    rows = (len(names) + cols - 1) // cols
+    W, H = cols * cell, rows * cell
+    comp = np.full((H, W, 3), 255, np.uint8)
+    guide = np.zeros((H, W, 4), np.uint8)
+    for i in range(cols + 1):
+        x = min(W - 1, i * cell); guide[:, max(0, x - 1):x + 1] = (200, 200, 200, 255)
+    for j in range(rows + 1):
+        y = min(H - 1, j * cell); guide[max(0, y - 1):y + 1, :] = (200, 200, 200, 255)
+    comp[guide[..., 3] > 0] = guide[guide[..., 3] > 0][:, :3]
+    layers = [("grid (keep)", guide)]
+    for k, n in enumerate(names):
+        px = np.zeros((H, W, 4), np.uint8)
+        layers.append((n, px))
+    write_psd(path, W, H, layers, comp)
+    return path
+
+
+
+def _turn_refresh(ob):
+    if ob is not None and ob.get("tooner_turn"):
+        from .turn import setup
+        setup(ob)
+
+
+def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
+    r = _apply_pack(ob, name, feature, pack, hide_nose)
+    _turn_refresh(ob)
+    return r
+
+
+def remove_pack(ob, feature, show_default=True):
+    r = _remove_pack(ob, feature, show_default)
+    _turn_refresh(ob)
+    return r

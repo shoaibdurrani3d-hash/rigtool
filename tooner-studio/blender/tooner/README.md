@@ -1,4 +1,4 @@
-# Tooner for Blender: stages 14A to 17B
+# Tooner for Blender: stages 14A to 18
 
 Drawn characters in Blender with limbs that go from real joints to rubber hose to elastic, a pose and animation
 library that works on any character, and in-betweens you control.
@@ -230,3 +230,47 @@ mid-move and on landing, *Wobble* adds a decaying jelly shake after each move. U
 - **Throw (they catch)** to another character, who reaches out and catches it; **Pass** hand to hand.
 - Arms are keyed like any pose (limb styles still work); the object is baked to keys frame by frame — after you
   change the animation, **Bake again**. Script use: `tooner.hold.pick / hold / throw / pass_to / drop / put`.
+
+## Stage 18: rig 2.0, quad-grid parts, effects, lip sync, head turn, picture masks
+**Rig 2.0** (Tooner Rig › Joints · IK / FK) — built like the Tooner app's rig:
+- `root → pelvis → (spine "hips" → head, arms) + (legs)`: the pelvis carries the legs, the spine bends the body
+  without swinging the legs (no more legs hanging off the upper body).
+- **IK / FK on every limb and the spine + head**: a slider each (0 FK … 1 IK, keyable, blendable). IK controls
+  `hand_ik`, `foot_ik`, `head_ik` and poles `elbow_pole`, `knee_pole` (which way the joint bends).
+  **→ IK / → FK** switch keeping the pose; **Pin** = IK + keyed where it is (the foot stays planted while the body
+  moves). Move the pelvis down with the legs on IK: a crouch, feet on the ground.
+- Every joint has a **round handle you can click** in pose mode (squares = IK controls, diamonds = poles), bones
+  show as real joints in edit mode, and a list of buttons selects any joint.
+- **Joint locks** (a locked joint does not turn, by hand or by IK — the limb swings in one piece) and **natural
+  limits** (no over-turned elbows, knees, wrists, ankles, neck).
+- Poses, animations and objects-in-hand all work with IK on (their controls follow, keyed).
+- **Animation layers** (Tooner Anim › Animations › *As a layer*): an animation in its own strip — Replace / Add /
+  Combine, influence slider, blend in / out, mute, remove; your own keys still add on top.
+
+**Body parts as quad grids** (Tooner Rig › Body parts): every part, from an SVG or the default character, is one
+mesh of rectangles — rows along the bones for arms and legs (shoulder → elbow → hand, hip → knee → foot), top to
+bottom for the body, head and hair — each row as wide as the drawing there, the drawing on it as a picture. **X**
+(across) and **Y** (along) per part. **2D plane** (no depth), **Box** (thickness, plain-coloured sides and back) or
+**Tube** (round limbs, oval body); the rig, poses and animations work the same on all three. Re-bind keeps them.
+
+**Effects** (Tooner Anim › Effects): **Wobble**, **Stretch**, **Shake** (position / size / both) on any bone or face
+part, from a frame for some frames, fading out (Settle) — every slider live; several can overlap; they never touch
+your keys. **Presets**: save a character's effects, add them anywhere (Jelly landing, Cold shiver, Rage tremble,
+Boing, Wiggle built in). Wobble / stretch are no longer in the in-between settings.
+
+**Lip sync** (Tooner Face › Lip sync): load a PSD / SVG / image mouth sheet — named layers / groups are matched to
+the sounds; mouth slider + bar; sound buttons key the mouth at the frame; give any drawing to a sound; a PSD template
+with a layer per sound. Rules: FEATURE_PACKS.md, section 6.
+
+**Head turn (2D)** (Tooner Face › Head turn): one keyable slider; nose, eyes, mouth, brows, hair slide across the
+head by their own depth (the ears the other way) and narrow as the head turns; the feature list switches parts in /
+out and sets each one's depth.
+
+**Liquid fill mask from a picture / video / sprite** (Tooner Mood): the fill shows only inside the picture's shape
+(its see-through parts, or its background keyed out: black / white / corner colour), frame by frame for videos,
+sprite sheets and image sequences, looping; the picture can play too (behind or in front of the head). Size and
+position sliders.
+
+**Keys**: every **Key** button also switches **Auto Keying** on; with it on, poses, expressions, feature-pack
+drawings, sounds and wave presets key themselves at the current frame. Line shape: **Key these** keys the sliders as
+you set them (it used to re-apply the preset), plus a **Direction** slider (across ↔ along the line).

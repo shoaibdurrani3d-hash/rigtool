@@ -81,3 +81,25 @@ Face panel › **Feature pack style**: pick your pack for Eyes, Lips, Brows, Nos
 - **Line shape** (smooth ↔ wavy) works on pack shapes, and **Face parts** shows or hides any of them.
 
 Share a pack by zipping its folder. Whoever unzips it into their `face_packs` folder sees it in the style lists.
+
+## 6. Lip-sync mouth sheets (PSD / SVG / image)
+Tooner Face › **Lip sync › Load mouth sheet** turns a sheet of mouths into the face's lips: a morphing slider, the
+on-screen lips bar, and the sound buttons (rest, A, E, O, U, MBP, FV, L).
+
+**Make a template:** the small "new file" button next to *Load mouth sheet* writes `lipsync_template.psd` to your
+library's `templates` folder: a grid of equal cells, a "grid (keep)" layer, and one empty layer per sound.
+
+Rules that keep the drawings from being cut or mixed up:
+- **One mouth per cell**, every cell **the same size** (256–512 px is plenty; any sheet size works). Keep the grid
+  lines (or leave clear empty gaps between cells) so the cells are found.
+- Draw each mouth **centred in its cell with a margin of about 15 %** on every side — nothing touching the cell edge
+  (that is what gets clipped).
+- Keep the mouth **in the same place and at the same scale** in every cell: the drawings morph into each other, so a
+  mouth drawn higher or smaller in one cell will jump.
+- **Names = sounds.** PSD layers (or SVG `<g id="…">` groups) named after the sound are matched to the buttons by
+  name, any case, with or without a prefix: `A`, `mouth_A`, `A_ai` … Accepted names:
+  `rest` (closed / neutral / X), `A` (AI), `E` (EE, I, and C D G K N S T X Y Z if you have no separate one), `O`,
+  `U` (OO, W, Q, WQ), `MBP` (M, B, P), `FV` (F, V), `L` (TH, D, T, N).
+- One drawing per layer (all its parts on that layer: lips, teeth, tongue). Flat colours and clean outlines trace best.
+- An unnamed sheet still works: sounds are then guessed from the shapes, and you can give any sound the mouth you
+  pick with the slider (*Pick a mouth with the slider, then give it to a sound*).

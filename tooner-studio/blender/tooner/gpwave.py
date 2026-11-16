@@ -17,6 +17,7 @@ PROPS = {  # property: (default, min, max, description)
     "wave_length": (0.2, 0.01, 1.0, "how long one wave is, in face sizes"),
     "wave_zigzag": (0.0, 0.0, 1.0, "round waves (0) to sharp zigzag (1)"),
     "wave_speed": (0.0, -10.0, 10.0, "ripple: waves travelling along the line per second (0 = still)"),
+    "wave_dir": (0.0, -180.0, 180.0, "direction the line bends (degrees): 0 across the line, 90 along it, 180 the other way"),
 }
 PRESETS = {
     "smooth": {"line_wave": 0.0},
@@ -32,7 +33,7 @@ def _node_group(name):
     I = ng.interface
     I.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
     I.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
-    for n in ("Amount", "Height", "Length", "Zigzag", "Speed"):
+    for n in ("Amount", "Height", "Length", "Zigzag", "Speed", "Direction"):
         I.new_socket(n, in_out="INPUT", socket_type="NodeSocketFloat")
     N, Lk = ng.nodes, ng.links
     gi = N.new("NodeGroupInput"); go = N.new("NodeGroupOutput")
@@ -97,7 +98,13 @@ def _node_group(name):
     # fade the wave out at both ends (the corners of the mouth stay where they are)
     taper = M("POWER", M("MAXIMUM", M("SINE", M("MULTIPLY", f, 3.14159265)), 0.0), 0.5)
     h = M("MULTIPLY", M("MULTIPLY", M("MULTIPLY", mix.outputs[0], taper), amt), ww.outputs["Attribute"])
-    cx = node("ShaderNodeCombineXYZ"); Lk.new(M("SUBTRACT", 1.0, isx), cx.inputs[0]); Lk.new(isx, cx.inputs[2])
+    # direction: across the line (0°) turning toward along it (90°)
+    da = M("MULTIPLY", gi.outputs["Direction"], 0.0174532925)
+    ca, sa = M("COSINE", da), M("SINE", da)
+    nx_ = M("SUBTRACT", 1.0, isx)                     # across: x for tall strokes, z for wide ones
+    cx = node("ShaderNodeCombineXYZ")
+    Lk.new(M("ADD", M("MULTIPLY", nx_, ca), M("MULTIPLY", isx, sa)), cx.inputs[0])
+    Lk.new(M("ADD", M("MULTIPLY", isx, ca), M("MULTIPLY", nx_, sa)), cx.inputs[2])
     sc = node("ShaderNodeVectorMath", operation="SCALE"); Lk.new(cx.outputs[0], sc.inputs[0]); Lk.new(h, sc.inputs["Scale"])
     spos = node("GeometryNodeSetPosition")
     Lk.new(rs.outputs[0], spos.inputs["Geometry"]); Lk.new(sc.outputs[0], spos.inputs["Offset"])
@@ -126,7 +133,7 @@ def add_wave(ob, size=None, after=None):
     m = ob.modifiers.new(MOD, "NODES"); m.node_group = _node_group(ob.name + "_wave")
     ids = {it.name: it.identifier for it in m.node_group.interface.items_tree if getattr(it, "in_out", "") == "INPUT" and it.name != "Geometry"}
     wire = {"Amount": ("line_wave", "v"), "Height": ("wave_size", "v * %r" % size), "Length": ("wave_length", "v * %r" % size),
-            "Zigzag": ("wave_zigzag", "v"), "Speed": ("wave_speed", "v")}
+            "Zigzag": ("wave_zigzag", "v"), "Speed": ("wave_speed", "v"), "Direction": ("wave_dir", "v")}
     for sock, (prop, expr) in wire.items():
         fc = ob.driver_add('modifiers["%s"].properties.inputs.%s.value' % (MOD, ids[sock]))
         d = fc.driver; d.type = "SCRIPTED"; d.expression = expr
@@ -148,6 +155,13 @@ def set_wave(ob, preset_or_values, frame=None):
         if frame is not None:
             ob.keyframe_insert('["%s"]' % k, frame=frame)
     ob.update_tag()
+
+
+def key_wave(ob, frame):
+    """key every wave value as it is now"""
+    for k in PROPS:
+        if k in ob:
+            ob.keyframe_insert('["%s"]' % k, frame=frame)
 
 
 def set_part_wave(ob, part, weight):

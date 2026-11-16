@@ -62,7 +62,7 @@ def _do_switch(context, feature, index, frac=False):
     if frac:
         index = round(float(index) * (n - 1))
     index = max(0, min(int(index), n - 1))
-    if s.pack_key:
+    if s.pack_key or context.scene.tool_settings.use_keyframe_insert_auto:
         K.switch(f, feature, index, context.scene.frame_current, s.pack_frames, {"style": s.pack_style, "amount": 0.4})
     else:
         K.switch(f, feature, index)
@@ -230,7 +230,10 @@ class TOONER_OT_face_expr(bpy.types.Operator):
             self.report({"WARNING"}, "Select a face (or its character)"); return {"CANCELLED"}
         s = context.scene.tooner_face
         beh = context.scene.tooner.behavior() if hasattr(context.scene, "tooner") else None
-        F.set_expression(f, self.name or s.expr, s.amount, context.scene.frame_current if self.key else None, beh)
+        if self.key:
+            context.scene.tool_settings.use_keyframe_insert_auto = True     # from now on every change keys itself
+        auto = self.key or context.scene.tool_settings.use_keyframe_insert_auto
+        F.set_expression(f, self.name or s.expr, s.amount, context.scene.frame_current if auto else None, beh)
         f.update_tag()
         return {"FINISHED"}
 
@@ -308,9 +311,16 @@ class TOONER_OT_face_wave(bpy.types.Operator):
     def execute(self, context):
         f = active_face(context)
         if f:
-            if W.MOD not in f.modifiers:
+            if W.MOD not in f.modifiers or "wave_dir" not in f:
                 W.add_wave(f, after="Tooner pack" if "Tooner pack" in f.modifiers else "Tooner face morph")
-            W.set_wave(f, self.preset or context.scene.tooner_face.wave_preset, context.scene.frame_current if self.key else None)
+            ts = context.scene.tool_settings
+            frame = context.scene.frame_current
+            if self.key:
+                # Key: the values as they are now (your slider changes), and Auto Keying on from here
+                ts.use_keyframe_insert_auto = True
+                W.key_wave(f, frame)
+            else:
+                W.set_wave(f, self.preset or context.scene.tooner_face.wave_preset, frame if ts.use_keyframe_insert_auto else None)
         return {"FINISHED"}
 
 
@@ -401,6 +411,7 @@ class TOONER_OT_pack_key(bpy.types.Operator):
         f = active_face(context)
         if not f:
             return {"CANCELLED"}
+        context.scene.tool_settings.use_keyframe_insert_auto = True
         props = ["f_blink_L", "f_blink_R", "f_look_x", "f_look_y"] if self.feature == "eyes_bl" else \
             [self.feature + k for k in ("_x", "_y", "_scale", "_rot")]
         for p in props:
@@ -543,6 +554,142 @@ class TOONER_PT_face_expr(_FacePanel, bpy.types.Panel):
             box.prop(f, '["ctl_gain"]', text="On-screen controls: range")
 
 
+SOUND_ORDER = ["rest", "A", "E", "O", "U", "MBP", "FV", "L"]
+
+
+class TOONER_OT_lipsync_load(bpy.types.Operator, ImportHelper):
+    bl_idname = "tooner.lipsync_load"; bl_label = "Load mouth sheet (PSD / SVG / image)"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = ("A sheet of mouths becomes the face's lips (morphing drawings + slider). Layers / groups named after "
+                      "the sounds (A, E, O, U, MBP, FV, L, rest...) are matched to the sound buttons by name")
+    filter_glob: StringProperty(default="*.psd;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.tif;*.tiff", options={"HIDDEN"})
+    rows: bpy.props.IntProperty(name="Rows", default=0, min=0, max=40, description="0 = find the grid by itself")
+    cols: bpy.props.IntProperty(name="Columns", default=0, min=0, max=40, description="0 = find the grid by itself")
+
+    def execute(self, context):
+        import os
+        f = active_face(context)
+        if not f:
+            self.report({"WARNING"}, "Select a face (or its character)"); return {"CANCELLED"}
+        name = os.path.splitext(os.path.basename(self.filepath))[0]
+        try:
+            pack, _p = K.import_sheet(bpy.path.abspath(self.filepath), "mouth", name, self.rows, self.cols)
+        except Exception as e:
+            self.report({"ERROR"}, "Could not read the sheet: %s" % e); return {"CANCELLED"}
+        K.apply_pack(f, pack["name"], "mouth")
+        _GUARD[0] = True
+        try:
+            context.scene.tooner_face.mouth_style = pack["name"]
+        except TypeError:
+            pass
+        finally:
+            _GUARD[0] = False
+        named = len(pack.get("visemes", {}))
+        self.report({"INFO"}, "%d mouths, %d sounds matched by name" % (len(pack["shapes"]), named))
+        return {"FINISHED"}
+
+
+class TOONER_OT_lipsync_template(bpy.types.Operator):
+    bl_idname = "tooner.lipsync_template"; bl_label = "Make a mouth sheet template (PSD)"
+    bl_description = "A Photoshop file with a grid of equal cells and one named layer per sound: draw each mouth on its layer, in its cell"
+
+    def execute(self, context):
+        import os
+        from .poses import user_library
+        d = os.path.join(user_library(), "templates"); os.makedirs(d, exist_ok=True)
+        p = K.write_lipsync_template(os.path.join(d, "lipsync_template.psd"))
+        self.report({"INFO"}, "Template: " + p)
+        try:
+            bpy.ops.wm.path_open(filepath=d)
+        except Exception:
+            pass
+        return {"FINISHED"}
+
+
+class TOONER_OT_lipsync_assign(bpy.types.Operator):
+    bl_idname = "tooner.lipsync_assign"; bl_label = "Use the mouth showing now for this sound"; bl_options = {"REGISTER", "UNDO"}
+    sound: StringProperty()
+
+    def execute(self, context):
+        f = active_face(context)
+        if not f or not f.get("pack_mouth"):
+            return {"CANCELLED"}
+        vm = dict(f.get("pack_mouth_visemes", {}))
+        vm[self.sound] = K.showing(f, "mouth")
+        f["pack_mouth_visemes"] = vm
+        return {"FINISHED"}
+
+
+class TOONER_OT_head_turn(bpy.types.Operator):
+    bl_idname = "tooner.head_turn"; bl_label = "Head turn"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = "Set up the head turn slider (or key it at this frame)"
+    key: BoolProperty(default=False)
+
+    def execute(self, context):
+        from . import turn as T
+        f = active_face(context)
+        if not f:
+            return {"CANCELLED"}
+        if not f.get("tooner_turn"):
+            T.setup(f)
+        if self.key:
+            T.key(f, context.scene.frame_current)
+            context.scene.tool_settings.use_keyframe_insert_auto = True
+        return {"FINISHED"}
+
+
+class TOONER_PT_face_lipsync(_FacePanel, bpy.types.Panel):
+    bl_label = "Lip sync"; bl_parent_id = "TOONER_PT_face"; bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        L = self.layout; s = context.scene.tooner_face; f = active_face(context)
+        r = L.row(align=True)
+        r.operator(TOONER_OT_lipsync_load.bl_idname, icon="IMPORT")
+        r.operator(TOONER_OT_lipsync_template.bl_idname, text="", icon="FILE_NEW")
+        if f.get("pack_mouth"):
+            L.prop(s, "mouth_slider", text="Mouth slider", slider=True)
+            if "mouth_span" in f:
+                r = L.row(align=True); r.prop(f, '["mouth_span"]', text="Bar speed"); r.prop(f, '["mouth_zone"]', text="Morph", slider=True)
+        vm = dict(f.get("pack_mouth_visemes", {})) if f.get("pack_mouth") else {}
+        L.prop(context.scene.tool_settings, "use_keyframe_insert_auto", text="Auto key", toggle=True, icon="REC")
+        L.label(text="Sounds (click: that mouth, keyed here)")
+        g = L.grid_flow(columns=4, align=True)
+        for v in SOUND_ORDER:
+            lab = v if not vm else ("%s · %s" % (v, vm[v]) if v in vm else v + " ·  –")
+            g.operator(TOONER_OT_face_viseme.bl_idname, text=lab).name = v
+        if f.get("pack_mouth"):
+            box = L.box(); box.label(text="Pick a mouth with the slider, then give it to a sound:")
+            g = box.grid_flow(columns=4, align=True)
+            for v in SOUND_ORDER:
+                g.operator(TOONER_OT_lipsync_assign.bl_idname, text="→ " + v).sound = v
+        col = L.column(align=True)
+        col.scale_y = 0.8
+        for t in ("Sheet rules: one mouth per cell, all cells the same size,",
+                  "the mouth centred in its cell with a margin (≈15%) all round,",
+                  "the same mouth position / size in every cell (they morph),",
+                  "layers / groups named: rest A E O U MBP FV L (WQ, TH, CDG also).",
+                  "PSD: any size; cells about 256-512 px. Grid lines or empty gaps."):
+            col.label(text=t)
+
+
+class TOONER_PT_face_turn(_FacePanel, bpy.types.Panel):
+    bl_label = "Head turn (2D)"; bl_parent_id = "TOONER_PT_face"; bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        from . import turn as T
+        L = self.layout; f = active_face(context)
+        if not f.get("tooner_turn"):
+            L.operator(TOONER_OT_head_turn.bl_idname, text="Set up head turn", icon="ORIENTATION_GIMBAL").key = False
+            return
+        r = L.row(align=True); r.prop(f, '["turn"]', text="Turn", slider=True)
+        r.operator(TOONER_OT_head_turn.bl_idname, text="", icon="KEY_HLT").key = True
+        r = L.row(align=True); r.prop(f, '["turn_amount"]', text="Amount"); r.prop(f, '["turn_squash"]', text="Squash", slider=True)
+        box = L.box(); box.label(text="Features (how far each slides)")
+        for name, _d, _l in T.FEATURES:
+            r = box.row(align=True)
+            r.prop(f, '["turn_on_%s"]' % name, text="", toggle=True, icon="CHECKBOX_HLT" if f.get("turn_on_" + name, 1) else "CHECKBOX_DEHLT")
+            r.prop(f, '["turn_%s"]' % name, text=name, slider=True)
+
+
 class TOONER_PT_face_lines(_FacePanel, bpy.types.Panel):
     bl_label = "Lines: style and wavy"; bl_parent_id = "TOONER_PT_face"; bl_options = {"DEFAULT_CLOSED"}
 
@@ -554,11 +701,13 @@ class TOONER_PT_face_lines(_FacePanel, bpy.types.Panel):
         for k in W.PRESETS:
             r.operator(TOONER_OT_face_wave.bl_idname, text=k.title()).preset = k
         col = box.column(align=True)
-        for k, lab in (("line_wave", "Smooth → wavy"), ("wave_size", "Wave height"), ("wave_length", "Wave length"), ("wave_zigzag", "Round → zigzag"), ("wave_speed", "Ripple speed")):
+        for k, lab in (("line_wave", "Smooth → wavy"), ("wave_size", "Wave height"), ("wave_length", "Wave length"), ("wave_zigzag", "Round → zigzag"),
+                       ("wave_speed", "Ripple speed"), ("wave_dir", "Direction")):
             if k in f:
                 col.prop(f, '["%s"]' % k, text=lab, slider=True)
-        r = box.row(align=True); r.prop(s, "wave_preset", text="")
-        op = r.operator(TOONER_OT_face_wave.bl_idname, text="Key", icon="KEY_HLT"); op.preset = ""; op.key = True
+        r = box.row(align=True)
+        r.prop(context.scene.tool_settings, "use_keyframe_insert_auto", text="Auto key", toggle=True, icon="REC")
+        op = r.operator(TOONER_OT_face_wave.bl_idname, text="Key these", icon="KEY_HLT"); op.preset = ""; op.key = True
 
 
 class TOONER_PT_face_packs(_FacePanel, bpy.types.Panel):
@@ -618,7 +767,8 @@ class TOONER_PT_face_lib(_FacePanel, bpy.types.Panel):
 
 CLASSES = (ToonerFaceSettings, TOONER_OT_add_face, TOONER_OT_face_expr, TOONER_OT_face_viseme, TOONER_OT_face_mix, TOONER_OT_face_style,
            TOONER_OT_face_save_expr, TOONER_OT_face_save_shape, TOONER_OT_face_apply_shape, TOONER_OT_face_wave, TOONER_OT_pack_import,
-           TOONER_OT_pack_step, TOONER_OT_pack_key, TOONER_OT_face_blink, TOONER_OT_pack_add_drawing, TOONER_OT_face_part_toggle, TOONER_PT_face, TOONER_PT_face_expr, TOONER_PT_face_lines, TOONER_PT_face_packs, TOONER_PT_face_lib)
+           TOONER_OT_pack_step, TOONER_OT_pack_key, TOONER_OT_face_blink, TOONER_OT_pack_add_drawing, TOONER_OT_face_part_toggle, TOONER_OT_lipsync_load, TOONER_OT_lipsync_template, TOONER_OT_lipsync_assign, TOONER_OT_head_turn,
+           TOONER_PT_face, TOONER_PT_face_expr, TOONER_PT_face_lipsync, TOONER_PT_face_turn, TOONER_PT_face_lines, TOONER_PT_face_packs, TOONER_PT_face_lib)
 
 
 def register():

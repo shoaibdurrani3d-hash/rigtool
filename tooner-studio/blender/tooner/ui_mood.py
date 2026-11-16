@@ -104,6 +104,7 @@ class TOONER_OT_fill_key(bpy.types.Operator):
     drain: BoolProperty(default=False)
 
     def execute(self, context):
+        context.scene.tool_settings.use_keyframe_insert_auto = True
         ob = _active_fill(context); s = context.scene.tooner_mood
         if not ob:
             return {"CANCELLED"}
@@ -116,6 +117,7 @@ class TOONER_OT_fill_keyall(bpy.types.Operator):
     bl_description = "Key every fill setting and its colours at this frame (key different ones later to morph between them)"
 
     def execute(self, context):
+        context.scene.tool_settings.use_keyframe_insert_auto = True
         ob = _active_fill(context)
         if not ob:
             return {"CANCELLED"}
@@ -194,6 +196,33 @@ class TOONER_OT_fill_colors(bpy.types.Operator):
         if not ob:
             return {"CANCELLED"}
         MF.set_colors(ob, {"liquid": tuple(s.liquid_col), "liquid2": tuple(s.liquid2_col), "surface": tuple(s.surface_col), "particle": tuple(s.particle_col)})
+        return {"FINISHED"}
+
+
+class TOONER_OT_fill_mask(bpy.types.Operator, ImportHelper):
+    bl_idname = "tooner.fill_mask"; bl_label = "Mask from picture / video / sprite"; bl_options = {"REGISTER", "UNDO"}
+    bl_description = ("The fill shows only inside this picture's shape (see-through parts, or its background keyed out), frame by "
+                      "frame for videos, sprite sheets and image sequences (pick the first numbered file); the picture can show too")
+    filter_glob: StringProperty(default="*.png;*.jpg;*.jpeg;*.webp;*.svg;*.gif;*.mp4;*.mov;*.webm;*.avi;*.mkv;*.tif;*.tiff;*.bmp", options={"HIDDEN"})
+    rows: IntProperty(name="Sprite rows", default=0, min=0, max=64, description="A sprite sheet: its rows (0 = not a sheet)")
+    cols: IntProperty(name="Sprite columns", default=0, min=0, max=64)
+    key: EnumProperty(name="Shape from", items=[("auto", "Auto", "See-through parts, else the background colour"), ("alpha", "Transparency", ""),
+                                                ("black", "Black background", ""), ("white", "White background", ""), ("corner", "Corner colour", "")], default="auto")
+    show: BoolProperty(name="Show the picture too", default=True)
+    front: BoolProperty(name="Picture in front of the head", default=False)
+    fit: FloatProperty(name="Size", default=2.4, min=0.2, max=10, description="How big (head sizes)")
+    max_frames: IntProperty(name="Max frames", default=96, min=1, max=600)
+
+    def execute(self, context):
+        from . import maskmedia as MM
+        ob = _active_fill(context)
+        if not ob:
+            self.report({"WARNING"}, "Add a fill first"); return {"CANCELLED"}
+        try:
+            MM.set_mask(ob, bpy.path.abspath(self.filepath), self.rows, self.cols, self.key, self.show, self.front, self.fit, self.max_frames)
+        except Exception as e:
+            self.report({"ERROR"}, "Could not use it: %s" % e); return {"CANCELLED"}
+        self.report({"INFO"}, "Mask: %d frame(s)" % ob.get("mask_frames", 1))
         return {"FINISHED"}
 
 
@@ -286,6 +315,10 @@ class TOONER_PT_mood(bpy.types.Panel):
             r = col.row(align=True)
             clip = all(L.use_masks for L in ob.data.layers if L.name != "mask")
             r.operator(TOONER_OT_fill_toggle.bl_idname, text="Clip to head", icon="CHECKBOX_HLT" if clip else "CHECKBOX_DEHLT", depress=clip).what = "clip"
+            col = box.column(align=True); col.label(text="Mask: the head, or a picture / video / sprite")
+            col.operator(TOONER_OT_fill_mask.bl_idname, icon="IMAGE_RGB_ALPHA")
+            if "mask_scale" in ob:
+                r = col.row(align=True); r.prop(ob, '["mask_scale"]', text="Size"); r.prop(ob, '["mask_x"]', text="X"); r.prop(ob, '["mask_y"]', text="Y")
             col = box.column(align=True); col.label(text="Particles")
             for k, t in (("p_amount", "Amount"), ("p_size", "Size"), ("p_speed", "Speed"), ("p_spin", "Spin"), ("p_sway", "Sway"), ("p_shine", "Shine")):
                 col.prop(ob, '["%s"]' % k, text=t)
@@ -318,7 +351,7 @@ class TOONER_PT_mood(bpy.types.Panel):
 
 
 CLASSES = (ToonerMoodSettings, TOONER_OT_mood, TOONER_OT_mood_clear, TOONER_OT_fill_add, TOONER_OT_fill_key, TOONER_OT_fill_keyall,
-           TOONER_OT_fill_preset, TOONER_OT_fill_toggle, TOONER_OT_fill_particles, TOONER_OT_fill_particle_image, TOONER_OT_fill_colors,
+           TOONER_OT_fill_preset, TOONER_OT_fill_toggle, TOONER_OT_fill_particles, TOONER_OT_fill_particle_image, TOONER_OT_fill_colors, TOONER_OT_fill_mask,
            TOONER_OT_symbol_add, TOONER_OT_symbol_reanimate, TOONER_OT_symbol_folder, TOONER_PT_mood)
 
 
