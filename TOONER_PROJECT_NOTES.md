@@ -67,4 +67,7 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Test hooks: window.__toonerMap (WorldMap items), tests/phase14d.test.ts, phase14c4.test.ts.
 - Magic select (CutoutDialog, `magicSelect` in cutout.ts): click an object, it selects up to the white sticker border (Alt+click removes). Options: border whiteness, close gaps, include the border, or "where the colour changes". A gap in the border = "leaked" message.
 - Packaging: the AI worker runs from app.asar.unpacked, so onnxruntime-common must be in asarUnpack too (tests/packaging.test.ts checks every runtime require of onnxruntime-node is unpacked).
+- Pieces are now placed IN FRONT of the camera as it is at the playhead (`placeInFrontOfCamera` in pieces.ts): any yaw/pitch/roll/lens/shift, facing the camera, same look at rest at any spread (tests/phase14d camera-pose tests). Auto Split has Spread (Flat/Close/Normal/Wide) and Detail (depth model input size 770/1022/1400).
+- EXPERIMENTAL, off by default: "Snap to outlines" (`snapToRegions` + guided filter on the depth). On a simulated test it did NOT beat the plain depth split (fire pit 95% -> 52% in one layer), so do not turn it on by default without real-model data.
+- Auto Split is depth BANDS, not objects: on flat cartoon art (86% flat colour, outlines shrink to ~2px at the model's 39% scale) a ground ramp gets cut into stripes. Advice: 3 layers, Detail "Better", then Click-to-select / Lasso for the hero objects.
 

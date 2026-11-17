@@ -26,8 +26,8 @@ export function normalizeDepth(d: Float32Array): Float32Array {
   for (let i = 0; i < d.length; i++) out[i] = Math.max(0, Math.min(1, (d[i] - lo) / span));
   return out;
 }
-export async function estimateDepth(src: Pix, run: Runner, io: ModelIO): Promise<Float32Array> {
-  const [tw, th] = depthInputSize(src.width, src.height), small = resizePix(src, tw, th);
+export async function estimateDepth(src: Pix, run: Runner, io: ModelIO, longSide = 770): Promise<Float32Array> {
+  const [tw, th] = depthInputSize(src.width, src.height, longSide), small = resizePix(src, tw, th);
   const r = await run("depth", { [io.inputNames[0] || "pixel_values"]: { type: "float32", dims: [1, 3, th, tw], data: toCHW(small, IMAGENET_MEAN, IMAGENET_STD) } });
   const o = r.outputs[io.outputNames[0]] || Object.values(r.outputs)[0];
   if (!o) throw new Error("the depth model returned nothing");

@@ -119,7 +119,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
         let nm = name.trim() || L.name + " cut-out", k = 1; const base0 = nm; while (p.layers.some((q) => q.name === nm)) nm = base0 + " " + ++k;
         if (asObject) {
           // a scene object: its own position / turn / scale tracks, in the Map, cropped so its pivot is the object itself
-          p.layers.splice(i + 1, 0, pieceToProp(p, r.cut, bounds, L, { name: nm, z: depthZ, src: cutUrl }));
+          p.layers.splice(i + 1, 0, pieceToProp(p, r.cut, bounds, L, { name: nm, z: depthZ, src: cutUrl, t: useStore.getState().time }));
         } else {
           const cut: ImageLayer = { ...JSON.parse(JSON.stringify({ ...L, ambient: undefined })), id: "img_" + Math.random().toString(36).slice(2, 9), name: nm, src: cutUrl };
           if (L.fit === "cover") cut.depth = Math.min(2, (L.depth || 0) + 0.15);     // a cut-out in front of its background moves a bit more with the camera
@@ -170,7 +170,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
         <label title="Pull pale edge pixels toward the colour just inside the object">Clean pale fringe <input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} /></label>
         <button onClick={showPiece} disabled={empty} title="Show the cut piece on a dark background, to check its edges">Preview the piece</button>
         <label title="A scene object has its own position, rotation and scale (keyframes on the timeline), shows in the Map, and can be moved and turned there">Make it <select value={asObject ? "obj" : "layer"} onChange={(e) => setAsObject(e.target.value === "obj")}><option value="obj">A scene object (animatable, in the Map)</option><option value="layer">A screen layer (parallax depth)</option></select></label>
-        {asObject && <label title="How far behind the frame it stands. It keeps its size and place at rest; the camera then moves past it with real perspective">Depth <input type="range" min={0} max={3000} step={50} value={depthZ} onChange={(e) => setDepthZ(Number(e.target.value))} /> {depthZ}</label>}
+        {asObject && <label title="How far behind the camera's target it stands (0 = at the target, straight in front of the camera). It keeps its size and place in the picture at any distance; a camera move then shows real perspective">Distance <input type="range" min={0} max={3000} step={50} value={depthZ} onChange={(e) => setDepthZ(Number(e.target.value))} /> {depthZ}</label>}
         <label>Fill the hole <select value={fill} onChange={(e) => setFill(e.target.value as FillMode | "ai")} title="How the gap left behind is filled"><option value="sideways">Stretch sideways (skies, horizons, hills)</option><option value="vertical">Stretch up / down (walls, fences, trunks)</option><option value="smooth">Smooth blend (soft, even colours)</option>{models.ai && <option value="ai">AI fill (best detail; needs the model)</option>}</select></label>
         <label>New layer name <input type="text" value={name} placeholder={layer.name + " cut-out"} onChange={(e) => setName(e.target.value)} /></label>
       </div>

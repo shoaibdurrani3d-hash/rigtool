@@ -1,5 +1,6 @@
 // 14C stage 2: split a whole picture into depth layers (far -> near). Each nearer band is cut out of what is left and
 // the hole it leaves is filled, so stacked back together at rest the layers look exactly like the original.
+import { greyOf, guidedFilter } from "./imageops";
 import { buildCut, extractCut, featherMask, fillStretch, growMask, type FillMode, type Pix } from "./cutout";
 
 export interface Bands { labels: Uint8Array; cuts: number[]; counts: number[] }
@@ -15,7 +16,8 @@ function boxBlur(a: Float32Array, w: number, h: number, r: number): Float32Array
 }
 
 // 1-D k-means on the depth histogram -> n bands (0 = farthest). Then the label map is cleaned (mode filter, specks merged).
-export function splitDepthBands(depth: Float32Array, w: number, h: number, n: number, opts: { minArea?: number } = {}): Bands {
+export function splitDepthBands(depth: Float32Array, w: number, h: number, n: number, opts: { minArea?: number; src?: Pix; snap?: boolean; guide?: boolean } = {}): Bands {
+  if (opts.src && opts.guide !== false) depth = guidedFilter(greyOf(opts.src), depth, w, h, Math.max(4, Math.round(Math.max(w, h) / 160)), 0.0025);       // pull the soft depth edges onto the picture's outlines
   n = Math.max(2, Math.min(8, Math.round(n)));
   const d = boxBlur(depth, w, h, Math.max(1, Math.round(Math.max(w, h) / 300))), BINS = 256, hist = new Float64Array(BINS);
   for (let i = 0; i < d.length; i++) hist[Math.max(0, Math.min(BINS - 1, Math.floor(d[i] * BINS)))]++;
@@ -49,13 +51,71 @@ export function splitDepthBands(depth: Float32Array, w: number, h: number, n: nu
     for (let qi = 0; qi < q.length; qi++) { const i = q[qi], x = i % w, y = (i - x) / w; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (labels[j] === L) { if (!seen[j]) { seen[j] = 1; q.push(j); } } else border[labels[j]]++; } }
     if (q.length < minPix) { let best = -1, bv = 0; for (let k = 0; k < n; k++) if (border[k] > bv) { bv = border[k]; best = k; } if (best >= 0) for (const i of q) labels[i] = best; }
   }
+  if (opts.src && opts.snap !== false) labels = snapToRegions(opts.src, labels, w, h, n);
   const counts = new Array(n).fill(0); for (let i = 0; i < labels.length; i++) counts[labels[i]]++;
   return { labels, cuts, counts };
 }
 
+// Snap the layers to the picture's own shapes. In flat cartoon art every object is a flat-coloured area inside a dark outline, so
+// each such area belongs to ONE layer: it takes the band most of its pixels were given. Layer edges then follow the outlines
+// instead of cutting through a trunk or a hut, and the outline itself goes to the nearer of the two shapes it separates.
+export function snapToRegions(src: Pix, labels: Uint8Array, w: number, h: number, n: number, o: { dark?: number; edge?: number; minShare?: number } = {}): Uint8Array {
+  // an outline is a THIN dark stroke; a big dark area (a silhouette, a dark trunk) is a shape, not an outline: opening removes what is thin
+  const dark = o.dark ?? 90, g = greyOf(src), darkMask = new Uint8Array(w * h), outline = new Uint8Array(w * h), rOpen = Math.max(2, Math.round(Math.max(w, h) / 700));
+  for (let i = 0; i < g.length; i++) if (g[i] * 255 < dark) darkMask[i] = 255;
+  const body = growMask(growMask(darkMask, w, h, -rOpen), w, h, rOpen);              // dark areas thicker than the strokes
+  for (let i = 0; i < g.length; i++) if (darkMask[i] && !body[i]) outline[i] = 1;
+  // a strong change of colour between neighbours is an edge too (shapes with no drawn outline)
+  const d = src.data, edgeT = o.edge ?? 60;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {          // (the last column / row compare with the one neighbour they have)
+    const i = y * w + x, a = i * 4;
+    if (x < w - 1) { const b = a + 4; if (Math.abs(d[a] - d[b]) + Math.abs(d[a + 1] - d[b + 1]) + Math.abs(d[a + 2] - d[b + 2]) > edgeT) { outline[i] = 1; continue; } }
+    if (y < h - 1) { const c = a + w * 4; if (Math.abs(d[a] - d[c]) + Math.abs(d[a + 1] - d[c + 1]) + Math.abs(d[a + 2] - d[c + 2]) > edgeT) outline[i] = 1; }
+  }
+  // close hairline breaks in an outline (1 px) so a region cannot leak out through them
+  const closed = new Uint8Array(outline);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (!outline[i] && ((outline[i - 1] && outline[i + 1]) || (outline[i - w] && outline[i + w]))) closed[i] = 1; }
+  const region = new Int32Array(w * h).fill(-1), votes: Int32Array[] = [], areas: number[] = [];
+  for (let s0 = 0; s0 < region.length; s0++) {
+    if (region[s0] >= 0 || closed[s0]) continue;
+    const id = areas.length, q = [s0], v = new Int32Array(n); region[s0] = id;
+    for (let qi = 0; qi < q.length; qi++) {
+      const i = q[qi], x = i % w; v[labels[i]]++;
+      if (x > 0 && region[i - 1] < 0 && !closed[i - 1]) { region[i - 1] = id; q.push(i - 1); }
+      if (x < w - 1 && region[i + 1] < 0 && !closed[i + 1]) { region[i + 1] = id; q.push(i + 1); }
+      if (i >= w && region[i - w] < 0 && !closed[i - w]) { region[i - w] = id; q.push(i - w); }
+      if (i < region.length - w && region[i + w] < 0 && !closed[i + w]) { region[i + w] = id; q.push(i + w); }
+    }
+    votes.push(v); areas.push(q.length);
+  }
+  const minPix = Math.max(6, Math.round((o.minShare ?? 0.0003) * w * h)), pick = areas.map((a, id) => { if (a < minPix) return -1; let best = 0; for (let k = 1; k < n; k++) if (votes[id][k] > votes[id][best]) best = k; return best; });
+  const out = new Uint8Array(w * h), have = new Uint8Array(w * h);
+  for (let i = 0; i < out.length; i++) if (region[i] >= 0 && pick[region[i]] >= 0) { out[i] = pick[region[i]]; have[i] = 1; }
+  // outline pixels and specks join the neighbouring shape whose colour they are closest to (so a dark outline goes with its object and
+  // a pale anti-aliased edge goes with the sky it came from); on a tie the nearer layer wins. Spreads in from the shapes, a ring at a time.
+  const col = (i: number, j: number) => Math.abs(d[i * 4] - d[j * 4]) + Math.abs(d[i * 4 + 1] - d[j * 4 + 1]) + Math.abs(d[i * 4 + 2] - d[j * 4 + 2]);
+  for (let round = 0; round < 10; round++) {
+    const add: number[] = [], lab: number[] = [];
+    for (let i = 0; i < out.length; i++) {
+      if (have[i]) continue;
+      const x = i % w; let best = -1, bd = 1e9;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < out.length - w ? i + w : -1]) {
+        if (j < 0 || !have[j]) continue;
+        const dd = col(i, j);
+        if (dd < bd || (dd === bd && out[j] > best)) { bd = dd; best = out[j]; }
+      }
+      if (best >= 0) { add.push(i); lab.push(best); }
+    }
+    if (!add.length) break;
+    add.forEach((i, k) => { out[i] = lab[k]; have[i] = 1; });
+  }
+  for (let i = 0; i < out.length; i++) if (!have[i]) out[i] = labels[i];
+  return out;
+}
+
 export interface SplitLayer { name: string; pix: Pix; depth: number; band: number; share: number }
 export interface AutoSplitOptions {
-  bands: number; grow?: number; feather?: number; shrink?: number; clean?: boolean; fill?: FillMode | "ai";   // clean (default): pieces get clean edges; false: exact at rest
+  bands: number; snap?: boolean; grow?: number; feather?: number; shrink?: number; clean?: boolean; fill?: FillMode | "ai";   // clean (default): pieces get clean edges; false: exact at rest
   aiFill?: (img: Pix, hole: Uint8Array) => Promise<Pix>;        // given for the "ai" fill
   minArea?: number; onStep?: (done: number, total: number, what: string) => void;
 }
@@ -63,7 +123,7 @@ const NAMES: Record<number, string[]> = { 2: ["Far", "Near"], 3: ["Far", "Middle
 const nameFor = (k: number, n: number) => (NAMES[n] || [])[k] || "Band " + (k + 1);
 
 export async function autoSplit(src: Pix, depth: Float32Array, o: AutoSplitOptions): Promise<{ layers: SplitLayer[]; bands: Bands }> {
-  const { width: w, height: h } = src, bands = splitDepthBands(depth, w, h, o.bands, { minArea: o.minArea }), n = bands.counts.length;
+  const { width: w, height: h } = src, bands = splitDepthBands(depth, w, h, o.bands, { minArea: o.minArea, src: o.snap ? src : undefined, snap: o.snap, guide: o.snap }), n = bands.counts.length;
   let cur: Pix = { data: new Uint8ClampedArray(src.data), width: w, height: h };
   const layers: SplitLayer[] = [], mode = o.fill ?? "sideways";
   for (let k = n - 1; k >= 1; k--) {                                               // nearest first

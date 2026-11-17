@@ -1,7 +1,7 @@
 // Phase 14C+: clean cut edges, and cut pieces as animatable scene objects.
 import { describe, it, expect } from "vitest";
 import { buildCut, defringe, growMask, maskArea, type Pix } from "../src/engine/cutout";
-import { alphaBounds, cropTo, depthFactor, pieceToProp, separateObjects } from "../src/engine/pieces";
+import { alphaBounds, cropTo, depthFactor, pieceToProp, placeInFrontOfCamera, separateObjects } from "../src/engine/pieces";
 import { newProject } from "../src/engine/project";
 import { propFrame } from "../src/engine/props";
 import { cameraStateAt, makeProjector } from "../src/engine/camera";
@@ -138,4 +138,39 @@ describe("Phase 14C+: magic select (click an object, stops at its white border)"
     expect(r.mask[45 * MW + 45]).toBe(255); expect(r.mask[32 * MW + 32]).toBe(0); expect(r.mask[5 * MW + 5]).toBe(0);
   });
   it("a click outside the picture selects nothing", () => { expect(magicSelect(sticker(), -5, 10).area).toBe(0); });
+});
+
+describe("Phase 14C+: pieces are placed in front of the camera, whatever the camera is doing", () => {
+  const POSES: [string, Partial<{ yaw: number; pitch: number; roll: number; dist: number; fov: number; tx: number; ty: number; tz: number; shiftX: number }>][] = [
+    ["straight on", {}],
+    ["turned 25 deg", { yaw: 25 }],
+    ["tilted down 15 deg", { pitch: 15 }],
+    ["turned, tilted and rolled", { yaw: -30, pitch: -12, roll: 7 }],
+    ["pulled back with a long lens, off to one side", { dist: 3100, fov: 18, tx: 1500, ty: 400, tz: 300 }],
+    ["lens shifted", { shiftX: 0.1 }]
+  ];
+  for (const [name, pose] of POSES) {
+    it(`${name}: a piece at any spread covers the same screen spot at the same size, square-on`, () => {
+      const P = newProject(); Object.assign(P.camera.base, pose);
+      const bg: ImageLayer = { id: "bg", kind: "image", name: "bg", visible: true, src: "", w: 1376, h: 768, x: 0, y: 0, z: 0, scale: 1, fit: "cover" };
+      const b = { x0: 300, y0: 200, x1: 499, y1: 399 }, kc = Math.max(P.width / 1376, P.height / 768);
+      const want = { x: (P.width - 1376 * kc) / 2 + 400 * kc, y: (P.height - 768 * kc) / 2 + 300 * kc };
+      const cam = makeProjector(cameraStateAt(P.camera, 0), P.width, P.height);
+      for (const spread of [0, 600, 2500]) {
+        const l = pieceToProp(P, { data: new Uint8ClampedArray(4), width: 1, height: 1 }, b, bg, { name: "p", z: spread, src: "x", t: 0 }), f = propFrame(P, l, 0, cam)!;
+        expect(f.x).toBeCloseTo(want.x, 0); expect(f.y).toBeCloseTo(want.y, 0);
+        expect(f.ax[0] * 200).toBeCloseTo(200 * kc, 0); expect(f.ay[1] * 200).toBeCloseTo(200 * kc, 0);       // the same drawn size
+        expect(Math.abs(f.ax[1]) * 200).toBeLessThan(0.6); expect(Math.abs(f.ay[0]) * 200).toBeLessThan(0.6);    // not skewed or turned on screen
+      }
+    });
+  }
+  it("it is placed IN FRONT of the camera, spread further away than the target, never behind or beside it", () => {
+    const P = newProject(); Object.assign(P.camera.base, { yaw: 30, pitch: 10 });
+    const cs = cameraStateAt(P.camera, 0), cam = makeProjector(cs, P.width, P.height);
+    for (const spread of [0, 500, 2000]) {
+      const q = placeInFrontOfCamera(P, 0, 960, 540, spread), v = [q.pos[0] - cam.pos[0], q.pos[1] - cam.pos[1], q.pos[2] - cam.pos[2]];
+      const along = v[0] * cam.forward[0] + v[1] * cam.forward[1] + v[2] * cam.forward[2];
+      expect(along).toBeCloseTo(cs.dist + spread, 3);                                        // distance along the view direction
+    }
+  });
 });
