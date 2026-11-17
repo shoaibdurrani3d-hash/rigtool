@@ -31,6 +31,7 @@
     ],
     "asarUnpack": [
       "node_modules/onnxruntime-node/**",
+      "node_modules/onnxruntime-common/**",
       "electron/ai.cjs",
       "electron/ai-worker.cjs"
     ],
