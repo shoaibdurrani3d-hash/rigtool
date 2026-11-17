@@ -1,6 +1,6 @@
 // Phase 14B: ambient motion (pure functions of time).
 import { describe, it, expect } from "vitest";
-import { ambientAt, type Ambient } from "../src/engine/ambient";
+import { ambientAt, pathProgress, type Ambient } from "../src/engine/ambient";
 
 describe("Phase 14B: ambient motion", () => {
   it("none or zero amount does nothing", () => {
@@ -30,5 +30,19 @@ describe("Phase 14B: ambient motion", () => {
   });
   it("phase offsets layers", () => {
     expect(ambientAt({ kind: "pulse", amount: 0.2, speed: 1, phase: 0.25 }, 0).scale).toBeCloseTo(1.2);
+  });
+  it("bend leans the top by up to its angle (as a tangent), not a rotation", () => {
+    const a: Ambient = { kind: "bend", amount: 12, speed: 0.25 };
+    let m = 0; for (let t = 0; t < 8; t += 0.05) { const x = ambientAt(a, t); expect(x.rot).toBe(0); m = Math.max(m, Math.abs(x.bend)); }
+    expect(m).toBeLessThanOrEqual(Math.tan((12 * Math.PI) / 180) + 1e-9); expect(m).toBeGreaterThan(0.1);
+  });
+  it("a path loop wraps, or goes there and back", () => {
+    const a: Ambient = { kind: "path", amount: 1, speed: 0.1, path: "p" };
+    expect(pathProgress(a, 0)).toBe(0); expect(pathProgress(a, 5)).toBeCloseTo(0.5); expect(pathProgress(a, 10)).toBeCloseTo(0); expect(pathProgress(a, 12.5)).toBeCloseTo(0.25);
+    const b = { ...a, back: true };
+    expect(pathProgress(b, 5)).toBeCloseTo(1); expect(pathProgress(b, 7.5)).toBeCloseTo(0.5); expect(pathProgress(b, 10)).toBeCloseTo(0);
+  });
+  it("a path layer with zero amount still moves (amount is not used)", () => {
+    expect(pathProgress({ kind: "path", amount: 0, speed: 1, phase: 0.2 }, 0)).toBeCloseTo(0.2);
   });
 });

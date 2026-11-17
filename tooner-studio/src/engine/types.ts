@@ -50,6 +50,7 @@ export interface CharacterLook {
 export interface IdleLife { on: boolean; breath: number; sway: number; legs: number; arms: number; head: number; speed: number }
 export interface CharacterLayer {
   id: string; kind: "character"; name: string; visible: boolean;
+  ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   life?: IdleLife;
   noCast?: string[]; noLight?: string[];   // lighting: body parts (armR armL legR legL body head) left out of the shadow / kept unlit
   charType: string;
@@ -88,6 +89,7 @@ export interface ImageLayer {
 
 export interface ShapeLayer {
   id: string; kind: "shape"; name: string; visible: boolean;
+  ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   paths: VPath[];        // local coordinates around the layer origin
   appearance: Appearance;
   x: number; y: number; z: number; rotation: number; scale: number;
@@ -121,6 +123,7 @@ export interface SkBone {
   wave?: { amp: number; speed: number; lag: number };   // procedural swimming / wagging motion
 }
 export interface RigLayer {
+  ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   id: string; kind: "rig"; name: string; visible: boolean;
   life?: IdleLife;
   skeleton?: { bones: SkBone[] };   // custom skeleton (replaces the human rig + library poses)
@@ -204,6 +207,7 @@ export interface BakeOpts { t0: number; t1: number; every: number; tolerance: nu
 export interface BakeRecord { opts: BakeOpts; at: number; backup: Record<string, unknown>; made: string[]; notes: string[] }
 export interface PropLayer {
   id: string; kind: "prop"; name: string; visible: boolean;
+  ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   items: PartItem[]; w: number; h: number;      // art (centred on w/2, h/2)
   z: number;
   tracks: Record<string, Key<number>[]>;        // free: x, y, z · attached: ox, oy, oz · both: rx, ry, rot (= Z), scale, opacity

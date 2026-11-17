@@ -1,6 +1,6 @@
 // Draws a project frame to a 2D canvas through the 3D camera.
 import { SR } from "../core/sr";
-import { ambientAt } from "./ambient";
+import { ambientAt, pathProgress, type Ambient } from "./ambient";
 import { parallaxFor, parallaxRect } from "./parallax";
 import { cameraStateAt, camScene, dot, makeProjector, type Projected, type Projector, type V3 } from "./camera";
 import { evalKeys } from "./keys";
@@ -25,7 +25,7 @@ import { autoFlexAmount, bendAngle, bendSide, flexWarp, flexWidths, morphItems }
 import type { StrokeStyle } from "../vector/stroke";
 import { drawFoot, drawHand, drawPart, limbVPath, partStrokes, torsoPath } from "./charart";
 import { drawAppearance, paintStyle } from "../vector/stroke";
-import { ellipsePath, flatten, liveCorners, mapPath, type VPath } from "../vector/geom";
+import { ellipsePath, flatten, liveCorners, mapPath, pointAt, type Flat, type VPath } from "../vector/geom";
 
 export interface RenderOpts { gpu?: boolean; cam?: Projector; noCast?: boolean; noLights?: boolean; camT?: number; noCaptions?: boolean; noTransition?: boolean; selection?: string | null; guides?: boolean; transparent?: boolean; rigEdit?: string | null; shapeEdit?: { part: string; key: string } | null }
 export interface CharHit { id: string; head: Projected; joints: Record<string, Projected>; ground: Projected | null; shape?: VPath[]; kind?: "character" | "shape" | "image" | "rig"; box?: [number, number, number, number] }
@@ -247,12 +247,12 @@ function drawImage(ctx: CanvasRenderingContext2D, l: ImageLayer, cam: Projector,
   const am = ambientAt(l.ambient, t);
   const w = l.w * l.scale, h = l.h * l.scale, ya = ((l.yaw || 0) * Math.PI) / 180, co = Math.cos(ya), si = Math.sin(ya);
   const ox = am.swing;   // drift on a placed picture: sways to and fro along the grid
-  const world = (u: number, v: number): V3 => l.plane === "floor" ? [l.x + ox + (u - 0.5) * w * co - (0.5 - v) * h * si, groundY, l.z + (u - 0.5) * w * si + (0.5 - v) * h * co] : [l.x + ox + (u - 0.5) * w * co, l.y + (v - 0.5) * h, l.z + (u - 0.5) * w * si];
+  const lean = (v: number) => am.bend * h * (1 - v) * (1 - v);   // mesh bend: the top leans, the base stays
+  const world = (u: number, v: number): V3 => l.plane === "floor" ? [l.x + ox + (u - 0.5) * w * co - (0.5 - v) * h * si, groundY, l.z + (u - 0.5) * w * si + (0.5 - v) * h * co] : [l.x + ox + lean(v) * co + (u - 0.5) * w * co, l.y + (v - 0.5) * h, l.z + lean(v) * si + (u - 0.5) * w * si];
   const N = 10, G: (Projected | null)[][] = [];
   for (let j = 0; j <= N; j++) { G.push([]); for (let i = 0; i <= N; i++) { const q = cam.project(world(i / N, j / N)); G[j].push(q && q.depth > 1 ? q : null); } }
   ctx.save();
   ctx.setTransform(base);
-  ctx.globalAlpha *= am.alpha;
   if (am.rot || am.scale !== 1) {   // sway / pulse around the bottom centre of the picture
     const pv = cam.project(world(0.5, 1));
     if (pv) { ctx.translate(pv.x, pv.y); ctx.rotate((am.rot * Math.PI) / 180); ctx.scale(am.scale, am.scale); ctx.translate(-pv.x, -pv.y); }
@@ -614,6 +614,53 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   const rigHost = new Set(project.layers.filter((q) => q.kind === "rig" && q.visible && !q.skeleton?.bones.length).map((q) => q.id));
   const backs: ((c: CanvasRenderingContext2D) => void)[] = [];
   const hits: CharHit[] = [];
+  // 14B: ambient motion on any layer: the layer is drawn through a transform about its pivot (sway / bend turn it,
+  // pulse scales it, flicker / twinkle fade it, a path carries it). Draw code sets its own transform from `base`, so the
+  // transform is folded into every setTransform while it draws.
+  const pathFlats = new Map<string, { flat: Flat; z: number } | null>();
+  const pathOf = (id: string) => {
+    if (!pathFlats.has(id)) {
+      const L = project.layers.find((q) => q.id === id);
+      if (L && L.kind === "shape" && L.paths[0]) {
+        const r = (L.rotation * Math.PI) / 180, cr = Math.cos(r), sr = Math.sin(r);
+        pathFlats.set(id, { flat: flatten(mapPath(L.paths[0], (x, y) => [L.x + (x * cr - y * sr) * L.scale, L.y + (x * sr + y * cr) * L.scale]), 1), z: L.z });
+      } else pathFlats.set(id, null);
+    }
+    return pathFlats.get(id)!;
+  };
+  const amb = (l: { kind: string; ambient?: Ambient }, pivot: V3, draw: (c: CanvasRenderingContext2D) => void) => {
+    const a = l.ambient;
+    if (!a) return draw;
+    const own = l.kind === "image";       // pictures turn / scale / bend / drift themselves; here they only get faded and carried along a path
+    return (ctx: CanvasRenderingContext2D) => {
+      const am = ambientAt(a, t), P = cam.project(pivot);
+      if (!P) { draw(ctx); return; }
+      let ox = 0, oy = 0, rot = own ? 0 : am.rot + (am.bend ? Math.atan(am.bend) * (180 / Math.PI) * 0.6 : 0);
+      const sc = own ? 1 : am.scale;
+      if (a.kind === "path" && a.path) {
+        const G = pathOf(a.path);
+        if (G && G.flat.length > 0) {
+          const q = pointAt(G.flat, pathProgress(a, t)), Q = cam.project([q.x, q.y, G.z]);
+          if (Q) { ox = Q.x - P.x; oy = Q.y - P.y; if (a.follow) rot += (Math.atan2(q.ty, q.tx) * 180) / Math.PI; }
+        }
+      }
+      if (!ox && !oy && !rot && sc === 1 && am.alpha === 1) { draw(ctx); return; }
+      const T = new DOMMatrix().translate(P.x + ox, P.y + oy).rotate(rot).scale(sc).translate(-P.x, -P.y);
+      const run = (c: CanvasRenderingContext2D) => {
+        const set = c.setTransform.bind(c);
+        c.save();
+        c.setTransform = ((...args: unknown[]) => { const q = args.length === 1 ? (args[0] as DOMMatrix) : new DOMMatrix(args as number[]); set(new DOMMatrix([q.a, q.b, q.c, q.d, q.e, q.f]).multiply(T)); }) as typeof c.setTransform;
+        c.transform(T.a, T.b, T.c, T.d, T.e, T.f);
+        try { draw(c); } finally { c.setTransform = set as typeof c.setTransform; c.restore(); }
+      };
+      if (am.alpha < 1 && typeof document !== "undefined") {
+        // fade the whole layer as one picture (overlapping parts / mesh seams must not show through each other)
+        const oc = document.createElement("canvas"); oc.width = ctx.canvas.width; oc.height = ctx.canvas.height;
+        const o = oc.getContext("2d")!; o.setTransform(ctx.getTransform()); run(o);
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha *= am.alpha; ctx.drawImage(oc, 0, 0); ctx.restore();
+      } else run(ctx);
+    };
+  };
   const hostById = new Map(project.layers.filter((q): q is Animated => q.kind === "character" || q.kind === "rig").map((q) => [q.id, q]));
   for (const l of project.layers) {
     if (!l.visible || l.kind === "audio" || l.kind === "light" || l.kind === "caption") continue;
@@ -751,7 +798,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const hp = hostL && (hostL.kind === "character" || hostL.kind === "rig") ? placementOf(hostL, project, t) : null;
       const pA: LitAnchor = hp ? { foot: [hp.x, hp.y, hp.z], size: charH(hostL!) * 0.4, s: 1 } : { foot: [trackAt(l, "x", t), trackAt(l, "y", t) + ph / 2, trackAt(l, "z", t)], size: ph, s: 1 };
       const plain = !!l.fx || (l.blend && l.blend !== "normal");
-      items.push({ depth: f ? f.depth : 1e9, host: att?.layer, plane: { kind: "screen", at: [trackAt(l, "x", t), trackAt(l, "y", t), trackAt(l, "z", t)] }, mid: att?.order === "between", front: f ? undefined : true, lit: plain ? undefined : { A: pA, mode: "full" }, draw: (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } });
+      items.push({ depth: f ? f.depth : 1e9, host: att?.layer, plane: { kind: "screen", at: [trackAt(l, "x", t), trackAt(l, "y", t), trackAt(l, "z", t)] }, mid: att?.order === "between", front: f ? undefined : true, lit: plain ? undefined : { A: pA, mode: "full" }, draw: att ? (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } : amb(l, [trackAt(l, "x", t), trackAt(l, "y", t) + ph / 2, trackAt(l, "z", t)], (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); }) });
       continue;
     }
     if (l.kind === "image" && l.fit === "cover") {
@@ -760,7 +807,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
         ctx.save(); ctx.setTransform(base); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.globalAlpha *= am.alpha;
         // sway / pulse turn and scale around the frame's bottom centre (the "ground")
         if (am.rot || am.scale !== 1) { ctx.translate(W / 2, H); ctx.rotate((am.rot * Math.PI) / 180); ctx.scale(am.scale, am.scale); ctx.translate(-W / 2, -H); }
-        if (am.dx) { const w = r.w; let x = r.x + (am.dx % w); if (x > 0) x -= w; for (; x < W; x += w) ctx.drawImage(im, x, r.y, r.w, r.h); }   // drift loops: the picture tiles
+        if (am.bend) { const N = 32; for (let i = 0; i < N; i++) { const v = (i + 0.5) / N, sy = (i / N) * l.h, sh = l.h / N, dy = r.y + (i / N) * r.h; ctx.drawImage(im, 0, sy, l.w, Math.min(l.h - sy, sh + 1), r.x + am.bend * r.h * (1 - v) * (1 - v), dy, r.w, r.h / N + 1); } }   // mesh bend: strips lean more toward the top
+        else if (am.dx) { const w = r.w; let x = r.x + (am.dx % w); if (x > 0) x -= w; for (; x < W; x += w) ctx.drawImage(im, x, r.y, r.w, r.h); }   // drift loops: the picture tiles
         else ctx.drawImage(im, r.x, r.y, r.w, r.h);
         ctx.restore(); });
       continue;
@@ -768,23 +816,23 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     if (l.kind === "image") {
       // depth measured at the ground (like a character's feet): a tilted camera must not bring a tall backdrop in front
       const c = cam.project([l.x, project.groundY ?? l.y, l.z]);
-      items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, plane: l.plane === "floor" ? { kind: "floor", y: project.groundY ?? l.y } : { kind: "stand", foot: [l.x, project.groundY ?? l.y, l.z] }, lit: { A: null, mode: "scene" }, draw: (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY, t) });
+      items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, plane: l.plane === "floor" ? { kind: "floor", y: project.groundY ?? l.y } : { kind: "stand", foot: [l.x, project.groundY ?? l.y, l.z] }, lit: { A: null, mode: "scene" }, draw: amb(l, [l.x, project.groundY ?? l.y, l.z], (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY, t)) });
     } else if (l.kind === "shape") {
       if (l.feature && project.layers.some((q) => q.id === l.feature!.layer && q.visible && (q.kind === "facekit" || q.kind === "face"))) continue;   // drawn as part of that face
       const c = cam.project([l.x, l.y, l.z]);
-      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [l.x, l.y, l.z] }, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => drawShape(ctx, l, cam, t, hits) });
+      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [l.x, l.y, l.z] }, lit: { A: null, mode: "tint" }, draw: amb(l, [l.x, l.y, l.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, l, cam, t, hits)) });
     } else if (l.kind === "rig") {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
       hostFoot[l.id] = [pl.x, pl.y, pl.z];
-      items.push({ depth: c ? c.depth : 1e9, who: l, plane: { kind: "stand", foot: [pl.x, pl.y, pl.z] }, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined, mids[l.id] ? () => { for (const f of mids[l.id]) f(ctx); } : undefined) });
+      items.push({ depth: c ? c.depth : 1e9, who: l, plane: { kind: "stand", foot: [pl.x, pl.y, pl.z] }, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: amb(l, [pl.x, pl.y, pl.z], (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined, mids[l.id] ? () => { for (const f of mids[l.id]) f(ctx); } : undefined)) });
     } else {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
       hostFoot[l.id] = [pl.x, pl.y, pl.z];
-      items.push({ depth: c ? c.depth : 1e9, who: l, plane: { kind: "stand", foot: [pl.x, pl.y, pl.z] }, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: (ctx: CanvasRenderingContext2D) => drawCharacter(ctx, l, project, t, cam, opts, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined) });
+      items.push({ depth: c ? c.depth : 1e9, who: l, plane: { kind: "stand", foot: [pl.x, pl.y, pl.z] }, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: amb(l, [pl.x, pl.y, pl.z], (ctx: CanvasRenderingContext2D) => drawCharacter(ctx, l, project, t, cam, opts, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined)) });
     }
   }
   // a face on a character is part of its head: drawn in the character's own order (arms in front cover it)

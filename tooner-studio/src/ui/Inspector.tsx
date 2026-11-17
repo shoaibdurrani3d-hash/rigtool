@@ -1,3 +1,4 @@
+import { lazy, Suspense, useState } from "react";
 import { CaptionPanel, ShotPanel, ShotsBox } from "./StoryPanels";
 import { liveCorners } from "../vector/geom";
 import { newPropTracks } from "../engine/props";
@@ -6,7 +7,7 @@ import LightPanel from "./LightPanel";
 import { SR } from "../core/sr";
 import { cameraStateAt, focalFor, fovFromLens, lensFromFov } from "../engine/camera";
 import { evalKeys } from "../engine/keys";
-import type { AudioLayer, CameraState, CharacterLayer, Ease, ImageLayer, PartName, PropAttach, PropLayer, ShapeLayer } from "../engine/types";
+import type { AudioLayer, CameraState, CharacterLayer, Ease, ImageLayer, PartName, PropAttach, PropLayer, RigLayer, ShapeLayer } from "../engine/types";
 import { attachBones } from "../engine/props";
 import { TrackNum } from "./PartCard";
 import { partStrokes, PARTS } from "../engine/charart";
@@ -24,10 +25,9 @@ const FaceRigPanel = lazy(() => import("./FaceRigPanel"));
 import FxPanel from "./FxPanel";
 import LifeBox from "./LifeBox";
 import { PanelGuard } from "./PanelGuard";
-const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
-import { lazy, Suspense, useState } from "react";
 import { AMBIENT_KINDS, type Ambient } from "../engine/ambient";
+const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 
 
 function CharacterPanel({ L }: { L: CharacterLayer }) {
@@ -372,22 +372,39 @@ function AudioPanel({ L }: { L: AudioLayer }) {
   );
 }
 
-function AmbientEditor({ value, onChange }: { value?: Ambient; onChange: (a: Ambient | undefined) => void }) {
+function AmbientEditor({ value, onChange, isImage }: { value?: Ambient; onChange: (a: Ambient | undefined) => void; isImage?: boolean }) {
+  const st = usePanelStore();
   const K = value && AMBIENT_KINDS.find((k) => k.kind === value.kind);
+  const shapes = st.project.layers.filter((l) => l.kind === "shape") as ShapeLayer[];
+  const kinds = AMBIENT_KINDS.filter((k) => isImage !== false || k.kind !== "drift");   // drift = pictures only
   return (
     <>
       <div className="prop"><span className="lbl">Ambient motion</span>
-        <select value={value?.kind || ""} onChange={(e) => { const k = AMBIENT_KINDS.find((q) => q.kind === e.target.value); onChange(k ? { kind: k.kind, amount: k.amount[1] / 2, speed: k.speed, phase: value?.phase } : undefined); }}>
-          <option value="">None</option>{AMBIENT_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+        <select value={value?.kind || ""} onChange={(e) => { const k = AMBIENT_KINDS.find((q) => q.kind === e.target.value); onChange(k ? { ...(k.kind === "path" ? { path: value?.path, back: value?.back, follow: value?.follow } : {}), kind: k.kind, amount: k.kind === "path" ? 1 : k.amount[1] / 2, speed: k.speed, phase: value?.phase } : undefined); }}>
+          <option value="">None</option>{kinds.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
         </select></div>
       {value && K && <>
-        <Num label="Amount" value={value.amount} min={K.amount[0]} max={K.amount[1]} step={K.amount[2]} onChange={(v) => onChange({ ...value, amount: v })} />
-        <Num label="Speed (cycles / s)" value={value.speed} min={0.02} max={8} step={0.02} onChange={(v) => onChange({ ...value, speed: v })} />
+        {value.kind !== "path" && <Num label="Amount" value={value.amount} min={K.amount[0]} max={K.amount[1]} step={K.amount[2]} onChange={(v) => onChange({ ...value, amount: v })} />}
+        {value.kind === "path" && <>
+          <div className="prop"><span className="lbl">Path (a Shape layer)</span>
+            <select value={value.path || ""} onChange={(e) => { const id = e.target.value; if (id) st.updateLayer(id, (l) => { (l as ShapeLayer).guide = true; }); onChange({ ...value, path: id || undefined }); }}>
+              <option value="">Pick a drawn path…</option>{shapes.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
+            </select></div>
+          {!shapes.length && <div className="hint">Draw a line with the Pen tool first; it becomes the path (and is hidden from renders).</div>}
+          <div className="prop"><label><input type="checkbox" checked={!!value.back} onChange={(e) => onChange({ ...value, back: e.target.checked })} /> There and back (instead of restarting)</label></div>
+          <div className="prop"><label><input type="checkbox" checked={!!value.follow} onChange={(e) => onChange({ ...value, follow: e.target.checked })} /> Turn to face the way it goes</label></div>
+        </>}
+        <Num label={value.kind === "path" ? "Speed (laps / s)" : "Speed (cycles / s)"} value={value.speed} min={0.02} max={8} step={0.02} onChange={(v) => onChange({ ...value, speed: v })} />
         <Num label="Offset (0–1, so layers don't move together)" value={value.phase || 0} min={0} max={1} step={0.01} onChange={(v) => onChange({ ...value, phase: v })} />
         <div className="hint">{K.hint} Loops forever, no keyframes.</div>
       </>}
     </>
   );
+}
+
+function AmbientSection({ L }: { L: CharacterLayer | RigLayer | PropLayer | ShapeLayer }) {
+  const s = usePanelStore();
+  return <><h4>Ambient motion</h4><AmbientEditor isImage={false} value={L.ambient} onChange={(a) => s.updateLayer(L.id, (l) => { (l as { ambient?: Ambient }).ambient = a; })} /></>;
 }
 
 function ImagePanel({ L }: { L: ImageLayer }) {
@@ -400,7 +417,7 @@ function ImagePanel({ L }: { L: ImageLayer }) {
         <select value={L.fit === "cover" ? "screen" : L.plane === "floor" ? "floor" : "wall"} onChange={(e) => upd((l) => { const v = e.target.value; l.fit = v === "screen" ? "cover" : "free"; l.plane = v === "floor" ? "floor" : "wall"; })}>
           <option value="screen">Fixed to the screen (ignores the camera)</option><option value="wall">Wall in the scene (locked to the grid)</option><option value="floor">Floor (lies on the grid)</option>
         </select></div>
-      <AmbientEditor value={L.ambient} onChange={(a) => upd((l) => { l.ambient = a; })} />
+      <AmbientEditor isImage value={L.ambient} onChange={(a) => upd((l) => { l.ambient = a; })} />
       {L.fit === "cover" ? <>
         <Num label="Parallax depth (0 sky … 1 ground … 1.3 foreground)" value={L.depth ?? 0} min={0} max={2} step={0.01} onChange={(v) => upd((l) => { l.depth = v || undefined; if (v && !l.overscan) l.overscan = 1.15; })} />
         <Num label="Extra size (room to move)" value={L.overscan ?? 1} min={1} max={2} step={0.01} onChange={(v) => upd((l) => { l.overscan = v; })} />
@@ -554,6 +571,7 @@ export default function Inspector() {
       {layer && layer.kind === "facerig" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceRigPanel L={layer} /></Suspense>}
       {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
+      {layer && (layer.kind === "character" || layer.kind === "rig" || (layer.kind === "prop" && !layer.helper && !layer.model) || layer.kind === "shape") && <AmbientSection L={layer} />}
       {layer && ((layer.kind === "prop" && !layer.helper) || layer.kind === "character" || layer.kind === "rig") && <PhysicsPanel key={"ph" + layer.id} L={layer} />}
       {layer && layer.kind === "light" && <LightPanel L={layer} />}
       {layer && layer.kind === "caption" && <CaptionPanel L={layer} />}
