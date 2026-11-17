@@ -80,6 +80,7 @@ export interface ImageLayer {
   x: number; y: number; z: number; scale: number;
   fit: "cover" | "free";
   depth?: number;        // 14A parallax (fit "cover" only): 0 = fixed sky, 1 = follows the camera like the ground, >1 = foreground; unset = ignores the camera
+  ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes (sway, pulse, flicker, twinkle, drift)
   overscan?: number;     // 14A: extra size (1 = none) so a parallax layer has room to move without showing its edge
   plane?: "wall" | "floor"; yaw?: number;   // in the scene: a wall standing on the grid (turned by yaw) or lying flat on the ground
   t0?: number; t1?: number;                 // shown only from t0 to t1 (a story set used by some shots)

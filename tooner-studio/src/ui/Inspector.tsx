@@ -27,6 +27,7 @@ import { PanelGuard } from "./PanelGuard";
 const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { lazy, Suspense, useState } from "react";
+import { AMBIENT_KINDS, type Ambient } from "../engine/ambient";
 
 
 function CharacterPanel({ L }: { L: CharacterLayer }) {
@@ -371,6 +372,24 @@ function AudioPanel({ L }: { L: AudioLayer }) {
   );
 }
 
+function AmbientEditor({ value, onChange }: { value?: Ambient; onChange: (a: Ambient | undefined) => void }) {
+  const K = value && AMBIENT_KINDS.find((k) => k.kind === value.kind);
+  return (
+    <>
+      <div className="prop"><span className="lbl">Ambient motion</span>
+        <select value={value?.kind || ""} onChange={(e) => { const k = AMBIENT_KINDS.find((q) => q.kind === e.target.value); onChange(k ? { kind: k.kind, amount: k.amount[1] / 2, speed: k.speed, phase: value?.phase } : undefined); }}>
+          <option value="">None</option>{AMBIENT_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+        </select></div>
+      {value && K && <>
+        <Num label="Amount" value={value.amount} min={K.amount[0]} max={K.amount[1]} step={K.amount[2]} onChange={(v) => onChange({ ...value, amount: v })} />
+        <Num label="Speed (cycles / s)" value={value.speed} min={0.02} max={8} step={0.02} onChange={(v) => onChange({ ...value, speed: v })} />
+        <Num label="Offset (0–1, so layers don't move together)" value={value.phase || 0} min={0} max={1} step={0.01} onChange={(v) => onChange({ ...value, phase: v })} />
+        <div className="hint">{K.hint} Loops forever, no keyframes.</div>
+      </>}
+    </>
+  );
+}
+
 function ImagePanel({ L }: { L: ImageLayer }) {
   const s = usePanelStore();
   const upd = (fn: (l: ImageLayer) => void) => s.updateLayer(L.id, (l) => fn(l as ImageLayer));
@@ -381,6 +400,7 @@ function ImagePanel({ L }: { L: ImageLayer }) {
         <select value={L.fit === "cover" ? "screen" : L.plane === "floor" ? "floor" : "wall"} onChange={(e) => upd((l) => { const v = e.target.value; l.fit = v === "screen" ? "cover" : "free"; l.plane = v === "floor" ? "floor" : "wall"; })}>
           <option value="screen">Fixed to the screen (ignores the camera)</option><option value="wall">Wall in the scene (locked to the grid)</option><option value="floor">Floor (lies on the grid)</option>
         </select></div>
+      <AmbientEditor value={L.ambient} onChange={(a) => upd((l) => { l.ambient = a; })} />
       {L.fit === "cover" ? <>
         <Num label="Parallax depth (0 sky … 1 ground … 1.3 foreground)" value={L.depth ?? 0} min={0} max={2} step={0.01} onChange={(v) => upd((l) => { l.depth = v || undefined; if (v && !l.overscan) l.overscan = 1.15; })} />
         <Num label="Extra size (room to move)" value={L.overscan ?? 1} min={1} max={2} step={0.01} onChange={(v) => upd((l) => { l.overscan = v; })} />

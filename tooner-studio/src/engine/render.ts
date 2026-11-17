@@ -1,5 +1,6 @@
 // Draws a project frame to a 2D canvas through the 3D camera.
 import { SR } from "../core/sr";
+import { ambientAt } from "./ambient";
 import { parallaxFor, parallaxRect } from "./parallax";
 import { cameraStateAt, camScene, dot, makeProjector, type Projected, type Projector, type V3 } from "./camera";
 import { evalKeys } from "./keys";
@@ -240,15 +241,22 @@ function drawCharacter(ctx: CanvasRenderingContext2D, layer: CharacterLayer, pro
 
 // a picture in the scene: a wall standing on the grid (turned by yaw) or lying flat on the ground.
 // Drawn as a small mesh so it keeps true perspective when the camera orbits.
-function drawImage(ctx: CanvasRenderingContext2D, l: ImageLayer, cam: Projector, base: DOMMatrix, groundY = 0) {
+function drawImage(ctx: CanvasRenderingContext2D, l: ImageLayer, cam: Projector, base: DOMMatrix, groundY = 0, t = 0) {
   const im = getImage(l.src);
   if (!im) return;
+  const am = ambientAt(l.ambient, t);
   const w = l.w * l.scale, h = l.h * l.scale, ya = ((l.yaw || 0) * Math.PI) / 180, co = Math.cos(ya), si = Math.sin(ya);
-  const world = (u: number, v: number): V3 => l.plane === "floor" ? [l.x + (u - 0.5) * w * co - (0.5 - v) * h * si, groundY, l.z + (u - 0.5) * w * si + (0.5 - v) * h * co] : [l.x + (u - 0.5) * w * co, l.y + (v - 0.5) * h, l.z + (u - 0.5) * w * si];
+  const ox = am.swing;   // drift on a placed picture: sways to and fro along the grid
+  const world = (u: number, v: number): V3 => l.plane === "floor" ? [l.x + ox + (u - 0.5) * w * co - (0.5 - v) * h * si, groundY, l.z + (u - 0.5) * w * si + (0.5 - v) * h * co] : [l.x + ox + (u - 0.5) * w * co, l.y + (v - 0.5) * h, l.z + (u - 0.5) * w * si];
   const N = 10, G: (Projected | null)[][] = [];
   for (let j = 0; j <= N; j++) { G.push([]); for (let i = 0; i <= N; i++) { const q = cam.project(world(i / N, j / N)); G[j].push(q && q.depth > 1 ? q : null); } }
   ctx.save();
   ctx.setTransform(base);
+  ctx.globalAlpha *= am.alpha;
+  if (am.rot || am.scale !== 1) {   // sway / pulse around the bottom centre of the picture
+    const pv = cam.project(world(0.5, 1));
+    if (pv) { ctx.translate(pv.x, pv.y); ctx.rotate((am.rot * Math.PI) / 180); ctx.scale(am.scale, am.scale); ctx.translate(-pv.x, -pv.y); }
+  }
   const tri = (s0: number[], s1: number[], s2: number[], d0: Projected, d1: Projected, d2: Projected) => {
     // affine map of the source triangle (image px) onto the screen triangle
     const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
@@ -748,13 +756,19 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     }
     if (l.kind === "image" && l.fit === "cover") {
       // a background: fills the frame, always behind everything; follows the camera by its parallax Depth (none = ignores it)
-      backs.push((ctx: CanvasRenderingContext2D) => { const im = getImage(l.src); if (!im) return; const r = parallaxRect(l.w, l.h, W, H, parallaxFor(l.depth, cs, W, H), l.overscan); ctx.save(); ctx.setTransform(base); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.drawImage(im, r.x, r.y, r.w, r.h); ctx.restore(); });
+      backs.push((ctx: CanvasRenderingContext2D) => { const im = getImage(l.src); if (!im) return; const r = parallaxRect(l.w, l.h, W, H, parallaxFor(l.depth, cs, W, H), l.overscan), am = ambientAt(l.ambient, t);
+        ctx.save(); ctx.setTransform(base); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.globalAlpha *= am.alpha;
+        // sway / pulse turn and scale around the frame's bottom centre (the "ground")
+        if (am.rot || am.scale !== 1) { ctx.translate(W / 2, H); ctx.rotate((am.rot * Math.PI) / 180); ctx.scale(am.scale, am.scale); ctx.translate(-W / 2, -H); }
+        if (am.dx) { const w = r.w; let x = r.x + (am.dx % w); if (x > 0) x -= w; for (; x < W; x += w) ctx.drawImage(im, x, r.y, r.w, r.h); }   // drift loops: the picture tiles
+        else ctx.drawImage(im, r.x, r.y, r.w, r.h);
+        ctx.restore(); });
       continue;
     }
     if (l.kind === "image") {
       // depth measured at the ground (like a character's feet): a tilted camera must not bring a tall backdrop in front
       const c = cam.project([l.x, project.groundY ?? l.y, l.z]);
-      items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, plane: l.plane === "floor" ? { kind: "floor", y: project.groundY ?? l.y } : { kind: "stand", foot: [l.x, project.groundY ?? l.y, l.z] }, lit: { A: null, mode: "scene" }, draw: (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY) });
+      items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, plane: l.plane === "floor" ? { kind: "floor", y: project.groundY ?? l.y } : { kind: "stand", foot: [l.x, project.groundY ?? l.y, l.z] }, lit: { A: null, mode: "scene" }, draw: (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY, t) });
     } else if (l.kind === "shape") {
       if (l.feature && project.layers.some((q) => q.id === l.feature!.layer && q.visible && (q.kind === "facekit" || q.kind === "face"))) continue;   // drawn as part of that face
       const c = cam.project([l.x, l.y, l.z]);

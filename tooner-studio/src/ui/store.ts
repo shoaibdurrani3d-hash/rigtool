@@ -64,7 +64,6 @@ export interface State {
   setKitScope: (v: { layer: string; part: string } | null) => void;
   grid3d: boolean;                                   // ground grid in the viewport (always on while orbiting)
   setGrid3d: (v: boolean) => void;
-  only2d: boolean; setOnly2d: (v: boolean) => void;   // 14A: 2D-only mode hides the 3D tools (gizmo, map, 3D grid)
   onion: { on: boolean; before: number; after: number; step: number; opacity: number; top?: boolean };
   setOnion: (o: Partial<State["onion"]>) => void;
   keepFacing: boolean;                                  // new poses / animations face the way the pose before them does
@@ -293,8 +292,6 @@ export const useStore = create<State>((set, get) => ({
   kitScope: null,
   setKitScope(v) { set({ kitScope: v }); },
   grid3d: (() => { try { return localStorage.getItem("tooner.grid3d") === "1"; } catch { return false; } })(),
-  only2d: (() => { try { return localStorage.getItem("tooner.only2d") === "1"; } catch { return false; } })(),
-  setOnly2d(v) { set({ only2d: v }); try { localStorage.setItem("tooner.only2d", v ? "1" : "0"); } catch { /* ignore */ } },
   setGrid3d(v) { set({ grid3d: v }); try { localStorage.setItem("tooner.grid3d", v ? "1" : "0"); } catch { /* ignore */ } },
   onion: (() => { try { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35, ...JSON.parse(localStorage.getItem("tooner.onion") || "{}"), } as State["onion"]; } catch { return { on: false, before: 2, after: 2, step: 2, opacity: 0.35 }; } })(),
   keepFacing: (() => { try { return localStorage.getItem("tooner.keepFacing") === "1"; } catch { return false; } })(),
