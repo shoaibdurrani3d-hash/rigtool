@@ -8,6 +8,9 @@ on:
     paths: ["tooner-studio/**", "src/**", ".github/workflows/tooner-windows.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: write      # lets the "Publish a release" step attach the build to a GitHub Release
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -27,9 +30,22 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - uses: actions/upload-artifact@v4
+        continue-on-error: true      # the Actions storage quota can be full; the Release below does not depend on it
         with:
           name: ToonerStudio-Windows
           path: |
             tooner-studio/release/*.exe
             tooner-studio/release/*.zip
           if-no-files-found: error
+      # Manual runs ("Run workflow") also publish the installer + zip as a prerelease: it does not use the artifact quota.
+      # One release per branch, replaced each time, so they do not pile up.
+      - name: Publish a release
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="tooner-latest-$(echo "${GITHUB_REF_NAME}" | tr '/' '-')"
+          gh release delete "$TAG" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create "$TAG" tooner-studio/release/*.exe tooner-studio/release/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Tooner Studio build (${GITHUB_REF_NAME})" --notes "Windows build of ${GITHUB_REF_NAME} at ${GITHUB_SHA}. Installer (.exe) or portable (.zip)."
