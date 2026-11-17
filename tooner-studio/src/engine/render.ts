@@ -1,5 +1,6 @@
 // Draws a project frame to a 2D canvas through the 3D camera.
 import { SR } from "../core/sr";
+import { parallaxFor, parallaxRect } from "./parallax";
 import { cameraStateAt, camScene, dot, makeProjector, type Projected, type Projector, type V3 } from "./camera";
 import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
@@ -746,8 +747,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       continue;
     }
     if (l.kind === "image" && l.fit === "cover") {
-      // a background: fills the frame, ignores the camera, always behind everything
-      backs.push((ctx: CanvasRenderingContext2D) => { const im = getImage(l.src); if (!im) return; const k = Math.max(W / l.w, H / l.h), w = l.w * k, h = l.h * k; ctx.save(); ctx.setTransform(base); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); ctx.restore(); });
+      // a background: fills the frame, always behind everything; follows the camera by its parallax Depth (none = ignores it)
+      backs.push((ctx: CanvasRenderingContext2D) => { const im = getImage(l.src); if (!im) return; const r = parallaxRect(l.w, l.h, W, H, parallaxFor(l.depth, cs, W, H), l.overscan); ctx.save(); ctx.setTransform(base); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.drawImage(im, r.x, r.y, r.w, r.h); ctx.restore(); });
       continue;
     }
     if (l.kind === "image") {

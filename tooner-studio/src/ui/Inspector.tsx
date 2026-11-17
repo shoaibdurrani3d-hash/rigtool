@@ -381,7 +381,10 @@ function ImagePanel({ L }: { L: ImageLayer }) {
         <select value={L.fit === "cover" ? "screen" : L.plane === "floor" ? "floor" : "wall"} onChange={(e) => upd((l) => { const v = e.target.value; l.fit = v === "screen" ? "cover" : "free"; l.plane = v === "floor" ? "floor" : "wall"; })}>
           <option value="screen">Fixed to the screen (ignores the camera)</option><option value="wall">Wall in the scene (locked to the grid)</option><option value="floor">Floor (lies on the grid)</option>
         </select></div>
-      {L.fit === "cover" ? <div className="hint">Fills the frame, ignores the camera and is always behind everything. Use Wall or Floor if it should move with the grid when the camera orbits.</div> : <>
+      {L.fit === "cover" ? <>
+        <Num label="Parallax depth (0 sky … 1 ground … 1.3 foreground)" value={L.depth ?? 0} min={0} max={2} step={0.01} onChange={(v) => upd((l) => { l.depth = v || undefined; if (v && !l.overscan) l.overscan = 1.15; })} />
+        <Num label="Extra size (room to move)" value={L.overscan ?? 1} min={1} max={2} step={0.01} onChange={(v) => upd((l) => { l.overscan = v; })} />
+        <div className="hint">Fills the frame and is always behind everything. With a Parallax depth above 0, camera pans and zooms move it: far layers slowly, near layers fast. Depth 0 ignores the camera. Use Wall or Floor if it should move with the grid when the camera orbits.</div></> : <>
       <div className="presets">
         {L.plane !== "floor" && <button onClick={() => upd((l) => { l.y = s.project.groundY - (l.h * l.scale) / 2; })} title="Put its bottom edge on the ground line">Stand on the ground</button>}
         <button onClick={() => upd((l) => { l.x = s.project.width / 2; if (l.plane === "floor") l.z = 0; })} title="Centre it on the grid">Centre on the grid</button>

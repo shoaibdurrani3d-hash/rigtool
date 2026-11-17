@@ -13,7 +13,7 @@ All Tooner work lives on `claude/*` branches.
 
 ### Next: 2D-only direction (Phase 14 "Living backgrounds")
 Goal: purely 2D cartoon work, but backgrounds feel alive.
-- 14A Parallax layers: a Depth value on each background/image layer; the 2D camera pan/zoom moves
+- 14A Parallax layers (DONE, v0.14.0a: image layer "Fixed to the screen" has Parallax depth + Extra size; "2D only" toolbar toggle; `src/engine/parallax.ts`, `tests/phase14a.test.ts`): a Depth value on each background/image layer; the 2D camera pan/zoom moves
   each layer by its depth (sky ×0.05 … foreground ×1.3). A 2D-only mode that hides 3D tools.
 - 14B Ambient motion on any layer, no keyframes: sway (pinned, mesh bend), flicker/pulse, drift, loop along a path.
 - 14C Split one painted background into layers: manual lasso/brush cut-out + fill of the hole behind;
