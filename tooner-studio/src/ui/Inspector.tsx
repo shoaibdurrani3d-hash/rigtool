@@ -27,6 +27,7 @@ import LifeBox from "./LifeBox";
 import { PanelGuard } from "./PanelGuard";
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { AMBIENT_KINDS, type Ambient } from "../engine/ambient";
+const CutoutDialog = lazy(() => import("./CutoutDialog"));
 const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 
 
@@ -410,9 +411,12 @@ function AmbientSection({ L }: { L: CharacterLayer | RigLayer | PropLayer | Shap
 function ImagePanel({ L }: { L: ImageLayer }) {
   const s = usePanelStore();
   const upd = (fn: (l: ImageLayer) => void) => s.updateLayer(L.id, (l) => fn(l as ImageLayer));
+  const [cutting, setCutting] = useState(false);
   return (
     <>
       <h4>{L.name} <small>image</small></h4>
+      <div className="presets"><button onClick={() => setCutting(true)} title="Draw around a tree, a hut… it becomes its own layer and the hole behind it is filled">✂ Cut out a part…</button></div>
+      {cutting && <Suspense fallback={null}><CutoutDialog layerId={L.id} onClose={() => setCutting(false)} /></Suspense>}
       <div className="prop"><span className="lbl">Placement</span>
         <select value={L.fit === "cover" ? "screen" : L.plane === "floor" ? "floor" : "wall"} onChange={(e) => upd((l) => { const v = e.target.value; l.fit = v === "screen" ? "cover" : "free"; l.plane = v === "floor" ? "floor" : "wall"; })}>
           <option value="screen">Fixed to the screen (ignores the camera)</option><option value="wall">Wall in the scene (locked to the grid)</option><option value="floor">Floor (lies on the grid)</option>

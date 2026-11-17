@@ -16,7 +16,7 @@ Goal: purely 2D cartoon work, but backgrounds feel alive.
 - 14A Parallax layers (DONE, v0.14.0a: image layer "Fixed to the screen" has Parallax depth + Extra size; `src/engine/parallax.ts`, `tests/phase14a.test.ts`): a Depth value on each background/image layer; the 2D camera pan/zoom moves
   each layer by its depth (sky ×0.05 … foreground ×1.3). A 2D-only mode that hides 3D tools.
 - 14B Ambient motion (DONE: sway, bend sway (mesh), pulse, flicker, twinkle, drift, loop along a path; on images, props, shapes, characters, rigs; `src/engine/ambient.ts`, Ambient motion box in the Inspector; path = any Shape layer, hidden as a guide). Limits: bend is a mesh only on pictures (others rock); not applied in the GPU card pass (camera turned off front); 3D-model props and held props skip it.
-- 14C Split one painted background into layers: manual lasso/brush cut-out + fill of the hole behind;
+- 14C Split one painted background into layers (STAGE 1 DONE: image panel "✂ Cut out a part…", lasso / brush / eraser, widen + soft edge, fill sideways / up-down / smooth; `src/engine/cutout.ts`, `src/ui/CutoutDialog.tsx`, tests/phase14c; a 2K split takes under a second. STAGE 2 TODO: auto split with offline depth + segmentation models on the GPU via ONNX Runtime): manual lasso/brush cut-out + fill of the hole behind;
   later, auto split with depth estimation (Depth Anything) + segmentation (SAM). Decide offline vs cloud.
 - 14D Animated background critters: flapping birds/butterflies/leaves on a path, flock spawner.
 

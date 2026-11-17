@@ -496,3 +496,12 @@ button.mini.on { background: var(--accent); color: #fff; }
 .add-item:hover { background: #2f4a63; }
 .viewport .add-menu { position: absolute; }
 .helper-panel .row { display: flex; gap: 4px; flex-wrap: wrap; }
+
+/* 14C: cut-out dialog */
+.cutout { width: min(1100px, 94vw); max-height: 94vh; }
+.cutout .stagebox { position: relative; background: repeating-conic-gradient(#2a2a2e 0 25%, #333338 0 50%) 0 0 / 16px 16px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; align-self: center; touch-action: none; cursor: crosshair; }
+.cutout .stagebox canvas { display: block; }
+.cutout .stagebox canvas.sel { position: absolute; inset: 0; opacity: .55; pointer-events: none; }
+.cutout .stagebox canvas.live { position: absolute; inset: 0; pointer-events: none; }
+.cutout .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cutout .tools label { flex-direction: row; align-items: center; gap: 6px; }
