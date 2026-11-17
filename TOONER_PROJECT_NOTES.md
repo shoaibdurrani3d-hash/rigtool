@@ -1,0 +1,36 @@
+# Tooner project notes (read this first in every new session)
+
+Repo: `shoaibdurrani3d-hash/rigtool`. `main` only holds the old **StickRig** After Effects script.
+All Tooner work lives on `claude/*` branches.
+
+## 1. Tooner Studio (Electron + React + three.js app) — ACTIVE
+- Code: `tooner-studio/` (src/engine, src/ui, src/face, src/facekit, src/facerig, src/story, electron/).
+- Latest app code: branch `claude/tooner-studio-phase13` (v0.13.0, 2026-11-14).
+  The same `tooner-studio/src` is also on `claude/tooner-blender-20` (no differences).
+- Phases done: 1, 2, 3, 3.5, 4, 4.5, 5, 6, 6.1, 6.5, 6.6, 7, 7.5–7.8, 8, 8.1, 9, 9.5, 10a–10e, 11a–b, 12a–b, 13.
+  Each phase has an e2e test: `tooner-studio/tests/e2e-phase*.mjs`.
+- Run: `cd tooner-studio && npm install && npm run dev` (Electron: `npm start`, Windows build: `npm run dist:win`).
+
+### Next: 2D-only direction (Phase 14 "Living backgrounds")
+Goal: purely 2D cartoon work, but backgrounds feel alive.
+- 14A Parallax layers: a Depth value on each background/image layer; the 2D camera pan/zoom moves
+  each layer by its depth (sky ×0.05 … foreground ×1.3). A 2D-only mode that hides 3D tools.
+- 14B Ambient motion on any layer, no keyframes: sway (pinned, mesh bend), flicker/pulse, drift, loop along a path.
+- 14C Split one painted background into layers: manual lasso/brush cut-out + fill of the hole behind;
+  later, auto split with depth estimation (Depth Anything) + segmentation (SAM). Decide offline vs cloud.
+- 14D Animated background critters: flapping birds/butterflies/leaves on a path, flock spawner.
+
+## 2. Tooner for Blender (add-on) — PAUSED, still to finish
+- Code: `tooner-studio/blender/tooner/` (README.md lists every stage, FEATURE_PACKS.md).
+- Started because Tooner Studio's physics weren't good enough.
+- Latest branch: `claude/tooner-blender-20` (2026-11-17).
+- Stages done:
+  - 14A full library (665 poses / 164 anims) + picture picker
+  - 14B face kit (Grease Pencil, 35 morphing expressions), 14B.2 wavy lines + feature packs
+  - 15A default character, multi characters, lighter rigs, pack face; 15B fixes
+  - 16A working limb styles, GP body look, guided rig setup
+  - 17A moods, liquid fill, emotion symbols; 17B fixes + objects in hand (14C)
+  - 18 rig 2.0, effects, lip sync, 2D head turn, picture masks
+  - 19 Bob default + reference skeleton, hands & feet drawings
+  - 20A toon lighting, 20B atmosphere, 20C Grease Pencil depth (side views)
+- Next stage: TBD — ask the user what's left when resuming.
