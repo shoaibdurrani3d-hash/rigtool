@@ -25,12 +25,12 @@ face = next(o for o in rig.children if o.get("tooner_face"))
 face_rest = face.location.y
 bpy.ops.tooner.look(look="gp")
 parts = G.gp_parts(rig)
-ok(rig.tooner_gp_thickness == 0.0 and all(not o.modifiers["Tooner depth"].show_render for o in parts),
-   "default: no extra slab thickness (Grease Pencil strokes keep their own width)")
+ok(rig.tooner_gp_thickness == 1.0 and all(o.modifiers["Tooner depth"].show_render for o in parts),
+   "default: every part has depth (no flat parts)")
 legp = next(o for o in parts if o["tooner_part"] == "leg")
 ok(max(p.radius for L in legp.data.layers for st in L.frames[0].drawing.strokes for p in st.points) > 0.005,
    "legs / arms are real strokes with width")
-rig.tooner_gp_thickness = 0.3
+rig.tooner_gp_thickness = 1.0
 ok(parts and all(o.modifiers.get("Tooner depth") and o.modifiers["Tooner depth"].count >= 2 for o in parts), "every Grease Pencil part has a thickness (Tooner depth)")
 d = {o["tooner_part"]: tuple(o["gp_depth"]) for o in parts}
 span = max(b for b, f in d.values()) - min(f for b, f in d.values())
@@ -65,7 +65,7 @@ ok(cover(flat_side) > 40, "side view with no slab: the strokes keep their width 
 ok(cover(thick_side) > cover(flat_side) * 1.3, "side view: Thickness adds slabs (%d px vs %d px)" % (cover(thick_side), cover(flat_side)))
 ok(abs(cover(thick_front) - cover(flat_front)) < cover(flat_front) * 0.12, "front view: the same drawing with or without thickness")
 ok(all(not o.modifiers["Tooner depth"].show_render for o in parts), "thickness 0: no copies")
-rig.tooner_gp_thickness = 0.3
+rig.tooner_gp_thickness = 1.0
 rig.tooner_gp_spacing = 0.03
 d2 = {o["tooner_part"]: tuple(o["gp_depth"]) for o in parts}
 span2 = max(b for b, f in d2.values()) - min(f for b, f in d2.values())
@@ -92,22 +92,34 @@ ok(len(p2) >= 5 and all(o.modifiers.get("Tooner depth") for o in p2), "imported 
 ok(d3["hair_front"][1] < d3["head"][1] and d3["hair_back"][0] > d3["head"][0], "imported: hair back behind the head, hair front in front")
 # ---- per-part options (Depth & facing section): every part, the face and the hands & feet
 G.set_look(rig, "gp")
-rig.tooner_gp_thickness = 0.3
+rig.tooner_gp_thickness = 1.0
 allgp = [o for o in rig.children if o.type == "GREASEPENCIL"]
-ok(all(o.modifiers.get("Tooner line") and o.modifiers.get("Tooner depth") for o in allgp),
+ok(all(o.modifiers.get("Tooner line") and (o.modifiers.get("Tooner depth") or o.get("tooner_face")) for o in allgp),
    "every Grease Pencil object (parts, face, hands & feet) has depth + line options")
-ok(face.modifiers["Tooner depth"].show_render, "the face (all features) gets depth too")
+groups = [m for m in face.modifiers if m.name.startswith("Tooner depth ")]
+ok(len(groups) >= 5 and all(m.use_layer_pass_filter for m in groups), "the face: depth per feature (eyes, brows, mouth, nose, ears …)")
+eyes_layers = [L for L in face.data.layers if L.name.startswith(("pk_eyes", "eye_white", "iris", "pupil"))]
+ok(eyes_layers and all(L.pass_index == face.modifiers["Tooner depth Eyes"].layer_pass_filter for L in eyes_layers), "eye layers belong to the Eyes depth")
+sc.frame_set(2); sc.frame_set(1)
+ok(face.modifiers["Tooner depth Eyes"].constant_offset[1] < -1e-4, "eyes have depth by default")
+face["fd_on_Eyes"] = False; face.update_tag(); sc.frame_set(2); sc.frame_set(1)
+ok(abs(face.modifiers["Tooner depth Eyes"].constant_offset[1]) < 1e-7 and face.modifiers["Tooner depth Mouth"].constant_offset[1] < -1e-4,
+   "Eyes depth off: eyes flat, mouth keeps its depth")
+face["fd_on_Eyes"] = True
+face["fl_Mouth"] = 3.0; face.update_tag(); sc.frame_set(2); sc.frame_set(1)
+ok(abs(face.modifiers["Tooner line Mouth"].thickness_factor - 3.0) < 1e-4, "Mouth line × 3 (lips wider)")
+face["fl_Mouth"] = 1.0
 body = next(o for o in parts if o["tooner_part"] == "body")
 t_on = body["gp_depth"][0] - body["gp_depth"][1]
 body.tooner_depth_on = False
 t_off = body["gp_depth"][0] - body["gp_depth"][1]
 ok(t_on > 0.01 and t_off < 1e-6 and not body.modifiers["Tooner depth"].show_render, "Depth off on one part: that part goes flat (others keep theirs)")
 body.tooner_depth_on = True
-body.tooner_depth_mul = 2.0
-ok(body["gp_depth"][0] - body["gp_depth"][1] > t_on * 1.8, "Depth × 2 on a part: twice as thick")
-body.tooner_depth_mul = 1.0
+body.tooner_depth_mul = 0.6
+ok(body["gp_depth"][0] - body["gp_depth"][1] > t_on * 1.8, "Depth 0.6 on a part: twice as thick")
+body.tooner_depth_mul = 0.3
 legp = next(o for o in parts if o["tooner_part"] == "leg")
-rig.tooner_gp_line = 2.0; sc.frame_set(2); sc.frame_set(1)
+rig.tooner_gp_line = 2.0; rig.update_tag(); legp.update_tag(); sc.frame_set(2); sc.frame_set(1)
 ok(abs(legp.modifiers["Tooner line"].thickness_factor - 2.0) < 1e-4, "Lines × 2: lines twice as wide")
 legp.tooner_line_on = False; sc.frame_set(2); sc.frame_set(1)
 ok(abs(legp.modifiers["Tooner line"].thickness_factor - 1.0) < 1e-4, "Line off on a part: drawn width")
@@ -134,5 +146,18 @@ pc = next(o for o in rig.children if o.get("tooner_piece"))
 pc.tooner_cam_on = True
 ok(pc["face_camera"] == 1.0, "a hand / foot drawing faces the camera when turned on")
 pc.tooner_cam_on = False
+# ---- mesh look: depth = box parts, face features too
+bpy.ops.tooner.look(look="mesh")
+mp = G.mesh_parts(rig)
+ok(face.modifiers.get("Tooner depth Eyes") is not None, "mesh look: the face keeps its per-feature depth")
+headm = next(o for o in mp if o["tooner_part"] == "head")
+bpy.context.view_layer.objects.active = rig
+bpy.ops.tooner.mesh_depth(part=headm.name, on=True)
+ys = [(headm.matrix_world @ v.co).y for v in headm.data.vertices]
+ok(headm.get("tq_mode") == "box" and max(ys) - min(ys) > 0.01, "mesh look: Depth on the head makes it a box (%.3f m deep)" % (max(ys) - min(ys)))
+bpy.ops.tooner.depth_all(on=True)
+ok(all(o.get("tq_mode") == "box" for o in G.mesh_parts(rig)), "mesh look: All on gives every part depth")
+bpy.ops.tooner.depth_all(on=False)
+ok(all(o.get("tq_mode") == "2d" for o in G.mesh_parts(rig)), "mesh look: All off, flat again")
 print("\n%d/%d checks passed" % (checks - fails, checks))
 sys.exit(1 if fails else 0)

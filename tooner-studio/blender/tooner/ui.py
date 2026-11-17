@@ -1111,40 +1111,87 @@ class TOONER_PT_depth(_Panel, bpy.types.Panel):
 
     def draw(self, context):
         L = self.layout; rig = _active_rig(context)
+        gp = rig.get("look") == "gp"
         b = L.box(); b.label(text="Whole character", icon="ARMATURE_DATA")
         r = b.row(align=True)
         r.prop(rig, "tooner_face_camera", text="Face camera", slider=True)
         r.operator(TOONER_OT_face_cam_key.bl_idname, text="", icon="KEY_HLT")
-        if rig.get("look") != "gp":
-            b.label(text="Depth and lines: switch to the Grease Pencil look.", icon="INFO")
-            return
         r = b.row(align=True)
-        r.prop(rig, "tooner_gp_thickness", text="Thickness", slider=True)
-        r.prop(rig, "tooner_gp_spacing", text="Spacing")
-        b.prop(rig, "tooner_gp_line", text="Lines", slider=True)
-        b.row(align=True).prop(rig, "tooner_gp_order", expand=True)
-        b = L.box(); b.label(text="Parts: turn each option on / off", icon="OUTLINER_OB_GREASEPENCIL")
-        obs = sorted([c for c in rig.children if c.type == "GREASEPENCIL" and not c.hide_viewport],
-                     key=lambda c: (0 if c.get("tooner_gp_part") else 1 if c.get("tooner_face") else 2, c.name))
-        for o in obs:
-            face = bool(o.get("tooner_face")); piece = bool(o.get("tooner_piece"))
-            nm = "Face (eyes, mouth, brows … all features)" if face else str(o.get("tooner_part") or o.get("tooner_piece") or o.name).replace("_", " ")
-            col = b.column(align=True)
-            col.label(text=nm)
-            r = col.row(align=True)
-            r.prop(o, "tooner_depth_on", text="Depth", toggle=True)
-            sub = r.row(align=True); sub.active = o.tooner_depth_on; sub.prop(o, "tooner_depth_mul", text="×")
-            r.prop(o, "tooner_line_on", text="Line", toggle=True)
-            sub = r.row(align=True); sub.active = o.tooner_line_on; sub.prop(o, "tooner_line_mul", text="×")
-            if face or piece:
-                r.prop(o, "tooner_cam_on", text="", icon="CAMERA_DATA", toggle=True)
+        r.prop(rig, "tooner_gp_thickness", text="Overall depth", slider=True)
+        if gp:
+            r.prop(rig, "tooner_gp_spacing", text="Spacing")
+            b.prop(rig, "tooner_gp_line", text="Lines", slider=True)
+            b.row(align=True).prop(rig, "tooner_gp_order", expand=True)
         r = L.row(align=True)
         op = r.operator(TOONER_OT_depth_all.bl_idname, text="All on", icon="CHECKBOX_HLT"); op.on = True
         op = r.operator(TOONER_OT_depth_all.bl_idname, text="All off", icon="CHECKBOX_DEHLT"); op.on = False
+        # body parts
+        b = L.box(); b.label(text="Body parts" + (" (Grease Pencil)" if gp else " (mesh: depth = box)"), icon="MOD_SOLIDIFY")
+        if gp:
+            for o in sorted([c for c in rig.children if c.get("tooner_gp_part")], key=lambda c: c.name):
+                r = b.row(align=True); r.label(text=str(o.get("tooner_part", o.name)).replace("_", " "))
+                r.prop(o, "tooner_depth_on", text="Depth", toggle=True)
+                sub = r.row(align=True); sub.active = o.tooner_depth_on; sub.prop(o, "tooner_depth_mul", text="")
+                r.prop(o, "tooner_line_on", text="Line", toggle=True)
+                sub = r.row(align=True); sub.active = o.tooner_line_on; sub.prop(o, "tooner_line_mul", text="")
+        else:
+            from . import gpchar
+            for o in sorted(gpchar.mesh_parts(rig), key=lambda c: c.name):
+                on = o.get("tq_mode") == "box"
+                r = b.row(align=True); r.label(text=str(o.get("tooner_part", o.name)).replace("_", " "))
+                op = r.operator(TOONER_OT_mesh_depth.bl_idname, text="Depth", depress=on); op.part = o.name; op.on = not on
+                r.prop(o, "tooner_depth_mul", text="")
+                op = r.operator(TOONER_OT_mesh_depth.bl_idname, text="", icon="FILE_REFRESH"); op.part = o.name; op.on = True
+        # the face: every feature
+        for face in [c for c in rig.children if c.get("tooner_face")]:
+            b = L.box(); r = b.row(align=True); r.label(text="Face", icon="USER")
+            r.prop(face, "tooner_depth_on", text="Depth", toggle=True)
+            r.prop(face, "tooner_line_on", text="Line", toggle=True)
+            r.prop(face, "tooner_line_mul", text="")
+            r.prop(face, "tooner_cam_on", text="", icon="CAMERA_DATA", toggle=True)
+            from . import gpchar
+            col = b.column(align=True)
+            for name, _layers in gpchar.face_groups():
+                if "fd_on_" + name not in face:
+                    continue
+                r = col.row(align=True); r.label(text={"Mouth": "Mouth / lips"}.get(name, name))
+                r.prop(face, '["fd_on_%s"]' % name, text="Depth", toggle=True)
+                sub = r.row(align=True); sub.active = bool(face["fd_on_" + name]); sub.prop(face, '["fd_%s"]' % name, text="")
+                r.prop(face, '["fl_on_%s"]' % name, text="Line", toggle=True)
+                sub = r.row(align=True); sub.active = bool(face["fl_on_" + name]); sub.prop(face, '["fl_%s"]' % name, text="")
+            if not any(("fd_on_" + n) in face for n, _l in gpchar.face_groups()):
+                b.operator(TOONER_OT_depth_all.bl_idname, text="Add depth options to the face", icon="ADD").on = True
+        # hands & feet drawings
+        ps = [c for c in rig.children if c.get("tooner_piece")]
+        if ps:
+            b = L.box(); b.label(text="Hands & feet drawings", icon="VIEW_PAN")
+            for o in sorted(ps, key=lambda c: c.name):
+                r = b.row(align=True); r.label(text=o["tooner_piece"])
+                r.prop(o, "tooner_depth_on", text="Depth", toggle=True)
+                sub = r.row(align=True); sub.active = o.tooner_depth_on; sub.prop(o, "tooner_depth_mul", text="")
+                r.prop(o, "tooner_line_on", text="Line", toggle=True)
+                r.prop(o, "tooner_cam_on", text="", icon="CAMERA_DATA", toggle=True)
+
+
+class TOONER_OT_mesh_depth(bpy.types.Operator):
+    """Mesh look: give this part depth (rebuilt as a box with walls along its outline, Depth × Overall depth deep) or
+    make it flat again"""
+    bl_idname = "tooner.mesh_depth"; bl_label = "Mesh part depth"; bl_options = {"REGISTER", "UNDO"}
+    part: StringProperty()
+    on: BoolProperty(default=True)
+
+    def execute(self, context):
+        rig = _active_rig(context)
+        ob = bpy.data.objects.get(self.part)
+        if rig is None or ob is None:
+            return {"CANCELLED"}
+        from . import gpchar
+        gpchar.mesh_depth(rig, [ob], self.on)
+        return {"FINISHED"}
 
 
 class TOONER_OT_depth_all(bpy.types.Operator):
-    """Depth and line on (or off) for every part of the character"""
+    """Depth and line on (or off) for every part of the character: body parts, every face feature, hands & feet"""
     bl_idname = "tooner.depth_all"; bl_label = "All parts"; bl_options = {"REGISTER", "UNDO"}
     on: BoolProperty(default=True)
 
@@ -1153,12 +1200,21 @@ class TOONER_OT_depth_all(bpy.types.Operator):
         if rig is None:
             return {"CANCELLED"}
         from . import gpchar
+        gpchar.lines(rig)
         for o in rig.children:
             if o.type == "GREASEPENCIL":
                 o["_tooner_quiet"] = 1
                 o.tooner_depth_on = self.on; o.tooner_line_on = self.on
                 del o["_tooner_quiet"]
-        gpchar.layout_depth(rig)
+                if o.get("tooner_face"):
+                    for n, _l in gpchar.face_groups():
+                        if "fd_on_" + n in o:
+                            o["fd_on_" + n] = self.on; o["fl_on_" + n] = self.on
+                o.update_tag()
+        if rig.get("look") == "gp":
+            gpchar.layout_depth(rig)
+        else:
+            gpchar.mesh_depth(rig, None, self.on)
         return {"FINISHED"}
 
 
@@ -1277,7 +1333,7 @@ class TOONER_PT_anims(_Panel, bpy.types.Panel):
 
 
 CLASSES = (ToonerSettings, TOONER_OT_face_cam_key, TOONER_OT_pieces, TOONER_OT_piece_shape, TOONER_OT_piece_sheet, TOONER_OT_piece_pack, TOONER_OT_fx_add, TOONER_OT_fx_remove, TOONER_OT_fx_preset, TOONER_OT_quad, TOONER_OT_ikfk, TOONER_OT_joint_lock, TOONER_OT_pick_bone, TOONER_OT_hold, TOONER_OT_add_parts, TOONER_OT_chain, TOONER_OT_creature, TOONER_OT_wave, TOONER_OT_setup_start, TOONER_OT_setup_edit, TOONER_OT_setup_finish, TOONER_OT_look, TOONER_OT_pick, TOONER_OT_page, TOONER_OT_default_character, TOONER_OT_life, TOONER_OT_make_path, TOONER_OT_walk_path, TOONER_OT_import_svg, TOONER_OT_apply_pose, TOONER_OT_save_pose, TOONER_OT_reset_pose, TOONER_OT_apply_anim,
-           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_depth, TOONER_OT_depth_all, TOONER_PT_rig2, TOONER_PT_pieces, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold, TOONER_PT_fx)
+           TOONER_OT_layer_remove, TOONER_OT_save_anim, TOONER_OT_open_library, TOONER_OT_key_style, TOONER_PT_character, TOONER_PT_depth, TOONER_OT_depth_all, TOONER_OT_mesh_depth, TOONER_PT_rig2, TOONER_PT_pieces, TOONER_PT_quads, TOONER_PT_bones, TOONER_PT_poses, TOONER_PT_inbetween, TOONER_PT_anims, TOONER_PT_hold, TOONER_PT_fx)
 
 
 def menu_import(self, context):
@@ -1305,6 +1361,12 @@ def _depth_mul_update(self, context):
         r = r.parent
     if r is not None and r.get("look") == "gp":
         gpchar.layout_depth(r)
+
+
+def _lines_update(self, context):
+    for o in self.children:
+        o.update_tag()
+    self.update_tag()
 
 
 def _tag_update(self, context):
@@ -1335,7 +1397,7 @@ def register():
     bpy.types.Object.tooner_bone = StringProperty(name="Bone", default="", description="The bone (or the chain's name) this part follows (Re-bind to apply)")
     from . import gpchar as _G
     bpy.types.Object.tooner_gp_thickness = FloatProperty(
-        name="Thickness", default=0.0, min=0.0, max=1.0,
+        name="Overall depth", default=1.0, min=0.0, max=3.0,
         description="Grease Pencil look: extra slab thickness for filled parts (share of their narrow side), 0 = off (lines keep their own stroke width)",
         update=_gp_depth_update)
     bpy.types.Object.tooner_gp_spacing = FloatProperty(
@@ -1344,10 +1406,11 @@ def register():
         update=_gp_depth_update)
     bpy.types.Object.tooner_gp_line = FloatProperty(
         name="Lines", default=1.0, min=0.0, max=6.0,
-        description="Grease Pencil look: width of every line of the character (wider lines keep their width when the view turns)")
+        description="Grease Pencil look: width of every line of the character (wider lines keep their width when the view turns)",
+        update=_lines_update)
     bpy.types.Object.tooner_depth_mul = FloatProperty(
-        name="Depth", default=1.0, min=0.0, max=6.0,
-        description="This part's thickness × the character's Thickness (0 = flat)", update=_depth_mul_update)
+        name="Depth", default=0.3, min=0.0, max=2.0,
+        description="How deep this part is (share of its narrow side), × Overall depth", update=_depth_mul_update)
     bpy.types.Object.tooner_line_mul = FloatProperty(
         name="Line", default=1.0, min=0.0, max=6.0, description="This part's line width × the character's Lines",
         update=_tag_update)

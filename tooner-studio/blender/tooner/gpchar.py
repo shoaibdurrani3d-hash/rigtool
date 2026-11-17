@@ -263,7 +263,7 @@ def _mul(ob):
         return 1.0
     if not getattr(ob, "tooner_depth_on", True):
         return 0.0
-    return float(getattr(ob, "tooner_depth_mul", ob.get("depth_mul", 1.0)))
+    return float(getattr(ob, "tooner_depth_mul", ob.get("depth_mul", 0.3)))
 
 
 def _array(ob, t, h):
@@ -278,7 +278,7 @@ def _array(ob, t, h):
 
 
 def _thick(rig):
-    return float(getattr(rig, "tooner_gp_thickness", rig.get("gp_thickness", 0.0)))
+    return float(getattr(rig, "tooner_gp_thickness", rig.get("gp_thickness", 1.0)))
 
 
 def _gap(rig):
@@ -313,7 +313,7 @@ def layout_depth(rig, *_args):
         # the face: in front of everything at the head (skin, head, hair behind…), behind the "front" layers
         f = min([qf for q, qb, qf in placed if q is not None and q.get("tooner_part") not in limbs and lap(qb, hbox)] or [0.0]) - pad
         fc = next((c for c in rig.children if c.get("tooner_face")), None)
-        tf = T * float(fc.get("tooner_face_size", 0.3)) * 0.5 * _mul(fc) if fc else 0.0
+        tf = face_depth_max(fc, T) if fc else 0.0
         placed.append((None, hbox, f - tf - pad))
         front_of["__face__"] = f
         face_done[0] = True
@@ -346,10 +346,8 @@ def layout_depth(rig, *_args):
     for ob in rig.children:
         if ob.type != "GREASEPENCIL":
             continue
-        if ob.get("tooner_face"):
-            _array(ob, T * float(ob.get("tooner_face_size", 0.3)) * 0.5 * _mul(ob), h)
-        elif ob.get("tooner_piece"):
-            _array(ob, T * float(ob.get("tooner_face_size", 0.2)) * 0.4 * _mul(ob), h)
+        if ob.get("tooner_piece"):
+            _array(ob, T * float(ob.get("tooner_face_size", 0.2)) * 1.3 * _mul(ob), h)
     lines(rig)
     return front_of
 
@@ -366,12 +364,94 @@ def _drv_props(owner, path, expr, ids):
     return fc
 
 
+# ---------------------------------------------------------------- the face: depth + line per feature
+FACE_PASS = 20          # layer pass index base for the face's feature groups (eyes 21, brows 22 …)
+
+
+def face_groups():
+    from .turn import FEATURES
+    return [(name, layers) for name, _d, layers in FEATURES]
+
+
+def face_depth_max(face, T):
+    s = float(face.get("tooner_face_size", 0.3))
+    if not getattr(face, "tooner_depth_on", True):
+        return 0.0
+    return max([T * s * float(face.get("fd_" + n, 0.06)) * float(face.get("fd_on_" + n, 1)) for n, _l in face_groups()] or [0.0])
+
+
+def face_features(rig, face):
+    """each feature group of the face (eyes, brows, mouth / lips, nose, ears, hair) gets its own depth (stacked copies
+    toward the camera) and line width, each with on / off — live, from custom properties on the face"""
+    s = float(face.get("tooner_face_size", 0.3))
+    for i, (name, layers) in enumerate(face_groups()):
+        pi = FACE_PASS + 1 + i
+        for ln in layers:
+            L = face.data.layers.get(ln)
+            if L:
+                L.pass_index = pi
+        for key, val, lo, hi, desc in (("fd_on_" + name, True, 0, 1, "%s: depth on / off" % name),
+                                        ("fd_" + name, 0.06, 0.0, 1.0, "%s: how deep (share of the face size)" % name),
+                                        ("fl_on_" + name, True, 0, 1, "%s: line width on / off" % name),
+                                        ("fl_" + name, 1.0, 0.0, 6.0, "%s: line width ×" % name)):
+            if key not in face:
+                face[key] = val
+            if isinstance(val, bool):
+                face.id_properties_ui(key).update(description=desc)
+            else:
+                face.id_properties_ui(key).update(min=lo, max=hi, soft_min=lo, soft_max=hi, description=desc)
+        mn = "Tooner depth " + name
+        m = face.modifiers.get(mn)
+        if m is None:
+            m = face.modifiers.new(mn, "GREASE_PENCIL_ARRAY")
+            m.use_layer_pass_filter = True; m.layer_pass_filter = pi
+            m.count = 6
+            m.use_relative_offset = False; m.use_constant_offset = True
+            fc = m.driver_add("constant_offset", 1)
+            d = fc.driver; d.type = "SCRIPTED"
+            for vn, idb, path in (("T", rig, "tooner_gp_thickness"), ("a", face, "tooner_depth_on"),
+                                  ("o", face, '["fd_on_%s"]' % name), ("m", face, '["fd_%s"]' % name)):
+                v = d.variables.new(); v.name = vn; v.type = "SINGLE_PROP"; v.targets[0].id = idb; v.targets[0].data_path = path
+            d.expression = "-(T * a * o * m * %.5f) / 5" % s
+        ln_ = "Tooner line " + name
+        t = face.modifiers.get(ln_)
+        if t is None:
+            t = face.modifiers.new(ln_, "GREASE_PENCIL_THICKNESS")
+            t.use_layer_pass_filter = True; t.layer_pass_filter = pi
+            t.use_uniform_thickness = False
+            fc = t.driver_add("thickness_factor")
+            d = fc.driver; d.type = "SCRIPTED"
+            for vn, idb, path in (("o", face, '["fl_on_%s"]' % name), ("m", face, '["fl_%s"]' % name)):
+                v = d.variables.new(); v.name = vn; v.type = "SINGLE_PROP"; v.targets[0].id = idb; v.targets[0].data_path = path
+            d.expression = "1 + o * (m - 1)"
+    old = face.modifiers.get("Tooner depth")             # (the whole-face slab of the first build)
+    if old:
+        face.modifiers.remove(old)
+    face.update_tag()
+
+
+# ---------------------------------------------------------------- mesh look: depth = box parts
+def mesh_depth(rig, parts=None, on=True):
+    """mesh parts with depth: rebuilt as boxes (walls along the drawing's outline) as deep as Depth × Thickness; off:
+    flat again"""
+    from . import quadparts as Q
+    parts = parts or mesh_parts(rig)
+    T = _thick(rig)
+    for o in parts:
+        o["tq_mode"] = "box" if on else "2d"
+        o["tq_depth"] = max(0.05, _mul(o) * T)
+    Q.quadify(rig, parts)
+    R.setup_finish(rig)
+
+
 def lines(rig):
     """every Grease Pencil object of the character (body parts, face, hands & feet) gets a line-width control:
     the character's Lines × the part's own Line (wider strokes keep their width when the view turns)"""
     for ob in rig.children:
         if ob.type != "GREASEPENCIL":
             continue
+        if ob.get("tooner_face"):
+            face_features(rig, ob)
         m = ob.modifiers.get("Tooner line")
         if m is None:
             m = ob.modifiers.new("Tooner line", "GREASE_PENCIL_THICKNESS")
@@ -475,6 +555,7 @@ def set_look(rig, look):
         layout_depth(rig)
     else:
         place_attached(rig)
+        lines(rig)
     rig.update_tag()
 
 

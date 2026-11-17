@@ -1303,13 +1303,22 @@ def _turn_refresh(ob):
         setup(ob)
 
 
+def _depth_refresh(ob):
+    """new pack layers join their feature's depth / line group"""
+    if ob.get("tooner_face") and ob.parent is not None and ob.parent.type == "ARMATURE":
+        from . import gpchar
+        gpchar.face_features(ob.parent, ob)
+
+
 def apply_pack(ob, name, feature="eyes", pack=None, hide_nose=True):
     r = _apply_pack(ob, name, feature, pack, hide_nose)
     _turn_refresh(ob)
+    _depth_refresh(ob)
     return r
 
 
 def remove_pack(ob, feature, show_default=True):
     r = _remove_pack(ob, feature, show_default)
     _turn_refresh(ob)
+    _depth_refresh(ob)
     return r

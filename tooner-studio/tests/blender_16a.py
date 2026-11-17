@@ -38,6 +38,7 @@ gps = G.gp_parts(rig)
 ok(len(gps) == 8 and all(o.type == "GREASEPENCIL" and not o.hide_viewport for o in gps), "Grease Pencil body: one GP object per part")
 ok(all(o.hide_viewport for o in G.mesh_parts(rig)), "the mesh body hides on the Grease Pencil look")
 garm = next(o for o in gps if o.get("tooner_part") == "right_arm")
+rig.tooner_gp_thickness = 0.0          # (depth copies off: compare the drawing's own points)
 def gpts(ob):
     bpy.context.view_layer.update()
     e = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())

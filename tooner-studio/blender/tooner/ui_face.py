@@ -213,6 +213,9 @@ class TOONER_OT_add_face(bpy.types.Operator):
             finally:
                 _GUARD[0] = False
         F.add_controls(face)
+        if rig:
+            from . import gpchar
+            gpchar.lines(rig)            # depth + line options for the face's features (eyes, mouth …)
         for o in context.view_layer.objects:
             o.select_set(False)
         face.select_set(True); context.view_layer.objects.active = face

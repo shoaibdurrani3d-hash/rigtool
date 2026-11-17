@@ -378,6 +378,12 @@ One place for every option that keeps a 2D character from looking flat when the 
   camera, in both looks; at 1 it never goes edge-on (great for orbiting or tracking shots).
 - **Thickness / Spacing / Lines / 2D–3D order** (Grease Pencil look): slab depth for every part, the gap between
   parts, the width of every line (wider lines keep their width at any angle), stroke order.
+- **Overall depth** (×1 by default) scales every part's own **Depth** (0.3 of its narrow side by default) — every
+  part has depth out of the box, in both looks.
+- **Mesh look**: Depth on a part rebuilds it as a box (walls along the drawing's outline); the refresh button applies a
+  new Depth amount; All on / All off for every part at once.
+- **Face**: a row for each feature — Eyes, Brows, Mouth / lips, Nose, Ears, Hair — with its own Depth on/off + amount
+  and Line on/off + width (in both looks; packs you switch to join their feature's row).
 - **Parts**: every part listed — body parts, the **face (all its features: eyes, mouth, brows …)**, the hands & feet
   drawings — each with **Depth** on/off and its own ×, **Line** on/off and its own ×, and for the face and the hands &
   feet a **camera** toggle that turns just that part to face the camera. **All on / All off** for the lot.
