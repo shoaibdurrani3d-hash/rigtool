@@ -20,6 +20,20 @@ Goal: purely 2D cartoon work, but backgrounds feel alive.
   later, auto split with depth estimation (Depth Anything) + segmentation (SAM). Decide offline vs cloud.
 - 14D Animated background critters: flapping birds/butterflies/leaves on a path, flock spawner.
 
+### Then: Phase 15 "Lighting 2.0" (port of Blender stages 20A + 20B, in 2D)
+Existing 2D lighting: `tooner-studio/src/engine/lighting.ts` (sun / point / ambient, cel band, rim,
+ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("scene" mode).
+- 15A Light the split background layers: each layer gets the full band / rim / highlight, a
+  "puffed surface" (fake normal map from the layer's outline, like Blender 20A), cast shadows onto
+  layers behind it, point lights fall off by layer depth, "No light" per layer (fire, sky, lamps glow).
+- 15B Looks from Blender 20A: Flat, Soft, Cel, Sunset, Night, Silhouette, Neon; per-character
+  Toon / Shadow (band, softness, colour) / Highlight / Rim (angle, colour) / Ambient; keyable.
+- 15C Atmosphere from Blender 20B: fog between depth layers (height = ground mist), light shafts,
+  bloom + "selected parts glow", flicker on any light, colour grade (exposure, contrast, saturation,
+  lights/shadows tint, vignette).
+- 15D Moods (one click, keyable so day can turn to night): Clean, Clear day, Golden hour,
+  Misty morning, Moonlit night, Haunted, Campfire, Neon city.
+
 ## 2. Tooner for Blender (add-on) — PAUSED, still to finish
 - Code: `tooner-studio/blender/tooner/` (README.md lists every stage, FEATURE_PACKS.md).
 - Started because Tooner Studio's physics weren't good enough.
