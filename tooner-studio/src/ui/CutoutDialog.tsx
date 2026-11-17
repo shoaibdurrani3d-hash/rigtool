@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "./store";
 import { maskArea, maskFromAlpha, splitPicture, type FillMode } from "../engine/cutout";
+import { AiModelBar, useAiModels } from "./AiModels";
+import { aiFiller } from "../engine/aiModels";
 import type { ImageLayer } from "../engine/types";
 
 type Tool = "lasso" | "brush" | "erase";
@@ -18,7 +20,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [tool, setTool] = useState<Tool>("lasso");
   const [brush, setBrush] = useState(40), [grow, setGrow] = useState(3), [feather, setFeather] = useState(1);
-  const [fill, setFill] = useState<FillMode>("sideways"), [name, setName] = useState(""), [busy, setBusy] = useState(false), [empty, setEmpty] = useState(true);
+  const models = useAiModels(), [err, setErr] = useState(""), [fill, setFill] = useState<FillMode | "ai">("sideways"), [name, setName] = useState(""), [busy, setBusy] = useState(false), [empty, setEmpty] = useState(true);
   const base = useRef<HTMLCanvasElement>(null), sel = useRef<HTMLCanvasElement>(null), live = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ pts: { x: number; y: number }[] } | null>(null);
 
@@ -40,14 +42,17 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
     drawLive();
   };
   const clear = () => { sctx().clearRect(0, 0, dim.w, dim.h); setEmpty(true); };
-  const apply = () => {
-    setBusy(true);
-    setTimeout(() => {      // let the "Working…" paint first
+  const apply = async () => {
+    setBusy(true); setErr("");
+    await new Promise((r) => setTimeout(r, 30));      // let the "Working…" paint first
+    try {
       const src = base.current!.getContext("2d")!.getImageData(0, 0, dim.w, dim.h);
       const mask = maskFromAlpha(sctx().getImageData(0, 0, dim.w, dim.h));
       if (!maskArea(mask)) { setBusy(false); setEmpty(true); return; }
-      const r = splitPicture(src, mask, { grow, feather, fill });
-      const cutUrl = toUrl(r.cut), bgUrl = toUrl(r.background);
+      const r = splitPicture(src, mask, { grow, feather, fill: fill === "ai" ? "sideways" : fill });
+      let background = r.background;
+      if (fill === "ai") { const io = await models.runner!.info("inpaint"); background = await aiFiller(models.runner!.run, io)(src, r.hole); }
+      const cutUrl = toUrl(r.cut), bgUrl = toUrl(background);
       useStore.getState().commit((p) => {
         const i = p.layers.findIndex((l) => l.id === layerId), L = p.layers[i] as ImageLayer;
         let nm = name.trim() || L.name + " cut-out", k = 1; const base0 = nm; while (p.layers.some((q) => q.name === nm)) nm = base0 + " " + ++k;
@@ -58,7 +63,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
         p.layers.splice(i + 1, 0, cut);      // right after the background, so it is drawn over it
       }, "Cut out a part");
       setBusy(false); onClose();
-    }, 30);
+    } catch (e) { setErr(String((e as Error).message || e)); setBusy(false); }
   };
   const css = { width: dim.w * dim.k, height: dim.h * dim.k };
   return (
@@ -78,10 +83,12 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
       <div className="tools">
         <label>Widen the hole <input type="range" min={0} max={20} value={grow} onChange={(e) => setGrow(Number(e.target.value))} /> {grow}px</label>
         <label>Soft edge <input type="range" min={0} max={10} value={feather} onChange={(e) => setFeather(Number(e.target.value))} /> {feather}px</label>
-        <label>Fill the hole <select value={fill} onChange={(e) => setFill(e.target.value as FillMode)} title="How the gap left behind is filled"><option value="sideways">Stretch sideways (skies, horizons, hills)</option><option value="vertical">Stretch up / down (walls, fences, trunks)</option><option value="smooth">Smooth blend (soft, even colours)</option></select></label>
+        <label>Fill the hole <select value={fill} onChange={(e) => setFill(e.target.value as FillMode | "ai")} title="How the gap left behind is filled"><option value="sideways">Stretch sideways (skies, horizons, hills)</option><option value="vertical">Stretch up / down (walls, fences, trunks)</option><option value="smooth">Smooth blend (soft, even colours)</option>{models.ai && <option value="ai">AI fill (best detail; needs the model)</option>}</select></label>
         <label>New layer name <input type="text" value={name} placeholder={layer.name + " cut-out"} onChange={(e) => setName(e.target.value)} /></label>
       </div>
-      <div className="buttons"><button onClick={onClose} disabled={busy}>Cancel</button><button className="primary" onClick={apply} disabled={busy || empty}>{busy ? "Working…" : "Cut out"}</button></div>
+      {fill === "ai" && <AiModelBar need={["inpaint"]} models={models} />}
+      {err && <div className="hint" style={{ color: "#ff6b5e" }}>{err}</div>}
+      <div className="buttons"><button onClick={onClose} disabled={busy}>Cancel</button><button className="primary" onClick={apply} disabled={busy || empty || (fill === "ai" && !models.has("inpaint"))}>{busy ? "Working…" : "Cut out"}</button></div>
     </div></div>
   );
 }

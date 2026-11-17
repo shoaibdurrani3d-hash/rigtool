@@ -13,5 +13,13 @@ contextBridge.exposeInMainWorld("tooner", {
   exportEnd: (job) => ipcRenderer.invoke("export:end", job),
   exportCancel: (job) => ipcRenderer.invoke("export:cancel", job),
   reveal: (p) => ipcRenderer.invoke("shell:reveal", p),
+  ai: {
+    status: () => ipcRenderer.invoke("ai:status"),
+    download: (name) => ipcRenderer.invoke("ai:download", name),
+    pick: (name) => ipcRenderer.invoke("ai:pick", name),
+    info: (name) => ipcRenderer.invoke("ai:info", name),
+    run: (name, feeds) => ipcRenderer.invoke("ai:run", name, feeds),
+    onProgress: (cb) => { const f = (_e, p) => cb(p); ipcRenderer.on("ai:progress", f); return () => ipcRenderer.removeListener("ai:progress", f); }
+  },
   cliWrite: (rel, data, b64) => ipcRenderer.invoke("cli:write", rel, data, b64)
 });

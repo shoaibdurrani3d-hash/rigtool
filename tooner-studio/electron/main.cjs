@@ -163,6 +163,24 @@ ipcMain.handle("audio:import", async () => {
 });
 ipcMain.handle("shell:reveal", (_e, p) => { shell.showItemInFolder(p); });
 
+// ---------------------------------------------------------------- offline AI (14C stage 2): depth + inpainting models
+let _ai = null;
+function getAi() {         // loaded on first use, so a missing native module never stops the app from starting
+  if (_ai) return _ai;
+  const { createAi, defaultProviders } = require("./ai.cjs");
+  _ai = createAi({ modelsDir: path.join(app.getPath("userData"), "models"), ort: () => require("onnxruntime-node"), providers: defaultProviders() });
+  return _ai;
+}
+const aiCall = (fn) => async (...a) => { try { return { ok: true, value: await fn(...a) }; } catch (e) { return { ok: false, error: String((e && e.message) || e) }; } };
+ipcMain.handle("ai:status", aiCall(() => getAi().status()));
+ipcMain.handle("ai:download", aiCall((e, name) => getAi().download(name, (p) => { try { e.sender.send("ai:progress", p); } catch { /* window closed */ } })));
+ipcMain.handle("ai:pick", aiCall(async (_e, name) => {
+  const f = await askOpen({ testName: "model.onnx", title: "Choose the " + name + " model file (.onnx)", filters: [{ name: "ONNX model", extensions: ["onnx"] }], properties: ["openFile"] });
+  return f ? getAi().adopt(name, f) : null;
+}));
+ipcMain.handle("ai:info", aiCall((_e, name) => getAi().info(name)));
+ipcMain.handle("ai:run", aiCall((_e, name, feeds) => getAi().run(name, feeds)));
+
 // ---------------------------------------------------------------- export
 const jobs = new Map();
 let jobSeq = 0;

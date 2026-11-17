@@ -16,8 +16,16 @@ Goal: purely 2D cartoon work, but backgrounds feel alive.
 - 14A Parallax layers (DONE, v0.14.0a: image layer "Fixed to the screen" has Parallax depth + Extra size; `src/engine/parallax.ts`, `tests/phase14a.test.ts`): a Depth value on each background/image layer; the 2D camera pan/zoom moves
   each layer by its depth (sky ×0.05 … foreground ×1.3). A 2D-only mode that hides 3D tools.
 - 14B Ambient motion (DONE: sway, bend sway (mesh), pulse, flicker, twinkle, drift, loop along a path; on images, props, shapes, characters, rigs; `src/engine/ambient.ts`, Ambient motion box in the Inspector; path = any Shape layer, hidden as a guide). Limits: bend is a mesh only on pictures (others rock); not applied in the GPU card pass (camera turned off front); 3D-model props and held props skip it.
-- 14C Split one painted background into layers (STAGE 1 DONE: image panel "✂ Cut out a part…", lasso / brush / eraser, widen + soft edge, fill sideways / up-down / smooth; `src/engine/cutout.ts`, `src/ui/CutoutDialog.tsx`, tests/phase14c; a 2K split takes under a second. STAGE 2 TODO: auto split with offline depth + segmentation models on the GPU via ONNX Runtime): manual lasso/brush cut-out + fill of the hole behind;
-  later, auto split with depth estimation (Depth Anything) + segmentation (SAM). Decide offline vs cloud.
+- 14C Split one painted background into layers.
+  STAGE 1 DONE (manual): image panel "✂ Cut out a part…" (lasso / brush / eraser, widen + soft edge, fill sideways / up-down / smooth / AI);
+  `src/engine/cutout.ts`, `src/ui/CutoutDialog.tsx`, tests/phase14c.test.ts. Cover backgrounds now stack by parallax depth (render.ts `backs`).
+  STAGE 2 DONE in code, NOT yet run with the real models (the build container could not reach Hugging Face, and has no GPU):
+  "✨ Auto split…" (depth model -> 2-6 depth bands -> layers far to near, holes filled) and AI fill (LaMa) in the cut-out dialog.
+  Runner: `electron/ai.cjs` (onnxruntime-node; DirectML first on Windows, CPU fallback; models in <userData>/models; download or "Choose file…");
+  IPC in main.cjs / preload.cjs / `bridge.ai`. App side: `src/engine/aiModels.ts` (depth + LaMa pre/post), `autosplit.ts` (bands + split), `src/ui/AiModels.tsx`, `AutoSplitDialog.tsx`.
+  Tested with stand-in ONNX models (tests/fixtures/*.onnx, tests/phase14c2/3.test.ts). TO VERIFY ON THE USER'S PC: the two model URLs in ai.cjs
+  (onnx-community/depth-anything-v2-small, Carve/LaMa-ONNX), their real input/output names + value ranges, DirectML working on the GTX 1660 Super, `npm run dist:win` packaging of onnxruntime-node (asarUnpack set in package.json).
+  Still to do: click-to-select objects with SAM (stage 2b), per-object (not just per-depth) splitting.
 - 14D Animated background critters: flapping birds/butterflies/leaves on a path, flock spawner.
 
 ### Then: Phase 15 "Lighting 2.0" (port of Blender stages 20A + 20B, in 2D)

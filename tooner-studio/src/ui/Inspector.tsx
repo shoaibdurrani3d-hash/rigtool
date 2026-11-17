@@ -27,6 +27,7 @@ import LifeBox from "./LifeBox";
 import { PanelGuard } from "./PanelGuard";
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { AMBIENT_KINDS, type Ambient } from "../engine/ambient";
+const AutoSplitDialog = lazy(() => import("./AutoSplitDialog"));
 const CutoutDialog = lazy(() => import("./CutoutDialog"));
 const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
 
@@ -411,11 +412,12 @@ function AmbientSection({ L }: { L: CharacterLayer | RigLayer | PropLayer | Shap
 function ImagePanel({ L }: { L: ImageLayer }) {
   const s = usePanelStore();
   const upd = (fn: (l: ImageLayer) => void) => s.updateLayer(L.id, (l) => fn(l as ImageLayer));
-  const [cutting, setCutting] = useState(false);
+  const [cutting, setCutting] = useState(false), [autoSplitting, setAutoSplitting] = useState(false);
   return (
     <>
       <h4>{L.name} <small>image</small></h4>
-      <div className="presets"><button onClick={() => setCutting(true)} title="Draw around a tree, a hut… it becomes its own layer and the hole behind it is filled">✂ Cut out a part…</button></div>
+      <div className="presets"><button onClick={() => setCutting(true)} title="Draw around a tree, a hut… it becomes its own layer and the hole behind it is filled">✂ Cut out a part…</button> <button onClick={() => setAutoSplitting(true)} title="The AI (offline, on your graphics card) splits the picture into depth layers: sky, hills, trees…">✨ Auto split…</button></div>
+      {autoSplitting && <Suspense fallback={null}><AutoSplitDialog layerId={L.id} onClose={() => setAutoSplitting(false)} /></Suspense>}
       {cutting && <Suspense fallback={null}><CutoutDialog layerId={L.id} onClose={() => setCutting(false)} /></Suspense>}
       <div className="prop"><span className="lbl">Placement</span>
         <select value={L.fit === "cover" ? "screen" : L.plane === "floor" ? "floor" : "wall"} onChange={(e) => upd((l) => { const v = e.target.value; l.fit = v === "screen" ? "cover" : "free"; l.plane = v === "floor" ? "floor" : "wall"; })}>

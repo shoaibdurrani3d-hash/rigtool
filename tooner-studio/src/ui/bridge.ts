@@ -2,7 +2,21 @@
 // running in a plain browser (development / tests).
 export interface ExportAudio { data: ArrayBuffer; ext: string; start: number; offset: number; dur: number; volume: number }
 export interface ExportOptions { format: "png" | "mp4" | "prores" | "webm" | "gif"; width: number; height: number; fps: number; transparent: boolean; name: string; audio?: ExportAudio[]; t0?: number; duration?: number; outPath?: string }   // outPath: Tooner Render writes there without asking
+// 14C stage 2: offline AI (models run in the desktop app with onnxruntime; DirectML uses the GPU on Windows)
+export type AiModelName = "depth" | "inpaint";
+export interface AiModelStatus { name: AiModelName; title: string; mb: number; use: string; present: boolean; bytes: number }
+export interface AiTensor { type: "float32" | "uint8" | "int32" | "int64" | "bool" | "float64"; dims: number[]; data: ArrayBuffer | ArrayBufferView }
+export type AiResult<T> = { ok: true; value: T } | { ok: false; error: string };
+export interface AiBridge {
+  status(): Promise<AiResult<AiModelStatus[]>>;
+  download(name: AiModelName): Promise<AiResult<AiModelStatus>>;
+  pick(name: AiModelName): Promise<AiResult<AiModelStatus | null>>;
+  info(name: AiModelName): Promise<AiResult<{ inputNames: string[]; outputNames: string[]; provider: string }>>;
+  run(name: AiModelName, feeds: Record<string, AiTensor>): Promise<AiResult<{ outputs: Record<string, { type: string; dims: number[]; data: ArrayBuffer }>; provider: string }>>;
+  onProgress(cb: (p: { name: AiModelName; got: number; total: number }) => void): () => void;
+}
 export interface ToonerBridge {
+  ai?: AiBridge;
   openProject(): Promise<{ path: string; text: string } | null>;
   saveProject(text: string, path: string | null, saveAs: boolean, name: string): Promise<string | null>;
   importImage(): Promise<{ name: string; dataUrl: string } | null>;

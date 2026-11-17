@@ -505,3 +505,7 @@ button.mini.on { background: var(--accent); color: #fff; }
 .cutout .stagebox canvas.live { position: absolute; inset: 0; pointer-events: none; }
 .cutout .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cutout .tools label { flex-direction: row; align-items: center; gap: 6px; }
+.aibar { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.aimodel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cutout .previews { display: flex; gap: 8px; justify-content: center; }
+.cutout .previews canvas { border: 1px solid var(--line); border-radius: 6px; }

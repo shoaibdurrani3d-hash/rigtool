@@ -1,0 +1,92 @@
+// 14C stage 2: split a whole picture into depth layers (far -> near) automatically, with the offline depth model.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "./store";
+import { AiModelBar, useAiModels } from "./AiModels";
+import { aiFiller, estimateDepth } from "../engine/aiModels";
+import { autoSplit, splitDepthBands } from "../engine/autosplit";
+import { resizeChannels } from "../engine/imageops";
+import type { Pix } from "../engine/cutout";
+import type { ImageLayer } from "../engine/types";
+
+const PAL = ["#274c9e", "#2e9c8a", "#9bc43a", "#f0b429", "#e8590c", "#c92a2a", "#862e9c", "#ffffff"];
+const toUrl = (p: Pix) => { const c = document.createElement("canvas"); c.width = p.width; c.height = p.height; c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(p.data), p.width, p.height), 0, 0); return c.toDataURL("image/png"); };
+
+export default function AutoSplitDialog({ layerId, onClose }: { layerId: string; onClose: () => void }) {
+  const layer = useStore((s) => s.project.layers.find((l) => l.id === layerId)) as ImageLayer | undefined;
+  const models = useAiModels();
+  const [pix, setPix] = useState<Pix | null>(null), [depth, setDepth] = useState<Float32Array | null>(null);
+  const [n, setN] = useState(4), [fill, setFill] = useState<"sideways" | "vertical" | "ai">("sideways"), [grow, setGrow] = useState(3);
+  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [pct, setPct] = useState(0);
+  const prevDepth = useRef<HTMLCanvasElement>(null), prevBands = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => { if (!layer) return; const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext("2d")!; g.drawImage(im, 0, 0); setPix(g.getImageData(0, 0, c.width, c.height)); }; im.src = layer.src; }, [layer?.src]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const PW = 480, small = useMemo(() => (pix ? { w: PW, h: Math.max(1, Math.round((PW * pix.height) / pix.width)) } : null), [pix]);
+  const smallDepth = useMemo(() => (depth && pix && small ? resizeChannels(depth, pix.width, pix.height, 1, small.w, small.h) : null), [depth, pix, small]);
+  const bands = useMemo(() => (smallDepth && small ? splitDepthBands(smallDepth, small.w, small.h, n) : null), [smallDepth, small, n]);
+
+  useEffect(() => {
+    if (!smallDepth || !small || !bands) return;
+    for (const [ref, kind] of [[prevDepth, "d"], [prevBands, "b"]] as const) {
+      const c = ref.current; if (!c) continue; c.width = small.w; c.height = small.h;
+      const g = c.getContext("2d")!, im = g.createImageData(small.w, small.h);
+      for (let i = 0; i < smallDepth.length; i++) {
+        if (kind === "d") { const v = Math.round(smallDepth[i] * 255); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; }
+        else { const col = PAL[bands.labels[i] % PAL.length]; im.data[i * 4] = parseInt(col.slice(1, 3), 16); im.data[i * 4 + 1] = parseInt(col.slice(3, 5), 16); im.data[i * 4 + 2] = parseInt(col.slice(5, 7), 16); }
+        im.data[i * 4 + 3] = 255;
+      }
+      g.putImageData(im, 0, 0);
+    }
+  }, [smallDepth, small, bands]);
+
+  if (!layer || !pix) return <div className="modal-bg"><div className="modal cutout"><h3>Auto split</h3><div className="hint">Loading the picture…</div></div></div>;
+
+  const analyse = async () => {
+    if (!models.runner) return; setBusy("Reading the picture's depth…"); setErr("");
+    try { const io = await models.runner.info("depth"); setDepth(await estimateDepth(pix, models.runner.run, io)); } catch (e) { setErr(String((e as Error).message || e)); }
+    setBusy("");
+  };
+  const apply = async () => {
+    if (!depth || !models.runner) return; setErr(""); setPct(0);
+    try {
+      let aiFill: ((img: Pix, hole: Uint8Array) => Promise<Pix>) | undefined;
+      if (fill === "ai") { const io = await models.runner.info("inpaint"); aiFill = aiFiller(models.runner.run, io); }
+      setBusy("Splitting…");
+      await new Promise((r) => setTimeout(r, 30));
+      const r = await autoSplit(pix, depth, { bands: n, grow, fill, aiFill, onStep: (d, t, what) => { setPct(d / t); setBusy(what + "…"); } });
+      setBusy("Saving layers…"); await new Promise((r2) => setTimeout(r2, 30));
+      const urls = r.layers.map((l) => toUrl(l.pix));
+      useStore.getState().commit((p) => {
+        const i = p.layers.findIndex((l) => l.id === layerId), L = p.layers[i] as ImageLayer, base = L.name;
+        const extra: ImageLayer[] = [];
+        r.layers.forEach((sl, k) => {
+          if (k === 0) { L.src = urls[0]; if (L.fit === "cover") { L.depth = sl.depth; L.overscan = L.overscan || 1.15; } L.name = base + " – " + sl.name; return; }
+          let nm = base + " – " + sl.name, q = 1; const b0 = nm; while (p.layers.some((x) => x.name === nm) || extra.some((x) => x.name === nm)) nm = b0 + " " + ++q;
+          const c: ImageLayer = { ...JSON.parse(JSON.stringify({ ...L, ambient: undefined })), id: "img_" + Math.random().toString(36).slice(2, 9), name: nm, src: urls[k] };
+          if (L.fit === "cover") { c.depth = sl.depth; c.overscan = L.overscan || 1.15; } else c.z = L.z - 10 * k;
+          extra.push(c);
+        });
+        p.layers.splice(i + 1, 0, ...extra);
+      }, "Auto split into depth layers");
+      onClose();
+    } catch (e) { setErr(String((e as Error).message || e)); setBusy(""); }
+  };
+  const needInpaint = fill === "ai" && !models.has("inpaint");
+  return (
+    <div className="modal-bg"><div className="modal cutout">
+      <h3>Auto split “{layer.name}” into depth layers</h3>
+      <div className="hint">The AI estimates how near or far each part of the picture is, then cuts it into layers, far to near (sky, hills, trees…). Each nearer layer is cut out and the gap behind it is filled. Then set the camera and the layers slide at different speeds.</div>
+      <AiModelBar need={fill === "ai" ? ["depth", "inpaint"] : ["depth"]} models={models} />
+      <div className="tools"><button className="primary" onClick={analyse} disabled={!models.has("depth") || !!busy}>{depth ? "Read the depth again" : "1 · Read the depth"}</button>{busy && <span className="hint">{busy}{pct > 0 && " " + Math.round(pct * 100) + "%"}</span>}</div>
+      {depth && <>
+        <div className="previews"><div><div className="hint">Depth (white = near)</div><canvas ref={prevDepth} /></div><div><div className="hint">{n} layers (blue = far)</div><canvas ref={prevBands} /></div></div>
+        <div className="tools">
+          <label>Layers <input type="range" min={2} max={6} value={n} onChange={(e) => setN(Number(e.target.value))} /> {n}</label>
+          <label>Widen the hole <input type="range" min={0} max={12} value={grow} onChange={(e) => setGrow(Number(e.target.value))} /> {grow}px</label>
+          <label>Fill the gaps <select value={fill} onChange={(e) => setFill(e.target.value as typeof fill)}><option value="sideways">Stretch sideways (fast; skies, hills)</option><option value="vertical">Stretch up / down</option><option value="ai">AI fill (best detail; slower)</option></select></label>
+        </div>
+      </>}
+      {err && <div className="hint" style={{ color: "#ff6b5e" }}>{err}</div>}
+      <div className="buttons"><button onClick={onClose} disabled={!!busy && busy !== ""  && pct > 0}>Cancel</button><button className="primary" onClick={apply} disabled={!depth || !!busy || needInpaint}>2 · Split into {n} layers</button></div>
+    </div></div>
+  );
+}

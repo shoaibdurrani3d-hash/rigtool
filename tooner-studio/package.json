@@ -25,7 +25,12 @@
     "files": [
       "dist/**",
       "electron/**",
-      "package.json"
+      "package.json",
+      "!node_modules/onnxruntime-node/bin/napi-v3/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v3/linux/**"
+    ],
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/**"
     ],
     "extraResources": [
       {
@@ -75,6 +80,7 @@
     "zustand": "^4.5.5"
   },
   "dependencies": {
-    "jolt-physics": "^1.1.1"
+    "jolt-physics": "^1.1.1",
+    "onnxruntime-node": "^1.20.1"
   }
 }

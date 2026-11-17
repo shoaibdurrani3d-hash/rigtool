@@ -612,7 +612,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   const heads: Record<string, ((c: CanvasRenderingContext2D) => void)[]> = {};     // faces drawn with their character's head
   const mids: Record<string, ((c: CanvasRenderingContext2D) => void)[]> = {};      // objects held between the body and the arms
   const rigHost = new Set(project.layers.filter((q) => q.kind === "rig" && q.visible && !q.skeleton?.bones.length).map((q) => q.id));
-  const backs: ((c: CanvasRenderingContext2D) => void)[] = [];
+  const backs: { depth: number; draw: (c: CanvasRenderingContext2D) => void }[] = [];   // screen-fixed backgrounds: far (small depth) first, so parallax layers stack by depth
   const hits: CharHit[] = [];
   // 14B: ambient motion on any layer: the layer is drawn through a transform about its pivot (sway / bend turn it,
   // pulse scales it, flicker / twinkle fade it, a path carries it). Draw code sets its own transform from `base`, so the
@@ -803,14 +803,14 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     }
     if (l.kind === "image" && l.fit === "cover") {
       // a background: fills the frame, always behind everything; follows the camera by its parallax Depth (none = ignores it)
-      backs.push((ctx: CanvasRenderingContext2D) => { const im = getImage(l.src); if (!im) return; const r = parallaxRect(l.w, l.h, W, H, parallaxFor(l.depth, cs, W, H), l.overscan), am = ambientAt(l.ambient, t);
+      backs.push({ depth: l.depth || 0, draw: (ctx: CanvasRenderingContext2D) => { const im = getImage(l.src); if (!im) return; const r = parallaxRect(l.w, l.h, W, H, parallaxFor(l.depth, cs, W, H), l.overscan), am = ambientAt(l.ambient, t);
         ctx.save(); ctx.setTransform(base); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.globalAlpha *= am.alpha;
         // sway / pulse turn and scale around the frame's bottom centre (the "ground")
         if (am.rot || am.scale !== 1) { ctx.translate(W / 2, H); ctx.rotate((am.rot * Math.PI) / 180); ctx.scale(am.scale, am.scale); ctx.translate(-W / 2, -H); }
         if (am.bend) { const N = 32; for (let i = 0; i < N; i++) { const v = (i + 0.5) / N, sy = (i / N) * l.h, sh = l.h / N, dy = r.y + (i / N) * r.h; ctx.drawImage(im, 0, sy, l.w, Math.min(l.h - sy, sh + 1), r.x + am.bend * r.h * (1 - v) * (1 - v), dy, r.w, r.h / N + 1); } }   // mesh bend: strips lean more toward the top
         else if (am.dx) { const w = r.w; let x = r.x + (am.dx % w); if (x > 0) x -= w; for (; x < W; x += w) ctx.drawImage(im, x, r.y, r.w, r.h); }   // drift loops: the picture tiles
         else ctx.drawImage(im, r.x, r.y, r.w, r.h);
-        ctx.restore(); });
+        ctx.restore(); } });
       continue;
     }
     if (l.kind === "image") {
@@ -848,7 +848,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     it.depth = hd + (front ? -1e-3 : 1e-3);
   }
   items.sort((a, b) => b.depth - a.depth);
-  for (const b of backs) b(ctx);
+  backs.sort((a, b) => a.depth - b.depth);                       // stable: equal depths keep their layer order
+  for (const b of backs) b.draw(ctx);
   // 12A: with 3D models in the frame, one GPU scene: models as scene objects, everything else as cards at its depth
   const flatRigs = items.filter((q) => q.who?.kind === "rig" && q.who.depth !== "3d").map((q) => q.who as RigLayer);
   const angled = Math.abs(cam.forward[0]) > 0.02 || Math.abs(cam.forward[1]) > 0.35;      // the camera turned off the comp's front
