@@ -266,10 +266,26 @@ def _mul(ob):
     return float(getattr(ob, "tooner_depth_mul", ob.get("depth_mul", 0.3)))
 
 
+def _line_radius(ob, h):
+    """the width of a part's outline (its strokes' radius): copies closer than this read as one solid side"""
+    rs = []
+    for L in ob.data.layers:
+        for fr in L.frames[:1]:
+            for st in fr.drawing.strokes:
+                r = max((p.radius for p in st.points), default=0.0)
+                if r > 1e-4:
+                    rs.append(r)
+    rs.sort()
+    r = rs[len(rs) // 2] if rs else 0.0
+    return max(r, 0.0012 * h)
+
+
 def _array(ob, t, h):
-    """a Grease Pencil object as a slab t deep (copies toward the camera; the front one drawn last)"""
+    """a Grease Pencil object as a solid slab t deep: copies toward the camera, packed closer than its own line
+    width so the side reads as one continuous surface (no gaps); the front copy is drawn last"""
     md = ob.modifiers.get("Tooner depth") or ob.modifiers.new("Tooner depth", "GREASE_PENCIL_ARRAY")
-    cnt = int(max(2, min(12, round(t / max(0.003 * h, 1e-4)) + 1)))
+    step = _line_radius(ob, h) * 1.2
+    cnt = int(max(2, min(96, math.ceil(t / max(step, 1e-5)) + 1)))
     md.count = cnt
     md.use_relative_offset = False; md.use_constant_offset = True
     md.constant_offset = (0.0, -t / max(1, cnt - 1), 0.0)
@@ -365,6 +381,7 @@ def _drv_props(owner, path, expr, ids):
 
 
 # ---------------------------------------------------------------- the face: depth + line per feature
+FEATURE_COPIES = 24     # copies per face feature (dense: a solid side, no gaps)
 FACE_PASS = 20          # layer pass index base for the face's feature groups (eyes 21, brows 22 …)
 
 
@@ -402,17 +419,19 @@ def face_features(rig, face):
                 face.id_properties_ui(key).update(min=lo, max=hi, soft_min=lo, soft_max=hi, description=desc)
         mn = "Tooner depth " + name
         m = face.modifiers.get(mn)
+        if m is not None and m.count != FEATURE_COPIES:
+            face.modifiers.remove(m); m = None
         if m is None:
             m = face.modifiers.new(mn, "GREASE_PENCIL_ARRAY")
             m.use_layer_pass_filter = True; m.layer_pass_filter = pi
-            m.count = 6
+            m.count = FEATURE_COPIES
             m.use_relative_offset = False; m.use_constant_offset = True
             fc = m.driver_add("constant_offset", 1)
             d = fc.driver; d.type = "SCRIPTED"
             for vn, idb, path in (("T", rig, "tooner_gp_thickness"), ("a", face, "tooner_depth_on"),
                                   ("o", face, '["fd_on_%s"]' % name), ("m", face, '["fd_%s"]' % name)):
                 v = d.variables.new(); v.name = vn; v.type = "SINGLE_PROP"; v.targets[0].id = idb; v.targets[0].data_path = path
-            d.expression = "-(T * a * o * m * %.5f) / 5" % s
+            d.expression = "-(T * a * o * m * %.5f) / %d" % (s, FEATURE_COPIES - 1)
         ln_ = "Tooner line " + name
         t = face.modifiers.get(ln_)
         if t is None:
