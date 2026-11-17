@@ -1,13 +1,13 @@
 // Phase 14C: cut a part out of a picture layer (a tree, a hut) into its own layer; the hole behind it is filled.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "./store";
-import { buildCut, maskArea, maskFromAlpha, splitPicture, type FillMode } from "../engine/cutout";
+import { buildCut, magicSelect, maskArea, maskFromAlpha, splitPicture, type FillMode } from "../engine/cutout";
 import { AiModelBar, useAiModels } from "./AiModels";
 import { aiFiller } from "../engine/aiModels";
 import { alphaBounds, cropTo, pieceToProp } from "../engine/pieces";
 import type { ImageLayer } from "../engine/types";
 
-type Tool = "lasso" | "brush" | "erase";
+type Tool = "magic" | "lasso" | "brush" | "erase";
 const MAXW = 1000, MAXH = 560;
 
 function toUrl(p: { data: Uint8ClampedArray; width: number; height: number }) {
@@ -19,7 +19,8 @@ function toUrl(p: { data: Uint8ClampedArray; width: number; height: number }) {
 export default function CutoutDialog({ layerId, onClose }: { layerId: string; onClose: () => void }) {
   const layer = useStore((s) => s.project.layers.find((l) => l.id === layerId)) as ImageLayer | undefined;
   const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [tool, setTool] = useState<Tool>("lasso");
+  const [tool, setTool] = useState<Tool>("magic");
+  const [magicMode, setMagicMode] = useState<"border" | "colour">("border"), [whiteMin, setWhiteMin] = useState(215), [closeGap, setCloseGap] = useState(2), [withBorder, setWithBorder] = useState(false), [tol, setTol] = useState(40);
   const [brush, setBrush] = useState(40), [grow, setGrow] = useState(3), [feather, setFeather] = useState(1), [shrink, setShrink] = useState(1), [clean, setClean] = useState(true);
   const [asObject, setAsObject] = useState(true), [depthZ, setDepthZ] = useState(0), [preview, setPreview] = useState("");
   const models = useAiModels(), [err, setErr] = useState(""), [progress, setProgress] = useState(""), [fill, setFill] = useState<FillMode | "ai">("sideways"), [name, setName] = useState(""), [busy, setBusy] = useState(false), [empty, setEmpty] = useState(true);
@@ -58,10 +59,25 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   const paint = (fn: (c: CanvasRenderingContext2D) => void) => { const c = sctx(); c.save(); c.globalCompositeOperation = tool === "erase" ? "destination-out" : "source-over"; c.fillStyle = c.strokeStyle = "#ff3b30"; fn(c); c.restore(); setEmpty(false); };
   const stamp = (a: { x: number; y: number }, b: { x: number; y: number }) => paint((c) => { c.lineCap = c.lineJoin = "round"; c.lineWidth = brush; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); });
   const drawLive = () => { const c = live.current!.getContext("2d")!; c.clearRect(0, 0, dim.w, dim.h); const d = drag.current; if (!d || tool !== "lasso" || d.pts.length < 2) return; c.lineWidth = 2 / (dim.k * view.current.zoom); c.strokeStyle = "#fff"; c.setLineDash([8 / (dim.k * view.current.zoom), 6 / (dim.k * view.current.zoom)]); c.beginPath(); d.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.stroke(); };
+  // magic select: click an object, the selection spreads until the white border around it (Alt+click takes the object back out)
+  const magicClick = (p: { x: number; y: number }, remove: boolean) => {
+    const src = base.current!.getContext("2d")!.getImageData(0, 0, dim.w, dim.h);
+    const r = magicSelect(src, p.x, p.y, { mode: magicMode, whiteMin, close: closeGap, includeBorder: withBorder, tolerance: tol });
+    if (!r.area) { setErr("Nothing there to select: click inside an object, not on the empty edge of the picture."); return; }
+    if (r.leaked) { setErr(magicMode === "border" ? "That selection ran out into the whole picture: the white border has a gap. Raise \"Close gaps\", lower \"Border is whiter than\", or finish the object with the Lasso." : "That selection is too big: lower the colour tolerance."); return; }
+    setErr("");
+    const c = sctx(), t = document.createElement("canvas"); t.width = dim.w; t.height = dim.h;
+    const g = t.getContext("2d")!, im = g.createImageData(dim.w, dim.h);
+    for (let i = 0; i < r.mask.length; i++) if (r.mask[i]) { im.data[i * 4] = 255; im.data[i * 4 + 1] = 59; im.data[i * 4 + 2] = 48; im.data[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0);
+    c.save(); c.globalCompositeOperation = remove ? "destination-out" : "source-over"; c.drawImage(t, 0, 0); c.restore(); setEmpty(false);
+  };
   const down = (e: React.PointerEvent) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (e.button === 1 || e.button === 2 || spaceDown) { grab.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; return; }      // move the picture
-    const p = at(e); drag.current = { pts: [p] }; if (tool !== "lasso") stamp(p, p); };
+    const p = at(e);
+    if (tool === "magic") { magicClick(p, e.altKey); return; }
+    drag.current = { pts: [p] }; if (tool !== "lasso") stamp(p, p); };
   const move = (e: React.PointerEvent) => {
     if (grab.current) { const g = grab.current; setPan(clampPan(g.px + e.clientX - g.x, g.py + e.clientY - g.y, zoom)); return; }
     const d = drag.current; if (!d) return; const p = at(e), last = d.pts[d.pts.length - 1]; if (tool === "lasso") { if (Math.hypot(p.x - last.x, p.y - last.y) > 2 / (dim.k * view.current.zoom)) { d.pts.push(p); drawLive(); } } else { stamp(last, p); d.pts.push(p); } };
@@ -119,10 +135,18 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   return (
     <div className="modal-bg"><div className="modal cutout">
       <h3>Cut out a part of “{layer.name}”</h3>
-      <div className="hint">Draw around a tree, a hut or anything you want on its own layer. Lasso: drag a loop. Brush: paint it. Eraser: take parts back out. You can add several areas before applying. The cut-out becomes a new layer; the hole it leaves is filled from the surroundings.</div>
+      <div className="hint">Pick what you want on its own layer. Click to select: click an object and it selects up to the white border around it (Alt+click takes it back out). Lasso: drag a loop. Brush: paint it. Eraser: take parts back out. You can add several areas before applying. The cut-out becomes a new layer; the hole it leaves is filled from the surroundings.</div>
       <div className="tools">
-        {(["lasso", "brush", "erase"] as Tool[]).map((t) => <button key={t} className={tool === t ? "on" : ""} onClick={() => setTool(t)}>{t === "lasso" ? "Lasso" : t === "brush" ? "Brush" : "Eraser"}</button>)}
-        {tool !== "lasso" && <label>Size <input type="range" min={4} max={200} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /> {brush}px</label>}
+        {(["magic", "lasso", "brush", "erase"] as Tool[]).map((t) => <button key={t} className={tool === t ? "on" : ""} onClick={() => setTool(t)} title={t === "magic" ? "Click an object: it selects up to the white border around it (Alt+click removes)" : undefined}>{t === "magic" ? "✨ Click to select" : t === "lasso" ? "Lasso" : t === "brush" ? "Brush" : "Eraser"}</button>)}
+        {tool === "magic" && <>
+          <label>Stop at <select value={magicMode} onChange={(e) => setMagicMode(e.target.value as "border" | "colour")}><option value="border">a white border</option><option value="colour">where the colour changes</option></select></label>
+          {magicMode === "border" ? <>
+            <label title="How white a pixel must be to count as the border. Lower it if the border is greyish or the selection leaks out">Border is whiter than <input type="range" min={150} max={250} value={whiteMin} onChange={(e) => setWhiteMin(Number(e.target.value))} /> {whiteMin}</label>
+            <label title="Bridge breaks in the border up to this many pixels wide">Close gaps <input type="range" min={0} max={8} value={closeGap} onChange={(e) => setCloseGap(Number(e.target.value))} /> {closeGap}px</label>
+            <label title="Also select the white border itself. Off: the selection stops at it (a clean cut without the white line)">Include the border <input type="checkbox" checked={withBorder} onChange={(e) => setWithBorder(e.target.checked)} /></label>
+          </> : <label>Colour tolerance <input type="range" min={5} max={150} value={tol} onChange={(e) => setTol(Number(e.target.value))} /> {tol}</label>}
+        </>}
+        {tool !== "lasso" && tool !== "magic" && <label>Size <input type="range" min={4} max={200} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /> {brush}px</label>}
         <button onClick={clear} disabled={empty}>Clear selection</button>
       </div>
       <div className="tools">

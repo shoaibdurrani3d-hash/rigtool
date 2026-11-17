@@ -65,3 +65,6 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Cut-out dialog is zoomable: wheel zoom at cursor, Space/middle/right drag = pan, +/-/Fit/100%.
 - AI: the models run in a separate worker process (`electron/ai-worker.cjs`, `aiHost.cjs`) so a native crash cannot close the app (a crash retries once on CPU). LaMa is cpu-only (DirectML cannot run it).
 - Test hooks: window.__toonerMap (WorldMap items), tests/phase14d.test.ts, phase14c4.test.ts.
+- Magic select (CutoutDialog, `magicSelect` in cutout.ts): click an object, it selects up to the white sticker border (Alt+click removes). Options: border whiteness, close gaps, include the border, or "where the colour changes". A gap in the border = "leaked" message.
+- Packaging: the AI worker runs from app.asar.unpacked, so onnxruntime-common must be in asarUnpack too (tests/packaging.test.ts checks every runtime require of onnxruntime-node is unpacked).
+

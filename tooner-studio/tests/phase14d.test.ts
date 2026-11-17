@@ -96,3 +96,46 @@ describe("Phase 14C+: pieces", () => {
     expect(Math.hypot(away.ax[0], away.ax[1])).toBeLessThan(Math.hypot(flat.ax[0], flat.ax[1]));   // and a turned card is narrower than a flat one
   });
 });
+
+import { magicSelect } from "../src/engine/cutout";
+describe("Phase 14C+: magic select (click an object, stops at its white border)", () => {
+  const MW = 120, MH = 90;
+  // orange sky; a blue object with a 4px white border ring; a white highlight inside it; a second object
+  function sticker(gap = 0) {
+    const d = new Uint8ClampedArray(MW * MH * 4);
+    const put = (x: number, y: number, r: number, g: number, b: number) => { const i = (y * MW + x) * 4; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; };
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) put(x, y, 230, 130, 40);
+    const box = (x0: number, y0: number, x1: number, y1: number, col: number[]) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) put(x, y, col[0], col[1], col[2]); };
+    box(16, 16, 64, 64, [255, 255, 255]);                    // white border ring (4px)
+    box(20, 20, 60, 60, [40, 70, 160]);                     // the object
+    box(30, 30, 36, 36, [250, 250, 250]);                   // a white highlight inside the object
+    if (gap) box(38, 16, 38 + gap, 20, [230, 130, 40]);     // a gap in the border (sky shows through)
+    box(80, 20, 110, 60, [255, 255, 255]); box(83, 23, 107, 57, [30, 140, 60]);   // a second sticker, to the right
+    return { data: d, width: MW, height: MH } as Pix;
+  }
+  it("clicking inside selects the object up to its border, not the border, not the sky, not the neighbour", () => {
+    const r = magicSelect(sticker(), 45, 45), at = (x: number, y: number) => r.mask[y * MW + x];
+    expect(at(45, 45)).toBe(255); expect(at(21, 21)).toBe(255); expect(at(59, 59)).toBe(255);
+    expect(at(18, 18)).toBe(0);                  // the white border is left out
+    expect(at(5, 5)).toBe(0); expect(at(95, 40)).toBe(0); expect(r.leaked).toBe(false);
+  });
+  it("a white highlight inside the object is part of it", () => {
+    const r = magicSelect(sticker(), 45, 45); expect(r.mask[32 * MW + 32]).toBe(255);
+  });
+  it("includeBorder takes the white ring too, but only the ring", () => {
+    const r = magicSelect(sticker(), 45, 45, { includeBorder: true }), at = (x: number, y: number) => r.mask[y * MW + x];
+    expect(at(18, 18)).toBe(255); expect(at(16, 40)).toBe(255); expect(at(12, 40)).toBe(0);
+  });
+  it("clicking on the border itself still selects the object next to it", () => {
+    const r = magicSelect(sticker(), 18, 40); expect(r.mask[45 * MW + 45]).toBe(255);
+  });
+  it("a small gap in the border is bridged; a big one is reported as a leak", () => {
+    const small = magicSelect(sticker(2), 45, 45, { close: 2 }); expect(small.leaked).toBe(false); expect(small.mask[5 * MW + 5]).toBe(0);
+    const big = magicSelect(sticker(14), 45, 45, { close: 2 }); expect(big.leaked).toBe(true);
+  });
+  it("colour mode: selects the connected area of similar colour", () => {
+    const r = magicSelect(sticker(), 45, 45, { mode: "colour", tolerance: 30 });
+    expect(r.mask[45 * MW + 45]).toBe(255); expect(r.mask[32 * MW + 32]).toBe(0); expect(r.mask[5 * MW + 5]).toBe(0);
+  });
+  it("a click outside the picture selects nothing", () => { expect(magicSelect(sticker(), -5, 10).area).toBe(0); });
+});

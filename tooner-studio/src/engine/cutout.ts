@@ -231,3 +231,82 @@ export function splitPicture(src: Pix, selection: Uint8Array, opts: CutOpts = {}
   const background = mode === "smooth" ? fillHole(src, hole) : fillStretch(src, hole, mode === "vertical" ? "y" : "x");
   return { cut, background, hole };
 }
+
+// ---- magic select: click an object, it selects up to the white border around it -----------------------------------------
+export interface MagicOpts {
+  mode?: "border" | "colour";
+  whiteMin?: number;      // border mode: a pixel at least this bright (0..255) and nearly grey counts as border
+  greyMax?: number;       // ... "nearly grey" = its colour channels differ by at most this much
+  close?: number;         // border mode: gaps in the border up to this many px are bridged
+  includeBorder?: boolean;// the white border is part of the selection (default: the selection stops at it)
+  tolerance?: number;     // colour mode: how different (sum of the 3 channels) a pixel may be from the one clicked
+  maxShare?: number;      // a selection bigger than this share of the picture means the border has a gap: reported as `leaked`
+}
+export interface MagicResult { mask: Uint8Array; area: number; leaked: boolean; seed: [number, number] | null }
+
+const isBorderPix = (d: Uint8ClampedArray, i: number, whiteMin: number, greyMax: number) => {
+  const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  return mn >= whiteMin && mx - mn <= greyMax;
+};
+
+function flood(w: number, h: number, seed: number, open: (i: number) => boolean): Uint8Array {
+  const m = new Uint8Array(w * h), q = [seed]; m[seed] = 255;
+  for (let qi = 0; qi < q.length; qi++) {
+    const i = q[qi], x = i % w, y = (i - x) / w;
+    if (x > 0 && !m[i - 1] && open(i - 1)) { m[i - 1] = 255; q.push(i - 1); }
+    if (x < w - 1 && !m[i + 1] && open(i + 1)) { m[i + 1] = 255; q.push(i + 1); }
+    if (y > 0 && !m[i - w] && open(i - w)) { m[i - w] = 255; q.push(i - w); }
+    if (y < h - 1 && !m[i + w] && open(i + w)) { m[i + w] = 255; q.push(i + w); }
+  }
+  return m;
+}
+
+// holes inside a selection (a highlight, a white bone inside a hut): background pixels not connected to the picture's edge
+function fillEnclosed(m: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(m), outside = new Uint8Array(w * h), q: number[] = [];
+  const push = (i: number) => { if (!m[i] && !outside[i]) { outside[i] = 1; q.push(i); } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  for (let qi = 0; qi < q.length; qi++) { const i = q[qi], x = i % w, y = (i - x) / w; if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (y > 0) push(i - w); if (y < h - 1) push(i + w); }
+  for (let i = 0; i < out.length; i++) if (!m[i] && !outside[i]) out[i] = 255;
+  return out;
+}
+
+export function magicSelect(src: Pix, sx: number, sy: number, o: MagicOpts = {}): MagicResult {
+  const { width: w, height: h, data: d } = src, mode = o.mode ?? "border", x0 = Math.round(sx), y0 = Math.round(sy);
+  const none = { mask: new Uint8Array(w * h), area: 0, leaked: false, seed: null as [number, number] | null };
+  if (x0 < 0 || y0 < 0 || x0 >= w || y0 >= h) return none;
+  const maxShare = o.maxShare ?? 0.5;
+  if (mode === "colour") {
+    const s = y0 * w + x0, tol = o.tolerance ?? 40, r0 = d[s * 4], g0 = d[s * 4 + 1], b0 = d[s * 4 + 2];
+    const m = flood(w, h, s, (i) => Math.abs(d[i * 4] - r0) + Math.abs(d[i * 4 + 1] - g0) + Math.abs(d[i * 4 + 2] - b0) <= tol), a = maskArea(m);
+    return { mask: m, area: a, leaked: a > maxShare * w * h, seed: [x0, y0] };
+  }
+  const whiteMin = o.whiteMin ?? 215, greyMax = o.greyMax ?? 48, close = Math.round(o.close ?? 2);
+  const border = new Uint8Array(w * h);
+  for (let i = 0; i < border.length; i++) if (isBorderPix(d, i, whiteMin, greyMax)) border[i] = 255;
+  const wall = close > 0 ? growMask(border, w, h, close) : border;               // bridge small gaps in the border
+  // the click may land on the border itself (or its widened wall): use the nearest pixel that is not
+  let seed = -1;
+  for (let r = 0; r <= 8 && seed < 0; r++) for (let dy = -r; dy <= r && seed < 0; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+    const xx = x0 + dx, yy = y0 + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+    if (!wall[yy * w + xx]) { seed = yy * w + xx; break; }
+  }
+  if (seed < 0) return none;
+  let m = flood(w, h, seed, (i) => !wall[i]);
+  if (close > 0) { const g = growMask(m, w, h, close); for (let i = 0; i < m.length; i++) m[i] = g[i] && !border[i] ? 255 : m[i]; }     // give back what the widened wall took
+  m = fillEnclosed(m, w, h);
+  if (o.includeBorder) {                                                          // the border ring too: border pixels touching the selection, a few px deep
+    const q: number[] = [], depth = new Uint8Array(w * h), grown = new Uint8Array(m);
+    for (let i = 0; i < m.length; i++) if (m[i]) q.push(i);
+    for (let qi = 0; qi < q.length; qi++) {
+      const i = q[qi], dd = depth[i]; if (dd >= 14) continue;
+      const x = i % w, y = (i - x) / w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && !grown[j] && border[j]) { grown[j] = 255; depth[j] = dd + 1; q.push(j); }
+    }
+    m = grown;
+  }
+  const area = maskArea(m);
+  return { mask: m, area, leaked: area > maxShare * w * h, seed: [seed % w, Math.floor(seed / w)] };
+}
