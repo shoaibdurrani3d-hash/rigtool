@@ -4,7 +4,7 @@ import { ambientAt, pathProgress, type Ambient } from "../src/engine/ambient";
 
 describe("Phase 14B: ambient motion", () => {
   it("none or zero amount does nothing", () => {
-    expect(ambientAt(undefined, 3)).toEqual({ dx: 0, dy: 0, rot: 0, scale: 1, alpha: 1, swing: 0 });
+    expect(ambientAt(undefined, 3)).toEqual({ dx: 0, dy: 0, rot: 0, scale: 1, alpha: 1, swing: 0, bend: 0 });
     expect(ambientAt({ kind: "sway", amount: 0, speed: 1 }, 3).rot).toBe(0);
   });
   it("is deterministic and loops after one period", () => {
