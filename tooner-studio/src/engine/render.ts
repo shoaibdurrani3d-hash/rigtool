@@ -797,7 +797,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const hostL = att ? project.layers.find((q) => q.id === att.layer) as Animated | undefined : undefined;
       const hp = hostL && (hostL.kind === "character" || hostL.kind === "rig") ? placementOf(hostL, project, t) : null;
       const pA: LitAnchor = hp ? { foot: [hp.x, hp.y, hp.z], size: charH(hostL!) * 0.4, s: 1 } : { foot: [trackAt(l, "x", t), trackAt(l, "y", t) + ph / 2, trackAt(l, "z", t)], size: ph, s: 1 };
-      const plain = !!l.fx || (l.blend && l.blend !== "normal");
+      const plain = !!l.fx || !!l.unlit || (l.blend && l.blend !== "normal");
       items.push({ depth: f ? f.depth : 1e9, host: att?.layer, plane: { kind: "screen", at: [trackAt(l, "x", t), trackAt(l, "y", t), trackAt(l, "z", t)] }, mid: att?.order === "between", front: f ? undefined : true, lit: plain ? undefined : { A: pA, mode: "full" }, draw: att ? (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); } : amb(l, [trackAt(l, "x", t), trackAt(l, "y", t) + ph / 2, trackAt(l, "z", t)], (ctx: CanvasRenderingContext2D) => { const q = drawProp(ctx, project, l, t, cam, base, getImage, f); if (q && hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: 1, depth: 0 }, joints: {}, ground: null, shape: [q], kind: "shape" }); }) });
       continue;
     }

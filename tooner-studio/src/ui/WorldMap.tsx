@@ -18,7 +18,7 @@ export type MapPlace = { kind: "character" | "object" | "effect" | "light" | "ca
 type Hover = { x: number; z: number; y: number; n: V3; onSet: boolean };
 type XF = { toScreen: (p: V3) => [number, number]; fromScreen: (mx: number, my: number, y?: number) => [number, number]; k: number };
 type View = { yaw: number; pitch: number; zoom: number; panX: number; panZ: number };
-interface Item { id: string; x: number; z: number; y: number; r: number; kind: "char" | "prop" | "fx" }
+interface Item { id: string; x: number; z: number; y: number; r: number; kind: "char" | "prop" | "fx" | "handle"; of?: string }
 
 const setStatic = (keys: Key<number>[], t: number, v: number): Key<number>[] => {
   if (keys.length <= 1) return [{ t: 0, v }];
@@ -64,7 +64,7 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
     void import("../engine/models").then(async (m) => { MM.current = m; off = m.onModelLoaded(() => force((n) => n + 1)); await m.loadModel(env.src); force((n) => n + 1); });
     return () => off();
   }, [env?.src]);
-  const drag = useRef<{ kind: "orbit" | "pan" | "move"; x: number; y: number; id?: string; v0: View; base?: Project } | null>(null);
+  const drag = useRef<{ kind: "orbit" | "pan" | "move" | "rotate"; x: number; y: number; id?: string; v0: View; base?: Project } | null>(null);
   const [, force] = useState(0);
 
   useEffect(() => { view.current.pitch = mode === "top" ? 90 : 32; view.current.yaw = mode === "top" ? 0 : -28; force((n) => n + 1); }, [mode]);
@@ -76,6 +76,7 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
     const ctx = c.getContext("2d")!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#14161b"; ctx.fillRect(0, 0, w, h);
     draw(ctx, w, h, project, time, selection, view.current, items, xf, env && MM.current ? { M: MM.current, ...env } : null, hover.current);
+    (window as unknown as Record<string, unknown>).__toonerMap = { items: items.current, toScreen: xf.current?.toScreen };     // for the test scripts
   });
 
   const pick = (mx: number, my: number) => {
@@ -87,13 +88,26 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
   const down = (e: React.MouseEvent) => {
     const r = cv.current!.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     const hit = e.button === 0 && !e.altKey && !preview ? pick(mx, my) : null;
-    if (hit) { useStore.getState().select(hit.id); drag.current = { kind: "move", x: e.clientX, y: e.clientY, id: hit.id, v0: { ...view.current }, base: useStore.getState().project }; }
+    if (hit && hit.kind === "handle") { useStore.getState().select(hit.of!); drag.current = { kind: "rotate", x: e.clientX, y: e.clientY, id: hit.of, v0: { ...view.current }, base: useStore.getState().project }; }
+    else if (hit) { useStore.getState().select(hit.id); drag.current = { kind: "move", x: e.clientX, y: e.clientY, id: hit.id, v0: { ...view.current }, base: useStore.getState().project }; }
     else drag.current = { kind: e.shiftKey || e.button === 1 || mode === "top" ? "pan" : "orbit", x: e.clientX, y: e.clientY, v0: { ...view.current } };
     const mv = (ev: MouseEvent) => {
       const d = drag.current; if (!d) return;
       const dx = ev.clientX - d.x, dy = ev.clientY - d.y, X = xf.current!;
       if (d.kind === "orbit") { view.current.yaw = d.v0.yaw + dx * 0.4; view.current.pitch = Math.max(8, Math.min(90, d.v0.pitch + dy * 0.4)); force((n) => n + 1); return; }
       if (d.kind === "pan") { const a = (view.current.yaw * Math.PI) / 180; view.current.panX = d.v0.panX - (dx * Math.cos(a) + dy * Math.sin(a)) / X.k; view.current.panZ = d.v0.panZ - (-dx * Math.sin(a) + dy * Math.cos(a)) / X.k / Math.max(0.2, Math.sin((view.current.pitch * Math.PI) / 180)); force((n) => n + 1); return; }
+      if (d.kind === "rotate" && d.id && d.base) {
+        // turn a card by dragging its handle: the card's X axis points from its centre to the handle (x = cos, z = sin of the turn)
+        const r2 = cv.current!.getBoundingClientRect(), [wx, wz] = X.fromScreen(ev.clientX - r2.left, ev.clientY - r2.top, d.base.groundY);
+        const t = useStore.getState().time, B = d.base.layers.find((l) => l.id === d.id) as PropLayer | undefined;
+        if (B) {
+          const cx0 = trackAt(B, "x", t), cz0 = B.tracks.z?.length ? trackAt(B, "z", t) : B.z;
+          let deg = (Math.atan2(wz - cz0, wx - cx0) * 180) / Math.PI;
+          if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
+          useStore.setState({ project: { ...d.base, layers: d.base.layers.map((l) => { if (l.id !== d.id) return l; const q = JSON.parse(JSON.stringify(l)) as PropLayer; setTrack(q, "ry", t, Math.round(deg * 10) / 10); return q; }) } });
+        }
+        return;
+      }
       if (d.kind === "move" && d.id && d.base && Math.hypot(dx, dy) > 2) {
         // move it on the ground: screen drag -> world x / z (the view's turn taken out)
         const a = (view.current.yaw * Math.PI) / 180, sp = Math.max(0.2, Math.sin((view.current.pitch * Math.PI) / 180));
@@ -110,7 +124,7 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
     const up = () => {
       const d = drag.current; drag.current = null;
       window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up);
-      if (d?.kind === "move" && d.base && useStore.getState().project !== d.base) { const fin = useStore.getState().project; useStore.setState({ project: d.base }); useStore.getState().commit((q) => { Object.assign(q, JSON.parse(JSON.stringify(fin))); }); }
+      if ((d?.kind === "move" || d?.kind === "rotate") && d.base && useStore.getState().project !== d.base) { const fin = useStore.getState().project; useStore.setState({ project: d.base }); useStore.getState().commit((q) => { Object.assign(q, JSON.parse(JSON.stringify(fin))); }); }
     };
     window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
   };
@@ -210,6 +224,12 @@ function placeInProject(q: MapPlace) {
 }
 
 type EnvDraw = { M: MMod; src: string; at: V3; size: number; rot: { yaw: number; pitch: number; roll: number }; anchor?: { x: number; z: number; y?: number } };
+// 14C: a cut-out piece is a flat card standing in the world; seen from above it is a line (its width) that turns about its middle
+const isCard = (L: PropLayer) => L.billboard === false && !L.fx && !L.model && !L.helper && L.items.some((i) => i.kind === "image");
+function cardGeom(L: PropLayer, x: number, z: number, t: number) {
+  const half = ((L.w * (L.tracks.scale?.length ? trackAt(L, "scale", t) : 1)) / 2), ry = ((L.tracks.ry?.length ? trackAt(L, "ry", t) : 0) * Math.PI) / 180, ex = Math.cos(ry), ez = Math.sin(ry);
+  return { ax: x - ex * half, az: z - ez * half, hx: x + ex * half, hz: z + ez * half };
+}
 function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t: number, selection: string | null, v: View, items: React.MutableRefObject<Item[]>, xf: React.MutableRefObject<XF | null>, env: EnvDraw | null = null, hover: Hover | null = null) {
   syncCameraScene(P);
   const gy = P.groundY, U = P.units || 180;
@@ -226,6 +246,8 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
     if (a && !host) continue;
     const x = host ? placementOf(host, P, t).x : trackAt(L, "x", t), z = host ? placementOf(host, P, t).z : (L.tracks.z?.length ? trackAt(L, "z", t) : L.z);
     it.push({ id: L.id, x, z, y: host ? gy - 120 : trackAt(L, "y", t), r: 14, kind: L.fx ? "fx" : "prop" });
+    // a flat card standing in the world (a cut-out piece): drawn as a line as wide as the card, with a handle to turn it
+    if (isCard(L) && !host) { const g = cardGeom(L, x, z, t); it.push({ id: L.id + "#turn", of: L.id, x: g.hx, z: g.hz, y: gy, r: 9, kind: "handle" }); }
   }
   items.current = it;
   // fit: everyone, the camera, the camera's travel
@@ -317,8 +339,13 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
     ctx.fillStyle = "rgba(255,140,120,0.7)"; ctx.font = "9px sans-serif"; ctx.fillText(e.t.toFixed(1) + "s", sx + 6, sy - 4);
   }
   // objects and effects
-  for (const q of it.filter((x) => x.kind !== "char")) {
+  for (const q of it.filter((x) => x.kind !== "char" && x.kind !== "handle")) {
     const L = props.find((l) => l.id === q.id)!, [x, y] = S([q.x, gy, q.z]);
+    if (isCard(L) && !activeAttach(L, t)) {
+      const g = cardGeom(L, q.x, q.z, t), [ax, ay] = S([g.ax, gy, g.az]), [bx, by] = S([g.hx, gy, g.hz]), sel = selection === q.id;
+      ctx.strokeStyle = sel ? "#ffffff" : "#7fd1a8"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.lineWidth = 1;
+      ctx.fillStyle = "#ffd36a"; ctx.strokeStyle = "#0008"; ctx.beginPath(); ctx.arc(bx, by, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();       // the turn handle
+    }
     ctx.fillStyle = q.kind === "fx" ? "#ffb347" : "#7fd1a8"; ctx.strokeStyle = selection === q.id ? "#fff" : "#0008";
     if (q.kind === "fx") { ctx.font = "15px sans-serif"; ctx.fillText("✦", x - 6, y + 5); } else { ctx.fillRect(x - 6, y - 6, 12, 12); ctx.strokeRect(x - 6, y - 6, 12, 12); }
     ctx.fillStyle = "#cfd3dc"; ctx.font = "10px sans-serif"; ctx.fillText(L.name.slice(0, 18), x + 9, y + 14);       // under, so names of characters on the same spot stay readable

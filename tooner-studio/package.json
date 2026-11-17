@@ -30,7 +30,9 @@
       "!node_modules/onnxruntime-node/bin/napi-v3/linux/**"
     ],
     "asarUnpack": [
-      "node_modules/onnxruntime-node/**"
+      "node_modules/onnxruntime-node/**",
+      "electron/ai.cjs",
+      "electron/ai-worker.cjs"
     ],
     "extraResources": [
       {

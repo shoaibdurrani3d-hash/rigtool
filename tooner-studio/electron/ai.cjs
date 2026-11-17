@@ -8,10 +8,11 @@ const https = require("https");
 // where each model comes from. Names of inputs / outputs are read from the file itself, so another export of the same model works too.
 const MODELS = {
   depth: { file: "depth_anything_v2_small.onnx", title: "Depth Anything V2 (small)", mb: 100, url: "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx", use: "Auto split: how near or far each part of the picture is" },
-  inpaint: { file: "lama_fp32.onnx", title: "LaMa inpainting", mb: 208, url: "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx", use: "Fills the hole a cut-out leaves behind with painted-looking detail" }
+  inpaint: { file: "lama_fp32.onnx", title: "LaMa inpainting", mb: 208, cpu: true,       // cpu: its FFT layers are not supported by DirectML (and have crashed the app), so it always runs on the CPU
+     url: "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx", use: "Fills the hole a cut-out leaves behind with painted-looking detail" }
 };
 
-function createAi({ modelsDir, ort: ortOrGetter, providers }) {
+function createAi({ modelsDir, ort: ortOrGetter, providers, cpuOnly: cpuOnlyList = [] }) {
   const getOrt = () => (typeof ortOrGetter === "function" ? ortOrGetter() : ortOrGetter);      // a getter keeps the native module unloaded until a model really runs
   fs.mkdirSync(modelsDir, { recursive: true });
   const sessions = new Map();
@@ -48,7 +49,8 @@ function createAi({ modelsDir, ort: ortOrGetter, providers }) {
 
   // sessions are made with the best provider that loads; if a model then fails to RUN on the GPU (some graphs, e.g. LaMa's FFT
   // layers, are not supported by DirectML) it is rebuilt on the CPU and that choice is kept for the rest of the session
-  const cpuOnly = new Set();
+  const cpuOnly = new Set(cpuOnlyList);
+  for (const [n, m] of Object.entries(MODELS)) if (m.cpu) cpuOnly.add(n);      // models known not to run on the GPU
   async function session(name) {
     if (sessions.has(name)) return sessions.get(name);
     const f = file(name);

@@ -170,11 +170,64 @@ export function fillStretch(src: Pix, hole: Uint8Array, axis: "x" | "y" = "x", s
 
 export type FillMode = "sideways" | "vertical" | "smooth";
 
+// ---- clean edges --------------------------------------------------------------------------------------------------
+// A cut piece usually carries a pale rim: the lasso lands a little outside the object, and its edge pixels are a mix of the
+// object's outline and the light sky behind it. Three steps remove it:
+//  1. shrink: the cut starts a few pixels inside the lasso, so the mixed pixels are left out;
+//  2. defringe: the outermost pixels that remain take their colour from just inside them (never from the sky), and any
+//     pixel much lighter than the object's own edge is pulled down toward it;
+//  3. soft edge: a short fade, so the edge is not a hard staircase.
+export function defringe(src: Pix, solid: Uint8Array, band = 2): Pix {
+  const { width: w, height: h } = src, out = new Uint8ClampedArray(src.data);
+  // distance (in px, up to `band`) of each solid pixel from the nearest non-solid pixel
+  const dist = new Uint8Array(w * h).fill(255), q: number[] = [];
+  for (let i = 0; i < solid.length; i++) {
+    if (!solid[i]) continue;
+    const x = i % w, y = (i - x) / w;
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || !solid[i - 1] || !solid[i + 1] || !solid[i - w] || !solid[i + w]) { dist[i] = 0; q.push(i); }
+  }
+  for (let qi = 0; qi < q.length; qi++) {
+    const i = q[qi], d = dist[i]; if (d >= band) continue;
+    const x = i % w, y = (i - x) / w;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (solid[j] && dist[j] === 255) { dist[j] = d + 1; q.push(j); } }
+  }
+  const lum = (i: number) => 0.299 * src.data[i * 4] + 0.587 * src.data[i * 4 + 1] + 0.114 * src.data[i * 4 + 2];
+  for (let i = 0; i < solid.length; i++) {
+    if (!solid[i] || dist[i] > band - 1) continue;
+    // the reference: the average of the pixels `band + 1` steps inside, found by walking toward the interior
+    const x = i % w, y = (i - x) / w;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let dy = -(band + 2); dy <= band + 2; dy++) for (let dx = -(band + 2); dx <= band + 2; dx++) {
+      const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const j = yy * w + xx; if (!solid[j] || dist[j] < band) continue;       // only pixels clearly inside
+      r += src.data[j * 4]; g += src.data[j * 4 + 1]; b += src.data[j * 4 + 2]; n++;
+    }
+    if (!n) continue;
+    r /= n; g /= n; b /= n;
+    const ref = 0.299 * r + 0.587 * g + 0.114 * b, here = lum(i);
+    if (here > ref + 8) {          // lighter than the object just inside it: that is sky showing through, pull it down
+      const k = Math.min(1, (here - ref) / 60 + 0.5);
+      out[i * 4] = src.data[i * 4] + (r - src.data[i * 4]) * k; out[i * 4 + 1] = src.data[i * 4 + 1] + (g - src.data[i * 4 + 1]) * k; out[i * 4 + 2] = src.data[i * 4 + 2] + (b - src.data[i * 4 + 2]) * k;
+    }
+  }
+  return { data: out, width: w, height: h };
+}
+
+export interface CutOpts { grow?: number; feather?: number; shrink?: number; clean?: boolean; fill?: FillMode }
+
+// the cut piece (same size as the picture) and the hole it leaves, from a selection mask
+export function buildCut(src: Pix, selection: Uint8Array, o: CutOpts = {}) {
+  const { width: w, height: h } = src, shrink = o.shrink ?? 1, feather = o.feather ?? 1;
+  const tight = growMask(selection, w, h, -shrink);                                  // 1. start inside the lasso
+  const art = o.clean === false ? src : defringe(src, tight, 2);                      // 2. no pale rim
+  const cut = extractCut(art, featherMask(tight, w, h, feather));                    // 3. soft edge
+  const hole = growMask(selection, w, h, Math.max(o.grow ?? 2, feather + 1));        // the gap is always wider than the piece's edge
+  return { cut, hole, tight };
+}
+
 // one call: what the dialog does on Apply
-export function splitPicture(src: Pix, selection: Uint8Array, opts: { grow?: number; feather?: number; fill?: FillMode } = {}) {
-  const { width: w, height: h } = src, mode = opts.fill ?? "sideways";
-  const hole = growMask(selection, w, h, opts.grow ?? 2);                     // a little wider than the cut: no halo left behind
-  const cut = extractCut(src, featherMask(growMask(selection, w, h, 0), w, h, opts.feather ?? 1));
+export function splitPicture(src: Pix, selection: Uint8Array, opts: CutOpts = {}) {
+  const mode = opts.fill ?? "sideways", { cut, hole } = buildCut(src, selection, opts);
   const background = mode === "smooth" ? fillHole(src, hole) : fillStretch(src, hole, mode === "vertical" ? "y" : "x");
   return { cut, background, hole };
 }

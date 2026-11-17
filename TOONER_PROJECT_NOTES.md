@@ -56,3 +56,12 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   - 19 Bob default + reference skeleton, hands & feet drawings
   - 20A toon lighting, 20B atmosphere, 20C Grease Pencil depth (side views)
 - Next stage: TBD — ask the user what's left when resuming.
+
+## Update (14C+): cut pieces are scene objects; clean edges; zoomable cut-out; AI in a worker
+- Cut-out / Auto split pieces now become **props** (PropLayer) cropped to their bounds (`src/engine/pieces.ts`): x/y/z/rx/ry/rot/scale/opacity are timeline tracks (animatable),
+  `billboard:false` (a flat card in the world) + `unlit:true` (looks exactly like the picture), placed at a depth with size/position compensation so they look identical at rest.
+  They show in the World Map as a line with a yellow turn handle (WorldMap.tsx `isCard`/`cardGeom`): drag the handle = Facing (ry), Shift = 15 deg steps. Option "Screen layer" keeps the old parallax image layers.
+- Edge clean-up (`cutout.ts` buildCut/defringe): Edge shrink, Clean pale fringe, Soft edge, wider hole than piece; "Preview the piece" button shows the piece on dark. Auto split has "Clean edges" (false = exact at rest).
+- Cut-out dialog is zoomable: wheel zoom at cursor, Space/middle/right drag = pan, +/-/Fit/100%.
+- AI: the models run in a separate worker process (`electron/ai-worker.cjs`, `aiHost.cjs`) so a native crash cannot close the app (a crash retries once on CPU). LaMa is cpu-only (DirectML cannot run it).
+- Test hooks: window.__toonerMap (WorldMap items), tests/phase14d.test.ts, phase14c4.test.ts.

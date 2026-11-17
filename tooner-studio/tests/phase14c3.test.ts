@@ -47,7 +47,7 @@ describe("Phase 14C stage 2: depth bands", () => {
 
 describe("Phase 14C stage 2: auto split", () => {
   it("stacked back together at rest, the layers equal the original picture", async () => {
-    const { pix, depth } = scene(), r = await autoSplit(pix, depth, { bands: 3, grow: 2, feather: 0 });
+    const { pix, depth } = scene(), r = await autoSplit(pix, depth, { bands: 3, grow: 2, feather: 0, clean: false });
     expect(r.layers.map((l) => l.name)).toEqual(["Far", "Middle", "Near"]);
     const out = new Float32Array(W * H * 3);
     for (const l of r.layers) for (let i = 0; i < W * H; i++) { const a = l.pix.data[i * 4 + 3] / 255; for (let c = 0; c < 3; c++) out[i * 3 + c] = out[i * 3 + c] * (1 - a) + l.pix.data[i * 4 + c] * a; }
@@ -112,5 +112,12 @@ describe("Phase 14C stage 2: model plumbing", () => {
     const { pix, depth } = scene(), io = await info("inpaint"), r = await autoSplit(pix, depth, { bands: 3, fill: "ai", aiFill: aiFiller(run as Runner, io) });
     expect(r.layers.length).toBe(3);
     const bg = r.layers[0].pix, i = (40 * W + 30) * 4; expect(Math.abs(bg.data[i] - 128)).toBeLessThan(3);
+  });
+  it("clean edges: a piece covers nothing outside its hole, and carries no pale rim", async () => {
+    const { pix, depth } = scene(), r = await autoSplit(pix, depth, { bands: 3, grow: 2, feather: 1, shrink: 1, clean: true });
+    const tree = r.layers[2].pix;
+    let rim = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (tree.data[i + 3] > 40 && tree.data[i + 2] > 200) rim++; }    // blue-ish (sky) pixels with real opacity
+    expect(rim).toBe(0);
   });
 });

@@ -5,6 +5,7 @@ import { AiModelBar, useAiModels } from "./AiModels";
 import { aiFiller, estimateDepth } from "../engine/aiModels";
 import { autoSplit, splitDepthBands } from "../engine/autosplit";
 import { resizeChannels } from "../engine/imageops";
+import { alphaBounds, cropTo, pieceToProp, separateObjects } from "../engine/pieces";
 import type { Pix } from "../engine/cutout";
 import type { ImageLayer } from "../engine/types";
 
@@ -15,7 +16,7 @@ export default function AutoSplitDialog({ layerId, onClose }: { layerId: string;
   const layer = useStore((s) => s.project.layers.find((l) => l.id === layerId)) as ImageLayer | undefined;
   const models = useAiModels();
   const [pix, setPix] = useState<Pix | null>(null), [depth, setDepth] = useState<Float32Array | null>(null);
-  const [n, setN] = useState(4), [fill, setFill] = useState<"sideways" | "vertical" | "ai">("sideways"), [grow, setGrow] = useState(3);
+  const [clean, setClean] = useState(true), [shrink, setShrink] = useState(1), [asObject, setAsObject] = useState(true), [range, setRange] = useState(1200), [n, setN] = useState(4), [fill, setFill] = useState<"sideways" | "vertical" | "ai">("sideways"), [grow, setGrow] = useState(3);
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [pct, setPct] = useState(0);
   const prevDepth = useRef<HTMLCanvasElement>(null), prevBands = useRef<HTMLCanvasElement>(null);
 
@@ -52,16 +53,29 @@ export default function AutoSplitDialog({ layerId, onClose }: { layerId: string;
       if (fill === "ai") { const io = await models.runner.info("inpaint"); aiFill = aiFiller(models.runner.run, io, (d, t) => setBusy("AI fill: hole " + d + " of " + t + " (a few seconds each)…")); }
       setBusy("Splitting…");
       await new Promise((r) => setTimeout(r, 30));
-      const r = await autoSplit(pix, depth, { bands: n, grow, fill, aiFill, onStep: (d, t, what) => { setPct(d / t); setBusy(what + "…"); } });
+      const r = await autoSplit(pix, depth, { bands: n, grow, shrink, clean, fill, aiFill, onStep: (d, t, what) => { setPct(d / t); setBusy(what + "…"); } });
       setBusy("Saving layers…"); await new Promise((r2) => setTimeout(r2, 30));
       const urls = r.layers.map((l) => toUrl(l.pix));
+      // scene objects: every near band is split into its separate objects (each tree, rock, hut…), cropped, at its own depth
+      const objects: { name: string; pix: Pix; z: number }[] = [];
+      if (asObject) r.layers.forEach((sl, k) => {
+        if (k === 0) return;
+        const z = Math.round(range * ((r.layers.length - 1 - k) / Math.max(1, r.layers.length - 1)));
+        const parts = separateObjects(sl.pix);
+        parts.forEach((pt, j) => objects.push({ name: sl.name + (parts.length > 1 ? " " + (j + 1) : ""), pix: pt.pix, z }));
+      });
       useStore.getState().commit((p) => {
         const i = p.layers.findIndex((l) => l.id === layerId), L = p.layers[i] as ImageLayer, base = L.name;
-        const extra: ImageLayer[] = [];
-        r.layers.forEach((sl, k) => {
-          if (k === 0) { L.src = urls[0]; if (L.fit === "cover") { L.depth = sl.depth; L.overscan = L.overscan || 1.15; } L.name = base + " – " + sl.name; return; }
-          let nm = base + " – " + sl.name, q = 1; const b0 = nm; while (p.layers.some((x) => x.name === nm) || extra.some((x) => x.name === nm)) nm = b0 + " " + ++q;
-          const c: ImageLayer = { ...JSON.parse(JSON.stringify({ ...L, ambient: undefined })), id: "img_" + Math.random().toString(36).slice(2, 9), name: nm, src: urls[k] };
+        const extra: (ImageLayer | import("../engine/types").PropLayer)[] = [], taken = (nm: string) => p.layers.some((x) => x.name === nm) || extra.some((x) => x.name === nm);
+        const unique = (nm0: string) => { let nm = nm0, q = 1; while (taken(nm)) nm = nm0 + " " + ++q; return nm; };
+        const first = r.layers[0];
+        L.src = urls[0]; L.name = base + " – " + first.name;
+        if (L.fit === "cover") { L.depth = first.depth; L.overscan = L.overscan || 1.15; }
+        if (asObject) {
+          for (const ob of objects) { const b = alphaBounds(ob.pix); if (!b) continue; extra.push(pieceToProp(p, ob.pix, b, L, { name: unique(base + " – " + ob.name), z: ob.z, src: toUrl(cropTo(ob.pix, b)) })); }
+        } else r.layers.forEach((sl, k) => {
+          if (k === 0) return;
+          const c: ImageLayer = { ...JSON.parse(JSON.stringify({ ...L, ambient: undefined })), id: "img_" + Math.random().toString(36).slice(2, 9), name: unique(base + " – " + sl.name), src: urls[k] };
           if (L.fit === "cover") { c.depth = sl.depth; c.overscan = L.overscan || 1.15; } else c.z = L.z - 10 * k;
           extra.push(c);
         });
@@ -82,6 +96,10 @@ export default function AutoSplitDialog({ layerId, onClose }: { layerId: string;
         <div className="tools">
           <label>Layers <input type="range" min={2} max={6} value={n} onChange={(e) => setN(Number(e.target.value))} /> {n}</label>
           <label>Widen the hole <input type="range" min={0} max={12} value={grow} onChange={(e) => setGrow(Number(e.target.value))} /> {grow}px</label>
+          <label title="A scene object has its own position, rotation and scale (keyframes), shows in the Map, and can be moved and turned there. Every tree, rock and hut becomes its own object.">Make them <select value={asObject ? "obj" : "layer"} onChange={(e) => setAsObject(e.target.value === "obj")}><option value="obj">Scene objects (animatable, in the Map)</option><option value="layer">Screen layers (parallax)</option></select></label>
+          {asObject && <label title="How far apart the layers stand, front to back. They keep their size and place at rest.">Depth range <input type="range" min={200} max={4000} step={100} value={range} onChange={(e) => setRange(Number(e.target.value))} /> {range}</label>}
+          <label title="Cut each piece a little inside its edge and clean the pale rim a neighbour leaves on it. Off: pieces stack back to the exact original at rest, but may carry a faint rim">Clean edges <input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} /></label>
+          {clean && <label>Edge shrink <input type="range" min={0} max={6} value={shrink} onChange={(e) => setShrink(Number(e.target.value))} /> {shrink}px</label>}
           <label>Fill the gaps <select value={fill} onChange={(e) => setFill(e.target.value as typeof fill)}><option value="sideways">Stretch sideways (fast; skies, hills)</option><option value="vertical">Stretch up / down</option><option value="ai">AI fill (best detail; slower)</option></select></label>
         </div>
       </>}

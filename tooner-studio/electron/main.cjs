@@ -164,13 +164,21 @@ ipcMain.handle("audio:import", async () => {
 ipcMain.handle("shell:reveal", (_e, p) => { shell.showItemInFolder(p); });
 
 // ---------------------------------------------------------------- offline AI (14C stage 2): depth + inpainting models
-let _ai = null;
-function getAi() {         // loaded on first use, so a missing native module never stops the app from starting
+let _ai = null, _host = null;
+function getAi() {         // files, downloads and model status (no native code)
   if (_ai) return _ai;
-  const { createAi, defaultProviders } = require("./ai.cjs");
-  _ai = createAi({ modelsDir: path.join(app.getPath("userData"), "models"), ort: () => require("onnxruntime-node"), providers: defaultProviders() });
+  const { createAi } = require("./ai.cjs");
+  _ai = createAi({ modelsDir: path.join(app.getPath("userData"), "models"), ort: () => { throw new Error("models run in the AI worker"); } });
   return _ai;
 }
+function getHost() {       // running the models: in a process of their own, so a crash in the AI engine cannot close the app
+  if (_host) return _host;
+  const { createAiHost } = require("./aiHost.cjs"), { defaultProviders } = require("./ai.cjs");
+  const unpacked = path.join(__dirname, "ai-worker.cjs").replace("app.asar" + path.sep, "app.asar.unpacked" + path.sep);
+  _host = createAiHost({ modelsDir: path.join(app.getPath("userData"), "models"), providers: defaultProviders(), workerPath: fs.existsSync(unpacked) ? unpacked : path.join(__dirname, "ai-worker.cjs") });
+  return _host;
+}
+app.on("before-quit", () => { try { _host && _host.stop(); } catch { /* ignore */ } });
 const aiCall = (fn) => async (...a) => { try { return { ok: true, value: await fn(...a) }; } catch (e) { return { ok: false, error: String((e && e.message) || e) }; } };
 ipcMain.handle("ai:status", aiCall(() => getAi().status()));
 ipcMain.handle("ai:download", aiCall((e, name) => getAi().download(name, (p) => { try { e.sender.send("ai:progress", p); } catch { /* window closed */ } })));
@@ -178,8 +186,8 @@ ipcMain.handle("ai:pick", aiCall(async (_e, name) => {
   const f = await askOpen({ testName: "model.onnx", title: "Choose the " + name + " model file (.onnx)", filters: [{ name: "ONNX model", extensions: ["onnx"] }], properties: ["openFile"] });
   return f ? getAi().adopt(name, f) : null;
 }));
-ipcMain.handle("ai:info", aiCall((_e, name) => getAi().info(name)));
-ipcMain.handle("ai:run", aiCall((_e, name, feeds) => getAi().run(name, feeds)));
+ipcMain.handle("ai:info", aiCall((_e, name) => getHost().info(name)));
+ipcMain.handle("ai:run", aiCall((_e, name, feeds) => getHost().run(name, feeds)));
 
 // ---------------------------------------------------------------- export
 const jobs = new Map();

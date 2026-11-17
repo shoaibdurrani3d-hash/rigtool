@@ -1,6 +1,6 @@
 // 14C stage 2: split a whole picture into depth layers (far -> near). Each nearer band is cut out of what is left and
 // the hole it leaves is filled, so stacked back together at rest the layers look exactly like the original.
-import { extractCut, featherMask, fillStretch, growMask, type FillMode, type Pix } from "./cutout";
+import { buildCut, extractCut, featherMask, fillStretch, growMask, type FillMode, type Pix } from "./cutout";
 
 export interface Bands { labels: Uint8Array; cuts: number[]; counts: number[] }
 
@@ -55,7 +55,7 @@ export function splitDepthBands(depth: Float32Array, w: number, h: number, n: nu
 
 export interface SplitLayer { name: string; pix: Pix; depth: number; band: number; share: number }
 export interface AutoSplitOptions {
-  bands: number; grow?: number; feather?: number; fill?: FillMode | "ai";
+  bands: number; grow?: number; feather?: number; shrink?: number; clean?: boolean; fill?: FillMode | "ai";   // clean (default): pieces get clean edges; false: exact at rest
   aiFill?: (img: Pix, hole: Uint8Array) => Promise<Pix>;        // given for the "ai" fill
   minArea?: number; onStep?: (done: number, total: number, what: string) => void;
 }
@@ -71,8 +71,15 @@ export async function autoSplit(src: Pix, depth: Float32Array, o: AutoSplitOptio
     const sel = new Uint8Array(w * h); let any = 0;
     for (let i = 0; i < sel.length; i++) if (bands.labels[i] === k) { sel[i] = 255; any++; }
     if (!any) continue;
-    // the layer takes the widened area too: what its hole replaced is then covered by the layer's own original pixels, so at rest nothing is lost
-    const hole = growMask(sel, w, h, o.grow ?? 3), cut = extractCut(cur, featherMask(hole, w, h, o.feather ?? 1));
+    let cut: Pix, hole: Uint8Array;
+    if (o.clean === false) {
+      // exact: the layer takes the widened area too, so what its hole replaced is covered by the layer's own original pixels
+      hole = growMask(sel, w, h, o.grow ?? 3); cut = extractCut(cur, featherMask(hole, w, h, o.feather ?? 1));
+    } else {
+      // clean edges: the piece starts a little inside its band (no pale rim from the neighbour behind it), and the hole is wider than the piece
+      const b = buildCut(cur, sel, { grow: o.grow ?? 3, feather: o.feather ?? 1, shrink: o.shrink ?? 1, clean: true });
+      cut = b.cut; hole = b.hole;
+    }
     layers.push({ name: nameFor(k, n), pix: cut, depth: 0, band: k, share: any / (w * h) });
     if (mode === "ai" && o.aiFill) cur = await o.aiFill(cur, hole);
     else cur = fillStretch(cur, hole, mode === "vertical" ? "y" : "x");

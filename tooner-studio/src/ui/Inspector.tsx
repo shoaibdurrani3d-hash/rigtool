@@ -285,6 +285,8 @@ function PropPanel({ L }: { L: PropLayer }) {
     <>
       <h4>{L.name} <small>object</small></h4>
       <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
+      {!L.fx && !L.model && <div className="prop"><label title="Off: drawn exactly as the picture is (cut-out pieces). On: shaded by the scene's lights like a character."><input type="checkbox" checked={!L.unlit} onChange={(e) => upd((l) => { l.unlit = !e.target.checked; })} /> Lit by the scene's lights</label></div>}
+      {L.billboard === false && !L.fx && !L.model && <div className="hint">A flat card standing in the scene. Position, Facing°, Rotate Z° and Scale are keyframes (◆ on the timeline). In the Map it shows as a line with a yellow handle: drag the handle to turn it (Shift = steps of 15°), drag the line to move it.</div>}
       <FxPanel L={L} />
       <h5>Attach</h5>
       <div className="prop"><span className="lbl">Follow</span>
@@ -340,7 +342,7 @@ function PropPanel({ L }: { L: PropLayer }) {
       <div className="prop"><span className="lbl">Facing</span><div className="seg">{([["Right", -90], ["¾ R", -45], ["Camera", 0], ["¾ L", 45], ["Left", 90], ["Away", 180]] as const).map(([n, v]) => <button key={n} title={"Turn the object to face " + n.toLowerCase() + " (Rotate Y " + v + "°, keyed if animated)"} onClick={() => s.setTrackValue(L.id, "ry", v)}>{n}</button>)}</div></div>
       {tn("ry", "Facing°", -180, 180)}{tn("rx", "Rotate X°", -180, 180)}{tn("rot", "Rotate Z°", -360, 360)}
       <h5>Look</h5>
-      {tn("scale", "Scale", 0.02, 4, 0.01)}
+      {tn("scale", "Scale", 0.02, 12, 0.01)}
       {tn("opacity", "Opacity", 0, 1, 0.01)}
       <h5>Hand-offs</h5>
       <div className="prop"><span className="lbl">From playhead</span>

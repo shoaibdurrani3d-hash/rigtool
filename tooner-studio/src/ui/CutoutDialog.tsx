@@ -1,9 +1,10 @@
 // Phase 14C: cut a part out of a picture layer (a tree, a hut) into its own layer; the hole behind it is filled.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "./store";
-import { maskArea, maskFromAlpha, splitPicture, type FillMode } from "../engine/cutout";
+import { buildCut, maskArea, maskFromAlpha, splitPicture, type FillMode } from "../engine/cutout";
 import { AiModelBar, useAiModels } from "./AiModels";
 import { aiFiller } from "../engine/aiModels";
+import { alphaBounds, cropTo, pieceToProp } from "../engine/pieces";
 import type { ImageLayer } from "../engine/types";
 
 type Tool = "lasso" | "brush" | "erase";
@@ -19,29 +20,71 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   const layer = useStore((s) => s.project.layers.find((l) => l.id === layerId)) as ImageLayer | undefined;
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [tool, setTool] = useState<Tool>("lasso");
-  const [brush, setBrush] = useState(40), [grow, setGrow] = useState(3), [feather, setFeather] = useState(1);
+  const [brush, setBrush] = useState(40), [grow, setGrow] = useState(3), [feather, setFeather] = useState(1), [shrink, setShrink] = useState(1), [clean, setClean] = useState(true);
+  const [asObject, setAsObject] = useState(true), [depthZ, setDepthZ] = useState(0), [preview, setPreview] = useState("");
   const models = useAiModels(), [err, setErr] = useState(""), [progress, setProgress] = useState(""), [fill, setFill] = useState<FillMode | "ai">("sideways"), [name, setName] = useState(""), [busy, setBusy] = useState(false), [empty, setEmpty] = useState(true);
   const base = useRef<HTMLCanvasElement>(null), sel = useRef<HTMLCanvasElement>(null), live = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ pts: { x: number; y: number }[] } | null>(null);
+  // zoom (1 = the whole picture fits) and pan (px inside the viewport); wheel = zoom at the cursor, Space / middle / right button + drag = move
+  const [zoom, setZoom] = useState(1), [pan, setPan] = useState({ x: 0, y: 0 }), [spaceDown, setSpaceDown] = useState(false);
+  const vp = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null), view = useRef({ zoom: 1, pan: { x: 0, y: 0 } }), grab = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  view.current = { zoom, pan };
+  const zoomAt = (factor: number, cx: number, cy: number) => {          // cx, cy: a point of the viewport that stays where it is
+    const v = view.current, nz = Math.max(1, Math.min(16, v.zoom * factor)), f = nz / v.zoom;
+    setZoom(nz); setPan(nz === 1 ? { x: 0, y: 0 } : { x: cx - (cx - v.pan.x) * f, y: cy - (cy - v.pan.y) * f });
+  };
+  useEffect(() => {
+    const el = vp.current; if (!el) return;
+    const wheel = (e: WheelEvent) => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX - r.left, e.clientY - r.top); };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  });   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const kd = (e: KeyboardEvent) => { if (e.code === "Space" && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) { e.preventDefault(); setSpaceDown(true); } };
+    const ku = (e: KeyboardEvent) => { if (e.code === "Space") setSpaceDown(false); };
+    window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
+    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
+  }, []);
 
   useEffect(() => { if (!layer) return; const im = new Image(); im.onload = () => setImg(im); im.src = layer.src; }, [layer?.src]);   // eslint-disable-line react-hooks/exhaustive-deps
   const dim = useMemo(() => img ? { w: img.naturalWidth, h: img.naturalHeight, k: Math.min(MAXW / img.naturalWidth, MAXH / img.naturalHeight, 1) } : null, [img]);
   useEffect(() => { if (img && base.current) base.current.getContext("2d")!.drawImage(img, 0, 0); }, [img]);
 
   if (!layer || !dim) return <div className="modal-bg"><div className="modal cutout"><h3>Cut out a part</h3><div className="hint">Loading the picture…</div></div></div>;
-  const at = (e: React.PointerEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * dim.w, y: ((e.clientY - r.top) / r.height) * dim.h }; };
+  // keep the picture over the viewport: at least part of it always shows
+  const clampPan = (x: number, y: number, z: number) => { const w = dim.w * dim.k, h = dim.h * dim.k; return { x: Math.min(w * 0.15, Math.max(w * (1 - z) - w * 0.15, x)), y: Math.min(h * 0.15, Math.max(h * (1 - z) - h * 0.15, y)) }; };
+  const at = (e: React.PointerEvent) => { const r = inner.current!.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * dim.w, y: ((e.clientY - r.top) / r.height) * dim.h }; };
   const sctx = () => sel.current!.getContext("2d")!;
   const paint = (fn: (c: CanvasRenderingContext2D) => void) => { const c = sctx(); c.save(); c.globalCompositeOperation = tool === "erase" ? "destination-out" : "source-over"; c.fillStyle = c.strokeStyle = "#ff3b30"; fn(c); c.restore(); setEmpty(false); };
   const stamp = (a: { x: number; y: number }, b: { x: number; y: number }) => paint((c) => { c.lineCap = c.lineJoin = "round"; c.lineWidth = brush; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); });
-  const drawLive = () => { const c = live.current!.getContext("2d")!; c.clearRect(0, 0, dim.w, dim.h); const d = drag.current; if (!d || tool !== "lasso" || d.pts.length < 2) return; c.lineWidth = 2 / dim.k; c.strokeStyle = "#fff"; c.setLineDash([8 / dim.k, 6 / dim.k]); c.beginPath(); d.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.stroke(); };
-  const down = (e: React.PointerEvent) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); const p = at(e); drag.current = { pts: [p] }; if (tool !== "lasso") stamp(p, p); };
-  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const p = at(e), last = d.pts[d.pts.length - 1]; if (tool === "lasso") { if (Math.hypot(p.x - last.x, p.y - last.y) > 2 / dim.k) { d.pts.push(p); drawLive(); } } else { stamp(last, p); d.pts.push(p); } };
+  const drawLive = () => { const c = live.current!.getContext("2d")!; c.clearRect(0, 0, dim.w, dim.h); const d = drag.current; if (!d || tool !== "lasso" || d.pts.length < 2) return; c.lineWidth = 2 / (dim.k * view.current.zoom); c.strokeStyle = "#fff"; c.setLineDash([8 / (dim.k * view.current.zoom), 6 / (dim.k * view.current.zoom)]); c.beginPath(); d.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.stroke(); };
+  const down = (e: React.PointerEvent) => {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (e.button === 1 || e.button === 2 || spaceDown) { grab.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; return; }      // move the picture
+    const p = at(e); drag.current = { pts: [p] }; if (tool !== "lasso") stamp(p, p); };
+  const move = (e: React.PointerEvent) => {
+    if (grab.current) { const g = grab.current; setPan(clampPan(g.px + e.clientX - g.x, g.py + e.clientY - g.y, zoom)); return; }
+    const d = drag.current; if (!d) return; const p = at(e), last = d.pts[d.pts.length - 1]; if (tool === "lasso") { if (Math.hypot(p.x - last.x, p.y - last.y) > 2 / (dim.k * view.current.zoom)) { d.pts.push(p); drawLive(); } } else { stamp(last, p); d.pts.push(p); } };
   const up = () => {
+    if (grab.current) { grab.current = null; return; }
     const d = drag.current; drag.current = null;
     if (d && tool === "lasso" && d.pts.length > 2) paint((c) => { c.beginPath(); d.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.fill(); });
     drawLive();
   };
   const clear = () => { sctx().clearRect(0, 0, dim.w, dim.h); setEmpty(true); };
+  // the piece on a dark background, so a pale rim shows up before it is applied
+  const showPiece = () => {
+    const src = base.current!.getContext("2d")!.getImageData(0, 0, dim.w, dim.h), mask = maskFromAlpha(sctx().getImageData(0, 0, dim.w, dim.h));
+    if (!maskArea(mask)) { setPreview(""); return; }
+    const b = alphaBounds(buildCut(src, mask, { grow, feather, shrink, clean }).cut);
+    if (!b) { setPreview(""); setErr("Nothing is left of that selection after the edge shrink: lower it or select more."); return; }
+    setErr("");
+    const cut = cropTo(buildCut(src, mask, { grow, feather, shrink, clean }).cut, b), c = document.createElement("canvas"), z = Math.min(3, 360 / Math.max(cut.width, cut.height));
+    c.width = Math.round(cut.width * z); c.height = Math.round(cut.height * z);
+    const g = c.getContext("2d")!; g.fillStyle = "#1c1c1c"; g.fillRect(0, 0, c.width, c.height);
+    const t = document.createElement("canvas"); t.width = cut.width; t.height = cut.height; t.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(cut.data), cut.width, cut.height), 0, 0);
+    g.imageSmoothingEnabled = z < 1; g.drawImage(t, 0, 0, c.width, c.height); setPreview(c.toDataURL("image/png"));
+  };
   const apply = async () => {
     setBusy(true); setErr("");
     await new Promise((r) => setTimeout(r, 30));      // let the "Working…" paint first
@@ -49,18 +92,25 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
       const src = base.current!.getContext("2d")!.getImageData(0, 0, dim.w, dim.h);
       const mask = maskFromAlpha(sctx().getImageData(0, 0, dim.w, dim.h));
       if (!maskArea(mask)) { setBusy(false); setEmpty(true); return; }
-      const r = splitPicture(src, mask, { grow, feather, fill: fill === "ai" ? "sideways" : fill });
+      const r = splitPicture(src, mask, { grow, feather, shrink, clean, fill: fill === "ai" ? "sideways" : fill });
       let background = r.background;
       if (fill === "ai") { const io = await models.runner!.info("inpaint"); background = await aiFiller(models.runner!.run, io, (d, t) => setProgress("AI fill: hole " + d + " of " + t + "…"))(src, r.hole); }
-      const cutUrl = toUrl(r.cut), bgUrl = toUrl(background);
+      const bgUrl = toUrl(background), bounds = alphaBounds(r.cut);
+      if (!bounds) { setErr("Nothing is left of that selection after the edge clean-up: select a little more, or lower the edge shrink."); setBusy(false); return; }
+      const cutUrl = asObject ? toUrl(cropTo(r.cut, bounds)) : toUrl(r.cut);
       useStore.getState().commit((p) => {
         const i = p.layers.findIndex((l) => l.id === layerId), L = p.layers[i] as ImageLayer;
         let nm = name.trim() || L.name + " cut-out", k = 1; const base0 = nm; while (p.layers.some((q) => q.name === nm)) nm = base0 + " " + ++k;
-        const cut: ImageLayer = { ...JSON.parse(JSON.stringify({ ...L, ambient: undefined })), id: "img_" + Math.random().toString(36).slice(2, 9), name: nm, src: cutUrl };
-        if (L.fit === "cover") cut.depth = Math.min(2, (L.depth || 0) + 0.15);     // a cut-out in front of its background moves a bit more with the camera
-        else cut.z = L.z - 10;                                                       // placed in the scene: a little nearer the camera
+        if (asObject) {
+          // a scene object: its own position / turn / scale tracks, in the Map, cropped so its pivot is the object itself
+          p.layers.splice(i + 1, 0, pieceToProp(p, r.cut, bounds, L, { name: nm, z: depthZ, src: cutUrl }));
+        } else {
+          const cut: ImageLayer = { ...JSON.parse(JSON.stringify({ ...L, ambient: undefined })), id: "img_" + Math.random().toString(36).slice(2, 9), name: nm, src: cutUrl };
+          if (L.fit === "cover") cut.depth = Math.min(2, (L.depth || 0) + 0.15);     // a cut-out in front of its background moves a bit more with the camera
+          else cut.z = L.z - 10;                                                       // placed in the scene: a little nearer the camera
+          p.layers.splice(i + 1, 0, cut);      // right after the background, so it is drawn over it
+        }
         L.src = bgUrl;
-        p.layers.splice(i + 1, 0, cut);      // right after the background, so it is drawn over it
       }, "Cut out a part");
       setBusy(false); onClose();
     } catch (e) { setErr(String((e as Error).message || e)); setBusy(false); }
@@ -75,19 +125,34 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
         {tool !== "lasso" && <label>Size <input type="range" min={4} max={200} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /> {brush}px</label>}
         <button onClick={clear} disabled={empty}>Clear selection</button>
       </div>
-      <div className="stagebox" style={css} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-        <canvas ref={base} width={dim.w} height={dim.h} style={css} />
-        <canvas ref={sel} className="sel" width={dim.w} height={dim.h} style={css} />
-        <canvas ref={live} className="live" width={dim.w} height={dim.h} style={css} />
+      <div className="tools">
+        <button onClick={() => { const r = vp.current!.getBoundingClientRect(); zoomAt(1.6, r.width / 2, r.height / 2); }} title="Zoom in (or turn the mouse wheel over the picture)">＋ Zoom</button>
+        <button onClick={() => { const r = vp.current!.getBoundingClientRect(); zoomAt(1 / 1.6, r.width / 2, r.height / 2); }} title="Zoom out">－</button>
+        <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="Show the whole picture">Fit</button>
+        <button onClick={() => { const r = vp.current!.getBoundingClientRect(); zoomAt(1 / dim.k / view.current.zoom, r.width / 2, r.height / 2); }} title="One picture pixel = one screen pixel">100%</button>
+        <span className="hint">{Math.round(zoom * dim.k * 100)}% · wheel = zoom · hold Space (or middle / right mouse) and drag = move the picture</span>
+      </div>
+      <div ref={vp} className="stagebox" style={{ ...css, cursor: spaceDown || grab.current ? "grab" : "crosshair" }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()}>
+        <div ref={inner} style={{ ...css, position: "relative", transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "0 0", imageRendering: zoom * dim.k > 3 ? "pixelated" : "auto" }}>
+          <canvas ref={base} width={dim.w} height={dim.h} style={css} />
+          <canvas ref={sel} className="sel" width={dim.w} height={dim.h} style={css} />
+          <canvas ref={live} className="live" width={dim.w} height={dim.h} style={css} />
+        </div>
       </div>
       <div className="tools">
         <label>Widen the hole <input type="range" min={0} max={20} value={grow} onChange={(e) => setGrow(Number(e.target.value))} /> {grow}px</label>
         <label>Soft edge <input type="range" min={0} max={10} value={feather} onChange={(e) => setFeather(Number(e.target.value))} /> {feather}px</label>
+        <label title="Start the cut this many pixels inside your outline: removes the pale rim the lasso picks up around the object">Edge shrink <input type="range" min={0} max={8} value={shrink} onChange={(e) => setShrink(Number(e.target.value))} /> {shrink}px</label>
+        <label title="Pull pale edge pixels toward the colour just inside the object">Clean pale fringe <input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} /></label>
+        <button onClick={showPiece} disabled={empty} title="Show the cut piece on a dark background, to check its edges">Preview the piece</button>
+        <label title="A scene object has its own position, rotation and scale (keyframes on the timeline), shows in the Map, and can be moved and turned there">Make it <select value={asObject ? "obj" : "layer"} onChange={(e) => setAsObject(e.target.value === "obj")}><option value="obj">A scene object (animatable, in the Map)</option><option value="layer">A screen layer (parallax depth)</option></select></label>
+        {asObject && <label title="How far behind the frame it stands. It keeps its size and place at rest; the camera then moves past it with real perspective">Depth <input type="range" min={0} max={3000} step={50} value={depthZ} onChange={(e) => setDepthZ(Number(e.target.value))} /> {depthZ}</label>}
         <label>Fill the hole <select value={fill} onChange={(e) => setFill(e.target.value as FillMode | "ai")} title="How the gap left behind is filled"><option value="sideways">Stretch sideways (skies, horizons, hills)</option><option value="vertical">Stretch up / down (walls, fences, trunks)</option><option value="smooth">Smooth blend (soft, even colours)</option>{models.ai && <option value="ai">AI fill (best detail; needs the model)</option>}</select></label>
         <label>New layer name <input type="text" value={name} placeholder={layer.name + " cut-out"} onChange={(e) => setName(e.target.value)} /></label>
       </div>
       {fill === "ai" && <AiModelBar need={["inpaint"]} models={models} />}
       {err && <div className="hint" style={{ color: "#ff6b5e" }}>{err}</div>}
+      {preview && <div className="previews"><img src={preview} alt="the cut piece on a dark background" style={{ maxHeight: 240, borderRadius: 6, border: "1px solid var(--line)" }} /><div className="hint" style={{ alignSelf: "center", maxWidth: 260 }}>The piece on a dark background. A pale or white line around it = raise <b>Edge shrink</b>. Parts of the old picture still inside it = draw the lasso closer.</div></div>}
       <div className="buttons"><button onClick={onClose} disabled={busy}>Cancel</button><button className="primary" onClick={apply} disabled={busy || empty || (fill === "ai" && !models.has("inpaint"))}>{busy ? progress || "Working…" : "Cut out"}</button></div>
     </div></div>
   );

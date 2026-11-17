@@ -217,6 +217,7 @@ export interface PropLayer {
   attach?: PropAttach | null;
   parents?: { t: number; to: PropAttach | null }[];   // parent switches (from t on), keyable hand-offs
   billboard?: boolean;                          // always face the camera (default for free objects)
+  unlit?: boolean;                              // 14C: drawn exactly as the picture is, not shaded by the scene lights (cut-out pieces)
   sheet?: SheetDef;                             // the art is a sprite sheet: play its frames (animated VFX)
   fx?: import("./particles").ParticleDef;       // a particle effect instead of art
   cloth?: { t0: number; fps: number; frames: number[][]; width: number; color: string; outline: string; taper: number; kind: "strip" | "cape" };   // simulated cloth (10E): the chain's points (x, y, z…) per frame
