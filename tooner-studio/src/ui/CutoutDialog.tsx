@@ -20,7 +20,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [tool, setTool] = useState<Tool>("lasso");
   const [brush, setBrush] = useState(40), [grow, setGrow] = useState(3), [feather, setFeather] = useState(1);
-  const models = useAiModels(), [err, setErr] = useState(""), [fill, setFill] = useState<FillMode | "ai">("sideways"), [name, setName] = useState(""), [busy, setBusy] = useState(false), [empty, setEmpty] = useState(true);
+  const models = useAiModels(), [err, setErr] = useState(""), [progress, setProgress] = useState(""), [fill, setFill] = useState<FillMode | "ai">("sideways"), [name, setName] = useState(""), [busy, setBusy] = useState(false), [empty, setEmpty] = useState(true);
   const base = useRef<HTMLCanvasElement>(null), sel = useRef<HTMLCanvasElement>(null), live = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ pts: { x: number; y: number }[] } | null>(null);
 
@@ -51,7 +51,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
       if (!maskArea(mask)) { setBusy(false); setEmpty(true); return; }
       const r = splitPicture(src, mask, { grow, feather, fill: fill === "ai" ? "sideways" : fill });
       let background = r.background;
-      if (fill === "ai") { const io = await models.runner!.info("inpaint"); background = await aiFiller(models.runner!.run, io)(src, r.hole); }
+      if (fill === "ai") { const io = await models.runner!.info("inpaint"); background = await aiFiller(models.runner!.run, io, (d, t) => setProgress("AI fill: hole " + d + " of " + t + "…"))(src, r.hole); }
       const cutUrl = toUrl(r.cut), bgUrl = toUrl(background);
       useStore.getState().commit((p) => {
         const i = p.layers.findIndex((l) => l.id === layerId), L = p.layers[i] as ImageLayer;
@@ -88,7 +88,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
       </div>
       {fill === "ai" && <AiModelBar need={["inpaint"]} models={models} />}
       {err && <div className="hint" style={{ color: "#ff6b5e" }}>{err}</div>}
-      <div className="buttons"><button onClick={onClose} disabled={busy}>Cancel</button><button className="primary" onClick={apply} disabled={busy || empty || (fill === "ai" && !models.has("inpaint"))}>{busy ? "Working…" : "Cut out"}</button></div>
+      <div className="buttons"><button onClick={onClose} disabled={busy}>Cancel</button><button className="primary" onClick={apply} disabled={busy || empty || (fill === "ai" && !models.has("inpaint"))}>{busy ? progress || "Working…" : "Cut out"}</button></div>
     </div></div>
   );
 }

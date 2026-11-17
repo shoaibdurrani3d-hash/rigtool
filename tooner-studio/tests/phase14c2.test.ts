@@ -55,4 +55,28 @@ describe("Phase 14C stage 2: AI runner", () => {
     const a2 = createAi({ modelsDir: dir, ort, providers: [["dml"], ["cpu"]] });     // no DirectML on this machine
     const i = await a2.info("depth"); expect(i.provider).toBe("cpu");
   });
+  it("a model that loads on the GPU but fails to run there (LaMa + DirectML) is retried on the CPU, and stays on the CPU", async () => {
+    const calls: string[] = [];
+    const fakeOrt = {
+      Tensor: class { constructor(public type: string, public data: unknown, public dims: number[]) {} },
+      InferenceSession: { create: async (_f: string, o: { executionProviders: string[] }) => { const ep = o.executionProviders[0]; return {
+        inputNames: ["image"], outputNames: ["output"],
+        run: async () => { calls.push(ep); if (ep === "dml") throw new Error("Non-zero status code returned while running MatMul node ... 80070057 The parameter is incorrect."); return { output: { type: "float32", dims: [1], data: new Float32Array([7]) } }; }
+      }; } }
+    };
+    const d2 = fs.mkdtempSync(path.join(os.tmpdir(), "tooner-m2-")), a3 = createAi({ modelsDir: d2, ort: fakeOrt, providers: [["dml"], ["cpu"]] });
+    a3.adopt("inpaint", path.join(__dirname, "fixtures/inpaint_standin.onnx"));
+    const feeds = { image: { type: "float32", dims: [1], data: new Float32Array([0]) } };
+    const r1 = await a3.run("inpaint", feeds);
+    expect(r1.provider).toBe("cpu"); expect(new Float32Array(r1.outputs.output.data)[0]).toBe(7);
+    expect(calls).toEqual(["dml", "cpu"]);                         // tried the GPU once, then the CPU
+    await a3.run("inpaint", feeds);
+    expect(calls).toEqual(["dml", "cpu", "cpu"]);                  // and never the GPU again
+  });
+  it("a real failure on the CPU is still reported", async () => {
+    const fakeOrt = { Tensor: class { constructor(public type: string, public data: unknown, public dims: number[]) {} }, InferenceSession: { create: async () => ({ inputNames: ["x"], outputNames: ["y"], run: async () => { throw new Error("bad input shape"); } }) } };
+    const d2 = fs.mkdtempSync(path.join(os.tmpdir(), "tooner-m3-")), a4 = createAi({ modelsDir: d2, ort: fakeOrt, providers: [["cpu"]] });
+    a4.adopt("depth", path.join(__dirname, "fixtures/depth_standin.onnx"));
+    await expect(a4.run("depth", { x: { type: "float32", dims: [1], data: new Float32Array([0]) } })).rejects.toThrow(/bad input shape/);
+  });
 });

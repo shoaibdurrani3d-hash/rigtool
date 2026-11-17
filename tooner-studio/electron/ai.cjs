@@ -46,12 +46,16 @@ function createAi({ modelsDir, ort: ortOrGetter, providers }) {
     return status().find((s) => s.name === name);
   }
 
+  // sessions are made with the best provider that loads; if a model then fails to RUN on the GPU (some graphs, e.g. LaMa's FFT
+  // layers, are not supported by DirectML) it is rebuilt on the CPU and that choice is kept for the rest of the session
+  const cpuOnly = new Set();
   async function session(name) {
     if (sessions.has(name)) return sessions.get(name);
     const f = file(name);
     if (!fs.existsSync(f)) throw new Error("The " + MODELS[name].title + " model is not downloaded yet.");
     let s, used = "cpu", lastErr = null;
-    for (const ep of providers || [["cpu"]]) {
+    const list = cpuOnly.has(name) ? [["cpu"]] : providers || [["cpu"]];
+    for (const ep of list) {
       try { s = await getOrt().InferenceSession.create(f, { executionProviders: ep, graphOptimizationLevel: "all" }); used = ep.join("+"); break; } catch (e) { lastErr = e; }
     }
     if (!s) throw lastErr || new Error("could not load " + name);
@@ -67,9 +71,17 @@ function createAi({ modelsDir, ort: ortOrGetter, providers }) {
       const buf = v.data.buffer ? v.data.buffer.slice(v.data.byteOffset, v.data.byteOffset + v.data.byteLength) : v.data;
       tensors[k] = new (getOrt().Tensor)(v.type, new A(buf), v.dims);
     }
-    const res = await s.run(tensors), out = {};
+    let res, usedNow = used;
+    try { res = await s.run(tensors); }
+    catch (e) {
+      if (used === "cpu") throw e;
+      cpuOnly.add(name); sessions.delete(name);                       // the GPU could not run this model: use the CPU from now on
+      const again = await session(name); usedNow = again.used;
+      res = await again.s.run(tensors);
+    }
+    const out = {};
     for (const [k, t] of Object.entries(res)) { const d = t.data; out[k] = { type: t.type, dims: Array.from(t.dims), data: d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) }; }
-    return { outputs: out, provider: used };
+    return { outputs: out, provider: usedNow };
   }
 
   async function info(name) {

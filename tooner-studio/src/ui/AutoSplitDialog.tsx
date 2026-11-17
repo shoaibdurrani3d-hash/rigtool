@@ -49,7 +49,7 @@ export default function AutoSplitDialog({ layerId, onClose }: { layerId: string;
     if (!depth || !models.runner) return; setErr(""); setPct(0);
     try {
       let aiFill: ((img: Pix, hole: Uint8Array) => Promise<Pix>) | undefined;
-      if (fill === "ai") { const io = await models.runner.info("inpaint"); aiFill = aiFiller(models.runner.run, io); }
+      if (fill === "ai") { const io = await models.runner.info("inpaint"); aiFill = aiFiller(models.runner.run, io, (d, t) => setBusy("AI fill: hole " + d + " of " + t + " (a few seconds each)…")); }
       setBusy("Splitting…");
       await new Promise((r) => setTimeout(r, 30));
       const r = await autoSplit(pix, depth, { bands: n, grow, fill, aiFill, onStep: (d, t, what) => { setPct(d / t); setBusy(what + "…"); } });
