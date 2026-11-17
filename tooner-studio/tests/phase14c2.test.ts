@@ -55,7 +55,7 @@ describe("Phase 14C stage 2: AI runner", () => {
     const a2 = createAi({ modelsDir: dir, ort, providers: [["dml"], ["cpu"]] });     // no DirectML on this machine
     const i = await a2.info("depth"); expect(i.provider).toBe("cpu");
   });
-  it("a model that loads on the GPU but fails to run there (LaMa + DirectML) is retried on the CPU, and stays on the CPU", async () => {
+  it("a model that loads on the GPU but fails to run there (a graph DirectML cannot run) is retried on the CPU, and stays on the CPU", async () => {
     const calls: string[] = [];
     const fakeOrt = {
       Tensor: class { constructor(public type: string, public data: unknown, public dims: number[]) {} },
@@ -65,12 +65,12 @@ describe("Phase 14C stage 2: AI runner", () => {
       }; } }
     };
     const d2 = fs.mkdtempSync(path.join(os.tmpdir(), "tooner-m2-")), a3 = createAi({ modelsDir: d2, ort: fakeOrt, providers: [["dml"], ["cpu"]] });
-    a3.adopt("inpaint", path.join(__dirname, "fixtures/inpaint_standin.onnx"));
+    a3.adopt("depth", path.join(__dirname, "fixtures/inpaint_standin.onnx"));
     const feeds = { image: { type: "float32", dims: [1], data: new Float32Array([0]) } };
-    const r1 = await a3.run("inpaint", feeds);
+    const r1 = await a3.run("depth", feeds);
     expect(r1.provider).toBe("cpu"); expect(new Float32Array(r1.outputs.output.data)[0]).toBe(7);
     expect(calls).toEqual(["dml", "cpu"]);                         // tried the GPU once, then the CPU
-    await a3.run("inpaint", feeds);
+    await a3.run("depth", feeds);
     expect(calls).toEqual(["dml", "cpu", "cpu"]);                  // and never the GPU again
   });
   it("a real failure on the CPU is still reported", async () => {
