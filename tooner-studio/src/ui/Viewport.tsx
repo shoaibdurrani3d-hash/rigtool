@@ -141,12 +141,26 @@ export default function Viewport() {
         if (kmodal && (d!.mode === "modalKitG" || d!.mode === "modalKitS") && (key === "x" || key === "y")) { e.preventDefault(); e.stopImmediatePropagation(); const K = d as Drag & { axis?: string }; K.axis = K.axis === key ? "" : key; return; }
         if (key === "g" || key === "r" || key === "s") { e.preventDefault(); e.stopImmediatePropagation(); if (kmodal) cancelModal(); startKitModal(key.toUpperCase() as "G" | "R" | "S"); return; }
       }
+      // I: a keyframe on every camera channel at the playhead (when nothing but the camera is selected)
+      if ((e.key === "i" || e.key === "I") && !e.ctrlKey && !e.metaKey && !e.altKey && (!st.selection || st.selection === "__camera")) { e.preventDefault(); e.stopImmediatePropagation(); st.keyAllCamera(); return; }
+      // stacking order: Ctrl+] forward, Ctrl+[ backward, Ctrl+Shift+] to the front, Ctrl+Shift+[ to the back (like Illustrator / Figma)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "]" || e.key === "[" || e.key === "}" || e.key === "{") && st.selection) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        st.arrangeLayer(st.selection, e.key === "}" ? "front" : e.key === "{" ? "back" : e.key === "]" ? "forward" : "backward"); return;
+      }
+      // Blender's numpad views: 1 front, 3 right, 7 top (Ctrl = the opposite side), 0 = through the camera
+      if (/^Numpad[0137]$/.test(e.code) && !e.altKey && !e.metaKey) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const n = e.code.slice(6), opp = e.ctrlKey;
+        st.setViewPreset(n === "0" ? "camera" : n === "1" ? (opp ? "back" : "front") : n === "3" ? (opp ? "left" : "right") : (opp ? "bottom" : "top")); return;
+      }
       // gizmo: [ / ] smaller / bigger, Q local / world (like 3ds Max's reference coordinate system)
       if (!e.ctrlKey && !e.metaKey && (e.key === "[" || e.key === "]")) { e.preventDefault(); st.setGizmoSize(st.gizmoSize + (e.key === "]" ? 0.25 : -0.25)); return; }
       if (!e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "q" && !st.kitSel) { e.preventDefault(); st.setGizmoSpace(st.gizmoSpace === "local" ? "world" : "local"); return; }
       // a 3D object: G / R / S = move / rotate / scale gizmo
       if (st.tool === "select" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "g" || e.key === "r" || e.key === "s")) {
         const O = st.project.layers.find((l) => l.id === st.selection);
+        if (st.selection === "__camera" && (e.key === "g" || e.key === "r")) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : "rotate"); force((n) => n + 1); return; }
         if (O && O.kind === "prop") { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
       }
       // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
@@ -332,6 +346,12 @@ export default function Viewport() {
       }
       const G3 = Wp ? gizmo3d(camP, Wp.pos, gizmoMode, (78 * gizmoSize) / sc) : null;
       if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
+    }
+    // the shot camera as an object: select it in the Outliner (then "Edit the camera in the scene"): a move / turn gizmo at the camera, seen from the free view
+    if (viewCam && selection === "__camera" && tool === "select" && !playing) {
+      const real = useStore.getState().project, rc = camStateAt(real.camera, time), rp = makeProjector(rc, real.width, real.height), fp = makeProjector(viewCam, project.width, project.height);
+      const Gc = gizmo3d(fp, rp.pos, gizmoMode === "rotate" ? "rotate" : "move", (78 * gizmoSize) / sc);
+      if (Gc) { giz3.current = Gc; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = Gc; drawGizmo3d(ctx, Gc, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
     }
     const isBody = !!selLayer && (selLayer.kind === "character" || selLayer.kind === "rig") && !rigEdit;
     if (isBody && motionChain && !playing) {
@@ -531,12 +551,22 @@ export default function Viewport() {
       return;
     }
     if (e.button === 1 || e.button === 2) { drag.current = { mode: "pan", x: e.clientX, y: e.clientY, cx: view.current.panX, cy: view.current.panY }; return; }
+
+    if (s.tool === "select" && giz3.current && s.selection === "__camera") {      // the camera's own gizmo wins over the free view's orbit-on-drag when the mouse is on it
+      const ax = hitGizmo3d(giz3.current, p.x, p.y, sc());
+      if (ax) {
+        const cam = s.project.camera, c0 = camStateAt({ ...cam, base: { ...cam.base, shake: 0 }, keys: { ...cam.keys, shake: undefined } }, t);       // (without the shake: it must not get baked into the target)
+        begin({ mode: "gcam", x: p.x, y: p.y, cx: 0, cy: 0 });
+        Object.assign(drag.current!, { axis3: ax, g3: giz3.current, c0 });
+        return;
+      }
+    }
     if (s.cameraMode) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     const tool = s.tool;
     // Alt + drag orbits the camera (Shift + Alt pans), like Blender: no need to pick the camera
     if (e.altKey && !s.kitEdit && !["direct", "pen", "width"].includes(tool)) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     // a 3D object's gizmo: move along / turn about / scale on one world axis
-    if (tool === "select" && giz3.current && s.selection) {
+    if (tool === "select" && giz3.current && s.selection && s.selection !== "__camera") {
       const ax = hitGizmo3d(giz3.current, p.x, p.y, sc());
       const O = P.layers.find((l) => l.id === s.selection);
       if (ax && O && O.kind === "prop") {
@@ -911,6 +941,25 @@ export default function Viewport() {
       }
       const ctx = poseCtx(L, base, useStore.getState().time);
       useStore.getState().nudgeTracks(d.id, constrain(ctx, { [R.track]: R.acc / R.gain }), base);
+      return;
+    }
+    if (d.mode === "gcam") {
+      const D = d as Drag & { axis3: G3Axis; g3: G3; c0: CameraState }, q = toComp(e), c0 = D.c0, v = dragGizmo3d(D.g3, D.axis3, d.x, d.y, q.x, q.y);
+      const patch: Partial<CameraState> = {};
+      if (D.g3.mode === "move") {
+        // the camera's own position moves; its aim, lens and distance stay, so the target moves the same amount
+        if (D.axis3 === "x") patch.tx = c0.tx + v; else if (D.axis3 === "y") patch.ty = c0.ty - v; else if (D.axis3 === "z") patch.tz = c0.tz + v;
+        else { const k = D.g3.len / 78; patch.tx = c0.tx + (q.x - d.x) * k * 2; patch.ty = c0.ty + (q.y - d.y) * k * 2; }
+      } else {
+        // turn about the camera itself: it stays where it is, the target swings round it
+        const D2R = Math.PI / 180, fwd = (y: number, p2: number): [number, number, number] => [Math.sin(y * D2R) * Math.cos(p2 * D2R), Math.sin(p2 * D2R), Math.cos(y * D2R) * Math.cos(p2 * D2R)];
+        const f0 = fwd(c0.yaw, c0.pitch), pos0 = [c0.tx - f0[0] * c0.dist, c0.ty - f0[1] * c0.dist, c0.tz - f0[2] * c0.dist];
+        let yaw = c0.yaw, pitch = c0.pitch, roll = c0.roll;
+        if (D.axis3 === "y") yaw = c0.yaw - v; else if (D.axis3 === "x") pitch = Math.max(-89, Math.min(89, c0.pitch + v)); else if (D.axis3 === "z") roll = c0.roll + v; else yaw = c0.yaw - (q.x - d.x) * 0.3, pitch = Math.max(-89, Math.min(89, c0.pitch + (q.y - d.y) * 0.3));
+        const f1 = fwd(yaw, pitch);
+        Object.assign(patch, { yaw: Math.round(yaw * 10) / 10, pitch: Math.round(pitch * 10) / 10, roll: Math.round(roll * 10) / 10, tx: pos0[0] + f1[0] * c0.dist, ty: pos0[1] + f1[1] * c0.dist, tz: pos0[2] + f1[2] * c0.dist });
+      }
+      useStore.getState().setCameraBase(patch);
       return;
     }
     if (d.mode === "g3" && d.id) {

@@ -8,6 +8,8 @@ import { useSyncExternalStore } from "react";
 import { SR, type Anim, type Pose } from "../core/sr";
 import { evalKeys, setKey } from "../engine/keys";
 import { cameraStateAt } from "../engine/camera";
+import { arrange as arrangeFn } from "../engine/arrange";
+import { applyCameraPatch, CAMERA_CHANNELS } from "../engine/cameraEdit";
 import { makeClip, newCharacter, newImageLayer, newProject, newRigLayer, projectEnd } from "../engine/project";
 import type { ImportedArt } from "../rig/svg";
 import type { Asset, Animated, CameraState, CharacterLayer, Clip, Ease, FaceKitLayer, Key, Layer, Project, PropAttach, PropLayer } from "../engine/types";
@@ -46,6 +48,9 @@ export interface State {
   selectedClip: string | null;
   cameraMode: boolean;           // viewport drags orbit the camera
   viewCam: CameraState | null;
+  viewName: string;               // which editor view is showing: "Camera", "Front"…, or "Free"
+  arrangeLayer: (id: string, action: import("../engine/arrange").ArrangeAction) => void;
+  setViewPreset: (name: "camera" | "front" | "back" | "left" | "right" | "top" | "bottom") => void;
   showMap: boolean;              // the world map panel
   setShowMap: (b: boolean) => void;   // free view (C): an editor-only camera to look round the scene; the shot camera is untouched
   rigEdit: string | null;        // rig layer whose pivots are being edited (shown unposed)
@@ -150,6 +155,9 @@ export interface State {
   toggleLock: (id: string, track: string) => void;
   paintKeyOp: (id: string, track: string, op: "off" | "key") => void;
   keyCamera: (prop: keyof CameraState, v: number) => void;
+  keyAllCamera: () => void;                       // I: a keyframe on every camera channel at the playhead (like Blender)
+  autoKey: boolean; setAutoKey: (b: boolean) => void;     // Auto-key: any camera change at the playhead is recorded as a keyframe
+  editCameraInScene: () => void;                  // a free view pulled back, with the camera selected and its gizmo showing
   setCameraBase: (patch: Partial<CameraState>) => void;
   markSaved: (path: string) => void;
   totalDuration: () => number;
@@ -274,6 +282,8 @@ export const useStore = create<State>((set, get) => ({
   selectedClip: null,
   cameraMode: false,
   viewCam: null,
+  viewName: "Camera",
+  autoKey: (() => { try { return localStorage.getItem("tooner.autoKey") === "1"; } catch { return false; } })(),
   showMap: false,
   setShowMap(b) { set({ showMap: b }); },
   rigEdit: null,
@@ -339,9 +349,27 @@ export const useStore = create<State>((set, get) => ({
   setCameraMode(b) {
     // C: free view from where the shot camera is now; C again: back to the camera
     const s = get();
-    set({ cameraMode: b, viewCam: b ? { ...cameraStateAt(s.project.camera, s.time), shake: 0 } : null });
+    set({ cameraMode: b, viewCam: b ? { ...cameraStateAt(s.project.camera, s.time), shake: 0 } : null, viewName: b ? "Free" : "Camera" });
   },
-  setViewCam(v) { set({ viewCam: v }); },
+  setAutoKey(b) { set({ autoKey: b }); try { localStorage.setItem("tooner.autoKey", b ? "1" : "0"); } catch { /* ignore */ } },
+  keyAllCamera() { const t = get().time, cs = cameraStateAt(get().project.camera, t); get().commit((p) => { for (const k of CAMERA_CHANNELS) p.camera.keys[k] = setKey(p.camera.keys[k] || [], t, cs[k] as number); }, "Key camera"); },
+  // the camera as an object you can grab: selected, with a free view pulled back and turned a little, so the camera and its gizmo are in sight
+  editCameraInScene() {
+    const s = get(), c = cameraStateAt(s.project.camera, s.time);
+    set({ selection: "__camera", cameraMode: true, viewCam: { ...c, dist: c.dist * 2.2, yaw: c.yaw + 28, pitch: Math.min(60, c.pitch + 18), roll: 0, shake: 0 }, viewName: "Free" });
+  },
+  setViewCam(v) { set({ viewCam: v, viewName: v ? "Free" : "Camera" }); },
+  // stacking order: bring to front / forward / backward / send to back (an object keeps its place and size on screen)
+  arrangeLayer(id, action) { const probe = clone(get().project); if (!arrangeFn(probe, id, action, get().time)) return; get().commit((p) => { arrangeFn(p, id, action, get().time); }, "Arrange"); },
+  // Blender's numpad views: look at the scene from the front / back / left / right / top / bottom (the shot camera is not touched)
+  setViewPreset(name) {
+    const s = get();
+    if (name === "camera") { set({ cameraMode: false, viewCam: null, viewName: "Camera" }); return; }
+    const base = s.viewCam || { ...cameraStateAt(s.project.camera, s.time), shake: 0 };
+    // world: x right, y DOWN, z away. forward = (sin yaw cos pitch, sin pitch, cos yaw cos pitch): yaw 90 looks toward +x (we stand on the left), pitch 90 looks down
+    const A = { front: [0, 0], back: [180, 0], left: [90, 0], right: [-90, 0], top: [0, 89.5], bottom: [0, -89.5] }[name];
+    set({ cameraMode: true, viewCam: { ...base, yaw: A[0], pitch: A[1], roll: 0, shake: 0 }, viewName: name[0].toUpperCase() + name.slice(1) });
+  },
   undo() {
     const { past, project, future } = get();
     if (!past.length) return;
@@ -867,17 +895,7 @@ export const useStore = create<State>((set, get) => ({
     const t = get().time;
     get().commit((p) => { p.camera.keys[prop] = setKey(p.camera.keys[prop] || [], t, v); });
   },
-  setCameraBase(patch) {
-    const t = get().time;
-    get().commit((p) => {
-      for (const k of Object.keys(patch) as (keyof CameraState)[]) {
-        const v = patch[k] as number;
-        const keys = p.camera.keys[k];
-        if (keys && keys.length) p.camera.keys[k] = setKey(keys, t, v);   // animated: edit at playhead
-        else p.camera.base[k] = v;
-      }
-    });
-  },
+  setCameraBase(patch) { const t = get().time, ak = get().autoKey; get().commit((p) => { applyCameraPatch(p, t, patch, ak); }); },
   markSaved(path) { set({ filePath: path, dirty: false }); },
   // export/playback length = the project duration (adding or moving clips past it extends it)
   totalDuration() { return get().project.duration; }

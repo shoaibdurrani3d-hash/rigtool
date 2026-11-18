@@ -87,7 +87,7 @@ export default function Outliner() {
       {adding && <AddMenu onClose={() => setAdding(false)} />}
       {!folded && (
         <div className="ol-body">
-          <div className={"ol-row ol-cam" + (selection === null ? "" : "")} onClick={() => st().select(null)} title="The camera: shots and moves are in the Inspector when nothing is selected">
+          <div className={"ol-row ol-cam" + (selection === "__camera" ? " sel" : "")} onClick={() => st().select("__camera")} title="The camera: shots and moves are in the Inspector. Select it, then use Edit the camera in the scene to move and aim it with a gizmo">
             <span className="ol-ico">🎥</span><span className="ol-name">Camera</span>
           </div>
           {CATS.map((c) => {

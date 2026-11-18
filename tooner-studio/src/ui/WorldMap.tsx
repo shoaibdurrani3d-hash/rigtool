@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "./store";
 import { cameraStateAt, makeProjector, type V3 } from "../engine/camera";
+import { applyCameraPatch } from "../engine/cameraEdit";
 import { charTypeOf, isShown, placementOf, syncCameraScene } from "../engine/render";
 import { lightRigAt, newLight } from "../engine/lighting";
 import { evalKeys } from "../engine/keys";
@@ -16,9 +17,9 @@ import type { Animated, Key, Project, PropLayer } from "../engine/types";
 type MMod = typeof import("../engine/models");
 export type MapPlace = { kind: "character" | "object" | "effect" | "light" | "camera" | "aim" | "walk"; x: number; y: number; z: number; what?: string; who?: string };
 type Hover = { x: number; z: number; y: number; n: V3; onSet: boolean };
-type XF = { toScreen: (p: V3) => [number, number]; fromScreen: (mx: number, my: number, y?: number) => [number, number]; k: number };
-type View = { yaw: number; pitch: number; zoom: number; panX: number; panZ: number };
-interface Item { id: string; x: number; z: number; y: number; r: number; kind: "char" | "prop" | "fx" | "handle"; of?: string }
+type XF = { toScreen: (p: V3) => [number, number]; fromScreen: (mx: number, my: number, y?: number) => [number, number]; k: number; cx: number; cz: number };
+type View = { yaw: number; pitch: number; zoom: number; panX: number; panZ: number; freeze?: { cx: number; cz: number; k: number } };      // freeze: the map's framing is held while an object is being dragged, so it stays under the mouse
+interface Item { id: string; x: number; z: number; y: number; r: number; kind: "char" | "prop" | "fx" | "handle" | "cam" | "camturn"; of?: string }
 
 const setStatic = (keys: Key<number>[], t: number, v: number): Key<number>[] => {
   if (keys.length <= 1) return [{ t: 0, v }];
@@ -64,7 +65,7 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
     void import("../engine/models").then(async (m) => { MM.current = m; off = m.onModelLoaded(() => force((n) => n + 1)); await m.loadModel(env.src); force((n) => n + 1); });
     return () => off();
   }, [env?.src]);
-  const drag = useRef<{ kind: "orbit" | "pan" | "move" | "rotate"; x: number; y: number; id?: string; v0: View; base?: Project } | null>(null);
+  const drag = useRef<{ kind: "orbit" | "pan" | "move" | "rotate" | "cammove" | "camturn"; x: number; y: number; id?: string; v0: View; base?: Project; X0?: XF; m0?: [number, number] } | null>(null);
   const [, force] = useState(0);
 
   useEffect(() => { view.current.pitch = mode === "top" ? 90 : 32; view.current.yaw = mode === "top" ? 0 : -28; force((n) => n + 1); }, [mode]);
@@ -88,14 +89,38 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
   const down = (e: React.MouseEvent) => {
     const r = cv.current!.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     const hit = e.button === 0 && !e.altKey && !preview ? pick(mx, my) : null;
-    if (hit && hit.kind === "handle") { useStore.getState().select(hit.of!); drag.current = { kind: "rotate", x: e.clientX, y: e.clientY, id: hit.of, v0: { ...view.current }, base: useStore.getState().project }; }
+    if (hit && (hit.kind === "cam" || hit.kind === "camturn")) { useStore.getState().select("__camera"); drag.current = { kind: hit.kind === "cam" ? "cammove" : "camturn", x: e.clientX, y: e.clientY, id: "__camera", v0: { ...view.current }, base: useStore.getState().project }; }
+    else if (hit && hit.kind === "handle") { useStore.getState().select(hit.of!); drag.current = { kind: "rotate", x: e.clientX, y: e.clientY, id: hit.of, v0: { ...view.current }, base: useStore.getState().project }; }
     else if (hit) { useStore.getState().select(hit.id); drag.current = { kind: "move", x: e.clientX, y: e.clientY, id: hit.id, v0: { ...view.current }, base: useStore.getState().project }; }
     else drag.current = { kind: e.shiftKey || e.button === 1 || mode === "top" ? "pan" : "orbit", x: e.clientX, y: e.clientY, v0: { ...view.current } };
+    if (drag.current) { drag.current.X0 = xf.current || undefined; drag.current.m0 = [mx, my]; if ((drag.current.kind === "move" || drag.current.kind === "rotate" || drag.current.kind === "cammove" || drag.current.kind === "camturn") && xf.current) view.current.freeze = { cx: xf.current.cx, cz: xf.current.cz, k: xf.current.k }; }        // the view as it was when the drag started: moves are measured on the ground under the mouse, exactly
     const mv = (ev: MouseEvent) => {
       const d = drag.current; if (!d) return;
       const dx = ev.clientX - d.x, dy = ev.clientY - d.y, X = xf.current!;
       if (d.kind === "orbit") { view.current.yaw = d.v0.yaw + dx * 0.4; view.current.pitch = Math.max(8, Math.min(90, d.v0.pitch + dy * 0.4)); force((n) => n + 1); return; }
-      if (d.kind === "pan") { const a = (view.current.yaw * Math.PI) / 180; view.current.panX = d.v0.panX - (dx * Math.cos(a) + dy * Math.sin(a)) / X.k; view.current.panZ = d.v0.panZ - (-dx * Math.sin(a) + dy * Math.cos(a)) / X.k / Math.max(0.2, Math.sin((view.current.pitch * Math.PI) / 180)); force((n) => n + 1); return; }
+      if (d.kind === "pan" && d.X0 && d.m0) {
+        // the ground point that was under the mouse stays under it: the view's centre moves by the opposite of how far that point moved
+        const r2 = cv.current!.getBoundingClientRect(), [ax, az] = d.X0.fromScreen(d.m0[0], d.m0[1]), [bx, bz] = d.X0.fromScreen(ev.clientX - r2.left, ev.clientY - r2.top);
+        view.current.panX = d.v0.panX - (bx - ax); view.current.panZ = d.v0.panZ - (bz - az); force((n) => n + 1); return;
+      }
+      if ((d.kind === "cammove" || d.kind === "camturn") && d.base && d.X0 && d.m0) {
+        const r4 = cv.current!.getBoundingClientRect(), t = useStore.getState().time, cam0 = d.base.camera;
+        const c0 = cameraStateAt({ ...cam0, base: { ...cam0.base, shake: 0 }, keys: { ...cam0.keys, shake: undefined } }, t);
+        const [bx, bz] = d.X0.fromScreen(ev.clientX - r4.left, ev.clientY - r4.top, d.base.groundY), q = JSON.parse(JSON.stringify(d.base)) as Project;
+        if (d.kind === "cammove") {
+          const [ax, az] = d.X0.fromScreen(d.m0[0], d.m0[1], d.base.groundY);
+          applyCameraPatch(q, t, { tx: c0.tx + (bx - ax), tz: c0.tz + (bz - az) }, useStore.getState().autoKey);        // the camera moves; its aim, lens and distance stay
+        } else {
+          // aim: the camera stays where it is and turns toward the mouse (yaw 0 looks along +z, yaw 90 along +x)
+          const D2R = Math.PI / 180, f0 = [Math.sin(c0.yaw * D2R) * Math.cos(c0.pitch * D2R), Math.sin(c0.pitch * D2R), Math.cos(c0.yaw * D2R) * Math.cos(c0.pitch * D2R)];
+          const px = c0.tx - f0[0] * c0.dist, pz = c0.tz - f0[2] * c0.dist;
+          let yaw = (Math.atan2(bx - px, bz - pz) * 180) / Math.PI; if (ev.shiftKey) yaw = Math.round(yaw / 15) * 15;
+          const f1x = Math.sin(yaw * D2R) * Math.cos(c0.pitch * D2R), f1z = Math.cos(yaw * D2R) * Math.cos(c0.pitch * D2R);
+          applyCameraPatch(q, t, { yaw: Math.round(yaw * 10) / 10, tx: px + f1x * c0.dist, tz: pz + f1z * c0.dist }, useStore.getState().autoKey);
+        }
+        useStore.setState({ project: q });
+        return;
+      }
       if (d.kind === "rotate" && d.id && d.base) {
         // turn a card by dragging its handle: the card's X axis points from its centre to the handle (x = cos, z = sin of the turn)
         const r2 = cv.current!.getBoundingClientRect(), [wx, wz] = X.fromScreen(ev.clientX - r2.left, ev.clientY - r2.top, d.base.groundY);
@@ -110,8 +135,9 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
       }
       if (d.kind === "move" && d.id && d.base && Math.hypot(dx, dy) > 2) {
         // move it on the ground: screen drag -> world x / z (the view's turn taken out)
-        const a = (view.current.yaw * Math.PI) / 180, sp = Math.max(0.2, Math.sin((view.current.pitch * Math.PI) / 180));
-        const wx = (dx * Math.cos(a) + (dy / sp) * Math.sin(a)) / X.k, wz = (-dx * Math.sin(a) + (dy / sp) * Math.cos(a)) / X.k;
+        // (the ground point under the mouse at the start and now: the object travels that difference, so it stays under the mouse)
+        const r3 = cv.current!.getBoundingClientRect(), [ax, az] = d.X0 && d.m0 ? d.X0.fromScreen(d.m0[0], d.m0[1], d.base.groundY) : [0, 0], [bx, bz] = d.X0 ? d.X0.fromScreen(ev.clientX - r3.left, ev.clientY - r3.top, d.base.groundY) : [0, 0];
+        const wx = bx - ax, wz = -(bz - az);       // (z below is applied as "minus wz", as before)
         const t = useStore.getState().time, B = d.base.layers.find((l) => l.id === d.id);
         useStore.setState({ project: { ...d.base, layers: d.base.layers.map((l) => {
           if (l.id !== d.id) return l;
@@ -122,9 +148,9 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
       }
     };
     const up = () => {
-      const d = drag.current; drag.current = null;
+      const d = drag.current; drag.current = null; view.current.freeze = undefined;
       window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up);
-      if ((d?.kind === "move" || d?.kind === "rotate") && d.base && useStore.getState().project !== d.base) { const fin = useStore.getState().project; useStore.setState({ project: d.base }); useStore.getState().commit((q) => { Object.assign(q, JSON.parse(JSON.stringify(fin))); }); }
+      if ((d?.kind === "move" || d?.kind === "rotate" || d?.kind === "cammove" || d?.kind === "camturn") && d.base && useStore.getState().project !== d.base) { const fin = useStore.getState().project; useStore.setState({ project: d.base }); useStore.getState().commit((q) => { Object.assign(q, JSON.parse(JSON.stringify(fin))); }); }
     };
     window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
   };
@@ -249,12 +275,18 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
     // a flat card standing in the world (a cut-out piece): drawn as a line as wide as the card, with a handle to turn it
     if (isCard(L) && !host) { const g = cardGeom(L, x, z, t); it.push({ id: L.id + "#turn", of: L.id, x: g.hx, z: g.hz, y: gy, r: 9, kind: "handle" }); }
   }
+  {
+    // the camera is an object here too: grab its body to move it, the yellow handle in front of it to aim it
+    const fwl = Math.hypot(cam.forward[0], cam.forward[2]) || 1, len = Math.max(60, 0.2 * cs.dist);
+    it.push({ id: "__camera", x: cam.pos[0], z: cam.pos[2], y: gy, r: 16, kind: "cam" });
+    it.push({ id: "__camera#turn", of: "__camera", x: cam.pos[0] + (cam.forward[0] / fwl) * len, z: cam.pos[2] + (cam.forward[2] / fwl) * len, y: gy, r: 9, kind: "camturn" });
+  }
   items.current = it;
   // fit: everyone, the camera, the camera's travel
   const xs = [...it.map((q) => q.x), cam.pos[0], cs.tx, ...trail.map((q) => q[0])], zs = [...it.map((q) => q.z), cam.pos[2], cs.tz, ...trail.map((q) => q[2])];
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2 + v.panX, cz = (Math.min(...zs) + Math.max(...zs)) / 2 + v.panZ;
+  const cx = v.freeze ? v.freeze.cx : (Math.min(...xs) + Math.max(...xs)) / 2 + v.panX, cz = v.freeze ? v.freeze.cz : (Math.min(...zs) + Math.max(...zs)) / 2 + v.panZ;
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), U * 4) * 1.15;
-  const k = (Math.min(w, h - 26) / span) * v.zoom;
+  const k = v.freeze ? v.freeze.k : (Math.min(w, h - 26) / span) * v.zoom;
   const a = (v.yaw * Math.PI) / 180, b = (v.pitch * Math.PI) / 180;
   // (screen y: farther = up; height shows only when tilted)
   const S = (p: V3): [number, number] => { const x = p[0] - cx, z = p[2] - cz, y = p[1] - gy; const xr = x * Math.cos(a) - z * Math.sin(a), zr = x * Math.sin(a) + z * Math.cos(a); return [w / 2 + xr * k, h / 2 - (zr * Math.sin(b)) * k + y * Math.cos(b) * k]; };
@@ -263,7 +295,7 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
     const xr = (mx - w / 2) / k, zr = (h / 2 - my + (y - gy) * Math.cos(b) * k) / (k * Math.max(0.05, Math.sin(b)));
     return [xr * Math.cos(a) + zr * Math.sin(a) + cx, -xr * Math.sin(a) + zr * Math.cos(a) + cz];
   };
-  xf.current = { toScreen: S, fromScreen, k };
+  xf.current = { toScreen: S, fromScreen, k, cx, cz };
   // the 3D set seen from above, laid on the ground (rendered once per placement)
   if (env) {
     const top = env.M.topView(env.src, env.at, env.size, env.rot, env.anchor);
@@ -300,6 +332,11 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
   ctx.beginPath(); ctx.moveTo(cp[0], cp[1]); ctx.lineTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
   const tp = S([cs.tx, gy, cs.tz]); ctx.beginPath(); ctx.arc(tp[0], tp[1], 4, 0, Math.PI * 2); ctx.stroke();
   ctx.save(); ctx.translate(cp[0], cp[1]); ctx.rotate(Math.atan2(e1[1] + e2[1] - 2 * cp[1], e1[0] + e2[0] - 2 * cp[0])); ctx.fillStyle = "#ff8a3d"; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-7, -7); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill(); ctx.restore();
+  {
+    const th = it.find((q) => q.kind === "camturn"), hp = th ? S([th.x, gy, th.z]) : null;
+    if (hp) { ctx.strokeStyle = selection === "__camera" ? "#fff" : "#ff8a3d"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cp[0], cp[1]); ctx.lineTo(hp[0], hp[1]); ctx.stroke(); ctx.fillStyle = "#ffd36a"; ctx.beginPath(); ctx.arc(hp[0], hp[1], 6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#0008"; ctx.lineWidth = 1; ctx.stroke(); }
+    if (selection === "__camera") { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cp[0], cp[1], 13, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1; }
+  }
   if (cs.fstop) { ctx.fillStyle = "#ff8a3d"; ctx.font = "10px sans-serif"; ctx.fillText("f/" + cs.fstop.toFixed(1), cp[0] + 10, cp[1] + 12); }
   // lights: the sun's direction (rays across the map), lamps with their reach
   const rig = lightRigAt(P, t);
@@ -339,7 +376,7 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, P: Project, t
     ctx.fillStyle = "rgba(255,140,120,0.7)"; ctx.font = "9px sans-serif"; ctx.fillText(e.t.toFixed(1) + "s", sx + 6, sy - 4);
   }
   // objects and effects
-  for (const q of it.filter((x) => x.kind !== "char" && x.kind !== "handle")) {
+  for (const q of it.filter((x) => x.kind !== "char" && x.kind !== "handle" && x.kind !== "cam" && x.kind !== "camturn")) {
     const L = props.find((l) => l.id === q.id)!, [x, y] = S([q.x, gy, q.z]);
     if (isCard(L) && !activeAttach(L, t)) {
       const g = cardGeom(L, q.x, q.z, t), [ax, ay] = S([g.ax, gy, g.az]), [bx, by] = S([g.hx, gy, g.hz]), sel = selection === q.id;

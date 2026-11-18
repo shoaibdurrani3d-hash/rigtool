@@ -76,4 +76,8 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - The 3D gizmo (move/rotate/scale, G/R/S) now shows on EVERY selected object (cut pieces included), with a dashed outline for flat objects (Viewport.tsx).
 - Toolbar wraps instead of pushing Export off-screen; cut dialog and export dialog scroll on short screens.
 - Export quality (renderHQ.ts, exportQuality.cjs, ExportDialog): Anti-aliasing 1x/2x/3x (supersample then shrink), Motion blur 4/8/16 samples (180 deg shutter, premultiplied averaging), Video quality Standard/High/Max (x264 crf 20/16/10, -tune animation). CLI: --aa --motion-blur --quality. Defaults: AA 2x, quality High, motion blur off.
+- Stacking order (`engine/arrange.ts`, Inspector "Arrange" panel, Ctrl+] / Ctrl+[ / Ctrl+Shift+] / Ctrl+Shift+[): objects are ordered by camera distance; moving one changes its depth along the camera ray + scale so it keeps its place and size on screen. Backgrounds order by parallax depth. Characters are listed, never moved.
+- Viewport views: toolbar dropdown + Blender numpad (1 front, Ctrl+1 back, 3 right, Ctrl+3 left, 7 top, Ctrl+7 bottom, 0 camera) via `setViewPreset` (the free view `viewCam`).
+- Map: dragging/panning follows the mouse exactly (was inverted vertically); the map framing is frozen during a drag. The camera is an object in the Map (body = move, yellow handle = aim).
+- Camera as an object: Outliner "Camera" selects "__camera"; "Edit the camera in the scene" (free view pulled back) shows a move/turn gizmo at the camera (G / R); I keys every channel (`keyAllCamera`); Auto-key (`autoKey`, toolbar + Project panel); `engine/cameraEdit.ts` applyCameraPatch.
 

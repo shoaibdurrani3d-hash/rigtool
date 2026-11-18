@@ -514,3 +514,13 @@ button.mini.on { background: var(--accent); color: #fff; }
 .cutout .previews { display: flex; gap: 8px; justify-content: center; }
 .cutout .previews canvas { border: 1px solid var(--line); border-radius: 6px; }
 .cutout .stagebox canvas.area { opacity: .5; }
+
+/* stacking order list */
+.stack { display: flex; flex-direction: column; gap: 2px; max-height: 200px; overflow-y: auto; margin-top: 4px; }
+.stackrow { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 4px; background: #ffffff08; cursor: pointer; }
+.stackrow.on { background: #4a5a8a; }
+.stackrow .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stackrow .kind { color: var(--dim); font-size: 10px; }
+.stackrow button { padding: 0 6px; min-width: 0; }
+
+.toolbar button.rec.on { background: #b3261e; border-color: #ff6b5e; color: #fff; }

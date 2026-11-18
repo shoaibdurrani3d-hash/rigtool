@@ -27,6 +27,7 @@ import LifeBox from "./LifeBox";
 import { PanelGuard } from "./PanelGuard";
 import { FOOT_STYLE_NAMES, HAND_POSE_NAMES } from "../engine/handshapes";
 import { AMBIENT_KINDS, type Ambient } from "../engine/ambient";
+import { stackItems } from "../engine/arrange";
 const AutoSplitDialog = lazy(() => import("./AutoSplitDialog"));
 const CutoutDialog = lazy(() => import("./CutoutDialog"));
 const FaceKitPanel = lazy(() => import("./FaceKitPanel"));
@@ -406,6 +407,30 @@ function AmbientEditor({ value, onChange, isImage }: { value?: Ambient; onChange
   );
 }
 
+// what is in front and what is behind: the stack, nearest first, with buttons to move the selected one
+function StackPanel({ selId }: { selId: string }) {
+  const s = usePanelStore();
+  const items = stackItems(s.project, s.time), me = items.find((q) => q.id === selId);
+  if (!me) return null;
+  const btn = (label: string, action: "front" | "forward" | "backward" | "back", title: string) => <button disabled={!me.movable} title={title} onClick={() => s.arrangeLayer(selId, action)}>{label}</button>;
+  return (
+    <>
+      <h4>Arrange <small>what is in front</small></h4>
+      <div className="presets">
+        {btn("⇈ Front", "front", "Bring to front (Ctrl+Shift+])")}{btn("↑ Forward", "forward", "One step toward the front (Ctrl+])")}
+        {btn("↓ Backward", "backward", "One step toward the back (Ctrl+[)")}{btn("⇊ Back", "back", "Send to back (Ctrl+Shift+[)")}
+      </div>
+      <div className="hint">Top of the list = in front. Moving a layer changes only what covers what: it keeps its place and size on screen. Characters are listed so you can see where an object sits relative to them.</div>
+      <div className="stack">
+        {items.map((q) => <div key={q.id} className={"stackrow" + (q.id === selId ? " on" : "")} onClick={() => s.select(q.id)}>
+          <span className="nm">{q.name}</span><span className="kind">{q.kind}</span>
+          {q.movable && <><button title="Toward the front" onClick={(e) => { e.stopPropagation(); s.arrangeLayer(q.id, "forward"); }}>▲</button><button title="Toward the back" onClick={(e) => { e.stopPropagation(); s.arrangeLayer(q.id, "backward"); }}>▼</button></>}
+        </div>)}
+      </div>
+    </>
+  );
+}
+
 function AmbientSection({ L }: { L: CharacterLayer | RigLayer | PropLayer | ShapeLayer }) {
   const s = usePanelStore();
   return <><h4>Ambient motion</h4><AmbientEditor isImage={false} value={L.ambient} onChange={(a) => s.updateLayer(L.id, (l) => { (l as { ambient?: Ambient }).ambient = a; })} /></>;
@@ -523,6 +548,11 @@ function ProjectPanel() {
       <Num label="Ground line" value={p.groundY} min={0} max={p.height} onChange={(v) => s.commit((q) => { q.groundY = v; })} />
       <ShotsBox />
       <h4>3D Camera</h4>
+      <div className="presets">
+        <button onClick={() => s.editCameraInScene()} title="Pull the view back so you can see the camera, select it, and move / turn it with a gizmo (G = move, R = turn). Back to camera (C) returns to the shot.">🎥 Edit the camera in the scene</button>
+        <button onClick={() => s.keyAllCamera()} title="Keyframe every camera channel at the playhead (I)">◆ Key camera (I)</button>
+        <button className={s.autoKey ? "on" : ""} onClick={() => s.setAutoKey(!s.autoKey)} title="Auto-key: any change to the camera at the playhead is recorded as a keyframe, so you just move the playhead, move the camera, and it animates">⏺ Auto-key {s.autoKey ? "ON" : "off"}</button>
+      </div>
       {camNum("Orbit°", "yaw", -180, 180)}
       {camNum("Tilt°", "pitch", -80, 80)}
       {camNum("Roll°", "roll", -45, 45)}
@@ -580,6 +610,7 @@ export default function Inspector() {
       {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
       {layer && (layer.kind === "character" || layer.kind === "rig" || (layer.kind === "prop" && !layer.helper && !layer.model) || layer.kind === "shape") && <AmbientSection L={layer} />}
+      {layer && ((layer.kind === "prop" && !layer.helper) || layer.kind === "image") && <StackPanel selId={layer.id} />}
       {layer && ((layer.kind === "prop" && !layer.helper) || layer.kind === "character" || layer.kind === "rig") && <PhysicsPanel key={"ph" + layer.id} L={layer} />}
       {layer && layer.kind === "light" && <LightPanel L={layer} />}
       {layer && layer.kind === "caption" && <CaptionPanel L={layer} />}
