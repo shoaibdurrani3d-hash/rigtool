@@ -7,7 +7,7 @@ import { aiFiller } from "../engine/aiModels";
 import { alphaBounds, cropTo, pieceToProp } from "../engine/pieces";
 import type { ImageLayer } from "../engine/types";
 
-type Tool = "magic" | "lasso" | "brush" | "erase";
+type Tool = "magic" | "lasso" | "pen" | "brush" | "erase";
 const MAXW = 1000, MAXH = 560;
 
 function toUrl(p: { data: Uint8ClampedArray; width: number; height: number }) {
@@ -19,12 +19,16 @@ function toUrl(p: { data: Uint8ClampedArray; width: number; height: number }) {
 export default function CutoutDialog({ layerId, onClose }: { layerId: string; onClose: () => void }) {
   const layer = useStore((s) => s.project.layers.find((l) => l.id === layerId)) as ImageLayer | undefined;
   const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [tool, setTool] = useState<Tool>("magic");
+  const [tool, setToolRaw] = useState<Tool>("magic");
   const [magicMode, setMagicMode] = useState<"border" | "colour">("border"), [whiteMin, setWhiteMin] = useState(215), [closeGap, setCloseGap] = useState(2), [withBorder, setWithBorder] = useState(false), [tol, setTol] = useState(40);
   const [brush, setBrush] = useState(40), [grow, setGrow] = useState(3), [feather, setFeather] = useState(1), [shrink, setShrink] = useState(1), [clean, setClean] = useState(true);
   const [asObject, setAsObject] = useState(true), [depthZ, setDepthZ] = useState(0), [preview, setPreview] = useState("");
   const models = useAiModels(), [err, setErr] = useState(""), [progress, setProgress] = useState(""), [fill, setFill] = useState<FillMode | "ai">("sideways"), [name, setName] = useState(""), [busy, setBusy] = useState(false), [empty, setEmpty] = useState(true);
-  const base = useRef<HTMLCanvasElement>(null), sel = useRef<HTMLCanvasElement>(null), live = useRef<HTMLCanvasElement>(null);
+  const base = useRef<HTMLCanvasElement>(null), sel = useRef<HTMLCanvasElement>(null), live = useRef<HTMLCanvasElement>(null), area = useRef<HTMLCanvasElement>(null);
+  // what the tools draw into: the selection itself, or a "search area" that only limits where Click-to-select may look
+  const [target, setTarget] = useState<"selection" | "area">("selection"), [areaEmpty, setAreaEmpty] = useState(true), [limitOn, setLimitOn] = useState(true);
+  const pen = useRef<{ pts: { x: number; y: number }[]; hover: { x: number; y: number } | null }>({ pts: [], hover: null }), [penCount, setPenCount] = useState(0);
+  const toolRef = useRef<Tool>("magic"), penApi = useRef<{ close: () => void; undo: () => void; cancel: () => void } | null>(null);
   const drag = useRef<{ pts: { x: number; y: number }[] } | null>(null);
   // zoom (1 = the whole picture fits) and pan (px inside the viewport); wheel = zoom at the cursor, Space / middle / right button + drag = move
   const [zoom, setZoom] = useState(1), [pan, setPan] = useState({ x: 0, y: 0 }), [spaceDown, setSpaceDown] = useState(false);
@@ -41,10 +45,20 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
     return () => el.removeEventListener("wheel", wheel);
   });   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const kd = (e: KeyboardEvent) => { if (e.code === "Space" && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) { e.preventDefault(); setSpaceDown(true); } };
-    const ku = (e: KeyboardEvent) => { if (e.code === "Space") setSpaceDown(false); };
-    window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
-    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
+    // while this dialog is open it owns the keyboard: keys must NOT reach the app behind it (Backspace / Delete would delete the layer,
+    // G / R / C would change the tool). So these listeners run first (capture) and stop the key unless it is going into a text field.
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+    const kd = (e: KeyboardEvent) => {
+      if (typing(e)) return;
+      if (e.code === "Space") { e.preventDefault(); setSpaceDown(true); }
+      else if (toolRef.current === "pen" && e.key === "Enter") { e.preventDefault(); penApi.current?.close(); }          // the Pen: Enter closes the shape,
+      else if (toolRef.current === "pen" && e.key === "Backspace") { e.preventDefault(); penApi.current?.undo(); }       // Backspace takes the last point back,
+      else if (toolRef.current === "pen" && e.key === "Escape") { e.preventDefault(); penApi.current?.cancel(); }        // Esc starts over
+      e.stopPropagation();
+    };
+    const ku = (e: KeyboardEvent) => { if (typing(e)) return; if (e.code === "Space") setSpaceDown(false); e.stopPropagation(); };
+    window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true);
+    return () => { window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true); };
   }, []);
 
   useEffect(() => { if (!layer) return; const im = new Image(); im.onload = () => setImg(im); im.src = layer.src; }, [layer?.src]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,14 +69,28 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   // keep the picture over the viewport: at least part of it always shows
   const clampPan = (x: number, y: number, z: number) => { const w = dim.w * dim.k, h = dim.h * dim.k; return { x: Math.min(w * 0.15, Math.max(w * (1 - z) - w * 0.15, x)), y: Math.min(h * 0.15, Math.max(h * (1 - z) - h * 0.15, y)) }; };
   const at = (e: React.PointerEvent) => { const r = inner.current!.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * dim.w, y: ((e.clientY - r.top) / r.height) * dim.h }; };
-  const sctx = () => sel.current!.getContext("2d")!;
-  const paint = (fn: (c: CanvasRenderingContext2D) => void) => { const c = sctx(); c.save(); c.globalCompositeOperation = tool === "erase" ? "destination-out" : "source-over"; c.fillStyle = c.strokeStyle = "#ff3b30"; fn(c); c.restore(); setEmpty(false); };
+  toolRef.current = tool;
+  const sctx = () => sel.current!.getContext("2d")!, actx = () => area.current!.getContext("2d")!;
+  const setTool = (t: Tool) => { if (t !== "pen") { pen.current = { pts: [], hover: null }; setPenCount(0); } setToolRaw(t); setTimeout(() => drawLive(), 0); };
+  // drawing goes into the selection (red) or the search area (blue), as chosen
+  const paint = (fn: (c: CanvasRenderingContext2D) => void, remove = false) => { const c = target === "area" ? actx() : sctx(); c.save(); c.globalCompositeOperation = tool === "erase" || remove ? "destination-out" : "source-over"; c.fillStyle = c.strokeStyle = target === "area" ? "#3b82f6" : "#ff3b30"; fn(c); c.restore(); if (target === "area") setAreaEmpty(false); else setEmpty(false); };
   const stamp = (a: { x: number; y: number }, b: { x: number; y: number }) => paint((c) => { c.lineCap = c.lineJoin = "round"; c.lineWidth = brush; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); });
-  const drawLive = () => { const c = live.current!.getContext("2d")!; c.clearRect(0, 0, dim.w, dim.h); const d = drag.current; if (!d || tool !== "lasso" || d.pts.length < 2) return; c.lineWidth = 2 / (dim.k * view.current.zoom); c.strokeStyle = "#fff"; c.setLineDash([8 / (dim.k * view.current.zoom), 6 / (dim.k * view.current.zoom)]); c.beginPath(); d.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.stroke(); };
+  const drawLive = () => {
+    const c = live.current!.getContext("2d")!; c.clearRect(0, 0, dim.w, dim.h);
+    const P = pen.current, px = 1 / (dim.k * view.current.zoom);
+    if (toolRef.current === "pen" && P.pts.length) {              // the shape being drawn with the Pen: points, lines, and a line to the cursor
+      c.lineWidth = 2 * px; c.strokeStyle = "#fff"; c.setLineDash([]); c.beginPath(); P.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); if (P.hover) c.lineTo(P.hover.x, P.hover.y); c.stroke();
+      P.pts.forEach((p, i) => { c.fillStyle = i === 0 ? "#ffd36a" : "#fff"; c.beginPath(); c.arc(p.x, p.y, (i === 0 ? 6 : 3.5) * px, 0, Math.PI * 2); c.fill(); });
+      return;
+    }
+    const d = drag.current; if (!d || tool !== "lasso" || d.pts.length < 2) return; c.lineWidth = 2 / (dim.k * view.current.zoom); c.strokeStyle = "#fff"; c.setLineDash([8 / (dim.k * view.current.zoom), 6 / (dim.k * view.current.zoom)]); c.beginPath(); d.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.stroke(); };
   // magic select: click an object, the selection spreads until the white border around it (Alt+click takes the object back out)
   const magicClick = (p: { x: number; y: number }, remove: boolean) => {
     const src = base.current!.getContext("2d")!.getImageData(0, 0, dim.w, dim.h);
-    const r = magicSelect(src, p.x, p.y, { mode: magicMode, whiteMin, close: closeGap, includeBorder: withBorder, tolerance: tol });
+    // a search area, if one is drawn: the selection can never leave it
+    const limit = limitOn && !areaEmpty ? maskFromAlpha(actx().getImageData(0, 0, dim.w, dim.h)) : undefined;
+    if (limit && !limit[Math.round(p.y) * dim.w + Math.round(p.x)]) { setErr("That point is outside the search area (blue). Click inside it, or switch the search area off."); return; }
+    const r = magicSelect(src, p.x, p.y, { mode: magicMode, whiteMin, close: closeGap, includeBorder: withBorder, tolerance: tol, limit });
     if (!r.area) { setErr("Nothing there to select: click inside an object, not on the empty edge of the picture."); return; }
     if (r.leaked) { setErr(magicMode === "border" ? "That selection ran out into the whole picture: the white border has a gap. Raise \"Close gaps\", lower \"Border is whiter than\", or finish the object with the Lasso." : "That selection is too big: lower the colour tolerance."); return; }
     setErr("");
@@ -77,9 +105,15 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
     if (e.button === 1 || e.button === 2 || spaceDown) { grab.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; return; }      // move the picture
     const p = at(e);
     if (tool === "magic") { magicClick(p, e.altKey); return; }
+    if (tool === "pen") {                                           // click points; click the first point again (or Enter) to close the shape
+      const P = pen.current;
+      if (P.pts.length >= 3 && Math.hypot(p.x - P.pts[0].x, p.y - P.pts[0].y) < 10 / (dim.k * view.current.zoom)) { closePen(e.altKey); return; }
+      P.pts.push(p); setPenCount(P.pts.length); drawLive(); return;
+    }
     drag.current = { pts: [p] }; if (tool !== "lasso") stamp(p, p); };
   const move = (e: React.PointerEvent) => {
     if (grab.current) { const g = grab.current; setPan(clampPan(g.px + e.clientX - g.x, g.py + e.clientY - g.y, zoom)); return; }
+    if (tool === "pen" && pen.current.pts.length) { pen.current.hover = at(e); drawLive(); return; }
     const d = drag.current; if (!d) return; const p = at(e), last = d.pts[d.pts.length - 1]; if (tool === "lasso") { if (Math.hypot(p.x - last.x, p.y - last.y) > 2 / (dim.k * view.current.zoom)) { d.pts.push(p); drawLive(); } } else { stamp(last, p); d.pts.push(p); } };
   const up = () => {
     if (grab.current) { grab.current = null; return; }
@@ -87,7 +121,14 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
     if (d && tool === "lasso" && d.pts.length > 2) paint((c) => { c.beginPath(); d.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.fill(); });
     drawLive();
   };
+  const closePen = (remove = false) => {
+    const P = pen.current;
+    if (P.pts.length >= 3) paint((c) => { c.beginPath(); P.pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.fill(); }, remove);
+    pen.current = { pts: [], hover: null }; setPenCount(0); drawLive();
+  };
+  penApi.current = { close: () => closePen(), undo: () => { pen.current.pts.pop(); setPenCount(pen.current.pts.length); drawLive(); }, cancel: () => { pen.current = { pts: [], hover: null }; setPenCount(0); drawLive(); } };
   const clear = () => { sctx().clearRect(0, 0, dim.w, dim.h); setEmpty(true); };
+  const clearArea = () => { actx().clearRect(0, 0, dim.w, dim.h); setAreaEmpty(true); };
   // the piece on a dark background, so a pale rim shows up before it is applied
   const showPiece = () => {
     const src = base.current!.getContext("2d")!.getImageData(0, 0, dim.w, dim.h), mask = maskFromAlpha(sctx().getImageData(0, 0, dim.w, dim.h));
@@ -135,9 +176,10 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   return (
     <div className="modal-bg"><div className="modal cutout">
       <h3>Cut out a part of “{layer.name}”</h3>
-      <div className="hint">Pick what you want on its own layer. Click to select: click an object and it selects up to the white border around it (Alt+click takes it back out). Lasso: drag a loop. Brush: paint it. Eraser: take parts back out. You can add several areas before applying. The cut-out becomes a new layer; the hole it leaves is filled from the surroundings.</div>
+      <div className="hint">Pick what you want on its own layer. Click to select: click an object and it selects up to the white border around it (Alt+click takes it back out). To keep it from spilling over, first draw a rough Search area (blue) with the Brush or Pen around the object, then click inside it. Lasso: drag a loop. Pen: click points around a shape. Brush: paint it. Eraser: take parts back out. You can add several areas before applying. The cut-out becomes a new layer; the hole it leaves is filled from the surroundings.</div>
       <div className="tools">
-        {(["magic", "lasso", "brush", "erase"] as Tool[]).map((t) => <button key={t} className={tool === t ? "on" : ""} onClick={() => setTool(t)} title={t === "magic" ? "Click an object: it selects up to the white border around it (Alt+click removes)" : undefined}>{t === "magic" ? "✨ Click to select" : t === "lasso" ? "Lasso" : t === "brush" ? "Brush" : "Eraser"}</button>)}
+        {(["magic", "lasso", "pen", "brush", "erase"] as Tool[]).map((t) => <button key={t} className={tool === t ? "on" : ""} onClick={() => setTool(t)} title={t === "magic" ? "Click an object: it selects up to the white border around it (Alt+click removes)" : t === "pen" ? "Click points around a shape; click the first (yellow) point or press Enter to close it. Backspace = last point back, Esc = start over, Alt = take it out" : undefined}>{t === "magic" ? "✨ Click to select" : t === "lasso" ? "Lasso" : t === "pen" ? "Pen" : t === "brush" ? "Brush" : "Eraser"}</button>)}
+        {tool === "pen" && penCount > 0 && <button onClick={() => closePen()} title="Close the shape (Enter)">Close shape ({penCount} pts)</button>}
         {tool === "magic" && <>
           <label>Stop at <select value={magicMode} onChange={(e) => setMagicMode(e.target.value as "border" | "colour")}><option value="border">a white border</option><option value="colour">where the colour changes</option></select></label>
           {magicMode === "border" ? <>
@@ -146,8 +188,15 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
             <label title="Also select the white border itself. Off: the selection stops at it (a clean cut without the white line)">Include the border <input type="checkbox" checked={withBorder} onChange={(e) => setWithBorder(e.target.checked)} /></label>
           </> : <label>Colour tolerance <input type="range" min={5} max={150} value={tol} onChange={(e) => setTol(Number(e.target.value))} /> {tol}</label>}
         </>}
-        {tool !== "lasso" && tool !== "magic" && <label>Size <input type="range" min={4} max={200} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /> {brush}px</label>}
+        {(tool === "brush" || tool === "erase") && <label>Size <input type="range" min={4} max={200} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /> {brush}px</label>}
         <button onClick={clear} disabled={empty}>Clear selection</button>
+      </div>
+      <div className="tools">
+        <span className="hint">Draw into:</span>
+        <button className={target === "selection" ? "on" : ""} onClick={() => setTarget("selection")} title="What you draw is the selection (red): it is what gets cut out">Selection (red)</button>
+        <button className={target === "area" ? "on" : ""} onClick={() => setTarget("area")} title="What you draw only marks WHERE Click-to-select may look (blue). Brush or Pen a rough area around an object, then click inside it: only that object, never more than the area">Search area (blue)</button>
+        <label title="Click-to-select stays inside the blue search area, which is also its boundary where the picture has no white border"><input type="checkbox" checked={limitOn && !areaEmpty} disabled={areaEmpty} onChange={(e) => setLimitOn(e.target.checked)} /> Click-to-select only inside the search area</label>
+        <button onClick={clearArea} disabled={areaEmpty}>Clear area</button>
       </div>
       <div className="tools">
         <button onClick={() => { const r = vp.current!.getBoundingClientRect(); zoomAt(1.6, r.width / 2, r.height / 2); }} title="Zoom in (or turn the mouse wheel over the picture)">＋ Zoom</button>
@@ -159,6 +208,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
       <div ref={vp} className="stagebox" style={{ ...css, cursor: spaceDown || grab.current ? "grab" : "crosshair" }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()}>
         <div ref={inner} style={{ ...css, position: "relative", transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "0 0", imageRendering: zoom * dim.k > 3 ? "pixelated" : "auto" }}>
           <canvas ref={base} width={dim.w} height={dim.h} style={css} />
+          <canvas ref={area} className="sel area" width={dim.w} height={dim.h} style={css} />
           <canvas ref={sel} className="sel" width={dim.w} height={dim.h} style={css} />
           <canvas ref={live} className="live" width={dim.w} height={dim.h} style={css} />
         </div>

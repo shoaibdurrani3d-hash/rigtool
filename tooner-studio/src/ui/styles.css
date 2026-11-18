@@ -509,3 +509,4 @@ button.mini.on { background: var(--accent); color: #fff; }
 .aimodel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cutout .previews { display: flex; gap: 8px; justify-content: center; }
 .cutout .previews canvas { border: 1px solid var(--line); border-radius: 6px; }
+.cutout .stagebox canvas.area { opacity: .5; }

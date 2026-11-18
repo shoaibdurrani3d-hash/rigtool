@@ -241,6 +241,7 @@ export interface MagicOpts {
   includeBorder?: boolean;// the white border is part of the selection (default: the selection stops at it)
   tolerance?: number;     // colour mode: how different (sum of the 3 channels) a pixel may be from the one clicked
   maxShare?: number;      // a selection bigger than this share of the picture means the border has a gap: reported as `leaked`
+  limit?: Uint8Array;     // a search area (0 / 255 per pixel): the selection never leaves it, so the area acts as a boundary of its own
 }
 export interface MagicResult { mask: Uint8Array; area: number; leaked: boolean; seed: [number, number] | null }
 
@@ -279,13 +280,15 @@ export function magicSelect(src: Pix, sx: number, sy: number, o: MagicOpts = {})
   const maxShare = o.maxShare ?? 0.5;
   if (mode === "colour") {
     const s = y0 * w + x0, tol = o.tolerance ?? 40, r0 = d[s * 4], g0 = d[s * 4 + 1], b0 = d[s * 4 + 2];
-    const m = flood(w, h, s, (i) => Math.abs(d[i * 4] - r0) + Math.abs(d[i * 4 + 1] - g0) + Math.abs(d[i * 4 + 2] - b0) <= tol), a = maskArea(m);
-    return { mask: m, area: a, leaked: a > maxShare * w * h, seed: [x0, y0] };
+    if (o.limit && !o.limit[s]) return none;                                          // clicked outside the search area
+    const m = flood(w, h, s, (i) => (!o.limit || !!o.limit[i]) && Math.abs(d[i * 4] - r0) + Math.abs(d[i * 4 + 1] - g0) + Math.abs(d[i * 4 + 2] - b0) <= tol), a = maskArea(m);
+    return { mask: m, area: a, leaked: !o.limit && a > maxShare * w * h, seed: [x0, y0] };
   }
   const whiteMin = o.whiteMin ?? 215, greyMax = o.greyMax ?? 48, close = Math.round(o.close ?? 2);
   const border = new Uint8Array(w * h);
   for (let i = 0; i < border.length; i++) if (isBorderPix(d, i, whiteMin, greyMax)) border[i] = 255;
   const wall = close > 0 ? growMask(border, w, h, close) : border;               // bridge small gaps in the border
+  if (o.limit) { if (!o.limit[y0 * w + x0]) return none; for (let i = 0; i < wall.length; i++) if (!o.limit[i]) wall[i] = 255; }     // outside the search area is a wall too
   // the click may land on the border itself (or its widened wall): use the nearest pixel that is not
   let seed = -1;
   for (let r = 0; r <= 8 && seed < 0; r++) for (let dy = -r; dy <= r && seed < 0; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -303,10 +306,11 @@ export function magicSelect(src: Pix, sx: number, sy: number, o: MagicOpts = {})
     for (let qi = 0; qi < q.length; qi++) {
       const i = q[qi], dd = depth[i]; if (dd >= 14) continue;
       const x = i % w, y = (i - x) / w;
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && !grown[j] && border[j]) { grown[j] = 255; depth[j] = dd + 1; q.push(j); }
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && !grown[j] && border[j] && (!o.limit || o.limit[j])) { grown[j] = 255; depth[j] = dd + 1; q.push(j); }
     }
     m = grown;
   }
+  if (o.limit) for (let i = 0; i < m.length; i++) if (m[i] && !o.limit[i]) m[i] = 0;       // never outside the search area (not even by the gap-bridging)
   const area = maskArea(m);
-  return { mask: m, area, leaked: area > maxShare * w * h, seed: [seed % w, Math.floor(seed / w)] };
+  return { mask: m, area, leaked: !o.limit && area > maxShare * w * h, seed: [seed % w, Math.floor(seed / w)] };
 }

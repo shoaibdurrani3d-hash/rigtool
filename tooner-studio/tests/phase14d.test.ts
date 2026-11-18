@@ -174,3 +174,48 @@ describe("Phase 14C+: pieces are placed in front of the camera, whatever the cam
     }
   });
 });
+
+describe("Phase 14C+: magic select inside a search area (a brushed / penned mask)", () => {
+  const AW = 100, AH = 60;
+  const flat = () => { const d = new Uint8ClampedArray(AW * AH * 4); for (let i = 0; i < AW * AH; i++) { d[i * 4] = 200; d[i * 4 + 1] = 190; d[i * 4 + 2] = 170; d[i * 4 + 3] = 255; } return { data: d, width: AW, height: AH } as Pix; };
+  const area = (x0: number, y0: number, x1: number, y1: number) => { const m = new Uint8Array(AW * AH); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * AW + x] = 255; return m; };
+  it("with no border and no colour change, the search area is the boundary: the selection fills exactly the area", () => {
+    const lim = area(20, 10, 60, 50), r = magicSelect(flat(), 40, 30, { mode: "colour", tolerance: 30, limit: lim });
+    expect(r.area).toBe(40 * 40); expect(r.leaked).toBe(false);
+    for (let i = 0; i < r.mask.length; i++) if (r.mask[i]) expect(lim[i]).toBe(255);
+  });
+  it("without the area the same click would take the whole picture (and be reported as a leak)", () => {
+    expect(magicSelect(flat(), 40, 30, { mode: "colour", tolerance: 30 }).leaked).toBe(true);
+  });
+  it("the object inside the area is selected, the neighbour of the same colour outside it is not", () => {
+    const p = flat(); for (let y = 15; y < 45; y++) for (let x = 30; x < 50; x++) { const i = (y * AW + x) * 4; p.data[i] = 30; p.data[i + 1] = 60; p.data[i + 2] = 150; }
+    for (let y = 15; y < 45; y++) for (let x = 50; x < 70; x++) { const i = (y * AW + x) * 4; p.data[i] = 30; p.data[i + 1] = 60; p.data[i + 2] = 150; }       // a same-coloured neighbour touching it
+    const r = magicSelect(p, 40, 30, { mode: "colour", tolerance: 30, limit: area(25, 10, 52, 50) }), at = (x: number, y: number) => r.mask[y * AW + x];
+    expect(at(40, 30)).toBe(255); expect(at(60, 30)).toBe(0); expect(at(27, 30)).toBe(0);      // (the pale ground inside the area is a different colour)
+    expect(at(51, 30)).toBe(255);                                                               // the blue stops where the area stops
+    expect(at(52, 30)).toBe(0);
+  });
+  it("border mode: a leaky border cannot escape the area", () => {
+    const p = flat(); for (let y = 10; y < 50; y++) for (let x = 20; x < 60; x++) { const i = (y * AW + x) * 4, edge = x < 24 || x >= 56 || y < 14 || y >= 46; if (edge && !(x === 20 && y > 25 && y < 40)) { p.data[i] = p.data[i + 1] = p.data[i + 2] = 255; } }   // a white ring with a gap
+    const r = magicSelect(p, 40, 30, { close: 2, limit: area(10, 5, 70, 55) });
+    expect(r.leaked).toBe(false);
+    const inside = (x: number, y: number) => x >= 10 && x < 70 && y >= 5 && y < 55;
+    for (let i = 0; i < r.mask.length; i++) if (r.mask[i]) expect(inside(i % AW, Math.floor(i / AW))).toBe(true);
+  });
+  it("clicking outside the search area selects nothing", () => {
+    expect(magicSelect(flat(), 5, 5, { mode: "colour", tolerance: 30, limit: area(20, 10, 60, 50) }).area).toBe(0);
+    expect(magicSelect(flat(), 5, 5, { limit: area(20, 10, 60, 50) }).area).toBe(0);
+  });
+});
+
+describe("Phase 14C+: the selection never leaves the search area", () => {
+  it("not even by the border gap-bridging (it used to spill a few px)", () => {
+    const W2 = 100, H2 = 60, d = new Uint8ClampedArray(W2 * H2 * 4);
+    for (let i = 0; i < W2 * H2; i++) { d[i * 4] = 40; d[i * 4 + 1] = 70; d[i * 4 + 2] = 150; d[i * 4 + 3] = 255; }
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) if (x === 70 || y === 5) { const i = (y * W2 + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; }       // white lines
+    const lim = new Uint8Array(W2 * H2); for (let y = 10; y < 50; y++) for (let x = 20; x < 66; x++) lim[y * W2 + x] = 255;
+    const r = magicSelect({ data: d, width: W2, height: H2 }, 40, 30, { close: 3, limit: lim });
+    expect(r.area).toBeGreaterThan(0);
+    for (let i = 0; i < r.mask.length; i++) if (r.mask[i]) expect(lim[i]).toBe(255);
+  });
+});
