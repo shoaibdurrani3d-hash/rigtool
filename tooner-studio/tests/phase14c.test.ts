@@ -48,7 +48,7 @@ describe("Phase 14C: cut-out", () => {
     expect(fillHole(src, new Uint8Array(W * H).fill(255)).data).toEqual(src.data);
   });
   it("splitPicture gives a same-size cut and background", () => {
-    const src = solid(10, 20, 30), sel = rect(10, 10, 20, 20), r = splitPicture(src, sel, { grow: 2, feather: 1 });
+    const src = solid(10, 20, 30), sel = rect(10, 10, 20, 20), r = splitPicture(src, sel, { grow: 2, feather: 1, smooth: 0 });
     expect(r.cut.width).toBe(W); expect(r.background.height).toBe(H);
     expect(px(r.cut, 15, 15)[3]).toBe(255); expect(px(r.cut, 0, 0)[3]).toBe(0);
     expect(maskArea(r.hole)).toBe(14 * 14);
