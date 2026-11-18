@@ -21,7 +21,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [tool, setToolRaw] = useState<Tool>("magic");
   const [magicMode, setMagicMode] = useState<"border" | "colour">("border"), [whiteMin, setWhiteMin] = useState(215), [closeGap, setCloseGap] = useState(2), [withBorder, setWithBorder] = useState(false), [tol, setTol] = useState(40);
-  const [brush, setBrush] = useState(40), [grow, setGrow] = useState(3), [feather, setFeather] = useState(1), [shrink, setShrink] = useState(1), [clean, setClean] = useState(true);
+  const [brush, setBrush] = useState(40), [grow, setGrow] = useState(3), [feather, setFeather] = useState(1), [shrink, setShrink] = useState(1), [clean, setClean] = useState(true), [crisp, setCrisp] = useState(70), [smoothPass, setSmoothPass] = useState(1), [sharpen, setSharpen] = useState(0);
   const [asObject, setAsObject] = useState(true), [depthZ, setDepthZ] = useState(0), [preview, setPreview] = useState("");
   const models = useAiModels(), [err, setErr] = useState(""), [progress, setProgress] = useState(""), [fill, setFill] = useState<FillMode | "ai">("sideways"), [name, setName] = useState(""), [busy, setBusy] = useState(false), [empty, setEmpty] = useState(true);
   const base = useRef<HTMLCanvasElement>(null), sel = useRef<HTMLCanvasElement>(null), live = useRef<HTMLCanvasElement>(null), area = useRef<HTMLCanvasElement>(null);
@@ -133,10 +133,10 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
   const showPiece = () => {
     const src = base.current!.getContext("2d")!.getImageData(0, 0, dim.w, dim.h), mask = maskFromAlpha(sctx().getImageData(0, 0, dim.w, dim.h));
     if (!maskArea(mask)) { setPreview(""); return; }
-    const b = alphaBounds(buildCut(src, mask, { grow, feather, shrink, clean }).cut);
+    const b = alphaBounds(buildCut(src, mask, { grow, feather, shrink, clean, crisp: crisp / 100, smooth: smoothPass, sharpen: sharpen / 100 }).cut);
     if (!b) { setPreview(""); setErr("Nothing is left of that selection after the edge shrink: lower it or select more."); return; }
     setErr("");
-    const cut = cropTo(buildCut(src, mask, { grow, feather, shrink, clean }).cut, b), c = document.createElement("canvas"), z = Math.min(3, 360 / Math.max(cut.width, cut.height));
+    const cut = cropTo(buildCut(src, mask, { grow, feather, shrink, clean, crisp: crisp / 100, smooth: smoothPass, sharpen: sharpen / 100 }).cut, b), c = document.createElement("canvas"), z = Math.min(3, 360 / Math.max(cut.width, cut.height));
     c.width = Math.round(cut.width * z); c.height = Math.round(cut.height * z);
     const g = c.getContext("2d")!; g.fillStyle = "#1c1c1c"; g.fillRect(0, 0, c.width, c.height);
     const t = document.createElement("canvas"); t.width = cut.width; t.height = cut.height; t.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(cut.data), cut.width, cut.height), 0, 0);
@@ -149,7 +149,7 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
       const src = base.current!.getContext("2d")!.getImageData(0, 0, dim.w, dim.h);
       const mask = maskFromAlpha(sctx().getImageData(0, 0, dim.w, dim.h));
       if (!maskArea(mask)) { setBusy(false); setEmpty(true); return; }
-      const r = splitPicture(src, mask, { grow, feather, shrink, clean, fill: fill === "ai" ? "sideways" : fill });
+      const r = splitPicture(src, mask, { grow, feather, shrink, clean, crisp: crisp / 100, smooth: smoothPass, sharpen: sharpen / 100, fill: fill === "ai" ? "sideways" : fill });
       let background = r.background;
       if (fill === "ai") { const io = await models.runner!.info("inpaint"); background = await aiFiller(models.runner!.run, io, (d, t) => setProgress("AI fill: hole " + d + " of " + t + "…"))(src, r.hole); }
       const bgUrl = toUrl(background), bounds = alphaBounds(r.cut);
@@ -217,6 +217,9 @@ export default function CutoutDialog({ layerId, onClose }: { layerId: string; on
         <label>Widen the hole <input type="range" min={0} max={20} value={grow} onChange={(e) => setGrow(Number(e.target.value))} /> {grow}px</label>
         <label>Soft edge <input type="range" min={0} max={10} value={feather} onChange={(e) => setFeather(Number(e.target.value))} /> {feather}px</label>
         <label title="Start the cut this many pixels inside your outline: removes the pale rim the lasso picks up around the object">Edge shrink <input type="range" min={0} max={8} value={shrink} onChange={(e) => setShrink(Number(e.target.value))} /> {shrink}px</label>
+        <label title="How sharp the edge is. 0 = a soft fade (blurry), 100 = a hard edge. Around 70 is crisp without jagged stairs">Edge sharpness <input type="range" min={0} max={100} value={crisp} onChange={(e) => setCrisp(Number(e.target.value))} /> {crisp}%</label>
+        <label title="Tidy the outline: removes jagged stairs, 1px bumps, stray specks and tiny holes">Smooth outline <input type="range" min={0} max={3} value={smoothPass} onChange={(e) => setSmoothPass(Number(e.target.value))} /> {smoothPass}</label>
+        <label title="Brings back fine detail a stretched picture lost (unsharp mask). 0 = off">Sharpen the piece <input type="range" min={0} max={100} value={sharpen} onChange={(e) => setSharpen(Number(e.target.value))} /> {sharpen}%</label>
         <label title="Pull pale edge pixels toward the colour just inside the object">Clean pale fringe <input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} /></label>
         <button onClick={showPiece} disabled={empty} title="Show the cut piece on a dark background, to check its edges">Preview the piece</button>
         <label title="A scene object has its own position, rotation and scale (keyframes on the timeline), shows in the Map, and can be moved and turned there">Make it <select value={asObject ? "obj" : "layer"} onChange={(e) => setAsObject(e.target.value === "obj")}><option value="obj">A scene object (animatable, in the Map)</option><option value="layer">A screen layer (parallax depth)</option></select></label>

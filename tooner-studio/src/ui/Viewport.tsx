@@ -147,7 +147,7 @@ export default function Viewport() {
       // a 3D object: G / R / S = move / rotate / scale gizmo
       if (st.tool === "select" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "g" || e.key === "r" || e.key === "s")) {
         const O = st.project.layers.find((l) => l.id === st.selection);
-        if (O && O.kind === "prop" && (O.model || O.helper)) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
+        if (O && O.kind === "prop") { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
       }
       // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
       if (!st.selPart && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && (e.key === "g" || e.key === "r")) {
@@ -313,7 +313,7 @@ export default function Viewport() {
     giz3.current = null;
     // colliders and force fields (12B): wireframes, clickable
     helperHits.current = project.layers.some((l) => l.kind === "prop" && l.helper) ? drawHelpers(ctx, project, time, makeProjector(cameraStateAt(project.camera, time), project.width, project.height), sc, selection) : [];
-    if (selLayer && selLayer.kind === "prop" && (selLayer.model || selLayer.helper) && tool === "select" && !playing) {
+    if (selLayer && selLayer.kind === "prop" && tool === "select" && !playing) {      // every object (3D model, cut-out piece, picture, effect) gets the move / rotate / scale gizmo
       const camP = makeProjector(cameraStateAt(project.camera, time), project.width, project.height), Wp = propWorld(project, selLayer, time, camP);
       // its outline: the box around it, through the camera
       const K = selLayer.model ? modelCornersOf(selLayer.id) : null, Pc = K ? K.map((q) => camP.project(q)) : [];
@@ -322,6 +322,13 @@ export default function Viewport() {
         ctx.beginPath();
         for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) { ctx.moveTo(Pc[a]!.x, Pc[a]!.y); ctx.lineTo(Pc[b]!.x, Pc[b]!.y); }
         ctx.stroke(); ctx.restore();
+      }
+      if (!selLayer.model && !selLayer.helper && !selLayer.fx) {                 // a flat object: its outline, so you can see what is selected
+        const fr = propFrame(project, selLayer, time, camP);
+        if (fr) {
+          const hw = selLayer.w / 2, hh = selLayer.h / 2, cn = ([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] as [number, number][]).map(([u, v]) => [fr.o.x + fr.ax[0] * u + fr.ay[0] * v, fr.o.y + fr.ax[1] * u + fr.ay[1] * v]);
+          ctx.save(); ctx.strokeStyle = "#4fc3ff"; ctx.lineWidth = 1.5 / sc; ctx.setLineDash([6 / sc, 4 / sc]); ctx.beginPath(); cn.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke(); ctx.restore();
+        }
       }
       const G3 = Wp ? gizmo3d(camP, Wp.pos, gizmoMode, (78 * gizmoSize) / sc) : null;
       if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }

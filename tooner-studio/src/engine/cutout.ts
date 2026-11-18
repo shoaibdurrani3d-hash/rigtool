@@ -213,15 +213,74 @@ export function defringe(src: Pix, solid: Uint8Array, band = 2): Pix {
   return { data: out, width: w, height: h };
 }
 
-export interface CutOpts { grow?: number; feather?: number; shrink?: number; clean?: boolean; fill?: FillMode }
+// ---- crisp edges --------------------------------------------------------------------------------------------------
+// A feathered edge is a blur: alpha slides from 0 to 255 over several pixels, so an object looks soft and carries a rim of whatever was
+// behind it. "Crisp" keeps only about a pixel of that slide (enough to avoid jagged stairs); sharpness 0 = the plain soft feather, 1 = a hard edge.
+export function crispAlpha(alpha: Uint8ClampedArray, sharpness: number): Uint8ClampedArray {
+  const k = Math.max(0, Math.min(1, sharpness));
+  if (k <= 0) return alpha;
+  const half = 0.5 - 0.47 * k, lo = 0.5 - half, hi = 0.5 + half, out = new Uint8ClampedArray(alpha.length);      // the ramp narrows around 50%
+  for (let i = 0; i < alpha.length; i++) { const t = Math.max(0, Math.min(1, (alpha[i] / 255 - lo) / (hi - lo))); out[i] = Math.round(255 * t * t * (3 - 2 * t)); }
+  return out;
+}
+
+// a tidy silhouette: 3x3 majority (the jagged staircase and 1px bumps go), then specks and tiny holes are removed
+export function smoothMask(m: Uint8Array, w: number, h: number, passes = 1, speck = 24): Uint8Array {
+  let cur = m;
+  for (let p = 0; p < passes; p++) {
+    const out = new Uint8Array(cur.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let n = 0;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && cur[yy * w + xx]) n++; } }
+      out[y * w + x] = n >= 5 ? 255 : 0;
+    }
+    cur = out;
+  }
+  if (speck <= 0) return cur === m ? m.slice() : cur;
+  const out = new Uint8Array(cur), seen = new Uint8Array(cur.length);
+  for (const want of [255, 0]) {                                    // small selected specks go; small enclosed holes fill
+    seen.fill(0);
+    for (let s0 = 0; s0 < cur.length; s0++) {
+      if (seen[s0] || cur[s0] !== want) continue;
+      const q = [s0]; seen[s0] = 1; let touches = false;
+      for (let qi = 0; qi < q.length; qi++) {
+        const i = q[qi], x = i % w, y = (i - x) / w;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) touches = true;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && !seen[j] && cur[j] === want) { seen[j] = 1; q.push(j); }
+      }
+      if (q.length < speck && (want === 255 || !touches)) for (const i of q) out[i] = want === 255 ? 0 : 255;
+    }
+  }
+  return out;
+}
+
+// unsharp mask on the colours: pulls out the detail a stretched picture lost (amount 0..1)
+export function sharpenPix(src: Pix, amount: number): Pix {
+  const a = Math.max(0, Math.min(1.5, amount)), { width: w, height: h } = src, out = new Uint8ClampedArray(src.data);
+  if (a <= 0) return { data: out, width: w, height: h };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    for (let c = 0; c < 3; c++) {
+      let sum = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) { const yy = Math.min(h - 1, Math.max(0, y + dy)); for (let dx = -1; dx <= 1; dx++) { const xx = Math.min(w - 1, Math.max(0, x + dx)); sum += src.data[(yy * w + xx) * 4 + c] * (dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 2 : 1); n += dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 2 : 1; }
+      }
+      out[i + c] = src.data[i + c] + (src.data[i + c] - sum / n) * a * 1.4;
+    }
+  }
+  return { data: out, width: w, height: h };
+}
+
+export interface CutOpts { grow?: number; feather?: number; shrink?: number; clean?: boolean; fill?: FillMode; crisp?: number; smooth?: number; sharpen?: number }
 
 // the cut piece (same size as the picture) and the hole it leaves, from a selection mask
 export function buildCut(src: Pix, selection: Uint8Array, o: CutOpts = {}) {
-  const { width: w, height: h } = src, shrink = o.shrink ?? 1, feather = o.feather ?? 1;
-  const tight = growMask(selection, w, h, -shrink);                                  // 1. start inside the lasso
-  const art = o.clean === false ? src : defringe(src, tight, 2);                      // 2. no pale rim
-  const cut = extractCut(art, featherMask(tight, w, h, feather));                    // 3. soft edge
-  const hole = growMask(selection, w, h, Math.max(o.grow ?? 2, feather + 1));        // the gap is always wider than the piece's edge
+  const { width: w, height: h } = src, shrink = o.shrink ?? 1, feather = o.feather ?? 1, crisp = o.crisp ?? 0.7, smooth = o.smooth ?? 1;
+  const sel = smooth > 0 ? smoothMask(selection, w, h, smooth) : selection;                 // a tidy silhouette
+  const tight = growMask(sel, w, h, -shrink);                                               // 1. start inside the lasso
+  let art = o.clean === false ? src : defringe(src, tight, 2);                               // 2. no pale rim
+  if ((o.sharpen ?? 0) > 0) art = sharpenPix(art, o.sharpen!);                               //    optional: win back detail
+  const cut = extractCut(art, crispAlpha(featherMask(tight, w, h, feather), crisp));         // 3. an edge about a pixel wide (crisp) or a soft fade
+  const hole = growMask(sel, w, h, Math.max(o.grow ?? 2, feather + 1));                      // the gap is always wider than the piece's edge
   return { cut, hole, tight };
 }
 

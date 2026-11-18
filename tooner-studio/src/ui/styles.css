@@ -12,11 +12,15 @@ button.on { background: var(--accent); border-color: var(--accent); color: #111;
 button.primary { background: var(--accent); border-color: var(--accent); color: #141414; font-weight: 600; }
 select, input[type=text], input:not([type]), input[type=number] { background: #121418; border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
 .app { display: flex; flex-direction: column; height: 100%; }
-.toolbar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; row-gap: 4px; gap: 6px 10px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+/* the toolbar wraps onto a second row on a narrow window instead of pushing Export and the right-hand buttons off the screen */
+.toolbar select { max-width: 150px; }
+.toolbar .title { flex: 1 1 60px; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar button.primary { margin-left: auto; position: sticky; right: 10px; flex: none; }
 .toolbar .group { display: flex; gap: 4px; padding-right: 10px; border-right: 1px solid var(--line); }
 .brand { font-weight: 800; font-size: 16px; letter-spacing: 0.3px; padding-right: 8px; }
 .brand span { color: var(--accent); margin-left: 3px; }
-.toolbar .title { flex: 1; text-align: center; color: var(--dim); }
+.toolbar .title { text-align: center; color: var(--dim); }
 .main { flex: 1; display: flex; min-height: 0; }
 .panel { background: var(--panel); }
 .library { width: 300px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-right: 1px solid var(--line); min-height: 0; }
@@ -72,7 +76,7 @@ select, input[type=text], input:not([type]), input[type=number] { background: #1
 .kf { position: absolute; top: 9px; width: 10px; height: 10px; background: var(--accent); transform: rotate(45deg); cursor: pointer; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; z-index: 3; }
 .modal-bg { position: fixed; inset: 0; background: #0009; display: flex; align-items: center; justify-content: center; z-index: 10; }
-.modal { width: 460px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.modal { max-height: 92vh; overflow-y: auto; width: 460px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 .modal h3 { margin: 0 0 4px; }
 .modal label { display: flex; flex-direction: column; gap: 3px; color: var(--dim); }
 .modal label.row { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
@@ -498,7 +502,7 @@ button.mini.on { background: var(--accent); color: #fff; }
 .helper-panel .row { display: flex; gap: 4px; flex-wrap: wrap; }
 
 /* 14C: cut-out dialog */
-.cutout { width: min(1100px, 94vw); max-height: 94vh; }
+.cutout { width: min(1100px, 94vw); max-height: 94vh; overflow-y: auto; }      /* scrolls on a short screen: the buttons are never cut off */
 .cutout .stagebox { position: relative; background: repeating-conic-gradient(#2a2a2e 0 25%, #333338 0 50%) 0 0 / 16px 16px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; align-self: center; touch-action: none; cursor: crosshair; }
 .cutout .stagebox canvas { display: block; }
 .cutout .stagebox canvas.sel { position: absolute; inset: 0; opacity: .55; pointer-events: none; }

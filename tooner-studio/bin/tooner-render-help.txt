@@ -1,7 +1,7 @@
 Tooner Render - render without opening the editor
 
   tooner-render --render scene.tooner --out video.mp4
-      [--scale 0.5]  [--from 2 --to 8]  [--format mp4|webm|prores|gif|png]
+      [--scale 0.5]  [--aa 1|2|3] [--motion-blur 4|8|16] [--quality standard|high|max]  [--from 2 --to 8]  [--format mp4|webm|prores|gif|png]
 
   tooner-render --script story.txt --out video.mp4
       [--audio voice.wav] [--background park.png] [--timings words.json] [--save scene.tooner]

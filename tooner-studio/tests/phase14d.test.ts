@@ -39,7 +39,7 @@ describe("Phase 14C+: clean edges", () => {
     expect(out.data[(15 * W + 30) * 4]).toBe(40);
   });
   it("the hole is wider than the piece's soft edge, so no ring of the object is left behind", () => {
-    const { pix, lasso } = tentScene(), r = buildCut(pix, lasso, { shrink: 2, feather: 3, grow: 1 });
+    const { pix, lasso } = tentScene(), r = buildCut(pix, lasso, { shrink: 2, feather: 3, grow: 1, smooth: 0 });
     expect(maskArea(r.hole)).toBeGreaterThanOrEqual(maskArea(growMask(lasso, W, H, 4)));
     for (let i = 0; i < W * H; i++) if (r.cut.data[i * 4 + 3] > 0) expect(r.hole[i]).toBe(255);   // everything the piece covers is inside the hole
   });
@@ -217,5 +217,50 @@ describe("Phase 14C+: the selection never leaves the search area", () => {
     const r = magicSelect({ data: d, width: W2, height: H2 }, 40, 30, { close: 3, limit: lim });
     expect(r.area).toBeGreaterThan(0);
     for (let i = 0; i < r.mask.length; i++) if (r.mask[i]) expect(lim[i]).toBe(255);
+  });
+});
+
+import { crispAlpha, featherMask, sharpenPix, smoothMask } from "../src/engine/cutout";
+describe("Phase 14C+: crisp edges", () => {
+  const CW = 60, CH = 40;
+  const box = () => { const m = new Uint8Array(CW * CH); for (let y = 10; y < 30; y++) for (let x = 15; x < 45; x++) m[y * CW + x] = 255; return m; };
+  const ramp = (a: Uint8ClampedArray, y = 20) => { let n = 0; for (let x = 0; x < CW; x++) { const v = a[y * CW + x]; if (v > 8 && v < 247) n++; } return n; };   // pixels in a row that are neither clear nor solid
+  it("a feathered edge is several px wide; crisp steepens it to about one pixel", () => {
+    const soft = featherMask(box(), CW, CH, 3);
+    expect(ramp(soft)).toBeGreaterThan(8);
+    expect(ramp(crispAlpha(soft, 0.7))).toBeLessThanOrEqual(5);
+    expect(ramp(crispAlpha(soft, 1))).toBeLessThanOrEqual(2);
+    expect(ramp(crispAlpha(soft, 0))).toBe(ramp(soft));                  // 0 = unchanged
+  });
+  it("crisp keeps the inside solid and the outside clear, and the half-way line where it was", () => {
+    const soft = featherMask(box(), CW, CH, 2), c = crispAlpha(soft, 0.8);
+    expect(c[20 * CW + 30]).toBe(255); expect(c[20 * CW + 2]).toBe(0);
+    const edge = (a: Uint8ClampedArray) => { for (let x = 0; x < CW; x++) if (a[20 * CW + x] >= 128) return x; return -1; };
+    expect(Math.abs(edge(c) - edge(soft))).toBeLessThanOrEqual(1);
+  });
+  it("smoothing removes specks and tiny holes, and a 1px bump on the outline", () => {
+    const m = box(); m[3 * CW + 3] = 255; m[4 * CW + 3] = 255;              // a 2px speck
+    m[20 * CW + 30] = 0;                                                      // a 1px hole
+    m[9 * CW + 30] = 255;                                                     // a 1px bump on the top edge
+    const s = smoothMask(m, CW, CH, 1);
+    expect(s[3 * CW + 3]).toBe(0); expect(s[20 * CW + 30]).toBe(255); expect(s[9 * CW + 30]).toBe(0);
+    expect(s[20 * CW + 25]).toBe(255);                                        // the object itself is intact
+  });
+  it("smoothing 0 passes and no speck removal leaves a clean copy", () => {
+    const m = box(); const s = smoothMask(m, CW, CH, 0, 0); expect(Array.from(s)).toEqual(Array.from(m)); expect(s).not.toBe(m);
+  });
+  it("sharpen raises contrast at a colour edge and leaves flat areas alone", () => {
+    const d = new Uint8ClampedArray(20 * 10 * 4); for (let y = 0; y < 10; y++) for (let x = 0; x < 20; x++) { const i = (y * 20 + x) * 4, v = x < 10 ? 100 : 160; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    const out = sharpenPix({ data: d, width: 20, height: 10 }, 0.8);
+    expect(out.data[(5 * 20 + 9) * 4]).toBeLessThan(100); expect(out.data[(5 * 20 + 10) * 4]).toBeGreaterThan(160);     // overshoot on both sides of the edge
+    expect(out.data[(5 * 20 + 3) * 4]).toBe(100); expect(out.data[(5 * 20 + 16) * 4]).toBe(160);
+    expect(Array.from(sharpenPix({ data: d, width: 20, height: 10 }, 0).data)).toEqual(Array.from(d));
+  });
+  it("buildCut: the default is crisp, a softer setting gives a wider fade", () => {
+    const W3 = 80, H3 = 60, d = new Uint8ClampedArray(W3 * H3 * 4).fill(255), sel = new Uint8Array(W3 * H3);
+    for (let y = 15; y < 45; y++) for (let x = 20; x < 60; x++) { sel[y * W3 + x] = 255; const i = (y * W3 + x) * 4; d[i] = 40; d[i + 1] = 90; d[i + 2] = 40; }
+    const row = (c: Pix) => { let n = 0; for (let x = 0; x < W3; x++) { const v = c.data[(30 * W3 + x) * 4 + 3]; if (v > 8 && v < 247) n++; } return n; };
+    const crisp = buildCut({ data: d, width: W3, height: H3 }, sel, { feather: 3, crisp: 0.9 }).cut, soft = buildCut({ data: d, width: W3, height: H3 }, sel, { feather: 3, crisp: 0 }).cut;
+    expect(row(crisp)).toBeLessThan(row(soft)); expect(row(crisp)).toBeLessThanOrEqual(4);
   });
 });

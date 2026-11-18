@@ -115,7 +115,7 @@ export function snapToRegions(src: Pix, labels: Uint8Array, w: number, h: number
 
 export interface SplitLayer { name: string; pix: Pix; depth: number; band: number; share: number }
 export interface AutoSplitOptions {
-  bands: number; snap?: boolean; grow?: number; feather?: number; shrink?: number; clean?: boolean; fill?: FillMode | "ai";   // clean (default): pieces get clean edges; false: exact at rest
+  bands: number; snap?: boolean; crisp?: number; smooth?: number; sharpen?: number; grow?: number; feather?: number; shrink?: number; clean?: boolean; fill?: FillMode | "ai";   // clean (default): pieces get clean edges; false: exact at rest
   aiFill?: (img: Pix, hole: Uint8Array) => Promise<Pix>;        // given for the "ai" fill
   minArea?: number; onStep?: (done: number, total: number, what: string) => void;
 }
@@ -137,7 +137,7 @@ export async function autoSplit(src: Pix, depth: Float32Array, o: AutoSplitOptio
       hole = growMask(sel, w, h, o.grow ?? 3); cut = extractCut(cur, featherMask(hole, w, h, o.feather ?? 1));
     } else {
       // clean edges: the piece starts a little inside its band (no pale rim from the neighbour behind it), and the hole is wider than the piece
-      const b = buildCut(cur, sel, { grow: o.grow ?? 3, feather: o.feather ?? 1, shrink: o.shrink ?? 1, clean: true });
+      const b = buildCut(cur, sel, { grow: o.grow ?? 3, feather: o.feather ?? 1, shrink: o.shrink ?? 1, clean: true, crisp: o.crisp, smooth: o.smooth, sharpen: o.sharpen });
       cut = b.cut; hole = b.hole;
     }
     layers.push({ name: nameFor(k, n), pix: cut, depth: 0, band: k, share: any / (w * h) });

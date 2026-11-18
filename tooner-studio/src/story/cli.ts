@@ -14,7 +14,7 @@ import type { ExportOptions } from "../ui/bridge";
 
 export interface CliJob {
   project?: string; script?: string; audio?: { src: string; name: string }; background?: { src: string; name: string }; timings?: string; files?: Record<string, { src: string; name: string }>;
-  out?: string; format?: ExportOptions["format"]; scale?: number; from?: number; to?: number; still?: number; frames?: number[]; crop?: number[]; save?: boolean;
+  out?: string; format?: ExportOptions["format"]; scale?: number; aa?: number; motionBlur?: number; quality?: ExportOptions["quality"]; from?: number; to?: number; still?: number; frames?: number[]; crop?: number[]; save?: boolean;
   library?: boolean; report?: boolean; contact?: boolean; shot?: number; includes?: Record<string, string>;
   blender?: boolean; blenderHeight?: number;
 }
@@ -113,7 +113,7 @@ export async function runCli(job: CliJob): Promise<{ ok: boolean; path?: string;
     const t0 = job.from || 0, t1 = job.to ?? useStore.getState().totalDuration();
     const fmt = job.format || "mp4";
     let last = -1;
-    const path = await exportProject({ format: fmt, width: W, height: H, fps: p.fps, transparent: fmt !== "mp4" && fmt !== "gif" && !p.background, name: p.name || "render", t0, duration: Math.max(1 / p.fps, t1 - t0), outPath: job.out },
+    const path = await exportProject({ format: fmt, width: W, height: H, fps: p.fps, transparent: fmt !== "mp4" && fmt !== "gif" && !p.background, name: p.name || "render", t0, duration: Math.max(1 / p.fps, t1 - t0), outPath: job.out, aa: job.aa ?? 2, motionBlur: job.motionBlur ?? 1, quality: job.quality ?? "high" },
       (f, n) => { const pc = Math.floor((f / n) * 100); if (pc !== last && pc % 5 === 0) { last = pc; log("rendering " + pc + "% (" + f + "/" + n + ")"); } }, () => false);
     return { ok: true, path, project: projectText, report };
   } catch (e) { return { ok: false, error: (e as Error).message }; }

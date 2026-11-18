@@ -1,7 +1,7 @@
 // Desktop bridge (Electron preload). Falls back to browser file APIs when
 // running in a plain browser (development / tests).
 export interface ExportAudio { data: ArrayBuffer; ext: string; start: number; offset: number; dur: number; volume: number }
-export interface ExportOptions { format: "png" | "mp4" | "prores" | "webm" | "gif"; width: number; height: number; fps: number; transparent: boolean; name: string; audio?: ExportAudio[]; t0?: number; duration?: number; outPath?: string }   // outPath: Tooner Render writes there without asking
+export interface ExportOptions { format: "png" | "mp4" | "prores" | "webm" | "gif"; width: number; height: number; fps: number; transparent: boolean; name: string; audio?: ExportAudio[]; t0?: number; duration?: number; outPath?: string; aa?: number; motionBlur?: number; shutter?: number; quality?: "standard" | "high" | "max" }   // outPath: Tooner Render writes there without asking; aa: supersampling (1-4); motionBlur: samples per frame (1 = off); quality: video encoder preset
 // 14C stage 2: offline AI (models run in the desktop app with onnxruntime; DirectML uses the GPU on Windows)
 export type AiModelName = "depth" | "inpaint";
 export interface AiModelStatus { name: AiModelName; title: string; mb: number; use: string; present: boolean; bytes: number }

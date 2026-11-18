@@ -67,6 +67,9 @@ async function runCli(o) {
   if (o.format) job.format = o.format;
   else if (o.out) { const ext = path.extname(o.out).slice(1).toLowerCase(); job.format = ext === "mov" ? "prores" : ["mp4", "webm", "gif"].includes(ext) ? ext : ext === "png" && o.still === undefined && !o.frames ? "png" : "mp4"; }
   if (o.scale) job.scale = Number(o.scale);
+  if (o.aa) job.aa = Number(o.aa);
+  if (o["motion-blur"] || o.motionBlur) job.motionBlur = Number(o["motion-blur"] || o.motionBlur);
+  if (o.quality) job.quality = String(o.quality);
   if (o.from) job.from = Number(o.from);
   if (o.to) job.to = Number(o.to);
   if (o.still !== undefined) job.still = Number(o.still);
@@ -216,9 +219,9 @@ function audioArgs(o, tmp) {
 function ffArgs(o, out) {
   const au = audioArgs(o, require("node:os").tmpdir());
   const inp = ["-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(o.fps), "-c:v", "png", "-i", "-", ...au.inputs, ...au.map];
-  if (o.format === "mp4") return inp.concat(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "medium", "-movflags", "+faststart", out]);
+  const qa = require("./exportQuality.cjs").qualityArgs(o, o.format);
+  if (qa) return inp.concat(qa, [out]);
   if (o.format === "prores") return inp.concat(["-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", o.transparent ? "yuva444p10le" : "yuv444p10le", "-vendor", "apl0", out]);
-  if (o.format === "webm") return inp.concat(["-c:v", "libvpx-vp9", "-pix_fmt", o.transparent ? "yuva420p" : "yuv420p", "-b:v", "0", "-crf", "28", "-row-mt", "1", out]);
   if (o.format === "gif") return inp.concat(["-vf", "split[a][b];[a]palettegen=reserve_transparent=1[p];[b][p]paletteuse", out]);
   throw new Error("unknown format " + o.format);
 }

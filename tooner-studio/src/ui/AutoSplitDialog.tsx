@@ -16,7 +16,7 @@ export default function AutoSplitDialog({ layerId, onClose }: { layerId: string;
   const layer = useStore((s) => s.project.layers.find((l) => l.id === layerId)) as ImageLayer | undefined;
   const models = useAiModels();
   const [pix, setPix] = useState<Pix | null>(null), [depth, setDepth] = useState<Float32Array | null>(null);
-  const [snap, setSnap] = useState(false), [detail, setDetail] = useState(770), [clean, setClean] = useState(true), [shrink, setShrink] = useState(1), [asObject, setAsObject] = useState(true), [range, setRange] = useState(1200), [n, setN] = useState(4), [fill, setFill] = useState<"sideways" | "vertical" | "ai">("sideways"), [grow, setGrow] = useState(3);
+  const [crisp, setCrisp] = useState(70), [sharpen, setSharpen] = useState(0), [snap, setSnap] = useState(false), [detail, setDetail] = useState(770), [clean, setClean] = useState(true), [shrink, setShrink] = useState(1), [asObject, setAsObject] = useState(true), [range, setRange] = useState(1200), [n, setN] = useState(4), [fill, setFill] = useState<"sideways" | "vertical" | "ai">("sideways"), [grow, setGrow] = useState(3);
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [pct, setPct] = useState(0);
   const prevDepth = useRef<HTMLCanvasElement>(null), prevBands = useRef<HTMLCanvasElement>(null);
 
@@ -54,7 +54,7 @@ export default function AutoSplitDialog({ layerId, onClose }: { layerId: string;
       if (fill === "ai") { const io = await models.runner.info("inpaint"); aiFill = aiFiller(models.runner.run, io, (d, t) => setBusy("AI fill: hole " + d + " of " + t + " (a few seconds each)…")); }
       setBusy("Splitting…");
       await new Promise((r) => setTimeout(r, 30));
-      const r = await autoSplit(pix, depth, { bands: n, snap, grow, shrink, clean, fill, aiFill, onStep: (d, t, what) => { setPct(d / t); setBusy(what + "…"); } });
+      const r = await autoSplit(pix, depth, { bands: n, snap, crisp: crisp / 100, sharpen: sharpen / 100, grow, shrink, clean, fill, aiFill, onStep: (d, t, what) => { setPct(d / t); setBusy(what + "…"); } });
       setBusy("Saving layers…"); await new Promise((r2) => setTimeout(r2, 30));
       const urls = r.layers.map((l) => toUrl(l.pix));
       // scene objects: every near band is split into its separate objects (each tree, rock, hut…), cropped, at its own depth
@@ -103,6 +103,8 @@ export default function AutoSplitDialog({ layerId, onClose }: { layerId: string;
             {[["Flat", 0], ["Close", 400], ["Normal", 1200], ["Wide", 2500]].map(([nm, v]) => <button key={nm as string} className={range === v ? "on" : ""} onClick={() => setRange(v as number)}>{nm}</button>)}</label>}
           <label title="Experimental: snap each layer to the flat-colour shapes inside outlines. On a test picture it did not beat the plain split, so it is off by default: try it if your layers cut straight through objects">Snap to outlines (experimental) <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /></label>
           <label title="Cut each piece a little inside its edge and clean the pale rim a neighbour leaves on it. Off: pieces stack back to the exact original at rest, but may carry a faint rim">Clean edges <input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} /></label>
+          {clean && <label title="0 = soft fade (blurry), 100 = hard edge">Edge sharpness <input type="range" min={0} max={100} value={crisp} onChange={(e) => setCrisp(Number(e.target.value))} /> {crisp}%</label>}
+          {clean && <label title="Brings back fine detail (unsharp mask)">Sharpen <input type="range" min={0} max={100} value={sharpen} onChange={(e) => setSharpen(Number(e.target.value))} /> {sharpen}%</label>}
           {clean && <label>Edge shrink <input type="range" min={0} max={6} value={shrink} onChange={(e) => setShrink(Number(e.target.value))} /> {shrink}px</label>}
           <label>Fill the gaps <select value={fill} onChange={(e) => setFill(e.target.value as typeof fill)}><option value="sideways">Stretch sideways (fast; skies, hills)</option><option value="vertical">Stretch up / down</option><option value="ai">AI fill (best detail; slower)</option></select></label>
         </div>

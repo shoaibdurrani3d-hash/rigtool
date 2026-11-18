@@ -72,4 +72,8 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Auto Split is depth BANDS, not objects: on flat cartoon art (86% flat colour, outlines shrink to ~2px at the model's 39% scale) a ground ramp gets cut into stripes. Advice: 3 layers, Detail "Better", then Click-to-select / Lasso for the hero objects.
 - Cut-out dialog: "Draw into: Selection (red) / Search area (blue)". A brushed or penned search area limits Click-to-select (`magicSelect` opts.limit): the selection never leaves it and it is the boundary where there is no white border. New Pen tool (click points, click first point / Enter closes, Backspace = last point, Esc = start over, Alt = take out).
 - The dialog captures the keyboard (capture-phase listeners): Backspace/Delete used to reach the app and DELETE THE LAYER behind the dialog (found while testing the Pen).
+- Crisp cut edges (cutout.ts): Edge sharpness (crispAlpha), Smooth outline (smoothMask), Sharpen the piece (sharpenPix) in the cut dialog; Auto Split has sharpness + sharpen. Default crisp 70%.
+- The 3D gizmo (move/rotate/scale, G/R/S) now shows on EVERY selected object (cut pieces included), with a dashed outline for flat objects (Viewport.tsx).
+- Toolbar wraps instead of pushing Export off-screen; cut dialog and export dialog scroll on short screens.
+- Export quality (renderHQ.ts, exportQuality.cjs, ExportDialog): Anti-aliasing 1x/2x/3x (supersample then shrink), Motion blur 4/8/16 samples (180 deg shutter, premultiplied averaging), Video quality Standard/High/Max (x264 crf 20/16/10, -tune animation). CLI: --aa --motion-blur --quality. Defaults: AA 2x, quality High, motion blur off.
 

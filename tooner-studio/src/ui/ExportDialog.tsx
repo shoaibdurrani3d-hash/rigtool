@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { imagesReady, renderFrame } from "../engine/render";
+import { imagesReady } from "../engine/render";
+import { renderHQFrame } from "../engine/renderHQ";
 import { bridge, download, type ExportOptions } from "./bridge";
 import { useStore } from "./store";
 import { loadFace } from "../face/loader";
@@ -31,16 +32,13 @@ export async function exportProject(o: ExportOptions, onProgress: (f: number, n:
   if (p.layers.some((l) => l.kind === "face" || l.kind === "facerig" || l.kind === "facekit")) await loadFace();
   const cv = document.createElement("canvas");
   cv.width = o.width; cv.height = o.height;
-  const ctx = cv.getContext("2d")!;
-  const sx = o.width / p.width, sy = o.height / p.height;
   if (!bridge) throw new Error("Video export needs the desktop app.");
   const job = await bridge.exportBegin(o);
   if (!job) return "";
   try {
     for (let f = 0; f < n; f++) {
       if (cancelled()) { await bridge.exportCancel(job.job); return ""; }
-      ctx.setTransform(sx, 0, 0, sy, 0, 0);
-      renderFrame(ctx, p, t0 + f / o.fps, { transparent: o.transparent });
+      renderHQFrame(cv, p, t0 + f / o.fps, { width: o.width, height: o.height, fps: o.fps, transparent: o.transparent, aa: o.aa, motionBlur: o.motionBlur, shutter: o.shutter });
       const blob: Blob = await new Promise((r) => cv.toBlob((b) => r(b!), "image/png"));
       await bridge.exportFrame(job.job, await blob.arrayBuffer());
       onProgress(f + 1, n);
@@ -58,6 +56,8 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const [cw, setCw] = useState(project.width), [ch, setCh] = useState(project.height);
   const [range, setRange] = useState<"all" | "wa">(project.workArea ? "wa" : "all");
   const [transparent, setTransparent] = useState(true);
+  // render quality (like Blender's render settings): anti-aliasing = draw larger then shrink; motion blur = samples across the shutter; video quality = encoder preset
+  const [aa, setAA] = useState(2), [mb, setMB] = useState(1), [quality, setQuality] = useState<NonNullable<ExportOptions["quality"]>>("high");
   const [prog, setProg] = useState<[number, number] | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const cancel = useRef(false);
@@ -74,7 +74,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   async function go() {
     cancel.current = false; setDone(null); setProg([0, 1]);
     try {
-      const path = await exportProject({ format, width: w, height: h, fps: project.fps, transparent: fmt.alpha && transparent, name: project.name || "export", t0, duration: dur },
+      const path = await exportProject({ format, width: w, height: h, fps: project.fps, transparent: fmt.alpha && transparent, name: project.name || "export", t0, duration: dur, aa, motionBlur: mb, quality },
         (f, n) => setProg([f, n]), () => cancel.current);
       setDone(path || null);
     } catch (e) { alert("Export failed: " + (e as Error).message); }
@@ -84,9 +84,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     if (project.layers.some((l) => l.kind === "face" || l.kind === "facerig" || l.kind === "facekit")) await loadFace();
     const cv = document.createElement("canvas");
     cv.width = w; cv.height = h;
-    const ctx = cv.getContext("2d")!;
-    ctx.setTransform(w / project.width, 0, 0, h / project.height, 0, 0);
-    renderFrame(ctx, project, useStore.getState().time, { transparent });
+    renderHQFrame(cv, project, useStore.getState().time, { width: w, height: h, fps: project.fps, transparent, aa });
     cv.toBlob((b) => b && download((project.name || "frame") + ".png", b), "image/png");
   }
 
@@ -107,6 +105,16 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
           <option value="all">Whole project</option>
           <option value="wa" disabled={!wa}>Work area {wa ? `(${Math.round(wa.in * project.fps)}–${Math.round(wa.out * project.fps)}f)` : "(set with B / N)"}</option>
         </select></label>
+        <label title="Draws every frame larger and shrinks it with a good filter: smooth, clean edges, no shimmering thin lines">Anti-aliasing (smooth edges)<select value={aa} onChange={(e) => setAA(Number(e.target.value))}>
+          <option value={1}>Off (fastest)</option><option value={2}>2× — good (about 4× slower)</option><option value={3}>3× — best (about 9× slower)</option>
+        </select></label>
+        <label title="Draws several moments inside each frame and blends them, so fast movement smears like a real camera. Slower: the render time multiplies by the samples">Motion blur<select value={mb} onChange={(e) => setMB(Number(e.target.value))}>
+          <option value={1}>Off</option><option value={4}>Light (4 samples)</option><option value={8}>Smooth (8 samples)</option><option value={16}>Film (16 samples)</option>
+        </select></label>
+        {(format === "mp4" || format === "webm") && <label title="How much detail the video file keeps. Maximum is near-lossless but the file is large">Video quality<select value={quality} onChange={(e) => setQuality(e.target.value as typeof quality)}>
+          <option value="standard">Standard (small file)</option><option value="high">High (recommended)</option><option value="max">Maximum (near lossless, big file)</option>
+        </select></label>}
+        <div className="hint">Rendering time ≈ {aa * aa * mb}× a plain export{aa * aa * mb > 16 ? " — try 2× anti-aliasing or fewer samples for a quick preview" : ""}.</div>
         <label className="row"><input type="checkbox" checked={transparent && fmt.alpha} disabled={!fmt.alpha} onChange={(e) => setTransparent(e.target.checked)} /> Transparent background</label>
         <div className="hint">{w}×{h} · {project.fps} fps · {dur.toFixed(2)} s{project.layers.some((l) => l.kind === "audio" && l.visible) && format !== "gif" && format !== "png" ? " · with audio" : ""}</div>
         {prog && <div className="progress"><div style={{ width: (100 * prog[0] / prog[1]) + "%" }} /><span>Frame {prog[0]} / {prog[1]}</span></div>}
