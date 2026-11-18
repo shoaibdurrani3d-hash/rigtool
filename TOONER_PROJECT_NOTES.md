@@ -1,5 +1,14 @@
 # Tooner project notes (read this first in every new session)
 
+## 0. Working rules (always follow; set by the owner to save credits)
+- Make only the change that was asked for. Keep it small and focused.
+- Do NOT run the full test suite (`npm test`, `npm run e2e`) or browser / Electron tests unless the owner asks.
+  If a check is really needed, run only the one test file that covers the changed code (e.g. `npx vitest run tests/phase14c.test.ts`) plus `npx tsc --noEmit` if types changed.
+- Do NOT re-verify features that were not part of the request, and do not build the Windows installer unless asked.
+- Keep replies short: what changed, which file(s), what was (not) tested.
+- One feature or fix batch per session. Batch related small changes into one message. For a new feature, the owner starts a NEW session; read this file for context instead of exploring the whole repo.
+- Say plainly if something was NOT tested, so the owner can decide whether to run the full tests.
+
 Repo: `shoaibdurrani3d-hash/rigtool`. `main` only holds the old **StickRig** After Effects script.
 All Tooner work lives on `claude/*` branches.
 
