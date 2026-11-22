@@ -87,4 +87,3 @@ describe("14F lighting: cast shadow polygon", () => {
     expect(shadowQuad({ ...rig, key: { ...rig.key!, cast: false } }, cam, A, 10)).toBeNull();
   });
 });
-});
