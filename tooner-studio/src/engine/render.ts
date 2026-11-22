@@ -78,7 +78,10 @@ export function placementOf(layer: Animated, project: Project, t: number) {
     x: evalKeys(layer.x, t, project.width / 2) + Math.cos(yr) * d,
     y: layer.gy?.length ? evalKeys(layer.gy, t, project.groundY) : project.groundY,      // on a 3D set's terrain (11A)
     z: evalKeys(layer.z, t, 0) - Math.sin(yr) * d,
-    yaw, scale: layer.scale
+    yaw, scale: layer.scale,
+    // 14I (shot packs): a rig can key its size and mirror (tracks root.scale = factor on `scale`, root.flip > 0.5 = mirrored); absent = as before
+    ...(layer.kind === "rig" && layer.tracks && (layer.tracks["root.scale"]?.length || layer.tracks["root.flip"]?.length)
+      ? { scale: layer.scale * evalKeys(layer.tracks["root.scale"], t, 1), flip: evalKeys(layer.tracks["root.flip"], t, 0) > 0.5 } : {})
   };
 }
 

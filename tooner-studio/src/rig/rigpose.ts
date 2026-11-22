@@ -94,7 +94,7 @@ export function easeInward(d: number, off: number): number {
   const a = off * 0.1, m = off * 0.3;
   return d <= a ? d : a + (m - a) * Math.tanh((d - a) / (m - a));
 }
-export interface RigPlace { x: number; y: number; z: number; yaw: number; scale: number }
+export interface RigPlace { x: number; y: number; z: number; yaw: number; scale: number; flip?: boolean }
 export interface RigSkeleton { j: Record<string, V3>; forward: V3; left: V3; flat: boolean; wf: number }
 
 // world joints for a pose (same conventions as the stick figure's solve3D, plus
@@ -435,8 +435,8 @@ export function restAffine(r: RigLayer, place: RigPlace, cam: Projector): Aff | 
   const o = cam.project([place.x, place.y, place.z]);
   const ox = cam.project([place.x + 100, place.y, place.z]), oy = cam.project([place.x, place.y + 100, place.z]);
   if (!o || !ox || !oy) return null;
-  const s = r.scale / 100;
-  const flip = Math.cos(place.yaw * D2R) < -1e-6 && viewAngle(r.art) !== 0 && viewAngle(r.art) !== 180 ? -1 : 1;
+  const s = (place.scale ?? r.scale) / 100;      // 14I: place.scale = layer.scale x the keyed root.scale
+  const flip = (Math.cos(place.yaw * D2R) < -1e-6 && viewAngle(r.art) !== 0 && viewAngle(r.art) !== 180 ? -1 : 1) * (place.flip ? -1 : 1);
   const a = (ox.x - o.x) * s * flip, b = (ox.y - o.y) * s * flip, c = (oy.x - o.x) * s, d = (oy.y - o.y) * s;
   const ax = r.joints.hip[0], ay = groundOf(r.parts, r.joints.ankleR[1]);
   return [a, b, c, d, o.x - (a * ax + c * ay), o.y - (b * ax + d * ay)];

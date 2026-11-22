@@ -1,0 +1,7 @@
+{"id":"sample","part":"part3","fps":30,"frames":90,"audio":"sample.mp3","scene_svg":"shot-night-yard.svg",
+ "camera":{"from":{"x":0,"y":0,"z":1.02},"to":{"x":-20,"y":-10,"z":1.08},"dur":90,"shake":null,"linear":false},
+ "labels":[{"text":"RUN = HANGED","f":2}],
+ "chars":{"rufK":{"rig":"rufusOld","face":"rufusOld","keys":[
+  {"f":0,"kind":"adult","pose":"stand","emotion":"angry","talk":0,"x":1360,"y":2160,"scale":2.75,"flip":true,"sil":false,"hold":"none","l":{"up":11.4,"bend":-12},"r":{"up":9.7,"bend":-16.6},"lean":1.2,"headTilt":0.2,"headDx":0,"stance":40,"hipShift":5,"chained":false},
+  {"f":45,"kind":"adult","pose":"present","emotion":"neutral","talk":0.4,"x":1300,"y":2160,"scale":2.75,"flip":true,"sil":false,"hold":"none","l":{"up":8,"bend":-4},"r":{"up":62,"bend":46},"lean":0,"headTilt":3,"headDx":2,"stance":46,"hipShift":0,"chained":false},
+  {"f":89,"kind":"adult","pose":"fist","emotion":"soft","talk":0,"x":1300,"y":2160,"scale":2.75,"flip":true,"sil":false,"hold":"none","l":{"up":8,"bend":-4},"r":{"up":158,"bend":14},"lean":-3,"headTilt":-3,"headDx":-3,"stance":62,"hipShift":-4,"chained":false}]}}}
