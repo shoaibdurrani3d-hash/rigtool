@@ -1,4 +1,5 @@
 // Rig Builder: bones per part, pivots, art view and how the custom character moves.
+import { FACING_LABEL, type Facing } from "../engine/facing";
 import { evalKeys } from "../engine/keys";
 import LifeBox from "./LifeBox";
 import { ColorPick } from "./ColorPick";
@@ -86,6 +87,10 @@ export default function RigPanel({ L }: { L: RigLayer }) {
       <div className="hint">{editing ? "Drag the dots to move pivots. Bones show as lines; the art stays as drawn while editing." : isPosed(L) ? "Add more poses and animations from the library." : "Click any pose or animation in the library to move this character."}</div>
 
       <h5>Parts (bottom → top)</h5>
+      <div className="prop"><span className="lbl">Parts face</span>
+        <select value={L.facing ?? (L.skeleton?.bones.length ? "plane" : "camera")} onChange={(e) => upd((l) => { (l as RigLayer).facing = e.target.value as Facing; })} title="What every part faces when the camera orbits or the character turns">
+          {(Object.keys(FACING_LABEL) as Facing[]).map((k) => <option key={k} value={k}>{FACING_LABEL[k]}</option>)}
+        </select></div>
       <div className="rig-parts">
         {L.parts.map((p, i) => (
           <div key={p.id} className={"rig-part" + (s.rigPart === p.id ? " sel" : "")} onClick={() => s.setRigPart(s.rigPart === p.id ? null : p.id)}>
@@ -99,6 +104,9 @@ export default function RigPanel({ L }: { L: RigLayer }) {
                 <option value="bend">bend</option><option value="rigid">rigid</option>
               </select>
             )}
+            <select onClick={(e) => e.stopPropagation()} value={p.facing || ""} onChange={(e) => upd((l) => { const v = e.target.value as "camera" | "flat" | "body" | ""; if (v) l.parts[i].facing = v; else delete l.parts[i].facing; })} title="This part's own facing (overrides the character's Parts face)">
+              <option value="">Like the rig</option><option value="camera">Face the camera</option><option value="flat">Stay flat</option><option value="body">Follow body</option>
+            </select>
             <button className="mini" onClick={(e) => { e.stopPropagation(); move(i, -1); }} title="Move down">▾</button>
             <button className="mini" onClick={(e) => { e.stopPropagation(); move(i, 1); }} title="Move up">▴</button>
           </div>

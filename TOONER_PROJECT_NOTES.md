@@ -60,6 +60,12 @@ Goal: purely 2D cartoon work, but backgrounds feel alive.
   GUESSED (check on the real pack): sign of lean / headTilt / headDx / hipShift (clockwise = positive), headDx / hipShift / stance in art units, lean turns the arms with the torso (arm angles are torso-relative), flip mirrors the whole character (`l` still drives bone _R),
   arm lengths taken from the rig's joints (shoulder-elbow-wrist; a warning in the report when they differ >10% from 128 / 120), mid parallax 0.5, shake = Tooner shake at speed 3 (not the Remotion sin / cos), between pack keys the values are eased (smooth for gaps >= 12 frames, else linear), talk held between keys,
   silence uses the expression's own mouth pose, expression blend = smooth 6 frames, emotion names outside the list -> calm. NOT tested: opening / rendering the file in the app, real pack, kids (lengths from the rig, extra fields only listed), Windows.
+
+- 14H (DONE in code, unit-tested only; branch `claude/tooner-studio-phase14h`; tests `tests/phase14h-{gizmo,facing,kit}.test.ts`):
+  (1) bone gizmo: `engine/boneGizmo.ts` (kind / hit / drag maths), Viewport mode "bgiz" (ring = rot.<id>, tip = len.<id>, arrows = root.x/y or IK reach), `store.gizmoAuto` (default gizmo until G/R/S), `nudgeTracks` keys when Auto-key is on. Rigs without a bone selected show the move gizmo at the hips.
+  (2) `RigLayer.facing` / `RigPart.facing` + `engine/facing.ts` `partFacing`; `rigPosed` (render.ts) poses plane/body parts in plane coords then maps them with the character's plane affine; custom skeletons use `billboardAff` for "camera". Unset = camera (human rig; torso excepted = plane) / plane (custom skeleton); new rigs = plane.
+  (3) kit on custom skeletons: `skeletonHeadBone`, `rigHeadPart` falls back to the part on the head bone, `rigHeadFrame` falls back to the bone itself. No exception / NaN was found in Walk / Run / 3 poses / expressions / lip-sync (full `renderFrame` with a stub canvas); the real bug was the head part not named head/face/skull -> kit jumped to its free spot.
+  NOT tested: any real drawing, the gizmo drag in the viewport, the dropdowns, the GPU card path, an actual Windows build.
 - 14D Animated background critters: flapping birds/butterflies/leaves on a path, flock spawner.
 
 ### Then: Phase 15 "Lighting 2.0" (port of Blender stages 20A + 20B, in 2D)

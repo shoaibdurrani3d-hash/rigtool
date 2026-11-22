@@ -61,7 +61,7 @@ export function newRigLayer(p: Project, art: ImportedArt, name: string, view: "f
   const h = Math.max(1, box.y1 - box.y0);
   const others = p.layers.filter((l) => l.kind === "character" || l.kind === "rig").length;
   return {
-    id: uid("rig"), kind: "rig", name, visible: true, art: { width: art.width, height: art.height, view }, parts, joints, bend: 0.35, depth: "flat",
+    id: uid("rig"), kind: "rig", name, visible: true, art: { width: art.width, height: art.height, view }, parts, joints, bend: 0.35, depth: "flat", facing: "plane",
     x: [{ t: 0, v: others ? Math.min(p.width - 200, p.width / 2 + others * 300) : p.width / 2 }], z: [{ t: 0, v: 0 }], yaw: [{ t: 0, v: 0 }],
     scale: Math.round(((p.height * 0.6) / h) * 1000) / 1000, clips: [], transition: { style: "smooth", strength: 0.5 }
   };

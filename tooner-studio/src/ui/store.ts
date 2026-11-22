@@ -156,6 +156,7 @@ export interface State {
   paintKeyOp: (id: string, track: string, op: "off" | "key") => void;
   keyCamera: (prop: keyof CameraState, v: number) => void;
   keyAllCamera: () => void;                       // I: a keyframe on every camera channel at the playhead (like Blender)
+  gizmoAuto: boolean;                                      // 14H: a bone shows its default gizmo (rings / arrows) until G / R / S is pressed
   autoKey: boolean; setAutoKey: (b: boolean) => void;     // Auto-key: any camera change at the playhead is recorded as a keyframe
   editCameraInScene: () => void;                  // a free view pulled back, with the camera selected and its gizmo showing
   setCameraBase: (patch: Partial<CameraState>) => void;
@@ -821,13 +822,15 @@ export const useStore = create<State>((set, get) => ({
     });
   },
   selPart: null,
-  setSelPart(p) { set({ selPart: p }); },
+  gizmoAuto: true,
+  setSelPart(p) { set((s) => ({ selPart: p, gizmoAuto: s.selPart === p ? s.gizmoAuto : true })); },
   nudgeTracks(id, d, base) {
     const t = get().time;
     const apply = (p: Project) => {
       const l = p.layers.find((x) => x.id === id) as Animated | undefined;
       if (!l) return;
-      for (const [k, v] of Object.entries(d)) if (Math.abs(v) > 1e-9) setTrack(l, k, t, trackAt(l, k, t) + v);
+      const ak = get().autoKey;       // Auto-key: the dragged track gets a key at the playhead
+      for (const [k, v] of Object.entries(d)) if (Math.abs(v) > 1e-9) { if (ak && !isTrackAnim(l, k)) { const v0 = trackAt(l, k, t); l.trackAnim = { ...(l.trackAnim || {}), [k]: true }; l.tracks = { ...(l.tracks || {}), [k]: [{ t, v: v0, ease: "smooth" }] }; } setTrack(l, k, t, trackAt(l, k, t) + v); }
     };
     if (base) { const next = clone(base); apply(next); set({ project: next }); }
     else get().commit(apply);

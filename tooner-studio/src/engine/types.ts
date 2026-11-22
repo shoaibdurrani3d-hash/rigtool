@@ -120,6 +120,7 @@ export interface RigPart {
   shapeKeys?: { id: string; name: string; items: PartItem[] }[];   // morph targets (weights: tracks "shape.<part>.<key>")
   bone: string;                 // see BONES in rig/bones.ts
   mode: "rigid" | "bend";
+  facing?: "camera" | "flat" | "body";   // 14H: this part overrides the character's "Parts face" (camera = billboard, flat = stay in the character's plane, body = follow its 3D turn)
   noCast?: boolean; noLight?: boolean;   // lighting: leave this part out of the cast shadow / keep it unlit
   items: PartItem[];            // art space
 }
@@ -140,6 +141,7 @@ export interface RigLayer {
   ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   id: string; kind: "rig"; name: string; visible: boolean;
   life?: IdleLife;
+  facing?: "camera" | "plane" | "body";   // 14H: "Parts face". Not stored (old projects) = camera for the human rig, plane for a custom skeleton; new rigs = plane
   skeleton?: { bones: SkBone[]; library?: boolean };   // library: false = a humanoid skeleton does not play the poses / animations   // custom skeleton (replaces the human rig + library poses)
   art: RigArt;                  // the view being edited ("primary"); more views below
   views?: RigView[];

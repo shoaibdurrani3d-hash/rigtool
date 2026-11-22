@@ -7,14 +7,15 @@ import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
 import { faceWobbleAt, hostHeadWobble } from "./wobble";
-import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, Project, RigLayer, ShapeLayer } from "./types";
+import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, Project, RigLayer, RigPart, ShapeLayer } from "./types";
 import { bleedPaths, frameInLayer, lookRuns, shapeAt } from "./vectorLayers";
 import { shapeLighting } from "./vectorLight";
 import { swapsFor } from "./faceSwap";
 import { drawTransition, transitionAt } from "./transitions";
 import { drawCaptions } from "./captions";
 import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LightRig, type LitAnchor } from "./lighting";
-import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
+import { partFacing } from "./facing";
+import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, viewAngle, type Aff, type PosedPart } from "../rig/rigpose";
 import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
 import { itemPoints } from "../rig/bones";
 import { drawShapeDef, shapeFor } from "./handshapes";
@@ -337,10 +338,55 @@ export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projecto
     va = (Math.atan2(dot(sk.left, c), dot(sk.forward, c)) * 180) / Math.PI;
   }
   const breathe = lifeTorsoScale(l, t), hw = hostHeadWobble(project, l.id, t);
-  return poseRig(asView(l, chooseView(l, va)), sk, cam, false, (b) => {
+  const view = asView(l, chooseView(l, va));
+  const scaleOf = (b: string) => {
     const v = trackAt(l, "scale." + b, t) * (b === "TORSO" ? breathe : 1);
-    return b === "HEAD" && hw ? [v * hw[0], v * hw[1]] : v;
-  });
+    return b === "HEAD" && hw ? [v * hw[0], v * hw[1]] as [number, number] : v;
+  };
+  const base = poseRig(view, sk, cam, false, scaleOf);
+  if (!base) return base;
+  const modes = base.parts.map((q) => partFacing(l, q.part));
+  if (modes.every((m) => m === "camera")) return base;
+  // 14H: parts that stay in the character's plane: posed in plane coordinates (world px, no camera), then put on the screen
+  // with the plane's own affine, so they share one transform and keep their places whatever the camera does
+  const o: V3 = [place.x, place.y, place.z];
+  const unit = (v: V3): V3 => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
+  const va0 = (viewAngle(view.art) * Math.PI) / 180, ca = Math.cos(va0), sa = Math.sin(va0);
+  const U: Record<"plane" | "body", V3> = {
+    plane: sk.flat ? unit(sk.left) : [Math.cos((place.yaw * Math.PI) / 180), 0, -Math.sin((place.yaw * Math.PI) / 180)],
+    body: unit([ca * sk.left[0] + sa * sk.forward[0], ca * sk.left[1] + sa * sk.forward[1], ca * sk.left[2] + sa * sk.forward[2]])
+  };
+  const os = cam.project(o);
+  if (!os) return base;
+  const run = (u: V3) => {
+    const pu = cam.project([o[0] + u[0] * 100, o[1] + u[1] * 100, o[2] + u[2] * 100]), pv = cam.project([o[0], o[1] + 100, o[2]]);
+    if (!pu || !pv) return null;
+    const C: Aff = [(pu.x - os.x) / 100, (pu.y - os.y) / 100, (pv.x - os.x) / 100, (pv.y - os.y) / 100, os.x, os.y];
+    const flatCam: Projector = { ...cam, right: u, down: [0, 1, 0], focal: 1, cx: 0, cy: 0, roll: 0, project: (q: V3) => { const r = cam.project(q); return r ? { x: dot([q[0] - o[0], q[1] - o[1], q[2] - o[2]], u), y: q[1] - o[1], s: 1, depth: r.depth } : null; } };
+    const pr = poseRig(view, sk, flatCam, false, scaleOf);
+    if (!pr) return null;
+    const J: Record<string, Projected> = {};
+    for (const k of Object.keys(pr.J)) { const q = affApply(C, pr.J[k].x, pr.J[k].y); J[k] = { x: q[0], y: q[1], s: pr.J[k].s * affScale(C), depth: base.J[k]?.depth ?? pr.J[k].depth }; }
+    const parts = new Map<RigPart, PosedPart>();
+    for (const pp of pr.parts) {
+      const map = pp.map && ((x: number, y: number) => { const q = pp.map!(x, y); return affApply(C, q[0], q[1]); });
+      const aff = affMul(C, pp.aff);
+      parts.set(pp.part, { part: pp.part, aff, map, scale: affScale(aff) });
+    }
+    return { parts, J };
+  };
+  const runs: Partial<Record<"plane" | "body", ReturnType<typeof run>>> = {};
+  const get = (m: "plane" | "body") => (runs[m] ??= run(U[m]));
+  const parts = base.parts.map((bp, i) => { const m = modes[i]; if (m === "camera") return bp; return get(m)?.parts.get(bp.part) || bp; });
+  const lm = l.facing ?? "camera", Jm = lm === "camera" ? null : get(lm);
+  return { parts, J: Jm ? Jm.J : base.J };
+}
+// 14H: a custom-skeleton part that faces the camera: the character's squashed / skewed plane is replaced by a plain
+// turn + scale (no foreshortening), pivoting on the part's own head so it stays where it is
+export function billboardAff(Ra: Aff, aff: Aff, bm: Aff, pivot: [number, number]): Aff {
+  const sc = affScale(Ra) || 1, th = Math.atan2(Ra[1], Ra[0]), sg = Ra[0] * Ra[3] - Ra[1] * Ra[2] < 0 ? -1 : 1, c = Math.cos(th) * sc, s2 = Math.sin(th) * sc;
+  const Rc: Aff = [c, s2, -s2 * sg, c * sg, 0, 0], a2 = affMul(Rc, bm), want = affApply(aff, pivot[0], pivot[1]), got = affApply(a2, pivot[0], pivot[1]);
+  return [a2[0], a2[1], a2[2], a2[3], a2[4] + want[0] - got[0], a2[5] + want[1] - got[1]];
 }
 // custom skeleton: FK / IK / elastic in art space, then the art-as-drawn placement
 function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, rest: boolean): { parts: PosedPart[]; J: Record<string, Projected> } | null {
@@ -364,7 +410,8 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
       const map = (x: number, y: number) => { const q = bm(x, y); return affApply(Ra, q[0], q[1]); };
       parts.push({ part, aff: affMul(Ra, boneMap(b, P[b.id])), map, scale: s });
     } else {
-      const aff = rest ? Ra : affMul(Ra, boneMap(b, P[b.id]));
+      let aff = rest ? Ra : affMul(Ra, boneMap(b, P[b.id]));
+      if (!rest && partFacing(l, part) === "camera") aff = billboardAff(Ra, aff, boneMap(b, P[b.id]), b.head);
       parts.push({ part, aff, scale: affScale(aff) });
     }
   }
@@ -513,11 +560,26 @@ function headOf(h: Animated, project: Project, t: number, cam: Projector): { x: 
 // A face kit sits on this (the head's own bounding box), not on a neck-to-head-top guess.
 const HEAD_NAME = /^(head|face|skull)\b/i;
 const headBoxCache = new WeakMap<object, { cx: number; cy: number; w: number; h: number }>();
-export const rigHeadPart = (h: RigLayer) => h.parts.find((q) => q.visible !== false && HEAD_NAME.test(q.name.replace(/[_-]/g, " ")));
+// 14H: a custom skeleton's head bone, whatever it is called ("Head", "HEAD", " head ", "Head 1"): the bone named head, else the first containing "head"
+export function skeletonHeadBone(h: RigLayer) {
+  const bs = h.skeleton?.bones || [];
+  return bs.find((b) => /^head$/i.test(b.name.trim())) || bs.find((b) => /head/i.test(b.name)) || null;
+}
+export const rigHeadPart = (h: RigLayer) => {
+  const named = h.parts.find((q) => q.visible !== false && HEAD_NAME.test(q.name.replace(/[_-]/g, " ")));
+  if (named) return named;
+  const hb = skeletonHeadBone(h);          // head art not named "head": the part bound to the head bone
+  return hb ? h.parts.find((q) => q.visible !== false && q.bone === hb.id) : undefined;
+};
 export const rigHasHeadArt = (h: Animated) => h.kind === "rig" && !!rigHeadPart(h);
 function rigHeadFrame(h: RigLayer, project: Project, t: number, cam: Projector): { x: number; y: number; r: number; rot: number; depth: number } | null {
   const part = rigHeadPart(h);
-  if (!part) return null;
+  if (!part) {
+    // a custom skeleton with a head bone but no art on it: sit on the bone (its middle, half its length as the radius)
+    const hb = skeletonHeadBone(h), pr0 = hb && rigPosed(h, project, t, cam, false), A = pr0 && hb ? pr0.J["h:" + hb.id] : null, B = pr0 && hb ? pr0.J["t:" + hb.id] : null;
+    if (!A || !B) return null;
+    return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2, r: Math.max(1, Math.hypot(B.x - A.x, B.y - A.y) / 2), rot: Math.atan2(B.y - A.y, B.x - A.x) + Math.PI / 2, depth: A.depth };
+  }
   const pr = rigPosed(h, project, t, cam, !isPosed(h) && !h.skeleton?.bones.length);
   const pp = pr && pr.parts.find((q) => q.part === part);
   if (!pr || !pp) return null;

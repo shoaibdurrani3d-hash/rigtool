@@ -17,6 +17,15 @@ Per shot: 1920x1080 / 30 fps project, the audio, the scene as parallax vector la
 hips / stance / position / size / flip keyed) with a face kit on its head (expressions at emotion changes, lip sync from `talk`, auto blink) and the camera move. On-screen labels, held
 objects, silhouettes and kids' extra fields are not built (listed in the report). Test: `tests/phase14i-shots.test.ts`. Code: `src/engine/shotProject.ts`, `scripts/shots-to-projects.ts`.
 
+## Phase 14H: gizmo on bones, "Parts face", face kit on any head bone
+
+- **Gizmo on a selected bone** (custom skeleton): rotate ring at its joint (FK), move arrows for the root and IK tips, a length handle (S) on the tip. G / R / S switch
+  (until you press one, the default is used). A drag keys the value when Auto-key is on (sets it without keys when off) and is one undo step. A rig without a bone selected shows the move gizmo.
+- **Parts face** (Rig panel, plus a per-part dropdown in the Parts list: Like the rig / Face the camera / Stay flat / Follow body). "Stay in the character's plane" is the default
+  for new rigs: parts keep their places when the camera orbits (no billboards piling up); the torso never billboards unless you pick it. Old projects keep the old look.
+- **Face kit on a custom skeleton**: the head bone is found whatever it is called (HEAD, " head ", Head 1), the kit follows the part on that bone even when the art is not named head / face / skull
+  (it used to jump to its free spot), and sits on the bone when there is no head art.
+
 ## Phase 14G: humanoid rigs play the library, face kit on the head
 
 - **Wide-shouldered humanoids** ("+ Rig my art", 12 parts, arms hanging from shoulders far off the body column): the human rig starts the arms at the art's own

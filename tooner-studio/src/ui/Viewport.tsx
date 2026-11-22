@@ -14,6 +14,7 @@ import { PART, partSeg, pickPart } from "../engine/parts";
 import { setTrack, trackAt } from "../engine/tracks";
 import { aimPart, constrain, moveHips, poseCtx, reachLimb, toPose2D } from "../engine/posing";
 import { partGizmo, ringHit, trackGain, worldSkeleton, type Gizmo } from "../engine/gizmo";
+import { boneGizmoKind, boneHandles, hitBoneGizmo, lengthDelta, ringDelta, type BoneGizmoKind } from "../engine/boneGizmo";
 import { dragGizmo3d, drawGizmo3d, gizmo3d, hitGizmo3d, type G3, type G3Axis } from "./gizmo3d";
 import { propWorld } from "../engine/props";
 import { jointWorld, modelCornersOf, pickModelAt } from "../engine/render";
@@ -89,6 +90,7 @@ export default function Viewport() {
   const ghosts = useRef(new Map<string, HTMLCanvasElement>());
   const marquee = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const gizmo = useRef<Gizmo | null>(null);
+  const boneGiz = useRef<{ kind: BoneGizmoKind; h: ReturnType<typeof boneHandles>; id: string; layer: string } | null>(null);   // 14H: the gizmo of the selected bone
   const giz3 = useRef<G3 | null>(null);
   const helperHits = useRef<HelperHit[]>([]);
   const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);   // Shift+A: the Add menu at the mouse       // 12B: colliders / force fields on screen             // 12A: the gizmo of a selected 3D object
@@ -163,6 +165,10 @@ export default function Viewport() {
         const O = st.project.layers.find((l) => l.id === st.selection);
         if (st.selection === "__camera" && (e.key === "g" || e.key === "r")) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : "rotate"); force((n) => n + 1); return; }
         if (O && (O.kind === "prop" || (O.kind === "shape" && !O.guide))) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
+      }
+      // 14H: a selected bone: G / R / S switch its gizmo (move arrows / rotate ring / length handle)
+      if (st.selPart?.startsWith("bone:") && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "g" || e.key === "r" || e.key === "s")) {
+        e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); useStore.setState({ gizmoAuto: false }); force((n) => n + 1); return;
       }
       // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
       if (!st.selPart && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && (e.key === "g" || e.key === "r")) {
@@ -372,6 +378,17 @@ export default function Viewport() {
         if (A0 && A1) drawTurnArrow(ctx, A0.a.x, A0.a.y, ((((A1.d - A0.d) * 180) / Math.PI + 540) % 360) - 180, 24 / sc, sc);
       }
     }
+    boneGiz.current = null;
+    if (selPart && selPart.startsWith("bone:") && isBody && tool === "select" && !playing && selLayer!.kind === "rig") {
+      // 14H: a bone of the custom skeleton: rotate ring (FK), move arrows (root / IK tip), scale handle (length)
+      const bn = (selLayer as RigLayer).skeleton?.bones.find((q) => q.id === selPart.slice(5)), hh = hits.current.find((q) => q.id === selection);
+      const A = bn && hh?.joints["h:" + bn.id], B = bn && hh?.joints["t:" + bn.id];
+      if (bn && A && B) {
+        const kind = boneGizmoKind(bn, gizmoMode, useStore.getState().gizmoAuto), H = boneHandles(A, B, sc, gizmoSize);
+        boneGiz.current = { kind, h: H, id: bn.id, layer: selection! };
+        drawBoneGizmo(ctx, kind, H, sc, drag.current && drag.current.mode === "bgiz" ? true : false);
+      }
+    }
     if (selPart && !selPart.startsWith("bone:") && isBody) {
       drawPartHighlight(ctx, hits.current.find((h) => h.id === selection), selPart, selLayer!.kind === "rig", (selLayer!.pins || []), sc);
       if (tool === "select") {
@@ -393,8 +410,8 @@ export default function Viewport() {
       }
     } else {
       gizmo.current = null;
-      if (isBody && !selPart && tool === "select" && gizmoMode === "move" && selLayer!.kind === "character") {
-        const G = hits.current.find((q) => q.id === selection)?.ground;
+      if (isBody && (!selPart || selPart.startsWith("bone:")) && tool === "select" && !playing && !boneGiz.current && (gizmoMode === "move" || (selLayer!.kind === "rig" && !selPart))) {
+        const hq = hits.current.find((q) => q.id === selection), G = hq?.ground || (selLayer!.kind === "rig" ? hq?.joints.hip : null);
         if (G) { moveGiz.current = { x: G.x, y: G.y, kind: "char", ang: 0, size: gizmoSize }; drawMoveGizmo(ctx, G.x, G.y, sc, "XZ", gizmoSize, 0); }
       }
     }
@@ -839,6 +856,17 @@ export default function Viewport() {
     // it; dragging it poses it (FK, or IK for hands / feet, position for the hips)
     const selL = P.layers.find((l) => l.id === s.selection);
     if (selL && (selL.kind === "character" || selL.kind === "rig") && !e.shiftKey && !e.altKey) {
+      // 14H: the selected bone's own gizmo (ring / tip handle / move arrow) wins
+      const bg = boneGiz.current;
+      if (bg && bg.layer === selL.id && selL.kind === "rig") {
+        const hit = hitBoneGizmo(bg.h, bg.kind, p.x, p.y, sc());
+        if (hit) {
+          begin({ mode: "bgiz", x: p.x, y: p.y, cx: 0, cy: 0, id: selL.id });
+          Object.assign(drag.current!, { part: "bone:" + bg.id, bk: bg.kind, bh: bg.h, bfrom: p });
+          force((n) => n + 1);
+          return;
+        }
+      }
       // gizmo rings first, unless the click is right on another body part
       const g = gizmo.current;
       const h0 = hits.current.find((x) => x.id === selL.id);
@@ -1100,6 +1128,35 @@ export default function Viewport() {
       const b = g.box, W = Math.max(1, b.x1 - b.x0), H = Math.max(1, b.y1 - b.y0);
       const n = (x: number, y: number): [number, number] => [(x - b.x0) / W, (y - b.y0) / H];
       live((q) => applyGradient(q, g, n(g.p0![0], g.p0![1]), n(p.x, p.y), e.altKey, t), true);
+      return;
+    }
+    if (d.mode === "bgiz" && d.id) {
+      // 14H: dragging the bone gizmo: ring = rotate (FK), tip handle = length, arrow = move the root / reach with the IK tip
+      const D = d as Drag & { part: string; bk: BoneGizmoKind; bh: ReturnType<typeof boneHandles>; bfrom: { x: number; y: number } };
+      const base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as RigLayer | undefined, bid = D.part.slice(5), b = L?.skeleton?.bones.find((x) => x.id === bid);
+      if (!L || !b) return;
+      const q = toComp(e), st = useStore.getState();
+      if (D.bk === "rotate") {
+        const m = restAffine(L, placementOf(L, base, t), makeProjector(cameraStateAt(base.camera, t), base.width, base.height));
+        const mirrored = !!m && m[0] * m[3] - m[1] * m[2] < 0;
+        const dd = ringDelta(D.bh.head, D.bfrom, q, mirrored);
+        st.nudgeTracks(d.id, { ["rot." + bid]: dd }, base);
+      } else if (D.bk === "scale") {
+        st.nudgeTracks(d.id, { ["len." + bid]: lengthDelta(D.bh.head, D.bh.tail, D.bfrom, q, trackAt(L, "len." + bid, t) || 1) }, base);
+      } else {
+        const m = restAffine(L, placementOf(L, base, t), makeProjector(cameraStateAt(base.camera, t), base.width, base.height));
+        if (!m) return;
+        const toArt = invAff(m), A = toArt(q.x, q.y), A0 = toArt(D.bfrom.x, D.bfrom.y);
+        if (b.ik && b.ik > 0) {
+          const ex = solveIK(L, t, b.id, A, b.ik);
+          st.nudgeTracks(d.id, Object.fromEntries(Object.entries(ex).map(([k2, v]) => ["rot." + k2, v])), base);
+        } else if (!b.parent) st.nudgeTracks(d.id, { "root.x": A[0] - A0[0], "root.y": A[1] - A0[1] }, base);
+        else {
+          const P = fk(L, t), qq = P[b.id];
+          const da = Math.atan2(A[1] - qq.head[1], A[0] - qq.head[0]) - Math.atan2(qq.tail[1] - qq.head[1], qq.tail[0] - qq.head[0]);
+          st.nudgeTracks(d.id, { ["rot." + bid]: ((da * 180 / Math.PI + 540) % 360) - 180 }, base);
+        }
+      }
       return;
     }
     if (d.mode === "part" && d.id && ((d as Drag & { part?: string }).part || "").startsWith("bone:")) {
@@ -1573,6 +1630,21 @@ function drawMoveGizmo(ctx: CanvasRenderingContext2D, x: number, y: number, sc: 
   ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5 / sc;
   const b = (4 + 2 * size) / sc;
   ctx.fillRect(x - b, y - b, 2 * b, 2 * b); ctx.strokeRect(x - b, y - b, 2 * b, 2 * b);
+  ctx.restore();
+}
+function drawBoneGizmo(ctx: CanvasRenderingContext2D, kind: BoneGizmoKind, H: ReturnType<typeof boneHandles>, sc: number, active: boolean) {
+  ctx.save(); ctx.lineCap = "round"; ctx.lineWidth = (active ? 4 : 2.5) / sc;
+  if (kind === "rotate") {
+    ctx.strokeStyle = "#ff4d5e"; ctx.globalAlpha = 0.95;
+    ctx.beginPath(); ctx.arc(H.head.x, H.head.y, H.ringR, 0, Math.PI * 2); ctx.stroke();
+  } else if (kind === "scale") {
+    ctx.strokeStyle = ctx.fillStyle = "#ffb43d"; ctx.beginPath(); ctx.moveTo(H.head.x, H.head.y); ctx.lineTo(H.tail.x, H.tail.y); ctx.stroke();
+    const b = 6 / sc; ctx.fillRect(H.tail.x - b, H.tail.y - b, 2 * b, 2 * b);
+  } else {
+    drawMoveGizmo(ctx, H.tail.x, H.tail.y, sc, "XY", 1, 0);
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = "#fff"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5 / sc;
+  ctx.beginPath(); ctx.arc(H.head.x, H.head.y, 4 / sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 function drawGizmo(ctx: CanvasRenderingContext2D, g: Gizmo, sc: number, active: string | null, size = 1) {
