@@ -101,6 +101,7 @@ export interface ShapeLayer {
   opacity?: number;      // 0..1 (default 1)
   depth?: number;        // parallax depth: 1 = like the ground, < 1 farther (sky ~0.1), > 1 foreground; same look at the camera's rest framing
   unlit?: boolean;       // not shaded / tinted by the scene's lights
+  bleed?: Record<number, number>;   // 14F overscan: path index -> sides (1 left, 2 top, 4 right, 8 bottom) of a frame-sized backdrop rectangle that grow outward to always cover the camera's view
   tracks?: Record<string, Key<number>[]>;   // keyframes: x y z rot scale opacity depth, and "shape.<key>" morph weights
   trackAnim?: Record<string, boolean>;
   shapeKeys?: { id: string; name: string; paths: VPath[] }[];   // morph targets (same path / point counts as the drawing)

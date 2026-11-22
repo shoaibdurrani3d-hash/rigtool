@@ -10,6 +10,7 @@ export interface Projected { x: number; y: number; s: number; depth: number }
 export interface Projector {
   project(p: V3): Projected | null;
   pos: V3; forward: V3; right: V3; down: V3; focal: number; cx?: number; cy?: number;
+  roll?: number;   // radians: the camera's roll about its own axis (flat 2D layers turn with it instead of being sheared by a tilted view)
 }
 
 const D2R = Math.PI / 180;
@@ -96,7 +97,7 @@ export function makeProjector(c: CameraState, W: number, H: number): Projector {
   const focal = focalFor(c.fov, H);
   const cx = W / 2 + (c.shiftX || 0) * W, cy = H / 2 + (c.shiftY || 0) * H;     // lens shift moves the frame without turning the camera
   return {
-    pos, forward, right, down, focal, cx, cy,
+    pos, forward, right, down, focal, cx, cy, roll: r,
     project(q: V3) {
       const d: V3 = [q[0] - pos[0], q[1] - pos[1], q[2] - pos[2]];
       const zc = dot(d, forward);
