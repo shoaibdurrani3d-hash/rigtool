@@ -6,7 +6,7 @@ import type { Ease, RigLayer, RigPart } from "../engine/types";
 import { TrackNum } from "./PartCard";
 import { uid } from "../engine/project";
 import { autoMap, autoPivots, BONE, BONES, otherSide } from "../rig/bones";
-import { artBox, autoBind, humanoidFromJoints, templateBones, TEMPLATES } from "../rig/skeleton";
+import { artBox, autoBind, humanoidFromJoints, isHumanoid, templateBones, TEMPLATES } from "../rig/skeleton";
 import { artFromFile } from "../rig/importArt";
 import { bridge, pickFile } from "./bridge";
 import { AnimModePanel, Check, ClipPanel, EASES, Num, placeAnim } from "./controls";
@@ -332,6 +332,11 @@ function SkeletonPanel({ L }: { L: RigLayer }) {
   return (
     <>
       <div className="hint ok">Custom skeleton · {bones.length} bones. Click a bone on the selected character to pose it (drag = rotate, IK chains reach, the root moves). Edit pivots to move / draw bones.</div>
+      {isHumanoid(bones) && (
+        <label className="hint" title="Humanoid skeleton: the library poses / animations turn its bones by name (Torso, Neck, Head, Shoulder, Arm 1/2, Hand, Leg 1/2, Foot)">
+          <input type="checkbox" checked={L.skeleton!.library !== false} onChange={(e) => upd((l) => { l.skeleton!.library = e.target.checked; })} /> Plays the poses / animations library
+        </label>
+      )}
       <div className="presets">
         <button className={s.boneTool ? "on" : ""} onClick={() => { s.setRigEdit(L.id); s.setTool("select"); s.setBoneTool(!s.boneTool); }} title="Draw a new bone: drag from its start (near a bone tip to chain it) to its end">✚ Draw bones</button>
         <button onClick={() => upd((l) => autoBind(l.parts, l.skeleton!.bones))} title="Attach every part to its nearest bone">Auto bind parts</button>

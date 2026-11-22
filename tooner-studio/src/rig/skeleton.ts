@@ -6,6 +6,8 @@ import type { RigLayer, RigPart, SkBone } from "../engine/types";
 import { trackAt } from "../engine/tracks";
 import { evalKeys } from "../engine/keys";
 import { itemPoints, partsBox } from "./bones";
+import { groundOf, rigSkeleton } from "./rigpose";
+import { isPosed, poseAt } from "../engine/timeline";
 
 type P2 = [number, number];
 const D = 180 / Math.PI;
@@ -25,14 +27,55 @@ export function ordered(bones: SkBone[]): SkBone[] {
 }
 export const chainIndex = (bones: SkBone[], b: SkBone) => { let i = 0, p = b.parent; while (p) { i++; p = bones.find((q) => q.id === p)?.parent || null; } return i; };
 
+// ------------------------------------------------------------ the library on a humanoid skeleton (14G)
+// A humanoid custom skeleton (bones named like humanoidFromJoints makes them) plays the same 665 poses / 164 animations as
+// the human rig: the library pose is solved with the human rig's own arm / leg solver (wide-shoulder pivots included) and every
+// bone is turned to the direction of its joint pair there, so both rigs give the same joint angles. Bones with other names keep
+// their own tracks; the rotation tracks are added on top.
+export function humanoidJoints(name: string): [string, string] | null {
+  const n = name.trim().toLowerCase().replace(/\s+/g, " ");
+  const fixed: Record<string, [string, string]> = { torso: ["hip", "chest"], neck: ["chest", "neck"], head: ["neck", "headTop"] };
+  if (fixed[n]) return fixed[n];
+  const m = /^(shoulder|arm|hand|leg|foot) ([rl])(?: ([12]))?$/.exec(n);
+  if (!m) return null;
+  const S = m[2].toUpperCase(), part = m[1], seg = m[3];
+  if (part === "shoulder" && !seg) return ["chest", "shoulder" + S];
+  if (part === "arm" && seg === "1") return ["shoulder" + S, "elbow" + S];
+  if (part === "arm" && seg === "2") return ["elbow" + S, "wrist" + S];
+  if (part === "hand" && !seg) return ["wrist" + S, "hand" + S];
+  if (part === "leg" && seg === "1") return ["hip" + S, "knee" + S];
+  if (part === "leg" && seg === "2") return ["knee" + S, "ankle" + S];
+  if (part === "foot" && !seg) return ["ankle" + S, "toe" + S];
+  return null;
+}
+export const isHumanoid = (bones: SkBone[]) => !!(bones.some((b) => /^torso$/i.test(b.name.trim())) && bones.some((b) => /^head$/i.test(b.name.trim())) && bones.filter((b) => humanoidJoints(b.name)).length >= 8);
+export interface LibraryDrive { own: Record<string, number>; world: Record<string, number>; root: P2 }
+export function libraryDrive(r: RigLayer, t: number): LibraryDrive | null {
+  const bones = r.skeleton?.bones || [];
+  if (!bones.length || r.skeleton?.library === false || !isHumanoid(bones) || !isPosed(r)) return null;
+  const sk = rigSkeleton(r, poseAt(r, t), { x: 0, y: 0, z: 0, yaw: 0, scale: 1 }, true, (k) => trackAt(r, k, t), r.tracks);
+  const J = sk.j, world: Record<string, number> = {}, own: Record<string, number> = {};
+  for (const b of bones) {
+    const jj = humanoidJoints(b.name);
+    if (!jj || !J[jj[0]] || !J[jj[1]]) continue;
+    const posed = ang([J[jj[1]][0] - J[jj[0]][0], J[jj[1]][1] - J[jj[0]][1]]), rest = ang(sub(b.tail, b.head));
+    world[b.id] = wrap(posed - rest);
+  }
+  for (const b of bones) if (b.id in world) own[b.id] = wrap(world[b.id] - (b.parent && b.parent in world ? world[b.parent] : 0));
+  const root = bones.find((b) => !b.parent) || bones[0];
+  const hip = J.hip, art = r.joints.hip;
+  return { own, world, root: [hip[0] + art[0] - root.head[0], groundOf(r.parts, r.joints.ankleR[1]) + hip[1] - root.head[1]] };
+}
+
 // FK at time t; extra: added rotation per bone (IK previews / elastic)
 export function fk(r: RigLayer, t: number, extra?: Record<string, number>, withDyn = true): Record<string, PosedBone> {
   const bones = r.skeleton?.bones || [];
   const out: Record<string, PosedBone> = {};
-  const rootOff: P2 = [trackAt(r, "root.x", t), trackAt(r, "root.y", t)];
+  const drive = libraryDrive(r, t);
+  const rootOff: P2 = [trackAt(r, "root.x", t) + (drive ? drive.root[0] : 0), trackAt(r, "root.y", t) + (drive ? drive.root[1] : 0)];
   const rootRot = trackAt(r, "root.rot", t);
   for (const b of ordered(bones)) {
-    let own = trackAt(r, "rot." + b.id, t) + (extra?.[b.id] || 0);
+    let own = trackAt(r, "rot." + b.id, t) + (extra?.[b.id] || 0) + (drive?.own[b.id] || 0);
     if (withDyn && b.wave && b.wave.amp) own += b.wave.amp * Math.sin(2 * Math.PI * (b.wave.speed * t - b.wave.lag * chainIndex(bones, b)));
     if (withDyn && b.elastic) own += elasticOffset(r, b, t);
     const len = trackAt(r, "len." + b.id, t);

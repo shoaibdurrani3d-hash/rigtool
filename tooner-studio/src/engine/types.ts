@@ -140,7 +140,7 @@ export interface RigLayer {
   ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   id: string; kind: "rig"; name: string; visible: boolean;
   life?: IdleLife;
-  skeleton?: { bones: SkBone[] };   // custom skeleton (replaces the human rig + library poses)
+  skeleton?: { bones: SkBone[]; library?: boolean };   // library: false = a humanoid skeleton does not play the poses / animations   // custom skeleton (replaces the human rig + library poses)
   art: RigArt;                  // the view being edited ("primary"); more views below
   views?: RigView[];
   parts: RigPart[];             // drawn bottom -> top (limbs re-sort when the body turns)

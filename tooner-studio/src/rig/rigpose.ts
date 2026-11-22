@@ -73,7 +73,7 @@ export function rigMetrics(rig: RigLayer): RigMetrics {
     let sw = 0;
     for (const it of p.items) if (it.kind === "vector") for (const a of it.appearance.items) if (a.kind === "stroke" && a.on) sw = Math.max(sw, a.width / 2);
     const pts = itemPoints(p.items);
-    for (const q of pts) { all = Math.max(all, q[1] + sw); if (/^(FOOT|LEG)_/.test(p.bone)) low = Math.max(low, q[1] + sw); }
+    for (const q of pts) { all = Math.max(all, q[1] + sw); if (/^(FOOT|LEG)_/.test(p.bone) || (r.skeleton && /^(foot|leg)/i.test(p.name))) low = Math.max(low, q[1] + sw); }
   }
   const ankleY = avg(J.ankleR[1], J.ankleL[1]);
   const sole = isFinite(low) ? Math.max(0, low - ankleY) : 0;
@@ -87,6 +87,13 @@ export function rigMetrics(rig: RigLayer): RigMetrics {
   return m;
 }
 
+// how far a limb point may reach toward the body centre line (off = distance of its pivot from the centre): free up to 10%
+// of the way in, then eased so it never gets closer than 70% of the way out (a hand never crosses the centre line)
+export function easeInward(d: number, off: number): number {
+  if (d <= 0) return d;
+  const a = off * 0.1, m = off * 0.3;
+  return d <= a ? d : a + (m - a) * Math.tanh((d - a) / (m - a));
+}
 export interface RigPlace { x: number; y: number; z: number; yaw: number; scale: number }
 export interface RigSkeleton { j: Record<string, V3>; forward: V3; left: V3; flat: boolean; wf: number }
 
@@ -115,10 +122,22 @@ export function rigSkeleton(r: RigLayer, pose: Pose, place: RigPlace, flat: bool
     const o = s === "R" ? -1 : 1;
     const wr = pt["hand" + s], el = pt["elbow" + s];
     const SW = M.sw + (r.spacing?.arms || 0), HW = M.hw + (r.spacing?.legs || 0);
+    // wide-shouldered art (14G): the arms start at the art's own shoulder pivots, and the library's swing across the
+    // body (a hand reaching past the centre line) is eased so it stays on its own side. Stick figures (SW = 0) are untouched.
+    const ease = (p: P2, from: P2, off: number, deg: number): P2 => {
+      if (off < 1e-6 || wf <= 0) return p;
+      const a = deg * D2R, lat: P2 = [Math.cos(a), Math.sin(a)];
+      const d = (p[0] - from[0]) * lat[0] + (p[1] - from[1]) * lat[1], inward = -o * d;
+      const e = easeInward(inward, off);
+      if (e === inward) return p;
+      const dd = (-o * e - d) * wf;
+      return [p[0] + lat[0] * dd, p[1] + lat[1] * dd];
+    };
+    const wr2 = ease(wr, pt.chest, SW, upAng), el2 = ease(el, pt.chest, SW, upAng);
     src["shoulder" + s] = [pt.chest, o * SW, upAng];
-    src["elbow" + s] = [el, o * SW, upAng];
-    src["wrist" + s] = [wr, o * SW, upAng];
-    src["hand" + s] = [add(wr, norm(sub(wr, el)), M.hand), o * SW, upAng];
+    src["elbow" + s] = [el2, o * SW, upAng];
+    src["wrist" + s] = [wr2, o * SW, upAng];
+    src["hand" + s] = [ease(add(wr, norm(sub(wr, el)), M.hand), pt.chest, SW, upAng), o * SW, upAng];
     src["hip" + s] = [hip, o * HW, sol.b];
     src["knee" + s] = [pt["knee" + s], o * HW, sol.b];
     src["ankle" + s] = [pt["ankle" + s], o * HW, sol.b];
