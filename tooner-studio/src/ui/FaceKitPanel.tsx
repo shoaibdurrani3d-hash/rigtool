@@ -1,6 +1,7 @@
 // Face Kit panel: poses / expressions, layers (each part and layer editable, keyable,
 // path keyframes on the canvas), eyes (lids, look), brows (straight <-> curve), mouth
 // (marks, nose), lip sync from text with timing, auto blink, replace your art.
+import { skeletonHeadBone } from "../engine/render";
 import { useEffect, useState } from "react";
 import { ColorPick } from "./ColorPick";
 import type { Ease, FaceKitLayer, FKLayerDef, FKPart } from "../engine/types";
@@ -44,7 +45,7 @@ export default function FaceKitPanel({ L }: { L: FaceKitLayer }) {
       </div>
       {(() => {
         const A = L.attach, host = A ? hosts.find((h) => h.id === A.layer) : null, tgt = host || hosts.find((h) => h.id === s.selection) || hosts.find((h) => h.kind === "rig") || hosts[0];
-        const bone = (h: typeof tgt) => (h && h.kind === "rig" ? (h.skeleton?.bones.find((b) => /^head$/i.test(b.name.trim()))?.name || "Head") : "head");
+        const bone = (h: typeof tgt) => (h && h.kind === "rig" ? (skeletonHeadBone(h)?.name.trim() || "Head") : "head");
         return (
           <div className="prop"><span className="lbl">Head</span>
             {host

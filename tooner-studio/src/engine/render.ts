@@ -557,11 +557,26 @@ function headOf(h: Animated, project: Project, t: number, cam: Projector): { x: 
 // A face kit sits on this (the head's own bounding box), not on a neck-to-head-top guess.
 const HEAD_NAME = /^(head|face|skull)\b/i;
 const headBoxCache = new WeakMap<object, { cx: number; cy: number; w: number; h: number }>();
-export const rigHeadPart = (h: RigLayer) => h.parts.find((q) => q.visible !== false && HEAD_NAME.test(q.name.replace(/[_-]/g, " ")));
+// 14H: a custom skeleton's head bone, whatever it is called ("Head", "HEAD", " head ", "Head 1"): the bone named head, else the first containing "head"
+export function skeletonHeadBone(h: RigLayer) {
+  const bs = h.skeleton?.bones || [];
+  return bs.find((b) => /^head$/i.test(b.name.trim())) || bs.find((b) => /head/i.test(b.name)) || null;
+}
+export const rigHeadPart = (h: RigLayer) => {
+  const named = h.parts.find((q) => q.visible !== false && HEAD_NAME.test(q.name.replace(/[_-]/g, " ")));
+  if (named) return named;
+  const hb = skeletonHeadBone(h);          // head art not named "head": the part bound to the head bone
+  return hb ? h.parts.find((q) => q.visible !== false && q.bone === hb.id) : undefined;
+};
 export const rigHasHeadArt = (h: Animated) => h.kind === "rig" && !!rigHeadPart(h);
 function rigHeadFrame(h: RigLayer, project: Project, t: number, cam: Projector): { x: number; y: number; r: number; rot: number; depth: number } | null {
   const part = rigHeadPart(h);
-  if (!part) return null;
+  if (!part) {
+    // a custom skeleton with a head bone but no art on it: sit on the bone (its middle, half its length as the radius)
+    const hb = skeletonHeadBone(h), pr0 = hb && rigPosed(h, project, t, cam, false), A = pr0 && hb ? pr0.J["h:" + hb.id] : null, B = pr0 && hb ? pr0.J["t:" + hb.id] : null;
+    if (!A || !B) return null;
+    return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2, r: Math.max(1, Math.hypot(B.x - A.x, B.y - A.y) / 2), rot: Math.atan2(B.y - A.y, B.x - A.x) + Math.PI / 2, depth: A.depth };
+  }
   const pr = rigPosed(h, project, t, cam, !isPosed(h) && !h.skeleton?.bones.length);
   const pp = pr && pr.parts.find((q) => q.part === part);
   if (!pr || !pp) return null;
