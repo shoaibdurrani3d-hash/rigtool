@@ -210,8 +210,9 @@ export function keyLists(p: Project, owner: string, track?: string): Key<number>
   if (l && (track ? track.startsWith("paint.") : true)) {
     const pl = paintLists(l);
     if (track) return (pl[track] ? [pl[track] as unknown as Key<number>[]] : []);
-    if (l.kind === "shape") return Object.values(pl) as unknown as Key<number>[][];
+    if (l.kind === "shape") return [...Object.values(pl) as unknown as Key<number>[][], ...Object.keys(l.tracks || {}).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks![k])];
   }
+  if (l && l.kind === "shape" && track) return isTrackAnim(l, track) && l.tracks?.[track] ? [l.tracks[track]] : [];   // 14E: keyed placement / shape keys
   if (l && l.kind === "face") {
     if (track) {
       if (track.startsWith("face.")) { const f = l.feat[track.slice(5) as keyof typeof l.feat]; return f && f.length ? [f as unknown as Key<number>[]] : []; }

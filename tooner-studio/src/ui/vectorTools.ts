@@ -3,6 +3,7 @@
 import { cameraStateAt, makeProjector, unprojectToPlane, type Projector } from "../engine/camera";
 import { shapeScreenPaths } from "../engine/render";
 import { localToWorld, newShapeLayer, worldToLocal } from "../engine/shapes";
+import { shapeAt } from "../engine/vectorLayers";
 import type { Project, ShapeLayer } from "../engine/types";
 import { cornerInfo, ellipsePath, flatten, insertNode, linePath, maxCornerR, nearest, node, polygonPath, rectPath, starPath, tracePath, type VPath } from "../vector/geom";
 import { widthAt, type StrokeStyle } from "../vector/stroke";
@@ -17,7 +18,7 @@ export function shapeOf(p: Project, id: string | null): ShapeLayer | null {
   const l = p.layers.find((x) => x.id === id);
   return l && l.kind === "shape" ? l : null;
 }
-export function screenPaths(p: Project, t: number, l: ShapeLayer) { return shapeScreenPaths(l, camOf(p, t)); }
+export function screenPaths(p: Project, t: number, l: ShapeLayer) { return shapeScreenPaths(shapeAt(l, p, t), camOf(p, t)); }   // 14E: as placed at t (keys, depth, shape keys)
 
 let probe: CanvasRenderingContext2D | null = null;
 function probeCtx() { if (!probe) probe = document.createElement("canvas").getContext("2d"); return probe!; }
@@ -108,7 +109,9 @@ export function toggleSmooth(l: ShapeLayer, pi: number, ni: number) {
 export function deleteNodes(l: ShapeLayer, keys: string[]) {
   const byPath = new Map<number, number[]>();
   for (const k of keys) { const [pi, ni] = k.split(":").map(Number); byPath.set(pi, [...(byPath.get(pi) || []), ni]); }
-  l.paths = l.paths.map((p, pi) => ({ ...p, nodes: p.nodes.filter((_, ni) => !(byPath.get(pi) || []).includes(ni)) })).filter((p) => p.nodes.length >= 2);
+  const kept = l.paths.map((p, pi) => ({ ...p, nodes: p.nodes.filter((_, ni) => !(byPath.get(pi) || []).includes(ni)) }));
+  if (l.pathLook) l.pathLook = l.pathLook.filter((_, pi) => (kept[pi]?.nodes.length || 0) >= 2);   // 14E: each remaining path keeps its own look
+  l.paths = kept.filter((p) => p.nodes.length >= 2);
 }
 export function addNodeAt(l: ShapeLayer, pi: number, seg: number, t: number) { l.paths[pi] = insertNode(l.paths[pi], seg, t); }
 export function appendPenNode(l: ShapeLayer, lx: number, ly: number) { l.paths[l.paths.length - 1].nodes.push(node(lx, ly)); }

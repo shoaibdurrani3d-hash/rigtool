@@ -1,4 +1,5 @@
 import { LIGHT_PRESETS } from "../engine/lighting";
+import { importSvgLayersFlow } from "./svgLayersFlow";
 import { lazy, Suspense, useState } from "react";
 import { SR } from "../core/sr";
 import { newProject } from "../engine/project";
@@ -107,6 +108,7 @@ export default function Toolbar() {
         </select>
         <button onClick={() => importArtFlow()} title="Import your own character art (SVG from Illustrator, layered PSD or PNG) and rig it">+ Rig my art</button>
         <button onClick={importBackgroundFlow} title="Import a background image">+ Background</button>
+        <button onClick={importSvgLayersFlow} title="SVG as vector layers: each top-level group (Illustrator layer: sky, hills, house…) becomes an editable, animatable vector layer that keeps its colours and gradients">+ SVG layers</button>
         <button onClick={importPropFlow} title="Import an object, sprite sheet or SVG into your library (the Objects tab); click or drag it from there into the scene. Old: animate or attach to a character's hand / head">+ Object</button>
         <select className="lightsel" value="" title="Add a light: a sun with shadows, a lamp / fire glow, or an overall level. Pick a time of day" onChange={(e) => { const v = e.target.value; e.target.value = ""; if (v) s.addLight(v); }}>
           <option value="">+ Light</option>

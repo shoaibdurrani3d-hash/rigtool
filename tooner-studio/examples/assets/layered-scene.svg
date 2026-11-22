@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tooner Studio Phase 14E test scene: flat-cartoon sunset, one top-level group per depth layer (back -> front). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b1b4a"/>
+      <stop offset="0.45" stop-color="#c8507a"/>
+      <stop offset="0.8" stop-color="#f59e5b"/>
+      <stop offset="1" stop-color="#ffd27a"/>
+    </linearGradient>
+    <style>
+      .hill-far { fill: #6b3f6e; }
+      .hill-mid { fill: #4f2f5c; }
+    </style>
+  </defs>
+  <g id="sky">
+    <rect x="0" y="0" width="1920" height="1080" fill="url(#skyGrad)"/>
+    <circle cx="1340" cy="610" r="120" fill="#fff1c1" opacity="0.95"/>
+  </g>
+  <g id="far-mountains">
+    <path class="hill-far" d="M0 720 L220 520 L380 640 L610 430 L860 650 L1080 470 L1320 660 L1540 500 L1760 640 L1920 560 L1920 1080 L0 1080 Z"/>
+    <path fill="#f3d6e4" opacity="0.8" d="M610 430 L560 476 L600 470 L640 492 L668 482 Z"/>
+  </g>
+  <g id="near-hills">
+    <path class="hill-mid" d="M0 820 C240 720 460 760 700 800 C940 840 1160 740 1400 760 C1620 780 1780 820 1920 790 L1920 1080 L0 1080 Z"/>
+  </g>
+  <g id="house">
+    <g id="house-body">
+      <rect id="walls" x="520" y="700" width="260" height="170" fill="#e8b07a" stroke="#2a1a2e" stroke-width="6"/>
+      <path id="roof" d="M495 705 L650 590 L805 705 Z" fill="#b6413f" stroke="#2a1a2e" stroke-width="6" stroke-linejoin="round"/>
+    </g>
+    <rect id="door" x="620" y="770" width="60" height="100" rx="8" fill="#6b3b2a"/>
+    <rect id="window" x="545" y="730" width="50" height="45" fill="#ffe08a" stroke="#2a1a2e" stroke-width="4"/>
+    <path id="fence" d="M800 860 L980 860" fill="none" stroke="#2a1a2e" stroke-width="5" stroke-dasharray="14 8"/>
+  </g>
+  <g id="tree">
+    <rect x="1088" y="700" width="24" height="170" fill="#3a2430"/>
+    <ellipse cx="1100" cy="660" rx="90" ry="110" fill="#2f5d4a"/>
+  </g>
+  <g id="foreground">
+    <path fill="#1a1024" d="M0 1080 L0 930 C80 880 160 900 220 950 C280 890 380 900 430 980 C500 960 560 1000 590 1080 Z"/>
+    <path fill="#1a1024" d="M1920 1080 L1920 900 C1840 860 1760 880 1700 940 C1640 900 1560 920 1520 990 C1460 980 1410 1020 1390 1080 Z"/>
+  </g>
+</svg>

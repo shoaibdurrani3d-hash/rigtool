@@ -3,6 +3,7 @@
 // select, the eye to hide / show, + Add (or Shift+A in the viewport) to add colliders, force fields and lights.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "./store";
+import { importSvgLayersFlow } from "./svgLayersFlow";
 import { activeAttach } from "../engine/props";
 import { FIELD_KINDS, FIELD_LABEL, COLLIDER_SHAPES } from "../engine/helpers";
 import type { Layer } from "../engine/types";
@@ -30,6 +31,7 @@ const iconOf = (l: Layer) => (l.kind === "face" || l.kind === "facekit" || l.kin
 export const ADD_MENU: { group: string; items: { label: string; run: () => void }[] }[] = [
   { group: "Collider", items: COLLIDER_SHAPES.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), run: () => useStore.getState().addHelper("collider", k) })) },
   { group: "Force field", items: FIELD_KINDS.map((k) => ({ label: FIELD_LABEL[k], run: () => useStore.getState().addHelper("field", k) })) },
+  { group: "Vector", items: [{ label: "SVG as vector layers…", run: () => { void importSvgLayersFlow(); } }] },
   { group: "Light", items: [["Sun", "Noon"], ["Lamp", "Indoor lamp"], ["Ambient", "Ambient only"]].map(([n, p]) => ({ label: n, run: () => useStore.getState().addLight(p) })) },
 ];
 export function AddMenu({ onClose, style }: { onClose: () => void; style?: React.CSSProperties }) {

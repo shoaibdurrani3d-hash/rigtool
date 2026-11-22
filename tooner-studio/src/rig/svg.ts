@@ -186,7 +186,10 @@ export interface ImportedArt { width: number; height: number; parts: ImportedPar
 const SKIP = new Set(["defs", "style", "title", "desc", "metadata", "clipPath", "mask", "symbol", "linearGradient", "radialGradient", "pattern", "filter", "sodipodi:namedview"]);
 const DRAW = new Set(["path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "image", "use", "text"]);
 
-export function importSvg(text: string, opt: { split?: (group: string, children: string[]) => boolean } = {}): ImportedArt {
+// the parts of an SVG that every importer needs: styles, ids, art size, and the level whose children are
+// the "layers" (single wrapper groups are stepped into)
+export interface SvgDoc { svg: XNode; css: Record<string, Style>; ids: Record<string, XNode>; width: number; height: number; container: XNode; m0: Mat; st0: Style; warnings: string[] }
+export function prepSvg(text: string): SvgDoc {
   const doc = parseXml(text);
   const svg = findFirst(doc, "svg");
   if (!svg) throw new Error("not an SVG file");
@@ -199,7 +202,6 @@ export function importSvg(text: string, opt: { split?: (group: string, children:
   const width = vb.length === 4 ? vb[2] : parseFloat(svg.attrs.width) || 1000;
   const height = vb.length === 4 ? vb[3] : parseFloat(svg.attrs.height) || 1000;
   const base: Mat = vb.length === 4 ? [1, 0, 0, 1, -vb[0], -vb[1]] : I;
-
   // part level: top-level groups/elements; descend while there is a single wrapper group
   let container = svg, m0 = base, st0: Style = ownStyle(svg, css);
   for (;;) {
@@ -208,9 +210,16 @@ export function importSvg(text: string, opt: { split?: (group: string, children:
       m0 = mul(m0, parseTransform(kids[0].attrs.transform)); st0 = { ...st0, ...ownStyle(kids[0], css) }; container = kids[0];
     } else break;
   }
+  return { svg, css, ids, width, height, container, m0, st0, warnings };
+}
+export const svgNodeName = (c: XNode) => cleanName(c.attrs["data-name"] || c.attrs["inkscape:label"] || c.attrs.id || "");
+export const isSvgDrawable = (c: XNode) => !SKIP.has(c.tag) && (c.tag === "g" || DRAW.has(c.tag));
+
+export function importSvg(text: string, opt: { split?: (group: string, children: string[]) => boolean } = {}): ImportedArt {
+  const { css, ids, width, height, container, m0, st0, warnings } = prepSvg(text);
   const parts: ImportedPart[] = [];
   let n = 0;
-  const nameOf = (c: XNode) => cleanName(c.attrs["data-name"] || c.attrs["inkscape:label"] || c.attrs.id || "");
+  const nameOf = svgNodeName;
   const emit = (c: XNode, m: Mat, st: Style, op: number) => {
     if (SKIP.has(c.tag) || (c.tag !== "g" && !DRAW.has(c.tag))) return;
     const own = ownStyle(c, css);

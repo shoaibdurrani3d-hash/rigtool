@@ -25,5 +25,7 @@ export function mergeShapes(op: BoolOp, ordered: ShapeLayer[]): ShapeLayer {
   const base = ordered[0];
   const toBase = (l: ShapeLayer) => l.paths.map((p) => mapPath(p, (x, y) => { const w = localToWorld(l, x, y); return worldToLocal(base, w[0], w[1]); }));
   const paths = booleanOp(op, base.paths, ordered.slice(1).map(toBase));
-  return { ...base, id: uid("shape"), name: base.name + " (" + op + ")", paths, appearance: JSON.parse(JSON.stringify(base.appearance)) };
+  const out: ShapeLayer = { ...base, id: uid("shape"), name: base.name + " (" + op + ")", paths, appearance: JSON.parse(JSON.stringify(base.appearance)) };
+  delete out.looks; delete out.pathLook; delete out.shapeKeys;   // 14E: the merged outline has new paths: one appearance
+  return out;
 }

@@ -24,6 +24,7 @@ import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
+import { lookOfPath, setShapeVal, shapeAt, shapeVal } from "../engine/vectorLayers";
 import type { Animated, CharacterLayer, Ease, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
 import { fk, newBoneId, solveIK } from "../rig/skeleton";
 import { flatten, mapPath, node, pointAt, tracePath, type VPath } from "../vector/geom";
@@ -645,8 +646,8 @@ export default function Viewport() {
     }
 
     if (tool === "pen") {
-      const cur = shapeOf(P, pen.current);
-      const z = cur ? cur.z : 0;
+      const cur = shapeOf(P, pen.current), curE = cur && shapeAt(cur, P, t);   // 14E: as placed at t
+      const z = curE ? curE.z : 0;
       const w = planePoint(P, t, p.x, p.y, z);
       if (!w) return;
       if (!cur) {
@@ -665,7 +666,7 @@ export default function Viewport() {
         return;
       }
       begin({ mode: "penhandle", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: cur.id, z });
-      const lp = worldToLocal(cur, w[0], w[1]);
+      const lp = worldToLocal(curE!, w[0], w[1]);
       live((q) => { const L = findShape(q, cur.id); if (L) appendPenNode(L, lp[0], lp[1]); });
       s.setNodeSel([last + ":" + cur.paths[last].nodes.length]);
       return;
@@ -764,14 +765,24 @@ export default function Viewport() {
           if (hit.part === "node") {
             if (e.shiftKey) s.setNodeSel(s.nodeSel.includes(key) ? s.nodeSel.filter((k) => k !== key) : [...s.nodeSel, key]);
             else if (!s.nodeSel.includes(key)) s.setNodeSel([key]);
-            const w = planePoint(P, t, p.x, p.y, L.z)!;
-            begin({ mode: "nodes", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: L.id, w0: worldToLocal(L, w[0], w[1]) });
+            const LE = shapeAt(L, P, t), w = planePoint(P, t, p.x, p.y, LE.z)!;
+            begin({ mode: "nodes", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: L.id, w0: worldToLocal(LE, w[0], w[1]) });
           } else begin({ mode: "handle", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: L.id, hit });
           return;
         }
         if (e.altKey) {
           const seg = pickSegment(sp.paths, p.x, p.y, 8 / sc());
           if (seg) { s.commit((q) => { const T = findShape(q, L!.id); if (T) addNodeAt(T, seg.pi, seg.seg, seg.t); }); return; }
+        }
+        // 14E: an imported SVG layer: a click inside one of its shapes selects that shape's points (its look shows in Appearance)
+        if (L.looks?.length) {
+          for (let pi = sp.paths.length - 1; pi >= 0; pi--) {
+            if (!hitShape([sp.paths[pi]], p.x, p.y, 3 / sc())) continue;
+            const look = lookOfPath(L, pi), keys: string[] = [];
+            sp.paths.forEach((q, i) => { if (lookOfPath(L, i) === look) q.nodes.forEach((_, ni) => keys.push(i + ":" + ni)); });
+            s.setNodeSel(e.shiftKey ? Array.from(new Set([...s.nodeSel, ...keys])) : keys);
+            return;
+          }
         }
       }
       if (tool === "width" && L && sp) {
@@ -851,8 +862,8 @@ export default function Viewport() {
     } else if (layer.kind === "light") {
       begin({ mode: "propmove", x: e.clientX, y: e.clientY, cx: trackAt(layer, "x", t), cy: trackAt(layer, "y", t), id: layer.id });
     } else if (layer.kind === "shape") {
-      const w = planePoint(P, t, p.x, p.y, layer.z);
-      if (w) begin({ mode: "shapemove", x: e.clientX, y: e.clientY, cx: layer.x, cy: layer.y, id: layer.id, w0: w, z: layer.z });
+      const LE = shapeAt(layer, P, t), w = planePoint(P, t, p.x, p.y, LE.z);
+      if (w) begin({ mode: "shapemove", x: e.clientX, y: e.clientY, cx: shapeVal(layer, "x", t), cy: shapeVal(layer, "y", t), id: layer.id, w0: w, z: LE.z });
     }
   }
 
@@ -1004,7 +1015,7 @@ export default function Viewport() {
         const B = B0.layers.find((l) => l.id === id), T = q.layers.find((l) => l.id === id);
         if (!B || !T) continue;
         if ((B.kind === "character" || B.kind === "rig") && (T.kind === "character" || T.kind === "rig")) T.x = setStatic(T.x, t, evalKeys(B.x, t, 0) + wx);
-        else if (B.kind === "shape" && T.kind === "shape") { T.x = B.x + wx; T.y = B.y + wy; }
+        else if (B.kind === "shape" && T.kind === "shape") { setShapeVal(T, "x", t, shapeVal(B, "x", t) + wx); setShapeVal(T, "y", t, shapeVal(B, "y", t) + wy); }
         else if (B.kind === "prop" && T.kind === "prop" && !activeAttach(B, t)) { setTrack(T, "x", t, trackAt(B, "x", t) + wx); setTrack(T, "y", t, trackAt(B, "y", t) + wy); }
       }
     };
@@ -1155,7 +1166,9 @@ export default function Viewport() {
     }
     if (d.mode === "shapemove" && d.w0) {
       const w = planePoint(base, t, p.x, p.y, d.z || 0);
-      if (w) live((q) => { const T = findShape(q, d.id); if (T) { T.x = d.cx + w[0] - d.w0![0]; T.y = d.cy + w[1] - d.w0![1]; moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
+      // 14E: keyed at the playhead when animated; a parallax layer moves by the drag scaled back to its own depth
+      const B = findShape(base, d.id), f = B ? shapeVal(B, "scale", t) / (shapeAt(B, base, t).scale || 1) : 1;
+      if (w) live((q) => { const T = findShape(q, d.id); if (T) { setShapeVal(T, "x", t, d.cx + (w[0] - d.w0![0]) * f); setShapeVal(T, "y", t, d.cy + (w[1] - d.w0![1]) * f); moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
       return;
     }
     if (d.mode === "shape" && d.w0) {
@@ -1178,7 +1191,7 @@ export default function Viewport() {
       if (!cur || Math.hypot(dx, dy) < 3) return;
       const w = planePoint(base, t, p.x, p.y, d.z || 0);
       if (!w) return;
-      const lp = worldToLocal(cur, w[0], w[1]);
+      const lp = worldToLocal(shapeAt(cur, useStore.getState().project, t), w[0], w[1]);
       live((q) => {
         const T = findShape(q, d.id)!; const path = T.paths[T.paths.length - 1]; const n = path.nodes[path.nodes.length - 1];
         n.ox = lp[0] - n.x; n.oy = lp[1] - n.y; n.ix = -n.ox; n.iy = -n.oy; n.smooth = true;
@@ -1186,18 +1199,18 @@ export default function Viewport() {
       return;
     }
     if (d.mode === "nodes" && d.w0) {
-      const L = findShape(base, d.id);
-      if (!L) return;
-      const w = planePoint(base, t, p.x, p.y, L.z);
+      const L0 = findShape(base, d.id);
+      if (!L0) return;
+      const L = shapeAt(L0, base, t), w = planePoint(base, t, p.x, p.y, L.z);
       if (!w) return;
       const lp = worldToLocal(L, w[0], w[1]);
       live((q) => { const T = findShape(q, d.id); if (T) moveNodes(T, useStore.getState().nodeSel, lp[0] - d.w0![0], lp[1] - d.w0![1]); }, true);
       return;
     }
     if (d.mode === "handle" && d.hit) {
-      const L = findShape(base, d.id);
-      if (!L) return;
-      const w = planePoint(base, t, p.x, p.y, L.z);
+      const L0 = findShape(base, d.id);
+      if (!L0) return;
+      const L = shapeAt(L0, base, t), w = planePoint(base, t, p.x, p.y, L.z);
       if (!w) return;
       const lp = worldToLocal(L, w[0], w[1]);
       live((q) => { const T = findShape(q, d.id); if (T) setHandle(T, d.hit!, lp[0], lp[1], e.altKey); }, true);

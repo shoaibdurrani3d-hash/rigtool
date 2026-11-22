@@ -2,6 +2,17 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 14E: SVG as vector layers
+
+**+ SVG layers** (toolbar), **SVG as vector layers…** (Library, Shift+A Add menu): each top-level group of an SVG
+(an Illustrator layer: `sky`, `hills`, `house`…) becomes one editable vector layer named after it; loose top-level
+shapes go into one layer named after the file. Every path keeps its own fills, strokes, gradients, opacity and dashes;
+the layers keep their places (the art fills the frame like a picture). Option: parallax depth from order (back = sky,
+front = foreground). X, Y, Z, rotation, scale, opacity and parallax depth have the ⏱ stopwatch; Direct Select (A) /
+Pen (P) edit the points, a click picks a shape and its look shows in Appearance; **Save shape key** + a keyable weight
+morphs the drawing (same point counts needed, the panel says when they differ). Ambient motion and "Lit by the
+scene's lights" work on them. Test scene: `examples/assets/layered-scene.svg`.
+
 ## Phase 13: the Blender bridge — Tooner makes the characters, Blender renders the world and does the physics
 
 Tooner keeps what it is good at (rigs, poses, walks, the face kit, expressions, lip sync, its cel shading) and hands

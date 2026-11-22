@@ -35,6 +35,14 @@ Goal: purely 2D cartoon work, but backgrounds feel alive.
   Tested with stand-in ONNX models (tests/fixtures/*.onnx, tests/phase14c2/3.test.ts). TO VERIFY ON THE USER'S PC: the two model URLs in ai.cjs
   (onnx-community/depth-anything-v2-small, Carve/LaMa-ONNX), their real input/output names + value ranges, DirectML working on the GTX 1660 Super, `npm run dist:win` packaging of onnxruntime-node (asarUnpack set in package.json).
   Still to do: click-to-select objects with SAM (stage 2b), per-object (not just per-depth) splitting.
+- 14E SVG as vector layers (DONE in code, unit-tested only): toolbar "+ SVG layers" / Library "SVG as vector layers…" / Add menu (`src/ui/svgLayersFlow.ts`).
+  `src/engine/vectorLayers.ts`: importSvgLayers (top-level groups -> layers, loose shapes -> one layer named after the file; uses `prepSvg` split out of `rig/svg.ts` importSvg),
+  vectorLayersFromSvg (cover-fit placement, "parallax depth from order" 0.1 … 1.3), shapeAt (keys + depth + shape keys at t).
+  ShapeLayer got optional `looks` + `pathLook` (per-path appearance; geometry stays in `paths`, so Direct Select / Pen / corner tools work unchanged),
+  `tracks`/`trackAnim` (x y z rot scale opacity depth, "shape.<key>" weights), `opacity`, `depth` (turned into a real z + size that looks the same at the camera's REST framing, `camera.base`),
+  `unlit`, `shapeKeys` ({paths}). Old shape layers without them: shapeAt returns the same object (drawn as before). Inspector: `src/ui/VectorLayerPanel.tsx`.
+  Test: `tests/phase14e-svg.test.ts` (phase14e.test.ts was already the export-quality test). Example: `examples/assets/layered-scene.svg`.
+  NOT tested in the app/browser: the import dialog, the panel, timeline rows, viewport click-to-pick, render of the looks.
 - 14D Animated background critters: flapping birds/butterflies/leaves on a path, flock spawner.
 
 ### Then: Phase 15 "Lighting 2.0" (port of Blender stages 20A + 20B, in 2D)

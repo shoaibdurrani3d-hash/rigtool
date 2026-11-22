@@ -12,6 +12,8 @@ import { attachBones } from "../engine/props";
 import { TrackNum } from "./PartCard";
 import { partStrokes, PARTS } from "../engine/charart";
 import { mergeShapes } from "../engine/shapes";
+import { lookRuns } from "../engine/vectorLayers";
+import { LookEditor, ShapeChannels, ShapeKeysBox } from "./VectorLayerPanel";
 import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stroke";
 import type { BoolOp } from "../vector/boolean";
 import { AnimPaint, AppearanceEditor } from "./AppearanceEditor";
@@ -224,11 +226,7 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
     <>
       <h4>{L.name} <small>shape</small></h4>
       <div className="prop"><span className="lbl">Name</span><input value={L.name} onChange={(e) => upd((l) => { l.name = e.target.value; })} /></div>
-      <Num label="X" value={L.x} min={-1000} max={3000} onChange={(v) => upd((l) => { l.x = v; })} />
-      <Num label="Y" value={L.y} min={-1000} max={2000} onChange={(v) => upd((l) => { l.y = v; })} />
-      <Num label="Depth (Z)" value={L.z} min={-1500} max={4000} onChange={(v) => upd((l) => { l.z = v; })} />
-      <Num label="Rotation°" value={L.rotation} min={-180} max={180} onChange={(v) => upd((l) => { l.rotation = v; })} />
-      <Num label="Scale" value={L.scale} min={0.05} max={10} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
+      <ShapeChannels L={L} />
       <CameraPathBox L={L} />
       {(() => {
         const keys = s.nodeSel.length ? s.nodeSel : L.paths.flatMap((q, pi) => q.nodes.map((_, ni) => pi + ":" + ni));
@@ -247,7 +245,9 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
           const tr = newPropTracks(L.x + (x0 + x1) / 2 * L.scale, L.y + (y0 + y1) / 2 * L.scale);
           tr.scale = [{ t: 0, v: L.scale }]; tr.rot = [{ t: 0, v: L.rotation }]; tr.z = [{ t: 0, v: L.z }];
           id = "prop_" + Date.now().toString(36);
-          p.layers.splice(i, 1, { id, kind: "prop", name: L.name, visible: true, items: [{ kind: "vector", paths, appearance: JSON.parse(JSON.stringify(L.appearance)) }], w, h, z: L.z, tracks: tr, attach: null });
+          // 14E: an SVG layer keeps each shape's own look
+          const items = L.looks?.length ? (() => { let k = 0; return lookRuns(L, paths).map((r) => ({ kind: "vector" as const, paths: paths.slice(k, (k += r.paths.length)), appearance: JSON.parse(JSON.stringify(L.looks![r.look])) })); })() : [{ kind: "vector" as const, paths, appearance: JSON.parse(JSON.stringify(L.appearance)) }];
+          p.layers.splice(i, 1, { id, kind: "prop", name: L.name, visible: true, items, w, h, z: L.z, tracks: tr, attach: null });
         });
         s.select(id);
       }}>Turn into an object (attach to body / face parts)</button></div>
@@ -261,8 +261,11 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
           <button onClick={() => boolean("exclude")}>Exclude</button>
         </div>
       ) : <div className="hint">Shift+click other shapes (Select tool) to unite, subtract, intersect or exclude.</div>}
-      <h5>Appearance</h5>
-      <AppearanceEditor items={L.appearance.items} onChange={(it) => upd((l) => { l.appearance.items = it; })} active={s.activeItem} setActive={s.setActiveItem} />
+      {L.looks?.length ? <LookEditor L={L} /> : <>
+        <h5>Appearance</h5>
+        <AppearanceEditor items={L.appearance.items} onChange={(it) => upd((l) => { l.appearance.items = it; })} active={s.activeItem} setActive={s.setActiveItem} />
+      </>}
+      <ShapeKeysBox L={L} />
     </>
   );
 }

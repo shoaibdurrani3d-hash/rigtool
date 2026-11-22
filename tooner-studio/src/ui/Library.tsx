@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { importSvgLayersFlow } from "./svgLayersFlow";
 import { SR, type Anim, type Pose } from "../core/sr";
 import { useStore } from "./store";
 import type { Asset } from "../engine/types";
@@ -48,7 +49,7 @@ function Objects() {
   async function vid() { const f = await pickFile("video/*,.mp4,.webm,.mov"); if (!f) return; setBusy("Reading the video frames…"); try { await saveAsset(await assetFromVideo(f)); } catch (e) { alert("Could not import the video: " + (e as Error).message); } setBusy(""); }
   return (
     <>
-      <div className="presets" style={{ margin: "6px 0" }}><button onClick={imp} title="PNG / JPG / SVG / PSD. A sprite sheet is recognised from its name (fire_8x4.png) or its transparent gaps; set the grid later in the object's settings">+ Image / sheet</button><button onClick={vid} title="A short video clip (explosion, smoke…) becomes an animated effect (up to 64 frames)">+ Video clip</button><button onClick={snd} title="Sound effects and music (MP3, WAV, OGG, M4A): click to add at the playhead">+ Sound</button><button onClick={model} title="3D models (GLB, GLTF, FBX, OBJ), kept for the 3D stage">+ 3D model</button></div>
+      <div className="presets" style={{ margin: "6px 0" }}><button onClick={imp} title="PNG / JPG / SVG / PSD. A sprite sheet is recognised from its name (fire_8x4.png) or its transparent gaps; set the grid later in the object's settings">+ Image / sheet</button><button onClick={importSvgLayersFlow} title="Each top-level group of the SVG (Illustrator layer) becomes an editable, animatable vector layer in the scene">SVG as vector layers…</button><button onClick={vid} title="A short video clip (explosion, smoke…) becomes an animated effect (up to 64 frames)">+ Video clip</button><button onClick={snd} title="Sound effects and music (MP3, WAV, OGG, M4A): click to add at the playhead">+ Sound</button><button onClick={model} title="3D models (GLB, GLTF, FBX, OBJ), kept for the 3D stage">+ 3D model</button></div>
       <input className="search" placeholder="Search objects and effects…" value={q} onChange={(e) => setQ(e.target.value)} />
       <select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All</option><option value="object">Objects</option><option value="sheet">Sprite sheets / clips</option><option value="fx">Particle effects</option><option value="audio">Sounds</option><option value="model">3D models</option></select>
       <div className="count">{busy || all.length + " items · click to add at the playhead, or drag into the scene"}</div>

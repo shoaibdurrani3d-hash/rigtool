@@ -8,6 +8,7 @@ import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
 import { faceWobbleAt, hostHeadWobble } from "./wobble";
 import type { Animated, CharacterLayer, ImageLayer, Key, Project, RigLayer, ShapeLayer } from "./types";
+import { lookRuns, shapeAt } from "./vectorLayers";
 import { swapsFor } from "./faceSwap";
 import { drawTransition, transitionAt } from "./transitions";
 import { drawCaptions } from "./captions";
@@ -299,7 +300,15 @@ export function shapeScreenPaths(l: ShapeLayer, cam: Projector): { paths: VPath[
 function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector, t: number, hits?: CharHit[]) {
   const sp = shapeScreenPaths(l.paths.some((q) => q.nodes.some((n) => n.r)) ? { ...l, paths: l.paths.map(liveCorners) } : l, cam);
   if (!sp) return;
-  drawAppearance(ctx, sp.paths, appearanceAt(l.appearance, t), { scale: sp.s });
+  const op = l.opacity ?? 1;
+  if (op <= 0) return;
+  if (op < 1) { ctx.save(); ctx.globalAlpha *= op; }
+  if (l.looks?.length) {
+    // 14E: an imported SVG layer: every path with its own fills / strokes, in drawing order (like a rig part's items)
+    let i = 0;
+    for (const run of lookRuns(l, l.paths)) { const n = run.paths.length; drawAppearance(ctx, sp.paths.slice(i, i + n), appearanceAt(l.looks[run.look], t), { scale: sp.s }); i += n; }
+  } else drawAppearance(ctx, sp.paths, appearanceAt(l.appearance, t), { scale: sp.s });
+  if (op < 1) ctx.restore();
   if (hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: sp.s, depth: 0 }, joints: {}, ground: null, shape: sp.paths, kind: "shape" });
 }
 
@@ -819,8 +828,9 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       items.push({ depth: l.plane === "floor" ? 1e8 : c ? c.depth : 1e9, plane: l.plane === "floor" ? { kind: "floor", y: project.groundY ?? l.y } : { kind: "stand", foot: [l.x, project.groundY ?? l.y, l.z] }, lit: { A: null, mode: "scene" }, draw: amb(l, [l.x, project.groundY ?? l.y, l.z], (ctx: CanvasRenderingContext2D) => drawImage(ctx, l, cam, base, project.groundY, t)) });
     } else if (l.kind === "shape") {
       if (l.feature && project.layers.some((q) => q.id === l.feature!.layer && q.visible && (q.kind === "facekit" || q.kind === "face"))) continue;   // drawn as part of that face
-      const c = cam.project([l.x, l.y, l.z]);
-      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [l.x, l.y, l.z] }, lit: { A: null, mode: "tint" }, draw: amb(l, [l.x, l.y, l.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, l, cam, t, hits)) });
+      const E = shapeAt(l, project, t);   // 14E: keyframes, parallax depth, shape keys (unchanged layer when it has none)
+      const c = cam.project([E.x, E.y, E.z]);
+      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [E.x, E.y, E.z] }, lit: E.unlit ? undefined : { A: null, mode: "tint" }, draw: amb(E, [E.x, E.y, E.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, E, cam, t, hits)) });
     } else if (l.kind === "rig") {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);

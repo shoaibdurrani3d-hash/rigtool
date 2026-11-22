@@ -95,6 +95,15 @@ export interface ShapeLayer {
   x: number; y: number; z: number; rotation: number; scale: number;
   feature?: import("./faceSwap").ShapeFeature;   // used as a face part (replaces eyes / brows / mouth / nose)
   guide?: boolean;       // a guide (camera path): shown while editing, never in renders
+  // 14E vector layers (SVG import). All optional: a shape layer without them is drawn exactly as before.
+  looks?: Appearance[];  // one appearance per imported SVG shape (fills / strokes / gradients / dashes)...
+  pathLook?: number[];   // ...and which look each path uses (index into looks; paths keep the SVG drawing order)
+  opacity?: number;      // 0..1 (default 1)
+  depth?: number;        // parallax depth: 1 = like the ground, < 1 farther (sky ~0.1), > 1 foreground; same look at the camera's rest framing
+  unlit?: boolean;       // not shaded / tinted by the scene's lights
+  tracks?: Record<string, Key<number>[]>;   // keyframes: x y z rot scale opacity depth, and "shape.<key>" morph weights
+  trackAnim?: Record<string, boolean>;
+  shapeKeys?: { id: string; name: string; paths: VPath[] }[];   // morph targets (same path / point counts as the drawing)
 }
 
 // Phase 3: a custom character rigged from imported art (SVG / PSD / PNG).
