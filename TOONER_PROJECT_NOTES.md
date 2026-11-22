@@ -43,6 +43,12 @@ Goal: purely 2D cartoon work, but backgrounds feel alive.
   `unlit`, `shapeKeys` ({paths}). Old shape layers without them: shapeAt returns the same object (drawn as before). Inspector: `src/ui/VectorLayerPanel.tsx`.
   Test: `tests/phase14e-svg.test.ts` (phase14e.test.ts was already the export-quality test). Example: `examples/assets/layered-scene.svg`.
   NOT tested in the app/browser: the import dialog, the panel, timeline rows, viewport click-to-pick, render of the looks.
+- 14F "shots work" (DONE in code, unit-tested only; branch `claude/tooner-studio-phase14f`; fixture `examples/assets/shot-night-yard.svg`, tests `tests/phase14f-{camera,light,gizmo,split}.test.ts`):
+  (1) camera: `shapeScreenPaths` (render.ts) projects only the layer's centre and draws the art as a 2D similarity (scale by perspective, turned by layer rotation and the camera's ROLL, `Projector.roll`): no shear / squash, never culled. Overscan = `ShapeLayer.bleed` (frame-sized backdrop rects marked at import, `bleedMasks`) grown at render time to cover the frame for the current camera (`bleedPaths` + `frameInLayer` in vectorLayers.ts; gradients re-based, `rebasePaint`).
+  (2) lights: `src/engine/vectorLight.ts` (`shapeLighting`: object = full band/rim/cast shadow, backdrop = tint, none = emissive) feeds the existing lightBuffer/castShadow; `LitAnchor.full` = no crop; `ShapeLayer.litAs/noCast/unlit` (panel); emissive names (sky, moon, torch...) import as unlit. Only layers with `looks` use it; old shape layers keep the old tint. `shadowQuad`, `litColor` = pure helpers. Point-light falloff by depth = lightBuffer's existing distance falloff (not separately tested).
+  (3) gizmo: Viewport shows gizmo3d for a selected shape (Select tool); mode "gshape" -> `applyShapeGizmo` / `setShapeValAuto` (vectorLayers.ts), store.autoKey keys at the playhead, `multi` follows.
+  (4) split / merge: `ShapeLayer.pathGroup/groupNames` set at import (direct sub-groups); `vectorSplit.ts` splitLayer / mergeLayers; Inspector "Parts" box + Outliner right-click (Ctrl/Shift+click = multi). Parts are re-centred on their own middle unless rot/scale are keyed.
+  NOT tested in the app/viewport: any drawing, the gizmo drag, the Outliner menu, lit rendering; merged layers take the first (lowest) layer's depth / keys.
 - 14D Animated background critters: flapping birds/butterflies/leaves on a path, flock spawner.
 
 ### Then: Phase 15 "Lighting 2.0" (port of Blender stages 20A + 20B, in 2D)

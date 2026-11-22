@@ -2,6 +2,21 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 14F: shots work (camera, lights, gizmo, split / merge)
+
+For a whole shot imported with **+ SVG layers**:
+- **Camera**: vector layers are flat 2D layers. Roll turns the whole frame about its centre (no stretch or shear); a small yaw / pitch /
+  pan parallax-shifts each layer by its depth. Backdrop rectangles (sky, ground, a black page) that reach a frame edge grow automatically
+  so no edge or white page shows at any camera pose; no layer is dropped while any part is in the frame.
+- **Lights**: "Lit by the scene's lights" now works on vector layers: *Object* layers get the cel band, rim light and a cast ground shadow,
+  *Backdrop* layers the ambient tint; point lights fall off by the layer's distance. Untick it for **No light** (sky, moon, flames, glows;
+  names like sky / moon / torch / flame are imported that way). Panel: Light as (Auto / Object / Backdrop), Casts a shadow.
+- **Gizmo**: a selected vector layer shows the Move / Rotate / Scale gizmo (G / R / S, Select tool; Direct Select A still edits points).
+  Auto-key (toolbar) or the ⏱ stopwatch keys the change at the playhead; several selected layers move together.
+- **Split / merge**: imported layers remember their sub-groups. Inspector > Parts (or right-click in the Outliner): *Split into parts*
+  (one layer per sub-group, same place and order, keyframes copied) and *Merge selected layers* (Ctrl / Shift+click in the Outliner).
+- Test shot: `examples/assets/shot-night-yard.svg`. Tests: `tests/phase14f-*.test.ts`.
+
 ## Phase 14E: SVG as vector layers
 
 **+ SVG layers** (toolbar), **SVG as vector layers…** (Library, Shift+A Add menu): each top-level group of an SVG
