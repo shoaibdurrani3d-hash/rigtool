@@ -34,7 +34,12 @@ export function ShapeChannels({ L }: { L: ShapeLayer }) {
       <div className="prop"><label title="Parallax: how much of the camera's pan / zoom this layer follows. 1 = like the ground, 0.1 = far sky, 1.3 = foreground. At the camera's rest framing it looks the same at any depth.">
         <input type="checkbox" checked={hasDepth} onChange={(e) => upd((l) => { if (e.target.checked) l.depth = l.depth ?? 1; else { delete l.depth; if (l.tracks) delete l.tracks.depth; } })} /> Parallax depth</label></div>
       {hasDepth && <ChanNum L={L} k="depth" label="Parallax depth" min={0.05} max={2} step={0.01} />}
-      <div className="prop"><label title="Off: drawn exactly as drawn, the scene's lights do not tint it (sky, lamps, fire)."><input type="checkbox" checked={!L.unlit} onChange={(e) => upd((l) => { l.unlit = !e.target.checked; })} /> Lit by the scene's lights</label></div>
+      <div className="prop"><label title="Off = No light (emissive): drawn exactly as drawn, the scene's lights do not touch it (sky, moon, flames, window glows)."><input type="checkbox" checked={!L.unlit} onChange={(e) => upd((l) => { l.unlit = !e.target.checked; })} /> Lit by the scene's lights</label></div>
+      {!L.unlit && <>
+        <div className="prop"><span className="lbl" title="Object: cel shading, rim light and a cast ground shadow, point lights fall off by its distance. Backdrop: ambient tint only (sky, far hills, ground).">Light as</span>
+          <select value={L.litAs || "auto"} onChange={(e) => upd((l) => { l.litAs = e.target.value as ShapeLayer["litAs"]; })}><option value="auto">Auto (by size / depth)</option><option value="object">Object (shaded + shadow)</option><option value="backdrop">Backdrop (tint only)</option></select></div>
+        <div className="prop"><label title="A ground shadow away from the sun, like a character's."><input type="checkbox" checked={!L.noCast} onChange={(e) => upd((l) => { l.noCast = !e.target.checked; })} /> Casts a shadow</label></div>
+      </>}
       {(L.tracks && Object.keys(L.tracks).length > 0) && <div className="hint">⏱ on = changes at the playhead ({s.time.toFixed(2)}s) set keyframes (◆ on the timeline).</div>}
     </>
   );

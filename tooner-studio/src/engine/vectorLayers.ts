@@ -8,6 +8,7 @@ import { morphPath } from "../vector/muscle";
 import type { Appearance, Paint } from "../vector/stroke";
 import { evalKeys, setKey } from "./keys";
 import { uid } from "./project";
+import { EMISSIVE_NAME } from "./vectorLight";
 import type { Project, ShapeLayer } from "./types";
 
 // ------------------------------------------------------------------ import --
@@ -58,6 +59,7 @@ export function vectorLayersFromSvg(p: Project, svg: SvgLayers, opts: { parallax
       appearance: looks[0] ? JSON.parse(JSON.stringify(looks[0])) : { items: [] }, looks, pathLook, opacity: 1
     };
     if (opts.parallax) L.depth = depthFromOrder(i, svg.groups.length);
+    if (EMISSIVE_NAME.test(g.name)) L.unlit = true;      // sky, moon, flames, glows: "No light" (switch it back on in the panel)
     const bl = bleedMasks(paths, { x0: (-ox) / k - cx, y0: (-oy) / k - cy, x1: (W - ox) / k - cx, y1: (H - oy) / k - cy });
     if (Object.keys(bl).length) L.bleed = bl;
     return L;

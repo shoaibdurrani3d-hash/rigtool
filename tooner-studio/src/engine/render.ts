@@ -9,6 +9,7 @@ import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
 import { faceWobbleAt, hostHeadWobble } from "./wobble";
 import type { Animated, CharacterLayer, ImageLayer, Key, Project, RigLayer, ShapeLayer } from "./types";
 import { bleedPaths, frameInLayer, lookRuns, shapeAt } from "./vectorLayers";
+import { shapeLighting } from "./vectorLight";
 import { swapsFor } from "./faceSwap";
 import { drawTransition, transitionAt } from "./transitions";
 import { drawCaptions } from "./captions";
@@ -830,7 +831,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       let E = shapeAt(l, project, t);   // 14E: keyframes, parallax depth, shape keys (unchanged layer when it has none)
       if (E.bleed) { const fr = frameInLayer(E, cam, W, H); if (fr) E = bleedPaths(E, fr); }   // 14F: backdrop rectangles always cover the view
       const c = cam.project([E.x, E.y, E.z]);
-      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [E.x, E.y, E.z] }, lit: E.unlit ? undefined : { A: null, mode: "tint" }, draw: amb(E, [E.x, E.y, E.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, E, cam, t, hits)) });
+      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [E.x, E.y, E.z] }, lit: E.looks?.length ? shapeLighting(E) : E.unlit ? undefined : { A: null, mode: "tint" }, draw: amb(E, [E.x, E.y, E.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, E, cam, t, hits)) });
     } else if (l.kind === "rig") {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
@@ -1040,7 +1041,7 @@ function layerOf(it: LayerItem, ctx: CanvasRenderingContext2D, base: DOMMatrix, 
   if (A) { const pr = cam.project(A.foot); if (pr) A.s = A.s * pr.s; }
   // the area around it only (its buffers, shading, rim and shadow): a character is a small part of the frame
   let x0 = 0, y0 = 0, bw = cw, bh = chh;
-  if (A) {
+  if (A && !A.full) {
     const F = cam.project(A.foot), T = cam.project([A.foot[0], A.foot[1] - A.size, A.foot[2]]);
     if (F && T) {
       const P = (q: { x: number; y: number }) => [base.a * q.x + base.c * q.y + base.e, base.b * q.x + base.d * q.y + base.f];

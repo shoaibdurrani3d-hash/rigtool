@@ -117,7 +117,7 @@ export function buffer(w: number, h: number): HTMLCanvasElement {
 }
 export const canLight = () => typeof document !== "undefined" && typeof document.createElement === "function";
 
-export interface LitAnchor { foot: V3; size: number; s: number }   // world foot point, height (world), screen scale
+export interface LitAnchor { foot: V3; size: number; s: number; full?: boolean }   // full: the layer is not character-shaped (wide set pieces): no crop around the foot   // world foot point, height (world), screen scale
 
 // screen direction (unit) toward a world direction / point, and how much it faces the camera (−1 behind … 1 front)
 function screenDir(cam: Projector, from: V3, dir: V3): { x: number; y: number; front: number } | null {
@@ -155,6 +155,15 @@ function edgeMask(src: HTMLCanvasElement, dx: number, dy: number, color: string,
   return m;
 }
 
+// the colour a lit layer is multiplied by: the scene's tint at the ambient level (a little brighter where a light shades it)
+export const tintOf = (rig: LightRig, shaded: boolean) => mulColor(rig.tint, Math.min(1, rig.ambient + (shaded ? 0.12 : 0)));
+// a flat colour as the lit layer shows it (unlit = as drawn): the same multiply lightBuffer does, for one colour
+export function litColor(color: string, rig: LightRig | null, lit: boolean, shaded = lit): string {
+  if (!rig || !lit) return color;
+  const t = hex(tintOf(rig, shaded)), c = hex(color);
+  return toHex((c[0] * t[0]) / 255, (c[1] * t[1]) / 255, (c[2] * t[2]) / 255);
+}
+
 // light a layer's buffer in place. full = band + rim (characters, objects); tint = colour only; scene = background tint
 export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor | null, mode: "full" | "tint" | "scene", zoom = 1, mat?: DOMMatrix) {
   const full = mode === "full";
@@ -183,7 +192,7 @@ export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector,
     if (sp) glows.push({ sx: mat ? mat.a * sp.x + mat.c * sp.y + mat.e : sp.x, sy: mat ? mat.b * sp.x + mat.d * sp.y + mat.f : sp.y, r: P.radius * sp.s * zoom, color: P.color, k: fall });
   }
   // 2) tint: ambient level × light colour
-  const base = mulColor(rig.tint, Math.min(1, rig.ambient + (shades.length ? 0.12 : 0)));
+  const base = tintOf(rig, shades.length > 0);
   const src = copyOf(c);
   multiply(c, base, src);
   if (full) for (const S of shades) {
@@ -211,6 +220,17 @@ export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector,
   }
 }
 function copyOf(c: HTMLCanvasElement) { const b = buffer(c.width, c.height); b.getContext("2d")!.drawImage(c, 0, 0); return b; }
+
+// the cast shadow of a layer standing at A (world), as a screen polygon: its foot line sheared away from the sun along the ground
+// (the same shear castShadow draws with); null = no sun / no cast
+export function shadowQuad(rig: LightRig, cam: Projector, A: LitAnchor, halfWidth: number): { x: number; y: number }[] | null {
+  const K = rig.key;
+  if (!K || !K.cast || K.castOp <= 0.01) return null;
+  const cot = Math.min(4, Math.min(5, 1 / Math.tan((Math.max(3, Math.min(89, K.height)) * Math.PI) / 180)) * K.castLen);
+  const hz = Math.hypot(K.dir[0], K.dir[2]) || 1, ox = -(K.dir[0] / hz) * A.size * cot, oz = -(K.dir[2] / hz) * A.size * cot;
+  const q = [[-halfWidth, 0], [halfWidth, 0], [halfWidth + ox, oz], [-halfWidth + ox, oz]].map(([dx, dz]) => cam.project([A.foot[0] + dx, A.foot[1], A.foot[2] + dz]));
+  return q.every(Boolean) ? (q as { x: number; y: number }[]).map((p) => ({ x: p.x, y: p.y })) : null;
+}
 
 // the silhouette laid on the ground away from the sun (drawn under the layer)
 export function castShadow(dst: CanvasRenderingContext2D | null, src: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor, zoom: DOMMatrix, ox = 0, oy = 0, measure?: { x0: number; y0: number; x1: number; y1: number }) {
