@@ -103,6 +103,8 @@ export interface ShapeLayer {
   unlit?: boolean;       // not shaded / tinted by the scene's lights ("No light": emissive)
   litAs?: "auto" | "object" | "backdrop";   // 14F lighting: object = shaded + cast shadow, backdrop = tint only (auto: by size / depth)
   noCast?: boolean;      // 14F: no cast ground shadow
+  pathGroup?: number[];  // 14F: which sub-group of the SVG layer each path came from (index into groupNames), for "Split into parts"
+  groupNames?: string[];
   bleed?: Record<number, number>;   // 14F overscan: path index -> sides (1 left, 2 top, 4 right, 8 bottom) of a frame-sized backdrop rectangle that grow outward to always cover the camera's view
   tracks?: Record<string, Key<number>[]>;   // keyframes: x y z rot scale opacity depth, and "shape.<key>" morph weights
   trackAnim?: Record<string, boolean>;

@@ -9,6 +9,35 @@ import {
 } from "../engine/vectorLayers";
 import { evalKeys, setKey } from "../engine/keys";
 import type { ShapeLayer } from "../engine/types";
+import { canMerge, canSplit, mergeLayers, splitLayer } from "../engine/vectorSplit";
+import { useStore } from "./store";
+
+// split / merge, also used by the Outliner's context menu
+export function splitSelected(id: string) {
+  const st = useStore.getState();
+  let ids: string[] = [];
+  st.commit((p) => { ids = splitLayer(p, id); }, "Split into parts");
+  if (ids.length) { st.select(ids[0]); useStore.setState({ multi: ids.slice(1) }); }
+}
+export function mergeSelected() {
+  const st = useStore.getState();
+  let id: string | null = null;
+  st.commit((p) => { id = mergeLayers(p, [st.selection || "", ...st.multi]); }, "Merge layers");
+  if (id) st.select(id);
+}
+
+export function PartsBox({ L }: { L: ShapeLayer }) {
+  const multi = useStore((s) => s.multi), project = useStore((s) => s.project);
+  const split = canSplit(L), merge = canMerge(project.layers, [L.id, ...multi]);
+  if (!split && !merge) return null;
+  return (
+    <>
+      <h5>Parts</h5>
+      {split && <div className="prop"><button title="One layer per part (sub-group) of the imported SVG layer, at the same place and in the same order; keyframes are copied to each part." onClick={() => splitSelected(L.id)}>Split into parts ({L.groupNames?.length || new Set(L.pathGroup).size})</button></div>}
+      {merge && <div className="prop"><button title="Shift+click other vector layers, then merge them into one layer (at the place of the lowest). Each becomes a part, so it can be split again." onClick={() => mergeSelected()}>Merge selected layers ({1 + multi.length})</button></div>}
+    </>
+  );
+}
 
 function useUpd(L: ShapeLayer) {
   const s = usePanelStore();

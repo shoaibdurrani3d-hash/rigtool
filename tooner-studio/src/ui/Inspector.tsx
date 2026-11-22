@@ -13,7 +13,7 @@ import { TrackNum } from "./PartCard";
 import { partStrokes, PARTS } from "../engine/charart";
 import { mergeShapes } from "../engine/shapes";
 import { lookRuns } from "../engine/vectorLayers";
-import { LookEditor, ShapeChannels, ShapeKeysBox } from "./VectorLayerPanel";
+import { LookEditor, PartsBox, ShapeChannels, ShapeKeysBox } from "./VectorLayerPanel";
 import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stroke";
 import type { BoolOp } from "../vector/boolean";
 import { AnimPaint, AppearanceEditor } from "./AppearanceEditor";
@@ -265,6 +265,7 @@ function ShapePanel({ L }: { L: ShapeLayer }) {
         <h5>Appearance</h5>
         <AppearanceEditor items={L.appearance.items} onChange={(it) => upd((l) => { l.appearance.items = it; })} active={s.activeItem} setActive={s.setActiveItem} />
       </>}
+      <PartsBox L={L} />
       <ShapeKeysBox L={L} />
     </>
   );

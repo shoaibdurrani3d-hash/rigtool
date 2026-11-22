@@ -12,7 +12,7 @@ import { EMISSIVE_NAME } from "./vectorLight";
 import type { Project, ShapeLayer } from "./types";
 
 // ------------------------------------------------------------------ import --
-export interface SvgLayerGroup { name: string; items: VecItem[] }
+export interface SvgLayerGroup { name: string; items: VecItem[]; itemPart?: number[]; partNames?: string[] }   // itemPart: the direct sub-group (index into partNames) every item came from
 export interface SvgLayers { width: number; height: number; groups: SvgLayerGroup[]; warnings: string[] }
 
 // top-level groups -> one entry each (deeper groups flattened, drawing order kept); loose top-level shapes -> one entry named after the file
@@ -27,11 +27,26 @@ export function importSvgLayers(text: string, fileName = "SVG"): SvgLayers {
   };
   for (const c of container.children) {
     if (!isSvgDrawable(c)) continue;
-    const items: PartItem[] = [];
-    collect(c, m0, st0, items, css, ids, warnings, 1);
-    const v = vec(items);
+    // a group is collected one direct child at a time (same transform / style as the whole group), so every path remembers its sub-group
+    const items: VecItem[] = [], itemPart: number[] = [], partNames: string[] = [];
+    let looseIdx = -1;
+    if (c.tag === "g") {
+      for (const ch of c.children) {
+        if (!isSvgDrawable(ch)) continue;
+        const raw: PartItem[] = [];
+        collect({ ...c, children: [ch] }, m0, st0, raw, css, ids, warnings, 1);
+        const vv = vec(raw);
+        if (!vv.length) continue;
+        let pi: number;
+        if (ch.tag === "g") { pi = partNames.length; partNames.push(svgNodeName(ch) || "part " + (pi + 1)); looseIdx = -1; }
+        else if (looseIdx >= 0) pi = looseIdx;                                          // neighbouring loose shapes are one part
+        else { pi = looseIdx = partNames.length; partNames.push("part " + (pi + 1)); }
+        for (const it of vv) { items.push(it); itemPart.push(pi); }
+      }
+    } else { const raw: PartItem[] = []; collect(c, m0, st0, raw, css, ids, warnings, 1); items.push(...vec(raw)); }
+    const v = items;
     if (!v.length) continue;
-    if (c.tag === "g") { n++; groups.push({ name: svgNodeName(c) || "Layer " + n, items: v }); }
+    if (c.tag === "g") { n++; groups.push({ name: svgNodeName(c) || "Layer " + n, items: v, itemPart, partNames }); }
     else if (loose) loose.items.push(...v);
     else { loose = { name: base, items: v }; groups.push(loose); }   // stays at the place of its first shape in the stack
   }
@@ -52,12 +67,13 @@ export function vectorLayersFromSvg(p: Project, svg: SvgLayers, opts: { parallax
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const it of g.items) for (const q of it.paths) for (const nd of q.nodes) { x0 = Math.min(x0, nd.x); y0 = Math.min(y0, nd.y); x1 = Math.max(x1, nd.x); y1 = Math.max(y1, nd.y); }
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const paths: VPath[] = [], pathLook: number[] = [], looks: Appearance[] = [];
-    g.items.forEach((it, j) => { looks.push(it.appearance); for (const q of it.paths) { paths.push(mapPath(q, (x, y) => [x - cx, y - cy])); pathLook.push(j); } });
+    const paths: VPath[] = [], pathLook: number[] = [], looks: Appearance[] = [], pathGroup: number[] = [];
+    g.items.forEach((it, j) => { looks.push(it.appearance); for (const q of it.paths) { paths.push(mapPath(q, (x, y) => [x - cx, y - cy])); pathLook.push(j); pathGroup.push(g.itemPart?.[j] ?? 0); } });
     const L: ShapeLayer = {
       id: uid("shape"), kind: "shape", name: g.name, visible: true, paths, x: ox + cx * k, y: oy + cy * k, z: 0, rotation: 0, scale: k,
       appearance: looks[0] ? JSON.parse(JSON.stringify(looks[0])) : { items: [] }, looks, pathLook, opacity: 1
     };
+    if (g.partNames && g.partNames.length > 1) { L.pathGroup = pathGroup; L.groupNames = g.partNames.slice(); }
     if (opts.parallax) L.depth = depthFromOrder(i, svg.groups.length);
     if (EMISSIVE_NAME.test(g.name)) L.unlit = true;      // sky, moon, flames, glows: "No light" (switch it back on in the panel)
     const bl = bleedMasks(paths, { x0: (-ox) / k - cx, y0: (-oy) / k - cy, x1: (W - ox) / k - cx, y1: (H - oy) / k - cy });

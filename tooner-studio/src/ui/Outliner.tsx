@@ -7,6 +7,8 @@ import { importSvgLayersFlow } from "./svgLayersFlow";
 import { activeAttach } from "../engine/props";
 import { FIELD_KINDS, FIELD_LABEL, COLLIDER_SHAPES } from "../engine/helpers";
 import type { Layer } from "../engine/types";
+import { canMerge, canSplit } from "../engine/vectorSplit";
+import { mergeSelected, splitSelected } from "./VectorLayerPanel";
 
 type Cat = "char" | "model" | "obj" | "fx" | "collider" | "field" | "light" | "other";
 const CATS: { k: Cat; label: string; icon: string }[] = [
@@ -55,9 +57,10 @@ export function AddMenu({ onClose, style }: { onClose: () => void; style?: React
 }
 
 export default function Outliner() {
-  const layers = useStore((s) => s.project.layers), selection = useStore((s) => s.selection), time = useStore((s) => s.time);
+  const layers = useStore((s) => s.project.layers), selection = useStore((s) => s.selection), multi = useStore((s) => s.multi), time = useStore((s) => s.time);
   const [open, setOpen] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("tooner.outliner") || "{}"); } catch { return {}; } });
   const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [folded, setFolded] = useState(() => { try { return localStorage.getItem("tooner.outliner.fold") === "1"; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem("tooner.outliner", JSON.stringify(open)); localStorage.setItem("tooner.outliner.fold", folded ? "1" : "0"); } catch { /* private */ } }, [open, folded]);
   const tree = useMemo(() => {
@@ -69,8 +72,9 @@ export default function Outliner() {
   const st = useStore.getState;
   const row = (l: Layer, depth: number) => (
     <div key={l.id}>
-      <div className={"ol-row" + (selection === l.id ? " sel" : "") + (l.visible ? "" : " hidden")} style={{ paddingLeft: 6 + depth * 14 }} data-id={l.id}
-        onClick={() => st().select(l.id)} title={l.name}>
+      <div className={"ol-row" + (selection === l.id || multi.includes(l.id) ? " sel" : "") + (l.visible ? "" : " hidden")} style={{ paddingLeft: 6 + depth * 14 }} data-id={l.id}
+        onClick={(e) => { if ((e.ctrlKey || e.metaKey || e.shiftKey) && st().selection && st().selection !== l.id) st().toggleMulti(l.id); else st().select(l.id); }}
+        onContextMenu={(e) => { if (l.kind !== "shape") return; e.preventDefault(); if (st().selection !== l.id && !st().multi.includes(l.id)) st().select(l.id); setMenu({ x: e.clientX, y: e.clientY, id: l.id }); }} title={l.name}>
         <span className="ol-ico">{l.kind === "character" || l.kind === "rig" ? "🧍" : l.kind === "light" ? "💡" : l.kind === "prop" && l.helper ? (l.helper.kind === "collider" ? "▣" : "🌀") : iconOf(l)}</span>
         <span className="ol-name">{l.name}</span>
         <button className="ol-eye" title={l.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); st().updateLayer(l.id, (x) => { x.visible = !x.visible; }); }}>{l.visible ? "👁" : "–"}</button>
@@ -87,6 +91,16 @@ export default function Outliner() {
         <button className="ol-add" onClick={() => setAdding(!adding)} title="Add a collider, force field or light (Shift+A in the viewport)">+ Add</button>
       </div>
       {adding && <AddMenu onClose={() => setAdding(false)} />}
+      {menu && (() => {
+        const L = layers.find((q) => q.id === menu.id), ids = [selection || "", ...multi];
+        return L ? (
+          <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onMouseLeave={() => setMenu(null)}>
+            {canSplit(L) && <button onClick={() => { splitSelected(L.id); setMenu(null); }}>Split into parts</button>}
+            {canMerge(layers, ids) && <button onClick={() => { mergeSelected(); setMenu(null); }}>Merge selected layers</button>}
+            {!canSplit(L) && !canMerge(layers, ids) && <button disabled>Nothing to split / merge (Ctrl+click adds layers)</button>}
+          </div>
+        ) : null;
+      })()}
       {!folded && (
         <div className="ol-body">
           <div className={"ol-row ol-cam" + (selection === "__camera" ? " sel" : "")} onClick={() => st().select("__camera")} title="The camera: shots and moves are in the Inspector. Select it, then use Edit the camera in the scene to move and aim it with a gizmo">
