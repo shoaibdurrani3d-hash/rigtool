@@ -42,6 +42,17 @@ export default function FaceKitPanel({ L }: { L: FaceKitLayer }) {
           <option value="">Free (in the scene)</option>{hosts.map((h) => <option key={h.id} value={h.id}>{h.name}'s head</option>)}
         </select>
       </div>
+      {(() => {
+        const A = L.attach, host = A ? hosts.find((h) => h.id === A.layer) : null, tgt = host || hosts.find((h) => h.id === s.selection) || hosts.find((h) => h.kind === "rig") || hosts[0];
+        const bone = (h: typeof tgt) => (h && h.kind === "rig" ? (h.skeleton?.bones.find((b) => /^head$/i.test(b.name.trim()))?.name || "Head") : "head");
+        return (
+          <div className="prop"><span className="lbl">Head</span>
+            {host
+              ? <><span title="The kit follows this bone: it is sized to the head art and turns with the head">Attach to head: {host.name} · {bone(host)}</span> <button onClick={() => upd((l) => { l.attach = null; })}>Detach</button></>
+              : tgt ? <button onClick={() => upd((l) => { l.attach = { layer: tgt.id }; if (l.scale > 1.2) l.scale = 1; })} title="Put the kit on the head of this character (sized to its head)">Attach to head: {tgt.name} · {bone(tgt)}</button> : <span className="hint">Add a character or rig to attach it to a head.</span>}
+          </div>
+        );
+      })()}
       <Num label="Size" value={L.scale} min={0.1} max={4} step={0.01} onChange={(v) => upd((l) => { l.scale = v; })} />
       {!L.attach && <><Num label="X" value={L.x} min={-500} max={2500} onChange={(v) => upd((l) => { l.x = v; })} /><Num label="Y" value={L.y} min={-500} max={1500} onChange={(v) => upd((l) => { l.y = v; })} /></>}
       <div className="facetabs">{TABS.map((x) => <button key={x} className={tab === x ? "on" : ""} onClick={() => go(x)}>{x}</button>)}</div>

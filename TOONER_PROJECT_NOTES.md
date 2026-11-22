@@ -49,6 +49,9 @@ Goal: purely 2D cartoon work, but backgrounds feel alive.
   (3) gizmo: Viewport shows gizmo3d for a selected shape (Select tool); mode "gshape" -> `applyShapeGizmo` / `setShapeValAuto` (vectorLayers.ts), store.autoKey keys at the playhead, `multi` follows.
   (4) split / merge: `ShapeLayer.pathGroup/groupNames` set at import (direct sub-groups); `vectorSplit.ts` splitLayer / mergeLayers; Inspector "Parts" box + Outliner right-click (Ctrl/Shift+click = multi). Parts are re-centred on their own middle unless rot/scale are keyed.
   NOT tested in the app/viewport: any drawing, the gizmo drag, the Outliner menu, lit rendering; merged layers take the first (lowest) layer's depth / keys.
+- 14G "humanoids" (DONE in code, unit-tested only; fixture `examples/assets/humanoid-felix.svg`, tests `tests/phase14g-humanoid.test.ts`, `phase14g-facekit.test.ts`):
+  (1) `rigSkeleton` (rig/rigpose.ts) eases arm reaches toward the centre line (`easeInward`, only when the art has shoulder width); `libraryDrive` (rig/skeleton.ts) retargets the library onto a humanoid custom skeleton by bone NAME (`humanoidJoints`), called from `fk`; `skeleton.library=false` opts out; legs / feet "over-extend" was NOT reproduced (only the feet ground offset of custom skeletons was fixed in `rigMetrics`).
+  (2) `kitPlaceOf` / `kitHeadOf` / `rigHeadFrame` (engine/render.ts): the kit sits on the posed head art's bbox (centre + width); `drawKit(..., hideHead)` hides the kit's head circle; FaceKitPanel "Attach to head" / "Detach"; `hostYaw` returns 0 for a flat rig in a front pose. Eye line at 45 % of the head height is NOT done (centre on centre only).
 - 14D Animated background critters: flapping birds/butterflies/leaves on a path, flock spawner.
 
 ### Then: Phase 15 "Lighting 2.0" (port of Blender stages 20A + 20B, in 2D)

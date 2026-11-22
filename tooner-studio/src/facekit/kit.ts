@@ -473,8 +473,11 @@ export function superB(b: Bez, corner: number): Bez {
   return { start: pts[0], closed: true, segs };
 }
 const darker = (c: string | null, k: number) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ""); if (!m) return c || "#c9a07a"; const n = parseInt(m[1], 16); return "#" + [16, 8, 0].map((sh) => Math.round(((n >> sh) & 255) * k).toString(16).padStart(2, "0")).join(""); };
-export function drawKit(ctx: CanvasRenderingContext2D, F0: FKFrame, X?: KitSwaps) {
+// on a rig that has its own head art the kit's head circle is only a size guide
+export const withoutHead = (F: FKFrame): FKFrame => ({ ...F, parts: F.parts.filter((P) => P.part.kind !== "head") });
+export function drawKit(ctx: CanvasRenderingContext2D, F0: FKFrame, X?: KitSwaps, hideHead = false) {
   let F = F0;
+  if (hideHead) F = withoutHead(F);
   const pl = F.plate;
   if (pl && pl.corner < 0.999) {
     // the face layer's corners: circle -> rounded square

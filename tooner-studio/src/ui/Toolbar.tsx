@@ -65,7 +65,9 @@ export async function importBackgroundFlow() {
 async function addFace(v: string) {
   const st = useStore.getState();
   const sel = st.project.layers.find((l) => l.id === st.selection);
-  const host = sel && (sel.kind === "character" || sel.kind === "rig") ? sel.id : null;
+  const heads = st.project.layers.filter((l) => l.kind === "character" || l.kind === "rig");
+  // a rig selected (or a kit dropped with one rig in the scene): the kit goes on that rig's head
+  const host = sel && (sel.kind === "character" || sel.kind === "rig") ? sel.id : v !== "legacy" && heads.length === 1 && heads[0].kind === "rig" ? heads[0].id : null;
   if (v === "legacy") { st.addFace(host ? "" : "Man", host); return; }
   if (v === "kit") { await st.addFaceKit(null, null, host); return; }
   if (v === "kit-template") { const { KIT_TEMPLATE } = await import("../facekit/kitTemplate"); download("tooner-face-kit.svg", new Blob([KIT_TEMPLATE], { type: "image/svg+xml" })); return; }

@@ -7,7 +7,7 @@ import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
 import { faceWobbleAt, hostHeadWobble } from "./wobble";
-import type { Animated, CharacterLayer, ImageLayer, Key, Project, RigLayer, ShapeLayer } from "./types";
+import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, Project, RigLayer, ShapeLayer } from "./types";
 import { bleedPaths, frameInLayer, lookRuns, shapeAt } from "./vectorLayers";
 import { shapeLighting } from "./vectorLight";
 import { swapsFor } from "./faceSwap";
@@ -16,6 +16,7 @@ import { drawCaptions } from "./captions";
 import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LightRig, type LitAnchor } from "./lighting";
 import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, type PosedPart } from "../rig/rigpose";
 import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
+import { itemPoints } from "../rig/bones";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
 import { faceMod, loadFace } from "../face/loader";
@@ -479,7 +480,13 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
 // which way a character's face points, seen from the camera (0 = at the camera,
 // +90 = to screen right): face rigs turn with it
 export function hostYaw(h: Animated, project: Project, t: number, cam: Projector): number {
-  const f = h.kind === "character" ? skeletonAt(h, project, t).forward : rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks).forward;
+  let f: V3;
+  if (h.kind === "character") f = skeletonAt(h, project, t).forward;
+  else {
+    const sk = rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks);
+    if (sk.flat && sk.wf > 0.5) return 0;      // a flat rig drawn from the front (a front pose) shows its face, not its profile
+    f = sk.forward;
+  }
   const x = f[0] * cam.right[0] + f[1] * cam.right[1] + f[2] * cam.right[2];
   const z = -(f[0] * cam.forward[0] + f[1] * cam.forward[1] + f[2] * cam.forward[2]);
   return (Math.atan2(x, z) * 180) / Math.PI;
@@ -498,6 +505,46 @@ function headOf(h: Animated, project: Project, t: number, cam: Projector): { x: 
     return { x: (N.x + T.x) / 2, y: (N.y + T.y) / 2, r: Math.hypot(T.x - N.x, T.y - N.y) / 2, rot: Math.atan2(T.y - N.y, T.x - N.x) + Math.PI / 2, depth: N.depth };
   }
   return null;
+}
+// 14G: the head ART of a rig (the part named head / face / skull), where it is posed: its centre, turn and width on screen.
+// A face kit sits on this (the head's own bounding box), not on a neck-to-head-top guess.
+const HEAD_NAME = /^(head|face|skull)\b/i;
+const headBoxCache = new WeakMap<object, { cx: number; cy: number; w: number; h: number }>();
+export const rigHeadPart = (h: RigLayer) => h.parts.find((q) => q.visible !== false && HEAD_NAME.test(q.name.replace(/[_-]/g, " ")));
+export const rigHasHeadArt = (h: Animated) => h.kind === "rig" && !!rigHeadPart(h);
+function rigHeadFrame(h: RigLayer, project: Project, t: number, cam: Projector): { x: number; y: number; r: number; rot: number; depth: number } | null {
+  const part = rigHeadPart(h);
+  if (!part) return null;
+  const pr = rigPosed(h, project, t, cam, !isPosed(h) && !h.skeleton?.bones.length);
+  const pp = pr && pr.parts.find((q) => q.part === part);
+  if (!pr || !pp) return null;
+  let B = headBoxCache.get(part.items);
+  if (!B) {
+    const pts = itemPoints(part.items);
+    if (!pts.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    B = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+    headBoxCache.set(part.items, B);
+  }
+  const c = pp.map ? pp.map(B.cx, B.cy) : affApply(pp.aff, B.cx, B.cy), a = pp.aff;
+  const up: [number, number] = [-a[2], -a[3]];                        // where the art's "up" points on screen
+  const wpx = Math.hypot(a[0], a[1]) * B.w;
+  const J0 = Object.values(pr.J)[0];
+  return { x: c[0], y: c[1], r: wpx / 2, rot: Math.atan2(up[0], -up[1]), depth: pr.J.neck?.depth ?? J0?.depth ?? 0 };
+}
+// where a face kit sits: on its host's head (a rig: the head art's box; a character: its head circle) or free in the scene
+export function kitHeadOf(host: Animated, project: Project, t: number, cam: Projector) {
+  return (host.kind === "rig" ? rigHeadFrame(host, project, t, cam) : null) || headOf(host, project, t, cam);
+}
+export function kitPlaceOf(l: FaceKitLayer, project: Project, t: number, cam: Projector): { x: number; y: number; s: number; rot: number; depth: number } | null {
+  const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
+  if (host && (host.kind === "character" || host.kind === "rig")) {
+    const h = kitHeadOf(host, project, t, cam);
+    if (h) return { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01 };
+  }
+  const c = cam.project([l.x, l.y, l.z]);
+  return c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null;
 }
 function faceHitPath(p: { x: number; y: number; s: number }): VPath {
   const r = 85 * p.s;
@@ -692,15 +739,11 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     if (l.kind === "facekit") {
       const FM = faceMod();
       if (!FM) { void loadFace(); continue; }
-      let place: { x: number; y: number; s: number; rot: number; depth: number } | null = null;
       const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
       let kturn = 0;                                       // the face turns with the character (sphere)
       if (host && (host.kind === "character" || host.kind === "rig") && (l.sphere?.auto ?? true)) { kturn = hostYaw(host, project, t, cam); }
-      if (host && (host.kind === "character" || host.kind === "rig")) {
-        const h = headOf(host, project, t, cam);
-        if (h) place = { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01 };
-      }
-      if (!place) { const c = cam.project([l.x, l.y, l.z]); place = c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null; }
+      const place = kitPlaceOf(l, project, t, cam);
+      const noHead = !!host && rigHasHeadArt(host);        // the rig draws its own head: the kit's head circle is only a size guide
       if (place) {
         const P = place;
         const fRot = (trackAt(l, "fk.face.rot", t) * Math.PI) / 180, fSx = trackAt(l, "fk.face.sx", t), fSy = trackAt(l, "fk.face.sy", t);   // the whole face layer: rotation, squash / stretch
@@ -716,8 +759,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
           if (sw) {
             // the face without expressions / blinks: what a shape used as a part is fitted to
             const calm = { ...l, poseKeys: {}, blinks: [], blink: { ...l.blink, auto: false }, tracks: Object.fromEntries(Object.entries(l.tracks).filter(([k]) => !/\.close$|^fk\.x\./.test(k))) };
-            FM.drawKit(ctx, W(FM.kitFrame(l, t, project.fps, { turn: kturn })), { swaps: sw, rest: W(FM.kitFrame(calm, t, project.fps, { turn: kturn })), t });
-          } else FM.drawKit(ctx, W(FM.kitFrame(l, t, project.fps, { turn: kturn })));
+            FM.drawKit(ctx, W(FM.kitFrame(l, t, project.fps, { turn: kturn })), { swaps: sw, rest: W(FM.kitFrame(calm, t, project.fps, { turn: kturn })), t }, noHead);
+          } else FM.drawKit(ctx, W(FM.kitFrame(l, t, project.fps, { turn: kturn })), undefined, noHead);
           ctx.restore();
           if (hits) hits.push({ id: l.id, head: { x: P.x, y: P.y, s: P.s, depth: P.depth }, joints: { head: { x: P.x, y: P.y, s: P.s, depth: 0 } }, ground: null, shape: [FM.kitHitPath(P.x, P.y, P.s, l.radius)], kind: "shape" });
         } });
@@ -1098,7 +1141,7 @@ function facePartsPass(project: Project, t: number, cam: Projector) {
     if (!l.visible || (l.kind !== "face" && l.kind !== "facekit") || !l.attach) continue;
     const host = project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined;
     if (!host || (host.kind !== "character" && host.kind !== "rig")) continue;
-    const h = headOf(host, project, t, cam);
+    const h = l.kind === "facekit" ? kitHeadOf(host, project, t, cam) : headOf(host, project, t, cam);
     if (!h) continue;
     let pts: Record<string, [number, number]>;
     if (l.kind === "facekit") {

@@ -2,6 +2,18 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 14G: humanoid rigs play the library, face kit on the head
+
+- **Wide-shouldered humanoids** ("+ Rig my art", 12 parts, arms hanging from shoulders far off the body column): the human rig starts the arms at the art's own
+  shoulder pivots and eases any reach toward the body centre line, so a hand never crosses the body in Walk (stick figures are unchanged).
+- **Humanoid custom skeleton** (bones named Torso, Neck, Head, Shoulder R/L, Arm R 1/2, Hand R, Leg R 1/2, Foot R...) now plays the same 665 poses / 164 animations:
+  each bone turns to the direction its joint pair has in the human rig (same joint angles), the hips move / bob with the pose. Your own rotation tracks stack on top.
+  Rig panel: "Plays the poses / animations library" switch.
+- **Face kit** ("+ Face > Your face kit SVG…" / premade kit) with a rig selected (or the only rig in the scene) attaches to the rig's head: sized to the head art's box,
+  centred on it, follows the head bone, turns with the character; the kit's own head circle is hidden. Face kit panel: "Attach to head: <bone>" / "Detach".
+  A flat rig drawn from the front now shows the face (it used to turn to profile).
+- Tests: `tests/phase14g-humanoid.test.ts`, `tests/phase14g-facekit.test.ts` (fixture `examples/assets/humanoid-felix.svg`). Not tested in the app / Windows build.
+
 ## Phase 14F: shots work (camera, lights, gizmo, split / merge)
 
 For a whole shot imported with **+ SVG layers**:
