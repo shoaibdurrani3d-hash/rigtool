@@ -2,6 +2,21 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 14I: shot packs -> animated projects (`npm run shots`)
+
+Turns a pack exported from the Remotion cartoon (one scene SVG, one MP3 and one timeline JSON per shot, plus the rig bodies and face kits) into one `.tooner` project per shot,
+already animated: open it and fix only what is wrong (bones, faces, camera, sound).
+
+```
+cd tooner-studio
+npm run shots -- <packDir> <outDir> [shotId ...]        # all shots in <packDir>/shotdata when no id is given
+```
+`<packDir>`: `shotdata/<id>.json`, `shots/<id>_scene.svg`, `shots/<id>.mp3`, `characters/bodies/<rig>_rig.svg`, `characters/faces/<face>_face.svg`.
+`<outDir>` gets `<id>.tooner` per shot and `report.csv` (layers, rigged characters, keys, held objects, silhouettes, labels, kids' extra fields, warnings).
+Per shot: 1920x1080 / 30 fps project, the audio, the scene as parallax vector layers (names stay), one rigged character per `chars` entry (humanoid custom skeleton, arms / lean / head /
+hips / stance / position / size / flip keyed) with a face kit on its head (expressions at emotion changes, lip sync from `talk`, auto blink) and the camera move. On-screen labels, held
+objects, silhouettes and kids' extra fields are not built (listed in the report). Test: `tests/phase14i-shots.test.ts`. Code: `src/engine/shotProject.ts`, `scripts/shots-to-projects.ts`.
+
 ## Phase 14G: humanoid rigs play the library, face kit on the head
 
 - **Wide-shouldered humanoids** ("+ Rig my art", 12 parts, arms hanging from shoulders far off the body column): the human rig starts the arms at the art's own
