@@ -24,7 +24,7 @@ import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
-import { lookOfPath, setShapeVal, shapeAt, shapeVal } from "../engine/vectorLayers";
+import { applyShapeGizmo, lookOfPath, setShapeValAuto, shapeAt, shapeVal } from "../engine/vectorLayers";
 import type { Animated, CharacterLayer, Ease, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
 import { fk, newBoneId, solveIK } from "../rig/skeleton";
 import { flatten, mapPath, node, pointAt, tracePath, type VPath } from "../vector/geom";
@@ -162,7 +162,7 @@ export default function Viewport() {
       if (st.tool === "select" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "g" || e.key === "r" || e.key === "s")) {
         const O = st.project.layers.find((l) => l.id === st.selection);
         if (st.selection === "__camera" && (e.key === "g" || e.key === "r")) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : "rotate"); force((n) => n + 1); return; }
-        if (O && O.kind === "prop") { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
+        if (O && (O.kind === "prop" || (O.kind === "shape" && !O.guide))) { e.preventDefault(); e.stopImmediatePropagation(); st.setGizmoMode(e.key === "g" ? "move" : e.key === "r" ? "rotate" : "scale"); force((n) => n + 1); return; }
       }
       // a character without a part: G / R pick which gizmo shows (move arrows / rotate rings)
       if (!st.selPart && st.tool === "select" && !st.rigEdit && !e.ctrlKey && !e.metaKey && (e.key === "g" || e.key === "r")) {
@@ -346,6 +346,11 @@ export default function Viewport() {
         }
       }
       const G3 = Wp ? gizmo3d(camP, Wp.pos, gizmoMode, (78 * gizmoSize) / sc) : null;
+      if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
+    }
+    if (selLayer && selLayer.kind === "shape" && !selLayer.guide && tool === "select" && !playing) {      // 14F: a vector layer gets the same move / rotate / scale gizmo
+      const camP = makeProjector(cameraStateAt(project.camera, time), project.width, project.height), E = shapeAt(selLayer, project, time);
+      const G3 = gizmo3d(camP, [E.x, E.y, E.z], gizmoMode, (78 * gizmoSize) / sc);
       if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
     }
     // the shot camera as an object: select it in the Outliner (then "Edit the camera in the scene"): a move / turn gizmo at the camera, seen from the free view
@@ -579,6 +584,15 @@ export default function Viewport() {
         if (!O.tracks.scale?.length) v0.scale = 1;
         begin({ mode: "g3", x: p.x, y: p.y, cx: 0, cy: 0, id: O.id });
         Object.assign(drag.current!, { axis3: ax, g3: giz3.current, v0, pre });
+        return;
+      }
+    }
+    if (tool === "select" && giz3.current && s.selection && s.selection !== "__camera") {
+      const ax = hitGizmo3d(giz3.current, p.x, p.y, sc()), O = P.layers.find((l) => l.id === s.selection);
+      if (ax && O && O.kind === "shape" && !O.guide) {
+        const v0 = { x: shapeVal(O, "x", t), y: shapeVal(O, "y", t), z: shapeVal(O, "z", t), rot: shapeVal(O, "rot", t), scale: shapeVal(O, "scale", t) };
+        begin({ mode: "gshape", x: p.x, y: p.y, cx: 0, cy: 0, id: O.id });
+        Object.assign(drag.current!, { axis3: ax, g3: giz3.current, v0 });
         return;
       }
     }
@@ -991,6 +1005,27 @@ export default function Viewport() {
       }, true);
       return;
     }
+    if (d.mode === "gshape" && d.id) {
+      const D = d as Drag & { axis3: G3Axis; g3: G3; v0: Record<"x" | "y" | "z" | "rot" | "scale", number> }, q = toComp(e), tt = useStore.getState().time, auto = useStore.getState().autoKey;
+      const v = dragGizmo3d(D.g3, D.axis3, d.x, d.y, q.x, q.y), base = dragBase.current!;
+      const B = findShape(base, d.id), E0 = B ? shapeAt(B, base, tt) : null, f = B && E0 ? shapeVal(B, "scale", tt) / (E0.scale || 1) : 1;
+      const camB = makeProjector(cameraStateAt(base.camera, tt), base.width, base.height), roll = camB.roll || 0, sP = E0 ? camB.project([E0.x, E0.y, E0.z]) : null;
+      // a free move: the screen move, un-rolled, in the layer's world px
+      const dxs = q.x - d.x, dys = q.y - d.y, wpp = sP ? 1 / (sP.s || 1) : 1;
+      const free: [number, number] = [(dxs * Math.cos(roll) - dys * Math.sin(roll)) * wpp, (dxs * Math.sin(roll) + dys * Math.cos(roll)) * wpp];
+      live((qq) => {
+        const T = findShape(qq, d.id); if (!T) return;
+        applyShapeGizmo(T, D.v0, f, { mode: D.g3.mode, axis: D.axis3, v, free }, tt, auto);
+        // everything else selected moves / turns / scales by the same amount
+        for (const id of useStore.getState().multi.filter((m) => m !== d.id)) {
+          const O = findShape(qq, id), Bo = findShape(base, id); if (!O || !Bo || O.kind !== "shape") continue;
+          const o0 = { x: shapeVal(Bo, "x", tt), y: shapeVal(Bo, "y", tt), z: shapeVal(Bo, "z", tt), rot: shapeVal(Bo, "rot", tt), scale: shapeVal(Bo, "scale", tt) };
+          const fo = o0.scale / (shapeAt(Bo, base, tt).scale || 1);
+          applyShapeGizmo(O, o0, fo, { mode: D.g3.mode, axis: D.axis3, v, free }, tt, auto);
+        }
+      }, true);
+      return;
+    }
     if ((d.mode === "modalG" || d.mode === "gmove") && d.id) {
       const st = useStore.getState(), base = dragBase.current!, L = base.layers.find((l) => l.id === d.id) as Animated;
       const part = PART[(d as Drag & { part?: string }).part || ""], q = toComp(e);
@@ -1015,7 +1050,7 @@ export default function Viewport() {
         const B = B0.layers.find((l) => l.id === id), T = q.layers.find((l) => l.id === id);
         if (!B || !T) continue;
         if ((B.kind === "character" || B.kind === "rig") && (T.kind === "character" || T.kind === "rig")) T.x = setStatic(T.x, t, evalKeys(B.x, t, 0) + wx);
-        else if (B.kind === "shape" && T.kind === "shape") { setShapeVal(T, "x", t, shapeVal(B, "x", t) + wx); setShapeVal(T, "y", t, shapeVal(B, "y", t) + wy); }
+        else if (B.kind === "shape" && T.kind === "shape") { const ak = useStore.getState().autoKey; setShapeValAuto(T, "x", t, shapeVal(B, "x", t) + wx, ak); setShapeValAuto(T, "y", t, shapeVal(B, "y", t) + wy, ak); }
         else if (B.kind === "prop" && T.kind === "prop" && !activeAttach(B, t)) { setTrack(T, "x", t, trackAt(B, "x", t) + wx); setTrack(T, "y", t, trackAt(B, "y", t) + wy); }
       }
     };
@@ -1168,7 +1203,7 @@ export default function Viewport() {
       const w = planePoint(base, t, p.x, p.y, d.z || 0);
       // 14E: keyed at the playhead when animated; a parallax layer moves by the drag scaled back to its own depth
       const B = findShape(base, d.id), f = B ? shapeVal(B, "scale", t) / (shapeAt(B, base, t).scale || 1) : 1;
-      if (w) live((q) => { const T = findShape(q, d.id); if (T) { setShapeVal(T, "x", t, d.cx + (w[0] - d.w0![0]) * f); setShapeVal(T, "y", t, d.cy + (w[1] - d.w0![1]) * f); moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
+      if (w) live((q) => { const T = findShape(q, d.id); if (T) { const ak = useStore.getState().autoKey; setShapeValAuto(T, "x", t, d.cx + (w[0] - d.w0![0]) * f, ak); setShapeValAuto(T, "y", t, d.cy + (w[1] - d.w0![1]) * f, ak); moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
       return;
     }
     if (d.mode === "shape" && d.w0) {

@@ -91,6 +91,26 @@ export function toggleShapeAnim(l: ShapeLayer, k: ShapeChannel, t: number) {
   else l.tracks = { ...(l.tracks || {}), [k]: [{ t, v, ease: "smooth" }] };
   l.trackAnim = { ...(l.trackAnim || {}), [k]: isShapeAnim(l, k) };
 }
+// Auto-key: a channel that is not animated yet starts animating with a key at t (like the ⏱ stopwatch, then the value); otherwise as setShapeVal
+export function setShapeValAuto(l: ShapeLayer, k: ShapeChannel, t: number, v: number, auto: boolean) {
+  if (auto && !isShapeAnim(l, k)) { l.tracks = { ...(l.tracks || {}), [k]: [{ t, v, ease: "smooth" }] }; l.trackAnim = { ...(l.trackAnim || {}), [k]: true }; return; }
+  setShapeVal(l, k, t, v);
+}
+// The Move / Rotate / Scale gizmo on a vector layer. `v` is dragGizmo3d's value (world px along an axis / degrees / scale factor),
+// `f` converts the layer's drawn (parallax-scaled) world units back to its own channels (= its depth), v0 = the channels when the drag began.
+// Move X / Y / Z, free = a screen move already in world px ([dx, dy]); Rotate turns about Z (the flat layer's only turn); Scale is uniform.
+export type ShapeGizmo = { mode: "move" | "rotate" | "scale"; axis: "x" | "y" | "z" | "free"; v: number; free?: [number, number] };
+export function applyShapeGizmo(l: ShapeLayer, v0: Record<"x" | "y" | "z" | "rot" | "scale", number>, f: number, g: ShapeGizmo, t: number, auto: boolean) {
+  const set = (k: ShapeChannel, v: number) => setShapeValAuto(l, k, t, v, auto);
+  if (g.mode === "move") {
+    if (g.axis === "x") set("x", v0.x + g.v * f);
+    else if (g.axis === "y") set("y", v0.y - g.v * f);
+    else if (g.axis === "z") set("z", v0.z + g.v * f);
+    else if (g.free) { set("x", v0.x + g.free[0] * f); set("y", v0.y + g.free[1] * f); }
+  } else if (g.mode === "rotate") {
+    if (g.axis === "z" || g.axis === "free") set("rot", Math.round((v0.rot + g.v) * 10) / 10);
+  } else set("scale", Math.max(0.02, v0.scale * g.v));
+}
 // ◆: add a key at t (starts animating) or remove the key that is there
 export function toggleShapeKeyAt(l: ShapeLayer, k: ShapeChannel, t: number) {
   const tr = l.tracks?.[k];
