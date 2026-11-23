@@ -9,6 +9,8 @@ import type { Layer, Project, ShapeLayer } from "./types";
 const SUFFIX = /^(part|shapes?|props?|parts?)\d*$/i;
 const NN_ROLE = /^\d+[-_ ]+([A-Za-z]+)[-_ ]+(.+)$/;
 // the object a layer belongs to, from its name ("04-mid-YardBack-part" -> "YardBack"); null when the name has no object part
+// the role word of `NN-<role>-<Name>` ("01-sky-Stars" -> "sky"), lower case; null when the name has none
+export const roleOf = (name: string): string | null => NN_ROLE.exec(name.trim())?.[1].toLowerCase() ?? null;
 export function objectNameOf(name: string): string | null {
   const m = NN_ROLE.exec(name.trim());
   if (!m) return null;

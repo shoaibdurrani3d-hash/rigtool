@@ -7,8 +7,8 @@ import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
 import { faceWobbleAt, hostHeadWobble } from "./wobble";
-import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, Project, RigLayer, RigPart, ShapeLayer } from "./types";
-import { hiddenByGroup } from "./groups";
+import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, LayerMeta, Project, RigLayer, RigPart, ShapeLayer } from "./types";
+import { ancestors, groupXf, hiddenByGroup, throughGroup } from "./groups";
 import { bleedPaths, frameInLayer, lookRuns, shapeAt } from "./vectorLayers";
 import { shapeLighting } from "./vectorLight";
 import { swapsFor } from "./faceSwap";
@@ -76,14 +76,20 @@ export function placementOf(layer: Animated, project: Project, t: number) {
   const yaw = evalKeys(layer.yaw, t, 0);
   const d = travelAt(layer, P, t) * layer.scale;
   const yr = (yaw * Math.PI) / 180;
-  return {
+  const own = {
     x: evalKeys(layer.x, t, project.width / 2) + Math.cos(yr) * d,
     y: layer.gy?.length ? evalKeys(layer.gy, t, project.groundY) : project.groundY,      // on a 3D set's terrain (11A)
     z: evalKeys(layer.z, t, 0) - Math.sin(yr) * d,
-    yaw, scale: layer.scale,
+    yaw, scale: layer.scale };
+  // 14L: a rig inside a group is carried by it (move + size about the group's pivot; the group's turn only moves the body's place, it does not tilt the rig)
+  let gk = 1;
+  if (layer.kind === "rig" && (layer as LayerMeta).parent) for (const g of ancestors(project, layer)) { const f = groupXf(g, t); [own.x, own.y] = throughGroup(f, own.x, own.y); gk *= f.scale; }
+  return {
+    x: own.x, y: own.y, z: own.z,
+    yaw, scale: layer.scale * gk,
     // 14I (shot packs): a rig can key its size and mirror (tracks root.scale = factor on `scale`, root.flip > 0.5 = mirrored); absent = as before
     ...(layer.kind === "rig" && layer.tracks && (layer.tracks["root.scale"]?.length || layer.tracks["root.flip"]?.length)
-      ? { scale: layer.scale * evalKeys(layer.tracks["root.scale"], t, 1), flip: evalKeys(layer.tracks["root.flip"], t, 0) > 0.5 } : {})
+      ? { scale: layer.scale * gk * evalKeys(layer.tracks["root.scale"], t, 1), flip: evalKeys(layer.tracks["root.flip"], t, 0) > 0.5 } : {})
   };
 }
 

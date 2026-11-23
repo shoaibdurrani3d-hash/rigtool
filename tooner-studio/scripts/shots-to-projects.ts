@@ -63,9 +63,9 @@ for (const id of ids) {
     const out = path.join(outDir, id + ".tooner");
     fs.writeFileSync(out, JSON.stringify(project));
     rows.push(reportRow(report));
-    console.log(`${id}: ${report.layers} layers (${report.sceneLayers} scene, ${report.rigged} rigged), ${report.keys} keys, ${(fs.statSync(out).size / 1e6).toFixed(1)} MB` + (report.warnings.length ? `, ${report.warnings.length} warning(s)` : ""));
+    console.log(`${id}: ${report.layers} layers (${report.groups} groups, ${report.sceneLayers} scene, ${report.rigged} rigged), ${report.keys} keys, ${(fs.statSync(out).size / 1e6).toFixed(1)} MB` + (report.warnings.length ? `, ${report.warnings.length} warning(s)` : ""));
   } catch (e) {
-    failed++; rows.push([id, "", "", "", "", "", "", "", "", "", "FAILED: " + (e as Error).message]);
+    failed++; rows.push([id, "", "", "", "", "", "", "", "", "", "", "FAILED: " + (e as Error).message]);
     console.error(`${id}: FAILED ${(e as Error).message}`);
   }
 }

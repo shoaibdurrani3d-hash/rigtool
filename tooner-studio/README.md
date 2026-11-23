@@ -15,6 +15,9 @@ A Windows desktop app for rigging and animating characters for YouTube videos. I
 - **Drags** keep following the mouse over panels and past the window edge (Esc cancels, release / Enter / click confirms).
 - Tests: `tests/phase14k-*.test.ts`. Not tested in the real app.
 
+## Phase 14L: shot packs use layer groups
+`npm run shots` now builds groups: scene objects named `NN-<role>-<Name>[-part|-shapes|-propN]` become one group `<Name>`, the backdrop roles one group each ("Sky", "Far"), and every rigged character a group named after its uid (rig + face kit). Move / scale / hide / solo the group to move body and face together; keyframes stay on the children. `report.csv` has a `groups` column. Test: `tests/phase14l-shot-groups.test.ts`.
+
 ## Phase 14I: shot packs -> animated projects (`npm run shots`)
 
 Turns a pack exported from the Remotion cartoon (one scene SVG, one MP3 and one timeline JSON per shot, plus the rig bodies and face kits) into one `.tooner` project per shot,

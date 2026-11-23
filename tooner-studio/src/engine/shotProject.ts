@@ -15,6 +15,8 @@ import { newFaceKit } from "../facekit/new";
 import { splitGroup } from "../rig/bones";
 import { humanoidFromJoints } from "../rig/skeleton";
 import { importSvg } from "../rig/svg";
+import { descendants, makeGroup } from "./groups";
+import { groupImported, roleOf } from "./svgGroups";
 
 const R2D = 180 / Math.PI;
 export const SRC_L1 = 128, SRC_L2 = 120;     // adult arm lengths of the source rig (art units); the rig's own joints are used for the real build
@@ -39,10 +41,11 @@ export interface ShotInput {
   sceneSvg: string;
   audio?: { src: string; name: string; dur: number; peaks: number[] } | null;
   bodies: Record<string, string>;     // rig name -> <rig>_rig.svg text
+  group?: boolean;                    // 14L: build layer groups (default true; false = the flat 14I layout)
   faces: Record<string, string>;      // face name -> <face>_face.svg text ("" or missing = the premade kit)
 }
 export interface ShotReport {
-  id: string; frames: number; layers: number; sceneLayers: number; rigged: number; keys: number; faceKeys: number; cameraKeys: number;
+  id: string; frames: number; layers: number; groups: number; sceneLayers: number; rigged: number; keys: number; faceKeys: number; cameraKeys: number;
   held: string[]; silhouettes: string[]; labels: string[]; kidFields: string[]; chained: string[]; warnings: string[];
   arms: Record<string, { L1: number; L2: number }>;
 }
@@ -281,7 +284,7 @@ export function buildShotProject(inp: ShotInput): { project: Project; report: Sh
   const p = newProject(1920, 1080, fps);
   p.name = shot.id; p.duration = (frames + 3) / fps;
   p.camera = defaultCamera(p.width, p.height);
-  const report: ShotReport = { id: shot.id, frames, layers: 0, sceneLayers: 0, rigged: 0, keys: 0, faceKeys: 0, cameraKeys: 0, held: [], silhouettes: [], labels: (shot.labels || []).map((l) => `${l.text}@${l.f}`), kidFields: [], chained: [], warnings: [], arms: {} };
+  const report: ShotReport = { id: shot.id, frames, layers: 0, groups: 0, sceneLayers: 0, rigged: 0, keys: 0, faceKeys: 0, cameraKeys: 0, held: [], silhouettes: [], labels: (shot.labels || []).map((l) => `${l.text}@${l.f}`), kidFields: [], chained: [], warnings: [], arms: {} };
 
   // 1. audio
   const layers: Layer[] = [];
@@ -295,8 +298,20 @@ export function buildShotProject(inp: ShotInput): { project: Project; report: Sh
   const scene = vectorLayersFromSvg(p, svg, { parallax: true });
   const depths = sceneDepths(scene.map((l) => l.name));
   scene.forEach((l: ShapeLayer, i) => { l.depth = depths[i]; });
-  layers.push(...scene);
   report.sceneLayers = scene.length;
+  const grouping = inp.group !== false;
+  // 14L: objects -> groups (the same rule as the SVG import option "Group parts of one object"), then one group per backdrop role (Sky, Far)
+  const sceneAll: Layer[] = grouping ? groupImported(p, scene, { bySubgroups: false }) : scene;
+  if (grouping) {
+    const tmp = { ...p, layers: sceneAll } as Project;
+    for (const role of ["sky", "far"]) {
+      const roleHit = (l: Layer) => l.kind === "group" ? descendants(tmp, l.id).some((d) => d.kind === "shape" && roleOf(d.name) === role) : roleOf(l.name) === role;
+      const tops = sceneAll.filter((l) => !l.parent && roleHit(l));
+      if (tops.length >= 2) makeGroup(tmp, tops.map((l) => l.id), role[0].toUpperCase() + role.slice(1));
+    }
+    sceneAll.splice(0, sceneAll.length, ...tmp.layers);
+  }
+  layers.push(...sceneAll);
   report.warnings.push(...svg.warnings);
   const chars = Object.entries(shot.chars || {});
 
@@ -321,6 +336,7 @@ export function buildShotProject(inp: ShotInput): { project: Project; report: Sh
     report.rigged++;
     const kit = buildFace(p, rig, uidName, inp.faces[ch.face || ch.rig], keys, fps, frames, report);
     layers.push(kit);
+    if (grouping) { const tmp = { ...p, layers } as Project; makeGroup(tmp, [rig.id, kit.id], uidName); layers.splice(0, layers.length, ...tmp.layers); }
     report.keys += countKeys(rig.tracks) + rig.x.length + (rig.gy?.length || 0);
     report.faceKeys += Object.values(kit.poseKeys).reduce((n, k) => n + k.length, 0);
   });
@@ -330,11 +346,12 @@ export function buildShotProject(inp: ShotInput): { project: Project; report: Sh
   if (shot.camera) report.cameraKeys = cameraKeys(p, shot.camera, frames, fps);
   report.keys += report.faceKeys + report.cameraKeys;
   report.layers = layers.length;
+  report.groups = layers.filter((l) => l.kind === "group").length;
   return { project: p, report };
 }
 
-export const REPORT_HEADER = ["shot", "frames", "layers", "scene_layers", "rigged_characters", "keys", "held_objects", "silhouettes", "labels", "kid_extra_fields", "warnings"];
+export const REPORT_HEADER = ["shot", "frames", "layers", "groups", "scene_layers", "rigged_characters", "keys", "held_objects", "silhouettes", "labels", "kid_extra_fields", "warnings"];
 export function reportRow(r: ShotReport): string[] {
-  return [r.id, r.frames, r.layers, r.sceneLayers, r.rigged, r.keys, r.held.join(" "), r.silhouettes.join(" "), r.labels.join(" | "), r.kidFields.join(" "), r.warnings.join(" | ")].map(String);
+  return [r.id, r.frames, r.layers, r.groups, r.sceneLayers, r.rigged, r.keys, r.held.join(" "), r.silhouettes.join(" "), r.labels.join(" | "), r.kidFields.join(" "), r.warnings.join(" | ")].map(String);
 }
 export const csvLine = (cells: string[]) => cells.map((c) => (/[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c)).join(",");

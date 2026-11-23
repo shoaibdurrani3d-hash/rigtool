@@ -39,7 +39,7 @@ describe("14I shot pack -> project", () => {
     expect(again.duration * 30).toBeGreaterThanOrEqual(90);
     const scene = importSvgLayers(read(dir("..", "examples", "assets", "shot-night-yard.svg"))).groups.length;
     expect(project.layers.filter((l) => l.kind === "shape").length).toBe(scene);
-    expect(project.layers.length).toBe(scene + 3);
+    expect(project.layers.length).toBe(scene + 3 + project.layers.filter((l) => l.kind === "group").length)   // 14L: + the groups;
     expect(project.layers.filter((l) => l.kind === "audio").length).toBe(1);
     expect(project.layers.filter((l) => l.kind === "rig").length).toBe(1);
     expect(project.layers.filter((l) => l.kind === "facekit").length).toBe(1);
