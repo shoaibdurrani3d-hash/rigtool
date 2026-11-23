@@ -7,7 +7,7 @@ import type { Ease, RigLayer, RigPart } from "../engine/types";
 import { TrackNum } from "./PartCard";
 import { uid } from "../engine/project";
 import { autoMap, autoPivots, BONE, BONES, otherSide } from "../rig/bones";
-import { artBox, autoBind, bindTorsoPart, humanoidFromJoints, isHumanoid, templateBones, TEMPLATES } from "../rig/skeleton";
+import { artBox, autoBind, autoBindUnbound, bindNearest, bindReport, bindTorsoPart, humanoidFromJoints, isHumanoid, templateBones, TEMPLATES } from "../rig/skeleton";
 import { artFromFile } from "../rig/importArt";
 import { bridge, pickFile } from "./bridge";
 import { AnimModePanel, Check, ClipPanel, EASES, Num, placeAnim } from "./controls";
@@ -63,6 +63,7 @@ export default function RigPanel({ L }: { L: RigLayer }) {
       <h5>Rig builder</h5>
       <div className="presets">
         <button className={editing ? "on" : ""} onClick={() => s.setRigEdit(editing ? null : L.id)} title="Show the art as drawn and drag the pivots">{editing ? "✓ Done editing pivots" : "✥ Edit pivots"}</button>
+        <button onClick={() => { s.setRigEdit(L.id); s.setTool("direct"); if (!s.rigPart && L.parts[0]) s.setRigPart(L.parts[0].id); }} title="Edit the art of this rigged character: pick a part in the list, then drag its points / handles (Direct Select). Binding to the bones is kept.">✎ Edit art</button>
         <button onClick={() => upd((l) => { autoMap(l.parts, l.art.view); })} title="Assign bones from layer names">Auto map bones</button>
         <button onClick={() => upd((l) => { l.joints = autoPivots(l.parts, l.art.view); })} title="Place pivots from the shapes of the parts">Auto pivots</button>
         <button onClick={() => upd((l) => {
@@ -106,6 +107,9 @@ export default function RigPanel({ L }: { L: RigLayer }) {
             )}
             <select onClick={(e) => e.stopPropagation()} value={p.facing || ""} onChange={(e) => upd((l) => { const v = e.target.value as "camera" | "flat" | "body" | ""; if (v) l.parts[i].facing = v; else delete l.parts[i].facing; })} title="This part's own facing (overrides the character's Parts face)">
               <option value="">Like the rig</option><option value="camera">Face the camera</option><option value="flat">Stay flat</option><option value="body">Follow body</option>
+            </select>
+            <select onClick={(e) => e.stopPropagation()} value={p.zside || ""} onChange={(e) => upd((l) => { const v = e.target.value; if (v) l.parts[i].zside = v as "front" | "back"; else delete l.parts[i].zside; })} title="Depth when seen from the side: automatic = the far-side arm / leg goes behind the body">
+              <option value="">Depth: auto</option><option value="front">Always in front</option><option value="back">Always behind</option>
             </select>
             <button className="mini" onClick={(e) => { e.stopPropagation(); move(i, -1); }} title="Move down">▾</button>
             <button className="mini" onClick={(e) => { e.stopPropagation(); move(i, 1); }} title="Move up">▴</button>
@@ -350,6 +354,24 @@ function SkeletonPanel({ L }: { L: RigLayer }) {
         <button onClick={() => upd((l) => autoBind(l.parts, l.skeleton!.bones))} title="Attach every part to its nearest bone">Auto bind parts</button>
         <button onClick={() => { if (confirm("Remove the custom skeleton and go back to the human rig?")) upd((l) => { delete l.skeleton; autoMap(l.parts, l.art.view); }); }}>Use human rig</button>
       </div>
+      {(() => {
+        const bad = bindReport(L);
+        return bad.length ? (
+          <div className="bind-issues" style={{ border: "1px solid #c77", borderRadius: 4, padding: 6, margin: "6px 0" }}>
+            <b>⚠ {bad.length} part{bad.length > 1 ? "s" : ""} unbound or on the wrong bone</b> (they stay behind or turn about the wrong pivot)
+            {bad.map((i) => (
+              <div key={i.part} className={"rig-part" + (s.rigPart === i.part ? " sel" : "")} onClick={() => s.setRigPart(i.part)} title="Click to highlight it in the viewport">
+                <span className="nm">{i.name}</span> <i>{i.why === "unbound" ? "no bone" : i.why === "wrong" ? "name says another limb / side" : "far from its bone"}</i>
+                <select onClick={(e) => e.stopPropagation()} value={i.bone || ""} onChange={(e) => upd((l) => { const q = l.parts.find((x) => x.id === i.part); if (q) { q.bone = e.target.value; q.mode = "rigid"; delete q.chain; } })}>
+                  <option value="" disabled>choose a bone…</option>{bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+                <button className="mini" onClick={(e) => { e.stopPropagation(); upd((l) => { const q = l.parts.find((x) => x.id === i.part); if (q) bindNearest(q, l.skeleton!.bones); }); }} title="Bind this part to the nearest bone">Bind to nearest</button>
+              </div>
+            ))}
+            <button onClick={() => upd((l) => { autoBindUnbound(l as RigLayer); })} title="Bind every unbound / wrongly bound part to its nearest bone (the others keep their binding)">Auto bind all unbound</button>
+          </div>
+        ) : null;
+      })()}
       <div className="bone-list">
         {bones.map((b) => (
           <div key={b.id} className={"bone-row" + (s.selPart === "bone:" + b.id ? " sel" : "")} onClick={() => s.setSelPart("bone:" + b.id)}>

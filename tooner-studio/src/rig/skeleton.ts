@@ -443,5 +443,37 @@ export function autoBind(parts: RigPart[], bones: SkBone[]) {
     }
   }
 }
+// ------------------------------------------------------------ unbound / wrongly bound art (14N)
+// A part is "unbound" when its bone does not exist in the skeleton (the renderer then pins it to the root bone: it stays put or turns about the wrong pivot),
+// "wrong" when its name says another side / limb than its bone (hand_L on Arm R), "far" when its art sits much farther from its bone than from another bone.
+export interface BindIssue { part: string; name: string; why: "unbound" | "wrong" | "far"; bone: string | null; nearest: string }
+export function nearestBone(p: RigPart, bones: SkBone[]): SkBone | null {
+  const pts = itemPoints(p.items);
+  if (!pts.length || !bones.length) return null;
+  const c: P2 = [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
+  const dist = (b: SkBone) => { const v = sub(b.tail, b.head), l2 = v[0] * v[0] + v[1] * v[1] || 1, u = Math.max(0, Math.min(1, ((c[0] - b.head[0]) * v[0] + (c[1] - b.head[1]) * v[1]) / l2)); return Math.hypot(c[0] - (b.head[0] + v[0] * u), c[1] - (b.head[1] + v[1] * u)); };
+  return bones.reduce((best, b) => (dist(b) < dist(best) ? b : best), bones[0]);
+}
+export function bindReport(r: RigLayer): BindIssue[] {
+  const bones = r.skeleton?.bones || [], out: BindIssue[] = [];
+  const kind = (c: string | null) => { const m = c && /^(arm|hand|shoulder|leg|foot) ([rl])/i.exec(c); return m ? { limb: /leg|foot/i.test(m[1]) ? "leg" : "arm", side: m[2].toUpperCase() } : null; };
+  for (const p of r.parts) {
+    const b = bones.find((q) => q.id === p.bone), nb = nearestBone(p, bones);
+    if (!nb) continue;
+    if (!b) { out.push({ part: p.id, name: p.name, why: "unbound", bone: null, nearest: nb.id }); continue; }
+    const pk = kind(canonName(p.name)), bk = kind(canonName(b.name));
+    if (pk && bk && (pk.limb !== bk.limb || pk.side !== bk.side)) { out.push({ part: p.id, name: p.name, why: "wrong", bone: b.id, nearest: nb.id }); continue; }
+    if (nb.id !== b.id && p.mode !== "bend") {
+      const pts = itemPoints(p.items), c: P2 = [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
+      const d = (x: SkBone) => { const v = sub(x.tail, x.head), l2 = v[0] * v[0] + v[1] * v[1] || 1, u = Math.max(0, Math.min(1, ((c[0] - x.head[0]) * v[0] + (c[1] - x.head[1]) * v[1]) / l2)); return Math.hypot(c[0] - (x.head[0] + v[0] * u), c[1] - (x.head[1] + v[1] * u)); };
+      if (d(b) > 60 && d(b) > 2.5 * d(nb)) out.push({ part: p.id, name: p.name, why: "far", bone: b.id, nearest: nb.id });
+    }
+  }
+  return out;
+}
+export function bindNearest(p: RigPart, bones: SkBone[]) { const want = canonName(p.name), b = (want && bones.find((q) => canonName(q.name) === want)) || nearestBone(p, bones);   // a part named hand_R goes to Hand R, else the nearest bone
+   if (b) { p.bone = b.id; p.mode = "rigid"; delete p.chain; } }
+// bind only the parts that have a problem (the others keep their binding, incl. bend chains)
+export function autoBindUnbound(r: RigLayer): number { const bad = bindReport(r); for (const i of bad) { const p = r.parts.find((q) => q.id === i.part); if (p) bindNearest(p, r.skeleton!.bones); } return bad.length; }
 export function artBox(r: RigLayer) { return partsBox(r.parts); }
 export const newBoneId = bid;
