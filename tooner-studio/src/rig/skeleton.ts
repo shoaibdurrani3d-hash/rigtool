@@ -243,12 +243,11 @@ export function humanoidFromJoints(J: Record<string, [number, number]>): SkBone[
   }
   return out;
 }
-// attach every part to the bone nearest its centre
+// attach every part to the bone nearest its centre. 14J: a part that spans two or more bones of one limb (a whole leg / arm
+// drawn as one piece) is bound to the FIRST bone of that limb in "bend" mode, so the knee / elbow bends through it. (Binding it
+// rigidly to the nearest single bone, the shin, left the thigh stuck to the shin and the leg looked straight.)
 export function autoBind(parts: RigPart[], bones: SkBone[]) {
-  for (const p of parts) {
-    const pts = itemPoints(p.items);
-    if (!pts.length) continue;
-    const c: P2 = [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
+  const nearest = (c: P2) => {
     let best = bones[0], bd = Infinity;
     for (const b of bones) {
       const v = sub(b.tail, b.head), l2 = v[0] * v[0] + v[1] * v[1] || 1;
@@ -256,7 +255,32 @@ export function autoBind(parts: RigPart[], bones: SkBone[]) {
       const d = Math.hypot(c[0] - (b.head[0] + v[0] * u), c[1] - (b.head[1] + v[1] * u));
       if (d < bd) { bd = d; best = b; }
     }
-    if (best) { p.bone = best.id; p.mode = "rigid"; }
+    return best;
+  };
+  for (const p of parts) {
+    const pts = itemPoints(p.items);
+    if (!pts.length) continue;
+    const c: P2 = [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
+    const best = nearest(c);
+    if (!best) continue;
+    const wasBend = p.mode === "bend";      // the importer marked it a whole limb (a leg / arm drawn as one piece)
+    p.bone = best.id; p.mode = "rigid";
+    if (!wasBend) continue;
+    // which bones do the part's points fall on?
+    const count: Record<string, number> = {};
+    for (const q of pts) { const b = nearest(q); count[b.id] = (count[b.id] || 0) + 1; }
+    const covered = (id: string) => (count[id] || 0) / pts.length >= 0.2;
+    for (const b of bones) {
+      const ch = chainFrom(bones, b.id);
+      if (ch.length < 2 || !ch[0].parent) continue;
+      const own = ch.filter((q) => covered(q.id));
+      // the part covers two or more neighbouring bones of this chain, starting at its first bone: bend it along the limb
+      if (own.length >= 2 && own[0].id === b.id && ch.indexOf(own[1]) === 1 && own.length === ch.indexOf(own[own.length - 1]) + 1) {
+        const pb = bones.find((q) => q.id === b.parent);
+        // the limb must be a branch (an arm / leg / tail), not the main trunk: its parent has other children or is the root
+        if (pb && (bones.filter((q) => q.parent === pb.id).length > 1 || !pb.parent)) { p.bone = b.id; p.mode = "bend"; break; }
+      }
+    }
   }
 }
 export function artBox(r: RigLayer) { return partsBox(r.parts); }
