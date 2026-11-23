@@ -8,8 +8,8 @@ import { activeAttach } from "../engine/props";
 import { FIELD_KINDS, FIELD_LABEL, COLLIDER_SHAPES } from "../engine/helpers";
 import type { Layer } from "../engine/types";
 import { ancestors, setParent, visibleRowFor } from "../engine/groups";
-import { canMerge, canSplit } from "../engine/vectorSplit";
-import { mergeSelected, splitSelected } from "./VectorLayerPanel";
+import { canMerge, canSplit, canSplitShapes } from "../engine/vectorSplit";
+import { flattenSelected, mergeSelected, splitSelected } from "./VectorLayerPanel";
 
 type Cat = "char" | "model" | "obj" | "fx" | "collider" | "field" | "light" | "other";
 const CATS: { k: Cat; label: string; icon: string }[] = [
@@ -117,6 +117,8 @@ export default function Outliner() {
             {L.parent && <button onClick={() => { st().commit((p) => { setParent(p, L.id, null); }, "Remove from group"); setMenu(null); }}>Take out of the group</button>}
             <button onClick={() => { setRenaming(L.id); setMenu(null); }}>Rename</button>
             {canSplit(L) && <button onClick={() => { splitSelected(L.id); setMenu(null); }}>Split into parts</button>}
+            {canSplitShapes(L) && <button onClick={() => { splitSelected(L.id, "shapes"); setMenu(null); }}>Ungroup SVG into shapes</button>}
+            {L.kind === "group" && <button onClick={() => { flattenSelected(L.id); setMenu(null); }}>Flatten group into one layer</button>}
             {canMerge(layers, ids) && <button onClick={() => { mergeSelected(); setMenu(null); }}>Merge into one layer</button>}
           </div>
         ) : null;

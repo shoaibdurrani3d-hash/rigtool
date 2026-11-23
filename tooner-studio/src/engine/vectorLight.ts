@@ -35,3 +35,16 @@ export function shapeLighting(l: ShapeLayer): { A: LitAnchor; mode: "full" | "ti
   const A = shapeLightAnchor(l);
   return role === "object" ? { A, mode: "full", cast: !l.noCast } : { A, mode: "tint", cast: false };
 }
+
+// 14M: the group that lights its object layers as ONE object: the outermost ancestor group that has not turned "Light as one object" off
+import { ancestors } from "./groups";
+import type { GroupLayer, Layer, Project } from "./types";
+export function litGroupOf(p: Project, l: Layer): GroupLayer | null {
+  let found: GroupLayer | null = null;
+  for (const g of ancestors(p, l)) { if (g.lightOne === false) { found = null; continue; } found = g as GroupLayer; }
+  return found;
+}
+// the object layers a group lights together (visible, in the group, lit as objects)
+export function litMembers(p: Project, g: GroupLayer, isObject: (l: ShapeLayer) => boolean): ShapeLayer[] {
+  return p.layers.filter((m): m is ShapeLayer => m.kind === "shape" && m.visible && !!m.looks?.length && isObject(m) && litGroupOf(p, m)?.id === g.id);
+}

@@ -10,15 +10,24 @@ import {
 import { evalKeys, setKey } from "../engine/keys";
 import type { GroupLayer, ShapeLayer } from "../engine/types";
 import { childrenOf, descendants, groupVal, isGroup, isGroupAnim, setGroupVal, toggleGroupAnim, type GroupChannel } from "../engine/groups";
-import { canMerge, canSplit, mergeLayers, splitLayer } from "../engine/vectorSplit";
+import { canMerge, canSplit, canSplitShapes, flattenGroup, mergeLayers, splitLayer } from "../engine/vectorSplit";
+import { makeGroup } from "../engine/groups";
 import { useStore } from "./store";
 
 // split / merge, also used by the Outliner's context menu
-export function splitSelected(id: string) {
+export function splitSelected(id: string, mode: "parts" | "shapes" = "parts") {
   const st = useStore.getState();
-  let ids: string[] = [];
-  st.commit((p) => { ids = splitLayer(p, id); }, "Split into parts");
+  let ids: string[] = [], gid: string | null = null;
+  // 14M: the parts come out as the children of one group named after the layer (one undo step), so the object still moves as one
+  st.commit((p) => { const name = p.layers.find((l) => l.id === id)?.name; ids = splitLayer(p, id, mode); if (ids.length > 1) gid = makeGroup(p, ids, name); }, mode === "shapes" ? "Split into shapes" : "Split into parts");
   if (ids.length) { st.select(ids[0]); useStore.setState({ multi: ids.slice(1) }); }
+  void gid;
+}
+export function flattenSelected(gid: string) {
+  const st = useStore.getState();
+  let id: string | null = null;
+  st.commit((p) => { id = flattenGroup(p, gid, st.time); }, "Flatten group");
+  if (id) st.select(id);
 }
 export function mergeSelected() {
   const st = useStore.getState();
@@ -29,12 +38,13 @@ export function mergeSelected() {
 
 export function PartsBox({ L }: { L: ShapeLayer }) {
   const multi = useStore((s) => s.multi), project = useStore((s) => s.project);
-  const split = canSplit(L), merge = canMerge(project.layers, [L.id, ...multi]);
-  if (!split && !merge) return null;
+  const split = canSplit(L), splitSh = canSplitShapes(L), merge = canMerge(project.layers, [L.id, ...multi]);
+  if (!split && !splitSh && !merge) return null;
   return (
     <>
       <h5>Parts</h5>
       {split && <div className="prop"><button title="One layer per part (sub-group) of the imported SVG layer, at the same place and in the same order; keyframes are copied to each part." onClick={() => splitSelected(L.id)}>Split into parts ({L.groupNames?.length || new Set(L.pathGroup).size})</button></div>}
+      {splitSh && <div className="prop"><button title="Ungroup SVG into parts: every shape (path) of this layer becomes its own layer inside one group named after it. Undo puts it back." onClick={() => splitSelected(L.id, "shapes")}>Ungroup SVG into shapes ({L.paths.length})</button></div>}
       {merge && <div className="prop"><button title="Shift+click other vector layers, then merge them into one layer (at the place of the lowest). Each becomes a part, so it can be split again." onClick={() => mergeSelected()}>Merge selected layers ({1 + multi.length})</button></div>}
     </>
   );
@@ -68,6 +78,7 @@ export function ShapeChannels({ L }: { L: ShapeLayer }) {
       {!L.unlit && <>
         <div className="prop"><span className="lbl" title="Object: cel shading, rim light and a cast ground shadow, point lights fall off by its distance. Backdrop: ambient tint only (sky, far hills, ground).">Light as</span>
           <select value={L.litAs || "auto"} onChange={(e) => upd((l) => { l.litAs = e.target.value as ShapeLayer["litAs"]; })}><option value="auto">Auto (by size / depth)</option><option value="object">Object (shaded + shadow)</option><option value="backdrop">Backdrop (tint only)</option></select></div>
+        <div className="prop"><label title="One smooth shade across the whole shape (roof, walls, doors) instead of a thin band on its edge."><input type="checkbox" checked={L.lightOne !== false} onChange={(e) => upd((l) => { l.lightOne = e.target.checked; })} /> Light as one object</label></div>
         <div className="prop"><label title="A ground shadow away from the sun, like a character's."><input type="checkbox" checked={!L.noCast} onChange={(e) => upd((l) => { l.noCast = !e.target.checked; })} /> Casts a shadow</label></div>
       </>}
       {(L.tracks && Object.keys(L.tracks).length > 0) && <div className="hint">⏱ on = changes at the playhead ({s.time.toFixed(2)}s) set keyframes (◆ on the timeline).</div>}
@@ -153,8 +164,10 @@ export function GroupPanel({ G }: { G: GroupLayer }) {
       <div className="prop"><label><input type="checkbox" checked={!!me.locked} onChange={(e) => s.updateLayer(G.id, (l) => { l.locked = e.target.checked; })} /> Locked (members cannot be picked in the viewport)</label></div>
       <div className="prop">
         <button onClick={() => { useStore.getState().select(kids[0]?.id || G.id); useStore.setState({ multi: kids.slice(1).map((k) => k.id) }); }} disabled={!kids.length}>Select the members</button>{" "}
-        <button onClick={() => useStore.getState().ungroupSelected()} title="Ctrl+Shift+G: the layers go back to where the group is (move / turn / size baked in)">Ungroup</button>
+        <button onClick={() => useStore.getState().ungroupSelected()} title="Ctrl+Shift+G: the layers go back to where the group is (move / turn / size baked in)">Ungroup</button>{" "}
+        <button onClick={() => flattenSelected(G.id)} title="Merge every vector layer in the group into ONE SVG layer (each stays a part, so it can be split again)">Flatten into one layer</button>
       </div>
+      <div className="prop"><label title="The object layers of this group are drawn together and lit once: one shade across the whole group and one cast shadow, instead of each layer getting its own."><input type="checkbox" checked={me.kind === "group" ? me.lightOne !== false : true} onChange={(e) => s.updateLayer(G.id, (l) => { (l as GroupLayer).lightOne = e.target.checked; })} /> Light as one object</label></div>
       <div className="hint">Move / rotate / scale the group with the gizmo; its keys carry every layer inside, the layers keep their own keys. Vector layers follow the group; other layer kinds are only hidden / locked / soloed with it.</div>
     </>
   );

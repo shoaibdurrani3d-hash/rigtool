@@ -105,6 +105,7 @@ export interface ShapeLayer {
   noCast?: boolean;      // 14F: no cast ground shadow
   pathGroup?: number[];  // 14F: which sub-group of the SVG layer each path came from (index into groupNames), for "Split into parts"
   groupNames?: string[];
+  lightOne?: boolean;               // 14M: shade the whole shape as one object (a smooth form shade across it, default on) instead of a thin edge band
   bleed?: Record<number, number>;   // 14F overscan: path index -> sides (1 left, 2 top, 4 right, 8 bottom) of a frame-sized backdrop rectangle that grow outward to always cover the camera's view
   tracks?: Record<string, Key<number>[]>;   // keyframes: x y z rot scale opacity depth, and "shape.<key>" morph weights
   trackAnim?: Record<string, boolean>;
@@ -390,6 +391,7 @@ export interface GroupLayer {
   x: number; y: number; rotation: number; scale: number; opacity?: number;   // offset from where the group was made (x / y in the camera's rest framing, like a vector layer)
   pivot: [number, number];                                                  // centre of the turn / size, in the same framing
   collapsed?: boolean;                                                      // folded in the Outliner / Timeline
+  lightOne?: boolean;                                                       // 14M: light the object layers inside as ONE object (default on): one shade across the whole group, one cast shadow
   tracks?: Record<string, Key<number>[]>; trackAnim?: Record<string, boolean>;
 }
 // 14K: every layer can sit in a group (parent) and be locked (not pickable in the viewport)

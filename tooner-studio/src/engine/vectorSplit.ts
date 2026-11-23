@@ -2,12 +2,14 @@
 // back into one. Splitting keeps every part at the same screen place (and in the same stack order); keyframes are copied to the parts.
 import { mapPath, type VPath } from "../vector/geom";
 import { uid } from "./project";
+import { ungroup } from "./groups";
 import type { Project, ShapeLayer } from "./types";
 type Keys = NonNullable<ShapeLayer["tracks"]>[string];
 import { bbox } from "../vector/geom";
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 export const canSplit = (l: { kind: string; pathGroup?: number[] }) => l.kind === "shape" && !!l.pathGroup && new Set(l.pathGroup).size > 1;
+export const canSplitShapes = (l: { kind: string; paths?: unknown[] }) => l.kind === "shape" && (l.paths?.length || 0) >= 2;      // 14M: every path of the layer as its own layer
 export const canMerge = (layers: Project["layers"], ids: string[]) => ids.filter((id) => { const l = layers.find((q) => q.id === id); return l && l.kind === "shape" && !!l.looks?.length; }).length >= 2;
 
 // the sub-layers of l, in drawing order (pure: nothing in the project changes)
@@ -43,14 +45,21 @@ export function splitParts(l: ShapeLayer): ShapeLayer[] {
   });
 }
 
-// replace the layer by its parts (same place in the stack); returns the new layer ids ([] = nothing to split)
-export function splitLayer(p: Project, id: string): string[] {
+// replace the layer by its parts (same place in the stack); returns the new layer ids ([] = nothing to split).
+// mode "shapes" (14M): one layer per path (shape) instead of per sub-group, for a layer that came in as one lump
+export function splitLayer(p: Project, id: string, mode: "parts" | "shapes" = "parts"): string[] {
   const i = p.layers.findIndex((l) => l.id === id), l = p.layers[i];
   if (!l || l.kind !== "shape") return [];
-  const parts = splitParts(l);
+  const src: ShapeLayer = mode === "shapes" && l.paths.length >= 2 ? { ...l, pathGroup: l.paths.map((_, k) => k), groupNames: l.paths.map((_, k) => "shape " + (k + 1)) } : l;
+  const parts = splitParts(src);
   if (!parts.length) return [];
   p.layers.splice(i, 1, ...parts);
   return parts.map((q) => q.id);
+}
+// 14M: flatten a group into ONE vector layer: the group's transform is baked into its layers (ungroup), then they are merged. Returns the new id or null.
+export function flattenGroup(p: Project, gid: string, t = 0): string | null {
+  const ids = ungroup(p, gid, t).filter((id) => { const l = p.layers.find((q) => q.id === id); return l && l.kind === "shape" && !!l.looks?.length; });
+  return ids.length >= 2 ? mergeLayers(p, ids) : ids[0] || null;
 }
 
 // merge vector layers into one at the place of the lowest of them (back to front order kept). Every layer's drawing is moved into

@@ -10,7 +10,7 @@ import { faceWobbleAt, hostHeadWobble } from "./wobble";
 import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, Project, RigLayer, RigPart, ShapeLayer } from "./types";
 import { hiddenByGroup } from "./groups";
 import { bleedPaths, frameInLayer, lookRuns, shapeAt } from "./vectorLayers";
-import { shapeLighting } from "./vectorLight";
+import { litGroupOf, litMembers, shapeLightAnchor, shapeLightRole, shapeLighting } from "./vectorLight";
 import { swapsFor } from "./faceSwap";
 import { drawTransition, transitionAt } from "./transitions";
 import { drawCaptions } from "./captions";
@@ -302,6 +302,16 @@ export function shapeScreenPaths(l: ShapeLayer, cam: Projector): { paths: VPath[
     return [c.x + wx * kc + wy * ks, c.y + wy * kc - wx * ks];
   }));
   return { paths, s: k };
+}
+// the layers' drawing on screen (comp px): the box of their outlines, widened by half the stroke so lines are inside it
+function unionBox(Ls: ShapeLayer[], cam: Projector): [number, number, number, number] | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const l of Ls) {
+    const sp = shapeScreenPaths(l, cam);
+    if (!sp) continue;
+    for (const p of sp.paths) for (const n of p.nodes) { x0 = Math.min(x0, n.x, n.x + n.ix, n.x + n.ox); y0 = Math.min(y0, n.y, n.y + n.iy, n.y + n.oy); x1 = Math.max(x1, n.x, n.x + n.ix, n.x + n.ox); y1 = Math.max(y1, n.y, n.y + n.iy, n.y + n.oy); }
+  }
+  return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null;
 }
 function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector, t: number, hits?: CharHit[]) {
   const sp = shapeScreenPaths(l.paths.some((q) => q.nodes.some((n) => n.r)) ? { ...l, paths: l.paths.map(liveCorners) } : l, cam);
@@ -731,7 +741,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   facePartsPass(project, t, cam);
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
-  const items: { depth: number; model?: import("./stage").ModelPlace; plane?: import("./stage").CardPlane; draw: (c: CanvasRenderingContext2D) => void; env?: (c: CanvasRenderingContext2D, far: number) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } }[] = [];
+  const litDone = new Set<string>();      // 14M: groups already drawn as one lit object this frame
+  const items: { depth: number; model?: import("./stage").ModelPlace; plane?: import("./stage").CardPlane; draw: (c: CanvasRenderingContext2D) => void; env?: (c: CanvasRenderingContext2D, far: number) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean; box?: [number, number, number, number] } }[] = [];
   const charH = (l: Animated) => { const P = charTypeOf(l); return ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1); };
   const hostDepth: Record<string, number> = {};
   const hostFoot: Record<string, V3> = {};
@@ -944,7 +955,26 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       let E = shapeAt(l, project, t);   // 14E: keyframes, parallax depth, shape keys (unchanged layer when it has none)
       if (E.bleed) { const fr = frameInLayer(E, cam, W, H); if (fr) E = bleedPaths(E, fr); }   // 14F: backdrop rectangles always cover the view
       const c = cam.project([E.x, E.y, E.z]);
-      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [E.x, E.y, E.z] }, lit: E.looks?.length ? shapeLighting(E) : E.unlit ? undefined : { A: null, mode: "tint" }, draw: amb(E, [E.x, E.y, E.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, E, cam, t, hits)) });
+      // 14M: "Light as one object": the object layers of a group are drawn on ONE buffer and lit once (one shade across the group's box, one cast shadow);
+      // a single object layer gets the same whole-shape shade over its own box
+      const objectRole = !!E.looks?.length && shapeLightRole(E) === "object";
+      const LG = objectRole ? litGroupOf(project, l) : null;
+      if (LG) {
+        if (litDone.has(LG.id)) continue;
+        litDone.add(LG.id);
+        const objs = (m: ShapeLayer) => { const q = shapeAt(m, project, t); return shapeLightRole(q) === "object"; };
+        const mem = litMembers(project, LG, objs).filter((m) => !hiddenByGroup(project, m) && !(m.feature && project.layers.some((q) => q.id === m.feature!.layer && q.visible && (q.kind === "facekit" || q.kind === "face"))));
+        const Es = mem.map((m) => { let e = shapeAt(m, project, t); if (e.bleed) { const fr = frameInLayer(e, cam, W, H); if (fr) e = bleedPaths(e, fr); } return e; });
+        const box = unionBox(Es, cam);
+        const As = Es.map((e) => shapeLightAnchor(e)), bottom = As.reduce((a, b) => (b.foot[1] > a.foot[1] ? b : a), As[0]);
+        const top = Math.min(...As.map((a) => a.foot[1] - a.size)), A: LitAnchor = { foot: [As.reduce((q, a) => q + a.foot[0], 0) / As.length, bottom.foot[1], bottom.foot[2]], size: Math.max(1, bottom.foot[1] - top), s: 1, full: true };
+        const depths = Es.map((e) => { const q = cam.project([e.x, e.y, e.z]); return q ? q.depth : 1e9; });
+        items.push({ depth: Math.min(...depths) - 0.001, plane: { kind: "screen", at: [Es[0].x, Es[0].y, Es[0].z] }, lit: { A, mode: "full", cast: Es.some((e) => !e.noCast), box: box || undefined }, draw: (ctx: CanvasRenderingContext2D) => { for (const e of Es) amb(e, [e.x, e.y, e.z], (cx: CanvasRenderingContext2D) => drawShape(cx, e, cam, t, hits))(ctx); } });
+        continue;
+      }
+      const oneBox = objectRole && E.lightOne !== false ? unionBox([E], cam) : null;
+      const lit0 = E.looks?.length ? shapeLighting(E) : E.unlit ? undefined : { A: null, mode: "tint" as const };
+      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [E.x, E.y, E.z] }, lit: lit0 && oneBox ? { ...lit0, box: oneBox } : lit0, draw: amb(E, [E.x, E.y, E.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, E, cam, t, hits)) });
     } else if (l.kind === "rig") {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
@@ -1145,7 +1175,7 @@ function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, bas
 // one thing in the frame on its own buffer: the area around it (a character is a small part of the frame), lit and
 // shaded, its shadow ready to cast; x0 / y0: where the buffer sits on the canvas (px)
 interface Layer { buf: HTMLCanvasElement; x0: number; y0: number; bw: number; bh: number; blur: number; shadow?: (dst: CanvasRenderingContext2D | null, ox: number, oy: number, measure?: { x0: number; y0: number; x1: number; y1: number }) => void }
-type LayerItem = { depth: number; draw: (c: CanvasRenderingContext2D) => void; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean } };
+type LayerItem = { depth: number; draw: (c: CanvasRenderingContext2D) => void; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean; box?: [number, number, number, number] } };
 function layerOf(it: LayerItem, ctx: CanvasRenderingContext2D, base: DOMMatrix, cam: Projector, rig: LightRig | null, blurOf?: (it: { depth: number }) => number): Layer | null {
   const cw = ctx.canvas.width, chh = ctx.canvas.height, zoom = Math.hypot(base.a, base.b) || 1;
   if (!it.lit) it = { ...it, lit: { A: null, mode: "tint" } };
@@ -1190,7 +1220,7 @@ function layerOf(it: LayerItem, ctx: CanvasRenderingContext2D, base: DOMMatrix, 
     shadow = (dst, ox, oy, measure) => castShadow(dst, sb, rig, cam, A, crop, x0 - ox, y0 - oy, measure);
   }
   const unlit = noLight.length ? (() => { const u = buffer(bw, bh), ux = u.getContext("2d")!; ux.drawImage(buf, 0, 0); return u; })() : null;
-  if (rig) lightBuffer(buf, rig, cam, A, it.lit.mode, zoom, crop);
+  if (rig) lightBuffer(buf, rig, cam, A, it.lit.mode, zoom, crop, it.lit.box);
   if (unlit) {
     // only where those parts are seen (parts drawn over them still cover them)
     const mask = pass((n) => (noLight.includes(n) ? "draw" : "erase"));

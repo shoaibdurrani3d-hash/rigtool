@@ -165,7 +165,7 @@ export function litColor(color: string, rig: LightRig | null, lit: boolean, shad
 }
 
 // light a layer's buffer in place. full = band + rim (characters, objects); tint = colour only; scene = background tint
-export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor | null, mode: "full" | "tint" | "scene", zoom = 1, mat?: DOMMatrix) {
+export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector, A: LitAnchor | null, mode: "full" | "tint" | "scene", zoom = 1, mat?: DOMMatrix, box?: [number, number, number, number]) {
   const full = mode === "full";
   if (mode === "scene") {                                          // backgrounds / images: the scene tint only
     if (rig.scene <= 0.01) return;
@@ -191,6 +191,9 @@ export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector,
     const sp = cam.project(P.pos);
     if (sp) glows.push({ sx: mat ? mat.a * sp.x + mat.c * sp.y + mat.e : sp.x, sy: mat ? mat.b * sp.x + mat.d * sp.y + mat.f : sp.y, r: P.radius * sp.s * zoom, color: P.color, k: fall });
   }
+  // the object's bounding box in buffer px (comp px through the view matrix)
+  let bb: [number, number, number, number] | null = null;
+  if (box) { const m = mat || new DOMMatrix(), P = (X: number, Y: number): [number, number] => [m.a * X + m.c * Y + m.e, m.b * X + m.d * Y + m.f], a = P(box[0], box[1]), b2 = P(box[2], box[3]); bb = [Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.max(a[0], b2[0]), Math.max(a[1], b2[1])]; }
   // 2) tint: ambient level × light colour
   const base = tintOf(rig, shades.length > 0);
   const src = copyOf(c);
@@ -200,10 +203,17 @@ export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector,
     const w = Math.max(1, px * 0.18 * S.band * (1 - 0.6 * Math.max(0, front)) * (1 + 0.8 * Math.max(0, -front)));
     const blur = S.style === "soft" ? w * 0.45 : 0;
     const shadowCol = mixColor(S.shadow, "#ffffff", 0.35);
-    const steps = S.style === "bands" ? [[1, 0.6], [0.5, 1]] : [[1, 1]];
-    for (const [f, a] of steps) {
-      const m = edgeMask(src, S.d.x * w * f * 1.0, S.d.y * w * f * 1.0, shadowCol, blur);
-      x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "multiply"; x.globalAlpha = Math.min(1, S.shade * a); x.drawImage(m, 0, 0); x.restore();
+    if (bb) {
+      // 14M: lit as ONE object: a form shade across the whole bounding box (dark on the side away from the light, none on the lit side),
+      // laid over the union of the pieces, once. (The edge band below shades each piece's own edge: a group got one band per column.)
+      const m = formShade(src, bb, S.d, shadowCol, S.style === "bands", Math.max(0.35, 1 - 0.55 * Math.max(0, front)));
+      x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "multiply"; x.globalAlpha = Math.min(1, S.shade * 1.25); x.drawImage(m, 0, 0); x.restore();
+    } else {
+      const steps = S.style === "bands" ? [[1, 0.6], [0.5, 1]] : [[1, 1]];
+      for (const [f, a] of steps) {
+        const m = edgeMask(src, S.d.x * w * f * 1.0, S.d.y * w * f * 1.0, shadowCol, blur);
+        x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "multiply"; x.globalAlpha = Math.min(1, S.shade * a); x.drawImage(m, 0, 0); x.restore();
+      }
     }
     if (S.rim > 0.01) {
       const rw = Math.max(1, px * 0.025 * (1 + 1.5 * Math.max(0, -front)));
@@ -218,6 +228,19 @@ export function lightBuffer(c: HTMLCanvasElement, rig: LightRig, cam: Projector,
     g.addColorStop(0, G.color); g.addColorStop(1, "rgba(0,0,0,0)");
     x.globalAlpha = Math.min(0.8, 0.45 * G.k); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height); x.restore();
   }
+}
+// 14M: the shade of a whole object: a gradient along the screen light direction across its bounding box, clipped to its pixels.
+// s = -1 on the side away from the light ... +1 on the lit side; shade fades out by s = 0.25. `bands` = two flat steps (cel look).
+function formShade(src: HTMLCanvasElement, bb: [number, number, number, number], d: { x: number; y: number }, color: string, bands: boolean, reach: number): HTMLCanvasElement {
+  const m = buffer(src.width, src.height), g = m.getContext("2d")!;
+  const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2, R = Math.max(1, Math.abs(d.x) * (bb[2] - bb[0]) / 2 + Math.abs(d.y) * (bb[3] - bb[1]) / 2);
+  const [r, gg, b] = hex(color), rgba = (a: number) => `rgba(${Math.round(r)},${Math.round(gg)},${Math.round(b)},${a})`;
+  const grad = g.createLinearGradient(cx - d.x * R, cy - d.y * R, cx + d.x * R * 0.25, cy + d.y * R * 0.25);
+  if (bands) { grad.addColorStop(0, rgba(1)); grad.addColorStop(0.4 * reach, rgba(1)); grad.addColorStop(0.4 * reach + 1e-4, rgba(0.55)); grad.addColorStop(0.75 * reach, rgba(0.55)); grad.addColorStop(0.75 * reach + 1e-4, rgba(0)); grad.addColorStop(1, rgba(0)); }
+  else { grad.addColorStop(0, rgba(1)); grad.addColorStop(Math.min(1, reach), rgba(0)); grad.addColorStop(1, rgba(0)); }
+  g.fillStyle = grad; g.fillRect(0, 0, m.width, m.height);
+  g.globalCompositeOperation = "destination-in"; g.drawImage(src, 0, 0);
+  return m;
 }
 function copyOf(c: HTMLCanvasElement) { const b = buffer(c.width, c.height); b.getContext("2d")!.drawImage(c, 0, 0); return b; }
 
