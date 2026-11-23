@@ -59,7 +59,7 @@ function layerRows(l: Animated, selPart: string | null): string[] {
   for (const k of PLACE_PROPS) if (isAnimProp(l, k)) rows.push("pos." + k);
   const want = new Set<string>();
   for (const k of Object.keys(l.tracks || {})) if ((l.tracks![k] || []).length && (isTrackAnim(l, k) || (l.tracks![k][0]?.v || 0) !== 0)) want.add(k);
-  if (selPart?.startsWith("bone:")) want.add("rot." + selPart.slice(5));
+  if (selPart?.startsWith("bone:")) for (const q of ["rot.", "rx.", "ry.", "mx.", "my.", "mz."]) want.add(q + selPart.slice(5));
   if (selPart && PART[selPart]) { const d = PART[selPart]; want.add(d.track); if (d.id === "hips") { want.add("x"); want.add("lift"); } }
   const order = [...POSE_TRACKS] as string[];
   rows.push(...[...want].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)).map((k) => "t:" + k));

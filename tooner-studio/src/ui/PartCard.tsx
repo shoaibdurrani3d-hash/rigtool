@@ -119,7 +119,12 @@ function BoneCard({ L, id }: { L: RigLayer; id: string }) {
     <div className="partcard docked" style={{ right: 10, top: 10 }} onMouseDown={(e) => e.stopPropagation()}>
       <div className="pc-head"><b>🦴 {b.name}</b><span className="pc-mode">{b.ik ? "IK: drag the tip" : !b.parent ? "root: drag to move" : "FK: drag to rotate"}</span><button className="mini" onClick={() => s.setSelPart(null)}>×</button></div>
       {!b.parent && <><TrackNum L={L} k="root.x" min={-1500} max={1500} label="Root X" /><TrackNum L={L} k="root.y" min={-1500} max={1500} label="Root Y" /><TrackNum L={L} k="root.rot" min={-180} max={180} label="Root turn" /></>}
-      <TrackNum L={L} k={"rot." + id} min={-180} max={180} label="Rotation" />
+      <TrackNum L={L} k={"rot." + id} min={-180} max={180} label="Rotate Z" />
+      <TrackNum L={L} k={"rx." + id} min={-180} max={180} label="Rotate X (3D)" />
+      <TrackNum L={L} k={"ry." + id} min={-180} max={180} label="Rotate Y (3D)" />
+      <TrackNum L={L} k={"mx." + id} min={-600} max={600} label="Move X" />
+      <TrackNum L={L} k={"my." + id} min={-600} max={600} label="Move Y" />
+      <TrackNum L={L} k={"mz." + id} min={-600} max={600} label="Move Z (depth)" />
       <TrackNum L={L} k={"len." + id} min={0.2} max={3} step={0.01} label="Length" />
       <div className="prop"><span className="lbl">IK chain</span>
         <select value={b.ik || 0} onChange={(e) => set((q) => { q.ik = Number(e.target.value); })} title="Dragging this bone's tip bends this many bones (like a leg or a tail)">

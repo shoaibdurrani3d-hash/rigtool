@@ -340,10 +340,51 @@ function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector,
   if (hits) hits.push({ id: l.id, head: { x: 0, y: 0, s: sp.s, depth: 0 }, joints: {}, ground: null, shape: sp.paths, kind: "shape" });
 }
 
+// 14N: a front-drawn custom skeleton (shot packs, "Rig my art") has no real 3D; it turns like a paper doll.
+// dollTurn = how far the whole character is turned from the camera, deg (the layer's yaw channel minus the camera's own yaw; 0 = as drawn, + = to screen right).
+export function dollTurn(l: RigLayer, place: { yaw: number }, cam: Projector, withCamera = true): number {
+  if (!l.skeleton?.bones.length || l.art.view !== "front") return 0;
+  // the body already follows an orbiting camera through its plane (restAffine); only the face needs the camera's share (withCamera)
+  const camYaw = withCamera ? (Math.atan2(cam.forward[0], cam.forward[2]) * 180) / Math.PI : 0;
+  const v = place.yaw - (Number.isFinite(camYaw) ? camYaw : 0);
+  return ((((v + 180) % 360) + 360) % 360) - 180;
+}
+// 14N full 3D channels on every bone (tracks "mx.<id>" "my.<id>" "mz.<id>" = move X / Y / Z in art units, "rx.<id>" "ry.<id>" = turn about the horizontal / vertical axis in degrees;
+// the turn about the view axis is the old "rot.<id>"). 2.5D: a turn about Y squashes the bone's art across x about the bone's head (and slides parts by their own depth), a turn about X squashes across y,
+// Z moves nearer / farther (z-order, and a little bigger / smaller). All channels 0 = every part exactly as before. `turn` is the whole character's yaw (dollTurn) = ry on the root.
+const DEG = Math.PI / 180, signMin = (c: number) => (c < 0 ? -1 : 1) * Math.sqrt(c * c * (1 - 0.1225) + 0.1225);      // a turned figure is never thinner than its depth (35 % of its width)
+function bone3D(l: RigLayer, parts: PosedPart[], bones: SkBone[], P: Record<string, { head: [number, number]; tail: [number, number]; rot: number }>, Ra: ReturnType<typeof restAffine> & object, t: number, turn: number): PosedPart[] {
+  const chain = (id: string) => { const ids: string[] = []; let b = bones.find((q) => q.id === id); while (b) { ids.push(b.id); b = bones.find((q) => q.id === b!.parent); } return ids; };
+  const tr = l.tracks || {};
+  const any = turn !== 0 || Object.keys(tr).some((k) => /^(mx|my|mz|rx|ry)\./.test(k) && tr[k]?.length);
+  if (!any) return parts;
+  const s = affScale(Ra), root = bones.find((b) => !b.parent) || bones[0], ax = affApply(Ra, P[root.id].head[0], P[root.id].head[1])[0];
+  const zs = new Map<PosedPart, number>();
+  const out = parts.map((pp) => {
+    const ids = chain(pp.part.bone);
+    // channels are inherited down the chain (an arm follows its shoulder); the nearest bone's own pivot is its head
+    let mx = 0, my = 0, mz = 0, rx = 0, ry = turn, top: string | null = null;
+    for (const id of ids.slice().reverse()) {        // root first: the turn pivots on the topmost bone that is turned
+      mx += trackAt(l, "mx." + id, t); my += trackAt(l, "my." + id, t); mz += trackAt(l, "mz." + id, t);
+      const a = trackAt(l, "rx." + id, t), c = trackAt(l, "ry." + id, t); rx += a; ry += c; if ((a || c) && !top) top = id;
+    }
+    zs.set(pp, mz);
+    if (!mx && !my && !mz && !rx && !ry) return pp;
+    const b = bones.find((q) => q.id === (top || pp.part.bone)) || root, pv = affApply(Ra, P[b.id].head[0], P[b.id].head[1]);
+    const cx = turn && !top ? ax : pv[0];                                    // the whole character turns about its own axis, a bone about its head
+    const sx = signMin(Math.cos(ry * DEG)), sy = signMin(Math.cos(rx * DEG)), k = 1 + mz / 1500;
+    const slide = (pp.part.depth || 0) * s * Math.sin(ry * DEG);
+    const T: Aff = [sx * k, 0, 0, sy * k, cx - cx * sx * k + mx * s + slide, pv[1] - pv[1] * sy * k + my * s];
+    const aff = affMul(T, pp.aff), map = pp.map && ((x: number, y: number) => { const q = pp.map!(x, y); return affApply(T, q[0], q[1]); });
+    const np: PosedPart = { part: pp.part, aff, map, scale: affScale(aff) };
+    zs.set(np, mz); return np;
+  });
+  return out.some((q) => (zs.get(q) || 0) !== 0) ? out.map((q, i) => ({ q, i })).sort((a, b) => (zs.get(a.q) || 0) - (zs.get(b.q) || 0) || a.i - b.i).map((x) => x.q) : out;
+}
 // custom rig: art posed by the library (or shown as drawn while it has no clips / is being rigged)
 export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projector, rest: boolean): { parts: PosedPart[]; J: Record<string, Projected> } | null {
   const place = placementOf(l, project, t);
-  if (l.skeleton?.bones.length) return customPosed(l, place, t, cam, rest, rest ? 0 : bodyYaw(l, project, t, cam));
+  if (l.skeleton?.bones.length) return customPosed(l, place, t, cam, rest, rest ? 0 : bodyYaw(l, project, t, cam), rest ? 0 : dollTurn(l, place, cam, false));
   if (rest) {
     const aff = restAffine(l, place, cam);
     if (!aff) return null;
@@ -428,7 +469,7 @@ export function limbOrder<T extends { part: RigPart }>(pp: T[], bones: SkBone[],
   const back = pp.filter((q) => far(q) && (q.part.zside === "back" || side(q.part) !== null)), rest = pp.filter((q) => !back.includes(q));
   return back.length ? [...back, ...rest] : pp;
 }
-function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, rest: boolean, yaw = 0): { parts: PosedPart[]; J: Record<string, Projected> } | null {
+function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, rest: boolean, yaw = 0, turn = 0): { parts: PosedPart[]; J: Record<string, Projected> } | null {
   const Ra = restAffine(l, place, cam);
   if (!Ra) return null;
   const bones = l.skeleton!.bones;
@@ -458,7 +499,7 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
       parts.push({ part, aff, scale: affScale(aff) });
     }
   }
-  return { parts: rest ? parts : limbOrder(parts, bones, yaw), J };
+  return { parts: rest ? parts : limbOrder(bone3D(l, parts, bones, P, Ra, t, turn), bones, yaw), J };
 }
 
 function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[], onHead?: () => void, onMid?: () => void) {
@@ -577,7 +618,7 @@ export function hostYaw(h: Animated, project: Project, t: number, cam: Projector
   if (h.kind === "character") f = skeletonAt(h, project, t).forward;
   else {
     const sk = rigSkeleton(h, poseAt(h, t), placementOf(h, project, t), h.depth !== "3d", (k) => trackAt(h, k, t), h.tracks);
-    if (sk.flat && sk.wf > 0.5) return 0;      // a flat rig drawn from the front (a front pose) shows its face, not its profile
+    if (sk.flat && sk.wf > 0.5) return h.skeleton?.bones.length ? dollTurn(h, placementOf(h, project, t), cam) : 0;      // a flat rig drawn from the front (a front pose) shows its face, not its profile; 14N: unless it is turned (a paper doll turn)
     f = sk.forward;
   }
   const x = f[0] * cam.right[0] + f[1] * cam.right[1] + f[2] * cam.right[2];
@@ -851,7 +892,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
       let kturn = 0;                                       // the face turns with the character (sphere)
       if (host && (host.kind === "character" || host.kind === "rig") && (l.sphere?.auto ?? true)) { kturn = hostYaw(host, project, t, cam); }
-      const place = kitPlaceOf(l, project, t, cam);
+      const place = Math.abs(kturn) > 100 && host?.kind === "rig" ? null : kitPlaceOf(l, project, t, cam);      // 14N: the back of a turned head shows no face
       const noHead = !!host && rigHasHeadArt(host);        // the rig draws its own head: the kit's head circle is only a size guide
       if (place) {
         const P = place;
