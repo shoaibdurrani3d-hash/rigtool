@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { applySolo } from "../engine/solo";
 import { imagesReady } from "../engine/render";
 import { renderHQFrame } from "../engine/renderHQ";
 import { bridge, download, type ExportOptions } from "./bridge";
@@ -17,7 +18,7 @@ const FORMATS: { id: ExportOptions["format"]; label: string; alpha: boolean }[] 
 
 // Renders every frame of the project and streams it to the desktop exporter.
 export async function exportProject(o: ExportOptions, onProgress: (f: number, n: number) => void, cancelled: () => boolean): Promise<string> {
-  const p = useStore.getState().project;
+  const p = o.honourSolo ? applySolo(useStore.getState().project, useStore.getState().solo) : useStore.getState().project;   // 14K: solo only when asked
   const t0 = o.t0 || 0;
   const dur = o.duration || useStore.getState().totalDuration();
   const n = Math.max(1, Math.round(dur * o.fps));
@@ -55,7 +56,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const [res, setRes] = useState("project");
   const [cw, setCw] = useState(project.width), [ch, setCh] = useState(project.height);
   const [range, setRange] = useState<"all" | "wa">(project.workArea ? "wa" : "all");
-  const [transparent, setTransparent] = useState(true);
+  const [transparent, setTransparent] = useState(true), [honourSolo, setHonourSolo] = useState(false), soloOn = useStore((s) => s.solo.length > 0);
   // render quality (like Blender's render settings): anti-aliasing = draw larger then shrink; motion blur = samples across the shutter; video quality = encoder preset
   const [aa, setAA] = useState(2), [mb, setMB] = useState(1), [quality, setQuality] = useState<NonNullable<ExportOptions["quality"]>>("high");
   const [prog, setProg] = useState<[number, number] | null>(null);
@@ -74,7 +75,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   async function go() {
     cancel.current = false; setDone(null); setProg([0, 1]);
     try {
-      const path = await exportProject({ format, width: w, height: h, fps: project.fps, transparent: fmt.alpha && transparent, name: project.name || "export", t0, duration: dur, aa, motionBlur: mb, quality },
+      const path = await exportProject({ format, width: w, height: h, fps: project.fps, transparent: fmt.alpha && transparent, honourSolo: soloOn && honourSolo, name: project.name || "export", t0, duration: dur, aa, motionBlur: mb, quality },
         (f, n) => setProg([f, n]), () => cancel.current);
       setDone(path || null);
     } catch (e) { alert("Export failed: " + (e as Error).message); }
@@ -84,7 +85,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     if (project.layers.some((l) => l.kind === "face" || l.kind === "facerig" || l.kind === "facekit")) await loadFace();
     const cv = document.createElement("canvas");
     cv.width = w; cv.height = h;
-    renderHQFrame(cv, project, useStore.getState().time, { width: w, height: h, fps: project.fps, transparent, aa });
+    renderHQFrame(cv, honourSolo ? applySolo(project, useStore.getState().solo) : project, useStore.getState().time, { width: w, height: h, fps: project.fps, transparent, aa });
     cv.toBlob((b) => b && download((project.name || "frame") + ".png", b), "image/png");
   }
 
@@ -116,6 +117,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
         </select></label>}
         <div className="hint">Rendering time ≈ {aa * aa * mb}× a plain export{aa * aa * mb > 16 ? " — try 2× anti-aliasing or fewer samples for a quick preview" : ""}.</div>
         <label className="row"><input type="checkbox" checked={transparent && fmt.alpha} disabled={!fmt.alpha} onChange={(e) => setTransparent(e.target.checked)} /> Transparent background</label>
+        {soloOn && <label className="row" title="Off (default): the export shows every layer that is visible, whatever is soloed"><input type="checkbox" checked={honourSolo} onChange={(e) => setHonourSolo(e.target.checked)} /> Export only the soloed layers</label>}
         <div className="hint">{w}×{h} · {project.fps} fps · {dur.toFixed(2)} s{project.layers.some((l) => l.kind === "audio" && l.visible) && format !== "gif" && format !== "png" ? " · with audio" : ""}</div>
         {prog && <div className="progress"><div style={{ width: (100 * prog[0] / prog[1]) + "%" }} /><span>Frame {prog[0]} / {prog[1]}</span></div>}
         {done && <div className="hint ok">Saved: {done} {bridge && <button onClick={() => bridge!.reveal(done)}>Show</button>}</div>}

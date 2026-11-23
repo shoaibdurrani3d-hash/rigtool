@@ -59,7 +59,7 @@ export function AddMenu({ onClose, style }: { onClose: () => void; style?: React
 }
 
 export default function Outliner() {
-  const project = useStore((s) => s.project), layers = project.layers, selection = useStore((s) => s.selection), multi = useStore((s) => s.multi), time = useStore((s) => s.time);
+  const solo = useStore((s) => s.solo), project = useStore((s) => s.project), layers = project.layers, selection = useStore((s) => s.selection), multi = useStore((s) => s.multi), time = useStore((s) => s.time);
   const [open, setOpen] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("tooner.outliner") || "{}"); } catch { return {}; } });
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
@@ -85,6 +85,7 @@ export default function Outliner() {
         {renaming === l.id
           ? <input autoFocus className="rename" defaultValue={l.name} onClick={(e) => e.stopPropagation()} onBlur={(e) => { const v = e.target.value.trim(); if (v) st().updateLayer(l.id, (x) => { x.name = v; }); setRenaming(null); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); e.stopPropagation(); }} />
           : <span className="ol-name">{l.name}</span>}
+        <button className={"ol-solo" + (solo.includes(l.id) ? " on" : "")} title={solo.includes(l.id) ? "Un-solo" : "Solo: show only this (and the other soloed) in the viewport and preview"} onClick={(e) => { e.stopPropagation(); st().toggleSolo(l.id); }}>S</button>
         <button className={"ol-lock" + (l.locked ? " on" : "")} title={l.locked ? "Unlock" : "Lock (cannot be picked in the viewport)"} onClick={(e) => { e.stopPropagation(); st().updateLayer(l.id, (x) => { x.locked = !x.locked; }); }}>{l.locked ? "🔒" : "🔓"}</button>
         <button className="ol-eye" title={l.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); st().updateLayer(l.id, (x) => { x.visible = !x.visible; }); }}>{l.visible ? "👁" : "–"}</button>
       </div>
@@ -97,6 +98,7 @@ export default function Outliner() {
         <button className="ol-fold" onClick={() => setFolded(!folded)} title="Fold / unfold">{folded ? "▸" : "▾"}</button>
         <b>Outliner</b>
         <span className="ol-count">{layers.length}</span>
+        {solo.length > 0 && <button className="ol-add solo-off" onClick={() => st().clearSolo()} title="Solo off for all: show every layer again">Solo off ({solo.length})</button>}
         <button className="ol-add" onClick={() => setAdding(!adding)} title="Add a collider, force field or light (Shift+A in the viewport)">+ Add</button>
       </div>
       {adding && <AddMenu onClose={() => setAdding(false)} />}

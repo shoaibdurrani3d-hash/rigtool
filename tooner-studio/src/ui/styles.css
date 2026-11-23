@@ -534,3 +534,8 @@ button.mini.on { background: var(--accent); color: #fff; }
 .twirl.grp { font-size: 10px; padding: 0 2px; }
 .mini.lock { padding: 0 2px; font-size: 10px; background: transparent; border: none; opacity: 0.45; }
 .mini.lock.on { opacity: 1; }
+.ol-solo { padding: 0 4px; font-size: 10px; font-weight: 700; background: transparent; border: 1px solid transparent; color: var(--dim); opacity: 0.45; border-radius: 3px; }
+.ol-solo.on, .ol-row:hover .ol-solo { opacity: 1; }
+.ol-solo.on, .mini.solo.on, .solo-off.on, .ol-add.solo-off { background: #d9a400; color: #111; border-color: #d9a400; }
+.mini.solo { padding: 0 4px; font-size: 10px; font-weight: 700; opacity: 0.55; }
+.mini.solo.on { opacity: 1; }

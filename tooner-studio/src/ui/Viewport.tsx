@@ -1,5 +1,5 @@
 import { fastClone } from "../engine/clone";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { cameraStateAt as camStateAt, makeProjector } from "../engine/camera";
 import type { Camera, CameraState, Project as Proj } from "../engine/types";
 // free view (C): the viewport looks through an editor-only camera; everything else uses the shot camera
@@ -25,6 +25,7 @@ import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
+import { applySolo } from "../engine/solo";
 import { applyMarquee, boxOfPoints, marqueeLayers, marqueeMode, normBox, partsInBox, segTouchesBox, type MarqueeItem } from "../engine/marquee";
 import { applyGroupGizmo, groupCentre, groupVal, lockedByGroup, unturn, upXf } from "../engine/groups";
 import { applyShapeGizmo, lookOfPath, setShapeValAuto, shapeAt, shapeVal } from "../engine/vectorLayers";
@@ -64,7 +65,7 @@ export default function Viewport() {
   const pen = useRef<string | null>(null);        // shape layer being drawn with the pen
   const [size, setSize] = useState({ w: 800, h: 450 });
   const viewCam = useStore((s) => s.viewCam);
-  const project = viewProject(useStore((s) => s.project), viewCam);
+  const soloIds = useStore((s) => s.solo), rawProject = useStore((s) => s.project), project = useMemo(() => applySolo(viewProject(rawProject, viewCam), soloIds), [rawProject, viewCam, soloIds]);   // 14K: solo hides the rest here (not in the saved project)
   const time = useStore((s) => s.time);
   const selection = useStore((s) => s.selection);
   const cameraMode = useStore((s) => s.cameraMode);

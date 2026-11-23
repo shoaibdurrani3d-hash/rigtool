@@ -409,6 +409,7 @@ export default function Timeline() {
         <TimeCode fmt={fmt} dur={dur} />
         <button className={frames ? "on mini" : "mini"} onClick={() => setFrames(!frames)} title="Show frames or seconds">{frames ? "frames" : "seconds"}</button>
         <button className={"mini chain-btn" + (s.motionChain ? " on" : "")} onClick={() => s.setMotionChain(!s.motionChain)} title="Motion chain: a chain along the path the selected character's hands, feet and head (or the selected part) travel around the playhead · arrows show the direction · a curved arrow shows which way a part turns">⛓ Chain</button>
+        {s.solo.length > 0 && <button className="mini solo-off on" onClick={() => s.clearSolo()} title="Solo off for all: show every layer again">Solo off ({s.solo.length})</button>}
         <span className="onion-wrap">
           <button className={"mini" + (s.onion.on ? " on" : "")} onClick={() => s.setOnion({ on: !s.onion.on })} title="Onion skin: the selected layer a few frames before (red) and after (green)">🧅 Onion</button>
           <button className="mini" onClick={() => setOnionUi(!onionUi)} title="Onion skin settings">▾</button>
@@ -478,6 +479,7 @@ export default function Timeline() {
                   {l.kind === "group" && <button className="twirl grp" onClick={() => s.updateLayer(l.id, (x) => { if (x.kind === "group") x.collapsed = !x.collapsed; })} title="Fold / unfold the group's layers">{l.collapsed ? "▣▸" : "▣▾"}</button>}
                   {twirl ? <button className="twirl" onClick={() => setOpen({ ...open, [l.id]: !open[l.id] })} title="Show the part tracks">{open[l.id] ? "▾" : "▸"}</button> : <span className="twirl-sp" />}
                   <input type="checkbox" checked={l.visible} onChange={(e) => s.updateLayer(l.id, (x) => { x.visible = e.target.checked; })} onMouseDown={(e) => e.stopPropagation()} title="Visible" />
+                  <button className={"mini solo" + (s.solo.includes(l.id) ? " on" : "")} title={s.solo.includes(l.id) ? "Un-solo" : "Solo: show only this (and the other soloed layers) in the viewport and preview"} onMouseDown={(e) => e.stopPropagation()} onClick={() => s.toggleSolo(l.id)}>S</button>
                   <button className={"mini lock" + (l.locked ? " on" : "")} title={l.locked ? "Unlock" : "Lock (cannot be picked in the viewport)"} onMouseDown={(e) => e.stopPropagation()} onClick={() => s.updateLayer(l.id, (x) => { x.locked = !x.locked; })}>{l.locked ? "🔒" : "🔓"}</button>
                   {renaming === l.id ? (
                     <input autoFocus className="rename" defaultValue={l.name} onMouseDown={(e) => e.stopPropagation()} onBlur={(e) => { const v = e.target.value.trim(); if (v) s.updateLayer(l.id, (x) => { x.name = v; }); setRenaming(null); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); e.stopPropagation(); }} />

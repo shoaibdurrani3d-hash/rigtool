@@ -25,6 +25,7 @@ import type { Paint } from "../vector/stroke";
 import { bakeLayer, insertClipKeys, poseAt, simplifyTracks, sortedClips } from "../engine/timeline";
 import { frontWeight } from "../engine/skeleton3d";
 import { charTypeOf } from "../engine/render";
+import { toggleSolo as soloToggle } from "../engine/solo";
 import { groupVal, isGroupAnim, makeGroup, toggleGroupAnim, ungroup, withDescendants, type GroupChannel } from "../engine/groups";
 
 const MAX_UNDO = 100;
@@ -39,6 +40,9 @@ export interface State {
   activeItem: number;            // appearance item being edited / used by the Width tool
   setTool: (t: Tool) => void;
   toggleMulti: (id: string) => void;
+  solo: string[];                // 14K: soloed layers / groups / characters (editor state, not saved in the project)
+  toggleSolo: (id: string) => void;
+  clearSolo: () => void;
   entered: string | null;        // 14K: the group being edited from inside (its members are picked one by one)
   enterGroup: (id: string | null) => void;
   groupSelected: () => void;     // Ctrl+G
@@ -279,6 +283,9 @@ export const useStore = create<State>((set, get) => ({
   nodeSel: [],
   activeItem: -1,
   setTool(t) { set({ tool: t, nodeSel: [] }); },
+  solo: [],
+  toggleSolo(id) { set((s) => ({ solo: soloToggle(s.solo, id) })); },
+  clearSolo() { set({ solo: [] }); },
   entered: null,
   enterGroup(id) { set({ entered: id }); },
   groupSelected() {
@@ -364,7 +371,7 @@ export const useStore = create<State>((set, get) => ({
     if (merge && get().past.length) set({ project: next, future: [], dirty: true });
     else set((s) => ({ project: next, past: [...s.past.slice(-MAX_UNDO + 1), prev], future: [], dirty: true }));
   },
-  load(p, path = null) { migrateProps(p); set({ project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
+  load(p, path = null) { migrateProps(p); set({ solo: [], entered: null, project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
   setTime(t) { set({ time: Math.max(0, t) }); },
   setPlaying(b) { set({ playing: b }); },
   select(id) { set((s) => ({ selectedKey: null, selKeys: [], selPart: s.selection === id ? s.selPart : null, selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null, rigPart: s.rigEdit === id ? s.rigPart : null, kitSel: s.kitSel && s.kitSel.layer === id ? s.kitSel : null, kitMulti: s.kitSel && s.kitSel.layer === id ? s.kitMulti : [], kitScope: s.kitScope && s.kitScope.layer === id ? s.kitScope : null, kitEdit: s.kitEdit && s.kitEdit.layer === id ? s.kitEdit : null })); },
