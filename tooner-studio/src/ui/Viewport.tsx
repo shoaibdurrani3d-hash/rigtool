@@ -25,6 +25,7 @@ import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
+import { dragStep, type DragKind } from "./dragController";
 import { applySolo } from "../engine/solo";
 import { applyMarquee, boxOfPoints, marqueeLayers, marqueeMode, normBox, partsInBox, segTouchesBox, type MarqueeItem } from "../engine/marquee";
 import { applyGroupGizmo, groupCentre, groupVal, lockedByGroup, unturn, upXf } from "../engine/groups";
@@ -119,6 +120,24 @@ export default function Viewport() {
     };
     window.addEventListener("mousemove", mv, true);
     return () => window.removeEventListener("mousemove", mv, true);
+  }, []);
+  // 14K item 6: a drag follows the mouse over ANY panel and past the window edge, and ends only on release (Blender behaviour); Esc cancels and
+  // restores, Enter / a click confirms a G / R / S transform. The window gets the events while a drag runs (the canvas used to drop the object when the mouse left it).
+  const dragFns = useRef({ onMove, finish, cancelModal });
+  dragFns.current = { onMove, finish, cancelModal };
+  useEffect(() => {
+    const kind = (): DragKind | null => { const d = drag.current; return d ? (d.mode.startsWith("modal") ? "modal" : "button") : null; };
+    const mv = (e: MouseEvent) => { const a = dragStep(kind(), { type: "move", buttons: e.buttons }); if (a === "update") dragFns.current.onMove(e as unknown as React.MouseEvent); else if (a === "finish") dragFns.current.finish(); };
+    const up = () => { if (dragStep(kind(), { type: "up" }) === "finish") dragFns.current.finish(); };
+    const blur = () => { if (dragStep(kind(), { type: "blur" }) === "finish") dragFns.current.finish(); };
+    const key = (e: KeyboardEvent) => {
+      const a = dragStep(kind(), { type: "key", key: e.key });
+      if (a === "none") return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (a === "cancel") dragFns.current.cancelModal(); else dragFns.current.finish();
+    };
+    window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true); window.addEventListener("blur", blur); window.addEventListener("keydown", key, true);
+    return () => { window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true); window.removeEventListener("blur", blur); window.removeEventListener("keydown", key, true); };
   }, []);
   // finish the pen path on Enter / Esc / tool change
   useEffect(() => {
@@ -969,7 +988,7 @@ export default function Viewport() {
 
   function cancelModal() {
     if (dragBase.current) useStore.setState({ project: dragBase.current });
-    drag.current = null; dragBase.current = null;
+    marquee.current = null; drag.current = null; dragBase.current = null;
     force((n) => n + 1);
   }
   function onMove(e0: React.MouseEvent) {
@@ -1472,7 +1491,7 @@ export default function Viewport() {
   return (
     <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap} onMouseMove={(e) => { lastClient.current = { x: e.clientX, y: e.clientY }; }}>
       {addAt && <AddMenu style={{ left: addAt.x, top: addAt.y, right: "auto" }} onClose={() => setAddAt(null)} />}
-      <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDragOver={(e) => { if (LIBDRAG.current) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }} onDrop={(e) => {
+      <canvas ref={cv} style={{ width: size.w, height: size.h }} onPointerDown={(e) => { if (e.buttons) try { cv.current?.setPointerCapture(e.pointerId); } catch { /* not capturable */ } }} onPointerCancel={() => { if (drag.current && !drag.current.mode.startsWith("modal")) finish(); }} onMouseDown={onDown} onMouseMove={(e) => { if (!drag.current) onMove(e); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDragOver={(e) => { if (LIBDRAG.current) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }} onDrop={(e) => {
         // a library object / effect dropped into the scene: placed where it was dropped
         const a = LIBDRAG.current; LIBDRAG.current = null;
         if (!a) return;

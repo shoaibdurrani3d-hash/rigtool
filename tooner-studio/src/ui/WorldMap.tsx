@@ -147,12 +147,20 @@ export default function WorldMap({ onClose, preview, docked, busy, onPlace }: { 
         }) } });
       }
     };
+    const esc = (ev: KeyboardEvent) => {      // 14K: Esc cancels the drag and puts everything back
+      if (ev.key !== "Escape" || !drag.current) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      const d = drag.current; drag.current = null; view.current.freeze = undefined;
+      window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); window.removeEventListener("keydown", esc, true);
+      if (d.base) useStore.setState({ project: d.base });
+      force((n) => n + 1);
+    };
     const up = () => {
       const d = drag.current; drag.current = null; view.current.freeze = undefined;
-      window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up);
+      window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); window.removeEventListener("keydown", esc, true);
       if ((d?.kind === "move" || d?.kind === "rotate" || d?.kind === "cammove" || d?.kind === "camturn") && d.base && useStore.getState().project !== d.base) { const fin = useStore.getState().project; useStore.setState({ project: d.base }); useStore.getState().commit((q) => { Object.assign(q, JSON.parse(JSON.stringify(fin))); }); }
     };
-    window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
+    window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up); window.addEventListener("keydown", esc, true);
   };
   // the point of the world under the mouse: on a 3D set, its surface (height and slope); else the ground
   const surfaceUnder = (mx: number, my: number): Hover | null => {
