@@ -1,5 +1,5 @@
 // 14M item 1: REAL pointer input in the viewport (pan, alt-orbit, bone ring drag, layer gizmo, marquee, drags leaving the viewport).
-const { ok, open, cvShot, mods, client, drag, done } = require("./h.cjs");
+const { asset, ok, open, cvShot, mods, client, drag, done } = require("./h.cjs");
 (async () => {
   const { b, p } = await open();
   const view = () => p.evaluate(() => window.__toonerVp.view());
@@ -25,11 +25,11 @@ const { ok, open, cvShot, mods, client, drag, done } = require("./h.cjs");
   await p.reload(); await p.waitForFunction(() => window.__tooner && window.__toonerVp); await p.waitForTimeout(500);   // back to the normal view
 
   // ---- bone ring drag on a custom humanoid rig ----
-  const rigId = await mods(p, async (M, st) => {
-    const svg = await (await fetch("/examples/assets/humanoid-felix.svg")).text();
+  const rigId = await mods(p, async (M, st, a) => {
+    const svg = a.felix;
     const pr = M.project.newProject(); const r = M.project.newRigLayer(pr, M.svg.importSvg(svg, { split: M.bones.splitGroup }), "F", "front"); r.skeleton = { bones: M.skel.humanoidFromJoints(r.joints) }; M.skel.autoBind(r.parts, r.skeleton.bones); pr.layers.push(r);
     st.setState({ project: pr, time: 0, autoKey: false }); st.getState().select(r.id); return r.id;
-  });
+  }, { felix: asset("humanoid-felix.svg") });
   await p.waitForTimeout(400);
   const boneId = await mods(p, (M, st, id) => { const l = st.getState().project.layers.find((q) => q.id === id); const bn = l.skeleton.bones.find((q) => q.parent && /upper.?arm|arm/i.test(q.name)) || l.skeleton.bones.find((q) => q.parent); return bn.id; }, rigId);
   await p.evaluate((id) => window.__tooner.getState().setSelPart("bone:" + id), boneId);
@@ -57,20 +57,25 @@ const { ok, open, cvShot, mods, client, drag, done } = require("./h.cjs");
   await p.mouse.move(1350, 780, { steps: 8 });        // over the inspector (right)
   const rOut2 = await rot();
   ok(rIn !== rb && rOut1 !== rIn && rOut2 !== rOut1, `bone keeps following outside the viewport (${rb} ${rIn} ${rOut1} ${rOut2})`);
+  // ... and past the edge of the WINDOW itself (pointer capture keeps the events coming)
+  ok(await p.evaluate(() => document.querySelector(".viewport canvas").hasPointerCapture(1)), "the canvas holds pointer capture during the drag");
+  await p.mouse.move(1700, 400, { steps: 6 }); const rWin1 = await rot(); await p.mouse.move(700, -120, { steps: 6 }); const rWin2 = await rot();
+  ok((await dragging()) && rWin1 !== rOut2 && rWin2 !== rWin1, `drag still follows outside the window (${rOut2.toFixed(0)} ${rWin1.toFixed(0)} ${rWin2.toFixed(0)})`);
   await p.mouse.up(); await p.waitForTimeout(100);
-  ok(!(await dragging()), "mouseup outside the viewport ends the drag");
+  ok(!(await dragging()), "mouseup outside the viewport / window ends the drag");
+  ok(!(await p.evaluate(() => document.querySelector(".viewport canvas").hasPointerCapture(1))), "pointer capture released");
   const rEnd = await rot(); await p.mouse.move(600, 600, { steps: 3 }); ok((await rot()) === rEnd, "no drag after release");
   // next drag works
   const g3 = await p.evaluate(() => window.__toonerVp.boneGiz().h); const n0 = await client(p, g3.head.x + g3.ringR, g3.head.y), n1 = await client(p, g3.head.x, g3.head.y - g3.ringR);
   await drag(p, [n0, n1]); ok((await rot()) !== rEnd, "the next drag works");
 
   // ---- an SVG-layer scene: layer gizmo drag + marquee ----
-  await mods(p, async (M, st) => {
-    const svg = await (await fetch("/examples/assets/layered-scene.svg")).text();
+  await mods(p, async (M, st, a) => {
+    const svg = a.scene;
     const pr = M.project.newProject(); pr.layers = [];
     const L = M.vl.vectorLayersWithGroups(pr, M.vl.importSvgLayers(svg, "scene.svg"), { parallax: false, groupParts: false });
     pr.layers.push(...L); st.setState({ project: pr, time: 0, selection: null, multi: [] });
-  });
+  }, { scene: asset("layered-scene.svg") });
   await p.waitForTimeout(500);
   const ids = await p.evaluate(() => window.__tooner.getState().project.layers.map((l) => l.id));
   ok(ids.length >= 3, `scene has ${ids.length} layers`);

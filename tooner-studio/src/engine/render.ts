@@ -313,8 +313,20 @@ function unionBox(Ls: ShapeLayer[], cam: Projector): [number, number, number, nu
   }
   return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null;
 }
+// 14M (speed): a lit vector layer that did not change since the last frame (same art, place, camera, lights) is drawn from a cached copy
+// (its lit buffer + cast shadow) instead of being shaded again: dragging a bone or playing a clip no longer re-lights the 20 layers behind it.
+const LIT_CACHE = new Map<string, { buf: HTMLCanvasElement; x0: number; y0: number; sh?: { c: HTMLCanvasElement; x: number; y: number } }>();
+let LIT_FRAME = "";
+export const litCacheSize = () => LIT_CACHE.size;
+function shapeSig(e: ShapeLayer, t: number): string {
+  let g = 0, n = 0;
+  for (const p of e.paths) { g += p.closed ? 7 : 3; for (const q of p.nodes) { n++; g += q.x * 1.31 + q.y * 0.73 + q.ix * 0.31 + q.iy * 0.17 + q.ox * 0.13 + q.oy * 0.11 + (q.r || 0) * 0.7; } }
+  const looks = JSON.stringify(e.looks || e.appearance), anim = looks.includes("paintKeys") || looks.includes("widthKeys");
+  return [e.id, e.x, e.y, e.z, e.rotation, e.scale, e.opacity ?? 1, e.noCast ? 1 : 0, e.lightOne === false ? 0 : 1, e.paths.length, n, g.toFixed(3), looks, (e.pathLook || []).join(","), anim ? t : 0].join("|");
+}
+function shapeSp(l: ShapeLayer, cam: Projector) { return shapeScreenPaths(l.paths.some((q) => q.nodes.some((n) => n.r)) ? { ...l, paths: l.paths.map(liveCorners) } : l, cam); }
 function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector, t: number, hits?: CharHit[]) {
-  const sp = shapeScreenPaths(l.paths.some((q) => q.nodes.some((n) => n.r)) ? { ...l, paths: l.paths.map(liveCorners) } : l, cam);
+  const sp = shapeSp(l, cam);
   if (!sp) return;
   const op = l.opacity ?? 1;
   if (op <= 0) return;
@@ -742,7 +754,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   // host = the character a face / held object belongs to: it sorts next to that character
   // (not by its own point, which flips in front of / behind the body for a few frames)
   const litDone = new Set<string>();      // 14M: groups already drawn as one lit object this frame
-  const items: { depth: number; model?: import("./stage").ModelPlace; plane?: import("./stage").CardPlane; draw: (c: CanvasRenderingContext2D) => void; env?: (c: CanvasRenderingContext2D, far: number) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean; box?: [number, number, number, number] } }[] = [];
+  const items: { depth: number; model?: import("./stage").ModelPlace; plane?: import("./stage").CardPlane; draw: (c: CanvasRenderingContext2D) => void; env?: (c: CanvasRenderingContext2D, far: number) => void; host?: string; front?: boolean; face?: boolean; mid?: boolean; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean; box?: [number, number, number, number]; form?: boolean }; ckey?: string; hit?: () => void }[] = [];
   const charH = (l: Animated) => { const P = charTypeOf(l); return ((P?.ul || 60) + (P?.ll || 60) + (P?.spine || 60) + (P?.neck || 10) + (P?.headR || 30) * 2) * (l.scale || 1); };
   const hostDepth: Record<string, number> = {};
   const hostFoot: Record<string, V3> = {};
@@ -969,12 +981,12 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
         const As = Es.map((e) => shapeLightAnchor(e)), bottom = As.reduce((a, b) => (b.foot[1] > a.foot[1] ? b : a), As[0]);
         const top = Math.min(...As.map((a) => a.foot[1] - a.size)), A: LitAnchor = { foot: [As.reduce((q, a) => q + a.foot[0], 0) / As.length, bottom.foot[1], bottom.foot[2]], size: Math.max(1, bottom.foot[1] - top), s: 1, full: true };
         const depths = Es.map((e) => { const q = cam.project([e.x, e.y, e.z]); return q ? q.depth : 1e9; });
-        items.push({ depth: Math.min(...depths) - 0.001, plane: { kind: "screen", at: [Es[0].x, Es[0].y, Es[0].z] }, lit: { A, mode: "full", cast: Es.some((e) => !e.noCast), box: box || undefined }, draw: (ctx: CanvasRenderingContext2D) => { for (const e of Es) amb(e, [e.x, e.y, e.z], (cx: CanvasRenderingContext2D) => drawShape(cx, e, cam, t, hits))(ctx); } });
+        items.push({ ckey: Es.some((e) => e.ambient) ? undefined : "g:" + Es.map((e) => shapeSig(e, t)).join("#"), hit: () => { if (hits) for (const e of Es) { const sp = shapeSp(e, cam); if (sp && (e.opacity ?? 1) > 0) hits.push({ id: e.id, head: { x: 0, y: 0, s: sp.s, depth: 0 }, joints: {}, ground: null, shape: sp.paths, kind: "shape" }); } }, depth: Math.min(...depths) - 0.001, plane: { kind: "screen", at: [Es[0].x, Es[0].y, Es[0].z] }, lit: { A, mode: "full", cast: Es.some((e) => !e.noCast), box: box || undefined, form: true }, draw: (ctx: CanvasRenderingContext2D) => { for (const e of Es) amb(e, [e.x, e.y, e.z], (cx: CanvasRenderingContext2D) => drawShape(cx, e, cam, t, hits))(ctx); } });
         continue;
       }
-      const oneBox = objectRole && E.lightOne !== false ? unionBox([E], cam) : null;
+      const oneBox = objectRole ? unionBox([E], cam) : null;
       const lit0 = E.looks?.length ? shapeLighting(E) : E.unlit ? undefined : { A: null, mode: "tint" as const };
-      items.push({ depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [E.x, E.y, E.z] }, lit: lit0 && oneBox ? { ...lit0, box: oneBox } : lit0, draw: amb(E, [E.x, E.y, E.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, E, cam, t, hits)) });
+      items.push({ ckey: E.looks?.length && !E.ambient && lit0 && oneBox ? "s:" + shapeSig(E, t) : undefined, hit: () => { const sp = shapeSp(E, cam); if (hits && sp && (E.opacity ?? 1) > 0) hits.push({ id: E.id, head: { x: 0, y: 0, s: sp.s, depth: 0 }, joints: {}, ground: null, shape: sp.paths, kind: "shape" }); }, depth: c ? c.depth - 0.001 : 1e9, plane: { kind: "screen", at: [E.x, E.y, E.z] }, lit: lit0 && oneBox ? { ...lit0, box: oneBox, form: E.lightOne !== false } : lit0, draw: amb(E, [E.x, E.y, E.z], (ctx: CanvasRenderingContext2D) => drawShape(ctx, E, cam, t, hits)) });
     } else if (l.kind === "rig") {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
@@ -1058,6 +1070,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
     for (const e of envs) e.env!(c, it.depth);
   };
   const rig = !opts.noLights && canLight() ? lightRigAt(project, t) : null;
+  { const fk = JSON.stringify([cs, rig, W, H, base.a, base.b, base.c, base.d, base.e, base.f, ctx.canvas.width, ctx.canvas.height, !!opts.noCast, !!opts.transparent]); if (fk !== LIT_FRAME) { LIT_CACHE.clear(); LIT_FRAME = fk; } }
   const zoomF = Math.hypot(base.a, base.b) || 1;
   const blurOf = (it: { depth: number }) => (canLight() ? dofBlur(cs, it.depth, H) * zoomF : 0);
   if (!rig) {
@@ -1081,11 +1094,30 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!it.lit) { it.draw(ctx); occlude(i, ctx); continue; }
+    const ck = it.ckey && !it.model && blurOf(it) < 0.4 ? it.ckey : null, hit = ck ? LIT_CACHE.get(ck) : undefined;
+    if (hit) {          // unchanged since the last frame: the cached shadow + lit picture
+      it.hit?.();
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (hit.sh) ctx.drawImage(hit.sh.c, hit.sh.x, hit.sh.y);
+      ctx.drawImage(hit.buf, hit.x0, hit.y0); ctx.restore();
+      occlude(i, ctx);
+      continue;
+    }
     const mark = resetBuffers.mark();
     const L = layerOf(it, ctx, base, cam, rig, blurOf);
     if (L) {
       L.shadow?.(ctx, 0, 0);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); if (L.blur >= 0.4) ctx.filter = `blur(${L.blur.toFixed(1)}px)`; ctx.drawImage(L.buf, L.x0, L.y0); ctx.restore();
+      if (ck && L.blur < 0.4 && LIT_CACHE.size < 64) {
+        const own = document.createElement("canvas"); own.width = L.bw; own.height = L.bh; own.getContext("2d")!.drawImage(L.buf, 0, 0);
+        let sh: { c: HTMLCanvasElement; x: number; y: number } | undefined;
+        if (L.shadow) {
+          const m = { x0: 0, y0: 0, x1: 0, y1: 0 }; L.shadow(null, 0, 0, m);
+          const sx = Math.max(0, Math.floor(m.x0)), sy = Math.max(0, Math.floor(m.y0)), sw = Math.min(ctx.canvas.width, Math.ceil(m.x1)) - sx, sh2 = Math.min(ctx.canvas.height, Math.ceil(m.y1)) - sy;
+          if (sw > 2 && sh2 > 2) { const c2 = document.createElement("canvas"); c2.width = sw; c2.height = sh2; L.shadow(c2.getContext("2d")!, sx, sy); sh = { c: c2, x: sx, y: sy }; }
+        }
+        LIT_CACHE.set(ck, { buf: own, x0: L.x0, y0: L.y0, sh });
+      }
     }
     resetBuffers.release(mark);
     occlude(i, ctx);
@@ -1175,7 +1207,7 @@ function worldCard(l: RigLayer, project: Project, t: number, cam: Projector, bas
 // one thing in the frame on its own buffer: the area around it (a character is a small part of the frame), lit and
 // shaded, its shadow ready to cast; x0 / y0: where the buffer sits on the canvas (px)
 interface Layer { buf: HTMLCanvasElement; x0: number; y0: number; bw: number; bh: number; blur: number; shadow?: (dst: CanvasRenderingContext2D | null, ox: number, oy: number, measure?: { x0: number; y0: number; x1: number; y1: number }) => void }
-type LayerItem = { depth: number; draw: (c: CanvasRenderingContext2D) => void; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean; box?: [number, number, number, number] } };
+type LayerItem = { depth: number; draw: (c: CanvasRenderingContext2D) => void; who?: Animated; lit?: { A: LitAnchor | null; mode: "full" | "tint" | "scene"; cast?: boolean; box?: [number, number, number, number]; form?: boolean } };
 function layerOf(it: LayerItem, ctx: CanvasRenderingContext2D, base: DOMMatrix, cam: Projector, rig: LightRig | null, blurOf?: (it: { depth: number }) => number): Layer | null {
   const cw = ctx.canvas.width, chh = ctx.canvas.height, zoom = Math.hypot(base.a, base.b) || 1;
   if (!it.lit) it = { ...it, lit: { A: null, mode: "tint" } };
@@ -1194,6 +1226,16 @@ function layerOf(it: LayerItem, ctx: CanvasRenderingContext2D, base: DOMMatrix, 
       if (r - l > 4 && bt - tp > 4) { x0 = l; y0 = tp; bw = r - l; bh = bt - tp; }
       else return null;      // off screen
     }
+  }
+  // 14M (speed): a vector object (A.full) with a known box lives on a buffer the size of its box (+ stroke / band margin), not of the whole frame:
+  // every lighting pass (shade, rim, shadow, multiply) was running over the full canvas for each of 20 layers
+  if (A && A.full && it.lit.box && it.lit.mode === "full") {
+    const B = it.lit.box, P = (X: number, Y: number): [number, number] => [base.a * X + base.c * Y + base.e, base.b * X + base.d * Y + base.f];
+    const cs = [P(B[0], B[1]), P(B[2], B[1]), P(B[0], B[3]), P(B[2], B[3])], pad = 30 * zoom + 0.06 * Math.hypot(B[2] - B[0], B[3] - B[1]) * zoom;
+    const l = Math.floor(Math.max(0, Math.min(...cs.map((q) => q[0])) - pad)), tp = Math.floor(Math.max(0, Math.min(...cs.map((q) => q[1])) - pad));
+    const rr = Math.ceil(Math.min(cw, Math.max(...cs.map((q) => q[0])) + pad)), bt = Math.ceil(Math.min(chh, Math.max(...cs.map((q) => q[1])) + pad));
+    if (rr - l < 4 || bt - tp < 4) return null;      // off screen
+    x0 = l; y0 = tp; bw = rr - l; bh = bt - tp;
   }
   const crop = new DOMMatrix([1, 0, 0, 1, -x0, -y0]).multiply(base);
   // drawing code sets the frame's own transform (faces, props on the body): shifted by the crop while it draws
@@ -1220,7 +1262,7 @@ function layerOf(it: LayerItem, ctx: CanvasRenderingContext2D, base: DOMMatrix, 
     shadow = (dst, ox, oy, measure) => castShadow(dst, sb, rig, cam, A, crop, x0 - ox, y0 - oy, measure);
   }
   const unlit = noLight.length ? (() => { const u = buffer(bw, bh), ux = u.getContext("2d")!; ux.drawImage(buf, 0, 0); return u; })() : null;
-  if (rig) lightBuffer(buf, rig, cam, A, it.lit.mode, zoom, crop, it.lit.box);
+  if (rig) lightBuffer(buf, rig, cam, A, it.lit.mode, zoom, crop, it.lit.form === false ? undefined : it.lit.box);
   if (unlit) {
     // only where those parts are seen (parts drawn over them still cover them)
     const mask = pass((n) => (noLight.includes(n) ? "draw" : "erase"));

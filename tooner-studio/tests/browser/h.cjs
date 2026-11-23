@@ -4,15 +4,17 @@ const { chromium } = require("playwright");
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.log("FAIL: " + m); } else console.log("ok   " + m); };
 async function open(w = 1500, h = 900) {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: w, height: h } });
+  const b = await chromium.launch({ args: process.env.URL && /^file:/.test(process.env.URL) ? ["--allow-file-access-from-files"] : [] }); const p = await b.newPage({ viewport: { width: w, height: h } });
   p.on("pageerror", (e) => { fails++; console.log("PAGEERROR", e.message); });
-  await p.goto("http://localhost:5199/"); await p.waitForFunction(() => window.__tooner && window.__toonerVp, null, { timeout: 15000 }); await p.waitForTimeout(500);
+  await p.goto(process.env.URL || `http://localhost:${process.env.PORT || 5199}/`); await p.waitForFunction((hook) => window.__tooner && (!hook || window.__toonerVp), !process.env.NOHOOK, { timeout: 15000 }); await p.waitForTimeout(500);
   return { b, p };
 }
 const cvShot = async (p) => (await p.locator(".viewport canvas").first().screenshot()).toString("base64");
 // run code in the page with the engine modules available
+const fs = require("fs"), path = require("path");
+const asset = (n) => fs.readFileSync(path.join(__dirname, "..", "..", "examples", "assets", n), "utf8");
 const mods = (p, fn, arg) => p.evaluate(async ([src, a]) => {
-  const M = {
+  const M = window.__mods && !window.__DEV_IMPORTS ? await window.__mods() : {
     project: await import("/src/engine/project.ts"), svg: await import("/src/rig/svg.ts"), bones: await import("/src/rig/bones.ts"),
     vl: await import("/src/engine/vectorLayers.ts"), skel: await import("/src/rig/skeleton.ts"), tracks: await import("/src/engine/tracks.ts"),
     groups: await import("/src/engine/groups.ts"), split: await import("/src/engine/vectorSplit.ts"),
@@ -29,4 +31,4 @@ async function drag(p, pts, o = {}) {
   await p.waitForTimeout(150);
 }
 const done = async (b) => { await b.close(); console.log(fails ? `\n${fails} FAILED` : "\nall ok"); process.exit(fails ? 1 : 0); };
-module.exports = { ok, open, cvShot, mods, client, drag, done };
+module.exports = { asset, ok, open, cvShot, mods, client, drag, done };
