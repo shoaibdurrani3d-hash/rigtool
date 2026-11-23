@@ -2,6 +2,13 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 14K: groups, marquee, solo, drags that survive the panels
+- **Groups**: select layers (Ctrl / Shift click, or drag a box) -> Ctrl+G; Ctrl+Shift+G ungroups. Nested, fold, rename, hide, lock; the gizmo on a group moves / turns / scales every vector layer inside, keys on the group apply to all, children keep their own keys.
+- **SVG import** builds groups: layers named `NN-mid-Foo-part` / `-shapes` / `-propN` with the same Foo become one group; an SVG group with named sub-groups becomes a group of them ("Group parts of one object").
+- **Marquee**: drag on empty space with Select (Shift adds, Alt removes). **Solo**: S in the Outliner / Timeline (not saved; export ignores it unless asked). The selected row is clearly highlighted and scrolled into view.
+- **Drags** keep following the mouse over panels and past the window edge (Esc cancels, release / Enter / click confirms).
+- Tests: `tests/phase14k-*.test.ts`. Not tested in the real app.
+
 ## Phase 14I: shot packs -> animated projects (`npm run shots`)
 
 Turns a pack exported from the Remotion cartoon (one scene SVG, one MP3 and one timeline JSON per shot, plus the rig bodies and face kits) into one `.tooner` project per shot,
