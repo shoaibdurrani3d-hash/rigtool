@@ -139,7 +139,8 @@ export function fk(r: RigLayer, t: number, extra?: Record<string, number>, withD
   const rootOff: P2 = [trackAt(r, "root.x", t) + (drive ? drive.root[0] : 0), trackAt(r, "root.y", t) + (drive ? drive.root[1] : 0)];
   const rootRot = trackAt(r, "root.rot", t);
   for (const b of ordered(bones)) {
-    let own = trackAt(r, "rot." + b.id, t) + (extra?.[b.id] || 0) + (drive?.own[b.id] || 0) + (life?.own[b.id] || 0);
+    const owned = !!(drive && r.skeleton?.clipOwns && b.id in drive.own && r.clips.some((c) => t >= c.start - 1e-6 && t < c.start + c.dur + 1e-6));   // 14N: the clip, not the shot pack's own angles, bends these bones
+    let own = (owned ? 0 : trackAt(r, "rot." + b.id, t)) + (extra?.[b.id] || 0) + (drive?.own[b.id] || 0) + (life?.own[b.id] || 0);
     if (withDyn && b.wave && b.wave.amp) own += b.wave.amp * Math.sin(2 * Math.PI * (b.wave.speed * t - b.wave.lag * chainIndex(bones, b)));
     if (withDyn && b.elastic) own += elasticOffset(r, b, t);
     const len = trackAt(r, "len." + b.id, t);

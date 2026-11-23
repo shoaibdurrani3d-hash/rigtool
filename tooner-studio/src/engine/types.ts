@@ -144,7 +144,7 @@ export interface RigLayer {
   id: string; kind: "rig"; name: string; visible: boolean;
   life?: IdleLife;
   facing?: "camera" | "plane" | "body";   // 14H: "Parts face". Not stored = plane for every rig (14J; before it the human rig defaulted to camera)
-  skeleton?: { bones: SkBone[]; library?: boolean };   // library: false = a humanoid skeleton does not play the poses / animations   // custom skeleton (replaces the human rig + library poses)
+  skeleton?: { bones: SkBone[]; library?: boolean; clipOwns?: boolean };   // library: false = a humanoid skeleton does not play the poses / animations   // custom skeleton (replaces the human rig + library poses). clipOwns (14N): while a clip / pose plays, the rig's own rot.<bone> tracks (a shot pack's) are ignored for the bones the library drives
   art: RigArt;                  // the view being edited ("primary"); more views below
   views?: RigView[];
   parts: RigPart[];             // drawn bottom -> top (limbs re-sort when the body turns)

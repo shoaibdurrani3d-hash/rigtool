@@ -599,7 +599,7 @@ export const useStore = create<State>((set, get) => ({
     if (ch.keyMode) {
       s.commit((p) => {
         const L = p.layers.find((l) => l.id === ch.id) as Animated;
-        if (L.kind === "rig" && L.skeleton?.library === false) L.skeleton.library = true;      // 14M: adding a clip / pose to a shot-pack rig (library off) turns the library on for it
+        if (L.kind === "rig" && L.skeleton?.library === false) { L.skeleton.library = true; L.skeleton.clipOwns = true; }      // 14M: adding a clip / pose to a shot-pack rig (library off) turns the library on for it
         const end = insertClipKeys(L, kind, ref, data, s.time, charTypeOf(L));
         if (end > p.duration) p.duration = Math.ceil(end);
       });
@@ -608,7 +608,7 @@ export const useStore = create<State>((set, get) => ({
     }
     s.commit((p) => {
       const L = p.layers.find((l) => l.id === ch.id) as Animated;
-      if (L.kind === "rig" && L.skeleton?.library === false) L.skeleton.library = true;      // 14M
+      if (L.kind === "rig" && L.skeleton?.library === false) { L.skeleton.library = true; L.skeleton.clipOwns = true; }      // 14M
       // start at the playhead, or right after the clip under it
       let start = s.time;
       for (const c of L.clips) if (c.start <= start + 1e-6 && c.start + c.dur > start + 1e-6) start = c.start + c.dur;
