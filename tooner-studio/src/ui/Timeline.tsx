@@ -2,11 +2,12 @@ import { LIGHT_LABEL } from "../engine/lighting";
 import { fastClone } from "../engine/clone";
 import { useEffect, useRef, useState } from "react";
 import { SR } from "../core/sr";
-import type { Animated, AudioLayer, CameraState, Clip, FaceKitLayer, Layer } from "../engine/types";
+import type { Animated, AudioLayer, CameraState, Clip, FaceKitLayer, Layer, ShapeLayer } from "../engine/types";
 import { evalKeys } from "../engine/keys";
 import { scrubAudio } from "./audio";
 import { faceMod } from "../face/loader";
 import { CTRL } from "../facerig/controls";
+import { ancestors, treeRows } from "../engine/groups";
 import { isTrackAnim, POSE_TRACKS, trackLabel } from "../engine/tracks";
 import { PART } from "../engine/parts";
 import { isAnimated, isAnimProp, keyLists, keyTimes, paintLists, PLACE_PROPS, usePanelStore, useStore, useTime, type KeyRef } from "./store";
@@ -351,7 +352,7 @@ export default function Timeline() {
   function trackRow(L: Layer | null, owner: string, row: string) {
     const track = row.startsWith("t:") ? row.slice(2) : row;
     const boneName = L?.kind === "rig" && L.skeleton && /^(rot|len)\./.test(track) ? L.skeleton.bones.find((b) => b.id === track.slice(4))?.name : null;
-    const label = L?.kind === "facekit" ? kitLabel(L, track) : track.startsWith("face.") ? FACE_LABEL[track.slice(5)] : boneName ? (track.startsWith("rot.") ? "↻ " : "↔ ") + boneName : row.startsWith("cam.") ? CAM_LABEL[row.slice(4)] : track.startsWith("paint.") ? (track === "paint.head" ? "Head colour" : track === "paint.body" ? "Body colour" : "Fill " + (Number(track.slice(6)) + 1) + " colour") : L?.kind === "prop" ? PROP_LABEL[track] || track : L?.kind === "shape" ? (track.startsWith("shape.") ? "Shape key · " + (L.shapeKeys?.find((q) => "shape." + q.id === track)?.name || "?") : track === "depth" ? "Parallax depth" : PROP_LABEL[track] || track) : L?.kind === "light" ? LIGHT_LABEL[track] || track : L?.kind === "facerig" ? (CTRL[track] ? CTRL[track].group + " · " + CTRL[track].label : track.startsWith("part.") ? (L.parts.find((q) => q.id === track.split(".")[1])?.name || "part") + " · " + ({ op: "Opacity", x: "X", y: "Y", s: "Scale", r: "Rotation" } as Record<string, string>)[track.split(".")[2]] : track) : row.startsWith("t:") ? trackLabel(track) : PLACE_LABEL[row.slice(4)];
+    const label = L?.kind === "facekit" ? kitLabel(L, track) : track.startsWith("face.") ? FACE_LABEL[track.slice(5)] : boneName ? (track.startsWith("rot.") ? "↻ " : "↔ ") + boneName : row.startsWith("cam.") ? CAM_LABEL[row.slice(4)] : track.startsWith("paint.") ? (track === "paint.head" ? "Head colour" : track === "paint.body" ? "Body colour" : "Fill " + (Number(track.slice(6)) + 1) + " colour") : L?.kind === "prop" ? PROP_LABEL[track] || track : (L?.kind === "shape" || L?.kind === "group") ? (track.startsWith("shape.") ? "Shape key · " + ((L as ShapeLayer).shapeKeys?.find((q) => "shape." + q.id === track)?.name || "?") : track === "depth" ? "Parallax depth" : PROP_LABEL[track] || track) : L?.kind === "light" ? LIGHT_LABEL[track] || track : L?.kind === "facerig" ? (CTRL[track] ? CTRL[track].group + " · " + CTRL[track].label : track.startsWith("part.") ? (L.parts.find((q) => q.id === track.split(".")[1])?.name || "part") + " · " + ({ op: "Opacity", x: "X", y: "Y", s: "Scale", r: "Rotation" } as Record<string, string>)[track.split(".")[2]] : track) : row.startsWith("t:") ? trackLabel(track) : PLACE_LABEL[row.slice(4)];
     const A = L as Animated | null;
     const kitRow = track.startsWith("pose.") || track.startsWith("path.");
     const on = row.startsWith("cam.") || track.startsWith("paint.") || track.startsWith("face.") || kitRow ? true : row.startsWith("t:") ? !!A && isTrackAnim(A, track) : !!A && isAnimProp(A, row.slice(4) as never);
@@ -462,8 +463,9 @@ export default function Timeline() {
               ))}
             </div>
           )}
-          {grouped(p.layers).map(({ l, child }) => {
-            const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" || l.kind === "light" || l.kind === "face" || l.kind === "facerig" || l.kind === "facekit" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : l.kind === "shape" && l.tracks ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
+          {grouped(treeRows(p).map((r) => r.layer)).map(({ l, child }) => {
+            const depth = ancestors(p, l).length;
+            const rows = [...(isAnimated(l) ? layerRows(l, s.selection === l.id ? s.selPart : null) : l.kind === "prop" || l.kind === "light" || l.kind === "face" || l.kind === "facerig" || l.kind === "facekit" ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : (l.kind === "shape" || l.kind === "group") && l.tracks ? Object.keys(l.tracks).filter((k) => isTrackAnim(l, k)).map((k) => "t:" + k) : []), ...Object.keys(paintLists(l)).map((k) => "t:" + k)];
             if (l.kind === "facekit") {
               rows.unshift(...l.parts.filter((q) => l.poseKeys[q.id]?.length).map((q) => "t:pose." + q.id));
               rows.push(...l.parts.flatMap((q) => q.layers.filter((y) => y.pathKeys?.length).map((y) => "t:path." + q.id + "." + y.role)));
@@ -472,9 +474,11 @@ export default function Timeline() {
             const twirl = isAnimated(l) || rows.length > 0;
             return [
               <div key={l.id} className={"tl-track" + (child ? " child" : "") + (s.selection === l.id ? " sel" : "") + (s.multi.includes(l.id) ? " multi" : "")} onMouseDown={(e) => { if ((e.target as HTMLElement).closest(".kf,.clip")) return; if (e.shiftKey && s.selection && s.selection !== l.id) s.toggleMulti(l.id); else if (s.selection !== l.id) s.select(l.id); }}>
-                <div className="tl-head">
+                <div className="tl-head" style={depth ? { paddingLeft: 6 + depth * 12 } : undefined}>
+                  {l.kind === "group" && <button className="twirl grp" onClick={() => s.updateLayer(l.id, (x) => { if (x.kind === "group") x.collapsed = !x.collapsed; })} title="Fold / unfold the group's layers">{l.collapsed ? "▣▸" : "▣▾"}</button>}
                   {twirl ? <button className="twirl" onClick={() => setOpen({ ...open, [l.id]: !open[l.id] })} title="Show the part tracks">{open[l.id] ? "▾" : "▸"}</button> : <span className="twirl-sp" />}
                   <input type="checkbox" checked={l.visible} onChange={(e) => s.updateLayer(l.id, (x) => { x.visible = e.target.checked; })} onMouseDown={(e) => e.stopPropagation()} title="Visible" />
+                  <button className={"mini lock" + (l.locked ? " on" : "")} title={l.locked ? "Unlock" : "Lock (cannot be picked in the viewport)"} onMouseDown={(e) => e.stopPropagation()} onClick={() => s.updateLayer(l.id, (x) => { x.locked = !x.locked; })}>{l.locked ? "🔒" : "🔓"}</button>
                   {renaming === l.id ? (
                     <input autoFocus className="rename" defaultValue={l.name} onMouseDown={(e) => e.stopPropagation()} onBlur={(e) => { const v = e.target.value.trim(); if (v) s.updateLayer(l.id, (x) => { x.name = v; }); setRenaming(null); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); e.stopPropagation(); }} />
                   ) : (
@@ -531,6 +535,8 @@ export default function Timeline() {
       {menu && (
         <div className="ctx-menu" style={{ left: menu.x, top: menu.y - 110 }} onMouseLeave={() => setMenu(null)}>
           <button onClick={() => { setRenaming(menu.id); setMenu(null); }}>Rename</button>
+          <button onClick={() => { s.groupSelected(); setMenu(null); }}>Make group (Ctrl+G)</button>
+          {p.layers.find((q) => q.id === menu.id)?.kind === "group" && <button onClick={() => { s.select(menu.id); s.ungroupSelected(); setMenu(null); }}>Ungroup (Ctrl+Shift+G)</button>}
           <button onClick={() => { s.duplicateLayer(menu.id); setMenu(null); }}>Duplicate</button>
           <button onClick={() => { s.updateLayer(menu.id, (x) => { x.visible = !x.visible; }); setMenu(null); }}>Hide / show</button>
           <button className="danger" onClick={() => { s.select(menu.id); s.deleteSelected(); setMenu(null); }}>Delete</button>
@@ -550,7 +556,7 @@ function Wave({ l, pps }: { l: AudioLayer; pps: number }) {
   for (let i = n; i >= 0; i--) { const tt = l.offset + (i / n) * l.dur, v = l.peaks[Math.floor(tt * 50)] || 0; pts.push(`${(i / n) * w},${12 + v * 11}`); }
   return <svg className="wave" width={w} height={24}><polygon points={pts.join(" ")} /></svg>;
 }
-const LAYER_ICON: Record<string, string> = { character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 ", facerig: "😀 ", facekit: "👁 ", light: "💡 ", caption: "💬 " };
+const LAYER_ICON: Record<string, string> = { group: "▣ ", character: "🧍 ", rig: "🦴 ", shape: "✏️ ", image: "🖼 ", prop: "📦 ", audio: "🔊 ", face: "🙂 ", facerig: "😀 ", facekit: "👁 ", light: "💡 ", caption: "💬 " };
 const FACE_LABEL: Record<string, string> = { eyeL: "Eye L", eyeR: "Eye R", browL: "Brow L", browR: "Brow R", mouth: "Mouth" };
 
 // these follow the playhead every frame; the rest of the timeline updates at panel rate

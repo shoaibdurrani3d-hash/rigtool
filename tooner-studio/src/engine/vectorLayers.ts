@@ -9,7 +9,8 @@ import type { Appearance, Paint } from "../vector/stroke";
 import { evalKeys, setKey } from "./keys";
 import { uid } from "./project";
 import { EMISSIVE_NAME } from "./vectorLight";
-import type { Project, ShapeLayer } from "./types";
+import { ancestors, placeInGroups } from "./groups";
+import type { Layer, LayerMeta, Project, ShapeLayer } from "./types";
 
 // ------------------------------------------------------------------ import --
 export interface SvgLayerGroup { name: string; items: VecItem[]; itemPart?: number[]; partNames?: string[] }   // itemPart: the direct sub-group (index into partNames) every item came from
@@ -170,14 +171,16 @@ export function morphedPaths(l: ShapeLayer, t: number): VPath[] {
 // the layer as it is at t: keyed channels, shape keys, and the parallax depth turned into a real
 // distance (and size) that looks the same at the camera's rest framing but moves less / more when it pans
 export function shapeAt(l: ShapeLayer, p: Project, t: number): ShapeLayer {
-  if (!l.tracks && l.depth === undefined && !l.shapeKeys?.length) return l;
-  let x = shapeVal(l, "x", t), y = shapeVal(l, "y", t), z = shapeVal(l, "z", t), scale = shapeVal(l, "scale", t);
+  const grouped = !!(l as LayerMeta).parent && ancestors(p, l as unknown as Layer).length > 0;   // 14K: carried by the group(s) it sits in
+  if (!grouped && !l.tracks && l.depth === undefined && !l.shapeKeys?.length) return l;
+  let x = shapeVal(l, "x", t), y = shapeVal(l, "y", t), z = shapeVal(l, "z", t), scale = shapeVal(l, "scale", t), rotation = shapeVal(l, "rot", t), opacity = shapeVal(l, "opacity", t);
+  if (grouped) ({ x, y, rotation, scale, opacity } = placeInGroups(p, l as unknown as Layer, { x, y, rotation, scale, opacity }, t));
   const d = l.depth !== undefined || isShapeAnim(l, "depth") ? shapeVal(l, "depth", t) : 1;
   if (d !== 1) {
     const cb = p.camera.base, k = 1 / Math.max(0.02, d);
     x = cb.tx + (x - cb.tx) * k; y = cb.ty + (y - cb.ty) * k; z = cb.tz + (z - cb.tz + cb.dist) * k - cb.dist; scale *= k;
   }
-  return { ...l, x, y, z, scale, rotation: shapeVal(l, "rot", t), opacity: shapeVal(l, "opacity", t), paths: morphedPaths(l, t) };
+  return { ...l, x, y, z, scale, rotation, opacity, paths: morphedPaths(l, t) };
 }
 
 // paths drawn together with the same look (consecutive runs, so the stacking order is kept)

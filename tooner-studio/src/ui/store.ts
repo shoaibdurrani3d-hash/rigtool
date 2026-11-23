@@ -25,6 +25,7 @@ import type { Paint } from "../vector/stroke";
 import { bakeLayer, insertClipKeys, poseAt, simplifyTracks, sortedClips } from "../engine/timeline";
 import { frontWeight } from "../engine/skeleton3d";
 import { charTypeOf } from "../engine/render";
+import { groupVal, isGroupAnim, makeGroup, toggleGroupAnim, ungroup, withDescendants, type GroupChannel } from "../engine/groups";
 
 const MAX_UNDO = 100;
 
@@ -38,6 +39,10 @@ export interface State {
   activeItem: number;            // appearance item being edited / used by the Width tool
   setTool: (t: Tool) => void;
   toggleMulti: (id: string) => void;
+  entered: string | null;        // 14K: the group being edited from inside (its members are picked one by one)
+  enterGroup: (id: string | null) => void;
+  groupSelected: () => void;     // Ctrl+G
+  ungroupSelected: () => void;   // Ctrl+Shift+G
   setNodeSel: (n: string[]) => void;
   setActiveItem: (i: number) => void;
   filePath: string | null;
@@ -213,6 +218,7 @@ export function keyLists(p: Project, owner: string, track?: string): Key<number>
     if (track) return (pl[track] ? [pl[track] as unknown as Key<number>[]] : []);
     if (l.kind === "shape") return [...Object.values(pl) as unknown as Key<number>[][], ...Object.keys(l.tracks || {}).filter((k) => isTrackAnim(l, k)).map((k) => l.tracks![k])];
   }
+  if (l && l.kind === "group") return track ? (isGroupAnim(l, track as GroupChannel) ? [l.tracks![track]] : []) : Object.keys(l.tracks || {}).filter((k) => isGroupAnim(l, k as GroupChannel)).map((k) => l.tracks![k]);   // 14K
   if (l && l.kind === "shape" && track) return isTrackAnim(l, track) && l.tracks?.[track] ? [l.tracks[track]] : [];   // 14E: keyed placement / shape keys
   if (l && l.kind === "face") {
     if (track) {
@@ -273,6 +279,21 @@ export const useStore = create<State>((set, get) => ({
   nodeSel: [],
   activeItem: -1,
   setTool(t) { set({ tool: t, nodeSel: [] }); },
+  entered: null,
+  enterGroup(id) { set({ entered: id }); },
+  groupSelected() {
+    const s = get(), ids = [s.selection || "", ...s.multi].filter((q) => q && q !== "__camera");
+    let gid: string | null = null;
+    s.commit((p) => { gid = makeGroup(p, ids); }, "Make group");
+    if (gid) { get().select(gid); }
+  },
+  ungroupSelected() {
+    const s = get(), t = s.time, ids = [s.selection || "", ...s.multi].filter((q) => q && s.project.layers.some((l) => l.id === q && l.kind === "group"));
+    if (!ids.length) return;
+    let freed: string[] = [];
+    s.commit((p) => { freed = ids.flatMap((id) => ungroup(p, id, t)); }, "Ungroup");
+    if (freed.length) { get().select(freed[0]); set({ multi: freed.slice(1) }); }
+  },
   toggleMulti(id) { const m = get().multi; set({ multi: m.includes(id) ? m.filter((x) => x !== id) : [...m, id] }); },
   setNodeSel(n) { set({ nodeSel: n }); },
   setActiveItem(i) { set({ activeItem: i }); },
@@ -559,7 +580,7 @@ export const useStore = create<State>((set, get) => ({
     if (selKeys.length) { get().deleteSel(); return; }
     if (selectedClip) { get().deleteClip(selectedClip); return; }
     if (!selection) return;
-    get().commit((p) => { p.layers = p.layers.filter((l) => l.id !== selection); });
+    get().commit((p) => { const gone = new Set(withDescendants(p, [selection])); p.layers = p.layers.filter((l) => !gone.has(l.id)); });
     set({ selection: null });
   },
   addClip(kind, ref, data) {
@@ -842,6 +863,8 @@ export const useStore = create<State>((set, get) => ({
   toggleTrackAnim(id, track) {
     const t = get().time;
     get().commit((p) => {
+      const G = p.layers.find((x) => x.id === id);
+      if (G && G.kind === "group") { toggleGroupAnim(G, track as GroupChannel, t); return; }
       const l = p.layers.find((x) => x.id === id) as Animated | undefined;
       if (!l) return;
       const v = trackAt(l, track, t), on = !isTrackAnim(l, track);
@@ -852,6 +875,14 @@ export const useStore = create<State>((set, get) => ({
   toggleTrackKeyAt(id, track) {
     const t = get().time;
     get().commit((p) => {
+      const G = p.layers.find((x) => x.id === id);
+      if (G && G.kind === "group") {
+        const k = track as GroupChannel, list = G.tracks?.[k];
+        if (!isGroupAnim(G, k)) toggleGroupAnim(G, k, t);
+        else if (list!.some((q) => near(q.t, t))) { const rest = list!.filter((q) => !near(q.t, t)); if (rest.length) G.tracks![k] = rest; else toggleGroupAnim(G, k, t); }
+        else G.tracks![k] = setKey(list!, t, groupVal(G, k, t));
+        return;
+      }
       const l = p.layers.find((x) => x.id === id) as Animated | undefined;
       if (!l) return;
       const v = trackAt(l, track, t);

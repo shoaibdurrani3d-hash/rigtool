@@ -524,3 +524,13 @@ button.mini.on { background: var(--accent); color: #fff; }
 .stackrow button { padding: 0 6px; min-width: 0; }
 
 .toolbar button.rec.on { background: #b3261e; border-color: #ff6b5e; color: #fff; }
+
+/* 14K groups */
+.ol-row.group { font-weight: 600; }
+.ol-row.group .ol-ico { color: #8fb8ff; }
+.ol-lock { padding: 0 4px; font-size: 10px; background: transparent; border: none; color: var(--dim); opacity: 0.45; }
+.ol-lock.on, .ol-row:hover .ol-lock { opacity: 1; }
+.ol-row .rename { flex: 1; min-width: 0; }
+.twirl.grp { font-size: 10px; padding: 0 2px; }
+.mini.lock { padding: 0 2px; font-size: 10px; background: transparent; border: none; opacity: 0.45; }
+.mini.lock.on { opacity: 1; }

@@ -8,7 +8,8 @@ import {
   isShapeAnim, lookOfPath, saveShapeKey, setShapeVal, shapeKeyProblem, shapeKeyTrack, shapeKeyWeight, shapeVal, toggleShapeAnim, toggleShapeKeyAt, type ShapeChannel
 } from "../engine/vectorLayers";
 import { evalKeys, setKey } from "../engine/keys";
-import type { ShapeLayer } from "../engine/types";
+import type { GroupLayer, ShapeLayer } from "../engine/types";
+import { childrenOf, descendants, groupVal, isGroup, isGroupAnim, setGroupVal, toggleGroupAnim, type GroupChannel } from "../engine/groups";
 import { canMerge, canSplit, mergeLayers, splitLayer } from "../engine/vectorSplit";
 import { useStore } from "./store";
 
@@ -130,4 +131,37 @@ export function ShapeKeysBox({ L }: { L: ShapeLayer }) {
       })}
     </>
   );
+}
+
+// ---------------------------------------------------------------- 14K groups --
+function GroupNum({ G, k, label, min, max, step = 1 }: { G: GroupLayer; k: GroupChannel; label: string; min: number; max: number; step?: number }) {
+  const s = usePanelStore(), t = s.time, on = isGroupAnim(G, k), upd = (fn: (g: GroupLayer) => void) => s.updateLayer(G.id, (l) => fn(l as GroupLayer));
+  return <Num label={label} value={groupVal(G, k, t)} min={min} max={max} step={step} onChange={(v) => upd((g) => setGroupVal(g, k, t, v))}
+    anim={{ on, atKey: on && !!G.tracks?.[k]?.some((q) => Math.abs(q.t - t) < 1e-3), toggle: () => upd((g) => toggleGroupAnim(g, k, t)), toggleKey: () => s.toggleTrackKeyAt(G.id, k) }} />;
+}
+export function GroupPanel({ G }: { G: GroupLayer }) {
+  const s = usePanelStore(), project = useStore((x) => x.project), kids = childrenOf(project, G.id), n = descendants(project, G.id).length;
+  const me = project.layers.find((l) => l.id === G.id)!;
+  return (
+    <>
+      <h5>Group · {n} layer{n === 1 ? "" : "s"}{kids.some(isGroup) ? " (nested)" : ""}</h5>
+      <GroupNum G={G} k="x" label="X" min={-3000} max={3000} />
+      <GroupNum G={G} k="y" label="Y" min={-3000} max={3000} />
+      <GroupNum G={G} k="rot" label="Rotation°" min={-360} max={360} />
+      <GroupNum G={G} k="scale" label="Scale" min={0.05} max={10} step={0.01} />
+      <GroupNum G={G} k="opacity" label="Opacity" min={0} max={1} step={0.01} />
+      <div className="prop"><label><input type="checkbox" checked={!!me.locked} onChange={(e) => s.updateLayer(G.id, (l) => { l.locked = e.target.checked; })} /> Locked (members cannot be picked in the viewport)</label></div>
+      <div className="prop">
+        <button onClick={() => { useStore.getState().select(kids[0]?.id || G.id); useStore.setState({ multi: kids.slice(1).map((k) => k.id) }); }} disabled={!kids.length}>Select the members</button>{" "}
+        <button onClick={() => useStore.getState().ungroupSelected()} title="Ctrl+Shift+G: the layers go back to where the group is (move / turn / size baked in)">Ungroup</button>
+      </div>
+      <div className="hint">Move / rotate / scale the group with the gizmo; its keys carry every layer inside, the layers keep their own keys. Vector layers follow the group; other layer kinds are only hidden / locked / soloed with it.</div>
+    </>
+  );
+}
+// shown on any layer that sits in a group: jump to the group
+export function InGroupBar({ L }: { L: { id: string; parent?: string } }) {
+  const project = useStore((x) => x.project), g = L.parent ? project.layers.find((l) => l.id === L.parent) : undefined;
+  if (!g) return null;
+  return <div className="prop"><span className="lbl">In group</span><button onClick={() => useStore.getState().select(g.id)} title="Select the whole group (double-click a layer in the Outliner does the same)">{g.name} ↗</button></div>;
 }

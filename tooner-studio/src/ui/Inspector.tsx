@@ -13,7 +13,7 @@ import { TrackNum } from "./PartCard";
 import { partStrokes, PARTS } from "../engine/charart";
 import { mergeShapes } from "../engine/shapes";
 import { lookRuns } from "../engine/vectorLayers";
-import { LookEditor, PartsBox, ShapeChannels, ShapeKeysBox } from "./VectorLayerPanel";
+import { GroupPanel, InGroupBar, LookEditor, PartsBox, ShapeChannels, ShapeKeysBox } from "./VectorLayerPanel";
 import { newStroke, type AppearanceItem, type StrokeStyle } from "../vector/stroke";
 import type { BoolOp } from "../vector/boolean";
 import { AnimPaint, AppearanceEditor } from "./AppearanceEditor";
@@ -612,6 +612,8 @@ export default function Inspector() {
       {layer && layer.kind === "facekit" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceKitPanel L={layer} /></Suspense>}
       {layer && layer.kind === "facerig" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FaceRigPanel L={layer} /></Suspense>}
       {layer && layer.kind === "face" && <Suspense fallback={<div className="hint">Loading the face tools…</div>}><FacePanel F={layer} /></Suspense>}
+      {layer && layer.parent && <InGroupBar L={layer} />}
+      {layer && layer.kind === "group" && <GroupPanel G={layer} />}
       {layer && layer.kind === "shape" && <ShapePanel L={layer} />}
       {layer && (layer.kind === "character" || layer.kind === "rig" || (layer.kind === "prop" && !layer.helper && !layer.model) || layer.kind === "shape") && <AmbientSection L={layer} />}
       {layer && ((layer.kind === "prop" && !layer.helper) || layer.kind === "image") && <StackPanel selId={layer.id} />}

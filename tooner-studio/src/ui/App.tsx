@@ -57,6 +57,7 @@ export default function App() {
       const s = useStore.getState();
       const fd = 1 / s.project.fps;
       if (e.code === "Space") { e.preventDefault(); s.setPlaying(!s.playing); }
+      else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "g") { e.preventDefault(); if (e.shiftKey) s.ungroupSelected(); else s.groupSelected(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) s.redo(); else s.undo(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); s.redo(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && s.selKeys.length) { e.preventDefault(); s.copySel(); }

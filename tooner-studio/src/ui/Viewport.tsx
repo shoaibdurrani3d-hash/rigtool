@@ -25,6 +25,7 @@ import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
+import { applyGroupGizmo, groupCentre, groupVal, lockedByGroup, unturn, upXf } from "../engine/groups";
 import { applyShapeGizmo, lookOfPath, setShapeValAuto, shapeAt, shapeVal } from "../engine/vectorLayers";
 import type { Animated, CharacterLayer, Ease, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
 import { fk, newBoneId, solveIK } from "../rig/skeleton";
@@ -359,6 +360,11 @@ export default function Viewport() {
       const G3 = gizmo3d(camP, [E.x, E.y, E.z], gizmoMode, (78 * gizmoSize) / sc);
       if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
     }
+    if (selLayer && selLayer.kind === "group" && tool === "select" && !playing) {      // 14K: a group's gizmo sits at its pivot (as moved)
+      const camP = makeProjector(cameraStateAt(project.camera, time), project.width, project.height), gc = groupCentre(project, selLayer, time);
+      const G3 = gizmo3d(camP, [gc[0], gc[1], 0], gizmoMode, (78 * gizmoSize) / sc);
+      if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
+    }
     // the shot camera as an object: select it in the Outliner (then "Edit the camera in the scene"): a move / turn gizmo at the camera, seen from the free view
     if (viewCam && selection === "__camera" && tool === "select" && !playing) {
       const real = useStore.getState().project, rc = camStateAt(real.camera, time), rp = makeProjector(rc, real.width, real.height), fp = makeProjector(viewCam, project.width, project.height);
@@ -476,8 +482,10 @@ export default function Viewport() {
   // topmost layer under the point (shapes by outline/fill, characters by joints)
   function pick(x: number, y: number): string | null {
     const tol = 8 / sc();
+    const PJ = useStore.getState().project;
     for (let i = hits.current.length - 1; i >= 0; i--) {
       const h = hits.current[i];
+      { const HL = PJ.layers.find((q) => q.id === h.id); if (HL && lockedByGroup(PJ, HL)) continue; }   // 14K: locked layers / groups cannot be picked
       if (h.kind === "shape" && h.shape) { if (hitShape(h.shape, x, y, tol)) return h.id; continue; }
       if (h.kind === "rig" && h.box && x >= h.box[0] - tol && x <= h.box[2] + tol && y >= h.box[1] - tol && y <= h.box[3] + tol) return h.id;
       for (const p of Object.values(h.joints)) if (Math.hypot(p.x - x, p.y - y) < 45) return h.id;
@@ -610,6 +618,14 @@ export default function Viewport() {
         const v0 = { x: shapeVal(O, "x", t), y: shapeVal(O, "y", t), z: shapeVal(O, "z", t), rot: shapeVal(O, "rot", t), scale: shapeVal(O, "scale", t) };
         begin({ mode: "gshape", x: p.x, y: p.y, cx: 0, cy: 0, id: O.id });
         Object.assign(drag.current!, { axis3: ax, g3: giz3.current, v0 });
+        return;
+      }
+    }
+    if (tool === "select" && giz3.current && s.selection && s.selection !== "__camera") {
+      const ax = hitGizmo3d(giz3.current, p.x, p.y, sc()), O = P.layers.find((l) => l.id === s.selection);
+      if (ax && O && O.kind === "group") {
+        begin({ mode: "ggroup", x: p.x, y: p.y, cx: 0, cy: 0, id: O.id });
+        Object.assign(drag.current!, { axis3: ax, g3: giz3.current, v0: { x: groupVal(O, "x", t), y: groupVal(O, "y", t), rot: groupVal(O, "rot", t), scale: groupVal(O, "scale", t) } });
         return;
       }
     }
@@ -1033,6 +1049,16 @@ export default function Viewport() {
       }, true);
       return;
     }
+    if (d.mode === "ggroup" && d.id) {
+      const D = d as Drag & { axis3: G3Axis; g3: G3; v0: Record<"x" | "y" | "rot" | "scale", number> }, q = toComp(e), tt = useStore.getState().time, auto = useStore.getState().autoKey;
+      const v = dragGizmo3d(D.g3, D.axis3, d.x, d.y, q.x, q.y), base = dragBase.current!, G0 = base.layers.find((l) => l.id === d.id);
+      const camB = makeProjector(cameraStateAt(base.camera, tt), base.width, base.height), roll = camB.roll || 0, gc = G0 && G0.kind === "group" ? groupCentre(base, G0, tt) : [0, 0], sP = camB.project([gc[0], gc[1], 0]);
+      const dxs = q.x - d.x, dys = q.y - d.y, wpp = sP ? 1 / (sP.s || 1) : 1;
+      const free: [number, number] = [(dxs * Math.cos(roll) - dys * Math.sin(roll)) * wpp, (dxs * Math.sin(roll) + dys * Math.cos(roll)) * wpp];
+      const up = G0 ? upXf(base, G0, tt) : { rot: 0, scale: 1 };
+      live((qq) => { const T = qq.layers.find((l) => l.id === d.id); if (T && T.kind === "group") applyGroupGizmo(T, D.v0, { mode: D.g3.mode, axis: D.axis3, v, free }, tt, auto, up); }, true);
+      return;
+    }
     if (d.mode === "gshape" && d.id) {
       const D = d as Drag & { axis3: G3Axis; g3: G3; v0: Record<"x" | "y" | "z" | "rot" | "scale", number> }, q = toComp(e), tt = useStore.getState().time, auto = useStore.getState().autoKey;
       const v = dragGizmo3d(D.g3, D.axis3, d.x, d.y, q.x, q.y), base = dragBase.current!;
@@ -1041,9 +1067,11 @@ export default function Viewport() {
       // a free move: the screen move, un-rolled, in the layer's world px
       const dxs = q.x - d.x, dys = q.y - d.y, wpp = sP ? 1 / (sP.s || 1) : 1;
       const free: [number, number] = [(dxs * Math.cos(roll) - dys * Math.sin(roll)) * wpp, (dxs * Math.sin(roll) + dys * Math.cos(roll)) * wpp];
+      const gturn = B && E0 ? E0.rotation - shapeVal(B, "rot", tt) : 0;   // 14K: in a turned group a move is un-turned (as a free move)
+      const mv = D.g3.mode === "move" && gturn !== 0 && D.axis3 !== "z" ? { axis: "free" as const, free: unturn(...(D.axis3 === "x" ? [v, 0] : D.axis3 === "y" ? [0, -v] : free) as [number, number], gturn) as [number, number] } : { axis: D.axis3, free };
       live((qq) => {
         const T = findShape(qq, d.id); if (!T) return;
-        applyShapeGizmo(T, D.v0, f, { mode: D.g3.mode, axis: D.axis3, v, free }, tt, auto);
+        applyShapeGizmo(T, D.v0, f, { mode: D.g3.mode, axis: mv.axis, v, free: mv.free }, tt, auto);
         // everything else selected moves / turns / scales by the same amount
         for (const id of useStore.getState().multi.filter((m) => m !== d.id)) {
           const O = findShape(qq, id), Bo = findShape(base, id); if (!O || !Bo || O.kind !== "shape") continue;
@@ -1260,7 +1288,9 @@ export default function Viewport() {
       const w = planePoint(base, t, p.x, p.y, d.z || 0);
       // 14E: keyed at the playhead when animated; a parallax layer moves by the drag scaled back to its own depth
       const B = findShape(base, d.id), f = B ? shapeVal(B, "scale", t) / (shapeAt(B, base, t).scale || 1) : 1;
-      if (w) live((q) => { const T = findShape(q, d.id); if (T) { const ak = useStore.getState().autoKey; setShapeValAuto(T, "x", t, d.cx + (w[0] - d.w0![0]) * f, ak); setShapeValAuto(T, "y", t, d.cy + (w[1] - d.w0![1]) * f, ak); moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
+      const gturn = B ? shapeAt(B, base, t).rotation - shapeVal(B, "rot", t) : 0;   // 14K: inside a turned group the move is un-turned
+      const [ux, uy] = w ? unturn(w[0] - d.w0![0], w[1] - d.w0![1], gturn) : [0, 0];
+      if (w) live((q) => { const T = findShape(q, d.id); if (T) { const ak = useStore.getState().autoKey; setShapeValAuto(T, "x", t, d.cx + ux * f, ak); setShapeValAuto(T, "y", t, d.cy + uy * f, ak); moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
       return;
     }
     if (d.mode === "shape" && d.w0) {
