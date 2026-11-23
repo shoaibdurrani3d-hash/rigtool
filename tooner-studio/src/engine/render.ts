@@ -343,7 +343,7 @@ function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector,
 // 14N: a front-drawn custom skeleton (shot packs, "Rig my art") has no real 3D; it turns like a paper doll.
 // dollTurn = how far the whole character is turned from the camera, deg (the layer's yaw channel minus the camera's own yaw; 0 = as drawn, + = to screen right).
 export function dollTurn(l: RigLayer, place: { yaw: number }, cam: Projector, withCamera = true): number {
-  if (!l.skeleton?.bones.length || l.art.view !== "front") return 0;
+  if (!l.turn3d || !l.skeleton?.bones.length || l.art.view !== "front") return 0;      // 14O: off unless the character's "Turn with facing (3D turn)" switch is on
   // the body already follows an orbiting camera through its plane (restAffine); only the face needs the camera's share (withCamera)
   const camYaw = withCamera ? (Math.atan2(cam.forward[0], cam.forward[2]) * 180) / Math.PI : 0;
   const v = place.yaw - (Number.isFinite(camYaw) ? camYaw : 0);
@@ -614,6 +614,7 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
 // which way a character's face points, seen from the camera (0 = at the camera,
 // +90 = to screen right): face rigs turn with it
 export function hostYaw(h: Animated, project: Project, t: number, cam: Projector): number {
+  if (!h.turn3d) return 0;           // 14O: the face is stuck to the head; it only turns when the character's "Turn with facing (3D turn)" switch is on
   let f: V3;
   if (h.kind === "character") f = skeletonAt(h, project, t).forward;
   else {
@@ -656,7 +657,8 @@ export const rigHeadPart = (h: RigLayer) => {
   return hb ? h.parts.find((q) => q.visible !== false && q.bone === hb.id) : undefined;
 };
 export const rigHasHeadArt = (h: Animated) => h.kind === "rig" && !!rigHeadPart(h);
-function rigHeadFrame(h: RigLayer, project: Project, t: number, cam: Projector): { x: number; y: number; r: number; rot: number; depth: number } | null {
+type HeadFrame = { x: number; y: number; r: number; rot: number; depth: number; m?: [number, number, number, number]; w?: number };
+function rigHeadFrame(h: RigLayer, project: Project, t: number, cam: Projector): HeadFrame | null {
   const part = rigHeadPart(h);
   if (!part) {
     // a custom skeleton with a head bone but no art on it: sit on the bone (its middle, half its length as the radius)
@@ -676,21 +678,27 @@ function rigHeadFrame(h: RigLayer, project: Project, t: number, cam: Projector):
     B = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
     headBoxCache.set(part.items, B);
   }
-  const c = pp.map ? pp.map(B.cx, B.cy) : affApply(pp.aff, B.cx, B.cy), a = pp.aff;
+  const c = pp.map ? pp.map(B.cx, B.cy) : affApply(pp.aff, B.cx, B.cy);
+  // a bend part's local 2x2 (14O): measured from its own map around the box centre, so the face follows a bent head like a rigid one
+  const a: Aff = pp.map ? (() => { const q1 = pp.map!(B.cx + 1, B.cy), q2 = pp.map!(B.cx, B.cy + 1); return [q1[0] - c[0], q1[1] - c[1], q2[0] - c[0], q2[1] - c[1], c[0], c[1]] as Aff; })() : pp.aff;
   const up: [number, number] = [-a[2], -a[3]];                        // where the art's "up" points on screen
   const wpx = Math.hypot(a[0], a[1]) * B.w;
   const J0 = Object.values(pr.J)[0];
-  return { x: c[0], y: c[1], r: wpx / 2, rot: Math.atan2(up[0], -up[1]), depth: pr.J.neck?.depth ?? J0?.depth ?? 0 };
+  // 14O: the head art's own 2x2 (position, turn, scale, flip, camera projection of its layer) so the face kit is drawn rigidly with it
+  return { x: c[0], y: c[1], r: wpx / 2, rot: Math.atan2(up[0], -up[1]), depth: pr.J.neck?.depth ?? J0?.depth ?? 0, m: [a[0], a[1], a[2], a[3]], w: B.w };
 }
 // where a face kit sits: on its host's head (a rig: the head art's box; a character: its head circle) or free in the scene
 export function kitHeadOf(host: Animated, project: Project, t: number, cam: Projector) {
   return (host.kind === "rig" ? rigHeadFrame(host, project, t, cam) : null) || headOf(host, project, t, cam);
 }
-export function kitPlaceOf(l: FaceKitLayer, project: Project, t: number, cam: Projector): { x: number; y: number; s: number; rot: number; depth: number } | null {
+export function kitPlaceOf(l: FaceKitLayer, project: Project, t: number, cam: Projector): { x: number; y: number; s: number; rot: number; depth: number; m?: [number, number, number, number] } | null {
   const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
   if (host && (host.kind === "character" || host.kind === "rig")) {
     const h = kitHeadOf(host, project, t, cam);
-    if (h) return { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01 };
+    if (h) {
+      const hm = (h as HeadFrame).m, hw = (h as HeadFrame).w, k = hm && hw ? (hw / 2 / Math.max(1, l.radius)) * l.scale : 0;
+      return { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01, m: hm && k ? [hm[0] * k, hm[1] * k, hm[2] * k, hm[3] * k] : undefined };
+    }
   }
   const c = cam.project([l.x, l.y, l.z]);
   return c ? { x: c.x, y: c.y, s: c.s * l.scale, rot: 0, depth: c.depth } : null;
@@ -899,7 +907,8 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
         const fRot = (trackAt(l, "fk.face.rot", t) * Math.PI) / 180, fSx = trackAt(l, "fk.face.sx", t), fSy = trackAt(l, "fk.face.sy", t);   // the whole face layer: rotation, squash / stretch
         KIT_PLACE.set(l.id, { x: P.x, y: P.y, s: P.s, rot: P.rot + fRot, turn: kturn });
         items.push({ depth: P.depth, host: l.attach?.layer, front: true, face: true, lit: { A: null, mode: "tint" }, draw: (ctx: CanvasRenderingContext2D) => {
-          ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y); ctx.rotate(P.rot + fRot); ctx.scale(P.s * fSx, P.s * fSy);
+          ctx.save(); ctx.setTransform(base); ctx.translate(P.x, P.y);
+          if (P.m) { ctx.transform(P.m[0], P.m[1], P.m[2], P.m[3], 0, 0); ctx.rotate(fRot); ctx.scale(fSx, fSy); } else { ctx.rotate(P.rot + fRot); ctx.scale(P.s * fSx, P.s * fSy); }      // 14O: with the head art's own matrix when it has one
           // wobble on expression changes: stretches about the neck (the bottom of the face), like the head
           const [wx, wy] = faceWobbleAt(l, t), Rn = l.radius;
           if (wx !== 1 || wy !== 1) { ctx.translate(0, Rn); ctx.scale(wx, wy); ctx.translate(0, -Rn); }

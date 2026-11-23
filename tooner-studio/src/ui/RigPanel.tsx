@@ -92,6 +92,8 @@ export default function RigPanel({ L }: { L: RigLayer }) {
         <select value={L.facing ?? "plane"} onChange={(e) => upd((l) => { (l as RigLayer).facing = e.target.value as Facing; })} title="What every part faces when the camera orbits or the character turns">
           {(Object.keys(FACING_LABEL) as Facing[]).map((k) => <option key={k} value={k}>{FACING_LABEL[k]}</option>)}
         </select></div>
+      <label className="prop turn3d-sw" title="Off (default): the face is stuck to the head. On: the face and the paper-doll body turn with the character's facing and the camera">
+        <input type="checkbox" checked={!!L.turn3d} onChange={(e) => upd((l) => { (l as RigLayer).turn3d = e.target.checked || undefined; })} /> Turn with facing (3D turn)</label>
       <div className="rig-parts">
         {L.parts.map((p, i) => (
           <div key={p.id} className={"rig-part" + (s.rigPart === p.id ? " sel" : "")} onClick={() => s.setRigPart(s.rigPart === p.id ? null : p.id)}>

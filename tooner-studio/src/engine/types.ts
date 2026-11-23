@@ -50,6 +50,7 @@ export interface CharacterLook {
 export interface IdleLife { on: boolean; breath: number; sway: number; legs: number; arms: number; head: number; speed: number }
 export interface CharacterLayer {
   id: string; kind: "character"; name: string; visible: boolean;
+  turn3d?: boolean;   // 14O: the face turns with the character's facing; off (unset) = stuck to the head
   ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   life?: IdleLife;
   noCast?: string[]; noLight?: string[];   // lighting: body parts (armR armL legR legL body head) left out of the shadow / kept unlit
@@ -143,6 +144,7 @@ export interface SkBone {
 export interface RigLayer {
   ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   id: string; kind: "rig"; name: string; visible: boolean;
+  turn3d?: boolean;   // 14O: "Turn with facing (3D turn)": the face / paper-doll body turn with the character's yaw. Off (unset) = the face is stuck to the head
   life?: IdleLife;
   facing?: "camera" | "plane" | "body";   // 14H: "Parts face". Not stored = plane for every rig (14J; before it the human rig defaulted to camera)
   skeleton?: { bones: SkBone[]; library?: boolean; clipOwns?: boolean };   // library: false = a humanoid skeleton does not play the poses / animations   // custom skeleton (replaces the human rig + library poses). clipOwns (14N): while a clip / pose plays, the rig's own rot.<bone> tracks (a shot pack's) are ignored for the bones the library drives
