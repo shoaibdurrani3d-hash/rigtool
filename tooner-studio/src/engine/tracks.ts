@@ -10,7 +10,7 @@ export interface TrackHost { tracks?: Record<string, Key<number>[]>; trackAnim?:
 export const POSE_TRACKS = ["x", "lift", "b", "s", "h", "a0", "a1", "a2", "a3", "l0", "l1", "l2", "l3", "f0", "f1", "sq0", "sq1", "fv", "t", "m", "o", "br", "e", "hg0", "hg1"] as const;
 export const TRACK_LABEL: Record<string, string> = {
   x: "Hips X", lift: "Hips lift", b: "Body lean", s: "Spine", h: "Head", a0: "Upper arm R", a1: "Forearm R", a2: "Upper arm L", a3: "Forearm L",
-  l0: "Thigh R", l1: "Shin R", l2: "Thigh L", l3: "Shin L", f0: "Foot R", f1: "Foot L", sq0: "Squash X", sq1: "Squash Y", fv: "Turn to camera",
+  l0: "Thigh R", l1: "Shin R", l2: "Thigh L", l3: "Shin L", f0: "Foot R", f1: "Foot L", sq0: "Squash X", sq1: "Squash Y", fv: "Turn to camera", "spine.bend": "Spine bend (forward)",
   t: "Head turn", m: "Mood", o: "Mouth open", br: "Brow", e: "Eyelids", hg0: "Hand pose R", hg1: "Hand pose L"
 };
 const LIMB_NAME: Record<string, string> = { armR: "arm R", armL: "arm L", legR: "leg R", legL: "leg L" };

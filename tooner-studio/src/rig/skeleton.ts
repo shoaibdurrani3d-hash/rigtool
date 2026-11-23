@@ -5,7 +5,7 @@
 import type { RigLayer, RigPart, SkBone } from "../engine/types";
 import { trackAt } from "../engine/tracks";
 import { evalKeys } from "../engine/keys";
-import { itemPoints, partsBox } from "./bones";
+import { itemPoints, partsBox, waistOf } from "./bones";
 import { groundOf, rigSkeleton } from "./rigpose";
 import { isPosed, poseAt } from "../engine/timeline";
 
@@ -34,7 +34,7 @@ export const chainIndex = (bones: SkBone[], b: SkBone) => { let i = 0, p = b.par
 // their own tracks; the rotation tracks are added on top.
 export function humanoidJoints(name: string): [string, string] | null {
   const n = name.trim().toLowerCase().replace(/\s+/g, " ");
-  const fixed: Record<string, [string, string]> = { torso: ["hip", "chest"], neck: ["chest", "neck"], head: ["neck", "headTop"] };
+  const fixed: Record<string, [string, string]> = { torso: ["hip", "chest"], "lower torso": ["hip", "waist"], "upper torso": ["waist", "chest"], neck: ["chest", "neck"], head: ["neck", "headTop"] };
   if (fixed[n]) return fixed[n];
   const m = /^(shoulder|arm|hand|leg|foot) ([rl])(?: ([12]))?$/.exec(n);
   if (!m) return null;
@@ -48,7 +48,7 @@ export function humanoidJoints(name: string): [string, string] | null {
   if (part === "foot" && !seg) return ["ankle" + S, "toe" + S];
   return null;
 }
-export const isHumanoid = (bones: SkBone[]) => !!(bones.some((b) => /^torso$/i.test(b.name.trim())) && bones.some((b) => /^head$/i.test(b.name.trim())) && bones.filter((b) => humanoidJoints(b.name)).length >= 8);
+export const isHumanoid = (bones: SkBone[]) => !!(bones.some((b) => /^(lower |upper )?torso$/i.test(b.name.trim())) && bones.some((b) => /^head$/i.test(b.name.trim())) && bones.filter((b) => humanoidJoints(b.name)).length >= 8);
 export interface LibraryDrive { own: Record<string, number>; world: Record<string, number>; root: P2 }
 export function libraryDrive(r: RigLayer, t: number): LibraryDrive | null {
   const bones = r.skeleton?.bones || [];
@@ -227,8 +227,11 @@ export function templateBones(kind: string, box: { x0: number; y0: number; x1: n
 // a free humanoid skeleton built on the pivots the auto-rig found (bones sit on the art)
 export function humanoidFromJoints(J: Record<string, [number, number]>): SkBone[] {
   const out: SkBone[] = [];
+  J = { ...J, waist: waistOf(J) };
   const mk = (name: string, parent: SkBone | null, a: string, b: string, extra: Partial<SkBone> = {}) => { const bo: SkBone = { id: bid(), name, parent: parent ? parent.id : null, head: J[a], tail: J[b], ...extra }; out.push(bo); return bo; };
-  const torso = mk("Torso", null, "hip", "chest");
+  // 14J: two-bone spine: Lower torso (pelvis -> waist, the root: legs hang on it) and Upper torso (waist -> chest: neck, head, arms)
+  const lower = mk("Lower torso", null, "hip", "waist");
+  const torso = mk("Upper torso", lower, "waist", "chest");
   const neck = mk("Neck", torso, "chest", "neck");
   mk("Head", neck, "neck", "headTop");
   for (const s of ["R", "L"]) {
@@ -237,7 +240,7 @@ export function humanoidFromJoints(J: Record<string, [number, number]>): SkBone[
     const up = mk("Arm " + s + " 1", out.includes(sh) ? sh : torso, "shoulder" + s, "elbow" + s);
     const lo = mk("Arm " + s + " 2", up, "elbow" + s, "wrist" + s, { ik: 2 });
     mk("Hand " + s, lo, "wrist" + s, "hand" + s);
-    const th = mk("Leg " + s + " 1", torso, "hip" + s, "knee" + s);
+    const th = mk("Leg " + s + " 1", lower, "hip" + s, "knee" + s);
     const sn = mk("Leg " + s + " 2", th, "knee" + s, "ankle" + s, { ik: 2 });
     mk("Foot " + s, sn, "ankle" + s, "toe" + s);
   }
@@ -257,7 +260,10 @@ export function autoBind(parts: RigPart[], bones: SkBone[]) {
     }
     return best;
   };
+  const upper = bones.find((b) => /^upper torso$/i.test(b.name)), lowerB = bones.find((b) => /^lower torso$/i.test(b.name));
   for (const p of parts) {
+    // 14J: art mapped to the torso goes to the upper torso bone, hips to the lower one
+    if (upper && lowerB && (p.bone === "TORSO" || p.bone === "HIPS")) { p.bone = p.bone === "TORSO" ? upper.id : lowerB.id; p.mode = "rigid"; continue; }
     const pts = itemPoints(p.items);
     if (!pts.length) continue;
     const c: P2 = [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];

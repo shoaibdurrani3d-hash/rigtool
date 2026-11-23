@@ -16,16 +16,17 @@ const limb = (s: "R" | "L"): BoneDef[] => [
   { id: "LEG_" + s, label: "Whole leg " + s + " (bends)", a: "hip" + s, b: "ankle" + s, chain: ["hip" + s, "knee" + s, "ankle" + s], side: s, group: "leg" }
 ];
 export const BONES: BoneDef[] = [
-  { id: "TORSO", label: "Torso", a: "hip", b: "chest", group: "torso" },
-  { id: "HIPS", label: "Hips / pelvis", a: "hip", b: "pelvis", group: "hips" },
+  // 14J: two-bone torso. HIPS = lower torso (hip -> waist), TORSO = upper torso (waist -> chest). Old projects: a straight spine gives the same picture.
+  { id: "TORSO", label: "Upper torso (waist → chest)", a: "waist", b: "chest", group: "torso" },
+  { id: "HIPS", label: "Lower torso / hips (pelvis → waist)", a: "hip", b: "pelvis", group: "hips" },
   { id: "HEAD", label: "Head", a: "neck", b: "headTop", group: "head" },
   ...limb("R"), ...limb("L")
 ];
 export const BONE: Record<string, BoneDef> = Object.fromEntries(BONES.map((b) => [b.id, b]));
-export const JOINTS = ["hip", "chest", "neck", "headTop", "shoulderR", "elbowR", "wristR", "handR", "shoulderL", "elbowL", "wristL", "handL",
+export const JOINTS = ["hip", "waist", "chest", "neck", "headTop", "shoulderR", "elbowR", "wristR", "handR", "shoulderL", "elbowL", "wristL", "handL",
   "hipR", "kneeR", "ankleR", "toeR", "hipL", "kneeL", "ankleL", "toeL"];
 export const JOINT_LABEL: Record<string, string> = {
-  hip: "Pelvis", chest: "Chest / shoulders", neck: "Neck", headTop: "Head top",
+  hip: "Pelvis", waist: "Waist", chest: "Chest / shoulders", neck: "Neck", headTop: "Head top",
   shoulderR: "Shoulder R", elbowR: "Elbow R", wristR: "Wrist R", handR: "Hand tip R", shoulderL: "Shoulder L", elbowL: "Elbow L", wristL: "Wrist L", handL: "Hand tip L",
   hipR: "Hip R", kneeR: "Knee R", ankleR: "Ankle R", toeR: "Toe R", hipL: "Hip L", kneeL: "Knee L", ankleL: "Ankle L", toeL: "Toe L"
 };
@@ -80,6 +81,12 @@ export function boneForName(name: string, fallbackSide: "R" | "L" = "R"): string
 export function splitGroup(_group: string, children: string[]): boolean {
   const g = new Set(children.map((c) => matchName(c).group).filter(Boolean) as string[]);
   return g.size >= 2;
+}
+
+// 14J: the waist, 40 % of the way from the pelvis to the chest (projects made before it have no waist joint)
+export const WAIST_AT = 0.4;
+export function waistOf(J: Record<string, P2>): P2 {
+  return J.waist || [J.hip[0] + (J.chest[0] - J.hip[0]) * WAIST_AT, J.hip[1] + (J.chest[1] - J.hip[1]) * WAIST_AT];
 }
 
 // ------------------------------------------------------------ geometry helpers
@@ -310,6 +317,7 @@ export function autoPivots(parts: RigPart[], view: "front" | "side"): Record<str
   J.chest = sR && sL ? mid(sR, sL) : sR || sL ? [colX, (sR || sL)[1]] : [colX, topBody + (torso ? (torso.y1 - torso.y0) * 0.12 : H * 0.06)];
   J.hip = hR && hL ? mid(hR, hL) : hR || hL ? [colX, (hR || hL)[1]] : hips ? [hips.cx, hips.cy] : torso ? [torso.cx, torso.y1 - (torso.y1 - torso.y0) * 0.08] : [colX, box.y0 + H * 0.52];
   if (view === "side") { J.chest = [J.chest[0], J.chest[1]]; }
+  J.waist = waistOf(J);     // 14J: the joint between the lower and the upper torso
 
   // fill anything missing with stick-figure proportions around the body column
   const S = Math.max(1, J.hip[1] - J.chest[1]);

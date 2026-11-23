@@ -329,7 +329,7 @@ function SkeletonPanel({ L }: { L: RigLayer }) {
           const human = tpl === "Humanoid (free)" && l.joints.hip && l.joints.shoulderR;
           l.skeleton = { bones: human ? humanoidFromJoints(l.joints) : templateBones(tpl, artBox(l)) };
           if (human) { const map: Record<string, string> = {}; for (const b of l.skeleton.bones) map[b.name] = b.id;
-            const conv: Record<string, string> = { TORSO: "Torso", HIPS: "Torso", HEAD: "Head", ARM_R_UPPER: "Arm R 1", ARM_R_LOWER: "Arm R 2", HAND_R: "Hand R", ARM_L_UPPER: "Arm L 1", ARM_L_LOWER: "Arm L 2", HAND_L: "Hand L", LEG_R_UPPER: "Leg R 1", LEG_R_LOWER: "Leg R 2", FOOT_R: "Foot R", LEG_L_UPPER: "Leg L 1", LEG_L_LOWER: "Leg L 2", FOOT_L: "Foot L", ARM_R: "Arm R 1", ARM_L: "Arm L 1", LEG_R: "Leg R 1", LEG_L: "Leg L 1" };
+            const conv: Record<string, string> = { TORSO: "Upper torso", HIPS: "Lower torso", HEAD: "Head", ARM_R_UPPER: "Arm R 1", ARM_R_LOWER: "Arm R 2", HAND_R: "Hand R", ARM_L_UPPER: "Arm L 1", ARM_L_LOWER: "Arm L 2", HAND_L: "Hand L", LEG_R_UPPER: "Leg R 1", LEG_R_LOWER: "Leg R 2", FOOT_R: "Foot R", LEG_L_UPPER: "Leg L 1", LEG_L_LOWER: "Leg L 2", FOOT_L: "Foot L", ARM_R: "Arm R 1", ARM_L: "Arm L 1", LEG_R: "Leg R 1", LEG_L: "Leg L 1" };
             for (const pt of l.parts) { const n = conv[pt.bone]; pt.bone = n && map[n] ? map[n] : map.Torso; } }
           else autoBind(l.parts, l.skeleton.bones);
         })} title="Replace the human rig with a free skeleton (bones you can edit, IK / FK / elastic)">Create</button>

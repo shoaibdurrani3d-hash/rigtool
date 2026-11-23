@@ -77,7 +77,7 @@ describe("14I shot pack -> project", () => {
 
   it("keys for torso lean, head tilt, hip shift and stance exist; flat runs are thinned", () => {
     const { project } = build(), r = rigOf(project), bones = r.skeleton!.bones, T = r.tracks!, id = (n: string) => bones.find((b) => b.name === n)!.id;
-    expect(T["rot." + id("Torso")].map((k) => k.v)).toEqual([1.2, 0, -3]);
+    expect(T["rot." + id("Lower torso")].map((k) => k.v)).toEqual([1.2, 0, -3]);
     expect(T["rot." + id("Head")].length).toBe(3);
     expect(T["root.x"].map((k) => k.v)).toEqual([5, 0, -4]);
     expect(T["rot." + id("Leg R 1")].length).toBe(3); expect(T["rot." + id("Leg L 1")].length).toBe(3);
@@ -147,7 +147,7 @@ describe("14I shot pack -> project", () => {
     for (const flip of [true, false]) {
       s.chars.rufK.keys.forEach((k) => { k.flip = flip; k.hipShift = 0; k.lean = 0; k.headDx = 0; k.stance = 40; });
       const { project } = build(s), r = rigOf(project), pj = makeProjector(cameraStateAt(project.camera, 0), 1920, 1080);
-      const J = rigPosed(r, project, 0, pj, false)!.J, tor = r.skeleton!.bones.find((b) => b.name === "Torso")!, shR = r.skeleton!.bones.find((b) => b.name === "Arm R 1")!;
+      const J = rigPosed(r, project, 0, pj, false)!.J, tor = r.skeleton!.bones.find((b) => b.name === "Lower torso")!, shR = r.skeleton!.bones.find((b) => b.name === "Arm R 1")!;
       expect(J["h:" + tor.id].x).toBeCloseTo(1360, 0);                           // the hip column is the placement anchor
       const feet = Math.max(...rigPosed(r, project, 0, pj, false)!.parts.filter((q) => /foot/i.test(q.part.name)).flatMap((q) => q.part.items[0].kind === "vector" ? q.part.items[0].paths[0].nodes.map((n) => q.aff[1] * n.x + q.aff[3] * n.y + q.aff[5]) : [0]));
       expect(Math.abs(feet - 2160)).toBeLessThan(12);

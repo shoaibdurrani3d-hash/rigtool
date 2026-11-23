@@ -110,7 +110,7 @@ export function sceneDepths(names: string[]): number[] {
 
 // -------------------------------------------------------------------- rig --
 const BONE_OF_PART: [RegExp, (S: string) => string][] = [
-  [/^(TORSO|HIPS|CHEST|SPINE|PELVIS)/, () => "Torso"], [/^NECK/, () => "Neck"], [/^HEAD/, () => "Head"],
+  [/^(TORSO|CHEST|SPINE)/, () => "Upper torso"], [/^(HIPS|PELVIS)/, () => "Lower torso"], [/^NECK/, () => "Neck"], [/^HEAD/, () => "Head"],
   [/^ARM_([RL])_UPPER|^ARM_([RL])$/, (S) => "Arm " + S + " 1"], [/^ARM_([RL])_LOWER/, (S) => "Arm " + S + " 2"], [/^HAND_([RL])/, (S) => "Hand " + S],
   [/^LEG_([RL])_UPPER|^LEG_([RL])$/, (S) => "Leg " + S + " 1"], [/^LEG_([RL])_LOWER/, (S) => "Leg " + S + " 2"], [/^FOOT_([RL])/, (S) => "Foot " + S]
 ];
@@ -166,7 +166,7 @@ function rigTracks(r: RigLayer, keys: ShotKey[], fps: number, d: number, tx: num
   }
   // torso lean about the pelvis (the whole upper body, the arms and head with it); the legs counter-turn so they stay under the hips
   const lean = num((k) => k.lean), tilt = num((k) => k.headTilt), dx = num((k) => k.headDx), stance = num((k) => k.stance, REST_STANCE), hip = num((k) => k.hipShift);
-  put("rot." + byName(bones, "Torso").id, K(lean.map((v) => round(v, 2)), EPS.rot, 0));
+  put("rot." + byName(bones, "Lower torso").id, K(lean.map((v) => round(v, 2)), EPS.rot, 0));
   // head: headDx slides it sideways by turning the neck about the chest, headTilt is its own turn about the neck (world tilt = headTilt)
   const dChest = Math.hypot(J.headTop[0] - J.chest[0], J.headTop[1] - J.chest[1]) / 2 + Math.hypot(J.neck[0] - J.chest[0], J.neck[1] - J.chest[1]);
   const neck = dx.map((v) => Math.atan2(v, dChest) * R2D);

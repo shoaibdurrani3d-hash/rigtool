@@ -70,9 +70,17 @@ export function sortedClips(layer: Animated): Clip[] {
 }
 
 // final pose: keyframe mode = the tracks; clip mode = clips (+ smart blends) + track offsets
-export function poseAt(layer: Animated, t: number): Pose {
+function poseNow(layer: Animated, t: number): Pose {
   const p = layer.keyMode ? keyedPose(layer, t) : applyTracks(clipPoseAt(layer, t), layer, t);
   return layer.life?.on ? withLife(p, layer, t) : p;
+}
+// 14J: the upper torso follows the spine value a moment late (a small natural lag); a rig's pose carries it as `sl` (degrees)
+export const SPINE_LAG = 0.06;
+export function poseAt(layer: Animated, t: number): Pose {
+  const p = poseNow(layer, t);
+  if (layer.kind !== "rig" || t <= 0 || !(layer.clips.length || layer.keyMode || layer.life?.on)) return p;
+  const sl = Math.max(-12, Math.min(12, (poseNow(layer, Math.max(0, t - SPINE_LAG)).s || 0) - (p.s || 0)));
+  return Math.abs(sl) > 1e-4 ? { ...p, sl } : p;
 }
 export const DEFAULT_LIFE: IdleLife = { on: true, breath: 1, sway: 1, legs: 1, arms: 1, head: 1, speed: 1 };
 const seedOf = (id: string) => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 9973; return h / 9973; };

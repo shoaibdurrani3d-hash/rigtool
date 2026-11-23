@@ -7,7 +7,7 @@ import type { Projected, Projector, V3 } from "../engine/camera";
 import type { RigArt, RigLayer, RigPart, RigView } from "../engine/types";
 import { frontWeight, frontYaw, lerpAngle } from "../engine/skeleton3d";
 import type { P2, VNode, VPath } from "../vector/geom";
-import { BONE, itemPoints } from "./bones";
+import { BONE, itemPoints, waistOf, WAIST_AT } from "./bones";
 import { apply3D, has3D, RIG_NAMES } from "../engine/pose3d";
 import type { Mat } from "./svg";
 
@@ -107,17 +107,34 @@ export function rigSkeleton(r: RigLayer, pose: Pose, place: RigPlace, flat: bool
   const yaw = yawDeg * D2R;
   const F: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const Lt: V3 = flat ? F : [Math.sin(yaw), 0, -Math.cos(yaw)];
-  const sc = place.scale, pt = sol.pts;
+  const sc = place.scale;
   const rot = (v: P2, deg: number): P2 => { const a = deg * D2R, c = Math.cos(a), s = Math.sin(a); return [v[0] * c - v[1] * s, v[0] * s + v[1] * c]; };
   const add = (a: P2, b: P2, k = 1): P2 => [a[0] + b[0] * k, a[1] + b[1] * k];
   const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
   const norm = (v: P2): P2 => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+  // 14J: two-bone spine. The library's spine value turns the whole spine as one straight line (exactly as before); a forward bend
+  // (track "spine.bend", degrees) and the upper torso's small lag (pose.sl) bend it at the waist: lower bone 40 %, upper bone 100 %
+  const bend = (tv && tv("spine.bend")) || 0, lag = typeof pose.sl === "number" ? pose.sl : 0;
+  const pt: Record<string, P2> = { ...sol.pts };
+  let upA = sol.s, waist: P2;
+  {
+    const sq = sol.sq || [100, 100], d = (a: number): P2 => [Math.sin(a * D2R), -Math.cos(a * D2R)];
+    const W = (v: P2): P2 => rot([v[0] * (sq[0] / 100), v[1] * (sq[1] / 100)], sol.b);
+    const a1 = sol.s + WAIST_AT * bend, a2 = sol.s + lag + bend, L = M.P.spine;
+    waist = add(sol.pts.hip, W(d(a1)), L * WAIST_AT);
+    if (bend || lag) {
+      const chest2 = add(waist, W(d(a2)), L * (1 - WAIST_AT)), R = a2 - sol.s;
+      const mv = (q: P2): P2 => add(chest2, rot(sub(q, sol.pts.chest), R));
+      for (const k of ["neckTop", "headC", "elbowR", "handR", "elbowL", "handL"]) pt[k] = mv(sol.pts[k]);
+      pt.chest = chest2; upA = a2;
+    }
+  }
   const headTop = add(pt.neckTop, sub(pt.headC, pt.neckTop), 2);
   const hip = pt.hip;
   const src: Record<string, [P2, number, number]> = {};   // 2D point, lateral offset, offset angle
-  const upAng = sol.b + sol.s;
-  src.hip = [hip, 0, 0]; src.chest = [pt.chest, 0, 0]; src.neck = [pt.neckTop, 0, 0]; src.headTop = [headTop, 0, 0];
-  src.pelvis = [add(hip, rot([0, -1], sol.b), M.P.spine * 0.4), 0, 0];
+  const upAng = sol.b + upA;
+  src.hip = [hip, 0, 0]; src.chest = [pt.chest, 0, 0]; src.neck = [pt.neckTop, 0, 0]; src.headTop = [headTop, 0, 0]; src.waist = [waist, 0, 0];
+  src.pelvis = [add(hip, rot([0, -1], sol.b + WAIST_AT * bend), M.P.spine * 0.4), 0, 0];
   for (const s of ["R", "L"] as const) {
     const o = s === "R" ? -1 : 1;
     const wr = pt["hand" + s], el = pt["elbow" + s];
@@ -338,7 +355,7 @@ export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat
   const J: Record<string, Projected> = {};
   for (const k of Object.keys(sk.j)) { const p = cam.project(sk.j[k]); if (!p) return null; J[k] = p; }
   const A = r.joints;
-  const art: Record<string, P2> = { ...A, pelvis: [A.hip[0] + (A.chest[0] - A.hip[0]) * 0.4, A.hip[1] + (A.chest[1] - A.hip[1]) * 0.4] };
+  const art: Record<string, P2> = { ...A, waist: waistOf(A), pelvis: [A.hip[0] + (A.chest[0] - A.hip[0]) * 0.4, A.hip[1] + (A.chest[1] - A.hip[1]) * 0.4] };
   // feet: the library's rest foot is flat and points forward (front poses: the right
   // foot points to the character's right), so the art foot bone is levelled to match
   for (const s of ["R", "L"]) {
