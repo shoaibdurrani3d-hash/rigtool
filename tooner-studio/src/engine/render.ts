@@ -16,7 +16,7 @@ import { drawCaptions } from "./captions";
 import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LightRig, type LitAnchor } from "./lighting";
 import { partFacing } from "./facing";
 import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, viewAngle, type Aff, type PosedPart } from "../rig/rigpose";
-import { boneMap, chainCurve, chainFrom, fk } from "../rig/skeleton";
+import { boneMap, chainCurve, chainFrom, fk, lifeDrive } from "../rig/skeleton";
 import { itemPoints } from "../rig/bones";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
@@ -400,6 +400,7 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
     J["h:" + b.id] = { x: h[0], y: h[1], s, depth: 0 }; J["t:" + b.id] = { x: tl[0], y: tl[1], s, depth: 0 };
   }
   const parts: PosedPart[] = [];
+  const breathe = !rest ? lifeTorsoScale(l, t) : 1, chestBone = breathe !== 1 ? lifeDrive(l, t)?.chest ?? null : null;
   for (const part of l.parts) {
     if (part.visible === false) continue;
     const b = bones.find((q) => q.id === part.bone) || bones.find((q) => !q.parent) || bones[0];
@@ -411,6 +412,8 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
       parts.push({ part, aff: affMul(Ra, boneMap(b, P[b.id])), map, scale: s });
     } else {
       let aff = rest ? Ra : affMul(Ra, boneMap(b, P[b.id]));
+      // 14J: idle breathing: the chest bone's part rises and swells a little about the bone's head (every skeleton)
+      if (!rest && breathe !== 1 && b.id === chestBone) { const h = P[b.id].head; aff = affMul(Ra, affMul([breathe, 0, 0, breathe, h[0] * (1 - breathe), h[1] * (1 - breathe)], boneMap(b, P[b.id]))); }
       if (!rest && partFacing(l, part) === "camera") aff = billboardAff(Ra, aff, boneMap(b, P[b.id]), b.head);
       parts.push({ part, aff, scale: affScale(aff) });
     }

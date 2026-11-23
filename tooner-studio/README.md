@@ -2,6 +2,13 @@
 
 A Windows desktop app for rigging and animating characters for YouTube videos. It's the standalone successor to the StickRig After Effects panel, and shares its pose and animation library.
 
+## Phase 14J: parts stay in the plane, bending humanoid legs, two-bone torso, idle life everywhere
+- **Parts face**: every rig (human rig, custom skeleton, new or old) now defaults to "Stay flat in the character's plane"; "Face the camera" (character or per part) still gives the old billboard look. Stick figures / premade characters are true 3D joints, nothing billboards.
+- **Humanoid legs bend**: a whole-leg (or arm) drawing is bound to the limb's first bone as a *bending* part (it used to be bound rigidly to the shin). "Auto bind parts" re-does it for old rigs.
+- **Two-bone torso**: Lower torso (pelvis -> waist) and Upper torso (waist -> chest). New `waist` joint (Auto pivots; old projects get it computed). Art mapped to TORSO = upper bone, HIPS = lower. The library's spine value keeps a straight spine (old projects look the same); track `spine.bend` (degrees) bends it 40 % lower / 100 % upper; the upper torso follows the library spine a hair late. Custom humanoid skeletons get "Lower torso" (root, legs) + "Upper torso" (neck, head, arms), with the per-bone Elastic follow-through.
+- **Idle life on every rig**: Breathing / Sway / Legs / Arms / Head / Speed also drive animal / bird / fish skeletons and humanoids with the library off (by bone name); the chest bone breathes on every skeleton.
+- Tests: `tests/phase14j-{facing,legs,spine,life}.test.ts`.
+
 ## Phase 14I: shot packs -> animated projects (`npm run shots`)
 
 Turns a pack exported from the Remotion cartoon (one scene SVG, one MP3 and one timeline JSON per shot, plus the rig bodies and face kits) into one `.tooner` project per shot,

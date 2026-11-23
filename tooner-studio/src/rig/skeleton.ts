@@ -7,7 +7,7 @@ import { trackAt } from "../engine/tracks";
 import { evalKeys } from "../engine/keys";
 import { itemPoints, partsBox, waistOf } from "./bones";
 import { groundOf, rigSkeleton } from "./rigpose";
-import { isPosed, poseAt } from "../engine/timeline";
+import { isPosed, lifeWaves, poseAt } from "../engine/timeline";
 
 type P2 = [number, number];
 const D = 180 / Math.PI;
@@ -67,15 +67,45 @@ export function libraryDrive(r: RigLayer, t: number): LibraryDrive | null {
   return { own, world, root: [hip[0] + art[0] - root.head[0], groundOf(r.parts, r.joints.ankleR[1]) + hip[1] - root.head[1]] };
 }
 
+// ------------------------------------------------------------ idle life on any skeleton (14J)
+// A skeleton the library does not drive (an animal, a bird, a humanoid with library: false) still breathes and sways while idle:
+// the same signals as the human rig's Idle life (lifeWaves), turned into small rotations by what the bone is called.
+// Returns the rotation (deg, own) added to each bone, and the bone the chest breathes in.
+export interface LifeDrive { own: Record<string, number>; chest: string | null }
+export function lifeDrive(r: RigLayer, t: number): LifeDrive | null {
+  const bones = r.skeleton?.bones || [];
+  if (!bones.length || !r.life?.on) return null;
+  const { breath, sway, drift, L } = lifeWaves(r, t);
+  const root = bones.find((b) => !b.parent) || bones[0], own: Record<string, number> = {};
+  const nm = (b: SkBone) => b.name.toLowerCase();
+  const seg = (b: SkBone) => { const m = /(\d+)\s*$/.exec(b.name); return m ? Number(m[1]) : 1; };
+  const side = (b: SkBone) => (/ r\b|right|_r$/i.test(b.name) ? 1 : / l\b|left|_l$/i.test(b.name) ? -1 : b.head[0] < root.head[0] ? 1 : -1);
+  const add2 = (id: string, v: number) => { own[id] = (own[id] || 0) + v; };
+  let chest: string | null = null;
+  for (const b of bones) {
+    const n = nm(b);
+    if (/head|skull/.test(n)) add2(b.id, 1.4 * L.head * Math.sin(Math.asin(breath) + 0.7) + 1.2 * L.head * drift);
+    else if (/arm|wing|fin\b/.test(n) && seg(b) === 1 && !/hand/.test(n)) { const sg = side(b); add2(b.id, sg * (1.6 * L.arms * breath + 1.2 * L.arms * drift) + -sg * 1.5 * L.arms * sway * 0.5); }
+    else if (/leg/.test(n) && seg(b) === 1) add2(b.id, 2.2 * L.legs * sway);
+    else if (/leg/.test(n) && seg(b) === 2) add2(b.id, 1.8 * L.legs * (0.5 + 0.5 * sway) * (side(b) > 0 ? 1 : -1));
+  }
+  // the body (root) sways; a two-bone torso sways in the lower bone, the upper one follows with its own lag
+  const upper = bones.find((b) => /^upper torso$/i.test(b.name.trim()));
+  add2(root.id, 1.3 * L.sway * sway);
+  if (upper) add2(upper.id, 0.9 * L.breath * breath + 0.6 * L.sway * Math.sin(Math.asin(Math.max(-1, Math.min(1, sway))) - 0.35));
+  chest = (upper || bones.find((b) => /torso|body|chest|spine|trunk/.test(nm(b))) || root).id;
+  return { own, chest };
+}
+
 // FK at time t; extra: added rotation per bone (IK previews / elastic)
 export function fk(r: RigLayer, t: number, extra?: Record<string, number>, withDyn = true): Record<string, PosedBone> {
   const bones = r.skeleton?.bones || [];
   const out: Record<string, PosedBone> = {};
-  const drive = libraryDrive(r, t);
+  const drive = libraryDrive(r, t), life = drive ? null : lifeDrive(r, t);
   const rootOff: P2 = [trackAt(r, "root.x", t) + (drive ? drive.root[0] : 0), trackAt(r, "root.y", t) + (drive ? drive.root[1] : 0)];
   const rootRot = trackAt(r, "root.rot", t);
   for (const b of ordered(bones)) {
-    let own = trackAt(r, "rot." + b.id, t) + (extra?.[b.id] || 0) + (drive?.own[b.id] || 0);
+    let own = trackAt(r, "rot." + b.id, t) + (extra?.[b.id] || 0) + (drive?.own[b.id] || 0) + (life?.own[b.id] || 0);
     if (withDyn && b.wave && b.wave.amp) own += b.wave.amp * Math.sin(2 * Math.PI * (b.wave.speed * t - b.wave.lag * chainIndex(bones, b)));
     if (withDyn && b.elastic) own += elasticOffset(r, b, t);
     const len = trackAt(r, "len." + b.id, t);
