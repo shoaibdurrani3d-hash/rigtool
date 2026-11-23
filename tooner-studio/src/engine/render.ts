@@ -16,6 +16,7 @@ import { drawTransition, transitionAt } from "./transitions";
 import { drawCaptions } from "./captions";
 import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LightRig, type LitAnchor } from "./lighting";
 import { partFacing } from "./facing";
+import { boneFrames, boneWarp, applyM2, proj, type Ch3, type M2 } from "./bone3d";
 import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, viewAngle, type Aff, type PosedPart } from "../rig/rigpose";
 import { boneMap, canonName, chainCurve, chainFrom, fk, lifeDrive } from "../rig/skeleton";
 import { itemPoints } from "../rig/bones";
@@ -349,35 +350,46 @@ export function dollTurn(l: RigLayer, place: { yaw: number }, cam: Projector, wi
   const v = place.yaw - (Number.isFinite(camYaw) ? camYaw : 0);
   return ((((v + 180) % 360) + 360) % 360) - 180;
 }
-// 14N full 3D channels on every bone (tracks "mx.<id>" "my.<id>" "mz.<id>" = move X / Y / Z in art units, "rx.<id>" "ry.<id>" = turn about the horizontal / vertical axis in degrees;
-// the turn about the view axis is the old "rot.<id>"). 2.5D: a turn about Y squashes the bone's art across x about the bone's head (and slides parts by their own depth), a turn about X squashes across y,
-// Z moves nearer / farther (z-order, and a little bigger / smaller). All channels 0 = every part exactly as before. `turn` is the whole character's yaw (dollTurn) = ry on the root.
-const DEG = Math.PI / 180, signMin = (c: number) => (c < 0 ? -1 : 1) * Math.sqrt(c * c * (1 - 0.1225) + 0.1225);      // a turned figure is never thinner than its depth (35 % of its width)
-function bone3D(l: RigLayer, parts: PosedPart[], bones: SkBone[], P: Record<string, { head: [number, number]; tail: [number, number]; rot: number }>, Ra: ReturnType<typeof restAffine> & object, t: number, turn: number): PosedPart[] {
-  const chain = (id: string) => { const ids: string[] = []; let b = bones.find((q) => q.id === id); while (b) { ids.push(b.id); b = bones.find((q) => q.id === b!.parent); } return ids; };
+// 14O: full 3D channels on every bone (tracks "mx.<id>" "my.<id>" "mz.<id>" = move X / Y / Z in art units, "rx.<id>" "ry.<id>" = turn about the horizontal / vertical axis in degrees;
+// the turn about the view axis is the old "rot.<id>"). The joints (pivot + tail, whole chain) are turned / moved in 3D about their pivots and projected (engine/bone3d.ts): the art of every part is warped
+// from its rest joint segment to the projected segment (foreshortened ALONG the bone, small width change, never a sliver) and children stay on their parent's projected joint.
+// mz also z-orders the parts. All channels 0 = every part exactly as before. `turn` is the character's 3D turn (turn3d switch only) = ry on the root bone.
+function bone3D(l: RigLayer, parts: PosedPart[], bones: SkBone[], P: Record<string, { head: [number, number]; tail: [number, number]; rot: number }>, Ra: ReturnType<typeof restAffine> & object, t: number, turn: number, J?: Record<string, Projected>): PosedPart[] {
   const tr = l.tracks || {};
   const any = turn !== 0 || Object.keys(tr).some((k) => /^(mx|my|mz|rx|ry)\./.test(k) && tr[k]?.length);
   if (!any) return parts;
-  const s = affScale(Ra), root = bones.find((b) => !b.parent) || bones[0], ax = affApply(Ra, P[root.id].head[0], P[root.id].head[1])[0];
+  const root = bones.find((b) => !b.parent) || bones[0];
+  const chOf = (id: string): Ch3 => ({ rx: trackAt(l, "rx." + id, t), ry: trackAt(l, "ry." + id, t) + (turn && id === root.id ? turn : 0), mx: trackAt(l, "mx." + id, t), my: trackAt(l, "my." + id, t), mz: trackAt(l, "mz." + id, t) });
+  const F = boneFrames(bones, P, chOf), det = Ra[0] * Ra[3] - Ra[1] * Ra[2];
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return parts;
+  const RaI: Aff = [Ra[3] / det, -Ra[1] / det, -Ra[2] / det, Ra[0] / det, (Ra[2] * Ra[5] - Ra[3] * Ra[4]) / det, (Ra[1] * Ra[4] - Ra[0] * Ra[5]) / det];
+  const G: Record<string, M2 | null> = {};
+  for (const b of bones) G[b.id] = boneWarp(F[b.id], P[b.id]);
+  if (J) for (const b of bones) if (!F[b.id].id) {            // the joints (hits, gizmos, face parts) follow the projected skeleton
+    const h = affApply(Ra, ...proj(F[b.id], P[b.id].head)), tl = affApply(Ra, ...proj(F[b.id], P[b.id].tail));
+    J["h:" + b.id] = { ...J["h:" + b.id], x: h[0], y: h[1] }; J["t:" + b.id] = { ...J["t:" + b.id], x: tl[0], y: tl[1] };
+  }
+  const zOf = (id: string) => { let z = 0, b = bones.find((q) => q.id === id), n = 0; while (b && n++ < 64) { z += trackAt(l, "mz." + b.id, t); b = bones.find((q) => q.id === b!.parent); } return z; };
   const zs = new Map<PosedPart, number>();
   const out = parts.map((pp) => {
-    const ids = chain(pp.part.bone);
-    // channels are inherited down the chain (an arm follows its shoulder); the nearest bone's own pivot is its head
-    let mx = 0, my = 0, mz = 0, rx = 0, ry = turn, top: string | null = null;
-    for (const id of ids.slice().reverse()) {        // root first: the turn pivots on the topmost bone that is turned
-      mx += trackAt(l, "mx." + id, t); my += trackAt(l, "my." + id, t); mz += trackAt(l, "mz." + id, t);
-      const a = trackAt(l, "rx." + id, t), c = trackAt(l, "ry." + id, t); rx += a; ry += c; if ((a || c) && !top) top = id;
+    const b = bones.find((q) => q.id === pp.part.bone) || root, z = zOf(b.id);
+    if (pp.map) {                                                                  // a bend part: every point follows the nearest bone of its chain
+      const own = pp.part.chain ? pp.part.chain.map((id) => bones.find((q) => q.id === id)).filter((q): q is NonNullable<typeof q> => !!q) : [];
+      const ch = own.length >= 2 ? own : chainFrom(bones, b.id);
+      if (ch.every((q) => !G[q.id])) { zs.set(pp, z); return pp; }
+      const old = pp.map, map = (x: number, y: number) => {
+        const q = old(x, y), a = affApply(RaI, q[0], q[1]);
+        let best = ch[0], bd = Infinity;
+        for (const c of ch) { const h = P[c.id].head, e = P[c.id].tail, dx = e[0] - h[0], dy = e[1] - h[1], L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((a[0] - h[0]) * dx + (a[1] - h[1]) * dy) / L2)), d = Math.hypot(a[0] - h[0] - u * dx, a[1] - h[1] - u * dy); if (d < bd) { bd = d; best = c; } }
+        const g = G[best.id]; if (!g) return q;
+        const n = applyM2(g, a[0], a[1]); return affApply(Ra, n[0], n[1]);
+      };
+      const np: PosedPart = { part: pp.part, aff: pp.aff, map, scale: pp.scale }; zs.set(np, z); return np;
     }
-    zs.set(pp, mz);
-    if (!mx && !my && !mz && !rx && !ry) return pp;
-    const b = bones.find((q) => q.id === (top || pp.part.bone)) || root, pv = affApply(Ra, P[b.id].head[0], P[b.id].head[1]);
-    const cx = turn && !top ? ax : pv[0];                                    // the whole character turns about its own axis, a bone about its head
-    const sx = signMin(Math.cos(ry * DEG)), sy = signMin(Math.cos(rx * DEG)), k = 1 + mz / 1500;
-    const slide = (pp.part.depth || 0) * s * Math.sin(ry * DEG);
-    const T: Aff = [sx * k, 0, 0, sy * k, cx - cx * sx * k + mx * s + slide, pv[1] - pv[1] * sy * k + my * s];
-    const aff = affMul(T, pp.aff), map = pp.map && ((x: number, y: number) => { const q = pp.map!(x, y); return affApply(T, q[0], q[1]); });
-    const np: PosedPart = { part: pp.part, aff, map, scale: affScale(aff) };
-    zs.set(np, mz); return np;
+    const g = G[b.id];
+    if (!g) { zs.set(pp, z); return pp; }
+    const aff = affMul(Ra, affMul(g as Aff, affMul(RaI, pp.aff)));
+    const np: PosedPart = { part: pp.part, aff, scale: affScale(aff) }; zs.set(np, z); return np;
   });
   return out.some((q) => (zs.get(q) || 0) !== 0) ? out.map((q, i) => ({ q, i })).sort((a, b) => (zs.get(a.q) || 0) - (zs.get(b.q) || 0) || a.i - b.i).map((x) => x.q) : out;
 }
@@ -456,7 +468,7 @@ export function billboardAff(Ra: Aff, aff: Aff, bm: Aff, pivot: [number, number]
 // 14N: which way the character stands (deg, 0 = at the camera, +90 = facing screen right); only a posed humanoid skeleton is turned from the front
 export function bodyYaw(l: RigLayer, project: Project, t: number, cam: Projector): number {
   if (!l.skeleton || !isPosed(l) || !l.skeleton.bones.some((b) => /^(arm|leg)\b/i.test(canonName(b.name) || ""))) return 0;
-  const y = hostYaw(l, project, t, cam) * (trackAt(l, "root.flip", t) > 0.5 ? -1 : 1);   // a mirrored character (shot packs: root.flip) faces the other way
+  const y = facingYaw(l, project, t, cam) * (trackAt(l, "root.flip", t) > 0.5 ? -1 : 1);   // a mirrored character (shot packs: root.flip) faces the other way
   return Number.isFinite(y) ? y : 0;
 }
 // 14N limb depth: seen from the side or 3/4 the far-side arm and leg go BEHIND the body (and behind the near limbs), the near ones stay in front.
@@ -499,7 +511,7 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
       parts.push({ part, aff, scale: affScale(aff) });
     }
   }
-  return { parts: rest ? parts : limbOrder(bone3D(l, parts, bones, P, Ra, t, turn), bones, yaw), J };
+  return { parts: rest ? parts : limbOrder(bone3D(l, parts, bones, P, Ra, t, turn, J), bones, yaw), J };
 }
 
 function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[], onHead?: () => void, onMid?: () => void) {
@@ -613,8 +625,12 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
 
 // which way a character's face points, seen from the camera (0 = at the camera,
 // +90 = to screen right): face rigs turn with it
+// 14O: what the FACE follows: 0 (stuck to the head) unless the character's "Turn with facing (3D turn)" switch is on
 export function hostYaw(h: Animated, project: Project, t: number, cam: Projector): number {
-  if (!h.turn3d) return 0;           // 14O: the face is stuck to the head; it only turns when the character's "Turn with facing (3D turn)" switch is on
+  return h.turn3d ? facingYaw(h, project, t, cam) : 0;
+}
+// the way the body faces (limb depth order uses it, with or without the switch)
+function facingYaw(h: Animated, project: Project, t: number, cam: Projector): number {
   let f: V3;
   if (h.kind === "character") f = skeletonAt(h, project, t).forward;
   else {

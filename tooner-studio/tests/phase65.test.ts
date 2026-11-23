@@ -107,11 +107,13 @@ describe("sphere head", () => {
     const eyeR = rigFrame(L, 0).parts.find((q) => q.P.role === "eye" && q.P.side === "L")!;
     expect(eyeR.op).toBeLessThan(0.5);
   });
-  it("auto-turn follows which way the character faces", () => {
-    const p = newProject(), c = newCharacter(p, "man"); c.clips.push(makeClip("pose", "relaxed", 0)); p.layers.push(c);
+  it("auto-turn follows which way the character faces (only with the 14O 'Turn with facing' switch on; off = 0)", () => {
+    const p = newProject(), c = newCharacter(p, "man"); c.turn3d = true; c.clips.push(makeClip("pose", "relaxed", 0)); p.layers.push(c);
     const cam = makeProjector(cameraStateAt(p.camera, 0), p.width, p.height);
     const front = hostYaw(c, p, 0.5, cam);
     const w = newCharacter(p, "man"); w.clips.push(makeClip("anim", "walk", 0)); p.layers.push(w);
+    expect(hostYaw(w, p, 0.5, cam)).toBe(0);      // switch off: the face stays on the head
+    w.turn3d = true;
     const side = hostYaw(w, p, 0.5, cam);
     expect(Math.abs(front)).toBeLessThan(20);
     expect(Math.abs(side)).toBeGreaterThan(60);
