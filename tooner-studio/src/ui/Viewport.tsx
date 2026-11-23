@@ -139,6 +139,23 @@ export default function Viewport() {
     window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true); window.addEventListener("blur", blur); window.addEventListener("keydown", key, true);
     return () => { window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true); window.removeEventListener("blur", blur); window.removeEventListener("keydown", key, true); };
   }, []);
+  // Space held = left drag pans (Blender / Figma style); not while typing in a field
+  const spaceDown = useRef(false);
+  useEffect(() => {
+    const typing = () => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable); };
+    const kd = (e: KeyboardEvent) => { if (e.code === "Space" && !typing()) spaceDown.current = true; };
+    const ku = (e: KeyboardEvent) => { if (e.code === "Space") spaceDown.current = false; };
+    const bl = () => { spaceDown.current = false; };
+    window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true); window.addEventListener("blur", bl);
+    return () => { window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true); window.removeEventListener("blur", bl); };
+  }, []);
+  // test hook for the real-pointer browser tests: comp px -> client px, and the bone gizmo's handles
+  useEffect(() => {
+    (window as unknown as { __toonerVp?: unknown }).__toonerVp = {
+      client: (x: number, y: number) => { const r = cv.current!.getBoundingClientRect(), v = view.current, k = v.fit * v.zoom; return { x: r.left + v.ox + x * k, y: r.top + v.oy + y * k }; },
+      boneGiz: () => boneGiz.current, hits: () => hits.current.map((h) => ({ id: h.id, kind: h.kind, shape: !!h.shape })), view: () => ({ ...view.current }), dragging: () => !!drag.current,
+    };
+  }, []);
   // finish the pen path on Enter / Esc / tool change
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === "Escape") pen.current = null; };
@@ -519,6 +536,7 @@ export default function Viewport() {
     }
     return out;
   }
+  const HLbleed = (P: Project, id: string) => { const l = P.layers.find((q) => q.id === id); return !!(l && l.kind === "shape" && l.bleed && Object.keys(l.bleed).length); };
   // topmost layer under the point (shapes by outline/fill, characters by joints)
   function pick(x: number, y: number): string | null {
     const tol = 8 / sc();
@@ -526,7 +544,12 @@ export default function Viewport() {
     for (let i = hits.current.length - 1; i >= 0; i--) {
       const h = hits.current[i];
       { const HL = PJ.layers.find((q) => q.id === h.id); if (HL && lockedByGroup(PJ, HL)) continue; }   // 14K: locked layers / groups cannot be picked
-      if (h.kind === "shape" && h.shape) { if (hitShape(h.shape, x, y, tol)) return h.id; continue; }
+      if (h.kind === "shape" && h.shape) {
+        // 14M: a backdrop's overscan (the bleed grown past the frame) is not clickable outside the frame, so a drag that starts in the grey margin is a box-select, not a move of the sky
+        if (HLbleed(PJ, h.id) && (x < 0 || y < 0 || x > PJ.width || y > PJ.height)) continue;
+        if (hitShape(h.shape, x, y, tol)) return h.id;
+        continue;
+      }
       if (h.kind === "rig" && h.box && x >= h.box[0] - tol && x <= h.box[2] + tol && y >= h.box[1] - tol && y <= h.box[3] + tol) return h.id;
       for (const p of Object.values(h.joints)) if (Math.hypot(p.x - x, p.y - y) < 45) return h.id;
     }
@@ -635,7 +658,7 @@ export default function Viewport() {
       if (e.button === 2) cancelModal(); else finish();
       return;
     }
-    if (e.button === 1 || e.button === 2) { drag.current = { mode: "pan", x: e.clientX, y: e.clientY, cx: view.current.panX, cy: view.current.panY }; return; }
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceDown.current)) { drag.current = { mode: "pan", x: e.clientX, y: e.clientY, cx: view.current.panX, cy: view.current.panY }; return; }
 
     if (s.tool === "select" && giz3.current && s.selection === "__camera") {      // the camera's own gizmo wins over the free view's orbit-on-drag when the mouse is on it
       const ax = hitGizmo3d(giz3.current, p.x, p.y, sc());
@@ -998,7 +1021,9 @@ export default function Viewport() {
       if (!F || F.d !== drag.current) fine.current = { d: drag.current, cx: e0.clientX, cy: e0.clientY, ex: e0.clientX, ey: e0.clientY };
       else { const k = e0.shiftKey ? 0.25 : 1; F.ex += (e0.clientX - F.cx) * k; F.ey += (e0.clientY - F.cy) * k; F.cx = e0.clientX; F.cy = e0.clientY; }
       const G = fine.current!;
-      e = Object.assign(Object.create(e0), { clientX: G.ex, clientY: G.ey, shiftKey: e0.shiftKey, altKey: e0.altKey, ctrlKey: e0.ctrlKey, metaKey: e0.metaKey, buttons: e0.buttons, button: e0.button }) as React.MouseEvent;
+      // a Proxy: clientX / clientY are read-only getters on a real MouseEvent, so Object.assign(Object.create(e0), ...) THREW on every move (14K bug: no drag worked)
+      const over: Record<string, number> = { clientX: G.ex, clientY: G.ey };
+      e = new Proxy(e0 as object, { get: (t, k) => (typeof k === "string" && k in over ? over[k] : (() => { const v = Reflect.get(t, k, t); return typeof v === "function" ? v.bind(t) : v; })()) }) as React.MouseEvent;
     } else fine.current = null;
     mouse.current = toComp(e);
     const d = drag.current;
