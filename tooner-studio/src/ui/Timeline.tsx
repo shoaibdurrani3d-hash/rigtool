@@ -7,7 +7,7 @@ import { evalKeys } from "../engine/keys";
 import { scrubAudio } from "./audio";
 import { faceMod } from "../face/loader";
 import { CTRL } from "../facerig/controls";
-import { ancestors, treeRows } from "../engine/groups";
+import { ancestors, selectionState, treeRows, visibleRowFor } from "../engine/groups";
 import { isTrackAnim, POSE_TRACKS, trackLabel } from "../engine/tracks";
 import { PART } from "../engine/parts";
 import { isAnimated, isAnimProp, keyLists, keyTimes, paintLists, PLACE_PROPS, usePanelStore, useStore, useTime, type KeyRef } from "./store";
@@ -75,6 +75,14 @@ export default function Timeline() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const width = Math.max(800, (dur + 2) * pps);
   const area = useRef<HTMLDivElement>(null);
+  // 14K: selecting something (in the viewport, the Outliner...) scrolls the timeline to its row (to its folded group when it sits inside one)
+  const selId = s.selection;
+  useEffect(() => {
+    if (!selId || selId === "__camera" || !area.current) return;
+    const row = area.current.querySelector<HTMLElement>('[data-lid="' + visibleRowFor(useStore.getState().project, selId) + '"]');
+    const a = area.current;
+    if (row) { const r = row.getBoundingClientRect(), b = a.getBoundingClientRect(); if (r.top < b.top + 30) a.scrollTop -= b.top + 30 - r.top; else if (r.bottom > b.bottom) a.scrollTop += r.bottom - b.bottom; }   // vertical only: the playhead position stays
+  }, [selId]);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const drag = useRef<{ kind: "move" | "trim" | "trimL" | "scrub" | "key" | "box" | "wa"; id?: string; x0: number; y0?: number; v0: number; v1?: number; v2?: number; base?: typeof p; refs?: KeyRef[]; moved?: boolean; add?: boolean; edge?: "in" | "out" | "both"; anchor?: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
@@ -474,7 +482,7 @@ export default function Timeline() {
             if (l.kind === "face") rows.unshift(...(Object.keys(l.feat) as (keyof typeof l.feat)[]).filter((k) => l.feat[k].length).map((k) => "t:face." + k));
             const twirl = isAnimated(l) || rows.length > 0;
             return [
-              <div key={l.id} className={"tl-track" + (child ? " child" : "") + (s.selection === l.id ? " sel" : "") + (s.multi.includes(l.id) ? " multi" : "")} onMouseDown={(e) => { if ((e.target as HTMLElement).closest(".kf,.clip")) return; if (e.shiftKey && s.selection && s.selection !== l.id) s.toggleMulti(l.id); else if (s.selection !== l.id) s.select(l.id); }}>
+              <div key={l.id} data-lid={l.id} className={"tl-track" + (child ? " child" : "") + (s.selection === l.id ? " sel" : "") + (s.multi.includes(l.id) ? " multi sel" : "") + (selectionState(p, l, [s.selection || "", ...s.multi]) === 2 ? " insel" : "")} onMouseDown={(e) => { if ((e.target as HTMLElement).closest(".kf,.clip")) return; if (e.shiftKey && s.selection && s.selection !== l.id) s.toggleMulti(l.id); else if (s.selection !== l.id) s.select(l.id); }}>
                 <div className="tl-head" style={depth ? { paddingLeft: 6 + depth * 12 } : undefined}>
                   {l.kind === "group" && <button className="twirl grp" onClick={() => s.updateLayer(l.id, (x) => { if (x.kind === "group") x.collapsed = !x.collapsed; })} title="Fold / unfold the group's layers">{l.collapsed ? "▣▸" : "▣▾"}</button>}
                   {twirl ? <button className="twirl" onClick={() => setOpen({ ...open, [l.id]: !open[l.id] })} title="Show the part tracks">{open[l.id] ? "▾" : "▸"}</button> : <span className="twirl-sp" />}

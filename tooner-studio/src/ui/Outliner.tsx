@@ -7,7 +7,7 @@ import { importSvgLayersFlow } from "./svgLayersFlow";
 import { activeAttach } from "../engine/props";
 import { FIELD_KINDS, FIELD_LABEL, COLLIDER_SHAPES } from "../engine/helpers";
 import type { Layer } from "../engine/types";
-import { ancestors, setParent } from "../engine/groups";
+import { ancestors, setParent, visibleRowFor } from "../engine/groups";
 import { canMerge, canSplit } from "../engine/vectorSplit";
 import { mergeSelected, splitSelected } from "./VectorLayerPanel";
 
@@ -73,6 +73,11 @@ export default function Outliner() {
     return { kids, roots };
   }, [layers, time]);
   const st = useStore.getState;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {          // 14K: the selected row scrolls into view (folded group: the group's row)
+    if (!selection || selection === "__camera") return;
+    bodyRef.current?.querySelector<HTMLElement>('[data-id="' + visibleRowFor(useStore.getState().project, selection) + '"]')?.scrollIntoView({ block: "nearest" });
+  }, [selection]);
   const inSelectedGroup = (l: Layer) => ancestors(project, l).some((g) => g.id === selection || multi.includes(g.id));
   const row = (l: Layer, depth: number) => (
     <div key={l.id}>
@@ -117,7 +122,7 @@ export default function Outliner() {
         ) : null;
       })()}
       {!folded && (
-        <div className="ol-body">
+        <div className="ol-body" ref={bodyRef}>
           <div className={"ol-row ol-cam" + (selection === "__camera" ? " sel" : "")} onClick={() => st().select("__camera")} title="The camera: shots and moves are in the Inspector. Select it, then use Edit the camera in the scene to move and aim it with a gizmo">
             <span className="ol-ico">🎥</span><span className="ol-name">Camera</span>
           </div>

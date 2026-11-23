@@ -64,7 +64,7 @@ select, input[type=text], input:not([type]), input[type=number] { background: #1
 .tl-ruler { height: 22px; position: relative; background: #1a1c21; border-bottom: 1px solid var(--line); cursor: ew-resize; }
 .tick { position: absolute; top: 4px; font-size: 10px; color: var(--dim); border-left: 1px solid #3a3e46; padding-left: 3px; height: 18px; }
 .tl-track { position: relative; height: 30px; border-bottom: 1px solid #2a2d33; }
-.tl-track.sel { background: #ffffff08; }
+.tl-track.sel { background: #2f5d8f55; box-shadow: inset 4px 0 0 var(--accent); }
 .tl-head { position: sticky; left: 0; width: 170px; height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--panel2); border-right: 1px solid var(--line); z-index: 2; white-space: nowrap; overflow: hidden; }
 .tl-head-spacer { position: sticky; left: 0; width: 170px; height: 100%; background: #1a1c21; z-index: 2; }
 .clip { position: absolute; top: 3px; height: 24px; border-radius: 5px; background: #3a5a8c; border: 1px solid #5a7fb8; color: #fff; font-size: 11px; overflow: hidden; cursor: grab; display: flex; align-items: center; }
@@ -87,7 +87,7 @@ select, input[type=text], input:not([type]), input[type=number] { background: #1
 /* ---- Phase 2: tools & appearance */
 .toolstrip { width: 40px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; }
 .toolstrip button { width: 32px; height: 32px; padding: 0; font-size: 16px; }
-.tl-track.multi { background: #3d9bff1a; }
+.tl-track.multi { background: #2f5d8f55; }
 .seg { display: flex; flex-wrap: wrap; gap: 2px; flex: 1; }
 .seg button { padding: 2px 7px; font-size: 11.5px; border-radius: 4px; }
 .seg.wide { margin: 4px 0; }
@@ -488,7 +488,7 @@ button.mini.on { background: var(--accent); color: #fff; }
 .ol-cat-head { padding: 3px 8px; color: var(--accent); cursor: pointer; user-select: none; font-size: 11px; }
 .ol-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px; cursor: pointer; border-radius: 3px; margin: 0 4px; }
 .ol-row:hover { background: #2a2d34; }
-.ol-row.sel { background: #2f4a63; }
+.ol-row.sel { background: #2f5d8f; box-shadow: inset 4px 0 0 var(--accent); color: #fff; }
 .ol-row.hidden .ol-name { opacity: 0.45; }
 .ol-ico { width: 16px; text-align: center; flex: none; font-size: 11px; }
 .ol-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -539,3 +539,9 @@ button.mini.on { background: var(--accent); color: #fff; }
 .ol-solo.on, .mini.solo.on, .solo-off.on, .ol-add.solo-off { background: #d9a400; color: #111; border-color: #d9a400; }
 .mini.solo { padding: 0 4px; font-size: 10px; font-weight: 700; opacity: 0.55; }
 .mini.solo.on { opacity: 1; }
+
+/* 14K item 5: the selection is easy to see in the Timeline and the Outliner, also for the layers inside a selected group */
+.tl-track.sel .tl-head { background: #27415f; box-shadow: inset 4px 0 0 var(--accent); color: #fff; }
+.tl-track.insel { background: #2f5d8f26; }
+.tl-track.insel .tl-head { background: #222f3f; box-shadow: inset 3px 0 0 #2f5d8f; }
+.ol-row.insel { background: #2f5d8f33; box-shadow: inset 3px 0 0 #2f5d8f; }

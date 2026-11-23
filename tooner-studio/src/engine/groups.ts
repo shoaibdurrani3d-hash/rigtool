@@ -192,3 +192,17 @@ export function applyGroupGizmo(g: GroupLayer, v0: Record<"x" | "y" | "rot" | "s
   } else if (gz.mode === "rotate") { if (gz.axis === "z" || gz.axis === "free") setGroupVal(g, "rot", t, Math.round((v0.rot + gz.v) * 10) / 10, auto); }
   else setGroupVal(g, "scale", t, Math.max(0.02, v0.scale * gz.v), auto);
 }
+
+// the row to show / scroll to for a layer: itself, or (when a group above it is folded) the outermost folded group
+export function visibleRowFor(p: Project, id: string): string {
+  const l = byId(p, id);
+  if (!l) return id;
+  const chain = ancestors(p, l);
+  for (let i = chain.length - 1; i >= 0; i--) if (chain[i].collapsed) return chain[i].id;
+  return id;
+}
+// is the layer part of the selection (itself, or inside a selected group)? 0 = no, 1 = selected, 2 = inside a selected group
+export function selectionState(p: Project, l: Layer, sel: string[]): 0 | 1 | 2 {
+  if (sel.includes(l.id)) return 1;
+  return ancestors(p, l).some((g) => sel.includes(g.id)) ? 2 : 0;
+}
