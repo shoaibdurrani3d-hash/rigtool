@@ -382,7 +382,18 @@ export interface LightLayer {
 }
 // captions (Phase 9): cues with word timings, drawn on top of the frame
 export interface CaptionLayer { id: string; kind: "caption"; name: string; visible: boolean; cues: import("./captions").CaptionCue[]; style: import("./captions").CaptionStyle }
-export type Layer = CaptionLayer | CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer | LightLayer;
+// 14K: a group of layers. The members point at it with `parent` (the layers stay in the flat list); the group's own
+// move / turn / size (about `pivot`, keyable: x y rot scale opacity) carries every vector layer inside it, nested groups included.
+export interface GroupLayer {
+  id: string; kind: "group"; name: string; visible: boolean;
+  x: number; y: number; rotation: number; scale: number; opacity?: number;   // offset from where the group was made (x / y in the camera's rest framing, like a vector layer)
+  pivot: [number, number];                                                  // centre of the turn / size, in the same framing
+  collapsed?: boolean;                                                      // folded in the Outliner / Timeline
+  tracks?: Record<string, Key<number>[]>; trackAnim?: Record<string, boolean>;
+}
+// 14K: every layer can sit in a group (parent) and be locked (not pickable in the viewport)
+export interface LayerMeta { parent?: string; locked?: boolean }
+export type Layer = (GroupLayer | CaptionLayer | CharacterLayer | ImageLayer | ShapeLayer | RigLayer | AudioLayer | PropLayer | FaceLayer | FaceRigLayer | FaceKitLayer | LightLayer) & LayerMeta;
 
 export interface CameraState {
   tx: number; ty: number; tz: number; dist: number; yaw: number; pitch: number; roll: number; fov: number; shake: number; shakeSpeed: number;

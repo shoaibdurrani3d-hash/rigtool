@@ -8,6 +8,7 @@ import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
 import { faceWobbleAt, hostHeadWobble } from "./wobble";
 import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, Project, RigLayer, RigPart, ShapeLayer } from "./types";
+import { hiddenByGroup } from "./groups";
 import { bleedPaths, frameInLayer, lookRuns, shapeAt } from "./vectorLayers";
 import { shapeLighting } from "./vectorLight";
 import { swapsFor } from "./faceSwap";
@@ -787,7 +788,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
   };
   const hostById = new Map(project.layers.filter((q): q is Animated => q.kind === "character" || q.kind === "rig").map((q) => [q.id, q]));
   for (const l of project.layers) {
-    if (!l.visible || l.kind === "audio" || l.kind === "light" || l.kind === "caption") continue;
+    if (!l.visible || l.kind === "audio" || l.kind === "light" || l.kind === "caption" || l.kind === "group" || hiddenByGroup(project, l)) continue;
     if (l.kind === "shape" && (l.guide || project.camera.paths?.some((q) => q.layer === l.id)) && !opts.guides) continue;   // a camera path is a guide
     if ((l.kind === "character" || l.kind === "rig") && !isShown(l, t)) continue;            // not in this shot
     if (l.kind === "prop" && l.helper) continue;                                              // colliders / force fields: editor only

@@ -131,6 +131,17 @@ export default function StoryNodes({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", k);
   });
 
+  // 14K item 6: a node / pan / box / wire drag follows the mouse over any panel and past the window edge; it ends on release only
+  const dragFns = useRef({ onMove, onUp });
+  dragFns.current = { onMove, onUp };
+  const dragging = !!drag;
+  useEffect(() => {
+    if (!dragging) return;
+    const mv = (e: MouseEvent) => { if (e.buttons === 0) dragFns.current.onUp(e as unknown as React.MouseEvent); else dragFns.current.onMove(e as unknown as React.MouseEvent); };
+    const up = (e: MouseEvent) => dragFns.current.onUp(e as unknown as React.MouseEvent);
+    window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true);
+    return () => { window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true); };
+  }, [dragging]);
   function onDown(e: React.MouseEvent) {
     setMenu(null);
     if (e.button === 2) return;
@@ -227,7 +238,7 @@ export default function StoryNodes({ onClose }: { onClose: () => void }) {
         <button onClick={onClose}>Close</button>
       </header>
       <div className="nodes-body">
-        <div ref={box} className="nodes-canvas" onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => drag?.k !== "wire" && setDrag(null)} onWheel={onWheel}
+        <div ref={box} className="nodes-canvas" onMouseDown={onDown} onWheel={onWheel}
           onDoubleClick={(e) => { if (e.target !== box.current && !(e.target as HTMLElement).classList.contains("nodes-grid")) return; const r = box.current!.getBoundingClientRect(); const [gx, gy] = toGraph(e.clientX, e.clientY); setSearch({ x: e.clientX - r.left, y: e.clientY - r.top, gx, gy, q: "" }); }}
           onContextMenu={(e) => { e.preventDefault(); const r = box.current!.getBoundingClientRect(); setMenu({ x: e.clientX - r.left, y: e.clientY - r.top }); }}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.z}px ${24 * view.z}px` }}>

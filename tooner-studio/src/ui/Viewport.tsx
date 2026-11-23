@@ -1,5 +1,5 @@
 import { fastClone } from "../engine/clone";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { cameraStateAt as camStateAt, makeProjector } from "../engine/camera";
 import type { Camera, CameraState, Project as Proj } from "../engine/types";
 // free view (C): the viewport looks through an editor-only camera; everything else uses the shot camera
@@ -25,6 +25,10 @@ import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
+import { dragStep, type DragKind } from "./dragController";
+import { applySolo } from "../engine/solo";
+import { applyMarquee, boxOfPoints, marqueeLayers, marqueeMode, normBox, partsInBox, segTouchesBox, type MarqueeItem } from "../engine/marquee";
+import { applyGroupGizmo, groupCentre, groupVal, lockedByGroup, unturn, upXf } from "../engine/groups";
 import { applyShapeGizmo, lookOfPath, setShapeValAuto, shapeAt, shapeVal } from "../engine/vectorLayers";
 import type { Animated, CharacterLayer, Ease, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
 import { fk, newBoneId, solveIK } from "../rig/skeleton";
@@ -62,7 +66,7 @@ export default function Viewport() {
   const pen = useRef<string | null>(null);        // shape layer being drawn with the pen
   const [size, setSize] = useState({ w: 800, h: 450 });
   const viewCam = useStore((s) => s.viewCam);
-  const project = viewProject(useStore((s) => s.project), viewCam);
+  const soloIds = useStore((s) => s.solo), rawProject = useStore((s) => s.project), project = useMemo(() => applySolo(viewProject(rawProject, viewCam), soloIds), [rawProject, viewCam, soloIds]);   // 14K: solo hides the rest here (not in the saved project)
   const time = useStore((s) => s.time);
   const selection = useStore((s) => s.selection);
   const cameraMode = useStore((s) => s.cameraMode);
@@ -116,6 +120,24 @@ export default function Viewport() {
     };
     window.addEventListener("mousemove", mv, true);
     return () => window.removeEventListener("mousemove", mv, true);
+  }, []);
+  // 14K item 6: a drag follows the mouse over ANY panel and past the window edge, and ends only on release (Blender behaviour); Esc cancels and
+  // restores, Enter / a click confirms a G / R / S transform. The window gets the events while a drag runs (the canvas used to drop the object when the mouse left it).
+  const dragFns = useRef({ onMove, finish, cancelModal });
+  dragFns.current = { onMove, finish, cancelModal };
+  useEffect(() => {
+    const kind = (): DragKind | null => { const d = drag.current; return d ? (d.mode.startsWith("modal") ? "modal" : "button") : null; };
+    const mv = (e: MouseEvent) => { const a = dragStep(kind(), { type: "move", buttons: e.buttons }); if (a === "update") dragFns.current.onMove(e as unknown as React.MouseEvent); else if (a === "finish") dragFns.current.finish(); };
+    const up = () => { if (dragStep(kind(), { type: "up" }) === "finish") dragFns.current.finish(); };
+    const blur = () => { if (dragStep(kind(), { type: "blur" }) === "finish") dragFns.current.finish(); };
+    const key = (e: KeyboardEvent) => {
+      const a = dragStep(kind(), { type: "key", key: e.key });
+      if (a === "none") return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (a === "cancel") dragFns.current.cancelModal(); else dragFns.current.finish();
+    };
+    window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true); window.addEventListener("blur", blur); window.addEventListener("keydown", key, true);
+    return () => { window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true); window.removeEventListener("blur", blur); window.removeEventListener("keydown", key, true); };
   }, []);
   // finish the pen path on Enter / Esc / tool change
   useEffect(() => {
@@ -359,6 +381,11 @@ export default function Viewport() {
       const G3 = gizmo3d(camP, [E.x, E.y, E.z], gizmoMode, (78 * gizmoSize) / sc);
       if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
     }
+    if (selLayer && selLayer.kind === "group" && tool === "select" && !playing) {      // 14K: a group's gizmo sits at its pivot (as moved)
+      const camP = makeProjector(cameraStateAt(project.camera, time), project.width, project.height), gc = groupCentre(project, selLayer, time);
+      const G3 = gizmo3d(camP, [gc[0], gc[1], 0], gizmoMode, (78 * gizmoSize) / sc);
+      if (G3) { giz3.current = G3; (window as unknown as { __toonerGiz3?: G3 }).__toonerGiz3 = G3; drawGizmo3d(ctx, G3, sc, (drag.current as Drag & { axis3?: G3Axis } | null)?.axis3 || null); }
+    }
     // the shot camera as an object: select it in the Outliner (then "Edit the camera in the scene"): a move / turn gizmo at the camera, seen from the free view
     if (viewCam && selection === "__camera" && tool === "select" && !playing) {
       const real = useStore.getState().project, rc = camStateAt(real.camera, time), rp = makeProjector(rc, real.width, real.height), fp = makeProjector(viewCam, project.width, project.height);
@@ -473,11 +500,32 @@ export default function Viewport() {
     const r = cv.current!.getBoundingClientRect(), v = view.current;
     return { x: (e.clientX - r.left - v.ox) / sc(), y: (e.clientY - r.top - v.oy) / sc() };
   }
+  // 14K: comp-space bounds of every pickable object (vector layers, rigs / characters, flat pictures / effects, 3D objects, colliders / fields)
+  function marqueeItems(P: Project, t: number): MarqueeItem[] {
+    const out: MarqueeItem[] = [], camP = makeProjector(cameraStateAt(P.camera, t), P.width, P.height);
+    for (const h of hits.current) {
+      let b: [number, number, number, number] | null = null;
+      if (h.kind === "shape" && h.shape) b = boxOfPoints(h.shape.flatMap((q) => q.nodes.map((n) => ({ x: n.x, y: n.y }))));
+      else if (h.kind === "rig" && h.box) b = h.box;
+      else if (h.kind !== "image") b = boxOfPoints([...Object.values(h.joints), h.head, ...(h.ground ? [h.ground] : [])].filter(Boolean));
+      if (b) out.push({ id: h.id, box: b });
+    }
+    for (const l of P.layers) {
+      if (l.kind !== "prop" || !l.visible || out.some((q) => q.id === l.id)) continue;
+      if (l.helper) { const H = helperHits.current.find((q) => q.id === l.id); if (H) out.push({ id: l.id, box: [H.x0, H.y0, H.x1, H.y1] }); continue; }
+      if (l.model) { const K = modelCornersOf(l.id), b = K && boxOfPoints(K.map((q) => camP.project(q)).filter((q): q is NonNullable<typeof q> => !!q)); if (b) out.push({ id: l.id, box: b }); continue; }
+      const fr = propFrame(P, l, t, camP);
+      if (fr) { const hw = l.w / 2, hh = l.h / 2, b = boxOfPoints(([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] as [number, number][]).map(([u, v]) => ({ x: fr.o.x + fr.ax[0] * u + fr.ay[0] * v, y: fr.o.y + fr.ax[1] * u + fr.ay[1] * v }))); if (b) out.push({ id: l.id, box: b }); }
+    }
+    return out;
+  }
   // topmost layer under the point (shapes by outline/fill, characters by joints)
   function pick(x: number, y: number): string | null {
     const tol = 8 / sc();
+    const PJ = useStore.getState().project;
     for (let i = hits.current.length - 1; i >= 0; i--) {
       const h = hits.current[i];
+      { const HL = PJ.layers.find((q) => q.id === h.id); if (HL && lockedByGroup(PJ, HL)) continue; }   // 14K: locked layers / groups cannot be picked
       if (h.kind === "shape" && h.shape) { if (hitShape(h.shape, x, y, tol)) return h.id; continue; }
       if (h.kind === "rig" && h.box && x >= h.box[0] - tol && x <= h.box[2] + tol && y >= h.box[1] - tol && y <= h.box[3] + tol) return h.id;
       for (const p of Object.values(h.joints)) if (Math.hypot(p.x - x, p.y - y) < 45) return h.id;
@@ -518,6 +566,20 @@ export default function Viewport() {
         const RL = P.layers.find((l) => l.id === s.rigEdit) as RigLayer | undefined;
         const mm = RL && restAffine(RL, placementOf(RL, P, t), makeProjector(cameraStateAt(P.camera, t), P.width, P.height));
         if (RL && mm) s.setNodeSel(Array.from(new Set([...s.nodeSel, ...keysIn(rigPartPaths(RL, s.rigPart).map((q) => mapPath(q, (x, y) => [mm[0] * x + mm[2] * y + mm[4], mm[1] * x + mm[3] * y + mm[5]])))])));
+      } else if (dm.id === "layers") {
+        const mode = (dm as Drag & { mq?: ReturnType<typeof marqueeMode> }).mq || "set", box = normBox(m);
+        const cur = [s.selection || "", ...s.multi].filter(Boolean);
+        if (Math.hypot(m.x1 - m.x0, m.y1 - m.y0) * sc() < 4) { if (mode === "set") s.select(null); }     // a click, not a drag
+        else {
+          const selL = P.layers.find((l) => l.id === s.selection), h = selL && hits.current.find((q) => q.id === selL.id);
+          const inRig = selL && (selL.kind === "rig" || selL.kind === "character") && h && mode === "set";
+          const parts = inRig ? (selL!.kind === "rig" && selL!.skeleton?.bones.length ? selL!.skeleton!.bones.filter((b) => { const a = h!.joints["h:" + b.id], c = h!.joints["t:" + b.id]; return a && c && segTouchesBox(a, c, box); }).map((b) => "bone:" + b.id) : partsInBox(h!.joints, selL!.kind === "rig", box)) : [];
+          if (parts.length) s.setSelPart(parts[0]);                       // a rig is already selected: its parts the box touches (the first one is the active part)
+          else {
+            const found = marqueeLayers(P, marqueeItems(P, t), box, s.entered), next = applyMarquee(cur, found, mode);
+            if (next.length) { s.select(next[0]); useStore.setState({ multi: next.slice(1) }); } else s.select(null);
+          }
+        }
       } else {
         const L = shapeOf(P, s.selection);
         const sp = L && screenPaths(P, t, L);
@@ -587,7 +649,8 @@ export default function Viewport() {
     if (s.cameraMode) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     const tool = s.tool;
     // Alt + drag orbits the camera (Shift + Alt pans), like Blender: no need to pick the camera
-    if (e.altKey && !s.kitEdit && !["direct", "pen", "width"].includes(tool)) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
+    const altBox = e.altKey && tool === "select" && !!s.selection && s.selection !== "__camera" && !s.rigEdit && !pick(p.x, p.y);   // 14K: Alt + drag on empty space = box that takes layers out of the selection
+    if (e.altKey && !altBox && !s.kitEdit && !["direct", "pen", "width"].includes(tool)) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     // a 3D object's gizmo: move along / turn about / scale on one world axis
     if (tool === "select" && giz3.current && s.selection && s.selection !== "__camera") {
       const ax = hitGizmo3d(giz3.current, p.x, p.y, sc());
@@ -610,6 +673,14 @@ export default function Viewport() {
         const v0 = { x: shapeVal(O, "x", t), y: shapeVal(O, "y", t), z: shapeVal(O, "z", t), rot: shapeVal(O, "rot", t), scale: shapeVal(O, "scale", t) };
         begin({ mode: "gshape", x: p.x, y: p.y, cx: 0, cy: 0, id: O.id });
         Object.assign(drag.current!, { axis3: ax, g3: giz3.current, v0 });
+        return;
+      }
+    }
+    if (tool === "select" && giz3.current && s.selection && s.selection !== "__camera") {
+      const ax = hitGizmo3d(giz3.current, p.x, p.y, sc()), O = P.layers.find((l) => l.id === s.selection);
+      if (ax && O && O.kind === "group") {
+        begin({ mode: "ggroup", x: p.x, y: p.y, cx: 0, cy: 0, id: O.id });
+        Object.assign(drag.current!, { axis3: ax, g3: giz3.current, v0: { x: groupVal(O, "x", t), y: groupVal(O, "y", t), rot: groupVal(O, "rot", t), scale: groupVal(O, "scale", t) } });
         return;
       }
     }
@@ -888,6 +959,12 @@ export default function Viewport() {
       }
     }
     const id = pick(p.x, p.y);
+    if (!id && tool === "select" && !s.kitEdit && !s.cameraMode) {       // 14K: drag on empty space = rubber-band box (Shift adds, Alt removes); a plain click still clears the selection
+      marquee.current = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      begin({ mode: "marquee", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: "layers" });
+      Object.assign(drag.current!, { mq: marqueeMode(e) });
+      return;
+    }
     if (e.shiftKey && id && s.selection && id !== s.selection) { s.toggleMulti(id); return; }
     s.select(id);
     const layer = P.layers.find((l) => l.id === id);
@@ -911,7 +988,7 @@ export default function Viewport() {
 
   function cancelModal() {
     if (dragBase.current) useStore.setState({ project: dragBase.current });
-    drag.current = null; dragBase.current = null;
+    marquee.current = null; drag.current = null; dragBase.current = null;
     force((n) => n + 1);
   }
   function onMove(e0: React.MouseEvent) {
@@ -1033,6 +1110,16 @@ export default function Viewport() {
       }, true);
       return;
     }
+    if (d.mode === "ggroup" && d.id) {
+      const D = d as Drag & { axis3: G3Axis; g3: G3; v0: Record<"x" | "y" | "rot" | "scale", number> }, q = toComp(e), tt = useStore.getState().time, auto = useStore.getState().autoKey;
+      const v = dragGizmo3d(D.g3, D.axis3, d.x, d.y, q.x, q.y), base = dragBase.current!, G0 = base.layers.find((l) => l.id === d.id);
+      const camB = makeProjector(cameraStateAt(base.camera, tt), base.width, base.height), roll = camB.roll || 0, gc = G0 && G0.kind === "group" ? groupCentre(base, G0, tt) : [0, 0], sP = camB.project([gc[0], gc[1], 0]);
+      const dxs = q.x - d.x, dys = q.y - d.y, wpp = sP ? 1 / (sP.s || 1) : 1;
+      const free: [number, number] = [(dxs * Math.cos(roll) - dys * Math.sin(roll)) * wpp, (dxs * Math.sin(roll) + dys * Math.cos(roll)) * wpp];
+      const up = G0 ? upXf(base, G0, tt) : { rot: 0, scale: 1 };
+      live((qq) => { const T = qq.layers.find((l) => l.id === d.id); if (T && T.kind === "group") applyGroupGizmo(T, D.v0, { mode: D.g3.mode, axis: D.axis3, v, free }, tt, auto, up); }, true);
+      return;
+    }
     if (d.mode === "gshape" && d.id) {
       const D = d as Drag & { axis3: G3Axis; g3: G3; v0: Record<"x" | "y" | "z" | "rot" | "scale", number> }, q = toComp(e), tt = useStore.getState().time, auto = useStore.getState().autoKey;
       const v = dragGizmo3d(D.g3, D.axis3, d.x, d.y, q.x, q.y), base = dragBase.current!;
@@ -1041,9 +1128,11 @@ export default function Viewport() {
       // a free move: the screen move, un-rolled, in the layer's world px
       const dxs = q.x - d.x, dys = q.y - d.y, wpp = sP ? 1 / (sP.s || 1) : 1;
       const free: [number, number] = [(dxs * Math.cos(roll) - dys * Math.sin(roll)) * wpp, (dxs * Math.sin(roll) + dys * Math.cos(roll)) * wpp];
+      const gturn = B && E0 ? E0.rotation - shapeVal(B, "rot", tt) : 0;   // 14K: in a turned group a move is un-turned (as a free move)
+      const mv = D.g3.mode === "move" && gturn !== 0 && D.axis3 !== "z" ? { axis: "free" as const, free: unturn(...(D.axis3 === "x" ? [v, 0] : D.axis3 === "y" ? [0, -v] : free) as [number, number], gturn) as [number, number] } : { axis: D.axis3, free };
       live((qq) => {
         const T = findShape(qq, d.id); if (!T) return;
-        applyShapeGizmo(T, D.v0, f, { mode: D.g3.mode, axis: D.axis3, v, free }, tt, auto);
+        applyShapeGizmo(T, D.v0, f, { mode: D.g3.mode, axis: mv.axis, v, free: mv.free }, tt, auto);
         // everything else selected moves / turns / scales by the same amount
         for (const id of useStore.getState().multi.filter((m) => m !== d.id)) {
           const O = findShape(qq, id), Bo = findShape(base, id); if (!O || !Bo || O.kind !== "shape") continue;
@@ -1260,7 +1349,9 @@ export default function Viewport() {
       const w = planePoint(base, t, p.x, p.y, d.z || 0);
       // 14E: keyed at the playhead when animated; a parallax layer moves by the drag scaled back to its own depth
       const B = findShape(base, d.id), f = B ? shapeVal(B, "scale", t) / (shapeAt(B, base, t).scale || 1) : 1;
-      if (w) live((q) => { const T = findShape(q, d.id); if (T) { const ak = useStore.getState().autoKey; setShapeValAuto(T, "x", t, d.cx + (w[0] - d.w0![0]) * f, ak); setShapeValAuto(T, "y", t, d.cy + (w[1] - d.w0![1]) * f, ak); moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
+      const gturn = B ? shapeAt(B, base, t).rotation - shapeVal(B, "rot", t) : 0;   // 14K: inside a turned group the move is un-turned
+      const [ux, uy] = w ? unturn(w[0] - d.w0![0], w[1] - d.w0![1], gturn) : [0, 0];
+      if (w) live((q) => { const T = findShape(q, d.id); if (T) { const ak = useStore.getState().autoKey; setShapeValAuto(T, "x", t, d.cx + ux * f, ak); setShapeValAuto(T, "y", t, d.cy + uy * f, ak); moveOthers(q, w[0] - d.w0![0], w[1] - d.w0![1]); } }, true);
       return;
     }
     if (d.mode === "shape" && d.w0) {
@@ -1400,7 +1491,7 @@ export default function Viewport() {
   return (
     <div className={"viewport" + (cameraMode ? " cam" : "") + " tool-" + tool + (rigEdit ? " rigedit" : "")} ref={wrap} onMouseMove={(e) => { lastClient.current = { x: e.clientX, y: e.clientY }; }}>
       {addAt && <AddMenu style={{ left: addAt.x, top: addAt.y, right: "auto" }} onClose={() => setAddAt(null)} />}
-      <canvas ref={cv} style={{ width: size.w, height: size.h }} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onMouseLeave={() => { if (!drag.current || !drag.current.mode.startsWith("modal")) finish(); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDragOver={(e) => { if (LIBDRAG.current) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }} onDrop={(e) => {
+      <canvas ref={cv} style={{ width: size.w, height: size.h }} onPointerDown={(e) => { if (e.buttons) try { cv.current?.setPointerCapture(e.pointerId); } catch { /* not capturable */ } }} onPointerCancel={() => { if (drag.current && !drag.current.mode.startsWith("modal")) finish(); }} onMouseDown={onDown} onMouseMove={(e) => { if (!drag.current) onMove(e); }} onContextMenu={(e) => e.preventDefault()} onWheel={onWheel} onDragOver={(e) => { if (LIBDRAG.current) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }} onDrop={(e) => {
         // a library object / effect dropped into the scene: placed where it was dropped
         const a = LIBDRAG.current; LIBDRAG.current = null;
         if (!a) return;

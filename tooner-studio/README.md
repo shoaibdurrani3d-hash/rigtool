@@ -8,6 +8,12 @@ A Windows desktop app for rigging and animating characters for YouTube videos. I
 - **Two-bone torso**: Lower torso (pelvis -> waist) and Upper torso (waist -> chest). New `waist` joint (Auto pivots; old projects get it computed). Art mapped to TORSO = upper bone, HIPS = lower. The library's spine value keeps a straight spine (old projects look the same); track `spine.bend` (degrees) bends it 40 % lower / 100 % upper; the upper torso follows the library spine a hair late. Custom humanoid skeletons get "Lower torso" (root, legs) + "Upper torso" (neck, head, arms), with the per-bone Elastic follow-through.
 - **Idle life on every rig**: Breathing / Sway / Legs / Arms / Head / Speed also drive animal / bird / fish skeletons and humanoids with the library off (by bone name); the chest bone breathes on every skeleton.
 - Tests: `tests/phase14j-{facing,legs,spine,life}.test.ts`.
+## Phase 14K: groups, marquee, solo, drags that survive the panels
+- **Groups**: select layers (Ctrl / Shift click, or drag a box) -> Ctrl+G; Ctrl+Shift+G ungroups. Nested, fold, rename, hide, lock; the gizmo on a group moves / turns / scales every vector layer inside, keys on the group apply to all, children keep their own keys.
+- **SVG import** builds groups: layers named `NN-mid-Foo-part` / `-shapes` / `-propN` with the same Foo become one group; an SVG group with named sub-groups becomes a group of them ("Group parts of one object").
+- **Marquee**: drag on empty space with Select (Shift adds, Alt removes). **Solo**: S in the Outliner / Timeline (not saved; export ignores it unless asked). The selected row is clearly highlighted and scrolled into view.
+- **Drags** keep following the mouse over panels and past the window edge (Esc cancels, release / Enter / click confirms).
+- Tests: `tests/phase14k-*.test.ts`. Not tested in the real app.
 
 ## Phase 14I: shot packs -> animated projects (`npm run shots`)
 
