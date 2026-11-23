@@ -94,6 +94,7 @@ export function easeInward(d: number, off: number): number {
   const a = off * 0.1, m = off * 0.3;
   return d <= a ? d : a + (m - a) * Math.tanh((d - a) / (m - a));
 }
+export const LOWER_LEAN: number = 0.45;      // 14M: share of the library's spine lean the lower torso (hips -> waist) takes; the upper torso takes all of it
 export interface RigPlace { x: number; y: number; z: number; yaw: number; scale: number; flip?: boolean }
 export interface RigSkeleton { j: Record<string, V3>; forward: V3; left: V3; flat: boolean; wf: number }
 
@@ -120,10 +121,12 @@ export function rigSkeleton(r: RigLayer, pose: Pose, place: RigPlace, flat: bool
   {
     const sq = sol.sq || [100, 100], d = (a: number): P2 => [Math.sin(a * D2R), -Math.cos(a * D2R)];
     const W = (v: P2): P2 => rot([v[0] * (sq[0] / 100), v[1] * (sq[1] / 100)], sol.b);
-    const a1 = sol.s + WAIST_AT * bend, a2 = sol.s + lag + bend, L = M.P.spine;
+    // 14M: the library's lean goes to the UPPER torso (chest, shoulders, arms, head); the lower torso (hips -> waist) takes only a smaller share
+    const a1 = LOWER_LEAN * sol.s + WAIST_AT * bend, a2 = sol.s + lag + bend, L = M.P.spine;
     waist = add(sol.pts.hip, W(d(a1)), L * WAIST_AT);
-    if (bend || lag) {
-      const chest2 = add(waist, W(d(a2)), L * (1 - WAIST_AT)), R = a2 - sol.s;
+    if (bend || lag || LOWER_LEAN !== 1) {
+      const wOld = add(sol.pts.hip, W(d(sol.s + WAIST_AT * bend)), L * WAIST_AT), R = a2 - sol.s;      // the waist the straight spine would have
+      const chest2 = bend || lag ? add(waist, W(d(a2)), L * (1 - WAIST_AT)) : add(sol.pts.chest, sub(waist, wOld));
       const mv = (q: P2): P2 => add(chest2, rot(sub(q, sol.pts.chest), R));
       for (const k of ["neckTop", "headC", "elbowR", "handR", "elbowL", "handL"]) pt[k] = mv(sol.pts[k]);
       pt.chest = chest2; upA = a2;

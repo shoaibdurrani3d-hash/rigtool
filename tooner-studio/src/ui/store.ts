@@ -16,6 +16,7 @@ import type { Asset, Animated, CameraState, CharacterLayer, Clip, Ease, FaceKitL
 import { defaultCamera } from "../engine/camera";
 import { isTrackAnim, setTrack, trackAt } from "../engine/tracks";
 import { keepPlace, migrateProps, newPropTracks } from "../engine/props";
+import { upgradeRig } from "../rig/skeleton";
 import { makeProjector } from "../engine/camera";
 import { newFace } from "../face/newface";
 import { faceMod, loadFace } from "../face/loader";
@@ -371,7 +372,7 @@ export const useStore = create<State>((set, get) => ({
     if (merge && get().past.length) set({ project: next, future: [], dirty: true });
     else set((s) => ({ project: next, past: [...s.past.slice(-MAX_UNDO + 1), prev], future: [], dirty: true }));
   },
-  load(p, path = null) { migrateProps(p); set({ solo: [], entered: null, project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
+  load(p, path = null) { migrateProps(p); for (const l of p.layers) if (l.kind === "rig") upgradeRig(l); /* 14M: old humanoid skeletons get the knee / waist / bend binding */ set({ solo: [], entered: null, project: p, filePath: path, dirty: false, past: [], future: [], time: 0, selection: null, selectedClip: null }); },
   setTime(t) { set({ time: Math.max(0, t) }); },
   setPlaying(b) { set({ playing: b }); },
   select(id) { set((s) => ({ selectedKey: null, selKeys: [], selPart: s.selection === id ? s.selPart : null, selection: id, selectedClip: null, multi: [], nodeSel: [], activeItem: -1, rigEdit: s.rigEdit === id ? s.rigEdit : null, rigPart: s.rigEdit === id ? s.rigPart : null, kitSel: s.kitSel && s.kitSel.layer === id ? s.kitSel : null, kitMulti: s.kitSel && s.kitSel.layer === id ? s.kitMulti : [], kitScope: s.kitScope && s.kitScope.layer === id ? s.kitScope : null, kitEdit: s.kitEdit && s.kitEdit.layer === id ? s.kitEdit : null })); },
@@ -598,6 +599,7 @@ export const useStore = create<State>((set, get) => ({
     if (ch.keyMode) {
       s.commit((p) => {
         const L = p.layers.find((l) => l.id === ch.id) as Animated;
+        if (L.kind === "rig" && L.skeleton?.library === false) L.skeleton.library = true;      // 14M: adding a clip / pose to a shot-pack rig (library off) turns the library on for it
         const end = insertClipKeys(L, kind, ref, data, s.time, charTypeOf(L));
         if (end > p.duration) p.duration = Math.ceil(end);
       });
@@ -606,6 +608,7 @@ export const useStore = create<State>((set, get) => ({
     }
     s.commit((p) => {
       const L = p.layers.find((l) => l.id === ch.id) as Animated;
+      if (L.kind === "rig" && L.skeleton?.library === false) L.skeleton.library = true;      // 14M
       // start at the playhead, or right after the clip under it
       let start = s.time;
       for (const c of L.clips) if (c.start <= start + 1e-6 && c.start + c.dur > start + 1e-6) start = c.start + c.dur;

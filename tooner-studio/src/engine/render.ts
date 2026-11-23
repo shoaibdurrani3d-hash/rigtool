@@ -405,7 +405,8 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
   for (const part of l.parts) {
     if (part.visible === false) continue;
     const b = bones.find((q) => q.id === part.bone) || bones.find((q) => !q.parent) || bones[0];
-    const ch = part.mode === "bend" ? chainFrom(bones, b.id) : [b];
+    const own = part.mode === "bend" && part.chain ? part.chain.map((id) => bones.find((q) => q.id === id)).filter((q): q is NonNullable<typeof q> => !!q) : [];
+    const ch = part.mode === "bend" ? (own.length >= 2 ? own : chainFrom(bones, b.id)) : [b];
     if (!rest && ch.length >= 2) {
       const restPts: [number, number][] = [ch[0].head, ...ch.map((q) => q.tail)], posed: [number, number][] = [P[ch[0].id].head, ...ch.map((q) => P[q.id].tail)];
       const bm = bendMapper(restPts, chainCurve(posed), 1);

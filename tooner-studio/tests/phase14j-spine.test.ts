@@ -7,7 +7,7 @@ import { cameraStateAt, makeProjector } from "../src/engine/camera";
 import { makeClip, newProject, newRigLayer } from "../src/engine/project";
 import { rigPosed } from "../src/engine/render";
 import { BONE, autoPivots, splitGroup, waistOf } from "../src/rig/bones";
-import { rigMetrics, rigSkeleton } from "../src/rig/rigpose";
+import { LOWER_LEAN, rigMetrics, rigSkeleton } from "../src/rig/rigpose";
 import { autoBind, elasticOffset, fk, humanoidFromJoints, humanoidJoints, isHumanoid } from "../src/rig/skeleton";
 import { importSvg } from "../src/rig/svg";
 import { poseAt } from "../src/engine/timeline";
@@ -40,27 +40,29 @@ describe("14J two-bone torso: joints and bones", () => {
     expect(by("Neck").parent).toBe(by("Upper torso").id); expect(by("Arm R 1").parent === by("Upper torso").id || by("Shoulder R")?.parent === by("Upper torso").id).toBe(true);
     expect(by("Leg R 1").parent).toBe(by("Lower torso").id);
     expect(isHumanoid(b)).toBe(true); expect(humanoidJoints("Upper torso")).toEqual(["waist", "chest"]);
-    expect(r.parts.find((q) => q.name === "torso")!.bone).toBe(by("Upper torso").id);
+    // 14M: torso art that crosses the waist bends along both bones (the hips stay when the upper bone turns)
+    const tp = r.parts.find((q) => q.name === "torso")!;
+    expect(tp.mode).toBe("bend"); expect(tp.chain).toEqual([by("Lower torso").id, by("Upper torso").id]); expect(tp.bone).toBe(by("Lower torso").id);
   });
 });
 describe("14J two-bone torso: posing", () => {
-  it("old projects unchanged: a stored spine value gives the same chest / neck / hand as the single-spine solve, the waist lies on that line", () => {
+  it("14M: the library's spine value leans the UPPER torso fully and the lower torso only by a smaller share; the upper bone keeps its length", () => {
     const { r } = setup(), M = rigMetrics(r), sol = SR.solve(leanPose, M.P, { headScale: 1, stroke: M.sole * 2 });
-    const sk = rigSkeleton(r, leanPose, place, true), J = sk.j;
-    // flat, front-weight 1 (a front pose) or the pose plane: compare in the plane through the hip->chest vector
+    const J = rigSkeleton(r, leanPose, place, true).j;
     const v = (a: string, b: string) => Math.hypot(J[b][0] - J[a][0], J[b][1] - J[a][1], J[b][2] - J[a][2]);
-    expect(v("hip", "chest")).toBeCloseTo(Math.hypot(sol.pts.chest[0] - sol.pts.hip[0], sol.pts.chest[1] - sol.pts.hip[1]), 3);
-    expect(J.chest[0] - J.hip[0]).toBeCloseTo(sol.pts.chest[0] - sol.pts.hip[0], 3);
-    expect(v("hip", "waist") / v("hip", "chest")).toBeCloseTo(0.4, 4);
-    expect((J.waist[1] - J.hip[1]) / (J.chest[1] - J.hip[1])).toBeCloseTo(0.4, 4); expect((J.waist[0] - J.hip[0]) / (J.chest[0] - J.hip[0])).toBeCloseTo(0.4, 4);           // collinear: same line as the old single spine
+    expect(v("hip", "waist")).toBeCloseTo(0.4 * M.P.spine, 2); expect(v("waist", "chest")).toBeCloseTo(0.6 * M.P.spine, 2);
+    const lean = (a: string, b: string) => (Math.atan2(J[b][0] - J[a][0], -(J[b][1] - J[a][1])) * 180) / Math.PI;
+    expect(Math.abs(lean("hip", "waist"))).toBeLessThan(Math.abs(lean("waist", "chest")) * 0.8);
+    expect(lean("hip", "waist") / lean("waist", "chest")).toBeCloseTo(LOWER_LEAN, 1);
+    expect(lean("waist", "chest")).toBeCloseTo(sol.s, 0);
     for (const k of ["neck", "headTop", "handR", "elbowL"]) expect(J[k].every(Number.isFinite)).toBe(true);
   });
   it("old projects unchanged: the torso art (now on the upper bone) still maps the art's hip and chest onto the posed hip and chest", () => {
     const { p, r, cam } = setup();
     r.clips = [makeClip("pose", leanPose.id!, 0)];
     delete (r.joints as any).waist;                       // a project saved before the waist joint existed
-    const pr = rigPosed(r, p, 0, cam, false)!, torso = pr.parts.find((q) => q.part.bone === "TORSO")!;
-    for (const k of ["hip", "chest"]) { const q = affApply(torso.aff, r.joints[k][0], r.joints[k][1]); expect(Math.hypot(q[0] - pr.J[k].x, q[1] - pr.J[k].y)).toBeLessThan(0.6); }
+    const pr = rigPosed(r, p, 0, cam, false)!, torso = pr.parts.find((q) => q.part.bone === "TORSO")!, W = waistOf(r.joints as any);
+    for (const [k, a] of [["waist", W], ["chest", r.joints.chest]] as const) { const q = affApply(torso.aff, a[0], a[1]); expect(Math.hypot(q[0] - pr.J[k].x, q[1] - pr.J[k].y)).toBeLessThan(0.6); }
   });
   it("bend a pose forward 30°: the upper torso turns more than the lower, arms and head follow", () => {
     const { r } = setup(), pose = SR.POSES.relaxed;
@@ -75,13 +77,13 @@ describe("14J two-bone torso: posing", () => {
     const same = rigSkeleton(r, pose, place, true, () => 0).j;
     for (const k of Object.keys(base)) base[k].forEach((v, i) => expect(same[k][i]).toBeCloseTo(v, 9));
   });
-  it("custom skeleton: the library's spine value turns both bones (straight, as before) and the bend track bends it", () => {
+  it("custom skeleton: the library's spine value turns the upper bone (lower: a share) and the bend track bends it", () => {
     const { p, r, cam } = setup(true);
     r.clips = [makeClip("pose", leanPose.id!, 0)];
     const b = r.skeleton!.bones, lo = b.find((q) => q.name === "Lower torso")!, up = b.find((q) => q.name === "Upper torso")!;
     const f = fk(r, 0.5), world = (id: string) => f[id].rot;
-    expect(Math.abs(world(lo.id) - world(up.id))).toBeLessThan(0.01);           // straight line
-    expect(Math.abs(world(up.id))).toBeGreaterThan(5);
+    expect(Math.abs(world(up.id))).toBeGreaterThan(5);                          // 14M: the upper bone takes the lean, the lower a smaller share
+    { const q = world(lo.id) / world(up.id); expect(q).toBeGreaterThan(0.2); expect(q).toBeLessThan(0.6); }       // ~LOWER_LEAN (the upper bone also carries the small lag)
     r.tracks = { "spine.bend": [{ t: 0, v: 30 }] } as any;
     const g = fk(r, 0.5);
     expect(g[up.id].rot - world(up.id)).toBeCloseTo(30, 0); expect(g[lo.id].rot - world(lo.id)).toBeCloseTo(12, 0);

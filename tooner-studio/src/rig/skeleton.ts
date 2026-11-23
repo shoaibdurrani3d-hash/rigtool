@@ -5,7 +5,7 @@
 import type { RigLayer, RigPart, SkBone } from "../engine/types";
 import { trackAt } from "../engine/tracks";
 import { evalKeys } from "../engine/keys";
-import { itemPoints, partsBox, waistOf } from "./bones";
+import { itemPoints, partsBox, waistOf, WAIST_AT } from "./bones";
 import { groundOf, rigSkeleton } from "./rigpose";
 import { isPosed, lifeWaves, poseAt } from "../engine/timeline";
 
@@ -32,8 +32,42 @@ export const chainIndex = (bones: SkBone[], b: SkBone) => { let i = 0, p = b.par
 // the human rig: the library pose is solved with the human rig's own arm / leg solver (wide-shoulder pivots included) and every
 // bone is turned to the direction of its joint pair there, so both rigs give the same joint angles. Bones with other names keep
 // their own tracks; the rotation tracks are added on top.
+// 14M: bones drawn by hand are called all sorts of things (leg_R, upper_arm_L, hips, Forearm R ...). canonName turns the usual spellings into
+// the names humanoidFromJoints makes ("Arm R 1", "Leg L 2", "Upper torso", ...). A whole one-bone leg / arm is "Leg R" / "Arm R" (no number).
+export function canonName(name: string): string | null {
+  const t = name.trim().toLowerCase().replace(/[_\-.\s]+/g, " ").split(" ").filter(Boolean);
+  if (!t.length) return null;
+  let side = "", seg = "";
+  const rest: string[] = [];
+  for (const w of t) {
+    if (w === "r" || w === "right") side = "R"; else if (w === "l" || w === "left") side = "L"; else if (w === "1" || w === "2") seg = w; else rest.push(w);
+  }
+  const base = rest.join(" ");
+  if (!side) {
+    if (seg) return null;
+    if (base === "lower torso" || base === "hips" || base === "hip" || base === "pelvis" || base === "lower spine") return "Lower torso";
+    if (base === "upper torso" || base === "upper spine" || base === "chest") return "Upper torso";
+    if (base === "torso" || base === "spine" || base === "trunk") return "Torso";
+    if (base === "neck") return "Neck";
+    if (base === "head") return "Head";
+    return null;
+  }
+  const S = side;
+  if (base === "shoulder" || base === "clavicle") return seg ? null : "Shoulder " + S;
+  if (base === "arm") return "Arm " + S + (seg ? " " + seg : "");
+  if (base === "upper arm" || base === "uparm") return "Arm " + S + " 1";
+  if (base === "lower arm" || base === "forearm" || base === "fore arm") return "Arm " + S + " 2";
+  if (base === "hand") return seg ? null : "Hand " + S;
+  if (base === "leg") return "Leg " + S + (seg ? " " + seg : "");
+  if (base === "upper leg" || base === "thigh") return "Leg " + S + " 1";
+  if (base === "lower leg" || base === "shin" || base === "calf") return "Leg " + S + " 2";
+  if (base === "foot") return seg ? null : "Foot " + S;
+  return null;
+}
 export function humanoidJoints(name: string): [string, string] | null {
-  const n = name.trim().toLowerCase().replace(/\s+/g, " ");
+  const c = canonName(name);
+  if (!c) return null;
+  const n = c.toLowerCase();
   const fixed: Record<string, [string, string]> = { torso: ["hip", "chest"], "lower torso": ["hip", "waist"], "upper torso": ["waist", "chest"], neck: ["chest", "neck"], head: ["neck", "headTop"] };
   if (fixed[n]) return fixed[n];
   const m = /^(shoulder|arm|hand|leg|foot) ([rl])(?: ([12]))?$/.exec(n);
@@ -48,7 +82,7 @@ export function humanoidJoints(name: string): [string, string] | null {
   if (part === "foot" && !seg) return ["ankle" + S, "toe" + S];
   return null;
 }
-export const isHumanoid = (bones: SkBone[]) => !!(bones.some((b) => /^(lower |upper )?torso$/i.test(b.name.trim())) && bones.some((b) => /^head$/i.test(b.name.trim())) && bones.filter((b) => humanoidJoints(b.name)).length >= 8);
+export const isHumanoid = (bones: SkBone[]) => !!(bones.some((b) => /torso$/i.test(canonName(b.name) || "")) && bones.some((b) => canonName(b.name) === "Head") && bones.filter((b) => humanoidJoints(b.name)).length >= 8);
 export interface LibraryDrive { own: Record<string, number>; world: Record<string, number>; root: P2 }
 export function libraryDrive(r: RigLayer, t: number): LibraryDrive | null {
   const bones = r.skeleton?.bones || [];
@@ -90,7 +124,7 @@ export function lifeDrive(r: RigLayer, t: number): LifeDrive | null {
     else if (/leg/.test(n) && seg(b) === 2) add2(b.id, 1.8 * L.legs * (0.5 + 0.5 * sway) * (side(b) > 0 ? 1 : -1));
   }
   // the body (root) sways; a two-bone torso sways in the lower bone, the upper one follows with its own lag
-  const upper = bones.find((b) => /^upper torso$/i.test(b.name.trim()));
+  const upper = bones.find((b) => canonName(b.name) === "Upper torso");
   add2(root.id, 1.3 * L.sway * sway);
   if (upper) add2(upper.id, 0.9 * L.breath * breath + 0.6 * L.sway * Math.sin(Math.asin(Math.max(-1, Math.min(1, sway))) - 0.35));
   chest = (upper || bones.find((b) => /torso|body|chest|spine|trunk/.test(nm(b))) || root).id;
@@ -276,6 +310,95 @@ export function humanoidFromJoints(J: Record<string, [number, number]>): SkBone[
   }
   return out;
 }
+// 14M: a torso part that crosses the waist bends along lower + upper torso (rotating the upper bone turns the chest / arms / head only and
+// bends the art at the waist, the hips stay); one that sits above the waist rides the upper bone, one below it the lower bone.
+export function bindTorsoPart(p: RigPart, lower: SkBone, upper: SkBone) {
+  const pts = itemPoints(p.items);
+  if (!pts.length) return;
+  const w = lower.tail, ax = sub(upper.tail, upper.head), l = Math.hypot(ax[0], ax[1]) || 1;
+  const above = pts.filter((q) => ((q[0] - w[0]) * ax[0] + (q[1] - w[1]) * ax[1]) / l > 0).length / pts.length;
+  delete p.chain;
+  if (above >= 0.8) { p.bone = upper.id; p.mode = "rigid"; }
+  else if (above <= 0.2) { p.bone = lower.id; p.mode = "rigid"; }
+  else { p.bone = lower.id; p.mode = "bend"; p.chain = [lower.id, upper.id]; }
+}
+// the first bone of a limb the part spans (>= 20 % of its points on each of >= 2 neighbouring bones of a single-child chain), or null
+function limbBendBone(pts: P2[], bones: SkBone[]): SkBone | null {
+  const nearest = (c: P2) => {
+    let best = bones[0], bd = Infinity;
+    for (const b of bones) {
+      const v = sub(b.tail, b.head), l2 = v[0] * v[0] + v[1] * v[1] || 1;
+      const u = Math.max(0, Math.min(1, ((c[0] - b.head[0]) * v[0] + (c[1] - b.head[1]) * v[1]) / l2));
+      const d = Math.hypot(c[0] - (b.head[0] + v[0] * u), c[1] - (b.head[1] + v[1] * u));
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  };
+  const count: Record<string, number> = {};
+  for (const q of pts) { const b = nearest(q); count[b.id] = (count[b.id] || 0) + 1; }
+  const covered = (id: string) => (count[id] || 0) / pts.length >= 0.2;
+  for (const b of bones) {
+    const ch = chainFrom(bones, b.id);
+    if (ch.length < 2 || !ch[0].parent) continue;
+    const own = ch.filter((q) => covered(q.id));
+    if (own.length >= 2 && own[0].id === b.id && ch.indexOf(own[1]) === 1 && own.length === ch.indexOf(own[own.length - 1]) + 1) {
+      const pb = bones.find((q) => q.id === b.parent);
+      if (pb && (bones.filter((q) => q.parent === pb.id).length > 1 || !pb.parent)) return b;
+    }
+  }
+  return null;
+}
+// 14M: bring a saved humanoid skeleton up to date (idempotent; run when a project is opened).
+//  - a one-bone leg (hip -> ankle) gets a knee: thigh + shin
+//  - ONE torso bone becomes lower torso (hips -> waist) + upper torso (waist -> chest, carries neck / shoulders / arms / head)
+//  - art that spans a limb (a whole leg) or the waist (the torso) is bound to bend through the joint instead of riding one bone
+// Returns true when something changed.
+export function upgradeRig(r: RigLayer): boolean {
+  const sk = r.skeleton;
+  if (!sk || !sk.bones.length) return false;
+  const bones = sk.bones, canon = (b: SkBone) => canonName(b.name);
+  if (!bones.some((b) => canon(b) === "Head") || !bones.some((b) => /torso$/i.test(canon(b) || ""))) return false;
+  const J = r.joints || {};
+  let changed = false;
+  // (a) knees
+  for (const S of ["R", "L"]) {
+    const leg = bones.find((b) => canon(b) === "Leg " + S);
+    if (!leg) continue;
+    const mid: P2 = [(leg.head[0] + leg.tail[0]) / 2, (leg.head[1] + leg.tail[1]) / 2], k = J["knee" + S] as P2 | undefined, L = Math.hypot(leg.tail[0] - leg.head[0], leg.tail[1] - leg.head[1]);
+    const knee: P2 = k && Math.hypot(k[0] - mid[0], k[1] - mid[1]) < 0.35 * L ? [k[0], k[1]] : mid;
+    const shin: SkBone = { id: bid(), name: "Leg " + S + " 2", parent: leg.id, head: knee, tail: leg.tail, ik: 2 };
+    for (const o of bones) if (o.parent === leg.id) o.parent = shin.id;
+    leg.name = "Leg " + S + " 1"; leg.tail = knee; delete leg.ik;
+    bones.push(shin); changed = true;
+  }
+  // (b) the waist
+  const tor = bones.filter((b) => canon(b) === "Torso");
+  if (tor.length === 1 && !bones.some((b) => canon(b) === "Lower torso" || canon(b) === "Upper torso")) {
+    const t = tor[0], waist: P2 = J.hip && J.chest && Math.hypot(J.hip[0] - t.head[0], J.hip[1] - t.head[1]) < 0.3 * Math.hypot(t.tail[0] - t.head[0], t.tail[1] - t.head[1]) ? waistOf(J) : [t.head[0] + (t.tail[0] - t.head[0]) * WAIST_AT, t.head[1] + (t.tail[1] - t.head[1]) * WAIST_AT];
+    const ax = sub(t.tail, t.head), l2 = ax[0] * ax[0] + ax[1] * ax[1] || 1;
+    const upper: SkBone = { id: bid(), name: "Upper torso", parent: t.id, head: waist, tail: t.tail };
+    for (const o of bones) if (o.parent === t.id && ((o.head[0] - t.head[0]) * ax[0] + (o.head[1] - t.head[1]) * ax[1]) / l2 > WAIST_AT) o.parent = upper.id;     // legs hang on the lower bone, neck / shoulders / arms on the upper one
+    t.name = "Lower torso"; t.tail = waist;
+    bones.push(upper); changed = true;
+  }
+  // (c) re-bind the art
+  const lower = bones.find((b) => canon(b) === "Lower torso"), up = bones.find((b) => canon(b) === "Upper torso");
+  for (const p of r.parts) {
+    if (p.chain) continue;
+    const cur = bones.find((b) => b.id === p.bone);
+    if (!cur || p.mode !== "rigid") continue;
+    const pts = itemPoints(p.items);
+    if (!pts.length) continue;
+    if (lower && up && (cur.id === lower.id || cur.id === up.id)) {
+      const before = p.bone + p.mode; bindTorsoPart(p, lower, up);
+      if (p.bone + p.mode !== before || p.chain) changed = true;
+      continue;
+    }
+    const b = limbBendBone(pts, bones);
+    if (b) { p.bone = b.id; p.mode = "bend"; changed = true; }
+  }
+  return changed;
+}
 // attach every part to the bone nearest its centre. 14J: a part that spans two or more bones of one limb (a whole leg / arm
 // drawn as one piece) is bound to the FIRST bone of that limb in "bend" mode, so the knee / elbow bends through it. (Binding it
 // rigidly to the nearest single bone, the shin, left the thigh stuck to the shin and the leg looked straight.)
@@ -290,10 +413,10 @@ export function autoBind(parts: RigPart[], bones: SkBone[]) {
     }
     return best;
   };
-  const upper = bones.find((b) => /^upper torso$/i.test(b.name)), lowerB = bones.find((b) => /^lower torso$/i.test(b.name));
+  const upper = bones.find((b) => canonName(b.name) === "Upper torso"), lowerB = bones.find((b) => canonName(b.name) === "Lower torso");
   for (const p of parts) {
-    // 14J: art mapped to the torso goes to the upper torso bone, hips to the lower one
-    if (upper && lowerB && (p.bone === "TORSO" || p.bone === "HIPS")) { p.bone = p.bone === "TORSO" ? upper.id : lowerB.id; p.mode = "rigid"; continue; }
+    // 14J: art mapped to the torso goes to the upper torso bone, hips to the lower one. 14M: torso art that crosses the waist bends along both bones
+    if (upper && lowerB && (p.bone === "TORSO" || p.bone === "HIPS")) { p.bone = p.bone === "TORSO" ? upper.id : lowerB.id; p.mode = "rigid"; delete p.chain; if (p.bone === upper.id) bindTorsoPart(p, lowerB, upper); continue; }
     const pts = itemPoints(p.items);
     if (!pts.length) continue;
     const c: P2 = [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];

@@ -120,6 +120,7 @@ export interface RigPart {
   shapeKeys?: { id: string; name: string; items: PartItem[] }[];   // morph targets (weights: tracks "shape.<part>.<key>")
   bone: string;                 // see BONES in rig/bones.ts
   mode: "rigid" | "bend";
+  chain?: string[];             // 14M: bend along these bones (custom skeleton: the torso bends through lower + upper); default = the single-child chain from `bone`
   facing?: "camera" | "flat" | "body";   // 14H: this part overrides the character's "Parts face" (camera = billboard, flat = stay in the character's plane, body = follow its 3D turn)
   noCast?: boolean; noLight?: boolean;   // lighting: leave this part out of the cast shadow / keep it unlit
   items: PartItem[];            // art space

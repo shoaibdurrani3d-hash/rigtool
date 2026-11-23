@@ -93,9 +93,9 @@ describe("14G humanoid custom skeleton plays the library", () => {
     const rest = rigPosed(r, p, 0, cam(0), true)!;
     for (const t of walkTimes) {
       const pr = rigPosed(r, p, t, cam(t), false)!;
-      const tor = r.skeleton!.bones.find((b) => b.name === "Upper torso")!, shR = r.skeleton!.bones.find((b) => b.name === "Arm R 1")!;
-      const torPart = pr.parts.find((q) => q.part.bone === tor.id)!;
-      const q = affApply(torPart.aff, r.joints.shoulderR[0], r.joints.shoulderR[1]);
+      const shR = r.skeleton!.bones.find((b) => b.name === "Arm R 1")!;
+      const torPart = pr.parts.find((q) => q.part.name === "torso")!;      // 14M: bends along lower + upper torso
+      const q = torPart.map ? torPart.map(r.joints.shoulderR[0], r.joints.shoulderR[1]) : affApply(torPart.aff, r.joints.shoulderR[0], r.joints.shoulderR[1]);
       // the torso part (rigid on the Torso bone) and the arm bone's head agree to within the clavicle's own turn
       expect(Math.hypot(q[0] - pr.J["h:" + shR.id].x, q[1] - pr.J["h:" + shR.id].y)).toBeLessThan(12);
       const low = Math.max(...pr.parts.filter((x) => /^foot/i.test(x.part.name)).flatMap((x) => { const it = x.part.items[0]; return it.kind === "vector" ? it.paths[0].nodes.map((n) => affApply(x.aff, n.x, n.y)[1]) : [0]; }));
