@@ -10,6 +10,7 @@ import { evalKeys, setKey } from "./keys";
 import { uid } from "./project";
 import { EMISSIVE_NAME } from "./vectorLight";
 import { ancestors, placeInGroups } from "./groups";
+import { groupImported } from "./svgGroups";
 import type { Layer, LayerMeta, Project, ShapeLayer } from "./types";
 
 // ------------------------------------------------------------------ import --
@@ -81,6 +82,12 @@ export function vectorLayersFromSvg(p: Project, svg: SvgLayers, opts: { parallax
     if (Object.keys(bl).length) L.bleed = bl;
     return L;
   });
+}
+
+// 14K: the same, with the objects built as groups (see svgGroups.ts); groupParts false = one flat layer per SVG group as before
+export function vectorLayersWithGroups(p: Project, svg: SvgLayers, opts: { parallax?: boolean; groupParts?: boolean } = {}): Layer[] {
+  const layers = vectorLayersFromSvg(p, svg, opts);
+  return opts.groupParts === false ? layers : groupImported(p, layers);
 }
 
 // ------------------------------------------------------- keyable channels --
