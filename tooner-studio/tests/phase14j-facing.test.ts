@@ -15,7 +15,7 @@ const svg = fs.readFileSync(path.join(__dirname, "..", "examples", "assets", "hu
 function setup(custom: boolean, yaw: number, pitch: number, roll: number) {
   const p = newProject();
   const r = newRigLayer(p, importSvg(svg, { split: splitGroup }), "Felix", "front");
-  delete (r as any).facing;                                  // an old / unset rig
+  delete (r as any).facing; delete (r as any).cards3d;       // an old / unset rig (Flat 2D; new rigs default to 3D cards, 14P)
   if (custom) { r.skeleton = { bones: humanoidFromJoints(r.joints) }; autoBind(r.parts, r.skeleton.bones); }
   r.clips.push(makeClip("pose", "relaxed", 0));
   p.layers.push(r);

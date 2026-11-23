@@ -15,6 +15,7 @@ const svg = fs.readFileSync(path.join(__dirname, "..", "examples", "assets", "hu
 function setup(custom = false) {
   const p = newProject();
   const r = newRigLayer(p, importSvg(svg, { split: splitGroup }), "Felix", "front");
+  delete (r as any).cards3d;                                 // these tests are the Flat 2D plane / billboard semantics (14P: new rigs default to 3D cards)
   if (custom) { r.skeleton = { bones: humanoidFromJoints(r.joints) }; autoBind(r.parts, r.skeleton.bones); }
   r.clips.push(makeClip("pose", "relaxed", 0));
   p.layers.push(r);

@@ -9,7 +9,7 @@ export interface F3 { L: number[]; t: [number, number, number]; id: boolean }   
 type Seg = { head: [number, number]; tail: [number, number] };
 const DEG = Math.PI / 180;
 const mul3 = (a: number[], b: number[]) => { const o = new Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) o[i * 3 + j] += a[i * 3 + k] * b[k * 3 + j]; return o; };
-const app3 = (L: number[], p: [number, number, number]): [number, number, number] => [L[0] * p[0] + L[1] * p[1] + L[2] * p[2], L[3] * p[0] + L[4] * p[1] + L[5] * p[2], L[6] * p[0] + L[7] * p[1] + L[8] * p[2]];
+export const app3 = (L: number[], p: [number, number, number]): [number, number, number] => [L[0] * p[0] + L[1] * p[1] + L[2] * p[2], L[3] * p[0] + L[4] * p[1] + L[5] * p[2], L[6] * p[0] + L[7] * p[1] + L[8] * p[2]];
 export const rot3 = (rx: number, ry: number) => {
   const a = rx * DEG, b = ry * DEG, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
   const RX = [1, 0, 0, 0, ca, -sa, 0, sa, ca], RY = [cb, 0, sb, 0, 1, 0, -sb, 0, cb];

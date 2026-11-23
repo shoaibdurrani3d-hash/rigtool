@@ -16,8 +16,9 @@ import { drawTransition, transitionAt } from "./transitions";
 import { drawCaptions } from "./captions";
 import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LightRig, type LitAnchor } from "./lighting";
 import { partFacing } from "./facing";
-import { boneFrames, boneWarp, applyM2, proj, type Ch3, type M2 } from "./bone3d";
-import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, viewAngle, type Aff, type PosedPart } from "../rig/rigpose";
+import { boneFrames, boneWarp, applyM2, proj, app3, type Ch3, type M2, type F3 } from "./bone3d";
+import { depthOrder, drawProjected, itemBox, runBox, runTexture, type CardInfo } from "./cards3d";
+import { affApply, affMul, affScale, asView, bendMapper, chooseView, groundOf, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, viewAngle, type Aff, type PosedPart } from "../rig/rigpose";
 import { boneMap, canonName, chainCurve, chainFrom, fk, lifeDrive } from "../rig/skeleton";
 import { itemPoints } from "../rig/bones";
 import { drawShapeDef, shapeFor } from "./handshapes";
@@ -26,6 +27,8 @@ import { faceMod, loadFace } from "../face/loader";
 import { FACE_PARTS, KIT_PLACE, toComp } from "./kitPlace";
 import { apply3D, has3D, PREMADE_NAMES } from "./pose3d";
 import { activeAttach, drawProp, propFrame, propWorld } from "./props";
+import type { Appearance } from "../vector/stroke";
+import type { PartItem } from "../rig/svg";
 import { appearanceAt, bulgeGain, bulgeWidths, itemAt, paintAt } from "../vector/animate";
 import { autoFlexAmount, bendAngle, bendSide, flexWarp, flexWidths, morphItems } from "../vector/muscle";
 import type { StrokeStyle } from "../vector/stroke";
@@ -344,7 +347,7 @@ function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector,
 // 14N: a front-drawn custom skeleton (shot packs, "Rig my art") has no real 3D; it turns like a paper doll.
 // dollTurn = how far the whole character is turned from the camera, deg (the layer's yaw channel minus the camera's own yaw; 0 = as drawn, + = to screen right).
 export function dollTurn(l: RigLayer, place: { yaw: number }, cam: Projector, withCamera = true): number {
-  if (!l.turn3d || !l.skeleton?.bones.length || l.art.view !== "front") return 0;      // 14O: off unless the character's "Turn with facing (3D turn)" switch is on
+  if (!l.turn3d || l.cards3d || !l.skeleton?.bones.length || l.art.view !== "front") return 0;      // 14O: off unless the character's "Turn with facing (3D turn)" switch is on
   // the body already follows an orbiting camera through its plane (restAffine); only the face needs the camera's share (withCamera)
   const camYaw = withCamera ? (Math.atan2(cam.forward[0], cam.forward[2]) * 180) / Math.PI : 0;
   const v = place.yaw - (Number.isFinite(camYaw) ? camYaw : 0);
@@ -464,6 +467,64 @@ export function billboardAff(Ra: Aff, aff: Aff, bm: Aff, pivot: [number, number]
   const Rc: Aff = [c, s2, -s2 * sg, c * sg, 0, 0], a2 = affMul(Rc, bm), want = affApply(aff, pivot[0], pivot[1]), got = affApply(a2, pivot[0], pivot[1]);
   return [a2[0], a2[1], a2[2], a2[3], a2[4] + want[0] - got[0], a2[5] + want[1] - got[1]];
 }
+// 14P: "3D cards": the parts of a skeleton are flat cards on their bones' FULL 3D frames (boneFrames: rx ry mx my mz + the FK pose), turned by the layer's yaw about the vertical
+// axis through the character's feet and put in the world at the placement; every vertex goes through the real perspective camera. Art units -> world: 1 art unit = `scale` world px.
+// Front-drawn art faces the camera at yaw 0 (+yaw = to screen right, like dollTurn); side-drawn art walks along +x at yaw 0 (the card turns by -yaw, as the walk direction does).
+function cardsPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, yaw: number): { parts: PosedPart[]; J: Record<string, Projected> } | null {
+  const bones = l.skeleton!.bones, P = fk(l, t), D = Math.PI / 180;
+  const chOf = (id: string): Ch3 => ({ rx: trackAt(l, "rx." + id, t), ry: trackAt(l, "ry." + id, t), mx: trackAt(l, "mx." + id, t), my: trackAt(l, "my." + id, t), mz: trackAt(l, "mz." + id, t) });
+  const F = boneFrames(bones, P, chOf);
+  const k = place.scale ?? l.scale, fl = (place as { flip?: boolean }).flip ? -1 : 1, ax0 = l.joints.hip[0], ay0 = groundOf(l.parts, l.joints.ankleR[1]);
+  const ang = (l.art.view === "side" ? -1 : 1) * place.yaw * D, cy = Math.cos(ang), sy = Math.sin(ang);
+  const W = (Fr: F3, qx: number, qy: number): V3 => {
+    const v = app3(Fr.L, [qx, qy, 0]), X = v[0] + Fr.t[0] - ax0, Y = v[1] + Fr.t[1] - ay0, Z = v[2] + Fr.t[2];
+    return [place.x + fl * k * (cy * X + sy * Z), place.y + k * Y, place.z - k * (-sy * X + cy * Z)];
+  };
+  const J: Record<string, Projected> = {};
+  for (const b of bones) for (const [key, q] of [["h:", P[b.id].head], ["t:", P[b.id].tail]] as const) { const p = cam.project(W(F[b.id], q[0], q[1])); if (p) J[key + b.id] = { x: p.x, y: p.y, s: p.s * k, depth: p.depth }; }
+  const breathe = lifeTorsoScale(l, t), chestBone = breathe !== 1 ? lifeDrive(l, t)?.chest ?? null : null;
+  const out: { pp: PosedPart; card: CardInfo }[] = [];
+  let y0 = Infinity, y1 = -Infinity;
+  for (const part of l.parts) {
+    if (part.visible === false) continue;
+    const b = bones.find((q) => q.id === part.bone) || bones.find((q) => !q.parent) || bones[0];
+    const own = part.mode === "bend" && part.chain ? part.chain.map((id) => bones.find((q) => q.id === id)).filter((q): q is NonNullable<typeof q> => !!q) : [];
+    const ch = part.mode === "bend" ? (own.length >= 2 ? own : chainFrom(bones, b.id)) : [b];
+    let posed: (x: number, y: number) => [number, number], frame: (q: [number, number]) => F3;
+    if (ch.length >= 2) {
+      const bm = bendMapper([ch[0].head, ...ch.map((q) => q.tail)], chainCurve([P[ch[0].id].head, ...ch.map((q) => P[q.id].tail)]), 1);
+      posed = (x, y) => bm(x, y) as [number, number];
+      frame = (q) => {
+        let best = ch[0], bd = Infinity;
+        for (const c of ch) { const h = P[c.id].head, e = P[c.id].tail, dx = e[0] - h[0], dy = e[1] - h[1], L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((q[0] - h[0]) * dx + (q[1] - h[1]) * dy) / L2)), d = Math.hypot(q[0] - h[0] - u * dx, q[1] - h[1] - u * dy); if (d < bd) { bd = d; best = c; } }
+        return F[best.id];
+      };
+    } else {
+      let m = boneMap(b, P[b.id]);
+      if (breathe !== 1 && b.id === chestBone) { const h = P[b.id].head; m = affMul([breathe, 0, 0, breathe, h[0] * (1 - breathe), h[1] * (1 - breathe)], m) as typeof m; }
+      posed = (x, y) => affApply(m as Aff, x, y);
+      const Fr = F[b.id];
+      frame = () => Fr;
+    }
+    const P3 = (x: number, y: number): [number, number, number] | null => { const q = posed(x, y), p = cam.project(W(frame(q), q[0], q[1])); return p ? [p.x, p.y, p.depth] : null; };
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const it of part.items) { const B = itemBox(it); if (B) { bx0 = Math.min(bx0, B.x0); by0 = Math.min(by0, B.y0); bx1 = Math.max(bx1, B.x1); by1 = Math.max(by1, B.y1); } }
+    if (!(bx1 >= bx0)) { bx0 = by0 = bx1 = by1 = 0; }
+    y0 = Math.min(y0, by0); y1 = Math.max(y1, by1);
+    const cx = (bx0 + bx1) / 2, cyy = (by0 + by1) / 2, q0 = P3(cx, cyy), q1 = P3(cx + 1, cyy), q2 = P3(cx, cyy + 1);
+    if (!q0 || !q1 || !q2) continue;
+    const a: Aff = [q1[0] - q0[0], q1[1] - q0[1], q2[0] - q0[0], q2[1] - q0[1], q0[0] - (q1[0] - q0[0]) * cx - (q2[0] - q0[0]) * cyy, q0[1] - (q1[1] - q0[1]) * cx - (q2[1] - q0[1]) * cyy];
+    const det = a[0] * a[3] - a[1] * a[2];
+    const card: CardInfo = { P3, back: det * fl < 0, depth: q0[2], box: null, n: 0 };
+    const map = (x: number, y: number): [number, number] => { const r = P3(x, y); return r ? [r[0], r[1]] : [-1e6, -1e6]; };
+    out.push({ pp: { part, aff: a, map, scale: affScale(a), card }, card });
+  }
+  const Q = 0.25 * Math.max(1, y1 - y0) * k;      // depths closer than this keep the 2D order (14N far-limb rules + drawing order); only a real depth gap (mz, a limb turned toward / away) reorders
+  // which way the card plane faces as seen from the camera (0 = at the camera, + = to screen right): the 14N far-limb rule's yaw, from the real 3D turn (layer yaw + view orbit)
+  const nw: V3 = [fl * sy, 0, -cy], eff = (Math.atan2(dot(nw, cam.right), -dot(nw, cam.forward)) * 180) / Math.PI;
+  const ordered = limbOrder(out.map((o) => o.pp), bones, Number.isFinite(eff) ? eff : yaw);
+  return { parts: depthOrder(ordered, (q) => q.card!.depth, (q) => q.card!.back, Q), J };
+}
 // custom skeleton: FK / IK / elastic in art space, then the art-as-drawn placement
 // 14N: which way the character stands (deg, 0 = at the camera, +90 = facing screen right); only a posed humanoid skeleton is turned from the front
 export function bodyYaw(l: RigLayer, project: Project, t: number, cam: Projector): number {
@@ -482,6 +543,7 @@ export function limbOrder<T extends { part: RigPart }>(pp: T[], bones: SkBone[],
   return back.length ? [...back, ...rest] : pp;
 }
 function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, rest: boolean, yaw = 0, turn = 0): { parts: PosedPart[]; J: Record<string, Projected> } | null {
+  if (l.cards3d && !rest) return cardsPosed(l, place, t, cam, yaw);
   const Ra = restAffine(l, place, cam);
   if (!Ra) return null;
   const bones = l.skeleton!.bones;
@@ -581,6 +643,32 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
     const items = pp.part.shapeKeys?.length
       ? (edit ? (pp.part.shapeKeys.find((k) => k.id === edit)?.items || pp.part.items) : morphItems(pp.part.items, pp.part.shapeKeys.map((k) => ({ items: k.items, w: rest ? 0 : trackAt(l, "shape." + pp.part.id + "." + k.id, t) }))))
       : pp.part.items;
+    if (pp.card) {                                         // 14P: a flat card in 3D, drawn through the perspective camera (cards3d.ts): one texture + grid per run of vector items
+      const P3 = pp.card.P3, bs = Math.hypot(base.a, base.b) || 1;
+      let run: (PartItem & { kind: "vector" })[] = [];
+      const grow3 = (r: { box: [number, number, number, number] | null }) => { if (hits && r.box) { x0 = Math.min(x0, r.box[0]); y0 = Math.min(y0, r.box[1]); x1 = Math.max(x1, r.box[2]); y1 = Math.max(y1, r.box[3]); } };
+      const flush = () => {
+        if (!run.length) return;
+        const rb = runBox(run), cur = run; run = [];
+        if (!rb) return;
+        const cx = (rb.x0 + rb.x1) / 2, cy = (rb.y0 + rb.y1) / 2, q0 = P3(cx, cy), q1 = P3(cx + 1, cy), q2 = P3(cx, cy + 1);
+        if (!q0 || !q1 || !q2) return;
+        const ov = bAmt > 0 ? cur.map((it) => ({ items: appearanceAt(it.appearance, t).items.map((a) => (a.kind === "stroke" ? { ...a, widths: bulgeWidths(a.widths, u0, 0.14, bAmt) } : a)) }) as Appearance) : undefined;
+        const tex = runTexture(cur, Math.max(Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), Math.hypot(q2[0] - q0[0], q2[1] - q0[1])) * bs, t, !!pp.part.shapeKeys?.length || bAmt > 0, warp || undefined, ov);
+        if (!tex) return;
+        grow3(drawProjected(ctx, base, tex.cv, tex.cv.width, tex.cv.height, (u, v) => { const r = P3(tex.x0 + u / tex.k, tex.y0 + v / tex.k); return r ? [r[0], r[1]] : null; }, tex.occ));
+      };
+      for (const it of items) {
+        if (it.kind === "vector") { run.push(it); continue; }
+        flush();
+        const im = getImage(it.src);
+        if (!im) continue;
+        const ia = im as unknown as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }, nw = ia.naturalWidth || ia.width || it.w, nh = ia.naturalHeight || ia.height || it.h, m = it.m;
+        grow3(drawProjected(ctx, base, im, nw, nh, (u, v) => { const x = (u * it.w) / nw, y = (v * it.h) / nh, r = P3(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]); return r ? [r[0], r[1]] : null; }));
+      }
+      flush();
+      continue;
+    }
     for (const it of items) {
       if (it.kind === "vector") {
         const f0 = pp.map ? pp.map : (x: number, y: number) => affApply(pp.aff, x, y);
@@ -627,6 +715,7 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
 // +90 = to screen right): face rigs turn with it
 // 14O: what the FACE follows: 0 (stuck to the head) unless the character's "Turn with facing (3D turn)" switch is on
 export function hostYaw(h: Animated, project: Project, t: number, cam: Projector): number {
+  if (h.kind === "rig" && h.cards3d && h.skeleton?.bones.length) return 0;      // 14P: the face is on the head CARD, which already turns in 3D: no second (paper-doll) turn
   return h.turn3d ? facingYaw(h, project, t, cam) : 0;
 }
 // the way the body faces (limb depth order uses it, with or without the switch)
@@ -673,7 +762,7 @@ export const rigHeadPart = (h: RigLayer) => {
   return hb ? h.parts.find((q) => q.visible !== false && q.bone === hb.id) : undefined;
 };
 export const rigHasHeadArt = (h: Animated) => h.kind === "rig" && !!rigHeadPart(h);
-type HeadFrame = { x: number; y: number; r: number; rot: number; depth: number; m?: [number, number, number, number]; w?: number };
+type HeadFrame = { x: number; y: number; r: number; rot: number; depth: number; m?: [number, number, number, number]; w?: number; back?: boolean };
 function rigHeadFrame(h: RigLayer, project: Project, t: number, cam: Projector): HeadFrame | null {
   const part = rigHeadPart(h);
   if (!part) {
@@ -701,19 +790,19 @@ function rigHeadFrame(h: RigLayer, project: Project, t: number, cam: Projector):
   const wpx = Math.hypot(a[0], a[1]) * B.w;
   const J0 = Object.values(pr.J)[0];
   // 14O: the head art's own 2x2 (position, turn, scale, flip, camera projection of its layer) so the face kit is drawn rigidly with it
-  return { x: c[0], y: c[1], r: wpx / 2, rot: Math.atan2(up[0], -up[1]), depth: pr.J.neck?.depth ?? J0?.depth ?? 0, m: [a[0], a[1], a[2], a[3]], w: B.w };
+  return { x: c[0], y: c[1], r: wpx / 2, rot: Math.atan2(up[0], -up[1]), depth: pr.J.neck?.depth ?? J0?.depth ?? 0, m: [a[0], a[1], a[2], a[3]], w: B.w, back: pp.card?.back };
 }
 // where a face kit sits: on its host's head (a rig: the head art's box; a character: its head circle) or free in the scene
 export function kitHeadOf(host: Animated, project: Project, t: number, cam: Projector) {
   return (host.kind === "rig" ? rigHeadFrame(host, project, t, cam) : null) || headOf(host, project, t, cam);
 }
-export function kitPlaceOf(l: FaceKitLayer, project: Project, t: number, cam: Projector): { x: number; y: number; s: number; rot: number; depth: number; m?: [number, number, number, number] } | null {
+export function kitPlaceOf(l: FaceKitLayer, project: Project, t: number, cam: Projector): { x: number; y: number; s: number; rot: number; depth: number; m?: [number, number, number, number]; back?: boolean } | null {
   const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
   if (host && (host.kind === "character" || host.kind === "rig")) {
     const h = kitHeadOf(host, project, t, cam);
     if (h) {
       const hm = (h as HeadFrame).m, hw = (h as HeadFrame).w, k = hm && hw ? (hw / 2 / Math.max(1, l.radius)) * l.scale : 0;
-      return { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01, m: hm && k ? [hm[0] * k, hm[1] * k, hm[2] * k, hm[3] * k] : undefined };
+      return { x: h.x, y: h.y, s: (h.r / Math.max(1, l.radius)) * l.scale, rot: h.rot, depth: h.depth - 0.01, m: hm && k ? [hm[0] * k, hm[1] * k, hm[2] * k, hm[3] * k] : undefined, back: (h as HeadFrame).back };
     }
   }
   const c = cam.project([l.x, l.y, l.z]);
@@ -916,7 +1005,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const host = l.attach ? project.layers.find((q) => q.id === l.attach!.layer) as Animated | undefined : undefined;
       let kturn = 0;                                       // the face turns with the character (sphere)
       if (host && (host.kind === "character" || host.kind === "rig") && (l.sphere?.auto ?? true)) { kturn = hostYaw(host, project, t, cam); }
-      const place = Math.abs(kturn) > 100 && host?.kind === "rig" ? null : kitPlaceOf(l, project, t, cam);      // 14N: the back of a turned head shows no face
+      const place0 = Math.abs(kturn) > 100 && host?.kind === "rig" ? null : kitPlaceOf(l, project, t, cam), place = place0 && place0.back ? null : place0;      // 14P: the back of a head card shows no face      // 14N: the back of a turned head shows no face
       const noHead = !!host && rigHasHeadArt(host);        // the rig draws its own head: the kit's head circle is only a size guide
       if (place) {
         const P = place;

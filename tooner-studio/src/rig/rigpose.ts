@@ -351,7 +351,7 @@ export function mapPathFn(p: VPath, f: (x: number, y: number) => P2): VPath {
 }
 
 // ------------------------------------------------------------ a whole frame
-export interface PosedPart { part: RigPart; aff: Aff; map?: (x: number, y: number) => P2; scale: number }
+export interface PosedPart { part: RigPart; aff: Aff; map?: (x: number, y: number) => P2; scale: number; card?: import("../engine/cards3d").CardInfo }      // card (14P): the part is a flat card in 3D (cards3d.ts); map / aff are its projection (screen)
 export interface PosedRig { parts: PosedPart[]; J: Record<string, Projected> }
 
 export function poseRig(r: RigLayer, sk: RigSkeleton, cam: Projector, rotateFlat: boolean, scaleOf?: (bone: string) => number | [number, number]): PosedRig | null {

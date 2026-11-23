@@ -92,6 +92,11 @@ export default function RigPanel({ L }: { L: RigLayer }) {
         <select value={L.facing ?? "plane"} onChange={(e) => upd((l) => { (l as RigLayer).facing = e.target.value as Facing; })} title="What every part faces when the camera orbits or the character turns">
           {(Object.keys(FACING_LABEL) as Facing[]).map((k) => <option key={k} value={k}>{FACING_LABEL[k]}</option>)}
         </select></div>
+      {L.skeleton?.bones.length ? <div className="prop cards3d-sw"><span className="lbl">Render</span>
+        <select value={L.cards3d ? "3d" : "2d"} onChange={(e) => upd((l) => { (l as RigLayer).cards3d = e.target.value === "3d" || undefined; })} title="Flat 2D: the art is stretched between the joints (old look). 3D cards: every part is a real flat card turning in 3D with the view (thin from the side)">
+          <option value="2d">Flat 2D</option><option value="3d">3D cards</option>
+        </select>
+        <button title="Set every skeleton character in the project to this render mode" onClick={() => s.commit((p) => { for (const q of p.layers) if (q.kind === "rig" && q.skeleton?.bones.length) q.cards3d = L.cards3d ? true : undefined; })}>All characters</button></div> : null}
       <label className="prop turn3d-sw" title="Off (default): the face is stuck to the head. On: the face and the paper-doll body turn with the character's facing and the camera">
         <input type="checkbox" checked={!!L.turn3d} onChange={(e) => upd((l) => { (l as RigLayer).turn3d = e.target.checked || undefined; })} /> Turn with facing (3D turn)</label>
       <div className="rig-parts">
