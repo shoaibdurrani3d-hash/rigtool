@@ -28,11 +28,11 @@ describe("14H parts face", () => {
     const { p } = setup(); const s = cameraStateAt(p.camera, 0);
     expect(Math.abs(s.yaw)).toBeGreaterThan(30); expect(Math.abs(s.pitch)).toBeGreaterThan(10);
   });
-  it("defaults: old rigs billboard (torso excepted), custom skeletons and new rigs stay flat; a part overrides", () => {
+  it("defaults (14J): every rig stays in the plane; a part / the character can pick camera", () => {
     const { r } = setup(); const torso = r.parts.find((q) => q.bone === "TORSO")!, arm = r.parts.find((q) => /ARM/.test(q.bone))!;
     expect(r.facing).toBe("plane");
     delete r.facing;
-    expect(partFacing(r, arm)).toBe("camera"); expect(partFacing(r, torso)).toBe("plane");
+    expect(partFacing(r, arm)).toBe("plane"); expect(partFacing(r, torso)).toBe("plane");
     r.facing = "plane"; expect(partFacing(r, arm)).toBe("plane");
     arm.facing = "camera"; expect(partFacing(r, arm)).toBe("camera");
     torso.facing = "camera"; r.facing = "body"; expect(partFacing(r, torso)).toBe("camera");
@@ -42,8 +42,6 @@ describe("14H parts face", () => {
     r.facing = "camera"; r.parts.forEach((q) => (q.facing = "camera"));
     const old = rigPosed(r, p, 0, cam, false)!;
     delete r.facing; r.parts.forEach((q) => delete q.facing);
-    const oldDefault = rigPosed(r, p, 0, cam, false)!;
-    for (const q of oldDefault.parts) if (q.part.bone !== "TORSO") expect(lin(q.aff)).toEqual(lin(old.parts.find((o) => o.part === q.part)!.aff));   // unchanged
     r.facing = "plane"; r.parts.forEach((q) => delete q.facing);
     const flat = rigPosed(r, p, 0, cam, false)!;
     expect(flat.parts.length).toBe(r.parts.length);

@@ -88,7 +88,7 @@ export default function RigPanel({ L }: { L: RigLayer }) {
 
       <h5>Parts (bottom → top)</h5>
       <div className="prop"><span className="lbl">Parts face</span>
-        <select value={L.facing ?? (L.skeleton?.bones.length ? "plane" : "camera")} onChange={(e) => upd((l) => { (l as RigLayer).facing = e.target.value as Facing; })} title="What every part faces when the camera orbits or the character turns">
+        <select value={L.facing ?? "plane"} onChange={(e) => upd((l) => { (l as RigLayer).facing = e.target.value as Facing; })} title="What every part faces when the camera orbits or the character turns">
           {(Object.keys(FACING_LABEL) as Facing[]).map((k) => <option key={k} value={k}>{FACING_LABEL[k]}</option>)}
         </select></div>
       <div className="rig-parts">

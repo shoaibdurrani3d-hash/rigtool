@@ -6,7 +6,5 @@ export type Facing = "camera" | "plane" | "body";
 export const FACING_LABEL: Record<Facing, string> = { camera: "Face the camera", plane: "Stay flat in the character's plane", body: "Follow the character's turn (3D)" };
 export function partFacing(l: RigLayer, part: RigPart): Facing {
   if (part.facing) return part.facing === "flat" ? "plane" : part.facing;
-  if (l.skeleton?.bones.length) return l.facing ?? "plane";        // a custom skeleton always was a flat cut-out
-  if (part.bone === "TORSO" && l.facing !== "camera") return "plane";   // the torso never billboards unless picked
-  return l.facing ?? "camera";
+  return l.facing ?? "plane";        // 14J: every rig (human, custom skeleton, new or old) stays in the character's plane unless "face the camera" is picked
 }

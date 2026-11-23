@@ -141,7 +141,7 @@ export interface RigLayer {
   ambient?: import("./ambient").Ambient;   // 14B: looping motion with no keyframes
   id: string; kind: "rig"; name: string; visible: boolean;
   life?: IdleLife;
-  facing?: "camera" | "plane" | "body";   // 14H: "Parts face". Not stored (old projects) = camera for the human rig, plane for a custom skeleton; new rigs = plane
+  facing?: "camera" | "plane" | "body";   // 14H: "Parts face". Not stored = plane for every rig (14J; before it the human rig defaulted to camera)
   skeleton?: { bones: SkBone[]; library?: boolean };   // library: false = a humanoid skeleton does not play the poses / animations   // custom skeleton (replaces the human rig + library poses)
   art: RigArt;                  // the view being edited ("primary"); more views below
   views?: RigView[];
