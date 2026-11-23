@@ -25,6 +25,7 @@ import PartCard from "./PartCard";
 import { FaceOverlay } from "./FaceControls";
 const KitOverlay = lazy(() => import("./KitBoard").then((m) => ({ default: m.KitOverlay })));     // loads with the face tools
 import { newShapeLayer, worldToLocal } from "../engine/shapes";
+import { applyMarquee, boxOfPoints, marqueeLayers, marqueeMode, normBox, partsInBox, segTouchesBox, type MarqueeItem } from "../engine/marquee";
 import { applyGroupGizmo, groupCentre, groupVal, lockedByGroup, unturn, upXf } from "../engine/groups";
 import { applyShapeGizmo, lookOfPath, setShapeValAuto, shapeAt, shapeVal } from "../engine/vectorLayers";
 import type { Animated, CharacterLayer, Ease, Project, RigLayer, ShapeLayer, SkBone } from "../engine/types";
@@ -479,6 +480,25 @@ export default function Viewport() {
     const r = cv.current!.getBoundingClientRect(), v = view.current;
     return { x: (e.clientX - r.left - v.ox) / sc(), y: (e.clientY - r.top - v.oy) / sc() };
   }
+  // 14K: comp-space bounds of every pickable object (vector layers, rigs / characters, flat pictures / effects, 3D objects, colliders / fields)
+  function marqueeItems(P: Project, t: number): MarqueeItem[] {
+    const out: MarqueeItem[] = [], camP = makeProjector(cameraStateAt(P.camera, t), P.width, P.height);
+    for (const h of hits.current) {
+      let b: [number, number, number, number] | null = null;
+      if (h.kind === "shape" && h.shape) b = boxOfPoints(h.shape.flatMap((q) => q.nodes.map((n) => ({ x: n.x, y: n.y }))));
+      else if (h.kind === "rig" && h.box) b = h.box;
+      else if (h.kind !== "image") b = boxOfPoints([...Object.values(h.joints), h.head, ...(h.ground ? [h.ground] : [])].filter(Boolean));
+      if (b) out.push({ id: h.id, box: b });
+    }
+    for (const l of P.layers) {
+      if (l.kind !== "prop" || !l.visible || out.some((q) => q.id === l.id)) continue;
+      if (l.helper) { const H = helperHits.current.find((q) => q.id === l.id); if (H) out.push({ id: l.id, box: [H.x0, H.y0, H.x1, H.y1] }); continue; }
+      if (l.model) { const K = modelCornersOf(l.id), b = K && boxOfPoints(K.map((q) => camP.project(q)).filter((q): q is NonNullable<typeof q> => !!q)); if (b) out.push({ id: l.id, box: b }); continue; }
+      const fr = propFrame(P, l, t, camP);
+      if (fr) { const hw = l.w / 2, hh = l.h / 2, b = boxOfPoints(([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] as [number, number][]).map(([u, v]) => ({ x: fr.o.x + fr.ax[0] * u + fr.ay[0] * v, y: fr.o.y + fr.ax[1] * u + fr.ay[1] * v }))); if (b) out.push({ id: l.id, box: b }); }
+    }
+    return out;
+  }
   // topmost layer under the point (shapes by outline/fill, characters by joints)
   function pick(x: number, y: number): string | null {
     const tol = 8 / sc();
@@ -526,6 +546,20 @@ export default function Viewport() {
         const RL = P.layers.find((l) => l.id === s.rigEdit) as RigLayer | undefined;
         const mm = RL && restAffine(RL, placementOf(RL, P, t), makeProjector(cameraStateAt(P.camera, t), P.width, P.height));
         if (RL && mm) s.setNodeSel(Array.from(new Set([...s.nodeSel, ...keysIn(rigPartPaths(RL, s.rigPart).map((q) => mapPath(q, (x, y) => [mm[0] * x + mm[2] * y + mm[4], mm[1] * x + mm[3] * y + mm[5]])))])));
+      } else if (dm.id === "layers") {
+        const mode = (dm as Drag & { mq?: ReturnType<typeof marqueeMode> }).mq || "set", box = normBox(m);
+        const cur = [s.selection || "", ...s.multi].filter(Boolean);
+        if (Math.hypot(m.x1 - m.x0, m.y1 - m.y0) * sc() < 4) { if (mode === "set") s.select(null); }     // a click, not a drag
+        else {
+          const selL = P.layers.find((l) => l.id === s.selection), h = selL && hits.current.find((q) => q.id === selL.id);
+          const inRig = selL && (selL.kind === "rig" || selL.kind === "character") && h && mode === "set";
+          const parts = inRig ? (selL!.kind === "rig" && selL!.skeleton?.bones.length ? selL!.skeleton!.bones.filter((b) => { const a = h!.joints["h:" + b.id], c = h!.joints["t:" + b.id]; return a && c && segTouchesBox(a, c, box); }).map((b) => "bone:" + b.id) : partsInBox(h!.joints, selL!.kind === "rig", box)) : [];
+          if (parts.length) s.setSelPart(parts[0]);                       // a rig is already selected: its parts the box touches (the first one is the active part)
+          else {
+            const found = marqueeLayers(P, marqueeItems(P, t), box, s.entered), next = applyMarquee(cur, found, mode);
+            if (next.length) { s.select(next[0]); useStore.setState({ multi: next.slice(1) }); } else s.select(null);
+          }
+        }
       } else {
         const L = shapeOf(P, s.selection);
         const sp = L && screenPaths(P, t, L);
@@ -595,7 +629,8 @@ export default function Viewport() {
     if (s.cameraMode) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     const tool = s.tool;
     // Alt + drag orbits the camera (Shift + Alt pans), like Blender: no need to pick the camera
-    if (e.altKey && !s.kitEdit && !["direct", "pen", "width"].includes(tool)) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
+    const altBox = e.altKey && tool === "select" && !!s.selection && s.selection !== "__camera" && !s.rigEdit && !pick(p.x, p.y);   // 14K: Alt + drag on empty space = box that takes layers out of the selection
+    if (e.altKey && !altBox && !s.kitEdit && !["direct", "pen", "width"].includes(tool)) { begin({ mode: e.shiftKey ? "campan" : "orbit", x: e.clientX, y: e.clientY, cx: 0, cy: 0, cam: cameraStateAt(P.camera, t) }); return; }
     // a 3D object's gizmo: move along / turn about / scale on one world axis
     if (tool === "select" && giz3.current && s.selection && s.selection !== "__camera") {
       const ax = hitGizmo3d(giz3.current, p.x, p.y, sc());
@@ -904,6 +939,12 @@ export default function Viewport() {
       }
     }
     const id = pick(p.x, p.y);
+    if (!id && tool === "select" && !s.kitEdit && !s.cameraMode) {       // 14K: drag on empty space = rubber-band box (Shift adds, Alt removes); a plain click still clears the selection
+      marquee.current = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      begin({ mode: "marquee", x: e.clientX, y: e.clientY, cx: 0, cy: 0, id: "layers" });
+      Object.assign(drag.current!, { mq: marqueeMode(e) });
+      return;
+    }
     if (e.shiftKey && id && s.selection && id !== s.selection) { s.toggleMulti(id); return; }
     s.select(id);
     const layer = P.layers.find((l) => l.id === id);
