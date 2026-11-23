@@ -7,7 +7,7 @@ import { evalKeys } from "./keys";
 import { frontWeight, solve3D, type Skeleton3D } from "./skeleton3d";
 import { isPosed, lifeTorsoScale, poseAt, travelAt } from "./timeline";
 import { faceWobbleAt, hostHeadWobble } from "./wobble";
-import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, Project, RigLayer, RigPart, ShapeLayer } from "./types";
+import type { Animated, CharacterLayer, FaceKitLayer, ImageLayer, Key, Project, RigLayer, RigPart, ShapeLayer, SkBone } from "./types";
 import { hiddenByGroup } from "./groups";
 import { bleedPaths, frameInLayer, lookRuns, shapeAt } from "./vectorLayers";
 import { litGroupOf, litMembers, shapeLightAnchor, shapeLightRole, shapeLighting } from "./vectorLight";
@@ -17,7 +17,7 @@ import { drawCaptions } from "./captions";
 import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, resetBuffers, tintScene, type LightRig, type LitAnchor } from "./lighting";
 import { partFacing } from "./facing";
 import { affApply, affMul, affScale, asView, bendMapper, chooseView, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, viewAngle, type Aff, type PosedPart } from "../rig/rigpose";
-import { boneMap, chainCurve, chainFrom, fk, lifeDrive } from "../rig/skeleton";
+import { boneMap, canonName, chainCurve, chainFrom, fk, lifeDrive } from "../rig/skeleton";
 import { itemPoints } from "../rig/bones";
 import { drawShapeDef, shapeFor } from "./handshapes";
 import { trackAt } from "./tracks";
@@ -343,7 +343,7 @@ function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer, cam: Projector,
 // custom rig: art posed by the library (or shown as drawn while it has no clips / is being rigged)
 export function rigPosed(l: RigLayer, project: Project, t: number, cam: Projector, rest: boolean): { parts: PosedPart[]; J: Record<string, Projected> } | null {
   const place = placementOf(l, project, t);
-  if (l.skeleton?.bones.length) return customPosed(l, place, t, cam, rest);
+  if (l.skeleton?.bones.length) return customPosed(l, place, t, cam, rest, rest ? 0 : bodyYaw(l, project, t, cam));
   if (rest) {
     const aff = restAffine(l, place, cam);
     if (!aff) return null;
@@ -412,7 +412,23 @@ export function billboardAff(Ra: Aff, aff: Aff, bm: Aff, pivot: [number, number]
   return [a2[0], a2[1], a2[2], a2[3], a2[4] + want[0] - got[0], a2[5] + want[1] - got[1]];
 }
 // custom skeleton: FK / IK / elastic in art space, then the art-as-drawn placement
-function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, rest: boolean): { parts: PosedPart[]; J: Record<string, Projected> } | null {
+// 14N: which way the character stands (deg, 0 = at the camera, +90 = facing screen right); only a posed humanoid skeleton is turned from the front
+export function bodyYaw(l: RigLayer, project: Project, t: number, cam: Projector): number {
+  if (!l.skeleton || !isPosed(l) || !l.skeleton.bones.some((b) => /^(arm|leg)\b/i.test(canonName(b.name) || ""))) return 0;
+  const y = hostYaw(l, project, t, cam) * (trackAt(l, "root.flip", t) > 0.5 ? -1 : 1);   // a mirrored character (shot packs: root.flip) faces the other way
+  return Number.isFinite(y) ? y : 0;
+}
+// 14N limb depth: seen from the side or 3/4 the far-side arm and leg go BEHIND the body (and behind the near limbs), the near ones stay in front.
+// Facing screen right the character's right side is the near one (R = screen-left only in the front view). Part.zside overrides. Front / back views: unchanged.
+export function limbOrder<T extends { part: RigPart }>(pp: T[], bones: SkBone[], yaw: number): T[] {
+  const side = (p: RigPart) => { const c = canonName(bones.find((b) => b.id === p.bone)?.name || ""); const m = c && /^(arm|hand|shoulder|leg|foot) ([rl])\b/i.exec(c); return m ? (m[2].toUpperCase() as "R" | "L") : null; };
+  const sideView = Math.abs(Math.sin((yaw * Math.PI) / 180)) >= 0.3, near = Math.sin((yaw * Math.PI) / 180) > 0 ? "R" : "L";
+  const far = (q: T) => (q.part.zside ? q.part.zside === "back" : sideView && side(q.part) !== null && side(q.part) !== near);
+  if (!pp.some((q) => q.part.zside) && !sideView) return pp;
+  const back = pp.filter((q) => far(q) && (q.part.zside === "back" || side(q.part) !== null)), rest = pp.filter((q) => !back.includes(q));
+  return back.length ? [...back, ...rest] : pp;
+}
+function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: number, cam: Projector, rest: boolean, yaw = 0): { parts: PosedPart[]; J: Record<string, Projected> } | null {
   const Ra = restAffine(l, place, cam);
   if (!Ra) return null;
   const bones = l.skeleton!.bones;
@@ -442,7 +458,7 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
       parts.push({ part, aff, scale: affScale(aff) });
     }
   }
-  return { parts, J };
+  return { parts: rest ? parts : limbOrder(parts, bones, yaw), J };
 }
 
 function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[], onHead?: () => void, onMid?: () => void) {

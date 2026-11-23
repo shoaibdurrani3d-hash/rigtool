@@ -124,6 +124,7 @@ export interface RigPart {
   chain?: string[];             // 14M: bend along these bones (custom skeleton: the torso bends through lower + upper); default = the single-child chain from `bone`
   facing?: "camera" | "flat" | "body";   // 14H: this part overrides the character's "Parts face" (camera = billboard, flat = stay in the character's plane, body = follow its 3D turn)
   noCast?: boolean; noLight?: boolean;   // lighting: leave this part out of the cast shadow / keep it unlit
+  zside?: "front" | "back";     // 14N: limb depth override: always in front of / behind the body (unset = automatic: the far-side arm / leg goes behind the torso when the character is seen from the side)
   items: PartItem[];            // art space
 }
 // one drawing of the character from one direction (0 front, 45 ¾, 90 side facing
