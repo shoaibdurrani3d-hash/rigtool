@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300">
+  <g id="Layer_1">
+    <path d="M60 20 h80 v120 h-80 z" style="fill:#f5a98a;stroke:#111;stroke-width:4"/>
+    <path d="M62 140 v90 h18 v-90 z" style="fill:#f5a98a;stroke:#111;stroke-width:4"/>
+    <path d="M86 140 v110 h18 v-110 z" style="fill:#f5a98a;stroke:#111;stroke-width:4"/>
+    <path d="M110 140 v100 h18 v-100 z" style="fill:#f5a98a;stroke:#111;stroke-width:4"/>
+    <path d="M140 60 l40 50 l-12 10 l-28 -30 z" style="fill:#f5a98a;stroke:#111;stroke-width:4"/>
+  </g>
+</svg>

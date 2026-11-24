@@ -1,0 +1,37 @@
+STORY: 2
+TITLE: Crash
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.1 elastic 0.7
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi)
+  Bo = assets/rusty_rig.svg (kit kiwi)
+  Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1
+  Car = vehicle (assets/car.svg) | size: 3.2m | mass: 900kg
+  Crate = prop (assets/crate.svg) | size: 0.7m | physics: dynamic | mass: 15kg | bounce: 0.2 | breakable: 4 | pieces: 9
+  Ball = prop (assets/ball.svg) | size: 0.25m
+  Scarf = scarf | on: Rusty neck | length: 0.75m | width: 0.13m | color: #d8403a | wind: 0.4
+  Cape = cape | on: Bo back | length: 0.95m | width: 0.42m | color: #3a6fd8
+
+SHOT 1: wide clearing
+DURATION: 6s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+  lens: 28mm
+LIGHTING:
+  preset: afternoon
+PROPS:
+  Car: position: (-9, 0, 0.6)
+  Crate: position: (0.2, 0, 0.8)
+CHARACTERS:
+  Rusty:
+    start: { position: (-1.3, 0, 0), facing: camera, pose: standing, expression: calm }
+    behavior:
+      - 0.0s: hold Ball (right hand)
+      - 1.0s: throw Ball at Crate
+  Bo:
+    start: { position: (1.6, 0, 0.5), facing: camera, pose: standing, expression: calm }
+EVENTS:
+  - 2.6-3.6s: Car drives to (8, 0, 0.6)

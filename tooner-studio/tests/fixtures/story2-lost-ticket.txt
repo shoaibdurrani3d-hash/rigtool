@@ -1,0 +1,122 @@
+STORY: 2
+TITLE: The Lost Ticket
+SIZE: 1920x1080
+FPS: 30
+DURATION: auto
+UNITS: 1m = 180px
+CAST:
+  Bob = man (kit: casual)
+  Ann = woman (kit: casual)
+  Fire = effect (fire)
+  Grill = prop (grill.png)
+CAPTIONS: karaoke
+STYLE: cinematic | soft lighting | bouncy motion
+MARK fire = (0, 0, 0)
+DEFINE sad_look = expression: sad 70, tired 30 | posture: slump 0.6
+
+# ---------- SHOT 1 ----------
+SHOT 1: wide establishing
+DURATION: 4.2s
+
+CAMERA:
+  preset: wide
+  movement: dolly-in (speed: medium, ease: ease-in-out)
+  focus: Bob
+  height: eye-level
+  angle: slight-low
+
+LIGHTING:
+  key: soft_sun | intensity: 0.8 | direction: 45° left-front | color: warm
+  fill: ambient_sky | intensity: 0.35
+  rim: none
+  practical: none
+
+ENVIRONMENT:
+  location: amusement_park_entrance
+  time_of_day: afternoon
+
+CHARACTERS:
+  Bob:
+    start:
+      position: (0, 0, 2.5)
+      facing: camera
+      pose: standing_relaxed
+      expression: happy
+    behavior:
+      - 0.0-1.2s: wave (right_hand) + smile
+      - 1.2-4.2s: idle_talk + slight_sway
+    end:
+      position: same
+      facing: camera
+      expression: happy
+    dialogue: "Hello there! How are you doing today?"
+
+TRANSITIONS:
+  in: cut
+  out: dissolve 0.4
+
+# ---------- SHOT 2 ----------
+SHOT 2: close-up reaction
+DURATION: 3.8s
+
+CAMERA:
+  preset: close-up
+  target: Ann
+  movement: static
+  angle: eye-level
+  lens: 85mm
+
+LIGHTING:
+  key: soft_fill | intensity: 0.7 | direction: front-right
+  rim: subtle_backlight | intensity: 0.25 | direction: behind
+
+CHARACTERS:
+  Ann:
+    start:
+      position: center_frame
+      facing: slightly_left_of_camera
+      pose: standing
+      expression: neutral
+    behavior:
+      - 0.0-0.6s: expression -> shocked 100 over 0.4s
+      - 0.6-3.8s: idle + blink
+    end:
+      expression: shocked
+    dialogue: "Oh, hi Bob. I lost my ticket, again."
+
+TRANSITIONS:
+  out: whip 0.3
+
+# ---------- SHOT 3 ----------
+SHOT 3: two-shot concern
+DURATION: 5.0s
+
+CAMERA:
+  preset: two-shot
+  targets: Bob, Ann
+  movement: orbit-left (degrees: 25, speed: slow)
+  height: eye-level
+
+CHARACTERS:
+  Bob:
+    start: { position: left_of Ann 1.6m, facing: Ann, pose: standing, expression: concerned 70, sad 30 }
+    behavior:
+      - 0.0-1.5s: scratch_head (right_hand)
+      - 1.5-5.0s: talk + lean_forward
+    dialogue: "Wait, the roller coaster ticket? That is terrible news."
+  Ann:
+    use: sad_look
+    start: { position: center, facing: Bob, pose: standing }
+    behavior:
+      - 0.0-5.0s: idle
+
+EFFECTS:
+  - Fire: particles fire_embers | continuous
+  - at 3.2s: sparks at Bob head | burst
+  - post: vignette + warm_grade
+
+RULES:
+  - when Bob turns_face to Ann: Ann smiles 0.8s
+
+TRANSITIONS:
+  in: whip 0.3

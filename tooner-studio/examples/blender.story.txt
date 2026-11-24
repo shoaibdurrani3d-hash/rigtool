@@ -1,0 +1,64 @@
+STORY: 2
+TITLE: Barrel day
+SIZE: 1080x1920
+FPS: 24
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.12 elastic 0.85
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi) | height: 1.3m | joints: bouncy 0.9
+  Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1
+  Barrel = prop (assets/barrel.glb) | size: 1.0m
+
+SHOT 1: walk in
+DURATION: 3s
+CAMERA:
+  preset: full
+  targets: Rusty
+  lens: 28mm
+  movement: dolly-in (speed: slow)
+LIGHTING:
+  preset: afternoon
+PROPS:
+  Barrel: position: (5, 0, 0.4)
+CHARACTERS:
+  Rusty:
+    start: { position: (-1.1, 0, 0), facing: right, pose: standing, expression: calm }
+    behavior:
+      - 0.1s: walk to (0, 0, 0)
+      - 2.2s: turn to camera
+      - 2.4-3.0s: expression -> curious 70 over 0.1s (overshoot)
+
+SHOT 2: steaming
+DURATION: 2s
+CAMERA:
+  preset: medium
+  targets: Rusty
+  lens: 35mm
+  movement: dolly-in (speed: medium)
+CHARACTERS:
+  Rusty:
+    behavior:
+      - 0.0-2.0s: expression -> angry 100 over 0.06s (overshoot)
+EFFECTS:
+  - at 0.25s: steam from Rusty head_top | burst
+  - at 0.9s: steam from Rusty head_top | burst
+  - at 1.5s: steam from Rusty head_top | burst
+
+SHOT 3: barrel
+DURATION: 4s
+CAMERA:
+  preset: full
+  targets: Rusty
+  lens: 26mm
+  orbit: -15
+CHARACTERS:
+  Rusty:
+    behavior:
+      - 0.0-1.0s: expression -> angry 80 over 0.1s
+      - 1.3-4.0s: falling (flailing)
+      - 1.3-4.0s: expression -> shocked 95, scared 60 over 0.05s (overshoot)
+
+BLENDER:
+  - Park: ground
+  - Barrel: active | mass: 60kg | shape: cylinder | push: (-8, 0, 0) at 5.4s | bounce: 0.2 | friction: 0.6
+  - Rusty: card | mass: 20kg | tumble when hit by Barrel | react: 6.3s | bounce: 0.3 | launch: 1.2 | kick: 4.5 | spin: 540

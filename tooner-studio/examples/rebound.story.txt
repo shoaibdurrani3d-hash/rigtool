@@ -1,0 +1,34 @@
+STORY: 2
+TITLE: Rebound
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.1
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi)
+  Bo = assets/rusty_rig.svg (kit kiwi)
+  Park = set (assets/park.glb) | size: 45m | spot: 0, 2.1
+  Crate = prop (assets/crate.svg) | size: 0.9m | bounce: 0.6
+  Ball = prop (assets/ball.svg) | size: 0.25m | bounce: 0.7
+
+SHOT 1: wide clearing
+DURATION: 7s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+  lens: 30mm
+LIGHTING:
+  preset: afternoon
+PROPS:
+  Crate: position: (-2.6, 0, 0)
+CHARACTERS:
+  Rusty:
+    start: { position: (-1.3, 0, 0), facing: camera, pose: standing, expression: calm }
+    behavior:
+      - 0.0s: hold Ball (right hand)
+      - 1.0s: throw Ball at Crate
+  Bo:
+    start: { position: (1.2, 0, 0), facing: camera, pose: standing, expression: calm }
+    behavior:
+      - 3.6s: pick Ball (right hand)
+      - 5.2s: throw Ball at Rusty

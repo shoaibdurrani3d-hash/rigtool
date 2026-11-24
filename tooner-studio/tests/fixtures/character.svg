@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generator: Adobe Illustrator 28.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 400 800">
+  <defs>
+    <style>
+      .cls-1 { fill: #f2c9a0; stroke: #1d1d1b; stroke-miterlimit: 10; stroke-width: 4px; }
+      .cls-2 { fill: url(#linear-gradient); stroke: #1d1d1b; stroke-width: 4px; }
+      .cls-3 { fill: #2f3e66; stroke: #1d1d1b; stroke-linejoin: round; stroke-width: 4px; }
+      .cls-4 { fill: #1d1d1b; }
+      .cls-5 { fill: #ffffff; stroke: #1d1d1b; stroke-width: 4px; }
+      .cls-6 { fill: #5a3825; }
+    </style>
+    <linearGradient id="linear-gradient" x1="200" y1="200" x2="200" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e8573c"/>
+      <stop offset="1" stop-color="#b8321f"/>
+    </linearGradient>
+  </defs>
+  <g id="Character">
+    <g id="Leg_x5F_R">
+      <path class="cls-3" d="M155,450 L195,450 L193,600 L192,730 L158,730 L157,600 Z"/>
+    </g>
+    <g id="Foot_x5F_R">
+      <ellipse class="cls-5" cx="170" cy="748" rx="36" ry="16"/>
+    </g>
+    <g id="Thigh_x5F_L">
+      <rect class="cls-3" x="205" y="450" width="40" height="152" rx="16"/>
+    </g>
+    <g id="Shin_x5F_L">
+      <rect class="cls-3" x="208" y="592" width="34" height="140" rx="14"/>
+    </g>
+    <g id="Shoe_x5F_L">
+      <ellipse class="cls-5" cx="230" cy="748" rx="36" ry="16"/>
+    </g>
+    <g id="Pants">
+      <path class="cls-3" d="M145,400h110v70h-110z"/>
+    </g>
+    <g id="Torso">
+      <rect class="cls-2" x="140" y="200" width="120" height="220" rx="30" ry="30"/>
+      <line x1="200" y1="230" x2="200" y2="400" style="fill:none;stroke:#1d1d1b;stroke-width:3"/>
+    </g>
+    <g id="Arm_x5F_R">
+      <g id="Upper_x5F_Arm_x5F_R">
+        <rect class="cls-2" x="104" y="208" width="32" height="118" rx="15"/>
+      </g>
+      <g id="Lower_x5F_Arm_x5F_R">
+        <rect class="cls-1" x="106" y="312" width="28" height="112" rx="13"/>
+      </g>
+      <g id="Hand_x5F_R">
+        <circle class="cls-1" cx="120" cy="442" r="22"/>
+      </g>
+    </g>
+    <g id="Upper_Arm_L" data-name="Upper Arm L">
+      <rect class="cls-2" x="264" y="208" width="32" height="118" rx="15"/>
+    </g>
+    <g id="Forearm_x5F_L">
+      <rect class="cls-1" x="266" y="312" width="28" height="112" rx="13"/>
+    </g>
+    <g id="Hand_x5F_L">
+      <circle class="cls-1" cx="280" cy="442" r="22"/>
+    </g>
+    <g id="Head">
+      <rect class="cls-1" x="186" y="176" width="28" height="34"/>
+      <circle class="cls-1" cx="200" cy="120" r="70"/>
+      <path class="cls-6" d="M130,110c0-50,30-70,70-70s70,20,70,70c-20-25-45-30-70-30s-50,5-70,30z"/>
+      <circle class="cls-4" cx="176" cy="125" r="7"/>
+      <circle class="cls-4" cx="224" cy="125" r="7"/>
+      <path d="M180,155 q20,16 40,0" style="fill:none;stroke:#1d1d1b;stroke-width:4;stroke-linecap:round"/>
+      <text x="0" y="0">Hi</text>
+    </g>
+  </g>
+</svg>

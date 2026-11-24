@@ -1,0 +1,23 @@
+STORY: 2
+TITLE: Hill
+SIZE: 1280x720
+FPS: 30
+UNITS: 1m = 250px
+CAST:
+  Rusty = ../../examples/assets/rusty_rig.svg (kit kiwi)
+  Bo = ../../examples/assets/rusty_rig.svg (kit kiwi)
+  Park = set (../../examples/assets/park.glb) | size: 45m | spot: 0, 2.1
+  Ball = prop (../../examples/assets/ball.svg) | size: 0.3m | physics: dynamic | bounce: 0.6
+
+SHOT 1: up the hill
+DURATION: 4s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+CHARACTERS:
+  Rusty:
+    start: { position: (0.3, 0, 5.5), facing: camera }
+  Bo:
+    start: { position: (2, 0, 7.5), facing: camera }
+OBJECTS:
+  Ball: { position: (1.5, 0, 6.5) }

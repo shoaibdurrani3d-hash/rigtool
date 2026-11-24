@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tooner Studio 14M test scene: a prop made of several layers (three columns, one group once imported) and a compound object (a house with roof, door, window). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <g id="01-back-Sky"><rect x="0" y="0" width="1920" height="1080" fill="#cfe6f5"/></g>
+  <g id="04-mid-ForumBack-part">
+    <rect x="300" y="360" width="90" height="420" fill="#d9cbb0" stroke="#4a3a2a" stroke-width="6"/>
+    <rect x="285" y="335" width="120" height="30" fill="#c2b08c" stroke="#4a3a2a" stroke-width="6"/>
+    <rect x="285" y="775" width="120" height="25" fill="#c2b08c" stroke="#4a3a2a" stroke-width="6"/>
+  </g>
+  <g id="05-mid-ForumBack-part">
+    <rect x="500" y="360" width="90" height="420" fill="#d9cbb0" stroke="#4a3a2a" stroke-width="6"/>
+    <rect x="485" y="335" width="120" height="30" fill="#c2b08c" stroke="#4a3a2a" stroke-width="6"/>
+    <rect x="485" y="775" width="120" height="25" fill="#c2b08c" stroke="#4a3a2a" stroke-width="6"/>
+  </g>
+  <g id="06-mid-ForumBack-part">
+    <rect x="700" y="360" width="90" height="420" fill="#d9cbb0" stroke="#4a3a2a" stroke-width="6"/>
+    <rect x="685" y="335" width="120" height="30" fill="#c2b08c" stroke="#4a3a2a" stroke-width="6"/>
+    <rect x="685" y="775" width="120" height="25" fill="#c2b08c" stroke="#4a3a2a" stroke-width="6"/>
+  </g>
+  <g id="07-mid-House">
+    <rect id="walls" x="1100" y="520" width="480" height="300" fill="#e8b07a" stroke="#2a1a2e" stroke-width="6"/>
+    <path id="roof" d="M1060 530 L1340 330 L1620 530 Z" fill="#b6413f" stroke="#2a1a2e" stroke-width="6" stroke-linejoin="round"/>
+    <rect id="door" x="1300" y="640" width="90" height="180" rx="8" fill="#6b3b2a"/>
+    <rect id="window" x="1140" y="580" width="90" height="80" fill="#ffe08a" stroke="#2a1a2e" stroke-width="4"/>
+    <rect id="window2" x="1440" y="580" width="90" height="80" fill="#ffe08a" stroke="#2a1a2e" stroke-width="4"/>
+  </g>
+</svg>

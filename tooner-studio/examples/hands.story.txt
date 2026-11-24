@@ -1,0 +1,45 @@
+STORY: 2
+TITLE: Hands
+SIZE: 1920x1080
+FPS: 30
+UNITS: 1m = 250px
+MOTION: overshoot wobble 0.1
+CAST:
+  Rusty = assets/rusty_rig.svg (kit kiwi)
+  Bo = assets/rusty_rig.svg (kit kiwi)
+  Anvil = prop (assets/anvil.svg) | size: 0.9m
+  Hammer = prop (assets/hammer.svg) | size: 0.5m | grip: (0.5, 0.85)
+  Ball = prop (assets/ball.svg) | size: 0.25m
+SET yard = sky: ../../shots/01-upside-down/env/env_sky.jpg 4000 | deck: ../../shots/01-upside-down/env/env_platform.jpg 60 y+380
+
+SHOT 1: wide workshop
+DURATION: 9s
+CAMERA:
+  preset: wide
+  targets: Rusty, Bo
+  lens: 35mm
+LIGHTING:
+  preset: afternoon
+PROPS:
+  Anvil: position: (0, 0, 0.3)
+  Hammer: position: right_of Anvil 0.6m
+CHARACTERS:
+  Rusty:
+    start: { position: left_of Anvil 0.8m, facing: camera, pose: standing, expression: calm }
+    behavior:
+      - 0.0s: hold Ball (left hand)
+      - 0.6s: pick Hammer (right hand)
+      - 1.6-2.5s: hit Anvil with Hammer
+      - 3.6s: give Hammer to Bo
+      - 6.0s: throw Ball to Bo
+  Bo:
+    start: { position: right_of Anvil 1.2m, facing: camera, pose: standing, expression: calm }
+    behavior:
+      - 4.8s: drop Hammer
+      - 7.6s: throw Ball at Anvil
+
+RULES:
+  - when Rusty hits Anvil: effect: sparks at contact | burst 30
+  - when Bo catches Ball: Bo smiles 1s
+  - when Ball hits Anvil: effect: sparks at contact | burst 40
+  - when Hammer touches ground: camera: shake 0.15

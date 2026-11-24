@@ -1,0 +1,15 @@
+TITLE: Shot 01 - Upside down
+SIZE: 1080x1920
+FPS: 30
+CAST: Rusty = character/rusty_rig.svg (kit kiwi)
+MOTION: overshoot wobble 0.14
+CAPTIONS: pop
+LIGHT: Noon soft
+AUDIO: audio/narration.mp3
+PROP: wallet = wallet/wallet-open_13x1.png
+SET: park = sky: env/env_sky.jpg 4000 | hills: env/env_far.jpg 1500 y+150 | track: env/env_coaster.jpg 500 | deck: env/env_platform.jpg 60 y+380
+SHOT wide on Rusty | dolly-in | amount: 0.6 | path: bottom-right 1.2 | dof: 4
+Rusty (calm) [akimbo]
+NARRATOR: He built the {Rusty: talkgesture} first coaster to go {Rusty: excited} {Rusty: woo} upside down,
+SHOT medium on Rusty | in: punch 0.35 | path: left 0.3 | zoom: 1.1 | dof: 2.8
+NARRATOR: {Rusty: holdfront} {Rusty: hold wallet} and {wallet: play} it cost him {Rusty: flat} everything.

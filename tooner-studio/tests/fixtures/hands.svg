@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 140">
+  <g id="Fist"><rect x="10" y="10" width="60" height="70" rx="20" style="fill:#f2c9a0;stroke:#111;stroke-width:4"/></g>
+  <g id="Point"><rect x="110" y="10" width="60" height="60" rx="20" style="fill:#f2c9a0;stroke:#111;stroke-width:4"/><rect x="125" y="60" width="14" height="60" rx="7" style="fill:#f2c9a0;stroke:#111;stroke-width:4"/></g>
+  <g id="Open_x5F_Hand"><ellipse cx="240" cy="60" rx="34" ry="50" style="fill:#f2c9a0;stroke:#111;stroke-width:4"/></g>
+</svg>

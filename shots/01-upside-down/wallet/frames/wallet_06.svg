@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300" width="520" height="300"><g transform="translate(-45.9,0)">
+<ellipse cx="305.9" cy="241.0" rx="191.5" ry="9" fill="#000" opacity=".12"/>
+<rect x="260.0" y="75.0" width="220" height="150" rx="14" fill="#9c5529" stroke="#2b1a10" stroke-width="6"/>
+<rect x="270.0" y="85.0" width="200" height="130" rx="9" fill="none" stroke="#e8c48f" stroke-width="2.5" stroke-dasharray="7 6" opacity=".9"/>
+<path d="M278.0,114 L462.0,114 L462.0,202 L278.0,202 Z" fill="#5a2c12" stroke="#2b1a10" stroke-width="4" stroke-linejoin="round"/>
+<path d="M278.0,130 Q370.0,146 462.0,130 L462.0,202 L278.0,202 Z" fill="#b8693a" stroke="#2b1a10" stroke-width="4" stroke-linejoin="round"/>
+<path d="M290.0,154 Q370.0,168 450.0,154" fill="none" stroke="#e8c48f" stroke-width="2" stroke-dasharray="6 5"/>
+<polygon points="203.3,60.5 260.0,75.0 260.0,225.0 203.3,239.5" fill="#a8602f" stroke="#2b1a10" stroke-width="6" stroke-linejoin="round"/>
+<polygon points="206.1,73.7 257.2,84.9 257.2,215.1 206.1,226.3" fill="none" stroke="#e8c48f" stroke-width="2.5" stroke-dasharray="7 6" opacity=".9"/>
+<path d="M260.0,79.0 L260.0,221.0" stroke="#2b1a10" stroke-width="5" stroke-linecap="round"/>
+</g></svg>
