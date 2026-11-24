@@ -6,7 +6,7 @@ import { blobD, circleD, dOfNodes, P, polyD, shade, type Ball, type V } from "./
 import { fitPath } from "../core/fit";
 import { clamp, fbm1, lerp, pick, range, type R } from "./rand";
 
-export interface Part { name: string; geom?: Geom; d?: string; fill: Paint; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number }
+export interface Part { name: string; geom?: Geom; d?: string; fill: Paint; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number; sil?: boolean; blur?: number }      // sil = part of the silhouette (cast shadow)
 export interface Item { parts: Part[]; h: number }      // h = height (sway: the bend reaches its full amount at the top)
 export interface BuildCtx { size: number; w: number; h: number; colors: string[]; opts: Record<string, number | string | boolean>; layer: number; layers: number }
 export interface AssetMeta {
@@ -19,8 +19,6 @@ const lin = (x0: number, y0: number, x1: number, y1: number, ...c: string[]): Pa
 const rad = (cx: number, cy: number, r: number, ...c: string[]): Paint => ({ type: "radial", cx, cy, r, stops: c.map((color, i) => ({ at: i / Math.max(1, c.length - 1), color })) });
 const solid = (color: string): Paint => ({ type: "solid", color });
 const col = (c: string[], i: number, d = "#808080") => c[i] ?? c[c.length - 1] ?? d;
-// a soft dark ellipse on the ground under an item (does not sway)
-const groundShadow = (rx: number, c = "#0c1a10"): Part => ({ name: "shadow", d: circleD(0, -rx * 0.04, rx, rx * 0.16), fill: rad(0, 0, rx, c + "aa", c + "00"), move: false });
 
 // ---- trees ------------------------------------------------------------------------------------------------
 function pine(r: R, c: BuildCtx): Item {
@@ -49,9 +47,8 @@ function pine(r: R, c: BuildCtx): Item {
   const sliver = (g: Seg, th: number) => { const a: V = [lerp(g.a[0], g.b[0], 0.15), lerp(g.a[1], g.b[1], 0.15)], m: V = [(a[0] + g.b[0]) / 2, (a[1] + g.b[1]) / 2 + step * 0.1]; return ` M ${P(a[0], a[1])} Q ${P(m[0], m[1] - th)} ${P(g.b[0], g.b[1])} Q ${P(m[0], m[1] + th * 0.6)} ${P(a[0], a[1] + th)} Z`; };
   const edges = (q: Seg[]) => q.filter((_, i) => i % 2 === 0);
   const hi = edges(L).map((g) => sliver(g, step * 0.14)).join("").trim();
-  const parts: Part[] = [groundShadow(bw * 1.05),
-    { name: "trunk", d: polyD([[-tw, 0], [-tw * 0.8, -tH * 1.8], [tw * 0.8, -tH * 1.8], [tw, 0]]), fill: lin(-tw, 0, tw, 0, col(c.colors, 4, "#8a6040"), col(c.colors, 3, "#5a3a26")) },
-    { name: "body", d: body, fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)) },
+  const parts: Part[] = [{ sil: true, name: "trunk", d: polyD([[-tw, 0], [-tw * 0.8, -tH * 1.8], [tw * 0.8, -tH * 1.8], [tw, 0]]), fill: lin(-tw, 0, tw, 0, col(c.colors, 4, "#8a6040"), col(c.colors, 3, "#5a3a26")) },
+    { sil: true, name: "body", d: body, fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)) },
     { name: "lit side", d: half, fill: lin(0, -H, 0, 0, col(c.colors, 2), col(c.colors, 1)) },
     { name: "highlights", d: hi, fill: solid(col(c.colors, 2)), opacity: 0.85 }];
   if (c.opts.snow) parts.push({ name: "snow", d: [...edges(L), ...edges(Rs)].map((g) => sliver(g, step * 0.22)).join("").trim(), fill: solid("#eef4ff") });
@@ -68,9 +65,8 @@ function roundtree(r: R, c: BuildCtx): Item {
   const top = cy + ch * 0.35;
   const trunk = `M ${P(-tw * 1.7, 0)} C ${P(-tw * 1.05, -tH * 0.12)} ${P(-tw, -tH * 0.4)} ${P(-tw * 0.85, top)} L ${P(tw * 0.85, top)} C ${P(tw, -tH * 0.4)} ${P(tw * 1.05, -tH * 0.12)} ${P(tw * 1.7, 0)} Z`
     + ` M ${P(-tw * 0.4, -tH * 0.85)} Q ${P(-cw * 0.35, -tH - ch * 0.2)} ${P(-cw * 0.5, cy)} L ${P(-cw * 0.42, cy + ch * 0.05)} Q ${P(-cw * 0.25, -tH - ch * 0.05)} ${P(tw * 0.3, -tH * 0.95)} Z`;
-  return { h: H, parts: [groundShadow(cw * 1.05),
-    { name: "trunk", d: trunk, fill: lin(-tw, 0, tw * 1.5, 0, col(c.colors, 4, "#8a6040"), col(c.colors, 3, "#5a3a26")) },
-    { name: "crown shadow", d: blobD(balls), fill: solid(col(c.colors, 0)) },
+  return { h: H, parts: [{ sil: true, name: "trunk", d: trunk, fill: lin(-tw, 0, tw * 1.5, 0, col(c.colors, 4, "#8a6040"), col(c.colors, 3, "#5a3a26")) },
+    { sil: true, name: "crown shadow", d: blobD(balls), fill: solid(col(c.colors, 0)) },
     { name: "crown", d: blobD(shade(balls, 0.86, LX, LY)), fill: lin(0, cy - ch, 0, cy + ch, col(c.colors, 1), col(c.colors, 0)) },
     { name: "crown light", d: blobD(shade(lit, 0.58, LX, LY)), fill: solid(col(c.colors, 2)) }] };
 }
@@ -79,8 +75,7 @@ function bush(r: R, c: BuildCtx): Item {
   const H = c.size, W = H * range(r, 0.65, 0.95), balls: Ball[] = [], nb = Math.round(range(r, 5, 8));
   for (let i = 0; i < nb; i++) { const t = i / (nb - 1), x = (t - 0.5) * 2 * W * 0.7, hump = Math.sin(t * Math.PI); balls.push([x + range(r, -0.08, 0.08) * W, -H * (0.25 + 0.3 * hump) + range(r, -0.06, 0.06) * H, H * (0.24 + 0.2 * hump) * range(r, 0.85, 1.15)]); }
   const lit = balls.filter(([x, y]) => x * LX + (y + H * 0.4) * LY > -H * 0.1);
-  const parts: Part[] = [groundShadow(W * 1.0),
-    { name: "shadow", d: blobD(balls, { flatBottom: 0 }), fill: solid(col(c.colors, 0)) },
+  const parts: Part[] = [{ sil: true, name: "shadow", d: blobD(balls, { flatBottom: 0 }), fill: solid(col(c.colors, 0)) },
     { name: "body", d: blobD(shade(balls, 0.84, LX, LY), { flatBottom: -H * 0.06 }), fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)) },
     { name: "light", d: blobD(shade(lit, 0.55, LX, LY)), fill: solid(col(c.colors, 2)) }];
   if (c.opts.berries ?? r() < 0.45) {
@@ -104,7 +99,7 @@ function cactus(r: R, c: BuildCtx): Item {
   const all = segs.map((q) => cap(...q)).join(" ");
   const lit = segs.map(([x0, y0, x1, y1]) => cap(x0, y0, x0 + (x1 - x0) * 0.62, y1 - (x1 - x0) * 0.1)).join(" ");
   const ribs = segs.filter((q) => q[3] - q[1] > (q[2] - q[0]) * 1.5).map(([x0, y0, x1, y1]) => { const cx = (x0 + x1) / 2, w = (x1 - x0) * 0.06; return cap(cx - w, y0 + (x1 - x0) * 0.35, cx + w, y1 - (x1 - x0) * 0.35); }).join(" ");
-  return { h: H, parts: [groundShadow(bw * 3), { name: "shadow", d: all, fill: solid(col(c.colors, 0)) }, { name: "body", d: lit, fill: solid(col(c.colors, 1)) }, { name: "ribs", d: ribs, fill: solid(col(c.colors, 2)), opacity: 0.8 }] };
+  return { h: H, parts: [{ sil: true, name: "shadow", d: all, fill: solid(col(c.colors, 0)) }, { name: "body", d: lit, fill: solid(col(c.colors, 1)) }, { name: "ribs", d: ribs, fill: solid(col(c.colors, 2)), opacity: 0.8 }] };
 }
 
 function rock(r: R, c: BuildCtx): Item {
@@ -112,8 +107,7 @@ function rock(r: R, c: BuildCtx): Item {
   for (let i = 0; i < nb; i++) { const t = nb > 1 ? i / (nb - 1) : 0.5, hump = Math.sin(t * Math.PI); balls.push([(t - 0.5) * W * 1.1 + range(r, -0.1, 0.1) * W, -H * (0.3 + 0.25 * hump), H * (0.32 + 0.3 * hump) * range(r, 0.85, 1.15)]); }
   const faceted = c.opts.style === "faceted" || (c.opts.style !== "round" && r() < 0.4), poly = faceted ? W * 0.07 : undefined;
   const lit = balls.filter(([x, y]) => x * LX + (y + H * 0.5) * LY > -H * 0.2);
-  const parts: Part[] = [groundShadow(W * 0.85),
-    { name: "shadow", d: blobD(balls, { flatBottom: 0, poly }), fill: solid(col(c.colors, 0)) },
+  const parts: Part[] = [{ sil: true, name: "shadow", d: blobD(balls, { flatBottom: 0, poly }), fill: solid(col(c.colors, 0)) },
     { name: "body", d: blobD(shade(balls, 0.82, LX, LY), { flatBottom: -H * 0.08, poly }), fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)) },
     { name: "light", d: blobD(shade(lit, 0.5, LX, LY), { poly: poly && poly * 0.7 }), fill: solid(col(c.colors, 2)) }];
   if (c.opts.moss ?? r() < 0.3) parts.push({ name: "moss", d: blobD(shade(lit, 0.45, 0.2, -1)), fill: solid(col(c.colors, 3, "#5f8a4a")), opacity: 0.9 });
@@ -132,8 +126,8 @@ function blades(r: R, n: number, W: number, H: number) {
 function grass(r: R, c: BuildCtx): Item {
   const H = c.size, W = H * range(r, 0.5, 0.9), n = Math.round(range(r, 7, 13));
   return { h: H, parts: [
-    { name: "back blades", d: blades(r, Math.ceil(n / 2), W * 1.1, H), fill: lin(0, 0, 0, -H, col(c.colors, 0), col(c.colors, 1)) },
-    { name: "blades", d: blades(r, n, W, H * 0.85), fill: lin(0, 0, 0, -H, col(c.colors, 1), col(c.colors, 2)) }] };
+    { sil: true, name: "back blades", d: blades(r, Math.ceil(n / 2), W * 1.1, H), fill: lin(0, 0, 0, -H, col(c.colors, 0), col(c.colors, 1)) },
+    { sil: true, name: "blades", d: blades(r, n, W, H * 0.85), fill: lin(0, 0, 0, -H, col(c.colors, 1), col(c.colors, 2)) }] };
 }
 function flowers(r: R, c: BuildCtx): Item {
   const H = c.size, n = Math.round(range(r, 1, 3.6)), petalCols = c.colors.slice(3), pc = petalCols.length ? pick(r, petalCols) : "#ff6f91", style = Math.floor(r() * 3);
@@ -154,7 +148,7 @@ function flowers(r: R, c: BuildCtx): Item {
       centres += " " + circleD(hx, hy, hr * 0.32);
     }
   }
-  const parts: Part[] = [{ name: "stems", d: (stems + leaves).trim(), fill: lin(0, 0, 0, -H, col(c.colors, 0), col(c.colors, 1)) }, { name: "petals", d: petals.trim(), fill: solid(pc) }];
+  const parts: Part[] = [{ sil: true, name: "stems", d: (stems + leaves).trim(), fill: lin(0, 0, 0, -H, col(c.colors, 0), col(c.colors, 1)) }, { sil: true, name: "petals", d: petals.trim(), fill: solid(pc) }];
   if (centres) parts.push({ name: "centres", d: centres.trim(), fill: solid(col(c.colors, 2, "#ffd24a")) });
   return { parts, h: H };
 }

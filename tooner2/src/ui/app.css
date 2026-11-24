@@ -57,3 +57,19 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .t2-modepanel .prop code { font-size: 10px; min-width: 28px; }
 .t2-modepanel .seed input { width: 70px; }
 .t2-top .play.on { background: #2f5d3a; } .t2-top .time { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 42px; }
+/* clear tool state: active tool = solid blue with a left bar, hover = lighter; option buttons (segmented) show the chosen one */
+.t2-tools button { transition: background .08s; border-left: 3px solid transparent; }
+.t2-tools button:hover { background: #3a3f4a; }
+.t2-tools button.on { background: #2f6fd0; color: #fff; border-left-color: #9fd0ff; font-weight: 600; box-shadow: inset 0 0 0 1px #9fd0ff55; }
+.t2-modepanel button:hover:not(:disabled), .t2-top button:hover:not(:disabled) { background: #3a3f4a; }
+.t2-modepanel .lib-item:hover { background: #33394a; outline: 1px solid #4da3ff88; }
+.t2-modepanel .seg { display: flex; gap: 0; border: 1px solid #4a5060; border-radius: 4px; overflow: hidden; }
+.t2-modepanel .seg button { flex: 1; border-radius: 0; padding: 3px 4px; font-size: 11px; background: #26262c; border-right: 1px solid #4a5060; }
+.t2-modepanel .seg button:last-child { border-right: 0; }
+.t2-modepanel .seg button:hover { background: #3a3f4a; }
+.t2-modepanel .seg button.on { background: #2f6fd0; color: #fff; font-weight: 600; }
+.t2-outliner .row.has-sel { background: #2a3a50; } .t2-outliner .fold { width: 16px; }
+.t2-viewport.tool-on { cursor: crosshair; }
+.t2-viewport .tool-badge { position: absolute; left: 10px; top: 10px; pointer-events: none; background: rgba(20, 28, 44, 0.88); border: 1px solid #4da3ff; border-left: 4px solid #4da3ff; border-radius: 4px; padding: 4px 8px; display: flex; flex-direction: column; max-width: 360px; font-size: 11px; color: #cfd8e8; }
+.t2-viewport .tool-badge b { color: #fff; font-size: 12px; }
+.t2-modepanel .shadow-ed { display: flex; flex-direction: column; gap: 3px; }

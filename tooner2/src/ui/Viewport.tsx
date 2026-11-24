@@ -46,6 +46,9 @@ export function probeOverlay(wx: number, wy: number): number[] {
 export default function Viewport() {
   const box = useRef<HTMLDivElement>(null), gl = useRef<HTMLCanvasElement>(null), ov = useRef<HTMLCanvasElement>(null);
   const drag = useRef<Drag | null>(null), space = useRef(false), raf = useRef(0);
+  // the active tool, always shown in the viewport corner (name + what it does)
+  const toolId = useApp((s) => s.tool), ready = useApp((s) => s.modeReady);
+  const toolDef = ready ? activeMode()?.tools.find((t) => t.id === toolId) : undefined;
   const toolRef = useRef<{ id: string; h: ToolHandler } | null>(null);
   // the active tool's handler (a new one when the tool or the mode changes; an unfinished pen path is dropped)
   const handler = (): ToolHandler | null => {
@@ -201,9 +204,10 @@ export default function Viewport() {
   };
 
   return (
-    <div className="t2-viewport" ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
+    <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
+      {toolDef ? <div className="tool-badge" data-tool={toolDef.id}><b>{toolDef.label}</b><span>{toolDef.hint}</span></div> : null}
     </div>
   );
 }

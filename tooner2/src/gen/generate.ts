@@ -3,35 +3,84 @@
 // Each generator builds a small set of VARIANTS and reuses them (flip / scale per item): few unique bitmaps = fast, small GPU memory.
 // Regenerate keeps locked items; reroll = a new seed; bake = turn the items into ordinary shapes.
 import { uid } from "../core/doc";
-import type { AssetId, GenSpec, GroupNode, Id, Motion, Scene, SceneNode, ShapeNode } from "../core/types";
+import type { AssetId, GenSpec, GroupNode, Id, Motion, Scene, SceneNode, ShadowSpec, ShapeNode } from "../core/types";
 import { ASSETS, type Item, type Part } from "./assets";
+import { edgeD, mapD } from "./field";
 import { clamp, fbm2, lerp, poisson, range, rng } from "./rand";
 
-export interface Inst { x: number; y: number; s: number; flip: number; variant: number; depth: number; gi: number; layer: number; persp: number }
+export interface Inst { x: number; y: number; s: number; flip: number; variant: number; depth: number; gi: number; layer: number; persp: number; rot: number; op: number }
 export const MAX_ITEMS = 2500;
 
 export const variantCount = (spec: GenSpec) => (ASSETS[spec.asset].kind === "layer" ? 1 : Math.round(3 + clamp(spec.variation) * 13));
 const cache = new Map<string, Item>();
 export function buildVariant(spec: GenSpec, v: number, w = 0, h = 0, layer = 0, layers = 1): Item {
-  const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers]);
+  const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers, spec.edges]);
   let it = cache.get(key);
   if (!it) {
     if (cache.size > 600) cache.clear();
     it = ASSETS[spec.asset].build(rng(spec.seed * 7919 + v * 104729 + layer * 31), { size: spec.size, w, h, colors: spec.colors, opts: spec.opts ?? {}, layer, layers });
+    const ed = spec.edges ?? "smooth";
+    if (ed !== "smooth" && spec.asset !== "sky") {      // edge style: every outline re-cut (rough = wobble, sharp = straight facets)
+      const amp = (ASSETS[spec.asset].kind === "layer" ? h : it.h || spec.size) * (ed === "rough" ? 0.012 : 0.016);
+      it = { ...it, parts: it.parts.map((p, k) => (p.d ? { ...p, d: edgeD(p.d, ed, amp, spec.seed + v * 17 + k) } : p)) };
+    }
     cache.set(key, it);
   }
   return it;
 }
 
-// where the items go (sorted back to front)
+// the cast shadow of an item: its silhouette parts laid on the ground (a shear away from the light), one shape for the whole item
+export const DEFAULT_SHADOW: ShadowSpec = { type: "soft", angle: 30, length: 0.8, color: "#0a1420", opacity: 0.45, fade: true, multiply: false, fromLight: false };
+const shCache = new WeakMap<Item, Map<string, Part | null>>();
+export function shadowPart(item: Item, sh: ShadowSpec, flip: number): Part | null {
+  if (sh.type === "off") return null;
+  const key = JSON.stringify(sh) + flip;
+  let m = shCache.get(item); if (!m) { m = new Map(); shCache.set(item, m); }
+  if (m.has(key)) return m.get(key)!;
+  const sil = item.parts.filter((p) => p.sil && p.d);
+  let part: Part | null = null;
+  if (sil.length) {
+    const a = (sh.angle * Math.PI) / 180, cx = Math.cos(a) * sh.length, sy = Math.sin(a) * 0.5, ky = sh.length * (Math.abs(sy) < 0.08 ? (sy < 0 ? -0.08 : 0.08) : sy);
+    const map = (x: number, y: number): [number, number] => [flip * x - y * cx, -y * ky];      // the shadow node is never mirrored: mirror the silhouette here instead      // a point h above the ground lands h * length away along the ground direction
+    const tip = map(0, -item.h), soft = sh.type === "soft";
+    part = { name: "cast shadow", geom: { type: "multi", parts: sil.map((p) => ({ type: "path" as const, d: mapD(p.d!, map) })) },
+      fill: sh.fade ? { type: "linear", x0: 0, y0: 0, x1: tip[0], y1: tip[1], stops: [{ at: 0, color: sh.color }, { at: 1, color: sh.color + "00" }] } : { type: "solid", color: sh.color },
+      opacity: sh.opacity, move: false, ...(sh.multiply ? { blend: "multiply" as const } : {}), ...(soft ? { blur: item.h * 0.03 } : {}) };
+  }
+  m.set(key, part);
+  return part;
+}
+// shadow with "from scene light": the direction / length follow the scene light (Look & Light: light rays position) seen from the generator
+export function resolveShadow(spec: GenSpec, scene: Scene): ShadowSpec | null {
+  const sh = spec.shadow;
+  if (!sh || sh.type === "off" || ASSETS[spec.asset].kind === "layer") return null;
+  if (!sh.fromLight) return sh;
+  const L = scene.look.rays, fw = scene.frame.w;
+  const pts = spec.mode === "area" && spec.area ? [[(spec.area.x0 + spec.area.x1) / 2, spec.area.y1]] : (spec.points ?? []).map((p) => [p.x, p.y]).concat(spec.path ?? []);
+  const cx = pts.length ? pts.reduce((a, p) => a + p[0], 0) / pts.length : fw / 2;
+  const dx = (cx - L.x * fw) / fw;
+  return { ...sh, angle: (Math.atan2(0.55, dx * 2) * 180) / Math.PI, length: Math.min(1.8, Math.max(0.3, 0.3 + L.y * 1.5)) };
+}
+
+// where the items go (sorted back to front). The raw placement (before symbol edits) is memoised: brushing regenerates many times a second
+const rawMemo = new Map<string, Inst[]>();
 export function instances(spec: GenSpec, skip: Set<number> = new Set(), avoid: [number, number][] = []): Inst[] {
+  if (!skip.size && !avoid.length) {
+    const key = JSON.stringify({ ...spec, edits: undefined, colors: undefined, shadow: undefined, edges: undefined, motion: undefined, opts: [spec.opts?.persp, spec.opts?.layers] });
+    let raw = rawMemo.get(key);
+    if (!raw) { if (rawMemo.size > 50) rawMemo.clear(); raw = placeAll(spec, skip, avoid); rawMemo.set(key, raw); }
+    return applyEdits(spec, raw.map((it) => ({ ...it })), skip);
+  }
+  return applyEdits(spec, placeAll(spec, skip, avoid), skip);
+}
+function placeAll(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): Inst[] {
   const meta = ASSETS[spec.asset], V = variantCount(spec), out: Inst[] = [], vr = clamp(spec.variation);
   const dF = spec.depthFar ?? meta.depth ?? 1, dN = spec.depthNear ?? meta.depth ?? 1;
   let next = 0;
   const giNext = () => { while (skip.has(next)) next++; return next++; };
   if (meta.kind === "layer") {
     const a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 }, n = Math.max(1, Math.min(4, Number(spec.opts?.layers ?? 1)));
-    for (let k = 0; k < n; k++) { const t = n > 1 ? k / (n - 1) : 1; out.push({ x: a.x0, y: a.y1, s: 1, flip: 1, variant: 0, depth: lerp(dF, dN, t), gi: k, layer: k, persp: 1 }); }
+    for (let k = 0; k < n; k++) { const t = n > 1 ? k / (n - 1) : 1; out.push({ x: a.x0, y: a.y1, s: 1, flip: 1, variant: 0, depth: lerp(dF, dN, t), gi: k, layer: k, persp: 1, rot: 0, op: 1 }); }
     return out;
   }
   if (spec.mode === "area" && spec.area) {
@@ -44,18 +93,72 @@ export function instances(spec: GenSpec, skip: Set<number> = new Set(), avoid: [
       if (cl > 0 && fbm2(x / clS, y / clS, spec.seed) < 0.3 + cl * 0.32) continue;      // clearings
       if (avoid.some(([ax, ay]) => Math.hypot(ax - x, ay - y) < rNear * sAt(y) * 0.7)) continue;
       const pr = rng(Math.floor(x * 13 + y * 7) ^ spec.seed);
-      out.push({ x, y, s: sAt(y) * (1 + (pr() * 2 - 1) * 0.3 * vr), flip: meta.flip !== false && pr() < 0.5 ? -1 : 1, variant: Math.floor(pr() * V), depth: lerp(dF, dN, ty(y)), gi: 0, layer: 0, persp: sAt(y) });
+      out.push({ x, y, s: sAt(y) * (1 + (pr() * 2 - 1) * 0.3 * vr), flip: meta.flip === true && pr() < 0.5 ? -1 : 1, variant: Math.floor(pr() * V), depth: lerp(dF, dN, ty(y)), gi: 0, layer: 0, persp: sAt(y), rot: 0, op: 1 });
       if (out.length >= MAX_ITEMS) break;
     }
+  } else if (spec.mode === "path" && spec.path && spec.path.length > 1) {
+    pathInstances(spec, V, vr, dF, dN, out);
   } else {
     for (const [pi, p] of (spec.points ?? []).entries()) {
       const pr = rng(p.seed ^ (spec.seed * 2654435761));
-      out.push({ x: p.x, y: p.y, s: p.s * (1 + (pr() * 2 - 1) * 0.25 * vr), flip: meta.flip !== false && pr() < 0.5 ? -1 : 1, variant: Math.floor(pr() * V), depth: dN, gi: pi, layer: 0, persp: 1 });
+      out.push({ x: p.x, y: p.y, s: p.s * (1 + (pr() * 2 - 1) * 0.25 * vr), flip: meta.flip === true && pr() < 0.5 ? -1 : 1, variant: Math.floor(pr() * V), depth: dN, gi: pi, layer: 0, persp: 1, rot: 0, op: 1 });
     }
   }
   out.sort((p, q) => p.y - q.y);
-  if (spec.mode === "area") for (const it of out) it.gi = giNext();
-  return out.filter((it) => !skip.has(it.gi) || spec.mode === "area");
+  if (spec.mode === "area" || spec.mode === "path") for (const it of out) it.gi = giNext();
+  return out;
+}
+function applyEdits(spec: GenSpec, out: Inst[], skip: Set<number>): Inst[] {
+  // symbol-tool edits (moved / resized / turned / faded / erased items), then back to front again
+  const E = spec.edits;
+  const res = out.filter((it) => (!skip.has(it.gi) || spec.mode === "area" || spec.mode === "path") && !E?.[it.gi]?.del);
+  if (E) { for (const it of res) { const e = E[it.gi]; if (!e) continue; it.x += e.dx ?? 0; it.y += e.dy ?? 0; it.s *= e.s ?? 1; it.rot += e.rot ?? 0; it.op *= e.op ?? 1; } res.sort((p, q) => p.y - q.y); }
+  return res;
+}
+
+// path mode: items standing ON the path (spaced along it), in a band UNDER / ABOVE it, or FILLING the closed shape (biggest in the middle)
+const nearestOn = (P: [number, number][], x: number, y: number, closed: boolean) => {
+  let best = Infinity, qx = 0, qy = 0;
+  for (let i = 0; i < (closed ? P.length : P.length - 1); i++) {
+    const a = P[i], b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    const px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(x - px, y - py);
+    if (d < best) { best = d; qx = px; qy = py; }
+  }
+  return { d: best, x: qx, y: qy };
+};
+const insidePoly = (P: [number, number][], x: number, y: number) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+function pathInstances(spec: GenSpec, V: number, vr: number, dF: number, dN: number, out: Inst[]) {
+  const meta = ASSETS[spec.asset], P = spec.path!, pm = spec.pathMode ?? "on", r = rng(spec.seed * 31 + 11);
+  const dens = Math.max(0.002, spec.density ?? meta.density), rNear = Math.sqrt(7000 / dens), flipOK = meta.flip === true;
+  const push = (x: number, y: number, s: number, depth: number) => { const pr = rng(Math.floor(x * 13 + y * 7) ^ spec.seed); out.push({ x, y, s: s * (1 + (pr() * 2 - 1) * 0.3 * vr), flip: flipOK && pr() < 0.5 ? -1 : 1, variant: Math.floor(pr() * V), depth, gi: 0, layer: 0, persp: s, rot: 0, op: 1 }); };
+  if (pm === "on") {
+    const step = rNear * 0.55;
+    let carry = r() * step;
+    for (let i = 0; i < P.length - 1 && out.length < MAX_ITEMS; i++) {
+      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let d = carry; d < L; d += step * (0.75 + r() * 0.5)) { const t = d / L, j = (r() - 0.5) * step * 0.25; push(a[0] + (b[0] - a[0]) * t + j, a[1] + (b[1] - a[1]) * t, 1, dN); carry = d + step - L; }
+      if (carry < 0) carry = 0;
+    }
+    return;
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of P) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const band = spec.band ?? rNear * 3;
+  if (pm === "under") y1 += band; else if (pm === "above") y0 -= band;
+  const persp = meta.flat ? 1 : Number(spec.opts?.persp ?? 0.5), ty = (y: number) => (y1 > y0 ? (y - y0) / (y1 - y0) : 1), sAt = (y: number) => lerp(persp, 1, ty(y));
+  const pts = poisson(r, x0, y0, x1, y1, (_x, y) => rNear * (pm === "fill" ? 0.8 : sAt(y)), MAX_ITEMS * 2);
+  if (pm === "fill") {
+    const keep = pts.filter(([x, y]) => insidePoly(P, x, y)).map(([x, y]) => ({ x, y, e: nearestOn(P, x, y, true).d }));
+    const eMax = Math.max(1, ...keep.map((q) => q.e));
+    for (const q of keep) { if (out.length >= MAX_ITEMS) break; const k = Math.min(1, q.e / eMax); push(q.x, q.y, lerp(0.5, 1.1, Math.sqrt(k)), lerp(dF, dN, ty(q.y))); }
+    return;
+  }
+  for (const [x, y] of pts) {
+    if (out.length >= MAX_ITEMS) break;
+    const q = nearestOn(P, x, y, false);
+    if (q.d > band || (pm === "under" ? y < q.y : y > q.y)) continue;
+    push(x, y, sAt(y), lerp(dF, dN, ty(y)));
+  }
 }
 
 // one instance -> its part shapes (children of the generator group gid)
@@ -68,23 +171,26 @@ function motionFor(m: Motion | null | undefined, part: Part, item: Item, inst: I
   return [m];
 }
 // ids = (item index : part index) -> id of the previous build: kept so the selection survives a reroll and the renderer shows the old bitmap until the new one is ready
-export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, Id>): ShapeNode[] {
+export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, Id>, shadow?: ShadowSpec | null): ShapeNode[] {
   const meta = ASSETS[spec.asset], a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 };
   const item = meta.kind === "layer" ? buildVariant(spec, 0, Math.abs(a.x1 - a.x0), Math.abs(a.y1 - a.y0), inst.layer, Math.max(1, Number(spec.opts?.layers ?? 1))) : buildVariant(spec, inst.variant);
-  return item.parts.map((p, k) => {
-    const ps = p.s ?? 1, fx = inst.flip;
-    return { id: ids?.get(inst.gi + ":" + k) ?? uid("s"), kind: "shape", name: `${meta.label} ${inst.gi + 1} · ${p.name}`, parent: gid, visible: true, locked: false, opacity: p.opacity ?? 1, depth: inst.depth,
-      t: { x: inst.x + inst.s * fx * (p.x ?? 0), y: inst.y + inst.s * (p.y ?? 0), rot: 0, sx: inst.s * fx * ps, sy: inst.s * ps },
+  const sh = shadow ? shadowPart(item, shadow, inst.flip) : null, parts = sh ? [sh, ...item.parts] : item.parts;
+  return parts.map((p, k) => {
+    const ps = p.s ?? 1, fx = inst.flip, isSh = p === sh;
+    return { id: ids?.get(inst.gi + ":" + p.name + ":" + parts.slice(0, k).filter((q) => q.name === p.name).length) ?? uid("s"), kind: "shape", name: `${meta.label} ${inst.gi + 1} · ${p.name}`, parent: gid, visible: true, locked: false, opacity: (p.opacity ?? 1) * inst.op, depth: inst.depth,
+      t: { x: inst.x + inst.s * fx * (p.x ?? 0), y: inst.y + inst.s * (p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps },
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, stroke: null, gi: inst.gi,
-      ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(() => { const mo = motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
+      ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(() => { const mo = motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
   });
 }
 
 export function defaultSpec(asset: AssetId, mode: GenSpec["mode"], colors?: string[], extra: Partial<GenSpec> = {}): GenSpec {
   const m = ASSETS[asset];
-  return { asset, mode, seed: Math.floor(Math.random() * 1e6), size: m.size, variation: 0.6, colors: colors ?? [...m.colors], motion: m.motion ? { ...m.motion } : null, density: m.density, cluster: 0, ...extra };
+  const shadowed = ["pine", "roundtree", "bush", "rock", "cactus"].includes(asset);
+  return { asset, mode, seed: Math.floor(Math.random() * 1e6), size: m.size, variation: 0.6, colors: colors ?? [...m.colors], motion: m.motion ? { ...m.motion } : null, density: m.density, cluster: 0,
+    edges: "smooth", ...(m.kind === "item" && !m.flat ? { shadow: { ...DEFAULT_SHADOW, type: shadowed ? "soft" : "off" } as ShadowSpec } : {}), ...extra };
 }
-const genName = (spec: GenSpec) => `${ASSETS[spec.asset].label}${spec.mode === "area" ? " (area)" : spec.mode === "brush" ? " (brush)" : ""}`;
+const genName = (spec: GenSpec) => `${ASSETS[spec.asset].label}${spec.mode === "area" ? " (area)" : spec.mode === "brush" ? " (brush)" : spec.mode === "path" ? ` (path: ${spec.pathMode ?? "on"})` : ""}`;
 
 // the children of a generator, rebuilt (keeps locked items, and the order back to front)
 function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
@@ -93,9 +199,10 @@ function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
   const kept = old.filter((n) => n.kind === "shape" && n.gi !== undefined && lockedGi.has(n.gi));
   const avoid: [number, number][] = [];
   for (const gi of lockedGi) { const p = kept.find((n) => (n as ShapeNode).gi === gi); if (p) avoid.push([p.t.x, p.t.y]); }
-  const ids = new Map<string, Id>(), seen = new Map<number, number>();
-  for (const n of old) if (n.kind === "shape" && n.gi !== undefined && !lockedGi.has(n.gi)) { const k = seen.get(n.gi) ?? 0; seen.set(n.gi, k + 1); ids.set(n.gi + ":" + k, n.id); }
-  const made: { y: number; nodes: SceneNode[] }[] = instances(spec, lockedGi, spec.mode === "area" ? avoid : []).filter((it) => !lockedGi.has(it.gi)).map((it) => ({ y: it.y, nodes: nodesFor(spec, g.id, it, ids) }));
+  const ids = new Map<string, Id>(), sh = resolveShadow(spec, scene);
+  const seenName = new Map<string, number>();
+  for (const n of old) if (n.kind === "shape" && n.gi !== undefined && !lockedGi.has(n.gi)) { const nm = n.gi + ":" + n.name.slice(n.name.indexOf(" · ") + 3), k = seenName.get(nm) ?? 0; seenName.set(nm, k + 1); ids.set(nm + ":" + k, n.id); }
+  const made: { y: number; nodes: SceneNode[] }[] = instances(spec, lockedGi, spec.mode === "area" ? avoid : []).filter((it) => !lockedGi.has(it.gi)).map((it) => ({ y: it.y, nodes: nodesFor(spec, g.id, it, ids, sh) }));
   for (const gi of lockedGi) { const ns = kept.filter((n) => (n as ShapeNode).gi === gi); if (ns.length) made.push({ y: ns[0].t.y, nodes: ns }); }
   if (ASSETS[spec.asset].kind !== "layer") made.sort((a, b) => a.y - b.y);
   const nodes: Record<Id, SceneNode> = {};

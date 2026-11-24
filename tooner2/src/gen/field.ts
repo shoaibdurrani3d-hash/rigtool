@@ -87,3 +87,57 @@ export function ballsBox(balls: Ball[]): [number, number, number, number] {
 // a blob from balls; shade = shift every ball toward the light and shrink it (stays inside the base blob: toon light / shadow tones)
 export const blobD = (balls: Ball[], o: { flatBottom?: number; poly?: number; res?: number } = {}) => traceD(metaballs(balls), ballsBox(balls), o);
 export const shade = (balls: Ball[], k: number, lx: number, ly: number): Ball[] => balls.map(([x, y, r]) => [x + lx * (1 - k) * r, y + ly * (1 - k) * r, r * k]);
+
+// ---- path data utilities (our generators only write absolute M / L / C / Q / Z) ----------------------------
+const TOK = /[MLCQZ]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi;
+// apply a point map to every coordinate pair (all M / L / C / Q arguments are x y pairs)
+export function mapD(d: string, f: (x: number, y: number) => V): string {
+  const t = d.match(TOK) || [], out: string[] = [];
+  for (let i = 0; i < t.length; i++) {
+    if (/^[a-z]$/i.test(t[i])) { out.push(t[i].toUpperCase()); continue; }
+    const q = f(+t[i], +t[i + 1]); out.push(f1(q[0]), f1(q[1])); i++;
+  }
+  return out.join(" ");
+}
+// every subpath sampled into a polyline (curves split into small steps); closed = had Z
+export function samplePath(d: string, per = 8): { pts: V[]; closed: boolean }[] {
+  const t = d.match(TOK) || [], subs: { pts: V[]; closed: boolean }[] = [];
+  let cur: V = [0, 0], cmd = "", sub: { pts: V[]; closed: boolean } | null = null, i = 0;
+  const num = () => +t[i++];
+  while (i < t.length) {
+    if (/^[a-z]$/i.test(t[i])) cmd = t[i++].toUpperCase();
+    if (cmd === "Z") { if (sub) sub.closed = true; sub = null; continue; }
+    if (cmd === "M") { cur = [num(), num()]; sub = { pts: [cur], closed: false }; subs.push(sub); cmd = "L"; continue; }
+    if (!sub) { sub = { pts: [cur], closed: false }; subs.push(sub); }
+    if (cmd === "L") { cur = [num(), num()]; sub.pts.push(cur); }
+    else if (cmd === "Q") { const c: V = [num(), num()], e: V = [num(), num()], a = cur; for (let k = 1; k <= per; k++) { const s = k / per, u = 1 - s; sub.pts.push([u * u * a[0] + 2 * u * s * c[0] + s * s * e[0], u * u * a[1] + 2 * u * s * c[1] + s * s * e[1]]); } cur = e; }
+    else if (cmd === "C") { const c1: V = [num(), num()], c2: V = [num(), num()], e: V = [num(), num()], a = cur; for (let k = 1; k <= per; k++) { const s = k / per, u = 1 - s; sub.pts.push([u * u * u * a[0] + 3 * u * u * s * c1[0] + 3 * u * s * s * c2[0] + s * s * s * e[0], u * u * u * a[1] + 3 * u * u * s * c1[1] + 3 * u * s * s * c2[1] + s * s * s * e[1]]); } cur = e; }
+    else i++;
+  }
+  return subs.filter((s) => s.pts.length > 1);
+}
+// edge style of an outline: smooth (as drawn), sharp (straight facets), rough (hand-cut wobble). amp = world units
+export function edgeD(d: string, style: "smooth" | "rough" | "sharp", amp: number, seed = 0): string {
+  if (style === "smooth" || !d || amp <= 0) return d;
+  return samplePath(d).map(({ pts, closed }) => {
+    if (closed && pts.length > 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 1e-6) pts = pts.slice(0, -1);
+    if (style === "sharp") {
+      if (!closed || pts.length < 4) return polyD(simplify(pts, amp * 1.4), closed);
+      let far = 0; pts.forEach((p, i) => { if (Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) > Math.hypot(pts[far][0] - pts[0][0], pts[far][1] - pts[0][1])) far = i; });
+      const a = simplify(pts.slice(0, far + 1), amp * 1.4), b = simplify([...pts.slice(far), pts[0]], amp * 1.4);
+      return polyD([...a, ...b.slice(1, -1)]);
+    }
+    // rough: resample evenly, push every point along its normal by smooth noise, refit
+    const loop = closed ? [...pts, pts[0]] : pts, L: number[] = [0];
+    for (let k = 1; k < loop.length; k++) L.push(L[k - 1] + Math.hypot(loop[k][0] - loop[k - 1][0], loop[k][1] - loop[k - 1][1]));
+    const total = L[L.length - 1], step = Math.max(amp * 1.2, total / 400), n = Math.max(6, Math.round(total / step)), even: V[] = [];
+    for (let k = 0, j = 0; k < (closed ? n : n + 1); k++) { const s = (k / n) * total; while (j < L.length - 2 && L[j + 1] < s) j++; const t = (s - L[j]) / Math.max(1e-9, L[j + 1] - L[j]); even.push([loop[j][0] + (loop[j + 1][0] - loop[j][0]) * t, loop[j][1] + (loop[j + 1][1] - loop[j][1]) * t]); }
+    const m = even.length, out = even.map((p, k) => {
+      const a = even[(k - 1 + m) % m], b = even[(k + 1) % m], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      const nz = (noiseLine((k * step) / (amp * 5), seed) - 0.5) * 2 * amp;
+      return [p[0] - (dy / l) * nz, p[1] + (dx / l) * nz] as V;
+    });
+    return closed ? dOfNodes(fitPath(out, amp * 0.2, true)) : dOfNodes(fitPath(out, amp * 0.2, false), false);
+  }).join(" ");
+}
+const noiseLine = (x: number, s: number) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f), h = (k: number) => { let v = Math.imul((k + s * 7919) | 0, 0x27d4eb2d); v = Math.imul(v ^ (v >>> 15), 0x85ebca6b); return ((v ^ (v >>> 13)) >>> 0) / 4294967296; }; return h(i) * (1 - u) + h(i + 1) * u; };

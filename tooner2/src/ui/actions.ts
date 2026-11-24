@@ -1,5 +1,5 @@
 // Global actions (every one has a customisable shortcut). Mode tools are registered by App when a mode loads (scope = that mode).
-import { deleteNodes, duplicateNodes, newDoc, drawOrder } from "../core/doc";
+import { deleteSelection, duplicateNodes, newDoc, drawOrder } from "../core/doc";
 import { fromJSON, toJSON } from "../core/serialize";
 import { openText, saveText, isDesktop } from "../platform";
 import { MODES } from "../modes/registry";
@@ -32,7 +32,7 @@ export function registerGlobalActions() {
   g("save", "Save scene", ["Ctrl+S"], () => void saveDoc());
   g("open", "Open scene", ["Ctrl+O"], () => void openDoc());
   g("new", "New scene", ["Ctrl+Alt+N"], () => { if (!S().dirty || confirm("Discard the unsaved changes?")) { S().loadDoc(newDoc()); fitFrame(); } });
-  g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (s.selection.length) s.setScene(deleteNodes(s.doc.scene, s.selection), "Delete"); });
+  g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
   g("duplicate", "Duplicate selected", ["Ctrl+D"], () => { const s = S(); if (!s.selection.length) return; const r = duplicateNodes(s.doc.scene, s.selection); s.setScene(r.scene, "Duplicate"); s.select(r.ids); });
   g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !n.locked).map((n) => n.id)); });
   g("deselect", "Deselect / select tool", ["Escape"], () => { const s = S(); s.select([]); s.setTool("select"); });

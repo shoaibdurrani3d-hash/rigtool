@@ -79,7 +79,18 @@ export function geomBox(g: Geom): Box {
     case "polygon": return { x0: -g.radius, y0: -g.radius, x1: g.radius, y1: g.radius };
     case "path": return boxOfPath(g.d);
     case "bezier": return boxOfBezier(g);
+    case "multi": return boxOfMulti(g);
   }
+}
+const multiBox = new WeakMap<object, Box>();
+function boxOfMulti(g: { parts: Geom[] }): Box {
+  let b = multiBox.get(g);
+  if (b) return b;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of g.parts) { const q = geomBox(p); x0 = Math.min(x0, q.x0); y0 = Math.min(y0, q.y0); x1 = Math.max(x1, q.x1); y1 = Math.max(y1, q.y1); }
+  b = x1 >= x0 ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 0, y1: 0 };
+  multiBox.set(g, b);
+  return b;
 }
 export const strokePad = (s: Stroke | null) => (s && s.width > 0 ? s.width / 2 + 1 : 1);
 
@@ -102,11 +113,12 @@ export function tracePath(p: P2D, g: Geom) {
       if (g.closed) p.closePath();
       break;
     }
-    case "path": break;      // built from the path data (see pathOf)
+    case "path": case "multi": break;      // built from the path data (see pathOf)
   }
 }
 export function pathOf(g: Geom): Path2D {
   if (g.type === "path") return new Path2D(g.d);
+  if (g.type === "multi") { const p = new Path2D(); for (const q of g.parts) p.addPath(pathOf(q)); return p; }
   const p = new Path2D();
   tracePath(p as unknown as P2D, g);
   return p;
@@ -160,10 +172,18 @@ export function paintFill(ctx: Ctx, path: Path2D, fill: Paint, box: Box) {
   ctx.restore();
 }
 // paint the shape into a 2D context whose transform already maps local units to pixels
-export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke | null) {
+export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke | null, blurPx = 0) {
+  if (blurPx > 0) ctx.filter = `blur(${blurPx}px)`;
+  if (g.type === "multi") {      // each outline filled on its own: overlaps join into one silhouette (no winding holes, no double darkening)
+    const box = geomBox(g);
+    if (fill) for (const q of g.parts) paintFill(ctx, pathOf(q), fill, box);
+    ctx.filter = "none";
+    return;
+  }
   const p = pathOf(g), box = geomBox(g);
   if (fill && (g.type !== "bezier" || g.closed)) paintFill(ctx, p, fill, box);
   if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke(p); }
+  if (blurPx > 0) ctx.filter = "none";
 }
 // the glow sprite: the silhouette in the glow colour, blurred (drawn additively behind the shape)
 export function paintGlow(ctx: Ctx, g: Geom, color: string, blurPx: number) {

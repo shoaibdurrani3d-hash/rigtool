@@ -5,7 +5,7 @@
 // (an edit) are rasterised on the spot. Stage 1: camera parallax by depth, depth haze, blend modes, glow sprites, post effects (post.ts).
 // Stage 2 motion: drift / bob / twinkle change a shape's matrix or alpha per frame (no new bitmap); wind sway BENDS the bitmap on the GPU
 // (the quad is drawn as rows, each row pushed sideways by the bend curve), so a whole forest moves without re-rasterising anything.
-import { affApply, affMul, affOf, affScale, camAff, contentKey, geomBox, strokePad, type Aff } from "../core/geom";
+import { affApply, affMul, affOf, affScale, camAff, geomBox, hashStr, strokePad, type Aff } from "../core/geom";
 import type { Blend, Id, Scene, ShapeNode, Wind } from "../core/types";
 import { bob, drift, seedOf, swayBend, twinkle } from "../core/motion";
 import { Atlas, type Slot } from "./atlas";
@@ -55,6 +55,8 @@ void main() {
 const FLOATS = 26, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
 const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const KEYS = new WeakMap<object, string>();      // nodes are immutable: their raster key is computed once
+const OBJ = new WeakMap<object, string>();       // geometry / paint objects are shared by generated items: hash each one once
+const objKey = (o: object | null) => { if (!o) return "-"; let k = OBJ.get(o); if (!k) { k = hashStr(JSON.stringify(o)); OBJ.set(o, k); } return k; };
 export const bucket = (s: number) => Math.min(32, Math.max(1 / 32, Math.pow(2, Math.round(Math.log2(Math.max(1e-6, s)) * 2) / 2)));
 const hex = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
@@ -213,15 +215,15 @@ export class Renderer {
           sw = [rwy, Math.max(1e-3, hw), bend, sway.flutter * hw * 0.025]; bendPad = Math.abs(bend) * 1.5 + Math.abs(sw[3]) * 2;
         }
         if (o <= 0) continue;
-        const pad = strokePad(nd.stroke) + (nd.glow ? nd.glow.size * 2.2 / Math.max(1e-6, affScale(local)) : 0);
+        const pad = strokePad(nd.stroke) + (nd.blur ? nd.blur * 2.2 : 0) + (nd.glow ? nd.glow.size * 2.2 / Math.max(1e-6, affScale(local)) : 0);
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const [x, y] of [[b.x0 - pad, b.y0 - pad], [b.x1 + pad, b.y0 - pad], [b.x0 - pad, b.y1 + pad], [b.x1 + pad, b.y1 + pad]]) { const q = affApply(m, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
         x0 -= bendPad; x1 += bendPad;
         if (x1 < view.cx - halfW || x0 > view.cx + halfW || y1 < view.cy - halfH || y0 > view.cy + halfH) continue;      // off screen: not drawn, not rasterised
         let c = KEYS.get(nd);
-        if (!c) { c = contentKey(nd.geom, nd.fill, nd.stroke); KEYS.set(nd, c); }
+        if (!c) { c = objKey(nd.geom) + objKey(nd.fill) + (nd.stroke ? objKey(nd.stroke) : "") + (nd.blur ? "b" + Math.round(nd.blur * 10) : ""); KEYS.set(nd, c); }
         const k = bucket(affScale(m) * pxPerUnit), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed };
-        if (!this.entries.has(key)) jobs.push({ key, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k });
+        if (!this.entries.has(key)) jobs.push({ key, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k, ...(nd.blur ? { blur: nd.blur } : {}) });
         if (nd.glow && nd.glow.strength > 0) {
           const gsize = nd.glow.size / Math.max(1e-6, affScale(local)), gk = "g" + c + nd.glow.color + Math.round(gsize * 100) + "@" + k;
           v.gk = gk; v.gsize = gsize;

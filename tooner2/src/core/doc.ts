@@ -51,6 +51,22 @@ export function subtree(s: Scene, id: Id, out: Id[] = []): Id[] {
   return out;
 }
 
+// delete from the UI: generated items are remembered as erased by their generator (a reroll does not bring them back),
+// and a generator whose last item is deleted goes too (no empty groups left in the outliner)
+export function deleteSelection(s: Scene, ids: Id[]): Scene {
+  const nodes = { ...s.nodes };
+  for (const id of ids) {
+    const n = s.nodes[id];
+    if (!n || n.kind !== "shape" || n.gi === undefined || !n.parent) continue;
+    const g = nodes[n.parent];
+    if (g && g.kind === "group" && g.gen) nodes[g.id] = { ...g, gen: { ...g.gen, edits: { ...g.gen.edits, [n.gi]: { ...g.gen.edits?.[n.gi], del: true } } } };
+  }
+  let out = deleteNodes({ ...s, nodes }, ids);
+  const empty = Object.values(out.nodes).filter((n) => n.kind === "group" && n.gen && !n.children.length).map((n) => n.id);
+  if (empty.length) out = deleteNodes(out, empty);
+  return out;
+}
+
 export function deleteNodes(s: Scene, ids: Id[]): Scene {
   const gone = new Set<Id>();
   for (const id of ids) subtree(s, id, []).forEach((x) => gone.add(x));

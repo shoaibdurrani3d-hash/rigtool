@@ -1,10 +1,11 @@
 // Environment panel parts for Stage 2: nature library (thumbnails), generator editor (reroll / variation / colours / lock / bake),
 // scene wind, quick scenes. Every change is one undo step; slider drags merge into one.
 import { useEffect, useRef, useState } from "react";
-import type { AssetId, GenSpec, GroupNode, Wind } from "../core/types";
+import type { AssetId, GenSpec, GroupNode, ShadowSpec, Wind } from "../core/types";
 import { useApp } from "../ui/store";
 import { ASSET_LIST, ASSETS } from "./assets";
-import { bake, buildVariant, defaultSpec, genOf, lockItems, regenerate, reroll, rerollAll, unlockAll } from "./generate";
+import { bake, buildVariant, DEFAULT_SHADOW, defaultSpec, genOf, lockItems, regenerate, reroll, rerollAll, unlockAll } from "./generate";
+import { sym } from "./symbols";
 import { quickScene, QUICK, type QuickId } from "./quick";
 import { THEME_IDS, THEMES, themeColors, type ThemeId } from "./themes";
 import { drawItem, lib } from "./tools";
@@ -30,20 +31,35 @@ export function Library() {
     <div className="lib">
       <h4>Nature library</h4>
       <div className="lib-grid">{ASSET_LIST.map((a) => (
-        <button key={a.id} data-asset={a.id} className={"lib-item" + (lib.asset === a.id ? " on" : "")} title={a.label} onClick={() => { lib.asset = a.id; up(); if (!["place", "area", "brush"].includes(useApp.getState().tool)) useApp.setState({ tool: a.kind === "layer" ? "area" : "place" }); }}>
+        <button key={a.id} data-asset={a.id} className={"lib-item" + (lib.asset === a.id ? " on" : "")} title={a.label} onClick={() => { lib.asset = a.id; up(); if (!["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(useApp.getState().tool)) useApp.setState({ tool: a.kind === "layer" ? "area" : "place" }); }}>
           <Thumb asset={a.id} theme={lib.theme} /><span>{a.label}</span>
         </button>))}</div>
       <label className="prop"><span>Colours</span><select className="lib-theme" value={lib.theme} onChange={(e) => { lib.theme = e.target.value as ThemeId; up(); }}>{THEME_IDS.map((t) => <option key={t} value={t}>{THEMES[t].label}</option>)}</select></label>
       <label className="prop"><span>Size</span><input type="range" min={0.3} max={3} step={0.05} value={lib.scale} onChange={(e) => { lib.scale = +e.target.value; up(); }} /><code>{lib.scale.toFixed(2)}×</code></label>
-      {tool === "area" || tool === "brush" ? <>
+      {tool === "path" ? <>
+        <div className="dim">Path scatter: where the items go</div>
+        <Seg cls="path-mode" value={lib.pathMode} options={[["on", "On the path"], ["under", "Under"], ["above", "Above"], ["fill", "Fill shape"]]} onPick={(v) => { lib.pathMode = v; up(); }} />
+        {lib.pathMode === "under" || lib.pathMode === "above" ? <label className="prop"><span>Band</span><input type="range" min={20} max={800} step={10} value={lib.band} onChange={(e) => { lib.band = +e.target.value; up(); }} /><code>{lib.band}</code></label> : null}
+      </> : null}
+      {["shift", "scrunch", "size", "spin", "screen"].includes(tool) ? <>
+        <label className="prop"><span>Brush size</span><input type="range" min={10} max={400} step={5} value={lib.brushRadius} onChange={(e) => { lib.brushRadius = +e.target.value; up(); }} /><code>{lib.brushRadius}</code></label>
+        <label className="prop"><span>Intensity</span><input type="range" className="sym-intensity" min={0.05} max={1} step={0.05} value={sym.intensity} onChange={(e) => { sym.intensity = +e.target.value; up(); }} /><code>{sym.intensity.toFixed(2)}</code></label>
+        <p className="dim">Works on the selected generator, or on every generator when none is selected. Items in the brush show a blue outline.</p>
+      </> : null}
+      {tool === "area" || tool === "brush" || tool === "path" ? <>
         <label className="prop"><span>Density</span><input type="range" className="lib-density" min={0.1} max={4} step={0.05} value={lib.density} onChange={(e) => { lib.density = +e.target.value; up(); }} /><code>{lib.density.toFixed(2)}×</code></label>
         {tool === "area" ? <label className="prop"><span>Clusters</span><input type="range" min={0} max={1} step={0.05} value={lib.cluster} onChange={(e) => { lib.cluster = +e.target.value; up(); }} /><code>{lib.cluster.toFixed(2)}</code></label> : null}
         {tool === "brush" ? <label className="prop"><span>Brush size</span><input type="range" min={10} max={300} step={5} value={lib.brushRadius} onChange={(e) => { lib.brushRadius = +e.target.value; up(); }} /><code>{lib.brushRadius}</code></label> : null}
       </> : null}
       <label className="prop"><span>Moves in wind</span><input type="checkbox" checked={lib.motion} onChange={(e) => { lib.motion = e.target.checked; up(); }} /></label>
-      <p className="dim">{tool === "place" ? "Click to place (drag up = size). With an item of the same kind selected, new ones join its generator." : tool === "area" ? "Drag a box: filled with blue noise; the top edge is far away (smaller, hazier)." : tool === "brush" ? "Paint items; pen pressure = size. Paint again with the generator selected to add more." : "Pick an asset, then Place (T), Area fill (F) or Scatter brush (B)."}</p>
+      <p className="dim">{tool === "path" ? "Draw a path with the mouse or pen; release to fill it." : tool === "place" ? "Click to place (drag up = size). With an item of the same kind selected, new ones join its generator." : tool === "area" ? "Drag a box: filled with blue noise; the top edge is far away (smaller, hazier)." : tool === "brush" ? "Paint items; pen pressure = size. Paint again with the generator selected to add more." : "Pick an asset, then Place (T), Area fill (F) or Scatter brush (B)."}</p>
     </div>
   );
+}
+
+// a row of choice buttons (clear active / hover states)
+export function Seg<T extends string>({ value, options, onPick, cls }: { value: T; options: [T, string][]; onPick: (v: T) => void; cls?: string }) {
+  return <div className={"seg " + (cls ?? "")}>{options.map(([v, l]) => <button key={v} data-v={v} className={value === v ? "on" : ""} onClick={() => onPick(v)}>{l}</button>)}</div>;
 }
 
 // the selected generator (selection = the group or any of its items)
@@ -80,6 +96,10 @@ export function GenEditor() {
       {sp.asset === "pine" || sp.asset === "mountains" ? <label className="prop"><span>Snow</span><input type="checkbox" className="gen-snow" checked={!!opt("snow", sp.asset === "mountains")} onChange={(e) => set({ opts: { ...sp.opts, snow: e.target.checked } }, "snow")} /></label> : null}
       {sp.asset === "moon" ? <label className="prop"><span>Sun</span><input type="checkbox" checked={!!opt("sun", false)} onChange={(e) => set({ opts: { ...sp.opts, sun: e.target.checked } }, "sun")} /></label> : null}
       {sp.asset === "rock" ? <label className="prop"><span>Style</span><select value={String(opt("style", "mixed"))} onChange={(e) => set({ opts: { ...sp.opts, style: e.target.value } }, "style")}><option value="mixed">Mixed</option><option value="round">Round</option><option value="faceted">Faceted</option></select></label> : null}
+      {m.kind === "item" ? <><div className="dim">Edges</div>
+        <Seg cls="gen-edges" value={sp.edges ?? "smooth"} options={[["smooth", "Smooth"], ["rough", "Rough"], ["sharp", "Sharp"]]} onPick={(v) => set({ edges: v }, "edges")} /></> : null}
+      {m.kind === "item" && !m.flat ? <ShadowEditor sh={sp.shadow ?? { ...DEFAULT_SHADOW, type: "off" }} onSet={(shadow, what) => set({ shadow }, what)} /> : null}
+      {sp.edits && Object.keys(sp.edits).length ? <button className="gen-clear-edits" onClick={() => set({ edits: undefined }, "clear edits")}>Undo symbol edits ({Object.keys(sp.edits).length} items)</button> : null}
       <div className="dim">Colours</div>
       <div className="swatches">{sp.colors.map((c, i) => <input key={i} type="color" data-gc={i} value={c} title={c} onChange={(e) => { const colors = [...sp.colors]; colors[i] = e.target.value; set({ colors }, "colour " + i); }} />)}</div>
       <label className="prop"><span>Theme</span><select className="gen-theme" value="" onChange={(e) => { if (e.target.value) set({ colors: themeColors(sp.asset, e.target.value as ThemeId) }, "theme"); }}><option value="">apply…</option>{THEME_IDS.map((t) => <option key={t} value={t}>{THEMES[t].label}</option>)}</select></label>
@@ -93,6 +113,26 @@ export function GenEditor() {
         <button className="gen-unlock" disabled={!lockedN} onClick={() => setScene(unlockAll(S().doc.scene, g.id), "Unlock items")}>Unlock all</button>
         <button className="gen-bake" title="Turn the items into ordinary shapes (no more regenerate)" onClick={() => setScene(bake(S().doc.scene, g.id), "Bake " + g.name)}>Bake to shapes</button>
       </div>
+    </div>
+  );
+}
+
+// cast shadow: off / sharp / soft, direction (or from the scene light), length, colour, opacity, fade, multiply
+function ShadowEditor({ sh, onSet }: { sh: ShadowSpec; onSet: (s: ShadowSpec, what: string) => void }) {
+  const p = (patch: Partial<ShadowSpec>, what: string) => onSet({ ...sh, ...patch }, "shadow " + what);
+  const r = (k: keyof ShadowSpec, label: string, min: number, max: number, step: number) => <label className="prop"><span>{label}</span><input type="range" data-shadow={k} min={min} max={max} step={step} value={sh[k] as number} onChange={(e) => p({ [k]: +e.target.value }, k)} /><code>{Math.round((sh[k] as number) * 100) / 100}</code></label>;
+  return (
+    <div className="shadow-ed">
+      <div className="dim">Cast shadow</div>
+      <Seg cls="gen-shadow" value={sh.type} options={[["off", "Off"], ["sharp", "Sharp"], ["soft", "Soft"]]} onPick={(v) => p({ type: v }, "type")} />
+      {sh.type !== "off" ? <>
+        <label className="prop"><span>From light</span><input type="checkbox" className="shadow-light" checked={sh.fromLight} onChange={(e) => p({ fromLight: e.target.checked }, "light")} /></label>
+        {!sh.fromLight ? <>{r("angle", "Direction", -180, 180, 1)}{r("length", "Length", 0.05, 2, 0.01)}</> : <p className="dim">Direction and length follow the scene light (Look & Light: light rays position).</p>}
+        <label className="prop"><span>Colour</span><input type="color" value={sh.color} onChange={(e) => p({ color: e.target.value }, "colour")} /></label>
+        {r("opacity", "Opacity", 0, 1, 0.01)}
+        <label className="prop"><span>Fade out</span><input type="checkbox" checked={sh.fade} onChange={(e) => p({ fade: e.target.checked }, "fade")} /></label>
+        <label className="prop"><span>Multiply</span><input type="checkbox" checked={sh.multiply} onChange={(e) => p({ multiply: e.target.checked }, "multiply")} /></label>
+      </> : null}
     </div>
   );
 }

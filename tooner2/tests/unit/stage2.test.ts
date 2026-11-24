@@ -135,3 +135,61 @@ describe("motion", () => {
     expect(drift(500, 0, 20, -100, 2020)).toBe(500);
   });
 });
+
+describe("round 2: shadows, edges, symbol edits, paths, delete", () => {
+  it("cast shadow = the item's silhouette laid on the ground (sharp / soft / off, direction)", async () => {
+    const { shadowPart, buildVariant, DEFAULT_SHADOW } = await import("../../src/gen/generate");
+    const it = buildVariant({ ...defaultSpec("roundtree", "single"), seed: 2 }, 0);
+    const soft = shadowPart(it, { ...DEFAULT_SHADOW, type: "soft", angle: 0 }, 1)!, sharp = shadowPart(it, { ...DEFAULT_SHADOW, type: "sharp", angle: 180 }, 1)!;
+    expect(soft.geom!.type).toBe("multi");
+    expect(soft.blur).toBeGreaterThan(0); expect(sharp.blur).toBeUndefined();
+    const bs = geomBox(soft.geom!), bl = geomBox(sharp.geom!);
+    expect(bs.x1).toBeGreaterThan(it.h * 0.5);      // angle 0 = to the right, about length x height long
+    expect(bl.x0).toBeLessThan(-it.h * 0.5);        // 180 = to the left
+    expect(bs.y1 - bs.y0).toBeLessThan(it.h * 0.4); // flat on the ground
+    expect(shadowPart(it, { ...DEFAULT_SHADOW, type: "off" }, 1)).toBeNull();
+  });
+  it("edge styles: sharp = only straight lines, rough = more curve segments, smooth = unchanged", async () => {
+    const { edgeD, circleD } = await import("../../src/gen/field");
+    const d = circleD(0, 0, 100);
+    expect(edgeD(d, "smooth", 2)).toBe(d);
+    const sh = edgeD(d, "sharp", 2);
+    expect(sh.includes("C")).toBe(false); expect((sh.match(/L/g) || []).length).toBeGreaterThan(5);
+    expect((edgeD(d, "rough", 2, 1).match(/C/g) || []).length).toBeGreaterThan(8);
+  });
+  it("symbol edits move / size / erase items and survive a regenerate", () => {
+    const sp = defaultSpec("rock", "area", undefined, { seed: 4, area: { x0: 0, y0: 600, x1: 1920, y1: 1080 } });
+    const a = addGenerator(emptyScene(), sp), list = instances(sp);
+    const one = list[3], edits = { [one.gi]: { dx: 50, s: 2 }, [list[4].gi]: { del: true } };
+    const b = regenerate(a.scene, a.id, { edits }), list2 = instances({ ...sp, edits });
+    const moved = list2.find((q) => q.gi === one.gi)!;
+    expect(moved.x).toBeCloseTo(one.x + 50, 6); expect(moved.s).toBeCloseTo(one.s * 2, 6);
+    expect(list2.some((q) => q.gi === list[4].gi)).toBe(false);
+    const c = regenerate(b, a.id, { colors: ["#111111", "#222222", "#333333"] });
+    expect((c.nodes[a.id] as { gen: { edits: unknown } }).gen.edits).toEqual(edits);
+  });
+  it("path scatter: on the line / filling a closed shape (biggest in the middle) / in a band under it", () => {
+    const line: [number, number][] = [[0, 500], [1000, 500]];
+    const on = instances(defaultSpec("pine", "path", undefined, { seed: 1, path: line, pathMode: "on" }));
+    expect(on.length).toBeGreaterThan(4); expect(on.every((q) => Math.abs(q.y - 500) < 1e-6)).toBe(true);
+    const sq: [number, number][] = [[0, 0], [800, 0], [800, 800], [0, 800]];
+    const fill = instances(defaultSpec("bush", "path", undefined, { seed: 1, path: sq, pathMode: "fill" }));
+    expect(fill.every((q) => q.x > 0 && q.x < 800 && q.y > 0 && q.y < 800)).toBe(true);
+    const mid = fill.filter((q) => Math.hypot(q.x - 400, q.y - 400) < 150), edge = fill.filter((q) => Math.min(q.x, q.y, 800 - q.x, 800 - q.y) < 80);
+    const avg = (l: typeof fill) => l.reduce((s, q) => s + q.persp, 0) / l.length;
+    expect(avg(mid)).toBeGreaterThan(avg(edge));
+    const under = instances(defaultSpec("grass", "path", undefined, { seed: 1, path: line, pathMode: "under", band: 200 }));
+    expect(under.length).toBeGreaterThan(10); expect(under.every((q) => q.y >= 500 && q.y <= 700)).toBe(true);
+  });
+  it("delete: erased items stay erased, an emptied generator goes away", async () => {
+    const { deleteSelection } = await import("../../src/core/doc");
+    const sp = defaultSpec("rock", "single", undefined, { seed: 1, points: [{ x: 100, y: 900, s: 1, seed: 1 }, { x: 400, y: 900, s: 1, seed: 2 }] });
+    const a = addGenerator(emptyScene(), sp);
+    const kidsOf = (s: typeof a.scene) => (s.nodes[a.id] as { children: string[] }).children.map((c) => s.nodes[c] as ShapeNode);
+    const first = kidsOf(a.scene).filter((n) => n.gi === 0).map((n) => n.id);
+    const b = deleteSelection(a.scene, first);
+    expect(new Set(kidsOf(reroll(b, a.id)).map((n) => n.gi))).toEqual(new Set([1]));
+    const c = deleteSelection(b, kidsOf(b).map((n) => n.id));
+    expect(c.nodes[a.id]).toBeUndefined(); expect(c.root.length).toBe(0);
+  });
+});

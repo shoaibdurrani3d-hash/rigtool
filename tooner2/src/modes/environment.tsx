@@ -8,7 +8,8 @@ import type { ShapeNode } from "../core/types";
 import { useApp } from "../ui/store";
 import type { ModeModule } from "./registry";
 import { GenEditor, Library, QuickScenes, WindPanel } from "../gen/panel";
-import { areaTool, brushTool, placeTool } from "../gen/tools";
+import { areaTool, brushTool, pathTool, placeTool } from "../gen/tools";
+import { symbolTool } from "../gen/symbols";
 
 export const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const PALETTE = DEFAULT_PALETTE;
@@ -57,7 +58,7 @@ function Panel() {
     addAll(list, "Stress test");
   };
   const opt = (k: keyof typeof penOptions, v: never) => { (penOptions as Record<string, unknown>)[k] = v; tick((x) => x + 1); };
-  const isPen = tool === "pen" || tool === "curve" || tool === "freehand", isNature = tool === "place" || tool === "area" || tool === "brush";
+  const isPen = tool === "pen" || tool === "curve" || tool === "freehand", isNature = ["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(tool);
   return (
     <>
       <GenEditor />
@@ -102,7 +103,13 @@ const mode: ModeModule = {
     { id: "gradient", label: "Gradient", key: "G", hint: "Drag on the selected shape to set its gradient; drag the handles", handler: gradientTool },
     { id: "place", label: "Place", key: "T", hint: "Click to place the library item (drag up = size)", handler: placeTool },
     { id: "area", label: "Area fill", key: "F", hint: "Drag a box: filled with the library item (blue noise, far = smaller)", handler: areaTool },
-    { id: "brush", label: "Scatter brush", key: "B", hint: "Paint library items (tablet pressure = size)", handler: brushTool },
+    { id: "brush", label: "Symbol sprayer", key: "B", hint: "Paint library items (tablet pressure = size); Alt + drag erases items", handler: brushTool },
+    { id: "path", label: "Path scatter", key: "M", hint: "Draw a path: items on it, under / above it, or filling it (mode in the panel)", handler: pathTool },
+    { id: "shift", label: "Symbol shifter", key: "J", hint: "Brush over items to push them along", handler: symbolTool("shift") },
+    { id: "scrunch", label: "Symbol scruncher", key: "U", hint: "Brush to pull items together (Alt = push apart)", handler: symbolTool("scrunch") },
+    { id: "size", label: "Symbol sizer", key: "I", hint: "Brush to make items bigger (Alt = smaller)", handler: symbolTool("size") },
+    { id: "spin", label: "Symbol spinner", key: "O", hint: "Brush to turn items (Alt = the other way)", handler: symbolTool("spin") },
+    { id: "screen", label: "Symbol screener", key: "L", hint: "Brush to fade items (Alt = back to opaque)", handler: symbolTool("screen") },
   ],
   Panel,
 };

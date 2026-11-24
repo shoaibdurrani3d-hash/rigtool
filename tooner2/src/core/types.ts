@@ -24,7 +24,8 @@ export type Geom =
   | { type: "ellipse"; rx: number; ry: number }
   | { type: "polygon"; sides: number; radius: number; star?: number }      // star = inner radius ratio (0..1) for stars
   | { type: "path"; d: string }                                           // absolute SVG path data (M L H V C Q Z)
-  | { type: "bezier"; nodes: BNode[]; closed: boolean };                  // pen / curve pen / freehand paths (editable nodes)
+  | { type: "bezier"; nodes: BNode[]; closed: boolean }                   // pen / curve pen / freehand paths (editable nodes)
+  | { type: "multi"; parts: Geom[] };                                    // several outlines painted as ONE silhouette (union; cast shadows)
 // a bezier node: point + in / out handles (offsets from the point)
 export interface BNode { x: number; y: number; ix: number; iy: number; ox: number; oy: number }
 
@@ -45,12 +46,16 @@ export type Motion =
   | { type: "drift"; speed: number }                                           // endless loop across the frame (clouds, fog), world units / s
   | { type: "twinkle"; amount: number; speed: number }                         // brightness breathing (stars, windows)
   | { type: "bob"; height: number; speed: number };                            // up / down float (boats, lanterns)
-export interface ShapeNode extends NodeBase { kind: "shape"; geom: Geom; fill: Paint | null; stroke: Stroke | null; blend?: Blend; glow?: Glow | null; motion?: Motion[]; gi?: number }      // gi = index inside its generator (keeps locked items on regenerate)
+export interface ShapeNode extends NodeBase { kind: "shape"; geom: Geom; fill: Paint | null; stroke: Stroke | null; blend?: Blend; glow?: Glow | null; motion?: Motion[]; gi?: number; blur?: number }      // blur = soft edge in local units (soft shadows)      // gi = index inside its generator (keeps locked items on regenerate)
 // a generator (Stage 2): a group whose children are generated from these settings (deterministic from the seed)
 export type AssetId = "pine" | "roundtree" | "bush" | "cactus" | "rock" | "grass" | "flowers" | "cloud" | "mountains" | "hills" | "sky" | "stars" | "moon";
+// cast shadow of generated items: the item's own silhouette laid on the ground, away from the light
+export interface ShadowSpec { type: "off" | "sharp" | "soft"; angle: number; length: number; color: string; opacity: number; fade: boolean; multiply: boolean; fromLight: boolean }      // angle in degrees on the ground: 0 = right, 90 = toward the viewer
+// per-item edits from the symbol tools (shifter / sizer / spinner / screener / sprayer-erase), kept across regenerates
+export interface ItemEdit { dx?: number; dy?: number; s?: number; rot?: number; op?: number; del?: boolean }
 export interface GenSpec {
   asset: AssetId;
-  mode: "single" | "area" | "brush";
+  mode: "single" | "area" | "brush" | "path";
   seed: number;
   size: number;                 // base size (world units)
   variation: number;            // 0..1 how different the instances are
@@ -62,6 +67,12 @@ export interface GenSpec {
   points?: { x: number; y: number; s: number; seed: number }[];      // single / brush instances
   motion?: Motion | null;
   opts?: Record<string, number | string | boolean>;      // asset-specific (snow, tiers, style...)
+  shadow?: ShadowSpec;
+  edges?: "smooth" | "rough" | "sharp";
+  edits?: Record<number, ItemEdit>;                         // by item index (gi)
+  path?: [number, number][];                                // path mode: the drawn path (world units)
+  pathMode?: "on" | "under" | "above" | "fill";             // items standing on it, in a band under / above it, or filling the closed shape (biggest in the middle)
+  band?: number;                                            // under / above: band width
 }
 export interface GroupNode extends NodeBase { kind: "group"; children: Id[]; gen?: GenSpec }
 export type SceneNode = ShapeNode | GroupNode;

@@ -8,21 +8,28 @@ import { useApp } from "./store";
 export function Outliner() {
   const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), select = useApp((s) => s.select), setScene = useApp((s) => s.setScene);
   const [edit, setEdit] = useState<Id | null>(null);
-  const rows: { n: SceneNode; depth: number }[] = [];
-  const walk = (ids: Id[], d: number) => { for (let i = ids.length - 1; i >= 0; i--) { const n = scene.nodes[ids[i]]; if (!n) continue; rows.push({ n, depth: d }); if (n.kind === "group") walk(n.children, d + 1); } };
+  // groups fold: generators start folded (a forest has thousands of parts), plain groups start open
+  const [fold, setFold] = useState<Record<Id, boolean>>({});
+  const isOpen = (n: SceneNode) => fold[n.id] ?? !(n.kind === "group" && n.gen);
+  const selSet = new Set(sel);
+  const rows: { n: SceneNode; depth: number; count?: number; inSel?: boolean }[] = [];
+  const walk = (ids: Id[], d: number) => { for (let i = ids.length - 1; i >= 0; i--) { const n = scene.nodes[ids[i]]; if (!n) continue;
+    if (n.kind === "group") { const items = n.gen ? new Set(n.children.map((c) => (scene.nodes[c] as { gi?: number })?.gi)).size : n.children.length; rows.push({ n, depth: d, count: items, inSel: n.children.some((c) => selSet.has(c)) }); if (isOpen(n)) walk(n.children, d + 1); }
+    else rows.push({ n, depth: d }); } };
   walk(scene.root, 0);
   const toggle = (id: Id, k: "visible" | "locked") => setScene(updateNodes(scene, [id], (n) => ({ ...n, [k]: !n[k] })), k === "visible" ? "Show / hide" : "Lock / unlock");
   return (
     <div className="t2-outliner">
       <h4>Scene <span className="dim">({rows.length})</span></h4>
       <div className="list">
-        {rows.slice(0, 400).map(({ n, depth }) => (
-          <div key={n.id} className={"row" + (sel.includes(n.id) ? " sel" : "")} style={{ paddingLeft: 6 + depth * 12 }} data-id={n.id}
+        {rows.slice(0, 400).map(({ n, depth, count, inSel }) => (
+          <div key={n.id} className={"row" + (selSet.has(n.id) ? " sel" : inSel ? " has-sel" : "")} style={{ paddingLeft: 6 + depth * 12 }} data-id={n.id}
             onClick={(e) => select([n.id], e.shiftKey ? "add" : e.ctrlKey || e.metaKey ? "toggle" : "set")} onDoubleClick={() => setEdit(n.id)}>
             <button className="mini" title="Show / hide" onClick={(e) => { e.stopPropagation(); toggle(n.id, "visible"); }}>{n.visible ? "◉" : "○"}</button>
             <button className="mini" title="Lock" onClick={(e) => { e.stopPropagation(); toggle(n.id, "locked"); }}>{n.locked ? "🔒" : "·"}</button>
+            {n.kind === "group" ? <button className="mini fold" title={isOpen(n) ? "Fold" : "Unfold"} onClick={(e) => { e.stopPropagation(); setFold((f) => ({ ...f, [n.id]: !isOpen(n) })); }}>{isOpen(n) ? "▾" : "▸"}</button> : null}
             {edit === n.id ? <input autoFocus defaultValue={n.name} onBlur={(e) => { setEdit(null); if (e.target.value && e.target.value !== n.name) setScene(updateNodes(scene, [n.id], (q) => ({ ...q, name: e.target.value })), "Rename"); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEdit(null); }} />
-              : <span className="nm">{n.name}</span>}
+              : <span className="nm">{n.name}{count !== undefined ? <span className="dim"> ({count})</span> : null}</span>}
           </div>
         ))}
         {rows.length > 400 ? <div className="dim">… {rows.length - 400} more</div> : null}
@@ -48,6 +55,17 @@ export function Inspector() {
   const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), setScene = useApp((s) => s.setScene);
   const shapes = sel.map((id) => scene.nodes[id]).filter((n): n is ShapeNode => !!n && n.kind === "shape");
   const edit = (field: string, f: (n: ShapeNode) => ShapeNode) => setScene(updateNodes(scene, shapes.map((n) => n.id), (n) => (n.kind === "shape" ? f(n) : n)), "Edit " + field, "edit:" + field + ":" + sel.join(","));
+  const grp = sel.length === 1 ? scene.nodes[sel[0]] : null;
+  if (!shapes.length && grp && grp.kind === "group") {
+    return (
+      <div className="t2-inspector" data-context="group">
+        <h4>{grp.name}</h4>
+        <div className="dim">{grp.gen ? "Generator: its settings (reroll, size, shadow, edges, colours...) are in the Environment panel on the left." : "Group"} · {grp.children.length} shapes</div>
+        <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
+        <p className="dim">Delete removes the whole group.</p>
+      </div>
+    );
+  }
   if (!shapes.length) {
     const f = scene.frame, setF = (p: Partial<typeof f>, k: string) => setScene({ ...scene, frame: { ...f, ...p } }, "Scene " + k, "frame:" + k);
     return (
@@ -88,6 +106,7 @@ export function Inspector() {
       {a.glow ? <><Color label="Glow colour" value={a.glow.color} onSet={(c) => edit("glow colour", (n) => ({ ...n, glow: { ...(n.glow ?? { size: 30, strength: 1 }), color: c } }))} />
         <Num label="Glow size" min={1} max={400} value={a.glow.size} onSet={(v) => edit("glow size", (n) => ({ ...n, glow: { ...(n.glow ?? { color: "#ffb050", strength: 1 }), size: v } }))} />
         <Num label="Glow strength" min={0} max={3} step={0.05} value={a.glow.strength} onSet={(v) => edit("glow strength", (n) => ({ ...n, glow: { ...(n.glow ?? { color: "#ffb050", size: 30 }), strength: v } }))} /></> : null}
+      <Num label="Soft edge" min={0} max={200} value={a.blur ?? 0} mixed={!all((n) => n.blur ?? 0)} onSet={(v) => edit("soft edge", (n) => { const { blur: _b, ...rest } = n; return v > 0 ? { ...rest, blur: v } : rest; })} />
       <Num label="Opacity %" min={0} max={100} value={a.opacity * 100} mixed={!all((n) => n.opacity)} onSet={(v) => edit("opacity", (n) => ({ ...n, opacity: v / 100 }))} />
       <label className="prop depth-slider" title="0 = backdrop (fixed to the frame, no haze), 1 = main plane, above 1 = foreground (moves more with the camera)"><span>Depth</span>
         <input type="range" min={0} max={1.5} step={0.01} value={a.depth} onChange={(e) => edit("depth", (n) => ({ ...n, depth: +e.target.value }))} /><code>{a.depth.toFixed(2)}</code></label>

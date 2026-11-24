@@ -7,9 +7,11 @@ import { useApp } from "../ui/store";
 import { ASSETS, type Item } from "./assets";
 import { addGenerator, addPoints, buildVariant, defaultSpec, genOf, instances, newPoints } from "./generate";
 import { themeColors, type ThemeId } from "./themes";
+import { simplify } from "../core/fit";
+import { symbolTool } from "./symbols";
 
 // library state (what the tools make)
-export const lib = { asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true };
+export const lib = { asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true, pathMode: "on" as NonNullable<GenSpec["pathMode"]>, band: 160 };
 const S = () => useApp.getState();
 export const specFor = (mode: GenSpec["mode"], extra: Partial<GenSpec> = {}): GenSpec => {
   const m = ASSETS[lib.asset], sp = defaultSpec(lib.asset, mode, themeColors(lib.asset, lib.theme), extra);
@@ -99,6 +101,19 @@ export function areaTool(): ToolHandler {
 }
 
 export function brushTool(): ToolHandler {
+  const eraser = symbolTool("erase")();      // Alt + drag = erase items under the brush (like Illustrator's sprayer)
+  let erasing = false;
+  const spray = sprayTool();
+  return {
+    down(p) { erasing = p.alt; (erasing ? eraser : spray).down(p); },
+    move(p, s) { (erasing ? eraser : spray).move(p, s); if (!erasing) eraser.move(p, []); },
+    up(p) { (erasing ? eraser : spray).up(p); erasing = false; },
+    overlay(x, px) { (erasing ? eraser : spray).overlay(x, px); },
+    busy: () => spray.busy() || eraser.busy(),
+    cancel() { spray.cancel(); eraser.cancel(); erasing = false; },
+  };
+}
+function sprayTool(): ToolHandler {
   let hover: Ptr | null = null, base: Scene | null = null, gid: Id | null = null, pts: { x: number; y: number }[] = [], pending: { x: number; y: number; s: number }[] = [], raf = 0;
   const m = () => ASSETS[lib.asset];
   const spacing = () => (m().size * lib.scale * 0.45) / Math.sqrt(Math.max(0.05, lib.density)) * (lib.asset === "grass" ? 0.5 : 1);
@@ -140,5 +155,35 @@ export function brushTool(): ToolHandler {
     },
     busy: () => !!hover || !!base,
     cancel() { if (base) S().preview(base); base = null; hover = null; pending = []; },
+  };
+}
+
+// Path scatter: draw a path; items stand ON it, fill a band UNDER / ABOVE it, or FILL the closed shape (biggest in the middle)
+export function pathTool(): ToolHandler {
+  let pts: [number, number][] | null = null, hover: Ptr | null = null;
+  return {
+    down(p) { if (ASSETS[lib.asset].kind === "layer") { S().say("Path scatter places items; pick a tree, rock, grass... in the library"); return; } pts = [[p.wx, p.wy]]; },
+    move(p, samples) { hover = p; if (!pts) return; for (const q of samples) { const l = pts[pts.length - 1]; if (Math.hypot(q.wx - l[0], q.wy - l[1]) * q.zoom > 3) pts.push([q.wx, q.wy]); } },
+    up(p) {
+      if (!pts) return;
+      const raw = pts; pts = null;
+      if (raw.length < 3) return;
+      if (raw.length > 3 && Math.hypot(raw[0][0] - raw[raw.length - 1][0], raw[0][1] - raw[raw.length - 1][1]) * p.zoom < 3) raw.pop();      // a closed loop: same first / last point would collapse the simplification
+      const path = simplify(raw, 2 / p.zoom).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]), s = S();
+      const r = addGenerator(s.doc.scene, specFor("path", { path, pathMode: lib.pathMode, band: lib.band }));
+      s.setScene(r.scene, "Path scatter: " + ASSETS[lib.asset].label); s.select([r.id]);
+    },
+    overlay(x, px) {
+      if (pts && pts.length > 1) {
+        x.save(); x.strokeStyle = "#4da3ff"; x.lineWidth = 2 * px; x.beginPath(); pts.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])));
+        if (lib.pathMode === "fill") { x.closePath(); x.fillStyle = "rgba(77,163,255,0.12)"; x.fill(); }
+        x.stroke();
+        if (lib.pathMode === "under" || lib.pathMode === "above") { x.setLineDash([5 * px, 4 * px]); x.beginPath(); pts.forEach((q, i) => { const y = q[1] + (lib.pathMode === "under" ? lib.band : -lib.band); if (i) x.lineTo(q[0], y); else x.moveTo(q[0], y); }); x.stroke(); }
+        x.restore();
+      }
+      if (hover) label(x, px, hover.wx + 12 * px, hover.wy + 18 * px, `${ASSETS[lib.asset].label}: path · ${lib.pathMode}`);
+    },
+    busy: () => !!pts || !!hover,
+    cancel() { pts = null; hover = null; },
   };
 }
