@@ -149,7 +149,7 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Next stage: TBD — ask the user what's left when resuming.
 
 ## 3. Tooner 2 (new light 2D app, TypeScript + Tauri + WebGL2) — PLANNED
-- Agreed with the owner 2026-11-24: a new, fully 2D app in `tooner2/` (same repo), Blender-style modes (Environment, Look & Light, Character, Animate, Camera, Export) that load lazily and bake the other parts to a cache.
+- Agreed with the owner 2026-11-24: a new, fully 2D app in `tooner2/` (same repo), 7 Blender-style modes (Environment, Look & Light, Character, Animate, VFX, Camera, Export) that load lazily and bake the other parts to a cache.
 - The full plan, decisions, feature list, stages and rules: `TOONER2_PLAN.md` (read it first in any Tooner 2 session). Next: Stage 0 (skeleton) in a NEW session.
 - Tooner Studio stays as it is; 3D cards / 3D volume (14P / 14Q) are NOT the direction for this style and get no further work.
 
