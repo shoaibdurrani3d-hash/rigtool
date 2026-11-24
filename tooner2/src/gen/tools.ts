@@ -48,7 +48,7 @@ export function placeTool(): ToolHandler {
       if (!down) return;
       const s = S(), m = ASSETS[lib.asset], sz = size(), at = down;
       down = cur = null;
-      if (m.kind === "layer") { const r = addGenerator(s.doc.scene, specFor("area", { area: layerArea(lib.asset, at.wy, sz), size: sz, opts: lib.asset === "sky" ? {} : { layers: lib.asset === "mountains" ? 2 : 1 } })); s.setScene(r.scene, "Add " + m.label); s.select([r.id]); return; }
+      if (m.kind === "layer") { const r = addGenerator(s.doc.scene, specFor("area", { area: layerArea(lib.asset, at.wy, sz), size: sz, opts: lib.asset === "sky" || lib.asset === "water" ? {} : { layers: lib.asset === "mountains" ? 2 : 1 } })); s.setScene(r.scene, "Add " + m.label); s.select([r.id]); return; }
       const gid = selectedGen("single"), pt = { x: at.wx, y: at.wy, s: sz / Math.round(m.size * lib.scale) };
       if (gid) { s.setScene(addPoints(s.doc.scene, gid, [pt]), "Place " + m.label); return; }
       const r = addGenerator(s.doc.scene, specFor("single", { points: newPoints([pt]) }));
@@ -78,7 +78,7 @@ export function areaTool(): ToolHandler {
       if (!a) return;
       b = p; const bx = box(), m = ASSETS[lib.asset], s = S(); a = b = null;
       if ((bx.x1 - bx.x0) * p.zoom < 6 || (bx.y1 - bx.y0) * p.zoom < 6) return;
-      const sp = specFor("area", { area: bx, depthFar: m.depth ?? lib.depthFar, depthNear: m.depth ?? 1, ...(m.kind === "layer" ? { size: bx.y1 - bx.y0, opts: { layers: lib.asset === "sky" ? 1 : 2 } } : {}) });
+      const sp = specFor("area", { area: bx, depthFar: m.depth ?? lib.depthFar, depthNear: m.depth ?? 1, ...(m.kind === "layer" ? { size: bx.y1 - bx.y0, opts: { layers: lib.asset === "sky" || lib.asset === "water" ? 1 : 2 } } : {}) });
       const r = addGenerator(s.doc.scene, sp);
       s.setScene(r.scene, "Fill area: " + m.label); s.select([r.id]);
     },
@@ -162,7 +162,7 @@ function sprayTool(): ToolHandler {
 export function pathTool(): ToolHandler {
   let pts: [number, number][] | null = null, hover: Ptr | null = null;
   return {
-    down(p) { if (ASSETS[lib.asset].kind === "layer") { S().say("Path scatter places items; pick a tree, rock, grass... in the library"); return; } pts = [[p.wx, p.wy]]; },
+    down(p) { if (ASSETS[lib.asset].kind === "layer" && lib.asset !== "water") { S().say("Path scatter places items (or water: draw the shore of a lake); pick a tree, rock, grass, water..."); return; } pts = [[p.wx, p.wy]]; },
     move(p, samples) { hover = p; if (!pts) return; for (const q of samples) { const l = pts[pts.length - 1]; if (Math.hypot(q.wx - l[0], q.wy - l[1]) * q.zoom > 3) pts.push([q.wx, q.wy]); } },
     up(p) {
       if (!pts) return;
@@ -170,7 +170,7 @@ export function pathTool(): ToolHandler {
       if (raw.length < 3) return;
       if (raw.length > 3 && Math.hypot(raw[0][0] - raw[raw.length - 1][0], raw[0][1] - raw[raw.length - 1][1]) * p.zoom < 3) raw.pop();      // a closed loop: same first / last point would collapse the simplification
       const path = simplify(raw, 2 / p.zoom).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]), s = S();
-      const r = addGenerator(s.doc.scene, specFor("path", { path, pathMode: lib.pathMode, band: lib.band }));
+      const r = addGenerator(s.doc.scene, specFor("path", { path, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, band: lib.band }));      // water: the drawn loop is the shore
       s.setScene(r.scene, "Path scatter: " + ASSETS[lib.asset].label); s.select([r.id]);
     },
     overlay(x, px) {

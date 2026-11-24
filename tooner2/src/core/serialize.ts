@@ -23,7 +23,7 @@ function merge<T>(def: T, v: unknown): T {
   return out as T;
 }
 
-const KNOWN = new Set(["id", "kind", "name", "parent", "visible", "locked", "opacity", "depth", "t", "geom", "fill", "stroke", "children", "extra", "blend", "glow", "motion", "gi", "gen", "blur"]);
+const KNOWN = new Set(["id", "kind", "name", "parent", "visible", "locked", "opacity", "depth", "t", "geom", "fill", "stroke", "children", "extra", "blend", "glow", "motion", "gi", "gen", "blur", "water"]);
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
 export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
@@ -49,7 +49,7 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
     else {
       const g = n0.geom as SceneNode extends never ? never : Record<string, unknown>;
       if (!g || typeof g.type !== "string") { warnings.push(`node ${id}: no geometry, skipped`); continue; }
-      nodes[id] = { ...common, kind: "shape", geom: g as never, fill: (n0.fill as never) ?? null, stroke: (n0.stroke as never) ?? null, ...(typeof n0.blend === "string" && n0.blend !== "normal" ? { blend: n0.blend as never } : {}), ...(n0.glow && typeof n0.glow === "object" ? { glow: n0.glow as never } : {}), ...(Array.isArray(n0.motion) && n0.motion.length ? { motion: n0.motion as never } : {}), ...(typeof n0.gi === "number" ? { gi: n0.gi } : {}), ...(typeof n0.blur === "number" && n0.blur > 0 ? { blur: n0.blur } : {}) };
+      nodes[id] = { ...common, kind: "shape", geom: g as never, fill: (n0.fill as never) ?? null, stroke: (n0.stroke as never) ?? null, ...(typeof n0.blend === "string" && n0.blend !== "normal" ? { blend: n0.blend as never } : {}), ...(n0.glow && typeof n0.glow === "object" ? { glow: n0.glow as never } : {}), ...(Array.isArray(n0.motion) && n0.motion.length ? { motion: n0.motion as never } : {}), ...(typeof n0.gi === "number" ? { gi: n0.gi } : {}), ...(typeof n0.blur === "number" && n0.blur > 0 ? { blur: n0.blur } : {}), ...(n0.water && typeof n0.water === "object" ? { water: n0.water as never } : {}) };
     }
   }
   // integrity: parents and child lists must point at existing nodes

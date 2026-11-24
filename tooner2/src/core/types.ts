@@ -45,10 +45,14 @@ export type Motion =
   | { type: "sway"; strength: number; stiffness: number; flutter: number; root?: number; h?: number }      // bends root -> tip in the scene wind; root / h = local y of the base and the height (default: the shape's box)
   | { type: "drift"; speed: number }                                           // endless loop across the frame (clouds, fog), world units / s
   | { type: "twinkle"; amount: number; speed: number }                         // brightness breathing (stars, windows)
-  | { type: "bob"; height: number; speed: number };                            // up / down float (boats, lanterns)
-export interface ShapeNode extends NodeBase { kind: "shape"; geom: Geom; fill: Paint | null; stroke: Stroke | null; blend?: Blend; glow?: Glow | null; motion?: Motion[]; gi?: number; blur?: number }      // blur = soft edge in local units (soft shadows)      // gi = index inside its generator (keeps locked items on regenerate)
+  | { type: "bob"; height: number; speed: number }                             // up / down float (boats, lanterns)
+  | { type: "flicker"; amount: number; speed: number; root?: number; h?: number; phase?: number }      // fire: stretch / squash + licking sideways + brightness (Stage 3)
+  | { type: "rise"; speed: number; height: number; phase?: number };           // embers / bubbles: rise, drift and fade, then start again
+// water surface (Stage 3): the GPU mirrors what is drawn behind it around its top edge, with moving ripples; fades with depth
+export interface WaterFx { reflect: number; ripple: number; speed: number; fade: number }      // reflect 0..1, ripple = wave size (units), speed, fade = depth (units) where the reflection is gone
+export interface ShapeNode extends NodeBase { kind: "shape"; geom: Geom; fill: Paint | null; stroke: Stroke | null; blend?: Blend; glow?: Glow | null; motion?: Motion[]; gi?: number; blur?: number; water?: WaterFx }      // blur = soft edge in local units (soft shadows)      // gi = index inside its generator (keeps locked items on regenerate)
 // a generator (Stage 2): a group whose children are generated from these settings (deterministic from the seed)
-export type BuiltinAssetId = "pine" | "roundtree" | "bush" | "cactus" | "rock" | "grass" | "flowers" | "cloud" | "mountains" | "hills" | "sky" | "stars" | "moon";
+export type BuiltinAssetId = "pine" | "roundtree" | "bush" | "cactus" | "rock" | "grass" | "flowers" | "cloud" | "mountains" | "hills" | "sky" | "stars" | "moon" | "water" | "fire";
 export type AssetId = BuiltinAssetId | `u:${string}`;      // u:... = the owner's own art (My library)
 // My library (Stage 3): the owner's own art, imported from SVG or saved from a selection. Origin = the ground point, up = -y.
 export interface UserPart { name: string; layer: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }

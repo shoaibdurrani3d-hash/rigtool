@@ -30,6 +30,7 @@ export function quickScene(kind: QuickId, theme: ThemeId, base: Scene): Scene {
     add("rock", "area", { area: area(0, 900, 1920, 1080), density: 0.06, depthFar: 0.95, depthNear: 1.05 });
     add("grass", "area", { area: area(0, 860, 1920, 1080), density: 2.2, depthFar: 0.9, depthNear: 1.05 });
     if (!night) add("flowers", "area", { area: area(0, 900, 1920, 1080), density: 0.35, cluster: 0.4 });
+    else add("fire", "single", { ...one(700 + Math.random() * 520, 1000), size: 80 });      // night / dusk: a campfire
   } else if (kind === "meadow") {
     add("hills", "area", { area: area(-40, 470, 1960, 820), depthFar: 0.18, depthNear: 0.45, opts: { layers: 3 } });
     add("roundtree", "area", { area: area(0, 690, 1920, 760), size: 110, density: 0.07, cluster: 0.5, depthFar: 0.5, depthNear: 0.55, opts: { persp: 0.9 } });
@@ -40,13 +41,14 @@ export function quickScene(kind: QuickId, theme: ThemeId, base: Scene): Scene {
     add("grass", "area", { area: area(0, 760, 1920, 1080), density: 3.2, depthFar: 0.85, depthNear: 1.05, opts: { persp: 0.45 } });
     add("flowers", "area", { area: area(0, 800, 1920, 1080), density: night ? 0.3 : 1.2, cluster: 0.35, depthFar: 0.9, depthNear: 1.05 });
   } else {
-    add("mountains", "area", { area: area(-40, 140, 1960, 720), depthFar: 0.08, depthNear: 0.3, opts: { layers: 3 } });
-    add("hills", "area", { area: area(-40, 620, 1960, 880), depthFar: 0.4, depthNear: 0.55, opts: { layers: 2, amp: 0.4 } });
-    add("pine", "area", { area: area(0, 720, 1920, 860), size: 120, density: 1, cluster: 0.5, depthFar: 0.55, depthNear: 0.7, opts: { persp: 0.7, snow: theme === "night" } });
-    add("hills", "area", { area: area(-40, 830, 1960, 1100), depthFar: 0.85, depthNear: 0.85, opts: { amp: 0.2 } });
-    add("pine", "area", { area: area(0, 880, 1920, 1080), size: 340, density: 0.1, cluster: 0.5, depthFar: 0.9, depthNear: 1.05, opts: { snow: theme === "night" } });
-    add("rock", "area", { area: area(0, 900, 1920, 1080), density: 0.1, opts: { style: "faceted" } });
-    add("grass", "area", { area: area(0, 900, 1920, 1080), density: 1.2 });
+    add("mountains", "area", { area: area(-40, 120, 1960, 690), depthFar: 0.08, depthNear: 0.3, opts: { layers: 3 } });
+    add("hills", "area", { area: area(-40, 600, 1960, 790), depthFar: 0.4, depthNear: 0.55, opts: { layers: 2, amp: 0.4 } });
+    add("pine", "area", { area: area(0, 690, 1920, 790), size: 110, density: 1, cluster: 0.5, depthFar: 0.55, depthNear: 0.65, opts: { persp: 0.75, snow: theme === "night" } });
+    add("water", "area", { area: area(-40, 790, 1960, 930), depthFar: 0.7, depthNear: 0.7, opts: { reflect: 0.65, ripple: 5 } });      // the lake mirrors the mountains
+    add("hills", "area", { area: area(-40, 900, 1960, 1100), depthFar: 0.9, depthNear: 0.9, opts: { amp: 0.15 } });
+    add("pine", "area", { area: area(0, 930, 1920, 1080), size: 330, density: 0.09, cluster: 0.55, depthFar: 0.95, depthNear: 1.05, opts: { snow: theme === "night" } });
+    add("rock", "area", { area: area(0, 940, 1920, 1080), density: 0.1, opts: { style: "faceted" } });
+    add("grass", "area", { area: area(0, 930, 1920, 1080), density: 1.2 });
   }
   return { ...s, palette: [...new Set([...T.sky, ...themeColors("pine", theme).slice(0, 3), ...themeColors("hills", theme).slice(0, 3), ...T.mountains.slice(0, 3)])].slice(0, 14) };
 }

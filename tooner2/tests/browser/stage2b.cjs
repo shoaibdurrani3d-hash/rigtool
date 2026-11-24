@@ -186,8 +186,17 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(!(await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).some((n) => /^Sky/.test(n.name)))), "(5) Delete removes the sky");
   const sun = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; const n = Object.values(sc.nodes).find((q) => q.name.endsWith("· sun")); return n && [n.t.x, n.t.y]; });
   if (sun) {
-    await p.mouse.click(...(await w2c(sun[0], sun[1]))); await p.waitForTimeout(80);
-    s = await st(); const names = await S((ids) => ids.map((i) => window.__t2.useApp.getState().doc.scene.nodes[i].name), s.sel);
+    // a random cloud can sit in front of the sun (then the cloud is rightly picked): try around the sun, else hide the clouds
+    let names = [];
+    for (const pass of [0, 1]) {
+      if (pass) { const row = p.locator(".t2-outliner .row", { hasText: "Cloud" }).first(); if (await row.count()) await row.locator("button.mini").first().click(); await p.waitForTimeout(80); }
+      for (const [dx, dy] of [[0, 0], [-30, 20], [30, 20], [0, 35], [-35, -25], [35, -25]]) {
+        await p.mouse.click(...(await w2c(sun[0] + dx, sun[1] + dy))); await p.waitForTimeout(60);
+        s = await st(); names = await S((ids) => ids.map((i) => window.__t2.useApp.getState().doc.scene.nodes[i].name), s.sel);
+        if (names.some((x) => x.endsWith("· sun"))) break;
+      }
+      if (names.some((x) => x.endsWith("· sun"))) break;
+    }
     ok(names.some((x) => x.endsWith("· sun")), `(5) clicking the sun selects it (${names.join(", ")})`);
     await p.keyboard.press("Delete"); await p.waitForTimeout(80);
     ok(!(await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).some((n) => n.name.endsWith("· sun")))), "(5) Delete removes the sun");

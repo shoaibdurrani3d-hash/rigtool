@@ -17,12 +17,12 @@ export const MAX_ITEMS = 2500;
 
 export const variantCount = (spec: GenSpec) => (ASSETS[spec.asset].kind === "layer" ? 1 : Math.round(3 + clamp(spec.variation) * 13));
 const cache = new Map<string, Item>();
-export function buildVariant(spec: GenSpec, v: number, w = 0, h = 0, layer = 0, layers = 1): Item {
-  const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers, spec.edges, spec.edgeAmt, spec.edgeDetail, spec.asset.startsWith("u:") ? [spec.variation, ASSETS[spec.asset]?.label, ASSETS[spec.asset]?.flip] : 0]);
+export function buildVariant(spec: GenSpec, v: number, w = 0, h = 0, layer = 0, layers = 1, poly?: [number, number][]): Item {
+  const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers, spec.edges, spec.edgeAmt, spec.edgeDetail, spec.asset.startsWith("u:") ? [spec.variation, ASSETS[spec.asset]?.label, ASSETS[spec.asset]?.flip] : 0, poly]);
   let it = cache.get(key);
   if (!it) {
     if (cache.size > 600) cache.clear();
-    it = ASSETS[spec.asset].build(rng(spec.seed * 7919 + v * 104729 + layer * 31), { size: spec.size, w, h, colors: spec.colors, opts: spec.opts ?? {}, layer, layers, variation: spec.variation });
+    it = ASSETS[spec.asset].build(rng(spec.seed * 7919 + v * 104729 + layer * 31), { size: spec.size, w, h, colors: spec.colors, opts: spec.opts ?? {}, layer, layers, variation: spec.variation, poly });
     const ed = spec.edges ?? "smooth";
     if (ed !== "smooth" && spec.asset !== "sky") {      // edge style: every outline re-cut (rough = wobble, sharp = straight facets)
       const amt = spec.edgeAmt ?? 0.5, det = spec.edgeDetail ?? 0.5;
@@ -83,6 +83,10 @@ function placeAll(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): 
   const dF = spec.depthFar ?? meta.depth ?? 1, dN = spec.depthNear ?? meta.depth ?? 1;
   let next = 0;
   const giNext = () => { while (skip.has(next)) next++; return next++; };
+  if (meta.kind === "layer" && spec.mode === "path" && spec.path && spec.path.length > 2) {      // a layer drawn into a shape (a lake with your own shore line)
+    const xs = spec.path.map((q) => q[0]), ys = spec.path.map((q) => q[1]);
+    return [{ x: Math.min(...xs), y: Math.max(...ys), s: 1, flip: 1, variant: 0, depth: dN, gi: 0, layer: 0, persp: 1, rot: 0, op: 1 }];
+  }
   if (meta.kind === "layer") {
     const a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 }, n = Math.max(1, Math.min(4, Number(spec.opts?.layers ?? 1)));
     for (let k = 0; k < n; k++) { const t = n > 1 ? k / (n - 1) : 1; out.push({ x: a.x0, y: a.y1, s: 1, flip: 1, variant: 0, depth: lerp(dF, dN, t), gi: k, layer: k, persp: 1, rot: 0, op: 1 }); }
@@ -179,15 +183,15 @@ const partH = (p: Part) => { const b = geomBox(p.geom ?? { type: "path", d: p.d!
 // ids = (item index : part index) -> id of the previous build: kept so the selection survives a reroll and the renderer shows the old bitmap until the new one is ready
 export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, Id>, shadow?: ShadowSpec | null, outline?: Stroke | null): ShapeNode[] {
   const meta = ASSETS[spec.asset], a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 };
-  const item = meta.kind === "layer" ? buildVariant(spec, 0, Math.abs(a.x1 - a.x0), Math.abs(a.y1 - a.y0), inst.layer, Math.max(1, Number(spec.opts?.layers ?? 1))) : buildVariant(spec, inst.variant);
+  const item = meta.kind === "layer" ? (spec.mode === "path" && spec.path ? buildVariant(spec, 0, 0, 0, inst.layer, 1, spec.path.map(([x, y]) => [x - inst.x, y - inst.y] as [number, number])) : buildVariant(spec, 0, Math.abs(a.x1 - a.x0), Math.abs(a.y1 - a.y0), inst.layer, Math.max(1, Number(spec.opts?.layers ?? 1)))) : buildVariant(spec, inst.variant);
   const sh = shadow ? shadowPart(item, shadow, inst.flip) : null, parts = sh ? [sh, ...item.parts] : item.parts;
   return parts.map((p, k) => {
     const ps = p.s ?? 1, fx = inst.flip, isSh = p === sh;
     return { id: ids?.get(inst.gi + ":" + p.name + ":" + parts.slice(0, k).filter((q) => q.name === p.name).length) ?? uid("s"), kind: "shape", name: `${meta.label} ${inst.gi + 1} · ${p.name}`, parent: gid, visible: true, locked: false, opacity: (p.opacity ?? 1) * inst.op, depth: inst.depth,
-      t: { x: inst.x + inst.s * fx * (p.x ?? 0), y: inst.y + inst.s * (p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps },
+      t: { x: inst.x + inst.s * fx * (p.x ?? 0), y: inst.y + inst.s * (p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps * (p.sy ?? 1) },      // sy: a squashed part (a round light pool lying on the ground)
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
       stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
-      ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(() => { const mo = motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
+      ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(p.water ? { water: p.water } : {}), ...(() => { const mo = p.motion ?? motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
   });
 }
 

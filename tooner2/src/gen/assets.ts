@@ -6,9 +6,9 @@ import { blobD, circleD, dOfNodes, P, polyD, shade, type Ball, type V } from "./
 import { fitPath } from "../core/fit";
 import { clamp, fbm1, lerp, pick, range, type R } from "./rand";
 
-export interface Part { name: string; geom?: Geom; d?: string; fill: Paint | null; stroke?: Stroke | null; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number; sil?: boolean; blur?: number; layer?: string }      // sil = part of the silhouette (cast shadow)
+export interface Part { name: string; geom?: Geom; d?: string; fill: Paint | null; stroke?: Stroke | null; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number; sil?: boolean; blur?: number; layer?: string; motion?: Motion[]; sy?: number; water?: import("../core/types").WaterFx }      // motion = this part's own motion (else the generator's)      // sil = part of the silhouette (cast shadow)
 export interface Item { parts: Part[]; h: number }      // h = height (sway: the bend reaches its full amount at the top)
-export interface BuildCtx { size: number; w: number; h: number; colors: string[]; opts: Record<string, number | string | boolean>; layer: number; layers: number; variation?: number }
+export interface BuildCtx { size: number; w: number; h: number; colors: string[]; opts: Record<string, number | string | boolean>; layer: number; layers: number; variation?: number; poly?: [number, number][] }      // poly = layer drawn into a shape (path fill), in the item's coordinates
 export interface AssetMeta {
   id: AssetId; label: string; kind: "item" | "layer"; size: number; colors: string[]; density: number; motion: Motion | null;
   flip?: boolean; flat?: boolean; depth?: number; build: (r: R, c: BuildCtx) => Item;
@@ -241,6 +241,50 @@ function hills(r: R, c: BuildCtx): Item {
     { name: "rim light", d: `${top} L ${P(rimPts[n][0], rimPts[n][1])}${rimBack ? " " + rimBack : ""} Z`, fill: solid(tone(col(c.colors, 2))), opacity: 0.9 }] };
 }
 
+// ---- water (a layer: a box, or a drawn shore shape) --------------------------------------------------------------
+// the body mirrors what is behind it (renderer: water fx), a light edge along the shore line, glints that twinkle on the surface
+function water(r: R, c: BuildCtx): Item {
+  const W = c.w, H = c.h, poly = c.poly, o = c.opts;
+  const top = poly ? Math.min(...poly.map((q) => q[1])) : -H, bodyD = poly ? polyD(poly) : polyD([[-40, -H], [W + 40, -H], [W + 40, 2], [-40, 2]]);
+  const fx = { reflect: typeof o.reflect === "number" ? o.reflect : 0.6, ripple: typeof o.ripple === "number" ? o.ripple : 6, speed: typeof o.speed === "number" ? o.speed : 1, fade: Math.max(40, (0 - top) * 0.9) };
+  const parts: Part[] = [{ name: "water", d: bodyD, fill: lin(0, top, 0, 0, col(c.colors, 0), col(c.colors, 1)), water: fx, move: false }];
+  if (!poly) parts.push({ name: "shore light", d: polyD([[-40, -H], [W + 40, -H], [W + 40, -H + Math.max(2, H * 0.012)], [-40, -H + Math.max(2, H * 0.012)]]), fill: solid(col(c.colors, 3, "#ffffff")), opacity: 0.55, move: false });
+  // glints: short light streaks, more and longer near the shore line (far = flatter), each twinkling on its own
+  const inside = (x: number, y: number) => { if (!poly) return true; let cc = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > y) !== (poly[j][1] > y) && x < ((poly[j][0] - poly[i][0]) * (y - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) cc = !cc; return cc; };
+  const x0 = poly ? Math.min(...poly.map((q) => q[0])) : 0, x1 = poly ? Math.max(...poly.map((q) => q[0])) : W, n = Math.round(Math.min(90, ((x1 - x0) * (0 - top)) / 6000) * (typeof o.glints === "number" ? o.glints : 1));
+  for (let i = 0; i < n; i++) {
+    const t = Math.pow(r(), 1.6), y = top + (0 - top) * (0.04 + 0.92 * t), x = x0 + r() * (x1 - x0);
+    if (!inside(x, y) || !inside(x + 10, y)) continue;
+    const len = (14 + r() * 60) * (0.5 + t), th = Math.max(1.2, 2 + t * 3);
+    parts.push({ name: "glint", geom: { type: "rect", w: len, h: th, r: th / 2 }, x, y, fill: solid(col(c.colors, 2, "#ffffff")), opacity: 0.35 + r() * 0.4, move: false,
+      motion: [{ type: "twinkle", amount: 0.8, speed: 0.25 + r() * 0.6 }] });
+  }
+  return { parts, h: 0 - top };
+}
+
+// ---- fire (an item: campfire with logs + stones, or a single flame for torches / candles) ---------------------------
+function flameD(r: R, h: number, w: number) {
+  const j = () => range(r, -0.08, 0.08) * w, tipX = range(r, -0.15, 0.15) * w;
+  return `M ${P(tipX, -h)} C ${P(w * 0.18 + j(), -h * 0.7)} ${P(w * 0.62 + j(), -h * 0.42)} ${P(w * 0.5, -h * 0.16)} C ${P(w * 0.42, 0)} ${P(w * 0.18, h * 0.04)} ${P(0, h * 0.04)} C ${P(-w * 0.18, h * 0.04)} ${P(-w * 0.42, 0)} ${P(-w * 0.5, -h * 0.16)} C ${P(-w * 0.62 + j(), -h * 0.42)} ${P(-w * 0.18 + j(), -h * 0.7)} ${P(tipX, -h)} Z`;
+}
+function fire(r: R, c: BuildCtx): Item {
+  const H = c.size, o = c.opts, camp = o.style !== "flame", amt = typeof o.flicker === "number" ? o.flicker : 0.6, fw = H * 0.55, parts: Part[] = [];
+  const fl = (phase: number, k: number): Motion[] => [{ type: "flicker", amount: amt * k, speed: 1.6 + r() * 0.8, root: 0, h: H, phase }];
+  if (camp) {
+    parts.push({ name: "light pool", geom: { type: "ellipse", rx: H * 1.6, ry: H * 1.6 }, sy: 0.27, y: -H * 0.02, fill: rad(0, 0, H * 1.6, col(c.colors, 1) + "aa", col(c.colors, 1) + "44", col(c.colors, 1) + "00"), blend: "screen", opacity: 0.8, move: false, motion: [{ type: "flicker", amount: amt * 0.25, speed: 1.4, root: 0, h: H * 0.4, phase: 0.5 }] });
+    if (o.stones !== false) { let d = ""; for (let i = 0; i < 9; i++) { const a = Math.PI * (0.05 + (0.9 * i) / 8), rx = H * range(r, 0.09, 0.13); d += " " + circleD(Math.cos(a) * fw * 1.05, Math.sin(a) * H * 0.12 - rx * 0.3, rx, rx * 0.7); } parts.push({ name: "stones", d: d.trim(), fill: lin(0, -H * 0.15, 0, H * 0.1, col(c.colors, 6, "#8a8f99"), col(c.colors, 7, "#4b505a")), sil: true, move: false }); }
+    const log = (a: number, len: number, th: number) => { const ca = Math.cos(a), sa = Math.sin(a), pts: [number, number][] = [[-len / 2, -th / 2], [len / 2, -th / 2], [len / 2, th / 2], [-len / 2, th / 2]]; return polyD(pts.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca - th * 0.6] as [number, number])); };
+    parts.push({ name: "logs", d: [log(0.32, fw * 2.1, H * 0.12), log(-0.3, fw * 2, H * 0.11), log(0.05, fw * 1.6, H * 0.1)].join(" "), fill: lin(0, -H * 0.2, 0, 0, col(c.colors, 4, "#7a4a2a"), col(c.colors, 5, "#3a2214")), sil: true, move: false });
+  }
+  const base = camp ? -H * 0.1 : 0;
+  parts.push({ name: "flame", d: flameD(r, H, fw), y: base, fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)), glow: { color: col(c.colors, 1), size: H * 0.45, strength: 0.9 }, motion: fl(0, 1) });
+  parts.push({ name: "flame mid", d: flameD(r, H * 0.72, fw * 0.66), y: base, fill: lin(0, -H * 0.72, 0, 0, col(c.colors, 2), col(c.colors, 1)), motion: fl(0.33, 1.15) });
+  parts.push({ name: "flame core", d: flameD(r, H * 0.42, fw * 0.38), y: base, fill: lin(0, -H * 0.42, 0, 0, col(c.colors, 3), col(c.colors, 2)), motion: fl(0.66, 1.3) });
+  const ne = typeof o.embers === "number" ? o.embers : camp ? 7 : 3;
+  for (let i = 0; i < ne; i++) parts.push({ name: "ember", geom: { type: "ellipse", rx: H * 0.025, ry: H * 0.025 }, x: range(r, -0.4, 0.4) * fw, y: base - H * 0.6, fill: solid(col(c.colors, 2)), glow: { color: col(c.colors, 1), size: H * 0.06, strength: 1 }, move: false, motion: [{ type: "rise", speed: H * range(r, 0.4, 0.8), height: H * range(r, 1.2, 2), phase: r() }] });
+  return { parts, h: H };
+}
+
 const sway = (strength: number, stiffness: number, flutter: number): Motion => ({ type: "sway", strength, stiffness, flutter });
 export const ASSETS: Record<AssetId, AssetMeta> = {
   pine: { id: "pine", label: "Pine", kind: "item", size: 260, density: 0.25, colors: ["#1b4636", "#2c6a45", "#58a35f", "#5a3a26", "#8a6040"], motion: sway(0.5, 0.6, 0.3), build: pine },
@@ -256,6 +300,8 @@ export const ASSETS: Record<AssetId, AssetMeta> = {
   sky: { id: "sky", label: "Sky", kind: "layer", size: 1080, density: 0, colors: ["#2f6fd0", "#78b0ea", "#d4ebf8", "#fff1c9"], motion: null, depth: 0, build: sky },
   mountains: { id: "mountains", label: "Mountains", kind: "layer", size: 420, density: 0, colors: ["#4f6190", "#7d8fbf", "#c6d3ec", "#f6f9ff", "#b4c3e6"], motion: null, build: mountains },
   hills: { id: "hills", label: "Hills", kind: "layer", size: 260, density: 0, colors: ["#3b7a43", "#5d9e50", "#8cc86a", "#b4d0ea"], motion: null, build: hills },
+  water: { id: "water", label: "Water / lake", kind: "layer", size: 200, density: 0, colors: ["#8cc0e6", "#2f5f9e", "#f2f8ff", "#e8f4ff"], motion: null, build: water },
+  fire: { id: "fire", label: "Fire", kind: "item", size: 90, density: 0.02, colors: ["#e8401c", "#ff9a2e", "#ffd25a", "#fff6c8", "#7a4a2a", "#3a2214", "#8a8f99", "#4b505a"], motion: null, flat: false, build: fire },
 };
 export const ASSET_LIST = Object.values(ASSETS);
 export { clamp };

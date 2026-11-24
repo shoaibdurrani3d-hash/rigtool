@@ -168,6 +168,18 @@ export function GenEditor() {
       {sp.asset === "hills" ? range("amp", "Roll", 0.05, 0.9, 0.01, Number(opt("amp", 0.55)), (v) => ({ opts: { ...sp.opts, amp: v } })) : null}
       {sp.asset === "pine" || sp.asset === "mountains" ? <label className="prop"><span>Snow</span><input type="checkbox" className="gen-snow" checked={!!opt("snow", sp.asset === "mountains")} onChange={(e) => set({ opts: { ...sp.opts, snow: e.target.checked } }, "snow")} /></label> : null}
       {sp.asset === "moon" ? <label className="prop"><span>Sun</span><input type="checkbox" checked={!!opt("sun", false)} onChange={(e) => set({ opts: { ...sp.opts, sun: e.target.checked } }, "sun")} /></label> : null}
+      {sp.asset === "water" ? <>
+        {range("reflect", "Reflection", 0, 1, 0.01, Number(opt("reflect", 0.6)), (v) => ({ opts: { ...sp.opts, reflect: v } }))}
+        {range("ripple", "Ripples", 0, 24, 0.5, Number(opt("ripple", 6)), (v) => ({ opts: { ...sp.opts, ripple: v } }))}
+        {range("glints", "Glints", 0, 2.5, 0.05, Number(opt("glints", 1)), (v) => ({ opts: { ...sp.opts, glints: v } }))}
+        <p className="dim">The water mirrors everything drawn before it (sky, mountains, the far shore). Draw a lake shape with Path scatter (M).</p>
+      </> : null}
+      {sp.asset === "fire" ? <>
+        <Seg cls="fire-style" value={String(opt("style", "campfire")) as "campfire" | "flame"} options={[["campfire", "Campfire"], ["flame", "Flame only"]]} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "fire style")} />
+        {range("flicker", "Flicker", 0, 1.5, 0.01, Number(opt("flicker", 0.6)), (v) => ({ opts: { ...sp.opts, flicker: v } }))}
+        {range("embers", "Embers", 0, 16, 1, Number(opt("embers", opt("style", "campfire") === "flame" ? 3 : 7)), (v) => ({ opts: { ...sp.opts, embers: v } }))}
+        {opt("style", "campfire") !== "flame" ? <label className="prop"><span>Stone ring</span><input type="checkbox" checked={opt("stones", true) !== false} onChange={(e) => set({ opts: { ...sp.opts, stones: e.target.checked } }, "stones")} /></label> : null}
+      </> : null}
       {sp.asset === "rock" ? <label className="prop"><span>Style</span><select value={String(opt("style", "mixed"))} onChange={(e) => set({ opts: { ...sp.opts, style: e.target.value } }, "style")}><option value="mixed">Mixed</option><option value="round">Round</option><option value="faceted">Faceted</option></select></label> : null}
       {m.kind === "item" ? <><div className="dim">Edges</div>
         <Seg cls="gen-edges" value={sp.edges ?? "smooth"} options={[["smooth", "Smooth"], ["rough", "Rough"], ["sharp", "Sharp"]]} onPick={(v) => set({ edges: v }, "edges")} />

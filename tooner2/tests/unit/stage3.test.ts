@@ -92,3 +92,34 @@ describe("My library assets + automatic variation", () => {
     expect(a2.sources[0].parts.length).toBe(2); expect(a2.h).toBe(STD_H); expect(a2.slots).toEqual(["#7a4e2e", "#3f8a3a"]);
   });
 });
+
+describe("Stage 3 part 2: water + fire", async () => {
+  const { ASSETS } = await import("../../src/gen/assets");
+  it("water: a body with the reflection effect (box or drawn shore) + twinkling glints", () => {
+    const box = ASSETS.water.build(rng(1), { size: 200, w: 1000, h: 200, colors: ASSETS.water.colors, opts: {}, layer: 0, layers: 1 });
+    const body = box.parts.find((p) => p.water)!;
+    expect(body.water!.reflect).toBeGreaterThan(0); expect(body.water!.fade).toBeGreaterThan(0);
+    expect(box.parts.filter((p) => p.name === "glint").every((p) => p.motion?.[0].type === "twinkle")).toBe(true);
+    const poly: [number, number][] = [[0, -100], [400, -150], [600, 0], [100, 0]];
+    const lake = ASSETS.water.build(rng(1), { size: 200, w: 0, h: 0, colors: ASSETS.water.colors, opts: {}, layer: 0, layers: 1, poly });
+    const g = geomBox({ type: "path", d: lake.parts[0].d! });
+    expect(g.y0).toBeCloseTo(-150, 0); expect(g.x1).toBeCloseTo(600, 0);
+    for (const p of lake.parts.filter((q) => q.name === "glint")) { expect(p.x!).toBeGreaterThan(0); expect(p.x!).toBeLessThan(600); }
+  });
+  it("water drawn into a path: one layer instance at the shape's corner", () => {
+    const sp = defaultSpec("water", "path", undefined, { seed: 1, path: [[100, 600], [900, 600], [900, 800], [100, 800]] });
+    const it = instances(sp);
+    expect(it.length).toBe(1); expect(it[0].x).toBe(100); expect(it[0].y).toBe(800);
+    const g = addGenerator(emptyScene(), sp), kids = (g.scene.nodes[g.id] as { children: string[] }).children.map((c) => g.scene.nodes[c] as ShapeNode);
+    expect(kids[0].water).toBeTruthy();
+  });
+  it("fire: campfire parts, flicker on the flames (out of step), rising embers; flame only has no logs", () => {
+    const camp = ASSETS.fire.build(rng(2), { size: 90, w: 0, h: 0, colors: ASSETS.fire.colors, opts: {}, layer: 0, layers: 1 });
+    const fl = camp.parts.filter((p) => p.name.startsWith("flame"));
+    expect(fl.length).toBe(3);
+    expect(new Set(fl.map((p) => (p.motion![0] as { phase: number }).phase)).size).toBe(3);
+    expect(camp.parts.filter((p) => p.name === "ember").every((p) => p.motion![0].type === "rise")).toBe(true);
+    const torch = ASSETS.fire.build(rng(2), { size: 90, w: 0, h: 0, colors: ASSETS.fire.colors, opts: { style: "flame" }, layer: 0, layers: 1 });
+    expect(torch.parts.some((p) => p.name === "logs" || p.name === "stones")).toBe(false);
+  });
+});

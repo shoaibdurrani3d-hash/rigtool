@@ -35,7 +35,8 @@ export function themeColors(asset: AssetId, id: ThemeId): string[] {
   if (asset === "cloud") return [...T.cloud];
   if (asset === "mountains") return [...T.mountains];
   if (asset === "moon") return [...T.moon];
-  if (asset === "stars") return [...base];
+  if (asset === "stars" || asset === "fire") return [...base];      // light sources keep their own colours
+  if (asset === "water") return [mix(T.sky[2], T.sky[3], 0.4), mix(T.sky[1], "#0a1a33", 0.45), mix(T.sky[3], "#ffffff", 0.5), mix(T.sky[2], "#ffffff", 0.6)];      // the water takes the sky's colours
   const out = base.map((c) => darken(mix(c, T.tint, T.mix), T.dark));
   if (asset === "hills") out[3] = T.look(defaultLook()).haze.color;
   if (asset === "flowers") for (let i = 3; i < out.length; i++) out[i] = darken(mix(base[i], T.tint, T.mix * 0.5), T.dark * 0.6);      // petals stay brighter
