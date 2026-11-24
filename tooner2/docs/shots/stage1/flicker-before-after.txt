@@ -1,0 +1,3 @@
+tests/browser/flicker-video.cjs: video of a fast real-mouse drag creating a rectangle (headless Chromium), frames analysed at a point inside the shape.
+before (Stage 0 code, c32878a): while drawing 126 frames, shape MISSING in 83 of them
+after  (this round):            while drawing  95 frames, shape MISSING in 0 of them

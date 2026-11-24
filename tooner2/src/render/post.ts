@@ -1,0 +1,123 @@
+// Post effects on the GPU (Look & Light): bloom (bright pass + blur at 1/4 size), volume light rays (radial blur toward the light),
+// ground fog, grain (in world units, so it sticks to the picture), vignette (on the frame), colour grade. Only runs when some effect is on.
+import type { Look } from "../core/types";
+
+const FSV = `#version 300 es
+out vec2 vUV; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+const BRIGHT = `#version 300 es
+precision mediump float; in vec2 vUV; uniform sampler2D uT; uniform float uTh; out vec4 o;
+void main() { vec4 c = texture(uT, vUV); float l = dot(c.rgb, vec3(.299, .587, .114)); o = vec4(c.rgb * smoothstep(uTh, uTh + .25, l), 1.); }`;
+const BLUR = `#version 300 es
+precision mediump float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uDir; out vec4 o;
+void main() { vec4 s = texture(uT, vUV) * .227;
+  s += (texture(uT, vUV + uDir * 1.385) + texture(uT, vUV - uDir * 1.385)) * .316;
+  s += (texture(uT, vUV + uDir * 3.231) + texture(uT, vUV - uDir * 3.231)) * .070; o = s; }`;
+// light shafts (screen-space scattering): every pixel marches all the way to the light and gathers the bright pixels on the way; Length = how slowly they fade
+const RAYS = `#version 300 es
+precision mediump float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uLight; uniform float uLen; out vec4 o;
+void main() { vec2 d = (vUV - uLight) / 48.; vec2 p = vUV; vec3 s = vec3(0.); float w = 1., decay = mix(.9, .995, uLen);
+  for (int i = 0; i < 48; i++) { p -= d; s += texture(uT, p).rgb * w; w *= decay; } o = vec4(s * (2.5 / 48.), 1.); }`;
+const COMP = `#version 300 es
+precision highp float; in vec2 vUV; uniform sampler2D uScene, uBloom, uRays;
+uniform vec3 uView; uniform vec2 uSize; uniform vec4 uFrame;      // view: px per unit, cx, cy; frame: w, h (world)
+uniform float uBloomK; uniform vec3 uRaysC; uniform vec4 uFog; uniform vec2 uFogBand; uniform vec2 uGrain; uniform float uVig;
+uniform vec4 uGrade; uniform vec4 uTint; out vec4 o;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  vec3 c = texture(uScene, vUV).rgb;
+  vec2 px = vec2(vUV.x, 1. - vUV.y) * uSize, w = (px - uSize * .5) / uView.x + uView.yz;      // world position of this pixel
+  vec2 f = w / uFrame.xy;                                                                     // frame coordinates (0..1 inside the frame)
+  c += texture(uBloom, vUV).rgb * uBloomK + texture(uRays, vUV).rgb * uRaysC;
+  if (uFog.a > 0.) { float a = uFog.a * smoothstep(uFogBand.x, uFogBand.y, f.y) * (.8 + .4 * noise(w * .004 + vec2(0., f.y * 3.))); c = mix(c, uFog.rgb, clamp(a, 0., 1.)); }
+  // grade: exposure (stops), contrast, saturation, tint
+  c *= exp2(uGrade.x);
+  c = (c - .5) * (1. + uGrade.y) + .5;
+  float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1. + uGrade.z);
+  c = mix(c, c * uTint.rgb, uTint.a);
+  if (uVig > 0.) { vec2 q = f - .5; c *= 1. - uVig * smoothstep(.25, .75, length(q * vec2(1., uFrame.y / uFrame.x) * 1.2)); }
+  if (uGrain.x > 0.) { float g = hash(floor(w / max(.2, uGrain.y))) - .5; c += g * uGrain.x * .25; }
+  o = vec4(clamp(c, 0., 1.), 1.);
+}`;
+
+export const lookActive = (L: Look | undefined) => !!L && (L.bloom.strength > 0 || L.rays.strength > 0 || L.fog.density > 0 || L.grain.amount > 0 || L.vignette > 0 || L.grade.exposure !== 0 || L.grade.contrast !== 0 || L.grade.saturation !== 0 || L.grade.tintAmount > 0);
+const hex3 = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
+
+interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }
+export class Post {
+  private progs: Record<string, { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }> = {};
+  private scene: Target | null = null;
+  private small: Target[] = [];
+  private vao: WebGLVertexArrayObject;
+  constructor(private gl: WebGL2RenderingContext) {
+    const mk = (fs: string, names: string[]) => {
+      const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "post shader"); return x; };
+      const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, FSV)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "post link");
+      return { p, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) };
+    };
+    this.progs.bright = mk(BRIGHT, ["uT", "uTh"]);
+    this.progs.blur = mk(BLUR, ["uT", "uDir"]);
+    this.progs.rays = mk(RAYS, ["uT", "uLight", "uLen"]);
+    this.progs.comp = mk(COMP, ["uScene", "uBloom", "uRays", "uView", "uSize", "uFrame", "uBloomK", "uRaysC", "uFog", "uFogBand", "uGrain", "uVig", "uGrade", "uTint"]);
+    this.vao = gl.createVertexArray()!;
+  }
+  private target(t: Target | null, w: number, h: number): Target {
+    const gl = this.gl;
+    if (t && t.w === w && t.h === h) return t;
+    if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+    const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const fb = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fb, w, h };
+  }
+  // the framebuffer the scene is drawn into (full size)
+  begin(W: number, H: number): WebGLFramebuffer {
+    this.scene = this.target(this.scene, W, H);
+    return this.scene.fb;
+  }
+  sceneTexture() { return this.scene!.tex; }
+  private pass(name: string, dst: Target | null, W: number, H: number, setup: (u: Record<string, WebGLUniformLocation | null>) => void, srcs: WebGLTexture[]) {
+    const gl = this.gl, pr = this.progs[name];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null);
+    gl.viewport(0, 0, dst ? dst.w : W, dst ? dst.h : H);
+    gl.useProgram(pr.p); gl.bindVertexArray(this.vao); gl.disable(gl.BLEND);
+    srcs.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+    setup(pr.u);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  // run the effects and write the final picture to the screen
+  finish(L: Look, W: number, H: number, view: { cx: number; cy: number; pxPerUnit: number }, fw: number, fh: number) {
+    const gl = this.gl, sw = Math.max(1, W >> 2), sh = Math.max(1, H >> 2);
+    for (let i = 0; i < 3; i++) this.small[i] = this.target(this.small[i] ?? null, sw, sh);
+    const [A, B, R] = this.small, src = this.scene!.tex;
+    const needBright = L.bloom.strength > 0 || L.rays.strength > 0;
+    if (needBright) {
+      this.pass("bright", A, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform1f(u.uTh, L.rays.strength > 0 && L.bloom.strength <= 0 ? 0.55 : L.bloom.threshold); }, [src]);
+      if (L.rays.strength > 0) {
+        const lx = (L.rays.x * fw - view.cx) * view.pxPerUnit / W + 0.5, ly = 1 - ((L.rays.y * fh - view.cy) * view.pxPerUnit / H + 0.5);
+        this.pass("rays", R, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uLight, lx, ly); gl.uniform1f(u.uLen, Math.max(0.05, Math.min(1, L.rays.length))); }, [A.tex]);
+      }
+      if (L.bloom.strength > 0) {
+        const r = Math.max(0.5, (L.bloom.radius * view.pxPerUnit) / 4 / 3.2);      // radius in world units -> tap spacing at 1/4 size (the 5-tap kernel reaches ~3.2 spacings)
+        for (let it = 0; it < 2; it++) {
+          this.pass("blur", B, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uDir, (r * (it + 1)) / sw, 0); }, [A.tex]);
+          this.pass("blur", A, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uDir, 0, (r * (it + 1)) / sh); }, [B.tex]);
+        }
+      }
+    }
+    const [fr, fg, fb] = hex3(L.fog.color), [tr, tg, tb] = hex3(L.grade.tint), [rr, rg, rb] = hex3(L.rays.color);
+    if (!(L.rays.strength > 0)) { gl.bindFramebuffer(gl.FRAMEBUFFER, R.fb); gl.viewport(0, 0, sw, sh); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    if (!(L.bloom.strength > 0)) { gl.bindFramebuffer(gl.FRAMEBUFFER, A.fb); gl.viewport(0, 0, sw, sh); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    this.pass("comp", null, W, H, (u) => {
+      gl.uniform1i(u.uScene, 0); gl.uniform1i(u.uBloom, 1); gl.uniform1i(u.uRays, 2);
+      gl.uniform3f(u.uView, view.pxPerUnit, view.cx, view.cy); gl.uniform2f(u.uSize, W, H); gl.uniform4f(u.uFrame, fw, fh, 0, 0);
+      gl.uniform1f(u.uBloomK, L.bloom.strength); gl.uniform3f(u.uRaysC, rr * L.rays.strength, rg * L.rays.strength, rb * L.rays.strength);
+      gl.uniform4f(u.uFog, fr, fg, fb, L.fog.density); gl.uniform2f(u.uFogBand, L.fog.top, Math.max(L.fog.top + 0.01, L.fog.bottom));
+      gl.uniform2f(u.uGrain, L.grain.amount, L.grain.size); gl.uniform1f(u.uVig, L.vignette);
+      gl.uniform4f(u.uGrade, L.grade.exposure, L.grade.contrast, L.grade.saturation, 0); gl.uniform4f(u.uTint, tr, tg, tb, L.grade.tintAmount);
+    }, [src, A.tex, R.tex]);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+}

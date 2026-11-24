@@ -5,7 +5,7 @@ import { registerGlobalActions, fitFrame } from "./actions";
 import { comboOf, findAction, register } from "./shortcuts";
 import { ModePanel, ShortcutsDialog, StatusBar, Toolbar, TopBar } from "./Chrome";
 import { Inspector, Outliner } from "./Panels";
-import Viewport, { clientToWorld, renderer, worldToClient } from "./Viewport";
+import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
 import { live, useApp } from "./store";
 
 registerGlobalActions();
@@ -65,5 +65,5 @@ export default function App() {
 
 // test / debugging hooks (tiny; also handy in the desktop app's dev tools)
 Object.assign(window as unknown as Record<string, unknown>, {
-  __t2: { useApp, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, idle: () => renderer?.idle() ?? Promise.resolve(), boot: performance.now() },
+  __t2: { useApp, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, idle: () => renderer?.idle() ?? Promise.resolve(), boot: performance.now() },
 });

@@ -1,13 +1,27 @@
 // Save / load the open "tooner2" JSON format: versioned, validated, migrated; unknown fields are kept (in `extra`) so newer files are not damaged.
-import { FORMAT, VERSION, type Doc, type Id, type SceneNode } from "./types";
-import { emptyScene } from "./doc";
+import { FORMAT, VERSION, type Doc, type Id, type Look, type SceneNode } from "./types";
+import { emptyScene, defaultLook, DEFAULT_PALETTE } from "./doc";
 
 export const toJSON = (doc: Doc) => JSON.stringify({ ...doc, format: FORMAT, version: VERSION }, null, 1);
 
 // version -> function that upgrades a raw object from that version to the next one
-const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {};
+const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
+  // 1 -> 2 (Stage 1): the scene gets look (all effects off), camera (at rest) and palette; old shapes keep their solid fills
+  1: (raw) => { const sc = { ...((raw.scene as Record<string, unknown>) || {}) }; sc.look ??= defaultLook(); sc.camera ??= { x: 0, y: 0, zoom: 1 }; sc.palette ??= [...DEFAULT_PALETTE]; return { ...raw, scene: sc, version: 2 }; },
+};
+// merge a stored object onto defaults, keeping only known keys with the right type
+function merge<T>(def: T, v: unknown): T {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return def;
+  const out: Record<string, unknown> = { ...(def as Record<string, unknown>) };
+  for (const [k, d] of Object.entries(def as Record<string, unknown>)) {
+    const x = (v as Record<string, unknown>)[k];
+    if (d && typeof d === "object" && !Array.isArray(d)) out[k] = merge(d, x);
+    else if (typeof x === typeof d && (typeof x !== "number" || Number.isFinite(x))) out[k] = x;
+  }
+  return out as T;
+}
 
-const KNOWN = new Set(["id", "kind", "name", "parent", "visible", "locked", "opacity", "depth", "t", "geom", "fill", "stroke", "children", "extra"]);
+const KNOWN = new Set(["id", "kind", "name", "parent", "visible", "locked", "opacity", "depth", "t", "geom", "fill", "stroke", "children", "extra", "blend", "glow"]);
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
 export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
@@ -33,7 +47,7 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
     else {
       const g = n0.geom as SceneNode extends never ? never : Record<string, unknown>;
       if (!g || typeof g.type !== "string") { warnings.push(`node ${id}: no geometry, skipped`); continue; }
-      nodes[id] = { ...common, kind: "shape", geom: g as never, fill: (n0.fill as never) ?? null, stroke: (n0.stroke as never) ?? null };
+      nodes[id] = { ...common, kind: "shape", geom: g as never, fill: (n0.fill as never) ?? null, stroke: (n0.stroke as never) ?? null, ...(typeof n0.blend === "string" && n0.blend !== "normal" ? { blend: n0.blend as never } : {}), ...(n0.glow && typeof n0.glow === "object" ? { glow: n0.glow as never } : {}) };
     }
   }
   // integrity: parents and child lists must point at existing nodes
@@ -44,5 +58,7 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
   const root = (Array.isArray(sc.root) ? (sc.root as Id[]) : []).filter((id) => nodes[id] && !nodes[id].parent);
   for (const n of Object.values(nodes)) if (!n.parent && !root.includes(n.id)) root.push(n.id);
   const meta = (raw.meta || {}) as Record<string, unknown>;
-  return { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root } }, warnings };
+  const look = merge<Look>(defaultLook(), sc.look), cam = merge(base.camera, sc.camera);
+  const palette = Array.isArray(sc.palette) && sc.palette.every((c) => typeof c === "string") ? (sc.palette as string[]) : [...DEFAULT_PALETTE];
+  return { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root, look, camera: cam, palette } }, warnings };
 }

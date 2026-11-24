@@ -1,14 +1,15 @@
 // Environment mode (Stage 0 part): shape tools, a palette, a sample scene and a stress test. Generators, scatter brushes, motion and image-to-vector come in Stages 2-4.
 import { useState } from "react";
-import { addNodes, makeShape } from "../core/doc";
+import { addNodes, makeShape, DEFAULT_PALETTE } from "../core/doc";
+import { createTool, curvePenTool, freehandTool, gradientTool, penOptions, penTool } from "../ui/tools";
+import { campfireForest } from "./samples";
 import type { ShapeNode } from "../core/types";
 import { useApp } from "../ui/store";
 import type { ModeModule } from "./registry";
 
-// night palette taken from the owner's reference set (moonlit blues / purples, warm accents)
-export const PALETTE = ["#0b1430", "#14244f", "#1f3a73", "#2c5596", "#4a7bc0", "#8fb4e8", "#e9f0ff", "#3a2a5e", "#6a4c9c", "#f6c35b", "#ff8a3d", "#2e5e3a", "#1d3b26", "#0d1a12"];
-let fill = PALETTE[4];
-const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+export const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const PALETTE = DEFAULT_PALETTE;
+const fillNow = () => useApp.getState().fillColor;
 
 const box = (x0: number, y0: number, x1: number, y1: number, sq: boolean) => { let w = Math.abs(x1 - x0), h = Math.abs(y1 - y0); if (sq) w = h = Math.max(w, h); return { cx: x0 + (Math.sign(x1 - x0) || 1) * w / 2, cy: y0 + (Math.sign(y1 - y0) || 1) * h / 2, w, h }; };
 
@@ -40,7 +41,8 @@ function sampleScene(): ShapeNode[] {
 }
 
 function Panel() {
-  const [cur, setCur] = useState(fill), setScene = useApp((s) => s.setScene);
+  const palette = useApp((s) => s.doc.scene.palette), cur = useApp((s) => s.fillColor), tool = useApp((s) => s.tool), setScene = useApp((s) => s.setScene);
+  const [, tick] = useState(0);
   const addAll = (list: ShapeNode[], label: string) => { const s = useApp.getState(); setScene(addNodes(s.doc.scene, list), label); };
   const stress = () => {
     const r = rng(42), list: ShapeNode[] = [], kinds = ["rect", "ellipse", "polygon"] as const;
@@ -51,12 +53,28 @@ function Panel() {
     }
     addAll(list, "Stress test");
   };
+  const opt = (k: keyof typeof penOptions, v: never) => { (penOptions as Record<string, unknown>)[k] = v; tick((x) => x + 1); };
+  const isPen = tool === "pen" || tool === "curve" || tool === "freehand";
   return (
     <>
       <h4>Environment</h4>
-      <div className="dim">Fill colour for new shapes</div>
-      <div className="swatches">{PALETTE.map((c) => <button key={c} className={"sw" + (c === cur ? " on" : "")} style={{ background: c, outline: c === cur ? "2px solid #fff" : "none" }} title={c} onClick={() => { fill = c; setCur(c); }} />)}</div>
+      <div className="dim">Colour for new shapes (scene palette)</div>
+      <div className="swatches">{palette.map((c, i) => <button key={c + i} className={"sw" + (c === cur ? " on" : "")} style={{ background: c, outline: c === cur ? "2px solid #fff" : "none" }} title={c} onClick={() => useApp.setState({ fillColor: c })} />)}
+        <input type="color" className="sw-pick" value={cur} title="Any colour" onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></div>
+      {isPen ? <div className="penopts">
+        <h4>Pen options</h4>
+        <label className="prop"><span>Width</span><input type="number" min={0.5} max={200} step={0.5} value={penOptions.width} onChange={(e) => opt("width", Math.max(0.5, +e.target.value) as never)} /></label>
+        {tool === "freehand" ? <>
+          <label className="prop"><span>Smoothing</span><input type="range" min={0} max={1} step={0.05} value={penOptions.smooth} onChange={(e) => opt("smooth", +e.target.value as never)} /></label>
+          <label className="prop"><span>Makes</span><select value={penOptions.brush} onChange={(e) => opt("brush", e.target.value as never)}><option value="ribbon">Brush stroke (filled)</option><option value="line">Line (stroke)</option></select></label>
+          <label className="prop"><span>Pen pressure</span><input type="checkbox" checked={penOptions.pressure} onChange={(e) => opt("pressure", e.target.checked as never)} /></label>
+          <label className="prop"><span>Taper ends</span><input type="checkbox" checked={penOptions.taper} onChange={(e) => opt("taper", e.target.checked as never)} /></label>
+          <label className="prop"><span>Close shapes</span><input type="checkbox" checked={penOptions.closeShapes} onChange={(e) => opt("closeShapes", e.target.checked as never)} /></label>
+          <p className="dim">Draw with the mouse or a tablet pen (pressure = width). End near the start = a filled shape.</p>
+        </> : <p className="dim">{tool === "pen" ? "Click = corner, drag = smooth curve (Alt = cusp). Click the first point to close; Enter / double-click finishes; Backspace removes the last point." : "Click points: the curve stays smooth through them. Alt+click = corner. Click the first point to close; Enter finishes."}</p>}
+      </div> : null}
       <button className="sample" onClick={() => addAll(sampleScene(), "Sample scene")}>Add sample: moonlit lake</button>
+      <button className="sample2" onClick={() => { const s = useApp.getState(), r = campfireForest(s.doc.scene); setScene(r, "Sample: campfire forest"); }}>Sample: blue campfire forest (Stage 1 look)</button>
       <button className="stress" onClick={stress}>Stress test: add 1000 shapes</button>
       <p className="dim">Generators, scatter brush, wind / water / fire motion and image to vector arrive in Stages 2-4.</p>
     </>
@@ -67,10 +85,14 @@ const mode: ModeModule = {
   id: "environment",
   tools: [
     { id: "select", label: "Select", key: "V", hint: "Click to select, drag to move, drag on empty space for a box" },
-    { id: "rect", label: "Rectangle", key: "R", hint: "Drag to draw (Shift = square)", create: (x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "rect", w: b.w, h: b.h }, b.cx, b.cy, fill); } },
-    { id: "ellipse", label: "Ellipse", key: "E", hint: "Drag to draw (Shift = circle)", create: (x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "ellipse", rx: b.w / 2, ry: b.h / 2 }, b.cx, b.cy, fill); } },
-    { id: "polygon", label: "Polygon", key: "P", hint: "Drag from the centre", create: (x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 6, radius: r }, x0, y0, fill); } },
-    { id: "star", label: "Star", key: "S", hint: "Drag from the centre", create: (x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 5, radius: r, star: 0.45 }, x0, y0, fill, "Star"); } },
+    { id: "rect", label: "Rectangle", key: "R", hint: "Drag to draw (Shift = square)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "rect", w: b.w, h: b.h }, b.cx, b.cy, fillNow()); }) },
+    { id: "ellipse", label: "Ellipse", key: "E", hint: "Drag to draw (Shift = circle)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "ellipse", rx: b.w / 2, ry: b.h / 2 }, b.cx, b.cy, fillNow()); }) },
+    { id: "polygon", label: "Polygon", key: "Y", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 6, radius: r }, x0, y0, fillNow()); }, true) },
+    { id: "star", label: "Star", key: "S", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 5, radius: r, star: 0.45 }, x0, y0, fillNow(), "Star"); }, true) },
+    { id: "pen", label: "Pen", key: "P", hint: "Click = corner, drag = curve; click the first point to close", handler: penTool },
+    { id: "curve", label: "Curve pen", key: "Shift+P", hint: "Click points, the curve stays smooth (Alt = corner)", handler: curvePenTool },
+    { id: "freehand", label: "Freehand", key: "N", hint: "Draw freely (tablet pressure = width), smoothed into clean curves", handler: freehandTool },
+    { id: "gradient", label: "Gradient", key: "G", hint: "Drag on the selected shape to set its gradient; drag the handles", handler: gradientTool },
   ],
   Panel,
 };

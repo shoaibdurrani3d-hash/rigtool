@@ -1,53 +1,77 @@
-// The viewport / export renderer. Vector shapes stay vectors in the document; each one is rasterised by the worker pool at the size it has on
-// screen (half-octave zoom buckets), in batches, packed into an atlas held in ONE texture array, and the GPU (WebGL2) composites everything in
-// a single instanced draw call: panning never re-rasterises, moving / rotating neither; zooming re-rasterises only shapes that cross a bucket
-// (the old bitmap is drawn scaled meanwhile). The frame border and the dimmed area outside the frame are drawn here too (no 2D overlay work per frame).
-import { affApply, affMul, affOf, affScale, contentKey, geomBox, strokePad, type Aff } from "../core/geom";
-import type { Id, Scene } from "../core/types";
+// The viewport / export renderer. Vector shapes stay vectors in the document; each one is rasterised at the size it has on screen (half-octave
+// zoom buckets), in batches by the worker pool, packed into an atlas held in ONE texture array; the GPU (WebGL2) composites with instanced draws.
+// Panning never re-rasterises; moving / rotating neither; zooming re-rasterises only shapes that cross a bucket (the old bitmap is drawn scaled meanwhile).
+// No flicker: a shape whose content changed keeps showing its previous bitmap until the new one arrives, and a few small changed shapes
+// (an edit) are rasterised on the spot. Stage 1: camera parallax by depth, depth haze, blend modes, glow sprites, post effects (post.ts).
+import { affApply, affMul, affOf, affScale, camAff, contentKey, geomBox, strokePad, type Aff } from "../core/geom";
+import type { Blend, Id, Scene, ShapeNode } from "../core/types";
 import { Atlas, type Slot } from "./atlas";
 import { RasterPool } from "./rasterPool";
-import type { BatchResult } from "./raster";
+import { measure, rasterBatch, type BatchResult, type RasterJob } from "./raster";
+import { Post, lookActive } from "./post";
 
 export interface View { cx: number; cy: number; zoom: number }      // world point at the canvas centre, CSS px per world unit
 interface Entry { slot: Slot; x0: number; y0: number; w: number; h: number }
-export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number }
+export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number; sync: number; post: boolean }
 
 const VS = `#version 300 es
-layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in float aLayer;
-uniform vec3 uView; uniform vec2 uSize; out vec2 vUV; out vec4 vTint; flat out float vLayer;
+layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec2 aLH;
+uniform vec3 uView; uniform vec2 uSize; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze;
 const vec2 Q[6] = vec2[6](vec2(0.,0.), vec2(1.,0.), vec2(0.,1.), vec2(1.,0.), vec2(1.,1.), vec2(0.,1.));
 void main() {
   vec2 q = Q[gl_VertexID], l = aRect.xy + q * aRect.zw;
   vec2 w = vec2(dot(aA, vec3(l, 1.)), dot(aB, vec3(l, 1.)));
   vec2 s = (w - uView.yz) * uView.x + uSize * 0.5;
-  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLayer;
+  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y;
   gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.);
 }`;
 const FS = `#version 300 es
 precision mediump float; precision mediump sampler2DArray;
-in vec2 vUV; in vec4 vTint; flat in float vLayer; uniform sampler2DArray uTex; out vec4 o;
-void main() { o = texture(uTex, vec3(vUV, vLayer)) * vTint; }`;
-const FLOATS = 19, MAX_LAYERS = 8;
+in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; uniform sampler2DArray uTex; uniform vec3 uHaze; out vec4 o;
+void main() { vec4 c = texture(uTex, vec3(vUV, vLayer)) * vTint; c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c; }`;
+// overlay / colour blend: reads the backdrop (a copy of what is drawn so far) and mixes by the shape's alpha (blending off)
+const FSX = `#version 300 es
+precision highp float; precision mediump sampler2DArray;
+in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; uniform sampler2DArray uTex; uniform sampler2D uBack; uniform vec2 uSize; uniform int uMode; uniform vec3 uHaze; out vec4 o;
+float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
+vec3 setLum(vec3 c, float l) { c += l - lum(c); float L = lum(c), n = min(min(c.r, c.g), c.b), x = max(max(c.r, c.g), c.b);
+  if (n < 0.) c = L + (c - L) * L / (L - n); if (x > 1.) c = L + (c - L) * (1. - L) / (x - L); return c; }
+void main() {
+  vec4 s = texture(uTex, vec3(vUV, vLayer)) * vTint; s.rgb = mix(s.rgb, uHaze * s.a, vHaze);
+  vec4 d = vec4(texture(uBack, gl_FragCoord.xy / uSize).rgb, 1.);
+  vec3 sc = s.a > 0. ? s.rgb / s.a : vec3(0.), r;
+  if (uMode == 0) r = mix(2. * sc * d.rgb, 1. - 2. * (1. - sc) * (1. - d.rgb), step(.5, d.rgb));
+  else r = setLum(sc, lum(d.rgb));
+  o = vec4(mix(d.rgb, r, s.a), d.a + s.a * (1. - d.a));
+}`;
+const FLOATS = 20, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
+const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const KEYS = new WeakMap<object, string>();      // nodes are immutable: their raster key is computed once
 export const bucket = (s: number) => Math.min(32, Math.max(1 / 32, Math.pow(2, Math.round(Math.log2(Math.max(1e-6, s)) * 2) / 2)));
-const hex = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})$/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
+const hex = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
+  private progX: WebGLProgram;
   private vbo: WebGLBuffer;
   private vao: WebGLVertexArrayObject;
   private tex: WebGLTexture | null = null;
+  private back: { tex: WebGLTexture; w: number; h: number } | null = null;
   private layers = 0;
   private atlas: Atlas;
   private entries = new Map<string, Entry>();          // content@k -> slot
   private byContent = new Map<string, number[]>();     // content -> buckets available
+  private lastByNode = new Map<string, string>();      // node id -> the last key drawn for it (shown while its new content rasterises)
   private white: Slot | null = null;
   private data = new Float32Array(FLOATS * 1024);
+  private blends: number[] = [];
   private loc: Record<string, WebGLUniformLocation | null> = {};
+  private locX: Record<string, WebGLUniformLocation | null> = {};
+  private post: Post;
   readonly pool: RasterPool;
-  stats: RenderStats = { ms: 0, items: 0, drawn: 0, calls: 0, queued: 0, pages: 0, textures: 0 };
-  prof = { uploadMs: 0, uploads: 0 };
+  stats: RenderStats = { ms: 0, items: 0, drawn: 0, calls: 0, queued: 0, pages: 0, textures: 0, sync: 0, post: false };
+  prof = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
   onDirty: () => void = () => {};
   background = "#2a2a2e";
   showFrame = true;        // border + dimmed outside (viewport); off for exports
@@ -57,16 +81,16 @@ export class Renderer {
     if (!gl) throw new Error("WebGL2 is not available");
     this.gl = gl;
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "shader"); return x; };
-    const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link");
-    this.prog = p;
-    for (const u of ["uView", "uSize", "uTex"]) this.loc[u] = gl.getUniformLocation(p, u);
+    const link = (fs: string) => { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link"); return p; };
+    this.prog = link(FS); this.progX = link(FSX);
+    for (const u of ["uView", "uSize", "uTex", "uHaze"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    const at = (loc: number, n: number, off: number) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, FLOATS * 4, off * 4); gl.vertexAttribDivisor(loc, 1); };
-    at(0, 3, 0); at(1, 3, 3); at(2, 4, 6); at(3, 4, 10); at(4, 4, 14); at(5, 1, 18);
+    for (const loc of [0, 1, 2, 3, 4, 5]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
+    this.post = new Post(gl);
   }
 
   // the texture array grows (1, 2, 4, 8 layers) by copying the old layers: GPU memory follows what the scene needs
@@ -89,7 +113,7 @@ export class Renderer {
     const gl = this.gl;
     this.ensureLayers(slot.page + 1);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !(src instanceof Uint8Array));      // raw bytes are already premultiplied (and WebGL2 forbids the flag for them)
     if (src instanceof Uint8Array) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page, slot.w, slot.h, 1, gl.RGBA, gl.UNSIGNED_BYTE, src);
     else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page, slot.w, slot.h, 1, gl.RGBA, gl.UNSIGNED_BYTE, src);
   }
@@ -98,11 +122,11 @@ export class Renderer {
     return this.white;
   }
   // every page is full: forget all bitmaps (what is visible is rasterised again)
-  private reset() { this.atlas.clear(); this.entries.clear(); this.byContent.clear(); this.white = null; }
-  private receive(r: BatchResult) {
+  private reset() { this.atlas.clear(); this.entries.clear(); this.byContent.clear(); this.lastByNode.clear(); this.white = null; }
+  private receive(r: BatchResult, quiet = false) {
     const T = performance.now();
     try {
-      if (!r.bmp || !r.items.length) { r.bmp?.close(); this.onDirty(); return; }
+      if (!r.bmp || !r.items.length) { r.bmp?.close(); if (!quiet) this.onDirty(); return; }
       let slot = this.atlas.alloc(r.W, r.H);
       if (!slot) { this.reset(); slot = this.atlas.alloc(r.W, r.H); }
       if (!slot) { r.bmp.close(); return; }
@@ -113,8 +137,14 @@ export class Renderer {
         if (!list.includes(k)) list.push(k);
         this.byContent.set(c, list);
       }
-      this.onDirty();
+      if (!quiet) this.onDirty();
     } finally { this.prof.uploadMs += performance.now() - T; this.prof.uploads++; }
+  }
+  private nearest(c: string, k: number): Entry | undefined {
+    const alt = this.byContent.get(c);
+    if (!alt?.length) return undefined;
+    const kb = alt.reduce((a, q) => (Math.abs(Math.log2(q / k)) < Math.abs(Math.log2(a / k)) ? q : a));
+    return this.entries.get(c + "@" + kb);
   }
 
   // draw the scene; dpr = device pixels per CSS px
@@ -122,69 +152,141 @@ export class Renderer {
     const T0 = performance.now(), gl = this.gl;
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size;
-    let n = 0;
-    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number) => {
-      if (this.data.length < (n + 1) * FLOATS) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; }
-      const d = this.data, o = n * FLOATS;
-      d[o] = m[0]; d[o + 1] = m[2]; d[o + 2] = m[4]; d[o + 3] = m[1]; d[o + 4] = m[3]; d[o + 5] = m[5];
-      d[o + 6] = x0; d[o + 7] = y0; d[o + 8] = w; d[o + 9] = h;
-      d[o + 10] = s.x / sz; d[o + 11] = s.y / sz; d[o + 12] = (s.x + s.w) / sz; d[o + 13] = (s.y + s.h) / sz;
-      d[o + 14] = t0; d[o + 15] = t1; d[o + 16] = t2; d[o + 17] = t3; d[o + 18] = s.page;
-      n++;
-    };
-    const wh = this.whiteSlot(), solid: Slot = { ...wh, x: wh.x + 1, y: wh.y + 1, w: 2, h: 2 }, I: Aff = [1, 0, 0, 1, 0, 0];
-    const rect = (x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number) => push(I, x, y, w, h, solid, r * a, g * a, b * a, a);
-    const [br, bg, bb] = hex(scene.frame.bg);
-    rect(0, 0, scene.frame.w, scene.frame.h, br, bg, bb, 1);
-    const jobs: { key: string; geom: never; fill: never; stroke: never; k: number }[] = [];
+    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, cam = scene.camera, fw = scene.frame.w, fh = scene.frame.h;
+    const hazeK = look?.haze.strength ?? 0;
+    // 1) visible shapes with their matrices + raster keys
+    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number }
+    const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
     const halfW = cssW / 2 / view.zoom, halfH = cssH / 2 / view.zoom;
     const walk = (ids: Id[], parent: Aff, op: number) => {
       for (const id of ids) {
         const nd = scene.nodes[id];
         if (!nd || !nd.visible || hidden?.has(id)) continue;
-        const m = affMul(parent, affOf(nd.t)), o = op * nd.opacity;
-        if (nd.kind === "group") { walk(nd.children, m, o); continue; }
+        const local = affMul(parent, affOf(nd.t)), o = op * nd.opacity;
+        if (nd.kind === "group") { walk(nd.children, local, o); continue; }
         count++;
         if (o <= 0) continue;
-        const b = geomBox(nd.geom), pad = strokePad(nd.stroke);
+        const m = affMul(camAff(cam, fw, fh, nd.depth), local);
+        const b = geomBox(nd.geom), pad = strokePad(nd.stroke) + (nd.glow ? nd.glow.size * 2.2 / Math.max(1e-6, affScale(local)) : 0);
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const [x, y] of [[b.x0 - pad, b.y0 - pad], [b.x1 + pad, b.y0 - pad], [b.x0 - pad, b.y1 + pad], [b.x1 + pad, b.y1 + pad]]) { const q = affApply(m, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
         if (x1 < view.cx - halfW || x0 > view.cx + halfW || y1 < view.cy - halfH || y0 > view.cy + halfH) continue;      // off screen: not drawn, not rasterised
         let c = KEYS.get(nd);
         if (!c) { c = contentKey(nd.geom, nd.fill, nd.stroke); KEYS.set(nd, c); }
-        const k = bucket(affScale(m) * pxPerUnit), key = c + "@" + k;
-        let e = this.entries.get(key);
-        if (!e) {
-          jobs.push({ key, geom: nd.geom as never, fill: nd.fill as never, stroke: nd.stroke as never, k });
-          const alt = this.byContent.get(c);      // meanwhile: the nearest bucket we already have, drawn scaled
-          if (alt?.length) { const kb = alt.reduce((a, q) => (Math.abs(Math.log2(q / k)) < Math.abs(Math.log2(a / k)) ? q : a)); e = this.entries.get(c + "@" + kb); }
+        const k = bucket(affScale(m) * pxPerUnit), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key };
+        if (!this.entries.has(key)) jobs.push({ key, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k });
+        if (nd.glow && nd.glow.strength > 0) {
+          const gsize = nd.glow.size / Math.max(1e-6, affScale(local)), gk = "g" + c + nd.glow.color + Math.round(gsize * 100) + "@" + k;
+          v.gk = gk; v.gsize = gsize;
+          if (!this.entries.has(gk)) jobs.push({ key: gk, geom: nd.geom, fill: null, stroke: null, k, glow: { color: nd.glow.color, size: gsize } });
         }
-        if (e) push(m, e.x0, e.y0, e.w, e.h, e.slot, o, o, o, o);
+        vis.push(v);
       }
     };
-    walk(scene.root, I, 1);
-    const drawn = n - 1;
+    walk(scene.root, [1, 0, 0, 1, 0, 0], 1);
+    // 2) a few small new bitmaps (an edit, a shape being changed): rasterise right now so the next frame is complete (no flicker)
+    let sync = 0;
+    if (jobs.length && jobs.length <= SYNC_JOBS && typeof OffscreenCanvas !== "undefined") {
+      const px = jobs.reduce((a, j) => { const q = measure(j); return a + q.pw * q.ph; }, 0);
+      if (px <= SYNC_PX) {
+        const T = performance.now();
+        let rest = jobs;
+        while (rest.length) { const { res, used } = rasterBatch(rest); this.receive(res, true); rest = rest.slice(Math.max(1, used)); }
+        sync = jobs.length; this.prof.syncMs += performance.now() - T; this.prof.syncJobs += sync;
+      }
+    }
+    if (!sync && jobs.length) this.pool.request(jobs);
+    // 3) instances (back to front); blend code per instance
+    let n = 0;
+    this.blends.length = 0;
+    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number) => {
+      if (this.data.length < (n + 1) * FLOATS) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; }
+      const d = this.data, o = n * FLOATS;
+      d[o] = m[0]; d[o + 1] = m[2]; d[o + 2] = m[4]; d[o + 3] = m[1]; d[o + 4] = m[3]; d[o + 5] = m[5];
+      d[o + 6] = x0; d[o + 7] = y0; d[o + 8] = w; d[o + 9] = h;
+      d[o + 10] = s.x / sz; d[o + 11] = s.y / sz; d[o + 12] = (s.x + s.w) / sz; d[o + 13] = (s.y + s.h) / sz;
+      d[o + 14] = t0; d[o + 15] = t1; d[o + 16] = t2; d[o + 17] = t3; d[o + 18] = s.page; d[o + 19] = haze;
+      this.blends.push(blend);
+      n++;
+    };
+    const wh = this.whiteSlot(), solid: Slot = { ...wh, x: wh.x + 1, y: wh.y + 1, w: 2, h: 2 }, I: Aff = [1, 0, 0, 1, 0, 0];
+    const rect = (x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number) => push(I, x, y, w, h, solid, r * a, g * a, b * a, a, 0, 0);
+    const [br, bg, bb] = hex(scene.frame.bg);
+    rect(0, 0, fw, fh, br, bg, bb, 1);
+    for (const v of vis) {
+      const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
+      if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0); } }
+      let e = this.entries.get(v.key);
+      if (e) this.lastByNode.set(v.nd.id, v.key);
+      else { e = this.nearest(v.c, v.k); if (!e) { const last = this.lastByNode.get(v.nd.id); if (last) e = this.entries.get(last); } }
+      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze);
+    }
+    const drawn = n - 1, sceneN = n;
     if (this.showFrame) {
-      // dim everything outside the frame (4 rects), then a 1-px border
-      const vx0 = view.cx - halfW, vy0 = view.cy - halfH, vx1 = view.cx + halfW, vy1 = view.cy + halfH, fw = scene.frame.w, fh = scene.frame.h, px = 1 / view.zoom;
+      // dim everything outside the frame (4 rects), then a 1-px border: drawn after the post effects
+      const vx0 = view.cx - halfW, vy0 = view.cy - halfH, vx1 = view.cx + halfW, vy1 = view.cy + halfH, px = 1 / view.zoom;
       const dim = (x0: number, y0: number, x1: number, y1: number) => { if (x1 > x0 && y1 > y0) rect(x0, y0, x1 - x0, y1 - y0, 0.118, 0.118, 0.133, 0.62); };
       dim(vx0, vy0, vx1, Math.min(0, vy1)); dim(vx0, Math.max(fh, vy0), vx1, vy1); dim(vx0, 0, Math.min(0, vx1), fh); dim(Math.max(fw, vx0), 0, vx1, fh);
       for (const [x, y, w, h] of [[0, 0, fw, px], [0, fh - px, fw, px], [0, 0, px, fh], [fw - px, 0, px, fh]]) rect(x, y, w, h, 1, 1, 1, 0.35);
     }
-    if (jobs.length) this.pool.request(jobs);
+    // 4) draw: scene into the post framebuffer when an effect is on, else straight to the screen
+    const usePost = lookActive(look);
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, n * FLOATS), gl.STREAM_DRAW);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.post.begin(W, H) : null);
     gl.viewport(0, 0, W, H);
     const [r0, g0, b0] = hex(this.background);
     gl.clearColor(r0, g0, b0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.useProgram(this.prog); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, n * FLOATS), gl.STREAM_DRAW);
-    gl.uniform3f(this.loc.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(this.loc.uSize, W, H); gl.uniform1i(this.loc.uTex, 0);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
-    this.stats = { ms: performance.now() - T0, items: count, drawn, calls: 1, queued: this.pool.queued, pages: this.atlas.pages.length, textures: this.entries.size };
+    const [hr, hg, hb] = hex(look?.haze.color ?? "#ffffff");
+    let calls = this.drawRange(0, sceneN, W, H, pxPerUnit, view, [hr, hg, hb]);
+    if (usePost) {
+      this.post.finish(look, W, H, { cx: view.cx, cy: view.cy, pxPerUnit }, fw, fh);
+      calls += 1;
+      gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+    }
+    if (n > sceneN) calls += this.drawRange(sceneN, n, W, H, pxPerUnit, view, [hr, hg, hb]);
+    this.stats = { ms: performance.now() - T0, items: count, drawn, calls, queued: this.pool.queued, pages: this.atlas.pages.length, textures: this.entries.size, sync, post: usePost };
     return this.stats;
+  }
+
+  // draw instances [a, b): one instanced call per run of the same blend mode
+  private drawRange(a: number, b: number, W: number, H: number, pxPerUnit: number, view: View, haze: number[]): number {
+    const gl = this.gl;
+    let calls = 0;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+    for (let i = a; i < b;) {
+      let j = i + 1;
+      while (j < b && this.blends[j] === this.blends[i]) j++;
+      const mode = this.blends[i], x = mode >= 4;
+      const prog = x ? this.progX : this.prog, L = x ? this.locX : this.loc;
+      if (x) {      // copy what is drawn so far into the backdrop texture
+        if (!this.back || this.back.w !== W || this.back.h !== H) {
+          if (this.back) gl.deleteTexture(this.back.tex);
+          const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB8, W, H);      // RGB: the screen has no alpha channel (a copy into RGBA would fail)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          this.back = { tex: t, w: W, h: H };
+        }
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.back.tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      gl.useProgram(prog);
+      gl.uniform3f(L.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(L.uSize, W, H); gl.uniform1i(L.uTex, 0); gl.uniform3f(L.uHaze, haze[0], haze[1], haze[2]);
+      if (x) { gl.uniform1i(L.uBack, 1); gl.uniform1i(L.uMode, mode === 4 ? 0 : 1); gl.disable(gl.BLEND); }
+      else {
+        gl.enable(gl.BLEND);
+        if (mode === 1) gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
+        else if (mode === 2) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+        else if (mode === 3) gl.blendFunc(gl.ONE, gl.ONE);
+        else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      }
+      const sizes = [3, 3, 4, 4, 4, 2], offs = [0, 3, 6, 10, 14, 18];
+      for (let loc = 0; loc < 6; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, j - i);
+      calls++; i = j;
+    }
+    return calls;
   }
   idle() { return this.pool.idle(); }
   dispose() { this.pool.dispose(); }

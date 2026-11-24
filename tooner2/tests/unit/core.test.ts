@@ -76,11 +76,11 @@ describe("file format", () => {
   });
   it("keeps unknown fields, repairs broken links, rejects other formats and newer versions", () => {
     const raw = { format: "tooner2", version: 1, meta: { name: "x" }, scene: { frame: { w: 100, h: 50, bg: "#000000" }, root: ["a", "ghost"], nodes: {
-      a: { kind: "shape", name: "A", parent: null, t: { x: 1 }, geom: { type: "rect", w: 1, h: 1 }, fill: null, stroke: null, glow: 3 },
+      a: { kind: "shape", name: "A", parent: null, t: { x: 1 }, geom: { type: "rect", w: 1, h: 1 }, fill: null, stroke: null, sparkle: 3 },
       b: { kind: "shape", parent: "missing", geom: { type: "ellipse", rx: 1, ry: 1 } },
       c: { kind: "spaceship" } } } };
     const r = fromJSON(JSON.stringify(raw));
-    expect(r.doc.scene.nodes.a.extra).toEqual({ glow: 3 });
+    expect(r.doc.scene.nodes.a.extra).toEqual({ sparkle: 3 });
     expect(r.doc.scene.nodes.b.parent).toBeNull();
     expect(r.doc.scene.root).toEqual(["a", "b"]);
     expect(r.doc.scene.nodes.c).toBeUndefined();

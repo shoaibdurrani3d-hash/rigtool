@@ -18,6 +18,7 @@ export interface AppState {
   fileName: string | null;
   message: string | null;
   dialog: "shortcuts" | null;
+  fillColor: string;
   setScene: (next: Scene, label: string, key?: string | null) => void;
   preview: (next: Scene) => void;
   commitFrom: (before: Scene, label: string) => void;
@@ -42,6 +43,7 @@ export const useApp = create<AppState>((set, get) => ({
   fileName: null,
   message: null,
   dialog: null,
+  fillColor: "#4a7bc0",
   setScene: (next, label, key = null) => {
     const s = get();
     if (next === s.doc.scene) return;

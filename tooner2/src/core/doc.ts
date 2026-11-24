@@ -1,10 +1,16 @@
 // Pure document operations: every function returns a NEW scene (structural sharing), so undo is just keeping old scenes.
-import { FORMAT, VERSION, type Doc, type Geom, type Id, type Scene, type SceneNode, type ShapeNode } from "./types";
+import { FORMAT, VERSION, type Doc, type Geom, type Id, type Look, type Scene, type SceneNode, type ShapeNode } from "./types";
 
 let seq = 0;
 export const uid = (p = "n") => p + Date.now().toString(36) + (seq++).toString(36) + Math.floor(Math.random() * 1296).toString(36);
 
-export const emptyScene = (): Scene => ({ frame: { w: 1920, h: 1080, bg: "#1b2a4a" }, nodes: {}, root: [] });
+export const defaultLook = (): Look => ({
+  haze: { color: "#8fb4e8", strength: 0 }, fog: { color: "#c8d8f0", density: 0, top: 0.6, bottom: 1 }, bloom: { strength: 0, threshold: 0.7, radius: 24 },
+  rays: { x: 0.75, y: 0.2, color: "#fff2d0", strength: 0, length: 0.6 }, grain: { amount: 0, size: 1.5 }, vignette: 0,
+  grade: { exposure: 0, contrast: 0, saturation: 0, tint: "#ffffff", tintAmount: 0 }, kit: "night-flat-grain",
+});
+export const DEFAULT_PALETTE = ["#0b1430", "#14244f", "#1f3a73", "#2c5596", "#4a7bc0", "#8fb4e8", "#e9f0ff", "#3a2a5e", "#6a4c9c", "#f6c35b", "#ff8a3d", "#2e5e3a", "#1d3b26", "#0d1a12"];
+export const emptyScene = (): Scene => ({ frame: { w: 1920, h: 1080, bg: "#1b2a4a" }, nodes: {}, root: [], look: defaultLook(), camera: { x: 0, y: 0, zoom: 1 }, palette: [...DEFAULT_PALETTE] });
 export const newDoc = (name = "Untitled"): Doc => ({ format: FORMAT, version: VERSION, meta: { name, app: "Tooner 2" }, scene: emptyScene() });
 
 export function makeShape(geom: Geom, x: number, y: number, color: string, name?: string): ShapeNode {

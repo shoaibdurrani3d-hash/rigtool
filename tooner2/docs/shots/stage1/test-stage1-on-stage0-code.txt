@@ -1,0 +1,14 @@
+node:internal/process/promises:394
+    triggerUncaughtException(err, true /* fromPromise */);
+    ^
+
+page.evaluate: TypeError: window.__t2.probeOverlay is not a function
+    at eval (eval at evaluate (:311:30), <anonymous>:1:25)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+    at S (/tmp/stage1-copy.cjs:25:25)
+    at /tmp/stage1-copy.cjs:50:23 {
+  log: []
+}
+
+Node.js v22.23.5

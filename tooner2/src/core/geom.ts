@@ -1,5 +1,5 @@
-// Geometry shared by the main thread and the raster workers: affine maths, local bounds, Path2D building, content hashes.
-import type { Geom, Paint, Scene, SceneNode, Stroke, Transform } from "./types";
+// Geometry shared by the main thread and the raster workers: affine maths, camera parallax, local bounds, Path2D building, paints, content hashes.
+import type { BNode, Camera, Geom, Paint, Scene, SceneNode, Stroke, Transform } from "./types";
 
 export type Aff = [number, number, number, number, number, number];      // x' = a x + c y + e, y' = b x + d y + f
 export const affOf = (t: Transform): Aff => {
@@ -18,12 +18,20 @@ export const affInv = (m: Aff): Aff => {
 };
 export const affApply = (m: Aff, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 export const affScale = (m: Aff) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+export const IDA: Aff = [1, 0, 0, 1, 0, 0];
 
-// world matrix of a node (parents first)
-export function worldAff(scene: Scene, n: SceneNode): Aff {
+// 2D camera with parallax: a layer at depth d moves by d x the camera move and zooms by 1 + (zoom - 1) d around the frame centre
+// (d = 0: fixed to the frame (sky), d = 1: the main plane, d > 1: foreground, moves more). Camera at rest = identity.
+export function camAff(cam: Camera | undefined, fw: number, fh: number, depth: number): Aff {
+  if (!cam || (cam.x === 0 && cam.y === 0 && cam.zoom === 1)) return IDA;
+  const s = Math.max(0.01, 1 + (cam.zoom - 1) * depth), cx = fw / 2, cy = fh / 2;
+  return [s, 0, 0, s, cx - s * (cx + cam.x * depth), cy - s * (cy + cam.y * depth)];
+}
+// world matrix of a node (parents first), seen through the scene camera
+export function worldAff(scene: Scene, n: SceneNode, withCamera = true): Aff {
   let m = affOf(n.t), p = n.parent ? scene.nodes[n.parent] : undefined;
   while (p) { m = affMul(affOf(p.t), m); p = p.parent ? scene.nodes[p.parent] : undefined; }
-  return m;
+  return withCamera ? affMul(camAff(scene.camera, scene.frame.w, scene.frame.h, n.depth), m) : m;
 }
 
 // ---- local bounds (geometry is centred on the node origin) -------------------
@@ -36,7 +44,32 @@ function boxOfPath(d: string): Box {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i + 1 < nums.length; i += 2) { x0 = Math.min(x0, nums[i]); x1 = Math.max(x1, nums[i]); y0 = Math.min(y0, nums[i + 1]); y1 = Math.max(y1, nums[i + 1]); }
   const b = x1 >= x0 ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 0, y1: 0 };
+  if (pathBox.size > 5000) pathBox.clear();
   pathBox.set(d, b);
+  return b;
+}
+const bezBox = new WeakMap<object, Box>();
+// visit every cubic segment of a bezier node list
+export function eachSeg(nodes: BNode[], closed: boolean, f: (p0: number[], c1: number[], c2: number[], p1: number[]) => void) {
+  const n = nodes.length;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = nodes[i], b = nodes[(i + 1) % n];
+    f([a.x, a.y], [a.x + a.ox, a.y + a.oy], [b.x + b.ix, b.y + b.iy], [b.x, b.y]);
+  }
+}
+export const cubicAt = (p0: number[], c1: number[], c2: number[], p1: number[], t: number): [number, number] => {
+  const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+  return [a * p0[0] + b * c1[0] + c * c2[0] + d * p1[0], a * p0[1] + b * c1[1] + c * c2[1] + d * p1[1]];
+};
+function boxOfBezier(g: { nodes: BNode[]; closed: boolean }): Box {
+  let b = bezBox.get(g);
+  if (b) return b;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x: number, y: number) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (const p of g.nodes) add(p.x, p.y);
+  eachSeg(g.nodes, g.closed, (p0, c1, c2, p1) => { for (let i = 1; i < 16; i++) { const q = cubicAt(p0, c1, c2, p1, i / 16); add(q[0], q[1]); } });
+  b = x1 >= x0 ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 0, y1: 0 };
+  bezBox.set(g, b);
   return b;
 }
 export function geomBox(g: Geom): Box {
@@ -45,12 +78,13 @@ export function geomBox(g: Geom): Box {
     case "ellipse": return { x0: -g.rx, y0: -g.ry, x1: g.rx, y1: g.ry };
     case "polygon": return { x0: -g.radius, y0: -g.radius, x1: g.radius, y1: g.radius };
     case "path": return boxOfPath(g.d);
+    case "bezier": return boxOfBezier(g);
   }
 }
 export const strokePad = (s: Stroke | null) => (s && s.width > 0 ? s.width / 2 + 1 : 1);
 
 // ---- drawing -----------------------------------------------------------------
-type P2D = { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath(): void; ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number): void; roundRect?(x: number, y: number, w: number, h: number, r: number): void; rect(x: number, y: number, w: number, h: number): void };
+type P2D = { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; bezierCurveTo(a: number, b: number, c: number, d: number, e: number, f: number): void; closePath(): void; ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number): void; roundRect?(x: number, y: number, w: number, h: number, r: number): void; rect(x: number, y: number, w: number, h: number): void };
 export function tracePath(p: P2D, g: Geom) {
   switch (g.type) {
     case "rect": if (g.r && p.roundRect) p.roundRect(-g.w / 2, -g.h / 2, g.w, g.h, Math.min(g.r, g.w / 2, g.h / 2)); else p.rect(-g.w / 2, -g.h / 2, g.w, g.h); break;
@@ -59,6 +93,13 @@ export function tracePath(p: P2D, g: Geom) {
       const n = Math.max(3, Math.round(g.sides)), star = g.star && g.star > 0 && g.star < 1, k = star ? n * 2 : n;
       for (let i = 0; i < k; i++) { const a = -Math.PI / 2 + (i * Math.PI * 2) / k, r = star && i % 2 ? g.radius * g.star! : g.radius; if (i) p.lineTo(Math.cos(a) * r, Math.sin(a) * r); else p.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
       p.closePath();
+      break;
+    }
+    case "bezier": {
+      if (!g.nodes.length) break;
+      p.moveTo(g.nodes[0].x, g.nodes[0].y);
+      eachSeg(g.nodes, g.closed, (_p0, c1, c2, p1) => p.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p1[0], p1[1]));
+      if (g.closed) p.closePath();
       break;
     }
     case "path": break;      // built from the path data (see pathOf)
@@ -70,11 +111,67 @@ export function pathOf(g: Geom): Path2D {
   tracePath(p as unknown as P2D, g);
   return p;
 }
+
+type Ctx = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+const hexRgb = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+// freeform gradient: colour points blended by inverse distance (power 2, "smooth" softens), computed on a small grid and drawn smoothed into the shape
+const FF = new WeakMap<object, { cv: OffscreenCanvas; box: Box }>();
+function freeformCanvas(p: Extract<Paint, { type: "freeform" }>, box: Box) {
+  const hit = FF.get(p);
+  if (hit && hit.box.x0 === box.x0 && hit.box.y0 === box.y0 && hit.box.x1 === box.x1 && hit.box.y1 === box.y1) return hit.cv;
+  const N = 64, cv = new OffscreenCanvas(N, N), ctx = cv.getContext("2d")!, img = ctx.createImageData(N, N), pts = p.points.map((q) => ({ x: q.x, y: q.y, c: hexRgb(q.color) }));
+  const w = box.x1 - box.x0 || 1, h = box.y1 - box.y0 || 1, pw = 2 * (1 + (p.smooth ?? 0.5)), eps = (w + h) * 1e-4;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = box.x0 + ((i + 0.5) / N) * w, y = box.y0 + ((j + 0.5) / N) * h;
+    let r = 0, g = 0, b = 0, ws = 0;
+    for (const q of pts) { const d = Math.hypot(x - q.x, y - q.y) + eps, wt = 1 / Math.pow(d, pw); r += q.c[0] * wt; g += q.c[1] * wt; b += q.c[2] * wt; ws += wt; }
+    const o = (j * N + i) * 4; img.data[o] = r / ws; img.data[o + 1] = g / ws; img.data[o + 2] = b / ws; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  FF.set(p, { cv, box });
+  return cv;
+}
+// pattern: vector primitives in local units (re-rasterised with the shape, so it stays sharp at any zoom)
+function drawPattern(ctx: Ctx, p: Extract<Paint, { type: "pattern" }>, box: Box) {
+  const s = Math.max(0.5, p.scale), cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, R = Math.hypot(box.x1 - box.x0, box.y1 - box.y0) / 2 + s;
+  const step = Math.max(s, (2 * R) / 400);      // never more than ~400 x 400 primitives
+  if (p.bg) { ctx.fillStyle = p.bg; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); }
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate((p.angle * Math.PI) / 180);
+  ctx.fillStyle = p.color; ctx.strokeStyle = p.color;
+  const sz = Math.max(0.02, Math.min(1, p.size));
+  if (p.kind === "dots") { ctx.beginPath(); for (let y = -R; y <= R; y += step) for (let x = -R; x <= R; x += step) { ctx.moveTo(x + (sz * step) / 2, y); ctx.arc(x, y, (sz * step) / 2, 0, Math.PI * 2); } ctx.fill(); }
+  else if (p.kind === "stripes") { for (let x = -R; x <= R; x += step) ctx.fillRect(x, -R, sz * step, 2 * R); }
+  else if (p.kind === "hatch" || p.kind === "grid") { ctx.lineWidth = sz * step * 0.5; ctx.beginPath(); for (let x = -R; x <= R; x += step) { ctx.moveTo(x, -R); ctx.lineTo(x, R); if (p.kind === "grid") { ctx.moveTo(-R, x); ctx.lineTo(R, x); } } ctx.stroke(); }
+  else if (p.kind === "checker") { for (let y = -R, j = 0; y <= R; y += step, j++) for (let x = -R, i = 0; x <= R; x += step, i++) if ((i + j) % 2) ctx.fillRect(x, y, step, step); }
+  ctx.restore();
+}
+export function paintFill(ctx: Ctx, path: Path2D, fill: Paint, box: Box) {
+  if (fill.type === "solid") { ctx.fillStyle = fill.color; ctx.fill(path); return; }
+  if (fill.type === "linear" || fill.type === "radial") {
+    const g = fill.type === "linear" ? ctx.createLinearGradient(fill.x0, fill.y0, fill.x1, fill.y1) : ctx.createRadialGradient(fill.cx, fill.cy, 0, fill.cx, fill.cy, Math.max(0.001, fill.r));
+    const st = [...fill.stops].sort((a, b) => a.at - b.at);
+    for (const s of st) g.addColorStop(Math.max(0, Math.min(1, s.at)), s.color);
+    if (!st.length) g.addColorStop(0, "#808080");
+    ctx.fillStyle = g; ctx.fill(path); return;
+  }
+  ctx.save(); ctx.clip(path);
+  if (fill.type === "freeform") { if (fill.points.length) { ctx.imageSmoothingEnabled = true; ctx.drawImage(freeformCanvas(fill, box), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); } }
+  else drawPattern(ctx, fill, box);
+  ctx.restore();
+}
 // paint the shape into a 2D context whose transform already maps local units to pixels
-export function paintShape(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, g: Geom, fill: Paint | null, stroke: Stroke | null) {
+export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke | null) {
+  const p = pathOf(g), box = geomBox(g);
+  if (fill && (g.type !== "bezier" || g.closed)) paintFill(ctx, p, fill, box);
+  if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke(p); }
+}
+// the glow sprite: the silhouette in the glow colour, blurred (drawn additively behind the shape)
+export function paintGlow(ctx: Ctx, g: Geom, color: string, blurPx: number) {
+  ctx.filter = `blur(${Math.max(0.5, blurPx)}px)`;
+  ctx.fillStyle = color;
   const p = pathOf(g);
-  if (fill) { ctx.fillStyle = fill.color; ctx.fill(p); }
-  if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.stroke(p); }
+  if (g.type !== "bezier" || g.closed) ctx.fill(p); else { ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.stroke(p); }
+  ctx.filter = "none";
 }
 
 // ---- content hash (what the raster depends on) ---------------------------------
@@ -84,3 +181,9 @@ export function hashStr(s: string): string {
   return h.toString(36);
 }
 export const contentKey = (g: Geom, fill: Paint | null, stroke: Stroke | null) => hashStr(JSON.stringify([g, fill, stroke]));
+
+// move a bezier path so its box is centred on the node origin; returns the offset to add to the node position
+export function recentre(nodes: BNode[], closed: boolean): { nodes: BNode[]; cx: number; cy: number } {
+  const b = boxOfBezier({ nodes, closed }), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  return { nodes: nodes.map((p) => ({ ...p, x: p.x - cx, y: p.y - cy })), cx, cy };
+}

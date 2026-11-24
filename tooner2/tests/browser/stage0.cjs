@@ -46,11 +46,11 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && 
   const r1 = await node(s.sel[0]);
   ok(s.n === 1 && r1 && r1.geom.type === "rect" && Math.abs(r1.geom.w - 200) < 3 && Math.abs(r1.geom.h - 120) < 3 && Math.abs(r1.t.x - 400) < 3, `(2) dragging made a 200 x 120 rectangle centred at 400,360 (got ${r1 && num(r1.geom.w)} x ${r1 && num(r1.geom.h)} at ${r1 && num(r1.t.x)},${r1 && num(r1.t.y)})`);
   await p.keyboard.press("e"); await drag(await w2c(800, 300), await w2c(1000, 500));
-  await p.keyboard.press("p"); await drag(await w2c(1300, 400), await w2c(1400, 400));
+  await p.keyboard.press("y"); await drag(await w2c(1300, 400), await w2c(1400, 400));
   await p.keyboard.press("s"); await drag(await w2c(600, 750), await w2c(680, 750));
   s = await st();
   const kinds = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; return sc.root.map((id) => sc.nodes[id].geom.type + (sc.nodes[id].geom.star ? "*" : "")); });
-  ok(s.n === 4 && kinds.join() === "rect,ellipse,polygon,polygon*", "(2) E / P / S + drag made an ellipse, a polygon and a star (" + kinds.join(", ") + ")");
+  ok(s.n === 4 && kinds.join() === "rect,ellipse,polygon,polygon*", "(2) E / Y / S + drag made an ellipse, a polygon and a star (" + kinds.join(", ") + ")");
   ok(s.past === 4, "(2) every created shape is one undo step (" + s.past + ")");
   await p.keyboard.press("v");
 
@@ -146,7 +146,7 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && 
   const file = path.join(os.tmpdir(), "t2-test-" + Date.now() + ".t2.json");
   await dl.saveAs(file);
   const txt = fs.readFileSync(file, "utf8"), j = JSON.parse(txt);
-  ok(j.format === "tooner2" && j.version === 1 && Object.keys(j.scene.nodes).length === (await st()).n, `(8) Ctrl+S saves the scene as open JSON (format tooner2 v1, ${Object.keys(j.scene.nodes).length} nodes, ${txt.length} bytes)`);
+  ok(j.format === "tooner2" && j.version === 2 && Object.keys(j.scene.nodes).length === (await st()).n, `(8) Ctrl+S saves the scene as open JSON (format tooner2 v2, ${Object.keys(j.scene.nodes).length} nodes, ${txt.length} bytes)`);
   await p.waitForTimeout(100);
   ok((await S(() => window.__t2.useApp.getState().dirty)) === false, "(8) after saving the document is clean");
   await p.keyboard.press("Control+Alt+n");
@@ -174,7 +174,7 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && 
   const small = await panFps();
   console.log(`     PERF pan, ${count} shapes, viewport ${small.w}x${small.h}: median frame ${num(small.med)} ms (${num(1000 / small.med)} fps)`);
   await p.setViewportSize({ width: 1600, height: 900 }); await p.waitForTimeout(300);
-  ok(count >= 1000 && big.cpu < 8 && big.calls === 1, `(9) ${count} shapes: the renderer needs ${num(big.cpu)} ms of CPU per frame and ONE draw call (budget for 60 fps: 16.7 ms)`);
+  ok(count >= 1000 && big.cpu < 8 && big.calls <= 2, `(9) ${count} shapes: the renderer needs ${num(big.cpu)} ms of CPU per frame; ${big.calls} draw calls (the whole scene in one, the frame border + dimmed outside in one) (budget for 60 fps: 16.7 ms)`);
   ok(small.med < 20, `(9) panning ${count} shapes runs at ${num(1000 / small.med)} fps in a ${small.w}x${small.h} viewport; ${num(1000 / big.med)} fps at ${big.w}x${big.h} (this container has NO GPU: the software rasteriser's cost grows with the viewport area, the CPU work does not)`);
   const cx = vpBox.x + vpBox.width / 2, cy = vpBox.y + vpBox.height / 2;
   const z0 = Date.now(); await p.mouse.move(cx, cy); await p.mouse.wheel(0, -500); await p.waitForTimeout(50); await S(() => window.__t2.idle());

@@ -1,15 +1,16 @@
 // Rasterising shapes at a given pixel scale, in BATCHES: one canvas + one ImageBitmap + one GPU upload per batch (not per shape).
-// Runs inside the raster workers (OffscreenCanvas); the same code is the fallback on the main thread.
-import { geomBox, paintShape, strokePad } from "../core/geom";
+// Runs inside the raster workers (OffscreenCanvas); the same code runs on the main thread for small urgent jobs (an edited shape: no flicker).
+import { geomBox, paintGlow, paintShape, strokePad } from "../core/geom";
 import type { Geom, Paint, Stroke } from "../core/types";
 
-export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number }
+// glow: a blurred silhouette sprite (size in the shape's local units)
+export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number } }
 export interface RasterItem { key: string; x0: number; y0: number; w: number; h: number; px: number; py: number; pw: number; ph: number }      // local box (units) + its place in the batch bitmap (px)
 export interface BatchResult { bmp: ImageBitmap | null; W: number; H: number; items: RasterItem[]; empty: string[] }
 export const MAX_PX = 2040, SHEET = 2048, GAP = 2;
 
 export function measure(job: RasterJob) {
-  const b = geomBox(job.geom), pad = strokePad(job.stroke) + 1 / job.k;
+  const b = geomBox(job.geom), pad = (job.glow ? job.glow.size * 2.2 : 0) + strokePad(job.stroke) + 1 / job.k;
   const x0 = b.x0 - pad, y0 = b.y0 - pad, w = b.x1 - b.x0 + 2 * pad, h = b.y1 - b.y0 + 2 * pad;
   const k = Math.min(job.k, MAX_PX / Math.max(1e-6, w), MAX_PX / Math.max(1e-6, h));
   return { x0, y0, w, h, k, pw: Math.max(1, Math.ceil(w * k)), ph: Math.max(1, Math.ceil(h * k)), ok: w > 0 && h > 0 && Number.isFinite(w + h) };
@@ -31,9 +32,13 @@ export function rasterBatch(jobs: RasterJob[]): { res: BatchResult; used: number
   if (!items.length) return { res: { bmp: null, W: 0, H: 0, items: [], empty }, used };
   const cv = new OffscreenCanvas(Math.max(1, W), Math.max(1, H)), ctx = cv.getContext("2d")!;
   for (const it of items) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(it.px, it.py, it.pw, it.ph); ctx.clip();      // nothing (blur, strokes) spills into a neighbour
     // the bitmap covers exactly pw/k x ph/k local units (ceil rounding): w / h report that so texels map 1:1
     ctx.setTransform(it.k, 0, 0, it.k, it.px - it.x0 * it.k, it.py - it.y0 * it.k);
-    paintShape(ctx, it.job.geom, it.job.fill, it.job.stroke);
+    if (it.job.glow) paintGlow(ctx, it.job.geom, it.job.glow.color, it.job.glow.size * it.k);
+    else paintShape(ctx, it.job.geom, it.job.fill, it.job.stroke);
+    ctx.restore();
   }
   return { res: { bmp: cv.transferToImageBitmap(), W, H, items: items.map(({ job: _j, k: _k, ...r }) => r), empty }, used };
 }
