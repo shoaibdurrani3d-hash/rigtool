@@ -6,6 +6,9 @@ import { useApp } from "../ui/store";
 import { ASSET_LIST, ASSETS } from "./assets";
 import { bake, buildVariant, DEFAULT_SHADOW, defaultSpec, genOf, lockItems, regenerate, reroll, rerollAll, unlockAll } from "./generate";
 import { sym } from "./symbols";
+import { addSource, assetFromShapes, assetFromSVG, ensureLib, exportLib, importLib, myLib, register, saveLib, STD_H } from "./library";
+import { saveText } from "../platform";
+import type { ShapeNode, UserAsset } from "../core/types";
 import { quickScene, QUICK, type QuickId } from "./quick";
 import { THEME_IDS, THEMES, themeColors, type ThemeId } from "./themes";
 import { drawItem, lib } from "./tools";
@@ -18,10 +21,79 @@ function Thumb({ asset, theme }: { asset: AssetId; theme: ThemeId }) {
     const x = c.getContext("2d")!; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, S, S);
     const m = ASSETS[asset], sp = { ...defaultSpec(asset, "single", themeColors(asset, theme)), seed: 3 };
     if (m.kind === "layer") { const it = buildVariant(sp, 0, 200, 140, asset === "sky" ? 0 : 1, asset === "sky" ? 1 : 2); x.save(); x.beginPath(); x.rect(0, 0, S, S); x.clip(); drawItem(x, it, 0, S, S / 200); x.restore(); return; }
-    const it = buildVariant(sp, 0), h = it.h || m.size, s = (S * 0.82) / Math.max(h, m.size * 0.6);
+    const it = buildVariant(sp, 0), h = it.h || m.size, uw = asset.startsWith("u:") ? (myLib().find((q) => q.id === asset)?.w ?? h) * (h / STD_H) : 0, s = (S * 0.82) / Math.max(h, m.size * 0.6, uw);
     drawItem(x, it, S / 2, asset === "moon" || asset === "stars" ? S / 2 + h * s / 2 : S - 4, asset === "stars" ? 3 : s);
   }, [asset, theme]);
   return <canvas ref={ref} style={{ width: 46, height: 46 }} />;
+}
+
+// My library: your own art (SVG import / save the selection), with automatic variations
+function MyArt({ onChange }: { onChange: () => void }) {
+  const [, tick] = useState(0), up = () => { tick((x) => x + 1); onChange(); };
+  const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection);
+  ensureLib(scene);
+  const list = myLib(), inScene = Object.values(scene.lib ?? {}).filter((a) => !list.some((q) => q.id === a.id));
+  const file = useRef<HTMLInputElement>(null), more = useRef<HTMLInputElement>(null), libf = useRef<HTMLInputElement>(null);
+  const cur = [...list, ...inScene].find((a) => a.id === lib.asset);
+  const say = (m: string) => useApp.getState().say(m);
+  const pick = (id: string) => { lib.asset = id as AssetId; if (!["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(useApp.getState().tool)) useApp.setState({ tool: "place" }); up(); };
+  const importSVGs = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const add: UserAsset[] = [], warn: string[] = [];
+    for (const f of [...files]) {
+      try { const r = assetFromSVG(f.name.replace(/\.svg$/i, ""), await f.text()); add.push(r.asset); warn.push(...r.warnings); }
+      catch (e) { warn.push(f.name + ": " + (e as Error).message); }
+    }
+    if (add.length) { saveLib([...myLib(), ...add]); pick(add[add.length - 1].id); }
+    say(`Imported ${add.length} asset${add.length === 1 ? "" : "s"} into My library` + (warn.length ? " · " + [...new Set(warn)].slice(0, 2).join(" · ") : ""));
+  };
+  const update = (a: UserAsset) => {
+    const inLib = myLib().some((q) => q.id === a.id);
+    if (inLib) saveLib(myLib().map((q) => (q.id === a.id ? a : q)));
+    register(a);
+    const s = useApp.getState(), sc = s.doc.scene;
+    if (sc.lib?.[a.id]) {      // the scene uses it: refresh its generators
+      let next: typeof sc = { ...sc, lib: { ...sc.lib, [a.id]: a } };
+      const mo = ASSETS[a.id]?.motion ?? null;      // kind changed: plant = sway, solid = still, sky = drift
+      for (const g of Object.values(next.nodes)) if (g.kind === "group" && g.gen?.asset === a.id) next = regenerate(next, g.id, (g.gen.motion?.type ?? null) !== (mo?.type ?? null) ? { motion: mo ? { ...mo } : null } : {});
+      s.setScene(next, "My library: " + a.name);
+    }
+    up();
+  };
+  return (
+    <div className="myart">
+      <div className="dim">My art {list.length + inScene.length ? `(${list.length + inScene.length})` : ""}</div>
+      {list.length + inScene.length ? <div className="lib-grid">{[...list, ...inScene].map((a) => (
+        <button key={a.id} data-asset={a.id} className={"lib-item mine" + (lib.asset === a.id ? " on" : "")} title={a.name + " (your art)"} onClick={() => pick(a.id)}>
+          <Thumb asset={a.id} theme={lib.theme} /><span>{a.name}</span>
+        </button>))}</div> : <p className="dim">Import your own SVG art (Illustrator: File, Export As, SVG; convert text to outlines). One drawing is enough: variations are made automatically.</p>}
+      <div className="row">
+        <button className="lib-import" onClick={() => file.current?.click()}>Import SVG…</button>
+        <button className="lib-from-sel" disabled={!sel.length} title="Turn the selected shapes into a library asset" onClick={() => {
+          const s = useApp.getState(), shapes = s.selection.map((id) => s.doc.scene.nodes[id]).filter((n): n is ShapeNode => !!n && n.kind === "shape");
+          try { const a = assetFromShapes("My asset " + (myLib().length + 1), s.doc.scene, shapes); saveLib([...myLib(), a]); pick(a.id); say(`Saved ${shapes.length} shapes as "${a.name}" in My library`); } catch (e) { say((e as Error).message); }
+        }}>Save selection as asset</button>
+      </div>
+      <input ref={file} type="file" accept=".svg,image/svg+xml" multiple hidden className="lib-file" onChange={(e) => { void importSVGs(e.target.files); e.target.value = ""; }} />
+      {cur ? <div className="asset-ed" data-asset-ed={cur.id}>
+        <label className="prop"><span>Name</span><input className="asset-name" value={cur.name} onChange={(e) => update({ ...cur, name: e.target.value })} /></label>
+        <div className="dim">What it is</div>
+        <Seg cls="asset-kind" value={cur.kind} options={[["plant", "Plant (sways)"], ["solid", "Solid"], ["sky", "Sky (drifts)"]]} onPick={(v) => update({ ...cur, kind: v })} />
+        <label className="prop"><span>Mirror copies</span><input type="checkbox" className="asset-flip" checked={cur.flip} onChange={(e) => update({ ...cur, flip: e.target.checked })} /></label>
+        <div className="dim">{cur.sources.length} drawing{cur.sources.length === 1 ? "" : "s"} · {[...new Set(cur.sources.flatMap((q) => q.parts.map((p) => p.layer)))].length} layers · {cur.slots.length} colours</div>
+        <div className="row">
+          <button className="asset-more" title="Another drawing of the same kind: layers with the same names are mixed between drawings" onClick={() => more.current?.click()}>Add another drawing…</button>
+          <button className="asset-del" onClick={() => { if (!confirm(`Remove "${cur.name}" from My library? (scenes that use it keep their copy)`)) return; saveLib(myLib().filter((q) => q.id !== cur.id)); lib.asset = "pine"; up(); }}>Remove</button>
+        </div>
+        <input ref={more} type="file" accept=".svg,image/svg+xml" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { update(addSource(cur, f.name, await f.text())); say("Added a drawing to " + cur.name); } catch (er) { say((er as Error).message); } }} />
+      </div> : null}
+      <div className="row">
+        <button className="lib-export" disabled={!list.length} onClick={() => void saveText("my-library.t2lib.json", exportLib())}>Export library</button>
+        <button className="lib-import-file" onClick={() => libf.current?.click()}>Import library file…</button>
+        <input ref={libf} type="file" accept=".json" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { say(`Added ${importLib(await f.text())} assets from ${f.name}`); up(); } catch (er) { say((er as Error).message); } }} />
+      </div>
+    </div>
+  );
 }
 
 export function Library() {
@@ -33,6 +105,7 @@ export function Library() {
         <button key={a.id} data-asset={a.id} className={"lib-item" + (lib.asset === a.id ? " on" : "")} title={a.label} onClick={() => { lib.asset = a.id; up(); if (!["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(useApp.getState().tool)) useApp.setState({ tool: a.kind === "layer" ? "area" : "place" }); }}>
           <Thumb asset={a.id} theme={lib.theme} /><span>{a.label}</span>
         </button>))}</div>
+      <MyArt onChange={up} />
       <label className="prop"><span>Colours</span><select className="lib-theme" value={lib.theme} onChange={(e) => { lib.theme = e.target.value as ThemeId; up(); }}>{THEME_IDS.map((t) => <option key={t} value={t}>{THEMES[t].label}</option>)}</select></label>
       <label className="prop"><span>Size</span><input type="range" min={0.3} max={3} step={0.05} value={lib.scale} onChange={(e) => { lib.scale = +e.target.value; up(); }} /><code>{lib.scale.toFixed(2)}×</code></label>
       {tool === "path" ? <>
@@ -64,8 +137,9 @@ export function Seg<T extends string>({ value, options, onPick, cls }: { value: 
 // the selected generator (selection = the group or any of its items)
 export function GenEditor() {
   const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), setScene = useApp((s) => s.setScene);
+  ensureLib(scene);
   const g: GroupNode | null = sel.length ? genOf(scene, sel[0]) : null;
-  if (!g || !g.gen) return null;
+  if (!g || !g.gen || !ASSETS[g.gen.asset]) return null;
   const sp = g.gen, m = ASSETS[sp.asset], S = () => useApp.getState();
   const set = (patch: Partial<GenSpec>, what: string) => setScene(regenerate(S().doc.scene, g.id, patch), "Generator: " + what, "gen:" + g.id + ":" + what);
   const range = (k: keyof GenSpec | string, label: string, min: number, max: number, step: number, v: number, f: (x: number) => Partial<GenSpec>) => (

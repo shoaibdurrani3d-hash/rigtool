@@ -48,7 +48,18 @@ export type Motion =
   | { type: "bob"; height: number; speed: number };                            // up / down float (boats, lanterns)
 export interface ShapeNode extends NodeBase { kind: "shape"; geom: Geom; fill: Paint | null; stroke: Stroke | null; blend?: Blend; glow?: Glow | null; motion?: Motion[]; gi?: number; blur?: number }      // blur = soft edge in local units (soft shadows)      // gi = index inside its generator (keeps locked items on regenerate)
 // a generator (Stage 2): a group whose children are generated from these settings (deterministic from the seed)
-export type AssetId = "pine" | "roundtree" | "bush" | "cactus" | "rock" | "grass" | "flowers" | "cloud" | "mountains" | "hills" | "sky" | "stars" | "moon";
+export type BuiltinAssetId = "pine" | "roundtree" | "bush" | "cactus" | "rock" | "grass" | "flowers" | "cloud" | "mountains" | "hills" | "sky" | "stars" | "moon";
+export type AssetId = BuiltinAssetId | `u:${string}`;      // u:... = the owner's own art (My library)
+// My library (Stage 3): the owner's own art, imported from SVG or saved from a selection. Origin = the ground point, up = -y.
+export interface UserPart { name: string; layer: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }
+export interface UserAsset {
+  id: `u:${string}`; name: string;
+  kind: "plant" | "solid" | "sky";          // plant = sways in the wind, solid = still (rocks, houses, props), sky = drifts
+  h: number; w: number;                     // size of the first drawing (units)
+  flip: boolean;                            // mirror some copies for variety (off when the art has a light direction)
+  sources: { name: string; parts: UserPart[] }[];      // 1+ drawings of the same kind: layers with the same name are mixed between them
+  slots: string[];                          // the distinct colours (generator colour swatches / themes map onto them)
+}
 // cast shadow of generated items: the item's own silhouette laid on the ground, away from the light
 export interface ShadowSpec { type: "off" | "sharp" | "soft"; angle: number; length: number; color: string; opacity: number; fade: boolean; multiply: boolean; fromLight: boolean }      // angle in degrees on the ground: 0 = right, 90 = toward the viewer
 // per-item edits from the symbol tools (shifter / sizer / spinner / screener / sprayer-erase), kept across regenerates
@@ -93,7 +104,7 @@ export interface Look {
 }
 export interface Camera { x: number; y: number; zoom: number }      // 2D camera offset from rest; parallax by node depth (0 = fixed to the frame, 1 = main plane)
 export interface Wind { strength: number; direction: number; gustSize: number; gustSpeed: number }      // direction: -1 (to the left) .. 1 (to the right)
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind }
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset> }      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

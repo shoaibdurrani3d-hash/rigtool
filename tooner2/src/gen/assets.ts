@@ -1,14 +1,14 @@
 // The nature library. Each builder makes ONE item (a tree, a rock, a grass clump...) as a few flat-shaded parts in the item's own units:
 // origin = where it touches the ground, up = -y. Light comes from the upper left, so every item has a shadow tone, a body tone and a lit tone
 // (toon shading). Layer assets (sky, mountains, hills) are built for a whole area: origin = the area's bottom-left corner.
-import type { AssetId, Blend, Geom, Glow, Motion, Paint } from "../core/types";
+import type { AssetId, Blend, Geom, Glow, Motion, Paint, Stroke } from "../core/types";
 import { blobD, circleD, dOfNodes, P, polyD, shade, type Ball, type V } from "./field";
 import { fitPath } from "../core/fit";
 import { clamp, fbm1, lerp, pick, range, type R } from "./rand";
 
-export interface Part { name: string; geom?: Geom; d?: string; fill: Paint; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number; sil?: boolean; blur?: number }      // sil = part of the silhouette (cast shadow)
+export interface Part { name: string; geom?: Geom; d?: string; fill: Paint | null; stroke?: Stroke | null; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number; sil?: boolean; blur?: number; layer?: string }      // sil = part of the silhouette (cast shadow)
 export interface Item { parts: Part[]; h: number }      // h = height (sway: the bend reaches its full amount at the top)
-export interface BuildCtx { size: number; w: number; h: number; colors: string[]; opts: Record<string, number | string | boolean>; layer: number; layers: number }
+export interface BuildCtx { size: number; w: number; h: number; colors: string[]; opts: Record<string, number | string | boolean>; layer: number; layers: number; variation?: number }
 export interface AssetMeta {
   id: AssetId; label: string; kind: "item" | "layer"; size: number; colors: string[]; density: number; motion: Motion | null;
   flip?: boolean; flat?: boolean; depth?: number; build: (r: R, c: BuildCtx) => Item;

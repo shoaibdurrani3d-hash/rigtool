@@ -8,6 +8,7 @@ import { worldBox } from "../ui/hit";
 import { ASSETS } from "./assets";
 import { genOf, instances, regenerate, type Inst } from "./generate";
 import { lib } from "./tools";
+import { ensureLib } from "./library";
 
 export type SymKind = "shift" | "scrunch" | "size" | "spin" | "screen" | "erase";
 export const SYM_LABEL: Record<SymKind, string> = { shift: "Symbol shifter", scrunch: "Symbol scruncher", size: "Symbol sizer", spin: "Symbol spinner", screen: "Symbol screener", erase: "Erase items" };
@@ -16,9 +17,10 @@ const S = () => useApp.getState();
 
 // the generators the brush works on: the selected one, else every item generator in the scene
 export function targets(scene: Scene): GroupNode[] {
+  ensureLib(scene);
   const s = S(), g = s.selection.length ? genOf(scene, s.selection[0]) : null;
-  if (g?.gen && ASSETS[g.gen.asset].kind === "item") return [g];
-  return Object.values(scene.nodes).filter((n): n is GroupNode => n.kind === "group" && !!n.gen && ASSETS[n.gen.asset].kind === "item" && n.visible);
+  if (g?.gen && ASSETS[g.gen.asset]?.kind === "item") return [g];
+  return Object.values(scene.nodes).filter((n): n is GroupNode => n.kind === "group" && !!n.gen && ASSETS[n.gen.asset]?.kind === "item" && n.visible);
 }
 // world boxes of every item (parent:gi) of the given generators, cached per scene
 let boxCache: { scene: Scene | null; boxes: Map<string, { x0: number; y0: number; x1: number; y1: number }> } = { scene: null, boxes: new Map() };

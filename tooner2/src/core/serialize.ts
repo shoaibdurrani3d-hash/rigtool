@@ -62,5 +62,5 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
   const meta = (raw.meta || {}) as Record<string, unknown>;
   const look = merge<Look>(defaultLook(), sc.look), cam = merge(base.camera, sc.camera);
   const palette = Array.isArray(sc.palette) && sc.palette.every((c) => typeof c === "string") ? (sc.palette as string[]) : [...DEFAULT_PALETTE];
-  return { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root, look, camera: cam, palette, wind: merge(defaultWind(), sc.wind) } }, warnings };
+  return { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root, look, camera: cam, palette, wind: merge(defaultWind(), sc.wind), ...(sc.lib && typeof sc.lib === "object" ? { lib: sc.lib as never } : {}) } }, warnings };
 }

@@ -28,7 +28,7 @@ function selectedGen(mode: GenSpec["mode"]): Id | null {
 export function drawItem(x: CanvasRenderingContext2D, item: Item, X: number, Y: number, s: number, flip = 1) {
   for (const p of item.parts) {
     x.save(); x.translate(X + s * flip * (p.x ?? 0), Y + s * (p.y ?? 0)); x.scale(s * flip * (p.s ?? 1), s * (p.s ?? 1)); x.globalAlpha *= p.opacity ?? 1;
-    paintShape(x, p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, p.fill, null);
+    paintShape(x, p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, p.fill, p.stroke ?? null);
     x.restore();
   }
 }

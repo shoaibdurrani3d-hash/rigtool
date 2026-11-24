@@ -8,6 +8,7 @@ import { ASSETS, type Item, type Part } from "./assets";
 import { edgeD, mapD } from "./field";
 import { geomBox } from "../core/geom";
 import { kitOf, outlineWorld } from "../core/looks";
+import { ensureLib, withAsset } from "./library";
 import type { Stroke } from "../core/types";
 import { clamp, fbm2, lerp, poisson, range, rng } from "./rand";
 
@@ -17,11 +18,11 @@ export const MAX_ITEMS = 2500;
 export const variantCount = (spec: GenSpec) => (ASSETS[spec.asset].kind === "layer" ? 1 : Math.round(3 + clamp(spec.variation) * 13));
 const cache = new Map<string, Item>();
 export function buildVariant(spec: GenSpec, v: number, w = 0, h = 0, layer = 0, layers = 1): Item {
-  const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers, spec.edges, spec.edgeAmt, spec.edgeDetail]);
+  const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers, spec.edges, spec.edgeAmt, spec.edgeDetail, spec.asset.startsWith("u:") ? [spec.variation, ASSETS[spec.asset]?.label, ASSETS[spec.asset]?.flip] : 0]);
   let it = cache.get(key);
   if (!it) {
     if (cache.size > 600) cache.clear();
-    it = ASSETS[spec.asset].build(rng(spec.seed * 7919 + v * 104729 + layer * 31), { size: spec.size, w, h, colors: spec.colors, opts: spec.opts ?? {}, layer, layers });
+    it = ASSETS[spec.asset].build(rng(spec.seed * 7919 + v * 104729 + layer * 31), { size: spec.size, w, h, colors: spec.colors, opts: spec.opts ?? {}, layer, layers, variation: spec.variation });
     const ed = spec.edges ?? "smooth";
     if (ed !== "smooth" && spec.asset !== "sky") {      // edge style: every outline re-cut (rough = wobble, sharp = straight facets)
       const amt = spec.edgeAmt ?? 0.5, det = spec.edgeDetail ?? 0.5;
@@ -185,14 +186,14 @@ export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, I
     return { id: ids?.get(inst.gi + ":" + p.name + ":" + parts.slice(0, k).filter((q) => q.name === p.name).length) ?? uid("s"), kind: "shape", name: `${meta.label} ${inst.gi + 1} · ${p.name}`, parent: gid, visible: true, locked: false, opacity: (p.opacity ?? 1) * inst.op, depth: inst.depth,
       t: { x: inst.x + inst.s * fx * (p.x ?? 0), y: inst.y + inst.s * (p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps },
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
-      stroke: outline && !isSh && !p.blend && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
+      stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
       ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(() => { const mo = motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
   });
 }
 
 export function defaultSpec(asset: AssetId, mode: GenSpec["mode"], colors?: string[], extra: Partial<GenSpec> = {}): GenSpec {
   const m = ASSETS[asset];
-  const shadowed = ["pine", "roundtree", "bush", "rock", "cactus"].includes(asset);
+  const shadowed = ["pine", "roundtree", "bush", "rock", "cactus"].includes(asset) || (asset.startsWith("u:") && !m.flat);
   return { asset, mode, seed: Math.floor(Math.random() * 1e6), size: m.size, variation: 0.6, colors: colors ?? [...m.colors], motion: m.motion ? { ...m.motion } : null, density: m.density, cluster: 0,
     edges: "smooth", ...(m.kind === "item" && !m.flat ? { shadow: { ...DEFAULT_SHADOW, type: shadowed ? "soft" : "off" } as ShadowSpec } : {}), ...extra };
 }
@@ -200,6 +201,8 @@ const genName = (spec: GenSpec) => `${ASSETS[spec.asset].label}${spec.mode === "
 
 // the children of a generator, rebuilt (keeps locked items, and the order back to front)
 function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
+  ensureLib(scene);
+  if (!ASSETS[spec.asset]) return { ...scene, nodes: { ...scene.nodes, [g.id]: { ...g, gen: spec } } };      // a user asset that is missing: keep the items as they are
   const old = g.children.map((id) => scene.nodes[id]).filter(Boolean) as SceneNode[];
   const lockedGi = new Set(old.filter((n) => n.locked && n.kind === "shape" && n.gi !== undefined).map((n) => (n as ShapeNode).gi!));
   const kept = old.filter((n) => n.kind === "shape" && n.gi !== undefined && lockedGi.has(n.gi));
@@ -222,7 +225,7 @@ function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
 export function addGenerator(scene: Scene, spec: GenSpec, name?: string, index?: number): { scene: Scene; id: Id } {
   const id = uid("g"), g: GroupNode = { id, kind: "group", name: name ?? genName(spec), parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: [], gen: spec };
   const root = [...scene.root]; root.splice(index ?? root.length, 0, id);
-  return { scene: rebuild({ ...scene, nodes: { ...scene.nodes, [id]: g }, root }, g, spec), id };
+  return { scene: rebuild(withAsset({ ...scene, nodes: { ...scene.nodes, [id]: g }, root }, spec.asset), g, spec), id };
 }
 export function regenerate(scene: Scene, gid: Id, patch: Partial<GenSpec> = {}): Scene {
   const g = scene.nodes[gid];
