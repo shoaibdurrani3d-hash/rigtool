@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "fs";
+import treeSvg from "../fixtures/tree-illustrator.svg?raw";
+import tree2Svg from "../fixtures/tree-second.svg?raw";
 import { normalizePath, parseColor, svgToParts } from "../../src/gen/svg";
 import { addSource, assetFromShapes, buildUser, makeAsset, register, STD_H } from "../../src/gen/library";
 import { addGenerator, defaultSpec, instances, regenerate } from "../../src/gen/generate";
@@ -9,7 +10,7 @@ import { fromJSON, toJSON } from "../../src/core/serialize";
 import { geomBox } from "../../src/core/geom";
 import type { ShapeNode } from "../../src/core/types";
 
-const fx = (f: string) => readFileSync(new URL("../fixtures/" + f, import.meta.url), "utf8");
+const fx = (f: string) => (f === "tree-second.svg" ? tree2Svg : treeSvg);
 const box = (d: string) => geomBox({ type: "path", d });
 
 describe("SVG import", () => {
@@ -77,7 +78,7 @@ describe("My library assets + automatic variation", () => {
     const kids = (g.scene.nodes[g.id] as { children: string[] }).children.map((c) => g.scene.nodes[c] as ShapeNode);
     expect(kids.length).toBeGreaterThan(10); expect(kids.some((n) => n.name.endsWith("cast shadow"))).toBe(true);
     expect(kids.find((n) => n.motion)?.motion?.[0].type).toBe("sway");      // a plant sways
-    expect(new Set(kids.filter((n) => n.layer === undefined && n.name.includes("path")).map((n) => JSON.stringify(n.geom))).size).toBeGreaterThan(1);
+    expect(new Set(kids.filter((n) => n.name.includes("path 1")).map((n) => JSON.stringify(n.geom))).size).toBeGreaterThan(1);      // automatic variants
     const back = fromJSON(toJSON({ ...newDoc(), scene: g.scene })).doc;
     expect(back.scene.lib?.[a.id]?.sources[0].parts.length).toBe(a.sources[0].parts.length);
     expect(instances(sp).length).toBeGreaterThan(3);
