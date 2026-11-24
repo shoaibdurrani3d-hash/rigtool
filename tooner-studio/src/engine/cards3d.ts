@@ -11,7 +11,7 @@ import type { PartItem } from "../rig/svg";
 import type { Appearance } from "../vector/stroke";
 
 export type P3 = (x: number, y: number) => [number, number, number] | null;      // art (x, y) -> comp px x, y + camera depth
-export interface CardInfo { P3: P3; back: boolean; depth: number; box: [number, number, number, number] | null; n: number }
+export interface CardInfo { P3: P3; back: boolean; depth: number; box: [number, number, number, number] | null; n: number; V?: (x: number, y: number, z: number) => [number, number, number] | null; bend?: boolean; thick?: number; zi?: number; flip?: number }      // 14Q: V = the skinned 3D vertex (art x, y, local z -> comp px + depth)
 
 // ---- part boxes -----------------------------------------------------------
 const BOX = new WeakMap<object, { x0: number; y0: number; x1: number; y1: number; pad: number } | null>();

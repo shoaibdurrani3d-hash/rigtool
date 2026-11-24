@@ -18,6 +18,7 @@ import { buffer, canLight, castShadow, drawLightGlows, lightBuffer, lightRigAt, 
 import { partFacing } from "./facing";
 import { boneFrames, boneWarp, applyM2, proj, app3, type Ch3, type M2, type F3 } from "./bone3d";
 import { depthOrder, drawProjected, itemBox, runBox, runTexture, type CardInfo } from "./cards3d";
+import { contourOf, drawVolume, volumeNewFrame, volumeSupported, volumeTexture, type VLayer, type VPartIn } from "./volume3d";
 import { affApply, affMul, affScale, asView, bendMapper, chooseView, groundOf, mapPathFn, poseRig, restAffine, rigMetrics, rigSkeleton, subdivide, viewAngle, type Aff, type PosedPart } from "../rig/rigpose";
 import { boneMap, canonName, chainCurve, chainFrom, fk, lifeDrive } from "../rig/skeleton";
 import { itemPoints } from "../rig/bones";
@@ -476,8 +477,8 @@ function cardsPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numbe
   const F = boneFrames(bones, P, chOf);
   const k = place.scale ?? l.scale, fl = (place as { flip?: boolean }).flip ? -1 : 1, ax0 = l.joints.hip[0], ay0 = groundOf(l.parts, l.joints.ankleR[1]);
   const ang = (l.art.view === "side" ? -1 : 1) * place.yaw * D, cy = Math.cos(ang), sy = Math.sin(ang);
-  const W = (Fr: F3, qx: number, qy: number): V3 => {
-    const v = app3(Fr.L, [qx, qy, 0]), X = v[0] + Fr.t[0] - ax0, Y = v[1] + Fr.t[1] - ay0, Z = v[2] + Fr.t[2];
+  const W = (Fr: F3, qx: number, qy: number, qz = 0): V3 => {
+    const v = app3(Fr.L, [qx, qy, qz]), X = v[0] + Fr.t[0] - ax0, Y = v[1] + Fr.t[1] - ay0, Z = v[2] + Fr.t[2];
     return [place.x + fl * k * (cy * X + sy * Z), place.y + k * Y, place.z - k * (-sy * X + cy * Z)];
   };
   const J: Record<string, Projected> = {};
@@ -490,7 +491,7 @@ function cardsPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numbe
     const b = bones.find((q) => q.id === part.bone) || bones.find((q) => !q.parent) || bones[0];
     const own = part.mode === "bend" && part.chain ? part.chain.map((id) => bones.find((q) => q.id === id)).filter((q): q is NonNullable<typeof q> => !!q) : [];
     const ch = part.mode === "bend" ? (own.length >= 2 ? own : chainFrom(bones, b.id)) : [b];
-    let posed: (x: number, y: number) => [number, number], frame: (q: [number, number]) => F3;
+    let posed: (x: number, y: number) => [number, number], frame: (q: [number, number]) => F3, skin: (q: [number, number]) => { F: F3; w: number }[];
     if (ch.length >= 2) {
       const bm = bendMapper([ch[0].head, ...ch.map((q) => q.tail)], chainCurve([P[ch[0].id].head, ...ch.map((q) => P[q.id].tail)]), 1);
       posed = (x, y) => bm(x, y) as [number, number];
@@ -499,12 +500,22 @@ function cardsPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numbe
         for (const c of ch) { const h = P[c.id].head, e = P[c.id].tail, dx = e[0] - h[0], dy = e[1] - h[1], L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((q[0] - h[0]) * dx + (q[1] - h[1]) * dy) / L2)), d = Math.hypot(q[0] - h[0] - u * dx, q[1] - h[1] - u * dy); if (d < bd) { bd = d; best = c; } }
         return F[best.id];
       };
+      // 14Q: skin weights along the chain: the position along the bones (s = bone index + 0..1) blends the two bones' 3D frames around each joint (smooth in depth too)
+      skin = (q) => {
+        let bi = 0, bu = 0, bd = Infinity;
+        ch.forEach((c, i) => { const h = P[c.id].head, e = P[c.id].tail, dx = e[0] - h[0], dy = e[1] - h[1], L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((q[0] - h[0]) * dx + (q[1] - h[1]) * dy) / L2)), d = Math.hypot(q[0] - h[0] - u * dx, q[1] - h[1] - u * dy); if (d < bd) { bd = d; bi = i; bu = u; } });
+        const sp = bi + bu, jn = Math.round(sp), BW = 0.35;
+        if (jn <= 0 || jn >= ch.length || Math.abs(sp - jn) >= BW) return [{ F: F[ch[jn <= 0 ? 0 : jn >= ch.length ? ch.length - 1 : sp < jn ? jn - 1 : jn].id], w: 1 }];
+        const tt = (sp - jn + BW) / (2 * BW), e = tt * tt * (3 - 2 * tt);
+        return [{ F: F[ch[jn - 1].id], w: 1 - e }, { F: F[ch[jn].id], w: e }];
+      };
     } else {
       let m = boneMap(b, P[b.id]);
       if (breathe !== 1 && b.id === chestBone) { const h = P[b.id].head; m = affMul([breathe, 0, 0, breathe, h[0] * (1 - breathe), h[1] * (1 - breathe)], m) as typeof m; }
       posed = (x, y) => affApply(m as Aff, x, y);
       const Fr = F[b.id];
       frame = () => Fr;
+      skin = () => [{ F: Fr, w: 1 }];
     }
     const P3 = (x: number, y: number): [number, number, number] | null => { const q = posed(x, y), p = cam.project(W(frame(q), q[0], q[1])); return p ? [p.x, p.y, p.depth] : null; };
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
@@ -516,9 +527,23 @@ function cardsPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numbe
     const a: Aff = [q1[0] - q0[0], q1[1] - q0[1], q2[0] - q0[0], q2[1] - q0[1], q0[0] - (q1[0] - q0[0]) * cx - (q2[0] - q0[0]) * cyy, q0[1] - (q1[1] - q0[1]) * cx - (q2[1] - q0[1]) * cyy];
     const det = a[0] * a[3] - a[1] * a[2];
     const card: CardInfo = { P3, back: det * fl < 0, depth: q0[2], box: null, n: 0 };
+    if (l.volume3d) {
+      // 14Q: a vertex of the part's volume: art (x, y) + local z (+ toward the viewer) -> posed -> blended bone frames -> world -> the real camera
+      card.V = (x, y, z) => {
+        const q = posed(x, y), sk = skin(q);
+        let X = 0, Y = 0, Z = 0;
+        for (const { F: Fr, w } of sk) { const p = W(Fr, q[0], q[1], z); X += w * p[0]; Y += w * p[1]; Z += w * p[2]; }
+        const p = cam.project([X, Y, Z]);
+        return p ? [p.x, p.y, p.depth] : null;
+      };
+      card.bend = ch.length >= 2; card.flip = fl;
+      card.zi = out.length;
+      card.thick = part.thick ?? Math.max(5, Math.min(36, 0.3 * Math.min(bx1 - bx0, by1 - by0)));
+    }
     const map = (x: number, y: number): [number, number] => { const r = P3(x, y); return r ? [r[0], r[1]] : [-1e6, -1e6]; };
     out.push({ pp: { part, aff: a, map, scale: affScale(a), card }, card });
   }
+  if (l.volume3d) return { parts: out.map((o) => o.pp), J };      // 14Q: the z-buffer orders the parts: list order only breaks ties (card.zi)
   const Q = 0.25 * Math.max(1, y1 - y0) * k;      // depths closer than this keep the 2D order (14N far-limb rules + drawing order); only a real depth gap (mz, a limb turned toward / away) reorders
   // which way the card plane faces as seen from the camera (0 = at the camera, + = to screen right): the 14N far-limb rule's yaw, from the real 3D turn (layer yaw + view orbit)
   const nw: V3 = [fl * sy, 0, -cy], eff = (Math.atan2(dot(nw, cam.right), -dot(nw, cam.forward)) * 180) / Math.PI;
@@ -576,10 +601,80 @@ function customPosed(l: RigLayer, place: ReturnType<typeof placementOf>, t: numb
   return { parts: rest ? parts : limbOrder(bone3D(l, parts, bones, P, Ra, t, turn, J), bones, yaw), J };
 }
 
-function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[], onHead?: () => void, onMid?: () => void) {
+// 14Q: "3D volume": every part's runs of art become textures (like the 14P cards) on slabs (volume3d.ts); one z-buffer for the whole character; the face kit is a decal on the head's front.
+// Not applied here (as for cards): hand / foot shape sets, flex. Held objects ("between") come after the whole body. Returns false = no GL, draw the cards instead.
+function drawRigVolume(ctx: CanvasRenderingContext2D, l: RigLayer, t: number, pr: NonNullable<ReturnType<typeof rigPosed>>, base: DOMMatrix, onHead?: (c?: CanvasRenderingContext2D) => void): [number, number, number, number] | null {
+  const SS = 1, bs = (Math.hypot(base.a, base.b) || 1) * SS;
+  volumeNewFrame();
+  const parts: VPartIn[] = [];
+  const headPart = rigHeadPart(l);
+  for (const pp of pr.parts) {
+    const card = pp.card;
+    if (!card?.V) continue;
+    const pm = PART_MODE ? PART_MODE(pp.part.id) : "draw";
+    if (pm === "skip") continue;
+    const bone = pp.part.bone, bm = /^(ARM|LEG)_([RL])(_UPPER)?$/.exec(bone);
+    const bAmt = bm ? trackAt(l, "bulge." + (bm[1] === "ARM" ? "arm" : "leg") + bm[2], t) : 0;
+    let warp: ((x: number, y: number) => [number, number]) | undefined;
+    if (bAmt > 0) {
+      const J0 = l.joints[bm![1] === "ARM" ? "shoulder" + bm![2] : "hip" + bm![2]], J1 = l.joints[bm![1] === "ARM" ? "elbow" + bm![2] : "knee" + bm![2]];
+      const L0 = Math.hypot(J1[0] - J0[0], J1[1] - J0[1]) || 1, ux = (J1[0] - J0[0]) / L0, uy = (J1[1] - J0[1]) / L0;
+      warp = (x, y) => { const px = x - J0[0], py = y - J0[1], a = px * ux + py * uy, b = -px * uy + py * ux, g = bulgeGain(a / L0, bAmt); return [J0[0] + ux * a - uy * b * g, J0[1] + uy * a + ux * b * g]; };
+    }
+    const u0 = bm && !bm[3] ? 0.25 : 0.5;
+    const items = pp.part.shapeKeys?.length ? morphItems(pp.part.items, pp.part.shapeKeys.map((k) => ({ items: k.items, w: trackAt(l, "shape." + pp.part.id + "." + k.id, t) }))) : pp.part.items;
+    const layers: VLayer[] = [];
+    const grid = (wArt: number, hArt: number) => (card.bend ? { nx: Math.max(1, Math.min(14, Math.ceil(wArt / 12))), ny: Math.max(1, Math.min(28, Math.ceil(hArt / 8))) } : { nx: 1, ny: 1 });
+    let run: (PartItem & { kind: "vector" })[] = [];
+    const flush = () => {
+      if (!run.length) return;
+      const rb = runBox(run), cur = run; run = [];
+      if (!rb) return;
+      const cx = (rb.x0 + rb.x1) / 2, cy = (rb.y0 + rb.y1) / 2, q0 = card.P3(cx, cy), q1 = card.P3(cx + 1, cy), q2 = card.P3(cx, cy + 1);
+      if (!q0 || !q1 || !q2) return;
+      const ov = bAmt > 0 ? cur.map((it) => ({ items: appearanceAt(it.appearance, t).items.map((a) => (a.kind === "stroke" ? { ...a, widths: bulgeWidths(a.widths, u0, 0.14, bAmt) } : a)) }) as Appearance) : undefined;
+      const tex = runTexture(cur, Math.max(Math.hypot(q1[0] - q0[0], q1[1] - q0[1]), Math.hypot(q2[0] - q0[0], q2[1] - q0[1])) * bs, t, !!pp.part.shapeKeys?.length || bAmt > 0, warp, ov);
+      if (!tex) return;
+      const vol = !tex.occ, gt = volumeTexture(tex, tex.cv, vol);
+      if (!gt) return;
+      layers.push({ tex: gt, w: tex.cv.width, h: tex.cv.height, art: (u, v) => [tex.x0 + u / tex.k, tex.y0 + v / tex.k], contour: contourOf(tex, tex.cv, tex.cv.width, tex.cv.height, vol), ...grid(tex.cv.width / tex.k, tex.cv.height / tex.k) });
+    };
+    for (const it of items) {
+      if (it.kind === "vector") { run.push(it); continue; }
+      flush();
+      const im = getImage(it.src);
+      if (!im) continue;
+      const ia = im as unknown as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }, nw = ia.naturalWidth || ia.width || it.w, nh = ia.naturalHeight || ia.height || it.h, m = it.m;
+      const gt = volumeTexture(im, im as unknown as TexImageSource, false);
+      if (!gt) continue;
+      layers.push({ tex: gt, w: nw, h: nh, art: (u, v) => { const x = (u * it.w) / nw, y = (v * it.h) / nh; return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; }, contour: contourOf(im, im as unknown as CanvasImageSource, nw, nh, false), ...grid(it.w, it.h) });
+    }
+    flush();
+    if (layers.length) parts.push({ layers, V: card.V, thick: card.thick ?? 8, z0: (card.zi ?? 0) * 0.4, erase: pm === "erase", head: pp.part === headPart, flip: card.flip ?? 1 });
+  }
+  if (!parts.length) return null;
+  // the face kit (and anything else drawn "with the head") into a screen-sized scratch canvas, then a decal on the head's front surface
+  let kit: HTMLCanvasElement | null = null;
+  const headCard = headPart ? pr.parts.find((q) => q.part === headPart)?.card : undefined;
+  const hm = PART_MODE ? PART_MODE(l.parts.find((q) => q === headPart)?.id || "head") : "draw";
+  if (onHead && headCard && !headCard.back && hm === "draw") {
+    kit = VKIT || (VKIT = document.createElement("canvas"));
+    if (kit.width !== ctx.canvas.width || kit.height !== ctx.canvas.height) { kit.width = ctx.canvas.width; kit.height = ctx.canvas.height; }
+    const kx = kit.getContext("2d")!; kx.setTransform(1, 0, 0, 1, 0, 0); kx.clearRect(0, 0, kit.width, kit.height); kx.setTransform(ctx.getTransform());
+    onHead(kx);
+  }
+  return drawVolume(ctx, base, parts, kit, SS).box;
+}
+let VKIT: HTMLCanvasElement | null = null;
+
+function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, base: DOMMatrix, hits?: CharHit[], onHead?: (c?: CanvasRenderingContext2D) => void, onMid?: () => void) {
   const rest = (!isPosed(l) && !l.skeleton?.bones.length) || opts.rigEdit === l.id;
   const pr = rigPosed(l, project, t, cam, rest);
   if (!pr) return;
+  if (l.volume3d && !rest && pr.parts.some((q) => q.card?.V) && volumeSupported()) {      // 14Q: "3D volume"
+    const vb = drawRigVolume(ctx, l, t, pr, base, onHead);
+    if (vb) { if (onMid) { ctx.save(); withMode(ctx, "held", onMid); ctx.restore(); } rigTail(ctx, l, project, t, cam, opts, pr, hits, vb); return; }
+  }
   const M = rigMetrics(l);
   const maxLen = Math.max(2, Math.min(M.P.ua, M.P.ul) / 6);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -700,6 +795,9 @@ function drawRig(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t
   }
   if (!headDone) { ctx.save(); withMode(ctx, headName, onHead!); ctx.restore(); }
   if (!midDone) { ctx.save(); withMode(ctx, "held", onMid!); ctx.restore(); }
+  rigTail(ctx, l, project, t, cam, opts, pr, hits, [x0, y0, x1, y1]);
+}
+function rigTail(ctx: CanvasRenderingContext2D, l: RigLayer, project: Project, t: number, cam: Projector, opts: RenderOpts, pr: NonNullable<ReturnType<typeof rigPosed>>, hits: CharHit[] | undefined, [x0, y0, x1, y1]: [number, number, number, number]) {
   const place = placementOf(l, project, t);
   const ground = cam.project([place.x, place.y, place.z]);
   if (opts.guides && opts.selection === l.id && ground && opts.rigEdit !== l.id) {
@@ -1163,7 +1261,7 @@ function renderFrameInner(ctx: CanvasRenderingContext2D, project: Project, t: nu
       const c = cam.project([pl.x, pl.y, pl.z]);
       if (c) hostDepth[l.id] = c.depth;
       hostFoot[l.id] = [pl.x, pl.y, pl.z];
-      items.push({ depth: c ? c.depth : 1e9, who: l, plane: { kind: "stand", foot: [pl.x, pl.y, pl.z] }, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: amb(l, [pl.x, pl.y, pl.z], (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? () => { for (const f of heads[l.id]) f(ctx); } : undefined, mids[l.id] ? () => { for (const f of mids[l.id]) f(ctx); } : undefined)) });
+      items.push({ depth: c ? c.depth : 1e9, who: l, plane: { kind: "stand", foot: [pl.x, pl.y, pl.z] }, lit: { A: { foot: [pl.x, pl.y, pl.z], size: charH(l), s: 1 }, mode: "full", cast: true }, draw: amb(l, [pl.x, pl.y, pl.z], (ctx: CanvasRenderingContext2D) => drawRig(ctx, l, project, t, cam, opts, base, hits, heads[l.id] ? (cc?: CanvasRenderingContext2D) => { for (const f of heads[l.id]) f(cc || ctx); } : undefined, mids[l.id] ? () => { for (const f of mids[l.id]) f(ctx); } : undefined)) });
     } else {
       const pl = placementOf(l, project, t);
       const c = cam.project([pl.x, pl.y, pl.z]);
