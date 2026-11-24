@@ -93,10 +93,10 @@ export default function RigPanel({ L }: { L: RigLayer }) {
           {(Object.keys(FACING_LABEL) as Facing[]).map((k) => <option key={k} value={k}>{FACING_LABEL[k]}</option>)}
         </select></div>
       {L.skeleton?.bones.length ? <div className="prop cards3d-sw"><span className="lbl">Render</span>
-        <select value={L.cards3d ? "3d" : "2d"} onChange={(e) => upd((l) => { (l as RigLayer).cards3d = e.target.value === "3d" || undefined; })} title="Flat 2D: the art is stretched between the joints (old look). 3D cards: every part is a real flat card turning in 3D with the view (thin from the side)">
-          <option value="2d">Flat 2D</option><option value="3d">3D cards</option>
+        <select value={L.cards3d ? (L.volume3d ? "vol" : "3d") : "2d"} onChange={(e) => upd((l) => { const v = e.target.value; (l as RigLayer).cards3d = v !== "2d" || undefined; (l as RigLayer).volume3d = v === "vol" || undefined; })} title="Flat 2D: the art is stretched between the joints (old look). 3D cards: every part is a real flat card turning in 3D with the view (thin from the side). 3D volume: every part is a slab with a back and side walls, bent in 3D along its bones, in one depth buffer">
+          <option value="2d">Flat 2D</option><option value="3d">3D cards</option><option value="vol">3D volume</option>
         </select>
-        <button title="Set every skeleton character in the project to this render mode" onClick={() => s.commit((p) => { for (const q of p.layers) if (q.kind === "rig" && q.skeleton?.bones.length) q.cards3d = L.cards3d ? true : undefined; })}>All characters</button></div> : null}
+        <button title="Set every skeleton character in the project to this render mode" onClick={() => s.commit((p) => { for (const q of p.layers) if (q.kind === "rig" && q.skeleton?.bones.length) { q.cards3d = L.cards3d ? true : undefined; q.volume3d = L.cards3d && L.volume3d ? true : undefined; } })}>All characters</button></div> : null}
       <label className="prop turn3d-sw" title="Off (default): the face is stuck to the head. On: the face and the paper-doll body turn with the character's facing and the camera">
         <input type="checkbox" checked={!!L.turn3d} onChange={(e) => upd((l) => { (l as RigLayer).turn3d = e.target.checked || undefined; })} /> Turn with facing (3D turn)</label>
       <div className="rig-parts">
@@ -118,6 +118,7 @@ export default function RigPanel({ L }: { L: RigLayer }) {
             <select onClick={(e) => e.stopPropagation()} value={p.zside || ""} onChange={(e) => upd((l) => { const v = e.target.value; if (v) l.parts[i].zside = v as "front" | "back"; else delete l.parts[i].zside; })} title="Depth when seen from the side: automatic = the far-side arm / leg goes behind the body">
               <option value="">Depth: auto</option><option value="front">Always in front</option><option value="back">Always behind</option>
             </select>
+            {L.volume3d && L.cards3d ? <input className="thick-in" type="number" min={0} max={200} step={1} placeholder="auto" style={{ width: 52 }} onClick={(e) => e.stopPropagation()} value={p.thick ?? ""} onChange={(e) => upd((l) => { const v = e.target.value; if (v === "") delete l.parts[i].thick; else l.parts[i].thick = Math.max(0, Math.min(200, Number(v))); })} title="3D volume: how deep this part is, in art units (empty = automatic from its size)" /> : null}
             <button className="mini" onClick={(e) => { e.stopPropagation(); move(i, -1); }} title="Move down">▾</button>
             <button className="mini" onClick={(e) => { e.stopPropagation(); move(i, 1); }} title="Move up">▴</button>
           </div>

@@ -125,6 +125,7 @@ export interface RigPart {
   chain?: string[];             // 14M: bend along these bones (custom skeleton: the torso bends through lower + upper); default = the single-child chain from `bone`
   facing?: "camera" | "flat" | "body";   // 14H: this part overrides the character's "Parts face" (camera = billboard, flat = stay in the character's plane, body = follow its 3D turn)
   noCast?: boolean; noLight?: boolean;   // lighting: leave this part out of the cast shadow / keep it unlit
+  thick?: number;              // 14Q: "3D volume": how deep the part is, art units behind its plane (unset = automatic from its size)
   zside?: "front" | "back";     // 14N: limb depth override: always in front of / behind the body (unset = automatic: the far-side arm / leg goes behind the torso when the character is seen from the side)
   items: PartItem[];            // art space
 }
@@ -146,6 +147,7 @@ export interface RigLayer {
   id: string; kind: "rig"; name: string; visible: boolean;
   turn3d?: boolean;   // 14O: "Turn with facing (3D turn)": the face / paper-doll body turn with the character's yaw. Off (unset) = the face is stuck to the head
   life?: IdleLife;
+  volume3d?: boolean;  // 14Q: with cards3d: "3D volume" (volume3d.ts): every part is a slab (front + back surface + side walls) in one z-buffer. Not stored = plain 3D cards / Flat 2D
   cards3d?: boolean;   // 14P: "3D cards": every art part of a skeleton is a real flat card in the 3D scene (cards3d.ts). Not stored = "Flat 2D" (old projects), new rigs = true
   facing?: "camera" | "plane" | "body";   // 14H: "Parts face". Not stored = plane for every rig (14J; before it the human rig defaulted to camera)
   skeleton?: { bones: SkBone[]; library?: boolean; clipOwns?: boolean };   // library: false = a humanoid skeleton does not play the poses / animations   // custom skeleton (replaces the human rig + library poses). clipOwns (14N): while a clip / pose plays, the rig's own rot.<bone> tracks (a shot pack's) are ignored for the bones the library drives
