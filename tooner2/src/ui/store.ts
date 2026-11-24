@@ -19,6 +19,8 @@ export interface AppState {
   message: string | null;
   dialog: "shortcuts" | null;
   fillColor: string;
+  time: number;            // motion clock (seconds); wind / drift / twinkle are pure functions of it
+  playing: boolean;
   setScene: (next: Scene, label: string, key?: string | null) => void;
   preview: (next: Scene) => void;
   commitFrom: (before: Scene, label: string) => void;
@@ -44,6 +46,8 @@ export const useApp = create<AppState>((set, get) => ({
   message: null,
   dialog: null,
   fillColor: "#4a7bc0",
+  time: 0,
+  playing: false,
   setScene: (next, label, key = null) => {
     const s = get();
     if (next === s.doc.scene) return;

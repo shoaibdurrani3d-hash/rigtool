@@ -1,7 +1,7 @@
 // Tooner 2 scene graph (file format "tooner2", version 1). Plain JSON, no classes: easy to save, diff, migrate and send to workers.
 // Draw order: scene.root (and a group's children) from back (first) to front (last).
 export const FORMAT = "tooner2";
-export const VERSION = 2;      // 2 (Stage 1): gradients / patterns, bezier paths, blend, glow, scene look + camera
+export const VERSION = 3;      // 2 (Stage 1): gradients / patterns, bezier paths, blend, glow, scene look + camera; 3 (Stage 2): generators, motion, wind
 
 export type Id = string;
 
@@ -39,8 +39,31 @@ interface NodeBase {
   t: Transform;
   extra?: Record<string, unknown>;      // unknown fields from newer versions are kept here, never dropped
 }
-export interface ShapeNode extends NodeBase { kind: "shape"; geom: Geom; fill: Paint | null; stroke: Stroke | null; blend?: Blend; glow?: Glow | null }
-export interface GroupNode extends NodeBase { kind: "group"; children: Id[] }
+// motion modifiers (Stage 2): evaluated at draw time on the GPU / per frame, seeded per shape so no two move alike
+export type Motion =
+  | { type: "sway"; strength: number; stiffness: number; flutter: number; root?: number; h?: number }      // bends root -> tip in the scene wind; root / h = local y of the base and the height (default: the shape's box)
+  | { type: "drift"; speed: number }                                           // endless loop across the frame (clouds, fog), world units / s
+  | { type: "twinkle"; amount: number; speed: number }                         // brightness breathing (stars, windows)
+  | { type: "bob"; height: number; speed: number };                            // up / down float (boats, lanterns)
+export interface ShapeNode extends NodeBase { kind: "shape"; geom: Geom; fill: Paint | null; stroke: Stroke | null; blend?: Blend; glow?: Glow | null; motion?: Motion[]; gi?: number }      // gi = index inside its generator (keeps locked items on regenerate)
+// a generator (Stage 2): a group whose children are generated from these settings (deterministic from the seed)
+export type AssetId = "pine" | "roundtree" | "bush" | "cactus" | "rock" | "grass" | "flowers" | "cloud" | "mountains" | "hills" | "sky" | "stars" | "moon";
+export interface GenSpec {
+  asset: AssetId;
+  mode: "single" | "area" | "brush";
+  seed: number;
+  size: number;                 // base size (world units)
+  variation: number;            // 0..1 how different the instances are
+  colors: string[];             // asset colours (dark -> light / accent), from the scene palette when made
+  area?: { x0: number; y0: number; x1: number; y1: number };
+  density?: number;             // area: instances per 100x100 units at the near edge
+  cluster?: number;             // 0..1 groups with clearings
+  depthFar?: number; depthNear?: number;      // area: depth at the top / bottom edge
+  points?: { x: number; y: number; s: number; seed: number }[];      // single / brush instances
+  motion?: Motion | null;
+  opts?: Record<string, number | string | boolean>;      // asset-specific (snow, tiers, style...)
+}
+export interface GroupNode extends NodeBase { kind: "group"; children: Id[]; gen?: GenSpec }
 export type SceneNode = ShapeNode | GroupNode;
 
 export interface Frame { w: number; h: number; bg: string }
@@ -56,7 +79,8 @@ export interface Look {
   kit: string;                                                                 // style kit for new shapes
 }
 export interface Camera { x: number; y: number; zoom: number }      // 2D camera offset from rest; parallax by node depth (0 = fixed to the frame, 1 = main plane)
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[] }
+export interface Wind { strength: number; direction: number; gustSize: number; gustSpeed: number }      // direction: -1 (to the left) .. 1 (to the right)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind }
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

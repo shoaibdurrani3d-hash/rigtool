@@ -260,7 +260,7 @@ const hexv = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), p
   const [dl] = await Promise.all([p.waitForEvent("download"), p.keyboard.press("Control+s")]);
   const file = path.join(os.tmpdir(), "t2s1-" + Date.now() + ".t2.json"); await dl.saveAs(file);
   const j = JSON.parse(fs.readFileSync(file, "utf8"));
-  ok(j.version === 2 && j.scene.look && j.scene.camera && Array.isArray(j.scene.palette), "(12) the saved file is version 2 with look, camera and palette");
+  ok(j.version >= 2 && j.scene.look && j.scene.camera && Array.isArray(j.scene.palette), "(12) the saved file is version 2+ with look, camera and palette");
 
   // ===== (13) the campfire benchmark + speed
   await toMode("environment");

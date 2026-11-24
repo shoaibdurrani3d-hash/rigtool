@@ -23,8 +23,8 @@ export function rasterBatch(jobs: RasterJob[]): { res: BatchResult; used: number
   for (const job of jobs) {
     const m = measure(job);
     if (!m.ok) { empty.push(job.key); used++; continue; }
-    if (x + m.pw > SHEET) { x = 0; y += rowH + GAP; rowH = 0; }
-    if (y + m.ph > SHEET) break;
+    if (x + m.pw > SHEET - 4) { x = 0; y += rowH + GAP; rowH = 0; }      // - 4: the atlas adds a gutter around a batch, it must still fit one page
+    if (y + m.ph > SHEET - 4) break;
     items.push({ key: job.key, x0: m.x0, y0: m.y0, w: m.pw / m.k, h: m.ph / m.k, px: x, py: y, pw: m.pw, ph: m.ph, job, k: m.k });
     x += m.pw + GAP; rowH = Math.max(rowH, m.ph); W = Math.max(W, x); used++;
   }

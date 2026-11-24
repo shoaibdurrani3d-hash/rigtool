@@ -37,7 +37,7 @@ export default function App() {
       const c = comboOf(e);
       if (!c) return;
       const t = e.target as HTMLElement;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      const typing = t && ((t.tagName === "INPUT" && !["range", "checkbox", "color", "button", "radio"].includes((t as HTMLInputElement).type)) || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);      // sliders / checkboxes do not swallow shortcuts
       if (typing && !/^Ctrl\+(S|O)$/.test(c) && c !== "Escape") return;      // fields keep their own keys (typing, their own undo)
       const a = findAction(c, useApp.getState().mode);
       if (!a) return;

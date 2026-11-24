@@ -1,12 +1,14 @@
 // Save / load the open "tooner2" JSON format: versioned, validated, migrated; unknown fields are kept (in `extra`) so newer files are not damaged.
 import { FORMAT, VERSION, type Doc, type Id, type Look, type SceneNode } from "./types";
-import { emptyScene, defaultLook, DEFAULT_PALETTE } from "./doc";
+import { emptyScene, defaultLook, defaultWind, DEFAULT_PALETTE } from "./doc";
 
 export const toJSON = (doc: Doc) => JSON.stringify({ ...doc, format: FORMAT, version: VERSION }, null, 1);
 
 // version -> function that upgrades a raw object from that version to the next one
 const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
   // 1 -> 2 (Stage 1): the scene gets look (all effects off), camera (at rest) and palette; old shapes keep their solid fills
+  // 2 -> 3 (Stage 2): scene wind; generators / motion are new optional fields
+  2: (raw) => { const sc = { ...((raw.scene as Record<string, unknown>) || {}) }; sc.wind ??= defaultWind(); return { ...raw, scene: sc, version: 3 }; },
   1: (raw) => { const sc = { ...((raw.scene as Record<string, unknown>) || {}) }; sc.look ??= defaultLook(); sc.camera ??= { x: 0, y: 0, zoom: 1 }; sc.palette ??= [...DEFAULT_PALETTE]; return { ...raw, scene: sc, version: 2 }; },
 };
 // merge a stored object onto defaults, keeping only known keys with the right type
@@ -21,7 +23,7 @@ function merge<T>(def: T, v: unknown): T {
   return out as T;
 }
 
-const KNOWN = new Set(["id", "kind", "name", "parent", "visible", "locked", "opacity", "depth", "t", "geom", "fill", "stroke", "children", "extra", "blend", "glow"]);
+const KNOWN = new Set(["id", "kind", "name", "parent", "visible", "locked", "opacity", "depth", "t", "geom", "fill", "stroke", "children", "extra", "blend", "glow", "motion", "gi", "gen"]);
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
 export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
@@ -43,11 +45,11 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
     for (const k of Object.keys(n0)) if (!KNOWN.has(k)) extra[k] = n0[k];
     const common = { id, name: typeof n0.name === "string" ? n0.name : id, parent: typeof n0.parent === "string" ? n0.parent : null, visible: n0.visible !== false, locked: n0.locked === true,
       opacity: Math.max(0, Math.min(1, num(n0.opacity, 1))), depth: num(n0.depth, 1), t: { x: num(t.x, 0), y: num(t.y, 0), rot: num(t.rot, 0), sx: num(t.sx, 1), sy: num(t.sy, 1) }, ...(Object.keys(extra).length ? { extra } : {}) };
-    if (n0.kind === "group") nodes[id] = { ...common, kind: "group", children: Array.isArray(n0.children) ? (n0.children as Id[]) : [] };
+    if (n0.kind === "group") nodes[id] = { ...common, kind: "group", children: Array.isArray(n0.children) ? (n0.children as Id[]) : [], ...(n0.gen && typeof n0.gen === "object" ? { gen: n0.gen as never } : {}) };
     else {
       const g = n0.geom as SceneNode extends never ? never : Record<string, unknown>;
       if (!g || typeof g.type !== "string") { warnings.push(`node ${id}: no geometry, skipped`); continue; }
-      nodes[id] = { ...common, kind: "shape", geom: g as never, fill: (n0.fill as never) ?? null, stroke: (n0.stroke as never) ?? null, ...(typeof n0.blend === "string" && n0.blend !== "normal" ? { blend: n0.blend as never } : {}), ...(n0.glow && typeof n0.glow === "object" ? { glow: n0.glow as never } : {}) };
+      nodes[id] = { ...common, kind: "shape", geom: g as never, fill: (n0.fill as never) ?? null, stroke: (n0.stroke as never) ?? null, ...(typeof n0.blend === "string" && n0.blend !== "normal" ? { blend: n0.blend as never } : {}), ...(n0.glow && typeof n0.glow === "object" ? { glow: n0.glow as never } : {}), ...(Array.isArray(n0.motion) && n0.motion.length ? { motion: n0.motion as never } : {}), ...(typeof n0.gi === "number" ? { gi: n0.gi } : {}) };
     }
   }
   // integrity: parents and child lists must point at existing nodes
@@ -60,5 +62,5 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
   const meta = (raw.meta || {}) as Record<string, unknown>;
   const look = merge<Look>(defaultLook(), sc.look), cam = merge(base.camera, sc.camera);
   const palette = Array.isArray(sc.palette) && sc.palette.every((c) => typeof c === "string") ? (sc.palette as string[]) : [...DEFAULT_PALETTE];
-  return { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root, look, camera: cam, palette } }, warnings };
+  return { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root, look, camera: cam, palette, wind: merge(defaultWind(), sc.wind) } }, warnings };
 }

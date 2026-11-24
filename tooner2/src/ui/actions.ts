@@ -36,6 +36,7 @@ export function registerGlobalActions() {
   g("duplicate", "Duplicate selected", ["Ctrl+D"], () => { const s = S(); if (!s.selection.length) return; const r = duplicateNodes(s.doc.scene, s.selection); s.setScene(r.scene, "Duplicate"); s.select(r.ids); });
   g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !n.locked).map((n) => n.id)); });
   g("deselect", "Deselect / select tool", ["Escape"], () => { const s = S(); s.select([]); s.setTool("select"); });
+  g("play", "Play / pause motion (wind, drift, twinkle)", ["K"], () => useApp.setState((s) => ({ playing: !s.playing })));
   g("frameAll", "Fit the frame in the view", ["Home"], fitFrame);
   g("zoomIn", "Zoom in", ["=", "+"], () => zoomBy(1.25));
   g("zoomOut", "Zoom out", ["-"], () => zoomBy(0.8));

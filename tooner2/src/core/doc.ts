@@ -10,7 +10,8 @@ export const defaultLook = (): Look => ({
   grade: { exposure: 0, contrast: 0, saturation: 0, tint: "#ffffff", tintAmount: 0 }, kit: "night-flat-grain",
 });
 export const DEFAULT_PALETTE = ["#0b1430", "#14244f", "#1f3a73", "#2c5596", "#4a7bc0", "#8fb4e8", "#e9f0ff", "#3a2a5e", "#6a4c9c", "#f6c35b", "#ff8a3d", "#2e5e3a", "#1d3b26", "#0d1a12"];
-export const emptyScene = (): Scene => ({ frame: { w: 1920, h: 1080, bg: "#1b2a4a" }, nodes: {}, root: [], look: defaultLook(), camera: { x: 0, y: 0, zoom: 1 }, palette: [...DEFAULT_PALETTE] });
+export const emptyScene = (): Scene => ({ frame: { w: 1920, h: 1080, bg: "#1b2a4a" }, nodes: {}, root: [], look: defaultLook(), camera: { x: 0, y: 0, zoom: 1 }, palette: [...DEFAULT_PALETTE], wind: defaultWind() });
+export function defaultWind() { return { strength: 0.5, direction: 1, gustSize: 600, gustSpeed: 120 }; }
 export const newDoc = (name = "Untitled"): Doc => ({ format: FORMAT, version: VERSION, meta: { name, app: "Tooner 2" }, scene: emptyScene() });
 
 export function makeShape(geom: Geom, x: number, y: number, color: string, name?: string): ShapeNode {
@@ -91,4 +92,13 @@ export function drawOrder(s: Scene): ShapeNode[] {
   const walk = (ids: Id[]) => { for (const id of ids) { const n = s.nodes[id]; if (!n || !n.visible) continue; if (n.kind === "group") walk(n.children); else out.push(n); } };
   walk(s.root);
   return out;
+}
+
+// a generated item = every part with the same generator + index (Stage 2): clicking one part selects the whole tree / rock / clump
+export function itemOf(s: Scene, id: Id): Id[] {
+  const n = s.nodes[id];
+  if (!n || n.kind !== "shape" || n.gi === undefined || !n.parent) return [id];
+  const g = s.nodes[n.parent];
+  if (!g || g.kind !== "group" || !g.gen) return [id];
+  return g.children.filter((c) => { const q = s.nodes[c]; return q && q.kind === "shape" && q.gi === n.gi; });
 }

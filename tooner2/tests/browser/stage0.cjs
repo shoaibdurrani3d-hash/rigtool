@@ -146,7 +146,7 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && 
   const file = path.join(os.tmpdir(), "t2-test-" + Date.now() + ".t2.json");
   await dl.saveAs(file);
   const txt = fs.readFileSync(file, "utf8"), j = JSON.parse(txt);
-  ok(j.format === "tooner2" && j.version === 2 && Object.keys(j.scene.nodes).length === (await st()).n, `(8) Ctrl+S saves the scene as open JSON (format tooner2 v2, ${Object.keys(j.scene.nodes).length} nodes, ${txt.length} bytes)`);
+  ok(j.format === "tooner2" && j.version === 3 && Object.keys(j.scene.nodes).length === (await st()).n, `(8) Ctrl+S saves the scene as open JSON (format tooner2 v3, ${Object.keys(j.scene.nodes).length} nodes, ${txt.length} bytes)`);
   await p.waitForTimeout(100);
   ok((await S(() => window.__t2.useApp.getState().dirty)) === false, "(8) after saving the document is clean");
   await p.keyboard.press("Control+Alt+n");

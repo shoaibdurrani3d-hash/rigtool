@@ -23,11 +23,22 @@ export function TopBar() {
         <button className="save" onClick={() => void saveDoc()} title="Save / export scene JSON (Ctrl+S)">Save{dirty ? " •" : ""}</button>
         <button disabled={!h.past.length} onClick={() => s.undo()} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!h.future.length} onClick={() => s.redo()} title="Redo (Ctrl+Shift+Z)">↷</button>
+        <PlayButton />
         <button className="keys" onClick={() => useApp.setState({ dialog: "shortcuts" })} title="Keyboard shortcuts (F1)">⌨</button>
         <span className="docname">{name}</span>
       </div>
     </div>
   );
+}
+
+// ▶ / ⏸ for the motion preview (K); the time label updates while playing
+function PlayButton() {
+  const playing = useApp((s) => s.playing), time = useApp((s) => Math.floor(s.time * 10) / 10);
+  return (<>
+    <button className={"play" + (playing ? " on" : "")} onClick={() => useApp.setState({ playing: !playing })} title="Play / pause the motion preview: wind, drift, twinkle (K)">{playing ? "⏸" : "▶"}</button>
+    <button className="rewind" onClick={() => useApp.setState({ time: 0 })} title="Back to time 0 (at rest)">⏮</button>
+    <span className="time">{time.toFixed(1)} s</span>
+  </>);
 }
 
 export function Toolbar() {

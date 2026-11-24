@@ -16,4 +16,5 @@ export class Atlas {
     return null;
   }
   clear() { this.pages = []; }
+  clearPage(p: number) { if (this.pages[p]) this.pages[p] = { shelves: [], used: 0 }; }
 }

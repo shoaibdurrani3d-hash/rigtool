@@ -1,0 +1,267 @@
+// The nature library. Each builder makes ONE item (a tree, a rock, a grass clump...) as a few flat-shaded parts in the item's own units:
+// origin = where it touches the ground, up = -y. Light comes from the upper left, so every item has a shadow tone, a body tone and a lit tone
+// (toon shading). Layer assets (sky, mountains, hills) are built for a whole area: origin = the area's bottom-left corner.
+import type { AssetId, Blend, Geom, Glow, Motion, Paint } from "../core/types";
+import { blobD, circleD, dOfNodes, P, polyD, shade, type Ball, type V } from "./field";
+import { fitPath } from "../core/fit";
+import { clamp, fbm1, lerp, pick, range, type R } from "./rand";
+
+export interface Part { name: string; geom?: Geom; d?: string; fill: Paint; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number }
+export interface Item { parts: Part[]; h: number }      // h = height (sway: the bend reaches its full amount at the top)
+export interface BuildCtx { size: number; w: number; h: number; colors: string[]; opts: Record<string, number | string | boolean>; layer: number; layers: number }
+export interface AssetMeta {
+  id: AssetId; label: string; kind: "item" | "layer"; size: number; colors: string[]; density: number; motion: Motion | null;
+  flip?: boolean; flat?: boolean; depth?: number; build: (r: R, c: BuildCtx) => Item;
+}
+
+const LX = -0.6, LY = -0.8;      // light direction (toward the upper left)
+const lin = (x0: number, y0: number, x1: number, y1: number, ...c: string[]): Paint => ({ type: "linear", x0, y0, x1, y1, stops: c.map((color, i) => ({ at: i / Math.max(1, c.length - 1), color })) });
+const rad = (cx: number, cy: number, r: number, ...c: string[]): Paint => ({ type: "radial", cx, cy, r, stops: c.map((color, i) => ({ at: i / Math.max(1, c.length - 1), color })) });
+const solid = (color: string): Paint => ({ type: "solid", color });
+const col = (c: string[], i: number, d = "#808080") => c[i] ?? c[c.length - 1] ?? d;
+// a soft dark ellipse on the ground under an item (does not sway)
+const groundShadow = (rx: number, c = "#0c1a10"): Part => ({ name: "shadow", d: circleD(0, -rx * 0.04, rx, rx * 0.16), fill: rad(0, 0, rx, c + "aa", c + "00"), move: false });
+
+// ---- trees ------------------------------------------------------------------------------------------------
+function pine(r: R, c: BuildCtx): Item {
+  const H = c.size, n = Math.round(range(r, 4, 6.4)), bw = H * range(r, 0.2, 0.27), tH = H * range(r, 0.07, 0.11), tw = H * 0.032, step = (H - tH) / (n + 0.55);
+  const apex: V = [range(r, -0.01, 0.01) * H, -H], baseY = -tH + step * 0.1;
+  // one side, top to bottom: for every tier a droopy branch edge (-> tip) and a short underside (tip -> notch); the last notch meets the trunk
+  type Seg = { a: V; c: V; b: V };
+  const side = (s: number): Seg[] => {
+    const out: Seg[] = []; let prev = apex;
+    for (let k = n - 1; k >= 0; k--) {
+      const yb = -(tH + k * step) + range(r, -0.05, 0.05) * step, hw = bw * (1 - k / (n + 0.25)) * range(r, 0.88, 1.12);
+      const tip: V = [s * hw, yb + step * range(r, 0.05, 0.22)], notch: V = k > 0 ? [s * hw * range(r, 0.38, 0.5), yb - step * 0.04] : [s * tw * 1.2, baseY];
+      out.push({ a: prev, c: [(prev[0] + tip[0]) / 2, (prev[1] + tip[1]) / 2 + step * 0.16], b: tip });
+      out.push({ a: tip, c: [lerp(tip[0], notch[0], 0.6), Math.max(tip[1], notch[1]) + step * 0.05], b: notch });
+      prev = notch;
+    }
+    return out;
+  };
+  const L = side(-1), Rs = side(1);
+  const fwd = (q: Seg[]) => q.map((g) => ` Q ${P(g.c[0], g.c[1])} ${P(g.b[0], g.b[1])}`).join("");
+  const back = (q: Seg[]) => [...q].reverse().map((g) => ` Q ${P(g.c[0], g.c[1])} ${P(g.a[0], g.a[1])}`).join("");
+  const start = `M ${P(apex[0], apex[1])}`;
+  const body = `${start}${fwd(L)} L ${P(Rs[Rs.length - 1].b[0], baseY)}${back(Rs)} Z`;
+  const half = `${start}${fwd(L)} L ${P(H * 0.012, baseY)} Q ${P(-H * 0.025, -H * 0.5)} ${P(apex[0], apex[1])} Z`;
+  // lit slivers along the top edge of every branch (left side; both sides in white with snow)
+  const sliver = (g: Seg, th: number) => { const a: V = [lerp(g.a[0], g.b[0], 0.15), lerp(g.a[1], g.b[1], 0.15)], m: V = [(a[0] + g.b[0]) / 2, (a[1] + g.b[1]) / 2 + step * 0.1]; return ` M ${P(a[0], a[1])} Q ${P(m[0], m[1] - th)} ${P(g.b[0], g.b[1])} Q ${P(m[0], m[1] + th * 0.6)} ${P(a[0], a[1] + th)} Z`; };
+  const edges = (q: Seg[]) => q.filter((_, i) => i % 2 === 0);
+  const hi = edges(L).map((g) => sliver(g, step * 0.14)).join("").trim();
+  const parts: Part[] = [groundShadow(bw * 1.05),
+    { name: "trunk", d: polyD([[-tw, 0], [-tw * 0.8, -tH * 1.8], [tw * 0.8, -tH * 1.8], [tw, 0]]), fill: lin(-tw, 0, tw, 0, col(c.colors, 4, "#8a6040"), col(c.colors, 3, "#5a3a26")) },
+    { name: "body", d: body, fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)) },
+    { name: "lit side", d: half, fill: lin(0, -H, 0, 0, col(c.colors, 2), col(c.colors, 1)) },
+    { name: "highlights", d: hi, fill: solid(col(c.colors, 2)), opacity: 0.85 }];
+  if (c.opts.snow) parts.push({ name: "snow", d: [...edges(L), ...edges(Rs)].map((g) => sliver(g, step * 0.22)).join("").trim(), fill: solid("#eef4ff") });
+  return { parts, h: H };
+}
+
+function roundtree(r: R, c: BuildCtx): Item {
+  const H = c.size, tH = H * range(r, 0.3, 0.42), cw = H * range(r, 0.3, 0.4), ch = (H - tH) * 0.55, cy = -H + ch, tw = H * range(r, 0.035, 0.05);
+  const balls: Ball[] = [[0, cy, cw * 0.62]];
+  const nb = Math.round(range(r, 6, 10));
+  for (let i = 0; i < nb; i++) { const a = Math.PI * (1.05 + (0.9 * i) / (nb - 1)) + range(r, -0.15, 0.15); balls.push([Math.cos(a) * cw * range(r, 0.55, 0.75), cy + Math.sin(a) * ch * range(r, 0.55, 0.8), cw * range(r, 0.3, 0.46)]); }
+  for (let i = 0; i < 3; i++) { const a = Math.PI * (0.2 + 0.3 * i) + range(r, -0.1, 0.1); balls.push([Math.cos(a) * cw * 0.6, cy + Math.sin(a) * ch * 0.5, cw * range(r, 0.28, 0.38)]); }
+  const lit = balls.filter(([x, y]) => x * LX + (y - cy) * LY > -cw * 0.15);
+  const top = cy + ch * 0.35;
+  const trunk = `M ${P(-tw * 1.7, 0)} C ${P(-tw * 1.05, -tH * 0.12)} ${P(-tw, -tH * 0.4)} ${P(-tw * 0.85, top)} L ${P(tw * 0.85, top)} C ${P(tw, -tH * 0.4)} ${P(tw * 1.05, -tH * 0.12)} ${P(tw * 1.7, 0)} Z`
+    + ` M ${P(-tw * 0.4, -tH * 0.85)} Q ${P(-cw * 0.35, -tH - ch * 0.2)} ${P(-cw * 0.5, cy)} L ${P(-cw * 0.42, cy + ch * 0.05)} Q ${P(-cw * 0.25, -tH - ch * 0.05)} ${P(tw * 0.3, -tH * 0.95)} Z`;
+  return { h: H, parts: [groundShadow(cw * 1.05),
+    { name: "trunk", d: trunk, fill: lin(-tw, 0, tw * 1.5, 0, col(c.colors, 4, "#8a6040"), col(c.colors, 3, "#5a3a26")) },
+    { name: "crown shadow", d: blobD(balls), fill: solid(col(c.colors, 0)) },
+    { name: "crown", d: blobD(shade(balls, 0.86, LX, LY)), fill: lin(0, cy - ch, 0, cy + ch, col(c.colors, 1), col(c.colors, 0)) },
+    { name: "crown light", d: blobD(shade(lit, 0.58, LX, LY)), fill: solid(col(c.colors, 2)) }] };
+}
+
+function bush(r: R, c: BuildCtx): Item {
+  const H = c.size, W = H * range(r, 0.65, 0.95), balls: Ball[] = [], nb = Math.round(range(r, 5, 8));
+  for (let i = 0; i < nb; i++) { const t = i / (nb - 1), x = (t - 0.5) * 2 * W * 0.7, hump = Math.sin(t * Math.PI); balls.push([x + range(r, -0.08, 0.08) * W, -H * (0.25 + 0.3 * hump) + range(r, -0.06, 0.06) * H, H * (0.24 + 0.2 * hump) * range(r, 0.85, 1.15)]); }
+  const lit = balls.filter(([x, y]) => x * LX + (y + H * 0.4) * LY > -H * 0.1);
+  const parts: Part[] = [groundShadow(W * 1.0),
+    { name: "shadow", d: blobD(balls, { flatBottom: 0 }), fill: solid(col(c.colors, 0)) },
+    { name: "body", d: blobD(shade(balls, 0.84, LX, LY), { flatBottom: -H * 0.06 }), fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)) },
+    { name: "light", d: blobD(shade(lit, 0.55, LX, LY)), fill: solid(col(c.colors, 2)) }];
+  if (c.opts.berries ?? r() < 0.45) {
+    let d = ""; const nbr = Math.round(range(r, 5, 11));
+    for (let i = 0; i < nbr; i++) { const b = pick(r, balls), a = r() * Math.PI * 2, q = r() * 0.7 * b[2]; d += " " + circleD(b[0] + Math.cos(a) * q, Math.min(-H * 0.12, b[1] + Math.sin(a) * q), H * range(r, 0.028, 0.045)); }
+    parts.push({ name: "berries", d: d.trim(), fill: solid(col(c.colors, 3, "#e8506a")) });
+  }
+  return { parts, h: H };
+}
+
+function cactus(r: R, c: BuildCtx): Item {
+  const H = c.size, bw = H * range(r, 0.085, 0.11);
+  const cap = (x0: number, y0: number, x1: number, y1: number) => { const rr = Math.min(x1 - x0, y1 - y0) / 2, k = 0.5523 * rr; return `M ${P(x0 + rr, y0)} L ${P(x1 - rr, y0)} C ${P(x1 - rr + k, y0)} ${P(x1, y0 + rr - k)} ${P(x1, y0 + rr)} L ${P(x1, y1 - rr)} C ${P(x1, y1 - rr + k)} ${P(x1 - rr + k, y1)} ${P(x1 - rr, y1)} L ${P(x0 + rr, y1)} C ${P(x0 + rr - k, y1)} ${P(x0, y1 - rr + k)} ${P(x0, y1 - rr)} L ${P(x0, y0 + rr)} C ${P(x0, y0 + rr - k)} ${P(x0 + rr - k, y0)} ${P(x0 + rr, y0)} Z`; };
+  const segs: [number, number, number, number][] = [[-bw, -H, bw, bw]];
+  const arms = Math.round(range(r, 1, 2.6));
+  for (let i = 0; i < arms; i++) {
+    const s = i === 0 ? -1 : 1, ay = -H * range(r, 0.35, 0.6), aw = bw * 0.72, out = H * range(r, 0.16, 0.24), up = H * range(r, 0.18, 0.3);
+    segs.push(s < 0 ? [-out - aw, ay - aw, -bw * 0.5, ay + aw] : [bw * 0.5, ay - aw, out + aw, ay + aw]);
+    segs.push(s < 0 ? [-out - aw, ay - up, -out + aw, ay + aw] : [out - aw, ay - up, out + aw, ay + aw]);
+  }
+  const all = segs.map((q) => cap(...q)).join(" ");
+  const lit = segs.map(([x0, y0, x1, y1]) => cap(x0, y0, x0 + (x1 - x0) * 0.62, y1 - (x1 - x0) * 0.1)).join(" ");
+  const ribs = segs.filter((q) => q[3] - q[1] > (q[2] - q[0]) * 1.5).map(([x0, y0, x1, y1]) => { const cx = (x0 + x1) / 2, w = (x1 - x0) * 0.06; return cap(cx - w, y0 + (x1 - x0) * 0.35, cx + w, y1 - (x1 - x0) * 0.35); }).join(" ");
+  return { h: H, parts: [groundShadow(bw * 3), { name: "shadow", d: all, fill: solid(col(c.colors, 0)) }, { name: "body", d: lit, fill: solid(col(c.colors, 1)) }, { name: "ribs", d: ribs, fill: solid(col(c.colors, 2)), opacity: 0.8 }] };
+}
+
+function rock(r: R, c: BuildCtx): Item {
+  const H = c.size * range(r, 0.55, 0.85), W = c.size * range(r, 0.55, 0.85), nb = Math.round(range(r, 3, 5)), balls: Ball[] = [];
+  for (let i = 0; i < nb; i++) { const t = nb > 1 ? i / (nb - 1) : 0.5, hump = Math.sin(t * Math.PI); balls.push([(t - 0.5) * W * 1.1 + range(r, -0.1, 0.1) * W, -H * (0.3 + 0.25 * hump), H * (0.32 + 0.3 * hump) * range(r, 0.85, 1.15)]); }
+  const faceted = c.opts.style === "faceted" || (c.opts.style !== "round" && r() < 0.4), poly = faceted ? W * 0.07 : undefined;
+  const lit = balls.filter(([x, y]) => x * LX + (y + H * 0.5) * LY > -H * 0.2);
+  const parts: Part[] = [groundShadow(W * 0.85),
+    { name: "shadow", d: blobD(balls, { flatBottom: 0, poly }), fill: solid(col(c.colors, 0)) },
+    { name: "body", d: blobD(shade(balls, 0.82, LX, LY), { flatBottom: -H * 0.08, poly }), fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)) },
+    { name: "light", d: blobD(shade(lit, 0.5, LX, LY), { poly: poly && poly * 0.7 }), fill: solid(col(c.colors, 2)) }];
+  if (c.opts.moss ?? r() < 0.3) parts.push({ name: "moss", d: blobD(shade(lit, 0.45, 0.2, -1)), fill: solid(col(c.colors, 3, "#5f8a4a")), opacity: 0.9 });
+  return { parts, h: H };
+}
+
+// ---- small plants ------------------------------------------------------------------------------------------
+function blades(r: R, n: number, W: number, H: number) {
+  let d = "";
+  for (let i = 0; i < n; i++) {
+    const t = n > 1 ? i / (n - 1) - 0.5 : 0, x = t * W + range(r, -0.08, 0.08) * W, h = H * range(r, 0.5, 1), bw = Math.max(1.5, H * range(r, 0.05, 0.09)), lean = (t * 0.9 + range(r, -0.35, 0.35)) * h * 0.55;
+    d += ` M ${P(x - bw, 0)} Q ${P(x - bw * 0.6 + lean * 0.25, -h * 0.55)} ${P(x + lean, -h)} Q ${P(x + bw * 0.5 + lean * 0.4, -h * 0.5)} ${P(x + bw, 0)} Z`;
+  }
+  return d.trim();
+}
+function grass(r: R, c: BuildCtx): Item {
+  const H = c.size, W = H * range(r, 0.5, 0.9), n = Math.round(range(r, 7, 13));
+  return { h: H, parts: [
+    { name: "back blades", d: blades(r, Math.ceil(n / 2), W * 1.1, H), fill: lin(0, 0, 0, -H, col(c.colors, 0), col(c.colors, 1)) },
+    { name: "blades", d: blades(r, n, W, H * 0.85), fill: lin(0, 0, 0, -H, col(c.colors, 1), col(c.colors, 2)) }] };
+}
+function flowers(r: R, c: BuildCtx): Item {
+  const H = c.size, n = Math.round(range(r, 1, 3.6)), petalCols = c.colors.slice(3), pc = petalCols.length ? pick(r, petalCols) : "#ff6f91", style = Math.floor(r() * 3);
+  let stems = "", leaves = "", petals = "", centres = "";
+  for (let i = 0; i < n; i++) {
+    const x = (n > 1 ? i / (n - 1) - 0.5 : 0) * H * 0.5 + range(r, -0.05, 0.05) * H, h = H * range(r, 0.6, 1), lean = range(r, -0.2, 0.2) * h, hx = x + lean, hy = -h, sw = Math.max(0.8, H * 0.018), hr = H * range(r, 0.1, 0.15);
+    stems += ` M ${P(x - sw, 0)} Q ${P(x + lean * 0.2 - sw, -h * 0.5)} ${P(hx - sw * 0.7, hy)} L ${P(hx + sw * 0.7, hy)} Q ${P(x + lean * 0.2 + sw, -h * 0.5)} ${P(x + sw, 0)} Z`;
+    const ly = -h * range(r, 0.2, 0.45), ls = r() < 0.5 ? -1 : 1, lx = x + lean * (ly / hy) * 0.6, ll = H * range(r, 0.16, 0.24);
+    leaves += ` M ${P(lx, ly)} Q ${P(lx + ls * ll * 0.5, ly - ll * 0.5)} ${P(lx + ls * ll, ly - ll * 0.25)} Q ${P(lx + ls * ll * 0.5, ly + ll * 0.1)} ${P(lx, ly)} Z`;
+    if (style === 2) {      // tulip cup
+      petals += ` M ${P(hx - hr, hy - hr * 0.2)} Q ${P(hx - hr * 1.1, hy + hr * 1.1)} ${P(hx, hy + hr * 0.9)} Q ${P(hx + hr * 1.1, hy + hr * 1.1)} ${P(hx + hr, hy - hr * 0.2)} L ${P(hx + hr * 0.5, hy + hr * 0.15)} L ${P(hx, hy - hr * 0.45)} L ${P(hx - hr * 0.5, hy + hr * 0.15)} Z`;
+    } else {
+      const np = style === 0 ? 5 : 8, rot = r() * Math.PI, pl = hr * (style === 0 ? 1 : 1.15), pw = hr * (style === 0 ? 0.62 : 0.32);
+      for (let k = 0; k < np; k++) {
+        const a = rot + (k / np) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), px = -dy, py = dx;
+        petals += ` M ${P(hx, hy)} C ${P(hx + dx * pl * 0.3 + px * pw, hy + dy * pl * 0.3 + py * pw)} ${P(hx + dx * pl + px * pw * 0.7, hy + dy * pl + py * pw * 0.7)} ${P(hx + dx * pl, hy + dy * pl)} C ${P(hx + dx * pl - px * pw * 0.7, hy + dy * pl - py * pw * 0.7)} ${P(hx + dx * pl * 0.3 - px * pw, hy + dy * pl * 0.3 - py * pw)} ${P(hx, hy)} Z`;
+      }
+      centres += " " + circleD(hx, hy, hr * 0.32);
+    }
+  }
+  const parts: Part[] = [{ name: "stems", d: (stems + leaves).trim(), fill: lin(0, 0, 0, -H, col(c.colors, 0), col(c.colors, 1)) }, { name: "petals", d: petals.trim(), fill: solid(pc) }];
+  if (centres) parts.push({ name: "centres", d: centres.trim(), fill: solid(col(c.colors, 2, "#ffd24a")) });
+  return { parts, h: H };
+}
+
+// ---- sky things ------------------------------------------------------------------------------------------
+function cloud(r: R, c: BuildCtx): Item {
+  const H = c.size * range(r, 0.8, 1.2), W = H * range(r, 1.4, 2.2), nb = Math.round(range(r, 4, 7)), balls: Ball[] = [];
+  for (let i = 0; i < nb; i++) { const t = i / (nb - 1), hump = Math.sin(t * Math.PI); balls.push([(t - 0.5) * W, -H * (0.22 + 0.28 * hump), H * (0.22 + 0.24 * hump) * range(r, 0.85, 1.2)]); }
+  for (let i = 0; i < 2; i++) balls.push([range(r, -0.3, 0.3) * W, -H * range(r, 0.55, 0.7), H * range(r, 0.26, 0.36)]);
+  return { h: H, parts: [
+    { name: "shadow", d: blobD(balls, { flatBottom: 0 }), fill: solid(col(c.colors, 0)) },
+    { name: "body", d: blobD(shade(balls, 0.86, 0, -1), { flatBottom: -H * 0.08 }), fill: solid(col(c.colors, 1)) },
+    { name: "light", d: blobD(shade(balls.filter(([x, y]) => x * LX + (y + H * 0.4) * LY > -H * 0.05), 0.6, LX, LY)), fill: solid(col(c.colors, 2)) }] };
+}
+function stars(r: R, c: BuildCtx): Item {
+  if (r() < 0.14) {
+    const R0 = c.size * range(r, 0.9, 1.5);
+    return { h: R0, parts: [{ name: "sparkle", geom: { type: "polygon", sides: 4, radius: R0, star: 0.28 }, fill: solid(col(c.colors, 0)), glow: { color: col(c.colors, 1), size: R0 * 1.6, strength: 0.9 } }] };
+  }
+  const R0 = c.size * range(r, 0.18, 0.42);
+  return { h: R0, parts: [{ name: "star", geom: { type: "ellipse", rx: R0, ry: R0 }, fill: solid(col(c.colors, r() < 0.3 ? 1 : 0)) }] };
+}
+function moon(r: R, c: BuildCtx): Item {
+  const R0 = c.size / 2, sun = !!c.opts.sun;
+  const parts: Part[] = [
+    { name: "halo", geom: { type: "ellipse", rx: R0 * 3.2, ry: R0 * 3.2 }, fill: rad(0, 0, R0 * 3.2, col(c.colors, 2) + "66", col(c.colors, 2) + "00"), blend: "screen", move: false },
+    { name: sun ? "sun" : "moon", geom: { type: "ellipse", rx: R0, ry: R0 }, fill: rad(-R0 * 0.3, -R0 * 0.3, R0 * 1.3, col(c.colors, 0), col(c.colors, 1)), glow: { color: col(c.colors, 2), size: R0 * (sun ? 1.2 : 0.7), strength: sun ? 1 : 0.7 } }];
+  if (!sun) { let d = ""; for (let i = 0; i < 5; i++) { const a = r() * Math.PI * 2, q = r() * R0 * 0.6; d += " " + circleD(Math.cos(a) * q, Math.sin(a) * q, R0 * range(r, 0.08, 0.2)); } parts.push({ name: "craters", d: d.trim(), fill: solid(col(c.colors, 1)), opacity: 0.45 }); }
+  return { parts: parts.map((p) => ({ ...p, y: -R0 })), h: R0 * 2 };
+}
+
+// ---- layers (a whole area: origin = bottom-left, w x h) ------------------------------------------------------
+const mixHex = (a: string, b: string, t: number) => { const pa = parseInt(a.slice(1, 7), 16), pb = parseInt(b.slice(1, 7), 16); const ch = (s: number) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return "#" + [16, 8, 0].map((s) => ch(s).toString(16).padStart(2, "0")).join(""); };
+function sky(r: R, c: BuildCtx): Item {
+  const W = c.w, H = c.h, gx = W * range(r, 0.25, 0.75);
+  return { h: H, parts: [
+    { name: "sky", geom: { type: "rect", w: W + 4, h: H + 4 }, x: W / 2, y: -H / 2, fill: lin(0, -H / 2, 0, H / 2, col(c.colors, 0), col(c.colors, 1), col(c.colors, 2)) },
+    { name: "horizon glow", geom: { type: "ellipse", rx: H * 0.75, ry: H * 0.75 }, x: gx, y: 0, fill: rad(0, 0, H * 0.75, col(c.colors, 3) + "cc", col(c.colors, 3) + "55", col(c.colors, 3) + "00"), blend: "screen", opacity: 0.8 }] };
+}
+// layer k of n: far layers are lighter (toward the haze colour) and taller
+function mountains(r: R, c: BuildCtx): Item {
+  const W = c.w, k = c.layer, nL = c.layers, far = nL > 1 ? 1 - k / (nL - 1) : 0, H = c.h * (1 - 0.3 * (1 - far) * (nL > 1 ? 1 : 0)), haze = col(c.colors, 2);
+  const tone = (x: string) => mixHex(x, haze, 0.55 * far);
+  const step = Math.max(4, W / 220), xs: number[] = [];
+  for (let x = -40; x <= W + 40; x += step) xs.push(x);
+  const np = Math.max(2, Math.round(W / (H * range(r, 0.9, 1.4)))) + 1, peaks: { x: number; h: number; s: number }[] = [];
+  for (let i = 0; i < np; i++) peaks.push({ x: (W * (i + range(r, 0.15, 0.85))) / np, h: H * range(r, 0.55, 1), s: range(r, 0.8, 1.5) });
+  const seed = Math.floor(r() * 1e4);
+  const ys = xs.map((x) => { let y = H * 0.15; for (const p of peaks) y = Math.max(y, p.h - Math.abs(x - p.x) * p.s); return -(y + (fbm1(x / (H * 0.12), seed) - 0.5) * H * 0.09); });
+  const body = polyD([[-40, 2], ...xs.map((x, i) => [x, ys[i]] as V), [W + 40, 2]]);
+  // shadow faces (light from the left): the right flank of every peak, down to a jagged crease
+  let sh = "", snow = "", snowSh = "";
+  const snowY = -H * range(r, 0.62, 0.74);
+  for (let i = 1; i < xs.length - 1; i++) {
+    if (!(ys[i] < ys[i - 1] && ys[i] <= ys[i + 1]) || ys[i] > -H * 0.3) continue;
+    let lo = ys[i], j = i;
+    while (j < xs.length - 1 && ys[j + 1] < lo + H * 0.04) { j++; lo = Math.max(lo, ys[j]); if (ys[j] > lo) lo = ys[j]; }
+    let v = i; for (let q = i; q <= j; q++) if (ys[q] > ys[v]) v = q;
+    if (v - i < 3) continue;
+    // the face ends a little below the valley; the crease from there back up to the peak is jagged (rock ribs)
+    const fall = ys[v] - ys[i], by = Math.min(2, ys[v] + fall * range(r, 0.35, 0.7)), bx = xs[i] + (xs[v] - xs[i]) * range(r, 0.15, 0.4), crease: V[] = [], nC = 5;
+    for (let q = nC; q > 0; q--) { const t = q / nC; const cxq = lerp(xs[i], bx, t) + (q % 2 ? 1 : -1) * (xs[v] - xs[i]) * 0.07 * Math.sin(t * Math.PI), ri = ys[Math.max(0, Math.min(ys.length - 1, Math.round((cxq + 40) / step)))]; crease.push([cxq, Math.max(lerp(ys[i], by, t), ri + 1)]); }      // never above the ridge
+    sh += " " + polyD([...xs.slice(i, v + 1).map((x, q) => [x, ys[i + q]] as V), [lerp(xs[v], bx, 0.5), Math.min(2, ys[v] + fall * 0.4)], ...crease]);
+    if (c.opts.snow !== false && ys[i] < snowY) {      // snow cap: ridge above the snow line, closed by a dripping lower edge
+      let a = i, b = i; while (a > 0 && ys[a - 1] < snowY) a--; while (b < xs.length - 1 && ys[b + 1] < snowY) b++;
+      const top = xs.slice(a, b + 1).map((x, q) => [x, ys[a + q]] as V), edge: V[] = [], ne = Math.max(3, Math.round((xs[b] - xs[a]) / (H * 0.05)));
+      for (let q = ne; q >= 0; q--) { const x = lerp(xs[a], xs[b], q / ne), dip = q % 2 ? H * range(r, 0.04, 0.1) : H * range(r, -0.01, 0.02); edge.push([x, Math.min(2, snowY + dip - Math.abs(x - xs[i]) * 0.05)]); }
+      snow += " " + polyD([...top, ...edge]);
+      const tr = top.filter((p) => p[0] >= xs[i]), ce = edge.filter((p) => p[0] >= xs[i] && p[0] <= xs[i] + (xs[b] - xs[i]) * 0.5);
+      if (tr.length > 1) snowSh += " " + polyD([...tr, ...ce, [xs[i] + (xs[b] - xs[i]) * 0.15, snowY]]);
+    }
+  }
+  const parts: Part[] = [
+    { name: "range", d: body, fill: lin(0, -H, 0, 0, tone(col(c.colors, 1)), tone(haze)) },
+    { name: "shadow faces", d: sh.trim() || "M 0 0 Z", fill: lin(0, -H, 0, 0, tone(col(c.colors, 0)), tone(mixHex(col(c.colors, 0), haze, 0.6))) }];
+  if (snow) parts.push({ name: "snow", d: snow.trim(), fill: solid(tone(col(c.colors, 3, "#f4f7ff"))) });
+  if (snowSh) parts.push({ name: "snow shadow", d: snowSh.trim(), fill: solid(tone(col(c.colors, 4, "#b8c6e6"))) });
+  return { parts, h: H };
+}
+function hills(r: R, c: BuildCtx): Item {
+  const W = c.w, k = c.layer, nL = c.layers, far = nL > 1 ? 1 - k / (nL - 1) : 0, haze = col(c.colors, 3, "#a9c8e8"), amp = typeof c.opts.amp === "number" ? c.opts.amp : 0.55;
+  const H = c.h * (nL > 1 ? lerp(0.7, 1, far) : 1), tone = (x: string) => mixHex(x, haze, 0.5 * far), seed = Math.floor(r() * 1e4), fq = range(r, 0.8, 1.4);
+  const n = 28, pts: V[] = [];
+  for (let i = 0; i <= n; i++) { const x = -60 + ((W + 120) * i) / n; pts.push([x, -H * (1 - amp) - H * amp * fbm1((x / W) * 3 * fq, seed, 3)]); }
+  const ridge = fitPath(pts, H * 0.01, false), rimPts = pts.map(([x, y], i) => [x, y + H * (0.04 + 0.05 * fbm1(i * 0.7, seed + 5, 2))] as V);
+  const top = dOfNodes(ridge, false), rim = fitPath(rimPts, H * 0.01, false).slice().reverse().map((q) => ({ ...q, ix: q.ox, iy: q.oy, ox: q.ix, oy: q.iy }));
+  const rimBack = dOfNodes(rim, false).replace(/^M [^C]+/, "");
+  return { h: H, parts: [
+    { name: "hill", d: `${top} L ${P(W + 60, 4)} L ${P(-60, 4)} Z`, fill: lin(0, -H, 0, 0, tone(col(c.colors, 1)), tone(col(c.colors, 0))) },
+    { name: "rim light", d: `${top} L ${P(rimPts[n][0], rimPts[n][1])}${rimBack ? " " + rimBack : ""} Z`, fill: solid(tone(col(c.colors, 2))), opacity: 0.9 }] };
+}
+
+const sway = (strength: number, stiffness: number, flutter: number): Motion => ({ type: "sway", strength, stiffness, flutter });
+export const ASSETS: Record<AssetId, AssetMeta> = {
+  pine: { id: "pine", label: "Pine", kind: "item", size: 260, density: 0.25, colors: ["#1b4636", "#2c6a45", "#58a35f", "#5a3a26", "#8a6040"], motion: sway(0.5, 0.6, 0.3), build: pine },
+  roundtree: { id: "roundtree", label: "Round tree", kind: "item", size: 250, density: 0.2, colors: ["#2b5c33", "#3f8243", "#77bb58", "#5a3a26", "#8a6040"], motion: sway(0.5, 0.5, 0.5), build: roundtree },
+  bush: { id: "bush", label: "Bush", kind: "item", size: 80, density: 0.35, colors: ["#2a5a31", "#3f7d3c", "#6eab4f", "#e8506a"], motion: sway(0.35, 0.7, 0.6), build: bush },
+  cactus: { id: "cactus", label: "Cactus", kind: "item", size: 170, density: 0.15, colors: ["#2f6b3f", "#4c9150", "#8ccc74"], motion: null, build: cactus },
+  rock: { id: "rock", label: "Rock", kind: "item", size: 80, density: 0.12, colors: ["#4b525e", "#737b88", "#a8b0bc", "#5f8a4a"], motion: null, flip: true, build: rock },
+  grass: { id: "grass", label: "Grass", kind: "item", size: 42, density: 3, colors: ["#2b6531", "#53a045", "#97d46e"], motion: sway(0.9, 0.3, 0.8), flip: true, build: grass },
+  flowers: { id: "flowers", label: "Flowers", kind: "item", size: 52, density: 1, colors: ["#2b6531", "#4f9a44", "#ffd24a", "#ff6f91", "#ffffff", "#9b7bff", "#ff9a3c"], motion: sway(0.8, 0.35, 0.7), flip: true, build: flowers },
+  cloud: { id: "cloud", label: "Cloud", kind: "item", size: 90, density: 0.04, colors: ["#b8c7e4", "#e6eef9", "#ffffff"], motion: { type: "drift", speed: 14 }, flat: true, build: cloud },
+  stars: { id: "stars", label: "Stars", kind: "item", size: 7, density: 2.5, colors: ["#ffffff", "#fff2c4"], motion: { type: "twinkle", amount: 0.6, speed: 0.4 }, flat: true, depth: 0, flip: true, build: stars },
+  moon: { id: "moon", label: "Moon / sun", kind: "item", size: 120, density: 0.01, colors: ["#fffbea", "#e3d8b6", "#ffeeb0"], motion: null, flat: true, depth: 0.04, build: moon },
+  sky: { id: "sky", label: "Sky", kind: "layer", size: 1080, density: 0, colors: ["#2f6fd0", "#78b0ea", "#d4ebf8", "#fff1c9"], motion: null, depth: 0, build: sky },
+  mountains: { id: "mountains", label: "Mountains", kind: "layer", size: 420, density: 0, colors: ["#4f6190", "#7d8fbf", "#c6d3ec", "#f6f9ff", "#b4c3e6"], motion: null, build: mountains },
+  hills: { id: "hills", label: "Hills", kind: "layer", size: 260, density: 0, colors: ["#3b7a43", "#5d9e50", "#8cc86a", "#b4d0ea"], motion: null, build: hills },
+};
+export const ASSET_LIST = Object.values(ASSETS);
+export { clamp };

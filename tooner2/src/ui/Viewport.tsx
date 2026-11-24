@@ -2,7 +2,7 @@
 // Mouse: middle drag or Space + drag = pan, wheel = zoom at the cursor, click = select (Shift = toggle), drag on a shape = move,
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { useEffect, useRef } from "react";
-import { moveBy } from "../core/doc";
+import { itemOf, moveBy } from "../core/doc";
 import { affApply, geomBox, strokePad, worldAff } from "../core/geom";
 import type { Scene, ShapeNode } from "../core/types";
 import { Renderer } from "../render/renderer";
@@ -26,7 +26,7 @@ export function probe(points: [number, number][]): number[][] {
   const rd = renderer, el = document.querySelector(".t2-viewport") as HTMLElement | null;
   if (!rd || !el) return [];
   const s = useApp.getState(), dpr = window.devicePixelRatio || 1, w = el.clientWidth, h = el.clientHeight, gl = rd.gl;
-  rd.render(s.doc.scene, s.view, w, h, dpr);
+  rd.render(s.doc.scene, s.view, w, h, dpr, undefined, s.time);
   const out: number[][] = [], px = new Uint8Array(4);
   for (const [wx, wy] of points) {
     const x = Math.round((w / 2 + (wx - s.view.cx) * s.view.zoom) * dpr), y = Math.round((h / 2 + (wy - s.view.cy) * s.view.zoom) * dpr);
@@ -69,7 +69,7 @@ export default function Viewport() {
       raf.current = 0;
       const s = useApp.getState(), el = box.current!, w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1;
       vp.w = w; vp.h = h;
-      const st = rd.render(s.doc.scene, s.view, w, h, dpr);
+      const st = rd.render(s.doc.scene, s.view, w, h, dpr, undefined, s.time);
       const now = performance.now();
       live.frames.push(now); while (live.frames.length && now - live.frames[0] > 1000) live.frames.shift();
       Object.assign(live, { frameMs: st.ms, fps: live.frames.length, drawn: st.drawn, items: st.items, calls: st.calls, queued: st.queued, pages: st.pages, textures: st.textures });
@@ -107,11 +107,25 @@ export default function Viewport() {
       if (busy) th!.overlay(x, px);
       if (d?.kind === "marquee") { x.setLineDash([5 * px, 4 * px]); x.strokeStyle = "#ffffff"; x.lineWidth = px; x.strokeRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); x.setLineDash([]); x.fillStyle = "rgba(77,163,255,0.12)"; x.fillRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); }
     };
-    const unsub = useApp.subscribe((s, p) => { if (s.doc.scene !== p.doc.scene || s.view !== p.view || s.selection !== p.selection) schedule(); });
+    const unsub = useApp.subscribe((s, p) => { if (s.doc.scene !== p.doc.scene || s.view !== p.view || s.selection !== p.selection || s.time !== p.time) schedule(); if (s.playing && !p.playing) startClock(); });
+    // motion preview: while playing, the clock advances every animation frame (each tick redraws through the subscription above)
+    let clock = 0;
+    const startClock = () => {
+      if (clock) return;
+      let last = performance.now();
+      const tick = (now: number) => {
+        const st = useApp.getState();
+        if (!st.playing) { clock = 0; return; }
+        useApp.setState({ time: st.time + Math.min(0.1, (now - last) / 1000) }); last = now;
+        clock = requestAnimationFrame(tick);
+      };
+      clock = requestAnimationFrame(tick);
+    };
+    if (useApp.getState().playing) startClock();
     const ro = new ResizeObserver(schedule); ro.observe(box.current!);
     schedule();
     (window as unknown as { __t2redraw?: () => void }).__t2redraw = schedule;
-    return () => { unsub(); ro.disconnect(); rd.dispose(); renderer = null; if (raf.current) cancelAnimationFrame(raf.current); };
+    return () => { unsub(); if (clock) cancelAnimationFrame(clock); ro.disconnect(); rd.dispose(); renderer = null; if (raf.current) cancelAnimationFrame(raf.current); };
   }, []);
 
   useEffect(() => {
@@ -144,8 +158,9 @@ export default function Viewport() {
     if (h) { drag.current = { kind: "tool" }; h.down(ptr(e)); overlayOnly(); return; }
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
     if (hit) {
-      if (e.shiftKey) { s.select([hit], "toggle"); return; }
-      if (!s.selection.includes(hit)) s.select([hit]);
+      const item = itemOf(s.doc.scene, hit);      // a generated tree / rock: all its parts
+      if (e.shiftKey) { s.select(item, s.selection.includes(hit) ? "remove" : "add"); return; }
+      if (!s.selection.includes(hit)) s.select(item);
       drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false };
     } else drag.current = { kind: "marquee", wx, wy, x1: wx, y1: wy, add: e.shiftKey };
   };

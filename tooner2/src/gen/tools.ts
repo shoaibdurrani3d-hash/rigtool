@@ -1,0 +1,144 @@
+// Environment tools for the nature library: Place (click = one item, drag up = its size), Area fill (drag a box = blue-noise fill,
+// far = smaller), Scatter brush (paint items; tablet pressure = size; items appear while you paint). All undo as one step.
+import type { ToolHandler, Ptr } from "../ui/tools";
+import { paintShape } from "../core/geom";
+import type { AssetId, GenSpec, Id, Scene } from "../core/types";
+import { useApp } from "../ui/store";
+import { ASSETS, type Item } from "./assets";
+import { addGenerator, addPoints, buildVariant, defaultSpec, genOf, instances, newPoints } from "./generate";
+import { themeColors, type ThemeId } from "./themes";
+
+// library state (what the tools make)
+export const lib = { asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true };
+const S = () => useApp.getState();
+export const specFor = (mode: GenSpec["mode"], extra: Partial<GenSpec> = {}): GenSpec => {
+  const m = ASSETS[lib.asset], sp = defaultSpec(lib.asset, mode, themeColors(lib.asset, lib.theme), extra);
+  sp.size = Math.round(m.size * (m.kind === "layer" ? 1 : lib.scale));
+  sp.density = m.density * lib.density; sp.cluster = lib.cluster;
+  if (!lib.motion) sp.motion = null;
+  return sp;
+};
+// the selected generator, if it makes this asset in this mode (new items are added to it)
+function selectedGen(mode: GenSpec["mode"]): Id | null {
+  const s = S(), g = s.selection.length ? genOf(s.doc.scene, s.selection[0]) : null;
+  return g && g.gen && g.gen.asset === lib.asset && g.gen.mode === mode ? g.id : null;
+}
+export function drawItem(x: CanvasRenderingContext2D, item: Item, X: number, Y: number, s: number, flip = 1) {
+  for (const p of item.parts) {
+    x.save(); x.translate(X + s * flip * (p.x ?? 0), Y + s * (p.y ?? 0)); x.scale(s * flip * (p.s ?? 1), s * (p.s ?? 1)); x.globalAlpha *= p.opacity ?? 1;
+    paintShape(x, p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, p.fill, null);
+    x.restore();
+  }
+}
+const label = (x: CanvasRenderingContext2D, px: number, X: number, Y: number, t: string) => { x.font = `${12 * px}px system-ui, sans-serif`; const w = x.measureText(t).width; x.fillStyle = "rgba(20,30,50,0.85)"; x.fillRect(X - 4 * px, Y - 13 * px, w + 8 * px, 18 * px); x.fillStyle = "#fff"; x.fillText(t, X, Y); };
+function layerArea(asset: AssetId, y: number, size: number) {
+  const fw = S().doc.scene.frame.w, fh = S().doc.scene.frame.h;
+  return asset === "sky" ? { x0: 0, y0: 0, x1: fw, y1: Math.max(100, y) } : { x0: -40, y0: y - size, x1: fw + 40, y1: y + (asset === "hills" ? fh * 0.4 : 0) };
+}
+
+export function placeTool(): ToolHandler {
+  let hover: Ptr | null = null, down: Ptr | null = null, cur: Ptr | null = null, pv: Item | null = null, pvKey = "";
+  const size = () => { const m = ASSETS[lib.asset], base = m.size * (m.kind === "layer" ? 1 : lib.scale); return down && cur && down.wy - cur.wy > 8 / cur.zoom ? down.wy - cur.wy : base; };
+  return {
+    down(p) { down = cur = p; },
+    move(p) { hover = p; if (down) cur = p; },
+    up() {
+      if (!down) return;
+      const s = S(), m = ASSETS[lib.asset], sz = size(), at = down;
+      down = cur = null;
+      if (m.kind === "layer") { const r = addGenerator(s.doc.scene, specFor("area", { area: layerArea(lib.asset, at.wy, sz), size: sz, opts: lib.asset === "sky" ? {} : { layers: lib.asset === "mountains" ? 2 : 1 } })); s.setScene(r.scene, "Add " + m.label); s.select([r.id]); return; }
+      const gid = selectedGen("single"), pt = { x: at.wx, y: at.wy, s: sz / Math.round(m.size * lib.scale) };
+      if (gid) { s.setScene(addPoints(s.doc.scene, gid, [pt]), "Place " + m.label); return; }
+      const r = addGenerator(s.doc.scene, specFor("single", { points: newPoints([pt]) }));
+      s.setScene(r.scene, "Place " + m.label); s.select([r.id]);
+    },
+    overlay(x, px) {
+      const at = down ?? hover; if (!at) return;
+      const m = ASSETS[lib.asset], sz = size();
+      if (m.kind === "layer") { x.save(); x.setLineDash([6 * px, 4 * px]); x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px; x.beginPath(); x.moveTo(-1e5, at.wy); x.lineTo(1e5, at.wy); x.stroke(); x.restore(); label(x, px, at.wx + 10 * px, at.wy - 8 * px, `${m.label}: click to add (ground line here)`); return; }
+      const key = lib.asset + lib.theme + lib.scale;
+      if (key !== pvKey) { pvKey = key; pv = buildVariant(specFor("single", { seed: 1 }), 0); }
+      x.save(); x.globalAlpha = 0.75; drawItem(x, pv!, at.wx, at.wy, sz / (pv!.h ? Math.round(m.size * lib.scale) : 1)); x.restore();
+      label(x, px, at.wx + 12 * px, at.wy + 18 * px, down ? `size ${Math.round(sz)}` : m.label);
+    },
+    busy: () => !!hover || !!down,
+    cancel() { hover = down = cur = null; },
+  };
+}
+
+export function areaTool(): ToolHandler {
+  let a: Ptr | null = null, b: Ptr | null = null, pts: [number, number][] = [], ptsKey = "";
+  const box = () => ({ x0: Math.min(a!.wx, b!.wx), y0: Math.min(a!.wy, b!.wy), x1: Math.max(a!.wx, b!.wx), y1: Math.max(a!.wy, b!.wy) });
+  return {
+    down(p) { a = b = p; },
+    move(p) { if (a) b = p; },
+    up(p) {
+      if (!a) return;
+      b = p; const bx = box(), m = ASSETS[lib.asset], s = S(); a = b = null;
+      if ((bx.x1 - bx.x0) * p.zoom < 6 || (bx.y1 - bx.y0) * p.zoom < 6) return;
+      const sp = specFor("area", { area: bx, depthFar: m.depth ?? lib.depthFar, depthNear: m.depth ?? 1, ...(m.kind === "layer" ? { size: bx.y1 - bx.y0, opts: { layers: lib.asset === "sky" ? 1 : 2 } } : {}) });
+      const r = addGenerator(s.doc.scene, sp);
+      s.setScene(r.scene, "Fill area: " + m.label); s.select([r.id]);
+    },
+    overlay(x, px) {
+      if (!a || !b) return;
+      const bx = box(), m = ASSETS[lib.asset];
+      x.save(); x.setLineDash([5 * px, 4 * px]); x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px; x.strokeRect(bx.x0, bx.y0, bx.x1 - bx.x0, bx.y1 - bx.y0); x.setLineDash([]);
+      x.fillStyle = "rgba(77,163,255,0.08)"; x.fillRect(bx.x0, bx.y0, bx.x1 - bx.x0, bx.y1 - bx.y0);
+      if (m.kind === "item") {
+        const k = [bx.x0, bx.y0, bx.x1, bx.y1].map((v) => Math.round(v / 4)).join(",") + lib.asset + lib.density + lib.cluster;
+        if (k !== ptsKey) { ptsKey = k; pts = instances({ ...specFor("area", { area: bx, seed: 5 }) }).map((i) => [i.x, i.y]); }
+        x.fillStyle = "#ffffff"; for (const [X, Y] of pts) x.fillRect(X - 2 * px, Y - 2 * px, 4 * px, 4 * px);
+      }
+      x.restore();
+      label(x, px, bx.x1 + 8 * px, bx.y1 + 18 * px, m.kind === "item" ? `${m.label}: ${pts.length} items` : m.label);
+    },
+    busy: () => !!a,
+    cancel() { a = b = null; },
+  };
+}
+
+export function brushTool(): ToolHandler {
+  let hover: Ptr | null = null, base: Scene | null = null, gid: Id | null = null, pts: { x: number; y: number }[] = [], pending: { x: number; y: number; s: number }[] = [], raf = 0;
+  const m = () => ASSETS[lib.asset];
+  const spacing = () => (m().size * lib.scale * 0.45) / Math.sqrt(Math.max(0.05, lib.density)) * (lib.asset === "grass" ? 0.5 : 1);
+  const flush = () => {
+    raf = 0;
+    if (!pending.length || !base) return;
+    const s = S(), add = pending; pending = [];
+    if (!gid) { const r = addGenerator(s.doc.scene, specFor("brush", { points: newPoints(add) })); gid = r.id; s.preview(r.scene); }
+    else s.preview(addPoints(s.doc.scene, gid, add));
+  };
+  const scatter = (p: Ptr) => {
+    const sp = spacing(), R = lib.brushRadius;
+    for (let k = 0; k < 3; k++) {
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * R, x = p.wx + Math.cos(a) * d, y = p.wy + Math.sin(a) * d;
+      if (pts.some((q) => (q.x - x) ** 2 + (q.y - y) ** 2 < sp * sp)) continue;
+      pts.push({ x, y }); pending.push({ x, y, s: p.pen ? 0.55 + p.pressure * 0.9 : 1 });
+    }
+    if (pending.length && !raf) raf = requestAnimationFrame(flush);
+  };
+  return {
+    down(p) {
+      if (m().kind === "layer") { S().say("The scatter brush paints items; use Place or Area fill for " + m().label); return; }
+      const s = S(); base = s.doc.scene; gid = selectedGen("brush"); pts = [];
+      if (gid) { const g = s.doc.scene.nodes[gid]; if (g?.kind === "group") pts = (g.gen?.points ?? []).map((q) => ({ x: q.x, y: q.y })); }
+      scatter(p);
+    },
+    move(p, samples) { hover = p; if (base) for (const q of samples) scatter(q); },
+    up() {
+      if (!base) return;
+      if (raf) { cancelAnimationFrame(raf); flush(); }
+      const s = S(), b = base; base = null;
+      s.commitFrom(b, "Scatter brush: " + m().label);
+      if (gid) s.select([gid]);
+    },
+    overlay(x, px) {
+      if (!hover) return;
+      x.save(); x.strokeStyle = "#ffffff"; x.lineWidth = 1.5 * px; x.setLineDash([4 * px, 3 * px]); x.beginPath(); x.arc(hover.wx, hover.wy, lib.brushRadius, 0, Math.PI * 2); x.stroke(); x.restore();
+      label(x, px, hover.wx + lib.brushRadius + 6 * px, hover.wy, m().label);
+    },
+    busy: () => !!hover || !!base,
+    cancel() { if (base) S().preview(base); base = null; hover = null; pending = []; },
+  };
+}

@@ -1,4 +1,5 @@
-// Environment mode (Stage 0 part): shape tools, a palette, a sample scene and a stress test. Generators, scatter brushes, motion and image-to-vector come in Stages 2-4.
+// Environment mode: shape tools, a palette, samples (Stages 0-1) + the nature library: Place / Area fill / Scatter brush, generators,
+// scene wind and quick scenes (Stage 2). Water, buildings, templates (Stage 3) and image to vector (Stage 4) come later.
 import { useState } from "react";
 import { addNodes, makeShape, DEFAULT_PALETTE } from "../core/doc";
 import { createTool, curvePenTool, freehandTool, gradientTool, penOptions, penTool } from "../ui/tools";
@@ -6,6 +7,8 @@ import { campfireForest } from "./samples";
 import type { ShapeNode } from "../core/types";
 import { useApp } from "../ui/store";
 import type { ModeModule } from "./registry";
+import { GenEditor, Library, QuickScenes, WindPanel } from "../gen/panel";
+import { areaTool, brushTool, placeTool } from "../gen/tools";
 
 export const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const PALETTE = DEFAULT_PALETTE;
@@ -54,13 +57,17 @@ function Panel() {
     addAll(list, "Stress test");
   };
   const opt = (k: keyof typeof penOptions, v: never) => { (penOptions as Record<string, unknown>)[k] = v; tick((x) => x + 1); };
-  const isPen = tool === "pen" || tool === "curve" || tool === "freehand";
+  const isPen = tool === "pen" || tool === "curve" || tool === "freehand", isNature = tool === "place" || tool === "area" || tool === "brush";
   return (
     <>
-      <h4>Environment</h4>
-      <div className="dim">Colour for new shapes (scene palette)</div>
+      <GenEditor />
+      <QuickScenes />
+      <Library />
+      <WindPanel />
+      <h4>Shapes</h4>
+      {isNature ? null : <><div className="dim">Colour for new shapes (scene palette)</div>
       <div className="swatches">{palette.map((c, i) => <button key={c + i} className={"sw" + (c === cur ? " on" : "")} style={{ background: c, outline: c === cur ? "2px solid #fff" : "none" }} title={c} onClick={() => useApp.setState({ fillColor: c })} />)}
-        <input type="color" className="sw-pick" value={cur} title="Any colour" onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></div>
+        <input type="color" className="sw-pick" value={cur} title="Any colour" onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></div></>}
       {isPen ? <div className="penopts">
         <h4>Pen options</h4>
         <label className="prop"><span>Width</span><input type="number" min={0.5} max={200} step={0.5} value={penOptions.width} onChange={(e) => opt("width", Math.max(0.5, +e.target.value) as never)} /></label>
@@ -76,7 +83,7 @@ function Panel() {
       <button className="sample" onClick={() => addAll(sampleScene(), "Sample scene")}>Add sample: moonlit lake</button>
       <button className="sample2" onClick={() => { const s = useApp.getState(), r = campfireForest(s.doc.scene); setScene(r, "Sample: campfire forest"); }}>Sample: blue campfire forest (Stage 1 look)</button>
       <button className="stress" onClick={stress}>Stress test: add 1000 shapes</button>
-      <p className="dim">Generators, scatter brush, wind / water / fire motion and image to vector arrive in Stages 2-4.</p>
+      <p className="dim">Water, buildings and templates arrive in Stage 3, image to vector in Stage 4.</p>
     </>
   );
 }
@@ -93,6 +100,9 @@ const mode: ModeModule = {
     { id: "curve", label: "Curve pen", key: "Shift+P", hint: "Click points, the curve stays smooth (Alt = corner)", handler: curvePenTool },
     { id: "freehand", label: "Freehand", key: "N", hint: "Draw freely (tablet pressure = width), smoothed into clean curves", handler: freehandTool },
     { id: "gradient", label: "Gradient", key: "G", hint: "Drag on the selected shape to set its gradient; drag the handles", handler: gradientTool },
+    { id: "place", label: "Place", key: "T", hint: "Click to place the library item (drag up = size)", handler: placeTool },
+    { id: "area", label: "Area fill", key: "F", hint: "Drag a box: filled with the library item (blue noise, far = smaller)", handler: areaTool },
+    { id: "brush", label: "Scatter brush", key: "B", hint: "Paint library items (tablet pressure = size)", handler: brushTool },
   ],
   Panel,
 };
