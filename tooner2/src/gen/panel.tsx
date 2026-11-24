@@ -29,7 +29,6 @@ export function Library() {
   const tool = useApp((s) => s.tool);
   return (
     <div className="lib">
-      <h4>Nature library</h4>
       <div className="lib-grid">{ASSET_LIST.map((a) => (
         <button key={a.id} data-asset={a.id} className={"lib-item" + (lib.asset === a.id ? " on" : "")} title={a.label} onClick={() => { lib.asset = a.id; up(); if (!["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(useApp.getState().tool)) useApp.setState({ tool: a.kind === "layer" ? "area" : "place" }); }}>
           <Thumb asset={a.id} theme={lib.theme} /><span>{a.label}</span>
@@ -97,7 +96,9 @@ export function GenEditor() {
       {sp.asset === "moon" ? <label className="prop"><span>Sun</span><input type="checkbox" checked={!!opt("sun", false)} onChange={(e) => set({ opts: { ...sp.opts, sun: e.target.checked } }, "sun")} /></label> : null}
       {sp.asset === "rock" ? <label className="prop"><span>Style</span><select value={String(opt("style", "mixed"))} onChange={(e) => set({ opts: { ...sp.opts, style: e.target.value } }, "style")}><option value="mixed">Mixed</option><option value="round">Round</option><option value="faceted">Faceted</option></select></label> : null}
       {m.kind === "item" ? <><div className="dim">Edges</div>
-        <Seg cls="gen-edges" value={sp.edges ?? "smooth"} options={[["smooth", "Smooth"], ["rough", "Rough"], ["sharp", "Sharp"]]} onPick={(v) => set({ edges: v }, "edges")} /></> : null}
+        <Seg cls="gen-edges" value={sp.edges ?? "smooth"} options={[["smooth", "Smooth"], ["rough", "Rough"], ["sharp", "Sharp"]]} onPick={(v) => set({ edges: v }, "edges")} />
+        {sp.edges === "rough" || sp.edges === "sharp" ? range("edgeAmt", sp.edges === "rough" ? "Roughness" : "Facet size", 0, 1, 0.01, sp.edgeAmt ?? 0.5, (v) => ({ edgeAmt: v })) : null}
+        {sp.edges === "rough" ? range("edgeDetail", "Detail", 0, 1, 0.01, sp.edgeDetail ?? 0.5, (v) => ({ edgeDetail: v })) : null}</> : null}
       {m.kind === "item" && !m.flat ? <ShadowEditor sh={sp.shadow ?? { ...DEFAULT_SHADOW, type: "off" }} onSet={(shadow, what) => set({ shadow }, what)} /> : null}
       {sp.edits && Object.keys(sp.edits).length ? <button className="gen-clear-edits" onClick={() => set({ edits: undefined }, "clear edits")}>Undo symbol edits ({Object.keys(sp.edits).length} items)</button> : null}
       <div className="dim">Colours</div>
@@ -143,7 +144,6 @@ export function WindPanel() {
   const r = (k: keyof Wind, label: string, min: number, max: number, step: number) => <label className="prop"><span>{label}</span><input type="range" data-wind={k} min={min} max={max} step={step} value={w[k]} onChange={(e) => set({ [k]: +e.target.value }, k)} /><code>{w[k]}</code></label>;
   return (
     <div className="wind">
-      <h4>Scene wind</h4>
       {r("strength", "Strength", 0, 2, 0.01)}{r("direction", "Direction", -1, 1, 0.1)}{r("gustSize", "Gust size", 100, 2000, 10)}{r("gustSpeed", "Gust speed", 0, 500, 5)}
       <button className="play-wind" onClick={() => useApp.setState({ playing: !playing })}>{playing ? "⏸ Pause" : "▶ Play wind (K)"}</button>
     </div>
@@ -160,7 +160,6 @@ export function QuickScenes() {
   };
   return (
     <div className="quick">
-      <h4>Quick scenes</h4>
       <label className="prop"><span>Time of day</span><select className="quick-theme" value={theme} onChange={(e) => setTheme(e.target.value as ThemeId | "random")}><option value="random">Random</option>{THEME_IDS.map((t) => <option key={t} value={t}>{THEMES[t].label}</option>)}</select></label>
       <div className="row">{QUICK.map((q) => <button key={q.id} data-quick={q.id} onClick={() => make(q.id)}>{q.label}</button>)}</div>
       <button className="reroll-all" onClick={() => { const s = useApp.getState(); s.setScene(rerollAll(s.doc.scene), "Reroll everything"); }}>🎲 Reroll all generators</button>

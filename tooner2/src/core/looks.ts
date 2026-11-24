@@ -1,5 +1,6 @@
 // Style kits, moods, cartoon render presets and palette tools (harmony, extraction from the scene, palette swap).
 import { defaultLook } from "./doc";
+import { geomBox } from "./geom";
 import type { Look, Paint, Scene } from "./types";
 
 export interface Kit { id: string; label: string; outline: { color: string; width: number } | null; corner: number; grain: number; note: string }
@@ -105,4 +106,24 @@ export function swapPalette(scene: Scene, palette: string[]): Scene {
   const nodes = { ...scene.nodes };
   for (const [id, nd] of Object.entries(nodes)) if (nd.kind === "shape") nodes[id] = { ...nd, fill: mp(nd.fill), stroke: nd.stroke ? { ...nd.stroke, color: m(nd.stroke.color) } : null };
   return { ...scene, nodes, frame: { ...scene.frame, bg: m(scene.frame.bg) } };
+}
+
+// pick a style kit = restyle the scene: outlines on every shape (generated items too; the width stays the same on screen whatever the item's
+// scale), rounded rectangle corners, the kit's grain. Outlines / corners that came from the previous kit are replaced, the user's own kept.
+const NO_OUTLINE = new Set(["sky", "stars", "moon"]);
+// outline width on screen for an item h world units tall: the kit width on big things, thinner on small ones (grass stays readable)
+export const outlineWorld = (kitW: number, h: number) => kitW * Math.min(1, Math.max(0.18, h / 220));
+export function applyKit(scene: Scene, id: string): Scene {
+  const prev = kitOf(scene.look.kit), kit = kitOf(id), nodes = { ...scene.nodes };
+  for (const n of Object.values(scene.nodes)) {
+    if (n.kind !== "shape") continue;
+    const par = n.parent ? scene.nodes[n.parent] : null, asset = par && par.kind === "group" ? par.gen?.asset : undefined;
+    if ((n.blend && n.blend !== "normal") || n.name.endsWith("cast shadow") || (asset && NO_OUTLINE.has(asset))) continue;
+    let m = n;
+    const fromPrev = !n.stroke || (prev.outline && n.stroke.color === prev.outline.color);
+    if (fromPrev) { const s = (Math.abs(n.t.sx) + Math.abs(n.t.sy)) / 2 || 1, b = geomBox(n.geom), hw = (b.y1 - b.y0) * s; m = { ...m, stroke: kit.outline ? { color: kit.outline.color, width: outlineWorld(kit.outline.width, hw) / s } : null }; }
+    if (m.geom.type === "rect" && (!m.geom.r || m.geom.r === prev.corner)) m = { ...m, geom: { ...m.geom, r: kit.corner || undefined } };
+    if (m !== n) nodes[n.id] = m;
+  }
+  return { ...scene, nodes, look: { ...scene.look, kit: kit.id, grain: { ...scene.look.grain, amount: kit.grain } } };
 }

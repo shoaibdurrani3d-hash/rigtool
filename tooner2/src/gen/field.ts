@@ -117,7 +117,7 @@ export function samplePath(d: string, per = 8): { pts: V[]; closed: boolean }[] 
   return subs.filter((s) => s.pts.length > 1);
 }
 // edge style of an outline: smooth (as drawn), sharp (straight facets), rough (hand-cut wobble). amp = world units
-export function edgeD(d: string, style: "smooth" | "rough" | "sharp", amp: number, seed = 0): string {
+export function edgeD(d: string, style: "smooth" | "rough" | "sharp", amp: number, seed = 0, wave = 5): string {
   if (style === "smooth" || !d || amp <= 0) return d;
   return samplePath(d).map(({ pts, closed }) => {
     if (closed && pts.length > 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 1e-6) pts = pts.slice(0, -1);
@@ -134,7 +134,7 @@ export function edgeD(d: string, style: "smooth" | "rough" | "sharp", amp: numbe
     for (let k = 0, j = 0; k < (closed ? n : n + 1); k++) { const s = (k / n) * total; while (j < L.length - 2 && L[j + 1] < s) j++; const t = (s - L[j]) / Math.max(1e-9, L[j + 1] - L[j]); even.push([loop[j][0] + (loop[j + 1][0] - loop[j][0]) * t, loop[j][1] + (loop[j + 1][1] - loop[j][1]) * t]); }
     const m = even.length, out = even.map((p, k) => {
       const a = even[(k - 1 + m) % m], b = even[(k + 1) % m], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-      const nz = (noiseLine((k * step) / (amp * 5), seed) - 0.5) * 2 * amp;
+      const nz = (noiseLine((k * step) / (amp * wave), seed) - 0.5) * 2 * amp;
       return [p[0] - (dy / l) * nz, p[1] + (dx / l) * nz] as V;
     });
     return closed ? dOfNodes(fitPath(out, amp * 0.2, true)) : dOfNodes(fitPath(out, amp * 0.2, false), false);

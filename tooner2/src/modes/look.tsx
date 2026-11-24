@@ -1,6 +1,6 @@
 // Look & Light mode: moods, cartoon render presets, style kits, depth haze, fog, bloom, light rays, grain, vignette, colour grade, palette tools.
 import { useState } from "react";
-import { HARMONIES, KITS, MOODS, RENDER_PRESETS, applyPatch, extractPalette, harmony, lookFromMood, swapPalette } from "../core/looks";
+import { HARMONIES, KITS, MOODS, RENDER_PRESETS, applyKit, applyPatch, extractPalette, harmony, lookFromMood, swapPalette } from "../core/looks";
 import type { Look } from "../core/types";
 import { gradientTool } from "../ui/tools";
 import { useApp } from "../ui/store";
@@ -21,7 +21,8 @@ function Panel() {
       <div className="grid2">{MOODS.map((m) => <button key={m.id} data-mood={m.id} style={{ background: `linear-gradient(90deg, ${m.palette.slice(0, 4).join(",")})` }} onClick={() => { const s = useApp.getState(); s.setScene({ ...s.doc.scene, look: lookFromMood(m, s.doc.scene.look.kit), frame: { ...s.doc.scene.frame, bg: m.bg }, palette: [...m.palette] }, "Mood: " + m.label); }}>{m.label}</button>)}</div>
       <h4>Cartoon render</h4>
       <div className="grid2">{RENDER_PRESETS.map((p) => <button key={p.id} data-preset={p.id} onClick={() => set("preset " + p.id, (l) => applyPatch(l, p.look))}>{p.label}</button>)}</div>
-      <label className="prop"><span>Style kit</span><select className="kit-sel" value={L.kit} onChange={(e) => set("kit", { kit: e.target.value })}>{KITS.map((k) => <option key={k.id} value={k.id} title={k.note}>{k.label}</option>)}</select></label>
+      <label className="prop"><span>Style kit</span><select className="kit-sel" value={L.kit} onChange={(e) => { const s = useApp.getState(); s.setScene(applyKit(s.doc.scene, e.target.value), "Style kit: " + e.target.value); }}>{KITS.map((k) => <option key={k.id} value={k.id} title={k.note}>{k.label}</option>)}</select></label>
+      <p className="dim kit-note">{KITS.find((k) => k.id === L.kit)?.note} - applied to the whole scene (outlines, corners, grain).</p>
       <h5>Depth haze</h5>
       <label className="prop"><span>Colour</span><input type="color" value={L.haze.color} onChange={(e) => sub("haze", "color", e.target.value)} /></label>
       <Slider k="haze" label="Strength" value={L.haze.strength} min={0} max={1} on={(v) => sub("haze", "strength", v)} />

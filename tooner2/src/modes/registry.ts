@@ -3,7 +3,7 @@
 import type { FC } from "react";
 
 export type ModeId = "environment" | "look" | "character" | "animate" | "vfx" | "camera" | "export";
-export interface ToolDef { id: string; label: string; key?: string; hint: string; handler?: () => import("../ui/tools").ToolHandler }      // handler = an interactive tool (create, pen, gradient...); none = the Select tool
+export interface ToolDef { id: string; label: string; key?: string; hint: string; group?: string; handler?: () => import("../ui/tools").ToolHandler }      // group = the feature it belongs to (toolbar section + the panel section that opens)      // handler = an interactive tool (create, pen, gradient...); none = the Select tool
 export interface ModeModule { id: ModeId; tools: ToolDef[]; Panel: FC; activate?: () => void; deactivate?: () => void }
 export interface ModeInfo { id: ModeId; label: string; icon: string; stage: string; load: () => Promise<{ default: ModeModule }> }
 

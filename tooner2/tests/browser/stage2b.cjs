@@ -73,7 +73,9 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   // ===== (3) symbol tools on a grass + rock area (blue outlines in range, edits kept, one undo per stroke)
   await reset();
   await p.click('[data-asset="rock"]'); await p.keyboard.press("f");
+  await setRange(".lib-density", 3); await p.waitForTimeout(50);      // plenty of rocks (rock density is low and clusters thin it: a seed could leave too few)
   await drag([[200, 600], [1700, 1000]], { steps: 10 }); await idle();
+  await setRange(".lib-density", 1);
   g = await lastGen();
   const items = async () => { const ks = await kids(g.id); const m = new Map(); for (const n of ks) if (!n.name.endsWith("cast shadow")) { const o = m.get(n.gi); if (!o) m.set(n.gi, { x: n.t.x, y: n.t.y, s: Math.abs(n.t.sx), rot: n.t.rot, op: n.opacity, name: n.name }); } return m; };
   let before = await items();
@@ -87,7 +89,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   await p.mouse.move(...(await w2c(target.x, target.y))); await p.waitForTimeout(150);
   const blue = await S(([x, y]) => { const c = document.querySelector(".t2-overlay"), s = window.__t2.useApp.getState(), el = document.querySelector(".t2-viewport"), dpr = devicePixelRatio; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 200 && d[i] < 120 && d[i + 1] > 130 && d[i + 3] > 200) n++; return n; }, [target.x, target.y]);
   ok(blue > 40, `(3) items inside the brush get a blue outline (${blue} blue overlay pixels)`);
-  const R = 70, inRange = near(before, target.x, target.y, R * 0.6), far = near(before, target.x + 600, target.y, 2000).filter((k) => Math.hypot(before.get(k).x - target.x, before.get(k).y - target.y) > R * 1.5);
+  const R = 70, inRange = near(before, target.x, target.y, R * 0.6), far = near(before, target.x + 600, target.y, 2000).filter((k) => { const q = before.get(k), cx = Math.max(target.x, Math.min(target.x + 120, q.x)); return Math.hypot(q.x - cx, q.y - target.y) > R * 1.5; });      // away from the whole drag path
   const past0 = (await st()).past;
   await drag([[target.x, target.y], [target.x + 60, target.y], [target.x + 120, target.y]], { steps: 6 });
   let after = await items();
@@ -191,6 +193,16 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     ok(!(await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).some((n) => n.name.endsWith("· sun")))), "(5) Delete removes the sun");
   } else ok(false, "(5) the day forest has a sun");
 
+  // ===== (6) round 3: the style kit restyles the scene (generated items too); the layout does not clip in a small window
+  await p.click('button[data-mode="look"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady && window.__t2.useApp.getState().mode === "look");
+  await p.selectOption(".kit-sel", "kids-cartoon"); await p.waitForTimeout(100);
+  const outl = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; const l = Object.values(sc.nodes).filter((n) => n.kind === "shape" && n.name.includes("Pine") && n.name.endsWith("· body")); return { n: l.length, stroked: l.filter((n) => n.stroke && n.stroke.width > 0).length }; });
+  ok(outl.n > 0 && outl.stroked === outl.n, `(6) Style kit "Kids Cartoon" outlines the generated pines (${outl.stroked}/${outl.n})`);
+  await p.selectOption(".kit-sel", "night-flat-grain"); await p.waitForTimeout(100);
+  ok(await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).every((n) => n.kind !== "shape" || !n.stroke)), "(6) switching back to a kit without outlines removes them");
+  await p.click('button[data-mode="environment"]'); await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(300);
+  const clipped = await S(() => { let n = 0; for (const el of document.querySelectorAll(".t2-left *, .t2-right *")) { const r = el.getBoundingClientRect(), pr = el.closest(".t2-left, .t2-right").getBoundingClientRect(); if (r.width > 0 && r.right > pr.right + 1) n++; } return n; });
+  ok(clipped === 0, `(6) at 1280 x 720 nothing in the side panels is cut off (${clipped} clipped elements)`);
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nall ok");

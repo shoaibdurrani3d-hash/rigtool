@@ -1,5 +1,5 @@
 // Layout + mode loading + the global key handler + test hooks.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { MODES, enterMode, loadedModes, modeLog, type ModeModule } from "../modes/registry";
 import { registerGlobalActions, fitFrame } from "./actions";
 import { comboOf, findAction, register } from "./shortcuts";
@@ -16,8 +16,21 @@ function registerTools(m: ModeModule) {
   for (const t of m.tools) register({ id: `tool.${m.id}.${t.id}`, label: `${t.label} tool`, scope: m.id, defaults: t.key ? [t.key] : [], run: () => useApp.setState({ tool: t.id }) });
 }
 
+// drag handle between a side panel and the viewport (width remembered; double-click = default)
+const W0 = { left: 300, right: 280 }, WLIM = { left: [210, 560], right: [220, 520] };
+const loadW = (k: "left" | "right") => { try { const v = +(localStorage.getItem("t2.w." + k) || 0); return v ? Math.min(WLIM[k][1], Math.max(WLIM[k][0], v)) : W0[k]; } catch { return W0[k]; } };
+function Splitter({ side, width, onWidth }: { side: "left" | "right"; width: number; onWidth: (w: number) => void }) {
+  const set = (w: number) => { const v = Math.round(Math.min(WLIM[side][1], Math.max(WLIM[side][0], w))); onWidth(v); try { localStorage.setItem("t2.w." + side, String(v)); } catch { /* fine */ } };
+  return <div className={"t2-split " + side} title="Drag to resize (double-click = default)" onDoubleClick={() => set(W0[side])}
+    onPointerDown={(e) => { const x0 = e.clientX, w0 = width, el = e.currentTarget; el.setPointerCapture(e.pointerId);
+      const mv = (ev: PointerEvent) => set(w0 + (side === "left" ? ev.clientX - x0 : x0 - ev.clientX));
+      const up = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); };
+      el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); }} />;
+}
+
 export default function App() {
   const mode = useApp((s) => s.mode);
+  const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right"));
   useEffect(() => {
     let alive = true;
     useApp.setState({ modeReady: false });
@@ -53,9 +66,11 @@ export default function App() {
     <div className="t2-app">
       <TopBar />
       <div className="t2-main">
-        <div className="t2-left"><Toolbar /><ModePanel /></div>
+        <div className="t2-left" style={{ width: lw }}><Toolbar /><ModePanel /></div>
+        <Splitter side="left" width={lw} onWidth={setLw} />
         <Viewport />
-        <div className="t2-right"><Outliner /><Inspector /></div>
+        <Splitter side="right" width={rw} onWidth={setRw} />
+        <div className="t2-right" style={{ width: rw }}><Outliner /><Inspector /></div>
       </div>
       <StatusBar />
       <ShortcutsDialog />

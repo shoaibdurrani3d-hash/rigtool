@@ -44,15 +44,22 @@ function PlayButton() {
 export function Toolbar() {
   const tool = useApp((s) => s.tool), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
   const m = ready ? activeMode() : null;
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [, tick] = useState(0);
   useEffect(() => onKeymapChange(() => tick((x) => x + 1)), []);
   return (
     <div className="t2-tools">
-      {!m ? <div className="dim">loading…</div> : m.tools.map((t) => (
-        <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} title={`${t.label} (${combosOf("tool." + mode + "." + t.id).join(", ") || "no key"}) — ${t.hint}`} onClick={() => useApp.setState({ tool: t.id })}>
-          {t.label}<span className="key">{combosOf("tool." + mode + "." + t.id)[0] || ""}</span>
-        </button>
-      ))}
+      {!m ? <div className="dim">loading…</div> : [...new Set(m.tools.map((t) => t.group ?? "Tools"))].map((grp) => {
+        const list = m.tools.filter((t) => (t.group ?? "Tools") === grp), hot = list.some((t) => t.id === tool), shut = closed[grp] && !hot;
+        return (
+          <div key={grp} className={"tgroup" + (hot ? " hot" : "")} data-group={grp}>
+            <button className="tg-head" onClick={() => setClosed({ ...closed, [grp]: !closed[grp] })}>{shut ? "▸" : "▾"} {grp}</button>
+            {shut ? null : <div className="tg-list">{list.map((t) => (
+              <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} title={`${t.label} (${combosOf("tool." + mode + "." + t.id).join(", ") || "no key"}) — ${t.hint}`} onClick={() => useApp.setState({ tool: t.id })}>
+                <span className="tl">{t.label}</span><span className="key">{combosOf("tool." + mode + "." + t.id)[0] || ""}</span>
+              </button>))}</div>}
+          </div>);
+      })}
     </div>
   );
 }

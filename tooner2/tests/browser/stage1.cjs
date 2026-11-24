@@ -264,7 +264,8 @@ const hexv = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), p
 
   // ===== (13) the campfire benchmark + speed
   await toMode("environment");
-  await reset(); await p.locator("button.sample2").click(); await S(() => window.__t2.idle()); await p.waitForTimeout(200); await S(() => window.__t2.idle());
+  await reset(); if (!(await p.locator("button.sample2").count())) await p.click('[data-sec="samples"] .sec-head');
+  await p.locator("button.sample2").click(); await S(() => window.__t2.idle()); await p.waitForTimeout(200); await S(() => window.__t2.idle());
   await p.keyboard.press("Home"); await p.waitForTimeout(200);
   const perf = await S(() => { const R = window.__t2.renderer(), s = window.__t2.useApp.getState(), el = document.querySelector(".t2-viewport"); const T = []; for (let i = 0; i < 12; i++) { const t0 = performance.now(); R.render(s.doc.scene, { ...s.view, cx: s.view.cx + i * 0.3 }, el.clientWidth, el.clientHeight, 1); T.push(performance.now() - t0); } T.sort((a, b) => a - b); return { ms: T[6], calls: R.stats.calls, post: R.stats.post, n: R.stats.items }; });
   console.log(`     PERF campfire benchmark (${perf.n} shapes, post effects ${perf.post ? "on" : "off"}): renderer CPU ${num(perf.ms)} ms per frame, ${perf.calls} draw calls`);

@@ -73,3 +73,38 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .t2-viewport .tool-badge { position: absolute; left: 10px; top: 10px; pointer-events: none; background: rgba(20, 28, 44, 0.88); border: 1px solid #4da3ff; border-left: 4px solid #4da3ff; border-radius: 4px; padding: 4px 8px; display: flex; flex-direction: column; max-width: 360px; font-size: 11px; color: #cfd8e8; }
 .t2-viewport .tool-badge b { color: #fff; font-size: 12px; }
 .t2-modepanel .shadow-ed { display: flex; flex-direction: column; gap: 3px; }
+/* ---- responsive / flexible layout (round 3): nothing clips; side panels resize; rows flex ---- */
+.t2-left, .t2-right { flex: 0 0 auto; min-width: 0; overflow-x: hidden; }
+.t2-left { overflow-y: auto; }
+.t2-split { flex: 0 0 5px; cursor: col-resize; background: var(--line); opacity: .5; } .t2-split:hover { background: var(--accent); opacity: 1; }
+.t2-top { flex-wrap: wrap; row-gap: 3px; } .t2-top .modes { flex-wrap: wrap; } .t2-top .file { flex-wrap: wrap; }
+.t2-status { flex-wrap: wrap; row-gap: 0; } .t2-status span { overflow: hidden; text-overflow: ellipsis; }
+.prop, .t2-modepanel .prop { min-width: 0; }
+.prop > span, .t2-modepanel .prop > span { flex: 0 0 34%; width: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prop input[type=range], .t2-modepanel .prop input[type=range] { flex: 1 1 auto; width: auto; min-width: 40px; }
+.prop input[type=number], .prop input:not([type]), .t2-modepanel .prop input[type=number], .prop select { flex: 1 1 auto; width: auto; min-width: 0; max-width: 140px; }
+.prop code, .t2-modepanel .prop code { flex: 0 0 34px; text-align: right; overflow: hidden; }
+.t2-modepanel { padding: 6px; gap: 4px; min-width: 0; }
+.t2-modepanel .lib-grid { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); }
+.t2-modepanel .lib-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t2-modepanel button { max-width: 100%; white-space: normal; text-align: left; }
+.t2-modepanel .seg button { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid2 { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+/* toolbar groups */
+.t2-tools { gap: 2px; padding: 4px 6px; }
+.t2-tools .tgroup { display: flex; flex-direction: column; gap: 2px; }
+.t2-tools .tg-head { background: none; border: 0; border-left: 0 !important; color: var(--dim); text-transform: uppercase; font-size: 10px; letter-spacing: .6px; padding: 3px 2px 1px; text-align: left; }
+.t2-tools .tgroup.hot .tg-head { color: #9fd0ff; }
+.t2-tools .tg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 2px; }
+.t2-tools .tg-list button { padding: 3px 6px; min-width: 0; }
+.t2-tools .tl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* panel sections */
+.sec { border: 1px solid var(--line); border-radius: 4px; background: #23232a; min-width: 0; }
+.sec.hot { border-color: #4da3ff88; }
+.sec-head { width: 100%; text-align: left; background: #2b2b33; border: 0; border-radius: 4px 4px 0 0; font-weight: 600; padding: 5px 6px; display: flex; gap: 6px; align-items: center; }
+.sec:not(.open) .sec-head { border-radius: 4px; }
+.sec.hot .sec-head { background: #2a3850; color: #fff; }
+.sec-head .chev { width: 10px; color: var(--dim); } .sec-note { margin-left: auto; font-weight: 400; }
+.sec-body { padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+@media (max-width: 1200px) { :root { font-size: 11px; } .t2-top .ic { display: none; } }
+@media (max-width: 900px) { .t2-top .docname, .t2-top .time { display: none; } }

@@ -69,6 +69,8 @@ export interface GenSpec {
   opts?: Record<string, number | string | boolean>;      // asset-specific (snow, tiers, style...)
   shadow?: ShadowSpec;
   edges?: "smooth" | "rough" | "sharp";
+  edgeAmt?: number;                                         // 0..1 how rough / how big the facets (default 0.5)
+  edgeDetail?: number;                                      // 0..1 rough: few big bumps .. many small ones (default 0.5)
   edits?: Record<number, ItemEdit>;                         // by item index (gi)
   path?: [number, number][];                                // path mode: the drawn path (world units)
   pathMode?: "on" | "under" | "above" | "fill";             // items standing on it, in a band under / above it, or filling the closed shape (biggest in the middle)

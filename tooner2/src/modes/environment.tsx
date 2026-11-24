@@ -8,6 +8,7 @@ import type { ShapeNode } from "../core/types";
 import { useApp } from "../ui/store";
 import type { ModeModule } from "./registry";
 import { GenEditor, Library, QuickScenes, WindPanel } from "../gen/panel";
+import { Section } from "../ui/Section";
 import { areaTool, brushTool, pathTool, placeTool } from "../gen/tools";
 import { symbolTool } from "../gen/symbols";
 
@@ -58,33 +59,37 @@ function Panel() {
     addAll(list, "Stress test");
   };
   const opt = (k: keyof typeof penOptions, v: never) => { (penOptions as Record<string, unknown>)[k] = v; tick((x) => x + 1); };
-  const isPen = tool === "pen" || tool === "curve" || tool === "freehand", isNature = ["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(tool);
+  const grp = mode.tools.find((t) => t.id === tool)?.group ?? "Select";
+  const sections: { id: string; title: string; groups: string[]; body: JSX.Element }[] = [
+    { id: "library", title: "Generators · nature library", groups: ["Generate", "Symbol tools"], body: <Library /> },
+    { id: "quick", title: "Generators · quick scenes", groups: [], body: <QuickScenes /> },
+    { id: "wind", title: "Scene wind", groups: [], body: <WindPanel /> },
+    { id: "shapes", title: "Shapes · colour", groups: ["Shapes", "Paint", "Pens"], body: <>
+      <div className="dim">Colour for new shapes and pens (scene palette)</div>
+      <div className="swatches">{palette.map((c, i) => <button key={c + i} className={"sw" + (c === cur ? " on" : "")} style={{ background: c, outline: c === cur ? "2px solid #fff" : "none" }} title={c} onClick={() => useApp.setState({ fillColor: c })} />)}
+        <input type="color" className="sw-pick" value={cur} title="Any colour" onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></div>
+      <p className="dim">Rectangle R, Ellipse E, Polygon Y, Star S. Outlines / rounded corners come from the style kit (Look & Light).</p></> },
+    { id: "pens", title: "Pens · options", groups: ["Pens"], body: <div className="penopts">
+        <label className="prop"><span>Width</span><input type="number" min={0.5} max={200} step={0.5} value={penOptions.width} onChange={(e) => opt("width", Math.max(0.5, +e.target.value) as never)} /></label>
+        <div className="dim">Freehand (N)</div>
+        <label className="prop"><span>Smoothing</span><input type="range" min={0} max={1} step={0.05} value={penOptions.smooth} onChange={(e) => opt("smooth", +e.target.value as never)} /></label>
+        <label className="prop"><span>Makes</span><select value={penOptions.brush} onChange={(e) => opt("brush", e.target.value as never)}><option value="ribbon">Brush stroke (filled)</option><option value="line">Line (stroke)</option></select></label>
+        <label className="prop"><span>Pen pressure</span><input type="checkbox" checked={penOptions.pressure} onChange={(e) => opt("pressure", e.target.checked as never)} /></label>
+        <label className="prop"><span>Taper ends</span><input type="checkbox" checked={penOptions.taper} onChange={(e) => opt("taper", e.target.checked as never)} /></label>
+        <label className="prop"><span>Close shapes</span><input type="checkbox" checked={penOptions.closeShapes} onChange={(e) => opt("closeShapes", e.target.checked as never)} /></label>
+        <p className="dim">{tool === "pen" ? "Pen: click = corner, drag = smooth curve (Alt = cusp). Click the first point to close; Enter / double-click finishes; Backspace removes the last point." : tool === "curve" ? "Curve pen: click points, the curve stays smooth through them. Alt+click = corner. Click the first point to close; Enter finishes." : "Freehand: draw with the mouse or a tablet pen (pressure = width). End near the start = a filled shape."}</p>
+      </div> },
+    { id: "samples", title: "Samples & tests", groups: [], body: <>
+      <button className="sample" onClick={() => addAll(sampleScene(), "Sample scene")}>Add sample: moonlit lake</button>
+      <button className="sample2" onClick={() => { const s = useApp.getState(), r = campfireForest(s.doc.scene); setScene(r, "Sample: campfire forest"); }}>Sample: blue campfire forest (Stage 1 look)</button>
+      <button className="stress" onClick={stress}>Stress test: add 1000 shapes</button></> },
+  ];
+  // the active tool's feature first (and opened); the rest keep their own open / closed state
+  const hot = sections.filter((x) => x.groups.includes(grp)), rest = sections.filter((x) => !x.groups.includes(grp));
   return (
     <>
       <GenEditor />
-      <QuickScenes />
-      <Library />
-      <WindPanel />
-      <h4>Shapes</h4>
-      {isNature ? null : <><div className="dim">Colour for new shapes (scene palette)</div>
-      <div className="swatches">{palette.map((c, i) => <button key={c + i} className={"sw" + (c === cur ? " on" : "")} style={{ background: c, outline: c === cur ? "2px solid #fff" : "none" }} title={c} onClick={() => useApp.setState({ fillColor: c })} />)}
-        <input type="color" className="sw-pick" value={cur} title="Any colour" onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></div></>}
-      {isPen ? <div className="penopts">
-        <h4>Pen options</h4>
-        <label className="prop"><span>Width</span><input type="number" min={0.5} max={200} step={0.5} value={penOptions.width} onChange={(e) => opt("width", Math.max(0.5, +e.target.value) as never)} /></label>
-        {tool === "freehand" ? <>
-          <label className="prop"><span>Smoothing</span><input type="range" min={0} max={1} step={0.05} value={penOptions.smooth} onChange={(e) => opt("smooth", +e.target.value as never)} /></label>
-          <label className="prop"><span>Makes</span><select value={penOptions.brush} onChange={(e) => opt("brush", e.target.value as never)}><option value="ribbon">Brush stroke (filled)</option><option value="line">Line (stroke)</option></select></label>
-          <label className="prop"><span>Pen pressure</span><input type="checkbox" checked={penOptions.pressure} onChange={(e) => opt("pressure", e.target.checked as never)} /></label>
-          <label className="prop"><span>Taper ends</span><input type="checkbox" checked={penOptions.taper} onChange={(e) => opt("taper", e.target.checked as never)} /></label>
-          <label className="prop"><span>Close shapes</span><input type="checkbox" checked={penOptions.closeShapes} onChange={(e) => opt("closeShapes", e.target.checked as never)} /></label>
-          <p className="dim">Draw with the mouse or a tablet pen (pressure = width). End near the start = a filled shape.</p>
-        </> : <p className="dim">{tool === "pen" ? "Click = corner, drag = smooth curve (Alt = cusp). Click the first point to close; Enter / double-click finishes; Backspace removes the last point." : "Click points: the curve stays smooth through them. Alt+click = corner. Click the first point to close; Enter finishes."}</p>}
-      </div> : null}
-      <button className="sample" onClick={() => addAll(sampleScene(), "Sample scene")}>Add sample: moonlit lake</button>
-      <button className="sample2" onClick={() => { const s = useApp.getState(), r = campfireForest(s.doc.scene); setScene(r, "Sample: campfire forest"); }}>Sample: blue campfire forest (Stage 1 look)</button>
-      <button className="stress" onClick={stress}>Stress test: add 1000 shapes</button>
-      <p className="dim">Water, buildings and templates arrive in Stage 3, image to vector in Stage 4.</p>
+      {[...hot, ...rest].map((x) => <Section key={x.id} id={x.id} title={x.title} force={x.groups.includes(grp)} defaultOpen={x.id === "quick" || x.id === "library"}>{x.body}</Section>)}
     </>
   );
 }
@@ -92,24 +97,24 @@ function Panel() {
 const mode: ModeModule = {
   id: "environment",
   tools: [
-    { id: "select", label: "Select", key: "V", hint: "Click to select, drag to move, drag on empty space for a box" },
-    { id: "rect", label: "Rectangle", key: "R", hint: "Drag to draw (Shift = square)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "rect", w: b.w, h: b.h }, b.cx, b.cy, fillNow()); }) },
-    { id: "ellipse", label: "Ellipse", key: "E", hint: "Drag to draw (Shift = circle)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "ellipse", rx: b.w / 2, ry: b.h / 2 }, b.cx, b.cy, fillNow()); }) },
-    { id: "polygon", label: "Polygon", key: "Y", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 6, radius: r }, x0, y0, fillNow()); }, true) },
-    { id: "star", label: "Star", key: "S", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 5, radius: r, star: 0.45 }, x0, y0, fillNow(), "Star"); }, true) },
-    { id: "pen", label: "Pen", key: "P", hint: "Click = corner, drag = curve; click the first point to close", handler: penTool },
-    { id: "curve", label: "Curve pen", key: "Shift+P", hint: "Click points, the curve stays smooth (Alt = corner)", handler: curvePenTool },
-    { id: "freehand", label: "Freehand", key: "N", hint: "Draw freely (tablet pressure = width), smoothed into clean curves", handler: freehandTool },
-    { id: "gradient", label: "Gradient", key: "G", hint: "Drag on the selected shape to set its gradient; drag the handles", handler: gradientTool },
-    { id: "place", label: "Place", key: "T", hint: "Click to place the library item (drag up = size)", handler: placeTool },
-    { id: "area", label: "Area fill", key: "F", hint: "Drag a box: filled with the library item (blue noise, far = smaller)", handler: areaTool },
-    { id: "brush", label: "Symbol sprayer", key: "B", hint: "Paint library items (tablet pressure = size); Alt + drag erases items", handler: brushTool },
-    { id: "path", label: "Path scatter", key: "M", hint: "Draw a path: items on it, under / above it, or filling it (mode in the panel)", handler: pathTool },
-    { id: "shift", label: "Symbol shifter", key: "J", hint: "Brush over items to push them along", handler: symbolTool("shift") },
-    { id: "scrunch", label: "Symbol scruncher", key: "U", hint: "Brush to pull items together (Alt = push apart)", handler: symbolTool("scrunch") },
-    { id: "size", label: "Symbol sizer", key: "I", hint: "Brush to make items bigger (Alt = smaller)", handler: symbolTool("size") },
-    { id: "spin", label: "Symbol spinner", key: "O", hint: "Brush to turn items (Alt = the other way)", handler: symbolTool("spin") },
-    { id: "screen", label: "Symbol screener", key: "L", hint: "Brush to fade items (Alt = back to opaque)", handler: symbolTool("screen") },
+    { id: "select", group: "Select", label: "Select", key: "V", hint: "Click to select, drag to move, drag on empty space for a box" },
+    { id: "rect", group: "Shapes", label: "Rectangle", key: "R", hint: "Drag to draw (Shift = square)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "rect", w: b.w, h: b.h }, b.cx, b.cy, fillNow()); }) },
+    { id: "ellipse", group: "Shapes", label: "Ellipse", key: "E", hint: "Drag to draw (Shift = circle)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "ellipse", rx: b.w / 2, ry: b.h / 2 }, b.cx, b.cy, fillNow()); }) },
+    { id: "polygon", group: "Shapes", label: "Polygon", key: "Y", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 6, radius: r }, x0, y0, fillNow()); }, true) },
+    { id: "star", group: "Shapes", label: "Star", key: "S", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 5, radius: r, star: 0.45 }, x0, y0, fillNow(), "Star"); }, true) },
+    { id: "pen", group: "Pens", label: "Pen", key: "P", hint: "Click = corner, drag = curve; click the first point to close", handler: penTool },
+    { id: "curve", group: "Pens", label: "Curve pen", key: "Shift+P", hint: "Click points, the curve stays smooth (Alt = corner)", handler: curvePenTool },
+    { id: "freehand", group: "Pens", label: "Freehand", key: "N", hint: "Draw freely (tablet pressure = width), smoothed into clean curves", handler: freehandTool },
+    { id: "gradient", group: "Paint", label: "Gradient", key: "G", hint: "Drag on the selected shape to set its gradient; drag the handles", handler: gradientTool },
+    { id: "place", group: "Generate", label: "Place", key: "T", hint: "Click to place the library item (drag up = size)", handler: placeTool },
+    { id: "area", group: "Generate", label: "Area fill", key: "F", hint: "Drag a box: filled with the library item (blue noise, far = smaller)", handler: areaTool },
+    { id: "brush", group: "Generate", label: "Symbol sprayer", key: "B", hint: "Paint library items (tablet pressure = size); Alt + drag erases items", handler: brushTool },
+    { id: "path", group: "Generate", label: "Path scatter", key: "M", hint: "Draw a path: items on it, under / above it, or filling it (mode in the panel)", handler: pathTool },
+    { id: "shift", group: "Symbol tools", label: "Symbol shifter", key: "J", hint: "Brush over items to push them along", handler: symbolTool("shift") },
+    { id: "scrunch", group: "Symbol tools", label: "Symbol scruncher", key: "U", hint: "Brush to pull items together (Alt = push apart)", handler: symbolTool("scrunch") },
+    { id: "size", group: "Symbol tools", label: "Symbol sizer", key: "I", hint: "Brush to make items bigger (Alt = smaller)", handler: symbolTool("size") },
+    { id: "spin", group: "Symbol tools", label: "Symbol spinner", key: "O", hint: "Brush to turn items (Alt = the other way)", handler: symbolTool("spin") },
+    { id: "screen", group: "Symbol tools", label: "Symbol screener", key: "L", hint: "Brush to fade items (Alt = back to opaque)", handler: symbolTool("screen") },
   ],
   Panel,
 };

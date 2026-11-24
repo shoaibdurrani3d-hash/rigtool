@@ -156,6 +156,7 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && 
   ok(canon(await S(() => window.__t2.useApp.getState().doc.scene)) === before8, "(8) Ctrl+O re-opens the file: the scene is exactly the same");
 
   // ---- (9) speed: the sample + 1000 shapes, real middle-button pan, measured frame by frame
+  if (!(await p.locator("button.sample").count())) await p.click('[data-sec="samples"] .sec-head');      // Stage 2 round 3: samples live in a folded section
   await p.click("button.sample"); await p.click("button.stress");
   await S(() => window.__t2.idle()); await p.waitForTimeout(200); await S(() => window.__t2.idle());
   const count = (await st()).n;

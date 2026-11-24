@@ -6,6 +6,9 @@ import { uid } from "../core/doc";
 import type { AssetId, GenSpec, GroupNode, Id, Motion, Scene, SceneNode, ShadowSpec, ShapeNode } from "../core/types";
 import { ASSETS, type Item, type Part } from "./assets";
 import { edgeD, mapD } from "./field";
+import { geomBox } from "../core/geom";
+import { kitOf, outlineWorld } from "../core/looks";
+import type { Stroke } from "../core/types";
 import { clamp, fbm2, lerp, poisson, range, rng } from "./rand";
 
 export interface Inst { x: number; y: number; s: number; flip: number; variant: number; depth: number; gi: number; layer: number; persp: number; rot: number; op: number }
@@ -14,15 +17,16 @@ export const MAX_ITEMS = 2500;
 export const variantCount = (spec: GenSpec) => (ASSETS[spec.asset].kind === "layer" ? 1 : Math.round(3 + clamp(spec.variation) * 13));
 const cache = new Map<string, Item>();
 export function buildVariant(spec: GenSpec, v: number, w = 0, h = 0, layer = 0, layers = 1): Item {
-  const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers, spec.edges]);
+  const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers, spec.edges, spec.edgeAmt, spec.edgeDetail]);
   let it = cache.get(key);
   if (!it) {
     if (cache.size > 600) cache.clear();
     it = ASSETS[spec.asset].build(rng(spec.seed * 7919 + v * 104729 + layer * 31), { size: spec.size, w, h, colors: spec.colors, opts: spec.opts ?? {}, layer, layers });
     const ed = spec.edges ?? "smooth";
     if (ed !== "smooth" && spec.asset !== "sky") {      // edge style: every outline re-cut (rough = wobble, sharp = straight facets)
-      const amp = (ASSETS[spec.asset].kind === "layer" ? h : it.h || spec.size) * (ed === "rough" ? 0.012 : 0.016);
-      it = { ...it, parts: it.parts.map((p, k) => (p.d ? { ...p, d: edgeD(p.d, ed, amp, spec.seed + v * 17 + k) } : p)) };
+      const amt = spec.edgeAmt ?? 0.5, det = spec.edgeDetail ?? 0.5;
+      const amp = (ASSETS[spec.asset].kind === "layer" ? h : it.h || spec.size) * (ed === "rough" ? 0.012 : 0.016) * (0.2 + 1.6 * amt);
+      it = { ...it, parts: it.parts.map((p, k) => (p.d ? { ...p, d: edgeD(p.d, ed, amp, spec.seed + v * 17 + k, 1.5 + 9 * (1 - det)) } : p)) };
     }
     cache.set(key, it);
   }
@@ -170,8 +174,9 @@ function motionFor(m: Motion | null | undefined, part: Part, item: Item, inst: I
   if (m.type === "twinkle") { const r = rng(gi * 131 + seed); return [{ type: "twinkle", amount: m.amount * range(r, 0.4, 1), speed: m.speed * range(r, 0.5, 1.6) }]; }
   return [m];
 }
+const partH = (p: Part) => { const b = geomBox(p.geom ?? { type: "path", d: p.d! }); return b.y1 - b.y0; };
 // ids = (item index : part index) -> id of the previous build: kept so the selection survives a reroll and the renderer shows the old bitmap until the new one is ready
-export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, Id>, shadow?: ShadowSpec | null): ShapeNode[] {
+export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, Id>, shadow?: ShadowSpec | null, outline?: Stroke | null): ShapeNode[] {
   const meta = ASSETS[spec.asset], a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 };
   const item = meta.kind === "layer" ? buildVariant(spec, 0, Math.abs(a.x1 - a.x0), Math.abs(a.y1 - a.y0), inst.layer, Math.max(1, Number(spec.opts?.layers ?? 1))) : buildVariant(spec, inst.variant);
   const sh = shadow ? shadowPart(item, shadow, inst.flip) : null, parts = sh ? [sh, ...item.parts] : item.parts;
@@ -179,7 +184,8 @@ export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, I
     const ps = p.s ?? 1, fx = inst.flip, isSh = p === sh;
     return { id: ids?.get(inst.gi + ":" + p.name + ":" + parts.slice(0, k).filter((q) => q.name === p.name).length) ?? uid("s"), kind: "shape", name: `${meta.label} ${inst.gi + 1} · ${p.name}`, parent: gid, visible: true, locked: false, opacity: (p.opacity ?? 1) * inst.op, depth: inst.depth,
       t: { x: inst.x + inst.s * fx * (p.x ?? 0), y: inst.y + inst.s * (p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps },
-      geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, stroke: null, gi: inst.gi,
+      geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
+      stroke: outline && !isSh && !p.blend && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
       ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(() => { const mo = motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
   });
 }
@@ -199,10 +205,10 @@ function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
   const kept = old.filter((n) => n.kind === "shape" && n.gi !== undefined && lockedGi.has(n.gi));
   const avoid: [number, number][] = [];
   for (const gi of lockedGi) { const p = kept.find((n) => (n as ShapeNode).gi === gi); if (p) avoid.push([p.t.x, p.t.y]); }
-  const ids = new Map<string, Id>(), sh = resolveShadow(spec, scene);
+  const ids = new Map<string, Id>(), sh = resolveShadow(spec, scene), ol = kitOf(scene.look?.kit ?? "").outline;
   const seenName = new Map<string, number>();
   for (const n of old) if (n.kind === "shape" && n.gi !== undefined && !lockedGi.has(n.gi)) { const nm = n.gi + ":" + n.name.slice(n.name.indexOf(" · ") + 3), k = seenName.get(nm) ?? 0; seenName.set(nm, k + 1); ids.set(nm + ":" + k, n.id); }
-  const made: { y: number; nodes: SceneNode[] }[] = instances(spec, lockedGi, spec.mode === "area" ? avoid : []).filter((it) => !lockedGi.has(it.gi)).map((it) => ({ y: it.y, nodes: nodesFor(spec, g.id, it, ids, sh) }));
+  const made: { y: number; nodes: SceneNode[] }[] = instances(spec, lockedGi, spec.mode === "area" ? avoid : []).filter((it) => !lockedGi.has(it.gi)).map((it) => ({ y: it.y, nodes: nodesFor(spec, g.id, it, ids, sh, ol) }));
   for (const gi of lockedGi) { const ns = kept.filter((n) => (n as ShapeNode).gi === gi); if (ns.length) made.push({ y: ns[0].t.y, nodes: ns }); }
   if (ASSETS[spec.asset].kind !== "layer") made.sort((a, b) => a.y - b.y);
   const nodes: Record<Id, SceneNode> = {};

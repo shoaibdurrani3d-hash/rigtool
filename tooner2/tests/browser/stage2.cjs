@@ -149,6 +149,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(moved >= 10, `(5) the tree crown sways: ${moved} probe pixels across the crown changed between t = 0 and later times`);
   ok(rockMoved === 0, `(5) the rock does not move (${rockMoved} changed pixels)`);
   ok(texAfter === texBefore, `(5) swaying does not rasterise anything new (${texBefore} -> ${texAfter} bitmaps)`);
+  if (!(await p.locator('[data-wind="strength"]').count())) await p.click('[data-sec="wind"] .sec-head');
   await sliderClick(p.locator('[data-wind="strength"]'), 0.0);
   const calm0 = await at(0), calm1 = await at(1.5);
   ok(calm1.slice(0, line.length).every((q, i) => cd(q, calm0[i]) < 3), "(5) wind strength 0 = the tree stands still");
