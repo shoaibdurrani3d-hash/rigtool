@@ -1,0 +1,48 @@
+// Save / load the open "tooner2" JSON format: versioned, validated, migrated; unknown fields are kept (in `extra`) so newer files are not damaged.
+import { FORMAT, VERSION, type Doc, type Id, type SceneNode } from "./types";
+import { emptyScene } from "./doc";
+
+export const toJSON = (doc: Doc) => JSON.stringify({ ...doc, format: FORMAT, version: VERSION }, null, 1);
+
+// version -> function that upgrades a raw object from that version to the next one
+const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {};
+
+const KNOWN = new Set(["id", "kind", "name", "parent", "visible", "locked", "opacity", "depth", "t", "geom", "fill", "stroke", "children", "extra"]);
+const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+
+export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
+  let raw: Record<string, unknown>;
+  try { raw = JSON.parse(text); } catch (e) { throw new Error("Not a valid JSON file: " + (e as Error).message); }
+  if (!raw || raw.format !== FORMAT) throw new Error("Not a Tooner 2 scene (format must be \"" + FORMAT + "\")");
+  let v = num(raw.version, 0);
+  if (v > VERSION) throw new Error(`This scene was made by a newer Tooner 2 (file version ${v}, this app reads up to ${VERSION})`);
+  while (v < VERSION) { const m = MIGRATIONS[v]; if (!m) throw new Error("No migration from version " + v); raw = m(raw); v++; }
+  const warnings: string[] = [];
+  const sc = (raw.scene || {}) as Record<string, unknown>, base = emptyScene();
+  const fr = (sc.frame || {}) as Record<string, unknown>;
+  const frame = { w: num(fr.w, base.frame.w), h: num(fr.h, base.frame.h), bg: typeof fr.bg === "string" ? fr.bg : base.frame.bg };
+  const nodes: Record<Id, SceneNode> = {};
+  for (const [id, n0] of Object.entries((sc.nodes || {}) as Record<string, Record<string, unknown>>)) {
+    if (!n0 || (n0.kind !== "shape" && n0.kind !== "group")) { warnings.push(`node ${id}: unknown kind "${n0?.kind}" skipped`); continue; }
+    const t = (n0.t || {}) as Record<string, unknown>;
+    const extra: Record<string, unknown> = { ...((n0.extra as Record<string, unknown>) || {}) };
+    for (const k of Object.keys(n0)) if (!KNOWN.has(k)) extra[k] = n0[k];
+    const common = { id, name: typeof n0.name === "string" ? n0.name : id, parent: typeof n0.parent === "string" ? n0.parent : null, visible: n0.visible !== false, locked: n0.locked === true,
+      opacity: Math.max(0, Math.min(1, num(n0.opacity, 1))), depth: num(n0.depth, 1), t: { x: num(t.x, 0), y: num(t.y, 0), rot: num(t.rot, 0), sx: num(t.sx, 1), sy: num(t.sy, 1) }, ...(Object.keys(extra).length ? { extra } : {}) };
+    if (n0.kind === "group") nodes[id] = { ...common, kind: "group", children: Array.isArray(n0.children) ? (n0.children as Id[]) : [] };
+    else {
+      const g = n0.geom as SceneNode extends never ? never : Record<string, unknown>;
+      if (!g || typeof g.type !== "string") { warnings.push(`node ${id}: no geometry, skipped`); continue; }
+      nodes[id] = { ...common, kind: "shape", geom: g as never, fill: (n0.fill as never) ?? null, stroke: (n0.stroke as never) ?? null };
+    }
+  }
+  // integrity: parents and child lists must point at existing nodes
+  for (const n of Object.values(nodes)) {
+    if (n.parent && !nodes[n.parent]) { warnings.push(`node ${n.id}: missing parent ${n.parent}, moved to the top level`); n.parent = null; }
+    if (n.kind === "group") n.children = n.children.filter((c) => { const ok = !!nodes[c] && nodes[c].parent === n.id; if (!ok) warnings.push(`group ${n.id}: bad child ${c} removed`); return ok; });
+  }
+  const root = (Array.isArray(sc.root) ? (sc.root as Id[]) : []).filter((id) => nodes[id] && !nodes[id].parent);
+  for (const n of Object.values(nodes)) if (!n.parent && !root.includes(n.id)) root.push(n.id);
+  const meta = (raw.meta || {}) as Record<string, unknown>;
+  return { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root } }, warnings };
+}

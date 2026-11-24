@@ -1,0 +1,36 @@
+// The 7 modes. Each one is its own code bundle (dynamic import), loaded the first time you enter it; leaving a mode calls its deactivate()
+// (stops its workers / timers in later stages). Nothing from a mode you have not visited is loaded.
+import type { FC } from "react";
+
+export type ModeId = "environment" | "look" | "character" | "animate" | "vfx" | "camera" | "export";
+export interface ToolDef { id: string; label: string; key?: string; hint: string; create?: (x0: number, y0: number, x1: number, y1: number, shift: boolean) => import("../core/types").ShapeNode | null }      // create = a drag-to-create shape tool
+export interface ModeModule { id: ModeId; tools: ToolDef[]; Panel: FC; activate?: () => void; deactivate?: () => void }
+export interface ModeInfo { id: ModeId; label: string; icon: string; stage: string; load: () => Promise<{ default: ModeModule }> }
+
+export const MODES: ModeInfo[] = [
+  { id: "environment", label: "Environment", icon: "⛰", stage: "Stages 2-4", load: () => import("./environment") },
+  { id: "look", label: "Look & Light", icon: "☀", stage: "Stage 1", load: () => import("./look") },
+  { id: "character", label: "Character", icon: "☺", stage: "Stage 5", load: () => import("./character") },
+  { id: "animate", label: "Animate", icon: "▶", stage: "Stage 6", load: () => import("./animate") },
+  { id: "vfx", label: "VFX", icon: "✦", stage: "Stage 7", load: () => import("./vfx") },
+  { id: "camera", label: "Camera", icon: "◎", stage: "Stage 7", load: () => import("./camera") },
+  { id: "export", label: "Export", icon: "⇪", stage: "Stage 8", load: () => import("./export") },
+];
+
+// load log (test hook + status bar): which modes were loaded, how long each first load / switch took
+export const modeLog: { id: ModeId; ms: number; first: boolean; at: number }[] = [];
+const loaded = new Map<ModeId, ModeModule>();
+let active: ModeModule | null = null;
+export const loadedModes = () => [...loaded.keys()];
+export const activeMode = () => active;
+
+export async function enterMode(id: ModeId): Promise<ModeModule> {
+  const T0 = performance.now(), first = !loaded.has(id);
+  let m = loaded.get(id);
+  if (!m) { m = (await MODES.find((q) => q.id === id)!.load()).default; loaded.set(id, m); }
+  if (active && active !== m) active.deactivate?.();
+  active = m;
+  m.activate?.();
+  modeLog.push({ id, ms: performance.now() - T0, first, at: performance.now() });
+  return m;
+}
