@@ -14,7 +14,12 @@ export type Paint =
   | { type: "linear"; x0: number; y0: number; x1: number; y1: number; stops: Stop[] }
   | { type: "radial"; cx: number; cy: number; r: number; stops: Stop[] }
   | { type: "freeform"; points: { x: number; y: number; color: string }[]; smooth?: number }      // colour points blended by distance (like Illustrator's freeform gradient)
-  | { type: "pattern"; kind: "dots" | "stripes" | "hatch" | "grid" | "checker"; color: string; bg: string | null; scale: number; angle: number; size: number };      // drawn as vectors: sharp at any zoom
+  | { type: "pattern"; kind: "dots" | "stripes" | "hatch" | "grid" | "checker"; color: string; bg: string | null; scale: number; angle: number; size: number }      // drawn as vectors: sharp at any zoom
+  | { type: "texture"; tex: string; scale: number; angle: number; ox: number; oy: number; bg: string | null; tint: string; tintAmount: number };      // a tiled texture (scene.textures): an uploaded image or a custom vector pattern; scale = tile width
+// textures for "texture" fills (Stage 3): kept in the scene so a file stays self-contained. image = an uploaded picture (data URL, downscaled);
+// vector = a custom pattern tile made from your own shapes (sharp at any zoom); w / h = the tile size in its own units
+export interface TileShape { geom: Geom; fill: Paint | null; stroke: Stroke | null; t: Transform }
+export type Texture = { id: string; name: string; kind: "image"; data: string; w: number; h: number } | { id: string; name: string; kind: "vector"; w: number; h: number; shapes: TileShape[] };
 export type Blend = "normal" | "multiply" | "screen" | "overlay" | "add" | "color";
 export interface Glow { color: string; size: number; strength: number }      // size in world units
 export interface Stroke { color: string; width: number }
@@ -58,6 +63,7 @@ export type AssetId = BuiltinAssetId | `u:${string}`;      // u:... = the owner'
 export interface UserPart { name: string; layer: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }
 export interface UserAsset {
   id: `u:${string}`; name: string;
+  cat?: string;                             // library category (trees, plants, rocks, sky, mountains, water, fire, buildings, props, myart)
   kind: "plant" | "solid" | "sky";          // plant = sways in the wind, solid = still (rocks, houses, props), sky = drifts
   h: number; w: number;                     // size of the first drawing (units)
   flip: boolean;                            // mirror some copies for variety (off when the art has a light direction)
@@ -117,7 +123,7 @@ export interface Light {
   color: string; intensity: number; radius: number; spread: number; rim: number; halo: number;      // spread = spot half angle (deg), rim = rim light strength (sun)
   link: "all" | "only" | "except"; ids: Id[];
 }
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean }      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture> }      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

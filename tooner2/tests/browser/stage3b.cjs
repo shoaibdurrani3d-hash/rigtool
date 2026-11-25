@@ -17,6 +17,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   await p.goto(URL);
   await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
+  const pickAsset = async (a) => { await p.evaluate((x) => window.__t2showAsset && window.__t2showAsset(x), a); await p.waitForTimeout(40); await p.click(`[data-asset="${a}"]`); };      // opens its library category first
   const st = () => S(() => { const s = window.__t2.useApp.getState(); return { sel: s.selection, root: s.doc.scene.root, tool: s.tool }; });
   const node = (id) => S((i) => window.__t2.useApp.getState().doc.scene.nodes[i], id);
   const kids = (id) => S((i) => { const sc = window.__t2.useApp.getState().doc.scene; return (sc.nodes[i]?.children ?? []).map((c) => sc.nodes[c]); }, id);
@@ -34,7 +35,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   // ===== (1) water reflects what is drawn behind it, mirrored around its top edge
   await reset();
   await p.keyboard.press("r"); await S(() => window.__t2.useApp.setState({ fillColor: "#e02020" })); await drag([[860, 500], [1060, 690]]);      // a red block standing on the water line (y 700)
-  await unsel(); await p.click('[data-asset="water"]'); await p.keyboard.press("f");
+  await unsel(); await pickAsset("water"); await p.keyboard.press("f");
   ok((await st()).tool === "area", "(1) Water / lake in the library: Area fill");
   await drag([[0, 700], [1920, 1000]], 10); await idle();
   let g = await lastGen();
@@ -61,7 +62,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(gl.length >= 5 && gl.every((n) => n.motion && n.motion[0].type === "twinkle"), `(1) ${gl.length} light glints that twinkle on the surface`);
 
   // ===== (2) a lake with your own shore: Path scatter draws the shape
-  await reset(); await unsel(); await p.click('[data-asset="water"]'); await p.keyboard.press("m");
+  await reset(); await unsel(); await pickAsset("water"); await p.keyboard.press("m");
   const ring = []; for (let i = 0; i <= 36; i++) { const a = (i / 36) * Math.PI * 2; ring.push([960 + Math.cos(a) * 500, 820 + Math.sin(a) * 160]); }
   await drag(ring, 2); await idle(); g = await lastGen();
   ok(g.gen.asset === "water" && g.gen.mode === "path" && g.gen.pathMode === "fill", "(2) M with water selected: the drawn loop becomes a lake");
@@ -69,7 +70,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(cd(inside[0], [232, 238, 244]) > 25 && outside.every((q) => cd(q, [232, 238, 244]) < 8), "(2) the lake fills exactly the drawn shape");
 
   // ===== (3) fire: flames flicker and lick, embers rise, glow; nothing is re-rasterised while it burns
-  await reset("#1a2238"); await unsel(); await p.click('[data-asset="fire"]'); await p.keyboard.press("t");
+  await reset("#1a2238"); await unsel(); await pickAsset("fire"); await p.keyboard.press("t");
   await drag([[960, 900], [960, 760]]); await idle(); g = await lastGen();
   const parts = await kids(g.id), names = parts.map((n) => n.name.split(" · ")[1]);
   ok(["logs", "stones", "flame", "flame mid", "flame core", "light pool"].every((x) => names.includes(x)) && names.filter((x) => x === "ember").length >= 5, `(3) a campfire: logs, stone ring, 3 flame layers, light pool, ${names.filter((x) => x === "ember").length} embers`);

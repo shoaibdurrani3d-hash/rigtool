@@ -22,6 +22,8 @@ export function comboOf(e: KeyboardEvent): string | null {
   if (e.shiftKey) parts.push("Shift");
   let name = k === " " ? "Space" : k.length === 1 ? k.toUpperCase() : k;
   if (/^Digit\d$/.test(e.code)) name = e.code.slice(5);      // Shift+1 gives "!" as key: use the digit
+  if (e.code === "BracketLeft") name = "[";      // Shift+[ gives "{" (and other layouts differ): use the physical key
+  if (e.code === "BracketRight") name = "]";
   parts.push(name);
   return parts.join("+");
 }

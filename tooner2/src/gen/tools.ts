@@ -5,18 +5,24 @@ import { paintShape } from "../core/geom";
 import type { AssetId, GenSpec, Id, Scene } from "../core/types";
 import { useApp } from "../ui/store";
 import { ASSETS, type Item } from "./assets";
-import { addGenerator, addPoints, buildVariant, defaultSpec, genOf, instances, newPoints } from "./generate";
+import { addGenerator, addPoints, buildVariant, chunkW, defaultSpec, genOf, instances, newPoints } from "./generate";
 import { themeColors, type ThemeId } from "./themes";
 import { simplify } from "../core/fit";
+import { kindById, kindColors, riverPolygon } from "./categories";
 import { symbolTool } from "./symbols";
 
 // library state (what the tools make)
-export const lib = { asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true, pathMode: "on" as NonNullable<GenSpec["pathMode"]>, band: 160 };
+export const lib = { cat: "trees", kind: null as string | null, asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true, pathMode: "on" as NonNullable<GenSpec["pathMode"]>, band: 160 };
 const S = () => useApp.getState();
+// the picked kind (Library categories), if it is a kind of the current asset
+export const curKind = () => { const k = kindById(lib.kind); return k && k.asset === lib.asset ? k : null; };
+export const baseSize = () => { const m = ASSETS[lib.asset]; return curKind()?.size ?? m.size; };
 export const specFor = (mode: GenSpec["mode"], extra: Partial<GenSpec> = {}): GenSpec => {
-  const m = ASSETS[lib.asset], sp = defaultSpec(lib.asset, mode, themeColors(lib.asset, lib.theme), extra);
-  sp.size = Math.round(m.size * (m.kind === "layer" ? 1 : lib.scale));
-  sp.density = m.density * lib.density; sp.cluster = lib.cluster;
+  const m = ASSETS[lib.asset], k = curKind(), sp = defaultSpec(lib.asset, mode, (k && kindColors(k, lib.theme)) ?? themeColors(lib.asset, lib.theme), extra);
+  if (k?.opts) sp.opts = { ...(sp.opts ?? {}), ...k.opts };
+  const chunk = m.kind === "layer" && mode !== "area" && !(mode === "path" && lib.asset === "water");      // a layer as items: one piece each
+  sp.size = Math.round((m.kind === "layer" && !chunk ? m.size : baseSize()) * (m.kind === "layer" ? (chunk ? (m.chunk?.s ?? 0.6) * lib.scale : 1) : lib.scale));
+  sp.density = (chunk ? m.chunk?.density ?? 0.03 : m.density) * lib.density; sp.cluster = lib.cluster;
   if (!lib.motion) sp.motion = null;
   return sp;
 };
@@ -40,7 +46,9 @@ function layerArea(asset: AssetId, y: number, size: number) {
 
 export function placeTool(): ToolHandler {
   let hover: Ptr | null = null, down: Ptr | null = null, cur: Ptr | null = null, pv: Item | null = null, pvKey = "";
-  const size = () => { const m = ASSETS[lib.asset], base = m.size * (m.kind === "layer" ? 1 : lib.scale); return down && cur && down.wy - cur.wy > 8 / cur.zoom ? down.wy - cur.wy : base; };
+  const piece = () => ASSETS[lib.asset].kind === "layer" && !!curKind()?.piece;      // a layer kind placed as one piece (a peak, a pond)
+  const unit = () => { const m = ASSETS[lib.asset]; return m.kind === "layer" ? (piece() ? Math.round(m.size * (m.chunk?.s ?? 0.6) * lib.scale) : m.size) : Math.round(baseSize() * lib.scale); };
+  const size = () => down && cur && down.wy - cur.wy > 8 / cur.zoom ? down.wy - cur.wy : unit();
   return {
     down(p) { down = cur = p; },
     move(p) { hover = p; if (down) cur = p; },
@@ -48,8 +56,8 @@ export function placeTool(): ToolHandler {
       if (!down) return;
       const s = S(), m = ASSETS[lib.asset], sz = size(), at = down;
       down = cur = null;
-      if (m.kind === "layer") { const r = addGenerator(s.doc.scene, specFor("area", { area: layerArea(lib.asset, at.wy, sz), size: sz, opts: lib.asset === "sky" || lib.asset === "water" ? {} : { layers: lib.asset === "mountains" ? 2 : 1 } })); s.setScene(r.scene, "Add " + m.label); s.select([r.id]); return; }
-      const gid = selectedGen("single"), pt = { x: at.wx, y: at.wy, s: sz / Math.round(m.size * lib.scale) };
+      if (m.kind === "layer" && !piece()) { const r = addGenerator(s.doc.scene, specFor("area", { area: layerArea(lib.asset, at.wy, sz), size: sz, opts: lib.asset === "sky" || lib.asset === "water" ? {} : { layers: lib.asset === "mountains" ? 2 : 1 } })); s.setScene(r.scene, "Add " + m.label); s.select([r.id]); return; }
+      const gid = selectedGen("single"), pt = { x: at.wx, y: at.wy, s: sz / unit() };
       if (gid) { s.setScene(addPoints(s.doc.scene, gid, [pt]), "Place " + m.label); return; }
       const r = addGenerator(s.doc.scene, specFor("single", { points: newPoints([pt]) }));
       s.setScene(r.scene, "Place " + m.label); s.select([r.id]);
@@ -57,10 +65,10 @@ export function placeTool(): ToolHandler {
     overlay(x, px) {
       const at = down ?? hover; if (!at) return;
       const m = ASSETS[lib.asset], sz = size();
-      if (m.kind === "layer") { x.save(); x.setLineDash([6 * px, 4 * px]); x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px; x.beginPath(); x.moveTo(-1e5, at.wy); x.lineTo(1e5, at.wy); x.stroke(); x.restore(); label(x, px, at.wx + 10 * px, at.wy - 8 * px, `${m.label}: click to add (ground line here)`); return; }
-      const key = lib.asset + lib.theme + lib.scale;
-      if (key !== pvKey) { pvKey = key; pv = buildVariant(specFor("single", { seed: 1 }), 0); }
-      x.save(); x.globalAlpha = 0.75; drawItem(x, pv!, at.wx, at.wy, sz / (pv!.h ? Math.round(m.size * lib.scale) : 1)); x.restore();
+      if (m.kind === "layer" && !piece()) { x.save(); x.setLineDash([6 * px, 4 * px]); x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px; x.beginPath(); x.moveTo(-1e5, at.wy); x.lineTo(1e5, at.wy); x.stroke(); x.restore(); label(x, px, at.wx + 10 * px, at.wy - 8 * px, `${m.label}: click to add (ground line here)`); return; }
+      const key = lib.asset + lib.theme + lib.scale + lib.kind;
+      if (key !== pvKey) { pvKey = key; const sp = specFor("single", { seed: 1 }); pv = piece() ? buildVariant({ ...sp, opts: { ...sp.opts, chunk: true } }, 0, chunkW(sp), sp.size) : buildVariant(sp, 0); }
+      x.save(); x.globalAlpha = 0.75; drawItem(x, pv!, at.wx - (piece() ? (chunkW(specFor("single")) * sz) / unit() / 2 : 0), at.wy, sz / (pv!.h ? unit() : 1)); x.restore();
       label(x, px, at.wx + 12 * px, at.wy + 18 * px, down ? `size ${Math.round(sz)}` : m.label);
     },
     busy: () => !!hover || !!down,
@@ -116,7 +124,7 @@ export function brushTool(): ToolHandler {
 function sprayTool(): ToolHandler {
   let hover: Ptr | null = null, base: Scene | null = null, gid: Id | null = null, pts: { x: number; y: number }[] = [], pending: { x: number; y: number; s: number }[] = [], raf = 0;
   const m = () => ASSETS[lib.asset];
-  const spacing = () => (m().size * lib.scale * 0.45) / Math.sqrt(Math.max(0.05, lib.density)) * (lib.asset === "grass" ? 0.5 : 1);
+  const spacing = () => (m().kind === "layer" ? m().size * (m().chunk?.s ?? 0.6) * (m().chunk?.w ?? 1.6) * 0.55 : m().size * 0.45) * lib.scale / Math.sqrt(Math.max(0.05, lib.density)) * (lib.asset === "grass" ? 0.5 : 1);
   const flush = () => {
     raf = 0;
     if (!pending.length || !base) return;
@@ -135,7 +143,6 @@ function sprayTool(): ToolHandler {
   };
   return {
     down(p) {
-      if (m().kind === "layer") { S().say("The scatter brush paints items; use Place or Area fill for " + m().label); return; }
       const s = S(); base = s.doc.scene; gid = selectedGen("brush"); pts = [];
       if (gid) { const g = s.doc.scene.nodes[gid]; if (g?.kind === "group") pts = (g.gen?.points ?? []).map((q) => ({ x: q.x, y: q.y })); }
       scatter(p);
@@ -162,7 +169,7 @@ function sprayTool(): ToolHandler {
 export function pathTool(): ToolHandler {
   let pts: [number, number][] | null = null, hover: Ptr | null = null;
   return {
-    down(p) { if (ASSETS[lib.asset].kind === "layer" && lib.asset !== "water") { S().say("Path scatter places items (or water: draw the shore of a lake); pick a tree, rock, grass, water..."); return; } pts = [[p.wx, p.wy]]; },
+    down(p) { pts = [[p.wx, p.wy]]; },      // every asset: layers become pieces along the path (peaks, mounds, towers); water = the drawn shore
     move(p, samples) { hover = p; if (!pts) return; for (const q of samples) { const l = pts[pts.length - 1]; if (Math.hypot(q.wx - l[0], q.wy - l[1]) * q.zoom > 3) pts.push([q.wx, q.wy]); } },
     up(p) {
       if (!pts) return;
@@ -170,7 +177,9 @@ export function pathTool(): ToolHandler {
       if (raw.length < 3) return;
       if (raw.length > 3 && Math.hypot(raw[0][0] - raw[raw.length - 1][0], raw[0][1] - raw[raw.length - 1][1]) * p.zoom < 3) raw.pop();      // a closed loop: same first / last point would collapse the simplification
       const path = simplify(raw, 2 / p.zoom).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]), s = S();
-      const r = addGenerator(s.doc.scene, specFor("path", { path, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, band: lib.band }));      // water: the drawn loop is the shore
+      const river = lib.asset === "water" && !!curKind()?.river;      // a river: the drawn line (far -> near) becomes a band that widens toward the viewer
+      const shore = river ? riverPolygon(path, Math.max(40, lib.band * lib.scale)).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]) : path;
+      const r = addGenerator(s.doc.scene, specFor("path", { path: shore, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, band: lib.band }));      // water: the drawn loop is the shore
       s.setScene(r.scene, "Path scatter: " + ASSETS[lib.asset].label); s.select([r.id]);
     },
     overlay(x, px) {

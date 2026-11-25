@@ -20,6 +20,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   await p.goto(URL);
   await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
+  const pickAsset = async (a) => { await p.evaluate((x) => window.__t2showAsset && window.__t2showAsset(x), a); await p.waitForTimeout(40); await p.click(`[data-asset="${a}"]`); };      // opens its library category first
   const st = () => S(() => { const s = window.__t2.useApp.getState(); return { sel: s.selection, n: Object.keys(s.doc.scene.nodes).length, root: s.doc.scene.root, past: s.history.past.length, tool: s.tool }; });
   const node = (id) => S((i) => window.__t2.useApp.getState().doc.scene.nodes[i], id);
   const kids = (id) => S((i) => { const sc = window.__t2.useApp.getState().doc.scene; return (sc.nodes[i]?.children ?? []).map((c) => sc.nodes[c]); }, id);
@@ -30,7 +31,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const lastGen = async () => { const s = await st(); return node(s.root[s.root.length - 1]); };
   const unsel = () => S(() => window.__t2.useApp.setState({ selection: [] }));
   const drag = async (pts, opts = {}) => { await p.mouse.move(...(await w2c(...pts[0]))); if (opts.alt) await p.keyboard.down("Alt"); await p.mouse.down(); for (const q of pts.slice(1)) await p.mouse.move(...(await w2c(...q)), { steps: opts.steps ?? 4 }); await p.mouse.up(); if (opts.alt) await p.keyboard.up("Alt"); await p.waitForTimeout(120); };
-  const place = async (asset, x, y) => { await unsel(); await p.click(`[data-asset="${asset}"]`); await p.keyboard.press("t"); await p.mouse.click(...(await w2c(x, y))); await p.waitForTimeout(80); return lastGen(); };
+  const place = async (asset, x, y) => { await unsel(); await pickAsset(asset); await p.keyboard.press("t"); await p.mouse.click(...(await w2c(x, y))); await p.waitForTimeout(80); return lastGen(); };
   await p.keyboard.press("Home"); await p.waitForTimeout(150);
 
   // ===== (1) cast shadow: the item's own silhouette on the ground; off / sharp / soft; direction; from the scene light
@@ -72,7 +73,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
   // ===== (3) symbol tools on a grass + rock area (blue outlines in range, edits kept, one undo per stroke)
   await reset();
-  await p.click('[data-asset="rock"]'); await p.keyboard.press("f");
+  await pickAsset("rock"); await p.keyboard.press("f");
   await setRange(".lib-density", 3); await p.waitForTimeout(50);      // plenty of rocks (rock density is low and clusters thin it: a seed could leave too few)
   await drag([[200, 600], [1700, 1000]], { steps: 10 }); await idle();
   await setRange(".lib-density", 1);
@@ -123,7 +124,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const editedAfter = (await items()).get(inRange[0]);
   ok(editedAfter && Math.abs(editedAfter.x - editedBefore.x) < 1e-6 && Math.abs(editedAfter.s - editedBefore.s) < 1e-6 && Math.abs(editedAfter.op - editedBefore.op) < 1e-6, "(3) symbol edits survive a regenerate (new colour, same moved / sized / faded rock)");
   // sprayer: paint more, Alt + drag erases items under the brush
-  await unsel(); await p.click('[data-asset="grass"]'); await p.keyboard.press("b");
+  await unsel(); await pickAsset("grass"); await p.keyboard.press("b");
   await drag([[300, 1000], [600, 1000], [900, 1000]], { steps: 8 }); const gg = await lastGen();
   const nBefore = (await node(gg.id)).gen.points.length;
   await S((id) => window.__t2.useApp.getState().select([id]), gg.id);
@@ -132,7 +133,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(nBefore > 4 && erased > 0, `(3) Alt + sprayer erased ${erased} of ${nBefore} grass clumps under the brush`);
 
   // ===== (4) path scatter: on / fill / under
-  await reset(); await p.click('[data-asset="pine"]'); await p.keyboard.press("m");
+  await reset(); await pickAsset("pine"); await p.keyboard.press("m");
   ok((await st()).tool === "path", "(4) M = Path scatter");
   const line = []; for (let i = 0; i <= 20; i++) line.push([300 + i * 60, 800 + Math.sin(i / 3) * 60]);
   await drag(line, { steps: 3 }); g = await lastGen();
@@ -142,7 +143,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(g.gen.mode === "path" && g.gen.pathMode === "on" && ps.length >= 5 && ps.every((n) => distTo(g.gen.path, n.t.x, n.t.y) < 40), `(4) 'On the path': ${ps.length} pines stand along the drawn line`);
   await unsel(); await p.click('.path-mode [data-v="fill"]');
   ok((await p.locator('.path-mode [data-v="fill"]').getAttribute("class")).includes("on"), "(4) the chosen path mode is shown active");
-  await p.click('[data-asset="bush"]'); await p.keyboard.press("m");
+  await pickAsset("bush"); await p.keyboard.press("m");
   const ring = []; for (let i = 0; i <= 32; i++) { const a = (i / 32) * Math.PI * 2; ring.push([960 + Math.cos(a) * 420, 760 + Math.sin(a) * 250]); }
   await drag(ring, { steps: 2 }); g = await lastGen();
   const bushes = (await kids(g.id)).filter((n) => n.name.endsWith("· body"));
@@ -151,7 +152,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const avgS = (l) => l.reduce((a, n) => a + n.t.sy, 0) / Math.max(1, l.length);
   ok(g.gen.pathMode === "fill" && bushes.length >= 8 && inside, `(4) 'Fill shape': ${bushes.length} bushes, all inside the drawn loop`);
   ok(cen.length && edge.length && avgS(cen) > avgS(edge), `(4) ...biggest in the middle (${num(avgS(cen))}x) and smaller at the edge (${num(avgS(edge))}x)`);
-  await unsel(); await p.click('.path-mode [data-v="under"]'); await p.click('[data-asset="grass"]'); await p.keyboard.press("m");
+  await unsel(); await p.click('.path-mode [data-v="under"]'); await pickAsset("grass"); await p.keyboard.press("m");
   await drag([[200, 600], [800, 560], [1500, 620]], { steps: 10 }); g = await lastGen();
   const gr = (await kids(g.id)).filter((n) => n.name.endsWith("· blades"));
   ok(g.gen.pathMode === "under" && gr.length > 10 && gr.every((n) => n.t.y > 540), `(4) 'Under': ${gr.length} grass clumps in a band below the line`);

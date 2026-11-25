@@ -16,6 +16,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   await p.goto(URL);
   await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
+  const pickAsset = async (a) => { await p.evaluate((x) => window.__t2showAsset && window.__t2showAsset(x), a); await p.waitForTimeout(40); await p.click(`[data-asset="${a}"]`); };      // opens its library category first
   const st = () => S(() => { const s = window.__t2.useApp.getState(); return { root: s.doc.scene.root, lights: s.doc.scene.lights ?? [], bg: s.doc.scene.frame.bg }; });
   const node = (id) => S((i) => window.__t2.useApp.getState().doc.scene.nodes[i], id);
   const kids = (id) => S((i) => { const sc = window.__t2.useApp.getState().doc.scene; return (sc.nodes[i]?.children ?? []).map((c) => sc.nodes[c]); }, id);
@@ -28,7 +29,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   const drag = async (pts, steps = 8) => { await p.mouse.move(...(await w2c(...pts[0]))); await p.mouse.down(); for (const q of pts.slice(1)) await p.mouse.move(...(await w2c(...q)), { steps }); await p.mouse.up(); await p.waitForTimeout(100); };
   const setRange = (sel, v) => p.locator(sel).evaluate((el, val) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, String(val)); el.dispatchEvent(new Event("input", { bubbles: true })); }, v);
   const mode = async (m) => { await p.click(`[data-mode="${m}"]`); await p.waitForTimeout(250); };
-  const place = async (asset, x, y, up = 0) => { await mode("environment"); await unsel(); await p.click(`[data-asset="${asset}"]`); await p.keyboard.press("t"); if (up) await drag([[x, y], [x, y - up]]); else { await p.mouse.click(...(await w2c(x, y))); await p.waitForTimeout(80); } await idle(); return lastGen(); };
+  const place = async (asset, x, y, up = 0) => { await mode("environment"); await unsel(); await pickAsset(asset); await p.keyboard.press("t"); if (up) await drag([[x, y], [x, y - up]]); else { await p.mouse.click(...(await w2c(x, y))); await p.waitForTimeout(80); } await idle(); return lastGen(); };
   await p.keyboard.press("Home"); await p.waitForTimeout(150);
 
   // ===== (1) sun / key light: a sharp rim of the light colour on the edge that faces it

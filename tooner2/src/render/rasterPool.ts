@@ -1,6 +1,7 @@
 // A small pool of raster workers (created on first use, at most 4). Jobs are de-duplicated by key and sent in chunks, so results stream in
 // while the rest is still being drawn; each chunk comes back as one batch bitmap.
 import { rasterBatch, type BatchResult, type RasterJob } from "./raster";
+import type { Texture } from "../core/types";
 
 const CHUNK = 64;
 export class RasterPool {
@@ -8,6 +9,7 @@ export class RasterPool {
   private next = 0;
   private pending = new Set<string>();
   private waiters: (() => void)[] = [];
+  private texs: Texture[] = [];
   readonly size: number;
   readonly inWorkers: boolean;
   constructor(private onResult: (r: BatchResult) => void) {
@@ -19,6 +21,7 @@ export class RasterPool {
     if (this.workers.length < this.size) {
       const w = new Worker(new URL("./rasterWorker.ts", import.meta.url), { type: "module" });
       w.onmessage = (e: MessageEvent<BatchResult>) => this.done(e.data);
+      for (const t of this.texs) w.postMessage({ tex: t });
       this.workers.push(w);
       return w;
     }
@@ -30,6 +33,8 @@ export class RasterPool {
     this.onResult(r);
     if (!this.pending.size) { const w = this.waiters; this.waiters = []; w.forEach((f) => f()); }
   }
+  // a texture for "texture" fills: every worker (now and later) gets it before any job that uses it
+  addTexture(t: Texture) { if (this.texs.some((q) => q.id === t.id)) return; this.texs.push(t); for (const w of this.workers) w.postMessage({ tex: t }); }
   get queued() { return this.pending.size; }
   request(jobs: RasterJob[]) {
     const fresh = jobs.filter((j) => !this.pending.has(j.key));

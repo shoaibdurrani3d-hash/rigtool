@@ -23,9 +23,10 @@ const mapPaint = (p: Paint | null, f: (x: number, y: number) => [number, number]
   if (p.type === "linear") { const a = f(p.x0, p.y0), b = f(p.x1, p.y1); return { ...p, x0: a[0], y0: a[1], x1: b[0], y1: b[1], stops: p.stops.map((s) => ({ ...s, color: col(s.color) })) }; }
   if (p.type === "radial") { const c = f(p.cx, p.cy); return { ...p, cx: c[0], cy: c[1], r: p.r * sc, stops: p.stops.map((s) => ({ ...s, color: col(s.color) })) }; }
   if (p.type === "freeform") return { ...p, points: p.points.map((q) => { const c = f(q.x, q.y); return { ...q, x: c[0], y: c[1], color: col(q.color) }; }) };
+  if (p.type === "texture") { const o = f(p.ox, p.oy); return { ...p, ox: o[0], oy: o[1], bg: p.bg ? col(p.bg) : null, tint: col(p.tint), scale: p.scale * sc }; }
   return { ...p, color: col(p.color), bg: p.bg ? col(p.bg) : null, scale: p.scale * sc };
 };
-const paintColors = (p: Paint | null): string[] => !p ? [] : p.type === "solid" ? [p.color] : p.type === "linear" || p.type === "radial" ? p.stops.map((s) => s.color) : p.type === "freeform" ? p.points.map((q) => q.color) : [p.color, ...(p.bg ? [p.bg] : [])];
+const paintColors = (p: Paint | null): string[] => !p ? [] : p.type === "solid" ? [p.color] : p.type === "linear" || p.type === "radial" ? p.stops.map((s) => s.color) : p.type === "freeform" ? p.points.map((q) => q.color) : p.type === "texture" ? (p.bg ? [p.bg] : []) : [p.color, ...(p.bg ? [p.bg] : [])];
 const base6 = (c: string) => c.slice(0, 7).toLowerCase();
 
 // raw parts (any position / size) -> an asset: ground point = bottom centre, height STD_H, colour slots

@@ -1,7 +1,9 @@
 // Outliner + context-sensitive Inspector (nothing selected = scene, shapes = transform / shape / appearance / depth).
-import { useState } from "react";
-import { updateNodes } from "../core/doc";
-import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop } from "../core/types";
+import { useEffect, useRef, useState } from "react";
+import { forgetTexture, myTextures, patternFromShapes, rememberTexture, textureFromFile, withTexture } from "./textures";
+import { paintShape } from "../core/geom";
+import { isLocked, updateNodes } from "../core/doc";
+import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
 import { useApp } from "./store";
 
@@ -23,10 +25,10 @@ export function Outliner() {
       <h4>Scene <span className="dim">({rows.length})</span></h4>
       <div className="list">
         {rows.slice(0, 400).map(({ n, depth, count, inSel }) => (
-          <div key={n.id} className={"row" + (selSet.has(n.id) ? " sel" : inSel ? " has-sel" : "")} style={{ paddingLeft: 6 + depth * 12 }} data-id={n.id}
-            onClick={(e) => select([n.id], e.shiftKey ? "add" : e.ctrlKey || e.metaKey ? "toggle" : "set")} onDoubleClick={() => setEdit(n.id)}>
+          <div key={n.id} className={"row" + (selSet.has(n.id) ? " sel" : inSel ? " has-sel" : "") + (isLocked(scene, n.id) ? " locked" : "")} style={{ paddingLeft: 6 + depth * 12 }} data-id={n.id}
+            onClick={(e) => { if (isLocked(scene, n.id)) { useApp.getState().say("Locked: unlock it (or the group it is in) to select it"); return; } select([n.id], e.shiftKey ? "add" : e.ctrlKey || e.metaKey ? "toggle" : "set"); }} onDoubleClick={() => setEdit(n.id)}>
             <button className="mini" title="Show / hide" onClick={(e) => { e.stopPropagation(); toggle(n.id, "visible"); }}>{n.visible ? "◉" : "○"}</button>
-            <button className="mini" title="Lock" onClick={(e) => { e.stopPropagation(); toggle(n.id, "locked"); }}>{n.locked ? "🔒" : "·"}</button>
+            <button className={"mini lock" + (!n.locked && isLocked(scene, n.id) ? " inherited" : "")} title={n.locked ? "Unlock" : isLocked(scene, n.id) ? "Locked by its group" : "Lock (a group locks everything inside it)"} onClick={(e) => { e.stopPropagation(); toggle(n.id, "locked"); }}>{isLocked(scene, n.id) ? "🔒" : "·"}</button>
             {n.kind === "group" ? <button className="mini fold" title={isOpen(n) ? "Fold" : "Unfold"} onClick={(e) => { e.stopPropagation(); setFold((f) => ({ ...f, [n.id]: !isOpen(n) })); }}>{isOpen(n) ? "▾" : "▸"}</button> : null}
             {edit === n.id ? <input autoFocus defaultValue={n.name} onBlur={(e) => { setEdit(null); if (e.target.value && e.target.value !== n.name) setScene(updateNodes(scene, [n.id], (q) => ({ ...q, name: e.target.value })), "Rename"); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEdit(null); }} />
               : <span className="nm">{n.name}{count !== undefined ? <span className="dim"> ({count})</span> : null}</span>}
@@ -114,6 +116,39 @@ export function Inspector() {
   );
 }
 
+// a texture thumbnail (picture, or the vector tile drawn)
+function TexThumb({ t }: { t: Texture }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current; if (!c || t.kind !== "vector") return;
+    const x = c.getContext("2d")!, k = Math.min(40 / t.w, 40 / t.h); x.clearRect(0, 0, 40, 40);
+    for (const sh of t.shapes) { x.save(); x.translate(sh.t.x * k, sh.t.y * k); x.rotate((sh.t.rot * Math.PI) / 180); x.scale(sh.t.sx * k, sh.t.sy * k); paintShape(x, sh.geom, sh.fill, sh.stroke); x.restore(); }
+  }, [t]);
+  return t.kind === "image" ? <img src={t.data} alt={t.name} /> : <canvas ref={ref} width={40} height={40} />;
+}
+// texture fill: pick / upload a picture, make a pattern from the selected shapes, tile size / angle / offset, background + tint
+function TextureEditor({ f, setF }: { f: Extract<Paint, { type: "texture" }>; setF: (label: string, g: (p: Paint) => Paint) => void }) {
+  const scene = useApp((s) => s.doc.scene), file = useRef<HTMLInputElement>(null), [mine, setMine] = useState(() => myTextures()), [gap, setGap] = useState(0);
+  const inScene = Object.values(scene.textures ?? {}), all = [...inScene, ...mine.filter((m) => !scene.textures?.[m.id])];
+  const T = <K extends keyof typeof f>(k: K, v: (typeof f)[K], label: string) => setF(label, (p) => (p.type === "texture" ? { ...p, [k]: v } : p));
+  const use = (t: Texture, label: string) => { const s = useApp.getState(), ids = s.selection; s.setScene(updateNodes(withTexture(s.doc.scene, t), ids, (n) => (n.kind === "shape" && n.fill?.type === "texture" ? { ...n, fill: { ...n.fill, tex: t.id } } : n)), label); };
+  return <div className="tex-edit">
+    <div className="tex-grid">{all.map((t) => <button key={t.id} data-tex={t.id} title={t.name + (t.kind === "vector" ? " (vector pattern)" : " (picture)")} className={"tex-thumb" + (f.tex === t.id ? " on" : "")} onClick={() => use(t, "Texture: " + t.name)}><TexThumb t={t} />
+      {!scene.textures?.[t.id] ? <span className="tex-del" title="Remove from My textures" onClick={(e) => { e.stopPropagation(); forgetTexture(t.id); setMine(myTextures()); }}>×</span> : null}</button>)}
+      {!all.length ? <p className="dim">No textures yet: upload a picture or make a pattern from shapes.</p> : null}</div>
+    <div className="row2"><button className="tex-upload" onClick={() => file.current?.click()}>Upload picture…</button>
+      <input ref={file} type="file" accept="image/*" hidden onChange={async (e) => { const fl = e.target.files?.[0]; e.target.value = ""; if (!fl) return; try { const t = await textureFromFile(fl); rememberTexture(t); setMine(myTextures()); use(t, "Upload texture"); } catch (err) { useApp.getState().say("Could not read the picture: " + (err as Error).message); } }} /></div>
+    <div className="row2"><button className="tex-from-sel" title="Select the shapes that make one tile (they can be any shapes), click, then pick the pattern for the shape you want to fill" onClick={() => { const s = useApp.getState(), t = patternFromShapes(s.doc.scene, s.selection, gap); if (!t) { s.say("Select the shapes for the pattern tile first"); return; } rememberTexture(t); setMine(myTextures()); s.setScene(withTexture(s.doc.scene, t), "Make pattern"); s.say("Pattern made: select a shape, set its fill to texture and pick it"); }}>Make pattern from selection</button>
+      <input type="number" className="tex-gap" title="Space around the tile" min={0} value={gap} onChange={(e) => setGap(Math.max(0, +e.target.value || 0))} /></div>
+    <Num label="Tile size" min={1} max={5000} value={f.scale} onSet={(v) => T("scale", v, "texture size")} />
+    <Num label="Angle" value={f.angle} onSet={(v) => T("angle", v, "texture angle")} />
+    <Num label="Offset X" value={f.ox} onSet={(v) => T("ox", v, "texture offset")} />
+    <Num label="Offset Y" value={f.oy} onSet={(v) => T("oy", v, "texture offset")} />
+    <label className="prop"><span>Background</span><input type="checkbox" checked={!!f.bg} onChange={(e) => T("bg", e.target.checked ? "#ffffff" : null, "texture background")} />{f.bg ? <input type="color" value={f.bg} onChange={(e) => T("bg", e.target.value, "texture background")} /> : null}</label>
+    <Color label="Tint" value={f.tint} onSet={(c) => T("tint", c, "texture tint")} />
+    <Num label="Tint %" min={0} max={100} value={Math.round(f.tintAmount * 100)} onSet={(v) => T("tintAmount", v / 100, "texture tint")} />
+  </div>;
+}
 // fill editor: type (none / solid / linear / radial / freeform / pattern), colours, gradient stops, pattern settings. Handles: Gradient tool (G).
 function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: string, f: (n: ShapeNode) => ShapeNode) => void }) {
   const a = shapes[0], f = a.fill, type = f ? f.type : "none";
@@ -125,13 +160,14 @@ function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: strin
     if (t === "linear") return { type: "linear", x0: 0, y0: b.y0, x1: 0, y1: b.y1, stops };
     if (t === "radial") return { type: "radial", cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, r: Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2, stops };
     if (t === "freeform") return { type: "freeform", smooth: 0.5, points: [{ x: b.x0, y: b.y0, color: stops[0]?.color ?? c0 }, { x: b.x1, y: b.y0, color: c1 }, { x: (b.x0 + b.x1) / 2, y: b.y1, color: stops[stops.length - 1]?.color ?? "#f6c35b" }] };
+    if (t === "texture") { const tx = Object.keys(useApp.getState().doc.scene.textures ?? {})[0] ?? ""; return { type: "texture", tex: tx, scale: Math.max(10, (b.x1 - b.x0) / 3), angle: 0, ox: b.x0, oy: b.y0, bg: null, tint: c0, tintAmount: 0 }; }
     return { type: "pattern", kind: "dots", color: c1, bg: c0, scale: Math.max(4, (b.x1 - b.x0) / 12), angle: 0, size: 0.4 };
   };
   const setF = (label: string, g: (p: Paint) => Paint) => edit(label, (n) => (n.fill ? { ...n, fill: g(n.fill) } : n));
   return (
     <>
       <label className="prop"><span>Type</span><select className="fill-type" value={type} onChange={(e) => edit("fill type", (n) => ({ ...n, fill: make(e.target.value, n) }))}>
-        {["none", "solid", "linear", "radial", "freeform", "pattern"].map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
+        {["none", "solid", "linear", "radial", "freeform", "pattern", "texture"].map((t) => <option key={t} value={t}>{t === "texture" ? "texture / my pattern" : t}</option>)}</select></label>
       {f?.type === "solid" ? <Color label="Colour" value={f.color} onSet={(c) => setF("fill colour", () => ({ type: "solid", color: c }))} /> : null}
       {f && (f.type === "linear" || f.type === "radial") ? <div className="stops">
         {f.stops.map((s, i) => (
@@ -154,6 +190,7 @@ function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: strin
         <Num label="Angle" value={f.angle} onSet={(v) => setF("pattern angle", (p) => (p.type === "pattern" ? { ...p, angle: v } : p))} />
         <Num label="Size %" min={2} max={100} value={f.size * 100} onSet={(v) => setF("pattern size", (p) => (p.type === "pattern" ? { ...p, size: v / 100 } : p))} />
       </> : null}
+      {f?.type === "texture" ? <TextureEditor f={f} setF={setF} /> : null}
     </>
   );
 }

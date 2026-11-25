@@ -15,7 +15,10 @@ import { clamp, fbm2, lerp, poisson, range, rng } from "./rand";
 export interface Inst { x: number; y: number; s: number; flip: number; variant: number; depth: number; gi: number; layer: number; persp: number; rot: number; op: number }
 export const MAX_ITEMS = 2500;
 
-export const variantCount = (spec: GenSpec) => (ASSETS[spec.asset].kind === "layer" ? 1 : Math.round(3 + clamp(spec.variation) * 13));
+// a layer used as items (Place / Brush / path on-under-above / symbol tools): each item is one piece of it (a peak, a mound, a pond, a block of towers)
+export const isChunk = (spec: GenSpec) => ASSETS[spec.asset].kind === "layer" && spec.mode !== "area" && !(spec.mode === "path" && spec.asset === "water");
+export const chunkW = (spec: GenSpec) => spec.size * (ASSETS[spec.asset].chunk?.w ?? 1.6);
+export const variantCount = (spec: GenSpec) => (ASSETS[spec.asset].kind === "layer" && !isChunk(spec) ? 1 : Math.round(3 + clamp(spec.variation) * 13));
 const cache = new Map<string, Item>();
 export function buildVariant(spec: GenSpec, v: number, w = 0, h = 0, layer = 0, layers = 1, poly?: [number, number][]): Item {
   const key = JSON.stringify([spec.asset, spec.seed, v, spec.size, spec.colors, spec.opts, w, h, layer, layers, spec.edges, spec.edgeAmt, spec.edgeDetail, spec.asset.startsWith("u:") ? [spec.variation, ASSETS[spec.asset]?.label, ASSETS[spec.asset]?.flip] : 0, poly]);
@@ -83,11 +86,11 @@ function placeAll(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): 
   const dF = spec.depthFar ?? meta.depth ?? 1, dN = spec.depthNear ?? meta.depth ?? 1;
   let next = 0;
   const giNext = () => { while (skip.has(next)) next++; return next++; };
-  if (meta.kind === "layer" && spec.mode === "path" && spec.path && spec.path.length > 2) {      // a layer drawn into a shape (a lake with your own shore line)
+  if (meta.kind === "layer" && !isChunk(spec) && spec.mode === "path" && spec.path && spec.path.length > 2) {      // a layer drawn into a shape (a lake with your own shore line)
     const xs = spec.path.map((q) => q[0]), ys = spec.path.map((q) => q[1]);
     return [{ x: Math.min(...xs), y: Math.max(...ys), s: 1, flip: 1, variant: 0, depth: dN, gi: 0, layer: 0, persp: 1, rot: 0, op: 1 }];
   }
-  if (meta.kind === "layer") {
+  if (meta.kind === "layer" && !isChunk(spec)) {
     const a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 }, n = Math.max(1, Math.min(4, Number(spec.opts?.layers ?? 1)));
     for (let k = 0; k < n; k++) { const t = n > 1 ? k / (n - 1) : 1; out.push({ x: a.x0, y: a.y1, s: 1, flip: 1, variant: 0, depth: lerp(dF, dN, t), gi: k, layer: k, persp: 1, rot: 0, op: 1 }); }
     return out;
@@ -191,12 +194,13 @@ const partH = (p: Part) => { const b = geomBox(p.geom ?? { type: "path", d: p.d!
 // ids = (item index : part index) -> id of the previous build: kept so the selection survives a reroll and the renderer shows the old bitmap until the new one is ready
 export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, Id>, shadow?: ShadowSpec | null, outline?: Stroke | null): ShapeNode[] {
   const meta = ASSETS[spec.asset], a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 };
-  const item = meta.kind === "layer" ? (spec.mode === "path" && spec.path ? buildVariant(spec, 0, 0, 0, inst.layer, 1, spec.path.map(([x, y]) => [x - inst.x, y - inst.y] as [number, number])) : buildVariant(spec, 0, Math.abs(a.x1 - a.x0), Math.abs(a.y1 - a.y0), inst.layer, Math.max(1, Number(spec.opts?.layers ?? 1)))) : buildVariant(spec, inst.variant);
+  const chunk = isChunk(spec), ox = chunk ? -chunkW(spec) / 2 : 0;
+  const item = chunk ? buildVariant({ ...spec, opts: { ...spec.opts, chunk: true } }, inst.variant, chunkW(spec), spec.size) : meta.kind === "layer" ? (spec.mode === "path" && spec.path ? buildVariant(spec, 0, 0, 0, inst.layer, 1, spec.path.map(([x, y]) => [x - inst.x, y - inst.y] as [number, number])) : buildVariant(spec, 0, Math.abs(a.x1 - a.x0), Math.abs(a.y1 - a.y0), inst.layer, Math.max(1, Number(spec.opts?.layers ?? 1)))) : buildVariant(spec, inst.variant);
   const sh = shadow ? shadowPart(item, shadow, inst.flip) : null, parts = sh ? [sh, ...item.parts] : item.parts;
   return parts.map((p, k) => {
     const ps = p.s ?? 1, fx = inst.flip, isSh = p === sh;
     return { id: ids?.get(inst.gi + ":" + p.name + ":" + parts.slice(0, k).filter((q) => q.name === p.name).length) ?? uid("s"), kind: "shape", name: `${meta.label} ${inst.gi + 1} · ${p.name}`, parent: gid, visible: true, locked: false, opacity: (p.opacity ?? 1) * inst.op, depth: inst.depth,
-      t: { x: inst.x + inst.s * fx * (p.x ?? 0), y: inst.y + inst.s * (p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps * (p.sy ?? 1) },      // sy: a squashed part (a round light pool lying on the ground)
+      t: { x: inst.x + inst.s * fx * ((p.x ?? 0) + ox), y: inst.y + inst.s * (p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps * (p.sy ?? 1) },      // sy: a squashed part (a round light pool lying on the ground)
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
       stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
       ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(p.water ? { water: p.water } : {}), ...(() => { const mo = p.motion ?? motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
@@ -225,7 +229,7 @@ function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
   for (const n of old) if (n.kind === "shape" && n.gi !== undefined && !lockedGi.has(n.gi)) { const nm = n.gi + ":" + n.name.slice(n.name.indexOf(" · ") + 3), k = seenName.get(nm) ?? 0; seenName.set(nm, k + 1); ids.set(nm + ":" + k, n.id); }
   const made: { y: number; nodes: SceneNode[] }[] = instances(spec, lockedGi, spec.mode === "area" ? avoid : []).filter((it) => !lockedGi.has(it.gi)).map((it) => ({ y: it.y, nodes: nodesFor(spec, g.id, it, ids, sh, ol) }));
   for (const gi of lockedGi) { const ns = kept.filter((n) => (n as ShapeNode).gi === gi); if (ns.length) made.push({ y: ns[0].t.y, nodes: ns }); }
-  if (ASSETS[spec.asset].kind !== "layer") made.sort((a, b) => a.y - b.y);
+  if (ASSETS[spec.asset].kind !== "layer" || isChunk(spec)) made.sort((a, b) => a.y - b.y);
   const nodes: Record<Id, SceneNode> = {};
   for (const [id, n] of Object.entries(scene.nodes)) if (n.parent !== g.id || lockedGi.has((n as ShapeNode).gi ?? -1)) nodes[id] = n;
   const children: Id[] = [];

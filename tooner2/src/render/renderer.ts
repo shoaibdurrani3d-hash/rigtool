@@ -5,7 +5,7 @@
 // (an edit) are rasterised on the spot. Stage 1: camera parallax by depth, depth haze, blend modes, glow sprites, post effects (post.ts).
 // Stage 2 motion: drift / bob / twinkle change a shape's matrix or alpha per frame (no new bitmap); wind sway BENDS the bitmap on the GPU
 // (the quad is drawn as rows, each row pushed sideways by the bend curve), so a whole forest moves without re-rasterising anything.
-import { affApply, affMul, affOf, affScale, camAff, geomBox, hashStr, strokePad, type Aff } from "../core/geom";
+import { affApply, affMul, affOf, affScale, camAff, geomBox, hashStr, loadTexture, strokePad, texReady, type Aff } from "../core/geom";
 import type { Blend, Id, Light, Scene, ShapeNode, Wind } from "../core/types";
 import { depthSortRuns } from "../core/doc";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
@@ -117,6 +117,16 @@ export class Renderer {
   stats: RenderStats = { ms: 0, items: 0, drawn: 0, calls: 0, queued: 0, pages: 0, textures: 0, sync: 0, post: false };
   prof: { uploadMs: number; uploads: number; syncMs: number; syncJobs: number; evictions?: number } = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
   onDirty: () => void = () => {};
+  private texLoading = new Set<string>();
+  // a texture fill's picture / tile: loaded on this thread + sent to the raster workers first; false until ready (then a redraw)
+  private texOk(scene: Scene, id: string): boolean {
+    if (texReady(id)) return true;
+    const t = scene.textures?.[id];
+    if (!t || this.texLoading.has(id)) return false;
+    this.texLoading.add(id); this.pool.addTexture(t);
+    void loadTexture(t).then(() => { this.texLoading.delete(id); this.onDirty(); });
+    return false;
+  }
   background = "#2a2a2e";
   showFrame = true;        // border + dimmed outside (viewport); off for exports
 
@@ -263,6 +273,7 @@ export class Renderer {
         for (const [x, y] of [[b.x0 - pad, b.y0 - pad], [b.x1 + pad, b.y0 - pad], [b.x0 - pad, b.y1 + pad], [b.x1 + pad, b.y1 + pad]]) { const q = affApply(m, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
         x0 -= bendPad; x1 += bendPad;
         if (x1 < view.cx - halfW || x0 > view.cx + halfW || y1 < view.cy - halfH || y0 > view.cy + halfH) continue;      // off screen: not drawn, not rasterised
+        if (nd.fill?.type === "texture" && !this.texOk(scene, nd.fill.tex)) continue;      // its texture is still loading: drawn when ready
         let c = KEYS.get(nd);
         if (!c) { c = objKey(nd.geom) + objKey(nd.fill) + (nd.stroke ? objKey(nd.stroke) : "") + (nd.blur ? "b" + Math.round(nd.blur * 10) : ""); KEYS.set(nd, c); }
         const k = bucket(affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade };

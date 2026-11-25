@@ -72,7 +72,7 @@ export function harmony(base: string, kind: (typeof HARMONIES)[number]): string[
 }
 
 // the colours a paint uses
-export const paintColors = (p: Paint | null): string[] => !p ? [] : p.type === "solid" ? [p.color] : p.type === "linear" || p.type === "radial" ? p.stops.map((s) => s.color) : p.type === "freeform" ? p.points.map((q) => q.color) : [p.color, ...(p.bg ? [p.bg] : [])];
+export const paintColors = (p: Paint | null): string[] => !p ? [] : p.type === "solid" ? [p.color] : p.type === "linear" || p.type === "radial" ? p.stops.map((s) => s.color) : p.type === "freeform" ? p.points.map((q) => q.color) : p.type === "texture" ? [...(p.bg ? [p.bg] : []), ...(p.tintAmount > 0 ? [p.tint] : [])] : [p.color, ...(p.bg ? [p.bg] : [])];
 // one-click palette extraction: colours of the scene weighted by the area they cover, clustered (k-means in RGB) to n colours, dark to light
 export function extractPalette(scene: Scene, n = 8): string[] {
   const samples: { c: [number, number, number]; w: number }[] = [];
@@ -102,7 +102,7 @@ export function swapPalette(scene: Scene, palette: string[]): Scene {
   const src = [...used].sort((a, b) => luma(a) - luma(b)), dst = [...palette].sort((a, b) => luma(a) - luma(b));
   const map = new Map<string, string>(src.map((c, i) => [c, dst[Math.round((i / Math.max(1, src.length - 1)) * (dst.length - 1))]]));
   const m = (c: string) => map.get(c.toLowerCase()) ?? c;
-  const mp = (p: Paint | null): Paint | null => !p ? p : p.type === "solid" ? { ...p, color: m(p.color) } : p.type === "linear" || p.type === "radial" ? { ...p, stops: p.stops.map((s) => ({ ...s, color: m(s.color) })) } : p.type === "freeform" ? { ...p, points: p.points.map((q) => ({ ...q, color: m(q.color) })) } : { ...p, color: m(p.color), bg: p.bg ? m(p.bg) : null };
+  const mp = (p: Paint | null): Paint | null => !p ? p : p.type === "solid" ? { ...p, color: m(p.color) } : p.type === "linear" || p.type === "radial" ? { ...p, stops: p.stops.map((s) => ({ ...s, color: m(s.color) })) } : p.type === "freeform" ? { ...p, points: p.points.map((q) => ({ ...q, color: m(q.color) })) } : p.type === "texture" ? { ...p, bg: p.bg ? m(p.bg) : null, tint: m(p.tint) } : { ...p, color: m(p.color), bg: p.bg ? m(p.bg) : null };
   const nodes = { ...scene.nodes };
   for (const [id, nd] of Object.entries(nodes)) if (nd.kind === "shape") nodes[id] = { ...nd, fill: mp(nd.fill), stroke: nd.stroke ? { ...nd.stroke, color: m(nd.stroke.color) } : null };
   return { ...scene, nodes, frame: { ...scene.frame, bg: m(scene.frame.bg) } };

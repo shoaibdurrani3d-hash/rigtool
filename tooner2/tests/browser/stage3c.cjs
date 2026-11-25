@@ -16,6 +16,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   await p.goto(URL);
   await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
+  const pickAsset = async (a) => { await p.evaluate((x) => window.__t2showAsset && window.__t2showAsset(x), a); await p.waitForTimeout(40); await p.click(`[data-asset="${a}"]`); };      // opens its library category first
   const st = () => S(() => { const s = window.__t2.useApp.getState(); return { root: s.doc.scene.root, tool: s.tool }; });
   const node = (id) => S((i) => window.__t2.useApp.getState().doc.scene.nodes[i], id);
   const kids = (id) => S((i) => { const sc = window.__t2.useApp.getState().doc.scene; return (sc.nodes[i]?.children ?? []).map((c) => sc.nodes[c]); }, id);
@@ -27,7 +28,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   const reset = (bg) => S((c) => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: {}, root: [], frame: { ...s.doc.scene.frame, bg: c }, look: { ...s.doc.scene.look, haze: { ...s.doc.scene.look.haze, strength: 0 }, bloom: { ...s.doc.scene.look.bloom, strength: 0 }, grain: { ...s.doc.scene.look.grain, amount: 0 }, vignette: 0 } } }); window.__t2.useApp.setState({ selection: [], time: 0 }); }, bg);
   const drag = async (pts, steps = 8) => { await p.mouse.move(...(await w2c(...pts[0]))); await p.mouse.down(); for (const q of pts.slice(1)) await p.mouse.move(...(await w2c(...q)), { steps }); await p.mouse.up(); await p.waitForTimeout(100); };
   const setRange = (sel, v) => p.locator(sel).evaluate((el, val) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, String(val)); el.dispatchEvent(new Event("input", { bubbles: true })); }, v);
-  const place = async (asset, x, y, up = 0) => { await unsel(); await p.click(`[data-asset="${asset}"]`); await p.keyboard.press("t"); if (up) await drag([[x, y], [x, y - up]]); else { await p.mouse.click(...(await w2c(x, y))); await p.waitForTimeout(80); } await idle(); return lastGen(); };
+  const place = async (asset, x, y, up = 0) => { await unsel(); await pickAsset(asset); await p.keyboard.press("t"); if (up) await drag([[x, y], [x, y - up]]); else { await p.mouse.click(...(await w2c(x, y))); await p.waitForTimeout(80); } await idle(); return lastGen(); };
   await p.keyboard.press("Home"); await p.waitForTimeout(150);
 
   // ===== (1) a building: style, lit windows that glow, the style / lit controls
@@ -52,12 +53,12 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   ok(JSON.stringify((await kids(g.id)).map((n) => n.geom)) !== JSON.stringify(ks.map((n) => n.geom)), "(1) Reroll: a different house");
 
   // ===== (2) area of buildings: several styles and wall colours; skyline layers
-  await reset("#cfe0f0"); await unsel(); await p.click('[data-asset="building"]'); await p.keyboard.press("f");
+  await reset("#cfe0f0"); await unsel(); await pickAsset("building"); await p.keyboard.press("f");
   await setRange(".lib-density", 3); await drag([[60, 700], [1860, 960]], 10); await setRange(".lib-density", 1); await idle();
   g = await lastGen(); ks = await kids(g.id);
   const walls = ks.filter((n) => n.name.endsWith("· walls")), cols = new Set(walls.map((n) => JSON.stringify(n.fill)));
   ok(walls.length >= 6 && cols.size >= 3, `(2) area fill: ${walls.length} buildings with ${cols.size} different wall colours`);
-  await unsel(); await p.click('[data-asset="skyline"]'); await p.keyboard.press("f"); await drag([[0, 300], [1920, 700]], 6); await idle();
+  await unsel(); await pickAsset("skyline"); await p.keyboard.press("f"); await drag([[0, 300], [1920, 700]], 6); await idle();
   g = await lastGen();
   ok(g.gen.asset === "skyline" && (await kids(g.id)).length >= 2, "(2) a skyline band (layers) from Area fill");
 
@@ -77,7 +78,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   g = await place("tent", 1400, 990); ok((await kids(g.id)).some((n) => n.name.endsWith("door") && n.glow), "(3) a tent with a lit door");
 
   // ===== (4) fence along a drawn path: panels end to end (no gaps), following a slope
-  await reset("#cfe0b0"); await unsel(); await p.click('[data-asset="fence"]'); await p.keyboard.press("m");
+  await reset("#cfe0b0"); await unsel(); await pickAsset("fence"); await p.keyboard.press("m");
   await p.click('.path-mode [data-v="on"]');
   await drag([[200, 900], [900, 900], [1700, 800]], 10); await idle();
   g = await lastGen(); ks = await kids(g.id);

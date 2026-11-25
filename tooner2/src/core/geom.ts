@@ -1,5 +1,5 @@
 // Geometry shared by the main thread and the raster workers: affine maths, camera parallax, local bounds, Path2D building, paints, content hashes.
-import type { BNode, Camera, Geom, Paint, Scene, SceneNode, Stroke, Transform } from "./types";
+import type { BNode, Camera, Geom, Paint, Scene, SceneNode, Stroke, Texture, Transform } from "./types";
 
 export type Aff = [number, number, number, number, number, number];      // x' = a x + c y + e, y' = b x + d y + f
 export const affOf = (t: Transform): Aff => {
@@ -157,6 +157,35 @@ function drawPattern(ctx: Ctx, p: Extract<Paint, { type: "pattern" }>, box: Box)
   else if (p.kind === "checker") { for (let y = -R, j = 0; y <= R; y += step, j++) for (let x = -R, i = 0; x <= R; x += step, i++) if ((i + j) % 2) ctx.fillRect(x, y, step, step); }
   ctx.restore();
 }
+// textures (image / vector tile) for "texture" fills: registered per thread (main + each raster worker) before shapes that use them are drawn
+const TEX = new Map<string, { t: Texture; img?: ImageBitmap }>();
+export const texReady = (id: string) => TEX.has(id);
+export async function loadTexture(t: Texture): Promise<void> {
+  if (TEX.has(t.id)) return;
+  if (t.kind === "vector") { TEX.set(t.id, { t }); return; }
+  try { const blob = await (await fetch(t.data)).blob(); TEX.set(t.id, { t, img: await createImageBitmap(blob) }); }
+  catch { TEX.set(t.id, { t }); }      // a broken picture: drawn as the background colour only
+}
+function drawTexture(ctx: Ctx, p: Extract<Paint, { type: "texture" }>, box: Box) {
+  if (p.bg) { ctx.fillStyle = p.bg; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); }
+  const T = TEX.get(p.tex);
+  if (T) {
+    const tw = Math.max(0.5, p.scale), k = tw / Math.max(1e-6, T.t.w), th = T.t.h * k, a = (p.angle * Math.PI) / 180;
+    ctx.save(); ctx.translate(p.ox, p.oy); ctx.rotate(a);
+    const R = Math.hypot(box.x1 - box.x0, box.y1 - box.y0) + Math.hypot(p.ox - (box.x0 + box.x1) / 2, p.oy - (box.y0 + box.y1) / 2) + tw + th;
+    let nx = Math.ceil(R / tw), ny = Math.ceil(R / th);
+    const lim = 60; if (nx > lim || ny > lim) { const f = Math.max(nx, ny) / lim; nx = Math.ceil(nx / f); ny = Math.ceil(ny / f); }      // never more than 120 x 120 tiles (tiny scale)
+    if (T.img) { const pat = ctx.createPattern(T.img, "repeat"); if (pat) { pat.setTransform(new DOMMatrix().scale(k, k)); ctx.fillStyle = pat; ctx.fillRect(-R, -R, 2 * R, 2 * R); } }
+    else if (T.t.kind === "vector") {
+      for (let j = -ny; j <= ny; j++) for (let i = -nx; i <= nx; i++) for (const sh of T.t.shapes) {
+        ctx.save(); ctx.translate(i * tw + sh.t.x * k, j * th + sh.t.y * k); ctx.rotate((sh.t.rot * Math.PI) / 180); ctx.scale(sh.t.sx * k, sh.t.sy * k);
+        paintShape(ctx, sh.geom, sh.fill, sh.stroke); ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  if (p.tintAmount > 0) { ctx.globalAlpha = Math.min(1, p.tintAmount); ctx.fillStyle = p.tint; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.globalAlpha = 1; }
+}
 export function paintFill(ctx: Ctx, path: Path2D, fill: Paint, box: Box) {
   if (fill.type === "solid") { ctx.fillStyle = fill.color; ctx.fill(path); return; }
   if (fill.type === "linear" || fill.type === "radial") {
@@ -168,6 +197,7 @@ export function paintFill(ctx: Ctx, path: Path2D, fill: Paint, box: Box) {
   }
   ctx.save(); ctx.clip(path);
   if (fill.type === "freeform") { if (fill.points.length) { ctx.imageSmoothingEnabled = true; ctx.drawImage(freeformCanvas(fill, box), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); } }
+  else if (fill.type === "texture") drawTexture(ctx, fill, box);
   else drawPattern(ctx, fill, box);
   ctx.restore();
 }

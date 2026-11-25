@@ -1,5 +1,5 @@
 // Pure document operations: every function returns a NEW scene (structural sharing), so undo is just keeping old scenes.
-import { FORMAT, VERSION, type Doc, type Geom, type Id, type Look, type Scene, type SceneNode, type ShapeNode } from "./types";
+import { FORMAT, VERSION, type Doc, type Geom, type GroupNode, type Id, type Look, type Scene, type SceneNode, type ShapeNode } from "./types";
 
 let seq = 0;
 export const uid = (p = "n") => p + Date.now().toString(36) + (seq++).toString(36) + Math.floor(Math.random() * 1296).toString(36);
@@ -40,7 +40,7 @@ export function updateNodes(s: Scene, ids: Id[], f: (n: SceneNode) => SceneNode)
   return nodes ? { ...s, nodes } : s;
 }
 
-export const moveBy = (s: Scene, ids: Id[], dx: number, dy: number) => updateNodes(s, ids, (n) => (n.locked ? n : { ...n, t: { ...n.t, x: n.t.x + dx, y: n.t.y + dy } }));
+export const moveBy = (s: Scene, ids: Id[], dx: number, dy: number) => { const free = ids.filter((id) => !isLocked(s, id)); return updateNodes(s, free, (n) => ({ ...n, t: { ...n.t, x: n.t.x + dx, y: n.t.y + dy } })); };
 
 // a node and everything under it
 export function subtree(s: Scene, id: Id, out: Id[] = []): Id[] {
@@ -130,6 +130,35 @@ export function depthSortRuns<T>(s: Scene, list: T[], nodeOf: (t: T) => ShapeNod
     out.push(...shadows, ...items); i = j;
   }
   return out;
+}
+
+// layer order (Ctrl+] / Ctrl+[ like Illustrator; Shift = to the front / back): moves the selected layers among their siblings.
+// A generated item stands for its generator (inside a generator the order is by depth). Locked layers do not move.
+export type Order = "forward" | "backward" | "front" | "back";
+export function layerOf(s: Scene, id: Id): Id {
+  const n = s.nodes[id];
+  if (n && n.kind === "shape" && n.gi !== undefined && n.parent) { const g = s.nodes[n.parent]; if (g && g.kind === "group" && g.gen) return g.id; }
+  return id;
+}
+export function reorder(s: Scene, ids: Id[], how: Order): Scene {
+  const want = new Set(ids.map((id) => layerOf(s, id)).filter((id) => s.nodes[id] && !isLocked(s, id)));
+  if (!want.size) return s;
+  const byParent = new Map<Id | null, Id[]>();
+  for (const id of want) { const p = s.nodes[id].parent; byParent.set(p, [...(byParent.get(p) ?? []), id]); }
+  let root = s.root; const nodes = { ...s.nodes };
+  for (const [p, mine] of byParent) {
+    const list = [...(p ? (nodes[p] as GroupNode).children : root)], sel = new Set(mine);
+    if (how === "front" || how === "back") { const rest = list.filter((id) => !sel.has(id)), moved = list.filter((id) => sel.has(id)); list.splice(0, list.length, ...(how === "front" ? [...rest, ...moved] : [...moved, ...rest])); }
+    else if (how === "forward") { for (let i = list.length - 2; i >= 0; i--) if (sel.has(list[i]) && !sel.has(list[i + 1])) [list[i], list[i + 1]] = [list[i + 1], list[i]]; }
+    else { for (let i = 1; i < list.length; i++) if (sel.has(list[i]) && !sel.has(list[i - 1])) [list[i], list[i - 1]] = [list[i - 1], list[i]]; }
+    if (p) nodes[p] = { ...(nodes[p] as GroupNode), children: list }; else root = list;
+  }
+  return { ...s, nodes, root };
+}
+// locked = the node or any group it is inside (locking a group locks everything in it)
+export function isLocked(s: Scene, id: Id): boolean {
+  for (let n = s.nodes[id]; n; n = n.parent ? s.nodes[n.parent] : undefined!) if (n.locked) return true;
+  return false;
 }
 
 // a generated item = every part with the same generator + index (Stage 2): clicking one part selects the whole tree / rock / clump

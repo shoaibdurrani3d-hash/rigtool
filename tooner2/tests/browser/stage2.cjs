@@ -21,6 +21,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   await p.goto(URL);
   await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
+  const pickAsset = async (a) => { await p.evaluate((x) => window.__t2showAsset && window.__t2showAsset(x), a); await p.waitForTimeout(40); await p.click(`[data-asset="${a}"]`); };      // opens its library category first
   const st = () => S(() => { const s = window.__t2.useApp.getState(); return { sel: s.selection, n: Object.keys(s.doc.scene.nodes).length, root: s.doc.scene.root, past: s.history.past.length, tool: s.tool, time: s.time, playing: s.playing }; });
   const node = (id) => S((i) => window.__t2.useApp.getState().doc.scene.nodes[i], id);
   const kids = (id) => S((i) => { const sc = window.__t2.useApp.getState().doc.scene; return sc.nodes[i].children.map((c) => sc.nodes[c]); }, id);
@@ -35,7 +36,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
   // ===== (1) library + Place tool: a click puts a pine on the ground; it is a generator group whose parts are ordinary shapes
   await reset();
-  await p.click('[data-asset="pine"]');
+  await pickAsset("pine");
   ok((await st()).tool === "place", "(1) picking a library item switches to the Place tool");
   const bgBefore = (await probe([[700, 760]]))[0];
   await p.mouse.click(...(await w2c(700, 900))); await p.waitForTimeout(100); await idle();
@@ -73,7 +74,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   await p.keyboard.press("Control+z");
 
   // area fill: a box filled with items, far items smaller
-  await reset(); await p.click('[data-asset="roundtree"]'); await p.keyboard.press("f");
+  await reset(); await pickAsset("roundtree"); await p.keyboard.press("f");
   ok((await st()).tool === "area", "(3) F picks Area fill");
   await drag([100, 600], [1800, 1050], 12); await idle();
   g = await lastGen();
@@ -101,7 +102,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(!(await node(g.id)).gen, "(3) Bake turns the generator into an ordinary group");
 
   // ===== (4) scatter brush with the mouse: items appear WHILE painting; one undo removes the stroke
-  await reset(); await p.click('[data-asset="flowers"]'); await p.keyboard.press("b");
+  await reset(); await pickAsset("flowers"); await p.keyboard.press("b");
   ok((await st()).tool === "brush", "(4) B picks the Scatter brush");
   await p.mouse.move(...(await w2c(200, 900))); await p.mouse.down();
   for (let i = 1; i <= 20; i++) await p.mouse.move(...(await w2c(200 + i * 40, 900 + Math.sin(i / 3) * 40)));
@@ -117,7 +118,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   await p.keyboard.press("Control+z"); await p.waitForTimeout(60);
   ok((await st()).n === 0 && pastBefore >= 1, "(4) one undo removes the whole brush stroke");
   // tablet pen: pressure = size
-  await p.click('[data-asset="grass"]'); await p.keyboard.press("b");
+  await pickAsset("grass"); await p.keyboard.press("b");
   const cdp = await ctx.newCDPSession(p);
   const penStroke = async (y, force) => {
     const a = await w2c(300, y), z = await w2c(1500, y);
@@ -135,9 +136,9 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
   // ===== (5) wind: sway bends trees on the GPU, rocks stay still, no re-rasterising while playing; K plays / pauses
   await reset();
-  await p.click('[data-asset="roundtree"]'); await drag([960, 980], [960, 580]);
+  await pickAsset("roundtree"); await drag([960, 980], [960, 580]);
   await S(() => window.__t2.useApp.setState({ selection: [] }));
-  await p.click('[data-asset="rock"]'); await p.mouse.click(...(await w2c(400, 980))); await p.waitForTimeout(80);
+  await pickAsset("rock"); await p.mouse.click(...(await w2c(400, 980))); await p.waitForTimeout(80);
   await S(() => window.__t2.useApp.setState({ selection: [] }));
   await idle();
   const line = []; for (let y = 590; y <= 820; y += 10) for (let x = 700; x <= 1220; x += 6) line.push([x, y]);      // a grid over the crown
@@ -182,7 +183,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   // mountains night has stars: some stars change brightness over time (twinkle); a cloud drifts
   const starNodes = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; return Object.values(sc.nodes).filter((n) => n.kind === "shape" && n.motion && n.motion[0].type === "twinkle").length; });
   ok(starNodes > 20, `(6) the night scene has ${starNodes} twinkling stars`);
-  await reset(); await p.click('[data-asset="cloud"]'); await p.keyboard.press("t"); await p.mouse.click(...(await w2c(600, 300))); await p.waitForTimeout(80); await S(() => window.__t2.useApp.setState({ selection: [] })); await idle();
+  await reset(); await pickAsset("cloud"); await p.keyboard.press("t"); await p.mouse.click(...(await w2c(600, 300))); await p.waitForTimeout(80); await S(() => window.__t2.useApp.setState({ selection: [] })); await idle();
   const cl0 = await S(() => { const R = window.__t2.renderer(), s = window.__t2.useApp.getState(), el = document.querySelector(".t2-viewport"); return [0, 10].map((t) => { R.render(s.doc.scene, s.view, el.clientWidth, el.clientHeight, 1, undefined, t); return 0; }); });
   const cA = await probe([[560, 280], [600, 280], [640, 280]]); await S(() => window.__t2.useApp.setState({ time: 30 })); const cB = await probe([[560, 280], [600, 280], [640, 280]]);
   ok(cl0 && cA.some((q, i) => cd(q, cB[i]) > 30), "(6) the cloud drifts away from where it was after 30 s");

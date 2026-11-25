@@ -1,8 +1,13 @@
 // A raster worker: turns shape jobs into batch bitmaps off the main thread, so drawing and editing stay smooth.
 import { rasterBatch, type RasterJob } from "./raster";
+import { loadTexture } from "../core/geom";
+import type { Texture } from "../core/types";
 
-self.onmessage = (e: MessageEvent<{ jobs: RasterJob[] }>) => {
-  let jobs = e.data.jobs;
+const loading: Promise<void>[] = [];      // textures arrive before the jobs that use them (same message order)
+self.onmessage = async (e: MessageEvent<{ jobs?: RasterJob[]; tex?: Texture }>) => {
+  if (e.data.tex) { loading.push(loadTexture(e.data.tex)); return; }
+  await Promise.all(loading);
+  let jobs = e.data.jobs ?? [];
   while (jobs.length) {
     try {
       const { res, used } = rasterBatch(jobs);

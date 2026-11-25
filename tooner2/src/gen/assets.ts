@@ -12,7 +12,11 @@ export interface BuildCtx { size: number; w: number; h: number; colors: string[]
 export interface AssetMeta {
   id: AssetId; label: string; kind: "item" | "layer"; size: number; colors: string[]; density: number; motion: Motion | null;
   flip?: boolean; flat?: boolean; depth?: number; even?: boolean; build: (r: R, c: BuildCtx) => Item;
+  chunk?: { w: number; s: number; density: number };      // layers used as items (Place-brush / path scatter / symbol tools): one peak / mound / pond / block of towers; w = width : height, s = size vs the layer
 }
+// a layer built as one piece (chunk): heights fade to the ground at both ends (sin window over 0..W)
+const taper = (x: number, W: number) => Math.pow(Math.max(0, Math.sin((Math.PI * Math.min(W, Math.max(0, x))) / Math.max(1, W))), 0.7);
+const isChunk = (c: BuildCtx) => c.opts.chunk === true;
 
 const LX = -0.6, LY = -0.8;      // light direction (toward the upper left)
 const lin = (x0: number, y0: number, x1: number, y1: number, ...c: string[]): Paint => ({ type: "linear", x0, y0, x1, y1, stops: c.map((color, i) => ({ at: i / Math.max(1, c.length - 1), color })) });
@@ -184,6 +188,9 @@ function moon(r: R, c: BuildCtx): Item {
 const mixHex = (a: string, b: string, t: number) => { const pa = parseInt(a.slice(1, 7), 16), pb = parseInt(b.slice(1, 7), 16); const ch = (s: number) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return "#" + [16, 8, 0].map((s) => ch(s).toString(16).padStart(2, "0")).join(""); };
 function sky(r: R, c: BuildCtx): Item {
   const W = c.w, H = c.h, gx = W * range(r, 0.25, 0.75);
+  if (isChunk(c)) return { h: H, parts: [      // a patch of sky (a glow behind something, a window of evening light)
+    { name: "sky", geom: { type: "ellipse", rx: W / 2, ry: H / 2 }, x: W / 2, y: -H / 2, fill: lin(0, -H / 2, 0, H / 2, col(c.colors, 0), col(c.colors, 1), col(c.colors, 2)), blur: H * 0.06 },
+    { name: "horizon glow", geom: { type: "ellipse", rx: H * 0.45, ry: H * 0.45 }, x: gx, y: -H * 0.2, fill: rad(0, 0, H * 0.45, col(c.colors, 3) + "cc", col(c.colors, 3) + "00"), blend: "screen", opacity: 0.8 }] };
   return { h: H, parts: [
     { name: "sky", geom: { type: "rect", w: W + 4, h: H + 4 }, x: W / 2, y: -H / 2, fill: lin(0, -H / 2, 0, H / 2, col(c.colors, 0), col(c.colors, 1), col(c.colors, 2)) },
     { name: "horizon glow", geom: { type: "ellipse", rx: H * 0.75, ry: H * 0.75 }, x: gx, y: 0, fill: rad(0, 0, H * 0.75, col(c.colors, 3) + "cc", col(c.colors, 3) + "55", col(c.colors, 3) + "00"), blend: "screen", opacity: 0.8 }] };
@@ -192,16 +199,18 @@ function sky(r: R, c: BuildCtx): Item {
 function mountains(r: R, c: BuildCtx): Item {
   const W = c.w, k = c.layer, nL = c.layers, far = nL > 1 ? 1 - k / (nL - 1) : 0, H = c.h * (1 - 0.3 * (1 - far) * (nL > 1 ? 1 : 0)), haze = col(c.colors, 2);
   const tone = (x: string) => mixHex(x, haze, 0.55 * far);
-  const step = Math.max(4, W / 220), xs: number[] = [];
-  for (let x = -40; x <= W + 40; x += step) xs.push(x);
-  const np = Math.max(2, Math.round(W / (H * range(r, 0.9, 1.4)))) + 1, peaks: { x: number; h: number; s: number }[] = [];
-  for (let i = 0; i < np; i++) peaks.push({ x: (W * (i + range(r, 0.15, 0.85))) / np, h: H * range(r, 0.55, 1), s: range(r, 0.8, 1.5) });
+  const ch = isChunk(c), ov = ch ? 0 : 40, step = Math.max(4, W / 220), xs: number[] = [], style = c.opts.style;
+  for (let x = -ov; x <= W + ov; x += step) xs.push(x);
+  const np = style === "fuji" ? 1 : ch ? (r() < 0.45 ? 2 : 1) : Math.max(2, Math.round(W / (H * range(r, 0.9, 1.4)) * (style === "crags" ? 2 : 1))) + 1, peaks: { x: number; h: number; s: number }[] = [];
+  if (style === "fuji") peaks.push({ x: W * range(r, 0.4, 0.6), h: H, s: range(r, 0.48, 0.62) * Math.min(1, (H * 2.6) / Math.max(1, W) + 0.35) });      // one wide volcano cone
+  else for (let i = 0; i < np; i++) peaks.push(ch ? { x: W * (np === 1 ? range(r, 0.4, 0.6) : i ? range(r, 0.58, 0.72) : range(r, 0.3, 0.45)), h: H * (i ? range(r, 0.55, 0.8) : range(r, 0.85, 1)), s: range(r, 0.9, 1.4) } : { x: (W * (i + range(r, 0.15, 0.85))) / np, h: H * range(r, 0.55, 1), s: range(r, 0.8, 1.5) });
   const seed = Math.floor(r() * 1e4);
-  const ys = xs.map((x) => { let y = H * 0.15; for (const p of peaks) y = Math.max(y, p.h - Math.abs(x - p.x) * p.s); return -(y + (fbm1(x / (H * 0.12), seed) - 0.5) * H * 0.09); });
-  const body = polyD([[-40, 2], ...xs.map((x, i) => [x, ys[i]] as V), [W + 40, 2]]);
+  const rough = style === "fuji" ? 0.025 : style === "crags" ? 0.16 : 0.09, sl = style === "crags" ? 1.6 : 1;
+  const ys = xs.map((x) => { let y = ch ? 0 : style === "fuji" ? H * 0.06 : H * 0.15; for (const p of peaks) y = Math.max(y, Math.min(style === "fuji" ? H * 0.965 : Infinity, p.h - Math.abs(x - p.x) * p.s * sl)); const v = y + (fbm1(x / (H * (style === "crags" ? 0.06 : 0.12)), seed) - 0.5) * H * rough; return -(ch ? Math.max(0, v * taper(x, W)) : v); });
+  const body = polyD([[-ov, 2], ...xs.map((x, i) => [x, ys[i]] as V), [W + ov, 2]]);
   // shadow faces (light from the left): the right flank of every peak, down to a jagged crease
   let sh = "", snow = "", snowSh = "";
-  const snowY = -H * range(r, 0.62, 0.74);
+  const snowY = -H * (style === "fuji" ? range(r, 0.74, 0.8) : range(r, 0.62, 0.74));
   for (let i = 1; i < xs.length - 1; i++) {
     if (!(ys[i] < ys[i - 1] && ys[i] <= ys[i + 1]) || ys[i] > -H * 0.3) continue;
     let lo = ys[i], j = i;
@@ -231,20 +240,25 @@ function mountains(r: R, c: BuildCtx): Item {
 function hills(r: R, c: BuildCtx): Item {
   const W = c.w, k = c.layer, nL = c.layers, far = nL > 1 ? 1 - k / (nL - 1) : 0, haze = col(c.colors, 3, "#a9c8e8"), amp = typeof c.opts.amp === "number" ? c.opts.amp : 0.55;
   const H = c.h * (nL > 1 ? lerp(0.7, 1, far) : 1), tone = (x: string) => mixHex(x, haze, 0.5 * far), seed = Math.floor(r() * 1e4), fq = range(r, 0.8, 1.4);
-  const n = 28, pts: V[] = [];
-  for (let i = 0; i <= n; i++) { const x = -60 + ((W + 120) * i) / n; pts.push([x, -H * (1 - amp) - H * amp * fbm1((x / W) * 3 * fq, seed, 3)]); }
+  const n = 28, pts: V[] = [], ch = isChunk(c), ov = ch ? 0 : 60;
+  for (let i = 0; i <= n; i++) { const x = -ov + ((W + 2 * ov) * i) / n, y = -H * (1 - amp) - H * amp * fbm1((x / W) * (ch ? 1.2 : 3) * fq, seed, 3); pts.push([x, ch ? Math.min(0, y * taper(x, W)) : y]); }
   const ridge = fitPath(pts, H * 0.01, false), rimPts = pts.map(([x, y], i) => [x, y + H * (0.04 + 0.05 * fbm1(i * 0.7, seed + 5, 2))] as V);
   const top = dOfNodes(ridge, false), rim = fitPath(rimPts, H * 0.01, false).slice().reverse().map((q) => ({ ...q, ix: q.ox, iy: q.oy, ox: q.ix, oy: q.iy }));
   const rimBack = dOfNodes(rim, false).replace(/^M [^C]+/, "");
   return { h: H, parts: [
-    { name: "hill", d: `${top} L ${P(W + 60, 4)} L ${P(-60, 4)} Z`, fill: lin(0, -H, 0, 0, tone(col(c.colors, 1)), tone(col(c.colors, 0))) },
+    { name: "hill", d: `${top} L ${P(W + ov, 4)} L ${P(-ov, 4)} Z`, fill: lin(0, -H, 0, 0, tone(col(c.colors, 1)), tone(col(c.colors, 0))) },
     { name: "rim light", d: `${top} L ${P(rimPts[n][0], rimPts[n][1])}${rimBack ? " " + rimBack : ""} Z`, fill: solid(tone(col(c.colors, 2))), opacity: 0.9 }] };
 }
 
 // ---- water (a layer: a box, or a drawn shore shape) --------------------------------------------------------------
 // the body mirrors what is behind it (renderer: water fx), a light edge along the shore line, glints that twinkle on the surface
 function water(r: R, c: BuildCtx): Item {
-  const W = c.w, H = c.h, poly = c.poly, o = c.opts;
+  const W = c.w, H = c.h, o = c.opts;
+  let poly = c.poly;
+  if (!poly && isChunk(c)) {      // a pond: a wobbly oval shore
+    const ph = H * 0.42, n = 26, sd = Math.floor(r() * 1e4); poly = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, k = 1 + (fbm1(i * 0.45, sd, 2) - 0.5) * 0.35; poly.push([W / 2 + Math.cos(a) * W / 2 * k, -ph / 2 + Math.sin(a) * ph / 2 * k]); }
+  }
   const top = poly ? Math.min(...poly.map((q) => q[1])) : -H, bodyD = poly ? polyD(poly) : polyD([[-40, -H], [W + 40, -H], [W + 40, 2], [-40, 2]]);
   const fx = { reflect: typeof o.reflect === "number" ? o.reflect : 0.6, ripple: typeof o.ripple === "number" ? o.ripple : 6, speed: typeof o.speed === "number" ? o.speed : 1, fade: Math.max(40, (0 - top) * 0.9) };
   const parts: Part[] = [{ name: "water", d: bodyD, fill: lin(0, top, 0, 0, col(c.colors, 0), col(c.colors, 1)), water: fx, move: false }];
@@ -268,21 +282,32 @@ function flameD(r: R, h: number, w: number) {
   return `M ${P(tipX, -h)} C ${P(w * 0.18 + j(), -h * 0.7)} ${P(w * 0.62 + j(), -h * 0.42)} ${P(w * 0.5, -h * 0.16)} C ${P(w * 0.42, 0)} ${P(w * 0.18, h * 0.04)} ${P(0, h * 0.04)} C ${P(-w * 0.18, h * 0.04)} ${P(-w * 0.42, 0)} ${P(-w * 0.5, -h * 0.16)} C ${P(-w * 0.62 + j(), -h * 0.42)} ${P(-w * 0.18 + j(), -h * 0.7)} ${P(tipX, -h)} Z`;
 }
 function fire(r: R, c: BuildCtx): Item {
-  const H = c.size, o = c.opts, camp = o.style !== "flame", amt = typeof o.flicker === "number" ? o.flicker : 0.6, fw = H * 0.55, parts: Part[] = [];
+  const H = c.size, o = c.opts, st = o.style, camp = !st || st === "campfire" || st === "camp" || st === "bonfire", amt = typeof o.flicker === "number" ? o.flicker : 0.6, fw = H * 0.55, parts: Part[] = [];
   const fl = (phase: number, k: number): Motion[] => [{ type: "flicker", amount: amt * k, speed: 1.6 + r() * 0.8, root: 0, h: H, phase }];
   if (camp) {
     parts.push({ name: "light pool", geom: { type: "ellipse", rx: H * 1.6, ry: H * 1.6 }, sy: 0.27, y: -H * 0.02, fill: rad(0, 0, H * 1.6, col(c.colors, 1) + "aa", col(c.colors, 1) + "44", col(c.colors, 1) + "00"), blend: "screen", opacity: 0.8, move: false, motion: [{ type: "flicker", amount: amt * 0.25, speed: 1.4, root: 0, h: H * 0.4, phase: 0.5 }] });
     if (o.stones !== false) { let d = ""; for (let i = 0; i < 9; i++) { const a = Math.PI * (0.05 + (0.9 * i) / 8), rx = H * range(r, 0.09, 0.13); d += " " + circleD(Math.cos(a) * fw * 1.05, Math.sin(a) * H * 0.12 - rx * 0.3, rx, rx * 0.7); } parts.push({ name: "stones", d: d.trim(), fill: lin(0, -H * 0.15, 0, H * 0.1, col(c.colors, 6, "#8a8f99"), col(c.colors, 7, "#4b505a")), sil: true, move: false }); }
     const log = (a: number, len: number, th: number) => { const ca = Math.cos(a), sa = Math.sin(a), pts: [number, number][] = [[-len / 2, -th / 2], [len / 2, -th / 2], [len / 2, th / 2], [-len / 2, th / 2]]; return polyD(pts.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca - th * 0.6] as [number, number])); };
-    parts.push({ name: "logs", d: [log(0.32, fw * 2.1, H * 0.12), log(-0.3, fw * 2, H * 0.11), log(0.05, fw * 1.6, H * 0.1)].join(" "), fill: lin(0, -H * 0.2, 0, 0, col(c.colors, 4, "#7a4a2a"), col(c.colors, 5, "#3a2214")), sil: true, move: false });
+    const stick = (x0: number, x1: number, y1: number, th: number) => { const dx = x1 - x0, dy = y1, l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * th / 2, ny = (dx / l) * th / 2; return polyD([[x0 + nx, nx * 0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, -ny]]); };
+    const logs = st === "bonfire" ? [-1, -0.6, -0.2, 0.2, 0.6, 1].map((t, i) => stick(t * fw * 1.15, -t * fw * 0.18 + (i % 2 ? 1 : -1) * fw * 0.05, -H * range(r, 0.5, 0.62), H * 0.085)).concat([log(0.06, fw * 2.3, H * 0.11)]) : [log(0.32, fw * 2.1, H * 0.12), log(-0.3, fw * 2, H * 0.11), log(0.05, fw * 1.6, H * 0.1)];      // bonfire: a teepee of logs leaning together
+    parts.push({ name: "logs", d: logs.join(" "), fill: lin(0, -H * 0.2, 0, 0, col(c.colors, 4, "#7a4a2a"), col(c.colors, 5, "#3a2214")), sil: true, move: false });
   }
-  const base = camp ? -H * 0.1 : 0;
+  let base = camp ? -H * 0.1 : 0;
+  if (st === "torch") {      // a torch: wooden pole + iron bowl, the flame on top
+    const ph = H * 1.5, pw = H * 0.05; base = -ph;
+    parts.push({ name: "pole", d: polyD([[-pw, 0], [-pw * 0.7, -ph], [pw * 0.7, -ph], [pw, 0]]), fill: lin(-pw, 0, pw, 0, col(c.colors, 4, "#7a4a2a"), col(c.colors, 5, "#3a2214")), sil: true, move: false });
+    parts.push({ name: "bowl", d: polyD([[-H * 0.22, -ph - H * 0.02], [H * 0.22, -ph - H * 0.02], [H * 0.12, -ph + H * 0.14], [-H * 0.12, -ph + H * 0.14]]), fill: solid(col(c.colors, 7, "#3b3f48")), sil: true, move: false });
+  } else if (st === "candle") {      // a candle: wax stick, wick, small calm flame
+    const ch2 = H * 1.1, cw = H * 0.16; base = -ch2;
+    parts.push({ name: "wax", d: polyD([[-cw, 0], [-cw, -ch2], [-cw * 0.3, -ch2 - H * 0.03], [cw, -ch2], [cw, 0]]), fill: lin(-cw, 0, cw, 0, col(c.colors, 8, "#fff4e0"), col(c.colors, 9, "#e8cfa8")), sil: true, move: false });
+    parts.push({ name: "light pool", geom: { type: "ellipse", rx: H * 1.2, ry: H * 1.2 }, sy: 0.3, fill: rad(0, 0, H * 1.2, col(c.colors, 1) + "88", col(c.colors, 1) + "00"), blend: "screen", opacity: 0.7, move: false });
+  }
   parts.push({ name: "flame", d: flameD(r, H, fw), y: base, fill: lin(0, -H, 0, 0, col(c.colors, 1), col(c.colors, 0)), glow: { color: col(c.colors, 1), size: H * 0.45, strength: 0.9 }, motion: fl(0, 1) });
   parts.push({ name: "flame mid", d: flameD(r, H * 0.72, fw * 0.66), y: base, fill: lin(0, -H * 0.72, 0, 0, col(c.colors, 2), col(c.colors, 1)), motion: fl(0.33, 1.15) });
   parts.push({ name: "flame core", d: flameD(r, H * 0.42, fw * 0.38), y: base, fill: lin(0, -H * 0.42, 0, 0, col(c.colors, 3), col(c.colors, 2)), motion: fl(0.66, 1.3) });
   const ne = typeof o.embers === "number" ? o.embers : camp ? 7 : 3;
   for (let i = 0; i < ne; i++) parts.push({ name: "ember", geom: { type: "ellipse", rx: H * 0.025, ry: H * 0.025 }, x: range(r, -0.4, 0.4) * fw, y: base - H * 0.6, fill: solid(col(c.colors, 2)), glow: { color: col(c.colors, 1), size: H * 0.06, strength: 1 }, move: false, motion: [{ type: "rise", speed: H * range(r, 0.4, 0.8), height: H * range(r, 1.2, 2), phase: r() }] });
-  return { parts, h: H };
+  return { parts, h: H - base };
 }
 
 // ---- buildings (Stage 3 part 3): house, apartment block, tower; windows lit at random (glow), a few switch on / off --------
@@ -400,9 +425,10 @@ function building(r: R, c: BuildCtx): Item {
 function skyline(r: R, c: BuildCtx): Item {
   const W = c.w, k = c.layer, nL = c.layers, far = nL > 1 ? 1 - k / (nL - 1) : 0, H = c.h * (nL > 1 ? lerp(0.65, 1, far) : 1), haze = col(c.colors, 2);
   const tone = (x: string) => mixC(x, haze, 0.6 * far);
-  let body = "", win = "", x = -40;
-  while (x < W + 40) {
-    const bw = H * range(r, 0.12, 0.3), bh = H * range(r, 0.35, 1), top = -bh;
+  const ch = isChunk(c);
+  let body = "", win = "", x = ch ? 0 : -40;
+  while (x < W + (ch ? -H * 0.05 : 40)) {
+    const bw = H * range(r, 0.12, 0.3), bh = H * range(r, 0.35, 1) * (ch ? 0.3 + 0.7 * taper(x + bw / 2, W) : 1), top = -bh;
     body += " " + rectP(x, top, x + bw, 2);
     const t = r();
     if (t < 0.25) body += " " + rectP(x + bw * 0.25, top - bh * 0.08, x + bw * 0.75, top + 1);
@@ -483,12 +509,12 @@ export const ASSETS: Record<AssetId, AssetMeta> = {
   cloud: { id: "cloud", label: "Cloud", kind: "item", size: 90, density: 0.04, colors: ["#b8c7e4", "#e6eef9", "#ffffff"], motion: { type: "drift", speed: 14 }, flat: true, build: cloud },
   stars: { id: "stars", label: "Stars", kind: "item", size: 7, density: 2.5, colors: ["#ffffff", "#fff2c4"], motion: { type: "twinkle", amount: 0.6, speed: 0.4 }, flat: true, depth: 0, flip: true, build: stars },
   moon: { id: "moon", label: "Moon / sun", kind: "item", size: 120, density: 0.01, colors: ["#fffbea", "#e3d8b6", "#ffeeb0"], motion: null, flat: true, depth: 0.04, build: moon },
-  sky: { id: "sky", label: "Sky", kind: "layer", size: 1080, density: 0, colors: ["#2f6fd0", "#78b0ea", "#d4ebf8", "#fff1c9"], motion: null, depth: 0, build: sky },
-  mountains: { id: "mountains", label: "Mountains", kind: "layer", size: 420, density: 0, colors: ["#4f6190", "#7d8fbf", "#c6d3ec", "#f6f9ff", "#b4c3e6"], motion: null, build: mountains },
-  hills: { id: "hills", label: "Hills", kind: "layer", size: 260, density: 0, colors: ["#3b7a43", "#5d9e50", "#8cc86a", "#b4d0ea"], motion: null, build: hills },
-  water: { id: "water", label: "Water / lake", kind: "layer", size: 200, density: 0, colors: ["#8cc0e6", "#2f5f9e", "#f2f8ff", "#e8f4ff"], motion: null, build: water },
+  sky: { id: "sky", label: "Sky", kind: "layer", size: 1080, density: 0, colors: ["#2f6fd0", "#78b0ea", "#d4ebf8", "#fff1c9"], motion: null, depth: 0, chunk: { w: 1.4, s: 0.3, density: 0.02 }, build: sky },
+  mountains: { id: "mountains", label: "Mountains", kind: "layer", size: 420, density: 0, colors: ["#4f6190", "#7d8fbf", "#c6d3ec", "#f6f9ff", "#b4c3e6"], motion: null, chunk: { w: 1.7, s: 0.6, density: 0.03 }, build: mountains },
+  hills: { id: "hills", label: "Hills", kind: "layer", size: 260, density: 0, colors: ["#3b7a43", "#5d9e50", "#8cc86a", "#b4d0ea"], motion: null, chunk: { w: 2.2, s: 0.6, density: 0.03 }, build: hills },
+  water: { id: "water", label: "Water / lake", kind: "layer", size: 200, density: 0, colors: ["#8cc0e6", "#2f5f9e", "#f2f8ff", "#e8f4ff"], motion: null, chunk: { w: 2.6, s: 0.9, density: 0.02 }, build: water },
   building: { id: "building", label: "Building", kind: "item", size: 320, density: 0.05, colors: ["#f1d9b5", "#8f6c8e", "#b4433b", "#7fb3d9", "#ffffff", "#7a4a3a", "#ffd36a", "#4a3f5c", "#f3c6a8", "#a8d5c9", "#d9b8e8", "#e8a08a", "#f6e3a1"], motion: null, build: building },
-  skyline: { id: "skyline", label: "Skyline", kind: "layer", size: 420, density: 0, colors: ["#7f8fb8", "#a3b2d4", "#c6d6ee", "#ffd36a"], motion: null, build: skyline },
+  skyline: { id: "skyline", label: "Skyline", kind: "layer", size: 420, density: 0, colors: ["#7f8fb8", "#a3b2d4", "#c6d6ee", "#ffd36a"], motion: null, chunk: { w: 1.4, s: 0.6, density: 0.03 }, build: skyline },
   lamp: { id: "lamp", label: "Street lamp", kind: "item", size: 170, density: 0.03, colors: ["#2c2a3a", "#4a4760", "#ffe6a0", "#ffd27a"], motion: null, build: lamp },
   bench: { id: "bench", label: "Bench", kind: "item", size: 60, density: 0.05, colors: ["#b5653a", "#7a3c22", "#2c2a3a"], motion: null, build: bench },
   fence: { id: "fence", label: "Fence", kind: "item", size: 70, density: 0.3, colors: ["#25233a", "#f4efe6"], motion: null, even: true, build: fence },

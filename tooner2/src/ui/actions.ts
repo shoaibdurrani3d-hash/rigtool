@@ -1,5 +1,5 @@
 // Global actions (every one has a customisable shortcut). Mode tools are registered by App when a mode loads (scope = that mode).
-import { deleteSelection, duplicateNodes, newDoc, drawOrder } from "../core/doc";
+import { deleteSelection, duplicateNodes, newDoc, drawOrder, isLocked, reorder, type Order } from "../core/doc";
 import { fromJSON, toJSON } from "../core/serialize";
 import { openText, saveText, isDesktop } from "../platform";
 import { MODES } from "../modes/registry";
@@ -34,7 +34,12 @@ export function registerGlobalActions() {
   g("new", "New scene", ["Ctrl+Alt+N"], () => { if (!S().dirty || confirm("Discard the unsaved changes?")) { S().loadDoc(newDoc()); fitFrame(); } });
   g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
   g("duplicate", "Duplicate selected", ["Ctrl+D"], () => { const s = S(); if (!s.selection.length) return; const r = duplicateNodes(s.doc.scene, s.selection); s.setScene(r.scene, "Duplicate"); s.select(r.ids); });
-  g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !n.locked).map((n) => n.id)); });
+  g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !isLocked(s.doc.scene, n.id)).map((n) => n.id)); });
+  const order = (how: Order, label: string) => () => { const s = S(); if (!s.selection.length) return; const next = reorder(s.doc.scene, s.selection, how); if (next === s.doc.scene) { s.say("Locked layers do not move"); return; } s.setScene(next, label); s.say(label); };
+  g("forward", "Bring forward (layer order)", ["Ctrl+]"], order("forward", "Bring forward"));
+  g("backward", "Send backward (layer order)", ["Ctrl+["], order("backward", "Send backward"));
+  g("front", "Bring to front", ["Ctrl+Shift+]"], order("front", "Bring to front"));
+  g("back", "Send to back", ["Ctrl+Shift+["], order("back", "Send to back"));
   g("deselect", "Deselect / select tool", ["Escape"], () => { const s = S(); s.select([]); s.setTool("select"); });
   g("play", "Play / pause motion (wind, drift, twinkle)", ["K"], () => useApp.setState((s) => ({ playing: !s.playing })));
   g("frameAll", "Fit the frame in the view", ["Home"], fitFrame);

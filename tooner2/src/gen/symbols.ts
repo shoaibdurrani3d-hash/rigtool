@@ -6,7 +6,7 @@ import type { GenSpec, GroupNode, Id, ItemEdit, Scene, ShapeNode } from "../core
 import { useApp } from "../ui/store";
 import { worldBox } from "../ui/hit";
 import { ASSETS } from "./assets";
-import { genOf, instances, regenerate, type Inst } from "./generate";
+import { genOf, instances, isChunk, regenerate, type Inst } from "./generate";
 import { lib } from "./tools";
 import { ensureLib } from "./library";
 
@@ -19,8 +19,8 @@ const S = () => useApp.getState();
 export function targets(scene: Scene): GroupNode[] {
   ensureLib(scene);
   const s = S(), g = s.selection.length ? genOf(scene, s.selection[0]) : null;
-  if (g?.gen && ASSETS[g.gen.asset]?.kind === "item") return [g];
-  return Object.values(scene.nodes).filter((n): n is GroupNode => n.kind === "group" && !!n.gen && ASSETS[n.gen.asset]?.kind === "item" && n.visible);
+  if (g?.gen && ASSETS[g.gen.asset]) return [g];      // every generator (layers too: a whole range / lake / skyline can be shifted, sized, spun, faded)
+  return Object.values(scene.nodes).filter((n): n is GroupNode => n.kind === "group" && !!n.gen && !!ASSETS[n.gen.asset] && n.visible && (ASSETS[n.gen.asset].kind === "item" || isChunk(n.gen)));      // with nothing selected: items + layer pieces (not whole backdrops)
 }
 // world boxes of every item (parent:gi) of the given generators, cached per scene
 let boxCache: { scene: Scene | null; boxes: Map<string, { x0: number; y0: number; x1: number; y1: number }> } = { scene: null, boxes: new Map() };
@@ -37,11 +37,12 @@ export function itemBoxes(scene: Scene) {
 }
 // blue outlines of the items whose base is inside the brush
 export function drawInRange(x: CanvasRenderingContext2D, px: number, scene: Scene, wx: number, wy: number, R: number) {
-  const boxes = itemBoxes(scene), gens = new Set(targets(scene).map((g) => g.id));
+  const tg = targets(scene), boxes = itemBoxes(scene), gens = new Set(tg.map((g) => g.id)), whole = new Set(tg.filter((g) => ASSETS[g.gen!.asset].kind === "layer" && !isChunk(g.gen!)).map((g) => g.id));
   x.save(); x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px;
   for (const [k, b] of boxes) {
     if (!gens.has(k.slice(0, k.lastIndexOf(":")))) continue;
-    const bx = (b.x0 + b.x1) / 2, by = b.y1;
+    const gid = k.slice(0, k.lastIndexOf(":")), wl = whole.has(gid);      // a whole layer (range, lake, skyline): the brush only has to touch it
+    const bx = wl ? Math.max(b.x0, Math.min(b.x1, wx)) : (b.x0 + b.x1) / 2, by = wl ? Math.max(b.y0, Math.min(b.y1, wy)) : b.y1;
     if (Math.hypot(bx - wx, by - wy) > R) continue;
     x.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
   }
@@ -57,8 +58,9 @@ const brushRing = (x: CanvasRenderingContext2D, px: number, p: Ptr, R: number, l
 export function brushStep(spec: GenSpec, list: Inst[], kind: SymKind, wx: number, wy: number, R: number, ddx: number, ddy: number, alt: boolean, k = sym.intensity): Record<number, ItemEdit> | null {
   const edits: Record<number, ItemEdit> = { ...(spec.edits ?? {}) };
   let hit = false;
+  const meta = ASSETS[spec.asset], wl = meta.kind === "layer" && !isChunk(spec), a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 }, lw = Math.abs(a.x1 - a.x0);
   for (const it of list) {
-    const d = Math.hypot(it.x - wx, it.y - wy);
+    const d = wl ? Math.hypot(Math.max(it.x, Math.min(it.x + lw, wx)) - wx, Math.max(it.y - spec.size, Math.min(it.y, wy)) - wy) : Math.hypot(it.x - wx, it.y - wy);      // whole layer: anywhere over it
     if (d > R) continue;
     const w = (1 - d / R) ** 2 * k * 2, e = { ...edits[it.gi] };
     hit = true;

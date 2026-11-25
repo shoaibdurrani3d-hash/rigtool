@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssetId, GenSpec, GroupNode, ShadowSpec, Wind } from "../core/types";
 import { useApp } from "../ui/store";
-import { ASSET_LIST, ASSETS } from "./assets";
-import { bake, buildVariant, DEFAULT_SHADOW, defaultSpec, genOf, lockItems, regenerate, reroll, rerollAll, unlockAll } from "./generate";
+import { ASSETS } from "./assets";
+import { bake, buildVariant, DEFAULT_SHADOW, defaultSpec, genOf, isChunk, lockItems, regenerate, reroll, rerollAll, unlockAll } from "./generate";
 import { sym } from "./symbols";
 import { addSource, assetFromShapes, assetFromSVG, ensureLib, exportLib, importLib, myLib, register, saveLib, STD_H } from "./library";
 import { saveText } from "../platform";
@@ -12,23 +12,27 @@ import type { ShapeNode, UserAsset } from "../core/types";
 import { quickScene, QUICK, type QuickId } from "./quick";
 import { THEME_IDS, THEMES, themeColors, type ThemeId } from "./themes";
 import { drawItem, lib } from "./tools";
+import { CATEGORIES, CAT_LABEL, MYART, catOf, kindColors, riverPolygon, userCat, type Kind } from "./categories";
 
-function Thumb({ asset, theme }: { asset: AssetId; theme: ThemeId }) {
+function Thumb({ asset, theme, kind }: { asset: AssetId; theme: ThemeId; kind?: Kind }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!, dpr = window.devicePixelRatio || 1, S = 46;
     c.width = S * dpr; c.height = S * dpr;
     const x = c.getContext("2d")!; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, S, S);
-    const m = ASSETS[asset], sp = { ...defaultSpec(asset, "single", themeColors(asset, theme)), seed: 3 };
+    const m = ASSETS[asset], sp = { ...defaultSpec(asset, "single", (kind && kindColors(kind, theme)) ?? themeColors(asset, theme)), seed: 3 };
+    if (kind?.opts) sp.opts = { ...sp.opts, ...kind.opts };
+    if (m.kind === "layer" && kind?.piece) { sp.size = 100; const it = buildVariant({ ...sp, opts: { ...sp.opts, chunk: true } }, 0, 100 * (m.chunk?.w ?? 1.6), 100), k = (S * 0.9) / (100 * (m.chunk?.w ?? 1.6)); drawItem(x, it, S * 0.05, S * 0.75, k); return; }
+    if (m.kind === "layer" && kind?.river) { const it = buildVariant(sp, 0, 0, 0, 0, 1, riverPolygon([[100, 10], [70, 60], [120, 110], [90, 150]], 70).map(([a, b]) => [a - 40, b - 160] as [number, number])); x.save(); x.beginPath(); x.rect(0, 0, S, S); x.clip(); drawItem(x, it, 0, S, S / 200); x.restore(); return; }
     if (m.kind === "layer") { const it = buildVariant(sp, 0, 200, 140, asset === "sky" ? 0 : 1, asset === "sky" ? 1 : 2); x.save(); x.beginPath(); x.rect(0, 0, S, S); x.clip(); drawItem(x, it, 0, S, S / 200); x.restore(); return; }
     const it = buildVariant(sp, 0), h = it.h || m.size, uw = asset.startsWith("u:") ? (myLib().find((q) => q.id === asset)?.w ?? h) * (h / STD_H) : 0, s = (S * 0.82) / Math.max(h, m.size * 0.6, uw);
     drawItem(x, it, S / 2, asset === "moon" || asset === "stars" ? S / 2 + h * s / 2 : S - 4, asset === "stars" ? 3 : s);
-  }, [asset, theme]);
+  }, [asset, theme, kind]);
   return <canvas ref={ref} style={{ width: 46, height: 46 }} />;
 }
 
 // My library: your own art (SVG import / save the selection), with automatic variations
-function MyArt({ onChange }: { onChange: () => void }) {
+function MyArt({ onChange, cat }: { onChange: () => void; cat: string }) {
   const [, tick] = useState(0), up = () => { tick((x) => x + 1); onChange(); };
   const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection);
   ensureLib(scene);
@@ -36,16 +40,16 @@ function MyArt({ onChange }: { onChange: () => void }) {
   const file = useRef<HTMLInputElement>(null), more = useRef<HTMLInputElement>(null), libf = useRef<HTMLInputElement>(null);
   const cur = [...list, ...inScene].find((a) => a.id === lib.asset);
   const say = (m: string) => useApp.getState().say(m);
-  const pick = (id: string) => { lib.asset = id as AssetId; if (!["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(useApp.getState().tool)) useApp.setState({ tool: "place" }); up(); };
+  const pick = (id: string) => { lib.asset = id as AssetId; lib.kind = null; const ua = [...myLib(), ...Object.values(useApp.getState().doc.scene.lib ?? {})].find((q) => q.id === id); if (ua) lib.cat = userCat(ua); if (!["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(useApp.getState().tool)) useApp.setState({ tool: "place" }); up(); };
   const importSVGs = async (files: FileList | null) => {
     if (!files?.length) return;
     const add: UserAsset[] = [], warn: string[] = [];
     for (const f of [...files]) {
-      try { const r = assetFromSVG(f.name.replace(/\.svg$/i, ""), await f.text()); add.push(r.asset); warn.push(...r.warnings); }
+      try { const r = assetFromSVG(f.name.replace(/\.svg$/i, ""), await f.text()); add.push({ ...r.asset, cat }); warn.push(...r.warnings); }
       catch (e) { warn.push(f.name + ": " + (e as Error).message); }
     }
     if (add.length) { saveLib([...myLib(), ...add]); pick(add[add.length - 1].id); }
-    say(`Imported ${add.length} asset${add.length === 1 ? "" : "s"} into My library` + (warn.length ? " · " + [...new Set(warn)].slice(0, 2).join(" · ") : ""));
+    say(`Imported ${add.length} asset${add.length === 1 ? "" : "s"} into My library (${CAT_LABEL[cat] ?? cat})` + (warn.length ? " · " + [...new Set(warn)].slice(0, 2).join(" · ") : ""));
   };
   const update = (a: UserAsset) => {
     const inLib = myLib().some((q) => q.id === a.id);
@@ -62,21 +66,22 @@ function MyArt({ onChange }: { onChange: () => void }) {
   };
   return (
     <div className="myart">
-      <div className="dim">My art {list.length + inScene.length ? `(${list.length + inScene.length})` : ""}</div>
+      {cat === MYART ? <><div className="dim">My art {list.length + inScene.length ? `(${list.length + inScene.length})` : ""} · every asset you imported</div>
       {list.length + inScene.length ? <div className="lib-grid">{[...list, ...inScene].map((a) => (
         <button key={a.id} data-asset={a.id} className={"lib-item mine" + (lib.asset === a.id ? " on" : "")} title={a.name + " (your art)"} onClick={() => pick(a.id)}>
           <Thumb asset={a.id} theme={lib.theme} /><span>{a.name}</span>
-        </button>))}</div> : <p className="dim">Import your own SVG art (Illustrator: File, Export As, SVG; convert text to outlines). One drawing is enough: variations are made automatically.</p>}
+        </button>))}</div> : <p className="dim">Import your own SVG art (Illustrator: File, Export As, SVG; convert text to outlines). One drawing is enough: variations are made automatically.</p>}</> : null}
       <div className="row">
-        <button className="lib-import" onClick={() => file.current?.click()}>Import SVG…</button>
+        <button className="lib-import" title="Your SVG goes into the open category (change it below any time)" onClick={() => file.current?.click()}>Import SVG into {CAT_LABEL[cat] ?? cat}…</button>
         <button className="lib-from-sel" disabled={!sel.length} title="Turn the selected shapes into a library asset" onClick={() => {
           const s = useApp.getState(), shapes = s.selection.map((id) => s.doc.scene.nodes[id]).filter((n): n is ShapeNode => !!n && n.kind === "shape");
-          try { const a = assetFromShapes("My asset " + (myLib().length + 1), s.doc.scene, shapes); saveLib([...myLib(), a]); pick(a.id); say(`Saved ${shapes.length} shapes as "${a.name}" in My library`); } catch (e) { say((e as Error).message); }
+          try { const a = { ...assetFromShapes("My asset " + (myLib().length + 1), s.doc.scene, shapes), cat }; saveLib([...myLib(), a]); pick(a.id); say(`Saved ${shapes.length} shapes as "${a.name}" in My library`); } catch (e) { say((e as Error).message); }
         }}>Save selection as asset</button>
       </div>
       <input ref={file} type="file" accept=".svg,image/svg+xml" multiple hidden className="lib-file" onChange={(e) => { void importSVGs(e.target.files); e.target.value = ""; }} />
       {cur ? <div className="asset-ed" data-asset-ed={cur.id}>
         <label className="prop"><span>Name</span><input className="asset-name" value={cur.name} onChange={(e) => update({ ...cur, name: e.target.value })} /></label>
+        <label className="prop"><span>Category</span><select className="asset-cat" value={userCat(cur)} onChange={(e) => { update({ ...cur, cat: e.target.value }); lib.cat = e.target.value; up(); }}>{[...CATEGORIES.map((c) => c.id), MYART].map((c) => <option key={c} value={c}>{CAT_LABEL[c]}</option>)}</select></label>
         <div className="dim">What it is</div>
         <Seg cls="asset-kind" value={cur.kind} options={[["plant", "Plant (sways)"], ["solid", "Solid"], ["sky", "Sky (drifts)"]]} onPick={(v) => update({ ...cur, kind: v })} />
         <label className="prop"><span>Mirror copies</span><input type="checkbox" className="asset-flip" checked={cur.flip} onChange={(e) => update({ ...cur, flip: e.target.checked })} /></label>
@@ -96,16 +101,37 @@ function MyArt({ onChange }: { onChange: () => void }) {
   );
 }
 
+const TOOLS = ["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"];
+// open the category of an asset (tests / other panels): the library shows it
+export const libBus = { up: () => {} };
+export function showAsset(a: string) { const ua = [...myLib()].find((q) => q.id === a); lib.cat = catOf(a as AssetId, ua); libBus.up(); }
 export function Library() {
   const [, tick] = useState(0), up = () => tick((x) => x + 1);
-  const tool = useApp((s) => s.tool);
+  libBus.up = up;
+  const tool = useApp((s) => s.tool), scene = useApp((s) => s.doc.scene);
+  const userIn = (cat: string) => { const l = myLib(); return [...l, ...Object.values(scene.lib ?? {}).filter((a) => !l.some((q) => q.id === a.id))].filter((a) => userCat(a) === cat); };
+  const pickKind = (k: Kind) => {
+    lib.asset = k.asset; lib.kind = k.id; up();
+    const m = ASSETS[k.asset], t = useApp.getState().tool;
+    if (k.river) useApp.setState({ tool: "path" });
+    else if (!TOOLS.includes(t) || (m.kind === "layer" && !k.piece && t === "brush")) useApp.setState({ tool: m.kind === "layer" && !k.piece ? "area" : "place" });
+  };
   return (
     <div className="lib">
-      <div className="lib-grid">{ASSET_LIST.map((a) => (
-        <button key={a.id} data-asset={a.id} className={"lib-item" + (lib.asset === a.id ? " on" : "")} title={a.label} onClick={() => { lib.asset = a.id; up(); if (!["place", "area", "brush", "path", "shift", "scrunch", "size", "spin", "screen"].includes(useApp.getState().tool)) useApp.setState({ tool: a.kind === "layer" ? "area" : "place" }); }}>
-          <Thumb asset={a.id} theme={lib.theme} /><span>{a.label}</span>
-        </button>))}</div>
-      <MyArt onChange={up} />
+      <div className="cat-bar">{[...CATEGORIES.map((c) => ({ id: c.id, k: c.kinds[0] as Kind | undefined })), { id: MYART, k: undefined }].map((c) => (
+        <button key={c.id} data-cat={c.id} className={"cat-item" + (lib.cat === c.id ? " on" : "")} title={CAT_LABEL[c.id]} onClick={() => { lib.cat = c.id; up(); }}>
+          {c.k ? <Thumb asset={c.k.asset} theme={lib.theme} /> : <span className="cat-ico">✎</span>}<span>{CAT_LABEL[c.id]}</span></button>))}</div>
+      {lib.cat !== MYART ? <div className="kind-panel" data-open-cat={lib.cat}>
+        <div className="dim kind-title">{CAT_LABEL[lib.cat]} ▸ pick a kind</div>
+        <div className="lib-grid">{(CATEGORIES.find((c) => c.id === lib.cat)?.kinds ?? []).map((k) => {
+          const plain = !k.opts && !k.colors && !k.piece && !k.river && !k.size && catOf(k.asset) === lib.cat, on = lib.asset === k.asset && (lib.kind === k.id || (plain && !lib.kind));
+          return <button key={k.id} data-kind={k.id} {...(plain ? { "data-asset": k.asset } : {})} className={"lib-item" + (on ? " on" : "")} title={k.label + (k.note ? " - " + k.note : "")} onClick={() => pickKind(k)}>
+            <Thumb asset={k.asset} theme={lib.theme} kind={plain ? undefined : k} /><span>{k.label}</span></button>;
+        })}
+        {userIn(lib.cat).map((a) => <button key={a.id} data-asset={a.id} className={"lib-item mine" + (lib.asset === a.id ? " on" : "")} title={a.name + " (your art)"} onClick={() => { lib.asset = a.id; lib.kind = null; up(); if (!TOOLS.includes(useApp.getState().tool)) useApp.setState({ tool: "place" }); }}>
+          <Thumb asset={a.id} theme={lib.theme} /><span>{a.name}</span></button>)}</div>
+      </div> : null}
+      <MyArt onChange={up} cat={lib.cat} />
       <label className="prop"><span>Colours</span><select className="lib-theme" value={lib.theme} onChange={(e) => { lib.theme = e.target.value as ThemeId; up(); }}>{THEME_IDS.map((t) => <option key={t} value={t}>{THEMES[t].label}</option>)}</select></label>
       <label className="prop"><span>Size</span><input type="range" min={0.3} max={3} step={0.05} value={lib.scale} onChange={(e) => { lib.scale = +e.target.value; up(); }} /><code>{lib.scale.toFixed(2)}×</code></label>
       {tool === "path" ? <>
@@ -157,14 +183,15 @@ export function GenEditor() {
         <button className="gen-reroll" title="New random seed: a different result (locked items stay)" onClick={() => setScene(reroll(S().doc.scene, g.id), "Reroll " + g.name)}>🎲 Reroll</button>
         <label className="prop seed"><span>Seed</span><input type="number" value={sp.seed} onChange={(e) => set({ seed: Math.floor(+e.target.value) || 0 }, "seed")} /></label>
       </div>
-      {m.kind === "item" ? range("size", "Size", Math.round(m.size * 0.2), Math.round(m.size * 4), 1, sp.size, (v) => ({ size: v })) : null}
-      {m.kind === "item" ? range("variation", "Variation", 0, 1, 0.01, sp.variation, (v) => ({ variation: v })) : null}
+      {m.kind === "item" || isChunk(sp) ? range("size", "Size", Math.round(m.size * 0.2), Math.round(m.size * 4), 1, sp.size, (v) => ({ size: v })) : null}
+      {m.kind === "item" || isChunk(sp) ? range("variation", "Variation", 0, 1, 0.01, sp.variation, (v) => ({ variation: v })) : null}
       {sp.mode === "area" && m.kind === "item" ? <>
         {range("density", "Density", m.density * 0.1, m.density * 5, m.density / 50, sp.density ?? m.density, (v) => ({ density: v }))}
         {range("cluster", "Clusters", 0, 1, 0.01, sp.cluster ?? 0, (v) => ({ cluster: v }))}
         {!m.flat ? range("persp", "Far size", 0.2, 1, 0.01, Number(opt("persp", 0.5)), (v) => ({ opts: { ...sp.opts, persp: v } })) : null}
       </> : null}
-      {m.kind === "layer" && sp.asset !== "sky" ? range("layers", "Layers", 1, 4, 1, Number(opt("layers", 1)), (v) => ({ opts: { ...sp.opts, layers: v } })) : null}
+      {m.kind === "layer" && sp.asset !== "sky" && sp.mode === "area" ? range("layers", "Layers", 1, 4, 1, Number(opt("layers", 1)), (v) => ({ opts: { ...sp.opts, layers: v } })) : null}
+      {sp.asset === "mountains" ? <Seg cls="mtn-style" value={String(opt("style", "alps")) as "alps"} options={[["alps", "Snowy peaks"], ["fuji", "Volcano"], ["crags", "Crags"]] as never} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "mountain style")} /> : null}
       {sp.asset === "hills" ? range("amp", "Roll", 0.05, 0.9, 0.01, Number(opt("amp", 0.55)), (v) => ({ opts: { ...sp.opts, amp: v } })) : null}
       {sp.asset === "pine" || sp.asset === "mountains" ? <label className="prop"><span>Snow</span><input type="checkbox" className="gen-snow" checked={!!opt("snow", sp.asset === "mountains")} onChange={(e) => set({ opts: { ...sp.opts, snow: e.target.checked } }, "snow")} /></label> : null}
       {sp.asset === "moon" ? <label className="prop"><span>Sun</span><input type="checkbox" checked={!!opt("sun", false)} onChange={(e) => set({ opts: { ...sp.opts, sun: e.target.checked } }, "sun")} /></label> : null}
@@ -189,13 +216,13 @@ export function GenEditor() {
       {sp.asset === "fence" ? <Seg cls="fence-style" value={String(opt("style", "iron")) as "iron"} options={[["iron", "Iron"], ["picket", "Picket"]] as never} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "fence style")} /> : null}
       {sp.asset === "tent" ? <label className="prop"><span>Lit inside</span><input type="checkbox" checked={opt("lit", true) !== false} onChange={(e) => set({ opts: { ...sp.opts, lit: e.target.checked } }, "tent light")} /></label> : null}
       {sp.asset === "fire" ? <>
-        <Seg cls="fire-style" value={String(opt("style", "campfire")) as "campfire" | "flame"} options={[["campfire", "Campfire"], ["flame", "Flame only"]]} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "fire style")} />
+        <Seg cls="fire-style" value={String(opt("style", "campfire")) as "campfire"} options={[["campfire", "Campfire"], ["bonfire", "Bonfire"], ["torch", "Torch"], ["candle", "Candle"], ["flame", "Flame only"]] as never} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "fire style")} />
         {range("flicker", "Flicker", 0, 1.5, 0.01, Number(opt("flicker", 0.6)), (v) => ({ opts: { ...sp.opts, flicker: v } }))}
         {range("embers", "Embers", 0, 16, 1, Number(opt("embers", opt("style", "campfire") === "flame" ? 3 : 7)), (v) => ({ opts: { ...sp.opts, embers: v } }))}
-        {opt("style", "campfire") !== "flame" ? <label className="prop"><span>Stone ring</span><input type="checkbox" checked={opt("stones", true) !== false} onChange={(e) => set({ opts: { ...sp.opts, stones: e.target.checked } }, "stones")} /></label> : null}
+        {["campfire", "bonfire"].includes(String(opt("style", "campfire"))) ? <label className="prop"><span>Stone ring</span><input type="checkbox" checked={opt("stones", true) !== false} onChange={(e) => set({ opts: { ...sp.opts, stones: e.target.checked } }, "stones")} /></label> : null}
       </> : null}
       {sp.asset === "rock" ? <label className="prop"><span>Style</span><select value={String(opt("style", "mixed"))} onChange={(e) => set({ opts: { ...sp.opts, style: e.target.value } }, "style")}><option value="mixed">Mixed</option><option value="round">Round</option><option value="faceted">Faceted</option></select></label> : null}
-      {m.kind === "item" ? <><div className="dim">Edges</div>
+      {sp.asset !== "sky" ? <><div className="dim">Edges</div>
         <Seg cls="gen-edges" value={sp.edges ?? "smooth"} options={[["smooth", "Smooth"], ["rough", "Rough"], ["sharp", "Sharp"]]} onPick={(v) => set({ edges: v }, "edges")} />
         {sp.edges === "rough" || sp.edges === "sharp" ? range("edgeAmt", sp.edges === "rough" ? "Roughness" : "Facet size", 0, 1, 0.01, sp.edgeAmt ?? 0.5, (v) => ({ edgeAmt: v })) : null}
         {sp.edges === "rough" ? range("edgeDetail", "Detail", 0, 1, 0.01, sp.edgeDetail ?? 0.5, (v) => ({ edgeDetail: v })) : null}</> : null}
@@ -267,3 +294,4 @@ export function QuickScenes() {
     </div>
   );
 }
+(window as unknown as { __t2showAsset?: (a: string) => void }).__t2showAsset = showAsset;      // test hook: open the category of an asset
