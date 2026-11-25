@@ -115,7 +115,7 @@ export function drawOrder(s: Scene): ShapeNode[] {
 const NO_SORT = new Set(["sky", "mountains", "hills", "water", "skyline", "stars", "moon", "cloud"]);
 export function depthSortRuns<T>(s: Scene, list: T[], nodeOf: (t: T) => ShapeNode): T[] {
   if (s.depthSort === false) return list;
-  const sortable = (n: ShapeNode) => { if (n.gi === undefined || !n.parent) return false; const g = s.nodes[n.parent]; return !!g && g.kind === "group" && !!g.gen && !NO_SORT.has(g.gen.asset) && !g.parent; };
+  const sortable = (n: ShapeNode) => { if (n.gi === undefined || !n.parent) return false; const g = s.nodes[n.parent]; return !!g && g.kind === "group" && !!g.gen && !NO_SORT.has(g.gen.asset) && !g.parent && !(g.gen.mode === "path" && (g.gen.pathAlign ?? "up") !== "up"); };      // items following a path keep their order
   const out: T[] = [];
   for (let i = 0; i < list.length;) {
     if (!sortable(nodeOf(list[i]))) { out.push(list[i++]); continue; }

@@ -16,6 +16,7 @@ export interface Inst { x: number; y: number; s: number; flip: number; variant: 
 export const MAX_ITEMS = 2500;
 
 // a layer used as items (Place / Brush / path on-under-above / symbol tools): each item is one piece of it (a peak, a mound, a pond, a block of towers)
+export const isFollow = (spec: GenSpec) => spec.mode === "path" && (spec.pathMode ?? "on") === "on" && (spec.pathAlign ?? "up") !== "up";      // items turned along their path: kept in path order
 export const isChunk = (spec: GenSpec) => ASSETS[spec.asset].kind === "layer" && spec.mode !== "area" && !(spec.mode === "path" && spec.asset === "water");
 export const chunkW = (spec: GenSpec) => spec.size * (ASSETS[spec.asset].chunk?.w ?? 1.6);
 export const variantCount = (spec: GenSpec) => (ASSETS[spec.asset].kind === "layer" && !isChunk(spec) ? 1 : Math.round(3 + clamp(spec.variation) * 13));
@@ -62,6 +63,7 @@ export function shadowPart(item: Item, sh: ShadowSpec, flip: number): Part | nul
 export function resolveShadow(spec: GenSpec, scene: Scene): ShadowSpec | null {
   const sh = spec.shadow;
   if (!sh || sh.type === "off" || ASSETS[spec.asset].kind === "layer") return null;
+  if (spec.mode === "path" && (spec.pathAlign ?? "up") !== "up") return null;      // items turned along a path have no ground to cast on
   if (!sh.fromLight) return sh;
   const L = scene.look.rays, fw = scene.frame.w;
   const pts = spec.mode === "area" && spec.area ? [[(spec.area.x0 + spec.area.x1) / 2, spec.area.y1]] : (spec.points ?? []).map((p) => [p.x, p.y]).concat(spec.path ?? []);
@@ -125,7 +127,7 @@ function placeAll0(spec: GenSpec, skip: Set<number>, avoid: [number, number][]):
       out.push({ x: p.x, y: p.y, s: p.s * (1 + (pr() * 2 - 1) * 0.25 * vr), flip: meta.flip === true && pr() < 0.5 ? -1 : 1, variant: Math.floor(pr() * V), depth: dN, gi: pi, layer: 0, persp: 1, rot: 0, op: 1 });
     }
   }
-  out.sort((p, q) => p.y - q.y);
+  if (!isFollow(spec)) out.sort((p, q) => p.y - q.y);      // following a path: drawn in path order (a fan of trees overlaps evenly)
   if (spec.mode === "area" || spec.mode === "path") for (const it of out) it.gi = giNext();
   return out;
 }
@@ -133,7 +135,7 @@ function applyEdits(spec: GenSpec, out: Inst[], skip: Set<number>): Inst[] {
   // symbol-tool edits (moved / resized / turned / faded / erased items), then back to front again
   const E = spec.edits;
   const res = out.filter((it) => (!skip.has(it.gi) || spec.mode === "area" || spec.mode === "path") && !E?.[it.gi]?.del);
-  if (E) { for (const it of res) { const e = E[it.gi]; if (!e) continue; it.x += e.dx ?? 0; it.y += e.dy ?? 0; it.s *= e.s ?? 1; it.rot += e.rot ?? 0; it.op *= e.op ?? 1; } res.sort((p, q) => p.y - q.y); }
+  if (E) { for (const it of res) { const e = E[it.gi]; if (!e) continue; it.x += e.dx ?? 0; it.y += e.dy ?? 0; it.s *= e.s ?? 1; it.rot += e.rot ?? 0; it.op *= e.op ?? 1; } if (!isFollow(spec)) res.sort((p, q) => p.y - q.y); }
   return res;
 }
 
@@ -160,14 +162,26 @@ function pathInstances(spec: GenSpec, V: number, vr: number, dF: number, dN: num
     }
     return;
   }
-  if (pm === "on") {
-    const step = rNear * 0.55;
-    let carry = r() * step;
-    for (let i = 0; i < P.length - 1 && out.length < MAX_ITEMS; i++) {
-      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const al = spec.pathAlign ?? "up", ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;      // follow: the item's up = the path's normal (on the side above a left-to-right stroke)
-      for (let d = carry; d < L; d += step * (0.75 + r() * 0.5)) { const t = d / L, j = al === "up" ? (r() - 0.5) * step * 0.25 : 0; push(a[0] + (b[0] - a[0]) * t + j, a[1] + (b[1] - a[1]) * t, 1, dN); if (al !== "up") out[out.length - 1].rot = al === "flip" ? ang + 180 : ang; carry = d + step - L; }
-      if (carry < 0) carry = 0;
+  if (pm === "on" && (spec.pathAlign ?? "up") !== "up") {      // follow the path: even spacing by arc length, direction from the smoothed tangent (no jumps at corners)
+    const step = rNear * 0.55, seg: number[] = [0];
+    for (let i = 1; i < P.length; i++) seg.push(seg[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const total = seg[seg.length - 1], at = (d: number): [number, number] => { d = Math.max(0, Math.min(total, d)); let i = 1; while (i < seg.length - 1 && seg[i] < d) i++; const t = (d - seg[i - 1]) / Math.max(1e-6, seg[i] - seg[i - 1]); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; };
+    const n = Math.max(1, Math.floor(total / step)), gap = total / n, h = Math.max(gap * 0.8, 10);
+    for (let k = 0; k <= n && out.length < MAX_ITEMS; k++) {
+      const d = k * gap, [x, y] = at(d), a = at(d - h), b = at(d + h), ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      push(x, y, 1, dN); out[out.length - 1].rot = spec.pathAlign === "flip" ? ang + 180 : ang;
+    }
+    return;
+  }
+  if (pm === "on") {      // upright: spacing measured along the whole path (short segments of a smooth curve no longer stop it), a little jitter
+    const step = rNear * 0.55, seg: number[] = [0];
+    for (let i = 1; i < P.length; i++) seg.push(seg[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const total = seg[seg.length - 1];
+    let i = 1;
+    for (let d = r() * step; d < total && out.length < MAX_ITEMS; d += step * (0.75 + r() * 0.5)) {
+      while (i < seg.length - 1 && seg[i] < d) i++;
+      const t = (d - seg[i - 1]) / Math.max(1e-6, seg[i] - seg[i - 1]), j = (r() - 0.5) * step * 0.25;
+      push(P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t + j, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t, 1, dN);
     }
     return;
   }
@@ -241,7 +255,7 @@ function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
   for (const n of old) if (n.kind === "shape" && n.gi !== undefined && !lockedGi.has(n.gi)) { const nm = n.gi + ":" + n.name.slice(n.name.indexOf(" · ") + 3), k = seenName.get(nm) ?? 0; seenName.set(nm, k + 1); ids.set(nm + ":" + k, n.id); }
   const made: { y: number; nodes: SceneNode[] }[] = instances(spec, lockedGi, spec.mode === "area" ? avoid : []).filter((it) => !lockedGi.has(it.gi)).map((it) => ({ y: it.y, nodes: nodesFor(spec, g.id, it, ids, sh, ol) }));
   for (const gi of lockedGi) { const ns = kept.filter((n) => (n as ShapeNode).gi === gi); if (ns.length) made.push({ y: ns[0].t.y, nodes: ns }); }
-  if (ASSETS[spec.asset].kind !== "layer" || isChunk(spec)) made.sort((a, b) => a.y - b.y);
+  if ((ASSETS[spec.asset].kind !== "layer" || isChunk(spec)) && !isFollow(spec)) made.sort((a, b) => a.y - b.y);
   const nodes: Record<Id, SceneNode> = {};
   for (const [id, n] of Object.entries(scene.nodes)) if (n.parent !== g.id || lockedGi.has((n as ShapeNode).gi ?? -1)) nodes[id] = n;
   const children: Id[] = [];
