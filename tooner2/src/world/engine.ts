@@ -33,6 +33,12 @@ export function clipRect(pts: V2[], x0: number, y0: number, x1: number, y1: numb
   edge((p) => p[0] >= x0, atX(x0)); if (out.length) edge((p) => p[0] <= x1, atX(x1)); if (out.length) edge((p) => p[1] >= y0, atY(y0)); if (out.length) edge((p) => p[1] <= y1, atY(y1));
   return out;
 }
+// orbit: turn the camera around the ground point it looks at (the middle of the frame), so the scene turns in front of you
+export function orbitCam(c: Cam3, W: number, H: number, dyaw: number, dpitch = 0): Cam3 {
+  const P = camera(c, W, H), yr = (c.yaw * Math.PI) / 180, piv = pick(P, W / 2, H / 2) ?? [c.x + Math.sin(yr) * Math.max(800, c.h * 3), c.z + Math.cos(yr) * Math.max(800, c.h * 3)];
+  const dist = Math.hypot(piv[0] - c.x, piv[1] - c.z), yaw = c.yaw + dyaw, y2 = (yaw * Math.PI) / 180;
+  return { ...c, yaw, pitch: Math.max(-30, Math.min(89, c.pitch + dpitch)), x: piv[0] - Math.sin(y2) * dist, z: piv[1] - Math.cos(y2) * dist };
+}
 // screen point -> ground point (x, z): the ray through the pixel meets y = 0
 export function pick(P: Proj, sx: number, sy: number): V2 | null {
   const d: V3 = [P.fw[0] + P.r[0] * ((sx - P.W / 2) / P.f) + P.u[0] * ((P.H / 2 - sy) / P.f), P.fw[1] + P.r[1] * ((sx - P.W / 2) / P.f) + P.u[1] * ((P.H / 2 - sy) / P.f), P.fw[2] + P.r[2] * ((sx - P.W / 2) / P.f) + P.u[2] * ((P.H / 2 - sy) / P.f)];
@@ -44,7 +50,7 @@ const lin = (x0: number, y0: number, x1: number, y1: number, ...c: string[]): Pa
 interface Theme { sky: string[]; haze: string; ground: string[]; lit: string; shadow: string; glass: string; litGlass: string; road: string; curb: string; walk: string; water: string[]; mtn: string[]; night: boolean; bg: string }
 export const WTHEMES: Record<World3["theme"], Theme> = {
   day: { sky: ["#4f9be0", "#9fd0f2", "#e6f4fb"], haze: "#cfe6f2", ground: ["#8cc466", "#4f9a3e"], lit: "#fff6e0", shadow: "#2a3050", glass: "#a8cde6", litGlass: "#ffe8a0", road: "#4a4d58", curb: "#e8e8e8", walk: "#c9c2b8", water: ["#86ccc8", "#4f9fc0", "#2f6fa8", "#1f4f88"], mtn: ["#8aa4c8", "#6f8fb8"], night: false, bg: "#cfe6f6" },
-  golden: { sky: ["#3d5fae", "#e98f6c", "#ffd9a0"], haze: "#ffcf9e", ground: ["#a8b85a", "#5f7a34"], lit: "#ffe0b0", shadow: "#3a2840", glass: "#c0a8b8", litGlass: "#ffd890", road: "#4a4048", curb: "#e8d8c0", walk: "#c8b49a", water: ["#e0b090", "#b08098", "#6a5a98", "#3a3a78"], mtn: ["#b98a9c", "#7a5a86"], night: false, bg: "#ffd9a0" },
+  golden: { sky: ["#3d5fae", "#e98f6c", "#ffd9a0"], haze: "#ffcf9e", ground: ["#a8b85a", "#5f7a34"], lit: "#ffe0b0", shadow: "#3a2840", glass: "#c0a8b8", litGlass: "#ffd890", road: "#4a4048", curb: "#e8d8c0", walk: "#c8b49a", water: ["#d8c0a0", "#7a9ab8", "#4a6a98", "#2e4a78"], mtn: ["#b98a9c", "#7a5a86"], night: false, bg: "#ffd9a0" },
   dusk: { sky: ["#3a2a7a", "#c060a0", "#ffb090"], haze: "#e0a0b8", ground: ["#5a6a5a", "#2e3a3a"], lit: "#ffd0a0", shadow: "#1a1438", glass: "#6a6aa0", litGlass: "#ffd27a", road: "#2e2c3c", curb: "#b8a8c0", walk: "#8a8098", water: ["#c08ab0", "#7a5aa0", "#4a3a80", "#2a2060"], mtn: ["#7a5a9a", "#5a4080"], night: true, bg: "#e59aa6" },
   night: { sky: ["#060b28", "#142454", "#2a4a8a"], haze: "#2a3e70", ground: ["#1f3a3a", "#0e2020"], lit: "#c0d0ff", shadow: "#020414", glass: "#2a3a60", litGlass: "#ffd27a", road: "#1c1e2a", curb: "#6a7090", walk: "#3a3e52", water: ["#2a5a7a", "#1e4468", "#123058", "#0a1e40"], mtn: ["#22345e", "#182850"], night: true, bg: "#1c3166" },
 };

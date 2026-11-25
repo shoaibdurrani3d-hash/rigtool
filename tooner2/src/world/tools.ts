@@ -7,7 +7,7 @@ import type { Ptr, ToolHandler } from "../ui/tools";
 import { ASSETS } from "../gen/assets";
 import { kindById, kindColors } from "../gen/categories";
 import { lib } from "../gen/tools";
-import { camera, newObj, pick, pt2, setWorld } from "./engine";
+import { camera, newObj, orbitCam, pick, pt2, setWorld } from "./engine";
 
 const S = () => useApp.getState();
 const world = () => S().doc.scene.world;
@@ -21,7 +21,7 @@ export function worldCameraTool(): ToolHandler {
       if (p.shift) { const k = Math.max(2, c.h) / 300; c.x -= (Math.cos(yr) * dx - Math.sin(yr) * dy) * k * 2; c.z -= (-Math.sin(yr) * dx - Math.cos(yr) * dy) * k * 2; }      // pan over the ground
       else if (p.alt) { const k = Math.max(4, c.h) / 60; c.x -= Math.sin(yr) * dy * k; c.z -= Math.cos(yr) * dy * k; }      // forward / back
       else if (p.ctrl) c.h = Math.max(8, cam0.h * Math.pow(1.01, -dy));      // rise / sink
-      else { c.yaw = cam0.yaw + dx * 0.25; c.pitch = Math.max(-30, Math.min(89, cam0.pitch + dy * 0.15)); }      // orbit + tilt
+      else { const s0 = base.frame; Object.assign(c, orbitCam(cam0, s0.w, s0.h, dx * 0.25, dy * 0.15)); }      // orbit around what it looks at + tilt
       S().preview(setWorld(base, { ...w, cam: c }));
     },
     up() { if (base) S().commitFrom(base, "World camera"); base = null; },

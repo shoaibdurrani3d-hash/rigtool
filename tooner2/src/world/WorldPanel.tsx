@@ -1,7 +1,7 @@
 // 3D world panel: start / remove, camera presets + sliders, time of day, far mountains, templates, objects; Turntable for selected art.
 import type { Cam3, Scene, ShapeNode, World3 } from "../core/types";
 import { useApp } from "../ui/store";
-import { defaultWorld, removeWorld, setWorld } from "./engine";
+import { defaultWorld, orbitCam, removeWorld, setWorld } from "./engine";
 import { WORLD_TEMPLATES, applyWorldTemplate } from "./templates";
 import { TURN_VIEWS, autoMode, turnItem, type TurnMode } from "./turntable";
 import { worldAff } from "../core/geom";
@@ -25,7 +25,7 @@ export function WorldPanel() {
   return <div className="world">
     <div className="dim">Camera (tool C: drag to orbit, Shift pan, Alt forward, Ctrl height)</div>
     <div className="grid2 cam-presets">{PRESETS.map(([id, l, c]) => <button key={id} data-campreset={id} onClick={() => cam(c, "Camera: " + l)}>{l}</button>)}
-      <button data-campreset="left" onClick={() => cam({ yaw: w.cam.yaw - 45 }, "Turn left")}>⟲ Turn left 45°</button><button data-campreset="right" onClick={() => cam({ yaw: w.cam.yaw + 45 }, "Turn right")}>Turn right 45° ⟳</button></div>
+      <button data-campreset="left" onClick={() => cam(orbitCam(w.cam, scene.frame.w, scene.frame.h, -45), "Turn left")}>⟲ Turn left 45°</button><button data-campreset="right" onClick={() => cam(orbitCam(w.cam, scene.frame.w, scene.frame.h, 45), "Turn right")}>Turn right 45° ⟳</button></div>
     {([["yaw", "Turn", -180, 180, 1], ["pitch", "Tilt", -30, 89, 1], ["h", "Height", 10, 9000, 5], ["fov", "Lens (fov)", 20, 100, 1]] as const).map(([k, l, a, b, st]) => <label key={k} className="prop slider"><span>{l}</span><input type="range" className={"cam-" + k} min={a} max={b} step={st} value={w.cam[k]} onChange={(e) => cam({ [k]: +e.target.value }, "Camera " + l, "cam:" + k)} /><code>{Math.round(w.cam[k])}</code></label>)}
     <div className="seg world-theme">{(["day", "golden", "dusk", "night"] as const).map((t) => <button key={t} data-v={t} className={w.theme === t ? "on" : ""} onClick={() => set({ ...w, theme: t }, "World: " + t)}>{t}</button>)}</div>
     <label className="prop chk"><input type="checkbox" checked={w.backdrop.some((b) => b.asset === "mountains")} onChange={(e) => set({ ...w, backdrop: e.target.checked ? [{ asset: "mountains" }] : [] }, "Far mountains")} /><span>Far mountains on the horizon</span></label>
@@ -48,7 +48,8 @@ export function TurntablePanel() {
     TURN_VIEWS.slice(1).forEach(([label, deg], i) => {
       const v = turnItem(item, deg, md), gid = uid("g");
       const kids = v.parts.map((p) => ({ id: uid("s"), kind: "shape" as const, name: label + " · " + p.name, parent: gid, visible: true, locked: false, opacity: p.opacity ?? 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path" as const, d: p.d || "M 0 0 Z" }, fill: p.fill, stroke: p.stroke ?? null }));
-      next = addNodes(next, [{ id: gid, kind: "group", name: "Turntable: " + label, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: step * (i + 1), y: 0, rot: 0, sx: 1, sy: 1 }, children: kids.map((k) => k.id) }, ...kids] as never);
+      next = addNodes(next, [{ id: gid, kind: "group", name: "Turntable: " + label, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: step * (i + 1), y: 0, rot: 0, sx: 1, sy: 1 }, children: kids.map((k) => k.id) }] as never);
+      next = { ...next, nodes: { ...next.nodes, ...Object.fromEntries(kids.map((k) => [k.id, k])) } };      // the view's shapes live inside its group only
       made.push(gid);
     });
     s.setScene(next, "Turntable (" + md + ")"); s.select(made); s.say(`Turntable: 4 views (${TURN_VIEWS.slice(1).map((v) => v[0]).join(", ")}) added to the right, ${md} mode`);

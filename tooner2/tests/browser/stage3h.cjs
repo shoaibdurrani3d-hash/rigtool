@@ -29,7 +29,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   let w = await world();
   ok(w.objs.length === 1 && w.objs[0].kind === "building", "(1) World place: a click on the ground puts a building there");
   const front = await count(/^front wall$/);
-  await p.click('[data-campreset="right"]'); await p.click('[data-campreset="right"]'); await p.click('[data-campreset="right"]'); await p.click('[data-campreset="right"]'); await idle();
+  for (let i = 0; i < 4; i++) { await p.click('[data-campreset="right"]'); await idle(); }
   ok(front === 1 && (await count(/^front wall$/)) === 0 && (await count(/^wall$/)) >= 1, "(1) turning the camera 180° shows the building's other sides (the front is hidden)");
   await p.click('[data-campreset="top"]'); await idle(); w = await world();
   ok(w.cam.pitch > 80 && (await count(/^roof$/)) >= 1, "(1) Top 90°: the roof shows");
