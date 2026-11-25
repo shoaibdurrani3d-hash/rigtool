@@ -61,6 +61,7 @@ export function applyMap(base: Scene, ids: Id[], map: Map2): { scene: Scene; ski
     // bake: local -> world -> mapped -> parent space; the new path is centred on its own box
     const f0 = (x: number, y: number): [number, number] => { const w = affApply(Wc, x, y), m = map.kind === "affine" ? affApply(map.m, w[0], w[1]) : map.f(w[0], w[1]); return affApply(Pi, m[0], m[1]); };
     const sp = mapPaths(geomToPaths(n.geom), f0, map.kind === "curve" ? map.subdiv : 1);
+    if (!sp.every((q) => q.nodes.every((v) => Number.isFinite(v.x + v.y + v.ix + v.iy + v.ox + v.oy) && Math.abs(v.x) < 1e6 && Math.abs(v.y) < 1e6))) continue;      // a broken map (corner dragged too far): keep the shape as it was
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
     for (const s of sp) for (const q of s.nodes) { bx0 = Math.min(bx0, q.x); bx1 = Math.max(bx1, q.x); by0 = Math.min(by0, q.y); by1 = Math.max(by1, q.y); }
     const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2, f = (x: number, y: number): [number, number] => { const q = f0(x, y); return [q[0] - cx, q[1] - cy]; };
@@ -137,7 +138,10 @@ export function transformTool(): ToolHandler {
     }
     return null;
   };
-  const cur = (): Box | null => { const s = S(); return s.selection.length ? selectionBox(s.doc.scene, s.selection) : null; };
+  let memo: { scene: Scene | null; sel: unknown; box: Box | null } = { scene: null, sel: null, box: null };
+  const cur = (): Box | null => { const s = S(); if (memo.scene === s.doc.scene && memo.sel === s.selection) return memo.box; memo = { scene: s.doc.scene, sel: s.selection, box: s.selection.length ? selectionBox(s.doc.scene, s.selection) : null }; return memo.box; };      // once per change, not per hover
+  let raf = 0, last: Ptr | null = null;
+  const frame = () => { raf = 0; if (!base || !last) return; map = compute(last); if (map) S().preview(applyMap(base, S().selection, map).scene); };      // at most one update per screen frame
   return {
     down(p) {
       const s = S(), b = cur(), hd0 = b ? pick(b, p) : null;
@@ -154,11 +158,11 @@ export function transformTool(): ToolHandler {
     move(p) {
       hover = p;
       if (!base || !p.buttons) return;
-      map = compute(p);
-      if (map) S().preview(applyMap(base, S().selection, map).scene);
+      last = p; if (!raf) raf = requestAnimationFrame(frame);
     },
     up() {
       if (!base) return;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; if (last) map = compute(last); }
       const s = S(), b = base; base = null;
       if (map) { const r = applyMap(b, s.selection, map); s.preview(r.scene); s.commitFrom(b, "Transform"); if (r.skipped) s.say(`${r.skipped} generated item(s) only move / scale / rotate: bake the generator to distort or warp them`); }
       h = null; map = null; start = null;

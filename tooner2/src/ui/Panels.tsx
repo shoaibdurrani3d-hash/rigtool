@@ -1,5 +1,5 @@
 // Outliner + context-sensitive Inspector (nothing selected = scene, shapes = transform / shape / appearance / depth).
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { forgetTexture, myTextures, patternFromShapes, rememberTexture, textureFromFile, withTexture } from "./textures";
 import { paintShape } from "../core/geom";
 import { isLocked, updateNodes } from "../core/doc";
@@ -8,7 +8,7 @@ import { geomBox } from "../core/geom";
 import { useApp } from "./store";
 
 export function Outliner() {
-  const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), select = useApp((s) => s.select), setScene = useApp((s) => s.setScene);
+  const scene = useDeferredValue(useApp((s) => s.doc.scene)), sel = useApp((s) => s.selection), select = useApp((s) => s.select), setScene = useApp((s) => s.setScene);      // deferred: dragging never waits for the list
   const [edit, setEdit] = useState<Id | null>(null);
   // groups fold: generators start folded (a forest has thousands of parts), plain groups start open
   const [fold, setFold] = useState<Record<Id, boolean>>({});
@@ -19,7 +19,7 @@ export function Outliner() {
     if (n.kind === "group") { const items = n.gen ? new Set(n.children.map((c) => (scene.nodes[c] as { gi?: number })?.gi)).size : n.children.length; rows.push({ n, depth: d, count: items, inSel: n.children.some((c) => selSet.has(c)) }); if (isOpen(n)) walk(n.children, d + 1); }
     else rows.push({ n, depth: d }); } };
   walk(scene.root, 0);
-  const toggle = (id: Id, k: "visible" | "locked") => setScene(updateNodes(scene, [id], (n) => ({ ...n, [k]: !n[k] })), k === "visible" ? "Show / hide" : "Lock / unlock");
+  const toggle = (id: Id, k: "visible" | "locked") => setScene(updateNodes(useApp.getState().doc.scene, [id], (n) => ({ ...n, [k]: !n[k] })), k === "visible" ? "Show / hide" : "Lock / unlock");
   return (
     <div className="t2-outliner">
       <h4>Scene <span className="dim">({rows.length})</span></h4>
@@ -30,7 +30,7 @@ export function Outliner() {
             <button className="mini" title="Show / hide" onClick={(e) => { e.stopPropagation(); toggle(n.id, "visible"); }}>{n.visible ? "◉" : "○"}</button>
             <button className={"mini lock" + (!n.locked && isLocked(scene, n.id) ? " inherited" : "")} title={n.locked ? "Unlock" : isLocked(scene, n.id) ? "Locked by its group" : "Lock (a group locks everything inside it)"} onClick={(e) => { e.stopPropagation(); toggle(n.id, "locked"); }}>{isLocked(scene, n.id) ? "🔒" : "·"}</button>
             {n.kind === "group" ? <button className="mini fold" title={isOpen(n) ? "Fold" : "Unfold"} onClick={(e) => { e.stopPropagation(); setFold((f) => ({ ...f, [n.id]: !isOpen(n) })); }}>{isOpen(n) ? "▾" : "▸"}</button> : null}
-            {edit === n.id ? <input autoFocus defaultValue={n.name} onBlur={(e) => { setEdit(null); if (e.target.value && e.target.value !== n.name) setScene(updateNodes(scene, [n.id], (q) => ({ ...q, name: e.target.value })), "Rename"); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEdit(null); }} />
+            {edit === n.id ? <input autoFocus defaultValue={n.name} onBlur={(e) => { setEdit(null); if (e.target.value && e.target.value !== n.name) setScene(updateNodes(useApp.getState().doc.scene, [n.id], (q) => ({ ...q, name: e.target.value })), "Rename"); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEdit(null); }} />
               : <span className="nm">{n.name}{count !== undefined ? <span className="dim"> ({count})</span> : null}</span>}
           </div>
         ))}
@@ -54,22 +54,22 @@ function Color({ label, value, onSet }: { label: string; value: string; onSet: (
 }
 
 export function Inspector() {
-  const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), setScene = useApp((s) => s.setScene);
+  const scene = useDeferredValue(useApp((s) => s.doc.scene)), sel = useApp((s) => s.selection), setScene = useApp((s) => s.setScene);
   const shapes = sel.map((id) => scene.nodes[id]).filter((n): n is ShapeNode => !!n && n.kind === "shape");
-  const edit = (field: string, f: (n: ShapeNode) => ShapeNode) => setScene(updateNodes(scene, shapes.map((n) => n.id), (n) => (n.kind === "shape" ? f(n) : n)), "Edit " + field, "edit:" + field + ":" + sel.join(","));
+  const edit = (field: string, f: (n: ShapeNode) => ShapeNode) => setScene(updateNodes(useApp.getState().doc.scene, shapes.map((n) => n.id), (n) => (n.kind === "shape" ? f(n) : n)), "Edit " + field, "edit:" + field + ":" + sel.join(","));
   const grp = sel.length === 1 ? scene.nodes[sel[0]] : null;
   if (!shapes.length && grp && grp.kind === "group") {
     return (
       <div className="t2-inspector" data-context="group">
         <h4>{grp.name}</h4>
         <div className="dim">{grp.gen ? "Generator: its settings (reroll, size, shadow, edges, colours...) are in the Environment panel on the left." : "Group"} · {grp.children.length} shapes</div>
-        <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
+        <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(useApp.getState().doc.scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
         <p className="dim">Delete removes the whole group.</p>
       </div>
     );
   }
   if (!shapes.length) {
-    const f = scene.frame, setF = (p: Partial<typeof f>, k: string) => setScene({ ...scene, frame: { ...f, ...p } }, "Scene " + k, "frame:" + k);
+    const f = scene.frame, setF = (p: Partial<typeof f>, k: string) => setScene({ ...useApp.getState().doc.scene, frame: { ...useApp.getState().doc.scene.frame, ...p } }, "Scene " + k, "frame:" + k);
     return (
       <div className="t2-inspector" data-context="scene">
         <h4>Scene</h4>

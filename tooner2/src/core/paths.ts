@@ -77,11 +77,34 @@ export function splitSeg(s: SubPath, i: number, t: number): SubPath {
   N.splice(i + 1, 0, mid);
   return { closed: s.closed, nodes: N };
 }
+// split segments so a curved map (perspective, warp) bends them smoothly: one pass (linear time), and only LONG segments are split
+// (pieces ~ length / maxLen, at most n), so repeated transforms do not multiply the points
+type Pt = [number, number];
+const lerp2 = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+function splitCubic(p0: Pt, c1: Pt, c2: Pt, p3: Pt, t: number): [Pt[], Pt[]] { const q0 = lerp2(p0, c1, t), q1 = lerp2(c1, c2, t), q2 = lerp2(c2, p3, t), r0 = lerp2(q0, q1, t), r1 = lerp2(q1, q2, t), m = lerp2(r0, r1, t); return [[p0, q0, r0, m], [m, r1, q2, p3]]; }
 function subdivide(s: SubPath, n: number): SubPath {
-  let cur = s;
-  const segs = s.closed ? s.nodes.length : s.nodes.length - 1;
-  for (let i = segs - 1; i >= 0; i--) for (let k = n; k > 1; k--) cur = splitSeg(cur, i, (k - 1) / k);      // cut the last 1/k off the first piece each time: n equal parts (last segment first so indices stay valid)
-  return cur;
+  const N = s.nodes, segs = s.closed ? N.length : N.length - 1; if (segs < 1) return s;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const q of N) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  const maxLen = Math.max(1e-6, Math.max(x1 - x0, y1 - y0) / (n * 1.5)), pieces: { p: Pt[]; curved: boolean }[] = [];
+  for (let i = 0; i < segs; i++) {
+    const a = N[i], b = N[(i + 1) % N.length], curved = !!(a.ox || a.oy || b.ix || b.iy), p0: Pt = [a.x, a.y], p3: Pt = [b.x, b.y];
+    const c1: Pt = [a.x + a.ox, a.y + a.oy], c2: Pt = [b.x + b.ix, b.y + b.iy], k = Math.max(1, Math.min(n, Math.ceil(Math.hypot(p3[0] - p0[0], p3[1] - p0[1]) / maxLen)));
+    if (!curved) { for (let m = 0; m < k; m++) { const u = lerp2(p0, p3, m / k), v = lerp2(p0, p3, (m + 1) / k); pieces.push({ p: [u, u, v, v], curved: false }); } continue; }
+    let rest: Pt[] = [p0, c1, c2, p3];
+    for (let m = 0; m < k - 1; m++) { const [l, r] = splitCubic(rest[0], rest[1], rest[2], rest[3], 1 / (k - m)); pieces.push({ p: l, curved: true }); rest = r; }
+    pieces.push({ p: rest, curved: true });
+  }
+  const out: BNode[] = [];
+  const first = N[0];
+  out.push(node(first.x, first.y, first.ix, first.iy, pieces[0].curved ? pieces[0].p[1][0] - first.x : 0, pieces[0].curved ? pieces[0].p[1][1] - first.y : 0));
+  for (let j = 0; j < pieces.length; j++) {
+    const pc = pieces[j], end = pc.p[3], nx = pieces[j + 1];
+    const inH: Pt = pc.curved ? [pc.p[2][0] - end[0], pc.p[2][1] - end[1]] : [0, 0];
+    if (j === pieces.length - 1 && s.closed) { out[0].ix = inH[0]; out[0].iy = inH[1]; break; }      // back at the first point
+    const outH: Pt = nx ? (nx.curved ? [nx.p[1][0] - end[0], nx.p[1][1] - end[1]] : [0, 0]) : [N[N.length - 1].ox, N[N.length - 1].oy];
+    out.push(node(end[0], end[1], inH[0], inH[1], outH[0], outH[1]));
+  }
+  return { closed: s.closed, nodes: out };
 }
 // the point of the path nearest to (x, y): sub-path, segment, t, distance
 export function nearestSeg(sp: SubPath[], x: number, y: number) {
@@ -127,5 +150,5 @@ export function homography(q: [number, number][]) {
   const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, den = dx1 * dy2 - dx2 * dy1 || 1e-9;
   const g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
   const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, c = x0, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3, f = y0;
-  return (u: number, v: number): [number, number] => { const w = g * u + h * v + 1; return [(a * u + b * v + c) / w, (d * u + e * v + f) / w]; };
+  return (u: number, v: number): [number, number] => { let w = g * u + h * v + 1; if (Math.abs(w) < 0.05) w = w < 0 ? -0.05 : 0.05; return [(a * u + b * v + c) / w, (d * u + e * v + f) / w]; };      // a corner dragged across: never divide by ~0
 }

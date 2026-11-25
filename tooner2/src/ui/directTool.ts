@@ -14,6 +14,7 @@ const S = () => useApp.getState();
 type Target = { kind: "shape"; id: Id } | { kind: "gen"; id: Id };
 type Grab = { kind: "anchor" | "in" | "out"; si: number; i: number };
 export function directTool(): ToolHandler {
+  let raf = 0, pending: Ptr | null = null;
   let target: Target | null = null, sel: { si: number; i: number } | null = null, base: Scene | null = null, grab: Grab | null = null, hover: Ptr | null = null;
   const find = (s: ReturnType<typeof S>): Target | null => {
     const id = s.selection[0]; if (!id) return null;
@@ -64,6 +65,16 @@ export function directTool(): ToolHandler {
     move(p) {
       hover = p;
       if (!base || !grab || !target || !p.buttons) return;
+      pending = p; if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (pending) apply(pending); });      // at most one update per screen frame
+    },
+    up() { if (raf) { cancelAnimationFrame(raf); raf = 0; if (pending) apply(pending); } pending = null; if (base) { S().commitFrom(base, "Edit points"); base = null; } grab = null; },
+    key(e) { return keyDown(e); },
+    overlay(x, px) { drawOverlay(x, px); },
+    busy: () => true,
+    cancel() { if (base) S().preview(base); base = null; grab = null; },
+  };
+  function apply(p: Ptr) {
+      if (!base || !grab || !target) return;
       const r = read(base, target); if (!r) return;
       const g = grab, sp = r.sp.map((s) => ({ closed: s.closed, nodes: s.nodes.map((q) => ({ ...q })) })), q = sp[g.si].nodes[g.i];
       if (g.kind === "anchor") { q.x = p.wx; q.y = p.wy; }
@@ -73,9 +84,8 @@ export function directTool(): ToolHandler {
         if (!p.alt) { const L = g.kind === "in" ? Math.hypot(q.ox, q.oy) : Math.hypot(q.ix, q.iy), l = Math.hypot(hx, hy) || 1; if (L > 0) { if (g.kind === "in") { q.ox = (-hx / l) * L; q.oy = (-hy / l) * L; } else { q.ix = (-hx / l) * L; q.iy = (-hy / l) * L; } } }      // smooth point: the other handle stays in line
       }
       S().preview(r.write(sp));
-    },
-    up() { if (base) { S().commitFrom(base, "Edit points"); base = null; } grab = null; },
-    key(e) {
+  }
+  function keyDown(e: KeyboardEvent): boolean {
       if ((e.key === "Delete" || e.key === "Backspace") && sel && target) {
         const s = S(), r = read(s.doc.scene, target); if (!r) return false;
         const sp = r.sp.map((q, k) => (k === sel!.si ? { closed: q.closed, nodes: q.nodes.filter((_, i) => i !== sel!.i) } : q));
@@ -83,8 +93,8 @@ export function directTool(): ToolHandler {
         const b = s.doc.scene; s.preview(r.write(sp)); s.commitFrom(b, "Delete point"); sel = null; return true;
       }
       return false;
-    },
-    overlay(x, px) {
+  }
+  function drawOverlay(x: CanvasRenderingContext2D, px: number) {
       const s = S(), t = target && read(s.doc.scene, target) ? target : find(s); if (!t) { if (hover) { x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#fff"; x.fillText("click a shape or a path-scatter path", hover.wx + 12 * px, hover.wy - 8 * px); } return; }
       const r = read(s.doc.scene, t); if (!r) return;
       x.save(); x.lineWidth = 1.2 * px;
@@ -100,8 +110,5 @@ export function directTool(): ToolHandler {
         x.fillStyle = on ? "#4da3ff" : "#ffffff"; x.fillRect(q.x - 4 * px, q.y - 4 * px, 8 * px, 8 * px); x.strokeStyle = "#1a4f8f"; x.strokeRect(q.x - 4 * px, q.y - 4 * px, 8 * px, 8 * px);
       }));
       x.restore();
-    },
-    busy: () => true,
-    cancel() { if (base) S().preview(base); base = null; grab = null; },
-  };
+  }
 }

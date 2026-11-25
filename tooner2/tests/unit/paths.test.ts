@@ -51,3 +51,14 @@ describe("Path bands (roads, dirt, bricks)", () => {
     expect(Object.values(s.nodes).some((n) => n.kind === "shape" && n.name.endsWith("asphalt"))).toBe(true);
   });
 });
+
+describe("Curved maps stay fast (no freeze on repeated perspective / warp)", () => {
+  it("a 2000-point path warped 3 times in a row: fast, and the points do not multiply", () => {
+    const pts = Array.from({ length: 2000 }, (_, i) => { const a = (i / 2000) * Math.PI * 2; return `${Math.cos(a) * 300} ${Math.sin(a) * 200}`; });
+    let sp = parseD("M " + pts.join(" L ") + " Z");
+    const t = performance.now(), f = warpFn("arc", 0.5, { x0: -300, y0: -200, x1: 300, y1: 200 });
+    for (let k = 0; k < 3; k++) sp = mapPaths(sp, f, 6);
+    expect(performance.now() - t).toBeLessThan(500);
+    expect(sp[0].nodes.length).toBeLessThan(2000 * 2);
+  });
+});
