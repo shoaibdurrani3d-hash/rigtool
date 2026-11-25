@@ -134,3 +134,4 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .kind-panel { border: 1px solid #4da3ff66; border-radius: 6px; padding: 5px; margin-bottom: 6px; background: #1d2230; animation: kindIn 0.15s ease-out; }
 .kind-title { margin-bottom: 4px; }
 @keyframes kindIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.t2-modepanel .seg.wrap { flex-wrap: wrap; } .t2-modepanel .seg.wrap button { flex: 1 0 30%; border-bottom: 1px solid #4a5060; }

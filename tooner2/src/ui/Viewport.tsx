@@ -58,9 +58,9 @@ export default function Viewport() {
     return toolRef.current.h;
   };
   useEffect(() => useApp.subscribe((s, p) => { if (s.tool !== p.tool || s.mode !== p.mode) { handler(); redraw(); } }), []);
-  const ptr = (e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean; pressure: number; pointerType: string; detail: number; buttons: number }): Ptr => {
+  const ptr = (e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean; ctrlKey?: boolean; metaKey?: boolean; pressure: number; pointerType: string; detail: number; buttons: number }): Ptr => {
     const [wx, wy] = clientToWorld(e.clientX, e.clientY);
-    return { wx, wy, shift: e.shiftKey, alt: e.altKey, pressure: e.pointerType === "pen" ? e.pressure : e.buttons ? 0.5 : 0, pen: e.pointerType === "pen", detail: e.detail, zoom: useApp.getState().view.zoom, buttons: e.buttons };
+    return { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: !!(e.ctrlKey || e.metaKey), pressure: e.pointerType === "pen" ? e.pressure : e.buttons ? 0.5 : 0, pen: e.pointerType === "pen", detail: e.detail, zoom: useApp.getState().view.zoom, buttons: e.buttons };
   };
   const overlayOnly = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 

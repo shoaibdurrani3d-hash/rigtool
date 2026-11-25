@@ -9,7 +9,7 @@ import type { BNode, Paint, Scene, ShapeNode } from "../core/types";
 import { kitOf } from "../core/looks";
 import { useApp } from "./store";
 
-export interface Ptr { wx: number; wy: number; shift: boolean; alt: boolean; pressure: number; pen: boolean; detail: number; zoom: number; buttons: number }
+export interface Ptr { wx: number; wy: number; shift: boolean; alt: boolean; ctrl?: boolean; pressure: number; pen: boolean; detail: number; zoom: number; buttons: number }
 export interface ToolHandler {
   down(p: Ptr): void;
   move(p: Ptr, samples: Ptr[]): void;      // also hover (buttons = 0); samples = coalesced pointer events (tablets send many per frame)
