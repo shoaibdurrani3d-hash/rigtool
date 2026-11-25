@@ -17,7 +17,7 @@ export const MAX_ITEMS = 2500;
 
 // a layer used as items (Place / Brush / path on-under-above / symbol tools): each item is one piece of it (a peak, a mound, a pond, a block of towers)
 export const isFollow = (spec: GenSpec) => spec.mode === "path" && (spec.pathMode ?? "on") === "on" && (spec.pathAlign ?? "up") !== "up";      // items turned along their path: kept in path order
-export const isChunk = (spec: GenSpec) => ASSETS[spec.asset].kind === "layer" && spec.mode !== "area" && !(spec.mode === "path" && spec.asset === "water");
+export const isChunk = (spec: GenSpec) => ASSETS[spec.asset].kind === "layer" && !ASSETS[spec.asset].band && spec.mode !== "area" && !(spec.mode === "path" && spec.asset === "water");
 export const chunkW = (spec: GenSpec) => spec.size * (ASSETS[spec.asset].chunk?.w ?? 1.6);
 export const variantCount = (spec: GenSpec) => (ASSETS[spec.asset].kind === "layer" && !isChunk(spec) ? 1 : Math.round(3 + clamp(spec.variation) * 13));
 const cache = new Map<string, Item>();
@@ -93,6 +93,7 @@ function placeAll(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): 
 }
 function placeAll0(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): Inst[] {
   const meta = ASSETS[spec.asset], V = variantCount(spec), out: Inst[] = [], vr = clamp(spec.variation);
+  if (meta.band) return spec.path && spec.path.length > 1 ? [{ x: 0, y: 0, s: 1, flip: 1, variant: 0, depth: spec.depthNear ?? 1, gi: 0, layer: 0, persp: 1, rot: 0, op: 1 }] : [];      // a road / path: one band along the whole line
   const dF = spec.depthFar ?? meta.depth ?? 1, dN = spec.depthNear ?? meta.depth ?? 1;
   let next = 0;
   const giNext = () => { while (skip.has(next)) next++; return next++; };
@@ -221,14 +222,14 @@ const turned = (inst: Inst, rot: number, px: number, py: number) => { const a = 
 export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, Id>, shadow?: ShadowSpec | null, outline?: Stroke | null): ShapeNode[] {
   const meta = ASSETS[spec.asset], a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 };
   const chunk = isChunk(spec), ox = chunk ? -chunkW(spec) / 2 : 0;
-  const item = chunk ? buildVariant({ ...spec, opts: { ...spec.opts, chunk: true } }, inst.variant, chunkW(spec), spec.size) : meta.kind === "layer" ? (spec.mode === "path" && spec.path ? buildVariant(spec, 0, 0, 0, inst.layer, 1, spec.path.map(([x, y]) => [x - inst.x, y - inst.y] as [number, number])) : buildVariant(spec, 0, Math.abs(a.x1 - a.x0), Math.abs(a.y1 - a.y0), inst.layer, Math.max(1, Number(spec.opts?.layers ?? 1)))) : buildVariant(spec, inst.variant);
+  const item = meta.band ? buildVariant({ ...spec, opts: { ...spec.opts, ...(spec.ground ? { gh: spec.ground.horizon, gf: spec.ground.far, gH: spec.ground.h } : {}) } }, 0, 0, 0, 0, 1, spec.path ?? []) : chunk ? buildVariant({ ...spec, opts: { ...spec.opts, chunk: true } }, inst.variant, chunkW(spec), spec.size) : meta.kind === "layer" ? (spec.mode === "path" && spec.path ? buildVariant(spec, 0, 0, 0, inst.layer, 1, spec.path.map(([x, y]) => [x - inst.x, y - inst.y] as [number, number])) : buildVariant(spec, 0, Math.abs(a.x1 - a.x0), Math.abs(a.y1 - a.y0), inst.layer, Math.max(1, Number(spec.opts?.layers ?? 1)))) : buildVariant(spec, inst.variant);
   const sh = shadow ? shadowPart(item, shadow, inst.flip) : null, parts = sh ? [sh, ...item.parts] : item.parts;
   return parts.map((p, k) => {
     const ps = p.s ?? 1, fx = inst.flip, isSh = p === sh;
     return { id: ids?.get(inst.gi + ":" + p.name + ":" + parts.slice(0, k).filter((q) => q.name === p.name).length) ?? uid("s"), kind: "shape", name: `${meta.label} ${inst.gi + 1} · ${p.name}`, parent: gid, visible: true, locked: false, opacity: (p.opacity ?? 1) * inst.op, depth: inst.depth,
       t: { ...turned(inst, isSh ? 0 : inst.rot, fx * ((p.x ?? 0) + ox), p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps * (p.sy ?? 1) },      // sy: a squashed part (a round light pool lying on the ground)
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
-      stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
+      stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !meta.band && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
       ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(p.water ? { water: p.water } : {}), ...(() => { const mo = p.motion ?? motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
   });
 }

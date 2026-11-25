@@ -24,6 +24,7 @@ function Thumb({ asset, theme, kind }: { asset: AssetId; theme: ThemeId; kind?: 
     const m = ASSETS[asset], sp = { ...defaultSpec(asset, "single", (kind && kindColors(kind, theme)) ?? themeColors(asset, theme)), seed: 3 };
     if (kind?.opts) sp.opts = { ...sp.opts, ...kind.opts };
     if (m.kind === "layer" && kind?.piece) { sp.size = 100; const it = buildVariant({ ...sp, opts: { ...sp.opts, chunk: true } }, 0, 100 * (m.chunk?.w ?? 1.6), 100), k = (S * 0.9) / (100 * (m.chunk?.w ?? 1.6)); drawItem(x, it, S * 0.05, S * 0.75, k); return; }
+    if (m.band) { const it = buildVariant({ ...sp, opts: { ...sp.opts, width: 34, far: 0.25 } }, 0, 0, 0, 0, 1, [[30, 2], [14, 18], [30, 32], [22, 46]]); x.save(); x.beginPath(); x.rect(0, 0, S, S); x.clip(); x.fillStyle = "#6fa04a"; x.fillRect(0, 0, S, S); drawItem(x, it, 0, 0, 1); x.restore(); return; }
     if (m.kind === "layer" && kind?.river) { const it = buildVariant(sp, 0, 0, 0, 0, 1, riverPolygon([[100, 10], [70, 60], [120, 110], [90, 150]], 70).map(([a, b]) => [a - 40, b - 160] as [number, number])); x.save(); x.beginPath(); x.rect(0, 0, S, S); x.clip(); drawItem(x, it, 0, S, S / 200); x.restore(); return; }
     if (m.kind === "layer") { const it = buildVariant(sp, 0, 200, 140, asset === "sky" ? 0 : 1, asset === "sky" ? 1 : 2); x.save(); x.beginPath(); x.rect(0, 0, S, S); x.clip(); drawItem(x, it, 0, S, S / 200); x.restore(); return; }
     const it = buildVariant(sp, 0), h = it.h || m.size, uw = asset.startsWith("u:") ? (myLib().find((q) => q.id === asset)?.w ?? h) * (h / STD_H) : 0, s = (S * 0.82) / Math.max(h, m.size * 0.6, uw);
@@ -114,7 +115,7 @@ export function Library() {
   const pickKind = (k: Kind) => {
     lib.asset = k.asset; lib.kind = k.id; up();
     const m = ASSETS[k.asset], t = useApp.getState().tool;
-    if (k.river) useApp.setState({ tool: "path" });
+    if (k.river || ASSETS[k.asset].band) useApp.setState({ tool: "path" });      // roads / paths / rivers are drawn
     else if (!TOOLS.includes(t) || (m.kind === "layer" && !k.piece && t === "brush")) useApp.setState({ tool: m.kind === "layer" && !k.piece ? "area" : "place" });
   };
   return (
@@ -193,6 +194,14 @@ export function GenEditor() {
         {!m.flat ? range("persp", "Far size", 0.2, 1, 0.01, Number(opt("persp", 0.5)), (v) => ({ opts: { ...sp.opts, persp: v } })) : null}
       </> : null}
       {m.kind === "layer" && sp.asset !== "sky" && sp.mode === "area" ? range("layers", "Layers", 1, 4, 1, Number(opt("layers", 1)), (v) => ({ opts: { ...sp.opts, layers: v } })) : null}
+      {m.band ? <>
+        {range("width", "Width (near)", 30, 1400, 5, Number(opt("width", 300)), (v) => ({ opts: { ...sp.opts, width: v } }))}
+        {range("far", "Width far away", 0.03, 1, 0.01, Number(opt("far", 0.1)), (v) => ({ opts: { ...sp.opts, far: v } }))}
+        {sp.asset === "dirtpath" ? range("detail", "Stones + grass", 0, 3, 0.05, Number(opt("detail", 1)), (v) => ({ opts: { ...sp.opts, detail: v } })) : null}
+        {sp.asset === "road" ? <><label className="prop"><span>Lines</span><input type="checkbox" checked={opt("lines", true) !== false} onChange={(e) => set({ opts: { ...sp.opts, lines: e.target.checked } }, "road lines")} /></label>
+          <label className="prop"><span>Sidewalks</span><input type="checkbox" checked={opt("sidewalk", false) === true} onChange={(e) => set({ opts: { ...sp.opts, sidewalk: e.target.checked } }, "sidewalks")} /></label></> : null}
+        <p className="dim">Drawn from far to near: thin at the far end (higher on screen, or near the horizon of the 3/4 ground), wide toward you; the details follow the path. Edit points (D) reshapes it.</p>
+      </> : null}
       {sp.asset === "mountains" ? <Seg cls="mtn-style" value={String(opt("style", "alps")) as "alps"} options={[["alps", "Snowy peaks"], ["fuji", "Volcano"], ["crags", "Crags"]] as never} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "mountain style")} /> : null}
       {sp.asset === "hills" ? range("amp", "Roll", 0.05, 0.9, 0.01, Number(opt("amp", 0.55)), (v) => ({ opts: { ...sp.opts, amp: v } })) : null}
       {sp.asset === "pine" || sp.asset === "mountains" ? <label className="prop"><span>Snow</span><input type="checkbox" className="gen-snow" checked={!!opt("snow", sp.asset === "mountains")} onChange={(e) => set({ opts: { ...sp.opts, snow: e.target.checked } }, "snow")} /></label> : null}

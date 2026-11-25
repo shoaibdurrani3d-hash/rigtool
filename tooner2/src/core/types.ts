@@ -57,7 +57,7 @@ export type Motion =
 export interface WaterFx { reflect: number; ripple: number; speed: number; fade: number }      // reflect 0..1, ripple = wave size (units), speed, fade = depth (units) where the reflection is gone
 export interface ShapeNode extends NodeBase { kind: "shape"; geom: Geom; fill: Paint | null; stroke: Stroke | null; blend?: Blend; glow?: Glow | null; motion?: Motion[]; gi?: number; blur?: number; water?: WaterFx }      // blur = soft edge in local units (soft shadows)      // gi = index inside its generator (keeps locked items on regenerate)
 // a generator (Stage 2): a group whose children are generated from these settings (deterministic from the seed)
-export type BuiltinAssetId = "pine" | "roundtree" | "bush" | "cactus" | "rock" | "grass" | "flowers" | "cloud" | "mountains" | "hills" | "sky" | "stars" | "moon" | "water" | "fire" | "building" | "skyline" | "lamp" | "bench" | "fence" | "tent";
+export type BuiltinAssetId = "pine" | "roundtree" | "bush" | "cactus" | "rock" | "grass" | "flowers" | "cloud" | "mountains" | "hills" | "sky" | "stars" | "moon" | "water" | "fire" | "building" | "skyline" | "lamp" | "bench" | "fence" | "tent" | "road" | "dirtpath" | "bricks";
 export type AssetId = BuiltinAssetId | `u:${string}`;      // u:... = the owner's own art (My library)
 // My library (Stage 3): the owner's own art, imported from SVG or saved from a selection. Origin = the ground point, up = -y.
 export interface UserPart { name: string; layer: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }

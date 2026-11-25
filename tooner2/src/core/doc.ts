@@ -113,6 +113,8 @@ export function drawOrder(s: Scene): ShapeNode[] {
 // items drawn back to front by ground line, so a far tree is behind near grass whatever the generator order. Cast shadows of the run go first.
 // Layers (sky, mountains, hills, water, skyline) and sky things (clouds, stars, moon) stay where they are and split the runs.
 const NO_SORT = new Set(["sky", "mountains", "hills", "water", "skyline", "stars", "moon", "cloud"]);
+// a road / path among the items: ground cover (grass, flowers) first, then the road, then everything standing (by distance)
+const BANDS = new Set(["road", "dirtpath", "bricks"]), COVER = new Set(["grass", "flowers"]);
 export function depthSortRuns<T>(s: Scene, list: T[], nodeOf: (t: T) => ShapeNode): T[] {
   if (s.depthSort === false) return list;
   const sortable = (n: ShapeNode) => { if (n.gi === undefined || !n.parent) return false; const g = s.nodes[n.parent]; return !!g && g.kind === "group" && !!g.gen && !NO_SORT.has(g.gen.asset) && !g.parent && !(g.gen.mode === "path" && (g.gen.pathAlign ?? "up") !== "up"); };      // items following a path keep their order
@@ -125,8 +127,11 @@ export function depthSortRuns<T>(s: Scene, list: T[], nodeOf: (t: T) => ShapeNod
     const base = new Map<string, number>(), seq = new Map<string, number>();
     run.forEach((t, k) => { const n = nodeOf(t), key = n.parent + ":" + n.gi; if (!seq.has(key)) seq.set(key, k); if (!base.has(key) && !n.name.endsWith("cast shadow")) base.set(key, n.t.y); });
     const shadows = run.filter((t) => nodeOf(t).name.endsWith("cast shadow")), items = run.filter((t) => !nodeOf(t).name.endsWith("cast shadow"));
-    const ky = (t: T) => { const n = nodeOf(t), key = n.parent + ":" + n.gi; return [base.get(key) ?? n.t.y, seq.get(key)!] as const; };
-    items.sort((a, b) => { const [ya, sa] = ky(a), [yb, sb] = ky(b); return ya - yb || sa - sb; });      // stable: parts of one item keep their order
+    const assetOf = (t: T) => { const n = nodeOf(t), g = s.nodes[n.parent!]; return g?.kind === "group" ? g.gen?.asset ?? "" : ""; };
+    const hasBand = [...gens].some((gid) => { const g = s.nodes[gid!]; return g?.kind === "group" && !!g.gen && BANDS.has(g.gen.asset); });
+    const rank = (t: T) => { if (!hasBand) return 0; const a = assetOf(t); return COVER.has(a) ? 0 : BANDS.has(a) ? 1 : 2; };
+    const ky = (t: T) => { const n = nodeOf(t), key = n.parent + ":" + n.gi; return [rank(t), base.get(key) ?? n.t.y, seq.get(key)!] as const; };
+    items.sort((a, b) => { const [ra, ya, sa] = ky(a), [rb, yb, sb] = ky(b); return ra - rb || ya - yb || sa - sb; });      // stable: parts of one item keep their order
     out.push(...shadows, ...items); i = j;
   }
   return out;

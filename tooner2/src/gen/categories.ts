@@ -35,6 +35,12 @@ export const CATEGORIES: Category[] = [
     K("night-lake", "Glinting night lake", "water", { opts: { reflect: 0.7, ripple: 8, glints: 2.2 }, colors: ["#3a4a9a", "#0e1640", "#c8d4ff", "#e0e8ff"] }),
     K("pond", "Pond (piece)", "water", { piece: true, opts: { reflect: 0.75, ripple: 4 } }),
     K("river", "River (draw it)", "water", { river: true, opts: { reflect: 0.6, ripple: 5 }, note: "Path scatter (M): draw the river from far to near, it widens toward you (4c98 valley)" }) ] },
+  { id: "roads", label: "Roads & paths", kinds: [
+    K("road", "Road", "road"), K("city-road", "City road + sidewalks", "road", { opts: { sidewalk: true } }), K("country-road", "Country road", "road", { opts: { lines: false }, colors: ["#6a6458", "#e8e0d0", "#e8e0d0", "#8a8270", "#4a4438", "#b8b098"] }),
+    K("dirtpath", "Dirt path", "dirtpath"), K("sand-path", "Sand path", "dirtpath", { opts: { ruts: false }, colors: ["#e2c890", "#c8a870", "#b89060", "#f0e0c0", "#a08050", "#8ab060"] }),
+    K("forest-trail", "Forest trail", "dirtpath", { opts: { detail: 1.8 }, colors: ["#7a5a3a", "#5a4028", "#4a3220", "#8a8a80", "#3a2a1a", "#3f7a33"] }),
+    K("bricks", "Brick path", "bricks"), K("cobble", "Cobblestones", "bricks", { opts: { style: "cobble" }, colors: ["#8a8a90", "#a4a4aa", "#6e6e76", "#4a4a50", "#7a7a80"] }),
+    K("river-band", "River", "water", { river: true, opts: { reflect: 0.6, ripple: 5 } }) ] },
   { id: "fire", label: "Fire", kinds: [K("campfire", "Campfire", "fire"), K("bonfire", "Bonfire", "fire", { opts: { style: "bonfire", embers: 14 }, size: 150 }), K("torch", "Torch", "fire", { opts: { style: "torch", embers: 3 }, size: 50 }),
     K("candle", "Candle", "fire", { opts: { style: "candle", embers: 0, flicker: 0.35 }, size: 26 }), K("magic-fire", "Magic fire", "fire", { colors: ["#1c4fe8", "#3ea0ff", "#9ae0ff", "#f0fbff", "#4a3a5a", "#2a2238", "#7a8090", "#4b505a"] }), K("flame", "Flame only", "fire", { opts: { style: "flame" } })] },
   { id: "buildings", label: "Buildings", kinds: [K("building", "Mixed", "building"), K("houses", "Houses", "building", { opts: { style: "house" } }), K("apartments", "Apartments", "building", { opts: { style: "apartment" } }),

@@ -5,7 +5,7 @@ import { paintShape } from "../core/geom";
 import type { AssetId, GenSpec, Id, Scene } from "../core/types";
 import { useApp } from "../ui/store";
 import { ASSETS, type Item } from "./assets";
-import { addGenerator, addPoints, buildVariant, chunkW, defaultSpec, genOf, groundScale, groundSpec, instances, newPoints } from "./generate";
+import { addGenerator, addPoints, buildVariant, chunkW, defaultSpec, genOf, groundScale, groundSpec, instances, isChunk, newPoints } from "./generate";
 import { themeColors, type ThemeId } from "./themes";
 import { simplify } from "../core/fit";
 import { kindById, kindColors, riverPolygon } from "./categories";
@@ -54,6 +54,7 @@ export function placeTool(): ToolHandler {
     move(p) { hover = p; if (down) cur = p; },
     up() {
       if (!down) return;
+      if (ASSETS[lib.asset].band) { down = cur = null; S().say(ASSETS[lib.asset].label + ": draw it with Path scatter (M) - from far to near"); S().setTool("path"); return; }
       const s = S(), m = ASSETS[lib.asset], sz = size(), at = down;
       down = cur = null;
       if (m.kind === "layer" && !piece()) { const r = addGenerator(s.doc.scene, specFor("area", { area: layerArea(lib.asset, at.wy, sz), size: sz, opts: lib.asset === "sky" || lib.asset === "water" ? {} : { layers: lib.asset === "mountains" ? 2 : 1 } })); s.setScene(r.scene, "Add " + m.label); s.select([r.id]); return; }
@@ -177,9 +178,15 @@ export function pathTool(): ToolHandler {
       if (raw.length < 3) return;
       if (raw.length > 3 && Math.hypot(raw[0][0] - raw[raw.length - 1][0], raw[0][1] - raw[raw.length - 1][1]) * p.zoom < 3) raw.pop();      // a closed loop: same first / last point would collapse the simplification
       const path = simplify(raw, 2 / p.zoom).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]), s = S();
-      const river = lib.asset === "water" && !!curKind()?.river;      // a river: the drawn line (far -> near) becomes a band that widens toward the viewer
+      const len = path.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - path[i][0], q[1] - path[i][1]), 0), open = Math.hypot(path[0][0] - path[path.length - 1][0], path[0][1] - path[path.length - 1][1]) > len * 0.15;
+      const river = lib.asset === "water" && (!!curKind()?.river || open);      // water: an open line = a river that widens toward the viewer; a closed loop = a lake shore
       const shore = river ? riverPolygon(path, Math.max(40, lib.band * lib.scale)).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]) : path;
-      const r = addGenerator(s.doc.scene, specFor("path", { path: shore, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, pathAlign: lib.pathAlign, band: lib.band }));      // water: the drawn loop is the shore
+      const band = !!ASSETS[lib.asset].band, extra: Partial<GenSpec> = band ? { path, pathMode: "on" } : { path: shore, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, pathAlign: lib.pathAlign, band: lib.band };
+      const sp = specFor("path", extra); if (band) sp.opts = { width: Math.round(300 * lib.scale), ...(sp.opts ?? {}) };
+      // ground things (roads, paths, water) go under the standing items (trees, houses), just above the last ground layer / ground cover
+      let at: number | undefined;
+      if (band || lib.asset === "water") { const sc = s.doc.scene; at = 0; sc.root.forEach((id, i) => { const n = sc.nodes[id]; if (n?.kind === "group" && n.gen && ((ASSETS[n.gen.asset]?.kind === "layer" && !isChunk(n.gen)) || n.gen.asset === "grass" || n.gen.asset === "flowers")) at = i + 1; else if (!(n?.kind === "group" && n.gen)) at = Math.max(at!, i + 1); }); }
+      const r = addGenerator(s.doc.scene, sp, undefined, at);
       s.setScene(r.scene, "Path scatter: " + ASSETS[lib.asset].label); s.select([r.id]);
     },
     overlay(x, px) {

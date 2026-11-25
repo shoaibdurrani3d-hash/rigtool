@@ -30,3 +30,24 @@ describe("Editable paths", () => {
     expect(f(30, 20)[0]).toBeCloseTo(30); expect(f(30, 20)[1]).toBeCloseTo(20);
   });
 });
+
+describe("Path bands (roads, dirt, bricks)", () => {
+  it("the band widens toward the viewer and its details follow the path", async () => {
+    const { bandFrames, road } = await import("../../src/gen/band");
+    const ctx = { size: 300, w: 0, h: 0, colors: ["#333333", "#ffffff", "#ffcc00", "#888888", "#222222", "#cccccc"], opts: { width: 300, far: 0.1 }, layer: 0, layers: 1, poly: [[1500, 300], [1200, 600], [960, 1080]] as [number, number][] };
+    const F = bandFrames(ctx.poly, ctx as never);
+    expect(F[0].w).toBeLessThan(40); expect(F[F.length - 1].w).toBeGreaterThan(280);
+    const { rng } = await import("../../src/gen/rand");
+    const it = road(rng(1), ctx as never), dashes = it.parts.find((p) => p.name === "centre line")!.d!.split("M").length - 1;
+    expect(dashes).toBeGreaterThan(5);
+    expect(it.parts.some((p) => p.name === "asphalt")).toBe(true);
+  });
+  it("a road generator is one band along its path; with the 3/4 ground its width follows the ground", async () => {
+    const { addGenerator, defaultSpec, setGround } = await import("../../src/gen/generate");
+    const { emptyScene } = await import("../../src/core/doc");
+    let s = addGenerator(emptyScene(), defaultSpec("road", "path", undefined, { path: [[900, 500], [960, 1000]], opts: { width: 300 } })).scene;
+    expect(Object.values(s.nodes).filter((n) => n.kind === "shape" && n.name.endsWith("asphalt")).length).toBe(1);
+    s = setGround(s, { on: true, horizon: 450, far: 0.1, grid: true });
+    expect(Object.values(s.nodes).some((n) => n.kind === "shape" && n.name.endsWith("asphalt"))).toBe(true);
+  });
+});

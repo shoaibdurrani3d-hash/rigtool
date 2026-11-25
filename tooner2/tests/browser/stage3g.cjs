@@ -78,6 +78,21 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await drag([[300, 800], [900, 800], [1500, 800]]); await idle(); g = await lastGen();
   const p0 = g.gen.path[0]; await p.keyboard.press("d"); await drag([[p0[0], p0[1]], [p0[0] + 100, p0[1] - 250]]); await idle(); g = await node(g.id);
   ok(Math.abs(g.gen.path[0][0] - (p0[0] + 100)) < 3 && Math.abs(g.gen.path[0][1] - (p0[1] - 250)) < 3, "(3) Edit points on a path-scatter path: the first point moves and the trees re-flow");
+  // ===== (4) roads / paths / rivers along a drawn line: a band under the trees, thin far, wide near
+  await load({}, []); await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="meadow"]'); await idle(); await S(() => window.__t2.useApp.setState({ selection: [] }));
+  await p.click('[data-cat="roads"]'); await p.click('[data-kind="road"]'); await p.keyboard.press("m"); await drag([[1500, 330], [1250, 520], [1050, 760], [960, 1080]], 6); await idle();
+  let sc = await S(() => { const s = window.__t2.useApp.getState().doc.scene; return s.root.map((id) => s.nodes[id]).filter((n) => n.gen).map((n) => n.gen.asset); });
+  const drawn = await S(() => window.__t2.drawOrderNames ? window.__t2.drawOrderNames() : null);
+  const idx = (re) => drawn ? drawn.findIndex((x) => re.test(x)) : -1, lastIdx = (re) => drawn ? drawn.length - 1 - [...drawn].reverse().findIndex((x) => re.test(x)) : -1;
+  ok(drawn && lastIdx(/^Grass/) < idx(/^Road/) && lastIdx(/^Road/) < idx(/^Round tree \d+ · trunk/) + 1e9 && idx(/^Road/) < lastIdx(/^Round tree/), "(4) the road is drawn above all the grass and under the trees (draw order)");
+  g = await S(() => { const s = window.__t2.useApp.getState().doc.scene; return s.nodes[s.root.find((id) => s.nodes[id].gen?.asset === "road")]; });
+  const ks2 = await kids(g.id), asphalt = ks2.find((q) => q.name.endsWith("asphalt")), cl = ks2.find((q) => q.name.endsWith("centre line"));
+  const ap = pts(asphalt.geom.d), N = ap.length, wAt = (i) => Math.hypot(ap[i][0] - ap[N - 1 - i][0], ap[i][1] - ap[N - 1 - i][1]), wFar = wAt(0), wNear = wAt(Math.floor(N / 2) - 1);      // left edge forward + right edge back: pairs across the road
+  ok(asphalt && cl && cl.geom.d.split("M").length > 6 && wNear > wFar * 5, `(4) Road: one band with centre dashes, thin far away (${Math.round(wFar)}) and wide near (${Math.round(wNear)})`);
+  await S(() => window.__t2.useApp.setState({ selection: [] })); await p.click('[data-cat="water"]'); await p.click('[data-kind="lake"]'); await p.keyboard.press("m");
+  await drag([[600, 500], [500, 750], [650, 1050]], 6); await idle(); g = await lastGen();
+  sc = await S(() => { const s = window.__t2.useApp.getState().doc.scene; return s.root.map((id) => s.nodes[id]).filter((n) => n.gen && n.gen.asset === "water").map((n) => n.gen.path.length); });
+  ok(sc.length === 1 && sc[0] > 20, "(4) water drawn as an open line becomes a river band (not a sliver)");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close(); console.log(fails ? `\n${fails} FAILED` : "\nall ok"); process.exit(fails ? 1 : 0);
 })();

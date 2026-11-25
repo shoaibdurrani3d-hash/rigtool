@@ -5,6 +5,7 @@ import type { AssetId, Blend, Geom, Glow, Motion, Paint, Stroke } from "../core/
 import { blobD, circleD, dOfNodes, P, polyD, shade, type Ball, type V } from "./field";
 import { fitPath } from "../core/fit";
 import { clamp, fbm1, lerp, pick, range, type R } from "./rand";
+import { brickPath, dirtPath, road } from "./band";
 
 export interface Part { name: string; geom?: Geom; d?: string; fill: Paint | null; stroke?: Stroke | null; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number; sil?: boolean; blur?: number; layer?: string; motion?: Motion[]; sy?: number; water?: import("../core/types").WaterFx }      // motion = this part's own motion (else the generator's)      // sil = part of the silhouette (cast shadow)
 export interface Item { parts: Part[]; h: number }      // h = height (sway: the bend reaches its full amount at the top)
@@ -12,7 +13,8 @@ export interface BuildCtx { size: number; w: number; h: number; colors: string[]
 export interface AssetMeta {
   id: AssetId; label: string; kind: "item" | "layer"; size: number; colors: string[]; density: number; motion: Motion | null;
   flip?: boolean; flat?: boolean; depth?: number; even?: boolean; build: (r: R, c: BuildCtx) => Item;
-  chunk?: { w: number; s: number; density: number };      // layers used as items (Place-brush / path scatter / symbol tools): one peak / mound / pond / block of towers; w = width : height, s = size vs the layer
+  chunk?: { w: number; s: number; density: number };
+  band?: boolean;      // drawn along a Path scatter line as a band (road, dirt path, bricks): thin far away, wide near      // layers used as items (Place-brush / path scatter / symbol tools): one peak / mound / pond / block of towers; w = width : height, s = size vs the layer
 }
 // a layer built as one piece (chunk): heights fade to the ground at both ends (sin window over 0..W)
 const taper = (x: number, W: number) => Math.pow(Math.max(0, Math.sin((Math.PI * Math.min(W, Math.max(0, x))) / Math.max(1, W))), 0.7);
@@ -499,6 +501,9 @@ function tent(r: R, c: BuildCtx): Item {
 
 const sway = (strength: number, stiffness: number, flutter: number): Motion => ({ type: "sway", strength, stiffness, flutter });
 export const ASSETS: Record<AssetId, AssetMeta> = {
+  road: { id: "road", label: "Road", kind: "layer", band: true, size: 300, density: 0, colors: ["#3a3d48", "#f2f2ee", "#f2c230", "#8a8d98", "#2e3038", "#c9c2b8"], motion: null, depth: 1, build: road },
+  dirtpath: { id: "dirtpath", label: "Dirt path", kind: "layer", band: true, size: 260, density: 0, colors: ["#a87a4f", "#8a5f3a", "#6f4a2c", "#a8a49c", "#4f3a2a", "#5f9a3e"], motion: null, depth: 1, build: dirtPath },
+  bricks: { id: "bricks", label: "Brick path", kind: "layer", band: true, size: 240, density: 0, colors: ["#b05a3a", "#c87050", "#8f4428", "#5a3e30", "#8a7a6a"], motion: null, depth: 1, build: brickPath },
   pine: { id: "pine", label: "Pine", kind: "item", size: 260, density: 0.25, colors: ["#1b4636", "#2c6a45", "#58a35f", "#5a3a26", "#8a6040"], motion: sway(0.5, 0.6, 0.3), build: pine },
   roundtree: { id: "roundtree", label: "Round tree", kind: "item", size: 250, density: 0.2, colors: ["#2b5c33", "#3f8243", "#77bb58", "#5a3a26", "#8a6040"], motion: sway(0.5, 0.5, 0.5), build: roundtree },
   bush: { id: "bush", label: "Bush", kind: "item", size: 80, density: 0.35, colors: ["#2a5a31", "#3f7d3c", "#6eab4f", "#e8506a"], motion: sway(0.35, 0.7, 0.6), build: bush },
