@@ -81,7 +81,15 @@ export function instances(spec: GenSpec, skip: Set<number> = new Set(), avoid: [
   }
   return applyEdits(spec, placeAll(spec, skip, avoid), skip);
 }
+// ground plane: the scale at a ground point (1 at the frame bottom, ~0 at the horizon, never below far)
+export const groundScale = (g: NonNullable<GenSpec["ground"]>, y: number) => Math.min(1.6, Math.max(g.far, (y - g.horizon) / Math.max(1, g.h - g.horizon)));
+const onGround = (spec: GenSpec) => !!spec.ground && !ASSETS[spec.asset].flat && (ASSETS[spec.asset].kind === "item" || isChunk(spec));
 function placeAll(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): Inst[] {
+  const out = placeAll0(spec, skip, avoid);
+  if (onGround(spec) && spec.mode !== "area") for (const it of out) { const f = groundScale(spec.ground!, it.y); it.s *= f; it.persp = f; it.depth = Math.min(it.depth, 0.72 + 0.28 * Math.min(1, f)); }      // far items: smaller + a little haze
+  return out;
+}
+function placeAll0(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): Inst[] {
   const meta = ASSETS[spec.asset], V = variantCount(spec), out: Inst[] = [], vr = clamp(spec.variation);
   const dF = spec.depthFar ?? meta.depth ?? 1, dN = spec.depthNear ?? meta.depth ?? 1;
   let next = 0;
@@ -98,7 +106,8 @@ function placeAll(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): 
   if (spec.mode === "area" && spec.area) {
     const a = spec.area, x0 = Math.min(a.x0, a.x1), x1 = Math.max(a.x0, a.x1), y0 = Math.min(a.y0, a.y1), y1 = Math.max(a.y0, a.y1);
     const r = rng(spec.seed * 31 + 7), persp = meta.flat ? 1 : Number(spec.opts?.persp ?? 0.5), dens = Math.max(0.002, spec.density ?? meta.density);
-    const rNear = Math.sqrt(7000 / dens), ty = (y: number) => (y1 > y0 ? (y - y0) / (y1 - y0) : 1), sAt = (y: number) => lerp(persp, 1, ty(y));
+    const G = onGround(spec) ? spec.ground! : null;
+    const rNear = Math.sqrt(7000 / dens), ty = (y: number) => (y1 > y0 ? (y - y0) / (y1 - y0) : 1), sAt = (y: number) => (G ? groundScale(G, y) : lerp(persp, 1, ty(y)));
     const cl = clamp(spec.cluster ?? 0), clS = rNear * 3.5;
     const pts = poisson(r, x0, y0, x1, y1, (_x, y) => rNear * sAt(y), MAX_ITEMS * 2);
     for (const [x, y] of pts) {
@@ -238,7 +247,16 @@ function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
   return { ...scene, nodes };
 }
 
-export function addGenerator(scene: Scene, spec: GenSpec, name?: string, index?: number): { scene: Scene; id: Id } {
+// the ground plane of the scene, as generators carry it (undefined when off)
+export const groundSpec = (scene: Scene): GenSpec["ground"] => (scene.ground?.on ? { horizon: scene.ground.horizon, far: scene.ground.far, h: scene.frame.h } : undefined);
+// turn the ground plane on / off / move it: every generator follows
+export function setGround(scene: Scene, ground: NonNullable<Scene["ground"]>): Scene {
+  let s: Scene = { ...scene, ground }; const gs = groundSpec(s);
+  for (const g of generators(s)) if (JSON.stringify(g.gen!.ground) !== JSON.stringify(gs)) s = regenerate(s, g.id, { ground: gs });
+  return s;
+}
+export function addGenerator(scene: Scene, spec0: GenSpec, name?: string, index?: number): { scene: Scene; id: Id } {
+  const spec: GenSpec = scene.ground?.on && !spec0.ground ? { ...spec0, ground: groundSpec(scene) } : spec0;
   const id = uid("g"), g: GroupNode = { id, kind: "group", name: name ?? genName(spec), parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: [], gen: spec };
   const root = [...scene.root]; root.splice(index ?? root.length, 0, id);
   return { scene: rebuild(withAsset({ ...scene, nodes: { ...scene.nodes, [id]: g }, root }, spec.asset), g, spec), id };

@@ -66,3 +66,24 @@ describe("Categories + kinds", () => {
     expect(w(n - 1)).toBeGreaterThan(w(0) * 4);
   });
 });
+
+describe("3/4 ground plane + templates", () => {
+  it("items get smaller toward the horizon, wherever they are placed; area fills too", async () => {
+    const { setGround, groundScale } = await import("../../src/gen/generate");
+    let s = emptyScene(); s = addGenerator(s, defaultSpec("tent", "single", undefined, { points: [{ x: 500, y: 1000, s: 1, seed: 1 }, { x: 900, y: 500, s: 1, seed: 2 }] })).scene;
+    s = setGround(s, { on: true, horizon: 400, far: 0.1, grid: true });
+    const g = Object.values(s.nodes).find((n) => n.kind === "group")! as GroupNode, it = instances(g.gen!);
+    const near = it.find((q) => q.y === 1000)!, far = it.find((q) => q.y === 500)!;
+    expect(far.s / near.s).toBeCloseTo(groundScale(g.gen!.ground!, 500) / groundScale(g.gen!.ground!, 1000), 1);
+    expect(far.s).toBeLessThan(near.s * 0.3);
+    const off = setGround(s, { on: false, horizon: 400, far: 0.1, grid: true }), g2 = off.nodes[g.id] as GroupNode;
+    expect(g2.gen!.ground).toBeUndefined();
+    const a = addGenerator(s, defaultSpec("rock", "area", undefined, { area: { x0: 0, y0: 450, x1: 1920, y1: 1080 } })).scene;      // new generators follow the ground
+    expect((Object.values(a.nodes).filter((n) => n.kind === "group") as GroupNode[]).every((q) => !!q.gen!.ground)).toBe(true);
+  });
+  it("every template builds a scene with generators and lights", async () => {
+    const { TEMPLATES } = await import("../../src/gen/templates");
+    for (const t of TEMPLATES) { const s = t.build(emptyScene()); expect(Object.values(s.nodes).filter((n) => n.kind === "group").length).toBeGreaterThan(3); expect((s.lights ?? []).length).toBeGreaterThan(0); }
+    expect(TEMPLATES.find((t) => t.id === "campsite")!.build(emptyScene()).ground?.on).toBe(true);
+  });
+});

@@ -74,7 +74,11 @@ export interface UserAsset {
 export interface ShadowSpec { type: "off" | "sharp" | "soft"; angle: number; length: number; color: string; opacity: number; fade: boolean; multiply: boolean; fromLight: boolean }      // angle in degrees on the ground: 0 = right, 90 = toward the viewer
 // per-item edits from the symbol tools (shifter / sizer / spinner / screener / sprayer-erase), kept across regenerates
 export interface ItemEdit { dx?: number; dy?: number; s?: number; rot?: number; op?: number; del?: boolean }
+// 3/4 ground plane (Stage 3): items stand on a ground seen from above at an angle; their size follows the distance below the horizon
+// (true perspective: scale ~ y - horizon), far items get depth haze. far = the smallest scale (at / above the horizon).
+export interface Ground { on: boolean; horizon: number; far: number; grid: boolean }
 export interface GenSpec {
+  ground?: { horizon: number; far: number; h: number };      // copied from scene.ground when it is on (generated items scale with it)
   asset: AssetId;
   mode: "single" | "area" | "brush" | "path";
   seed: number;
@@ -123,7 +127,7 @@ export interface Light {
   color: string; intensity: number; radius: number; spread: number; rim: number; halo: number;      // spread = spot half angle (deg), rim = rim light strength (sun)
   link: "all" | "only" | "except"; ids: Id[];
 }
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture> }      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground }      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

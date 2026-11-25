@@ -5,7 +5,7 @@ import { paintShape } from "../core/geom";
 import type { AssetId, GenSpec, Id, Scene } from "../core/types";
 import { useApp } from "../ui/store";
 import { ASSETS, type Item } from "./assets";
-import { addGenerator, addPoints, buildVariant, chunkW, defaultSpec, genOf, instances, newPoints } from "./generate";
+import { addGenerator, addPoints, buildVariant, chunkW, defaultSpec, genOf, groundScale, groundSpec, instances, newPoints } from "./generate";
 import { themeColors, type ThemeId } from "./themes";
 import { simplify } from "../core/fit";
 import { kindById, kindColors, riverPolygon } from "./categories";
@@ -64,7 +64,7 @@ export function placeTool(): ToolHandler {
     },
     overlay(x, px) {
       const at = down ?? hover; if (!at) return;
-      const m = ASSETS[lib.asset], sz = size();
+      const m = ASSETS[lib.asset], gs = groundSpec(S().doc.scene), sz = size() * (gs && !m.flat ? groundScale(gs, at.wy) : 1);      // 3/4 ground: the preview shows the size it will get there
       if (m.kind === "layer" && !piece()) { x.save(); x.setLineDash([6 * px, 4 * px]); x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px; x.beginPath(); x.moveTo(-1e5, at.wy); x.lineTo(1e5, at.wy); x.stroke(); x.restore(); label(x, px, at.wx + 10 * px, at.wy - 8 * px, `${m.label}: click to add (ground line here)`); return; }
       const key = lib.asset + lib.theme + lib.scale + lib.kind;
       if (key !== pvKey) { pvKey = key; const sp = specFor("single", { seed: 1 }); pv = piece() ? buildVariant({ ...sp, opts: { ...sp.opts, chunk: true } }, 0, chunkW(sp), sp.size) : buildVariant(sp, 0); }

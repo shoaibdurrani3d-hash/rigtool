@@ -9,6 +9,7 @@ import { useApp } from "../ui/store";
 import type { ModeModule } from "./registry";
 import { GenEditor, Library, QuickScenes, WindPanel } from "../gen/panel";
 import { Section } from "../ui/Section";
+import { GroundPanel, groundTool } from "../gen/ground";
 import { areaTool, brushTool, pathTool, placeTool } from "../gen/tools";
 import { symbolTool } from "../gen/symbols";
 
@@ -63,6 +64,7 @@ function Panel() {
   const sections: { id: string; title: string; groups: string[]; body: JSX.Element }[] = [
     { id: "library", title: "Generators · nature library", groups: ["Generate", "Symbol tools"], body: <Library /> },
     { id: "quick", title: "Generators · quick scenes", groups: [], body: <QuickScenes /> },
+    { id: "ground", title: "Ground · 3/4 view", groups: ["Ground"], body: <GroundPanel /> },
     { id: "wind", title: "Scene wind", groups: [], body: <WindPanel /> },
     { id: "shapes", title: "Shapes · colour", groups: ["Shapes", "Paint", "Pens"], body: <>
       <div className="dim">Colour for new shapes and pens (scene palette)</div>
@@ -109,6 +111,7 @@ const mode: ModeModule = {
     { id: "place", group: "Generate", label: "Place", key: "T", hint: "Click to place the library item (drag up = size)", handler: placeTool },
     { id: "area", group: "Generate", label: "Area fill", key: "F", hint: "Drag a box: filled with the library item (blue noise, far = smaller)", handler: areaTool },
     { id: "brush", group: "Generate", label: "Symbol sprayer", key: "B", hint: "Paint library items (tablet pressure = size); Alt + drag erases items", handler: brushTool },
+    { id: "ground", group: "Ground", label: "Ground (3/4 view)", key: "H", hint: "Drag to move the horizon of the 3/4 ground plane (items shrink toward it)", handler: groundTool },
     { id: "path", group: "Generate", label: "Path scatter", key: "M", hint: "Draw a path: items on it, under / above it, or filling it (mode in the panel)", handler: pathTool },
     { id: "shift", group: "Symbol tools", label: "Symbol shifter", key: "J", hint: "Brush over items to push them along", handler: symbolTool("shift") },
     { id: "scrunch", group: "Symbol tools", label: "Symbol scruncher", key: "U", hint: "Brush to pull items together (Alt = push apart)", handler: symbolTool("scrunch") },

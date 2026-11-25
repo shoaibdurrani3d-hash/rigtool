@@ -10,6 +10,7 @@ import { addSource, assetFromShapes, assetFromSVG, ensureLib, exportLib, importL
 import { saveText } from "../platform";
 import type { ShapeNode, UserAsset } from "../core/types";
 import { quickScene, QUICK, type QuickId } from "./quick";
+import { TEMPLATES } from "./templates";
 import { THEME_IDS, THEMES, themeColors, type ThemeId } from "./themes";
 import { drawItem, lib } from "./tools";
 import { CATEGORIES, CAT_LABEL, MYART, catOf, kindColors, riverPolygon, userCat, type Kind } from "./categories";
@@ -289,6 +290,8 @@ export function QuickScenes() {
     <div className="quick">
       <label className="prop"><span>Time of day</span><select className="quick-theme" value={theme} onChange={(e) => setTheme(e.target.value as ThemeId | "random")}><option value="random">Random</option>{THEME_IDS.map((t) => <option key={t} value={t}>{THEMES[t].label}</option>)}</select></label>
       <div className="row">{QUICK.map((q) => <button key={q.id} data-quick={q.id} onClick={() => make(q.id)}>{q.label}</button>)}</div>
+      <div className="dim">Templates (generators + light setup; Campsite uses the 3/4 ground)</div>
+      <div className="grid2 templates">{TEMPLATES.map((t) => <button key={t.id} data-template={t.id} title={t.note} onClick={() => { const s = useApp.getState(), T0 = performance.now(), next = t.build(s.doc.scene); s.setScene(next, "Template: " + t.label); s.select([]); s.say(`${t.label}: ${Object.keys(next.nodes).length} shapes in ${Math.round(performance.now() - T0)} ms`); }}>{t.label}</button>)}</div>
       <button className="reroll-all" onClick={() => { const s = useApp.getState(); s.setScene(rerollAll(s.doc.scene), "Reroll everything"); }}>🎲 Reroll all generators</button>
       <p className="dim">Replaces the scene (Ctrl+Z brings it back). Every part stays a generator: select a tree to reroll, recolour or lock it.</p>
     </div>
