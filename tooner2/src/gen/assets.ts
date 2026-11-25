@@ -264,6 +264,12 @@ function water(r: R, c: BuildCtx): Item {
   const top = poly ? Math.min(...poly.map((q) => q[1])) : -H, bodyD = poly ? polyD(poly) : polyD([[-40, -H], [W + 40, -H], [W + 40, 2], [-40, 2]]);
   const fx = { reflect: typeof o.reflect === "number" ? o.reflect : 0.6, ripple: typeof o.ripple === "number" ? o.ripple : 6, speed: typeof o.speed === "number" ? o.speed : 1, fade: Math.max(40, (0 - top) * 0.9) };
   const parts: Part[] = [{ name: "water", d: bodyD, fill: lin(0, top, 0, 0, col(c.colors, 0), col(c.colors, 1)), water: fx, move: false }];
+  if (poly && o.depth !== false) {      // depth: the shape's middle is deeper (darker), the shallows by the shore lighter - drawn over the reflection, see-through
+    const cx = poly.reduce((a, q) => a + q[0], 0) / poly.length, cy = poly.reduce((a, q) => a + q[1], 0) / poly.length, dk = col(c.colors, 1);
+    parts.push({ name: "shallows", d: polyD(poly), fill: solid(mixHex(col(c.colors, 0), "#ffffff", 0.25)), opacity: 0.18, move: false });
+    [[0.78, 0.22], [0.52, 0.3], [0.28, 0.36]].forEach(([k, op]) => parts.push({ name: "deep water", d: polyD(poly.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k] as V)), fill: solid(dk), opacity: op, blur: Math.max(2, (Math.max(...poly.map((q) => q[0])) - Math.min(...poly.map((q) => q[0]))) * 0.03), move: false }));
+    parts.push({ name: "shore line", d: polyD(poly), fill: null, stroke: { color: col(c.colors, 3, "#ffffff"), width: Math.max(1.5, H * 0.006) }, opacity: 0.6, move: false });
+  }
   if (!poly) parts.push({ name: "shore light", d: polyD([[-40, -H], [W + 40, -H], [W + 40, -H + Math.max(2, H * 0.012)], [-40, -H + Math.max(2, H * 0.012)]]), fill: solid(col(c.colors, 3, "#ffffff")), opacity: 0.55, move: false });
   // glints: short light streaks, more and longer near the shore line (far = flatter), each twinkling on its own
   const inside = (x: number, y: number) => { if (!poly) return true; let cc = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > y) !== (poly[j][1] > y) && x < ((poly[j][0] - poly[i][0]) * (y - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) cc = !cc; return cc; };
