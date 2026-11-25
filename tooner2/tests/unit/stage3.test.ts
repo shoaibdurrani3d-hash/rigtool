@@ -123,3 +123,30 @@ describe("Stage 3 part 2: water + fire", async () => {
     expect(torch.parts.some((p) => p.name === "logs" || p.name === "stones")).toBe(false);
   });
 });
+
+describe("Stage 3 part 3: buildings + props", async () => {
+  const { ASSETS } = await import("../../src/gen/assets");
+  const ctx = (opts: Record<string, number | string | boolean>, size = 320) => ({ size, w: 1000, h: 400, colors: ASSETS.building.colors, opts, layer: 0, layers: 1 });
+  it("buildings: house / apartment / tower each have their parts; lit fraction controls the lit windows", () => {
+    const names = (st: string, seed = 1) => ASSETS.building.build(rng(seed), ctx({ style: st })).parts.map((p) => p.name);
+    expect(names("house")).toEqual(expect.arrayContaining(["walls", "roof", "door", "chimney", "window frames"]));
+    expect(names("apartment")).toEqual(expect.arrayContaining(["walls", "cornice", "floor bands"]));
+    expect(names("tower")).toEqual(expect.arrayContaining(["walls", "wall shade"]));
+    const dark = ASSETS.building.build(rng(3), ctx({ style: "tower", lit: 0 })).parts, bright = ASSETS.building.build(rng(3), ctx({ style: "tower", lit: 1 })).parts;
+    expect(dark.some((p) => p.name === "lit windows")).toBe(false);
+    expect(bright.some((p) => p.name === "windows")).toBe(false);
+    expect(bright.find((p) => p.name === "lit windows")!.glow).toBeTruthy();
+    for (let s = 1; s <= 8; s++) { const it = ASSETS.building.build(rng(s), ctx({ style: "mixed" })); expect(it.parts.every((p) => (p.d ? p.d.length > 10 : true))).toBe(true); expect(Math.abs(geomBox({ type: "path", d: it.parts.find((p) => p.name === "walls")!.d! }).y1)).toBeLessThan(1); }
+  });
+  it("skyline layers fade toward the haze; lamps have glass with glow + light cone; fences tile along a path", () => {
+    const sky = ASSETS.skyline.build(rng(1), { size: 400, w: 1920, h: 400, colors: ASSETS.skyline.colors, opts: {}, layer: 0, layers: 3 });
+    expect(sky.parts[0].d!.length).toBeGreaterThan(100);
+    const lamp = ASSETS.lamp.build(rng(1), { size: 170, w: 0, h: 0, colors: ASSETS.lamp.colors, opts: { style: "double" }, layer: 0, layers: 1 });
+    expect(lamp.parts.filter((p) => p.name === "light cone").length).toBe(2);
+    expect(lamp.parts.find((p) => p.name === "lamp glass")!.glow).toBeTruthy();
+    const sp = defaultSpec("fence", "path", undefined, { seed: 1, path: [[0, 900], [1000, 900]], pathMode: "on" });
+    const it = instances(sp), step = sp.size * 1.2;
+    expect(it.length).toBeGreaterThanOrEqual(Math.floor(1000 / step));
+    for (let i = 1; i < it.length; i++) expect(it[i].x - it[i - 1].x).toBeLessThanOrEqual(step + 1e-6);      // panels touch: no gaps
+  });
+});

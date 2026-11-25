@@ -174,6 +174,20 @@ export function GenEditor() {
         {range("glints", "Glints", 0, 2.5, 0.05, Number(opt("glints", 1)), (v) => ({ opts: { ...sp.opts, glints: v } }))}
         <p className="dim">The water mirrors everything drawn before it (sky, mountains, the far shore). Draw a lake shape with Path scatter (M).</p>
       </> : null}
+      {sp.asset === "building" ? <>
+        <div className="dim">Style</div>
+        <Seg cls="bld-style" value={String(opt("style", "mixed")) as "mixed"} options={[["mixed", "Mixed"], ["house", "Houses"], ["apartment", "Apartments"], ["tower", "Towers"], ["town", "Town"], ["city", "City"]] as never} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "building style")} />
+        {range("lit", "Lit windows", 0, 1, 0.01, Number(opt("lit", 0.45)), (v) => ({ opts: { ...sp.opts, lit: v } }))}
+        <label className="prop"><span>Roof details</span><input type="checkbox" checked={opt("roof", true) !== false} onChange={(e) => set({ opts: { ...sp.opts, roof: e.target.checked } }, "roof details")} /></label>
+        <p className="dim">Colour 0 / 8+ are wall colours (each building picks one), 2 roof, 3 glass, 6 lit windows.</p>
+      </> : null}
+      {sp.asset === "skyline" ? range("lit", "Lit windows", 0, 1, 0.01, Number(opt("lit", 0.25)), (v) => ({ opts: { ...sp.opts, lit: v } })) : null}
+      {sp.asset === "lamp" ? <>
+        <Seg cls="lamp-style" value={String(opt("style", "classic")) as "classic"} options={[["classic", "Classic"], ["double", "Double"], ["modern", "Modern"]] as never} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "lamp style")} />
+        {range("cone", "Light cone", 0, 1, 0.01, Number(opt("cone", 0.5)), (v) => ({ opts: { ...sp.opts, cone: v } }))}
+      </> : null}
+      {sp.asset === "fence" ? <Seg cls="fence-style" value={String(opt("style", "iron")) as "iron"} options={[["iron", "Iron"], ["picket", "Picket"]] as never} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "fence style")} /> : null}
+      {sp.asset === "tent" ? <label className="prop"><span>Lit inside</span><input type="checkbox" checked={opt("lit", true) !== false} onChange={(e) => set({ opts: { ...sp.opts, lit: e.target.checked } }, "tent light")} /></label> : null}
       {sp.asset === "fire" ? <>
         <Seg cls="fire-style" value={String(opt("style", "campfire")) as "campfire" | "flame"} options={[["campfire", "Campfire"], ["flame", "Flame only"]]} onPick={(v) => set({ opts: { ...sp.opts, style: v } }, "fire style")} />
         {range("flicker", "Flicker", 0, 1.5, 0.01, Number(opt("flicker", 0.6)), (v) => ({ opts: { ...sp.opts, flicker: v } }))}

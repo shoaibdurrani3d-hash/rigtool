@@ -36,10 +36,13 @@ export function themeColors(asset: AssetId, id: ThemeId): string[] {
   if (asset === "mountains") return [...T.mountains];
   if (asset === "moon") return [...T.moon];
   if (asset === "stars" || asset === "fire") return [...base];      // light sources keep their own colours
+  const keep = asset === "building" ? [6] : asset === "skyline" ? [3] : asset === "lamp" ? [2, 3] : asset === "tent" ? [3] : [];      // lit windows / lamp light stay bright at night
   if (asset === "water") return [mix(T.sky[2], T.sky[3], 0.4), mix(T.sky[1], "#0a1a33", 0.45), mix(T.sky[3], "#ffffff", 0.5), mix(T.sky[2], "#ffffff", 0.6)];      // the water takes the sky's colours
   const out = base.map((c) => darken(mix(c, T.tint, T.mix), T.dark));
   if (asset === "hills") out[3] = T.look(defaultLook()).haze.color;
   if (asset === "flowers") for (let i = 3; i < out.length; i++) out[i] = darken(mix(base[i], T.tint, T.mix * 0.5), T.dark * 0.6);      // petals stay brighter
+  for (const i of keep) out[i] = base[i];
+  if (asset === "skyline") out[2] = T.look(defaultLook()).haze.color;
   return out;
 }
 export const themeLook = (id: ThemeId, kit: string) => THEMES[id].look({ ...defaultLook(), kit });

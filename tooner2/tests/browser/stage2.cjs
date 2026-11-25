@@ -67,7 +67,8 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(JSON.stringify((await kids(g.id)).map((n) => n.geom)) !== geo1, "(2) and every reroll differs again");
   await p.locator('[data-gc="1"]').evaluate((el) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, "#ff0000"); el.dispatchEvent(new Event("input", { bubbles: true })); });
   await p.waitForTimeout(80); await idle();
-  const red = (await probe([[700, 700], [690, 760], [705, 640]])).some((q) => q[0] > 120 && q[1] < 90);
+  const col = []; for (let y = 640; y <= 880; y += 8) col.push([700, y], [690, y], [712, y]);      // a column through the tree (each pine has its own shape)
+  const red = (await probe(col)).some((q) => q[0] > 120 && q[1] < 90);
   ok(red, "(2) changing a generator colour recolours the pine on screen");
   await p.keyboard.press("Control+z");
 

@@ -11,7 +11,7 @@ export interface Item { parts: Part[]; h: number }      // h = height (sway: the
 export interface BuildCtx { size: number; w: number; h: number; colors: string[]; opts: Record<string, number | string | boolean>; layer: number; layers: number; variation?: number; poly?: [number, number][] }      // poly = layer drawn into a shape (path fill), in the item's coordinates
 export interface AssetMeta {
   id: AssetId; label: string; kind: "item" | "layer"; size: number; colors: string[]; density: number; motion: Motion | null;
-  flip?: boolean; flat?: boolean; depth?: number; build: (r: R, c: BuildCtx) => Item;
+  flip?: boolean; flat?: boolean; depth?: number; even?: boolean; build: (r: R, c: BuildCtx) => Item;
 }
 
 const LX = -0.6, LY = -0.8;      // light direction (toward the upper left)
@@ -285,6 +285,192 @@ function fire(r: R, c: BuildCtx): Item {
   return { parts, h: H };
 }
 
+// ---- buildings (Stage 3 part 3): house, apartment block, tower; windows lit at random (glow), a few switch on / off --------
+// colours: 0 wall, 1 wall shade, 2 roof, 3 glass (unlit), 4 frames / trim, 5 door, 6 lit window, 7 details (pipes, tanks), 8.. more wall colours (picked per variant)
+const rectP = (x0: number, y0: number, x1: number, y1: number): string => polyD([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+interface Win { x: number; y: number; w: number; h: number }
+function windowParts(r: R, c: BuildCtx, wins: Win[], lit: number, frames: boolean, mull: boolean, H: number): Part[] {
+  let fr = "", glass = "", on = "", blink = "", mu = "";
+  for (const w of wins) {
+    const f = frames ? Math.max(1, w.w * 0.12) : 0;
+    if (frames) fr += " " + rectP(w.x - f, w.y - f, w.x + w.w + f, w.y + w.h + f);
+    const isOn = r() < lit, g = rectP(w.x, w.y, w.x + w.w, w.y + w.h);
+    if (isOn) { if (r() < 0.12) blink += " " + g; else on += " " + g; } else glass += " " + g;
+    if (mull) { const t = Math.max(0.8, w.w * 0.07); mu += " " + rectP(w.x + w.w / 2 - t / 2, w.y, w.x + w.w / 2 + t / 2, w.y + w.h) + " " + rectP(w.x, w.y + w.h * 0.45 - t / 2, w.x + w.w, w.y + w.h * 0.45 + t / 2); }
+  }
+  const litFill = lin(0, -H, 0, 0, col(c.colors, 6), mixC(col(c.colors, 6), "#ff8a3d", 0.35)), glow = { color: col(c.colors, 6), size: H * 0.025, strength: 0.75 };
+  const out: Part[] = [];
+  if (fr) out.push({ name: "window frames", d: fr.trim(), fill: solid(col(c.colors, 4)) });
+  if (glass) out.push({ name: "windows", d: glass.trim(), fill: lin(0, -H, 0, 0, mixC(col(c.colors, 3), "#ffffff", 0.18), col(c.colors, 3)) });
+  if (on) out.push({ name: "lit windows", d: on.trim(), fill: litFill, glow });
+  if (blink) out.push({ name: "blinking windows", d: blink.trim(), fill: litFill, glow, move: false, motion: [{ type: "twinkle", amount: 1, speed: 0.05 + r() * 0.08 }] });
+  if (mu) out.push({ name: "window bars", d: mu.trim(), fill: solid(col(c.colors, 4)) });
+  return out;
+}
+const mixC = (a: string, b: string, t: number) => { const pa = parseInt(a.slice(1, 7), 16), pb = parseInt(b.slice(1, 7), 16); const ch = (s: number) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return "#" + [16, 8, 0].map((s) => ch(s).toString(16).padStart(2, "0")).join(""); };
+const wallColor = (r: R, c: BuildCtx) => { const extra = c.colors.slice(8); return extra.length && r() < 0.75 ? pick(r, extra) : col(c.colors, 0); };
+function house(r: R, c: BuildCtx, H: number, lit: number): Part[] {
+  const W = H * range(r, 0.95, 1.4), wh = H * range(r, 0.44, 0.58), rh = (H - wh) * range(r, 0.85, 1.05), ov = W * 0.07, wall = wallColor(r, c);
+  const kind = pick(r, ["front", "side", "cross"] as const), parts: Part[] = [];
+  // chimney (behind the roof)
+  const chx = W * range(r, 0.12, 0.3) * (r() < 0.5 ? -1 : 1), chw = W * 0.09;
+  parts.push({ name: "chimney", d: rectP(chx - chw / 2, -wh - rh * 0.95, chx + chw / 2, -wh - rh * 0.3) + " " + rectP(chx - chw * 0.65, -wh - rh * 1.02, chx + chw * 0.65, -wh - rh * 0.92), fill: solid(mixC(col(c.colors, 2), "#000000", 0.25)), sil: true });
+  parts.push({ name: "walls", d: rectP(-W / 2, -wh, W / 2, 0), fill: lin(-W / 2, 0, W / 2, 0, mixC(wall, "#ffffff", 0.08), wall), sil: true });
+  parts.push({ name: "wall shade", d: rectP(W * 0.18, -wh, W / 2, 0), fill: solid(mixC(wall, col(c.colors, 1), 0.55)), opacity: 0.35 });
+  parts.push({ name: "eave shadow", d: rectP(-W / 2, -wh, W / 2, -wh + wh * 0.07), fill: solid("#000000"), opacity: 0.18 });
+  // roof
+  const top = -wh - rh, ey = -wh + ov * 0.25;
+  let roofD: string, roofShade: string;
+  if (kind === "front") { roofD = polyD([[-W / 2 - ov, ey], [0, top], [W / 2 + ov, ey]]); roofShade = polyD([[0, top], [W / 2 + ov, ey], [W * 0.05, ey]]); }
+  else if (kind === "side") { const inset = W * 0.22; roofD = polyD([[-W / 2 - ov, ey], [-W / 2 + inset, top], [W / 2 - inset, top], [W / 2 + ov, ey]]); roofShade = polyD([[-W / 2 - ov, ey], [-W / 2 + inset, top], [W / 2 - inset, top], [W / 2 + ov, ey], [W / 2 + ov, ey - rh * 0.12], [-W / 2 - ov, ey - rh * 0.12]]); }
+  else { const inset = W * 0.2, gx = W * range(r, -0.2, 0.2), gw = W * 0.28; roofD = polyD([[-W / 2 - ov, ey], [-W / 2 + inset, top + rh * 0.12], [W / 2 - inset, top + rh * 0.12], [W / 2 + ov, ey]]) + " " + polyD([[gx - gw - ov * 0.5, ey], [gx, top - rh * 0.05], [gx + gw + ov * 0.5, ey]]); roofShade = polyD([[gx, top - rh * 0.05], [gx + gw + ov * 0.5, ey], [gx + gw * 0.1, ey]]); }
+  parts.push({ name: "roof", d: roofD, fill: lin(0, top, 0, ey, mixC(col(c.colors, 2), "#ffffff", 0.12), col(c.colors, 2)), sil: true });
+  parts.push({ name: "roof shade", d: roofShade, fill: solid(mixC(col(c.colors, 2), "#000000", 0.3)), opacity: kind === "side" ? 0.55 : 0.4 });
+  parts.push({ name: "eave", d: kind === "front" ? polyD([[-W / 2 - ov, ey], [0, top], [W / 2 + ov, ey], [W / 2 + ov - ov * 0.6, ey + ov * 0.35], [0, top + ov * 0.7], [-W / 2 - ov + ov * 0.6, ey + ov * 0.35]]) : rectP(-W / 2 - ov, ey - ov * 0.1, W / 2 + ov, ey + ov * 0.3), fill: solid(col(c.colors, 4)) });
+  // door + windows
+  const floors = wh > H * 0.5 ? 2 : 1, cols = Math.max(2, Math.round(W / (H * 0.3))), cw = W / cols, wins: Win[] = [], doorCol = Math.floor(r() * cols);
+  const ww = cw * range(r, 0.42, 0.55), whh = (wh / floors) * range(r, 0.42, 0.55);
+  for (let f = 0; f < floors; f++) for (let k = 0; k < cols; k++) {
+    if (f === floors - 1 && k === doorCol) continue;
+    const cx = -W / 2 + cw * (k + 0.5), fy = -wh + (wh / floors) * (f + 0.5);
+    wins.push({ x: cx - ww / 2, y: fy - whh / 2 - (f === floors - 1 ? 0 : 0), w: ww, h: whh });
+  }
+  if (kind !== "side") { const gx = kind === "front" ? 0 : 0, aw = W * 0.12; wins.push({ x: gx - aw / 2, y: -wh - rh * 0.55, w: aw, h: aw * 0.9 }); }
+  const dx = -W / 2 + cw * (doorCol + 0.5), dw = Math.min(cw * 0.5, H * 0.16), dh = Math.min(wh * 0.62, H * 0.3);
+  parts.push({ name: "door", d: `M ${P(dx - dw / 2, 0)} L ${P(dx - dw / 2, -dh + dw / 2)} C ${P(dx - dw / 2, -dh - dw * 0.1)} ${P(dx + dw / 2, -dh - dw * 0.1)} ${P(dx + dw / 2, -dh + dw / 2)} L ${P(dx + dw / 2, 0)} Z`, fill: lin(0, -dh, 0, 0, col(c.colors, 5), mixC(col(c.colors, 5), "#000000", 0.3)) });
+  parts.push({ name: "step", d: rectP(dx - dw * 0.75, -H * 0.02, dx + dw * 0.75, 0), fill: solid(col(c.colors, 4)) });
+  parts.push(...windowParts(r, c, wins, lit, true, true, H));
+  return parts;
+}
+function apartment(r: R, c: BuildCtx, H: number, lit: number): Part[] {
+  const W = H * range(r, 0.42, 0.66), floors = Math.max(3, Math.round(range(r, 4, 7))), fh = (H * 0.9) / floors, wall = wallColor(r, c), parts: Part[] = [];
+  const shop = r() < 0.55;
+  parts.push({ name: "walls", d: rectP(-W / 2, -H * 0.94, W / 2, 0), fill: lin(-W / 2, 0, W / 2, 0, mixC(wall, "#ffffff", 0.1), wall), sil: true });
+  parts.push({ name: "wall shade", d: rectP(W * 0.22, -H * 0.94, W / 2, 0), fill: solid(mixC(wall, col(c.colors, 1), 0.6)), opacity: 0.35 });
+  parts.push({ name: "cornice", d: rectP(-W / 2 - W * 0.04, -H * 0.97, W / 2 + W * 0.04, -H * 0.93), fill: solid(col(c.colors, 4)), sil: true });
+  let bands = ""; for (let f = 1; f < floors; f++) { const y = -f * fh; bands += " " + rectP(-W / 2, y - fh * 0.04, W / 2, y + fh * 0.02); }
+  parts.push({ name: "floor bands", d: bands.trim(), fill: solid(mixC(wall, "#000000", 0.18)), opacity: 0.6 });
+  const cols = Math.max(2, Math.round(W / (H * 0.12))), cw = W / cols, wins: Win[] = [];
+  let balc = "";
+  for (let f = shop ? 1 : 0; f < floors; f++) for (let k = 0; k < cols; k++) {
+    const cx = -W / 2 + cw * (k + 0.5), y0 = -(f + 1) * fh + fh * 0.22;
+    wins.push({ x: cx - cw * 0.28, y: y0, w: cw * 0.56, h: fh * 0.52 });
+    if (f > 0 && (k + f) % 3 === 0 && r() < 0.7) { const by = y0 + fh * 0.52; balc += " " + rectP(cx - cw * 0.42, by - fh * 0.16, cx + cw * 0.42, by) ; }
+  }
+  if (shop) {
+    parts.push({ name: "shop window", d: rectP(-W * 0.4, -fh * 0.75, W * 0.4, -fh * 0.08), fill: lin(0, -fh, 0, 0, col(c.colors, 6), mixC(col(c.colors, 6), "#ff8a3d", 0.4)), glow: { color: col(c.colors, 6), size: H * 0.03, strength: lit > 0.2 ? 0.8 : 0.15 } });
+    let aw = ""; const n = 7; for (let i = 0; i < n; i++) if (i % 2 === 0) aw += " " + polyD([[-W * 0.45 + (W * 0.9 * i) / n, -fh * 0.95], [-W * 0.45 + (W * 0.9 * (i + 1)) / n, -fh * 0.95], [-W * 0.45 + (W * 0.9 * (i + 1)) / n, -fh * 0.72], [-W * 0.45 + (W * 0.9 * i) / n, -fh * 0.72]]);
+    parts.push({ name: "awning", d: polyD([[-W * 0.47, -fh * 0.97], [W * 0.47, -fh * 0.97], [W * 0.5, -fh * 0.7], [-W * 0.5, -fh * 0.7]]), fill: solid(col(c.colors, 2)) });
+    parts.push({ name: "awning stripes", d: aw.trim(), fill: solid(mixC(col(c.colors, 2), "#ffffff", 0.6)) });
+  }
+  parts.push(...windowParts(r, c, wins, lit, true, false, H));
+  if (balc) parts.push({ name: "balconies", d: balc.trim(), fill: solid(col(c.colors, 7)), opacity: 0.95 });
+  if (c.opts.roof !== false) {
+    const bx = W * range(r, -0.25, 0.1), bw = W * 0.3;
+    parts.push({ name: "roof box", d: rectP(bx, -H * 1.05, bx + bw, -H * 0.97) + (r() < 0.6 ? " " + rectP(W * 0.25, -H * 1.12, W * 0.27, -H * 0.97) : ""), fill: solid(col(c.colors, 7)), sil: true });
+  }
+  return parts;
+}
+function tower(r: R, c: BuildCtx, H: number, lit: number): Part[] {
+  const W = H * range(r, 0.26, 0.4), wall = wallColor(r, c), parts: Part[] = [], set = r() < 0.5 ? H * 0.1 : 0;
+  parts.push({ name: "walls", d: rectP(-W / 2, -H + set, W / 2, 0) + (set ? " " + rectP(-W * 0.32, -H, W * 0.32, -H + set + 1) : ""), fill: lin(-W / 2, 0, W / 2, 0, mixC(wall, "#ffffff", 0.06), wall), sil: true });
+  parts.push({ name: "wall shade", d: rectP(W * 0.2, -H + set, W / 2, 0), fill: solid(mixC(wall, col(c.colors, 1), 0.6)), opacity: 0.4 });
+  const cols = Math.max(3, Math.round(W / (H * 0.055))), rows = Math.max(6, Math.round((H - set) / (H * 0.055))), cw = W / cols, rw = (H - set - H * 0.06) / rows, wins: Win[] = [];
+  for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) wins.push({ x: -W / 2 + cw * (k + 0.22), y: -H + set + H * 0.04 + rw * j + rw * 0.18, w: cw * 0.56, h: rw * 0.6 });
+  parts.push(...windowParts(r, c, wins, lit, false, false, H));
+  if (c.opts.roof !== false) {
+    let d = "";
+    const top = -H, tx = W * range(r, -0.3, 0.1);
+    if (r() < 0.6) { const tw = W * 0.26, th = H * 0.07, leg = H * 0.04, y = top - leg; d += " " + rectP(tx, y - th, tx + tw, y) + " " + polyD([[tx - tw * 0.08, y - th], [tx + tw / 2, y - th * 1.5], [tx + tw * 1.08, y - th]]) + " " + rectP(tx + tw * 0.1, y, tx + tw * 0.18, top) + " " + rectP(tx + tw * 0.82, y, tx + tw * 0.9, top); }
+    if (r() < 0.7) { const ax = W * range(r, 0.05, 0.35); d += " " + rectP(ax, top - H * 0.16, ax + Math.max(1, W * 0.02), top); }
+    if (r() < 0.5) { const px = -W * 0.4; d += ` M ${P(px, top)} L ${P(px, top - H * 0.05)} C ${P(px, top - H * 0.08)} ${P(px + W * 0.12, top - H * 0.08)} ${P(px + W * 0.12, top - H * 0.05)} L ${P(px + W * 0.09, top - H * 0.05)} C ${P(px + W * 0.09, top - H * 0.06)} ${P(px + W * 0.03, top - H * 0.06)} ${P(px + W * 0.03, top - H * 0.05)} L ${P(px + W * 0.03, top)} Z`; }
+    if (d) parts.push({ name: "roof details", d: d.trim(), fill: solid(col(c.colors, 7)), sil: true });
+  }
+  return parts;
+}
+function building(r: R, c: BuildCtx): Item {
+  const st = String(c.opts.style ?? "mixed"), lit = typeof c.opts.lit === "number" ? c.opts.lit : 0.45;
+  const kind = st === "house" || st === "apartment" || st === "tower" ? st : st === "city" ? pick(r, ["tower", "tower", "apartment"] as const) : st === "town" ? pick(r, ["house", "house", "apartment"] as const) : pick(r, ["house", "apartment", "tower"] as const);
+  const H = c.size * (kind === "tower" ? range(r, 1.1, 1.6) : kind === "apartment" ? range(r, 0.75, 1.05) : range(r, 0.42, 0.55));
+  const parts = kind === "house" ? house(r, c, H, lit) : kind === "apartment" ? apartment(r, c, H, lit) : tower(r, c, H, lit);
+  return { parts, h: H };
+}
+
+// ---- skyline (a layer of far city) -----------------------------------------------------------------------------
+function skyline(r: R, c: BuildCtx): Item {
+  const W = c.w, k = c.layer, nL = c.layers, far = nL > 1 ? 1 - k / (nL - 1) : 0, H = c.h * (nL > 1 ? lerp(0.65, 1, far) : 1), haze = col(c.colors, 2);
+  const tone = (x: string) => mixC(x, haze, 0.6 * far);
+  let body = "", win = "", x = -40;
+  while (x < W + 40) {
+    const bw = H * range(r, 0.12, 0.3), bh = H * range(r, 0.35, 1), top = -bh;
+    body += " " + rectP(x, top, x + bw, 2);
+    const t = r();
+    if (t < 0.25) body += " " + rectP(x + bw * 0.25, top - bh * 0.08, x + bw * 0.75, top + 1);
+    else if (t < 0.38) body += " " + polyD([[x + bw * 0.3, top], [x + bw / 2, top - bh * 0.18], [x + bw * 0.7, top]]);
+    else if (t < 0.5) body += " " + rectP(x + bw * 0.48, top - bh * 0.15, x + bw * 0.52, top + 1);
+    if (k === nL - 1 || nL === 1) { const cols = Math.max(1, Math.round(bw / (H * 0.035))), rows = Math.max(2, Math.round(bh / (H * 0.05))); for (let j = 1; j < rows; j++) for (let q = 0; q < cols; q++) if (r() < (typeof c.opts.lit === "number" ? c.opts.lit : 0.25)) { const wx = x + (bw * (q + 0.3)) / cols, wy = top + (bh * j) / rows; win += " " + rectP(wx, wy, wx + (bw / cols) * 0.4, wy + H * 0.016); } }
+    x += bw * range(r, 0.85, 1.05);
+  }
+  const parts: Part[] = [{ name: "skyline", d: body.trim(), fill: lin(0, -H, 0, 0, tone(col(c.colors, 1)), tone(col(c.colors, 0))) }];
+  if (win) parts.push({ name: "far windows", d: win.trim(), fill: solid(col(c.colors, 3)), opacity: 0.85, glow: { color: col(c.colors, 3), size: H * 0.01, strength: 0.5 } });
+  return { parts, h: H };
+}
+
+// ---- props: street lamp, bench, fence panel, tent ------------------------------------------------------------------
+function lamp(r: R, c: BuildCtx): Item {
+  const H = c.size, st = String(c.opts.style ?? pick(r, ["classic", "double", "modern"])), pw = H * 0.025, parts: Part[] = [], lights: [number, number][] = [];
+  const metal = col(c.colors, 0), glass = col(c.colors, 2), light = col(c.colors, 3), cone = typeof c.opts.cone === "number" ? c.opts.cone : 0.5;
+  let d = polyD([[-pw, 0], [-pw * 0.6, -H * 0.9], [pw * 0.6, -H * 0.9], [pw, 0]]) + " " + rectP(-pw * 2.4, -H * 0.06, pw * 2.4, 0) + " " + rectP(-pw * 1.6, -H * 0.13, pw * 1.6, -H * 0.06);
+  let glassD = "";
+  const lantern = (x: number, y: number) => { const lw = H * 0.075, lh = H * 0.12; glassD += " " + polyD([[x - lw * 0.75, y - lh], [x + lw * 0.75, y - lh], [x + lw * 0.55, y], [x - lw * 0.55, y]]); d += " " + polyD([[x - lw, y - lh], [x, y - lh * 1.55], [x + lw, y - lh]]) + " " + rectP(x - lw * 0.6, y, x + lw * 0.6, y + lh * 0.12) + " " + rectP(x - lw * 0.08, y - lh * 1.8, x + lw * 0.08, y - lh * 1.5); lights.push([x, y - lh * 0.5]); };
+  if (st === "double") { const aw = H * 0.22; d += " " + rectP(-aw, -H * 0.86, aw, -H * 0.84) + ` M ${P(-aw, -H * 0.85)} C ${P(-aw * 0.6, -H * 0.78)} ${P(-aw * 0.3, -H * 0.8)} ${P(0, -H * 0.85)} L ${P(0, -H * 0.83)} C ${P(-aw * 0.3, -H * 0.775)} ${P(-aw * 0.6, -H * 0.765)} ${P(-aw, -H * 0.83)} Z`; lantern(-aw, -H * 0.87); lantern(aw, -H * 0.87); }
+  else if (st === "modern") { d += ` M ${P(-pw * 0.6, -H * 0.9)} C ${P(-pw * 0.6, -H * 1.02)} ${P(H * 0.08, -H * 1.04)} ${P(H * 0.2, -H * 1.0)} L ${P(H * 0.2, -H * 0.985)} C ${P(H * 0.08, -H * 1.02)} ${P(pw * 0.6, -H * 1.0)} ${P(pw * 0.6, -H * 0.9)} Z`; glassD = " " + polyD([[H * 0.14, -H * 0.99], [H * 0.27, -H * 0.99], [H * 0.25, -H * 0.965], [H * 0.16, -H * 0.965]]); d += " " + polyD([[H * 0.12, -H * 0.985], [H * 0.2, -H * 1.03], [H * 0.29, -H * 0.985]]); lights.push([H * 0.205, -H * 0.97]); }
+  else lantern(0, -H * 0.9);
+  for (const [lx, ly] of lights) {
+    if (cone > 0) parts.push({ name: "light cone", d: polyD([[lx - H * 0.05, ly], [lx + H * 0.05, ly], [lx + H * 0.4, 0], [lx - H * 0.4, 0]]), fill: lin(0, ly, 0, 0, light + "cc", light + "00"), blend: "screen", opacity: cone, move: false });
+    parts.push({ name: "light pool", geom: { type: "ellipse", rx: H * 0.45, ry: H * 0.45 }, sy: 0.22, x: lx, y: 0, fill: rad(0, 0, H * 0.45, light + "99", light + "33", light + "00"), blend: "screen", opacity: 0.6 * Math.min(1, cone * 2), move: false });
+  }
+  parts.push({ name: "pole", d, fill: lin(-pw * 3, 0, pw * 3, 0, mixC(metal, "#ffffff", 0.18), metal), sil: true });
+  parts.push({ name: "lamp glass", d: glassD.trim(), fill: lin(0, -H, 0, -H * 0.8, "#fffbe8", glass), glow: { color: light, size: H * 0.09, strength: 1 } });
+  return { parts, h: H };
+}
+function bench(r: R, c: BuildCtx): Item {
+  const H = c.size, W = H * range(r, 1.6, 2.2), wood = col(c.colors, 0), dark = col(c.colors, 1), metal = col(c.colors, 2), sl = H * 0.09;
+  const legs = [-W * 0.42, W * 0.42].map((x) => polyD([[x - H * 0.04, 0], [x - H * 0.02, -H * 0.5], [x + H * 0.02, -H * 0.5], [x + H * 0.04, 0]]) + " " + rectP(x - H * 0.03, -H, x + H * 0.03, -H * 0.5) + " " + rectP(x - H * 0.1, -H * 0.58, x + H * 0.04, -H * 0.53)).join(" ");
+  const seat = [0, 1].map((i) => rectP(-W / 2, -H * 0.5 - i * sl * 1.15, W / 2, -H * 0.5 - i * sl * 1.15 + sl)).join(" "), back = [0, 1, 2].map((i) => rectP(-W / 2, -H * 0.96 + i * sl * 1.25, W / 2, -H * 0.96 + i * sl * 1.25 + sl)).join(" ");
+  return { h: H, parts: [{ name: "legs", d: legs, fill: solid(metal), sil: true },
+    { name: "back slats", d: back, fill: lin(0, -H, 0, -H * 0.6, wood, dark), sil: true },
+    { name: "seat slats", d: seat, fill: lin(0, -H * 0.65, 0, -H * 0.45, mixC(wood, "#ffffff", 0.15), wood), sil: true }] };
+}
+function fence(r: R, c: BuildCtx): Item {
+  const H = c.size, W = H * 1.2, st = String(c.opts.style ?? "iron"), metal = col(c.colors, 0), parts: Part[] = [];
+  if (st === "picket") {
+    let d = ""; const n = 7, pw = (W / n) * 0.62;
+    for (let i = 0; i < n; i++) { const x = -W / 2 + (W * (i + 0.5)) / n, h = H * range(r, 0.92, 1); d += " " + polyD([[x - pw / 2, 0], [x - pw / 2, -h * 0.88], [x, -h], [x + pw / 2, -h * 0.88], [x + pw / 2, 0]]); }
+    parts.push({ name: "rails", d: rectP(-W / 2 - 1, -H * 0.72, W / 2 + 1, -H * 0.64) + " " + rectP(-W / 2 - 1, -H * 0.3, W / 2 + 1, -H * 0.22), fill: solid(mixC(col(c.colors, 1), "#000000", 0.2)), sil: true });
+    parts.push({ name: "pickets", d: d.trim(), fill: lin(-W / 2, 0, W / 2, 0, mixC(col(c.colors, 1), "#ffffff", 0.1), col(c.colors, 1)), sil: true });
+    return { parts, h: H };
+  }
+  let d = rectP(-W / 2, -H * 0.86, W / 2, -H * 0.82) + " " + rectP(-W / 2, -H * 0.2, W / 2, -H * 0.16);
+  const n = 9, bw = Math.max(1, H * 0.022);
+  for (let i = 0; i < n; i++) { const x = -W / 2 + (W * (i + 0.5)) / n; d += " " + rectP(x - bw / 2, -H * 0.9, x + bw / 2, 0) + " " + polyD([[x - bw * 2, -H * 0.9], [x, -H], [x + bw * 2, -H * 0.9]]); }
+  d += " " + rectP(-W / 2 - H * 0.04, -H * 1.02, -W / 2 + H * 0.04, 0) + " " + circleD(-W / 2, -H * 1.06, H * 0.05);
+  parts.push({ name: "iron fence", d, fill: solid(metal), sil: true });
+  return { parts, h: H };
+}
+function tent(r: R, c: BuildCtx): Item {
+  const H = c.size, W = H * range(r, 1.1, 1.4), depth = W * range(r, 0.5, 0.7), lit = c.opts.lit !== false;
+  const apex: [number, number] = [-W * 0.15, -H], backApex: [number, number] = [apex[0] + depth, -H * 0.92], fl: [number, number] = [-W * 0.65, 0], fr: [number, number] = [W * 0.35, 0], br: [number, number] = [W * 0.35 + depth, -H * 0.06];
+  const parts: Part[] = [
+    { name: "side", d: polyD([apex, backApex, br, fr]), fill: lin(apex[0], 0, br[0], 0, col(c.colors, 1), mixC(col(c.colors, 1), "#000000", 0.25)), sil: true },
+    { name: "front", d: polyD([apex, fr, fl]), fill: lin(fl[0], 0, fr[0], 0, mixC(col(c.colors, 0), "#ffffff", 0.12), col(c.colors, 0)), sil: true },
+    { name: "door", d: polyD([[apex[0], -H * 0.72], [apex[0] + W * 0.2, 0], [apex[0] - W * 0.2, 0]]), fill: lit ? lin(0, -H * 0.7, 0, 0, col(c.colors, 3), mixC(col(c.colors, 3), "#ff8a3d", 0.4)) : solid(col(c.colors, 2)), ...(lit ? { glow: { color: col(c.colors, 3), size: H * 0.12, strength: 0.6 } } : {}) },
+    { name: "flaps", d: polyD([[apex[0], -H * 0.74], [apex[0] - W * 0.24, 0], [apex[0] - W * 0.17, 0]]) + " " + polyD([[apex[0], -H * 0.74], [apex[0] + W * 0.24, 0], [apex[0] + W * 0.17, 0]]), fill: solid(mixC(col(c.colors, 0), "#000000", 0.18)) },
+    { name: "ropes", d: polyD([[apex[0] - 1, -H * 0.98], [fl[0] - W * 0.25, 0], [fl[0] - W * 0.25 + 1.5, 0], [apex[0] + 0.5, -H * 0.96]]) + " " + polyD([[backApex[0], backApex[1]], [br[0] + W * 0.25, -H * 0.02], [br[0] + W * 0.25 + 1.5, -H * 0.02], [backApex[0] + 1.5, backApex[1]]]), fill: solid(col(c.colors, 4)), opacity: 0.8 },
+  ];
+  return { parts, h: H };
+}
+
 const sway = (strength: number, stiffness: number, flutter: number): Motion => ({ type: "sway", strength, stiffness, flutter });
 export const ASSETS: Record<AssetId, AssetMeta> = {
   pine: { id: "pine", label: "Pine", kind: "item", size: 260, density: 0.25, colors: ["#1b4636", "#2c6a45", "#58a35f", "#5a3a26", "#8a6040"], motion: sway(0.5, 0.6, 0.3), build: pine },
@@ -301,6 +487,12 @@ export const ASSETS: Record<AssetId, AssetMeta> = {
   mountains: { id: "mountains", label: "Mountains", kind: "layer", size: 420, density: 0, colors: ["#4f6190", "#7d8fbf", "#c6d3ec", "#f6f9ff", "#b4c3e6"], motion: null, build: mountains },
   hills: { id: "hills", label: "Hills", kind: "layer", size: 260, density: 0, colors: ["#3b7a43", "#5d9e50", "#8cc86a", "#b4d0ea"], motion: null, build: hills },
   water: { id: "water", label: "Water / lake", kind: "layer", size: 200, density: 0, colors: ["#8cc0e6", "#2f5f9e", "#f2f8ff", "#e8f4ff"], motion: null, build: water },
+  building: { id: "building", label: "Building", kind: "item", size: 320, density: 0.05, colors: ["#f1d9b5", "#8f6c8e", "#b4433b", "#7fb3d9", "#ffffff", "#7a4a3a", "#ffd36a", "#4a3f5c", "#f3c6a8", "#a8d5c9", "#d9b8e8", "#e8a08a", "#f6e3a1"], motion: null, build: building },
+  skyline: { id: "skyline", label: "Skyline", kind: "layer", size: 420, density: 0, colors: ["#7f8fb8", "#a3b2d4", "#c6d6ee", "#ffd36a"], motion: null, build: skyline },
+  lamp: { id: "lamp", label: "Street lamp", kind: "item", size: 170, density: 0.03, colors: ["#2c2a3a", "#4a4760", "#ffe6a0", "#ffd27a"], motion: null, build: lamp },
+  bench: { id: "bench", label: "Bench", kind: "item", size: 60, density: 0.05, colors: ["#b5653a", "#7a3c22", "#2c2a3a"], motion: null, build: bench },
+  fence: { id: "fence", label: "Fence", kind: "item", size: 70, density: 0.3, colors: ["#25233a", "#f4efe6"], motion: null, even: true, build: fence },
+  tent: { id: "tent", label: "Tent", kind: "item", size: 150, density: 0.02, colors: ["#f0a35e", "#c46f3c", "#3a2a3a", "#ffd27a", "#d8c8a8"], motion: null, build: tent },
   fire: { id: "fire", label: "Fire", kind: "item", size: 90, density: 0.02, colors: ["#e8401c", "#ff9a2e", "#ffd25a", "#fff6c8", "#7a4a2a", "#3a2214", "#8a8f99", "#4b505a"], motion: null, flat: false, build: fire },
 };
 export const ASSET_LIST = Object.values(ASSETS);

@@ -22,7 +22,7 @@ describe("nature library", () => {
       expect(it.h, a.id).toBeGreaterThan(0);
       for (const p of it.parts) {
         const g = p.geom ?? { type: "path" as const, d: p.d! };
-        if (g.type === "path") { const n = nums(g.d); expect(n.length, `${a.id} ${p.name}`).toBeGreaterThan(6); expect(n.every(Number.isFinite), `${a.id} ${p.name}`).toBe(true); expect(g.d.startsWith("M"), `${a.id} ${p.name}`).toBe(true); }
+        if (g.type === "path") { const n = nums(g.d); expect(n.length, `${a.id} ${p.name}`).toBeGreaterThanOrEqual(6); /* a triangle (tent front) is 3 points */ expect(n.every(Number.isFinite), `${a.id} ${p.name}`).toBe(true); expect(g.d.startsWith("M"), `${a.id} ${p.name}`).toBe(true); }
         const b = geomBox(g); expect(b.x1 - b.x0 + b.y1 - b.y0, `${a.id} ${p.name} box`).toBeGreaterThan(0.5);
       }
     }

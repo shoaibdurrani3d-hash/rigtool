@@ -140,6 +140,14 @@ function pathInstances(spec: GenSpec, V: number, vr: number, dF: number, dN: num
   const meta = ASSETS[spec.asset], P = spec.path!, pm = spec.pathMode ?? "on", r = rng(spec.seed * 31 + 11);
   const dens = Math.max(0.002, spec.density ?? meta.density), rNear = Math.sqrt(7000 / dens), flipOK = meta.flip === true;
   const push = (x: number, y: number, s: number, depth: number) => { const pr = rng(Math.floor(x * 13 + y * 7) ^ spec.seed); out.push({ x, y, s: s * (1 + (pr() * 2 - 1) * 0.3 * vr), flip: flipOK && pr() < 0.5 ? -1 : 1, variant: Math.floor(pr() * V), depth, gi: 0, layer: 0, persp: s, rot: 0, op: 1 }); };
+  if (pm === "on" && meta.even) {      // fences: panels end to end along the path, turned to follow it
+    const step = spec.size * 1.2 * 0.98;
+    for (let i = 0; i < P.length - 1 && out.length < MAX_ITEMS; i++) {
+      const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      for (let d = step / 2; d < L + step * 0.3; d += step) { const t = Math.min(1, d / L); out.push({ x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, s: 1, flip: 1, variant: 0, depth: dN, gi: 0, layer: 0, persp: 1, rot: Math.abs(ang) < 60 ? ang : 0, op: 1 }); }
+    }
+    return;
+  }
   if (pm === "on") {
     const step = rNear * 0.55;
     let carry = r() * step;
@@ -197,7 +205,7 @@ export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, I
 
 export function defaultSpec(asset: AssetId, mode: GenSpec["mode"], colors?: string[], extra: Partial<GenSpec> = {}): GenSpec {
   const m = ASSETS[asset];
-  const shadowed = ["pine", "roundtree", "bush", "rock", "cactus"].includes(asset) || (asset.startsWith("u:") && !m.flat);
+  const shadowed = ["pine", "roundtree", "bush", "rock", "cactus", "bench", "tent", "fence"].includes(asset) || (asset.startsWith("u:") && !m.flat);
   return { asset, mode, seed: Math.floor(Math.random() * 1e6), size: m.size, variation: 0.6, colors: colors ?? [...m.colors], motion: m.motion ? { ...m.motion } : null, density: m.density, cluster: 0,
     edges: "smooth", ...(m.kind === "item" && !m.flat ? { shadow: { ...DEFAULT_SHADOW, type: shadowed ? "soft" : "off" } as ShadowSpec } : {}), ...extra };
 }
