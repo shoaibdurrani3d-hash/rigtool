@@ -6,7 +6,8 @@
 // Stage 2 motion: drift / bob / twinkle change a shape's matrix or alpha per frame (no new bitmap); wind sway BENDS the bitmap on the GPU
 // (the quad is drawn as rows, each row pushed sideways by the bend curve), so a whole forest moves without re-rasterising anything.
 import { affApply, affMul, affOf, affScale, camAff, geomBox, hashStr, strokePad, type Aff } from "../core/geom";
-import type { Blend, Id, Scene, ShapeNode, Wind } from "../core/types";
+import type { Blend, Id, Light, Scene, ShapeNode, Wind } from "../core/types";
+import { depthSortRuns } from "../core/doc";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { Atlas, type Slot } from "./atlas";
 import { RasterPool } from "./rasterPool";
@@ -35,8 +36,28 @@ void main() {
 }`;
 const FS = `#version 300 es
 precision mediump float; precision mediump sampler2DArray;
-in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; uniform sampler2DArray uTex; uniform vec3 uHaze; out vec4 o;
-void main() { vec4 c = texture(uTex, vec3(vUV, vLayer)) * vTint; c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c; }`;
+in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; uniform sampler2DArray uTex; uniform vec3 uHaze; out vec4 o;
+uniform int uNL; uniform vec4 uLP[8]; uniform vec3 uLC[8]; uniform vec4 uLS[8]; uniform vec3 uRimC;      // lights: (x, y, radius, intensity), colour, spot (dir x, dir y, cos spread, is spot); sun rim colour
+void main() {
+  vec4 c = texture(uTex, vec3(vUV, vLayer)) * vTint;
+  if (vWa.z > 0. && c.a > 0.) {      // rim light: the edge that faces the sun (alpha just toward the light is empty) gets the light colour: sharp, like the references
+    float a2 = texture(uTex, vec3(vUV + vWa.xy, vLayer)).a * vTint.a;
+    c.rgb = mix(c.rgb, uRimC * c.a, clamp((c.a - a2) / max(c.a, 1e-3), 0., 1.) * vWa.z);
+  }
+  int m = int(vWa.w + .5);
+  if (m > 0 && c.a > 0.) {      // point / spot lights light the objects near them (warm pools on benches, trees, walls)
+    vec3 add = vec3(0.);
+    for (int i = 0; i < 8; i++) {
+      if (i >= uNL) break;
+      if (((m >> i) & 1) == 0) continue;
+      vec2 d = vW - uLP[i].xy; float f = clamp(1. - length(d) / uLP[i].z, 0., 1.); f *= f;
+      if (uLS[i].w > .5) f *= smoothstep(uLS[i].z, min(1., uLS[i].z + .06), dot(d / max(length(d), 1e-3), uLS[i].xy));
+      add += uLC[i] * uLP[i].w * f;
+    }
+    c.rgb += add * (c.rgb * .75 + c.a * .06);
+  }
+  c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c;
+}`;
 // overlay / colour blend: reads the backdrop (a copy of what is drawn so far) and mixes by the shape's alpha (blending off)
 const FSX = `#version 300 es
 precision highp float; precision mediump sampler2DArray;
@@ -84,6 +105,8 @@ export class Renderer {
   private lastByNode = new Map<string, string>();      // node id -> the last key drawn for it (shown while its new content rasterises)
   private white: Slot | null = null;
   private frame = 0;
+  private lightU = { n: 0, P: new Float32Array(32), C: new Float32Array(24), S: new Float32Array(32), rim: [1, 1, 1] };      // light uniforms of this frame
+  lightsUsed: { x: number; y: number; r: number; color: string; auto: boolean }[] = [];      // test / overlay hook
   private pageUsed: number[] = [];      // atlas page -> last frame that drew from it (the least recently used page is evicted first)
   private data = new Float32Array(FLOATS * 1024);
   private blends: number[] = [];      // per instance: blend code (a swaying shape is pushed as a few horizontal strips, so sway never splits a draw call)
@@ -104,7 +127,7 @@ export class Renderer {
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "shader"); return x; };
     const link = (fs: string) => { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link"); return p; };
     this.prog = link(FS); this.progX = link(FSX);
-    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
     for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode", "uTime"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
@@ -253,6 +276,32 @@ export class Renderer {
       }
     };
     walk(scene.root, [1, 0, 0, 1, 0, 0], 1);
+    const ordered = depthSortRuns(scene, vis, (v) => v.nd);      // neighbouring generators: drawn by distance (far tree behind near grass)
+    // lights (Stage 3): the scene's lights + (autoLights) lamps / fires on screen; at most 8 reach the shader
+    const camL = camAff(cam, fw, fh, 1), camS = affScale(camL), LT: { x: number; y: number; r: number; I: number; col: [number, number, number]; spot: [number, number, number, number]; light: Light | null }[] = [];
+    let sun: Light | null = null;
+    for (const L of scene.lights ?? []) {
+      if (!L.on) continue;
+      if (L.type === "sun") { if (!sun) sun = L; continue; }
+      const [x, y] = affApply(camL, L.x, L.y), a = (L.angle * Math.PI) / 180;
+      LT.push({ x, y, r: Math.max(1, L.radius * camS), I: L.intensity, col: hex(L.color), spot: L.type === "spot" ? [Math.cos(a), Math.sin(a), Math.cos((Math.max(1, L.spread) * Math.PI) / 180), 1] : [0, 0, 0, 0], light: L });
+    }
+    if (scene.autoLights !== false) for (const v of ordered) {
+      if (LT.length >= 8) break;
+      const nm = v.nd.name;
+      if (!nm.endsWith("lamp glass") && !nm.endsWith("· flame")) continue;
+      const b = geomBox(v.nd.geom), [x, y] = affApply(v.m, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), h = (b.y1 - b.y0) * affScale(v.m), fire = nm.endsWith("flame");
+      const g = v.nd.parent ? scene.nodes[v.nd.parent] : undefined, lampH = g && g.kind === "group" && g.gen ? g.gen.size * affScale(v.m) : h * 12;      // a lamp lights about its own height around it (reaches the ground)
+      // lamp: the light is centred under the head, where its light falls
+      LT.push({ x, y: fire ? y : y + lampH * 0.4, r: Math.max(40, fire ? h * 6 : lampH * 1.2), I: fire ? 1 : 0.6, col: hex(v.nd.glow?.color ?? "#ffd27a"), spot: [0, 0, 0, 0], light: null });
+    }
+    const LU = this.lightU, nl = Math.min(8, LT.length);
+    LU.n = nl; this.lightsUsed = LT.slice(0, nl).map((q) => ({ x: q.x, y: q.y, r: q.r, color: "#" + q.col.map((c0) => Math.round(c0 * 255).toString(16).padStart(2, "0")).join(""), auto: !q.light }));
+    for (let i = 0; i < nl; i++) { const q = LT[i]; LU.P.set([q.x, q.y, q.r, q.I], i * 4); LU.C.set(q.col, i * 3); LU.S.set(q.spot, i * 4); }
+    const sunDir = sun ? [Math.cos((sun.angle * Math.PI) / 180), Math.sin((sun.angle * Math.PI) / 180)] : null;
+    if (sun) LU.rim = hex(sun.color);
+    const linked = (L: Light | null, n: ShapeNode) => !L || L.link === "all" || (L.link === "only" ? L.ids.includes(n.id) || (!!n.parent && L.ids.includes(n.parent)) : !(L.ids.includes(n.id) || (!!n.parent && L.ids.includes(n.parent))));
+    const NO_LIGHT = /(light cone|light pool|glint|halo|lamp glass|flame|ember|cast shadow)$/;
     // 2) a few small new bitmaps (an edit, a shape being changed): rasterise right now so the next frame is complete (no flicker)
     let sync = 0;
     if (jobs.length && jobs.length <= SYNC_JOBS && typeof OffscreenCanvas !== "undefined") {
@@ -292,13 +341,36 @@ export class Renderer {
     const rect = (x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number) => push(I, x, y, w, h, solid, r * a, g * a, b * a, a, 0, 0);
     const [br, bg, bb] = hex(scene.frame.bg);
     rect(0, 0, fw, fh, br, bg, bb, 1);
-    for (const v of vis) {
+    for (const v of ordered) {
       const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
       if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0, v.sw, v.seed); } }
       let e = this.entries.get(v.key);
       if (e) this.lastByNode.set(v.nd.id, v.key);
       else { e = this.nearest(v.c, v.k); if (!e) { const last = this.lastByNode.get(v.nd.id); if (last) e = this.entries.get(last); } }
-      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa, v.fade);
+      let la: Vis["wa"];
+      if (e && !v.wa && (nl || sun) && !(v.nd.blend && v.nd.blend !== "normal") && !NO_LIGHT.test(v.nd.name)) {
+        let mask = 0;
+        if (v.nd.depth > 0) for (let i = 0; i < nl; i++) if (linked(LT[i].light, v.nd)) mask |= 1 << i;      // the backdrop (depth 0: sky) is not lit
+        let du = 0, dv = 0, rim = 0;
+        if (sun && sunDir && sun.rim > 0 && v.nd.depth > 0 && linked(sun, v.nd)) {
+          const M = v.m, det = M[0] * M[3] - M[1] * M[2] || 1e-9, lx = (M[3] * sunDir[0] - M[2] * sunDir[1]) / det, ly = (-M[1] * sunDir[0] + M[0] * sunDir[1]) / det, ll = Math.hypot(lx, ly) || 1;
+          const rimLocal = Math.max(4.5, 1.5 / pxPerUnit) / Math.max(1e-6, affScale(M));      // rim width: ~4.5 scene units, at least 1.5 screen px
+          du = (lx / ll) * rimLocal * (e.slot.w / sz) / e.w; dv = (ly / ll) * rimLocal * (e.slot.h / sz) / e.h; rim = Math.min(1, sun.rim * sun.intensity);
+        }
+        if (mask || rim) la = [du, dv, rim, mask];
+      }
+      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade);
+    }
+    // light halos: the visible glow of each light in the air (additive, gets bloom too)
+    if (scene.lights?.some((L) => L.on && L.halo > 0)) {
+      const hk = "__halo@1";
+      if (!this.entries.has(hk) && typeof OffscreenCanvas !== "undefined") { const { res } = rasterBatch([{ key: hk, geom: { type: "ellipse", rx: 64, ry: 64 }, fill: { type: "radial", cx: 0, cy: 0, r: 64, stops: [{ at: 0, color: "#ffffff" }, { at: 0.18, color: "#ffffff70" }, { at: 0.5, color: "#ffffff1c" }, { at: 1, color: "#ffffff00" }] }, stroke: null, k: 1 }]); this.receive(res, true); }
+      const he = this.entries.get(hk);
+      if (he) for (const L of scene.lights ?? []) {
+        if (!L.on || L.halo <= 0 || L.type === "sun") continue;
+        const [x, y] = affApply(camL, L.x, L.y), S = (L.radius * camS * 0.4) / 64, c = hex(L.color), a = Math.min(1, L.halo * L.intensity * 0.55);
+        push([S, 0, 0, S, x, y], he.x0, he.y0, he.w, he.h, he.slot, c[0] * a, c[1] * a, c[2] * a, a, BLEND_CODE.add, 0);
+      }
     }
     const drawn = vis.length, sceneN = n;
     if (this.showFrame) {
@@ -351,6 +423,7 @@ export class Renderer {
       }
       gl.useProgram(prog);
       gl.uniform3f(L.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(L.uSize, W, H); gl.uniform1i(L.uTex, 0); gl.uniform3f(L.uHaze, haze[0], haze[1], haze[2]); gl.uniform1f(L.uTime, time);
+      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); }
       if (x) { gl.uniform1i(L.uBack, 1); gl.uniform1i(L.uMode, mode === 4 ? 0 : mode === 5 ? 1 : 2); gl.disable(gl.BLEND); }
       else {
         gl.enable(gl.BLEND);

@@ -108,3 +108,15 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .sec-body { padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 @media (max-width: 1200px) { :root { font-size: 11px; } .t2-top .ic { display: none; } }
 @media (max-width: 900px) { .t2-top .docname, .t2-top .time { display: none; } }
+/* Look & Light: light setups + lights editor (Stage 3) */
+.setups .setup-card, .my-setups .setup-card { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; }
+.setup-card i { display: block; height: 26px; border-radius: 3px; border: 1px solid #0006; }
+.my-setups .row2 { margin-bottom: 3px; } .my-setups .setup-card { flex: 1; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px; margin-bottom: 4px; } .row3 button { font-size: 11px; padding: 4px 2px; }
+.light-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.light-row { display: flex; align-items: center; gap: 6px; padding: 3px 5px; border-radius: 4px; cursor: pointer; border: 1px solid transparent; }
+.light-row:hover { background: #ffffff10; } .light-row.on { border-color: #4da3ff; background: #4da3ff22; }
+.light-row i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #fff8; flex: none; }
+.light-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .light-row em { font-style: normal; font-size: 10px; }
+.light-edit { border-left: 2px solid #4da3ff; padding-left: 6px; margin-bottom: 8px; }
+.prop.chk { display: flex; gap: 6px; align-items: flex-start; } .prop.chk span { flex: 1; }

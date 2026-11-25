@@ -1,6 +1,6 @@
 # Tooner 2: plan and architecture (read this before any Tooner 2 session)
 
-Status: Stage 0 (skeleton), Stage 1 (Look) and Stage 2 (Nature + motion) DONE 2026-11-24 in `tooner2/` (details and numbers: TOONER_PROJECT_NOTES.md section 3). Stage 3 parts 1-3 DONE (My library, water + fire, buildings + props + City / Town / Park quick scenes). Next: Stage 3 part 4 (3/4 ground-plane view, depth sorting across generators, templates).
+Status: Stage 0 (skeleton), Stage 1 (Look) and Stage 2 (Nature + motion) DONE 2026-11-24 in `tooner2/` (details and numbers: TOONER_PROJECT_NOTES.md section 3). Stage 3 parts 1-3 DONE (My library, water + fire, buildings + props + City / Town / Park quick scenes). Stage 3 part 4a DONE (Lights 2.0: sun rim + point / spot lights + linking + halos + auto lamp light, 9 light setups from the references, depth sort across generators). Next: rest of part 4 (3/4 ground-plane view, templates).
 Goal: a light, fast, fully **2D** app for cinematic cartoon story videos. Procedural environments, vector characters,
 2D camera and lights, 2D VFX, cartoon animation with overshoot. Easy to use, high-quality results without manual tweaking.
 Style references: the owner's sheets (western / Kratos story videos = cut-out puppet animation) and the "envi" set

@@ -21,6 +21,7 @@ export interface AppState {
   fillColor: string;
   time: number;            // motion clock (seconds); wind / drift / twinkle are pure functions of it
   playing: boolean;
+  lightSel: Id | null;     // the light being edited (Look & Light)
   setScene: (next: Scene, label: string, key?: string | null) => void;
   preview: (next: Scene) => void;
   commitFrom: (before: Scene, label: string) => void;
@@ -48,6 +49,7 @@ export const useApp = create<AppState>((set, get) => ({
   fillColor: "#4a7bc0",
   time: 0,
   playing: false,
+  lightSel: null,
   setScene: (next, label, key = null) => {
     const s = get();
     if (next === s.doc.scene) return;

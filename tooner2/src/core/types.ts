@@ -108,7 +108,16 @@ export interface Look {
 }
 export interface Camera { x: number; y: number; zoom: number }      // 2D camera offset from rest; parallax by node depth (0 = fixed to the frame, 1 = main plane)
 export interface Wind { strength: number; direction: number; gustSize: number; gustSpeed: number }      // direction: -1 (to the left) .. 1 (to the right)
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset> }      // lib = the user assets this scene uses (files stay self-contained)
+// Lights 2.0 (Stage 3): light objects. sun = the key light (direction of the sharp rim light on every shape); point / spot light the objects
+// near them (fall-off by radius); halo = the visible glow in the air. Light linking: "only" / "except" lists of node or generator ids.
+export interface Light {
+  id: Id; type: "sun" | "point" | "spot"; name: string; on: boolean;
+  x: number; y: number;                 // point / spot: position in frame units; sun: unused
+  angle: number;                        // sun: direction the light comes FROM (deg, 0 = from the right, -90 = from above); spot: aim direction
+  color: string; intensity: number; radius: number; spread: number; rim: number; halo: number;      // spread = spot half angle (deg), rim = rim light strength (sun)
+  link: "all" | "only" | "except"; ids: Id[];
+}
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean }      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

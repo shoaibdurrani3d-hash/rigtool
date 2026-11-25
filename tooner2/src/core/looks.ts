@@ -13,7 +13,7 @@ export const KITS: Kit[] = [
 ];
 export const kitOf = (id: string) => KITS.find((k) => k.id === id) || KITS[0];
 
-type LookPatch = { [K in keyof Look]?: Look[K] extends object ? Partial<Look[K]> : Look[K] };
+export type LookPatch = { [K in keyof Look]?: Look[K] extends object ? Partial<Look[K]> : Look[K] };
 export interface Mood { id: string; label: string; bg: string; palette: string[]; look: LookPatch }
 // moods from the reference images: palette + background + haze / fog / bloom / grade
 export const MOODS: Mood[] = [

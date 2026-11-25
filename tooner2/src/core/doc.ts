@@ -107,6 +107,28 @@ export function drawOrder(s: Scene): ShapeNode[] {
   const out: ShapeNode[] = [];
   const walk = (ids: Id[]) => { for (const id of ids) { const n = s.nodes[id]; if (!n || !n.visible) continue; if (n.kind === "group") walk(n.children); else out.push(n); } };
   walk(s.root);
+  return depthSortRuns(s, out, (n) => n);
+}
+// Depth sorting across generators (Stage 3): neighbouring generators of standing items (trees, rocks, grass, buildings...) are merged and their
+// items drawn back to front by ground line, so a far tree is behind near grass whatever the generator order. Cast shadows of the run go first.
+// Layers (sky, mountains, hills, water, skyline) and sky things (clouds, stars, moon) stay where they are and split the runs.
+const NO_SORT = new Set(["sky", "mountains", "hills", "water", "skyline", "stars", "moon", "cloud"]);
+export function depthSortRuns<T>(s: Scene, list: T[], nodeOf: (t: T) => ShapeNode): T[] {
+  if (s.depthSort === false) return list;
+  const sortable = (n: ShapeNode) => { if (n.gi === undefined || !n.parent) return false; const g = s.nodes[n.parent]; return !!g && g.kind === "group" && !!g.gen && !NO_SORT.has(g.gen.asset) && !g.parent; };
+  const out: T[] = [];
+  for (let i = 0; i < list.length;) {
+    if (!sortable(nodeOf(list[i]))) { out.push(list[i++]); continue; }
+    let j = i; while (j < list.length && sortable(nodeOf(list[j]))) j++;
+    const run = list.slice(i, j), gens = new Set(run.map((t) => nodeOf(t).parent));
+    if (gens.size < 2) { out.push(...run); i = j; continue; }      // one generator: already back to front
+    const base = new Map<string, number>(), seq = new Map<string, number>();
+    run.forEach((t, k) => { const n = nodeOf(t), key = n.parent + ":" + n.gi; if (!seq.has(key)) seq.set(key, k); if (!base.has(key) && !n.name.endsWith("cast shadow")) base.set(key, n.t.y); });
+    const shadows = run.filter((t) => nodeOf(t).name.endsWith("cast shadow")), items = run.filter((t) => !nodeOf(t).name.endsWith("cast shadow"));
+    const ky = (t: T) => { const n = nodeOf(t), key = n.parent + ":" + n.gi; return [base.get(key) ?? n.t.y, seq.get(key)!] as const; };
+    items.sort((a, b) => { const [ya, sa] = ky(a), [yb, sb] = ky(b); return ya - yb || sa - sb; });      // stable: parts of one item keep their order
+    out.push(...shadows, ...items); i = j;
+  }
   return out;
 }
 

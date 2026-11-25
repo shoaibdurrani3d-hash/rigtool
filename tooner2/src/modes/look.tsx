@@ -5,6 +5,8 @@ import type { Look } from "../core/types";
 import { gradientTool } from "../ui/tools";
 import { useApp } from "../ui/store";
 import type { ModeModule } from "./registry";
+import { LightSetups, LightsEditor } from "./lights";
+import { lightTool } from "../ui/lightTool";
 
 function Slider({ label, value, min, max, step = 0.01, on, k }: { label: string; value: number; min: number; max: number; step?: number; on: (v: number) => void; k: string }) {
   return <label className="prop slider" data-k={k}><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => on(+e.target.value)} /><code>{Math.round(value * 100) / 100}</code></label>;
@@ -17,6 +19,8 @@ function Panel() {
   const palette = (p: string[], label: string) => { const s = useApp.getState(); s.setScene({ ...s.doc.scene, palette: p }, label); if (p[0]) useApp.setState({ fillColor: p[Math.min(p.length - 1, 3)] }); };
   return (
     <>
+      <LightSetups />
+      <LightsEditor />
       <h4>Moods</h4>
       <div className="grid2">{MOODS.map((m) => <button key={m.id} data-mood={m.id} style={{ background: `linear-gradient(90deg, ${m.palette.slice(0, 4).join(",")})` }} onClick={() => { const s = useApp.getState(); s.setScene({ ...s.doc.scene, look: lookFromMood(m, s.doc.scene.look.kit), frame: { ...s.doc.scene.frame, bg: m.bg }, palette: [...m.palette] }, "Mood: " + m.label); }}>{m.label}</button>)}</div>
       <h4>Cartoon render</h4>
@@ -65,6 +69,7 @@ const mode: ModeModule = {
   tools: [
     { id: "select", label: "Select", key: "V", hint: "Select and move shapes" },
     { id: "gradient", label: "Gradient", key: "G", hint: "Edit the selected shape's gradient on the canvas", handler: gradientTool },
+    { id: "light", label: "Light", key: "L", hint: "Click to add a point light, drag handles to move / resize / aim, Alt+click deletes", handler: lightTool },
   ],
   Panel,
 };

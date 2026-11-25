@@ -29,8 +29,10 @@ export const THEMES: Record<ThemeId, Theme> = {
 };
 export const THEME_IDS = Object.keys(THEMES) as ThemeId[];
 
-export function themeColors(asset: AssetId, id: ThemeId): string[] {
-  const T = THEMES[id], base = ASSETS[asset].colors;
+export type Palette = Pick<Theme, "tint" | "mix" | "dark" | "sky" | "cloud" | "mountains" | "moon"> & { haze: string };      // what recolours a scene (themes, light setups)
+export const themeColors = (asset: AssetId, id: ThemeId) => paletteColors(asset, { ...THEMES[id], haze: THEMES[id].look(defaultLook()).haze.color });
+export function paletteColors(asset: AssetId, T: Palette): string[] {
+  const base = ASSETS[asset].colors;
   if (asset === "sky") return [...T.sky];
   if (asset === "cloud") return [...T.cloud];
   if (asset === "mountains") return [...T.mountains];
@@ -39,10 +41,10 @@ export function themeColors(asset: AssetId, id: ThemeId): string[] {
   const keep = asset === "building" ? [6] : asset === "skyline" ? [3] : asset === "lamp" ? [2, 3] : asset === "tent" ? [3] : [];      // lit windows / lamp light stay bright at night
   if (asset === "water") return [mix(T.sky[2], T.sky[3], 0.4), mix(T.sky[1], "#0a1a33", 0.45), mix(T.sky[3], "#ffffff", 0.5), mix(T.sky[2], "#ffffff", 0.6)];      // the water takes the sky's colours
   const out = base.map((c) => darken(mix(c, T.tint, T.mix), T.dark));
-  if (asset === "hills") out[3] = T.look(defaultLook()).haze.color;
+  if (asset === "hills") out[3] = T.haze;
   if (asset === "flowers") for (let i = 3; i < out.length; i++) out[i] = darken(mix(base[i], T.tint, T.mix * 0.5), T.dark * 0.6);      // petals stay brighter
   for (const i of keep) out[i] = base[i];
-  if (asset === "skyline") out[2] = T.look(defaultLook()).haze.color;
+  if (asset === "skyline") out[2] = T.haze;
   return out;
 }
 export const themeLook = (id: ThemeId, kit: string) => THEMES[id].look({ ...defaultLook(), kit });
