@@ -28,7 +28,7 @@ export type Geom =
   | { type: "rect"; w: number; h: number; r?: number }
   | { type: "ellipse"; rx: number; ry: number }
   | { type: "polygon"; sides: number; radius: number; star?: number }      // star = inner radius ratio (0..1) for stars
-  | { type: "path"; d: string }                                           // absolute SVG path data (M L H V C Q Z)
+  | { type: "path"; d: string; evenodd?: boolean }                        // absolute SVG path data (M L H V C Q Z); evenodd = inner sub-paths are holes
   | { type: "bezier"; nodes: BNode[]; closed: boolean }                   // pen / curve pen / freehand paths (editable nodes)
   | { type: "multi"; parts: Geom[] };                                    // several outlines painted as ONE silhouette (union; cast shadows)
 // a bezier node: point + in / out handles (offsets from the point)
@@ -77,6 +77,12 @@ export interface ItemEdit { dx?: number; dy?: number; s?: number; rot?: number; 
 // 3/4 ground plane (Stage 3): items stand on a ground seen from above at an angle; their size follows the distance below the horizon
 // (true perspective: scale ~ y - horizon), far items get depth haze. far = the smallest scale (at / above the horizon).
 export interface Ground { on: boolean; horizon: number; far: number; grid: boolean }
+// 3D world (Stage 3e): a real 3D layout drawn as flat vector art through a camera. Ground = the y = 0 plane (x right, z away), units like the
+// scene (a person ~170 tall). Buildings / tents / benches / fences / roads are 3D shapes (seen from any side); plants, rocks, lamps, fires and
+// your own art are cards that face the camera; lakes are any shape on the ground with depth and a true mirror reflection.
+export interface Cam3 { x: number; z: number; h: number; yaw: number; pitch: number; fov: number }      // position on the ground + eye height, yaw (0 = looking toward +z), pitch (+ = looking down, - = up), vertical fov (deg)
+export interface Obj3 { id: string; kind: string; x: number; z: number; rot: number; s: number; seed: number; opts?: Record<string, number | string | boolean>; colors?: string[]; pts?: [number, number][] }      // kind: building / tent / bench / fence / road / lake / an asset id (a card); pts = ground line / shape (x, z)
+export interface World3 { on: boolean; cam: Cam3; objs: Obj3[]; theme: "day" | "golden" | "dusk" | "night"; backdrop: { asset: AssetId; colors?: string[] }[]; group?: Id }
 export interface GenSpec {
   ground?: { horizon: number; far: number; h: number };      // copied from scene.ground when it is on (generated items scale with it)
   asset: AssetId;
@@ -98,6 +104,7 @@ export interface GenSpec {
   edgeDetail?: number;                                      // 0..1 rough: few big bumps .. many small ones (default 0.5)
   edits?: Record<number, ItemEdit>;                         // by item index (gi)
   path?: [number, number][];                                // path mode: the drawn path (world units)
+  pathAlign?: "up" | "follow" | "flip";                     // path "on": items stay upright, or turn with the path (stand on the curve: an arc spreads them like a fan), or hang below it
   pathMode?: "on" | "under" | "above" | "fill";             // items standing on it, in a band under / above it, or filling the closed shape (biggest in the middle)
   band?: number;                                            // under / above: band width
 }
@@ -127,7 +134,7 @@ export interface Light {
   color: string; intensity: number; radius: number; spread: number; rim: number; halo: number;      // spread = spot half angle (deg), rim = rim light strength (sun)
   link: "all" | "only" | "except"; ids: Id[];
 }
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground }      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3 }      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

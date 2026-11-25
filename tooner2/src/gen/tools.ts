@@ -12,7 +12,7 @@ import { kindById, kindColors, riverPolygon } from "./categories";
 import { symbolTool } from "./symbols";
 
 // library state (what the tools make)
-export const lib = { cat: "trees", kind: null as string | null, asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true, pathMode: "on" as NonNullable<GenSpec["pathMode"]>, band: 160 };
+export const lib = { cat: "trees", kind: null as string | null, asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true, pathMode: "on" as NonNullable<GenSpec["pathMode"]>, pathAlign: "up" as NonNullable<GenSpec["pathAlign"]>, band: 160 };
 const S = () => useApp.getState();
 // the picked kind (Library categories), if it is a kind of the current asset
 export const curKind = () => { const k = kindById(lib.kind); return k && k.asset === lib.asset ? k : null; };
@@ -179,7 +179,7 @@ export function pathTool(): ToolHandler {
       const path = simplify(raw, 2 / p.zoom).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]), s = S();
       const river = lib.asset === "water" && !!curKind()?.river;      // a river: the drawn line (far -> near) becomes a band that widens toward the viewer
       const shore = river ? riverPolygon(path, Math.max(40, lib.band * lib.scale)).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]) : path;
-      const r = addGenerator(s.doc.scene, specFor("path", { path: shore, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, band: lib.band }));      // water: the drawn loop is the shore
+      const r = addGenerator(s.doc.scene, specFor("path", { path: shore, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, pathAlign: lib.pathAlign, band: lib.band }));      // water: the drawn loop is the shore
       s.setScene(r.scene, "Path scatter: " + ASSETS[lib.asset].label); s.select([r.id]);
     },
     overlay(x, px) {

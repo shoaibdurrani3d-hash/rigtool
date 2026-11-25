@@ -186,16 +186,16 @@ function drawTexture(ctx: Ctx, p: Extract<Paint, { type: "texture" }>, box: Box)
   }
   if (p.tintAmount > 0) { ctx.globalAlpha = Math.min(1, p.tintAmount); ctx.fillStyle = p.tint; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.globalAlpha = 1; }
 }
-export function paintFill(ctx: Ctx, path: Path2D, fill: Paint, box: Box) {
-  if (fill.type === "solid") { ctx.fillStyle = fill.color; ctx.fill(path); return; }
+export function paintFill(ctx: Ctx, path: Path2D, fill: Paint, box: Box, rule: CanvasFillRule = "nonzero") {
+  if (fill.type === "solid") { ctx.fillStyle = fill.color; ctx.fill(path, rule); return; }
   if (fill.type === "linear" || fill.type === "radial") {
     const g = fill.type === "linear" ? ctx.createLinearGradient(fill.x0, fill.y0, fill.x1, fill.y1) : ctx.createRadialGradient(fill.cx, fill.cy, 0, fill.cx, fill.cy, Math.max(0.001, fill.r));
     const st = [...fill.stops].sort((a, b) => a.at - b.at);
     for (const s of st) g.addColorStop(Math.max(0, Math.min(1, s.at)), s.color);
     if (!st.length) g.addColorStop(0, "#808080");
-    ctx.fillStyle = g; ctx.fill(path); return;
+    ctx.fillStyle = g; ctx.fill(path, rule); return;
   }
-  ctx.save(); ctx.clip(path);
+  ctx.save(); ctx.clip(path, rule);
   if (fill.type === "freeform") { if (fill.points.length) { ctx.imageSmoothingEnabled = true; ctx.drawImage(freeformCanvas(fill, box), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); } }
   else if (fill.type === "texture") drawTexture(ctx, fill, box);
   else drawPattern(ctx, fill, box);
@@ -211,7 +211,7 @@ export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke
     return;
   }
   const p = pathOf(g), box = geomBox(g);
-  if (fill && (g.type !== "bezier" || g.closed)) paintFill(ctx, p, fill, box);
+  if (fill && (g.type !== "bezier" || g.closed)) paintFill(ctx, p, fill, box, g.type === "path" && g.evenodd ? "evenodd" : "nonzero");
   if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke(p); }
   if (blurPx > 0) ctx.filter = "none";
 }

@@ -165,7 +165,8 @@ function pathInstances(spec: GenSpec, V: number, vr: number, dF: number, dN: num
     let carry = r() * step;
     for (let i = 0; i < P.length - 1 && out.length < MAX_ITEMS; i++) {
       const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      for (let d = carry; d < L; d += step * (0.75 + r() * 0.5)) { const t = d / L, j = (r() - 0.5) * step * 0.25; push(a[0] + (b[0] - a[0]) * t + j, a[1] + (b[1] - a[1]) * t, 1, dN); carry = d + step - L; }
+      const al = spec.pathAlign ?? "up", ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;      // follow: the item's up = the path's normal (on the side above a left-to-right stroke)
+      for (let d = carry; d < L; d += step * (0.75 + r() * 0.5)) { const t = d / L, j = al === "up" ? (r() - 0.5) * step * 0.25 : 0; push(a[0] + (b[0] - a[0]) * t + j, a[1] + (b[1] - a[1]) * t, 1, dN); if (al !== "up") out[out.length - 1].rot = al === "flip" ? ang + 180 : ang; carry = d + step - L; }
       if (carry < 0) carry = 0;
     }
     return;
@@ -201,6 +202,8 @@ function motionFor(m: Motion | null | undefined, part: Part, item: Item, inst: I
 }
 const partH = (p: Part) => { const b = geomBox(p.geom ?? { type: "path", d: p.d! }); return b.y1 - b.y0; };
 // ids = (item index : part index) -> id of the previous build: kept so the selection survives a reroll and the renderer shows the old bitmap until the new one is ready
+// a part's place: its offset turns with the item (spinner / path direction), around the item's ground point
+const turned = (inst: Inst, rot: number, px: number, py: number) => { const a = (rot * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a); return { x: inst.x + inst.s * (c * px - sn * py), y: inst.y + inst.s * (sn * px + c * py) }; };
 export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, Id>, shadow?: ShadowSpec | null, outline?: Stroke | null): ShapeNode[] {
   const meta = ASSETS[spec.asset], a = spec.area ?? { x0: 0, y0: 0, x1: 1920, y1: 1080 };
   const chunk = isChunk(spec), ox = chunk ? -chunkW(spec) / 2 : 0;
@@ -209,7 +212,7 @@ export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, I
   return parts.map((p, k) => {
     const ps = p.s ?? 1, fx = inst.flip, isSh = p === sh;
     return { id: ids?.get(inst.gi + ":" + p.name + ":" + parts.slice(0, k).filter((q) => q.name === p.name).length) ?? uid("s"), kind: "shape", name: `${meta.label} ${inst.gi + 1} · ${p.name}`, parent: gid, visible: true, locked: false, opacity: (p.opacity ?? 1) * inst.op, depth: inst.depth,
-      t: { x: inst.x + inst.s * fx * ((p.x ?? 0) + ox), y: inst.y + inst.s * (p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps * (p.sy ?? 1) },      // sy: a squashed part (a round light pool lying on the ground)
+      t: { ...turned(inst, isSh ? 0 : inst.rot, fx * ((p.x ?? 0) + ox), p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps * (p.sy ?? 1) },      // sy: a squashed part (a round light pool lying on the ground)
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
       stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
       ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(p.water ? { water: p.water } : {}), ...(() => { const mo = p.motion ?? motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;

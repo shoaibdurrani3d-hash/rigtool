@@ -138,6 +138,7 @@ export function Library() {
       {tool === "path" ? <>
         <div className="dim">Path scatter: where the items go</div>
         <Seg cls="path-mode" value={lib.pathMode} options={[["on", "On the path"], ["under", "Under"], ["above", "Above"], ["fill", "Fill shape"]]} onPick={(v) => { lib.pathMode = v; up(); }} />
+        {lib.pathMode === "on" ? <><div className="dim">Direction</div><Seg cls="path-align" value={lib.pathAlign} options={[["up", "Upright"], ["follow", "Follow the path"], ["flip", "Follow, hanging"]]} onPick={(v) => { lib.pathAlign = v; up(); }} /></> : null}
         {lib.pathMode === "under" || lib.pathMode === "above" ? <label className="prop"><span>Band</span><input type="range" min={20} max={800} step={10} value={lib.band} onChange={(e) => { lib.band = +e.target.value; up(); }} /><code>{lib.band}</code></label> : null}
       </> : null}
       {["shift", "scrunch", "size", "spin", "screen"].includes(tool) ? <>
