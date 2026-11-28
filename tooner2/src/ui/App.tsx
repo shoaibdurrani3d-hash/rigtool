@@ -4,8 +4,9 @@ import { MODES, enterMode, loadedModes, modeLog, type ModeModule } from "../mode
 import { registerGlobalActions, fitFrame, confirmQuit } from "./actions";
 import { isDesktop, onWindowClose } from "../platform";
 import { comboOf, findAction, register } from "./shortcuts";
-import { AskDialog, FileTabs, ModePanel, ShortcutsDialog, StatusBar, Toolbar, TopBar } from "./Chrome";
-import { Inspector, Outliner } from "./Panels";
+import { AskDialog, FileTabs, ModePanel, PanelHead, ShortcutsDialog, StatusBar, Toolbar, TopBar } from "./Chrome";
+import { Outliner, Properties } from "./Panels";
+import { DepthView, layout as depthLayout } from "./DepthView";
 import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
 import { live, useApp } from "./store";
 import { drawOrder } from "../core/doc";
@@ -33,7 +34,7 @@ function Splitter({ side, width, onWidth }: { side: "left" | "right"; width: num
 }
 
 export default function App() {
-  const mode = useApp((s) => s.mode);
+  const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView);
   const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right"));
   useEffect(() => {
     let alive = true;
@@ -77,11 +78,11 @@ export default function App() {
       <TopBar />
       <FileTabs />
       <div className="t2-main">
-        <div className="t2-left" style={{ width: lw }}><Toolbar /><ModePanel /></div>
+        <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><PanelHead /><ModePanel /></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
-        <Viewport />
+        <div className="t2-center"><Viewport />{depth ? <DepthView /> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
-        <div className="t2-right" style={{ width: rw }}><Outliner /><Inspector /></div>
+        <div className="t2-right" style={{ width: rw }}><Outliner /><Properties /></div>
       </div>
       <StatusBar />
       <ShortcutsDialog />
@@ -92,5 +93,5 @@ export default function App() {
 
 // test / debugging hooks (tiny; also handy in the desktop app's dev tools)
 Object.assign(window as unknown as Record<string, unknown>, {
-  __t2: { useApp, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), boot: performance.now() },
+  __t2: { useApp, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), boot: performance.now() },
 });

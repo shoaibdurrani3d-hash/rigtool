@@ -168,7 +168,8 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
   // ===== (6) quick scenes: speed, every reroll differs, clouds drift and stars twinkle; playback frame rate
   const quick = async (id, theme) => {
-    await p.selectOption(".quick-theme", theme);
+    await p.keyboard.press("Escape");      // the quick scenes are in the Select tool's panel (UI rebuild: one tool panel at a time)
+    await p.keyboard.press("Escape"); await p.selectOption(".quick-theme", theme);
     const T0 = Date.now(); await p.click(`[data-quick="${id}"]`); await p.waitForTimeout(50); await idle();
     return { ms: Date.now() - T0, n: (await st()).n, pos: await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).filter((n) => n.kind === "shape").slice(0, 300).map((n) => Math.round(n.t.x)).join()) };
   };
@@ -190,7 +191,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
   // speed while playing the forest: CPU per frame + frame rate (headless Chromium renders WebGL in software: the GPU part is slow here)
   await S(() => window.__t2.useApp.setState({ time: 0 }));
-  await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="forest"]'); await idle(); await p.keyboard.press("Home"); await p.waitForTimeout(200); await idle();
+  await p.keyboard.press("Escape"); await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="forest"]'); await idle(); await p.keyboard.press("Home"); await p.waitForTimeout(200); await idle();
   const texF0 = await S(() => window.__t2.renderer().stats.textures);
   const cpu = await S(() => { const R = window.__t2.renderer(), s = window.__t2.useApp.getState(), el = document.querySelector(".t2-viewport"); const T = []; for (let i = 0; i < 30; i++) { const t0 = performance.now(); R.render(s.doc.scene, s.view, el.clientWidth, el.clientHeight, 1, undefined, i / 60); T.push(performance.now() - t0); } T.sort((a, b) => a - b); return { ms: T[15], n: R.stats.items, drawn: R.stats.drawn, calls: R.stats.calls, tex: R.stats.textures, pages: R.stats.pages }; });
   await p.keyboard.press("k"); await p.waitForTimeout(2200);
@@ -203,7 +204,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   // a small viewport shows what the GPU part costs without the software-renderer fill-rate limit
   const small = await b.newContext({ viewport: { width: 900, height: 600 } }), q = await small.newPage();
   await q.goto(URL); await q.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
-  await q.selectOption(".quick-theme", "day"); await q.click('[data-quick="forest"]'); for (let i = 0; i < 4; i++) { await q.evaluate(() => window.__t2.idle()); await q.waitForTimeout(150); }
+  await q.keyboard.press("Escape"); await q.selectOption(".quick-theme", "day"); await q.click('[data-quick="forest"]'); for (let i = 0; i < 4; i++) { await q.evaluate(() => window.__t2.idle()); await q.waitForTimeout(150); }
   await q.keyboard.press("Home"); await q.waitForTimeout(300); await q.keyboard.press("k"); await q.waitForTimeout(2200);
   const fpsSmall = await q.evaluate(() => window.__t2.live.fps), vw = await q.evaluate(() => document.querySelector(".t2-viewport").clientWidth);
   console.log(`     PERF forest playing in a ${vw} px wide viewport: ${fpsSmall} fps`);

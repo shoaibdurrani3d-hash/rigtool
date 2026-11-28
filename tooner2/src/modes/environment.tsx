@@ -18,6 +18,7 @@ import { anchorTool, directTool } from "../ui/directTool";
 import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { areaTool, brushTool, pathTool, placeTool } from "../gen/tools";
+import { genOf } from "../gen/generate";
 import { symbolTool } from "../gen/symbols";
 
 export const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -68,21 +69,21 @@ function Panel() {
   };
   const opt = (k: keyof typeof penOptions, v: never) => { (penOptions as Record<string, unknown>)[k] = v; tick((x) => x + 1); };
   const grp = mode.tools.find((t) => t.id === tool)?.group ?? "Select";
-  const sections: { id: string; title: string; groups: string[]; body: JSX.Element }[] = [
-    { id: "library", title: "Generators · nature library", groups: ["Generate", "Symbol tools"], body: <Library /> },
+  const sections: { id: string; title: string; groups: string[]; tools?: string[]; body: JSX.Element }[] = [
+    { id: "library", title: "Generators · nature library", groups: ["Generate", "Symbol tools", "World"], body: <Library /> },
     { id: "quick", title: "Generators · quick scenes", groups: [], body: <QuickScenes /> },
     { id: "ground", title: "Ground · 3/4 view", groups: ["Ground"], body: <GroundPanel /> },
-    { id: "transform", title: "Transform · free transform, warp", groups: ["Transform"], body: <TransformPanel /> },
+    { id: "transform", title: "Transform · free transform, warp", groups: ["Transform"], tools: ["xform", "direct"], body: <TransformPanel /> },
     { id: "world", title: "3D world · camera views", groups: ["World"], body: <WorldPanel /> },
-    { id: "liquify", title: "Liquify · reshape with a brush", groups: ["Transform"], body: <LiquifyPanel /> },
-    { id: "turntable", title: "Turntable · views of your art", groups: ["Transform"], body: <TurntablePanel /> },
+    { id: "liquify", title: "Liquify · reshape with a brush", groups: ["Transform"], tools: ["liquify"], body: <LiquifyPanel /> },
+    { id: "turntable", title: "Turntable · views of your art", groups: ["Transform"], tools: ["xform", "direct"], body: <TurntablePanel /> },
     { id: "wind", title: "Scene wind", groups: [], body: <WindPanel /> },
     { id: "shapes", title: "Shapes · colour", groups: ["Shapes", "Paint", "Pens"], body: <>
       <div className="dim">Colour for new shapes and pens (scene palette)</div>
       <div className="swatches">{palette.map((c, i) => <button key={c + i} className={"sw" + (c === cur ? " on" : "")} style={{ background: c, outline: c === cur ? "2px solid #fff" : "none" }} title={c} onClick={() => useApp.setState({ fillColor: c })} />)}
         <input type="color" className="sw-pick" value={cur} title="Any colour" onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></div>
       <p className="dim">Rectangle R, Ellipse E, Polygon Y, Star S. Outlines / rounded corners come from the style kit (Look & Light).</p></> },
-    { id: "brushset", title: "Brush · settings & presets", groups: ["Paint"], body: <BrushPanel /> },
+    { id: "brushset", title: "Brush · settings & presets", groups: ["Paint"], tools: ["paintbrush"], body: <BrushPanel /> },
     { id: "pens", title: "Pens · options", groups: ["Pens"], body: <div className="penopts">
         <label className="prop"><span>Width</span><input type="number" min={0.5} max={200} step={0.5} value={penOptions.width} onChange={(e) => opt("width", Math.max(0.5, +e.target.value) as never)} /></label>
         <div className="dim">Freehand (N)</div>
@@ -98,14 +99,37 @@ function Panel() {
       <button className="sample2" onClick={() => { const s = useApp.getState(), r = campfireForest(s.doc.scene); setScene(r, "Sample: campfire forest"); }}>Sample: blue campfire forest (Stage 1 look)</button>
       <button className="stress" onClick={stress}>Stress test: add 1000 shapes</button></> },
   ];
-  // the active tool's feature first (and opened); the rest keep their own open / closed state
-  const hot = sections.filter((x) => x.groups.includes(grp)), rest = sections.filter((x) => !x.groups.includes(grp));
+  // only the active tool's panels (Blender-like); the Select tool shows the library + quick scenes (the start); scene-wide parts (wind,
+  // samples) are in the right-hand Scene tab, the selected generator's settings in its Generator tab
+  const hot = sections.filter((x) => (x.tools ? x.tools.includes(tool) : x.groups.includes(grp)) && !SCENE_IDS.includes(x.id)), shown = hot.length ? hot : sections.filter((x) => x.id === "library" || x.id === "quick");
   return (
     <>
-      <GenEditor />
-      {[...hot, ...rest].map((x) => <Section key={x.id} id={x.id} title={x.title} force={x.groups.includes(grp)} defaultOpen={x.id === "quick" || x.id === "library"}>{x.body}</Section>)}
+      {shown.map((x) => <Section key={x.id} id={x.id} title={x.title} force defaultOpen>{x.body}</Section>)}
     </>
   );
+}
+const SCENE_IDS = ["wind", "samples"];
+// right-hand Scene tab: scene wind + samples & tests
+function ScenePanel() {
+  const setScene = useApp((s) => s.setScene);
+  const addAll = (list: ShapeNode[], label: string) => { const s = useApp.getState(); setScene(addNodes(s.doc.scene, list), label); };
+  const stress = () => {
+    const r = rng(42), list: ShapeNode[] = [], kinds = ["rect", "ellipse", "polygon"] as const;
+    for (let i = 0; i < 1000; i++) {
+      const k = kinds[i % 3], sz = 12 + r() * 60, x = r() * 1920, y = r() * 1080, c = PALETTE[Math.floor(r() * PALETTE.length)];
+      const g = k === "rect" ? { type: "rect" as const, w: sz, h: sz * (0.5 + r()), r: r() * 8 } : k === "ellipse" ? { type: "ellipse" as const, rx: sz / 2, ry: sz / 2 * (0.5 + r()) } : { type: "polygon" as const, sides: 3 + Math.floor(r() * 5), radius: sz / 2 };
+      const n = makeShape(g, x, y, c, "Test " + (i + 1)); n.t.rot = r() * 360; list.push(n);
+    }
+    addAll(list, "Stress test");
+  };
+  return <>
+    <Section id="wind" title="Scene wind" defaultOpen><WindPanel /></Section>
+    <Section id="samples" title="Samples & tests" defaultOpen={false}>
+      <button className="sample" onClick={() => addAll(sampleScene(), "Sample scene")}>Add sample: moonlit lake</button>
+      <button className="sample2" onClick={() => { const s = useApp.getState(), r = campfireForest(s.doc.scene); setScene(r, "Sample: campfire forest"); }}>Sample: blue campfire forest (Stage 1 look)</button>
+      <button className="stress" onClick={stress}>Stress test: add 1000 shapes</button>
+    </Section>
+  </>;
 }
 
 const mode: ModeModule = {
@@ -140,5 +164,7 @@ const mode: ModeModule = {
     { id: "screen", group: "Symbol tools", label: "Symbol screener", key: "L", hint: "Brush to fade items (Alt = back to opaque)", handler: symbolTool("screen") },
   ],
   Panel,
+  ScenePanel,
+  tabs: [{ id: "generator", icon: "🌲", title: "Generator settings", show: (sc, sel) => !!sel.length && !!genOf(sc, sel[0])?.gen, Body: GenEditor }],
 };
 export default mode;

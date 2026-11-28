@@ -34,11 +34,11 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   // (2) path scatter: Pen mode (sharp corners), Smooth, Use selected path
   const lastGen = () => S(() => { const s = window.__t2.useApp.getState(), sc = s.doc.scene; return Object.values(sc.nodes).filter((n) => n.kind === "group" && n.gen).pop(); });
   const maxTurn = (P) => { let m = 0; for (let i = 1; i < P.length - 1; i++) { const a = Math.atan2(P[i][1] - P[i - 1][1], P[i][0] - P[i - 1][0]), b = Math.atan2(P[i + 1][1] - P[i][1], P[i + 1][0] - P[i][0]); let d = Math.abs(b - a); if (d > Math.PI) d = 2 * Math.PI - d; m = Math.max(m, d); } return (m * 180) / Math.PI; };
-  await load({}, []); await p.click('[data-cat="roads"]'); await p.click('[data-kind="road"]'); await p.keyboard.press("m"); await p.click('.path-input [data-v="pen"]');
+  await load({}, []); if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="roads"]'); await p.click('[data-kind="road"]'); await p.keyboard.press("m"); await p.click('.path-input [data-v="pen"]');
   await click(300, 800); await click(900, 800); await click(900, 300); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
   let g = await lastGen();
   ok(g && g.gen.asset === "road" && g.gen.path.some((q) => Math.abs(q[0] - 900) < 2 && Math.abs(q[1] - 800) < 2) && maxTurn(g.gen.path) > 80, `(2) Pen mode: a road with a sharp 90° corner (${g && Math.round(maxTurn(g.gen.path))}°)`);
-  await load({}, []); await p.click('.path-input [data-v="draw"]'); await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("m");
+  await load({}, []); await p.click('.path-input [data-v="draw"]'); if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("m");
   const zig = []; for (let i = 0; i <= 12; i++) zig.push([300 + i * 80, 600 + (i % 2 ? -60 : 60)]);
   const setSmooth = (v) => p.locator(".path-smooth").evaluate((el, v) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, String(v)); el.dispatchEvent(new Event("input", { bubbles: true })); }, v);
   await setSmooth(0); await drag(zig, 3); const t0 = maxTurn((await lastGen()).gen.path);

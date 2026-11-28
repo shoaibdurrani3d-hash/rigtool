@@ -89,7 +89,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
 
   // ===== (5) quick scenes City / Town / Park
   for (const [q, th, assets] of [["city", "dusk", ["skyline", "building", "lamp"]], ["town", "day", ["building", "roundtree", "lamp"]], ["park", "night", ["fence", "lamp", "bench", "skyline"]]]) {
-    await p.selectOption(".quick-theme", th); await p.click(`[data-quick="${q}"]`); await idle();
+    await p.keyboard.press("Escape"); await p.selectOption(".quick-theme", th); await p.click(`[data-quick="${q}"]`); await idle();
     const have = await S(() => [...new Set(Object.values(window.__t2.useApp.getState().doc.scene.nodes).filter((n) => n.gen).map((n) => n.gen.asset))]);
     ok(assets.every((a) => have.includes(a)), `(5) Quick scene ${q} (${th}): ${assets.join(", ")}`);
   }

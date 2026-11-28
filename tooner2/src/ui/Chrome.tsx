@@ -26,6 +26,7 @@ export function TopBar() {
         <button className="save-as" onClick={() => void saveDoc(true)} title="Save as a new file (Ctrl+Shift+S)">Save as</button>
         <button disabled={!h.past.length} onClick={() => s.undo()} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!h.future.length} onClick={() => s.redo()} title="Redo (Ctrl+Shift+Z)">↷</button>
+        <DepthToggle />
         <SnapControl />
         <PlayButton />
         <button className="keys" onClick={() => useApp.setState({ dialog: "shortcuts" })} title="Keyboard shortcuts (F1)">⌨</button>
@@ -63,6 +64,7 @@ export function AskDialog() {
   );
 }
 
+function DepthToggle() { const on = useApp((s) => s.depthView); return <button className={"depth-toggle" + (on ? " on" : "")} title="Depth view: see the layers spread by their depth / stacking order (Ctrl+Shift+D)" onClick={() => useApp.setState({ depthView: !on })}>▤ Depth</button>; }
 // Snap on / off + what to snap to (points, edges, centres, guides, grid, distance)
 export function SnapControl() {
   const [, tick] = useState(0), [open, setOpen] = useState(false);
@@ -90,29 +92,50 @@ function PlayButton() {
   </>);
 }
 
+// Tool rail (like Blender / Illustrator): one icon per feature; click = its last-used tool, the small corner = more tools in a flyout
+// (also right-click, or click the active icon again). Hover = name + shortcut.
+const GROUP_ICONS: Record<string, string> = { Select: "⬉", Shapes: "▭", Pens: "✒", Paint: "🖌", Generate: "🌲", World: "🌐", Transform: "⤧", Ground: "⛰", "Symbol tools": "✳", Tools: "•", Light: "☀", Lights: "☀" };
+const lastInGroup: Record<string, string> = {};
 export function Toolbar() {
   const tool = useApp((s) => s.tool), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
   const m = ready ? activeMode() : null;
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [fly, setFly] = useState<string | null>(null);
   const [, tick] = useState(0);
   useEffect(() => onKeymapChange(() => tick((x) => x + 1)), []);
+  useEffect(() => { if (!fly) return; const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".t2-fly, .rail-btn")) setFly(null); }; window.addEventListener("pointerdown", close); return () => window.removeEventListener("pointerdown", close); }, [fly]);
+  if (!m) return <div className="t2-tools rail"><div className="dim">…</div></div>;
+  const key = (id: string) => combosOf("tool." + mode + "." + id)[0] || "";
+  const cur = m.tools.find((t) => t.id === tool);
+  if (cur) lastInGroup[mode + ":" + (cur.group ?? "Tools")] = cur.id;
   return (
-    <div className="t2-tools">
-      {!m ? <div className="dim">loading…</div> : [...new Set(m.tools.map((t) => t.group ?? "Tools"))].map((grp) => {
-        const list = m.tools.filter((t) => (t.group ?? "Tools") === grp), hot = list.some((t) => t.id === tool), shut = closed[grp] && !hot;
+    <div className="t2-tools rail">
+      {[...new Set(m.tools.map((t) => t.group ?? "Tools"))].map((grp) => {
+        const list = m.tools.filter((t) => (t.group ?? "Tools") === grp), hot = list.some((t) => t.id === tool);
+        const pick = list.find((t) => t.id === lastInGroup[mode + ":" + grp]) ?? list[0];
+        const open = () => setFly(fly === grp ? null : grp);
         return (
           <div key={grp} className={"tgroup" + (hot ? " hot" : "")} data-group={grp}>
-            <button className="tg-head" onClick={() => setClosed({ ...closed, [grp]: !closed[grp] })}>{shut ? "▸" : "▾"} {grp}</button>
-            {shut ? null : <div className="tg-list">{list.map((t) => (
-              <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} title={`${t.label} (${combosOf("tool." + mode + "." + t.id).join(", ") || "no key"}) — ${t.hint}`} onClick={() => useApp.setState({ tool: t.id })}>
-                <span className="tl">{t.label}</span><span className="key">{combosOf("tool." + mode + "." + t.id)[0] || ""}</span>
-              </button>))}</div>}
+            <button className={"rail-btn" + (hot ? " on" : "")} data-rail={grp} title={`${grp}: ${pick.label}${key(pick.id) ? " (" + key(pick.id) + ")" : ""}${list.length > 1 ? " · more tools: right-click / the corner" : ""}`}
+              onClick={() => { if (hot && list.length > 1) open(); else { useApp.setState({ tool: pick.id }); setFly(null); } }} onContextMenu={(e) => { e.preventDefault(); if (list.length > 1) open(); }}>
+              <span className="ic">{GROUP_ICONS[grp] ?? grp[0]}</span>{list.length > 1 ? <span className="more" onClick={(e) => { e.stopPropagation(); open(); }} /> : null}
+            </button>
+            {fly === grp ? <div className="t2-fly" role="menu"><div className="fly-head">{grp}</div>{list.map((t) => (
+              <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} title={t.hint} onClick={() => { useApp.setState({ tool: t.id }); setFly(null); }}>
+                <span className="tl">{t.label}</span><span className="key">{key(t.id)}</span>
+              </button>))}</div> : null}
+            <span className="rail-hidden">{list.map((t) => <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} tabIndex={-1} aria-hidden onClick={() => useApp.setState({ tool: t.id })} />)}</span>
           </div>);
       })}
     </div>
   );
 }
-
+// the panel header: the active tool's name + a help toggle (the long help texts are hidden unless "?" is on)
+export function PanelHead() {
+  const tool = useApp((s) => s.tool), ready = useApp((s) => s.modeReady), [help, setHelp] = useState(() => { try { return localStorage.getItem("t2.help") === "1"; } catch { return false; } });
+  useEffect(() => { document.body.classList.toggle("t2-help", help); try { localStorage.setItem("t2.help", help ? "1" : "0"); } catch { /* fine */ } }, [help]);
+  const t = ready ? activeMode()?.tools.find((q) => q.id === tool) : undefined;
+  return <div className="t2-panelhead"><b>{t?.label ?? "Select"}</b><span className="grp dim">{t?.group ?? ""}</span><button className={"help-toggle" + (help ? " on" : "")} title="Show / hide the help texts" onClick={() => setHelp(!help)}>?</button></div>;
+}
 export function ModePanel() {
   const ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
   const m = ready ? activeMode() : null;

@@ -31,7 +31,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   ok(ov.filter((q) => q[3] > 0).length > 10, `(1) the horizon line + ground grid are drawn on the overlay (${ov.filter((q) => q[3] > 0).length} samples)`);
 
   // ===== (2) place tents near and far: the far one is smaller (no manual sizing)
-  await p.click('[data-cat="props"]'); await p.click('[data-kind="tent"]'); await p.keyboard.press("t");
+  if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="props"]'); await p.click('[data-kind="tent"]'); await p.keyboard.press("t");
   await click(700, 1000); await idle();
   await S(() => window.__t2.useApp.setState({ selection: [] }));
   await click(1200, 560); await idle();

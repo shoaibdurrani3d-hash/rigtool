@@ -6,11 +6,12 @@ import { isLocked, updateNodes } from "../core/doc";
 import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
 import { useApp } from "./store";
+import { activeMode } from "../modes/registry";
 import { groupSel, ungroupSel } from "./actions";
 
 export function Outliner() {
   const scene = useDeferredValue(useApp((s) => s.doc.scene)), sel = useApp((s) => s.selection), select = useApp((s) => s.select), setScene = useApp((s) => s.setScene);      // deferred: dragging never waits for the list
-  const [edit, setEdit] = useState<Id | null>(null);
+  const [edit, setEdit] = useState<Id | null>(null), [olFold, setOlFold] = useState(false);
   // groups fold: generators start folded (a forest has thousands of parts), plain groups start open
   const [fold, setFold] = useState<Record<Id, boolean>>({});
   const isOpen = (n: SceneNode) => fold[n.id] ?? !(n.kind === "group" && n.gen);
@@ -22,8 +23,8 @@ export function Outliner() {
   walk(scene.root, 0);
   const toggle = (id: Id, k: "visible" | "locked") => setScene(updateNodes(useApp.getState().doc.scene, [id], (n) => ({ ...n, [k]: !n[k] })), k === "visible" ? "Show / hide" : "Lock / unlock");
   return (
-    <div className="t2-outliner">
-      <h4>Scene <span className="dim">({rows.length})</span><span className="ol-acts"><button className="mini ol-group" title="Group the selection (Ctrl+G)" onClick={groupSel}>Group</button><button className="mini ol-ungroup" title="Ungroup (Ctrl+Shift+G)" onClick={ungroupSel}>Ungroup</button></span></h4>
+    <div className={"t2-outliner" + (olFold ? " folded" : "")}>
+      <h4><button className="mini ol-fold" title="Fold / unfold the Scene list" onClick={() => setOlFold(!olFold)}>{olFold ? "▸" : "▾"}</button>Scene <span className="dim">({rows.length})</span><span className="ol-acts"><button className="mini ol-group" title="Group the selection (Ctrl+G)" onClick={groupSel}>Group</button><button className="mini ol-ungroup" title="Ungroup (Ctrl+Shift+G)" onClick={ungroupSel}>Ungroup</button></span></h4>
       <div className="list">
         {rows.slice(0, 400).map(({ n, depth, count, inSel }) => (
           <div key={n.id} className={"row" + (selSet.has(n.id) ? " sel" : inSel ? " has-sel" : "") + (isLocked(scene, n.id) ? " locked" : "")} style={{ paddingLeft: 6 + depth * 12 }} data-id={n.id}
@@ -54,23 +55,23 @@ function Color({ label, value, onSet }: { label: string; value: string; onSet: (
   return <label className="prop"><span>{label}</span><input type="color" value={value} onChange={(e) => onSet(e.target.value)} /><code>{value}</code></label>;
 }
 
-export function Inspector() {
+export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
   const scene = useApp((s) => s.doc.scene),      // live: typed values must show at once (a deferred copy resets the field while typing)
     sel = useApp((s) => s.selection), setScene = useApp((s) => s.setScene);
   const shapes = sel.map((id) => scene.nodes[id]).filter((n): n is ShapeNode => !!n && n.kind === "shape");
   const edit = (field: string, f: (n: ShapeNode) => ShapeNode) => setScene(updateNodes(useApp.getState().doc.scene, shapes.map((n) => n.id), (n) => (n.kind === "shape" ? f(n) : n)), "Edit " + field, "edit:" + field + ":" + sel.join(","));
   const grp = sel.length === 1 ? scene.nodes[sel[0]] : null;
-  if (!shapes.length && grp && grp.kind === "group") {
+  if (!sceneOnly && !shapes.length && grp && grp.kind === "group") {
     return (
       <div className="t2-inspector" data-context="group">
         <h4>{grp.name}</h4>
-        <div className="dim">{grp.gen ? "Generator: its settings (reroll, size, shadow, edges, colours...) are in the Environment panel on the left." : "Group"} · {grp.children.length} shapes</div>
+        <div className="dim">{grp.gen ? "Generator: its settings are in the 🌲 Generator tab" : "Group"} · {grp.children.length} shapes</div>
         <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(useApp.getState().doc.scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
         <p className="dim">Delete removes the whole group.</p>
       </div>
     );
   }
-  if (!shapes.length) {
+  if (sceneOnly || !shapes.length) {
     const f = scene.frame, setF = (p: Partial<typeof f>, k: string) => setScene({ ...useApp.getState().doc.scene, frame: { ...useApp.getState().doc.scene.frame, ...p } }, "Scene " + k, "frame:" + k);
     return (
       <div className="t2-inspector" data-context="scene">
@@ -194,5 +195,25 @@ function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: strin
       </> : null}
       {f?.type === "texture" ? <TextureEditor f={f} setF={setF} /> : null}
     </>
+  );
+}
+
+// Properties (right, under the Scene list): tabs like Blender's - Object (only while something is selected), the mode's tabs that fit the
+// selection (Generator...), Scene (always). Deselecting hides the object tabs.
+export function Properties() {
+  const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
+  const m = ready ? activeMode() : null;
+  const tabs: { id: string; icon: string; title: string; body: JSX.Element }[] = [];
+  if (sel.length) tabs.push({ id: "object", icon: "◆", title: "Object: transform, shape, fill, look", body: <Inspector /> });
+  for (const t of m?.tabs ?? []) if (t.show(scene, sel)) tabs.push({ id: t.id, icon: t.icon, title: t.title, body: <t.Body /> });
+  tabs.push({ id: "scene", icon: "🎬", title: "Scene: frame, background, wind, samples", body: <><Inspector sceneOnly />{m?.ScenePanel ? <m.ScenePanel /> : null}</> });
+  const [want, setWant] = useState<string>("object");
+  const prefer = sel.length && tabs.some((t) => t.id === "generator") && want === "object" && !(scene.nodes[sel[0]]?.kind === "shape" && (scene.nodes[sel[0]] as ShapeNode).gi === undefined) ? "generator" : want;      // a generator selected: its settings first
+  const cur = tabs.find((t) => t.id === prefer) ?? tabs.find((t) => t.id === want) ?? tabs[0];
+  return (
+    <div className="t2-props" data-mode={mode} data-tab={cur.id}>
+      <div className="ptabs">{tabs.map((t) => <button key={t.id} data-ptab={t.id} className={t.id === cur.id ? "on" : ""} title={t.title} onClick={() => setWant(t.id)}>{t.icon}</button>)}</div>
+      <div className="pbody">{cur.body}</div>
+    </div>
   );
 }

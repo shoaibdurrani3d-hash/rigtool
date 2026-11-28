@@ -271,6 +271,12 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   - Path scatter: lib.pathSmooth (simplify + Chaikin), lib.pathInput "pen" (click corner / drag curve, Enter, click first point = closed), "Use selected path" (gen/tools pathFromSelection, pathScatterFrom).
   - Shape brushes (brushTool.tsx): Make brush from selection -> Art / Scatter / Pattern presets with the art in them (BrushArt); a stroke = a group of the art's shapes.
   - Snapping (src/ui/snap.ts, on by default, Ctrl+; and the top-bar Snap button with options): anchor points, shape centres, edges, alignment guides, grid; bucketed index cached per scene; Viewport snaps the pointer for SNAP_TOOLS and Select-tool moves; the selection is excluded while Edit points / Free transform drag.
+- ROUND 8 UI rebuild + depth view (2026-11-28; test `tooner2/tests/browser/stage3k.cjs`, shot `docs/shots/ui/new-ui-depth-view.png`):
+  - Left = tool rail (Chrome.Toolbar: one icon per tool group, click = last-used tool, right-click / corner / click the active icon = flyout; hidden data-tool buttons kept for tests) + one panel (PanelHead with "?" help toggle: p.dim help texts hidden unless body.t2-help).
+  - environment Panel shows only the sections for the active tool (section.tools, else section.groups); Select = library + quick scenes. Wind / samples moved to the Scene tab (ModeModule.ScenePanel). ModeModule.tabs = extra property tabs (Generator = GenEditor).
+  - Right = Scene list (foldable) + Panels.Properties tabs: Object (only with a selection), mode tabs (Generator first for generators), Scene (Inspector sceneOnly + ScenePanel).
+  - Depth view (src/ui/DepthView.tsx, store.depthView, top-bar "Depth", Ctrl+Shift+D): top-level layers as skewed cards with thumbnails, Depth (by mean shape depth) or Stack order; click = select, drag = change depth of every shape in the layer / move in the stack. __t2.depthLayout for tests.
+  - Older browser tests switch to Select ("v" / Escape) before using the library / quick scenes. stage3c (4) "20 fence panels" was already failing before this round.
 
 ## Update (14C+): cut pieces are scene objects; clean edges; zoomable cut-out; AI in a worker
 - Cut-out / Auto split pieces now become **props** (PropLayer) cropped to their bounds (`src/engine/pieces.ts`): x/y/z/rx/ry/rot/scale/opacity are timeline tracks (animatable),

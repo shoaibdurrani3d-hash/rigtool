@@ -17,7 +17,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   await p.goto(URL);
   await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
-  const pickAsset = async (a) => { await p.evaluate((x) => window.__t2showAsset && window.__t2showAsset(x), a); await p.waitForTimeout(40); await p.click(`[data-asset="${a}"]`); };      // opens its library category first
+  const pickAsset = async (a) => { await p.keyboard.press("v"); await p.evaluate((x) => window.__t2showAsset && window.__t2showAsset(x), a); await p.waitForTimeout(40); await p.click(`[data-asset="${a}"]`); };      // opens its library category first
   const st = () => S(() => { const s = window.__t2.useApp.getState(); return { sel: s.selection, root: s.doc.scene.root, tool: s.tool }; });
   const node = (id) => S((i) => window.__t2.useApp.getState().doc.scene.nodes[i], id);
   const kids = (id) => S((i) => { const sc = window.__t2.useApp.getState().doc.scene; return (sc.nodes[i]?.children ?? []).map((c) => sc.nodes[c]); }, id);
@@ -94,9 +94,9 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   ok(!(await kids(g.id)).some((n) => n.name.endsWith("logs")), "(3) 'Flame only' (torch / candle): no logs or stones");
 
   // ===== (4) quick scenes: the mountains get a lake that mirrors them; a night forest gets a campfire
-  await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="mountains"]'); await idle();
+  await p.keyboard.press("Escape"); await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="mountains"]'); await idle();
   ok(await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).some((n) => n.gen && n.gen.asset === "water")), "(4) Quick scene Mountains has a lake");
-  await p.selectOption(".quick-theme", "night"); await p.click('[data-quick="forest"]'); await idle();
+  await p.keyboard.press("Escape"); await p.selectOption(".quick-theme", "night"); await p.click('[data-quick="forest"]'); await idle();
   ok(await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).some((n) => n.gen && n.gen.asset === "fire")), "(4) a night Forest has a campfire");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();

@@ -38,7 +38,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
 
   // (4) a generated tree: Edit with the pen = it becomes plain shapes in its own group
   await load({}, []);
-  await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("t"); await click(960, 700); await p.waitForTimeout(300);
+  if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("t"); await click(960, 700); await p.waitForTimeout(300);
   await p.keyboard.press("v"); await click(960, 600);
   const part = await S(() => { const s = window.__t2.useApp.getState(); return s.doc.scene.nodes[s.selection[0]]; });
   await S((id) => window.__t2.useApp.setState({ selection: [id] }), part.id);

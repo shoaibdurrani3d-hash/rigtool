@@ -89,7 +89,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   ok(b2 < b1 - 5, `(3) "Lamps and fires light their surroundings" off: the bench is darker (${b2 | 0})`);
 
   // ===== (4) light setups from the references: recolour, lights, look; Save as my setup
-  await mode("environment"); await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="park"]'); await idle(); await mode("look");
+  await mode("environment"); await p.keyboard.press("Escape"); await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="park"]'); await idle(); await mode("look");
   const skyCols = () => S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.gen && n.gen.asset === "sky").gen.colors);
   const sky0 = await skyCols();
   await p.click('[data-setup="blue-night-lamps"]'); await idle();

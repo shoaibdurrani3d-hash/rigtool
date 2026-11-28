@@ -30,7 +30,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   const click = async (x, y) => { await p.mouse.click(...(await w2c(x, y))); await p.waitForTimeout(100); };
   const rect = (id, x, y, w, h, color, parent = null) => ({ id, kind: "shape", name: id, parent, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w, h }, fill: { type: "solid", color }, stroke: null });
   const load = (nodes, root, bg = "#202028") => S(([n, r, c]) => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: n, root: r, lights: [], textures: {}, frame: { ...s.doc.scene.frame, bg: c }, look: { ...s.doc.scene.look, haze: { ...s.doc.scene.look.haze, strength: 0 }, bloom: { ...s.doc.scene.look.bloom, strength: 0 }, grain: { ...s.doc.scene.look.grain, amount: 0 }, vignette: 0 } } }); window.__t2.useApp.setState({ selection: [], time: 0 }); }, [nodes, root, bg]);
-  const kind = async (cat, k) => { await unsel(); await p.click(`[data-cat="${cat}"]`); await p.click(`[data-kind="${k}"]`); };
+  const kind = async (cat, k) => { await unsel(); if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click(`[data-cat="${cat}"]`); await p.click(`[data-kind="${k}"]`); };
   await p.keyboard.press("Home"); await p.waitForTimeout(150);
   const red = (q) => q[0] > 180 && q[1] < 80, blue = (q) => q[2] > 180 && q[0] < 80;
 
@@ -100,13 +100,13 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   ok(r.fill.tex === vec.id && yellow > 5 && clear > 5, `(4) the rectangle is filled with repeated stars (${yellow} star samples, ${clear} gaps)`);
 
   // ===== (5) categories: parent tiles open their kinds; your SVG goes into the open category and can move to another
-  await load({}, [], "#cfe0b0"); await p.click('[data-cat="mountains"]'); await p.waitForTimeout(80);
+  await load({}, [], "#cfe0b0"); if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="mountains"]'); await p.waitForTimeout(80);
   ok(await p.locator('.kind-panel[data-open-cat="mountains"] [data-kind="volcano"]').count() === 1 && await p.locator('[data-kind="pine"]').count() === 0, "(5) Mountains opens its kinds (volcano...), other categories' kinds are hidden");
-  await p.click('[data-cat="trees"]'); await p.setInputFiles(".lib-file", [FX("tree-illustrator.svg")]); await p.waitForTimeout(300);
+  if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="trees"]'); await p.setInputFiles(".lib-file", [FX("tree-illustrator.svg")]); await p.waitForTimeout(300);
   ok(await p.locator('.kind-panel[data-open-cat="trees"] .lib-item.mine').count() === 1, "(5) an SVG imported while Trees is open shows among the tree kinds");
   await p.selectOption(".asset-cat", "rocks"); await p.waitForTimeout(100);
   ok(await p.locator('.kind-panel[data-open-cat="rocks"] .lib-item.mine').count() === 1, "(5) changing its category moves it to Rocks");
-  await p.click('[data-cat="trees"]'); await p.waitForTimeout(60);
+  if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="trees"]'); await p.waitForTimeout(60);
   ok(await p.locator('.kind-panel[data-open-cat="trees"] .lib-item.mine').count() === 0, "(5) ...and it is no longer under Trees");
 
   // ===== (6) new kinds from the references

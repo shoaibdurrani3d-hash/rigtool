@@ -28,6 +28,7 @@ export interface AppState {
   fileName: string | null;
   message: string | null;
   dialog: "shortcuts" | null;
+  depthView: boolean;      // the depth view under the canvas
   fillColor: string;
   time: number;            // motion clock (seconds); wind / drift / twinkle are pure functions of it
   playing: boolean;
@@ -70,6 +71,7 @@ export const useApp = create<AppState>((set, get) => ({
   fileName: null,
   message: null,
   dialog: null,
+  depthView: false,
   fillColor: "#4a7bc0",
   time: 0,
   playing: false,

@@ -28,7 +28,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
 
   // ===== (1) path direction
   await load({}, []);
-  await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("m"); await p.click('.path-mode [data-v="on"]');
+  if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("m"); await p.click('.path-mode [data-v="on"]');
   await p.click('.path-align [data-v="up"]'); await drag(arc(520, 760, 330, Math.PI * 1.05, Math.PI * 1.95), 3); await idle();
   let g = await lastGen(); let n = new Set((await kids(g.id)).map((q) => q.gi)).size;
   ok(n >= 6, `(1) Upright along a smooth curve: ${n} trees (it used to stop after one)`);
@@ -60,7 +60,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   const midTop = Math.min(...W.filter((q) => Math.abs(q[0] - 960) < 30).map((q) => q[1])), cornerY = Math.min(...W.filter((q) => q[0] < 830).map((q) => q[1]));
   ok(r.geom.type === "path" && midTop < cornerY - 30, `(2) Warp arc: the middle of the top bends up (${Math.round(midTop)} vs corners ${Math.round(cornerY)})`);
   // generated items: dragging inside the box moves them (generator edits)
-  await p.click('.xmode [data-v="free"]'); await load({}, []); await p.click('[data-cat="trees"]'); await p.click('[data-kind="roundtree"]'); await p.keyboard.press("t"); await click(960, 800); await idle();
+  await p.click('.xmode [data-v="free"]'); await load({}, []); if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="trees"]'); await p.click('[data-kind="roundtree"]'); await p.keyboard.press("t"); await click(960, 800); await idle();
   g = await lastGen(); await p.keyboard.press("v"); await click(960, 700); await p.keyboard.press("q"); await drag([[960, 700], [1160, 700]]); await idle();
   g = await node(g.id);
   ok(Object.values(g.gen.edits ?? {}).some((e) => Math.abs((e.dx ?? 0) - 200) < 4), "(2) a generated tree moves with the box (stored as its generator edit)");
@@ -74,13 +74,13 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   ok(n1 > n0, `(3) Alt+click on the outline adds a point (${n0} -> ${n1} coordinates)`);
   await p.keyboard.press("Delete"); r = await node("R");
   ok(pts(r.geom.d).length < n1, "(3) Delete removes the selected point");
-  await load({}, []); await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("m"); await p.click('.path-mode [data-v="on"]'); await p.click('.path-align [data-v="up"]');
+  await load({}, []); if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("m"); await p.click('.path-mode [data-v="on"]'); await p.click('.path-align [data-v="up"]');
   await drag([[300, 800], [900, 800], [1500, 800]]); await idle(); g = await lastGen();
   const p0 = g.gen.path[0]; await p.keyboard.press("d"); await drag([[p0[0], p0[1]], [p0[0] + 100, p0[1] - 250]]); await idle(); g = await node(g.id);
   ok(Math.abs(g.gen.path[0][0] - (p0[0] + 100)) < 3 && Math.abs(g.gen.path[0][1] - (p0[1] - 250)) < 3, "(3) Edit points on a path-scatter path: the first point moves and the trees re-flow");
   // ===== (4) roads / paths / rivers along a drawn line: a band under the trees, thin far, wide near
-  await load({}, []); await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="meadow"]'); await idle(); await S(() => window.__t2.useApp.setState({ selection: [] }));
-  await p.click('[data-cat="roads"]'); await p.click('[data-kind="road"]'); await p.keyboard.press("m"); await drag([[1500, 330], [1250, 520], [1050, 760], [960, 1080]], 6); await idle();
+  await load({}, []); await p.keyboard.press("Escape"); await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="meadow"]'); await idle(); await S(() => window.__t2.useApp.setState({ selection: [] }));
+  if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="roads"]'); await p.click('[data-kind="road"]'); await p.keyboard.press("m"); await drag([[1500, 330], [1250, 520], [1050, 760], [960, 1080]], 6); await idle();
   let sc = await S(() => { const s = window.__t2.useApp.getState().doc.scene; return s.root.map((id) => s.nodes[id]).filter((n) => n.gen).map((n) => n.gen.asset); });
   const drawn = await S(() => window.__t2.drawOrderNames ? window.__t2.drawOrderNames() : null);
   const idx = (re) => drawn ? drawn.findIndex((x) => re.test(x)) : -1, lastIdx = (re) => drawn ? drawn.length - 1 - [...drawn].reverse().findIndex((x) => re.test(x)) : -1;
@@ -89,7 +89,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   const ks2 = await kids(g.id), asphalt = ks2.find((q) => q.name.endsWith("asphalt")), cl = ks2.find((q) => q.name.endsWith("centre line"));
   const ap = pts(asphalt.geom.d), N = ap.length, wAt = (i) => Math.hypot(ap[i][0] - ap[N - 1 - i][0], ap[i][1] - ap[N - 1 - i][1]), wFar = wAt(0), wNear = wAt(Math.floor(N / 2) - 1);      // left edge forward + right edge back: pairs across the road
   ok(asphalt && cl && cl.geom.d.split("M").length > 6 && wNear > wFar * 5, `(4) Road: one band with centre dashes, thin far away (${Math.round(wFar)}) and wide near (${Math.round(wNear)})`);
-  await S(() => window.__t2.useApp.setState({ selection: [] })); await p.click('[data-cat="water"]'); await p.click('[data-kind="lake"]'); await p.keyboard.press("m");
+  await S(() => window.__t2.useApp.setState({ selection: [] })); if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="water"]'); await p.click('[data-kind="lake"]'); await p.keyboard.press("m");
   await drag([[600, 500], [500, 750], [650, 1050]], 6); await idle(); g = await lastGen();
   sc = await S(() => { const s = window.__t2.useApp.getState().doc.scene; return s.root.map((id) => s.nodes[id]).filter((n) => n.gen && n.gen.asset === "water").map((n) => n.gen.path.length); });
   ok(sc.length === 1 && sc[0] > 20, "(4) water drawn as an open line becomes a river band (not a sliver)");

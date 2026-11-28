@@ -170,7 +170,7 @@ const cd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   await p.mouse.click(...(await w2c(900, 930))); await p.keyboard.press("Delete"); await p.waitForTimeout(80);
   ok(!(await node(g.id)) && (await st()).root.length === 0, "(5) deleting the last item removes the empty generator (nothing left in the outliner)");
   ok((await p.locator(".t2-outliner .row").count()) === 0, "(5) the outliner is empty");
-  await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="forest"]'); await idle();
+  await p.keyboard.press("Escape"); await p.selectOption(".quick-theme", "day"); await p.click('[data-quick="forest"]'); await idle();
   const rows = await p.locator(".t2-outliner .row").count(), n = (await st()).n;
   ok(rows < 40 && rows >= 8, `(5) the outliner shows the forest's generators folded (${rows} rows for ${n} shapes)`);
   const lastRow = await p.locator(".t2-outliner .row").last().innerText();

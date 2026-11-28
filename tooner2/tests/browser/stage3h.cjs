@@ -24,7 +24,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   // ===== (1) start a world, place a building, see different faces from different camera turns
   await p.click(".world-start"); await idle();
   ok((await world())?.on && (await count(/^ground$/)) === 1 && (await count(/^sky$/)) === 1, "(1) Start a 3D world: sky + ground through the camera");
-  await p.click('[data-cat="buildings"]'); await p.click('[data-kind="houses"]'); await p.keyboard.press("w");
+  if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="buildings"]'); await p.click('[data-kind="houses"]'); await p.keyboard.press("w");
   await p.mouse.click(...(await w2c(960, 760))); await idle();
   let w = await world();
   ok(w.objs.length === 1 && w.objs[0].kind === "building", "(1) World place: a click on the ground puts a building there");
@@ -49,7 +49,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   ok((await count(/^tent front$|^tent$/)) >= 4 && (await S(() => window.__t2.renderer().lightsUsed)).some((q) => q.auto), "(2) Campsite: tents around a fire that lights the scene");
 
   // ===== (3) draw a lake of any shape in the world
-  await p.click('[data-cat="water"]'); await p.click('[data-kind="lake"]'); await p.keyboard.press("w");
+  if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="water"]'); await p.click('[data-kind="lake"]'); await p.keyboard.press("w");
   const nLakes = (await world()).objs.filter((o) => o.kind === "lake").length;
   await drag([[700, 760], [900, 720], [1150, 760], [1000, 860], [760, 850], [700, 770]], 6); await idle();
   ok((await world()).objs.filter((o) => o.kind === "lake").length === nLakes + 1, "(3) World place with water: dragging around draws a new lake");
@@ -65,7 +65,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
 
   // ===== (5) a drawn 2D lake has depth bands
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: {}, root: [] } }); });
-  await p.keyboard.press("v"); await p.click('[data-cat="water"]'); await p.click('[data-kind="lake"]'); await p.keyboard.press("m");
+  await p.keyboard.press("v"); if (!(await p.locator('[data-cat]').first().isVisible())) await p.keyboard.press("v"); await p.click('[data-cat="water"]'); await p.click('[data-kind="lake"]'); await p.keyboard.press("m");
   await drag([[600, 700], [900, 650], [1300, 720], [1100, 900], [700, 880], [600, 705]], 6); await idle();
   ok((await count(/· deep water$/)) === 3 && (await count(/· shore line$/)) === 1, "(5) a lake drawn in 2D has deep-water bands and a shore line");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));

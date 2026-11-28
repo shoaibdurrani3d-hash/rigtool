@@ -98,6 +98,7 @@ export function registerGlobalActions() {
   g("cut", "Cut", ["Ctrl+X"], () => copySel(true));
   g("paste", "Paste", ["Ctrl+V"], () => pasteClip());
   g("pasteInPlace", "Paste in place", ["Ctrl+Shift+V"], () => pasteClip(true));
+  g("depthView", "Depth view on / off", ["Ctrl+Shift+D"], () => useApp.setState((st) => ({ depthView: !st.depthView })));
   g("snap", "Snapping on / off", ["Ctrl+;"], () => { setSnap({ on: !snapOpts.on }); S().say("Snapping " + (snapOpts.on ? "on" : "off")); });
   g("group", "Group selected", ["Ctrl+G"], groupSel);
   g("ungroup", "Ungroup", ["Ctrl+Shift+G"], ungroupSel);
