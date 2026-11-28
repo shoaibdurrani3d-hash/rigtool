@@ -1,0 +1,54 @@
+// Tooner 2 animation A1: timeline, stopwatches, auto-key by dragging, scrubbing, easy ease (F9), moving / deleting keys, play, layer in / out
+// + solo, Inspector key buttons, graph editor. Run: cd tooner2 && (npx vite preview --port 5200 &) ; node tests/browser/stage4a.cjs
+const { chromium } = require("playwright");
+const URL = process.env.URL || "http://localhost:5200/";
+let fails = 0;
+const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m); };
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+  const errors = []; p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await p.goto(URL);
+  await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
+  const S = (f, a) => p.evaluate(f, a);
+  const w2c = (x, y) => S(([a, c]) => window.__t2.worldToClient(a, c), [x, y]);
+  const st = () => S(() => { const s = window.__t2.useApp.getState(); return { frame: s.frame, R: s.doc.scene.nodes.R, tr: s.doc.scene.anim?.tracks?.R ?? {}, layers: s.doc.scene.anim?.layers ?? {}, playing: s.playing }; });
+  const ball = { id: "R", kind: "shape", name: "Ball", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 300, y: 500, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: 60, ry: 60 }, fill: { type: "solid", color: "#e05050" }, stroke: null };
+  await S((n) => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: { R: n }, root: ["R"] } }); }, ball);
+  await p.keyboard.press("Shift+T"); await p.waitForTimeout(200); await p.keyboard.press("Home"); await p.waitForTimeout(200);
+  ok(await p.isVisible(".t2-timeline"), "(1) Shift+T opens the timeline");
+  await p.click('[data-layer="R"] .tw'); await p.click('[data-prop="R|t.x"] .sw'); await p.click('[data-prop="R|t.y"] .sw');
+  let s = await st(); ok(s.tr["t.x"]?.length === 1 && s.tr["t.y"]?.length === 1, "(1) the stopwatches start Position X / Y with a key at frame 0");
+  await p.fill(".tl-frame", "48"); await p.waitForTimeout(100);
+  await p.keyboard.press("v"); await p.mouse.move(...(await w2c(300, 500))); await p.mouse.down(); await p.mouse.move(...(await w2c(1500, 300)), { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(100);
+  s = await st(); ok(s.tr["t.x"].map((k) => k.f).join() === "0,48" && Math.abs(s.tr["t.x"][1].v - 1500) < 1, "(2) at frame 48, dragging the ball writes keys there (auto-key)");
+  const ruler = await p.locator(".tl-ruler").boundingBox(), Xf = async (f) => { const pxF = (ruler.width - 16) / 120; return ruler.x + 8 + f * pxF; };
+  await p.mouse.click(await Xf(24), ruler.y + 10); await p.waitForTimeout(100); s = await st();
+  ok(s.frame === 24 && Math.abs(s.R.t.x - 900) < 2 && Math.abs(s.R.t.y - 400) < 2, `(2) scrubbing to frame 24: the ball is half way (${Math.round(s.R.t.x)}, ${Math.round(s.R.t.y)})`);
+  await p.click('[data-kf="R|t.x|0"]'); await p.keyboard.press("F9"); await p.click('[data-kf="R|t.x|48"]', { modifiers: ["Shift"] }); await p.keyboard.press("F9"); await p.waitForTimeout(100);
+  await p.mouse.click(await Xf(8), ruler.y + 10); s = await st();
+  ok(s.tr["t.x"][0].o === "ease" && s.R.t.x < 300 + 1200 * (8 / 48) * 0.7, `(3) F9 easy ease: the ball starts slowly (x ${Math.round(s.R.t.x)} at frame 8, linear would be 500)`);
+  const lane = await p.locator('[data-prop="R|t.x"]').boundingBox(); await p.mouse.click(await Xf(100), lane.y + lane.height / 2);      // empty lane: deselects the keys
+  const kb = await p.locator('[data-kf="R|t.x|48"]').boundingBox();
+  await p.mouse.move(kb.x + kb.width / 2, kb.y + kb.height / 2); await p.mouse.down(); await p.mouse.move(await Xf(60), kb.y + kb.height / 2, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(100);
+  s = await st(); ok(s.tr["t.x"].map((k) => k.f).join() === "0,60", `(4) dragging a key moves it in time (${s.tr["t.x"].map((k) => k.f).join()})`);
+  await p.click('[data-kf="R|t.y|48"]'); await p.keyboard.press("Delete"); await p.waitForTimeout(100); s = await st();
+  ok(s.tr["t.y"].length === 1 && s.R, "(4) Delete with a key selected removes the key (not the shape)");
+  await p.mouse.click(await Xf(0), ruler.y + 10); await p.keyboard.press("k"); await p.waitForTimeout(700); s = await st(); await p.keyboard.press("k");
+  ok(s.frame > 5, `(5) K plays: the playhead moves (frame ${s.frame})`);
+  await p.click('[data-layer="R"] .solo'); s = await st(); ok(s.layers.R?.solo === true, "(6) solo marks the layer");
+  const out = await p.locator('[data-layer="R"]').count(); const bar = await p.locator(".tl-lane.layer .bar .out").boundingBox();
+  await p.mouse.move(bar.x + 3, bar.y + 6); await p.mouse.down(); await p.mouse.move(await Xf(90), bar.y + 6, { steps: 5 }); await p.mouse.up(); s = await st();
+  ok(Math.abs((s.layers.R?.outF ?? 0) - 90) <= 1, `(6) dragging the bar's end sets the out point (${s.layers.R?.outF})`);
+  await p.mouse.click(...(await w2c(300, 500))).catch(() => {}); await S(() => window.__t2.useApp.setState({ selection: ["R"] })); await p.waitForTimeout(100);
+  await p.click('[data-keybtn="t.rot"]'); s = await st(); ok(s.tr["t.rot"]?.length === 1, "(7) the ◇ next to Rotation in the Inspector starts animating it");
+  await p.click('[data-prop="R|t.x"] .pl'); await p.click(".tl-graph"); await p.waitForTimeout(100);
+  ok(await p.locator(".gk").count() === 2, "(8) Graph: Position X's curve with its 2 keys");
+  const gk = await p.locator('.gk[data-gk="60"]').boundingBox(); await p.mouse.move(gk.x + 5, gk.y + 5); await p.mouse.down(); await p.mouse.move(gk.x + 5, gk.y + 45, { steps: 5 }); await p.mouse.up(); s = await st();
+  ok(s.tr["t.x"][1].v < 1490, `(8) dragging a graph key down lowers its value (${Math.round(s.tr["t.x"][1].v)})`);
+  await p.keyboard.press("Control+z"); s = await st(); ok(Math.abs(s.tr["t.x"][1].v - 1500) < 1, "(9) undo restores the key");
+  ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
+  await b.close();
+  console.log(fails ? `\n${fails} FAILED` : "\nall ok");
+  process.exit(fails ? 1 : 0);
+})();

@@ -177,3 +177,28 @@ body:not(.t2-help) .t2-leftpanel p.dim, body:not(.t2-help) .t2-props p.dim { dis
 .t2-depth-head .depth-close { margin-left: auto; padding: 0 7px; }
 .t2-depth-body { flex: 1 1 auto; position: relative; min-height: 0; cursor: default; } .t2-depth-body canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .t2-top .depth-toggle.on { background: #2f6fd0; }
+
+/* ---- timeline (A1) ---- */
+.t2-top .timeline-toggle.on { background: #2f6fd0; }
+.t2-timeline { flex: 0 0 36%; min-height: 170px; display: flex; flex-direction: column; border-top: 2px solid var(--line); background: #16191f; font-size: 12px; }
+.tl-head { display: flex; align-items: center; gap: 4px; padding: 3px 6px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tl-head button { padding: 1px 7px; } .tl-head .tl-play.on, .tl-head .tl-graph.on { background: #2f6fd0; } .tl-head .tl-close { margin-left: auto; }
+.tl-head .tl-num input, .tl-head .tl-num select { width: 58px; margin-left: 3px; } .tl-head .tl-ease { display: inline-flex; gap: 2px; margin-left: 8px; align-items: center; } .tl-head .tl-ease button { font-size: 11px; }
+.tl-body { flex: 1 1 auto; display: flex; align-items: flex-start; min-height: 0; overflow-y: auto; }
+.tl-left { flex: 0 0 300px; border-right: 1px solid var(--line); }
+.tl-right { flex: 1 1 auto; position: relative; min-width: 0; min-height: 100%; overflow: clip; }      /* clip, not hidden: hidden would make it a scroll box and break the sticky ruler / graph */
+.tl-ruler, .tl-ruler-l { height: 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #1d2129; z-index: 3; }
+.tl-ruler { cursor: ew-resize; } .tl-ruler .tick { position: absolute; top: 3px; font-size: 10px; color: #8a93a6; transform: translateX(-50%); } .tl-ruler .tick::after { content: ""; position: absolute; left: 50%; top: 13px; height: 5px; border-left: 1px solid #555d6c; }
+.tl-row, .tl-lane { height: 22px; display: flex; align-items: center; border-bottom: 1px solid #23272f; position: relative; }
+.tl-row { gap: 4px; padding: 0 4px; white-space: nowrap; overflow: hidden; } .tl-row.layer { background: #1c2027; cursor: default; } .tl-row.layer.sel { background: #243a5c; }
+.tl-row button { padding: 0 4px; height: 18px; font-size: 11px; background: transparent; border: 0; } .tl-row .lbl { width: 12px; height: 12px; border: 1px solid #555; border-radius: 2px; padding: 0; }
+.tl-row .solo.on, .tl-row .shy.on, .tl-row .sw.on, .tl-row .addk.on { color: #ffd27a; } .tl-row .nm { overflow: hidden; text-overflow: ellipsis; }
+.tl-row.tlprop { padding-left: 26px; } .tl-row.tlprop .pl { flex: 1 1 auto; cursor: pointer; color: #c8d0dc; } .tl-row.tlprop.graphsel .pl { color: #4da3ff; } .tl-row .pv { width: 70px; height: 18px; font-size: 11px; }
+.tl-lane.layer { background: #1c2027; } .tl-lane { cursor: ew-resize; }
+.tl-lane .bar { position: absolute; top: 4px; height: 13px; background: #3a4a6a66; border-radius: 3px; } .tl-lane .bar .in, .tl-lane .bar .out { position: absolute; top: 0; width: 6px; height: 13px; background: #6f8fc0; cursor: col-resize; } .tl-lane .bar .in { left: 0; border-radius: 3px 0 0 3px; } .tl-lane .bar .out { right: 0; border-radius: 0 3px 3px 0; }
+.kf { position: absolute; top: 5px; width: 10px; height: 10px; margin-left: -5px; background: #c8d0dc; transform: rotate(45deg); cursor: grab; z-index: 2; }
+.kf.ease { border-radius: 50%; transform: none; } .kf.hold { transform: none; } .kf.sel { background: #ffd27a; box-shadow: 0 0 0 2px #ffd27a55; } .kf.sum { width: 7px; height: 7px; margin-left: -3.5px; top: 7px; background: #8a93a6; cursor: default; }
+.tl-playhead { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid #ff5050; pointer-events: none; z-index: 4; }
+.tl-graph-area { position: sticky; top: 21px; background: #14171c; z-index: 2; }      /* stays in view while the layer list scrolls */ .tl-graph-area .gk { cursor: move; }
+.tl-empty { padding: 8px; }
+.prop .keybtn { width: 16px; height: 16px; padding: 0; border: 0; background: transparent; color: #6a7486; font-size: 11px; margin-left: -4px; flex: 0 0 16px; } .prop .keybtn.on { color: #aab4c4; } .prop .keybtn.at { color: #ffd27a; }

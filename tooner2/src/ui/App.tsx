@@ -7,6 +7,7 @@ import { comboOf, findAction, register } from "./shortcuts";
 import { AskDialog, FileTabs, ModePanel, PanelHead, ShortcutsDialog, StatusBar, Toolbar, TopBar } from "./Chrome";
 import { Outliner, Properties } from "./Panels";
 import { DepthView, layout as depthLayout } from "./DepthView";
+import { Timeline } from "./Timeline";
 import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
 import { live, useApp } from "./store";
 import { drawOrder } from "../core/doc";
@@ -34,7 +35,7 @@ function Splitter({ side, width, onWidth }: { side: "left" | "right"; width: num
 }
 
 export default function App() {
-  const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView);
+  const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView), timeline = useApp((s) => s.timeline);
   const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right"));
   useEffect(() => {
     let alive = true;
@@ -80,7 +81,7 @@ export default function App() {
       <div className="t2-main">
         <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><PanelHead /><ModePanel /></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
-        <div className="t2-center"><Viewport />{depth ? <DepthView /> : null}</div>
+        <div className="t2-center"><Viewport />{depth ? <DepthView /> : null}{timeline ? <Timeline /> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
         <div className="t2-right" style={{ width: rw }}><Outliner /><Properties /></div>
       </div>

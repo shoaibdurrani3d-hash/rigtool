@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { newDoc } from "../core/doc";
 import { newHistory, record, redo, undo, type History } from "../core/history";
 import type { Doc, Id, Scene } from "../core/types";
+import { applyPose, autoKey } from "../core/anim";
 import type { View } from "../render/renderer";
 import type { ModeId } from "../modes/registry";
 
@@ -29,6 +30,9 @@ export interface AppState {
   message: string | null;
   dialog: "shortcuts" | null;
   depthView: boolean;      // the depth view under the canvas
+  timeline: boolean;       // the timeline panel under the canvas
+  frame: number;           // the playhead (A1); the scene holds the pose at this frame
+  setFrame: (f: number) => void;
   fillColor: string;
   time: number;            // motion clock (seconds); wind / drift / twinkle are pure functions of it
   playing: boolean;
@@ -72,20 +76,25 @@ export const useApp = create<AppState>((set, get) => ({
   message: null,
   dialog: null,
   depthView: false,
+  timeline: false,
+  frame: 0,
+  setFrame: (f) => { const s = get(), A = s.doc.scene.anim, fr = Math.max(0, Math.round(A ? Math.min(A.frames, f) : f)); set({ frame: fr, time: A ? fr / A.fps : s.time, doc: { ...s.doc, scene: applyPose(s.doc.scene, fr) } }); },
   fillColor: "#4a7bc0",
   time: 0,
   playing: false,
   lightSel: null,
-  setScene: (next, label, key = null) => {
+  setScene: (next0, label, key = null) => {
     const s = get();
-    if (next === s.doc.scene) return;
+    if (next0 === s.doc.scene) return;
+    const next = autoKey(s.doc.scene, next0, s.frame);      // animated properties edited -> keys at the playhead
     set({ doc: { ...s.doc, scene: next }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
   },
   preview: (next) => set((s) => ({ doc: { ...s.doc, scene: next } })),
   commitFrom: (before, label) => {
     const s = get();
     if (before === s.doc.scene) return;
-    set({ history: record(s.history, before, label), dirty: true });
+    const keyed = autoKey(before, s.doc.scene, s.frame);
+    set({ history: record(s.history, before, label), dirty: true, ...(keyed !== s.doc.scene ? { doc: { ...s.doc, scene: keyed } } : {}) });
   },
   select: (ids, mode = "set") => set((s) => {
     const cur = new Set(s.selection);
@@ -95,9 +104,9 @@ export const useApp = create<AppState>((set, get) => ({
   }),
   setTool: (tool) => set({ tool }),
   setView: (v) => set((s) => ({ view: { ...s.view, ...v } })),
-  undo: () => { const s = get(), r = undo(s.history, s.doc.scene); if (r) set({ doc: { ...s.doc, scene: r.scene }, history: r.h, dirty: true, selection: s.selection.filter((id) => r.scene.nodes[id]) }); },
-  redo: () => { const s = get(), r = redo(s.history, s.doc.scene); if (r) set({ doc: { ...s.doc, scene: r.scene }, history: r.h, dirty: true, selection: s.selection.filter((id) => r.scene.nodes[id]) }); },
-  loadDoc: (d, fileName = null) => set({ doc: d, history: newHistory(), selection: [], dirty: false, fileName }),
+  undo: () => { const s = get(), r = undo(s.history, s.doc.scene); if (r) set({ doc: { ...s.doc, scene: applyPose(r.scene, s.frame) }, history: r.h, dirty: true, selection: s.selection.filter((id) => r.scene.nodes[id]) }); },
+  redo: () => { const s = get(), r = redo(s.history, s.doc.scene); if (r) set({ doc: { ...s.doc, scene: applyPose(r.scene, s.frame) }, history: r.h, dirty: true, selection: s.selection.filter((id) => r.scene.nodes[id]) }); },
+  loadDoc: (d, fileName = null) => set({ doc: { ...d, scene: applyPose(d.scene, 0) }, history: newHistory(), selection: [], dirty: false, fileName, frame: 0 }),
   say: (message) => set({ message }),
 }));
 

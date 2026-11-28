@@ -7,6 +7,7 @@ import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from
 import { geomBox } from "../core/geom";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
+import { removeKeys, setKey, toggleTrack } from "../core/anim";
 import { groupSel, ungroupSel } from "./actions";
 
 export function Outliner() {
@@ -42,10 +43,18 @@ export function Outliner() {
   );
 }
 
+// the keyframe button next to an animatable field: ◇ = not animated (click: animate, a key at the playhead), ◆ yellow = a key here
+// (click: remove it), ◆ grey = animated, no key here (click: add one)
+function KeyBtn({ id, p }: { id: string; p: string }) {
+  const scene = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame);
+  const keys = scene.anim?.tracks[id]?.[p] ?? [], at = keys.some((k) => k.f === frame), on = keys.length > 0;
+  const click = (e: React.MouseEvent) => { e.preventDefault(); const s = useApp.getState(), sc = s.doc.scene, f = s.frame; s.setScene(!on ? toggleTrack(sc, id, p, f) : at ? removeKeys(sc, [{ id, p, f }]) : setKey(sc, id, p, f), !on ? "Animate" : at ? "Remove key" : "Add key"); };
+  return <button className={"keybtn" + (at ? " at" : on ? " on" : "")} data-keybtn={p} title={!on ? "Animate (a key at the playhead)" : at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={click}>{on ? "◆" : "◇"}</button>;
+}
 // a number field: every change is one undo step, quick repeated changes of the same field merge (coalesce key)
-function Num({ label, value, step = 1, min, max, onSet, mixed }: { label: string; value: number; step?: number; min?: number; max?: number; mixed?: boolean; onSet: (v: number) => void }) {
+function Num({ label, value, step = 1, min, max, onSet, mixed, kp }: { label: string; value: number; step?: number; min?: number; max?: number; mixed?: boolean; onSet: (v: number) => void; kp?: { id: string; p: string } }) {
   return (
-    <label className="prop"><span>{label}</span>
+    <label className="prop"><span>{label}</span>{kp ? <KeyBtn id={kp.id} p={kp.p} /> : null}
       <input type="number" step={step} min={min} max={max} value={mixed ? "" : Math.round(value * 100) / 100} placeholder={mixed ? "mixed" : undefined}
         onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) onSet(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v))); }} />
     </label>
@@ -84,7 +93,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
     );
   }
   const a = shapes[0], all = <T,>(g: (n: ShapeNode) => T) => shapes.every((n) => g(n) === g(a));
-  const t = (k: keyof ShapeNode["t"], label: string, step = 1) => <Num label={label} step={step} value={a.t[k]} mixed={!all((n) => n.t[k])} onSet={(v) => edit(label, (n) => ({ ...n, t: { ...n.t, [k]: v } }))} />;
+  const t = (k: keyof ShapeNode["t"], label: string, step = 1) => <Num label={label} step={step} value={a.t[k]} mixed={!all((n) => n.t[k])} onSet={(v) => edit(label, (n) => ({ ...n, t: { ...n.t, [k]: v } }))} kp={shapes.length === 1 ? { id: a.id, p: "t." + k } : undefined} />;
   const g = a.geom, sameGeom = all((n) => n.geom.type);
   const gNum = (k: string, label: string, min = 0) => <Num label={label} min={min} value={(g as unknown as Record<string, number>)[k] ?? 0} mixed={!all((n) => (n.geom as unknown as Record<string, number>)[k])} onSet={(v) => edit(label, (n) => ({ ...n, geom: { ...n.geom, [k]: v } as Geom }))} />;
   return (
@@ -112,7 +121,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         <Num label="Glow size" min={1} max={400} value={a.glow.size} onSet={(v) => edit("glow size", (n) => ({ ...n, glow: { ...(n.glow ?? { color: "#ffb050", strength: 1 }), size: v } }))} />
         <Num label="Glow strength" min={0} max={3} step={0.05} value={a.glow.strength} onSet={(v) => edit("glow strength", (n) => ({ ...n, glow: { ...(n.glow ?? { color: "#ffb050", size: 30 }), strength: v } }))} /></> : null}
       <Num label="Soft edge" min={0} max={200} value={a.blur ?? 0} mixed={!all((n) => n.blur ?? 0)} onSet={(v) => edit("soft edge", (n) => { const { blur: _b, ...rest } = n; return v > 0 ? { ...rest, blur: v } : rest; })} />
-      <Num label="Opacity %" min={0} max={100} value={a.opacity * 100} mixed={!all((n) => n.opacity)} onSet={(v) => edit("opacity", (n) => ({ ...n, opacity: v / 100 }))} />
+      <Num label="Opacity %" min={0} max={100} value={a.opacity * 100} mixed={!all((n) => n.opacity)} onSet={(v) => edit("opacity", (n) => ({ ...n, opacity: v / 100 }))} kp={shapes.length === 1 ? { id: a.id, p: "opacity" } : undefined} />
       <label className="prop depth-slider" title="0 = backdrop (fixed to the frame, no haze), 1 = main plane, above 1 = foreground (moves more with the camera)"><span>Depth</span>
         <input type="range" min={0} max={1.5} step={0.01} value={a.depth} onChange={(e) => edit("depth", (n) => ({ ...n, depth: +e.target.value }))} /><code>{a.depth.toFixed(2)}</code></label>
     </div>

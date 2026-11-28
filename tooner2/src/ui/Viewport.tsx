@@ -3,6 +3,8 @@
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { useEffect, useRef } from "react";
 import { clickTarget, moveBy } from "../core/doc";
+import { viewAt } from "../core/anim";
+import { tl } from "./Timeline";
 import { drawSnap, snapAt, snapOpts, type SnapHit } from "./snap";
 import { affApply, geomBox, strokePad, worldAff } from "../core/geom";
 import type { Scene, ShapeNode } from "../core/types";
@@ -82,7 +84,7 @@ export default function Viewport() {
       raf.current = 0;
       const s = useApp.getState(), el = box.current!, w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1;
       vp.w = w; vp.h = h;
-      const st = rd.render(s.doc.scene, s.view, w, h, dpr, undefined, s.time);
+      const st = rd.render(viewAt(s.doc.scene, s.frame), s.view, w, h, dpr, undefined, s.time);      // layers outside their in / out points or not soloed are not drawn
       const now = performance.now();
       live.frames.push(now); while (live.frames.length && now - live.frames[0] > 1000) live.frames.shift();
       Object.assign(live, { frameMs: st.ms, fps: live.frames.length, drawn: st.drawn, items: st.items, calls: st.calls, queued: st.queued, pages: st.pages, textures: st.textures });
@@ -121,16 +123,23 @@ export default function Viewport() {
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
       if (d?.kind === "marquee") { x.setLineDash([5 * px, 4 * px]); x.strokeStyle = "#ffffff"; x.lineWidth = px; x.strokeRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); x.setLineDash([]); x.fillStyle = "rgba(77,163,255,0.12)"; x.fillRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); }
     };
-    const unsub = useApp.subscribe((s, p) => { if (s.doc.scene !== p.doc.scene || s.view !== p.view || s.selection !== p.selection || s.time !== p.time) schedule(); if (s.playing && !p.playing) startClock(); });
+    const unsub = useApp.subscribe((s, p) => { if (s.doc.scene !== p.doc.scene || s.view !== p.view || s.selection !== p.selection || s.time !== p.time || s.frame !== p.frame) schedule(); if (s.playing && !p.playing) startClock(); });
     // motion preview: while playing, the clock advances every animation frame (each tick redraws through the subscription above)
     let clock = 0;
+    let acc = -1;
     const startClock = () => {
       if (clock) return;
+      acc = -1;
       let last = performance.now();
       const tick = (now: number) => {
         const st = useApp.getState();
         if (!st.playing) { clock = 0; return; }
-        useApp.setState({ time: st.time + Math.min(0.1, (now - last) / 1000) }); last = now;
+        const dt = Math.min(0.1, (now - last) / 1000); last = now;
+        const A = st.doc.scene.anim;
+        if (A && st.timeline) {      // the timeline plays: the playhead moves at the scene's fps (loops), the motion clock follows it
+          acc = (acc < 0 ? st.frame : acc) + dt * A.fps; if (acc > A.frames) acc = 0;
+          if (Math.floor(acc) !== st.frame) st.setFrame(Math.floor(acc)); else useApp.setState({ time: acc / A.fps });
+        } else useApp.setState({ time: st.time + dt });
         clock = requestAnimationFrame(tick);
       };
       clock = requestAnimationFrame(tick);
@@ -164,6 +173,7 @@ export default function Viewport() {
   };
 
   const onDown = (e: React.PointerEvent) => {
+    tl.focus = false;      // keys / Delete act on the canvas again
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     if (e.button === 1 || (e.button === 0 && space.current)) { drag.current = { kind: "pan", x: e.clientX, y: e.clientY, cx: s.view.cx, cy: s.view.cy }; e.preventDefault(); return; }

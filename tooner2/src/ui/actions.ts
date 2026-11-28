@@ -5,6 +5,8 @@ import { openTexts, saveText, isDesktop } from "../platform";
 import { MODES } from "../modes/registry";
 import { detachItems } from "../gen/generate";
 import { setSnap, snapOpts } from "./snap";
+import { tl } from "./Timeline";
+import { easeKeys, keyFrames, removeKeys } from "../core/anim";
 import { register } from "./shortcuts";
 import { useApp, vp } from "./store";
 
@@ -98,11 +100,17 @@ export function registerGlobalActions() {
   g("cut", "Cut", ["Ctrl+X"], () => copySel(true));
   g("paste", "Paste", ["Ctrl+V"], () => pasteClip());
   g("pasteInPlace", "Paste in place", ["Ctrl+Shift+V"], () => pasteClip(true));
+  g("timeline", "Timeline on / off", ["Shift+T"], () => useApp.setState((st) => ({ timeline: !st.timeline })));
+  g("easyEase", "Easy ease the selected keys", ["F9"], () => { const s = S(); if (tl.sel.length) s.setScene(easeKeys(s.doc.scene, tl.sel, "ease"), "Easy ease"); else s.say("Select keyframes in the timeline first"); });
+  g("frameNext", "Next frame", ["."], () => S().setFrame(S().frame + 1));
+  g("framePrev", "Previous frame", [","], () => S().setFrame(S().frame - 1));
+  g("keyNext", "Next keyframe", ["Shift+."], () => { const s = S(), f = keyFrames(s.doc.scene).find((q) => q > s.frame); if (f !== undefined) s.setFrame(f); });
+  g("keyPrev", "Previous keyframe", ["Shift+,"], () => { const s = S(), f = [...keyFrames(s.doc.scene)].reverse().find((q) => q < s.frame); if (f !== undefined) s.setFrame(f); });
   g("depthView", "Depth view on / off", ["Ctrl+Shift+D"], () => useApp.setState((st) => ({ depthView: !st.depthView })));
   g("snap", "Snapping on / off", ["Ctrl+;"], () => { setSnap({ on: !snapOpts.on }); S().say("Snapping " + (snapOpts.on ? "on" : "off")); });
   g("group", "Group selected", ["Ctrl+G"], groupSel);
   g("ungroup", "Ungroup", ["Ctrl+Shift+G"], ungroupSel);
-  g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
+  g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (tl.focus && tl.sel.length) { s.setScene(removeKeys(s.doc.scene, tl.sel), "Delete keys"); tl.sel = []; return; } if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
   g("duplicate", "Duplicate selected", ["Ctrl+D"], () => { const s = S(); if (!s.selection.length) return; const r = duplicateNodes(s.doc.scene, s.selection); s.setScene(r.scene, "Duplicate"); s.select(r.ids); });
   g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !isLocked(s.doc.scene, n.id)).map((n) => n.id)); });
   const order = (how: Order, label: string) => () => { const s = S(); if (!s.selection.length) return; const next = reorder(s.doc.scene, s.selection, how); if (next === s.doc.scene) { s.say("Locked layers do not move"); return; } s.setScene(next, label); s.say(label); };
