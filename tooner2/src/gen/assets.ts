@@ -274,12 +274,28 @@ function water(r: R, c: BuildCtx): Item {
   // glints: short light streaks, more and longer near the shore line (far = flatter), each twinkling on its own
   const inside = (x: number, y: number) => { if (!poly) return true; let cc = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > y) !== (poly[j][1] > y) && x < ((poly[j][0] - poly[i][0]) * (y - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) cc = !cc; return cc; };
   const x0 = poly ? Math.min(...poly.map((q) => q[0])) : 0, x1 = poly ? Math.max(...poly.map((q) => q[0])) : W, n = Math.round(Math.min(90, ((x1 - x0) * (0 - top)) / 6000) * (typeof o.glints === "number" ? o.glints : 1));
+  // flow = "path": the glints run along the drawn shape (a river's banks), "flat" = level streaks (a still lake seen in perspective)
+  const flow = poly && o.flow === "path";
+  const along = (x: number, y: number) => {      // the direction of the shore near (x, y): the two nearest edges, weighted
+    let best = [Infinity, 0], next = [Infinity, 0];
+    for (let i = 0; i < poly!.length; i++) {
+      const A = poly![i], B = poly![(i + 1) % poly!.length], dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / L2)), d = Math.hypot(x - A[0] - dx * u, y - A[1] - dy * u);
+      let a = Math.atan2(dy, dx); if (a > Math.PI / 2) a -= Math.PI; if (a <= -Math.PI / 2) a += Math.PI;
+      if (d < best[0]) { next = best; best = [d, a]; } else if (d < next[0]) next = [d, a];
+    }
+    const w1 = 1 / (best[0] + 1), w2 = 1 / (next[0] + 1); return Math.atan2(Math.sin(best[1]) * w1 + Math.sin(next[1]) * w2, Math.cos(best[1]) * w1 + Math.cos(next[1]) * w2);
+  };
+  const capsule = (len: number, th: number, a: number) => { const pts: V[] = [], rr = th / 2, hl = Math.max(0, len / 2 - rr), ca = Math.cos(a), sa = Math.sin(a);
+    for (let k = 0; k <= 6; k++) { const q = -Math.PI / 2 + (k / 6) * Math.PI; pts.push([hl + Math.cos(q) * rr, Math.sin(q) * rr]); }
+    for (let k = 0; k <= 6; k++) { const q = Math.PI / 2 + (k / 6) * Math.PI; pts.push([-hl + Math.cos(q) * rr, Math.sin(q) * rr]); }
+    return polyD(pts.map(([px, py]) => [px * ca - py * sa, px * sa + py * ca] as V)); };
   for (let i = 0; i < n; i++) {
     const t = Math.pow(r(), 1.6), y = top + (0 - top) * (0.04 + 0.92 * t), x = x0 + r() * (x1 - x0);
-    if (!inside(x, y) || !inside(x + 10, y)) continue;
-    const len = (14 + r() * 60) * (0.5 + t), th = Math.max(1.2, 2 + t * 3);
-    parts.push({ name: "glint", geom: { type: "rect", w: len, h: th, r: th / 2 }, x, y, fill: solid(col(c.colors, 2, "#ffffff")), opacity: 0.35 + r() * 0.4, move: false,
-      motion: [{ type: "twinkle", amount: 0.8, speed: 0.25 + r() * 0.6 }] });
+    if (!inside(x, y)) continue;
+    const a = flow ? along(x, y) : 0, len = (14 + r() * 60) * (0.5 + t), th = Math.max(1.2, 2 + t * 3);
+    if (!inside(x + Math.cos(a) * 10, y + Math.sin(a) * 10)) continue;
+    const look = { fill: solid(col(c.colors, 2, "#ffffff")), opacity: 0.35 + r() * 0.4, move: false, motion: [{ type: "twinkle", amount: 0.8, speed: 0.25 + r() * 0.6 }] as Motion[] };
+    parts.push(flow ? { name: "glint", d: capsule(len, th, a), x, y, ...look } : { name: "glint", geom: { type: "rect", w: len, h: th, r: th / 2 }, x, y, ...look });
   }
   return { parts, h: 0 - top };
 }

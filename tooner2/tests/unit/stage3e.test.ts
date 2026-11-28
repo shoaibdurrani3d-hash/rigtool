@@ -87,3 +87,16 @@ describe("3/4 ground plane + templates", () => {
     expect(TEMPLATES.find((t) => t.id === "campsite")!.build(emptyScene()).ground?.on).toBe(true);
   });
 });
+
+describe("Water glints follow the drawn shape", () => {
+  it("flow = path: glints run along a diagonal river; flat: level", async () => {
+    const { parseD } = await import("../../src/core/paths");
+    const river: [number, number][] = [[200, 200], [1000, 900], [1100, 800], [300, 100]];      // a band going down-right at 41°
+    const ang = (flow: string) => { const r = addGenerator(emptyScene(), defaultSpec("water", "path", undefined, { path: river, pathMode: "fill", opts: { flow, glints: 2.5 } })); const g = r.scene.nodes[r.id] as GroupNode;
+      return g.children.map((c) => r.scene.nodes[c]).filter((n) => n.name.endsWith("glint")).map((n) => { if (n.kind !== "shape") return 0; if (n.geom.type !== "path") return 0; const P = parseD(n.geom.d)[0].nodes; let far = P[0]; for (const q of P) if (Math.hypot(q.x - P[0].x, q.y - P[0].y) > Math.hypot(far.x - P[0].x, far.y - P[0].y)) far = q; return (Math.atan2(far.y - P[0].y, far.x - P[0].x) * 180) / Math.PI; }); };
+    const a = ang("path"); expect(a.length).toBeGreaterThan(3);
+    const med = a.map((v) => ((v % 180) + 180) % 180).sort((x, y) => x - y)[Math.floor(a.length / 2)];
+    expect(Math.abs(med - 41)).toBeLessThan(12);
+    expect(ang("flat").every((v) => v === 0)).toBe(true);
+  });
+});

@@ -210,6 +210,7 @@ export function GenEditor() {
         {range("reflect", "Reflection", 0, 1, 0.01, Number(opt("reflect", 0.6)), (v) => ({ opts: { ...sp.opts, reflect: v } }))}
         {range("ripple", "Ripples", 0, 24, 0.5, Number(opt("ripple", 6)), (v) => ({ opts: { ...sp.opts, ripple: v } }))}
         {range("glints", "Glints", 0, 2.5, 0.05, Number(opt("glints", 1)), (v) => ({ opts: { ...sp.opts, glints: v } }))}
+        {sp.mode === "path" ? <><div className="dim">Glints / streaks</div><Seg cls="water-flow" value={String(opt("flow", "flat")) as "flat"} options={[["flat", "Level (still lake)"], ["path", "Follow the shape (river)"]] as never} onPick={(v) => set({ opts: { ...sp.opts, flow: v } }, "water flow")} /></> : null}
         <p className="dim">The water mirrors everything drawn before it (sky, mountains, the far shore). Draw a lake shape with Path scatter (M).</p>
       </> : null}
       {sp.asset === "building" ? <>
