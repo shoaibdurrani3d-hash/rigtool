@@ -12,6 +12,18 @@ import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
 import { poseNode } from "../core/anim";
 import { physicsAt } from "../core/physics";
+import { DEFORM } from "../core/mods";
+import { deformShape, type DefCtx } from "../core/deform";
+// deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
+const DEF = new WeakMap<object, Map<string, ShapeNode>>();
+function deformCached(scene: Scene, nd: ShapeNode, dc: DefCtx[], time: number): ShapeNode | null {
+  const f = Math.round(time * (scene.anim?.fps ?? 24)), key = f + "|" + JSON.stringify(dc.map((c) => [c.m.id, c.m.p, c.target, c.i]));
+  let m = DEF.get(nd); if (!m) DEF.set(nd, (m = new Map()));
+  const hit = m.get(key); if (hit) return hit;
+  const r = deformShape(scene, nd, dc, time); if (!r) return null;
+  const out: ShapeNode = { ...nd, geom: r.geom, ...(r.fill !== undefined ? { fill: r.fill } : {}), ...(r.stroke !== undefined ? { stroke: r.stroke } : {}) };
+  if (m.size > 600) m.clear(); m.set(key, out); return out;
+}
 import { Atlas, type Slot } from "./atlas";
 import { RasterPool } from "./rasterPool";
 import { measure, rasterBatch, type BatchResult, type RasterJob } from "./raster";
@@ -235,11 +247,22 @@ export class Renderer {
     // modifiers (A3): the stack moves the objects in its affect lists (a group moves everything in it); Wind modifiers give their plants their
     // own wind; Stagger plays an object's keyframes later
     const MI = scene.mods?.length ? modIndex(scene) : null, fpsA = scene.anim?.fps ?? 24, PH = scene.mods?.length ? physicsAt(scene, time * fpsA + 1e-6) : null;      // physics (A4): cached simulation offsets at this frame
-    const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0) => {
+    const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0, dctx: DefCtx[] = [], repOn = true) => {
       for (const id of ids) {
         let nd = scene.nodes[id];
         if (!nd || !nd.visible || hidden?.has(id)) continue;
-        const ml = MI?.get(id), eff = ml ? effectOf(scene, id, ml, time) : null;
+        const ml = MI?.get(id);
+        const rep = repOn ? ml?.find((x) => x.m.type === "repeater") : undefined;
+        if (rep) {      // Repeater (A5): copies behind the object, each moved / turned / scaled / faded a step more
+          const q = rep.m.p, cnt = Math.max(1, Math.min(60, Math.round(Number(q.count) || 1))), px = nd.t.x, py = nd.t.y;
+          for (let k = cnt - 1; k >= 1; k--) {
+            const sc = Math.pow(Number(q.scale) || 1, k), a = ((Number(q.rot) || 0) * k * Math.PI) / 180, co = Math.cos(a) * sc, si = Math.sin(a) * sc, tx = px + (Number(q.dx) || 0) * k, ty = py + (Number(q.dy) || 0) * k;
+            const T: Aff = [co, si, -si, co, tx - (co * px - si * py), ty - (si * px + co * py)];
+            const fo = Math.max(0, 1 - (Number(q.fade) || 0) * k); if (fo > 0) walk([id], affMul(parent, T), op * fo, wctx, dfr, dctx, false);
+          }
+        }
+        const dl = ml?.filter((x) => DEFORM.includes(x.m.type)), dc = dl?.length ? [...dctx, ...dl.map((x) => ({ m: x.m, target: id, i: x.i }))] : dctx;
+        const eff = ml ? effectOf(scene, id, ml, time) : null;
         const df = dfr + (eff?.df ?? 0);
         if (df && scene.anim?.tracks[id]) nd = poseNode(scene, nd, time * fpsA + df) as typeof nd;
         const ph = PH?.get(id);
@@ -247,7 +270,8 @@ export class Renderer {
         let local = affMul(parent, affOf(t));
         let o = op * nd.opacity * (eff?.op ?? 1);
         const wc = eff?.wind ?? wctx;
-        if (nd.kind === "group") { walk(nd.children, local, o, wc, df); continue; }
+        if (nd.kind === "group") { walk(nd.children, local, o, wc, df, dc); continue; }
+        if (dc.length) { const r = deformCached(scene, nd, dc, time); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         count++;
         if (o <= 0) continue;
         const b = geomBox(nd.geom);

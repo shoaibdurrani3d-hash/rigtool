@@ -7,7 +7,11 @@ import { noise1, seedOf } from "./motion";
 import { geomToPaths } from "./paths";
 import { affApply, worldAff } from "./geom";
 
-export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | PhysType;
+export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | PhysType | DeformType;
+// deformers + stroke modifiers (A5): they reshape the outlines (src/core/deform.ts); repeater makes copies when drawing
+export type DeformType = "bend" | "twist" | "squash" | "lattice" | "liquify" | "mirror" | "trim" | "taper" | "boil" | "repeater" | "simplify";
+export const DEFORM: ModType[] = ["bend", "twist", "squash", "lattice", "liquify", "mirror", "trim", "taper", "boil", "simplify"];
+export const STROKE: ModType[] = ["trim", "taper", "boil", "repeater", "simplify"];
 // physics (A4): force fields + collision, simulated frame by frame (src/core/physics.ts) for the objects in their lists
 export type PhysType = "gravity" | "air" | "drag" | "spring" | "buoyancy" | "attract" | "vortex" | "collide";
 export const PHYS: ModType[] = ["gravity", "air", "drag", "spring", "buoyancy", "attract", "vortex", "collide"];
@@ -47,6 +51,30 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
     params: [{ k: "cx", label: "Centre X", min: -5000, max: 7000, center: true }, { k: "cy", label: "Centre Y", min: -5000, max: 7000 }, { k: "spin", label: "Spin", min: -5000, max: 5000 }, { k: "pull", label: "Inward pull", min: -3000, max: 3000 }, { k: "radius", label: "Radius", min: 10, max: 5000 }] },
   { type: "collide", label: "Collision & bounce", icon: "⚽", note: "Physics: a floor (and walls) to land on, objects bumping into each other", defaults: { floor: 1000, walls: true, bodies: true, bounce: 0.5, friction: 0.4 },
     params: [{ k: "floor", label: "Floor Y", min: -2000, max: 6000 }, { k: "walls", label: "Frame edges are walls", bool: true }, { k: "bodies", label: "Objects bump each other", bool: true }, { k: "bounce", label: "Bounciness", min: 0, max: 1.2, step: 0.01 }, { k: "friction", label: "Friction", min: 0, max: 1, step: 0.01 }] },
+  // ---- deformers (A5) ----
+  { type: "bend", label: "Bend", icon: "⌒", note: "Deform: curves the whole object from its base (or centre) - leaning trees, waving flags, rubber limbs", defaults: { angle: 30, axis: "v", from: "bottom", swing: 0, speed: 0.5 },
+    params: [{ k: "angle", label: "Bend°", min: -180, max: 180, step: 1 }, { k: "axis", label: "Along", options: [["v", "Height"], ["h", "Width"]] }, { k: "from", label: "Fixed at", options: [["bottom", "Base"], ["center", "Middle"], ["top", "Top"]] }, { k: "swing", label: "Swing°", min: 0, max: 90, step: 1 }, { k: "speed", label: "Swing speed", min: 0, max: 4, step: 0.01 }] },
+  { type: "twist", label: "Twist / swirl", icon: "🌀", note: "Deform: turns the middle more than the edges - spirals, whirlpools, magic", defaults: { angle: 90, radius: 1, spin: 0 },
+    params: [{ k: "angle", label: "Twist°", min: -720, max: 720, step: 1 }, { k: "radius", label: "Reach", min: 0.1, max: 2, step: 0.01 }, { k: "spin", label: "Spin / s", min: -360, max: 360, step: 1 }] },
+  { type: "squash", label: "Squash & stretch", icon: "⬭", note: "Deform: stretches along its motion and squashes when it stops / lands, keeping its volume (needs keyframes, motion record or physics)", defaults: { amount: 0.6, sens: 1, max: 0.6 },
+    params: [{ k: "amount", label: "Intensity", min: 0, max: 2, step: 0.01 }, { k: "sens", label: "Speed sensitivity", min: 0.1, max: 5, step: 0.05 }, { k: "max", label: "Max stretch", min: 0.05, max: 2, step: 0.01 }] },
+  { type: "lattice", label: "Lattice / cage warp", icon: "▦", note: "Deform: a grid around the object - drag its points on the canvas (Edit cage) to bend the artwork smoothly", defaults: { nx: 3, ny: 3, pts: "", amount: 1 },
+    params: [{ k: "nx", label: "Columns", min: 2, max: 5, step: 1 }, { k: "ny", label: "Rows", min: 2, max: 5, step: 1 }, { k: "amount", label: "Amount", min: 0, max: 2, step: 0.01 }] },
+  { type: "liquify", label: "Liquify (animated)", icon: "💧", note: "Deform: a soft push / pinch / bloat / twirl at one spot that can pulse - cheeks, bellies, water drops", defaults: { mode: "bloat", u: 0.5, v: 0.5, radius: 0.4, amount: 0.5, pulse: 0, speed: 1 },
+    params: [{ k: "mode", label: "Mode", options: [["bloat", "Bloat"], ["pinch", "Pinch"], ["twirl", "Twirl"], ["push", "Push up"]] }, { k: "u", label: "Spot X (0-1)", min: 0, max: 1, step: 0.01 }, { k: "v", label: "Spot Y (0-1)", min: 0, max: 1, step: 0.01 }, { k: "radius", label: "Size", min: 0.05, max: 1.5, step: 0.01 }, { k: "amount", label: "Strength", min: -2, max: 2, step: 0.01 }, { k: "pulse", label: "Pulse", min: 0, max: 1, step: 0.01 }, { k: "speed", label: "Pulse speed", min: 0, max: 6, step: 0.01 }] },
+  { type: "mirror", label: "Mirror / kaleidoscope", icon: "⧓", note: "Deform: reflects the artwork across an axis, or repeats it in N slices around its centre", defaults: { mode: "x", segments: 6, offset: 0, spin: 0 },
+    params: [{ k: "mode", label: "Mode", options: [["x", "Mirror left-right"], ["y", "Mirror up-down"], ["k", "Kaleidoscope"]] }, { k: "segments", label: "Slices", min: 2, max: 24, step: 1 }, { k: "offset", label: "Offset", min: -500, max: 500 }, { k: "spin", label: "Spin / s", min: -360, max: 360, step: 1 }] },
+  // ---- stroke modifiers (A5) ----
+  { type: "trim", label: "Trim paths (draw on)", icon: "✂", note: "Stroke: shows only part of the outline - key Start / End to draw lines on or erase them", defaults: { start: 0, end: 100, offset: 0 },
+    params: [{ k: "start", label: "Start %", min: 0, max: 100, step: 0.1 }, { k: "end", label: "End %", min: 0, max: 100, step: 0.1 }, { k: "offset", label: "Offset %", min: -100, max: 100, step: 0.1 }] },
+  { type: "taper", label: "Taper / pressure", icon: "◢", note: "Stroke: the line gets thicker / thinner along its length, like a brush (outlined shapes become filled ribbons)", defaults: { w0: 0.2, w1: 1, mid: 1.2, round: true },
+    params: [{ k: "w0", label: "Start width", min: 0, max: 3, step: 0.01 }, { k: "mid", label: "Middle width", min: 0, max: 3, step: 0.01 }, { k: "w1", label: "End width", min: 0, max: 3, step: 0.01 }, { k: "round", label: "Round tips", bool: true }] },
+  { type: "boil", label: "Line boil (roughen)", icon: "≋", note: "Stroke: jitters the outline a few times a second, like hand-drawn cel animation", defaults: { amount: 3, detail: 0.5, fps: 8 },
+    params: [{ k: "amount", label: "Wobble", min: 0, max: 30, step: 0.1 }, { k: "detail", label: "Detail", min: 0, max: 1, step: 0.01 }, { k: "fps", label: "Boils / s", min: 1, max: 24, step: 1 }] },
+  { type: "repeater", label: "Repeater / array", icon: "⁂", note: "Copies the object in a row or around a circle, each one moved / turned / smaller / fainter", defaults: { count: 5, dx: 120, dy: 0, rot: 0, scale: 0.9, fade: 0.15 },
+    params: [{ k: "count", label: "Copies", min: 1, max: 60, step: 1 }, { k: "dx", label: "Move X", min: -1000, max: 1000 }, { k: "dy", label: "Move Y", min: -1000, max: 1000 }, { k: "rot", label: "Turn°", min: -180, max: 180, step: 0.5 }, { k: "scale", label: "Scale each", min: 0.2, max: 1.5, step: 0.01 }, { k: "fade", label: "Fade each", min: 0, max: 1, step: 0.01 }] },
+  { type: "simplify", label: "Smooth / simplify", icon: "∽", note: "Stroke: fewer points and smoother curves for messy (drawn / traced / AI) paths", defaults: { tolerance: 4, smooth: 0.5 },
+    params: [{ k: "tolerance", label: "Simplify", min: 0, max: 40, step: 0.1 }, { k: "smooth", label: "Smooth", min: 0, max: 1, step: 0.01 }] },
 ];
 export const modMeta = (t: ModType) => MOD_TYPES.find((m) => m.type === t)!;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
