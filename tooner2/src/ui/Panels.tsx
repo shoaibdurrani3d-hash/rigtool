@@ -54,7 +54,8 @@ function Color({ label, value, onSet }: { label: string; value: string; onSet: (
 }
 
 export function Inspector() {
-  const scene = useDeferredValue(useApp((s) => s.doc.scene)), sel = useApp((s) => s.selection), setScene = useApp((s) => s.setScene);
+  const scene = useApp((s) => s.doc.scene),      // live: typed values must show at once (a deferred copy resets the field while typing)
+    sel = useApp((s) => s.selection), setScene = useApp((s) => s.setScene);
   const shapes = sel.map((id) => scene.nodes[id]).filter((n): n is ShapeNode => !!n && n.kind === "shape");
   const edit = (field: string, f: (n: ShapeNode) => ShapeNode) => setScene(updateNodes(useApp.getState().doc.scene, shapes.map((n) => n.id), (n) => (n.kind === "shape" ? f(n) : n)), "Edit " + field, "edit:" + field + ":" + sel.join(","));
   const grp = sel.length === 1 ? scene.nodes[sel[0]] : null;
