@@ -1,5 +1,6 @@
 // Pure document operations: every function returns a NEW scene (structural sharing), so undo is just keeping old scenes.
 import { FORMAT, VERSION, type Doc, type Geom, type GroupNode, type Id, type Look, type Scene, type SceneNode, type ShapeNode, type Transform } from "./types";
+import { affInv, affMul, affOf, worldAff, type Aff } from "./geom";
 
 let seq = 0;
 export const uid = (p = "n") => p + Date.now().toString(36) + (seq++).toString(36) + Math.floor(Math.random() * 1296).toString(36);
@@ -209,4 +210,56 @@ function composeT(chain: Transform[], t: Transform): Transform {
     r = { x: p.x + x * Math.cos(a) - y * Math.sin(a), y: p.y + x * Math.sin(a) + y * Math.cos(a), rot: r.rot + p.rot, sx: r.sx * p.sx, sy: r.sy * p.sy };
   }
   return r;
+}
+
+// ---- group / ungroup (every shape stays exactly where it is on the page) -------------------------------------
+const tOfAff = (m: Aff): Transform => { const sx = Math.hypot(m[0], m[1]) || 1e-9; return { x: m[4], y: m[5], rot: (Math.atan2(m[1], m[0]) * 180) / Math.PI, sx, sy: (m[0] * m[3] - m[1] * m[2]) / sx }; };
+const parentAff = (s: Scene, parent: Id | null): Aff => (parent && s.nodes[parent] ? worldAff(s, s.nodes[parent], false) : [1, 0, 0, 1, 0, 0]);
+// the selected nodes (their top-most ones) into a new group, placed where the front-most of them was
+export function groupNodes(s: Scene, ids: Id[], name = "Group"): { scene: Scene; id: Id | null } {
+  const top = ids.filter((id) => s.nodes[id] && !isLocked(s, id) && !ids.some((o) => o !== id && subtree(s, o, []).includes(id)));
+  if (!top.length) return { scene: s, id: null };
+  const parents = new Set(top.map((id) => s.nodes[id].parent)), parent = parents.size === 1 ? s.nodes[top[0]].parent : null;
+  const order = drawOrderIds(s), front = [...top].sort((a, b) => order.indexOf(a) - order.indexOf(b));      // keep their stacking order (back to front)
+  const pl = childList(s, parent), at = Math.max(...front.filter((id) => s.nodes[id].parent === parent).map((id) => pl.indexOf(id)), -1);
+  const gid = uid("g"), nodes = { ...s.nodes }, Pinv = affInv(parentAff(s, parent));
+  for (const id of front) {      // re-parent: the same world matrix in the new parent's space
+    const n = s.nodes[id], W = worldAff(s, n, false);
+    nodes[id] = { ...n, parent: gid, t: n.parent === parent ? n.t : tOfAff(affMul(Pinv, W)) } as SceneNode;
+    const op = n.parent;
+    if (op && nodes[op]?.kind === "group") nodes[op] = { ...(nodes[op] as GroupNode), children: (nodes[op] as GroupNode).children.filter((c) => c !== id) };
+  }
+  const g: GroupNode = { id: gid, kind: "group", name, parent, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: front };
+  nodes[gid] = g;
+  const out: Scene = { ...s, nodes, root: s.root.filter((id) => !top.includes(id)) };
+  const list = childList(out, parent).filter((id) => !top.includes(id)), idx = at < 0 ? list.length : Math.min(list.length, at - pl.slice(0, at).filter((id) => top.includes(id)).length);
+  list.splice(idx, 0, gid);
+  return { scene: withChildren(out, parent, list, out.nodes), id: gid };
+}
+// a group's children move up into its parent (same place on the page, its opacity / hidden / locked carried over)
+export function ungroupNodes(s: Scene, ids: Id[]): { scene: Scene; ids: Id[] } {
+  let out = s; const freed: Id[] = [];
+  for (const id of ids) {
+    const g = out.nodes[id]; if (!g || g.kind !== "group" || isLocked(out, id)) continue;
+    const parent = g.parent, G = affOf(g.t), nodes = { ...out.nodes };
+    for (const c of g.children) {
+      const n = nodes[c]; if (!n) continue;
+      const m: SceneNode = { ...n, parent, t: tOfAff(affMul(G, affOf(n.t))), opacity: n.opacity * g.opacity, visible: n.visible && g.visible, locked: n.locked || g.locked } as SceneNode;
+      if (m.kind === "shape" && g.gen) delete m.gi;      // a generator's items become plain shapes
+      nodes[c] = m; freed.push(c);
+    }
+    delete nodes[id];
+    const list = [...childList(out, parent)], at = list.indexOf(id); list.splice(at, 1, ...g.children.filter((c) => nodes[c]));
+    out = withChildren({ ...out, nodes }, parent, list, nodes);
+  }
+  return { scene: out, ids: freed };
+}
+function drawOrderIds(s: Scene): Id[] { const o: Id[] = []; const walk = (ids: Id[]) => { for (const id of ids) { const n = s.nodes[id]; if (!n) continue; o.push(id); if (n.kind === "group") walk(n.children); } }; walk(s.root); return o; }
+
+// what a click on a shape selects: the top-most plain group it is in (like Illustrator); deep (Ctrl+click) = the shape / generated item itself
+export function clickTarget(s: Scene, hit: Id, deep = false): Id[] {
+  if (deep) return itemOf(s, hit);
+  let top: Id | null = null;
+  for (let n = s.nodes[s.nodes[hit]?.parent ?? ""]; n; n = n.parent ? s.nodes[n.parent] : undefined!) if (n.kind === "group" && !n.gen && !n.locked) top = n.id;
+  return top ? [top] : itemOf(s, hit);
 }

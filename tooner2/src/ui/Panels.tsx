@@ -6,6 +6,7 @@ import { isLocked, updateNodes } from "../core/doc";
 import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
 import { useApp } from "./store";
+import { groupSel, ungroupSel } from "./actions";
 
 export function Outliner() {
   const scene = useDeferredValue(useApp((s) => s.doc.scene)), sel = useApp((s) => s.selection), select = useApp((s) => s.select), setScene = useApp((s) => s.setScene);      // deferred: dragging never waits for the list
@@ -22,7 +23,7 @@ export function Outliner() {
   const toggle = (id: Id, k: "visible" | "locked") => setScene(updateNodes(useApp.getState().doc.scene, [id], (n) => ({ ...n, [k]: !n[k] })), k === "visible" ? "Show / hide" : "Lock / unlock");
   return (
     <div className="t2-outliner">
-      <h4>Scene <span className="dim">({rows.length})</span></h4>
+      <h4>Scene <span className="dim">({rows.length})</span><span className="ol-acts"><button className="mini ol-group" title="Group the selection (Ctrl+G)" onClick={groupSel}>Group</button><button className="mini ol-ungroup" title="Ungroup (Ctrl+Shift+G)" onClick={ungroupSel}>Ungroup</button></span></h4>
       <div className="list">
         {rows.slice(0, 400).map(({ n, depth, count, inSel }) => (
           <div key={n.id} className={"row" + (selSet.has(n.id) ? " sel" : inSel ? " has-sel" : "") + (isLocked(scene, n.id) ? " locked" : "")} style={{ paddingLeft: 6 + depth * 12 }} data-id={n.id}

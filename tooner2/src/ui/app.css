@@ -147,3 +147,4 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .t2-tab-new { padding: 2px 9px; border-radius: 5px 5px 0 0; }
 .t2-dialog.ask { width: 380px; } .t2-dialog.ask h3 { margin: 0 0 6px; } .t2-dialog.ask p { color: var(--dim); }
 .t2-dialog.ask .row { display: flex; gap: 6px; justify-content: flex-end; } .t2-dialog.ask button.primary { background: #2c5596; }
+.t2-outliner h4 .ol-acts { float: right; display: flex; gap: 3px; } .t2-outliner h4 .ol-acts .mini { width: auto; padding: 0 6px; font-weight: 400; }

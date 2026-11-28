@@ -2,7 +2,7 @@
 // Mouse: middle drag or Space + drag = pan, wheel = zoom at the cursor, click = select (Shift = toggle), drag on a shape = move,
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { useEffect, useRef } from "react";
-import { itemOf, moveBy } from "../core/doc";
+import { clickTarget, moveBy } from "../core/doc";
 import { affApply, geomBox, strokePad, worldAff } from "../core/geom";
 import type { Scene, ShapeNode } from "../core/types";
 import { Renderer } from "../render/renderer";
@@ -161,9 +161,9 @@ export default function Viewport() {
     if (h) { drag.current = { kind: "tool" }; h.down(ptr(e)); overlayOnly(); return; }
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
     if (hit) {
-      const item = itemOf(s.doc.scene, hit);      // a generated tree / rock: all its parts
-      if (e.shiftKey) { s.select(item, s.selection.includes(hit) ? "remove" : "add"); return; }
-      if (!s.selection.includes(hit)) s.select(item);
+      const item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey);      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
+      if (e.shiftKey) { s.select(item, s.selection.includes(item[0]) ? "remove" : "add"); return; }
+      if (!item.some((id) => s.selection.includes(id))) s.select(item);
       drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false };
     } else drag.current = { kind: "marquee", wx, wy, x1: wx, y1: wy, add: e.shiftKey };
   };

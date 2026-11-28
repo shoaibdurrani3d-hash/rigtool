@@ -7,7 +7,7 @@ import { affApply, affInv, affMul, camAff, worldAff, type Aff } from "../core/ge
 import { homography, mapPaths, toD, geomToPaths, warpFn, type WarpStyle } from "../core/paths";
 import type { Id, Paint, Scene, SceneNode, ShapeNode } from "../core/types";
 import { hitTest, worldBox } from "./hit";
-import { itemOf } from "../core/doc";
+import { clickTarget } from "../core/doc";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 import { detachItems, regenerate } from "../gen/generate";
@@ -159,7 +159,7 @@ export function transformTool(): ToolHandler {
       const s = S(), b = cur(), hd0 = b ? pick(b, p) : null;
       if (!hd0) {      // a click on a shape (outside the current box) selects it, like Illustrator's free transform
         const id = hitTest(s.doc.scene, p.wx, p.wy, 4 / p.zoom);
-        if (id) { s.select(itemOf(s.doc.scene, id)); return; }
+        if (id) { s.select(clickTarget(s.doc.scene, id, p.ctrl)); return; }
         if (!b) s.say("Free transform: click a shape, then drag the box handles");
         return;
       }

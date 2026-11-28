@@ -114,3 +114,23 @@ describe("geometry + renderer helpers", () => {
     expect(a.alloc(300, 10)).toBeNull();
   });
 });
+
+describe("Group / ungroup", () => {
+  it("shapes stay where they are on the page; order kept; ungroup restores", async () => {
+    const { emptyScene, makeShape, addNodes, groupNodes, ungroupNodes } = await import("../../src/core/doc");
+    const { worldAff } = await import("../../src/core/geom");
+    const a = makeShape({ type: "rect", w: 10, h: 10 }, 100, 50, "#f00", "A"), b = makeShape({ type: "rect", w: 10, h: 10 }, 300, 80, "#0f0", "B"), c = makeShape({ type: "rect", w: 10, h: 10 }, 0, 0, "#00f", "C");
+    let s = addNodes(emptyScene(), [a, b, c]);
+    const r0 = groupNodes(s, [b.id, a.id]); s = r0.scene; const r = { id: r0.id! };
+    expect(s.root).toEqual([r.id, c.id]); expect((s.nodes[r.id] as { children: string[] }).children).toEqual([a.id, b.id]);
+    expect(s.nodes[a.id].parent).toBe(r.id);
+    s = { ...s, nodes: { ...s.nodes, [r.id]: { ...s.nodes[r.id], t: { x: 20, y: 0, rot: 90, sx: 2, sy: 2 } } } };      // move the group
+    const before = worldAff(s, s.nodes[a.id], false);
+    const u = ungroupNodes(s, [r.id]); s = u.scene;
+    expect(s.nodes[r.id]).toBeUndefined(); expect(s.root).toEqual([a.id, b.id, c.id]);
+    const after = worldAff(s, s.nodes[a.id], false);
+    before.forEach((v, i) => expect(after[i]).toBeCloseTo(v, 6));
+    const g2 = groupNodes(s, [a.id]); const n2 = groupNodes(g2.scene, [b.id, g2.id!]);      // nested + other parent
+    expect(n2.scene.nodes[a.id].parent).toBe(g2.id); expect(n2.scene.nodes[g2.id!].parent).toBe(n2.id);
+  });
+});

@@ -1,8 +1,9 @@
 // Global actions (every one has a customisable shortcut). Mode tools are registered by App when a mode loads (scope = that mode).
-import { copyNodes, deleteSelection, duplicateNodes, newDoc, drawOrder, isLocked, pasteNodes, reorder, type Clip, type Order } from "../core/doc";
+import { copyNodes, groupNodes, ungroupNodes, deleteSelection, duplicateNodes, newDoc, drawOrder, isLocked, pasteNodes, reorder, type Clip, type Order } from "../core/doc";
 import { fromJSON, toJSON } from "../core/serialize";
 import { openTexts, saveText, isDesktop } from "../platform";
 import { MODES } from "../modes/registry";
+import { detachItems } from "../gen/generate";
 import { register } from "./shortcuts";
 import { useApp, vp } from "./store";
 
@@ -60,6 +61,23 @@ export async function confirmQuit(): Promise<boolean> {
   for (const t of dirty) { const i = S().snapTabs().findIndex((q) => q.id === t.id); S().switchTab(i); if (!(await saveDoc())) return false; }
   return true;
 }
+// Group (Ctrl+G): generated items in the selection become plain shapes first (a generator can be grouped whole)
+export function groupSel() {
+  const s = S(); if (!s.selection.length) { s.say("Select what to group"); return; }
+  let sc = s.doc.scene; const ids: string[] = [], byGen = new Map<string, Set<number>>();
+  for (const id of s.selection) { const n = sc.nodes[id]; if (n?.kind === "shape" && n.gi !== undefined && n.parent) { if (!byGen.has(n.parent)) byGen.set(n.parent, new Set()); byGen.get(n.parent)!.add(n.gi); } else if (n) ids.push(id); }
+  for (const [gid, gis] of byGen) { const r = detachItems(sc, gid, gis); sc = r.scene; ids.push(...r.groups); }
+  const r = groupNodes(sc, ids); if (!r.id) { s.say("Nothing to group (locked?)"); return; }
+  s.setScene(r.scene, "Group"); s.select([r.id]); s.say(`Grouped ${ids.length} item(s) (Ctrl+Shift+G ungroups)`);
+}
+// Ungroup (Ctrl+Shift+G): the selected groups (or the groups of the selected shapes) open up; a generator becomes plain shapes
+export function ungroupSel() {
+  const s = S(), sc = s.doc.scene, gs = new Set<string>();
+  for (const id of s.selection) { const n = sc.nodes[id]; if (n?.kind === "group") gs.add(id); else if (n?.parent && sc.nodes[n.parent]?.kind === "group") gs.add(n.parent); }
+  if (!gs.size) { s.say("Select a group to ungroup"); return; }
+  const r = ungroupNodes(sc, [...gs]); if (r.scene === sc) { s.say("Nothing to ungroup (locked?)"); return; }
+  s.setScene(r.scene, "Ungroup"); s.select(r.ids);
+}
 let clip: Clip | null = null;
 export function copySel(cut = false) { const s = S(), c = copyNodes(s.doc.scene, s.selection); if (!c) return; clip = c; s.say(`${cut ? "Cut" : "Copied"} ${c.roots.length} item(s) - paste in any open file (Ctrl+V)`); if (cut) s.setScene(deleteSelection(s.doc.scene, s.selection), "Cut"); }
 export function pasteClip(inPlace = false) { const s = S(); if (!clip) { s.say("Nothing copied yet"); return; } const r = pasteNodes(s.doc.scene, clip, inPlace ? 0 : 20, inPlace ? 0 : 20); s.setScene(r.scene, "Paste"); s.select(r.ids); }
@@ -79,6 +97,8 @@ export function registerGlobalActions() {
   g("cut", "Cut", ["Ctrl+X"], () => copySel(true));
   g("paste", "Paste", ["Ctrl+V"], () => pasteClip());
   g("pasteInPlace", "Paste in place", ["Ctrl+Shift+V"], () => pasteClip(true));
+  g("group", "Group selected", ["Ctrl+G"], groupSel);
+  g("ungroup", "Ungroup", ["Ctrl+Shift+G"], ungroupSel);
   g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
   g("duplicate", "Duplicate selected", ["Ctrl+D"], () => { const s = S(); if (!s.selection.length) return; const r = duplicateNodes(s.doc.scene, s.selection); s.setScene(r.scene, "Duplicate"); s.select(r.ids); });
   g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !isLocked(s.doc.scene, n.id)).map((n) => n.id)); });
