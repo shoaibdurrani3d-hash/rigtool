@@ -4,6 +4,7 @@ import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
 import { closeFile, newFile, openDoc, saveDoc } from "./actions";
 import { live, useApp } from "./store";
+import { onSnapChange, setSnap, snapOpts } from "./snap";
 
 export function TopBar() {
   const mode = useApp((s) => s.mode), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name), h = useApp((s) => s.history);
@@ -25,6 +26,7 @@ export function TopBar() {
         <button className="save-as" onClick={() => void saveDoc(true)} title="Save as a new file (Ctrl+Shift+S)">Save as</button>
         <button disabled={!h.past.length} onClick={() => s.undo()} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!h.future.length} onClick={() => s.redo()} title="Redo (Ctrl+Shift+Z)">↷</button>
+        <SnapControl />
         <PlayButton />
         <button className="keys" onClick={() => useApp.setState({ dialog: "shortcuts" })} title="Keyboard shortcuts (F1)">⌨</button>
         <span className="docname">{name}</span>
@@ -59,6 +61,23 @@ export function AskDialog() {
       </div>
     </div>
   );
+}
+
+// Snap on / off + what to snap to (points, edges, centres, guides, grid, distance)
+export function SnapControl() {
+  const [, tick] = useState(0), [open, setOpen] = useState(false);
+  useEffect(() => onSnapChange(() => tick((v) => v + 1)), []);
+  const chk = (k: "points" | "edges" | "centers" | "guides" | "grid", l: string) => <label className="prop chk"><input type="checkbox" className={"snap-" + k} checked={snapOpts[k]} onChange={(e) => setSnap({ [k]: e.target.checked })} /><span>{l}</span></label>;
+  return <span className="snapctl">
+    <button className={"snap-toggle" + (snapOpts.on ? " on" : "")} title="Snapping on / off (Ctrl+;): the pointer jumps to points, edges, centres and alignment guides" onClick={() => setSnap({ on: !snapOpts.on })}>🧲 Snap</button>
+    <button className="snap-more" title="What to snap to" onClick={() => setOpen(!open)}>▾</button>
+    {open ? <div className="snap-pop" onMouseLeave={() => setOpen(false)}>
+      {chk("points", "Anchor points")}{chk("edges", "Edges (outlines)")}{chk("centers", "Shape centres")}{chk("guides", "Alignment guides")}{chk("grid", "Grid")}
+      {snapOpts.grid ? <label className="prop"><span>Grid size</span><input type="number" min={2} max={1000} value={snapOpts.gridSize} onChange={(e) => setSnap({ gridSize: Math.max(2, +e.target.value || 50) })} /></label> : null}
+      <label className="prop slider"><span>Distance</span><input type="range" min={2} max={30} value={snapOpts.dist} onChange={(e) => setSnap({ dist: +e.target.value })} /><code>{snapOpts.dist}px</code></label>
+      <p className="dim">Works with the pens, shapes, Edit points, add / delete point, Path scatter, Free transform and moving with Select. Locked layers are snap targets too.</p>
+    </div> : null}
+  </span>;
 }
 
 // ▶ / ⏸ for the motion preview (K); the time label updates while playing

@@ -263,6 +263,14 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   - Inspector uses the live scene again (deferred copy broke typing); Outliner stays deferred.
   - Liquify (Shift+Q, `src/ui/liquifyTool.tsx`): push, twirl, pucker, bloat, smooth, crystallize, wrinkle; size / strength; [ ] size.
   - Brush (Shift+B, `src/ui/brushTool.tsx`): size, hardness (soft = shape blur), opacity, round / flat nib, taper, stabilizer, smoothing, pressure; built-in presets + own presets (localStorage t2.brushPresets).
+- ROUND 7 fix round (2026-11-28; test `tooner2/tests/browser/stage3j.cjs`, Turntable grid `tests/tools/turntable-grid.cjs` -> `docs/shots/round7/`):
+  - Group Ctrl+G / Ungroup Ctrl+Shift+G (doc.groupNodes / ungroupNodes keep world matrices; Scene list buttons). A click selects the top-most plain group (doc.clickTarget), Ctrl+click the shape inside.
+  - parseD reads M L H V C S Q T Z, relative + repeated coords (Q-drawn pines / flames used to collapse to 2 points: broke Turntable, warp, edit points).
+  - Turntable: gradients mapped with the shapes (mapPaint exported from transformTool), autoMode(item, asset) (built-in assets by type; own art by the main sub-path fill ratio), box sides = extruded outline edges facing the turn (tents, gables), wall details wrap onto sides / back, views laid out in rows.
+  - Water: opts.flow "path" = glints follow the shore direction (capsule paths), rivers default to it; panel toggle.
+  - Path scatter: lib.pathSmooth (simplify + Chaikin), lib.pathInput "pen" (click corner / drag curve, Enter, click first point = closed), "Use selected path" (gen/tools pathFromSelection, pathScatterFrom).
+  - Shape brushes (brushTool.tsx): Make brush from selection -> Art / Scatter / Pattern presets with the art in them (BrushArt); a stroke = a group of the art's shapes.
+  - Snapping (src/ui/snap.ts, on by default, Ctrl+; and the top-bar Snap button with options): anchor points, shape centres, edges, alignment guides, grid; bucketed index cached per scene; Viewport snaps the pointer for SNAP_TOOLS and Select-tool moves; the selection is excluded while Edit points / Free transform drag.
 
 ## Update (14C+): cut pieces are scene objects; clean edges; zoomable cut-out; AI in a worker
 - Cut-out / Auto split pieces now become **props** (PropLayer) cropped to their bounds (`src/engine/pieces.ts`): x/y/z/rx/ry/rot/scale/opacity are timeline tracks (animatable),

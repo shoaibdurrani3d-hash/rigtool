@@ -3,6 +3,7 @@
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { useEffect, useRef } from "react";
 import { clickTarget, moveBy } from "../core/doc";
+import { drawSnap, snapAt, snapOpts, type SnapHit } from "./snap";
 import { affApply, geomBox, strokePad, worldAff } from "../core/geom";
 import type { Scene, ShapeNode } from "../core/types";
 import { Renderer } from "../render/renderer";
@@ -43,6 +44,10 @@ export function probeOverlay(wx: number, wy: number): number[] {
   return [...c.getContext("2d")!.getImageData(x, y, 1, 1).data];
 }
 
+// tools whose pointer snaps; tools that edit the selection do not snap to it while dragging
+const SNAP_TOOLS = new Set(["pen", "curve", "rect", "ellipse", "polygon", "star", "direct", "addpt", "delpt", "path", "xform", "gradient", "place", "wplace"]);
+const EDITS_SEL = new Set(["direct", "xform"]);
+const snapRef: { scene: Scene | null; exclude: Set<string>; hit: SnapHit | null } = { scene: null, exclude: new Set(), hit: null };
 export default function Viewport() {
   const box = useRef<HTMLDivElement>(null), gl = useRef<HTMLCanvasElement>(null), ov = useRef<HTMLCanvasElement>(null);
   const drag = useRef<Drag | null>(null), space = useRef(false), raf = useRef(0);
@@ -59,7 +64,12 @@ export default function Viewport() {
   };
   useEffect(() => useApp.subscribe((s, p) => { if (s.tool !== p.tool || s.mode !== p.mode) { handler(); redraw(); } }), []);
   const ptr = (e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean; ctrlKey?: boolean; metaKey?: boolean; pressure: number; pointerType: string; detail: number; buttons: number }): Ptr => {
-    const [wx, wy] = clientToWorld(e.clientX, e.clientY);
+    let [wx, wy] = clientToWorld(e.clientX, e.clientY);
+    const st = useApp.getState();
+    if (SNAP_TOOLS.has(st.tool) && snapOpts.on) {      // snapping: the tools get the snapped point
+      const h = snapAt(snapRef.scene ?? st.doc.scene, wx, wy, st.view.zoom, snapRef.exclude);
+      snapRef.hit = h; if (h) { wx = h.x; wy = h.y; }
+    } else snapRef.hit = null;
     return { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: !!(e.ctrlKey || e.metaKey), pressure: e.pointerType === "pen" ? e.pressure : e.buttons ? 0.5 : 0, pen: e.pointerType === "pen", detail: e.detail, zoom: useApp.getState().view.zoom, buttons: e.buttons };
   };
   const overlayOnly = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
@@ -88,7 +98,7 @@ export default function Viewport() {
     const overlay = (sc: Scene, w: number, h: number, dpr: number) => {
       const c = ov.current!, s = useApp.getState(), v = s.view, d0 = drag.current;
       const th = toolRef.current?.h, busy = !!th && th.busy();
-      const need = s.selection.length > 0 || d0?.kind === "marquee" || busy;
+      const need = s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit;
       if (!need && !had) return;
       had = need;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -108,6 +118,7 @@ export default function Viewport() {
       }
       const d = drag.current;
       if (busy) th!.overlay(x, px);
+      if (snapRef.hit) drawSnap(x, px, snapRef.hit);
       if (d?.kind === "marquee") { x.setLineDash([5 * px, 4 * px]); x.strokeStyle = "#ffffff"; x.lineWidth = px; x.strokeRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); x.setLineDash([]); x.fillStyle = "rgba(77,163,255,0.12)"; x.fillRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); }
     };
     const unsub = useApp.subscribe((s, p) => { if (s.doc.scene !== p.doc.scene || s.view !== p.view || s.selection !== p.selection || s.time !== p.time) schedule(); if (s.playing && !p.playing) startClock(); });
@@ -158,7 +169,7 @@ export default function Viewport() {
     if (e.button === 1 || (e.button === 0 && space.current)) { drag.current = { kind: "pan", x: e.clientX, y: e.clientY, cx: s.view.cx, cy: s.view.cy }; e.preventDefault(); return; }
     if (e.button !== 0) return;
     const h = handler();
-    if (h) { drag.current = { kind: "tool" }; h.down(ptr(e)); overlayOnly(); return; }
+    if (h) { snapRef.scene = s.doc.scene; snapRef.exclude = EDITS_SEL.has(s.tool) ? new Set(s.selection) : new Set(); const p0 = ptr(e); drag.current = { kind: "tool" }; h.down(p0); overlayOnly(); return; }
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
     if (hit) {
       const item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey);      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
@@ -182,12 +193,16 @@ export default function Viewport() {
     if (e.buttons === 0) { onUp(e); return; }
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     if (d.kind === "pan") s.setView({ cx: d.cx - (e.clientX - d.x) / s.view.zoom, cy: d.cy - (e.clientY - d.y) / s.view.zoom });
-    else if (d.kind === "move") { d.moved = true; s.preview(moveBy(d.base, d.ids, wx - d.wx, wy - d.wy)); }
+    else if (d.kind === "move") {      // moving with the Select tool: the pointer snaps (to other shapes' points / edges / guides)
+      d.moved = true; let mx = wx, my = wy;
+      const h = snapOpts.on ? snapAt(d.base, wx, wy, s.view.zoom, new Set(d.ids)) : null; snapRef.hit = h; if (h) { mx = h.x; my = h.y; }
+      s.preview(moveBy(d.base, d.ids, mx - d.wx, my - d.wy));
+    }
     else if (d.kind === "marquee") { d.x1 = wx; d.y1 = wy; redraw(); }
   };
   const onUp = (e: React.PointerEvent) => {
     const d = drag.current, s = useApp.getState();
-    drag.current = null;
+    drag.current = null; snapRef.scene = null; snapRef.exclude = new Set(); snapRef.hit = null;
     if (!d) return;
     if (d.kind === "move") { if (d.moved) s.commitFrom(d.base, "Move"); }
     else if (d.kind === "marquee") {

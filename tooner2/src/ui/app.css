@@ -148,3 +148,5 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .t2-dialog.ask { width: 380px; } .t2-dialog.ask h3 { margin: 0 0 6px; } .t2-dialog.ask p { color: var(--dim); }
 .t2-dialog.ask .row { display: flex; gap: 6px; justify-content: flex-end; } .t2-dialog.ask button.primary { background: #2c5596; }
 .t2-outliner h4 .ol-acts { float: right; display: flex; gap: 3px; } .t2-outliner h4 .ol-acts .mini { width: auto; padding: 0 6px; font-weight: 400; }
+.snapctl { position: relative; display: inline-flex; gap: 1px; } .snapctl .snap-toggle.on { background: #5a2f6a; } .snapctl .snap-more { padding: 0 5px; }
+.snap-pop { position: absolute; top: 100%; right: 0; z-index: 50; width: 250px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }

@@ -61,6 +61,20 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await p.click('[data-preset="Hard round"]'); const hr = await stroke(900);
   ok(hr && hr.kind === "shape", "(3) back to a paint preset: a normal brush stroke again");
 
+  // (4) snapping: the pen jumps to another shape's corner, onto its edge, to an alignment guide; Ctrl+; turns it off
+  await load({ A: rect("A", 700, 500, 300, 200) }, ["A"]); await p.keyboard.press("v"); await S(() => window.__t2.useApp.setState({ selection: [] }));
+  const zoom = await S(() => window.__t2.useApp.getState().view.zoom), off = 4 / zoom;      // 4 screen pixels away
+  await p.keyboard.press("p"); await click(850 + off, 400 + off); await click(1200, 401 + off * 0.5); await click(851 + off * 0.7, 520); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+  s = await st(); const pathId = s.root.find((id) => id !== "A"); const W = await S((id) => window.__t2.anchorsOf(id), pathId);
+  ok(W.length === 3 && Math.abs(W[0][0] - 850) < 0.01 && Math.abs(W[0][1] - 400) < 0.01, `(4) pen click near the corner lands exactly on it (${W[0] && W[0].map((v) => v.toFixed(1))})`);
+  ok(Math.abs(W[1][1] - 400) < 0.01, `(4) smart guide: a click level with the corner snaps to its height (y ${W[1] && W[1][1].toFixed(2)})`);
+  ok(Math.abs(W[2][0] - 850) < 0.01 && Math.abs(W[2][1] - 520) < 3, `(4) edge: a click next to the right side lands on it (x ${W[2] && W[2][0].toFixed(2)})`);
+  await p.keyboard.press("Control+;"); ok(!(await p.locator(".snap-toggle.on").count()), "(4) Ctrl+; turns snapping off");
+  await load({ A: rect("A", 700, 500, 300, 200) }, ["A"]); await p.keyboard.press("p"); await click(850 + off, 400 + off); await click(1200, 900); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+  s = await st(); const W2 = await S((id) => window.__t2.anchorsOf(id), s.root.find((id) => id !== "A"));
+  ok(Math.abs(W2[0][0] - 850) > 0.5, "(4) ...and the pen goes exactly where you click again");
+  await p.keyboard.press("Control+;");
+
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nall ok");

@@ -4,6 +4,7 @@ import { fromJSON, toJSON } from "../core/serialize";
 import { openTexts, saveText, isDesktop } from "../platform";
 import { MODES } from "../modes/registry";
 import { detachItems } from "../gen/generate";
+import { setSnap, snapOpts } from "./snap";
 import { register } from "./shortcuts";
 import { useApp, vp } from "./store";
 
@@ -97,6 +98,7 @@ export function registerGlobalActions() {
   g("cut", "Cut", ["Ctrl+X"], () => copySel(true));
   g("paste", "Paste", ["Ctrl+V"], () => pasteClip());
   g("pasteInPlace", "Paste in place", ["Ctrl+Shift+V"], () => pasteClip(true));
+  g("snap", "Snapping on / off", ["Ctrl+;"], () => { setSnap({ on: !snapOpts.on }); S().say("Snapping " + (snapOpts.on ? "on" : "off")); });
   g("group", "Group selected", ["Ctrl+G"], groupSel);
   g("ungroup", "Ungroup", ["Ctrl+Shift+G"], ungroupSel);
   g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
