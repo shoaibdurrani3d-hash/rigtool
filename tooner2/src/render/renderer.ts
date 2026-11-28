@@ -9,6 +9,8 @@ import { affApply, affMul, affOf, affScale, camAff, geomBox, hashStr, loadTextur
 import type { Blend, Id, Light, Scene, ShapeNode, Wind } from "../core/types";
 import { depthSortRuns } from "../core/doc";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
+import { effectOf, modIndex, type WindMod } from "../core/mods";
+import { poseNode } from "../core/anim";
 import { Atlas, type Slot } from "./atlas";
 import { RasterPool } from "./rasterPool";
 import { measure, rasterBatch, type BatchResult, type RasterJob } from "./raster";
@@ -229,13 +231,21 @@ export class Renderer {
     const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
     const halfW = cssW / 2 / view.zoom, halfH = cssH / 2 / view.zoom;
-    const walk = (ids: Id[], parent: Aff, op: number) => {
+    // modifiers (A3): the stack moves the objects in its affect lists (a group moves everything in it); Wind modifiers give their plants their
+    // own wind; Stagger plays an object's keyframes later
+    const MI = scene.mods?.length ? modIndex(scene) : null, fpsA = scene.anim?.fps ?? 24;
+    const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0) => {
       for (const id of ids) {
-        const nd = scene.nodes[id];
+        let nd = scene.nodes[id];
         if (!nd || !nd.visible || hidden?.has(id)) continue;
-        let local = affMul(parent, affOf(nd.t));
-        let o = op * nd.opacity;
-        if (nd.kind === "group") { walk(nd.children, local, o); continue; }
+        const ml = MI?.get(id), eff = ml ? effectOf(scene, id, ml, time) : null;
+        const df = dfr + (eff?.df ?? 0);
+        if (df && scene.anim?.tracks[id]) nd = poseNode(scene, nd, time * fpsA + df) as typeof nd;
+        const t = eff ? { x: nd.t.x + eff.dx, y: nd.t.y + eff.dy, rot: nd.t.rot + eff.drot, sx: nd.t.sx * (1 + eff.ds), sy: nd.t.sy * (1 + eff.ds) } : nd.t;
+        let local = affMul(parent, affOf(t));
+        let o = op * nd.opacity * (eff?.op ?? 1);
+        const wc = eff?.wind ?? wctx;
+        if (nd.kind === "group") { walk(nd.children, local, o, wc, df); continue; }
         count++;
         if (o <= 0) continue;
         const b = geomBox(nd.geom);
@@ -254,9 +264,10 @@ export class Renderer {
         }
         const m = affMul(camAff(cam, fw, fh, nd.depth), local);
         const sway = nd.motion?.find((q) => q.type === "sway") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "sway" }> | undefined;
-        if (sway && sway.strength > 0 && wind.strength > 0) {
+        const wnd = wc?.w ?? wind;
+        if (sway && sway.strength > 0 && wnd.strength > 0) {
           const ry = sway.root ?? b.y1, hl = sway.h ?? b.y1 - b.y0, sc = affScale(m), [rx, rwy] = affApply(m, 0, ry), hw = hl * sc;
-          const bend = swayBend(wind, rx, time, hl * affScale(local), sway.strength, sway.stiffness, seed) * (sc / Math.max(1e-6, affScale(local)));
+          const bend = swayBend(wnd, rx, time, hl * affScale(local), sway.strength, sway.stiffness, seed, wc?.heightResp ?? 0.6, wc ? wc.turb * 0.75 : 0.3) * (sc / Math.max(1e-6, affScale(local)));
           sw = [rwy, Math.max(1e-3, hw), bend, sway.flutter * hw * 0.025]; bendPad = Math.abs(bend) * 1.5 + Math.abs(sw[3]) * 2;
         }
         const fl = !sw ? nd.motion?.find((q) => q.type === "flicker") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "flicker" }> | undefined : undefined;

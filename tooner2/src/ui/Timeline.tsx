@@ -4,8 +4,9 @@
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold). Graph: the value curve of a property, keys dragged in value + time.
 import { useEffect, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
-import { PROPS, easeKeys, getProp, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type Key, type LayerOpt } from "../core/anim";
+import { MODK, readVal, writeVal, PROPS, easeKeys, getProp, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
+import { modMeta } from "../core/mods";
 import { useApp } from "./store";
 
 const S = () => useApp.getState();
@@ -92,6 +93,17 @@ export function Timeline() {
                   <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: p.id, f }]) : setKey(S().doc.scene, id, p.id, f), at ? "Remove key" : "Add key"); }}>◆</button>
                 </div>; }) : null}
             </div>; })}
+          {(scene.mods ?? []).map((m) => { const id = MODK + m.id, o = open[id] ?? false, ps = modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node);
+            return <div key={id} className="tl-layer" data-layer={id}>
+              <div className="tl-row layer modrow"><button className="tw" onClick={() => setOpen({ ...open, [id]: !o })}>{o ? "▾" : "▸"}</button><span className="nm">{modMeta(m.type).icon} {m.name}{A.tracks[id] ? " ◆" : ""}</span></div>
+              {o ? ps.map((pp) => { const pid = "p." + pp.k, on = !!A.tracks[id]?.[pid]?.length, keys = A.tracks[id]?.[pid] ?? [], at = keys.some((k) => k.f === frame), v = readVal(scene, id, pid);
+                return <div key={pid} className="tl-row tlprop" data-prop={`${id}|${pid}`}>
+                  <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating" : "Animate this setting"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, pid, S().frame), (on ? "Stop animating " : "Animate ") + pp.label); }}>⏱</button>
+                  <span className="pl" onClick={() => setGraph({ id, p: pid })}>{pp.label}</span>
+                  <input type="number" className="pv" step={pp.step ?? 1} value={fmt(v, pp.step)} onChange={(e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) S().setScene(writeVal(S().doc.scene, id, pid, x), pp.label, "tl:" + id + pid); }} />
+                  <button className={"addk" + (at ? " on" : "")} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: pid, f }]) : setKey(S().doc.scene, id, pid, f), at ? "Remove key" : "Add key"); }}>◆</button>
+                </div>; }) : null}
+            </div>; })}
           {!rows.length ? <div className="dim tl-empty">Draw something, then open a layer (▸) and click ⏱ to animate a property.</div> : null}
         </div>
         <div className="tl-right" ref={lane} style={{ minHeight: Math.max(leftH, bodyH) }}>      {/* as tall as the layer list: the ruler / graph stay in view while it scrolls */}
@@ -105,6 +117,11 @@ export function Timeline() {
                 {all.map((f) => <span key={f} className="kf sum" style={{ left: X(f) }} />)}
               </div>
               {o ? propsOf(n).map((p) => <div key={p.id} className="tl-lane tlprop" onPointerDown={(e) => { setKsel([]); scrub(e); }}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
+            </div>; })}
+          {graphOn ? null : (scene.mods ?? []).map((m) => { const id = MODK + m.id, o = open[id] ?? false, ps = modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node);
+            return <div key={id} className="tl-lanes">
+              <div className="tl-lane layer" onPointerDown={(e) => { setKsel([]); scrub(e); }}>{keyFrames(scene, id).map((f) => <span key={f} className="kf sum" style={{ left: X(f) }} />)}</div>
+              {o ? ps.map((pp) => <div key={pp.k} className="tl-lane tlprop" onPointerDown={(e) => { setKsel([]); scrub(e); }}>{(A.tracks[id]?.["p." + pp.k] ?? []).map((k) => diamond(k, id, "p." + pp.k))}</div>) : null}
             </div>; })}
           <div className="tl-playhead" style={{ left: X(frame) }} />
         </div>

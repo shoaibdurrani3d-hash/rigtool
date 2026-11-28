@@ -202,3 +202,13 @@ body:not(.t2-help) .t2-leftpanel p.dim, body:not(.t2-help) .t2-props p.dim { dis
 .tl-graph-area { position: sticky; top: 21px; background: #14171c; z-index: 2; }      /* stays in view while the layer list scrolls */ .tl-graph-area .gk { cursor: move; }
 .tl-empty { padding: 8px; }
 .prop .keybtn { width: 16px; height: 16px; padding: 0; border: 0; background: transparent; color: #6a7486; font-size: 11px; margin-left: -4px; flex: 0 0 16px; } .prop .keybtn.on { color: #aab4c4; } .prop .keybtn.at { color: #ffd27a; }
+
+/* ---- modifiers (A3) ---- */
+.t2-mods { padding: 4px 4px 12px; display: flex; flex-direction: column; gap: 6px; }
+.modcard { border: 1px solid var(--line); border-radius: 6px; padding: 5px; background: #20242c; display: flex; flex-direction: column; gap: 3px; }
+.modcard.off { opacity: 0.55; } .modcard.hit { border-color: #4da3ff; }
+.mod-head { display: flex; align-items: center; gap: 4px; } .mod-head .mod-name { flex: 1 1 auto; min-width: 0; font-weight: 600; } .mod-head .mini { width: auto; padding: 0 5px; }
+.mod-aff { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; font-size: 11px; }
+.mod-aff .chip { background: #2f3a4c; border-radius: 9px; padding: 1px 2px 1px 7px; } .mod-aff .chip button { border: 0; background: transparent; padding: 0 4px; }
+.mod-aff-btns button { font-size: 11px; padding: 2px 6px; }
+body:not(.t2-help) .t2-props p.dim.always { display: block; }

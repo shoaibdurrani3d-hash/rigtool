@@ -32,6 +32,16 @@ export function setProp(n: SceneNode, p: string, v: number | string): SceneNode 
   return n;
 }
 
+// a track target is a node id, or "mod:<modifier id>" with props "p.<setting>" (modifier settings are keyable too)
+export const MODK = "mod:";
+export function readVal(s: Scene, id: Id, p: string): number | string | undefined {
+  if (id.startsWith(MODK)) { const m = s.mods?.find((q) => q.id === id.slice(MODK.length)), v = m?.p[p.slice(2)]; return typeof v === "number" || typeof v === "string" ? v : undefined; }
+  const n = s.nodes[id]; return n ? getProp(n, p) : undefined;
+}
+export function writeVal(s: Scene, id: Id, p: string, v: number | string): Scene {
+  if (id.startsWith(MODK)) { const mid = id.slice(MODK.length); return { ...s, mods: (s.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, [p.slice(2)]: v } } : m)) }; }
+  const n = s.nodes[id]; return n ? { ...s, nodes: { ...s.nodes, [id]: setProp(n, p, v) } } : s;
+}
 // ---- interpolation ----
 const hex = (c: string): [number, number, number, number] => { const m = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(c.trim()); if (!m) return [0, 0, 0, 1]; const v = parseInt(m[1], 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255, m[2] ? parseInt(m[2], 16) / 255 : 1]; };
 const toHex = (r: number, g: number, b: number, a: number) => "#" + [r, g, b].map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("") + (a < 0.999 ? Math.round(a * 255).toString(16).padStart(2, "0") : "");
@@ -57,17 +67,24 @@ export function valueAt(keys: Key[], f: number): number | string | undefined {
   if (typeof a.v === "string" && typeof b.v === "string") { const p = hex(a.v), q = hex(b.v); return toHex(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u, p[3] + (q[3] - p[3]) * u); }
   return u < 0.5 ? a.v : b.v;
 }
+// one node posed at frame f (Stagger: an object's keyframes evaluated a few frames later)
+export function poseNode(s: Scene, n: SceneNode, f: number): SceneNode {
+  const tr = s.anim?.tracks[n.id]; if (!tr) return n;
+  let out = n; for (const p in tr) { const v = valueAt(tr[p], f); if (v !== undefined) out = setProp(out, p, v); }
+  return out;
+}
 // the scene posed at frame f (only animated properties change)
 export function applyPose(s: Scene, f: number): Scene {
   const A = s.anim; if (!A) return s;
-  let nodes: Record<Id, SceneNode> | null = null;
+  let nodes: Record<Id, SceneNode> | null = null, out = s;
   for (const id in A.tracks) {
+    if (id.startsWith(MODK)) { for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
     const n0 = (nodes ?? s.nodes)[id]; if (!n0) continue;
     let n = n0;
     for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && getProp(n, p) !== v) n = setProp(n, p, v); }
     if (n !== n0) { nodes ??= { ...s.nodes }; nodes[id] = n; }
   }
-  return nodes ? { ...s, nodes } : s;
+  return nodes ? { ...out, nodes } : out;
 }
 // layers hidden at frame f by their in / out points or by another layer's solo (for drawing only: the document keeps them visible)
 export function viewAt(s: Scene, f: number): Scene {
@@ -88,13 +105,12 @@ const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene =
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
-  const n = s.nodes[id]; if (!n) return s;
   const tr = { ...(s.anim?.tracks[id] ?? {}) };
-  if (tr[p]?.length) delete tr[p]; else { const v = getProp(n, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: "linear" }]; }
+  if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: "linear" }]; }
   return withTracks(s, id, tr);
 }
 export function setKey(s: Scene, id: Id, p: string, f: number, v?: number | string): Scene {
-  const n = s.nodes[id]; if (!n) return s; const val = v ?? getProp(n, p); if (val === undefined) return s;
+  const val = v ?? readVal(s, id, p); if (val === undefined) return s;
   const tr = { ...(s.anim?.tracks[id] ?? {}) }; tr[p] = upsert(tr[p] ?? [], { f, v: val, i: "linear", o: "linear" });
   return withTracks(s, id, tr);
 }
@@ -129,6 +145,7 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
   const A = after.anim; if (!A) return after;
   let out = after;
   for (const id in A.tracks) {
+    if (id.startsWith(MODK)) { if (before.mods === after.mods) continue; for (const p in A.tracks[id]) { const va = readVal(before, id, p), vb = readVal(after, id, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); } continue; }
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue;
     for (const p in A.tracks[id]) { const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); }
   }

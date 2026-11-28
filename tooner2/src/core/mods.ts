@@ -1,0 +1,87 @@
+// Modifiers (A3): a scene-wide stack, like Blender's modifiers / force fields. Each modifier moves the objects in its affect list as a pure
+// function of time (scrubbing, playback and export always agree): Wiggle (noise), Wave (an oscillator on one property), Orbit, Path follow,
+// Stagger (time offset per object for their keyframes), Flicker, Blink and Wind (the plants in its list bend in its own wind; tall things
+// sway slower and through a smaller angle than grass). Settings are keyable (anim tracks under "mod:<id>", props "p.<setting>").
+import type { Id, Scene, Wind } from "./types";
+import { noise1, seedOf } from "./motion";
+import { geomToPaths } from "./paths";
+import { affApply, worldAff } from "./geom";
+
+export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind";
+export interface Modifier { id: string; type: ModType; name: string; on: boolean; targets: Id[]; p: Record<string, number | string | boolean> }
+export interface ModParam { k: string; label: string; min?: number; max?: number; step?: number; options?: [string, string][]; bool?: boolean; node?: boolean }
+export const MOD_TYPES: { type: ModType; label: string; icon: string; note: string; params: ModParam[]; defaults: Modifier["p"] }[] = [
+  { type: "wiggle", label: "Wiggle (noise)", icon: "〰", note: "Organic random micro-motion: idle life, hand-held shake, floating", defaults: { pos: 12, rot: 3, scale: 0, freq: 0.6, octaves: 2, seed: 1 },
+    params: [{ k: "pos", label: "Position", min: 0, max: 300 }, { k: "rot", label: "Rotation°", min: 0, max: 90 }, { k: "scale", label: "Scale %", min: 0, max: 50 }, { k: "freq", label: "Speed (Hz)", min: 0.02, max: 8, step: 0.01 }, { k: "octaves", label: "Detail", min: 1, max: 4, step: 1 }, { k: "seed", label: "Seed", min: 0, max: 999, step: 1 }] },
+  { type: "wave", label: "Wave (oscillator)", icon: "∿", note: "A steady rhythm on one property: breathing, hovering, pulsing, swinging", defaults: { prop: "y", shape: "sine", amp: 20, freq: 0.5, phase: 0, spread: 0.15 },
+    params: [{ k: "prop", label: "Property", options: [["y", "Up / down"], ["x", "Left / right"], ["rot", "Rotation"], ["scale", "Scale"], ["opacity", "Opacity"]] }, { k: "shape", label: "Wave", options: [["sine", "Sine"], ["triangle", "Triangle"], ["square", "Square"], ["saw", "Saw"]] }, { k: "amp", label: "Amount", min: 0, max: 300 }, { k: "freq", label: "Speed (Hz)", min: 0.02, max: 8, step: 0.01 }, { k: "phase", label: "Phase", min: 0, max: 1, step: 0.01 }, { k: "spread", label: "Offset per object", min: 0, max: 1, step: 0.01 }] },
+  { type: "orbit", label: "Orbit", icon: "◎", note: "Circles around where it is: planets, flies, magic sparks", defaults: { rx: 80, ry: 40, speed: 0.25, dir: 1, spread: 0.2, turn: false },
+    params: [{ k: "rx", label: "Radius X", min: 0, max: 1000 }, { k: "ry", label: "Radius Y", min: 0, max: 1000 }, { k: "speed", label: "Turns / s", min: 0, max: 4, step: 0.01 }, { k: "dir", label: "Direction", options: [["1", "Clockwise"], ["-1", "Counter-clockwise"]] }, { k: "spread", label: "Offset per object", min: 0, max: 1, step: 0.01 }, { k: "turn", label: "Turn with it", bool: true }] },
+  { type: "path", label: "Path follow", icon: "⤳", note: "Moves along a drawn path (pick any shape / pen path): cars, birds, boats", defaults: { path: "", progress: 0, speed: 0.1, auto: true, orient: true, spread: 0.1 },
+    params: [{ k: "path", label: "Path", node: true }, { k: "auto", label: "Loop by itself", bool: true }, { k: "speed", label: "Loops / s", min: -2, max: 2, step: 0.01 }, { k: "progress", label: "Progress %", min: 0, max: 100, step: 0.1 }, { k: "orient", label: "Turn along the path", bool: true }, { k: "spread", label: "Gap per object", min: 0, max: 1, step: 0.01 }] },
+  { type: "stagger", label: "Stagger (time offset)", icon: "⋯", note: "The same keyframes, each object a little later: crowds, waves of birds, cascading text", defaults: { step: 4, random: 0 },
+    params: [{ k: "step", label: "Frames per object", min: -60, max: 60, step: 1 }, { k: "random", label: "Random frames", min: 0, max: 60, step: 1 }] },
+  { type: "flicker", label: "Flicker", icon: "🔥", note: "Nervous brightness: candles, torches, broken neon", defaults: { amount: 0.5, speed: 6 },
+    params: [{ k: "amount", label: "Amount", min: 0, max: 1, step: 0.01 }, { k: "speed", label: "Speed", min: 0.1, max: 30, step: 0.1 }] },
+  { type: "blink", label: "Blink", icon: "◐", note: "On / off: signs, beacons, eyes", defaults: { rate: 0.5, duty: 0.85, spread: 0.3 },
+    params: [{ k: "rate", label: "Blinks / s", min: 0.02, max: 10, step: 0.01 }, { k: "duty", label: "Time visible", min: 0.05, max: 0.98, step: 0.01 }, { k: "spread", label: "Offset per object", min: 0, max: 1, step: 0.01 }] },
+  { type: "wind", label: "Wind", icon: "🌬", note: "Its own wind for the plants in its list; tall trees sway slowly through a small angle, grass flutters fast", defaults: { strength: 0.6, dir: 1, gust: 600, gustSpeed: 140, turb: 0.4, heightResp: 0.6 },
+    params: [{ k: "strength", label: "Strength", min: 0, max: 2, step: 0.01 }, { k: "dir", label: "Direction", options: [["1", "→ right"], ["-1", "← left"]] }, { k: "gust", label: "Gust size", min: 50, max: 3000 }, { k: "gustSpeed", label: "Gust speed", min: 0, max: 800 }, { k: "turb", label: "Turbulence", min: 0, max: 1, step: 0.01 }, { k: "heightResp", label: "Height response", min: 0, max: 1, step: 0.01 }] },
+];
+export const modMeta = (t: ModType) => MOD_TYPES.find((m) => m.type === t)!;
+const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
+
+// the effect of the stack on one object at time t (seconds): a transform offset and an opacity factor
+export interface Eff { dx: number; dy: number; drot: number; ds: number; op: number; df: number; wind?: WindMod }
+export interface WindMod { w: Wind; turb: number; heightResp: number }
+const waveOf = (shape: string, u: number) => { const f = ((u % 1) + 1) % 1; return shape === "triangle" ? 1 - 4 * Math.abs(f - 0.5) : shape === "square" ? (f < 0.5 ? 1 : -1) : shape === "saw" ? 2 * f - 1 : Math.sin(f * Math.PI * 2); };
+const fbm = (x: number, oct: number, seed: number) => { let s = 0, a = 1, n = 0; for (let o = 0; o < Math.max(1, Math.round(oct)); o++) { s += (noise1(x * (1 << o) + seed * 31.7 + o * 13) * 2 - 1) * a; n += a; a *= 0.5; } return s / n; };
+// the path of a Path follow modifier: sampled once per scene (world points + cumulative length)
+const pathCache = new WeakMap<Scene, Map<string, { pts: [number, number][]; cum: number[]; closed: boolean }>>();
+function pathOf(s: Scene, id: string) {
+  let m = pathCache.get(s); if (!m) pathCache.set(s, (m = new Map()));
+  if (m.has(id)) return m.get(id)!;
+  const n = s.nodes[id]; let r: { pts: [number, number][]; cum: number[]; closed: boolean } | null = null;
+  if (n && n.kind === "shape") {
+    const sp = geomToPaths(n.geom).sort((a, b) => b.nodes.length - a.nodes.length)[0], W = worldAff(s, n, false);
+    if (sp && sp.nodes.length > 1) {
+      const N = sp.nodes, pts: [number, number][] = [], seg = sp.closed ? N.length : N.length - 1;
+      for (let i = 0; i < seg; i++) { const a = N[i], b = N[(i + 1) % N.length]; for (let k = 0; k < 16; k++) { const t = k / 16, u = 1 - t; const x = u * u * u * a.x + 3 * u * u * t * (a.x + a.ox) + 3 * u * t * t * (b.x + b.ix) + t * t * t * b.x, y = u * u * u * a.y + 3 * u * u * t * (a.y + a.oy) + 3 * u * t * t * (b.y + b.iy) + t * t * t * b.y; pts.push(affApply(W, x, y)); } }
+      const L = N[sp.closed ? 0 : N.length - 1]; pts.push(affApply(W, L.x, L.y));
+      const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      r = { pts, cum, closed: sp.closed };
+    }
+  }
+  m.set(id, r!); return r;
+}
+function pathAt(P: { pts: [number, number][]; cum: number[]; closed: boolean }, u: number) {
+  const L = P.cum[P.cum.length - 1] || 1, f = P.closed ? (((u % 1) + 1) % 1) * L : Math.max(0, Math.min(1, u)) * L;
+  let i = 1; while (i < P.pts.length - 1 && P.cum[i] < f) i++;
+  const a = P.pts[i - 1], b = P.pts[i], seg = P.cum[i] - P.cum[i - 1] || 1, t = (f - P.cum[i - 1]) / seg;
+  return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, ang: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI };
+}
+// which modifiers act on which objects (a group in the list moves everything in it)
+export function modIndex(s: Scene): Map<Id, { m: Modifier; i: number }[]> {
+  const out = new Map<Id, { m: Modifier; i: number }[]>();
+  for (const m of s.mods ?? []) { if (!m.on) continue; m.targets.forEach((id, i) => { if (!s.nodes[id]) return; const a = out.get(id) ?? []; a.push({ m, i }); out.set(id, a); }); }
+  return out;
+}
+export function effectOf(s: Scene, id: Id, list: { m: Modifier; i: number }[], t: number): Eff {
+  const e: Eff = { dx: 0, dy: 0, drot: 0, ds: 0, op: 1, df: 0 }, sd = seedOf(id), n = s.nodes[id];
+  for (const { m, i } of list) {
+    const p = m.p;
+    switch (m.type) {
+      case "wiggle": { const f = num(p.freq, 0.6), o = num(p.octaves, 2), k = num(p.seed, 1) + sd * 100; e.dx += fbm(t * f, o, k) * num(p.pos); e.dy += fbm(t * f, o, k + 7.3) * num(p.pos); e.drot += fbm(t * f, o, k + 3.1) * num(p.rot); e.ds += fbm(t * f, o, k + 5.7) * num(p.scale) / 100; break; }
+      case "wave": { const v = waveOf(String(p.shape ?? "sine"), t * num(p.freq, 0.5) + num(p.phase) + i * num(p.spread)) * num(p.amp), pr = String(p.prop ?? "y");
+        if (pr === "x") e.dx += v; else if (pr === "y") e.dy += v; else if (pr === "rot") e.drot += v; else if (pr === "scale") e.ds += v / 100; else { const w = v / Math.max(1e-6, num(p.amp)); e.op *= Math.max(0, Math.min(1, 1 - (num(p.amp) / 100) * (0.5 - 0.5 * w))); } break; }      // opacity: Amount % = how far it fades
+      case "orbit": { const a = (t * num(p.speed, 0.25) * num(p.dir, 1) + i * num(p.spread)) * Math.PI * 2; e.dx += Math.cos(a) * num(p.rx) - num(p.rx); e.dy += Math.sin(a) * num(p.ry); if (p.turn) e.drot += (a * 180) / Math.PI; break; }
+      case "path": { const P = p.path ? pathOf(s, String(p.path)) : null; if (!P || !n) break; const u = (p.auto !== false ? t * num(p.speed, 0.1) : 0) + num(p.progress) / 100 - i * num(p.spread); const q = pathAt(P, u); e.dx += q.x - n.t.x; e.dy += q.y - n.t.y; if (p.orient !== false) e.drot += q.ang; break; }
+      case "stagger": e.df -= i * num(p.step, 4) + Math.floor(seedOf(id + m.id) * num(p.random)); break;
+      case "flicker": e.op *= 1 - num(p.amount, 0.5) * noise1(t * num(p.speed, 6) + sd * 50); break;
+      case "blink": { const f = ((t * num(p.rate, 0.5) + i * num(p.spread)) % 1 + 1) % 1; if (f > num(p.duty, 0.85)) e.op = 0; break; }
+      case "wind": e.wind = { w: { strength: num(p.strength, 0.6), direction: num(p.dir, 1) < 0 ? -1 : 1, gustSize: num(p.gust, 600), gustSpeed: num(p.gustSpeed, 140) }, turb: num(p.turb, 0.4), heightResp: num(p.heightResp, 0.6) }; break;
+    }
+  }
+  return e;
+}
+export const newMod = (type: ModType, targets: Id[] = []): Modifier => ({ id: "m" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), type, name: modMeta(type).label, on: true, targets, p: { ...modMeta(type).defaults } });

@@ -1,0 +1,59 @@
+// Modifiers tab (A3): the scene's modifier stack. Add a modifier (it starts with the selected objects in its affect list), switch it on / off,
+// rename, reorder, delete; edit its affect list (add / set from the selection, select them, remove one) and its settings - every number has a
+// keyframe button (◇ / ◆), so a modifier can grow, calm down or change speed over time.
+import type { Id, Scene } from "../core/types";
+import { MOD_TYPES, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
+import { MODK } from "../core/anim";
+import { useApp } from "./store";
+import { KeyBtn } from "./Panels";
+
+const S = () => useApp.getState();
+const setMods = (sc: Scene, mods: Modifier[], label: string) => S().setScene({ ...sc, mods }, label);
+const edit = (id: string, f: (m: Modifier) => Modifier, label: string, key?: string) => { const sc = S().doc.scene; S().setScene({ ...sc, mods: (sc.mods ?? []).map((m) => (m.id === id ? f(m) : m)) }, label, key); };
+const tops = (sc: Scene, ids: Id[]) => [...new Set(ids.map((id) => { const n = sc.nodes[id]; if (n?.kind === "shape" && n.gi !== undefined && n.parent) return n.parent; return id; }))].filter((id) => sc.nodes[id]);      // a generated part -> its whole generator
+
+export function ModifiersPanel() {
+  const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), mods = scene.mods ?? [];
+  const add = (type: ModType) => { const sc = S().doc.scene, m = newMod(type, tops(sc, S().selection)); setMods(sc, [...(sc.mods ?? []), m], "Add modifier: " + m.name); };
+  return <div className="t2-mods">
+    <h4>Modifiers <span className="dim">({mods.length})</span></h4>
+    <label className="prop"><span>Add</span><select className="mod-add" value="" onChange={(e) => { if (e.target.value) add(e.target.value as ModType); }}>
+      <option value="">+ add a modifier…</option>{MOD_TYPES.map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</select></label>
+    {!mods.length ? <p className="dim always">Select objects, then add a modifier: it moves only the objects in its list (Wiggle, Wave, Orbit, Path follow, Stagger, Flicker, Blink, Wind). Play with K or the timeline.</p> : null}
+    {mods.map((m, i) => <ModCard key={m.id} m={m} i={i} n={mods.length} scene={scene} sel={sel} />)}
+  </div>;
+}
+function ModCard({ m, i, n, scene, sel }: { m: Modifier; i: number; n: number; scene: Scene; sel: Id[] }) {
+  const meta = modMeta(m.type), hit = m.targets.some((id) => sel.includes(id));
+  const move = (d: number) => { const sc = S().doc.scene, list = [...(sc.mods ?? [])], j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; setMods(sc, list, "Move modifier"); };
+  const shapes = Object.values(scene.nodes).filter((q) => q.kind === "shape" && q.gi === undefined);
+  return <div className={"modcard" + (m.on ? "" : " off") + (hit ? " hit" : "")} data-mod={m.id} data-modtype={m.type}>
+    <div className="mod-head">
+      <input type="checkbox" className="mod-on" title="On / off" checked={m.on} onChange={(e) => edit(m.id, (q) => ({ ...q, on: e.target.checked }), "Modifier on / off")} />
+      <span className="ic">{meta.icon}</span>
+      <input className="mod-name" value={m.name} onChange={(e) => edit(m.id, (q) => ({ ...q, name: e.target.value }), "Rename modifier", "modname:" + m.id)} />
+      <button className="mini" title="Up" disabled={i === 0} onClick={() => move(-1)}>▲</button><button className="mini" title="Down" disabled={i === n - 1} onClick={() => move(1)}>▼</button>
+      <button className="mini mod-del" title="Delete the modifier" onClick={() => { const sc = S().doc.scene; setMods(sc, (sc.mods ?? []).filter((q) => q.id !== m.id), "Delete modifier"); }}>🗑</button>
+    </div>
+    <p className="dim">{meta.note}</p>
+    <div className="mod-aff">
+      <span className="dim">Affects:</span>
+      {m.targets.length ? m.targets.map((id) => <span key={id} className="chip">{scene.nodes[id]?.name ?? "(gone)"}<button title="Remove from the list" onClick={() => edit(m.id, (q) => ({ ...q, targets: q.targets.filter((t) => t !== id) }), "Modifier: remove object")}>×</button></span>) : <span className="dim">nothing yet</span>}
+    </div>
+    <div className="row mod-aff-btns">
+      <button className="mod-addsel" disabled={!sel.length} onClick={() => edit(m.id, (q) => ({ ...q, targets: [...new Set([...q.targets, ...tops(S().doc.scene, S().selection)])] }), "Modifier: add the selection")}>+ Add selected</button>
+      <button className="mod-setsel" disabled={!sel.length} onClick={() => edit(m.id, (q) => ({ ...q, targets: tops(S().doc.scene, S().selection) }), "Modifier: set to the selection")}>Set to selected</button>
+      <button className="mod-selthem" disabled={!m.targets.length} onClick={() => S().select(m.targets.filter((id) => S().doc.scene.nodes[id]))}>Select them</button>
+    </div>
+    {meta.params.map((pp) => {
+      const v = m.p[pp.k];
+      if (pp.options) return <label key={pp.k} className="prop"><span>{pp.label}</span><select data-mp={pp.k} value={String(v)} onChange={(e) => edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: isNaN(+e.target.value) ? e.target.value : +e.target.value } }), pp.label)}>{pp.options.map(([o, l]) => <option key={o} value={o}>{l}</option>)}</select></label>;
+      if (pp.bool) return <label key={pp.k} className="prop chk"><input type="checkbox" data-mp={pp.k} checked={!!v} onChange={(e) => edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: e.target.checked } }), pp.label)} /><span>{pp.label}</span></label>;
+      if (pp.node) return <label key={pp.k} className="prop"><span>{pp.label}</span><select data-mp={pp.k} value={String(v || "")} onChange={(e) => edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: e.target.value } }), "Path")}><option value="">(pick a shape)</option>{shapes.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select>
+        <button className="mini" title="Use the selected shape as the path" disabled={sel.length !== 1} onClick={() => { const id = S().selection[0]; edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: id }, targets: q.targets.filter((t) => t !== id) }), "Path = selection"); }}>⇐ sel</button></label>;
+      const x = typeof v === "number" ? v : +v || 0;
+      return <label key={pp.k} className="prop slider"><span>{pp.label}</span><KeyBtn id={MODK + m.id} p={"p." + pp.k} />
+        <input type="range" data-mp={pp.k} min={pp.min ?? 0} max={pp.max ?? 100} step={pp.step ?? 1} value={x} onChange={(e) => edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: +e.target.value } }), m.name + ": " + pp.label, "mp:" + m.id + pp.k)} /><code>{Math.round(x * 100) / 100}</code></label>;
+    })}
+  </div>;
+}

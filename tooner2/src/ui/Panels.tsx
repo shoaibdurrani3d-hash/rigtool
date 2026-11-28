@@ -8,6 +8,7 @@ import { geomBox } from "../core/geom";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
 import { removeKeys, setKey, toggleTrack } from "../core/anim";
+import { ModifiersPanel } from "./ModifiersPanel";
 import { groupSel, ungroupSel } from "./actions";
 
 export function Outliner() {
@@ -45,7 +46,7 @@ export function Outliner() {
 
 // the keyframe button next to an animatable field: ◇ = not animated (click: animate, a key at the playhead), ◆ yellow = a key here
 // (click: remove it), ◆ grey = animated, no key here (click: add one)
-function KeyBtn({ id, p }: { id: string; p: string }) {
+export function KeyBtn({ id, p }: { id: string; p: string }) {
   const scene = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame);
   const keys = scene.anim?.tracks[id]?.[p] ?? [], at = keys.some((k) => k.f === frame), on = keys.length > 0;
   const click = (e: React.MouseEvent) => { e.preventDefault(); const s = useApp.getState(), sc = s.doc.scene, f = s.frame; s.setScene(!on ? toggleTrack(sc, id, p, f) : at ? removeKeys(sc, [{ id, p, f }]) : setKey(sc, id, p, f), !on ? "Animate" : at ? "Remove key" : "Add key"); };
@@ -215,10 +216,11 @@ export function Properties() {
   const tabs: { id: string; icon: string; title: string; body: JSX.Element }[] = [];
   if (sel.length) tabs.push({ id: "object", icon: "◆", title: "Object: transform, shape, fill, look", body: <Inspector /> });
   for (const t of m?.tabs ?? []) if (t.show(scene, sel)) tabs.push({ id: t.id, icon: t.icon, title: t.title, body: <t.Body /> });
+  tabs.push({ id: "mods", icon: "🧩", title: "Modifiers: wiggle, wave, orbit, path follow, stagger, flicker, blink, wind (with affect lists)", body: <ModifiersPanel /> });
   tabs.push({ id: "scene", icon: "🎬", title: "Scene: frame, background, wind, samples", body: <><Inspector sceneOnly />{m?.ScenePanel ? <m.ScenePanel /> : null}</> });
   const [want, setWant] = useState<string>("object");
   const prefer = sel.length && tabs.some((t) => t.id === "generator") && want === "object" && !(scene.nodes[sel[0]]?.kind === "shape" && (scene.nodes[sel[0]] as ShapeNode).gi === undefined) ? "generator" : want;      // a generator selected: its settings first
-  const cur = tabs.find((t) => t.id === prefer) ?? tabs.find((t) => t.id === want) ?? tabs[0];
+  const cur = tabs.find((t) => t.id === prefer) ?? tabs.find((t) => t.id === want) ?? tabs.find((t) => t.id === (sel.length ? "object" : "scene")) ?? tabs[0];      // a tab that is gone (deselect) falls back to Scene
   return (
     <div className="t2-props" data-mode={mode} data-tab={cur.id}>
       <div className="ptabs">{tabs.map((t) => <button key={t.id} data-ptab={t.id} className={t.id === cur.id ? "on" : ""} title={t.title} onClick={() => setWant(t.id)}>{t.icon}</button>)}</div>
