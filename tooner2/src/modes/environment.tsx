@@ -14,7 +14,7 @@ import { TransformPanel } from "../ui/TransformPanel";
 import { TurntablePanel, WorldPanel } from "../world/WorldPanel";
 import { worldCameraTool, worldPlaceTool } from "../world/tools";
 import { transformTool } from "../ui/transformTool";
-import { directTool } from "../ui/directTool";
+import { anchorTool, directTool } from "../ui/directTool";
 import { areaTool, brushTool, pathTool, placeTool } from "../gen/tools";
 import { symbolTool } from "../gen/symbols";
 
@@ -112,7 +112,9 @@ const mode: ModeModule = {
     { id: "ellipse", group: "Shapes", label: "Ellipse", key: "E", hint: "Drag to draw (Shift = circle)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "ellipse", rx: b.w / 2, ry: b.h / 2 }, b.cx, b.cy, fillNow()); }) },
     { id: "polygon", group: "Shapes", label: "Polygon", key: "Y", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 6, radius: r }, x0, y0, fillNow()); }, true) },
     { id: "star", group: "Shapes", label: "Star", key: "S", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 5, radius: r, star: 0.45 }, x0, y0, fillNow(), "Star"); }, true) },
-    { id: "pen", group: "Pens", label: "Pen", key: "P", hint: "Click = corner, drag = curve; click the first point to close", handler: penTool },
+    { id: "pen", group: "Pens", label: "Pen", key: "P", hint: "Click = corner, drag = curve; click the first point to close. On the selected shape: click its outline = add a point, an anchor = delete it (Shift = new path)", handler: penTool },
+    { id: "addpt", group: "Pens", label: "Add anchor point", key: "Shift+=", hint: "Click the outline of the selected shape (any shape or generated item) to add a point", handler: anchorTool("add") },
+    { id: "delpt", group: "Pens", label: "Delete anchor point", key: "Shift+-", hint: "Click an anchor of the selected shape to remove it", handler: anchorTool("delete") },
     { id: "curve", group: "Pens", label: "Curve pen", key: "Shift+P", hint: "Click points, the curve stays smooth (Alt = corner)", handler: curvePenTool },
     { id: "freehand", group: "Pens", label: "Freehand", key: "N", hint: "Draw freely (tablet pressure = width), smoothed into clean curves", handler: freehandTool },
     { id: "gradient", group: "Paint", label: "Gradient", key: "G", hint: "Drag on the selected shape to set its gradient; drag the handles", handler: gradientTool },

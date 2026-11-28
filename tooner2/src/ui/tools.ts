@@ -8,6 +8,7 @@ import { fitPath, ribbon, sampleNodes, smoothThrough } from "../core/fit";
 import type { BNode, Paint, Scene, ShapeNode } from "../core/types";
 import { kitOf } from "../core/looks";
 import { useApp } from "./store";
+import { drawPoints, editPoint, findTarget, pointHit } from "./directTool";
 
 export interface Ptr { wx: number; wy: number; shift: boolean; alt: boolean; ctrl?: boolean; pressure: number; pen: boolean; detail: number; zoom: number; buttons: number }
 export interface ToolHandler {
@@ -92,13 +93,16 @@ const penKeys = (busy: () => boolean, finish: () => void, back: () => void, canc
   return false;
 };
 
-// Pen: click = corner point, click-drag = smooth point (Alt while dragging = only the out handle: a cusp), click the first point = close, Enter / double-click = finish
+// Pen: click = corner point, click-drag = smooth point (Alt while dragging = only the out handle: a cusp), click the first point = close, Enter / double-click = finish.
+// Over the selected shape (before starting a path): click its outline = add a point, click an anchor = delete it (Shift = always a new path).
+// Generated trees / rocks become plain shapes on the first point edit.
 export function penTool(): ToolHandler {
   let nodes: BNode[] = [], dragging = false, hover: Ptr | null = null;
   const reset = () => { nodes = []; dragging = false; };
   const finish = (closed = false) => { finishPath(nodes, closed, closed ? "Pen shape" : "Pen path"); reset(); };
   return {
     down(p) {
+      if (!nodes.length && !p.shift && editPoint(p, "auto")) return;
       if (nodes.length >= 2 && near(p, nodes[0].x, nodes[0].y)) { finish(true); return; }
       if (p.detail >= 2 && nodes.length >= 2) { finish(false); return; }
       nodes.push({ x: p.wx, y: p.wy, ix: 0, iy: 0, ox: 0, oy: 0 }); dragging = true;
@@ -112,7 +116,13 @@ export function penTool(): ToolHandler {
     up() { dragging = false; },
     key: (e) => penKeys(() => nodes.length > 0, () => finish(false), () => { nodes.pop(); }, reset)(e),
     overlay(x, px) {
-      if (!nodes.length) return;
+      if (!nodes.length) {      // the selected shape's points; + / - at the cursor over its outline / anchors
+        const sc = S().doc.scene, t = findTarget(S()); if (!t) return;
+        drawPoints(x, px, sc, t, null);
+        const h = hover && !hover.shift ? pointHit(sc, t, hover) : null;
+        if (h && hover) { x.save(); x.font = `${14 * px}px system-ui, sans-serif`; x.fillStyle = "#ffd84d"; x.fillText(h.kind === "seg" ? "+" : "−", hover.wx + 10 * px, hover.wy - 6 * px); x.restore(); }
+        return;
+      }
       drawPath(x, px, nodes, false);
       const last = nodes[nodes.length - 1];
       if (hover && !dragging) {      // rubber band to the cursor
