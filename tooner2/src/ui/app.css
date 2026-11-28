@@ -1,5 +1,7 @@
 :root { --bg: #1d1d21; --panel: #26262c; --panel2: #2e2e35; --line: #3a3a44; --text: #d9d9e0; --dim: #8b8b98; --accent: #4da3ff; font: 12px/1.35 system-ui, "Segoe UI", sans-serif; color-scheme: dark; }
 * { box-sizing: border-box; }
+.t2-app { user-select: none; -webkit-user-select: none; }      /* the UI is not selectable text; fields still are */
+.t2-app input, .t2-app textarea, .t2-app [contenteditable="true"] { user-select: text; -webkit-user-select: text; }
 html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 button:hover { border-color: #55556a; } button.on { background: var(--accent); border-color: var(--accent); color: #fff; } button:disabled { opacity: .4; cursor: default; }

@@ -58,9 +58,11 @@ export default function App() {
       e.preventDefault();
       a.run();
     };
+    const noReload = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k === "f5" || ((e.ctrlKey || e.metaKey) && k === "r")) { e.preventDefault(); e.stopPropagation(); } };      // F5 / Ctrl+R would reload the page and lose the open work
+    window.addEventListener("keydown", noReload, true);
     window.addEventListener("keydown", kd);
     requestAnimationFrame(() => requestAnimationFrame(fitFrame));
-    return () => window.removeEventListener("keydown", kd);
+    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keydown", noReload, true); };
   }, []);
 
   return (
