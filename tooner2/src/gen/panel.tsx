@@ -12,7 +12,7 @@ import type { ShapeNode, UserAsset } from "../core/types";
 import { quickScene, QUICK, type QuickId } from "./quick";
 import { TEMPLATES } from "./templates";
 import { THEME_IDS, THEMES, themeColors, type ThemeId } from "./themes";
-import { drawItem, lib } from "./tools";
+import { drawItem, lib, pathFromSelection } from "./tools";
 import { CATEGORIES, CAT_LABEL, MYART, catOf, kindColors, riverPolygon, userCat, type Kind } from "./categories";
 
 function Thumb({ asset, theme, kind }: { asset: AssetId; theme: ThemeId; kind?: Kind }) {
@@ -137,7 +137,12 @@ export function Library() {
       <label className="prop"><span>Colours</span><select className="lib-theme" value={lib.theme} onChange={(e) => { lib.theme = e.target.value as ThemeId; up(); }}>{THEME_IDS.map((t) => <option key={t} value={t}>{THEMES[t].label}</option>)}</select></label>
       <label className="prop"><span>Size</span><input type="range" min={0.3} max={3} step={0.05} value={lib.scale} onChange={(e) => { lib.scale = +e.target.value; up(); }} /><code>{lib.scale.toFixed(2)}×</code></label>
       {tool === "path" ? <>
-        <div className="dim">Path scatter: where the items go</div>
+        <div className="dim">Path scatter: draw the path</div>
+        <Seg cls="path-input" value={lib.pathInput} options={[["draw", "Freehand"], ["pen", "Pen (corners / curves)"]]} onPick={(v) => { lib.pathInput = v; up(); }} />
+        {lib.pathInput === "draw" ? <label className="prop"><span>Smooth</span><input type="range" className="path-smooth" min={0} max={1} step={0.05} value={lib.pathSmooth} onChange={(e) => { lib.pathSmooth = +e.target.value; up(); }} /><code>{lib.pathSmooth.toFixed(2)}</code></label>
+          : <p className="dim">Pen: click = sharp corner, drag = smooth curve (Alt = break the handle), click the first point = closed shape, Enter / double-click = finish, Backspace = undo a point.</p>}
+        <button className="path-from-sel" onClick={pathFromSelection} title="The selected shape or pen path becomes the path of the library item">Use selected path</button>
+        <div className="dim">Where the items go</div>
         <Seg cls="path-mode" value={lib.pathMode} options={[["on", "On the path"], ["under", "Under"], ["above", "Above"], ["fill", "Fill shape"]]} onPick={(v) => { lib.pathMode = v; up(); }} />
         {lib.pathMode === "on" ? <><div className="dim">Direction</div><Seg cls="path-align" value={lib.pathAlign} options={[["up", "Upright"], ["follow", "Follow the path"], ["flip", "Follow, hanging"]]} onPick={(v) => { lib.pathAlign = v; up(); }} /></> : null}
         {lib.pathMode === "under" || lib.pathMode === "above" ? <label className="prop"><span>Band</span><input type="range" min={20} max={800} step={10} value={lib.band} onChange={(e) => { lib.band = +e.target.value; up(); }} /><code>{lib.band}</code></label> : null}

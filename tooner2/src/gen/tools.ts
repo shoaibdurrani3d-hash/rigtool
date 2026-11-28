@@ -2,17 +2,19 @@
 // far = smaller), Scatter brush (paint items; tablet pressure = size; items appear while you paint). All undo as one step.
 import type { ToolHandler, Ptr } from "../ui/tools";
 import { paintShape } from "../core/geom";
-import type { AssetId, GenSpec, Id, Scene } from "../core/types";
+import type { AssetId, BNode, GenSpec, Id, Scene } from "../core/types";
 import { useApp } from "../ui/store";
+import { readTarget } from "../ui/directTool";
+import { deleteNodes } from "../core/doc";
 import { ASSETS, type Item } from "./assets";
 import { addGenerator, addPoints, buildVariant, chunkW, defaultSpec, genOf, groundScale, groundSpec, instances, isChunk, newPoints } from "./generate";
 import { themeColors, type ThemeId } from "./themes";
-import { simplify } from "../core/fit";
+import { sampleNodes, simplify } from "../core/fit";
 import { kindById, kindColors, riverPolygon } from "./categories";
 import { symbolTool } from "./symbols";
 
 // library state (what the tools make)
-export const lib = { cat: "trees", kind: null as string | null, asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true, pathMode: "on" as NonNullable<GenSpec["pathMode"]>, pathAlign: "up" as NonNullable<GenSpec["pathAlign"]>, band: 160 };
+export const lib = { cat: "trees", kind: null as string | null, asset: "pine" as AssetId, theme: "day" as ThemeId, scale: 1, density: 1, cluster: 0.2, brushRadius: 70, depthFar: 0.8, motion: true, pathMode: "on" as NonNullable<GenSpec["pathMode"]>, pathAlign: "up" as NonNullable<GenSpec["pathAlign"]>, band: 160, pathSmooth: 0.4, pathInput: "draw" as "draw" | "pen" };
 const S = () => useApp.getState();
 // the picked kind (Library categories), if it is a kind of the current asset
 export const curKind = () => { const k = kindById(lib.kind); return k && k.asset === lib.asset ? k : null; };
@@ -167,29 +169,93 @@ function sprayTool(): ToolHandler {
 }
 
 // Path scatter: draw a path; items stand ON it, fill a band UNDER / ABOVE it, or FILL the closed shape (biggest in the middle)
+// a drawn line -> clean path points: simplified, then rounded (Chaikin) by the Smooth amount; closed = a loop
+export function smoothPath(raw: [number, number][], smooth: number, zoom: number, closed: boolean): [number, number][] {
+  let pts = simplify(raw, (2 + smooth * 10) / zoom);
+  for (let it = 0, n = Math.round(smooth * 3); it < n && pts.length > 2; it++) {
+    const out: [number, number][] = [], m = pts.length;
+    if (!closed) out.push(pts[0]);
+    for (let i = 0; i < (closed ? m : m - 1); i++) { const a = pts[i], b = pts[(i + 1) % m]; out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+    if (!closed) out.push(pts[m - 1]);
+    pts = out;
+  }
+  return pts.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]);
+}
+// make the Path scatter generator of the library item along these points (world units)
+export function pathScatterFrom(path: [number, number][], closedHint?: boolean): Id | null {
+  if (path.length < 2) return null;
+  const s = S(), len = path.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - path[i][0], q[1] - path[i][1]), 0), open = closedHint === undefined ? Math.hypot(path[0][0] - path[path.length - 1][0], path[0][1] - path[path.length - 1][1]) > len * 0.15 : !closedHint;
+  const river = lib.asset === "water" && (!!curKind()?.river || open);      // water: an open line = a river that widens toward the viewer; a closed loop = a lake shore
+  const shore = river ? riverPolygon(path, Math.max(40, lib.band * lib.scale)).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]) : path;
+  const band = !!ASSETS[lib.asset].band, extra: Partial<GenSpec> = band ? { path, pathMode: "on" } : { path: shore, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, pathAlign: lib.pathAlign, band: lib.band };
+  const sp = specFor("path", extra); if (band) sp.opts = { width: Math.round(300 * lib.scale), ...(sp.opts ?? {}) };
+  // ground things (roads, paths, water) go under the standing items (trees, houses), just above the last ground layer / ground cover
+  let at: number | undefined;
+  if (band || lib.asset === "water") { const sc = s.doc.scene; at = 0; sc.root.forEach((id, i) => { const n = sc.nodes[id]; if (n?.kind === "group" && n.gen && ((ASSETS[n.gen.asset]?.kind === "layer" && !isChunk(n.gen)) || n.gen.asset === "grass" || n.gen.asset === "flowers")) at = i + 1; else if (!(n?.kind === "group" && n.gen)) at = Math.max(at!, i + 1); }); }
+  const r = addGenerator(s.doc.scene, sp, undefined, at);
+  s.setScene(r.scene, "Path scatter: " + ASSETS[lib.asset].label); s.select([r.id]);
+  return r.id;
+}
+// any selected shape / pen path becomes the Path scatter path of the library item (the shape itself is removed; Undo brings it back)
+export function pathFromSelection() {
+  const s = S(), id = s.selection[0], n = id ? s.doc.scene.nodes[id] : undefined;
+  if (!n || n.kind !== "shape") { s.say("Select a shape or a pen path first (it becomes the path)"); return; }
+  const r = readTarget(s.doc.scene, { kind: "shape", id }); const sp = r?.sp.sort((a, b) => b.nodes.length - a.nodes.length)[0]; if (!sp || sp.nodes.length < 2) { s.say("That shape has no outline to follow"); return; }
+  const z = s.view.zoom, path = simplify(sampleNodes(sp.nodes, sp.closed, 10), 0.5 / z).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]);
+  const before = s.doc.scene, gid = pathScatterFrom(path, sp.closed); if (!gid) return;
+  const after = deleteNodes(S().doc.scene, [id]); S().preview(after); S().commitFrom(before, "Use selected path: " + ASSETS[lib.asset].label); S().select([gid]);
+}
+// Path scatter (M): draw freehand (smoothed by the Smooth slider), or Pen mode: click = sharp corner, drag = smooth curve, click the first point
+// = closed shape, Enter / double-click = finish (sharp-cornered roads, smooth rivers)
 export function pathTool(): ToolHandler {
-  let pts: [number, number][] | null = null, hover: Ptr | null = null;
+  let pts: [number, number][] | null = null, hover: Ptr | null = null, pen: BNode[] = [], dragging = false, zoom = 1;
+  const finishPen = (closed: boolean) => {
+    const N = pen; pen = []; dragging = false;
+    if (N.length < 2) return;
+    const path = sampleNodes(N, closed, 8).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]);
+    pathScatterFrom(simplify(path, 0.6 / zoom), closed);
+  };
   return {
-    down(p) { pts = [[p.wx, p.wy]]; },      // every asset: layers become pieces along the path (peaks, mounds, towers); water = the drawn shore
-    move(p, samples) { hover = p; if (!pts) return; for (const q of samples) { const l = pts[pts.length - 1]; if (Math.hypot(q.wx - l[0], q.wy - l[1]) * q.zoom > 3) pts.push([q.wx, q.wy]); } },
+    down(p) {
+      zoom = p.zoom;
+      if (lib.pathInput === "pen") {
+        if (pen.length >= 2 && Math.hypot(p.wx - pen[0].x, p.wy - pen[0].y) * p.zoom < 9) { finishPen(true); return; }
+        if (p.detail >= 2 && pen.length >= 2) { finishPen(false); return; }
+        pen.push({ x: p.wx, y: p.wy, ix: 0, iy: 0, ox: 0, oy: 0 }); dragging = true; return;
+      }
+      pts = [[p.wx, p.wy]];
+    },      // every asset: layers become pieces along the path (peaks, mounds, towers); water = the drawn shore
+    move(p, samples) {
+      hover = p;
+      if (lib.pathInput === "pen") { if (dragging && pen.length && p.buttons) { const n = pen[pen.length - 1], ox = p.wx - n.x, oy = p.wy - n.y; pen[pen.length - 1] = p.alt ? { ...n, ox, oy } : { ...n, ox, oy, ix: -ox, iy: -oy }; } return; }
+      if (!pts) return; for (const q of samples) { const l = pts[pts.length - 1]; if (Math.hypot(q.wx - l[0], q.wy - l[1]) * q.zoom > 3) pts.push([q.wx, q.wy]); }
+    },
     up(p) {
+      if (lib.pathInput === "pen") { dragging = false; return; }
       if (!pts) return;
       const raw = pts; pts = null;
       if (raw.length < 3) return;
       if (raw.length > 3 && Math.hypot(raw[0][0] - raw[raw.length - 1][0], raw[0][1] - raw[raw.length - 1][1]) * p.zoom < 3) raw.pop();      // a closed loop: same first / last point would collapse the simplification
-      const path = simplify(raw, 2 / p.zoom).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]), s = S();
-      const len = path.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - path[i][0], q[1] - path[i][1]), 0), open = Math.hypot(path[0][0] - path[path.length - 1][0], path[0][1] - path[path.length - 1][1]) > len * 0.15;
-      const river = lib.asset === "water" && (!!curKind()?.river || open);      // water: an open line = a river that widens toward the viewer; a closed loop = a lake shore
-      const shore = river ? riverPolygon(path, Math.max(40, lib.band * lib.scale)).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10] as [number, number]) : path;
-      const band = !!ASSETS[lib.asset].band, extra: Partial<GenSpec> = band ? { path, pathMode: "on" } : { path: shore, pathMode: lib.asset === "water" ? "fill" : lib.pathMode, pathAlign: lib.pathAlign, band: lib.band };
-      const sp = specFor("path", extra); if (band) sp.opts = { width: Math.round(300 * lib.scale), ...(sp.opts ?? {}) };
-      // ground things (roads, paths, water) go under the standing items (trees, houses), just above the last ground layer / ground cover
-      let at: number | undefined;
-      if (band || lib.asset === "water") { const sc = s.doc.scene; at = 0; sc.root.forEach((id, i) => { const n = sc.nodes[id]; if (n?.kind === "group" && n.gen && ((ASSETS[n.gen.asset]?.kind === "layer" && !isChunk(n.gen)) || n.gen.asset === "grass" || n.gen.asset === "flowers")) at = i + 1; else if (!(n?.kind === "group" && n.gen)) at = Math.max(at!, i + 1); }); }
-      const r = addGenerator(s.doc.scene, sp, undefined, at);
-      s.setScene(r.scene, "Path scatter: " + ASSETS[lib.asset].label); s.select([r.id]);
+      const len = raw.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - raw[i][0], q[1] - raw[i][1]), 0), closed = Math.hypot(raw[0][0] - raw[raw.length - 1][0], raw[0][1] - raw[raw.length - 1][1]) <= len * 0.15;
+      pathScatterFrom(smoothPath(raw, lib.pathSmooth, p.zoom, closed && (lib.asset === "water" ? !curKind()?.river : lib.pathMode === "fill")));
+    },
+    key(e) {
+      if (lib.pathInput !== "pen" || !pen.length) return false;
+      if (e.key === "Enter") { finishPen(false); return true; }
+      if (e.key === "Escape") { pen = []; return true; }
+      if (e.key === "Backspace" || e.key === "Delete") { pen.pop(); return true; }
+      return false;
     },
     overlay(x, px) {
+      if (pen.length) {      // pen mode: the curve so far, its handles, a rubber band to the cursor
+        x.save(); x.strokeStyle = "#4da3ff"; x.lineWidth = 2 * px; x.beginPath(); x.moveTo(pen[0].x, pen[0].y);
+        for (let i = 1; i < pen.length; i++) { const a = pen[i - 1], b = pen[i]; x.bezierCurveTo(a.x + a.ox, a.y + a.oy, b.x + b.ix, b.y + b.iy, b.x, b.y); }
+        if (hover && !dragging) { const a = pen[pen.length - 1]; x.bezierCurveTo(a.x + a.ox, a.y + a.oy, hover.wx, hover.wy, hover.wx, hover.wy); }
+        x.stroke();
+        const l = pen[pen.length - 1]; if (l.ox || l.oy) { x.strokeStyle = "#9fd0ff"; x.lineWidth = px; x.beginPath(); x.moveTo(l.x + l.ix, l.y + l.iy); x.lineTo(l.x + l.ox, l.y + l.oy); x.stroke(); }
+        pen.forEach((q, i) => { x.fillStyle = i === 0 && hover && pen.length >= 2 && Math.hypot(hover.wx - q.x, hover.wy - q.y) * hover.zoom < 9 ? "#ffd84d" : "#ffffff"; x.fillRect(q.x - 3.5 * px, q.y - 3.5 * px, 7 * px, 7 * px); });
+        x.restore();
+      }
       if (pts && pts.length > 1) {
         x.save(); x.strokeStyle = "#4da3ff"; x.lineWidth = 2 * px; x.beginPath(); pts.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])));
         if (lib.pathMode === "fill") { x.closePath(); x.fillStyle = "rgba(77,163,255,0.12)"; x.fill(); }
@@ -197,9 +263,9 @@ export function pathTool(): ToolHandler {
         if (lib.pathMode === "under" || lib.pathMode === "above") { x.setLineDash([5 * px, 4 * px]); x.beginPath(); pts.forEach((q, i) => { const y = q[1] + (lib.pathMode === "under" ? lib.band : -lib.band); if (i) x.lineTo(q[0], y); else x.moveTo(q[0], y); }); x.stroke(); }
         x.restore();
       }
-      if (hover) label(x, px, hover.wx + 12 * px, hover.wy + 18 * px, `${ASSETS[lib.asset].label}: path · ${lib.pathMode}`);
+      if (hover) label(x, px, hover.wx + 12 * px, hover.wy + 18 * px, `${ASSETS[lib.asset].label}: path · ${lib.pathMode}${lib.pathInput === "pen" ? " · pen: click = corner, drag = curve, Enter = finish" : ""}`);
     },
-    busy: () => !!pts || !!hover,
-    cancel() { pts = null; hover = null; },
+    busy: () => !!pts || !!hover || pen.length > 0,
+    cancel() { pts = null; hover = null; pen = []; },
   };
 }

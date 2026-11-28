@@ -56,7 +56,7 @@ const lum = (q) => 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2];
   await unsel(); await drag([[700, 500], [800, 600]]);
   ok((await node("A")).t.x === 700, "(2) dragging over it does not move it");
   await p.locator('.t2-outliner .row[data-id="G"] .mini.lock').click(); await unsel(); await click(700, 500);
-  ok((await st()).sel.includes("A"), "(2) unlocked: it can be selected again");
+  ok((await st()).sel.includes("G"), "(2) unlocked: it can be selected again (a click selects its group; Ctrl+click the shape inside)");
 
   // ===== (3) layers as pieces: sprayer mountains, path scatter hills, symbol sizer on the pieces
   await load({}, [], "#bcd4ea");

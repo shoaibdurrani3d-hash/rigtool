@@ -31,6 +31,23 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   ok(!s.nodes[gid] && s.root.join() === "A,B,C" && Math.abs(s.nodes.A.t.x - 700) < 0.5 && Math.abs(s.nodes.B.t.y - 450) < 0.5, "(1) Ctrl+Shift+G ungroups; the shapes stay where they were moved");
   await p.click(".ol-group"); s = await st(); ok(s.root.length === 2, "(1) the Group button in the Scene list works too");
 
+  // (2) path scatter: Pen mode (sharp corners), Smooth, Use selected path
+  const lastGen = () => S(() => { const s = window.__t2.useApp.getState(), sc = s.doc.scene; return Object.values(sc.nodes).filter((n) => n.kind === "group" && n.gen).pop(); });
+  const maxTurn = (P) => { let m = 0; for (let i = 1; i < P.length - 1; i++) { const a = Math.atan2(P[i][1] - P[i - 1][1], P[i][0] - P[i - 1][0]), b = Math.atan2(P[i + 1][1] - P[i][1], P[i + 1][0] - P[i][0]); let d = Math.abs(b - a); if (d > Math.PI) d = 2 * Math.PI - d; m = Math.max(m, d); } return (m * 180) / Math.PI; };
+  await load({}, []); await p.click('[data-cat="roads"]'); await p.click('[data-kind="road"]'); await p.keyboard.press("m"); await p.click('.path-input [data-v="pen"]');
+  await click(300, 800); await click(900, 800); await click(900, 300); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+  let g = await lastGen();
+  ok(g && g.gen.asset === "road" && g.gen.path.some((q) => Math.abs(q[0] - 900) < 2 && Math.abs(q[1] - 800) < 2) && maxTurn(g.gen.path) > 80, `(2) Pen mode: a road with a sharp 90° corner (${g && Math.round(maxTurn(g.gen.path))}°)`);
+  await load({}, []); await p.click('.path-input [data-v="draw"]'); await p.click('[data-cat="trees"]'); await p.click('[data-kind="pine"]'); await p.keyboard.press("m");
+  const zig = []; for (let i = 0; i <= 12; i++) zig.push([300 + i * 80, 600 + (i % 2 ? -60 : 60)]);
+  const setSmooth = (v) => p.locator(".path-smooth").evaluate((el, v) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, String(v)); el.dispatchEvent(new Event("input", { bubbles: true })); }, v);
+  await setSmooth(0); await drag(zig, 3); const t0 = maxTurn((await lastGen()).gen.path);
+  await setSmooth(1); await drag(zig.map(([x, y]) => [x, y + 300]), 3); const t1 = maxTurn((await lastGen()).gen.path);
+  ok(t1 < t0 * 0.6, `(2) Smooth rounds the drawn path (sharpest turn ${Math.round(t0)}° -> ${Math.round(t1)}°)`);
+  await load({ C: { ...rect("C", 900, 550, 600, 300), geom: { type: "ellipse", rx: 300, ry: 150 } } }, ["C"]); await p.keyboard.press("v"); await click(900, 550); await p.keyboard.press("m");
+  await p.click(".path-from-sel"); await p.waitForTimeout(200); s = await st(); g = await lastGen();
+  ok(g && !s.nodes.C && g.gen.path.length > 12 && Math.max(...g.gen.path.map((q) => q[0])) > 1190, "(2) Use selected path: the ellipse became the path of the trees (the shape is replaced)");
+
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nall ok");
