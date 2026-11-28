@@ -62,3 +62,25 @@ describe("Curved maps stay fast (no freeze on repeated perspective / warp)", () 
     expect(sp[0].nodes.length).toBeLessThan(2000 * 2);
   });
 });
+
+describe("Warp / perspective on every library object", () => {
+  it("generated items of every built-in asset become editable shapes and bend", async () => {
+    const { emptyScene } = await import("../../src/core/doc");
+    const { addGenerator, defaultSpec } = await import("../../src/gen/generate");
+    const { applyMap, selectionBox } = await import("../../src/ui/transformTool");
+    const ids = ["pine", "roundtree", "bush", "cactus", "rock", "grass", "flowers", "cloud", "mountains", "hills", "moon", "water", "fire", "building", "skyline", "lamp", "bench", "fence", "tent", "road", "dirtpath", "bricks"] as const;
+    for (const a of ids) {
+      const r = addGenerator(emptyScene(), (a === "road" || a === "dirtpath" || a === "bricks" ? defaultSpec(a, "path", undefined, { path: [[200, 800], [600, 650], [1000, 500]] }) : defaultSpec(a, "single", undefined, { points: [{ x: 600, y: 600, s: 1, seed: 3 }] })));
+      const b = selectionBox(r.scene, [r.id]); expect(b, a).toBeTruthy();
+      const f = warpFn("arc", 0.6, b!, false);
+      const out = applyMap(r.scene, [r.id], { kind: "curve", f, subdiv: 6 });
+      expect(out.sel?.length, a).toBeGreaterThan(0);
+      for (const gid of out.sel!) {
+        const g = out.scene.nodes[gid]; expect(g?.kind, a).toBe("group");
+        for (const c of (g as { children: string[] }).children) { const n = out.scene.nodes[c]; expect(n.kind === "shape" && n.geom.type, a).toBe("path"); expect(n.kind === "shape" && n.gi, a).toBeUndefined(); }
+      }
+      const b2 = selectionBox(out.scene, out.sel!); expect(b2, a).toBeTruthy();
+      expect(Math.abs(b2!.y0 - b!.y0) + Math.abs(b2!.y1 - b!.y1) + Math.abs(b2!.x0 - b!.x0), a).toBeGreaterThan(0.5);      // it actually bent
+    }
+  });
+});

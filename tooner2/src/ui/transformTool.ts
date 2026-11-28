@@ -10,7 +10,7 @@ import { hitTest, worldBox } from "./hit";
 import { itemOf } from "../core/doc";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
-import { regenerate } from "../gen/generate";
+import { detachItems, regenerate } from "../gen/generate";
 
 export type XMode = "free" | "scale" | "rotate" | "skew" | "distort" | "perspective" | "warp";
 export const xform = { mode: "free" as XMode, warp: "arc" as WarpStyle, bend: 0.5, vertical: false };
@@ -49,8 +49,14 @@ const mapPaint = (p: Paint | null, f: (x: number, y: number) => [number, number]
   return p;
 };
 // apply a mapping (in view / world units) to the selection; returns the new scene + how many generated items could not take it
-export function applyMap(base: Scene, ids: Id[], map: Map2): { scene: Scene; skipped: number } {
-  const { shapes, items } = targets(base, ids), nodes = { ...base.nodes };
+export function applyMap(base: Scene, ids: Id[], map: Map2): { scene: Scene; skipped: number; sel?: Id[] } {
+  const t0 = targets(base, ids);
+  if (map.kind === "curve" && t0.items.size) {      // distort / perspective / warp of generated items (trees...): they become plain shapes first, then bend like any shape
+    let sc = base; const sel = t0.shapes.map((n) => n.id), groups: Id[] = [];
+    for (const [gid, gis] of t0.items) { const r = detachItems(sc, gid, gis); sc = r.scene; sel.push(...r.shapes); groups.push(...r.groups); }
+    return { ...applyMap(sc, sel, map), sel: [...t0.shapes.map((n) => n.id), ...groups] };
+  }
+  const { shapes, items } = t0, nodes = { ...base.nodes };
   const fw = base.frame.w, fh = base.frame.h;
   for (const n of shapes) {
     const Wc = worldAff(base, n, true), par = n.parent ? base.nodes[n.parent] : undefined, Pc = affMul(camAff(base.camera, fw, fh, n.depth), par ? worldAff(base, par, false) : [1, 0, 0, 1, 0, 0]), Pi = affInv(Pc);
@@ -67,7 +73,7 @@ export function applyMap(base: Scene, ids: Id[], map: Map2): { scene: Scene; ski
     const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2, f = (x: number, y: number): [number, number] => { const q = f0(x, y); return [q[0] - cx, q[1] - cy]; };
     const centred = sp.map((s) => ({ closed: s.closed, nodes: s.nodes.map((q) => ({ ...q, x: q.x - cx, y: q.y - cy })) }));
     const k = Math.sqrt(Math.abs((Wc[0] * Wc[3] - Wc[1] * Wc[2]))) || 1;
-    nodes[n.id] = { ...n, t: { x: cx, y: cy, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: toD(centred) }, fill: mapPaint(n.fill, f, k), stroke: n.stroke ? { ...n.stroke, width: n.stroke.width * k } : null } as SceneNode;
+    nodes[n.id] = { ...n, t: { x: cx, y: cy, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: toD(centred), ...(n.geom.type === "path" && n.geom.evenodd ? { evenodd: true } : {}) }, fill: mapPaint(n.fill, f, k), stroke: n.stroke ? { ...n.stroke, width: n.stroke.width * k } : null } as SceneNode;
   }
   let scene: Scene = { ...base, nodes }, skipped = 0;
   for (const [gid, gis] of items) {      // generated items: move / scale / rotate become the generator's item edits
@@ -164,7 +170,7 @@ export function transformTool(): ToolHandler {
       if (!base) return;
       if (raf) { cancelAnimationFrame(raf); raf = 0; if (last) map = compute(last); }
       const s = S(), b = base; base = null;
-      if (map) { const r = applyMap(b, s.selection, map); s.preview(r.scene); s.commitFrom(b, "Transform"); if (r.skipped) s.say(`${r.skipped} generated item(s) only move / scale / rotate: bake the generator to distort or warp them`); }
+      if (map) { const r = applyMap(b, s.selection, map); s.preview(r.scene); s.commitFrom(b, "Transform"); if (r.sel) { s.select(r.sel); s.say("Generated items became editable shapes (their own groups) to take this transform"); } }
       h = null; map = null; start = null;
     },
     key(e) { if (e.key === "Escape" && base) { S().preview(base); base = null; return true; } return false; },

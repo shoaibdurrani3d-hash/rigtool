@@ -2,7 +2,7 @@
 // Area mode places items with blue noise (far = smaller, denser, hazier via depth), brush / single modes use a point list.
 // Each generator builds a small set of VARIANTS and reuses them (flip / scale per item): few unique bitmaps = fast, small GPU memory.
 // Regenerate keeps locked items; reroll = a new seed; bake = turn the items into ordinary shapes.
-import { uid } from "../core/doc";
+import { addNodes, uid } from "../core/doc";
 import type { AssetId, GenSpec, GroupNode, Id, Motion, Scene, SceneNode, ShadowSpec, ShapeNode } from "../core/types";
 import { ASSETS, type Item, type Part } from "./assets";
 import { edgeD, mapD } from "./field";
@@ -283,6 +283,22 @@ export function regenerate(scene: Scene, gid: Id, patch: Partial<GenSpec> = {}):
   const g = scene.nodes[gid];
   if (!g || g.kind !== "group" || !g.gen) return scene;
   return rebuild(scene, g, { ...g.gen, ...patch });
+}
+// generated items -> plain shapes you can edit (one group per item, right above the generator); the generator stops making them
+export function detachItems(scene: Scene, gid: Id, gis: Iterable<number>): { scene: Scene; groups: Id[]; shapes: Id[] } {
+  const g = scene.nodes[gid]; if (!g || g.kind !== "group" || !g.gen) return { scene, groups: [], shapes: [] };
+  const edits = { ...(g.gen.edits ?? {}) }, groups: GroupNode[] = [], kids: Record<Id, SceneNode> = {}, shapes: Id[] = [];
+  for (const gi of new Set(gis)) {
+    const parts = g.children.map((c) => scene.nodes[c]).filter((q): q is ShapeNode => q?.kind === "shape" && q.gi === gi); if (!parts.length) continue;
+    const grp: GroupNode = { id: uid("g"), kind: "group", name: `${g.name.replace(/ \(.*\)$/, "")} ${gi + 1}`, parent: g.parent, visible: true, locked: false, opacity: g.opacity, depth: g.depth, t: { ...g.t }, children: [] };
+    for (const q of parts) { const c: ShapeNode = { ...q, id: uid("s"), parent: grp.id }; delete c.gi; kids[c.id] = c; grp.children.push(c.id); shapes.push(c.id); }
+    groups.push(grp); edits[gi] = { ...(edits[gi] ?? {}), del: true };
+  }
+  if (!groups.length) return { scene, groups: [], shapes: [] };
+  let s = regenerate(scene, gid, { edits });
+  const list = g.parent ? (s.nodes[g.parent] as GroupNode).children : s.root;
+  s = addNodes(s, groups, g.parent, list.indexOf(gid) + 1);
+  return { scene: { ...s, nodes: { ...s.nodes, ...kids } }, groups: groups.map((q) => q.id), shapes };
 }
 export const reroll = (scene: Scene, gid: Id) => regenerate(scene, gid, { seed: Math.floor(Math.random() * 1e6) });
 export const generators = (scene: Scene) => Object.values(scene.nodes).filter((n): n is GroupNode => n.kind === "group" && !!n.gen);
