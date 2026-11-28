@@ -80,7 +80,15 @@ export function geomBox(g: Geom): Box {
     case "path": return boxOfPath(g.d);
     case "bezier": return boxOfBezier(g);
     case "multi": return boxOfMulti(g);
+    case "text": return textBox(g);
   }
+}
+// text (story captions / dialogue): lines centred on the origin; the width is estimated from the character count (no font metrics off-thread)
+export const textLines = (g: { text: string }) => g.text.split("\n");
+export function textBox(g: { text: string; size: number; bold?: boolean; align?: string; lead?: number }): Box {
+  const L = textLines(g), w = Math.max(1, ...L.map((l) => l.length)) * g.size * (g.bold ? 0.6 : 0.56), h = L.length * g.size * (g.lead ?? 1.25);
+  const x0 = g.align === "left" ? 0 : g.align === "right" ? -w : -w / 2;
+  return { x0, y0: -h / 2, x1: x0 + w, y1: h / 2 };
 }
 const multiBox = new WeakMap<object, Box>();
 function boxOfMulti(g: { parts: Geom[] }): Box {
@@ -114,6 +122,7 @@ export function tracePath(p: P2D, g: Geom) {
       break;
     }
     case "path": case "multi": break;      // built from the path data (see pathOf)
+    case "text": { const b = textBox(g); p.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); break; }      // its box (hit tests, outlines)
   }
 }
 export function pathOf(g: Geom): Path2D {
@@ -210,10 +219,20 @@ export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke
     ctx.filter = "none";
     return;
   }
+  if (g.type === "text") { paintText(ctx, g, fill, stroke); if (blurPx > 0) ctx.filter = "none"; return; }
   const p = pathOf(g), box = geomBox(g);
   if (fill && (g.type !== "bezier" || g.closed)) paintFill(ctx, p, fill, box, g.type === "path" && g.evenodd ? "evenodd" : "nonzero");
   if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke(p); }
   if (blurPx > 0) ctx.filter = "none";
+}
+function paintText(ctx: Ctx, g: Extract<Geom, { type: "text" }>, fill: Paint | null, stroke: Stroke | null) {
+  const L = textLines(g), lh = g.size * (g.lead ?? 1.25), y0 = -((L.length - 1) * lh) / 2;
+  ctx.font = `${g.bold ? "700 " : ""}${g.size}px ${g.font || "system-ui, 'Segoe UI', sans-serif"}`;
+  ctx.textAlign = (g.align ?? "center") as CanvasTextAlign; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  L.forEach((l, i) => {
+    if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.strokeText(l, 0, y0 + i * lh); }
+    if (fill) { ctx.fillStyle = fill.type === "solid" ? fill.color : "stops" in fill ? fill.stops[0]?.color ?? "#fff" : "#fff"; ctx.fillText(l, 0, y0 + i * lh); }
+  });
 }
 // the glow sprite: the silhouette in the glow colour, blurred (drawn additively behind the shape)
 export function paintGlow(ctx: Ctx, g: Geom, color: string, blurPx: number) {

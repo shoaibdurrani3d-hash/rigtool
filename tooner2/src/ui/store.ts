@@ -31,13 +31,14 @@ export interface AppState {
   dialog: "shortcuts" | null;
   depthView: boolean;      // the depth view under the canvas
   timeline: boolean;       // the timeline panel under the canvas
+  story: boolean;          // the story / node editor under the canvas
   frame: number;           // the playhead (A1); the scene holds the pose at this frame
   setFrame: (f: number) => void;
   fillColor: string;
   time: number;            // motion clock (seconds); wind / drift / twinkle are pure functions of it
   playing: boolean;
   lightSel: Id | null;     // the light being edited (Look & Light)
-  setScene: (next: Scene, label: string, key?: string | null) => void;
+  setScene: (next: Scene, label: string, key?: string | null, noAutoKey?: boolean) => void;      // noAutoKey: the edit wrote its own keys (story Build)
   preview: (next: Scene) => void;
   commitFrom: (before: Scene, label: string) => void;
   select: (ids: Id[], mode?: "set" | "add" | "toggle" | "remove") => void;
@@ -77,16 +78,17 @@ export const useApp = create<AppState>((set, get) => ({
   dialog: null,
   depthView: false,
   timeline: false,
+  story: false,
   frame: 0,
   setFrame: (f) => { const s = get(), A = s.doc.scene.anim, fr = Math.max(0, Math.round(A ? Math.min(A.frames, f) : f)); set({ frame: fr, time: A ? fr / A.fps : s.time, doc: { ...s.doc, scene: applyPose(s.doc.scene, fr) } }); },
   fillColor: "#4a7bc0",
   time: 0,
   playing: false,
   lightSel: null,
-  setScene: (next0, label, key = null) => {
+  setScene: (next0, label, key = null, noAutoKey = false) => {
     const s = get();
     if (next0 === s.doc.scene) return;
-    const next = autoKey(s.doc.scene, next0, s.frame);      // animated properties edited -> keys at the playhead
+    const next = noAutoKey ? next0 : autoKey(s.doc.scene, next0, s.frame);      // animated properties edited -> keys at the playhead
     set({ doc: { ...s.doc, scene: next }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
   },
   preview: (next) => set((s) => ({ doc: { ...s.doc, scene: next } })),

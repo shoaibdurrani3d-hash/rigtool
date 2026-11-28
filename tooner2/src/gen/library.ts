@@ -4,7 +4,7 @@
 //  - colour: the art's colours become slots (generator swatches / themes recolour them); every variant shifts hue / lightness a little
 // Then every generator, symbol tool, edge style, cast shadow and wind sway works on it like on a built-in item.
 import type { Paint, Scene, ShapeNode, Stroke, UserAsset, UserPart } from "../core/types";
-import { affMul, affOf, geomBox, type Aff } from "../core/geom";
+import { affMul, affOf, geomBox, textBox, type Aff } from "../core/geom";
 import { hexToRgb, hslToHex, rgbToHsl } from "../core/looks";
 import { ASSETS, type AssetMeta, type BuildCtx, type Item, type Part } from "./assets";
 import { mapD, polyD, samplePath } from "./field";
@@ -68,6 +68,7 @@ function geomD(g: ShapeNode["geom"]): string {
   switch (g.type) {
     case "path": return g.d;
     case "multi": return g.parts.map(geomD).join(" ");
+    case "text": { const b = textBox(g); return polyD([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]); }
     case "rect": { const w = g.w / 2, h = g.h / 2, r = Math.min(g.r ?? 0, w, h); if (!r) return polyD([[-w, -h], [w, -h], [w, h], [-w, h]]); const k = r * K; return `M ${-w + r} ${-h} L ${w - r} ${-h} C ${w - r + k} ${-h} ${w} ${-h + r - k} ${w} ${-h + r} L ${w} ${h - r} C ${w} ${h - r + k} ${w - r + k} ${h} ${w - r} ${h} L ${-w + r} ${h} C ${-w + r - k} ${h} ${-w} ${h - r + k} ${-w} ${h - r} L ${-w} ${-h + r} C ${-w} ${-h + r - k} ${-w + r - k} ${-h} ${-w + r} ${-h} Z`; }
     case "ellipse": { const a = g.rx, b = g.ry; return `M ${a} 0 C ${a} ${b * K} ${a * K} ${b} 0 ${b} C ${-a * K} ${b} ${-a} ${b * K} ${-a} 0 C ${-a} ${-b * K} ${-a * K} ${-b} 0 ${-b} C ${a * K} ${-b} ${a} ${-b * K} ${a} 0 Z`; }
     case "polygon": { const n = Math.max(3, Math.round(g.sides)), st = g.star && g.star > 0 && g.star < 1, k = st ? n * 2 : n, pts: [number, number][] = []; for (let i = 0; i < k; i++) { const a = -Math.PI / 2 + (i * Math.PI * 2) / k, r = st && i % 2 ? g.radius * g.star! : g.radius; pts.push([Math.cos(a) * r, Math.sin(a) * r]); } return polyD(pts); }

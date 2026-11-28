@@ -27,6 +27,7 @@ export function TopBar() {
         <button disabled={!h.past.length} onClick={() => s.undo()} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!h.future.length} onClick={() => s.redo()} title="Redo (Ctrl+Shift+Z)">↷</button>
         <TimelineToggle />
+        <StoryToggle />
         <DepthToggle />
         <SnapControl />
         <PlayButton />
@@ -65,6 +66,7 @@ export function AskDialog() {
   );
 }
 
+function StoryToggle() { const on = useApp((s) => s.story); return <button className={"story-toggle" + (on ? " on" : "")} title="Story: shots, actions, dialogue, camera moves and transitions as nodes or a script; Build writes them into the timeline" onClick={() => useApp.setState({ story: !on })}>🎬 Story</button>; }
 function TimelineToggle() { const on = useApp((s) => s.timeline); return <button className={"timeline-toggle" + (on ? " on" : "")} title="Timeline: keyframes for position, rotation, scale, opacity, depth, colour (Shift+T)" onClick={() => useApp.setState({ timeline: !on })}>⏱ Timeline</button>; }
 function DepthToggle() { const on = useApp((s) => s.depthView); return <button className={"depth-toggle" + (on ? " on" : "")} title="Depth view: see the layers spread by their depth / stacking order (Ctrl+Shift+D)" onClick={() => useApp.setState({ depthView: !on })}>▤ Depth</button>; }
 // Snap on / off + what to snap to (points, edges, centres, guides, grid, distance)

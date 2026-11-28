@@ -30,7 +30,8 @@ export type Geom =
   | { type: "polygon"; sides: number; radius: number; star?: number }      // star = inner radius ratio (0..1) for stars
   | { type: "path"; d: string; evenodd?: boolean }                        // absolute SVG path data (M L H V C Q Z); evenodd = inner sub-paths are holes
   | { type: "bezier"; nodes: BNode[]; closed: boolean }                   // pen / curve pen / freehand paths (editable nodes)
-  | { type: "multi"; parts: Geom[] };                                    // several outlines painted as ONE silhouette (union; cast shadows)
+  | { type: "multi"; parts: Geom[] }
+  | { type: "text"; text: string; size: number; font?: string; bold?: boolean; align?: "left" | "center" | "right"; lead?: number };      // a line or lines of text (captions, dialogue); fill = text colour, stroke = outline                                    // several outlines painted as ONE silhouette (union; cast shadows)
 // a bezier node: point + in / out handles (offsets from the point)
 export interface BNode { x: number; y: number; ix: number; iy: number; ox: number; oy: number }
 
@@ -134,7 +135,7 @@ export interface Light {
   color: string; intensity: number; radius: number; spread: number; rim: number; halo: number;      // spread = spot half angle (deg), rim = rim light strength (sun)
   link: "all" | "only" | "except"; ids: Id[];
 }
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[] }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

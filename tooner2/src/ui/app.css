@@ -179,7 +179,7 @@ body:not(.t2-help) .t2-leftpanel p.dim, body:not(.t2-help) .t2-props p.dim { dis
 .t2-top .depth-toggle.on { background: #2f6fd0; }
 
 /* ---- timeline (A1) ---- */
-.t2-top .timeline-toggle.on { background: #2f6fd0; }
+.t2-top .timeline-toggle.on, .t2-top .story-toggle.on { background: #2f6fd0; }
 .t2-timeline { flex: 0 0 36%; min-height: 170px; display: flex; flex-direction: column; border-top: 2px solid var(--line); background: #16191f; font-size: 12px; }
 .tl-head { display: flex; align-items: center; gap: 4px; padding: 3px 6px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tl-head button { padding: 1px 7px; } .tl-head .tl-play.on, .tl-head .tl-graph.on { background: #2f6fd0; } .tl-head .tl-close { margin-left: auto; }
@@ -212,3 +212,32 @@ body:not(.t2-help) .t2-leftpanel p.dim, body:not(.t2-help) .t2-props p.dim { dis
 .mod-aff .chip { background: #2f3a4c; border-radius: 9px; padding: 1px 2px 1px 7px; } .mod-aff .chip button { border: 0; background: transparent; padding: 0 4px; }
 .mod-aff-btns button { font-size: 11px; padding: 2px 6px; }
 body:not(.t2-help) .t2-props p.dim.always { display: block; }
+/* story / node editor (under the canvas) */
+.t2-story { flex: 0 0 38%; min-height: 200px; display: flex; flex-direction: column; border-top: 2px solid var(--line); background: #15181e; font-size: 12px; }
+.st-head { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.st-head button { padding: 1px 7px; } .st-head .st-close { margin-left: auto; } .st-head .st-len { margin-left: 6px; }
+.st-tabs, .st-add { display: inline-flex; gap: 2px; } .st-tabs button.on { background: #2f6fd0; }
+.st-body { flex: 1 1 auto; display: flex; min-height: 0; }
+.st-graph { flex: 1 1 auto; position: relative; overflow: hidden; outline: none; cursor: grab; background-image: radial-gradient(#2a2f38 1px, transparent 1px); background-size: 20px 20px; }
+.st-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.st-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.st-wire { fill: none; stroke: #8a93a6; stroke-width: 2.5; } .st-wire.st-next { stroke: #e0b050; } .st-wire.st-do { stroke: #5fa0e8; } .st-wire.st-then { stroke: #6fc28a; }
+.st-wire.sel { stroke: #fff; stroke-width: 4; } .st-wire.pending { stroke-dasharray: 6 4; stroke: #fff; }
+.st-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.st-node { position: absolute; box-sizing: border-box; border-radius: 7px; background: #262b35; border: 1.5px solid #3c4352; padding: 5px 9px; cursor: move; box-shadow: 0 2px 6px #0006; }
+.st-node.sel { border-color: #fff; } .st-node.live { box-shadow: 0 0 0 3px #e0b05088, 0 2px 6px #0006; }
+.st-node.k-shot { background: #3a2f1e; border-color: #a07a30; } .st-node.k-transition { background: #2b2b2b; border-style: dashed; }
+.st-node.k-say { background: #1f2f3d; } .st-node.k-camera { background: #2d2340; } .st-node.k-action { background: #1f3326; }
+.st-node.sel { border-color: #fff; }
+.st-title { font-weight: 600; font-size: 11px; opacity: 0.85; } .st-sum { margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-port { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #8a93a6; border: 2px solid #15181e; }
+.st-port.in { left: -7px; top: calc(50% - 7px); pointer-events: none; }
+.st-port.out { right: -7px; top: calc(50% - 7px); cursor: crosshair; } .st-port.p-next { background: #e0b050; } .st-port.p-then { background: #6fc28a; }
+.st-port.p-do { right: auto; left: calc(50% - 7px); top: auto; bottom: -7px; background: #5fa0e8; border-radius: 2px; }
+.st-empty { position: absolute; left: 16px; top: 16px; max-width: 420px; pointer-events: none; }
+.st-props { flex: 0 0 280px; border-left: 1px solid var(--line); padding: 6px 8px; overflow-y: auto; }
+.st-props .prop { display: flex; align-items: center; gap: 6px; margin: 3px 0; } .st-props .prop > span { flex: 0 0 110px; } .st-props .prop input:not([type=checkbox]), .st-props .prop select { flex: 1 1 auto; min-width: 0; }
+.st-props .prop.col { flex-direction: column; align-items: stretch; } .st-props .prop.col textarea { width: 100%; box-sizing: border-box; }
+.st-props .prop.chk > span { flex: 1 1 auto; } .st-props button { margin: 4px 4px 0 0; }
+.st-props .warn, .st-script-err { color: #f0a050; } .st-msg { color: #9fd0a0; }
+.st-scriptbody .st-script { flex: 1 1 auto; resize: none; background: #101318; color: #e8e8e8; border: none; padding: 8px 10px; font: 13px/1.5 ui-monospace, Consolas, monospace; outline: none; user-select: text; }

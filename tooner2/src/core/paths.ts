@@ -2,7 +2,7 @@
 // Used by the Edit points tool (drag anchors / handles, add / delete points) and the Free transform tool (skew / distort / perspective /
 // warp bake the geometry: every anchor and handle is mapped; curved maps subdivide first so the shape bends smoothly).
 import type { BNode, Geom } from "./types";
-import { cubicAt } from "./geom";
+import { cubicAt, textBox } from "./geom";
 
 export interface SubPath { nodes: BNode[]; closed: boolean }
 const K = 0.5523;
@@ -70,6 +70,7 @@ export function geomToPaths(g: Geom): SubPath[] {
     case "bezier": return [{ closed: g.closed, nodes: g.nodes.map((q) => ({ ...q })) }];
     case "path": return parseD(g.d);
     case "multi": return g.parts.flatMap(geomToPaths);
+    case "text": { const b = textBox(g); return [{ closed: true, nodes: [node(b.x0, b.y0), node(b.x1, b.y0), node(b.x1, b.y1), node(b.x0, b.y1)] }]; }      // its box
   }
 }
 // map every anchor + handle through f (affine maps are exact; curved maps: subdivide = split every segment into n pieces first)

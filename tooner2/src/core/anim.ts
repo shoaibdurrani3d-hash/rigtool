@@ -34,11 +34,16 @@ export function setProp(n: SceneNode, p: string, v: number | string): SceneNode 
 
 // a track target is a node id, or "mod:<modifier id>" with props "p.<setting>" (modifier settings are keyable too)
 export const MODK = "mod:";
+// the scene camera is keyable too: track id "cam:" with props "x" / "y" / "zoom" (story camera moves)
+export const CAMK = "cam:";
+export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK;
 export function readVal(s: Scene, id: Id, p: string): number | string | undefined {
+  if (id === CAMK) { const v = (s.camera as unknown as Record<string, number>)[p]; return typeof v === "number" ? v : undefined; }
   if (id.startsWith(MODK)) { const m = s.mods?.find((q) => q.id === id.slice(MODK.length)), v = m?.p[p.slice(2)]; return typeof v === "number" || typeof v === "string" ? v : undefined; }
   const n = s.nodes[id]; return n ? getProp(n, p) : undefined;
 }
 export function writeVal(s: Scene, id: Id, p: string, v: number | string): Scene {
+  if (id === CAMK) return typeof v === "number" ? { ...s, camera: { ...s.camera, [p]: v } } : s;
   if (id.startsWith(MODK)) { const mid = id.slice(MODK.length); return { ...s, mods: (s.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, [p.slice(2)]: v } } : m)) }; }
   const n = s.nodes[id]; return n ? { ...s, nodes: { ...s.nodes, [id]: setProp(n, p, v) } } : s;
 }
@@ -78,7 +83,7 @@ export function applyPose(s: Scene, f: number): Scene {
   const A = s.anim; if (!A) return s;
   let nodes: Record<Id, SceneNode> | null = null, out = s;
   for (const id in A.tracks) {
-    if (id.startsWith(MODK)) { for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
+    if (isSpecial(id)) { for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
     const n0 = (nodes ?? s.nodes)[id]; if (!n0) continue;
     let n = n0;
     for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && getProp(n, p) !== v) n = setProp(n, p, v); }
@@ -145,6 +150,7 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
   const A = after.anim; if (!A) return after;
   let out = after;
   for (const id in A.tracks) {
+    if (id === CAMK) { if (before.camera === after.camera) continue; for (const p in A.tracks[id]) { const va = readVal(before, id, p), vb = readVal(after, id, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); } continue; }
     if (id.startsWith(MODK)) { if (before.mods === after.mods) continue; for (const p in A.tracks[id]) { const va = readVal(before, id, p), vb = readVal(after, id, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); } continue; }
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue;
     for (const p in A.tracks[id]) { const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); }
