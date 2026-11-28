@@ -2,8 +2,9 @@
 // rename, reorder, delete; edit its affect list (add / set from the selection, select them, remove one) and its settings - every number has a
 // keyframe button (◇ / ◆), so a modifier can grow, calm down or change speed over time.
 import type { Id, Scene } from "../core/types";
-import { MOD_TYPES, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
-import { MODK } from "../core/anim";
+import { MOD_TYPES, PHYS, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
+import { MODK, newAnim } from "../core/anim";
+import { bakePhysics } from "../core/physics";
 import { useApp } from "./store";
 import { KeyBtn } from "./Panels";
 
@@ -14,11 +15,20 @@ const tops = (sc: Scene, ids: Id[]) => [...new Set(ids.map((id) => { const n = s
 
 export function ModifiersPanel() {
   const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), mods = scene.mods ?? [];
-  const add = (type: ModType) => { const sc = S().doc.scene, m = newMod(type, tops(sc, S().selection)); setMods(sc, [...(sc.mods ?? []), m], "Add modifier: " + m.name); };
+  const add = (type: ModType) => {
+    const sc = S().doc.scene, m = newMod(type, tops(sc, S().selection)), F = sc.frame;
+    if (type === "collide") m.p.floor = F.h; if (type === "buoyancy") m.p.surface = Math.round(F.h * 0.65); if (type === "attract" || type === "vortex") { m.p.cx = F.w / 2; m.p.cy = F.h / 2; }      // start where it makes sense in this frame
+    const next = { ...sc, mods: [...(sc.mods ?? []), m], ...(PHYS.includes(type) && !sc.anim ? { anim: newAnim() } : {}) };
+    S().setScene(next, "Add modifier: " + m.name);
+    if (PHYS.includes(type) && !S().timeline) useApp.setState({ timeline: true });      // physics plays on the timeline
+  };
   return <div className="t2-mods">
     <h4>Modifiers <span className="dim">({mods.length})</span></h4>
     <label className="prop"><span>Add</span><select className="mod-add" value="" onChange={(e) => { if (e.target.value) add(e.target.value as ModType); }}>
-      <option value="">+ add a modifier…</option>{MOD_TYPES.map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</select></label>
+      <option value="">+ add a modifier…</option>
+      <optgroup label="Motion">{MOD_TYPES.filter((t) => !PHYS.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Physics & forces">{MOD_TYPES.filter((t) => PHYS.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup></select></label>
+    {mods.some((m) => PHYS.includes(m.type) && m.on) ? <div className="row phys-bar"><span className="dim">Physics plays on the timeline (cached)</span><button className="phys-bake" title="Write the simulation as position / rotation keys and switch the physics modifiers off (Undo brings them back)" onClick={() => { const sc = S().doc.scene; S().setScene(bakePhysics(sc, 1), "Bake physics to keys"); S().setFrame(S().frame); }}>Bake to keys</button></div> : null}
     {!mods.length ? <p className="dim always">Select objects, then add a modifier: it moves only the objects in its list (Wiggle, Wave, Orbit, Path follow, Stagger, Flicker, Blink, Wind). Play with K or the timeline.</p> : null}
     {mods.map((m, i) => <ModCard key={m.id} m={m} i={i} n={mods.length} scene={scene} sel={sel} />)}
   </div>;
@@ -52,6 +62,8 @@ function ModCard({ m, i, n, scene, sel }: { m: Modifier; i: number; n: number; s
       if (pp.node) return <label key={pp.k} className="prop"><span>{pp.label}</span><select data-mp={pp.k} value={String(v || "")} onChange={(e) => edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: e.target.value } }), "Path")}><option value="">(pick a shape)</option>{shapes.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select>
         <button className="mini" title="Use the selected shape as the path" disabled={sel.length !== 1} onClick={() => { const id = S().selection[0]; edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: id }, targets: q.targets.filter((t) => t !== id) }), "Path = selection"); }}>⇐ sel</button></label>;
       const x = typeof v === "number" ? v : +v || 0;
+      if (pp.center) return <label key={pp.k} className="prop"><span>{pp.label}</span><KeyBtn id={MODK + m.id} p={"p." + pp.k} /><input type="number" data-mp={pp.k} value={Math.round(x)} onChange={(e) => edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: +e.target.value || 0 } }), pp.label, "mp:" + m.id + pp.k)} />
+        <button className="mini mod-center" title="Put the centre on the selected object" disabled={!sel.length} onClick={() => { const sc = S().doc.scene, n = sc.nodes[S().selection[0]]; if (!n) return; edit(m.id, (q) => ({ ...q, p: { ...q.p, cx: Math.round(n.t.x), cy: Math.round(n.t.y) } }), "Centre = selection"); }}>⇐ sel</button></label>;
       return <label key={pp.k} className="prop slider"><span>{pp.label}</span><KeyBtn id={MODK + m.id} p={"p." + pp.k} />
         <input type="range" data-mp={pp.k} min={pp.min ?? 0} max={pp.max ?? 100} step={pp.step ?? 1} value={x} onChange={(e) => edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: +e.target.value } }), m.name + ": " + pp.label, "mp:" + m.id + pp.k)} /><code>{Math.round(x * 100) / 100}</code></label>;
     })}

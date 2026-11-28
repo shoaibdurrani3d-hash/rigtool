@@ -6,6 +6,7 @@ import { clickTarget, moveBy } from "../core/doc";
 import { viewAt } from "../core/anim";
 import { tl } from "./Timeline";
 import { drawMotionPath } from "./motionRecord";
+import { drawPhysicsGuides } from "../core/physics";
 import { drawSnap, snapAt, snapOpts, type SnapHit } from "./snap";
 import { affApply, geomBox, strokePad, worldAff } from "../core/geom";
 import type { Scene, ShapeNode } from "../core/types";
@@ -101,7 +102,7 @@ export default function Viewport() {
     const overlay = (sc: Scene, w: number, h: number, dpr: number) => {
       const c = ov.current!, s = useApp.getState(), v = s.view, d0 = drag.current;
       const th = toolRef.current?.h, busy = !!th && th.busy();
-      const need = s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit;
+      const need = s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
       had = need;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -122,6 +123,7 @@ export default function Viewport() {
       const d = drag.current;
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
+      if (s.timeline && sc.mods?.length) drawPhysicsGuides(x, px, sc);
       if (s.timeline && !busy && s.selection.length === 1 && s.doc.scene.anim?.tracks[s.selection[0]]) { const n = sc.nodes[s.selection[0]]; if (n) drawMotionPath(x, px, sc, n, null); }      // the selected object's motion path
       if (d?.kind === "marquee") { x.setLineDash([5 * px, 4 * px]); x.strokeStyle = "#ffffff"; x.lineWidth = px; x.strokeRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); x.setLineDash([]); x.fillStyle = "rgba(77,163,255,0.12)"; x.fillRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); }
     };

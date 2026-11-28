@@ -11,6 +11,7 @@ import { depthSortRuns } from "../core/doc";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
 import { poseNode } from "../core/anim";
+import { physicsAt } from "../core/physics";
 import { Atlas, type Slot } from "./atlas";
 import { RasterPool } from "./rasterPool";
 import { measure, rasterBatch, type BatchResult, type RasterJob } from "./raster";
@@ -233,7 +234,7 @@ export class Renderer {
     const halfW = cssW / 2 / view.zoom, halfH = cssH / 2 / view.zoom;
     // modifiers (A3): the stack moves the objects in its affect lists (a group moves everything in it); Wind modifiers give their plants their
     // own wind; Stagger plays an object's keyframes later
-    const MI = scene.mods?.length ? modIndex(scene) : null, fpsA = scene.anim?.fps ?? 24;
+    const MI = scene.mods?.length ? modIndex(scene) : null, fpsA = scene.anim?.fps ?? 24, PH = scene.mods?.length ? physicsAt(scene, time * fpsA + 1e-6) : null;      // physics (A4): cached simulation offsets at this frame
     const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0) => {
       for (const id of ids) {
         let nd = scene.nodes[id];
@@ -241,7 +242,8 @@ export class Renderer {
         const ml = MI?.get(id), eff = ml ? effectOf(scene, id, ml, time) : null;
         const df = dfr + (eff?.df ?? 0);
         if (df && scene.anim?.tracks[id]) nd = poseNode(scene, nd, time * fpsA + df) as typeof nd;
-        const t = eff ? { x: nd.t.x + eff.dx, y: nd.t.y + eff.dy, rot: nd.t.rot + eff.drot, sx: nd.t.sx * (1 + eff.ds), sy: nd.t.sy * (1 + eff.ds) } : nd.t;
+        const ph = PH?.get(id);
+        const t = eff || ph ? { x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
         let local = affMul(parent, affOf(t));
         let o = op * nd.opacity * (eff?.op ?? 1);
         const wc = eff?.wind ?? wctx;

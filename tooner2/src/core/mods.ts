@@ -7,9 +7,12 @@ import { noise1, seedOf } from "./motion";
 import { geomToPaths } from "./paths";
 import { affApply, worldAff } from "./geom";
 
-export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind";
+export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | PhysType;
+// physics (A4): force fields + collision, simulated frame by frame (src/core/physics.ts) for the objects in their lists
+export type PhysType = "gravity" | "air" | "drag" | "spring" | "buoyancy" | "attract" | "vortex" | "collide";
+export const PHYS: ModType[] = ["gravity", "air", "drag", "spring", "buoyancy", "attract", "vortex", "collide"];
 export interface Modifier { id: string; type: ModType; name: string; on: boolean; targets: Id[]; p: Record<string, number | string | boolean> }
-export interface ModParam { k: string; label: string; min?: number; max?: number; step?: number; options?: [string, string][]; bool?: boolean; node?: boolean }
+export interface ModParam { k: string; label: string; min?: number; max?: number; step?: number; options?: [string, string][]; bool?: boolean; node?: boolean; center?: boolean }      // center = the x of a point (its y is the next setting): "⇐ sel" sets both from the selection
 export const MOD_TYPES: { type: ModType; label: string; icon: string; note: string; params: ModParam[]; defaults: Modifier["p"] }[] = [
   { type: "wiggle", label: "Wiggle (noise)", icon: "〰", note: "Organic random micro-motion: idle life, hand-held shake, floating", defaults: { pos: 12, rot: 3, scale: 0, freq: 0.6, octaves: 2, seed: 1 },
     params: [{ k: "pos", label: "Position", min: 0, max: 300 }, { k: "rot", label: "Rotation°", min: 0, max: 90 }, { k: "scale", label: "Scale %", min: 0, max: 50 }, { k: "freq", label: "Speed (Hz)", min: 0.02, max: 8, step: 0.01 }, { k: "octaves", label: "Detail", min: 1, max: 4, step: 1 }, { k: "seed", label: "Seed", min: 0, max: 999, step: 1 }] },
@@ -27,6 +30,23 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
     params: [{ k: "rate", label: "Blinks / s", min: 0.02, max: 10, step: 0.01 }, { k: "duty", label: "Time visible", min: 0.05, max: 0.98, step: 0.01 }, { k: "spread", label: "Offset per object", min: 0, max: 1, step: 0.01 }] },
   { type: "wind", label: "Wind", icon: "🌬", note: "Its own wind for the plants in its list; tall trees sway slowly through a small angle, grass flutters fast", defaults: { strength: 0.6, dir: 1, gust: 600, gustSpeed: 140, turb: 0.4, heightResp: 0.6 },
     params: [{ k: "strength", label: "Strength", min: 0, max: 2, step: 0.01 }, { k: "dir", label: "Direction", options: [["1", "→ right"], ["-1", "← left"]] }, { k: "gust", label: "Gust size", min: 50, max: 3000 }, { k: "gustSpeed", label: "Gust speed", min: 0, max: 800 }, { k: "turb", label: "Turbulence", min: 0, max: 1, step: 0.01 }, { k: "heightResp", label: "Height response", min: 0, max: 1, step: 0.01 }] },
+  // ---- physics (A4) ----
+  { type: "gravity", label: "Gravity", icon: "⬇", note: "Physics: a constant pull (falls, drops, rain of leaves). Add Collision & bounce to land on a floor", defaults: { strength: 1, angle: 90 },
+    params: [{ k: "strength", label: "Strength (1 = earth)", min: 0, max: 5, step: 0.01 }, { k: "angle", label: "Direction°", min: 0, max: 360, step: 1 }] },
+  { type: "air", label: "Air flow (force wind)", icon: "💨", note: "Physics: wind that pushes and blows objects away - light (small) ones move more", defaults: { speed: 300, angle: 0, gust: 0.5, gustFreq: 0.5, turb: 0.3, push: 1.5 },
+    params: [{ k: "speed", label: "Wind speed", min: 0, max: 2000 }, { k: "angle", label: "Direction°", min: 0, max: 360, step: 1 }, { k: "gust", label: "Gusts", min: 0, max: 1, step: 0.01 }, { k: "gustFreq", label: "Gust frequency", min: 0.05, max: 4, step: 0.01 }, { k: "turb", label: "Turbulence", min: 0, max: 1, step: 0.01 }, { k: "push", label: "Push", min: 0, max: 10, step: 0.05 }] },
+  { type: "drag", label: "Drag / air resistance", icon: "🪶", note: "Physics: slows moving and spinning objects down (feathers, leaves, settling)", defaults: { linear: 1.2, angular: 2 },
+    params: [{ k: "linear", label: "Linear damping", min: 0, max: 10, step: 0.05 }, { k: "angular", label: "Angular damping", min: 0, max: 10, step: 0.05 }] },
+  { type: "spring", label: "Spring / jiggle", icon: "〽", note: "Physics: follows its keyframes on a spring - overshoots, wobbles and settles (follow-through, tails, bellies, hair)", defaults: { stiffness: 120, damping: 6, mass: 1, rot: 0.5 },
+    params: [{ k: "stiffness", label: "Stiffness", min: 1, max: 1000 }, { k: "damping", label: "Damping", min: 0, max: 60, step: 0.1 }, { k: "mass", label: "Mass", min: 0.1, max: 10, step: 0.05 }, { k: "rot", label: "Lean into motion", min: 0, max: 2, step: 0.05 }] },
+  { type: "buoyancy", label: "Buoyancy / fluid", icon: "🛟", note: "Physics: floats (or sinks) below a water line, with waves and water resistance", defaults: { surface: 700, density: 1.5, resist: 3, wave: 12, waveSpeed: 0.6 },
+    params: [{ k: "surface", label: "Water line Y", min: -2000, max: 5000 }, { k: "density", label: "Lift (1 = floats level)", min: 0, max: 5, step: 0.01 }, { k: "resist", label: "Water resistance", min: 0, max: 20, step: 0.1 }, { k: "wave", label: "Wave height", min: 0, max: 100 }, { k: "waveSpeed", label: "Wave speed", min: 0, max: 4, step: 0.01 }] },
+  { type: "attract", label: "Attractor / repulsor", icon: "🧲", note: "Physics: pulls objects to a point or pushes them away (magnets, black holes, explosions)", defaults: { cx: 960, cy: 540, strength: 800, radius: 600, mode: "attract" },
+    params: [{ k: "cx", label: "Centre X", min: -5000, max: 7000, center: true }, { k: "cy", label: "Centre Y", min: -5000, max: 7000 }, { k: "strength", label: "Strength", min: 0, max: 10000 }, { k: "radius", label: "Falloff radius", min: 10, max: 5000 }, { k: "mode", label: "Mode", options: [["attract", "Attract"], ["repel", "Repel"]] }] },
+  { type: "vortex", label: "Vortex / swirl", icon: "🌀", note: "Physics: spins objects around a point while pulling them in or out (tornadoes, drains, magic)", defaults: { cx: 960, cy: 540, spin: 900, pull: 200, radius: 700 },
+    params: [{ k: "cx", label: "Centre X", min: -5000, max: 7000, center: true }, { k: "cy", label: "Centre Y", min: -5000, max: 7000 }, { k: "spin", label: "Spin", min: -5000, max: 5000 }, { k: "pull", label: "Inward pull", min: -3000, max: 3000 }, { k: "radius", label: "Radius", min: 10, max: 5000 }] },
+  { type: "collide", label: "Collision & bounce", icon: "⚽", note: "Physics: a floor (and walls) to land on, objects bumping into each other", defaults: { floor: 1000, walls: true, bodies: true, bounce: 0.5, friction: 0.4 },
+    params: [{ k: "floor", label: "Floor Y", min: -2000, max: 6000 }, { k: "walls", label: "Frame edges are walls", bool: true }, { k: "bodies", label: "Objects bump each other", bool: true }, { k: "bounce", label: "Bounciness", min: 0, max: 1.2, step: 0.01 }, { k: "friction", label: "Friction", min: 0, max: 1, step: 0.01 }] },
 ];
 export const modMeta = (t: ModType) => MOD_TYPES.find((m) => m.type === t)!;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
