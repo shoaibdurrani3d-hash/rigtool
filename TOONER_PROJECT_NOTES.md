@@ -254,6 +254,15 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   - `src/world/turntable.ts`: turnItem(item, deg, round | box) + autoMode; panel "Turntable" makes 4 more views (3/4 left, side, 3/4 right, back) of the selected shapes as groups next to them.
   - 2D lakes drawn with Path scatter (closed shape) get shallows, 3 blurred deep-water bands and a shore line.
   - Limits: objects are flat-shaded simple shapes (no fences in 3D yet: fence = road line), no object selection inside the world (edit by Alt+click remove / re-place), reflections are not rippled (static), 2D scene camera and world camera are separate.
+- ROUND 6 (2026-11-28): editing + files + paint (test `tooner2/tests/browser/stage3i.cjs`, unit tests in `tests/unit/paths.test.ts`, `world.test.ts`):
+  - F5 / Ctrl+R blocked (no reload, work kept); UI text not selectable (fields still are).
+  - `detachItems` (gen/generate.ts): generated items -> plain shapes in their own group (generator marks them `del`). Used by distort / perspective / warp (applyMap: every built-in asset now bends), Edit points, Pen add/delete, Liquify (`editableShapes` in transformTool.ts).
+  - Pen (P): over the selected shape, click outline = add point, anchor = delete (Shift = new path). Tools Add / Delete anchor point (Shift+= / Shift+-; comboOf now names Equal / Minus by the physical key). directTool.ts exports findTarget / readTarget / pointHit / editPoint / drawPoints.
+  - Turntable: groups + generated items, sets "5 sides" / "8 around" / "One angle", Tilt (from above: box shows its top, round squashes).
+  - Files: tabs (store.tabs / active; active tab data lives in the top-level fields, snapTabs() merges), New / Open (several) / Save / Save as, Ctrl+N / O / S / Shift+S / W / PageUp / PageDown, Ctrl+C / X / V / Shift+V copy-paste between files (doc.copyNodes / pasteNodes). Closing a tab or the desktop window asks Save / Don't save / Cancel (AskDialog; Tauri onCloseRequested + core:window:allow-destroy; browser beforeunload).
+  - Inspector uses the live scene again (deferred copy broke typing); Outliner stays deferred.
+  - Liquify (Shift+Q, `src/ui/liquifyTool.tsx`): push, twirl, pucker, bloat, smooth, crystallize, wrinkle; size / strength; [ ] size.
+  - Brush (Shift+B, `src/ui/brushTool.tsx`): size, hardness (soft = shape blur), opacity, round / flat nib, taper, stabilizer, smoothing, pressure; built-in presets + own presets (localStorage t2.brushPresets).
 
 ## Update (14C+): cut pieces are scene objects; clean edges; zoomable cut-out; AI in a worker
 - Cut-out / Auto split pieces now become **props** (PropLayer) cropped to their bounds (`src/engine/pieces.ts`): x/y/z/rx/ry/rot/scale/opacity are timeline tracks (animatable),

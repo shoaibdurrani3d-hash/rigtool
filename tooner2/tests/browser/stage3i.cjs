@@ -78,6 +78,17 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   ok((await node("R")).geom.type === "path" && Math.max(...xs) > 1150 && Math.min(...xs) > 805, `(6) Push: the right edge is dragged out to x = ${Math.round(Math.max(...xs))}, the left edge stays`);
   ok((await S(() => window.__t2.useApp.getState().history.past.length)) > 0, "(6) one undo step");
 
+  // (7) Brush: presets (hard .. soft), a stroke = one shape, my own preset
+  await load({}, []); await p.keyboard.press("Shift+B"); ok((await S(() => window.__t2.useApp.getState().tool)) === "paintbrush", "(7) Shift+B = Brush");
+  await p.click('[data-preset="Soft round"]');
+  const strokeOf = async () => { await p.mouse.move(...(await w2c(700, 500))); await p.mouse.down(); for (let i = 1; i <= 12; i++) await p.mouse.move(...(await w2c(700 + i * 30, 500 + Math.sin(i / 2) * 40))); await p.mouse.up(); await p.waitForTimeout(120); return S(() => { const s = window.__t2.useApp.getState(); return s.doc.scene.nodes[s.doc.scene.root[s.doc.scene.root.length - 1]]; }); };
+  let st1 = await strokeOf();
+  ok(st1 && st1.name === "Brush stroke" && st1.geom.closed && st1.blur > 5 && Math.abs(st1.opacity - 0.85) < 0.01, `(7) Soft round: one filled stroke with a soft edge (blur ${st1 && st1.blur.toFixed(1)}, opacity ${st1 && st1.opacity})`);
+  await p.click('[data-preset="Hard round"]'); st1 = await strokeOf();
+  ok(st1 && !st1.blur && st1.opacity === 1, "(7) Hard round: a crisp edge");
+  await p.click('[data-preset="Calligraphy"]'); await p.fill(".brush-name", "My nib"); await p.click(".brush-save-btn"); await p.waitForTimeout(100);
+  ok(await p.isVisible('[data-preset="My nib"]'), "(7) a custom brush preset is saved and listed");
+
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nall ok");

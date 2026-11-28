@@ -16,6 +16,7 @@ import { worldCameraTool, worldPlaceTool } from "../world/tools";
 import { transformTool } from "../ui/transformTool";
 import { anchorTool, directTool } from "../ui/directTool";
 import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
+import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { areaTool, brushTool, pathTool, placeTool } from "../gen/tools";
 import { symbolTool } from "../gen/symbols";
 
@@ -81,6 +82,7 @@ function Panel() {
       <div className="swatches">{palette.map((c, i) => <button key={c + i} className={"sw" + (c === cur ? " on" : "")} style={{ background: c, outline: c === cur ? "2px solid #fff" : "none" }} title={c} onClick={() => useApp.setState({ fillColor: c })} />)}
         <input type="color" className="sw-pick" value={cur} title="Any colour" onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></div>
       <p className="dim">Rectangle R, Ellipse E, Polygon Y, Star S. Outlines / rounded corners come from the style kit (Look & Light).</p></> },
+    { id: "brushset", title: "Brush · settings & presets", groups: ["Paint"], body: <BrushPanel /> },
     { id: "pens", title: "Pens · options", groups: ["Pens"], body: <div className="penopts">
         <label className="prop"><span>Width</span><input type="number" min={0.5} max={200} step={0.5} value={penOptions.width} onChange={(e) => opt("width", Math.max(0.5, +e.target.value) as never)} /></label>
         <div className="dim">Freehand (N)</div>
@@ -119,6 +121,7 @@ const mode: ModeModule = {
     { id: "delpt", group: "Pens", label: "Delete anchor point", key: "Shift+-", hint: "Click an anchor of the selected shape to remove it", handler: anchorTool("delete") },
     { id: "curve", group: "Pens", label: "Curve pen", key: "Shift+P", hint: "Click points, the curve stays smooth (Alt = corner)", handler: curvePenTool },
     { id: "freehand", group: "Pens", label: "Freehand", key: "N", hint: "Draw freely (tablet pressure = width), smoothed into clean curves", handler: freehandTool },
+    { id: "paintbrush", group: "Paint", label: "Brush", key: "Shift+B", hint: "Paint vector brush strokes: size, hard .. soft edge, opacity, flat nib, stabilizer; presets + your own (panel); [ ] = size", handler: paintBrushTool },
     { id: "gradient", group: "Paint", label: "Gradient", key: "G", hint: "Drag on the selected shape to set its gradient; drag the handles", handler: gradientTool },
     { id: "place", group: "Generate", label: "Place", key: "T", hint: "Click to place the library item (drag up = size)", handler: placeTool },
     { id: "area", group: "Generate", label: "Area fill", key: "F", hint: "Drag a box: filled with the library item (blue noise, far = smaller)", handler: areaTool },
