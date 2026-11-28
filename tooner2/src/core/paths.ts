@@ -9,20 +9,34 @@ const K = 0.5523;
 const node = (x: number, y: number, ix = 0, iy = 0, ox = 0, oy = 0): BNode => ({ x, y, ix, iy, ox, oy });
 
 // SVG path data (absolute M / L / C / Z, as normalizePath writes it) -> sub-paths
+// SVG path data -> sub-paths: M L H V C S Q T Z, absolute and relative, repeated coordinates ("L 1 2 3 4"); quadratic curves become cubic
+// (generated pines / flames / grass are drawn with Q: they used to collapse to 2 points)
 export function parseD(d: string): SubPath[] {
-  const t = d.match(/[MLCZmlcz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?/g) || [], out: SubPath[] = [];
-  let cur: SubPath | null = null, i = 0;
+  const t = d.match(/[MLHVCSQTZmlhvcsqtz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?/gi) || [], out: SubPath[] = [];
+  let cur: SubPath | null = null, i = 0, cmd = "", x = 0, y = 0, sx = 0, sy = 0, qx = 0, qy = 0, lastQ = false, lastC = false;
+  const isNum = (k: number) => k < t.length && !/^[a-z]$/i.test(t[k]);
   const n = () => parseFloat(t[i++]);
+  const last = () => cur!.nodes[cur!.nodes.length - 1];
+  const cubic = (c1x: number, c1y: number, c2x: number, c2y: number, ex: number, ey: number) => { const p = last(); p.ox = c1x - p.x; p.oy = c1y - p.y; cur!.nodes.push(node(ex, ey, c2x - ex, c2y - ey)); x = ex; y = ey; };
   while (i < t.length) {
-    const c = t[i++].toUpperCase();
-    if (c === "M") { cur = { nodes: [node(n(), n())], closed: false }; out.push(cur); }
-    else if (c === "L" && cur) cur.nodes.push(node(n(), n()));
-    else if (c === "C" && cur) { const p = cur.nodes[cur.nodes.length - 1], c1x = n(), c1y = n(), c2x = n(), c2y = n(), x = n(), y = n(); p.ox = c1x - p.x; p.oy = c1y - p.y; cur.nodes.push(node(x, y, c2x - x, c2y - y)); }
-    else if (c === "Z" && cur) {
-      cur.closed = true;
-      const f = cur.nodes[0], l = cur.nodes[cur.nodes.length - 1];
-      if (cur.nodes.length > 1 && Math.abs(f.x - l.x) < 1e-3 && Math.abs(f.y - l.y) < 1e-3) { f.ix = l.ix; f.iy = l.iy; cur.nodes.pop(); }      // the closing point = the first one
-    } else if (!/[MLCZ]/.test(c)) i++;
+    if (/^[a-z]$/i.test(t[i])) cmd = t[i++]; else if (!cmd) { i++; continue; }
+    const C = cmd.toUpperCase(), rel = cmd !== C;
+    if (C === "Z") { if (cur) { cur.closed = true; const f = cur.nodes[0], l = last(); if (cur.nodes.length > 1 && Math.abs(f.x - l.x) < 1e-3 && Math.abs(f.y - l.y) < 1e-3) { f.ix = l.ix; f.iy = l.iy; cur.nodes.pop(); } x = sx; y = sy; } lastQ = lastC = false; cmd = ""; continue; }
+    if (!isNum(i)) { i++; continue; }
+    const ox = rel ? x : 0, oy = rel ? y : 0;
+    if (C === "M") { x = ox + n(); y = oy + n(); sx = x; sy = y; cur = { nodes: [node(x, y)], closed: false }; out.push(cur); cmd = rel ? "l" : "L"; lastQ = lastC = false; continue; }
+    if (!cur) { cur = { nodes: [node(x, y)], closed: false }; out.push(cur); }
+    if (C === "L") { x = ox + n(); y = oy + n(); cur.nodes.push(node(x, y)); lastQ = lastC = false; }
+    else if (C === "H") { x = ox + n(); cur.nodes.push(node(x, y)); lastQ = lastC = false; }
+    else if (C === "V") { y = (rel ? y : 0) + n(); cur.nodes.push(node(x, y)); lastQ = lastC = false; }
+    else if (C === "C") { const a = ox + n(), b = oy + n(), c = ox + n(), e = oy + n(), f = ox + n(), g = oy + n(); cubic(a, b, c, e, f, g); qx = c; qy = e; lastC = true; lastQ = false; }
+    else if (C === "S") { const p = last(), a = lastC ? 2 * p.x - qx : p.x, b = lastC ? 2 * p.y - qy : p.y, c = ox + n(), e = oy + n(), f = ox + n(), g = oy + n(); cubic(a, b, c, e, f, g); qx = c; qy = e; lastC = true; lastQ = false; }
+    else if (C === "Q" || C === "T") {
+      const p = last(); let cx: number, cy: number;
+      if (C === "Q") { cx = ox + n(); cy = oy + n(); } else { cx = lastQ ? 2 * p.x - qx : p.x; cy = lastQ ? 2 * p.y - qy : p.y; }
+      const ex = ox + n(), ey = oy + n();
+      cubic(p.x + (2 / 3) * (cx - p.x), p.y + (2 / 3) * (cy - p.y), ex + (2 / 3) * (cx - ex), ey + (2 / 3) * (cy - ey), ex, ey); qx = cx; qy = cy; lastQ = true; lastC = false;
+    } else i++;
   }
   return out.filter((s) => s.nodes.length > 0);
 }

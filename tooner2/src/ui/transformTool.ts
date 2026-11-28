@@ -39,7 +39,7 @@ export function selectionBox(s: Scene, ids: Id[]): Box | null {
   for (const [gid, gis] of items) for (const c of (s.nodes[gid] as { children: Id[] }).children) { const q = s.nodes[c] as ShapeNode; if (q?.gi !== undefined && gis.has(q.gi) && !q.name.endsWith("cast shadow")) eat(q); }
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
-const mapPaint = (p: Paint | null, f: (x: number, y: number) => [number, number], k: number): Paint | null => {
+export const mapPaint = (p: Paint | null, f: (x: number, y: number) => [number, number], k: number): Paint | null => {
   if (!p) return p;
   if (p.type === "linear") { const a = f(p.x0, p.y0), b = f(p.x1, p.y1); return { ...p, x0: a[0], y0: a[1], x1: b[0], y1: b[1] }; }
   if (p.type === "radial") { const c = f(p.cx, p.cy); return { ...p, cx: c[0], cy: c[1], r: p.r * k }; }

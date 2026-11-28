@@ -100,3 +100,13 @@ describe("Liquify brush", () => {
     sp = circle(); dab(sp, "twirl", 0, 0, 300, 1); expect(Math.abs(pts(sp)[0].y)).toBeGreaterThan(5); expect(Math.hypot(pts(sp)[0].x, pts(sp)[0].y)).toBeCloseTo(100, 3);
   });
 });
+
+describe("parseD reads every path command", () => {
+  it("Q / T / S / H / V, relative commands and repeated coordinates", () => {
+    const q = parseD("M 0 0 Q 50 -100 100 0 T 200 0 Z"); expect(q[0].nodes.length).toBe(3); expect(q[0].closed).toBe(true);
+    expect(q[0].nodes[0].oy).toBeCloseTo(-66.667, 2);
+    const r = parseD("m 10 10 h 20 v 20 l -20 0 z"); expect(r[0].nodes.map((v) => [v.x, v.y])).toEqual([[10, 10], [30, 10], [30, 30], [10, 30]]);
+    const l = parseD("M 0 0 L 1 2 3 4 5 6"); expect(l[0].nodes.length).toBe(4);
+    const c = parseD("M 0 0 C 0 10 10 10 10 0 S 20 -10 20 0"); expect(c[0].nodes.length).toBe(3); expect(c[0].nodes[1].ox).toBeCloseTo(0); expect(c[0].nodes[1].oy).toBeCloseTo(-10);
+  });
+});

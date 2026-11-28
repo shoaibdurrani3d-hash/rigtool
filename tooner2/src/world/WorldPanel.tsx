@@ -5,6 +5,7 @@ import { defaultWorld, orbitCam, removeWorld, setWorld } from "./engine";
 import { WORLD_TEMPLATES, applyWorldTemplate } from "./templates";
 import { TURN_AROUND, TURN_VIEWS, autoMode, turnItem, type TurnMode } from "./turntable";
 import { worldAff } from "../core/geom";
+import { mapPaint } from "../ui/transformTool";
 import { geomToPaths, mapPaths, toD } from "../core/paths";
 import { addNodes, uid } from "../core/doc";
 import type { Item } from "../gen/assets";
@@ -46,17 +47,22 @@ export function TurntablePanel() {
     const add = (id: string) => { const n = sc.nodes[id]; if (!n || !n.visible || seen.has(id)) return; seen.add(id); if (n.kind === "group") n.children.forEach(add); else if (!n.name.endsWith("cast shadow")) shapes.push(n); };      // groups / generators -> their shapes
     s.selection.forEach(add);
     if (!shapes.length) { s.say("Turntable: select one piece of art first (its shapes, its group or a generated item)"); return; }
-    const parts = shapes.map((n) => { const m = worldAff(sc, n, false); return { name: n.name, d: toD(mapPaths(geomToPaths(n.geom), (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]])), fill: n.fill, stroke: n.stroke, opacity: n.opacity }; });
-    const item: Item = { parts, h: 1 }, md = mode === "auto" ? autoMode(item) : mode;
-    let x0 = Infinity, x1 = -Infinity; for (const p of parts) for (const v of (p.d.match(/-?\d*\.?\d+/g) || []).map(Number).filter((_, i) => i % 2 === 0)) { x0 = Math.min(x0, v); x1 = Math.max(x1, v); }
+    const parts = shapes.map((n) => { const m = worldAff(sc, n, false), f = (x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]], k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+      return { name: n.name, d: toD(mapPaths(geomToPaths(n.geom), f)), fill: mapPaint(n.fill, f, k), stroke: n.stroke ? { ...n.stroke, width: n.stroke.width * k } : null, opacity: n.opacity }; });      // gradients move with the shape (they were left at the old place: a pine turned almost invisible)
+    const assets = new Set(shapes.map((n) => { const g = n.parent ? sc.nodes[n.parent] : undefined; return g?.kind === "group" && g.gen ? String(g.gen.asset) : ""; }));
+    const hint = assets.size === 1 && [...assets][0] && !String([...assets][0]).startsWith("u:") ? [...assets][0] : undefined;      // a built-in library item: we know if it is round or boxy
+    const item: Item = { parts, h: 1 }, md = mode === "auto" ? autoMode(item, hint) : mode;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of parts) (p.d.match(/-?\d*\.?\d+/g) || []).map(Number).forEach((v, i) => { if (i % 2 === 0) { x0 = Math.min(x0, v); x1 = Math.max(x1, v); } else { y0 = Math.min(y0, v); y1 = Math.max(y1, v); } });
     const views: [string, number][] = set === "sides" ? TURN_VIEWS.slice(1) : set === "around" ? TURN_AROUND.slice(1) : [[`${angle}°`, angle]];
     if (Math.abs(tilt) > 0.5 && set !== "custom") views.unshift(["Front", 0]);
     const tl = Math.abs(tilt) > 0.5 ? (tilt > 0 ? ` from above ${tilt}°` : ` from below ${-tilt}°`) : "";
-    const step = (x1 - x0) * 1.35 || 200; let next: Scene = sc; const made: string[] = [];
+    const step = (x1 - x0) * 1.35 || 200, rowH = (y1 - y0) * 1.3 || 200, slots: [number, number][] = [];      // a grid: to the right of the art, then rows below (inside the frame)
+    for (let row = 0, col = 1; slots.length < views.length;) { if (x0 + col * step + (x1 - x0) > sc.frame.w && (col > 1 || (row > 0 && col > 0))) { row++; col = 0; continue; } slots.push([col * step, row * rowH]); col++; }
+    let next: Scene = sc; const made: string[] = [];
     views.forEach(([label0, deg], i) => {
       const label = label0 + tl, v = turnItem(item, deg, md, tilt), gid = uid("g");
       const kids = v.parts.map((p) => ({ id: uid("s"), kind: "shape" as const, name: label + " · " + p.name, parent: gid, visible: true, locked: false, opacity: p.opacity ?? 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path" as const, d: p.d || "M 0 0 Z" }, fill: p.fill, stroke: p.stroke ?? null }));
-      next = addNodes(next, [{ id: gid, kind: "group", name: "Turntable: " + label, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: step * (i + 1), y: 0, rot: 0, sx: 1, sy: 1 }, children: kids.map((k) => k.id) }] as never);
+      next = addNodes(next, [{ id: gid, kind: "group", name: "Turntable: " + label, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: slots[i][0], y: slots[i][1], rot: 0, sx: 1, sy: 1 }, children: kids.map((k) => k.id) }] as never);
       next = { ...next, nodes: { ...next.nodes, ...Object.fromEntries(kids.map((k) => [k.id, k])) } };      // the view's shapes live inside its group only
       made.push(gid);
     });
