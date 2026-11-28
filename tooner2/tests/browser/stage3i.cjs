@@ -48,6 +48,27 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await click(anchor[0], anchor[1]);
   const after = await S(() => { const s = window.__t2.useApp.getState(), n = s.doc.scene.nodes[s.selection[0]]; return { n, parent: n && s.doc.scene.nodes[n.parent] }; });
   ok(after.n && after.n.gi === undefined && after.parent && !after.parent.gen, `(4) Pen on the tree: it became plain shapes in its own group ("${after.parent && after.parent.name}")`);
+  // (5) files: tabs, copy in one file + paste in another, close asks to save
+  await load({ R: rect }, ["R"]); await p.keyboard.press("v"); await click(960, 540); await p.keyboard.press("Control+c");
+  await p.click(".file-new"); await p.waitForTimeout(150);
+  let st = await S(() => { const s = window.__t2.useApp.getState(); return { tabs: s.tabs.length, active: s.active, n: s.doc.scene.root.length }; });
+  ok(st.tabs === 2 && st.active === 1 && st.n === 0, `(5) New opens an empty file in a new tab (${st.tabs} tabs)`);
+  await p.keyboard.press("Control+v"); await p.waitForTimeout(100);
+  st = await S(() => { const s = window.__t2.useApp.getState(); return { n: s.doc.scene.root.length, dirty: s.dirty, w: s.doc.scene.nodes[s.doc.scene.root[0]]?.geom?.w }; });
+  ok(st.n === 1 && st.w === 300 && st.dirty, "(5) the rectangle copied in file 1 pastes into file 2");
+  await p.click('.t2-tab[data-tab="0"]'); await p.waitForTimeout(100);
+  ok((await S(() => window.__t2.useApp.getState().doc.scene.nodes.R?.name)) === "R", "(5) clicking tab 1 shows file 1 again");
+  await p.click('.t2-tab[data-tab="1"] .x'); await p.waitForTimeout(150);
+  ok(await p.isVisible('.t2-dialog.ask'), "(5) closing an unsaved file asks: Save / Don't save / Cancel");
+  await p.click('[data-ask="Cancel"]'); await p.waitForTimeout(100);
+  ok((await S(() => window.__t2.useApp.getState().tabs.length)) === 2, "(5) Cancel keeps it open");
+  await p.click('.t2-tab[data-tab="1"] .x'); await p.waitForTimeout(150); await p.click(`[data-ask="Don't save"]`); await p.waitForTimeout(100);
+  st = await S(() => { const s = window.__t2.useApp.getState(); return { tabs: s.tabs.length, r: !!s.doc.scene.nodes.R }; });
+  ok(st.tabs === 1 && st.r, "(5) Don't save closes it; file 1 stays");
+  await S(() => { window.__t2NoPicker = true; window.__t2.useApp.setState({ dirty: true }); });
+  await p.click(".save"); await p.waitForTimeout(300);
+  ok((await S(() => window.__t2.useApp.getState().dirty)) === false, "(5) Save clears the unsaved mark");
+
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nall ok");

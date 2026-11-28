@@ -1,7 +1,7 @@
 // Global actions (every one has a customisable shortcut). Mode tools are registered by App when a mode loads (scope = that mode).
-import { deleteSelection, duplicateNodes, newDoc, drawOrder, isLocked, reorder, type Order } from "../core/doc";
+import { copyNodes, deleteSelection, duplicateNodes, newDoc, drawOrder, isLocked, pasteNodes, reorder, type Clip, type Order } from "../core/doc";
 import { fromJSON, toJSON } from "../core/serialize";
-import { openText, saveText, isDesktop } from "../platform";
+import { openTexts, saveText, isDesktop } from "../platform";
 import { MODES } from "../modes/registry";
 import { register } from "./shortcuts";
 import { useApp, vp } from "./store";
@@ -13,25 +13,72 @@ export function fitFrame() {
 }
 export function zoomBy(f: number) { const s = S(); s.setView({ zoom: Math.min(64, Math.max(0.02, s.view.zoom * f)) }); }
 
-export async function saveDoc() {
+// ---- files: several open at once (tabs); copy / paste works between them
+export async function saveDoc(as = false): Promise<boolean> {
   const s = S(), name = (s.doc.meta.name || "scene").replace(/[^\w.-]+/g, "_") + ".t2.json";
-  const got = await saveText(name, toJSON(s.doc), isDesktop() ? s.fileName : null);
-  if (got) useApp.setState({ dirty: false, fileName: got, message: "Saved " + got });
+  const got = await saveText(name, toJSON(s.doc), isDesktop() && !as ? s.fileName : null);
+  if (got) { const nm = got.split(/[\\/]/).pop()!.replace(/\.t2\.json$|\.json$/, ""); useApp.setState((st) => ({ dirty: false, fileName: got, doc: { ...st.doc, meta: { ...st.doc.meta, name: nm } }, message: "Saved " + got })); }
+  return !!got;
 }
+// ask with buttons (a small dialog); resolves with the button's label
+export const askUser = (title: string, text: string, buttons: string[]) => new Promise<string>((resolve) => useApp.setState({ ask: { title, text, buttons, resolve: (b) => { useApp.setState({ ask: null }); resolve(b); } } }));
+const blank = () => { const s = S(); return !s.dirty && !s.fileName && !s.doc.scene.root.length; };
+export function newFile() { S().newTab(newDoc("Untitled " + (S().tabs.length + 1))); requestAnimationFrame(fitFrame); }
 export async function openDoc() {
-  const f = await openText();
-  if (!f) return;
-  try { const { doc, warnings } = fromJSON(f.text); S().loadDoc(doc, f.name); S().say("Opened " + f.name + (warnings.length ? ` (${warnings.length} warning(s): ${warnings[0]})` : "")); requestAnimationFrame(fitFrame); }
-  catch (e) { S().say("Could not open: " + (e as Error).message); }
+  const files = await openTexts(true);
+  for (const f of files) {
+    try {
+      const { doc, warnings } = fromJSON(f.text), nm = f.name.split(/[\\/]/).pop()!.replace(/\.t2\.json$|\.json$/, "");
+      const d = { ...doc, meta: { ...doc.meta, name: nm || doc.meta.name } };
+      const open = S().snapTabs().findIndex((t) => t.fileName === f.name && isDesktop());
+      if (open >= 0) { S().switchTab(open); continue; }      // already open: just show it
+      if (blank()) S().loadDoc(d, f.name); else S().newTab(d, f.name);
+      S().say("Opened " + nm + (warnings.length ? ` (${warnings.length} warning(s): ${warnings[0]})` : ""));
+    } catch (e) { S().say("Could not open " + f.name + ": " + (e as Error).message); }
+  }
+  if (files.length) requestAnimationFrame(fitFrame);
 }
+// close a tab; unsaved changes: Save / Don't save / Cancel. Returns false when cancelled.
+export async function closeFile(i = S().active): Promise<boolean> {
+  const t = S().snapTabs()[i]; if (!t) return true;
+  if (t.dirty) {
+    S().switchTab(i);
+    const a = await askUser("Save changes?", `"${t.doc.meta.name}" has unsaved changes.`, ["Save", "Don't save", "Cancel"]);
+    if (a === "Cancel") return false;
+    if (a === "Save" && !(await saveDoc())) return false;
+  }
+  S().closeTab(S().snapTabs().findIndex((q) => q.id === t.id));
+  return true;
+}
+// before the app closes: every unsaved file asks (true = go ahead and close)
+export async function confirmQuit(): Promise<boolean> {
+  const dirty = S().snapTabs().filter((t) => t.dirty);
+  if (!dirty.length) return true;
+  const a = await askUser("Save changes before closing?", dirty.length === 1 ? `"${dirty[0].doc.meta.name}" has unsaved changes.` : `${dirty.length} files have unsaved changes: ${dirty.map((t) => t.doc.meta.name).join(", ")}.`, ["Save all", "Don't save", "Cancel"]);
+  if (a === "Cancel") return false;
+  if (a === "Don't save") return true;
+  for (const t of dirty) { const i = S().snapTabs().findIndex((q) => q.id === t.id); S().switchTab(i); if (!(await saveDoc())) return false; }
+  return true;
+}
+let clip: Clip | null = null;
+export function copySel(cut = false) { const s = S(), c = copyNodes(s.doc.scene, s.selection); if (!c) return; clip = c; s.say(`${cut ? "Cut" : "Copied"} ${c.roots.length} item(s) - paste in any open file (Ctrl+V)`); if (cut) s.setScene(deleteSelection(s.doc.scene, s.selection), "Cut"); }
+export function pasteClip(inPlace = false) { const s = S(); if (!clip) { s.say("Nothing copied yet"); return; } const r = pasteNodes(s.doc.scene, clip, inPlace ? 0 : 20, inPlace ? 0 : 20); s.setScene(r.scene, "Paste"); s.select(r.ids); }
 
 export function registerGlobalActions() {
   const g = (id: string, label: string, defaults: string[], run: () => void) => register({ id, label, scope: "global", defaults, run });
   g("undo", "Undo", ["Ctrl+Z"], () => S().undo());
   g("redo", "Redo", ["Ctrl+Shift+Z", "Ctrl+Y"], () => S().redo());
-  g("save", "Save scene", ["Ctrl+S"], () => void saveDoc());
-  g("open", "Open scene", ["Ctrl+O"], () => void openDoc());
-  g("new", "New scene", ["Ctrl+Alt+N"], () => { if (!S().dirty || confirm("Discard the unsaved changes?")) { S().loadDoc(newDoc()); fitFrame(); } });
+  g("save", "Save file", ["Ctrl+S"], () => void saveDoc());
+  g("saveAs", "Save file as…", ["Ctrl+Shift+S"], () => void saveDoc(true));
+  g("open", "Open file(s) (each in a tab)", ["Ctrl+O"], () => void openDoc());
+  g("new", "New file (new tab)", ["Ctrl+N", "Ctrl+Alt+N"], newFile);
+  g("closeFile", "Close file (tab)", ["Ctrl+W"], () => void closeFile());
+  g("nextFile", "Next file tab", ["Ctrl+PageDown"], () => { const s = S(); s.switchTab((s.active + 1) % s.tabs.length); });
+  g("prevFile", "Previous file tab", ["Ctrl+PageUp"], () => { const s = S(); s.switchTab((s.active + s.tabs.length - 1) % s.tabs.length); });
+  g("copy", "Copy (also to another open file)", ["Ctrl+C"], () => copySel());
+  g("cut", "Cut", ["Ctrl+X"], () => copySel(true));
+  g("paste", "Paste", ["Ctrl+V"], () => pasteClip());
+  g("pasteInPlace", "Paste in place", ["Ctrl+Shift+V"], () => pasteClip(true));
   g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
   g("duplicate", "Duplicate selected", ["Ctrl+D"], () => { const s = S(); if (!s.selection.length) return; const r = duplicateNodes(s.doc.scene, s.selection); s.setScene(r.scene, "Duplicate"); s.select(r.ids); });
   g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !isLocked(s.doc.scene, n.id)).map((n) => n.id)); });

@@ -1,9 +1,10 @@
 // Layout + mode loading + the global key handler + test hooks.
 import { useEffect, useState } from "react";
 import { MODES, enterMode, loadedModes, modeLog, type ModeModule } from "../modes/registry";
-import { registerGlobalActions, fitFrame } from "./actions";
+import { registerGlobalActions, fitFrame, confirmQuit } from "./actions";
+import { isDesktop, onWindowClose } from "../platform";
 import { comboOf, findAction, register } from "./shortcuts";
-import { ModePanel, ShortcutsDialog, StatusBar, Toolbar, TopBar } from "./Chrome";
+import { AskDialog, FileTabs, ModePanel, ShortcutsDialog, StatusBar, Toolbar, TopBar } from "./Chrome";
 import { Inspector, Outliner } from "./Panels";
 import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
 import { live, useApp } from "./store";
@@ -47,6 +48,7 @@ export default function App() {
 
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
+      if (useApp.getState().ask) { if (e.key === "Escape") useApp.getState().ask!.resolve("Cancel"); return; }      // the save question is open
       if (useApp.getState().dialog && e.key !== "Escape") return;
       if (e.key === "Escape" && useApp.getState().dialog) { useApp.setState({ dialog: null }); return; }
       const c = comboOf(e);
@@ -61,14 +63,18 @@ export default function App() {
     };
     const noReload = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k === "f5" || ((e.ctrlKey || e.metaKey) && k === "r")) { e.preventDefault(); e.stopPropagation(); } };      // F5 / Ctrl+R would reload the page and lose the open work
     window.addEventListener("keydown", noReload, true);
+    const unload = (e: BeforeUnloadEvent) => { if (useApp.getState().snapTabs().some((t) => t.dirty)) { e.preventDefault(); e.returnValue = ""; } };      // browser: warn before leaving with unsaved files
+    if (!isDesktop()) window.addEventListener("beforeunload", unload);
+    void onWindowClose(confirmQuit);      // desktop: the close button asks to save
     window.addEventListener("keydown", kd);
     requestAnimationFrame(() => requestAnimationFrame(fitFrame));
-    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keydown", noReload, true); };
+    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keydown", noReload, true); window.removeEventListener("beforeunload", unload); };
   }, []);
 
   return (
     <div className="t2-app">
       <TopBar />
+      <FileTabs />
       <div className="t2-main">
         <div className="t2-left" style={{ width: lw }}><Toolbar /><ModePanel /></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
@@ -78,6 +84,7 @@ export default function App() {
       </div>
       <StatusBar />
       <ShortcutsDialog />
+      <AskDialog />
     </div>
   );
 }

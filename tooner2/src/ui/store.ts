@@ -6,7 +6,17 @@ import type { Doc, Id, Scene } from "../core/types";
 import type { View } from "../render/renderer";
 import type { ModeId } from "../modes/registry";
 
+// an open file (tab). The active tab's data lives in the top-level fields (doc, history, ...); the others are kept here.
+export interface Tab { id: string; doc: Doc; history: History; dirty: boolean; fileName: string | null; selection: Id[]; view: View }
+export interface Ask { title: string; text: string; buttons: string[]; resolve: (b: string) => void }
 export interface AppState {
+  tabs: Tab[];
+  active: number;
+  ask: Ask | null;
+  newTab: (d: Doc, fileName?: string | null) => void;
+  switchTab: (i: number) => void;
+  closeTab: (i: number) => void;
+  snapTabs: () => Tab[];
   doc: Doc;
   selection: Id[];
   mode: ModeId;
@@ -34,8 +44,22 @@ export interface AppState {
   say: (m: string | null) => void;
 }
 
+let tabSeq = 1;
+const firstDoc = newDoc();
 export const useApp = create<AppState>((set, get) => ({
-  doc: newDoc(),
+  tabs: [{ id: "t1", doc: firstDoc, history: newHistory(), dirty: false, fileName: null, selection: [], view: { cx: 960, cy: 540, zoom: 0.5 } }],
+  active: 0,
+  ask: null,
+  snapTabs: () => { const s = get(); return s.tabs.map((t, i) => (i === s.active ? { ...t, doc: s.doc, history: s.history, dirty: s.dirty, fileName: s.fileName, selection: s.selection, view: s.view } : t)); },
+  newTab: (d, fileName = null) => { const s = get(), tabs = s.snapTabs(), t: Tab = { id: "t" + ++tabSeq, doc: d, history: newHistory(), dirty: false, fileName, selection: [], view: s.view }; set({ tabs: [...tabs, t], active: tabs.length, doc: d, history: t.history, dirty: false, fileName, selection: [] }); },
+  switchTab: (i) => { const s = get(); if (i === s.active || !s.tabs[i]) return; const tabs = s.snapTabs(), t = tabs[i]; set({ tabs, active: i, doc: t.doc, history: t.history, dirty: t.dirty, fileName: t.fileName, selection: t.selection, view: t.view }); },
+  closeTab: (i) => {
+    const s = get(), tabs = s.snapTabs().filter((_, k) => k !== i);
+    if (!tabs.length) { const d = newDoc(); tabs.push({ id: "t" + ++tabSeq, doc: d, history: newHistory(), dirty: false, fileName: null, selection: [], view: s.view }); }
+    const a = Math.min(i < s.active ? s.active - 1 : i === s.active ? Math.max(0, i - 1) : s.active, tabs.length - 1), t = tabs[a];
+    set({ tabs, active: a, doc: t.doc, history: t.history, dirty: t.dirty, fileName: t.fileName, selection: t.selection, view: t.view });
+  },
+  doc: firstDoc,
   selection: [],
   mode: "environment",
   modeReady: false,

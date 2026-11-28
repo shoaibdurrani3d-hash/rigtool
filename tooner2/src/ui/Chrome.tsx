@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
-import { openDoc, saveDoc } from "./actions";
+import { closeFile, newFile, openDoc, saveDoc } from "./actions";
 import { live, useApp } from "./store";
 
 export function TopBar() {
@@ -19,13 +19,43 @@ export function TopBar() {
         ))}
       </div>
       <div className="file">
-        <button onClick={() => void openDoc()} title="Open (Ctrl+O)">Open</button>
-        <button className="save" onClick={() => void saveDoc()} title="Save / export scene JSON (Ctrl+S)">Save{dirty ? " •" : ""}</button>
+        <button className="file-new" onClick={newFile} title="New file in a new tab (Ctrl+N)">New</button>
+        <button className="file-open" onClick={() => void openDoc()} title="Open one or more files, each in its own tab (Ctrl+O)">Open</button>
+        <button className="save" onClick={() => void saveDoc()} title="Save (Ctrl+S)">Save{dirty ? " •" : ""}</button>
+        <button className="save-as" onClick={() => void saveDoc(true)} title="Save as a new file (Ctrl+Shift+S)">Save as</button>
         <button disabled={!h.past.length} onClick={() => s.undo()} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!h.future.length} onClick={() => s.redo()} title="Redo (Ctrl+Shift+Z)">↷</button>
         <PlayButton />
         <button className="keys" onClick={() => useApp.setState({ dialog: "shortcuts" })} title="Keyboard shortcuts (F1)">⌨</button>
         <span className="docname">{name}</span>
+      </div>
+    </div>
+  );
+}
+
+// open files: click = show it, × = close (asks to save), + = new file. Copy (Ctrl+C) in one file, paste (Ctrl+V) in another.
+export function FileTabs() {
+  const tabs = useApp((s) => s.tabs), active = useApp((s) => s.active), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name);
+  return (
+    <div className="t2-tabs" role="tablist">
+      {tabs.map((t, i) => { const on = i === active, d = on ? dirty : t.dirty, nm = on ? name : t.doc.meta.name;
+        return <div key={t.id} role="tab" className={"t2-tab" + (on ? " on" : "")} data-tab={i} title={(t.fileName ?? nm) + (d ? " (unsaved)" : "")} onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); void closeFile(i); } }} onClick={() => useApp.getState().switchTab(i)}>
+          <span className="nm">{nm}</span>{d ? <span className="dot">•</span> : null}
+          <button className="x" title="Close (Ctrl+W)" onClick={(e) => { e.stopPropagation(); void closeFile(i); }}>×</button>
+        </div>; })}
+      <button className="t2-tab-new" title="New file (Ctrl+N)" onClick={newFile}>+</button>
+    </div>
+  );
+}
+// a question with buttons (save changes? ...)
+export function AskDialog() {
+  const ask = useApp((s) => s.ask);
+  if (!ask) return null;
+  return (
+    <div className="t2-dialog-bg">
+      <div className="t2-dialog ask" role="dialog">
+        <h3>{ask.title}</h3><p>{ask.text}</p>
+        <div className="row">{ask.buttons.map((b, i) => <button key={b} data-ask={b} className={i === 0 ? "primary" : ""} autoFocus={i === 0} onClick={() => ask.resolve(b)}>{b}</button>)}</div>
       </div>
     </div>
   );

@@ -30,19 +30,29 @@ export async function saveText(suggested: string, text: string, existing?: strin
   return suggested;
 }
 
-export async function openText(): Promise<{ name: string; text: string } | null> {
+export async function openText(): Promise<{ name: string; text: string } | null> { return (await openTexts(false))[0] ?? null; }
+// one or more scene files (each opens in its own tab)
+export async function openTexts(multiple = true): Promise<{ name: string; text: string }[]> {
   if (isDesktop()) {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const fs = await import("@tauri-apps/plugin-fs");
-    const path = await open({ multiple: false, filters: FILTERS });
-    if (!path || Array.isArray(path)) return null;
-    return { name: path, text: await fs.readTextFile(path) };
+    const got = await open({ multiple, filters: FILTERS });
+    if (!got) return [];
+    const paths = Array.isArray(got) ? got : [got];
+    return Promise.all(paths.map(async (path) => ({ name: path, text: await fs.readTextFile(path) })));
   }
   return new Promise((res) => {
     const inp = document.createElement("input");
-    inp.type = "file"; inp.accept = ".json,application/json"; inp.className = "t2-open-input"; inp.style.display = "none";
-    inp.onchange = async () => { const f = inp.files?.[0]; inp.remove(); res(f ? { name: f.name, text: await f.text() } : null); };
+    inp.type = "file"; inp.accept = ".json,application/json"; inp.multiple = multiple; inp.className = "t2-open-input"; inp.style.display = "none";
+    inp.onchange = async () => { const fl = [...(inp.files ?? [])]; inp.remove(); res(await Promise.all(fl.map(async (f) => ({ name: f.name, text: await f.text() })))); };
     document.body.appendChild(inp);
     inp.click();
   });
+}
+// the desktop window's close button: ask first (handler returns true = close now)
+export async function onWindowClose(ask: () => Promise<boolean>): Promise<void> {
+  if (!isDesktop()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const w = getCurrentWindow();
+  await w.onCloseRequested(async (e) => { e.preventDefault(); if (await ask()) await w.destroy(); });
 }

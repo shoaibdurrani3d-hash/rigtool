@@ -137,3 +137,13 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .kind-title { margin-bottom: 4px; }
 @keyframes kindIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .t2-modepanel .seg.wrap { flex-wrap: wrap; } .t2-modepanel .seg.wrap button { flex: 1 0 30%; border-bottom: 1px solid #4a5060; }
+
+/* open files (tabs) + the ask dialog */
+.t2-tabs { display: flex; gap: 2px; padding: 3px 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+.t2-tab { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border: 1px solid var(--line); border-bottom: none; border-radius: 5px 5px 0 0; background: var(--panel); color: var(--dim); cursor: pointer; white-space: nowrap; max-width: 220px; }
+.t2-tab.on { color: var(--text); background: #343a46; }
+.t2-tab .nm { overflow: hidden; text-overflow: ellipsis; } .t2-tab .dot { color: #ffd27a; }
+.t2-tab .x { border: none; background: transparent; padding: 0 5px; line-height: 1; color: inherit; } .t2-tab .x:hover { background: #4a3a3a; }
+.t2-tab-new { padding: 2px 9px; border-radius: 5px 5px 0 0; }
+.t2-dialog.ask { width: 380px; } .t2-dialog.ask h3 { margin: 0 0 6px; } .t2-dialog.ask p { color: var(--dim); }
+.t2-dialog.ask .row { display: flex; gap: 6px; justify-content: flex-end; } .t2-dialog.ask button.primary { background: #2c5596; }

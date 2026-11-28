@@ -1,5 +1,5 @@
 // Pure document operations: every function returns a NEW scene (structural sharing), so undo is just keeping old scenes.
-import { FORMAT, VERSION, type Doc, type Geom, type GroupNode, type Id, type Look, type Scene, type SceneNode, type ShapeNode } from "./types";
+import { FORMAT, VERSION, type Doc, type Geom, type GroupNode, type Id, type Look, type Scene, type SceneNode, type ShapeNode, type Transform } from "./types";
 
 let seq = 0;
 export const uid = (p = "n") => p + Date.now().toString(36) + (seq++).toString(36) + Math.floor(Math.random() * 1296).toString(36);
@@ -173,4 +173,40 @@ export function itemOf(s: Scene, id: Id): Id[] {
   const g = s.nodes[n.parent];
   if (!g || g.kind !== "group" || !g.gen) return [id];
   return g.children.filter((c) => { const q = s.nodes[c]; return q && q.kind === "shape" && q.gi === n.gi; });
+}
+
+// copy / paste (also between open files): the selected nodes with everything under them, as plain data
+export interface Clip { roots: Id[]; nodes: Record<Id, SceneNode> }
+export function copyNodes(s: Scene, ids: Id[]): Clip | null {
+  const top = ids.filter((id) => s.nodes[id] && !ids.some((o) => o !== id && subtree(s, o, []).includes(id)));
+  if (!top.length) return null;
+  const nodes: Record<Id, SceneNode> = {};
+  for (const id of top) for (const x of subtree(s, id, [])) {
+    const n = JSON.parse(JSON.stringify(s.nodes[x])) as SceneNode;
+    if (x === id && n.parent) { const W = worldTransformOf(s, n.parent); n.t = composeT(W, n.t); }      // a copied child keeps where it is on the page
+    nodes[x] = n;
+  }
+  return { roots: top, nodes };
+}
+export function pasteNodes(s: Scene, clip: Clip, dx = 0, dy = 0): { scene: Scene; ids: Id[] } {
+  const map = new Map<Id, Id>(); for (const id of Object.keys(clip.nodes)) map.set(id, uid(clip.nodes[id].kind === "group" ? "g" : "s"));
+  const nodes = { ...s.nodes }, made: Id[] = [];
+  for (const [oldId, newId] of map) {
+    const c = JSON.parse(JSON.stringify(clip.nodes[oldId])) as SceneNode, root = clip.roots.includes(oldId);
+    c.id = newId; c.parent = root ? null : map.get(c.parent!) ?? null;
+    if (c.kind === "group") c.children = c.children.map((k) => map.get(k)!).filter(Boolean);
+    if (root) { c.t = { ...c.t, x: c.t.x + dx, y: c.t.y + dy }; made.push(newId); if (c.kind === "shape") delete c.gi; }
+    nodes[newId] = c;
+  }
+  return { scene: { ...s, nodes, root: [...s.root, ...made] }, ids: made };
+}
+// a group chain's transform folded into a child's own (translate / rotate / scale; skewed parents keep the child's local transform)
+function worldTransformOf(s: Scene, id: Id): Transform[] { const out: Transform[] = []; for (let n = s.nodes[id]; n; n = n.parent ? s.nodes[n.parent] : undefined!) out.unshift(n.t); return out; }
+function composeT(chain: Transform[], t: Transform): Transform {
+  let r = { ...t };
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const p = chain[i], a = (p.rot * Math.PI) / 180, x = r.x * p.sx, y = r.y * p.sy;
+    r = { x: p.x + x * Math.cos(a) - y * Math.sin(a), y: p.y + x * Math.sin(a) + y * Math.cos(a), rot: r.rot + p.rot, sx: r.sx * p.sx, sy: r.sy * p.sy };
+  }
+  return r;
 }
