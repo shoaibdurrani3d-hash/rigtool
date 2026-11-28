@@ -48,6 +48,19 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await p.click(".path-from-sel"); await p.waitForTimeout(200); s = await st(); g = await lastGen();
   ok(g && !s.nodes.C && g.gen.path.length > 12 && Math.max(...g.gen.path.map((q) => q[0])) > 1190, "(2) Use selected path: the ellipse became the path of the trees (the shape is replaced)");
 
+  // (3) shape brushes: make from the selection, draw with them
+  const leaf = { ...rect("L", 400, 300, 60, 24, "#3a9a40"), geom: { type: "ellipse", rx: 30, ry: 12 } };
+  const stroke = async (y) => { const pts = []; for (let i = 0; i <= 10; i++) pts.push([500 + i * 70, y + Math.sin(i / 2) * 60]); await drag(pts, 3); return S(() => { const s = window.__t2.useApp.getState(), sc = s.doc.scene, g = sc.nodes[s.selection[0]]; return g ? { name: g.name, kind: g.kind, n: (g.children || []).length, xs: (g.children || []).map((c) => sc.nodes[c].geom.d) } : null; }); };
+  for (const [kind, y] of [["scatter", 250], ["art", 500], ["pattern", 750]]) {
+    await load({ L: leaf }, ["L"]); await p.keyboard.press("v"); await click(400, 300);
+    await p.keyboard.press("Shift+B"); await p.click(`.brush-mk-kind [data-v="${kind}"]`); await p.fill(".brush-mk-name", "Leaf " + kind); await p.click(".brush-make-btn"); await p.waitForTimeout(100);
+    const r = await stroke(y);
+    const okN = kind === "art" ? r && r.n === 1 : r && r.n >= 5;
+    ok(r && r.kind === "group" && okN && (await p.isVisible(`[data-preset="Leaf ${kind}"]`)), `(3) ${kind} brush from a leaf shape: "${r && r.name}" with ${r && r.n} shape(s), preset listed`);
+  }
+  await p.click('[data-preset="Hard round"]'); const hr = await stroke(900);
+  ok(hr && hr.kind === "shape", "(3) back to a paint preset: a normal brush stroke again");
+
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nall ok");
