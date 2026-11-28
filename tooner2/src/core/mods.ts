@@ -7,7 +7,10 @@ import { noise1, seedOf } from "./motion";
 import { geomToPaths } from "./paths";
 import { affApply, worldAff } from "./geom";
 
-export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | PhysType | DeformType;
+export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | PhysType | DeformType | StyleType;
+// time & style (A6): drawn by the renderer (an empty list = the whole scene for posterize / pixelate / colour split)
+export type StyleType = "posterize" | "echo" | "pixelate" | "chroma";
+export const STYLE: ModType[] = ["posterize", "echo", "pixelate", "chroma"];
 // deformers + stroke modifiers (A5): they reshape the outlines (src/core/deform.ts); repeater makes copies when drawing
 export type DeformType = "bend" | "twist" | "squash" | "lattice" | "liquify" | "mirror" | "trim" | "taper" | "boil" | "repeater" | "simplify";
 export const DEFORM: ModType[] = ["bend", "twist", "squash", "lattice", "liquify", "mirror", "trim", "taper", "boil", "simplify"];
@@ -75,6 +78,15 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
     params: [{ k: "count", label: "Copies", min: 1, max: 60, step: 1 }, { k: "dx", label: "Move X", min: -1000, max: 1000 }, { k: "dy", label: "Move Y", min: -1000, max: 1000 }, { k: "rot", label: "Turn°", min: -180, max: 180, step: 0.5 }, { k: "scale", label: "Scale each", min: 0.2, max: 1.5, step: 0.01 }, { k: "fade", label: "Fade each", min: 0, max: 1, step: 0.01 }] },
   { type: "simplify", label: "Smooth / simplify", icon: "∽", note: "Stroke: fewer points and smoother curves for messy (drawn / traced / AI) paths", defaults: { tolerance: 4, smooth: 0.5 },
     params: [{ k: "tolerance", label: "Simplify", min: 0, max: 40, step: 0.1 }, { k: "smooth", label: "Smooth", min: 0, max: 1, step: 0.01 }] },
+  // ---- time & style (A6) ----
+  { type: "posterize", label: "Posterize time (stepped)", icon: "🎞", note: "Time & style: the animation snaps to a lower frame rate - anime on 2s / 3s, stop-motion. Empty list = the whole scene", defaults: { fps: 12 },
+    params: [{ k: "fps", label: "Target fps", min: 1, max: 30, step: 1 }] },
+  { type: "echo", label: "Echo / motion trail", icon: "👻", note: "Time & style: fainter copies of where it was a few frames ago - speed lines, magic, ghosts", defaults: { count: 4, delay: 2, decay: 0.55 },
+    params: [{ k: "count", label: "Echoes", min: 1, max: 20, step: 1 }, { k: "delay", label: "Frames apart", min: 0.25, max: 12, step: 0.25 }, { k: "decay", label: "Opacity each", min: 0.05, max: 0.95, step: 0.01 }] },
+  { type: "pixelate", label: "Pixelate / mosaic", icon: "▩", note: "Time & style: big square pixels - retro looks, transitions, censoring. Empty list = the whole scene", defaults: { size: 12 },
+    params: [{ k: "size", label: "Pixel size", min: 0, max: 200, step: 0.5 }] },
+  { type: "chroma", label: "Colour split / glitch", icon: "🌈", note: "Time & style: red / blue edges and sliding glitch bands - impacts, screens, sci-fi. Empty list = the whole scene", defaults: { shift: 4, glitch: 0.3, pulse: false, rate: 1 },
+    params: [{ k: "shift", label: "Colour split", min: 0, max: 60, step: 0.1 }, { k: "glitch", label: "Glitch", min: 0, max: 1, step: 0.01 }, { k: "pulse", label: "Pulse the glitch", bool: true }, { k: "rate", label: "Pulse speed", min: 0.1, max: 6, step: 0.05 }] },
 ];
 export const modMeta = (t: ModType) => MOD_TYPES.find((m) => m.type === t)!;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);

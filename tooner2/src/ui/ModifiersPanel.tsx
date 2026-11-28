@@ -2,7 +2,7 @@
 // rename, reorder, delete; edit its affect list (add / set from the selection, select them, remove one) and its settings - every number has a
 // keyframe button (◇ / ◆), so a modifier can grow, calm down or change speed over time.
 import type { Id, Scene } from "../core/types";
-import { DEFORM, MOD_TYPES, PHYS, STROKE, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
+import { DEFORM, MOD_TYPES, PHYS, STROKE, STYLE, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
 import { MODK, newAnim } from "../core/anim";
 import { bakePhysics } from "../core/physics";
 import { cage } from "./cageTool";
@@ -27,9 +27,10 @@ export function ModifiersPanel() {
     <h4>Modifiers <span className="dim">({mods.length})</span></h4>
     <label className="prop"><span>Add</span><select className="mod-add" value="" onChange={(e) => { if (e.target.value) add(e.target.value as ModType); }}>
       <option value="">+ add a modifier…</option>
-      <optgroup label="Motion">{MOD_TYPES.filter((t) => !PHYS.includes(t.type) && !DEFORM.includes(t.type) && !STROKE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Motion">{MOD_TYPES.filter((t) => !PHYS.includes(t.type) && !DEFORM.includes(t.type) && !STROKE.includes(t.type) && !STYLE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Deform">{MOD_TYPES.filter((t) => DEFORM.includes(t.type) && !STROKE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Stroke & copies">{MOD_TYPES.filter((t) => STROKE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Time & style">{MOD_TYPES.filter((t) => STYLE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Physics & forces">{MOD_TYPES.filter((t) => PHYS.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup></select></label>
     {mods.some((m) => PHYS.includes(m.type) && m.on) ? <div className="row phys-bar"><span className="dim">Physics plays on the timeline (cached)</span><button className="phys-bake" title="Write the simulation as position / rotation keys and switch the physics modifiers off (Undo brings them back)" onClick={() => { const sc = S().doc.scene; S().setScene(bakePhysics(sc, 1), "Bake physics to keys"); S().setFrame(S().frame); }}>Bake to keys</button></div> : null}
     {!mods.length ? <p className="dim always">Select objects, then add a modifier: it moves only the objects in its list (Wiggle, Wave, Orbit, Path follow, Stagger, Flicker, Blink, Wind). Play with K or the timeline.</p> : null}
@@ -52,7 +53,7 @@ function ModCard({ m, i, n, scene, sel }: { m: Modifier; i: number; n: number; s
     {m.type === "lattice" ? <div className="row"><button className="mod-cage" title="Drag the cage points on the canvas" onClick={() => { cage.mod = m.id; if (!m.targets.length) { S().say("Put an object in its list first (+ Add selected)"); return; } useApp.setState({ tool: "cage" }); }}>▦ Edit cage on canvas</button><button className="mod-cage-reset" onClick={() => edit(m.id, (q) => ({ ...q, p: { ...q.p, pts: "" } }), "Reset cage")}>Reset</button></div> : null}
     <div className="mod-aff">
       <span className="dim">Affects:</span>
-      {m.targets.length ? m.targets.map((id) => <span key={id} className="chip">{scene.nodes[id]?.name ?? "(gone)"}<button title="Remove from the list" onClick={() => edit(m.id, (q) => ({ ...q, targets: q.targets.filter((t) => t !== id) }), "Modifier: remove object")}>×</button></span>) : <span className="dim">nothing yet</span>}
+      {m.targets.length ? m.targets.map((id) => <span key={id} className="chip">{scene.nodes[id]?.name ?? "(gone)"}<button title="Remove from the list" onClick={() => edit(m.id, (q) => ({ ...q, targets: q.targets.filter((t) => t !== id) }), "Modifier: remove object")}>×</button></span>) : <span className="dim mod-whole">{m.type === "posterize" || m.type === "pixelate" || m.type === "chroma" ? "Affects: the whole scene" : "nothing yet"}</span>}
     </div>
     <div className="row mod-aff-btns">
       <button className="mod-addsel" disabled={!sel.length} onClick={() => edit(m.id, (q) => ({ ...q, targets: [...new Set([...q.targets, ...tops(S().doc.scene, S().selection)])] }), "Modifier: add the selection")}>+ Add selected</button>

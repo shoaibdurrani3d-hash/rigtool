@@ -15,8 +15,10 @@
     "@tauri-apps/api": "^2.1.1",
     "@tauri-apps/plugin-dialog": "^2.0.1",
     "@tauri-apps/plugin-fs": "^2.0.3",
+    "mp4-muxer": "^5.2.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "webm-muxer": "^5.1.4",
     "zustand": "^4.5.5"
   },
   "devDependencies": {

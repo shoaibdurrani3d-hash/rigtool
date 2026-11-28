@@ -34,8 +34,8 @@ interface Entry { slot: Slot; x0: number; y0: number; w: number; h: number }
 export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number; sync: number; post: boolean }
 
 const VS = `#version 300 es
-layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa;
-uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade;
+layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx;
+uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade; flat out vec4 vFx;
 const vec2 Q[6] = vec2[6](vec2(0.,0.), vec2(1.,0.), vec2(0.,1.), vec2(1.,0.), vec2(1.,1.), vec2(0.,1.));
 void main() {
   vec2 q = Q[gl_VertexID], l = mix(aRect.xy, aRect.zw, q);      // corners (x0, y0, x1, y1): strips of a swaying shape share their edges exactly
@@ -46,15 +46,20 @@ void main() {
     w.x += b; w.y += 0.5 * b * b / aSw.y;
   }
   vec2 s = (w - uView.yz) * uView.x + uSize * 0.5;
-  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y; vW = w; vWa = aWa; vFade = aLH.w;
+  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y; vW = w; vWa = aWa; vFade = aLH.w; vFx = aFx;
   gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.);
 }`;
 const FS = `#version 300 es
 precision mediump float; precision mediump sampler2DArray;
-in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; uniform sampler2DArray uTex; uniform vec3 uHaze; out vec4 o;
+in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
 uniform int uNL; uniform vec4 uLP[8]; uniform vec3 uLC[8]; uniform vec4 uLS[8]; uniform vec3 uRimC;      // lights: (x, y, radius, intensity), colour, spot (dir x, dir y, cos spread, is spot); sun rim colour
 void main() {
-  vec4 c = texture(uTex, vec3(vUV, vLayer)) * vTint;
+  // style effects (A6), per object: vFx = (pixel block in device px, colour split in px, glitch amount, glitch seed)
+  vec2 du = dFdx(vUV), dv = dFdy(vUV), uv = vUV;
+  if (vFx.x > 1.) { vec2 fc = gl_FragCoord.xy, cc = (floor(fc / vFx.x) + .5) * vFx.x; uv += du * (cc.x - fc.x) + dv * (cc.y - fc.y); }      // pixelate: every pixel of a block reads the block's centre
+  if (vFx.z > 0.) { float band = floor(gl_FragCoord.y / 7.), r = fract(sin(band * 12.9898 + floor(uTime * 12.) * 78.233 + vFx.w) * 43758.5453); if (r < vFx.z * .4) uv += du * (fract(r * 91.7) - .5) * 90. * vFx.z; }      // glitch: random bands slide sideways
+  vec4 c = texture(uTex, vec3(uv, vLayer)) * vTint;
+  if (vFx.y > 0.) { vec4 cr = texture(uTex, vec3(uv + du * vFx.y, vLayer)) * vTint, cb = texture(uTex, vec3(uv - du * vFx.y, vLayer)) * vTint; c = vec4(cr.r, c.g, cb.b, max(c.a, max(cr.a, cb.a))); }      // chromatic aberration
   if (vWa.z > 0. && c.a > 0.) {      // rim light: the edge that faces the sun (alpha just toward the light is empty) gets the light colour: sharp, like the references
     float a2 = texture(uTex, vec3(vUV + vWa.xy, vLayer)).a * vTint.a;
     c.rgb = mix(c.rgb, uRimC * c.a, clamp((c.a - a2) / max(c.a, 1e-3), 0., 1.) * vWa.z);
@@ -96,7 +101,7 @@ void main() {
   }
   o = vec4(mix(d.rgb, r, s.a), d.a + s.a * (1. - d.a));
 }`;
-const FLOATS = 30, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
+const FLOATS = 34, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
 const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const WATER = 6;      // reads the backdrop like overlay / colour (shader mode 2)
 const KEYS = new WeakMap<object, string>();      // nodes are immutable: their raster key is computed once
@@ -156,7 +161,7 @@ export class Renderer {
     for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode", "uTime"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
     this.post = new Post(gl);
@@ -239,53 +244,68 @@ export class Renderer {
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, cam = scene.camera, fw = scene.frame.w, fh = scene.frame.h;
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
-    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number }
+    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number] }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
     const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
     const halfW = cssW / 2 / view.zoom, halfH = cssH / 2 / view.zoom;
     // modifiers (A3): the stack moves the objects in its affect lists (a group moves everything in it); Wind modifiers give their plants their
     // own wind; Stagger plays an object's keyframes later
-    const MI = scene.mods?.length ? modIndex(scene) : null, fpsA = scene.anim?.fps ?? 24, PH = scene.mods?.length ? physicsAt(scene, time * fpsA + 1e-6) : null;      // physics (A4): cached simulation offsets at this frame
-    const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0, dctx: DefCtx[] = [], repOn = true) => {
+    const MI = scene.mods?.length ? modIndex(scene) : null, fpsA = scene.anim?.fps ?? 24;
+    // scene-wide time / style modifiers: a Posterize / Pixelate / Colour split with an EMPTY list acts on the whole scene
+    const glob = (scene.mods ?? []).filter((m) => m.on && !m.targets.length);
+    const gp = glob.find((m) => m.type === "posterize"), time0 = gp ? Math.floor(time * Math.max(1, Number(gp.p.fps) || 8) + 1e-6) / Math.max(1, Number(gp.p.fps) || 8) : time;
+    const gpx = glob.find((m) => m.type === "pixelate"), gch = glob.find((m) => m.type === "chroma");
+    const fxRoot: Vis["fx"] = gpx || gch ? [Number(gpx?.p.size) || 0, Number(gch?.p.shift) || 0, Number(gch?.p.glitch) || 0, 7] : undefined;
+    // time / style (A6): tm = this subtree's time (Posterize steps it, Echo draws earlier times), fxc = pixelate / colour split / glitch for its shapes
+    const phCache = new Map<number, ReturnType<typeof physicsAt>>(), phAt = (t: number) => { if (!scene.mods?.length) return null; const f = Math.floor(t * fpsA + 1e-6); if (!phCache.has(f)) phCache.set(f, physicsAt(scene, f)); return phCache.get(f)!; };
+    const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0, dctx: DefCtx[] = [], repOn = true, tm0 = time0, fxc: Vis["fx"] = fxRoot, echoOn = true) => {
       for (const id of ids) {
         let nd = scene.nodes[id];
         if (!nd || !nd.visible || hidden?.has(id)) continue;
         const ml = MI?.get(id);
+        let tm = tm0; const po = ml?.find((x) => x.m.type === "posterize"); if (po) { const pf = Math.max(1, Number(po.m.p.fps) || 8); tm = Math.floor(tm * pf + 1e-6) / pf; }      // stepped animation (8 / 12 fps look)
+        const ec = echoOn ? ml?.find((x) => x.m.type === "echo") : undefined;
+        if (ec) {      // Echo / motion trail: the object as it was a few frames ago, fainter each time (drawn behind it)
+          const n = Math.max(1, Math.min(20, Math.round(Number(ec.m.p.count) || 4))), dly = (Number(ec.m.p.delay) || 2) / fpsA, dec = Number(ec.m.p.decay ?? 0.5);
+          for (let k = n; k >= 1; k--) walk([id], parent, op * Math.pow(dec, k), wctx, dfr, dctx, repOn, Math.max(0, tm - k * dly), fxc, false);
+        }
+        const fm = ml?.filter((x) => x.m.type === "pixelate" || x.m.type === "chroma"); let fx = fxc;
+        if (fm?.length) { fx = [fxc?.[0] ?? 0, fxc?.[1] ?? 0, fxc?.[2] ?? 0, fxc?.[3] ?? 0]; for (const x of fm) { if (x.m.type === "pixelate") fx[0] = Math.max(fx[0], Number(x.m.p.size) || 0); else { fx[1] += Number(x.m.p.shift) || 0; fx[2] = Math.max(fx[2], (Number(x.m.p.glitch) || 0) * (1 + Math.sin(tm * (Number(x.m.p.rate) || 1) * 6.283) * 0.5 * (x.m.p.pulse ? 1 : 0))); fx[3] = seedOf(id) * 100; } } }
         const rep = repOn ? ml?.find((x) => x.m.type === "repeater") : undefined;
         if (rep) {      // Repeater (A5): copies behind the object, each moved / turned / scaled / faded a step more
           const q = rep.m.p, cnt = Math.max(1, Math.min(60, Math.round(Number(q.count) || 1))), px = nd.t.x, py = nd.t.y;
           for (let k = cnt - 1; k >= 1; k--) {
             const sc = Math.pow(Number(q.scale) || 1, k), a = ((Number(q.rot) || 0) * k * Math.PI) / 180, co = Math.cos(a) * sc, si = Math.sin(a) * sc, tx = px + (Number(q.dx) || 0) * k, ty = py + (Number(q.dy) || 0) * k;
             const T: Aff = [co, si, -si, co, tx - (co * px - si * py), ty - (si * px + co * py)];
-            const fo = Math.max(0, 1 - (Number(q.fade) || 0) * k); if (fo > 0) walk([id], affMul(parent, T), op * fo, wctx, dfr, dctx, false);
+            const fo = Math.max(0, 1 - (Number(q.fade) || 0) * k); if (fo > 0) walk([id], affMul(parent, T), op * fo, wctx, dfr, dctx, false, tm, fx, false);
           }
         }
         const dl = ml?.filter((x) => DEFORM.includes(x.m.type)), dc = dl?.length ? [...dctx, ...dl.map((x) => ({ m: x.m, target: id, i: x.i }))] : dctx;
-        const eff = ml ? effectOf(scene, id, ml, time) : null;
+        const eff = ml ? effectOf(scene, id, ml, tm) : null;
         const df = dfr + (eff?.df ?? 0);
-        if (df && scene.anim?.tracks[id]) nd = poseNode(scene, nd, time * fpsA + df) as typeof nd;
-        const ph = PH?.get(id);
+        if ((df || Math.abs(tm - time) > 1e-9) && scene.anim?.tracks[id]) nd = poseNode(scene, nd, tm * fpsA + df) as typeof nd;      // staggered / stepped / echoed: its keys at its own time
+        const ph = phAt(tm)?.get(id);
         const t = eff || ph ? { x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
         let local = affMul(parent, affOf(t));
         let o = op * nd.opacity * (eff?.op ?? 1);
         const wc = eff?.wind ?? wctx;
-        if (nd.kind === "group") { walk(nd.children, local, o, wc, df, dc); continue; }
-        if (dc.length) { const r = deformCached(scene, nd, dc, time); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
+        if (nd.kind === "group") { walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); continue; }
+        if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         count++;
         if (o <= 0) continue;
         const b = geomBox(nd.geom);
-        // motion (Stage 2): pure functions of time; parts of one generated item share a seed so they move together
+        // motion (Stage 2): pure functions of tm; parts of one generated item share a seed so they move together
         let seed = 0, sw: Vis["sw"], bendPad = 0;
         const sc0 = affScale(local);      // size before motion: flicker / scale changes must not pick a new raster size
         if (nd.motion) {
           seed = seedOf(nd.gi !== undefined && nd.parent ? nd.parent + ":" + nd.gi : nd.id);
           for (const mo of nd.motion) {
-            if (mo.type === "twinkle") o *= twinkle(time, mo.amount, mo.speed, seed);
-            else if (mo.type === "bob") local[5] += bob(time, mo.height, mo.speed, seed);
-            else if (mo.type === "rise") { const H = Math.max(1, mo.height), pp = (((time * mo.speed) / H + seed + (mo.phase ?? 0)) % 1 + 1) % 1; local[5] -= pp * H; local[4] += Math.sin(time * 1.7 + seed * 6.283 + (mo.phase ?? 0) * 9) * H * 0.06; o *= Math.sin(pp * Math.PI); }
-            else if (mo.type === "flicker") { const ph = (mo.phase ?? 0) * 7.1, sy = 1 + mo.amount * (noise1(time * mo.speed * 3 + seed * 13 + ph) - 0.5) * 0.9, sx = 1 - (sy - 1) * 0.6, ry = mo.root ?? b.y1; local = affMul(local, [sx, 0, 0, sy, 0, ry - sy * ry]); o *= 0.86 + 0.14 * noise1(time * mo.speed * 5 + seed * 7 + ph + 40); }
-            else if (mo.type === "drift" && mo.speed) { const half = (b.x1 - b.x0) / 2 * affScale(local), cx = affApply(local, (b.x0 + b.x1) / 2, 0)[0]; local[4] += drift(cx, time, mo.speed, -half, fw + half) - cx; }
+            if (mo.type === "twinkle") o *= twinkle(tm, mo.amount, mo.speed, seed);
+            else if (mo.type === "bob") local[5] += bob(tm, mo.height, mo.speed, seed);
+            else if (mo.type === "rise") { const H = Math.max(1, mo.height), pp = (((tm * mo.speed) / H + seed + (mo.phase ?? 0)) % 1 + 1) % 1; local[5] -= pp * H; local[4] += Math.sin(tm * 1.7 + seed * 6.283 + (mo.phase ?? 0) * 9) * H * 0.06; o *= Math.sin(pp * Math.PI); }
+            else if (mo.type === "flicker") { const ph = (mo.phase ?? 0) * 7.1, sy = 1 + mo.amount * (noise1(tm * mo.speed * 3 + seed * 13 + ph) - 0.5) * 0.9, sx = 1 - (sy - 1) * 0.6, ry = mo.root ?? b.y1; local = affMul(local, [sx, 0, 0, sy, 0, ry - sy * ry]); o *= 0.86 + 0.14 * noise1(tm * mo.speed * 5 + seed * 7 + ph + 40); }
+            else if (mo.type === "drift" && mo.speed) { const half = (b.x1 - b.x0) / 2 * affScale(local), cx = affApply(local, (b.x0 + b.x1) / 2, 0)[0]; local[4] += drift(cx, tm, mo.speed, -half, fw + half) - cx; }
           }
         }
         const m = affMul(camAff(cam, fw, fh, nd.depth), local);
@@ -293,13 +313,13 @@ export class Renderer {
         const wnd = wc?.w ?? wind;
         if (sway && sway.strength > 0 && wnd.strength > 0) {
           const ry = sway.root ?? b.y1, hl = sway.h ?? b.y1 - b.y0, sc = affScale(m), [rx, rwy] = affApply(m, 0, ry), hw = hl * sc;
-          const bend = swayBend(wnd, rx, time, hl * affScale(local), sway.strength, sway.stiffness, seed, wc?.heightResp ?? 0.6, wc ? wc.turb * 0.75 : 0.3) * (sc / Math.max(1e-6, affScale(local)));
+          const bend = swayBend(wnd, rx, tm, hl * affScale(local), sway.strength, sway.stiffness, seed, wc?.heightResp ?? 0.6, wc ? wc.turb * 0.75 : 0.3) * (sc / Math.max(1e-6, affScale(local)));
           sw = [rwy, Math.max(1e-3, hw), bend, sway.flutter * hw * 0.025]; bendPad = Math.abs(bend) * 1.5 + Math.abs(sw[3]) * 2;
         }
         const fl = !sw ? nd.motion?.find((q) => q.type === "flicker") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "flicker" }> | undefined : undefined;
         if (fl) {      // fire licks sideways: the same GPU bend as wind sway, driven by its own fast noise
           const ry = fl.root ?? b.y1, hl = fl.h ?? b.y1 - b.y0, sc = affScale(m), [, rwy] = affApply(m, 0, ry), ph = (fl.phase ?? 0) * 7.1;
-          const bend = hl * sc * fl.amount * 0.3 * (noise1(time * fl.speed * 2.2 + seed * 5 + ph + 90) - 0.5) * 2;
+          const bend = hl * sc * fl.amount * 0.3 * (noise1(tm * fl.speed * 2.2 + seed * 5 + ph + 90) - 0.5) * 2;
           sw = [rwy, Math.max(1e-3, hl * sc), bend, hl * sc * 0.02 * fl.amount]; bendPad = Math.abs(bend) * 1.5 + hl * sc * 0.05;
         }
         let wa: Vis["wa"], fade = 0;
@@ -313,7 +333,7 @@ export class Renderer {
         if (nd.fill?.type === "texture" && !this.texOk(scene, nd.fill.tex)) continue;      // its texture is still loading: drawn when ready
         let c = KEYS.get(nd);
         if (!c) { c = objKey(nd.geom) + objKey(nd.fill) + (nd.stroke ? objKey(nd.stroke) : "") + (nd.blur ? "b" + Math.round(nd.blur * 10) : ""); KEYS.set(nd, c); }
-        const k = bucket(affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade };
+        const k = bucket(affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx };
         if (!this.entries.has(key)) jobs.push({ key, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k, ...(nd.blur ? { blur: nd.blur } : {}) });
         if (nd.glow && nd.glow.strength > 0) {
           const gsize = nd.glow.size / Math.max(1e-6, sc0), gk = "g" + c + nd.glow.color + Math.round(gsize * 100) + "@" + k;
@@ -366,7 +386,7 @@ export class Renderer {
     let n = 0;
     this.blends.length = 0;
     const wh = this.whiteSlot(), solid: Slot = { ...wh, x: wh.x + 1, y: wh.y + 1, w: 2, h: 2 }, I: Aff = [1, 0, 0, 1, 0, 0];
-    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0) => {
+    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0, fx?: Vis["fx"]) => {
       // half-texel inset of the UVs and the same inset of the quad (still 1:1): no bleeding from atlas neighbours
       this.pageUsed[s.page] = this.frame;
       const ins = s === solid ? 0 : 0.5, ix = (ins * w) / s.w, iy = (ins * h) / s.h, X0 = x0 + ix, Y0 = y0 + iy, X1 = x0 + w - ix, Y1 = y0 + h - iy;
@@ -382,6 +402,7 @@ export class Renderer {
         d[o + 14] = t0; d[o + 15] = t1; d[o + 16] = t2; d[o + 17] = t3; d[o + 18] = s.page; d[o + 19] = haze; d[o + 20] = seed; d[o + 21] = fade;
         if (sw) { d[o + 22] = sw[0]; d[o + 23] = sw[1]; d[o + 24] = sw[2]; d[o + 25] = sw[3]; } else d[o + 22] = d[o + 23] = d[o + 24] = d[o + 25] = 0;
         if (wa) { d[o + 26] = wa[0]; d[o + 27] = wa[1]; d[o + 28] = wa[2]; d[o + 29] = wa[3]; } else d[o + 26] = d[o + 27] = d[o + 28] = d[o + 29] = 0;
+        if (fx) { d[o + 30] = fx[0] * pxPerUnit; d[o + 31] = fx[1] * pxPerUnit; d[o + 32] = fx[2]; d[o + 33] = fx[3]; } else d[o + 30] = d[o + 31] = d[o + 32] = d[o + 33] = 0;
         this.blends.push(blend);
         n++;
       }
@@ -407,7 +428,7 @@ export class Renderer {
         }
         if (mask || rim) la = [du, dv, rim, mask];
       }
-      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade);
+      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx);
     }
     // light halos: the visible glow of each light in the air (additive, gets bloom too)
     if (scene.lights?.some((L) => L.on && L.halo > 0)) {
@@ -480,8 +501,8 @@ export class Renderer {
         else if (mode === 3) gl.blendFunc(gl.ONE, gl.ONE);
         else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       }
-      const sizes = [3, 3, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26];
-      for (let loc = 0; loc < 8; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
+      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30];
+      for (let loc = 0; loc < 9; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, j - i);
       calls++; i = j;
     }

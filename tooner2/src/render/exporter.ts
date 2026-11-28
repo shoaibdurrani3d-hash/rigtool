@@ -1,0 +1,90 @@
+// Export (A6): the animation rendered frame by frame on an offscreen renderer (no frame border / dimming), every raster job finished before a
+// frame is taken. Outputs: PNG sequence, WebM (VP9) or MP4 (H.264) through the browser's built-in video encoder (WebCodecs).
+import { applyPose, viewAt } from "../core/anim";
+import type { Scene } from "../core/types";
+import { Renderer } from "./renderer";
+
+export type ExportFormat = "png" | "webm" | "mp4";
+export interface ExportOpts { from: number; to: number; fps: number; scale: number; format: ExportFormat }
+export interface ExportJob { cancel: boolean; onProgress?: (done: number, total: number) => void }
+export const videoSupported = () => typeof (globalThis as { VideoEncoder?: unknown }).VideoEncoder === "function";
+
+// output size in pixels (even numbers: video encoders need them)
+export function outSize(scene: Scene, scale: number) { const ev = (v: number) => Math.max(2, Math.round((v * scale) / 2) * 2); return { w: ev(scene.frame.w), h: ev(scene.frame.h) }; }
+// the source frame for output frame i: the scene's animation is played at its own fps, the export can use another one
+export const srcFrame = (i: number, from: number, sceneFps: number, outFps: number) => from + (i * sceneFps) / outFps;
+export function frameCount(o: ExportOpts, sceneFps: number) { return Math.max(1, Math.floor(((o.to - o.from) * o.fps) / sceneFps + 1e-6) + 1); }
+
+// draws frame f of the scene onto the renderer's canvas, waiting for the background raster jobs (and loading textures) first
+async function drawFrame(rd: Renderer, scene: Scene, f: number, w: number, h: number, sceneFps: number, dirty: { v: boolean }) {
+  const fi = Math.round(f), sc = viewAt(applyPose(scene, fi), fi), view = { cx: scene.frame.w / 2, cy: scene.frame.h / 2, zoom: w / scene.frame.w }, t = f / sceneFps;
+  dirty.v = false;
+  let st = rd.render(sc, view, w, h, 1, undefined, t);
+  for (let k = 0; k < 40 && (st.queued > 0 || dirty.v); k++) {
+    dirty.v = false;
+    await rd.idle();
+    if (!st.queued) await new Promise((r) => setTimeout(r, 30));      // a texture still loading
+    st = rd.render(sc, view, w, h, 1, undefined, t);
+  }
+}
+
+// renders every frame and hands its canvas to `take` straight after drawing (the WebGL picture is only readable in the same task)
+export async function renderFrames(scene: Scene, o: ExportOpts, job: ExportJob, take: (cv: HTMLCanvasElement, i: number, n: number) => Promise<void> | void) {
+  const A = scene.anim, sceneFps = A?.fps ?? 24, { w, h } = outSize(scene, o.scale), n = frameCount(o, sceneFps);
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const rd = new Renderer(cv), dirty = { v: false };
+  rd.showFrame = false; rd.onDirty = () => { dirty.v = true; };
+  try {
+    for (let i = 0; i < n && !job.cancel; i++) {
+      await drawFrame(rd, scene, srcFrame(i, o.from, sceneFps, o.fps), w, h, sceneFps, dirty);
+      await take(cv, i, n);
+      job.onProgress?.(i + 1, n);
+      if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));      // keep the window responsive
+    }
+  } finally { rd.dispose(); }
+  return { w, h, n };
+}
+
+const pngOf = (cv: HTMLCanvasElement) => new Promise<Uint8Array>((res, rej) => {
+  // copy first (synchronously): the WebGL canvas is cleared after this task
+  const c2 = document.createElement("canvas"); c2.width = cv.width; c2.height = cv.height; c2.getContext("2d")!.drawImage(cv, 0, 0);
+  c2.toBlob((b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a))) : rej(new Error("PNG encode failed"))), "image/png");
+});
+
+export const frameName = (i: number) => "frame_" + String(i + 1).padStart(4, "0") + ".png";
+
+// PNG sequence: each frame's file in order
+export async function exportPNGs(scene: Scene, o: ExportOpts, job: ExportJob) {
+  const out: { name: string; data: Uint8Array }[] = [];
+  await renderFrames(scene, o, job, async (cv, i) => { out.push({ name: frameName(i), data: await pngOf(cv) }); });
+  return out;
+}
+
+// video: WebM (VP9) or MP4 (H.264), encoded frame by frame so the timing is exact (not real time)
+export async function exportVideo(scene: Scene, o: ExportOpts, job: ExportJob): Promise<Blob> {
+  if (!videoSupported()) throw new Error("This system has no built-in video encoder: export a PNG sequence instead");
+  const { w, h } = outSize(scene, o.scale), mp4 = o.format === "mp4";
+  const bitrate = Math.round(Math.min(40e6, Math.max(2e6, w * h * o.fps * 0.12)));
+  const codecs = mp4 ? ["avc1.640034", "avc1.4d0034", "avc1.42003e"] : ["vp09.00.41.08", "vp8"];
+  let codec = "";
+  for (const c of codecs) { try { if ((await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate, framerate: o.fps })).supported) { codec = c; break; } } catch { /* next */ } }
+  if (!codec) throw new Error((mp4 ? "MP4 (H.264)" : "WebM") + " encoding is not available here: try " + (mp4 ? "WebM" : "MP4") + " or a PNG sequence");
+  let muxer: { addVideoChunk: (c: EncodedVideoChunk, m?: EncodedVideoChunkMetadata) => void; finalize: () => void; target: { buffer: ArrayBuffer } };
+  if (mp4) { const M = await import("mp4-muxer"); muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: "avc", width: w, height: h, frameRate: o.fps }, fastStart: "in-memory" }) as never; }
+  else { const M = await import("webm-muxer"); muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: codec.startsWith("vp09") ? "V_VP9" : "V_VP8", width: w, height: h, frameRate: o.fps } }) as never; }
+  let err: unknown = null;
+  const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { err = e; } });
+  enc.configure({ codec, width: w, height: h, bitrate, framerate: o.fps, ...(mp4 ? { avc: { format: "avc" } } : {}) } as VideoEncoderConfig);
+  const us = 1e6 / o.fps;
+  await renderFrames(scene, o, job, async (cv, i) => {
+    if (err) throw err;
+    const fr = new VideoFrame(cv, { timestamp: Math.round(i * us), duration: Math.round(us) });
+    enc.encode(fr, { keyFrame: i % (o.fps * 2) === 0 }); fr.close();
+    while (enc.encodeQueueSize > 4) await new Promise((r) => setTimeout(r, 5));
+  });
+  await enc.flush(); enc.close();
+  if (err) throw err;
+  if (job.cancel) throw new Error("cancelled");
+  muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: mp4 ? "video/mp4" : "video/webm" });
+}

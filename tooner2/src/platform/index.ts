@@ -56,3 +56,34 @@ export async function onWindowClose(ask: () => Promise<boolean>): Promise<void> 
   const w = getCurrentWindow();
   await w.onCloseRequested(async (e) => { e.preventDefault(); if (await ask()) await w.destroy(); });
 }
+
+// export files (A6): a video / zip saved through the native dialog in the desktop app, a download in a browser
+export async function saveBinary(suggested: string, blob: Blob, filter: { name: string; extensions: string[] }): Promise<string | null> {
+  if (isDesktop()) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const fs = await import("@tauri-apps/plugin-fs");
+    const path = await save({ defaultPath: suggested, filters: [filter] });
+    if (!path) return null;
+    await fs.writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+    return path;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = suggested; a.className = "t2-download";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return suggested;
+}
+// a PNG sequence: the desktop app writes the files into a folder you pick; a browser downloads them as one .zip
+export async function saveFrames(base: string, files: { name: string; data: Uint8Array }[]): Promise<string | null> {
+  if (isDesktop()) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const fs = await import("@tauri-apps/plugin-fs");
+    const dir = await open({ directory: true, title: "Folder for the PNG frames" });
+    if (!dir || Array.isArray(dir)) return null;
+    const sep = dir.includes("\\") ? "\\" : "/";
+    for (const f of files) await fs.writeFile(dir + sep + f.name, f.data);
+    return dir;
+  }
+  const { zip } = await import("../core/zip");
+  return saveBinary(base + "_frames.zip", zip(files), { name: "ZIP", extensions: ["zip"] });
+}
