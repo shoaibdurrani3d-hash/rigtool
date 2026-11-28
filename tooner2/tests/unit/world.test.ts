@@ -38,6 +38,13 @@ describe("Turntable", () => {
     expect(turnItem(face, -80, "round").parts.some((p) => p.name === "head")).toBe(true);
   });
   it("box: a turned view adds a side wall", () => { expect(turnItem(face, 40, "box").parts.some((p) => p.name === "side wall")).toBe(true); });
+  it("tilt: from above a box shows its top; a round body gets shorter", async () => {
+    const { parseD } = await import("../../src/core/paths");
+    expect(turnItem(face, 30, "box", 35).parts.some((p) => p.name === "top")).toBe(true);
+    const h = (it: Item) => { const ys = it.parts.flatMap((p) => parseD(p.d!).flatMap((q) => q.nodes.map((v) => v.y))); return Math.max(...ys) - Math.min(...ys); };
+    expect(h(turnItem(face, 0, "round", 40))).toBeLessThan(h(face) * 0.85);
+    expect(h(turnItem(face, 0, "round", 40))).toBeGreaterThan(h(face) * 0.6);
+  });
 });
 describe("World replace", () => {
   it("setting a new world removes the old world's shapes", () => {

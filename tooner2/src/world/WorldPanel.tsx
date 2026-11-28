@@ -3,7 +3,7 @@ import type { Cam3, Scene, ShapeNode, World3 } from "../core/types";
 import { useApp } from "../ui/store";
 import { defaultWorld, orbitCam, removeWorld, setWorld } from "./engine";
 import { WORLD_TEMPLATES, applyWorldTemplate } from "./templates";
-import { TURN_VIEWS, autoMode, turnItem, type TurnMode } from "./turntable";
+import { TURN_AROUND, TURN_VIEWS, autoMode, turnItem, type TurnMode } from "./turntable";
 import { worldAff } from "../core/geom";
 import { geomToPaths, mapPaths, toD } from "../core/paths";
 import { addNodes, uid } from "../core/doc";
@@ -35,28 +35,39 @@ export function WorldPanel() {
     <div className="row2"><button className="world-clear" onClick={() => set({ ...w, objs: [] }, "World: clear")}>Clear objects</button><button className="world-remove" onClick={() => { const s = S(); s.setScene(removeWorld(s.doc.scene), "Remove the 3D world"); }}>Remove world</button></div>
   </div>;
 }
-// Turntable: the selected shapes as one piece of art, seen from 5 sides; the views are added next to it as groups you can edit / use
+// Turntable: the selected art (shapes, groups, generated trees...) as one piece, seen from other sides / from above or below; the views are added
+// next to it as groups you can edit / use
+type TurnSet = "sides" | "around" | "custom";
 export function TurntablePanel() {
   const [mode, setMode] = useState<"auto" | TurnMode>("auto");
+  const [set, setSet] = useState<TurnSet>("sides"), [angle, setAngle] = useState(60), [tilt, setTilt] = useState(0);
   const make = () => {
-    const s = S(), sc = s.doc.scene, shapes = s.selection.map((id) => sc.nodes[id]).filter((n): n is ShapeNode => !!n && n.kind === "shape");
-    if (!shapes.length) { s.say("Turntable: select the shapes of one piece of art first"); return; }
+    const s = S(), sc = s.doc.scene, shapes: ShapeNode[] = [], seen = new Set<string>();
+    const add = (id: string) => { const n = sc.nodes[id]; if (!n || !n.visible || seen.has(id)) return; seen.add(id); if (n.kind === "group") n.children.forEach(add); else if (!n.name.endsWith("cast shadow")) shapes.push(n); };      // groups / generators -> their shapes
+    s.selection.forEach(add);
+    if (!shapes.length) { s.say("Turntable: select one piece of art first (its shapes, its group or a generated item)"); return; }
     const parts = shapes.map((n) => { const m = worldAff(sc, n, false); return { name: n.name, d: toD(mapPaths(geomToPaths(n.geom), (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]])), fill: n.fill, stroke: n.stroke, opacity: n.opacity }; });
     const item: Item = { parts, h: 1 }, md = mode === "auto" ? autoMode(item) : mode;
     let x0 = Infinity, x1 = -Infinity; for (const p of parts) for (const v of (p.d.match(/-?\d*\.?\d+/g) || []).map(Number).filter((_, i) => i % 2 === 0)) { x0 = Math.min(x0, v); x1 = Math.max(x1, v); }
+    const views: [string, number][] = set === "sides" ? TURN_VIEWS.slice(1) : set === "around" ? TURN_AROUND.slice(1) : [[`${angle}°`, angle]];
+    if (Math.abs(tilt) > 0.5 && set !== "custom") views.unshift(["Front", 0]);
+    const tl = Math.abs(tilt) > 0.5 ? (tilt > 0 ? ` from above ${tilt}°` : ` from below ${-tilt}°`) : "";
     const step = (x1 - x0) * 1.35 || 200; let next: Scene = sc; const made: string[] = [];
-    TURN_VIEWS.slice(1).forEach(([label, deg], i) => {
-      const v = turnItem(item, deg, md), gid = uid("g");
+    views.forEach(([label0, deg], i) => {
+      const label = label0 + tl, v = turnItem(item, deg, md, tilt), gid = uid("g");
       const kids = v.parts.map((p) => ({ id: uid("s"), kind: "shape" as const, name: label + " · " + p.name, parent: gid, visible: true, locked: false, opacity: p.opacity ?? 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path" as const, d: p.d || "M 0 0 Z" }, fill: p.fill, stroke: p.stroke ?? null }));
       next = addNodes(next, [{ id: gid, kind: "group", name: "Turntable: " + label, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: step * (i + 1), y: 0, rot: 0, sx: 1, sy: 1 }, children: kids.map((k) => k.id) }] as never);
       next = { ...next, nodes: { ...next.nodes, ...Object.fromEntries(kids.map((k) => [k.id, k])) } };      // the view's shapes live inside its group only
       made.push(gid);
     });
-    s.setScene(next, "Turntable (" + md + ")"); s.select(made); s.say(`Turntable: 4 views (${TURN_VIEWS.slice(1).map((v) => v[0]).join(", ")}) added to the right, ${md} mode`);
+    s.setScene(next, "Turntable (" + md + ")"); s.select(made); s.say(`Turntable: ${views.length} view(s) (${views.map((v) => v[0]).join(", ")})${tl} added to the right, ${md} mode`);
   };
   return <div className="turntable">
-    <p className="dim">Select a piece of vector art (its shapes), then make its other views: 3/4 left, side, 3/4 right, back. Round = plants, characters, rocks; Box = buildings, signs, props.</p>
+    <p className="dim">Select a piece of art (shapes, a group, or a generated tree / rock / house), then make its other views. Round = plants, characters, rocks; Box = buildings, signs, props.</p>
     <div className="seg turn-mode">{(["auto", "round", "box"] as const).map((m) => <button key={m} data-v={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{m}</button>)}</div>
+    <div className="seg turn-set">{([["sides", "5 sides"], ["around", "8 around"], ["custom", "One angle"]] as const).map(([v, l]) => <button key={v} data-v={v} className={set === v ? "on" : ""} onClick={() => setSet(v)}>{l}</button>)}</div>
+    {set === "custom" && <label className="prop slider"><span>Turn</span><input type="range" className="turn-angle" min={-180} max={180} step={5} value={angle} onChange={(e) => setAngle(+e.target.value)} /><code>{angle}°</code></label>}
+    <label className="prop slider"><span>Tilt</span><input type="range" className="turn-tilt" min={-45} max={60} step={5} value={tilt} onChange={(e) => setTilt(+e.target.value)} /><code>{tilt > 0 ? `above ${tilt}°` : tilt < 0 ? `below ${-tilt}°` : "eye level"}</code></label>
     <button className="turn-make" onClick={make}>Turntable: make the views</button>
   </div>;
 }
