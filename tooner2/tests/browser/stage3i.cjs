@@ -69,6 +69,15 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await p.click(".save"); await p.waitForTimeout(300);
   ok((await S(() => window.__t2.useApp.getState().dirty)) === false, "(5) Save clears the unsaved mark");
 
+  // (6) Liquify: push drags the outline along
+  await load({ R: rect }, ["R"]); await p.keyboard.press("v"); await click(960, 540);
+  await p.keyboard.press("Shift+Q"); ok((await S(() => window.__t2.useApp.getState().tool)) === "liquify", "(6) Shift+Q = Liquify");
+  await p.click('.liq-mode [data-v="push"]');
+  await p.mouse.move(...(await w2c(1100, 540))); await p.mouse.down(); for (let i = 1; i <= 8; i++) await p.mouse.move(...(await w2c(1100 + i * 15, 540))); await p.mouse.up(); await p.waitForTimeout(150);
+  const xs = await S(() => window.__t2.anchorsOf("R").map((q) => q[0]));
+  ok((await node("R")).geom.type === "path" && Math.max(...xs) > 1150 && Math.min(...xs) > 805, `(6) Push: the right edge is dragged out to x = ${Math.round(Math.max(...xs))}, the left edge stays`);
+  ok((await S(() => window.__t2.useApp.getState().history.past.length)) > 0, "(6) one undo step");
+
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nall ok");

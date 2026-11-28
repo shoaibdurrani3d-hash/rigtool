@@ -15,6 +15,7 @@ import { TurntablePanel, WorldPanel } from "../world/WorldPanel";
 import { worldCameraTool, worldPlaceTool } from "../world/tools";
 import { transformTool } from "../ui/transformTool";
 import { anchorTool, directTool } from "../ui/directTool";
+import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
 import { areaTool, brushTool, pathTool, placeTool } from "../gen/tools";
 import { symbolTool } from "../gen/symbols";
 
@@ -72,6 +73,7 @@ function Panel() {
     { id: "ground", title: "Ground · 3/4 view", groups: ["Ground"], body: <GroundPanel /> },
     { id: "transform", title: "Transform · free transform, warp", groups: ["Transform"], body: <TransformPanel /> },
     { id: "world", title: "3D world · camera views", groups: ["World"], body: <WorldPanel /> },
+    { id: "liquify", title: "Liquify · reshape with a brush", groups: ["Transform"], body: <LiquifyPanel /> },
     { id: "turntable", title: "Turntable · views of your art", groups: ["Transform"], body: <TurntablePanel /> },
     { id: "wind", title: "Scene wind", groups: [], body: <WindPanel /> },
     { id: "shapes", title: "Shapes · colour", groups: ["Shapes", "Paint", "Pens"], body: <>
@@ -125,6 +127,7 @@ const mode: ModeModule = {
     { id: "wplace", group: "World", label: "World place", key: "W", hint: "Click the ground to place the library item (drag = facing); water = drag a lake; roads = drag the line; Alt+click removes", handler: worldPlaceTool },
     { id: "xform", group: "Transform", label: "Free transform", key: "Q", hint: "Box handles: scale, rotate (just outside a corner), Ctrl+corner distort, Ctrl+Shift perspective, Ctrl+edge skew; modes + warp in the panel", handler: transformTool },
     { id: "direct", group: "Transform", label: "Edit points", key: "D", hint: "Drag anchors / handles of a shape or a path-scatter path; Alt+click the outline adds a point, Delete removes it", handler: directTool },
+    { id: "liquify", group: "Transform", label: "Liquify", key: "Shift+Q", hint: "Brush over the selected shapes: push, twirl, pucker, bloat, smooth, crystallize, wrinkle (panel); [ ] = size", handler: liquifyTool },
     { id: "ground", group: "Ground", label: "Ground (3/4 view)", key: "H", hint: "Drag to move the horizon of the 3/4 ground plane (items shrink toward it)", handler: groundTool },
     { id: "path", group: "Generate", label: "Path scatter", key: "M", hint: "Draw a path: items on it, under / above it, or filling it (mode in the panel)", handler: pathTool },
     { id: "shift", group: "Symbol tools", label: "Symbol shifter", key: "J", hint: "Brush over items to push them along", handler: symbolTool("shift") },

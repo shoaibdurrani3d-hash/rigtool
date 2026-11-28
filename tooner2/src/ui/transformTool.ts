@@ -91,6 +91,12 @@ export function applyMap(base: Scene, ids: Id[], map: Map2): { scene: Scene; ski
   }
   return { scene, skipped };
 }
+// the selection as plain shapes you can reshape (groups -> their shapes; generated items -> their own groups of plain shapes)
+export function editableShapes(base: Scene, ids: Id[]): { scene: Scene; shapes: Id[]; sel: Id[] | null } {
+  const t0 = targets(base, ids); let sc = base; const shapes = t0.shapes.map((n) => n.id), groups: Id[] = [];
+  for (const [gid, gis] of t0.items) { const r = detachItems(sc, gid, gis); sc = r.scene; shapes.push(...r.shapes); groups.push(...r.groups); }
+  return { scene: sc, shapes, sel: groups.length ? [...t0.shapes.map((n) => n.id), ...groups] : null };
+}
 const T = (x: number, y: number): Aff => [1, 0, 0, 1, x, y];
 const about = (m: Aff, x: number, y: number): Aff => affMul(T(x, y), affMul(m, T(-x, -y)));
 export function warpSelection(base: Scene, ids: Id[]) {

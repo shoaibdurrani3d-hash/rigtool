@@ -84,3 +84,19 @@ describe("Warp / perspective on every library object", () => {
     }
   });
 });
+
+describe("Liquify brush", () => {
+  const circle = () => geomToPaths({ type: "ellipse", rx: 100, ry: 100 });
+  const pts = (sp: ReturnType<typeof circle>) => sp[0].nodes;
+  it("push moves the points under the brush along the drag, not the others", async () => {
+    const { dab } = await import("../../src/ui/liquifyTool");
+    const sp = circle(); dab(sp, "push", 100, 0, 60, 1, 30, 0);
+    expect(pts(sp)[0].x).toBeGreaterThan(140); expect(pts(sp)[2].x).toBe(-100);
+  });
+  it("pucker pulls in, bloat pushes out, twirl turns", async () => {
+    const { dab } = await import("../../src/ui/liquifyTool");
+    let sp = circle(); dab(sp, "pucker", 0, 0, 300, 1); expect(Math.hypot(pts(sp)[0].x, pts(sp)[0].y)).toBeLessThan(100);
+    sp = circle(); dab(sp, "bloat", 0, 0, 300, 1); expect(Math.hypot(pts(sp)[0].x, pts(sp)[0].y)).toBeGreaterThan(100);
+    sp = circle(); dab(sp, "twirl", 0, 0, 300, 1); expect(Math.abs(pts(sp)[0].y)).toBeGreaterThan(5); expect(Math.hypot(pts(sp)[0].x, pts(sp)[0].y)).toBeCloseTo(100, 3);
+  });
+});
