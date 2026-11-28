@@ -1,0 +1,48 @@
+// Tooner 2 animation A2: Motion record - drag an object while the playhead runs; keys every N frames / smart; capture speed; auto-orient;
+// Esc cancels; one undo step. Run: cd tooner2 && (npx vite preview --port 5200 &) ; node tests/browser/stage4b.cjs
+const { chromium } = require("playwright");
+const URL = process.env.URL || "http://localhost:5200/";
+let fails = 0;
+const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m); };
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+  const errors = []; p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await p.goto(URL);
+  await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
+  const S = (f, a) => p.evaluate(f, a);
+  const w2c = (x, y) => S(([a, c]) => window.__t2.worldToClient(a, c), [x, y]);
+  const st = () => S(() => { const s = window.__t2.useApp.getState(); return { frame: s.frame, R: s.doc.scene.nodes.R, tr: s.doc.scene.anim?.tracks?.R ?? {}, timeline: s.timeline, past: s.history.past.length, tool: s.tool }; });
+  const ball = { id: "R", kind: "shape", name: "Ball", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 300, y: 500, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 120, h: 60 }, fill: { type: "solid", color: "#e05050" }, stroke: null };
+  const load = () => S((n) => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: { R: n }, root: ["R"], anim: undefined } }); }, ball);
+  // a real-time drag: 30 steps over ~1 s
+  let wall = 0;
+  const record = async (path, ms = 1000) => { await p.mouse.move(...(await w2c(...path[0]))); const T0 = Date.now(); await p.mouse.down(); for (let i = 1; i <= 30; i++) { const u = i / 30, k = Math.min(path.length - 2, Math.floor(u * (path.length - 1))), t = u * (path.length - 1) - k; const x = path[k][0] + (path[k + 1][0] - path[k][0]) * t, y = path[k][1] + (path[k + 1][1] - path[k][1]) * t; await p.mouse.move(...(await w2c(x, y))); await p.waitForTimeout(ms / 30); } await p.mouse.up(); wall = (Date.now() - T0) / 1000; await p.waitForTimeout(150); };
+  await load(); await p.keyboard.press("Home");
+  await p.keyboard.press("Shift+R"); let s = await st(); ok(s.tool === "record" && await p.isVisible(".mrec"), "(1) Shift+R = Motion record, its options in the panel");
+  await p.click('.mrec-keys [data-v="every"]'); await p.locator(".mrec-every").evaluate((el) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, "3"); el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await record([[300, 500], [900, 300], [1500, 500]]);
+  s = await st(); const kx = s.tr["t.x"] ?? [];
+  ok(s.timeline && kx.length >= 6 && kx[0].f === 0 && Math.abs(kx[kx.length - 1].f - wall * 24) < wall * 24 * 0.25 + 3, `(2) dragging for ${wall.toFixed(1)} s recorded ${kx.length} keys over frames 0..${kx.length && kx[kx.length - 1].f} (real time at 24 fps)`);
+  ok(kx.slice(1, -1).every((k, i) => k.f - kx[i].f === 3), "(2) a key every 3 frames");
+  ok(Math.abs(kx[0].v - 300) < 30 && Math.abs(kx[kx.length - 1].v - 1500) < 40, `(2) the keys follow the drag (x ${Math.round(kx[0].v)} -> ${Math.round(kx[kx.length - 1].v)})`);
+  const mid = kx[Math.floor(kx.length / 2)].f; await S((f) => window.__t2.useApp.getState().setFrame(f), mid); s = await st();
+  ok(s.R.t.y < 420, `(2) at the middle frame the object is up the arc (y ${Math.round(s.R.t.y)})`);
+  await p.keyboard.press("Control+z"); s = await st(); ok(!(s.tr["t.x"] ?? []).length, "(3) one undo removes the whole recording");
+  await load(); await p.click('.mrec-keys [data-v="smart"]'); await p.click('.mrec-speed [data-v="0.5"]'); await p.locator(".mrec-tol").evaluate((el) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, "15"); el.dispatchEvent(new Event("input", { bubbles: true })); }); await p.locator(".mrec-smooth").evaluate((el) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, "1"); el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await S(() => window.__t2.useApp.getState().setFrame(0)); await record([[300, 500], [1500, 500]]);
+  s = await st(); const k2 = s.tr["t.x"] ?? [];
+  ok(k2.length >= 2 && k2.length <= 8, `(4) Smart: a straight drag needs only ${k2.length} keys`);
+  ok(Math.abs(k2[k2.length - 1].f - wall * 12) < wall * 12 * 0.25 + 3, `(4) 50% capture speed: ${wall.toFixed(1)} s of dragging = ${k2[k2.length - 1].f} frames (half of 24 fps)`);
+  await load(); await p.click('.mrec-keys [data-v="every"]'); await p.click('.mrec-speed [data-v="1"]'); await p.check(".mrec-orient");
+  await S(() => window.__t2.useApp.getState().setFrame(0)); await record([[300, 500], [700, 500], [700, 900]]);
+  s = await st(); const kr = s.tr["t.rot"] ?? [];
+  ok(kr.length > 3 && Math.abs(kr[0].v) < 5 && kr[kr.length - 1].v > 60, `(5) Auto-orient: it turns with the path (${Math.round(kr[0].v)}° -> ${Math.round(kr[kr.length - 1].v)}°)`);
+  await load(); await S(() => window.__t2.useApp.getState().setFrame(0));
+  await p.mouse.move(...(await w2c(300, 500))); await p.mouse.down(); for (let i = 0; i < 8; i++) { await p.mouse.move(...(await w2c(300 + i * 40, 500))); await p.waitForTimeout(30); } await p.keyboard.press("Escape"); await p.mouse.up(); await p.waitForTimeout(100);
+  s = await st(); ok(!(s.tr["t.x"] ?? []).length && s.R.t.x === 300, "(6) Esc while recording cancels it");
+  ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
+  await b.close();
+  console.log(fails ? `\n${fails} FAILED` : "\nall ok");
+  process.exit(fails ? 1 : 0);
+})();

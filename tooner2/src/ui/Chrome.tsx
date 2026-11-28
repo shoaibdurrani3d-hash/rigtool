@@ -96,7 +96,7 @@ function PlayButton() {
 
 // Tool rail (like Blender / Illustrator): one icon per feature; click = its last-used tool, the small corner = more tools in a flyout
 // (also right-click, or click the active icon again). Hover = name + shortcut.
-const GROUP_ICONS: Record<string, string> = { Select: "⬉", Shapes: "▭", Pens: "✒", Paint: "🖌", Generate: "🌲", World: "🌐", Transform: "⤧", Ground: "⛰", "Symbol tools": "✳", Tools: "•", Light: "☀", Lights: "☀" };
+const GROUP_ICONS: Record<string, string> = { Select: "⬉", Shapes: "▭", Pens: "✒", Paint: "🖌", Generate: "🌲", World: "🌐", Transform: "⤧", Ground: "⛰", "Symbol tools": "✳", Animate: "⏺", Tools: "•", Light: "☀", Lights: "☀" };
 const lastInGroup: Record<string, string> = {};
 export function Toolbar() {
   const tool = useApp((s) => s.tool), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);

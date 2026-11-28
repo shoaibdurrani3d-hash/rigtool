@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { clickTarget, moveBy } from "../core/doc";
 import { viewAt } from "../core/anim";
 import { tl } from "./Timeline";
+import { drawMotionPath } from "./motionRecord";
 import { drawSnap, snapAt, snapOpts, type SnapHit } from "./snap";
 import { affApply, geomBox, strokePad, worldAff } from "../core/geom";
 import type { Scene, ShapeNode } from "../core/types";
@@ -121,6 +122,7 @@ export default function Viewport() {
       const d = drag.current;
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
+      if (s.timeline && !busy && s.selection.length === 1 && s.doc.scene.anim?.tracks[s.selection[0]]) { const n = sc.nodes[s.selection[0]]; if (n) drawMotionPath(x, px, sc, n, null); }      // the selected object's motion path
       if (d?.kind === "marquee") { x.setLineDash([5 * px, 4 * px]); x.strokeStyle = "#ffffff"; x.lineWidth = px; x.strokeRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); x.setLineDash([]); x.fillStyle = "rgba(77,163,255,0.12)"; x.fillRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); }
     };
     const unsub = useApp.subscribe((s, p) => { if (s.doc.scene !== p.doc.scene || s.view !== p.view || s.selection !== p.selection || s.time !== p.time || s.frame !== p.frame) schedule(); if (s.playing && !p.playing) startClock(); });

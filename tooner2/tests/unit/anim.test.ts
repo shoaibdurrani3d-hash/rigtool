@@ -45,3 +45,20 @@ describe("Animation core (A1)", () => {
     expect(back.anim!.tracks[id]["t.x"].map((k) => k.v)).toEqual([1, 9]); expect(back.anim!.fps).toBe(24);
   });
 });
+
+describe("Motion record (A2)", () => {
+  it("samples -> per-frame values -> keys every N frames or the fewest (smart); auto-orient; replaces keys in the recorded time", async () => {
+    const { perFrame, keyFramesOf, writeMotion, mrec } = await import("../../src/ui/motionRecord");
+    const samples = Array.from({ length: 50 }, (_, i) => ({ f: 10 + i * 0.5, x: 100 + i * 10, y: 200 }));      // frames 10..34.5, a straight line
+    const P = perFrame(samples, 0); expect(P[0].f).toBe(10); expect(P[P.length - 1].f).toBe(34); expect(P[4].x).toBeCloseTo(180);
+    expect(keyFramesOf(P, "every", 4, 0)).toEqual([10, 14, 18, 22, 26, 30, 34]);
+    expect(keyFramesOf(P, "smart", 1, 2)).toEqual([10, 34]);      // a straight, even move: just the ends
+    const curve = P.map((q, i) => ({ ...q, y: 200 + Math.sin(i / 3) * 60 }));
+    expect(keyFramesOf(curve, "smart", 1, 2).length).toBeGreaterThan(4);
+    let { s, id } = scene(); s = setKey(s, id, "t.x", 20, 999); s = setKey(s, id, "t.x", 60, 5);
+    const out = writeMotion(s, id, curve, { ...mrec, keys: "every", every: 6, ease: "auto", orient: true }, 0);
+    const kx = out.anim!.tracks[id]["t.x"]; expect(kx.some((k) => k.f === 20 && k.v === 999)).toBe(false); expect(kx.some((k) => k.f === 60)).toBe(true);      // the old key inside 10..34 replaced, the one after kept
+    expect(kx[0]).toMatchObject({ f: 10, o: "ease" }); expect(out.anim!.tracks[id]["t.rot"].length).toBe(kx.length - 1);
+    expect(Math.abs(out.anim!.tracks[id]["t.rot"][0].v as number)).toBeLessThan(0.01);
+  });
+});
