@@ -104,7 +104,8 @@ function subdivide(s: SubPath, n: number): SubPath {
   for (let i = 0; i < segs; i++) {
     const a = N[i], b = N[(i + 1) % N.length], curved = !!(a.ox || a.oy || b.ix || b.iy), p0: Pt = [a.x, a.y], p3: Pt = [b.x, b.y];
     const c1: Pt = [a.x + a.ox, a.y + a.oy], c2: Pt = [b.x + b.ix, b.y + b.iy], k = Math.max(1, Math.min(n, Math.ceil(Math.hypot(p3[0] - p0[0], p3[1] - p0[1]) / maxLen)));
-    if (!curved) { for (let m = 0; m < k; m++) { const u = lerp2(p0, p3, m / k), v = lerp2(p0, p3, (m + 1) / k); pieces.push({ p: [u, u, v, v], curved: false }); } continue; }
+    // a straight segment becomes curve pieces with handles a third along it: a curved map (warp, bend) bends them smoothly instead of leaving corners
+    if (!curved) { for (let m = 0; m < k; m++) { const u = lerp2(p0, p3, m / k), v = lerp2(p0, p3, (m + 1) / k); pieces.push({ p: [u, lerp2(u, v, 1 / 3), lerp2(u, v, 2 / 3), v], curved: true }); } continue; }
     let rest: Pt[] = [p0, c1, c2, p3];
     for (let m = 0; m < k - 1; m++) { const [l, r] = splitCubic(rest[0], rest[1], rest[2], rest[3], 1 / (k - m)); pieces.push({ p: l, curved: true }); rest = r; }
     pieces.push({ p: rest, curved: true });

@@ -8,7 +8,7 @@ import { fitPath, ribbon, sampleNodes, smoothThrough } from "../core/fit";
 import type { BNode, Paint, Scene, ShapeNode } from "../core/types";
 import { kitOf } from "../core/looks";
 import { useApp } from "./store";
-import { drawPoints, editPoint, findTarget, pointHit } from "./directTool";
+import { drawPoints, editPoint, findTarget, pointHit, targetAt } from "./directTool";
 
 export interface Ptr { wx: number; wy: number; shift: boolean; alt: boolean; ctrl?: boolean; pressure: number; pen: boolean; detail: number; zoom: number; buttons: number }
 export interface ToolHandler {
@@ -116,11 +116,11 @@ export function penTool(): ToolHandler {
     up() { dragging = false; },
     key: (e) => penKeys(() => nodes.length > 0, () => finish(false), () => { nodes.pop(); }, reset)(e),
     overlay(x, px) {
-      if (!nodes.length) {      // the selected shape's points; + / - at the cursor over its outline / anchors
-        const sc = S().doc.scene, t = findTarget(S()); if (!t) return;
+      if (!nodes.length) {      // the points of the selected shape (or of the shape inside the selected group under the cursor); + / - / Alt = convert at the cursor
+        const sc = S().doc.scene, t = (hover ? targetAt(S(), hover) : null) ?? findTarget(S()); if (!t) return;
         drawPoints(x, px, sc, t, null);
         const h = hover && !hover.shift ? pointHit(sc, t, hover) : null;
-        if (h && hover) { x.save(); x.font = `${14 * px}px system-ui, sans-serif`; x.fillStyle = "#ffd84d"; x.fillText(h.kind === "seg" ? "+" : "−", hover.wx + 10 * px, hover.wy - 6 * px); x.restore(); }
+        if (h && hover) { x.save(); x.font = `${14 * px}px system-ui, sans-serif`; x.fillStyle = "#ffd84d"; x.fillText(h.kind === "seg" ? "+" : hover.alt ? "^" : "−", hover.wx + 10 * px, hover.wy - 6 * px); x.restore(); }
         return;
       }
       drawPath(x, px, nodes, false);

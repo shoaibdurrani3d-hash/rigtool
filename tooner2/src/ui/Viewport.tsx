@@ -197,6 +197,12 @@ export default function Viewport() {
       drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false };
     } else drag.current = { kind: "marquee", wx, wy, x1: wx, y1: wy, add: e.shiftKey };
   };
+  // double-click (Select tool) = edit this object's points: the shape itself, even inside a group / imported SVG / generated item; Esc = back
+  const onDbl = (e: React.MouseEvent) => {
+    const s = useApp.getState(); if (handler() || e.shiftKey || !activeMode()?.tools.some((q) => q.id === "direct")) return;
+    const [wx, wy] = clientToWorld(e.clientX, e.clientY), hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); if (!hit) return;
+    s.select([hit]); s.setTool("direct"); s.say("Editing points: drag points / handles, the Pen adds or removes points, Esc = back to Select");
+  };
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d || d.kind === "tool") {      // tool hover / drag: every coalesced sample (tablets report many per frame)
@@ -238,7 +244,7 @@ export default function Viewport() {
   };
 
   return (
-    <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
+    <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
       {toolDef ? <div className="tool-badge" data-tool={toolDef.id}><b>{toolDef.label}</b><span>{toolDef.hint}</span></div> : null}

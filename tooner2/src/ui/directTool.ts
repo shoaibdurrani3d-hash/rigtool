@@ -5,6 +5,7 @@
 import { affApply, affInv, worldAff } from "../core/geom";
 import { geomToPaths, nearestSeg, splitSeg, toD, type SubPath } from "../core/paths";
 import type { Id, Scene, ShapeNode } from "../core/types";
+import { drawOrder } from "../core/doc";
 import { hitTest } from "./hit";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -49,15 +50,37 @@ export function pointHit(sc: Scene, t: Target, p: Ptr): PointHit | null {
   const near = nearestSeg(r.sp, p.wx, p.wy);
   return near.d < T ? { kind: "seg", si: near.si, i: near.i, t: near.t } : null;
 }
+// the shape under the pointer among the selection: the selected shape itself, or (Illustrator-like) any shape inside a selected group /
+// imported SVG / generated item whose outline is under the pointer (topmost first)
+export function targetAt(s: ReturnType<typeof S>, p: Ptr): Target | null {
+  const sc = s.doc.scene, t0 = findTarget(s);
+  if (t0 && pointHit(sc, t0, p)) return t0;
+  const shapes: ShapeNode[] = [], seen = new Set<Id>();
+  const eat = (id: Id) => { if (seen.has(id)) return; seen.add(id); const n = sc.nodes[id]; if (!n) return; if (n.kind === "shape") shapes.push(n); else n.children.forEach(eat); };
+  s.selection.forEach(eat);
+  const order = new Map(drawOrder(sc).map((n, i) => [n.id, i]));
+  shapes.sort((a, b) => (order.get(b.id) ?? 0) - (order.get(a.id) ?? 0));
+  for (const n of shapes) { if (n.name.endsWith("cast shadow")) continue; const t: Target = n.gi === undefined ? { kind: "shape", id: n.id } : { kind: "item", id: n.id }; if (pointHit(sc, t, p)) return t; }
+  return t0;
+}
+// a smooth point <-> a corner (Alt+click with the Pen): a corner gets handles along its neighbours' direction, a smooth point loses them
+function convertPoint(q: SubPath, i: number): SubPath {
+  const N = q.nodes, a = N[i], hasH = a.ix || a.iy || a.ox || a.oy;
+  if (hasH) return { ...q, nodes: N.map((v, k) => (k === i ? { ...v, ix: 0, iy: 0, ox: 0, oy: 0 } : v)) };
+  const prev = N[(i - 1 + N.length) % N.length], next = N[(i + 1) % N.length], dx = next.x - prev.x, dy = next.y - prev.y, L = Math.hypot(dx, dy) || 1;
+  const lp = Math.hypot(a.x - prev.x, a.y - prev.y) / 3, ln = Math.hypot(next.x - a.x, next.y - a.y) / 3;
+  return { ...q, nodes: N.map((v, k) => (k === i ? { ...v, ix: (-dx / L) * lp, iy: (-dy / L) * lp, ox: (dx / L) * ln, oy: (dy / L) * ln } : v)) };
+}
 // add / delete an anchor of the selected shape at the pointer (pen tool, add / delete point tools, Alt+click in Edit points); true = done
 export function editPoint(p: Ptr, how: "add" | "delete" | "auto"): boolean {
-  const s = S(), t = findTarget(s); if (!t) return false;
+  const s = S(), t = targetAt(s, p); if (!t) return false;
   const h = pointHit(s.doc.scene, t, p); if (!h) return false;
   if (h.kind === "anchor" && how === "add") return false;
   if (h.kind === "seg" && how === "delete") return false;
   const b = s.doc.scene, d = detachTarget(b, t), r = readTarget(d.scene, d.t); if (!r) return false;
   let sp: SubPath[];
   if (h.kind === "seg") sp = r.sp.map((q, k) => (k === h.si ? splitSeg(q, h.i, h.t) : q));
+  else if (how === "auto" && p.alt) { sp = r.sp.map((q, k) => (k === h.si ? convertPoint(q, h.i) : q)); s.preview(r.write(sp)); s.commitFrom(b, "Convert point"); if (d.t.id !== t.id) s.select([d.t.id]); return true; }
   else { if (r.sp[h.si].nodes.length <= 2) { s.say("A path needs at least 2 points"); return true; } sp = r.sp.map((q, k) => (k === h.si ? { closed: q.closed, nodes: q.nodes.filter((_, i) => i !== h.i) } : q)); }
   s.preview(r.write(sp)); s.commitFrom(b, h.kind === "seg" ? "Add point" : "Delete point");
   if (d.t.id !== t.id) s.select([d.t.id]);
@@ -149,6 +172,7 @@ export function directTool(): ToolHandler {
       S().preview(r.write(sp));
   }
   function keyDown(e: KeyboardEvent): boolean {
+      if (e.key === "Escape") { sel = null; return false; }      // Esc: drop the point and (global Esc) go back to Select
       if ((e.key === "Delete" || e.key === "Backspace") && sel && target) {
         const s = S(), b = s.doc.scene, d = detachTarget(b, target), r = read(d.scene, d.t); if (!r) return false;
         const sp = r.sp.map((q, k) => (k === sel!.si ? { closed: q.closed, nodes: q.nodes.filter((_, i) => i !== sel!.i) } : q));

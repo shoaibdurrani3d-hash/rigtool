@@ -13,7 +13,7 @@ import type { Ptr, ToolHandler } from "./tools";
 import { detachItems, regenerate } from "../gen/generate";
 
 export type XMode = "free" | "scale" | "rotate" | "skew" | "distort" | "perspective" | "warp";
-export const xform = { mode: "free" as XMode, warp: "arc" as WarpStyle, bend: 0.5, vertical: false };
+export const xform = { mode: "free" as XMode, warp: "arc" as WarpStyle, bend: 0.5, vertical: false, detail: 8 };      // detail = pieces per segment for curved maps (warp / distort / perspective)
 const S = () => useApp.getState();
 type Map2 = { kind: "affine"; m: Aff } | { kind: "curve"; f: (x: number, y: number) => [number, number]; subdiv: number };
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -101,7 +101,7 @@ const T = (x: number, y: number): Aff => [1, 0, 0, 1, x, y];
 const about = (m: Aff, x: number, y: number): Aff => affMul(T(x, y), affMul(m, T(-x, -y)));
 export function warpSelection(base: Scene, ids: Id[]) {
   const b = selectionBox(base, ids); if (!b) return { scene: base, skipped: 0 };
-  return applyMap(base, ids, { kind: "curve", f: warpFn(xform.warp, xform.bend, b, xform.vertical), subdiv: 6 });
+  return applyMap(base, ids, { kind: "curve", f: warpFn(xform.warp, xform.bend, b, xform.vertical), subdiv: Math.max(1, Math.round(xform.detail)) });
 }
 
 type Handle = { kind: "move" } | { kind: "corner"; k: number } | { kind: "edge"; k: number } | { kind: "rotate" } | { kind: "warp" };
@@ -126,7 +126,7 @@ export function transformTool(): ToolHandler {
     const mode = xform.mode === "free" ? (h.kind === "corner" && p.shift && p.ctrl ? "perspective" : h.kind === "corner" && p.ctrl ? "distort" : h.kind === "edge" && p.ctrl ? "skew" : "scale") : xform.mode;
     if (h.kind === "move") return { kind: "affine", m: T(dx, dy) };
     if (h.kind === "rotate") { let a = Math.atan2(p.wy - cy, p.wx - cx) - Math.atan2(start.wy - cy, start.wx - cx); if (p.shift) a = Math.round(a / (Math.PI / 12)) * (Math.PI / 12); const c = Math.cos(a), s = Math.sin(a); return { kind: "affine", m: about([c, s, -s, c, 0, 0], cx, cy) }; }
-    if (h.kind === "warp") { xform.bend = Math.max(-1, Math.min(1, bend0 - dy / (hh / 2))); return { kind: "curve", f: warpFn(xform.warp, xform.bend, b, xform.vertical), subdiv: 6 }; }
+    if (h.kind === "warp") { xform.bend = Math.max(-1, Math.min(1, bend0 - dy / (hh / 2))); return { kind: "curve", f: warpFn(xform.warp, xform.bend, b, xform.vertical), subdiv: Math.max(1, Math.round(xform.detail)) }; }
     const C = corners(b);
     if (h.kind === "corner") {
       if (mode === "distort" || mode === "perspective") {
