@@ -100,6 +100,7 @@ export function registerGlobalActions() {
   g("cut", "Cut", ["Ctrl+X"], () => copySel(true));
   g("paste", "Paste", ["Ctrl+V"], () => pasteClip());
   g("pasteInPlace", "Paste in place", ["Ctrl+Shift+V"], () => pasteClip(true));
+  g("recolor", "Recolor the selection (or the whole scene)", [], () => useApp.setState({ dialog: "recolor" }));
   g("timeline", "Timeline on / off", ["Shift+T"], () => useApp.setState((st) => ({ timeline: !st.timeline })));
   g("easyEase", "Easy ease the selected keys", ["F9"], () => { const s = S(); if (tl.sel.length) s.setScene(easeKeys(s.doc.scene, tl.sel, "ease"), "Easy ease"); else s.say("Select keyframes in the timeline first"); });
   g("frameNext", "Next frame", ["."], () => S().setFrame(S().frame + 1));

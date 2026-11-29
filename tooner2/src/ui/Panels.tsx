@@ -80,7 +80,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
   if (!sceneOnly && !shapes.length && grp && grp.kind === "group") {
     return (
       <div className="t2-inspector" data-context="group">
-        <h4>{grp.name}</h4>
+        <h4>{grp.name} <button className="mini recolor-open" title="Recolor: all the colours of the selection on a colour wheel (like Illustrator)" onClick={() => useApp.setState({ dialog: "recolor" })}>🎨 Recolor…</button></h4>
         <div className="dim">{grp.gen ? "Generator: its settings are in the 🌲 Generator tab" : "Group"} · {grp.children.length} shapes</div>
         <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(useApp.getState().doc.scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
         {fxOf(grp) ? <FxEditor id={grp.id} /> : null}
@@ -108,7 +108,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
   const gNum = (k: string, label: string, min = 0) => <Num label={label} min={min} value={(g as unknown as Record<string, number>)[k] ?? 0} mixed={!all((n) => (n.geom as unknown as Record<string, number>)[k])} onSet={(v) => edit(label, (n) => ({ ...n, geom: { ...n.geom, [k]: v } as Geom }))} />;
   return (
     <div className="t2-inspector" data-context="shape">
-      <h4>{shapes.length === 1 ? a.name : shapes.length + " shapes"}</h4>
+      <h4>{shapes.length === 1 ? a.name : shapes.length + " shapes"} <button className="mini recolor-open" title="Recolor: all the colours of the selection on a colour wheel (like Illustrator)" onClick={() => useApp.setState({ dialog: "recolor" })}>🎨 Recolor…</button></h4>
       {shapes.length === 1 ? <label className="prop"><span>Name</span><input value={a.name} onChange={(e) => edit("name", (n) => ({ ...n, name: e.target.value }))} /></label> : null}
       <h5>Transform</h5>
       {t("x", "X")}{t("y", "Y")}{t("rot", "Rotation")}{t("sx", "Scale X", 0.05)}{t("sy", "Scale Y", 0.05)}

@@ -80,6 +80,7 @@ function Panel() {
       <div className="row2"><input type="color" value={base} onChange={(e) => setBase(e.target.value)} title="Base colour" />
         <select className="harmony-sel" value={scheme} onChange={(e) => setScheme(e.target.value as typeof scheme)}>{HARMONIES.map((h) => <option key={h}>{h}</option>)}</select>
         <button className="make-harmony" onClick={() => palette(harmony(base, scheme), "Palette: " + scheme)}>Make</button></div>
+      <button className="recolor-scene" title="Recolor the selection, or the whole scene when nothing is selected" onClick={() => useApp.setState({ dialog: "recolor" })}>🎨 Recolor artwork… (colour wheel)</button>
       <button className="extract" onClick={() => palette(extractPalette(scene, 8), "Palette from the scene")}>Extract palette from the scene</button>
       <button className="swap" onClick={() => setScene(swapPalette(scene, scene.palette), "Apply palette to the scene")}>Apply palette to the scene (swap colours)</button>
       </Section>

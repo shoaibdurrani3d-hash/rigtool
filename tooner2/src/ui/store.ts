@@ -28,7 +28,7 @@ export interface AppState {
   dirty: boolean;
   fileName: string | null;
   message: string | null;
-  dialog: "shortcuts" | null;
+  dialog: "shortcuts" | "recolor" | null;
   depthView: boolean;      // the depth view under the canvas
   timeline: boolean;       // the timeline panel under the canvas
   story: boolean;          // the story / node editor under the canvas

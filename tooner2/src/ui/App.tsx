@@ -9,6 +9,7 @@ import { Outliner, Properties } from "./Panels";
 import { DepthView, layout as depthLayout } from "./DepthView";
 import { Timeline } from "./Timeline";
 import { installScrub } from "./scrub";
+import { RecolorDialog } from "./RecolorDialog";
 import { StoryPanel } from "./StoryPanel";
 import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
 import { live, useApp } from "./store";
@@ -91,6 +92,7 @@ export default function App() {
       </div>
       <StatusBar />
       <ShortcutsDialog />
+      <RecolorDialog />
       <AskDialog />
     </div>
   );
