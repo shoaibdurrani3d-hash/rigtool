@@ -16,6 +16,7 @@ const hexv = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), p
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
   const p = await ctx.newPage();
+  await p.addInitScript(() => { try { localStorage.setItem("t2.sections", JSON.stringify({ "la-sun": true, "la-setups": true, "la-lights": true, "la-moods": true, "la-air": true, "la-finish": true, "la-palette": true })); } catch { /* fine */ } });      // Look & Light sections open (they fold since the lights fix)
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("dialog", (d) => d.accept());

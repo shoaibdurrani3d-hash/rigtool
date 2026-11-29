@@ -130,13 +130,19 @@ export interface Wind { strength: number; direction: number; gustSize: number; g
 // Lights 2.0 (Stage 3): light objects. sun = the key light (direction of the sharp rim light on every shape); point / spot light the objects
 // near them (fall-off by radius); halo = the visible glow in the air. Light linking: "only" / "except" lists of node or generator ids.
 export interface Light {
-  id: Id; type: "sun" | "point" | "spot"; name: string; on: boolean;
+  id: Id; type: "sun" | "point" | "spot" | "area"; name: string; on: boolean;
   x: number; y: number;                 // point / spot: position in frame units; sun: unused
   angle: number;                        // sun: direction the light comes FROM (deg, 0 = from the right, -90 = from above); spot: aim direction
   color: string; intensity: number; radius: number; spread: number; rim: number; halo: number;      // spread = spot half angle (deg), rim = rim light strength (sun)
   link: "all" | "only" | "except"; ids: Id[];
+  // 3ds Max / Blender style range (2D): falloff curve, near = full strength up to this part of the range, aspect + rotation = an oval /
+  // turned light, inner = spot hotspot angle (deg, soft edge out to "spread"), w / h = area light size, kelvin = colour from temperature,
+  // haloSize = glow size (x radius)
+  falloff?: "smooth" | "linear" | "inverse" | "constant"; near?: number; aspect?: number; rot?: number; inner?: number; w?: number; h?: number; kelvin?: number | null; haloSize?: number;
 }
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime; lookBase?: LookBase }
+// the look before the first mood / light setup was applied (Look & Light "Back to before setups")
+export interface LookBase { look: Look; bg: string; lights: Light[]; autoLights?: boolean; palette: string[]; gens: Record<Id, string[]> }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

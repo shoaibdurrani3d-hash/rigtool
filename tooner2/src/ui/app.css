@@ -261,3 +261,12 @@ body:not(.t2-help) .t2-props p.dim.always { display: block; }
 .sun-panel .sun-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; border: 1px solid #0006; }
 .sun-panel .sun-lapse { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; } .sun-panel .sun-lapse input { width: 46px; }
 .grad-spread .grad-mode button.on, .gen-grad .gen-grad-mode button.on { background: #2f6fd0; }
+/* Look & Light (lights fix): folding sections, bigger bold labels (owner: bold + 5px larger), labels on their own line above the control */
+.lightarea .sec-head { font-weight: 700; font-size: 17px; padding: 6px 4px; }
+.lightarea .prop > span, .lightarea h5, .lightarea .reset-bar b, .lightarea .sun-lapse b { font-weight: 700; font-size: 17px; color: #e6eaf2; }
+.lightarea .prop { flex-wrap: wrap; padding: 3px 0; } .lightarea .prop > span { flex: 0 0 100% !important; white-space: normal; overflow: visible; }
+.lightarea .prop.chk > span { flex: 1 1 auto !important; } .lightarea .prop input[type=range] { flex: 1 1 auto; width: auto; } .lightarea .prop select, .lightarea .prop input:not([type]) { flex: 1 1 auto; }
+.lightarea h5 { margin: 10px 0 2px; border-top: 1px solid var(--line); padding-top: 6px; }
+.lightarea .reset-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 2px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.lightarea .reset-bar button { padding: 3px 8px; } .lightarea .light-edit { border-left: 3px solid #e0b050; padding-left: 8px; margin: 6px 0; }
+.lightarea .prop.chk { flex-wrap: nowrap; align-items: center; } .lightarea .prop.chk > span { white-space: normal; }

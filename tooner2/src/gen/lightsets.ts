@@ -4,7 +4,7 @@
 // camera finish (haze, bloom, light rays, grade, vignette). The user can save the current lights + look as their own setup.
 import type { Light, Scene } from "../core/types";
 import { applyPatch, type LookPatch } from "../core/looks";
-import { uid } from "../core/doc";
+import { defaultLook, emptyScene, uid } from "../core/doc";
 import { ASSETS } from "./assets";
 import { generators, regenerate } from "./generate";
 import { paletteColors, type Palette } from "./themes";
@@ -73,12 +73,31 @@ export function deleteMySetup(id: string): LightSetup[] { const all = mySetups()
 
 export const lightFrom = (q: SetupLight, W: number, H: number): Light => ({ ...q, on: q.on ?? true, id: uid("L"), x: q.x * W, y: q.y * H, link: "all", ids: [] });
 export function newLight(type: Light["type"], W: number, H: number, x = 0.5, y = 0.4): Light {
+  if (type === "area") return { ...lightFrom(point("Area light", x, y, "#cfe4ff", 260, 0.9, 0.3), W, H), type: "area", w: Math.round(W * 0.25), h: Math.round(H * 0.12), falloff: "smooth" };
   const q = type === "sun" ? sun(-60, "#fff0d8", 0.7) : type === "spot" ? spot("Spot", x, y, 90, 25, "#fff0d0", 700, 1, 0.4) : point("Point light", x, y, "#ffd27a", 420, 1, 0.5);
   return lightFrom(q, W, H);
 }
 
 // apply a setup: lights replace the scene's lights, look patched, generators recoloured to the setup's colour family
-export function applySetup(scene: Scene, set: LightSetup, recolour = true): Scene {
+// the scene's look before the first mood / setup (kept until "Back to before setups"), so you can always get back to it
+export function withBase(scene: Scene): Scene {
+  if (scene.lookBase) return scene;
+  const gens: Record<string, string[]> = {}; for (const g of generators(scene)) gens[g.id] = [...g.gen!.colors];
+  return { ...scene, lookBase: { look: scene.look, bg: scene.frame.bg, lights: scene.lights ?? [], autoLights: scene.autoLights, palette: [...scene.palette], gens } };
+}
+export function restoreBase(scene: Scene): Scene {
+  const b = scene.lookBase; if (!b) return scene;
+  let s: Scene = { ...scene, look: b.look, frame: { ...scene.frame, bg: b.bg }, lights: b.lights, autoLights: b.autoLights, palette: [...b.palette] };
+  for (const [gid, colors] of Object.entries(b.gens)) if (s.nodes[gid]) s = regenerate(s, gid, { colors });
+  const { lookBase: _b, ...rest } = s; void _b; return rest as Scene;
+}
+// resets (Look & Light): lights only / look effects only (the style kit stays) / background / everything plain
+export const resetLights = (s: Scene): Scene => ({ ...s, lights: [], autoLights: false });
+export const resetLook = (s: Scene): Scene => ({ ...s, look: { ...defaultLook(), kit: s.look.kit } });
+export const resetBg = (s: Scene): Scene => ({ ...s, frame: { ...s.frame, bg: s.lookBase?.bg ?? emptyScene().frame.bg } });
+export function resetAll(s: Scene): Scene { const r = resetBg(resetLook(resetLights(s))); const { lookBase: _b, ...rest } = r; void _b; return { ...(rest as Scene), sun: s.sun ? { ...s.sun, on: false } : s.sun }; }
+export function applySetup(scene0: Scene, set: LightSetup, recolour = true): Scene {
+  const scene = withBase(scene0);
   let s: Scene = { ...scene, frame: { ...scene.frame, bg: set.bg }, look: applyPatch(scene.look, set.look), autoLights: set.autoLights, lights: set.lights.map((q) => lightFrom(q, scene.frame.w, scene.frame.h)) };
   if (recolour && set.pal) for (const g of generators(s)) { const a = g.gen!.asset; if (ASSETS[a as keyof typeof ASSETS]) s = regenerate(s, g.id, { colors: paletteColors(a, set.pal) }); }
   return s;

@@ -12,7 +12,7 @@ const hex = (c: [number, number, number]) => "#" + c.map((v) => Math.round(v * 2
 export function SunPanel() {
   const scene = useApp((s) => s.doc.scene), sun = scene.sun, [from, setFrom] = useState(6), [to, setTo] = useState(18);
   const set = (p: Partial<SunTime>, label: string) => { const sc = S().doc.scene; S().setScene({ ...sc, sun: { ...(sc.sun ?? defaultSun()), ...p } }, "Sun: " + label, "sun:" + label); };
-  if (!sun) return <div className="sun-panel"><h4>☀ Sun &amp; time of day</h4>
+  if (!sun) return <div className="sun-panel">
     <p className="dim">One clock for the whole scene: the sun's place, its colour temperature, sky colour, light, colour grade and every cast shadow follow the time. Key the time for a timelapse.</p>
     <button className="sun-on primary" onClick={() => set({}, "on")}>☀ Use Sun &amp; time</button></div>;
   const st = sunState(sun, scene.frame.w, scene.frame.h), strip = Array.from({ length: 25 }, (_, h) => hex(skyAt(h))).join(",");
@@ -24,7 +24,6 @@ export function SunPanel() {
     if (!S().timeline) useApp.setState({ timeline: true });
   };
   return <div className="sun-panel">
-    <h4>☀ Sun &amp; time of day</h4>
     <label className="prop chk"><input type="checkbox" className="sun-enable" checked={sun.on} onChange={(e) => set({ on: e.target.checked }, "on / off")} /><span>On (drives the whole scene)</span></label>
     <div className="sun-strip" style={{ background: `linear-gradient(90deg, ${strip})` }} title="Sky colour through the day"><span className="sun-mark" style={{ left: `${(sun.time / 24) * 100}%` }} /></div>
     {SUN_PROPS.map((p) => <label key={p.id} className="prop slider" data-k={"sun-" + p.id}><span>{p.label}</span><KeyBtn id={SUNK} p={p.id} />

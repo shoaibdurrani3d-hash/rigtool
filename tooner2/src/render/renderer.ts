@@ -14,7 +14,7 @@ import { effectOf, modIndex, type WindMod } from "../core/mods";
 import { poseNode } from "../core/anim";
 import { physicsAt } from "../core/physics";
 import { DEFORM, freezeTime } from "../core/mods";
-import { applySun, shadowAim, shadowXform } from "../core/sun";
+import { applySun, kelvinRGB, shadowAim, shadowXform } from "../core/sun";
 import { deformShape, targetBox, type DefCtx } from "../core/deform";
 import { shatterPieces } from "../core/shatter";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
@@ -56,6 +56,7 @@ const FS = `#version 300 es
 precision mediump float; precision mediump sampler2DArray;
 in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
 uniform int uNL; uniform vec4 uLP[8]; uniform vec3 uLC[8]; uniform vec4 uLS[8]; uniform vec3 uRimC;      // lights: (x, y, radius, intensity), colour, spot (dir x, dir y, cos spread, is spot); sun rim colour
+uniform vec4 uLX[8]; uniform vec4 uLY[8];      // range: (near 0..1, falloff 0 smooth / 1 linear / 2 inverse square / 3 constant, aspect, rotation rad); (cos hotspot, area half w, area half h, is area)
 void main() {
   // style effects (A6), per object: vFx = (pixel block in device px, colour split in px, glitch amount, glitch seed)
   vec2 du = dFdx(vUV), dv = dFdy(vUV), uv = vUV;
@@ -73,8 +74,12 @@ void main() {
     for (int i = 0; i < 8; i++) {
       if (i >= uNL) break;
       if (((m >> i) & 1) == 0) continue;
-      vec2 d = vW - uLP[i].xy; float f = clamp(1. - length(d) / uLP[i].z, 0., 1.); f *= f;
-      if (uLS[i].w > .5) f *= smoothstep(uLS[i].z, min(1., uLS[i].z + .06), dot(d / max(length(d), 1e-3), uLS[i].xy));
+      vec2 d = vW - uLP[i].xy; float cr = cos(uLX[i].w), sr = sin(uLX[i].w);
+      vec2 q = vec2(cr * d.x + sr * d.y, -sr * d.x + cr * d.y); q.y *= uLX[i].z;      // into the light's own (turned, stretched) space
+      float dist = uLY[i].w > .5 ? length(max(abs(q) - uLY[i].yz, 0.)) : length(q);      // area: distance from its rectangle
+      float t = clamp((dist / uLP[i].z - uLX[i].x) / max(1. - uLX[i].x, 1e-3), 0., 1.); int ft = int(uLX[i].y + .5);
+      float f = ft == 1 ? 1. - t : ft == 2 ? (1. / (1. + 16. * t * t) - 1. / 17.) * 17. / 16. : ft == 3 ? 1. - step(1., t) : (1. - t) * (1. - t);
+      if (uLS[i].w > .5) f *= smoothstep(uLS[i].z, max(uLY[i].x, uLS[i].z + .02), dot(d / max(length(d), 1e-3), uLS[i].xy));      // spot: soft from the cone edge to the hotspot
       add += uLC[i] * uLP[i].w * f;
     }
     c.rgb += add * (c.rgb * .75 + c.a * .06);
@@ -128,7 +133,7 @@ export class Renderer {
   private lastByNode = new Map<string, string>();      // node id -> the last key drawn for it (shown while its new content rasterises)
   private white: Slot | null = null;
   private frame = 0;
-  private lightU = { n: 0, P: new Float32Array(32), C: new Float32Array(24), S: new Float32Array(32), rim: [1, 1, 1] };      // light uniforms of this frame
+  private lightU = { n: 0, P: new Float32Array(32), C: new Float32Array(24), S: new Float32Array(32), X: new Float32Array(32), Y: new Float32Array(32), rim: [1, 1, 1] };      // light uniforms of this frame
   lightsUsed: { x: number; y: number; r: number; color: string; auto: boolean }[] = [];      // test / overlay hook
   private pageUsed: number[] = [];      // atlas page -> last frame that drew from it (the least recently used page is evicted first)
   private data = new Float32Array(FLOATS * 1024);
@@ -160,7 +165,7 @@ export class Renderer {
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "shader"); return x; };
     const link = (fs: string) => { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link"); return p; };
     this.prog = link(FS); this.progX = link(FSX);
-    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC", "uLX", "uLY"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
     for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode", "uTime"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
@@ -417,13 +422,16 @@ export class Renderer {
     walk(scene.root, [1, 0, 0, 1, 0, 0], 1);
     const ordered = depthSortRuns(scene, vis, (v) => v.nd);      // neighbouring generators: drawn by distance (far tree behind near grass)
     // lights (Stage 3): the scene's lights + (autoLights) lamps / fires on screen; at most 8 reach the shader
-    const camL = camAff(cam, fw, fh, 1), camS = affScale(camL), LT: { x: number; y: number; r: number; I: number; col: [number, number, number]; spot: [number, number, number, number]; light: Light | null }[] = [];
+    const camL = camAff(cam, fw, fh, 1), camS = affScale(camL), LT: { x: number; y: number; r: number; I: number; col: [number, number, number]; spot: [number, number, number, number]; light: Light | null; X?: [number, number, number, number]; Y?: [number, number, number, number] }[] = [];
+    const FALL = { smooth: 0, linear: 1, inverse: 2, constant: 3 } as const;
     let sun: Light | null = null;
     for (const L of scene.lights ?? []) {
       if (!L.on) continue;
       if (L.type === "sun") { if (!sun) sun = L; continue; }
       const [x, y] = affApply(camL, L.x, L.y), a = (L.angle * Math.PI) / 180;
-      LT.push({ x, y, r: Math.max(1, L.radius * camS), I: L.intensity, col: hex(L.color), spot: L.type === "spot" ? [Math.cos(a), Math.sin(a), Math.cos((Math.max(1, L.spread) * Math.PI) / 180), 1] : [0, 0, 0, 0], light: L });
+      const col = L.kelvin ? kelvinRGB(L.kelvin) : hex(L.color), area = L.type === "area", inner = Math.min(Math.max(0, L.inner ?? L.spread * 0.6), Math.max(1, L.spread));
+      LT.push({ x, y, r: Math.max(1, L.radius * camS), I: L.intensity, col, spot: L.type === "spot" ? [Math.cos(a), Math.sin(a), Math.cos((Math.max(1, L.spread) * Math.PI) / 180), 1] : [0, 0, 0, 0], light: L,
+        X: [Math.max(0, Math.min(0.95, L.near ?? 0)), FALL[L.falloff ?? "smooth"] ?? 0, area ? 1 : Math.max(0.05, L.aspect ?? 1), area ? ((L.rot ?? 0) * Math.PI) / 180 : ((L.rot ?? 0) * Math.PI) / 180], Y: [Math.cos((inner * Math.PI) / 180), area ? ((L.w ?? 400) / 2) * camS : 0, area ? ((L.h ?? 200) / 2) * camS : 0, area ? 1 : 0] });
     }
     if (scene.autoLights !== false) for (const v of ordered) {
       if (LT.length >= 8) break;
@@ -436,7 +444,7 @@ export class Renderer {
     }
     const LU = this.lightU, nl = Math.min(8, LT.length);
     LU.n = nl; this.lightsUsed = LT.slice(0, nl).map((q) => ({ x: q.x, y: q.y, r: q.r, color: "#" + q.col.map((c0) => Math.round(c0 * 255).toString(16).padStart(2, "0")).join(""), auto: !q.light }));
-    for (let i = 0; i < nl; i++) { const q = LT[i]; LU.P.set([q.x, q.y, q.r, q.I], i * 4); LU.C.set(q.col, i * 3); LU.S.set(q.spot, i * 4); }
+    for (let i = 0; i < nl; i++) { const q = LT[i]; LU.P.set([q.x, q.y, q.r, q.I], i * 4); LU.C.set(q.col, i * 3); LU.S.set(q.spot, i * 4); LU.X.set(q.X ?? [0, 0, 1, 0], i * 4); LU.Y.set(q.Y ?? [1, 0, 0, 0], i * 4); }
     const sunDir = sun ? [Math.cos((sun.angle * Math.PI) / 180), Math.sin((sun.angle * Math.PI) / 180)] : null;
     if (sun) LU.rim = hex(sun.color);
     const linked = (L: Light | null, n: ShapeNode) => !L || L.link === "all" || (L.link === "only" ? L.ids.includes(n.id) || (!!n.parent && L.ids.includes(n.parent)) : !(L.ids.includes(n.id) || (!!n.parent && L.ids.includes(n.parent))));
@@ -508,8 +516,9 @@ export class Renderer {
       const he = this.entries.get(hk);
       if (he) for (const L of scene.lights ?? []) {
         if (!L.on || L.halo <= 0 || L.type === "sun") continue;
-        const [x, y] = affApply(camL, L.x, L.y), S = (L.radius * camS * 0.4) / 64, c = hex(L.color), a = Math.min(1, L.halo * L.intensity * 0.55);
-        push([S, 0, 0, S, x, y], he.x0, he.y0, he.w, he.h, he.slot, c[0] * a, c[1] * a, c[2] * a, a, BLEND_CODE.add, 0);
+        const [x, y] = affApply(camL, L.x, L.y), S = (L.radius * camS * 0.4 * (L.haloSize ?? 1)) / 64, c = L.kelvin ? kelvinRGB(L.kelvin) : hex(L.color), a = Math.min(1, L.halo * L.intensity * 0.55);
+        const sx = L.type === "area" ? S * Math.max(0.3, (L.w ?? 400) / Math.max(1, L.radius)) : S, sy = L.type === "area" ? S * Math.max(0.3, (L.h ?? 200) / Math.max(1, L.radius)) : S / Math.max(0.05, L.aspect ?? 1), rr = ((L.rot ?? 0) * Math.PI) / 180, co = Math.cos(rr), si = Math.sin(rr);
+        push([sx * co, sx * si, -sy * si, sy * co, x, y], he.x0, he.y0, he.w, he.h, he.slot, c[0] * a, c[1] * a, c[2] * a, a, BLEND_CODE.add, 0);
       }
     }
     const drawn = vis.length, sceneN = n;
@@ -563,7 +572,7 @@ export class Renderer {
       }
       gl.useProgram(prog);
       gl.uniform3f(L.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(L.uSize, W, H); gl.uniform1i(L.uTex, 0); gl.uniform3f(L.uHaze, haze[0], haze[1], haze[2]); gl.uniform1f(L.uTime, time);
-      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); }
+      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform4fv(L.uLX, LU.X); gl.uniform4fv(L.uLY, LU.Y); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); }
       if (x) { gl.uniform1i(L.uBack, 1); gl.uniform1i(L.uMode, mode === 4 ? 0 : mode === 5 ? 1 : 2); gl.disable(gl.BLEND); }
       else {
         gl.enable(gl.BLEND);
