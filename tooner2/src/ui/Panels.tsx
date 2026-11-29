@@ -8,6 +8,7 @@ import { geomBox } from "../core/geom";
 import { angleOf, gradientAcross } from "../core/gradients";
 import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, setFx } from "../core/layerfx";
 import { GradientBar } from "./GradientBar";
+import { SHADE_TYPES, defaultShade, lightSources, type ShadeSpec } from "../core/shading";
 import { bumpOf, castOf, defaultBump, defaultCast, isMaskSrc, makeMask, maskOf, releaseMask, setExtra, type BumpSpec, type CastSpec, type MaskSpec } from "../core/masks";
 import { OntoPick } from "../gen/panel";
 import { useApp } from "./store";
@@ -84,7 +85,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(useApp.getState().doc.scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
         {fxOf(grp) ? <FxEditor id={grp.id} /> : null}
         <MaskEditor ids={[grp.id]} />
-        {!grp.gen && !fxOf(grp) ? <CastEditor ids={[grp.id]} /> : null}
+        {!grp.gen && !fxOf(grp) ? <LightShadow ids={[grp.id]} /> : null}
         <p className="dim">Delete removes the whole group.</p>
       </div>
     );
@@ -133,7 +134,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
       <Num label="Opacity %" min={0} max={100} value={a.opacity * 100} mixed={!all((n) => n.opacity)} onSet={(v) => edit("opacity", (n) => ({ ...n, opacity: v / 100 }))} kp={shapes.length === 1 ? { id: a.id, p: "opacity" } : undefined} />
       <MaskEditor ids={sel} />
       <BumpEditor shapes={shapes} />
-      <CastEditor ids={sel} />
+      <LightShadow ids={sel} />
       <label className="prop depth-slider" title="0 = backdrop (fixed to the frame, no haze), 1 = main plane, above 1 = foreground (moves more with the camera)"><span>Depth</span>
         <input type="range" min={0} max={1.5} step={0.01} value={a.depth} onChange={(e) => edit("depth", (n) => ({ ...n, depth: +e.target.value }))} /><code>{a.depth.toFixed(2)}</code></label>
     </div>
@@ -261,19 +262,46 @@ function BumpEditor({ shapes }: { shapes: ShapeNode[] }) {
 }
 // cast shadow for any object (phase 5): from its base onto the ground (or only onto another object), follows the sun when Sun & time is on
 function CastEditor({ ids }: { ids: Id[] }) {
-  const sc = useApp((st) => st.doc.scene), S = () => useApp.getState(), c = castOf(sc.nodes[ids[0]]);
+  const sc = useApp((st) => st.doc.scene), S = () => useApp.getState(), c = castOf(sc.nodes[ids[0]]), lit = lightSources(sc).length > 0;
   const set = (p: Partial<CastSpec> | null, label: string) => S().setScene(setExtra(S().doc.scene, ids, { cast: p === null ? undefined : { ...(castOf(S().doc.scene.nodes[ids[0]]) ?? defaultCast()), ...p } }), "Cast shadow: " + label, "cast:" + label);
+  const fromLights = !!c && !(sc.sun?.on && c.sun !== false) && lit && c.lights !== false;
   return <div className="cast-editor">
     <label className="prop chk"><input type="checkbox" className="cast-on" checked={!!c} onChange={(e) => set(e.target.checked ? {} : null, "on / off")} /><span>Cast shadow</span></label>
     {c ? <>
+      <div className="row seg cast-kind">{(["soft", "sharp"] as const).map((k) => <button key={k} data-v={k} className={(c.kind ?? "soft") === k ? "on" : ""} onClick={() => set({ kind: k }, k)}>{k === "soft" ? "Soft" : "Sharp"}</button>)}</div>
       <label className="prop chk"><input type="checkbox" className="cast-sun" checked={c.sun !== false} onChange={(e) => set({ sun: e.target.checked }, "follow the sun")} /><span>Follow the sun (Sun &amp; time)</span></label>
-      {c.sun === false || !sc.sun?.on ? <><Num label="Direction°" min={-180} max={180} value={c.angle ?? 30} onSet={(v) => set({ angle: v }, "direction")} /><Num label="Length" min={0.05} max={3} step={0.05} value={c.length ?? 0.8} onSet={(v) => set({ length: v }, "length")} /></> : null}
+      {lit ? <label className="prop chk"><input type="checkbox" className="cast-lights" checked={c.lights !== false} onChange={(e) => set({ lights: e.target.checked }, "from lights")} /><span>Shadows from nearby lights</span></label> : null}
+      {fromLights ? <div className="row cast-nf">
+        <label className="prop chk"><input type="checkbox" className="cast-near" checked={c.near !== false} onChange={(e) => set({ near: e.target.checked }, "near")} /><span>Near (contact)</span></label>
+        <label className="prop chk"><input type="checkbox" className="cast-far" checked={c.far !== false} onChange={(e) => set({ far: e.target.checked }, "far")} /><span>Far (long, softer away)</span></label></div> : null}
+      {(c.sun === false || !sc.sun?.on) && !fromLights ? <><Num label="Direction°" min={-180} max={180} value={c.angle ?? 30} onSet={(v) => set({ angle: v }, "direction")} /><Num label="Length" min={0.05} max={3} step={0.05} value={c.length ?? 0.8} onSet={(v) => set({ length: v }, "length")} /></> : null}
       <Num label="Opacity" min={0} max={1} step={0.05} value={c.opacity ?? 0.45} onSet={(v) => set({ opacity: v }, "opacity")} />
-      <Num label="Softness" min={0} max={100} value={c.blur ?? 6} onSet={(v) => set({ blur: v }, "softness")} />
+      {c.kind !== "sharp" ? <Num label="Softness" min={0} max={100} value={c.blur ?? 6} onSet={(v) => set({ blur: v }, "softness")} /> : null}
       <Color label="Colour" value={c.color ?? "#0a1420"} onSet={(v) => set({ color: v }, "colour")} />
-      <OntoPick value={c.onto} onPick={(v) => set({ onto: v || undefined }, "falls on")} />
+      <OntoPick value={c.onto} below onPick={(v) => set({ onto: v || undefined }, "falls on")} />
     </> : null}
   </div>;
+}
+// inner shade: the side away from the light darker (soft ramp / one hard edge / edge + a light-coloured rim / the object's own colours toned)
+function ShadeEditor({ ids }: { ids: Id[] }) {
+  const sc = useApp((st) => st.doc.scene), S = () => useApp.getState(), sh = (sc.nodes[ids[0]]?.extra as { shade?: ShadeSpec } | undefined)?.shade ?? null;
+  const set = (p: Partial<ShadeSpec> | null, label: string) => S().setScene(setExtra(S().doc.scene, ids, { shade: p === null ? undefined : { ...((S().doc.scene.nodes[ids[0]]?.extra as { shade?: ShadeSpec } | undefined)?.shade ?? defaultShade()), ...p } }), "Shade: " + label, "shade:" + label);
+  return <div className="shade-editor">
+    <label className="prop chk"><input type="checkbox" className="shade-on" checked={!!sh} onChange={(e) => set(e.target.checked ? {} : null, "on / off")} /><span>Inner shade</span></label>
+    {sh ? <>
+      <div className="row seg shade-type">{SHADE_TYPES.map((t) => <button key={t.v} data-v={t.v} className={sh.type === t.v ? "on" : ""} onClick={() => set({ type: t.v }, t.label)}>{t.label}</button>)}</div>
+      <Num label="Shade size" min={0.02} max={1} step={0.01} value={sh.amount} onSet={(v) => set({ amount: v }, "size")} />
+      {sh.type === "tone" ? <Num label="Darker / lighter %" min={5} max={40} value={Math.round(sh.tone * 100)} onSet={(v) => set({ tone: v / 100 }, "tone")} />
+        : <><Num label="Opacity" min={0} max={1} step={0.05} value={sh.opacity} onSet={(v) => set({ opacity: v }, "opacity")} /><Color label="Shade colour" value={sh.color} onSet={(v) => set({ color: v }, "colour")} /></>}
+      {sh.type === "duo" ? <Color label="Rim colour (lit side)" value={sh.hi} onSet={(v) => set({ hi: v }, "rim colour")} /> : null}
+      <label className="prop"><span>Light from</span><select className="shade-light" value={sh.light} onChange={(e) => set({ light: e.target.value as ShadeSpec["light"] }, "light")}><option value="auto">the lights / sun (auto)</option><option value="angle">a set angle</option></select></label>
+      {sh.light === "angle" ? <Num label="Light angle°" min={-180} max={180} value={sh.angle} onSet={(v) => set({ angle: v }, "angle")} /> : null}
+    </> : null}
+  </div>;
+}
+// Light & shadow (round 7): inner shade + cast shadow, on every object, group and imported SVG
+function LightShadow({ ids }: { ids: Id[] }) {
+  return <div className="light-shadow"><h5>☀ Light &amp; shadow</h5><ShadeEditor ids={ids} /><CastEditor ids={ids} /></div>;
 }
 // an FX layer's settings (gradient layer / point / area / portal light): every change rebuilds its shapes
 function FxEditor({ id }: { id: Id }) {

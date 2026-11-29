@@ -283,3 +283,11 @@ body.t2-scrubbing, body.t2-scrubbing * { cursor: ew-resize !important; user-sele
 .gstop.on { border-color: #4da3ff; }
 .gbar-edit { display: flex; gap: 6px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
 .gbar-edit input[type="number"] { width: 52px; }
+/* Light & shadow section (Properties) */
+.light-shadow { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.light-shadow h5 { margin: 2px 0 6px; font-size: 13px; }
+.light-shadow .seg { display: flex; gap: 0; border: 1px solid #4a5060; border-radius: 4px; overflow: hidden; margin: 4px 0; }
+.light-shadow .seg button { flex: 1; border-radius: 0; padding: 3px 4px; font-size: 11px; background: #26262c; border-right: 1px solid #4a5060; }
+.light-shadow .seg button:last-child { border-right: 0; }
+.light-shadow .seg button.on { background: #2f6fd0; color: #fff; }
+.light-shadow .cast-nf { display: flex; gap: 8px; flex-wrap: wrap; }

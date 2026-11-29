@@ -352,8 +352,8 @@ function GradTint({ g, set }: { g: GenGrad | undefined; set: (g: GenGrad | undef
   </div>;
 }
 // "falls on": the shadow only shows on that object (a chair, a table, the floor) - clipped to its shape
-export function OntoPick({ value, onPick }: { value?: string; onPick: (id: string) => void }) {
+export function OntoPick({ value, onPick, below }: { value?: string; onPick: (id: string) => void; below?: boolean }) {
   const sc = useApp((st) => st.doc.scene), opts = Object.values(sc.nodes).filter((n) => !n.parent || sc.root.includes(n.parent)).filter((n) => !(n.kind === "shape" && n.name.endsWith("cast shadow"))).slice(0, 300);
   return <label className="prop" title="The shadow only falls on this object (clipped to its shape) - e.g. a cup's shadow on the table, not on the floor"><span>Falls on</span>
-    <select className="shadow-onto" value={value ?? ""} onChange={(e) => onPick(e.target.value)}><option value="">everything (ground)</option>{opts.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>;
+    <select className="shadow-onto" value={value ?? ""} onChange={(e) => onPick(e.target.value)}><option value="">everything (ground)</option>{below ? <option value="@below">the object below it (auto)</option> : null}{opts.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>;
 }
