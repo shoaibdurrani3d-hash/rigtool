@@ -1,17 +1,28 @@
 // Timeline (A1, After Effects style): the playhead + ruler, transport (start / previous key / play / next key / end), frame / length / fps,
 // a row per layer (label colour, solo, shy, in / out bar, a summary of its keys) and, opened, a row per property with its stopwatch (animate on /
 // off), current value, add / remove key, previous / next key and its keyframes. Keys: click / Shift+click to select, drag to move, Delete
-// removes, F9 easy ease (buttons for linear / ease in / ease out / hold). Graph: the value curve of a property, keys dragged in value + time.
+// removes, F9 easy ease (buttons for linear / ease in / ease out / hold), Ctrl+C / Ctrl+V copy keys and paste them at the playhead (onto
+// another selected layer too), Alt+drag drags out copies. Lights, modifiers and FX layer settings have rows too. Graph: the value curve of a property, keys dragged in value + time.
 import { useEffect, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
-import { MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
+import { FXK, LITK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
+import { FX_FIELDS, FX_ICON, fxOf } from "../core/layerfx";
 import { useApp } from "./store";
 
 const S = () => useApp.getState();
 type KSel = { id: Id; p: string; f: number };
 const LABELS = ["", "#e05050", "#e0a030", "#e0d040", "#50b060", "#40a0e0", "#9070e0", "#d060b0"];
+let keyClip: KeyClip[] = [];      // the key clipboard (Ctrl+C / Ctrl+V while the timeline has the focus)
+// rows for things that are not scene nodes: modifiers, lights, FX layer settings (each param: track prop id, label, step, number / colour)
+type SRow = { id: Id; name: string; cls: string; ps: { pid: string; label: string; step?: number; kind: "num" | "color" }[] };
+function specialRows(scene: Scene): SRow[] {
+  const out: SRow[] = (scene.mods ?? []).map((m) => ({ id: MODK + m.id, name: modMeta(m.type).icon + " " + m.name, cls: "modrow", ps: modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node).map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: "num" as const })) }));
+  for (const l of scene.lights ?? []) out.push({ id: LITK + l.id, name: "💡 " + l.name, cls: "lightrow", ps: lightPropsFor(l).map((q) => ({ pid: q.id, label: q.label, step: q.step, kind: q.kind })) });
+  for (const id of scene.root) { const fx = fxOf(scene.nodes[id]); if (fx) out.push({ id: FXK + id, name: FX_ICON[fx.kind] + " " + scene.nodes[id].name + " · settings", cls: "fxrow", ps: FX_FIELDS[fx.kind].filter((q) => q.type !== "blend").map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: q.type === "color" ? "color" as const : "num" as const })) }); }
+  return out;
+}
 export const tl = { sel: [] as KSel[], focus: false, scaling: false };      // shared with the key handler (Delete / F9 act on keys while the timeline has focus)
 const anim = (s: Scene): Anim => s.anim ?? newAnim();
 const setAnim = (s: Scene, p: Partial<Anim>): Scene => ({ ...s, anim: { ...anim(s), ...p } });
@@ -51,7 +62,15 @@ export function Timeline() {
   useEffect(() => {
     let mx = 0; const pm = (e: PointerEvent) => { mx = e.clientX; }; window.addEventListener("pointermove", pm);
     const kd = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement; if (!tl.focus || e.ctrlKey || e.metaKey || e.altKey || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) return;
+      const t = e.target as HTMLElement, k = e.key.toLowerCase();
+      if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && (k === "c" || k === "v") && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) {
+        if (k === "c") { if (!tl.sel.length) return; e.preventDefault(); e.stopImmediatePropagation(); keyClip = copyKeys(S().doc.scene, tl.sel); S().say(`Copied ${keyClip.length} key(s) - Ctrl+V pastes them at the playhead`); return; }
+        if (!keyClip.length) return; e.preventDefault(); e.stopImmediatePropagation();
+        const sl = S().selection, r = pasteKeys(S().doc.scene, keyClip, S().frame, sl.length === 1 ? sl[0] : undefined);
+        if (!r.keys.length) { S().say("Nothing to paste onto: the selected layer has none of those properties"); return; }
+        S().setScene(r.scene, `Paste ${r.keys.length} key(s)`, null, true); setKsel(r.keys); S().setFrame(S().frame); return;
+      }
+      if (!tl.focus || e.ctrlKey || e.metaKey || e.altKey || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) return;
       if (e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { ensure(); useApp.setState((s) => ({ playing: !s.playing })); } return; }
       if (e.key.toLowerCase() === "s" && !e.shiftKey && tl.sel.length > 1 && !tl.scaling) { e.preventDefault(); e.stopImmediatePropagation(); startScale(mx); }
     };
@@ -75,15 +94,16 @@ export function Timeline() {
   // rows: every top-level layer (shy ones hidden on request) + selected nodes inside groups
   const rows: Id[] = scene.root.filter((id) => scene.nodes[id] && !(hideShy && A.layers?.[id]?.shy));
   for (const id of sel) if (!rows.includes(id) && scene.nodes[id]) rows.push(id);
+  const specials = specialRows(scene);
   const isSel = (k: KSel) => ksel.some((q) => q.id === k.id && q.p === k.p && q.f === k.f);
   const pickKey = (k: KSel, add: boolean) => setKsel(add ? (isSel(k) ? ksel.filter((q) => !(q.id === k.id && q.p === k.p && q.f === k.f)) : [...ksel, k]) : isSel(k) ? ksel : [k]);
   // drag selected keys sideways (one undo step)
   const dragKeys = (e: React.PointerEvent, k: KSel) => {
     e.stopPropagation(); tl.focus = true;
     const add = e.shiftKey, cur = add || isSel(k) ? (isSel(k) ? ksel : [...ksel, k]) : [k]; setKsel(cur);
-    const base = S().doc.scene, x0 = e.clientX; let df = 0;
-    const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; S().preview(moveKeys(base, cur, df)); };
-    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) { S().commitFrom(base, "Move keys"); setKsel(cur.map((q) => ({ ...q, f: Math.max(0, q.f + df) }))); S().setFrame(S().frame); } else if (!add) setKsel([k]); };      // a click (no drag) on a key of a bigger selection selects just that key
+    const base = S().doc.scene, x0 = e.clientX, dup = e.altKey; let df = 0;      // Alt+drag = drag out copies of the keys (the originals stay)
+    const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; S().preview(dup ? dupKeys(base, cur, df) : moveKeys(base, cur, df)); };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) { S().commitFrom(base, dup ? "Duplicate keys" : "Move keys"); setKsel(cur.map((q) => ({ ...q, f: Math.max(0, q.f + df) }))); S().setFrame(S().frame); } else if (!add) setKsel([k]); };      // a click (no drag) on a key of a bigger selection selects just that key
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
   const scrub = (e: React.PointerEvent) => {
@@ -177,15 +197,16 @@ export function Timeline() {
                   <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: p.id, f }]) : setKey(S().doc.scene, id, p.id, f), at ? "Remove key" : "Add key"); }}>◆</button>
                 </div>; }) : null}
             </div>; })}
-          {(scene.mods ?? []).map((m) => { const id = MODK + m.id, o = open[id] ?? false, ps = modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node);
+          {specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
             return <div key={id} className="tl-layer" data-layer={id}>
-              <div className="tl-row layer modrow"><button className="tw" onClick={() => setOpen({ ...open, [id]: !o })}>{o ? "▾" : "▸"}</button><span className="nm">{modMeta(m.type).icon} {m.name}{A.tracks[id] ? " ◆" : ""}</span></div>
-              {o ? ps.map((pp) => { const pid = "p." + pp.k, on = !!A.tracks[id]?.[pid]?.length, keys = A.tracks[id]?.[pid] ?? [], at = keys.some((k) => k.f === frame), v = readVal(scene, id, pid);
-                return <div key={pid} className="tl-row tlprop" data-prop={`${id}|${pid}`}>
+              <div className={"tl-row layer " + sr.cls}><button className="tw" onClick={() => setOpen({ ...open, [id]: !o })}>{o ? "▾" : "▸"}</button><span className="nm">{sr.name}{A.tracks[id] ? " ◆" : ""}</span></div>
+              {o ? sr.ps.map((pp) => { const pid = pp.pid, on = !!A.tracks[id]?.[pid]?.length, keys = A.tracks[id]?.[pid] ?? [], at = keys.some((k) => k.f === frame), v = readVal(scene, id, pid);
+                return <div key={pid} className={"tl-row tlprop" + (graph?.id === id && graph.p === pid ? " graphsel" : "")} data-prop={`${id}|${pid}`}>
                   <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating" : "Animate this setting"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, pid, S().frame), (on ? "Stop animating " : "Animate ") + pp.label); }}>⏱</button>
                   <span className="pl" onClick={() => setGraph({ id, p: pid })}>{pp.label}</span>
-                  <input type="number" className="pv" step={pp.step ?? 1} value={fmt(v, pp.step)} onChange={(e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) S().setScene(writeVal(S().doc.scene, id, pid, x), pp.label, "tl:" + id + pid); }} />
-                  <button className={"addk" + (at ? " on" : "")} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: pid, f }]) : setKey(S().doc.scene, id, pid, f), at ? "Remove key" : "Add key"); }}>◆</button>
+                  {pp.kind === "color" ? <input type="color" className="pv" value={String(v ?? "#ffffff").slice(0, 7)} onChange={(e) => S().setScene(writeVal(S().doc.scene, id, pid, e.target.value), pp.label, "tl:" + id + pid)} />
+                    : <input type="number" className="pv" step={pp.step ?? 1} value={fmt(v, pp.step)} onChange={(e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) S().setScene(writeVal(S().doc.scene, id, pid, x), pp.label, "tl:" + id + pid); }} />}
+                  <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: pid, f }]) : setKey(S().doc.scene, id, pid, f), at ? "Remove key" : "Add key"); }}>◆</button>
                 </div>; }) : null}
             </div>; })}
           {!rows.length ? <div className="dim tl-empty">Draw something, then open a layer (▸) and click ⏱ to animate a property.</div> : null}
@@ -202,10 +223,10 @@ export function Timeline() {
               </div>
               {o ? propsOf(n).map((p) => <div key={p.id} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
             </div>; })}
-          {graphOn ? null : (scene.mods ?? []).map((m) => { const id = MODK + m.id, o = open[id] ?? false, ps = modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node);
+          {graphOn ? null : specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
             return <div key={id} className="tl-lanes">
               <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(scene, id).map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}</div>
-              {o ? ps.map((pp) => <div key={pp.k} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.["p." + pp.k] ?? []).map((k) => diamond(k, id, "p." + pp.k))}</div>) : null}
+              {o ? sr.ps.map((pp) => <div key={pp.pid} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[pp.pid] ?? []).map((k) => diamond(k, id, pp.pid))}</div>) : null}
             </div>; })}
           {frame >= v0 && frame <= v1 ? <div className="tl-playhead" style={{ left: X(frame) }} /> : null}
           {box ? <div className="tl-box" style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }} /> : null}

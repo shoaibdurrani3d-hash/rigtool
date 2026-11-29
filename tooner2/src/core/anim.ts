@@ -3,7 +3,8 @@
 // i = how the next segment arrives at it (linear / ease = slow in). "Easy ease" = both ease.
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
-import type { Id, Scene, SceneNode } from "./types";
+import type { Id, Light, Scene, SceneNode } from "./types";
+import { fxOf, setFx } from "./layerfx";
 
 export type Ease = "linear" | "ease" | "hold";
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
@@ -41,17 +42,34 @@ export const MODK = "mod:";
 // the scene camera is keyable too: track id "cam:" with props "x" / "y" / "zoom" (story camera moves)
 export const CAMK = "cam:";
 export const SUNK = "sun:";      // the Sun & time settings (time, warmth, cloud, strength)
-export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK || id === SUNK;
+// lights are timeline layers too (round 7): track id "light:<light id>", props = the light's number / colour settings; FX layers
+// (gradient / light layers between depth layers) key their settings on "fx:<group id>" with props "p.<setting>"
+export const LITK = "light:";
+export const FXK = "fx:";
+export const LIGHT_PROPS: { id: keyof Light; label: string; kind: "num" | "color"; step?: number }[] = [
+  { id: "x", label: "X", kind: "num" }, { id: "y", label: "Y", kind: "num" }, { id: "intensity", label: "Intensity", kind: "num", step: 0.01 }, { id: "color", label: "Colour", kind: "color" },
+  { id: "radius", label: "Range", kind: "num" }, { id: "angle", label: "Angle°", kind: "num" }, { id: "spread", label: "Spread°", kind: "num" }, { id: "inner", label: "Hotspot°", kind: "num" },
+  { id: "near", label: "Near", kind: "num", step: 0.01 }, { id: "aspect", label: "Aspect", kind: "num", step: 0.01 }, { id: "rot", label: "Rotation°", kind: "num" }, { id: "w", label: "Width", kind: "num" }, { id: "h", label: "Height", kind: "num" },
+  { id: "rim", label: "Rim", kind: "num", step: 0.01 }, { id: "halo", label: "Halo", kind: "num", step: 0.01 }, { id: "haloSize", label: "Halo size", kind: "num", step: 0.01 }, { id: "kelvin", label: "Kelvin", kind: "num" },
+];
+const LIGHT_DEF = (l: Light): Record<string, number> => ({ near: 0, aspect: 1, rot: 0, inner: l.spread, w: 400, h: 200, haloSize: 1 });      // the settings a light uses when it has none of its own
+// the light settings that apply to a light type (timeline rows)
+export const lightPropsFor = (l: Light) => LIGHT_PROPS.filter((q) => l.type === "sun" ? ["angle", "color", "intensity", "rim", "halo"].includes(q.id) : l.type === "point" ? !["angle", "spread", "inner", "w", "h", "rim"].includes(q.id) : l.type === "spot" ? !["w", "h", "rim"].includes(q.id) : !["spread", "inner", "rim"].includes(q.id)).filter((q) => q.id !== "kelvin" || typeof l.kelvin === "number");
+export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK || id === SUNK || id.startsWith(LITK) || id.startsWith(FXK);
 export function readVal(s: Scene, id: Id, p: string): number | string | undefined {
   if (id === CAMK) { const v = (s.camera as unknown as Record<string, number>)[p]; return typeof v === "number" ? v : undefined; }
   if (id === SUNK) { const v = (s.sun as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id.startsWith(MODK)) { const m = s.mods?.find((q) => q.id === id.slice(MODK.length)), v = m?.p[p.slice(2)]; return typeof v === "number" || typeof v === "string" ? v : undefined; }
+  if (id.startsWith(LITK)) { const l = s.lights?.find((q) => q.id === id.slice(LITK.length)); if (!l) return undefined; const v = (l as unknown as Record<string, unknown>)[p] ?? LIGHT_DEF(l)[p]; return typeof v === "number" || (typeof v === "string" && p === "color") ? v : undefined; }
+  if (id.startsWith(FXK)) { const v = fxOf(s.nodes[id.slice(FXK.length)])?.p[p.slice(2)]; return typeof v === "number" || (typeof v === "string" && v.startsWith("#")) ? v : undefined; }
   const n = s.nodes[id]; return n ? getProp(n, p) : undefined;
 }
 export function writeVal(s: Scene, id: Id, p: string, v: number | string): Scene {
   if (id === CAMK) return typeof v === "number" ? { ...s, camera: { ...s.camera, [p]: v } } : s;
   if (id === SUNK) return typeof v === "number" && s.sun ? { ...s, sun: { ...s.sun, [p]: v } } : s;
   if (id.startsWith(MODK)) { const mid = id.slice(MODK.length); return { ...s, mods: (s.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, [p.slice(2)]: v } } : m)) }; }
+  if (id.startsWith(LITK)) { const lid = id.slice(LITK.length); return s.lights?.some((q) => q.id === lid) ? { ...s, lights: s.lights.map((q) => (q.id === lid ? { ...q, [p]: v } : q)) } : s; }
+  if (id.startsWith(FXK)) return setFx(s, id.slice(FXK.length), { [p.slice(2)]: v });
   const n = s.nodes[id]; return n ? { ...s, nodes: { ...s.nodes, [id]: setProp(n, p, v) } } : s;
 }
 // ---- interpolation ----
@@ -125,11 +143,12 @@ export function applyPose(s: Scene, f: number): Scene {
   const A = s.anim; if (!A) return s;
   let nodes: Record<Id, SceneNode> | null = null, out = s;
   for (const id in A.tracks) {
-    if (isSpecial(id)) { for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
-    const n0 = (nodes ?? s.nodes)[id]; if (!n0) continue;
+    if (isSpecial(id)) { if (nodes && id.startsWith(FXK)) { out = { ...out, nodes }; nodes = null; }      // FX settings rebuild nodes: keep the poses so far
+      for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
+    const n0 = (nodes ?? out.nodes)[id]; if (!n0) continue;
     let n = n0;
     for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && getProp(n, p) !== v) n = setProp(n, p, v); }
-    if (n !== n0) { nodes ??= { ...s.nodes }; nodes[id] = n; }
+    if (n !== n0) { nodes ??= { ...out.nodes }; nodes[id] = n; }
   }
   return nodes ? { ...out, nodes } : out;
 }
@@ -177,6 +196,31 @@ export function moveKeys(s: Scene, sel: { id: Id; p: string; f: number }[], df: 
   }
   return out;
 }
+// duplicate keys df frames away (Alt+drag): the originals stay, the copies land df frames later / earlier (replacing keys there)
+export function dupKeys(s: Scene, sel: { id: Id; p: string; f: number }[], df: number): Scene {
+  if (!df) return s; let out = s;
+  for (const k of sel) { const key = s.anim?.tracks[k.id]?.[k.p]?.find((q) => q.f === k.f); if (key) out = putKey(out, k.id, k.p, { ...key, f: Math.max(0, k.f + df) }); }
+  return out;
+}
+// key clipboard (Ctrl+C / Ctrl+V in the timeline): whole keys (value, easing, presets, handles) with their offset from the first copied key
+export interface KeyClip { id: Id; p: string; df: number; key: Key }
+export function copyKeys(s: Scene, sel: { id: Id; p: string; f: number }[]): KeyClip[] {
+  const f0 = Math.min(...sel.map((k) => k.f)), out: KeyClip[] = [];
+  for (const k of sel) { const key = s.anim?.tracks[k.id]?.[k.p]?.find((q) => q.f === k.f); if (key) out.push({ id: k.id, p: k.p, df: k.f - f0, key }); }
+  return out;
+}
+// paste at frame f: onto the tracks they came from, or, when they all came from one layer and another layer is given, onto that layer's
+// same properties (only properties it has)
+export function pasteKeys(s: Scene, clip: KeyClip[], f: number, onto?: Id): { scene: Scene; keys: { id: Id; p: string; f: number }[] } {
+  const ids = new Set(clip.map((c) => c.id)), retarget = onto && ids.size === 1 && !ids.has(onto) ? onto : null;
+  let out = s.anim ? s : { ...s, anim: newAnim() }; const keys: { id: Id; p: string; f: number }[] = [];
+  for (const c of clip) {
+    const id = retarget ?? c.id; if (readVal(out, id, c.p) === undefined) continue;
+    const at = Math.max(0, f + c.df); out = putKey(out, id, c.p, { ...c.key, f: at }); keys.push({ id, p: c.p, f: at });
+  }
+  return { scene: out, keys };
+}
+function putKey(s: Scene, id: Id, p: string, k: Key): Scene { const tr = { ...(s.anim?.tracks[id] ?? {}) }; tr[p] = [...(tr[p] ?? []).filter((q) => q.f !== k.f), k].sort((a, b) => a.f - b.f); return withTracks(s, id, tr); }
 // easing of the selected keys: linear, easy ease (both), ease in, ease out, hold
 export function easeKeys(s: Scene, sel: { id: Id; p: string; f: number }[], how: "linear" | "ease" | "in" | "out" | "hold"): Scene {
   let out = s;
@@ -215,9 +259,12 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
   const A = after.anim; if (!A) return after;
   let out = after;
   for (const id in A.tracks) {
-    if (id === SUNK) { if (before.sun === after.sun) continue; for (const p in A.tracks[id]) { const va = readVal(before, id, p), vb = readVal(after, id, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); } continue; }
-    if (id === CAMK) { if (before.camera === after.camera) continue; for (const p in A.tracks[id]) { const va = readVal(before, id, p), vb = readVal(after, id, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); } continue; }
-    if (id.startsWith(MODK)) { if (before.mods === after.mods) continue; for (const p in A.tracks[id]) { const va = readVal(before, id, p), vb = readVal(after, id, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); } continue; }
+    if (isSpecial(id)) {
+      const same = id === SUNK ? before.sun === after.sun : id === CAMK ? before.camera === after.camera : id.startsWith(MODK) ? before.mods === after.mods : id.startsWith(LITK) ? before.lights === after.lights : before.nodes[id.slice(FXK.length)] === after.nodes[id.slice(FXK.length)];
+      if (same) continue;
+      for (const p in A.tracks[id]) { const va = readVal(before, id, p), vb = readVal(after, id, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); }
+      continue;
+    }
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue;
     for (const p in A.tracks[id]) { const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); }
   }
