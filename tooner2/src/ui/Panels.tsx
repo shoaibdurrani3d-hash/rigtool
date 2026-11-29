@@ -6,7 +6,8 @@ import { isLocked, updateNodes } from "../core/doc";
 import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
 import { angleOf, gradientAcross } from "../core/gradients";
-import { FX_FIELDS, FX_ICON, FX_LABEL, fxOf, setFx } from "../core/layerfx";
+import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, setFx } from "../core/layerfx";
+import { GradientBar } from "./GradientBar";
 import { bumpOf, castOf, defaultBump, defaultCast, isMaskSrc, makeMask, maskOf, releaseMask, setExtra, type BumpSpec, type CastSpec, type MaskSpec } from "../core/masks";
 import { OntoPick } from "../gen/panel";
 import { useApp } from "./store";
@@ -193,6 +194,7 @@ function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: strin
         {["none", "solid", "linear", "radial", "freeform", "pattern", "texture"].map((t) => <option key={t} value={t}>{t === "texture" ? "texture / my pattern" : t}</option>)}</select></label>
       {f?.type === "solid" ? <Color label="Colour" value={f.color} onSet={(c) => setF("fill colour", () => ({ type: "solid", color: c }))} /> : null}
       {f && (f.type === "linear" || f.type === "radial") ? <div className="stops">
+        <GradientBar stops={f.stops} onChange={(st, label) => setF(label, (p) => ("stops" in p ? { ...p, stops: st } : p))} />
         {f.stops.map((s, i) => (
           <div className="stop" key={i}>
             <input type="color" value={s.color} onChange={(e) => setF("stop colour", (p) => ("stops" in p ? { ...p, stops: p.stops.map((q, k) => (k === i ? { ...q, color: e.target.value } : q)) } : p))} />
@@ -279,7 +281,10 @@ function FxEditor({ id }: { id: Id }) {
   const set = (k: string, v: number | string) => useApp.getState().setScene(setFx(useApp.getState().doc.scene, id, { [k]: v }), FX_LABEL[fx.kind] + ": " + k, "fx:" + id + k);
   return <div className="fx-editor" data-fx={fx.kind}>
     <h5>{FX_ICON[fx.kind]} {FX_LABEL[fx.kind]}</h5>
-    {FX_FIELDS[fx.kind].map((f) => f.type === "color" ? <Color key={f.k} label={f.label} value={String(fx.p[f.k]).slice(0, 7)} onSet={(v) => set(f.k, v)} />
+    {FX_FIELDS[fx.kind].filter((f) => !(fx.p.stops && ["c0", "a0", "c1", "a1"].includes(f.k))).map((f) => f.type === "color" ? <Color key={f.k} label={f.label} value={String(fx.p[f.k]).slice(0, 7)} onSet={(v) => set(f.k, v)} />
+      : f.type === "mode" ? <div key={f.k}><label className="prop"><span>{f.label}</span><select className="fx-mode" value={String(fx.p.mode ?? "linear")} onChange={(e) => set("mode", e.target.value)}><option value="linear">Linear</option><option value="radial">Radial</option></select></label>
+          <GradientBar stops={baseStops(fx.p)} onChange={(st, label, key) => useApp.getState().setScene(setFx(useApp.getState().doc.scene, id, { stops: JSON.stringify(st) }), FX_LABEL[fx.kind] + ": " + label, key ? "fx:" + id + key : null)} />
+          <p className="dim">Custom gradient: click the bar to add colour points. On the canvas (Select tool) drag the pin to move it, the square to set {fx.p.mode === "radial" ? "the radius" : "the angle and length"}.</p></div>
       : f.type === "blend" ? <label key={f.k} className="prop"><span>{f.label}</span><select className="fx-blend" value={String(fx.p[f.k] ?? "normal")} onChange={(e) => set(f.k, e.target.value)}>{["normal", "multiply", "screen", "overlay", "add", "color"].map((m) => <option key={m}>{m}</option>)}</select></label>
       : <Num key={f.k} label={f.label} min={f.min} max={f.max} step={f.step ?? 1} value={Number(fx.p[f.k]) || 0} onSet={(v) => set(f.k, v)} />)}
     <p className="dim">Depth {sc.nodes[id].depth.toFixed(2)}: layers in front of it cover it, layers behind get its {fx.kind === "gradient" ? "gradient" : "light"}. Drag its card in the Depth view to move it.</p>

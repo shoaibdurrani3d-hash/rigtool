@@ -13,6 +13,8 @@ import type { Scene, ShapeNode } from "../core/types";
 import { Renderer } from "../render/renderer";
 import { activeMode } from "../modes/registry";
 import { hitTest, inBox } from "./hit";
+import { drawFxHandles, hasFx, hitFx } from "./fxCanvas";
+import { dragFxHandle, fxOf, setFx, type FxHandle, type FxParams } from "../core/layerfx";
 import type { Ptr, ToolHandler } from "./tools";
 import { live, useApp, vp } from "./store";
 
@@ -20,6 +22,7 @@ type Drag =
   | { kind: "pan"; x: number; y: number; cx: number; cy: number }
   | { kind: "move"; base: Scene; wx: number; wy: number; ids: string[]; moved: boolean }
   | { kind: "marquee"; wx: number; wy: number; x1: number; y1: number; add: boolean }
+  | { kind: "fx"; base: Scene; h: FxHandle; from: FxParams; wx: number; wy: number; moved: boolean }
   | { kind: "tool" };
 
 export let renderer: Renderer | null = null;
@@ -107,7 +110,8 @@ export default function Viewport() {
     const overlay = (sc: Scene, w: number, h: number, dpr: number) => {
       const c = ov.current!, s = useApp.getState(), v = s.view, d0 = drag.current;
       const th = toolRef.current?.h, busy = !!th && th.busy();
-      const need = s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
+      const fxOn = !toolRef.current && !s.playing && hasFx(sc);      // FX layer pins (Select tool)
+      const need = fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
       had = need;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -126,6 +130,7 @@ export default function Viewport() {
         x.fillStyle = "#4da3ff"; for (const p of q) x.fillRect(p[0] - 3 * px, p[1] - 3 * px, 6 * px, 6 * px);
       }
       const d = drag.current;
+      if (fxOn) drawFxHandles(x, px, sc, s.selection);
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
       if (s.timeline && sc.mods?.length) drawPhysicsGuides(x, px, sc);
@@ -176,7 +181,7 @@ export default function Viewport() {
   const cancel = () => {
     const d = drag.current, s = useApp.getState();
     drag.current = null;
-    if (d && d.kind === "move") s.preview(d.base);
+    if (d && (d.kind === "move" || d.kind === "fx")) s.preview(d.base);
     if (d && d.kind === "tool") toolRef.current?.h.cancel();
     redraw();
   };
@@ -189,6 +194,8 @@ export default function Viewport() {
     if (e.button !== 0) return;
     const h = handler();
     if (h) { snapRef.scene = s.doc.scene; snapRef.exclude = EDITS_SEL.has(s.tool) ? new Set(s.selection) : new Set(); const p0 = ptr(e); drag.current = { kind: "tool" }; h.down(p0); overlayOnly(); return; }
+    const fh = hasFx(s.doc.scene) ? hitFx(s.doc.scene, s.selection, wx, wy, 10 / s.view.zoom) : null;      // an FX layer pin / handle: pick + drag it
+    if (fh) { if (!s.selection.includes(fh.gid)) s.select([fh.gid]); drag.current = { kind: "fx", base: s.doc.scene, h: fh, from: fxOf(s.doc.scene.nodes[fh.gid])!.p, wx, wy, moved: false }; redraw(); return; }
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
     if (hit) {
       const item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey);      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
@@ -224,12 +231,14 @@ export default function Viewport() {
       s.preview(moveBy(d.base, d.ids, mx - d.wx, my - d.wy));
     }
     else if (d.kind === "marquee") { d.x1 = wx; d.y1 = wy; redraw(); }
+    else if (d.kind === "fx") { d.moved = true; s.preview(setFx(d.base, d.h.gid, dragFxHandle(d.base, d.h, d.from, wx, wy, wx - d.wx, wy - d.wy))); }
   };
   const onUp = (e: React.PointerEvent) => {
     const d = drag.current, s = useApp.getState();
     drag.current = null; snapRef.scene = null; snapRef.exclude = new Set(); snapRef.hit = null;
     if (!d) return;
     if (d.kind === "move") { if (d.moved) s.commitFrom(d.base, "Move"); }
+    else if (d.kind === "fx") { if (d.moved) s.commitFrom(d.base, d.h.h === "move" ? "Move FX layer" : "FX layer handle"); redraw(); }
     else if (d.kind === "marquee") {
       const small = Math.abs(d.x1 - d.wx) * s.view.zoom < 3 && Math.abs(d.y1 - d.wy) * s.view.zoom < 3;
       if (small) { if (!d.add) s.select([]); } else s.select(inBox(s.doc.scene, { x0: d.wx, y0: d.wy, x1: d.x1, y1: d.y1 }), d.add ? "add" : "set");

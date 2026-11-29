@@ -162,7 +162,7 @@ export function StatusBar() {
       {mem ? <span>JS {Math.round(mem.usedJSHeapSize / 1048576)} MB</span> : null}
       <span title={loadedModes().join(", ")}>modes loaded {loadedModes().length}/7{last ? ` · last switch ${last.ms.toFixed(0)} ms` : ""}</span>
       <ScrubMult />
-      <span className="msg">{s.message}</span>
+      <span className="msg" title={s.message ?? ""}>{s.message}</span>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 // the layers: everything in front of it covers it, everything behind it gets the gradient / light over it (add / screen blending), and the
 // camera moves it with the right parallax. Settings: gradient = angle, range (start / end %), two colours with alpha, blend; lights =
 // colour, intensity, size, falloff, position; portal = a window that throws a beam (angle, length, spread).
-import type { Blend, GroupNode, Id, Scene, SceneNode, ShapeNode } from "./types";
+import type { Blend, GroupNode, Id, Scene, SceneNode, ShapeNode, Stop } from "./types";
 import { uid } from "./doc";
 import { layerDepth } from "./layerDepth";
 
@@ -19,8 +19,8 @@ export function fxDefaults(kind: FxKind, fw: number, fh: number): FxParams {
     case "portal": return { x: fw * 0.3, y: fh * 0.3, w: Math.round(fw * 0.12), h: Math.round(fh * 0.22), angle: 60, length: Math.round(fh * 0.8), spread: 1.6, color: "#fff1c8", intensity: 0.7 };
   }
 }
-export const FX_FIELDS: Record<FxKind, { k: string; label: string; type: "num" | "color" | "blend"; min?: number; max?: number; step?: number }[]> = {
-  gradient: [{ k: "angle", label: "Angle°", type: "num", min: 0, max: 359 }, { k: "r0", label: "Range start %", type: "num", min: 0, max: 100 }, { k: "r1", label: "Range end %", type: "num", min: 0, max: 100 },
+export const FX_FIELDS: Record<FxKind, { k: string; label: string; type: "num" | "color" | "blend" | "mode"; min?: number; max?: number; step?: number }[]> = {
+  gradient: [{ k: "mode", label: "Type", type: "mode" }, { k: "cx", label: "Centre X", type: "num" }, { k: "cy", label: "Centre Y", type: "num" }, { k: "len", label: "Length / radius", type: "num", min: 5, max: 20000 }, { k: "angle", label: "Angle°", type: "num", min: 0, max: 359 }, { k: "r0", label: "Range start %", type: "num", min: 0, max: 100 }, { k: "r1", label: "Range end %", type: "num", min: 0, max: 100 },
     { k: "c0", label: "Start colour", type: "color" }, { k: "a0", label: "Start alpha", type: "num", min: 0, max: 1, step: 0.01 }, { k: "c1", label: "End colour", type: "color" }, { k: "a1", label: "End alpha", type: "num", min: 0, max: 1, step: 0.01 }, { k: "blend", label: "Blend", type: "blend" }],
   point: [{ k: "x", label: "X", type: "num" }, { k: "y", label: "Y", type: "num" }, { k: "radius", label: "Radius", type: "num", min: 5, max: 6000 }, { k: "color", label: "Colour", type: "color" }, { k: "intensity", label: "Intensity", type: "num", min: 0, max: 2, step: 0.01 }, { k: "falloff", label: "Hot core", type: "num", min: 0, max: 0.95, step: 0.01 }],
   area: [{ k: "x", label: "X", type: "num" }, { k: "y", label: "Y", type: "num" }, { k: "w", label: "Width", type: "num", min: 5 }, { k: "h", label: "Height", type: "num", min: 5 }, { k: "color", label: "Colour", type: "color" }, { k: "intensity", label: "Intensity", type: "num", min: 0, max: 2, step: 0.01 }, { k: "soft", label: "Softness", type: "num", min: 0, max: 400 }],
@@ -34,9 +34,9 @@ export function fxShapes(kind: FxKind, p: FxParams, gid: Id, depth: number, fw: 
   const mk = (i: number, name: string, extra: Partial<ShapeNode>): ShapeNode => ({ id: ids[i] ?? uid("s"), kind: "shape", name, parent: gid, visible: true, locked: true, opacity: 1, depth, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 10, h: 10 }, fill: null, stroke: null, ...extra } as ShapeNode);
   switch (kind) {
     case "gradient": {
-      const a = (n(p.angle, 90) * Math.PI) / 180, W = fw * 3, H = fh * 3, c = Math.cos(a), s = Math.sin(a), h = Math.abs((fw / 2) * c) + Math.abs((fh / 2) * s);      // the range runs across the frame at the angle
-      const r0 = Math.max(0, Math.min(100, n(p.r0))) / 100, r1 = Math.max(0, Math.min(100, n(p.r1, 100))) / 100;
-      return [mk(0, "gradient", { t: { x: fw / 2, y: fh / 2, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: W, h: H }, fill: { type: "linear", x0: -c * h, y0: -s * h, x1: c * h, y1: s * h, stops: [{ at: Math.min(r0, r1), color: alpha(String(p.c0), n(p.a0)) }, { at: Math.max(r0, r1), color: alpha(String(p.c1), n(p.a1, 0.7)) }] }, ...(p.blend && p.blend !== "normal" ? { blend: p.blend as Blend } : {}) })];
+      const g = gradGeom(p, fw, fh), st = fxStops(p), W = fw * 3, H = fh * 3, ox = fw / 2, oy = fh / 2;      // the rect covers the frame (3x for camera moves)
+      const fill = g.mode === "radial" ? { type: "radial" as const, cx: g.cx - ox, cy: g.cy - oy, r: g.len, stops: st } : { type: "linear" as const, x0: g.x0 - ox, y0: g.y0 - oy, x1: g.x1 - ox, y1: g.y1 - oy, stops: st };
+      return [mk(0, "gradient", { t: { x: ox, y: oy, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: W, h: H }, fill, ...(p.blend && p.blend !== "normal" ? { blend: p.blend as Blend } : {}) })];
     }
     case "point": {
       const R = Math.max(5, n(p.radius, 300)), I = n(p.intensity, 0.8), c = String(p.color);
@@ -58,6 +58,55 @@ export function fxShapes(kind: FxKind, p: FxParams, gid: Id, depth: number, fw: 
       ];
     }
   }
+}
+// ---- gradient layer: linear / radial, centre + length (or radius) + angle, custom colour points ----
+// the gradient line / circle in frame space; without a centre / length it runs across the whole frame at the angle (older files)
+export function gradGeom(p: FxParams, fw: number, fh: number): { mode: "linear" | "radial"; cx: number; cy: number; len: number; x0: number; y0: number; x1: number; y1: number } {
+  const a = (n(p.angle, 90) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), cx = n(p.cx, fw / 2), cy = n(p.cy, fh / 2);
+  const len = Math.max(5, n(p.len, Math.abs((fw / 2) * c) + Math.abs((fh / 2) * s))), mode = p.mode === "radial" ? "radial" : "linear";
+  return { mode, cx, cy, len, x0: cx - c * len, y0: cy - s * len, x1: cx + c * len, y1: cy + s * len };
+}
+// the colour points: custom ones (p.stops, JSON of [{ at, color }] with alpha in the colour) or start / end colour + alpha; the range
+// (start / end %) squeezes them
+export function fxStops(p: FxParams): Stop[] {
+  const r0 = Math.max(0, Math.min(100, n(p.r0))) / 100, r1 = Math.max(0, Math.min(100, n(p.r1, 100))) / 100, lo = Math.min(r0, r1), hi = Math.max(r0, r1);
+  return baseStops(p).map((q) => ({ at: lo + q.at * (hi - lo), color: q.color }));
+}
+export function baseStops(p: FxParams): Stop[] {
+  if (typeof p.stops === "string" && p.stops) { try { const a = JSON.parse(p.stops) as Stop[]; if (Array.isArray(a) && a.length >= 2) return [...a].sort((x, y) => x.at - y.at); } catch { /* bad stops: fall back */ } }
+  return [{ at: 0, color: alpha(String(p.c0 ?? "#ffd9a0"), n(p.a0)) }, { at: 1, color: alpha(String(p.c1 ?? "#1a2a50"), n(p.a1, 0.7)) }];
+}
+
+// ---- canvas handles: every FX layer has a pin (drag = move it); the selected one also gets its shape handles ----
+export type FxHandle = { gid: Id; h: "move" | "end" | "radius" | "corner" | "beam"; x: number; y: number };
+export function fxHandles(s: Scene, selected: Id[]): FxHandle[] {
+  const out: FxHandle[] = [], fw = s.frame.w, fh = s.frame.h;
+  for (const gid of s.root) {
+    const g = s.nodes[gid], fx = fxOf(g); if (!fx || !g.visible) continue;
+    const p = fx.p, on = selected.includes(gid);
+    if (fx.kind === "gradient") { const q = gradGeom(p, fw, fh); out.push({ gid, h: "move", x: q.cx, y: q.cy }); if (on) out.push(q.mode === "radial" ? { gid, h: "radius", x: q.cx + q.len, y: q.cy } : { gid, h: "end", x: q.x1, y: q.y1 }); continue; }
+    const x = n(p.x), y = n(p.y); out.push({ gid, h: "move", x, y }); if (!on) continue;
+    if (fx.kind === "point") out.push({ gid, h: "radius", x: x + Math.max(5, n(p.radius, 300)), y });
+    else if (fx.kind === "area") out.push({ gid, h: "corner", x: x + n(p.w, 600) / 2, y: y + n(p.h, 200) / 2 });
+    else { const a = (n(p.angle, 60) * Math.PI) / 180, L = n(p.length, 800); out.push({ gid, h: "corner", x: x + n(p.w, 200) / 2, y: y + n(p.h, 240) / 2 }, { gid, h: "beam", x: x + Math.cos(a) * L, y: y + Math.sin(a) * L }); }
+  }
+  return out;
+}
+// the settings after dragging a handle to (wx, wy); from = the settings when the drag started, (dx, dy) = the drag so far
+export function dragFxHandle(s: Scene, h: FxHandle, from: FxParams, wx: number, wy: number, dx: number, dy: number): Partial<FxParams> {
+  const fx = fxOf(s.nodes[h.gid]); if (!fx) return {};
+  const r = (v: number) => Math.round(v * 10) / 10, fw = s.frame.w, fh = s.frame.h;
+  if (fx.kind === "gradient") {
+    const q = gradGeom(from, fw, fh);
+    if (h.h === "move") return { cx: r(q.cx + dx), cy: r(q.cy + dy) };
+    if (h.h === "radius") return { len: r(Math.max(5, Math.hypot(wx - q.cx, wy - q.cy))) };
+    return { len: r(Math.max(5, Math.hypot(wx - q.cx, wy - q.cy))), angle: Math.round(((Math.atan2(wy - q.cy, wx - q.cx) * 180) / Math.PI + 360) % 360) };
+  }
+  const x = n(from.x), y = n(from.y);
+  if (h.h === "move") return { x: r(x + dx), y: r(y + dy) };
+  if (h.h === "radius") return { radius: r(Math.max(5, Math.hypot(wx - x, wy - y))) };
+  if (h.h === "corner") return { w: r(Math.max(5, Math.abs(wx - x) * 2)), h: r(Math.max(5, Math.abs(wy - y) * 2)) };
+  return { length: r(Math.max(10, Math.hypot(wx - x, wy - y))), angle: Math.round((Math.atan2(wy - y, wx - x) * 180) / Math.PI) };
 }
 export const fxOf = (nd: SceneNode | undefined): { kind: FxKind; p: FxParams } | null => { const fx = (nd?.extra as { fx?: { kind: FxKind; p: FxParams } } | undefined)?.fx; return fx && FX_LABEL[fx.kind] ? fx : null; };
 // rebuild an FX layer's shapes after a settings change (keeps their ids)
