@@ -11,7 +11,8 @@ describe("gradients", () => {
     const { a, b, s } = two(), r = gradientAcross(s, [a.id, b.id], 0, "all", "linear", [{ at: 0, color: "#000000" }, { at: 1, color: "#ffffff" }]);
     const fa = r.nodes[a.id] as ShapeNode, fb = r.nodes[b.id] as ShapeNode;
     expect(fa.fill!.type).toBe("linear");
-    if (fa.fill!.type === "linear" && fb.fill!.type === "linear") { expect(fa.fill.x0 + 300).toBeCloseTo(200); expect(fb.fill.x1 + 900).toBeCloseTo(1000); expect(fa.fill.x1).toBeCloseTo(fb.fill.x1 + 600); }
+    const A = fa.fill!, B = fb.fill!;
+    if (A.type === "linear" && B.type === "linear") { expect(A.x0 + 300).toBeCloseTo(200); expect(B.x1 + 900).toBeCloseTo(1000); expect(A.x1).toBeCloseTo(B.x1 + 600); }
     expect(angleOf(r, fa)).toBe(0);
   });
   it("each object: its own box; angle 90 = top to bottom", () => {
