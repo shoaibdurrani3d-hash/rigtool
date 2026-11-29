@@ -7,7 +7,7 @@
 // (the quad is drawn as rows, each row pushed sideways by the bend curve), so a whole forest moves without re-rasterising anything.
 import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, loadTexture, strokePad, texReady, worldAff, type Aff } from "../core/geom";
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
-import type { BumpSpec, MaskSpec } from "../core/masks";
+import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns } from "../core/doc";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
@@ -15,7 +15,8 @@ import { poseNode } from "../core/anim";
 import { physicsAt } from "../core/physics";
 import { DEFORM, freezeTime } from "../core/mods";
 import { applySun, shadowAim, shadowXform } from "../core/sun";
-import { deformShape, type DefCtx } from "../core/deform";
+import { deformShape, targetBox, type DefCtx } from "../core/deform";
+import { shatterPieces } from "../core/shatter";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
 function deformCached(scene: Scene, nd: ShapeNode, dc: DefCtx[], time: number): ShapeNode | null {
@@ -264,21 +265,51 @@ export class Renderer {
     const mbSet = { shutter: scene.anim?.mb?.shutter ?? 180, samples: scene.anim?.mb?.samples ?? 8 }, mbOn = !!scene.anim?.layers && mbSet.shutter > 0;
     const phCache = new Map<number, ReturnType<typeof physicsAt>>(), phAt = (t: number) => { if (!scene.mods?.length) return null; const f = Math.floor(t * fpsA + 1e-6); if (!phCache.has(f)) phCache.set(f, physicsAt(scene, f)); return phCache.get(f)!; };
     // masks + bump (phase 4): a mask source (extra.isMask) is not drawn; a shape takes its own mask or the nearest masked group's
-    const maskStack: MaskSpec[] = [];
+    const maskStack: (MaskSpec | { direct: { geom: import("../core/types").Geom; world: Aff } })[] = [];      // direct = a shatter piece's cell (target space)
+    const shattering = new Set<Id>();
     const sunAngle = (scene.lights ?? []).find((q) => q.type === "sun" && q.on)?.angle ?? -60;
     const rnd = (m: Aff): Aff => m.map((v) => Math.round(v * 1000) / 1000) as unknown as Aff;
-    const itemsUnder = (nd0: ShapeNode, srcId: Id): MaskItem[] => {
+    const itemsUnder = (W: Aff, srcId: Id): MaskItem[] => {      // W = where the shape is drawn (world, before the camera)
       const src = scene.nodes[srcId]; if (!src) return [];
-      const Ni = affInv(worldAff(scene, nd0, false)), list: ShapeNode[] = [];
+      const Ni = affInv(W), list: ShapeNode[] = [];
       const eat = (q: SceneNode) => { if (q.kind === "shape") list.push(q); else q.children.forEach((c) => scene.nodes[c] && eat(scene.nodes[c])); };
       eat(src);
       return list.map((q) => ({ geom: q.geom, fill: q.fill, rel: rnd(affMul(Ni, worldAff(scene, q, false))) }));
+    };
+    let shadowing: CastSpec | null = null;
+    const baseCache = new Map<Id, [number, number]>(), baseOf = (id: Id): [number, number] => {      // the bottom middle of an object (world)
+      let b = baseCache.get(id); if (b) return b;
+      let x0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      const eat = (q: SceneNode) => { if (q.kind === "group") { q.children.forEach((c) => scene.nodes[c] && eat(scene.nodes[c])); return; } const g = geomBox(q.geom), W = worldAff(scene, q, false); for (const [x, y] of [[g.x0, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.x0, g.y1]]) { const pt = affApply(W, x, y); x0 = Math.min(x0, pt[0]); x1 = Math.max(x1, pt[0]); y1 = Math.max(y1, pt[1]); } };
+      eat(scene.nodes[id]); b = x1 > x0 ? [(x0 + x1) / 2, y1] : [0, 0]; baseCache.set(id, b); return b;
     };
     const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0, dctx: DefCtx[] = [], repOn = true, tm0 = time0, fxc: Vis["fx"] = fxRoot, echoOn = true) => {
       for (const id of ids) {
         let nd = scene.nodes[id];
         if (!nd || !nd.visible || hidden?.has(id)) continue;
         if ((nd.extra as { isMask?: boolean } | undefined)?.isMask) continue;      // a mask source is not drawn itself
+        const shm = !shattering.has(id) ? MI?.get(id)?.find((x) => x.m.type === "shatter") : undefined;
+        if (shm) {      // Shatter (phase 5): from its frame on, the object is drawn as pieces - each the whole object clipped to its cell, moved / turned / faded
+          const pcs = shatterPieces(targetBox(scene, id), shm.m.p, Math.round(tm0 * fpsA), fpsA, worldAff(scene, nd, false));
+          if (pcs) {
+            const Tn = affOf(nd.t), Ti = affInv(Tn); shattering.add(id);
+            for (const pc of pcs) {
+              if (pc.op <= 0) continue;
+              const Pi = affMul(affMul(affMul(parent, Tn), pc.T), Ti), d = "M " + pc.cell.map((q) => q[0].toFixed(2) + " " + q[1].toFixed(2)).join(" L ") + " Z";
+              maskStack.push({ direct: { geom: { type: "path", d }, world: affMul(Pi, Tn) } });
+              walk([id], Pi, op * pc.op, wctx, dfr, dctx, repOn, tm0, fxc, echoOn);
+              maskStack.pop();
+            }
+            shattering.delete(id); continue;
+          }
+        }
+        const cs = !shadowing && echoOn ? (nd.extra as { cast?: CastSpec } | undefined)?.cast : undefined;
+        if (cs && cs.on !== false) {      // a cast shadow for ANY object (phase 5): the object again, flat colour, laid on the ground from its base
+          const B = baseOf(id), aim = sunSt && cs.sun !== false ? shadowAim(sunSt, B[0], fw, fh) : { angle: cs.angle ?? 30, length: cs.length ?? 0.8 };
+          const a = (aim.angle * Math.PI) / 180, cx = Math.cos(a) * aim.length, sy = Math.sin(a) * 0.5, ky = aim.length * (Math.abs(sy) < 0.08 ? (sy < 0 ? -0.08 : 0.08) : sy);
+          const SHM: Aff = [1, 0, -cx, -ky, cx * B[1], B[1] * (1 + ky)];
+          shadowing = cs; walk([id], affMul(SHM, parent), op * (cs.opacity ?? 0.45) * (sunSt && cs.sun !== false ? sunSt.shadowOp : 1), wctx, dfr, dctx, false, tm0, fxc, false); shadowing = null;
+        }
         const ml = MI?.get(id);
         let tm = tm0; const po = ml?.find((x) => x.m.type === "posterize"); if (po) { const pf = Math.max(1, Number(po.m.p.fps) || 8); tm = Math.floor(tm * pf + 1e-6) / pf; }      // stepped animation (8 / 12 fps look)
         const fz = ml?.find((x) => x.m.type === "freeze"); if (fz) tm = freezeTime(tm, fz.m.p, fpsA);      // Time freeze: its clock stops (keys, modifiers, physics)
@@ -319,6 +350,7 @@ export class Renderer {
         }
         if (nd.kind === "group") { const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask; if (gm) maskStack.push(gm); walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); continue; }
         if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
+        if (shadowing) { const sb = shadowing.blur ?? 6; nd = { ...nd, fill: nd.fill ? { type: "solid", color: shadowing.color ?? "#0a1420" } : null, stroke: nd.stroke ? { ...nd.stroke, color: shadowing.color ?? "#0a1420" } : null, glow: undefined, water: undefined, ...(sb > 0 ? { blur: (nd.blur ?? 0) + sb } : {}), extra: undefined } as ShapeNode; }
         count++;
         if (o <= 0) continue;
         const b = geomBox(nd.geom);
@@ -361,12 +393,15 @@ export class Renderer {
         if (nd.fill?.type === "texture" && !this.texOk(scene, nd.fill.tex)) continue;      // its texture is still loading: drawn when ready
         let c = KEYS.get(nd);
         if (!c) { c = objKey(nd.geom) + objKey(nd.fill) + (nd.stroke ? objKey(nd.stroke) : "") + (nd.blur ? "b" + Math.round(nd.blur * 10) : ""); KEYS.set(nd, c); }
-        const ms = (nd.extra as { mask?: MaskSpec } | undefined)?.mask ?? maskStack[maskStack.length - 1], bs = (nd.extra as { bump?: BumpSpec } | undefined)?.bump;
+        const topM = maskStack[maskStack.length - 1], dm = topM && "direct" in topM ? topM.direct : undefined;
+        const ms0 = shadowing ? (shadowing.onto ? { id: shadowing.onto, mode: "alpha" as const, invert: false } : undefined) : (nd.extra as { mask?: MaskSpec } | undefined)?.mask ?? (topM && !("direct" in topM) ? topM : undefined), bs = shadowing ? undefined : (nd.extra as { bump?: BumpSpec } | undefined)?.bump;
+        const ms = dm ? undefined : ms0;
         let mask: RasterMask | undefined, bump: RasterBump | undefined;
-        if (ms && scene.nodes[ms.id]) { const items = itemsUnder(nd, ms.id); if (items.length) mask = { items, mode: ms.mode === "luma" ? "luma" : "alpha", invert: !!ms.invert }; }
+        if (dm) mask = { items: [{ geom: dm.geom, fill: { type: "solid", color: "#ffffff" }, rel: rnd(affMul(affInv(local), dm.world)) }], mode: "alpha", invert: false };
+        if (ms && scene.nodes[ms.id]) { const items = itemsUnder(local, ms.id); if (items.length) mask = { items, mode: ms.mode === "luma" ? "luma" : "alpha", invert: !!ms.invert }; }
         if (bs && bs.on !== false) {
           const tex = bs.src === "texture" && bs.tex && this.texOk(scene, bs.tex) ? { type: "texture" as const, tex: bs.tex, scale: Math.max(4, bs.scale), angle: 0, ox: 0, oy: 0, bg: null, tint: "#ffffff", tintAmount: 0 } : undefined;
-          if (bs.src !== "texture" || tex) bump = { src: bs.src === "shapes" ? "shapes" : bs.src === "texture" ? "texture" : "noise", scale: bs.scale || 30, strength: bs.strength ?? 0.6, angle: bs.sun ? sunAngle : bs.angle ?? -45, ...(tex ? { tex } : {}), ...(bs.src === "shapes" && bs.node ? { items: itemsUnder(nd, bs.node) } : {}) };
+          if (bs.src !== "texture" || tex) bump = { src: bs.src === "shapes" ? "shapes" : bs.src === "texture" ? "texture" : "noise", scale: bs.scale || 30, strength: bs.strength ?? 0.6, angle: bs.sun ? sunAngle : bs.angle ?? -45, ...(tex ? { tex } : {}), ...(bs.src === "shapes" && bs.node ? { items: itemsUnder(local, bs.node) } : {}) };
         }
         if (mask || bump) c = c + "|" + hashStr(JSON.stringify([mask, bump]));
         const k = bucket(affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx };

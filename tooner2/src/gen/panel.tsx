@@ -198,6 +198,23 @@ export function GenEditor() {
         {range("density", "Density", m.density * 0.1, m.density * 5, m.density / 50, sp.density ?? m.density, (v) => ({ density: v }))}
         {range("cluster", "Clusters", 0, 1, 0.01, sp.cluster ?? 0, (v) => ({ cluster: v }))}
         {!m.flat ? range("persp", "Far size", 0.2, 1, 0.01, Number(opt("persp", 0.5)), (v) => ({ opts: { ...sp.opts, persp: v } })) : null}
+        {!m.flat ? range("nearSize", "Near size", 0.3, 2.5, 0.01, Number(opt("nearSize", 1)), (v) => ({ opts: { ...sp.opts, nearSize: v } })) : null}
+        {range("depthFar", "Far depth", 0, 1.5, 0.01, sp.depthFar ?? 0.75, (v) => ({ depthFar: v }))}
+        {range("depthNear", "Near depth", 0, 2, 0.01, sp.depthNear ?? 1, (v) => ({ depthNear: v }))}
+      </> : null}
+      {sp.mode !== "area" && m.kind === "item" && !m.flat && !sp.ground ? <>
+        <label className="prop"><span>Far / near</span><input type="checkbox" className="gen-farnear" checked={opt("farNear", false) === true} onChange={(e) => set({ opts: { ...sp.opts, farNear: e.target.checked } }, "far / near")} /></label>
+        {opt("farNear", false) === true ? <>
+          {range("persp", "Far size", 0.1, 1.5, 0.01, Number(opt("persp", 0.5)), (v) => ({ opts: { ...sp.opts, persp: v } }))}
+          {range("nearSize", "Near size", 0.3, 2.5, 0.01, Number(opt("nearSize", 1)), (v) => ({ opts: { ...sp.opts, nearSize: v } }))}
+          {range("depthFar", "Far depth", 0, 1.5, 0.01, sp.depthFar ?? 0.75, (v) => ({ depthFar: v }))}
+          {range("depthNear", "Near depth", 0, 2, 0.01, sp.depthNear ?? 1, (v) => ({ depthNear: v }))}
+          <p className="dim">Higher on screen = far: smaller and deeper (parallax, haze).</p>
+        </> : null}
+      </> : null}
+      {sp.mode === "path" && m.kind === "item" ? <>
+        {range("density", "Density", m.density * 0.1, m.density * 5, m.density / 50, sp.density ?? m.density, (v) => ({ density: v }))}
+        {range("cluster", "Clusters", 0, 1, 0.01, sp.cluster ?? 0, (v) => ({ cluster: v }))}
       </> : null}
       {m.kind === "layer" && sp.asset !== "sky" && sp.mode === "area" ? range("layers", "Layers", 1, 4, 1, Number(opt("layers", 1)), (v) => ({ opts: { ...sp.opts, layers: v } })) : null}
       {m.band ? <>
@@ -277,6 +294,8 @@ function ShadowEditor({ sh, onSet }: { sh: ShadowSpec; onSet: (s: ShadowSpec, wh
         {!sh.fromLight ? <>{r("angle", "Direction", -180, 180, 1)}{r("length", "Length", 0.05, 2, 0.01)}</> : <p className="dim">Direction and length follow the scene light (Look & Light: light rays position).</p>}
         <label className="prop"><span>Colour</span><input type="color" value={sh.color} onChange={(e) => p({ color: e.target.value }, "colour")} /></label>
         {r("opacity", "Opacity", 0, 1, 0.01)}
+        <label className="prop"><span>Size</span><input type="range" data-shadow="size" min={0.2} max={3} step={0.01} value={sh.size ?? 1} onChange={(e) => p({ size: +e.target.value }, "size")} /><code>{(sh.size ?? 1).toFixed(2)}</code></label>
+        <OntoPick value={sh.onto} onPick={(v) => p({ onto: v || undefined }, "falls on")} />
         <label className="prop"><span>Fade out</span><input type="checkbox" checked={sh.fade} onChange={(e) => p({ fade: e.target.checked }, "fade")} /></label>
         <label className="prop"><span>Multiply</span><input type="checkbox" checked={sh.multiply} onChange={(e) => p({ multiply: e.target.checked }, "multiply")} /></label>
       </> : null}
@@ -331,4 +350,10 @@ function GradTint({ g, set }: { g: GenGrad | undefined; set: (g: GenGrad | undef
       <div className="row">{G.stops.map((st, i) => <input key={i} type="color" className="gen-grad-c" data-i={i} value={st.color.slice(0, 7)} onChange={(e) => up({ stops: G.stops.map((q, k) => (k === i ? { ...q, color: e.target.value } : q)) }, "gradient colour")} />)}</div>
     </> : null}
   </div>;
+}
+// "falls on": the shadow only shows on that object (a chair, a table, the floor) - clipped to its shape
+export function OntoPick({ value, onPick }: { value?: string; onPick: (id: string) => void }) {
+  const sc = useApp((st) => st.doc.scene), opts = Object.values(sc.nodes).filter((n) => !n.parent || sc.root.includes(n.parent)).filter((n) => !(n.kind === "shape" && n.name.endsWith("cast shadow"))).slice(0, 300);
+  return <label className="prop" title="The shadow only falls on this object (clipped to its shape) - e.g. a cup's shadow on the table, not on the floor"><span>Falls on</span>
+    <select className="shadow-onto" value={value ?? ""} onChange={(e) => onPick(e.target.value)}><option value="">everything (ground)</option>{opts.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>;
 }

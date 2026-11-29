@@ -42,7 +42,8 @@ export function buildVariant(spec: GenSpec, v: number, w = 0, h = 0, layer = 0, 
 // the cast shadow of an item: its silhouette parts laid on the ground (a shear away from the light), one shape for the whole item
 export const DEFAULT_SHADOW: ShadowSpec = { type: "soft", angle: 30, length: 0.8, color: "#0a1420", opacity: 0.45, fade: true, multiply: false, fromLight: false };
 const shCache = new WeakMap<Item, Map<string, Part | null>>();
-export function shadowPart(item: Item, sh: ShadowSpec, flip: number): Part | null {
+export function shadowPart(item: Item, sh0: ShadowSpec, flip: number): Part | null {
+  const sh = sh0.size && sh0.size !== 1 ? { ...sh0, length: sh0.length * sh0.size } : sh0, wk = sh0.size ?? 1;      // shadow size: longer + wider
   if (sh.type === "off") return null;
   const key = JSON.stringify(sh) + flip;
   let m = shCache.get(item); if (!m) { m = new Map(); shCache.set(item, m); }
@@ -51,7 +52,7 @@ export function shadowPart(item: Item, sh: ShadowSpec, flip: number): Part | nul
   let part: Part | null = null;
   if (sil.length) {
     const a = (sh.angle * Math.PI) / 180, cx = Math.cos(a) * sh.length, sy = Math.sin(a) * 0.5, ky = sh.length * (Math.abs(sy) < 0.08 ? (sy < 0 ? -0.08 : 0.08) : sy);
-    const map = (x: number, y: number): [number, number] => [flip * x - y * cx, -y * ky];      // the shadow node is never mirrored: mirror the silhouette here instead      // a point h above the ground lands h * length away along the ground direction
+    const map = (x: number, y: number): [number, number] => [flip * x * wk - y * cx, -y * ky];      // the shadow node is never mirrored: mirror the silhouette here instead      // a point h above the ground lands h * length away along the ground direction
     const tip = map(0, -item.h), soft = sh.type === "soft";
     part = { name: "cast shadow", geom: { type: "multi", parts: sil.map((p) => ({ type: "path" as const, d: mapD(p.d!, map) })) },
       fill: sh.fade ? { type: "linear", x0: 0, y0: 0, x1: tip[0], y1: tip[1], stops: [{ at: 0, color: sh.color }, { at: 1, color: sh.color + "00" }] } : { type: "solid", color: sh.color },
@@ -77,7 +78,7 @@ export function resolveShadow(spec: GenSpec, scene: Scene): ShadowSpec | null {
 const rawMemo = new Map<string, Inst[]>();
 export function instances(spec: GenSpec, skip: Set<number> = new Set(), avoid: [number, number][] = []): Inst[] {
   if (!skip.size && !avoid.length) {
-    const key = JSON.stringify({ ...spec, edits: undefined, colors: undefined, shadow: undefined, edges: undefined, motion: undefined, opts: [spec.opts?.persp, spec.opts?.layers] });
+    const key = JSON.stringify({ ...spec, edits: undefined, colors: undefined, shadow: undefined, edges: undefined, motion: undefined, grad: undefined, opts: [spec.opts?.persp, spec.opts?.layers, spec.opts?.farNear, spec.opts?.nearSize] });
     let raw = rawMemo.get(key);
     if (!raw) { if (rawMemo.size > 50) rawMemo.clear(); raw = placeAll(spec, skip, avoid); rawMemo.set(key, raw); }
     return applyEdits(spec, raw.map((it) => ({ ...it })), skip);
@@ -90,6 +91,15 @@ const onGround = (spec: GenSpec) => !!spec.ground && !ASSETS[spec.asset].flat &&
 function placeAll(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): Inst[] {
   const out = placeAll0(spec, skip, avoid);
   if (onGround(spec) && spec.mode !== "area") for (const it of out) { const f = groundScale(spec.ground!, it.y); it.s *= f; it.persp = f; it.depth = Math.min(it.depth, 0.72 + 0.28 * Math.min(1, f)); }      // far items: smaller + a little haze
+  else if (spec.mode !== "area" && spec.opts?.farNear && out.length > 1 && !ASSETS[spec.asset].flat) {      // phase 5: far / near for brush, single and path items too (by height on screen)
+    const ys = out.map((q) => q.y), y0 = Math.min(...ys), y1 = Math.max(...ys), fs = Number(spec.opts?.persp ?? 0.5), ns = Number(spec.opts?.nearSize ?? 1), dF = spec.depthFar ?? 0.75, dN = spec.depthNear ?? 1;
+    for (const it of out) { const t = y1 > y0 ? (it.y - y0) / (y1 - y0) : 1, f = lerp(fs, ns, t); it.s *= f; it.persp = f; it.depth = lerp(dF, dN, t); }
+  }
+  if (spec.mode === "area" && spec.opts?.nearSize !== undefined && Number(spec.opts.nearSize) !== 1) { const ns = Number(spec.opts.nearSize); for (const it of out) { const k = 1 + (ns - 1) * Math.max(0, Math.min(1, (it.persp - Number(spec.opts?.persp ?? 0.5)) / Math.max(1e-6, 1 - Number(spec.opts?.persp ?? 0.5)))); it.s *= k; } }
+  if (spec.mode === "path" && (spec.cluster ?? 0) > 0) {      // clusters along a path: clearings between groups
+    const cl = clamp(spec.cluster ?? 0), clS = Math.sqrt(7000 / Math.max(0.002, spec.density ?? ASSETS[spec.asset].density)) * 3.5;
+    return out.filter((it) => fbm2(it.x / clS, it.y / clS, spec.seed) >= 0.3 + cl * 0.32);
+  }
   return out;
 }
 function placeAll0(spec: GenSpec, skip: Set<number>, avoid: [number, number][]): Inst[] {
@@ -231,7 +241,7 @@ export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, I
       t: { ...turned(inst, isSh ? 0 : inst.rot, fx * ((p.x ?? 0) + ox), p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps * (p.sy ?? 1) },      // sy: a squashed part (a round light pool lying on the ground)
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
       stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !meta.band && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
-      ...(isSh && shadow ? { extra: { sh: [shadow.angle, shadow.length, inst.flip] } } : {}),      // how it was cast: Sun & time re-aims it (core/sun.ts)
+      ...(isSh && shadow ? { extra: { sh: [shadow.angle, shadow.length * (shadow.size ?? 1), inst.flip], ...(shadow.onto ? { mask: { id: shadow.onto, mode: "alpha", invert: false } } : {}) } } : {}),      // onto = the shadow only falls on that object      // how it was cast: Sun & time re-aims it (core/sun.ts)
       ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(p.water ? { water: p.water } : {}), ...(() => { const mo = p.motion ?? motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
   });
 }

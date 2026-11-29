@@ -7,7 +7,8 @@ import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from
 import { geomBox } from "../core/geom";
 import { angleOf, gradientAcross } from "../core/gradients";
 import { FX_FIELDS, FX_ICON, FX_LABEL, fxOf, setFx } from "../core/layerfx";
-import { bumpOf, defaultBump, isMaskSrc, makeMask, maskOf, releaseMask, setExtra, type BumpSpec, type MaskSpec } from "../core/masks";
+import { bumpOf, castOf, defaultBump, defaultCast, isMaskSrc, makeMask, maskOf, releaseMask, setExtra, type BumpSpec, type CastSpec, type MaskSpec } from "../core/masks";
+import { OntoPick } from "../gen/panel";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
 import { removeKeys, setKey, toggleTrack } from "../core/anim";
@@ -82,6 +83,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(useApp.getState().doc.scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
         {fxOf(grp) ? <FxEditor id={grp.id} /> : null}
         <MaskEditor ids={[grp.id]} />
+        {!grp.gen && !fxOf(grp) ? <CastEditor ids={[grp.id]} /> : null}
         <p className="dim">Delete removes the whole group.</p>
       </div>
     );
@@ -130,6 +132,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
       <Num label="Opacity %" min={0} max={100} value={a.opacity * 100} mixed={!all((n) => n.opacity)} onSet={(v) => edit("opacity", (n) => ({ ...n, opacity: v / 100 }))} kp={shapes.length === 1 ? { id: a.id, p: "opacity" } : undefined} />
       <MaskEditor ids={sel} />
       <BumpEditor shapes={shapes} />
+      <CastEditor ids={sel} />
       <label className="prop depth-slider" title="0 = backdrop (fixed to the frame, no haze), 1 = main plane, above 1 = foreground (moves more with the camera)"><span>Depth</span>
         <input type="range" min={0} max={1.5} step={0.01} value={a.depth} onChange={(e) => edit("depth", (n) => ({ ...n, depth: +e.target.value }))} /><code>{a.depth.toFixed(2)}</code></label>
     </div>
@@ -251,6 +254,22 @@ function BumpEditor({ shapes }: { shapes: ShapeNode[] }) {
       <Num label="Strength" min={0} max={3} step={0.05} value={b.strength} onSet={(v) => set({ strength: v }, "strength")} />
       <label className="prop chk"><input type="checkbox" className="bump-sun" checked={!!b.sun} onChange={(e) => set({ sun: e.target.checked }, "follow light")} /><span>Light from the key light / sun</span></label>
       {!b.sun ? <Num label="Light angle°" min={-180} max={180} value={b.angle} onSet={(v) => set({ angle: v }, "angle")} /> : null}
+    </> : null}
+  </div>;
+}
+// cast shadow for any object (phase 5): from its base onto the ground (or only onto another object), follows the sun when Sun & time is on
+function CastEditor({ ids }: { ids: Id[] }) {
+  const sc = useApp((st) => st.doc.scene), S = () => useApp.getState(), c = castOf(sc.nodes[ids[0]]);
+  const set = (p: Partial<CastSpec> | null, label: string) => S().setScene(setExtra(S().doc.scene, ids, { cast: p === null ? undefined : { ...(castOf(S().doc.scene.nodes[ids[0]]) ?? defaultCast()), ...p } }), "Cast shadow: " + label, "cast:" + label);
+  return <div className="cast-editor">
+    <label className="prop chk"><input type="checkbox" className="cast-on" checked={!!c} onChange={(e) => set(e.target.checked ? {} : null, "on / off")} /><span>Cast shadow</span></label>
+    {c ? <>
+      <label className="prop chk"><input type="checkbox" className="cast-sun" checked={c.sun !== false} onChange={(e) => set({ sun: e.target.checked }, "follow the sun")} /><span>Follow the sun (Sun &amp; time)</span></label>
+      {c.sun === false || !sc.sun?.on ? <><Num label="Direction°" min={-180} max={180} value={c.angle ?? 30} onSet={(v) => set({ angle: v }, "direction")} /><Num label="Length" min={0.05} max={3} step={0.05} value={c.length ?? 0.8} onSet={(v) => set({ length: v }, "length")} /></> : null}
+      <Num label="Opacity" min={0} max={1} step={0.05} value={c.opacity ?? 0.45} onSet={(v) => set({ opacity: v }, "opacity")} />
+      <Num label="Softness" min={0} max={100} value={c.blur ?? 6} onSet={(v) => set({ blur: v }, "softness")} />
+      <Color label="Colour" value={c.color ?? "#0a1420"} onSet={(v) => set({ color: v }, "colour")} />
+      <OntoPick value={c.onto} onPick={(v) => set({ onto: v || undefined }, "falls on")} />
     </> : null}
   </div>;
 }

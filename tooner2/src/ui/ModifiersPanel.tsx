@@ -2,7 +2,7 @@
 // rename, reorder, delete; edit its affect list (add / set from the selection, select them, remove one) and its settings - every number has a
 // keyframe button (◇ / ◆), so a modifier can grow, calm down or change speed over time.
 import type { Id, Scene } from "../core/types";
-import { DEFORM, MOD_TYPES, PHYS, STROKE, STYLE, WARP_STYLES, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
+import { DEFORM, DESTROY, MOD_TYPES, PHYS, STROKE, STYLE, WARP_STYLES, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
 import { exampleScene } from "../core/examples";
 import { newDoc } from "../core/doc";
 import { handles } from "./modHandles";
@@ -35,11 +35,12 @@ export function ModifiersPanel() {
     <h4>Modifiers <span className="dim">({mods.length})</span></h4>
     <label className="prop"><span>Add</span><select className="mod-add" value="" onChange={(e) => { if (e.target.value) add(e.target.value); }}>
       <option value="">+ add a modifier…</option>
-      <optgroup label="Motion">{MOD_TYPES.filter((t) => !PHYS.includes(t.type) && !DEFORM.includes(t.type) && !STROKE.includes(t.type) && !STYLE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Motion">{MOD_TYPES.filter((t) => !PHYS.includes(t.type) && !DEFORM.includes(t.type) && !STROKE.includes(t.type) && !STYLE.includes(t.type) && !DESTROY.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Warp (Illustrator)">{WARP_STYLES.map(([k, l]) => <option key={k} value={"warp:" + k}>⌇ {l}</option>)}</optgroup>
       <optgroup label="Deform">{MOD_TYPES.filter((t) => DEFORM.includes(t.type) && !STROKE.includes(t.type) && t.type !== "warp").map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Stroke & copies">{MOD_TYPES.filter((t) => STROKE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Time & style">{MOD_TYPES.filter((t) => STYLE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Destruction">{MOD_TYPES.filter((t) => DESTROY.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Physics & forces">{MOD_TYPES.filter((t) => PHYS.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup></select></label>
     {mods.some((m) => PHYS.includes(m.type) && m.on) ? <div className="row phys-bar"><span className="dim">Physics plays on the timeline (cached)</span><button className="phys-bake" title="Write the simulation as position / rotation keys and switch the physics modifiers off (Undo brings them back)" onClick={() => { const sc = S().doc.scene; S().setScene(bakePhysics(sc, 1), "Bake physics to keys"); S().setFrame(S().frame); }}>Bake to keys</button></div> : null}
     <div className="row mod-tools">
@@ -103,6 +104,8 @@ const NEEDS: Partial<Record<ModType, string>> = {
   stagger: "keyframes on the objects in its list (each one plays them later)",
   path: "a Path: pick a drawn shape / pen path",
   freeze: "motion to stop: keyframes, modifiers or physics",
+  jiggle: "motion: keyframes or physics (the points lag behind it)",
+  shatter: "nothing - it breaks at its frame (play the timeline); set Floor Y for the pieces to land on",
   wind: "objects in its list (plants sway by their build, any other shape bends from its base)",
 };
 const FORCES = ["gravity", "air", "attract", "vortex", "buoyancy", "spring"];
@@ -115,7 +118,7 @@ function needWarning(sc: Scene, m: Modifier): string | null {
   if (m.type === "drag" && !shares(FORCES)) return "Nothing moves these objects yet, so Drag has nothing to slow down";
   if ((m.type === "collide" || m.type === "buoyancy") && !shares(["gravity", "air", "attract", "vortex"])) return "Add Gravity to the same objects, or they never reach the " + (m.type === "collide" ? "floor" : "water");
   if ((m.type === "spring" || m.type === "stagger") && !m.targets.some(keyed)) return "These objects have no keyframes yet";
-  if ((m.type === "squash" || m.type === "echo" || m.type === "freeze") && !m.targets.some(keyed) && !shares([...FORCES, "wiggle", "wave", "orbit", "path"])) return "These objects do not move yet";
+  if ((m.type === "squash" || m.type === "echo" || m.type === "freeze" || m.type === "jiggle") && !m.targets.some(keyed) && !shares([...FORCES, "wiggle", "wave", "orbit", "path"])) return "These objects do not move yet";
   if (m.type === "path" && !(m.p.path && sc.nodes[String(m.p.path)])) return "Pick a path (⇐ sel with a shape selected)";
   if (PHYS.includes(m.type) && !sc.anim) return "Physics plays on the timeline: open it and press play";
   return null;

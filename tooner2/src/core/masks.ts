@@ -7,6 +7,10 @@ import { drawOrder } from "./doc";
 
 export interface MaskSpec { id: Id; mode: "alpha" | "luma"; invert: boolean }
 export interface BumpSpec { on?: boolean; src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; sun?: boolean; tex?: string; node?: Id }
+// a cast shadow for any object (phase 5): laid on the ground from the object's base, optionally only on another object ("falls on")
+export interface CastSpec { on?: boolean; angle?: number; length?: number; opacity?: number; color?: string; blur?: number; sun?: boolean; onto?: Id }
+export const castOf = (n: SceneNode | undefined) => (n?.extra as { cast?: CastSpec } | undefined)?.cast ?? null;
+export const defaultCast = (): CastSpec => ({ on: true, angle: 30, length: 0.8, opacity: 0.45, color: "#0a1420", blur: 6, sun: true });
 export const maskOf = (n: SceneNode | undefined) => (n?.extra as { mask?: MaskSpec } | undefined)?.mask ?? null;
 export const bumpOf = (n: SceneNode | undefined) => (n?.extra as { bump?: BumpSpec } | undefined)?.bump ?? null;
 export const isMaskSrc = (n: SceneNode | undefined) => !!(n?.extra as { isMask?: boolean } | undefined)?.isMask;

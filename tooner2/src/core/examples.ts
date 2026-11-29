@@ -35,9 +35,9 @@ export function exampleScene(type: ModType): { scene: Scene; text: string } {
       const g = ground(), stems = Array.from({ length: 9 }, (_, i) => box(300 + i * 160, 1000 - (60 + (i % 3) * 90), 22, 120 + (i % 3) * 180, i % 2 ? "#4f9a4a" : "#3f8a3a", "Stem " + (i + 1))), flag = box(1650, 640, 260, 150, "#e04040", "Flag");
       return { scene: scene([g, ...stems, flag], [mod("wind", [...stems.map((q) => q.id), flag.id], { strength: 1, objBend: 1.4, objStiff: 0.4, gust: 500, gustSpeed: 220 })], 168), text: "Wind now bends any object in its list from the bottom of its box: tall stems sway slower and further than short ones. Generated plants (Generators) keep their own built-in sway." };
     }
-    case "gravity": case "collide": {
-      const balls = [ball(500, 120, 50, "#e03030", "Ball 1"), ball(760, 40, 40, "#30a0e0", "Ball 2"), ball(1050, 160, 60, "#e0c030", "Ball 3")];
-      return { scene: scene(balls, [mod("gravity", balls.map((q) => q.id)), mod("collide", balls.map((q) => q.id), { floor: 820, angle: 12, px: 960, bounce: 0.55, friction: 0.3 })], 168), text: "Gravity pulls the balls down onto a tilted floor (Collision & bounce, angle 12°): they bounce, bump into each other and roll down the slope. Drag the floor and its angle handle with the Modifier handles tool." };
+    case "gravity": case "collide": {      // exact shapes: boxes land flat, a tilted one tips over, a plank on a crate stays; the ball rolls down the slope
+      const balls = [ball(420, 120, 50, "#e03030", "Ball"), { ...box(760, 80, 150, 150, "#30a0e0", "Box (tilted)"), t: { x: 760, y: 80, rot: 35, sx: 1, sy: 1 } }, box(1150, 300, 220, 120, "#e0c030", "Crate"), box(1150, 60, 320, 40, "#8a6a3a", "Plank")];
+      return { scene: scene(balls as ShapeNode[], [mod("gravity", balls.map((q) => q.id)), mod("collide", balls.map((q) => q.id), { floor: 820, angle: 8, px: 960, bounce: 0.35, friction: 0.5, exact: true })], 168), text: "Exact shapes: the tilted box tips over onto a side, the plank lands on the crate and stays, the ball rolls down the slope (Collision & bounce, floor angle 8°). Drag the floor and its angle handle with the Modifier handles tool." };
     }
     case "air": {
       const items = Array.from({ length: 6 }, (_, i) => ball(200, 200 + i * 120, 18 + i * 8, "#e0d0a0", "Leaf " + (i + 1)));
@@ -46,6 +46,14 @@ export function exampleScene(type: ModType): { scene: Scene; text: string } {
     case "attract": case "vortex": {
       const items = Array.from({ length: 10 }, (_, i) => ball(300 + (i % 5) * 330, 250 + Math.floor(i / 5) * 580, 26, i % 2 ? "#7dff9a" : "#c08aff", "Spark " + (i + 1)));
       return { scene: scene(items, [mod(type, items.map((q) => q.id), { cx: 960, cy: 540 }), mod("drag", items.map((q) => q.id), { linear: 0.6 })], 168), text: type === "attract" ? "The Attractor pulls everything inside its radius to the centre (Mode: Repel pushes away). Move the centre with the Modifier handles tool." : "The Vortex spins things around its centre and pulls them in. Move its centre / radius with the Modifier handles tool." };
+    }
+    case "shatter": {
+      const glass = box(960, 420, 420, 300, "#7fc4ff", "Glass pane"), wall = box(500, 700, 260, 260, "#b07a50", "Crate"), g = ground();
+      return { scene: scene([g, glass, wall], [mod("shatter", [glass.id], { at: 20, style: "shards", pieces: 26, mix: 0.25, mixStyle: "dust", power: 900, floor: 1000, life: 70 }), mod("shatter", [wall.id], { at: 40, style: "chunks", pieces: 14, power: 500, floor: 1000, u: 0.8, v: 0.3, life: 90 })], 132), text: "The glass pane breaks into shards (some split into dust) at frame 20, the crate into chunks at frame 40; pieces fly from the impact point, spin, land on the floor and fade." };
+    }
+    case "jiggle": {
+      const jelly = sh({ type: "ellipse", rx: 120, ry: 150 }, 300, 760, "#ff6aa0", "Jelly"), g = ground();
+      return { scene: scene([g, jelly], [mod("jiggle", [jelly.id], { amount: 1.6, stiffness: 70, damping: 4, pin: "bottom", lag: 4 })], 120, { [jelly.id]: { "t.x": lin([[0, 300], [20, 1500], [60, 1500], [80, 300]]) } }), text: "The jelly slides on keyframes; Point jiggle makes its top lag behind and wobble when it starts and stops (the bottom is pinned)." };
     }
     case "freeze": {
       const a = ball(200, 540, 60, "#e03030", "Ball");

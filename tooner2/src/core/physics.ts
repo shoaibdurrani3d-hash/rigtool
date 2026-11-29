@@ -6,11 +6,12 @@ import type { Id, Scene, SceneNode } from "./types";
 import { PHYS, type Modifier } from "./mods";
 import { poseNode, newAnim, valueAt, MODK, type Key } from "./anim";
 import { affApply, geomBox, worldAff } from "./geom";
+import { geomToPaths } from "./paths";
 import { noise1, seedOf } from "./motion";
 
 const SUB = 4;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
-interface Body { id: Id; r: number; m: number; mods: Modifier[]; spring?: Modifier; x: number; y: number; vx: number; vy: number; a: number; va: number; ox: number; oy: number }
+interface Body { id: Id; r: number; m: number; mods: Modifier[]; spring?: Modifier; x: number; y: number; vx: number; vy: number; a: number; va: number; ox: number; oy: number; hull?: [number, number][]; a0?: number; I?: number }      // hull (exact collisions, phase 5): convex outline around the centre at the start angle a0; I = moment of inertia
 interface Sim { key: string; bodies: Body[]; done: number; out: Map<Id, Float32Array>; frames: number }
 let cache: Sim | null = null;
 const physMods = (s: Scene) => (s.mods ?? []).filter((m) => m.on && PHYS.includes(m.type) && m.targets.length);
@@ -22,6 +23,49 @@ function radiusOf(s: Scene, n: SceneNode): { r: number; ox: number; oy: number }
   const W = n.parent && s.nodes[n.parent] ? worldAff(s, s.nodes[n.parent], false) : null, [px, py] = W ? affApply(W, n.t.x, n.t.y) : [n.t.x, n.t.y];
   return { r: Math.max(4, ((x1 - x0) + (y1 - y0)) / 4), ox: (x0 + x1) / 2 - px, oy: (y0 + y1) / 2 - py };      // ox / oy: the centre of its box from its origin
 }
+// exact collisions (phase 5): the convex outline of a node (all its shapes, sampled curves) around its box centre, at most 32 points
+function hullOf(s: Scene, n: SceneNode, cx: number, cy: number): [number, number][] {
+  const pts: [number, number][] = [];
+  const eat = (q: SceneNode) => {
+    if (q.kind === "group") { q.children.forEach((c) => s.nodes[c] && eat(s.nodes[c])); return; }
+    if (q.name.endsWith("cast shadow")) return;
+    const W = worldAff(s, q, false);
+    for (const sp of geomToPaths(q.geom)) { const N = sp.nodes; for (let i = 0; i < N.length; i++) { const a = N[i], b = N[(i + 1) % N.length]; for (let k = 0; k < 6; k++) { const t = k / 6, u = 1 - t; const x = u * u * u * a.x + 3 * u * u * t * (a.x + a.ox) + 3 * u * t * t * (b.x + b.ix) + t * t * t * b.x, y = u * u * u * a.y + 3 * u * u * t * (a.y + a.oy) + 3 * u * t * t * (b.y + b.iy) + t * t * t * b.y; const w = affApply(W, x, y); pts.push([w[0] - cx, w[1] - cy]); } } }
+  };
+  eat(n);
+  if (pts.length < 3) return [];
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], up: [number, number][] = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  let h = lo.slice(0, -1).concat(up.slice(0, -1));
+  while (h.length > 32) h = h.filter((_, i) => i % 2 === 0);
+  return h;
+}
+const rot = (v: [number, number], th: number): [number, number] => { const c = Math.cos(th), si = Math.sin(th); return [v[0] * c - v[1] * si, v[0] * si + v[1] * c]; };
+// world vertices of an exact body (around its centre, turned by how far it has rotated)
+const verts = (b: Body): [number, number][] => { const th = ((b.a - (b.a0 ?? 0)) * Math.PI) / 180, cx = b.x + b.ox, cy = b.y + b.oy; return b.hull!.map((v) => { const r = rot(v, th); return [cx + r[0], cy + r[1]]; }); };
+// an impulse at a contact point (r from the centre) along n on one body (exact bodies turn from it)
+function hit(b: Body, rx: number, ry: number, nx: number, ny: number, j: number) {
+  b.vx += (j * nx) / b.m; b.vy += (j * ny) / b.m;
+  if (b.I) b.va += (((rx * ny - ry * nx) * j) / b.I) * (180 / Math.PI);
+}
+// SAT between two convex polygons: smallest overlap axis (pointing from a to c) + depth, or null
+function sat(A: [number, number][], C: [number, number][]): { nx: number; ny: number; depth: number } | null {
+  let best = Infinity, bx = 0, by = 0;
+  for (const P of [A, C]) for (let i = 0; i < P.length; i++) {
+    const p = P[i], q = P[(i + 1) % P.length]; let nx = q[1] - p[1], ny = p[0] - q[0]; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
+    let a0 = Infinity, a1 = -Infinity, c0 = Infinity, c1 = -Infinity;
+    for (const v of A) { const d = v[0] * nx + v[1] * ny; a0 = Math.min(a0, d); a1 = Math.max(a1, d); }
+    for (const v of C) { const d = v[0] * nx + v[1] * ny; c0 = Math.min(c0, d); c1 = Math.max(c1, d); }
+    const o = Math.min(a1, c1) - Math.max(a0, c0); if (o <= 0) return null;
+    if (o < best) { best = o; bx = nx; by = ny; }
+  }
+  const ca = A.reduce((s2, v) => [s2[0] + v[0] / A.length, s2[1] + v[1] / A.length], [0, 0]), cc = C.reduce((s2, v) => [s2[0] + v[0] / C.length, s2[1] + v[1] / C.length], [0, 0]);
+  if ((cc[0] - ca[0]) * bx + (cc[1] - ca[1]) * by < 0) { bx = -bx; by = -by; }
+  return { nx: bx, ny: by, depth: best };
+}
 // what makes this simulation different from another: the physics settings, the bodies' keyframes and their still values
 function keyOf(s: Scene, mods: Modifier[]): string {
   const ids = [...new Set(mods.flatMap((m) => m.targets))].filter((id) => s.nodes[id]).sort();
@@ -32,7 +76,13 @@ function start(s: Scene, mods: Modifier[], key: string): Sim {
   const ids = [...new Set(mods.flatMap((m) => m.targets))].filter((id) => s.nodes[id]);
   const bodies: Body[] = ids.map((id) => {
     const n0 = poseNode(s, s.nodes[id], 0), { r, ox, oy } = radiusOf(s, n0), my = mods.filter((m) => m.targets.includes(id)), spring = my.find((m) => m.type === "spring");
-    return { id, r, m: spring ? num(spring.p.mass, 1) : Math.max(0.2, Math.min(10, (r / 50) ** 2)), mods: my, spring, x: n0.t.x, y: n0.t.y, vx: 0, vy: 0, a: n0.t.rot, va: 0, ox, oy };
+    const b: Body = { id, r, m: spring ? num(spring.p.mass, 1) : Math.max(0.2, Math.min(10, (r / 50) ** 2)), mods: my, spring, x: n0.t.x, y: n0.t.y, vx: 0, vy: 0, a: n0.t.rot, va: 0, ox, oy };
+    if (my.some((m) => m.type === "collide" && m.p.exact)) {
+      const W = n0.parent && s.nodes[n0.parent] ? worldAff(s, s.nodes[n0.parent], false) : null, [px, py] = W ? affApply(W, n0.t.x, n0.t.y) : [n0.t.x, n0.t.y];
+      const hull = hullOf(s, { ...s.nodes[id], t: n0.t } as SceneNode, px + ox, py + oy);
+      if (hull.length >= 3) { b.hull = hull; b.a0 = n0.t.rot; const R2 = hull.reduce((acc, v) => acc + v[0] * v[0] + v[1] * v[1], 0) / hull.length; b.I = b.m * R2 * 0.5; }
+    }
+    return b;
   });
   return { key, bodies, done: -1, out: new Map(ids.map((id) => [id, new Float32Array(0)])), frames: 0 };
 }
@@ -83,6 +133,21 @@ function stepFrame(s: Scene, sim: Sim, f: number) {
       const m = at(m0), e = num(m.p.bounce, 0.5), mu = num(m.p.friction, 0.4), floor = num(m.p.floor, s.frame.h), cy = b.y + b.oy, cx = b.x + b.ox;
       // the floor: a line through (pivot x, floor y) at its angle; nx / ny = its normal pointing up (out of the floor)
       const fa = (num(m.p.angle) * Math.PI) / 180, nx = Math.sin(fa), ny = -Math.cos(fa), px = num(m.p.px, s.frame.w / 2);
+      if (b.hull) {      // exact: the outline's deepest points under the floor push back and turn it (lands flat, tips over edges)
+        const V = verts(b); let dmin = Infinity; for (const v of V) dmin = Math.min(dmin, (v[0] - px) * nx + (v[1] - floor) * ny);
+        if (dmin < 0) {
+          const cs = V.filter((v) => (v[0] - px) * nx + (v[1] - floor) * ny < dmin + 1.5), qx = cs.reduce((a2, v) => a2 + v[0], 0) / cs.length, qy = cs.reduce((a2, v) => a2 + v[1], 0) / cs.length;
+          b.x -= nx * dmin; b.y -= ny * dmin;
+          const rx = qx - cx, ry = qy - cy, w = (b.va * Math.PI) / 180, vx = b.vx - w * ry, vy = b.vy + w * rx, vn = vx * nx + vy * ny;
+          const kn = 1 / b.m + ((rx * ny - ry * nx) ** 2) / (b.I || 1e9);
+          let j = 0; if (vn < 0) { j = (-(1 + (Math.abs(vn) < 40 ? 0 : e)) * vn) / kn; hit(b, rx, ry, nx, ny, j); }
+          const tx = -ny, ty = nx, w2 = (b.va * Math.PI) / 180, vt = (b.vx - w2 * ry) * tx + (b.vy + w2 * rx) * ty, kt = 1 / b.m + ((rx * ty - ry * tx) ** 2) / (b.I || 1e9);
+          const jt = Math.max(-mu * Math.max(j, b.m * 980 * dt), Math.min(mu * Math.max(j, b.m * 980 * dt), -vt / kt)); hit(b, rx, ry, tx, ty, jt);
+          b.va *= 0.995;
+        }
+        if (m.p.walls !== false) for (const v of verts(b)) { if (v[0] < 0) { b.x -= v[0]; if (b.vx < 0) b.vx = -b.vx * e; } else if (v[0] > s.frame.w) { b.x -= v[0] - s.frame.w; if (b.vx > 0) b.vx = -b.vx * e; } }
+        continue;
+      }
       const dist = (cx - px) * nx + (cy - floor) * ny;
       if (dist < b.r) {
         const pen = b.r - dist; b.x += nx * pen; b.y += ny * pen;
@@ -94,6 +159,25 @@ function stepFrame(s: Scene, sim: Sim, f: number) {
     }
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
       const a = B[i], c = B[j], ca = a.mods.find((m) => m.type === "collide" && m.p.bodies !== false), cc = c.mods.find((m) => m.type === "collide" && m.p.bodies !== false); if (!ca || !cc) continue;
+      if (a.hull && c.hull) {      // exact: SAT overlap, push apart, impulse at the contact point (with spin)
+        const VA = verts(a), VC = verts(c), h = sat(VA, VC); if (!h) continue;
+        const tm2 = a.m + c.m; a.x -= h.nx * h.depth * (c.m / tm2); a.y -= h.ny * h.depth * (c.m / tm2); c.x += h.nx * h.depth * (a.m / tm2); c.y += h.ny * h.depth * (a.m / tm2);
+        // contact point: the middle of C's points deepest toward A (a flat face resting on a face = its middle, no false torque)
+        const dC = (v: [number, number]) => v[0] * h.nx + v[1] * h.ny, dmin = Math.min(...VC.map(dC)), cs = VC.filter((v) => dC(v) < dmin + 1.5);
+        const sup: [number, number] = [cs.reduce((q, v) => q + v[0], 0) / cs.length, cs.reduce((q, v) => q + v[1], 0) / cs.length];
+        const acx = a.x + a.ox, acy = a.y + a.oy, ccx = c.x + c.ox, ccy = c.y + c.oy, rax = sup[0] - acx, ray = sup[1] - acy, rcx = sup[0] - ccx, rcy = sup[1] - ccy;
+        const rel = () => { const wa = (a.va * Math.PI) / 180, wc = (c.va * Math.PI) / 180; return [(c.vx - wc * rcy) - (a.vx - wa * ray), (c.vy + wc * rcx) - (a.vy + wa * rax)]; };
+        let [rvx, rvy] = rel(); const vn = rvx * h.nx + rvy * h.ny; let j = 0;
+        if (vn < 0) {
+          const e2 = Math.abs(vn) < 40 ? 0 : Math.min(num(ca.p.bounce, 0.5), num(cc.p.bounce, 0.5)), kn = 1 / a.m + 1 / c.m + ((rax * h.ny - ray * h.nx) ** 2) / a.I! + ((rcx * h.ny - rcy * h.nx) ** 2) / c.I!; j = (-(1 + e2) * vn) / kn;
+          hit(a, rax, ray, h.nx, h.ny, -j); hit(c, rcx, rcy, h.nx, h.ny, j);
+        }
+        // friction between the two (so a box on a box does not slide off)
+        [rvx, rvy] = rel(); const tx = -h.ny, ty = h.nx, vt = rvx * tx + rvy * ty, mu2 = Math.sqrt(num(ca.p.friction, 0.4) * num(cc.p.friction, 0.4));
+        const kt = 1 / a.m + 1 / c.m + ((rax * ty - ray * tx) ** 2) / a.I! + ((rcx * ty - rcy * tx) ** 2) / c.I!, lim = mu2 * Math.max(j, Math.min(a.m, c.m) * 980 * dt);
+        const jt = Math.max(-lim, Math.min(lim, -vt / kt)); hit(a, rax, ray, tx, ty, -jt); hit(c, rcx, rcy, tx, ty, jt);
+        continue;
+      }
       const dx = c.x + c.ox - (a.x + a.ox), dy = c.y + c.oy - (a.y + a.oy), d = Math.hypot(dx, dy) || 1e-6, ov = a.r + c.r - d; if (ov <= 0) continue;
       const nx = dx / d, ny = dy / d, tm = a.m + c.m; a.x -= nx * ov * (c.m / tm); a.y -= ny * ov * (c.m / tm); c.x += nx * ov * (a.m / tm); c.y += ny * ov * (a.m / tm);
       const rv = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny; if (rv < 0) { const e = Math.min(num(ca.p.bounce, 0.5), num(cc.p.bounce, 0.5)), jimp = (-(1 + e) * rv) / (1 / a.m + 1 / c.m); a.vx -= (jimp / a.m) * nx; a.vy -= (jimp / a.m) * ny; c.vx += (jimp / c.m) * nx; c.vy += (jimp / c.m) * ny; }
@@ -102,7 +186,11 @@ function stepFrame(s: Scene, sim: Sim, f: number) {
   for (const b of B) {
     const rt = rest.get(b.id)!; let arr = sim.out.get(b.id)!;
     if (arr.length < (f + 1) * 3) { const na = new Float32Array(Math.max((f + 1) * 3, arr.length * 2 + 3)); na.set(arr); arr = na; sim.out.set(b.id, arr); }
-    arr[f * 3] = b.x - rt.x; arr[f * 3 + 1] = b.y - rt.y; arr[f * 3 + 2] = b.a - rt.rot;
+    if (b.hull) {      // exact bodies turn around their centre: move the origin so the drawn centre stays where the body is
+      const th = ((b.a - (b.a0 ?? 0)) * Math.PI) / 180, r = rot([b.ox, b.oy], th);
+      arr[f * 3] = b.x + b.ox - r[0] - rt.x; arr[f * 3 + 1] = b.y + b.oy - r[1] - rt.y;
+    } else { arr[f * 3] = b.x - rt.x; arr[f * 3 + 1] = b.y - rt.y; }
+    arr[f * 3 + 2] = b.a - rt.rot;
   }
   sim.done = f;
 }

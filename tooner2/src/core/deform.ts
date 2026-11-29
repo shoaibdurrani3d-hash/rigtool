@@ -51,6 +51,25 @@ function motionOf(s: Scene, id: Id, f: number): { vx: number; vy: number; ax: nu
   return { vx: (c[0] - a[0]) / 2, vy: (c[1] - a[1]) / 2, ax: c[0] - 2 * b[0] + a[0], ay: c[1] - 2 * b[1] + a[1] };
 }
 
+// the jiggle spring's offset per frame 0..f (target units), driven by the target's acceleration (keyframes + physics); cached per settings
+const jigCache = new Map<string, Float32Array>();
+function jiggleOffsets(s: Scene, c: DefCtx, f: number, fps: number): Float32Array {
+  const key = c.m.id + ":" + c.target + ":" + JSON.stringify([c.m.p, s.anim?.tracks[c.target] ?? null, fps]);
+  let arr = jigCache.get(key);
+  if (!arr || arr.length < (f + 1) * 2) {
+    if (jigCache.size > 60) jigCache.clear();
+    const k = num(c.m.p.stiffness, 90), d = num(c.m.p.damping, 5), out = new Float32Array((f + 1) * 2), dt = 1 / fps / 4;
+    let ox = 0, oy = 0, vx = 0, vy = 0;
+    const T = s.nodes[c.target], sc = T ? Math.max(1e-6, Math.sqrt(Math.abs(worldAff(s, T, false)[0] * worldAff(s, T, false)[3] - worldAff(s, T, false)[1] * worldAff(s, T, false)[2]))) : 1;
+    for (let fr = 0; fr <= f; fr++) {
+      const mo = motionOf(s, c.target, fr), ax = (mo.ax * fps * fps) / sc, ay = (mo.ay * fps * fps) / sc;      // page units / frame^2 -> target units / s^2
+      for (let i = 0; i < 4; i++) { const fx = -k * ox - d * vx - ax, fy = -k * oy - d * vy - ay; vx += fx * dt; vy += fy * dt; ox += vx * dt; oy += vy * dt; }
+      out[fr * 2] = ox; out[fr * 2 + 1] = oy;
+    }
+    arr = out; jigCache.set(key, arr);
+  }
+  return arr;
+}
 // one warp style: (X, Y) in -1..1 (Y down), b = bend -1..1
 export function warpPt(st: string, b: number, X: number, Y: number): [number, number] {
   const q = 1 - X * X;
@@ -85,6 +104,13 @@ function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number,
         const U = vert ? base - y : x - base, Wd = vert ? x - mid : mid - y, phi = U / R, W2 = R - (R - Wd) * Math.cos(phi), U2 = (R - Wd) * Math.sin(phi);
         return vert ? [mid + W2, base - U2] : [base + U2, mid - W2];
       });
+    }
+    case "jiggle": {      // soft body: points lag behind the object's motion on a spring, more the farther from the pinned side (a wave of lag)
+      const amt = num(p.amount, 1); if (!amt) return sp;
+      const off = jiggleOffsets(s, c, f, fps), pin = String(p.pin ?? "bottom"), lag = num(p.lag, 3);
+      const wgt = (x: number, y: number) => { const u = pin === "bottom" ? (B.y1 - y) / h : pin === "top" ? (y - B.y0) / h : pin === "left" ? (x - B.x0) / w : pin === "right" ? (B.x1 - x) / w : Math.hypot((x - cx) / (w / 2), (y - cy) / (h / 2)) / Math.SQRT2; return Math.max(0, Math.min(1, u)); };
+      const at = (fr: number): [number, number] => { const i = Math.max(0, Math.min(off.length / 2 - 1, fr)), i0 = Math.floor(i), t2 = i - i0, i1 = Math.min(off.length / 2 - 1, i0 + 1); return [off[i0 * 2] * (1 - t2) + off[i1 * 2] * t2, off[i0 * 2 + 1] * (1 - t2) + off[i1 * 2 + 1] * t2]; };
+      return mapPaths(dense(sp, 6), (x, y) => { const k = wgt(x, y), o = at(f - k * lag), e = k * k * amt; return [x + o[0] * e, y + o[1] * e]; });
     }
     case "warp": {      // Illustrator warps in the box's -1..1 space; vertical orientation = the same with the axes swapped
       const b = num(p.bend, 50) / 100, dh = num(p.dh) / 100, dv = num(p.dv) / 100, vert = p.orient === "v", st = String(p.style ?? "arc");

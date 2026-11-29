@@ -72,7 +72,7 @@ export interface UserAsset {
   slots: string[];                          // the distinct colours (generator colour swatches / themes map onto them)
 }
 // cast shadow of generated items: the item's own silhouette laid on the ground, away from the light
-export interface ShadowSpec { type: "off" | "sharp" | "soft"; angle: number; length: number; color: string; opacity: number; fade: boolean; multiply: boolean; fromLight: boolean }      // angle in degrees on the ground: 0 = right, 90 = toward the viewer
+export interface ShadowSpec { type: "off" | "sharp" | "soft"; angle: number; length: number; color: string; opacity: number; fade: boolean; multiply: boolean; fromLight: boolean; size?: number; onto?: string }      // size = shadow scale; onto = the object it falls on (clipped to it)      // angle in degrees on the ground: 0 = right, 90 = toward the viewer
 // per-item edits from the symbol tools (shifter / sizer / spinner / screener / sprayer-erase), kept across regenerates
 export interface ItemEdit { dx?: number; dy?: number; s?: number; rot?: number; op?: number; del?: boolean }
 // 3/4 ground plane (Stage 3): items stand on a ground seen from above at an angle; their size follows the distance below the horizon
