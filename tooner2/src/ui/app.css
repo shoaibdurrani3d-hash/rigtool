@@ -270,3 +270,9 @@ body:not(.t2-help) .t2-props p.dim.always { display: block; }
 .lightarea .reset-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 2px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .lightarea .reset-bar button { padding: 3px 8px; } .lightarea .light-edit { border-left: 3px solid #e0b050; padding-left: 8px; margin: 6px 0; }
 .lightarea .prop.chk { flex-wrap: nowrap; align-items: center; } .lightarea .prop.chk > span { white-space: normal; }
+/* scrub sliders: every number field can be dragged left / right */
+input[type="number"]:not(:focus):not(:disabled) { cursor: ew-resize; }
+body.t2-scrubbing, body.t2-scrubbing * { cursor: ew-resize !important; user-select: none !important; }
+.scrub-mult { display: inline-flex; gap: 2px; align-items: center; }
+.scrub-mult button { padding: 0 5px; font-size: 11px; line-height: 16px; background: #2a2f3a; color: #c8d0dc; border: 1px solid #3a4150; border-radius: 3px; cursor: pointer; }
+.scrub-mult button.on { background: #4da3ff; color: #fff; border-color: #4da3ff; }

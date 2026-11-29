@@ -1,4 +1,5 @@
 // Top bar (modes, file, undo), left toolbar (the mode's tools), status bar, shortcuts dialog.
+import { MULTS, scrub, setMult } from "./scrub";
 import { useEffect, useState } from "react";
 import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
@@ -160,6 +161,7 @@ export function StatusBar() {
       <span>{live.calls} draw calls · {live.textures} bitmaps · {live.pages} atlas pages{live.queued ? ` · rasterising ${live.queued}` : ""}</span>
       {mem ? <span>JS {Math.round(mem.usedJSHeapSize / 1048576)} MB</span> : null}
       <span title={loadedModes().join(", ")}>modes loaded {loadedModes().length}/7{last ? ` · last switch ${last.ms.toFixed(0)} ms` : ""}</span>
+      <ScrubMult />
       <span className="msg">{s.message}</span>
     </div>
   );
@@ -207,4 +209,11 @@ export function ShortcutsDialog() {
       </div>
     </div>
   );
+}
+
+// the scrub multiplier for number fields (drag a number field left / right; Shift = x10, Alt = x0.1 on top)
+function ScrubMult() {
+  const [, tick] = useState(0);
+  useEffect(() => { const f = () => tick((x) => x + 1); scrub.listeners.add(f); return () => { scrub.listeners.delete(f); }; }, []);
+  return <span className="scrub-mult" title="Number fields: drag left / right to change the value. Multiplier per pixel / arrow key; hold Shift = x10, Alt = x0.1">↔ {MULTS.map((m) => <button key={m} data-mult={m} className={scrub.mult === m ? "on" : ""} onClick={() => setMult(m)}>×{m}</button>)}</span>;
 }
