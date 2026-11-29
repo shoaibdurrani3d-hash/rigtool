@@ -85,6 +85,7 @@ export interface Cam3 { x: number; z: number; h: number; yaw: number; pitch: num
 export interface Obj3 { id: string; kind: string; x: number; z: number; rot: number; s: number; seed: number; opts?: Record<string, number | string | boolean>; colors?: string[]; pts?: [number, number][] }      // kind: building / tent / bench / fence / road / lake / an asset id (a card); pts = ground line / shape (x, z)
 export interface World3 { on: boolean; cam: Cam3; objs: Obj3[]; theme: "day" | "golden" | "dusk" | "night"; backdrop: { asset: AssetId; colors?: string[] }[]; group?: Id }
 export interface GenSpec {
+  grad?: import("./gradients").GenGrad;      // gradient tint over the items (phase 3)
   ground?: { horizon: number; far: number; h: number };      // copied from scene.ground when it is on (generated items scale with it)
   asset: AssetId;
   mode: "single" | "area" | "brush" | "path";
@@ -135,7 +136,7 @@ export interface Light {
   color: string; intensity: number; radius: number; spread: number; rim: number; halo: number;      // spread = spot half angle (deg), rim = rim light strength (sun)
   link: "all" | "only" | "except"; ids: Id[];
 }
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
 export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

@@ -256,3 +256,8 @@ body:not(.t2-help) .t2-props p.dim.always { display: block; }
 .tl-row .mb { padding: 0 4px; opacity: 0.45; } .tl-row .mb.on { opacity: 1; color: #ffd27a; }
 .modcard .mod-needs { font-size: 11px; color: #9fc4e8; margin: 2px 0; } .modcard .mod-warn { font-size: 11px; color: #f0a050; margin: 2px 0; }
 .modcard .mod-example { font-size: 11px; padding: 1px 8px; } .mod-tools { gap: 6px; align-items: center; flex-wrap: wrap; }
+.sun-panel .sun-strip { position: relative; height: 12px; border-radius: 3px; margin: 4px 0 6px; }
+.sun-panel .sun-mark { position: absolute; top: -3px; width: 3px; height: 18px; margin-left: -1px; background: #fff; box-shadow: 0 0 3px #000; }
+.sun-panel .sun-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; border: 1px solid #0006; }
+.sun-panel .sun-lapse { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; } .sun-panel .sun-lapse input { width: 46px; }
+.grad-spread .grad-mode button.on, .gen-grad .gen-grad-mode button.on { background: #2f6fd0; }

@@ -1,5 +1,6 @@
 // Environment panel parts for Stage 2: nature library (thumbnails), generator editor (reroll / variation / colours / lock / bake),
 // scene wind, quick scenes. Every change is one undo step; slider drags merge into one.
+import { defaultGrad, type GenGrad } from "../core/gradients";
 import { useEffect, useRef, useState } from "react";
 import type { AssetId, GenSpec, GroupNode, ShadowSpec, Wind } from "../core/types";
 import { useApp } from "../ui/store";
@@ -248,6 +249,7 @@ export function GenEditor() {
       <div className="dim">Colours</div>
       <div className="swatches">{sp.colors.map((c, i) => <input key={i} type="color" data-gc={i} value={c} title={c} onChange={(e) => { const colors = [...sp.colors]; colors[i] = e.target.value; set({ colors }, "colour " + i); }} />)}</div>
       <label className="prop"><span>Theme</span><select className="gen-theme" value="" onChange={(e) => { if (e.target.value) set({ colors: themeColors(sp.asset, e.target.value as ThemeId) }, "theme"); }}><option value="">apply…</option>{THEME_IDS.map((t) => <option key={t} value={t}>{THEMES[t].label}</option>)}</select></label>
+      <GradTint g={sp.grad} set={(grad, what) => set({ grad }, what)} />
       {mo?.type === "sway" ? range("sway", "Wind sway", 0, 2, 0.01, mo.strength, (v) => ({ motion: { ...mo, strength: v } })) : null}
       {mo?.type === "sway" ? range("flutter", "Flutter", 0, 2, 0.01, mo.flutter, (v) => ({ motion: { ...mo, flutter: v } })) : null}
       {mo?.type === "drift" ? range("drift", "Drift speed", -80, 80, 1, mo.speed, (v) => ({ motion: { ...mo, speed: v } })) : null}
@@ -314,3 +316,19 @@ export function QuickScenes() {
   );
 }
 (window as unknown as { __t2showAsset?: (a: string) => void }).__t2showAsset = showAsset;      // test hook: open the category of an asset
+
+// gradient tint over the generator's items (phase 3): across the whole generator or within each item, at an angle, mixed by an amount
+function GradTint({ g, set }: { g: GenGrad | undefined; set: (g: GenGrad | undefined, what: string) => void }) {
+  const G = g ?? { ...defaultGrad(), on: false };
+  const up = (p: Partial<GenGrad>, what: string) => set({ ...G, ...p }, what);
+  return <div className="gen-grad">
+    <label className="prop chk"><input type="checkbox" className="gen-grad-on" checked={G.on} onChange={(e) => up({ on: e.target.checked }, "gradient tint")} /><span>Gradient tint</span></label>
+    {G.on ? <>
+      <div className="row gen-grad-mode"><button className={"gen-grad-all" + (G.mode === "all" ? " on" : "")} title="One gradient across all the items (e.g. warm in front, cool far away)" onClick={() => up({ mode: "all" }, "gradient across all")}>Across all</button>
+        <button className={"gen-grad-each" + (G.mode === "each" ? " on" : "")} title="The gradient inside each item (e.g. light tops, dark bases)" onClick={() => up({ mode: "each" }, "gradient each")}>Each item</button></div>
+      <label className="prop slider"><span>Angle°</span><input type="range" className="gen-grad-angle" min={0} max={359} value={G.angle} onChange={(e) => up({ angle: +e.target.value }, "gradient angle")} /><code>{G.angle}</code></label>
+      <label className="prop slider"><span>Amount</span><input type="range" className="gen-grad-amt" min={0} max={1} step={0.01} value={G.amount} onChange={(e) => up({ amount: +e.target.value }, "gradient amount")} /><code>{G.amount.toFixed(2)}</code></label>
+      <div className="row">{G.stops.map((st, i) => <input key={i} type="color" className="gen-grad-c" data-i={i} value={st.color.slice(0, 7)} onChange={(e) => up({ stops: G.stops.map((q, k) => (k === i ? { ...q, color: e.target.value } : q)) }, "gradient colour")} />)}</div>
+    </> : null}
+  </div>;
+}

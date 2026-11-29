@@ -13,6 +13,7 @@ import { effectOf, modIndex, type WindMod } from "../core/mods";
 import { poseNode } from "../core/anim";
 import { physicsAt } from "../core/physics";
 import { DEFORM, freezeTime } from "../core/mods";
+import { applySun, shadowAim, shadowXform } from "../core/sun";
 import { deformShape, type DefCtx } from "../core/deform";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
@@ -236,7 +237,8 @@ export class Renderer {
   }
 
   // draw the scene; dpr = device pixels per CSS px; time = seconds on the motion clock (0 = at rest)
-  render(scene: Scene, view: View, cssW: number, cssH: number, dpr: number, hidden?: Set<Id>, time = 0) {
+  render(scene0: Scene, view: View, cssW: number, cssH: number, dpr: number, hidden?: Set<Id>, time = 0) {
+    const { scene, st: sunSt } = applySun(scene0);      // Sun & time: the look / sky / key light at the scene's time of day
     const T0 = performance.now(), gl = this.gl;
     this.frame++;
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
@@ -296,7 +298,12 @@ export class Renderer {
         const t = eff || ph ? { x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
         let local = affMul(parent, affOf(t));
         let o = op * nd.opacity * (eff?.op ?? 1);
+        const sh0 = sunSt && scene.sun?.shadows !== false ? (nd.extra as { sh?: [number, number, number] } | undefined)?.sh : undefined;
+        if (sh0) { const aim = shadowAim(sunSt!, affApply(local, 0, 0)[0], fw, fh); local = affMul(local, shadowXform(sh0[0], sh0[1], sh0[2], aim.angle, aim.length)); o *= sunSt!.shadowOp; }      // cast shadows follow the sun
         const wc = eff?.wind ?? wctx;
+        if (nd.kind === "group" && sunSt && nd.gen?.asset === "moon" && nd.children.length) {      // Sun & time: the drawn sun / moon travels with the sun
+          const c0 = scene.nodes[nd.children[0]]; if (c0) local = affMul(parent, affMul([1, 0, 0, 1, sunSt.x - c0.t.x, sunSt.y - c0.t.y], affOf(t)));
+        }
         if (nd.kind === "group") { walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); continue; }
         if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         count++;

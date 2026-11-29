@@ -3,6 +3,7 @@
 // Each generator builds a small set of VARIANTS and reuses them (flip / scale per item): few unique bitmaps = fast, small GPU memory.
 // Regenerate keeps locked items; reroll = a new seed; bake = turn the items into ordinary shapes.
 import { addNodes, uid } from "../core/doc";
+import { along, stopAt, tintPaint } from "../core/gradients";
 import type { AssetId, GenSpec, GroupNode, Id, Motion, Scene, SceneNode, ShadowSpec, ShapeNode } from "../core/types";
 import { ASSETS, type Item, type Part } from "./assets";
 import { edgeD, mapD } from "./field";
@@ -230,6 +231,7 @@ export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, I
       t: { ...turned(inst, isSh ? 0 : inst.rot, fx * ((p.x ?? 0) + ox), p.y ?? 0), rot: isSh ? 0 : inst.rot, sx: inst.s * (isSh ? 1 : fx) * ps, sy: inst.s * ps * (p.sy ?? 1) },      // sy: a squashed part (a round light pool lying on the ground)
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
       stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !meta.band && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
+      ...(isSh && shadow ? { extra: { sh: [shadow.angle, shadow.length, inst.flip] } } : {}),      // how it was cast: Sun & time re-aims it (core/sun.ts)
       ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(p.water ? { water: p.water } : {}), ...(() => { const mo = p.motion ?? motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
   });
 }
@@ -254,8 +256,9 @@ function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
   const ids = new Map<string, Id>(), sh = resolveShadow(spec, scene), ol = kitOf(scene.look?.kit ?? "").outline;
   const seenName = new Map<string, number>();
   for (const n of old) if (n.kind === "shape" && n.gi !== undefined && !lockedGi.has(n.gi)) { const nm = n.gi + ":" + n.name.slice(n.name.indexOf(" · ") + 3), k = seenName.get(nm) ?? 0; seenName.set(nm, k + 1); ids.set(nm + ":" + k, n.id); }
-  const made: { y: number; nodes: SceneNode[] }[] = instances(spec, lockedGi, spec.mode === "area" ? avoid : []).filter((it) => !lockedGi.has(it.gi)).map((it) => ({ y: it.y, nodes: nodesFor(spec, g.id, it, ids, sh, ol) }));
-  for (const gi of lockedGi) { const ns = kept.filter((n) => (n as ShapeNode).gi === gi); if (ns.length) made.push({ y: ns[0].t.y, nodes: ns }); }
+  const made: { x: number; y: number; s: number; nodes: SceneNode[] }[] = instances(spec, lockedGi, spec.mode === "area" ? avoid : []).filter((it) => !lockedGi.has(it.gi)).map((it) => ({ x: it.x, y: it.y, s: it.s, nodes: nodesFor(spec, g.id, it, ids, sh, ol) }));
+  for (const gi of lockedGi) { const ns = kept.filter((n) => (n as ShapeNode).gi === gi); if (ns.length) made.push({ x: ns[0].t.x, y: ns[0].t.y, s: 1, nodes: ns }); }
+  if (spec.grad?.on && spec.grad.amount > 0) gradTint(spec, made);
   if ((ASSETS[spec.asset].kind !== "layer" || isChunk(spec)) && !isFollow(spec)) made.sort((a, b) => a.y - b.y);
   const nodes: Record<Id, SceneNode> = {};
   for (const [id, n] of Object.entries(scene.nodes)) if (n.parent !== g.id || lockedGi.has((n as ShapeNode).gi ?? -1)) nodes[id] = n;
@@ -265,6 +268,20 @@ function rebuild(scene: Scene, g: GroupNode, spec: GenSpec): Scene {
   return { ...scene, nodes };
 }
 
+// gradient tint (phase 3): every item's colours mixed toward a gradient across the whole generator ("all") or within each item ("each")
+function gradTint(spec: GenSpec, made: { x: number; y: number; s: number; nodes: SceneNode[] }[]) {
+  const G = spec.grad!; if (!made.length) return;
+  const B = { x0: Math.min(...made.map((m) => m.x)), y0: Math.min(...made.map((m) => m.y)), x1: Math.max(...made.map((m) => m.x)), y1: Math.max(...made.map((m) => m.y)) };
+  if (B.x1 - B.x0 < 1) { B.x0 -= 1; B.x1 += 1; } if (B.y1 - B.y0 < 1) { B.y0 -= 1; B.y1 += 1; }
+  for (const m of made) {
+    const H = spec.size * (m.s || 1), ib = { x0: m.x - H / 2, y0: m.y - H, x1: m.x + H / 2, y1: m.y };
+    for (let k = 0; k < m.nodes.length; k++) {
+      const n = m.nodes[k]; if (n.kind !== "shape" || n.name.endsWith("cast shadow")) continue;
+      const u = G.mode === "all" ? along(B, G.angle, m.x, m.y) : along(ib, G.angle, n.t.x, n.t.y - H * 0.3), c = stopAt(G.stops, u);
+      m.nodes[k] = { ...n, fill: tintPaint(n.fill, c, G.amount) };
+    }
+  }
+}
 // the ground plane of the scene, as generators carry it (undefined when off)
 export const groundSpec = (scene: Scene): GenSpec["ground"] => (scene.ground?.on ? { horizon: scene.ground.horizon, far: scene.ground.far, h: scene.frame.h } : undefined);
 // turn the ground plane on / off / move it: every generator follows

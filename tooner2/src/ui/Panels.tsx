@@ -5,6 +5,7 @@ import { paintShape } from "../core/geom";
 import { isLocked, updateNodes } from "../core/doc";
 import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
+import { angleOf, gradientAcross } from "../core/gradients";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
 import { removeKeys, setKey, toggleTrack } from "../core/anim";
@@ -192,6 +193,7 @@ function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: strin
         ))}
         <button className="add-stop" onClick={() => setF("add stop", (p) => ("stops" in p ? { ...p, stops: [...p.stops, { at: 0.5, color: p.stops[0]?.color ?? "#ffffff" }].sort((x, y) => x.at - y.at) } : p))}>+ stop</button>
         <p className="dim">Drag the handles with the Gradient tool (G).</p>
+        <GradSpread shapes={shapes} />
       </div> : null}
       {f?.type === "freeform" ? <><Num label="Smoothness" min={0} max={2} step={0.1} value={f.smooth ?? 0.5} onSet={(v) => setF("smoothness", (p) => (p.type === "freeform" ? { ...p, smooth: v } : p))} />
         <p className="dim">{f.points.length} colour points. Gradient tool (G): click in the shape to add a point with the current colour, drag to move, Alt+click removes.</p></> : null}
@@ -206,6 +208,20 @@ function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: strin
       {f?.type === "texture" ? <TextureEditor f={f} setF={setF} /> : null}
     </>
   );
+}
+
+// gradient direction + spread over several shapes: one gradient ACROSS the selection, or the same one on EACH object
+function GradSpread({ shapes }: { shapes: ShapeNode[] }) {
+  const sc = useApp((st) => st.doc.scene), a0 = angleOf(sc, shapes[0]) ?? 90, kind = shapes[0].fill?.type === "radial" ? "radial" : "linear";
+  const [mode, setMode] = useState<"all" | "each">("all");
+  const go = (angle: number, m: "all" | "each", label: string) => useApp.getState().setScene(gradientAcross(useApp.getState().doc.scene, shapes.map((q) => q.id), angle, shapes.length > 1 ? m : "each", kind), label, "gradspread:" + label);
+  return <div className="grad-spread">
+    {kind === "linear" ? <label className="prop slider" data-k="gradAngle"><span>Angle°</span><input type="range" className="grad-angle" min={0} max={359} value={a0} onChange={(e) => go(+e.target.value, mode, "Gradient angle")} /><code>{a0}</code></label> : null}
+    {shapes.length > 1 ? <div className="row grad-mode">
+      <button className={"grad-all" + (mode === "all" ? " on" : "")} title="One gradient across all the selected shapes (each shows its part)" onClick={() => { setMode("all"); go(a0, "all", "Gradient across the selection"); }}>Across the selection</button>
+      <button className={"grad-each" + (mode === "each" ? " on" : "")} title="The same gradient on each shape" onClick={() => { setMode("each"); go(a0, "each", "Gradient on each object"); }}>Each object</button>
+    </div> : null}
+  </div>;
 }
 
 // Properties (right, under the Scene list): tabs like Blender's - Object (only while something is selected), the mode's tabs that fit the

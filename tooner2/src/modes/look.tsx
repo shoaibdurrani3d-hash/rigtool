@@ -7,6 +7,7 @@ import { useApp } from "../ui/store";
 import type { ModeModule } from "./registry";
 import { LightSetups, LightsEditor } from "./lights";
 import { lightTool } from "../ui/lightTool";
+import { SunPanel } from "./sunPanel";
 
 function Slider({ label, value, min, max, step = 0.01, on, k }: { label: string; value: number; min: number; max: number; step?: number; on: (v: number) => void; k: string }) {
   return <label className="prop slider" data-k={k}><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => on(+e.target.value)} /><code>{Math.round(value * 100) / 100}</code></label>;
@@ -19,6 +20,7 @@ function Panel() {
   const palette = (p: string[], label: string) => { const s = useApp.getState(); s.setScene({ ...s.doc.scene, palette: p }, label); if (p[0]) useApp.setState({ fillColor: p[Math.min(p.length - 1, 3)] }); };
   return (
     <>
+      <SunPanel />
       <LightSetups />
       <LightsEditor />
       <h4>Moods</h4>
