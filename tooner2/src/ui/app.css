@@ -254,3 +254,5 @@ body:not(.t2-help) .t2-props p.dim.always { display: block; }
 .tl-head .tl-ghost, .tl-head .tl-mb { display: inline-flex; gap: 3px; align-items: center; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); font-size: 11px; color: #9aa3b2; }
 .tl-head .tl-ghost input[type=number], .tl-head .tl-mb input { width: 40px; margin-left: 2px; }
 .tl-row .mb { padding: 0 4px; opacity: 0.45; } .tl-row .mb.on { opacity: 1; color: #ffd27a; }
+.modcard .mod-needs { font-size: 11px; color: #9fc4e8; margin: 2px 0; } .modcard .mod-warn { font-size: 11px; color: #f0a050; margin: 2px 0; }
+.modcard .mod-example { font-size: 11px; padding: 1px 8px; } .mod-tools { gap: 6px; align-items: center; flex-wrap: wrap; }

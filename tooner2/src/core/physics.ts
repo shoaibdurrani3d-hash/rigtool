@@ -4,7 +4,7 @@
 // The output per frame = an offset from the object's keyframed / resting place (x, y, rotation), added when drawing. Bake writes it as keys.
 import type { Id, Scene, SceneNode } from "./types";
 import { PHYS, type Modifier } from "./mods";
-import { poseNode, newAnim, type Key } from "./anim";
+import { poseNode, newAnim, valueAt, MODK, type Key } from "./anim";
 import { affApply, geomBox, worldAff } from "./geom";
 import { noise1, seedOf } from "./motion";
 
@@ -25,7 +25,8 @@ function radiusOf(s: Scene, n: SceneNode): { r: number; ox: number; oy: number }
 // what makes this simulation different from another: the physics settings, the bodies' keyframes and their still values
 function keyOf(s: Scene, mods: Modifier[]): string {
   const ids = [...new Set(mods.flatMap((m) => m.targets))].filter((id) => s.nodes[id]).sort();
-  return JSON.stringify([mods.map((m) => [m.id, m.type, m.p, m.targets]), s.anim?.fps ?? 24, s.frame.w, s.frame.h, ids.map((id) => { const n = s.nodes[id], tr = s.anim?.tracks[id] ?? {}; return [id, tr, tr["t.x"] ? 0 : n.t.x, tr["t.y"] ? 0 : n.t.y, tr["t.rot"] ? 0 : n.t.rot, n.t.sx, n.t.sy]; })]);
+  const T = s.anim?.tracks ?? {};      // a keyed setting: its keys count, not the value the playhead put in the document
+  return JSON.stringify([mods.map((m) => { const tr = T[MODK + m.id] ?? {}; return [m.id, m.type, Object.fromEntries(Object.entries(m.p).filter(([k]) => !tr["p." + k])), tr, m.targets]; }), s.anim?.fps ?? 24, s.frame.w, s.frame.h, ids.map((id) => { const n = s.nodes[id], tr = s.anim?.tracks[id] ?? {}; return [id, tr, tr["t.x"] ? 0 : n.t.x, tr["t.y"] ? 0 : n.t.y, tr["t.rot"] ? 0 : n.t.rot, n.t.sx, n.t.sy]; })]);
 }
 function start(s: Scene, mods: Modifier[], key: string): Sim {
   const ids = [...new Set(mods.flatMap((m) => m.targets))].filter((id) => s.nodes[id]);
@@ -35,16 +36,23 @@ function start(s: Scene, mods: Modifier[], key: string): Sim {
   });
   return { key, bodies, done: -1, out: new Map(ids.map((id) => [id, new Float32Array(0)])), frames: 0 };
 }
+// a modifier's settings as they are at frame f (keyed settings follow their keys)
+function settingsAt(s: Scene, m: Modifier, f: number): Modifier {
+  const tr = s.anim?.tracks[MODK + m.id]; if (!tr) return m;
+  const p = { ...m.p }; for (const k in tr) { const v = valueAt(tr[k], f); if (v !== undefined) p[k.slice(2)] = v; }
+  return { ...m, p };
+}
 // one frame: forces -> velocities -> positions (sub-steps), then collisions; records the offsets for frame f
 function stepFrame(s: Scene, sim: Sim, f: number) {
   const fps = s.anim?.fps ?? 24, dt = 1 / fps / SUB, B = sim.bodies;
   const rest = new Map(B.map((b) => { const n = poseNode(s, s.nodes[b.id], f); return [b.id, n.t] as const; }));
+  const MP = new Map<string, Modifier>(); const at = (m: Modifier) => { let q = MP.get(m.id); if (!q) MP.set(m.id, (q = settingsAt(s, m, f))); return q; };
   if (f > 0) for (let k = 0; k < SUB; k++) {
     const t = (f - 1) / fps + (k + 1) * dt;
     for (const b of B) {
       let fx = 0, fy = 0, tq = 0;
-      for (const m of b.mods) {
-        const p = m.p;
+      for (const m0 of b.mods) {
+        const m = at(m0), p = m.p;
         switch (m.type) {
           case "gravity": { const a = (num(p.angle, 90) * Math.PI) / 180, g = num(p.strength, 1) * 980 * b.m; fx += Math.cos(a) * g; fy += Math.sin(a) * g; break; }
           case "air": { const a = (num(p.angle) * Math.PI) / 180, sd = seedOf(b.id), gust = 1 + num(p.gust, 0.5) * (noise1(t * num(p.gustFreq, 0.5) + b.x / 800) * 2 - 1), tu = num(p.turb, 0.3);
@@ -63,17 +71,25 @@ function stepFrame(s: Scene, sim: Sim, f: number) {
         }
       }
       if (b.spring) {      // a spring to where the keyframes put it (and the rotation leans into the motion)
-        const rt = rest.get(b.id)!, k2 = num(b.spring.p.stiffness, 120), c = num(b.spring.p.damping, 6);
+        const sp = at(b.spring), rt = rest.get(b.id)!, k2 = num(sp.p.stiffness, 120), c = num(sp.p.damping, 6);
         fx += k2 * (rt.x - b.x) - c * b.vx; fy += k2 * (rt.y - b.y) - c * b.vy;
-        const lean = num(b.spring.p.rot, 0.5) * Math.max(-40, Math.min(40, -b.vx * 0.04)); tq += k2 * (rt.rot + lean - b.a) - c * b.va;
+        const lean = num(sp.p.rot, 0.5) * Math.max(-40, Math.min(40, -b.vx * 0.04)); tq += k2 * (rt.rot + lean - b.a) - c * b.va;
       }
       b.vx += (fx / b.m) * dt; b.vy += (fy / b.m) * dt; b.va += (tq / Math.max(0.2, b.m)) * dt;
       b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.va * dt;
     }
     // collisions: floor / walls, then body against body (circles)
-    for (const b of B) for (const m of b.mods) if (m.type === "collide") {
-      const e = num(m.p.bounce, 0.5), mu = num(m.p.friction, 0.4), floor = num(m.p.floor, s.frame.h), cy = b.y + b.oy, cx = b.x + b.ox;
-      if (cy + b.r > floor) { b.y = floor - b.r - b.oy; if (b.vy > 0) b.vy = -b.vy * e; b.vx *= 1 - mu * 0.15; b.va += (b.vx / b.r * 57.3 - b.va) * mu * 0.3; }      // rolls along the floor
+    for (const b of B) for (const m0 of b.mods) if (m0.type === "collide") {
+      const m = at(m0), e = num(m.p.bounce, 0.5), mu = num(m.p.friction, 0.4), floor = num(m.p.floor, s.frame.h), cy = b.y + b.oy, cx = b.x + b.ox;
+      // the floor: a line through (pivot x, floor y) at its angle; nx / ny = its normal pointing up (out of the floor)
+      const fa = (num(m.p.angle) * Math.PI) / 180, nx = Math.sin(fa), ny = -Math.cos(fa), px = num(m.p.px, s.frame.w / 2);
+      const dist = (cx - px) * nx + (cy - floor) * ny;
+      if (dist < b.r) {
+        const pen = b.r - dist; b.x += nx * pen; b.y += ny * pen;
+        const vn = b.vx * nx + b.vy * ny; if (vn < 0) { b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; }
+        const tx = -ny, ty = nx, vt = b.vx * tx + b.vy * ty; b.vx -= tx * vt * mu * 0.15; b.vy -= ty * vt * mu * 0.15;
+        b.va += (vt / b.r * 57.3 - b.va) * mu * 0.3;      // rolls along the floor (down a slope too)
+      }
       if (m.p.walls !== false) { if (cx - b.r < 0) { b.x = b.r - b.ox; if (b.vx < 0) b.vx = -b.vx * e; } if (cx + b.r > s.frame.w) { b.x = s.frame.w - b.r - b.ox; if (b.vx > 0) b.vx = -b.vx * e; } }
     }
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
@@ -121,7 +137,7 @@ export function drawPhysicsGuides(x: CanvasRenderingContext2D, px: number, s: Sc
   const mods = physMods(s); if (!mods.length) return;
   x.save(); x.setLineDash([8 * px, 6 * px]); x.lineWidth = 1.5 * px; x.font = `${11 * px}px system-ui, sans-serif`;
   for (const m of mods) {
-    if (m.type === "collide") { const y = num(m.p.floor, s.frame.h); x.strokeStyle = "#ffb04d"; x.beginPath(); x.moveTo(-200, y); x.lineTo(s.frame.w + 200, y); x.stroke(); x.fillStyle = "#ffb04d"; x.fillText("floor · " + m.name, 8 * px, y - 6 * px); }
+    if (m.type === "collide") { const y = num(m.p.floor, s.frame.h), a = (num(m.p.angle) * Math.PI) / 180, pvx = num(m.p.px, s.frame.w / 2), L = s.frame.w + 2000, dx = Math.cos(a) * L, dy = Math.sin(a) * L; x.strokeStyle = "#ffb04d"; x.beginPath(); x.moveTo(pvx - dx, y - dy); x.lineTo(pvx + dx, y + dy); x.stroke(); x.fillStyle = "#ffb04d"; x.fillText("floor · " + m.name, 8 * px, y - 6 * px + Math.tan(a) * (8 * px - pvx)); }
     if (m.type === "buoyancy") { const y = num(m.p.surface, 700); x.strokeStyle = "#4dc3ff"; x.beginPath(); x.moveTo(-200, y); x.lineTo(s.frame.w + 200, y); x.stroke(); x.fillStyle = "#4dc3ff"; x.fillText("water line · " + m.name, 8 * px, y - 6 * px); }
     if (m.type === "attract" || m.type === "vortex") { const cx = num(m.p.cx), cy = num(m.p.cy), R = num(m.p.radius, 600); x.strokeStyle = m.type === "vortex" ? "#c08aff" : m.p.mode === "repel" ? "#ff6a6a" : "#7dff9a"; x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.stroke(); x.setLineDash([]); x.beginPath(); x.arc(cx, cy, 6 * px, 0, Math.PI * 2); x.stroke(); x.setLineDash([8 * px, 6 * px]); x.fillStyle = x.strokeStyle; x.fillText(m.name, cx + 10 * px, cy - 8 * px); }
   }

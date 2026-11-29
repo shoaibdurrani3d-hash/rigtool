@@ -19,6 +19,7 @@ import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { MotionRecordPanel, motionRecordTool } from "../ui/motionRecord";
 import { cageTool } from "../ui/cageTool";
+import { modHandlesTool } from "../ui/modHandles";
 import { areaTool, brushTool, pathTool, placeTool } from "../gen/tools";
 import { genOf } from "../gen/generate";
 import { symbolTool } from "../gen/symbols";
@@ -159,6 +160,7 @@ const mode: ModeModule = {
     { id: "direct", group: "Transform", label: "Edit points", key: "D", hint: "Drag anchors / handles of a shape or a path-scatter path; Alt+click the outline adds a point, Delete removes it", handler: directTool },
     { id: "liquify", group: "Transform", label: "Liquify", key: "Shift+Q", hint: "Brush over the selected shapes: push, twirl, pucker, bloat, smooth, crystallize, wrinkle (panel); [ ] = size", handler: liquifyTool },
     { id: "record", group: "Animate", label: "Motion record", key: "Shift+R", hint: "Press on an object and drag it: the playhead runs and the motion becomes keyframes (options in the panel)", handler: motionRecordTool },
+    { id: "modhandles", group: "Transform", label: "Modifier handles", hint: "Drag the anchors of modifiers on the canvas: attractor / vortex centre + radius, floor + its angle (Shift = 15° steps), water line, liquify spot. Animated settings get a key", handler: modHandlesTool },
     { id: "cage", group: "Transform", label: "Cage warp (lattice)", hint: "Drag the points of a Lattice modifier's cage to bend the artwork (add Lattice in the Modifiers tab)", handler: cageTool },
     { id: "ground", group: "Ground", label: "Ground (3/4 view)", key: "H", hint: "Drag to move the horizon of the 3/4 ground plane (items shrink toward it)", handler: groundTool },
     { id: "path", group: "Generate", label: "Path scatter", key: "M", hint: "Draw a path: items on it, under / above it, or filling it (mode in the panel)", handler: pathTool },

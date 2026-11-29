@@ -12,7 +12,7 @@ import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
 import { poseNode } from "../core/anim";
 import { physicsAt } from "../core/physics";
-import { DEFORM } from "../core/mods";
+import { DEFORM, freezeTime } from "../core/mods";
 import { deformShape, type DefCtx } from "../core/deform";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
@@ -266,6 +266,7 @@ export class Renderer {
         if (!nd || !nd.visible || hidden?.has(id)) continue;
         const ml = MI?.get(id);
         let tm = tm0; const po = ml?.find((x) => x.m.type === "posterize"); if (po) { const pf = Math.max(1, Number(po.m.p.fps) || 8); tm = Math.floor(tm * pf + 1e-6) / pf; }      // stepped animation (8 / 12 fps look)
+        const fz = ml?.find((x) => x.m.type === "freeze"); if (fz) tm = freezeTime(tm, fz.m.p, fpsA);      // Time freeze: its clock stops (keys, modifiers, physics)
         if (echoOn && mbOn && scene.anim?.layers?.[id]?.mb) {      // motion blur (layer switch): the layer drawn at several moments inside the shutter, centred on now
           const N = Math.max(2, Math.min(32, Math.round(mbSet.samples))), span = Math.max(0, Math.min(720, mbSet.shutter)) / 360 / fpsA, a = Math.min(1, 2.2 / N);
           for (let k = 0; k < N; k++) walk([id], parent, op * a, wctx, dfr, dctx, repOn, Math.max(0, tm + ((k + 0.5) / N - 0.5) * span), fxc, false);
@@ -315,7 +316,8 @@ export class Renderer {
           }
         }
         const m = affMul(camAff(cam, fw, fh, nd.depth), local);
-        const sway = nd.motion?.find((q) => q.type === "sway") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "sway" }> | undefined;
+        // a Wind modifier bends ANY object in its list (from the bottom of its box); plants keep their own sway settings
+        const sway = (nd.motion?.find((q) => q.type === "sway") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "sway" }> | undefined) ?? (wc && wc.objBend > 0 ? { type: "sway" as const, strength: wc.objBend, stiffness: wc.objStiff, flutter: 0.3 } : undefined);
         const wnd = wc?.w ?? wind;
         if (sway && sway.strength > 0 && wnd.strength > 0) {
           const ry = sway.root ?? b.y1, hl = sway.h ?? b.y1 - b.y0, sc = affScale(m), [rx, rwy] = affApply(m, 0, ry), hw = hl * sc;

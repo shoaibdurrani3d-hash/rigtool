@@ -2,7 +2,11 @@
 // rename, reorder, delete; edit its affect list (add / set from the selection, select them, remove one) and its settings - every number has a
 // keyframe button (◇ / ◆), so a modifier can grow, calm down or change speed over time.
 import type { Id, Scene } from "../core/types";
-import { DEFORM, MOD_TYPES, PHYS, STROKE, STYLE, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
+import { DEFORM, MOD_TYPES, PHYS, STROKE, STYLE, WARP_STYLES, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
+import { exampleScene } from "../core/examples";
+import { newDoc } from "../core/doc";
+import { handles } from "./modHandles";
+import { useState } from "react";
 import { MODK, newAnim } from "../core/anim";
 import { bakePhysics } from "../core/physics";
 import { cage } from "./cageTool";
@@ -16,8 +20,12 @@ const tops = (sc: Scene, ids: Id[]) => [...new Set(ids.map((id) => { const n = s
 
 export function ModifiersPanel() {
   const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), mods = scene.mods ?? [];
-  const add = (type: ModType) => {
+  const [hk, setHk] = useState(handles.autoKey);
+  const add = (type0: string) => {
+    const [type, style] = type0.split(":") as [ModType, string | undefined];
     const sc = S().doc.scene, m = newMod(type, tops(sc, S().selection)), F = sc.frame;
+    if (style) { m.p.style = style; m.name = "Warp: " + (WARP_STYLES.find((q) => q[0] === style)?.[1] ?? style); }
+    if (type === "collide") m.p.px = Math.round(F.w / 2);
     if (type === "collide") m.p.floor = F.h; if (type === "buoyancy") m.p.surface = Math.round(F.h * 0.65); if (type === "attract" || type === "vortex") { m.p.cx = F.w / 2; m.p.cy = F.h / 2; }      // start where it makes sense in this frame
     const next = { ...sc, mods: [...(sc.mods ?? []), m], ...(PHYS.includes(type) && !sc.anim ? { anim: newAnim() } : {}) };
     S().setScene(next, "Add modifier: " + m.name);
@@ -25,14 +33,19 @@ export function ModifiersPanel() {
   };
   return <div className="t2-mods">
     <h4>Modifiers <span className="dim">({mods.length})</span></h4>
-    <label className="prop"><span>Add</span><select className="mod-add" value="" onChange={(e) => { if (e.target.value) add(e.target.value as ModType); }}>
+    <label className="prop"><span>Add</span><select className="mod-add" value="" onChange={(e) => { if (e.target.value) add(e.target.value); }}>
       <option value="">+ add a modifier…</option>
       <optgroup label="Motion">{MOD_TYPES.filter((t) => !PHYS.includes(t.type) && !DEFORM.includes(t.type) && !STROKE.includes(t.type) && !STYLE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
-      <optgroup label="Deform">{MOD_TYPES.filter((t) => DEFORM.includes(t.type) && !STROKE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Warp (Illustrator)">{WARP_STYLES.map(([k, l]) => <option key={k} value={"warp:" + k}>⌇ {l}</option>)}</optgroup>
+      <optgroup label="Deform">{MOD_TYPES.filter((t) => DEFORM.includes(t.type) && !STROKE.includes(t.type) && t.type !== "warp").map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Stroke & copies">{MOD_TYPES.filter((t) => STROKE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Time & style">{MOD_TYPES.filter((t) => STYLE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Physics & forces">{MOD_TYPES.filter((t) => PHYS.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup></select></label>
     {mods.some((m) => PHYS.includes(m.type) && m.on) ? <div className="row phys-bar"><span className="dim">Physics plays on the timeline (cached)</span><button className="phys-bake" title="Write the simulation as position / rotation keys and switch the physics modifiers off (Undo brings them back)" onClick={() => { const sc = S().doc.scene; S().setScene(bakePhysics(sc, 1), "Bake physics to keys"); S().setFrame(S().frame); }}>Bake to keys</button></div> : null}
+    <div className="row mod-tools">
+      <button className="mod-handles" title="Drag modifier anchors on the canvas (centres, radius, floor + angle, water line, liquify spot)" onClick={() => useApp.setState({ tool: "modhandles" })}>✥ Handles on canvas</button>
+      <label className="prop chk" title="Every handle drag writes a key at the playhead (starts the animation of that setting)"><input type="checkbox" className="mod-hkey" checked={hk} onChange={(e) => { handles.autoKey = e.target.checked; setHk(e.target.checked); }} /><span>Key handle drags</span></label>
+    </div>
     {!mods.length ? <p className="dim always">Select objects, then add a modifier: it moves only the objects in its list (Wiggle, Wave, Orbit, Path follow, Stagger, Flicker, Blink, Wind). Play with K or the timeline.</p> : null}
     {mods.map((m, i) => <ModCard key={m.id} m={m} i={i} n={mods.length} scene={scene} sel={sel} />)}
   </div>;
@@ -50,6 +63,9 @@ function ModCard({ m, i, n, scene, sel }: { m: Modifier; i: number; n: number; s
       <button className="mini mod-del" title="Delete the modifier" onClick={() => { const sc = S().doc.scene; setMods(sc, (sc.mods ?? []).filter((q) => q.id !== m.id), "Delete modifier"); }}>🗑</button>
     </div>
     <p className="dim">{meta.note}</p>
+    {NEEDS[m.type] ? <p className="mod-needs">Needs: {NEEDS[m.type]}</p> : null}
+    {(() => { const w = needWarning(scene, m); return w ? <p className="warn mod-warn">⚠ {w}</p> : null; })()}
+    <div className="row"><button className="mod-example" title="Open a small example scene for this modifier in a new tab and play it" onClick={() => openExample(m.type)}>▶ Example</button></div>
     {m.type === "lattice" ? <div className="row"><button className="mod-cage" title="Drag the cage points on the canvas" onClick={() => { cage.mod = m.id; if (!m.targets.length) { S().say("Put an object in its list first (+ Add selected)"); return; } useApp.setState({ tool: "cage" }); }}>▦ Edit cage on canvas</button><button className="mod-cage-reset" onClick={() => edit(m.id, (q) => ({ ...q, p: { ...q.p, pts: "" } }), "Reset cage")}>Reset</button></div> : null}
     <div className="mod-aff">
       <span className="dim">Affects:</span>
@@ -73,4 +89,41 @@ function ModCard({ m, i, n, scene, sel }: { m: Modifier; i: number; n: number; s
         <input type="range" data-mp={pp.k} min={pp.min ?? 0} max={pp.max ?? 100} step={pp.step ?? 1} value={x} onChange={(e) => edit(m.id, (q) => ({ ...q, p: { ...q.p, [pp.k]: +e.target.value, ...(q.type === "lattice" && (pp.k === "nx" || pp.k === "ny") && +e.target.value !== x ? { pts: "" } : {}) } }), m.name + ": " + pp.label, "mp:" + m.id + pp.k)} /><code>{Math.round(x * 100) / 100}</code></label>;
     })}
   </div>;
+}
+
+// what a modifier needs to do anything (shown on its card), and a warning when this scene does not give it that
+const NEEDS: Partial<Record<ModType, string>> = {
+  drag: "another force on the same objects (Gravity, Air flow, Attractor...). Drag only slows motion down",
+  spring: "keyframes on the object (⏱ in the timeline): it follows them on a spring",
+  buoyancy: "Gravity on the same objects and the Water line Y where your water is",
+  collide: "a force (usually Gravity) so things fall onto the floor",
+  gravity: "nothing - add Collision & bounce for a floor to land on",
+  squash: "motion: keyframes, motion record or physics",
+  echo: "motion: keyframes, motion record or physics",
+  stagger: "keyframes on the objects in its list (each one plays them later)",
+  path: "a Path: pick a drawn shape / pen path",
+  freeze: "motion to stop: keyframes, modifiers or physics",
+  wind: "objects in its list (plants sway by their build, any other shape bends from its base)",
+};
+const FORCES = ["gravity", "air", "attract", "vortex", "buoyancy", "spring"];
+function needWarning(sc: Scene, m: Modifier): string | null {
+  if (!m.on) return null;
+  const global = (m.type === "posterize" || m.type === "pixelate" || m.type === "chroma");
+  if (!m.targets.length) return global ? null : "Its list is empty: select objects and press + Add selected";
+  const on = (sc.mods ?? []).filter((q) => q.on && q.id !== m.id), shares = (types: string[]) => m.targets.some((id) => on.some((q) => types.includes(q.type) && q.targets.includes(id)));
+  const keyed = (id: string) => !!sc.anim?.tracks[id] || (sc.nodes[id]?.kind === "group" && (sc.nodes[id] as { children: string[] }).children.some((c) => !!sc.anim?.tracks[c]));
+  if (m.type === "drag" && !shares(FORCES)) return "Nothing moves these objects yet, so Drag has nothing to slow down";
+  if ((m.type === "collide" || m.type === "buoyancy") && !shares(["gravity", "air", "attract", "vortex"])) return "Add Gravity to the same objects, or they never reach the " + (m.type === "collide" ? "floor" : "water");
+  if ((m.type === "spring" || m.type === "stagger") && !m.targets.some(keyed)) return "These objects have no keyframes yet";
+  if ((m.type === "squash" || m.type === "echo" || m.type === "freeze") && !m.targets.some(keyed) && !shares([...FORCES, "wiggle", "wave", "orbit", "path"])) return "These objects do not move yet";
+  if (m.type === "path" && !(m.p.path && sc.nodes[String(m.p.path)])) return "Pick a path (⇐ sel with a shape selected)";
+  if (PHYS.includes(m.type) && !sc.anim) return "Physics plays on the timeline: open it and press play";
+  return null;
+}
+function openExample(type: ModType) {
+  const { scene, text } = exampleScene(type), d = newDoc("Example: " + modMeta(type).label);
+  S().newTab({ ...d, scene });
+  useApp.setState({ timeline: true, selection: [] }); S().setFrame(0); useApp.setState({ playing: true });
+  S().say(text || "Example: " + modMeta(type).label + " (its own tab - close it when done)");
+  requestAnimationFrame(() => { const f = scene.frame; const vpW = (document.querySelector(".t2-viewport") as HTMLElement | null)?.clientWidth ?? 1200, vpH = (document.querySelector(".t2-viewport") as HTMLElement | null)?.clientHeight ?? 700; S().setView({ cx: f.w / 2, cy: f.h / 2, zoom: Math.max(0.05, Math.min((vpW - 60) / f.w, (vpH - 60) / f.h)) }); });
 }

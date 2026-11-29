@@ -51,6 +51,28 @@ function motionOf(s: Scene, id: Id, f: number): { vx: number; vy: number; ax: nu
   return { vx: (c[0] - a[0]) / 2, vy: (c[1] - a[1]) / 2, ax: c[0] - 2 * b[0] + a[0], ay: c[1] - 2 * b[1] + a[1] };
 }
 
+// one warp style: (X, Y) in -1..1 (Y down), b = bend -1..1
+export function warpPt(st: string, b: number, X: number, Y: number): [number, number] {
+  const q = 1 - X * X;
+  switch (st) {
+    case "arc": { if (Math.abs(b) < 1e-4) return [X, Y]; const th = b * Math.PI * 0.5, R = 1 / th, r = R - Y; return [r * Math.sin(X * th), R - r * Math.cos(X * th)]; }      // bent on a circle (lines turn with it)
+    case "arch": return [X, Y - b * q];      // every row lifted, verticals stay vertical
+    case "arcLower": return [X, Y - b * q * (Y + 1) / 2];
+    case "arcUpper": return [X, Y - b * q * (1 - Y) / 2];
+    case "bulge": return [X, Y * (1 + b * q)];
+    case "shellLower": return [X, Y + b * q * Math.max(0, Y) ** 2];
+    case "shellUpper": return [X, Y - b * q * Math.max(0, -Y) ** 2];
+    case "flag": return [X, Y + b * 0.5 * Math.sin(Math.PI * X)];
+    case "wave": return [X + b * 0.12 * Math.sin(Math.PI * Y), Y + b * 0.5 * Math.sin(Math.PI * X) * (1 - 0.35 * Y)];
+    case "fish": return [X, Y * (1 + b * Math.sin((X + 1) * 0.75 * Math.PI))];
+    case "rise": return [X, Y - b * ((X + 1) / 2) ** 2 + b * 0.5];
+    case "fisheye": { const r2 = X * X + Y * Y, k = r2 < 1 ? 1 + b * (1 - r2) : 1; return [X * k, Y * k]; }
+    case "inflate": return [X * (1 + b * 0.45 * (1 - Y * Y)), Y * (1 + b * 0.45 * q)];
+    case "squeeze": return [X * (1 - b * 0.5 * (1 - Y * Y)), Y * (1 + b * 0.25 * q)];
+    case "twist": { const r = Math.min(1, Math.hypot(X, Y)), a = b * Math.PI * (1 - r), co = Math.cos(a), si = Math.sin(a); return [X * co - Y * si, X * si + Y * co]; }
+  }
+  return [X, Y];
+}
 // one deformer in target space
 function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number, fps: number, out: { fill?: Paint | null; stroke?: Stroke | null }, shape: ShapeNode): SubPath[] {
   const p = c.m.p, w = B.x1 - B.x0 || 1, h = B.y1 - B.y0 || 1, cx = (B.x0 + B.x1) / 2, cy = (B.y0 + B.y1) / 2;
@@ -62,6 +84,18 @@ function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number,
       return mapPaths(dense(sp, 8), (x, y) => {      // along-axis U and across W, bent on a circle of radius R (arc length kept)
         const U = vert ? base - y : x - base, Wd = vert ? x - mid : mid - y, phi = U / R, W2 = R - (R - Wd) * Math.cos(phi), U2 = (R - Wd) * Math.sin(phi);
         return vert ? [mid + W2, base - U2] : [base + U2, mid - W2];
+      });
+    }
+    case "warp": {      // Illustrator warps in the box's -1..1 space; vertical orientation = the same with the axes swapped
+      const b = num(p.bend, 50) / 100, dh = num(p.dh) / 100, dv = num(p.dv) / 100, vert = p.orient === "v", st = String(p.style ?? "arc");
+      if (!b && !dh && !dv) return sp;
+      return mapPaths(dense(sp, 8), (x, y) => {
+        let X = (x - cx) / (w / 2), Y = (y - cy) / (h / 2);
+        if (vert) [X, Y] = [Y, -X];
+        [X, Y] = warpPt(st, b, X, Y);
+        if (dh) Y *= 1 + dh * X; if (dv) X *= 1 + dv * Y;      // perspective-like taper
+        if (vert) [X, Y] = [-Y, X];
+        return [cx + (X * w) / 2, cy + (Y * h) / 2];
       });
     }
     case "twist": {

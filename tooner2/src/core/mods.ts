@@ -7,13 +7,15 @@ import { noise1, seedOf } from "./motion";
 import { geomToPaths } from "./paths";
 import { affApply, worldAff } from "./geom";
 
-export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | PhysType | DeformType | StyleType;
+export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | "freeze" | PhysType | DeformType | StyleType;
+// warp (owner round 6): the Illustrator warps as one deformer with a style (keyable bend + horizontal / vertical distortion)
+export const WARP_STYLES: [string, string][] = [["arc", "Arc"], ["arcLower", "Arc Lower"], ["arcUpper", "Arc Upper"], ["arch", "Arch"], ["bulge", "Bulge"], ["shellLower", "Shell Lower"], ["shellUpper", "Shell Upper"], ["flag", "Flag"], ["wave", "Wave"], ["fish", "Fish"], ["rise", "Rise"], ["fisheye", "Fisheye"], ["inflate", "Inflate"], ["squeeze", "Squeeze"], ["twist", "Twist"]];
 // time & style (A6): drawn by the renderer (an empty list = the whole scene for posterize / pixelate / colour split)
 export type StyleType = "posterize" | "echo" | "pixelate" | "chroma";
 export const STYLE: ModType[] = ["posterize", "echo", "pixelate", "chroma"];
 // deformers + stroke modifiers (A5): they reshape the outlines (src/core/deform.ts); repeater makes copies when drawing
-export type DeformType = "bend" | "twist" | "squash" | "lattice" | "liquify" | "mirror" | "trim" | "taper" | "boil" | "repeater" | "simplify";
-export const DEFORM: ModType[] = ["bend", "twist", "squash", "lattice", "liquify", "mirror", "trim", "taper", "boil", "simplify"];
+export type DeformType = "bend" | "twist" | "squash" | "lattice" | "liquify" | "mirror" | "trim" | "taper" | "boil" | "repeater" | "simplify" | "warp";
+export const DEFORM: ModType[] = ["bend", "twist", "squash", "lattice", "liquify", "mirror", "trim", "taper", "boil", "simplify", "warp"];
 export const STROKE: ModType[] = ["trim", "taper", "boil", "repeater", "simplify"];
 // physics (A4): force fields + collision, simulated frame by frame (src/core/physics.ts) for the objects in their lists
 export type PhysType = "gravity" | "air" | "drag" | "spring" | "buoyancy" | "attract" | "vortex" | "collide";
@@ -35,8 +37,10 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
     params: [{ k: "amount", label: "Amount", min: 0, max: 1, step: 0.01 }, { k: "speed", label: "Speed", min: 0.1, max: 30, step: 0.1 }] },
   { type: "blink", label: "Blink", icon: "◐", note: "On / off: signs, beacons, eyes", defaults: { rate: 0.5, duty: 0.85, spread: 0.3 },
     params: [{ k: "rate", label: "Blinks / s", min: 0.02, max: 10, step: 0.01 }, { k: "duty", label: "Time visible", min: 0.05, max: 0.98, step: 0.01 }, { k: "spread", label: "Offset per object", min: 0, max: 1, step: 0.01 }] },
-  { type: "wind", label: "Wind", icon: "🌬", note: "Its own wind for the plants in its list; tall trees sway slowly through a small angle, grass flutters fast", defaults: { strength: 0.6, dir: 1, gust: 600, gustSpeed: 140, turb: 0.4, heightResp: 0.6 },
-    params: [{ k: "strength", label: "Strength", min: 0, max: 2, step: 0.01 }, { k: "dir", label: "Direction", options: [["1", "→ right"], ["-1", "← left"]] }, { k: "gust", label: "Gust size", min: 50, max: 3000 }, { k: "gustSpeed", label: "Gust speed", min: 0, max: 800 }, { k: "turb", label: "Turbulence", min: 0, max: 1, step: 0.01 }, { k: "heightResp", label: "Height response", min: 0, max: 1, step: 0.01 }] },
+  { type: "wind", label: "Wind", icon: "🌬", note: "Its own wind for the objects in its list: plants sway by their build (tall trees slowly through a small angle, grass flutters fast); any other object bends from its base", defaults: { strength: 0.6, dir: 1, gust: 600, gustSpeed: 140, turb: 0.4, heightResp: 0.6, objBend: 1, objStiff: 0.5 },
+    params: [{ k: "strength", label: "Strength", min: 0, max: 2, step: 0.01 }, { k: "dir", label: "Direction", options: [["1", "→ right"], ["-1", "← left"]] }, { k: "gust", label: "Gust size", min: 50, max: 3000 }, { k: "gustSpeed", label: "Gust speed", min: 0, max: 800 }, { k: "turb", label: "Turbulence", min: 0, max: 1, step: 0.01 }, { k: "heightResp", label: "Height response", min: 0, max: 1, step: 0.01 }, { k: "objBend", label: "Bend (non-plants)", min: 0, max: 3, step: 0.01 }, { k: "objStiff", label: "Stiffness (non-plants)", min: 0, max: 1, step: 0.01 }] },
+  { type: "freeze", label: "Time freeze", icon: "⏸", note: "Stops its objects at a frame (keys, modifiers and physics), for a while or for good, optionally slowing down into the freeze", defaults: { at: 24, length: 24, ramp: 0, resume: "continue" },
+    params: [{ k: "at", label: "Freeze at frame", min: 0, max: 10000, step: 1 }, { k: "length", label: "Hold frames (0 = forever)", min: 0, max: 10000, step: 1 }, { k: "ramp", label: "Slow-down frames", min: 0, max: 240, step: 1 }, { k: "resume", label: "After the hold", options: [["continue", "Continue from the frozen pose"], ["jump", "Jump to the current time"]] }] },
   // ---- physics (A4) ----
   { type: "gravity", label: "Gravity", icon: "⬇", note: "Physics: a constant pull (falls, drops, rain of leaves). Add Collision & bounce to land on a floor", defaults: { strength: 1, angle: 90 },
     params: [{ k: "strength", label: "Strength (1 = earth)", min: 0, max: 5, step: 0.01 }, { k: "angle", label: "Direction°", min: 0, max: 360, step: 1 }] },
@@ -52,8 +56,8 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
     params: [{ k: "cx", label: "Centre X", min: -5000, max: 7000, center: true }, { k: "cy", label: "Centre Y", min: -5000, max: 7000 }, { k: "strength", label: "Strength", min: 0, max: 10000 }, { k: "radius", label: "Falloff radius", min: 10, max: 5000 }, { k: "mode", label: "Mode", options: [["attract", "Attract"], ["repel", "Repel"]] }] },
   { type: "vortex", label: "Vortex / swirl", icon: "🌀", note: "Physics: spins objects around a point while pulling them in or out (tornadoes, drains, magic)", defaults: { cx: 960, cy: 540, spin: 900, pull: 200, radius: 700 },
     params: [{ k: "cx", label: "Centre X", min: -5000, max: 7000, center: true }, { k: "cy", label: "Centre Y", min: -5000, max: 7000 }, { k: "spin", label: "Spin", min: -5000, max: 5000 }, { k: "pull", label: "Inward pull", min: -3000, max: 3000 }, { k: "radius", label: "Radius", min: 10, max: 5000 }] },
-  { type: "collide", label: "Collision & bounce", icon: "⚽", note: "Physics: a floor (and walls) to land on, objects bumping into each other", defaults: { floor: 1000, walls: true, bodies: true, bounce: 0.5, friction: 0.4 },
-    params: [{ k: "floor", label: "Floor Y", min: -2000, max: 6000 }, { k: "walls", label: "Frame edges are walls", bool: true }, { k: "bodies", label: "Objects bump each other", bool: true }, { k: "bounce", label: "Bounciness", min: 0, max: 1.2, step: 0.01 }, { k: "friction", label: "Friction", min: 0, max: 1, step: 0.01 }] },
+  { type: "collide", label: "Collision & bounce", icon: "⚽", note: "Physics: a floor (and walls) to land on, objects bumping into each other", defaults: { floor: 1000, angle: 0, px: 960, walls: true, bodies: true, bounce: 0.5, friction: 0.4 },
+    params: [{ k: "floor", label: "Floor Y", min: -2000, max: 6000 }, { k: "angle", label: "Floor angle°", min: -80, max: 80, step: 0.5 }, { k: "px", label: "Floor pivot X", min: -5000, max: 7000 }, { k: "walls", label: "Frame edges are walls", bool: true }, { k: "bodies", label: "Objects bump each other", bool: true }, { k: "bounce", label: "Bounciness", min: 0, max: 1.2, step: 0.01 }, { k: "friction", label: "Friction", min: 0, max: 1, step: 0.01 }] },
   // ---- deformers (A5) ----
   { type: "bend", label: "Bend", icon: "⌒", note: "Deform: curves the whole object from its base (or centre) - leaning trees, waving flags, rubber limbs", defaults: { angle: 30, axis: "v", from: "bottom", swing: 0, speed: 0.5 },
     params: [{ k: "angle", label: "Bend°", min: -180, max: 180, step: 1 }, { k: "axis", label: "Along", options: [["v", "Height"], ["h", "Width"]] }, { k: "from", label: "Fixed at", options: [["bottom", "Base"], ["center", "Middle"], ["top", "Top"]] }, { k: "swing", label: "Swing°", min: 0, max: 90, step: 1 }, { k: "speed", label: "Swing speed", min: 0, max: 4, step: 0.01 }] },
@@ -67,6 +71,8 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
     params: [{ k: "mode", label: "Mode", options: [["bloat", "Bloat"], ["pinch", "Pinch"], ["twirl", "Twirl"], ["push", "Push up"]] }, { k: "u", label: "Spot X (0-1)", min: 0, max: 1, step: 0.01 }, { k: "v", label: "Spot Y (0-1)", min: 0, max: 1, step: 0.01 }, { k: "radius", label: "Size", min: 0.05, max: 1.5, step: 0.01 }, { k: "amount", label: "Strength", min: -2, max: 2, step: 0.01 }, { k: "pulse", label: "Pulse", min: 0, max: 1, step: 0.01 }, { k: "speed", label: "Pulse speed", min: 0, max: 6, step: 0.01 }] },
   { type: "mirror", label: "Mirror / kaleidoscope", icon: "⧓", note: "Deform: reflects the artwork across an axis, or repeats it in N slices around its centre", defaults: { mode: "x", segments: 6, offset: 0, spin: 0 },
     params: [{ k: "mode", label: "Mode", options: [["x", "Mirror left-right"], ["y", "Mirror up-down"], ["k", "Kaleidoscope"]] }, { k: "segments", label: "Slices", min: 2, max: 24, step: 1 }, { k: "offset", label: "Offset", min: -500, max: 500 }, { k: "spin", label: "Spin / s", min: -360, max: 360, step: 1 }] },
+  { type: "warp", label: "Warp", icon: "⌇", note: "Deform: the Illustrator warps (Arc, Arch, Bulge, Shell, Flag, Wave, Fish, Rise, Fisheye, Inflate, Squeeze, Twist) - bend and distortion are keyable", defaults: { style: "arc", orient: "h", bend: 50, dh: 0, dv: 0 },
+    params: [{ k: "style", label: "Style", options: WARP_STYLES }, { k: "orient", label: "Orientation", options: [["h", "Horizontal"], ["v", "Vertical"]] }, { k: "bend", label: "Bend %", min: -100, max: 100, step: 1 }, { k: "dh", label: "Horizontal distortion %", min: -100, max: 100, step: 1 }, { k: "dv", label: "Vertical distortion %", min: -100, max: 100, step: 1 }] },
   // ---- stroke modifiers (A5) ----
   { type: "trim", label: "Trim paths (draw on)", icon: "✂", note: "Stroke: shows only part of the outline - key Start / End to draw lines on or erase them", defaults: { start: 0, end: 100, offset: 0 },
     params: [{ k: "start", label: "Start %", min: 0, max: 100, step: 0.1 }, { k: "end", label: "End %", min: 0, max: 100, step: 0.1 }, { k: "offset", label: "Offset %", min: -100, max: 100, step: 0.1 }] },
@@ -93,7 +99,7 @@ const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "st
 
 // the effect of the stack on one object at time t (seconds): a transform offset and an opacity factor
 export interface Eff { dx: number; dy: number; drot: number; ds: number; op: number; df: number; wind?: WindMod }
-export interface WindMod { w: Wind; turb: number; heightResp: number }
+export interface WindMod { w: Wind; turb: number; heightResp: number; objBend: number; objStiff: number }
 const waveOf = (shape: string, u: number) => { const f = ((u % 1) + 1) % 1; return shape === "triangle" ? 1 - 4 * Math.abs(f - 0.5) : shape === "square" ? (f < 0.5 ? 1 : -1) : shape === "saw" ? 2 * f - 1 : Math.sin(f * Math.PI * 2); };
 const fbm = (x: number, oct: number, seed: number) => { let s = 0, a = 1, n = 0; for (let o = 0; o < Math.max(1, Math.round(oct)); o++) { s += (noise1(x * (1 << o) + seed * 31.7 + o * 13) * 2 - 1) * a; n += a; a *= 0.5; } return s / n; };
 // the path of a Path follow modifier: sampled once per scene (world points + cumulative length)
@@ -139,9 +145,19 @@ export function effectOf(s: Scene, id: Id, list: { m: Modifier; i: number }[], t
       case "stagger": e.df -= i * num(p.step, 4) + Math.floor(seedOf(id + m.id) * num(p.random)); break;
       case "flicker": e.op *= 1 - num(p.amount, 0.5) * noise1(t * num(p.speed, 6) + sd * 50); break;
       case "blink": { const f = ((t * num(p.rate, 0.5) + i * num(p.spread)) % 1 + 1) % 1; if (f > num(p.duty, 0.85)) e.op = 0; break; }
-      case "wind": e.wind = { w: { strength: num(p.strength, 0.6), direction: num(p.dir, 1) < 0 ? -1 : 1, gustSize: num(p.gust, 600), gustSpeed: num(p.gustSpeed, 140) }, turb: num(p.turb, 0.4), heightResp: num(p.heightResp, 0.6) }; break;
+      case "wind": e.wind = { w: { strength: num(p.strength, 0.6), direction: num(p.dir, 1) < 0 ? -1 : 1, gustSize: num(p.gust, 600), gustSpeed: num(p.gustSpeed, 140) }, turb: num(p.turb, 0.4), heightResp: num(p.heightResp, 0.6), objBend: num(p.objBend, 1), objStiff: num(p.objStiff, 0.5) }; break;
     }
   }
   return e;
 }
 export const newMod = (type: ModType, targets: Id[] = []): Modifier => ({ id: "m" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), type, name: modMeta(type).label, on: true, targets, p: { ...modMeta(type).defaults } });
+// Time freeze: the time an object lives at (seconds). Before "at - ramp" it is the real time; during the ramp the clock slows to a stop;
+// then it holds for "length" frames (0 = forever); afterwards it continues from the frozen pose (or jumps back to the real time)
+export function freezeTime(t: number, p: Modifier["p"], fps: number): number {
+  const f = t * fps, at = num(p.at, 24), len = num(p.length, 24), R = Math.max(0, num(p.ramp));
+  const r0 = at - R, held = R ? r0 + R / 2 : at;      // the frame shown while frozen
+  if (f <= r0) return t;
+  if (R && f < at) { const u = (f - r0) / R; return (r0 + R * (u - (u * u) / 2)) / fps; }
+  if (len <= 0 || f < at + len) return held / fps;
+  return (p.resume === "jump" ? f : held + (f - at - len)) / fps;
+}
