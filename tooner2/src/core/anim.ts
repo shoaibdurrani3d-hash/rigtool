@@ -6,9 +6,13 @@
 import type { Id, Scene, SceneNode } from "./types";
 
 export type Ease = "linear" | "ease" | "hold";
-export interface Key { f: number; v: number | string; i?: "linear" | "ease"; o?: Ease }
-export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string }
-export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt> }
+// fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
+// d = decay). ho / hi = Bezier handles (graph editor): [time fraction of the segment, value offset] for the segment after (ho) / before (hi)
+export type FxKind = "overshoot" | "elastic" | "bounce" | "anticipate" | "smooth";
+export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number }
+export interface Key { f: number; v: number | string; i?: "linear" | "ease"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
+export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string; mb?: boolean }
+export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number } }      // mb = motion blur settings for layers with LayerOpt.mb
 export const PROPS: { id: string; label: string; kind: "num" | "color"; step?: number }[] = [
   { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
   { id: "t.sx", label: "Scale X", kind: "num", step: 0.01 }, { id: "t.sy", label: "Scale Y", kind: "num", step: 0.01 },
@@ -56,8 +60,28 @@ function bez(x1: number, y1: number, x2: number, y2: number, u: number): number 
   let lo = 0, hi = 1, t = u; for (let k = 0; k < 30; k++) { t = (lo + hi) / 2; if (cx(t) < u) lo = t; else hi = t; }
   return cy(t);
 }
+// easing presets: 0 -> 1 over u, allowed to go past 1 (overshoot / elastic) or below 0 (anticipate)
+export const FX_DEFAULTS: Record<FxKind, Required<Omit<KeyFx, "k">>> = { overshoot: { a: 1, n: 1, d: 0 }, elastic: { a: 1, n: 3, d: 6 }, bounce: { a: 0.5, n: 3, d: 0 }, anticipate: { a: 1, n: 1, d: 0 }, smooth: { a: 1, n: 1, d: 0 } };
+export function fxCurve(fx: KeyFx, u: number): number {
+  const D = FX_DEFAULTS[fx.k], a = fx.a ?? D.a, n = Math.max(1, fx.n ?? D.n), d = fx.d ?? D.d;
+  if (u <= 0) return 0; if (u >= 1) return 1;
+  switch (fx.k) {
+    case "overshoot": { const s = 1.70158 * a, t = u - 1; return 1 + (s + 1) * t * t * t + s * t * t; }
+    case "anticipate": { const s = 1.70158 * a; return u * u * ((s + 1) * u - s); }
+    case "smooth": { const sm = u * u * u * (u * (u * 6 - 15) + 10); return u + (sm - u) * Math.min(2, a); }
+    case "elastic": return 1 - (1 - u) * ((1 - a) + a * Math.pow(2, -d * u) * Math.cos(2 * Math.PI * n * u));
+    case "bounce": {      // a drop and n bounces, each a * the speed of the one before (a = bounciness)
+      const r = Math.max(0.05, Math.min(0.95, a)); let total = 1; for (let k = 1; k <= n; k++) total += 2 * Math.pow(r, k);
+      let t = u * total; if (t <= 1) return t * t;      // the fall: height 1 - t^2
+      t -= 1;
+      for (let k = 1; k <= n; k++) { const dk = 2 * Math.pow(r, k); if (t <= dk) { const h = 2 * Math.pow(r, k) * t - t * t; return 1 - h; } t -= dk; }
+      return 1;
+    }
+  }
+}
 export function easeFrac(a: Key, b: Key, u: number): number {
   if (a.o === "hold") return 0;
+  if (a.fx) return fxCurve(a.fx, u);
   const out = a.o === "ease", inn = b.i === "ease";
   if (!out && !inn) return u;
   return bez(0.333, out ? 0 : 0.333, 0.667, inn ? 1 : 0.667, u);
@@ -67,10 +91,25 @@ export function valueAt(keys: Key[], f: number): number | string | undefined {
   if (f <= keys[0].f) return keys[0].v;
   const L = keys[keys.length - 1]; if (f >= L.f) return L.v;
   let i = 1; while (keys[i].f < f) i++;
-  const a = keys[i - 1], b = keys[i], u = easeFrac(a, b, (f - a.f) / (b.f - a.f || 1));
+  const a = keys[i - 1], b = keys[i], t = (f - a.f) / (b.f - a.f || 1);
+  if (typeof a.v === "number" && typeof b.v === "number" && a.o !== "hold" && !a.fx && (a.ho || b.hi)) return bezValue(a as Key & { v: number }, b as Key & { v: number }, t);
+  const u = easeFrac(a, b, t);
   if (typeof a.v === "number" && typeof b.v === "number") return a.v + (b.v - a.v) * u;
   if (typeof a.v === "string" && typeof b.v === "string") { const p = hex(a.v), q = hex(b.v); return toHex(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u, p[3] + (q[3] - p[3]) * u); }
   return u < 0.5 ? a.v : b.v;
+}
+// Bezier handles of a segment (graph editor): the default handle follows the key's easing (ease = flat, linear = towards the other key)
+export function handlesOf(a: Key & { v: number }, b: Key & { v: number }): { ho: [number, number]; hi: [number, number] } {
+  const dv = b.v - a.v;
+  return { ho: a.ho ?? [1 / 3, a.o === "ease" ? 0 : dv / 3], hi: b.hi ?? [1 / 3, b.i === "ease" ? 0 : -dv / 3] };
+}
+// value on a segment with handles: a cubic Bezier in (time, value); time is solved for t, so the curve may overshoot in value freely
+function bezValue(a: Key & { v: number }, b: Key & { v: number }, t: number): number {
+  const { ho, hi } = handlesOf(a, b), x1 = Math.max(0, Math.min(1, ho[0])), x2 = 1 - Math.max(0, Math.min(1, hi[0]));
+  const y0 = a.v, y1 = a.v + ho[1], y2 = b.v + hi[1], y3 = b.v;
+  const cx = (s: number) => 3 * x1 * s * (1 - s) ** 2 + 3 * x2 * s * s * (1 - s) + s ** 3;
+  let lo = 0, hi2 = 1, s = t; for (let k = 0; k < 32; k++) { s = (lo + hi2) / 2; if (cx(s) < t) lo = s; else hi2 = s; }
+  return (1 - s) ** 3 * y0 + 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s * s * y2 + s ** 3 * y3;
 }
 // one node posed at frame f (Stagger: an object's keyframes evaluated a few frames later)
 export function poseNode(s: Scene, n: SceneNode, f: number): SceneNode {
@@ -140,8 +179,31 @@ export function easeKeys(s: Scene, sel: { id: Id; p: string; f: number }[], how:
   let out = s;
   for (const k of sel) {
     const tr = { ...(out.anim?.tracks[k.id] ?? {}) }; if (!tr[k.p]) continue;
-    tr[k.p] = tr[k.p].map((q) => q.f !== k.f ? q : how === "linear" ? { ...q, i: "linear", o: "linear" } : how === "ease" ? { ...q, i: "ease", o: "ease" } : how === "in" ? { ...q, i: "ease" } : how === "out" ? { ...q, o: "ease" } : { ...q, o: "hold" });
+    tr[k.p] = tr[k.p].map((q0) => { if (q0.f !== k.f) return q0; const { fx: _f, ho: _o, hi: _i, ...q } = q0; void _f; void _o; void _i; return how === "linear" ? { ...q, i: "linear", o: "linear" } : how === "ease" ? { ...q, i: "ease", o: "ease" } : how === "in" ? { ...q, i: "ease" } : how === "out" ? { ...q, o: "ease" } : { ...q, o: "hold" }; });
     out = withTracks(out, k.id, tr);
+  }
+  return out;
+}
+// an easing preset on the selected keys (the motion from each key to the next one); null = remove it
+export function fxKeys(s: Scene, sel: { id: Id; p: string; f: number }[], fx: KeyFx | null): Scene {
+  let out = s;
+  for (const k of sel) {
+    const tr = { ...(out.anim?.tracks[k.id] ?? {}) }; if (!tr[k.p]) continue;
+    tr[k.p] = tr[k.p].map((q0) => { if (q0.f !== k.f) return q0; const { fx: _f, ho: _o, ...q } = q0; void _f; void _o; return fx ? { ...q, o: q.o === "hold" ? "linear" : q.o, fx } : q; });
+    out = withTracks(out, k.id, tr);
+  }
+  return out;
+}
+// scale the selected keys in time around a pivot frame (S in the timeline); keys landing on the same frame keep the moving one
+export function scaleKeys(s: Scene, sel: { id: Id; p: string; f: number }[], pivot: number, factor: number): Scene {
+  let out = s; const map = (f: number) => Math.max(0, Math.round(pivot + (f - pivot) * factor));
+  const by = new Map<string, number[]>(); for (const k of sel) { const kk = k.id + "\u0000" + k.p; by.set(kk, [...(by.get(kk) ?? []), k.f]); }
+  for (const [kk, fs] of by) {
+    const [id, p] = kk.split("\u0000"), keys = out.anim?.tracks[id]?.[p]; if (!keys) continue;
+    const moving = keys.filter((q) => fs.includes(q.f)).map((q) => ({ ...q, f: map(q.f) }));
+    const dedup = new Map<number, Key>(); for (const m of moving) dedup.set(m.f, m);
+    const stay = keys.filter((q) => !fs.includes(q.f) && !dedup.has(q.f));
+    const tr = { ...(out.anim!.tracks[id]) }; tr[p] = [...stay, ...dedup.values()].sort((a, b) => a.f - b.f); out = withTracks(out, id, tr);
   }
   return out;
 }
@@ -163,3 +225,29 @@ export function keyFrames(s: Scene, id?: Id): number[] {
   for (const nid in T) { if (id && nid !== id) continue; for (const p in T[nid]) for (const k of T[nid][p]) set.add(k.f); }
   return [...set].sort((a, b) => a - b);
 }
+
+// ---- ghost frames (onion skin) ----
+// copies of the animated layers (or the given ones) as they are a few frames before / after f, faint and drawn behind them (drawing only)
+export interface GhostOpts { before: number; after: number; step: number; alpha: number }
+export function ghostScene(s: Scene, f: number, o: GhostOpts, only?: Id[]): Scene {
+  const A = s.anim; if (!A || (!o.before && !o.after)) return s;
+  const animatedUnder = (id: Id): boolean => { if (A.tracks[id]) return true; const n = s.nodes[id]; return n?.kind === "group" ? n.children.some(animatedUnder) : false; };
+  const roots = (only?.length ? s.root.filter((r) => only.some((id) => id === r || isUnder(s, id, r))) : s.root).filter((r) => s.nodes[r]?.visible && animatedUnder(r));
+  if (!roots.length) return s;
+  const nodes = { ...s.nodes }, root = [...s.root];
+  const frames: [number, number][] = [];      // [frame, fade]
+  for (let i = o.before; i >= 1; i--) frames.push([f - i * o.step, 1 - (i - 1) / Math.max(1, o.before)]);
+  for (let i = 1; i <= o.after; i++) frames.push([f + i * o.step, 1 - (i - 1) / Math.max(1, o.after)]);
+  for (const [g, fade] of frames) {
+    if (g < 0 || g > A.frames) continue;
+    const P = applyPose(s, g), tag = "~g" + g;
+    const clone = (id: Id, parent: Id | null): Id => {
+      const n = P.nodes[id], nid = id + tag, a = parent ? 1 : o.alpha * fade;
+      nodes[nid] = n.kind === "group" ? { ...n, id: nid, parent, locked: true, opacity: n.opacity * a, children: n.children.filter((c) => P.nodes[c]).map((c) => clone(c, nid)) } : { ...n, id: nid, parent, locked: true, opacity: n.opacity * a };
+      return nid;
+    };
+    for (const r of roots) { const gid = clone(r, null), at = root.indexOf(r); root.splice(at, 0, gid); }      // behind its layer
+  }
+  return { ...s, nodes, root };
+}
+function isUnder(s: Scene, id: Id, root: Id): boolean { let n = s.nodes[id]; while (n?.parent) { if (n.parent === root) return true; n = s.nodes[n.parent]; } return false; }

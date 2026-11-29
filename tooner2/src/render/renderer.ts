@@ -258,6 +258,7 @@ export class Renderer {
     const gpx = glob.find((m) => m.type === "pixelate"), gch = glob.find((m) => m.type === "chroma");
     const fxRoot: Vis["fx"] = gpx || gch ? [Number(gpx?.p.size) || 0, Number(gch?.p.shift) || 0, Number(gch?.p.glitch) || 0, 7] : undefined;
     // time / style (A6): tm = this subtree's time (Posterize steps it, Echo draws earlier times), fxc = pixelate / colour split / glitch for its shapes
+    const mbSet = { shutter: scene.anim?.mb?.shutter ?? 180, samples: scene.anim?.mb?.samples ?? 8 }, mbOn = !!scene.anim?.layers && mbSet.shutter > 0;
     const phCache = new Map<number, ReturnType<typeof physicsAt>>(), phAt = (t: number) => { if (!scene.mods?.length) return null; const f = Math.floor(t * fpsA + 1e-6); if (!phCache.has(f)) phCache.set(f, physicsAt(scene, f)); return phCache.get(f)!; };
     const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0, dctx: DefCtx[] = [], repOn = true, tm0 = time0, fxc: Vis["fx"] = fxRoot, echoOn = true) => {
       for (const id of ids) {
@@ -265,6 +266,11 @@ export class Renderer {
         if (!nd || !nd.visible || hidden?.has(id)) continue;
         const ml = MI?.get(id);
         let tm = tm0; const po = ml?.find((x) => x.m.type === "posterize"); if (po) { const pf = Math.max(1, Number(po.m.p.fps) || 8); tm = Math.floor(tm * pf + 1e-6) / pf; }      // stepped animation (8 / 12 fps look)
+        if (echoOn && mbOn && scene.anim?.layers?.[id]?.mb) {      // motion blur (layer switch): the layer drawn at several moments inside the shutter, centred on now
+          const N = Math.max(2, Math.min(32, Math.round(mbSet.samples))), span = Math.max(0, Math.min(720, mbSet.shutter)) / 360 / fpsA, a = Math.min(1, 2.2 / N);
+          for (let k = 0; k < N; k++) walk([id], parent, op * a, wctx, dfr, dctx, repOn, Math.max(0, tm + ((k + 0.5) / N - 0.5) * span), fxc, false);
+          continue;
+        }
         const ec = echoOn ? ml?.find((x) => x.m.type === "echo") : undefined;
         if (ec) {      // Echo / motion trail: the object as it was a few frames ago, fainter each time (drawn behind it)
           const n = Math.max(1, Math.min(20, Math.round(Number(ec.m.p.count) || 4))), dly = (Number(ec.m.p.delay) || 2) / fpsA, dec = Number(ec.m.p.decay ?? 0.5);

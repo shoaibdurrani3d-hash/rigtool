@@ -4,7 +4,7 @@
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold). Graph: the value curve of a property, keys dragged in value + time.
 import { useEffect, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
-import { MODK, readVal, writeVal, PROPS, easeKeys, getProp, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type Key, type LayerOpt } from "../core/anim";
+import { MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
 import { useApp } from "./store";
@@ -12,7 +12,7 @@ import { useApp } from "./store";
 const S = () => useApp.getState();
 type KSel = { id: Id; p: string; f: number };
 const LABELS = ["", "#e05050", "#e0a030", "#e0d040", "#50b060", "#40a0e0", "#9070e0", "#d060b0"];
-export const tl = { sel: [] as KSel[], focus: false };      // shared with the key handler (Delete / F9 act on keys while the timeline has focus)
+export const tl = { sel: [] as KSel[], focus: false, scaling: false };      // shared with the key handler (Delete / F9 act on keys while the timeline has focus)
 const anim = (s: Scene): Anim => s.anim ?? newAnim();
 const setAnim = (s: Scene, p: Partial<Anim>): Scene => ({ ...s, anim: { ...anim(s), ...p } });
 const setLayer = (s: Scene, id: Id, p: Partial<LayerOpt>): Scene => { const A = anim(s), L = { ...(A.layers ?? {}) }; L[id] = { ...(L[id] ?? {}), ...p }; return setAnim(s, { layers: L }); };
@@ -20,13 +20,56 @@ const fmt = (v: number | string | undefined, step = 1) => (typeof v === "number"
 const propsOf = (n: SceneNode) => PROPS.filter((p) => getProp(n, p.id) !== undefined);
 
 export function Timeline() {
-  const scene = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), playing = useApp((s) => s.playing), sel = useApp((s) => s.selection);
+  const scene = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), playing = useApp((s) => s.playing), sel = useApp((s) => s.selection), ghosts = useApp((s) => s.ghosts);
   const A = anim(scene), [open, setOpen] = useState<Record<Id, boolean>>({}), [ksel, setKsel] = useState<KSel[]>([]), [graph, setGraph] = useState<{ id: Id; p: string } | null>(null), [graphOn, setGraphOn] = useState(false), [hideShy, setHideShy] = useState(false);
   const lane = useRef<HTMLDivElement>(null), [laneW, setLaneW] = useState(600), body = useRef<HTMLDivElement>(null), [bodyH, setBodyH] = useState(200), left = useRef<HTMLDivElement>(null), [leftH, setLeftH] = useState(0);
   tl.sel = ksel;
+  // visible frame range (Ctrl+wheel zooms around the mouse, Shift+wheel pans); null = the whole timeline
+  const [vr, setVr] = useState<[number, number] | null>(null), v0 = vr ? vr[0] : 0, v1 = vr ? vr[1] : A.frames;
+  const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null), [scaleInfo, setScaleInfo] = useState<string | null>(null);
+  const [fxK, setFxK] = useState<FxKind>("overshoot"), [fxA, setFxA] = useState(1), [fxN, setFxN] = useState(3), [fxD, setFxD] = useState(6);
   useEffect(() => { const el = lane.current, bd = body.current; if (!el || !bd) return; const ro = new ResizeObserver(() => { setLaneW(el.clientWidth); setBodyH(bd.clientHeight); }); const lf = left.current; const ro2 = new ResizeObserver(() => setLeftH(lf?.offsetHeight ?? 0)); if (lf) ro2.observe(lf);
     ro.observe(el); ro.observe(bd); setLaneW(el.clientWidth); setBodyH(bd.clientHeight); return () => { ro.disconnect(); ro2.disconnect(); }; }, []);
-  const pxF = Math.max(0.5, (laneW - 16) / Math.max(1, A.frames)), X = (f: number) => 8 + f * pxF, F = (x: number) => Math.max(0, Math.min(A.frames, Math.round((x - 8) / pxF)));
+  const pxF = Math.max(0.5, (laneW - 16) / Math.max(1, v1 - v0)), X = (f: number) => 8 + (f - v0) * pxF, Fc = (x: number) => (x - 8) / pxF + v0, F = (x: number) => Math.max(0, Math.min(A.frames, Math.round(Fc(x))));
+  // Ctrl+wheel: zoom the time axis around the mouse; Shift+wheel: pan (a native listener: React wheel handlers are passive)
+  const view = useRef({ v0, v1, frames: A.frames, pxF }); view.current = { v0, v1, frames: A.frames, pxF };
+  useEffect(() => {
+    const el = lane.current; if (!el) return;
+    const wh = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) return;
+      e.preventDefault();
+      const { v0, v1, frames, pxF } = view.current, r = el.getBoundingClientRect(), fm = (e.clientX - r.left - 8) / pxF + v0, span = v1 - v0;
+      let a = v0, b = v1;
+      if (e.shiftKey && !e.ctrlKey) { const d = (e.deltaY || e.deltaX) > 0 ? span * 0.15 : -span * 0.15; a += d; b += d; }
+      else { const k = e.deltaY > 0 ? 1.25 : 0.8, ns = Math.max(8, Math.min(frames, span * k)); a = fm - (fm - v0) * (ns / span); b = a + ns; }
+      if (a < 0) { b -= a; a = 0; } if (b > frames) { a = Math.max(0, a - (b - frames)); b = frames; }
+      setVr(b - a >= frames - 0.5 ? null : [a, b]);
+    };
+    el.addEventListener("wheel", wh, { passive: false }); return () => el.removeEventListener("wheel", wh);
+  }, []);
+  // Space = play / pause and S = scale the selected keys, while the timeline has the focus (it wins over the canvas shortcuts)
+  useEffect(() => {
+    let mx = 0; const pm = (e: PointerEvent) => { mx = e.clientX; }; window.addEventListener("pointermove", pm);
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement; if (!tl.focus || e.ctrlKey || e.metaKey || e.altKey || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) return;
+      if (e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { ensure(); useApp.setState((s) => ({ playing: !s.playing })); } return; }
+      if (e.key.toLowerCase() === "s" && !e.shiftKey && tl.sel.length > 1 && !tl.scaling) { e.preventDefault(); e.stopImmediatePropagation(); startScale(mx); }
+    };
+    window.addEventListener("keydown", kd, true); return () => { window.removeEventListener("keydown", kd, true); window.removeEventListener("pointermove", pm); };
+  }, []);      // eslint-disable-line react-hooks/exhaustive-deps
+  // S: move the mouse left / right to squeeze / stretch the selected keys in time from the first one; click or Enter applies, Esc cancels
+  function startScale(x0: number) {
+    const cur = tl.sel, base = S().doc.scene, pivot = Math.min(...cur.map((k) => k.f)); let fac = 1;
+    tl.scaling = true; setScaleInfo("Scale keys ×1.00 · move the mouse, click / Enter = apply, Esc = cancel");
+    const mv = (e: PointerEvent) => { fac = Math.max(0.05, Math.round((1 + (e.clientX - x0) / 200) * 100) / 100); S().preview(scaleKeys(base, cur, pivot, fac)); setScaleInfo(`Scale keys ×${fac.toFixed(2)} · click / Enter = apply, Esc = cancel`); };
+    const end = (ok: boolean) => {
+      window.removeEventListener("pointermove", mv); window.removeEventListener("pointerdown", dn, true); window.removeEventListener("keydown", kd, true); tl.scaling = false; setScaleInfo(null);
+      if (ok && fac !== 1) { S().commitFrom(base, "Scale keys"); setKsel(cur.map((k) => ({ ...k, f: Math.max(0, Math.round(pivot + (k.f - pivot) * fac)) }))); S().setFrame(S().frame); } else S().preview(base);
+    };
+    const dn = (e: PointerEvent) => { e.preventDefault(); e.stopPropagation(); end(true); };
+    const kd = (e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); end(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(false); } };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerdown", dn, true); window.addEventListener("keydown", kd, true);
+  }
   const commit = (next: Scene, label: string) => S().setScene(next, label);
   const ensure = () => { if (!S().doc.scene.anim) commit(setAnim(S().doc.scene, {}), "Start the timeline"); };
   // rows: every top-level layer (shy ones hidden on request) + selected nodes inside groups
@@ -40,7 +83,7 @@ export function Timeline() {
     const add = e.shiftKey, cur = add || isSel(k) ? (isSel(k) ? ksel : [...ksel, k]) : [k]; setKsel(cur);
     const base = S().doc.scene, x0 = e.clientX; let df = 0;
     const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; S().preview(moveKeys(base, cur, df)); };
-    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) { S().commitFrom(base, "Move keys"); setKsel(cur.map((q) => ({ ...q, f: Math.max(0, q.f + df) }))); S().setFrame(S().frame); } };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) { S().commitFrom(base, "Move keys"); setKsel(cur.map((q) => ({ ...q, f: Math.max(0, q.f + df) }))); S().setFrame(S().frame); } else if (!add) setKsel([k]); };      // a click (no drag) on a key of a bigger selection selects just that key
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
   const scrub = (e: React.PointerEvent) => {
@@ -48,11 +91,30 @@ export function Timeline() {
     go(e.clientX); const mv = (ev: PointerEvent) => go(ev.clientX), up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
+  // drag on empty lane space = box-select keys (Shift adds); a plain click = move the playhead there and clear the key selection
+  const laneDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return; tl.focus = true;
+    const r = lane.current!.getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top, add = e.shiftKey, before = add ? ksel : [];
+    let moved = false;
+    const mv = (ev: PointerEvent) => {
+      const x1 = ev.clientX - r.left, y1 = ev.clientY - r.top; if (!moved && Math.hypot(x1 - x0, y1 - y0) < 4) return; moved = true;
+      const bx = { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) }; setBox(bx);
+      const hit: KSel[] = [];
+      lane.current!.querySelectorAll<HTMLElement>(".kf[data-kf]").forEach((el) => { const q = el.getBoundingClientRect(), cx = q.left + q.width / 2 - r.left, cy = q.top + q.height / 2 - r.top; if (cx >= bx.x0 && cx <= bx.x1 && cy >= bx.y0 && cy <= bx.y1) { const [id, p, f] = el.dataset.kf!.split("|"); hit.push({ id, p, f: +f }); } });
+      setKsel([...before.filter((k) => !hit.some((h) => h.id === k.id && h.p === k.p && h.f === k.f)), ...hit]);
+    };
+    const up = (ev: PointerEvent) => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); setBox(null); if (!moved) { if (!add) setKsel([]); S().setFrame(F(ev.clientX - r.left)); } };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  };
+  const applyFx = (k: FxKind | "none") => {
+    if (!ksel.length) { S().say("Select keyframes first (click a diamond, drag a box, Shift for more)"); return; }
+    commit(fxKeys(S().doc.scene, ksel, k === "none" ? null : { k, a: fxA, n: fxN, d: fxD }), k === "none" ? "Remove easing preset" : "Easing preset: " + k);
+  };
   const jump = (dir: -1 | 1) => { const ks = keyFrames(scene, sel.length === 1 ? sel[0] : undefined), f = dir < 0 ? [...ks].reverse().find((q) => q < frame) : ks.find((q) => q > frame); if (f !== undefined) S().setFrame(f); };
   const ease = (how: "linear" | "ease" | "in" | "out" | "hold") => { if (!ksel.length) { S().say("Select keyframes first (click a diamond, Shift+click for more)"); return; } commit(easeKeys(S().doc.scene, ksel, how), "Key easing: " + how); };
-  const ticks: number[] = []; { const step = [1, 2, 5, 10, 12, 24, 48, 60, 120, 240].find((s) => s * pxF >= 46) ?? 480; for (let f = 0; f <= A.frames; f += step) ticks.push(f); }
-  const diamond = (k: Key, id: Id, p: string) => { const ks = { id, p, f: k.f }, shape = k.o === "hold" ? "hold" : k.i === "ease" || k.o === "ease" ? "ease" : "lin";
-    return <span key={p + k.f} className={"kf " + shape + (isSel(ks) ? " sel" : "")} data-kf={`${id}|${p}|${k.f}`} style={{ left: X(k.f) }} title={`frame ${k.f}: ${fmt(k.v, 0.01)} (${shape === "lin" ? "linear" : shape})`} onPointerDown={(e) => { pickKey(ks, e.shiftKey); dragKeys(e, ks); }} onDoubleClick={() => S().setFrame(k.f)} />; };
+  const ticks: number[] = []; { const step = [1, 2, 5, 10, 12, 24, 48, 60, 120, 240].find((s) => s * pxF >= 46) ?? 480; for (let f = Math.ceil(v0 / step) * step; f <= v1; f += step) ticks.push(f); }
+  const diamond = (k: Key, id: Id, p: string) => { const ks = { id, p, f: k.f }, shape = k.o === "hold" ? "hold" : k.fx ? "fxk" : k.ho || k.hi ? "bez" : k.i === "ease" || k.o === "ease" ? "ease" : "lin";
+    return <span key={p + k.f} className={"kf " + shape + (isSel(ks) ? " sel" : "") + (k.f === frame ? " now" : "")} data-kf={`${id}|${p}|${k.f}`} style={{ left: X(k.f) }} title={`frame ${k.f}: ${fmt(k.v, 0.01)} (${k.fx ? k.fx.k : shape === "lin" ? "linear" : shape})`} onPointerDown={(e) => { pickKey(ks, e.shiftKey); dragKeys(e, ks); }} onDoubleClick={() => S().setFrame(k.f)} />; };
   return (
     <div className="t2-timeline" onPointerDown={() => { tl.focus = true; }}>
       <div className="tl-head">
@@ -68,10 +130,31 @@ export function Timeline() {
         <span className="dim tl-time">{(frame / A.fps).toFixed(2)} s</span>
         <span className="tl-ease">Keys: {([["linear", "Linear"], ["ease", "Easy ease (F9)"], ["in", "Ease in"], ["out", "Ease out"], ["hold", "Hold"]] as const).map(([h, l]) => <button key={h} data-ease={h} title={l} onClick={() => ease(h)}>{l.replace(" (F9)", "")}</button>)}
           <button className="tl-delkeys" title="Delete the selected keys (Delete)" onClick={() => { if (ksel.length) { commit(removeKeys(S().doc.scene, ksel), "Delete keys"); setKsel([]); } }}>🗑</button></span>
+        <span className="tl-fx" title="Easing preset for the motion from each selected key to the next one">
+          <select className="tl-fxk" value={fxK} onChange={(e) => { const k = e.target.value as FxKind; setFxK(k); setFxA(FX_DEFAULTS[k].a); setFxN(FX_DEFAULTS[k].n); setFxD(FX_DEFAULTS[k].d); }}>{(["overshoot", "elastic", "bounce", "anticipate", "smooth"] as FxKind[]).map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}</select>
+          <FxPreview k={fxK} a={fxA} n={fxN} d={fxD} />
+          <label title={fxK === "bounce" ? "Bounciness (0..1)" : "Amount"}>{fxK === "bounce" ? "bnc" : "amt"}<input type="number" className="tl-fxa" step={0.1} min={0} value={fxA} onChange={(e) => setFxA(+e.target.value)} /></label>
+          {fxK === "elastic" || fxK === "bounce" ? <label title={fxK === "bounce" ? "Number of bounces" : "Wobbles"}>n<input type="number" className="tl-fxn" min={1} max={12} value={fxN} onChange={(e) => setFxN(Math.max(1, Math.round(+e.target.value)))} /></label> : null}
+          {fxK === "elastic" ? <label title="Decay (how fast the wobble dies)">decay<input type="number" className="tl-fxd" step={0.5} min={0} value={fxD} onChange={(e) => setFxD(+e.target.value)} /></label> : null}
+          <button className="tl-fxapply" onClick={() => applyFx(fxK)}>Apply</button>
+        </span>
+        <span className="tl-ghost" title="Ghost frames (onion skin): the animated layers (or the selection) a few frames before / after, while paused">
+          <label className="prop chk"><input type="checkbox" className="tl-ghost-on" checked={ghosts.on} onChange={(e) => useApp.setState({ ghosts: { ...ghosts, on: e.target.checked } })} /><span>👻 Ghosts</span></label>
+          {ghosts.on ? <>
+            <label title="Frames before">◀<input type="number" className="tl-ghost-b" min={0} max={10} value={ghosts.before} onChange={(e) => useApp.setState({ ghosts: { ...ghosts, before: Math.max(0, Math.min(10, Math.round(+e.target.value))) } })} /></label>
+            <label title="Frames after">▶<input type="number" className="tl-ghost-a" min={0} max={10} value={ghosts.after} onChange={(e) => useApp.setState({ ghosts: { ...ghosts, after: Math.max(0, Math.min(10, Math.round(+e.target.value))) } })} /></label>
+            <label title="Every N frames">step<input type="number" className="tl-ghost-s" min={1} max={24} value={ghosts.step} onChange={(e) => useApp.setState({ ghosts: { ...ghosts, step: Math.max(1, Math.round(+e.target.value)) } })} /></label>
+            <label title="Opacity of the nearest ghost">α<input type="number" className="tl-ghost-al" min={0.05} max={1} step={0.05} value={ghosts.alpha} onChange={(e) => useApp.setState({ ghosts: { ...ghosts, alpha: Math.max(0.05, Math.min(1, +e.target.value)) } })} /></label>
+          </> : null}
+        </span>
+        <span className="tl-mb" title="Motion blur (layers with ◎ on): shutter angle (180 = film look) and samples (more = smoother, slower)">◎ <input type="number" className="tl-mb-sh" min={0} max={720} step={30} value={A.mb?.shutter ?? 180} onChange={(e) => commit(setAnim(S().doc.scene, { mb: { shutter: Math.max(0, +e.target.value), samples: A.mb?.samples ?? 8 } }), "Motion blur shutter")} />°
+          <input type="number" className="tl-mb-n" min={2} max={32} value={A.mb?.samples ?? 8} onChange={(e) => commit(setAnim(S().doc.scene, { mb: { shutter: A.mb?.shutter ?? 180, samples: Math.max(2, Math.min(32, Math.round(+e.target.value))) } }), "Motion blur samples")} /></span>
         <label className="prop chk tl-shy"><input type="checkbox" checked={hideShy} onChange={(e) => setHideShy(e.target.checked)} /><span>Hide shy</span></label>
         <button className={"tl-graph" + (graphOn ? " on" : "")} title="Graph editor: the value curve of a property (click a property name first)" onClick={() => setGraphOn(!graphOn)}>📈 Graph</button>
         <button className="tl-close" title="Close the timeline (Shift+T)" onClick={() => useApp.setState({ timeline: false })}>×</button>
       </div>
+      {scaleInfo ? <div className="tl-scaleinfo">{scaleInfo}</div> : null}
+      {vr ? <div className="tl-zoominfo">frames {Math.round(v0)}–{Math.round(v1)} · Ctrl+wheel zoom, Shift+wheel pan <button onClick={() => setVr(null)}>Fit</button></div> : null}
       <div className="tl-body" ref={body}>
         <div className="tl-left" ref={left}>
           <div className="tl-ruler-l" />
@@ -82,6 +165,7 @@ export function Timeline() {
                 <button className="lbl" title="Label colour (click to change)" style={{ background: lo.label || "transparent" }} onClick={(e) => { e.stopPropagation(); commit(setLayer(S().doc.scene, id, { label: LABELS[(LABELS.indexOf(lo.label ?? "") + 1) % LABELS.length] || undefined }), "Label colour"); }} />
                 <button className={"solo" + (lo.solo ? " on" : "")} title="Solo: show only soloed layers" onClick={(e) => { e.stopPropagation(); commit(setLayer(S().doc.scene, id, { solo: !lo.solo }), "Solo"); }}>◐</button>
                 <button className={"shy" + (lo.shy ? " on" : "")} title="Shy: hide this row with Hide shy" onClick={(e) => { e.stopPropagation(); commit(setLayer(S().doc.scene, id, { shy: !lo.shy }), "Shy"); }}>☺</button>
+                <button className={"mb" + (lo.mb ? " on" : "")} title="Motion blur for this layer (shutter / samples in the bar above)" onClick={(e) => { e.stopPropagation(); ensure(); commit(setLayer(S().doc.scene, id, { mb: !lo.mb }), "Motion blur"); }}>◎</button>
                 <span className="nm">{n.name}{anyKeys ? " ◆" : ""}</span>
               </div>
               {o ? propsOf(n).map((p) => { const on = isAnimated(scene, id, p.id), v = getProp(n, p.id), keys = A.tracks[id]?.[p.id] ?? [], at = keys.some((k) => k.f === frame);
@@ -108,22 +192,23 @@ export function Timeline() {
         </div>
         <div className="tl-right" ref={lane} style={{ minHeight: Math.max(leftH, bodyH) }}>      {/* as tall as the layer list: the ruler / graph stay in view while it scrolls */}
           <div className="tl-ruler" onPointerDown={scrub}>{ticks.map((f) => <span key={f} className="tick" style={{ left: X(f) }}>{f}</span>)}</div>
-          {graphOn ? <Graph A={A} scene={scene} target={graph} X={X} F={F} pxF={pxF} frame={frame} h={Math.max(80, bodyH - 22)} /> : rows.map((id) => { const n = scene.nodes[id], lo = A.layers?.[id] ?? {}, o = open[id] ?? false, all = keyFrames(scene, id);
+          {graphOn ? <Graph A={A} scene={scene} target={graph} X={X} F={F} Fc={Fc} v0={v0} v1={v1} pxF={pxF} frame={frame} h={Math.max(80, bodyH - 22)} /> : rows.map((id) => { const n = scene.nodes[id], lo = A.layers?.[id] ?? {}, o = open[id] ?? false, all = keyFrames(scene, id);
             return <div key={id} className="tl-lanes">
-              <div className="tl-lane layer" onPointerDown={(e) => { setKsel([]); scrub(e); }}>
+              <div className="tl-lane layer" onPointerDown={laneDown}>
                 <span className="bar" style={{ left: X(lo.inF ?? 0), width: Math.max(4, X(lo.outF ?? A.frames) - X(lo.inF ?? 0)), background: lo.label ? lo.label + "55" : undefined }}>
                   <span className="in" title="In point: drag" onPointerDown={(e) => dragEdge(e, id, "inF")} /><span className="out" title="Out point: drag" onPointerDown={(e) => dragEdge(e, id, "outF")} />
                 </span>
-                {all.map((f) => <span key={f} className="kf sum" style={{ left: X(f) }} />)}
+                {all.map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}
               </div>
-              {o ? propsOf(n).map((p) => <div key={p.id} className="tl-lane tlprop" onPointerDown={(e) => { setKsel([]); scrub(e); }}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
+              {o ? propsOf(n).map((p) => <div key={p.id} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
             </div>; })}
           {graphOn ? null : (scene.mods ?? []).map((m) => { const id = MODK + m.id, o = open[id] ?? false, ps = modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node);
             return <div key={id} className="tl-lanes">
-              <div className="tl-lane layer" onPointerDown={(e) => { setKsel([]); scrub(e); }}>{keyFrames(scene, id).map((f) => <span key={f} className="kf sum" style={{ left: X(f) }} />)}</div>
-              {o ? ps.map((pp) => <div key={pp.k} className="tl-lane tlprop" onPointerDown={(e) => { setKsel([]); scrub(e); }}>{(A.tracks[id]?.["p." + pp.k] ?? []).map((k) => diamond(k, id, "p." + pp.k))}</div>) : null}
+              <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(scene, id).map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}</div>
+              {o ? ps.map((pp) => <div key={pp.k} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.["p." + pp.k] ?? []).map((k) => diamond(k, id, "p." + pp.k))}</div>) : null}
             </div>; })}
-          <div className="tl-playhead" style={{ left: X(frame) }} />
+          {frame >= v0 && frame <= v1 ? <div className="tl-playhead" style={{ left: X(frame) }} /> : null}
+          {box ? <div className="tl-box" style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }} /> : null}
         </div>
       </div>
     </div>
@@ -134,23 +219,62 @@ export function Timeline() {
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   }
 }
-// Graph editor (basics): the value of one property over time; drag a key up / down (value) and sideways (time)
-function Graph({ A, scene, target, X, F, pxF, frame, h }: { A: Anim; scene: Scene; target: { id: Id; p: string } | null; X: (f: number) => number; F: (x: number) => number; pxF: number; frame: number; h: number }) {
-  const box = useRef<HTMLDivElement>(null), H = h;
+// a small picture of an easing preset's curve
+function FxPreview({ k, a, n, d }: { k: FxKind; a: number; n: number; d: number }) {
+  let path = ""; for (let i = 0; i <= 40; i++) { const u = i / 40, v = fxCurve({ k, a, n, d }, u); path += (i ? " L " : "M ") + (2 + u * 40).toFixed(1) + " " + (19 - v * 13).toFixed(1); }
+  return <svg className="tl-fxprev" width={44} height={24}><line x1={2} y1={6} x2={42} y2={6} stroke="#3a4150" /><line x1={2} y1={19} x2={42} y2={19} stroke="#3a4150" /><path d={path} fill="none" stroke="#ffd27a" strokeWidth={1.5} /></svg>;
+}
+// Graph editor: the value curve of one property. Drag a key (value + time); click a key to show its Bezier handles and drag them
+// (the other handle of the key follows, so the curve stays smooth; Alt breaks it). Presets / hold keys have no handles.
+function Graph({ A, scene, target, X, F, Fc, v0, v1, pxF, frame, h }: { A: Anim; scene: Scene; target: { id: Id; p: string } | null; X: (f: number) => number; F: (x: number) => number; Fc: (x: number) => number; v0: number; v1: number; pxF: number; frame: number; h: number }) {
+  const box = useRef<HTMLDivElement>(null), H = h, [gsel, setGsel] = useState<number | null>(null);
   const keys = target ? A.tracks[target.id]?.[target.p] ?? [] : [];
   if (!target || !keys.length || typeof keys[0].v !== "number") return <div className="tl-graph-area dim" ref={box} style={{ height: H }}><p style={{ padding: 10 }}>Click the name of an animated number property (Position, Rotation, Scale, Opacity, Depth) to see its curve here.</p></div>;
-  const vs = keys.map((k) => k.v as number); let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < 1e-6) { lo -= 1; hi += 1; } const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+  const NK = keys as (Key & { v: number })[];
+  // the segment handles in graph units (frame, value)
+  const hand: { key: number; side: "o" | "i"; f: number; v: number; kf: number; kv: number }[] = [];
+  NK.forEach((k, i) => {
+    if (gsel !== k.f) return;
+    const nx = NK[i + 1], pv = NK[i - 1];
+    if (nx && k.o !== "hold" && !k.fx) { const { ho } = handlesOf(k, nx); hand.push({ key: i, side: "o", f: k.f + ho[0] * (nx.f - k.f), v: k.v + ho[1], kf: k.f, kv: k.v }); }
+    if (pv && pv.o !== "hold" && !pv.fx) { const { hi } = handlesOf(pv, k); hand.push({ key: i, side: "i", f: k.f - hi[0] * (k.f - pv.f), v: k.v + hi[1], kf: k.f, kv: k.v }); }
+  });
+  const pts: number[] = []; for (let f = v0; f <= v1; f += Math.max(0.25, 1 / pxF)) pts.push(valueAt(keys, f) as number);
+  let lo = Math.min(...pts, ...hand.map((q) => q.v)), hi = Math.max(...pts, ...hand.map((q) => q.v)); if (hi - lo < 1e-6) { lo -= 1; hi += 1; } const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
   const Y = (v: number) => 8 + (1 - (v - lo) / (hi - lo)) * (H - 16), V = (y: number) => lo + (1 - (y - 8) / (H - 16)) * (hi - lo);
-  let d = ""; for (let f = 0; f <= A.frames; f += Math.max(0.25, 1 / pxF)) { const v = valueAt(keys, f) as number; d += (d ? " L " : "M ") + X(f).toFixed(1) + " " + Y(v).toFixed(1); }
+  let d = ""; let fi = v0; for (const v of pts) { d += (d ? " L " : "M ") + X(fi).toFixed(1) + " " + Y(v).toFixed(1); fi += Math.max(0.25, 1 / pxF); }
+  const put = (base: Scene, ks: Key[]) => { const id = target.id, p = target.p, tr = { ...base.anim!.tracks, [id]: { ...base.anim!.tracks[id], [p]: ks } }; S().preview({ ...base, anim: { ...base.anim!, tracks: tr } }); };
   const drag = (e: React.PointerEvent, k: Key) => {
-    e.stopPropagation(); const base = S().doc.scene, r = box.current!.getBoundingClientRect(), id = target.id, p = target.p;
-    const mv = (ev: PointerEvent) => { const f = F(ev.clientX - r.left), v = Math.round(V(ev.clientY - r.top) * 100) / 100, ks = (base.anim!.tracks[id][p]).filter((q) => q.f !== k.f && q.f !== f); ks.push({ ...k, f, v }); ks.sort((a, b) => a.f - b.f); const tr = { ...base.anim!.tracks, [id]: { ...base.anim!.tracks[id], [p]: ks } }; S().preview({ ...base, anim: { ...base.anim!, tracks: tr } }); };
-    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); S().commitFrom(base, "Graph: move key"); S().setFrame(S().frame); };
+    e.stopPropagation(); setGsel(k.f); const base = S().doc.scene, r = box.current!.getBoundingClientRect(), id = target.id, p = target.p;
+    let moved = false;
+    const mv = (ev: PointerEvent) => { moved = true; const f = F(ev.clientX - r.left), v = Math.round(V(ev.clientY - r.top) * 100) / 100, ks = (base.anim!.tracks[id][p]).filter((q) => q.f !== k.f && q.f !== f); ks.push({ ...k, f, v }); ks.sort((a, b) => a.f - b.f); put(base, ks); setGsel(f); };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) { S().commitFrom(base, "Graph: move key"); S().setFrame(S().frame); } };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
-  return <div className="tl-graph-area" ref={box} style={{ height: H }}>
+  const dragHandle = (e: React.PointerEvent, hd: (typeof hand)[number]) => {
+    e.stopPropagation(); const base = S().doc.scene, r = box.current!.getBoundingClientRect(), id = target.id, p = target.p, alt = e.altKey;
+    const mv = (ev: PointerEvent) => {
+      const ks = (base.anim!.tracks[id][p] as (Key & { v: number })[]).map((q) => ({ ...q })), i = hd.key, k = ks[i], fr = Fc(ev.clientX - r.left), v = V(ev.clientY - r.top);
+      const nx = ks[i + 1], pv = ks[i - 1];
+      if (hd.side === "o" && nx) {
+        const t = Math.max(0.02, Math.min(1, (fr - k.f) / (nx.f - k.f))); k.ho = [t, v - k.v];
+        if (!alt && pv && !pv.fx && pv.o !== "hold") { const slope = k.ho[1] / (t * (nx.f - k.f)), ti = k.hi?.[0] ?? 1 / 3; k.hi = [ti, -slope * ti * (k.f - pv.f)]; }
+        if (!nx.hi) nx.hi = handlesOf(k, nx).hi;
+      } else if (hd.side === "i" && pv) {
+        const t = Math.max(0.02, Math.min(1, (k.f - fr) / (k.f - pv.f))); k.hi = [t, v - k.v];
+        if (!alt && nx && !k.fx && k.o !== "hold") { const slope = -k.hi[1] / (t * (k.f - pv.f)), to = k.ho?.[0] ?? 1 / 3; k.ho = [to, slope * to * (nx.f - k.f)]; }
+        if (!pv.ho) pv.ho = handlesOf(pv, k).ho;
+      }
+      put(base, ks);
+    };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); S().commitFrom(base, "Graph: handle"); S().setFrame(S().frame); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  };
+  return <div className="tl-graph-area" ref={box} style={{ height: H }} onPointerDown={() => setGsel(null)}>
     <svg width="100%" height={H}><path d={d} fill="none" stroke="#4da3ff" strokeWidth={2} />
-      {keys.map((k) => <rect key={k.f} className="gk" data-gk={k.f} x={X(k.f) - 5} y={Y(k.v as number) - 5} width={10} height={10} fill="#ffd27a" stroke="#1a1a1a" onPointerDown={(e) => drag(e, k)}><title>{`frame ${k.f}: ${(k.v as number).toFixed(2)}`}</title></rect>)}
+      {frame >= v0 && frame <= v1 ? <line x1={X(frame)} x2={X(frame)} y1={0} y2={H} stroke="#e04848" strokeWidth={1} /> : null}
+      {hand.map((q) => <g key={q.side + q.key}><line x1={X(q.kf)} y1={Y(q.kv)} x2={X(q.f)} y2={Y(q.v)} stroke="#c8d0dc" strokeWidth={1} /><circle className="gh" data-gh={q.side} cx={X(q.f)} cy={Y(q.v)} r={5} fill="#1a1a1a" stroke="#ffd27a" strokeWidth={2} onPointerDown={(e) => dragHandle(e, q)}><title>Bezier handle (drag; Alt = break the pair)</title></circle></g>)}
+      {NK.map((k) => <rect key={k.f} className={"gk" + (gsel === k.f ? " sel" : "") + (k.f === frame ? " now" : "")} data-gk={k.f} x={X(k.f) - 5} y={Y(k.v) - 5} width={10} height={10} fill={gsel === k.f ? "#ffffff" : k.f === frame ? "#ff8a5c" : "#ffd27a"} stroke="#1a1a1a" onPointerDown={(e) => drag(e, k)}><title>{`frame ${k.f}: ${k.v.toFixed(2)} (click: handles)`}</title></rect>)}
       <text x={6} y={14} fill="#8a93a6" fontSize={11}>{scene.nodes[target.id]?.name} · {PROPS.find((q) => q.id === target.p)?.label} ({hi.toFixed(1)} … {lo.toFixed(1)}) · frame {frame}</text>
     </svg>
   </div>;

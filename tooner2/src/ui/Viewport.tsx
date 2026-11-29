@@ -3,7 +3,7 @@
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { useEffect, useRef } from "react";
 import { clickTarget, moveBy } from "../core/doc";
-import { viewAt } from "../core/anim";
+import { ghostScene, viewAt } from "../core/anim";
 import { tl } from "./Timeline";
 import { drawMotionPath } from "./motionRecord";
 import { drawPhysicsGuides } from "../core/physics";
@@ -27,11 +27,16 @@ export const clientToWorld = (cx: number, cy: number) => { const r = document.qu
 export const worldToClient = (wx: number, wy: number) => { const r = document.querySelector(".t2-viewport")!.getBoundingClientRect(), v = useApp.getState().view; return [r.left + r.width / 2 + (wx - v.cx) * v.zoom, r.top + r.height / 2 + (wy - v.cy) * v.zoom]; };
 
 // test / debug hook: render the current state now and read back the pixels at world points (RGBA 0..255)
+// ghost frames (onion skin) while paused with the timeline open: the selected animated layers, else every animated layer
+function withGhosts(sc: import("../core/types").Scene) {
+  const s = useApp.getState(), g = s.ghosts;
+  return g.on && !s.playing && s.timeline && sc.anim ? ghostScene(sc, s.frame, g, s.selection) : sc;
+}
 export function probe(points: [number, number][]): number[][] {
   const rd = renderer, el = document.querySelector(".t2-viewport") as HTMLElement | null;
   if (!rd || !el) return [];
   const s = useApp.getState(), dpr = window.devicePixelRatio || 1, w = el.clientWidth, h = el.clientHeight, gl = rd.gl;
-  rd.render(s.doc.scene, s.view, w, h, dpr, undefined, s.time);
+  rd.render(withGhosts(s.doc.scene), s.view, w, h, dpr, undefined, s.time);
   const out: number[][] = [], px = new Uint8Array(4);
   for (const [wx, wy] of points) {
     const x = Math.round((w / 2 + (wx - s.view.cx) * s.view.zoom) * dpr), y = Math.round((h / 2 + (wy - s.view.cy) * s.view.zoom) * dpr);
@@ -86,7 +91,7 @@ export default function Viewport() {
       raf.current = 0;
       const s = useApp.getState(), el = box.current!, w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1;
       vp.w = w; vp.h = h;
-      const st = rd.render(viewAt(s.doc.scene, s.frame), s.view, w, h, dpr, undefined, s.time);      // layers outside their in / out points or not soloed are not drawn
+      const st = rd.render(withGhosts(viewAt(s.doc.scene, s.frame)), s.view, w, h, dpr, undefined, s.time);      // layers outside their in / out points or not soloed are not drawn
       const now = performance.now();
       live.frames.push(now); while (live.frames.length && now - live.frames[0] > 1000) live.frames.shift();
       Object.assign(live, { frameMs: st.ms, fps: live.frames.length, drawn: st.drawn, items: st.items, calls: st.calls, queued: st.queued, pages: st.pages, textures: st.textures });

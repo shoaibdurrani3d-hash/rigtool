@@ -195,6 +195,14 @@ Settings: rate, lifetime, size over life, colour over life, gravity / drag / win
 | 7 VFX + Camera | Emitters and shape effects with presets, camera presets, advanced shadows, line boil | A full 30 s scene with fire, smoke, rain and camera moves at 60 fps preview |
 | 8 Export + AI | Video export, AI upscale for tracing, Python sidecar, scripting API | Export matches the preview; a script builds a scene from a text description of places / mood |
 
+## 10b. Owner round 6 (2026-11-29): next phases after the story system
+1. **Timeline pro**: box-select keys, Space = play (timeline focused), S = scale keys, keys under the playhead highlighted, Ctrl+wheel zoom, Bezier handles in the graph, easing presets with settings (overshoot, elastic, bounce, anticipate, smooth), ghost frames (onion skin), per-layer motion blur.
+2. **Modifier fixes + Warp**: Example button + "what it needs" note per modifier, Wind on any object, modifier anchors / centres selectable + draggable + keyable on the canvas, rotatable keyable bounce floor, Time freeze modifier, Warp group (Illustrator: Arc, Arc Lower / Upper, Arch, Bulge, Shell Lower / Upper, Flag, Wave, Fish, Rise, Fisheye, Inflate, Squeeze, Twist; bend + H / V distortion, keyable).
+3. **Sun / time of day + gradients**: 6 am - 6 pm time slot with colour temperature driving sun position, sky, light colour, shadow length / direction, haze for the whole scene; keyed time = timelapse. Gradient across a multi-selection (one gradient over all) or per object, with direction; same for generators.
+4. **Depth view layers + masks**: insert gradient layers (angle, range, colour stops with alpha) and lights (point, area, portal) between depth layers; object masks (clip / invert / alpha / luma) on any object or layer; bump mask for texture detail.
+5. **Generators + Physics 2**: density, near / far size, clusters, shadow size, near / far; shadow receiver layer (an object on a chair shadows the chair); exact-shape collisions, point (soft body) jiggle, **Shatter** with piece styles (shards, voronoi, bricks, splinters, chunks, dust) and mixed styles, size variation, life, power, gravity, spin, fade.
+6. **Text Motion Designer** (banners): text layers (font, outline, shadow, gradient), per letter / word / line animations, a **preset + transitions library**, its own **background shapes builder** (advanced: shape stacks, patterns, gradients, animated shapes), banner sizes, export video / GIF / PNG.
+
 ## 11. Working rules for Tooner 2 (in addition to section 0 of the notes)
 - Every feature gets a real-pointer Playwright test that fails before and passes after; screenshots go in `tooner2/docs/shots/<stage>/`.
 - Every stage is compared with a reference image from the owner's sheets, side by side (section 7.8).
