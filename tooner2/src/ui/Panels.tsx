@@ -6,6 +6,8 @@ import { isLocked, updateNodes } from "../core/doc";
 import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
 import { angleOf, gradientAcross } from "../core/gradients";
+import { FX_FIELDS, FX_ICON, FX_LABEL, fxOf, setFx } from "../core/layerfx";
+import { bumpOf, defaultBump, isMaskSrc, makeMask, maskOf, releaseMask, setExtra, type BumpSpec, type MaskSpec } from "../core/masks";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
 import { removeKeys, setKey, toggleTrack } from "../core/anim";
@@ -78,6 +80,8 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         <h4>{grp.name}</h4>
         <div className="dim">{grp.gen ? "Generator: its settings are in the 🌲 Generator tab" : "Group"} · {grp.children.length} shapes</div>
         <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(useApp.getState().doc.scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
+        {fxOf(grp) ? <FxEditor id={grp.id} /> : null}
+        <MaskEditor ids={[grp.id]} />
         <p className="dim">Delete removes the whole group.</p>
       </div>
     );
@@ -124,6 +128,8 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         <Num label="Glow strength" min={0} max={3} step={0.05} value={a.glow.strength} onSet={(v) => edit("glow strength", (n) => ({ ...n, glow: { ...(n.glow ?? { color: "#ffb050", size: 30 }), strength: v } }))} /></> : null}
       <Num label="Soft edge" min={0} max={200} value={a.blur ?? 0} mixed={!all((n) => n.blur ?? 0)} onSet={(v) => edit("soft edge", (n) => { const { blur: _b, ...rest } = n; return v > 0 ? { ...rest, blur: v } : rest; })} />
       <Num label="Opacity %" min={0} max={100} value={a.opacity * 100} mixed={!all((n) => n.opacity)} onSet={(v) => edit("opacity", (n) => ({ ...n, opacity: v / 100 }))} kp={shapes.length === 1 ? { id: a.id, p: "opacity" } : undefined} />
+      <MaskEditor ids={sel} />
+      <BumpEditor shapes={shapes} />
       <label className="prop depth-slider" title="0 = backdrop (fixed to the frame, no haze), 1 = main plane, above 1 = foreground (moves more with the camera)"><span>Depth</span>
         <input type="range" min={0} max={1.5} step={0.01} value={a.depth} onChange={(e) => edit("depth", (n) => ({ ...n, depth: +e.target.value }))} /><code>{a.depth.toFixed(2)}</code></label>
     </div>
@@ -210,6 +216,56 @@ function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: strin
   );
 }
 
+// masks: Make mask (the topmost selected object cuts the others), mode alpha / brightness, invert, release; a mask object can be shown again
+function MaskEditor({ ids }: { ids: Id[] }) {
+  const sc = useApp((st) => st.doc.scene), [mode, setMode] = useState<MaskSpec["mode"]>("alpha");
+  const S = () => useApp.getState(), nodes = ids.map((id) => sc.nodes[id]).filter(Boolean), masked = nodes.filter((n) => maskOf(n)), srcs = nodes.filter((n) => isMaskSrc(n));
+  const m0 = masked[0] ? maskOf(masked[0])! : null;
+  const setM = (p: Partial<MaskSpec>, label: string) => S().setScene(nodes.reduce((acc, n) => { const m = maskOf(acc.nodes[n.id]); return m ? setExtra(acc, [n.id], { mask: { ...m, ...p } }) : acc; }, S().doc.scene), "Mask: " + label);
+  return <div className="mask-editor">
+    <h5>Mask</h5>
+    {nodes.length >= 2 ? <div className="row"><select className="mask-mode-new" value={mode} onChange={(e) => setMode(e.target.value as MaskSpec["mode"])}><option value="alpha">by shape (alpha)</option><option value="luma">by brightness (luma)</option></select>
+      <button className="mask-make" title="The topmost selected object becomes the mask of the others (it is hidden but stays editable)" onClick={() => { const r = makeMask(S().doc.scene, ids, mode); if (r.mask) { S().setScene(r.scene, "Make mask"); S().say("Mask made: " + (r.scene.nodes[r.mask]?.name ?? "") + " cuts the other objects (it is hidden; select it in the Scene list to edit / animate it)"); } }}>✂ Make mask</button></div> : null}
+    {m0 ? <>
+      <label className="prop"><span>Masked by</span><code className="mask-src">{sc.nodes[m0.id]?.name ?? "(gone)"}</code></label>
+      <label className="prop"><span>Mode</span><select className="mask-mode" value={m0.mode} onChange={(e) => setM({ mode: e.target.value as MaskSpec["mode"] }, "mode")}><option value="alpha">by shape (alpha)</option><option value="luma">by brightness (luma)</option></select></label>
+      <label className="prop chk"><input type="checkbox" className="mask-invert" checked={m0.invert} onChange={(e) => setM({ invert: e.target.checked }, "invert")} /><span>Invert (cut a hole)</span></label>
+      <div className="row"><button className="mask-select" onClick={() => S().select([m0.id])}>Select the mask</button><button className="mask-release" onClick={() => S().setScene(releaseMask(S().doc.scene, masked.map((n) => n.id)), "Release mask")}>Release</button></div>
+    </> : null}
+    {srcs.length ? <p className="dim mask-is-src">This object is a mask (hidden in the picture). <button className="mini mask-show" onClick={() => S().setScene(setExtra(S().doc.scene, srcs.map((n) => n.id), { isMask: undefined }), "Show mask object")}>Show it</button></p> : null}
+    {!m0 && !srcs.length && nodes.length < 2 ? <p className="dim">Select the object(s) to cut and the mask shape on top of them, then ✂ Make mask.</p> : null}
+  </div>;
+}
+// bump: a height map (noise / texture / other shapes) shades the surface from a light angle (or the key light)
+function BumpEditor({ shapes }: { shapes: ShapeNode[] }) {
+  const sc = useApp((st) => st.doc.scene), S = () => useApp.getState(), b = bumpOf(shapes[0]);
+  const set = (p: Partial<BumpSpec> | null, label: string) => S().setScene(setExtra(S().doc.scene, shapes.map((n) => n.id), { bump: p === null ? undefined : { ...(bumpOf(S().doc.scene.nodes[shapes[0].id]) ?? defaultBump()), ...p } }), "Bump: " + label, "bump:" + label);
+  const texs = Object.values(sc.textures ?? {});
+  return <div className="bump-editor">
+    <label className="prop chk"><input type="checkbox" className="bump-on" checked={!!b} onChange={(e) => set(e.target.checked ? {} : null, "on / off")} /><span>Bump (surface detail)</span></label>
+    {b ? <>
+      <label className="prop"><span>Height from</span><select className="bump-src" value={b.src} onChange={(e) => set({ src: e.target.value as BumpSpec["src"] }, "source")}><option value="noise">noise</option><option value="texture" disabled={!texs.length}>texture</option><option value="shapes">another object</option></select></label>
+      {b.src === "texture" ? <label className="prop"><span>Texture</span><select className="bump-tex" value={b.tex ?? ""} onChange={(e) => set({ tex: e.target.value }, "texture")}><option value="">pick…</option>{texs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label> : null}
+      {b.src === "shapes" ? <label className="prop"><span>Object</span><select className="bump-node" value={b.node ?? ""} onChange={(e) => set({ node: e.target.value }, "object")}><option value="">pick…</option>{Object.values(sc.nodes).filter((n) => !shapes.some((q) => q.id === n.id)).slice(0, 400).map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label> : null}
+      <Num label="Scale" min={1} max={2000} value={b.scale} onSet={(v) => set({ scale: v }, "scale")} />
+      <Num label="Strength" min={0} max={3} step={0.05} value={b.strength} onSet={(v) => set({ strength: v }, "strength")} />
+      <label className="prop chk"><input type="checkbox" className="bump-sun" checked={!!b.sun} onChange={(e) => set({ sun: e.target.checked }, "follow light")} /><span>Light from the key light / sun</span></label>
+      {!b.sun ? <Num label="Light angle°" min={-180} max={180} value={b.angle} onSet={(v) => set({ angle: v }, "angle")} /> : null}
+    </> : null}
+  </div>;
+}
+// an FX layer's settings (gradient layer / point / area / portal light): every change rebuilds its shapes
+function FxEditor({ id }: { id: Id }) {
+  const sc = useApp((st) => st.doc.scene), fx = fxOf(sc.nodes[id]); if (!fx) return null;
+  const set = (k: string, v: number | string) => useApp.getState().setScene(setFx(useApp.getState().doc.scene, id, { [k]: v }), FX_LABEL[fx.kind] + ": " + k, "fx:" + id + k);
+  return <div className="fx-editor" data-fx={fx.kind}>
+    <h5>{FX_ICON[fx.kind]} {FX_LABEL[fx.kind]}</h5>
+    {FX_FIELDS[fx.kind].map((f) => f.type === "color" ? <Color key={f.k} label={f.label} value={String(fx.p[f.k]).slice(0, 7)} onSet={(v) => set(f.k, v)} />
+      : f.type === "blend" ? <label key={f.k} className="prop"><span>{f.label}</span><select className="fx-blend" value={String(fx.p[f.k] ?? "normal")} onChange={(e) => set(f.k, e.target.value)}>{["normal", "multiply", "screen", "overlay", "add", "color"].map((m) => <option key={m}>{m}</option>)}</select></label>
+      : <Num key={f.k} label={f.label} min={f.min} max={f.max} step={f.step ?? 1} value={Number(fx.p[f.k]) || 0} onSet={(v) => set(f.k, v)} />)}
+    <p className="dim">Depth {sc.nodes[id].depth.toFixed(2)}: layers in front of it cover it, layers behind get its {fx.kind === "gradient" ? "gradient" : "light"}. Drag its card in the Depth view to move it.</p>
+  </div>;
+}
 // gradient direction + spread over several shapes: one gradient ACROSS the selection, or the same one on EACH object
 function GradSpread({ shapes }: { shapes: ShapeNode[] }) {
   const sc = useApp((st) => st.doc.scene), a0 = angleOf(sc, shapes[0]) ?? 90, kind = shapes[0].fill?.type === "radial" ? "radial" : "linear";

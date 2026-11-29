@@ -2,9 +2,15 @@
 // Runs inside the raster workers (OffscreenCanvas); the same code runs on the main thread for small urgent jobs (an edited shape: no flicker).
 import { geomBox, paintGlow, paintShape, strokePad } from "../core/geom";
 import type { Geom, Paint, Stroke } from "../core/types";
+import type { Aff } from "../core/geom";
 
 // glow: a blurred silhouette sprite (size in the shape's local units)
-export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number }
+// mask (phase 4): other shapes (in this shape's local space via rel) cut it - alpha or brightness, or inverted; bump: a height map (noise,
+// a texture fill or other shapes' brightness) shades its surface from a light angle
+export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff }
+export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean }
+export interface RasterBump { src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; tex?: Paint; items?: MaskItem[] }
+export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump }
 export interface RasterItem { key: string; x0: number; y0: number; w: number; h: number; px: number; py: number; pw: number; ph: number }      // local box (units) + its place in the batch bitmap (px)
 export interface BatchResult { bmp: ImageBitmap | null; W: number; H: number; items: RasterItem[]; empty: string[] }
 export const MAX_PX = 2040, SHEET = 2048, GAP = 2;
@@ -39,6 +45,54 @@ export function rasterBatch(jobs: RasterJob[]): { res: BatchResult; used: number
     if (it.job.glow) paintGlow(ctx, it.job.geom, it.job.glow.color, it.job.glow.size * it.k);
     else paintShape(ctx, it.job.geom, it.job.fill, it.job.stroke, (it.job.blur ?? 0) * it.k);
     ctx.restore();
+    if (it.job.bump && !it.job.glow) applyBump(ctx, it, it.job.bump);
+    if (it.job.mask && !it.job.glow) applyMask(ctx, it, it.job.mask);
   }
   return { res: { bmp: cv.transferToImageBitmap(), W, H, items: items.map(({ job: _j, k: _k, ...r }) => r), empty }, used };
+}
+
+// ---- masks + bump (phase 4) ----
+type It = RasterItem & { k: number };
+// the mask / height shapes drawn into a canvas the size of the item, in the item's local units
+function itemsCanvas(it: It, items: MaskItem[], white: boolean): OffscreenCanvas {
+  const c = new OffscreenCanvas(it.pw, it.ph), x = c.getContext("2d")!;
+  for (const m of items) {
+    x.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); x.transform(m.rel[0], m.rel[1], m.rel[2], m.rel[3], m.rel[4], m.rel[5]);
+    paintShape(x, m.geom, white ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, null);
+  }
+  return c;
+}
+function applyMask(ctx: OffscreenCanvasRenderingContext2D, it: It, M: RasterMask) {
+  const c = itemsCanvas(it, M.items, M.mode === "alpha");
+  if (M.mode === "luma") {      // brightness -> coverage
+    const x = c.getContext("2d")!, d = x.getImageData(0, 0, it.pw, it.ph), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { const l = (0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2]) / 255; a[i + 3] = Math.round(a[i + 3] * l); }
+    x.putImageData(d, 0, 0);
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath(); ctx.rect(it.px, it.py, it.pw, it.ph); ctx.clip();
+  ctx.globalCompositeOperation = M.invert ? "destination-out" : "destination-in"; ctx.drawImage(c, it.px, it.py);
+  ctx.restore();
+}
+const hash2 = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const vnoise = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (hash2(i, j) * (1 - u) + hash2(i + 1, j) * u) * (1 - v) + (hash2(i, j + 1) * (1 - u) + hash2(i + 1, j + 1) * u) * v; };
+function applyBump(ctx: OffscreenCanvasRenderingContext2D, it: It, B: RasterBump) {
+  const W = it.pw, H = it.ph; if (W < 3 || H < 3 || W * H > 1_600_000) return;
+  const h = new Float32Array(W * H);
+  if (B.src === "noise") {
+    const sc = Math.max(0.5, B.scale);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const lx = (it.x0 + x / it.k) / sc, ly = (it.y0 + y / it.k) / sc; h[y * W + x] = vnoise(lx, ly) * 0.6 + vnoise(lx * 2.3 + 5, ly * 2.3 + 9) * 0.3 + vnoise(lx * 5.1, ly * 5.1) * 0.1; }
+  } else {
+    let c: OffscreenCanvas;
+    if (B.src === "texture" && B.tex) { c = new OffscreenCanvas(W, H); const x = c.getContext("2d")!; x.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); paintShape(x, { type: "rect", w: it.w * 2, h: it.h * 2 }, B.tex, null); }
+    else c = itemsCanvas(it, B.items ?? [], false);
+    const a = c.getContext("2d")!.getImageData(0, 0, W, H).data;
+    for (let i = 0, p = 0; i < a.length; i += 4, p++) h[p] = ((0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2]) / 255) * (a[i + 3] / 255);
+  }
+  const img = ctx.getImageData(it.px, it.py, W, H), d = img.data, an = (B.angle * Math.PI) / 180, lx = Math.cos(an), ly = Math.sin(an), k = B.strength * (B.src === "noise" ? Math.max(1, B.scale * it.k) * 0.35 : 2.2);      // noise: slopes per pixel are tiny at big scales
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const p = y * W + x, o = p * 4; if (!d[o + 3]) continue;
+    const nx = h[p - 1] - h[p + 1], ny = h[p - W] - h[p + W], sh = (nx * lx + ny * ly) * k * 255;      // light comes FROM the angle: slopes facing it brighten
+    d[o] = Math.max(0, Math.min(255, d[o] + sh)); d[o + 1] = Math.max(0, Math.min(255, d[o + 1] + sh)); d[o + 2] = Math.max(0, Math.min(255, d[o + 2] + sh));
+  }
+  ctx.putImageData(img, it.px, it.py);
 }

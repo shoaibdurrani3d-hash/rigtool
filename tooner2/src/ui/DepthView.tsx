@@ -2,16 +2,17 @@
 // parallax depth (Depth) or by its stacking order (Stack). Click a card = select it; drag a card sideways = change its depth (Depth mode,
 // every shape in it) or move it in the stacking order (Stack mode). The main view updates live.
 import { useEffect, useRef, useState } from "react";
-import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
-import { isLocked, reorder, subtree, updateNodes } from "../core/doc";
+import type { Id, Scene, ShapeNode } from "../core/types";
+import { isLocked, reorder, updateNodes } from "../core/doc";
+import { FX_ICON, FX_LABEL, fxOf, insertFx, type FxKind } from "../core/layerfx";
 import { affMul, paintShape, worldAff } from "../core/geom";
 import { useApp } from "./store";
 
 type DMode = "depth" | "stack";
 interface Card { id: Id; name: string; depth: number; order: number; x: number; y: number; w: number; h: number; shapes: ShapeNode[] }
 const S = () => useApp.getState();
-const shapesOf = (sc: Scene, id: Id): ShapeNode[] => subtree(sc, id, []).map((i) => sc.nodes[i]).filter((n): n is ShapeNode => n?.kind === "shape" && n.visible && !n.name.endsWith("cast shadow"));
-export const layerDepth = (sc: Scene, id: Id) => { const sh = shapesOf(sc, id); return sh.length ? sh.reduce((a, n) => a + n.depth, 0) / sh.length : (sc.nodes[id] as SceneNode | undefined)?.depth ?? 1; };
+import { layerDepth, shapesOf } from "../core/layerDepth";
+export { layerDepth };
 // the cards and where they stand (x along the row); equal depths fan out a little so each one shows
 export function layout(sc: Scene, mode: DMode, W: number, H: number): Card[] {
   const ids = sc.root.filter((id) => sc.nodes[id]?.visible !== false), fw = sc.frame.w, fh = sc.frame.h;
@@ -56,7 +57,8 @@ export function DepthView() {
           for (const n of cd.shapes) { const m = affMul([k, 0, 0, k, 0, 0], worldAff(sc, n, false)); x.setTransform(base.multiply(new DOMMatrix([m[0], m[1], m[2], m[3], m[4], m[5]]))); x.globalAlpha = Math.max(0.05, n.opacity); try { paintShape(x, n.geom, n.fill, n.stroke); } catch { /* a paint the 2D canvas cannot draw */ } }
           x.restore();
         }
-        x.lineWidth = on ? 2.5 : 1; x.strokeStyle = on ? "#4da3ff" : hot ? "#cfe3ff" : "#5a6478"; x.strokeRect(0, 0, cd.w, cd.h);
+        const isFx = !!fxOf(sc.nodes[cd.id]); if (isFx) x.setLineDash([5, 4]);
+        x.lineWidth = on ? 2.5 : 1; x.strokeStyle = on ? "#4da3ff" : hot ? "#cfe3ff" : isFx ? "#e0b050" : "#5a6478"; x.strokeRect(0, 0, cd.w, cd.h); x.setLineDash([]);
         x.restore();
       }
       // labels in lanes: one that would overlap the last label in its lane goes to the next lane (the selected / hovered one always shows)
@@ -91,6 +93,7 @@ export function DepthView() {
       <div className="t2-depth-head"><b>Depth view</b>
         <span className="seg depth-mode">{([["depth", "Depth (parallax)"], ["stack", "Stack order"]] as const).map(([v, l]) => <button key={v} data-v={v} className={mode === v ? "on" : ""} onClick={() => setMode(v)}>{l}</button>)}</span>
         <span className="dim">click = select · drag a card sideways = {mode === "depth" ? "change its depth" : "move it in the stack"}</span>
+        <FxAdd />
         <button className="depth-close" title="Close the depth view" onClick={() => useApp.setState({ depthView: false })}>×</button>
       </div>
       <div className="t2-depth-body" ref={box}
@@ -115,4 +118,15 @@ export function DepthView() {
       </div>
     </div>
   );
+}
+// add a gradient layer or a light between the selected layer and its neighbour (in front of it or behind it)
+function FxAdd() {
+  const sel = useApp((st) => st.selection), sc = useApp((st) => st.doc.scene), [side, setSide] = useState<"front" | "behind">("front");
+  const top = sel.length === 1 ? (sc.root.includes(sel[0]) ? sel[0] : null) : null;
+  const add = (k: FxKind) => { const r = insertFx(S().doc.scene, k, top, side); S().setScene(r.scene, "Add " + FX_LABEL[k]); S().select([r.id]); };
+  return <span className="depth-fx" title={top ? "Insert between the selected layer and the next one" : "Select a layer card first (or it goes on top)"}>
+    <select className="depth-fx-side" value={side} onChange={(e) => setSide(e.target.value as "front" | "behind")}><option value="front">in front of</option><option value="behind">behind</option></select>
+    <span className="dim">{top ? "“" + (sc.nodes[top]?.name ?? "").slice(0, 14) + "”" : "top"}:</span>
+    {(["gradient", "point", "area", "portal"] as FxKind[]).map((k) => <button key={k} className={"depth-add-" + k} title={"Add a " + FX_LABEL[k]} onClick={() => add(k)}>{FX_ICON[k]} {k === "gradient" ? "Gradient" : k === "point" ? "Point" : k === "area" ? "Area" : "Portal"}</button>)}
+  </span>;
 }
