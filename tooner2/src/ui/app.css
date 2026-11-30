@@ -349,3 +349,17 @@ body.t2-scrubbing, body.t2-scrubbing * { cursor: ew-resize !important; user-sele
 .tl-row.auclip.muted { opacity: .5; }
 .au-bar { position: absolute; top: 3px; height: 18px; background: #2a4d78; border: 1px solid #5a8ac8; border-radius: 3px; overflow: hidden; cursor: grab; box-sizing: border-box; }
 .au-bar.muted { opacity: .4; }
+/* captions editor */
+.cap-editor { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.cap-editor h5 { margin: 2px 0 6px; font-size: 13px; }
+.cap-editor h6 { margin: 10px 0 4px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+.cap-script { width: 100%; box-sizing: border-box; resize: vertical; }
+.cap-editor .seg { display: flex; border: 1px solid #4a5060; border-radius: 4px; overflow: hidden; margin: 4px 0; }
+.cap-editor .seg button { flex: 1; border-radius: 0; padding: 3px 4px; font-size: 11px; background: #26262c; border-right: 1px solid #4a5060; }
+.cap-editor .seg button.on { background: #2f6fd0; color: #fff; }
+.cap-srt { cursor: pointer; padding: 2px 6px; border: 1px solid #3a4150; border-radius: 3px; font-size: 11px; }
+.cap-words { display: flex; flex-wrap: wrap; gap: 3px; max-height: 220px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 4px; }
+.cap-w { font-size: 11px; padding: 1px 5px; background: #26262c; border: 1px solid #3a4150; border-radius: 3px; }
+.cap-w.emph { background: #6a2a20; color: #fff; }
+.cap-name input { width: 45%; }
+.cap-colors { display: flex; gap: 8px; align-items: center; font-size: 11px; }

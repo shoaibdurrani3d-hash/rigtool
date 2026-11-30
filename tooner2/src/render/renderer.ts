@@ -20,6 +20,7 @@ import { deformShape, targetBox, type DefCtx } from "../core/deform";
 import { shatterPieces } from "../core/shatter";
 import { fontsChanged, loadUserFont } from "../core/fonts";
 import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TMSpec, type TMU } from "../core/textmotion";
+import { flashShape, screenFx } from "../core/captions";
 import { appearOf, cardAnim, cardOf, meterAt, meterLabel } from "../core/cards";
 import { anchorOf, arrowPoints, boxEdge, drawOnGeom, drawOnOf, headGeom, polyD, trimPoints, type Callout } from "../core/callout";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
@@ -263,7 +264,7 @@ export class Renderer {
     this.frame++;
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, cam = scene.camera, fw = scene.frame.w, fh = scene.frame.h;
+    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = screenFx(scene, time), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
     interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number] }
@@ -410,10 +411,10 @@ export class Renderer {
           const g0 = nd.geom as Extract<ShapeNode["geom"], { type: "text" }>, q = tmu.layer === "plate" ? tmPlateState(tmCur.spec.anim, tmu.n, tm * fpsA) : tmState(tmCur.spec.anim, tmu, tm * fpsA, fpsA, g0.size, tmCur.all);
           if (q.dx || q.dy || q.rot || q.sx !== 1 || q.sy !== 1) local = affMul(parent, affOf({ x: t.x + q.dx, y: t.y + q.dy, rot: t.rot + q.rot, sx: t.sx * q.sx, sy: t.sy * q.sy }));
           o *= q.op;
-          const bl = Math.round(q.blur / 2) * 2, txt = q.text !== undefined && g0.type === "text" && q.text !== g0.text ? q.text : undefined;
-          if (bl > 0 || txt !== undefined) {      // a changed copy, reused frame to frame (stable raster keys)
-            const ck = bl + "|" + (txt ?? ""), base = nd; let m = tmNodes.get(base); if (!m) { m = new Map(); tmNodes.set(base, m); }
-            let v = m.get(ck); if (!v) { v = { ...base, ...(bl > 0 ? { blur: (base.blur ?? 0) + bl } : {}), ...(txt !== undefined ? { geom: { ...g0, text: txt } } : {}) } as ShapeNode; if (m.size > 200) m.clear(); m.set(ck, v); }
+          const bl = Math.round(q.blur / 2) * 2, txt = q.text !== undefined && g0.type === "text" && q.text !== g0.text ? q.text : undefined, hic = q.hi && tmu.layer === "face" ? q.hi : undefined;
+          if (bl > 0 || txt !== undefined || hic) {      // a changed copy, reused frame to frame (stable raster keys)
+            const ck = bl + "|" + (txt ?? "") + "|" + (hic ?? ""), base = nd; let m = tmNodes.get(base); if (!m) { m = new Map(); tmNodes.set(base, m); }
+            let v = m.get(ck); if (!v) { v = { ...base, ...(bl > 0 ? { blur: (base.blur ?? 0) + bl } : {}), ...(txt !== undefined ? { geom: { ...g0, text: txt } } : {}), ...(hic ? { fill: { type: "solid", color: hic } } : {}) } as ShapeNode; if (m.size > 200) m.clear(); m.set(ck, v); }
             nd = v;
           }
         }
@@ -548,6 +549,7 @@ export class Renderer {
       }
     };
     walk(scene.root, [1, 0, 0, 1, 0, 0], 1);
+    if (sfxScreen.flash) { const fl = flashShape(fw, fh, sfxScreen.flash.color); override.set(fl.id, fl); walk([fl.id], [1, 0, 0, 1, 0, 0], sfxScreen.flash.a); override.delete(fl.id); }      // a caption emotion's flash
     const ordered = depthSortRuns(scene, vis, (v) => v.nd);      // neighbouring generators: drawn by distance (far tree behind near grass)
     // lights (Stage 3): the scene's lights + (autoLights) lamps / fires on screen; at most 8 reach the shader
     const camL = camAff(cam, fw, fh, 1), camS = affScale(camL), LT: { x: number; y: number; r: number; I: number; col: [number, number, number]; spot: [number, number, number, number]; light: Light | null; X?: [number, number, number, number]; Y?: [number, number, number, number] }[] = [];

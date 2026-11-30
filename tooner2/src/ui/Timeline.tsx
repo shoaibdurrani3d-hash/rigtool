@@ -10,6 +10,7 @@ import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
 import { audioOf, durationOf, newClipId, peaks, type AudioClip } from "../core/audio";
 import { SFX } from "../core/sfx";
+import { setCaptions } from "../core/captions";
 import { pcmFor, preview } from "./audioPlayer";
 import { decodeAsset } from "../render/audioDecode";
 import { FX_FIELDS, FX_ICON, fxOf } from "../core/layerfx";
@@ -227,6 +228,7 @@ export function Timeline() {
           <div className="tl-layer" data-layer="audio">
             <div className="tl-row layer audiorow"><span className="nm">🔊 Sound</span>
               <select className="au-add" value="" title="Add a sound effect at the playhead" onChange={(e) => { if (e.target.value) addClip({ kind: "sfx", sfx: e.target.value, name: SFX.find((q) => q.id === e.target.value)?.label ?? e.target.value, track: "sfx" }); }}><option value="">+ effect…</option>{SFX.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select>
+              <button className="mini au-cc" title="Captions: from a script (lined up to a voice clip) or an SRT / VTT file" onClick={() => { const r = setCaptions(S().doc.scene, {}); commit(r.scene, "Captions"); S().select([r.id]); }}>CC</button>
               <label className="mini au-import" title="Import a sound file (voice, music, effect) at the playhead">⤓ file<input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" style={{ display: "none" }} onChange={(e) => importAudio(e.target.files?.[0])} /></label>
             </div>
             {clips.map((c) => <div key={c.id} className={"tl-row tlprop auclip" + (c.mute ? " muted" : "")} data-clip={c.id}>
@@ -236,6 +238,7 @@ export function Timeline() {
               <input type="number" className="pv au-vol" title="Volume %" min={0} max={300} value={Math.round(c.vol * 100)} onChange={(e) => setClip(c.id, { vol: Math.max(0, +e.target.value) / 100 }, "volume")} />
               <input type="number" className="pv au-fin" title="Fade in (frames)" min={0} value={c.fadeIn} onChange={(e) => setClip(c.id, { fadeIn: Math.max(0, +e.target.value) }, "fade in")} />
               <input type="number" className="pv au-fout" title="Fade out (frames)" min={0} value={c.fadeOut} onChange={(e) => setClip(c.id, { fadeOut: Math.max(0, +e.target.value) }, "fade out")} />
+              {c.kind === "file" ? <button className="mini au-ccv" title="Captions for this voice clip" onClick={() => { const r = setCaptions(S().doc.scene, { voice: c.id }); commit(r.scene, "Captions"); S().select([r.id]); }}>CC</button> : null}
               <button className="addk au-del" title="Remove this sound" onClick={() => commit({ ...S().doc.scene, audio: { ...audioOf(S().doc.scene), clips: audioOf(S().doc.scene).clips.filter((q) => q.id !== c.id) } }, "Remove sound")}>×</button>
             </div>)}
           </div>

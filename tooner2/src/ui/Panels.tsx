@@ -10,6 +10,8 @@ import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, setFx } from "../core/la
 import { GradientBar } from "./GradientBar";
 import { TextMotionEditor } from "./TextMotionPanel";
 import { CardEditor } from "./CardPanel";
+import { CaptionEditor } from "./CaptionPanel";
+import { captionsOf } from "../core/captions";
 import { cardOf } from "../core/cards";
 import { tmOf } from "../core/textmotion";
 import { SHADE_TYPES, defaultShade, lightSources, type ShadeSpec } from "../core/shading";
@@ -26,7 +28,7 @@ export function Outliner() {
   const [edit, setEdit] = useState<Id | null>(null), [olFold, setOlFold] = useState(false);
   // groups fold: generators start folded (a forest has thousands of parts), plain groups start open
   const [fold, setFold] = useState<Record<Id, boolean>>({});
-  const isOpen = (n: SceneNode) => fold[n.id] ?? !(n.kind === "group" && (n.gen || tmOf(n) || cardOf(n)));      // generators and Text motion blocks start folded
+  const isOpen = (n: SceneNode) => fold[n.id] ?? !(n.kind === "group" && (n.gen || tmOf(n) || cardOf(n) || captionsOf(n)));      // generators and Text motion blocks start folded
   const selSet = new Set(sel);
   const rows: { n: SceneNode; depth: number; count?: number; inSel?: boolean }[] = [];
   const walk = (ids: Id[], d: number) => { for (let i = ids.length - 1; i >= 0; i--) { const n = scene.nodes[ids[i]]; if (!n) continue;
@@ -90,8 +92,9 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         {fxOf(grp) ? <FxEditor id={grp.id} /> : null}
         {tmOf(grp) ? <TextMotionEditor id={grp.id} /> : null}
         {cardOf(grp) ? <CardEditor id={grp.id} /> : null}
+        {captionsOf(grp) ? <CaptionEditor id={grp.id} /> : null}
         <MaskEditor ids={[grp.id]} />
-        {!grp.gen && !fxOf(grp) ? <LightShadow ids={[grp.id]} /> : null}
+        {!grp.gen && !fxOf(grp) && !captionsOf(grp) ? <LightShadow ids={[grp.id]} /> : null}
         <p className="dim">Delete removes the whole group.</p>
       </div>
     );

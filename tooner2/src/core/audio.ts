@@ -6,6 +6,7 @@ import type { Scene } from "./types";
 import { sfxSamples, SR } from "./sfx";
 import { tmOf, layoutTM, unitIndex, type TMSpec } from "./textmotion";
 import { cardOf } from "./cards";
+import { EMOS, captionsGroup, captionsOf, emoEvents } from "./captions";
 
 export type Track = "voice" | "music" | "sfx";
 export interface AudioClip { id: string; name: string; kind: "sfx" | "file"; sfx?: string; asset?: string; track: Track; at: number; vol: number; fadeIn: number; fadeOut: number; trim: number; len?: number; mute?: boolean }
@@ -41,6 +42,8 @@ export function audioEvents(s: Scene): AudioEvent[] {
       if (cd.sound.items) cd.items.forEach((_, i) => out.push({ t: (t0 + 10 + i * a.stagger) / fps, key: "sfx:" + cd.sound!.items, vol: cd.sound!.vol * 0.9 * master, fadeIn: 0, fadeOut: 0, trim: 0 }));
     }
   }
+  const cg = captionsGroup(s), cs = cg ? captionsOf(cg) : null;      // caption emotions: their sound when the tagged words are said
+  if (cs && cg!.visible && cs.fx.sound && !A.mute?.sfx) for (const e of emoEvents(cs)) { const E = EMOS.find((q) => q.v === e.emo); if (E) out.push({ t: e.t, key: "sfx:" + E.sfx, vol: 0.6 * cs.fx.strength * master, fadeIn: 0, fadeOut: 0, trim: 0 }); }
   return out.sort((a, b) => a.t - b.t);
 }
 // samples for a key: built-in effects are synthesised; files come from `files` (decoded elsewhere)

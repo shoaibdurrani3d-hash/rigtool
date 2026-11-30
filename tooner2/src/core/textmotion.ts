@@ -18,7 +18,8 @@ export interface TMStyle {
   plate?: { shape: "pill" | "box" | "sharp" | "underline"; color: string; pad: number; border: string | null; borderW: number; opacity: number } | null;      // a plate behind the text (badges, stamps)
   persp?: { taper: number; tilt: number } | null;      // signs on surfaces: letters shrink toward the end (taper = end size) on a tilted baseline
 }
-export interface TMAnim { unit: TMUnit; inP: string; inDur: number; stagger: number; order: "forward" | "backward" | "center" | "edges" | "random"; emP: string; emAmt: number; emSpeed: number; outP: string; outDur: number; outStagger: number; at: number; hold: number }
+export interface TMAnim { unit: TMUnit; inP: string; inDur: number; stagger: number; order: "forward" | "backward" | "center" | "edges" | "random"; emP: string; emAmt: number; emSpeed: number; outP: string; outDur: number; outStagger: number; at: number; hold: number;
+  times?: number[]; hi?: { color: string; on: [number, number][] } }      // times = each unit's own start frame (captions: when the word is said); hi = highlight colour while [from, to) (karaoke)
 export interface TMSpec { text: string; aside: string; style: TMStyle; anim: TMAnim; callout?: import("./callout").Callout; sound?: import("./audio").TMSound }
 export interface TMU { i: number; n: number; layer: "face" | "outline" | "extrude" | "shadow" | "plate"; ch?: string }      // a shape's unit (ch = its text, for count / scramble)
 
@@ -127,7 +128,7 @@ const oBack = (p: number, s = 1.9) => 1 + (s + 1) * (p - 1) ** 3 + s * (p - 1) *
 const oElastic = (p: number) => (p <= 0 ? 0 : p >= 1 ? 1 : 2 ** (-10 * p) * Math.sin((p * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1);
 const oBounce = (p: number) => { const n = 7.5625, d = 2.75; return p < 1 / d ? n * p * p : p < 2 / d ? n * (p -= 1.5 / d) * p + 0.75 : p < 2.5 / d ? n * (p -= 2.25 / d) * p + 0.9375 : n * (p -= 2.625 / d) * p + 0.984375; };
 const hash = (a: number, b: number) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
-export interface TMState { dx: number; dy: number; rot: number; sx: number; sy: number; op: number; blur: number; text?: string }
+export interface TMState { dx: number; dy: number; rot: number; sx: number; sy: number; op: number; blur: number; text?: string; hi?: string }
 const ID = (): TMState => ({ dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, op: 1, blur: 0 });
 type Fx = (p: number, s: number, i: number, n: number) => Partial<TMState>;      // p = 0..1 progress, s = font size, i / n = unit
 export const TM_IN: Record<string, { label: string; f: Fx }> = {
@@ -198,7 +199,7 @@ function rank(i: number, n: number, order: TMAnim["order"]): number {
 // when the whole block is fully in / starts going out / is gone (frames)
 export function tmTimes(a: TMAnim, n: number): { inEnd: number; outStart: number; end: number } {
   const span = a.order === "center" || a.order === "edges" ? (n - 1) / 2 : n - 1;
-  const inEnd = a.at + Math.max(0, span) * a.stagger + a.inDur, outStart = a.hold < 0 || a.outP === "stay" ? Infinity : inEnd + a.hold;
+  const inEnd = (a.times?.length ? Math.max(...a.times) : a.at + Math.max(0, span) * a.stagger) + a.inDur, outStart = a.hold < 0 || a.outP === "stay" ? Infinity : inEnd + a.hold;
   return { inEnd, outStart, end: outStart + Math.max(0, span) * a.outStagger + a.outDur };
 }
 const SCR = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#$%&";
@@ -213,7 +214,7 @@ export function tmPlateState(a: TMAnim, n: number, f: number): TMState {
 // a unit's state at frame f (fps for the emphasis clock); size = font size; ch = its text (count / scramble)
 export function tmState(a: TMAnim, u: TMU, f: number, fps: number, size: number, all?: string): TMState {
   const n = u.n, r = rank(u.i, n, a.order), st = ID(), T = tmTimes(a, n);
-  const t0 = a.at + r * a.stagger, pin = a.inDur > 0 ? cl((f - t0) / a.inDur) : f >= t0 ? 1 : 0;
+  const t0 = a.times?.[u.i] ?? a.at + r * a.stagger, pin = a.inDur > 0 ? cl((f - t0) / a.inDur) : f >= t0 ? 1 : 0;
   if (f < t0) return { ...st, op: 0 };
   const merge = (q: Partial<TMState>) => { st.dx += q.dx ?? 0; st.dy += q.dy ?? 0; st.rot += q.rot ?? 0; st.sx *= q.sx ?? 1; st.sy *= q.sy ?? 1; st.op *= q.op ?? 1; st.blur += q.blur ?? 0; };
   merge((TM_IN[a.inP] ?? TM_IN.fade).f(pin, size, u.i, n));
@@ -221,6 +222,7 @@ export function tmState(a: TMAnim, u: TMU, f: number, fps: number, size: number,
   if (a.inP === "count" && all !== undefined) st.text = countText(all, u, oCubic(pin));
   const os = T.outStart + (a.outP === "typeOff" ? n - 1 - u.i : r) * a.outStagger;      // out in the same order (Backspace: from the end)
   if (f >= t0 + a.inDur && f < os) merge((TM_EM[a.emP] ?? TM_EM.none).f((f - t0 - a.inDur) / fps, size, u.i, a.emAmt * (a.emSpeed > 0 ? 1 : 0)));
+  const hw = a.hi?.on[u.i]; if (hw && f >= hw[0] && f < hw[1]) st.hi = a.hi!.color;      // karaoke: this word is being said
   if (f >= os) { const po = a.outDur > 0 ? cl((f - os) / a.outDur) : 1; merge((TM_OUT[a.outP] ?? TM_OUT.fade).f(po, size, u.i, n)); }
   return st;
 }
