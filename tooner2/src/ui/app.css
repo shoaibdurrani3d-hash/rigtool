@@ -326,3 +326,16 @@ body.t2-scrubbing, body.t2-scrubbing * { cursor: ew-resize !important; user-sele
 .tm-presets button { font-size: 11px; padding: 3px 2px; background: #26262c; }
 .tm-outline { display: flex; gap: 4px; align-items: center; margin: 2px 0; }
 .tm-outline input[type="number"] { width: 56px; }
+/* Card editor */
+.card-editor { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.card-editor h5 { margin: 2px 0 6px; font-size: 13px; }
+.card-editor h6 { margin: 10px 0 4px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+.card-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.card-kinds button { font-size: 11px; padding: 4px 3px; background: #26262c; }
+.card-kinds button.on { background: #2f6fd0; color: #fff; }
+.card-body { width: 100%; box-sizing: border-box; resize: vertical; }
+.card-item { display: flex; gap: 4px; align-items: center; margin: 2px 0; }
+.card-item .ci-text { flex: 1; min-width: 60px; }
+.card-item .ci-note { width: 80px; }
+.card-item .ci-value { width: 52px; }
+.card-item .ci-art { width: 80px; }

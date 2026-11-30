@@ -9,6 +9,8 @@ import { angleOf, gradientAcross } from "../core/gradients";
 import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, setFx } from "../core/layerfx";
 import { GradientBar } from "./GradientBar";
 import { TextMotionEditor } from "./TextMotionPanel";
+import { CardEditor } from "./CardPanel";
+import { cardOf } from "../core/cards";
 import { tmOf } from "../core/textmotion";
 import { SHADE_TYPES, defaultShade, lightSources, type ShadeSpec } from "../core/shading";
 import { bumpOf, castOf, defaultBump, defaultCast, isMaskSrc, makeMask, maskOf, releaseMask, setExtra, type BumpSpec, type CastSpec, type MaskSpec } from "../core/masks";
@@ -24,7 +26,7 @@ export function Outliner() {
   const [edit, setEdit] = useState<Id | null>(null), [olFold, setOlFold] = useState(false);
   // groups fold: generators start folded (a forest has thousands of parts), plain groups start open
   const [fold, setFold] = useState<Record<Id, boolean>>({});
-  const isOpen = (n: SceneNode) => fold[n.id] ?? !(n.kind === "group" && (n.gen || tmOf(n)));      // generators and Text motion blocks start folded
+  const isOpen = (n: SceneNode) => fold[n.id] ?? !(n.kind === "group" && (n.gen || tmOf(n) || cardOf(n)));      // generators and Text motion blocks start folded
   const selSet = new Set(sel);
   const rows: { n: SceneNode; depth: number; count?: number; inSel?: boolean }[] = [];
   const walk = (ids: Id[], d: number) => { for (let i = ids.length - 1; i >= 0; i--) { const n = scene.nodes[ids[i]]; if (!n) continue;
@@ -87,6 +89,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(useApp.getState().doc.scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
         {fxOf(grp) ? <FxEditor id={grp.id} /> : null}
         {tmOf(grp) ? <TextMotionEditor id={grp.id} /> : null}
+        {cardOf(grp) ? <CardEditor id={grp.id} /> : null}
         <MaskEditor ids={[grp.id]} />
         {!grp.gen && !fxOf(grp) ? <LightShadow ids={[grp.id]} /> : null}
         <p className="dim">Delete removes the whole group.</p>

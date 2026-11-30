@@ -20,6 +20,7 @@ import { deformShape, targetBox, type DefCtx } from "../core/deform";
 import { shatterPieces } from "../core/shatter";
 import { fontsChanged, loadUserFont } from "../core/fonts";
 import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TMSpec, type TMU } from "../core/textmotion";
+import { appearOf, cardAnim, cardOf, meterAt, meterLabel } from "../core/cards";
 import { anchorOf, arrowPoints, boxEdge, drawOnGeom, drawOnOf, headGeom, polyD, trimPoints, type Callout } from "../core/callout";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
@@ -288,6 +289,7 @@ export class Renderer {
     const override = new Map<Id, SceneNode>(), shadeNodes = new WeakMap<object, Map<string, ShapeNode>>(), srcL = lightSources(scene);
     let shadeCur: ShadeSpec | null = null, shading = false;
     let tmCur: { spec: TMSpec; all: string } | null = null;      // the Text Motion block being drawn
+    const meterBusy = new Set<Id>(), artBusy = new Set<Id>();      // cards: a meter drawn through its cut / an object drawn inside a token
     const belowCache = new Map<Id, Id | null>(); let order: ShapeNode[] | null = null;
     const belowOf = (id: Id, bx: number, by: number): Id | null => {      // the topmost shape drawn before this object whose box holds its base
       if (belowCache.has(id)) return belowCache.get(id)!;
@@ -421,6 +423,23 @@ export class Renderer {
         if (nd.kind === "group" && sunSt && nd.gen?.asset === "moon" && nd.children.length) {      // Sun & time: the drawn sun / moon travels with the sun
           const c0 = scene.nodes[nd.children[0]]; if (c0) local = affMul(parent, affMul([1, 0, 0, 1, sunSt.x - c0.t.x, sunSt.y - c0.t.y], affOf(t)));
         }
+        const apA = appearOf(nd) ?? (nd.kind === "group" ? (() => { const cs0 = cardOf(nd); return cs0 ? cardAnim(cs0.anim) : null; })() : null);
+        if (apA) {      // appears / leaves on its own (card parts one after another, the card itself)
+          const q = tmState(apA, { i: 0, n: 1, layer: "face" }, tm * fpsA, fpsA, 120);
+          if (q.dx || q.dy || q.rot || q.sx !== 1 || q.sy !== 1) local = affMul(parent, affOf({ x: t.x + q.dx, y: t.y + q.dy, rot: t.rot + q.rot, sx: t.sx * q.sx, sy: t.sy * q.sy }));
+          o *= q.op; if (o <= 0) continue;
+        }
+        const cu = nd.kind === "shape" ? (nd.extra as { cardu?: { role: string; w?: number; values?: { f: number; v: number }[]; fmt?: "%" | "value" | "none"; max?: number; ref?: Id; r?: number } } | undefined)?.cardu : undefined;
+        if (cu?.role === "meterFill" && !meterBusy.has(id) && nd.kind === "shape") {      // a meter: the full bar, cut to its value now
+          const v = Math.max(0, Math.min(1, meterAt(cu.values ?? [], tm * fpsA))), W = cu.w ?? 100; if (v <= 0.001) continue;
+          const g0 = geomBox(nd.geom), hh = (g0.y1 - g0.y0) * 3;
+          maskStack.push({ direct: { geom: { type: "rect", w: Math.round(v * W * 2) / 2, h: hh }, world: affMul(local, [1, 0, 0, 1, -W / 2 + (v * W) / 2, 0]) } });
+          meterBusy.add(id); walk([id], parent, op, wctx, dfr, dctx, repOn, tm0, fxc, echoOn); meterBusy.delete(id); maskStack.pop(); continue;
+        }
+        if (cu?.role === "meterText" && nd.kind === "shape" && nd.geom.type === "text") {      // the meter's number now
+          const txt = meterLabel(Math.max(0, Math.min(1, meterAt(cu.values ?? [], tm * fpsA))), cu.fmt ?? "%", cu.max ?? 100), base = nd; let m = tmNodes.get(base); if (!m) { m = new Map(); tmNodes.set(base, m); }
+          let v = m.get(txt); if (!v) { v = { ...base, geom: { ...base.geom, text: txt } } as ShapeNode; if (m.size > 300) m.clear(); m.set(txt, v); } nd = v;
+        }
         const dOn = nd.kind === "shape" ? drawOnOf(nd) : null;
         if (dOn && nd.kind === "shape") {      // draw-on: the outline grows from its start over its frames (routes, underlines)
           const pr = Math.max(0, Math.min(1, dOn.dur > 0 ? (tm * fpsA - dOn.at) / dOn.dur : tm * fpsA >= dOn.at ? 1 : 0));
@@ -515,6 +534,16 @@ export class Renderer {
             maskStack.pop(); override.delete(id);
           });
           shading = false;
+        }
+        if (cu?.role === "art" && cu.ref && !artBusy.has(cu.ref) && scene.nodes[cu.ref] && !shadowing) {      // a portrait token: that object, scaled into the circle and cut to it
+          const ref = scene.nodes[cu.ref], c = anchorOf(scene, cu.ref, "center"), tp = anchorOf(scene, cu.ref, "top"), lf = anchorOf(scene, cu.ref, "left");
+          if (c && tp && lf) {
+            const half = Math.max(c[0] - lf[0], c[1] - tp[1], 1), k = ((cu.r ?? 60) * 0.95) / half, P = ref.parent && scene.nodes[ref.parent] ? worldAff(scene, scene.nodes[ref.parent], false) : ([1, 0, 0, 1, 0, 0] as Aff);
+            const M = affMul(affMul(local, [k, 0, 0, k, 0, 0]), [1, 0, 0, 1, -c[0], -c[1]]);
+            artBusy.add(cu.ref); override.set(cu.ref, { ...ref, visible: true }); maskStack.push({ direct: { geom: nd.geom, world: local } });
+            walk([cu.ref], affMul(M, P), o, null, 0, [], false, tm, fxc, false);
+            maskStack.pop(); override.delete(cu.ref); artBusy.delete(cu.ref);
+          }
         }
       }
     };
