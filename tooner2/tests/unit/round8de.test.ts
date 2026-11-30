@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getProp, lerpPath, setProp, valueAt, applyPose, setKey, toggleTrack, newAnim } from "../../src/core/anim";
 import { parseD } from "../../src/core/paths";
 import { emptyScene } from "../../src/core/doc";
-import type { ShapeNode } from "../../src/core/types";
+import type { Scene, ShapeNode } from "../../src/core/types";
 import { anchorValues, ANCHORS } from "../../src/ui/modHandles";
 import { newMod } from "../../src/core/mods";
 
@@ -21,7 +21,7 @@ describe("8e shape keys", () => {
   it("geom.d is a property of path shapes: read, written, keyed and posed", () => {
     const n = shape(sq); expect(getProp(n, "geom.d")).toBe(sq); expect((setProp(n, "geom.d", big) as ShapeNode).geom).toEqual({ type: "path", d: big });
     expect(getProp({ ...n, geom: { type: "rect", w: 10, h: 10 } }, "geom.d")).toBeUndefined();
-    let s = { ...emptyScene(), nodes: { P: n }, root: ["P"], anim: newAnim() };
+    let s: Scene = { ...emptyScene(), nodes: { P: n }, root: ["P"], anim: newAnim() };
     s = toggleTrack(s, "P", "geom.d", 0); s = { ...s, nodes: { P: shape(big) } }; s = setKey(s, "P", "geom.d", 20);
     const posed = applyPose(s, 10).nodes.P as ShapeNode; expect(parseD((posed.geom as { d: string }).d)[0].nodes[0].x).toBeCloseTo(-25);
   });
