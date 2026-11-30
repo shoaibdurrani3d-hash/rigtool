@@ -64,6 +64,7 @@ export type AssetId = BuiltinAssetId | `u:${string}`;      // u:... = the owner'
 export interface UserPart { name: string; layer: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }
 export interface UserAsset {
   id: `u:${string}`; name: string;
+  offLayers?: string[];                     // round 8f: layers that start switched off (saved hidden in a Tooner template)
   cat?: string;                             // library category (trees, plants, rocks, sky, mountains, water, fire, buildings, props, myart)
   kind: "plant" | "solid" | "sky";          // plant = sways in the wind, solid = still (rocks, houses, props), sky = drifts
   h: number; w: number;                     // size of the first drawing (units)
@@ -141,7 +142,7 @@ export interface Light {
   falloff?: "smooth" | "linear" | "inverse" | "constant"; near?: number; aspect?: number; rot?: number; inner?: number; w?: number; h?: number; kelvin?: number | null; haloSize?: number;
   shadow?: import("./shading").LightShadow;      // round 8a: how the shadows / inner shade it causes look
 }
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime; lookBase?: LookBase; fonts?: Record<string, { name: string; data: string }>; audio?: import("./audio").SceneAudio }      // fonts = the user's own font files (family -> name + data URL)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime; lookBase?: LookBase; fonts?: Record<string, { name: string; data: string }>; audio?: import("./audio").SceneAudio; assetTemplate?: { id: string; cat: string } }      // fonts = the user's own font files (family -> name + data URL)
 // the look before the first mood / light setup was applied (Look & Light "Back to before setups")
 export interface LookBase { look: Look; bg: string; lights: Light[]; autoLights?: boolean; palette: string[]; gens: Record<Id, string[]> }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }

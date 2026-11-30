@@ -39,8 +39,8 @@ export function makeAsset(name: string, raw: UserPart[], kind: UserAsset["kind"]
   return { id: uidU(), name, kind, h: STD_H, w: (x1 - x0) * k, flip: false, sources: [{ name, parts }], slots };
 }
 export function assetFromSVG(name: string, text: string, kind?: UserAsset["kind"]): { asset: UserAsset; warnings: string[] } {
-  const r = svgToParts(text);
-  return { asset: makeAsset(name, r.parts, kind ?? guessKind(name, r.parts)), warnings: r.warnings };
+  const r = svgToParts(text), a = makeAsset(name, r.parts, kind ?? guessKind(name, r.parts));
+  return { asset: { ...a, ...(r.hidden.length ? { offLayers: r.hidden } : {}), ...(r.cat ? { cat: r.cat } : {}) }, warnings: r.warnings };
 }
 // another drawing of the same asset (parts of layers with the same name get mixed)
 export function addSource(a: UserAsset, name: string, text: string): UserAsset {
@@ -83,7 +83,10 @@ export function buildUser(a: UserAsset, r: R, c: BuildCtx): Item {
   // which drawing each layer comes from (mix-and-match between sources)
   const layers = [...new Set(a.sources.flatMap((s) => s.parts.map((p) => p.layer)))];
   const pickSrc = (layer: string) => { const has = a.sources.filter((s) => s.parts.some((p) => p.layer === layer)); return has[Math.floor(r() * has.length)] ?? a.sources[0]; };
-  const parts0: UserPart[] = a.sources.length > 1 ? layers.flatMap((L) => pickSrc(L).parts.filter((p) => p.layer === L)) : a.sources[0].parts;
+  const parts1: UserPart[] = a.sources.length > 1 ? layers.flatMap((L) => pickSrc(L).parts.filter((p) => p.layer === L)) : a.sources[0].parts;
+  // layer switches (round 8f): on / off / mix (on for about half the items) - "lay:<name>" in the generator options
+  const keep = new Map(layers.map((L) => { const st = layerState(a, c.opts, L); return [L, st === "on" || (st === "mix" && r() < 0.5)] as const; }));
+  const parts0 = parts1.filter((p) => keep.get(p.layer) !== false);
   // proportions: the whole item a little taller / wider, each layer a little wider or narrower around its own centre
   const sx = 1 + range(r, -0.14, 0.14) * v, sy = 1 + range(r, -0.16, 0.16) * v;
   const lay = new Map<string, { cx: number; k: number }>();
@@ -107,6 +110,9 @@ export function buildUser(a: UserAsset, r: R, c: BuildCtx): Item {
   return { parts, h: a.h * sy * k };
 }
 
+export type LayerState = "on" | "off" | "mix";
+export const layerNames = (a: UserAsset) => [...new Set(a.sources.flatMap((s) => s.parts.map((p) => p.layer)))];
+export const layerState = (a: UserAsset, opts: Record<string, unknown> | undefined, L: string): LayerState => { const v = opts?.["lay:" + L]; return v === "on" || v === "off" || v === "mix" ? v : a.offLayers?.includes(L) ? "off" : "on"; };
 // ---- registry: user assets become generator assets ---------------------------------------------------------------
 const MOTION = { plant: { type: "sway" as const, strength: 0.5, stiffness: 0.5, flutter: 0.4 }, solid: null, sky: { type: "drift" as const, speed: 12 } };
 const REG = new Map<string, UserAsset>();      // every user asset known in this session (library + opened scenes)

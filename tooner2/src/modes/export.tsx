@@ -1,5 +1,6 @@
 // Export (A6): the animation as a video (WebM / MP4) or a PNG sequence, rendered frame by frame (exact timing, every effect and modifier),
 // without the frame border. Range, frame rate, size and format; progress and Cancel.
+import { saveSVG } from "../gen/svgExport";
 import { useRef, useState } from "react";
 import { exportPNGs, exportVideo, frameCount, outSize, videoSupported, type ExportFormat, type ExportJob } from "../render/exporter";
 import { saveBinary, saveFrames } from "../platform";
@@ -53,6 +54,8 @@ function Panel() {
           <button className="export-cancel" onClick={() => { if (job.current) job.current.cancel = true; }}>Cancel</button></div>
       ) : <button className="primary export-go" onClick={run}>⇪ Export {format === "png" ? "PNG frames" : format.toUpperCase()}</button>}
       {msg && <p className="export-msg">{msg}</p>}
+      <h5>Vector</h5>
+      <button className="export-svg" title="The document as an SVG: each layer an SVG group (hidden layers kept, marked), guides left out" onClick={() => void saveSVG()}>⤓ Save as SVG (layers)</button>
     </div>
   );
 }

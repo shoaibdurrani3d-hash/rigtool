@@ -143,7 +143,8 @@ function rectD(x: number, y: number, w: number, h: number, rx: number, ry: numbe
 const num = (v: string | undefined, d = 0) => { const q = parseFloat(v ?? ""); return Number.isFinite(q) ? q : d; };
 const pathBox = (d: string) => { const n = (d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).map(Number); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i + 1 < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); } return { x0, y0, x1, y1 }; };
 
-export interface SvgResult { parts: UserPart[]; warnings: string[]; box: { x0: number; y0: number; x1: number; y1: number } }
+// hidden = layers saved hidden by Tooner (data-t2-hidden): imported, but they start switched off; cat = the template's library category
+export interface SvgResult { parts: UserPart[]; warnings: string[]; box: { x0: number; y0: number; x1: number; y1: number }; hidden: string[]; cat?: string }
 export function svgToParts(src: string): SvgResult {
   const root = parseXML(src), warnings: string[] = [];
   const svg = (() => { let s: El | null = null; walkAll(root, (e) => { if (!s && e.tag === "svg") s = e; }); return s as El | null; })();
@@ -186,8 +187,10 @@ export function svgToParts(src: string): SvgResult {
     const c = parseColor(v);
     return c ? { type: "solid", color: alpha < 0.999 ? c + h2(alpha * 255) : c } : null;
   };
+  const hidden: string[] = [];
   const visit = (e: El, m: M, inh: Record<string, string>, layer: string, op: number) => {
     const s = styleOf(e, inh);
+    if (e.attrs["data-t2-hidden"] === "1" && e.tag === "g" && !layer) { delete s.display; delete s.visibility; const nm0 = e.attrs["data-name"] || e.attrs.id || ""; if (nm0 && !hidden.includes(nm0)) hidden.push(nm0); }      // a Tooner layer saved hidden
     if (s.display === "none" || s.visibility === "hidden" || ["defs", "clipPath", "mask", "symbol", "style", "title", "desc", "metadata", "linearGradient", "radialGradient", "pattern", "filter", "marker"].includes(e.tag)) return;
     const mm = mul(m, parseTransform(e.attrs.transform)), o = op * num(s.opacity, 1), nm = e.attrs["data-name"] || e.attrs.id || "";
     if (e.tag === "g" || e.tag === "svg" || e.tag === "a") { for (const k of e.kids) visit(k, e === svg ? I : mm, s, layer || (e !== svg && e.tag === "g" ? nm || "" : ""), o); return; }
@@ -217,5 +220,5 @@ export function svgToParts(src: string): SvgResult {
   if (!parts.length) throw new Error("No vector shapes found in the SVG" + (warnings.length ? " (" + warnings[0] + ")" : ""));
   let box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const p of parts) { const b = pathBox(p.d); box = { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) }; }
-  return { parts, warnings: [...new Set(warnings)], box };
+  return { parts, warnings: [...new Set(warnings)], box, hidden, ...(svg.attrs["data-t2-cat"] ? { cat: svg.attrs["data-t2-cat"] } : {}) };
 }

@@ -7,11 +7,13 @@ import { useApp } from "../ui/store";
 import { ASSETS } from "./assets";
 import { bake, buildVariant, DEFAULT_SHADOW, defaultSpec, genOf, isChunk, lockItems, regenerate, reroll, rerollAll, unlockAll } from "./generate";
 import { sym } from "./symbols";
-import { addSource, assetFromShapes, assetFromSVG, ensureLib, exportLib, importLib, myLib, register, saveLib, STD_H } from "./library";
+import { addSource, assetFromShapes, assetFromSVG, ensureLib, exportLib, importLib, layerNames, layerState, myLib, register, saveLib, STD_H } from "./library";
 import { saveText } from "../platform";
 import type { ShapeNode, UserAsset } from "../core/types";
 import { quickScene, QUICK, type QuickId } from "./quick";
 import { TEMPLATES } from "./templates";
+import { ASSET_TEMPLATES, buildAssetTemplate } from "./assetTemplates";
+import { saveSVG } from "./svgExport";
 import { THEME_IDS, THEMES, themeColors, type ThemeId } from "./themes";
 import { drawItem, lib, pathFromSelection } from "./tools";
 import { CATEGORIES, CAT_LABEL, MYART, catOf, kindColors, riverPolygon, userCat, type Kind } from "./categories";
@@ -48,11 +50,11 @@ function MyArt({ onChange, cat }: { onChange: () => void; cat: string }) {
     if (!files?.length) return;
     const add: UserAsset[] = [], warn: string[] = [];
     for (const f of [...files]) {
-      try { const r = assetFromSVG(f.name.replace(/\.svg$/i, ""), await f.text()); add.push({ ...r.asset, cat }); warn.push(...r.warnings); }
+      try { const r = assetFromSVG(f.name.replace(/\.svg$/i, ""), await f.text()); add.push({ ...r.asset, cat: r.asset.cat && CAT_LABEL[r.asset.cat] ? r.asset.cat : cat }); warn.push(...r.warnings); }
       catch (e) { warn.push(f.name + ": " + (e as Error).message); }
     }
     if (add.length) { saveLib([...myLib(), ...add]); pick(add[add.length - 1].id); }
-    say(`Imported ${add.length} asset${add.length === 1 ? "" : "s"} into My library (${CAT_LABEL[cat] ?? cat})` + (warn.length ? " · " + [...new Set(warn)].slice(0, 2).join(" · ") : ""));
+    say(`Imported ${add.length} asset${add.length === 1 ? "" : "s"} into My library (${[...new Set(add.map((a) => CAT_LABEL[a.cat ?? cat] ?? a.cat ?? cat))].join(", ")})` + (warn.length ? " · " + [...new Set(warn)].slice(0, 2).join(" · ") : ""));
   };
   const update = (a: UserAsset) => {
     const inLib = myLib().some((q) => q.id === a.id);
@@ -216,6 +218,9 @@ export function GenEditor() {
         {range("density", "Density", m.density * 0.1, m.density * 5, m.density / 50, sp.density ?? m.density, (v) => ({ density: v }))}
         {range("cluster", "Clusters", 0, 1, 0.01, sp.cluster ?? 0, (v) => ({ cluster: v }))}
       </> : null}
+      {(() => { const ua = sp.asset.startsWith("u:") ? myLib().find((q) => q.id === sp.asset) ?? scene.lib?.[sp.asset as `u:${string}`] : undefined, names = ua ? layerNames(ua) : [];
+        return ua && names.length > 1 ? <div className="gen-layers"><div className="dim">Layers of the drawing (On / Off / Mix = on for about half the items)</div>
+          {names.map((L) => <div key={L} className="prop gen-layer" data-layer={L}><span>{L}</span><Seg value={layerState(ua, sp.opts, L)} options={[["on", "On"], ["off", "Off"], ["mix", "Mix"]]} onPick={(v) => set({ opts: { ...sp.opts, ["lay:" + L]: v } }, "layer " + L)} /></div>)}</div> : null; })()}
       {m.kind === "layer" && sp.asset !== "sky" && sp.mode === "area" ? range("layers", "Layers", 1, 4, 1, Number(opt("layers", 1)), (v) => ({ opts: { ...sp.opts, layers: v } })) : null}
       {m.band ? <>
         {range("width", "Width (near)", 30, 1400, 5, Number(opt("width", 300)), (v) => ({ opts: { ...sp.opts, width: v } }))}
@@ -330,6 +335,9 @@ export function QuickScenes() {
       <div className="dim">Templates (generators + light setup; Campsite uses the 3/4 ground)</div>
       <div className="grid2 templates">{TEMPLATES.map((t) => <button key={t.id} data-template={t.id} title={t.note} onClick={() => { const s = useApp.getState(), T0 = performance.now(), next = t.build(s.doc.scene); s.setScene(next, "Template: " + t.label); s.select([]); s.say(`${t.label}: ${Object.keys(next.nodes).length} shapes in ${Math.round(performance.now() - T0)} ms`); }}>{t.label}</button>)}</div>
       <button className="reroll-all" onClick={() => { const s = useApp.getState(); s.setScene(rerollAll(s.doc.scene), "Reroll everything"); }}>🎲 Reroll all generators</button>
+      <div className="dim">Asset templates: draw your own house, road, mountain… in ready layers (opens in a new tab), ⤓ Save as SVG, then import it into the library (Generators → its category → Import SVG): each layer can be switched On / Off / Mix</div>
+      <div className="grid2 asset-templates">{ASSET_TEMPLATES.map((t) => <button key={t.id} data-asset-template={t.id} title={t.note} onClick={() => openAssetTemplate(t.id)}>📐 {t.label}</button>)}</div>
+      <button className="svg-save" title="Save this document as an SVG: each layer becomes an SVG group (hidden layers kept, marked), guides left out" onClick={() => void saveSVG()}>⤓ Save as SVG (layers)</button>
       <p className="dim">Replaces the scene (Ctrl+Z brings it back). Every part stays a generator: select a tree to reroll, recolour or lock it.</p>
     </div>
   );
@@ -356,4 +364,13 @@ export function OntoPick({ value, onPick, below }: { value?: string; onPick: (id
   const sc = useApp((st) => st.doc.scene), opts = Object.values(sc.nodes).filter((n) => !n.parent || sc.root.includes(n.parent)).filter((n) => !(n.kind === "shape" && n.name.endsWith("cast shadow"))).slice(0, 300);
   return <label className="prop" title="The shadow only falls on this object (clipped to its shape) - e.g. a cup's shadow on the table, not on the floor"><span>Falls on</span>
     <select className="shadow-onto" value={value ?? ""} onChange={(e) => onPick(e.target.value)}><option value="">everything (ground)</option>{below ? <option value="@below">the object below it (auto)</option> : null}{opts.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>;
+}
+
+// round 8f: open a category template in a new tab, save the current document as an SVG with its layers
+export function openAssetTemplate(id: string) {
+  const t = ASSET_TEMPLATES.find((q) => q.id === id); if (!t) return;
+  const s = useApp.getState(), d = buildAssetTemplate(t, Math.floor(Math.random() * 1e6) + 1);
+  s.newTab(d); s.select([]);
+  requestAnimationFrame(() => { const vp = document.querySelector(".t2-viewport") as HTMLElement | null, W = vp?.clientWidth ?? 1200, H = vp?.clientHeight ?? 700; useApp.getState().setView({ cx: t.w / 2, cy: t.h / 2, zoom: Math.max(0.05, Math.min((W - 60) / t.w, (H - 60) / t.h)) }); });
+  s.say(`${t.label} template: ${t.layers().length} layers (see the Scene list; hidden ones are variants). Draw in them, then ⤓ Save as SVG and import it`);
 }
