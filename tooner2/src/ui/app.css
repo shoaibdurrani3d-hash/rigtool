@@ -363,3 +363,5 @@ body.t2-scrubbing, body.t2-scrubbing * { cursor: ew-resize !important; user-sele
 .cap-w.emph { background: #6a2a20; color: #fff; }
 .cap-name input { width: 45%; }
 .cap-colors { display: flex; gap: 8px; align-items: center; font-size: 11px; }
+.setup-group-h { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; margin: 4px 0 2px; font-weight: 600; }
+.setup-group-h em { margin-left: auto; font-style: normal; }

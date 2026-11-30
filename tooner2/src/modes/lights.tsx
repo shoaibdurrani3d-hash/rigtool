@@ -2,7 +2,7 @@
 // (sun / point / spot, colour, intensity, radius, direction, rim, halo, light linking, auto lights from lamps / fires, depth sort).
 import { useState } from "react";
 import type { Light } from "../core/types";
-import { LIGHT_SETUPS, applySetup, deleteMySetup, mySetups, newLight, saveMySetup, type LightSetup } from "../gen/lightsets";
+import { LIGHT_SETUPS, SETUP_GROUPS, applySetup, deleteMySetup, mySetups, newLight, saveMySetup, type LightSetup } from "../gen/lightsets";
 import { useApp } from "../ui/store";
 import { KeyBtn } from "../ui/Panels";
 import { LITK } from "../core/anim";
@@ -16,13 +16,17 @@ function Range({ label, k, value, min, max, step = 0.01, on, kp }: { label: stri
 const swatch = (q: LightSetup) => q.pal ? `linear-gradient(180deg, ${q.pal.sky.join(",")})` : `radial-gradient(circle at 30% 20%, ${q.lights.find((l) => l.type !== "sun")?.color ?? "#fff"}, ${q.bg} 70%)`;
 
 export function LightSetups() {
-  const [recolour, setRecolour] = useState(true), [mine, setMine] = useState<LightSetup[]>(() => mySetups()), [name, setName] = useState("");
+  const [grp, setGrp] = useState<string>("scene"), [recolour, setRecolour] = useState(true), [mine, setMine] = useState<LightSetup[]>(() => mySetups()), [name, setName] = useState("");
   const apply = (q: LightSetup) => { const s = S(); s.setScene(applySetup(s.doc.scene, q, recolour), "Light setup: " + q.label); useApp.setState({ lightSel: null }); };
   return (
     <>
       <p className="dim">Whole lighting moods read from the reference images: sky colours, key light and rim, glowing lights, lamp light, finish.</p>
       <label className="prop chk"><input type="checkbox" className="setup-recolour" checked={recolour} onChange={(e) => setRecolour(e.target.checked)} /><span>Recolour the scene (sky, mountains, plants, buildings)</span></label>
-      <div className="grid2 setups">{LIGHT_SETUPS.map((q) => <button key={q.id} data-setup={q.id} title={q.note} className="setup-card" onClick={() => apply(q)}><i style={{ background: swatch(q) }} />{q.label}</button>)}</div>
+      {SETUP_GROUPS.map((g) => { const list = LIGHT_SETUPS.filter((q) => (q.group ?? "scene") === g.id); const open = grp === g.id;
+        return <div key={g.id} className="setup-group" data-group={g.id}>
+          <button className={"setup-group-h" + (open ? " on" : "")} onClick={() => setGrp(open ? "" : g.id)}>{open ? "▾" : "▸"} {g.label} <em className="dim">{list.length}</em></button>
+          {open ? <div className="grid2 setups">{list.map((q) => <button key={q.id} data-setup={q.id} title={q.note} className="setup-card" onClick={() => apply(q)}><i style={{ background: swatch(q) }} />{q.label}</button>)}</div> : null}
+        </div>; })}
       {mine.length ? <><h5>My setups</h5><div className="my-setups">{mine.map((q) => <div key={q.id} className="row2"><button data-mysetup={q.label} className="setup-card" onClick={() => apply(q)}><i style={{ background: swatch(q) }} />{q.label}</button><button className="del-setup" title="Delete this setup" onClick={() => setMine(deleteMySetup(q.id))}>✕</button></div>)}</div></> : null}
       <div className="row2"><input className="setup-name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <button className="save-setup" onClick={() => { setMine(saveMySetup(S().doc.scene, name.trim() || "My setup " + (mine.length + 1))); setName(""); S().say("Saved the lights + look as a setup"); }}>Save as my setup</button></div>
