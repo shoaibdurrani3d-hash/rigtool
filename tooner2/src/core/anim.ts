@@ -4,7 +4,7 @@
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
 import type { Id, Light, Scene, SceneNode } from "./types";
-import { fxOf, setFx } from "./layerfx";
+import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow } from "./callout";
 
 export type Ease = "linear" | "ease" | "hold";
@@ -62,7 +62,7 @@ export function readVal(s: Scene, id: Id, p: string): number | string | undefine
   if (id === SUNK) { const v = (s.sun as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id.startsWith(MODK)) { const m = s.mods?.find((q) => q.id === id.slice(MODK.length)), v = m?.p[p.slice(2)]; return typeof v === "number" || typeof v === "string" ? v : undefined; }
   if (id.startsWith(LITK)) { const l = s.lights?.find((q) => q.id === id.slice(LITK.length)); if (!l) return undefined; const v = (l as unknown as Record<string, unknown>)[p] ?? LIGHT_DEF(l)[p]; return typeof v === "number" || (typeof v === "string" && p === "color") ? v : undefined; }
-  if (id.startsWith(FXK)) { const v = fxOf(s.nodes[id.slice(FXK.length)])?.p[p.slice(2)]; return typeof v === "number" || (typeof v === "string" && v.startsWith("#")) ? v : undefined; }
+  if (id.startsWith(FXK)) { const fx = fxOf(s.nodes[id.slice(FXK.length)]), v = fx ? fxVal(fx.p, fx.kind, p.slice(2), s.frame.w, s.frame.h) : undefined; return typeof v === "number" || (typeof v === "string" && v.startsWith("#")) ? v : undefined; }
   const n = s.nodes[id]; return n ? getProp(n, p) : undefined;
 }
 export function writeVal(s: Scene, id: Id, p: string, v: number | string): Scene {

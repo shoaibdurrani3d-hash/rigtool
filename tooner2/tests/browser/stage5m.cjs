@@ -1,5 +1,5 @@
 // Tooner 2 round 7 phase 5: Light & shadow on every object - inner shade (soft / edge / two-colour edge / auto tone) from the lights,
-// on shapes and groups (imported SVG); cast shadows from each nearby light (far + near), soft / sharp, onto the object below.
+// on shapes and groups (imported SVG); cast shadows from each nearby light (one per light since 8a), soft / sharp, onto the object below.
 // Run: cd tooner2 && (npx vite preview --port 5200 &) ; node tests/browser/stage5m.cjs   (SHOTS=1 saves docs/shots/ui/light-shadow.png)
 const { chromium } = require("playwright");
 const URL = process.env.URL || "http://localhost:5200/";
@@ -46,8 +46,8 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await S(() => window.__t2.useApp.getState().select(["Box"])); await p.check(".cast-on");
   ok(await p.locator(".cast-lights").isChecked(), "(6) Shadows from nearby lights is on by default when the scene has lights");
   let c1 = await probe(gr); ok(lum(c1[0]) < lum(c0[0]) - 25 && Math.abs(lum(c1[1]) - lum(c0[1])) < 10, `(6) the box's shadow falls away from the lamp (right ${lum(c0[0])} -> ${lum(c1[0])}, left ${lum(c0[1])} -> ${lum(c1[1])})`);
-  await p.uncheck(".cast-far"); let c2 = await probe(gr); ok(lum(c2[0]) > lum(c1[0]) + 15 && lum(c2[2]) < lum(c0[2]) - 25, `(6) Near only: the contact shadow at the base stays, the long one goes (${lum(c2[0])}, base ${lum(c2[2])})`);
-  await p.check(".cast-far"); await p.click('.cast-kind [data-v="sharp"]'); ok((await S(() => window.__t2.useApp.getState().doc.scene.nodes.Box.extra.cast.kind)) === "sharp" && !(await p.locator('.cast-editor label.prop:has(> span:text-is("Softness"))').count()), "(7) Sharp shadows (no softness)");
+  // (round 8a: one shadow per light, no Near / Far pair; Sharp / Soft is on the light, or on the object with "Own settings")
+  await p.check(".cast-own"); await p.click('.cast-kind [data-v="sharp"]'); ok((await S(() => window.__t2.useApp.getState().doc.scene.nodes.Box.extra.cast.kind)) === "sharp" && !(await p.locator('.cast-editor label.prop:has(> span:text-is("Softness"))').count()), "(7) Sharp shadows (own settings, no softness)");
   // (8) onto the object below: the cup's shadow only on the table
   await S(() => window.__t2.useApp.getState().select(["Cup"])); await p.check(".cast-on"); await p.selectOption(".cast-editor .shadow-onto", "@below");
   const cupScene = await S(() => window.__t2.useApp.getState().doc.scene.nodes.Cup.extra.cast.onto); ok(cupScene === "@below", "(8) Falls on: the object below it");

@@ -25,7 +25,7 @@ type SRow = { id: Id; name: string; cls: string; ps: { pid: string; label: strin
 function specialRows(scene: Scene): SRow[] {
   const out: SRow[] = (scene.mods ?? []).map((m) => ({ id: MODK + m.id, name: modMeta(m.type).icon + " " + m.name, cls: "modrow", ps: modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node).map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: "num" as const })) }));
   for (const l of scene.lights ?? []) out.push({ id: LITK + l.id, name: "💡 " + l.name, cls: "lightrow", ps: lightPropsFor(l).map((q) => ({ pid: q.id, label: q.label, step: q.step, kind: q.kind })) });
-  for (const id of scene.root) { const fx = fxOf(scene.nodes[id]); if (fx) out.push({ id: FXK + id, name: FX_ICON[fx.kind] + " " + scene.nodes[id].name + " · settings", cls: "fxrow", ps: FX_FIELDS[fx.kind].filter((q) => q.type === "num" || q.type === "color").map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: q.type === "color" ? "color" as const : "num" as const })) }); }
+  for (const id of scene.root) { const fx = fxOf(scene.nodes[id]); if (fx) out.push({ id: FXK + id, name: FX_ICON[fx.kind] + " " + scene.nodes[id].name, cls: "fxrow", ps: FX_FIELDS[fx.kind].filter((q) => q.type === "num" || q.type === "color").map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: q.type === "color" ? "color" as const : "num" as const })) }); }
   return out;
 }
 export const tl = { sel: [] as KSel[], focus: false, scaling: false };      // shared with the key handler (Delete / F9 act on keys while the timeline has focus)
@@ -97,8 +97,9 @@ export function Timeline() {
   const commit = (next: Scene, label: string) => S().setScene(next, label);
   const ensure = () => { if (!S().doc.scene.anim) commit(setAnim(S().doc.scene, {}), "Start the timeline"); };
   // rows: every top-level layer (shy ones hidden on request) + selected nodes inside groups
-  const rows: Id[] = scene.root.filter((id) => scene.nodes[id] && !(hideShy && A.layers?.[id]?.shy));
-  for (const id of sel) if (!rows.includes(id) && scene.nodes[id]) rows.push(id);
+  // (gradient / light layers from the Depth view show their SETTINGS rows below instead of move / rotate / scale)
+  const rows: Id[] = scene.root.filter((id) => scene.nodes[id] && !fxOf(scene.nodes[id]) && !(hideShy && A.layers?.[id]?.shy));
+  for (const id of sel) if (!rows.includes(id) && scene.nodes[id] && !fxOf(scene.nodes[id])) rows.push(id);
   const specials = specialRows(scene);
   const clips = audioOf(scene).clips, [, auTick] = useState(0);
   useEffect(() => { const A0 = audioOf(scene); for (const c of A0.clips) if (c.kind === "file" && c.asset && A0.assets?.[c.asset]) void decodeAsset(c.asset, A0.assets[c.asset].data).then(() => auTick((x) => x + 1)); }, [scene.audio]);      // waveforms once files are decoded

@@ -9,7 +9,7 @@ import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, lo
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder } from "../core/doc";
-import { angleDir, lightDir, lightShadows, lightSources, shadeLayers, type Aim, type ShadeSpec } from "../core/shading";
+import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, type Aim, type ShadeSpec } from "../core/shading";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
 import { poseNode } from "../core/anim";
@@ -284,7 +284,7 @@ export class Renderer {
     const mbSet = { shutter: scene.anim?.mb?.shutter ?? 180, samples: scene.anim?.mb?.samples ?? 8 }, mbOn = !!scene.anim?.layers && mbSet.shutter > 0;
     const phCache = new Map<number, ReturnType<typeof physicsAt>>(), phAt = (t: number) => { if (!scene.mods?.length) return null; const f = Math.floor(t * fpsA + 1e-6); if (!phCache.has(f)) phCache.set(f, physicsAt(scene, f)); return phCache.get(f)!; };
     // masks + bump (phase 4): a mask source (extra.isMask) is not drawn; a shape takes its own mask or the nearest masked group's
-    const maskStack: (MaskSpec | { direct: { geom: import("../core/types").Geom; world: Aff; invert?: boolean } })[] = [];      // direct = a shatter piece's cell / a shade crescent's cut (target space)
+    const maskStack: (MaskSpec | { direct: { geom: import("../core/types").Geom; world: Aff; invert?: boolean; blur?: number } })[] = [];      // direct = a shatter piece's cell / a shade crescent's cut (target space)
     // light & shadow (round 7 phase 5): inner shade crescents redraw a shape with another paint through a cut of itself (override = the
     // repainted node while that sub-walk runs); lights = the scene's shadow-throwing lights
     const override = new Map<Id, SceneNode>(), shadeNodes = new WeakMap<object, Map<string, ShapeNode>>(), srcL = lightSources(scene);
@@ -365,13 +365,13 @@ export class Renderer {
           const B = baseOf(id), sunOn = !!sunSt && cs.sun !== false, sharp = cs.kind === "sharp", soft = cs.blur ?? 6;
           // the sun, else one far + near shadow per nearby light (pointing away from it), else the set direction
           const aims: Aim[] = sunOn ? [{ ...shadowAim(sunSt!, B[0], fw, fh), blur: sharp ? 0 : soft, op: sunSt!.shadowOp }]
-            : cs.lights !== false && srcL.length ? lightShadows(srcL, B[0], B[1], { near: cs.near !== false, far: cs.far !== false, blur: soft, sharp }) : [];
+            : cs.lights !== false && srcL.length ? lightShadows(srcL, B[0], B[1], { blur: soft, sharp, own: !!cs.own }) : [];
           if (!aims.length && !(cs.lights !== false && srcL.length && !sunOn)) aims.push({ angle: cs.angle ?? 30, length: cs.length ?? 0.8, blur: sharp ? 0 : soft, op: 1 });
           const onto = cs.onto === "@below" ? belowOf(id, B[0], B[1]) ?? undefined : cs.onto;
           for (const aim of aims) {
             const a = (aim.angle * Math.PI) / 180, cx = Math.cos(a) * aim.length, sy = Math.sin(a) * 0.5, ky = aim.length * (Math.abs(sy) < 0.08 ? (sy < 0 ? -0.08 : 0.08) : sy);
             const SHM: Aff = [1, 0, -cx, -ky, cx * B[1], B[1] * (1 + ky)];
-            shadowing = { ...cs, blur: aim.blur, onto }; walk([id], affMul(SHM, parent), op * (cs.opacity ?? 0.45) * aim.op, wctx, dfr, dctx, false, tm0, fxc, false); shadowing = null;
+            shadowing = { ...cs, blur: aim.blur, onto, ...(aim.color ? { color: aim.color } : {}) }; walk([id], affMul(SHM, parent), op * (aim.color ? 0.45 : cs.opacity ?? 0.45) * aim.op, wctx, dfr, dctx, false, tm0, fxc, false); shadowing = null;
           }
         }
         const ml = MI?.get(id);
@@ -503,7 +503,7 @@ export class Renderer {
         const ms0 = shadowing ? (shadowing.onto ? { id: shadowing.onto, mode: "alpha" as const, invert: false } : undefined) : (nd.extra as { mask?: MaskSpec } | undefined)?.mask ?? (topM && !("direct" in topM) ? topM : undefined), bs = shadowing ? undefined : (nd.extra as { bump?: BumpSpec } | undefined)?.bump;
         const ms = dm ? undefined : ms0;
         let mask: RasterMask | undefined, bump: RasterBump | undefined;
-        if (dm) mask = { items: [{ geom: dm.geom, fill: { type: "solid", color: "#ffffff" }, rel: rnd(affMul(affInv(local), dm.world)) }], mode: "alpha", invert: !!dm.invert };
+        if (dm) mask = { items: [{ geom: dm.geom, fill: { type: "solid", color: "#ffffff" }, rel: rnd(affMul(affInv(local), dm.world)), ...(dm.blur ? { blur: Math.round(dm.blur / Math.max(1e-6, affScale(local)) * 4) / 4 } : {}) }], mode: "alpha", invert: !!dm.invert };
         if (ms && scene.nodes[ms.id]) { const items = itemsUnder(local, ms.id); if (items.length) mask = { items, mode: ms.mode === "luma" ? "luma" : "alpha", invert: !!ms.invert }; }
         if (bs && bs.on !== false) {
           const tex = bs.src === "texture" && bs.tex && this.texOk(scene, bs.tex) ? { type: "texture" as const, tex: bs.tex, scale: Math.max(4, bs.scale), angle: 0, ox: 0, oy: 0, bg: null, tint: "#ffffff", tintAmount: 0 } : undefined;
@@ -520,17 +520,18 @@ export class Renderer {
         vis.push(v);
         // inner shade (own or from its group): crescents on the side away from the light (and a lit rim for duo / tone), each = this shape
         // repainted, cut by itself shifted toward / away from the light
-        const shd = shadowing || shading ? null : ((nd.extra as { shade?: ShadeSpec } | undefined)?.shade ?? shadeCur);
-        if (shd && shd.on !== false && nd.fill && !dm) {
-          const cxy = affApply(local, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), dir = shd.light === "angle" ? angleDir(shd.angle) : lightDir(scene, cxy[0], cxy[1], sunSt, srcL);
+        const shd0 = shadowing || shading ? null : ((nd.extra as { shade?: ShadeSpec } | undefined)?.shade ?? shadeCur);
+        if (shd0 && shd0.on !== false && nd.fill && !dm) {
+          const cxy = affApply(local, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), dir = shd0.light === "angle" ? angleDir(shd0.angle) : lightDir(scene, cxy[0], cxy[1], sunSt, srcL);
+          const shd = sunSt ? shd0 : shadeFrom(shd0, mainLight(cxy[0], cxy[1], srcL));      // the ruling light's shade settings (unless "own settings")
           const size = Math.min(b.x1 - b.x0, b.y1 - b.y0) * affScale(local), base = scene.nodes[id] as ShapeNode;
-          let cache = shadeNodes.get(base); if (!cache) { cache = new Map(); shadeNodes.set(base, cache); }
+          let cache = shadeNodes.get(base); if (!cache || cache.size > 40) { cache = new Map(); shadeNodes.set(base, cache); }      // (animated light settings make new looks: keep it small)
           shading = true;
           shadeLayers(shd).forEach((L, li) => {
             const ck = JSON.stringify(shd) + li; let rp = cache!.get(ck);      // the repainted node, reused frame to frame (stable raster keys)
             if (!rp) { rp = { ...base, fill: L.paint(base.fill), stroke: null, glow: undefined, water: undefined, extra: undefined, blur: undefined } as ShapeNode; cache!.set(ck, rp); }
             const s2 = L.shift * size * (L.toward ? 1 : -1), Tw: Aff = [1, 0, 0, 1, dir[0] * s2, dir[1] * s2];
-            override.set(id, rp); maskStack.push({ direct: { geom: nd.geom, world: affMul(Tw, local), invert: true } });
+            override.set(id, rp); maskStack.push({ direct: { geom: nd.geom, world: affMul(Tw, local), invert: true, ...(L.soft ? { blur: L.soft * size } : {}) } });
             walk([id], parent, op * L.op, wctx, dfr, dctx, false, tm0, fxc, false);
             maskStack.pop(); override.delete(id);
           });

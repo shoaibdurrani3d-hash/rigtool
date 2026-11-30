@@ -9,55 +9,67 @@ import type { Light, Paint, Scene } from "./types";
 import { fxOf } from "./layerfx";
 import { mixHex, tintPaint } from "./gradients";
 
-export interface ShadeSpec { on?: boolean; type: "soft" | "edge" | "duo" | "tone"; amount: number; opacity: number; color: string; hi: string; tone: number; light: "auto" | "angle"; angle: number }
+export interface ShadeSpec { on?: boolean; type: "soft" | "edge" | "duo" | "tone"; amount: number; opacity: number; color: string; hi: string; tone: number; light: "auto" | "angle"; angle: number; own?: boolean }
 export const defaultShade = (): ShadeSpec => ({ on: true, type: "soft", amount: 0.3, opacity: 0.55, color: "#0a1420", hi: "#fff3d0", tone: 0.15, light: "auto", angle: -135 });
 export const SHADE_TYPES: { v: ShadeSpec["type"]; label: string }[] = [{ v: "soft", label: "Soft" }, { v: "edge", label: "Edge" }, { v: "duo", label: "Two-colour edge" }, { v: "tone", label: "Auto tone" }];
 
-type Src = { x: number; y: number; w: number; r: number };      // a light that can throw shadows: position, strength, range
+// the shadow settings of a light (round 8a): the light decides how the shadows it throws look and how strong the inner shade is on the
+// side away from it; objects only switch "Inner shade" / "Cast shadow" on (or tick "own settings" to override)
+export interface LightShadow { on?: boolean; kind?: "soft" | "sharp"; soft?: number; op?: number; color?: string; len?: number; shade?: number; shadeOp?: number; shadeColor?: string }
+export const SHADOW_DEF: Required<LightShadow> = { on: true, kind: "soft", soft: 0.5, op: 0.5, color: "#0a1420", len: 1, shade: 0.3, shadeOp: 0.55, shadeColor: "#0a1420" };
+export const shadowOfLight = (L: { shadow?: LightShadow } | undefined): Required<LightShadow> => ({ ...SHADOW_DEF, ...(L?.shadow ?? {}) });
+export type Src = { x: number; y: number; w: number; r: number; sh: Required<LightShadow> };      // a light that can throw shadows: position, strength, range, its shadow settings
 const num = (v: unknown, d = 0) => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v !== "" && isFinite(+v) ? +v : d);
 // the point / spot / area lights and FX light layers of a scene
 export function lightSources(s: Scene): Src[] {
   const out: Src[] = [];
-  for (const L of s.lights ?? []) if (L.on && L.type !== "sun") out.push({ x: L.x, y: L.y, w: Math.max(0, L.intensity), r: Math.max(20, L.radius) });
+  for (const L of s.lights ?? []) if (L.on && L.type !== "sun" && L.shadow?.on !== false) out.push({ x: L.x, y: L.y, w: Math.max(0, L.intensity), r: Math.max(20, L.radius), sh: shadowOfLight(L) });
   for (const id of s.root) {
     const fx = fxOf(s.nodes[id]); if (!fx || !s.nodes[id].visible) continue;
-    if (fx.kind === "point") out.push({ x: num(fx.p.x), y: num(fx.p.y), w: num(fx.p.intensity, 0.8), r: Math.max(20, num(fx.p.radius, 300)) });
-    else if (fx.kind === "area" || fx.kind === "portal") out.push({ x: num(fx.p.x), y: num(fx.p.y), w: num(fx.p.intensity, 0.6), r: Math.max(num(fx.p.w, 400), num(fx.p.h, 200)) * 1.5 });
+    if (fx.kind === "point") out.push({ x: num(fx.p.x), y: num(fx.p.y), w: num(fx.p.intensity, 0.8), r: Math.max(20, num(fx.p.radius, 300)), sh: SHADOW_DEF });
+    else if (fx.kind === "area" || fx.kind === "portal") out.push({ x: num(fx.p.x), y: num(fx.p.y), w: num(fx.p.intensity, 0.6), r: Math.max(num(fx.p.w, 400), num(fx.p.h, 200)) * 1.5, sh: SHADOW_DEF });
   }
   return out;
 }
 const keyLight = (s: Scene): Light | undefined => s.lights?.find((q) => q.on && q.type === "sun");
 // unit vector from the point TOWARD the light
+// the light that rules the shade at a point (strongest in reach), or null
+export function mainLight(x: number, y: number, src: Src[]): Src | null {
+  let best: Src | null = null, bw = 0;
+  for (const q of src) { const d = Math.hypot(q.x - x, q.y - y), w = q.w * Math.max(0, 1 - d / (q.r * 1.6)); if (w > bw) { bw = w; best = q; } }
+  return best;
+}
 export function lightDir(s: Scene, x: number, y: number, sun?: { x: number; y: number } | null, src: Src[] = lightSources(s)): [number, number] {
   const to = (lx: number, ly: number): [number, number] => { const dx = lx - x, dy = ly - y, d = Math.hypot(dx, dy) || 1; return [dx / d, dy / d]; };
   if (sun) return to(sun.x, sun.y);
-  let best: Src | null = null, bw = 0;
-  for (const q of src) { const d = Math.hypot(q.x - x, q.y - y), w = q.w * Math.max(0, 1 - d / (q.r * 1.6)); if (w > bw) { bw = w; best = q; } }
+  const best = mainLight(x, y, src);
   if (best) return to(best.x, best.y);
   const k = keyLight(s); if (k) { const a = (k.angle * Math.PI) / 180; return [Math.cos(a), Math.sin(a)]; }      // the key light's "comes from" angle
   return [-0.6, -0.8];
 }
 export const angleDir = (deg: number): [number, number] => { const a = (deg * Math.PI) / 180; return [Math.cos(a), Math.sin(a)]; };
 
-// shadows on the ground from an object's base (bx, by) for each light in range: far + near; angle / length as the cast shadow transform
-// takes them (angle 0..180 = away from the light, lying down), blur grows with distance, op = 0..1 strength
-export interface Aim { angle: number; length: number; blur: number; op: number; near?: boolean }
-export function lightShadows(src: Src[], bx: number, by: number, opts: { near: boolean; far: boolean; blur: number; sharp: boolean }, max = 3): Aim[] {
+// shadows on the ground from an object's base (bx, by): ONE per light in range (round 8a: no separate near / far copies), pointing away
+// from it; angle / length as the cast shadow transform takes them (angle 0..180 = away from the light, lying down). The light's distance
+// sets the look: a near light gives a short, sharp, dark shadow, a far one a longer, softer, fainter one. sharp = no blur at all; own =
+// the object's own settings (blur / opacity) instead of the light's
+export interface Aim { angle: number; length: number; blur: number; op: number; color?: string }
+export function lightShadows(src: Src[], bx: number, by: number, opts: { blur: number; sharp: boolean; own?: boolean }, max = 3): Aim[] {
   const hits = src.map((q) => { const h = by - q.y, d = Math.hypot(bx - q.x, h); return { q, h, d, w: Math.min(1, q.w * 1.5) * Math.max(0, 1 - (d / (q.r * 1.6)) ** 2) }; })
     .filter((o) => o.h > 4 && o.w > 0.02).sort((a, b) => b.w - a.w).slice(0, max);      // a light below the base throws no ground shadow
-  const out: Aim[] = [];
-  for (const o of hits) {
-    const dx = (bx - o.q.x) / Math.max(30, o.h), angle = (Math.atan2(0.55, dx * 2) * 180) / Math.PI, length = Math.max(0.2, Math.min(3, 0.25 + Math.abs(dx) * 0.9 + o.d / 2000));
-    const w = Math.min(1, o.w);
-    if (opts.far) out.push({ angle, length, blur: opts.sharp ? 0 : opts.blur + o.d * 0.02, op: w * (1 - Math.min(0.5, o.d / 4000)) });      // further = softer, fainter
-    if (opts.near) out.push({ angle, length: Math.min(0.35, length * 0.3), blur: opts.sharp ? 0 : Math.min(3, opts.blur * 0.25), op: Math.min(1, w * 1.25), near: true });
-  }
-  return out;
+  return hits.map((o) => {
+    const sh = o.q.sh, far = Math.min(1, o.d / (o.q.r * 1.2));      // 0 = the light is right above, 1 = at the edge of its reach
+    const dx = (bx - o.q.x) / Math.max(30, o.h), angle = (Math.atan2(0.55, dx * 2) * 180) / Math.PI;
+    const length = Math.max(0.2, Math.min(3, (0.25 + Math.abs(dx) * 0.9 + o.d / 2000) * (opts.own ? 1 : sh.len)));
+    const sharp = opts.own ? opts.sharp : sh.kind === "sharp", soft = opts.own ? opts.blur : sh.soft * 24;
+    return { angle, length, blur: sharp ? 0 : soft * (0.25 + far * 1.5), op: Math.min(1, o.w) * (1 - far * 0.45) * (opts.own ? 1 : sh.op / 0.45), ...(opts.own ? {} : { color: sh.color }) };
+  });
 }
 
 // the inner shade layers of a shape: each = a crescent (the shape minus itself shifted toward / away from the light by "shift" x size),
 // its paint and opacity; tone mixes the object's own paint
-export interface ShadeLayer { toward: boolean; shift: number; paint: (p: Paint | null) => Paint | null; op: number }
+// soft = feather of the cut (x size): one smooth ramp instead of hard bands
+export interface ShadeLayer { toward: boolean; shift: number; paint: (p: Paint | null) => Paint | null; op: number; soft?: number }
 export function shadeLayers(sp: ShadeSpec): ShadeLayer[] {
   const a = Math.max(0.02, Math.min(1, sp.amount)), op = Math.max(0, Math.min(1, sp.opacity)), solid = (c: string) => (p: Paint | null) => (p ? { type: "solid" as const, color: c } : null);
   const tone = Math.max(0, Math.min(0.5, sp.tone)), dark = (p: Paint | null) => tintPaint(p, "#000000", tone), light = (p: Paint | null) => tintPaint(p, "#ffffff", tone);
@@ -65,7 +77,12 @@ export function shadeLayers(sp: ShadeSpec): ShadeLayer[] {
     case "edge": return [{ toward: true, shift: a * 0.6, paint: solid(sp.color), op }];
     case "duo": return [{ toward: true, shift: a * 0.6, paint: solid(sp.color), op }, { toward: false, shift: a * 0.35, paint: solid(sp.hi), op: op * 0.9 }];
     case "tone": return [3, 2, 1].map((k) => ({ toward: true, shift: (a * k) / 3, paint: dark, op: k === 1 ? 1 : 0.5 })).concat([{ toward: false, shift: a * 0.4, paint: light, op: 1 }]);      // half the tone inside, the full tone at the edge
-    default: return [1, 2, 3, 4, 5, 6].map((k) => ({ toward: true, shift: (a * k) / 6, paint: solid(sp.color), op: op / 6 }));      // soft: a ramp of crescents
+    default: return [{ toward: true, shift: a * 0.55, paint: solid(sp.color), op, soft: a * 0.3 }];      // soft: one crescent with a feathered inner edge (a smooth ramp)
   }
+}
+// the shade settings an object uses at a point: its own (ticked "own settings" or a fixed angle) or the ruling light's
+export function shadeFrom(sp: ShadeSpec, L: Src | null): ShadeSpec {
+  if (sp.own || sp.light === "angle" || !L) return sp;
+  return { ...sp, amount: L.sh.shade, opacity: L.sh.shadeOp, color: L.sh.shadeColor };
 }
 export const toneOf = (c: string, t: number, lighter = false) => mixHex(c, lighter ? "#ffffff" : "#000000", t);

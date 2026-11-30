@@ -7,7 +7,7 @@ import type { Aff } from "../core/geom";
 // glow: a blurred silhouette sprite (size in the shape's local units)
 // mask (phase 4): other shapes (in this shape's local space via rel) cut it - alpha or brightness, or inverted; bump: a height map (noise,
 // a texture fill or other shapes' brightness) shades its surface from a light angle
-export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff }
+export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number }      // blur = feather (local units): soft inner shade
 export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean }
 export interface RasterBump { src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; tex?: Paint; items?: MaskItem[] }
 export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump }
@@ -58,8 +58,10 @@ function itemsCanvas(it: It, items: MaskItem[], white: boolean): OffscreenCanvas
   const c = new OffscreenCanvas(it.pw, it.ph), x = c.getContext("2d")!;
   for (const m of items) {
     x.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); x.transform(m.rel[0], m.rel[1], m.rel[2], m.rel[3], m.rel[4], m.rel[5]);
+    x.filter = m.blur ? `blur(${(m.blur * it.k).toFixed(2)}px)` : "none";
     paintShape(x, m.geom, white ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, null);
   }
+  x.filter = "none";
   return c;
 }
 function applyMask(ctx: OffscreenCanvasRenderingContext2D, it: It, M: RasterMask) {

@@ -10,7 +10,7 @@ export interface BumpSpec { on?: boolean; src: "noise" | "texture" | "shapes"; s
 // a cast shadow for any object (phase 5): laid on the ground from the object's base, optionally only on another object ("falls on")
 // kind: soft (blurred, "Softness") or sharp; onto "@below" = the object under its base; lights = shadows from each nearby point / spot / area
 // light (far = long and soft, near = short contact shadow), pointing away from the light
-export interface CastSpec { on?: boolean; angle?: number; length?: number; opacity?: number; color?: string; blur?: number; sun?: boolean; onto?: Id; kind?: "soft" | "sharp"; lights?: boolean; near?: boolean; far?: boolean }
+export interface CastSpec { on?: boolean; angle?: number; length?: number; opacity?: number; color?: string; blur?: number; sun?: boolean; onto?: Id; kind?: "soft" | "sharp"; lights?: boolean; near?: boolean; far?: boolean; own?: boolean }      // near / far: old files only (one shadow per light now); own = its own look instead of the lights' 
 export const castOf = (n: SceneNode | undefined) => (n?.extra as { cast?: CastSpec } | undefined)?.cast ?? null;
 export const defaultCast = (): CastSpec => ({ on: true, angle: 30, length: 0.8, opacity: 0.45, color: "#0a1420", blur: 6, sun: true });
 export const maskOf = (n: SceneNode | undefined) => (n?.extra as { mask?: MaskSpec } | undefined)?.mask ?? null;

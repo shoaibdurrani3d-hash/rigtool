@@ -6,7 +6,7 @@ import { isLocked, updateNodes } from "../core/doc";
 import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
 import { angleOf, gradientAcross } from "../core/gradients";
-import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, setFx } from "../core/layerfx";
+import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, fxVal, setFx } from "../core/layerfx";
 import { GradientBar } from "./GradientBar";
 import { TextMotionEditor } from "./TextMotionPanel";
 import { CardEditor } from "./CardPanel";
@@ -19,7 +19,7 @@ import { bumpOf, castOf, defaultBump, defaultCast, isMaskSrc, makeMask, maskOf, 
 import { OntoPick } from "../gen/panel";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
-import { removeKeys, setKey, toggleTrack } from "../core/anim";
+import { FXK, removeKeys, setKey, toggleTrack } from "../core/anim";
 import { ModifiersPanel } from "./ModifiersPanel";
 import { groupSel, ungroupSel } from "./actions";
 
@@ -73,8 +73,8 @@ function Num({ label, value, step = 1, min, max, onSet, mixed, kp }: { label: st
     </label>
   );
 }
-function Color({ label, value, onSet }: { label: string; value: string; onSet: (v: string) => void }) {
-  return <label className="prop"><span>{label}</span><input type="color" value={value} onChange={(e) => onSet(e.target.value)} /><code>{value}</code></label>;
+function Color({ label, value, onSet, kp }: { label: string; value: string; onSet: (v: string) => void; kp?: { id: string; p: string } }) {
+  return <label className="prop"><span>{label}</span>{kp ? <KeyBtn id={kp.id} p={kp.p} /> : null}<input type="color" value={value} onChange={(e) => onSet(e.target.value)} /><code>{value}</code></label>;
 }
 
 export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
@@ -279,16 +279,16 @@ function CastEditor({ ids }: { ids: Id[] }) {
   return <div className="cast-editor">
     <label className="prop chk"><input type="checkbox" className="cast-on" checked={!!c} onChange={(e) => set(e.target.checked ? {} : null, "on / off")} /><span>Cast shadow</span></label>
     {c ? <>
-      <div className="row seg cast-kind">{(["soft", "sharp"] as const).map((k) => <button key={k} data-v={k} className={(c.kind ?? "soft") === k ? "on" : ""} onClick={() => set({ kind: k }, k)}>{k === "soft" ? "Soft" : "Sharp"}</button>)}</div>
       <label className="prop chk"><input type="checkbox" className="cast-sun" checked={c.sun !== false} onChange={(e) => set({ sun: e.target.checked }, "follow the sun")} /><span>Follow the sun (Sun &amp; time)</span></label>
       {lit ? <label className="prop chk"><input type="checkbox" className="cast-lights" checked={c.lights !== false} onChange={(e) => set({ lights: e.target.checked }, "from lights")} /><span>Shadows from nearby lights</span></label> : null}
-      {fromLights ? <div className="row cast-nf">
-        <label className="prop chk"><input type="checkbox" className="cast-near" checked={c.near !== false} onChange={(e) => set({ near: e.target.checked }, "near")} /><span>Near (contact)</span></label>
-        <label className="prop chk"><input type="checkbox" className="cast-far" checked={c.far !== false} onChange={(e) => set({ far: e.target.checked }, "far")} /><span>Far (long, softer away)</span></label></div> : null}
-      {(c.sun === false || !sc.sun?.on) && !fromLights ? <><Num label="Direction°" min={-180} max={180} value={c.angle ?? 30} onSet={(v) => set({ angle: v }, "direction")} /><Num label="Length" min={0.05} max={3} step={0.05} value={c.length ?? 0.8} onSet={(v) => set({ length: v }, "length")} /></> : null}
-      <Num label="Opacity" min={0} max={1} step={0.05} value={c.opacity ?? 0.45} onSet={(v) => set({ opacity: v }, "opacity")} />
-      {c.kind !== "sharp" ? <Num label="Softness" min={0} max={100} value={c.blur ?? 6} onSet={(v) => set({ blur: v }, "softness")} /> : null}
-      <Color label="Colour" value={c.color ?? "#0a1420"} onSet={(v) => set({ color: v }, "colour")} />
+      {fromLights ? <label className="prop chk"><input type="checkbox" className="cast-own" checked={!!c.own} onChange={(e) => set({ own: e.target.checked }, "own settings")} /><span>Own settings (else each light's shadow settings)</span></label> : null}
+      {fromLights && !c.own ? <p className="dim cast-from-lights">One shadow per light. Sharp / soft, strength, colour and length are set on each light (Look &amp; Light → Lights → Shadows); a near light gives a sharper, darker shadow, a far one a softer, longer one.</p> : <>
+        <div className="row seg cast-kind">{(["soft", "sharp"] as const).map((k) => <button key={k} data-v={k} className={(c.kind ?? "soft") === k ? "on" : ""} onClick={() => set({ kind: k }, k)}>{k === "soft" ? "Soft" : "Sharp"}</button>)}</div>
+        {(c.sun === false || !sc.sun?.on) && !fromLights ? <><Num label="Direction°" min={-180} max={180} value={c.angle ?? 30} onSet={(v) => set({ angle: v }, "direction")} /><Num label="Length" min={0.05} max={3} step={0.05} value={c.length ?? 0.8} onSet={(v) => set({ length: v }, "length")} /></> : null}
+        <Num label="Opacity" min={0} max={1} step={0.05} value={c.opacity ?? 0.45} onSet={(v) => set({ opacity: v }, "opacity")} />
+        {c.kind !== "sharp" ? <Num label="Softness" min={0} max={100} value={c.blur ?? 6} onSet={(v) => set({ blur: v }, "softness")} /> : null}
+        <Color label="Colour" value={c.color ?? "#0a1420"} onSet={(v) => set({ color: v }, "colour")} />
+      </>}
       <OntoPick value={c.onto} below onPick={(v) => set({ onto: v || undefined }, "falls on")} />
     </> : null}
   </div>;
@@ -297,13 +297,17 @@ function CastEditor({ ids }: { ids: Id[] }) {
 function ShadeEditor({ ids }: { ids: Id[] }) {
   const sc = useApp((st) => st.doc.scene), S = () => useApp.getState(), sh = (sc.nodes[ids[0]]?.extra as { shade?: ShadeSpec } | undefined)?.shade ?? null;
   const set = (p: Partial<ShadeSpec> | null, label: string) => S().setScene(setExtra(S().doc.scene, ids, { shade: p === null ? undefined : { ...((S().doc.scene.nodes[ids[0]]?.extra as { shade?: ShadeSpec } | undefined)?.shade ?? defaultShade()), ...p } }), "Shade: " + label, "shade:" + label);
+  const fromLight = !!sh && sh.light !== "angle" && !sc.sun?.on && lightSources(sc).length > 0;
   return <div className="shade-editor">
     <label className="prop chk"><input type="checkbox" className="shade-on" checked={!!sh} onChange={(e) => set(e.target.checked ? {} : null, "on / off")} /><span>Inner shade</span></label>
     {sh ? <>
       <div className="row seg shade-type">{SHADE_TYPES.map((t) => <button key={t.v} data-v={t.v} className={sh.type === t.v ? "on" : ""} onClick={() => set({ type: t.v }, t.label)}>{t.label}</button>)}</div>
-      <Num label="Shade size" min={0.02} max={1} step={0.01} value={sh.amount} onSet={(v) => set({ amount: v }, "size")} />
+      {fromLight ? <label className="prop chk"><input type="checkbox" className="shade-own" checked={!!sh.own} onChange={(e) => set({ own: e.target.checked }, "own settings")} /><span>Own settings (else the light's shade settings)</span></label> : null}
+      {fromLight && !sh.own ? <p className="dim shade-from-light">Shade size, strength and colour come from the light that lights it (Look &amp; Light → Lights → Shadows).</p> : null}
+      {fromLight && !sh.own ? (sh.type === "tone" ? <Num label="Darker / lighter %" min={5} max={40} value={Math.round(sh.tone * 100)} onSet={(v) => set({ tone: v / 100 }, "tone")} /> : null) : <><Num label="Shade size" min={0.02} max={1} step={0.01} value={sh.amount} onSet={(v) => set({ amount: v }, "size")} />
       {sh.type === "tone" ? <Num label="Darker / lighter %" min={5} max={40} value={Math.round(sh.tone * 100)} onSet={(v) => set({ tone: v / 100 }, "tone")} />
         : <><Num label="Opacity" min={0} max={1} step={0.05} value={sh.opacity} onSet={(v) => set({ opacity: v }, "opacity")} /><Color label="Shade colour" value={sh.color} onSet={(v) => set({ color: v }, "colour")} /></>}
+      </>}
       {sh.type === "duo" ? <Color label="Rim colour (lit side)" value={sh.hi} onSet={(v) => set({ hi: v }, "rim colour")} /> : null}
       <label className="prop"><span>Light from</span><select className="shade-light" value={sh.light} onChange={(e) => set({ light: e.target.value as ShadeSpec["light"] }, "light")}><option value="auto">the lights / sun (auto)</option><option value="angle">a set angle</option></select></label>
       {sh.light === "angle" ? <Num label="Light angle°" min={-180} max={180} value={sh.angle} onSet={(v) => set({ angle: v }, "angle")} /> : null}
@@ -320,12 +324,13 @@ function FxEditor({ id }: { id: Id }) {
   const set = (k: string, v: number | string) => useApp.getState().setScene(setFx(useApp.getState().doc.scene, id, { [k]: v }), FX_LABEL[fx.kind] + ": " + k, "fx:" + id + k);
   return <div className="fx-editor" data-fx={fx.kind}>
     <h5>{FX_ICON[fx.kind]} {FX_LABEL[fx.kind]}</h5>
-    {FX_FIELDS[fx.kind].filter((f) => !(fx.p.stops && ["c0", "a0", "c1", "a1"].includes(f.k))).map((f) => f.type === "color" ? <Color key={f.k} label={f.label} value={String(fx.p[f.k]).slice(0, 7)} onSet={(v) => set(f.k, v)} />
+    {FX_FIELDS[fx.kind].filter((f) => !(fx.p.stops && ["c0", "a0", "c1", "a1"].includes(f.k))).map((f) => f.type === "color" ? <Color key={f.k} label={f.label} value={String(fx.p[f.k]).slice(0, 7)} onSet={(v) => set(f.k, v)} kp={{ id: FXK + id, p: "p." + f.k }} />
       : f.type === "mode" ? <div key={f.k}><label className="prop"><span>{f.label}</span><select className="fx-mode" value={String(fx.p.mode ?? "linear")} onChange={(e) => set("mode", e.target.value)}><option value="linear">Linear</option><option value="radial">Radial</option></select></label>
           <GradientBar stops={baseStops(fx.p)} onChange={(st, label, key) => useApp.getState().setScene(setFx(useApp.getState().doc.scene, id, { stops: JSON.stringify(st) }), FX_LABEL[fx.kind] + ": " + label, key ? "fx:" + id + key : null)} />
           <p className="dim">Custom gradient: click the bar to add colour points. On the canvas (Select tool) drag the pin to move it, the square to set {fx.p.mode === "radial" ? "the radius" : "the angle and length"}.</p></div>
       : f.type === "blend" ? <label key={f.k} className="prop"><span>{f.label}</span><select className="fx-blend" value={String(fx.p[f.k] ?? "normal")} onChange={(e) => set(f.k, e.target.value)}>{["normal", "multiply", "screen", "overlay", "add", "color"].map((m) => <option key={m}>{m}</option>)}</select></label>
-      : <Num key={f.k} label={f.label} min={f.min} max={f.max} step={f.step ?? 1} value={Number(fx.p[f.k]) || 0} onSet={(v) => set(f.k, v)} />)}
+      : <Num key={f.k} label={f.label} min={f.min} max={f.max} step={f.step ?? 1} value={Number(fxVal(fx.p, fx.kind, f.k, sc.frame.w, sc.frame.h)) || 0} onSet={(v) => set(f.k, v)} kp={{ id: FXK + id, p: "p." + f.k }} />)}
+    <p className="dim">◇ next to a setting animates it (a key at the playhead); its keys show on this layer's row in the timeline.</p>
     <p className="dim">Depth {sc.nodes[id].depth.toFixed(2)}: layers in front of it cover it, layers behind get its {fx.kind === "gradient" ? "gradient" : "light"}. Drag its card in the Depth view to move it.</p>
   </div>;
 }

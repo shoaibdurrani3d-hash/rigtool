@@ -66,6 +66,12 @@ export function gradGeom(p: FxParams, fw: number, fh: number): { mode: "linear" 
   const len = Math.max(5, n(p.len, Math.abs((fw / 2) * c) + Math.abs((fh / 2) * s))), mode = p.mode === "radial" ? "radial" : "linear";
   return { mode, cx, cy, len, x0: cx - c * len, y0: cy - s * len, x1: cx + c * len, y1: cy + s * len };
 }
+// a setting's value as the layer uses it (round 8b): unset gradient centre / length = the frame-wide defaults, numeric strings = numbers
+export function fxVal(p: FxParams, kind: FxKind, k: string, fw: number, fh: number): number | string | undefined {
+  const v = p[k];
+  if (v === undefined && kind === "gradient" && (k === "cx" || k === "cy" || k === "len")) return Math.round(gradGeom(p, fw, fh)[k]);
+  return typeof v === "string" && v !== "" && !v.startsWith("#") && isFinite(+v) ? +v : v;
+}
 // the colour points: custom ones (p.stops, JSON of [{ at, color }] with alpha in the colour) or start / end colour + alpha; the range
 // (start / end %) squeezes them
 export function fxStops(p: FxParams): Stop[] {

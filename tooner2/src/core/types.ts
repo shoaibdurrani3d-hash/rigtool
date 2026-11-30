@@ -139,6 +139,7 @@ export interface Light {
   // turned light, inner = spot hotspot angle (deg, soft edge out to "spread"), w / h = area light size, kelvin = colour from temperature,
   // haloSize = glow size (x radius)
   falloff?: "smooth" | "linear" | "inverse" | "constant"; near?: number; aspect?: number; rot?: number; inner?: number; w?: number; h?: number; kelvin?: number | null; haloSize?: number;
+  shadow?: import("./shading").LightShadow;      // round 8a: how the shadows / inner shade it causes look
 }
 export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime; lookBase?: LookBase; fonts?: Record<string, { name: string; data: string }>; audio?: import("./audio").SceneAudio }      // fonts = the user's own font files (family -> name + data URL)
 // the look before the first mood / light setup was applied (Look & Light "Back to before setups")
