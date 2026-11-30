@@ -15,10 +15,12 @@ export interface TMStyle {
   outlines: { color: string; width: number }[]; extrude: { depth: number; angle: number; color: string } | null;
   shadow: { dx: number; dy: number; blur: number; color: string; opacity: number } | null; glow: { color: string; size: number; strength: number } | null;
   asideFont: string; asideColor: string; asideSize: number;
+  plate?: { shape: "pill" | "box" | "sharp" | "underline"; color: string; pad: number; border: string | null; borderW: number; opacity: number } | null;      // a plate behind the text (badges, stamps)
+  persp?: { taper: number; tilt: number } | null;      // signs on surfaces: letters shrink toward the end (taper = end size) on a tilted baseline
 }
 export interface TMAnim { unit: TMUnit; inP: string; inDur: number; stagger: number; order: "forward" | "backward" | "center" | "edges" | "random"; emP: string; emAmt: number; emSpeed: number; outP: string; outDur: number; outStagger: number; at: number; hold: number }
-export interface TMSpec { text: string; aside: string; style: TMStyle; anim: TMAnim }
-export interface TMU { i: number; n: number; layer: "face" | "outline" | "extrude" | "shadow"; ch?: string }      // a shape's unit (ch = its text, for count / scramble)
+export interface TMSpec { text: string; aside: string; style: TMStyle; anim: TMAnim; callout?: import("./callout").Callout }
+export interface TMU { i: number; n: number; layer: "face" | "outline" | "extrude" | "shadow" | "plate"; ch?: string }      // a shape's unit (ch = its text, for count / scramble)
 
 export const defaultTMStyle = (): TMStyle => ({ font: "luckiest", size: 96, skew: 0, track: 0.02, lead: 1.05, align: "center", caps: true, fill: "#ffffff", fill2: null, gradAngle: 90, accent: "#e8433a", accentScale: 1,
   outlines: [{ color: "#1a1420", width: 8 }], extrude: null, shadow: { dx: 0, dy: 10, blur: 6, color: "#000000", opacity: 0.45 }, glow: null, asideFont: "alegreya", asideColor: "#f4ead8", asideSize: 0.34 });
@@ -73,9 +75,18 @@ export function unitIndex(units: Unit[]): { idx: number[]; n: number } { const k
 const shade = (hex: string, k: number) => { const v = parseInt(hex.slice(1, 7), 16), f = (c: number) => Math.round(Math.max(0, Math.min(255, c * k))).toString(16).padStart(2, "0"); return "#" + f((v >> 16) & 255) + f((v >> 8) & 255) + f(v & 255); };
 export function buildTM(spec: TMSpec, gid: Id, depth: number, ids: Id[] = []): ShapeNode[] {
   const S = spec.style, { units, w, h } = layoutTM(spec), out: ShapeNode[] = [], UI = unitIndex(units); let k = 0;
+  if (S.persp && (S.persp.taper !== 1 || S.persp.tilt)) {      // fake perspective: sizes run from 1 to taper along the line, the baseline tilts
+    const tp = Math.max(0.1, S.persp.taper), tn = Math.tan((S.persp.tilt * Math.PI) / 180);
+    for (const u of units) { const f = (u.x + w / 2) / Math.max(1, w), kk = 1 + (tp - 1) * f; (u as Unit & { k?: number }).k = kk; u.x = -w / 2 + (u.x + w / 2) * (1 + (tp - 1) * f / 2); u.y = u.y * kk + (u.x + w / 2) * tn; }
+  }
+  if (S.plate && S.plate.opacity > 0) {      // the plate behind everything, sized to the text block
+    const P = S.plate, pw = w + P.pad * 2, ph = P.shape === "underline" ? Math.max(4, S.size * 0.12) : h + P.pad * 1.2, py = P.shape === "underline" ? h / 2 + ph : 0;
+    out.push({ id: ids[k++] ?? uid("s"), kind: "shape", name: "plate", parent: gid, visible: true, locked: false, opacity: P.opacity, depth, t: { x: 0, y: py, rot: 0, sx: 1, sy: 1 },
+      geom: { type: "rect", w: pw, h: ph, r: P.shape === "pill" ? ph / 2 : P.shape === "box" ? Math.min(14, ph * 0.2) : 0 }, fill: { type: "solid", color: P.color }, stroke: P.border && P.borderW > 0 ? { color: P.border, width: P.borderW } : null, extra: { tmu: { i: 0, n: UI.n, layer: "plate" } } } as ShapeNode);
+  }
   const a = (S.gradAngle * Math.PI) / 180, gx = Math.cos(a) * w / 2, gy = Math.sin(a) * h / 2;
   const mk = (u: Unit, i: number, layer: TMU["layer"], name: string, extra: Partial<ShapeNode>, dx = 0, dy = 0): ShapeNode => ({
-    id: ids[k++] ?? uid("s"), kind: "shape", name, parent: gid, visible: true, locked: true, opacity: 1, depth, t: { x: u.x + dx, y: u.y + dy, rot: 0, sx: 1, sy: 1 },
+    id: ids[k++] ?? uid("s"), kind: "shape", name, parent: gid, visible: true, locked: false, opacity: 1, depth, t: { x: u.x + dx * ((u as Unit & { k?: number }).k ?? 1), y: u.y + dy * ((u as Unit & { k?: number }).k ?? 1), rot: 0, sx: (u as Unit & { k?: number }).k ?? 1, sy: (u as Unit & { k?: number }).k ?? 1 },
     geom: { type: "text", text: u.text, size: u.size, font: fontCss(u.font), weight: u.aside ? 400 : u.weight ?? S.weight ?? 700, italic: u.italic, skew: u.aside ? 0 : S.skew, align: "center", lead: 1 },
     fill: null, stroke: null, extra: { tmu: { i: UI.idx[i], n: UI.n, layer, ch: u.text } }, ...extra } as ShapeNode);
   units.forEach((u, i) => {
@@ -97,9 +108,10 @@ export function makeTM(spec: TMSpec, x: number, y: number, name = "Text motion")
   return { group: { id, kind: "group", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: kids.map((q) => q.id), extra: { tm: spec } }, kids };
 }
 // rebuild after a settings change (ids kept where possible)
-export function setTM(s: Scene, gid: Id, patch: { text?: string; aside?: string; style?: Partial<TMStyle>; anim?: Partial<TMAnim> }): Scene {
+export function setTM(s: Scene, gid: Id, patch: { text?: string; aside?: string; style?: Partial<TMStyle>; anim?: Partial<TMAnim>; callout?: import("./callout").Callout | null }): Scene {
   const g = s.nodes[gid], cur = tmOf(g); if (!g || g.kind !== "group" || !cur) return s;
   const spec: TMSpec = { ...cur, ...(patch.text !== undefined ? { text: patch.text } : {}), ...(patch.aside !== undefined ? { aside: patch.aside } : {}), style: { ...cur.style, ...(patch.style ?? {}) }, anim: { ...cur.anim, ...(patch.anim ?? {}) } };
+  if (patch.callout !== undefined) { if (patch.callout) spec.callout = patch.callout; else delete spec.callout; }
   const kids = buildTM(spec, gid, g.depth, g.children), nodes = { ...s.nodes };
   for (const c of g.children) delete nodes[c];
   for (const q of kids) nodes[q.id] = q;
@@ -189,6 +201,14 @@ export function tmTimes(a: TMAnim, n: number): { inEnd: number; outStart: number
   return { inEnd, outStart, end: outStart + Math.max(0, span) * a.outStagger + a.outDur };
 }
 const SCR = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#$%&";
+// the plate: opens sideways with the first unit, fades with the block's out
+export function tmPlateState(a: TMAnim, n: number, f: number): TMState {
+  const st = ID(), T = tmTimes(a, n), p = a.inDur > 0 ? cl((f - a.at) / Math.max(4, a.inDur)) : f >= a.at ? 1 : 0;
+  if (f < a.at) return { ...st, op: 0 };
+  st.sx = Math.max(0.01, oBack(p, 1.2)); st.op = cl(p * 3);
+  if (f >= T.outStart) st.op *= 1 - cl((f - T.outStart) / Math.max(1, T.end - T.outStart));
+  return st;
+}
 // a unit's state at frame f (fps for the emphasis clock); size = font size; ch = its text (count / scramble)
 export function tmState(a: TMAnim, u: TMU, f: number, fps: number, size: number, all?: string): TMState {
   const n = u.n, r = rank(u.i, n, a.order), st = ID(), T = tmTimes(a, n);
@@ -234,11 +254,16 @@ export const TM_LOOKS: Look[] = [
   { id: "scary", label: "Scary", sample: "Mother demon", style: { font: "fraktur", fill: "#e8e0d0", fill2: "#8a1010", gradAngle: 90, outlines: OL("#0a0a0a", 4), extrude: null, shadow: { dx: 0, dy: 0, blur: 14, color: "#ff2020", opacity: 0.6 }, glow: null, caps: false, track: 0.02 }, anim: { unit: "letter", inP: "blur", stagger: 2, inDur: 16, emP: "flicker", emAmt: 0.6, outP: "blurOut" } },
   { id: "counter", label: "Counter", sample: "4,200", aside: "likes", style: { font: "anton", fill: "#ffffff", fill2: null, outlines: OL("#141018", 6), extrude: null, shadow: { dx: 0, dy: 6, blur: 4, color: "#000000", opacity: 0.5 }, glow: null, caps: true, track: 0.02 }, anim: { unit: "letter", inP: "count", stagger: 0, inDur: 36, emP: "none", outP: "fade" } },
   { id: "map", label: "Map label", sample: "Docks", style: { font: "alegreya-sc", fill: "#f4ead8", fill2: null, outlines: OL("#2a1a10", 4), extrude: null, shadow: null, glow: null, caps: true, track: 0.18 }, anim: { unit: "letter", inP: "fade", order: "center", stagger: 1.5, inDur: 10, emP: "none", outP: "fade" } },
+  { id: "badge", label: "Corner badge", sample: "God of War · 2005", style: { font: "alegreya-sc", weight: 700, size: 30, fill: "#f4ead8", fill2: null, outlines: [], extrude: null, shadow: null, glow: null, caps: true, track: 0.12, plate: { shape: "box", color: "#14101c", pad: 16, border: "#c8a060", borderW: 2, opacity: 0.85 } }, anim: { unit: "line", inP: "fade", stagger: 0, inDur: 10, emP: "none", outP: "stay" } },
+  { id: "datetag", label: "Date tag", sample: "2044", style: { font: "anton", fill: "#1a1420", fill2: null, outlines: [], extrude: null, shadow: { dx: 3, dy: 5, blur: 4, color: "#000000", opacity: 0.4 }, glow: null, caps: true, track: 0.1, plate: { shape: "sharp", color: "#f3e6cc", pad: 18, border: "#1a1420", borderW: 3, opacity: 1 } }, anim: { unit: "word", inP: "stamp", stagger: 0, inDur: 10, emP: "none", outP: "stay" } },
+  { id: "callout", label: "Callout label", sample: "King Novik", style: { font: "rubik", weight: 800, fill: "#ffffff", fill2: null, outlines: OL("#141018", 5), extrude: null, shadow: { dx: 0, dy: 4, blur: 3, color: "#000000", opacity: 0.45 }, glow: null, caps: true, track: 0.01 }, anim: { unit: "letter", inP: "rise", stagger: 1, inDur: 8, emP: "none", outP: "fade" } },
+  { id: "sign", label: "Painted sign", sample: "Ice cream", style: { font: "bebas", fill: "#ffd0ea", fill2: "#ff6fb4", gradAngle: 90, outlines: OL("#3a1048", 4), extrude: { depth: 6, angle: 90, color: "#3a1048" }, shadow: null, glow: null, caps: true, track: 0.12, persp: { taper: 0.75, tilt: -4 } }, anim: { unit: "letter", inP: "flicker", stagger: 1, inDur: 10, emP: "none", outP: "stay" } },
   { id: "glitch", label: "Glitch decode", sample: "Access denied", style: { font: "rubik", weight: 800, fill: "#e8fff6", fill2: null, outlines: OL("#0a1a20", 4), extrude: null, shadow: { dx: 4, dy: 0, blur: 0, color: "#ff2a6a", opacity: 0.7 }, glow: { color: "#30ffd0", size: 16, strength: 0.5 }, caps: true, track: 0.05 }, anim: { unit: "letter", inP: "scramble", stagger: 1, inDur: 18, emP: "glitch", emAmt: 0.7, outP: "scatter" } },
 ];
 // apply a look (keeps the text unless "withSample")
 export function lookSpec(cur: TMSpec, id: string, withSample = false): TMSpec {
+  const keep = cur.callout ? { callout: cur.callout } : {};
   const L = TM_LOOKS.find((q) => q.id === id); if (!L) return cur;
   const style = { ...defaultTMStyle(), size: cur.style.size, align: cur.style.align, ...L.style }, anim = { ...defaultTMAnim(), at: cur.anim.at, hold: cur.anim.hold, ...L.anim };
-  return { text: withSample && L.sample ? L.sample : cur.text, aside: withSample ? L.aside ?? "" : cur.aside, style, anim };
+  return { text: withSample && L.sample ? L.sample : cur.text, aside: withSample ? L.aside ?? "" : cur.aside, style, anim, ...keep };
 }

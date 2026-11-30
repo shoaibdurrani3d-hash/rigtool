@@ -1,6 +1,6 @@
 // Environment mode: shape tools, a palette, samples (Stages 0-1) + the nature library: Place / Area fill / Scatter brush, generators,
 // scene wind and quick scenes (Stage 2). Water, buildings, templates (Stage 3) and image to vector (Stage 4) come later.
-import { textMotionTool } from "../ui/textMotionTool";
+import { calloutTool, textMotionTool } from "../ui/textMotionTool";
 import { useState } from "react";
 import { addNodes, makeShape, DEFAULT_PALETTE } from "../core/doc";
 import { createTool, curvePenTool, freehandTool, gradientTool, penOptions, penTool } from "../ui/tools";
@@ -161,6 +161,7 @@ const mode: ModeModule = {
     { id: "direct", group: "Transform", label: "Edit points", key: "D", hint: "Drag anchors / handles of a shape or a path-scatter path; Alt+click the outline adds a point, Delete removes it", handler: directTool },
     { id: "liquify", group: "Transform", label: "Liquify", key: "Shift+Q", hint: "Brush over the selected shapes: push, twirl, pucker, bloat, smooth, crystallize, wrinkle (panel); [ ] = size", handler: liquifyTool },
     { id: "textmotion", group: "Animate", label: "Text motion", key: "X", hint: "Click to add an animated text block (titles, labels, counters...); style and animate it in Properties", handler: textMotionTool },
+    { id: "callout", group: "Animate", label: "Callout / map pin", key: "Shift+X", hint: "Press on an object (or a spot) and drag to place the label: a drawn-on arrow points at it and the label follows it. Click an empty spot = a map pin", handler: calloutTool },
     { id: "record", group: "Animate", label: "Motion record", key: "Shift+R", hint: "Press on an object and drag it: the playhead runs and the motion becomes keyframes (options in the panel)", handler: motionRecordTool },
     { id: "modhandles", group: "Transform", label: "Modifier handles", hint: "Drag the anchors of modifiers on the canvas: attractor / vortex centre + radius, floor + its angle (Shift = 15° steps), water line, liquify spot. Animated settings get a key", handler: modHandlesTool },
     { id: "cage", group: "Transform", label: "Cage warp (lattice)", hint: "Drag the points of a Lattice modifier's cage to bend the artwork (add Lattice in the Modifiers tab)", handler: cageTool },

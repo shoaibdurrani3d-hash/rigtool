@@ -235,7 +235,7 @@ export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke
   if (g.type === "text") { paintText(ctx, g, fill, stroke); if (blurPx > 0) ctx.filter = "none"; return; }
   const p = pathOf(g), box = geomBox(g);
   if (fill && (g.type !== "bezier" || g.closed)) paintFill(ctx, p, fill, box, g.type === "path" && g.evenodd ? "evenodd" : "nonzero");
-  if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke(p); }
+  if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; if (stroke.dash) ctx.setLineDash([stroke.dash, stroke.dash * 0.8]); ctx.stroke(p); if (stroke.dash) ctx.setLineDash([]); }
   if (blurPx > 0) ctx.filter = "none";
 }
 function paintText(ctx: Ctx, g: Extract<Geom, { type: "text" }>, fill: Paint | null, stroke: Stroke | null) {

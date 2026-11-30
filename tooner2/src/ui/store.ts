@@ -4,6 +4,7 @@ import { newDoc } from "../core/doc";
 import { newHistory, record, redo, undo, type History } from "../core/history";
 import type { Doc, Id, Scene } from "../core/types";
 import { applyPose, autoKey } from "../core/anim";
+import { applyFollow, rebaseFollow } from "../core/callout";
 import type { View } from "../render/renderer";
 import type { ModeId } from "../modes/registry";
 
@@ -90,14 +91,14 @@ export const useApp = create<AppState>((set, get) => ({
   setScene: (next0, label, key = null, noAutoKey = false) => {
     const s = get();
     if (next0 === s.doc.scene) return;
-    const next = noAutoKey ? next0 : autoKey(s.doc.scene, next0, s.frame);      // animated properties edited -> keys at the playhead
+    const next = rebaseFollow(s.doc.scene, noAutoKey ? next0 : autoKey(s.doc.scene, next0, s.frame));      // animated properties edited -> keys at the playhead; callout labels re-based / following
     set({ doc: { ...s.doc, scene: next }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
   },
-  preview: (next) => set((s) => ({ doc: { ...s.doc, scene: next } })),
+  preview: (next) => set((s) => ({ doc: { ...s.doc, scene: applyFollow(next, s.doc.scene) } })),      // labels follow a target being dragged (a label being dragged stays put)
   commitFrom: (before, label) => {
     const s = get();
     if (before === s.doc.scene) return;
-    const keyed = autoKey(before, s.doc.scene, s.frame);
+    const keyed = rebaseFollow(before, autoKey(before, s.doc.scene, s.frame));
     set({ history: record(s.history, before, label), dirty: true, ...(keyed !== s.doc.scene ? { doc: { ...s.doc, scene: keyed } } : {}) });
   },
   select: (ids, mode = "set") => set((s) => {

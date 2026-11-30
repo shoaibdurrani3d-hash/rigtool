@@ -125,7 +125,9 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
       <h5>Stroke</h5>
       <label className="prop"><span>Stroke</span><input type="checkbox" checked={!!a.stroke} onChange={(e) => edit("stroke", (n) => ({ ...n, stroke: e.target.checked ? { color: n.stroke?.color || "#101018", width: n.stroke?.width || 4 } : null }))} /></label>
       {a.stroke ? <><Color label="Stroke colour" value={a.stroke.color} onSet={(c) => edit("stroke colour", (n) => ({ ...n, stroke: { width: n.stroke?.width ?? 4, color: c } }))} />
-        <Num label="Stroke width" min={0} value={a.stroke.width} onSet={(w) => edit("stroke width", (n) => ({ ...n, stroke: { color: n.stroke?.color ?? "#101018", width: w } }))} /></> : null}
+        <Num label="Stroke width" min={0} value={a.stroke.width} onSet={(w) => edit("stroke width", (n) => ({ ...n, stroke: { ...(n.stroke ?? { color: "#101018" }), color: n.stroke?.color ?? "#101018", width: w } }))} />
+        <Num label="Dashes (0 = solid)" min={0} max={500} value={a.stroke.dash ?? 0} onSet={(v) => edit("dashes", (n) => ({ ...n, stroke: n.stroke ? { ...n.stroke, dash: v > 0 ? v : undefined } : n.stroke }))} /></> : null}
+      <DrawOnEditor ids={sel} />
       <h5>Look</h5>
       <label className="prop"><span>Blend</span><select className="blend-sel" value={a.blend ?? "normal"} onChange={(e) => edit("blend", (n) => ({ ...n, blend: e.target.value === "normal" ? undefined : (e.target.value as Blend) }))}>
         {["normal", "multiply", "screen", "overlay", "add", "color"].map((m) => <option key={m} value={m}>{m}</option>)}</select></label>
@@ -354,4 +356,15 @@ export function Properties() {
       <div className="pbody">{cur.body}</div>
     </div>
   );
+}
+
+// draw-on (round 7): the outline grows from its start over some frames - routes on maps, underlines, scribbles
+function DrawOnEditor({ ids }: { ids: Id[] }) {
+  const sc = useApp((st) => st.doc.scene), d = (sc.nodes[ids[0]]?.extra as { drawOn?: { at: number; dur: number; reverse?: boolean } } | undefined)?.drawOn;
+  const set = (p: { at?: number; dur?: number; reverse?: boolean } | null, label: string) => { const S = useApp.getState(); S.setScene(setExtra(S.doc.scene, ids, { drawOn: p === null ? undefined : { ...(d ?? { at: S.frame, dur: 24 }), ...p } }), "Draw on: " + label, "drawon:" + label); };
+  return <div className="drawon-editor">
+    <label className="prop chk"><input type="checkbox" className="drawon-on" checked={!!d} onChange={(e) => set(e.target.checked ? {} : null, "on / off")} /><span>Draw on (the line grows)</span></label>
+    {d ? <><Num label="Starts at frame" min={0} value={d.at} onSet={(v) => set({ at: v }, "start")} /><Num label="Frames to draw" min={0} max={2000} value={d.dur} onSet={(v) => set({ dur: v }, "length")} />
+      <label className="prop chk"><input type="checkbox" checked={!!d.reverse} onChange={(e) => set({ reverse: e.target.checked }, "reverse")} /><span>From the other end</span></label></> : null}
+  </div>;
 }

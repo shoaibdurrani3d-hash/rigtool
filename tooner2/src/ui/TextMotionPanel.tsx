@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FONTS, fontCss } from "../core/fonts";
 import { TM_EM, TM_IN, TM_LOOKS, TM_OUT, lookSpec, setTM, tmOf, tmTimes, layoutTM, unitIndex, type TMAnim, type TMSpec, type TMStyle } from "../core/textmotion";
 import type { Id } from "../core/types";
+import { defaultArrow, type ArrowSpec, type Callout } from "../core/callout";
 import { useApp } from "./store";
 
 const S = () => useApp.getState();
@@ -14,7 +15,7 @@ function C({ label, value, on, cls }: { label: string; value: string; on: (v: st
   return <label className="prop"><span>{label}</span><input type="color" className={cls} value={value.slice(0, 7)} onChange={(e) => on(e.target.value)} /></label>;
 }
 export function TextMotionEditor({ id }: { id: Id }) {
-  const sc = useApp((s) => s.doc.scene), spec = tmOf(sc.nodes[id]), [tab, setTab] = useState<"text" | "style" | "anim">("text");
+  const sc = useApp((s) => s.doc.scene), spec = tmOf(sc.nodes[id]), [tab, setTab] = useState<"text" | "style" | "anim" | "place">("text");
   if (!spec) return null;
   const st = spec.style, an = spec.anim;
   const put = (p: { text?: string; aside?: string; style?: Partial<TMStyle>; anim?: Partial<TMAnim> }, label: string) => S().setScene(setTM(S().doc.scene, id, p), "Text motion: " + label, "tm:" + id + label);
@@ -24,7 +25,7 @@ export function TextMotionEditor({ id }: { id: Id }) {
   const preview = () => { const A = S().doc.scene.anim; if (!A || A.frames < (Number.isFinite(T.end) ? T.end : T.inEnd + 24) + 4) { const sc0 = S().doc.scene; S().setScene({ ...sc0, anim: { ...(sc0.anim ?? { fps: 24, frames: 120, tracks: {} }), frames: Math.max(sc0.anim?.frames ?? 120, Math.ceil((Number.isFinite(T.end) ? T.end : T.inEnd + 48) + 12)) } }, "Timeline length for text", null, true); } useApp.setState({ timeline: true }); S().setFrame(Math.max(0, an.at - 2)); useApp.setState({ playing: true }); };
   return <div className="tm-editor">
     <h5>✦ Text motion <button className="mini tm-preview" title="Play it from its start" onClick={preview}>▶ Preview</button></h5>
-    <div className="row seg tm-tabs">{(["text", "style", "anim"] as const).map((t) => <button key={t} data-v={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "text" ? "Text & looks" : t === "style" ? "Style" : "Animation"}</button>)}</div>
+    <div className="row seg tm-tabs">{(["text", "style", "anim", "place"] as const).map((t) => <button key={t} data-v={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "text" ? "Text & looks" : t === "style" ? "Style" : t === "anim" ? "Animation" : "Place & arrow"}</button>)}</div>
     {tab === "text" ? <>
       <textarea className="tm-text" rows={3} value={spec.text} onChange={(e) => put({ text: e.target.value }, "text")} />
       <p className="dim">New line = Enter. Put {"{braces}"} around words for the accent colour.</p>
@@ -72,5 +73,50 @@ export function TextMotionEditor({ id }: { id: Id }) {
       {an.outP !== "stay" ? <><N label="Out length (frames)" value={an.outDur} min={0} max={600} on={(v) => sa({ outDur: v }, "out length")} /><N label="Out stagger" value={an.outStagger} min={0} max={60} step={0.5} on={(v) => sa({ outStagger: v }, "out stagger")} /><N label="Hold (frames on screen)" cls="tm-hold" value={an.hold} min={0} max={100000} on={(v) => sa({ hold: v }, "hold")} /></> : null}
       <div className="row"><N label="Starts at frame" cls="tm-at" value={an.at} min={0} max={100000} on={(v) => sa({ at: v }, "start")} /><button className="mini tm-at-now" title="Start at the playhead" onClick={() => sa({ at: S().frame }, "start")}>⌖ playhead</button></div>
     </> : null}
+    {tab === "place" ? <PlaceTab id={id} spec={spec} /> : null}
   </div>;
+}
+
+// Place & arrow: the callout (target, arrow style, head, draw-on), pinned to the screen or the world, corner placement, plate, perspective
+function PlaceTab({ id, spec }: { id: Id; spec: TMSpec }) {
+  const sc = useApp((s) => s.doc.scene), g = sc.nodes[id], c = spec.callout, st = spec.style;
+  const putC = (p: Partial<Callout> | null, label: string) => S().setScene(setTM(S().doc.scene, id, { callout: p === null ? null : { ...(c ?? { target: null, px: g.t.x, py: g.t.y + 200, side: "auto", follow: false, arrow: defaultArrow() }), ...p } }), "Callout: " + label, "co:" + id + label);
+  const putA = (p: Partial<ArrowSpec>, label: string) => c && putC({ arrow: { ...c.arrow, ...p } }, label);
+  const ss = (p: Partial<TMStyle>, label: string) => S().setScene(setTM(S().doc.scene, id, { style: p }), "Text motion: " + label, "tm:" + id + label);
+  const objs = sc.root.filter((r) => r !== id && !tmOf(sc.nodes[r])).map((r) => sc.nodes[r]).filter(Boolean);
+  const depthAll = (d: number) => { const s0 = S().doc.scene, gg = s0.nodes[id]; if (gg.kind !== "group") return; const nodes = { ...s0.nodes, [id]: { ...gg, depth: d } }; for (const k of gg.children) nodes[k] = { ...nodes[k], depth: d }; S().setScene({ ...s0, nodes }, d === 0 ? "Pin to the screen" : "Pin to the world"); };
+  const corner = (cx: -1 | 0 | 1, cy: -1 | 1) => { const s0 = S().doc.scene, gg = s0.nodes[id], L = layoutTM(spec), m = 48, w = (L.w + (st.plate?.pad ?? 0) * 2) * gg.t.sx, h = (L.h + (st.plate?.pad ?? 0)) * gg.t.sy, x = cx < 0 ? m + w / 2 : cx > 0 ? s0.frame.w - m - w / 2 : s0.frame.w / 2, y = cy < 0 ? m + h / 2 : s0.frame.h - m - h / 2;
+    const nodes = { ...s0.nodes, [id]: { ...gg, depth: 0, t: { ...gg.t, x, y } } }; if (gg.kind === "group") for (const k of gg.children) nodes[k] = { ...nodes[k], depth: 0 }; S().setScene({ ...s0, nodes }, "Place in the corner"); };
+  return <>
+    <h6>Arrow / pointer</h6>
+    {!c ? <label className="prop"><span>Point at</span><select className="co-add" value="" onChange={(e) => { const v = e.target.value; if (!v) return; putC(v === "@point" ? { target: null, px: g.t.x + 200, py: g.t.y + 220 } : { target: v, follow: true }, "add"); }}><option value="">choose…</option><option value="@point">a spot (map pin / arrow)</option>{objs.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label> : <>
+      <label className="prop"><span>Points at</span><select className="co-target" value={c.target ?? "@point"} onChange={(e) => putC(e.target.value === "@point" ? { target: null, follow: false } : { target: e.target.value }, "target")}><option value="@point">a spot</option>{objs.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>
+      {!c.target ? <div className="row"><N label="Spot X" value={c.px} on={(v) => putC({ px: v }, "spot x")} /><N label="Spot Y" value={c.py} on={(v) => putC({ py: v }, "spot y")} /></div> : <>
+        <label className="prop"><span>On its</span><select className="co-side" value={c.side} onChange={(e) => putC({ side: e.target.value as Callout["side"] }, "side")}>{["auto", "center", "top", "bottom", "left", "right"].map((q) => <option key={q} value={q}>{q === "auto" ? "nearest edge" : q}</option>)}</select></label>
+        <label className="prop chk"><input type="checkbox" className="co-follow" checked={c.follow} onChange={(e) => putC({ follow: e.target.checked }, "follow")} /><span>Label follows it when it moves</span></label></>}
+      <div className="row seg co-style">{(["hand", "curve", "straight", "bracket", "none"] as const).map((q) => <button key={q} data-v={q} className={c.arrow.style === q ? "on" : ""} onClick={() => putA({ style: q }, "style")}>{q === "hand" ? "Hand-drawn" : q === "none" ? "No line" : q[0].toUpperCase() + q.slice(1)}</button>)}</div>
+      <div className="row seg co-head">{(["arrow", "triangle", "dot", "pin", "none"] as const).map((q) => <button key={q} data-v={q} className={c.arrow.head === q ? "on" : ""} onClick={() => putA({ head: q }, "head")}>{q === "none" ? "No head" : q[0].toUpperCase() + q.slice(1)}</button>)}</div>
+      <C label="Colour" value={c.arrow.color} on={(v) => putA({ color: v }, "colour")} />
+      <label className="prop chk"><input type="checkbox" checked={!!c.arrow.outline} onChange={(e) => putA({ outline: e.target.checked ? "#141018" : null }, "outline")} /><span>Dark edge</span></label>
+      {c.arrow.outline ? <C label="Edge colour" value={c.arrow.outline} on={(v) => putA({ outline: v }, "edge colour")} /> : null}
+      <N label="Line width" value={c.arrow.width} min={1} max={40} on={(v) => putA({ width: v }, "width")} />
+      <N label="Bend" cls="co-bend" value={c.arrow.bend} min={-1} max={1} step={0.05} on={(v) => putA({ bend: v }, "bend")} />
+      <N label="Gap at the ends" value={c.arrow.gap} min={0} max={200} on={(v) => putA({ gap: v }, "gap")} />
+      <N label="Head size" value={c.arrow.headSize} min={4} max={120} on={(v) => putA({ headSize: v }, "head size")} />
+      <N label="Draws after (frames)" value={c.arrow.delay} min={0} max={600} on={(v) => putA({ delay: v }, "delay")} />
+      <N label="Draw-on length" cls="co-dur" value={c.arrow.dur} min={0} max={600} on={(v) => putA({ dur: v }, "draw length")} />
+      <button className="mini co-remove" onClick={() => putC(null, "remove")}>Remove the arrow</button></>}
+    <h6>Pinned to</h6>
+    <div className="row seg co-pin"><button data-v="world" className={g.depth !== 0 ? "on" : ""} onClick={() => depthAll(1)}>The world (moves with the camera)</button><button data-v="screen" className={g.depth === 0 ? "on" : ""} onClick={() => depthAll(0)}>The screen</button></div>
+    <div className="row co-corners">{([[-1, -1, "↖"], [0, -1, "↑"], [1, -1, "↗"], [-1, 1, "↙"], [0, 1, "↓"], [1, 1, "↘"]] as const).map(([x, y, l]) => <button key={l} className="mini" data-corner={`${x},${y}`} title="Put it there, fixed to the screen" onClick={() => corner(x, y)}>{l}</button>)}</div>
+    <h6>Plate behind the text</h6>
+    <div className="row seg tm-plate">{(["none", "pill", "box", "sharp", "underline"] as const).map((q) => <button key={q} data-v={q} className={(st.plate?.shape ?? "none") === q ? "on" : ""} onClick={() => ss({ plate: q === "none" ? null : { color: "#14101c", pad: 18, border: null, borderW: 2, opacity: 0.85, ...(st.plate ?? {}), shape: q } }, "plate")}>{q}</button>)}</div>
+    {st.plate ? <><C label="Plate colour" value={st.plate.color} on={(v) => ss({ plate: { ...st.plate!, color: v } }, "plate colour")} /><N label="Padding" value={st.plate.pad} min={0} max={200} on={(v) => ss({ plate: { ...st.plate!, pad: v } }, "plate padding")} /><N label="Plate opacity" value={st.plate.opacity} min={0} max={1} step={0.05} on={(v) => ss({ plate: { ...st.plate!, opacity: v } }, "plate opacity")} />
+      <label className="prop chk"><input type="checkbox" checked={!!st.plate.border} onChange={(e) => ss({ plate: { ...st.plate!, border: e.target.checked ? "#c8a060" : null } }, "plate border")} /><span>Border</span></label>
+      {st.plate.border ? <><C label="Border colour" value={st.plate.border} on={(v) => ss({ plate: { ...st.plate!, border: v } }, "border colour")} /><N label="Border width" value={st.plate.borderW} min={0} max={30} on={(v) => ss({ plate: { ...st.plate!, borderW: v } }, "border width")} /></> : null}</> : null}
+    <h6>On a surface (perspective)</h6>
+    <N label="Far end size %" cls="tm-taper" value={Math.round((st.persp?.taper ?? 1) * 100)} min={10} max={300} on={(v) => ss({ persp: { taper: v / 100, tilt: st.persp?.tilt ?? 0 } }, "perspective")} />
+    <N label="Baseline tilt°" value={st.persp?.tilt ?? 0} min={-45} max={45} on={(v) => ss({ persp: { taper: st.persp?.taper ?? 1, tilt: v } }, "tilt")} />
+    <p className="dim">To stick a sign to a moving object: Point at the object, No line + No head, and Label follows it.</p>
+  </>;
 }

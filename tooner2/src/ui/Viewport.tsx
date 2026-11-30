@@ -208,6 +208,7 @@ export default function Viewport() {
   const onDbl = (e: React.MouseEvent) => {
     const s = useApp.getState(); if (handler() || e.shiftKey || !activeMode()?.tools.some((q) => q.id === "direct")) return;
     const [wx, wy] = clientToWorld(e.clientX, e.clientY), hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); if (!hit) return;
+    const par = s.doc.scene.nodes[hit]?.parent; if (par && (s.doc.scene.nodes[par]?.extra as { tm?: unknown } | undefined)?.tm) { s.select([par]); (document.querySelector(".tm-text") as HTMLTextAreaElement | null)?.focus(); return; }      // a Text motion block: edit its text
     s.select([hit]); s.setTool("direct"); s.say("Editing points: drag points / handles, the Pen adds or removes points, Esc = back to Select");
   };
   const onMove = (e: React.PointerEvent) => {

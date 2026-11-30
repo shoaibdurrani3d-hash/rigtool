@@ -5,6 +5,7 @@
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, setFx } from "./layerfx";
+import { applyFollow } from "./callout";
 
 export type Ease = "linear" | "ease" | "hold";
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
@@ -150,7 +151,7 @@ export function applyPose(s: Scene, f: number): Scene {
     for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && getProp(n, p) !== v) n = setProp(n, p, v); }
     if (n !== n0) { nodes ??= { ...out.nodes }; nodes[id] = n; }
   }
-  return nodes ? { ...out, nodes } : out;
+  return applyFollow(nodes ? { ...out, nodes } : out);      // callout labels that follow a moving target
 }
 // layers hidden at frame f by their in / out points or by another layer's solo (for drawing only: the document keeps them visible)
 export function viewAt(s: Scene, f: number): Scene {

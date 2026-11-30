@@ -19,7 +19,8 @@ import { applySun, kelvinRGB, shadowAim, shadowXform } from "../core/sun";
 import { deformShape, targetBox, type DefCtx } from "../core/deform";
 import { shatterPieces } from "../core/shatter";
 import { fontsChanged, loadUserFont } from "../core/fonts";
-import { tmDisplay, tmState, type TMSpec, type TMU } from "../core/textmotion";
+import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TMSpec, type TMU } from "../core/textmotion";
+import { anchorOf, arrowPoints, boxEdge, drawOnGeom, drawOnOf, headGeom, polyD, trimPoints, type Callout } from "../core/callout";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
 function deformCached(scene: Scene, nd: ShapeNode, dc: DefCtx[], time: number): ShapeNode | null {
@@ -116,7 +117,9 @@ const FLOATS = 34, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
 const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const WATER = 6;      // reads the backdrop like overlay / colour (shader mode 2)
 const KEYS = new WeakMap<object, string>();
-const tmNodes = new WeakMap<object, Map<string, ShapeNode>>();      // Text Motion: blurred / counting / scrambled copies of a unit's shape      // nodes are immutable: their raster key is computed once
+const tmNodes = new WeakMap<object, Map<string, ShapeNode>>();
+const tmLayout = new WeakMap<object, { w: number; h: number; n: number }>();      // a Text Motion spec's block size + unit count (callout arrows)
+const tmBox = (spec: TMSpec) => { let v = tmLayout.get(spec); if (!v) { const L = layoutTM(spec), pad = spec.style.plate ? spec.style.plate.pad : 0; v = { w: L.w + pad * 2, h: L.h + pad, n: unitIndex(L.units).n }; tmLayout.set(spec, v); } return v; };      // Text Motion: blurred / counting / scrambled copies of a unit's shape      // nodes are immutable: their raster key is computed once
 const OBJ = new WeakMap<object, string>();       // geometry / paint objects are shared by generated items: hash each one once
 const objKey = (o: object | null) => { if (!o) return "-"; let k = OBJ.get(o); if (!k) { k = hashStr(JSON.stringify(o)); OBJ.set(o, k); } return k; };
 export const bucket = (s: number) => Math.min(32, Math.max(1 / 32, Math.pow(2, Math.round(Math.log2(Math.max(1e-6, s)) * 2) / 2)));
@@ -310,6 +313,30 @@ export class Renderer {
       const eat = (q: SceneNode) => { if (q.kind === "group") { q.children.forEach((c) => scene.nodes[c] && eat(scene.nodes[c])); return; } const g = geomBox(q.geom), W = worldAff(scene, q, false); for (const [x, y] of [[g.x0, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.x0, g.y1]]) { const pt = affApply(W, x, y); x0 = Math.min(x0, pt[0]); x1 = Math.max(x1, pt[0]); y1 = Math.max(y1, pt[1]); } };
       eat(scene.nodes[id]); b = x1 > x0 ? [(x0 + x1) / 2, y1] : [0, 0]; baseCache.set(id, b); return b;
     };
+    // a callout's arrow + head, from the label's edge to its target (drawn on over its frames, fading with the block's out)
+    const drawCallout = (gid: Id, spec: TMSpec, c: Callout, L: Aff, op: number, depth: number, tm: number) => {
+      const A = c.arrow; if (A.style === "none" && A.head === "none") return;
+      const f = tm * fpsA, bx = tmBox(spec), sc = affScale(L), [cx, cy] = affApply(L, 0, 0), T = tmTimes(spec.anim, bx.n);
+      let fade = f < spec.anim.at ? 0 : 1; if (f >= T.outStart) fade *= 1 - Math.max(0, Math.min(1, (f - T.outStart) / Math.max(1, T.end - T.outStart)));
+      const p = Math.max(0, Math.min(1, A.dur > 0 ? (f - spec.anim.at - A.delay) / A.dur : f - spec.anim.at - A.delay >= 0 ? 1 : 0));
+      if (fade <= 0 || p <= 0) return;
+      let tgt: [number, number] = [c.px, c.py];
+      if (c.target && scene.nodes[c.target]) {      // an object: its box (auto = the point of its box facing the label)
+        const ctr = anchorOf(scene, c.target, "center"), top = anchorOf(scene, c.target, "top"), lft = anchorOf(scene, c.target, "left");
+        if (ctr && top && lft) tgt = c.side === "center" ? ctr : c.side === "top" || c.side === "bottom" || c.side === "left" || c.side === "right" ? anchorOf(scene, c.target, c.side)! : boxEdge(ctr[0], ctr[1], ctr[0] - lft[0], ctr[1] - top[1], cx, cy, 0);
+      }
+      const start = boxEdge(cx, cy, (bx.w / 2) * sc, (bx.h / 2) * sc, tgt[0], tgt[1], A.gap * 0.5), dx = tgt[0] - start[0], dy = tgt[1] - start[1], Lx = Math.hypot(dx, dy) || 1;
+      const end: [number, number] = A.head === "pin" ? tgt : [tgt[0] - (dx / Lx) * A.gap, tgt[1] - (dy / Lx) * A.gap];
+      const pts = A.style === "none" ? [] : trimPoints(arrowPoints(start, end, A.style, A.bend, gid.length * 7 + gid.charCodeAt(gid.length - 1)), p);
+      const mk = (id: string, geom: ShapeNode["geom"], stroke: ShapeNode["stroke"], fill: ShapeNode["fill"]): ShapeNode => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: true, opacity: 1, depth, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill, stroke } as ShapeNode);
+      const I: Aff = [1, 0, 0, 1, 0, 0], items: ShapeNode[] = [];
+      if (pts.length > 1) { const d = polyD(pts); if (A.outline) items.push(mk(gid + "~ao", { type: "path", d }, { color: A.outline, width: A.width + 5 }, null)); items.push(mk(gid + "~a", { type: "path", d }, { color: A.color, width: A.width }, null)); }
+      if (p >= 0.98 || A.head === "pin") {
+        const last = pts.length > 1 ? pts[pts.length - 1] : end, prev = pts.length > 1 ? pts[pts.length - 2] : start, h = headGeom(A.head, A.head === "pin" ? tgt : last, last[0] - prev[0], last[1] - prev[1], A.headSize * (A.head === "pin" ? Math.min(1, p * 1.6) : 1));
+        if (h) { if (A.outline) items.push(mk(gid + "~ho", h.geom, { color: A.outline, width: (h.filled ? 4 : A.width + 5) }, h.filled ? { type: "solid", color: A.outline } : null)); items.push(mk(gid + "~h", h.geom, h.filled ? null : { color: A.color, width: A.width }, h.filled ? { type: "solid", color: A.color } : null)); }
+      }
+      for (const it of items) { override.set(it.id, it); walk([it.id], I, op * fade, null, 0, [], false, tm, undefined, false); override.delete(it.id); }
+    };
     const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0, dctx: DefCtx[] = [], repOn = true, tm0 = time0, fxc: Vis["fx"] = fxRoot, echoOn = true) => {
       for (const id of ids) {
         let nd = override.get(id) ?? scene.nodes[id];
@@ -378,10 +405,10 @@ export class Renderer {
         let o = op * nd.opacity * (eff?.op ?? 1);
         const tmu = tmCur && nd.kind === "shape" ? (nd.extra as { tmu?: TMU } | undefined)?.tmu : undefined;
         if (tmu && tmCur && nd.kind === "shape") {      // Text Motion: this letter / word / line's state now (moves about its own centre, fades, blurs, counts / scrambles)
-          const g0 = nd.geom as Extract<ShapeNode["geom"], { type: "text" }>, q = tmState(tmCur.spec.anim, tmu, tm * fpsA, fpsA, g0.size, tmCur.all);
+          const g0 = nd.geom as Extract<ShapeNode["geom"], { type: "text" }>, q = tmu.layer === "plate" ? tmPlateState(tmCur.spec.anim, tmu.n, tm * fpsA) : tmState(tmCur.spec.anim, tmu, tm * fpsA, fpsA, g0.size, tmCur.all);
           if (q.dx || q.dy || q.rot || q.sx !== 1 || q.sy !== 1) local = affMul(parent, affOf({ x: t.x + q.dx, y: t.y + q.dy, rot: t.rot + q.rot, sx: t.sx * q.sx, sy: t.sy * q.sy }));
           o *= q.op;
-          const bl = Math.round(q.blur / 2) * 2, txt = q.text !== undefined && q.text !== g0.text ? q.text : undefined;
+          const bl = Math.round(q.blur / 2) * 2, txt = q.text !== undefined && g0.type === "text" && q.text !== g0.text ? q.text : undefined;
           if (bl > 0 || txt !== undefined) {      // a changed copy, reused frame to frame (stable raster keys)
             const ck = bl + "|" + (txt ?? ""), base = nd; let m = tmNodes.get(base); if (!m) { m = new Map(); tmNodes.set(base, m); }
             let v = m.get(ck); if (!v) { v = { ...base, ...(bl > 0 ? { blur: (base.blur ?? 0) + bl } : {}), ...(txt !== undefined ? { geom: { ...g0, text: txt } } : {}) } as ShapeNode; if (m.size > 200) m.clear(); m.set(ck, v); }
@@ -394,7 +421,15 @@ export class Renderer {
         if (nd.kind === "group" && sunSt && nd.gen?.asset === "moon" && nd.children.length) {      // Sun & time: the drawn sun / moon travels with the sun
           const c0 = scene.nodes[nd.children[0]]; if (c0) local = affMul(parent, affMul([1, 0, 0, 1, sunSt.x - c0.t.x, sunSt.y - c0.t.y], affOf(t)));
         }
+        const dOn = nd.kind === "shape" ? drawOnOf(nd) : null;
+        if (dOn && nd.kind === "shape") {      // draw-on: the outline grows from its start over its frames (routes, underlines)
+          const pr = Math.max(0, Math.min(1, dOn.dur > 0 ? (tm * fpsA - dOn.at) / dOn.dur : tm * fpsA >= dOn.at ? 1 : 0));
+          if (pr <= 0) continue;
+          if (pr < 1) { const ck = "d" + Math.round(pr * 200), base = nd; let m = tmNodes.get(base); if (!m) { m = new Map(); tmNodes.set(base, m); } let v = m.get(ck); if (!v) { v = { ...base, geom: drawOnGeom(base, pr), fill: null } as ShapeNode; if (m.size > 240) m.clear(); m.set(ck, v); } nd = v; }
+        }
         if (nd.kind === "group") {
+          const co = (nd.extra as { tm?: TMSpec } | undefined)?.tm?.callout;
+          if (co && !shadowing) drawCallout(nd.id, (nd.extra as { tm: TMSpec }).tm, co, local, o, nd.depth, tm);      // the arrow / pin (behind the label)
           const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask, gs = (nd.extra as { shade?: ShadeSpec } | undefined)?.shade, prev = shadeCur, tms = (nd.extra as { tm?: TMSpec } | undefined)?.tm, prevTm = tmCur;
           if (tms) tmCur = { spec: tms, all: tmDisplay(tms) };      // a Text Motion block: its shapes animate per unit
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
