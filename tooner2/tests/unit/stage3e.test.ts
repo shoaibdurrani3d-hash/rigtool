@@ -70,7 +70,7 @@ describe("Categories + kinds", () => {
 describe("3/4 ground plane + templates", () => {
   it("items get smaller toward the horizon, wherever they are placed; area fills too", async () => {
     const { setGround, groundScale } = await import("../../src/gen/generate");
-    let s = emptyScene(); s = addGenerator(s, defaultSpec("tent", "single", undefined, { points: [{ x: 500, y: 1000, s: 1, seed: 1 }, { x: 900, y: 500, s: 1, seed: 2 }] })).scene;
+    let s = emptyScene(); s = addGenerator(s, defaultSpec("tent", "single", undefined, { points: [{ x: 500, y: 1000, s: 1, seed: 1 }, { x: 900, y: 500, s: 1, seed: 2 }], variation: 0 })).scene;
     s = setGround(s, { on: true, horizon: 400, far: 0.1, grid: true });
     const g = Object.values(s.nodes).find((n) => n.kind === "group")! as GroupNode, it = instances(g.gen!);
     const near = it.find((q) => q.y === 1000)!, far = it.find((q) => q.y === 500)!;
