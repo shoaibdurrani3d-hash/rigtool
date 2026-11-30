@@ -18,7 +18,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await p.keyboard.press("Home"); await p.waitForTimeout(200);
   ok(await S(() => document.fonts.check("700 40px 'T2 Luckiest Guy'") && document.fonts.check("400 40px 'T2 UnifrakturMaguntia'")), "(0) the built-in fonts are loaded");
   // (1) X + click = a block at the click, selected, editor shown
-  await p.keyboard.press("x"); const [cx, cy] = await S(() => window.__t2.worldToClient(960, 540)); await p.mouse.click(cx, cy);
+  await p.keyboard.press("Alt+t"); const [cx, cy] = await S(() => window.__t2.worldToClient(960, 540)); await p.mouse.click(cx, cy);
   const gid = await S(() => window.__t2.useApp.getState().selection[0]);
   ok(!!gid && (await S((id) => !!window.__t2.useApp.getState().doc.scene.nodes[id].extra?.tm, gid)) && (await p.locator(".tm-editor").isVisible()), "(1) X then click adds a Text motion block, selected, with its editor");
   const faces = () => S((id) => { const s = window.__t2.useApp.getState().doc.scene; return s.nodes[id].children.map((c) => s.nodes[c]).filter((n) => n.extra.tmu.layer === "face").map((n) => n.geom.text); }, gid);
@@ -53,7 +53,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
     await S(() => { const s = window.__t2.useApp.getState(), sc = s.doc.scene; const keep = { Bg: sc.nodes.Bg }; s.loadDoc({ ...s.doc, scene: { ...sc, nodes: keep, root: ["Bg"], anim: { fps: 24, frames: 200, tracks: {} } } }); });
     const looks = [["headline", 420, 170], ["retro", 1420, 230], ["chapter", 960, 470], ["comic", 380, 520], ["neon", 1500, 560], ["stamp", 420, 820], ["typewriter", 1000, 760], ["classic", 1000, 930], ["glitch", 1500, 860]];
     await S(() => window.__t2.useApp.getState().setFrame(0));
-    for (const [id, x, y] of looks) { await p.keyboard.press("x"); const [px, py] = await S(([x, y]) => window.__t2.worldToClient(x, y), [x, y]); await p.mouse.click(px, py); await p.click(`[data-look="${id}"]`, { modifiers: ["Shift"] }); await p.click('.tm-tabs [data-v="style"]'); await p.fill(".tm-size", id === "chapter" ? "110" : "76"); await p.click('.tm-tabs [data-v="anim"]'); await p.fill(".tm-at", "0"); if (await p.locator(".tm-hold").count()) await p.fill(".tm-hold", "5000"); await p.click('.tm-tabs [data-v="text"]'); }
+    for (const [id, x, y] of looks) { await p.keyboard.press("Alt+t"); const [px, py] = await S(([x, y]) => window.__t2.worldToClient(x, y), [x, y]); await p.mouse.click(px, py); await p.click(`[data-look="${id}"]`, { modifiers: ["Shift"] }); await p.click('.tm-tabs [data-v="style"]'); await p.fill(".tm-size", id === "chapter" ? "110" : "76"); await p.click('.tm-tabs [data-v="anim"]'); await p.fill(".tm-at", "0"); if (await p.locator(".tm-hold").count()) await p.fill(".tm-hold", "5000"); await p.click('.tm-tabs [data-v="text"]'); }
     await S(() => window.__t2.useApp.getState().select([])); await S(() => window.__t2.useApp.getState().setFrame(120)); await probe([[0, 0]]); await p.waitForTimeout(500); await p.screenshot({ path: "docs/shots/ui/text-motion.png" });
     await S(() => window.__t2.useApp.getState().setFrame(12)); await probe([[0, 0]]); await p.waitForTimeout(400); await p.screenshot({ path: "docs/shots/ui/text-motion-mid.png" });
   }

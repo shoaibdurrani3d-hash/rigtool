@@ -1,4 +1,4 @@
-// Text Motion tool (X): click the canvas to add an animated text block there (it starts at the playhead); edit it in Properties.
+// Text Motion tool (Alt+T): click the canvas to add an animated text block there (it starts at the playhead); edit it in Properties.
 import { addNodes } from "../core/doc";
 import { defaultTM, lookSpec, makeTM, tmOf } from "../core/textmotion";
 import { defaultArrow } from "../core/callout";

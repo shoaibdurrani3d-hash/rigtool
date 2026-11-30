@@ -40,7 +40,7 @@ function wav(sec = 0.5, f = 440) { const sr = 22050, n = Math.round(sec * sr), b
   await S(() => { window.__t2.useApp.getState().setFrame(0); window.__t2.useApp.setState({ playing: true }); }); await p.waitForTimeout(400); await S(() => window.__t2.useApp.setState({ playing: false }));
   ok((await S(() => window.__starts)) >= 2, `(5) play starts the sounds on the timeline (${await S(() => window.__starts)} sources)`);
   // (6) a Text Motion look brings its sound; the panel can change it
-  await p.keyboard.press("x"); const [cx, cy] = await S(() => window.__t2.worldToClient(960, 400)); await p.mouse.click(cx, cy); await p.click('[data-look="typewriter"]');
+  await p.keyboard.press("Alt+t"); const [cx, cy] = await S(() => window.__t2.worldToClient(960, 400)); await p.mouse.click(cx, cy); await p.click('[data-look="typewriter"]');
   const snd = await S(() => { const s = window.__t2.useApp.getState(); return s.doc.scene.nodes[s.selection[0]].extra.tm.sound; }); ok(snd && snd.sfx === "type" && snd.each, "(6) the Typewriter look types with key clicks (one per letter)");
   await p.click('.tm-tabs [data-v="anim"]'); await p.selectOption(".tm-sfx", "ding"); ok((await S(() => { const s = window.__t2.useApp.getState(); return s.doc.scene.nodes[s.selection[0]].extra.tm.sound.sfx; })) === "ding", "(6) the Animation tab changes the sound");
   // (7) WebM export carries an audio track
