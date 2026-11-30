@@ -2,10 +2,13 @@
 import { rasterBatch, type RasterJob } from "./raster";
 import { loadTexture } from "../core/geom";
 import type { Texture } from "../core/types";
+import { loadBuiltinFonts, loadUserFont } from "../core/fonts";
 
-const loading: Promise<void>[] = [];      // textures arrive before the jobs that use them (same message order)
-self.onmessage = async (e: MessageEvent<{ jobs?: RasterJob[]; tex?: Texture }>) => {
+const wfonts = (self as unknown as { fonts?: { add(f: FontFace): void } }).fonts;
+const loading: Promise<void>[] = wfonts ? [loadBuiltinFonts(wfonts)] : [];      // fonts + textures arrive before the jobs that use them (same message order)
+self.onmessage = async (e: MessageEvent<{ jobs?: RasterJob[]; tex?: Texture; font?: { family: string; data: string } }>) => {
   if (e.data.tex) { loading.push(loadTexture(e.data.tex)); return; }
+  if (e.data.font) { if (wfonts) loading.push(loadUserFont(wfonts, e.data.font.family, e.data.font.data)); return; }
   await Promise.all(loading);
   let jobs = e.data.jobs ?? [];
   while (jobs.length) {

@@ -311,3 +311,18 @@ body.t2-scrubbing, body.t2-scrubbing * { cursor: ew-resize !important; user-sele
 .t2-dialog-bg.rc-bg { background: none; pointer-events: none; justify-content: flex-start; align-items: flex-end; padding: 0 0 34px 8px; }
 .rc-bg .t2-dialog.recolor { pointer-events: auto; width: min(700px, 58vw); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
 .rc-bg .rc-list { max-height: 34vh; }
+/* Text Motion editor */
+.tm-editor { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.tm-editor h5 { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 6px; font-size: 13px; }
+.tm-editor h6 { margin: 10px 0 4px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+.tm-editor .seg { display: flex; border: 1px solid #4a5060; border-radius: 4px; overflow: hidden; margin: 4px 0; }
+.tm-editor .seg button { flex: 1; border-radius: 0; padding: 3px 4px; font-size: 11px; background: #26262c; border-right: 1px solid #4a5060; }
+.tm-editor .seg button:last-child { border-right: 0; }
+.tm-editor .seg button.on, .tm-presets button.on { background: #2f6fd0; color: #fff; }
+.tm-text { width: 100%; box-sizing: border-box; font-size: 14px; resize: vertical; }
+.tm-looks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0; }
+.tm-look { font-size: 14px; padding: 6px 4px; text-align: center; background: #2a2f3a; }
+.tm-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.tm-presets button { font-size: 11px; padding: 3px 2px; background: #26262c; }
+.tm-outline { display: flex; gap: 4px; align-items: center; margin: 2px 0; }
+.tm-outline input[type="number"] { width: 56px; }

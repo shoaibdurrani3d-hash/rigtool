@@ -10,6 +10,7 @@ export class RasterPool {
   private pending = new Set<string>();
   private waiters: (() => void)[] = [];
   private texs: Texture[] = [];
+  private fonts: { family: string; data: string }[] = [];
   readonly size: number;
   readonly inWorkers: boolean;
   constructor(private onResult: (r: BatchResult) => void) {
@@ -22,6 +23,7 @@ export class RasterPool {
       const w = new Worker(new URL("./rasterWorker.ts", import.meta.url), { type: "module" });
       w.onmessage = (e: MessageEvent<BatchResult>) => this.done(e.data);
       for (const t of this.texs) w.postMessage({ tex: t });
+      for (const f of this.fonts) w.postMessage({ font: f });
       this.workers.push(w);
       return w;
     }
@@ -35,6 +37,8 @@ export class RasterPool {
   }
   // a texture for "texture" fills: every worker (now and later) gets it before any job that uses it
   addTexture(t: Texture) { if (this.texs.some((q) => q.id === t.id)) return; this.texs.push(t); for (const w of this.workers) w.postMessage({ tex: t }); }
+  // a user font: every worker (now and later) gets it before later jobs
+  addFont(f: { family: string; data: string }) { if (this.fonts.some((q) => q.family === f.family)) return; this.fonts.push(f); for (const w of this.workers) w.postMessage({ font: f }); }
   get queued() { return this.pending.size; }
   request(jobs: RasterJob[]) {
     const fresh = jobs.filter((j) => !this.pending.has(j.key));

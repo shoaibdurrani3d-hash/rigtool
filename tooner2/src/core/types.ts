@@ -31,7 +31,7 @@ export type Geom =
   | { type: "path"; d: string; evenodd?: boolean }                        // absolute SVG path data (M L H V C Q Z); evenodd = inner sub-paths are holes
   | { type: "bezier"; nodes: BNode[]; closed: boolean }                   // pen / curve pen / freehand paths (editable nodes)
   | { type: "multi"; parts: Geom[] }
-  | { type: "text"; text: string; size: number; font?: string; bold?: boolean; align?: "left" | "center" | "right"; lead?: number };      // a line or lines of text (captions, dialogue); fill = text colour, stroke = outline                                    // several outlines painted as ONE silhouette (union; cast shadows)
+  | { type: "text"; text: string; size: number; font?: string; bold?: boolean; align?: "left" | "center" | "right"; lead?: number; italic?: boolean; weight?: number; skew?: number };      // skew = slant (deg)      // a line or lines of text (captions, dialogue); fill = text colour, stroke = outline                                    // several outlines painted as ONE silhouette (union; cast shadows)
 // a bezier node: point + in / out handles (offsets from the point)
 export interface BNode { x: number; y: number; ix: number; iy: number; ox: number; oy: number }
 
@@ -140,7 +140,7 @@ export interface Light {
   // haloSize = glow size (x radius)
   falloff?: "smooth" | "linear" | "inverse" | "constant"; near?: number; aspect?: number; rot?: number; inner?: number; w?: number; h?: number; kelvin?: number | null; haloSize?: number;
 }
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime; lookBase?: LookBase }
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime; lookBase?: LookBase; fonts?: Record<string, { name: string; data: string }> }      // fonts = the user's own font files (family -> name + data URL)
 // the look before the first mood / light setup was applied (Look & Light "Back to before setups")
 export interface LookBase { look: Look; bg: string; lights: Light[]; autoLights?: boolean; palette: string[]; gens: Record<Id, string[]> }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }

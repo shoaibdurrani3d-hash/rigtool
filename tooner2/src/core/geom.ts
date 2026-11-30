@@ -85,9 +85,22 @@ export function geomBox(g: Geom): Box {
 }
 // text (story captions / dialogue): lines centred on the origin; the width is estimated from the character count (no font metrics off-thread)
 export const textLines = (g: { text: string }) => g.text.split("\n");
-export function textBox(g: { text: string; size: number; bold?: boolean; align?: string; lead?: number }): Box {
-  const L = textLines(g), w = Math.max(1, ...L.map((l) => l.length)) * g.size * (g.bold ? 0.6 : 0.56), h = L.length * g.size * (g.lead ?? 1.25);
-  const x0 = g.align === "left" ? 0 : g.align === "right" ? -w : -w / 2;
+// the CSS font of a text geom
+export const textFont = (g: { size: number; font?: string; bold?: boolean; italic?: boolean; weight?: number }) => `${g.italic ? "italic " : ""}${g.weight ?? (g.bold ? 700 : 400)} ${g.size}px ${g.font || "system-ui, 'Segoe UI', sans-serif"}`;
+// measured line widths (real font metrics where a canvas exists - page and raster workers - else an estimate); cleared when fonts load
+let mctx: OffscreenCanvasRenderingContext2D | null | undefined; const mcache = new Map<string, number>();
+export function measureLine(line: string, font: string, size: number, bold = false): number {
+  if (mctx === undefined) mctx = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1).getContext("2d") : null;
+  if (!mctx) return line.length * size * (bold ? 0.6 : 0.56);
+  const k = font + "\u0000" + line; let w = mcache.get(k);
+  if (w === undefined) { if (mcache.size > 20000) mcache.clear(); mctx.font = font; w = mctx.measureText(line).width; mcache.set(k, w); }
+  return w;
+}
+export const clearTextMeasures = () => mcache.clear();
+export function textBox(g: { text: string; size: number; font?: string; bold?: boolean; italic?: boolean; weight?: number; skew?: number; align?: string; lead?: number }): Box {
+  const L = textLines(g), f = textFont(g), pad = g.size * 0.12, sk = Math.abs(Math.tan(((g.skew ?? 0) * Math.PI) / 180)) * g.size * 0.6;
+  const w = Math.max(1, ...L.map((l) => measureLine(l, f, g.size, g.bold))) + pad * 2 + sk * 2, h = L.length * g.size * (g.lead ?? 1.25) + pad;
+  const x0 = g.align === "left" ? -pad - sk : g.align === "right" ? -w + pad + sk : -w / 2;
   return { x0, y0: -h / 2, x1: x0 + w, y1: h / 2 };
 }
 const multiBox = new WeakMap<object, Box>();
@@ -227,12 +240,24 @@ export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke
 }
 function paintText(ctx: Ctx, g: Extract<Geom, { type: "text" }>, fill: Paint | null, stroke: Stroke | null) {
   const L = textLines(g), lh = g.size * (g.lead ?? 1.25), y0 = -((L.length - 1) * lh) / 2;
-  ctx.font = `${g.bold ? "700 " : ""}${g.size}px ${g.font || "system-ui, 'Segoe UI', sans-serif"}`;
+  ctx.save();
+  if (g.skew) ctx.transform(1, 0, -Math.tan((g.skew * Math.PI) / 180), 1, 0, 0);      // slant
+  ctx.font = textFont(g);
   ctx.textAlign = (g.align ?? "center") as CanvasTextAlign; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  let fs: string | CanvasGradient = "#fff";
+  if (fill) {
+    if (fill.type === "solid") fs = fill.color;
+    else if (fill.type === "linear" || fill.type === "radial") {      // a real gradient across the text (positions in the text's own units)
+      const gr = fill.type === "linear" ? ctx.createLinearGradient(fill.x0, fill.y0, fill.x1, fill.y1) : ctx.createRadialGradient(fill.cx, fill.cy, 0, fill.cx, fill.cy, Math.max(1e-3, fill.r));
+      for (const st of fill.stops) { try { gr.addColorStop(Math.max(0, Math.min(1, st.at)), st.color); } catch { /* bad colour */ } }
+      fs = gr;
+    } else if ("color" in fill) fs = (fill as { color: string }).color;
+  }
   L.forEach((l, i) => {
     if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.strokeText(l, 0, y0 + i * lh); }
-    if (fill) { ctx.fillStyle = fill.type === "solid" ? fill.color : "stops" in fill ? fill.stops[0]?.color ?? "#fff" : "#fff"; ctx.fillText(l, 0, y0 + i * lh); }
+    if (fill) { ctx.fillStyle = fs; ctx.fillText(l, 0, y0 + i * lh); }
   });
+  ctx.restore();
 }
 // the glow sprite: the silhouette in the glow colour, blurred (drawn additively behind the shape)
 export function paintGlow(ctx: Ctx, g: Geom, color: string, blurPx: number) {

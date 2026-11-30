@@ -18,6 +18,8 @@ import { DEFORM, freezeTime } from "../core/mods";
 import { applySun, kelvinRGB, shadowAim, shadowXform } from "../core/sun";
 import { deformShape, targetBox, type DefCtx } from "../core/deform";
 import { shatterPieces } from "../core/shatter";
+import { fontsChanged, loadUserFont } from "../core/fonts";
+import { tmDisplay, tmState, type TMSpec, type TMU } from "../core/textmotion";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
 function deformCached(scene: Scene, nd: ShapeNode, dc: DefCtx[], time: number): ShapeNode | null {
@@ -113,7 +115,8 @@ void main() {
 const FLOATS = 34, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
 const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const WATER = 6;      // reads the backdrop like overlay / colour (shader mode 2)
-const KEYS = new WeakMap<object, string>();      // nodes are immutable: their raster key is computed once
+const KEYS = new WeakMap<object, string>();
+const tmNodes = new WeakMap<object, Map<string, ShapeNode>>();      // Text Motion: blurred / counting / scrambled copies of a unit's shape      // nodes are immutable: their raster key is computed once
 const OBJ = new WeakMap<object, string>();       // geometry / paint objects are shared by generated items: hash each one once
 const objKey = (o: object | null) => { if (!o) return "-"; let k = OBJ.get(o); if (!k) { k = hashStr(JSON.stringify(o)); OBJ.set(o, k); } return k; };
 export const bucket = (s: number) => Math.min(32, Math.max(1 / 32, Math.pow(2, Math.round(Math.log2(Math.max(1e-6, s)) * 2) / 2)));
@@ -147,6 +150,7 @@ export class Renderer {
   prof: { uploadMs: number; uploads: number; syncMs: number; syncJobs: number; evictions?: number } = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
   onDirty: () => void = () => {};
   private texLoading = new Set<string>();
+  private fontsSent = new Set<string>();      // user fonts already handed to the raster workers
   // a texture fill's picture / tile: loaded on this thread + sent to the raster workers first; false until ready (then a redraw)
   private texOk(scene: Scene, id: string): boolean {
     if (texReady(id)) return true;
@@ -247,6 +251,10 @@ export class Renderer {
   // draw the scene; dpr = device pixels per CSS px; time = seconds on the motion clock (0 = at rest)
   render(scene0: Scene, view: View, cssW: number, cssH: number, dpr: number, hidden?: Set<Id>, time = 0) {
     const { scene, st: sunSt } = applySun(scene0);      // Sun & time: the look / sky / key light at the scene's time of day
+    if (scene0.fonts) for (const fam in scene0.fonts) if (!this.fontsSent.has(fam)) {      // the user's own fonts: to the workers (before any job that uses them) and the page (measures)
+      this.fontsSent.add(fam); const data = scene0.fonts[fam].data; this.pool.addFont({ family: fam, data });
+      if (typeof document !== "undefined") void loadUserFont(document.fonts, fam, data).then(fontsChanged);
+    }
     const T0 = performance.now(), gl = this.gl;
     this.frame++;
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
@@ -276,6 +284,7 @@ export class Renderer {
     // repainted node while that sub-walk runs); lights = the scene's shadow-throwing lights
     const override = new Map<Id, SceneNode>(), shadeNodes = new WeakMap<object, Map<string, ShapeNode>>(), srcL = lightSources(scene);
     let shadeCur: ShadeSpec | null = null, shading = false;
+    let tmCur: { spec: TMSpec; all: string } | null = null;      // the Text Motion block being drawn
     const belowCache = new Map<Id, Id | null>(); let order: ShapeNode[] | null = null;
     const belowOf = (id: Id, bx: number, by: number): Id | null => {      // the topmost shape drawn before this object whose box holds its base
       if (belowCache.has(id)) return belowCache.get(id)!;
@@ -367,6 +376,18 @@ export class Renderer {
         const t = eff || ph ? { x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
         let local = affMul(parent, affOf(t));
         let o = op * nd.opacity * (eff?.op ?? 1);
+        const tmu = tmCur && nd.kind === "shape" ? (nd.extra as { tmu?: TMU } | undefined)?.tmu : undefined;
+        if (tmu && tmCur && nd.kind === "shape") {      // Text Motion: this letter / word / line's state now (moves about its own centre, fades, blurs, counts / scrambles)
+          const g0 = nd.geom as Extract<ShapeNode["geom"], { type: "text" }>, q = tmState(tmCur.spec.anim, tmu, tm * fpsA, fpsA, g0.size, tmCur.all);
+          if (q.dx || q.dy || q.rot || q.sx !== 1 || q.sy !== 1) local = affMul(parent, affOf({ x: t.x + q.dx, y: t.y + q.dy, rot: t.rot + q.rot, sx: t.sx * q.sx, sy: t.sy * q.sy }));
+          o *= q.op;
+          const bl = Math.round(q.blur / 2) * 2, txt = q.text !== undefined && q.text !== g0.text ? q.text : undefined;
+          if (bl > 0 || txt !== undefined) {      // a changed copy, reused frame to frame (stable raster keys)
+            const ck = bl + "|" + (txt ?? ""), base = nd; let m = tmNodes.get(base); if (!m) { m = new Map(); tmNodes.set(base, m); }
+            let v = m.get(ck); if (!v) { v = { ...base, ...(bl > 0 ? { blur: (base.blur ?? 0) + bl } : {}), ...(txt !== undefined ? { geom: { ...g0, text: txt } } : {}) } as ShapeNode; if (m.size > 200) m.clear(); m.set(ck, v); }
+            nd = v;
+          }
+        }
         const sh0 = sunSt && scene.sun?.shadows !== false ? (nd.extra as { sh?: [number, number, number] } | undefined)?.sh : undefined;
         if (sh0) { const aim = shadowAim(sunSt!, affApply(local, 0, 0)[0], fw, fh); local = affMul(local, shadowXform(sh0[0], sh0[1], sh0[2], aim.angle, aim.length)); o *= sunSt!.shadowOp; }      // cast shadows follow the sun
         const wc = eff?.wind ?? wctx;
@@ -374,9 +395,10 @@ export class Renderer {
           const c0 = scene.nodes[nd.children[0]]; if (c0) local = affMul(parent, affMul([1, 0, 0, 1, sunSt.x - c0.t.x, sunSt.y - c0.t.y], affOf(t)));
         }
         if (nd.kind === "group") {
-          const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask, gs = (nd.extra as { shade?: ShadeSpec } | undefined)?.shade, prev = shadeCur;
+          const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask, gs = (nd.extra as { shade?: ShadeSpec } | undefined)?.shade, prev = shadeCur, tms = (nd.extra as { tm?: TMSpec } | undefined)?.tm, prevTm = tmCur;
+          if (tms) tmCur = { spec: tms, all: tmDisplay(tms) };      // a Text Motion block: its shapes animate per unit
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
-          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; continue;
+          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; continue;
         }
         if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         if (shadowing) { const sb = shadowing.blur ?? 6; nd = { ...nd, fill: nd.fill ? { type: "solid", color: shadowing.color ?? "#0a1420" } : null, stroke: nd.stroke ? { ...nd.stroke, color: shadowing.color ?? "#0a1420" } : null, glow: undefined, water: undefined, ...(sb > 0 ? { blur: (nd.blur ?? 0) + sb } : {}), extra: undefined } as ShapeNode; }
