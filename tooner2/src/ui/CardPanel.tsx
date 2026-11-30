@@ -6,6 +6,8 @@ import { TM_EM, TM_IN, TM_OUT } from "../core/textmotion";
 import type { Id } from "../core/types";
 import { useApp } from "./store";
 import { cardTool_ } from "./textMotionTool";
+import { SFX } from "../core/sfx";
+import { preview } from "./audioPlayer";
 
 const S = () => useApp.getState();
 function N({ label, value, min, max, step = 1, on, cls }: { label: string; value: number; min?: number; max?: number; step?: number; on: (v: number) => void; cls?: string }) {
@@ -60,6 +62,10 @@ export function CardEditor({ id }: { id: Id }) {
     <label className="prop chk"><input type="checkbox" checked={spec.theme.shadow} onChange={(e) => th({ shadow: e.target.checked }, "shadow")} /><span>Shadow</span></label>
     <label className="prop"><span>Title font</span><select value={spec.theme.titleFont} onChange={(e) => th({ titleFont: e.target.value }, "title font")}>{FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
     <label className="prop"><span>Text font</span><select value={spec.theme.bodyFont} onChange={(e) => th({ bodyFont: e.target.value }, "text font")}>{FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
+    <h6>Sound</h6>
+    {(["sfx", "items"] as const).filter((q) => q === "sfx" || HAS_ITEMS.includes(k)).map((q) => <div key={q} className="row"><label className="prop"><span>{q === "sfx" ? "When it comes in" : "For each item"}</span><select className={"card-sfx-" + q} value={spec.sound?.[q] ?? ""} onChange={(e) => put({ sound: { sfx: null, items: null, vol: 0.7, ...(spec.sound ?? {}), [q]: e.target.value || null } }, "sound")}><option value="">no sound</option>{SFX.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+      {spec.sound?.[q] ? <button className="mini" title="Listen" onClick={() => preview(S().doc.scene, "sfx:" + spec.sound![q])}>▶</button> : null}</div>)}
+    {spec.sound ? <N label="Sound volume %" value={spec.sound.vol * 100} min={0} max={300} on={(v) => put({ sound: { ...spec.sound!, vol: v / 100 } }, "sound volume")} /> : null}
     <h6>Animation</h6>
     <label className="prop"><span>Comes in</span><select className="card-in" value={spec.anim.inP} onChange={(e) => put({ anim: { ...spec.anim, inP: e.target.value } }, "in")}>{Object.entries(TM_IN).filter(([q]) => !["type", "scramble", "count"].includes(q)).map(([q, v]) => <option key={q} value={q}>{v.label}</option>)}</select></label>
     <div className="row"><N label="Starts at frame" cls="card-at" value={spec.anim.at} min={0} max={100000} on={(v) => put({ anim: { ...spec.anim, at: v } }, "start")} /><button className="mini" onClick={() => put({ anim: { ...spec.anim, at: S().frame } }, "start")}>⌖ playhead</button></div>

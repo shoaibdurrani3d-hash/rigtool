@@ -3,10 +3,13 @@
 import { applyPose, viewAt } from "../core/anim";
 import type { Scene } from "../core/types";
 import { Renderer } from "./renderer";
+import { audioEvents, audioOf, mixEvents, sfxPCM } from "../core/audio";
+import { decodeAsset, decoded } from "./audioDecode";
+const sceneFpsOf = (s: Scene) => s.anim?.fps ?? 24;
 
 export type ExportFormat = "png" | "webm" | "mp4";
 export interface ExportOpts { from: number; to: number; fps: number; scale: number; format: ExportFormat }
-export interface ExportJob { cancel: boolean; onProgress?: (done: number, total: number) => void }
+export interface ExportJob { cancel: boolean; onProgress?: (done: number, total: number) => void; audio?: "with" | "none" | "unsupported" }      // audio = what the last video export did with the sound
 export const videoSupported = () => typeof (globalThis as { VideoEncoder?: unknown }).VideoEncoder === "function";
 
 // output size in pixels (even numbers: video encoders need them)
@@ -69,11 +72,32 @@ export async function exportVideo(scene: Scene, o: ExportOpts, job: ExportJob): 
   let codec = "";
   for (const c of codecs) { try { if ((await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate, framerate: o.fps })).supported) { codec = c; break; } } catch { /* next */ } }
   if (!codec) throw new Error((mp4 ? "MP4 (H.264)" : "WebM") + " encoding is not available here: try " + (mp4 ? "WebM" : "MP4") + " or a PNG sequence");
-  let muxer: { addVideoChunk: (c: EncodedVideoChunk, m?: EncodedVideoChunkMetadata) => void; finalize: () => void; target: { buffer: ArrayBuffer } };
-  if (mp4) { const M = await import("mp4-muxer"); muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: "avc", width: w, height: h, frameRate: o.fps }, fastStart: "in-memory" }) as never; }
-  else { const M = await import("webm-muxer"); muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: codec.startsWith("vp09") ? "V_VP9" : "V_VP8", width: w, height: h, frameRate: o.fps } }) as never; }
+  // the sound (7d): every clip / Text Motion / card sound in the exported range, mixed to stereo, encoded first, interleaved with the video
+  const SRa = 48000, t0 = o.from / sceneFpsOf(scene), dur = (frameCount(o, sceneFpsOf(scene)) / o.fps), events = audioEvents(scene).filter((e) => e.t < t0 + dur);
+  let acodec: string | null = null; job.audio = "none";
+  if (events.length) {
+    const AE = (globalThis as { AudioEncoder?: typeof AudioEncoder }).AudioEncoder;
+    for (const c of AE ? (mp4 ? ["mp4a.40.2", "opus"] : ["opus"]) : []) { try { if ((await AE!.isConfigSupported({ codec: c, sampleRate: SRa, numberOfChannels: 2, bitrate: 160000 })).supported) { acodec = c; break; } } catch { /* next */ } }
+    job.audio = acodec ? "with" : "unsupported";
+  }
+  const aq: { c: EncodedAudioChunk; m?: EncodedAudioChunkMetadata }[] = [];
+  if (acodec) {
+    const A0 = audioOf(scene); for (const e of events) if (e.key.startsWith("file:")) { const id = e.key.slice(5), a = A0.assets?.[id]; if (a) await decodeAsset(id, a.data); }
+    const [L, R] = mixEvents(events, (k) => sfxPCM(k) ?? (k.startsWith("file:") ? decoded(k.slice(5)) : null), t0, dur, SRa);
+    let aerr: unknown = null; const aenc = new AudioEncoder({ output: (c, m) => aq.push({ c, m }), error: (e) => { aerr = e; } });
+    aenc.configure({ codec: acodec, sampleRate: SRa, numberOfChannels: 2, bitrate: 160000 });
+    const step = 4800;
+    for (let i = 0; i < L.length; i += step) { const n = Math.min(step, L.length - i), d = new Float32Array(n * 2); d.set(L.subarray(i, i + n), 0); d.set(R.subarray(i, i + n), n);
+      const ad = new AudioData({ format: "f32-planar", sampleRate: SRa, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((i / SRa) * 1e6), data: d }); aenc.encode(ad); ad.close(); }
+    await aenc.flush(); aenc.close(); if (aerr) { aq.length = 0; acodec = null; job.audio = "unsupported"; }
+  }
+  const audioCfg = acodec ? { numberOfChannels: 2, sampleRate: SRa } : null;
+  let muxer: { addVideoChunk: (c: EncodedVideoChunk, m?: EncodedVideoChunkMetadata) => void; addAudioChunk: (c: EncodedAudioChunk, m?: EncodedAudioChunkMetadata) => void; finalize: () => void; target: { buffer: ArrayBuffer } };
+  if (mp4) { const M = await import("mp4-muxer"); muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: "avc", width: w, height: h, frameRate: o.fps }, ...(audioCfg ? { audio: { codec: acodec === "opus" ? "opus" : "aac", ...audioCfg } } : {}), fastStart: "in-memory" }) as never; }
+  else { const M = await import("webm-muxer"); muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: codec.startsWith("vp09") ? "V_VP9" : "V_VP8", width: w, height: h, frameRate: o.fps }, ...(audioCfg ? { audio: { codec: "A_OPUS", ...audioCfg } } : {}) }) as never; }
+  let ai = 0; const flushAudio = (upTo: number) => { while (ai < aq.length && aq[ai].c.timestamp <= upTo) { muxer.addAudioChunk(aq[ai].c, aq[ai].m); ai++; } };
   let err: unknown = null;
-  const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { err = e; } });
+  const enc = new VideoEncoder({ output: (c, m) => { flushAudio(c.timestamp); muxer.addVideoChunk(c, m); }, error: (e) => { err = e; } });
   enc.configure({ codec, width: w, height: h, bitrate, framerate: o.fps, ...(mp4 ? { avc: { format: "avc" } } : {}) } as VideoEncoderConfig);
   const us = 1e6 / o.fps;
   await renderFrames(scene, o, job, async (cv, i) => {
@@ -85,6 +109,7 @@ export async function exportVideo(scene: Scene, o: ExportOpts, job: ExportJob): 
   await enc.flush(); enc.close();
   if (err) throw err;
   if (job.cancel) throw new Error("cancelled");
+  flushAudio(Infinity);
   muxer.finalize();
   return new Blob([muxer.target.buffer], { type: mp4 ? "video/mp4" : "video/webm" });
 }

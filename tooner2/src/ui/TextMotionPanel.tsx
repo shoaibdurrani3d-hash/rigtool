@@ -5,6 +5,8 @@ import { FONTS, fontCss } from "../core/fonts";
 import { TM_EM, TM_IN, TM_LOOKS, TM_OUT, lookSpec, setTM, tmOf, tmTimes, layoutTM, unitIndex, type TMAnim, type TMSpec, type TMStyle } from "../core/textmotion";
 import type { Id } from "../core/types";
 import { defaultArrow, type ArrowSpec, type Callout } from "../core/callout";
+import { SFX } from "../core/sfx";
+import { preview as listen } from "./audioPlayer";
 import { useApp } from "./store";
 
 const S = () => useApp.getState();
@@ -71,6 +73,11 @@ export function TextMotionEditor({ id }: { id: Id }) {
       <h6>Out</h6>
       <div className="tm-presets tm-out">{Object.entries(TM_OUT).map(([k, v]) => <button key={k} data-p={k} className={an.outP === k ? "on" : ""} onClick={() => sa({ outP: k }, "out")}>{v.label}</button>)}</div>
       {an.outP !== "stay" ? <><N label="Out length (frames)" value={an.outDur} min={0} max={600} on={(v) => sa({ outDur: v }, "out length")} /><N label="Out stagger" value={an.outStagger} min={0} max={60} step={0.5} on={(v) => sa({ outStagger: v }, "out stagger")} /><N label="Hold (frames on screen)" cls="tm-hold" value={an.hold} min={0} max={100000} on={(v) => sa({ hold: v }, "hold")} /></> : null}
+      <h6>Sound</h6>
+      <div className="row"><select className="tm-sfx" value={spec.sound?.sfx ?? ""} onChange={(e) => S().setScene(setTM(S().doc.scene, id, { sound: e.target.value ? { each: false, vol: 0.7, ...(spec.sound ?? {}), sfx: e.target.value } : null }), "Text motion: sound")}><option value="">no sound</option>{SFX.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select>
+        {spec.sound?.sfx ? <button className="mini" title="Listen" onClick={() => listen(S().doc.scene, "sfx:" + spec.sound!.sfx)}>▶</button> : null}</div>
+      {spec.sound?.sfx ? <><label className="prop chk"><input type="checkbox" className="tm-sfx-each" checked={spec.sound.each} onChange={(e) => S().setScene(setTM(S().doc.scene, id, { sound: { ...spec.sound!, each: e.target.checked } }), "Text motion: sound per unit")} /><span>One per {an.unit} as it comes in</span></label>
+        <N label="Volume %" value={spec.sound.vol * 100} min={0} max={300} on={(v) => S().setScene(setTM(S().doc.scene, id, { sound: { ...spec.sound!, vol: v / 100 } }), "Text motion: sound volume", "tmsv" + id)} /></> : null}
       <div className="row"><N label="Starts at frame" cls="tm-at" value={an.at} min={0} max={100000} on={(v) => sa({ at: v }, "start")} /><button className="mini tm-at-now" title="Start at the playhead" onClick={() => sa({ at: S().frame }, "start")}>⌖ playhead</button></div>
     </> : null}
     {tab === "place" ? <PlaceTab id={id} spec={spec} /> : null}

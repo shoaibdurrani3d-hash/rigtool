@@ -339,3 +339,13 @@ body.t2-scrubbing, body.t2-scrubbing * { cursor: ew-resize !important; user-sele
 .card-item .ci-note { width: 80px; }
 .card-item .ci-value { width: 52px; }
 .card-item .ci-art { width: 80px; }
+/* timeline sound clips */
+.tl-row.audiorow { display: flex; gap: 6px; align-items: center; }
+.tl-row.audiorow select { max-width: 110px; font-size: 11px; }
+.au-import { cursor: pointer; padding: 1px 6px; border: 1px solid #3a4150; border-radius: 3px; font-size: 11px; }
+.tl-row.auclip .pl { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tl-row.auclip select { font-size: 10px; width: 52px; }
+.tl-row.auclip input.pv { width: 40px; } .tl-row.auclip input.au-vol { width: 50px; }
+.tl-row.auclip.muted { opacity: .5; }
+.au-bar { position: absolute; top: 3px; height: 18px; background: #2a4d78; border: 1px solid #5a8ac8; border-radius: 3px; overflow: hidden; cursor: grab; box-sizing: border-box; }
+.au-bar.muted { opacity: .4; }

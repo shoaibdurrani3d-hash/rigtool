@@ -22,13 +22,16 @@ export interface CardTheme { paper: string; ink: string; accent: string; border:
 export interface CardItem { text: string; checked?: boolean; art?: Id | null; value?: number; note?: string }
 export interface MeterSpec { values: { f: number; v: number }[]; low: string; high: string; track: string; fmt: "%" | "value" | "none"; max: number; segments: number }
 export interface CardAnim { inP: string; at: number; inDur: number; stagger: number; outP: string; hold: number; outDur: number; emP: string }
-export interface CardSpec { kind: CardKind; w: number; h: number; title: string; body: string; note: string; items: CardItem[]; theme: CardTheme; anim: CardAnim; meter: MeterSpec }
+export interface CardSpec { kind: CardKind; w: number; h: number; title: string; body: string; note: string; items: CardItem[]; theme: CardTheme; anim: CardAnim; meter: MeterSpec; sound?: import("./audio").CardSound }
 export const cardOf = (n: SceneNode | undefined): CardSpec | null => ((n?.extra as { card?: CardSpec } | undefined)?.card ?? null);
 
 const paperTheme = (): CardTheme => ({ paper: "#efe2c4", ink: "#3a2418", accent: "#b8242a", border: null, borderW: 0, corner: 10, shadow: true, titleFont: "alegreya-sc", bodyFont: "alegreya" });
 const darkTheme = (): CardTheme => ({ paper: "#1c1622", ink: "#f2e6cf", accent: "#e0b050", border: "#b08a4a", borderW: 3, corner: 14, shadow: true, titleFont: "alegreya-sc", bodyFont: "alegreya" });
 const meter0 = (): MeterSpec => ({ values: [{ f: 0, v: 0.2 }, { f: 24, v: 0.85 }], low: "#e8c040", high: "#d02a20", track: "#2a1a1a", fmt: "none", max: 100, segments: 0 });
-export function defaultCard(kind: CardKind): CardSpec {
+// the sounds each kind comes with (changeable in the card's panel)
+const KIND_SOUND: Partial<Record<CardKind, [string | null, string | null]>> = { parchment: ["paper", null], checklist: ["paper", "scribble"], cta: ["pop", "click"], points: ["paper", "pop"], poll: ["whoosh", "pop"], cork: [null, "pop"], comment: ["pop", null], chapter: ["riser", null], quote: ["whoosh", null], meter: ["riser", null], stats: ["whoosh", "click"], objective: ["riser", null], chain: [null, "pop"], datestamp: ["stamp", null], ribbon: ["swoosh", null], bubble: ["pop", null], thought: ["sparkle", null], burst: ["impact", null], torn: ["paper", null], brush: ["swoosh", null], badge: ["ding", null], frame: ["whoosh", null] };
+export function defaultCard(kind: CardKind): CardSpec { const d = defaultCard0(kind), ks = KIND_SOUND[kind]; return ks ? { ...d, sound: { sfx: ks[0], items: ks[1], vol: 0.7 } } : d; }
+function defaultCard0(kind: CardKind): CardSpec {
   const base: CardSpec = { kind, w: 900, h: 560, title: "The law of Olympus", body: "Gods can't\n{fight gods}", note: "signed: you", items: [], theme: paperTheme(), anim: { inP: "drop", at: 0, inDur: 14, stagger: 8, outP: "fade", hold: 144, outDur: 10, emP: "none" }, meter: meter0() };
   switch (kind) {
     case "checklist": return { ...base, w: 640, h: 520, title: "Now hiring", body: "Job: kill a god", items: [{ text: "Mortal", checked: true }, { text: "Angry", checked: true }, { text: "Has a plan", checked: false }] };

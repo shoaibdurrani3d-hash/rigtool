@@ -25,7 +25,7 @@ function Panel() {
     try {
       let name: string | null, bytes: number;
       if (format === "png") { const files = await exportPNGs(useApp.getState().doc.scene, o, j); if (j.cancel) throw new Error("cancelled"); bytes = files.reduce((a, f) => a + f.data.length, 0); name = await saveFrames(base, files); }
-      else { const blob = await exportVideo(useApp.getState().doc.scene, o, j); bytes = blob.size; name = await saveBinary(base + "." + format, blob, { name: format.toUpperCase() + " video", extensions: [format] }); }
+      else { const blob = await exportVideo(useApp.getState().doc.scene, o, j); bytes = blob.size; name = await saveBinary(base + "." + format, blob, { name: format.toUpperCase() + " video", extensions: [format] }); if (j.audio === "unsupported") useApp.getState().say("Exported without sound: this system cannot encode audio for " + format.toUpperCase() + " (try the other format)"); }
       exportLog.push({ format, frames: n, bytes, w, h, ms: performance.now() - T0, name });
       setMsg(name ? `Saved ${name} (${n} frames, ${(bytes / 1048576).toFixed(1)} MB)` : "Not saved");
     } catch (e) { setMsg(j.cancel ? "Export cancelled" : "Export failed: " + (e as Error).message); }

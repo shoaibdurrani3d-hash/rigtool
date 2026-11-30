@@ -10,6 +10,7 @@ import { DepthView, layout as depthLayout } from "./DepthView";
 import { Timeline } from "./Timeline";
 import { installScrub } from "./scrub";
 import { RecolorDialog } from "./RecolorDialog";
+import { installAudioSync } from "./audioPlayer";
 import { StoryPanel } from "./StoryPanel";
 import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
 import { live, useApp } from "./store";
@@ -41,7 +42,8 @@ function Splitter({ side, width, onWidth }: { side: "left" | "right"; width: num
 export default function App() {
   const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView), timeline = useApp((s) => s.timeline), story = useApp((s) => s.story);
   const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right"));
-  useEffect(() => installScrub(), []);      // every number field is also a drag slider
+  useEffect(() => installScrub(), []);
+  useEffect(() => installAudioSync(), []);      // sounds play with the timeline      // every number field is also a drag slider
   useEffect(() => {
     let alive = true;
     useApp.setState({ modeReady: false });

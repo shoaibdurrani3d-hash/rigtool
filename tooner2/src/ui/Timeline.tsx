@@ -8,6 +8,10 @@ import type { Id, Scene, SceneNode } from "../core/types";
 import { FXK, LITK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
+import { audioOf, durationOf, newClipId, peaks, type AudioClip } from "../core/audio";
+import { SFX } from "../core/sfx";
+import { pcmFor, preview } from "./audioPlayer";
+import { decodeAsset } from "../render/audioDecode";
 import { FX_FIELDS, FX_ICON, fxOf } from "../core/layerfx";
 import { useApp } from "./store";
 
@@ -95,6 +99,17 @@ export function Timeline() {
   const rows: Id[] = scene.root.filter((id) => scene.nodes[id] && !(hideShy && A.layers?.[id]?.shy));
   for (const id of sel) if (!rows.includes(id) && scene.nodes[id]) rows.push(id);
   const specials = specialRows(scene);
+  const clips = audioOf(scene).clips, [, auTick] = useState(0);
+  useEffect(() => { const A0 = audioOf(scene); for (const c of A0.clips) if (c.kind === "file" && c.asset && A0.assets?.[c.asset]) void decodeAsset(c.asset, A0.assets[c.asset].data).then(() => auTick((x) => x + 1)); }, [scene.audio]);      // waveforms once files are decoded
+  const setClip = (id: string, p: Partial<AudioClip>, label: string) => { const sc0 = S().doc.scene, A0 = audioOf(sc0); S().setScene({ ...sc0, audio: { ...A0, clips: A0.clips.map((q) => (q.id === id ? { ...q, ...p } : q)) } }, "Sound: " + label, "au:" + id + label); };
+  const addClip = (p: Partial<AudioClip>) => { const sc0 = S().doc.scene, A0 = audioOf(sc0), c: AudioClip = { id: newClipId(), name: "Sound", kind: "sfx", track: "sfx", at: S().frame, vol: 1, fadeIn: 0, fadeOut: 0, trim: 0, ...p }; commit({ ...sc0, audio: { ...A0, clips: [...A0.clips, c] } }, "Add sound"); preview(S().doc.scene, c.kind === "sfx" ? "sfx:" + c.sfx : "file:" + c.asset); };
+  const importAudio = (f?: File) => { if (!f) return; const r = new FileReader(); r.onload = () => { const sc0 = S().doc.scene, A0 = audioOf(sc0), id = "a" + Date.now().toString(36), data = String(r.result);
+    const c: AudioClip = { id: newClipId(), name: f.name.replace(/\.[^.]+$/, ""), kind: "file", asset: id, track: /music|song|bgm/i.test(f.name) ? "music" : "voice", at: S().frame, vol: 1, fadeIn: 0, fadeOut: 0, trim: 0 };
+    commit({ ...sc0, audio: { ...A0, assets: { ...(A0.assets ?? {}), [id]: { name: f.name, data } }, clips: [...A0.clips, c] } }, "Import sound"); void decodeAsset(id, data).then(() => auTick((x) => x + 1)); }; r.readAsDataURL(f); };
+  const dragClip = (e: React.PointerEvent, c: AudioClip) => { e.stopPropagation(); tl.focus = true; const base = S().doc.scene, x0 = e.clientX; let df = 0;
+    const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; const A0 = audioOf(base); S().preview({ ...base, audio: { ...A0, clips: A0.clips.map((q) => (q.id === c.id ? { ...q, at: Math.max(0, c.at + df) } : q)) } }); };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, "Move sound"); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); };
   const isSel = (k: KSel) => ksel.some((q) => q.id === k.id && q.p === k.p && q.f === k.f);
   const pickKey = (k: KSel, add: boolean) => setKsel(add ? (isSel(k) ? ksel.filter((q) => !(q.id === k.id && q.p === k.p && q.f === k.f)) : [...ksel, k]) : isSel(k) ? ksel : [k]);
   // drag selected keys sideways (one undo step)
@@ -209,6 +224,21 @@ export function Timeline() {
                   <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: pid, f }]) : setKey(S().doc.scene, id, pid, f), at ? "Remove key" : "Add key"); }}>◆</button>
                 </div>; }) : null}
             </div>; })}
+          <div className="tl-layer" data-layer="audio">
+            <div className="tl-row layer audiorow"><span className="nm">🔊 Sound</span>
+              <select className="au-add" value="" title="Add a sound effect at the playhead" onChange={(e) => { if (e.target.value) addClip({ kind: "sfx", sfx: e.target.value, name: SFX.find((q) => q.id === e.target.value)?.label ?? e.target.value, track: "sfx" }); }}><option value="">+ effect…</option>{SFX.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select>
+              <label className="mini au-import" title="Import a sound file (voice, music, effect) at the playhead">⤓ file<input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" style={{ display: "none" }} onChange={(e) => importAudio(e.target.files?.[0])} /></label>
+            </div>
+            {clips.map((c) => <div key={c.id} className={"tl-row tlprop auclip" + (c.mute ? " muted" : "")} data-clip={c.id}>
+              <button className={"sw" + (c.mute ? "" : " on")} title={c.mute ? "Unmute" : "Mute"} onClick={() => setClip(c.id, { mute: !c.mute }, "mute")}>{c.mute ? "🔇" : "🔈"}</button>
+              <span className="pl" title={c.name} onClick={() => { const sc0 = S().doc.scene; preview(sc0, c.kind === "sfx" ? "sfx:" + c.sfx : "file:" + c.asset); }}>{c.name}</span>
+              <select className="au-track" value={c.track} title="Track" onChange={(e) => setClip(c.id, { track: e.target.value as AudioClip["track"] }, "track")}><option value="voice">voice</option><option value="music">music</option><option value="sfx">fx</option></select>
+              <input type="number" className="pv au-vol" title="Volume %" min={0} max={300} value={Math.round(c.vol * 100)} onChange={(e) => setClip(c.id, { vol: Math.max(0, +e.target.value) / 100 }, "volume")} />
+              <input type="number" className="pv au-fin" title="Fade in (frames)" min={0} value={c.fadeIn} onChange={(e) => setClip(c.id, { fadeIn: Math.max(0, +e.target.value) }, "fade in")} />
+              <input type="number" className="pv au-fout" title="Fade out (frames)" min={0} value={c.fadeOut} onChange={(e) => setClip(c.id, { fadeOut: Math.max(0, +e.target.value) }, "fade out")} />
+              <button className="addk au-del" title="Remove this sound" onClick={() => commit({ ...S().doc.scene, audio: { ...audioOf(S().doc.scene), clips: audioOf(S().doc.scene).clips.filter((q) => q.id !== c.id) } }, "Remove sound")}>×</button>
+            </div>)}
+          </div>
           {!rows.length ? <div className="dim tl-empty">Draw something, then open a layer (▸) and click ⏱ to animate a property.</div> : null}
         </div>
         <div className="tl-right" ref={lane} style={{ minHeight: Math.max(leftH, bodyH) }}>      {/* as tall as the layer list: the ruler / graph stay in view while it scrolls */}
@@ -228,6 +258,11 @@ export function Timeline() {
               <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(scene, id).map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}</div>
               {o ? sr.ps.map((pp) => <div key={pp.pid} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[pp.pid] ?? []).map((k) => diamond(k, id, pp.pid))}</div>) : null}
             </div>; })}
+          {graphOn ? null : <div className="tl-lanes"><div className="tl-lane layer" onPointerDown={laneDown} />
+            {clips.map((c) => { const pcm = pcmFor(scene, c.kind === "sfx" ? "sfx:" + c.sfx : "file:" + c.asset), full = pcm ? durationOf(pcm) - c.trim : 1, len = Math.max(0.05, Math.min(full, c.len ?? full)), wpx = Math.max(6, len * A.fps * pxF), pk = pcm ? peaks(pcm, Math.max(8, Math.min(240, Math.round(wpx / 3))), c.trim, len) : [];
+              return <div key={c.id} className="tl-lane tlprop" onPointerDown={laneDown}><div className={"au-bar" + (c.mute ? " muted" : "")} data-clip={c.id} style={{ left: X(c.at), width: wpx }} title={`${c.name}: frame ${c.at}, ${len.toFixed(2)} s (drag to move)`} onPointerDown={(e) => dragClip(e, c)}>
+                <svg width={wpx} height={18} preserveAspectRatio="none" viewBox={`0 0 ${Math.max(1, pk.length)} 2`}><path d={pk.length ? "M 0 1 " + pk.map((v, i) => `L ${i} ${1 - v} L ${i + 0.5} ${1 + v}`).join(" ") : ""} stroke="#bfe0ff" strokeWidth={0.08} fill="none" /></svg></div></div>; })}
+          </div>}
           {frame >= v0 && frame <= v1 ? <div className="tl-playhead" style={{ left: X(frame) }} /> : null}
           {box ? <div className="tl-box" style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }} /> : null}
         </div>
