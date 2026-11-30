@@ -208,8 +208,9 @@ export function Timeline() {
               {o ? propsOf(n).map((p) => { const on = isAnimated(scene, id, p.id), v = getProp(n, p.id), keys = A.tracks[id]?.[p.id] ?? [], at = keys.some((k) => k.f === frame);
                 return <div key={p.id} className={"tl-row tlprop" + (graph?.id === id && graph.p === p.id ? " graphsel" : "")} data-prop={`${id}|${p.id}`}>
                   <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating (keys removed, value kept)" : "Animate this property (a key at the playhead)"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, p.id, S().frame), (on ? "Stop animating " : "Animate ") + p.label); }}>⏱</button>
-                  <span className="pl" onClick={() => setGraph({ id, p: p.id })} title="Click: show it in the graph">{p.label}</span>
-                  {p.kind === "color" ? <input type="color" className="pv" value={String(v).slice(0, 7)} onChange={(e) => commit(updateNodes(S().doc.scene, [id], (q) => setProp(q, p.id, e.target.value)), p.label)} />
+                  <span className="pl" onClick={() => { if (p.kind !== "path") setGraph({ id, p: p.id }); }} title="Click: show it in the graph">{p.label}</span>
+                  {p.kind === "path" ? <span className="pv dim" title="Liquify / edit the shape at another frame and key it: it morphs between keys with the same points">outline</span>
+                    : p.kind === "color" ? <input type="color" className="pv" value={String(v).slice(0, 7)} onChange={(e) => commit(updateNodes(S().doc.scene, [id], (q) => setProp(q, p.id, e.target.value)), p.label)} />
                     : <input type="number" className="pv" step={p.step ?? 1} value={fmt(v, p.step)} onChange={(e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) S().setScene(updateNodes(S().doc.scene, [id], (q) => setProp(q, p.id, x)), p.label, "tl:" + id + p.id); }} />}
                   <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: p.id, f }]) : setKey(S().doc.scene, id, p.id, f), at ? "Remove key" : "Add key"); }}>◆</button>
                 </div>; }) : null}

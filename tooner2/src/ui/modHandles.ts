@@ -9,7 +9,8 @@ import { targetBox } from "../core/deform";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 
-export const handles = { autoKey: false, hot: null as string | null };
+// focus = only this modifier's handles on the canvas (round 8d: no clutter); null = all of them
+export const handles = { autoKey: false, hot: null as string | null, focus: null as string | null };
 const S = () => useApp.getState();
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
 export interface Handle { id: string; mod: Modifier; kind: "center" | "radius" | "pivot" | "angle" | "line" | "spot"; x: number; y: number; color: string; label: string }
@@ -17,7 +18,7 @@ export interface Handle { id: string; mod: Modifier; kind: "center" | "radius" |
 export function handlesOf(sc: Scene): Handle[] {
   const out: Handle[] = [];
   for (const m of sc.mods ?? []) {
-    if (!m.on) continue; const p = m.p;
+    if (!m.on || (handles.focus && m.id !== handles.focus)) continue; const p = m.p;
     if (m.type === "attract" || m.type === "vortex") {
       const cx = num(p.cx), cy = num(p.cy), R = num(p.radius, 600), col = m.type === "vortex" ? "#c08aff" : p.mode === "repel" ? "#ff6a6a" : "#7dff9a";
       out.push({ id: m.id + ":c", mod: m, kind: "center", x: cx, y: cy, color: col, label: m.name + " · centre" }, { id: m.id + ":r", mod: m, kind: "radius", x: cx + R, y: cy, color: col, label: m.name + " · radius" });
@@ -25,9 +26,9 @@ export function handlesOf(sc: Scene): Handle[] {
       const y = num(p.floor, sc.frame.h), px = num(p.px, sc.frame.w / 2), a = (num(p.angle) * Math.PI) / 180;
       out.push({ id: m.id + ":p", mod: m, kind: "pivot", x: px, y, color: "#ffb04d", label: m.name + " · floor" }, { id: m.id + ":a", mod: m, kind: "angle", x: px + Math.cos(a) * 260, y: y + Math.sin(a) * 260, color: "#ffb04d", label: m.name + " · floor angle" });
     } else if (m.type === "buoyancy") out.push({ id: m.id + ":l", mod: m, kind: "line", x: sc.frame.w / 2, y: num(p.surface, 700), color: "#4dc3ff", label: m.name + " · water line" });
-    else if (m.type === "liquify" && m.targets[0] && sc.nodes[m.targets[0]]) {
+    else if ((m.type === "liquify" || m.type === "shatter") && m.targets[0] && sc.nodes[m.targets[0]]) {
       const B = targetBox(sc, m.targets[0]), W = worldAff(sc, sc.nodes[m.targets[0]], false), [x, y] = affApply(W, B.x0 + num(p.u, 0.5) * (B.x1 - B.x0), B.y0 + num(p.v, 0.5) * (B.y1 - B.y0));
-      out.push({ id: m.id + ":s", mod: m, kind: "spot", x, y, color: "#5fd0ff", label: m.name + " · spot" });
+      out.push({ id: m.id + ":s", mod: m, kind: "spot", x, y, color: "#5fd0ff", label: m.name + (m.type === "shatter" ? " · impact" : " · spot") });
     }
   }
   return out;
@@ -95,3 +96,66 @@ export function modHandlesTool(): ToolHandler {
     },
   };
 }
+
+// ---- anchors like After Effects (round 8d): every point setting of a modifier has a ⌖ button; click it, then click on the canvas to put
+// the point there (works in every mode). world = a point in the frame, y = only a height (water line, floor), uv = a spot on the
+// modifier's first object (0..1 of its box)
+export interface AnchorDef { key: string; label: string; x?: string; y: string; space: "world" | "y" | "uv" }
+export const ANCHORS: Partial<Record<Modifier["type"], AnchorDef[]>> = {
+  attract: [{ key: "c", label: "Centre", x: "cx", y: "cy", space: "world" }],
+  vortex: [{ key: "c", label: "Centre", x: "cx", y: "cy", space: "world" }],
+  collide: [{ key: "p", label: "Floor pivot", x: "px", y: "floor", space: "world" }],
+  buoyancy: [{ key: "l", label: "Water line", y: "surface", space: "y" }],
+  liquify: [{ key: "s", label: "Spot", x: "u", y: "v", space: "uv" }],
+  shatter: [{ key: "i", label: "Impact point", x: "u", y: "v", space: "uv" }, { key: "f", label: "Floor", y: "floor", space: "y" }],
+};
+export const anchorPick = { cur: null as null | { mod: string; a: AnchorDef; prev: string } };
+// the setting values for a clicked point
+export function anchorValues(sc: Scene, m: Modifier, a: AnchorDef, x: number, y: number): Record<string, number> {
+  if (a.space === "y") return { [a.y]: Math.round(y) };
+  if (a.space === "world") return { [a.x!]: Math.round(x), [a.y]: Math.round(y) };
+  const t = sc.nodes[m.targets[0]]; if (!t) return {};
+  const B = targetBox(sc, t.id), W = worldAff(sc, t, false), det = W[0] * W[3] - W[1] * W[2] || 1, dx = x - W[4], dy = y - W[5], lx = (W[3] * dx - W[2] * dy) / det, ly = (-W[1] * dx + W[0] * dy) / det;
+  const cl = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 100) / 100;
+  return { [a.x!]: cl((lx - B.x0) / (B.x1 - B.x0 || 1)), [a.y]: cl((ly - B.y0) / (B.y1 - B.y0 || 1)) };
+}
+// start picking: the next canvas click sets that anchor (Esc / right click cancels)
+export function startPick(mod: string, a: AnchorDef) {
+  const s = S(), m = (s.doc.scene.mods ?? []).find((q) => q.id === mod); if (!m) return;
+  if (a.space === "uv" && !m.targets.length) { s.say("Put an object in its list first (+ Add selected)"); return; }
+  anchorPick.cur = { mod, a, prev: s.tool === "modpick" ? anchorPick.cur?.prev ?? "select" : s.tool };
+  handles.focus = mod; useApp.setState({ tool: "modpick" }); s.say(`${m.name}: click on the canvas to place the ${a.label.toLowerCase()} (Esc cancels)`);
+}
+const endPick = () => { const prev = anchorPick.cur?.prev ?? "select"; anchorPick.cur = null; useApp.setState({ tool: prev }); };
+export function modPickTool(): ToolHandler {
+  let hover: Ptr | null = null;
+  return {
+    down(p) {
+      const c = anchorPick.cur, sc = S().doc.scene, m = (sc.mods ?? []).find((q) => q.id === c?.mod);
+      if (!c || !m) { endPick(); return; }
+      if (p.buttons === 2) { endPick(); return; }
+      const vals = anchorValues(sc, m, c.a, p.wx, p.wy); if (!Object.keys(vals).length) { endPick(); return; }
+      let next = write(sc, m.id, vals);
+      if (handles.autoKey) { const f = S().frame; if (!next.anim) next = { ...next, anim: { fps: 24, frames: 120, tracks: {} } }; for (const k in vals) next = setKey(next, MODK + m.id, "p." + k, f, vals[k]); }
+      S().setScene(next, `${m.name}: ${c.a.label.toLowerCase()} placed`);      // an animated setting gets a key at the playhead (auto-key)
+      endPick();
+    },
+    move(p) { hover = p; },
+    up() { /* */ },
+    key(e) { if (e.key === "Escape") { endPick(); return true; } return false; },
+    overlay(x, px) {
+      const c = anchorPick.cur, p = hover; if (!c || !p) return;
+      x.save(); x.strokeStyle = "#ffd24d"; x.lineWidth = 1.5 * px;
+      if (c.a.space === "y") { x.setLineDash([8 * px, 6 * px]); x.beginPath(); x.moveTo(p.wx - 4000, p.wy); x.lineTo(p.wx + 4000, p.wy); x.stroke(); x.setLineDash([]); }
+      else { const r = 10 * px; x.beginPath(); x.arc(p.wx, p.wy, r, 0, Math.PI * 2); x.moveTo(p.wx - r * 1.8, p.wy); x.lineTo(p.wx + r * 1.8, p.wy); x.moveTo(p.wx, p.wy - r * 1.8); x.lineTo(p.wx, p.wy + r * 1.8); x.stroke(); }
+      x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffd24d"; x.fillText("⌖ click to place: " + c.a.label, p.wx + 16 * px, p.wy - 12 * px); x.restore();
+    },
+    busy: () => false,
+    cancel() { /* */ },
+  };
+}
+// tools that work in every mode (opened from the Modifiers tab, which every mode has)
+export const GLOBAL_TOOLS: import("../modes/registry").ToolDef[] = [
+  { id: "modhandles", label: "Modifier handles", hint: "Drag the anchors of the modifier(s) on the canvas: centre, radius, floor + angle (Shift = 15°), water line, liquify / impact spot", handler: modHandlesTool },
+  { id: "modpick", label: "Place anchor", hint: "Click on the canvas to put the anchor there (Esc cancels)", handler: modPickTool },
+];

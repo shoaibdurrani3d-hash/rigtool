@@ -16,6 +16,7 @@ import { hitTest, inBox } from "./hit";
 import { drawFxHandles, hasFx, hitFx } from "./fxCanvas";
 import { dragFxHandle, fxOf, setFx, type FxHandle, type FxParams } from "../core/layerfx";
 import type { Ptr, ToolHandler } from "./tools";
+import { GLOBAL_TOOLS } from "./modHandles";
 import { live, useApp, vp } from "./store";
 
 type Drag =
@@ -65,11 +66,11 @@ export default function Viewport() {
   const drag = useRef<Drag | null>(null), space = useRef(false), raf = useRef(0);
   // the active tool, always shown in the viewport corner (name + what it does)
   const toolId = useApp((s) => s.tool), ready = useApp((s) => s.modeReady);
-  const toolDef = ready ? activeMode()?.tools.find((t) => t.id === toolId) : undefined;
+  const toolDef = ready ? activeMode()?.tools.find((t) => t.id === toolId) ?? GLOBAL_TOOLS.find((t) => t.id === toolId) : undefined;
   const toolRef = useRef<{ id: string; h: ToolHandler } | null>(null);
   // the active tool's handler (a new one when the tool or the mode changes; an unfinished pen path is dropped)
   const handler = (): ToolHandler | null => {
-    const s = useApp.getState(), def = activeMode()?.tools.find((t) => t.id === s.tool), key = s.mode + ":" + s.tool;
+    const s = useApp.getState(), def = activeMode()?.tools.find((t) => t.id === s.tool) ?? GLOBAL_TOOLS.find((t) => t.id === s.tool), key = s.mode + ":" + s.tool;      // (modifier handles / anchor picking work in every mode)
     if (!def?.handler) { if (toolRef.current) { toolRef.current.h.cancel(); toolRef.current = null; } return null; }
     if (toolRef.current?.id !== key) { toolRef.current?.h.cancel(); toolRef.current = { id: key, h: def.handler() }; }
     return toolRef.current.h;

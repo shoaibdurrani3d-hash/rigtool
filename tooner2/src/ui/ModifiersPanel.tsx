@@ -5,13 +5,14 @@ import type { Id, Scene } from "../core/types";
 import { DEFORM, DESTROY, MOD_TYPES, PHYS, STROKE, STYLE, WARP_STYLES, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
 import { exampleScene } from "../core/examples";
 import { newDoc } from "../core/doc";
-import { handles } from "./modHandles";
+import { ANCHORS, handles, startPick } from "./modHandles";
 import { useState } from "react";
 import { MODK, newAnim } from "../core/anim";
 import { bakePhysics } from "../core/physics";
 import { cage } from "./cageTool";
 import { useApp } from "./store";
 import { KeyBtn } from "./Panels";
+const HANDLE_TYPES = ["attract", "vortex", "collide", "buoyancy", "liquify", "shatter"];
 
 const S = () => useApp.getState();
 const setMods = (sc: Scene, mods: Modifier[], label: string) => S().setScene({ ...sc, mods }, label);
@@ -44,7 +45,7 @@ export function ModifiersPanel() {
       <optgroup label="Physics & forces">{MOD_TYPES.filter((t) => PHYS.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup></select></label>
     {mods.some((m) => PHYS.includes(m.type) && m.on) ? <div className="row phys-bar"><span className="dim">Physics plays on the timeline (cached)</span><button className="phys-bake" title="Write the simulation as position / rotation keys and switch the physics modifiers off (Undo brings them back)" onClick={() => { const sc = S().doc.scene; S().setScene(bakePhysics(sc, 1), "Bake physics to keys"); S().setFrame(S().frame); }}>Bake to keys</button></div> : null}
     <div className="row mod-tools">
-      <button className="mod-handles" title="Drag modifier anchors on the canvas (centres, radius, floor + angle, water line, liquify spot)" onClick={() => useApp.setState({ tool: "modhandles" })}>✥ Handles on canvas</button>
+      <button className="mod-handles" title="Drag the anchors of ALL modifiers on the canvas (centres, radius, floor + angle, water line, liquify / impact spot) - works in every mode" onClick={() => { handles.focus = null; useApp.setState({ tool: "modhandles" }); }}>✥ All handles on canvas</button>
       <label className="prop chk" title="Every handle drag writes a key at the playhead (starts the animation of that setting)"><input type="checkbox" className="mod-hkey" checked={hk} onChange={(e) => { handles.autoKey = e.target.checked; setHk(e.target.checked); }} /><span>Key handle drags</span></label>
     </div>
     {!mods.length ? <p className="dim always">Select objects, then add a modifier: it moves only the objects in its list (Wiggle, Wave, Orbit, Path follow, Stagger, Flicker, Blink, Wind). Play with K or the timeline.</p> : null}
@@ -67,6 +68,10 @@ function ModCard({ m, i, n, scene, sel }: { m: Modifier; i: number; n: number; s
     {NEEDS[m.type] ? <p className="mod-needs">Needs: {NEEDS[m.type]}</p> : null}
     {(() => { const w = needWarning(scene, m); return w ? <p className="warn mod-warn">⚠ {w}</p> : null; })()}
     <div className="row"><button className="mod-example" title="Open a small example scene for this modifier in a new tab and play it" onClick={() => openExample(m.type)}>▶ Example</button></div>
+    {ANCHORS[m.type] || HANDLE_TYPES.includes(m.type) ? <div className="row mod-anchors">
+      {(ANCHORS[m.type] ?? []).map((a) => <button key={a.key} className="mod-anchor" data-anchor={a.key} title={`Click, then click on the canvas to put the ${a.label.toLowerCase()} there (like setting an anchor in After Effects)`} onClick={() => startPick(m.id, a)}>⌖ {a.label}</button>)}
+      {HANDLE_TYPES.includes(m.type) ? <button className="mod-own-handles" title="Show only this modifier's handles on the canvas and drag them" onClick={() => { handles.focus = m.id; useApp.setState({ tool: "modhandles" }); }}>✥ Handles</button> : null}
+    </div> : null}
     {m.type === "lattice" ? <div className="row"><button className="mod-cage" title="Drag the cage points on the canvas" onClick={() => { cage.mod = m.id; if (!m.targets.length) { S().say("Put an object in its list first (+ Add selected)"); return; } useApp.setState({ tool: "cage" }); }}>▦ Edit cage on canvas</button><button className="mod-cage-reset" onClick={() => edit(m.id, (q) => ({ ...q, p: { ...q.p, pts: "" } }), "Reset cage")}>Reset</button></div> : null}
     <div className="mod-aff">
       <span className="dim">Affects:</span>

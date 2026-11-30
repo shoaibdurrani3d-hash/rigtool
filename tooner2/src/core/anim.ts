@@ -6,6 +6,7 @@
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow } from "./callout";
+import { parseD, toD } from "./paths";
 
 export type Ease = "linear" | "ease" | "hold";
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
@@ -15,10 +16,12 @@ export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number }
 export interface Key { f: number; v: number | string; i?: "linear" | "ease"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
 export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string; mb?: boolean }
 export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number } }      // mb = motion blur settings for layers with LayerOpt.mb
-export const PROPS: { id: string; label: string; kind: "num" | "color"; step?: number }[] = [
+// "geom.d" = the outline of a path shape (round 8e: liquify motion record / shape keys) - it morphs between keys with the same points
+export const PROPS: { id: string; label: string; kind: "num" | "color" | "path"; step?: number }[] = [
   { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
   { id: "t.sx", label: "Scale X", kind: "num", step: 0.01 }, { id: "t.sy", label: "Scale Y", kind: "num", step: 0.01 },
   { id: "opacity", label: "Opacity", kind: "num", step: 0.01 }, { id: "depth", label: "Depth", kind: "num", step: 0.01 }, { id: "fill", label: "Fill colour", kind: "color" },
+  { id: "geom.d", label: "Shape (outline)", kind: "path" },
 ];
 export const newAnim = (): Anim => ({ fps: 24, frames: 120, tracks: {} });
 
@@ -28,6 +31,7 @@ export function getProp(n: SceneNode, p: string): number | string | undefined {
   if (p === "opacity") return n.opacity;
   if (p === "depth") return n.depth;
   if (p === "fill") return n.kind === "shape" && n.fill?.type === "solid" ? n.fill.color : undefined;
+  if (p === "geom.d") return n.kind === "shape" && n.geom.type === "path" ? n.geom.d : undefined;
   return undefined;
 }
 export function setProp(n: SceneNode, p: string, v: number | string): SceneNode {
@@ -35,6 +39,7 @@ export function setProp(n: SceneNode, p: string, v: number | string): SceneNode 
   if (p === "opacity") return { ...n, opacity: Math.max(0, Math.min(1, v as number)) };
   if (p === "depth") return { ...n, depth: v as number };
   if (p === "fill" && n.kind === "shape" && typeof v === "string") return { ...n, fill: { type: "solid", color: v } };
+  if (p === "geom.d" && n.kind === "shape" && n.geom.type === "path" && typeof v === "string") return n.geom.d === v ? n : { ...n, geom: { ...n.geom, d: v } };
   return n;
 }
 
@@ -117,8 +122,20 @@ export function valueAt(keys: Key[], f: number): number | string | undefined {
   if (typeof a.v === "number" && typeof b.v === "number" && a.o !== "hold" && !a.fx && (a.ho || b.hi)) return bezValue(a as Key & { v: number }, b as Key & { v: number }, t);
   const u = easeFrac(a, b, t);
   if (typeof a.v === "number" && typeof b.v === "number") return a.v + (b.v - a.v) * u;
+  if (typeof a.v === "string" && typeof b.v === "string" && !a.v.startsWith("#")) return lerpPath(a.v, b.v, u);      // a shape outline
   if (typeof a.v === "string" && typeof b.v === "string") { const p = hex(a.v), q = hex(b.v); return toHex(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u, p[3] + (q[3] - p[3]) * u); }
   return u < 0.5 ? a.v : b.v;
+}
+// morph between two outlines: every point (and its handles) moves from a to b when both have the same sub-paths and point counts;
+// otherwise the shape holds a until b's key (no morph possible)
+const pathCache = new Map<string, ReturnType<typeof parseD>>();
+const parsed = (d: string) => { let v = pathCache.get(d); if (!v) { v = parseD(d); if (pathCache.size > 400) pathCache.clear(); pathCache.set(d, v); } return v; };
+export function lerpPath(a: string, b: string, u: number): string {
+  if (u <= 0 || a === b) return a; if (u >= 1) return b;
+  const A = parsed(a), B = parsed(b);
+  if (A.length !== B.length || A.some((s, i) => s.nodes.length !== B[i].nodes.length || s.closed !== B[i].closed)) return a;
+  const L = (x: number, y: number) => x + (y - x) * u;
+  return toD(A.map((s, i) => ({ ...s, nodes: s.nodes.map((q, j) => { const r = B[i].nodes[j]; return { ...q, x: L(q.x, r.x), y: L(q.y, r.y), ix: L(q.ix, r.ix), iy: L(q.iy, r.iy), ox: L(q.ox, r.ox), oy: L(q.oy, r.oy) }; }) })));
 }
 // Bezier handles of a segment (graph editor): the default handle follows the key's easing (ease = flat, linear = towards the other key)
 export function handlesOf(a: Key & { v: number }, b: Key & { v: number }): { ho: [number, number]; hi: [number, number] } {
