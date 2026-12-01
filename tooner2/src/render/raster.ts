@@ -10,13 +10,13 @@ import type { Aff } from "../core/geom";
 export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number }      // blur = feather (local units): soft inner shade
 export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean }
 export interface RasterBump { src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; tex?: Paint; items?: MaskItem[] }
-export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump }      // surf = draw the shape's surface map instead (round 9a)
+export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump; crop?: { x0: number; y0: number; x1: number; y1: number } }      // crop = only this part (local units): a huge shape, mostly off screen      // surf = draw the shape's surface map instead (round 9a)
 export interface RasterItem { key: string; x0: number; y0: number; w: number; h: number; px: number; py: number; pw: number; ph: number }      // local box (units) + its place in the batch bitmap (px)
 export interface BatchResult { bmp: ImageBitmap | null; W: number; H: number; items: RasterItem[]; empty: string[] }
 export const MAX_PX = 2040, SHEET = 2048, GAP = 2;
 
 export function measure(job: RasterJob) {
-  const b = geomBox(job.geom), pad = (job.glow ? job.glow.size * 2.2 : 0) + (job.blur ? job.blur * 2.2 : 0) + strokePad(job.stroke) + 1 / job.k;
+  const g = geomBox(job.geom), cr = job.crop, b = cr ? { x0: Math.max(g.x0, cr.x0), y0: Math.max(g.y0, cr.y0), x1: Math.min(g.x1, cr.x1), y1: Math.min(g.y1, cr.y1) } : g, pad = (job.glow ? job.glow.size * 2.2 : 0) + (job.blur ? job.blur * 2.2 : 0) + strokePad(job.stroke) + 1 / job.k;
   const x0 = b.x0 - pad, y0 = b.y0 - pad, w = b.x1 - b.x0 + 2 * pad, h = b.y1 - b.y0 + 2 * pad;
   const k = Math.min(job.k, MAX_PX / Math.max(1e-6, w), MAX_PX / Math.max(1e-6, h));
   return { x0, y0, w, h, k, pw: Math.max(1, Math.ceil(w * k)), ph: Math.max(1, Math.ceil(h * k)), ok: w > 0 && h > 0 && Number.isFinite(w + h) };

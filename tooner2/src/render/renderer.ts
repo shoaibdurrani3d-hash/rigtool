@@ -269,16 +269,14 @@ export class Renderer {
     this.prof.evictions = (this.prof.evictions ?? 0) + 1;
     return true;
   }
-  // every page is in use: forget all bitmaps (what is visible is rasterised again)
-  private reset() { this.atlas.clear(); this.entries.clear(); this.byContent.clear(); this.lastByNode.clear(); this.white = null; }
+  private held = new Map<string, number>();      // bitmaps that found no room: not asked for again for a while
   private receive(r: BatchResult, quiet = false) {
     const T = performance.now();
     try {
       if (!r.bmp || !r.items.length) { r.bmp?.close(); if (!quiet) this.onDirty(); return; }
       let slot = this.atlas.alloc(r.W, r.H);
       while (!slot && r.W + 2 <= this.atlas.size && r.H + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(r.W, r.H);
-      if (!slot) { this.reset(); slot = this.atlas.alloc(r.W, r.H); }
-      if (!slot) { r.bmp.close(); return; }
+      if (!slot) { r.bmp.close(); for (const it of r.items) this.held.set(it.key, this.frame); return; }      // full of bitmaps on screen: keep showing them (never wipe everything = no flicker); retry later
       this.upload(slot, r.bmp); r.bmp.close();
       for (const it of r.items) {
         this.entries.set(it.key, { slot: { page: slot.page, x: slot.x + it.px, y: slot.y + it.py, w: it.pw, h: it.ph }, x0: it.x0, y0: it.y0, w: it.w, h: it.h });
@@ -305,12 +303,13 @@ export class Renderer {
     }
     const T0 = performance.now(), gl = this.gl;
     this.frame++;
+    if (this.held.size && this.frame % 30 === 0) for (const [k, f] of this.held) if (this.frame - f > 60) this.held.delete(k);      // try those again
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = screenFx(scene, time), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
-    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff } }
+    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
     const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
@@ -632,14 +631,27 @@ export class Renderer {
           if (bs.src !== "texture" || tex) bump = { src: bs.src === "shapes" ? "shapes" : bs.src === "texture" ? "texture" : "noise", scale: bs.scale || 30, strength: bs.strength ?? 0.6, angle: bs.sun ? sunAngle : bs.angle ?? -45, ...(tex ? { tex } : {}), ...(bs.src === "shapes" && bs.node ? { items: itemsUnder(local, bs.node) } : {}) };
         }
         if (mask || bump) c = c + "|" + hashStr(JSON.stringify([mask, bump]));
-        const k = bucket(affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx };
+        // a huge shape (much bigger than the view: sky, ground, a long river at high zoom): rasterise only the part around the view (snapped to
+        // half-view steps, so panning reuses it) - one shape never fills an atlas page with pixels nobody sees
+        let crop: RasterJob["crop"]; const cBase = c;
+        if (!sw && !nd.water && (x1 - x0) * (y1 - y0) > halfW * halfH * 16) {
+          const vx0 = Math.floor((view.cx - 1.5 * halfW) / halfW) * halfW, vx1 = Math.ceil((view.cx + 1.5 * halfW) / halfW) * halfW, vy0 = Math.floor((view.cy - 1.5 * halfH) / halfH) * halfH, vy1 = Math.ceil((view.cy + 1.5 * halfH) / halfH) * halfH;
+          const mi = affInv(m); let cx0 = Infinity, cy0 = Infinity, cx1 = -Infinity, cy1 = -Infinity;
+          for (const [px, py] of [[vx0, vy0], [vx1, vy0], [vx0, vy1], [vx1, vy1]]) { const q = affApply(mi, px, py); cx0 = Math.min(cx0, q[0]); cy0 = Math.min(cy0, q[1]); cx1 = Math.max(cx1, q[0]); cy1 = Math.max(cy1, q[1]); }
+          if (cx0 > b.x0 || cy0 > b.y0 || cx1 < b.x1 || cy1 < b.y1) { crop = { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }; c = c + "|v" + [vx0, vy0, vx1, vy1].map((q) => Math.round(q)).join(","); }
+        }
+        const kRaw = affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit, k = bucket(kRaw), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx };
+        if (crop) {      // under the cropped part: the whole shape small (<= ~1024 px), shown where a new part is still on its way while panning
+          const kl = bucket(kRaw * Math.min(1, 1024 / Math.max(1, Math.max(x1 - x0, y1 - y0) * pxPerUnit))); v.under = cBase + "@" + kl;
+          if (!this.entries.has(v.under) && !this.held.has(v.under)) jobs.push({ key: v.under, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k: kl, ...(nd.blur ? { blur: nd.blur } : {}), ...(mask ? { mask } : {}), ...(bump ? { bump } : {}) });
+        }
         if (!shadowing && !shading && !wa && nd.depth > 0 && nd.fill && !MAP_SKIP.test(nd.name) && !(nd.glow && nd.glow.strength > 0)) {      // object maps (9d)
           const own = mapsOf(nd);
           const obj = (nd.extra as { obj?: string } | undefined)?.obj;      // a part of an imported drawing: its object's own map ("-" = flat)
           if (own) v.mp = { spec: own, oid: nd.id, oW: m };
           else if (mapCur && obj !== "-") v.mp = { spec: mapCur.spec, oid: (mapCur.oid ?? mapCur.gid + "@" + (nd.gi ?? nd.id)) + (obj ? "#" + obj.replace(/~$/, "") : ""), oW: mapCur.oW };      // a generator: one map per item
         }
-        if (!this.entries.has(key)) jobs.push({ key, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k, ...(nd.blur ? { blur: nd.blur } : {}), ...(mask ? { mask } : {}), ...(bump ? { bump } : {}) });
+        if (!this.entries.has(key) && !this.held.has(key)) jobs.push({ key, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k, ...(nd.blur ? { blur: nd.blur } : {}), ...(mask ? { mask } : {}), ...(bump ? { bump } : {}), ...(crop ? { crop } : {}) });
         if (nd.glow && nd.glow.strength > 0) {
           const gsize = nd.glow.size / Math.max(1e-6, sc0), gk = "g" + c + nd.glow.color + Math.round(gsize * 100) + "@" + k;
           v.gk = gk; v.gsize = gsize;
@@ -783,6 +795,8 @@ export class Renderer {
       const mm = e && v.mp ? mapUse.get(v.mp.oid) : null;
       if (mm && v.mp) { const J = affMul(mm.B, affInv(v.mp.oW)), sp = v.mp.spec; sfa = [J[0], J[2], J[4], J[1], J[3], J[5], mm.page, mm.du, Math.max(0.001, sp.depth), sp.sharp, sp.rim, sp.inner]; this.pageUsed[mm.page] = this.frame; }
       else if (v.nd.blend !== "add" && !NO_LIGHT.test(v.nd.name) && !(v.nd.glow && v.nd.glow.strength > 0)) sfa = GLOB;      // takes the global light (emissive parts - lamps, flames, light shapes - do not)
+      const ue = v.under ? this.entries.get(v.under) : undefined;
+      if (ue && !this.entries.has(v.key)) push(v.m, ue.x0, ue.y0, ue.w, ue.h, ue.slot, v.o, v.o, v.o, v.o, BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, undefined, v.seed, la, v.fade, v.fx, sfa);
       if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx, sfa);
     }
     // light halos: the visible glow of each light in the air (additive, gets bloom too)

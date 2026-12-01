@@ -419,3 +419,11 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   the shadow tint.
 - Known weak: very dark art changes little; no cast shadows from maps; SVG clip paths / blend modes not imported.
 - Tests: tests/unit/objmaps.test.ts, tests/browser/stage6a.cjs.
+
+### Fix: zoom flicker (objects vanishing / blinking at high zoom)
+- Cause: at high zoom huge shapes (sky, mountains, hills, long rivers) were rasterised whole (up to a full 2048 atlas page each); the 8 pages
+  filled, eviction found nothing unused and `reset()` wiped every bitmap -> everything vanished and was re-rasterised, over and over.
+- Fix (renderer.ts): a shape much bigger than the view (> 16x the half-view area) is rasterised only around the view (`RasterJob.crop`,
+  snapped to half-view steps so panning reuses it), with a small whole-shape bitmap (<= ~1024 px, `Vis.under`) drawn underneath while a new
+  part is on its way. The wholesale reset is gone: a bitmap that finds no room is dropped and "held" (not re-requested for ~60 frames);
+  what is on screen keeps its current bitmap.
