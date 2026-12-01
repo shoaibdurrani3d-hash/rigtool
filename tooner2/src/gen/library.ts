@@ -105,7 +105,7 @@ export function buildUser(a: UserAsset, r: R, c: BuildCtx): Item {
   const col = (cc: string) => { const b = base6(cc), alpha = cc.length > 7 ? cc.slice(7) : ""; return shiftColor((slot.get(b) ?? b) + alpha, dh, ds, dl); };
   const parts: Part[] = parts0.map((p) => {
     const f = (x: number, y: number) => warp(x, y, p.layer);
-    return { name: p.name, layer: p.layer, d: mapD(p.d, f), fill: mapPaint(p.fill, f, k * (sx + sy) / 2, col), stroke: p.stroke ? { color: col(p.stroke.color), width: p.stroke.width * k } as Stroke : null, opacity: p.opacity, sil: true };
+    return { name: p.name, layer: p.layer, d: mapD(p.d, f), fill: mapPaint(p.fill, f, k * (sx + sy) / 2, col), stroke: p.stroke ? { color: col(p.stroke.color), width: p.stroke.width * k } as Stroke : null, opacity: p.opacity, sil: true, ...(p.obj ? { obj: p.obj } : {}) };
   });
   return { parts, h: a.h * sy * k };
 }

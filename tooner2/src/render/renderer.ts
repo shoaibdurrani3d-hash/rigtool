@@ -9,7 +9,8 @@ import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, lo
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder } from "../core/doc";
-type SurfSpec = { depth: number; rim: number; rimGroup: "prop" | "char"; shine: number };      // object maps (next step) fill v.sf; the 9a outline surfaces were removed
+import { mapLightOf, mapsFor, mapsOf, type MapSpec } from "../core/objmaps";
+import { MAP_SKIP, mapArt, mapRes, renderMaps, type MapArt } from "./objmapGen";
 import { blobShape, dayShadowAt, sunStretch, type DayKey } from "../core/dayshadow";
 import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, topShadows, type Aim, type ShadeSpec } from "../core/shading";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
@@ -45,8 +46,8 @@ interface Entry { slot: Slot; x0: number; y0: number; w: number; h: number }
 export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number; sync: number; post: boolean }
 
 const VS = `#version 300 es
-layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx; layout(location=9) in vec4 aNm; layout(location=10) in vec4 aNp;
-uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade; flat out vec4 vFx; flat out vec4 vNm; flat out vec4 vNp; flat out vec4 vM;
+layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx; layout(location=9) in vec4 aNm; layout(location=10) in vec4 aNp; layout(location=11) in vec4 aNq;
+uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade; flat out vec4 vFx; flat out vec4 vNm; flat out vec4 vNp; flat out vec4 vNq; flat out vec4 vM;
 const vec2 Q[6] = vec2[6](vec2(0.,0.), vec2(1.,0.), vec2(0.,1.), vec2(1.,0.), vec2(1.,1.), vec2(0.,1.));
 void main() {
   vec2 q = Q[gl_VertexID], l = mix(aRect.xy, aRect.zw, q);      // corners (x0, y0, x1, y1): strips of a swaying shape share their edges exactly
@@ -57,16 +58,16 @@ void main() {
     w.x += b; w.y += 0.5 * b * b / aSw.y;
   }
   vec2 s = (w - uView.yz) * uView.x + uSize * 0.5;
-  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y; vW = w; vWa = aWa; vFade = aLH.w; vFx = aFx; vNm = aNm; vNp = aNp; vM = vec4(aA.x, aA.y, aB.x, aB.y);
+  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y; vW = w; vWa = aWa; vFade = aLH.w; vFx = aFx; vNm = aNm; vNp = aNp; vNq = aNq; vM = vec4(aA.x, aA.y, aB.x, aB.y);
   gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.);
 }`;
 const FS = `#version 300 es
 precision mediump float; precision mediump sampler2DArray;
-in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; flat in vec4 vNm; flat in vec4 vNp; flat in vec4 vM; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
-// surface lighting (9b): vNm = (uv offset to the surface map, its page, depth); vNp = (rim strength, rim group 0 char / 1 prop, shine, lit by the scene)
-// uKey = toward the key light (x, y, z) + shade amount; uKeyR = rim colour + strength; uAmb = ambient tint + amount;
-// uLB[i] = (blend 0 add / 1 multiply / 2 subtract, rim strength (negative = rim only), rim group -1 all / 0 char / 1 prop, light height (0 = no normals))
-uniform vec4 uKey; uniform vec4 uKeyR; uniform vec4 uAmb; uniform vec4 uLB[8];
+in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; flat in highp vec4 vNm; flat in highp vec4 vNp; flat in vec4 vNq; flat in vec4 vM; uniform int uMapView; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
+// object maps (9d): vNm, vNp.xy = world -> map uv (2 x 3), vNp.z = its atlas page, vNp.w = offset to the mask half; vNq = (form depth, sharp, rim, inner rim)
+// uKey = toward the key light (x, y, z) + shade amount; uKeyR = rim colour + strength; uAmb = shadow tint
+// uLB[i] = (blend 0 add / 1 multiply / 2 subtract, rim strength (negative = rim only), -, light height above the art (0 = no normals))
+uniform vec4 uKey; uniform vec4 uKeyR; uniform vec4 uAmb; uniform vec4 uLB[8]; uniform float uGlob;      // uGlob = the global light (night / exposure) for lit objects; lamps add on top of it (Unity 2D)
 uniform int uNL; uniform vec4 uLP[8]; uniform vec3 uLC[8]; uniform vec4 uLS[8]; uniform vec3 uRimC;      // lights: (x, y, radius, intensity), colour, spot (dir x, dir y, cos spread, is spot); sun rim colour
 uniform vec4 uLX[8]; uniform vec4 uLY[8];      // range: (near 0..1, falloff 0 smooth / 1 linear / 2 inverse square / 3 constant, aspect, rotation rad); (cos hotspot, area half w, area half h, is area)
 void main() {
@@ -80,23 +81,30 @@ void main() {
     float a2 = texture(uTex, vec3(vUV + vWa.xy, vLayer)).a * vTint.a;
     c.rgb = mix(c.rgb, uRimC * c.a, clamp((c.a - a2) / max(c.a, 1e-3), 0., 1.) * vWa.z);
   }
-  // surface map (9a): the normal of this pixel (turned with the object) and the rim mask
-  bool sf = vNm.w > 0. && c.a > 0.; vec3 N = vec3(0., 0., 1.); float rimM = 0.; vec2 nxy = vec2(0.);
+  // object maps (9d): this pixel's normal (the object's form) and rim masks, read from the object's own map
+  bool sf = vNq.x > 0. && c.a > 0.; vec3 N = vec3(0., 0., 1.); float rimM = 0., nlen = 0., pS = 1.; vec2 nxy = vec2(0.);
+  float rw = mix(.45, .012, clamp(vNq.y, 0., 1.));      // terminator width: soft .. sharp
   if (sf) {
-    vec4 nt = texture(uTex, vec3(uv + vNm.xy, vNm.z));
-    if (nt.a > .02) {
-      vec2 nl = (nt.rg / nt.a) * 2. - 1.; rimM = clamp(nt.b / nt.a, 0., 1.);
-      vec2 nw = vec2(vM.x * nl.x + vM.y * nl.y, vM.z * nl.x + vM.w * nl.y); float ln = length(nl);
-      if (length(nw) > 1e-5) { nxy = normalize(nw); nw = nxy * ln; }
-      N = normalize(vec3(nw * vNm.w, max(sqrt(max(0., 1. - ln * ln)), .05)));
-    }
+    highp vec2 muv = vec2(vNm.x * vW.x + vNm.y * vW.y + vNm.z, vNm.w * vW.x + vNp.x * vW.y + vNp.y);
+    vec3 nt = texture(uTex, vec3(muv, vNp.z)).rgb; vec3 mk = texture(uTex, vec3(muv + vec2(vNp.w, 0.), vNp.z)).rgb;
+    pS = mix(.4, 1.8, mk.b);      // the light / dark painted in the art: lifted off, the lights put it back
+    vec2 nl = vec2(nt.r * 2. - 1., 1. - nt.g * 2.);      // y down (maps store green = up)
+    vec2 nw = inverse(mat2(vNm.x, vNm.w, vNm.y, vNp.x)) * nl; nlen = length(nl);
+    if (length(nw) > 1e-6) nxy = normalize(nw);
+    N = normalize(vec3(nxy * nlen * vNq.x, max(nt.b * 2. - 1., .08)));
+    rimM = clamp(mk.r * vNq.z + mk.g * vNq.w, 0., 1.5);
+    if (uMapView == 1) { o = vec4(nt * c.a, c.a); return; }
+    if (uMapView == 2) { o = vec4(vec3(mk.r, mk.g, 0.) * c.a, c.a); return; }
+    c.rgb = min(c.rgb / pow(pS, .85), vec3(c.a));
   }
-  if (vNp.w > .5 && c.a > 0.) c.rgb *= mix(vec3(1.), uAmb.rgb, uAmb.a);      // ambient (global) light tint
-  if (sf && uKey.w > 0.) {      // key light (sun / key / top-left): the side facing it brighter, the far side darker; edges facing it get a rim
-    vec3 Lk = normalize(uKey.xyz); float fl = max(Lk.z, .15), dk = max(0., dot(N, Lk));
-    c.rgb *= clamp(mix(1. - uKey.w, 1., dk / fl), 1. - uKey.w, 1.15);
-    if (rimM > 0. && uKeyR.a > 0. && length(Lk.xy) > 1e-3) c.rgb += uKeyR.rgb * c.a * rimM * vNp.x * uKeyR.a * max(0., dot(nxy, normalize(Lk.xy)));
+  if (sf && uKey.w > 0.) {      // the key light (sun / moon / top-left): a terminator across the object's form - lit side clean, the far side in the
+    // shadow tint; sharp = a hard toon edge, soft = a smooth blend; a higher light leaves less of the object in shadow
+    vec3 Lk = normalize(uKey.xyz); float lit = smoothstep(-rw, rw, dot(N.xy, normalize(Lk.xy + 1e-6)) + Lk.z * .55);
+    c.rgb *= mix(vec3(1. - uKey.w) + uKey.w * uAmb.rgb, uKeyR.rgb * (1. + .25 * uKey.w), lit);      // shadow side: tinted; lit side: the key light's colour
+    if (rimM > 0. && uKeyR.a > 0. && length(Lk.xy) > 1e-3) c.rgb += uKeyR.rgb * c.a * rimM * uKeyR.a * smoothstep(.1, .45, dot(nxy * min(1., nlen * 2.), normalize(Lk.xy)));
   }
+  vec3 alb = c.rgb;      // the art before the global light: lamps light this
+  if (vNq.x != 0. && c.a > 0.) c.rgb *= uGlob;
   int m = int(vWa.w + .5);
   if (m > 0 && c.a > 0.) {      // point / spot lights light the objects near them (warm pools on benches, trees, walls)
     vec3 add = vec3(0.), mul = vec3(1.), sub = vec3(0.), rimA = vec3(0.);
@@ -112,18 +120,17 @@ void main() {
       vec4 B = uLB[i]; float I = uLP[i].w * f;
       if (I <= 0.) continue;
       float lit = 1.;
-      if (sf && B.w > 0.) {      // with the surface map: faces toward the light get more, faces away less; rim on edges facing it; shine
-        vec3 Lp = normalize(vec3(uLP[i].xy - vW, B.w)); float fl = max(Lp.z, .15);
-        lit = clamp(.2 + .8 * max(0., dot(N, Lp)) / fl, 0., 1.7);
-        if (rimM > 0. && (B.z < -.5 || abs(B.z - vNp.y) < .5) && length(Lp.xy) > 1e-3) rimA += uLC[i] * I * rimM * vNp.x * abs(B.y) * max(0., dot(nxy, normalize(Lp.xy)));
-        if (vNp.z > 0.) add += uLC[i] * I * pow(max(0., dot(N, normalize(Lp + vec3(0., 0., 1.)))), 28.) * vNp.z * 2.;
+      if (sf && B.w > 0.) {      // with the object's map: the side facing the lamp gets its light, the far side little; rim on edges facing it
+        vec3 Lp = normalize(vec3(uLP[i].xy - vW, B.w));
+        lit = mix(.08, 1.2, smoothstep(-rw, rw, dot(N.xy, normalize(Lp.xy + 1e-6)) + Lp.z * .55));
+        if (rimM > 0. && length(Lp.xy) > 1e-3) rimA += uLC[i] * min(1.2, I * 2.2) * rimM * abs(B.y) * smoothstep(.1, .45, dot(nxy * min(1., nlen * 2.), normalize(Lp.xy)));
       }
       if (B.y < 0.) continue;      // a rim-only light
       if (B.x > 1.5) sub += uLC[i] * I * lit;
       else if (B.x > .5) mul *= mix(vec3(1.), uLC[i], clamp(I * lit, 0., 1.));      // negative light: darkens toward its colour (black = shadow)
       else add += uLC[i] * I * lit;
     }
-    c.rgb += add * (c.rgb * .75 + c.a * .06); c.rgb *= mul; c.rgb = max(c.rgb - sub * c.a * .6, 0.); c.rgb += rimA * c.a;
+    c.rgb += add * (alb * .75 + c.a * .06); c.rgb *= mul; c.rgb = max(c.rgb - sub * c.a * .6, 0.); c.rgb += rimA * c.a;
   }
   c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c;
 }`;
@@ -131,7 +138,7 @@ void main() {
 const FSX = `#version 300 es
 precision highp float; precision mediump sampler2DArray;
 in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in float vFade;
-uniform sampler2DArray uTex; uniform sampler2D uBack; uniform vec2 uSize; uniform int uMode; uniform vec3 uHaze; uniform vec3 uView; uniform float uTime; out vec4 o;
+uniform sampler2DArray uTex; uniform sampler2D uBack; uniform vec2 uSize; uniform int uMode; uniform vec3 uHaze; uniform vec3 uView; uniform float uTime; uniform float uGlob; out vec4 o;
 float lum(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 vec3 setLum(vec3 c, float l) { c += l - lum(c); float L = lum(c), n = min(min(c.r, c.g), c.b), x = max(max(c.r, c.g), c.b);
   if (n < 0.) c = L + (c - L) * L / (L - n); if (x > 1.) c = L + (c - L) * (1. - L) / (x - L); return c; }
@@ -142,7 +149,7 @@ void main() {
   if (uMode == 0) r = mix(2. * sc * d.rgb, 1. - 2. * (1. - sc) * (1. - d.rgb), step(.5, d.rgb));
   else if (uMode == 1) r = setLum(sc, lum(d.rgb));
   else {      // water: mirror what is drawn behind, around the water line (vWa.x), with moving ripples; fades with depth
-    float dy = max(0., vW.y - vWa.x), fk = clamp(1. - dy / max(1., vFade), 0., 1.);
+    sc *= uGlob; float dy = max(0., vW.y - vWa.x), fk = clamp(1. - dy / max(1., vFade), 0., 1.);
     float wob = (sin(vW.y * vWa.z + uTime * 2.4) * .6 + sin(vW.y * vWa.z * 2.3 - uTime * 3.1 + vW.x * .004) * .4) * vWa.y * (.4 + .6 * (1. - fk * .5));
     vec2 sp = (vec2(vW.x + wob, vWa.x - dy + wob * .15) - uView.yz) * uView.x + uSize * .5, uv = vec2(sp.x / uSize.x, 1. - sp.y / uSize.y);
     float ok = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
@@ -150,7 +157,8 @@ void main() {
   }
   o = vec4(mix(d.rgb, r, s.a), d.a + s.a * (1. - d.a));
 }`;
-const FLOATS = 42, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
+const GLOB = [0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0];      // instance: no map, takes the global light
+const FLOATS = 46, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
 const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const WATER = 6;      // reads the backdrop like overlay / colour (shader mode 2)
 const KEYS = new WeakMap<object, string>();
@@ -210,11 +218,11 @@ export class Renderer {
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "shader"); return x; };
     const link = (fs: string) => { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link"); return p; };
     this.prog = link(FS); this.progX = link(FSX);
-    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC", "uLX", "uLY", "uKey", "uKeyR", "uAmb", "uLB"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
-    for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode", "uTime"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
+    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC", "uLX", "uLY", "uKey", "uKeyR", "uAmb", "uLB", "uMapView", "uGlob"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode", "uTime", "uGlob"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
     this.post = new Post(gl);
@@ -302,7 +310,7 @@ export class Renderer {
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = screenFx(scene, time), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
-    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; sf?: SurfSpec; nk?: string }
+    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff } }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
     const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
@@ -324,6 +332,8 @@ export class Renderer {
     // repainted node while that sub-walk runs); lights = the scene's shadow-throwing lights
     const override = new Map<Id, SceneNode>(), shadeNodes = new WeakMap<object, Map<string, ShapeNode>>(), srcL = lightSources(scene);
     let shadeCur: ShadeSpec | null = null, shading = false;
+    const mapAuto = !!scene.mapLight?.auto;
+    let mapCur: { spec: MapSpec; oid: Id | null; gid?: Id; oW: Aff } | null = null;      // object maps (9d): the object whose map its shapes use (null id = a generator: each item its own)
     let tmCur: { spec: TMSpec; all: string } | null = null;      // the Text Motion block being drawn
     const meterBusy = new Set<Id>(), artBusy = new Set<Id>();      // cards: a meter drawn through its cut / an object drawn inside a token
     const belowCache = new Map<Id, Id | null>(); let order: ShapeNode[] | null = null;
@@ -562,8 +572,10 @@ export class Renderer {
           if (co && !shadowing) drawCallout(nd.id, (nd.extra as { tm: TMSpec }).tm, co, local, o, nd.depth, tm);      // the arrow / pin (behind the label)
           const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask, gs = (nd.extra as { shade?: ShadeSpec } | undefined)?.shade, prev = shadeCur, tms = (nd.extra as { tm?: TMSpec } | undefined)?.tm, prevTm = tmCur;
           if (tms) tmCur = { spec: tms, all: tmDisplay(tms) };      // a Text Motion block: its shapes animate per unit
+          const prevMap = mapCur, gms = mapsFor(nd, mapAuto);
+          if (gms) mapCur = { spec: gms, oid: nd.gen ? null : nd.id, gid: nd.id, oW: affMul(camAff(cam, fw, fh, nd.depth), local) };
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
-          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; continue;
+          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; continue;
         }
         if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         if (shadowing) { const sb = shadowing.blur ?? 6; nd = { ...nd, fill: nd.fill ? { type: "solid", color: shadowing.color ?? "#0a1420" } : null, stroke: nd.stroke ? { ...nd.stroke, color: shadowing.color ?? "#0a1420" } : null, glow: undefined, water: undefined, ...(sb > 0 ? { blur: (nd.blur ?? 0) + sb } : {}), extra: undefined } as ShapeNode; }
@@ -621,6 +633,12 @@ export class Renderer {
         }
         if (mask || bump) c = c + "|" + hashStr(JSON.stringify([mask, bump]));
         const k = bucket(affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx };
+        if (!shadowing && !shading && !wa && nd.depth > 0 && nd.fill && !MAP_SKIP.test(nd.name) && !(nd.glow && nd.glow.strength > 0)) {      // object maps (9d)
+          const own = mapsOf(nd);
+          const obj = (nd.extra as { obj?: string } | undefined)?.obj;      // a part of an imported drawing: its object's own map ("-" = flat)
+          if (own) v.mp = { spec: own, oid: nd.id, oW: m };
+          else if (mapCur && obj !== "-") v.mp = { spec: mapCur.spec, oid: (mapCur.oid ?? mapCur.gid + "@" + (nd.gi ?? nd.id)) + (obj ? "#" + obj.replace(/~$/, "") : ""), oW: mapCur.oW };      // a generator: one map per item
+        }
         if (!this.entries.has(key)) jobs.push({ key, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k, ...(nd.blur ? { blur: nd.blur } : {}), ...(mask ? { mask } : {}), ...(bump ? { bump } : {}) });
         if (nd.glow && nd.glow.strength > 0) {
           const gsize = nd.glow.size / Math.max(1e-6, sc0), gk = "g" + c + nd.glow.color + Math.round(gsize * 100) + "@" + k;
@@ -631,7 +649,7 @@ export class Renderer {
         // inner shade (own or from its group): crescents on the side away from the light (and a lit rim for duo / tone), each = this shape
         // repainted, cut by itself shifted toward / away from the light
         const shd0 = shadowing || shading ? null : ((nd.extra as { shade?: ShadeSpec } | undefined)?.shade ?? shadeCur);
-        if (shd0 && shd0.on !== false && nd.fill && !dm && !v.sf) {
+        if (shd0 && shd0.on !== false && nd.fill && !dm && !v.mp) {
           const cxy = affApply(local, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), dir = shd0.light === "angle" ? angleDir(shd0.angle) : lightDir(scene, cxy[0], cxy[1], sunSt, srcL);
           const shd = sunSt ? shd0 : shadeFrom(shd0, mainLight(cxy[0], cxy[1], srcL));      // the ruling light's shade settings (unless "own settings")
           const size = Math.min(b.x1 - b.x0, b.y1 - b.y0) * affScale(local), base = scene.nodes[id] as ShapeNode;
@@ -686,10 +704,13 @@ export class Renderer {
     const LU = this.lightU, nl = Math.min(8, LT.length);
     LU.n = nl; this.lightsUsed = LT.slice(0, nl).map((q) => ({ x: q.x, y: q.y, r: q.r, color: "#" + q.col.map((c0) => Math.round(c0 * 255).toString(16).padStart(2, "0")).join(""), auto: !q.light }));
     for (let i = 0; i < nl; i++) {      // per light, how it lights surfaces (9b)
-      const Lq = LT[i].light, su = Lq?.surf, grp = su?.rimGroup === "char" ? 0 : su?.rimGroup === "prop" ? 1 : -1, rimS = su?.rim ?? 0.6;
-      LU.B.set([su?.blend === "multiply" ? 1 : su?.blend === "subtract" ? 2 : 0, su?.rimOnly ? -Math.max(0.01, rimS) : rimS, grp, su?.normals === false ? 0 : Math.max(10, (Lq ? Lq.shadow?.height ?? 400 : LT[i].r * 0.3) * (Lq ? camS : 1))], i * 4);
+      const Lq = LT[i].light, su = Lq?.surf, grp = -1, rimS = su?.rim ?? 1;
+      LU.B.set([su?.blend === "multiply" ? 1 : su?.blend === "subtract" ? 2 : 0, su?.rimOnly ? -Math.max(0.01, rimS) : rimS, grp, su?.normals === false ? 0 : Math.max(10, (Lq ? su?.height ?? Lq.shadow?.height ?? 400 : LT[i].r * 0.3) * (Lq ? camS : 1))], i * 4);
     }
-    LU.K.set([0, 0, 1, 0]); LU.KR.set([1, 1, 1, 0]); LU.A.set([1, 1, 1, 0]);      // key / rim / ambient for surface maps: off until object maps exist
+    {      // the key light for object maps: toward the sun (Sun & time) / key light / top-left, raised by its height; shadow tint
+      const ML = mapLightOf(scene), v = lightDir(scene, fw / 2, fh / 2, sunSt ?? null, []), e = (Math.max(5, Math.min(85, ML.elev)) * Math.PI) / 180, kc = sun ? (sun.kelvin ? kelvinRGB(sun.kelvin) : hex(sun.color)) : [1, 1, 1], tc = hex(ML.tint);
+      LU.K.set([v[0] * Math.cos(e), v[1] * Math.cos(e), Math.sin(e), Math.max(0, Math.min(0.95, ML.shade))]); LU.KR.set([kc[0], kc[1], kc[2], ML.rim]); LU.A.set([tc[0], tc[1], tc[2], 1]);
+    }
     for (let i = 0; i < nl; i++) { const q = LT[i]; LU.P.set([q.x, q.y, q.r, q.I], i * 4); LU.C.set(q.col, i * 3); LU.S.set(q.spot, i * 4); LU.X.set(q.X ?? [0, 0, 1, 0], i * 4); LU.Y.set(q.Y ?? [1, 0, 0, 0], i * 4); }
     const sunDir = sun ? [Math.cos((sun.angle * Math.PI) / 180), Math.sin((sun.angle * Math.PI) / 180)] : null;
     if (sun) LU.rim = hex(sun.color);
@@ -707,6 +728,10 @@ export class Renderer {
       }
     }
     if (!sync && jobs.length) this.pool.request(jobs);
+    // object maps (9d): each object's map (made now within a small time budget; until then the last one / none)
+    const mapUse = new Map<Id, { B: Aff; page: number; du: number } | null>();
+    for (const v of vis) if (v.mp && !mapUse.has(v.mp.oid)) mapUse.set(v.mp.oid, this.mapFor(scene, v.mp, pxPerUnit));
+    if (this.mapQ.size && this.runMaps()) { mapUse.clear(); for (const v of vis) if (v.mp && !mapUse.has(v.mp.oid)) mapUse.set(v.mp.oid, this.mapFor(scene, v.mp, pxPerUnit)); }
     // 3) instances (back to front); blend code per instance
     let n = 0;
     this.blends.length = 0;
@@ -728,14 +753,14 @@ export class Renderer {
         if (sw) { d[o + 22] = sw[0]; d[o + 23] = sw[1]; d[o + 24] = sw[2]; d[o + 25] = sw[3]; } else d[o + 22] = d[o + 23] = d[o + 24] = d[o + 25] = 0;
         if (wa) { d[o + 26] = wa[0]; d[o + 27] = wa[1]; d[o + 28] = wa[2]; d[o + 29] = wa[3]; } else d[o + 26] = d[o + 27] = d[o + 28] = d[o + 29] = 0;
         if (fx) { d[o + 30] = fx[0] * pxPerUnit; d[o + 31] = fx[1] * pxPerUnit; d[o + 32] = fx[2]; d[o + 33] = fx[3]; } else d[o + 30] = d[o + 31] = d[o + 32] = d[o + 33] = 0;
-        if (sf) for (let q = 0; q < 8; q++) d[o + 34 + q] = sf[q]; else for (let q = 0; q < 8; q++) d[o + 34 + q] = 0;      // surface map (9a / 9b)
+        if (sf) for (let q = 0; q < 12; q++) d[o + 34 + q] = sf[q]; else for (let q = 0; q < 12; q++) d[o + 34 + q] = 0;      // object map (9d)
         this.blends.push(blend);
         n++;
       }
     };
     const rect = (x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number) => push(I, x, y, w, h, solid, r * a, g * a, b * a, a, 0, 0);
     const [br, bg, bb] = hex(scene.frame.bg);
-    rect(0, 0, fw, fh, br, bg, bb, 1);
+    push(I, 0, 0, fw, fh, solid, br, bg, bb, 1, 0, 0, undefined, 0, undefined, 0, undefined, GLOB);
     for (const v of ordered) {
       const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
       if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0, v.sw, v.seed); } }
@@ -755,11 +780,9 @@ export class Renderer {
         if (mask || rim) la = [du, dv, rim, mask];
       }
       let sfa: number[] | undefined;
-      if (e && v.sf && v.nd.depth > 0 && !v.wa) {
-        sfa = [0, 0, 0, 0, 0, 1, 0, 1];      // lit by the scene (ambient)
-        const ne = v.sf && v.nk && this.entries.get(v.key) === e ? this.entries.get(v.nk) : undefined;
-        if (ne && v.sf) { sfa = [(ne.slot.x - e.slot.x) / sz, (ne.slot.y - e.slot.y) / sz, ne.slot.page, v.sf.depth, v.sf.rim, v.sf.rimGroup === "char" ? 0 : 1, v.sf.shine, 1]; this.pageUsed[ne.slot.page] = this.frame; }
-      }
+      const mm = e && v.mp ? mapUse.get(v.mp.oid) : null;
+      if (mm && v.mp) { const J = affMul(mm.B, affInv(v.mp.oW)), sp = v.mp.spec; sfa = [J[0], J[2], J[4], J[1], J[3], J[5], mm.page, mm.du, Math.max(0.001, sp.depth), sp.sharp, sp.rim, sp.inner]; this.pageUsed[mm.page] = this.frame; }
+      else if (v.nd.blend !== "add" && !NO_LIGHT.test(v.nd.name) && !(v.nd.glow && v.nd.glow.strength > 0)) sfa = GLOB;      // takes the global light (emissive parts - lamps, flames, light shapes - do not)
       if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx, sfa);
     }
     // light halos: the visible glow of each light in the air (additive, gets bloom too)
@@ -783,7 +806,9 @@ export class Renderer {
       for (const [x, y, w, h] of [[0, 0, fw, px], [0, fh - px, fw, px], [0, 0, px, fh], [fw - px, 0, px, fh]]) rect(x, y, w, h, 1, 1, 1, 0.35);
     }
     // 4) draw: scene into the post framebuffer when an effect is on, else straight to the screen
-    const usePost = lookActive(look);
+    const lookP = look && look.grade.exposure !== 0 ? { ...look, grade: { ...look.grade, exposure: 0 } } : look;      // exposure is the global light, applied in the scene shader
+    this.globK = look ? Math.pow(2, look.grade.exposure) : 1;
+    const usePost = lookActive(lookP);
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, n * FLOATS), gl.STREAM_DRAW);
     gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.post.begin(W, H) : null);
@@ -793,7 +818,7 @@ export class Renderer {
     const [hr, hg, hb] = hex(look?.haze.color ?? "#ffffff");
     let calls = this.drawRange(0, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
     if (usePost) {
-      this.post.finish(look, W, H, { cx: view.cx, cy: view.cy, pxPerUnit }, fw, fh);
+      this.post.finish(lookP!, W, H, { cx: view.cx, cy: view.cy, pxPerUnit }, fw, fh);
       calls += 1;
       gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
@@ -825,8 +850,8 @@ export class Renderer {
       }
       gl.useProgram(prog);
       gl.uniform3f(L.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(L.uSize, W, H); gl.uniform1i(L.uTex, 0); gl.uniform3f(L.uHaze, haze[0], haze[1], haze[2]); gl.uniform1f(L.uTime, time);
-      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform4fv(L.uLX, LU.X); gl.uniform4fv(L.uLY, LU.Y); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); gl.uniform4fv(L.uKey, LU.K); gl.uniform4fv(L.uKeyR, LU.KR); gl.uniform4fv(L.uAmb, LU.A); gl.uniform4fv(L.uLB, LU.B); }
-      if (x) { gl.uniform1i(L.uBack, 1); gl.uniform1i(L.uMode, mode === 4 ? 0 : mode === 5 ? 1 : 2); gl.disable(gl.BLEND); }
+      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform4fv(L.uLX, LU.X); gl.uniform4fv(L.uLY, LU.Y); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); gl.uniform4fv(L.uKey, LU.K); gl.uniform4fv(L.uKeyR, LU.KR); gl.uniform4fv(L.uAmb, LU.A); gl.uniform4fv(L.uLB, LU.B); gl.uniform1i(L.uMapView, this.mapView); gl.uniform1f(L.uGlob, this.globK); }
+      if (x) { gl.uniform1i(L.uBack, 1); gl.uniform1i(L.uMode, mode === 4 ? 0 : mode === 5 ? 1 : 2); gl.uniform1f(L.uGlob, this.globK); gl.disable(gl.BLEND); }
       else {
         gl.enable(gl.BLEND);
         if (mode === 1) gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
@@ -834,13 +859,50 @@ export class Renderer {
         else if (mode === 3) gl.blendFunc(gl.ONE, gl.ONE);
         else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       }
-      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38];
-      for (let loc = 0; loc < 11; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
+      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42];
+      for (let loc = 0; loc < 12; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, j - i);
       calls++; i = j;
     }
     return calls;
   }
-  idle() { return this.pool.idle(); }
+  async idle() { await this.pool.idle(); for (let i = 0; i < 200 && this.mapQ.size; i++) await new Promise((r) => setTimeout(r, 25)); }
+  // ---- object maps (9d) ----
+  private globK = 1;
+  mapView = 0;      // 0 = lit colour, 1 = show the normal maps, 2 = show the masks
+  private mapLast = new Map<Id, string>();
+  private mapMeta = new Map<string, { s: number; x0: number; y0: number; W: number }>();
+  private mapQ = new Map<string, { art: MapArt; spec: MapSpec; res: number }>();
+  private mapFor(scene: Scene, mp: { spec: MapSpec; oid: Id; oW: Aff }, ppu: number): { B: Aff; page: number; du: number } | null {
+    const mt0 = /^([^@#]+)(?:@([^#]+))?(?:#(.+))?$/.exec(mp.oid), owner = mt0 ? scene.nodes[mt0[1]] : undefined; if (!owner || !mt0) return null;
+    const art = mapArt(scene, owner, mt0[2], mt0[3]); if (!art) return null;
+    const sp = mp.spec, res = mapRes(Math.max(art.box.x1 - art.box.x0, art.box.y1 - art.box.y0) * affScale(mp.oW) * ppu);
+    const texWait = (sp.normalTex && !this.texOk(scene, sp.normalTex)) || (sp.maskTex && !this.texOk(scene, sp.maskTex));
+    const key = "M|" + art.sig + "|" + [sp.detail, sp.rimW, sp.normalTex ?? "", sp.maskTex ?? "", sp.flipG ? 1 : 0, sp.painted === false ? 0 : 1, res].join(",") + "@0";
+    let use = key;
+    if (!this.entries.has(key) || !this.mapMeta.has(key)) {
+      if (!texWait && !this.mapQ.has(key)) this.mapQ.set(key, { art, spec: sp, res });
+      const last = this.mapLast.get(mp.oid); if (!last || !this.entries.has(last) || !this.mapMeta.has(last)) return null;
+      use = last;
+    } else this.mapLast.set(mp.oid, key);
+    const e = this.entries.get(use)!, mt = this.mapMeta.get(use)!, sz = this.atlas.size, k = mt.s / sz;
+    return { B: [k, 0, 0, k, (e.slot.x - mt.x0 * mt.s) / sz, (e.slot.y - mt.y0 * mt.s) / sz], page: e.slot.page, du: mt.W / sz };
+  }
+  // make queued maps for up to ~12 ms; true if any was made
+  private runMaps(): boolean {
+    const T = performance.now(); let made = false;
+    for (const [key, j] of this.mapQ) {
+      this.mapQ.delete(key);
+      const out = renderMaps(j.art, j.spec, j.res); if (!out) continue;
+      let slot = this.atlas.alloc(out.W * 2, out.H);
+      while (!slot && this.evict()) slot = this.atlas.alloc(out.W * 2, out.H);
+      if (!slot) continue;
+      this.upload(slot, out.data);
+      this.entries.set(key, { slot, x0: 0, y0: 0, w: 1, h: 1 }); this.mapMeta.set(key, { s: out.s, x0: out.x0, y0: out.y0, W: out.W }); made = true;
+      if (performance.now() - T > 12) break;
+    }
+    if (this.mapQ.size) this.onDirty();
+    return made;
+  }
   dispose() { this.pool.dispose(); }
 }

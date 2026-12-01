@@ -7,7 +7,7 @@ import { fitPath } from "../core/fit";
 import { clamp, fbm1, lerp, pick, range, type R } from "./rand";
 import { brickPath, dirtPath, road } from "./band";
 
-export interface Part { name: string; geom?: Geom; d?: string; fill: Paint | null; stroke?: Stroke | null; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number; sil?: boolean; blur?: number; layer?: string; motion?: Motion[]; sy?: number; water?: import("../core/types").WaterFx }      // motion = this part's own motion (else the generator's)      // sil = part of the silhouette (cast shadow)
+export interface Part { obj?: string; name: string; geom?: Geom; d?: string; fill: Paint | null; stroke?: Stroke | null; opacity?: number; glow?: Glow; blend?: Blend; move?: boolean; x?: number; y?: number; s?: number; sil?: boolean; blur?: number; layer?: string; motion?: Motion[]; sy?: number; water?: import("../core/types").WaterFx }      // motion = this part's own motion (else the generator's)      // sil = part of the silhouette (cast shadow)
 export interface Item { parts: Part[]; h: number }      // h = height (sway: the bend reaches its full amount at the top)
 export interface BuildCtx { size: number; w: number; h: number; colors: string[]; opts: Record<string, number | string | boolean>; layer: number; layers: number; variation?: number; poly?: [number, number][] }      // poly = layer drawn into a shape (path fill), in the item's coordinates
 export interface AssetMeta {

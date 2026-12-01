@@ -31,6 +31,10 @@ export function LightSurfEditor({ L, set }: { L: Light; set: (p: Partial<LightSu
   const su = L.surf ?? {};
   return <div className="light-surf">
     <div className="prop"><span>Blend</span><div className="seg lsurf-blend">{([["add", "Add (light)"], ["multiply", "Multiply (shadow)"], ["subtract", "Subtract"]] as const).map(([v, l]) => <button key={v} data-v={v} className={(su.blend ?? "add") === v ? "on" : ""} title={v === "multiply" ? "A negative light: darkens toward its colour (black = shadow)" : v === "subtract" ? "Takes light away" : "Adds light"} onClick={() => set({ blend: v })}>{l}</button>)}</div></div>
+    <h5>On objects with Maps</h5>
+    <label className="prop slider" data-k="lsurfRim"><span>Rim light</span><input type="range" min={0} max={3} step={0.01} value={su.rim ?? 1} onChange={(e) => set({ rim: +e.target.value })} /><code>{Math.round((su.rim ?? 1) * 100) / 100}</code></label>
+    <label className="prop chk"><input type="checkbox" className="lsurf-rimonly" checked={!!su.rimOnly} onChange={(e) => set({ rimOnly: e.target.checked })} /><span>Rim light only (just the edges facing it)</span></label>
+    <label className="prop slider" data-k="lsurfH" title="How high the light is above the art (Unity: Distance). Low = light from the side: strong form; high = from above: soft"><span>Height above the art</span><input type="range" min={20} max={1500} step={10} value={su.height ?? L.shadow?.height ?? 400} onChange={(e) => set({ height: +e.target.value })} /><code>{Math.round(su.height ?? L.shadow?.height ?? 400)}</code></label>
   </div>;
 }
 

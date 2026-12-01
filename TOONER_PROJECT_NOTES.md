@@ -401,3 +401,21 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   top-view shadows, and the shader slots for maps (`vNm` / `vNp`, `uLB`, `uKey` etc., off until object maps fill them).
 - Mockups: docs/shots/ui/maps-barrel.png (barrel: flat art + form normal + rim mask, lit 3 ways), docs/shots/ui/maps-mockup.png (Tooner art).
 - Planned build: 1 object maps + import PNG + map view, 2 auto from art (form normals + part grooves + rim strip), 3 drawn map layers, 4 library / generators.
+
+### Round 9d: object maps, Unity 2D style lighting (owner testing; owner not satisfied with quality yet)
+- One normal map + one mask map per OBJECT (a shape, a group, each generator item, each object of an imported SVG drawing), made in
+  `src/core/objmaps.ts` (buildMaps) from the object's art drawn by `src/render/objmapGen.ts`; cached in the atlas ("M|sig..." entries),
+  a few per frame (runMaps), size by on-screen size (64..384 px).
+- Normals: "painted" (default) = read from the light / dark already painted in the art (a face brighter than its colour family leans toward
+  the artist's light) + a gentle Poisson "balloon" form; flat one-colour objects keep the full form. Mask: R rim strip, G seam rims,
+  B = the painted shading (the shader lifts it off and the lights put it back). Imported normal / mask PNGs replace the auto maps.
+- Shader: key light (Sun & time sun / moon, a sun light, else top-left) splits each object into lit / tinted-shadow side with a
+  Soft..Sharp terminator; each lamp lights the side facing it (light Height = Unity "Distance") and paints a rim in its colour.
+- Global light: night exposure moved from post into the scene shader (uGlob); lamps / flames / light shapes add on top (emissive).
+- SVG import tags each part with its object (`UserPart.obj`: outermost <g> < 50% of the picture; "-" = flat background;
+  "gN~" = see-through shading lit by that object's map). Generator shapes carry it in extra.obj.
+- UI: Maps section (shape / group / generator inspectors), Look & Light "Object maps lighting" (maps by kind on every object, shade,
+  shadow tint, key rim, key height, map view Colour / Normal / Mask), light settings (rim, rim only, height). Moods and light setups set
+  the shadow tint.
+- Known weak: very dark art changes little; no cast shadows from maps; SVG clip paths / blend modes not imported.
+- Tests: tests/unit/objmaps.test.ts, tests/browser/stage6a.cjs.

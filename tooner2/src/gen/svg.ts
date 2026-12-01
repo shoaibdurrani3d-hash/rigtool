@@ -188,13 +188,14 @@ export function svgToParts(src: string): SvgResult {
     return c ? { type: "solid", color: alpha < 0.999 ? c + h2(alpha * 255) : c } : null;
   };
   const hidden: string[] = [];
-  const visit = (e: El, m: M, inh: Record<string, string>, layer: string, op: number) => {
+  const chains: number[][] = []; let gidN = 0;      // object maps (9d): each part's chain of <g> groups
+  const visit = (e: El, m: M, inh: Record<string, string>, layer: string, op: number, ch: number[] = []) => {
     const s = styleOf(e, inh);
     if (e.attrs["data-t2-hidden"] === "1" && e.tag === "g" && !layer) { delete s.display; delete s.visibility; const nm0 = e.attrs["data-name"] || e.attrs.id || ""; if (nm0 && !hidden.includes(nm0)) hidden.push(nm0); }      // a Tooner layer saved hidden
     if (s.display === "none" || s.visibility === "hidden" || ["defs", "clipPath", "mask", "symbol", "style", "title", "desc", "metadata", "linearGradient", "radialGradient", "pattern", "filter", "marker"].includes(e.tag)) return;
     const mm = mul(m, parseTransform(e.attrs.transform)), o = op * num(s.opacity, 1), nm = e.attrs["data-name"] || e.attrs.id || "";
-    if (e.tag === "g" || e.tag === "svg" || e.tag === "a") { for (const k of e.kids) visit(k, e === svg ? I : mm, s, layer || (e !== svg && e.tag === "g" ? nm || "" : ""), o); return; }
-    if (e.tag === "use") { const ref = ids.get((e.attrs.href || e.attrs["xlink:href"] || "").replace(/^#/, "")); if (ref) visit(ref, mul(mm, [1, 0, 0, 1, num(e.attrs.x), num(e.attrs.y)]), s, layer, o); return; }
+    if (e.tag === "g" || e.tag === "svg" || e.tag === "a") { const ch2 = e.tag === "g" ? [...ch, ++gidN] : ch; for (const k of e.kids) visit(k, e === svg ? I : mm, s, layer || (e !== svg && e.tag === "g" ? nm || "" : ""), o, ch2); return; }
+    if (e.tag === "use") { const ref = ids.get((e.attrs.href || e.attrs["xlink:href"] || "").replace(/^#/, "")); if (ref) visit(ref, mul(mm, [1, 0, 0, 1, num(e.attrs.x), num(e.attrs.y)]), s, layer, o, ch); return; }
     let d = "";
     const a = e.attrs;
     if (e.tag === "path") d = a.d || "";
@@ -214,11 +215,20 @@ export function svgToParts(src: string): SvgResult {
     const sc = s.stroke && s.stroke !== "none" ? paintOf(s.stroke, mm, nd, so) : null;
     const stroke: Stroke | null = sc && sc.type === "solid" ? { color: sc.color, width: num(s["stroke-width"], 1) * mscale(mm) } : null;
     if (!fill && !stroke) return;
-    parts.push({ name: nm || e.tag + " " + (parts.length + 1), layer: layer || "main", d: nd, fill, stroke, opacity: Math.max(0, Math.min(1, o)) });
+    parts.push({ name: nm || e.tag + " " + (parts.length + 1), layer: layer || "main", d: nd, fill, stroke, opacity: Math.max(0, Math.min(1, o)) }); chains.push(ch);
   };
   visit(svg, I, {}, "", 1);
   if (!parts.length) throw new Error("No vector shapes found in the SVG" + (warnings.length ? " (" + warnings[0] + ")" : ""));
   let box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const p of parts) { const b = pathBox(p.d); box = { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) }; }
+  // objects (9d): each part belongs to the outermost <g> smaller than ~30% of the picture (a tree, a rock, a cliff); a big part on its own
+  // (sky, ground, water) or a see-through overlay (shading drawn over other parts) stays flat
+  const area = (b: { x0: number; y0: number; x1: number; y1: number }) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0), A = Math.max(1, area(box)), gbox = new Map<number, { x0: number; y0: number; x1: number; y1: number }>();
+  parts.forEach((p, i) => { const b = pathBox(p.d); for (const g of chains[i]) { const q = gbox.get(g); gbox.set(g, q ? { x0: Math.min(q.x0, b.x0), y0: Math.min(q.y0, b.y0), x1: Math.max(q.x1, b.x1), y1: Math.max(q.y1, b.y1) } : b); } });
+  parts.forEach((p, i) => {
+    const see = p.opacity < 0.9 || (p.fill?.type === "solid" && p.fill.color.length > 7 && parseInt(p.fill.color.slice(7, 9), 16) < 230);
+    const g = chains[i].find((q) => area(gbox.get(q)!) < A * 0.5);
+    p.obj = see ? (g !== undefined ? "g" + g + "~" : "-") : g !== undefined ? "g" + g : area(pathBox(p.d)) < A * 0.5 ? "p" + i : "-";      // "~" = shading over that object: lit by its map, not part of its form
+  });
   return { parts, warnings: [...new Set(warnings)], box, hidden, ...(svg.attrs["data-t2-cat"] ? { cat: svg.attrs["data-t2-cat"] } : {}) };
 }

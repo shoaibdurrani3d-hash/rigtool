@@ -182,6 +182,7 @@ function drawPattern(ctx: Ctx, p: Extract<Paint, { type: "pattern" }>, box: Box)
 // textures (image / vector tile) for "texture" fills: registered per thread (main + each raster worker) before shapes that use them are drawn
 const TEX = new Map<string, { t: Texture; img?: ImageBitmap }>();
 export const texReady = (id: string) => TEX.has(id);
+export const texImage = (id: string): ImageBitmap | undefined => TEX.get(id)?.img;      // object maps: an imported normal / mask picture
 export async function loadTexture(t: Texture): Promise<void> {
   if (TEX.has(t.id)) return;
   if (t.kind === "vector") { TEX.set(t.id, { t }); return; }

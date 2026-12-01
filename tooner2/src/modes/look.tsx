@@ -1,4 +1,5 @@
 // Look & Light mode: moods, cartoon render presets, style kits, depth haze, fog, bloom, light rays, grain, vignette, colour grade, palette tools.
+import { MapLightPanel } from "../ui/MapsPanel";
 import { useState } from "react";
 import { HARMONIES, KITS, MOODS, RENDER_PRESETS, applyKit, applyPatch, extractPalette, harmony, lookFromMood, swapPalette } from "../core/looks";
 import type { Look } from "../core/types";
@@ -39,8 +40,9 @@ function Panel() {
       <Section id="la-sun" title="☀ Sun & time of day" defaultOpen><SunPanel /></Section>
       <Section id="la-setups" title="💡 Light setups"><LightSetups /></Section>
       <Section id="la-lights" title="🔦 Lights" defaultOpen><LightsEditor /></Section>
+      <Section id="la-maps" title="🌗 Object maps lighting (Unity 2D style)"><MapLightPanel /></Section>
       <Section id="la-moods" title="🎨 Moods, render & style">
-      <div className="grid2">{MOODS.map((m) => <button key={m.id} data-mood={m.id} style={{ background: `linear-gradient(90deg, ${m.palette.slice(0, 4).join(",")})` }} onClick={() => { const s = useApp.getState(), sc = withBase(s.doc.scene); s.setScene({ ...sc, look: lookFromMood(m, sc.look.kit), frame: { ...sc.frame, bg: m.bg }, palette: [...m.palette] }, "Mood: " + m.label); }}>{m.label}</button>)}</div>
+      <div className="grid2">{MOODS.map((m) => <button key={m.id} data-mood={m.id} style={{ background: `linear-gradient(90deg, ${m.palette.slice(0, 4).join(",")})` }} onClick={() => { const s = useApp.getState(), sc = withBase(s.doc.scene); s.setScene({ ...sc, look: lookFromMood(m, sc.look.kit), frame: { ...sc.frame, bg: m.bg }, palette: [...m.palette], mapLight: { ...(sc.mapLight ?? {}), tint: m.palette[2] } }, "Mood: " + m.label); }}>{m.label}</button>)}</div>
       <h4>Cartoon render</h4>
       <div className="grid2">{RENDER_PRESETS.map((p) => <button key={p.id} data-preset={p.id} onClick={() => set("preset " + p.id, (l) => applyPatch(l, p.look))}>{p.label}</button>)}</div>
       <label className="prop"><span>Style kit</span><select className="kit-sel" value={L.kit} onChange={(e) => { const s = useApp.getState(); s.setScene(applyKit(s.doc.scene, e.target.value), "Style kit: " + e.target.value); }}>{KITS.map((k) => <option key={k.id} value={k.id} title={k.note}>{k.label}</option>)}</select></label>

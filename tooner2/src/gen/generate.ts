@@ -242,6 +242,7 @@ export function nodesFor(spec: GenSpec, gid: Id, inst: Inst, ids?: Map<string, I
       geom: p.geom ?? { type: "path", d: p.d || "M 0 0 Z" }, fill: p.fill, gi: inst.gi,
       stroke: p.stroke ? { ...p.stroke } : outline && !isSh && !p.blend && !meta.band && !["sky", "stars", "moon"].includes(spec.asset) ? { color: outline.color, width: outlineWorld(outline.width, (p.geom || p.d ? partH(p) : item.h) * inst.s * ps) / Math.max(1e-6, inst.s * ps) } : null,      // the style kit's outline, same width on screen
       ...(isSh && shadow ? { extra: { sh: [shadow.angle, shadow.length * (shadow.size ?? 1), inst.flip], ...(shadow.onto ? { mask: { id: shadow.onto, mode: "alpha", invert: false } } : {}) } } : {}),      // onto = the shadow only falls on that object      // how it was cast: Sun & time re-aims it (core/sun.ts)
+      ...(p.obj && !isSh ? { extra: { obj: p.obj } } : {}),      // object maps (9d): which object of an imported drawing
       ...(p.blend ? { blend: p.blend } : {}), ...(p.glow ? { glow: p.glow } : {}), ...(p.blur ? { blur: p.blur } : {}), ...(p.water ? { water: p.water } : {}), ...(() => { const mo = p.motion ?? motionFor(spec.motion, p, item, inst, inst.gi, spec.seed); return mo ? { motion: mo } : {}; })() } as ShapeNode;
   });
 }

@@ -242,7 +242,7 @@ export const resetBg = (s: Scene): Scene => ({ ...s, frame: { ...s.frame, bg: s.
 export function resetAll(s: Scene): Scene { const r = resetBg(resetLook(resetLights(s))); const { lookBase: _b, ...rest } = r; void _b; return { ...(rest as Scene), sun: s.sun ? { ...s.sun, on: false } : s.sun }; }
 export function applySetup(scene0: Scene, set: LightSetup, recolour = true): Scene {
   const scene = withBase(scene0);
-  let s: Scene = { ...scene, frame: { ...scene.frame, bg: set.bg }, look: applyPatch(scene.look, set.look), autoLights: set.autoLights, lights: set.lights.map((q) => lightFrom(q, scene.frame.w, scene.frame.h)) };
+  let s: Scene = { ...scene, frame: { ...scene.frame, bg: set.bg }, look: applyPatch(scene.look, set.look), autoLights: set.autoLights, lights: set.lights.map((q) => lightFrom(q, scene.frame.w, scene.frame.h)), mapLight: { ...(scene.mapLight ?? {}), tint: set.pal?.tint ?? set.bg } };      // object maps: the shadow side takes the setup's colour
   if (recolour && set.pal) for (const g of generators(s)) { const a = g.gen!.asset; if (ASSETS[a as keyof typeof ASSETS]) s = regenerate(s, g.id, { colors: paletteColors(a, set.pal) }); }
   return s;
 }
