@@ -14,6 +14,7 @@ import { quickScene, QUICK, type QuickId } from "./quick";
 import { TEMPLATES } from "./templates";
 import { ASSET_TEMPLATES, buildAssetTemplate } from "./assetTemplates";
 import { saveSVG } from "./svgExport";
+import { SurfaceEditor } from "../ui/SurfacePanel";
 import { THEME_IDS, THEMES, themeColors, type ThemeId } from "./themes";
 import { drawItem, lib, pathFromSelection } from "./tools";
 import { CATEGORIES, CAT_LABEL, MYART, catOf, kindColors, riverPolygon, userCat, type Kind } from "./categories";
@@ -282,6 +283,7 @@ export function GenEditor() {
         <button className="gen-unlock" disabled={!lockedN} onClick={() => setScene(unlockAll(S().doc.scene, g.id), "Unlock items")}>Unlock all</button>
         <button className="gen-bake" title="Turn the items into ordinary shapes (no more regenerate)" onClick={() => setScene(bake(S().doc.scene, g.id), "Bake " + g.name)}>Bake to shapes</button>
       </div>
+      <SurfaceEditor ids={[g.id]} />
     </div>
   );
 }

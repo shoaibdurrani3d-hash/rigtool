@@ -5,6 +5,7 @@ import type { Light } from "../core/types";
 import { LIGHT_SETUPS, SETUP_GROUPS, applySetup, deleteMySetup, mySetups, newLight, saveMySetup, type LightSetup } from "../gen/lightsets";
 import { useApp } from "../ui/store";
 import { KeyBtn } from "../ui/Panels";
+import { LightSurfEditor } from "../ui/SurfacePanel";
 import { LITK } from "../core/anim";
 import { shadowOfLight, type LightShadow } from "../core/shading";
 
@@ -81,6 +82,7 @@ export function LightsEditor() {
           <Range kp={{ id: LITK + L.id, p: "halo" }} k="lightHalo" label="Halo strength" value={L.halo} min={0} max={2} on={(v) => upd(L.id, { halo: v }, "halo")} />
           <Range kp={{ id: LITK + L.id, p: "haloSize" }} k="lightHaloS" label="Halo size" value={L.haloSize ?? 1} min={0.2} max={4} on={(v) => upd(L.id, { haloSize: v }, "halo size")} /></>}
         {L.type !== "sun" ? <LightShadows L={L} set={(p) => upd(L.id, { shadow: { ...(L.shadow ?? {}), ...p } }, "shadows")} /> : null}
+        {L.type !== "sun" ? <LightSurfEditor L={L} set={(p) => upd(L.id, { surf: { ...(L.surf ?? {}), ...p } }, "surfaces")} /> : null}
         <h5>Linking</h5>
         <div className="prop"><span>Lights</span><div className="seg light-link">{(["all", "only", "except"] as const).map((m) => <button key={m} data-v={m} className={L.link === m ? "on" : ""} title={m === "all" ? "Every object" : m === "only" ? "Only the selected objects (select them in the scene, then click)" : "Every object except the selected ones"}
           onClick={() => { if (m !== "all" && !selection.length) { S().say("Select the objects first, then choose Only / Except"); return; } upd(L.id, { link: m, ids: m === "all" ? [] : [...selection] }, "link"); }}>{m === "all" ? "All" : m === "only" ? "Only sel." : "All except sel."}</button>)}</div></div>

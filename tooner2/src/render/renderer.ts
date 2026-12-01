@@ -9,6 +9,7 @@ import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, lo
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder } from "../core/doc";
+import { autoSurf, surfKey, surfaceOf, type SurfSpec } from "../core/surface";
 import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, topShadows, type Aim, type ShadeSpec } from "../core/shading";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
@@ -43,8 +44,8 @@ interface Entry { slot: Slot; x0: number; y0: number; w: number; h: number }
 export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number; sync: number; post: boolean }
 
 const VS = `#version 300 es
-layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx;
-uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade; flat out vec4 vFx;
+layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx; layout(location=9) in vec4 aNm; layout(location=10) in vec4 aNp;
+uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade; flat out vec4 vFx; flat out vec4 vNm; flat out vec4 vNp; flat out vec4 vM;
 const vec2 Q[6] = vec2[6](vec2(0.,0.), vec2(1.,0.), vec2(0.,1.), vec2(1.,0.), vec2(1.,1.), vec2(0.,1.));
 void main() {
   vec2 q = Q[gl_VertexID], l = mix(aRect.xy, aRect.zw, q);      // corners (x0, y0, x1, y1): strips of a swaying shape share their edges exactly
@@ -55,12 +56,16 @@ void main() {
     w.x += b; w.y += 0.5 * b * b / aSw.y;
   }
   vec2 s = (w - uView.yz) * uView.x + uSize * 0.5;
-  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y; vW = w; vWa = aWa; vFade = aLH.w; vFx = aFx;
+  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y; vW = w; vWa = aWa; vFade = aLH.w; vFx = aFx; vNm = aNm; vNp = aNp; vM = vec4(aA.x, aA.y, aB.x, aB.y);
   gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.);
 }`;
 const FS = `#version 300 es
 precision mediump float; precision mediump sampler2DArray;
-in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
+in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; flat in vec4 vNm; flat in vec4 vNp; flat in vec4 vM; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
+// surface lighting (9b): vNm = (uv offset to the surface map, its page, depth); vNp = (rim strength, rim group 0 char / 1 prop, shine, lit by the scene)
+// uKey = toward the key light (x, y, z) + shade amount; uKeyR = rim colour + strength; uAmb = ambient tint + amount;
+// uLB[i] = (blend 0 add / 1 multiply / 2 subtract, rim strength (negative = rim only), rim group -1 all / 0 char / 1 prop, light height (0 = no normals))
+uniform vec4 uKey; uniform vec4 uKeyR; uniform vec4 uAmb; uniform vec4 uLB[8];
 uniform int uNL; uniform vec4 uLP[8]; uniform vec3 uLC[8]; uniform vec4 uLS[8]; uniform vec3 uRimC;      // lights: (x, y, radius, intensity), colour, spot (dir x, dir y, cos spread, is spot); sun rim colour
 uniform vec4 uLX[8]; uniform vec4 uLY[8];      // range: (near 0..1, falloff 0 smooth / 1 linear / 2 inverse square / 3 constant, aspect, rotation rad); (cos hotspot, area half w, area half h, is area)
 void main() {
@@ -74,9 +79,26 @@ void main() {
     float a2 = texture(uTex, vec3(vUV + vWa.xy, vLayer)).a * vTint.a;
     c.rgb = mix(c.rgb, uRimC * c.a, clamp((c.a - a2) / max(c.a, 1e-3), 0., 1.) * vWa.z);
   }
+  // surface map (9a): the normal of this pixel (turned with the object) and the rim mask
+  bool sf = vNm.w > 0. && c.a > 0.; vec3 N = vec3(0., 0., 1.); float rimM = 0.; vec2 nxy = vec2(0.);
+  if (sf) {
+    vec4 nt = texture(uTex, vec3(uv + vNm.xy, vNm.z));
+    if (nt.a > .02) {
+      vec2 nl = (nt.rg / nt.a) * 2. - 1.; rimM = clamp(nt.b / nt.a, 0., 1.);
+      vec2 nw = vec2(vM.x * nl.x + vM.y * nl.y, vM.z * nl.x + vM.w * nl.y); float ln = length(nl);
+      if (length(nw) > 1e-5) { nxy = normalize(nw); nw = nxy * ln; }
+      N = normalize(vec3(nw * vNm.w, max(sqrt(max(0., 1. - ln * ln)), .05)));
+    }
+  }
+  if (vNp.w > .5 && c.a > 0.) c.rgb *= mix(vec3(1.), uAmb.rgb, uAmb.a);      // ambient (global) light tint
+  if (sf && uKey.w > 0.) {      // key light (sun / key / top-left): the side facing it brighter, the far side darker; edges facing it get a rim
+    vec3 Lk = normalize(uKey.xyz); float fl = max(Lk.z, .15), dk = max(0., dot(N, Lk));
+    c.rgb *= clamp(mix(1. - uKey.w, 1., dk / fl), 1. - uKey.w, 1.15);
+    if (rimM > 0. && uKeyR.a > 0. && length(Lk.xy) > 1e-3) c.rgb += uKeyR.rgb * c.a * rimM * vNp.x * uKeyR.a * max(0., dot(nxy, normalize(Lk.xy)));
+  }
   int m = int(vWa.w + .5);
   if (m > 0 && c.a > 0.) {      // point / spot lights light the objects near them (warm pools on benches, trees, walls)
-    vec3 add = vec3(0.);
+    vec3 add = vec3(0.), mul = vec3(1.), sub = vec3(0.), rimA = vec3(0.);
     for (int i = 0; i < 8; i++) {
       if (i >= uNL) break;
       if (((m >> i) & 1) == 0) continue;
@@ -86,9 +108,21 @@ void main() {
       float t = clamp((dist / uLP[i].z - uLX[i].x) / max(1. - uLX[i].x, 1e-3), 0., 1.); int ft = int(uLX[i].y + .5);
       float f = ft == 1 ? 1. - t : ft == 2 ? (1. / (1. + 16. * t * t) - 1. / 17.) * 17. / 16. : ft == 3 ? 1. - step(1., t) : (1. - t) * (1. - t);
       if (uLS[i].w > .5) f *= smoothstep(uLS[i].z, max(uLY[i].x, uLS[i].z + .02), dot(d / max(length(d), 1e-3), uLS[i].xy));      // spot: soft from the cone edge to the hotspot
-      add += uLC[i] * uLP[i].w * f;
+      vec4 B = uLB[i]; float I = uLP[i].w * f;
+      if (I <= 0.) continue;
+      float lit = 1.;
+      if (sf && B.w > 0.) {      // with the surface map: faces toward the light get more, faces away less; rim on edges facing it; shine
+        vec3 Lp = normalize(vec3(uLP[i].xy - vW, B.w)); float fl = max(Lp.z, .15);
+        lit = clamp(.2 + .8 * max(0., dot(N, Lp)) / fl, 0., 1.7);
+        if (rimM > 0. && (B.z < -.5 || abs(B.z - vNp.y) < .5) && length(Lp.xy) > 1e-3) rimA += uLC[i] * I * rimM * vNp.x * abs(B.y) * max(0., dot(nxy, normalize(Lp.xy)));
+        if (vNp.z > 0.) add += uLC[i] * I * pow(max(0., dot(N, normalize(Lp + vec3(0., 0., 1.)))), 28.) * vNp.z * 2.;
+      }
+      if (B.y < 0.) continue;      // a rim-only light
+      if (B.x > 1.5) sub += uLC[i] * I * lit;
+      else if (B.x > .5) mul *= mix(vec3(1.), uLC[i], clamp(I * lit, 0., 1.));      // negative light: darkens toward its colour (black = shadow)
+      else add += uLC[i] * I * lit;
     }
-    c.rgb += add * (c.rgb * .75 + c.a * .06);
+    c.rgb += add * (c.rgb * .75 + c.a * .06); c.rgb *= mul; c.rgb = max(c.rgb - sub * c.a * .6, 0.); c.rgb += rimA * c.a;
   }
   c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c;
 }`;
@@ -115,7 +149,7 @@ void main() {
   }
   o = vec4(mix(d.rgb, r, s.a), d.a + s.a * (1. - d.a));
 }`;
-const FLOATS = 34, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
+const FLOATS = 42, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
 const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const WATER = 6;      // reads the backdrop like overlay / colour (shader mode 2)
 const KEYS = new WeakMap<object, string>();
@@ -142,7 +176,7 @@ export class Renderer {
   private lastByNode = new Map<string, string>();      // node id -> the last key drawn for it (shown while its new content rasterises)
   private white: Slot | null = null;
   private frame = 0;
-  private lightU = { n: 0, P: new Float32Array(32), C: new Float32Array(24), S: new Float32Array(32), X: new Float32Array(32), Y: new Float32Array(32), rim: [1, 1, 1] };      // light uniforms of this frame
+  private lightU = { n: 0, P: new Float32Array(32), C: new Float32Array(24), S: new Float32Array(32), X: new Float32Array(32), Y: new Float32Array(32), rim: [1, 1, 1], K: new Float32Array(4), KR: new Float32Array(4), A: new Float32Array(4), B: new Float32Array(32) };      // light uniforms of this frame
   lightsUsed: { x: number; y: number; r: number; color: string; auto: boolean }[] = [];      // test / overlay hook
   private pageUsed: number[] = [];      // atlas page -> last frame that drew from it (the least recently used page is evicted first)
   private data = new Float32Array(FLOATS * 1024);
@@ -175,11 +209,11 @@ export class Renderer {
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "shader"); return x; };
     const link = (fs: string) => { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link"); return p; };
     this.prog = link(FS); this.progX = link(FSX);
-    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC", "uLX", "uLY"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC", "uLX", "uLY", "uKey", "uKeyR", "uAmb", "uLB"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
     for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode", "uTime"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
     this.post = new Post(gl);
@@ -267,7 +301,7 @@ export class Renderer {
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = screenFx(scene, time), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
-    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number] }
+    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; sf?: SurfSpec; nk?: string }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
     const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
@@ -289,6 +323,7 @@ export class Renderer {
     // repainted node while that sub-walk runs); lights = the scene's shadow-throwing lights
     const override = new Map<Id, SceneNode>(), shadeNodes = new WeakMap<object, Map<string, ShapeNode>>(), srcL = lightSources(scene);
     let shadeCur: ShadeSpec | null = null, shading = false;
+    const SF = surfaceOf(scene); let surfCur: SurfSpec | null = null;      // surface lighting (9a): the scene switch + a group's / generator's surface
     let tmCur: { spec: TMSpec; all: string } | null = null;      // the Text Motion block being drawn
     const meterBusy = new Set<Id>(), artBusy = new Set<Id>();      // cards: a meter drawn through its cut / an object drawn inside a token
     const belowCache = new Map<Id, Id | null>(); let order: ShapeNode[] | null = null;
@@ -491,7 +526,9 @@ export class Renderer {
           const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask, gs = (nd.extra as { shade?: ShadeSpec } | undefined)?.shade, prev = shadeCur, tms = (nd.extra as { tm?: TMSpec } | undefined)?.tm, prevTm = tmCur;
           if (tms) tmCur = { spec: tms, all: tmDisplay(tms) };      // a Text Motion block: its shapes animate per unit
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
-          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; continue;
+          const gsf = (nd.extra as { surf?: SurfSpec } | undefined)?.surf, prevSf = surfCur;
+          if (SF.on) { if (gsf) surfCur = gsf.off ? null : gsf; else if (nd.gen && SF.auto) surfCur = autoSurf(nd.gen.asset); }      // a group's surface: every shape in it (generators: by kind)
+          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; surfCur = prevSf; continue;
         }
         if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         if (shadowing) { const sb = shadowing.blur ?? 6; nd = { ...nd, fill: nd.fill ? { type: "solid", color: shadowing.color ?? "#0a1420" } : null, stroke: nd.stroke ? { ...nd.stroke, color: shadowing.color ?? "#0a1420" } : null, glow: undefined, water: undefined, ...(sb > 0 ? { blur: (nd.blur ?? 0) + sb } : {}), extra: undefined } as ShapeNode; }
@@ -555,11 +592,18 @@ export class Renderer {
           v.gk = gk; v.gsize = gsize;
           if (!this.entries.has(gk)) jobs.push({ key: gk, geom: nd.geom, fill: null, stroke: null, k, glow: { color: nd.glow.color, size: gsize } });
         }
+        // its surface map (9a): the same shape drawn as normals + rim mask, same size (so it sits at the same texel offsets); glowing parts
+        // (lamp glass, lit windows, fire) stay flat
+        const sfs = SF.on && !shadowing && !shading && !wa && nd.depth > 0 && !(nd.glow && nd.glow.strength > 0) && !/(light cone|light pool|glint|halo|lamp glass|flame|ember|cast shadow|light shape|shadow shape|lit windows?|blink)$/i.test(nd.name) ? ((nd.extra as { surf?: SurfSpec } | undefined)?.surf ?? surfCur) : null;
+        if (sfs && !sfs.off && sfs.depth > 0 && nd.fill) {
+          const nk = c + "|s" + surfKey(sfs) + "@" + k; v.sf = sfs; v.nk = nk;
+          if (!this.entries.has(nk)) jobs.push({ key: nk, geom: nd.geom, fill: { type: "solid", color: "#ffffff" }, stroke: nd.stroke ? { ...nd.stroke, color: "#ffffff" } : null, k, ...(nd.blur ? { blur: nd.blur } : {}), surf: { profile: sfs.profile, edge: sfs.edge } });
+        }
         vis.push(v);
         // inner shade (own or from its group): crescents on the side away from the light (and a lit rim for duo / tone), each = this shape
         // repainted, cut by itself shifted toward / away from the light
         const shd0 = shadowing || shading ? null : ((nd.extra as { shade?: ShadeSpec } | undefined)?.shade ?? shadeCur);
-        if (shd0 && shd0.on !== false && nd.fill && !dm) {
+        if (shd0 && shd0.on !== false && nd.fill && !dm && !v.sf) {
           const cxy = affApply(local, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), dir = shd0.light === "angle" ? angleDir(shd0.angle) : lightDir(scene, cxy[0], cxy[1], sunSt, srcL);
           const shd = sunSt ? shd0 : shadeFrom(shd0, mainLight(cxy[0], cxy[1], srcL));      // the ruling light's shade settings (unless "own settings")
           const size = Math.min(b.x1 - b.x0, b.y1 - b.y0) * affScale(local), base = scene.nodes[id] as ShapeNode;
@@ -613,11 +657,20 @@ export class Renderer {
     }
     const LU = this.lightU, nl = Math.min(8, LT.length);
     LU.n = nl; this.lightsUsed = LT.slice(0, nl).map((q) => ({ x: q.x, y: q.y, r: q.r, color: "#" + q.col.map((c0) => Math.round(c0 * 255).toString(16).padStart(2, "0")).join(""), auto: !q.light }));
+    for (let i = 0; i < nl; i++) {      // per light, how it lights surfaces (9b)
+      const Lq = LT[i].light, su = Lq?.surf, grp = su?.rimGroup === "char" ? 0 : su?.rimGroup === "prop" ? 1 : -1, rimS = su?.rim ?? 0.6;
+      LU.B.set([su?.blend === "multiply" ? 1 : su?.blend === "subtract" ? 2 : 0, su?.rimOnly ? -Math.max(0.01, rimS) : rimS, grp, su?.normals === false ? 0 : Math.max(10, (Lq ? Lq.shadow?.height ?? 400 : LT[i].r * 0.3) * (Lq ? camS : 1))], i * 4);
+    }
+    {      // the key light for surfaces: toward the sun (Sun & time) / key light / top-left, raised by the elevation
+      const v = lightDir(scene, fw / 2, fh / 2, sunSt ?? null, []), e = (Math.max(5, Math.min(85, SF.elev)) * Math.PI) / 180, kc = sun ? (sun.kelvin ? kelvinRGB(sun.kelvin) : hex(sun.color)) : [1, 1, 1];
+      LU.K.set([v[0] * Math.cos(e), v[1] * Math.cos(e), Math.sin(e), SF.on ? Math.max(0, Math.min(0.95, SF.shade)) : 0]); LU.KR.set([kc[0], kc[1], kc[2], SF.on ? SF.rim : 0]);
+      const ac = hex(SF.ambient); LU.A.set([ac[0], ac[1], ac[2], SF.on ? Math.max(0, Math.min(1, SF.ambientAmt)) : 0]);
+    }
     for (let i = 0; i < nl; i++) { const q = LT[i]; LU.P.set([q.x, q.y, q.r, q.I], i * 4); LU.C.set(q.col, i * 3); LU.S.set(q.spot, i * 4); LU.X.set(q.X ?? [0, 0, 1, 0], i * 4); LU.Y.set(q.Y ?? [1, 0, 0, 0], i * 4); }
     const sunDir = sun ? [Math.cos((sun.angle * Math.PI) / 180), Math.sin((sun.angle * Math.PI) / 180)] : null;
     if (sun) LU.rim = hex(sun.color);
     const linked = (L: Light | null, n: ShapeNode) => !L || L.link === "all" || (L.link === "only" ? L.ids.includes(n.id) || (!!n.parent && L.ids.includes(n.parent)) : !(L.ids.includes(n.id) || (!!n.parent && L.ids.includes(n.parent))));
-    const NO_LIGHT = /(light cone|light pool|glint|halo|lamp glass|flame|ember|cast shadow)$/;
+    const NO_LIGHT = /(light cone|light pool|glint|halo|lamp glass|flame|ember|cast shadow|light shape|shadow shape)$/;
     // 2) a few small new bitmaps (an edit, a shape being changed): rasterise right now so the next frame is complete (no flicker)
     let sync = 0;
     if (jobs.length && jobs.length <= SYNC_JOBS && typeof OffscreenCanvas !== "undefined") {
@@ -634,7 +687,7 @@ export class Renderer {
     let n = 0;
     this.blends.length = 0;
     const wh = this.whiteSlot(), solid: Slot = { ...wh, x: wh.x + 1, y: wh.y + 1, w: 2, h: 2 }, I: Aff = [1, 0, 0, 1, 0, 0];
-    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0, fx?: Vis["fx"]) => {
+    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0, fx?: Vis["fx"], sf?: number[]) => {
       // half-texel inset of the UVs and the same inset of the quad (still 1:1): no bleeding from atlas neighbours
       this.pageUsed[s.page] = this.frame;
       const ins = s === solid ? 0 : 0.5, ix = (ins * w) / s.w, iy = (ins * h) / s.h, X0 = x0 + ix, Y0 = y0 + iy, X1 = x0 + w - ix, Y1 = y0 + h - iy;
@@ -651,6 +704,7 @@ export class Renderer {
         if (sw) { d[o + 22] = sw[0]; d[o + 23] = sw[1]; d[o + 24] = sw[2]; d[o + 25] = sw[3]; } else d[o + 22] = d[o + 23] = d[o + 24] = d[o + 25] = 0;
         if (wa) { d[o + 26] = wa[0]; d[o + 27] = wa[1]; d[o + 28] = wa[2]; d[o + 29] = wa[3]; } else d[o + 26] = d[o + 27] = d[o + 28] = d[o + 29] = 0;
         if (fx) { d[o + 30] = fx[0] * pxPerUnit; d[o + 31] = fx[1] * pxPerUnit; d[o + 32] = fx[2]; d[o + 33] = fx[3]; } else d[o + 30] = d[o + 31] = d[o + 32] = d[o + 33] = 0;
+        if (sf) for (let q = 0; q < 8; q++) d[o + 34 + q] = sf[q]; else for (let q = 0; q < 8; q++) d[o + 34 + q] = 0;      // surface map (9a / 9b)
         this.blends.push(blend);
         n++;
       }
@@ -676,7 +730,13 @@ export class Renderer {
         }
         if (mask || rim) la = [du, dv, rim, mask];
       }
-      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx);
+      let sfa: number[] | undefined;
+      if (e && SF.on && v.nd.depth > 0 && !v.wa) {
+        sfa = [0, 0, 0, 0, 0, 1, 0, 1];      // lit by the scene (ambient)
+        const ne = v.sf && v.nk && this.entries.get(v.key) === e ? this.entries.get(v.nk) : undefined;
+        if (ne && v.sf) { sfa = [(ne.slot.x - e.slot.x) / sz, (ne.slot.y - e.slot.y) / sz, ne.slot.page, v.sf.depth, v.sf.rim, v.sf.rimGroup === "char" ? 0 : 1, v.sf.shine, 1]; this.pageUsed[ne.slot.page] = this.frame; }
+      }
+      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx, sfa);
     }
     // light halos: the visible glow of each light in the air (additive, gets bloom too)
     if (scene.lights?.some((L) => L.on && L.halo > 0)) {
@@ -741,7 +801,7 @@ export class Renderer {
       }
       gl.useProgram(prog);
       gl.uniform3f(L.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(L.uSize, W, H); gl.uniform1i(L.uTex, 0); gl.uniform3f(L.uHaze, haze[0], haze[1], haze[2]); gl.uniform1f(L.uTime, time);
-      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform4fv(L.uLX, LU.X); gl.uniform4fv(L.uLY, LU.Y); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); }
+      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform4fv(L.uLX, LU.X); gl.uniform4fv(L.uLY, LU.Y); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); gl.uniform4fv(L.uKey, LU.K); gl.uniform4fv(L.uKeyR, LU.KR); gl.uniform4fv(L.uAmb, LU.A); gl.uniform4fv(L.uLB, LU.B); }
       if (x) { gl.uniform1i(L.uBack, 1); gl.uniform1i(L.uMode, mode === 4 ? 0 : mode === 5 ? 1 : 2); gl.disable(gl.BLEND); }
       else {
         gl.enable(gl.BLEND);
@@ -750,8 +810,8 @@ export class Renderer {
         else if (mode === 3) gl.blendFunc(gl.ONE, gl.ONE);
         else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       }
-      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30];
-      for (let loc = 0; loc < 9; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
+      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38];
+      for (let loc = 0; loc < 11; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, j - i);
       calls++; i = j;
     }
