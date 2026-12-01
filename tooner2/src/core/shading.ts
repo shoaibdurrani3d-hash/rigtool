@@ -24,7 +24,7 @@ const num = (v: unknown, d = 0) => (typeof v === "number" && isFinite(v) ? v : t
 // the point / spot / area lights and FX light layers of a scene
 export function lightSources(s: Scene): Src[] {
   const out: Src[] = [];
-  for (const L of s.lights ?? []) if (L.on && L.type !== "sun" && L.shadow?.on !== false) out.push({ x: L.x, y: L.y, w: Math.max(0, L.intensity), r: Math.max(20, L.radius), sh: shadowOfLight(L) });
+  for (const L of s.lights ?? []) if (L.on && L.type !== "sun" && L.shadow?.on !== false && !L.occ?.on) out.push({ x: L.x, y: L.y, w: Math.max(0, L.intensity), r: Math.max(20, L.radius), sh: shadowOfLight(L) });
   for (const id of s.root) {
     const fx = fxOf(s.nodes[id]); if (!fx || !s.nodes[id].visible) continue;
     if (fx.kind === "point") out.push({ x: num(fx.p.x), y: num(fx.p.y), w: num(fx.p.intensity, 0.8), r: Math.max(20, num(fx.p.radius, 300)), sh: SHADOW_DEF });

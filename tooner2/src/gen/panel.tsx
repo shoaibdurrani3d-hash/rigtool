@@ -14,7 +14,7 @@ import { quickScene, QUICK, type QuickId } from "./quick";
 import { TEMPLATES } from "./templates";
 import { ASSET_TEMPLATES, buildAssetTemplate } from "./assetTemplates";
 import { saveSVG } from "./svgExport";
-import { GenBlobToggle } from "../ui/SurfacePanel";
+import { CasterToggle, GenBlobToggle } from "../ui/SurfacePanel";
 import { MapsEditor } from "../ui/MapsPanel";
 import { THEME_IDS, THEMES, themeColors, type ThemeId } from "./themes";
 import { drawItem, lib, pathFromSelection } from "./tools";
@@ -285,6 +285,7 @@ export function GenEditor() {
         <button className="gen-bake" title="Turn the items into ordinary shapes (no more regenerate)" onClick={() => setScene(bake(S().doc.scene, g.id), "Bake " + g.name)}>Bake to shapes</button>
       </div>
       <GenBlobToggle id={g.id} />
+      <CasterToggle ids={[g.id]} />
       <MapsEditor ids={[g.id]} />
     </div>
   );

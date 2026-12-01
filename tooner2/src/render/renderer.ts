@@ -46,8 +46,8 @@ interface Entry { slot: Slot; x0: number; y0: number; w: number; h: number }
 export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number; sync: number; post: boolean }
 
 const VS = `#version 300 es
-layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx; layout(location=9) in vec4 aNm; layout(location=10) in vec4 aNp; layout(location=11) in vec4 aNq;
-uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade; flat out vec4 vFx; flat out vec4 vNm; flat out vec4 vNp; flat out vec4 vNq; flat out vec4 vM;
+layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx; layout(location=9) in vec4 aNm; layout(location=10) in vec4 aNp; layout(location=11) in vec4 aNq; layout(location=12) in vec4 aSc;
+uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade; flat out vec4 vFx; flat out vec4 vNm; flat out vec4 vNp; flat out vec4 vNq; flat out vec4 vSc; flat out vec4 vM;
 const vec2 Q[6] = vec2[6](vec2(0.,0.), vec2(1.,0.), vec2(0.,1.), vec2(1.,0.), vec2(1.,1.), vec2(0.,1.));
 void main() {
   vec2 q = Q[gl_VertexID], l = mix(aRect.xy, aRect.zw, q);      // corners (x0, y0, x1, y1): strips of a swaying shape share their edges exactly
@@ -58,16 +58,20 @@ void main() {
     w.x += b; w.y += 0.5 * b * b / aSw.y;
   }
   vec2 s = (w - uView.yz) * uView.x + uSize * 0.5;
-  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y; vW = w; vWa = aWa; vFade = aLH.w; vFx = aFx; vNm = aNm; vNp = aNp; vNq = aNq; vM = vec4(aA.x, aA.y, aB.x, aB.y);
+  vUV = mix(aUV.xy, aUV.zw, q); vTint = aTint; vLayer = aLH.x; vHaze = aLH.y; vW = w; vWa = aWa; vFade = aLH.w; vFx = aFx; vNm = aNm; vNp = aNp; vNq = aNq; vSc = aSc; vM = vec4(aA.x, aA.y, aB.x, aB.y);
   gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.);
 }`;
 const FS = `#version 300 es
 precision mediump float; precision mediump sampler2DArray;
-in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; flat in highp vec4 vNm; flat in highp vec4 vNp; flat in vec4 vNq; flat in vec4 vM; uniform int uMapView; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
+in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; flat in highp vec4 vNm; flat in highp vec4 vNp; flat in vec4 vNq; flat in vec4 vSc; flat in vec4 vM; uniform int uMapView; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
 // object maps (9d): vNm, vNp.xy = world -> map uv (2 x 3), vNp.z = its atlas page, vNp.w = offset to the mask half; vNq = (form depth, sharp, rim, inner rim)
 // uKey = toward the key light (x, y, z) + shade amount; uKeyR = rim colour + strength; uAmb = shadow tint
 // uLB[i] = (blend 0 add / 1 multiply / 2 subtract, rim strength (negative = rim only), -, light height above the art (0 = no normals))
-uniform vec4 uKey; uniform vec4 uKeyR; uniform vec4 uAmb; uniform vec4 uLB[8]; uniform float uGlob;      // uGlob = the global light (night / exposure) for lit objects; lamps add on top of it (Unity 2D)
+uniform vec4 uKey; uniform vec4 uKeyR; uniform vec4 uAmb; uniform vec4 uLB[8]; uniform float uGlob;
+// real shadows (9f): uPol = per light (row), per direction (column) the distance to the first blocker (r), its id (g) and to the next other
+// blocker (b), all / radius; uOcP[i] = light centre + radius in device px; uOc[i] = (strength, light size / softness, on); vSc.x = this object's caster id
+uniform sampler2D uPol; uniform vec4 uOcP[8]; uniform vec4 uOc[8]; uniform highp vec2 uSize;
+float blockAt(vec4 q, int my) { return (my > 0 && int(q.g * 255. + .5) == my) ? q.b : q.r; }      // uGlob = the global light (night / exposure) for lit objects; lamps add on top of it (Unity 2D)
 uniform int uNL; uniform vec4 uLP[8]; uniform vec3 uLC[8]; uniform vec4 uLS[8]; uniform vec3 uRimC;      // lights: (x, y, radius, intensity), colour, spot (dir x, dir y, cos spread, is spot); sun rim colour
 uniform vec4 uLX[8]; uniform vec4 uLY[8];      // range: (near 0..1, falloff 0 smooth / 1 linear / 2 inverse square / 3 constant, aspect, rotation rad); (cos hotspot, area half w, area half h, is area)
 void main() {
@@ -119,6 +123,17 @@ void main() {
       if (uLS[i].w > .5) f *= smoothstep(uLS[i].z, max(uLY[i].x, uLS[i].z + .02), dot(d / max(length(d), 1e-3), uLS[i].xy));      // spot: soft from the cone edge to the hotspot
       vec4 B = uLB[i]; float I = uLP[i].w * f;
       if (I <= 0.) continue;
+      if (uOc[i].z > .5) {      // real shadows: is something between the light and this pixel (an object never shadows itself)
+        vec2 fp = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y), dd = fp - uOcP[i].xy; float dist = length(dd) / uOcP[i].z;
+        if (dist < 1.) {
+          float u = (atan(dd.y, dd.x) + 3.14159265) / 6.28318531, row = (float(i) + .5) / 8.; int my = int(vSc.x + .5);
+          float d0 = blockAt(texture(uPol, vec2(u, row)), my), pen = uOc[i].y * max(0., dist - d0) / max(dist, .02) / 6.28318531, vis = 0.;
+          float jt = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);      // per-pixel jitter: smooth penumbra, no stripes
+          for (int k = 0; k < 12; k++) vis += step(dist, blockAt(texture(uPol, vec2(u + ((float(k) + jt) / 12. - .5) * 2. * pen, row)), my) + .006);
+          I *= mix(1., vis / 12., uOc[i].x);
+          if (I <= 0.) continue;
+        }
+      }
       float lit = 1.;
       if (sf && B.w > 0.) {      // with the object's map: the side facing the lamp gets its light, the far side little; rim on edges facing it
         vec3 Lp = normalize(vec3(uLP[i].xy - vW, B.w));
@@ -133,6 +148,29 @@ void main() {
     c.rgb += add * (alb * .75 + c.a * .06); c.rgb *= mul; c.rgb = max(c.rgb - sub * c.a * .6, 0.); c.rgb += rimA * c.a;
   }
   c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c;
+}`;
+// real shadows (9f), pass 1: every shadow caster's art into a small mask (red = its id) - pass 2 (FSP): per light and direction, march out
+// from the light to the first blocker and to the next OTHER blocker
+const FSO = `#version 300 es
+precision mediump float; precision mediump sampler2DArray;
+in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in vec4 vSc; uniform sampler2DArray uTex; out vec4 o;
+void main() { if (vSc.x < .5) discard; float a = texture(uTex, vec3(vUV, vLayer)).a * vTint.a; if (a < .4) discard; o = vec4(vSc.x / 255., 0., 0., 1.); }`;
+const VSP = `#version 300 es
+void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+const FSP = `#version 300 es
+precision highp float; uniform sampler2D uOcc; uniform vec4 uOcP[8]; uniform vec2 uScr; out vec4 o;
+void main() {
+  int i = int(gl_FragCoord.y); vec4 L = uOcP[i]; if (L.z <= 0.) { o = vec4(1., 0., 1., 1.); return; }
+  float ang = gl_FragCoord.x / 1024. * 6.28318531 - 3.14159265; vec2 dir = vec2(cos(ang), sin(ang));
+  float d1 = 1., d2 = 1., id1 = 0.; bool hit = false;
+  for (int k = 0; k < 160; k++) {
+    float t = (float(k) + .5) / 160.; vec2 p = L.xy + dir * t * L.z, uv = p / uScr;
+    if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) continue;
+    vec4 q = texture(uOcc, vec2(uv.x, 1. - uv.y)); if (q.a < .5) continue;
+    float id = floor(q.r * 255. + .5);
+    if (!hit) { hit = true; d1 = t; id1 = id; } else if (id != id1) { d2 = t; break; }
+  }
+  o = vec4(d1, id1 / 255., d2, 1.);
 }`;
 // overlay / colour blend: reads the backdrop (a copy of what is drawn so far) and mixes by the shape's alpha (blending off)
 const FSX = `#version 300 es
@@ -157,8 +195,9 @@ void main() {
   }
   o = vec4(mix(d.rgb, r, s.a), d.a + s.a * (1. - d.a));
 }`;
-const GLOB = [0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0];      // instance: no map, takes the global light
-const FLOATS = 46, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
+const GLOB = [0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0];
+const CAST_KIND = /^(pine|roundtree|bush|cactus|rock|building|bench|fence|tent|lamp)$/;      // generators that block light by default      // instance: no map, takes the global light
+const FLOATS = 50, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
 const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const WATER = 6;      // reads the backdrop like overlay / colour (shader mode 2)
 const KEYS = new WeakMap<object, string>();
@@ -174,6 +213,10 @@ export class Renderer {
   readonly gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
   private progX: WebGLProgram;
+  private progO!: WebGLProgram; private progP!: WebGLProgram; private vaoP!: WebGLVertexArrayObject;      // real shadows (9f)
+  private locO: Record<string, WebGLUniformLocation | null> = {}; private locP: Record<string, WebGLUniformLocation | null> = {};
+  private occT: { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number } | null = null; private polT: { tex: WebGLTexture; fb: WebGLFramebuffer } | null = null;
+  private occU = { P: new Float32Array(32), O: new Float32Array(32), on: false };
   private vbo: WebGLBuffer;
   private vao: WebGLVertexArrayObject;
   private tex: WebGLTexture | null = null;
@@ -218,12 +261,16 @@ export class Renderer {
     this.gl = gl;
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "shader"); return x; };
     const link = (fs: string) => { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link"); return p; };
-    this.prog = link(FS); this.progX = link(FSX);
-    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC", "uLX", "uLY", "uKey", "uKeyR", "uAmb", "uLB", "uMapView", "uGlob"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    this.prog = link(FS); this.progX = link(FSX); this.progO = link(FSO);
+    { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, VSP)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FSP)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "shadow link"); this.progP = p; }
+    for (const u of ["uView", "uSize", "uTex", "uTime"]) this.locO[u] = gl.getUniformLocation(this.progO, u);
+    for (const u of ["uOcc", "uOcP", "uScr"]) this.locP[u] = gl.getUniformLocation(this.progP, u);
+    this.vaoP = gl.createVertexArray()!;
+    for (const u of ["uView", "uSize", "uTex", "uHaze", "uTime", "uNL", "uLP", "uLC", "uLS", "uRimC", "uLX", "uLY", "uKey", "uKeyR", "uAmb", "uLB", "uMapView", "uGlob", "uPol", "uOcP", "uOc"]) this.loc[u] = gl.getUniformLocation(this.prog, u);
     for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode", "uTime", "uGlob"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
     this.post = new Post(gl);
@@ -310,7 +357,7 @@ export class Renderer {
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = screenFx(scene, time), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
-    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string }
+    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
     const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
@@ -333,6 +380,14 @@ export class Renderer {
     const override = new Map<Id, SceneNode>(), shadeNodes = new WeakMap<object, Map<string, ShapeNode>>(), srcL = lightSources(scene);
     let shadeCur: ShadeSpec | null = null, shading = false;
     const mapAuto = !!scene.mapLight?.auto;
+    // real shadows (9f): which objects block light - each its own id (a group / each generator item / a shape); by kind unless set
+    const castIds = new Map<string, number>(), castId = (k: string) => { let v = castIds.get(k); if (v === undefined) { v = (castIds.size % 255) + 1; castIds.set(k, v); } return v; };
+    let castCur: { key: string } | null = null, castGen: Id | null = null;
+    const casts = (n: SceneNode): boolean => {
+      const c = (n.extra as { caster?: boolean } | undefined)?.caster; if (c !== undefined) return c;
+      if (n.kind === "group") return n.gen ? CAST_KIND.test(n.gen.asset) || n.gen.asset.startsWith("u:") : n.depth > 0 && n.children.length <= 60 && !n.children.some((q) => scene.nodes[q]?.kind === "group");      // an object, not a layer
+      return n.depth > 0;
+    };
     let mapCur: { spec: MapSpec; oid: Id | null; gid?: Id; oW: Aff } | null = null;      // object maps (9d): the object whose map its shapes use (null id = a generator: each item its own)
     let tmCur: { spec: TMSpec; all: string } | null = null;      // the Text Motion block being drawn
     const meterBusy = new Set<Id>(), artBusy = new Set<Id>();      // cards: a meter drawn through its cut / an object drawn inside a token
@@ -572,10 +627,12 @@ export class Renderer {
           if (co && !shadowing) drawCallout(nd.id, (nd.extra as { tm: TMSpec }).tm, co, local, o, nd.depth, tm);      // the arrow / pin (behind the label)
           const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask, gs = (nd.extra as { shade?: ShadeSpec } | undefined)?.shade, prev = shadeCur, tms = (nd.extra as { tm?: TMSpec } | undefined)?.tm, prevTm = tmCur;
           if (tms) tmCur = { spec: tms, all: tmDisplay(tms) };      // a Text Motion block: its shapes animate per unit
+          const prevCast = castCur, prevGen = castGen;
+          if (!castCur && !castGen && !shadowing && !shading) { if (nd.gen) { if (casts(nd)) castGen = nd.id; } else if (casts(nd) && nd.children.length) castCur = { key: nd.id }; }
           const prevMap = mapCur, gms = specFor(nd, mapAuto, MI?.get(nd.id));
           if (gms) mapCur = { spec: gms, oid: nd.gen ? null : nd.id, gid: nd.id, oW: affMul(camAff(cam, fw, fh, nd.depth), local) };
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
-          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; continue;
+          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; continue;
         }
         if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         if (shadowing) { const sb = shadowing.blur ?? 6; nd = { ...nd, fill: nd.fill ? { type: "solid", color: shadowing.color ?? "#0a1420" } : null, stroke: nd.stroke ? { ...nd.stroke, color: shadowing.color ?? "#0a1420" } : null, glow: undefined, water: undefined, ...(sb > 0 ? { blur: (nd.blur ?? 0) + sb } : {}), extra: undefined } as ShapeNode; }
@@ -645,6 +702,12 @@ export class Renderer {
         if (crop) {      // under the cropped part: the whole shape small (<= ~1024 px), shown where a new part is still on its way while panning
           const kl = bucket(kRaw * Math.min(1, 1024 / Math.max(1, Math.max(x1 - x0, y1 - y0) * pxPerUnit))); v.under = cBase + "@" + kl;
           if (!this.entries.has(v.under) && !this.held.has(v.under)) jobs.push({ key: v.under, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k: kl, ...(nd.blur ? { blur: nd.blur } : {}), ...(mask ? { mask } : {}), ...(bump ? { bump } : {}) });
+        }
+        if (!shadowing && !shading && !wa && nd.depth > 0 && !MAP_SKIP.test(nd.name) && !(nd.glow && nd.glow.strength > 0) && nd.blend !== "add") {      // real shadows (9f): its caster id
+          const ob = (nd.extra as { obj?: string } | undefined)?.obj;
+          if (castCur) v.cid = castId(castCur.key);
+          else if (castGen) { if (ob !== "-") v.cid = castId(castGen + "@" + (nd.gi ?? nd.id) + (ob ? "#" + ob.replace(/~$/, "") : "")); }
+          else if (casts(nd) && (x1 - x0) * (y1 - y0) < fw * fh * 0.35) v.cid = castId(nd.id);      // (not the ground / sky)
         }
         if (!shadowing && !shading && !wa && nd.depth > 0 && nd.fill && !MAP_SKIP.test(nd.name) && !(nd.glow && nd.glow.strength > 0)) {      // object maps (9d)
           const own = specFor(nd, false, MI?.get(nd.id));
@@ -749,7 +812,7 @@ export class Renderer {
     let n = 0;
     this.blends.length = 0;
     const wh = this.whiteSlot(), solid: Slot = { ...wh, x: wh.x + 1, y: wh.y + 1, w: 2, h: 2 }, I: Aff = [1, 0, 0, 1, 0, 0];
-    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0, fx?: Vis["fx"], sf?: number[]) => {
+    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0, fx?: Vis["fx"], sf?: number[], cid = 0) => {
       // half-texel inset of the UVs and the same inset of the quad (still 1:1): no bleeding from atlas neighbours
       this.pageUsed[s.page] = this.frame;
       const ins = s === solid ? 0 : 0.5, ix = (ins * w) / s.w, iy = (ins * h) / s.h, X0 = x0 + ix, Y0 = y0 + iy, X1 = x0 + w - ix, Y1 = y0 + h - iy;
@@ -767,6 +830,7 @@ export class Renderer {
         if (wa) { d[o + 26] = wa[0]; d[o + 27] = wa[1]; d[o + 28] = wa[2]; d[o + 29] = wa[3]; } else d[o + 26] = d[o + 27] = d[o + 28] = d[o + 29] = 0;
         if (fx) { d[o + 30] = fx[0] * pxPerUnit; d[o + 31] = fx[1] * pxPerUnit; d[o + 32] = fx[2]; d[o + 33] = fx[3]; } else d[o + 30] = d[o + 31] = d[o + 32] = d[o + 33] = 0;
         if (sf) for (let q = 0; q < 12; q++) d[o + 34 + q] = sf[q]; else for (let q = 0; q < 12; q++) d[o + 34 + q] = 0;      // object map (9d)
+        d[o + 46] = cid; d[o + 47] = d[o + 48] = d[o + 49] = 0;      // real shadows (9f): caster id
         this.blends.push(blend);
         n++;
       }
@@ -797,8 +861,8 @@ export class Renderer {
       if (mm && v.mp) { const J = affMul(mm.B, affInv(v.mp.oW)), sp = v.mp.spec; sfa = [J[0], J[2], J[4], J[1], J[3], J[5], mm.page, mm.du, Math.max(0.001, sp.depth), sp.sharp, sp.rim, sp.inner]; this.pageUsed[mm.page] = this.frame; }
       else if (v.nd.blend !== "add" && !NO_LIGHT.test(v.nd.name) && !(v.nd.glow && v.nd.glow.strength > 0)) sfa = GLOB;      // takes the global light (emissive parts - lamps, flames, light shapes - do not)
       const ue = v.under ? this.entries.get(v.under) : undefined;
-      if (ue && !this.entries.has(v.key)) push(v.m, ue.x0, ue.y0, ue.w, ue.h, ue.slot, v.o, v.o, v.o, v.o, BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, undefined, v.seed, la, v.fade, v.fx, sfa);
-      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx, sfa);
+      if (ue && !this.entries.has(v.key)) push(v.m, ue.x0, ue.y0, ue.w, ue.h, ue.slot, v.o, v.o, v.o, v.o, BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, undefined, v.seed, la, v.fade, v.fx, sfa, v.cid ?? 0);
+      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx, sfa, v.cid ?? 0);
     }
     // light halos: the visible glow of each light in the air (additive, gets bloom too)
     if (scene.lights?.some((L) => L.on && L.halo > 0)) {
@@ -826,6 +890,14 @@ export class Renderer {
     const usePost = lookActive(lookP) || (this.post.hdr && (nl > 0 || mapUse.size > 0 || !!scene.lights?.some((q) => q.on)));      // lights / maps: through the HDR light buffer
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, n * FLOATS), gl.STREAM_DRAW);
+    // real shadows (9f): the lights that have them + the shadow passes (before the scene is drawn)
+    const occ = this.occU; occ.P.fill(0); occ.O.fill(0); occ.on = false;
+    if (castIds.size) for (let i = 0; i < nl; i++) {
+      const q = LT[i], oc = q.light?.occ; if (!oc?.on) continue;
+      occ.P.set([(q.x - view.cx) * pxPerUnit + W / 2, (q.y - view.cy) * pxPerUnit + H / 2, q.r * pxPerUnit, 0], i * 4);
+      occ.O.set([Math.max(0, Math.min(1, oc.strength ?? 0.85)), Math.max(0, oc.soft ?? 0.3) * 0.7, 1, 0], i * 4); occ.on = true;
+    }
+    if (occ.on) this.shadowPasses(sceneN, W, H, pxPerUnit, view, time);
     gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.post.begin(W, H) : null);
     gl.viewport(0, 0, W, H);
     const [r0, g0, b0] = hex(this.background);
@@ -846,6 +918,29 @@ export class Renderer {
   }
 
   // draw instances [a, b): one instanced call per run of the same blend mode (and sway / no sway)
+  // real shadows (9f): 1) the shadow casters' art into a half-size mask (red = caster id); 2) per light, per direction (1024): the distance to
+  // the first blocker, its id and the distance to the next other blocker (FSP). The lighting reads it (uPol, texture unit 3).
+  private shadowPasses(n: number, W: number, H: number, pxPerUnit: number, view: View, time: number) {
+    const gl = this.gl, ow = Math.max(1, W >> 1), oh = Math.max(1, H >> 1);
+    const mk = (w: number, h: number, fmt: number, wrapS: number) => { const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, wrapS], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); const fb = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); return { tex, fb }; };
+    if (!this.occT || this.occT.w !== ow || this.occT.h !== oh) { if (this.occT) { gl.deleteTexture(this.occT.tex); gl.deleteFramebuffer(this.occT.fb); } this.occT = { ...mk(ow, oh, gl.RGBA8, gl.CLAMP_TO_EDGE), w: ow, h: oh }; }
+    if (!this.polT) this.polT = mk(1024, 8, this.post.hdr ? gl.RGBA16F : gl.RGBA8, gl.REPEAT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.occT.fb); gl.viewport(0, 0, ow, oh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.BLEND);
+    gl.useProgram(this.progO); const L = this.locO;
+    gl.uniform3f(L.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(L.uSize, W, H); gl.uniform1i(L.uTex, 0); gl.uniform1f(L.uTime, time);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46];
+    for (let loc = 0; loc < 13; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, offs[loc] * 4);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.polT.fb); gl.viewport(0, 0, 1024, 8);
+    gl.useProgram(this.progP); gl.bindVertexArray(this.vaoP);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.occT.tex);
+    gl.uniform1i(this.locP.uOcc, 2); gl.uniform4fv(this.locP.uOcP, this.occU.P); gl.uniform2f(this.locP.uScr, W, H);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.polT.tex); gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+  }
   private drawRange(a: number, b: number, W: number, H: number, pxPerUnit: number, view: View, haze: number[], time: number): number {
     const gl = this.gl;
     let calls = 0;
@@ -868,7 +963,7 @@ export class Renderer {
       }
       gl.useProgram(prog);
       gl.uniform3f(L.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(L.uSize, W, H); gl.uniform1i(L.uTex, 0); gl.uniform3f(L.uHaze, haze[0], haze[1], haze[2]); gl.uniform1f(L.uTime, time);
-      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform4fv(L.uLX, LU.X); gl.uniform4fv(L.uLY, LU.Y); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); gl.uniform4fv(L.uKey, LU.K); gl.uniform4fv(L.uKeyR, LU.KR); gl.uniform4fv(L.uAmb, LU.A); gl.uniform4fv(L.uLB, LU.B); gl.uniform1i(L.uMapView, this.mapView); gl.uniform1f(L.uGlob, this.globK); }
+      if (!x) { const LU = this.lightU; gl.uniform1i(L.uNL, LU.n); gl.uniform4fv(L.uLP, LU.P); gl.uniform3fv(L.uLC, LU.C); gl.uniform4fv(L.uLS, LU.S); gl.uniform4fv(L.uLX, LU.X); gl.uniform4fv(L.uLY, LU.Y); gl.uniform3f(L.uRimC, LU.rim[0], LU.rim[1], LU.rim[2]); gl.uniform4fv(L.uKey, LU.K); gl.uniform4fv(L.uKeyR, LU.KR); gl.uniform4fv(L.uAmb, LU.A); gl.uniform4fv(L.uLB, LU.B); gl.uniform1i(L.uMapView, this.mapView); gl.uniform1f(L.uGlob, this.globK); gl.uniform1i(L.uPol, 3); gl.uniform4fv(L.uOcP, this.occU.P); gl.uniform4fv(L.uOc, this.occU.O); }
       if (x) { gl.uniform1i(L.uBack, 1); gl.uniform1i(L.uMode, mode === 4 ? 0 : mode === 5 ? 1 : 2); gl.uniform1f(L.uGlob, this.globK); gl.disable(gl.BLEND); }
       else {
         gl.enable(gl.BLEND);
@@ -877,8 +972,8 @@ export class Renderer {
         else if (mode === 3) gl.blendFunc(gl.ONE, gl.ONE);
         else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       }
-      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42];
-      for (let loc = 0; loc < 12; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
+      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46];
+      for (let loc = 0; loc < 13; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, j - i);
       calls++; i = j;
     }

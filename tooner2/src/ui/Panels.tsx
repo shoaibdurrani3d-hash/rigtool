@@ -6,7 +6,7 @@ import { isLocked, updateNodes } from "../core/doc";
 import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
 import { angleOf, gradientAcross } from "../core/gradients";
-import { DayShapeEditor, LightShapeButtons } from "./SurfacePanel";
+import { CasterToggle, DayShapeEditor, LightShapeButtons } from "./SurfacePanel";
 import { MapsEditor } from "./MapsPanel";
 import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, fxVal, setFx } from "../core/layerfx";
 import { GradientBar } from "./GradientBar";
@@ -98,7 +98,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         {captionsOf(grp) ? <CaptionEditor id={grp.id} /> : null}
         <MaskEditor ids={[grp.id]} />
         {!grp.gen && !fxOf(grp) && !captionsOf(grp) ? <LightShadow ids={[grp.id]} /> : null}
-        {!fxOf(grp) && !captionsOf(grp) ? <MapsEditor ids={[grp.id]} /> : null}
+        {!fxOf(grp) && !captionsOf(grp) ? <><CasterToggle ids={[grp.id]} /><MapsEditor ids={[grp.id]} /></> : null}
         <p className="dim">Delete removes the whole group.</p>
       </div>
     );
@@ -150,6 +150,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
       <MaskEditor ids={sel} />
       <BumpEditor shapes={shapes} />
       <LightShadow ids={sel} />
+      <CasterToggle ids={sel} />
       <MapsEditor ids={sel} />
       <LightShapeButtons ids={sel} />
       <DayShapeEditor ids={sel} />

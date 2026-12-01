@@ -447,3 +447,14 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   Highlight (green) / Rim (red) / No light (black, removes). Each stroke = one undo step, saved as a PNG texture; the object relights.
 - renderMaps mixes the painted layers over the auto / imported maps (each map takes its part of the object's box: generators, SVG objects).
 - Test: tests/browser/stage6b.cjs; shot docs/shots/ui/map-painter.png.
+
+### Round 9f: real 2D shadows (Unity ShadowCaster2D style)
+- A light with `occ.on` ("Objects block this light", Lights panel: softness = light size, strength) is blocked by shadow casters.
+- Casters: generators by kind (trees, bush, cactus, rock, building, bench, fence, tent, lamp, user art; each item / each imported SVG object
+  its own caster), object-like groups (no sub-groups), shapes at depth > 0 smaller than ~35% of the frame; per object `extra.caster`
+  (inspector "Blocks light": auto / on / off, shown when a light has real shadows). Each caster gets an id (instance attribute aSc, loc 12).
+- Renderer: pass 1 (FSO) draws the casters' art into a half-size mask (red = id); pass 2 (FSP) per light (row) and direction (1024 columns)
+  marches out from the light: distance to the first blocker, its id, distance to the next OTHER blocker. The lighting (FS) compares each
+  pixel's distance with it (its own id -> the next other blocker: an object never shadows itself), 12 jittered taps across a penumbra that
+  grows with the distance behind the caster (soft = light size). Lights with real shadows draw no old copy shadows (lightSources).
+- Test: tests/browser/stage6c.cjs; shot docs/shots/ui/real-shadows.png.

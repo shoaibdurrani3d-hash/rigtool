@@ -141,6 +141,7 @@ export interface Light {
   // haloSize = glow size (x radius)
   falloff?: "smooth" | "linear" | "inverse" | "constant"; near?: number; aspect?: number; rot?: number; inner?: number; w?: number; h?: number; kelvin?: number | null; haloSize?: number;
   shadow?: import("./shading").LightShadow;      // round 8a: how the shadows / inner shade it causes look
+  occ?: { on?: boolean; soft?: number; strength?: number };      // round 9f: real shadows - objects block this light (soft = light size: soft penumbra)
   surf?: LightSurf;      // round 9b: how it lights surfaces (normal maps): blend, rim only, rim group, normals on / off, rim strength
 }
 // blend: add = light, multiply = negative light (darkens: shadows), subtract; rimOnly = lights only the rims (a rim light);

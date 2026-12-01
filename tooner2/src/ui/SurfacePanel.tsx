@@ -67,3 +67,24 @@ export function GenBlobToggle({ id }: { id: Id }) {
   const sc = useApp((s) => s.doc.scene), c = (sc.nodes[id]?.extra as { cast?: { on?: boolean; style?: string } } | undefined)?.cast, on = !!c && c.on !== false && c.style === "blob";
   return <label className="prop chk"><input type="checkbox" className="gen-blob" checked={on} onChange={(e) => S().setScene(setExtra(S().doc.scene, [id], { cast: e.target.checked ? { on: true, style: "blob", lights: true, sun: true, opacity: 0.4 } : undefined }), e.target.checked ? "Blob shadows" : "No blob shadows")} /><span>Blob shadows under each item (turn with the sun / lamps)</span></label>;
 }
+
+// real shadows (9f): a light's setting - objects block it (soft = light size)
+export function LightOccEditor({ L, set }: { L: Light; set: (p: Partial<NonNullable<Light["occ"]>>) => void }) {
+  const o = L.occ ?? {};
+  return <div className="light-occ">
+    <h5>Real shadows</h5>
+    <label className="prop chk" title="Objects block this light, like Unity's 2D shadow casters: each throws its shadow away from the light (a lamp between two characters throws both shadows outwards)"><input type="checkbox" className="locc-on" checked={!!o.on} onChange={(e) => set({ on: e.target.checked })} /><span>Objects block this light</span></label>
+    {o.on ? <>
+      <label className="prop slider" data-k="loccSoft" title="The size of the light: 0 = crisp shadows, higher = soft edges that widen away from the object"><span>Softness (light size)</span><input type="range" min={0} max={1} step={0.01} value={o.soft ?? 0.3} onChange={(e) => set({ soft: +e.target.value })} /><code>{(o.soft ?? 0.3).toFixed(2)}</code></label>
+      <label className="prop slider" data-k="loccStr"><span>Strength</span><input type="range" min={0} max={1} step={0.01} value={o.strength ?? 0.85} onChange={(e) => set({ strength: +e.target.value })} /><code>{(o.strength ?? 0.85).toFixed(2)}</code></label>
+      <p className="dim">Trees, rocks, buildings, props, characters and your own art block light by default; an object's Blocks light setting turns it off. An object never shadows itself.</p>
+    </> : null}
+  </div>;
+}
+// an object's "blocks light" (real shadow caster): auto (by kind) / on / off
+export function CasterToggle({ ids }: { ids: Id[] }) {
+  const sc = useApp((s) => s.doc.scene), v = (sc.nodes[ids[0]]?.extra as { caster?: boolean } | undefined)?.caster;
+  if (!sc.lights?.some((q) => q.on && q.occ?.on)) return null;      // only when a light has real shadows
+  const set = (c: boolean | undefined) => S().setScene(setExtra(S().doc.scene, ids, { caster: c }), "Blocks light: " + (c === undefined ? "auto" : c ? "on" : "off"));
+  return <div className="prop"><span title="Blocks the lights that have Real shadows on (casts a real shadow)">Blocks light</span><div className="seg caster-toggle">{([["auto", undefined, "Auto"], ["on", true, "On"], ["off", false, "Off"]] as const).map(([k, val, l]) => <button key={k} data-v={k} className={v === val ? "on" : ""} onClick={() => set(val)}>{l}</button>)}</div></div>;
+}

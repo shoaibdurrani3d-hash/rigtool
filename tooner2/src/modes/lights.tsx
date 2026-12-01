@@ -5,7 +5,7 @@ import type { Light } from "../core/types";
 import { LIGHT_SETUPS, SETUP_GROUPS, applySetup, deleteMySetup, mySetups, newLight, saveMySetup, type LightSetup } from "../gen/lightsets";
 import { useApp } from "../ui/store";
 import { KeyBtn } from "../ui/Panels";
-import { LightSurfEditor } from "../ui/SurfacePanel";
+import { LightOccEditor, LightSurfEditor } from "../ui/SurfacePanel";
 import { LITK } from "../core/anim";
 import { shadowOfLight, type LightShadow } from "../core/shading";
 
@@ -81,6 +81,7 @@ export function LightsEditor() {
         {L.type === "sun" ? <Range kp={{ id: LITK + L.id, p: "rim" }} k="lightRim" label="Rim light" value={L.rim} min={0} max={1} on={(v) => upd(L.id, { rim: v }, "rim")} /> : <>
           <Range kp={{ id: LITK + L.id, p: "halo" }} k="lightHalo" label="Halo strength" value={L.halo} min={0} max={2} on={(v) => upd(L.id, { halo: v }, "halo")} />
           <Range kp={{ id: LITK + L.id, p: "haloSize" }} k="lightHaloS" label="Halo size" value={L.haloSize ?? 1} min={0.2} max={4} on={(v) => upd(L.id, { haloSize: v }, "halo size")} /></>}
+        {L.type !== "sun" ? <LightOccEditor L={L} set={(p) => upd(L.id, { occ: { ...(L.occ ?? {}), ...p } }, "real shadows")} /> : null}
         {L.type !== "sun" ? <LightShadows L={L} set={(p) => upd(L.id, { shadow: { ...(L.shadow ?? {}), ...p } }, "shadows")} /> : null}
         {L.type !== "sun" ? <LightSurfEditor L={L} set={(p) => upd(L.id, { surf: { ...(L.surf ?? {}), ...p } }, "surfaces")} /> : null}
         <h5>Linking</h5>
