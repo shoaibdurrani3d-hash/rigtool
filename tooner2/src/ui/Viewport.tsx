@@ -28,6 +28,21 @@ type Drag =
 
 export let renderer: Renderer | null = null;
 export const clientToWorld = (cx: number, cy: number) => { const r = document.querySelector(".t2-viewport")!.getBoundingClientRect(), v = useApp.getState().view; return [v.cx + (cx - r.left - r.width / 2) / v.zoom, v.cy + (cy - r.top - r.height / 2) / v.zoom]; };
+// preview resolution (optimisation): Auto renders at a lower resolution only while playing / panning / zooming and the frame rate is low,
+// back to full sharpness as soon as it stops; Full / Half fixed. Export always renders at full quality (its own renderer).
+export const preview = { mode: ((): "auto" | "full" | "half" => { try { const v = localStorage.getItem("t2.preview"); return v === "full" || v === "half" ? v : "auto"; } catch { return "auto"; } })(), q: 1, moved: 0 };
+export const setPreviewMode = (m: "auto" | "full" | "half") => { preview.mode = m; try { localStorage.setItem("t2.preview", m); } catch { /* */ } (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(); };
+function previewScale(playing: boolean): number {
+  if (preview.mode === "full") return (preview.q = 1);
+  if (preview.mode === "half") return (preview.q = 0.5);
+  const moving = playing || performance.now() - preview.moved < 250;
+  if (!moving) { if (preview.q !== 1) { preview.q = 1; } return 1; }
+  const fps = live.frames.length;
+  if (fps > 0 && fps < 40 && preview.q > 0.5) preview.q = Math.max(0.5, preview.q - 0.25);
+  else if (fps > 56 && preview.q < 1) preview.q = Math.min(1, preview.q + 0.25);
+  if (!playing) setTimeout(() => (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(), 300);      // the sharp frame after moving
+  return preview.q;
+}
 export const worldToClient = (wx: number, wy: number) => { const r = document.querySelector(".t2-viewport")!.getBoundingClientRect(), v = useApp.getState().view; return [r.left + r.width / 2 + (wx - v.cx) * v.zoom, r.top + r.height / 2 + (wy - v.cy) * v.zoom]; };
 
 // test / debug hook: render the current state now and read back the pixels at world points (RGBA 0..255)
@@ -93,9 +108,9 @@ export default function Viewport() {
     renderer = rd;
     const draw = () => {
       raf.current = 0;
-      const s = useApp.getState(), el = box.current!, w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1;
+      const s = useApp.getState(), el = box.current!, w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1, rdpr = dpr * previewScale(s.playing);
       vp.w = w; vp.h = h;
-      const st = rd.render(withGhosts(viewAt(s.doc.scene, s.frame)), s.view, w, h, dpr, undefined, s.time);      // layers outside their in / out points or not soloed are not drawn
+      const st = rd.render(withGhosts(viewAt(s.doc.scene, s.frame)), s.view, w, h, rdpr, undefined, s.time);      // layers outside their in / out points or not soloed are not drawn
       const now = performance.now();
       live.frames.push(now); while (live.frames.length && now - live.frames[0] > 1000) live.frames.shift();
       Object.assign(live, { frameMs: st.ms, fps: live.frames.length, drawn: st.drawn, items: st.items, calls: st.calls, queued: st.queued, pages: st.pages, textures: st.textures });
@@ -138,7 +153,7 @@ export default function Viewport() {
       if (s.timeline && !busy && s.selection.length === 1 && s.doc.scene.anim?.tracks[s.selection[0]]) { const n = sc.nodes[s.selection[0]]; if (n) drawMotionPath(x, px, sc, n, null); }      // the selected object's motion path
       if (d?.kind === "marquee") { x.setLineDash([5 * px, 4 * px]); x.strokeStyle = "#ffffff"; x.lineWidth = px; x.strokeRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); x.setLineDash([]); x.fillStyle = "rgba(77,163,255,0.12)"; x.fillRect(d.wx, d.wy, d.x1 - d.wx, d.y1 - d.wy); }
     };
-    const unsub = useApp.subscribe((s, p) => { if (s.doc.scene !== p.doc.scene || s.view !== p.view || s.selection !== p.selection || s.time !== p.time || s.frame !== p.frame) schedule(); if (s.playing && !p.playing) startClock(); });
+    const unsub = useApp.subscribe((s, p) => { if (s.view !== p.view) preview.moved = performance.now(); if (p.playing && !s.playing) setTimeout(schedule, 30); if (s.doc.scene !== p.doc.scene || s.view !== p.view || s.selection !== p.selection || s.time !== p.time || s.frame !== p.frame) schedule(); if (s.playing && !p.playing) startClock(); });
     // motion preview: while playing, the clock advances every animation frame (each tick redraws through the subscription above)
     let clock = 0;
     let acc = -1;

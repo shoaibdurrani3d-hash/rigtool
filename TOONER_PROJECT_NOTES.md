@@ -458,3 +458,11 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   pixel's distance with it (its own id -> the next other blocker: an object never shadows itself), 12 jittered taps across a penumbra that
   grows with the distance behind the caster (soft = light size). Lights with real shadows draw no old copy shadows (lightSources).
 - Test: tests/browser/stage6c.cjs; shot docs/shots/ui/real-shadows.png.
+
+### Optimisation pass 1
+- Measured (CPU profile while playing heavy quick scenes): the app's own JS is < 2 % of the time; the cost is GPU work (draw calls, full-res
+  fill with HDR / post).
+- Additive instances (glows, halos, add-blend shapes) now draw in the normal batches: premultiplied colour with alpha 0 under
+  ONE, ONE_MINUS_SRC_ALPHA = additive (flag aSc.y). Draw calls: forest 34 -> 5, park 132 -> 11, city 54 -> 13.
+- Preview resolution (status bar "Preview: Auto / Full / Half", localStorage t2.preview): Auto lowers the viewport resolution (down to 50 %)
+  only while playing / panning / zooming when the frame rate is under 40, back to full sharpness when it stops. Exports are unaffected.

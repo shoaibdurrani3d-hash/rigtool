@@ -147,7 +147,7 @@ void main() {
     }
     c.rgb += add * (alb * .75 + c.a * .06); c.rgb *= mul; c.rgb = max(c.rgb - sub * c.a * .6, 0.); c.rgb += rimA * c.a;
   }
-  c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c;
+  c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c; if (vSc.y > .5) o.a = 0.;
 }`;
 // real shadows (9f), pass 1: every shadow caster's art into a small mask (red = its id) - pass 2 (FSP): per light and direction, march out
 // from the light to the first blocker and to the next OTHER blocker
@@ -831,7 +831,7 @@ export class Renderer {
         if (fx) { d[o + 30] = fx[0] * pxPerUnit; d[o + 31] = fx[1] * pxPerUnit; d[o + 32] = fx[2]; d[o + 33] = fx[3]; } else d[o + 30] = d[o + 31] = d[o + 32] = d[o + 33] = 0;
         if (sf) for (let q = 0; q < 12; q++) d[o + 34 + q] = sf[q]; else for (let q = 0; q < 12; q++) d[o + 34 + q] = 0;      // object map (9d)
         d[o + 46] = cid; d[o + 47] = d[o + 48] = d[o + 49] = 0;      // real shadows (9f): caster id
-        this.blends.push(blend);
+        this.blends.push(blend === 3 ? 0 : blend); if (blend === 3) d[o + 47] = 1;      // additive = premultiplied colour with alpha 0: drawn in the same batch as normal shapes (fewer draw calls)
         n++;
       }
     };

@@ -5,6 +5,7 @@ import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
 import { closeFile, newFile, openDoc, saveDoc } from "./actions";
 import { live, useApp } from "./store";
+import { preview, setPreviewMode } from "./Viewport";
 import { onSnapChange, setSnap, snapOpts } from "./snap";
 
 export function TopBar() {
@@ -158,6 +159,7 @@ export function StatusBar() {
       <span data-k="shapes">{live.items} shapes</span>
       <span>zoom {Math.round(s.view.zoom * 100)}%</span>
       <span data-k="frame">frame {live.frameMs.toFixed(1)} ms · {live.fps} fps</span>
+      <button className="mini preview-mode" title="Preview resolution: Auto lowers it only while playing / moving when the frame rate drops (exports are always full quality)" onClick={() => { setPreviewMode(preview.mode === "auto" ? "full" : preview.mode === "full" ? "half" : "auto"); tick((v: number) => v + 1); }}>Preview: {preview.mode === "auto" ? `Auto${preview.q < 1 ? " " + Math.round(preview.q * 100) + "%" : ""}` : preview.mode === "full" ? "Full" : "Half"}</button>
       <span>{live.calls} draw calls · {live.textures} bitmaps · {live.pages} atlas pages{live.queued ? ` · rasterising ${live.queued}` : ""}</span>
       {mem ? <span>JS {Math.round(mem.usedJSHeapSize / 1048576)} MB</span> : null}
       <span title={loadedModes().join(", ")}>modes loaded {loadedModes().length}/7{last ? ` · last switch ${last.ms.toFixed(0)} ms` : ""}</span>
