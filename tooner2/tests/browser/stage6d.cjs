@@ -101,7 +101,7 @@ const parseGlb = (b) => {
   const fT = ch4(nd("Faller"), "translation"), fv = fT ? read4(A4.samplers[fT.sampler].output) : [];
   ok(!!fT && fv[fv.length - 2] < fv[1] - 0.1, `(7) physics: the falling object drops in 3D (y ${fv[1]?.toFixed(2)} -> ${fv[fv.length - 2]?.toFixed(2)})`);
   const gw = ch4(nd("Grass"), "weights"), gm = J4.meshes[J4.nodes[nd("Grass")].mesh];
-  ok(!!gw && gm.primitives[0].targets?.length === 2 && read4(A4.samplers[gw.sampler].output).some((v) => v > 0.5), "(7) wind sway: the plant bends (2 shape keys, weights animated)");
+  ok(!!gw && gm.primitives[0].targets?.length === 6 && read4(A4.samplers[gw.sampler].output).some((v) => v > 0.5), "(7) wind sway: the plant bends + flutters (2 + 4 shape keys, weights animated)");
   const i0 = J4.nodes.findIndex((n) => n.name === "Boats 0"), i1 = J4.nodes.findIndex((n) => n.name === "Boats 1"), c0 = ch4(i0, "translation"), c1 = ch4(i1, "translation");
   const y0 = c0 ? read4(A4.samplers[c0.sampler].output).filter((_, i) => i % 3 === 1) : [], y1 = c1 ? read4(A4.samplers[c1.sampler].output).filter((_, i) => i % 3 === 1) : [];
   ok(!!c0 && !!c1 && y0.some((v, i) => Math.abs(v - y1[i]) > 0.01), "(7) generator items bob each on their own (own channels, different motion)");
@@ -111,6 +111,33 @@ const parseGlb = (b) => {
   const sunN = J4.nodes.findIndex((n) => (n.name === "Sun & time" || n.name === "Sun") && n.extensions?.KHR_lights_punctual);
   ok(!!ch4(sunN, "rotation") && !!J4.nodes[sunN].extras?.toonerAnim, "(7) Sun & time: the sun turns, its colour / strength change");
   ok(!!ch4(nd("Ground"), "translation"), "(7) the ground band moves");
+  ok(!!J4.nodes[J4.nodes.findIndex((n) => n.camera !== undefined)].extras?.toonerGrade?.sky?.length, "(7) Sun & time: sky + colour grade over time for the add-on");
+  // ===== (8) round 10d: deformers (shape keys per frame), stagger / freeze / posterize timing
+  await S(() => {
+    const s = window.__t2.useApp.getState(), sc = s.doc.scene, mk = (id, x, y, c) => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 100, h: 240 }, fill: { type: "solid", color: c }, stroke: null });
+    const nodes = { Ground: { ...mk("Ground", 960, 840, "#506048"), geom: { type: "rect", w: 1920, h: 480 } }, Bender: mk("Bender", 400, 760, "#c06040"), S1: mk("S1", 800, 760, "#4060c0"), S2: mk("S2", 1000, 760, "#4060c0"), Frz: mk("Frz", 1300, 760, "#40c060"), Pst: mk("Pst", 1600, 760, "#c0c040") };
+    const kx = (a) => [{ f: 0, v: a }, { f: 48, v: a + 200 }];
+    s.loadDoc({ ...s.doc, scene: { ...sc, nodes, root: Object.keys(nodes), lights: [], sun: undefined, wind: { strength: 0, direction: 1, gustSize: 600, gustSpeed: 140 }, camera: { x: 0, y: 0, zoom: 1 },
+      mods: [{ id: "b1", type: "bend", name: "Bend", on: true, targets: ["Bender"], p: { angle: 0, swing: 40, speed: 1, axis: "v", from: "bottom" } },
+        { id: "st", type: "stagger", name: "Stagger", on: true, targets: ["S1", "S2"], p: { step: 12, random: 0 } },
+        { id: "fz", type: "freeze", name: "Freeze", on: true, targets: ["Frz"], p: { at: 12, length: 0, ramp: 0, resume: "continue" } },
+        { id: "po", type: "posterize", name: "Posterize", on: true, targets: ["Pst"], p: { fps: 4 } }],
+      anim: { fps: 24, frames: 48, tracks: { S1: { "t.x": kx(800) }, S2: { "t.x": kx(1000) }, Frz: { "t.x": kx(1300) }, Pst: { "t.x": kx(1600) } } } } });
+    window.__t2lastGlb = undefined;
+  });
+  await p.click(".glb-go"); await p.waitForFunction(() => !!window.__t2lastGlb, null, { timeout: 120000 });
+  const b5 = Buffer.from(await S(() => Array.from(window.__t2lastGlb))); if (process.env.OUT4) require("fs").writeFileSync(process.env.OUT4, b5);
+  const g5 = parseGlb(new Uint8Array(b5)), J5 = g5.json, A5 = J5.animations?.[0], n5 = (nm) => J5.nodes.findIndex((n) => n.name === nm);
+  const ch5 = (node, path) => A5?.channels.find((c) => c.target.node === node && c.target.path === path);
+  const read5 = (acc) => { const a = J5.accessors[acc], v = J5.bufferViews[a.bufferView], n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type]; return Array.from(new Float32Array(g5.bin.buffer.slice(g5.bin.byteOffset + v.byteOffset, g5.bin.byteOffset + v.byteOffset + a.count * n * 4))); };
+  const bm = J5.meshes[J5.nodes[n5("Bender")].mesh].primitives[0], bt = bm.targets || [];
+  const tmax = bt.length ? Math.max(...bt.map((q) => Math.max(...J5.accessors[q.POSITION].max.map(Math.abs), ...J5.accessors[q.POSITION].min.map(Math.abs)))) : 0;
+  ok(bt.length === 49 && !!ch5(n5("Bender"), "weights") && tmax > 0.05, `(8) Bend deformer: a grid with one shape key per frame (${bt.length} keys, up to ${tmax.toFixed(2)} m)`);
+  const xs = (nm) => { const c = ch5(n5(nm), "translation"); return c ? read5(A5.samplers[c.sampler].output).filter((_, i) => i % 3 === 0) : []; };
+  const s1 = xs("S1"), s2 = xs("S2"), fz = xs("Frz"), ps = xs("Pst");
+  ok(s1.length && s2.length && s1[24] - s1[0] > 0.3 && Math.abs(s2[12] - s2[0]) < 1e-3 && s2[24] - s2[0] > 0.1, "(8) Stagger: the second object starts 12 frames later");
+  ok(fz.length && Math.abs(fz[48] - fz[12]) < 1e-3 && fz[12] - fz[0] > 0.05, "(8) Time freeze: stops at frame 12");
+  ok(ps.length && Math.abs(ps[3] - ps[1]) < 1e-4 && Math.abs(ps[6] - ps[5]) > 1e-3, "(8) Posterize: moves in steps (4 fps)");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `${fails} FAILED` : "all ok"); process.exit(fails ? 1 : 0);

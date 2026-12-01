@@ -7,7 +7,7 @@
 bl_info = {
     "name": "Tooner 2 scene import",
     "author": "Tooner 2",
-    "version": (0, 2, 0),
+    "version": (0, 3, 0),
     "blender": (3, 6, 0),
     "location": "File > Import > Tooner 2 scene (.glb)",
     "description": "Import a Tooner 2 scene (cards, camera, lights) ready to light and render",
@@ -68,6 +68,59 @@ def _key_light(o, an, step):
             o.data.keyframe_insert("color", frame=k * step)
 
 
+def _grade_tree(sc):
+    """The scene's compositor tree (Blender 5: a compositing node group; older: scene.node_tree)."""
+    if hasattr(sc, "compositing_node_group"):
+        tree = sc.compositing_node_group
+        if tree is None:
+            tree = bpy.data.node_groups.new("Tooner grade", "CompositorNodeTree")
+            tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+            rl, out = tree.nodes.new("CompositorNodeRLayers"), tree.nodes.new("NodeGroupOutput")
+            tree.links.new(rl.outputs["Image"], out.inputs[0])
+            sc.compositing_node_group = tree
+        return tree
+    sc.use_nodes = True
+    return sc.node_tree
+
+
+def _key_grade(sc, gr, step):
+    """Sun & time over the timeline: the sky (world colour), exposure, saturation and tint."""
+    sky, exp = list(gr.get("sky", [])), list(gr.get("exp", []))
+    sat, tint, ta = list(gr.get("sat", [])), list(gr.get("tint", [])), list(gr.get("tintAmt", []))
+    w = sc.world or bpy.data.worlds.new("Tooner sky")
+    sc.world = w
+    w.use_nodes = True
+    bg = next((n for n in w.node_tree.nodes if n.type == "BACKGROUND"), None)
+    if bg is not None:
+        for k in range(len(sky) // 3):
+            bg.inputs[0].default_value = (float(sky[k * 3]), float(sky[k * 3 + 1]), float(sky[k * 3 + 2]), 1.0)
+            bg.inputs[0].keyframe_insert("default_value", frame=k * step)
+    vs, e0 = sc.view_settings, sc.view_settings.exposure
+    for k, v in enumerate(exp):
+        vs.exposure = e0 + float(v)
+        vs.keyframe_insert("exposure", frame=k * step)
+    try:
+        tree = _grade_tree(sc)
+        out = next(n for n in tree.nodes if n.type in ("COMPOSITE", "GROUP_OUTPUT"))
+        src = out.inputs[0].links[0].from_socket
+        hs = tree.nodes.new("CompositorNodeHueSat")
+        mix = tree.nodes.new("CompositorNodeMixRGB")
+        mix.blend_type = "MULTIPLY"
+        tree.links.new(src, hs.inputs["Image"])
+        tree.links.new(hs.outputs["Image"], mix.inputs[1])
+        tree.links.new(mix.outputs[0], out.inputs[0])
+        for k in range(len(sat)):
+            hs.inputs["Saturation"].default_value = 1.0 + float(sat[k])
+            hs.inputs["Saturation"].keyframe_insert("default_value", frame=k * step)
+            if k < len(ta) and len(tint) >= k * 3 + 3:
+                mix.inputs[0].default_value = float(ta[k])
+                mix.inputs[0].keyframe_insert("default_value", frame=k * step)
+                mix.inputs[2].default_value = (float(tint[k * 3]), float(tint[k * 3 + 1]), float(tint[k * 3 + 2]), 1.0)
+                mix.inputs[2].keyframe_insert("default_value", frame=k * step)
+    except Exception as e:      # the compositor differs between Blender versions: the sky + exposure are still keyed
+        print("Tooner 2: colour grade not keyed (%s)" % e)
+
+
 class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
     """Import a Tooner 2 scene (.glb)"""
     bl_idname = "import_scene.tooner2"
@@ -93,6 +146,9 @@ class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
                 if fps and frames:      # the Tooner timeline: frame rate + range (the animation is in the file)
                     sc.render.fps = int(round(float(fps)))
                     sc.frame_start, sc.frame_end = 0, int(frames)
+                gr = o.get("toonerGrade")
+                if gr:
+                    _key_grade(sc, gr, step)
                 lens = o.get("lensMm")
                 if lens:
                     o.data.sensor_fit = "HORIZONTAL"

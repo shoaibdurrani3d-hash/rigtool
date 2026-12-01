@@ -195,6 +195,15 @@ function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number,
   }
   return sp;
 }
+// deformers as a point map (Blender export, round 10d): points in the TARGET's space through one deformer, as the outlines move; the
+// stroke modifiers (trim / taper / boil / simplify) and mirror do not map points and are left out
+export const POINT_DEFORM = new Set<string>(["bend", "jiggle", "warp", "twist", "squash", "lattice", "liquify"]);
+export function deformPts(s: Scene, pts: [number, number][], c: DefCtx, time: number): [number, number][] {
+  const fps = s.anim?.fps ?? 24, f = Math.round(time * fps), t = f / fps, T = s.nodes[c.target];
+  if (!T || !POINT_DEFORM.has(c.m.type)) return pts;
+  const r = apply(s, pts.map(([x, y]) => ({ closed: false, nodes: [node(x, y)] })), c, targetBox(s, c.target), t, f, fps, {}, T as ShapeNode);
+  return r.length === pts.length ? r.map((q, i) => (q.nodes.length ? [q.nodes[0].x, q.nodes[0].y] : pts[i])) : pts;
+}
 // the shape's deformed outline (and paint changes from taper / trim); null = unchanged
 export function deformShape(s: Scene, n: ShapeNode, list: DefCtx[], time: number): DefOut | null {
   if (!list.length) return null;

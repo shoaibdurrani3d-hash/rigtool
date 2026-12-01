@@ -503,3 +503,15 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - No timeline: 10 s (240 frames) of the scene's own motion are exported. Still not included: deformers, stagger / freeze / posterize timing,
   sky / grade changes of Sun & time, the flutter ripple of sway.
 - Test: stage6d (7); both animated files pass the glTF validator (0 / 0).
+
+### Round 10d: Blender export - deformers, timing, Sun & time sky / grade, flutter
+- Deformers (bend, jiggle, warp, twist, squash, lattice, liquify on the object or a parent): the card becomes a 12 x 12 grid; each sampled
+  frame (at most 120, in between they blend) is a shape key "Deform n" made by sending the grid through `deformPts` (core/deform.ts: the
+  deformers as a point map, in the target's space). Stroke modifiers (trim / taper / boil / simplify) and mirror do not map points: left out.
+- Timing: worldEff walks the parents top down like the renderer - Posterize steps a subtree's clock (also the scene-wide one), Time freeze
+  stops it, Stagger plays its keys later (poseNode at tm * fps + df); physics, item motion, sway and deformers use that time.
+- Sun & time: camera extras `toonerGrade` (sky colour, exposure change, saturation, tint + amount per sampled frame); the add-on (v0.3) keys
+  the world colour + view exposure, and a compositor Hue/Saturation + multiply tint (Blender 5 compositing node group or the old node_tree;
+  if that fails only the sky + exposure are keyed).
+- Flutter: 4 more shape keys (Flutter a+/a-/b+/b-: f * amp * cos / sin(0.035 * height)) weighted by sin / cos(7.3 t + seed), as the shader.
+- Test: stage6d (8); validator 0 / 0 on both animated files. Not seen in Blender itself.
