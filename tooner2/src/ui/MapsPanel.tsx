@@ -7,6 +7,7 @@ import { setExtra } from "../core/masks";
 import { useApp } from "./store";
 import { renderer } from "./Viewport";
 import { textureFromFile, withTexture } from "./textures";
+import { openPainter } from "./MapPainter";
 
 const S = () => useApp.getState();
 function Range({ label, k, value, min, max, step = 0.01, on, title }: { label: string; k: string; value: number; min: number; max: number; step?: number; on: (v: number) => void; title?: string }) {
@@ -41,6 +42,7 @@ export function MapsEditor({ ids }: { ids: Id[] }) {
       <input type="checkbox" className="maps-on" checked={on} onChange={(e) => set(e.target.checked ? {} : { on: false }, e.target.checked ? "on" : "off")} /><span>Object maps{auto && !raw ? " (auto by kind)" : ""}</span></label>
     {on ? <>
       <MapView />
+      <div className="row"><button className="mini maps-paint-n" title="Paint which way parts face: brush, pen, gradient, dome" onClick={() => openPainter(ids[0], "normal")}>🖌 Draw normal map</button><button className="mini maps-paint-m" title="Paint where lights put a rim / highlight" onClick={() => openPainter(ids[0], "light")}>🖌 Draw light map</button></div>
       <Range k="mapDepth" label="Form depth" value={cur.depth} min={0} max={2} on={(v) => set({ depth: v }, "form depth")} title="How round the object reads (0 = flat)" />
       <Range k="mapDetail" label="Part detail" value={cur.detail} min={0} max={1} on={(v) => set({ detail: v }, "part detail")} title="Grooves where colour parts meet (planks, bands, leaf clumps)" />
       <Range k="mapSharp" label="Soft ↔ Sharp" value={cur.sharp} min={0} max={1} on={(v) => set({ sharp: v }, "sharpness")} title="0 = soft painted shading, 1 = sharp toon edge between light and shadow" />

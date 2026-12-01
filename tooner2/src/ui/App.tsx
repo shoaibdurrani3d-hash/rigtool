@@ -19,6 +19,7 @@ import { readTarget } from "./directTool";
 import { snapAt } from "./snap";
 import { physicsAt } from "../core/physics";
 import { svgToParts } from "../gen/svg";
+import { MapPainter, openPainter } from "./MapPainter";
 
 registerGlobalActions();
 const registered = new Set<string>();
@@ -89,7 +90,7 @@ export default function App() {
       <div className="t2-main">
         <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><PanelHead /><ModePanel /></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
-        <div className="t2-center"><Viewport />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
+        <div className="t2-center"><Viewport /><MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
         <div className="t2-right" style={{ width: rw }}><Outliner /><Properties /></div>
       </div>
@@ -103,5 +104,5 @@ export default function App() {
 
 // test / debugging hooks (tiny; also handy in the desktop app's dev tools)
 Object.assign(window as unknown as Record<string, unknown>, {
-  __t2: { useApp, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), boot: performance.now() },
+  __t2: { useApp, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), openPainter, physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), boot: performance.now() },
 });

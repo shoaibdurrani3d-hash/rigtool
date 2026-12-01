@@ -7,7 +7,10 @@ import { noise1, seedOf } from "./motion";
 import { geomToPaths } from "./paths";
 import { affApply, worldAff } from "./geom";
 
-export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | "freeze" | "shatter" | PhysType | DeformType | StyleType;
+export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | "freeze" | "shatter" | PhysType | DeformType | StyleType | MapModType;
+// lighting maps (round 9e): turn on an object's normal map / light (rim + highlight) map, with a painter for each (ui/MapPainter.tsx)
+export type MapModType = "normalmap" | "lightmap";
+export const MAPMODS: ModType[] = ["normalmap", "lightmap"];
 export const DESTROY: ModType[] = ["shatter"];
 // warp (owner round 6): the Illustrator warps as one deformer with a style (keyable bend + horizontal / vertical distortion)
 export const WARP_STYLES: [string, string][] = [["arc", "Arc"], ["arcLower", "Arc Lower"], ["arcUpper", "Arc Upper"], ["arch", "Arch"], ["bulge", "Bulge"], ["shellLower", "Shell Lower"], ["shellUpper", "Shell Upper"], ["flag", "Flag"], ["wave", "Wave"], ["fish", "Fish"], ["rise", "Rise"], ["fisheye", "Fisheye"], ["inflate", "Inflate"], ["squeeze", "Squeeze"], ["twist", "Twist"]];
@@ -24,6 +27,10 @@ export const PHYS: ModType[] = ["gravity", "air", "drag", "spring", "buoyancy", 
 export interface Modifier { id: string; type: ModType; name: string; on: boolean; targets: Id[]; p: Record<string, number | string | boolean> }
 export interface ModParam { k: string; label: string; min?: number; max?: number; step?: number; options?: [string, string][]; bool?: boolean; node?: boolean; center?: boolean }      // center = the x of a point (its y is the next setting): "⇐ sel" sets both from the selection
 export const MOD_TYPES: { type: ModType; label: string; icon: string; note: string; params: ModParam[]; defaults: Modifier["p"] }[] = [
+  { type: "normalmap", label: "Normal map", icon: "🌗", note: "Lights read the object's form: the side facing a light gets it, the far side shadow. Auto from the art, plus what you paint (🖌 Draw map)", defaults: { depth: 1, sharp: 0.5, painted: true, paint: 1 },
+    params: [{ k: "depth", label: "Form depth", min: 0, max: 2, step: 0.01 }, { k: "sharp", label: "Soft ↔ Sharp", min: 0, max: 1, step: 0.01 }, { k: "painted", label: "Read the art's painted light / dark", bool: true }, { k: "paint", label: "Painted layer strength", min: 0, max: 1, step: 0.01 }] },
+  { type: "lightmap", label: "Light map (rim / highlight)", icon: "✦", note: "Where lights paint a rim / highlight in their colour (only on the side facing them). Auto rim strip, plus what you paint (🖌 Draw map)", defaults: { rim: 1, rimW: 0.02, inner: 0.6, paint: 1 },
+    params: [{ k: "rim", label: "Rim strength", min: 0, max: 2, step: 0.01 }, { k: "rimW", label: "Auto rim width", min: 0, max: 0.08, step: 0.001 }, { k: "inner", label: "Highlight strength", min: 0, max: 1.5, step: 0.01 }, { k: "paint", label: "Painted layer strength", min: 0, max: 1, step: 0.01 }] },
   { type: "wiggle", label: "Wiggle (noise)", icon: "〰", note: "Organic random micro-motion: idle life, hand-held shake, floating", defaults: { pos: 12, rot: 3, scale: 0, freq: 0.6, octaves: 2, seed: 1 },
     params: [{ k: "pos", label: "Position", min: 0, max: 300 }, { k: "rot", label: "Rotation°", min: 0, max: 90 }, { k: "scale", label: "Scale %", min: 0, max: 50 }, { k: "freq", label: "Speed (Hz)", min: 0.02, max: 8, step: 0.01 }, { k: "octaves", label: "Detail", min: 1, max: 4, step: 1 }, { k: "seed", label: "Seed", min: 0, max: 999, step: 1 }] },
   { type: "wave", label: "Wave (oscillator)", icon: "∿", note: "A steady rhythm on one property: breathing, hovering, pulsing, swinging", defaults: { prop: "y", shape: "sine", amp: 20, freq: 0.5, phase: 0, spread: 0.15 },

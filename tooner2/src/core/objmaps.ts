@@ -8,6 +8,7 @@
 // - Instead of auto, a normal / mask PNG can be imported (aligned to the object's box).
 // Maps are stored like any texture: normal RGB (OpenGL convention: green = up), mask RG; alpha 255.
 import type { Scene } from "./types";
+import type { Modifier } from "./mods";
 
 export interface MapSpec {
   on?: boolean;
@@ -18,6 +19,7 @@ export interface MapSpec {
   rim: number;        // rim strength (0..2)
   inner: number;      // inner rims along seams (0..1)
   painted?: boolean;  // read the form from the light / dark painted in the art (default on); off = the outline form only
+  paintN?: string; paintM?: string; paintK?: number; paintKM?: number;      // painted layers (scene.textures, over the object's whole box) + their strengths (round 9e)
   normalTex?: string; maskTex?: string; flipG?: boolean;      // imported maps (scene.textures); flipG = DirectX normal map (green down)
 }
 export const MAP_DEF: MapSpec = { on: true, depth: 1, detail: 0, sharp: 0.5, rimW: 0.02, rim: 1, inner: 0 };      // detail (seam grooves) off: on flat vector art they outline every painted shape (emboss)
@@ -184,4 +186,20 @@ export function buildMaps(px: ArrayLike<number>, w: number, h: number, spec: Pic
     mask[o + 2] = Math.round(((S[i] - 0.4) / 1.4) * 255);      // the painted shading (1 = none)
   }
   return { normal, mask };
+}
+
+// the maps an object really uses: its own setting / auto by kind, then its Normal map / Light map modifiers, then its painted layers
+export interface MapPaint { n?: string; m?: string }
+export const paintOf = (n: { extra?: Record<string, unknown> } | undefined): MapPaint | undefined => n?.extra?.mapPaint as MapPaint | undefined;
+export function specFor(n: { extra?: Record<string, unknown>; gen?: { asset: string } }, auto: boolean, mods?: { m: Modifier }[]): MapSpec | null {
+  let sp = mapsFor(n, auto);
+  const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+  let k = 1, km = 1;
+  for (const { m } of mods ?? []) {
+    if (m.type === "normalmap") { sp = { ...(sp ?? MAP_DEF), on: true, depth: num(m.p.depth, 1), sharp: num(m.p.sharp, 0.5), painted: m.p.painted !== false }; k = num(m.p.paint, 1); }
+    else if (m.type === "lightmap") { sp = { ...(sp ?? MAP_DEF), on: true, rim: num(m.p.rim, 1), rimW: num(m.p.rimW, 0.02), inner: num(m.p.inner, 0.6) }; km = num(m.p.paint, 1); }
+  }
+  const pt = paintOf(n);
+  if (sp && pt && (pt.n || pt.m)) sp = { ...sp, paintN: pt.n, paintM: pt.m, paintK: k, paintKM: km, inner: pt.m ? Math.max(sp.inner, 0.6) : sp.inner };
+  return sp;
 }

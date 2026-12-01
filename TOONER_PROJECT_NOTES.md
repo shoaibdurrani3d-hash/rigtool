@@ -436,3 +436,14 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - The backdrop copy for overlay / colour blends and water is RGBA16F while drawing into the HDR buffer (a float framebuffer cannot be
   copied into RGB8).
 - Test: stage6a (8).
+
+### Round 9e: Normal map / Light map modifiers + map painter
+- Modifiers (core/mods.ts, group "Lighting maps"): `normalmap` (form depth, soft/sharp, read painted light, painted layer strength) and
+  `lightmap` (rim strength, auto rim width, highlight strength, painted layer strength). `specFor` (objmaps.ts) merges an object's own Maps
+  setting / auto-by-kind, its modifiers and its painted layers (`extra.mapPaint = { n, m }`, textures in scene.textures).
+- Painter (`src/ui/MapPainter.tsx`, opened by "🖌 Draw map" on the modifier card or the Maps section): movable window over the object's art
+  (rest pose, its whole box); tools Brush, Pen (click points, Fill: inside the object), Gradient (normal: a bend along the drag; light: a
+  fading highlight), Dome (normal: a round bump) / Light spot, Eraser; direction ball + quick directions for normals; light paint =
+  Highlight (green) / Rim (red) / No light (black, removes). Each stroke = one undo step, saved as a PNG texture; the object relights.
+- renderMaps mixes the painted layers over the auto / imported maps (each map takes its part of the object's box: generators, SVG objects).
+- Test: tests/browser/stage6b.cjs; shot docs/shots/ui/map-painter.png.

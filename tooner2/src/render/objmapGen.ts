@@ -54,7 +54,7 @@ export function mapArt(scene: Scene, owner: SceneNode, item?: string, obj?: stri
 export const mapRes = (screenPx: number) => (screenPx <= 90 ? 64 : screenPx <= 200 ? 128 : screenPx <= 420 ? 256 : 384);
 
 export interface MapOut { data: Uint8Array; W: number; H: number; s: number; x0: number; y0: number }
-export function renderMaps(art: MapArt, spec: MapSpec, res: number): MapOut | null {
+export function renderMaps(art: MapArt, spec: MapSpec, res: number, full?: MapArt["box"]): MapOut | null {      // full = the whole object's box (painted layers cover it)
   const bw = art.box.x1 - art.box.x0, bh = art.box.y1 - art.box.y0, s = res / Math.max(bw, bh);
   const W = Math.max(4, Math.ceil(bw * s) + 4), H = Math.max(4, Math.ceil(bh * s) + 4), x0 = art.box.x0 - 2 / s, y0 = art.box.y0 - 2 / s;
   if (typeof OffscreenCanvas === "undefined") return null;
@@ -69,7 +69,12 @@ export function renderMaps(art: MapArt, spec: MapSpec, res: number): MapOut | nu
     const c2 = new OffscreenCanvas(W, H), x2 = c2.getContext("2d", { willReadFrequently: true })!;
     x2.drawImage(img, 2, 2, W - 4, H - 4); return x2.getImageData(0, 0, W, H).data;
   };
-  const nIn = pic(spec.normalTex), mIn = pic(spec.maskTex), out = new Uint8Array(W * 2 * H * 4);
+  const painted = (id: string | undefined): Uint8ClampedArray | null => {      // a painted layer (over the whole object's box): this map's part of it
+    const img = id ? texImage(id) : undefined, B = full ?? art.box; if (!img) return null;
+    const c2 = new OffscreenCanvas(W, H), x2 = c2.getContext("2d", { willReadFrequently: true })!;
+    x2.drawImage(img, (B.x0 - x0) * s, (B.y0 - y0) * s, (B.x1 - B.x0) * s, (B.y1 - B.y0) * s); return x2.getImageData(0, 0, W, H).data;
+  };
+  const nIn = pic(spec.normalTex), mIn = pic(spec.maskTex), pN = painted(spec.paintN), pM = painted(spec.paintM), pk = spec.paintK ?? 1, pkm = spec.paintKM ?? 1, out = new Uint8Array(W * 2 * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4, o = (y * W * 2 + x) * 4, om = o + W * 4;
     if (nIn && nIn[i + 3] > 8) { out[o] = nIn[i]; out[o + 1] = spec.flipG ? 255 - nIn[i + 1] : nIn[i + 1]; out[o + 2] = nIn[i + 2]; }
@@ -77,6 +82,8 @@ export function renderMaps(art: MapArt, spec: MapSpec, res: number): MapOut | nu
     const sB = nIn ? 109 : auto.mask[i + 2];      // painted shading to lift off (109 = none: an imported normal map does not read it)
     if (mIn) { out[om] = mIn[i]; out[om + 1] = mIn[i + 1]; out[om + 2] = sB; }
     else { out[om] = auto.mask[i]; out[om + 1] = auto.mask[i + 1]; out[om + 2] = sB; }
+    if (pN && pN[i + 3]) { const a = (pN[i + 3] / 255) * pk; out[o] += (pN[i] - out[o]) * a; out[o + 1] += (pN[i + 1] - out[o + 1]) * a; out[o + 2] += (pN[i + 2] - out[o + 2]) * a; }
+    if (pM && pM[i + 3]) { const a = (pM[i + 3] / 255) * pkm; out[om] += (pM[i] - out[om]) * a; out[om + 1] += (pM[i + 1] - out[om + 1]) * a; }
     out[o + 3] = out[om + 3] = 255;
   }
   return { data: out, W, H, s, x0, y0 };

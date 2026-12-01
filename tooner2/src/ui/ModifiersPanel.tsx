@@ -1,8 +1,9 @@
 // Modifiers tab (A3): the scene's modifier stack. Add a modifier (it starts with the selected objects in its affect list), switch it on / off,
 // rename, reorder, delete; edit its affect list (add / set from the selection, select them, remove one) and its settings - every number has a
 // keyframe button (◇ / ◆), so a modifier can grow, calm down or change speed over time.
+import { openPainter } from "./MapPainter";
 import type { Id, Scene } from "../core/types";
-import { DEFORM, DESTROY, MOD_TYPES, PHYS, STROKE, STYLE, WARP_STYLES, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
+import { DEFORM, DESTROY, MAPMODS, MOD_TYPES, PHYS, STROKE, STYLE, WARP_STYLES, modMeta, newMod, type ModType, type Modifier } from "../core/mods";
 import { exampleScene } from "../core/examples";
 import { newDoc } from "../core/doc";
 import { ANCHORS, handles, startPick } from "./modHandles";
@@ -36,7 +37,8 @@ export function ModifiersPanel() {
     <h4>Modifiers <span className="dim">({mods.length})</span></h4>
     <label className="prop"><span>Add</span><select className="mod-add" value="" onChange={(e) => { if (e.target.value) add(e.target.value); }}>
       <option value="">+ add a modifier…</option>
-      <optgroup label="Motion">{MOD_TYPES.filter((t) => !PHYS.includes(t.type) && !DEFORM.includes(t.type) && !STROKE.includes(t.type) && !STYLE.includes(t.type) && !DESTROY.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Lighting maps">{MOD_TYPES.filter((t) => MAPMODS.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Motion">{MOD_TYPES.filter((t) => !MAPMODS.includes(t.type) && !PHYS.includes(t.type) && !DEFORM.includes(t.type) && !STROKE.includes(t.type) && !STYLE.includes(t.type) && !DESTROY.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Warp (Illustrator)">{WARP_STYLES.map(([k, l]) => <option key={k} value={"warp:" + k}>⌇ {l}</option>)}</optgroup>
       <optgroup label="Deform">{MOD_TYPES.filter((t) => DEFORM.includes(t.type) && !STROKE.includes(t.type) && t.type !== "warp").map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Stroke & copies">{MOD_TYPES.filter((t) => STROKE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
@@ -72,6 +74,7 @@ function ModCard({ m, i, n, scene, sel }: { m: Modifier; i: number; n: number; s
       {(ANCHORS[m.type] ?? []).map((a) => <button key={a.key} className="mod-anchor" data-anchor={a.key} title={`Click, then click on the canvas to put the ${a.label.toLowerCase()} there (like setting an anchor in After Effects)`} onClick={() => startPick(m.id, a)}>⌖ {a.label}</button>)}
       {HANDLE_TYPES.includes(m.type) ? <button className="mod-own-handles" title="Show only this modifier's handles on the canvas and drag them" onClick={() => { handles.focus = m.id; useApp.setState({ tool: "modhandles" }); }}>✥ Handles</button> : null}
     </div> : null}
+    {MAPMODS.includes(m.type) ? <div className="row"><button className="mod-draw-map" title="Open the painter: brush, pen, gradient and dome over the object; it relights as you paint" onClick={() => { const t = sel.find((q) => m.targets.includes(q)) ?? m.targets[0]; if (!t) { S().say("Put an object in the list first (select it, then + sel)"); return; } openPainter(t, m.type === "normalmap" ? "normal" : "light"); }}>🖌 Draw map</button></div> : null}
     {m.type === "lattice" ? <div className="row"><button className="mod-cage" title="Drag the cage points on the canvas" onClick={() => { cage.mod = m.id; if (!m.targets.length) { S().say("Put an object in its list first (+ Add selected)"); return; } useApp.setState({ tool: "cage" }); }}>▦ Edit cage on canvas</button><button className="mod-cage-reset" onClick={() => edit(m.id, (q) => ({ ...q, p: { ...q.p, pts: "" } }), "Reset cage")}>Reset</button></div> : null}
     <div className="mod-aff">
       <span className="dim">Affects:</span>

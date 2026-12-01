@@ -9,7 +9,7 @@ import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, lo
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder } from "../core/doc";
-import { mapLightOf, mapsFor, mapsOf, type MapSpec } from "../core/objmaps";
+import { mapLightOf, specFor, type MapSpec } from "../core/objmaps";
 import { MAP_SKIP, mapArt, mapRes, renderMaps, type MapArt } from "./objmapGen";
 import { blobShape, dayShadowAt, sunStretch, type DayKey } from "../core/dayshadow";
 import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, topShadows, type Aim, type ShadeSpec } from "../core/shading";
@@ -572,7 +572,7 @@ export class Renderer {
           if (co && !shadowing) drawCallout(nd.id, (nd.extra as { tm: TMSpec }).tm, co, local, o, nd.depth, tm);      // the arrow / pin (behind the label)
           const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask, gs = (nd.extra as { shade?: ShadeSpec } | undefined)?.shade, prev = shadeCur, tms = (nd.extra as { tm?: TMSpec } | undefined)?.tm, prevTm = tmCur;
           if (tms) tmCur = { spec: tms, all: tmDisplay(tms) };      // a Text Motion block: its shapes animate per unit
-          const prevMap = mapCur, gms = mapsFor(nd, mapAuto);
+          const prevMap = mapCur, gms = specFor(nd, mapAuto, MI?.get(nd.id));
           if (gms) mapCur = { spec: gms, oid: nd.gen ? null : nd.id, gid: nd.id, oW: affMul(camAff(cam, fw, fh, nd.depth), local) };
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
           walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; continue;
@@ -647,7 +647,7 @@ export class Renderer {
           if (!this.entries.has(v.under) && !this.held.has(v.under)) jobs.push({ key: v.under, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k: kl, ...(nd.blur ? { blur: nd.blur } : {}), ...(mask ? { mask } : {}), ...(bump ? { bump } : {}) });
         }
         if (!shadowing && !shading && !wa && nd.depth > 0 && nd.fill && !MAP_SKIP.test(nd.name) && !(nd.glow && nd.glow.strength > 0)) {      // object maps (9d)
-          const own = mapsOf(nd);
+          const own = specFor(nd, false, MI?.get(nd.id));
           const obj = (nd.extra as { obj?: string } | undefined)?.obj;      // a part of an imported drawing: its object's own map ("-" = flat)
           if (own) v.mp = { spec: own, oid: nd.id, oW: m };
           else if (mapCur && obj !== "-") v.mp = { spec: mapCur.spec, oid: (mapCur.oid ?? mapCur.gid + "@" + (nd.gi ?? nd.id)) + (obj ? "#" + obj.replace(/~$/, "") : ""), oW: mapCur.oW };      // a generator: one map per item
@@ -890,16 +890,16 @@ export class Renderer {
   mapView = 0;      // 0 = lit colour, 1 = show the normal maps, 2 = show the masks
   private mapLast = new Map<Id, string>();
   private mapMeta = new Map<string, { s: number; x0: number; y0: number; W: number }>();
-  private mapQ = new Map<string, { art: MapArt; spec: MapSpec; res: number }>();
+  private mapQ = new Map<string, { art: MapArt; spec: MapSpec; res: number; full?: MapArt["box"] }>();
   private mapFor(scene: Scene, mp: { spec: MapSpec; oid: Id; oW: Aff }, ppu: number): { B: Aff; page: number; du: number } | null {
     const mt0 = /^([^@#]+)(?:@([^#]+))?(?:#(.+))?$/.exec(mp.oid), owner = mt0 ? scene.nodes[mt0[1]] : undefined; if (!owner || !mt0) return null;
     const art = mapArt(scene, owner, mt0[2], mt0[3]); if (!art) return null;
     const sp = mp.spec, res = mapRes(Math.max(art.box.x1 - art.box.x0, art.box.y1 - art.box.y0) * affScale(mp.oW) * ppu);
-    const texWait = (sp.normalTex && !this.texOk(scene, sp.normalTex)) || (sp.maskTex && !this.texOk(scene, sp.maskTex));
-    const key = "M|" + art.sig + "|" + [sp.detail, sp.rimW, sp.normalTex ?? "", sp.maskTex ?? "", sp.flipG ? 1 : 0, sp.painted === false ? 0 : 1, res].join(",") + "@0";
+    const texWait = [sp.normalTex, sp.maskTex, sp.paintN, sp.paintM].some((t) => t && !this.texOk(scene, t));
+    const key = "M|" + art.sig + "|" + [sp.detail, sp.rimW, sp.normalTex ?? "", sp.maskTex ?? "", sp.flipG ? 1 : 0, sp.painted === false ? 0 : 1, sp.paintN ?? "", sp.paintM ?? "", sp.paintK ?? 1, sp.paintKM ?? 1, res].join(",") + "@0";
     let use = key;
     if (!this.entries.has(key) || !this.mapMeta.has(key)) {
-      if (!texWait && !this.mapQ.has(key)) this.mapQ.set(key, { art, spec: sp, res });
+      if (!texWait && !this.mapQ.has(key)) this.mapQ.set(key, { art, spec: sp, res, full: sp.paintN || sp.paintM ? mapArt(scene, owner)?.box : undefined });
       const last = this.mapLast.get(mp.oid); if (!last || !this.entries.has(last) || !this.mapMeta.has(last)) return null;
       use = last;
     } else this.mapLast.set(mp.oid, key);
@@ -911,7 +911,7 @@ export class Renderer {
     const T = performance.now(); let made = false;
     for (const [key, j] of this.mapQ) {
       this.mapQ.delete(key);
-      const out = renderMaps(j.art, j.spec, j.res); if (!out) continue;
+      const out = renderMaps(j.art, j.spec, j.res, j.full); if (!out) continue;
       let slot = this.atlas.alloc(out.W * 2, out.H);
       while (!slot && this.evict()) slot = this.atlas.alloc(out.W * 2, out.H);
       if (!slot) continue;
