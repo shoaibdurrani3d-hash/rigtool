@@ -96,7 +96,7 @@ export function LightsEditor() {
 // the shadows this light throws + the inner shade it gives (round 8a): objects with Cast shadow / Inner shade use these unless they tick
 // "own settings". One shadow per object; nearer the light = sharper and darker, further = softer, longer, fainter.
 function LightShadows({ L, set }: { L: Light; set: (p: Partial<LightShadow>) => void }) {
-  const sh = shadowOfLight(L);
+  const sh = shadowOfLight(L), top = useApp((s) => s.doc.scene.shadowView === "top");
   return <div className="light-shadows">
     <h5>Shadows</h5>
     <label className="prop chk"><input type="checkbox" className="lsh-on" checked={sh.on} onChange={(e) => set({ on: e.target.checked })} /><span>Throws shadows and shade</span></label>
@@ -105,6 +105,7 @@ function LightShadows({ L, set }: { L: Light; set: (p: Partial<LightShadow>) => 
       {sh.kind === "soft" ? <Range k="lshSoft" label="Softness" value={sh.soft} min={0} max={2} on={(v) => set({ soft: v })} /> : null}
       <Range k="lshOp" label="Shadow strength" value={sh.op} min={0} max={1} on={(v) => set({ op: v })} />
       <Range k="lshLen" label="Shadow length" value={sh.len} min={0.2} max={3} on={(v) => set({ len: v })} />
+      {top ? <Range k="lshH" label="Light height (top view)" value={sh.height} min={20} max={3000} step={5} on={(v) => set({ height: v })} /> : null}
       <label className="prop"><span>Shadow colour</span><input type="color" className="lsh-color" value={sh.color} onChange={(e) => set({ color: e.target.value })} /></label>
       <Range k="lshShade" label="Inner shade size" value={sh.shade} min={0.02} max={1} on={(v) => set({ shade: v })} />
       <Range k="lshShadeOp" label="Inner shade strength" value={sh.shadeOp} min={0} max={1} on={(v) => set({ shadeOp: v })} />

@@ -15,8 +15,9 @@ export const SHADE_TYPES: { v: ShadeSpec["type"]; label: string }[] = [{ v: "sof
 
 // the shadow settings of a light (round 8a): the light decides how the shadows it throws look and how strong the inner shade is on the
 // side away from it; objects only switch "Inner shade" / "Cast shadow" on (or tick "own settings" to override)
-export interface LightShadow { on?: boolean; kind?: "soft" | "sharp"; soft?: number; op?: number; color?: string; len?: number; shade?: number; shadeOp?: number; shadeColor?: string }
-export const SHADOW_DEF: Required<LightShadow> = { on: true, kind: "soft", soft: 0.5, op: 0.5, color: "#0a1420", len: 1, shade: 0.3, shadeOp: 0.55, shadeColor: "#0a1420" };
+// height = how high the light hangs above the ground (top view: with the object's height it sets how long the shadow is)
+export interface LightShadow { on?: boolean; kind?: "soft" | "sharp"; soft?: number; op?: number; color?: string; len?: number; shade?: number; shadeOp?: number; shadeColor?: string; height?: number }
+export const SHADOW_DEF: Required<LightShadow> = { on: true, kind: "soft", soft: 0.5, op: 0.5, color: "#0a1420", len: 1, shade: 0.3, shadeOp: 0.55, shadeColor: "#0a1420", height: 400 };
 export const shadowOfLight = (L: { shadow?: LightShadow } | undefined): Required<LightShadow> => ({ ...SHADOW_DEF, ...(L?.shadow ?? {}) });
 export type Src = { x: number; y: number; w: number; r: number; sh: Required<LightShadow> };      // a light that can throw shadows: position, strength, range, its shadow settings
 const num = (v: unknown, d = 0) => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v !== "" && isFinite(+v) ? +v : d);
@@ -64,6 +65,21 @@ export function lightShadows(src: Src[], bx: number, by: number, opts: { blur: n
     const sharp = opts.own ? opts.sharp : sh.kind === "sharp", soft = opts.own ? opts.blur : sh.soft * 24;
     return { angle, length, blur: sharp ? 0 : soft * (0.25 + far * 1.5), op: Math.min(1, o.w) * (1 - far * 0.45) * (opts.own ? 1 : sh.op / 0.45), ...(opts.own ? {} : { color: sh.color }) };
   });
+}
+
+// top view (round 9 step 2): seen from above, a light hanging at height Hl over the ground and an object of height H standing at (cx, cy):
+// the shadow is the object pushed straight AWAY from the light - every point p goes to L + (p - L) * f, f = Hl / (Hl - H) (a pinhole
+// projection; the renderer draws copies from f = 1 to f so the shadow joins the object). Near the light = short, far = long, a light
+// lower than the object = very long (capped). One per light in reach (strongest first); blur grows with distance, strength falls off.
+export interface TopShadow { x: number; y: number; f: number; blur: number; op: number; color?: string }
+export function topShadows(src: Src[], cx: number, cy: number, H: number, opts: { blur: number; sharp: boolean; own?: boolean }, max = 3): TopShadow[] {
+  return src.map((q) => { const d = Math.hypot(cx - q.x, cy - q.y); return { q, d, w: Math.min(1, q.w * 1.5) * Math.max(0, 1 - (d / (q.r * 1.6)) ** 2) }; })
+    .filter((o) => o.w > 0.02).sort((a, b) => b.w - a.w).slice(0, max).map((o) => {
+      const sh = o.q.sh, Hl = Math.max(10, sh.height ?? 400), far = Math.min(1, o.d / (o.q.r * 1.2));
+      const f0 = H >= Hl * 0.85 ? 6 : Math.min(6, Hl / (Hl - H)), f = 1 + (f0 - 1) * (opts.own ? 1 : sh.len);
+      const sharp = opts.own ? opts.sharp : sh.kind === "sharp", soft = opts.own ? opts.blur : sh.soft * 24;
+      return { x: o.q.x, y: o.q.y, f, blur: sharp ? 0 : soft * (0.4 + far * 1.4), op: Math.min(1, o.w) * (1 - far * 0.45) * (opts.own ? 1 : sh.op / 0.45), ...(opts.own ? {} : { color: sh.color }) };
+    });
 }
 
 // the inner shade layers of a shape: each = a crescent (the shape minus itself shifted toward / away from the light by "shift" x size),

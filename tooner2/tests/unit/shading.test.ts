@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyScene } from "../../src/core/doc";
 import { newLight } from "../../src/gen/lightsets";
-import { lightDir, lightShadows, lightSources, shadeLayers, defaultShade, shadeFrom, mainLight } from "../../src/core/shading";
+import { lightDir, lightShadows, lightSources, shadeLayers, defaultShade, shadeFrom, mainLight, topShadows } from "../../src/core/shading";
 
 describe("light direction", () => {
   it("points to the sun, else the strongest nearby light, else the key light, else top-left", () => {
@@ -47,5 +47,18 @@ describe("shade settings from the light", () => {
     expect(shadeFrom({ ...d, own: true }, m).amount).toBe(d.amount);
     expect(shadeFrom({ ...d, light: "angle" }, m).amount).toBe(d.amount);
     expect(shadeFrom(d, null)).toBe(d);
+  });
+});
+describe("top view shadows", () => {
+  it("pushed away from the lamp about its position; lower lamp or taller object = longer; out of reach = none", () => {
+    const L = { ...newLight("point", 1920, 1080), x: 960, y: 540, radius: 1500, intensity: 1 };
+    const src = lightSources({ ...emptyScene(), lights: [L] }), [a] = topShadows(src, 600, 700, 60, { blur: 6, sharp: false });
+    expect(a.x).toBe(960); expect(a.y).toBe(540); expect(a.f).toBeCloseTo(400 / 340);      // light height 400 by default
+    const low = topShadows(lightSources({ ...emptyScene(), lights: [{ ...L, shadow: { height: 120 } }] }), 600, 700, 60, { blur: 6, sharp: false })[0];
+    expect(low.f).toBeGreaterThan(a.f); expect(topShadows(src, 600, 700, 200, { blur: 6, sharp: false })[0].f).toBeGreaterThan(a.f);
+    expect(topShadows(src, 600, 700, 5000, { blur: 6, sharp: false })[0].f).toBe(6);      // taller than the light: capped
+    // a point of the object maps away from the lamp
+    const px = 600, py = 700, qx = a.x + (px - a.x) * a.f, qy = a.y + (py - a.y) * a.f; expect(qx).toBeLessThan(px); expect(qy).toBeGreaterThan(py);
+    expect(topShadows(src, 5000, 5000, 60, { blur: 6, sharp: false })).toEqual([]);
   });
 });

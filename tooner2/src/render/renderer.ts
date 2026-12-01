@@ -9,7 +9,7 @@ import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, lo
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder } from "../core/doc";
-import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, type Aim, type ShadeSpec } from "../core/shading";
+import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, topShadows, type Aim, type ShadeSpec } from "../core/shading";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
 import { poseNode } from "../core/anim";
@@ -312,10 +312,10 @@ export class Renderer {
     let shadowing: CastSpec | null = null;
     const baseCache = new Map<Id, [number, number]>(), baseOf = (id: Id): [number, number] => {      // the bottom middle of an object (world)
       let b = baseCache.get(id); if (b) return b;
-      let x0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      const eat = (q: SceneNode) => { if (q.kind === "group") { q.children.forEach((c) => scene.nodes[c] && eat(scene.nodes[c])); return; } const g = geomBox(q.geom), W = worldAff(scene, q, false); for (const [x, y] of [[g.x0, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.x0, g.y1]]) { const pt = affApply(W, x, y); x0 = Math.min(x0, pt[0]); x1 = Math.max(x1, pt[0]); y1 = Math.max(y1, pt[1]); } };
-      eat(scene.nodes[id]); b = x1 > x0 ? [(x0 + x1) / 2, y1] : [0, 0]; baseCache.set(id, b); return b;
-    };
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      const eat = (q: SceneNode) => { if (q.kind === "group") { q.children.forEach((c) => scene.nodes[c] && eat(scene.nodes[c])); return; } const g = geomBox(q.geom), W = worldAff(scene, q, false); for (const [x, y] of [[g.x0, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.x0, g.y1]]) { const pt = affApply(W, x, y); x0 = Math.min(x0, pt[0]); x1 = Math.max(x1, pt[0]); y0 = Math.min(y0, pt[1]); y1 = Math.max(y1, pt[1]); } };
+      eat(scene.nodes[id]); b = x1 > x0 ? [(x0 + x1) / 2, y1] : [0, 0]; baseCache.set(id, b); boxCache.set(id, x1 > x0 ? [x0, y0, x1, y1] : [0, 0, 0, 0]); return b;
+    }, boxCache = new Map<Id, [number, number, number, number]>(), boxOf = (id: Id) => { baseOf(id); return boxCache.get(id)!; };      // its world box (x0, y0, x1, y1)
     // a callout's arrow + head, from the label's edge to its target (drawn on over its frames, fading with the block's out)
     const drawCallout = (gid: Id, spec: TMSpec, c: Callout, L: Aff, op: number, depth: number, tm: number) => {
       const A = c.arrow; if (A.style === "none" && A.head === "none") return;
@@ -340,6 +340,38 @@ export class Renderer {
       }
       for (const it of items) { override.set(it.id, it); walk([it.id], I, op * fade, null, 0, [], false, tm, undefined, false); override.delete(it.id); }
     };
+    // top view cast shadows (round 9): the object (or a footprint) drawn again pushed AWAY from each light - copies scaled about the light
+    // from 1 to f (they join into one shadow, darker at the object, blurrier toward the tip) - or, with the sun / no lamp, slid along the
+    // sun's direction. B = its base now, wdx / wdy = how far modifiers / physics moved it.
+    const topCast = (id: Id, cs: CastSpec, B: [number, number], wdx: number, wdy: number, parent: Aff, op: number, wctx: WindMod | null, dfr: number, dctx: DefCtx[], tm0: number, fxc: Vis["fx"], sunOn: boolean, sharp: boolean, soft: number) => {
+      const bx = boxOf(id), w = bx[2] - bx[0], h = bx[3] - bx[1], cx = (bx[0] + bx[2]) / 2 + wdx, cy = (bx[1] + bx[3]) / 2 + wdy;
+      const H = cs.height ?? Math.max(10, Math.min(w, h) * 0.6), feet = cs.caster === "feet", span = Math.max(w, h);
+      const onto = cs.onto === "@below" ? belowOf(id, B[0], B[1]) ?? undefined : cs.onto;
+      let ids = [id], P = parent;
+      if (feet) {      // only a small footprint casts (characters seen from above): an ellipse under its middle
+        const fid = id + "~feet", fn: ShapeNode = { id: fid, kind: "shape", name: fid, parent: null, visible: true, locked: true, opacity: 1, depth: scene.nodes[id]?.depth ?? 1, t: { x: cx, y: cy, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: Math.max(4, w * 0.28), ry: Math.max(3, Math.min(w, h) * 0.16) }, fill: { type: "solid", color: "#000000" }, stroke: null };
+        override.set(fid, fn); ids = [fid]; P = [1, 0, 0, 1, 0, 0];
+      }
+      const draw = (M: Aff, a: number, blur: number, color?: string) => { shadowing = { ...cs, blur, onto, ...(color ? { color } : {}) }; walk(ids, affMul(M, P), a, feet ? null : wctx, dfr, feet ? [] : dctx, false, tm0, fxc, false); shadowing = null; };
+      // copies overlap near the object: each a little, together the full strength (the ones near the object count more: darkest at the
+      // object, fading to the tip); enough copies that they never show as stripes
+      const base = cs.opacity ?? 0.45, per = (tot: number, N: number) => 1 - Math.pow(1 - Math.min(0.95, tot), 2.2 / N), count = (reach: number) => Math.max(8, Math.min(48, Math.ceil(reach / Math.max(4, span * 0.08))));
+      const lamps = cs.lights !== false && !sunOn ? topShadows(srcL, cx, cy, H, { blur: soft, sharp, own: !!cs.own }) : [];
+      if (lamps.length) for (const q of lamps) {
+        const tot = (q.color ? 0.45 : base) * q.op;
+        const N = count((q.f - 1) * Math.hypot(cx - q.x, cy - q.y));      // how far the tip travels
+        for (let i = 1; i <= N; i++) { const f = 1 + ((q.f - 1) * i) / N; draw([f, 0, 0, f, q.x * (1 - f), q.y * (1 - f)], op * per(tot, N) * (1.7 - (1.4 * i) / N), q.blur * (0.25 + (0.75 * i) / N), q.color); }
+      }
+      else {      // the sun (its angle + length), else the key light's angle, else the set direction: a straight slide away from it
+        let dx: number, dy: number, len: number, tot = base, blur = sharp ? 0 : soft;
+        if (sunOn) { const v = lightDir(scene, cx, cy, sunSt, []), aim = shadowAim(sunSt!, cx, fw, fh); dx = -v[0]; dy = -v[1]; len = H * Math.max(0.3, aim.length) * 1.4; tot = base * sunSt!.shadowOp / 0.45; }
+        else if (scene.lights?.some((q) => q.on && q.type === "sun") && cs.lights !== false) { const v = lightDir(scene, cx, cy, null, []); dx = -v[0]; dy = -v[1]; len = H * 1.2; }
+        else { const a = ((cs.angle ?? 30) * Math.PI) / 180; dx = Math.cos(a); dy = Math.sin(a); len = H * (cs.length ?? 0.8) * 1.5; }
+        const N = count(len);
+        for (let i = 1; i <= N; i++) draw([1, 0, 0, 1, (dx * len * i) / N, (dy * len * i) / N], op * per(tot, N) * (1.7 - (1.4 * i) / N), blur * (0.3 + (0.7 * i) / N));
+      }
+      if (feet) override.delete(id + "~feet");
+    };
     const walk = (ids: Id[], parent: Aff, op: number, wctx: WindMod | null = null, dfr = 0, dctx: DefCtx[] = [], repOn = true, tm0 = time0, fxc: Vis["fx"] = fxRoot, echoOn = true) => {
       for (const id of ids) {
         let nd = override.get(id) ?? scene.nodes[id];
@@ -362,7 +394,12 @@ export class Renderer {
         }
         const cs = !shadowing && !shading && echoOn ? (nd.extra as { cast?: CastSpec } | undefined)?.cast : undefined;
         if (cs && cs.on !== false) {      // a cast shadow for ANY object: the object again, flat colour, laid on the ground from its base
-          const B = baseOf(id), sunOn = !!sunSt && cs.sun !== false, sharp = cs.kind === "sharp", soft = cs.blur ?? 6;
+          // where the object IS now: keys are in the pose already; modifiers + physics move it on top (round 9: the shadow used to stay at the start)
+          const ml0 = MI?.get(id), e0 = ml0 ? effectOf(scene, id, ml0, tm0) : null, p0 = phAt(tm0)?.get(id), mdx = (e0?.dx ?? 0) + (p0?.dx ?? 0), mdy = (e0?.dy ?? 0) + (p0?.dy ?? 0);
+          const wdx = parent[0] * mdx + parent[2] * mdy, wdy = parent[1] * mdx + parent[3] * mdy, B0 = baseOf(id), B: [number, number] = [B0[0] + wdx, B0[1] + wdy];
+          const sunOn = !!sunSt && cs.sun !== false, sharp = cs.kind === "sharp", soft = cs.blur ?? 6;
+          if (scene.shadowView === "top") { topCast(id, cs, B, wdx, wdy, parent, op, wctx, dfr, dctx, tm0, fxc, sunOn, sharp, soft); }
+          else {
           // the sun, else one far + near shadow per nearby light (pointing away from it), else the set direction
           const aims: Aim[] = sunOn ? [{ ...shadowAim(sunSt!, B[0], fw, fh), blur: sharp ? 0 : soft, op: sunSt!.shadowOp }]
             : cs.lights !== false && srcL.length ? lightShadows(srcL, B[0], B[1], { blur: soft, sharp, own: !!cs.own }) : [];
@@ -372,6 +409,7 @@ export class Renderer {
             const a = (aim.angle * Math.PI) / 180, cx = Math.cos(a) * aim.length, sy = Math.sin(a) * 0.5, ky = aim.length * (Math.abs(sy) < 0.08 ? (sy < 0 ? -0.08 : 0.08) : sy);
             const SHM: Aff = [1, 0, -cx, -ky, cx * B[1], B[1] * (1 + ky)];
             shadowing = { ...cs, blur: aim.blur, onto, ...(aim.color ? { color: aim.color } : {}) }; walk([id], affMul(SHM, parent), op * (aim.color ? 0.45 : cs.opacity ?? 0.45) * aim.op, wctx, dfr, dctx, false, tm0, fxc, false); shadowing = null;
+          }
           }
         }
         const ml = MI?.get(id);

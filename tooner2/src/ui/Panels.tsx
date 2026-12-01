@@ -279,6 +279,12 @@ function CastEditor({ ids }: { ids: Id[] }) {
   return <div className="cast-editor">
     <label className="prop chk"><input type="checkbox" className="cast-on" checked={!!c} onChange={(e) => set(e.target.checked ? {} : null, "on / off")} /><span>Cast shadow</span></label>
     {c ? <>
+      <div className="prop"><span>Scene view</span><div className="seg shadow-view">{([["side", "Side / 3/4"], ["top", "Top (from above)"]] as const).map(([v, l]) => <button key={v} data-v={v} className={(sc.shadowView ?? "side") === v ? "on" : ""} title={v === "top" ? "Seen from above: shadows fall away from each light, longer the taller the object and the lower the light (whole scene)" : "Seen from the side: shadows lie on the ground below the objects (whole scene)"} onClick={() => S().setScene({ ...S().doc.scene, shadowView: v }, "Shadows: " + l)}>{l}</button>)}</div></div>
+      {sc.shadowView === "top" ? <>
+        <Num label="Height (top view)" min={1} max={5000} value={c.height ?? 0} onSet={(v) => set({ height: v > 0 ? v : undefined }, "height")} />
+        <p className="dim">{c.height ? "" : "0 = automatic (from its size). "}Taller objects and lower lights give longer shadows.</p>
+        <div className="prop"><span>Casts from</span><div className="seg cast-caster">{([["shape", "Whole shape"], ["feet", "Feet only"]] as const).map(([v, l]) => <button key={v} data-v={v} className={(c.caster ?? "shape") === v ? "on" : ""} title={v === "feet" ? "Only a small footprint casts (characters seen from above)" : "The whole outline casts"} onClick={() => set({ caster: v }, l)}>{l}</button>)}</div></div>
+      </> : null}
       <label className="prop chk"><input type="checkbox" className="cast-sun" checked={c.sun !== false} onChange={(e) => set({ sun: e.target.checked }, "follow the sun")} /><span>Follow the sun (Sun &amp; time)</span></label>
       {lit ? <label className="prop chk"><input type="checkbox" className="cast-lights" checked={c.lights !== false} onChange={(e) => set({ lights: e.target.checked }, "from lights")} /><span>Shadows from nearby lights</span></label> : null}
       {fromLights ? <label className="prop chk"><input type="checkbox" className="cast-own" checked={!!c.own} onChange={(e) => set({ own: e.target.checked }, "own settings")} /><span>Own settings (else each light's shadow settings)</span></label> : null}
