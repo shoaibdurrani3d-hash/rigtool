@@ -3,7 +3,6 @@
 import { geomBox, paintGlow, paintShape, strokePad } from "../core/geom";
 import type { Geom, Paint, Stroke } from "../core/types";
 import type { Aff } from "../core/geom";
-import { surfaceMap, type SurfProfile } from "../core/surface";
 
 // glow: a blurred silhouette sprite (size in the shape's local units)
 // mask (phase 4): other shapes (in this shape's local space via rel) cut it - alpha or brightness, or inverted; bump: a height map (noise,
@@ -11,7 +10,7 @@ import { surfaceMap, type SurfProfile } from "../core/surface";
 export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number }      // blur = feather (local units): soft inner shade
 export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean }
 export interface RasterBump { src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; tex?: Paint; items?: MaskItem[] }
-export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump; surf?: { profile: SurfProfile; edge: number } }      // surf = draw the shape's surface map instead (round 9a)
+export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump }      // surf = draw the shape's surface map instead (round 9a)
 export interface RasterItem { key: string; x0: number; y0: number; w: number; h: number; px: number; py: number; pw: number; ph: number }      // local box (units) + its place in the batch bitmap (px)
 export interface BatchResult { bmp: ImageBitmap | null; W: number; H: number; items: RasterItem[]; empty: string[] }
 export const MAX_PX = 2040, SHEET = 2048, GAP = 2;
@@ -46,7 +45,6 @@ export function rasterBatch(jobs: RasterJob[]): { res: BatchResult; used: number
     if (it.job.glow) paintGlow(ctx, it.job.geom, it.job.glow.color, it.job.glow.size * it.k);
     else paintShape(ctx, it.job.geom, it.job.fill, it.job.stroke, (it.job.blur ?? 0) * it.k);
     ctx.restore();
-    if (it.job.surf && !it.job.glow) { const img = ctx.getImageData(it.px, it.py, it.pw, it.ph); surfaceMap(img.data, it.pw, it.ph, it.job.surf); ctx.putImageData(img, it.px, it.py); continue; }      // surface map: normals + rim mask from the outline
     if (it.job.bump && !it.job.glow) applyBump(ctx, it, it.job.bump);
     if (it.job.mask && !it.job.glow) applyMask(ctx, it, it.job.mask);
   }

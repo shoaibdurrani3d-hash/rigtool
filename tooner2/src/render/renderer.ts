@@ -9,7 +9,7 @@ import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, lo
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder } from "../core/doc";
-import { autoSurf, surfKey, surfaceOf, type SurfSpec } from "../core/surface";
+type SurfSpec = { depth: number; rim: number; rimGroup: "prop" | "char"; shine: number };      // object maps (next step) fill v.sf; the 9a outline surfaces were removed
 import { blobShape, dayShadowAt, sunStretch, type DayKey } from "../core/dayshadow";
 import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, topShadows, type Aim, type ShadeSpec } from "../core/shading";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
@@ -324,7 +324,6 @@ export class Renderer {
     // repainted node while that sub-walk runs); lights = the scene's shadow-throwing lights
     const override = new Map<Id, SceneNode>(), shadeNodes = new WeakMap<object, Map<string, ShapeNode>>(), srcL = lightSources(scene);
     let shadeCur: ShadeSpec | null = null, shading = false;
-    const SF = surfaceOf(scene); let surfCur: SurfSpec | null = null;      // surface lighting (9a): the scene switch + a group's / generator's surface
     let tmCur: { spec: TMSpec; all: string } | null = null;      // the Text Motion block being drawn
     const meterBusy = new Set<Id>(), artBusy = new Set<Id>();      // cards: a meter drawn through its cut / an object drawn inside a token
     const belowCache = new Map<Id, Id | null>(); let order: ShapeNode[] | null = null;
@@ -564,9 +563,7 @@ export class Renderer {
           const gm = (nd.extra as { mask?: MaskSpec } | undefined)?.mask, gs = (nd.extra as { shade?: ShadeSpec } | undefined)?.shade, prev = shadeCur, tms = (nd.extra as { tm?: TMSpec } | undefined)?.tm, prevTm = tmCur;
           if (tms) tmCur = { spec: tms, all: tmDisplay(tms) };      // a Text Motion block: its shapes animate per unit
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
-          const gsf = (nd.extra as { surf?: SurfSpec } | undefined)?.surf, prevSf = surfCur;
-          if (SF.on) { if (gsf) surfCur = gsf.off ? null : gsf; else if (nd.gen && SF.auto) surfCur = autoSurf(nd.gen.asset); }      // a group's surface: every shape in it (generators: by kind)
-          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; surfCur = prevSf; continue;
+          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; continue;
         }
         if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         if (shadowing) { const sb = shadowing.blur ?? 6; nd = { ...nd, fill: nd.fill ? { type: "solid", color: shadowing.color ?? "#0a1420" } : null, stroke: nd.stroke ? { ...nd.stroke, color: shadowing.color ?? "#0a1420" } : null, glow: undefined, water: undefined, ...(sb > 0 ? { blur: (nd.blur ?? 0) + sb } : {}), extra: undefined } as ShapeNode; }
@@ -630,13 +627,6 @@ export class Renderer {
           v.gk = gk; v.gsize = gsize;
           if (!this.entries.has(gk)) jobs.push({ key: gk, geom: nd.geom, fill: null, stroke: null, k, glow: { color: nd.glow.color, size: gsize } });
         }
-        // its surface map (9a): the same shape drawn as normals + rim mask, same size (so it sits at the same texel offsets); glowing parts
-        // (lamp glass, lit windows, fire) stay flat
-        const sfs = SF.on && !shadowing && !shading && !wa && nd.depth > 0 && !(nd.glow && nd.glow.strength > 0) && !/(light cone|light pool|glint|halo|lamp glass|flame|ember|cast shadow|light shape|shadow shape|lit windows?|blink)$/i.test(nd.name) ? ((nd.extra as { surf?: SurfSpec } | undefined)?.surf ?? surfCur) : null;
-        if (sfs && !sfs.off && sfs.depth > 0 && nd.fill) {
-          const nk = c + "|s" + surfKey(sfs) + "@" + k; v.sf = sfs; v.nk = nk;
-          if (!this.entries.has(nk)) jobs.push({ key: nk, geom: nd.geom, fill: { type: "solid", color: "#ffffff" }, stroke: nd.stroke ? { ...nd.stroke, color: "#ffffff" } : null, k, ...(nd.blur ? { blur: nd.blur } : {}), surf: { profile: sfs.profile, edge: sfs.edge } });
-        }
         vis.push(v);
         // inner shade (own or from its group): crescents on the side away from the light (and a lit rim for duo / tone), each = this shape
         // repainted, cut by itself shifted toward / away from the light
@@ -699,11 +689,7 @@ export class Renderer {
       const Lq = LT[i].light, su = Lq?.surf, grp = su?.rimGroup === "char" ? 0 : su?.rimGroup === "prop" ? 1 : -1, rimS = su?.rim ?? 0.6;
       LU.B.set([su?.blend === "multiply" ? 1 : su?.blend === "subtract" ? 2 : 0, su?.rimOnly ? -Math.max(0.01, rimS) : rimS, grp, su?.normals === false ? 0 : Math.max(10, (Lq ? Lq.shadow?.height ?? 400 : LT[i].r * 0.3) * (Lq ? camS : 1))], i * 4);
     }
-    {      // the key light for surfaces: toward the sun (Sun & time) / key light / top-left, raised by the elevation
-      const v = lightDir(scene, fw / 2, fh / 2, sunSt ?? null, []), e = (Math.max(5, Math.min(85, SF.elev)) * Math.PI) / 180, kc = sun ? (sun.kelvin ? kelvinRGB(sun.kelvin) : hex(sun.color)) : [1, 1, 1];
-      LU.K.set([v[0] * Math.cos(e), v[1] * Math.cos(e), Math.sin(e), SF.on ? Math.max(0, Math.min(0.95, SF.shade)) : 0]); LU.KR.set([kc[0], kc[1], kc[2], SF.on ? SF.rim : 0]);
-      const ac = hex(SF.ambient); LU.A.set([ac[0], ac[1], ac[2], SF.on ? Math.max(0, Math.min(1, SF.ambientAmt)) : 0]);
-    }
+    LU.K.set([0, 0, 1, 0]); LU.KR.set([1, 1, 1, 0]); LU.A.set([1, 1, 1, 0]);      // key / rim / ambient for surface maps: off until object maps exist
     for (let i = 0; i < nl; i++) { const q = LT[i]; LU.P.set([q.x, q.y, q.r, q.I], i * 4); LU.C.set(q.col, i * 3); LU.S.set(q.spot, i * 4); LU.X.set(q.X ?? [0, 0, 1, 0], i * 4); LU.Y.set(q.Y ?? [1, 0, 0, 0], i * 4); }
     const sunDir = sun ? [Math.cos((sun.angle * Math.PI) / 180), Math.sin((sun.angle * Math.PI) / 180)] : null;
     if (sun) LU.rim = hex(sun.color);
@@ -769,7 +755,7 @@ export class Renderer {
         if (mask || rim) la = [du, dv, rim, mask];
       }
       let sfa: number[] | undefined;
-      if (e && SF.on && v.nd.depth > 0 && !v.wa) {
+      if (e && v.sf && v.nd.depth > 0 && !v.wa) {
         sfa = [0, 0, 0, 0, 0, 1, 0, 1];      // lit by the scene (ambient)
         const ne = v.sf && v.nk && this.entries.get(v.key) === e ? this.entries.get(v.nk) : undefined;
         if (ne && v.sf) { sfa = [(ne.slot.x - e.slot.x) / sz, (ne.slot.y - e.slot.y) / sz, ne.slot.page, v.sf.depth, v.sf.rim, v.sf.rimGroup === "char" ? 0 : 1, v.sf.shine, 1]; this.pageUsed[ne.slot.page] = this.frame; }

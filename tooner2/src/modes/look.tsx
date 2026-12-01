@@ -6,7 +6,6 @@ import { gradientTool } from "../ui/tools";
 import { useApp } from "../ui/store";
 import type { ModeModule } from "./registry";
 import { LightSetups, LightsEditor } from "./lights";
-import { SurfaceScenePanel } from "../ui/SurfacePanel";
 import { lightTool } from "../ui/lightTool";
 import { SunPanel } from "./sunPanel";
 import { Section } from "../ui/Section";
@@ -40,7 +39,6 @@ function Panel() {
       <Section id="la-sun" title="☀ Sun & time of day" defaultOpen><SunPanel /></Section>
       <Section id="la-setups" title="💡 Light setups"><LightSetups /></Section>
       <Section id="la-lights" title="🔦 Lights" defaultOpen><LightsEditor /></Section>
-      <Section id="la-surface" title="🌓 Surface lighting (normal maps)"><SurfaceScenePanel /></Section>
       <Section id="la-moods" title="🎨 Moods, render & style">
       <div className="grid2">{MOODS.map((m) => <button key={m.id} data-mood={m.id} style={{ background: `linear-gradient(90deg, ${m.palette.slice(0, 4).join(",")})` }} onClick={() => { const s = useApp.getState(), sc = withBase(s.doc.scene); s.setScene({ ...sc, look: lookFromMood(m, sc.look.kit), frame: { ...sc.frame, bg: m.bg }, palette: [...m.palette] }, "Mood: " + m.label); }}>{m.label}</button>)}</div>
       <h4>Cartoon render</h4>

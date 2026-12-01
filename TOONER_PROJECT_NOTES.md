@@ -391,3 +391,13 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Map: dragging/panning follows the mouse exactly (was inverted vertically); the map framing is frozen during a drag. The camera is an object in the Map (body = move, yellow handle = aim).
 - Camera as an object: Outliner "Camera" selects "__camera"; "Edit the camera in the scene" (free view pulled back) shows a move/turn gizmo at the camera (G / R); I keys every channel (`keyAllCamera`); Auto-key (`autoKey`, toolbar + Project panel); `engine/cameraEdit.ts` applyCameraPatch.
 
+
+### Round 9 cleanup: 9a outline surfaces removed (object maps planned instead)
+- The owner rejected 9a: a normal map made from each shape's outline distance gives a bevel/emboss look. Unity's look comes from a
+  normal map of the object's FORM (cylinder / ball across the whole object, raised bands, grooves) + a thin rim-strip mask, one map per object.
+- Removed: `src/core/surface.ts`, the per-shape `surf` raster jobs, the Look & Light "Surface lighting" section, the Surface sections on
+  shapes / groups / generators, the light rim-only / rim group / normals options, `Scene.surface`, tests surface.test.ts + stage5y.cjs.
+- Kept: Light shape / Shadow shape buttons (shape inspector), light Blend (add / multiply / subtract), 9c (blob, caster, day shapes),
+  top-view shadows, and the shader slots for maps (`vNm` / `vNp`, `uLB`, `uKey` etc., off until object maps fill them).
+- Mockups: docs/shots/ui/maps-barrel.png (barrel: flat art + form normal + rim mask, lit 3 ways), docs/shots/ui/maps-mockup.png (Tooner art).
+- Planned build: 1 object maps + import PNG + map view, 2 auto from art (form normals + part grooves + rim strip), 3 drawn map layers, 4 library / generators.
