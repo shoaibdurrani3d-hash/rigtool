@@ -489,3 +489,17 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   more = real parallax), zoom = dolly in. Camera extras fps / frames: the add-on sets Blender's fps + frame range.
 - Not included: physics, sway / wind bends, item-level motion inside generators, animated lights / Sun & time, ground-band strips (static).
 - Test: stage6d (6). The animated file passes the glTF validator (0 errors / warnings) and plays in three.js.
+
+### Round 10c: Blender export - physics, item motion, sway, lights, ground bands
+- Physics (`physicsAt`) is added to each object (and its parents) every frame, like the renderer. Each card's reference shape (the first
+  with its own motion; a generator item's parts share it) plays bob / rise / drift / flicker / twinkle, so generator items move on their own.
+- Wind sway / fire lick: the card is cut in 10 rows with two shape keys (Sway right / Sway left: x grows with the square of the height above
+  the root, scaled to the largest bend); the weights are animated (0..1). Scene wind, a plant's own sway and Wind modifiers (objBend) count.
+- Fades (twinkle, embers, blink / flicker / wave-opacity modifiers): node extras `toonerAlpha`; the add-on (v0.2) puts a keyed "Tooner fade"
+  multiply on the material's alpha. Lights: position / spot aim / sun direction as glTF channels; strength (x the file's value) + colour as
+  extras `toonerAnim`, keyed by the add-on. Lamps drawn in an object are children of its card (move with it, fade with it). Sun & time:
+  the sun's direction, colour and strength follow the time; the drawn sun / moon travels with it. Camera extras `animStep` = sampled frames.
+- Ground bands slide sideways (at the distance of their middle) and toward / away when they move down / up (no rotation / bend).
+- No timeline: 10 s (240 frames) of the scene's own motion are exported. Still not included: deformers, stagger / freeze / posterize timing,
+  sky / grade changes of Sun & time, the flutter ripple of sway.
+- Test: stage6d (7); both animated files pass the glTF validator (0 / 0).

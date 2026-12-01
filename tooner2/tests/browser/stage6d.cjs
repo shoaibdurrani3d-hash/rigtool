@@ -74,6 +74,43 @@ const parseGlb = (b) => {
   ok(last[0] - first[0] > 1, `(6) it travels to the right in 3D (x ${first[0].toFixed(2)} -> ${last[0].toFixed(2)} m)`);
   const CT = read(An.samplers[ch(camN, "translation").sampler].output), cl = CT.slice(-3);
   ok(cl[0] > 0.1 && cl[2] < -0.1, `(6) the camera trucks right and dollies in (${cl.map((v) => v.toFixed(2)).join(", ")})`);
+  // ===== (7) round 10c: physics, each generator item's own motion, wind sway (shape keys), fades, keyed lights, Sun & time, a moving ground band
+  await S(() => {
+    const s = window.__t2.useApp.getState(), sc = s.doc.scene, mk = (id, x, y, c, ex) => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 120, h: 160 }, fill: { type: "solid", color: c }, stroke: null, ...(ex || {}) });
+    const nodes = {
+      Ground: { ...mk("Ground", 960, 840, "#506048"), geom: { type: "rect", w: 1920, h: 480 } },
+      Faller: mk("Faller", 300, 700, "#c06040"),
+      Grass: { ...mk("Grass", 700, 800, "#4a8040"), geom: { type: "rect", w: 60, h: 260 }, motion: [{ type: "sway", strength: 1, stiffness: 0.3, flutter: 0.2 }] },
+      Star: { ...mk("Star", 1500, 300, "#ffffff"), motion: [{ type: "twinkle", amount: 0.8, speed: 1 }] },
+      Boats: { id: "Boats", kind: "group", name: "Boats", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: ["B0", "B1"], gen: { asset: "rock", mode: "single", seed: 1, size: 60, variation: 0, colors: ["#555555", "#888888"], points: [] } },
+      B0: { ...mk("B0", 1100, 760, "#8080c0"), parent: "Boats", gi: 0, motion: [{ type: "bob", height: 30, speed: 0.5 }] },
+      B1: { ...mk("B1", 1350, 760, "#8080c0"), parent: "Boats", gi: 1, motion: [{ type: "bob", height: 30, speed: 0.5 }] },
+    };
+    s.loadDoc({ ...s.doc, scene: { ...sc, nodes, root: ["Ground", "Faller", "Grass", "Star", "Boats"], wind: { strength: 1, direction: 1, gustSize: 600, gustSpeed: 140 }, camera: { x: 0, y: 0, zoom: 1 },
+      lights: [{ id: "L1", type: "point", name: "Lamp", on: true, x: 400, y: 500, angle: 0, color: "#ffcc88", intensity: 1, radius: 300, spread: 30, rim: 0, halo: 0, link: "all", ids: [] }],
+      sun: { on: true, time: 8, warmth: 0, cloud: 0, strength: 1, horizon: 0.62, dir: 1, sky: true, shadows: true },
+      mods: [{ id: "g1", type: "gravity", name: "Gravity", on: true, targets: ["Faller"], p: { strength: 1, angle: 90 } }],
+      anim: { fps: 24, frames: 48, tracks: { Ground: { "t.x": [{ f: 0, v: 960 }, { f: 48, v: 1060 }] }, "light:L1": { x: [{ f: 0, v: 400 }, { f: 48, v: 900 }], intensity: [{ f: 0, v: 1 }, { f: 48, v: 3 }] }, "sun:": { time: [{ f: 0, v: 8 }, { f: 48, v: 17 }] } } } } });
+    window.__t2lastGlb = undefined;
+  });
+  await p.click(".glb-go"); await p.waitForFunction(() => !!window.__t2lastGlb, null, { timeout: 120000 });
+  const b4 = Buffer.from(await S(() => Array.from(window.__t2lastGlb))); if (process.env.OUT3) require("fs").writeFileSync(process.env.OUT3, b4);
+  const g4 = parseGlb(new Uint8Array(b4)), J4 = g4.json, A4 = J4.animations?.[0], nd = (nm) => J4.nodes.findIndex((n) => n.name === nm || n.name.startsWith(nm));
+  const ch4 = (node, path) => A4?.channels.find((c) => c.target.node === node && c.target.path === path);
+  const read4 = (acc) => { const a = J4.accessors[acc], v = J4.bufferViews[a.bufferView], n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type]; return Array.from(new Float32Array(g4.bin.buffer.slice(g4.bin.byteOffset + v.byteOffset, g4.bin.byteOffset + v.byteOffset + a.count * n * 4))); };
+  const fT = ch4(nd("Faller"), "translation"), fv = fT ? read4(A4.samplers[fT.sampler].output) : [];
+  ok(!!fT && fv[fv.length - 2] < fv[1] - 0.1, `(7) physics: the falling object drops in 3D (y ${fv[1]?.toFixed(2)} -> ${fv[fv.length - 2]?.toFixed(2)})`);
+  const gw = ch4(nd("Grass"), "weights"), gm = J4.meshes[J4.nodes[nd("Grass")].mesh];
+  ok(!!gw && gm.primitives[0].targets?.length === 2 && read4(A4.samplers[gw.sampler].output).some((v) => v > 0.5), "(7) wind sway: the plant bends (2 shape keys, weights animated)");
+  const i0 = J4.nodes.findIndex((n) => n.name === "Boats 0"), i1 = J4.nodes.findIndex((n) => n.name === "Boats 1"), c0 = ch4(i0, "translation"), c1 = ch4(i1, "translation");
+  const y0 = c0 ? read4(A4.samplers[c0.sampler].output).filter((_, i) => i % 3 === 1) : [], y1 = c1 ? read4(A4.samplers[c1.sampler].output).filter((_, i) => i % 3 === 1) : [];
+  ok(!!c0 && !!c1 && y0.some((v, i) => Math.abs(v - y1[i]) > 0.01), "(7) generator items bob each on their own (own channels, different motion)");
+  ok(Array.isArray(J4.nodes[nd("Star")].extras?.toonerAlpha) && Math.min(...J4.nodes[nd("Star")].extras.toonerAlpha) < 0.5, "(7) fades (twinkle) for the add-on to key");
+  const lamp = J4.nodes.findIndex((n) => n.name === "Lamp" && n.extensions?.KHR_lights_punctual);
+  ok(!!ch4(lamp, "translation") && J4.nodes[lamp].extras?.toonerAnim?.i.slice(-1)[0] > 2, "(7) keyed light: moves + gets stronger");
+  const sunN = J4.nodes.findIndex((n) => (n.name === "Sun & time" || n.name === "Sun") && n.extensions?.KHR_lights_punctual);
+  ok(!!ch4(sunN, "rotation") && !!J4.nodes[sunN].extras?.toonerAnim, "(7) Sun & time: the sun turns, its colour / strength change");
+  ok(!!ch4(nd("Ground"), "translation"), "(7) the ground band moves");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `${fails} FAILED` : "all ok"); process.exit(fails ? 1 : 0);

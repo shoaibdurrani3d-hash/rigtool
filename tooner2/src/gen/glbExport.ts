@@ -4,17 +4,20 @@
 // touches the ground, scaled so that from the camera it looks exactly like the Tooner frame (the picture is unchanged, but it has real
 // depth: lights, shadows, camera moves work). Layout "layers": cards stacked by Depth (multiplane). Plus the camera (lens in mm, eye
 // height), the lights (KHR_lights_punctual) and a ground plane to catch shadows (the Blender add-on makes it a shadow catcher).
-import type { Light, Scene, SceneNode, ShapeNode } from "../core/types";
+import type { Light, Motion, Scene, SceneNode, ShapeNode } from "../core/types";
 import { affApply, affInv, affMul, affOf, geomBox, paintShape, strokePad, worldAff, type Aff } from "../core/geom";
 import { applyPose } from "../core/anim";
 import { specFor } from "../core/objmaps";
-import { effectOf, modIndex } from "../core/mods";
+import { PHYS, effectOf, modIndex, type WindMod } from "../core/mods";
+import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
+import { physicsAt } from "../core/physics";
 import { applySun, kelvinRGB } from "../core/sun";
 import { isGuide } from "./assetTemplates";
 import { renderMaps, type MapArt } from "../render/objmapGen";
 
 export interface GlbOpts { layout: "ground" | "layers"; tex: number; lights: boolean; maps: boolean; lens: number; eye: number; anim: boolean }
 export const GLB_DEF: GlbOpts = { layout: "ground", tex: 1024, lights: true, maps: true, lens: 50, eye: 1.6, anim: true };
+const PHYS_T = new Set<string>(PHYS);
 const SKIP = /(cast shadow|light cone|light pool|light shape|shadow shape)$/i;      // 2D lighting fakes: Blender makes the real thing
 
 interface Card { name: string; art: MapArt; owner: SceneNode; W: Aff; order: number; depth: number }
@@ -76,10 +79,14 @@ class Glb {
     this.json.meshes.push({ name, primitives: [{ attributes: { POSITION: this.acc(pos, "VEC3", 34962, true), NORMAL: this.acc(nrm, "VEC3", 34962), TEXCOORD_0: this.acc(uv, "VEC2", 34962), TANGENT: this.acc(tan, "VEC4", 34962) }, indices: this.acc(idx, "SCALAR", 34963), material }] });
     return this.json.meshes.length - 1;
   }
-  strip(name: string, rows: number[][][], material: number): number {      // rows of [left, right] points top to bottom (a card laid in perspective)
+  // rows of [left, right] points top to bottom (a card laid in perspective, or a standing card cut in rows so it can bend: nv = its normal);
+  // targets = morph targets (shape keys): per vertex displacement
+  strip(name: string, rows: number[][][], material: number, nv = [0, 1, 0], targets?: Float32Array[]): number {
     const n = rows.length, pos = new Float32Array(n * 6), uv = new Float32Array(n * 4), nrm = new Float32Array(n * 6), tan = new Float32Array(n * 8), idx: number[] = [];
-    rows.forEach(([a, b], r) => { pos.set([...a, ...b], r * 6); const v = r / (n - 1); uv.set([0, v, 1, v], r * 4); nrm.set([0, 1, 0, 0, 1, 0], r * 6); tan.set([1, 0, 0, 1, 1, 0, 0, 1], r * 8); if (r) { const i = r * 2; idx.push(i - 2, i, i + 1, i - 2, i + 1, i - 1); } });
-    this.json.meshes.push({ name, primitives: [{ attributes: { POSITION: this.acc(pos, "VEC3", 34962, true), NORMAL: this.acc(nrm, "VEC3", 34962), TEXCOORD_0: this.acc(uv, "VEC2", 34962), TANGENT: this.acc(tan, "VEC4", 34962) }, indices: this.acc(new Uint16Array(idx), "SCALAR", 34963), material }] });
+    rows.forEach(([a, b], r) => { pos.set([...a, ...b], r * 6); const v = r / (n - 1); uv.set([0, v, 1, v], r * 4); nrm.set([...nv, ...nv], r * 6); tan.set([1, 0, 0, 1, 1, 0, 0, 1], r * 8); if (r) { const i = r * 2; idx.push(i - 2, i, i + 1, i - 2, i + 1, i - 1); } });
+    const prim: Record<string, unknown> = { attributes: { POSITION: this.acc(pos, "VEC3", 34962, true), NORMAL: this.acc(nrm, "VEC3", 34962), TEXCOORD_0: this.acc(uv, "VEC2", 34962), TANGENT: this.acc(tan, "VEC4", 34962) }, indices: this.acc(new Uint16Array(idx), "SCALAR", 34963), material };
+    if (targets?.length) prim.targets = targets.map((d) => ({ POSITION: this.acc(d, "VEC3", 34962, true) }));
+    this.json.meshes.push({ name, primitives: [prim], ...(targets?.length ? { weights: targets.map(() => 0), extras: { targetNames: targets.length === 2 ? ["Sway right", "Sway left"] : targets.map((_, i) => "Key " + i) } } : {}) });
     return this.json.meshes.length - 1;
   }
   bytes(): Uint8Array {
@@ -133,8 +140,16 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
   // a standing card lives in its own frame square to the camera (origin on the view axis at its distance): 2D moves / turns / scales of
   // its object become this node's translation / rotation / scale (animation)
   const qCam: [number, number, number, number] = [-Math.sin(th / 2), 0, 0, Math.cos(th / 2)], upV = [0, cT, -sT], fwV = [0, -sT, -cT];
-  const anim: { node: number; z: number; id: string; W0: Aff; T0: number[] }[] = [];
-  for (const c of cards) {
+  // motion inside an object (round 10c): ref = the shape whose own motion (bob / rise / drift / flicker / twinkle - a generator item's parts
+  // share it) moves the card; sway = the shape whose wind sway / fire lick bends it (two shape keys: bend right / left, cut in rows)
+  type Ref = { nd: ShapeNode; rel: Aff };
+  interface AnimCard { node: number; z: number; id: string; W0: Aff; T0: number[]; ci: number; ground?: { zMid: number; cx: number; cy: number }; ref?: Ref; sway?: Ref & { tg: Float32Array[]; acc: number[] } }
+  const anim: AnimCard[] = [], nodeOf: (number | undefined)[] = [];
+  const isSway = (m: Motion) => m.type === "sway", isMove = (m: Motion) => m.type !== "sway";
+  const windOn = (n: SceneNode) => { for (let q: SceneNode | undefined = n; q; q = q.parent ? scene.nodes[q.parent] : undefined) if (MI?.get(q.id)?.some((x) => x.m.type === "wind")) return true; return false; };
+  const hOf = (r: Ref) => { const b = geomBox(r.nd.geom); return (b.y1 - b.y0) * Math.sqrt(Math.abs(r.rel[0] * r.rel[3] - r.rel[1] * r.rel[2])); };
+  for (let ci = 0; ci < cards.length; ci++) {
+    const c = cards[ci];
     const b = c.art.box, corners = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(([x, y]) => affApply(c.W, x, y));
     const bb = { x0: Math.min(...corners.map((q) => q[0])), y0: Math.min(...corners.map((q) => q[1])), x1: Math.max(...corners.map((q) => q[0])), y1: Math.max(...corners.map((q) => q[1])) };
     const z = zOf(c, bb); placed.push({ bb, z });
@@ -155,18 +170,36 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
     (g.json.materials as unknown[]).push(mat);
     // the card: the picture's box (with its padding) through the camera at distance z
     const flat = opt.layout === "ground" && c.depth > 0 && bb.x1 - bb.x0 > FW * 0.6 && bb.y1 > hy + 2 && bb.y0 > hy - FH * 0.12;      // a ground band (grass, hills, road; not a skyline / mountains): laid on the ground in perspective
+    const ref = c.art.list.find((q) => q.nd.motion?.some(isMove));
     if (flat) {      // rows: each picture row at the ground distance of its screen row (Blender's shadows fall on it), far rows standing at the horizon
       const N = 24, rows: number[][][] = [];
       for (let r = 0; r <= N; r++) {
         const py = y0 + (H / s) * (r / N), [lx, ly] = affApply(c.W, x0, py), [rx] = affApply(c.W, x0 + W / s, py), zr = groundZ(ly);
         rows.push([P3(lx, ly, zr), P3(rx, ly, zr)]);
       }
-      g.node({ name: c.name, mesh: g.strip(c.name, rows, g.json.materials.length - 1), extras: { toonerDepth: c.depth, toonerGroundCard: true } });
+      const ni = g.node({ name: c.name, mesh: g.strip(c.name, rows, g.json.materials.length - 1), extras: { toonerDepth: c.depth, toonerGroundCard: true } });
+      const gcx = (bb.x0 + bb.x1) / 2, gcy = Math.max(hy + 4, (bb.y0 + bb.y1) / 2);      // a ground band moves at the distance of its middle
+      anim.push({ node: ni, z, id: c.owner.id, W0: c.W, T0: [0, 0, 0], ci, ground: { zMid: groundZ(gcy), cx: gcx, cy: gcy }, ref });
     } else {
-      const q = [[x0, y0], [x0 + W / s, y0], [x0 + W / s, y0 + H / s], [x0, y0 + H / s]].map(([px, py]) => { const [wx, wy] = affApply(c.W, px, py); return [((wx - cx) * z) / f, (-(wy - cy) * z) / f, 0]; });
-      const T0 = [fwV[0] * z, h + fwV[1] * z, fwV[2] * z];
-      const ni = g.node({ name: c.name, mesh: g.quad(c.name, q, g.json.materials.length - 1), translation: T0, rotation: qCam, extras: { toonerDepth: c.depth } });
-      anim.push({ node: ni, z, id: c.owner.id, W0: c.W, T0 });
+      const T0 = [fwV[0] * z, h + fwV[1] * z, fwV[2] * z], loc = (px: number, py: number) => { const [wx, wy] = affApply(c.W, px, py); return [((wx - cx) * z) / f, (-(wy - cy) * z) / f, 0]; };
+      // wind sway / fire lick: the tallest swaying shape (a Wind modifier on it or a parent: the tallest shape)
+      const sws = c.art.list.filter((q) => q.nd.motion?.some(isSway) || q.nd.motion?.some((m) => m.type === "flicker"));
+      const swRef = opt.anim ? (sws.length ? sws : windOn(c.owner) ? c.art.list : []).reduce<Ref | undefined>((a, q) => (!a || hOf(q) > hOf(a) ? q : a), undefined) : undefined;
+      let mesh: number, sway: AnimCard["sway"];
+      if (swRef) {      // cut in rows; shape keys = the bend for 1 px of tip bend (scaled to the largest bend once sampled), x grows with the square of the height above the root
+        const sm = swRef.nd.motion?.find((m) => m.type === "sway" || m.type === "flicker") as { root?: number; h?: number } | undefined, sb = geomBox(swRef.nd.geom), Mw = affMul(c.W, swRef.rel);
+        const ryW = affApply(Mw, (sb.x0 + sb.x1) / 2, sm?.root ?? sb.y1)[1], hW = Math.max(1e-3, (sm?.h ?? sb.y1 - sb.y0) * Math.sqrt(Math.abs(Mw[0] * Mw[3] - Mw[1] * Mw[2])));
+        const N = 10, rows: number[][][] = [], tR = new Float32Array((N + 1) * 6), tL = new Float32Array((N + 1) * 6);
+        for (let r = 0; r <= N; r++) {
+          const py = y0 + (H / s) * (r / N); rows.push([loc(x0, py), loc(x0 + W / s, py)]);
+          for (let k = 0; k < 2; k++) { const wy = affApply(c.W, k ? x0 + W / s : x0, py)[1], u = Math.max(0, Math.min(1.4, (ryW - wy) / hW)), d = (u * u * z) / f; tR[r * 6 + k * 3] = d; tL[r * 6 + k * 3] = -d; }
+        }
+        mesh = g.strip(c.name, rows, g.json.materials.length - 1, [0, 0, 1], [tR, tL]);
+        const tg = (g.json.meshes[mesh] as { primitives: { targets: { POSITION: number }[] }[] }).primitives[0].targets;
+        sway = { ...swRef, tg: [tR, tL], acc: tg.map((q) => q.POSITION) };
+      } else mesh = g.quad(c.name, [[x0, y0], [x0 + W / s, y0], [x0 + W / s, y0 + H / s], [x0, y0 + H / s]].map(([px, py]) => loc(px, py)), g.json.materials.length - 1);
+      const ni = g.node({ name: c.name, mesh, translation: T0, rotation: qCam, extras: { toonerDepth: c.depth } });
+      anim.push({ node: ni, z, id: c.owner.id, W0: c.W, T0, ci, ref, sway }); nodeOf[ci] = ni;
     }
   }
   // the ground: catches the shadows (the add-on makes it a shadow catcher)
@@ -177,6 +210,10 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
   const camNode = g.node({ name: "Tooner camera", camera: 0, translation: [0, h, 0], rotation: [-Math.sin(th / 2), 0, 0, Math.cos(th / 2)], extras: { toonerW: FW, toonerH: FH, lensMm: opt.lens, eye: h, pitch: th, horizon: hy } });
   // the lights
   let nL = 0;
+  // lights that may change over time (round 10c): user lights (keyed position / strength / colour / angle), the sun, Sun & time, lamps
+  // drawn in moving objects (children of their card; they fade with it)
+  type LT = { node: number; I: number; C: number[] } & ({ kind: "user"; lid: string; z: number } | { kind: "sun"; lid: string } | { kind: "time" } | { kind: "auto"; k: number });
+  const LTs: LT[] = [];
   if (opt.lights) {
     const L: Record<string, unknown>[] = [], depthAt = (px: number, py: number) => { let best = -1, z = (f * h) / (FH * 0.3); for (const p of placed) if (px >= p.bb.x0 && px <= p.bb.x1 && py >= p.bb.y0 && py <= p.bb.y1 && p.z < 300 && p.z > best) { best = p.z; z = p.z - 0.05; } if (best < 0 && py > hy + 2) z = groundZ(py); return z; };
     for (const q of scene.lights ?? []) {
@@ -185,13 +222,13 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
       if (q.type === "sun") {
         const a = (q.angle * Math.PI) / 180, d: [number, number, number] = [-Math.cos(a), Math.sin(a), -0.6];      // toward where it shines
         L.push({ type: "directional", name: q.name || "Sun", color: col, intensity: 3 * q.intensity });
-        g.node({ name: q.name || "Sun", rotation: lookQuat(d), extensions: { KHR_lights_punctual: { light: L.length - 1 } } }); nL++; continue;
+        LTs.push({ kind: "sun", lid: q.id, I: 3 * q.intensity, C: col, node: g.node({ name: q.name || "Sun", rotation: lookQuat(d), extensions: { KHR_lights_punctual: { light: L.length - 1 } } }) }); nL++; continue;
       }
       const z = depthAt(q.x, q.y), pos = P3(q.x, q.y, z), rw = (q.radius * z) / f;
       const lt: Record<string, unknown> = { type: q.type === "spot" ? "spot" : "point", name: q.name || "Lamp", color: col, intensity: Math.max(1, q.intensity * 40 * rw * rw), range: rw * 1.5 };
       let rot: [number, number, number, number] | undefined;
       if (q.type === "spot") { const a = (q.angle * Math.PI) / 180; lt.spot = { innerConeAngle: ((q.inner ?? q.spread * 0.6) * Math.PI) / 180, outerConeAngle: (Math.max(1, Math.min(89, q.spread)) * Math.PI) / 180 }; rot = lookQuat([Math.cos(a), -Math.sin(a), 0]); }
-      L.push(lt); g.node({ name: q.name || "Lamp", translation: pos, ...(rot ? { rotation: rot } : {}), extensions: { KHR_lights_punctual: { light: L.length - 1 } }, extras: { toonerSoft: q.occ?.soft ?? 0.3 } }); nL++;
+      L.push(lt); LTs.push({ kind: "user", lid: q.id, z, I: lt.intensity as number, C: col, node: g.node({ name: q.name || "Lamp", translation: pos, ...(rot ? { rotation: rot } : {}), extensions: { KHR_lights_punctual: { light: L.length - 1 } }, extras: { toonerSoft: q.occ?.soft ?? 0.3 } }) }); nL++;
     }
     if (scene.autoLights !== false) for (let ci = 0; ci < cards.length; ci++) {      // lamps / fires drawn in the scene light it (as in Tooner): a point light at each lamp glass / flame
       const c = cards[ci];
@@ -199,55 +236,139 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
         const nm = q.nd.name; if (!/(lamp glass|· flame)$/.test(nm)) continue;
         const bx = geomBox(q.nd.geom), M = affMul(c.W, q.rel), [px, py] = affApply(M, (bx.x0 + bx.x1) / 2, (bx.y0 + bx.y1) / 2), z = placed[ci].z - 0.08;
         const hpx = (bx.y1 - bx.y0) * Math.sqrt(Math.abs(M[0] * M[3] - M[1] * M[2])), fire = nm.endsWith("flame"), rw = (Math.max(40, hpx * (fire ? 6 : 12)) * z) / f;
-        L.push({ type: "point", name: fire ? "Fire" : "Lamp", color: hex(q.nd.glow?.color ?? "#ffd27a"), intensity: Math.max(1, (fire ? 1 : 0.6) * 40 * rw * rw), range: rw * 1.5 });
-        g.node({ name: (fire ? "Fire" : "Lamp") + " light", translation: P3(px, py, z), extensions: { KHR_lights_punctual: { light: L.length - 1 } }, extras: { toonerSoft: 0.3 } }); nL++;
+        const I = Math.max(1, (fire ? 1 : 0.6) * 40 * rw * rw), C = hex(q.nd.glow?.color ?? "#ffd27a"), par = nodeOf[ci];
+        L.push({ type: "point", name: fire ? "Fire" : "Lamp", color: C, intensity: I, range: rw * 1.5 });
+        const lw: Record<string, unknown> = { name: (fire ? "Fire" : "Lamp") + " light", extensions: { KHR_lights_punctual: { light: L.length - 1 } }, extras: { toonerSoft: 0.3 } };
+        if (par === undefined) { lw.translation = P3(px, py, z); g.node(lw); }
+        else {      // a child of its card (moves with it): in the card's frame, toward the camera
+          const zc = placed[ci].z; lw.translation = [((px - cx) * z) / f, (-(py - cy) * z) / f, zc - z];
+          const li = g.node(lw, false), pn = g.json.nodes[par] as { children?: number[] }; (pn.children ??= []).push(li);
+          const k = anim.findIndex((a) => a.node === par); if (k >= 0) LTs.push({ kind: "auto", k, I, C, node: li });
+        }
+        nL++;
         if (nL > 64) break;
       }
     }
     if (st && !(scene.lights ?? []).some((q) => q.on && q.type === "sun")) {      // Sun & time without a sun light: its sun / moon
       const d: [number, number, number] = [-(st.x - cx), (st.y - cy) * 0.5 - FH * 0.2, -FW * 0.5];      // from the sun toward the scene (down)
-      L.push({ type: "directional", name: "Sun & time", color: hex(st.color), intensity: 3 * Math.max(0.05, st.level) }); g.node({ name: "Sun & time", rotation: lookQuat(d), extensions: { KHR_lights_punctual: { light: L.length - 1 } } }); nL++;
+      L.push({ type: "directional", name: "Sun & time", color: hex(st.color), intensity: 3 * Math.max(0.05, st.level) });
+      LTs.push({ kind: "time", I: 3 * Math.max(0.05, st.level), C: hex(st.color), node: g.node({ name: "Sun & time", rotation: lookQuat(d), extensions: { KHR_lights_punctual: { light: L.length - 1 } } }) }); nL++;
     }
     if (L.length) { g.json.extensionsUsed = ["KHR_lights_punctual"]; g.json.extensions = { KHR_lights_punctual: { lights: L } }; }
   }
-  // ---- animation: the timeline sampled frame by frame (keyframes + modifier motion), the Tooner camera as a 3D camera move ----
-  const A = scene0.anim;
-  if (opt.anim && A && A.frames > 0) {
-    const fps = A.fps || 24, step = Math.max(1, Math.ceil(A.frames / 600)), frames: number[] = []; for (let fr = 0; fr <= A.frames; fr += step) frames.push(fr);
-    const zs = anim.filter((a) => Math.abs((scene.nodes[a.id]?.depth ?? 1) - 1) < 0.25).map((a) => a.z).sort((a, b) => a - b), zRef = zs.length ? zs[zs.length >> 1] : 10;      // the main plane's distance
+  // ---- animation: the timeline sampled frame by frame (keyframes, modifier motion, physics, each item's own motion, wind sway as shape
+  // keys, lights + Sun & time), the Tooner camera as a 3D camera move. No timeline: 10 s of the scene's own motion (sway, drift, fire...)
+  const A = scene0.anim, fps = A?.fps || 24, total = A?.frames || 240;
+  if (opt.anim && total > 0) {
+    const step = Math.max(1, Math.ceil(total / 600)), frames: number[] = []; for (let fr = 0; fr <= total; fr += step) frames.push(fr);
+    const zs = anim.filter((a) => !a.ground && Math.abs((scene.nodes[a.id]?.depth ?? 1) - 1) < 0.25).map((a) => a.z).sort((a, b) => a - b), zRef = zs.length ? zs[zs.length >> 1] : 10;      // the main plane's distance
     const qmul = (a: number[], b: number[]) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
-    const worldEff = (St: Scene, n: SceneNode, MIt: ReturnType<typeof modIndex> | null, t: number): Aff => {      // world matrix with modifier motion on it and its parents
-      let m: Aff | null = null;
+    type PH = ReturnType<typeof physicsAt>;
+    // world matrix with modifier motion + physics on it and its parents; op = modifier fades (flicker / blink / wave), wind = its Wind modifier
+    const worldEff = (St: Scene, n: SceneNode, MIt: ReturnType<typeof modIndex> | null, t: number, ph: PH, pre?: Aff) => {
+      let m: Aff | null = null, op = 1, wind: WindMod | undefined;
       for (let q: SceneNode | undefined = n; q; q = q.parent ? St.nodes[q.parent] : undefined) {
-        const ml = MIt?.get(q.id), e = ml ? effectOf(St, q.id, ml, t) : null;
-        const a = affOf(e ? { ...q.t, x: q.t.x + e.dx, y: q.t.y + e.dy, rot: q.t.rot + e.drot, sx: q.t.sx * (1 + e.ds), sy: q.t.sy * (1 + e.ds) } : q.t); m = m ? affMul(a, m) : a;
+        const ml = MIt?.get(q.id), e = ml ? effectOf(St, q.id, ml, t) : null, p = ph?.get(q.id);
+        let a = affOf(e || p ? { ...q.t, x: q.t.x + (e?.dx ?? 0) + (p?.dx ?? 0), y: q.t.y + (e?.dy ?? 0) + (p?.dy ?? 0), rot: q.t.rot + (e?.drot ?? 0) + (p?.drot ?? 0), sx: q.t.sx * (1 + (e?.ds ?? 0)), sy: q.t.sy * (1 + (e?.ds ?? 0)) } : q.t);
+        if (pre && q === n) a = affMul(pre, a);
+        m = m ? affMul(a, m) : a;
+        if (e) { op *= e.op; if (!wind && e.wind) wind = e.wind; }
       }
-      return m!;
+      return { m: m!, op, wind };
     };
-    const tr = anim.map(() => ({ T: [] as number[], R: [] as number[], S: [] as number[], moved: false })), cam = { T: [] as number[], moved: false };
+    const seedFor = (nd: ShapeNode) => seedOf(nd.gi !== undefined && nd.parent ? nd.parent + ":" + nd.gi : nd.id);
+    // a shape's own motion (as the renderer draws it): L = its world matrix, changed in place; returns the opacity factor
+    const ownMotion = (nd: ShapeNode, L: Aff, t: number): number => {
+      let o = 1; const b = geomBox(nd.geom), seed = seedFor(nd);
+      for (const mo of nd.motion ?? []) {
+        if (mo.type === "twinkle") o *= twinkle(t, mo.amount, mo.speed, seed);
+        else if (mo.type === "bob") L[5] += bob(t, mo.height, mo.speed, seed);
+        else if (mo.type === "rise") { const Hh = Math.max(1, mo.height), pp = (((t * mo.speed) / Hh + seed + (mo.phase ?? 0)) % 1 + 1) % 1; L[5] -= pp * Hh; L[4] += Math.sin(t * 1.7 + seed * 6.283 + (mo.phase ?? 0) * 9) * Hh * 0.06; o *= Math.sin(pp * Math.PI); }
+        else if (mo.type === "flicker") { const ph = (mo.phase ?? 0) * 7.1, sy = 1 + mo.amount * (noise1(t * mo.speed * 3 + seed * 13 + ph) - 0.5) * 0.9, sx = 1 - (sy - 1) * 0.6, ry = mo.root ?? b.y1; const M = affMul(L, [sx, 0, 0, sy, 0, ry - sy * ry]); for (let i = 0; i < 6; i++) L[i] = M[i]; o *= 0.86 + 0.14 * noise1(t * mo.speed * 5 + seed * 7 + ph + 40); }
+        else if (mo.type === "drift" && mo.speed) { const sc = Math.sqrt(Math.abs(L[0] * L[3] - L[1] * L[2])), half = ((b.x1 - b.x0) / 2) * sc, x = affApply(L, (b.x0 + b.x1) / 2, 0)[0]; L[4] += drift(x, t, mo.speed, -half, FW + half) - x; }
+      }
+      return o;
+    };
+    const tr = anim.map(() => ({ T: [] as number[], R: [] as number[], S: [] as number[], A: [] as number[], B: [] as number[], moved: false, faded: false, bent: false }));
+    const cam = { T: [] as number[], moved: false }, lt = LTs.map(() => ({ T: [] as number[], R: [] as number[], I: [] as number[], C: [] as number[], moved: false, turned: false, changed: false }));
+    const physOn = (scene0.mods ?? []).some((m) => m.on && PHYS_T.has(m.type));
     for (const fr of frames) {
-      const St = applyPose(scene0, fr), t = fr / fps, MIt = St.mods?.length ? modIndex(St) : null;
+      const { scene: St, st: sunT } = applySun(applyPose(scene0, fr)), t = fr / fps, MIt = St.mods?.length ? modIndex(St) : null, ph = physOn ? physicsAt(scene0, fr) : null;
+      const alphaOf: number[] = [];
       anim.forEach((a, k) => {
         const n = St.nodes[a.id], o = tr[k];
-        if (!n) { o.T.push(...a.T0); o.R.push(...qCam); o.S.push(1, 1, 1); return; }
-        const D = affMul(worldEff(St, n, MIt, t), affInv(a.W0)), sc = a.z / f;      // the 2D change since the rest pose (frame px)
-        const L00 = D[0], L10 = D[1], L01 = D[2], L11 = D[3], m00 = L00, m01 = -L01, m10 = -L10, m11 = L11;      // in the card's own (x right, y up) frame
+        if (!n) { o.T.push(...a.T0); o.R.push(...qCam); o.S.push(1, 1, 1); o.A.push(1); o.B.push(0); alphaOf[k] = 1; return; }
+        let pre: Aff | undefined;
+        if (n.kind === "group" && n.gen?.asset === "moon" && sunT && n.children.length) { const c0 = St.nodes[n.children[0]]; if (c0) pre = [1, 0, 0, 1, sunT.x - c0.t.x, sunT.y - c0.t.y]; }      // the drawn sun / moon travels with Sun & time
+        const we = worldEff(St, n, MIt, t, ph, pre); let Wt = we.m, op = we.op, bend = 0;
+        if (a.ref) { const L = affMul(Wt, a.ref.rel); op *= ownMotion(a.ref.nd, L, t); Wt = affMul(L, affInv(a.ref.rel)); }      // the item's own motion
+        if (a.sway) {      // wind sway (its own, or a Wind modifier on it / a parent) or a flame licking sideways: the tip's bend (frame px)
+          const nd = a.sway.nd, Ls = affMul(Wt, a.sway.rel), b = geomBox(nd.geom), scL = Math.sqrt(Math.abs(Ls[0] * Ls[3] - Ls[1] * Ls[2]));
+          const sm = nd.motion?.find((m) => m.type === "sway") as Extract<Motion, { type: "sway" }> | undefined, wc = we.wind;
+          const sw = sm ?? (wc && wc.objBend > 0 ? { strength: wc.objBend, stiffness: wc.objStiff, root: undefined, h: undefined } : undefined), wnd = wc?.w ?? St.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
+          const fl = nd.motion?.find((m) => m.type === "flicker") as Extract<Motion, { type: "flicker" }> | undefined;
+          if (sw && sw.strength > 0 && wnd.strength > 0) { const hl = sw.h ?? b.y1 - b.y0, rx = affApply(Ls, (b.x0 + b.x1) / 2, sw.root ?? b.y1)[0]; bend = swayBend(wnd, rx, t, hl * scL, sw.strength, sw.stiffness, seedFor(nd), wc?.heightResp ?? 0.6, wc ? wc.turb * 0.75 : 0.3); }
+          else if (fl) { const hl = fl.h ?? b.y1 - b.y0; bend = hl * scL * fl.amount * 0.3 * (noise1(t * fl.speed * 2.2 + seedFor(nd) * 5 + (fl.phase ?? 0) * 7.1 + 90) - 0.5) * 2; }
+        }
+        const D = affMul(Wt, affInv(a.W0));      // the 2D change since the rest pose (frame px)
+        alphaOf[k] = op; o.A.push(op); if (Math.abs(op - 1) > 1e-3) o.faded = true;
+        if (a.ground) {      // a ground band: slides sideways at its middle's distance, toward / away from the camera as it moves down / up
+          const [gx, gy] = affApply(D, a.ground.cx, a.ground.cy), ux = gx - a.ground.cx, nz = groundZ(Math.max(hy + 2, gy)), tx = (ux * a.ground.zMid) / f, tz = -(nz - a.ground.zMid);
+          o.T.push(tx, 0, tz); o.R.push(0, 0, 0, 1); o.S.push(1, 1, 1); o.B.push(0);
+          if (Math.abs(tx) + Math.abs(tz) > 1e-4) o.moved = true; return;
+        }
+        const sc = a.z / f, L00 = D[0], L10 = D[1], L01 = D[2], L11 = D[3], m00 = L00, m01 = -L01, m10 = -L10, m11 = L11;      // in the card's own (x right, y up) frame
         const ux = L00 * cx + L01 * cy + D[4] - cx, uy = L10 * cx + L11 * cy + D[5] - cy, tx = sc * ux, ty = -sc * uy;
         const phi = Math.atan2(m10, m00), sx = Math.hypot(m00, m10) || 1e-6, sy = (m00 * m11 - m01 * m10) / sx;
         o.T.push(a.T0[0] + tx, a.T0[1] + ty * upV[1], a.T0[2] + ty * upV[2]);
-        o.R.push(...qmul(qCam, [0, 0, Math.sin(phi / 2), Math.cos(phi / 2)])); o.S.push(sx, sy, 1);
+        o.R.push(...qmul(qCam, [0, 0, Math.sin(phi / 2), Math.cos(phi / 2)])); o.S.push(sx, sy, 1); o.B.push(bend / sx); if (Math.abs(bend) > 1e-3) o.bent = true;
         if (Math.abs(tx) + Math.abs(ty) > 1e-4 || Math.abs(phi) > 1e-4 || Math.abs(sx - 1) + Math.abs(sy - 1) > 1e-4) o.moved = true;
       });
       const C = St.camera ?? { x: 0, y: 0, zoom: 1 }, k = Math.max(0.05, C.zoom ?? 1), dx = ((C.x ?? 0) * zRef) / f, dy = (-(C.y ?? 0) * zRef) / f, dz = zRef * (1 - 1 / k);      // pan = truck, zoom = dolly in
       cam.T.push(dx + fwV[0] * dz, h + dy * upV[1] + fwV[1] * dz, dy * upV[2] + fwV[2] * dz);
       if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 1e-4) cam.moved = true;
+      LTs.forEach((q, i) => {      // the lights now
+        const o = lt[i]; let I = q.I, Cc = q.C;
+        if (q.kind === "auto") I = q.I * (alphaOf[q.k] ?? 1);
+        else if (q.kind === "time") {
+          if (sunT) { I = 3 * Math.max(0.05, sunT.level); Cc = hex(sunT.color); const d: [number, number, number] = [-(sunT.x - cx), (sunT.y - cy) * 0.5 - FH * 0.2, -FW * 0.5]; o.R.push(...lookQuat(d)); } else { I = 0; o.R.push(...lookQuat([0, -1, -1])); }
+        } else {
+          const Lq = (St.lights ?? []).find((l) => l.id === q.lid);
+          if (!Lq || !Lq.on) { I = 0; if (q.kind === "user") o.T.push(...(g.json.nodes[q.node] as { translation: number[] }).translation); }
+          else {
+            Cc = Lq.kelvin ? kelvinRGB(Lq.kelvin) : hex(Lq.color); const an = (Lq.angle * Math.PI) / 180;
+            if (q.kind === "sun") { I = 3 * Lq.intensity; o.R.push(...lookQuat([-Math.cos(an), Math.sin(an), -0.6])); }
+            else { const rw = (Lq.radius * q.z) / f; I = Math.max(1, Lq.intensity * 40 * rw * rw); o.T.push(...P3(Lq.x, Lq.y, q.z)); if (Lq.type === "spot") o.R.push(...lookQuat([Math.cos(an), -Math.sin(an), 0])); }
+          }
+          if (q.kind === "sun" && (!Lq || !Lq.on)) o.R.push(...(((g.json.nodes[q.node] as { rotation?: number[] }).rotation) ?? [0, 0, 0, 1]));
+        }
+        o.I.push(I / Math.max(1e-6, q.I)); o.C.push(...Cc);
+      });
     }
     const tAcc = g.acc(new Float32Array(frames.map((fr) => fr / fps)), "SCALAR", 0, true), samplers: unknown[] = [], channels: unknown[] = [];
-    const add = (node: number, path: "translation" | "rotation" | "scale", vals: number[], type: "VEC3" | "VEC4") => { samplers.push({ input: tAcc, output: g.acc(new Float32Array(vals), type, 0), interpolation: "LINEAR" }); channels.push({ sampler: samplers.length - 1, target: { node, path } }); };
-    anim.forEach((a, k) => { const o = tr[k]; if (!o.moved) return; add(a.node, "translation", o.T, "VEC3"); add(a.node, "rotation", o.R, "VEC4"); add(a.node, "scale", o.S, "VEC3"); });
+    const add = (node: number, path: "translation" | "rotation" | "scale" | "weights", vals: number[], type: "VEC3" | "VEC4" | "SCALAR") => { samplers.push({ input: tAcc, output: g.acc(new Float32Array(vals), type, 0), interpolation: "LINEAR" }); channels.push({ sampler: samplers.length - 1, target: { node, path } }); };
+    const varies = (v: number[], n: number) => { for (let i = n; i < v.length; i++) if (Math.abs(v[i] - v[i % n]) > 1e-4) return true; return false; };
+    anim.forEach((a, k) => {
+      const o = tr[k], nd = g.json.nodes[a.node] as { extras: Record<string, unknown> };
+      if (o.moved) { add(a.node, "translation", o.T, "VEC3"); if (!a.ground) { add(a.node, "rotation", o.R, "VEC4"); add(a.node, "scale", o.S, "VEC3"); } }
+      if (a.sway && o.bent) {      // the bend: shape keys scaled to the largest bend, weights 0..1 (right / left)
+        const U = Math.max(1e-3, ...o.B.map(Math.abs)), w: number[] = [];
+        a.sway.tg.forEach((arr, i) => { for (let j = 0; j < arr.length; j++) arr[j] *= U; const ac = g.json.accessors[a.sway!.acc[i]] as { min: number[]; max: number[] }; ac.min = ac.min.map((v) => v * U); ac.max = ac.max.map((v) => v * U); });
+        for (const b of o.B) w.push(Math.max(0, b) / U, Math.max(0, -b) / U);
+        add(a.node, "weights", w, "SCALAR");
+      }
+      if (o.faded) nd.extras.toonerAlpha = o.A.map((v) => Math.round(v * 1000) / 1000);      // fades (twinkle, embers, blink): the add-on keys the material's alpha
+    });
     if (cam.moved) add(camNode, "translation", cam.T, "VEC3");
+    LTs.forEach((q, i) => {
+      const o = lt[i], nd = g.json.nodes[q.node] as { extras?: Record<string, unknown> };
+      if (o.T.length === frames.length * 3 && varies(o.T, 3)) add(q.node, "translation", o.T, "VEC3");
+      if (o.R.length === frames.length * 4 && varies(o.R, 4)) add(q.node, "rotation", o.R, "VEC4");
+      if (varies(o.I, 1) || varies(o.C, 3)) (nd.extras ??= {}).toonerAnim = { i: o.I.map((v) => Math.round(v * 1000) / 1000), c: o.C.map((v) => Math.round(v * 1000) / 1000) };      // strength (x its value in the file) + colour: keyed by the add-on
+    });
     if (channels.length) { (g.json as Record<string, unknown>).animations = [{ name: "Tooner animation", samplers, channels }]; animated = channels.length; }
-    const cn = g.json.nodes[camNode] as { extras: Record<string, unknown> }; cn.extras.fps = fps; cn.extras.frames = A.frames;
+    const keyed = channels.length || anim.some((_, k) => tr[k].faded) || LTs.some((q) => (g.json.nodes[q.node] as { extras?: { toonerAnim?: unknown } }).extras?.toonerAnim);
+    if (A || keyed) { const cn = g.json.nodes[camNode] as { extras: Record<string, unknown> }; cn.extras.fps = fps; cn.extras.frames = total; cn.extras.animStep = step; }
   }
   g.json.scene = 0;
   return { bytes: g.bytes(), cards: cards.length, lights: nL, maps, animated };

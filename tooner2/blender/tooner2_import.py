@@ -7,7 +7,7 @@
 bl_info = {
     "name": "Tooner 2 scene import",
     "author": "Tooner 2",
-    "version": (0, 1, 0),
+    "version": (0, 2, 0),
     "blender": (3, 6, 0),
     "location": "File > Import > Tooner 2 scene (.glb)",
     "description": "Import a Tooner 2 scene (cards, camera, lights) ready to light and render",
@@ -34,6 +34,40 @@ def _setup_material(m):
         m.show_transparent_back = False
 
 
+def _key_alpha(o, vals, step):
+    """Fades (twinkle, embers, blink) - the card's alpha times a keyed factor."""
+    m = o.active_material
+    if m is None or not m.use_nodes:
+        return
+    nt = m.node_tree
+    bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None or "Alpha" not in bsdf.inputs:
+        return
+    sock = bsdf.inputs["Alpha"]
+    mul = nt.nodes.new("ShaderNodeMath")
+    mul.operation, mul.name, mul.label = "MULTIPLY", "Tooner fade", "Tooner fade"
+    if sock.is_linked:
+        nt.links.new(sock.links[0].from_socket, mul.inputs[0])
+    else:
+        mul.inputs[0].default_value = sock.default_value
+    nt.links.new(mul.outputs[0], sock)
+    for k, v in enumerate(vals):
+        mul.inputs[1].default_value = float(v)
+        mul.inputs[1].keyframe_insert("default_value", frame=k * step)
+
+
+def _key_light(o, an, step):
+    """Light strength (x its value in the file) and colour over time."""
+    base = o.data.energy
+    I, C = list(an.get("i", [])), list(an.get("c", []))
+    for k, v in enumerate(I):
+        o.data.energy = base * float(v)
+        o.data.keyframe_insert("energy", frame=k * step)
+        if len(C) >= k * 3 + 3:
+            o.data.color = (float(C[k * 3]), float(C[k * 3 + 1]), float(C[k * 3 + 2]))
+            o.data.keyframe_insert("color", frame=k * step)
+
+
 class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
     """Import a Tooner 2 scene (.glb)"""
     bl_idname = "import_scene.tooner2"
@@ -47,6 +81,8 @@ class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
         bpy.ops.import_scene.gltf(filepath=self.filepath)
         new = [o for o in bpy.data.objects if o not in before]
         sc = context.scene
+        cams = [o for o in new if o.type == "CAMERA"]
+        step = int(cams[0].get("animStep", 1)) if cams else 1
         for o in new:
             if o.type == "CAMERA":
                 sc.camera = o
@@ -65,6 +101,9 @@ class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
             elif o.type == "MESH":
                 for slot in o.material_slots:
                     _setup_material(slot.material)
+                fade = o.get("toonerAlpha")
+                if fade:
+                    _key_alpha(o, list(fade), step)
                 if o.get("toonerGround") or o.name.startswith("Tooner ground"):
                     o.is_shadow_catcher = True
                     if hasattr(o, "visible_shadow"):
@@ -73,6 +112,9 @@ class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
                 soft = o.get("toonerSoft")
                 if soft is not None and hasattr(o.data, "shadow_soft_size"):
                     o.data.shadow_soft_size = 0.05 + float(soft) * 1.5
+                an = o.get("toonerAnim")
+                if an:
+                    _key_light(o, an, step)
         try:
             sc.view_settings.view_transform = "AgX"
         except Exception:
