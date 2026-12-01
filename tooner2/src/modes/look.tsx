@@ -76,6 +76,7 @@ function Panel() {
       <Slider k="saturation" label="Saturation" value={L.grade.saturation} min={-1} max={1} on={(v) => sub("grade", "saturation", v)} />
       <label className="prop"><span>Tint</span><input type="color" value={L.grade.tint} onChange={(e) => sub("grade", "tint", e.target.value)} /></label>
       <Slider k="tint" label="Tint amount" value={L.grade.tintAmount} min={0} max={1} on={(v) => sub("grade", "tintAmount", v)} />
+      <div className="prop" title="Lights add up past white in the HDR light buffer; this maps them to the screen. Soft keeps your art's colours and only rolls off the brightest light; Filmic is the ACES look (Unity / Blender); Off clips"><span>Tone mapping</span><div className="seg tone-map">{([["soft", "Soft"], ["filmic", "Filmic"], ["off", "Off"]] as const).map(([v, l]) => <button key={v} data-v={v} className={(L.grade.tone ?? "soft") === v ? "on" : ""} onClick={() => sub("grade", "tone", v)}>{l}</button>)}</div></div>
       </Section>
       <Section id="la-palette" title="🖌 Palette">
       <div className="swatches pal">{scene.palette.map((c, i) => <button key={c + i} className="sw" style={{ background: c }} title={c} onClick={() => useApp.setState({ fillColor: c })} />)}</div>

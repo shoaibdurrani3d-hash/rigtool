@@ -177,7 +177,8 @@ export class Renderer {
   private vbo: WebGLBuffer;
   private vao: WebGLVertexArrayObject;
   private tex: WebGLTexture | null = null;
-  private back: { tex: WebGLTexture; w: number; h: number } | null = null;
+  private back: { tex: WebGLTexture; w: number; h: number; hdr: boolean } | null = null;
+  private drawingHdr = false;
   private layers = 0;
   private atlas: Atlas;
   private entries = new Map<string, Entry>();          // content@k -> slot
@@ -822,7 +823,7 @@ export class Renderer {
     // 4) draw: scene into the post framebuffer when an effect is on, else straight to the screen
     const lookP = look && look.grade.exposure !== 0 ? { ...look, grade: { ...look.grade, exposure: 0 } } : look;      // exposure is the global light, applied in the scene shader
     this.globK = look ? Math.pow(2, look.grade.exposure) : 1;
-    const usePost = lookActive(lookP);
+    const usePost = lookActive(lookP) || (this.post.hdr && (nl > 0 || mapUse.size > 0 || !!scene.lights?.some((q) => q.on)));      // lights / maps: through the HDR light buffer
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, n * FLOATS), gl.STREAM_DRAW);
     gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.post.begin(W, H) : null);
@@ -830,7 +831,9 @@ export class Renderer {
     const [r0, g0, b0] = hex(this.background);
     gl.clearColor(r0, g0, b0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const [hr, hg, hb] = hex(look?.haze.color ?? "#ffffff");
+    this.drawingHdr = usePost && this.post.hdr;
     let calls = this.drawRange(0, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
+    this.drawingHdr = false;
     if (usePost) {
       this.post.finish(lookP!, W, H, { cx: view.cx, cy: view.cy, pxPerUnit }, fw, fh);
       calls += 1;
@@ -853,11 +856,12 @@ export class Renderer {
       const mode = this.blends[i], x = mode >= 4;
       const prog = x ? this.progX : this.prog, L = x ? this.locX : this.loc;
       if (x) {      // copy what is drawn so far into the backdrop texture
-        if (!this.back || this.back.w !== W || this.back.h !== H) {
+        const hf = this.drawingHdr;      // the HDR buffer can only be copied into a float texture
+        if (!this.back || this.back.w !== W || this.back.h !== H || this.back.hdr !== hf) {
           if (this.back) gl.deleteTexture(this.back.tex);
-          const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB8, W, H);      // RGB: the screen has no alpha channel (a copy into RGBA would fail)
+          const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, hf ? gl.RGBA16F : gl.RGB8, W, H);      // RGB: the screen has no alpha channel (a copy into RGBA would fail)
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-          this.back = { tex: t, w: W, h: H };
+          this.back = { tex: t, w: W, h: H, hdr: hf };
         }
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.back.tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H);
         gl.activeTexture(gl.TEXTURE0);

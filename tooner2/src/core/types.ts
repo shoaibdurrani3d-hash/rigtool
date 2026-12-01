@@ -123,7 +123,7 @@ export interface Look {
   rays: { x: number; y: number; color: string; strength: number; length: number };      // volume light from a point (frame coordinates 0..1)
   grain: { amount: number; size: number };                                     // size in world units: the grain sticks to the picture at any zoom
   vignette: number;
-  grade: { exposure: number; contrast: number; saturation: number; tint: string; tintAmount: number };
+  grade: { exposure: number; contrast: number; saturation: number; tint: string; tintAmount: number; tone?: "soft" | "filmic" | "off" };      // tone = HDR tone mapping
   kit: string;                                                                 // style kit for new shapes
 }
 export interface Camera { x: number; y: number; zoom: number }      // 2D camera offset from rest; parallax by node depth (0 = fixed to the frame, 1 = main plane)

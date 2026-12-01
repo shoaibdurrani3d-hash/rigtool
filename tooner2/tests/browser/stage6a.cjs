@@ -72,6 +72,13 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
     return window.__t2.svgObjects ? window.__t2.svgObjects(svg) : null;
   });
   ok(Array.isArray(objs) && objs[0] === "-" && objs[1] === objs[2] && objs[1] !== "-" && objs[3] !== objs[1] && objs[3] !== "-" && objs[4] === objs[3] + "~", `(7) SVG import: sky flat, tree parts one object, rock its own, see-through shading lit by the rock's map (${JSON.stringify(objs)})`);
+  // ===== (8) HDR light buffer: a brighter lamp keeps getting brighter (no hard clip at white), Soft tone mapping keeps the art's colour where unlit
+  await load([sh("Bg", 960, 540, { type: "rect", w: 1920, h: 1080 }, "#30303a", 0), sh("Card", 960, 540, { type: "rect", w: 500, h: 400 }, "#c08060")]);
+  const unlit = await probe([[960, 540]]);
+  const at = async (I) => { await setLights([lamp(960, 540, "#ffd8a0", { intensity: I, radius: 900 })]); return (await probe([[960, 540], [1180, 700]])); };
+  const i1 = await at(0.4), i2 = await at(1.2), i3 = await at(4);
+  ok(lum(i1[0]) < 700 && lum(i2[0]) > lum(i1[0]) + 60 && lum(i3[0]) >= lum(i2[0]) && i2[0][2] > i1[0][2] + 40, `(8) HDR: a brighter lamp keeps getting brighter and heads to white (no flat clip of one colour) (${lum(i1[0])} -> ${lum(i2[0])} -> ${lum(i3[0])})`);
+  ok(Math.abs(unlit[0][0] - 0xc0) < 6 && Math.abs(unlit[0][1] - 0x80) < 6, `(8) no lights: the art's colour unchanged (${unlit[0].slice(0, 3)})`);
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `${fails} FAILED` : "all ok"); process.exit(fails ? 1 : 0);

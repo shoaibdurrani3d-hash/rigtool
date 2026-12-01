@@ -21,7 +21,16 @@ const COMP = `#version 300 es
 precision highp float; in vec2 vUV; uniform sampler2D uScene, uBloom, uRays;
 uniform vec3 uView; uniform vec2 uSize; uniform vec4 uFrame;      // view: px per unit, cx, cy; frame: w, h (world)
 uniform float uBloomK; uniform vec3 uRaysC; uniform vec4 uFog; uniform vec2 uFogBand; uniform vec2 uGrain; uniform float uVig;
-uniform vec4 uGrade; uniform vec4 uTint; out vec4 o;
+uniform vec4 uGrade; uniform vec4 uTint; uniform int uTone; out vec4 o;
+// tone mapping (HDR -> screen): soft = the art's colours untouched up to 88 %, only light above that rolls off (no hard clip, bright light goes white);
+// filmic = ACES (the Unity / Blender look); off = clip
+vec3 tone(vec3 c) {
+  c = max(c, 0.);
+  if (uTone == 1) return clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.);
+  if (uTone == 2) return clamp(c, 0., 1.);
+  float k = .88; vec3 hi = k + (1. - k) * (1. - exp(-(c - k) / (1. - k)));      // each channel rolls off on its own: very bright light heads to white
+  return mix(c, hi, step(k, c));
+}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -37,10 +46,10 @@ void main() {
   c = mix(c, c * uTint.rgb, uTint.a);
   if (uVig > 0.) { vec2 q = f - .5; c *= 1. - uVig * smoothstep(.25, .75, length(q * vec2(1., uFrame.y / uFrame.x) * 1.2)); }
   if (uGrain.x > 0.) { float g = hash(floor(w / max(.2, uGrain.y))) - .5; c += g * uGrain.x * .25; }
-  o = vec4(clamp(c, 0., 1.), 1.);
+  o = vec4(clamp(tone(c), 0., 1.), 1.);
 }`;
 
-export const lookActive = (L: Look | undefined) => !!L && (L.bloom.strength > 0 || L.rays.strength > 0 || L.fog.density > 0 || L.grain.amount > 0 || L.vignette > 0 || L.grade.exposure !== 0 || L.grade.contrast !== 0 || L.grade.saturation !== 0 || L.grade.tintAmount > 0);
+export const lookActive = (L: Look | undefined) => !!L && (L.grade.tone === "filmic" || L.bloom.strength > 0 || L.rays.strength > 0 || L.fog.density > 0 || L.grain.amount > 0 || L.vignette > 0 || L.grade.exposure !== 0 || L.grade.contrast !== 0 || L.grade.saturation !== 0 || L.grade.tintAmount > 0);
 const hex3 = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
 interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }
@@ -49,7 +58,9 @@ export class Post {
   private scene: Target | null = null;
   private small: Target[] = [];
   private vao: WebGLVertexArrayObject;
+  readonly hdr: boolean;      // HDR light buffer: the scene and bloom render into 16-bit float targets (lights add past white), tone mapped at the end
   constructor(private gl: WebGL2RenderingContext) {
+    this.hdr = !!gl.getExtension("EXT_color_buffer_float");
     const mk = (fs: string, names: string[]) => {
       const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "post shader"); return x; };
       const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, FSV)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
@@ -59,7 +70,7 @@ export class Post {
     this.progs.bright = mk(BRIGHT, ["uT", "uTh"]);
     this.progs.blur = mk(BLUR, ["uT", "uDir"]);
     this.progs.rays = mk(RAYS, ["uT", "uLight", "uLen"]);
-    this.progs.comp = mk(COMP, ["uScene", "uBloom", "uRays", "uView", "uSize", "uFrame", "uBloomK", "uRaysC", "uFog", "uFogBand", "uGrain", "uVig", "uGrade", "uTint"]);
+    this.progs.comp = mk(COMP, ["uScene", "uBloom", "uRays", "uView", "uSize", "uFrame", "uBloomK", "uRaysC", "uFog", "uFogBand", "uGrain", "uVig", "uGrade", "uTint", "uTone"]);
     this.vao = gl.createVertexArray()!;
   }
   private target(t: Target | null, w: number, h: number): Target {
@@ -67,7 +78,7 @@ export class Post {
     if (t && t.w === w && t.h === h) return t;
     if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
     const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, this.hdr ? gl.RGBA16F : gl.RGBA8, w, h);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const fb = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     return { tex, fb, w, h };
@@ -116,7 +127,7 @@ export class Post {
       gl.uniform1f(u.uBloomK, L.bloom.strength); gl.uniform3f(u.uRaysC, rr * L.rays.strength, rg * L.rays.strength, rb * L.rays.strength);
       gl.uniform4f(u.uFog, fr, fg, fb, L.fog.density); gl.uniform2f(u.uFogBand, L.fog.top, Math.max(L.fog.top + 0.01, L.fog.bottom));
       gl.uniform2f(u.uGrain, L.grain.amount, L.grain.size); gl.uniform1f(u.uVig, L.vignette);
-      gl.uniform4f(u.uGrade, L.grade.exposure, L.grade.contrast, L.grade.saturation, 0); gl.uniform4f(u.uTint, tr, tg, tb, L.grade.tintAmount);
+      gl.uniform4f(u.uGrade, L.grade.exposure, L.grade.contrast, L.grade.saturation, 0); gl.uniform4f(u.uTint, tr, tg, tb, L.grade.tintAmount); gl.uniform1i(u.uTone, L.grade.tone === "filmic" ? 1 : L.grade.tone === "off" ? 2 : 0);
     }, [src, A.tex, R.tex]);
     gl.activeTexture(gl.TEXTURE0);
   }

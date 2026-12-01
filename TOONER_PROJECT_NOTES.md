@@ -427,3 +427,12 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   snapped to half-view steps so panning reuses it), with a small whole-shape bitmap (<= ~1024 px, `Vis.under`) drawn underneath while a new
   part is on its way. The wholesale reset is gone: a bitmap that finds no room is dropped and "held" (not re-requested for ~60 frames);
   what is on screen keeps its current bitmap.
+
+### HDR light buffer + tone mapping
+- `post.ts`: scene + bloom targets are RGBA16F when `EXT_color_buffer_float` exists (`Post.hdr`), else RGBA8 as before. The scene goes
+  through post (the HDR buffer) whenever it has lights or object maps, so lamps / rims / glows add past white without clipping.
+- Tone mapping at the end of the composite (`Look.grade.tone`): soft (default: identity up to 88 %, each channel rolls off above, bright
+  light heads to white), filmic (ACES), off (clip). UI: Look & Light → Finish & colour grade → Tone mapping.
+- The backdrop copy for overlay / colour blends and water is RGBA16F while drawing into the HDR buffer (a float framebuffer cannot be
+  copied into RGB8).
+- Test: stage6a (8).
