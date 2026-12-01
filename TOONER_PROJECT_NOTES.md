@@ -466,3 +466,16 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   ONE, ONE_MINUS_SRC_ALPHA = additive (flag aSc.y). Draw calls: forest 34 -> 5, park 132 -> 11, city 54 -> 13.
 - Preview resolution (status bar "Preview: Auto / Full / Half", localStorage t2.preview): Auto lowers the viewport resolution (down to 50 %)
   only while playing / panning / zooming when the frame rate is under 40, back to full sharpness when it stops. Exports are unaffected.
+
+### Round 10a: Export for Blender (.glb, glTF 2.0)
+- `src/gen/glbExport.ts` (Export mode → "Blender / 3D (.glb)"): every object a card (each generator item / imported SVG object / object-like
+  group / shape), textures PNG (+ normal maps from object maps, with tangents), camera (lens mm, 36 mm sensor, eye height), lights
+  (KHR_lights_punctual: scene lights, sun / Sun & time, auto lamps from lamp glass / flame shapes), a ground plane (shadow catcher).
+- Layout "Cards on a ground": the scene's horizon = the top of the wide layers reaching the frame bottom; the camera pitches so its horizon
+  is there; standing cards are square to the camera at the ground distance of their base (the frame is reproduced exactly); wide ground
+  bands (grass, hills, roads; not skylines / mountains) are laid on the ground as 24-row strips (shadows fall on them); backdrops / sky far
+  (400 m). Layout "Depth layers": cards by Depth (multiplane).
+- Blender add-on `tooner2/blender/tooner2_import.py` (button "Get the Blender add-on"): File > Import > Tooner 2 scene: camera + resolution,
+  transparent shadows (hashed / dithered), ground = shadow catcher, light soft size, AgX. NOT run in Blender here (no Blender in the
+  container) - the .glb passes the Khronos glTF validator with 0 errors / 0 warnings and renders correctly in three.js.
+- Test: tests/browser/stage6d.cjs; shot docs/shots/ui/blender-export.png.
