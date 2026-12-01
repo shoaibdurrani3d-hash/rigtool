@@ -7,7 +7,7 @@
 bl_info = {
     "name": "Tooner 2 scene import",
     "author": "Tooner 2",
-    "version": (0, 3, 0),
+    "version": (0, 4, 0),
     "blender": (3, 6, 0),
     "location": "File > Import > Tooner 2 scene (.glb)",
     "description": "Import a Tooner 2 scene (cards, camera, lights) ready to light and render",
@@ -121,6 +121,54 @@ def _key_grade(sc, gr, step):
         print("Tooner 2: colour grade not keyed (%s)" % e)
 
 
+def _fcurves(idb):
+    """The F-curves of a data-block's action (Blender 4.4+ layered actions or the older action.fcurves)."""
+    ad = getattr(idb, "animation_data", None)
+    act = ad.action if ad else None
+    if act is None:
+        return []
+    if hasattr(act, "layers") and len(act.layers):
+        out = []
+        for lay in act.layers:
+            for st in lay.strips:
+                for cb in getattr(st, "channelbags", []):
+                    out.extend(cb.fcurves)
+        if out:
+            return out
+    return list(getattr(act, "fcurves", []))
+
+
+def _key_flip(o, fl, step):
+    """A flipbook (outline-changing deformers): the picture holds the frames in cells; step through them."""
+    m = o.active_material
+    if m is None or not m.use_nodes:
+        return
+    nt = m.node_tree
+    tex = next((n for n in nt.nodes if n.type == "TEX_IMAGE"), None)
+    if tex is None:
+        return
+    vin = tex.inputs["Vector"]
+    mp = vin.links[0].from_node if vin.is_linked and vin.links[0].from_node.type == "MAPPING" else None
+    if mp is None:
+        mp = nt.nodes.new("ShaderNodeMapping")
+        src = vin.links[0].from_socket if vin.is_linked else nt.nodes.new("ShaderNodeTexCoord").outputs["UV"]
+        nt.links.new(src, mp.inputs["Vector"])
+        nt.links.new(mp.outputs["Vector"], vin)
+    cols, rows = int(fl["cols"]), int(fl["rows"])
+    sx, sy = 1.0 / cols, 1.0 / rows
+    mp.vector_type = "POINT"
+    mp.inputs["Rotation"].default_value = (0.0, 0.0, 0.0)
+    mp.inputs["Scale"].default_value = (sx, sy, 1.0)
+    for k, cell in enumerate(list(fl["at"])):
+        c, r = int(cell) % cols, int(cell) // cols
+        mp.inputs["Location"].default_value = (c * sx, 1.0 - sy - r * sy, 0.0)      # glTF v runs down, Blender's up
+        mp.inputs["Location"].keyframe_insert("default_value", frame=k * step)
+    for fc in _fcurves(nt):
+        if "Location" in fc.data_path or "inputs[1]" in fc.data_path:
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+
+
 class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
     """Import a Tooner 2 scene (.glb)"""
     bl_idname = "import_scene.tooner2"
@@ -146,6 +194,16 @@ class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
                 if fps and frames:      # the Tooner timeline: frame rate + range (the animation is in the file)
                     sc.render.fps = int(round(float(fps)))
                     sc.frame_start, sc.frame_end = 0, int(frames)
+                mb = o.get("mbShutter")
+                if mb:      # motion blur (Tooner's motion blur layers): Blender's own; other objects off (Cycles)
+                    sc.render.use_motion_blur = True
+                    sc.render.motion_blur_shutter = max(0.01, min(2.0, float(mb) / 360.0))
+                    for q in new:
+                        if q.type == "MESH" and not q.get("toonerMB") and hasattr(q, "cycles"):
+                            try:
+                                q.cycles.use_motion_blur = False
+                            except Exception:
+                                pass
                 gr = o.get("toonerGrade")
                 if gr:
                     _key_grade(sc, gr, step)
@@ -157,6 +215,9 @@ class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
             elif o.type == "MESH":
                 for slot in o.material_slots:
                     _setup_material(slot.material)
+                flip = o.get("toonerFlip")
+                if flip:
+                    _key_flip(o, flip, step)
                 fade = o.get("toonerAlpha")
                 if fade:
                     _key_alpha(o, list(fade), step)

@@ -138,6 +138,29 @@ const parseGlb = (b) => {
   ok(s1.length && s2.length && s1[24] - s1[0] > 0.3 && Math.abs(s2[12] - s2[0]) < 1e-3 && s2[24] - s2[0] > 0.1, "(8) Stagger: the second object starts 12 frames later");
   ok(fz.length && Math.abs(fz[48] - fz[12]) < 1e-3 && fz[12] - fz[0] > 0.05, "(8) Time freeze: stops at frame 12");
   ok(ps.length && Math.abs(ps[3] - ps[1]) < 1e-4 && Math.abs(ps[6] - ps[5]) > 1e-3, "(8) Posterize: moves in steps (4 fps)");
+  // ===== (9) round 10e: outline deformers as a flipbook, Echo + Repeater copies, motion blur
+  await S(() => {
+    const s = window.__t2.useApp.getState(), sc = s.doc.scene, mk = (id, x, y, c) => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 100, h: 160 }, fill: { type: "solid", color: c }, stroke: null });
+    const nodes = { Ground: { ...mk("Ground", 960, 840, "#506048"), geom: { type: "rect", w: 1920, h: 480 } }, Boiler: mk("Boiler", 300, 760, "#c06040"), Ghost: mk("Ghost", 700, 760, "#4060c0"), Row: mk("Row", 1200, 760, "#40c060") };
+    s.loadDoc({ ...s.doc, scene: { ...sc, nodes, root: Object.keys(nodes), lights: [], sun: undefined, camera: { x: 0, y: 0, zoom: 1 },
+      mods: [{ id: "bo", type: "boil", name: "Boil", on: true, targets: ["Boiler"], p: { amount: 8, fps: 8, detail: 0.5 } },
+        { id: "ec", type: "echo", name: "Echo", on: true, targets: ["Ghost"], p: { count: 3, delay: 2, decay: 0.5 } },
+        { id: "rp", type: "repeater", name: "Repeater", on: true, targets: ["Row"], p: { count: 3, dx: 150, dy: 0, rot: 0, scale: 0.9, fade: 0.2 } }],
+      anim: { fps: 24, frames: 48, tracks: { Ghost: { "t.x": [{ f: 0, v: 700 }, { f: 48, v: 1000 }] } }, layers: { Ghost: { mb: true } }, mb: { shutter: 180, samples: 8 } } } });
+    window.__t2lastGlb = undefined;
+  });
+  await p.click(".glb-go"); await p.waitForFunction(() => !!window.__t2lastGlb, null, { timeout: 120000 });
+  const b6 = Buffer.from(await S(() => Array.from(window.__t2lastGlb))); if (process.env.OUT5) require("fs").writeFileSync(process.env.OUT5, b6);
+  const J6 = parseGlb(new Uint8Array(b6)).json, A6 = J6.animations?.[0], N6 = (nm) => J6.nodes.find((n) => n.name === nm), I6 = (nm) => J6.nodes.findIndex((n) => n.name === nm);
+  const bo = N6("Boiler"), bmat = J6.materials[J6.meshes[bo.mesh].primitives[0].material];
+  ok(bo.extras?.toonerFlip?.cols >= 2 && bo.extras.toonerFlip.at.length === 49 && !!bmat.pbrMetallicRoughness.baseColorTexture.extensions?.KHR_texture_transform && J6.extensionsUsed.includes("KHR_texture_transform"), `(9) Line boil: a flipbook (${bo.extras?.toonerFlip?.cols} x ${bo.extras?.toonerFlip?.rows} cells, cell 0 in glTF)`);
+  const echoes = [1, 2, 3].map((k) => I6("Ghost echo " + k));
+  const ea = echoes.map((i) => i >= 0 ? J6.materials[J6.meshes[J6.nodes[i].mesh].primitives[0].material].pbrMetallicRoughness.baseColorFactor?.[3] : -1);
+  ok(echoes.every((i) => i >= 0 && A6?.channels.some((c) => c.target.node === i && c.target.path === "translation")) && ea[0] === 0.5 && ea[2] === 0.125, `(9) Echo: 3 fainter copies that follow later (alpha ${ea.join(", ")})`);
+  const rc = [1, 2].map((k) => N6("Row copy " + k));
+  ok(rc.every((n) => !!n) && J6.accessors[J6.meshes[rc[0].mesh].primitives[0].attributes.POSITION].min[0] > J6.accessors[J6.meshes[N6("Row").mesh].primitives[0].attributes.POSITION].min[0] && J6.materials[J6.meshes[rc[1].mesh].primitives[0].material].pbrMetallicRoughness.baseColorFactor[3] === 0.6, "(9) Repeater: 2 copies to the right, fainter");
+  const cam6 = J6.nodes.find((n) => n.camera !== undefined);
+  ok(cam6.extras.mbShutter === 180 && N6("Ghost").extras?.toonerMB === true && !N6("Row").extras?.toonerMB, "(9) motion blur: Blender's own, for the motion blur layer");
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `${fails} FAILED` : "all ok"); process.exit(fails ? 1 : 0);

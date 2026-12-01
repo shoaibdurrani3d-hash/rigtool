@@ -515,3 +515,13 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   if that fails only the sky + exposure are keyed).
 - Flutter: 4 more shape keys (Flutter a+/a-/b+/b-: f * amp * cos / sin(0.035 * height)) weighted by sin / cos(7.3 t + seed), as the shader.
 - Test: stage6d (8); validator 0 / 0 on both animated files. Not seen in Blender itself.
+
+### Round 10e: Blender export - outline deformers (flipbook), Echo, Repeater, motion blur
+- Trim / taper / boil / simplify / mirror change the outline itself: such a card becomes a flipbook - `deformShape` at up to 48 moments,
+  drawn into cells of one picture (the card's box covers every moment), KHR_texture_transform shows cell 0; node extras `toonerFlip`
+  (cols, rows, cell per sampled frame): the add-on (v0.4) keys a Mapping node (constant steps). No normal map on flipbook cards.
+- Repeater: copies are extra cards "<name> copy k" (the step in the parent's space, worldEff `cp.pre`), material alpha = its fade. Echo:
+  cards "<name> echo k" whose subtree plays k * delay earlier (worldEff `cp.dt`), alpha = decay^k. Copies share the original's picture.
+- Motion blur layers: camera extras `mbShutter`, cards `toonerMB`; the add-on turns on Blender's motion blur (shutter / 360) and, in
+  Cycles, off for the other objects.
+- Test: stage6d (9); validator 0 / 0. Not seen in Blender itself.

@@ -7,9 +7,9 @@
 import type { Light, Motion, Scene, SceneNode, ShapeNode } from "../core/types";
 import { affApply, affInv, affMul, affOf, geomBox, paintShape, strokePad, worldAff, type Aff } from "../core/geom";
 import { applyPose, poseNode } from "../core/anim";
-import { POINT_DEFORM, deformPts, type DefCtx } from "../core/deform";
+import { POINT_DEFORM, deformPts, deformShape, type DefCtx } from "../core/deform";
 import { specFor } from "../core/objmaps";
-import { PHYS, effectOf, freezeTime, modIndex, type WindMod } from "../core/mods";
+import { DEFORM, PHYS, effectOf, freezeTime, modIndex, type WindMod } from "../core/mods";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { physicsAt } from "../core/physics";
 import { applySun, kelvinRGB } from "../core/sun";
@@ -21,7 +21,9 @@ export const GLB_DEF: GlbOpts = { layout: "ground", tex: 1024, lights: true, map
 const PHYS_T = new Set<string>(PHYS);
 const SKIP = /(cast shadow|light cone|light pool|light shape|shadow shape)$/i;      // 2D lighting fakes: Blender makes the real thing
 
-interface Card { name: string; art: MapArt; owner: SceneNode; W: Aff; order: number; depth: number }
+// copy = an Echo / Repeater copy of card `src` (round 10e): pre = the Repeater step on node id (in its parent's space), dt = Echo: node id
+// plays this many seconds earlier, alpha = how faint it is
+interface Card { name: string; art: MapArt; owner: SceneNode; W: Aff; order: number; depth: number; copy?: { src: number; pre?: { id: string; M: Aff }; dt?: { id: string; s: number }; alpha: number } }
 const hex = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c); const v = m ? parseInt(m[1], 16) : 0xffffff; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
 // the objects of the scene (back to front), each with its shapes in its owner's space
@@ -154,8 +156,36 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
   const dSamp = new Set<number>(); for (let j = 0; j < KD; j++) dSamp.add(KD <= 1 ? 0 : Math.round((j * (frames.length - 1)) / (KD - 1)));
   // deformers on an object or its parents (as the renderer: parents first), only those that move points
   const defsOf = (n: SceneNode): DefCtx[] => { const out: DefCtx[] = []; for (let q: SceneNode | undefined = n; q; q = q.parent ? scene.nodes[q.parent] : undefined) { const l = MI?.get(q.id)?.filter((x) => POINT_DEFORM.has(x.m.type)).map((x) => ({ m: x.m, target: q!.id, i: x.i })); if (l?.length) out.unshift(...l); } return out; };
+  // Repeater copies (always) + Echo trails (with the timeline): more cards, behind the original, sharing its picture
+  const DEF_T = new Set<string>(DEFORM), nOrig = cards.length;
+  for (let i = 0; i < nOrig; i++) {
+    const c = cards[i];
+    for (let q: SceneNode | undefined = c.owner; q; q = q.parent ? scene.nodes[q.parent] : undefined) {
+      for (const { m } of MI?.get(q.id) ?? []) {
+        const p = m.p, Pq = q.parent && scene.nodes[q.parent] ? worldAff(scene, scene.nodes[q.parent], false) : ([1, 0, 0, 1, 0, 0] as Aff);
+        if (m.type === "repeater") {
+          const cnt = Math.max(1, Math.min(60, Math.round(Number(p.count) || 1))), px = q.t.x, py = q.t.y;
+          for (let k = 1; k < cnt; k++) {
+            const sc = Math.pow(Number(p.scale) || 1, k), a = ((Number(p.rot) || 0) * k * Math.PI) / 180, co = Math.cos(a) * sc, si = Math.sin(a) * sc, tx = px + (Number(p.dx) || 0) * k, ty = py + (Number(p.dy) || 0) * k;
+            const T: Aff = [co, si, -si, co, tx - (co * px - si * py), ty - (si * px + co * py)], fo = Math.max(0, 1 - (Number(p.fade) || 0) * k);
+            if (fo > 0) cards.push({ ...c, name: `${c.name} copy ${k}`, W: affMul(affMul(Pq, T), affMul(affInv(Pq), c.W)), order: c.order - 0.001 * k, copy: { src: i, pre: { id: q.id, M: T }, alpha: fo } });
+          }
+        } else if (m.type === "echo" && frames.length > 1) {
+          const n = Math.max(1, Math.min(20, Math.round(Number(p.count) || 4))), dly = (Number(p.delay) || 2) / fps, dec = Number(p.decay ?? 0.5);
+          for (let k = 1; k <= n; k++) cards.push({ ...c, name: `${c.name} echo ${k}`, order: c.order - 0.001 * k, copy: { src: i, dt: { id: q.id, s: k * dly }, alpha: Math.pow(dec, k) } });
+        }
+      }
+    }
+  }
+  // outline-changing deformers (trim / taper / boil / simplify / mirror) - a flipbook: the art at up to 48 moments in one picture, the add-on
+  // steps through its cells (in glTF: KHR_texture_transform on cell 0)
+  const chainDefs = (Sx: Scene, MIx: ReturnType<typeof modIndex> | null, nd: SceneNode): DefCtx[] => { const out: DefCtx[] = []; for (let q: SceneNode | undefined = nd; q; q = q.parent ? Sx.nodes[q.parent] : undefined) { const l = MIx?.get(q.id)?.filter((x) => DEF_T.has(x.m.type)).map((x) => ({ m: x.m, target: q!.id, i: x.i })); if (l?.length) out.unshift(...l); } return out; };
+  const FN = Math.min(48, frames.length), fSamp = Array.from({ length: FN }, (_, j) => (FN <= 1 ? 0 : Math.round((j * (frames.length - 1)) / (FN - 1))));
+  const shared = new Map<number, { tex: number; flip?: { cols: number; rows: number } }>();
+  let texT = false;
+  const mbOf = (n: SceneNode) => { for (let q: SceneNode | undefined = n; q; q = q.parent ? scene.nodes[q.parent] : undefined) if (scene0.anim?.layers?.[q.id]?.mb) return true; return false; };      // motion blur layers
   interface AnimCard {
-    node: number; z: number; id: string; W0: Aff; T0: number[]; ci: number; ground?: { zMid: number; cx: number; cy: number }; ref?: Ref;
+    node: number; z: number; id: string; W0: Aff; T0: number[]; ci: number; ground?: { zMid: number; cx: number; cy: number }; ref?: Ref; copy?: Card["copy"];
     sway?: Ref & { tg: Float32Array[]; acc: number[]; fl: number };      // fl = flutter targets (4 more: cos +/-, sin +/-)
     def?: { ctx: DefCtx[]; pts: [number, number][]; tg: Float32Array[]; acc: number[]; off: number };      // the grid's art-space points; off = its first target
   }
@@ -169,14 +199,42 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
     const bb = { x0: Math.min(...corners.map((q) => q[0])), y0: Math.min(...corners.map((q) => q[1])), x1: Math.max(...corners.map((q) => q[0])), y1: Math.max(...corners.map((q) => q[1])) };
     const z = zOf(c, bb); placed.push({ bb, z });
     // its art (and maps) as pictures, the same box
-    const sp = opt.maps ? specFor(c.owner, auto, MI?.get(c.owner.id)) : null;
+    const src = c.copy ? c.copy.src : ci, flipOn = frames.length > 1 && cards[src].art.list.some((q) => chainDefs(scene, MI, q.nd).some((x) => !POINT_DEFORM.has(x.m.type)));
+    let flipArts: { nd: ShapeNode; rel: Aff }[][] | null = null;
+    if (flipOn && !c.copy) {      // the deformed art at each flipbook moment; the card's box covers them all
+      flipArts = [];
+      let fx0 = Infinity, fy0 = Infinity, fx1 = -Infinity, fy1 = -Infinity;
+      for (const fi of fSamp) {
+        const St = applySun(applyPose(scene0, frames[fi])).scene, MIs = St.mods?.length ? modIndex(St) : null, tt = frames[fi] / fps, list: { nd: ShapeNode; rel: Aff }[] = [];
+        for (const q of c.art.list) {
+          const nd0 = (St.nodes[q.nd.id] as ShapeNode | undefined) ?? q.nd, r = deformShape(St, nd0, chainDefs(St, MIs, nd0), tt), nd = r ? ({ ...nd0, geom: r.geom, ...(r.fill !== undefined ? { fill: r.fill } : {}), ...(r.stroke !== undefined ? { stroke: r.stroke } : {}) } as ShapeNode) : nd0;
+          list.push({ nd, rel: q.rel });
+          const gb = geomBox(nd.geom), pd = strokePad(nd.stroke) + (nd.blur ?? 0) * 2.2;
+          for (const [u, v] of [[gb.x0 - pd, gb.y0 - pd], [gb.x1 + pd, gb.y0 - pd], [gb.x0 - pd, gb.y1 + pd], [gb.x1 + pd, gb.y1 + pd]]) { const [X, Y] = affApply(q.rel, u, v); fx0 = Math.min(fx0, X); fy0 = Math.min(fy0, Y); fx1 = Math.max(fx1, X); fy1 = Math.max(fy1, Y); }
+        }
+        flipArts.push(list);
+      }
+      if (fx1 > fx0 && fy1 > fy0) { b.x0 = Math.min(b.x0, fx0); b.y0 = Math.min(b.y0, fy0); b.x1 = Math.max(b.x1, fx1); b.y1 = Math.max(b.y1, fy1); }
+    }
+    const sp = opt.maps && !flipOn ? specFor(c.owner, auto, MI?.get(c.owner.id)) : null;
     const res = Math.max(16, Math.min(opt.tex, Math.ceil(Math.max(b.x1 - b.x0, b.y1 - b.y0) * 2)));
-    const mo = sp ? renderMaps(c.art, sp, res) : null;
-    const s = mo ? mo.s : res / Math.max(b.x1 - b.x0, b.y1 - b.y0), W = mo ? mo.W : Math.max(4, Math.ceil((b.x1 - b.x0) * s) + 4), H = mo ? mo.H : Math.max(4, Math.ceil((b.y1 - b.y0) * s) + 4), x0 = mo ? mo.x0 : b.x0 - 2 / s, y0 = mo ? mo.y0 : b.y0 - 2 / s;
-    const cv = new OffscreenCanvas(W, H), x = cv.getContext("2d")!;
-    for (const q of c.art.list) { x.setTransform(s, 0, 0, s, -x0 * s, -y0 * s); x.transform(q.rel[0], q.rel[1], q.rel[2], q.rel[3], q.rel[4], q.rel[5]); x.globalAlpha = Math.max(0, Math.min(1, q.nd.opacity ?? 1)); paintShape(x, q.nd.geom, q.nd.fill, q.nd.stroke, (q.nd.blur ?? 0) * s); }
-    const tex = g.image(await toPng(cv), c.name);
-    const mat: Record<string, unknown> = { name: c.name, pbrMetallicRoughness: { baseColorTexture: { index: tex }, metallicFactor: 0, roughnessFactor: 0.9 }, alphaMode: "BLEND", doubleSided: true };
+    const hit = c.copy ? shared.get(src) : undefined;
+    const mo = sp && !c.copy ? renderMaps(c.art, sp, res) : null, cols = flipArts ? Math.ceil(Math.sqrt(flipArts.length)) : hit?.flip?.cols ?? 1, rows = flipArts ? Math.ceil(flipArts.length / cols) : hit?.flip?.rows ?? 1;
+    const s = mo ? mo.s : Math.min(res, 4096 / cols - 4) / Math.max(b.x1 - b.x0, b.y1 - b.y0), W = mo ? mo.W : Math.max(4, Math.ceil((b.x1 - b.x0) * s) + 4), H = mo ? mo.H : Math.max(4, Math.ceil((b.y1 - b.y0) * s) + 4), x0 = mo ? mo.x0 : b.x0 - 2 / s, y0 = mo ? mo.y0 : b.y0 - 2 / s;
+    let tex: number, flip: { cols: number; rows: number } | undefined;
+    if (hit) { tex = hit.tex; flip = hit.flip; }      // an Echo / Repeater copy: the original's picture
+    else {
+      const cv = new OffscreenCanvas(W * cols, H * rows), x = cv.getContext("2d")!;
+      (flipArts ?? [c.art.list]).forEach((list, k) => {
+        const ox = (k % cols) * W, oy = Math.floor(k / cols) * H;
+        for (const q of list) { x.setTransform(s, 0, 0, s, ox - x0 * s, oy - y0 * s); x.transform(q.rel[0], q.rel[1], q.rel[2], q.rel[3], q.rel[4], q.rel[5]); x.globalAlpha = Math.max(0, Math.min(1, q.nd.opacity ?? 1)); paintShape(x, q.nd.geom, q.nd.fill, q.nd.stroke, (q.nd.blur ?? 0) * s); }
+      });
+      tex = g.image(await toPng(cv), c.name); if (flipArts) flip = { cols, rows };
+      shared.set(ci, { tex, flip });
+    }
+    const bct: Record<string, unknown> = { index: tex };
+    if (flip) { bct.extensions = { KHR_texture_transform: { offset: [0, 0], scale: [1 / flip.cols, 1 / flip.rows] } }; texT = true; }
+    const mat: Record<string, unknown> = { name: c.name, pbrMetallicRoughness: { baseColorTexture: bct, ...(c.copy ? { baseColorFactor: [1, 1, 1, Math.round(c.copy.alpha * 1000) / 1000] } : {}), metallicFactor: 0, roughnessFactor: 0.9 }, alphaMode: "BLEND", doubleSided: true };
     if (mo) {
       const nc = new OffscreenCanvas(W, H), nx = nc.getContext("2d")!, im = nx.createImageData(W, H);
       for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) { const i = (yy * W + xx) * 4, o = (yy * W * 2 + xx) * 4; im.data[i] = mo.data[o]; im.data[i + 1] = mo.data[o + 1]; im.data[i + 2] = mo.data[o + 2]; im.data[i + 3] = 255; }
@@ -194,13 +252,13 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
       }
       const ni = g.node({ name: c.name, mesh: g.strip(c.name, rows, g.json.materials.length - 1), extras: { toonerDepth: c.depth, toonerGroundCard: true } });
       const gcx = (bb.x0 + bb.x1) / 2, gcy = Math.max(hy + 4, (bb.y0 + bb.y1) / 2);      // a ground band moves at the distance of its middle
-      anim.push({ node: ni, z, id: c.owner.id, W0: c.W, T0: [0, 0, 0], ci, ground: { zMid: groundZ(gcy), cx: gcx, cy: gcy }, ref });
+      anim.push({ node: ni, z, id: c.owner.id, W0: c.W, T0: [0, 0, 0], ci, ground: { zMid: groundZ(gcy), cx: gcx, cy: gcy }, ref, copy: c.copy });
     } else {
       const T0 = [fwV[0] * z, h + fwV[1] * z, fwV[2] * z], loc = (px: number, py: number) => { const [wx, wy] = affApply(c.W, px, py); return [((wx - cx) * z) / f, (-(wy - cy) * z) / f, 0]; };
       // wind sway / fire lick: the tallest swaying shape (a Wind modifier on it or a parent: the tallest shape); deformers: a grid
       const sws = c.art.list.filter((q) => q.nd.motion?.some(isSway) || q.nd.motion?.some((m) => m.type === "flicker"));
       const swRef = frames.length ? (sws.length ? sws : windOn(c.owner) ? c.art.list : []).reduce<Ref | undefined>((a, q) => (!a || hOf(q) > hOf(a) ? q : a), undefined) : undefined;
-      const dctx = frames.length > 1 ? defsOf(c.owner) : [];
+      const dctx = frames.length > 1 && !flip ? defsOf(c.owner) : [];
       let mesh: number, sway: AnimCard["sway"], def: AnimCard["def"];
       if (swRef || dctx.length) {      // cut in rows (a grid with deformers); shape keys per vertex
         const NY = dctx.length ? 12 : 10, NX = dctx.length ? 12 : 1, rows: number[][][] = [], pts: [number, number][] = [], wys: number[] = [];
@@ -224,8 +282,11 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
         if (sway) sway.acc = ta.slice(0, 2 + fl);
         if (def) def.acc = ta.slice(off);
       } else mesh = g.quad(c.name, [[x0, y0], [x0 + W / s, y0], [x0 + W / s, y0 + H / s], [x0, y0 + H / s]].map(([px, py]) => loc(px, py)), g.json.materials.length - 1);
-      const ni = g.node({ name: c.name, mesh, translation: T0, rotation: qCam, extras: { toonerDepth: c.depth } });
-      anim.push({ node: ni, z, id: c.owner.id, W0: c.W, T0, ci, ref, sway, def }); nodeOf[ci] = ni;
+      const ext: Record<string, unknown> = { toonerDepth: c.depth };
+      if (flip) ext.toonerFlip = { cols: flip.cols, rows: flip.rows, at: frames.map((_, i) => Math.round((i * (FN - 1)) / Math.max(1, frames.length - 1))) };      // the cell shown at each sampled frame
+      if (mbOf(c.owner)) ext.toonerMB = true;
+      const ni = g.node({ name: c.name, mesh, translation: T0, rotation: qCam, extras: ext });
+      anim.push({ node: ni, z, id: c.owner.id, W0: c.W, T0, ci, ref, sway, def, copy: c.copy }); if (!c.copy) nodeOf[ci] = ni;
     }
   }
   // the ground: catches the shadows (the add-on makes it a shadow catcher)
@@ -257,7 +318,7 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
       L.push(lt); LTs.push({ kind: "user", lid: q.id, z, I: lt.intensity as number, C: col, node: g.node({ name: q.name || "Lamp", translation: pos, ...(rot ? { rotation: rot } : {}), extensions: { KHR_lights_punctual: { light: L.length - 1 } }, extras: { toonerSoft: q.occ?.soft ?? 0.3 } }) }); nL++;
     }
     if (scene.autoLights !== false) for (let ci = 0; ci < cards.length; ci++) {      // lamps / fires drawn in the scene light it (as in Tooner): a point light at each lamp glass / flame
-      const c = cards[ci];
+      const c = cards[ci]; if (c.copy) continue;
       for (const q of c.art.list) {
         const nm = q.nd.name; if (!/(lamp glass|· flame)$/.test(nm)) continue;
         const bx = geomBox(q.nd.geom), M = affMul(c.W, q.rel), [px, py] = affApply(M, (bx.x0 + bx.x1) / 2, (bx.y0 + bx.y1) / 2), z = placed[ci].z - 0.08;
@@ -292,17 +353,19 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
     const gp = (scene0.mods ?? []).find((m) => m.on && !m.targets.length && m.type === "posterize"), gpf = gp ? Math.max(1, Number(gp.p.fps) || 8) : 0;
     // world matrix with modifier motion + physics on it and its parents, each at its own time (as the renderer, top down: Posterize steps
     // a subtree's clock, Time freeze stops it, Stagger plays its keys later); op = modifier fades, wind = the nearest Wind modifier, tm = its time
-    const worldEff = (St: Scene, n: SceneNode, MIt: ReturnType<typeof modIndex> | null, t: number, pre?: Aff) => {
+    const worldEff = (St: Scene, n: SceneNode, MIt: ReturnType<typeof modIndex> | null, t: number, pre?: Aff, cp?: Card["copy"]) => {
       const chain: SceneNode[] = []; for (let q: SceneNode | undefined = n; q; q = q.parent ? St.nodes[q.parent] : undefined) chain.unshift(q);
       let m: Aff = [1, 0, 0, 1, 0, 0], op = 1, wind: WindMod | undefined, tm = gpf ? Math.floor(t * gpf + 1e-6) / gpf : t, df = 0;
       for (const q0 of chain) {
         const ml = MIt?.get(q0.id);
+        if (cp?.dt && cp.dt.id === q0.id) tm = Math.max(0, tm - cp.dt.s);      // an Echo copy: this subtree earlier
         const po = ml?.find((x) => x.m.type === "posterize"); if (po) { const pf = Math.max(1, Number(po.m.p.fps) || 8); tm = Math.floor(tm * pf + 1e-6) / pf; }
         const fz = ml?.find((x) => x.m.type === "freeze"); if (fz) tm = freezeTime(tm, fz.m.p, fps);
         const e = ml ? effectOf(St, q0.id, ml, tm) : null; df += e?.df ?? 0;
         const q = (df || Math.abs(tm - t) > 1e-9) && St.anim?.tracks[q0.id] ? poseNode(St, q0, tm * fps + df) : q0, p = phAt(tm)?.get(q0.id);
         let a = affOf(e || p ? { ...q.t, x: q.t.x + (e?.dx ?? 0) + (p?.dx ?? 0), y: q.t.y + (e?.dy ?? 0) + (p?.dy ?? 0), rot: q.t.rot + (e?.drot ?? 0) + (p?.drot ?? 0), sx: q.t.sx * (1 + (e?.ds ?? 0)), sy: q.t.sy * (1 + (e?.ds ?? 0)) } : q.t);
         if (pre && q0 === n) a = affMul(pre, a);
+        if (cp?.pre && cp.pre.id === q0.id) a = affMul(cp.pre.M, a);      // a Repeater copy: its step
         m = affMul(m, a);
         if (e) { op *= e.op; if (e.wind) wind = e.wind; }
       }
@@ -333,7 +396,7 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
         if (!n) { o.T.push(...a.T0); o.R.push(...qCam); o.S.push(1, 1, 1); o.A.push(1); o.B.push(0); o.F.push(0, 0); alphaOf[k] = 1; return; }
         let pre: Aff | undefined;
         if (n.kind === "group" && n.gen?.asset === "moon" && sunT && n.children.length) { const c0 = St.nodes[n.children[0]]; if (c0) pre = [1, 0, 0, 1, sunT.x - c0.t.x, sunT.y - c0.t.y]; }      // the drawn sun / moon travels with Sun & time
-        const we = worldEff(St, n, MIt, t, pre), tm = we.tm; let Wt = we.m, op = we.op, bend = 0, fa = 0, fb = 0;
+        const we = worldEff(St, n, MIt, t, pre, a.copy), tm = we.tm; let Wt = we.m, op = we.op, bend = 0, fa = 0, fb = 0;
         if (a.ref) { const L = affMul(Wt, a.ref.rel); op *= ownMotion(a.ref.nd, L, tm); Wt = affMul(L, affInv(a.ref.rel)); }      // the item's own motion
         if (a.def && dSamp.has(fi)) {      // deformers: the grid through each (in its target's space), one shape key per sampled frame
           const d = a.def, arr = d.tg[Math.round(dAt(fi))]; let P = d.pts;
@@ -418,8 +481,10 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
     });
     if (channels.length) { (g.json as Record<string, unknown>).animations = [{ name: "Tooner animation", samplers, channels }]; animated = channels.length; }
     const keyed = channels.length || anim.some((_, k) => tr[k].faded) || !!(g.json.nodes[camNode] as { extras: Record<string, unknown> }).extras.toonerGrade || LTs.some((q) => (g.json.nodes[q.node] as { extras?: { toonerAnim?: unknown } }).extras?.toonerAnim);
-    if (A || keyed) { const cn = g.json.nodes[camNode] as { extras: Record<string, unknown> }; cn.extras.fps = fps; cn.extras.frames = total; cn.extras.animStep = step; }
+    if (A || keyed || texT) { const cn = g.json.nodes[camNode] as { extras: Record<string, unknown> }; cn.extras.fps = fps; cn.extras.frames = total; cn.extras.animStep = step; }
   }
+  if (texT) g.json.extensionsUsed = [...(g.json.extensionsUsed ?? []), "KHR_texture_transform"];
+  if (anim.length && mbOf && cards.some((c) => mbOf(c.owner))) (g.json.nodes[camNode] as { extras: Record<string, unknown> }).extras.mbShutter = scene0.anim?.mb?.shutter ?? 180;      // motion blur: Blender's own
   g.json.scene = 0;
   return { bytes: g.bytes(), cards: cards.length, lights: nL, maps, animated };
 }
