@@ -6,6 +6,9 @@ import { PROFILES, SURF_DEF, autoSurf, surfaceOf, type SurfSpec, type SurfaceSce
 import { setExtra } from "../core/masks";
 import { updateNodes } from "../core/doc";
 import { useApp } from "./store";
+import { dayShadowAt, setDayKey, type DayKey } from "../core/dayshadow";
+import { geomToPaths, toD } from "../core/paths";
+import { clock } from "../core/sun";
 
 const S = () => useApp.getState();
 function Range({ label, k, value, min, max, step = 0.01, on }: { label: string; k: string; value: number; min: number; max: number; step?: number; on: (v: number) => void }) {
@@ -87,4 +90,34 @@ export function LightSurfEditor({ L, set }: { L: Light; set: (p: Partial<LightSu
     <div className="prop"><span>Rims of</span><div className="seg lsurf-group">{([["all", "All"], ["char", "Characters"], ["prop", "Props"]] as const).map(([v, l]) => <button key={v} data-v={v} className={(su.rimGroup ?? "all") === v ? "on" : ""} onClick={() => set({ rimGroup: v })}>{l}</button>)}</div></div>
     <label className="prop chk"><input type="checkbox" className="lsurf-normals" checked={su.normals !== false} onChange={(e) => set({ normals: e.target.checked })} /><span>Use the surface maps (off = flat light)</span></label>
   </div>;
+}
+
+// day-shaped shadow (9c): a shape keeps its outline for several hours; with Sun & time on, the shape morphs between them as the time
+// changes (draw the noon shadow, keep it, move the time to evening, reshape it with the same points (A), keep it again...)
+export function DayShapeEditor({ ids }: { ids: Id[] }) {
+  const sc = useApp((s) => s.doc.scene), n = sc.nodes[ids[0]], keys = ((n?.extra as { day?: DayKey[] } | undefined)?.day ?? []), sun = sc.sun?.on ? sc.sun : null;
+  if (!n || n.kind !== "shape" || ids.length !== 1) return null;
+  const keep = () => {
+    const s0 = S().doc.scene, q = s0.nodes[ids[0]] as ShapeNode, t = s0.sun?.time ?? 12;
+    const geom = q.geom.type === "path" ? q.geom : { type: "path" as const, d: toD(geomToPaths(q.geom)) };
+    const next = updateNodes(s0, [q.id], (x) => ({ ...(x as ShapeNode), geom, extra: { ...(x.extra ?? {}), day: setDayKey(keys, t, geom.d) } }) as ShapeNode);
+    S().setScene(next, `Day shape at ${clock(t)}`);
+  };
+  const drop = (t: number) => { const s0 = S().doc.scene; S().setScene(setExtra(s0, ids, { day: keys.filter((k) => k.t !== t).length ? keys.filter((k) => k.t !== t) : undefined }), "Remove day shape"); };
+  const go = (t: number) => { const s0 = S().doc.scene; if (s0.sun) S().setScene({ ...s0, sun: { ...s0.sun, time: t } }, "Sun time", "suntime"); };
+  return <div className="day-shapes">
+    <h5>☀ Day shapes</h5>
+    {!sun ? <p className="dim">Turn on Sun &amp; time (Look &amp; Light) to shape this shadow through the day.</p> : <>
+      <p className="dim">Keep this outline for the sun's time ({clock(sun.time)}); move the time, reshape it with the same points (A = edit points), keep again. Between kept times it morphs; at night it fades.</p>
+      <div className="row"><button className="day-edit" disabled={keys.length < 2} title="Start reshaping from the outline you see now (the morph at this time)" onClick={() => { const s0 = S().doc.scene, q = s0.nodes[ids[0]] as ShapeNode, d = dayShadowAt(keys, s0.sun?.time ?? 12); if (d && q.geom.type === "path") S().setScene(updateNodes(s0, [q.id], (x) => ({ ...(x as ShapeNode), geom: { type: "path", d } }) as ShapeNode), "Reshape at this time"); }}>✎ Edit at this time</button>
+        <button className="day-keep" onClick={keep}>◆ Keep this outline for {clock(sun.time)}</button></div>
+      {keys.length ? <div className="day-keys">{keys.map((k) => <span key={k.t} className="chip day-key" data-t={k.t}><button className="mini" title="Go to this time" onClick={() => go(k.t)}>{clock(k.t)}</button><button title="Remove" onClick={() => drop(k.t)}>×</button></span>)}</div> : null}
+      {keys.length === 1 ? <p className="dim">Keep at least one more time to make it move.</p> : null}
+    </>}
+  </div>;
+}
+// a generator: blob shadows under each item (on / off)
+export function GenBlobToggle({ id }: { id: Id }) {
+  const sc = useApp((s) => s.doc.scene), c = (sc.nodes[id]?.extra as { cast?: { on?: boolean; style?: string } } | undefined)?.cast, on = !!c && c.on !== false && c.style === "blob";
+  return <label className="prop chk"><input type="checkbox" className="gen-blob" checked={on} onChange={(e) => S().setScene(setExtra(S().doc.scene, [id], { cast: e.target.checked ? { on: true, style: "blob", lights: true, sun: true, opacity: 0.4 } : undefined }), e.target.checked ? "Blob shadows" : "No blob shadows")} /><span>Blob shadows under each item (turn with the sun / lamps)</span></label>;
 }

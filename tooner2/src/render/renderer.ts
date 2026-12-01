@@ -10,6 +10,7 @@ import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../cor
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder } from "../core/doc";
 import { autoSurf, surfKey, surfaceOf, type SurfSpec } from "../core/surface";
+import { blobShape, dayShadowAt, sunStretch, type DayKey } from "../core/dayshadow";
 import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, topShadows, type Aim, type ShadeSpec } from "../core/shading";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
@@ -375,6 +376,34 @@ export class Renderer {
       }
       for (const it of items) { override.set(it.id, it); walk([it.id], I, op * fade, null, 0, [], false, tm, undefined, false); override.delete(it.id); }
     };
+    // a custom caster outline (9c): another (hidden) shape casts for the object, moved along with it
+    const casterOf = (cs: CastSpec, wdx: number, wdy: number): { ids: Id[]; P: Aff } | null => {
+      if (cs.caster !== "custom" || !cs.casterId) return null;
+      const cn = scene.nodes[cs.casterId]; if (!cn) return null;
+      const pp = cn.parent && scene.nodes[cn.parent] ? worldAff(scene, scene.nodes[cn.parent], false) : ([1, 0, 0, 1, 0, 0] as Aff);
+      return { ids: [cn.id], P: affMul([1, 0, 0, 1, wdx, wdy], pp) };
+    };
+    // blob shadows (9c): a soft ellipse under the object - or under each item of a generator - turned / stretched away from the sun
+    // (longer when it is low) or the nearest lamp; side view = flat on the ground at the base, top view = under its middle
+    const blobCast = (id: Id, cs: CastSpec, wdx: number, wdy: number, op: number, sunOn: boolean) => {
+      const n = scene.nodes[id]; if (!n) return;
+      const boxes: [number, number, number, number][] = [];
+      if (n.kind === "group" && n.gen) {      // one blob per generator item (its parts share an index)
+        const by = new Map<number, [number, number, number, number]>();
+        for (const c of n.children) { const q = scene.nodes[c]; if (!q || q.kind !== "shape" || !q.visible || /cast shadow$/.test(q.name)) continue; const b = boxOf(c), gi = q.gi ?? -1, o = by.get(gi); by.set(gi, o ? [Math.min(o[0], b[0]), Math.min(o[1], b[1]), Math.max(o[2], b[2]), Math.max(o[3], b[3])] : [...b]); }
+        boxes.push(...by.values());
+      } else boxes.push(boxOf(id));
+      const top = scene.shadowView === "top", onto = cs.onto === "@below" ? undefined : cs.onto, base = cs.opacity ?? 0.45;
+      boxes.forEach((b0, i) => {
+        const b: [number, number, number, number] = [b0[0] + wdx, b0[1] + wdy, b0[2] + wdx, b0[3] + wdy], cx = (b[0] + b[2]) / 2, cy = top ? (b[1] + b[3]) / 2 : b[3];
+        let away: [number, number] | null = null, stretch = 1, a = 1;
+        if (sunOn) { const dx = cx - sunSt!.x, dy = cy - sunSt!.y, l = Math.hypot(dx, dy) || 1; away = [dx / l, dy / l]; stretch = sunStretch(sunSt!.elev); a = Math.max(0.15, sunSt!.shadowOp); }
+        else if (cs.lights !== false) { const q = mainLight(cx, cy, srcL); if (q) { const dx = cx - q.x, dy = cy - q.y, l = Math.hypot(dx, dy) || 1; away = [dx / l, dy / l]; stretch = 1 + Math.min(2, l / Math.max(1, q.r) * 2.5); } }
+        const bl = blobShape(b[0], b[1], b[2], b[3], away, stretch, top), bid = id + "~blob" + i;
+        const bn: ShapeNode = { id: bid, kind: "shape", name: bid, parent: null, visible: true, locked: true, opacity: 1, depth: n.depth, t: { x: bl.cx, y: bl.cy, rot: (bl.rot * 180) / Math.PI, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: bl.rx, ry: bl.ry }, fill: { type: "solid", color: "#000000" }, stroke: null };
+        override.set(bid, bn); shadowing = { ...cs, blur: cs.blur ?? Math.max(4, Math.min(bl.rx, bl.ry) * 0.6), onto }; walk([bid], [1, 0, 0, 1, 0, 0], op * base * a, null, 0, [], false, time0, fxRoot, false); shadowing = null; override.delete(bid);
+      });
+    };
     // top view cast shadows (round 9): the object (or a footprint) drawn again pushed AWAY from each light - copies scaled about the light
     // from 1 to f (they join into one shadow, darker at the object, blurrier toward the tip) - or, with the sun / no lamp, slid along the
     // sun's direction. B = its base now, wdx / wdy = how far modifiers / physics moved it.
@@ -383,11 +412,12 @@ export class Renderer {
       const H = cs.height ?? Math.max(10, Math.min(w, h) * 0.6), feet = cs.caster === "feet", span = Math.max(w, h);
       const onto = cs.onto === "@below" ? belowOf(id, B[0], B[1]) ?? undefined : cs.onto;
       let ids = [id], P = parent;
-      if (feet) {      // only a small footprint casts (characters seen from above): an ellipse under its middle
+      const cc = casterOf(cs, wdx, wdy); if (cc) { ids = cc.ids; P = cc.P; }
+      else if (feet) {      // only a small footprint casts (characters seen from above): an ellipse under its middle
         const fid = id + "~feet", fn: ShapeNode = { id: fid, kind: "shape", name: fid, parent: null, visible: true, locked: true, opacity: 1, depth: scene.nodes[id]?.depth ?? 1, t: { x: cx, y: cy, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: Math.max(4, w * 0.28), ry: Math.max(3, Math.min(w, h) * 0.16) }, fill: { type: "solid", color: "#000000" }, stroke: null };
         override.set(fid, fn); ids = [fid]; P = [1, 0, 0, 1, 0, 0];
       }
-      const draw = (M: Aff, a: number, blur: number, color?: string) => { shadowing = { ...cs, blur, onto, ...(color ? { color } : {}) }; walk(ids, affMul(M, P), a, feet ? null : wctx, dfr, feet ? [] : dctx, false, tm0, fxc, false); shadowing = null; };
+      const own = !feet && !cc, draw = (M: Aff, a: number, blur: number, color?: string) => { shadowing = { ...cs, blur, onto, ...(color ? { color } : {}) }; walk(ids, affMul(M, P), a, own ? wctx : null, dfr, own ? dctx : [], false, tm0, fxc, false); shadowing = null; };
       // copies overlap near the object: each a little, together the full strength (the ones near the object count more: darkest at the
       // object, fading to the tip); enough copies that they never show as stripes
       const base = cs.opacity ?? 0.45, per = (tot: number, N: number) => 1 - Math.pow(1 - Math.min(0.95, tot), 2.2 / N), count = (reach: number) => Math.max(8, Math.min(48, Math.ceil(reach / Math.max(4, span * 0.08))));
@@ -412,6 +442,12 @@ export class Renderer {
         let nd = override.get(id) ?? scene.nodes[id];
         if (!nd || !nd.visible || hidden?.has(id)) continue;
         if ((nd.extra as { isMask?: boolean } | undefined)?.isMask) continue;      // a mask source is not drawn itself
+        if ((nd.extra as { isCaster?: boolean } | undefined)?.isCaster && !shadowing) continue;      // a caster outline (9c) only casts
+        const dk = !shadowing ? (nd.extra as { day?: DayKey[] } | undefined)?.day : undefined;
+        if (dk && dk.length > 1 && nd.kind === "shape" && nd.geom.type === "path" && sunSt) {      // a day-shaped shadow (9c): its outline at the sun's hour (while it is not being reshaped), fading at night
+          const g0 = nd.geom, d = dk.some((q) => q.d === g0.d) ? dayShadowAt(dk, scene.sun?.time ?? 12) : null;
+          nd = { ...nd, ...(d && d !== g0.d ? { geom: { ...g0, d } } : {}), opacity: nd.opacity * Math.max(0.05, sunSt.shadowOp) } as typeof nd;
+        }
         const shm = !shattering.has(id) ? MI?.get(id)?.find((x) => x.m.type === "shatter") : undefined;
         if (shm) {      // Shatter (phase 5): from its frame on, the object is drawn as pieces - each the whole object clipped to its cell, moved / turned / faded
           const pcs = shatterPieces(targetBox(scene, id), shm.m.p, Math.round(tm0 * fpsA), fpsA, worldAff(scene, nd, false));
@@ -433,7 +469,8 @@ export class Renderer {
           const ml0 = MI?.get(id), e0 = ml0 ? effectOf(scene, id, ml0, tm0) : null, p0 = phAt(tm0)?.get(id), mdx = (e0?.dx ?? 0) + (p0?.dx ?? 0), mdy = (e0?.dy ?? 0) + (p0?.dy ?? 0);
           const wdx = parent[0] * mdx + parent[2] * mdy, wdy = parent[1] * mdx + parent[3] * mdy, B0 = baseOf(id), B: [number, number] = [B0[0] + wdx, B0[1] + wdy];
           const sunOn = !!sunSt && cs.sun !== false, sharp = cs.kind === "sharp", soft = cs.blur ?? 6;
-          if (scene.shadowView === "top") { topCast(id, cs, B, wdx, wdy, parent, op, wctx, dfr, dctx, tm0, fxc, sunOn, sharp, soft); }
+          if (cs.style === "blob") blobCast(id, cs, wdx, wdy, op, sunOn);
+          else if (scene.shadowView === "top") { topCast(id, cs, B, wdx, wdy, parent, op, wctx, dfr, dctx, tm0, fxc, sunOn, sharp, soft); }
           else {
           // the sun, else one far + near shadow per nearby light (pointing away from it), else the set direction
           const aims: Aim[] = sunOn ? [{ ...shadowAim(sunSt!, B[0], fw, fh), blur: sharp ? 0 : soft, op: sunSt!.shadowOp }]
@@ -443,7 +480,8 @@ export class Renderer {
           for (const aim of aims) {
             const a = (aim.angle * Math.PI) / 180, cx = Math.cos(a) * aim.length, sy = Math.sin(a) * 0.5, ky = aim.length * (Math.abs(sy) < 0.08 ? (sy < 0 ? -0.08 : 0.08) : sy);
             const SHM: Aff = [1, 0, -cx, -ky, cx * B[1], B[1] * (1 + ky)];
-            shadowing = { ...cs, blur: aim.blur, onto, ...(aim.color ? { color: aim.color } : {}) }; walk([id], affMul(SHM, parent), op * (aim.color ? 0.45 : cs.opacity ?? 0.45) * aim.op, wctx, dfr, dctx, false, tm0, fxc, false); shadowing = null;
+            const cc = casterOf(cs, wdx, wdy);
+            shadowing = { ...cs, blur: aim.blur, onto, ...(aim.color ? { color: aim.color } : {}) }; walk(cc ? cc.ids : [id], affMul(SHM, cc ? cc.P : parent), op * (aim.color ? 0.45 : cs.opacity ?? 0.45) * aim.op, cc ? null : wctx, dfr, cc ? [] : dctx, false, tm0, fxc, false); shadowing = null;
           }
           }
         }

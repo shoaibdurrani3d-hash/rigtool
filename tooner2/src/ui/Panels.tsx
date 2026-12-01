@@ -6,7 +6,7 @@ import { isLocked, updateNodes } from "../core/doc";
 import type { Blend, Geom, Id, Paint, SceneNode, ShapeNode, Stop, Texture } from "../core/types";
 import { geomBox } from "../core/geom";
 import { angleOf, gradientAcross } from "../core/gradients";
-import { SurfaceEditor } from "./SurfacePanel";
+import { DayShapeEditor, SurfaceEditor } from "./SurfacePanel";
 import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, fxVal, setFx } from "../core/layerfx";
 import { GradientBar } from "./GradientBar";
 import { TextMotionEditor } from "./TextMotionPanel";
@@ -20,6 +20,7 @@ import { bumpOf, castOf, defaultBump, defaultCast, isMaskSrc, makeMask, maskOf, 
 import { OntoPick } from "../gen/panel";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
+import { drawOrder } from "../core/doc";
 import { FXK, removeKeys, setKey, toggleTrack } from "../core/anim";
 import { ModifiersPanel } from "./ModifiersPanel";
 import { groupSel, ungroupSel } from "./actions";
@@ -149,6 +150,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
       <BumpEditor shapes={shapes} />
       <LightShadow ids={sel} />
       <SurfaceEditor ids={sel} />
+      <DayShapeEditor ids={sel} />
       <label className="prop depth-slider" title="0 = backdrop (fixed to the frame, no haze), 1 = main plane, above 1 = foreground (moves more with the camera)"><span>Depth</span>
         <input type="range" min={0} max={1.5} step={0.01} value={a.depth} onChange={(e) => edit("depth", (n) => ({ ...n, depth: +e.target.value }))} /><code>{a.depth.toFixed(2)}</code></label>
     </div>
@@ -286,8 +288,10 @@ function CastEditor({ ids }: { ids: Id[] }) {
       {sc.shadowView === "top" ? <>
         <Num label="Height (top view)" min={1} max={5000} value={c.height ?? 0} onSet={(v) => set({ height: v > 0 ? v : undefined }, "height")} />
         <p className="dim">{c.height ? "" : "0 = automatic (from its size). "}Taller objects and lower lights give longer shadows.</p>
-        <div className="prop"><span>Casts from</span><div className="seg cast-caster">{([["shape", "Whole shape"], ["feet", "Feet only"]] as const).map(([v, l]) => <button key={v} data-v={v} className={(c.caster ?? "shape") === v ? "on" : ""} title={v === "feet" ? "Only a small footprint casts (characters seen from above)" : "The whole outline casts"} onClick={() => set({ caster: v }, l)}>{l}</button>)}</div></div>
       </> : null}
+      <div className="prop"><span>Style</span><div className="seg cast-style">{([["shape", "Silhouette"], ["blob", "Blob"]] as const).map(([v, l]) => <button key={v} data-v={v} className={(c.style ?? "shape") === v ? "on" : ""} title={v === "blob" ? "A soft ellipse under it (under each item of a generator), turned and stretched away from the sun or the nearest lamp - longer when the sun is low" : "Its outline casts the shadow"} onClick={() => set({ style: v }, l)}>{l}</button>)}</div></div>
+      {c.style !== "blob" ? <div className="prop"><span>Casts from</span><div className="seg cast-caster">{([["shape", "Whole shape"], ["feet", "Feet only"], ["custom", "Outline"]] as const).map(([v, l]) => <button key={v} data-v={v} className={(c.caster ?? "shape") === v ? "on" : ""} title={v === "feet" ? "Only a small footprint casts (characters seen from above)" : v === "custom" ? "Another shape (hidden) casts for it: select this object and the outline shape, then Use outline" : "The whole outline casts"} onClick={() => set({ caster: v }, l)}>{l}</button>)}</div></div> : null}
+      {c.style !== "blob" && c.caster === "custom" ? <CasterPick ids={ids} /> : null}
       <label className="prop chk"><input type="checkbox" className="cast-sun" checked={c.sun !== false} onChange={(e) => set({ sun: e.target.checked }, "follow the sun")} /><span>Follow the sun (Sun &amp; time)</span></label>
       {lit ? <label className="prop chk"><input type="checkbox" className="cast-lights" checked={c.lights !== false} onChange={(e) => set({ lights: e.target.checked }, "from lights")} /><span>Shadows from nearby lights</span></label> : null}
       {fromLights ? <label className="prop chk"><input type="checkbox" className="cast-own" checked={!!c.own} onChange={(e) => set({ own: e.target.checked }, "own settings")} /><span>Own settings (else each light's shadow settings)</span></label> : null}
@@ -300,6 +304,23 @@ function CastEditor({ ids }: { ids: Id[] }) {
       </>}
       <OntoPick value={c.onto} below onPick={(v) => set({ onto: v || undefined }, "falls on")} />
     </> : null}
+  </div>;
+}
+// custom caster outline (9c): of two selected objects, the one on top becomes the hidden outline that casts for the other one
+function CasterPick({ ids }: { ids: Id[] }) {
+  const sc = useApp((st) => st.doc.scene), sel = useApp((st) => st.selection), S = () => useApp.getState(), c = castOf(sc.nodes[ids[0]]);
+  const use = () => {
+    const s0 = S().doc.scene, two = S().selection.filter((id) => s0.nodes[id]); if (two.length !== 2) { S().say("Select the object and the outline shape (2 objects), then Use outline"); return; }
+    const order = drawOrder(s0).map((n) => n.id), [obj, cas] = [...two].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    let next = setExtra(s0, [cas], { isCaster: true, cast: undefined });
+    next = setExtra(next, [obj], { cast: { ...(castOf(next.nodes[obj]) ?? defaultCast()), caster: "custom", casterId: cas } });
+    S().setScene(next, "Shadow outline"); S().select([obj]);
+  };
+  const cur = c?.casterId ? sc.nodes[c.casterId] : undefined;
+  return <div className="caster-pick">
+    <p className="dim">{cur ? `Outline: ${cur.name} (hidden, it only casts; it moves with the object)` : "No outline yet: draw a simple shape for the shadow (e.g. the legs only), select it together with this object, then Use outline."}</p>
+    <div className="row"><button className="caster-use" disabled={sel.length !== 2} onClick={use}>Use outline (the top one of 2 selected)</button>
+      {cur ? <button className="caster-show" onClick={() => { S().setScene(setExtra(S().doc.scene, [cur.id], { isCaster: undefined }), "Show outline"); S().select([cur.id]); }}>Show / edit it</button> : null}</div>
   </div>;
 }
 // inner shade: the side away from the light darker (soft ramp / one hard edge / edge + a light-coloured rim / the object's own colours toned)
