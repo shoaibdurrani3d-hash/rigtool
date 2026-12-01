@@ -5,15 +5,16 @@
 // depth: lights, shadows, camera moves work). Layout "layers": cards stacked by Depth (multiplane). Plus the camera (lens in mm, eye
 // height), the lights (KHR_lights_punctual) and a ground plane to catch shadows (the Blender add-on makes it a shadow catcher).
 import type { Light, Scene, SceneNode, ShapeNode } from "../core/types";
-import { affApply, affInv, affMul, geomBox, paintShape, strokePad, worldAff, type Aff } from "../core/geom";
+import { affApply, affInv, affMul, affOf, geomBox, paintShape, strokePad, worldAff, type Aff } from "../core/geom";
+import { applyPose } from "../core/anim";
 import { specFor } from "../core/objmaps";
-import { modIndex } from "../core/mods";
+import { effectOf, modIndex } from "../core/mods";
 import { applySun, kelvinRGB } from "../core/sun";
 import { isGuide } from "./assetTemplates";
 import { renderMaps, type MapArt } from "../render/objmapGen";
 
-export interface GlbOpts { layout: "ground" | "layers"; tex: number; lights: boolean; maps: boolean; lens: number; eye: number }
-export const GLB_DEF: GlbOpts = { layout: "ground", tex: 1024, lights: true, maps: true, lens: 50, eye: 1.6 };
+export interface GlbOpts { layout: "ground" | "layers"; tex: number; lights: boolean; maps: boolean; lens: number; eye: number; anim: boolean }
+export const GLB_DEF: GlbOpts = { layout: "ground", tex: 1024, lights: true, maps: true, lens: 50, eye: 1.6, anim: true };
 const SKIP = /(cast shadow|light cone|light pool|light shape|shadow shape)$/i;      // 2D lighting fakes: Blender makes the real thing
 
 interface Card { name: string; art: MapArt; owner: SceneNode; W: Aff; order: number; depth: number }
@@ -104,7 +105,7 @@ function lookQuat(d: [number, number, number]): [number, number, number, number]
   return [ax[0] / n, ax[1] / n, ax[2] / n, w / n];
 }
 
-export interface GlbResult { bytes: Uint8Array; cards: number; lights: number; maps: number }
+export interface GlbResult { bytes: Uint8Array; cards: number; lights: number; maps: number; animated: number }
 export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise<GlbResult> {
   const { scene, st } = applySun(scene0), FW = scene.frame.w, FH = scene.frame.h, cx = FW / 2, cy = FH / 2;
   const f = (FW * opt.lens) / 36, h = opt.eye;      // focal length in frame px (36 mm wide sensor), eye height (m)
@@ -128,7 +129,11 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
     return 60 / Math.max(0.1, c.depth) - c.order * 0.002;      // above the horizon (far hills, clouds): by depth
   };
   const P3 = (px: number, py: number, z: number) => { const d = dirOf(px, py); return [d[0] * z, h + d[1] * z, d[2] * z]; };
-  let maps = 0; const placed: { bb: { x0: number; y0: number; x1: number; y1: number }; z: number }[] = [];
+  let maps = 0, animated = 0; const placed: { bb: { x0: number; y0: number; x1: number; y1: number }; z: number }[] = [];
+  // a standing card lives in its own frame square to the camera (origin on the view axis at its distance): 2D moves / turns / scales of
+  // its object become this node's translation / rotation / scale (animation)
+  const qCam: [number, number, number, number] = [-Math.sin(th / 2), 0, 0, Math.cos(th / 2)], upV = [0, cT, -sT], fwV = [0, -sT, -cT];
+  const anim: { node: number; z: number; id: string; W0: Aff; T0: number[] }[] = [];
   for (const c of cards) {
     const b = c.art.box, corners = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(([x, y]) => affApply(c.W, x, y));
     const bb = { x0: Math.min(...corners.map((q) => q[0])), y0: Math.min(...corners.map((q) => q[1])), x1: Math.max(...corners.map((q) => q[0])), y1: Math.max(...corners.map((q) => q[1])) };
@@ -158,8 +163,10 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
       }
       g.node({ name: c.name, mesh: g.strip(c.name, rows, g.json.materials.length - 1), extras: { toonerDepth: c.depth, toonerGroundCard: true } });
     } else {
-      const q = [[x0, y0], [x0 + W / s, y0], [x0 + W / s, y0 + H / s], [x0, y0 + H / s]].map(([px, py]) => { const [wx, wy] = affApply(c.W, px, py); return P3(wx, wy, z); });
-      g.node({ name: c.name, mesh: g.quad(c.name, q, g.json.materials.length - 1), extras: { toonerDepth: c.depth } });
+      const q = [[x0, y0], [x0 + W / s, y0], [x0 + W / s, y0 + H / s], [x0, y0 + H / s]].map(([px, py]) => { const [wx, wy] = affApply(c.W, px, py); return [((wx - cx) * z) / f, (-(wy - cy) * z) / f, 0]; });
+      const T0 = [fwV[0] * z, h + fwV[1] * z, fwV[2] * z];
+      const ni = g.node({ name: c.name, mesh: g.quad(c.name, q, g.json.materials.length - 1), translation: T0, rotation: qCam, extras: { toonerDepth: c.depth } });
+      anim.push({ node: ni, z, id: c.owner.id, W0: c.W, T0 });
     }
   }
   // the ground: catches the shadows (the add-on makes it a shadow catcher)
@@ -167,7 +174,7 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
   g.node({ name: "Tooner ground (shadow catcher)", mesh: g.quad("ground", [[-400, -0.01, -600], [400, -0.01, -600], [400, -0.01, -0.3], [-400, -0.01, -0.3]], g.json.materials.length - 1), extras: { toonerGround: true } });
   // the camera
   (g.json.cameras as unknown[]).push({ type: "perspective", name: "Tooner camera", perspective: { yfov: 2 * Math.atan(cy / f), aspectRatio: FW / FH, znear: 0.05, zfar: 2000 } });
-  g.node({ name: "Tooner camera", camera: 0, translation: [0, h, 0], rotation: [-Math.sin(th / 2), 0, 0, Math.cos(th / 2)], extras: { toonerW: FW, toonerH: FH, lensMm: opt.lens, eye: h, pitch: th, horizon: hy } });
+  const camNode = g.node({ name: "Tooner camera", camera: 0, translation: [0, h, 0], rotation: [-Math.sin(th / 2), 0, 0, Math.cos(th / 2)], extras: { toonerW: FW, toonerH: FH, lensMm: opt.lens, eye: h, pitch: th, horizon: hy } });
   // the lights
   let nL = 0;
   if (opt.lights) {
@@ -203,7 +210,46 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
     }
     if (L.length) { g.json.extensionsUsed = ["KHR_lights_punctual"]; g.json.extensions = { KHR_lights_punctual: { lights: L } }; }
   }
+  // ---- animation: the timeline sampled frame by frame (keyframes + modifier motion), the Tooner camera as a 3D camera move ----
+  const A = scene0.anim;
+  if (opt.anim && A && A.frames > 0) {
+    const fps = A.fps || 24, step = Math.max(1, Math.ceil(A.frames / 600)), frames: number[] = []; for (let fr = 0; fr <= A.frames; fr += step) frames.push(fr);
+    const zs = anim.filter((a) => Math.abs((scene.nodes[a.id]?.depth ?? 1) - 1) < 0.25).map((a) => a.z).sort((a, b) => a - b), zRef = zs.length ? zs[zs.length >> 1] : 10;      // the main plane's distance
+    const qmul = (a: number[], b: number[]) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+    const worldEff = (St: Scene, n: SceneNode, MIt: ReturnType<typeof modIndex> | null, t: number): Aff => {      // world matrix with modifier motion on it and its parents
+      let m: Aff | null = null;
+      for (let q: SceneNode | undefined = n; q; q = q.parent ? St.nodes[q.parent] : undefined) {
+        const ml = MIt?.get(q.id), e = ml ? effectOf(St, q.id, ml, t) : null;
+        const a = affOf(e ? { ...q.t, x: q.t.x + e.dx, y: q.t.y + e.dy, rot: q.t.rot + e.drot, sx: q.t.sx * (1 + e.ds), sy: q.t.sy * (1 + e.ds) } : q.t); m = m ? affMul(a, m) : a;
+      }
+      return m!;
+    };
+    const tr = anim.map(() => ({ T: [] as number[], R: [] as number[], S: [] as number[], moved: false })), cam = { T: [] as number[], moved: false };
+    for (const fr of frames) {
+      const St = applyPose(scene0, fr), t = fr / fps, MIt = St.mods?.length ? modIndex(St) : null;
+      anim.forEach((a, k) => {
+        const n = St.nodes[a.id], o = tr[k];
+        if (!n) { o.T.push(...a.T0); o.R.push(...qCam); o.S.push(1, 1, 1); return; }
+        const D = affMul(worldEff(St, n, MIt, t), affInv(a.W0)), sc = a.z / f;      // the 2D change since the rest pose (frame px)
+        const L00 = D[0], L10 = D[1], L01 = D[2], L11 = D[3], m00 = L00, m01 = -L01, m10 = -L10, m11 = L11;      // in the card's own (x right, y up) frame
+        const ux = L00 * cx + L01 * cy + D[4] - cx, uy = L10 * cx + L11 * cy + D[5] - cy, tx = sc * ux, ty = -sc * uy;
+        const phi = Math.atan2(m10, m00), sx = Math.hypot(m00, m10) || 1e-6, sy = (m00 * m11 - m01 * m10) / sx;
+        o.T.push(a.T0[0] + tx, a.T0[1] + ty * upV[1], a.T0[2] + ty * upV[2]);
+        o.R.push(...qmul(qCam, [0, 0, Math.sin(phi / 2), Math.cos(phi / 2)])); o.S.push(sx, sy, 1);
+        if (Math.abs(tx) + Math.abs(ty) > 1e-4 || Math.abs(phi) > 1e-4 || Math.abs(sx - 1) + Math.abs(sy - 1) > 1e-4) o.moved = true;
+      });
+      const C = St.camera ?? { x: 0, y: 0, zoom: 1 }, k = Math.max(0.05, C.zoom ?? 1), dx = ((C.x ?? 0) * zRef) / f, dy = (-(C.y ?? 0) * zRef) / f, dz = zRef * (1 - 1 / k);      // pan = truck, zoom = dolly in
+      cam.T.push(dx + fwV[0] * dz, h + dy * upV[1] + fwV[1] * dz, dy * upV[2] + fwV[2] * dz);
+      if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 1e-4) cam.moved = true;
+    }
+    const tAcc = g.acc(new Float32Array(frames.map((fr) => fr / fps)), "SCALAR", 0, true), samplers: unknown[] = [], channels: unknown[] = [];
+    const add = (node: number, path: "translation" | "rotation" | "scale", vals: number[], type: "VEC3" | "VEC4") => { samplers.push({ input: tAcc, output: g.acc(new Float32Array(vals), type, 0), interpolation: "LINEAR" }); channels.push({ sampler: samplers.length - 1, target: { node, path } }); };
+    anim.forEach((a, k) => { const o = tr[k]; if (!o.moved) return; add(a.node, "translation", o.T, "VEC3"); add(a.node, "rotation", o.R, "VEC4"); add(a.node, "scale", o.S, "VEC3"); });
+    if (cam.moved) add(camNode, "translation", cam.T, "VEC3");
+    if (channels.length) { (g.json as Record<string, unknown>).animations = [{ name: "Tooner animation", samplers, channels }]; animated = channels.length; }
+    const cn = g.json.nodes[camNode] as { extras: Record<string, unknown> }; cn.extras.fps = fps; cn.extras.frames = A.frames;
+  }
   g.json.scene = 0;
-  return { bytes: g.bytes(), cards: cards.length, lights: nL, maps };
+  return { bytes: g.bytes(), cards: cards.length, lights: nL, maps, animated };
 }
 export type { Light };

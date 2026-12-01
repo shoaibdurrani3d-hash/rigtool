@@ -479,3 +479,13 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   transparent shadows (hashed / dithered), ground = shadow catcher, light soft size, AgX. NOT run in Blender here (no Blender in the
   container) - the .glb passes the Khronos glTF validator with 0 errors / 0 warnings and renders correctly in three.js.
 - Test: tests/browser/stage6d.cjs; shot docs/shots/ui/blender-export.png.
+
+### Round 10b: Blender export - animation + camera moves
+- Standing cards now live in their own node frame square to the camera (translation = the view axis at their distance, rotation = the
+  camera's pitch, mesh in local x right / y up). The timeline is sampled every frame (every n-th above 600 frames): `applyPose` (keyframes,
+  incl. the "cam:" track) + modifier motion (`effectOf` on the object and its parents). The 2D change of each object since its rest pose
+  becomes the node's translation / rotation (about the view axis) / scale (skew dropped) - glTF animation "Tooner animation", LINEAR,
+  only channels that move. The Tooner camera: pan = truck (at the main plane's distance, so depth-1 objects move as in Tooner; nearer move
+  more = real parallax), zoom = dolly in. Camera extras fps / frames: the add-on sets Blender's fps + frame range.
+- Not included: physics, sway / wind bends, item-level motion inside generators, animated lights / Sun & time, ground-band strips (static).
+- Test: stage6d (6). The animated file passes the glTF validator (0 errors / warnings) and plays in three.js.

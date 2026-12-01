@@ -53,6 +53,10 @@ class IMPORT_OT_tooner2(bpy.types.Operator, ImportHelper):
                 w, h = o.get("toonerW"), o.get("toonerH")
                 if w and h:
                     sc.render.resolution_x, sc.render.resolution_y = int(w), int(h)
+                fps, frames = o.get("fps"), o.get("frames")
+                if fps and frames:      # the Tooner timeline: frame rate + range (the animation is in the file)
+                    sc.render.fps = int(round(float(fps)))
+                    sc.frame_start, sc.frame_end = 0, int(frames)
                 lens = o.get("lensMm")
                 if lens:
                     o.data.sensor_fit = "HORIZONTAL"

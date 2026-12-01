@@ -39,8 +39,10 @@ const parseGlb = (b) => {
   for (const n of cards) {
     const prim = J.meshes[n.mesh].primitives[0], acc = J.accessors[prim.attributes.POSITION], v = J.bufferViews[acc.bufferView];
     const P = new Float32Array(g.bin.buffer.slice(g.bin.byteOffset + v.byteOffset, g.bin.byteOffset + v.byteOffset + v.byteLength));
-    let cxs = 0, cys = 0; for (let i = 0; i < 4; i++) { const [sx, sy, zc] = proj(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (zc > 0) front++; cxs += sx; cys += sy; } cxs /= 4; cys /= 4;
-    if (cxs > -400 && cxs < 2320 && cys > -400 && cys < 1480) inside++; depths.add(Math.round(-P[2] * 2));
+    const tr = n.translation || [0, 0, 0], q = n.rotation || [0, 0, 0, 1];      // the card's node transform (standing cards: their own frame square to the camera)
+    const rot = (v) => { const [x, y, z] = v, [qx, qy, qz, qw] = q, ix = qw * x + qy * z - qz * y, iy = qw * y + qz * x - qx * z, iz = qw * z + qx * y - qy * x, iw = -qx * x - qy * y - qz * z; return [ix * qw + iw * -qx + iy * -qz - iz * -qy, iy * qw + iw * -qy + iz * -qx - ix * -qz, iz * qw + iw * -qz + ix * -qy - iy * -qx]; };
+    let cxs = 0, cys = 0, zmax = 0; for (let i = 0; i < 4; i++) { const w = rot([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]), [sx, sy, zc] = proj(w[0] + tr[0], w[1] + tr[1], w[2] + tr[2]); if (zc > 0) front++; cxs += sx; cys += sy; zmax = Math.max(zmax, zc); } cxs /= 4; cys /= 4;
+    if (cxs > -400 && cxs < 2320 && cys > -400 && cys < 1480) inside++; depths.add(Math.round(zmax * 2));
   }
   ok(front === cards.length * 4, "(3) every card in front of the camera");
   ok(inside >= cards.length * 0.95, `(3) through the camera the cards land on the frame (${inside} / ${cards.length})`);
@@ -52,6 +54,26 @@ const parseGlb = (b) => {
   ok(g2.json.nodes.filter((n) => n.mesh !== undefined).length === J.nodes.filter((n) => n.mesh !== undefined).length, "(4) Depth layers: the same cards, stacked by depth");
   await p.click('.glb-layout [data-v="ground"]');
   ok(await p.locator(".glb-addon").isVisible(), "(5) Get the Blender add-on");
+  // ===== (6) animation + camera moves: an object keyed across the frame, the camera panning and zooming
+  await S(() => {
+    const s = window.__t2.useApp.getState(), sc = s.doc.scene, mk = (id, x, y, c) => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 160, h: 200 }, fill: { type: "solid", color: c }, stroke: null });
+    const nodes = { Ground: { ...mk("Ground", 960, 840, "#506048"), geom: { type: "rect", w: 1920, h: 480 } }, Mover: mk("Mover", 400, 800, "#c06040") };
+    s.loadDoc({ ...s.doc, scene: { ...sc, nodes, root: ["Ground", "Mover"], lights: [], mods: undefined, sun: undefined, camera: { x: 0, y: 0, zoom: 1 },
+      anim: { fps: 24, frames: 48, tracks: { Mover: { "t.x": [{ f: 0, v: 400 }, { f: 48, v: 1500 }], "t.rot": [{ f: 0, v: 0 }, { f: 48, v: 45 }] }, "cam:": { x: [{ f: 0, v: 0 }, { f: 48, v: 200 }], zoom: [{ f: 0, v: 1 }, { f: 48, v: 1.5 }] } } } } });
+    window.__t2lastGlb = undefined;
+  });
+  await p.click(".glb-go"); await p.waitForFunction(() => !!window.__t2lastGlb, null, { timeout: 120000 });
+  const b3 = Buffer.from(await S(() => Array.from(window.__t2lastGlb))); if (process.env.OUT2) require("fs").writeFileSync(process.env.OUT2, b3);
+  const g3 = parseGlb(new Uint8Array(b3)), J3 = g3.json, An = J3.animations?.[0];
+  const mover = J3.nodes.findIndex((n) => n.name === "Mover"), camN = J3.nodes.findIndex((n) => n.camera !== undefined);
+  const ch = (node, path) => An?.channels.find((c) => c.target.node === node && c.target.path === path);
+  ok(!!An && !!ch(mover, "translation") && !!ch(mover, "rotation"), "(6) the keyed object moves and turns in 3D");
+  ok(!!ch(camN, "translation") && J3.nodes[camN].extras.frames === 48 && J3.nodes[camN].extras.fps === 24, "(6) the camera moves (pan + zoom), fps + frame range for Blender");
+  const read = (acc) => { const a = J3.accessors[acc], v = J3.bufferViews[a.bufferView], n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type]; return Array.from(new Float32Array(g3.bin.buffer.slice(g3.bin.byteOffset + v.byteOffset, g3.bin.byteOffset + v.byteOffset + a.count * n * 4))); };
+  const T = read(An.samplers[ch(mover, "translation").sampler].output), last = T.slice(-3), first = T.slice(0, 3);
+  ok(last[0] - first[0] > 1, `(6) it travels to the right in 3D (x ${first[0].toFixed(2)} -> ${last[0].toFixed(2)} m)`);
+  const CT = read(An.samplers[ch(camN, "translation").sampler].output), cl = CT.slice(-3);
+  ok(cl[0] > 0.1 && cl[2] < -0.1, `(6) the camera trucks right and dollies in (${cl.map((v) => v.toFixed(2)).join(", ")})`);
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close();
   console.log(fails ? `${fails} FAILED` : "all ok"); process.exit(fails ? 1 : 0);

@@ -75,7 +75,7 @@ function BlenderExport() {
       (window as unknown as { __t2lastGlb?: Uint8Array }).__t2lastGlb = r.bytes;      // test hook
       const base = (s.doc.meta.name || "scene").replace(/[^\w\- ]+/g, "").trim() || "scene";
       const name = await saveBinary(base + ".glb", new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" }), { name: "glTF binary (Blender, Unity, Godot)", extensions: ["glb"] });
-      setMsg(name ? `Saved ${name}: ${r.cards} cards, ${r.lights} lights, ${r.maps} normal maps (${(r.bytes.length / 1048576).toFixed(1)} MB). In Blender: File > Import > Tooner 2 scene (or glTF 2.0).` : "");
+      setMsg(name ? `Saved ${name}: ${r.cards} cards, ${r.lights} lights, ${r.maps} normal maps, ${r.animated} animated channels (${(r.bytes.length / 1048576).toFixed(1)} MB). In Blender: File > Import > Tooner 2 scene (or glTF 2.0).` : "");
     } catch (e) { setMsg("Export failed: " + (e as Error).message); }
     setBusy(false);
   };
@@ -87,6 +87,7 @@ function BlenderExport() {
     <label className="prop"><span>Lens (mm)</span><input type="number" className="glb-lens" min={12} max={300} value={o.lens} onChange={(e) => set({ lens: Math.max(12, Math.min(300, +e.target.value || 50)) })} /></label>
     <label className="prop" title="Camera height above the ground (m): sets how big the world is"><span>Eye height (m)</span><input type="number" className="glb-eye" min={0.2} max={50} step={0.1} value={o.eye} onChange={(e) => set({ eye: Math.max(0.2, +e.target.value || 1.6) })} /></label>
     <label className="prop chk"><input type="checkbox" className="glb-lights" checked={o.lights} onChange={(e) => set({ lights: e.target.checked })} /><span>Lights (lamps, spots, sun)</span></label>
+    <label className="prop chk" title="Keyframes, modifier motion (wiggle, orbit, path follow...) and camera moves (pan = truck, zoom = dolly), sampled every frame"><input type="checkbox" className="glb-anim" checked={o.anim} onChange={(e) => set({ anim: e.target.checked })} /><span>Animation + camera moves</span></label>
     <label className="prop chk"><input type="checkbox" className="glb-maps" checked={o.maps} onChange={(e) => set({ maps: e.target.checked })} /><span>Normal maps (objects with Maps)</span></label>
     <div className="row"><button className="primary glb-go" disabled={busy} onClick={() => void go()}>⤓ Export for Blender (.glb)</button>
       <button className="glb-addon" title="The Blender add-on: File > Import > Tooner 2 scene - sets up the camera, transparent shadows, the shadow-catcher ground, AgX" onClick={() => void saveBinary("tooner2_import.py", new Blob([addonPy], { type: "text/x-python" }), { name: "Blender add-on", extensions: ["py"] })}>Get the Blender add-on</button></div>
