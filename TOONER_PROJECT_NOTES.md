@@ -614,3 +614,27 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Tests: `tests/browser/c1pose.cjs` (9: pin + hips crouch, free foot follows, fit keeps art, auto-key, lock, drag pauses playback).
 - Still wrong (next steps): one flat 2D angle per bone for every view (knees bend sideways from the front, poses flip from the back) =
   step 2 (two angles per bone + the side switch); step 3 = the full per-bone panel (animation style) + timeline rows / key buttons.
+
+### Character posing rework step 2: two angles per bone + the side switch
+- Persons (`twoAngles(rig)` = template "biped"; other templates keep one flat angle): `rig.pose[b]` = the SIDE-TO-SIDE turn as seen from
+  the front, `rig.fw[b]` = the FORWARD / BACK swing (+ = the tip goes toward the character's front; keyable "rig.f.<bone>"). A bone shows
+  `side*cos(a) + fw*sgn*sin(a)` at its view a (`dispRot`; sgn -1 for bones hanging down / pointing forward in the side view, +1 pointing
+  up). Front = side turn, side view = forward swing, 3/4 = both, back = side turn mirrored. Foreshortening from both (a forward swing
+  shortens a limb from the front, a side turn from the side); a forward swing also counts for front / behind (`depthZ`).
+- Posing in a view edits the angle that view shows: `turnBone` splits a seen turn d into side += d*cos, fw += d*sgn*sin (exact).
+  IK (`solveIK2`, now returns the rig) works in seen turns; knee / elbow limits moved to `fwMin / fwMax` (shin -150..5, forearm -5..150).
+  A leg seen from the front / back (|cos a| > 0.75) bends its knee FORWARD (thigh fw = t, shin fw = -2t, the leg gets shorter) and the
+  knees part a little, instead of bending sideways.
+- The side switch: mirrored views (181..359) pose the MIRROR TWIN (`twinRig`: left / right exchanged, side turns / own view turns / x
+  negated) and flip it, so turning past the back or the front never swaps the sides. `viewRig(r)` = the rig the current view poses
+  (applyRigs, bindPart, the Bones tool: edits in a mirrored view go to the twin and back; the bone lines carry the real bone's id / name).
+- Body offset and pins are 3D for persons: rig.root {x, y, z} (keyable "rig.root.z"), pins {x, y, z} measured from the limb's hip /
+  shoulder (`rootAt`, `moveRoot`, `pinTarget`, `pinFrom`; a seen move splits like a turn). A crouch made from the front stands right from
+  every view. Old pins without z keep the old meaning.
+- UI: Bones box "Forward / back" slider + "Side to side" (was Turn). Example 2 keys rig.f on both characters (the same keys read from the
+  front and the side).
+- Breaking: old person poses keyed as rig.r in the side view now show from the front instead (re-pose / key rig.f).
+- Tests: `tests/unit/rig3.test.ts` (8: swing from side vs front, exact split, twin, no jump at 180 / 0, front crouch, 3D pins across views,
+  side-view knee limit, rig.f keyable). Browser: c1pose, c1rig, c2depth, charExamples re-run, all ok.
+- Next: step 3 = the per-bone settings panel (animation style: lock, limits, IK / FK, stiffness, overshoot, follow-through), key buttons on
+  every setting, timeline rows for rig props.

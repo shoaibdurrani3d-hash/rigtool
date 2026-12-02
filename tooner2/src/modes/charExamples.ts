@@ -29,12 +29,12 @@ export const CHAR_EXAMPLES: CharExample[] = [
   { id: "swing", title: "2 · Arms / legs in front of or behind the body", make: () => {
     let a = addStickPerson(base(), 640, 840, 380), s = a.scene;
     const b = addStickPerson(s, 1300, 840, 380); s = b.scene; s = setRig(s, b.id, (r) => ({ ...r, view: 90 }));
-    for (const id of [a.id, b.id]) {      // the swing: toward front (both); the turn of the limb only shows from the side
-      const sw = (b0: string, k: number) => { s = keys(s, id, "rig.z." + b0, [[0, k], [24, -k], [48, k]]); if (id === b.id) s = keys(s, id, "rig.r." + b0, [[0, -22 * k], [24, 22 * k], [48, -22 * k]]); };
+    for (const id of [a.id, b.id]) {      // the SAME keys on both: the forward / back swing shows as a turn from the side, as front / behind + shorter from the front
+      const sw = (b0: string, k: number) => { s = keys(s, id, "rig.f." + b0, [[0, 30 * k], [24, -30 * k], [48, 30 * k]]); };
       sw("uaR", 1); sw("uaL", -1); sw("thR", -1); sw("thL", 1);
     }
     s = frames(s, 48);
-    s = note(s, "FRONT / BEHIND - Bones and pose > \"Toward front\" (keyed here on the arms and legs).\nLeft: the front view. An arm swung BACK goes behind the body, swung FORWARD comes in\nfront and looks shorter (foreshortening). Right: the side view. The far arm and leg\nstay behind the body whatever they do - both hands can never run in front.");
+    s = note(s, "FRONT / BEHIND - Bones and pose > \"Forward / back\" (the same keys on both characters).\nLeft: the front view. An arm swung BACK goes behind the body, swung FORWARD comes in\nfront and looks shorter (foreshortening). Right: the side view: the swing shows as a turn.\nThe far arm and leg stay behind the body - both hands can never run in front.");
     return { scene: s, select: a.id }; } },
   { id: "look", title: "3 · Head over the shoulder (own view turn)", make: () => {
     let { scene: s, id } = addStickPerson(base(), 960, 840, 420);

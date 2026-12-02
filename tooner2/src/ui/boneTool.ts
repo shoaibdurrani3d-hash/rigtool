@@ -9,7 +9,7 @@
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { boneTip, charOf, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, viewSide, withPins, SLOTS, type Rig, type Slot } from "../core/rig";
+import { boneTip, charOf, clampRig, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Rig, type Slot } from "../core/rig";
 import { setKey } from "../core/anim";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -18,11 +18,18 @@ type Sel = { char: Id; bone: string } | null;
 export const useBones = create<{ sel: Sel; restEdit: boolean; autoKey: boolean; set: (p: Partial<{ sel: Sel; restEdit: boolean; autoKey: boolean }>) => void }>((set) => ({ sel: null, restEdit: false, autoKey: false, set: (p) => set(p) }));
 const S = () => useApp.getState();
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
-// every bone of a character on the canvas: head, tip (view units)
+// every bone of a character on the canvas: head, tip (view units). In a mirrored view the drawn bones are the twin's (left / right
+// exchanged, flipped): each line carries the REAL bone it shows
 export function boneLines(sc: Scene, charId: Id): { id: string; h: [number, number]; t: [number, number]; role: string; side: string; name: string; root: boolean; lock: boolean }[] {
   const ch = sc.nodes[charId], r = rigOf(ch); if (!ch || !r) return [];
-  const { a, mirror } = viewSide(r.view), M = poseBones(withPins(r, a), a), W = affMul(worldAff(sc, ch), mirror ? FLIP : [1, 0, 0, 1, 0, 0]);
-  return r.bones.map((b) => { const m = M.get(b.id)!, tip = boneTip(m, restAt(b, a).len); return { id: b.id, role: b.role, side: b.side, name: b.name, root: !b.parent, lock: !!b.lock, h: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
+  const vr = viewRig(r), cp = vr !== r ? counterparts(r) : null, by = new Map(r.bones.map((b) => [b.id, b]));
+  const { a, mirror } = viewSide(r.view), M = poseBones(withPins(vr, a), a), W = affMul(worldAff(sc, ch), mirror ? FLIP : [1, 0, 0, 1, 0, 0]);
+  return vr.bones.map((b) => { const m = M.get(b.id)!, tip = boneTip(m, restAt(b, a).len), q = by.get(cp?.get(b.id) ?? b.id)!; return { id: q.id, role: q.role, side: q.side, name: q.name, root: !q.parent, lock: !!q.lock, h: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
+}
+// edit a rig the way the current view shows it (mirrored views: on the twin, then back); ids given to f are the view rig's
+function inView(r: Rig, id: string, f: (vr: Rig, vid: string) => Rig): Rig {
+  const vr = viewRig(r); if (vr === r) return f(r, id);
+  return twinRig(f(vr, counterparts(r).get(id) ?? id));
 }
 // the pointer in a character's own (unmirrored) space
 function local(sc: Scene, charId: Id, p: Ptr): [number, number] {
@@ -37,8 +44,8 @@ export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number
   const a = rigOf(before.nodes[charId]), b = rigOf(after.nodes[charId]); if (!b) return after;
   let out = after.anim ? after : { ...after, anim: { fps: 24, frames: 120, tracks: {} } };
   const put = (p: string, v: number, v0: number | undefined) => { if (all || v0 === undefined || Math.abs(v - v0) > 1e-6) out = setKey(out, charId, p, f, v); };
-  for (const bn of b.bones) put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined);
-  put("rig.root.x", b.root?.x ?? 0, a ? a.root?.x ?? 0 : undefined); put("rig.root.y", b.root?.y ?? 0, a ? a.root?.y ?? 0 : undefined);
+  for (const bn of b.bones) { put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined); if (twoAngles(b)) put("rig.f." + bn.id, b.fw?.[bn.id] ?? 0, a ? a.fw?.[bn.id] ?? 0 : undefined); }
+  put("rig.root.x", b.root?.x ?? 0, a ? a.root?.x ?? 0 : undefined); put("rig.root.y", b.root?.y ?? 0, a ? a.root?.y ?? 0 : undefined); if (twoAngles(b)) put("rig.root.z", b.root?.z ?? 0, a ? a.root?.z ?? 0 : undefined);
   return out;
 }
 // FIT: move one joint of this view's rest layout, the bones on both sides stretch to it; the art stays put (parts re-bound)
@@ -55,7 +62,7 @@ function fitJoint(sc: Scene, charId: Id, boneId: string, what: "head" | "tip", x
   }
   const r1: Rig = { ...r0, bones: r0.bones.map((q) => (set.has(q.id) ? { ...q, rest: { ...q.rest, [sl]: set.get(q.id)! } } : q)) };
   // re-bind every part to its moved bone where it is now: the art does not move
-  const M0 = poseBones(withPins(r0, a), a), M1 = poseBones(withPins(r1, a), a);
+  const M0 = poseBones(withPins(viewRig(r0), a), a), M1 = poseBones(withPins(viewRig(r1), a), a);
   const parts = r1.parts.map((p) => { const m0 = M0.get(p.bone), m1 = M1.get(p.bone); return m0 && m1 ? { ...p, bind: affMul(affInv(m1), affMul(m0, p.bind)) } : p; });
   void mirror;
   return setRig(sc, charId, () => ({ ...r1, parts }));
@@ -93,15 +100,13 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         if (!p.buttons) return;
         const [x, y] = local(drag.base, drag.char, p), d = drag;
         if (fit) { S().preview(fitJoint(d.base, d.char, d.bone, d.what === "head" ? "head" : "tip", x, y)); return; }
-        S().preview(setRig(d.base, d.char, (r): Rig => {
-          const { a } = viewSide(r.view), b = r.bones.find((q) => q.id === d.bone)!;
-          if (d.what === "hips") { const r0 = rigOf(d.base.nodes[d.char])!, m0 = poseBones(r0, a).get(b.id)!; return { ...r, root: { x: (r0.root?.x ?? 0) + x - m0[4], y: (r0.root?.y ?? 0) + y - m0[5] } }; }
-          if (d.ik) { const c = ikChain(r, d.bone); if (c) { const pins = r.pins?.[d.bone] ? { ...r.pins, [d.bone]: { x, y } } : r.pins; return { ...r, pins, pose: solveIK2({ ...r, pins: undefined }, c[0], c[1], x, y, a) }; } }
+        S().preview(setRig(d.base, d.char, (r0): Rig => inView(r0, d.bone, (r, bid) => {      // in the view's rig (mirrored views: the twin)
+          const { a } = viewSide(r.view), b = r.bones.find((q) => q.id === bid)!;
+          if (d.what === "hips") { const m0 = poseBones(r, a).get(b.id)!; return moveRoot(r, x - m0[4], y - m0[5], a); }      // r = the start of the drag
+          if (d.ik) { const c = ikChain(r, bid); if (c) { const pins = r.pins?.[bid] ? { ...r.pins, [bid]: pinFrom(r, bid, x, y, a) } : r.pins; return { ...solveIK2({ ...r, pins: undefined }, c[0], c[1], x, y, a), pins }; } }
           const m = poseBones(withPins(r, a), a).get(b.id)!, want = (Math.atan2(y - m[5], x - m[4]) * 180) / Math.PI, now = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
-          const pose = { ...r.pose, [b.id]: (r.pose[b.id] ?? 0) + ((((want - now) % 360) + 540) % 360 - 180) };
-          if (b.min !== undefined || b.max !== undefined) pose[b.id] = Math.max(b.min ?? -1e9, Math.min(b.max ?? 1e9, pose[b.id]));
-          return { ...r, pose };
-        }));
+          return clampRig(turnBone(r, b.id, (((want - now) % 360) + 540) % 360 - 180, a));      // as seen: split into side turn / forward swing
+        })));
       },
       up() {
         if (!drag) return;

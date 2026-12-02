@@ -19,15 +19,20 @@ export const SLOTS = [0, 45, 90, 135, 180] as const;
 export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
-export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; lock?: boolean }      // lock = it does not turn (posing skips it)
+export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean }      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
 export interface RigPart { node: Id; bone: string; bind: Aff }      // bind = the part's matrix in its bone's rest frame
 // pose = bone turns (deg); z = how far a bone swings toward the character's FRONT (-1 back .. 1 forward: drives front / behind and
 // foreshortening, C2); vo = a bone's own turn on top of the view (deg: the head looks over the shoulder - its subtree is drawn in that view);
+// fw = the bone's FORWARD / BACK swing (deg, + = its tip goes toward the character's front); pose is then its side-to-side turn as seen from
+// the FRONT. Each view shows the right mix (front = side turn, side view = forward swing, 3/4 = both, back = side turn mirrored): one pose
+// reads right from every view (persons, twoAngles; other templates keep one flat angle for every view)
 // shape = a part's shape-set value (0 = its base drawings, 1, 2... = its other sets, fractions morph: hand open -> fist)
 // stage = standing in the 3D world (C2b, core/stage.ts); step = animate on ones / twos / threes (the pose holds for that many frames)
 // root = the whole body moved (hips offset, character units); pins = hands / feet locked to a point (character space): the arm / leg
-// bends (IK) to keep them there whatever the body does - crouch by lowering the hips, the feet stay planted
-export interface Rig { root?: { x: number; y: number }; pins?: Record<string, { x: number; y: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number }
+// bends (IK) to keep them there whatever the body does - crouch by lowering the hips, the feet stay planted. Persons (twoAngles): both are
+// in 3D, x = to the side as seen from the front, z = toward the character's front, so they turn with the view (a pin: from its limb's
+// hip / shoulder)
+export interface Rig { root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -84,15 +89,118 @@ export function zOf(rig: Rig, boneId: string): number {
 }
 // every bone's posed matrix (character space, unmirrored) at view angle a. A limb swung toward / away from the camera is foreshortened
 // along itself (its drawing and where its children start), never squashed across
-export function poseBones(rig: Rig, a: number, pose = rig.pose): Map<string, Aff> {
+export const twoAngles = (r: Rig) => r.template === "biped";
+// +1 when the bone points up in the side view (a forward swing turns it clockwise there), -1 when it hangs down / points forward
+const fwSign = (b: Bone) => (Math.sin((restAt(b, 90).ang * Math.PI) / 180) < -0.3 ? 1 : -1);
+// the turn a bone shows at view angle a (deg on screen, before the mirror)
+export function dispRot(rig: Rig, b: Bone, a: number): number {
+  const side = rig.pose[b.id] ?? 0; if (!twoAngles(rig)) return side;
+  const r = (a * Math.PI) / 180; return side * Math.cos(r) + (rig.fw?.[b.id] ?? 0) * fwSign(b) * Math.sin(r);
+}
+// turn a bone by d degrees AS SEEN in view angle a: split into its side turn and forward swing (exact: it then shows d more)
+export function turnBone(rig: Rig, id: string, d: number, a: number): Rig {
+  const b = rig.bones.find((q) => q.id === id); if (!b || !d) return rig;
+  if (!twoAngles(rig)) return { ...rig, pose: { ...rig.pose, [id]: (rig.pose[id] ?? 0) + d } };
+  const ea = ((effView(rig, a).get(id)?.a ?? a) * Math.PI) / 180, c = Math.cos(ea), sn = Math.sin(ea);
+  const pose = Math.abs(c) > 1e-9 ? { ...rig.pose, [id]: (rig.pose[id] ?? 0) + d * c } : rig.pose, fw = Math.abs(sn) > 1e-9 ? { ...(rig.fw ?? {}), [id]: (rig.fw?.[id] ?? 0) + d * fwSign(b) * sn } : rig.fw;
+  return { ...rig, pose, fw };
+}
+export function clampRig(rig: Rig): Rig {
+  let pose = rig.pose, fw = rig.fw;
+  for (const b of rig.bones) {
+    if ((b.min !== undefined || b.max !== undefined) && pose[b.id] !== undefined) { const v = Math.max(b.min ?? -1e9, Math.min(b.max ?? 1e9, pose[b.id])); if (v !== pose[b.id]) pose = { ...pose, [b.id]: v }; }
+    if (twoAngles(rig) && (b.fwMin !== undefined || b.fwMax !== undefined) && fw?.[b.id] !== undefined) { const v = Math.max(b.fwMin ?? -1e9, Math.min(b.fwMax ?? 1e9, fw[b.id])); if (v !== fw[b.id]) fw = { ...fw, [b.id]: v }; }
+  }
+  return pose === rig.pose && fw === rig.fw ? rig : { ...rig, pose, fw };
+}
+const overLimits = (rig: Rig, ids: string[]) => ids.reduce((e, id) => {
+  const b = rig.bones.find((q) => q.id === id)!, p = rig.pose[id] ?? 0, f = rig.fw?.[id] ?? 0;
+  return e + Math.max(0, (b.min ?? -1e9) - p) + Math.max(0, p - (b.max ?? 1e9)) + (twoAngles(rig) ? Math.max(0, (b.fwMin ?? -1e9) - f) + Math.max(0, f - (b.fwMax ?? 1e9)) : 0);
+}, 0);
+// the left / right twin of each bone (same role, other side, in order); centre bones are their own
+export function counterparts(rig: Rig): Map<string, string> {
+  const out = new Map<string, string>(), list = (role: Role, side: Side) => rig.bones.filter((b) => b.role === role && b.side === side);
+  for (const b of rig.bones) { if (b.side === "C") continue; const mine = list(b.role, b.side), other = list(b.role, b.side === "L" ? "R" : "L"), i = mine.indexOf(b); if (other[i]) out.set(b.id, other[i].id); }
+  return out;
+}
+// the mirror twin: the same pose with left and right exchanged (what a mirrored view draws, flipped). Applying it twice gives the rig back
+export function twinRig(r: Rig): Rig {
+  const cp = counterparts(r), m = (id: string) => cp.get(id) ?? id;
+  const map = (o: Record<string, number> | undefined, f: (v: number) => number) => { if (!o) return o; const out: Record<string, number> = {}; for (const b of r.bones) { const v = o[m(b.id)]; if (v !== undefined) out[b.id] = f(v); } return out; };
+  const pins = r.pins ? Object.fromEntries(Object.entries(r.pins).map(([k, p]) => [m(k), { ...p, x: -p.x }])) : undefined;
+  return { ...r, pose: map(r.pose, (v) => -v)!, fw: map(r.fw, (v) => v), z: map(r.z, (v) => v), vo: map(r.vo, (v) => -v), pins, root: r.root ? { ...r.root, x: -r.root.x } : undefined };
+}
+// the rig as the current view poses it: the mirror twin in mirrored views (so turning past the back / front never swaps the sides)
+export const viewRig = (r: Rig): Rig => (viewSide(r.view).mirror && twoAngles(r) ? twinRig(r) : r);
+// the body offset as view a shows it
+export function rootAt(rig: Rig, a: number): [number, number] {
+  const r = rig.root; if (!r) return [0, 0]; if (!twoAngles(rig)) return [r.x, r.y];
+  const t = (a * Math.PI) / 180; return [r.x * Math.cos(t) + (r.z ?? 0) * Math.sin(t), r.y];
+}
+// move the body by (dx, dy) as seen in view a (split into to the side / forward like a bone's turn)
+export function moveRoot(rig: Rig, dx: number, dy: number, a: number): Rig {
+  const r = rig.root ?? { x: 0, y: 0 }; if (!twoAngles(rig)) return { ...rig, root: { ...r, x: r.x + dx, y: r.y + dy } };
+  const t = (a * Math.PI) / 180; return { ...rig, root: { x: r.x + dx * Math.cos(t), y: r.y + dy, z: (r.z ?? 0) + dx * Math.sin(t) } };
+}
+// the hip / shoulder (rest, without the body offset) a pin is measured from, at view a
+function pinBase(rig: Rig, endId: string, a: number): number {
+  const c = ikChain(rig, endId), up = c && rig.bones.find((q) => q.id === c[0]); if (!up) return 0;
+  return restEff(up, effView(rig, a).get(up.id)!).x;
+}
+// where a pin holds its hand / foot in view a (character space, unmirrored)
+export function pinTarget(rig: Rig, endId: string, a: number): { x: number; y: number } | null {
+  const p = rig.pins?.[endId]; if (!p) return null; if (!twoAngles(rig) || p.z === undefined) return { x: p.x, y: p.y };
+  const t = (a * Math.PI) / 180; return { x: pinBase(rig, endId, a) + p.x * Math.cos(t) + p.z * Math.sin(t), y: p.y };
+}
+// a pin at the point (x, y) as seen in view a
+export function pinFrom(rig: Rig, endId: string, x: number, y: number, a: number): { x: number; y: number; z?: number } {
+  if (!twoAngles(rig)) return { x, y };
+  const t = (a * Math.PI) / 180, rel = x - pinBase(rig, endId, a); return { x: rel * Math.cos(t), y, z: rel * Math.sin(t) };
+}
+// a limb's world forward / back angle in the side view (deg): its rest there plus every swing above it
+function sagittal(rig: Rig): (b: Bone) => number {
+  const by = new Map(rig.bones.map((b) => [b.id, b])), acc = new Map<string, number>(), two = twoAngles(rig);
+  const rho = (b: Bone): number => { let v = acc.get(b.id); if (v !== undefined) return v; v = (two ? (rig.fw?.[b.id] ?? 0) * fwSign(b) : 0) + (b.parent && by.get(b.parent) ? rho(by.get(b.parent)!) : 0); acc.set(b.id, v); return v; };
+  return (b) => restAt(b, 90).ang + rho(b);
+}
+// the same seen from the front: its rest there plus every side turn above it
+function frontal(rig: Rig): (b: Bone) => number {
+  const by = new Map(rig.bones.map((b) => [b.id, b])), acc = new Map<string, number>();
+  const sum = (b: Bone): number => { let v = acc.get(b.id); if (v !== undefined) return v; v = (rig.pose[b.id] ?? 0) + (b.parent && by.get(b.parent) ? sum(by.get(b.parent)!) : 0); acc.set(b.id, v); return v; };
+  return (b) => restAt(b, 0).ang + sum(b);
+}
+// how far a bone swings toward the character's front (-1 .. 1): its manual "toward front" plus its forward swing; decides front / behind
+export function depthZ(rig: Rig, boneId: string): number {
+  const b = rig.bones.find((q) => q.id === boneId); if (!b) return 0;
+  let z = zOf(rig, boneId);
+  if (twoAngles(rig) && b.side !== "C") {
+    const sg = sagittal(rig), by = new Map(rig.bones.map((q) => [q.id, q])); let top = b; while (top.parent && by.get(top.parent)?.side !== "C" && by.get(top.parent)) top = by.get(top.parent)!;
+    const fwd = (q: Bone) => Math.cos((sg(q) * Math.PI) / 180) - Math.cos((restAt(q, 90).ang * Math.PI) / 180);
+    z += 1.2 * (fwd(top) + fwd(b)) / 2;
+  }
+  return Math.max(-1, Math.min(1, z));
+}
+// every bone's posed matrix (character space, unmirrored) at view angle a. A limb swung toward / away from the camera is foreshortened
+// along itself (its drawing and where its children start), never squashed across
+export function poseBones(rig: Rig, a: number): Map<string, Aff> {
   const by = new Map(rig.bones.map((b) => [b.id, b])), ev = effView(rig, a), rest = new Map<string, Aff>(), un = new Map<string, Aff>(), out = new Map<string, Aff>();
   const restOf = (b: Bone) => { let m = rest.get(b.id); if (!m) rest.set(b.id, (m = restWorld(restEff(b, ev.get(b.id)!)))); return m; };
-  const fs = (b: Bone) => { if (b.side === "C") return 1; const z = zOf(rig, b.id); return z ? 1 - 0.35 * Math.min(1, Math.abs(z)) * Math.abs(Math.cos((ev.get(b.id)!.a * Math.PI) / 180)) : 1; };
+  const two = twoAngles(rig), sg = two ? sagittal(rig) : null, fr = two ? frontal(rig) : null, FS = new Map<string, number>();
+  const short = (ang: number, ang0: number, s: number) => { const s0 = Math.abs(Math.sin((ang0 * Math.PI) / 180)); if (s0 <= 0.5) return 1; const c = Math.max(0.25, Math.min(1, Math.abs(Math.sin((ang * Math.PI) / 180)) / s0)); return Math.sqrt(c * c + (1 - c * c) * s * s); };
+  const fs = (b: Bone) => {
+    let f = FS.get(b.id); if (f !== undefined) return f; f = 1;
+    const ea = (ev.get(b.id)!.a * Math.PI) / 180;
+    if (b.side !== "C") { const z = zOf(rig, b.id); if (z) f = 1 - 0.35 * Math.min(1, Math.abs(z)) * Math.abs(Math.cos(ea)); }
+    if (sg && fr && (b.side !== "C" || b.role === "spine" || b.role === "chest")) {      // a forward swing shortens it seen from the front / back, a side turn seen from the side
+      f *= short(sg(b), restAt(b, 90).ang, Math.sin(ea)) * short(fr(b), restAt(b, 0).ang, Math.cos(ea));
+    }
+    FS.set(b.id, f); return f;
+  };
   const posed = (b: Bone): Aff => {
     let m = un.get(b.id); if (m) return m;
-    const rot = R(pose[b.id] ?? 0), P = b.parent ? by.get(b.parent) : undefined;
+    const rot = R(dispRot(rig, b, ev.get(b.id)!.a)), P = b.parent ? by.get(b.parent) : undefined;
     if (P) { const L = affMul(affInv(restOf(P)), restOf(b)), f = fs(P); m = affMul(affMul(posed(P), [L[0], L[1], L[2], L[3], L[4] * f, L[5]]), rot); }
-    else m = affMul(T(rig.root?.x ?? 0, rig.root?.y ?? 0), affMul(restOf(b), rot));      // the body moved
+    else { const [rx, ry] = rootAt(rig, a); m = affMul(T(rx, ry), affMul(restOf(b), rot)); }      // the body moved
     un.set(b.id, m); const f = fs(b); out.set(b.id, f === 1 ? m : affMul(m, [f, 0, 0, 1, 0, 0])); return m;
   };
   rig.bones.forEach(posed);
@@ -101,31 +209,46 @@ export function poseBones(rig: Rig, a: number, pose = rig.pose): Map<string, Aff
 export const boneTip = (m: Aff, len: number): [number, number] => [m[4] + m[0] * len, m[5] + m[1] * len];
 export const boneAngle = (m: Aff) => (Math.atan2(m[1], m[0]) * 180) / Math.PI;
 
-// ---- IK: two bones (upper -> lower, e.g. thigh -> shin) reach toward a point (character space); returns the new pose ----
-export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number, ty: number, a = viewSide(rig.view).a): Record<string, number> {
+// ---- IK: two bones (upper -> lower, e.g. thigh -> shin) reach toward a point (character space, the view's own rig); returns the new rig ----
+// the turns go in AS SEEN in the view (split into side turn / forward swing). A leg seen from the front or back bends its knee FORWARD
+// (toward / away from the camera: the leg gets shorter) instead of sideways
+export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number, ty: number, a = viewSide(rig.view).a): Rig {
   const up = rig.bones.find((b) => b.id === upperId), lo = rig.bones.find((b) => b.id === lowerId);
-  if (!up || !lo) return { ...rig.pose };
-  const L1 = restAt(up, a).len, L2 = restAt(lo, a).len, M0 = poseBones(rig, a, rig.pose), mu0 = M0.get(upperId)!, ml0 = M0.get(lowerId)!;
-  const cur = ((boneAngle(ml0) - boneAngle(mu0)) % 360 + 540) % 360 - 180;
+  if (!up || !lo) return rig;
+  const ang = (x: number, y: number) => (Math.atan2(y, x) * 180) / Math.PI, wrap = (d: number) => ((d % 360) + 540) % 360 - 180, ea = effView(rig, a).get(upperId)!.a;
+  const EV = effView(rig, a), lenOf = (b: Bone) => restAt(b, EV.get(b.id)!.a).len;
+  if (twoAngles(rig) && up.role === "thigh" && Math.abs(Math.cos((ea * Math.PI) / 180)) > 0.75) {
+    let r: Rig = rig;
+    const L = lenOf(up) + lenOf(lo), sa = Math.sin((ea * Math.PI) / 180);
+    let kf = 1;      // the real reach / the straight leg's (the parted knees bend it a little)
+    for (let k = 0; k < 6; k++) {
+      let M = poseBones(r, a); const mu = M.get(upperId)!, d = Math.hypot(tx - mu[4], ty - mu[5]), q = Math.min(1, d / (L * kf));
+      const c2 = Math.max(0, Math.min(1, (q * q - sa * sa) / Math.max(1e-6, 1 - sa * sa))), th = (Math.acos(Math.sqrt(c2)) * 180) / Math.PI;
+      const o = up.side === "L" ? -1 : 1;      // the knees part a little as they come forward (a crouch reads from the front)
+      r = clampRig({ ...r, fw: { ...(r.fw ?? {}), [upperId]: th, [lowerId]: -2 * th }, pose: { ...r.pose, [lowerId]: -o * 0.5 * th } });
+      M = poseBones(r, a); const m2 = M.get(upperId)!, [ex, ey] = boneTip(M.get(lowerId)!, lenOf(lo));
+      kf = Math.max(0.5, Math.min(1, Math.hypot(ex - m2[4], ey - m2[5]) / Math.max(1e-6, L * Math.sqrt(c2 + (1 - c2) * sa * sa))));
+      r = turnBone(r, upperId, wrap(ang(tx - m2[4], ty - m2[5]) - ang(ex - m2[4], ey - m2[5])), a);
+    }
+    return r;
+  }
+  const M0 = poseBones(rig, a), cur = wrap(boneAngle(M0.get(lowerId)!) - boneAngle(M0.get(upperId)!));
   // both ways a knee / elbow can bend; keep the one its limits allow (a knee only bends back), else the way it bends now
   const solve = (bend: number) => {
-    const pose = { ...rig.pose };
-    let M = poseBones(rig, a, pose); const mu = M.get(upperId)!;
-    const sx = mu[4], sy = mu[5], dx = tx - sx, dy = ty - sy, d = Math.max(1e-6, Math.min(L1 + L2 - 1e-6, Math.hypot(dx, dy)));
-    const base = (Math.atan2(dy, dx) * 180) / Math.PI, aIn = (Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)))) * 180) / Math.PI;
-    const want1 = base - bend * aIn, kx = sx + Math.cos((want1 * Math.PI) / 180) * L1, ky = sy + Math.sin((want1 * Math.PI) / 180) * L1, want2 = (Math.atan2(ty - ky, tx - kx) * 180) / Math.PI;
-    const turn = (id: string, want: number, now: number) => { pose[id] = (pose[id] ?? 0) + (((want - now) % 360) + 540) % 360 - 180; };
-    turn(upperId, want1, boneAngle(mu));
-    M = poseBones(rig, a, pose); turn(lowerId, want2, boneAngle(M.get(lowerId)!));
-    const over = [up, lo].reduce((e, b) => e + Math.max(0, (b.min ?? -1e9) - pose[b.id]) + Math.max(0, pose[b.id] - (b.max ?? 1e9)), 0);
-    return { pose, over };
+    let r = rig;
+    for (let k = 0; k < (twoAngles(rig) ? 4 : 1); k++) {      // persons: again with the new lengths (a swing toward the camera shortens the limb)
+      let M = poseBones(r, a); const mu = M.get(upperId)!;
+      const L1 = lenOf(up) * Math.hypot(mu[0], mu[1]), L2 = lenOf(lo) * Math.hypot(M.get(lowerId)![0], M.get(lowerId)![1]);
+      const sx = mu[4], sy = mu[5], dx = tx - sx, dy = ty - sy, d = Math.max(1e-6, Math.min(L1 + L2 - 1e-6, Math.hypot(dx, dy)));
+      const base = ang(dx, dy), aIn = (Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)))) * 180) / Math.PI;
+      const want1 = base - bend * aIn, kx = sx + Math.cos((want1 * Math.PI) / 180) * L1, ky = sy + Math.sin((want1 * Math.PI) / 180) * L1, want2 = ang(tx - kx, ty - ky);
+      r = turnBone(r, upperId, wrap(want1 - boneAngle(mu)), a);
+      M = poseBones(r, a); r = turnBone(r, lowerId, wrap(want2 - boneAngle(M.get(lowerId)!)), a);
+    }
+    return { r, over: overLimits(r, [upperId, lowerId]) };
   };
   const pref = cur >= 0 ? 1 : -1, A = solve(pref), B = solve(-pref);
-  return clampPose(rig, (B.over + 1e-6 < A.over ? B : A).pose);
-}
-export function clampPose(rig: Rig, pose: Record<string, number>): Record<string, number> {
-  for (const b of rig.bones) if (pose[b.id] !== undefined && (b.min !== undefined || b.max !== undefined)) pose[b.id] = Math.max(b.min ?? -1e9, Math.min(b.max ?? 1e9, pose[b.id]));
-  return pose;
+  return clampRig((B.over + 1e-6 < A.over ? B : A).r);
 }
 // the chain IK drags from an end bone (hand -> forearm + upper arm, foot -> shin + thigh); else the bone and its parent
 export function ikChain(rig: Rig, endId: string): [string, string] | null {
@@ -185,7 +308,7 @@ const allGeoms = (d: ShapeDraw): unknown[] => [...Object.values(d.views ?? {}), 
 export function depthOrder(rig: Rig, a: number, kids: Id[]): Id[] {
   const bone = new Map(rig.parts.map((p) => [p.node, rig.bones.find((b) => b.id === p.bone)])), body = (id: Id) => { const b = bone.get(id); return !!b && b.side === "C" && (b.role === "root" || b.role === "spine" || b.role === "chest"); };
   const ca = Math.cos((a * Math.PI) / 180), sa = Math.sin((a * Math.PI) / 180), moved = new Map<Id, number>();
-  for (const id of kids) { const b = bone.get(id); if (!b) continue; const z = zOf(rig, b.id); if (!z) continue; const d = z * ca + (b.side === "R" ? 0.6 : b.side === "L" ? -0.6 : 0) * sa; if (Math.abs(d) > 0.15) moved.set(id, d); }
+  for (const id of kids) { const b = bone.get(id); if (!b) continue; const z = depthZ(rig, b.id); if (!z) continue; const d = z * ca + (b.side === "R" ? 0.6 : b.side === "L" ? -0.6 : 0) * sa; if (Math.abs(d) > 0.15) moved.set(id, d); }
   if (!moved.size || !kids.some(body)) return kids;
   const rest = kids.filter((k) => !moved.has(k)), first = rest.findIndex(body), last = rest.length - 1 - [...rest].reverse().findIndex(body);
   const back = kids.filter((k) => (moved.get(k) ?? 0) < 0), front = kids.filter((k) => (moved.get(k) ?? 0) > 0);
@@ -195,12 +318,15 @@ export function depthOrder(rig: Rig, a: number, kids: Id[]): Id[] {
 export function withPins(rig: Rig, a: number): Rig {
   if (!rig.pins || !Object.keys(rig.pins).length) return rig;
   let r = rig;
-  for (let k = 0; k < 2; k++) for (const [b, p] of Object.entries(rig.pins)) { const c = ikChain(r, b); if (c) r = { ...r, pose: solveIK2(r, c[0], c[1], p.x, p.y, a) }; }
+  for (let k = 0; k < 2; k++) for (const b of Object.keys(rig.pins)) { const c = ikChain(r, b), p = pinTarget(r, b, a); if (c && p) r = solveIK2(r, c[0], c[1], p.x, p.y, a); }
   return r;
 }
-// where a pin holds an end bone now: the tip of its limb's lower bone (the wrist / ankle)
-export function pinPoint(rig: Rig, endId: string): { x: number; y: number } | null {
-  const c = ikChain(rig, endId); if (!c) return null; const a = viewSide(rig.view).a, lo = rig.bones.find((q) => q.id === c[1])!, m = poseBones(withPins(rig, a), a).get(c[1])!, [x, y] = boneTip(m, restAt(lo, a).len); return { x, y };
+// where a pin holds an end bone now: the tip of its limb's lower bone (the wrist / ankle). Pins are in the character's space as drawn
+// (in a mirrored view: the twin's space, flipped back)
+export function pinPoint(rig: Rig, endId: string): { x: number; y: number; z?: number } | null {
+  const vr = viewRig(rig), tw = vr !== rig, id = tw ? counterparts(rig).get(endId) ?? endId : endId;
+  const c = ikChain(vr, id); if (!c) return null; const a = viewSide(rig.view).a, lo = vr.bones.find((q) => q.id === c[1])!, m = poseBones(withPins(vr, a), a).get(c[1])!, [x, y] = boneTip(m, restAt(lo, a).len);
+  const p = pinFrom(vr, id, x, y, a); return tw ? { ...p, x: -p.x } : p;
 }
 export function applyRigs(s0: Scene): Scene {
   const s = applyStage(s0);      // characters on the 3D stage: placed + turned by the world camera first
@@ -209,7 +335,7 @@ export function applyRigs(s0: Scene): Scene {
   const get = (id: Id) => (nodes ?? s.nodes)[id];
   for (const id in s.nodes) {
     const ch = s.nodes[id], rig0 = rigOf(ch); if (!rig0 || ch.kind !== "group") continue;
-    const rig = withPins(rig0, viewSide(rig0.view).a);
+    const rig = withPins(viewRig(rig0), viewSide(rig0.view).a);      // mirrored views: the twin (left / right exchanged), so turning never swaps the sides
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
@@ -257,12 +383,13 @@ export function setRig(s: Scene, charId: Id, f: (r: Rig) => Rig): Scene {
 }
 // keyable rig values (timeline): "rig.view", "rig.r.<bone>" (turn), "rig.z.<bone>" (toward the front), "rig.v.<bone>" (own view turn),
 // "rig.s.<part>" (shape set)
-const RK: Record<string, "pose" | "z" | "vo" | "shape"> = { r: "pose", z: "z", v: "vo", s: "shape" };
+// "rig.f.<bone>" (forward / back swing, persons)
+const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape"> = { r: "pose", f: "fw", z: "z", v: "vo", s: "shape" };
 export function getRigProp(n: SceneNode, p: string): number | undefined {
   const r = rigOf(n); if (!r) return undefined;
   if (p === "rig.view") return r.view;
   if (p.startsWith("rig.stage.")) { const v = (r.stage as unknown as Record<string, number> | undefined)?.[p.slice(10)]; return typeof v === "number" ? v : undefined; }
-  if (p === "rig.root.x" || p === "rig.root.y") return r.root?.[p.slice(9) as "x" | "y"] ?? 0;
+  if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") return r.root?.[p.slice(9) as "x" | "y" | "z"] ?? 0;
   const k = RK[p.slice(4, 5)]; if (!k || p[5] !== ".") return undefined;
   return (r[k] as Record<string, number> | undefined)?.[p.slice(6)] ?? 0;
 }
@@ -271,7 +398,7 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   let nr = r;
   if (p === "rig.view") nr = { ...r, view: v };
   else if (p.startsWith("rig.stage.")) { if (r.stage) nr = { ...r, stage: { ...r.stage, [p.slice(10)]: v } }; }
-  else if (p === "rig.root.x" || p === "rig.root.y") nr = { ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [p.slice(9)]: v } };
+  else if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") nr = { ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [p.slice(9)]: v } };
   else { const k = RK[p.slice(4, 5)]; if (k && p[5] === ".") nr = { ...r, [k]: { ...((r[k] as Record<string, number> | undefined) ?? {}), [p.slice(6)]: v } }; }
   return nr === r ? n : { ...n, extra: { ...(n.extra as object), rig: nr } as never };
 }
@@ -279,7 +406,7 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
 // bind a part to a bone where it is now (its current matrix in the bone's frame at the current view)
 export function bindPart(s: Scene, charId: Id, partId: Id, boneId: string): Scene {
   const ch = s.nodes[charId], r = rigOf(ch), n = s.nodes[partId]; if (!ch || !r || !n) return s;
-  const { a, mirror } = viewSide(r.view), bm = poseBones(r, a).get(boneId); if (!bm) return s;
+  const { a, mirror } = viewSide(r.view), vr = viewRig(r), bm = poseBones(withPins(vr, a), a).get(boneId); if (!bm) return s;      // parts follow the view's rig (applyRigs)
   let pm: Aff = [Math.cos((n.t.rot * Math.PI) / 180) * n.t.sx, Math.sin((n.t.rot * Math.PI) / 180) * n.t.sx, -Math.sin((n.t.rot * Math.PI) / 180) * n.t.sy, Math.cos((n.t.rot * Math.PI) / 180) * n.t.sy, n.t.x, n.t.y];
   if (mirror) pm = affMul(FLIP, pm);
   const bind = affMul(affInv(bm), pm), parts = [...r.parts.filter((q) => q.node !== partId), { node: partId, bone: boneId, bind }];
@@ -331,8 +458,8 @@ export function bipedBones(H = 300): Bone[] {
     chain(b, H, [`th${side}`, `sh${side}`, `ft${side}`], [`Thigh ${side}`, `Shin ${side}`, `Foot ${side}`], ["thigh", "shin", "foot"], side, "hips",
       Object.fromEntries(SLOTS.map((q) => [q, [hx[q]!, -0.5] as P2])) as never, all([90, 90, 0]), [0.25, 0.25, 0.04]);      // the foot bone points forward; its drawing per view does the rest
   }
-  for (const x of b) if (x.role === "forearm") { x.min = -5; x.max = 150; }      // elbows / knees bend one way
-  for (const x of b) if (x.role === "shin") { x.min = -150; x.max = 5; }
+  for (const x of b) if (x.role === "forearm") { x.fwMin = -5; x.fwMax = 150; }      // elbows / knees bend one way (forward / back; side to side stays free)
+  for (const x of b) if (x.role === "shin") { x.fwMin = -150; x.fwMax = 5; }
   return b;
 }
 // skeleton-only templates for your own art (same rest in every view until you set the views)

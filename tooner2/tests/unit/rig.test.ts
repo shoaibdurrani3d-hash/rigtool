@@ -59,8 +59,8 @@ describe("rig core", () => {
   });
   it("IK: the hand reaches a point; the elbow bends the way it bends", () => {
     const { scene, id } = make(), r = rigOf(scene.nodes[id])!, tgt = { x: 0, y: -160 };
-    const pose = solveIK2({ ...r, pose: { ...r.pose, faR: 30 } }, "uaR", "faR", tgt.x, tgt.y);
-    const M = poseBones({ ...r, pose }, 0), tip = boneTip(M.get("faR")!, restAt(r.bones.find((b) => b.id === "faR")!, 0).len);
+    const r2 = solveIK2({ ...r, pose: { ...r.pose, faR: 30 } }, "uaR", "faR", tgt.x, tgt.y);
+    const M = poseBones(r2, 0), tip = boneTip(M.get("faR")!, restAt(r.bones.find((b) => b.id === "faR")!, 0).len);
     expect(Math.hypot(tip[0] - tgt.x, tip[1] - tgt.y)).toBeLessThan(1);
   });
   it("an edit to a shape while the view sits on a drawn slot is kept in that slot", () => {

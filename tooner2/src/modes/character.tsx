@@ -15,7 +15,7 @@ import { penTool } from "../ui/tools";
 import { addStickPerson } from "../core/stickPerson";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, viewSide, viewsOf, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
+import { ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import type { ModeModule } from "./registry";
 
@@ -84,7 +84,8 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
       <div className="prop"><span>Bone</span><b className="char-bone-name">{b.name}</b></div>
       <label className="prop"><span>Role</span><select className="char-role" value={b.role} onChange={(e) => editBone({ role: e.target.value as Role }, "Bone role")}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
       <label className="prop"><span>Side</span><select className="char-side" value={b.side} onChange={(e) => editBone({ side: e.target.value as Side }, "Bone side")}><option value="L">Left</option><option value="R">Right</option><option value="C">Centre</option></select></label>
-      <label className="prop slider" data-k="boneRot"><span>Turn</span><input type="range" className="char-bone-rot" min={-180} max={180} step={1} value={Math.round(rig.pose[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: { ...r.pose, [b.id]: +e.target.value } })), "Pose", "rig-pose:" + id + b.id)} /><code>{Math.round(rig.pose[b.id] ?? 0)}°</code></label>
+      {twoAngles(rig) ? <label className="prop slider" data-k="boneFw" title="Swing forward (+) / back (-): shows from the side, shortens the limb from the front"><span>Forward / back</span><input type="range" className="char-bone-fw" min={-180} max={180} step={1} value={Math.round(rig.fw?.[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, fw: { ...(r.fw ?? {}), [b.id]: +e.target.value } })), "Pose", "rig-fw:" + id + b.id)} /><code>{Math.round(rig.fw?.[b.id] ?? 0)}°</code></label> : null}
+      <label className="prop slider" data-k="boneRot" title={twoAngles(rig) ? "Turn to the side as seen from the front (from the back it shows mirrored)" : undefined}><span>{twoAngles(rig) ? "Side to side" : "Turn"}</span><input type="range" className="char-bone-rot" min={-180} max={180} step={1} value={Math.round(rig.pose[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: { ...r.pose, [b.id]: +e.target.value } })), "Pose", "rig-pose:" + id + b.id)} /><code>{Math.round(rig.pose[b.id] ?? 0)}°</code></label>
       <label className="prop chk"><input type="checkbox" className="char-bone-lock" checked={!!b.lock} onChange={(e) => editBone({ lock: e.target.checked }, e.target.checked ? "Lock bone" : "Unlock bone")} /><span>Lock (does not turn)</span></label>
       <div className="prop"><span>Limits</span><div className="row">
         <input type="number" className="char-bone-min" style={{ width: 56 }} placeholder="min" value={b.min ?? ""} onChange={(e) => editBone({ min: e.target.value === "" ? undefined : +e.target.value }, "Bone limit")} />
@@ -95,7 +96,7 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
       <label className="prop slider" data-k="boneVo" title="Its own turn on top of the character's view: the head looks over the shoulder"><span>Own view turn</span><input type="range" className="char-bone-vo" min={-180} max={180} step={1} value={rig.vo?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: +e.target.value } })), "Look", "rig-vo:" + id + b.id)} /><code>{Math.round(rig.vo?.[b.id] ?? 0)}°</code></label>
     </> : <p className="dim">Click a bone to select it.</p>}
     <div className="row wrap">
-      <button className="mini char-reset-pose" onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {}, root: undefined })), "Reset pose")}>Reset pose</button>
+      <button className="mini char-reset-pose" onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })), "Reset pose")}>Reset pose</button>
       {rig.pins && Object.keys(rig.pins).length ? <button className="mini char-unpin-all" onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pins: undefined })), "Unpin all")}>Unpin all ({Object.keys(rig.pins).length})</button> : null}
     </div>
   </>;
@@ -122,7 +123,7 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
     S().say(`Shape ${sets.length + 1} of "${sh.name}": edit its points (Edit points, D); the Shape slider morphs between the shapes`);
   };
   const rebind = (bone: string) => {
-    const s0 = S().doc.scene, r = rigOf(s0.nodes[id])!, M = poseBones(r, viewSide(r.view).a), n = s0.nodes[part.id], rr = (n.t.rot * Math.PI) / 180;
+    const s0 = S().doc.scene, r = rigOf(s0.nodes[id])!, M = poseBones(withPins(viewRig(r), viewSide(r.view).a), viewSide(r.view).a), n = s0.nodes[part.id], rr = (n.t.rot * Math.PI) / 180;
     let pm: Aff = [Math.cos(rr) * n.t.sx, Math.sin(rr) * n.t.sx, -Math.sin(rr) * n.t.sy, Math.cos(rr) * n.t.sy, n.t.x, n.t.y]; if (viewSide(r.view).mirror) pm = affMul([-1, 0, 0, 1, 0, 0], pm);
     S().setScene(setRig(s0, id, (q) => ({ ...q, parts: [...q.parts.filter((x) => x.node !== part.id), { node: part.id, bone, bind: affMul(affInv(M.get(bone)!), pm) }] })), "Bind part");
   };
