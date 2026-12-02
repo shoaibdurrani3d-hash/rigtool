@@ -19,10 +19,10 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const [cx, cy] = await w2c(mid[0], mid[1]); await p.mouse.click(cx, cy); await p.waitForTimeout(150);
   ok((await p.locator(".char-bone-name").textContent()) === "Upper arm R", "(1) a real click on the bone selects it");
   // Toward front: -1 (swung back) -> behind the body
-  let bb = await p.locator(".char-bone-z").boundingBox(); await p.mouse.click(bb.x + 3, bb.y + bb.height / 2); await p.waitForTimeout(150); s = await st();
+  await p.locator(".char-bone-z").scrollIntoViewIfNeeded(); let bb = await p.locator(".char-bone-z").boundingBox(); await p.mouse.click(bb.x + 3, bb.y + bb.height / 2); await p.waitForTimeout(150); s = await st();
   const i = (nm) => s.kids.indexOf(nm);
   ok(s.rig.z.uaR < -0.8 && i("Upper arm R") < i("Torso") && i("Hand R") < i("Torso"), `(2) swung back (z ${s.rig.z.uaR}): arm + hand behind the body`); await shot("arm-back");
-  bb = await p.locator(".char-bone-z").boundingBox(); await p.mouse.click(bb.x + bb.width - 3, bb.y + bb.height / 2); await p.waitForTimeout(150); s = await st();
+  await p.locator(".char-bone-z").scrollIntoViewIfNeeded(); bb = await p.locator(".char-bone-z").boundingBox(); await p.mouse.click(bb.x + bb.width - 3, bb.y + bb.height / 2); await p.waitForTimeout(150); s = await st();
   ok(s.rig.z.uaR > 0.8 && i("Hand R") > i("Torso"), "(2) swung forward: in front of the body"); await shot("arm-front");
   // head over the shoulder
   const hd = s.rig.bones.find((q) => q.id === "head").rest[0], hm = [s.ct.x + hd.x, s.ct.y + hd.y - hd.len * 0.5]; const [hx, hy] = await w2c(hm[0], hm[1]);

@@ -1,21 +1,28 @@
-// Bones tool (phase C1): every character's skeleton on the canvas. Drag a bone's end = turn it (FK); drag a hand / foot = IK (the
-// upper + lower limb reach for it; Alt = turn just that bone). With "Edit joints for this view" on (the view sitting on a drawn slot):
-// drag a joint = move it in this view's rest layout, drag a bone's end = its rest angle + length. One undo step per drag.
+// Bones tools (phase C1, reworked after the owner's videos 2026-12-02).
+// POSE (B): drag a bone's end = turn it (FK); drag a hand / foot's round handle = the whole arm / leg reaches for it (IK; Alt = only that
+// bone); drag the square HIPS handle = move the whole body (pinned hands / feet stay where they are and the limbs bend); double-click a
+// hand / foot = pin / unpin it. Locked bones do not turn. Playback pauses when a drag starts (keys never fight the drag); with Auto-key
+// the changed bones get keys at the playhead when you let go.
+// FIT JOINTS (J): fit the skeleton to the art - drag a joint and only that joint moves (the bones on both sides stretch to it); the art
+// stays exactly where it is (its parts are re-bound to the moved bones).
+// Bones are drawn see-through (the art stays visible), coloured by side (right orange, left blue, middle yellow).
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { boneTip, charOf, ikChain, poseBones, restAt, rigOf, setRig, solveIK2, viewSide, SLOTS, type Rig, type Slot } from "../core/rig";
+import { boneTip, charOf, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, viewSide, withPins, SLOTS, type Rig, type Slot } from "../core/rig";
+import { setKey } from "../core/anim";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 
-export const useBones = create<{ sel: { char: Id; bone: string } | null; restEdit: boolean; set: (p: Partial<{ sel: { char: Id; bone: string } | null; restEdit: boolean }>) => void }>((set) => ({ sel: null, restEdit: false, set: (p) => set(p) }));
+type Sel = { char: Id; bone: string } | null;
+export const useBones = create<{ sel: Sel; restEdit: boolean; autoKey: boolean; set: (p: Partial<{ sel: Sel; restEdit: boolean; autoKey: boolean }>) => void }>((set) => ({ sel: null, restEdit: false, autoKey: false, set: (p) => set(p) }));
 const S = () => useApp.getState();
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 // every bone of a character on the canvas: head, tip (view units)
-export function boneLines(sc: Scene, charId: Id): { id: string; h: [number, number]; t: [number, number]; role: string; side: string; name: string }[] {
+export function boneLines(sc: Scene, charId: Id): { id: string; h: [number, number]; t: [number, number]; role: string; side: string; name: string; root: boolean; lock: boolean }[] {
   const ch = sc.nodes[charId], r = rigOf(ch); if (!ch || !r) return [];
-  const { a, mirror } = viewSide(r.view), M = poseBones(r, a), W = affMul(worldAff(sc, ch), mirror ? FLIP : [1, 0, 0, 1, 0, 0]);
-  return r.bones.map((b) => { const m = M.get(b.id)!, tip = boneTip(m, restAt(b, a).len); return { id: b.id, role: b.role, side: b.side, name: b.name, h: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
+  const { a, mirror } = viewSide(r.view), M = poseBones(withPins(r, a), a), W = affMul(worldAff(sc, ch), mirror ? FLIP : [1, 0, 0, 1, 0, 0]);
+  return r.bones.map((b) => { const m = M.get(b.id)!, tip = boneTip(m, restAt(b, a).len); return { id: b.id, role: b.role, side: b.side, name: b.name, root: !b.parent, lock: !!b.lock, h: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
 }
 // the pointer in a character's own (unmirrored) space
 function local(sc: Scene, charId: Id, p: Ptr): [number, number] {
@@ -25,63 +32,106 @@ function local(sc: Scene, charId: Id, p: Ptr): [number, number] {
 // the characters whose bones show: the selected one (or the one a selected part belongs to); none selected = all of them
 const chars = (sc: Scene) => { const sel = S().selection.map((id) => charOf(sc, id)?.id).filter((x): x is Id => !!x); return sel.length ? [...new Set(sel)] : Object.values(sc.nodes).filter((n) => rigOf(n) && n.visible).map((n) => n.id); };
 const COL: Record<string, string> = { R: "#ff7a45", L: "#3d9bff", C: "#ffd23f" };
-export function boneTool(): ToolHandler {
-  let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head"; ik: boolean } | null = null, hover: string | null = null;
-  const hit = (sc: Scene, p: Ptr) => {
-    let best: { char: Id; bone: string; what: "tip" | "head" } | null = null, bd = 9 / p.zoom;
-    for (const c of chars(sc)) for (const L of boneLines(sc, c)) {
-      const dt = Math.hypot(L.t[0] - p.wx, L.t[1] - p.wy), dh = Math.hypot(L.h[0] - p.wx, L.h[1] - p.wy);
-      if (dt < bd) { bd = dt; best = { char: c, bone: L.id, what: "tip" }; }
-      if (useBones.getState().restEdit && dh < bd) { bd = dh; best = { char: c, bone: L.id, what: "head" }; }
-    }
-    if (!best) {      // on a bone's line: select it
-      for (const c of chars(sc)) for (const L of boneLines(sc, c)) { const vx = L.t[0] - L.h[0], vy = L.t[1] - L.h[1], u = Math.max(0, Math.min(1, ((p.wx - L.h[0]) * vx + (p.wy - L.h[1]) * vy) / Math.max(1e-9, vx * vx + vy * vy))), d = Math.hypot(p.wx - L.h[0] - vx * u, p.wy - L.h[1] - vy * u); if (d < bd) { bd = d; best = { char: c, bone: L.id, what: "tip" }; } }
-    }
-    return best;
-  };
-  return {
-    down(p) {
-      const sc = S().doc.scene, h = hit(sc, p); if (!h) { useBones.getState().set({ sel: null }); return; }
-      useBones.getState().set({ sel: { char: h.char, bone: h.bone } }); S().select([h.char]);
-      const r = rigOf(sc.nodes[h.char])!, b = r.bones.find((q) => q.id === h.bone)!;
-      drag = { base: sc, char: h.char, bone: h.bone, what: h.what, ik: !p.alt && !useBones.getState().restEdit && (b.role === "hand" || b.role === "foot") };
-    },
-    move(p) {
-      if (!drag) { const h = hit(S().doc.scene, p); hover = h ? h.bone : null; return; }
-      if (!p.buttons) return;
-      const [x, y] = local(drag.base, drag.char, p), d = drag;
-      S().preview(setRig(drag.base, drag.char, (r): Rig => {
-        const { a } = viewSide(r.view), b = r.bones.find((q) => q.id === d.bone)!;
-        if (useBones.getState().restEdit) {      // this view's rest layout
-          const sl = SLOTS.find((q) => q === a) as Slot | undefined; if (sl === undefined) return r;
-          const cur = restAt(b, a), nr = d.what === "head" ? { ...cur, x, y } : { ...cur, ang: (Math.atan2(y - cur.y, x - cur.x) * 180) / Math.PI, len: Math.max(2, Math.hypot(x - cur.x, y - cur.y)) };
-          return { ...r, bones: r.bones.map((q) => (q.id === b.id ? { ...q, rest: { ...q.rest, [sl]: nr } } : q)) };
-        }
-        if (d.ik) { const c = ikChain(r, d.bone); if (c) return { ...r, pose: solveIK2(r, c[0], c[1], x, y, a) }; }
-        const m = poseBones(r, a).get(b.id)!, want = (Math.atan2(y - m[5], x - m[4]) * 180) / Math.PI, now = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
-        const pose = { ...r.pose, [b.id]: (r.pose[b.id] ?? 0) + ((((want - now) % 360) + 540) % 360 - 180) };
-        if (b.min !== undefined || b.max !== undefined) pose[b.id] = Math.max(b.min ?? -1e9, Math.min(b.max ?? 1e9, pose[b.id]));
-        return { ...r, pose };
-      }));
-    },
-    up() { if (drag) { S().commitFrom(drag.base, useBones.getState().restEdit ? "Edit joints" : drag.ik ? "Pose (IK)" : "Pose"); drag = null; } },
-    overlay(x, px) {      // bones as solid tapered shapes, coloured by side (R orange, L blue, centre yellow); hands / feet = big round handles (drag = IK)
-      const sc = S().doc.scene, sel = useBones.getState().sel, rest = useBones.getState().restEdit;
-      for (const c of chars(sc)) {
-        const lines = boneLines(sc, c);
-        for (const L of lines) {
-          const on = sel?.char === c && sel.bone === L.id, hv = hover === L.id, col = COL[L.side] ?? COL.C;
-          const vx = L.t[0] - L.h[0], vy = L.t[1] - L.h[1], l = Math.hypot(vx, vy) || 1, w = Math.max(3 * px, Math.min(10 * px, l * 0.16)), nx = (-vy / l) * w, ny = (vx / l) * w;
-          x.beginPath(); x.moveTo(L.h[0], L.h[1]); x.lineTo(L.h[0] + vx * 0.18 + nx, L.h[1] + vy * 0.18 + ny); x.lineTo(L.t[0], L.t[1]); x.lineTo(L.h[0] + vx * 0.18 - nx, L.h[1] + vy * 0.18 - ny); x.closePath();
-          x.globalAlpha = on ? 0.95 : hv ? 0.8 : 0.55; x.fillStyle = col; x.fill(); x.globalAlpha = 1;
-          x.lineWidth = (on ? 2.5 : 1.2) * px; x.strokeStyle = on ? "#ffffff" : "rgba(10,14,24,0.9)"; x.stroke();
-          x.beginPath(); x.arc(L.h[0], L.h[1], (rest ? 5 : 3.5) * px, 0, Math.PI * 2); x.fillStyle = rest ? "#ffffff" : col; x.fill(); x.strokeStyle = "rgba(10,14,24,0.9)"; x.lineWidth = 1.2 * px; x.stroke();
-          if (L.role === "hand" || L.role === "foot") { x.beginPath(); x.arc(L.t[0], L.t[1], 7 * px, 0, Math.PI * 2); x.fillStyle = "rgba(255,255,255,0.85)"; x.fill(); x.lineWidth = 2.5 * px; x.strokeStyle = col; x.stroke(); }
-          if (hv || on) { x.font = `${12 * px}px system-ui, sans-serif`; const tw = x.measureText(L.name).width; x.fillStyle = "rgba(10,14,24,0.85)"; x.fillRect(L.t[0] + 9 * px, L.t[1] - 8 * px, tw + 8 * px, 16 * px); x.fillStyle = "#ffffff"; x.fillText(L.name, L.t[0] + 13 * px, L.t[1] + 4 * px); }
-        }
+// keys for what a drag changed (Auto-key, or "Key pose")
+export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number, all = false): Scene {
+  const a = rigOf(before.nodes[charId]), b = rigOf(after.nodes[charId]); if (!b) return after;
+  let out = after.anim ? after : { ...after, anim: { fps: 24, frames: 120, tracks: {} } };
+  const put = (p: string, v: number, v0: number | undefined) => { if (all || v0 === undefined || Math.abs(v - v0) > 1e-6) out = setKey(out, charId, p, f, v); };
+  for (const bn of b.bones) put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined);
+  put("rig.root.x", b.root?.x ?? 0, a ? a.root?.x ?? 0 : undefined); put("rig.root.y", b.root?.y ?? 0, a ? a.root?.y ?? 0 : undefined);
+  return out;
+}
+// FIT: move one joint of this view's rest layout, the bones on both sides stretch to it; the art stays put (parts re-bound)
+function fitJoint(sc: Scene, charId: Id, boneId: string, what: "head" | "tip", x: number, y: number): Scene {
+  const ch = sc.nodes[charId], r0 = rigOf(ch)!, { a, mirror } = viewSide(r0.view), sl = SLOTS.find((q) => q === a) as Slot | undefined; if (sl === undefined) return sc;
+  const restOf = (r: Rig, id: string) => restAt(r.bones.find((q) => q.id === id)!, a), tipOf = (q: { x: number; y: number; ang: number; len: number }) => [q.x + Math.cos((q.ang * Math.PI) / 180) * q.len, q.y + Math.sin((q.ang * Math.PI) / 180) * q.len];
+  const b = r0.bones.find((q) => q.id === boneId)!, cur = restOf(r0, boneId), set = new Map<string, { x: number; y: number; ang: number; len: number }>();
+  const aim = (q: { x: number; y: number }, tx: number, ty: number) => ({ ...q, ang: (Math.atan2(ty - q.y, tx - q.x) * 180) / Math.PI, len: Math.max(2, Math.hypot(tx - q.x, ty - q.y)) });
+  if (what === "tip") { set.set(b.id, aim(cur, x, y)); for (const c of r0.bones.filter((q) => q.parent === b.id)) { const cr = restOf(r0, c.id), [ex, ey] = tipOf(cr); const [ox, oy] = tipOf(cur); if (Math.hypot(cr.x - ox, cr.y - oy) < 1) set.set(c.id, aim({ ...cr, x, y }, ex, ey)); } }
+  else {
+    const [tx, ty] = tipOf(cur); set.set(b.id, aim({ ...cur, x, y }, tx, ty));
+    const P = b.parent ? r0.bones.find((q) => q.id === b.parent) : undefined;
+    if (P) { const pr = restOf(r0, P.id), [px, py] = tipOf(pr); if (Math.hypot(px - cur.x, py - cur.y) < 1) set.set(P.id, aim(pr, x, y)); }
+  }
+  const r1: Rig = { ...r0, bones: r0.bones.map((q) => (set.has(q.id) ? { ...q, rest: { ...q.rest, [sl]: set.get(q.id)! } } : q)) };
+  // re-bind every part to its moved bone where it is now: the art does not move
+  const M0 = poseBones(withPins(r0, a), a), M1 = poseBones(withPins(r1, a), a);
+  const parts = r1.parts.map((p) => { const m0 = M0.get(p.bone), m1 = M1.get(p.bone); return m0 && m1 ? { ...p, bind: affMul(affInv(m1), affMul(m0, p.bind)) } : p; });
+  void mirror;
+  return setRig(sc, charId, () => ({ ...r1, parts }));
+}
+export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
+  return () => {
+    let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head" | "hips"; ik: boolean } | null = null, hover: string | null = null, last = 0;
+    const fit = mode === "fit";
+    const hit = (sc: Scene, p: Ptr) => {
+      let best: { char: Id; bone: string; what: "tip" | "head" | "hips" } | null = null, bd = 10 / p.zoom;
+      for (const c of chars(sc)) for (const L of boneLines(sc, c)) {
+        const dt = Math.hypot(L.t[0] - p.wx, L.t[1] - p.wy), dh = Math.hypot(L.h[0] - p.wx, L.h[1] - p.wy);
+        if (dt < bd) { bd = dt; best = { char: c, bone: L.id, what: "tip" }; }
+        if ((fit || L.root) && dh < bd) { bd = dh; best = { char: c, bone: L.id, what: fit ? "head" : "hips" }; }
       }
-    },
-    busy: () => true,      // the overlay always shows while the tool is on (the Viewport draws a tool overlay only when busy)
-    cancel() { if (drag) { S().preview(drag.base); drag = null; } },
+      if (!best) for (const c of chars(sc)) for (const L of boneLines(sc, c)) { const vx = L.t[0] - L.h[0], vy = L.t[1] - L.h[1], u = Math.max(0, Math.min(1, ((p.wx - L.h[0]) * vx + (p.wy - L.h[1]) * vy) / Math.max(1e-9, vx * vx + vy * vy))), d = Math.hypot(p.wx - L.h[0] - vx * u, p.wy - L.h[1] - vy * u); if (d < bd) { bd = d; best = { char: c, bone: L.id, what: "tip" }; } }
+      return best;
+    };
+    return {
+      down(p) {
+        const sc = S().doc.scene, h = hit(sc, p); if (!h) { useBones.getState().set({ sel: null }); return; }
+        if (S().playing) useApp.setState({ playing: false });      // keys never fight a drag
+        useBones.getState().set({ sel: { char: h.char, bone: h.bone } }); S().select([h.char]);
+        const r = rigOf(sc.nodes[h.char])!, b = r.bones.find((q) => q.id === h.bone)!, now = performance.now();
+        if (!fit && h.what === "tip" && (b.role === "hand" || b.role === "foot") && now - last < 350) {      // double-click a hand / foot: pin / unpin
+          const pins = { ...(r.pins ?? {}) }; if (pins[b.id]) delete pins[b.id]; else { const q = pinPoint(r, b.id); if (q) pins[b.id] = q; }
+          S().setScene(setRig(sc, h.char, (q) => ({ ...q, pins })), pins[b.id] ? "Pin " + b.name : "Unpin " + b.name); last = 0; return;
+        }
+        last = now;
+        if (!fit && b.lock && h.what === "tip") { S().say(`${b.name} is locked (bone settings)`); return; }
+        drag = { base: sc, char: h.char, bone: h.bone, what: h.what, ik: !fit && !p.alt && (b.role === "hand" || b.role === "foot") };
+      },
+      move(p) {
+        if (!drag) { const h = hit(S().doc.scene, p); hover = h ? h.bone : null; return; }
+        if (!p.buttons) return;
+        const [x, y] = local(drag.base, drag.char, p), d = drag;
+        if (fit) { S().preview(fitJoint(d.base, d.char, d.bone, d.what === "head" ? "head" : "tip", x, y)); return; }
+        S().preview(setRig(d.base, d.char, (r): Rig => {
+          const { a } = viewSide(r.view), b = r.bones.find((q) => q.id === d.bone)!;
+          if (d.what === "hips") { const r0 = rigOf(d.base.nodes[d.char])!, m0 = poseBones(r0, a).get(b.id)!; return { ...r, root: { x: (r0.root?.x ?? 0) + x - m0[4], y: (r0.root?.y ?? 0) + y - m0[5] } }; }
+          if (d.ik) { const c = ikChain(r, d.bone); if (c) { const pins = r.pins?.[d.bone] ? { ...r.pins, [d.bone]: { x, y } } : r.pins; return { ...r, pins, pose: solveIK2({ ...r, pins: undefined }, c[0], c[1], x, y, a) }; } }
+          const m = poseBones(withPins(r, a), a).get(b.id)!, want = (Math.atan2(y - m[5], x - m[4]) * 180) / Math.PI, now = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+          const pose = { ...r.pose, [b.id]: (r.pose[b.id] ?? 0) + ((((want - now) % 360) + 540) % 360 - 180) };
+          if (b.min !== undefined || b.max !== undefined) pose[b.id] = Math.max(b.min ?? -1e9, Math.min(b.max ?? 1e9, pose[b.id]));
+          return { ...r, pose };
+        }));
+      },
+      up() {
+        if (!drag) return;
+        const d = drag; drag = null;
+        if (!fit && useBones.getState().autoKey) { const sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame); if (sc !== S().doc.scene) S().preview(sc); }
+        S().commitFrom(d.base, fit ? "Fit joints" : d.what === "hips" ? "Move body" : d.ik ? "Pose (IK)" : "Pose");
+      },
+      overlay(x, px) {      // see-through bones (the art shows), joints, round IK handles on hands / feet, pins, the square hips handle
+        const sc = S().doc.scene, sel = useBones.getState().sel;
+        for (const c of chars(sc)) {
+          const r = rigOf(sc.nodes[c])!;
+          for (const L of boneLines(sc, c)) {
+            const on = sel?.char === c && sel.bone === L.id, hv = hover === L.id, col = COL[L.side] ?? COL.C;
+            const vx = L.t[0] - L.h[0], vy = L.t[1] - L.h[1], l = Math.hypot(vx, vy) || 1, w = Math.max(2.5 * px, Math.min(7 * px, l * 0.11)), nx = (-vy / l) * w, ny = (vx / l) * w;
+            x.beginPath(); x.moveTo(L.h[0], L.h[1]); x.lineTo(L.h[0] + vx * 0.18 + nx, L.h[1] + vy * 0.18 + ny); x.lineTo(L.t[0], L.t[1]); x.lineTo(L.h[0] + vx * 0.18 - nx, L.h[1] + vy * 0.18 - ny); x.closePath();
+            x.globalAlpha = on ? 0.75 : hv ? 0.55 : fit ? 0.45 : 0.28; x.fillStyle = col; x.fill(); x.globalAlpha = on || hv ? 1 : 0.8;
+            x.lineWidth = (on ? 2.2 : 1.2) * px; x.strokeStyle = on ? "#ffffff" : col; x.stroke(); x.globalAlpha = 1;
+            if (L.lock) { x.fillStyle = "#9aa3b5"; x.fillRect((L.h[0] + L.t[0]) / 2 - 3 * px, (L.h[1] + L.t[1]) / 2 - 3 * px, 6 * px, 6 * px); }
+            x.beginPath(); x.arc(L.h[0], L.h[1], (fit ? 5 : 3) * px, 0, Math.PI * 2); x.fillStyle = fit ? "#ffffff" : col; x.fill(); x.strokeStyle = "rgba(10,14,24,0.85)"; x.lineWidth = 1 * px; x.stroke();
+            if (!fit && L.root) { x.lineWidth = 2 * px; x.strokeStyle = "#ffffff"; x.strokeRect(L.h[0] - 7 * px, L.h[1] - 7 * px, 14 * px, 14 * px); x.strokeStyle = col; x.strokeRect(L.h[0] - 5 * px, L.h[1] - 5 * px, 10 * px, 10 * px); }
+            if (!fit && (L.role === "hand" || L.role === "foot")) {
+              const pinned = !!r.pins?.[L.id]; x.beginPath(); x.arc(L.t[0], L.t[1], 6.5 * px, 0, Math.PI * 2); x.fillStyle = pinned ? col : "rgba(255,255,255,0.7)"; x.fill(); x.lineWidth = 2 * px; x.strokeStyle = pinned ? "#ffffff" : col; x.stroke();
+              if (pinned) { x.fillStyle = "#ffffff"; x.font = `bold ${10 * px}px system-ui`; x.fillText("📌", L.t[0] + 6 * px, L.t[1] - 6 * px); }
+            }
+            if (hv || on) { x.font = `${12 * px}px system-ui, sans-serif`; const tw = x.measureText(L.name).width; x.fillStyle = "rgba(10,14,24,0.85)"; x.fillRect(L.t[0] + 9 * px, L.t[1] - 8 * px, tw + 8 * px, 16 * px); x.fillStyle = "#ffffff"; x.fillText(L.name, L.t[0] + 13 * px, L.t[1] + 4 * px); }
+          }
+        }
+      },
+      busy: () => true,      // the overlay always shows while the tool is on (the Viewport draws a tool overlay only when busy)
+      cancel() { if (drag) { S().preview(drag.base); drag = null; } },
+    };
   };
 }

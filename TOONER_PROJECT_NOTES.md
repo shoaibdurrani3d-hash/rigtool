@@ -599,3 +599,18 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - NOT built yet (said plainly to the owner): the face rig process (face style gallery, feature slider sets, age / detail sliders, Build
   canvas) = phase C6; the motion library = C3 (waits for the owner's reference poses / animations).
 - Test: `tests/browser/charExamples.cjs` (11 checks; SHOTS=dir writes 3 frames per example).
+
+### Character posing rework (owner videos 2026-12-02, step 1 of 3)
+- Diagnosis: the owner's "art lags / joints break" video was in "Edit joints for this view" (tip drag stretched the bone, its children
+  stayed, the art did not move) with solid bones hiding the limbs. Measured: one drag step costs < 5 ms of Tooner JS; headless Chromium's
+  slowness was its software GL. The real 1-3 s delay on the owner's GPU machine was NOT reproduced here.
+- Two tools: POSE (B) and FIT JOINTS (J) (`ui/boneTool.ts` boneTool("pose" | "fit")). Fit: drag a joint and only that joint moves (the
+  bones on both sides stretch to it), every part is re-bound so the ART STAYS PUT. Bones see-through (fill alpha 0.28), coloured by side.
+- PINS (rig.pins: end bone -> point in character space; `withPins` runs two-bone IK on every evaluation, so they hold during animation
+  too): double-click a hand / foot handle (or "Pin here"). Body move: the square HIPS handle sets rig.root (keyable "rig.root.x / y");
+  pinned limbs bend to stay. solveIK2 now tries both bend directions and keeps the one the joint limits allow (a knee only bends back).
+- Bone settings in the Bones box: Lock (does not turn; the drag is refused with a message), Limits (min / max deg), Pin / Unpin all.
+- Keys: "Auto-key poses" (a drag's changed bones / body get keys at the playhead), "Key pose" (every bone + body). A drag pauses playback.
+- Tests: `tests/browser/c1pose.cjs` (9: pin + hips crouch, free foot follows, fit keeps art, auto-key, lock, drag pauses playback).
+- Still wrong (next steps): one flat 2D angle per bone for every view (knees bend sideways from the front, poses flip from the back) =
+  step 2 (two angles per bone + the side switch); step 3 = the full per-bone panel (animation style) + timeline rows / key buttons.

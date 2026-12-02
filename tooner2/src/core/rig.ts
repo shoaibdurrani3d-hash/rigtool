@@ -19,13 +19,15 @@ export const SLOTS = [0, 45, 90, 135, 180] as const;
 export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
-export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number }
+export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; lock?: boolean }      // lock = it does not turn (posing skips it)
 export interface RigPart { node: Id; bone: string; bind: Aff }      // bind = the part's matrix in its bone's rest frame
 // pose = bone turns (deg); z = how far a bone swings toward the character's FRONT (-1 back .. 1 forward: drives front / behind and
 // foreshortening, C2); vo = a bone's own turn on top of the view (deg: the head looks over the shoulder - its subtree is drawn in that view);
 // shape = a part's shape-set value (0 = its base drawings, 1, 2... = its other sets, fractions morph: hand open -> fist)
 // stage = standing in the 3D world (C2b, core/stage.ts); step = animate on ones / twos / threes (the pose holds for that many frames)
-export interface Rig { bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number }
+// root = the whole body moved (hips offset, character units); pins = hands / feet locked to a point (character space): the arm / leg
+// bends (IK) to keep them there whatever the body does - crouch by lowering the hips, the feet stay planted
+export interface Rig { root?: { x: number; y: number }; pins?: Record<string, { x: number; y: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -90,7 +92,7 @@ export function poseBones(rig: Rig, a: number, pose = rig.pose): Map<string, Aff
     let m = un.get(b.id); if (m) return m;
     const rot = R(pose[b.id] ?? 0), P = b.parent ? by.get(b.parent) : undefined;
     if (P) { const L = affMul(affInv(restOf(P)), restOf(b)), f = fs(P); m = affMul(affMul(posed(P), [L[0], L[1], L[2], L[3], L[4] * f, L[5]]), rot); }
-    else m = affMul(restOf(b), rot);
+    else m = affMul(T(rig.root?.x ?? 0, rig.root?.y ?? 0), affMul(restOf(b), rot));      // the body moved
     un.set(b.id, m); const f = fs(b); out.set(b.id, f === 1 ? m : affMul(m, [f, 0, 0, 1, 0, 0])); return m;
   };
   rig.bones.forEach(posed);
@@ -101,18 +103,25 @@ export const boneAngle = (m: Aff) => (Math.atan2(m[1], m[0]) * 180) / Math.PI;
 
 // ---- IK: two bones (upper -> lower, e.g. thigh -> shin) reach toward a point (character space); returns the new pose ----
 export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number, ty: number, a = viewSide(rig.view).a): Record<string, number> {
-  const pose = { ...rig.pose }, up = rig.bones.find((b) => b.id === upperId), lo = rig.bones.find((b) => b.id === lowerId);
-  if (!up || !lo) return pose;
-  const L1 = restAt(up, a).len, L2 = restAt(lo, a).len;
-  let M = poseBones(rig, a, pose); const mu = M.get(upperId)!, ml = M.get(lowerId)!;
-  const sx = mu[4], sy = mu[5], dx = tx - sx, dy = ty - sy, d = Math.max(1e-6, Math.min(L1 + L2 - 1e-6, Math.hypot(dx, dy)));
-  const cur = boneAngle(ml) - boneAngle(mu), bend = ((cur % 360) + 540) % 360 - 180 >= 0 ? 1 : -1;      // keep the knee / elbow bending the way it does now
-  const base = (Math.atan2(dy, dx) * 180) / Math.PI, aIn = (Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)))) * 180) / Math.PI;
-  const want1 = base - bend * aIn, kx = sx + Math.cos((want1 * Math.PI) / 180) * L1, ky = sy + Math.sin((want1 * Math.PI) / 180) * L1, want2 = (Math.atan2(ty - ky, tx - kx) * 180) / Math.PI;
-  const turn = (id: string, want: number, now: number) => { pose[id] = (pose[id] ?? 0) + (((want - now) % 360) + 540) % 360 - 180; };
-  turn(upperId, want1, boneAngle(mu));
-  M = poseBones(rig, a, pose); turn(lowerId, want2, boneAngle(M.get(lowerId)!));
-  return clampPose(rig, pose);
+  const up = rig.bones.find((b) => b.id === upperId), lo = rig.bones.find((b) => b.id === lowerId);
+  if (!up || !lo) return { ...rig.pose };
+  const L1 = restAt(up, a).len, L2 = restAt(lo, a).len, M0 = poseBones(rig, a, rig.pose), mu0 = M0.get(upperId)!, ml0 = M0.get(lowerId)!;
+  const cur = ((boneAngle(ml0) - boneAngle(mu0)) % 360 + 540) % 360 - 180;
+  // both ways a knee / elbow can bend; keep the one its limits allow (a knee only bends back), else the way it bends now
+  const solve = (bend: number) => {
+    const pose = { ...rig.pose };
+    let M = poseBones(rig, a, pose); const mu = M.get(upperId)!;
+    const sx = mu[4], sy = mu[5], dx = tx - sx, dy = ty - sy, d = Math.max(1e-6, Math.min(L1 + L2 - 1e-6, Math.hypot(dx, dy)));
+    const base = (Math.atan2(dy, dx) * 180) / Math.PI, aIn = (Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)))) * 180) / Math.PI;
+    const want1 = base - bend * aIn, kx = sx + Math.cos((want1 * Math.PI) / 180) * L1, ky = sy + Math.sin((want1 * Math.PI) / 180) * L1, want2 = (Math.atan2(ty - ky, tx - kx) * 180) / Math.PI;
+    const turn = (id: string, want: number, now: number) => { pose[id] = (pose[id] ?? 0) + (((want - now) % 360) + 540) % 360 - 180; };
+    turn(upperId, want1, boneAngle(mu));
+    M = poseBones(rig, a, pose); turn(lowerId, want2, boneAngle(M.get(lowerId)!));
+    const over = [up, lo].reduce((e, b) => e + Math.max(0, (b.min ?? -1e9) - pose[b.id]) + Math.max(0, pose[b.id] - (b.max ?? 1e9)), 0);
+    return { pose, over };
+  };
+  const pref = cur >= 0 ? 1 : -1, A = solve(pref), B = solve(-pref);
+  return clampPose(rig, (B.over + 1e-6 < A.over ? B : A).pose);
 }
 export function clampPose(rig: Rig, pose: Record<string, number>): Record<string, number> {
   for (const b of rig.bones) if (pose[b.id] !== undefined && (b.min !== undefined || b.max !== undefined)) pose[b.id] = Math.max(b.min ?? -1e9, Math.min(b.max ?? 1e9, pose[b.id]));
@@ -182,13 +191,25 @@ export function depthOrder(rig: Rig, a: number, kids: Id[]): Id[] {
   const back = kids.filter((k) => (moved.get(k) ?? 0) < 0), front = kids.filter((k) => (moved.get(k) ?? 0) > 0);
   return [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)];
 }
+// the pose with the pins held: each pinned hand / foot's limb bends (two-bone IK) so its end stays on the pin
+export function withPins(rig: Rig, a: number): Rig {
+  if (!rig.pins || !Object.keys(rig.pins).length) return rig;
+  let r = rig;
+  for (let k = 0; k < 2; k++) for (const [b, p] of Object.entries(rig.pins)) { const c = ikChain(r, b); if (c) r = { ...r, pose: solveIK2(r, c[0], c[1], p.x, p.y, a) }; }
+  return r;
+}
+// where a pin holds an end bone now: the tip of its limb's lower bone (the wrist / ankle)
+export function pinPoint(rig: Rig, endId: string): { x: number; y: number } | null {
+  const c = ikChain(rig, endId); if (!c) return null; const a = viewSide(rig.view).a, lo = rig.bones.find((q) => q.id === c[1])!, m = poseBones(withPins(rig, a), a).get(c[1])!, [x, y] = boneTip(m, restAt(lo, a).len); return { x, y };
+}
 export function applyRigs(s0: Scene): Scene {
   const s = applyStage(s0);      // characters on the 3D stage: placed + turned by the world camera first
   let nodes: Record<Id, SceneNode> | null = null;
   const put = (n: SceneNode) => { nodes ??= { ...s.nodes }; nodes[n.id] = n; };
   const get = (id: Id) => (nodes ?? s.nodes)[id];
   for (const id in s.nodes) {
-    const ch = s.nodes[id], rig = rigOf(ch); if (!rig || ch.kind !== "group") continue;
+    const ch = s.nodes[id], rig0 = rigOf(ch); if (!rig0 || ch.kind !== "group") continue;
+    const rig = withPins(rig0, viewSide(rig0.view).a);
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
@@ -241,6 +262,7 @@ export function getRigProp(n: SceneNode, p: string): number | undefined {
   const r = rigOf(n); if (!r) return undefined;
   if (p === "rig.view") return r.view;
   if (p.startsWith("rig.stage.")) { const v = (r.stage as unknown as Record<string, number> | undefined)?.[p.slice(10)]; return typeof v === "number" ? v : undefined; }
+  if (p === "rig.root.x" || p === "rig.root.y") return r.root?.[p.slice(9) as "x" | "y"] ?? 0;
   const k = RK[p.slice(4, 5)]; if (!k || p[5] !== ".") return undefined;
   return (r[k] as Record<string, number> | undefined)?.[p.slice(6)] ?? 0;
 }
@@ -249,6 +271,7 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   let nr = r;
   if (p === "rig.view") nr = { ...r, view: v };
   else if (p.startsWith("rig.stage.")) { if (r.stage) nr = { ...r, stage: { ...r.stage, [p.slice(10)]: v } }; }
+  else if (p === "rig.root.x" || p === "rig.root.y") nr = { ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [p.slice(9)]: v } };
   else { const k = RK[p.slice(4, 5)]; if (k && p[5] === ".") nr = { ...r, [k]: { ...((r[k] as Record<string, number> | undefined) ?? {}), [p.slice(6)]: v } }; }
   return nr === r ? n : { ...n, extra: { ...(n.extra as object), rig: nr } as never };
 }
