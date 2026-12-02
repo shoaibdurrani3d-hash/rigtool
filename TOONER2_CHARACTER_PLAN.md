@@ -2,6 +2,8 @@
 
 Owner's brief, 2026-12-02. This replaces the "Stage 5 Character" and the character parts of "Stage 6 Animate" in TOONER2_PLAN.md.
 How it works matters more than how much it does. Each phase below is ONE new session.
+Animation style: the one already known from the owner's references in TOONER2_PLAN.md (cut-out puppet cartoon of the western / story videos,
+snappy cartoon timing with overshoot). Do not ask the owner about style again.
 
 ## 0. Mistakes from Tooner Studio we must not repeat
 
