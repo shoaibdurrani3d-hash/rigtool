@@ -3,7 +3,8 @@
 // i = how the next segment arrives at it (linear / ease = slow in). "Easy ease" = both ease.
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
-import { applyRigs, getRigProp, setRigProp } from "./rig";
+import { applyRigs, charOf, getRigProp, rigOf, setRigProp } from "./rig";
+import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow } from "./callout";
@@ -16,7 +17,7 @@ export type FxKind = "overshoot" | "elastic" | "bounce" | "anticipate" | "smooth
 export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number }
 export interface Key { f: number; v: number | string; i?: "linear" | "ease"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
 export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string; mb?: boolean }
-export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number } }      // mb = motion blur settings for layers with LayerOpt.mb
+export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
 // "geom.d" = the outline of a path shape (round 8e: liquify motion record / shape keys) - it morphs between keys with the same points
 export const PROPS: { id: string; label: string; kind: "num" | "color" | "path"; step?: number }[] = [
   { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
@@ -54,6 +55,7 @@ export const SUNK = "sun:";      // the Sun & time settings (time, warmth, cloud
 // lights are timeline layers too (round 7): track id "light:<light id>", props = the light's number / colour settings; FX layers
 // (gradient / light layers between depth layers) key their settings on "fx:<group id>" with props "p.<setting>"
 export const LITK = "light:";
+export const WCAMK = "wcam:";      // the 3D world camera (C2b): props x / z / h / yaw / pitch / fov (the world is rebuilt)
 export const FXK = "fx:";
 export const LIGHT_PROPS: { id: keyof Light; label: string; kind: "num" | "color"; step?: number }[] = [
   { id: "x", label: "X", kind: "num" }, { id: "y", label: "Y", kind: "num" }, { id: "intensity", label: "Intensity", kind: "num", step: 0.01 }, { id: "color", label: "Colour", kind: "color" },
@@ -64,10 +66,11 @@ export const LIGHT_PROPS: { id: keyof Light; label: string; kind: "num" | "color
 const LIGHT_DEF = (l: Light): Record<string, number> => ({ near: 0, aspect: 1, rot: 0, inner: l.spread, w: 400, h: 200, haloSize: 1 });      // the settings a light uses when it has none of its own
 // the light settings that apply to a light type (timeline rows)
 export const lightPropsFor = (l: Light) => LIGHT_PROPS.filter((q) => l.type === "sun" ? ["angle", "color", "intensity", "rim", "halo"].includes(q.id) : l.type === "point" ? !["angle", "spread", "inner", "w", "h", "rim"].includes(q.id) : l.type === "spot" ? !["w", "h", "rim"].includes(q.id) : !["spread", "inner", "rim"].includes(q.id)).filter((q) => q.id !== "kelvin" || typeof l.kelvin === "number");
-export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK || id === SUNK || id.startsWith(LITK) || id.startsWith(FXK);
+export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK || id === SUNK || id === WCAMK || id.startsWith(LITK) || id.startsWith(FXK);
 export function readVal(s: Scene, id: Id, p: string): number | string | undefined {
   if (id === CAMK) { const v = (s.camera as unknown as Record<string, number>)[p]; return typeof v === "number" ? v : undefined; }
   if (id === SUNK) { const v = (s.sun as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
+  if (id === WCAMK) { const v = (s.world?.cam as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id.startsWith(MODK)) { const m = s.mods?.find((q) => q.id === id.slice(MODK.length)), v = m?.p[p.slice(2)]; return typeof v === "number" || typeof v === "string" ? v : undefined; }
   if (id.startsWith(LITK)) { const l = s.lights?.find((q) => q.id === id.slice(LITK.length)); if (!l) return undefined; const v = (l as unknown as Record<string, unknown>)[p] ?? LIGHT_DEF(l)[p]; return typeof v === "number" || (typeof v === "string" && p === "color") ? v : undefined; }
   if (id.startsWith(FXK)) { const fx = fxOf(s.nodes[id.slice(FXK.length)]), v = fx ? fxVal(fx.p, fx.kind, p.slice(2), s.frame.w, s.frame.h) : undefined; return typeof v === "number" || (typeof v === "string" && v.startsWith("#")) ? v : undefined; }
@@ -76,6 +79,7 @@ export function readVal(s: Scene, id: Id, p: string): number | string | undefine
 export function writeVal(s: Scene, id: Id, p: string, v: number | string): Scene {
   if (id === CAMK) return typeof v === "number" ? { ...s, camera: { ...s.camera, [p]: v } } : s;
   if (id === SUNK) return typeof v === "number" && s.sun ? { ...s, sun: { ...s.sun, [p]: v } } : s;
+  if (id === WCAMK) return typeof v === "number" && s.world ? setWorld(s, { ...s.world, cam: { ...s.world.cam, [p]: v } }) : s;
   if (id.startsWith(MODK)) { const mid = id.slice(MODK.length); return { ...s, mods: (s.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, [p.slice(2)]: v } } : m)) }; }
   if (id.startsWith(LITK)) { const lid = id.slice(LITK.length); return s.lights?.some((q) => q.id === lid) ? { ...s, lights: s.lights.map((q) => (q.id === lid ? { ...q, [p]: v } : q)) } : s; }
   if (id.startsWith(FXK)) return setFx(s, id.slice(FXK.length), { [p.slice(2)]: v });
@@ -163,12 +167,22 @@ export function poseNode(s: Scene, n: SceneNode, f: number): SceneNode {
 export function applyPose(s: Scene, f: number): Scene {
   const A = s.anim; if (!A) return applyRigs(s);
   let nodes: Record<Id, SceneNode> | null = null, out = s;
+  // stepping (C2b): a character animated on twos / threes holds each pose that many frames; the cameras have their own step
+  const stepped = (k: number) => (k > 1 ? Math.floor(f / k + 1e-6) * k : f);
+  const fOf = (id: Id): number => id === CAMK || id === WCAMK ? stepped(A.camStep ?? 1) : stepped(rigOf(charOf(s, id) ?? undefined)?.step ?? 1);
   for (const id in A.tracks) {
-    if (isSpecial(id)) { if (nodes && id.startsWith(FXK)) { out = { ...out, nodes }; nodes = null; }      // FX settings rebuild nodes: keep the poses so far
-      for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
+    const fi = fOf(id);
+    if (isSpecial(id)) { if (nodes && (id.startsWith(FXK) || id === WCAMK)) { out = { ...out, nodes }; nodes = null; }      // FX settings / the 3D world rebuild nodes: keep the poses so far
+      for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], fi); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
     const n0 = (nodes ?? out.nodes)[id]; if (!n0) continue;
     let n = n0;
-    for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && getProp(n, p) !== v) n = setProp(n, p, v); }
+    for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], fi); if (v !== undefined && getProp(n, p) !== v) n = setProp(n, p, v); }
+    // turn to where it walks (3D stage): the heading follows the keyed ground motion (the last direction it moved while it stands)
+    const st = rigOf(n)?.stage, tx = A.tracks[id]["rig.stage.x"], tz = A.tracks[id]["rig.stage.z"];
+    if (st?.on && st.auto && (tx || tz)) {
+      const at = (k: number): [number, number] => [Number(tx ? valueAt(tx, k) : st.x), Number(tz ? valueAt(tz, k) : st.z)];
+      for (let k = fi; k >= Math.max(0, fi - 96); k--) { const a = at(k), b = at(k + 1); if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-3) { n = setProp(n, "rig.stage.h", (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI); break; } }
+    }
     if (n !== n0) { nodes ??= { ...out.nodes }; nodes[id] = n; }
   }
   return applyRigs(applyFollow(nodes ? { ...out, nodes } : out));      // callout labels that follow a moving target; characters posed by their rigs

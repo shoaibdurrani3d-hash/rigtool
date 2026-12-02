@@ -118,7 +118,7 @@ export function buildWorld(scene: Scene): Scene {
     for (const lk of lakes) { const q = proj(P, lk.pts!.map(([x, z]) => [x, 0.5, z])); if (q) all.push({ id: uid("s"), kind: "shape", name: "shore line", parent: gid, visible: true, locked: false, opacity: 0.6, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: "M " + q.map((v) => v[0].toFixed(1) + " " + v[1].toFixed(1)).join(" L ") + " Z" }, fill: null, stroke: { color: "#ffffff", width: 1.6 } } as ShapeNode); }
   }
   all.push(...roads);
-  for (const j of jobsFor(false)) all.push(...j.nodes);
+  for (const j of jobsFor(false)) all.push(...j.nodes.map((n) => ({ ...n, extra: { ...((n.extra as object) ?? {}), wz: j.z } }) as SceneNode));      // camera distance: characters on the 3D stage sort among them (core/stage.ts)
   // the world group (locked: edit it with the world tools)
   for (const n of all) if (n.parent === gid) children.push(n.id);
   const nodes: Record<Id, SceneNode> = {};

@@ -9,6 +9,7 @@ import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, lo
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder } from "../core/doc";
+import { stageSort } from "../core/stage";
 import { mapLightOf, specFor, type MapSpec } from "../core/objmaps";
 import { MAP_SKIP, mapArt, mapRes, renderMaps, type MapArt } from "./objmapGen";
 import { blobShape, dayShadowAt, sunStretch, type DayKey } from "../core/dayshadow";
@@ -755,7 +756,7 @@ export class Renderer {
     };
     walk(scene.root, [1, 0, 0, 1, 0, 0], 1);
     if (sfxScreen.flash) { const fl = flashShape(fw, fh, sfxScreen.flash.color); override.set(fl.id, fl); walk([fl.id], [1, 0, 0, 1, 0, 0], sfxScreen.flash.a); override.delete(fl.id); }      // a caption emotion's flash
-    const ordered = depthSortRuns(scene, vis, (v) => v.nd);      // neighbouring generators: drawn by distance (far tree behind near grass)
+    const ordered = stageSort(scene, depthSortRuns(scene, vis, (v) => v.nd), (v) => v.nd);      // + characters on the 3D stage among the world objects by distance      // neighbouring generators: drawn by distance (far tree behind near grass)
     // lights (Stage 3): the scene's lights + (autoLights) lamps / fires on screen; at most 8 reach the shader
     const camL = camAff(cam, fw, fh, 1), camS = affScale(camL), LT: { x: number; y: number; r: number; I: number; col: [number, number, number]; spot: [number, number, number, number]; light: Light | null; X?: [number, number, number, number]; Y?: [number, number, number, number] }[] = [];
     const FALL = { smooth: 0, linear: 1, inverse: 2, constant: 3 } as const;

@@ -7,6 +7,7 @@
 // have the same points (made with "start from neighbour"), else they swap at the middle. Per slot the parts have a draw order.
 // applyRigs(scene) poses every character: part transforms from the bones (FK), drawings from the view. Pure; reuses node objects when
 // nothing changed (the renderer caches by node identity). A shape edited while the view sits exactly on a drawn slot writes back into it.
+import { applyStage } from "./stage";
 import type { Geom, Id, Scene, SceneNode } from "./types";
 import { affInv, affMul, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
@@ -23,7 +24,8 @@ export interface RigPart { node: Id; bone: string; bind: Aff }      // bind = th
 // pose = bone turns (deg); z = how far a bone swings toward the character's FRONT (-1 back .. 1 forward: drives front / behind and
 // foreshortening, C2); vo = a bone's own turn on top of the view (deg: the head looks over the shoulder - its subtree is drawn in that view);
 // shape = a part's shape-set value (0 = its base drawings, 1, 2... = its other sets, fractions morph: hand open -> fist)
-export interface Rig { bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string }
+// stage = standing in the 3D world (C2b, core/stage.ts); step = animate on ones / twos / threes (the pose holds for that many frames)
+export interface Rig { bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -180,7 +182,8 @@ export function depthOrder(rig: Rig, a: number, kids: Id[]): Id[] {
   const back = kids.filter((k) => (moved.get(k) ?? 0) < 0), front = kids.filter((k) => (moved.get(k) ?? 0) > 0);
   return [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)];
 }
-export function applyRigs(s: Scene): Scene {
+export function applyRigs(s0: Scene): Scene {
+  const s = applyStage(s0);      // characters on the 3D stage: placed + turned by the world camera first
   let nodes: Record<Id, SceneNode> | null = null;
   const put = (n: SceneNode) => { nodes ??= { ...s.nodes }; nodes[n.id] = n; };
   const get = (id: Id) => (nodes ?? s.nodes)[id];
@@ -219,6 +222,13 @@ export function applyRigs(s: Scene): Scene {
   }
   return nodes ? { ...s, nodes } : s;
 }
+// the character's height in its own units (feet to the top of the head; animals / chains: their length)
+export function rigHeight(r: Rig): number {
+  let y0 = Infinity, y1 = -Infinity, x0 = Infinity, x1 = -Infinity;
+  for (const b of r.bones) { const q = restAt(b, 0), tx = q.x + Math.cos((q.ang * Math.PI) / 180) * q.len, ty = q.y + Math.sin((q.ang * Math.PI) / 180) * q.len; y0 = Math.min(y0, q.y, ty); y1 = Math.max(y1, q.y, ty); x0 = Math.min(x0, q.x, tx); x1 = Math.max(x1, q.x, tx); }
+  const head = r.bones.find((b) => b.role === "head"); if (head && r.template === "biped") y0 -= restAt(head, 0).len * 0.25;
+  return Math.max(10, r.template === "quadruped" || r.template === "chain" ? x1 - x0 : y1 - y0);
+}
 // change a character's rig (pose, view, bones...) and re-pose it
 export function setRig(s: Scene, charId: Id, f: (r: Rig) => Rig): Scene {
   const n = s.nodes[charId], r = rigOf(n); if (!n || !r) return s;
@@ -230,6 +240,7 @@ const RK: Record<string, "pose" | "z" | "vo" | "shape"> = { r: "pose", z: "z", v
 export function getRigProp(n: SceneNode, p: string): number | undefined {
   const r = rigOf(n); if (!r) return undefined;
   if (p === "rig.view") return r.view;
+  if (p.startsWith("rig.stage.")) { const v = (r.stage as unknown as Record<string, number> | undefined)?.[p.slice(10)]; return typeof v === "number" ? v : undefined; }
   const k = RK[p.slice(4, 5)]; if (!k || p[5] !== ".") return undefined;
   return (r[k] as Record<string, number> | undefined)?.[p.slice(6)] ?? 0;
 }
@@ -237,6 +248,7 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   const r = rigOf(n); if (!r || typeof v !== "number") return n;
   let nr = r;
   if (p === "rig.view") nr = { ...r, view: v };
+  else if (p.startsWith("rig.stage.")) { if (r.stage) nr = { ...r, stage: { ...r.stage, [p.slice(10)]: v } }; }
   else { const k = RK[p.slice(4, 5)]; if (k && p[5] === ".") nr = { ...r, [k]: { ...((r[k] as Record<string, number> | undefined) ?? {}), [p.slice(6)]: v } }; }
   return nr === r ? n : { ...n, extra: { ...(n.extra as object), rig: nr } as never };
 }

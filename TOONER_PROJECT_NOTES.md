@@ -565,3 +565,22 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Tests: `tests/unit/rig2.test.ts` (7, incl. a keyed side-view swing checked on all 25 frames), `tests/browser/c2depth.cjs` (5, real
   clicks). NOT tested: editing a shape set / left drawing in the app with Edit points (write-back unit-tested), timeline rows for rig keys.
   Next: C2b 3D stage or C3 motion library (role-based clips that set r / z per view).
+
+### Character C2b: the 3D stage (TOONER2_CHARACTER_PLAN.md section 6b)
+- `tooner2/src/core/stage.ts`: rig.stage = { on, x, z (ground), h (heading, like the camera yaw), height (world units, 170), face, snap,
+  auto, depth }. `applyStage` (run first in applyRigs): through the world camera the feet sit on the ground point, upright (the projected
+  vertical), size = height at that distance; view = `stageView(camYaw, heading)` = camYaw + 180 - heading (facing the camera = front);
+  snap = drawn views only, with hysteresis (`snapView`). `groundAt` = screen -> ground point. `stageSort` (renderer, after depthSortRuns):
+  world objects (buildWorld now writes extra.wz = camera distance on every object node) and stage characters drawn far to near; sky,
+  ground, roads, 2D layers keep their places.
+- Keys: "rig.stage.x / z / h / height" (rig props), the 3D camera "wcam:" x / z / h / yaw / pitch / fov (rebuilds the world). Stepping:
+  rig.step (ones / twos / threes: the character's tracks are read at floor(f / step) * step) and anim.camStep for "cam:" + "wcam:".
+  "Turn to where it walks" (stage.auto): applyPose sets the heading from the keyed ground motion (the last direction it moved).
+- UI: Character mode section "3D stage and timing" (Make a 3D street, Stand in the 3D world - placed under its feet, ground X / Z,
+  facing, height, view from the camera, snap, turn to where it walks, Animate on / Camera on: ones / twos / threes); Stage tool (G): drag
+  on the ground, Shift + drag = turn.
+- Tests: `tests/unit/stage.test.ts` (7: projection, views, snap, auto heading, stepping, depth among buildings, wcam keys),
+  `tests/browser/c2bstage.cjs` (8, real drag; SHOTS=dir writes frames).
+- KNOWN LIMIT: a moving 3D camera rebuilds and re-rasterises the whole world every frame (the world is vector art): in live playback parts
+  pop in late (export waits for them). A faster world renderer (keep world shapes as GPU meshes) would be a separate job.
+  NOT tested: occlusion by a building seen in the app (unit-tested on the draw order), characters' cast shadows on the 3D ground.

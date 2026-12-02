@@ -6,6 +6,9 @@ import { useState } from "react";
 import { useApp } from "../ui/store";
 import { Section } from "../ui/Section";
 import { boneTool, useBones } from "../ui/boneTool";
+import { stageTool } from "../ui/stageTool";
+import { applyWorldTemplate } from "../world/templates";
+import { groundAt } from "../core/stage";
 import { directTool } from "../ui/directTool";
 import { penTool } from "../ui/tools";
 import { addStickPerson } from "../core/stickPerson";
@@ -130,6 +133,35 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
   </>;
 }
 
+// the 3D stage: stand in the 3D world, place / turn, the view from the camera, stepping (ones / twos / threes)
+function StageBox({ id, rig }: { id: Id; rig: Rig }) {
+  const sc = useApp((s) => s.doc.scene), st = rig.stage, A = sc.anim;
+  const setSt = (p: Partial<NonNullable<Rig["stage"]>>, label: string, key?: string) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, stage: { on: true, x: 0, z: 0, h: 180, face: true, ...(r.stage ?? {}), ...p } })), label, key);
+  const turnOn = () => {      // stand where the character is now on the screen (the ground point under its feet), facing the camera
+    const s0 = S().doc.scene, n = s0.nodes[id], g = s0.world ? groundAt(s0.world.cam, s0.frame.w, s0.frame.h, n.t.x, n.t.y) : null;
+    setSt({ on: true, x: g?.[0] ?? s0.world?.cam.x ?? 0, z: g?.[1] ?? (s0.world ? s0.world.cam.z + 1200 : 0), h: (s0.world?.cam.yaw ?? 0) + 180 }, "Stand in the 3D world");
+  };
+  const Range = ({ k, label, v, min, max, step = 1, on }: { k: string; label: string; v: number; min: number; max: number; step?: number; on: (x: number) => void }) =>
+    <label className="prop slider" data-k={k}><span>{label}</span><input type="range" className={"char-" + k} min={min} max={max} step={step} value={v} onChange={(e) => on(+e.target.value)} /><code>{Math.round(v)}</code></label>;
+  return <>
+    {!sc.world?.on ? <><p className="dim">No 3D world in this scene.</p><button className="mini char-make-world" onClick={() => S().setScene(applyWorldTemplate(S().doc.scene, "w-street"), "3D street")}>Make a 3D street</button></> : <>
+      <label className="prop chk"><input type="checkbox" className="char-stage-on" checked={!!st?.on} onChange={(e) => (e.target.checked ? turnOn() : setSt({ on: false }, "Leave the 3D world"))} /><span>Stand in the 3D world</span></label>
+      {st?.on ? <>
+        <p className="dim">Stage tool (G): drag it on the ground, Shift + drag to turn it. Its view comes from the camera and where it faces.</p>
+        <Range k="stage-x" label="Ground X" v={st.x} min={-4000} max={4000} on={(v) => setSt({ x: v }, "Stage X", "stx:" + id)} />
+        <Range k="stage-z" label="Ground Z (away)" v={st.z} min={-4000} max={8000} on={(v) => setSt({ z: v }, "Stage Z", "stz:" + id)} />
+        <Range k="stage-h" label="Facing (deg)" v={((st.h % 360) + 360) % 360} min={0} max={359} on={(v) => setSt({ h: v }, "Facing", "sth:" + id)} />
+        <Range k="stage-height" label="Height (world)" v={st.height ?? 170} min={20} max={600} on={(v) => setSt({ height: v }, "Stage height", "stht:" + id)} />
+        <label className="prop chk"><input type="checkbox" className="char-stage-face" checked={st.face !== false} onChange={(e) => setSt({ face: e.target.checked }, "View from the camera")} /><span>View from the camera (else the View slider)</span></label>
+        <label className="prop chk"><input type="checkbox" className="char-stage-snap" checked={!!st.snap} onChange={(e) => setSt({ snap: e.target.checked }, "Snap views")} /><span>Snap to the drawn views (no in-betweens)</span></label>
+        <label className="prop chk" title="With keys on Ground X / Z: it faces the way it moves (and keeps facing that way when it stops)"><input type="checkbox" className="char-stage-auto" checked={!!st.auto} onChange={(e) => setSt({ auto: e.target.checked }, "Turn to where it walks")} /><span>Turn to where it walks</span></label>
+      </> : null}
+    </>}
+    <div className="prop"><span>Animate on</span><div className="seg char-step">{[1, 2, 3].map((k) => <button key={k} data-v={k} className={(rig.step ?? 1) === k ? "on" : ""} onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, step: k })), "Animate on " + k)}>{["ones", "twos", "threes"][k - 1]}</button>)}</div></div>
+    {A ? <div className="prop"><span>Camera on</span><div className="seg cam-step">{[1, 2, 3].map((k) => <button key={k} data-v={k} className={(A.camStep ?? 1) === k ? "on" : ""} onClick={() => { const s0 = S().doc.scene; S().setScene({ ...s0, anim: { ...s0.anim!, camStep: k } }, "Camera on " + k); S().setFrame(S().frame); }}>{["ones", "twos", "threes"][k - 1]}</button>)}</div></div> : null}
+  </>;
+}
+
 function Panel() {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined), [tpl, setTpl] = useState("biped");
   const addStick = () => { const s0 = S().doc.scene, r = addStickPerson(s0, s0.frame.w / 2, s0.frame.h * 0.85); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().setTool("bones"); };
@@ -146,6 +178,7 @@ function Panel() {
       <Section id="ch-view" title={"🔄 View - " + ch.name} defaultOpen><ViewBar id={ch.id} rig={rig} /></Section>
       <Section id="ch-bones" title="🦴 Bones and pose" defaultOpen><BonesBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-part" title="🧩 Part and its views" defaultOpen><PartBox id={ch.id} rig={rig} /></Section>
+      <Section id="ch-stage" title="🎬 3D stage and timing"><StageBox id={ch.id} rig={rig} /></Section>
     </> : <p className="dim">Select a character to turn and pose it.</p>}
   </>;
 }
@@ -154,6 +187,7 @@ const mode: ModeModule = {
   tools: [
     { id: "select", label: "Select", key: "V", hint: "Select and move characters / parts" },
     { id: "bones", label: "Bones", key: "B", hint: "Drag a bone's end to turn it, a hand / foot to reach (IK); Alt = only that bone", handler: boneTool },
+    { id: "stage", label: "Stage", key: "G", hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
     { id: "direct", label: "Edit points", key: "D", hint: "Edit a part's drawing for the current view (its points)", handler: directTool },
     { id: "pen", label: "Pen", key: "P", hint: "Draw / add points", handler: penTool },
   ],
