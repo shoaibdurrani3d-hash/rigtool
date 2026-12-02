@@ -63,7 +63,8 @@ export function deleteSelection(s: Scene, ids: Id[]): Scene {
     if (g && g.kind === "group" && g.gen) nodes[g.id] = { ...g, gen: { ...g.gen, edits: { ...g.gen.edits, [n.gi]: { ...g.gen.edits?.[n.gi], del: true } } } };
   }
   let out = deleteNodes({ ...s, nodes }, ids);
-  const empty = Object.values(out.nodes).filter((n) => n.kind === "group" && n.gen && !n.children.length).map((n) => n.id);
+  // generators and characters whose last part went go too (a character's skeleton never stays behind without its art)
+  const empty = Object.values(out.nodes).filter((n) => n.kind === "group" && (n.gen || (n.extra as { rig?: unknown } | undefined)?.rig) && !n.children.length).map((n) => n.id);
   if (empty.length) out = deleteNodes(out, empty);
   return out;
 }

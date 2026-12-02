@@ -447,7 +447,7 @@ const per = <V>(f: V, q: V, s: V, qb: V, b: V): Partial<Record<Slot, V>> => ({ 0
 // (facing screen right), screen right from the back
 export function bipedBones(H = 300): Bone[] {
   const b: Bone[] = [];
-  chain(b, H, ["hips", "chest", "neck", "head"], ["Hips", "Chest", "Neck", "Head"], ["root", "spine", "neck", "head"], "C", null, all<P2>([0, -0.5]), all([-90, -90, -90, -90]), [0.22, 0.04, 0.02, 0.22]);
+  chain(b, H, ["hips", "chest", "neck", "head"], ["Hips", "Chest", "Neck", "Head"], ["root", "spine", "neck", "head"], "C", null, all<P2>([0, -0.5]), all([-90, -90, -90, -90]), [0.07, 0.16, 0.05, 0.22]);      // hips short, chest up to the shoulders, neck, head
   b[0].rest = Object.fromEntries(SLOTS.map((q) => [q, { ...b[0].rest[q]!, x: q === 90 ? 0.01 * H : 0 }])) as never;
   for (const [side, k] of [["R", -1], ["L", 1]] as const) {
     const sx = per(0.16 * k, side === "R" ? -0.09 : 0.13, side === "R" ? 0.015 : -0.015, side === "R" ? 0.13 : -0.09, -0.16 * k);

@@ -50,7 +50,7 @@ export function addStickPerson(s: Scene, x: number, y: number, H = 300, name = "
   const cm = M.get("chest")!, tw = H * 0.13, th = H * 0.17, cy0 = cm[5] - H * 0.0;
   const tor = (rx: number, dx: number) => path(egg(dx, 0, rx, th, 0.85, 1.1));
   const tv = per(tor(tw, 0), tor(tw * 0.86, H * 0.005), tor(tw * 0.68, H * 0.012), tor(tw * 0.86, -H * 0.005), tor(tw, 0));
-  shape("chest", "chest", "Torso", tv[0]!, shirt, { color: lum < 0.45 ? "#1c1c24" : ink, width: lw }, at(cm[4], cy0 - th * 0.15), tv);
+  shape("chest", "chest", "Torso", tv[0]!, shirt, { color: lum < 0.45 ? "#1c1c24" : ink, width: lw }, at(cm[4], cy0 - H * 0.15 - th * 0.15), tv);      // the torso hangs from the shoulders (the chest bone starts low, at the waist)
   // head + face (the eyes: two dots that slide round the head; the far one shrinks into the near one from the side; hidden from behind)
   const hm = M.get("head")!, hr = H * 0.11, hx = hm[4], hy = hm[5] - hr * 0.9;
   const hv = per(path(egg(0, 0, hr, hr)), path(egg(0, 0, hr * 0.97, hr)), path(egg(0, 0, hr * 0.93, hr)), path(egg(0, 0, hr * 0.97, hr)), path(egg(0, 0, hr, hr)));

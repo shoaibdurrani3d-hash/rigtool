@@ -647,3 +647,19 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Bones box: "⏱ Timeline" button opens / closes it.
 - Test: `tests/browser/c1timeline.cjs` (rows, selected bone rows, key + in-between, keyed rows stay, All bones). Re-run: charExamples,
   stage5j (timeline keys) all ok.
+
+### Character keying + feedback round (owner 2026-12-02)
+- Auto-key = the WHOLE pose: ticking it keys every bone (side + forward) and the body at the playhead; every drag then keys every bone
+  (`keyRigChanges(..., all=true)`). Red "● AUTO-KEY ON · frame N" badge on the canvas, the checkbox label says ON.
+- Several bones: Pose tool, drag a box over bones (their middles) or Shift+click; `useBones.multi`. I (or "◆ Key N selected") keys only
+  them (`keyPoseNow(char, only)`); nothing selected = the whole pose. The timeline lists every selected bone.
+- Feedback: every button / checkbox / select flashes when clicked (App.tsx capture listener + .t2-clicked); Pose / Fit joints buttons
+  show the active tool; Turntable shows "Turning…"; key / reset / auto-key actions say what they did in the status bar.
+- Deleting a character's last part deletes the character (doc.ts deleteSelection, like empty generators). "✕ Remove rig (keep the art)":
+  the group stays as plain art, its rig.* keys removed.
+- Biped skeleton: hips 0.07H, chest 0.16H (was 0.22 / 0.04: the hips bone was the whole torso), neck 0.05, head 0.22; the stick person's
+  torso drawing is placed from the shoulders.
+- Test: `tests/browser/c1keys.cjs` (skeleton, tool states, click flash, auto-key whole pose, drag keys all, box + I, remove rig, delete
+  parts). Re-run: c1pose, c1rig, c2depth, charExamples, c1timeline all ok.
+- Next (owner request, not built): "Add character view" drawing window (the base model faint underneath, draw with pen / brush / liquify,
+  save as that character's view; SVG sheet / PSD export) + texture import with path clipping.

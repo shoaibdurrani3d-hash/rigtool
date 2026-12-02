@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useApp } from "../ui/store";
 import { fitFrame } from "../ui/actions";
 import { Section } from "../ui/Section";
-import { boneTool, keyRigChanges, useBones } from "../ui/boneTool";
+import { boneTool, keyPoseNow, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
 import { applyWorldTemplate } from "../world/templates";
 import { groundAt } from "../core/stage";
@@ -48,11 +48,12 @@ export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Sc
 
 function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
   const set = (v: number, label = "View") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: normView(v) })), label, "rig-view:" + id);
+  const [spinning, setSpinning] = useState(false);
   const spin = () => {      // turntable preview: once round in 3 s, then back (nothing recorded)
-    const base = S().doc.scene, t0 = performance.now(), v0 = rig.view; let last = base;
+    const base = S().doc.scene, t0 = performance.now(), v0 = rig.view; let last = base; setSpinning(true);
     const step = () => {
-      if (S().doc.scene !== last) return;      // something else changed the scene meanwhile: stop, keep that change
-      const u = (performance.now() - t0) / 3000; if (u >= 1) { S().preview(base); return; }
+      if (S().doc.scene !== last) { setSpinning(false); return; }      // something else changed the scene meanwhile: stop, keep that change
+      const u = (performance.now() - t0) / 3000; if (u >= 1) { S().preview(base); setSpinning(false); return; }
       S().preview(setRig(base, id, (r) => ({ ...r, view: normView(v0 + u * 360) }))); last = S().doc.scene; requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -62,7 +63,7 @@ function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
     <label className="prop slider" data-k="charView"><span>View</span><input type="range" className="char-view" min={0} max={359} step={1} value={Math.round(rig.view)} onChange={(e) => set(+e.target.value)} /><code>{Math.round(rig.view)}°</code></label>
     <div className="row wrap">{VIEWS8.map(([v, l]) => <button key={v} data-v={v} className={"mini char-view-btn" + (Math.round(rig.view) === v ? " on" : "")} onClick={() => set(v, "View " + l)}>{l}</button>)}</div>
     <p className="dim">{mirror ? "Left side = the mirror of " : ""}{SLOTS.includes(a as Slot) ? VIEW_NAMES[a] : `between ${VIEW_NAMES[SLOTS.filter((q) => q < a).pop()!]} and ${VIEW_NAMES[SLOTS.find((q) => q > a)!]}`}</p>
-    <button className="mini char-spin" onClick={spin}>⟳ Turntable preview</button>
+    <button className={"mini char-spin" + (spinning ? " on" : "")} disabled={spinning} onClick={spin}>{spinning ? "⟳ Turning…" : "⟳ Turntable preview"}</button>
   </>;
 }
 
@@ -71,16 +72,25 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
   const editBone = (p: Partial<Bone>, label: string) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, bones: r.bones.map((q) => (q.id === b!.id ? { ...q, ...p } : q)) })), label);
   const end = b && (b.role === "hand" || b.role === "foot"), pinned = !!(b && rig.pins?.[b.id]);
   const togglePin = () => { if (!b) return; const pins = { ...(rig.pins ?? {}) }; if (pins[b.id]) delete pins[b.id]; else { const q = pinPoint(rig, b.id); if (q) pins[b.id] = q; } S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pins })), pinned ? "Unpin" : "Pin"); };
-  const keyPose = () => { const s0 = S().doc.scene; S().setScene(keyRigChanges(s0, s0, id, S().frame, true), "Key pose", null, true); S().say(`Pose keyed at frame ${S().frame} (every bone + the body position)`); };
+  const tool = useApp((s) => s.tool), multi = useBones((s) => (s.sel?.char === id ? s.multi : []));
+  const keyPose = () => keyPoseNow(id, undefined, "Key pose");
+  const setAuto = (on: boolean) => { useBones.getState().set({ autoKey: on }); if (on) keyPoseNow(id, undefined, "Auto-key on: key pose"); else S().say("Auto-key OFF - poses are not keyed when you let go"); };
+  const removeRig = () => {      // the art stays as a plain group where it is now, the skeleton and its keys go
+    const s0 = S().doc.scene, n = s0.nodes[id]; const { rig: _r, ...extra } = (n.extra ?? {}) as { rig?: unknown };
+    const tracks = s0.anim ? Object.fromEntries(Object.entries(s0.anim.tracks).map(([k, t]) => [k, k === id ? Object.fromEntries(Object.entries(t).filter(([p]) => !p.startsWith("rig."))) : t])) : undefined;
+    S().setScene({ ...s0, nodes: { ...s0.nodes, [id]: { ...n, name: n.name + " (art)", extra: extra as never } }, ...(s0.anim ? { anim: { ...s0.anim, tracks: tracks! } } : {}) }, "Remove rig");
+    useBones.getState().set({ sel: null, multi: [] }); S().say("Rig removed - the art is a plain group now (its bone keys removed)");
+  };
   return <>
     <p className="dim">Pose tool (B): drag a bone's END to turn it; drag a white round HAND / FOOT handle and the arm / leg reaches (IK, Alt = only that bone); drag the square HIPS handle to move the body; double-click a hand / foot to pin it (it stays put while the body moves). Fit joints tool (J): fit the skeleton to the art.</p>
     <div className="row wrap">
-      <button className="mini char-tool-pose" onClick={() => S().setTool("bones")}>🦴 Pose (B)</button>
-      <button className="mini char-tool-fit" onClick={() => S().setTool("fitjoints")}>⌖ Fit joints (J)</button>
+      <button className={"mini char-tool-pose" + (tool === "bones" ? " on" : "")} onClick={() => { S().setTool("bones"); S().say("Pose tool (B): drag bones; drag a box over bones to select several, I keys them"); }}>🦴 Pose (B)</button>
+      <button className={"mini char-tool-fit" + (tool === "fitjoints" ? " on" : "")} onClick={() => { S().setTool("fitjoints"); S().say("Fit joints tool (J): drag a joint, the art stays put"); }}>⌖ Fit joints (J)</button>
       <button className={"mini char-timeline" + (tlOn ? " on" : "")} title="The timeline with this character's rows: view, body, the selected bone, every keyed bone (Shift+T)" onClick={() => useApp.setState({ timeline: !useApp.getState().timeline })}>⏱ Timeline</button>
       <button className="mini char-key-pose" onClick={keyPose} title="Keys every bone and the body position at the playhead">◆ Key pose</button>
+      <button className="mini char-key-sel" disabled={!multi.length} onClick={() => keyPoseNow(id, multi, "Key bones")} title="Keys the selected bones at the playhead (Pose tool: drag a box over bones, Shift+click adds)">◆ Key {multi.length ? multi.length + " selected" : "selected"} (I)</button>
     </div>
-    <label className="prop chk" title="When you let go of a drag, the bones you moved get keys at the playhead"><input type="checkbox" className="char-autokey" checked={autoKey} onChange={(e) => useBones.getState().set({ autoKey: e.target.checked })} /><span>Auto-key poses</span></label>
+    <label className={"prop chk char-autokey-row" + (autoKey ? " rec" : "")} title="On: the whole pose (every bone + the body) gets keys at the playhead now and each time you let go of a drag"><input type="checkbox" className="char-autokey" checked={autoKey} onChange={(e) => setAuto(e.target.checked)} /><span>{autoKey ? "● Auto-key ON (every bone)" : "Auto-key poses (off)"}</span></label>
     {b ? <>
       <div className="prop"><span>Bone</span><b className="char-bone-name">{b.name}</b></div>
       <label className="prop"><span>Role</span><select className="char-role" value={b.role} onChange={(e) => editBone({ role: e.target.value as Role }, "Bone role")}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
@@ -97,7 +107,8 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
       <label className="prop slider" data-k="boneVo" title="Its own turn on top of the character's view: the head looks over the shoulder"><span>Own view turn</span><input type="range" className="char-bone-vo" min={-180} max={180} step={1} value={rig.vo?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: +e.target.value } })), "Look", "rig-vo:" + id + b.id)} /><code>{Math.round(rig.vo?.[b.id] ?? 0)}°</code></label>
     </> : <p className="dim">Click a bone to select it.</p>}
     <div className="row wrap">
-      <button className="mini char-reset-pose" onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })), "Reset pose")}>Reset pose</button>
+      <button className="mini char-reset-pose" onClick={() => { S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })), "Reset pose"); S().say("Pose reset at frame " + S().frame + (useBones.getState().autoKey ? " (keyed)" : "")); }}>Reset pose</button>
+      <button className="mini char-remove-rig" onClick={removeRig} title="Takes the skeleton off: the art stays as a plain group where it is now">✕ Remove rig (keep the art)</button>
       {rig.pins && Object.keys(rig.pins).length ? <button className="mini char-unpin-all" onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pins: undefined })), "Unpin all")}>Unpin all ({Object.keys(rig.pins).length})</button> : null}
     </div>
   </>;

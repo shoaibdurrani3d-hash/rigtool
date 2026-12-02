@@ -37,7 +37,7 @@ const setLayer = (s: Scene, id: Id, p: Partial<LayerOpt>): Scene => { const A = 
 const fmt = (v: number | string | undefined, step = 1) => (typeof v === "number" ? (step < 1 ? v.toFixed(2) : v.toFixed(1)) : v ?? "");
 type PRow = { id: string; label: string; kind: "num" | "color" | "path"; step?: number; group?: string };
 // a character's rows: view, body, 3D stage, then the bones - the selected bone (Bones tool) and every bone / shape that has keys
-function rigProps(s: Scene, n: SceneNode, selBone: string | undefined, allBones: boolean): PRow[] {
+function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean): PRow[] {
   const r = rigOf(n); if (!r) return [];
   const tr = s.anim?.tracks[n.id] ?? {}, two = twoAngles(r), out: PRow[] = [{ id: "rig.view", label: "View (turn)", kind: "num", group: "Character" }];
   out.push({ id: "rig.root.x", label: two ? "Body: to the side" : "Body X", kind: "num" }, { id: "rig.root.y", label: "Body: up / down", kind: "num" });
@@ -46,25 +46,25 @@ function rigProps(s: Scene, n: SceneNode, selBone: string | undefined, allBones:
   let first = true;
   for (const b of r.bones) {
     const ks = ["rig.r.", "rig.f.", "rig.z.", "rig.v."].filter((k) => tr[k + b.id]?.length);
-    if (!allBones && b.id !== selBone && !ks.length) continue;
+    const isSel = selBones.includes(b.id); if (!allBones && !isSel && !ks.length) continue;
     const g = first ? "Bones" : undefined; first = false;
     out.push({ id: "rig.r." + b.id, label: b.name + (two ? " · side to side" : " · turn"), kind: "num", group: g });
     if (two) out.push({ id: "rig.f." + b.id, label: b.name + " · forward / back", kind: "num" });
-    if (ks.includes("rig.z.") || b.id === selBone) out.push({ id: "rig.z." + b.id, label: b.name + " · toward front", kind: "num", step: 0.05 });
-    if (ks.includes("rig.v.") || b.id === selBone) out.push({ id: "rig.v." + b.id, label: b.name + " · own view turn", kind: "num" });
+    if (ks.includes("rig.z.") || isSel) out.push({ id: "rig.z." + b.id, label: b.name + " · toward front", kind: "num", step: 0.05 });
+    if (ks.includes("rig.v.") || isSel) out.push({ id: "rig.v." + b.id, label: b.name + " · own view turn", kind: "num" });
   }
   for (const k of Object.keys(tr)) if (k.startsWith("rig.s.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · shape", kind: "num", step: 0.05 });
   return out;
 }
-const propsOf = (n: SceneNode, s?: Scene, selBone?: string, allBones = false): PRow[] => {      // characters: their rows first, then the plain transform rows
-  const base: PRow[] = PROPS.filter((p) => getProp(n, p.id) !== undefined), rig = s ? rigProps(s, n, selBone, allBones) : [];
+const propsOf = (n: SceneNode, s?: Scene, selBones: string[] = [], allBones = false): PRow[] => {      // characters: their rows first, then the plain transform rows
+  const base: PRow[] = PROPS.filter((p) => getProp(n, p.id) !== undefined), rig = s ? rigProps(s, n, selBones, allBones) : [];
   return rig.length ? [...rig, ...base.map((p, i) => (i ? p : { ...p, group: "Group transform" }))] : base;
 };
 export const propLabel = (p: string) => PROPS.find((q) => q.id === p)?.label ?? p.replace(/^rig\./, "");
 
 export function Timeline() {
   const scene = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), playing = useApp((s) => s.playing), sel = useApp((s) => s.selection), ghosts = useApp((s) => s.ghosts);
-  const bsel = useBones((b) => b.sel), [allBones, setAllBones] = useState(false), selBone = bsel?.bone;
+  const bsel = useBones((b) => b.sel), bmulti = useBones((b) => b.multi), [allBones, setAllBones] = useState(false), selBones = bsel ? [...new Set([bsel.bone, ...bmulti])] : [];
   const A = anim(scene), [open, setOpen] = useState<Record<Id, boolean>>({}), [ksel, setKsel] = useState<KSel[]>([]), [graph, setGraph] = useState<{ id: Id; p: string } | null>(null), [graphOn, setGraphOn] = useState(false), [hideShy, setHideShy] = useState(false);
   const lane = useRef<HTMLDivElement>(null), [laneW, setLaneW] = useState(600), body = useRef<HTMLDivElement>(null), [bodyH, setBodyH] = useState(200), left = useRef<HTMLDivElement>(null), [leftH, setLeftH] = useState(0);
   tl.sel = ksel;
@@ -234,7 +234,7 @@ export function Timeline() {
                 <button className={"mb" + (lo.mb ? " on" : "")} title="Motion blur for this layer (shutter / samples in the bar above)" onClick={(e) => { e.stopPropagation(); ensure(); commit(setLayer(S().doc.scene, id, { mb: !lo.mb }), "Motion blur"); }}>◎</button>
                 <span className="nm">{n.name}{anyKeys ? " ◆" : ""}</span>
               </div>
-              {o ? propsOf(n, scene, bsel?.char === id ? selBone : undefined, allBones).map((p) => { const on = isAnimated(scene, id, p.id), v = getProp(n, p.id), keys = A.tracks[id]?.[p.id] ?? [], at = keys.some((k) => k.f === frame);
+              {o ? propsOf(n, scene, bsel?.char === id ? selBones : [], allBones).map((p) => { const on = isAnimated(scene, id, p.id), v = getProp(n, p.id), keys = A.tracks[id]?.[p.id] ?? [], at = keys.some((k) => k.f === frame);
                 return <div key={p.id} className={"tl-row tlprop" + (p.group ? " grp" : "") + (graph?.id === id && graph.p === p.id ? " graphsel" : "")} data-prop={`${id}|${p.id}`} data-group={p.group}>
                   <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating (keys removed, value kept)" : "Animate this property (a key at the playhead)"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, p.id, S().frame), (on ? "Stop animating " : "Animate ") + p.label); }}>⏱</button>
                   <span className="pl" onClick={() => { if (p.kind !== "path") setGraph({ id, p: p.id }); }} title="Click: show it in the graph">{p.label}</span>
@@ -285,7 +285,7 @@ export function Timeline() {
                 </span>
                 {all.map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}
               </div>
-              {o ? propsOf(n, scene, bsel?.char === id ? selBone : undefined, allBones).map((p) => <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "")} onPointerDown={laneDown}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
+              {o ? propsOf(n, scene, bsel?.char === id ? selBones : [], allBones).map((p) => <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "")} onPointerDown={laneDown}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
             </div>; })}
           {graphOn ? null : specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
             return <div key={id} className="tl-lanes">

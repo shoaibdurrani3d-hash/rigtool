@@ -45,6 +45,10 @@ export default function App() {
   const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView), timeline = useApp((s) => s.timeline), story = useApp((s) => s.story);
   const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right"));
   useEffect(() => installScrub(), []);
+  useEffect(() => {      // every button / checkbox / option clicked flashes, so a click always shows it happened (on / off states stay as their own style)
+    const on = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.("button, label.chk, .seg button, select") as HTMLElement | null; if (!el) return; el.classList.remove("t2-clicked"); void el.offsetWidth; el.classList.add("t2-clicked"); window.setTimeout(() => el.classList.remove("t2-clicked"), 450); };
+    document.addEventListener("click", on, true); return () => document.removeEventListener("click", on, true);
+  }, []);
   useEffect(() => installAudioSync(), []);      // sounds play with the timeline      // every number field is also a drag slider
   useEffect(() => {
     let alive = true;
