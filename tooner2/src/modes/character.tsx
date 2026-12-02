@@ -4,6 +4,7 @@
 // / feet); give any part its drawing for a view ("start from neighbour" keeps the points, so turning morphs).
 import { useState } from "react";
 import { useApp } from "../ui/store";
+import { fitFrame } from "../ui/actions";
 import { Section } from "../ui/Section";
 import { boneTool, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
@@ -26,6 +27,7 @@ export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Sc
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const id of ids) for (const q of subtree(s, id, [])) { const n = s.nodes[q]; if (!n || n.kind !== "shape") continue; const b = geomBox(n.geom), W = worldAff(s, n, false); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const p = affApply(W, x, y); x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } }
   if (!(x1 > x0)) return { scene: s, id: null };
+  if (ids.some((id) => charOf(s, id))) return { scene: s, id: null };      // already (part of) a character: never a rig inside a rig
   const g = groupNodes(s, ids, "Character"); if (!g.id) return g;
   const T = TEMPLATES.find((q) => q.id === template) ?? TEMPLATES[0], H = template === "quadruped" || template === "chain" ? x1 - x0 : y1 - y0;
   const ox = template === "quadruped" || template === "chain" ? (x0 + x1) / 2 : (x0 + x1) / 2, oy = y1;
@@ -86,7 +88,7 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
 // the selected part: its bone, and the drawing of each of its shapes per view
 function PartBox({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), selId = useApp((s) => s.selection[0]), part = partOf(sc, selId), [, bump] = useState(0);
-  if (!part) return <p className="dim">Select a part of the character (click it with Select; Ctrl+click goes inside groups).</p>;
+  if (!part) return <p className="dim char-part-hint">The whole character is selected. To give one body part its drawing per view, select that part: Ctrl+click it on the canvas, or click its name in the Scene list on the right.</p>;
   const pr = rig.parts.find((q) => q.node === part.id), shapes = subtree(sc, part.id, []).map((q) => sc.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape");
   const sh = shapes.find((q) => q.id === selId) ?? shapes[0], pe = pr ? effView(rig, viewSide(rig.view).a).get(pr.bone) : undefined, a = pe?.a ?? viewSide(rig.view).a, slot = SLOTS.find((q) => q === a) as Slot | undefined;
   const dr = drawOf(sh), sv = rig.shape?.[part.id] ?? 0, si = Math.round(sv), whole = Math.abs(sv - si) < 1e-6, left = viewSide(rig.view).mirror !== !!pe?.mirror && !!dr?.noMirror;
@@ -162,12 +164,33 @@ function StageBox({ id, rig }: { id: Id; rig: Rig }) {
   </>;
 }
 
+// open an example in a new tab and play it (the timeline open, from frame 0)
+export async function openExample(id: string) {
+  const { CHAR_EXAMPLES: L, exampleDoc } = await import("./charExamples"), ex = L.find((q) => q.id === id); if (!ex) return;
+  const r = exampleDoc(ex); S().newTab(r.doc); S().select([r.select]); S().setTool("bones"); useApp.setState({ timeline: true }); S().setFrame(0); useApp.setState({ playing: true });
+  requestAnimationFrame(fitFrame);
+}
+const CHAR_EXAMPLES = [
+  { id: "views", title: "1 · Turnaround: every view is a drawing" }, { id: "swing", title: "2 · Arms / legs in front of or behind the body" }, { id: "look", title: "3 · Head over the shoulder (own view turn)" },
+  { id: "blink", title: "4 · Shape sets: the face blinks (Shape slider)" }, { id: "pose", title: "5 · Posing: turn bones (FK) and reach (IK)" }, { id: "stage", title: "6 · In the 3D world: walk toward the camera, then away" },
+  { id: "rig", title: "7 · Rig your own art (person + animal)" },
+];
+
 function Panel() {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined), [tpl, setTpl] = useState("biped");
-  const addStick = () => { const s0 = S().doc.scene, r = addStickPerson(s0, s0.frame.w / 2, s0.frame.h * 0.85); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().setTool("bones"); };
-  const rigSel = () => { const r = rigSelection(S().doc.scene, S().selection, tpl); if (!r.id) { S().say("Select the art to rig first (its parts: head, body, arms, legs...)"); return; } S().setScene(r.scene, "Rig as " + tpl); S().select([r.id]); S().setTool("bones"); };
+  const addStick = () => {      // side by side: the next one stands to the right of the last
+    const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length, x = s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 220;
+    const r = addStickPerson(s0, x, s0.frame.h * 0.85); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().setTool("bones");
+  };
+  const rigSel = () => {
+    if (S().selection.some((id) => charOf(S().doc.scene, id))) { S().say("That is already a character (it has its bones). Select loose art that is not rigged yet."); return; }
+    const r = rigSelection(S().doc.scene, S().selection, tpl); if (!r.id) { S().say("Select the art to rig first (its parts: head, body, arms, legs...)"); return; } S().setScene(r.scene, "Rig as " + tpl); S().select([r.id]); S().setTool("bones"); };
   return <>
     <h4>Character</h4>
+    <Section id="ch-examples" title="▶ Examples - how every feature works" defaultOpen>
+      <p className="dim">Each opens in a new tab and plays (Space = play / pause). A note on the canvas says what to watch and which control does it.</p>
+      <div className="col char-examples">{CHAR_EXAMPLES.map((ex) => <button key={ex.id} data-ex={ex.id} className="mini char-example" onClick={() => openExample(ex.id)}>{ex.title}</button>)}</div>
+    </Section>
     <Section id="ch-new" title="✚ New character" defaultOpen={!ch}>
       <button className="char-add-stick" onClick={addStick}>☺ Add stick person (every view drawn)</button>
       <label className="prop"><span>Rig selected art as</span><select className="char-template" value={tpl} onChange={(e) => setTpl(e.target.value)}>{TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>

@@ -47,7 +47,7 @@ export function stageTool(): ToolHandler {
         x.beginPath(); x.moveTo(fx, fy); x.lineTo(fx + Math.sin(a) * L, fy - Math.cos(a) * L * 0.35); x.stroke();      // the heading, laid on the ground
       }
     },
-    busy: () => !!drag,
+    busy: () => true,      // the overlay always shows while the tool is on (the Viewport draws a tool overlay only when busy)
     cancel() { if (drag) { S().preview(drag.base); drag = null; } },
   };
 }

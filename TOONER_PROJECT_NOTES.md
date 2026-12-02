@@ -584,3 +584,18 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - KNOWN LIMIT: a moving 3D camera rebuilds and re-rasterises the whole world every frame (the world is vector art): in live playback parts
   pop in late (export waits for them). A faster world renderer (keep world shapes as GPU meshes) would be a separate job.
   NOT tested: occlusion by a building seen in the app (unit-tested on the draw order), characters' cast shadows on the 3D ground.
+
+### Character fixes + examples (owner feedback 2026-12-02: "bones not visible, not easy to animate - first show complete examples")
+- Bones tool + Stage tool overlays now always show while the tool is on (the Viewport draws a tool overlay only when `busy()`; both
+  return true like the light / cage tools). Bones drawn as solid tapered shapes coloured by side (R orange, L blue, centre yellow), joints,
+  big white round IK handles on hands / feet, the bone's name on hover / selection; only the selected character's bones (none = all).
+- Stick person lines are light on a dark background (they were near-black on the dark default canvas = invisible), thicker.
+- New stick persons stand side by side; rigging art that is already (part of) a character is refused (it nested an animal rig inside the
+  stick person); the Part box explains how to pick a body part when the whole character is selected.
+- Examples (`modes/charExamples.ts`, Character mode > "Examples - how every feature works"): 1 turnaround (views), 2 front / behind
+  (toward front, front view vs side view), 3 head over the shoulder (own view turn), 4 shape sets (the face blinks), 5 posing FK + IK
+  (wave), 6 3D stage walk (toward the camera then away, on threes), 7 rig your own art (person waving + dog wagging; _l = the
+  character's left = screen right when it faces you). Each opens in a NEW tab, plays, and has a note on the canvas.
+- NOT built yet (said plainly to the owner): the face rig process (face style gallery, feature slider sets, age / detail sliders, Build
+  canvas) = phase C6; the motion library = C3 (waits for the owner's reference poses / animations).
+- Test: `tests/browser/charExamples.cjs` (11 checks; SHOTS=dir writes 3 frames per example).

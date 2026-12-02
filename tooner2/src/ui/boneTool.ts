@@ -4,7 +4,7 @@
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { boneTip, ikChain, poseBones, restAt, rigOf, setRig, solveIK2, viewSide, SLOTS, type Rig, type Slot } from "../core/rig";
+import { boneTip, charOf, ikChain, poseBones, restAt, rigOf, setRig, solveIK2, viewSide, SLOTS, type Rig, type Slot } from "../core/rig";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 
@@ -12,17 +12,19 @@ export const useBones = create<{ sel: { char: Id; bone: string } | null; restEdi
 const S = () => useApp.getState();
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 // every bone of a character on the canvas: head, tip (view units)
-export function boneLines(sc: Scene, charId: Id): { id: string; h: [number, number]; t: [number, number]; role: string }[] {
+export function boneLines(sc: Scene, charId: Id): { id: string; h: [number, number]; t: [number, number]; role: string; side: string; name: string }[] {
   const ch = sc.nodes[charId], r = rigOf(ch); if (!ch || !r) return [];
   const { a, mirror } = viewSide(r.view), M = poseBones(r, a), W = affMul(worldAff(sc, ch), mirror ? FLIP : [1, 0, 0, 1, 0, 0]);
-  return r.bones.map((b) => { const m = M.get(b.id)!, tip = boneTip(m, restAt(b, a).len); return { id: b.id, role: b.role, h: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
+  return r.bones.map((b) => { const m = M.get(b.id)!, tip = boneTip(m, restAt(b, a).len); return { id: b.id, role: b.role, side: b.side, name: b.name, h: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
 }
 // the pointer in a character's own (unmirrored) space
 function local(sc: Scene, charId: Id, p: Ptr): [number, number] {
   const ch = sc.nodes[charId], r = rigOf(ch)!, { mirror } = viewSide(r.view);
   const q = affApply(affInv(worldAff(sc, ch)), p.wx, p.wy); return mirror ? [-q[0], q[1]] : [q[0], q[1]];
 }
-const chars = (sc: Scene) => Object.values(sc.nodes).filter((n) => rigOf(n) && n.visible).map((n) => n.id);
+// the characters whose bones show: the selected one (or the one a selected part belongs to); none selected = all of them
+const chars = (sc: Scene) => { const sel = S().selection.map((id) => charOf(sc, id)?.id).filter((x): x is Id => !!x); return sel.length ? [...new Set(sel)] : Object.values(sc.nodes).filter((n) => rigOf(n) && n.visible).map((n) => n.id); };
+const COL: Record<string, string> = { R: "#ff7a45", L: "#3d9bff", C: "#ffd23f" };
 export function boneTool(): ToolHandler {
   let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head"; ik: boolean } | null = null, hover: string | null = null;
   const hit = (sc: Scene, p: Ptr) => {
@@ -63,18 +65,23 @@ export function boneTool(): ToolHandler {
       }));
     },
     up() { if (drag) { S().commitFrom(drag.base, useBones.getState().restEdit ? "Edit joints" : drag.ik ? "Pose (IK)" : "Pose"); drag = null; } },
-    overlay(x, px) {
-      const sc = S().doc.scene, sel = useBones.getState().sel;
-      for (const c of chars(sc)) for (const L of boneLines(sc, c)) {
-        const on = sel?.char === c && sel.bone === L.id, hv = hover === L.id, w = 5 * px;
-        x.strokeStyle = on ? "#ffcc33" : hv ? "#9fd0ff" : "rgba(80,170,255,0.85)"; x.lineWidth = (on ? 3 : 2) * px;
-        const vx = L.t[0] - L.h[0], vy = L.t[1] - L.h[1], l = Math.hypot(vx, vy) || 1, nx = (-vy / l) * w, ny = (vx / l) * w;      // a bone: a thin diamond head -> tip
-        x.beginPath(); x.moveTo(L.h[0], L.h[1]); x.lineTo(L.h[0] + vx * 0.2 + nx, L.h[1] + vy * 0.2 + ny); x.lineTo(L.t[0], L.t[1]); x.lineTo(L.h[0] + vx * 0.2 - nx, L.h[1] + vy * 0.2 - ny); x.closePath(); x.stroke();
-        x.fillStyle = L.role === "hand" || L.role === "foot" ? "#ff8a3d" : "#4da3ff"; x.beginPath(); x.arc(L.t[0], L.t[1], 3.5 * px, 0, Math.PI * 2); x.fill();
-        if (useBones.getState().restEdit) { x.fillStyle = "#ffffff"; x.beginPath(); x.arc(L.h[0], L.h[1], 3 * px, 0, Math.PI * 2); x.fill(); }
+    overlay(x, px) {      // bones as solid tapered shapes, coloured by side (R orange, L blue, centre yellow); hands / feet = big round handles (drag = IK)
+      const sc = S().doc.scene, sel = useBones.getState().sel, rest = useBones.getState().restEdit;
+      for (const c of chars(sc)) {
+        const lines = boneLines(sc, c);
+        for (const L of lines) {
+          const on = sel?.char === c && sel.bone === L.id, hv = hover === L.id, col = COL[L.side] ?? COL.C;
+          const vx = L.t[0] - L.h[0], vy = L.t[1] - L.h[1], l = Math.hypot(vx, vy) || 1, w = Math.max(3 * px, Math.min(10 * px, l * 0.16)), nx = (-vy / l) * w, ny = (vx / l) * w;
+          x.beginPath(); x.moveTo(L.h[0], L.h[1]); x.lineTo(L.h[0] + vx * 0.18 + nx, L.h[1] + vy * 0.18 + ny); x.lineTo(L.t[0], L.t[1]); x.lineTo(L.h[0] + vx * 0.18 - nx, L.h[1] + vy * 0.18 - ny); x.closePath();
+          x.globalAlpha = on ? 0.95 : hv ? 0.8 : 0.55; x.fillStyle = col; x.fill(); x.globalAlpha = 1;
+          x.lineWidth = (on ? 2.5 : 1.2) * px; x.strokeStyle = on ? "#ffffff" : "rgba(10,14,24,0.9)"; x.stroke();
+          x.beginPath(); x.arc(L.h[0], L.h[1], (rest ? 5 : 3.5) * px, 0, Math.PI * 2); x.fillStyle = rest ? "#ffffff" : col; x.fill(); x.strokeStyle = "rgba(10,14,24,0.9)"; x.lineWidth = 1.2 * px; x.stroke();
+          if (L.role === "hand" || L.role === "foot") { x.beginPath(); x.arc(L.t[0], L.t[1], 7 * px, 0, Math.PI * 2); x.fillStyle = "rgba(255,255,255,0.85)"; x.fill(); x.lineWidth = 2.5 * px; x.strokeStyle = col; x.stroke(); }
+          if (hv || on) { x.font = `${12 * px}px system-ui, sans-serif`; const tw = x.measureText(L.name).width; x.fillStyle = "rgba(10,14,24,0.85)"; x.fillRect(L.t[0] + 9 * px, L.t[1] - 8 * px, tw + 8 * px, 16 * px); x.fillStyle = "#ffffff"; x.fillText(L.name, L.t[0] + 13 * px, L.t[1] + 4 * px); }
+        }
       }
     },
-    busy: () => !!drag,
+    busy: () => true,      // the overlay always shows while the tool is on (the Viewport draws a tool overlay only when busy)
     cancel() { if (drag) { S().preview(drag.base); drag = null; } },
   };
 }

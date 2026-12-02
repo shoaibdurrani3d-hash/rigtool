@@ -22,7 +22,9 @@ const path = (...sp: SubPath[]): Geom => ({ type: "path", d: toD(sp) });
 const per = <V>(f: V, q: V, s: V, qb: V, b: V): Views => ({ 0: f, 45: q, 90: s, 135: qb, 180: b }) as never;
 
 export function addStickPerson(s: Scene, x: number, y: number, H = 300, name = "Stick person"): { scene: Scene; id: Id } {
-  const bones = bipedBones(H), ink = "#1c1c24", skin = "#f4efe6", shirt = "#e9eef5", lw = Math.max(2, H * 0.016);
+  // the lines are dark on a light background and light on a dark one (a dark stick figure vanishes on the dark default canvas)
+  const bg = s.frame.bg ?? "#1b2a4a", m = /^#?([0-9a-f]{6})/i.exec(bg), v = m ? parseInt(m[1], 16) : 0x1b2a4a, lum = (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
+  const bones = bipedBones(H), ink = lum < 0.45 ? "#f3efe6" : "#1c1c24", eye = "#1c1c24", skin = "#f4efe6", shirt = "#e9eef5", lw = Math.max(2.5, H * 0.02);
   const rig: Rig = { bones, parts: [], view: 0, pose: {}, template: "biped" };
   const M = poseBones(rig, 0), cid = uid("ch"), parts: ShapeNode[] = [], keyOf = new Map<string, Id>();
   const shape = (key: string, bone: string, nm: string, geom: Geom, fill: string | null, stroke: { color: string; width: number } | null, at: Aff, views?: Views) => {
@@ -48,14 +50,18 @@ export function addStickPerson(s: Scene, x: number, y: number, H = 300, name = "
   const cm = M.get("chest")!, tw = H * 0.13, th = H * 0.17, cy0 = cm[5] - H * 0.0;
   const tor = (rx: number, dx: number) => path(egg(dx, 0, rx, th, 0.85, 1.1));
   const tv = per(tor(tw, 0), tor(tw * 0.86, H * 0.005), tor(tw * 0.68, H * 0.012), tor(tw * 0.86, -H * 0.005), tor(tw, 0));
-  shape("chest", "chest", "Torso", tv[0]!, shirt, { color: ink, width: lw }, at(cm[4], cy0 - th * 0.15), tv);
+  shape("chest", "chest", "Torso", tv[0]!, shirt, { color: lum < 0.45 ? "#1c1c24" : ink, width: lw }, at(cm[4], cy0 - th * 0.15), tv);
   // head + face (the eyes: two dots that slide round the head; the far one shrinks into the near one from the side; hidden from behind)
   const hm = M.get("head")!, hr = H * 0.11, hx = hm[4], hy = hm[5] - hr * 0.9;
   const hv = per(path(egg(0, 0, hr, hr)), path(egg(0, 0, hr * 0.97, hr)), path(egg(0, 0, hr * 0.93, hr)), path(egg(0, 0, hr * 0.97, hr)), path(egg(0, 0, hr, hr)));
-  shape("head", "head", "Head", hv[0]!, skin, { color: ink, width: lw }, at(hx, hy), hv);
+  shape("head", "head", "Head", hv[0]!, skin, { color: lum < 0.45 ? "#1c1c24" : ink, width: lw }, at(hx, hy), hv);
   const e = H * 0.012, eyes = (x1: number, r1: number, x2: number, r2: number) => path(egg(x1, -hr * 0.05, r1, e * 1.3), egg(x2, -hr * 0.05, r2, e * 1.3));
   const fv = per(eyes(-hr * 0.35, e, hr * 0.35, e), eyes(hr * 0.05, e * 0.8, hr * 0.6, e), eyes(hr * 0.72, e * 0.05, hr * 0.72, e), null, null);
-  shape("face", "head", "Face", fv[0]!, ink, null, at(hx, hy), fv);
+  shape("face", "head", "Face", fv[0]!, eye, null, at(hx, hy), fv);
+  // a second shape set on the face: eyes closed (the same points, flattened) - the Shape slider blinks
+  const shut = (x1: number, r1: number, x2: number, r2: number) => path(egg(x1, -hr * 0.05, r1 * 1.2, e * 0.18), egg(x2, -hr * 0.05, r2 * 1.2, e * 0.18));
+  const fc = per(shut(-hr * 0.35, e, hr * 0.35, e), shut(hr * 0.05, e * 0.8, hr * 0.6, e), shut(hr * 0.72, e * 0.05, hr * 0.72, e), null, null);
+  (parts[parts.length - 1].extra as { sets?: Views[]; setNames?: string[] }).sets = [fc]; (parts[parts.length - 1].extra as { setNames?: string[] }).setNames = ["Eyes closed"];
   rig.order = bipedOrder((k) => keyOf.get(k));
   const group: SceneNode = { id: cid, kind: "group", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: [], extra: { rig } as never };
   let sc = addNodes(s, [group]);

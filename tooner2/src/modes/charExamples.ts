@@ -1,0 +1,87 @@
+// Character examples (owner, 2026-12-02: "provide complete examples of how every feature works"): each opens in a NEW tab, plays on the
+// timeline and has a note on the canvas saying what to watch and which control does it.
+import type { Doc, Id, Scene, ShapeNode } from "../core/types";
+import { addNodes, emptyScene, makeShape, newDoc } from "../core/doc";
+import { addStickPerson } from "../core/stickPerson";
+import { applyPose, newAnim, setKey } from "../core/anim";
+import { setRig } from "../core/rig";
+import { groundAt } from "../core/stage";
+import { applyWorldTemplate } from "../world/templates";
+import { rigSelection } from "./character";
+
+const PAPER = "#ece6d8";
+function base(): Scene { const s = emptyScene(); return { ...s, frame: { ...s.frame, bg: PAPER }, anim: newAnim() }; }
+function note(s: Scene, text: string, dark = false): Scene {
+  const n = makeShape({ type: "text", text, size: 26, align: "left", lead: 1.25 }, 60, s.frame.h - 140, dark ? "#ffffff" : "#23232b", "Note") as ShapeNode;      // at the bottom (the tool hint covers the top left)
+  return addNodes(s, [{ ...n, depth: 0, stroke: dark ? { color: "#1b2233", width: 5 } : null }]);
+}
+const keys = (s: Scene, id: Id, prop: string, kv: [number, number][]) => kv.reduce((q, [f, v]) => setKey(q, id, prop, f, v), s);
+const frames = (s: Scene, n: number): Scene => ({ ...s, anim: { ...s.anim!, frames: n } });
+const by = (s: Scene, ch: Id, nm: string) => Object.values(s.nodes).find((n) => n.parent === ch && n.name === nm)!.id;
+
+export interface CharExample { id: string; title: string; make: () => { scene: Scene; select: Id } }
+export const CHAR_EXAMPLES: CharExample[] = [
+  { id: "views", title: "1 · Turnaround: every view is a drawing", make: () => {
+    let { scene: s, id } = addStickPerson(base(), 960, 840, 420);
+    s = frames(keys(s, id, "rig.view", [[0, 0], [96, 360]]), 96);
+    s = note(s, "TURNAROUND - the View slider (Character > View) keyed 0 -> 360.\nFront, 3/4, side, 3/4 back, back are real drawings; the left side is the mirror.\nWatch: the eyes slide round the head (one eye from the side, none from the back),\nthe torso gets narrower, the shoulders stack, the far arm goes behind the body.");
+    return { scene: s, select: id }; } },
+  { id: "swing", title: "2 · Arms / legs in front of or behind the body", make: () => {
+    let a = addStickPerson(base(), 640, 840, 380), s = a.scene;
+    const b = addStickPerson(s, 1300, 840, 380); s = b.scene; s = setRig(s, b.id, (r) => ({ ...r, view: 90 }));
+    for (const id of [a.id, b.id]) {      // the swing: toward front (both); the turn of the limb only shows from the side
+      const sw = (b0: string, k: number) => { s = keys(s, id, "rig.z." + b0, [[0, k], [24, -k], [48, k]]); if (id === b.id) s = keys(s, id, "rig.r." + b0, [[0, -22 * k], [24, 22 * k], [48, -22 * k]]); };
+      sw("uaR", 1); sw("uaL", -1); sw("thR", -1); sw("thL", 1);
+    }
+    s = frames(s, 48);
+    s = note(s, "FRONT / BEHIND - Bones and pose > \"Toward front\" (keyed here on the arms and legs).\nLeft: the front view. An arm swung BACK goes behind the body, swung FORWARD comes in\nfront and looks shorter (foreshortening). Right: the side view. The far arm and leg\nstay behind the body whatever they do - both hands can never run in front.");
+    return { scene: s, select: a.id }; } },
+  { id: "look", title: "3 · Head over the shoulder (own view turn)", make: () => {
+    let { scene: s, id } = addStickPerson(base(), 960, 840, 420);
+    s = frames(keys(s, id, "rig.v.head", [[0, 0], [20, 90], [44, 90], [64, -90], [88, -90], [108, 0]]), 108);
+    s = note(s, "OWN VIEW TURN - select the Head bone (Bones tool), then \"Own view turn\".\nThe body faces front while the head turns to its side drawing (one eye),\nthen to the other side (the mirrored drawing), then back.");
+    return { scene: s, select: id }; } },
+  { id: "blink", title: "4 · Shape sets: the face blinks (Shape slider)", make: () => {
+    let { scene: s, id } = addStickPerson(base(), 960, 840, 420); const face = by(s, id, "Face");
+    s = frames(keys(s, id, "rig.s." + face, [[0, 0], [30, 0], [33, 1], [36, 0], [70, 0], [73, 1], [76, 0], [96, 0]]), 96);
+    s = keys(s, id, "rig.view", [[0, 0], [48, 0], [60, 45], [96, 45]]);
+    s = note(s, "SHAPE SETS - the Face part has two shapes: Base (eyes open) and \"Eyes closed\".\nSelect the Face (Scene list), Part and its views > Shapes / Shape slider (keyed here).\n\"+ Shape\" makes a new one from the current drawing; edit its points (Edit points, D).\nIt works in every view: here it also blinks after turning to 3/4.");
+    return { scene: s, select: id }; } },
+  { id: "pose", title: "5 · Posing: turn bones (FK) and reach (IK)", make: () => {
+    let { scene: s, id } = addStickPerson(base(), 960, 840, 420);
+    s = keys(s, id, "rig.r.uaR", [[0, 0], [12, -125], [60, -125], [72, 0]]);
+    s = keys(s, id, "rig.r.faR", [[0, 0], [12, 0], [18, -35], [24, 25], [30, -35], [36, 25], [42, -35], [48, 25], [60, 0], [72, 0]]);
+    s = keys(s, id, "rig.r.uaL", [[0, 0], [12, 20], [60, 20], [72, 0]]);
+    s = frames(s, 72);
+    s = note(s, "POSING - Bones tool (B): coloured bones (right = orange, left = blue, middle = yellow).\nDrag the END of a bone to turn it (the forearm, the hand and everything on it follow).\nDrag a white round handle (hand / foot) and the whole arm / leg reaches for it (IK).\nAlt + drag = only that bone. The Turn slider and keys on the timeline do the same (a wave here).");
+    return { scene: s, select: id }; } },
+  { id: "stage", title: "6 · In the 3D world: walk toward the camera, then away", make: () => {
+    let s: Scene = { ...applyWorldTemplate(emptyScene(), "w-street"), anim: newAnim() }; const W = s.frame.w, H = s.frame.h, cam = s.world!.cam;
+    const g = groundAt(cam, W, H, W * 0.55, H * 0.8) ?? [cam.x, cam.z + 800];
+    const r = addStickPerson(s, 0, 0, 300); s = r.scene; const id = r.id;
+    s = setRig(s, id, (q) => ({ ...q, step: 3, stage: { on: true, x: g[0] + 260, z: g[1] + 260, h: 180, auto: true } }));
+    s = keys(s, id, "rig.stage.x", [[0, g[0] + 260], [40, g[0]], [96, g[0]]]); s = keys(s, id, "rig.stage.z", [[0, g[1] + 260], [40, g[1]], [96, g[1] + 1400]]);
+    s = frames(s, 96);
+    s = note(s, "3D STAGE - Character > 3D stage and timing > \"Stand in the 3D world\".\nIt walks diagonally toward the camera (3/4 front view), then away (back view, smaller).\n\"Turn to where it walks\" picks the view from the camera and its motion. It is animated\non THREES (Animate on). Stage tool (G): drag it on the ground, Shift + drag turns it.", true);
+    return { scene: s, select: id }; } },
+  { id: "rig", title: "7 · Rig your own art (person + animal)", make: () => {
+    let s = base(); const ink = "#2b2b33";
+    const sh = (nm: string, x: number, y: number, w: number, h: number, c: string, el = false) => ({ ...makeShape(el ? { type: "ellipse", rx: w / 2, ry: h / 2 } : { type: "rect", w, h, r: Math.min(w, h) * 0.3 }, x, y, c, nm), stroke: { color: ink, width: 4 } });
+    // _l / _r = the CHARACTER's left / right: facing you, its left arm is on the screen's right
+    const person = [sh("leg_r", 470, 820, 26, 150, "#5a6b8c"), sh("leg_l", 530, 820, 26, 150, "#5a6b8c"), sh("body", 500, 640, 120, 190, "#d9774a"), sh("arm_r", 430, 640, 24, 150, "#d9774a"), sh("arm_l", 570, 640, 24, 150, "#d9774a"), sh("head", 500, 495, 110, 110, "#f2d3b3", true)];
+    const dog = [sh("thigh_l", 1150, 820, 26, 110, "#8a5a3a"), sh("arm_l", 1420, 820, 26, 110, "#8a5a3a"), sh("body", 1290, 740, 320, 120, "#b0764d", true), sh("tail", 1100, 690, 120, 22, "#b0764d"), sh("thigh_r", 1180, 830, 26, 110, "#9a6a48"), sh("arm_r", 1390, 830, 26, 110, "#9a6a48"), sh("head", 1480, 650, 120, 100, "#c08560", true)];
+    s = addNodes(s, [...person, ...dog]);
+    let a = rigSelection(s, person.map((n) => n.id), "biped"); s = a.scene;
+    const b = rigSelection(s, dog.map((n) => n.id), "quadruped"); s = b.scene;
+    s = keys(s, a.id!, "rig.r.uaL", [[0, 0], [12, 140], [24, 120], [36, 140], [48, 120], [60, 0]]);
+    s = keys(s, b.id!, "rig.r.tail", [[0, -20], [8, 20], [16, -20], [24, 20], [32, -20], [40, 20], [48, -20], [60, -20]]);
+    s = keys(s, b.id!, "rig.r.head", [[0, 0], [30, -15], [60, 0]]);
+    s = frames(s, 60);
+    s = note(s, "RIG YOUR OWN ART - select loose shapes, Character > New character > \"Rig the selected art\".\nPick Person or Animal (4 legs). Names bind the parts: head, body, arm_l, leg_r, tail...\n(_l = the character's LEFT = on the screen's right when it faces you; other names: nearest bone). Here: a person waving, a dog wagging its tail.\nDraw your parts in Environment mode (or import an SVG), then rig them here.");
+    return { scene: s, select: a.id! }; } },
+];
+// the example as a document (posed at frame 0)
+export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {
+  const r = ex.make(), d = newDoc(ex.title.replace(/^\d+ · /, "Example: "));
+  return { doc: { ...d, scene: applyPose(r.scene, 0) }, select: r.select };
+}
