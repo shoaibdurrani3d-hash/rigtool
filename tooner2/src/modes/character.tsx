@@ -1,2 +1,145 @@
-import { placeholder } from "./placeholder";
-export default placeholder("character", "Character", "Stage 5", ["Type -> style -> clothes and props", "Face kit with presets, PSD / SVG import, morph sliders", "Pose and expression variants", "Automatic rig"]);
+// Character mode (phase C1: rig core - TOONER2_CHARACTER_PLAN.md). Add the ready-made stick person or rig your own art with a template
+// (person, animal, bird, insect, fish / snake); turn the character with the View slider (every view is a drawing: parts swap / morph per
+// view, the joints move per view, the draw order changes per view, the left side is the mirror); pose with the Bones tool (FK, IK on hands
+// / feet); give any part its drawing for a view ("start from neighbour" keeps the points, so turning morphs).
+import { useState } from "react";
+import { useApp } from "../ui/store";
+import { Section } from "../ui/Section";
+import { boneTool, useBones } from "../ui/boneTool";
+import { directTool } from "../ui/directTool";
+import { penTool } from "../ui/tools";
+import { addStickPerson } from "../core/stickPerson";
+import { groupNodes, subtree } from "../core/doc";
+import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
+import { ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, normView, partOf, poseBones, rigOf, setRig, viewSide, viewsOf, type Bone, type Rig, type Role, type Side, type Slot, type Views } from "../core/rig";
+import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
+import type { ModeModule } from "./registry";
+
+const S = () => useApp.getState();
+const VIEWS8: [number, string][] = [[0, "Front"], [45, "¾ R"], [90, "Side R"], [135, "¾ back R"], [180, "Back"], [225, "¾ back L"], [270, "Side L"], [315, "¾ L"]];
+
+// rig the selected art: one group (the character), the template's skeleton fitted to the art's height, every part bound automatically
+export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Scene; id: Id | null } {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const id of ids) for (const q of subtree(s, id, [])) { const n = s.nodes[q]; if (!n || n.kind !== "shape") continue; const b = geomBox(n.geom), W = worldAff(s, n, false); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const p = affApply(W, x, y); x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } }
+  if (!(x1 > x0)) return { scene: s, id: null };
+  const g = groupNodes(s, ids, "Character"); if (!g.id) return g;
+  const T = TEMPLATES.find((q) => q.id === template) ?? TEMPLATES[0], H = template === "quadruped" || template === "chain" ? x1 - x0 : y1 - y0;
+  const ox = template === "quadruped" || template === "chain" ? (x0 + x1) / 2 : (x0 + x1) / 2, oy = y1;
+  const ch = g.scene.nodes[g.id], Pi = affInv(worldAff(g.scene, ch, false)), [lx, ly] = affApply(Pi, ox, oy);
+  const bones: Bone[] = T.bones(H).map((b) => ({ ...b, rest: Object.fromEntries(Object.entries(b.rest).map(([k, r]) => [k, { ...r!, x: r!.x + lx, y: r!.y + ly }])) as Bone["rest"] }));
+  const rig: Rig = { bones, parts: [], view: 0, pose: {}, template: T.id }, M = poseBones(rig, 0);
+  for (const pid of (ch as { children: Id[] }).children) {
+    const n = g.scene.nodes[pid]; let cx = n.t.x, cy = n.t.y;
+    const sh = subtree(g.scene, pid, []).map((q) => g.scene.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape");
+    if (sh.length) { let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity; for (const q of sh) { const b = geomBox(q.geom), W = affMul(Pi, worldAff(g.scene, q, false)); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x1, b.y0]]) { const p = affApply(W, x, y); a0 = Math.min(a0, p[0]); b0 = Math.min(b0, p[1]); a1 = Math.max(a1, p[0]); b1 = Math.max(b1, p[1]); } } cx = (a0 + a1) / 2; cy = (b0 + b1) / 2; }
+    const bone = autoBindPart(rig, n.name, cx, cy); if (!bone) continue;
+    const r = (n.t.rot * Math.PI) / 180, pm: Aff = [Math.cos(r) * n.t.sx, Math.sin(r) * n.t.sx, -Math.sin(r) * n.t.sy, Math.cos(r) * n.t.sy, n.t.x, n.t.y];
+    rig.parts.push({ node: pid, bone, bind: affMul(affInv(M.get(bone)!), pm) });
+  }
+  const sc = { ...g.scene, nodes: { ...g.scene.nodes, [g.id]: { ...ch, name: T.label.split(" ")[0], extra: { ...(ch.extra as object), rig } as never } } };
+  return { scene: setRig(sc, g.id, (q) => q), id: g.id };
+}
+
+function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
+  const set = (v: number, label = "View") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: normView(v) })), label, "rig-view:" + id);
+  const spin = () => {      // turntable preview: once round in 3 s, then back (nothing recorded)
+    const base = S().doc.scene, t0 = performance.now(), v0 = rig.view; let last = base;
+    const step = () => {
+      if (S().doc.scene !== last) return;      // something else changed the scene meanwhile: stop, keep that change
+      const u = (performance.now() - t0) / 3000; if (u >= 1) { S().preview(base); return; }
+      S().preview(setRig(base, id, (r) => ({ ...r, view: normView(v0 + u * 360) }))); last = S().doc.scene; requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  const { a, mirror } = viewSide(rig.view);
+  return <>
+    <label className="prop slider" data-k="charView"><span>View</span><input type="range" className="char-view" min={0} max={359} step={1} value={Math.round(rig.view)} onChange={(e) => set(+e.target.value)} /><code>{Math.round(rig.view)}°</code></label>
+    <div className="row wrap">{VIEWS8.map(([v, l]) => <button key={v} data-v={v} className={"mini char-view-btn" + (Math.round(rig.view) === v ? " on" : "")} onClick={() => set(v, "View " + l)}>{l}</button>)}</div>
+    <p className="dim">{mirror ? "Left side = the mirror of " : ""}{SLOTS.includes(a as Slot) ? VIEW_NAMES[a] : `between ${VIEW_NAMES[SLOTS.filter((q) => q < a).pop()!]} and ${VIEW_NAMES[SLOTS.find((q) => q > a)!]}`}</p>
+    <button className="mini char-spin" onClick={spin}>⟳ Turntable preview</button>
+  </>;
+}
+
+function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
+  const sel = useBones((s) => s.sel), restEdit = useBones((s) => s.restEdit), b = sel?.char === id ? rig.bones.find((q) => q.id === sel.bone) : undefined;
+  const editBone = (p: Partial<Bone>, label: string) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, bones: r.bones.map((q) => (q.id === b!.id ? { ...q, ...p } : q)) })), label);
+  const onSlot = SLOTS.includes(viewSide(rig.view).a as Slot);
+  return <>
+    <p className="dim">Bones tool (B): drag a bone's end to turn it, a hand / foot to reach (IK; Alt = turn only that bone).</p>
+    <label className="prop chk" title="Move the joints of THIS view (the shoulders close together from the side...). Only on a drawn view (Front, 3/4, Side, 3/4 back, Back)"><input type="checkbox" className="char-restedit" checked={restEdit} disabled={!onSlot} onChange={(e) => useBones.getState().set({ restEdit: e.target.checked })} /><span>Edit joints for this view</span></label>
+    {b ? <>
+      <div className="prop"><span>Bone</span><b className="char-bone-name">{b.name}</b></div>
+      <label className="prop"><span>Role</span><select className="char-role" value={b.role} onChange={(e) => editBone({ role: e.target.value as Role }, "Bone role")}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
+      <label className="prop"><span>Side</span><select className="char-side" value={b.side} onChange={(e) => editBone({ side: e.target.value as Side }, "Bone side")}><option value="L">Left</option><option value="R">Right</option><option value="C">Centre</option></select></label>
+      <label className="prop slider" data-k="boneRot"><span>Turn</span><input type="range" className="char-bone-rot" min={-180} max={180} step={1} value={Math.round(rig.pose[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: { ...r.pose, [b.id]: +e.target.value } })), "Pose", "rig-pose:" + id + b.id)} /><code>{Math.round(rig.pose[b.id] ?? 0)}°</code></label>
+    </> : <p className="dim">Click a bone to select it.</p>}
+    <button className="mini char-reset-pose" onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {} })), "Reset pose")}>Reset pose</button>
+  </>;
+}
+
+// the selected part: its bone, and the drawing of each of its shapes per view
+function PartBox({ id, rig }: { id: Id; rig: Rig }) {
+  const sc = useApp((s) => s.doc.scene), selId = useApp((s) => s.selection[0]), part = partOf(sc, selId), [, bump] = useState(0);
+  if (!part) return <p className="dim">Select a part of the character (click it with Select; Ctrl+click goes inside groups).</p>;
+  const pr = rig.parts.find((q) => q.node === part.id), shapes = subtree(sc, part.id, []).map((q) => sc.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape");
+  const sh = shapes.find((q) => q.id === selId) ?? shapes[0], v = viewsOf(sh), { a } = viewSide(rig.view), slot = SLOTS.find((q) => q === a) as Slot | undefined;
+  const writeViews = (nv: Views | undefined, label: string) => { const s0 = S().doc.scene, n = s0.nodes[sh.id] as ShapeNode; S().setScene(setRig({ ...s0, nodes: { ...s0.nodes, [sh.id]: { ...n, extra: { ...(n.extra as object), views: nv } as never } } }, id, (r) => r), label); bump((x) => x + 1); };
+  const rebind = (bone: string) => {
+    const s0 = S().doc.scene, r = rigOf(s0.nodes[id])!, M = poseBones(r, viewSide(r.view).a), n = s0.nodes[part.id], rr = (n.t.rot * Math.PI) / 180;
+    let pm: Aff = [Math.cos(rr) * n.t.sx, Math.sin(rr) * n.t.sx, -Math.sin(rr) * n.t.sy, Math.cos(rr) * n.t.sy, n.t.x, n.t.y]; if (viewSide(r.view).mirror) pm = affMul([-1, 0, 0, 1, 0, 0], pm);
+    S().setScene(setRig(s0, id, (q) => ({ ...q, parts: [...q.parts.filter((x) => x.node !== part.id), { node: part.id, bone, bind: affMul(affInv(M.get(bone)!), pm) }] })), "Bind part");
+  };
+  const fromNeighbour = () => {      // copy the nearest drawn view (same points: turning morphs), then edit it with Edit points / Pen
+    if (slot === undefined || !sh) return;
+    const have = SLOTS.filter((q) => v && q in v && v[q]); const src = have.sort((x, y) => Math.abs(x - slot) - Math.abs(y - slot))[0];
+    writeViews({ ...(v ?? {}), [slot]: src !== undefined ? v![src] : sh.geom }, "Draw view " + VIEW_NAMES[slot]);
+    S().say(`${VIEW_NAMES[slot]} view of "${sh.name}": edit its points (Edit points, D) - turning between views morphs the outline`);
+  };
+  return <>
+    <div className="prop"><span>Part</span><b className="char-part-name">{part.name}</b></div>
+    <label className="prop"><span>Bone</span><select className="char-part-bone" value={pr?.bone ?? ""} onChange={(e) => rebind(e.target.value)}><option value="" disabled>(not bound)</option>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+    {sh ? <>
+      <div className="prop"><span>Shape</span><b>{sh.name}</b></div>
+      <div className="row char-slots">{SLOTS.map((q) => { const st = !v || !(q in v) ? "empty" : v[q] === null ? "hidden" : "drawn"; return <button key={q} data-slot={q} data-state={st} className={"mini char-slot " + st + (slot === q ? " on" : "")} title={`${VIEW_NAMES[q]}: ${st}`} onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: q })), "View " + VIEW_NAMES[q], "rig-view:" + id)}>{VIEW_NAMES[q]}{st === "drawn" ? " ✓" : st === "hidden" ? " ∅" : ""}</button>; })}</div>
+      {slot === undefined ? <p className="dim">Go to a drawn view (Front, 3/4, Side, 3/4 back, Back) to draw this part for it.</p> : <div className="row wrap">
+        <button className="mini char-draw-view" onClick={fromNeighbour} title="Copy the nearest drawn view into this one, then edit its points">✎ Draw {VIEW_NAMES[slot]} (start from neighbour)</button>
+        <button className="mini char-hide-view" onClick={() => writeViews({ ...(v ?? { 0: sh.geom }), [slot]: null }, "Hide in view")}>∅ Hide in this view</button>
+        {v && slot in v ? <button className="mini char-clear-view" onClick={() => { const nv = { ...v }; delete nv[slot]; writeViews(Object.keys(nv).length ? nv : undefined, "Clear view"); }}>Clear</button> : null}
+      </div>}
+      <p className="dim">Empty views use the nearest drawn one; the left side uses the right side mirrored.</p>
+    </> : null}
+  </>;
+}
+
+function Panel() {
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined), [tpl, setTpl] = useState("biped");
+  const addStick = () => { const s0 = S().doc.scene, r = addStickPerson(s0, s0.frame.w / 2, s0.frame.h * 0.85); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().setTool("bones"); };
+  const rigSel = () => { const r = rigSelection(S().doc.scene, S().selection, tpl); if (!r.id) { S().say("Select the art to rig first (its parts: head, body, arms, legs...)"); return; } S().setScene(r.scene, "Rig as " + tpl); S().select([r.id]); S().setTool("bones"); };
+  return <>
+    <h4>Character</h4>
+    <Section id="ch-new" title="✚ New character" defaultOpen={!ch}>
+      <button className="char-add-stick" onClick={addStick}>☺ Add stick person (every view drawn)</button>
+      <label className="prop"><span>Rig selected art as</span><select className="char-template" value={tpl} onChange={(e) => setTpl(e.target.value)}>{TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+      <button className="char-rig-sel" onClick={rigSel}>🦴 Rig the selected art</button>
+      <p className="dim">Name parts like head, arm_l, hand_r, thigh_l, tail, wing to bind them right away; anything else binds to the nearest bone.</p>
+    </Section>
+    {ch && rig ? <>
+      <Section id="ch-view" title={"🔄 View - " + ch.name} defaultOpen><ViewBar id={ch.id} rig={rig} /></Section>
+      <Section id="ch-bones" title="🦴 Bones and pose" defaultOpen><BonesBox id={ch.id} rig={rig} /></Section>
+      <Section id="ch-part" title="🧩 Part and its views" defaultOpen><PartBox id={ch.id} rig={rig} /></Section>
+    </> : <p className="dim">Select a character to turn and pose it.</p>}
+  </>;
+}
+const mode: ModeModule = {
+  id: "character",
+  tools: [
+    { id: "select", label: "Select", key: "V", hint: "Select and move characters / parts" },
+    { id: "bones", label: "Bones", key: "B", hint: "Drag a bone's end to turn it, a hand / foot to reach (IK); Alt = only that bone", handler: boneTool },
+    { id: "direct", label: "Edit points", key: "D", hint: "Edit a part's drawing for the current view (its points)", handler: directTool },
+    { id: "pen", label: "Pen", key: "P", hint: "Draw / add points", handler: penTool },
+  ],
+  Panel,
+};
+export default mode;
+export type { SceneNode };

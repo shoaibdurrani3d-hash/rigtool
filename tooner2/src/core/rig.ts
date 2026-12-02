@@ -1,0 +1,296 @@
+// Character rig (phase C1, TOONER2_CHARACTER_PLAN.md sections 1 + 4b). A character is a group node with `extra.rig`; its direct children
+// are the PARTS (shapes or groups), each bound to a bone. Bones have a ROLE (what they are: upper arm, shin, tail...) and a SIDE, never a
+// fixed name, so clips / poses work on any character.
+// VIEWS: every view is a real drawing. Slots 0 front, 45 3/4 front, 90 side, 135 3/4 back, 180 back (facing screen right); 181..359 are
+// the mirror (the whole character flipped). Per slot each bone has a rest layout (joint position, angle, length) and each part's shapes
+// may have their own drawing (`extra.views[slot]`, null = hidden in that view). Between two drawn slots shapes MORPH when their outlines
+// have the same points (made with "start from neighbour"), else they swap at the middle. Per slot the parts have a draw order.
+// applyRigs(scene) poses every character: part transforms from the bones (FK), drawings from the view. Pure; reuses node objects when
+// nothing changed (the renderer caches by node identity). A shape edited while the view sits exactly on a drawn slot writes back into it.
+import type { Geom, Id, Scene, SceneNode } from "./types";
+import { affInv, affMul, type Aff } from "./geom";
+import { geomToPaths, parseD, toD, type SubPath } from "./paths";
+
+export type Role = "root" | "spine" | "chest" | "neck" | "head" | "upperArm" | "forearm" | "hand" | "thigh" | "shin" | "foot" | "tail" | "wing" | "ear" | "antenna" | "jaw" | "extra";
+export type Side = "L" | "R" | "C";
+export const ROLES: Role[] = ["root", "spine", "chest", "neck", "head", "upperArm", "forearm", "hand", "thigh", "shin", "foot", "tail", "wing", "ear", "antenna", "jaw", "extra"];
+export const SLOTS = [0, 45, 90, 135, 180] as const;
+export type Slot = (typeof SLOTS)[number];
+export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
+export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
+export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number }
+export interface RigPart { node: Id; bone: string; bind: Aff }      // bind = the part's matrix in its bone's rest frame
+export interface Rig { bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; order?: Partial<Record<Slot, Id[]>>; template?: string }
+export type Views = Partial<Record<Slot, Geom | null>>;
+
+export const rigOf = (n: SceneNode | undefined): Rig | null => (n && n.kind === "group" ? ((n.extra as { rig?: Rig } | undefined)?.rig ?? null) : null);
+export const viewsOf = (n: SceneNode | undefined): Views | null => (n && n.kind === "shape" ? ((n.extra as { views?: Views } | undefined)?.views ?? null) : null);
+// the character a node belongs to (itself, or the nearest group above it with a rig)
+export function charOf(s: Scene, id: Id | undefined): SceneNode | null { for (let n = id ? s.nodes[id] : undefined; n; n = n.parent ? s.nodes[n.parent] : undefined) if (rigOf(n)) return n; return null; }
+// the part (direct child of the character) a node is in
+export function partOf(s: Scene, id: Id | undefined): SceneNode | null { for (let n = id ? s.nodes[id] : undefined; n; n = n.parent ? s.nodes[n.parent] : undefined) if (n.parent && rigOf(s.nodes[n.parent])) return n; return null; }
+
+// ---- views ----
+export const normView = (v: number) => ((v % 360) + 360) % 360;
+// a view as (angle 0..180 on the drawn side, mirrored?)
+export function viewSide(v: number): { a: number; mirror: boolean } { const n = normView(v); return n > 180 ? { a: 360 - n, mirror: true } : { a: n, mirror: false }; }
+export const nearestSlot = (a: number): Slot => SLOTS.reduce((b, q) => (Math.abs(q - a) < Math.abs(b - a) ? q : b), 0 as Slot);
+// the two slots (among `have`) around angle a, and the blend between them
+export function around(a: number, have: Slot[]): { s0: Slot; s1: Slot; u: number } | null {
+  if (!have.length) return null;
+  const lo = [...have].filter((q) => q <= a).sort((x, y) => y - x)[0], hi = [...have].filter((q) => q >= a).sort((x, y) => x - y)[0];
+  if (lo === undefined) return { s0: hi, s1: hi, u: 0 };
+  if (hi === undefined || hi === lo) return { s0: lo, s1: lo, u: 0 };
+  return { s0: lo, s1: hi, u: (a - lo) / (hi - lo) };
+}
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+const lerpAng = (a: number, b: number, u: number) => { let d = ((b - a) % 360 + 540) % 360 - 180; return a + d * u; };
+export function restAt(b: Bone, a: number): BoneRest {
+  const have = SLOTS.filter((q) => b.rest[q]), r = around(a, have);
+  if (!r) return { x: 0, y: 0, ang: 90, len: 10 };
+  const p = b.rest[r.s0]!, q = b.rest[r.s1]!;
+  return { x: lerp(p.x, q.x, r.u), y: lerp(p.y, q.y, r.u), ang: lerpAng(p.ang, q.ang, r.u), len: lerp(p.len, q.len, r.u) };
+}
+const T = (x: number, y: number): Aff => [1, 0, 0, 1, x, y];
+const R = (deg: number): Aff => { const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return [c, s, -s, c, 0, 0]; };
+const restWorld = (r: BoneRest): Aff => affMul(T(r.x, r.y), R(r.ang));
+
+// ---- forward kinematics: every bone's posed matrix (character space, unmirrored) at view angle a ----
+export function poseBones(rig: Rig, a: number, pose = rig.pose): Map<string, Aff> {
+  const by = new Map(rig.bones.map((b) => [b.id, b])), rest = new Map<string, Aff>(), out = new Map<string, Aff>();
+  const restOf = (b: Bone) => { let m = rest.get(b.id); if (!m) rest.set(b.id, (m = restWorld(restAt(b, a)))); return m; };
+  const posed = (b: Bone): Aff => {
+    let m = out.get(b.id); if (m) return m;
+    const rot = R(pose[b.id] ?? 0), P = b.parent ? by.get(b.parent) : undefined;
+    m = P ? affMul(affMul(posed(P), affMul(affInv(restOf(P)), restOf(b))), rot) : affMul(restOf(b), rot);
+    out.set(b.id, m); return m;
+  };
+  rig.bones.forEach(posed);
+  return out;
+}
+export const boneTip = (m: Aff, len: number): [number, number] => [m[4] + m[0] * len, m[5] + m[1] * len];
+export const boneAngle = (m: Aff) => (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+
+// ---- IK: two bones (upper -> lower, e.g. thigh -> shin) reach toward a point (character space); returns the new pose ----
+export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number, ty: number, a = viewSide(rig.view).a): Record<string, number> {
+  const pose = { ...rig.pose }, up = rig.bones.find((b) => b.id === upperId), lo = rig.bones.find((b) => b.id === lowerId);
+  if (!up || !lo) return pose;
+  const L1 = restAt(up, a).len, L2 = restAt(lo, a).len;
+  let M = poseBones(rig, a, pose); const mu = M.get(upperId)!, ml = M.get(lowerId)!;
+  const sx = mu[4], sy = mu[5], dx = tx - sx, dy = ty - sy, d = Math.max(1e-6, Math.min(L1 + L2 - 1e-6, Math.hypot(dx, dy)));
+  const cur = boneAngle(ml) - boneAngle(mu), bend = ((cur % 360) + 540) % 360 - 180 >= 0 ? 1 : -1;      // keep the knee / elbow bending the way it does now
+  const base = (Math.atan2(dy, dx) * 180) / Math.PI, aIn = (Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)))) * 180) / Math.PI;
+  const want1 = base - bend * aIn, kx = sx + Math.cos((want1 * Math.PI) / 180) * L1, ky = sy + Math.sin((want1 * Math.PI) / 180) * L1, want2 = (Math.atan2(ty - ky, tx - kx) * 180) / Math.PI;
+  const turn = (id: string, want: number, now: number) => { pose[id] = (pose[id] ?? 0) + (((want - now) % 360) + 540) % 360 - 180; };
+  turn(upperId, want1, boneAngle(mu));
+  M = poseBones(rig, a, pose); turn(lowerId, want2, boneAngle(M.get(lowerId)!));
+  return clampPose(rig, pose);
+}
+export function clampPose(rig: Rig, pose: Record<string, number>): Record<string, number> {
+  for (const b of rig.bones) if (pose[b.id] !== undefined && (b.min !== undefined || b.max !== undefined)) pose[b.id] = Math.max(b.min ?? -1e9, Math.min(b.max ?? 1e9, pose[b.id]));
+  return pose;
+}
+// the chain IK drags from an end bone (hand -> forearm + upper arm, foot -> shin + thigh); else the bone and its parent
+export function ikChain(rig: Rig, endId: string): [string, string] | null {
+  const b = rig.bones.find((q) => q.id === endId); if (!b) return null;
+  const P = b.parent ? rig.bones.find((q) => q.id === b.parent) : undefined, G = P?.parent ? rig.bones.find((q) => q.id === P.parent) : undefined;
+  if ((b.role === "hand" || b.role === "foot") && P && G) return [G.id, P.id];
+  return P ? [P.id, b.id] : null;
+}
+
+// ---- part drawings per view: morph or swap ----
+const pathsOf = (g: Geom): SubPath[] => (g.type === "path" ? parseD(g.d) : geomToPaths(g));
+const same = (a: SubPath[], b: SubPath[]) => a.length === b.length && a.every((s, i) => s.nodes.length === b[i].nodes.length && s.closed === b[i].closed);
+export function morphGeom(g0: Geom, g1: Geom, u: number): Geom {
+  if (u <= 0) return g0; if (u >= 1) return g1;
+  const a = pathsOf(g0), b = pathsOf(g1);
+  if (!same(a, b)) return u < 0.5 ? g0 : g1;      // different outlines: swap at the middle
+  const m = a.map((s, i) => ({ closed: s.closed, nodes: s.nodes.map((p, j) => { const q = b[i].nodes[j]; return { x: lerp(p.x, q.x, u), y: lerp(p.y, q.y, u), ix: lerp(p.ix, q.ix, u), iy: lerp(p.iy, q.iy, u), ox: lerp(p.ox, q.ox, u), oy: lerp(p.oy, q.oy, u) }; }) }));
+  const ev = (g0.type === "path" && g0.evenodd) || undefined;
+  return { type: "path", d: toD(m), ...(ev ? { evenodd: true } : {}) };
+}
+// the drawing of a shape at view angle a (undefined = it has no views; null = hidden)
+const GEO = new WeakMap<object, Map<number, Geom | null>>();
+export function geomAt(v: Views, a: number): Geom | null | undefined {
+  const have = SLOTS.filter((q) => q in v); if (!have.length) return undefined;
+  const key = Math.round(a * 4) / 4; let c = GEO.get(v); if (!c) GEO.set(v, (c = new Map()));
+  if (c.has(key)) return c.get(key)!;
+  const r = around(a, have)!; const g0 = v[r.s0] ?? null, g1 = v[r.s1] ?? null;
+  const g = !g0 || !g1 ? (r.u < 0.5 ? g0 : g1) : morphGeom(g0, g1, r.u);
+  if (c.size > 400) c.clear(); c.set(key, g); return g;
+}
+export const isDrawnSlot = (v: Views, a: number) => SLOTS.some((q) => q === a && q in v);
+
+// ---- pose every character in the scene ----
+const decompose = (m: Aff) => { const sx = Math.hypot(m[0], m[1]), rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI, sy = sx > 1e-9 ? (m[0] * m[3] - m[1] * m[2]) / sx : 1; return { x: m[4], y: m[5], rot, sx, sy }; };
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
+const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (anything else on a shape = the user edited it)
+export function applyRigs(s: Scene): Scene {
+  let nodes: Record<Id, SceneNode> | null = null;
+  const put = (n: SceneNode) => { nodes ??= { ...s.nodes }; nodes[n.id] = n; };
+  const get = (id: Id) => (nodes ?? s.nodes)[id];
+  for (const id in s.nodes) {
+    const ch = s.nodes[id], rig = rigOf(ch); if (!rig || ch.kind !== "group") continue;
+    const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a);
+    for (const p of rig.parts) {
+      const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
+      let m = affMul(bm, p.bind); if (mirror) m = affMul(FLIP, m);
+      const t = decompose(m);
+      if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy))) put({ ...n, t });
+    }
+    // drawings by view (every shape under the character that has views)
+    const eat = (nid: Id) => {
+      const n = get(nid); if (!n) return;
+      if (n.kind === "group") { n.children.forEach(eat); return; }
+      const v = viewsOf(n); if (!v) return;
+      if (isDrawnSlot(v, a) && v[a as Slot] && n.geom !== v[a as Slot] && !DERIVED.has(n.geom) && !Object.values(v).includes(n.geom)) {      // edited on its slot: keep it there
+        put({ ...n, extra: { ...(n.extra as object), views: { ...v, [a]: n.geom } } as never, visible: true }); return;
+      }
+      const g = geomAt(v, a);
+      if (g === undefined) return;
+      if (g === null) { if (n.visible) put({ ...n, visible: false }); return; }
+      if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
+    };
+    ch.children.forEach(eat);
+    // draw order of the parts by view
+    const ord = rig.order?.[nearestSlot(a)];
+    if (ord?.length) {
+      const cur = get(id) as typeof ch, rank = new Map(ord.map((q, i) => [q, i])), kids = [...cur.children].sort((x, y) => (rank.get(x) ?? -1) - (rank.get(y) ?? -1));
+      if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
+    }
+  }
+  return nodes ? { ...s, nodes } : s;
+}
+// change a character's rig (pose, view, bones...) and re-pose it
+export function setRig(s: Scene, charId: Id, f: (r: Rig) => Rig): Scene {
+  const n = s.nodes[charId], r = rigOf(n); if (!n || !r) return s;
+  return applyRigs({ ...s, nodes: { ...s.nodes, [charId]: { ...n, extra: { ...(n.extra as object), rig: f(r) } as never } } });
+}
+// keyable rig values (timeline): "rig.view", "rig.r.<boneId>"
+export function getRigProp(n: SceneNode, p: string): number | undefined {
+  const r = rigOf(n); if (!r) return undefined;
+  if (p === "rig.view") return r.view;
+  if (p.startsWith("rig.r.")) return r.pose[p.slice(6)] ?? 0;
+  return undefined;
+}
+export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
+  const r = rigOf(n); if (!r || typeof v !== "number") return n;
+  const nr = p === "rig.view" ? { ...r, view: v } : p.startsWith("rig.r.") ? { ...r, pose: { ...r.pose, [p.slice(6)]: v } } : r;
+  return nr === r ? n : { ...n, extra: { ...(n.extra as object), rig: nr } as never };
+}
+
+// ---- binding ----
+// bind a part to a bone where it is now (its current matrix in the bone's frame at the current view)
+export function bindPart(s: Scene, charId: Id, partId: Id, boneId: string): Scene {
+  const ch = s.nodes[charId], r = rigOf(ch), n = s.nodes[partId]; if (!ch || !r || !n) return s;
+  const { a, mirror } = viewSide(r.view), bm = poseBones(r, a).get(boneId); if (!bm) return s;
+  let pm: Aff = [Math.cos((n.t.rot * Math.PI) / 180) * n.t.sx, Math.sin((n.t.rot * Math.PI) / 180) * n.t.sx, -Math.sin((n.t.rot * Math.PI) / 180) * n.t.sy, Math.cos((n.t.rot * Math.PI) / 180) * n.t.sy, n.t.x, n.t.y];
+  if (mirror) pm = affMul(FLIP, pm);
+  const bind = affMul(affInv(bm), pm), parts = [...r.parts.filter((q) => q.node !== partId), { node: partId, bone: boneId, bind }];
+  return setRig(s, charId, (q) => ({ ...q, parts }));
+}
+// automatic binding of every part: name hints first (head, arm_l, shin...), else the nearest bone segment to the part's centre
+const HINTS: [RegExp, Role | Role[]][] = [[/head|face|skull|hat|hair/i, "head"], [/neck/i, "neck"], [/chest|torso|body|shirt/i, ["chest", "spine"]], [/hip|pelvis|waist|belly/i, "root"],
+  [/fore.?arm|lower.?arm/i, "forearm"], [/upper.?arm|arm/i, "upperArm"], [/hand|fist|palm/i, "hand"], [/shin|calf|lower.?leg/i, "shin"], [/thigh|upper.?leg|leg/i, "thigh"],
+  [/foot|shoe|boot/i, "foot"], [/tail/i, "tail"], [/wing/i, "wing"], [/ear/i, "ear"], [/antenna/i, "antenna"], [/jaw|mouth/i, "jaw"]];
+const sideOfName = (nm: string): Side | null => (/(^|[\s_.-])(l|left)([\s_.-]|$)/i.test(nm) ? "L" : /(^|[\s_.-])(r|right)([\s_.-]|$)/i.test(nm) ? "R" : null);
+export function autoBindPart(rig: Rig, name: string, cx: number, cy: number): string | null {
+  const M = poseBones(rig, viewSide(rig.view).a), segD = (b: Bone) => { const m = M.get(b.id)!, L = restAt(b, viewSide(rig.view).a).len, [x1, y1] = boneTip(m, L), x0 = m[4], y0 = m[5], vx = x1 - x0, vy = y1 - y0, u = Math.max(0, Math.min(1, ((cx - x0) * vx + (cy - y0) * vy) / Math.max(1e-9, vx * vx + vy * vy))); return Math.hypot(cx - (x0 + vx * u), cy - (y0 + vy * u)); };
+  const hint = HINTS.find(([re]) => re.test(name))?.[1], side = sideOfName(name);
+  let pool = rig.bones; if (hint) { const hs = ([] as Role[]).concat(hint), q = pool.filter((b) => hs.includes(b.role) && (!side || b.side === side)); if (q.length) pool = q; }
+  let best: Bone | null = null, bd = Infinity; for (const b of pool) { const d = segD(b); if (d < bd) { bd = d; best = b; } }
+  return best?.id ?? null;
+}
+
+// ---- templates ----
+// a chain of bones: each starts where the previous ends. start / angles per slot (angles: one per bone), lengths as part of the height H
+type P2 = [number, number];
+function chain(out: Bone[], H: number, ids: string[], names: string[], roles: Role[], side: Side, parent: string | null, start: Partial<Record<Slot, P2>>, angs: Partial<Record<Slot, number[]>>, lens: number[]) {
+  ids.forEach((id, i) => {
+    const rest: Bone["rest"] = {};
+    for (const sl of SLOTS) {
+      const st = start[sl], an = angs[sl]; if (!st || !an) continue;
+      let x = st[0] * H, y = st[1] * H;
+      for (let k = 0; k < i; k++) { const r = (an[k] * Math.PI) / 180; x += Math.cos(r) * lens[k] * H; y += Math.sin(r) * lens[k] * H; }
+      rest[sl] = { x, y, ang: an[i], len: lens[i] * H };
+    }
+    out.push({ id, name: names[i], parent: i ? ids[i - 1] : parent, role: roles[i], side, rest });
+  });
+}
+const all = <V>(v: V): Partial<Record<Slot, V>> => Object.fromEntries(SLOTS.map((q) => [q, v])) as never;
+const per = <V>(f: V, q: V, s: V, qb: V, b: V): Partial<Record<Slot, V>> => ({ 0: f, 45: q, 90: s, 135: qb, 180: b });
+// a person, feet at y = 0, height H (up = -y). Per view the joints move: shoulders / hips apart from the front, stacked from the side,
+// right and left change sides from the back. R = the character's right: screen left from the front, the NEAR side from the side
+// (facing screen right), screen right from the back
+export function bipedBones(H = 300): Bone[] {
+  const b: Bone[] = [];
+  chain(b, H, ["hips", "chest", "neck", "head"], ["Hips", "Chest", "Neck", "Head"], ["root", "spine", "neck", "head"], "C", null, all<P2>([0, -0.5]), all([-90, -90, -90, -90]), [0.22, 0.04, 0.02, 0.22]);
+  b[0].rest = Object.fromEntries(SLOTS.map((q) => [q, { ...b[0].rest[q]!, x: q === 90 ? 0.01 * H : 0 }])) as never;
+  for (const [side, k] of [["R", -1], ["L", 1]] as const) {
+    const sx = per(0.16 * k, side === "R" ? -0.09 : 0.13, side === "R" ? 0.015 : -0.015, side === "R" ? 0.13 : -0.09, -0.16 * k);
+    const ax = per(90 - 10 * k, 90 - 5 * k, 90, 90 - 5 * k, 90 + 10 * k);
+    chain(b, H, [`ua${side}`, `fa${side}`, `ha${side}`], [`Upper arm ${side}`, `Forearm ${side}`, `Hand ${side}`], ["upperArm", "forearm", "hand"], side, "chest",
+      Object.fromEntries(SLOTS.map((q) => [q, [sx[q]!, -0.73] as P2])) as never, Object.fromEntries(SLOTS.map((q) => [q, [ax[q]!, ax[q]!, ax[q]!]])) as never, [0.16, 0.15, 0.04]);
+    const hx = per(0.07 * k, side === "R" ? -0.03 : 0.06, side === "R" ? 0.01 : -0.01, side === "R" ? 0.06 : -0.03, -0.07 * k);
+    chain(b, H, [`th${side}`, `sh${side}`, `ft${side}`], [`Thigh ${side}`, `Shin ${side}`, `Foot ${side}`], ["thigh", "shin", "foot"], side, "hips",
+      Object.fromEntries(SLOTS.map((q) => [q, [hx[q]!, -0.5] as P2])) as never, all([90, 90, 0]), [0.25, 0.25, 0.04]);      // the foot bone points forward; its drawing per view does the rest
+  }
+  for (const x of b) if (x.role === "forearm") { x.min = -5; x.max = 150; }      // elbows / knees bend one way
+  for (const x of b) if (x.role === "shin") { x.min = -150; x.max = 5; }
+  return b;
+}
+// skeleton-only templates for your own art (same rest in every view until you set the views)
+export function quadrupedBones(H = 200): Bone[] {
+  const b: Bone[] = [];
+  chain(b, H, ["hips", "chest"], ["Hips", "Chest"], ["root", "spine"], "C", null, all<P2>([-0.45, -0.6]), all([0, 0]), [0.9, 0.0001]);
+  chain(b, H, ["neck", "head"], ["Neck", "Head"], ["neck", "head"], "C", "chest", all<P2>([0.45, -0.62]), all([-50, -10]), [0.25, 0.28]);
+  chain(b, H, ["tail"], ["Tail"], ["tail"], "C", "hips", all<P2>([-0.47, -0.62]), all([200]), [0.35]);
+  for (const [side, dx] of [["R", 0.03], ["L", -0.03]] as const) {
+    chain(b, H, [`fl${side}`, `fs${side}`, `ff${side}`], [`Front leg ${side}`, `Front shin ${side}`, `Front paw ${side}`], ["upperArm", "forearm", "hand"], side, "chest", all<P2>([0.38 + dx, -0.55]), all([90, 90, 0]), [0.27, 0.27, 0.06]);
+    chain(b, H, [`hl${side}`, `hs${side}`, `hf${side}`], [`Back leg ${side}`, `Back shin ${side}`, `Back paw ${side}`], ["thigh", "shin", "foot"], side, "hips", all<P2>([-0.4 + dx, -0.55]), all([80, 100, 0]), [0.27, 0.27, 0.06]);
+  }
+  return b;
+}
+export function birdBones(H = 120): Bone[] {
+  const b: Bone[] = [];
+  chain(b, H, ["body", "neck", "head"], ["Body", "Neck", "Head"], ["root", "neck", "head"], "C", null, all<P2>([-0.2, -0.5]), all([-10, -60, 0]), [0.5, 0.2, 0.18]);
+  chain(b, H, ["tail"], ["Tail"], ["tail"], "C", "body", all<P2>([-0.2, -0.5]), all([170]), [0.4]);
+  for (const side of ["R", "L"] as const) {
+    chain(b, H, [`w1${side}`, `w2${side}`], [`Wing ${side}`, `Wing tip ${side}`], ["wing", "wing"], side, "body", all<P2>([0.05, -0.6]), all([-160, -170]), [0.3, 0.3]);
+    chain(b, H, [`lg${side}`, `ft${side}`], [`Leg ${side}`, `Foot ${side}`], ["shin", "foot"], side, "body", all<P2>([0, -0.4]), all([90, 0]), [0.35, 0.1]);
+  }
+  return b;
+}
+export function insectBones(H = 80): Bone[] {
+  const b: Bone[] = [];
+  chain(b, H, ["thorax", "head"], ["Thorax", "Head"], ["root", "head"], "C", null, all<P2>([0, -0.5]), all([0, 0]), [0.3, 0.2]);
+  chain(b, H, ["abdomen"], ["Abdomen"], ["tail"], "C", "thorax", all<P2>([0, -0.5]), all([180]), [0.5]);
+  for (const side of ["R", "L"] as const) {
+    chain(b, H, [`an${side}`], [`Antenna ${side}`], ["antenna"], side, "head", all<P2>([0.45, -0.55]), all([-45]), [0.4]);
+    chain(b, H, [`wg${side}`], [`Wing ${side}`], ["wing"], side, "thorax", all<P2>([0.1, -0.6]), all([-150]), [0.6]);
+    [-0.1, 0.1, 0.25].forEach((x, i) => chain(b, H, [`l${i}${side}`, `k${i}${side}`], [`Leg ${i + 1} ${side}`, `Lower leg ${i + 1} ${side}`], ["thigh", "shin"], side, "thorax", all<P2>([x, -0.45]), all([60 + i * 30, 100]), [0.25, 0.3]));
+  }
+  return b;
+}
+export function chainBones(H = 300, n = 6): Bone[] {
+  const b: Bone[] = [], ids = Array.from({ length: n }, (_, i) => "c" + i);
+  chain(b, H, ids, ids.map((_, i) => "Segment " + (i + 1)), ids.map((_, i) => (i === 0 ? "root" : i === n - 1 ? "head" : "spine")), "C", null, all<P2>([-0.5, -0.1]), all(ids.map(() => 0)), ids.map(() => 1 / n));
+  return b;
+}
+export const TEMPLATES: { id: string; label: string; bones: (H: number) => Bone[] }[] = [
+  { id: "biped", label: "Person (biped)", bones: bipedBones }, { id: "quadruped", label: "Animal (4 legs)", bones: quadrupedBones },
+  { id: "bird", label: "Bird", bones: birdBones }, { id: "insect", label: "Insect (6 legs)", bones: insectBones }, { id: "chain", label: "Fish / snake (chain)", bones: chainBones },
+];
+// the biped's draw order per view (back to front); `ids` maps a part key (bone id) to the part node
+export function bipedOrder(part: (bone: string) => Id | undefined): Partial<Record<Slot, Id[]>> {
+  const L = (s: Side) => [`th${s}`, `sh${s}`, `ft${s}`], A = (s: Side) => [`ua${s}`, `fa${s}`, `ha${s}`];
+  const keys: Record<Slot, string[]> = {
+    0: [...L("L"), ...L("R"), "hips", "chest", "head", "face", ...A("L"), ...A("R")],
+    45: [...A("L"), ...L("L"), "hips", "chest", ...L("R"), "head", "face", ...A("R")],
+    90: [...A("L"), ...L("L"), "hips", "chest", ...L("R"), "head", "face", ...A("R")],
+    135: [...A("L"), ...L("L"), "face", ...L("R"), "hips", "chest", "head", ...A("R")],
+    180: ["face", ...A("L"), ...A("R"), ...L("L"), ...L("R"), "hips", "chest", "head"],
+  };
+  return Object.fromEntries(SLOTS.map((q) => [q, keys[q].map(part).filter((x): x is Id => !!x)])) as never;
+}

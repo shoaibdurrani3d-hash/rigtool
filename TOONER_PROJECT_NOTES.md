@@ -526,3 +526,24 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Motion blur layers: camera extras `mbShutter`, cards `toonerMB`; the add-on turns on Blender's motion blur (shutter / 360) and, in
   Cycles, off for the other objects.
 - Test: stage6d (9); validator 0 / 0. Not seen in Blender itself.
+
+### Character C1: rig core (TOONER2_CHARACTER_PLAN.md sections 1 + 4b)
+- `tooner2/src/core/rig.ts`: a character = group with `extra.rig` (bones, parts, view, pose, order per view); its direct children are
+  the PARTS, each bound to a bone (`bind` = the part's matrix in the bone's rest frame). Bones have ROLE + SIDE (not names). Views:
+  slots 0 / 45 / 90 / 135 / 180 (facing screen right); 181-359 = the mirror (whole character flipped). Per slot: each bone's rest
+  (joint, angle, length - blended between slots), each shape's drawing (`extra.views[slot]`, null = hidden; same points = MORPH, else
+  swap at the middle), the parts' draw order. `applyRigs(scene)` poses every character (FK; IK = `solveIK2` at edit time, writes the
+  pose) and reuses node objects when nothing changed; a shape edited while the view sits on a drawn slot is written back into that slot
+  (so Edit points / Pen draw a view). Keyable: node props "rig.view", "rig.r.<boneId>" (getProp / setProp). Hooked into applyPose (also
+  without a timeline) and store setScene / preview. Templates: biped (every view laid out), quadruped, bird, insect, chain;
+  `autoBindPart` (name hints, then nearest bone).
+- `core/stickPerson.ts`: the ready stick person with every view drawn (face eyes slide round the head, one eye from the side, hidden
+  from behind; torso narrower from the side; feet long from the side).
+- Character mode (`modes/character.tsx`): Add stick person, Rig the selected art (template), View slider + 8 view buttons + turntable
+  preview, Bones and pose (role / side / turn, reset, "Edit joints for this view"), Part and its views (bone, slot strip, "Draw <view>
+  (start from neighbour)", Hide in this view, Clear). Tools: Select, Bones (`ui/boneTool.ts`: drag a bone's end = FK, a hand / foot =
+  IK, Alt = only that bone; rest edit), Edit points, Pen.
+- Tests: `tests/unit/rig.test.ts` (9), `tests/browser/c1rig.cjs` (8 checks, real pointer drags; SHOTS=dir writes the view sheet).
+  NOT tested: drawing a new view with Edit points in the app (the write-back is unit-tested), timeline keys on rig values in the app,
+  the Blender export of characters (parts are ordinary shapes, so they export as cards; per-view drawings are not exported yet).
+  Next: C2 (depth solver for swinging limbs, part view offsets / hand shape sliders) per the plan.

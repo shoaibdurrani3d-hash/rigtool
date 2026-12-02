@@ -3,6 +3,7 @@
 // i = how the next segment arrives at it (linear / ease = slow in). "Easy ease" = both ease.
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
+import { applyRigs, getRigProp, setRigProp } from "./rig";
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow } from "./callout";
@@ -27,6 +28,7 @@ export const newAnim = (): Anim => ({ fps: 24, frames: 120, tracks: {} });
 
 // ---- property access ----
 export function getProp(n: SceneNode, p: string): number | string | undefined {
+  if (p.startsWith("rig.")) return getRigProp(n, p);      // a character's view + bone turns (C1)
   if (p.startsWith("t.")) return n.t[p.slice(2) as keyof SceneNode["t"]];
   if (p === "opacity") return n.opacity;
   if (p === "depth") return n.depth;
@@ -35,6 +37,7 @@ export function getProp(n: SceneNode, p: string): number | string | undefined {
   return undefined;
 }
 export function setProp(n: SceneNode, p: string, v: number | string): SceneNode {
+  if (p.startsWith("rig.")) return typeof v === "number" ? setRigProp(n, p, v) : n;
   if (p.startsWith("t.")) return { ...n, t: { ...n.t, [p.slice(2)]: v as number } };
   if (p === "opacity") return { ...n, opacity: Math.max(0, Math.min(1, v as number)) };
   if (p === "depth") return { ...n, depth: v as number };
@@ -158,7 +161,7 @@ export function poseNode(s: Scene, n: SceneNode, f: number): SceneNode {
 }
 // the scene posed at frame f (only animated properties change)
 export function applyPose(s: Scene, f: number): Scene {
-  const A = s.anim; if (!A) return s;
+  const A = s.anim; if (!A) return applyRigs(s);
   let nodes: Record<Id, SceneNode> | null = null, out = s;
   for (const id in A.tracks) {
     if (isSpecial(id)) { if (nodes && id.startsWith(FXK)) { out = { ...out, nodes }; nodes = null; }      // FX settings rebuild nodes: keep the poses so far
@@ -168,7 +171,7 @@ export function applyPose(s: Scene, f: number): Scene {
     for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], f); if (v !== undefined && getProp(n, p) !== v) n = setProp(n, p, v); }
     if (n !== n0) { nodes ??= { ...out.nodes }; nodes[id] = n; }
   }
-  return applyFollow(nodes ? { ...out, nodes } : out);      // callout labels that follow a moving target
+  return applyRigs(applyFollow(nodes ? { ...out, nodes } : out));      // callout labels that follow a moving target; characters posed by their rigs
 }
 // layers hidden at frame f by their in / out points or by another layer's solo (for drawing only: the document keeps them visible)
 export function viewAt(s: Scene, f: number): Scene {

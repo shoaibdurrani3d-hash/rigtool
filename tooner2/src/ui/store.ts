@@ -1,4 +1,5 @@
 // App state (Zustand). The document is immutable; every edit goes through setScene (one undo step) or preview + commit (a drag = one step).
+import { applyRigs } from "../core/rig";
 import { create } from "zustand";
 import { newDoc } from "../core/doc";
 import { newHistory, record, redo, undo, type History } from "../core/history";
@@ -92,9 +93,9 @@ export const useApp = create<AppState>((set, get) => ({
     const s = get();
     if (next0 === s.doc.scene) return;
     const next = rebaseFollow(s.doc.scene, noAutoKey ? next0 : autoKey(s.doc.scene, next0, s.frame));      // animated properties edited -> keys at the playhead; callout labels re-based / following
-    set({ doc: { ...s.doc, scene: next }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
+    set({ doc: { ...s.doc, scene: applyRigs(next) }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
   },
-  preview: (next) => set((s) => ({ doc: { ...s.doc, scene: applyFollow(next, s.doc.scene) } })),      // labels follow a target being dragged (a label being dragged stays put)
+  preview: (next) => set((s) => ({ doc: { ...s.doc, scene: applyRigs(applyFollow(next, s.doc.scene)) } })),      // labels follow a target being dragged (a label being dragged stays put)
   commitFrom: (before, label) => {
     const s = get();
     if (before === s.doc.scene) return;
