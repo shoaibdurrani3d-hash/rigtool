@@ -110,6 +110,72 @@ Ready characters, each on its template skeleton with its own animation presets, 
 They use the same rig, depth solver, direction-of-travel, Blend / Exaggeration and FFD modifier as people. In a scene they can walk or
 fly along paths, and as ambient crowds they work through the existing generators and path scatter.
 
+## 6a. What the owner's reference clips show (examined frame by frame at 24 fps, 2026-12-02)
+
+Clips: "Pink Prison Cell" (13 s) and two "Mine Salting" shorts (6 s each). Same style: 2D puppet characters in a 3D world.
+1. **Flat characters in a real 3D set.** The backgrounds are 3D renders with real perspective. The camera really moves in 3D: it tracks
+   alongside walkers, dollies through a cell door, cranes down to a low angle and pushes in. The characters stay flat, upright and turned
+   to the camera at every angle (a low camera never tilts them). They are sized by distance, their feet sit on the floor, a door frame
+   can pass in front of them, and they have a contact shadow plus a cast shadow from the set's light.
+2. **Views follow the camera and the walking direction.** Walking toward the camera at an angle = 3/4 front; going into the cell =
+   back view (blank head, back of the shirt). Turning is a few drawings, each held: side -> 3/4 -> front in about 7 drawings over
+   20 frames (calm), or front -> back in 6 frames (quick). Face features vanish or appear with the view.
+3. **Timing.** The prison clip moves on ones (smooth puppet tweening). The mine clips are completely on THREES, camera included
+   (a change every 3 frames = 8 drawings per second), which gives the snappy, stepped look. It is pose to pose: transitions take
+   2-4 frames, poses are held 6-24 frames, and during a hold only tiny "moving hold" drift happens. Expressions swap in ONE frame on a
+   word accent, and the mouth follows speech.
+4. **Bodies are simple, acting is in the limbs and face.** The torso is one blob; stick arms and legs; head tilt.
+   - Gestures: arms spread, hand to the hat brim, hands on the hips, power stance.
+   - Moves: the walk (small arm swing, slight knee bend), a run toward the camera, a dive, a prone landing.
+5. **Effects live in the 3D world.**
+   - On the floor, in its perspective: a crack decal under a stomp and a shockwave ring.
+   - Around the character: red lightning, plus a dark-face overlay (the expression set changes).
+   - On landing and blasts: dust puffs and an explosion behind; impacts shake the camera.
+6. In all three clips the first ~2.3 s are an identical frozen start (a screen-recording artefact, not animation).
+
+## 6b. How Tooner 2 does this (the animation system)
+
+- **Actor on a 3D stage.**
+  - A character is a billboard actor with a world position on the floor (the 3D world and ground plane already exist: `world/`,
+    Stage 3 ground view).
+  - Every frame: size from the camera projection, always upright, feet locked to the floor.
+  - Contact shadow plus a cast shadow from the scene's key light.
+  - Depth against set pieces, so it can walk through a doorway and behind a pillar.
+- **Camera-relative views.** The actor has a heading. view = heading minus the camera's direction, giving 8 views with hysteresis
+  (no flicker at the boundary). A view change plays a TURN: the in-between views, each held 2-3 frames, optionally with a 1-frame smear.
+  Turns happen automatically when the camera orbits or the path bends, and can be overridden with a key.
+- **Locomotion on the floor.**
+  - Walk / run along a drawn floor path or toward a target, at a speed.
+  - The heading follows the path, so the view picks itself. Walking away from a camera behind the character = back-view walk cycle,
+    moving up the screen and getting smaller, all from the 3D placement.
+  - The stride is matched to the projected speed, so feet never slide.
+  - There are separate cycles per view (front / back legs go up-down, side legs swing).
+- **Acting track (pose to pose).** A row of poses / gestures with timing.
+  - Each transition uses Blend + Exaggeration: anticipation, overshoot, settle, head leads and limbs follow.
+  - Holds get automatic moving-hold drift.
+  - **Stepping** per character (on ones / twos / threes) and, separately, for the camera, which gives both reference styles.
+    It is applied at render time, so the keys stay smooth.
+- **Face acting.** Expressions are hold keys (1-frame swaps). The mouth comes from lip-sync on the voice track, with automatic blinks.
+  - IDEA, "auto acting from the script": captions / script lines tagged with emotions and gestures place expression swaps on the
+    accented words, plus suitable gesture presets. The user only tweaks them (the existing captions + audio feed it).
+- **3D effects.**
+  - Floor decals (crack, scorch, puddle) laid on the floor plane in perspective, and shockwave rings on the floor.
+  - Effects attached to an actor (lightning, aura, sweat drops).
+  - Animation events (land, stomp, hit) trigger dust and camera shake automatically.
+- **Sets, two ways.**
+  - (a) The Tooner 2 3D world plus 2D generators.
+  - (b) EXTRA IDEA, the strongest route to this quality: "Blender set import" - render the 3D set in Blender with its camera move
+    (image sequence + camera as glTF + a Z / depth pass), import it into Tooner, match the floor plane, and put the 2D actors into
+    that exact camera. The depth pass gives correct occlusion (door frames in front). This is the reverse of the round 10 export, so
+    each tool does what it is best at.
+
+**Extra effort / risks (honest):**
+- Each character needs views. The part-slider system keeps it small: draw a 3/4 view and mirror it; the back head is often one shape.
+- Turns between views look best with 1-2 in-between drawings. An automatic morph between two arbitrary drawings is not reliable, so
+  part swaps + a smear frame are the default.
+- Occlusion with pre-rendered sets needs the depth pass.
+- Foot lock under perspective needs the feet projected every frame. That is planned, not difficult.
+
 ## 6. Phases (one new session each)
 
 | Phase | What | Done when |
@@ -117,10 +183,12 @@ fly along paths, and as ambient crowds they work through the existing generators
 | C1 Rig core | Bone tree with roles / sides / limits, templates (biped, quadruped, bird, insect, chain), FK + IK, auto bind of SVG / drawn parts, bone editing on canvas | A biped, a dog and a bird drawn in SVG are rigged in under 2 minutes each and pose correctly |
 | C2 Depth + views | Depth solver, 8-view facing, part sliders for view swaps / morphs | Side-view walk: far arm and leg behind the body on every frame (a pixel test); back view correct |
 | C3 Motion library + direction | Role-based clips (biped / quadruped / bird / insect presets), direction of travel on the ground plane, path follow, foot lock | Walking toward a house with a back camera plays the back-view walk moving up the screen and getting smaller |
-| C4 Poses + blending | Pose presets with Blend / Exaggeration / strength, clip layers, crossfades with step sync | Salute plays anticipation -> overshoot -> settle; walk -> run with no foot sliding |
+| C4 Poses + blending + acting track | Pose presets with Blend / Exaggeration / strength, acting track (poses with timing, moving holds), clip layers, crossfades with step sync, auto acting from the script (idea) | Salute plays anticipation -> overshoot -> settle; walk -> run with no foot sliding |
 | C5 FFD motion tools | Cage editor (keyed points, soft selection), FFD motion presets with Blend / Exaggeration, layering on bone animation, auto Squash & Stretch modifier (volume keep), own presets, Blender export as shape keys | A bouncing ball and a jumping dog squash on landing; a character plays bounce + lean presets on top of a walk |
 | C6 Face rig | Face style gallery, slider sets, expressions, age + detail sliders, lip-sync | Baby, young man and elder made from one face by sliders only |
 | C7 Build canvas + face on anything | Slots canvas (pen / brush), drawn slider states, face on any object | A drawn mouth with 3 states lip-syncs; a face put on a tree follows its sway |
+| C2b 3D stage | Actor in the 3D world (billboard, feet lock, shadows, depth vs set pieces), camera-relative views + automatic turns, render-time stepping (ones / twos / threes, camera separately) | The prison-corridor shot: three actors walk diagonally toward a tracking camera in 3/4 view, the prisoner turns to his back and walks into the cell, the door frame passes in front |
+| C9 Blender set import | Image sequence + glTF camera + depth pass from Blender, floor match, actors in that camera, occlusion by depth | A Blender-rendered corridor with a dolly move; a Tooner actor walks in it and is hidden by the door frame |
 | C8 Creature pack | The ready animals, birds and insects with their presets | Each one plays its presets in a scene and exports to Blender |
 
 Open questions for the owner (answer at the start of C1): which character art comes first (your own SVG characters, or Tooner
