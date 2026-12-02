@@ -150,7 +150,8 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 
 ## 3. Tooner 2 (new light 2D app, TypeScript + Tauri + WebGL2) — PLANNED
 - Agreed with the owner 2026-11-24: a new, fully 2D app in `tooner2/` (same repo), 7 Blender-style modes (Environment, Look & Light, Character, Animate, VFX, Camera, Export) that load lazily and bake the other parts to a cache.
-- The full plan, decisions, feature list, stages and rules: `TOONER2_PLAN.md` (read it first in any Tooner 2 session). Next: Stage 0 (skeleton) in a NEW session.
+- The full plan, decisions, feature list, stages and rules: `TOONER2_PLAN.md` (read it first in any Tooner 2 session).
+- CHARACTERS (body rig, face rig, FFD motion tools, animals / birds / insects): `TOONER2_CHARACTER_PLAN.md` - read it first in any character session; phases C1-C8, one session each. Next: Stage 0 (skeleton) in a NEW session.
 - Tooner Studio stays as it is; 3D cards / 3D volume (14P / 14Q) are NOT the direction for this style and get no further work.
 - STAGE 0 "skeleton" DONE (2026-11-24, branch `claude/tooner-studio-phase14q`, folder `tooner2/`, README there):
   - Stack: Vite + React 18 + Zustand, WebGL2 renderer, Tauri 2 shell (`src-tauri`: dialog + fs plugins, NSIS installer for the current user, release profile size-optimised). `cargo check` passes on Linux (WebKitGTK dev packages installed in the container); the Windows build is only done by CI.
