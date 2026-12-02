@@ -11,7 +11,11 @@ import { stageTool } from "../ui/stageTool";
 import { applyWorldTemplate } from "../world/templates";
 import { groundAt } from "../core/stage";
 import { directTool } from "../ui/directTool";
-import { penTool } from "../ui/tools";
+import { freehandTool, penTool } from "../ui/tools";
+import { transformTool } from "../ui/transformTool";
+import { liquifyTool } from "../ui/liquifyTool";
+import { paintBrushTool } from "../ui/brushTool";
+import { openStudio, useStudio } from "../ui/viewStudio";
 import { addStickPerson } from "../core/stickPerson";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
@@ -48,7 +52,7 @@ export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Sc
 
 function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
   const set = (v: number, label = "View") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: normView(v) })), label, "rig-view:" + id);
-  const [spinning, setSpinning] = useState(false);
+  const [spinning, setSpinning] = useState(false), studioOn = useStudio((q) => q.on && q.char === id);
   const spin = () => {      // turntable preview: once round in 3 s, then back (nothing recorded)
     const base = S().doc.scene, t0 = performance.now(), v0 = rig.view; let last = base; setSpinning(true);
     const step = () => {
@@ -63,6 +67,7 @@ function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
     <label className="prop slider" data-k="charView"><span>View</span><input type="range" className="char-view" min={0} max={359} step={1} value={Math.round(rig.view)} onChange={(e) => set(+e.target.value)} /><code>{Math.round(rig.view)}°</code></label>
     <div className="row wrap">{VIEWS8.map(([v, l]) => <button key={v} data-v={v} className={"mini char-view-btn" + (Math.round(rig.view) === v ? " on" : "")} onClick={() => set(v, "View " + l)}>{l}</button>)}</div>
     <p className="dim">{mirror ? "Left side = the mirror of " : ""}{SLOTS.includes(a as Slot) ? VIEW_NAMES[a] : `between ${VIEW_NAMES[SLOTS.filter((q) => q < a).pop()!]} and ${VIEW_NAMES[SLOTS.find((q) => q > a)!]}`}</p>
+    <button className={"char-studio" + (studioOn ? " on" : "")} onClick={() => (studioOn ? undefined : openStudio(id))} title="Draw this character's views: the strip of views on top, the other parts faint, the neighbouring views as outlines; pen / brush / liquify per part; start a view from its neighbour so it morphs">✏ {studioOn ? "Drawing views… (bar on top)" : "Add / draw character views"}</button>
     <button className={"mini char-spin" + (spinning ? " on" : "")} disabled={spinning} onClick={spin}>{spinning ? "⟳ Turning…" : "⟳ Turntable preview"}</button>
   </>;
 }
@@ -242,7 +247,11 @@ const mode: ModeModule = {
     { id: "fitjoints", label: "Fit joints", key: "J", hint: "Fit the skeleton to the art: drag a joint (the art stays where it is) - for each drawn view", handler: boneTool("fit") },
     { id: "stage", label: "Stage", key: "G", hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
     { id: "direct", label: "Edit points", key: "D", hint: "Edit a part's drawing for the current view (its points)", handler: directTool },
-    { id: "pen", label: "Pen", key: "P", hint: "Draw / add points", handler: penTool },
+    { id: "pen", label: "Pen", key: "P", hint: "Draw / add points (in Character views: the shapes go into the chosen part, only in that view)", handler: penTool },
+    { id: "freehand", label: "Freehand", key: "N", hint: "Draw freely, smoothed into clean curves", handler: freehandTool },
+    { id: "paintbrush", label: "Brush", key: "Shift+B", hint: "Paint vector brush strokes (settings in the Character views bar)", handler: paintBrushTool },
+    { id: "liquify", label: "Liquify", key: "Shift+Q", hint: "Brush over the selected part: push, twirl, pucker, bloat, smooth ([ ] = size)", handler: liquifyTool },
+    { id: "xform", label: "Free transform", key: "Q", hint: "Scale / rotate / skew / warp the selected part", handler: transformTool },
   ],
   Panel,
 };

@@ -12,6 +12,7 @@ import { installScrub } from "./scrub";
 import { RecolorDialog } from "./RecolorDialog";
 import { installAudioSync } from "./audioPlayer";
 import { StoryPanel } from "./StoryPanel";
+import { StudioBar } from "./viewStudio";
 import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
 import { live, useApp } from "./store";
 import { drawOrder } from "../core/doc";
@@ -94,7 +95,7 @@ export default function App() {
       <div className="t2-main">
         <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><PanelHead /><ModePanel /></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
-        <div className="t2-center"><Viewport /><MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
+        <div className="t2-center"><StudioBar /><Viewport /><MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
         <div className="t2-right" style={{ width: rw }}><Outliner /><Properties /></div>
       </div>

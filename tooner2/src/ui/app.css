@@ -373,3 +373,22 @@ body.t2-scrubbing, body.t2-scrubbing * { cursor: ew-resize !important; user-sele
 /* Auto-key on: the record colour */
 .char-autokey-row.rec span { color: #ff5a64; font-weight: 600; }
 button.mini:disabled { opacity: 0.45; cursor: default; }
+/* character views studio: the bar above the canvas */
+.studio-bar { flex: 0 0 auto; background: #151a26; border-bottom: 2px solid #2f6fd0; padding: 6px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; max-height: 46vh; overflow: auto; }
+.studio-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.studio-title { color: #9fd0ff; margin-right: 8px; }
+.studio-strip { display: flex; gap: 6px; flex: 1 1 auto; }
+.studio-view { display: flex; flex-direction: column; align-items: center; width: 92px; padding: 3px; background: #ece6d8; border: 2px solid #3d4660; border-radius: 6px; color: #23232b; }
+.studio-view img { width: 84px; height: 84px; object-fit: contain; }
+.studio-view span { font-size: 11px; font-weight: 600; } .studio-view em { font-size: 10px; font-style: normal; color: #a33; } .studio-view em.done { color: #2a8a3a; }
+.studio-view.on { border-color: #4da3ff; box-shadow: 0 0 0 2px #4da3ff; background: #fff; color: #23232b; }
+.studio-side { display: flex; flex-direction: column; gap: 4px; margin-left: auto; }
+.studio-parts { display: flex; gap: 4px; flex-wrap: wrap; }
+.studio-part b { margin-left: 2px; } .studio-part.drawn b { color: #5fd36f; } .studio-part.hidden b { color: #9aa3b5; } .studio-part.inherited b { color: #e0a030; }
+.studio-part.on b { color: #fff; }
+.studio-mb { margin-left: 3px; font-size: 11px; } .studio-mb.morph { color: #5fd36f; } .studio-mb.swap { color: #ff7a45; }
+.studio-sep { width: 1px; height: 18px; background: #3d4660; margin: 0 4px; }
+.studio-num { display: flex; align-items: center; gap: 4px; color: #c8d0dc; } .studio-num input[type=range] { width: 110px; }
+.studio-opts { border-top: 1px solid #2a3142; padding-top: 4px; }
+.studio-hint { font-size: 11px; }
+button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }

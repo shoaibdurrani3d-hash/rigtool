@@ -663,3 +663,22 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   parts). Re-run: c1pose, c1rig, c2depth, charExamples, c1timeline all ok.
 - Next (owner request, not built): "Add character view" drawing window (the base model faint underneath, draw with pen / brush / liquify,
   save as that character's view; SVG sheet / PSD export) + texture import with path clipping.
+
+### Character views studio (owner 2026-12-02: "Add character view")
+- Character > View > "✏ Add / draw character views" opens a bar above the canvas (`ui/viewStudio.tsx`, helpers `core/charViews.ts`):
+  - strip of the 5 drawn views as pictures (SVG of the character at that slot) with "parts drawn / parts" - click = draw that view;
+  - part chips with the state in this view (✓ drawn, ~ in-between, ∅ hidden, ± mixed) and ⇄ morphs / ⇥ swaps with the view before /
+    after; "All" = every part;
+  - Start from nearest view (copies the nearest drawn view's drawing: same points, so turning morphs pose to pose), Draw it new (hides
+    it here + Pen), Hide here, In-between (removes this view's drawing);
+  - tools: Edit points, Liquify, Free transform, Pen, Brush (its settings in the bar), Fit joints - edits on the slot stay in that view
+    (applyRigs write-back; opening the studio gives every shape views {0: its drawing});
+  - new strokes (any top-level shape that appears after a pointer / key up) go into the chosen part, only in this view (a one-shape part
+    becomes a group, same bone); no part chosen = a new part "Drawing" on the nearest bone (`adoptStrokes`);
+  - the other parts faint ("Others" slider; `studioDisplay` in the Viewport, not saved), the rest of the scene fainter; neighbour views
+    as dashed outlines (orange = before, green = after; `studioOverlay`); morph check slider turns toward the neighbours, let go = back;
+  - "⤓ View sheet (SVG)": all views side by side with names. Done (or leaving Character mode) closes it.
+- Character mode now also has Freehand (N), Brush (Shift+B), Liquify (Shift+Q), Free transform (Q).
+- Not done yet: PSD export, texture import with path clipping, mirrored-side views are still the mirror (Part box: own left drawings).
+- Tests: `tests/unit/charViews.test.ts` (3), `tests/browser/c1views.cjs` (strip, switch view, start from nearest, stroke into the part
+  only in that view, morph check, Done). Re-run: c1keys, c1pose, c1rig, charExamples, c1timeline all ok.

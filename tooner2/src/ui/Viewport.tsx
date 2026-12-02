@@ -1,6 +1,7 @@
 // The viewport: GPU canvas (Renderer) + a light 2D overlay (frame border, selection, marquee). Draws only when something changed.
 // Mouse: middle drag or Space + drag = pan, wheel = zoom at the cursor, click = select (Shift = toggle), drag on a shape = move,
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
+import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
 import { useEffect, useRef } from "react";
 import { clickTarget, moveBy } from "../core/doc";
 import { ghostScene, viewAt } from "../core/anim";
@@ -49,7 +50,7 @@ export const worldToClient = (wx: number, wy: number) => { const r = document.qu
 // ghost frames (onion skin) while paused with the timeline open: the selected animated layers, else every animated layer
 function withGhosts(sc: import("../core/types").Scene) {
   const s = useApp.getState(), g = s.ghosts;
-  return g.on && !s.playing && s.timeline && sc.anim ? ghostScene(sc, s.frame, g, s.selection) : sc;
+  return studioDisplay(g.on && !s.playing && s.timeline && sc.anim ? ghostScene(sc, s.frame, g, s.selection) : sc);      // character views studio: the other parts faint
 }
 export function probe(points: [number, number][]): number[][] {
   const rd = renderer, el = document.querySelector(".t2-viewport") as HTMLElement | null;
@@ -127,7 +128,7 @@ export default function Viewport() {
       const c = ov.current!, s = useApp.getState(), v = s.view, d0 = drag.current;
       const th = toolRef.current?.h, busy = !!th && th.busy();
       const fxOn = !toolRef.current && !s.playing && hasFx(sc);      // FX layer pins (Select tool)
-      const need = fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
+      const need = useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
       had = need;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -147,6 +148,7 @@ export default function Viewport() {
       }
       const d = drag.current;
       if (fxOn) drawFxHandles(x, px, sc, s.selection);
+      studioOverlay(x, px, sc);
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
       if (s.timeline && sc.mods?.length) drawPhysicsGuides(x, px, sc);
