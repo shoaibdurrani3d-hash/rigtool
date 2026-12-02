@@ -547,3 +547,21 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   NOT tested: drawing a new view with Edit points in the app (the write-back is unit-tested), timeline keys on rig values in the app,
   the Blender export of characters (parts are ordinary shapes, so they export as cards; per-view drawings are not exported yet).
   Next: C2 (depth solver for swinging limbs, part view offsets / hand shape sliders) per the plan.
+
+### Character C2: depth + views (TOONER2_CHARACTER_PLAN.md sections 1 + 4b)
+- Rig gets `z` (per bone: swing toward the character's front, -1..1), `vo` (per bone: its own view turn, inherited by its subtree),
+  `shape` (per part: shape-set value). Keyable: "rig.z.<bone>", "rig.v.<bone>", "rig.s.<part>".
+- Depth solver (`depthOrder`): a part whose limb swings (z, inherited down the chain until a centre bone) is moved behind / in front of the
+  body by d = z * cos(view) + side * 0.6 * sin(view) (near side R when facing right); parts without swing keep the view's own order.
+  From the side the far limbs stay behind whatever they swing; from the back forward = away from the camera.
+- `effView`: each bone's view = character view + its own and its parents' turns, folded to 0..180 (past it = mirrored: the bone's rest is
+  mirrored and its parts are flipped). Parts draw in their bone's view (the head looks over the shoulder with the side drawing).
+- Foreshortening: a limb bone with z is shortened along itself by 1 - 0.35 |z| |cos view| (its drawing and where its children start).
+- Shape sets (`ShapeDraw`: views, sets, setNames, viewsL, noMirror; `drawingAt`): a part's other shapes (hand fist, point...) per view;
+  the Shape slider morphs between neighbouring sets; an edit on a drawn slot at a whole shape value goes into that set. "Own drawings for
+  the left side": `viewsL` used when the part is seen mirrored (details that must not mirror).
+- UI: Bones box sliders "Toward front", "Own view turn"; Part box: shape sets (Base / Shape 2...), "+ Shape" (copy of the current
+  drawings), Shape slider, "Own drawings for the left side".
+- Tests: `tests/unit/rig2.test.ts` (7, incl. a keyed side-view swing checked on all 25 frames), `tests/browser/c2depth.cjs` (5, real
+  clicks). NOT tested: editing a shape set / left drawing in the app with Edit points (write-back unit-tested), timeline rows for rig keys.
+  Next: C2b 3D stage or C3 motion library (role-based clips that set r / z per view).

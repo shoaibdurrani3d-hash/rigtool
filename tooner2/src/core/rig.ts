@@ -20,8 +20,15 @@ export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front",
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
 export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number }
 export interface RigPart { node: Id; bone: string; bind: Aff }      // bind = the part's matrix in its bone's rest frame
-export interface Rig { bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; order?: Partial<Record<Slot, Id[]>>; template?: string }
+// pose = bone turns (deg); z = how far a bone swings toward the character's FRONT (-1 back .. 1 forward: drives front / behind and
+// foreshortening, C2); vo = a bone's own turn on top of the view (deg: the head looks over the shoulder - its subtree is drawn in that view);
+// shape = a part's shape-set value (0 = its base drawings, 1, 2... = its other sets, fractions morph: hand open -> fist)
+export interface Rig { bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string }
 export type Views = Partial<Record<Slot, Geom | null>>;
+// a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
+// must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
+export interface ShapeDraw { views?: Views; sets?: Views[]; setNames?: string[]; viewsL?: Views; noMirror?: boolean }
+export const drawOf = (n: SceneNode | undefined): ShapeDraw | null => (n && n.kind === "shape" && (n.extra as { views?: Views } | undefined)?.views ? (n.extra as ShapeDraw) : null);
 
 export const rigOf = (n: SceneNode | undefined): Rig | null => (n && n.kind === "group" ? ((n.extra as { rig?: Rig } | undefined)?.rig ?? null) : null);
 export const viewsOf = (n: SceneNode | undefined): Views | null => (n && n.kind === "shape" ? ((n.extra as { views?: Views } | undefined)?.views ?? null) : null);
@@ -55,15 +62,34 @@ const T = (x: number, y: number): Aff => [1, 0, 0, 1, x, y];
 const R = (deg: number): Aff => { const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return [c, s, -s, c, 0, 0]; };
 const restWorld = (r: BoneRest): Aff => affMul(T(r.x, r.y), R(r.ang));
 
-// ---- forward kinematics: every bone's posed matrix (character space, unmirrored) at view angle a ----
+// ---- forward kinematics ----
+// a bone's effective view: the character's view + its own turn + its parents' (the head turned over the shoulder), folded to 0..180
+// (mirrored = drawn as the other side)
+export function effView(rig: Rig, a: number): Map<string, { a: number; mirror: boolean }> {
+  const by = new Map(rig.bones.map((b) => [b.id, b])), out = new Map<string, { a: number; mirror: boolean }>(), raw = new Map<string, number>();
+  const r = (b: Bone): number => { let v = raw.get(b.id); if (v !== undefined) return v; v = (b.parent && by.get(b.parent) ? r(by.get(b.parent)!) : a) + (rig.vo?.[b.id] ?? 0); raw.set(b.id, v); return v; };
+  for (const b of rig.bones) { const v = r(b), n = ((v % 360) + 360) % 360; out.set(b.id, n > 180 ? { a: 360 - n, mirror: true } : { a: n, mirror: false }); }
+  return out;
+}
+const restEff = (b: Bone, e: { a: number; mirror: boolean }): BoneRest => { const q = restAt(b, e.a); return e.mirror ? { x: -q.x, y: q.y, ang: 180 - q.ang, len: q.len } : q; };
+// the limb's swing toward the front, inherited down the chain (hand follows forearm follows upper arm) until a centre bone
+export function zOf(rig: Rig, boneId: string): number {
+  const by = new Map(rig.bones.map((b) => [b.id, b]));
+  for (let b = by.get(boneId); b; b = b.parent ? by.get(b.parent) : undefined) { const z = rig.z?.[b.id]; if (z) return z; if (b.side === "C") break; }
+  return 0;
+}
+// every bone's posed matrix (character space, unmirrored) at view angle a. A limb swung toward / away from the camera is foreshortened
+// along itself (its drawing and where its children start), never squashed across
 export function poseBones(rig: Rig, a: number, pose = rig.pose): Map<string, Aff> {
-  const by = new Map(rig.bones.map((b) => [b.id, b])), rest = new Map<string, Aff>(), out = new Map<string, Aff>();
-  const restOf = (b: Bone) => { let m = rest.get(b.id); if (!m) rest.set(b.id, (m = restWorld(restAt(b, a)))); return m; };
+  const by = new Map(rig.bones.map((b) => [b.id, b])), ev = effView(rig, a), rest = new Map<string, Aff>(), un = new Map<string, Aff>(), out = new Map<string, Aff>();
+  const restOf = (b: Bone) => { let m = rest.get(b.id); if (!m) rest.set(b.id, (m = restWorld(restEff(b, ev.get(b.id)!)))); return m; };
+  const fs = (b: Bone) => { if (b.side === "C") return 1; const z = zOf(rig, b.id); return z ? 1 - 0.35 * Math.min(1, Math.abs(z)) * Math.abs(Math.cos((ev.get(b.id)!.a * Math.PI) / 180)) : 1; };
   const posed = (b: Bone): Aff => {
-    let m = out.get(b.id); if (m) return m;
+    let m = un.get(b.id); if (m) return m;
     const rot = R(pose[b.id] ?? 0), P = b.parent ? by.get(b.parent) : undefined;
-    m = P ? affMul(affMul(posed(P), affMul(affInv(restOf(P)), restOf(b))), rot) : affMul(restOf(b), rot);
-    out.set(b.id, m); return m;
+    if (P) { const L = affMul(affInv(restOf(P)), restOf(b)), f = fs(P); m = affMul(affMul(posed(P), [L[0], L[1], L[2], L[3], L[4] * f, L[5]]), rot); }
+    else m = affMul(restOf(b), rot);
+    un.set(b.id, m); const f = fs(b); out.set(b.id, f === 1 ? m : affMul(m, [f, 0, 0, 1, 0, 0])); return m;
   };
   rig.bones.forEach(posed);
   return out;
@@ -126,39 +152,70 @@ const decompose = (m: Aff) => { const sx = Math.hypot(m[0], m[1]), rot = (Math.a
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (anything else on a shape = the user edited it)
+// a shape's drawing at view a, shape-set value sv, side (left = own left drawings when it has them)
+export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false): Geom | null | undefined {
+  const tab = (i: number): Views | undefined => { if (i <= 0) { if (left && d.noMirror && d.viewsL && SLOTS.some((q) => q in d.viewsL!)) return { ...d.views, ...d.viewsL }; return d.views; } return d.sets?.[i - 1] ?? d.views; };
+  const n = (d.sets?.length ?? 0), v = Math.max(0, Math.min(n, sv)), i0 = Math.floor(v), i1 = Math.min(n, i0 + 1), u = v - i0;
+  const t0 = tab(i0); if (!t0) return undefined;
+  const g0 = geomAt(t0, a); if (u < 1e-6 || i1 === i0) return g0;
+  const g1 = geomAt(tab(i1) ?? t0, a);
+  if (g0 === undefined) return g1; if (!g0 || !g1) return u < 0.5 ? g0 : g1;
+  return morphGeom(g0, g1, u);
+}
+// where an edit goes: the table the current drawing comes from (only on a drawn slot and a whole shape-set value)
+function editTarget(d: ShapeDraw, a: number, sv: number, left: boolean): { key: "views" | "viewsL" | "sets"; i: number } | null {
+  if (!SLOTS.includes(a as Slot) || Math.abs(sv - Math.round(sv)) > 1e-6) return null;
+  const i = Math.round(sv); if (i > 0) return d.sets?.[i - 1] ? { key: "sets", i: i - 1 } : null;
+  return left && d.noMirror ? { key: "viewsL", i: 0 } : { key: "views", i: 0 };
+}
+const allGeoms = (d: ShapeDraw): unknown[] => [...Object.values(d.views ?? {}), ...Object.values(d.viewsL ?? {}), ...(d.sets ?? []).flatMap((q) => Object.values(q))];
+// front / behind: a part bound to a limb that swings (z) is moved in front of the body (toward the camera) or behind it; the side of the
+// body a limb is on counts in 3/4 views (near side toward the camera). Parts with no swing keep the view's own order
+export function depthOrder(rig: Rig, a: number, kids: Id[]): Id[] {
+  const bone = new Map(rig.parts.map((p) => [p.node, rig.bones.find((b) => b.id === p.bone)])), body = (id: Id) => { const b = bone.get(id); return !!b && b.side === "C" && (b.role === "root" || b.role === "spine" || b.role === "chest"); };
+  const ca = Math.cos((a * Math.PI) / 180), sa = Math.sin((a * Math.PI) / 180), moved = new Map<Id, number>();
+  for (const id of kids) { const b = bone.get(id); if (!b) continue; const z = zOf(rig, b.id); if (!z) continue; const d = z * ca + (b.side === "R" ? 0.6 : b.side === "L" ? -0.6 : 0) * sa; if (Math.abs(d) > 0.15) moved.set(id, d); }
+  if (!moved.size || !kids.some(body)) return kids;
+  const rest = kids.filter((k) => !moved.has(k)), first = rest.findIndex(body), last = rest.length - 1 - [...rest].reverse().findIndex(body);
+  const back = kids.filter((k) => (moved.get(k) ?? 0) < 0), front = kids.filter((k) => (moved.get(k) ?? 0) > 0);
+  return [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)];
+}
 export function applyRigs(s: Scene): Scene {
   let nodes: Record<Id, SceneNode> | null = null;
   const put = (n: SceneNode) => { nodes ??= { ...s.nodes }; nodes[n.id] = n; };
   const get = (id: Id) => (nodes ?? s.nodes)[id];
   for (const id in s.nodes) {
     const ch = s.nodes[id], rig = rigOf(ch); if (!rig || ch.kind !== "group") continue;
-    const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a);
+    const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
-      let m = affMul(bm, p.bind); if (mirror) m = affMul(FLIP, m);
+      let m = affMul(bm, p.bind); if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
       const t = decompose(m);
       if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy))) put({ ...n, t });
     }
-    // drawings by view (every shape under the character that has views)
-    const eat = (nid: Id) => {
+    // drawings by view (each part in its bone's view), shape set and side
+    const partBone = new Map(rig.parts.map((p) => [p.node, p.bone]));
+    const eat = (nid: Id, pa: { a: number; mirror: boolean }, sv: number) => {
       const n = get(nid); if (!n) return;
-      if (n.kind === "group") { n.children.forEach(eat); return; }
-      const v = viewsOf(n); if (!v) return;
-      if (isDrawnSlot(v, a) && v[a as Slot] && n.geom !== v[a as Slot] && !DERIVED.has(n.geom) && !Object.values(v).includes(n.geom)) {      // edited on its slot: keep it there
-        put({ ...n, extra: { ...(n.extra as object), views: { ...v, [a]: n.geom } } as never, visible: true }); return;
+      if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv)); return; }
+      const d = drawOf(n); if (!d) return;
+      const left = mirror !== pa.mirror, cur = editTarget(d, pa.a, sv, left);
+      if (cur && n.visible && !DERIVED.has(n.geom) && !allGeoms(d).includes(n.geom)) {      // edited on its slot: keep it there
+        const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
+        put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
-      const g = geomAt(v, a);
+      const g = drawingAt(d, pa.a, sv, left);
       if (g === undefined) return;
       if (g === null) { if (n.visible) put({ ...n, visible: false }); return; }
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
     };
-    ch.children.forEach(eat);
-    // draw order of the parts by view
-    const ord = rig.order?.[nearestSlot(a)];
-    if (ord?.length) {
-      const cur = get(id) as typeof ch, rank = new Map(ord.map((q, i) => [q, i])), kids = [...cur.children].sort((x, y) => (rank.get(x) ?? -1) - (rank.get(y) ?? -1));
-      if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
-    }
+    for (const c of ch.children) eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0);
+    // draw order: the view's own order, then the limbs that swing in front of / behind the body
+    const cur = get(id) as typeof ch, ord = rig.order?.[nearestSlot(a)];
+    let kids = cur.children;
+    if (ord?.length) { const rank = new Map(ord.map((q, i) => [q, i])); kids = [...kids].sort((x, y) => (rank.get(x) ?? -1) - (rank.get(y) ?? -1)); }
+    kids = depthOrder(rig, a, kids);
+    if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
   }
   return nodes ? { ...s, nodes } : s;
 }
@@ -167,19 +224,22 @@ export function setRig(s: Scene, charId: Id, f: (r: Rig) => Rig): Scene {
   const n = s.nodes[charId], r = rigOf(n); if (!n || !r) return s;
   return applyRigs({ ...s, nodes: { ...s.nodes, [charId]: { ...n, extra: { ...(n.extra as object), rig: f(r) } as never } } });
 }
-// keyable rig values (timeline): "rig.view", "rig.r.<boneId>"
+// keyable rig values (timeline): "rig.view", "rig.r.<bone>" (turn), "rig.z.<bone>" (toward the front), "rig.v.<bone>" (own view turn),
+// "rig.s.<part>" (shape set)
+const RK: Record<string, "pose" | "z" | "vo" | "shape"> = { r: "pose", z: "z", v: "vo", s: "shape" };
 export function getRigProp(n: SceneNode, p: string): number | undefined {
   const r = rigOf(n); if (!r) return undefined;
   if (p === "rig.view") return r.view;
-  if (p.startsWith("rig.r.")) return r.pose[p.slice(6)] ?? 0;
-  return undefined;
+  const k = RK[p.slice(4, 5)]; if (!k || p[5] !== ".") return undefined;
+  return (r[k] as Record<string, number> | undefined)?.[p.slice(6)] ?? 0;
 }
 export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   const r = rigOf(n); if (!r || typeof v !== "number") return n;
-  const nr = p === "rig.view" ? { ...r, view: v } : p.startsWith("rig.r.") ? { ...r, pose: { ...r.pose, [p.slice(6)]: v } } : r;
+  let nr = r;
+  if (p === "rig.view") nr = { ...r, view: v };
+  else { const k = RK[p.slice(4, 5)]; if (k && p[5] === ".") nr = { ...r, [k]: { ...((r[k] as Record<string, number> | undefined) ?? {}), [p.slice(6)]: v } }; }
   return nr === r ? n : { ...n, extra: { ...(n.extra as object), rig: nr } as never };
 }
-
 // ---- binding ----
 // bind a part to a bone where it is now (its current matrix in the bone's frame at the current view)
 export function bindPart(s: Scene, charId: Id, partId: Id, boneId: string): Scene {

@@ -11,7 +11,7 @@ import { penTool } from "../ui/tools";
 import { addStickPerson } from "../core/stickPerson";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, normView, partOf, poseBones, rigOf, setRig, viewSide, viewsOf, type Bone, type Rig, type Role, type Side, type Slot, type Views } from "../core/rig";
+import { ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, poseBones, rigOf, setRig, viewSide, viewsOf, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import type { ModeModule } from "./registry";
 
@@ -72,6 +72,8 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
       <div className="prop"><span>Bone</span><b className="char-bone-name">{b.name}</b></div>
       <label className="prop"><span>Role</span><select className="char-role" value={b.role} onChange={(e) => editBone({ role: e.target.value as Role }, "Bone role")}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
       <label className="prop"><span>Side</span><select className="char-side" value={b.side} onChange={(e) => editBone({ side: e.target.value as Side }, "Bone side")}><option value="L">Left</option><option value="R">Right</option><option value="C">Centre</option></select></label>
+      <label className="prop slider" data-k="boneZ" title="How far it swings toward the character's front (1) or back (-1): decides in front of / behind the body for the camera, and foreshortens it. Hands / forearms follow their upper arm"><span>Toward front</span><input type="range" className="char-bone-z" min={-1} max={1} step={0.05} value={rig.z?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, z: { ...(r.z ?? {}), [b.id]: +e.target.value } })), "Swing", "rig-z:" + id + b.id)} /><code>{(rig.z?.[b.id] ?? 0).toFixed(2)}</code></label>
+      <label className="prop slider" data-k="boneVo" title="Its own turn on top of the character's view: the head looks over the shoulder (its part and everything on it is drawn in that view)"><span>Own view turn</span><input type="range" className="char-bone-vo" min={-180} max={180} step={1} value={rig.vo?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: +e.target.value } })), "Look", "rig-vo:" + id + b.id)} /><code>{Math.round(rig.vo?.[b.id] ?? 0)}°</code></label>
       <label className="prop slider" data-k="boneRot"><span>Turn</span><input type="range" className="char-bone-rot" min={-180} max={180} step={1} value={Math.round(rig.pose[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: { ...r.pose, [b.id]: +e.target.value } })), "Pose", "rig-pose:" + id + b.id)} /><code>{Math.round(rig.pose[b.id] ?? 0)}°</code></label>
     </> : <p className="dim">Click a bone to select it.</p>}
     <button className="mini char-reset-pose" onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {} })), "Reset pose")}>Reset pose</button>
@@ -83,8 +85,21 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), selId = useApp((s) => s.selection[0]), part = partOf(sc, selId), [, bump] = useState(0);
   if (!part) return <p className="dim">Select a part of the character (click it with Select; Ctrl+click goes inside groups).</p>;
   const pr = rig.parts.find((q) => q.node === part.id), shapes = subtree(sc, part.id, []).map((q) => sc.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape");
-  const sh = shapes.find((q) => q.id === selId) ?? shapes[0], v = viewsOf(sh), { a } = viewSide(rig.view), slot = SLOTS.find((q) => q === a) as Slot | undefined;
-  const writeViews = (nv: Views | undefined, label: string) => { const s0 = S().doc.scene, n = s0.nodes[sh.id] as ShapeNode; S().setScene(setRig({ ...s0, nodes: { ...s0.nodes, [sh.id]: { ...n, extra: { ...(n.extra as object), views: nv } as never } } }, id, (r) => r), label); bump((x) => x + 1); };
+  const sh = shapes.find((q) => q.id === selId) ?? shapes[0], pe = pr ? effView(rig, viewSide(rig.view).a).get(pr.bone) : undefined, a = pe?.a ?? viewSide(rig.view).a, slot = SLOTS.find((q) => q === a) as Slot | undefined;
+  const dr = drawOf(sh), sv = rig.shape?.[part.id] ?? 0, si = Math.round(sv), whole = Math.abs(sv - si) < 1e-6, left = viewSide(rig.view).mirror !== !!pe?.mirror && !!dr?.noMirror;
+  const v: Views | null = !dr ? viewsOf(sh) : whole && si > 0 ? dr.sets?.[si - 1] ?? null : left ? { ...(dr.views ?? {}), ...(dr.viewsL ?? {}) } : dr.views ?? null;
+  const writeDraw = (nd: Partial<ShapeDraw>, label: string) => { const s0 = S().doc.scene, n = s0.nodes[sh.id] as ShapeNode; S().setScene(setRig({ ...s0, nodes: { ...s0.nodes, [sh.id]: { ...n, extra: { ...(n.extra as object), ...nd } as never } } }, id, (r) => r), label); bump((x) => x + 1); };
+  const writeViews = (nv: Views | undefined, label: string) => {      // into the table being shown: base / a shape set / own left drawings
+    if (dr && whole && si > 0) { writeDraw({ sets: dr.sets!.map((q, i) => (i === si - 1 ? nv ?? {} : q)) }, label); return; }
+    if (dr && left) { const L: Views = {}; for (const q of SLOTS) if (nv && q in nv && nv[q] !== dr.views?.[q]) L[q] = nv[q]; writeDraw({ viewsL: L }, label); return; }
+    writeDraw({ views: nv }, label);
+  };
+  const setShape = (x: number, label = "Shape") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, shape: { ...(r.shape ?? {}), [part.id]: x } })), label, "rig-s:" + id + part.id);
+  const addSet = () => {      // a new shape set: a copy of the current drawings (same points: the slider morphs between them)
+    const base = dr?.views ?? { 0: sh.geom }, sets = [...(dr?.sets ?? []), { ...base }], names = [...(dr?.setNames ?? []), "Shape " + (sets.length + 1)];
+    writeDraw({ views: base, sets, setNames: names }, "Add shape"); setShape(sets.length, "Add shape");
+    S().say(`Shape ${sets.length + 1} of "${sh.name}": edit its points (Edit points, D); the Shape slider morphs between the shapes`);
+  };
   const rebind = (bone: string) => {
     const s0 = S().doc.scene, r = rigOf(s0.nodes[id])!, M = poseBones(r, viewSide(r.view).a), n = s0.nodes[part.id], rr = (n.t.rot * Math.PI) / 180;
     let pm: Aff = [Math.cos(rr) * n.t.sx, Math.sin(rr) * n.t.sx, -Math.sin(rr) * n.t.sy, Math.cos(rr) * n.t.sy, n.t.x, n.t.y]; if (viewSide(r.view).mirror) pm = affMul([-1, 0, 0, 1, 0, 0], pm);
@@ -108,6 +123,9 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
         {v && slot in v ? <button className="mini char-clear-view" onClick={() => { const nv = { ...v }; delete nv[slot]; writeViews(Object.keys(nv).length ? nv : undefined, "Clear view"); }}>Clear</button> : null}
       </div>}
       <p className="dim">Empty views use the nearest drawn one; the left side uses the right side mirrored.</p>
+      <div className="prop"><span>Shapes</span><div className="row wrap char-sets">{["Base", ...(dr?.setNames ?? [])].map((nm, i) => <button key={i} data-set={i} className={"mini char-set" + (whole && si === i ? " on" : "")} onClick={() => setShape(i)}>{nm}</button>)}<button className="mini char-add-set" onClick={addSet} title="A new shape for this part (hand fist, point, mouth open...), starting as a copy">＋ Shape</button></div></div>
+      {dr?.sets?.length ? <label className="prop slider" data-k="partShape"><span>Shape</span><input type="range" className="char-shape" min={0} max={dr.sets.length} step={0.01} value={sv} onChange={(e) => setShape(+e.target.value)} /><code>{sv.toFixed(2)}</code></label> : null}
+      {dr ? <label className="prop chk" title="Details that must not be mirrored (a badge, a hair parting, a sword on one hip): the left-side views get their own drawings (draw them while viewing from the left)"><input type="checkbox" className="char-nomirror" checked={!!dr.noMirror} onChange={(e) => writeDraw({ noMirror: e.target.checked }, "Own left drawings")} /><span>Own drawings for the left side</span></label> : null}
     </> : null}
   </>;
 }
