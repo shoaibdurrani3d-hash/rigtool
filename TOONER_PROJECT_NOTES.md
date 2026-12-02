@@ -638,3 +638,12 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   side-view knee limit, rig.f keyable). Browser: c1pose, c1rig, c2depth, charExamples re-run, all ok.
 - Next: step 3 = the per-bone settings panel (animation style: lock, limits, IK / FK, stiffness, overshoot, follow-through), key buttons on
   every setting, timeline rows for rig props.
+
+### Character rows in the timeline (owner 2026-12-02: "add the timeline keyframer")
+- `ui/Timeline.tsx` `rigProps`: a character layer (open by default) lists, above its group transform: View, Body to the side / up-down /
+  forward-back (rig.root.x/y/z), 3D ground X / Z / facing (when on the stage), then per bone "side to side" + "forward / back" (+ toward
+  front / own view turn for the selected bone) for the bone selected with the Pose tool and every bone that has keys; shape-set keys too.
+  "All bones" (timeline bar) lists every bone. Same ⏱ / value / ◆ / lanes / graph as other properties (an animated value keys itself).
+- Bones box: "⏱ Timeline" button opens / closes it.
+- Test: `tests/browser/c1timeline.cjs` (rows, selected bone rows, key + in-between, keyed rows stay, All bones). Re-run: charExamples,
+  stage5j (timeline keys) all ok.

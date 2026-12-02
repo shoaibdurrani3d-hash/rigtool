@@ -67,7 +67,7 @@ function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
 }
 
 function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
-  const sel = useBones((s) => s.sel), autoKey = useBones((s) => s.autoKey), b = sel?.char === id ? rig.bones.find((q) => q.id === sel.bone) : undefined;
+  const tlOn = useApp((s) => s.timeline), sel = useBones((s) => s.sel), autoKey = useBones((s) => s.autoKey), b = sel?.char === id ? rig.bones.find((q) => q.id === sel.bone) : undefined;
   const editBone = (p: Partial<Bone>, label: string) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, bones: r.bones.map((q) => (q.id === b!.id ? { ...q, ...p } : q)) })), label);
   const end = b && (b.role === "hand" || b.role === "foot"), pinned = !!(b && rig.pins?.[b.id]);
   const togglePin = () => { if (!b) return; const pins = { ...(rig.pins ?? {}) }; if (pins[b.id]) delete pins[b.id]; else { const q = pinPoint(rig, b.id); if (q) pins[b.id] = q; } S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pins })), pinned ? "Unpin" : "Pin"); };
@@ -77,6 +77,7 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
     <div className="row wrap">
       <button className="mini char-tool-pose" onClick={() => S().setTool("bones")}>🦴 Pose (B)</button>
       <button className="mini char-tool-fit" onClick={() => S().setTool("fitjoints")}>⌖ Fit joints (J)</button>
+      <button className={"mini char-timeline" + (tlOn ? " on" : "")} title="The timeline with this character's rows: view, body, the selected bone, every keyed bone (Shift+T)" onClick={() => useApp.setState({ timeline: !useApp.getState().timeline })}>⏱ Timeline</button>
       <button className="mini char-key-pose" onClick={keyPose} title="Keys every bone and the body position at the playhead">◆ Key pose</button>
     </div>
     <label className="prop chk" title="When you let go of a drag, the bones you moved get keys at the playhead"><input type="checkbox" className="char-autokey" checked={autoKey} onChange={(e) => useBones.getState().set({ autoKey: e.target.checked })} /><span>Auto-key poses</span></label>
