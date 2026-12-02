@@ -9,15 +9,15 @@
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { boneTip, charOf, clampRig, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Rig, type Slot } from "../core/rig";
-import { setKey } from "../core/anim";
+import { boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Rig, type Slot } from "../core/rig";
+import { rigAuto, setKey } from "../core/anim";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 
 type Sel = { char: Id; bone: string } | null;
 // sel = the bone the panel shows; multi = every selected bone of that character (drag a box over bones, Shift+click adds): I keys them
 type BState = { sel: Sel; multi: string[]; restEdit: boolean; autoKey: boolean };
-export const useBones = create<BState & { set: (p: Partial<BState>) => void }>((set) => ({ sel: null, multi: [], restEdit: false, autoKey: false, set: (p) => set(p) }));
+export const useBones = create<BState & { set: (p: Partial<BState>) => void }>((set) => ({ sel: null, multi: [], restEdit: false, autoKey: false, set: (p) => { if (p.autoKey !== undefined) rigAuto.on = p.autoKey; set(p); } }));      // Auto-key on = every character value that changes gets a key (core/anim rigAuto)
 const S = () => useApp.getState();
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 // every bone of a character on the canvas: head, tip (view units). In a mirrored view the drawn bones are the twin's (left / right
@@ -47,10 +47,17 @@ export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number
   let out = after.anim ? after : { ...after, anim: { fps: 24, frames: 120, tracks: {} } };
   const put = (p: string, v: number, v0: number | undefined) => { if (all || v0 === undefined || Math.abs(v - v0) > 1e-6) out = setKey(out, charId, p, f, v); };
   for (const bn of b.bones) { if (only && !only.includes(bn.id)) continue; put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined); if (twoAngles(b)) put("rig.f." + bn.id, b.fw?.[bn.id] ?? 0, a ? a.fw?.[bn.id] ?? 0 : undefined); }
-  if (only && !only.some((id) => !b.bones.find((q) => q.id === id)?.parent)) return out;      // the body offset goes with the hips
+  const nb = after.nodes[charId], na = before.nodes[charId];      // "toward front", "own view turn" and the shapes: when they are used
+  for (const p of rigKeyProps(b, nb)) {
+    if (!/^rig\.(z|v|s)\./.test(p)) continue; const bid = p.slice(6); if (only && !p.startsWith("rig.s.") && !only.includes(bid)) continue; if (only && p.startsWith("rig.s.")) continue;
+    const v = getRigProp(nb, p) ?? 0, v0 = a ? getRigProp(na, p) ?? 0 : undefined; if (!all || v || s0Has(after, charId, p)) put(p, v, v0);
+  }
+  if (only && !only.some((id) => !b.bones.find((q) => q.id === id)?.parent)) return out;      // the body offset and the view go with the hips
+  if (rigKeyProps(b).includes("rig.view")) put("rig.view", b.view, a ? a.view : undefined);
   put("rig.root.x", b.root?.x ?? 0, a ? a.root?.x ?? 0 : undefined); put("rig.root.y", b.root?.y ?? 0, a ? a.root?.y ?? 0 : undefined); if (twoAngles(b)) put("rig.root.z", b.root?.z ?? 0, a ? a.root?.z ?? 0 : undefined);
   return out;
 }
+const s0Has = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // key the whole pose (every bone + the body) or the given bones at frame f, with a message
 export function keyPoseNow(charId: Id, only?: string[], label = "Key pose"): void {
   const s0 = S().doc.scene, r = rigOf(s0.nodes[charId]); if (!r) return;

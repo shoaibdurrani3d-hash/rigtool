@@ -11,13 +11,13 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.keyboard.press("Escape");
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-example");
   const ids = await p.$$eval(".char-example", (bs) => bs.map((x) => x.dataset.ex));
-  ok(ids.length === 7, `(1) ${ids.length} examples listed`);
+  ok(ids.length === 9, `(1) ${ids.length} examples listed`);
   const shots = { views: [0, 24, 60], swing: [0, 12, 24], look: [0, 20, 64], blink: [0, 33, 73], pose: [0, 24, 30], stage: [0, 30, 80], rig: [0, 16, 36] };
   for (const id of ids) {
     const n0 = await S(() => window.__t2.useApp.getState().tabs.length);
     await p.click(`.char-example[data-ex="${id}"]`); await p.waitForTimeout(800);
-    const st = await S(() => { const s = window.__t2.useApp.getState(); return { tabs: s.tabs.length, playing: s.playing, chars: Object.values(s.doc.scene.nodes).filter((n) => n.extra && n.extra.rig).length, keys: Object.keys(s.doc.scene.anim?.tracks || {}).length }; });
-    ok(st.tabs === n0 + 1 && st.playing && st.chars >= 1 && st.keys >= 1, `(2) example "${id}": new tab, playing, ${st.chars} character(s), ${st.keys} keyed`);
+    const st = await S(() => { const s = window.__t2.useApp.getState(); return { tabs: s.tabs.length, playing: s.playing || !!document.querySelector(".studio-bar"), chars: Object.values(s.doc.scene.nodes).filter((n) => n.extra && n.extra.rig).length, keys: Object.keys(s.doc.scene.anim?.tracks || {}).length }; });
+    ok(st.tabs === n0 + 1 && st.playing && st.chars >= 1 && st.keys >= 1, `(2) example "${id}": new tab, playing (studio: its bar open), ${st.chars} character(s), ${st.keys} keyed`);
     await S(() => window.__t2.useApp.setState({ playing: false }));
     if (process.env.SHOTS) { require("fs").mkdirSync(process.env.SHOTS, { recursive: true }); for (const f of shots[id]) { await S((k) => window.__t2.useApp.getState().setFrame(k), f); await p.waitForTimeout(id === "stage" ? 2500 : 500); const vb = await p.locator(".t2-viewport").boundingBox(); await p.screenshot({ path: `${process.env.SHOTS}/${id}-${f}.png`, clip: vb }); } }
   }

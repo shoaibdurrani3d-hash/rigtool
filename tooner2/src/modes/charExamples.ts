@@ -79,6 +79,20 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = frames(s, 60);
     s = note(s, "RIG YOUR OWN ART - select loose shapes, Character > New character > \"Rig the selected art\".\nPick Person or Animal (4 legs). Names bind the parts: head, body, arm_l, leg_r, tail...\n(_l = the character's LEFT = on the screen's right when it faces you; other names: nearest bone). Here: a person waving, a dog wagging its tail.\nDraw your parts in Environment mode (or import an SVG), then rig them here.");
     return { scene: s, select: a.id! }; } },
+  { id: "keying", title: "8 · Keying every option (◆ buttons, Auto-key, box + I)", make: () => {
+    let { scene: s, id } = addStickPerson(base(), 960, 840, 420);
+    s = keys(s, id, "rig.view", [[0, 0], [30, 0], [60, 45], [96, 45]]);
+    s = keys(s, id, "rig.root.y", [[0, 0], [12, 30], [24, 0], [96, 0]]);
+    s = keys(s, id, "rig.r.uaR", [[0, 0], [24, 70], [72, 70], [96, 0]]); s = keys(s, id, "rig.f.uaL", [[0, 0], [24, 60], [72, 60], [96, 0]]);
+    s = keys(s, id, "rig.z.uaL", [[0, 0], [24, 0.8], [72, 0.8], [96, 0]]); s = keys(s, id, "rig.v.head", [[0, 0], [36, 0], [48, 60], [84, 60], [96, 0]]);
+    s = frames(s, 96);
+    s = note(s, "KEYING - every setting in Character has a key button: ◆ red = a key at this frame (click = remove), ◇ orange = animated.\nKeyed here: View (turns to 3/4), Body up / down (a dip), right arm side to side, left arm forward / back +\ntoward front, head own view turn. Auto-key ON (Bones and pose): whatever you change gets a key at the playhead.\nPose tool (B): drag a box over bones (or Shift+click), press I = key just those. The Timeline shows every row.");
+    return { scene: s, select: id }; } },
+  { id: "studio", title: "9 · Draw character views (views studio)", make: () => {
+    let { scene: s, id } = addStickPerson(base(), 960, 840, 420);
+    s = frames(keys(s, id, "rig.view", [[0, 0], [48, 180]]), 48);
+    s = note(s, "VIEWS STUDIO - Character > View > \"Add / draw character views\" (open now, bar on top). Top: every view - click one to draw it.\nPick a part, \"Start from nearest view\" (same points: it MORPHS when turning), then Edit points / Liquify it; or \"Draw it new\" and\nuse the Pen / Brush: the strokes go into that part, only in this view. Dashed outlines: the views before (orange) / after (green).\nThe morph check slider turns toward them. ⤓ View sheet saves every view side by side (SVG).");
+    return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

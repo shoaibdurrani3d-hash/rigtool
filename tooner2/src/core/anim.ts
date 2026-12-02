@@ -3,7 +3,7 @@
 // i = how the next segment arrives at it (linear / ease = slow in). "Easy ease" = both ease.
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
-import { applyRigs, charOf, getRigProp, rigOf, setRigProp } from "./rig";
+import { applyRigs, charOf, getRigProp, rigKeyProps, rigOf, setRigProp } from "./rig";
 import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, fxVal, setFx } from "./layerfx";
@@ -290,9 +290,15 @@ export function scaleKeys(s: Scene, sel: { id: Id; p: string; f: number }[], piv
   return out;
 }
 // auto-key: an edit changed animated properties -> keys at frame f with the new values (the edit itself stays as the pose)
+// characters' Auto-key (Character > Bones and pose): on = EVERY character value that changes gets a key, animated before or not
+export const rigAuto = { on: false };
 export function autoKey(before: Scene, after: Scene, f: number): Scene {
-  const A = after.anim; if (!A) return after;
   let out = after;
+  if (rigAuto.on) for (const id in after.nodes) {
+    const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue; const r = rigOf(b); if (!r || !rigOf(a)) continue;
+    for (const p of rigKeyProps(r, b)) { const va = getRigProp(a, p), vb = getRigProp(b, p); if (vb !== undefined && va !== vb && Math.abs((va ?? 0) - vb) > 1e-9) out = setKey(out, id, p, f, vb); }
+  }
+  const A = out.anim; if (!A) return out;
   for (const id in A.tracks) {
     if (isSpecial(id)) {
       const same = id === SUNK ? before.sun === after.sun : id === CAMK ? before.camera === after.camera : id.startsWith(MODK) ? before.mods === after.mods : id.startsWith(LITK) ? before.lights === after.lights : before.nodes[id.slice(FXK.length)] === after.nodes[id.slice(FXK.length)];

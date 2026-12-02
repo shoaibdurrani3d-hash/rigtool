@@ -385,6 +385,16 @@ export function setRig(s: Scene, charId: Id, f: (r: Rig) => Rig): Scene {
 // "rig.s.<part>" (shape set)
 // "rig.f.<bone>" (forward / back swing, persons)
 const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape"> = { r: "pose", f: "fw", z: "z", v: "vo", s: "shape" };
+// every keyable value of a character (Auto-key compares them, "Key pose" keys them). The view is left out while the 3D stage camera turns it
+export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
+  const out: string[] = [], camView = !!r.stage?.on && r.stage.face !== false;
+  if (!camView) out.push("rig.view");
+  out.push("rig.root.x", "rig.root.y"); if (twoAngles(r)) out.push("rig.root.z");
+  if (r.stage?.on) out.push("rig.stage.x", "rig.stage.z", "rig.stage.h", "rig.stage.height");
+  for (const b of r.bones) { out.push("rig.r." + b.id, "rig.z." + b.id, "rig.v." + b.id); if (twoAngles(r)) out.push("rig.f." + b.id); }
+  if (n && n.kind === "group") for (const c of n.children) out.push("rig.s." + c);
+  return out;
+}
 export function getRigProp(n: SceneNode, p: string): number | undefined {
   const r = rigOf(n); if (!r) return undefined;
   if (p === "rig.view") return r.view;

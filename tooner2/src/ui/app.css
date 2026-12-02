@@ -392,3 +392,7 @@ button.mini:disabled { opacity: 0.45; cursor: default; }
 .studio-opts { border-top: 1px solid #2a3142; padding-top: 4px; }
 .studio-hint { font-size: 11px; }
 button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
+/* key button next to a setting: ◆ key here (red), ◇ animated (orange), ◇ not animated (grey) */
+.keybtn { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; margin-left: 3px; font-size: 12px; line-height: 18px; color: #6b7386; background: transparent; border: 1px solid #3d4660; }
+.keybtn.anim { color: #e0a030; border-color: #7a5a20; } .keybtn.on { color: #ff4d5a; border-color: #ff4d5a; background: #3a1418; }
+.char-demo { margin: 2px 0 6px; } .char-demo-btn { color: #9fd0ff; border-color: #2f6fd0; }

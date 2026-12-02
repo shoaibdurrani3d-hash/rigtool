@@ -682,3 +682,18 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Not done yet: PSD export, texture import with path clipping, mirrored-side views are still the mirror (Part box: own left drawings).
 - Tests: `tests/unit/charViews.test.ts` (3), `tests/browser/c1views.cjs` (strip, switch view, start from nearest, stroke into the part
   only in that view, morph check, Done). Re-run: c1keys, c1pose, c1rig, charExamples, c1timeline all ok.
+
+### Every character setting keyable + section demos (owner 2026-12-02)
+- Auto-key (Bones and pose) now = `rigAuto.on` in core/anim: EVERY character value that changes gets a key at the playhead, animated
+  before or not (`rigKeyProps`: view - not while the 3D stage camera turns it -, body x / y / z, stage x / z / facing / height, per bone
+  side / forward / toward front / own view turn, per part shape). Works for sliders, view buttons, drags, timeline fields.
+- A key button (◆ red = key here, click removes; ◇ orange = animated; ◇ grey) next to every slider: View, Body (new sliders: to the
+  side / up-down / forward-back), the bone's side to side / forward-back / toward front / own view turn, Shape, 3D stage X / Z / facing /
+  height (`KeyBtn` in modes/character.tsx). "Key pose" also keys the view (and toward front / own view turn when used).
+- "▶ Demo" buttons at the top of every Character section open its example; new examples 8 (keying every option) and 9 (views studio,
+  opens with the studio bar).
+- Anchor point report: rotating a character turns it round its feet (the group origin); bones stay on the art at any rotation / flip
+  (checked). Waiting for the owner's screenshot of the issue.
+- Not keyable (settings, not animation): Lock, Limits, Role, Side, Pin on / off.
+- Tests: `tests/browser/c1keyall.cjs` (key button, its states, Auto-key on View / Body / own view turn, playback, Key pose has the
+  view, demo buttons); charExamples updated to 9. Re-run: c1keys, c1pose, c1views, c1timeline, c2bstage, unit rig/stage/charViews ok.
