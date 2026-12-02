@@ -98,6 +98,50 @@ One mechanism everywhere: a **part slider** = an ordered set of drawings or morp
 between them. A hand slider can run open -> fist -> point, a head turn slider front -> 3/4 -> side, a wing slider up -> down. Sliders
 are keyable and can be driven by clips and the facing. This is how views and expressions change without redrawing the character.
 
+## 4b. Multi-view characters by sliders (the full solution - Tooner Studio did NOT have one)
+
+**Why Tooner Studio failed.**
+- It tried to make ONE front drawing turn with maths: squashing (14N), flat 3D cards (14P), extruded volume (14Q). Seen from the side
+  that becomes a sliver or a slab, never a drawn side view.
+- The face kit lived outside the body and turned separately.
+- The bones did not know about views.
+- There was no way to give a part its own drawing per view.
+
+**The rule in Tooner 2.** Every view is a real DRAWING. Maths only blends between drawings that belong together.
+
+1. **Views.** 8 directions around the character:
+   - 0 front, 45 3/4 front, 90 side, 135 3/4 back, 180 back, on the right and left sides.
+   - The left views are mirrors of the right ones, made automatically.
+   - Optional TILT rows (seen from above / below) only for the parts that need them (head top, feet). Without them a small vertical
+     squash is used.
+2. **Every part has a view slot strip** - torso, head, upper arm, forearm, hand, thigh, shin, foot, hair, hat, props.
+   - A slot holds that part's drawing for that view.
+   - Empty slots use, in order: the mirror of the opposite side, then the nearest drawn view.
+   - Minimum per part: front, 3/4, side, back (+ 3/4 back for head / torso) = 4-5 drawings, giving all 8 views.
+   - Stick limbs often need one drawing for all views; feet and hands need 3.
+3. **Drawing a new view** (the view editor):
+   - Click an empty slot. The neighbouring view shows as an onion skin.
+   - "Start from neighbour" copies its shape. You then move points, add points and change parts with the pen / direct select
+     tools, so the point order stays the same.
+   - Because of that, the two views can MORPH smoothly. A shape drawn from scratch SWAPS instead (held, with an optional 1-frame smear).
+   - Turntable preview: the whole character spins through the views to check them.
+   - A completeness bar shows which slots are still empty.
+4. **The bones know the views.**
+   - Each view stores the skeleton's rest layout (in a side view the shoulders sit close together and the hips stack).
+   - The rest layout blends between views like the drawings. Animations (role-based rotations) play on top, so the same walk works
+     in every view, and the per-view walk cycles from section 1 adjust what differs (legs up-down from the front, swinging from the side).
+5. **Draw order per view.** Each view stores the part order (far arm behind the torso in a side view; arms behind in the back view).
+   The depth solver (section 1) changes it only while limbs swing.
+6. **Sliders.**
+   - The character's VIEW slider (0-360) drives every part at once.
+   - Each part can add its own offset: the head looks over the shoulder while the body faces away, or the hand turns palm-out.
+   - Hands have a second slider for SHAPE (open, fist, point, grip, relaxed), so a hand is a grid: shape x view.
+   - The face rig (section 3) is view-aware: features slide around the head with the view and the far eye hides in a side view.
+   - Sliders can be keyed. The automatic camera-relative view (section 6b) drives the view slider.
+7. **Mirroring rules.** Left parts use the right part's drawing flipped. A detail marked "do not mirror" (a badge, a hair parting, a
+   sword on one hip) gets its own drawing per side.
+8. **Ready-made characters and templates ship with every view filled.** Changing one only means editing the slots you want different.
+
 ## 5. Animals, insects and birds (owner, same day)
 
 Ready characters, each on its template skeleton with its own animation presets, so they can be dropped into scenes:
@@ -162,15 +206,15 @@ Clips: "Pink Prison Cell" (13 s) and two "Mine Salting" shorts (6 s each). Same 
   - Floor decals (crack, scorch, puddle) laid on the floor plane in perspective, and shockwave rings on the floor.
   - Effects attached to an actor (lightning, aura, sweat drops).
   - Animation events (land, stomp, hit) trigger dust and camera shake automatically.
-- **Sets, two ways.**
-  - (a) The Tooner 2 3D world plus 2D generators.
-  - (b) EXTRA IDEA, the strongest route to this quality: "Blender set import" - render the 3D set in Blender with its camera move
-    (image sequence + camera as glTF + a Z / depth pass), import it into Tooner, match the floor plane, and put the 2D actors into
-    that exact camera. The depth pass gives correct occlusion (door frames in front). This is the reverse of the round 10 export, so
-    each tool does what it is best at.
+- **The whole shot is made in Tooner 2.** The set (the 3D world / ground plane + generators), the camera moves, the lights, the
+  characters, the effects and the shot length (timeline, voice, captions) all live in one place, so you see the characters while
+  you time the shot.
+  - Blender is OUTPUT only, through the round 10 export.
+  - The "Blender set import" idea is DROPPED (owner, 2026-12-02): it would split one shot across two apps, timing would be decided
+    without the characters, and Blender's lighting cannot come back as live lights (it is baked into the picture).
 
 **Extra effort / risks (honest):**
-- Each character needs views. The part-slider system keeps it small: draw a 3/4 view and mirror it; the back head is often one shape.
+- Each character needs views: see section 4b (about 5 drawings per part, mirrored to 8).
 - Turns between views look best with 1-2 in-between drawings. An automatic morph between two arbitrary drawings is not reliable, so
   part swaps + a smear frame are the default.
 - Occlusion with pre-rendered sets needs the depth pass.
@@ -188,7 +232,6 @@ Clips: "Pink Prison Cell" (13 s) and two "Mine Salting" shorts (6 s each). Same 
 | C6 Face rig | Face style gallery, slider sets, expressions, age + detail sliders, lip-sync | Baby, young man and elder made from one face by sliders only |
 | C7 Build canvas + face on anything | Slots canvas (pen / brush), drawn slider states, face on any object | A drawn mouth with 3 states lip-syncs; a face put on a tree follows its sway |
 | C2b 3D stage | Actor in the 3D world (billboard, feet lock, shadows, depth vs set pieces), camera-relative views + automatic turns, render-time stepping (ones / twos / threes, camera separately) | The prison-corridor shot: three actors walk diagonally toward a tracking camera in 3/4 view, the prisoner turns to his back and walks into the cell, the door frame passes in front |
-| C9 Blender set import | Image sequence + glTF camera + depth pass from Blender, floor match, actors in that camera, occlusion by depth | A Blender-rendered corridor with a dolly move; a Tooner actor walks in it and is hidden by the door frame |
 | C8 Creature pack | The ready animals, birds and insects with their presets | Each one plays its presets in a scene and exports to Blender |
 
 Open questions for the owner (answer at the start of C1): which character art comes first (your own SVG characters, or Tooner
