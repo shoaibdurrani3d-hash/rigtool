@@ -75,6 +75,16 @@ describe("two angles per bone", () => {
       if (v === 180) for (const s of ["R", "L"]) expect(Math.sign(M.get("sh" + s)![4])).toBe(Math.sign(M.get("th" + s)![4]));      // the legs do not cross
     }
   });
+  it("turning spins the character where it stands: the body offset and the hips tilt look the same in every view (owner video)", () => {
+    const { scene, id } = make(), r = { ...rig(scene, id), root: { x: 23, y: 33 }, pose: { hips: 20 } };
+    const at = (v: number) => { const vr = viewRig({ ...r, view: v }), a = v > 180 ? 360 - v : v, M = poseBones(vr, a), h = M.get("hips")!, sgn = v > 180 ? -1 : 1; return { x: sgn * h[4], y: h[5], ang: sgn * boneAngle(h) }; };
+    const f = at(0);
+    for (const v of [45, 90, 135, 180, 225, 270, 315]) { const q = at(v); expect(Math.abs(q.y - f.y)).toBeLessThan(1e-6); expect(Math.abs(q.x - f.x)).toBeLessThan(4); }      // hips x: only the drawn views' own small offsets
+    const tilt = (v: number) => { const q = at(v), r0 = { ...rig(scene, id), view: v }, vr0 = viewRig(r0), a = v > 180 ? 360 - v : v, b0 = boneAngle(poseBones(vr0, a).get("hips")!) * (v > 180 ? -1 : 1); return ((q.ang - b0) % 360 + 540) % 360 - 180; };
+    for (const v of [0, 90, 180, 270]) expect(Math.abs(tilt(v) - (v > 180 ? -20 : 20)) < 1e-6 || Math.abs(tilt(v) - 20) < 1e-6).toBe(true);
+    const leg = (v: number) => { const vr = viewRig({ ...r, view: v }), M = poseBones(vr, v); return Math.hypot(M.get("thR")![0], M.get("thR")![1]); };
+    expect(leg(90)).toBeCloseTo(1, 6);      // the tilt shortens nothing from the side
+  });
   it("side view IK bends the knee forward (the limit is on the forward swing)", () => {
     const { scene, id } = make(), r0 = { ...rig(scene, id), view: 90 }, M = poseBones(r0, 90), hip = M.get("thR")!;
     const r = solveIK2(r0, "thR", "shR", hip[4], hip[5] + 100, 90), M2 = poseBones(r, 90);

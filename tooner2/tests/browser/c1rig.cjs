@@ -29,8 +29,8 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.click('.char-view-btn[data-v="0"]'); await p.waitForTimeout(150); s = await st();
   ok(s.face && s.kids.indexOf("Upper arm R") > s.kids.indexOf("Torso"), "(3) front view: face back, arms in front");
   // the view slider
-  const sl = p.locator(".char-view"); const bb = await sl.boundingBox(); await p.mouse.click(bb.x + bb.width * 0.25, bb.y + bb.height / 2); await p.waitForTimeout(150); s = await st();
-  ok(s.view > 40 && s.view < 120, `(4) view slider -> ${Math.round(s.view)}°`);
+  const sl = p.locator(".char-view"); await sl.scrollIntoViewIfNeeded(); const bb = await sl.boundingBox(); await p.mouse.click(bb.x + bb.width * 0.4, bb.y + bb.height / 2); await p.waitForTimeout(150); s = await st();      // (the slider is narrower since the key button: clear of the thumb)
+  ok(s.view > 60 && s.view < 200, `(4) view slider -> ${Math.round(s.view)}°`);
   await p.click('.char-view-btn[data-v="0"]'); await p.waitForTimeout(150);
   // Bones tool: drag the forearm's end (= the hand's joint) -> FK; drag the hand's tip -> IK
   s = await st(); const fa = s.bones.find((q) => q.id === "faR").rest[0], tipF = [s.ct.x + fa.x + Math.cos(fa.ang * Math.PI / 180) * fa.len, s.ct.y + fa.y + Math.sin(fa.ang * Math.PI / 180) * fa.len];

@@ -296,7 +296,9 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
   let out = after;
   if (rigAuto.on) for (const id in after.nodes) {
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue; const r = rigOf(b); if (!r || !rigOf(a)) continue;
-    for (const p of rigKeyProps(r, b)) { const va = getRigProp(a, p), vb = getRigProp(b, p); if (vb !== undefined && va !== vb && Math.abs((va ?? 0) - vb) > 1e-9) out = setKey(out, id, p, f, vb); }
+    for (const p of [...rigKeyProps(r, b), "t.x", "t.y", "t.rot", "t.sx", "t.sy"]) {      // the character's own move / turn / size too (not while the 3D stage places it)
+      const va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb && Math.abs(Number(va ?? 0) - vb) > 1e-9 && !(r.stage?.on && p.startsWith("t."))) out = setKey(out, id, p, f, vb);
+    }
   }
   const A = out.anim; if (!A) return out;
   for (const id in A.tracks) {

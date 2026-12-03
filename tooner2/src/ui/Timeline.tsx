@@ -41,14 +41,13 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
   const r = rigOf(n); if (!r) return [];
   const tr = s.anim?.tracks[n.id] ?? {}, two = twoAngles(r), out: PRow[] = [{ id: "rig.view", label: "View (turn)", kind: "num", group: "Character" }];
   out.push({ id: "rig.root.x", label: two ? "Body: to the side" : "Body X", kind: "num" }, { id: "rig.root.y", label: "Body: up / down", kind: "num" });
-  if (two) out.push({ id: "rig.root.z", label: "Body: forward / back", kind: "num" });
   if (r.stage?.on) out.push({ id: "rig.stage.x", label: "3D ground X", kind: "num" }, { id: "rig.stage.z", label: "3D ground Z (away)", kind: "num" }, { id: "rig.stage.h", label: "3D facing", kind: "num" });
   let first = true;
   for (const b of r.bones) {
     const ks = ["rig.r.", "rig.f.", "rig.z.", "rig.v."].filter((k) => tr[k + b.id]?.length);
     const isSel = selBones.includes(b.id); if (!allBones && !isSel && !ks.length) continue;
     const g = first ? "Bones" : undefined; first = false;
-    out.push({ id: "rig.r." + b.id, label: b.name + (two ? " · side to side" : " · turn"), kind: "num", group: g });
+    out.push({ id: "rig.r." + b.id, label: b.name + (!two ? " · turn" : !b.parent ? " · tilt (whole body)" : " · side to side"), kind: "num", group: g });
     if (two) out.push({ id: "rig.f." + b.id, label: b.name + " · forward / back", kind: "num" });
     if (ks.includes("rig.z.") || isSel) out.push({ id: "rig.z." + b.id, label: b.name + " · toward front", kind: "num", step: 0.05 });
     if (ks.includes("rig.v.") || isSel) out.push({ id: "rig.v." + b.id, label: b.name + " · own view turn", kind: "num" });

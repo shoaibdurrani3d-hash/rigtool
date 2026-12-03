@@ -54,7 +54,7 @@ export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number
   }
   if (only && !only.some((id) => !b.bones.find((q) => q.id === id)?.parent)) return out;      // the body offset and the view go with the hips
   if (rigKeyProps(b).includes("rig.view")) put("rig.view", b.view, a ? a.view : undefined);
-  put("rig.root.x", b.root?.x ?? 0, a ? a.root?.x ?? 0 : undefined); put("rig.root.y", b.root?.y ?? 0, a ? a.root?.y ?? 0 : undefined); if (twoAngles(b)) put("rig.root.z", b.root?.z ?? 0, a ? a.root?.z ?? 0 : undefined);
+  put("rig.root.x", b.root?.x ?? 0, a ? a.root?.x ?? 0 : undefined); put("rig.root.y", b.root?.y ?? 0, a ? a.root?.y ?? 0 : undefined);
   return out;
 }
 const s0Has = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;

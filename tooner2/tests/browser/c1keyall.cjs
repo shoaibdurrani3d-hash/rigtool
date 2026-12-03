@@ -39,6 +39,14 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.uncheck(".char-autokey"); await S(() => window.__t2.useApp.getState().setFrame(30)); await p.click(".char-key-pose"); t = await tr();
   ok((t["rig.view"] || []).some((k) => k[0] === 30), "(4) Key pose keys the view too");
   ok((await p.$$(".char-demo-btn")).length >= 5, "(5) every section has Demo buttons");
+  // Size: the whole character from its feet, keyable (Auto-key and the key button)
+  const feet0 = await S((c) => { const n = window.__t2.useApp.getState().doc.scene.nodes[c]; return [n.t.x, n.t.y]; }, cid);
+  await p.check(".char-autokey"); await S(() => window.__t2.useApp.getState().setFrame(40)); await slide(".char-size", 150);
+  const sz = await S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].t, cid); t = await tr();
+  ok(Math.abs(sz.sx - 1.5) < 1e-6 && Math.abs(sz.sy - 1.5) < 1e-6 && sz.x === feet0[0] && sz.y === feet0[1], "(6) Size 150%: the character is 1.5x, its feet stay");
+  ok((t["t.sy"] || []).some((k) => k[0] === 40 && k[1] === 1.5) && (t["t.sx"] || []).some((k) => k[0] === 40), "(6) Auto-key keyed the size at frame 40");
+  await p.uncheck(".char-autokey"); await S(() => window.__t2.useApp.getState().setFrame(60)); await p.click('.keybtn[data-p="t.sy"]'); t = await tr();
+  ok((t["t.sy"] || []).some((k) => k[0] === 60) && (t["t.sx"] || []).some((k) => k[0] === 60), "(6) the Size key button keys scale X and Y");
   ok(!errs.length, "no page errors " + errs.join(" | "));
   await b.close(); console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);
 })();

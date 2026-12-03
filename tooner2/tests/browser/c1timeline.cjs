@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.click(".char-timeline"); await p.waitForSelector(".t2-timeline");
   const cid = await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.extra && n.extra.rig).id);
   const row = (pid) => `.tl-row[data-prop="${cid}|${pid}"]`;
-  ok(!!(await p.$(row("rig.view"))) && !!(await p.$(row("rig.root.y"))) && !!(await p.$(row("rig.root.z"))), "(1) character rows: view, body up / down, body forward / back");
+  ok(!!(await p.$(row("rig.view"))) && !!(await p.$(row("rig.root.y"))), "(1) character rows: view, body up / down");
   ok(!(await p.$(row("rig.r.thR"))), "(1) no bone rows before a bone is selected");
   // click the right thigh's bone with the Pose tool: its rows appear
   await p.click(".char-tool-pose"); await p.waitForTimeout(100);

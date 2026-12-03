@@ -95,12 +95,14 @@ const fwSign = (b: Bone) => (Math.sin((restAt(b, 90).ang * Math.PI) / 180) < -0.
 // the turn a bone shows at view angle a (deg on screen, before the mirror)
 export function dispRot(rig: Rig, b: Bone, a: number): number {
   const side = rig.pose[b.id] ?? 0; if (!twoAngles(rig)) return side;
-  const r = (a * Math.PI) / 180; return side * Math.cos(r) + (rig.fw?.[b.id] ?? 0) * fwSign(b) * Math.sin(r);
+  const r = (a * Math.PI) / 180, fw = (rig.fw?.[b.id] ?? 0) * fwSign(b) * Math.sin(r);
+  if (!b.parent) return side + fw;      // the hips (they carry the whole body): side to side = a tilt of the whole body on screen, the same in every view
+  return side * Math.cos(r) + fw;
 }
 // turn a bone by d degrees AS SEEN in view angle a: split into its side turn and forward swing (exact: it then shows d more)
 export function turnBone(rig: Rig, id: string, d: number, a: number): Rig {
   const b = rig.bones.find((q) => q.id === id); if (!b || !d) return rig;
-  if (!twoAngles(rig)) return { ...rig, pose: { ...rig.pose, [id]: (rig.pose[id] ?? 0) + d } };
+  if (!twoAngles(rig) || !b.parent) return { ...rig, pose: { ...rig.pose, [id]: (rig.pose[id] ?? 0) + d } };      // the hips: an on-screen tilt
   const ea = ((effView(rig, a).get(id)?.a ?? a) * Math.PI) / 180, c = Math.cos(ea), sn = Math.sin(ea);
   const pose = Math.abs(c) > 1e-9 ? { ...rig.pose, [id]: (rig.pose[id] ?? 0) + d * c } : rig.pose, fw = Math.abs(sn) > 1e-9 ? { ...(rig.fw ?? {}), [id]: (rig.fw?.[id] ?? 0) + d * fwSign(b) * sn } : rig.fw;
   return { ...rig, pose, fw };
@@ -134,13 +136,11 @@ export function twinRig(r: Rig): Rig {
 export const viewRig = (r: Rig): Rig => (viewSide(r.view).mirror && twoAngles(r) ? twinRig(r) : r);
 // the body offset as view a shows it
 export function rootAt(rig: Rig, a: number): [number, number] {
-  const r = rig.root; if (!r) return [0, 0]; if (!twoAngles(rig)) return [r.x, r.y];
-  const t = (a * Math.PI) / 180; return [r.x * Math.cos(t) + (r.z ?? 0) * Math.sin(t), r.y];
+  const r = rig.root; void a; return r ? [r.x, r.y] : [0, 0];      // on screen, the same in every view: turning spins the character where it stands (owner video 2026-12-03)
 }
-// move the body by (dx, dy) as seen in view a (split into to the side / forward like a bone's turn)
+// move the body by (dx, dy) on screen
 export function moveRoot(rig: Rig, dx: number, dy: number, a: number): Rig {
-  const r = rig.root ?? { x: 0, y: 0 }; if (!twoAngles(rig)) return { ...rig, root: { ...r, x: r.x + dx, y: r.y + dy } };
-  const t = (a * Math.PI) / 180; return { ...rig, root: { x: r.x + dx * Math.cos(t), y: r.y + dy, z: (r.z ?? 0) + dx * Math.sin(t) } };
+  const r = rig.root ?? { x: 0, y: 0 }; void a; return { ...rig, root: { x: r.x + dx, y: r.y + dy } };
 }
 // the hip / shoulder (rest, without the body offset) a pin is measured from, at view a
 function pinBase(rig: Rig, endId: string, a: number): number {
@@ -166,7 +166,7 @@ function sagittal(rig: Rig): (b: Bone) => number {
 // the same seen from the front: its rest there plus every side turn above it
 function frontal(rig: Rig): (b: Bone) => number {
   const by = new Map(rig.bones.map((b) => [b.id, b])), acc = new Map<string, number>();
-  const sum = (b: Bone): number => { let v = acc.get(b.id); if (v !== undefined) return v; v = (rig.pose[b.id] ?? 0) + (b.parent && by.get(b.parent) ? sum(by.get(b.parent)!) : 0); acc.set(b.id, v); return v; };
+  const sum = (b: Bone): number => { let v = acc.get(b.id); if (v !== undefined) return v; v = (b.parent ? rig.pose[b.id] ?? 0 : 0) + (b.parent && by.get(b.parent) ? sum(by.get(b.parent)!) : 0); acc.set(b.id, v); return v; };      // the hips' tilt is on screen: it shortens nothing
   return (b) => restAt(b, 0).ang + sum(b);
 }
 // how far a bone swings toward the character's front (-1 .. 1): its manual "toward front" plus its forward swing; decides front / behind
@@ -389,7 +389,7 @@ const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape"> = { r: "pose", f:
 export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   const out: string[] = [], camView = !!r.stage?.on && r.stage.face !== false;
   if (!camView) out.push("rig.view");
-  out.push("rig.root.x", "rig.root.y"); if (twoAngles(r)) out.push("rig.root.z");
+  out.push("rig.root.x", "rig.root.y");
   if (r.stage?.on) out.push("rig.stage.x", "rig.stage.z", "rig.stage.h", "rig.stage.height");
   for (const b of r.bones) { out.push("rig.r." + b.id, "rig.z." + b.id, "rig.v." + b.id); if (twoAngles(r)) out.push("rig.f." + b.id); }
   if (n && n.kind === "group") for (const c of n.children) out.push("rig.s." + c);

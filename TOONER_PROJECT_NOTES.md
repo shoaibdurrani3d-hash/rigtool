@@ -697,3 +697,15 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Not keyable (settings, not animation): Lock, Limits, Role, Side, Pin on / off.
 - Tests: `tests/browser/c1keyall.cjs` (key button, its states, Auto-key on View / Body / own view turn, playback, Key pose has the
   view, demo buttons); charExamples updated to 9. Re-run: c1keys, c1pose, c1views, c1timeline, c2bstage, unit rig/stage/charViews ok.
+
+### Turning in place + character Size (owner video 2026-12-03)
+- Owner video: after moving the body (Body forward / back 141) and tilting the hips 73 deg, turning the View swung the body round the
+  old spot and the figure shrank / lay down depending on the view. Now: the body offset (rig.root x / y) is on screen, the same in every
+  view (turning spins the character where it stands; Body forward / back and rig.root.z removed, old files ignore z); the hips (root bone,
+  carries the whole body) side-to-side value is a TILT of the whole body on screen, the same in every view, and shortens nothing; its
+  forward / back stays 3D (a bow shows from the side). Pins stay 3D (measured from the hip / shoulder).
+- Size (View box): the whole character from its feet (group scale), key button keys scale X + Y; disabled on the 3D stage (Height).
+  "Rig the selected art" now puts the character origin at its feet (persons, birds, insects). Auto-key also keys the character group
+  move / rotation / size (t.x / t.y / t.rot / t.sx / t.sy; not while on the 3D stage).
+- Tests: rig3 unit +1 (same body place / tilt / size in every view), c1keyall + Size (6), c1rig slider click (narrower slider),
+  c1timeline (no forward / back row). Re-run: charExamples, c1pose, c1keys, c1views, c2depth, unit rig / stage / charViews all ok.
