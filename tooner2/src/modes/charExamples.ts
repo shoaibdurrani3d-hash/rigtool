@@ -7,6 +7,7 @@ import { applyPose, newAnim, setKey } from "../core/anim";
 import { setRig } from "../core/rig";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
+import { addProp } from "../core/props";
 import LIB from "../data/stickrigLib.json";
 import { applyWorldTemplate } from "../world/templates";
 import { rigSelection } from "./character";
@@ -105,6 +106,15 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = frames(s, 104);
     s = note(s, "LIBRARY - Character > Poses and animations: Tooner Studio's 665 poses and 164 animations, with pictures and search.\nLeft: Walk (3 loops, side view - it walks forward by its stride), then Wave. Right: Celebrate, then Dance.\nClick a POSE: the character takes it (Blend %, keyed at the playhead). Click an ANIMATION: its keys go in at the playhead\n(Loops, Speed, Move forward). Side poses / animations also read right from the front (two angles per bone).");
     return { scene: s, select: b.id }; } },
+  { id: "props", title: "11 · Props in hands (coffee, broom, sword…)", make: () => {
+    const lib = LIB as unknown as MotionLib, A = (id: string) => lib.anims.find((a) => a.id === id)!;
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 96 } };
+    const a = addStickPerson(s, 300, 840, 320); s = setRig(a.scene, a.id, (r) => ({ ...r, view: 90 })); s = addProp(s, a.id, "cup", "haR").scene; s = applyLibAnim(s, a.id, A("walkcoffee"), { start: 0, loops: 4 }).scene;
+    const b = addStickPerson(s, 1080, 840, 320); s = setRig(b.scene, b.id, (r) => ({ ...r, view: 90 })); s = addProp(s, b.id, "broom", "haR").scene; s = applyLibAnim(s, b.id, A("sweep"), { start: 0, loops: 4, travel: false }).scene;
+    const c = addStickPerson(s, 1560, 840, 320); s = setRig(c.scene, c.id, (r) => ({ ...r, view: 60 })); s = addProp(s, c.id, "sword", "haR").scene; s = applyLibAnim(s, c.id, A("swordcombo"), { start: 0, loops: 1 }).scene; s = applyLibAnim(s, c.id, A("fightidle"), { start: 40, loops: 3 }).scene;
+    s = frames(s, 96);
+    s = note(s, "PROPS - Character > Props (objects in hands): pick a hand, click a prop (or attach one of your own objects).\nThe prop follows the hand in every pose, view and animation, and goes in front of / behind the body with the arm.\nLeft: Walk with coffee (library). Middle: Sweep with a broom. Right: Sword combo, then fight idle.\nPer prop: move it to the other hand, grip (along / across / turn / size), visible (keyable), detach.");
+    return { scene: s, select: c.id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

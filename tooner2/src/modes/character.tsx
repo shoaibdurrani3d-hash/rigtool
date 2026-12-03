@@ -22,6 +22,8 @@ import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/g
 import { ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
+import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
+import { deleteNodes } from "../core/doc";
 import { applyLibAnim, applyLibPose, canUseLibrary, type LibAnim, type LibPose, type MotionLib } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 
@@ -202,6 +204,29 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
   </>;
 }
 
+// props: objects in a hand (or on any bone) that follow it everywhere
+function PropsBox({ id, rig }: { id: Id; rig: Rig }) {
+  const sc = useApp((s) => s.doc.scene), [bone, setBone] = useState(rig.bones.some((b) => b.id === "haR") ? "haR" : rig.bones[rig.bones.length - 1]?.id ?? ""), [obj, setObj] = useState(""), [open, setOpen] = useState<string | null>(null);
+  const props = propsOfChar(sc, id), others = sc.root.filter((q) => q !== id && sc.nodes[q] && !rigOf(sc.nodes[q]) && sc.nodes[q].visible && !(sc.nodes[q].extra as { isGuide?: boolean } | undefined)?.isGuide);
+  const boneName = (b: string) => rig.bones.find((q) => q.id === b)?.name ?? b;
+  const add = (k: string) => { const r = addProp(S().doc.scene, id, k, bone); if (!r.id) { S().say("No such bone / character"); return; } S().setScene(r.scene, "Prop: " + k); setOpen(r.id); S().say(`${PROP_KINDS.find((q) => q.id === k)?.label} in ${boneName(bone)} - it follows the hand in every pose, view and animation`); };
+  const attach = () => { if (!obj) { S().say("Pick an object to attach first"); return; } S().setScene(attachObject(S().doc.scene, id, obj, bone), "Attach prop"); S().say(`"${sc.nodes[obj]?.name}" attached to ${boneName(bone)} where it is`); setOpen(obj); setObj(""); };
+  return <>
+    <label className="prop"><span>Hold in</span><select className="prop-bone" value={bone} onChange={(e) => setBone(e.target.value)}>{["haR", "haL"].filter((b) => rig.bones.some((q) => q.id === b)).map((b) => <option key={b} value={b}>{b === "haR" ? "Right hand" : "Left hand"}</option>)}{rig.bones.filter((b) => b.id !== "haR" && b.id !== "haL").map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+    <div className="prop-grid">{PROP_KINDS.map((k) => <button key={k.id} data-prop={k.id} className="mini prop-kind" title={`Put a ${k.label.toLowerCase()} in the ${boneName(bone)}`} onClick={() => add(k.id)}><b>{k.icon}</b> {k.label}</button>)}</div>
+    <div className="row"><select className="prop-obj" value={obj} onChange={(e) => setObj(e.target.value)} style={{ flex: 1 }}><option value="">Your object…</option>{others.map((q) => <option key={q} value={q}>{sc.nodes[q].name}</option>)}</select><button className="mini prop-attach" onClick={attach} title="Attach the object to the chosen bone where it is now (move it to the hand first)">Attach</button></div>
+    {props.length ? props.map((p) => { const g = p.info.grip ?? { x: 0, y: 0, rot: 0, s: 1 }, vis = (sc.nodes[p.id]?.opacity ?? 1) > 0.001, grip = (k: keyof typeof g, v: number) => S().setScene(setGrip(S().doc.scene, id, p.id, { ...g, [k]: v }), "Grip", "grip:" + p.id + k);
+      return <div key={p.id} className={"prop-row" + (open === p.id ? " open" : "")} data-pid={p.id}>
+        <div className="row"><button className="mini" onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? "▾" : "▸"}</button><b className="prop-name">{p.name}</b><select className="prop-move" value={p.bone} onChange={(e) => { S().setScene(moveProp(S().doc.scene, id, p.id, e.target.value), "Move prop"); S().say(`${p.name} now in ${boneName(e.target.value)}`); }}>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
+        {open === p.id ? <>
+          <label className="prop chk"><input type="checkbox" className="prop-visible" checked={vis} onChange={(e) => { const s0 = S().doc.scene, n = s0.nodes[p.id]; S().setScene({ ...s0, nodes: { ...s0.nodes, [p.id]: { ...n, opacity: e.target.checked ? 1 : 0 } } }, e.target.checked ? "Show prop" : "Hide prop"); }} /><span>Visible (key it to show / hide it in time)</span><KeyBtn id={p.id} p="opacity" label={p.name + " visible"} /></label>
+          {([["x", "Grip: along", -80, 80, 1], ["y", "Grip: across", -80, 80, 1], ["rot", "Grip: turn", -180, 180, 1], ["s", "Size", 0.2, 3, 0.05]] as [keyof typeof g, string, number, number, number][]).map(([k, lab, mn, mx, st]) => <label key={k} className="prop slider"><span>{lab}</span><input type="range" className={"prop-grip-" + k} min={mn} max={mx} step={st} value={g[k]} onChange={(e) => grip(k, +e.target.value)} /><code>{k === "s" ? g[k].toFixed(2) : Math.round(g[k])}</code></label>)}
+          <div className="row"><button className="mini prop-detach" onClick={() => { S().setScene(detachProp(S().doc.scene, id, p.id), "Detach prop"); S().say(p.name + " detached - a plain object again, where it was"); }}>Detach</button><button className="mini prop-delete" onClick={() => { S().setScene(deleteNodes(detachProp(S().doc.scene, id, p.id), [p.id]), "Delete prop"); S().say(p.name + " deleted"); }}>Delete</button></div>
+        </> : null}
+      </div>; }) : <p className="dim">No props yet: pick a hand and click a prop (or attach one of your objects).</p>}
+  </>;
+}
+
 // the pose + animation library (Tooner Studio's 665 poses / 164 animations, loaded the first time the section opens)
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
 async function loadLib() { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json")]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; }
@@ -275,7 +300,7 @@ const CHAR_EXAMPLES = [
   { id: "views", title: "1 · Turnaround: every view is a drawing" }, { id: "swing", title: "2 · Arms / legs in front of or behind the body" }, { id: "look", title: "3 · Head over the shoulder (own view turn)" },
   { id: "blink", title: "4 · Shape sets: the face blinks (Shape slider)" }, { id: "pose", title: "5 · Posing: turn bones (FK) and reach (IK)" }, { id: "stage", title: "6 · In the 3D world: walk toward the camera, then away" },
   { id: "rig", title: "7 · Rig your own art (person + animal)" }, { id: "keying", title: "8 · Keying every option (◆ buttons, Auto-key, box + I)" },
-  { id: "studio", title: "9 · Draw character views (views studio)" }, { id: "library", title: "10 · Pose and animation library (665 poses, 164 animations)" },
+  { id: "studio", title: "9 · Draw character views (views studio)" }, { id: "library", title: "10 · Pose and animation library (665 poses, 164 animations)" }, { id: "props", title: "11 · Props in hands (coffee, broom, sword…)" },
 ];
 
 // "▶ Demo" at the top of a section: opens the example that shows every option of that section in use
@@ -308,6 +333,7 @@ function Panel() {
       <Section id="ch-view" title={"🔄 View - " + ch.name} defaultOpen><Demo ids={["views", "studio"]} /><ViewBar id={ch.id} rig={rig} /></Section>
       <Section id="ch-bones" title="🦴 Bones and pose" defaultOpen><Demo ids={["pose", "keying", "swing", "look"]} /><BonesBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-lib" title="📚 Poses and animations (library)" defaultOpen><Demo ids={["library"]} /><LibraryBox id={ch.id} rig={rig} /></Section>
+      <Section id="ch-props" title="✋ Props (objects in hands)" defaultOpen><Demo ids={["props"]} /><PropsBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-part" title="🧩 Part and its views" defaultOpen><Demo ids={["blink", "studio"]} /><PartBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-stage" title="🎬 3D stage and timing"><Demo ids={["stage"]} /><StageBox id={ch.id} rig={rig} /></Section>
     </> : <p className="dim">Select a character to turn and pose it.</p>}

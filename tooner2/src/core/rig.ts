@@ -363,7 +363,12 @@ export function applyRigs(s0: Scene): Scene {
     // draw order: the view's own order, then the limbs that swing in front of / behind the body
     const cur = get(id) as typeof ch, ord = rig.order?.[nearestSlot(a)];
     let kids = cur.children;
-    if (ord?.length) { const rank = new Map(ord.map((q, i) => [q, i])); kids = [...kids].sort((x, y) => (rank.get(x) ?? -1) - (rank.get(y) ?? -1)); }
+    if (ord?.length) {      // parts added later (props, drawings) go just above a part on the same bone
+      const rank = new Map(ord.map((q, i) => [q, i])), boneRank = new Map<string, number>();
+      for (const p of rig.parts) { const k = rank.get(p.node); if (k !== undefined) boneRank.set(p.bone, Math.max(boneRank.get(p.bone) ?? -1, k)); }
+      const rk = (x: Id) => rank.get(x) ?? ((boneRank.get(partBone.get(x) ?? "") ?? -1.5) + 0.5);
+      kids = [...kids].sort((x, y) => rk(x) - rk(y));
+    }
     kids = depthOrder(rig, a, kids);
     if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
   }

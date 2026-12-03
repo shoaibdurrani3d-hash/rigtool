@@ -727,3 +727,16 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Tests: unit motionLib (5), browser `tests/browser/c3library.cjs`; charExamples (10 examples). Re-run: c1keyall, c1rig, c1views ok.
 - Next C3 steps: props in hands, two-character contact, foot-locked travel along a path / on the 3D stage, the owner's reference list
   (`TOONER2_POSE_LIST.md`) for what is still missing (climb / sword / magic / falls exist partly).
+
+### C3 step 2: props in hands
+- `core/props.ts`: a prop is a PART of the character bound to a bone (default the right hand, any bone possible), so it follows the
+  hand in every pose, view (mirror too) and library animation and goes in front of / behind the body with the arm. 12 ready-made
+  props drawn in character-height units (cup, phone, sword, broom, book, umbrella, ball, flag, microphone, lantern, bag, torch; a group
+  of shapes, held upright at the hand when added). Attach ANY object where it is (re-parented into the character, bound); grip offset
+  along / across, turn, size (bind = base bind x adjustment, kept in extra.prop); move to another bone; detach (plain object where it
+  is); delete. Visible = the prop opacity, keyable (key button).
+- applyRigs draw order: a part missing from the view order (props, studio drawings) goes just above the last part on its bone (was:
+  behind everything).
+- Character > "✋ Props (objects in hands)" section; example 11 (walk with coffee, sweep with a broom, sword combo in 3/4 view).
+- Tests: unit `props.test.ts` (4), browser `c3props.cjs` (8); charExamples (11). Re-run: c3library, c1views, c1keys, c2depth ok.
+- Next: two-character contact (hug, handshake, high five: hands pinned to the other character), props per view drawings.

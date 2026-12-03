@@ -404,3 +404,6 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 .lib-item.on { border-color: #4da3ff; box-shadow: 0 0 0 2px #4da3ff; background: #fff; color: #23232b; }
 .lib-tabs { margin-bottom: 4px; }
 .lib-grid button.lib-item, .lib-grid button.lib-item span { color: #23232b; }
+.prop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 3px; margin: 4px 0; }
+.prop-kind b { font-size: 14px; }
+.prop-row { border-top: 1px solid #2a3142; padding: 4px 0; } .prop-row .prop-name { flex: 1; }
