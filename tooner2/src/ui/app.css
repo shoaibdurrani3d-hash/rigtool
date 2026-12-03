@@ -407,3 +407,10 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 .prop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 3px; margin: 4px 0; }
 .prop-kind b { font-size: 14px; }
 .prop-row { border-top: 1px solid #2a3142; padding: 4px 0; } .prop-row .prop-name { flex: 1; }
+.lib-groups { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0; }
+.lib-save, .lib-beh { border-top: 1px solid #2a3142; margin-top: 6px; padding-top: 5px; }
+.lib-item { position: relative; } .lib-item .lib-del { position: absolute; top: 1px; right: 3px; font-style: normal; color: #a33; cursor: pointer; }
+.lib-item .lib-mine-ico { font-size: 34px; line-height: 66px; color: #c9a227; }
+.lib-perpart { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; } .lib-perpart > .dim { grid-column: 1 / -1; }
+.lib-grid button.lib-item { background: #f4f1ea; } .lib-grid button.lib-item.on { background: #ffffff; }
+.lib-grid button.lib-item:hover { background: #ffffff; color: #23232b; }

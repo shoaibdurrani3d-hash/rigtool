@@ -740,3 +740,14 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Character > "✋ Props (objects in hands)" section; example 11 (walk with coffee, sweep with a broom, sword combo in 3/4 view).
 - Tests: unit `props.test.ts` (4), browser `c3props.cjs` (8); charExamples (11). Re-run: c3library, c1views, c1keys, c2depth ok.
 - Next: two-character contact (hug, handshake, high five: hands pinned to the other character), props per view drawings.
+
+### C3 step 3: the pose panel settings of Tooner for Blender (owner screenshot 2026-12-03)
+- Library section now has, as the Blender add-on (inbetween.py / poses.py on branch claude/tooner-blender-20): Blend, Exaggerate (0..2:
+  every library bone x k), Mirror (left <-> right: side turns flip, forward / back swaps, body x flips), body parts Body / Head / Arms /
+  Hands / Legs / Feet (only those take the pose or animation; GROUPS in motionLib), Key it, Turn to the pose view, Rest pose, Save to
+  my library (name + tags, the bones' values as they are -> category "Mine", kept in localStorage t2.myPoses, ✕ removes).
+- In-between (`keyPoseBehaved`): style Smooth / Snappy (overshoot) / Elastic / Bounce / Stepped / Linear, Strength, Hold (breaks: a
+  key holding the old values at that share of the gap), Anticipation (a key at 35% of the move, the other way), Overlap (frames x depth:
+  head / upper arms / thighs 1, forearms / shins 2, hands / feet 3), per part style. The previous pose = the body's last key. Used
+  when a pose is keyed; for animations only with "Use the in-between settings" (else their own timing). Not taken over: wobble, stretch.
+- Tests: unit motionLib +3 (exaggerate / mirror / groups, my poses, in-betweens), browser c3library +6.

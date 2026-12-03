@@ -29,6 +29,29 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(st.first === 20 && st.last === 68, `(4) Walk keyed from frame 20 to 68 (2 loops): ${st.msg}`);
   await S(() => window.__t2.useApp.getState().setFrame(26)); await p.waitForTimeout(80);
   const th = await S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.fw.thR, cid); ok(Math.abs(th) > 1, "(4) it plays (thigh swing at frame 26: " + th.toFixed(1) + ")");
+  // the Tooner for Blender settings: exaggerate, mirror, body parts, my poses, in-betweens
+  await p.click('.lib-tabs button[data-tab="poses"]'); await p.selectOption(".lib-cat", ""); await p.fill(".lib-search", "woo"); await p.waitForTimeout(80);
+  const slide = async (sel, v) => { await p.$eval(sel, (el, v) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, String(v)); el.dispatchEvent(new Event("input", { bubbles: true })); }, v); await p.waitForTimeout(40); };
+  const rigNow = () => S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig, cid);
+  await p.uncheck(".lib-key"); await p.click('.lib-item[data-lib="woo"]'); const r1 = await rigNow();
+  await slide(".lib-exag", 1.5); await p.click('.lib-item[data-lib="woo"]'); const r2 = await rigNow();
+  ok(Math.abs(r2.pose.uaR - r1.pose.uaR * 1.5) < 0.01, `(6) Exaggerate 1.5: arm ${r1.pose.uaR.toFixed(1)} -> ${r2.pose.uaR.toFixed(1)}`);
+  await slide(".lib-exag", 1); await p.check(".lib-mirror"); await p.click('.lib-item[data-lib="woo"]'); const r3 = await rigNow();
+  ok(Math.abs(r3.pose.uaR + r1.pose.uaL) < 0.01, "(6) Mirror: the right arm does the left arm's move");
+  await p.uncheck(".lib-mirror");
+  for (const g of ["body", "head", "hands", "legs", "feet"]) await p.click(`.lib-groups button[data-g="${g}"]`);
+  await S((c) => { const a = window.__t2.useApp.getState(), sc = a.doc.scene, ch = sc.nodes[c]; a.setScene({ ...sc, nodes: { ...sc.nodes, [c]: { ...ch, extra: { ...ch.extra, rig: { ...ch.extra.rig, pose: { thR: 21 }, fw: {} } } } } }, "x"); }, cid);
+  await p.click('.lib-item[data-lib="woo"]'); const r4 = await rigNow();
+  ok(r4.pose.thR === 21 && Math.abs(r4.pose.uaR - r1.pose.uaR) < 0.01, "(7) Arms only: the arms take the pose, the legs keep theirs");
+  for (const g of ["body", "head", "hands", "legs", "feet"]) await p.click(`.lib-groups button[data-g="${g}"]`);
+  await p.fill(".lib-save-name", "Test pose"); await p.fill(".lib-save-tags", "testtag"); await p.click(".lib-save-btn"); await p.fill(".lib-search", "testtag"); await p.waitForTimeout(80);
+  const mineId = await p.$eval(".lib-item.mine", (e) => e.dataset.lib).catch(() => null); ok(!!mineId, "(8) Save current pose: it shows in the library (found by its tag)");
+  // in-between: hold (breaks) adds a holding key; the move is snappy (overshoot)
+  await p.check(".lib-key"); await p.fill(".lib-search", "relaxed"); await S(() => window.__t2.useApp.getState().setFrame(80)); await p.click('.lib-item[data-lib="relaxed"]');
+  await slide(".lib-hold", 0.5); await slide(".lib-overlap", 0); await p.fill(".lib-search", "woo"); await S(() => window.__t2.useApp.getState().setFrame(100)); await p.click('.lib-item[data-lib="woo"]'); await p.waitForTimeout(80);
+  const tk = await S((c) => window.__t2.useApp.getState().doc.scene.anim.tracks[c]["rig.r.uaR"].filter((k) => k.f >= 80).map((k) => [k.f, k.fx ? k.fx.k : k.o || ""]), cid);
+  ok(tk.some((k) => k[0] === 90) && tk.some((k) => k[0] === 100), "(9) In-between hold 0.5: a holding key half way (90), the pose at 100: " + JSON.stringify(tk));
+  ok(tk.some((k) => k[0] === 90 && k[1] === "overshoot"), "(9) the move into the pose is Snappy (overshoot)");
   await p.screenshot({ path: process.env.SHOT || "/tmp/c3library.png" });
   await p.click('.char-demo-btn[data-ex="library"]'); await p.waitForTimeout(500);
   const demo = await S(() => { const s = window.__t2.useApp.getState(); return { chars: Object.values(s.doc.scene.nodes).filter((n) => n.extra && n.extra.rig).length, playing: s.playing }; });

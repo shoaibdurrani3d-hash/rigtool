@@ -24,7 +24,7 @@ import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
 import { deleteNodes } from "../core/doc";
-import { applyLibAnim, applyLibPose, canUseLibrary, type LibAnim, type LibPose, type MotionLib } from "../core/motionLib";
+import { applyLibAnim, applyLibPose, canUseLibrary, capturePose, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 
 const S = () => useApp.getState();
@@ -230,32 +230,67 @@ function PropsBox({ id, rig }: { id: Id; rig: Rig }) {
 // the pose + animation library (Tooner Studio's 665 poses / 164 animations, loaded the first time the section opens)
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
 async function loadLib() { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json")]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; }
+// your own poses (saved from a character), kept on this computer
+const MY_KEY = "t2.myPoses";
+const loadMine = (): MyPose[] => { try { return JSON.parse(localStorage.getItem(MY_KEY) || "[]") as MyPose[]; } catch { return []; } };
+const saveMine = (l: MyPose[]) => { try { localStorage.setItem(MY_KEY, JSON.stringify(l)); } catch { /* */ } };
+const GROUP_LABEL: Record<Group, string> = { body: "Body", head: "Head", arms: "Arms", hands: "Hands", legs: "Legs", feet: "Feet" };
+const STYLES: [InStyle, string][] = [["smooth", "Smooth"], ["snappy", "Snappy (overshoot)"], ["elastic", "Elastic (wobble)"], ["bounce", "Bounce"], ["stepped", "Stepped (pop)"], ["linear", "Linear"]];
 function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const [data, setData] = useState(libCache), [tab, setTab] = useState<"poses" | "anims">("poses"), [q, setQ] = useState(""), [cat, setCat] = useState(""), [more, setMore] = useState(1), [last, setLast] = useState("");
   const [blend, setBlend] = useState(100), [keyIt, setKeyIt] = useState(true), [turn, setTurn] = useState(false), [loops, setLoops] = useState(2), [speed, setSpeed] = useState(1), [travel, setTravel] = useState(true);
+  const [exag, setExag] = useState(1), [mirror, setMirror] = useState(false), [groups, setGroups] = useState<Group[]>(Object.keys(GROUPS) as Group[]), [mine, setMine] = useState(loadMine), [saveName, setSaveName] = useState("My pose"), [saveTags, setSaveTags] = useState("");
+  const [useBeh, setUseBeh] = useState(true), [beh, setBeh] = useState<Behaviour>({ ...DEFAULT_BEH, parts: {} }), [animBeh, setAnimBeh] = useState(false);
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
   if (!canUseLibrary(rig)) return <p className="dim">The library drives person characters (the stick person, or art rigged as "Person (biped)").</p>;
   if (!data) return <p className="dim lib-loading">Loading 665 poses and 164 animations…</p>;
-  const list: (LibPose | LibAnim)[] = tab === "poses" ? data.lib.poses : data.lib.anims, cats = [...new Set(list.map((x) => x.cat))];
-  const ql = q.trim().toLowerCase(), shown = list.filter((x) => (!cat || x.cat === cat) && (!ql || (x.n + " " + x.cat + " " + x.id).toLowerCase().includes(ql))), N = 60 * more;
-  const usePose = (p: LibPose) => { const fr = S().frame; S().setScene(applyLibPose(S().doc.scene, id, p, { u: blend / 100, key: keyIt, frame: fr, turn }), "Pose: " + p.n, null, true); setLast(p.id); S().say(`Pose "${p.n}" (${p.v === "f" ? "front" : "side"} pose${blend < 100 ? ", " + blend + "% blend" : ""})${keyIt ? " keyed at frame " + fr : ""}`); };
-  const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(S().doc.scene, id, a, { start: fr, loops, speed, travel }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); S().say(`Animation "${a.n}": frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""} - press Space to play`); };
+  const myItems = mine as unknown as LibPose[];
+  const list: (LibPose | LibAnim)[] = tab === "poses" ? [...myItems, ...data.lib.poses] : data.lib.anims, cats = [...new Set(list.map((x) => x.cat))];
+  const ql = q.trim().toLowerCase(), shown = list.filter((x) => (!cat || x.cat === cat) && (!ql || (x.n + " " + x.cat + " " + x.id + " " + ((x as unknown as MyPose).tags ?? "")).toLowerCase().includes(ql))), N = 60 * more;
+  const popt = { exaggerate: exag, mirror, groups };
+  const parts = groups.length === 6 ? "" : " (" + groups.map((g) => GROUP_LABEL[g]).join(", ") + ")";
+  const usePose = (p: LibPose | MyPose) => { const fr = S().frame; S().setScene(applyLibPose(S().doc.scene, id, p as LibPose, { u: blend / 100, key: keyIt, frame: fr, turn, beh: useBeh ? beh : undefined, ...popt }), "Pose: " + p.n, null, true); setLast(p.id);
+    S().say(`Pose "${p.n}"${parts}${blend < 100 ? ", " + blend + "% blend" : ""}${exag !== 1 ? ", exaggerate " + exag.toFixed(2) : ""}${mirror ? ", mirrored" : ""}${keyIt ? " keyed at frame " + fr + (useBeh ? " (" + beh.style + " in-between)" : "") : ""}`); };
+  const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(S().doc.scene, id, a, { start: fr, loops, speed, travel, beh: animBeh ? beh : undefined, ...popt }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); S().say(`Animation "${a.n}"${parts}: frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - press Space to play`); };
+  const savePose = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; const nm = saveName.trim() || "My pose", item: MyPose = { id: "my_" + Date.now().toString(36), n: nm, cat: "Mine", tags: saveTags.trim(), native: capturePose(r) }, l = [item, ...mine]; setMine(l); saveMine(l); S().say(`"${nm}" saved in your poses (category Mine)`); };
+  const delMine = (pid: string) => { const l = mine.filter((m) => m.id !== pid); setMine(l); saveMine(l); S().say("Removed from your poses"); };
+  const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
+  const setB = (p: Partial<Behaviour>) => setBeh({ ...beh, ...p });
   return <>
-    <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length})</button><button className={tab === "anims" ? "on" : ""} data-tab="anims" onClick={() => { setTab("anims"); setCat(""); setMore(1); }}>Animations ({data.lib.anims.length})</button></div>
+    <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length + mine.length})</button><button className={tab === "anims" ? "on" : ""} data-tab="anims" onClick={() => { setTab("anims"); setCat(""); setMore(1); }}>Animations ({data.lib.anims.length})</button></div>
     <div className="row"><input className="lib-search" placeholder="Search: walk, sit, punch, happy…" value={q} onChange={(e) => { setQ(e.target.value); setMore(1); }} style={{ flex: 1 }} /></div>
     <label className="prop"><span>Category</span><select className="lib-cat" value={cat} onChange={(e) => { setCat(e.target.value); setMore(1); }}><option value="">All ({list.length})</option>{cats.map((c) => <option key={c} value={c}>{c} ({list.filter((x) => x.cat === c).length})</option>)}</select></label>
+    {tab === "poses" ? <label className="prop slider" title="0% = as it is, 100% = the pose"><span>Blend</span><input type="range" className="lib-blend" min={0} max={100} value={blend} onChange={(e) => setBlend(+e.target.value)} /><code>{blend}%</code></label> : null}
+    <label className="prop slider" title="Every bone further from its rest (1 = as drawn, 0 = rest, 2 = twice)"><span>Exaggerate</span><input type="range" className="lib-exag" min={0} max={2} step={0.05} value={exag} onChange={(e) => setExag(+e.target.value)} /><code>{exag.toFixed(2)}</code></label>
+    <label className="prop chk"><input type="checkbox" className="lib-mirror" checked={mirror} onChange={(e) => setMirror(e.target.checked)} /><span>Mirror (left and right exchanged)</span></label>
+    <div className="lib-groups" title="Only these body parts take the pose / animation (the others keep theirs)">{(Object.keys(GROUPS) as Group[]).map((g) => <button key={g} data-g={g} className={"mini" + (groups.includes(g) ? " on" : "")} onClick={() => { const n = groups.includes(g) ? groups.filter((x) => x !== g) : [...groups, g]; setGroups(n.length ? n : groups); }}>{GROUP_LABEL[g]}</button>)}</div>
     {tab === "poses" ? <>
-      <label className="prop slider"><span>Blend</span><input type="range" className="lib-blend" min={0} max={100} value={blend} onChange={(e) => setBlend(+e.target.value)} /><code>{blend}%</code></label>
       <label className="prop chk"><input type="checkbox" className="lib-key" checked={keyIt} onChange={(e) => setKeyIt(e.target.checked)} /><span>Key it at the playhead</span></label>
       <label className="prop chk" title="Front poses show best from the front, side poses from the side"><input type="checkbox" className="lib-turn" checked={turn} onChange={(e) => setTurn(e.target.checked)} /><span>Turn to the pose's view</span></label>
+      <div className="row"><button className="mini lib-rest" onClick={restPose}>↺ Rest pose</button></div>
     </> : <>
       <label className="prop slider"><span>Loops</span><input type="range" className="lib-loops" min={1} max={12} value={loops} onChange={(e) => setLoops(+e.target.value)} /><code>{loops}</code></label>
       <label className="prop slider"><span>Speed</span><input type="range" className="lib-speed" min={0.25} max={3} step={0.05} value={speed} onChange={(e) => setSpeed(+e.target.value)} /><code>{speed.toFixed(2)}×</code></label>
       <label className="prop chk" title="Walks / runs move the character forward by their stride (side views)"><input type="checkbox" className="lib-travel" checked={travel} onChange={(e) => setTravel(e.target.checked)} /><span>Move forward (walks, runs)</span></label>
+      <label className="prop chk" title="Off: the animation's own timing (linear between its keys). On: every key gets the In-between settings below"><input type="checkbox" className="lib-animbeh" checked={animBeh} onChange={(e) => setAnimBeh(e.target.checked)} /><span>Use the in-between settings</span></label>
     </>}
     <p className="dim">{shown.length} {tab === "poses" ? "poses" : "animations"} · click one: {tab === "poses" ? "the character takes the pose" : "its keys go in at the playhead"}</p>
-    <div className="lib-grid">{shown.slice(0, N).map((x) => { const th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} className={"lib-item" + (last === x.id ? " on" : "")} title={`${x.n} · ${x.cat}${"v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : null}<span>{x.n}</span></button>; })}</div>
+    <div className="lib-grid">{shown.slice(0, N).map((x) => { const isMine = (x as unknown as MyPose).native !== undefined, th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} className={"lib-item" + (last === x.id ? " on" : "") + (isMine ? " mine" : "")} title={`${x.n} · ${x.cat}${isMine ? "" : "v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : <b className="lib-mine-ico">★</b>}<span>{x.n}</span>{isMine ? <i className="lib-del" title="Remove from your poses" onClick={(e) => { e.stopPropagation(); delMine(x.id); }}>✕</i> : null}</button>; })}</div>
     {shown.length > N ? <button className="mini lib-more" onClick={() => setMore(more + 1)}>Show more ({shown.length - N} left)</button> : null}
+    {tab === "poses" ? <div className="lib-save"><b>Save to my library</b>
+      <label className="prop"><span>Name</span><input className="lib-save-name" value={saveName} onChange={(e) => setSaveName(e.target.value)} /></label>
+      <label className="prop"><span>Tags</span><input className="lib-save-tags" placeholder="happy, sit…" value={saveTags} onChange={(e) => setSaveTags(e.target.value)} /></label>
+      <button className="mini lib-save-btn" onClick={savePose}>💾 Save current pose</button></div> : null}
+    <div className="lib-beh"><label className="prop chk" title="How the character gets from its last key to a keyed pose"><input type="checkbox" className="lib-usebeh" checked={useBeh} onChange={(e) => setUseBeh(e.target.checked)} /><b>In-between</b></label>
+      {useBeh || animBeh ? <>
+        <label className="prop"><span>Style</span><select className="lib-style" value={beh.style} onChange={(e) => setB({ style: e.target.value as InStyle })}>{STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <label className="prop slider" title="How strong the overshoot / wobble / bounce is"><span>Strength</span><input type="range" className="lib-strength" min={0} max={1} step={0.05} value={beh.amount} onChange={(e) => setB({ amount: +e.target.value })} /><code>{beh.amount.toFixed(2)}</code></label>
+        <label className="prop slider" title="Breaks: the old pose holds this share of the gap before it moves"><span>Hold (breaks)</span><input type="range" className="lib-hold" min={0} max={0.9} step={0.05} value={beh.hold} onChange={(e) => setB({ hold: +e.target.value })} /><code>{beh.hold.toFixed(2)}</code></label>
+        <label className="prop slider" title="A small wind-up the other way before the move"><span>Anticipation</span><input type="range" className="lib-antic" min={0} max={1} step={0.05} value={beh.anticipate} onChange={(e) => setB({ anticipate: +e.target.value })} /><code>{beh.anticipate.toFixed(2)}</code></label>
+        <label className="prop slider" title="Frames: parts further from the body arrive later (arms, then forearms, then hands)"><span>Overlap</span><input type="range" className="lib-overlap" min={0} max={4} step={0.25} value={beh.overlap} onChange={(e) => setB({ overlap: +e.target.value })} /><code>{beh.overlap.toFixed(2)}</code></label>
+        <div className="lib-perpart"><span className="dim">Per part:</span>{(Object.keys(GROUPS) as Group[]).map((g) => <label key={g} className="prop"><span>{GROUP_LABEL[g]}</span><select className={"lib-part-" + g} value={beh.parts?.[g] ?? ""} onChange={(e) => setB({ parts: { ...(beh.parts ?? {}), [g]: (e.target.value || undefined) as InStyle | undefined } })}><option value="">Same</option>{STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>)}</div>
+      </> : null}
+    </div>
   </>;
 }
 

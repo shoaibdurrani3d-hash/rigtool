@@ -11,7 +11,7 @@ declare const __dirname: string;
 import { emptyScene } from "../../src/core/doc";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { boneAngle, boneTip, poseBones, restAt, rigOf, setRig } from "../../src/core/rig";
-import { applyLibAnim, applyLibPose, canUseLibrary, libPoseRig, type MotionLib } from "../../src/core/motionLib";
+import { applyLibAnim, applyLibPose, canUseLibrary, capturePose, keyPoseBehaved, libPoseRig, myPoseRig, type MotionLib } from "../../src/core/motionLib";
 import LIB from "../../src/data/stickrigLib.json";
 
 const lib = LIB as unknown as MotionLib;
@@ -51,5 +51,30 @@ describe("Tooner Studio library on a Tooner 2 person", () => {
     expect(r.end).toBe(48); expect(s.anim!.frames).toBe(48);
     expect(tr["rig.f.thR"].length).toBe(walk.keys.length * 2 - 1);
     const tx = tr["t.x"]; expect(tx.length).toBe(3); expect((tx[2].v as number) - (tx[0].v as number)).toBeGreaterThan(50);
+  });
+  it("exaggerate, mirror and body-part groups (as in Tooner for Blender)", () => {
+    const { scene, id } = make(), r0 = rigOf(scene.nodes[id])!, p = lib.poses.find((q) => q.id === "contrapposto")!;
+    const a = libPoseRig(r0, p), x2 = libPoseRig(r0, p, { exaggerate: 2 }), m = libPoseRig(r0, p, { mirror: true }), arms = libPoseRig({ ...r0, pose: { thR: 33 } }, p, { groups: ["arms"] });
+    expect(x2.pose.uaR).toBeCloseTo(a.pose.uaR * 2, 6);
+    expect(m.pose.uaR).toBeCloseTo(-a.pose.uaL, 6); expect(m.pose.thL).toBeCloseTo(-a.pose.thR, 6);
+    expect(arms.pose.uaR).toBeCloseTo(a.pose.uaR, 6); expect(arms.pose.thR).toBe(33);      // legs kept
+  });
+  it("my poses: capture a character's pose, apply it back", () => {
+    const { scene, id } = make(), r0 = rigOf(scene.nodes[id])!, posed = { ...r0, pose: { uaR: 40 }, fw: { thL: 25 }, root: { x: 3, y: 9 } };
+    const mine = { id: "m1", n: "Mine 1", cat: "Mine" as const, native: capturePose(posed) }, back = myPoseRig(r0, mine);
+    expect(back.pose.uaR).toBe(40); expect(back.fw!.thL).toBe(25); expect(back.root).toEqual({ x: 3, y: 9 });
+  });
+  it("in-betweens: hold (breaks), anticipation, overlap (hands arrive later), snappy / stepped curves", () => {
+    const { scene, id } = make(); let s = { ...scene, anim: { fps: 24, frames: 60, tracks: {} } } as typeof scene;
+    const r0 = rigOf(s.nodes[id])!, A = libPoseRig(r0, lib.poses.find((q) => q.id === "relaxed")!), B = libPoseRig(r0, lib.poses.find((q) => q.id === "woo")!);
+    s = keyPoseBehaved(s, id, A, 0); s = keyPoseBehaved(s, id, B, 20, { style: "snappy", amount: 0.5, hold: 0.25, anticipate: 0.5, overlap: 1 });
+    const t = s.anim!.tracks[id]["rig.r.uaR"], fs = t.map((k) => k.f);
+    expect(fs).toContain(5);      // hold: the old pose holds 25% of the gap
+    const ant = t.find((k) => k.f === 10)!; expect(Math.sign((ant.v as number) - (t[0].v as number))).toBe(-Math.sign((B.pose.uaR ?? 0) - (t[0].v as number)));      // wind-up the other way
+    expect(fs).toContain(21);      // upper arm: depth 1 -> 1 frame later
+    expect(s.anim!.tracks[id]["rig.r.haR"].map((k) => k.f)).toContain(23);      // hand: depth 3
+    expect(t.find((k) => k.f === 10)!.fx?.k).toBe("overshoot");      // the move into the pose is snappy
+    s = keyPoseBehaved(s, id, A, 40, { style: "stepped", amount: 0.5, hold: 0, anticipate: 0, overlap: 0 });
+    expect(s.anim!.tracks[id]["rig.r.uaR"].find((k) => k.f === 21)!.o).toBe("hold");
   });
 });

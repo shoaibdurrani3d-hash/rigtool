@@ -6,8 +6,8 @@
 // the other views (a side walk is a walk toward the camera from the front). The hips' side value is the on-screen tilt of the whole body.
 // Every pose stands on the ground (its lowest point at the feet line) unless it says not to (ng); lift raises it, x moves it.
 import type { Id, Scene } from "./types";
-import { boneTip, poseBones, restAt, rigOf, setRig, twoAngles, viewSide, type Bone, type Rig } from "./rig";
-import { setKey } from "./anim";
+import { boneTip, counterparts, poseBones, restAt, rigOf, setRig, twoAngles, viewSide, type Bone, type Rig } from "./rig";
+import { easeKeys, fxKeys, setKey, valueAt } from "./anim";
 
 export interface SRPose { v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number }
 export interface LibPose extends SRPose { id: string; n: string; cat: string }
@@ -39,7 +39,34 @@ function seen(r: Rig, p: SRPose): Map<string, number> {
 }
 const fwSignOf = (b: Bone) => (Math.sin((restAt(b, 90).ang * Math.PI) / 180) < -0.3 ? 1 : -1);
 // a library pose on a rig: its bones' angles (front pose -> side to side, side pose -> forward / back), standing on the ground
-export function libPoseRig(r: Rig, p: SRPose): Rig {
+// options (as in Tooner for Blender's pose panel): exaggerate = every bone further from its rest (1 = as drawn), mirror = the pose
+// with left and right exchanged, groups = only these body parts take the pose (the others keep theirs)
+export interface PoseOpt { exaggerate?: number; mirror?: boolean; groups?: Group[] }
+export type Group = "body" | "head" | "arms" | "hands" | "legs" | "feet";
+export const GROUPS: Record<Group, string[]> = { body: ["hips", "chest"], head: ["neck", "head"], arms: ["uaR", "faR", "uaL", "faL"], hands: ["haR", "haL"], legs: ["thR", "shR", "thL", "shL"], feet: ["ftR", "ftL"] };
+export const GROUP_OF: Record<string, Group> = Object.fromEntries(Object.entries(GROUPS).flatMap(([g, bs]) => bs.map((b) => [b, g as Group])));
+function finish(r: Rig, nr: Rig, opt: PoseOpt): Rig {
+  let out = nr;
+  if (opt.exaggerate !== undefined && opt.exaggerate !== 1) { const k = opt.exaggerate, sc = (o: Record<string, number> | undefined) => Object.fromEntries(Object.entries(o ?? {}).map(([b, v]) => [b, LIB_BONES.includes(b) ? v * k : v])); out = { ...out, pose: sc(out.pose), fw: sc(out.fw) }; }
+  if (opt.mirror) {      // left <-> right: side turns flip, forward / back stays
+    const cp = counterparts(out), m = (id: string) => cp.get(id) ?? id, P = out.pose, F = out.fw ?? {};
+    out = { ...out, pose: Object.fromEntries(Object.keys(P).map((b) => [b, -(P[m(b)] ?? 0)])), fw: Object.fromEntries(Object.keys(F).map((b) => [b, F[m(b)] ?? 0])), root: out.root ? { ...out.root, x: -out.root.x } : out.root };
+  }
+  return out;
+}
+function onlyGroups(r: Rig, nr: Rig, groups?: Group[]): Rig {
+  if (!groups || groups.length === 6) return nr;
+  const pose = { ...r.pose }, fw = { ...(r.fw ?? {}) };
+  for (const b of LIB_BONES) if (groups.includes(GROUP_OF[b])) { pose[b] = nr.pose[b] ?? 0; fw[b] = nr.fw?.[b] ?? 0; }
+  return { ...nr, pose, fw, root: groups.includes("body") || groups.includes("legs") ? nr.root : r.root, pins: r.pins };
+}
+// stand on the ground: the lowest point (any joint, the head's bottom) on the feet line, as seen in view sl
+function ground(r: Rig, nr: Rig, sl: number): Rig {
+  const M = poseBones({ ...nr, root: { x: 0, y: 0 } }, sl), M0 = poseBones({ ...r, pose: {}, fw: {}, root: undefined, pins: undefined }, 0);
+  const low = (MM: Map<string, number[]>, rr: Rig, a: number) => { let y = -Infinity; for (const b of rr.bones) { const m = MM.get(b.id)! as never, t = boneTip(m, restAt(b, a).len); y = Math.max(y, (m as number[])[5], t[1]); } const hd = rr.bones.find((q) => q.role === "head"); if (hd) { const m = MM.get(hd.id)!; y = Math.max(y, m[5] + restAt(hd, a).len * 0.1); } return y; };
+  return { ...nr, root: { x: nr.root?.x ?? 0, y: low(M0 as never, r, 0) - low(M as never, nr, sl) } };
+}
+export function libPoseRig(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
   const two = twoAngles(r), side = p.v !== "f", vals = seen(r, p), by = new Map(r.bones.map((b) => [b.id, b]));
   const pose = { ...r.pose }, fw = { ...(r.fw ?? {}) };
   for (const [id, v] of vals) {
@@ -50,15 +77,62 @@ export function libPoseRig(r: Rig, p: SRPose): Rig {
     else { fw[id] = v * fwSignOf(b); pose[id] = 0; }
   }
   const k = legLen(r) / 150;
-  let nr: Rig = { ...r, pose, fw, pins: undefined, root: { x: (p.x ?? 0) * k, y: 0 } };
-  if (!p.ng) {      // stand on the ground: the lowest point (any joint, the head's bottom) on the feet line, as in the pose's own view
-    const sl = side ? 90 : 0, M = poseBones({ ...nr, root: { x: 0, y: 0 } }, sl), M0 = poseBones({ ...r, pose: {}, fw: {}, root: undefined, pins: undefined }, 0);
-    const low = (MM: Map<string, ReturnType<typeof poseBones> extends Map<string, infer V> ? V : never>, rr: Rig, a: number) => { let y = -Infinity; for (const b of rr.bones) { const m = MM.get(b.id)!, t = boneTip(m, restAt(b, a).len); y = Math.max(y, m[5], t[1]); } const hd = rr.bones.find((q) => q.role === "head"); if (hd) { const m = MM.get(hd.id)!; y = Math.max(y, m[5] + restAt(hd, a).len * 0.1); } return y; };
-    const ground = low(M0, r, 0), now = low(M, nr, sl);
-    nr = { ...nr, root: { x: nr.root!.x, y: ground - now } };
-  }
+  let nr: Rig = finish(r, { ...r, pose, fw, pins: undefined, root: { x: (p.x ?? 0) * k, y: 0 } }, opt);
+  if (!p.ng) nr = ground(r, nr, side ? 90 : 0);
   if (p.lift) nr = { ...nr, root: { x: nr.root!.x, y: nr.root!.y - p.lift * k } };
-  return nr;
+  return onlyGroups(r, nr, opt.groups);
+}
+// a pose of your own (saved from a character: its bones' values as they are)
+export interface MyPose { id: string; n: string; cat: "Mine"; tags?: string; native: { pose: Record<string, number>; fw: Record<string, number>; root: { x: number; y: number } } }
+export const capturePose = (r: Rig): MyPose["native"] => ({ pose: Object.fromEntries(LIB_BONES.map((b) => [b, r.pose[b] ?? 0])), fw: Object.fromEntries(LIB_BONES.map((b) => [b, r.fw?.[b] ?? 0])), root: { x: r.root?.x ?? 0, y: r.root?.y ?? 0 } });
+export function myPoseRig(r: Rig, m: MyPose, opt: PoseOpt = {}): Rig {
+  const nr = finish(r, { ...r, pose: { ...r.pose, ...m.native.pose }, fw: { ...(r.fw ?? {}), ...m.native.fw }, root: { ...m.native.root }, pins: undefined }, opt);
+  return onlyGroups(r, nr, opt.groups);
+}
+export const anyPoseRig = (r: Rig, p: SRPose | MyPose, opt: PoseOpt = {}): Rig => ("native" in p ? myPoseRig(r, p as MyPose, opt) : libPoseRig(r, p as SRPose, opt));
+
+// ---- in-betweens (as in Tooner for Blender): how the character gets from the last key to this pose ----
+// style: smooth | snappy (overshoots and settles) | elastic (wobbles) | bounce | stepped (pops) | linear; amount 0..1;
+// hold 0..1 = "breaks": the old pose holds that share of the gap first; anticipate 0..1 = a small wind-up the other way; overlap =
+// frames: parts further from the body arrive later (head / arms / thighs 1 step, forearms / shins 2, hands / feet 3); parts =
+// a style per body part
+export type InStyle = "smooth" | "snappy" | "elastic" | "bounce" | "stepped" | "linear";
+export interface Behaviour { style: InStyle; amount: number; hold: number; anticipate: number; overlap: number; parts?: Partial<Record<Group, InStyle>> }
+export const DEFAULT_BEH: Behaviour = { style: "snappy", amount: 0.5, hold: 0, anticipate: 0, overlap: 1.5 };
+export const DEPTH: Record<string, number> = { hips: 0, chest: 0, neck: 1, head: 1, uaR: 1, uaL: 1, thR: 1, thL: 1, faR: 2, faL: 2, shR: 2, shL: 2, haR: 3, haL: 3, ftR: 3, ftL: 3 };
+const propsOfBone = (b: string, two: boolean) => (two ? ["rig.r." + b, "rig.f." + b] : ["rig.r." + b]);
+function styleSegment(s: Scene, id: Id, p: string, from: number, st: InStyle, a: number): Scene {
+  const sel = [{ id, p, f: from }];
+  if (st === "stepped") return easeKeys(s, sel, "hold");
+  if (st === "linear") return easeKeys(s, sel, "linear");
+  if (st === "smooth") return easeKeys(easeKeys(s, sel, "ease"), sel, "ease");
+  return fxKeys(s, sel, st === "snappy" ? { k: "overshoot", a: 0.3 + 1.7 * a } : st === "elastic" ? { k: "elastic", a: 0.4 + 1.2 * a, n: 3, d: 7 - 3 * a } : { k: "bounce", a: 0.3 + 0.6 * a, n: 3 });
+}
+// key a pose at frame f with the in-between behaviour from the character's previous key (pose = the target rig values)
+export function keyPoseBehaved(s: Scene, id: Id, target: Rig, f: number, beh: Behaviour = DEFAULT_BEH, groups?: Group[]): Scene {
+  const r = rigOf(s.nodes[id]); if (!r) return s;
+  const two = twoAngles(r), tr = s.anim?.tracks[id] ?? {}, bones = LIB_BONES.filter((b) => !groups || groups.length === 6 || groups.includes(GROUP_OF[b]));
+  const all = bones.flatMap((b) => propsOfBone(b, two)).concat(["rig.root.x", "rig.root.y"]);
+  // the last pose's frame: the body's keys (the parts further out may sit a few frames later - overlap)
+  let prev: number | undefined; const body = all.filter((p) => /^rig\.(r|f)\.(hips|chest)$|^rig\.root\./.test(p)), from = body.some((p) => tr[p]?.length) ? body : all;
+  for (const p of from) for (const k of tr[p] ?? []) if (k.f < f - 0.5 && (prev === undefined || k.f > prev)) prev = k.f;
+  const gap = prev === undefined ? 0 : f - prev, start = prev === undefined ? f : prev + gap * Math.min(0.9, beh.hold);
+  const val = (p: string): number => { const b = p.slice(6), v = p.startsWith("rig.root.") ? (target.root as Record<string, number> | undefined)?.[p.slice(9)] ?? 0 : p.startsWith("rig.f.") ? target.fw?.[b] ?? 0 : target.pose[b] ?? 0; return v; };
+  const old = (p: string): number | undefined => { const t = tr[p]; return t?.length && prev !== undefined ? Number(valueAt(t, prev)) : undefined; };
+  let out = s;
+  for (const p of all) {
+    const bone = p.startsWith("rig.root.") ? "hips" : p.slice(6), delay = prev === undefined ? 0 : Math.round(beh.overlap * (DEPTH[bone] ?? 1)), vNew = val(p), vOld = old(p);
+    if (vOld !== undefined && prev !== undefined) {
+      if (beh.hold > 0 && gap > 2) out = setKey(out, id, p, Math.round(start), vOld);
+      if (beh.anticipate > 0 && gap > 3 && Math.abs(vNew - vOld) > 1e-6) out = setKey(out, id, p, Math.round(start + (f - start) * 0.35), vOld + (vOld - vNew) * beh.anticipate * 0.6);
+    }
+    out = setKey(out, id, p, f + delay, vNew);
+    if (prev !== undefined) {      // the move into this pose gets the style (the part's own when set)
+      const keys = out.anim!.tracks[id][p], into = [...keys].filter((k) => k.f < f + delay - 0.5).pop();
+      if (into) out = styleSegment(out, id, p, into.f, beh.parts?.[GROUP_OF[bone]] ?? beh.style, beh.amount);
+    }
+  }
+  return out;
 }
 // blend from the rig's pose toward a library pose (0 = as it is, 1 = the pose)
 export function blendRig(r: Rig, to: Rig, u: number): Rig {
@@ -67,18 +141,18 @@ export function blendRig(r: Rig, to: Rig, u: number): Rig {
   return { ...to, pose: mix(r.pose, to.pose), fw: mix(r.fw, to.fw), root: { x: (r.root?.x ?? 0) + ((to.root?.x ?? 0) - (r.root?.x ?? 0)) * u, y: (r.root?.y ?? 0) + ((to.root?.y ?? 0) - (r.root?.y ?? 0)) * u } };
 }
 // keys for every value a pose sets, at frame f
-function keyRig(s: Scene, id: Id, r: Rig, f: number): Scene {
+function keyRig(s: Scene, id: Id, r: Rig, f: number, groups?: Group[]): Scene {
   let out = s;
-  for (const b of LIB_BONES) { out = setKey(out, id, "rig.r." + b, f, r.pose[b] ?? 0); if (twoAngles(r)) out = setKey(out, id, "rig.f." + b, f, r.fw?.[b] ?? 0); }
+  for (const b of LIB_BONES) { if (groups && groups.length < 6 && !groups.includes(GROUP_OF[b])) continue; out = setKey(out, id, "rig.r." + b, f, r.pose[b] ?? 0); if (twoAngles(r)) out = setKey(out, id, "rig.f." + b, f, r.fw?.[b] ?? 0); }
   out = setKey(out, id, "rig.root.x", f, r.root?.x ?? 0); out = setKey(out, id, "rig.root.y", f, r.root?.y ?? 0);
   return out;
 }
 // apply a pose to a character (blend u), keyed at frame f when key is on
-export function applyLibPose(s: Scene, charId: Id, p: SRPose, opt: { u?: number; key?: boolean; frame?: number; turn?: boolean } = {}): Scene {
+export function applyLibPose(s: Scene, charId: Id, p: SRPose | MyPose, opt: { u?: number; key?: boolean; frame?: number; turn?: boolean; beh?: Behaviour } & PoseOpt = {}): Scene {
   const r = rigOf(s.nodes[charId]); if (!r) return s;
-  let to = libPoseRig(r, p); if (opt.turn) to = { ...to, view: p.v === "f" ? 0 : 90 };
+  let to = anyPoseRig(r, p, opt); if (opt.turn && !("native" in p)) to = { ...to, view: (p as SRPose).v === "f" ? 0 : 90 };
   const nr = blendRig(r, to, opt.u ?? 1); let out = setRig(s, charId, () => nr);
-  if (opt.key) out = keyRig(out, charId, rigOf(out.nodes[charId])!, opt.frame ?? 0);
+  if (opt.key) out = opt.beh ? keyPoseBehaved(out, charId, rigOf(out.nodes[charId])!, opt.frame ?? 0, opt.beh, opt.groups) : keyRig(out, charId, rigOf(out.nodes[charId])!, opt.frame ?? 0, opt.groups);
   return out;
 }
 // how far one cycle of a walking / running animation carries the character (side view, character units)
@@ -90,13 +164,14 @@ export function cycleTravel(r: Rig, a: LibAnim): number {
 }
 // put an animation on a character from frame `start`: every key of the clip (24 fps clips, scaled to the scene's fps and the speed),
 // repeated `loops` times when it loops; travel = it moves forward (side views) by its stride
-export function applyLibAnim(s: Scene, charId: Id, a: LibAnim, opt: { start?: number; loops?: number; speed?: number; travel?: boolean } = {}): { scene: Scene; end: number } {
+export function applyLibAnim(s: Scene, charId: Id, a: LibAnim, opt: { start?: number; loops?: number; speed?: number; travel?: boolean; beh?: Behaviour } & PoseOpt = {}): { scene: Scene; end: number } {
   const ch = s.nodes[charId], r = rigOf(ch); if (!ch || !r) return { scene: s, end: opt.start ?? 0 };
   const fps = s.anim?.fps ?? 24, k = fps / 24 / Math.max(0.1, opt.speed ?? 1), start = opt.start ?? 0, loops = a.loop ? Math.max(1, Math.round(opt.loops ?? 2)) : 1;
   let out = s; const fr = (f: number) => Math.round(start + f * k);
   for (let c = 0; c < loops; c++) for (const [f, p] of a.keys) {
     if (c < loops - 1 && f >= a.len && a.loop) continue;      // the closing key of a cycle = the next cycle's first
-    out = keyRig(out, charId, libPoseRig(r, p), fr(c * a.len + f));
+    const tg = libPoseRig(r, p, opt), at = fr(c * a.len + f);
+    out = opt.beh ? keyPoseBehaved(out, charId, tg, at, opt.beh, opt.groups) : keyRig(out, charId, tg, at, opt.groups);
   }
   const end = fr(loops * a.len);
   const dir = Math.sin((viewSide(r.view).a * Math.PI) / 180) * (viewSide(r.view).mirror ? -1 : 1);
