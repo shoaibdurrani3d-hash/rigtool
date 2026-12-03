@@ -709,3 +709,21 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   move / rotation / size (t.x / t.y / t.rot / t.sx / t.sy; not while on the 3D stage).
 - Tests: rig3 unit +1 (same body place / tilt / size in every view), c1keyall + Size (6), c1rig slider click (narrower slider),
   c1timeline (no forward / back row). Re-run: charExamples, c1pose, c1keys, c1views, c2depth, unit rig / stage / charViews all ok.
+
+### C3 step 1: the Tooner Studio pose + animation library (owner 2026-12-03: "grab the 665 poses and 164 animations")
+- `tooner2/scripts/import-stickrig.cjs` reads the StickRig library at the repo root (src/core.js, poses.js, anims.js, library.js,
+  thumbs.js - not changed) and writes `tooner2/src/data/stickrigLib.json` (665 poses in 28 categories, 164 animations in 11) +
+  `stickrigThumbs.json` (829 PNG pictures, base64). Both load lazily (own chunks, 28 + 177 KB gzip) when the library section opens.
+- `core/motionLib.ts`: a StickRig pose on a person rig (bone ids of bipedBones): front poses -> side-to-side angles, side poses ->
+  forward / back angles (two angles per bone: a side walk also reads from the front); b = hips (front: on-screen tilt, side: bow), s =
+  chest, h = neck, a / l = upper + lower limbs (minus the rest angle of the view), f = feet (flat / rel / abs as in StickRig); stands on
+  the ground (lowest joint or head bottom on the feet line) unless ng; lift, x scaled by leg length / 150. Not used: sq (squash),
+  face sliders (t, m, o, br, e), hand gestures (hg / g). `applyLibPose` (blend 0..1, key at the playhead, turn to the pose view),
+  `applyLibAnim` (keys of every key pose, 24 fps clips scaled to the scene fps and speed, loops, travel: side views move t.x by the
+  stride from the travel key, not on the 3D stage).
+- Character > "📚 Poses and animations (library)": Poses / Animations tabs, search, category, picture grid, Blend %, key it, turn to
+  the pose view; Loops, Speed, Move forward. Example 10 (Walk 3 loops + Wave; Celebrate + Dance).
+- Checked: every non-squash pose (658) matches StickRig's own solver to < 0.5 deg in its own view (`tests/unit/motionLib.test.ts`).
+- Tests: unit motionLib (5), browser `tests/browser/c3library.cjs`; charExamples (10 examples). Re-run: c1keyall, c1rig, c1views ok.
+- Next C3 steps: props in hands, two-character contact, foot-locked travel along a path / on the 3D stage, the owner's reference list
+  (`TOONER2_POSE_LIST.md`) for what is still missing (climb / sword / magic / falls exist partly).

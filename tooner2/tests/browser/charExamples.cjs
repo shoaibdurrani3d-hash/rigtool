@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.keyboard.press("Escape");
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-example");
   const ids = await p.$$eval(".char-example", (bs) => bs.map((x) => x.dataset.ex));
-  ok(ids.length === 9, `(1) ${ids.length} examples listed`);
+  ok(ids.length === 10, `(1) ${ids.length} examples listed`);
   const shots = { views: [0, 24, 60], swing: [0, 12, 24], look: [0, 20, 64], blink: [0, 33, 73], pose: [0, 24, 30], stage: [0, 30, 80], rig: [0, 16, 36] };
   for (const id of ids) {
     const n0 = await S(() => window.__t2.useApp.getState().tabs.length);

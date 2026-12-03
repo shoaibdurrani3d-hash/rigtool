@@ -396,3 +396,11 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 .keybtn { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; margin-left: 3px; font-size: 12px; line-height: 18px; color: #6b7386; background: transparent; border: 1px solid #3d4660; }
 .keybtn.anim { color: #e0a030; border-color: #7a5a20; } .keybtn.on { color: #ff4d5a; border-color: #ff4d5a; background: #3a1418; }
 .char-demo { margin: 2px 0 6px; } .char-demo-btn { color: #9fd0ff; border-color: #2f6fd0; }
+/* pose + animation library */
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; margin: 4px 0; max-height: 420px; overflow-y: auto; }
+.lib-item { display: flex; flex-direction: column; align-items: center; padding: 3px 2px; background: #f4f1ea; color: #23232b; border: 2px solid #3d4660; border-radius: 5px; font-size: 10px; line-height: 1.15; min-height: 92px; }
+.lib-item img { width: 60px; height: 66px; object-fit: contain; }
+.lib-item span { text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.lib-item.on { border-color: #4da3ff; box-shadow: 0 0 0 2px #4da3ff; background: #fff; color: #23232b; }
+.lib-tabs { margin-bottom: 4px; }
+.lib-grid button.lib-item, .lib-grid button.lib-item span { color: #23232b; }

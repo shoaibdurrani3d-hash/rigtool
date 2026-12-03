@@ -6,6 +6,8 @@ import { addStickPerson } from "../core/stickPerson";
 import { applyPose, newAnim, setKey } from "../core/anim";
 import { setRig } from "../core/rig";
 import { groundAt } from "../core/stage";
+import { applyLibAnim, type MotionLib } from "../core/motionLib";
+import LIB from "../data/stickrigLib.json";
 import { applyWorldTemplate } from "../world/templates";
 import { rigSelection } from "./character";
 
@@ -93,6 +95,16 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = frames(keys(s, id, "rig.view", [[0, 0], [48, 180]]), 48);
     s = note(s, "VIEWS STUDIO - Character > View > \"Add / draw character views\" (open now, bar on top). Top: every view - click one to draw it.\nPick a part, \"Start from nearest view\" (same points: it MORPHS when turning), then Edit points / Liquify it; or \"Draw it new\" and\nuse the Pen / Brush: the strokes go into that part, only in this view. Dashed outlines: the views before (orange) / after (green).\nThe morph check slider turns toward them. ⤓ View sheet saves every view side by side (SVG).");
     return { scene: s, select: id }; } },
+  { id: "library", title: "10 · Pose and animation library (665 poses, 164 animations)", make: () => {
+    const lib = LIB as unknown as MotionLib, A = (id: string) => lib.anims.find((a) => a.id === id)!;
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 96 } };
+    const a = addStickPerson(s, 380, 840, 360); s = setRig(a.scene, a.id, (r) => ({ ...r, view: 90 }));
+    s = applyLibAnim(s, a.id, A("walk"), { start: 0, loops: 3 }).scene; s = applyLibAnim(s, a.id, A("wave"), { start: 72, loops: 1 }).scene;
+    const b = addStickPerson(s, 1500, 840, 360); s = b.scene;
+    s = applyLibAnim(s, b.id, A("celebrate"), { start: 0, loops: 2 }).scene; s = applyLibAnim(s, b.id, A("dance"), { start: 40, loops: 2 }).scene;
+    s = frames(s, 104);
+    s = note(s, "LIBRARY - Character > Poses and animations: Tooner Studio's 665 poses and 164 animations, with pictures and search.\nLeft: Walk (3 loops, side view - it walks forward by its stride), then Wave. Right: Celebrate, then Dance.\nClick a POSE: the character takes it (Blend %, keyed at the playhead). Click an ANIMATION: its keys go in at the playhead\n(Loops, Speed, Move forward). Side poses / animations also read right from the front (two angles per bone).");
+    return { scene: s, select: b.id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

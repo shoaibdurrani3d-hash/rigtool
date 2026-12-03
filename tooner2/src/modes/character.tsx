@@ -2,7 +2,7 @@
 // (person, animal, bird, insect, fish / snake); turn the character with the View slider (every view is a drawing: parts swap / morph per
 // view, the joints move per view, the draw order changes per view, the left side is the mirror); pose with the Bones tool (FK, IK on hands
 // / feet); give any part its drawing for a view ("start from neighbour" keeps the points, so turning morphs).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../ui/store";
 import { fitFrame } from "../ui/actions";
 import { Section } from "../ui/Section";
@@ -22,6 +22,7 @@ import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/g
 import { ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
+import { applyLibAnim, applyLibPose, canUseLibrary, type LibAnim, type LibPose, type MotionLib } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 
 const S = () => useApp.getState();
@@ -201,6 +202,38 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
   </>;
 }
 
+// the pose + animation library (Tooner Studio's 665 poses / 164 animations, loaded the first time the section opens)
+let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
+async function loadLib() { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json")]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; }
+function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
+  const [data, setData] = useState(libCache), [tab, setTab] = useState<"poses" | "anims">("poses"), [q, setQ] = useState(""), [cat, setCat] = useState(""), [more, setMore] = useState(1), [last, setLast] = useState("");
+  const [blend, setBlend] = useState(100), [keyIt, setKeyIt] = useState(true), [turn, setTurn] = useState(false), [loops, setLoops] = useState(2), [speed, setSpeed] = useState(1), [travel, setTravel] = useState(true);
+  useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
+  if (!canUseLibrary(rig)) return <p className="dim">The library drives person characters (the stick person, or art rigged as "Person (biped)").</p>;
+  if (!data) return <p className="dim lib-loading">Loading 665 poses and 164 animations…</p>;
+  const list: (LibPose | LibAnim)[] = tab === "poses" ? data.lib.poses : data.lib.anims, cats = [...new Set(list.map((x) => x.cat))];
+  const ql = q.trim().toLowerCase(), shown = list.filter((x) => (!cat || x.cat === cat) && (!ql || (x.n + " " + x.cat + " " + x.id).toLowerCase().includes(ql))), N = 60 * more;
+  const usePose = (p: LibPose) => { const fr = S().frame; S().setScene(applyLibPose(S().doc.scene, id, p, { u: blend / 100, key: keyIt, frame: fr, turn }), "Pose: " + p.n, null, true); setLast(p.id); S().say(`Pose "${p.n}" (${p.v === "f" ? "front" : "side"} pose${blend < 100 ? ", " + blend + "% blend" : ""})${keyIt ? " keyed at frame " + fr : ""}`); };
+  const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(S().doc.scene, id, a, { start: fr, loops, speed, travel }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); S().say(`Animation "${a.n}": frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""} - press Space to play`); };
+  return <>
+    <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length})</button><button className={tab === "anims" ? "on" : ""} data-tab="anims" onClick={() => { setTab("anims"); setCat(""); setMore(1); }}>Animations ({data.lib.anims.length})</button></div>
+    <div className="row"><input className="lib-search" placeholder="Search: walk, sit, punch, happy…" value={q} onChange={(e) => { setQ(e.target.value); setMore(1); }} style={{ flex: 1 }} /></div>
+    <label className="prop"><span>Category</span><select className="lib-cat" value={cat} onChange={(e) => { setCat(e.target.value); setMore(1); }}><option value="">All ({list.length})</option>{cats.map((c) => <option key={c} value={c}>{c} ({list.filter((x) => x.cat === c).length})</option>)}</select></label>
+    {tab === "poses" ? <>
+      <label className="prop slider"><span>Blend</span><input type="range" className="lib-blend" min={0} max={100} value={blend} onChange={(e) => setBlend(+e.target.value)} /><code>{blend}%</code></label>
+      <label className="prop chk"><input type="checkbox" className="lib-key" checked={keyIt} onChange={(e) => setKeyIt(e.target.checked)} /><span>Key it at the playhead</span></label>
+      <label className="prop chk" title="Front poses show best from the front, side poses from the side"><input type="checkbox" className="lib-turn" checked={turn} onChange={(e) => setTurn(e.target.checked)} /><span>Turn to the pose's view</span></label>
+    </> : <>
+      <label className="prop slider"><span>Loops</span><input type="range" className="lib-loops" min={1} max={12} value={loops} onChange={(e) => setLoops(+e.target.value)} /><code>{loops}</code></label>
+      <label className="prop slider"><span>Speed</span><input type="range" className="lib-speed" min={0.25} max={3} step={0.05} value={speed} onChange={(e) => setSpeed(+e.target.value)} /><code>{speed.toFixed(2)}×</code></label>
+      <label className="prop chk" title="Walks / runs move the character forward by their stride (side views)"><input type="checkbox" className="lib-travel" checked={travel} onChange={(e) => setTravel(e.target.checked)} /><span>Move forward (walks, runs)</span></label>
+    </>}
+    <p className="dim">{shown.length} {tab === "poses" ? "poses" : "animations"} · click one: {tab === "poses" ? "the character takes the pose" : "its keys go in at the playhead"}</p>
+    <div className="lib-grid">{shown.slice(0, N).map((x) => { const th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} className={"lib-item" + (last === x.id ? " on" : "")} title={`${x.n} · ${x.cat}${"v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : null}<span>{x.n}</span></button>; })}</div>
+    {shown.length > N ? <button className="mini lib-more" onClick={() => setMore(more + 1)}>Show more ({shown.length - N} left)</button> : null}
+  </>;
+}
+
 // the 3D stage: stand in the 3D world, place / turn, the view from the camera, stepping (ones / twos / threes)
 function StageBox({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), st = rig.stage, A = sc.anim;
@@ -242,7 +275,7 @@ const CHAR_EXAMPLES = [
   { id: "views", title: "1 · Turnaround: every view is a drawing" }, { id: "swing", title: "2 · Arms / legs in front of or behind the body" }, { id: "look", title: "3 · Head over the shoulder (own view turn)" },
   { id: "blink", title: "4 · Shape sets: the face blinks (Shape slider)" }, { id: "pose", title: "5 · Posing: turn bones (FK) and reach (IK)" }, { id: "stage", title: "6 · In the 3D world: walk toward the camera, then away" },
   { id: "rig", title: "7 · Rig your own art (person + animal)" }, { id: "keying", title: "8 · Keying every option (◆ buttons, Auto-key, box + I)" },
-  { id: "studio", title: "9 · Draw character views (views studio)" },
+  { id: "studio", title: "9 · Draw character views (views studio)" }, { id: "library", title: "10 · Pose and animation library (665 poses, 164 animations)" },
 ];
 
 // "▶ Demo" at the top of a section: opens the example that shows every option of that section in use
@@ -274,6 +307,7 @@ function Panel() {
     {ch && rig ? <>
       <Section id="ch-view" title={"🔄 View - " + ch.name} defaultOpen><Demo ids={["views", "studio"]} /><ViewBar id={ch.id} rig={rig} /></Section>
       <Section id="ch-bones" title="🦴 Bones and pose" defaultOpen><Demo ids={["pose", "keying", "swing", "look"]} /><BonesBox id={ch.id} rig={rig} /></Section>
+      <Section id="ch-lib" title="📚 Poses and animations (library)" defaultOpen><Demo ids={["library"]} /><LibraryBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-part" title="🧩 Part and its views" defaultOpen><Demo ids={["blink", "studio"]} /><PartBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-stage" title="🎬 3D stage and timing"><Demo ids={["stage"]} /><StageBox id={ch.id} rig={rig} /></Section>
     </> : <p className="dim">Select a character to turn and pose it.</p>}
