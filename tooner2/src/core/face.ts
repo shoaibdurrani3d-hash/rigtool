@@ -10,7 +10,17 @@ import { bindPart, effView, morphGeom, rigOf, viewRig, viewSide } from "./rig";
 import { affApply, affInv, affMul, affScale, geomBox, worldAff } from "./geom";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
-export interface FaceParams {
+// face rig v2 (owner brief 2026-12-05): every feature part can come from an SVG SET (the owner's sheets: lip-sync mouths, the chibi hair /
+// eyes / brows / mouths) - a picture picker + a slider that morphs between the drawings - and every part has position / size / turn /
+// opacity and a line <-> shape switch. All numbers are keyable ("face.<part>V", "face.<part>X" ...).
+export const PARTS = ["hair", "eyes", "brows", "mouth", "nose", "ears"] as const;
+export type PartKey = (typeof PARTS)[number];
+type PartFields = { [K in PartKey as `${K}Set`]: string } & { [K in PartKey as `${K}V` | `${K}Dx` | `${K}Dy` | `${K}Sc` | `${K}Rot` | `${K}Op` | `${K}Line`]: number };
+export interface HeadShape { d: string; mode: "cut" | "add" }      // erase from / add to the head (face units)
+export interface PieceEdit { d?: string; op?: number; fill?: string | null; stroke?: { color: string; width: number } | null }      // a face piece edited by hand (pen, liquify, transform, Properties)
+export interface FaceParams extends PartFields {
+  gender: "neutral" | "female" | "male"; detail: number;      // detail 0 = flat (dots and lines) .. 1 = detailed (lids, lashes, irises, shading)
+  headShapes?: HeadShape[]; edits?: Record<string, PieceEdit>;
   size: number;                                     // head radius (character units)
   head: "round" | "oval" | "square" | "long" | "heart" | "chibi" | "none"; headW: number; headH: number; jaw: number;
   eyes: "dot" | "oval" | "anime" | "cartoon" | "happy"; eyeSize: number; eyeSpacing: number; eyeY: number; eyeTilt: number; lids: number;
@@ -29,6 +39,13 @@ export interface FaceParams {
   skin: string; hairColor: string; eyeColor: string; lip: string; line: string;
 }
 export const DEFAULT_FACE: FaceParams = {
+  gender: "neutral", detail: 0.5,
+  hairSet: "", hairV: 0, hairDx: 0, hairDy: 0, hairSc: 1, hairRot: 0, hairOp: 1, hairLine: 0,
+  eyesSet: "", eyesV: 0, eyesDx: 0, eyesDy: 0, eyesSc: 1, eyesRot: 0, eyesOp: 1, eyesLine: 0,
+  browsSet: "", browsV: 0, browsDx: 0, browsDy: 0, browsSc: 1, browsRot: 0, browsOp: 1, browsLine: 0,
+  mouthSet: "", mouthV: 0, mouthDx: 0, mouthDy: 0, mouthSc: 1, mouthRot: 0, mouthOp: 1, mouthLine: 0,
+  noseSet: "", noseV: 0, noseDx: 0, noseDy: 0, noseSc: 1, noseRot: 0, noseOp: 1, noseLine: 0,
+  earsSet: "", earsV: 0, earsDx: 0, earsDy: 0, earsSc: 1, earsRot: 0, earsOp: 1, earsLine: 0,
   size: 30, head: "round", headW: 1, headH: 1, jaw: 0.5,
   eyes: "cartoon", eyeSize: 1, eyeSpacing: 0.36, eyeY: -0.05, eyeTilt: 0, lids: 0.4,
   brows: "line", browThick: 0.5, browY: 0.32, browTilt: 0,
@@ -53,7 +70,10 @@ export const FACE_KEYS: [keyof FaceParams, string, number, number][] = [
   ["mouthWidth", "Mouth width", 0.2, 1], ["mouthY", "Mouth height", 0.2, 0.75], ["lipThick", "Lips", 0, 1],
   ["noseSize", "Nose size", 0, 1.5], ["noseY", "Nose height", -0.1, 0.4], ["earSize", "Ear size", 0, 1.5], ["hairLen", "Hair length", 0, 1], ["lineWidth", "Line width", 0.01, 0.15],
   ["sBrows", "Drawn brows (states)", 0, 1], ["sNose", "Drawn nose (states)", 0, 1], ["sEars", "Drawn ears (states)", 0, 1], ["sExtra", "Drawn extra (states)", 0, 1],
+  ["detail", "Detail (flat - detailed)", 0, 1],
 ];
+export const PART_LABEL: Record<PartKey, string> = { hair: "Hair", eyes: "Eyes", brows: "Brows", mouth: "Mouth / lips", nose: "Nose", ears: "Ears" };
+for (const p of PARTS) FACE_KEYS.push([`${p}V`, `${PART_LABEL[p]}: drawing`, 0, 60], [`${p}Dx`, `${PART_LABEL[p]}: left / right`, -1, 1], [`${p}Dy`, `${PART_LABEL[p]}: up / down`, -1, 1], [`${p}Sc`, `${PART_LABEL[p]}: size`, 0.2, 3], [`${p}Rot`, `${PART_LABEL[p]}: turn`, -180, 180], [`${p}Op`, `${PART_LABEL[p]}: opacity`, 0, 1]);
 // Build canvas (C7): the slots you can draw. Drawing a slot several times = the states of its slider (0 = first drawing, 1 = last, morphing
 // between); a drawn slot replaces the made feature. The eyes follow Blink (open -> closed), the mouth follows Mouth open (so lip-sync drives it)
 export type SlotId = "eyeL" | "eyeR" | "mouth" | "nose" | "brows" | "ears" | "extra";
@@ -83,7 +103,7 @@ export const FACE_STYLES: { id: string; label: string; p: Partial<FaceParams> }[
 export const faceOf = (n: SceneNode | undefined): FaceParams | null => ((n?.extra as { face?: FaceParams } | undefined)?.face ?? null);
 
 // ---- drawing helpers (face units: head radius 1, y down) ----
-type Piece = { name: string; d: string; fill: string | null; stroke: string | null; w: number; op?: number };
+type Piece = { name: string; d: string; fill: string | null; stroke: string | null; w: number; op?: number; eo?: boolean; part?: PartKey | "head" };
 const f = (v: number) => (Math.round(v * 1000) / 1000).toString();
 const ell = (cx: number, cy: number, rx: number, ry: number, rot = 0) => {
   const k = 0.5523, c = Math.cos((rot * Math.PI) / 180), s = Math.sin((rot * Math.PI) / 180), P = (x: number, y: number) => `${f(cx + x * c - y * s)} ${f(cy + x * s + y * c)}`;
@@ -95,7 +115,13 @@ const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 const mixHex = (a: string, b: string, u: number) => { const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const A = p(a), B = p(b); return "#" + A.map((v, i) => Math.round(lerp(v, B[i], u)).toString(16).padStart(2, "0")).join(""); };
 
 // the face's pieces for a view angle a (0 front, 90 side facing right, 180 back) - in face units (radius 1)
-export function facePieces(P: FaceParams, a0: number): Piece[] {
+export function facePieces(P0: FaceParams, a0: number): Piece[] {
+  // gender: female = bigger eyes, stronger lashes, fuller lips, softer jaw, finer brows; male = smaller eyes, thicker brows, wider jaw, bigger nose
+  const gF = P0.gender === "female", gM = P0.gender === "male";
+  const flat = (P0.detail ?? 0.5) < 0.2;      // flat style: dots and lines
+  if (flat) P0 = { ...P0, eyes: P0.eyes === "happy" ? "happy" : "dot", nose: P0.nose === "none" ? "none" : "dot", mouth: P0.mouth === "lips" || P0.mouth === "cartoon" ? "smile" : P0.mouth, brows: P0.brows === "none" ? "none" : "line", lids: 0 };
+  const P: FaceParams = gF ? { ...P0, eyeSize: P0.eyeSize * 1.12, lids: Math.min(1, P0.lids + 0.3), lipThick: Math.min(1, P0.lipThick + 0.3), jaw: P0.jaw * 0.6, browThick: P0.browThick * 0.65, noseSize: P0.noseSize * 0.85 }
+    : gM ? { ...P0, eyeSize: P0.eyeSize * 0.92, browThick: Math.min(1, P0.browThick * 1.4 + 0.1), jaw: Math.max(P0.jaw, 0.72), noseSize: P0.noseSize * 1.15, lipThick: P0.lipThick * 0.6 } : P0;
   const a = a0 + P.turn, out: Piece[] = [], LW = P.lineWidth, ink = P.line;
   // age: baby big low eyes, round wide head, small nose / mouth; elder narrower eyes, bigger nose / ears, thin lips, wrinkles, grey hair
   const ag = Math.max(0, Math.min(1, P.age)), baby = Math.max(0, 1 - ag / 0.45), old = Math.max(0, (ag - 0.65) / 0.35);
@@ -219,7 +245,103 @@ export function facePieces(P: FaceParams, a0: number): Piece[] {
     if (xs.length === 2) out.push({ name: "Glasses bridge", d: curve(Math.min(...xs) + rr * 0.8, y, (xs[0] + xs[1]) / 2, y - 0.06, Math.max(...xs) - rr * 0.8, y), fill: null, stroke: ink, w: LW * 0.9, op: P.glassesOn });
     void rr; y += 0;
   }
-  return P.drawn ? withDrawn(P, out, a, hw, at, vis) : out;
+  const withD = P.drawn ? withDrawn(P, out, a, hw, at, vis) : out;
+  return finishParts(P, withDetail(P, withD, { a, hw, hh, eyeY, eyeK, ink, LW, at, vis, gF }), { a, hw, hh, eyeY, ink, LW });
+}
+// ---- detail level (flat .. detailed) ----
+type Ctx = { a: number; hw: number; hh: number; eyeY: number; eyeK: number; ink: string; LW: number; at: (phi: number) => { x: number; c: number }; vis: (c: number) => boolean; gF: boolean };
+const FLAT_DROP = /^(Shine|Pupil|Lid|Bag|Crow's feet|Freckle|Smile line|Forehead line|Tongue|Teeth) ?[LR]?$/;
+const MID_DROP = /^(Bag|Crow's feet|Forehead line|Smile line) ?[LR]?$/;
+function withDetail(P: FaceParams, made: Piece[], C: Ctx): Piece[] {
+  const d = Math.max(0, Math.min(1, P.detail ?? 0.5));
+  let out = d < 0.2 ? made.filter((q) => !FLAT_DROP.test(q.name)) : d < 0.45 ? made.filter((q) => !MID_DROP.test(q.name) || (q.op ?? 1) > 0.5) : made;
+  if (d < 0.2) out = out.map((q) => (/^Iris [LR]$/.test(q.name) ? { ...q, fill: C.ink } : q));      // flat: plain dark eyes
+  if (d <= 0.6) return out;
+  // detailed (towards a Born in Lore look): lower lash lines, iris rings + a second shine, eyelid creases, nose shade, lip line, cheek shade
+  const k = (d - 0.6) / 0.4, extra: Piece[] = [], y = C.eyeY * C.hh, eyeK = C.eyeK;
+  for (const side of [1, -1] as const) {
+    const phi = side * (Math.asin(Math.min(0.9, P.eyeSpacing)) * 180) / Math.PI, e = C.at(phi); if (!C.vis(e.c) || P.blink > 0.85 || P.eyes === "dot" || P.eyes === "happy") continue;
+    const rx = 0.17 * eyeK * (0.35 + 0.65 * e.c), ry = 0.17 * eyeK * 1.15, x = e.x, nm = side > 0 ? "L" : "R";
+    extra.push({ name: "Lower lash " + nm, d: curve(x - rx * 0.9, y + ry * 0.55, x, y + ry * 1.12, x + rx * 0.9, y + ry * 0.55), fill: null, stroke: C.ink, w: C.LW * 0.45, op: k });
+    extra.push({ name: "Iris ring " + nm, d: ell(x + P.lookX * rx * 0.45, y + P.lookY * ry * 0.4, rx * 0.5, ry * 0.5), fill: null, stroke: mixHex(P.eyeColor, "#000000", 0.4), w: C.LW * 0.35, op: k });
+    extra.push({ name: "Shine 2 " + nm, d: ell(x + rx * 0.22, y + ry * 0.25, rx * 0.08, rx * 0.08), fill: "#ffffff", stroke: null, w: 0, op: k });
+    if (d > 0.8) extra.push({ name: "Crease " + nm, d: curve(x - rx * 0.9, y - ry * 1.05, x, y - ry * 1.6, x + rx * 0.95, y - ry * 1.0), fill: null, stroke: C.ink, w: C.LW * 0.35, op: (d - 0.8) / 0.2 });
+    if (C.gF) extra.push({ name: "Lash " + nm, d: poly([[x + side * rx * 0.95, y - ry * 0.55], [x + side * rx * 1.35, y - ry * 0.85], [x + side * rx * 1.05, y - ry * 0.4]]), fill: C.ink, stroke: null, w: 0, op: k });
+  }
+  const n = C.at(0);
+  if (n.c > 0.3 && P.nose !== "none" && P.special === "none") extra.push({ name: "Nose shade", d: curve(n.x - 0.08, P.noseY * C.hh - 0.12, n.x - 0.11, P.noseY * C.hh, n.x - 0.05, P.noseY * C.hh + 0.06), fill: null, stroke: mixHex(P.skin, "#7a4030", 0.5), w: C.LW * 0.5, op: k });
+  if (n.c > 0.3 && P.special === "none") {
+    for (const side of [1, -1]) { const e = C.at(side * 45); if (C.vis(e.c)) extra.push({ name: "Cheek shade", d: ell(e.x * 0.95, (C.eyeY + 0.38) * C.hh, 0.16, 0.08), fill: mixHex(P.skin, "#d0786a", 0.45), stroke: null, w: 0, op: 0.35 * k }); }
+    extra.push({ name: "Lip line", d: curve(n.x - 0.03, (P.noseY + 0.12) * C.hh, n.x, (P.noseY + 0.16) * C.hh, n.x + 0.03, (P.noseY + 0.12) * C.hh), fill: null, stroke: mixHex(P.skin, "#7a4030", 0.5), w: C.LW * 0.35, op: k });
+  }
+  const hi = out.findIndex((q) => q.name.startsWith("Hair") && !q.name.startsWith("Hair back"));
+  return hi >= 0 ? [...out.slice(0, hi), ...extra, ...out.slice(hi)] : [...out, ...extra];
+}
+// ---- parts: SVG sets, position / size / turn / opacity, line <-> shape ----
+const PART_OF: [RegExp, PartKey | "head"][] = [[/^(Hair|Hair back|Bun)$/, "hair"], [/^(Eye white|Iris|Iris ring|Pupil|Shine|Shine 2|Lid|Lower lash|Lash|Crease|Bag|Crow's feet|Eye|Glasses|Glasses bridge|Drawn (left|right) eye)( [LR])?$/, "eyes"], [/^(Brow [LR]|Drawn brows)$/, "brows"],
+  [/^(Mouth|Teeth|Tongue|Smile line|Lip line|Beak top|Beak bottom|Moustache|Drawn mouth)$/, "mouth"], [/^(Nose|Nose shade|Animal nose|Drawn nose)$/, "nose"], [/^(Ear [LR]|Drawn ears)$/, "ears"], [/^(Head|Muzzle)$/, "head"]];
+export const partOfPiece = (name: string): PartKey | "head" | null => { if (/^Set (\w+) /.test(name)) return name.split(" ")[1] as PartKey; for (const [r, p] of PART_OF) if (r.test(name)) return p; return null; };
+function finishParts(P: FaceParams, made: Piece[], C: { a: number; hw: number; hh: number; eyeY: number; ink: string; LW: number }): Piece[] {
+  let out: Piece[] = made.map((q) => ({ ...q, part: q.part ?? partOfPiece(q.name) ?? undefined }));
+  const ca = Math.cos((C.a * Math.PI) / 180), sa = Math.sin((C.a * Math.PI) / 180);
+  const anchor = (p: PartKey): [number, number] => (p === "eyes" ? [0, C.eyeY * C.hh] : p === "brows" ? [0, (C.eyeY - P.browY) * C.hh] : p === "mouth" ? [0, P.mouthY * C.hh] : p === "nose" ? [0, P.noseY * C.hh] : [0, 0]);
+  for (const p of PARTS) {
+    const set = P[`${p}Set`] ? SETS.get(P[`${p}Set`]) : undefined;
+    if (set?.items.length) {
+      const v = Math.max(0, Math.min(set.items.length - 1, Number(P[`${p}V`]) || 0)), i = Math.floor(v), u = v - i, A = itemPaths(set, i), B = itemPaths(set, Math.min(set.items.length - 1, i + 1));
+      const own = set.units !== "face", [ax, ay] = anchor(p), sc = own ? (p === "mouth" ? Math.max(0.2, P.mouthWidth) * 1.35 : 0.6) : 1;
+      const front = p === "hair" || p === "ears" ? true : ca > -0.1, kx = p === "hair" ? Math.max(0.35, Math.abs(ca)) : 0.35 + 0.65 * Math.max(0, ca), dx = p === "hair" ? 0 : sa * C.hw * 0.85;
+      const pieces: Piece[] = [];
+      // in-between two drawings: a cross-fade (traced drawings have different shapes, so a shape morph would scatter them)
+      if (front) for (const [L, w, tag] of [[A, 1 - u, "a"], [B, u, "b"]] as [{ d: string; fill: string }[], number, string][]) {
+        if (w <= 0.001 || (tag === "b" && B === A)) continue;
+        L.forEach((q, j) => { const d = toD(mapPaths(parseD(q.d), (x, y) => [ax + dx + x * sc * kx, (own ? ay : 0) + y * sc]));
+          pieces.push({ name: `Set ${p} ${tag}${j}`, d, fill: q.fill, stroke: q.fill, w: 0.012, eo: true, part: p, ...(w < 0.999 ? { op: w } : {}) }); });
+      }
+      const first = out.findIndex((q) => q.part === p); out = out.filter((q) => q.part !== p);
+      const at = p === "hair" ? out.length : first >= 0 ? Math.min(first, out.length) : out.length; out = [...out.slice(0, at), ...pieces, ...out.slice(at)];
+    }
+    // position / size / turn / opacity / line mode for the part's pieces (made or from a set)
+    const X = Number(P[`${p}Dx`]) || 0, Y = Number(P[`${p}Dy`]) || 0, S = P[`${p}Sc`] ?? 1, R = Number(P[`${p}Rot`]) || 0, O = P[`${p}Op`] ?? 1, line = !!P[`${p}Line`];
+    if (!X && !Y && S === 1 && !R && O === 1 && !line) continue;
+    const [ax, ay] = anchor(p), cr = Math.cos((R * Math.PI) / 180), sr = Math.sin((R * Math.PI) / 180);
+    out = out.map((q) => { if (q.part !== p) return q;
+      const d = X || Y || S !== 1 || R ? toD(mapPaths(parseD(q.d), (x, y) => { const lx = (x - ax) * S, ly = (y - ay) * S; return [ax + X + lx * cr - ly * sr, ay + Y + lx * sr + ly * cr]; })) : q.d;
+      return { ...q, d, op: (q.op ?? 1) * O, w: q.w * (S || 1), ...(line && q.fill ? { fill: null, stroke: q.fill === "#ffffff" ? C.ink : q.fill, w: Math.max(q.w, C.LW * 0.8) } : {}) }; });
+  }
+  // the head: cut shapes erase from it (a mask), added shapes join its outline
+  const hs = P.headShapes ?? []; if (!hs.length) return out;
+  const hi = out.findIndex((q) => q.name === "Head"); if (hi < 0) return out;
+  const head = out[hi], adds = hs.filter((q) => q.mode === "add");
+  const under: Piece[] = adds.map((q, i) => ({ name: "Head add " + i, d: q.d, fill: head.fill, stroke: head.stroke, w: head.w, part: "head" as const }));
+  const over: Piece[] = adds.map((q, i) => ({ name: "Head add fill " + i, d: q.d, fill: head.fill, stroke: null, w: 0, part: "head" as const }));
+  return [...out.slice(0, hi), ...under, head, ...over, ...out.slice(hi + 1)];
+}
+// ---- SVG sets (the owner's sheets): lip-sync mouths, chibi hair / eyes / brows / mouths ----
+export interface FaceSetItem { name: string; label?: string; paths: { d: string; fill: string }[]; box?: number[] }
+export interface FaceSet { id: string; part: PartKey; label: string; source?: string; units?: "face"; visemes?: Record<string, number>; items: FaceSetItem[] }
+const SETS = new Map<string, FaceSet>(), NORM = new Map<string, { d: string; fill: string }[]>();
+export { itemPaths };
+export const faceSets = (part?: PartKey) => [...SETS.values()].filter((q) => !part || q.part === part);
+export const faceSet = (id: string) => SETS.get(id);
+let SETS_VER = 0, onLoaded: (() => void) | null = null;
+export function registerFaceSets(list: FaceSet[]) { for (const q of list) SETS.set(q.id, q); NORM.clear(); THUMB.clear(); SETS_VER++; }
+export const setFaceSetsListener = (f: () => void) => { onLoaded = f; };
+let loading: Promise<void> | null = null;
+// the sets load once (a separate download, ~0.7 MB) - the first time a face needs one or the Face section opens
+export function loadFaceSets(): Promise<void> { return (loading ??= import("../data/faceSets.json").then((m) => { registerFaceSets(((m as { default?: { sets: FaceSet[] } }).default ?? (m as unknown as { sets: FaceSet[] })).sets); onLoaded?.(); })); }
+// a picture of a set's drawing (for the picker)
+const THUMB = new Map<string, string>();
+export function setThumb(set: FaceSet, i: number, px = 44): string {
+  const k = set.id + ":" + i; let t = THUMB.get(k); if (t) return t;
+  t = "data:image/svg+xml;utf8," + encodeURIComponent(stateSVG(itemPaths(set, i).map((q) => ({ d: q.d, fill: q.fill, stroke: null, w: 0 })), px)); THUMB.set(k, t); return t;
+}
+// an item's paths, ready to place: face-unit sets as they are; sheet-unit sets (lip-sync) centred on their box, 1 unit wide
+function itemPaths(set: FaceSet, i: number): { d: string; fill: string }[] {
+  const key = set.id + ":" + i, hit = NORM.get(key); if (hit) return hit;
+  const it = set.items[i]; let out = it?.paths ?? [];
+  if (it && set.units !== "face" && it.box) { const [x0, y0, x1, y1] = it.box, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, k = 1 / Math.max(1, x1 - x0); out = out.map((q) => ({ fill: q.fill, d: toD(mapPaths(parseD(q.d), (x, y) => [(x - cx) * k, (y - cy) * k])) })); }
+  NORM.set(key, out); return out;
 }
 // the drawn slots (Build canvas): the made feature goes, the drawing (its states morphed by the slot's slider) slides round the head
 function withDrawn(P: FaceParams, made: Piece[], a: number, hw: number, at: (phi: number) => { x: number; c: number }, vis: (c: number) => boolean): Piece[] {
@@ -248,29 +370,65 @@ export function faceView(s: Scene, faceId: Id): number {
   const vr = viewRig(r), ev = effView(vr, viewSide(r.view).a).get(p.bone); return ev?.a ?? 0;
 }
 // (re)make a face's shapes from its settings + view; the shape nodes keep their ids (and objects when unchanged: the renderer caches them)
-const FACE_KEY = new WeakMap<object, string>();
+const FACE_KEY = new WeakMap<object, string>(), MADE = new WeakSet<object>();      // MADE = shape nodes this code wrote (anything else = edited by hand)
+type Stamp = { fg: string; fo: number; ff: string; fs: string };
+const stampOf = (n: ShapeNode): Stamp | undefined => (n.extra as { fstamp?: Stamp } | undefined)?.fstamp;
+const ident = (t: SceneNode["t"]) => Math.abs(t.x) < 1e-6 && Math.abs(t.y) < 1e-6 && Math.abs(t.rot) < 1e-6 && Math.abs(t.sx - 1) < 1e-6 && Math.abs(t.sy - 1) < 1e-6;
+// a face piece the user edited (pen / direct points / liquify / transform / Properties): what changed, in face units
+function editOf(n: ShapeNode, R: number): PieceEdit | null {
+  const st = stampOf(n); if (!st) return null;
+  const e: PieceEdit = {}, gd = n.geom.type === "path" ? n.geom.d : null;
+  if (gd !== st.fg || !ident(n.t)) { const t = n.t, c = Math.cos((t.rot * Math.PI) / 180), s2 = Math.sin((t.rot * Math.PI) / 180); e.d = toD(mapPaths(geomToPaths(n.geom), (x, y) => [(t.x + c * x * t.sx - s2 * y * t.sy) / R, (t.y + s2 * x * t.sx + c * y * t.sy) / R])); }
+  if (Math.abs(n.opacity - st.fo) > 1e-6) e.op = n.opacity;
+  const ff = JSON.stringify(n.fill ?? null), fs2 = JSON.stringify(n.stroke ?? null);
+  if (ff !== st.ff) e.fill = n.fill?.type === "solid" ? n.fill.color : null;
+  if (fs2 !== st.fs) e.stroke = n.stroke ? { color: n.stroke.color, width: n.stroke.width / R } : null;
+  return Object.keys(e).length ? e : null;
+}
 export function applyFaces(s: Scene): Scene {
   let nodes: Record<Id, SceneNode> | null = null;
   for (const id in s.nodes) {
-    const g = (nodes ?? s.nodes)[id], P = faceOf(g); if (!P || g.kind !== "group") continue;
-    const view = Math.round(faceView({ ...s, nodes: nodes ?? s.nodes }, id) * 2) / 2, key = view + "|" + JSON.stringify(P);
-    if (FACE_KEY.get(g) === key && g.children.length) continue;
+    let g = (nodes ?? s.nodes)[id], P = faceOf(g); if (!P || g.kind !== "group") continue;
+    // hand edits to its pieces first: they become part of the face (kept through every slider change)
+    const own = `${id}~`, cur0 = nodes ?? s.nodes; let edits: Record<string, PieceEdit> | null = null;
+    for (const c of g.children) { const n = cur0[c]; if (!n || n.kind !== "shape" || !c.startsWith(own) || MADE.has(n)) continue; const e = editOf(n, P.size); if (e) { edits ??= { ...(P.edits ?? {}) }; edits[c.slice(own.length)] = { ...(edits[c.slice(own.length)] ?? {}), ...e }; } else MADE.add(n); }
+    if (edits) { P = { ...P, edits }; g = { ...g, extra: { ...(g.extra as object), face: P } as never } as SceneNode; nodes ??= { ...s.nodes }; nodes[id] = g; }
+    if (PARTS.some((p) => P![`${p}Set`] && !SETS.has(P![`${p}Set`]))) void loadFaceSets();      // drawn when the sets arrive
+    const view = Math.round(faceView({ ...s, nodes: nodes ?? s.nodes }, id) * 2) / 2, key = SETS_VER + "|" + view + "|" + JSON.stringify(P);
+    if (FACE_KEY.get(g) === key && (g as { children: Id[] }).children.length) continue;
     const pieces = facePieces({ ...DEFAULT_FACE, ...P }, view), R = P.size, cur = nodes ?? s.nodes, kids: Id[] = [], seen = new Map<string, number>();
     const sway = P.host ? hostSway({ ...s, nodes: cur }, id, P.host) : null, motion = sway ? [sway] : undefined;
     nodes ??= { ...s.nodes };
-    for (const pc of pieces) {
-      const k = (seen.get(pc.name) ?? 0) + 1; seen.set(pc.name, k);
-      const cid = `${id}~${pc.name.replace(/\s+/g, "_")}${k > 1 ? "_" + k : ""}`, old = cur[cid] as ShapeNode | undefined;
-      const geom: Geom = { type: "path", d: scalePath(pc.d, R) }, fill = pc.fill ? { type: "solid" as const, color: pc.fill } : null, stroke = pc.stroke ? { color: pc.stroke, width: Math.max(0.6, pc.w * R) } : null, op = pc.op ?? 1;
-      const same = old && old.kind === "shape" && old.geom.type === "path" && (old.geom as { d: string }).d === geom.d && JSON.stringify(old.fill) === JSON.stringify(fill) && JSON.stringify(old.stroke) === JSON.stringify(stroke) && old.opacity === op && old.visible && JSON.stringify(old.motion) === JSON.stringify(motion);
-      nodes[cid] = same ? old! : { id: cid, kind: "shape", name: pc.name, parent: id, visible: true, locked: true, opacity: op, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill, stroke, ...(motion ? { motion } : {}) } as ShapeNode;
-      kids.push(cid);
+    // cut shapes (erase from the head): an invisible group the head is masked by (inverted)
+    const cuts = (P.headShapes ?? []).filter((q) => q.mode === "cut"), cutsId = `${id}~Cuts`;
+    if (cuts.length) {
+      const ck: Id[] = cuts.map((q, i) => { const cid = `${cutsId}_${i}`; nodes![cid] = { id: cid, kind: "shape", name: "Cut " + (i + 1), parent: cutsId, visible: true, locked: true, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: scalePath(q.d, R) }, fill: { type: "solid", color: "#000000" }, stroke: null } as ShapeNode; return cid; });
+      nodes[cutsId] = { id: cutsId, kind: "group", name: "Head cuts", parent: id, visible: false, locked: true, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: ck } as SceneNode; kids.push(cutsId);
     }
-    const own = `${id}~`, other = g.children.filter((c) => !c.startsWith(own) && cur[c]);      // anything else put in the face group stays (on top)
-    for (const c of g.children) if (c.startsWith(own) && !kids.includes(c)) delete nodes[c];
+    for (const pc0 of pieces) {
+      const k = (seen.get(pc0.name) ?? 0) + 1; seen.set(pc0.name, k);
+      const suffix = `${pc0.name.replace(/\s+/g, "_")}${k > 1 ? "_" + k : ""}`, cid = own + suffix, old = cur[cid] as ShapeNode | undefined, ed = P.edits?.[suffix];
+      const pc = ed ? { ...pc0, ...(ed.d ? { d: ed.d } : {}), ...(ed.op !== undefined ? { op: ed.op } : {}), ...(ed.fill !== undefined ? { fill: ed.fill } : {}), ...(ed.stroke !== undefined ? { stroke: ed.stroke?.color ?? null, w: ed.stroke?.width ?? pc0.w } : {}) } : pc0;
+      const geom: Geom = { type: "path", d: scalePath(pc.d, R), ...(pc.eo ? { evenodd: true } : {}) } as Geom, fill = pc.fill ? { type: "solid" as const, color: pc.fill } : null, stroke = pc.stroke ? { color: pc.stroke, width: Math.max(pc.eo ? 0.3 : 0.6, pc.w * R) } : null, op = pc.op ?? 1;
+      const mask = pc.name === "Head" && cuts.length ? { mask: { id: cutsId, mode: "alpha" as const, invert: true } } : {};
+      const fstamp: Stamp = { fg: (geom as { d: string }).d, fo: op, ff: JSON.stringify(fill), fs: JSON.stringify(stroke) };
+      const same = old && old.kind === "shape" && MADE.has(old) && old.geom.type === "path" && (old.geom as { d: string }).d === fstamp.fg && JSON.stringify(old.fill ?? null) === fstamp.ff && JSON.stringify(old.stroke ?? null) === fstamp.fs && old.opacity === op && old.visible && JSON.stringify(old.motion) === JSON.stringify(motion) && JSON.stringify((old.extra as { mask?: unknown } | undefined)?.mask) === JSON.stringify((mask as { mask?: unknown }).mask);
+      const nn = same ? old! : ({ id: cid, kind: "shape", name: pc.name, parent: id, visible: true, locked: false, opacity: op, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill, stroke, ...(motion ? { motion } : {}), extra: { fstamp, ...mask } } as ShapeNode);
+      MADE.add(nn); nodes[cid] = nn; kids.push(cid);
+      if (pc.name === "Head" && cuts.length) cuts.forEach((q, i) => { const eid = `${own}Cut_edge_${i}`, en = { id: eid, kind: "shape", name: "Cut edge", parent: id, visible: true, locked: true, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: scalePath(q.d, R) }, fill: null, stroke: stroke, extra: { mask: { id: cid, mode: "alpha", invert: false } } } as ShapeNode; MADE.add(en); nodes![eid] = en; kids.push(eid); });
+    }
+    const other = (g as { children: Id[] }).children.filter((c) => !c.startsWith(own) && cur[c]);      // anything else put in the face group stays (on top)
+    for (const c of (g as { children: Id[] }).children) if (c.startsWith(own) && !kids.includes(c)) { const n = nodes[c]; if (n?.kind === "group") for (const q of n.children) if (!kids.includes(q) && !q.startsWith(cutsId + "_")) delete nodes[q]; delete nodes[c]; }
+    for (const c of Object.keys(nodes)) if (c.startsWith(cutsId + "_") && !cuts.some((_, i) => c === `${cutsId}_${i}`)) delete nodes[c];
     const ng = { ...g, children: [...kids, ...other] } as SceneNode; FACE_KEY.set(ng, key); nodes[id] = ng;
   }
   return nodes ? { ...s, nodes } : s;
+}
+// reset the hand edits of a face (all, or one part's pieces)
+export function resetEdits(s: Scene, faceId: Id, part?: PartKey | "head"): Scene {
+  const P = faceOf(s.nodes[faceId]); if (!P?.edits) return s;
+  const edits = part ? Object.fromEntries(Object.entries(P.edits).filter(([k]) => partOfPiece(k.replace(/_\d+$/, "").replace(/_/g, " ")) !== part)) : {};
+  return setFace(s, faceId, { edits });
 }
 const scalePath = (d: string, k: number) => d.replace(/-?\d*\.?\d+(e-?\d+)?/g, (m) => String(Math.round(parseFloat(m) * k * 100) / 100));
 // keyable face values: "face.<name>" on the face group
@@ -426,4 +584,45 @@ export function stateSVG(strokes: DrawnStroke[], px = 40): string {
   for (const q of strokes) for (const sp of parseD(q.d)) for (const n of sp.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
   const w = Math.max(0.05, x1 - x0, y1 - y0), pad = w * 0.15;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${x0 - pad} ${y0 - pad} ${w + 2 * pad} ${w + 2 * pad}">` + strokes.map((q) => `<path d="${q.d}" fill="${q.fill ?? "none"}" stroke="${q.stroke ?? "none"}" stroke-width="${Math.max(q.w, w * 0.02)}"/>`).join("") + "</svg>";
+}
+
+// ---- lip-sync by mouth shapes (visemes), like Tooner for Blender / Tooner Studio ----
+// Each frame of the voice is sorted into a mouth shape of the lip-sync set from its loudness and sound colour (how much of it is hiss /
+// high sound, how much low): quiet = M B P (closed), hiss = S / CH / F V, loud dark vowels = O / U, open vowels = A E I, the rest = EE / L.
+// It is a guess from the sound, not speech recognition: fix single frames by keying the "Mouth / lips: drawing" slider by hand.
+export function visemesFromAudio(samples: Float32Array, sr: number, fps: number): string[] {
+  const per = sr / fps, n = Math.ceil(samples.length / per), rms: number[] = [], hiR: number[] = [], loR: number[] = [], zcr: number[] = [];
+  const aLo = 1 - Math.exp((-2 * Math.PI * 700) / sr), aHi = 1 - Math.exp((-2 * Math.PI * 3000) / sr); let lo = 0, lo3 = 0;
+  for (let f = 0; f < n; f++) {
+    const a = Math.floor(f * per), b = Math.min(samples.length, Math.floor((f + 1) * per)); let e = 0, eh = 0, el = 0, z = 0, prev = samples[a] ?? 0;
+    for (let i = a; i < b; i++) { const x = samples[i]; lo += aLo * (x - lo); lo3 += aHi * (x - lo3); const h = x - lo3; e += x * x; eh += h * h; el += lo * lo; if ((x >= 0) !== (prev >= 0)) z++; prev = x; }
+    const m = Math.max(1, b - a); rms.push(Math.sqrt(e / m)); hiR.push(e > 1e-12 ? eh / e : 0); loR.push(e > 1e-12 ? el / e : 0); zcr.push(z / m);
+  }
+  const mx = Math.max(1e-6, ...rms), out: string[] = [];
+  for (let f = 0; f < n; f++) {
+    const e = rms[f] / mx, hi = hiR[f], loV = loR[f], z = zcr[f];
+    out.push(e < 0.1 ? "BMP" : hi > 0.45 || z > 0.22 ? (z > 0.32 ? "CHJSH" : e < 0.35 ? "FV" : "CDGKNRSTXYZ") : loV > 0.8 ? (e > 0.55 ? "O" : "U") : loV > 0.55 ? (e > 0.5 ? "AEI" : "L") : e > 0.6 ? "EE" : "N");
+  }
+  for (let f = 1; f < n - 1; f++) if (out[f - 1] === out[f + 1] && out[f] !== out[f - 1]) out[f] = out[f - 1];      // one-frame flickers out
+  return out;
+}
+// key the mouth shapes (hold keys: the mouth snaps to each shape, like drawn lip-sync); uses the lip-sync set on the mouth
+export function keyVisemes(s: Scene, faceId: Id, names: string[], f0: number, keyFn: (s: Scene, id: Id, p: string, f: number, v: number) => Scene, setId = "lipsync"): Scene {
+  const set = SETS.get(setId); if (!set?.visemes) return s;
+  let out = faceOf(s.nodes[faceId])?.mouthSet === setId ? s : setFace(s, faceId, { mouthSet: setId });
+  let last = "";
+  names.forEach((v, i) => { if (v === last && i < names.length - 1) return; out = keyFn(out, faceId, "face.mouthV", f0 + i, set.visemes![v] ?? 0); last = v; });
+  const tr = out.anim?.tracks[faceId]?.["face.mouthV"];
+  if (tr) out = { ...out, anim: { ...out.anim!, tracks: { ...out.anim!.tracks, [faceId]: { ...out.anim!.tracks[faceId], "face.mouthV": tr.map((k) => (k.f >= f0 && k.f <= f0 + names.length ? { ...k, o: "hold" as const } : k)) } } } };
+  return out;
+}
+// head shapes from drawn shapes (face units): erase from the head / add to it
+export function addHeadShapes(s: Scene, faceId: Id, shapeIds: Id[], mode: "cut" | "add"): Scene {
+  const F = s.nodes[faceId], P = faceOf(F); if (!F || !P) return s;
+  const Fi = affInv(worldAff(s, F, false)), R = P.size, add: HeadShape[] = [], gone = new Set<Id>();
+  for (const id of shapeIds) { const n = s.nodes[id]; if (!n || n.kind !== "shape" || n.geom.type === "text") continue; const M = affMul(Fi, worldAff(s, n, false)); add.push({ mode, d: toD(mapPaths(geomToPaths(n.geom), (x, y) => { const q = affApply(M, x, y); return [q[0] / R, q[1] / R]; })) }); gone.add(id); }
+  if (!add.length) return s;
+  const nodes = Object.fromEntries(Object.entries(s.nodes).filter(([k]) => !gone.has(k))) as Record<Id, SceneNode>;
+  for (const k in nodes) { const g = nodes[k]; if (g.kind === "group" && g.children.some((c) => gone.has(c))) nodes[k] = { ...g, children: g.children.filter((c) => !gone.has(c)) } as SceneNode; }
+  return setFace({ ...s, nodes, root: s.root.filter((q) => !gone.has(q)) }, faceId, { headShapes: [...(P.headShapes ?? []), ...add] });
 }

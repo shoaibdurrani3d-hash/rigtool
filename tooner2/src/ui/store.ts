@@ -1,5 +1,6 @@
 // App state (Zustand). The document is immutable; every edit goes through setScene (one undo step) or preview + commit (a drag = one step).
 import { applyRigs } from "../core/rig";
+import { setFaceSetsListener } from "../core/face";
 import { create } from "zustand";
 import { newDoc } from "../core/doc";
 import { newHistory, record, redo, undo, type History } from "../core/history";
@@ -120,3 +121,6 @@ export const useApp = create<AppState>((set, get) => ({
 export const vp = { w: 1, h: 1 };
 // live numbers for the status bar and the tests (not React state: no re-render per frame)
 export const live = { frameMs: 0, fps: 0, frames: [] as number[], drawn: 0, items: 0, calls: 0, queued: 0, pages: 0, textures: 0 };
+
+// face rig SVG sets load on demand: when they arrive, faces that use them are drawn (not an undo step)
+setFaceSetsListener(() => { const s = useApp.getState(); useApp.setState({ doc: { ...s.doc, scene: applyRigs(s.doc.scene) } }); });

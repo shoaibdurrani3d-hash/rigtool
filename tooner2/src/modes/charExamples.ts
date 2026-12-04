@@ -8,7 +8,7 @@ import { setRig } from "../core/rig";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
 import { addProp } from "../core/props";
-import { AGES, addDrawnState, addFace, addFaceTo, autoBlink, faceOf, lipSync } from "../core/face";
+import { AGES, addDrawnState, addFace, addFaceTo, autoBlink, faceOf, lipSync, setFace } from "../core/face";
 import { worldAff } from "../core/geom";
 import LIB from "../data/stickrigLib.json";
 import { applyWorldTemplate } from "../world/templates";
@@ -158,6 +158,21 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = frames(s, 96);
     s = note(s, "FACE ON ANYTHING - select any object, Character > Face, pick a style: the face goes into one group with it and follows its keys,\nmodifiers and wind sway (the tree bends, its face bends with it). The cup slides (its keys moved to the group); the rock gets angry.\nBUILD: the tree's mouth is DRAWN (Face > Build: pick Mouth, draw, Add as state - 3 times: closed, half, open); Mouth open\n(lip-sync) morphs between the drawings. Eyes follow Blink (draw open, then closed); nose / brows / ears / extra get their own slider.");
     return { scene: s, select: t.id }; } },
+  { id: "facev2", title: "14 · Face builder: SVG sets, gender, detail, lip-sync shapes", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 96 } }; const ids: Id[] = [];
+    const looks: [number, "female" | "male" | "neutral", number][] = [[1, "female", 0.8], [2, "male", 0.5], [12, "neutral", 0.2], [21, "female", 1]];
+    looks.forEach(([v, gd, det], i) => {
+      const a = addStickPerson(s, 380 + i * 400, 860, 340); s = a.scene; ids.push(a.id);
+      const f = addFace(s, a.id, "round"); s = setFace(f.scene, f.id, { head: "chibi", headH: 0.92, hair: "none", nose: "none", skin: "#f8e1d4", gender: gd, detail: det, hairSet: "chibi-hair", hairV: v, eyesSet: "chibi-eyes", eyesV: v, browsSet: "chibi-brows", browsV: v, mouthSet: i === 3 ? "lipsync" : "chibi-mouth", mouthV: i === 3 ? 0 : v });
+      // expressions: the eyes / brows / mouth drawings change (hold keys)
+      const seq = [v, 3, 17, v], hold = (q: Scene, p: string, fr: number, val: number) => { const r = setKey(q, f.id, p, fr, val), tr = r.anim!.tracks[f.id][p]; return { ...r, anim: { ...r.anim!, tracks: { ...r.anim!.tracks, [f.id]: { ...r.anim!.tracks[f.id], [p]: tr.map((k) => ({ ...k, o: "hold" as const })) } } } }; };
+      if (i < 3) seq.forEach((x, k) => { for (const p of ["face.eyesV", "face.browsV", "face.mouthV"]) s = hold(s, p, k * 24, x); });
+      else ["AEI", "L", "O", "BMP", "EE", "U", "FV", "BMP", "AEI", "CHJSH", "O", "BMP"].forEach((vz, k) => { s = hold(s, "face.mouthV", k * 8, ["AEI", "L", "QW", "TH", "N", "CDGKNRSTXYZ", "BMP", "FV", "EE", "O", "U", "CHJSH"].indexOf(vz)); });
+      s = setKey(setKey(setKey(s, a.id, "rig.view", 0, 0), a.id, "rig.view", 60, 0), a.id, "rig.view", 80, 40);
+    });
+    s = frames(s, 96);
+    s = note(s, "FACE BUILDER - Character > Face, step by step: 1 face type (double-click the head = Liquify; Erase / add head shapes), 2 detail\n(flat .. full detail), 3 age + gender, 4 features: pick SVG sets (your chibi sheets: 40 hair / eyes / brows / mouths, the 12 lip-sync\nmouths) with a picture picker + a Drawing slider, plus position / size / turn / opacity / lines-or-shapes and pen edits per part,\n5 expressions + lip-sync (right: mouth shapes keyed from sounds). Left three: expressions by keyed drawings; at frame 80 they turn.");
+    return { scene: s, select: ids[0] }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

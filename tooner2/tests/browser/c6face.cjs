@@ -24,7 +24,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await S(() => window.__t2.useApp.getState().setFrame(12)); await p.click('.face-expr[data-expr="happy"]'); await p.waitForTimeout(60);
   const tr = await S((f) => Object.keys(window.__t2.useApp.getState().doc.scene.anim?.tracks[f] || {}), fid);
   ok(tr.includes("face.smile") && tr.includes("face.open"), "(3) Expression Happy keyed its sliders at the playhead: " + tr.join(","));
-  await p.click('.face-group-btn[data-g="Eyes and brows"]'); await p.click('.face-slider .keybtn[data-p="face.eyeSize"]'); await p.waitForTimeout(60);
+  await p.click('.face-tab[data-part="eyes"]'); await p.click('.face-slider .keybtn[data-p="face.eyeSize"]'); await p.waitForTimeout(60);
   const k = await S((f) => (window.__t2.useApp.getState().doc.scene.anim.tracks[f]["face.eyeSize"] || []).map((q) => q.f), fid);
   ok(k.includes(12), "(4) Eye size ◆ key at frame 12");
   await S((c) => window.__t2.useApp.getState().setScene((() => { const s = window.__t2.useApp.getState().doc.scene, n = s.nodes[c]; return { ...s, nodes: { ...s.nodes, [c]: { ...n, extra: { ...n.extra, rig: { ...n.extra.rig, view: 90 } } } } }; })(), "view"), cid);

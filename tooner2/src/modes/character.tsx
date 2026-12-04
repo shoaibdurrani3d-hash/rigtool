@@ -29,7 +29,7 @@ import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, s
 import { deleteNodes } from "../core/doc";
 import { applyLibAnim, applyLibPose, canUseLibrary, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
-import { AGES, BUILD_SLOTS, DEFAULT_FACE, EXPRESSIONS, FACE_KEYS, FACE_STYLES, addDrawnState, addFace, addFaceTo, autoBlink, envelope, faceIn, faceOf, faceOfChar, lipSync, removeDrawnState, setFace, stateSVG, type DrawnStroke, type FaceParams, type SlotId } from "../core/face";
+import { AGES, BUILD_SLOTS, DEFAULT_FACE, EXPRESSIONS, FACE_KEYS, FACE_STYLES, PARTS, PART_LABEL, addDrawnState, addFace, addFaceTo, addHeadShapes, autoBlink, envelope, faceIn, faceOf, faceOfChar, faceSet, faceSets, keyVisemes, lipSync, loadFaceSets, partOfPiece, removeDrawnState, resetEdits, setFace, setThumb, stateSVG, visemesFromAudio, type DrawnStroke, type FaceParams, type PartKey, type SlotId } from "../core/face";
 import { create } from "zustand";
 import { audioEvents, audioOf, mixEvents, sfxPCM } from "../core/audio";
 import { decodeAsset, decoded } from "../render/audioDecode";
@@ -269,55 +269,120 @@ function PropsBox({ id, rig }: { id: Id; rig: Rig }) {
 }
 
 // the face rig (C6): a face made from sliders - pick a style, shape each feature, expressions, age + details; every slider has its key
-const FACE_CHOICES: [keyof FaceParams, string, string[]][] = [["head", "Head", ["round", "oval", "square", "long", "heart", "chibi", "none"]], ["eyes", "Eyes", ["cartoon", "oval", "anime", "dot", "happy"]], ["brows", "Brows", ["line", "thick", "angled", "none"]], ["mouth", "Mouth", ["smile", "lips", "line", "cartoon"]], ["nose", "Nose", ["button", "dot", "line", "big", "none"]], ["ears", "Ears", ["round", "pointy", "cat", "none"]], ["hair", "Hair", ["short", "spiky", "sidepart", "bob", "long", "bun", "bald", "none"]], ["special", "Animal", ["none", "muzzle", "beak"]], ["glasses", "Glasses", ["round", "square", "none"]]];
-const FACE_GROUPS: [string, (keyof FaceParams)[]][] = [["Expression", ["blink", "open", "smile", "angry", "sad", "surprise", "lookX", "lookY"]], ["Age and details", ["age", "wrinkles", "bags", "beard", "moustache", "glassesOn", "freckles", "blush"]], ["Head", ["headW", "headH", "jaw", "turn"]], ["Eyes and brows", ["eyeSize", "eyeSpacing", "eyeY", "eyeTilt", "lids", "browThick", "browY", "browTilt"]], ["Mouth, nose, ears, hair", ["mouthWidth", "mouthY", "lipThick", "noseSize", "noseY", "earSize", "hairLen", "lineWidth"]]];
-const FACE_COLORS: [keyof FaceParams, string][] = [["skin", "Skin"], ["hairColor", "Hair"], ["eyeColor", "Eyes"], ["lip", "Lips"], ["line", "Lines"]];
-async function voiceEnvelope(): Promise<number[] | null> {
+// the voice track mixed to samples (for lip-sync)
+async function voiceSamples(): Promise<{ L: Float32Array; sr: number; fps: number } | null> {
   const s0 = S().doc.scene, A = audioOf(s0), voice = new Set(A.clips.filter((c) => c.track === "voice").map((c) => c.id)); if (!voice.size) return null;
   const ev = audioEvents(s0).filter((e) => e.clip && voice.has(e.clip));
   for (const e of ev) if (e.key.startsWith("file:")) { const a = e.key.slice(5), d = A.assets?.[a]; if (d) await decodeAsset(a, d.data); }
-  const fps = s0.anim?.fps ?? 24, frames = s0.anim?.frames ?? 120, sr = 12000, [L] = mixEvents(ev, (k) => (k.startsWith("file:") ? decoded(k.slice(5)) : sfxPCM(k)), 0, frames / fps, sr);
-  return envelope(L, sr, fps);
+  const fps = s0.anim?.fps ?? 24, frames = s0.anim?.frames ?? 120, sr = 16000, [L] = mixEvents(ev, (k) => (k.startsWith("file:") ? decoded(k.slice(5)) : sfxPCM(k)), 0, frames / fps, sr);
+  return { L, sr, fps };
 }
-export function FaceBox({ charId }: { charId: Id | null }) {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), [open, setOpen] = useState("Expression");
-  const fid = charId ? faceOfChar(sc, charId) : faceIn(sc, sel[0]), P0 = fid ? faceOf(sc.nodes[fid]) : null;
-  const host = !charId && !fid && sel.length === 1 && sc.nodes[sel[0]] && !(sc.nodes[sel[0]].extra as { isGuide?: boolean } | undefined)?.isGuide ? sc.nodes[sel[0]] : null;
-  const add = (style: string) => {
-    const s0 = S().doc.scene, old = charId ? faceOfChar(s0, charId) : null;
-    if (old) { const st = FACE_STYLES.find((q) => q.id === style)!; S().setScene(setFace(s0, old, { ...st.p }), "Face style: " + st.label); S().say(`Face style: ${st.label} (your sliders on top of it)`); return; }
-    if (host) { const r = addFaceTo(s0, host.id, style); if (!r) { S().say("A face can't go there (a part of a character: give the character its face instead)"); return; } S().setScene(r.scene, "Face on " + host.name); S().select([r.id]); S().say(`Face put on "${host.name}": it moves, turns and sways with it (both are now in one group; its keys and modifiers moved to the group)`); return; }
-    const r = addFace(s0, charId, style); S().setScene(r.scene, "Add face"); if (!charId) S().select([r.id]);
-    S().say(charId ? "Face added on the head bone: it turns with the head and the view; every slider has a ◆ key" : "Face added: select it to shape it, Turn slider turns it");
-  };
-  const styles = <div className="face-styles">{FACE_STYLES.map((st) => <button key={st.id} data-face={st.id} className="mini face-style" title={"Start from the " + st.label + " face"} onClick={() => add(st.id)}>{st.label}</button>)}</div>;
-  if (!fid || !P0) return <>
-    <p className="dim face-hint">{charId ? "Give this character a face made from sliders (replaces its plain head): pick a style." : host ? `Put a face on "${host.name}" (a tree, a cup, a rock… it follows the object's motion and sway): pick a style.` : "Select any object to put a face on it, or pick a style for a free face (on its own, with a Turn slider)."}</p>{styles}</>;
-  const P = { ...DEFAULT_FACE, ...P0 }, label = (k: string) => FACE_KEYS.find((q) => q[0] === k)?.[1] ?? k;
-  const set = (patch: Partial<FaceParams>, lab: string, key?: string) => S().setScene(setFace(S().doc.scene, fid, patch), lab, key ?? null);
-  const keyAll = (patch: Partial<FaceParams>, lab: string) => { const f = S().frame; let s1 = setFace(S().doc.scene, fid, patch); for (const k in patch) s1 = setKey(s1, fid, "face." + k, f, (patch as Record<string, number>)[k]); S().setScene(s1, lab, null, true); S().say(`◆ ${lab}: keyed at frame ${f}`); };
-  const K = (s1: Scene, i: Id, p: string, f: number, v: number) => setKey(s1, i, p, f, v);
-  const blinks = () => { const s0 = S().doc.scene, A = s0.anim ?? { fps: 24, frames: 120, tracks: {} }; S().setScene(autoBlink({ ...s0, anim: A }, fid, S().frame, A.frames, K), "Auto blinks", null, true); S().say("Blinks keyed every ~3 s from the playhead to the end (Blink row in the timeline)"); };
-  const lips = async () => { const env = await voiceEnvelope(); if (!env) { S().say("Add a voice clip first (Audio > Voice track): the mouth then opens with its loudness"); return; } const s0 = S().doc.scene, A = s0.anim ?? { fps: 24, frames: 120, tracks: {} }; S().setScene(lipSync({ ...s0, anim: A }, fid, env, 0, K), "Lip-sync", null, true); S().say(`Lip-sync: the mouth follows the voice track (${env.length} frames of "Mouth open" keys)`); };
-  return <div className="face-box" data-face-id={fid}>
-    <details className="face-start"><summary>Face style (start from a ready face)</summary>{styles}</details>
-    <div className="row wrap face-ages"><span className="dim">Age:</span>{AGES.map((a) => <button key={a.id} data-age={a.id} className={"mini face-age" + (Math.abs(P.age - (a.p.age ?? 0)) < 0.02 ? " on" : "")} title={`${a.label}: the same face, only sliders change (Shift = key it)`} onClick={(e) => (e.shiftKey ? keyAll(a.p, a.label) : set(a.p, a.label))}>{a.label}</button>)}</div>
-    <div className="row wrap face-exprs">{EXPRESSIONS.map((x) => <button key={x.id} data-expr={x.id} className="mini face-expr" title={`${x.label}: click = set + key it at the playhead (a hold key between expressions)`} onClick={() => keyAll(x.p, x.label.replace(/^\S+ /, ""))}>{x.label}</button>)}</div>
-    <div className="row wrap"><button className="mini face-build" onClick={() => openBuild(fid)} title="Draw your own eyes / mouth / nose / brows / ears with the pen or brush; drawing a slot again adds a state of its slider">✏ Build: draw your own parts</button></div>
-    <div className="row wrap"><button className="mini face-blinks" onClick={blinks} title="Keys a short blink every few seconds from the playhead">👁 Auto blinks</button><button className="mini face-lips" onClick={() => void lips()} title="The mouth opens with the voice track's loudness">🗣 Lip-sync to voice</button></div>
-    {FACE_GROUPS.map(([g, ks]) => <div key={g} className={"face-group" + (open === g ? " open" : "")}>
-      <button className="mini face-group-btn" data-g={g} onClick={() => setOpen(open === g ? "" : g)}>{open === g ? "▾" : "▸"} {g}</button>
-      {open === g ? ks.map((k) => { const d = FACE_KEYS.find((q) => q[0] === k)!, st = d[3] - d[2] > 10 ? 1 : 0.01, v = P[k] as number;
-        return <label key={k} className="prop slider face-slider"><span>{label(k)}</span><input type="range" className={"face-" + k} min={d[2]} max={d[3]} step={st} value={v} onChange={(e) => set({ [k]: +e.target.value } as Partial<FaceParams>, label(k), "face:" + fid + k)} /><NumIn v={v} step={st} on={(x) => set({ [k]: x } as Partial<FaceParams>, label(k))} /><KeyBtn id={fid} p={"face." + k} label={label(k)} /></label>; }) : null}
-    </div>)}
-    <div className={"face-group" + (open === "Parts" ? " open" : "")}><button className="mini face-group-btn" data-g="Parts" onClick={() => setOpen(open === "Parts" ? "" : "Parts")}>{open === "Parts" ? "▾" : "▸"} Feature styles and colours</button>
-      {open === "Parts" ? <>{FACE_CHOICES.map(([k, lab, opts]) => <label key={k} className="prop"><span>{lab}</span><select className={"face-pick-" + k} value={P[k] as string} onChange={(e) => set({ [k]: e.target.value } as Partial<FaceParams>, lab + ": " + e.target.value)}>{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>)}
-        <div className="row wrap">{FACE_COLORS.map(([k, lab]) => <label key={k} className="face-color" title={lab}><input type="color" value={P[k] as string} onChange={(e) => set({ [k]: e.target.value } as Partial<FaceParams>, lab + " colour", "facec:" + fid + k)} />{lab}</label>)}</div></> : null}
+// face rig v2 (owner brief): a step-by-step flow - 1 face type (reshape with Liquify, cut / add head shapes), 2 detail (flat .. detailed),
+// 3 age + gender, 4 features (each from the made sliders or an SVG set: a picture picker + a slider morphing between the drawings, plus
+// position / size / turn / opacity / line-or-shape, pen editing), 5 expressions + lip-sync (mouth shapes from the voice), 6 colours, 7 build your own
+const FACE_TYPES: [string, string, Partial<FaceParams>][] = [["round", "Round", { head: "round", special: "none" }], ["oval", "Oval", { head: "oval", special: "none" }], ["square", "Square", { head: "square", special: "none" }], ["long", "Long", { head: "long", special: "none" }], ["heart", "Heart", { head: "heart", special: "none" }], ["chibi", "Chibi", { head: "chibi", special: "none", headH: 0.92 }], ["animal", "Animal", { head: "round", special: "muzzle", ears: "cat", nose: "none" }], ["beak", "Bird", { head: "round", special: "beak", ears: "none", nose: "none" }]];
+const PART_STYLES: Record<PartKey, [keyof FaceParams, string[]]> = { hair: ["hair", ["short", "spiky", "sidepart", "bob", "long", "bun", "bald", "none"]], eyes: ["eyes", ["cartoon", "oval", "anime", "dot", "happy"]], brows: ["brows", ["line", "thick", "angled", "none"]], mouth: ["mouth", ["smile", "lips", "line", "cartoon"]], nose: ["nose", ["button", "dot", "line", "big", "none"]], ears: ["ears", ["round", "pointy", "cat", "none"]] };
+const PART_SLIDERS: Record<PartKey, (keyof FaceParams)[]> = { hair: ["hairLen"], eyes: ["eyeSize", "eyeSpacing", "eyeY", "eyeTilt", "lids", "lookX", "lookY", "blink"], brows: ["browThick", "browY", "browTilt"], mouth: ["mouthWidth", "mouthY", "lipThick", "smile", "open"], nose: ["noseSize", "noseY"], ears: ["earSize"] };
+const FACE_COLORS: [keyof FaceParams, string][] = [["skin", "Skin"], ["hairColor", "Hair"], ["eyeColor", "Eyes"], ["lip", "Lips"], ["line", "Lines"]];
+const FACE_MORE: [string, (keyof FaceParams)[]][] = [["Expression", ["blink", "open", "smile", "angry", "sad", "surprise", "lookX", "lookY"]], ["Age details", ["wrinkles", "bags", "beard", "moustache", "glassesOn", "freckles", "blush"]], ["Head", ["headW", "headH", "jaw", "turn", "lineWidth"]]];
+function FaceSlider({ fid, k, P, set }: { fid: Id; k: keyof FaceParams; P: FaceParams; set: (patch: Partial<FaceParams>, lab: string, key?: string) => void }) {
+  const d = FACE_KEYS.find((q) => q[0] === k); if (!d) return null;
+  const st = d[3] - d[2] > 10 ? 1 : 0.01, v = Number(P[k]) || 0;
+  return <label className="prop slider face-slider"><span>{d[1]}</span><input type="range" className={"face-" + String(k)} min={d[2]} max={d[3]} step={st} value={v} onChange={(e) => set({ [k]: +e.target.value } as Partial<FaceParams>, d[1], "face:" + fid + String(k))} /><NumIn v={v} step={st} on={(x) => set({ [k]: x } as Partial<FaceParams>, d[1])} /><KeyBtn id={fid} p={"face." + String(k)} label={d[1]} /></label>;
+}
+function FeaturePanel({ fid, part, P, set }: { fid: Id; part: PartKey; P: FaceParams; set: (patch: Partial<FaceParams>, lab: string, key?: string) => void }) {
+  const sets = faceSets(part), cur = P[`${part}Set`], fs = cur ? faceSet(cur) : undefined, n = fs?.items.length ?? 0, v = Number(P[`${part}V`]) || 0, [style, opts] = PART_STYLES[part];
+  const pick = (i: number) => { const f = S().frame, auto = useBones.getState().autoKey; let s1 = setFace(S().doc.scene, fid, { [`${part}V`]: i } as Partial<FaceParams>); if (auto || S().doc.scene.anim?.tracks[fid]?.[`face.${part}V`]) { s1 = setKey(s1, fid, `face.${part}V`, f, i); } S().setScene(s1, `${PART_LABEL[part]}: ${fs?.items[i]?.label ?? fs?.items[i]?.name ?? i}`, null, true); };
+  const pieces = () => { const g = S().doc.scene.nodes[fid] as { children: Id[] }; return g.children.filter((c) => { const nm = S().doc.scene.nodes[c]?.name ?? ""; return partOfPiece(nm) === part; }); };
+  const line = !!P[`${part}Line`];
+  return <div className="face-feature" data-part={part}>
+    <label className="prop"><span>Drawings</span><select className={"face-set-" + part} value={cur} onChange={(e) => set({ [`${part}Set`]: e.target.value, [`${part}V`]: 0 } as Partial<FaceParams>, PART_LABEL[part] + ": " + (e.target.value ? faceSet(e.target.value)?.label : "made from sliders"))}>
+      <option value="">Made from sliders</option>{sets.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select></label>
+    {fs ? <>
+      <div className="face-set-grid">{fs.items.map((it, i) => <button key={i} data-i={i} className={"face-set-item" + (Math.round(v) === i ? " on" : "")} title={(it.label ?? it.name) + " - click: use it (keyed when the part is animated or Auto-key is on)"} onClick={() => pick(i)}><img alt={it.name} src={setThumb(fs, i)} /><small>{it.label ?? it.name}</small></button>)}</div>
+      <label className="prop slider face-slider"><span>Drawing (morph)</span><input type="range" className={"face-drawing-" + part} min={0} max={Math.max(0, n - 1)} step={0.01} value={v} onChange={(e) => set({ [`${part}V`]: +e.target.value } as Partial<FaceParams>, PART_LABEL[part] + ": drawing", "face:" + fid + part + "V")} /><NumIn v={v} step={0.01} on={(x) => set({ [`${part}V`]: x } as Partial<FaceParams>, PART_LABEL[part] + ": drawing")} /><KeyBtn id={fid} p={`face.${part}V`} label={PART_LABEL[part] + ": drawing"} /></label>
+    </> : <>
+      <label className="prop"><span>Style</span><select className={"face-pick-" + String(style)} value={P[style] as string} onChange={(e) => set({ [style]: e.target.value } as Partial<FaceParams>, PART_LABEL[part] + ": " + e.target.value)}>{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
+      {PART_SLIDERS[part].map((k) => <FaceSlider key={String(k)} fid={fid} k={k} P={P} set={set} />)}
+    </>}
+    {(["Dx", "Dy", "Sc", "Rot", "Op"] as const).map((x) => <FaceSlider key={x} fid={fid} k={`${part}${x}` as keyof FaceParams} P={P} set={set} />)}
+    <div className="row wrap">
+      <button className={"mini face-line" + (line ? " on" : "")} data-part={part} title="Line: the part is drawn as outlines only; Shape: filled shapes" onClick={() => set({ [`${part}Line`]: line ? 0 : 1 } as Partial<FaceParams>, PART_LABEL[part] + (line ? ": shapes" : ": lines"))}>{line ? "▭ Lines (click: shapes)" : "◼ Shapes (click: lines)"}</button>
+      <button className="mini face-pen" title="Select this part's shapes and edit their points with the pen (or move / scale / turn them, change fill / stroke / opacity in Properties): your edit stays part of the face" onClick={() => { const ids = pieces(); if (!ids.length) { S().say("This part has no shapes in this view"); return; } S().select(ids); S().setTool("direct"); S().say(`${PART_LABEL[part]}: ${ids.length} shape(s) selected - drag points (Pen adds points), or use Transform / Properties; Esc = done`); }}>✒ Edit with pen</button>
+      {P.edits && Object.keys(P.edits).some((k) => partOfPiece(k.replace(/_\d+$/, "").replace(/_/g, " ")) === part) ? <button className="mini face-reset" onClick={() => S().setScene(resetEdits(S().doc.scene, fid, part), "Reset hand edits")}>↺ Undo my edits on this part</button> : null}
     </div>
-    <p className="dim">Every slider has its ◆ key (Auto-key keys any you change). On a character the face turns with the head bone's view: features slide round, the far eye hides.</p>
   </div>;
 }
-
+export function FaceBox({ charId }: { charId: Id | null }) {
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), [part, setPart] = useState<PartKey>("eyes"), [more, setMore] = useState(""), [ready, setReady] = useState(faceSets().length > 0);
+  useEffect(() => { if (!ready) void loadFaceSets().then(() => setReady(true)); }, [ready]);
+  const fid = charId ? faceOfChar(sc, charId) : faceIn(sc, sel[0]), P0 = fid ? faceOf(sc.nodes[fid]) : null;
+  const host = !charId && !fid && sel.length === 1 && sc.nodes[sel[0]] && !(sc.nodes[sel[0]].extra as { isGuide?: boolean } | undefined)?.isGuide ? sc.nodes[sel[0]] : null;
+  const add = (style: string, patch?: Partial<FaceParams>) => {
+    const s0 = S().doc.scene, old = charId ? faceOfChar(s0, charId) : null;
+    if (old) { const st = FACE_STYLES.find((q) => q.id === style); S().setScene(setFace(s0, old, { ...(st?.p ?? {}), ...(patch ?? {}) }), "Face style: " + (st?.label ?? style)); return; }
+    let r: { scene: Scene; id: Id } | null;
+    if (host) { r = addFaceTo(s0, host.id, style); if (!r) { S().say("A face can't go there (a part of a character: give the character its face instead)"); return; } }
+    else r = addFace(s0, charId, style);
+    if (patch) r = { ...r, scene: setFace(r.scene, r.id, patch) };
+    S().setScene(r.scene, host ? "Face on " + host.name : "Add face"); if (!charId) S().select([r.id]);
+    S().say(host ? `Face put on "${host.name}": it moves, turns and sways with it` : charId ? "Face added on the head bone: now go step by step (detail, age and gender, features...)" : "Face added: go step by step below");
+  };
+  if (!fid || !P0) return <>
+    <p className="dim face-hint">{charId ? "Step 1 - pick the face type (it replaces the plain head; every step after it changes this face)." : host ? `Put a face on "${host.name}" (a tree, a cup, a rock… it follows the object's motion and sway): pick a style.` : "Select any object to put a face on it, or pick a face type for a free face (with a Turn slider)."}</p>
+    <div className="face-styles">{FACE_STYLES.map((st) => <button key={st.id} data-face={st.id} className="mini face-style" title={"Start from the " + st.label + " face"} onClick={() => add(st.id)}>{st.label}</button>)}</div></>;
+  const P = { ...DEFAULT_FACE, ...P0 };
+  const set = (patch: Partial<FaceParams>, lab: string, key?: string) => S().setScene(setFace(S().doc.scene, fid, patch), lab, key ?? null);
+  const keyAll = (patch: Partial<FaceParams>, lab: string) => { const f = S().frame; let s1 = setFace(S().doc.scene, fid, patch); for (const k in patch) { const v = (patch as Record<string, unknown>)[k]; if (typeof v === "number") s1 = setKey(s1, fid, "face." + k, f, v); } S().setScene(s1, lab, null, true); S().say(`◆ ${lab}: keyed at frame ${f}`); };
+  const K = (s1: Scene, i: Id, p: string, f: number, v: number) => setKey(s1, i, p, f, v);
+  const anim = () => { const s0 = S().doc.scene; return { ...s0, anim: s0.anim ?? { fps: 24, frames: 120, tracks: {} } }; };
+  const blinks = () => { const s0 = anim(); S().setScene(autoBlink(s0, fid, S().frame, s0.anim!.frames, K), "Auto blinks", null, true); S().say("Blinks keyed every ~3 s from the playhead to the end (Blink row in the timeline)"); };
+  const lipsShapes = async () => { const v = await voiceSamples(); if (!v) { S().say("Add a voice clip first (Audio > Voice track): its sounds pick the mouth shapes"); return; } await loadFaceSets(); const names = visemesFromAudio(v.L, v.sr, v.fps); S().setScene(keyVisemes(anim(), fid, names, 0, K), "Lip-sync (mouth shapes)", null, true); S().say(`Lip-sync: ${names.length} frames sorted into the 12 mouth shapes (hold keys on "Mouth / lips: drawing") - fix any frame with the mouth-shape buttons`); };
+  const lipsOpen = async () => { const v = await voiceSamples(); if (!v) { S().say("Add a voice clip first (Audio > Voice track): the mouth then opens with its loudness"); return; } const env = envelope(v.L, v.sr, v.fps); S().setScene(lipSync(anim(), fid, env, 0, K), "Lip-sync", null, true); S().say(`Lip-sync: the mouth opens with the voice (${env.length} frames of "Mouth open" keys)`); };
+  const lipSet = P.mouthSet ? faceSet(P.mouthSet) : undefined, vis = lipSet?.visemes ? Object.entries(lipSet.visemes) : null;
+  const typeOf = FACE_TYPES.find(([, , q]) => q.head === P.head && (q.special ?? "none") === P.special)?.[0];
+  return <div className="face-box" data-face-id={fid}>
+    <details className="face-step" open><summary>1 · Face type</summary>
+      <div className="face-styles">{FACE_TYPES.map(([id, lab, q]) => <button key={id} data-type={id} className={"mini face-type" + (typeOf === id ? " on" : "")} onClick={() => set(q, "Face type: " + lab)}>{lab}</button>)}</div>
+      {(["headW", "headH", "jaw"] as const).map((k) => <FaceSlider key={k} fid={fid} k={k} P={P} set={set} />)}
+      <div className="row wrap">
+        <button className="mini face-liquify" title="Brush over the head to reshape it (push, twirl, pucker, bloat) - or double-click the head on the canvas" onClick={() => { S().select([fid + "~Head"]); S().setTool("liquify"); S().say("Reshape the head: brush over it (Liquify; [ ] = brush size). Double-click the head does this too"); }}>💧 Reshape head (Liquify)</button>
+        <button className="mini face-headpts" onClick={() => { S().select([fid + "~Head"]); S().setTool("direct"); }}>◇ Head points</button>
+        <button className="mini face-cutadd" title="Draw circles / rectangles / freehand shapes on the face, then Erase them from the head (sharp edges) or Add them to it" onClick={() => { openBuild(fid); useBuild.setState({ slot: "head" as SlotId }); }}>✂ Erase / add head shapes</button>
+        {P.headShapes?.length ? <button className="mini face-headclear" onClick={() => set({ headShapes: [] }, "Clear head shapes")}>Clear head shapes ({P.headShapes.length})</button> : null}
+      </div>
+    </details>
+    <details className="face-step" open><summary>2 · Detail (flat → detailed)</summary>
+      <div className="row wrap">{([["Flat", 0], ["Simple", 0.35], ["Normal", 0.5], ["Detailed", 0.8], ["Full detail", 1]] as [string, number][]).map(([l, d]) => <button key={l} data-detail={d} className={"mini face-detail" + (Math.abs(P.detail - d) < 0.02 ? " on" : "")} onClick={() => set({ detail: d }, "Detail: " + l)}>{l}</button>)}</div>
+      <FaceSlider fid={fid} k="detail" P={P} set={set} />
+    </details>
+    <details className="face-step" open><summary>3 · Age and gender</summary>
+      <div className="row wrap face-genders">{(["female", "male", "neutral"] as const).map((gd) => <button key={gd} data-gender={gd} className={"mini face-gender" + (P.gender === gd ? " on" : "")} onClick={() => set({ gender: gd }, "Gender: " + gd)}>{gd === "female" ? "♀ Female" : gd === "male" ? "♂ Male" : "Neutral"}</button>)}</div>
+      <div className="row wrap face-ages">{AGES.map((a) => <button key={a.id} data-age={a.id} className={"mini face-age" + (Math.abs(P.age - (a.p.age ?? 0)) < 0.02 ? " on" : "")} title={`${a.label}: the same face, only sliders change (Shift = key it)`} onClick={(e) => (e.shiftKey ? keyAll(a.p, a.label) : set(a.p, a.label))}>{a.label}</button>)}</div>
+      <FaceSlider fid={fid} k="age" P={P} set={set} />
+    </details>
+    <details className="face-step" open><summary>4 · Features (SVG sets or sliders)</summary>
+      <div className="face-tabs">{PARTS.map((q) => <button key={q} data-part={q} className={"mini face-tab" + (part === q ? " on" : "")} onClick={() => setPart(q)}>{PART_LABEL[q]}{P[`${q}Set`] ? " ★" : ""}</button>)}</div>
+      {ready ? <FeaturePanel fid={fid} part={part} P={P} set={set} /> : <p className="dim">Loading the SVG sets…</p>}
+    </details>
+    <details className="face-step" open><summary>5 · Expressions and lip-sync</summary>
+      <div className="row wrap face-exprs">{EXPRESSIONS.map((x) => <button key={x.id} data-expr={x.id} className="mini face-expr" title={`${x.label}: click = set + key it at the playhead`} onClick={() => keyAll(x.p, x.label.replace(/^\S+ /, ""))}>{x.label}</button>)}</div>
+      <div className="row wrap"><button className="mini face-blinks" onClick={blinks}>👁 Auto blinks</button><button className="mini face-lipshapes" onClick={() => void lipsShapes()} title="Sorts the voice into the 12 lip-sync mouth shapes (your LipSync sheet) and keys them">🗣 Lip-sync: mouth shapes</button><button className="mini face-lips" onClick={() => void lipsOpen()} title="The mouth opens and closes with the voice's loudness">🗣 Lip-sync: open / close</button></div>
+      {vis ? <><div className="face-visemes">{vis.map(([nm, i]) => <button key={nm} data-v={nm} className={"mini face-viseme" + (Math.round(P.mouthV) === i ? " on" : "")} title={`Mouth shape ${lipSet!.items[i]?.label ?? nm}: click = key it at the playhead (hold)`} onClick={() => { const s1 = keyVisemes(S().doc.scene, fid, [nm], S().frame, K, lipSet!.id); S().setScene(setFace(s1, fid, { mouthV: i }), "Mouth shape " + nm, null, true); }}><img alt={nm} src={setThumb(lipSet!, i, 34)} /><small>{lipSet!.items[i]?.label ?? nm}</small></button>)}</div>
+        <FaceSlider fid={fid} k="mouthV" P={P} set={set} /></>
+        : <p className="dim">Mouth shapes: pick "Lip-sync mouths (12)" in 4 · Features › Mouth (or press Lip-sync: mouth shapes).</p>}
+    </details>
+    <details className="face-step"><summary>6 · Colours</summary>
+      <div className="row wrap">{FACE_COLORS.map(([k, lab]) => <label key={String(k)} className="face-color" title={lab}><input type="color" value={P[k] as string} onChange={(e) => set({ [k]: e.target.value } as Partial<FaceParams>, lab + " colour", "facec:" + fid + String(k))} />{lab}</label>)}</div>
+    </details>
+    <details className="face-step"><summary>7 · Draw your own parts / start from a ready face</summary>
+      <div className="row wrap"><button className="mini face-build" onClick={() => openBuild(fid)} title="Draw your own eyes / mouth / nose / brows / ears with the pen or brush; drawing a slot again adds a state of its slider">✏ Build: draw your own parts</button></div>
+      <div className="face-styles">{FACE_STYLES.map((st) => <button key={st.id} data-face={st.id} className="mini face-style" onClick={() => add(st.id)}>{st.label}</button>)}</div>
+    </details>
+    <div className="face-more">{FACE_MORE.map(([g, ks]) => <div key={g} className="face-group"><button className="mini face-group-btn" data-g={g} onClick={() => setMore(more === g ? "" : g)}>{more === g ? "▾" : "▸"} More: {g}</button>{more === g ? ks.map((k) => <FaceSlider key={String(k)} fid={fid} k={k} P={P} set={set} />) : null}</div>)}</div>
+    <p className="dim">Every slider has its ◆ key (Auto-key keys any you change). Double-click the head = Liquify; double-click any other face shape = edit its points. Your edits stay part of the face.</p>
+  </div>;
+}
 // the Build canvas (C7): draw a slot on the canvas (pen / brush / shapes) at the face, "Add as state" puts the drawing in the face; drawing the
 // same slot again adds the next state of its slider (morphing in between). The section stays while you draw (the selection changes)
 const useBuild = create<{ face: Id | null; slot: SlotId; snap: Set<Id> }>(() => ({ face: null, slot: "mouth", snap: new Set() }));
@@ -334,17 +399,20 @@ function BuildBox() {
   const F = fid ? sc.nodes[fid] : undefined, P0 = faceOf(F); if (!fid || !P0) return <p className="dim">The face is gone. <button className="mini" onClick={() => useBuild.setState({ face: null })}>Close</button></p>;
   const P = { ...DEFAULT_FACE, ...P0 }, snap = useBuild.getState().snap, under = (id: Id) => { let n = sc.nodes[id]; while (n) { if (faceOf(n)) return true; n = n.parent ? sc.nodes[n.parent] : (undefined as never); } return false; };
   const fresh = Object.keys(sc.nodes).filter((id) => !snap.has(id) && sc.nodes[id].kind === "shape" && !under(id) && !(sc.nodes[id].parent && !snap.has(sc.nodes[id].parent!) && sc.nodes[sc.nodes[id].parent!]?.kind === "shape"));
-  const S0 = BUILD_SLOTS.find((q) => q.id === slot)!, states = P.drawn?.[slot] ?? [];
+  const headMode = (slot as string) === "head", S0 = BUILD_SLOTS.find((q) => q.id === slot) ?? BUILD_SLOTS[2], states = headMode ? [] : P.drawn?.[slot] ?? [];
+  const headShape = (mode: "cut" | "add") => { if (!fresh.length) { S().say("Draw a circle / rectangle / freehand shape on the head first"); return; } const s1 = addHeadShapes(S().doc.scene, fid, fresh, mode); S().setScene(s1, mode === "cut" ? "Erase from head" : "Add to head"); useBuild.setState({ snap: new Set(Object.keys(s1.nodes)) }); S().select([]); S().say(mode === "cut" ? `${fresh.length} shape(s) erased from the head (sharp edge, outlined)` : `${fresh.length} shape(s) added to the head (one outline)`); };
   const add = () => { if (!fresh.length) { S().say("Draw the " + S0.label.toLowerCase() + " on the canvas first (at the face)"); return; } const s1 = addDrawnState(S().doc.scene, fid, slot, fresh); S().setScene(s1, "Build: " + S0.label + " state " + (states.length + 1)); useBuild.setState({ snap: new Set(Object.keys(s1.nodes)) }); S().select([]); S().say(`${S0.label}: state ${states.length + 1} added` + (states.length ? ` - the ${FACE_KEYS.find((q) => q[0] === S0.drive)?.[1] ?? S0.drive} slider now morphs ${states.length + 1} drawings` : " - draw it again (changed) for the next state")); };
   const saveSet = () => { const l = [...sets.filter((q) => q.name !== setName), { name: setName, drawn: P.drawn }]; try { localStorage.setItem(SETS_KEY, JSON.stringify(l)); } catch { /* */ } setSets(l); S().say(`"${setName}" saved to your part sets (use it on any face)`); };
   const dv = Number(P[S0.drive]) || 0, dl = FACE_KEYS.find((q) => q[0] === S0.drive)?.[1] ?? String(S0.drive);
   return <div className="build-box" data-face-id={fid}>
-    <div className="face-slots">{BUILD_SLOTS.map((q) => <button key={q.id} data-slot={q.id} className={"mini face-slot" + (q.id === slot ? " on" : "")} onClick={() => useBuild.setState({ slot: q.id })}>{q.label}{P.drawn?.[q.id]?.length ? ` (${P.drawn[q.id]!.length})` : ""}</button>)}</div>
+    <div className="face-slots">{BUILD_SLOTS.map((q) => <button key={q.id} data-slot={q.id} className={"mini face-slot" + (q.id === slot ? " on" : "")} onClick={() => useBuild.setState({ slot: q.id })}>{q.label}{P.drawn?.[q.id]?.length ? ` (${P.drawn[q.id]!.length})` : ""}</button>)}<button data-slot="head" className={"mini face-slot" + (headMode ? " on" : "")} onClick={() => useBuild.setState({ slot: "head" as SlotId })}>Head shape{P.headShapes?.length ? ` (${P.headShapes.length})` : ""}</button></div>
     <div className="draw-tools">{BUILD_TOOLS.map(([t, l]) => <button key={t} data-tool={t} className={"mini draw-tool" + (tool === t ? " on" : "")} onClick={() => S().setTool(t)}>{l}</button>)}</div>
+    {headMode ? <><div className="row wrap"><button className="mini build-cut" onClick={() => headShape("cut")} title="The shapes you drew are cut out of the head (a sharp edge, with an outline)">✂ Erase from head ({fresh.length} drawn)</button><button className="mini build-addhead" onClick={() => headShape("add")} title="The shapes you drew join the head (one outline round both)">＋ Add to head ({fresh.length} drawn)</button></div>
+      {P.headShapes?.length ? <button className="mini build-headclear" onClick={() => S().setScene(setFace(S().doc.scene, fid, { headShapes: [] }), "Clear head shapes")}>Clear head shapes ({P.headShapes.length})</button> : <p className="dim">Draw circles (Ellipse), rectangles or freehand shapes over the head, then Erase or Add.</p>}</> : <>
     <div className="row wrap"><button className="mini build-add" onClick={add} title="The shapes you drew since the last state become the next state of this slot">＋ Add as state {states.length + 1} of {S0.label.toLowerCase()} ({fresh.length} drawn)</button></div>
     {states.length ? <div className="build-states">{states.map((st: DrawnStroke[], i) => <span key={i} className="build-state" data-i={i}><img alt={"state " + (i + 1)} src={"data:image/svg+xml;utf8," + encodeURIComponent(stateSVG(st))} /><small>{states.length > 1 ? Math.round((i / (states.length - 1)) * 100) : 0}</small><button className="mini" title="Remove this state" onClick={() => S().setScene(removeDrawnState(S().doc.scene, fid, slot, i), "Remove state")}>✕</button></span>)}</div> : <p className="dim">No drawing for this slot yet: the made {S0.label.toLowerCase()} shows.</p>}
     {states.length > 1 ? <label className="prop slider face-slider"><span>{dl}</span><input type="range" className="build-drive" min={0} max={1} step={0.01} value={dv} onChange={(e) => S().setScene(setFace(S().doc.scene, fid, { [S0.drive]: +e.target.value } as Partial<FaceParams>), dl, "face:" + fid + S0.drive)} /><code>{Math.round(dv * 100)}</code><KeyBtn id={fid} p={"face." + String(S0.drive)} label={dl} /></label> : null}
-    {states.length ? <button className="mini build-clear" onClick={() => S().setScene(removeDrawnState(S().doc.scene, fid, slot, "all"), "Clear slot")}>Use the made {S0.label.toLowerCase()} again</button> : null}
+    {states.length ? <button className="mini build-clear" onClick={() => S().setScene(removeDrawnState(S().doc.scene, fid, slot, "all"), "Clear slot")}>Use the made {S0.label.toLowerCase()} again</button> : null}</>}
     <div className="row"><input className="build-set-name" value={setName} onChange={(e) => setSetName(e.target.value)} onKeyDown={(e) => e.stopPropagation()} style={{ flex: 1 }} /><button className="mini build-save" onClick={saveSet} disabled={!P.drawn}>Save as part set</button></div>
     {sets.length ? <div className="row wrap">{sets.map((q) => <button key={q.name} className="mini build-use" title="Put this set's drawings on the face" onClick={() => S().setScene(setFace(S().doc.scene, fid, { drawn: q.drawn }), "Use part set")}>{q.name}</button>)}</div> : null}
     <div className="row"><button className="mini build-done" onClick={() => { useBuild.setState({ face: null }); S().setTool("select"); S().select([fid]); }}>✓ Done</button></div>
@@ -466,7 +534,7 @@ const CHAR_EXAMPLES = [
   { id: "views", title: "1 · Turnaround: every view is a drawing" }, { id: "swing", title: "2 · Arms / legs in front of or behind the body" }, { id: "look", title: "3 · Head over the shoulder (own view turn)" },
   { id: "blink", title: "4 · Shape sets: the face blinks (Shape slider)" }, { id: "pose", title: "5 · Posing: turn bones (FK) and reach (IK)" }, { id: "stage", title: "6 · In the 3D world: walk toward the camera, then away" },
   { id: "rig", title: "7 · Rig your own art (person + animal)" }, { id: "keying", title: "8 · Keying every option (◆ buttons, Auto-key, box + I)" },
-  { id: "studio", title: "9 · Draw character views (views studio)" }, { id: "library", title: "10 · Pose and animation library (665 poses, 164 animations)" }, { id: "props", title: "11 · Props in hands (coffee, broom, sword…)" }, { id: "face", title: "12 · Face rig: baby, young man, elder by sliders" }, { id: "faceany", title: "13 · Face on anything + Build (a talking tree)" },
+  { id: "studio", title: "9 · Draw character views (views studio)" }, { id: "library", title: "10 · Pose and animation library (665 poses, 164 animations)" }, { id: "props", title: "11 · Props in hands (coffee, broom, sword…)" }, { id: "face", title: "12 · Face rig: baby, young man, elder by sliders" }, { id: "faceany", title: "13 · Face on anything + Build (a talking tree)" }, { id: "facev2", title: "14 · Face builder: SVG sets, gender, detail, lip-sync shapes" },
 ];
 
 // "▶ Demo" at the top of a section: opens the example that shows every option of that section in use
@@ -522,7 +590,7 @@ function Panel() {
       <Section id="ch-view" title={"🔄 View - " + ch.name} defaultOpen><Demo ids={["views", "studio"]} /><ViewBar id={ch.id} rig={rig} /></Section>
       <Section id="ch-bones" title="🦴 Bones and pose" defaultOpen><Demo ids={["pose", "keying", "swing", "look"]} /><BonesBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-lib" title="📚 Poses and animations (library)" defaultOpen><Demo ids={["library"]} /><LibraryBox id={ch.id} rig={rig} /></Section>
-      <Section id="ch-face" title="🙂 Face (sliders, expressions, age)" defaultOpen><Demo ids={["face"]} /><FaceBox charId={ch.id} /></Section>
+      <Section id="ch-face" title="🙂 Face (step by step)" defaultOpen><Demo ids={["facev2", "face"]} /><FaceBox charId={ch.id} /></Section>
       <Section id="ch-props" title="✋ Props (objects in hands)" defaultOpen><Demo ids={["props"]} /><PropsBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-part" title="🧩 Part and its views" defaultOpen><Demo ids={["blink", "studio"]} /><PartBox id={ch.id} rig={rig} /></Section>
       <Section id="ch-stage" title="🎬 3D stage and timing"><Demo ids={["stage"]} /><StageBox id={ch.id} rig={rig} /></Section>

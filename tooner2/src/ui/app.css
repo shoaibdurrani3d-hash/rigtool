@@ -417,6 +417,17 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 .build-states { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .build-state { display: inline-flex; flex-direction: column; align-items: center; background: #fff; border-radius: 4px; padding: 2px; color: #333; }
 .build-state img { width: 40px; height: 40px; }
+.face-step { margin: 4px 0; border: 1px solid #ffffff14; border-radius: 4px; padding: 2px 4px; }
+.face-step > summary { cursor: pointer; font-weight: 600; padding: 3px 0; }
+.face-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 3px 0; }
+.face-tab.on, .face-type.on, .face-detail.on, .face-gender.on, .face-line.on { background: var(--accent, #4a7dff); color: #fff; }
+.face-set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 3px; max-height: 260px; overflow-y: auto; margin: 4px 0; }
+.face-set-item, .face-viseme { display: flex; flex-direction: column; align-items: center; padding: 2px; background: #f4f1ec; color: #333; border: 2px solid transparent; border-radius: 4px; }
+.face-set-item.on, .face-viseme.on { border-color: var(--accent, #4a7dff); }
+.face-set-item img { width: 44px; height: 44px; }
+.face-set-item small, .face-viseme small { font-size: 9px; max-width: 52px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.face-visemes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin: 4px 0; }
+.face-viseme img { width: 34px; height: 34px; }
 .prop-row { border-top: 1px solid #2a3142; padding: 4px 0; } .prop-row .prop-name { flex: 1; }
 .lib-groups { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0; }
 .lib-save, .lib-beh { border-top: 1px solid #2a3142; margin-top: 6px; padding-top: 5px; }

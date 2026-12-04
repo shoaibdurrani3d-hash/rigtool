@@ -806,3 +806,25 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 ### Fix 2026-12-05: view slider jumping while dragged
 - The wide View slider's range follows the value; it re-centred DURING a drag, so the thumb ran away under the mouse (owner video).
   `ViewSlider` (character.tsx) now holds the range from pointer-down to pointer-up. Test: c4round (6) drag check (fails on the old code).
+
+### Face rig v2 - the owner's flow (2026-12-05)
+Owner brief: a STEP flow (face type -> detail flat..detailed -> age + gender -> features from SVG sets or custom), every feature editable
+(pen, position, size, turn, opacity, line <-> shape), Liquify the head by double-click, erase / add head shapes, lip-sync by mouth shapes
+from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turned into SVG + hair / eyes / brows / mouth slider sheets.
+- Assets: `tooner2/assets/face-sheets/` = the owner's LipSync.svg + expressions-1/2.jpg; `traced/` = heads-1/2.svg (whole heads, traced),
+  hair.svg, eyes.svg, brows.svg, mouths.svg (40 drawings each = the slider sheets), sets.json.
+  - `scripts/trace-face-sheets.cjs` (needs imagetracerjs + jpeg-js, NOT project deps: `npm i --no-save` or NODE_PATH) finds each head,
+    the face skin (or, shaded faces, the face ellipse), splits hair / eyes / brows / mouth, reduces colours (k-means + majority filter) and
+    traces each part into FACE UNITS (face centre 0,0, half face width 1).
+  - `scripts/import-face-sets.cjs` writes `src/data/faceSets.json`: the 12 lip-sync mouths with their ORIGINAL path data (labels
+    dropped; viseme map AEI, L, QW, TH, N, CDGKNRSTXYZ, BMP, FV, EE, O, U, CHJSH) + the traced chibi sets. Loaded on demand (~0.7 MB).
+  - Known trace misses (JPEG + shading): eyes of Screaming / Vengeful / Nauseous, mouth of Vengeful / Nauseous / Proud-ish, some hair
+    cells keep ear bits or shading (Vengeful, Nauseous, Furious). Redraw those or pick another drawing.
+- face.ts: FaceParams gain gender, detail, per part (hair, eyes, brows, mouth, nose, ears) `<part>Set / V / Dx / Dy / Sc / Rot / Op /
+  Line`, headShapes (cut = inverted mask on the head + outlined edge; add = joined outline), edits (hand edits per piece, adopted in
+  applyFaces from the node's stamp `extra.fstamp`: geometry / transform / opacity / fill / stroke). Set in-betweens CROSS-FADE (traced
+  drawings can't shape-morph). visemesFromAudio (loudness + hiss / low-sound share + zero crossings) + keyVisemes (hold keys).
+- UI (character.tsx `FaceBox`, `FeaturePanel`): steps 1-7; Build gains a "Head shape" slot (Erase from / Add to head). Double-click the
+  head = Liquify (Viewport onDbl). Store reloads faces when the sets arrive. Demo example 14.
+- Also: view slider no longer jumps while dragged (ViewSlider holds its range during a drag).
+- Tests: unit faceV2 (6); browser c8facev2 (14 checks); c6face / c7build updated; charExamples 14. Not run: full suite / other browser tests.

@@ -237,6 +237,7 @@ export default function Viewport() {
     let top = hit; for (let q = s.doc.scene.nodes[hit]; q?.parent && s.doc.scene.nodes[q.parent]; q = s.doc.scene.nodes[q.parent]) top = q.parent;
     if ((s.doc.scene.nodes[top]?.extra as { card?: unknown } | undefined)?.card) { s.select([top]); (document.querySelector(".card-title, .card-body") as HTMLInputElement | null)?.focus(); return; }      // a card: edit its text
     const par = s.doc.scene.nodes[hit]?.parent; if (par && (s.doc.scene.nodes[par]?.extra as { tm?: unknown } | undefined)?.tm) { s.select([par]); (document.querySelector(".tm-text") as HTMLTextAreaElement | null)?.focus(); return; }      // a Text motion block: edit its text
+    if (par && (s.doc.scene.nodes[par]?.extra as { face?: unknown } | undefined)?.face && hit === par + "~Head") { s.select([hit]); s.setTool("liquify"); s.say("Reshape the head: brush over it (Liquify: push, twirl, pucker, bloat; [ ] = size) - it stays part of the face rig"); return; }      // face rig: double-click the head = Liquify
     s.select([hit]); s.setTool("direct"); s.say("Editing points: drag points / handles, the Pen adds or removes points, Esc = back to Select");
   };
   const onMove = (e: React.PointerEvent) => {

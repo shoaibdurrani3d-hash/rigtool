@@ -17,7 +17,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const st = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, f = Object.values(sc.nodes).find((n) => n.extra && n.extra.face), w = sc.nodes[f.parent]; return { fid: f.id, wrap: w && w.children.join(","), keys: Object.keys(sc.anim.tracks[w.id] || {}), boxKeys: Object.keys(sc.anim.tracks.box || {}), sel: window.__t2.useApp.getState().selection[0] }; });
   ok(st.wrap === "box," + st.fid && st.keys.includes("t.x") && !st.boxKeys.includes("t.x") && st.sel === st.fid, "(1) face on the box: one group [box, face], its move keys now on the group: " + JSON.stringify(st));
   const fid = st.fid;
-  await p.click(".face-build"); await p.waitForSelector(".build-box"); await p.click('.face-slot[data-slot="mouth"]');
+  await p.click(".face-step:has(.face-build) > summary"); await p.click(".face-build"); await p.waitForSelector(".build-box"); await p.click('.face-slot[data-slot="mouth"]');
   const drawMouth = async (rw, rh) => {
     await p.click('.build-box .draw-tool[data-tool="ellipse"]');
     const [cx, cy] = await S((f) => { const sc = window.__t2.useApp.getState().doc.scene, F = sc.nodes[f], W = sc.nodes[F.parent]; return window.__t2.worldToClient(W.t.x + F.t.x, W.t.y + F.t.y + 0.45 * F.extra.face.size); }, fid);
