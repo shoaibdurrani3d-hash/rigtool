@@ -48,7 +48,7 @@ interface NodeBase {
 }
 // motion modifiers (Stage 2): evaluated at draw time on the GPU / per frame, seeded per shape so no two move alike
 export type Motion =
-  | { type: "sway"; strength: number; stiffness: number; flutter: number; root?: number; h?: number }      // bends root -> tip in the scene wind; root / h = local y of the base and the height (default: the shape's box)
+  | { type: "sway"; strength: number; stiffness: number; flutter: number; root?: number; h?: number; seedId?: string }      // bends root -> tip in the scene wind; root / h = local y of the base and the height (default: the shape's box)
   | { type: "drift"; speed: number }                                           // endless loop across the frame (clouds, fog), world units / s
   | { type: "twinkle"; amount: number; speed: number }                         // brightness breathing (stars, windows)
   | { type: "bob"; height: number; speed: number }                             // up / down float (boats, lanterns)

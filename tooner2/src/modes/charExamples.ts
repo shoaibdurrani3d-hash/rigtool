@@ -1,6 +1,6 @@
 // Character examples (owner, 2026-12-02: "provide complete examples of how every feature works"): each opens in a NEW tab, plays on the
 // timeline and has a note on the canvas saying what to watch and which control does it.
-import type { Doc, Id, Scene, ShapeNode } from "../core/types";
+import type { Doc, Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { addNodes, emptyScene, makeShape, newDoc } from "../core/doc";
 import { addStickPerson } from "../core/stickPerson";
 import { applyPose, newAnim, setKey } from "../core/anim";
@@ -8,7 +8,8 @@ import { setRig } from "../core/rig";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
 import { addProp } from "../core/props";
-import { AGES, addFace, autoBlink } from "../core/face";
+import { AGES, addDrawnState, addFace, addFaceTo, autoBlink, faceOf, lipSync } from "../core/face";
+import { worldAff } from "../core/geom";
 import LIB from "../data/stickrigLib.json";
 import { applyWorldTemplate } from "../world/templates";
 import { rigSelection } from "./character";
@@ -132,6 +133,31 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = frames(s, 96);
     s = note(s, "FACE RIG - Character > Face: one face made from sliders (no drawing). Left to right: the SAME face with Age = baby, young man,\nelder (Age buttons; elder adds wrinkles, eye bags, beard, moustache, glasses - each its own slider). Watch: smile, mouth open,\nsurprise and auto blinks (keys); at frame 60 they turn - the features slide round the head and the far eye hides.\nStyles: round, oval, square, long, heart, chibi, western, anime, animal muzzle, bird beak. Every slider has its ◆ key; Lip-sync to voice.");
     return { scene: s, select: ids[1] }; } },
+  { id: "faceany", title: "13 · Face on anything + Build (a talking tree)", make: () => {
+    let s: Scene = { ...base(), wind: { strength: 0.8, direction: 1, gustSize: 600, gustSpeed: 140 }, anim: { ...newAnim(), fps: 24, frames: 96 } };
+    const K = (q: Scene, i: Id, p: string, f: number, v: number) => setKey(q, i, p, f, v);
+    const sh = (id: string, parent: string | null, x: number, y: number, geom: ShapeNode["geom"], fill: string, extra: Partial<ShapeNode> = {}): ShapeNode => ({ id, kind: "shape", name: id, parent, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom, fill: { type: "solid", color: fill }, stroke: { color: "#2a2a30", width: 3 }, ...extra });
+    // a tree (every part sways from the ground: root 0, height 420), a cup and a rock
+    const sw = { motion: [{ type: "sway" as const, strength: 0.9, stiffness: 0.4, flutter: 0.4, root: 0, h: 420 }] };
+    const tree: SceneNode = { id: "tree", kind: "group", name: "Tree", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 520, y: 760, rot: 0, sx: 1, sy: 1 }, children: ["trunk", "crown"] };
+    s = { ...s, nodes: { ...s.nodes, tree, trunk: sh("trunk", "tree", 0, 0, { type: "path", d: "M -30 0 L 30 0 L 18 -200 L -18 -200 Z" }, "#7a4f2e", sw), crown: sh("crown", "tree", 0, 0, { type: "path", d: "M -170 -230 C -170 -440 170 -440 170 -230 C 170 -120 -170 -120 -170 -230 Z" }, "#5aa04a", sw) }, root: [...s.root, "tree"] };
+    s = addNodes(s, [sh("cup", null, 1100, 640, { type: "rect", w: 120, h: 140, r: 14 }, "#e8eef8"), sh("rock", null, 1560, 680, { type: "ellipse", rx: 130, ry: 80 }, "#8a909c")]);
+    s = setKey(setKey(setKey(s, "cup", "t.x", 0, 1000), "cup", "t.x", 48, 1200), "cup", "t.x", 96, 1000);
+    const t = addFaceTo(s, "tree", "western")!; s = t.scene;
+    // Build: the tree's mouth drawn in 3 states (closed, half, open) - lip-sync opens it
+    const F = s.nodes[t.id], W = worldAff(s, F, false), R = faceOf(F)!.size, mx = W[4], my = W[5] + 0.45 * R * W[3];
+    const mouth = (id: string, d: string, fill: string) => { s = addNodes(s, [sh(id, null, mx, my, { type: "path", d }, fill)]); s = addDrawnState(s, t.id, "mouth", [id]); };
+    mouth("m1", `M ${-R * 0.4} 0 Q 0 ${R * 0.12} ${R * 0.4} 0 Q 0 ${R * 0.05} ${-R * 0.4} 0 Z`, "#3a1e14");
+    mouth("m2", `M ${-R * 0.38} 0 Q 0 ${-R * 0.08} ${R * 0.38} 0 Q 0 ${R * 0.3} ${-R * 0.38} 0 Z`, "#5a1e1e");
+    mouth("m3", `M ${-R * 0.34} ${-R * 0.05} Q 0 ${-R * 0.2} ${R * 0.34} ${-R * 0.05} Q ${R * 0.3} ${R * 0.5} 0 ${R * 0.52} Q ${-R * 0.3} ${R * 0.5} ${-R * 0.34} ${-R * 0.05} Z`, "#5a1e1e");
+    const talk = Array.from({ length: 96 }, (_, i) => (i < 8 || (i > 40 && i < 52) ? 0 : Math.max(0, Math.sin(i * 0.55) * 0.6 + Math.sin(i * 1.3) * 0.4)));
+    s = lipSync(s, t.id, talk, 0, K); s = autoBlink(s, t.id, 0, 96, K);
+    const c = addFaceTo(s, "cup", "chibi")!; s = c.scene; s = autoBlink(s, c.id, 10, 96, K);
+    const r = addFaceTo(s, "rock", "square")!; s = r.scene;
+    s = setKey(setKey(setKey(s, r.id, "face.angry", 0, 0), r.id, "face.angry", 30, 1), r.id, "face.angry", 70, 0); s = setKey(setKey(s, r.id, "face.lookX", 0, -1), r.id, "face.lookX", 60, 1);
+    s = frames(s, 96);
+    s = note(s, "FACE ON ANYTHING - select any object, Character > Face, pick a style: the face goes into one group with it and follows its keys,\nmodifiers and wind sway (the tree bends, its face bends with it). The cup slides (its keys moved to the group); the rock gets angry.\nBUILD: the tree's mouth is DRAWN (Face > Build: pick Mouth, draw, Add as state - 3 times: closed, half, open); Mouth open\n(lip-sync) morphs between the drawings. Eyes follow Blink (draw open, then closed); nose / brows / ears / extra get their own slider.");
+    return { scene: s, select: t.id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

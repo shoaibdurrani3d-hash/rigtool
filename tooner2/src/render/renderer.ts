@@ -644,7 +644,7 @@ export class Renderer {
         let seed = 0, sw: Vis["sw"], bendPad = 0;
         const sc0 = affScale(local);      // size before motion: flicker / scale changes must not pick a new raster size
         if (nd.motion) {
-          seed = seedOf(nd.gi !== undefined && nd.parent ? nd.parent + ":" + nd.gi : nd.id);
+          seed = seedOf((nd.motion.find((q) => q.type === "sway") as { seedId?: string } | undefined)?.seedId ?? (nd.gi !== undefined && nd.parent ? nd.parent + ":" + nd.gi : nd.id));      // a face on a plant: the plant's seed (bends with it)
           for (const mo of nd.motion) {
             if (mo.type === "twinkle") o *= twinkle(tm, mo.amount, mo.speed, seed);
             else if (mo.type === "bob") local[5] += bob(tm, mo.height, mo.speed, seed);

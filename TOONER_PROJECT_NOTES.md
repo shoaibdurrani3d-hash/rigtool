@@ -786,3 +786,19 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - UI: Character > "Face (sliders, expressions, age)" (`FaceBox` in character.tsx), also for a free face when no character is selected.
   Demo example 12 (three ages of one face, expressions, blinks, a turn). Timeline labels "Face: ...".
 - Tests: unit `face.test.ts` (5); browser `c6face.cjs` (8); charExamples now 12. Not run: the full suite / other browser tests.
+
+### C7 build canvas + face on anything (2026-12-04)
+- Build canvas (`face.ts` BUILD_SLOTS, addDrawnState / removeDrawnState / stateSVG; `BuildBox` in character.tsx): Face > "Build: draw your
+  own parts" zooms to the face; pick a slot (left / right eye, mouth, nose, brows, ears, extra), draw on the canvas (pen, curve, freehand,
+  brush, ellipse, rect, edit points), "Add as state N" moves the new shapes into the face (FaceParams.drawn, face units). A drawn slot
+  replaces the made feature; its states morph (auto morph) by its driver: eyes = Blink, mouth = Mouth open (lip-sync drives it), the others
+  their own keyable "Drawn … (states)" slider (sNose / sBrows / sEars / sExtra). Drawn parts slide round the head with the view.
+  "Save as part set" keeps the drawings in localStorage `t2.faceSets` (use them on any face). The Build section stays open while drawing.
+- Face on anything (`addFaceTo`): select any object, Character > Face, pick a style. The object and the face go into one new group (the
+  object's place, its t.* keys and its modifier targets move to the group), so the face follows its keys / modifiers. On a plant the face
+  shapes copy the host's wind sway (same root, height and seed - `sway.seedId`, read by the renderer), so the face bends with the tree.
+  Object faces start with no head / hair / ears; Turn slider turns them. `faceIn` finds the face from the group / a face shape.
+- applyFaces keeps foreign children of a face group (only its own `<id>~` shapes are remade).
+- Demo example 13 (talking tree with a drawn 3-state mouth + lip-sync keys, a sliding cup, an angry rock).
+- Tests: unit `faceBuild.test.ts` (3); browser `c7build.cjs` (10); charExamples now 13 (faces count). Not run: full suite / other browser tests.
+  Note: with Snap on, a very flat drag can snap to zero height (no shape) - normal snapping.

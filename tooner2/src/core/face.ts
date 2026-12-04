@@ -6,7 +6,9 @@
 // Age runs baby (0) -> child (0.25) -> teen (0.45) -> adult (0.6) -> elder (1) and changes the proportions; details (wrinkles, bags, beard,
 // glasses, freckles, blush) are 0..1 amounts. Lip-sync and blinks are keys on "open" / "blink".
 import type { Geom, Id, Scene, SceneNode, ShapeNode } from "./types";
-import { bindPart, effView, rigOf, viewRig, viewSide } from "./rig";
+import { bindPart, effView, morphGeom, rigOf, viewRig, viewSide } from "./rig";
+import { affApply, affInv, affMul, affScale, geomBox, worldAff } from "./geom";
+import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
 export interface FaceParams {
   size: number;                                     // head radius (character units)
@@ -21,6 +23,9 @@ export interface FaceParams {
   blink: number; lookX: number; lookY: number; smile: number; open: number; angry: number; sad: number; surprise: number;
   age: number; wrinkles: number; bags: number; beard: number; moustache: number; glasses: "none" | "round" | "square"; glassesOn: number; freckles: number; blush: number;
   turn: number; lineWidth: number;
+  sNose: number; sBrows: number; sEars: number; sExtra: number;      // drawn slot states (C7) of the slots with no expression driving them
+  drawn?: Partial<Record<SlotId, DrawnStroke[][]>>;      // Build canvas drawings: per slot, its states (each a list of strokes, in face units)
+  host?: Id;      // face on anything: the object it sits on (follows its sway)
   skin: string; hairColor: string; eyeColor: string; lip: string; line: string;
 }
 export const DEFAULT_FACE: FaceParams = {
@@ -34,7 +39,7 @@ export const DEFAULT_FACE: FaceParams = {
   special: "none",
   blink: 0, lookX: 0, lookY: 0, smile: 0.3, open: 0, angry: 0, sad: 0, surprise: 0,
   age: 0.6, wrinkles: 0, bags: 0, beard: 0, moustache: 0, glasses: "round", glassesOn: 0, freckles: 0, blush: 0,
-  turn: 0, lineWidth: 0.06,
+  turn: 0, lineWidth: 0.06, sNose: 0, sBrows: 0, sEars: 0, sExtra: 0,
   skin: "#f4d6b8", hairColor: "#4a2f1b", eyeColor: "#3b6fb6", lip: "#c0605a", line: "#1c1c24",
 };
 // the numbers that can be keyed (timeline rows / key buttons): expressions first
@@ -47,6 +52,20 @@ export const FACE_KEYS: [keyof FaceParams, string, number, number][] = [
   ["browThick", "Brow thickness", 0, 1], ["browY", "Brow height", 0.15, 0.6], ["browTilt", "Brow tilt", -30, 30],
   ["mouthWidth", "Mouth width", 0.2, 1], ["mouthY", "Mouth height", 0.2, 0.75], ["lipThick", "Lips", 0, 1],
   ["noseSize", "Nose size", 0, 1.5], ["noseY", "Nose height", -0.1, 0.4], ["earSize", "Ear size", 0, 1.5], ["hairLen", "Hair length", 0, 1], ["lineWidth", "Line width", 0.01, 0.15],
+  ["sBrows", "Drawn brows (states)", 0, 1], ["sNose", "Drawn nose (states)", 0, 1], ["sEars", "Drawn ears (states)", 0, 1], ["sExtra", "Drawn extra (states)", 0, 1],
+];
+// Build canvas (C7): the slots you can draw. Drawing a slot several times = the states of its slider (0 = first drawing, 1 = last, morphing
+// between); a drawn slot replaces the made feature. The eyes follow Blink (open -> closed), the mouth follows Mouth open (so lip-sync drives it)
+export type SlotId = "eyeL" | "eyeR" | "mouth" | "nose" | "brows" | "ears" | "extra";
+export interface DrawnStroke { d: string; fill: string | null; stroke: string | null; w: number }
+export const BUILD_SLOTS: { id: SlotId; label: string; drive: keyof FaceParams; hides: RegExp }[] = [
+  { id: "eyeL", label: "Left eye", drive: "blink", hides: /^(Eye white|Iris|Pupil|Shine|Lid|Bag|Crow's feet|Eye) L$/ },
+  { id: "eyeR", label: "Right eye", drive: "blink", hides: /^(Eye white|Iris|Pupil|Shine|Lid|Bag|Crow's feet|Eye) R$/ },
+  { id: "mouth", label: "Mouth", drive: "open", hides: /^(Mouth|Teeth|Tongue|Beak top|Beak bottom|Smile line)$/ },
+  { id: "nose", label: "Nose", drive: "sNose", hides: /^(Nose|Animal nose)$/ },
+  { id: "brows", label: "Brows", drive: "sBrows", hides: /^Brow [LR]$/ },
+  { id: "ears", label: "Ears", drive: "sEars", hides: /^Ear [LR]$/ },
+  { id: "extra", label: "Extra", drive: "sExtra", hides: /^\b$/ },
 ];
 // the gallery: ready faces (a style = a set of settings)
 export const FACE_STYLES: { id: string; label: string; p: Partial<FaceParams> }[] = [
@@ -200,7 +219,27 @@ export function facePieces(P: FaceParams, a0: number): Piece[] {
     if (xs.length === 2) out.push({ name: "Glasses bridge", d: curve(Math.min(...xs) + rr * 0.8, y, (xs[0] + xs[1]) / 2, y - 0.06, Math.max(...xs) - rr * 0.8, y), fill: null, stroke: ink, w: LW * 0.9, op: P.glassesOn });
     void rr; y += 0;
   }
-  return out;
+  return P.drawn ? withDrawn(P, out, a, hw, at, vis) : out;
+}
+// the drawn slots (Build canvas): the made feature goes, the drawing (its states morphed by the slot's slider) slides round the head
+function withDrawn(P: FaceParams, made: Piece[], a: number, hw: number, at: (phi: number) => { x: number; c: number }, vis: (c: number) => boolean): Piece[] {
+  let out = made; const front: Piece[] = [], back: Piece[] = [];
+  for (const sl of BUILD_SLOTS) {
+    const st = P.drawn?.[sl.id]; if (!st?.length) continue;
+    out = out.filter((q) => !sl.hides.test(q.name));
+    const v = Math.max(0, Math.min(1, Number(P[sl.drive]) || 0)), pos = v * (st.length - 1), i = Math.min(st.length - 1, Math.floor(pos)), u = pos - i, A = st[i], B = st[Math.min(st.length - 1, i + 1)];
+    const xs = st[0].flatMap((q) => parseD(q.d).flatMap((sp) => sp.nodes.map((n) => n.x))), cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0;
+    const e = at((Math.asin(Math.max(-0.95, Math.min(0.95, cx / Math.max(0.1, hw)))) * 180) / Math.PI); if (!vis(e.c) && sl.id !== "ears") continue;
+    const k = sl.id === "ears" ? 1 : 0.35 + 0.65 * Math.max(0, e.c);
+    for (let j = 0; j < Math.max(A.length, B.length); j++) {
+      const sa = A[j], sb = B[j], useB = u >= 0.5 ? sb ?? null : null, one = sa && sb ? null : u < 0.5 ? sa ?? null : sb ?? null;
+      const d0 = sa && sb ? (morphGeom({ type: "path", d: sa.d }, { type: "path", d: sb.d }, u, true) as { d: string }).d : one?.d; if (!d0) continue;
+      const sty = (sa && sb ? useB ?? sa : one)!, d = toD(mapPaths(parseD(d0), (x, y) => [e.x + (x - cx) * k, y]));
+      (sl.id === "ears" ? back : front).push({ name: "Drawn " + sl.label.toLowerCase(), d, fill: sty.fill, stroke: sty.stroke, w: sty.w });
+    }
+  }
+  void a; const hi = out.findIndex((q) => q.name === "Head");
+  return hi >= 0 ? [...out.slice(0, hi + 1), ...back, ...out.slice(hi + 1), ...front] : [...back, ...out, ...front];
 }
 // the view a face sees: on a character, its head bone's view (with own view turns); else the front
 export function faceView(s: Scene, faceId: Id): number {
@@ -217,17 +256,19 @@ export function applyFaces(s: Scene): Scene {
     const view = Math.round(faceView({ ...s, nodes: nodes ?? s.nodes }, id) * 2) / 2, key = view + "|" + JSON.stringify(P);
     if (FACE_KEY.get(g) === key && g.children.length) continue;
     const pieces = facePieces({ ...DEFAULT_FACE, ...P }, view), R = P.size, cur = nodes ?? s.nodes, kids: Id[] = [], seen = new Map<string, number>();
+    const sway = P.host ? hostSway({ ...s, nodes: cur }, id, P.host) : null, motion = sway ? [sway] : undefined;
     nodes ??= { ...s.nodes };
     for (const pc of pieces) {
       const k = (seen.get(pc.name) ?? 0) + 1; seen.set(pc.name, k);
       const cid = `${id}~${pc.name.replace(/\s+/g, "_")}${k > 1 ? "_" + k : ""}`, old = cur[cid] as ShapeNode | undefined;
       const geom: Geom = { type: "path", d: scalePath(pc.d, R) }, fill = pc.fill ? { type: "solid" as const, color: pc.fill } : null, stroke = pc.stroke ? { color: pc.stroke, width: Math.max(0.6, pc.w * R) } : null, op = pc.op ?? 1;
-      const same = old && old.kind === "shape" && old.geom.type === "path" && (old.geom as { d: string }).d === geom.d && JSON.stringify(old.fill) === JSON.stringify(fill) && JSON.stringify(old.stroke) === JSON.stringify(stroke) && old.opacity === op && old.visible;
-      nodes[cid] = same ? old! : { id: cid, kind: "shape", name: pc.name, parent: id, visible: true, locked: true, opacity: op, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill, stroke, ...(old ? {} : {}) } as ShapeNode;
+      const same = old && old.kind === "shape" && old.geom.type === "path" && (old.geom as { d: string }).d === geom.d && JSON.stringify(old.fill) === JSON.stringify(fill) && JSON.stringify(old.stroke) === JSON.stringify(stroke) && old.opacity === op && old.visible && JSON.stringify(old.motion) === JSON.stringify(motion);
+      nodes[cid] = same ? old! : { id: cid, kind: "shape", name: pc.name, parent: id, visible: true, locked: true, opacity: op, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill, stroke, ...(motion ? { motion } : {}) } as ShapeNode;
       kids.push(cid);
     }
-    for (const c of g.children) if (!kids.includes(c)) delete nodes[c];
-    const ng = { ...g, children: kids } as SceneNode; FACE_KEY.set(ng, key); nodes[id] = ng;
+    const own = `${id}~`, other = g.children.filter((c) => !c.startsWith(own) && cur[c]);      // anything else put in the face group stays (on top)
+    for (const c of g.children) if (c.startsWith(own) && !kids.includes(c)) delete nodes[c];
+    const ng = { ...g, children: [...kids, ...other] } as SceneNode; FACE_KEY.set(ng, key); nodes[id] = ng;
   }
   return nodes ? { ...s, nodes } : s;
 }
@@ -302,4 +343,87 @@ export function envelope(samples: Float32Array, sr: number, fps: number): number
   const per = sr / fps, n = Math.ceil(samples.length / per), out: number[] = [];
   for (let i = 0; i < n; i++) { let q = 0; const a = Math.floor(i * per), b = Math.min(samples.length, Math.floor((i + 1) * per)); for (let j = a; j < b; j++) q += samples[j] * samples[j]; out.push(Math.sqrt(q / Math.max(1, b - a))); }
   const mx = Math.max(1e-6, ...out); return out.map((v) => (v / mx < 0.08 ? 0 : v / mx));
+}
+
+// ---- face on anything (C7) ----
+// the box of an object (all its shapes) in the coordinates of `to` (an inverse world matrix)
+function subtreeBox(s: Scene, id: Id, to: ReturnType<typeof affInv>) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const walk = (k: Id) => { const n = s.nodes[k]; if (!n || !n.visible) return; if (n.kind === "group") { n.children.forEach(walk); return; } if (n.kind !== "shape") return;
+    const b = geomBox(n.geom), M = affMul(to, worldAff(s, n, false)); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const q = affApply(M, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); } };
+  walk(id); return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
+}
+// put a face on any object (a tree, a cup, a rock): the object and the face go into one group (the object's place, keys and modifiers move
+// to the group), so the face follows everything the object does; on a swaying plant the face bends with the same wind
+export function addFaceTo(s: Scene, objId: Id, style = "round"): { scene: Scene; id: Id } | null {
+  const n = s.nodes[objId]; if (!n) return null;
+  if (rigOf(n)) return addFace(s, objId, style);
+  if (faceOf(n) || (n.parent && (rigOf(s.nodes[n.parent]) || faceOf(s.nodes[n.parent])))) return null;
+  const b = subtreeBox(s, objId, affInv(worldAff(s, n, false))); if (!b) return null;
+  const st = FACE_STYLES.find((q) => q.id === style) ?? FACE_STYLES[0], wid = "fw" + Math.random().toString(36).slice(2, 8), id = "face" + Math.random().toString(36).slice(2, 8);
+  const w = b.x1 - b.x0, h = b.y1 - b.y0, size = Math.max(6, Math.min(w, h) * 0.38);
+  const P: FaceParams = { ...DEFAULT_FACE, ...st.p, head: "none", hair: "none", ears: "none", size, host: objId };
+  const W: SceneNode = { id: wid, kind: "group", name: n.name + " (with face)", parent: n.parent, visible: n.visible, locked: false, opacity: 1, depth: n.depth, t: n.t, children: [objId, id] };
+  const F: SceneNode = { id, kind: "group", name: "Face (" + st.label + ")", parent: wid, visible: true, locked: false, opacity: 1, depth: n.depth, t: { x: (b.x0 + b.x1) / 2, y: b.y0 + h * (h > w * 1.4 ? 0.38 : 0.5), rot: 0, sx: 1, sy: 1 }, children: [], extra: { face: P } as never };
+  const nodes: Record<Id, SceneNode> = { ...s.nodes, [wid]: W, [id]: F, [objId]: { ...n, parent: wid, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 } } };
+  let root = s.root;
+  if (n.parent) { const pg = nodes[n.parent] as SceneNode & { children: Id[] }; nodes[n.parent] = { ...pg, children: pg.children.map((c) => (c === objId ? wid : c)) } as SceneNode; }
+  else root = root.map((c) => (c === objId ? wid : c));
+  let out: Scene = { ...s, nodes, root };
+  const tr = s.anim?.tracks[objId];      // its move / turn / size keys now move the group (face and all)
+  if (tr && Object.keys(tr).some((k) => k.startsWith("t."))) { const mine = Object.fromEntries(Object.entries(tr).filter(([k]) => k.startsWith("t."))), rest = Object.fromEntries(Object.entries(tr).filter(([k]) => !k.startsWith("t."))); out = { ...out, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [objId]: rest, [wid]: { ...(s.anim!.tracks[wid] ?? {}), ...mine } } } }; }
+  if (s.mods?.some((m) => m.targets.includes(objId))) out = { ...out, mods: s.mods.map((m) => (m.targets.includes(objId) ? { ...m, targets: m.targets.map((t) => (t === objId ? wid : t)) } : m)) };
+  return { scene: applyFaces(out), id };
+}
+// the wind sway of the host under the face, in the face's own units (the same root, height and seed: the face bends exactly with it)
+function hostSway(s: Scene, faceId: Id, hostId: Id) {
+  const F = s.nodes[faceId]; if (!F || !s.nodes[hostId]) return null;
+  const Wf = worldAff(s, F, false), [fx, fy] = affApply(Wf, 0, 0); let best: { n: ShapeNode; sw: { strength: number; stiffness: number; flutter: number; root?: number; h?: number }; h: number; inside: boolean } | null = null;
+  const walk = (k: Id) => { const n = s.nodes[k]; if (!n) return; if (n.kind === "group") { n.children.forEach(walk); return; } if (n.kind !== "shape") return;
+    const sw = n.motion?.find((q) => q.type === "sway") as { type: "sway"; strength: number; stiffness: number; flutter: number; root?: number; h?: number } | undefined; if (!sw) return;
+    const b = geomBox(n.geom), W = worldAff(s, n, false), h = (sw.h ?? b.y1 - b.y0) * affScale(W), p0 = affApply(W, b.x0, b.y0), p1 = affApply(W, b.x1, b.y1);
+    const inside = fx >= Math.min(p0[0], p1[0]) && fx <= Math.max(p0[0], p1[0]) && fy >= Math.min(p0[1], p1[1]) && fy <= Math.max(p0[1], p1[1]);
+    if (!best || (inside && !best.inside) || (inside === best.inside && h > best.h)) best = { n, sw, h, inside }; };
+  walk(hostId); if (!best) return null;
+  const B = best as { n: ShapeNode; sw: { strength: number; stiffness: number; flutter: number; root?: number; h?: number } }, b = geomBox(B.n.geom), Wh = worldAff(s, B.n, false), L = affMul(affInv(Wf), Wh);
+  const root = affApply(L, 0, B.sw.root ?? b.y1)[1], h = (B.sw.h ?? b.y1 - b.y0) * affScale(Wh) / Math.max(1e-6, affScale(Wf)), r2 = (v: number) => Math.round(v * 100) / 100;
+  return { type: "sway" as const, strength: B.sw.strength, stiffness: B.sw.stiffness, flutter: B.sw.flutter, root: r2(root / 1), h: r2(h), seedId: B.n.gi !== undefined && B.n.parent ? B.n.parent + ":" + B.n.gi : B.n.id };
+}
+// the face (if any) that an object / selection means: the face itself, a shape in it, or the group holding it
+export function faceIn(s: Scene, id: Id | undefined): Id | null {
+  const n = id ? s.nodes[id] : undefined; if (!n) return null;
+  if (faceOf(n)) return n.id;
+  if (n.parent && faceOf(s.nodes[n.parent])) return n.parent;
+  if (n.kind === "group") return n.children.find((c) => faceOf(s.nodes[c])) ?? null;
+  return null;
+}
+
+// ---- Build canvas (C7): your drawings become slot states ----
+// shapes drawn on the canvas -> one state of a slot (in face units), the shapes are taken away
+export function addDrawnState(s: Scene, faceId: Id, slot: SlotId, shapeIds: Id[]): Scene {
+  const F = s.nodes[faceId], P = faceOf(F); if (!F || !P) return s;
+  const Fi = affInv(worldAff(s, F, false)), R = P.size, strokes: DrawnStroke[] = [];
+  const take = (id: Id) => { const n = s.nodes[id]; if (!n) return; if (n.kind === "group") { n.children.forEach(take); return; } if (n.kind !== "shape" || n.geom.type === "text") return;
+    const M = affMul(Fi, worldAff(s, n, false)), sc = affScale(M) / R, sp = mapPaths(geomToPaths(n.geom), (x, y) => { const q = affApply(M, x, y); return [q[0] / R, q[1] / R]; });
+    if (!sp.length) return;
+    strokes.push({ d: toD(sp), fill: n.fill?.type === "solid" ? n.fill.color : n.fill ? "#888888" : null, stroke: n.stroke ? n.stroke.color : null, w: n.stroke ? Math.round(n.stroke.width * sc * 1000) / 1000 : 0 }); };
+  shapeIds.forEach(take); if (!strokes.length) return s;
+  const drawn = { ...(P.drawn ?? {}), [slot]: [...(P.drawn?.[slot] ?? []), strokes] };
+  const gone = new Set<Id>(); const mark = (id: Id) => { gone.add(id); const n = s.nodes[id]; if (n?.kind === "group") n.children.forEach(mark); }; shapeIds.forEach(mark);
+  const nodes = Object.fromEntries(Object.entries(s.nodes).filter(([k]) => !gone.has(k))) as Record<Id, SceneNode>;
+  for (const k in nodes) { const g = nodes[k]; if (g.kind === "group" && g.children.some((c) => gone.has(c))) nodes[k] = { ...g, children: g.children.filter((c) => !gone.has(c)) } as SceneNode; }
+  nodes[faceId] = { ...F, extra: { ...(F.extra as object), face: { ...P, drawn } } as never };
+  return applyFaces({ ...s, nodes, root: s.root.filter((q) => !gone.has(q)) });
+}
+export function removeDrawnState(s: Scene, faceId: Id, slot: SlotId, i: number | "all"): Scene {
+  const P = faceOf(s.nodes[faceId]); if (!P?.drawn?.[slot]) return s;
+  const left = i === "all" ? [] : P.drawn[slot]!.filter((_, k) => k !== i), drawn = { ...P.drawn, [slot]: left }; if (!left.length) delete drawn[slot];
+  return setFace(s, faceId, { drawn });
+}
+// a slot's state drawn as an SVG path list (thumbnails), in a box of size px
+export function stateSVG(strokes: DrawnStroke[], px = 40): string {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of strokes) for (const sp of parseD(q.d)) for (const n of sp.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+  const w = Math.max(0.05, x1 - x0, y1 - y0), pad = w * 0.15;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${x0 - pad} ${y0 - pad} ${w + 2 * pad} ${w + 2 * pad}">` + strokes.map((q) => `<path d="${q.d}" fill="${q.fill ?? "none"}" stroke="${q.stroke ?? "none"}" stroke-width="${Math.max(q.w, w * 0.02)}"/>`).join("") + "</svg>";
 }
