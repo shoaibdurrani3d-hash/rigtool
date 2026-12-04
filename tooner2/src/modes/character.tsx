@@ -16,8 +16,9 @@ import { anchorTool } from "../ui/directTool";
 import { textureFromFile, withTexture, rememberTexture } from "../ui/textures";
 import { makeShape } from "../core/doc";
 import { transformTool } from "../ui/transformTool";
-import { liquifyTool } from "../ui/liquifyTool";
-import { paintBrushTool } from "../ui/brushTool";
+import { TransformPanel } from "../ui/TransformPanel";
+import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
+import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { openStudio, useStudio } from "../ui/viewStudio";
 import { addStickPerson } from "../core/stickPerson";
 import { groupNodes, subtree } from "../core/doc";
@@ -570,32 +571,55 @@ function Panel() {
   const rigSel = () => {
     if (S().selection.some((id) => charOf(S().doc.scene, id))) { S().say("That is already a character (it has its bones). Select loose art that is not rigged yet."); return; }
     const r = rigSelection(S().doc.scene, S().selection, tpl); if (!r.id) { S().say("Select the art to rig first (its parts: head, body, arms, legs...)"); return; } S().setScene(r.scene, "Rig as " + tpl); S().select([r.id]); S().setTool("bones"); };
-  const building = useBuild((b) => b.face);
-  return <>
-    <h4>Character</h4>
-    {building ? <Section id="ch-build" title="✏ Build the face (draw your own parts)" defaultOpen><Demo ids={["faceany"]} /><BuildBox /></Section> : null}
-    <Section id="ch-examples" title="▶ Examples - how every feature works" defaultOpen>
-      <p className="dim">Each opens in a new tab and plays (Space = play / pause). A note on the canvas says what to watch and which control does it.</p>
-      <div className="col char-examples">{CHAR_EXAMPLES.map((ex) => <button key={ex.id} data-ex={ex.id} className="mini char-example" onClick={() => openExample(ex.id)}>{ex.title}</button>)}</div>
-    </Section>
-    <Section id="ch-draw" title="✏ Draw (vector tools, pictures)" defaultOpen={!ch}><DrawBox /></Section>
-    <Section id="ch-new" title="✚ New character" defaultOpen={!ch}>
-      <Demo ids={["rig"]} />
-      <button className="char-add-stick" onClick={addStick}>☺ Add stick person (every view drawn)</button>
-      <label className="prop"><span>Rig selected art as</span><select className="char-template" value={tpl} onChange={(e) => setTpl(e.target.value)}>{TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-      <button className="char-rig-sel" onClick={rigSel}>🦴 Rig the selected art</button>
-      <p className="dim">Name parts like head, arm_l, hand_r, thigh_l, tail, wing to bind them right away; anything else binds to the nearest bone.</p>
-    </Section>
-    {ch && rig ? <>
-      <Section id="ch-view" title={"🔄 View - " + ch.name} defaultOpen><Demo ids={["views", "studio"]} /><ViewBar id={ch.id} rig={rig} /></Section>
-      <Section id="ch-bones" title="🦴 Bones and pose" defaultOpen><Demo ids={["pose", "keying", "swing", "look"]} /><BonesBox id={ch.id} rig={rig} /></Section>
-      <Section id="ch-lib" title="📚 Poses and animations (library)" defaultOpen><Demo ids={["library"]} /><LibraryBox id={ch.id} rig={rig} /></Section>
-      <Section id="ch-face" title="🙂 Face (step by step)" defaultOpen><Demo ids={["facev2", "face"]} /><FaceBox charId={ch.id} /></Section>
-      <Section id="ch-props" title="✋ Props (objects in hands)" defaultOpen><Demo ids={["props"]} /><PropsBox id={ch.id} rig={rig} /></Section>
-      <Section id="ch-part" title="🧩 Part and its views" defaultOpen><Demo ids={["blink", "studio"]} /><PartBox id={ch.id} rig={rig} /></Section>
-      <Section id="ch-stage" title="🎬 3D stage and timing"><Demo ids={["stage"]} /><StageBox id={ch.id} rig={rig} /></Section>
-    </> : <><Section id="ch-face" title="🙂 Face (sliders, expressions, age)" defaultOpen><Demo ids={["faceany", "face"]} /><FaceBox charId={null} /></Section><p className="dim">Select a character to turn and pose it.</p></>}
-  </>;
+  const building = useBuild((b) => b.face), tool = useApp((s) => s.tool), [tab0, setTab0] = useState<CharTab>(() => { try { return (localStorage.getItem("t2.charTab") as CharTab) || "build"; } catch { return "build"; } });
+  const all = (tab0 as string) === "all";      // tests only (localStorage t2.charTab = "all"): every tab's sections at once
+  const tab: CharTab = building ? "face" : all ? "build" : tab0, setTab = (t: CharTab) => { setTab0(t); try { localStorage.setItem("t2.charTab", t); } catch { /* */ } if (building && t !== "face") useBuild.setState({ face: null }); };
+  const noChar = <p className="dim">Select a character (or add one in 🧍 Build & rig).</p>;
+  return <div className="char-panel">
+    <div className="char-tabs">{CHAR_TABS.map(([id, icon, label]) => <button key={id} data-tab={id} className={"char-tab" + (tab === id ? " on" : "")} title={label} onClick={() => setTab(id)}><span className="ic">{icon}</span><small>{label}</small></button>)}</div>
+    <div className="char-body">
+      <h4>{CHAR_TABS.find((q) => q[0] === tab)![2]}{ch ? " - " + ch.name : ""}</h4>
+      <ToolOptions tool={tool} />
+      {tab === "build" ? <>
+        <Section id="ch-draw" title="✏ Draw (vector tools, pictures)" defaultOpen={!ch}><DrawBox /></Section>
+        <Section id="ch-new" title="✚ New character" defaultOpen={!ch}>
+          <Demo ids={["rig"]} />
+          <button className="char-add-stick" onClick={addStick}>☺ Add stick person (every view drawn)</button>
+          <label className="prop"><span>Rig selected art as</span><select className="char-template" value={tpl} onChange={(e) => setTpl(e.target.value)}>{TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+          <button className="char-rig-sel" onClick={rigSel}>🦴 Rig the selected art</button>
+          <p className="dim">Name parts like head, arm_l, hand_r, thigh_l, tail, wing to bind them right away; anything else binds to the nearest bone.</p>
+        </Section>
+        {ch && rig ? <>
+          <Section id="ch-view" title="🔄 View" defaultOpen><Demo ids={["views", "studio"]} /><ViewBar id={ch.id} rig={rig} /></Section>
+          <Section id="ch-part" title="🧩 Part and its views" defaultOpen><Demo ids={["blink", "studio"]} /><PartBox id={ch.id} rig={rig} /></Section>
+          <Section id="ch-props" title="✋ Props (objects in hands)" defaultOpen><Demo ids={["props"]} /><PropsBox id={ch.id} rig={rig} /></Section>
+        </> : null}
+        <Section id="ch-examples" title="▶ Examples - how every feature works" defaultOpen={all}>
+          <p className="dim">Each opens in a new tab and plays (Space = play / pause). A note on the canvas says what to watch and which control does it.</p>
+          <div className="col char-examples">{CHAR_EXAMPLES.map((ex) => <button key={ex.id} data-ex={ex.id} className="mini char-example" onClick={() => openExample(ex.id)}>{ex.title}</button>)}</div>
+        </Section>
+      </> : null}
+      {tab === "anim" || all ? (ch && rig ? <>
+        <Section id="ch-bones" title="🦴 Bones and pose" defaultOpen><Demo ids={["pose", "keying", "swing", "look"]} /><BonesBox id={ch.id} rig={rig} /></Section>
+        <Section id="ch-lib" title="📚 Poses and animations (library)" defaultOpen><Demo ids={["library"]} /><LibraryBox id={ch.id} rig={rig} /></Section>
+        <Section id="ch-stage" title="🎬 3D stage and timing"><Demo ids={["stage"]} /><StageBox id={ch.id} rig={rig} /></Section>
+      </> : noChar) : null}
+      {tab === "face" || all ? <>
+        {building ? <Section id="ch-build" title="✏ Build the face (draw your own parts)" defaultOpen><Demo ids={["faceany"]} /><BuildBox /></Section> : null}
+        <Section id="ch-face" title="🙂 Face (step by step)" defaultOpen><Demo ids={["facev2", "faceany", "face"]} /><FaceBox charId={ch && rig ? ch.id : null} /></Section>
+      </> : null}
+    </div>
+  </div>;
+}
+// the character panel's tabs (icons on the side): each shows only its own options
+type CharTab = "build" | "anim" | "face";
+const CHAR_TABS: [CharTab, string, string][] = [["build", "🧍", "Build & rig"], ["anim", "🏃", "Poses & animation"], ["face", "🙂", "Face rig"]];
+// the active tool's own options, wherever that tool is used (Liquify modes / size / strength, brush settings, transform)
+function ToolOptions({ tool }: { tool: string }) {
+  if (tool === "liquify") return <Section id="ch-toolopt-liq" title="💧 Liquify options" defaultOpen><LiquifyPanel /></Section>;
+  if (tool === "paintbrush") return <Section id="ch-toolopt-brush" title="🖌 Brush options" defaultOpen><BrushPanel /></Section>;
+  if (tool === "xform") return <Section id="ch-toolopt-xform" title="⤢ Transform options" defaultOpen><TransformPanel /></Section>;
+  return null;
 }
 const mode: ModeModule = {
   id: "character",

@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.click(".char-add-stick");
-  await p.click('.face-style[data-face="round"]'); await p.waitForSelector(".face-step");
+  await p.click('.char-tab[data-tab="face"]'); await p.click('.face-style[data-face="round"]'); await p.waitForSelector(".face-step");
   const fid = await p.$eval(".face-box", (e) => e.dataset.faceId);
   const F = () => S((f) => window.__t2.useApp.getState().doc.scene.nodes[f].extra.face, fid);
   const kids = () => S((f) => { const sc = window.__t2.useApp.getState().doc.scene; return sc.nodes[f].children.map((k) => sc.nodes[k]).filter(Boolean).map((n) => ({ id: n.id, name: n.name, d: n.geom && n.geom.d, fill: n.fill, stroke: n.stroke, op: n.opacity })); }, fid);

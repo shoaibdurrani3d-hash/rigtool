@@ -6,7 +6,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1600, height: 1000 } }), errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
-  await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
+  await p.addInitScript(() => { try { localStorage.setItem("t2.charTab", "all"); } catch {} }); await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await S(() => { const a = window.__t2.useApp.getState(), sc = a.doc.scene; const box = { id: "box", kind: "shape", name: "Box", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 800, y: 500, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 300, h: 300, r: 20 }, fill: { type: "solid", color: "#d9a066" }, stroke: { color: "#333", width: 3 } };

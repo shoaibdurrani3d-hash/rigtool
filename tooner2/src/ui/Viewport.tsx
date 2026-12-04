@@ -1,6 +1,7 @@
 // The viewport: GPU canvas (Renderer) + a light 2D overlay (frame border, selection, marquee). Draws only when something changed.
 // Mouse: middle drag or Space + drag = pan, wheel = zoom at the cursor, click = select (Shift = toggle), drag on a shape = move,
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
+import { lastPin } from "./boneTool";
 import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
 import { useEffect, useRef } from "react";
 import { clickTarget, duplicateNodes, moveBy, subtree } from "../core/doc";
@@ -232,7 +233,8 @@ export default function Viewport() {
   };
   // double-click (Select tool) = edit this object's points: the shape itself, even inside a group / imported SVG / generated item; Esc = back
   const onDbl = (e: React.MouseEvent) => {
-    const s = useApp.getState(); if (handler() || e.shiftKey || !activeMode()?.tools.some((q) => q.id === "direct")) return;
+    const s = useApp.getState(), poseTool = s.tool === "bones" && performance.now() - lastPin.t > 450;      // the Pose tool (active once a character is picked) lets double-click open a part; a hand / foot pin double-click doesn't
+    if ((handler() && !poseTool) || e.shiftKey || !activeMode()?.tools.some((q) => q.id === "direct")) return;
     const [wx, wy] = clientToWorld(e.clientX, e.clientY), hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); if (!hit) return;
     let top = hit; for (let q = s.doc.scene.nodes[hit]; q?.parent && s.doc.scene.nodes[q.parent]; q = s.doc.scene.nodes[q.parent]) top = q.parent;
     if ((s.doc.scene.nodes[top]?.extra as { card?: unknown } | undefined)?.card) { s.select([top]); (document.querySelector(".card-title, .card-body") as HTMLInputElement | null)?.focus(); return; }      // a card: edit its text

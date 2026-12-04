@@ -84,6 +84,8 @@ function fitJoint(sc: Scene, charId: Id, boneId: string, what: "head" | "tip", x
   void mirror;
   return setRig(sc, charId, () => ({ ...r1, parts }));
 }
+// when a double-click pinned a hand / foot (the canvas then doesn't also open the part for editing)
+export const lastPin = { t: 0 };
 export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
   return () => {
     let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head" | "hips"; ik: boolean } | null = null, hover: string | null = null, last = 0;
@@ -109,7 +111,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         const r = rigOf(sc.nodes[h.char])!, b = r.bones.find((q) => q.id === h.bone)!, now = performance.now();
         if (!fit && h.what === "tip" && (b.role === "hand" || b.role === "foot") && now - last < 350) {      // double-click a hand / foot: pin / unpin
           const pins = { ...(r.pins ?? {}) }; if (pins[b.id]) delete pins[b.id]; else { const q = pinPoint(r, b.id); if (q) pins[b.id] = q; }
-          S().setScene(setRig(sc, h.char, (q) => ({ ...q, pins })), pins[b.id] ? "Pin " + b.name : "Unpin " + b.name); last = 0; return;
+          S().setScene(setRig(sc, h.char, (q) => ({ ...q, pins })), pins[b.id] ? "Pin " + b.name : "Unpin " + b.name); last = 0; lastPin.t = performance.now(); return;
         }
         last = now;
         if (!fit && b.lock && h.what === "tip") { S().say(`${b.name} is locked (bone settings)`); return; }

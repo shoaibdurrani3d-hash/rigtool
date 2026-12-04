@@ -441,3 +441,17 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 .draw-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 3px; margin-bottom: 4px; }
 .view-row { display: flex; align-items: center; gap: 4px; } .view-row > span { flex: 1; }
 input.view-wide { width: 100%; margin: 2px 0 6px; }
+/* character panel: icon tabs on the side, each tab shows only its own options */
+.char-panel { display: flex; gap: 6px; align-items: flex-start; }
+.char-tabs { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; flex: 0 0 54px; }
+.char-tab { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; border-radius: 6px; background: #ffffff0d; border: 1px solid transparent; color: inherit; cursor: pointer; }
+.char-tab .ic { font-size: 20px; line-height: 1; }
+.char-tab small { font-size: 9px; line-height: 1.1; text-align: center; opacity: 0.85; }
+.char-tab:hover { background: #ffffff1a; }
+.char-tab.on { background: var(--accent, #4a7dff); color: #fff; border-color: #ffffff40; }
+.char-body { flex: 1; min-width: 0; }
+.char-panel .char-tabs { flex-basis: 46px; }
+.char-panel .char-tab small { font-size: 8.5px; }
+.char-body .draw-tools, .char-body .face-styles, .char-body .face-slots, .char-body .prop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 3px; }
+.char-body .draw-tools button, .char-body .face-styles button, .char-body .face-slots button { padding: 3px 4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.char-body .row.wrap > .mini { flex: 1 1 auto; }

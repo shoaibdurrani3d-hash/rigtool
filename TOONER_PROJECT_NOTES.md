@@ -828,3 +828,16 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   head = Liquify (Viewport onDbl). Store reloads faces when the sets arrive. Demo example 14.
 - Also: view slider no longer jumps while dragged (ViewSlider holds its range during a drag).
 - Tests: unit faceV2 (6); browser c8facev2 (14 checks); c6face / c7build updated; charExamples 14. Not run: full suite / other browser tests.
+
+### Owner round 2026-12-05 (b): character panel tabs, tool options, double-click
+- Character panel = icon tabs on the side (`CHAR_TABS` in character.tsx): 🧍 Build & rig (draw, new character, view, part views, props,
+  examples), 🏃 Poses & animation (bones and pose, library, stage and timing), 🙂 Face rig (face steps, face Build). Each shows only its
+  own sections; the tab is remembered (localStorage t2.charTab). Tests set t2.charTab = "all" (every section at once) - test-only.
+- `ToolOptions`: the active tool's options show at the top of any tab (Liquify modes / size / strength / record, Brush, Transform).
+- Double-click edits a part with the Pose tool active too (Viewport onDbl; a hand / foot pin double-click is skipped via boneTool
+  `lastPin`): a face shape -> its points, the face head -> Liquify.
+- Perf note (measured, headless software GL): a face slider step = 1.4 ms of scene work, ~32 ms with drawing - the time is in the
+  renderer re-rasterising shapes whose outline changes (it caches each shape as a bitmap: moving is cheap, reshaping every frame is not).
+  Next renderer step if wanted: draw changing shapes as GPU vector paths instead of re-rasterising (own session).
+- Tests: new browser c9tabs (7); c8facev2 / c6face / charExamples / c1pose re-run ok. Other character tests only got the "all" setting
+  (not re-run).
