@@ -41,10 +41,11 @@ import { Atlas, type Slot } from "./atlas";
 import { RasterPool } from "./rasterPool";
 import { measure, rasterBatch, type BatchResult, type MaskItem, type RasterBump, type RasterJob, type RasterMask } from "./raster";
 import { Post, lookActive } from "./post";
+import { GPU_MAX, GpuRaster, gpuCan, type GpuJob } from "./gpuRaster";
 
 export interface View { cx: number; cy: number; zoom: number }      // world point at the canvas centre, CSS px per world unit
 interface Entry { slot: Slot; x0: number; y0: number; w: number; h: number }
-export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number; sync: number; post: boolean }
+export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number; sync: number; post: boolean; gpu?: number }
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx; layout(location=9) in vec4 aNm; layout(location=10) in vec4 aNp; layout(location=11) in vec4 aNq; layout(location=12) in vec4 aSc;
@@ -240,7 +241,7 @@ export class Renderer {
   private post: Post;
   readonly pool: RasterPool;
   stats: RenderStats = { ms: 0, items: 0, drawn: 0, calls: 0, queued: 0, pages: 0, textures: 0, sync: 0, post: false };
-  prof: { uploadMs: number; uploads: number; syncMs: number; syncJobs: number; evictions?: number } = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
+  prof: { uploadMs: number; uploads: number; syncMs: number; syncJobs: number; evictions?: number; gpuMs?: number; gpuJobs?: number } = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
   onDirty: () => void = () => {};
   private texLoading = new Set<string>();
   private fontsSent = new Set<string>();      // user fonts already handed to the raster workers
@@ -275,7 +276,11 @@ export class Renderer {
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
     this.post = new Post(gl);
+    try { this.gpu = new GpuRaster(gl); } catch { this.gpu = null; }      // GPU vector raster (falls back to the CPU path if anything is missing)
   }
+  // GPU vector raster: on unless switched off (localStorage t2.gpuRaster = "off", for comparing / old machines)
+  private gpu: GpuRaster | null = null;
+  gpuOn = (() => { try { return localStorage.getItem("t2.gpuRaster") !== "off"; } catch { return true; } })();
 
   // the texture array grows (1, 2, 4, 8 layers) by copying the old layers: GPU memory follows what the scene needs
   private ensureLayers(n: number) {
@@ -794,17 +799,44 @@ export class Renderer {
     const linked = (L: Light | null, n: ShapeNode) => !L || L.link === "all" || (L.link === "only" ? L.ids.includes(n.id) || (!!n.parent && L.ids.includes(n.parent)) : !(L.ids.includes(n.id) || (!!n.parent && L.ids.includes(n.parent))));
     const NO_LIGHT = /(light cone|light pool|glint|halo|lamp glass|flame|ember|cast shadow|light shape|shadow shape)$/;
     // 2) a few small new bitmaps (an edit, a shape being changed): rasterise right now so the next frame is complete (no flicker)
+    // 2a) GPU vector raster: every changed shape it can draw (solid fills / strokes, any outline) goes into its atlas slot NOW, on the GPU
+    let gpuN = 0, cpuJobs = jobs;
+    if (this.gpu && this.gpuOn && jobs.length) {
+      const T = performance.now(), rest: RasterJob[] = [], list: GpuJob[] = [];
+      for (const j of jobs) {
+        if (!gpuCan(j) || performance.now() - T > 14) { rest.push(j); continue; }      // (a frame budget: a huge first load streams the rest)
+        const mq = measure(j); if (!mq.ok || mq.pw > GPU_MAX || mq.ph > GPU_MAX) { rest.push(j); continue; }
+        let slot = this.atlas.alloc(mq.pw, mq.ph);
+        while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(mq.pw, mq.ph);
+        if (!slot) { rest.push(j); continue; }
+        this.pageUsed[slot.page] = this.frame;
+        list.push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
+      }
+      if (list.length) {
+        this.ensureLayers(Math.max(...list.map((q) => q.page)) + 1);
+        this.gpu.run(list, this.tex!);
+        for (const q of list) {      // live only if their page was not evicted meanwhile
+          if ((this.pageUsed[q.page] ?? -1) !== this.frame) continue;
+          this.entries.set(q.job.key, { slot: { page: q.page, x: q.x, y: q.y, w: q.pw, h: q.ph }, x0: q.x0, y0: q.y0, w: q.pw / q.k, h: q.ph / q.k });
+          const at = q.job.key.lastIndexOf("@"), c = q.job.key.slice(0, at), kk = +q.job.key.slice(at + 1), lst = this.byContent.get(c) || [];
+          if (!lst.includes(kk)) lst.push(kk); this.byContent.set(c, lst);
+        }
+        gpuN = list.length; this.prof.gpuMs = (this.prof.gpuMs ?? 0) + performance.now() - T; this.prof.gpuJobs = (this.prof.gpuJobs ?? 0) + gpuN;
+      }
+      cpuJobs = rest;
+    }
+    // 2b) the rest on the CPU: a few small ones right now, else the raster workers
     let sync = 0;
-    if (jobs.length && jobs.length <= SYNC_JOBS && typeof OffscreenCanvas !== "undefined") {
-      const px = jobs.reduce((a, j) => { const q = measure(j); return a + q.pw * q.ph; }, 0);
+    if (cpuJobs.length && cpuJobs.length <= SYNC_JOBS && typeof OffscreenCanvas !== "undefined") {
+      const px = cpuJobs.reduce((a, j) => { const q = measure(j); return a + q.pw * q.ph; }, 0);
       if (px <= SYNC_PX) {
         const T = performance.now();
-        let rest = jobs;
+        let rest = cpuJobs;
         while (rest.length) { const { res, used } = rasterBatch(rest); this.receive(res, true); rest = rest.slice(Math.max(1, used)); }
-        sync = jobs.length; this.prof.syncMs += performance.now() - T; this.prof.syncJobs += sync;
+        sync = cpuJobs.length; this.prof.syncMs += performance.now() - T; this.prof.syncJobs += sync;
       }
     }
-    if (!sync && jobs.length) this.pool.request(jobs);
+    if (!sync && cpuJobs.length) this.pool.request(cpuJobs);
     // object maps (9d): each object's map (made now within a small time budget; until then the last one / none)
     const mapUse = new Map<Id, { B: Aff; page: number; du: number } | null>();
     for (const v of vis) if (v.mp && !mapUse.has(v.mp.oid)) mapUse.set(v.mp.oid, this.mapFor(scene, v.mp, pxPerUnit));
@@ -914,7 +946,7 @@ export class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
     }
     if (n > sceneN) calls += this.drawRange(sceneN, n, W, H, pxPerUnit, view, [hr, hg, hb], time);
-    this.stats = { ms: performance.now() - T0, items: count, drawn, calls, queued: this.pool.queued, pages: this.atlas.pages.length, textures: this.entries.size, sync, post: usePost };
+    this.stats = { ms: performance.now() - T0, items: count, drawn, calls, queued: this.pool.queued, pages: this.atlas.pages.length, textures: this.entries.size, sync, post: usePost, gpu: gpuN };
     return this.stats;
   }
 

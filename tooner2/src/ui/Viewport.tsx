@@ -33,6 +33,8 @@ export const clientToWorld = (cx: number, cy: number) => { const r = document.qu
 // preview resolution (optimisation): Auto renders at a lower resolution only while playing / panning / zooming and the frame rate is low,
 // back to full sharpness as soon as it stops; Full / Half fixed. Export always renders at full quality (its own renderer).
 export const preview = { mode: ((): "auto" | "full" | "half" => { try { const v = localStorage.getItem("t2.preview"); return v === "full" || v === "half" ? v : "auto"; } catch { return "auto"; } })(), q: 1, moved: 0 };
+// GPU vector drawing of changed shapes (render/gpuRaster.ts): on by default; the status bar switch turns it off to compare
+export const setGpuDraw = (on: boolean) => { try { localStorage.setItem("t2.gpuRaster", on ? "on" : "off"); } catch { /* */ } if (renderer) renderer.gpuOn = on; (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(); };
 export const setPreviewMode = (m: "auto" | "full" | "half") => { preview.mode = m; try { localStorage.setItem("t2.preview", m); } catch { /* */ } (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(); };
 function previewScale(playing: boolean): number {
   if (preview.mode === "full") return (preview.q = 1);

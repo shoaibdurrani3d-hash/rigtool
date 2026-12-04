@@ -63,11 +63,11 @@ const hexv = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), p
   const pix = await probe([[made.t.x, made.t.y]]);
   ok(cd(pix[0], hexv("#ff5a1f")) < 30, "(1) the very next GPU frame already shows the new shape (rasterised on the spot, not after a worker round trip)");
   // edit: typing a new width is visible in the next frame too
-  const syncBefore = await S(() => window.__t2.renderer().prof.syncJobs);
+  const syncBefore = await S(() => window.__t2.renderer().prof.syncJobs + (window.__t2.renderer().prof.gpuJobs || 0));      // drawn on the spot: CPU (sync) or GPU
   const wField = p.locator(".t2-inspector label.prop", { hasText: /^Width/ }).locator("input");
   await wField.click({ clickCount: 3 }); await p.keyboard.type("500"); await p.waitForTimeout(16);
   const edgePix = await probe([[made.t.x + 240, made.t.y]]);
-  ok(cd(edgePix[0], hexv("#ff5a1f")) < 30 && (await S(() => window.__t2.renderer().prof.syncJobs)) > syncBefore, "(1) typing width 500: the wider shape is drawn in the next frame (no blank frame while it rasterises)");
+  ok(cd(edgePix[0], hexv("#ff5a1f")) < 30 && (await S(() => window.__t2.renderer().prof.syncJobs + (window.__t2.renderer().prof.gpuJobs || 0))) > syncBefore, "(1) typing width 500: the wider shape is drawn in the next frame (no blank frame while it rasterises)");
 
   // ===== (2) Pen: click = corner, drag = smooth, click the first point = close; Enter finishes an open path; Backspace removes the last point
   await reset(); await setFill("#3fa3a0");

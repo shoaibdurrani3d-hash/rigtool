@@ -841,3 +841,18 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   Next renderer step if wanted: draw changing shapes as GPU vector paths instead of re-rasterising (own session).
 - Tests: new browser c9tabs (7); c8facev2 / c6face / charExamples / c1pose re-run ok. Other character tests only got the "all" setting
   (not re-run).
+
+### GPU vector raster (2026-12-05, owner: "faster canvas")
+- Why it felt slow: shapes are cached as bitmaps; a shape whose OUTLINE changes (face sliders, view turns, liquify, posing) must be
+  re-rasterised. Canvas2D did that on the CPU - only 6 small jobs on the spot (SYNC_JOBS), the rest in the raster workers, so those
+  frames showed old bitmaps until the workers answered.
+- `src/render/gpuRaster.ts`: changed shapes the GPU can draw (solid fill and / or solid stroke, any outline: rect, ellipse, polygon,
+  bezier, path incl. even-odd, multi) are drawn on the GPU in the same frame: stencil-then-cover fills (non-zero = incr / decr by facing,
+  even-odd = invert), strokes = quads + round joins / caps through the stencil (no double darkening), 4 x MSAA in a 1024 px scratch buffer
+  (~36 MB), resolved and copied into the atlas slots (copyTexSubImage3D). Compositing / lights / sway / maps unchanged.
+  Not on the GPU (CPU path as before): gradients, textures, text, blur, glow, masks, bump, dashed strokes, shapes over 1000 px.
+- renderer.ts step 2a; prof.gpuJobs / gpuMs; stats.gpu. Status bar "⚡ GPU drawing: on / off" (localStorage t2.gpuRaster).
+- Measured here (headless Chrome, NO graphics card: the GPU is emulated in software): pictures = CPU pictures (0.48 % pixels differ
+  slightly at edges, none a lot); 300 shapes changing outline every step: all drawn in the same frame (CPU path: every frame waited for the
+  workers). Speed in this emulator: GPU path 110 ms vs CPU 89 ms per such step - real GPU speed must be judged on a real machine.
+- Tests: unit gpuRaster (2); browser c10gpu (5); stage1 (updated: on-the-spot drawing = CPU sync or GPU), stage2 ok.
