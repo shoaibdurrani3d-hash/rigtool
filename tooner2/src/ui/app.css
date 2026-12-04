@@ -406,6 +406,12 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 .lib-grid button.lib-item, .lib-grid button.lib-item span { color: #23232b; }
 .prop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 3px; margin: 4px 0; }
 .prop-kind b { font-size: 14px; }
+.face-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 3px; margin: 4px 0; }
+.face-group { margin: 2px 0; }
+.face-group-btn { width: 100%; text-align: left; }
+.face-age.on { background: var(--accent, #4a7dff); color: #fff; }
+.face-color { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; margin-right: 6px; }
+.face-color input { width: 22px; height: 18px; padding: 0; border: 0; }
 .prop-row { border-top: 1px solid #2a3142; padding: 4px 0; } .prop-row .prop-name { flex: 1; }
 .lib-groups { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0; }
 .lib-save, .lib-beh { border-top: 1px solid #2a3142; margin-top: 6px; padding-top: 5px; }

@@ -3,6 +3,7 @@
 // off), current value, add / remove key, previous / next key and its keyframes. Keys: click / Shift+click to select, drag to move, Delete
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold), Ctrl+C / Ctrl+V copy keys and paste them at the playhead (onto
 // another selected layer too), Alt+drag drags out copies. Lights, modifiers and FX layer settings have rows too. Graph: the value curve of a property, keys dragged in value + time.
+import { FACE_KEYS } from "../core/face";
 import { useEffect, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { FXK, LITK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
@@ -66,7 +67,7 @@ const propsOf = (n: SceneNode, s?: Scene, selBones: string[] = [], allBones = fa
   const base: PRow[] = PROPS.filter((p) => getProp(n, p.id) !== undefined), rig = s ? rigProps(s, n, selBones, allBones) : [];
   return rig.length ? [...rig, ...base.map((p, i) => (i ? p : { ...p, group: "Group transform" }))] : base;
 };
-export const propLabel = (p: string) => PROPS.find((q) => q.id === p)?.label ?? p.replace(/^rig\./, "");
+export const propLabel = (p: string) => PROPS.find((q) => q.id === p)?.label ?? (p.startsWith("face.") ? "Face: " + (FACE_KEYS.find((q) => q[0] === p.slice(5))?.[1] ?? p.slice(5)) : p.replace(/^rig\./, ""));
 
 export function Timeline() {
   const scene = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), playing = useApp((s) => s.playing), sel = useApp((s) => s.selection), ghosts = useApp((s) => s.ghosts);

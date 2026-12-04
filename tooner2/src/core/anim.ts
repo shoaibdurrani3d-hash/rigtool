@@ -4,6 +4,7 @@
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
 import { applyRigs, charOf, getRigProp, rigKeyProps, rigOf, setRigProp } from "./rig";
+import { FACE_KEYS, faceOf, getFaceProp, setFaceProp } from "./face";
 import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, fxVal, setFx } from "./layerfx";
@@ -30,6 +31,7 @@ export const newAnim = (): Anim => ({ fps: 24, frames: 120, tracks: {} });
 // ---- property access ----
 export function getProp(n: SceneNode, p: string): number | string | undefined {
   if (p.startsWith("rig.")) return getRigProp(n, p);      // a character's view + bone turns (C1)
+  if (p.startsWith("face.")) return getFaceProp(n, p);      // face rig sliders (C6)
   if (p.startsWith("t.")) return n.t[p.slice(2) as keyof SceneNode["t"]];
   if (p === "opacity") return n.opacity;
   if (p === "depth") return n.depth;
@@ -39,6 +41,7 @@ export function getProp(n: SceneNode, p: string): number | string | undefined {
 }
 export function setProp(n: SceneNode, p: string, v: number | string): SceneNode {
   if (p.startsWith("rig.")) return typeof v === "number" ? setRigProp(n, p, v) : n;
+  if (p.startsWith("face.")) return typeof v === "number" ? setFaceProp(n, p, v) : n;
   if (p.startsWith("t.")) return { ...n, t: { ...n.t, [p.slice(2)]: v as number } };
   if (p === "opacity") return { ...n, opacity: Math.max(0, Math.min(1, v as number)) };
   if (p === "depth") return { ...n, depth: v as number };
@@ -299,6 +302,10 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
     for (const p of [...rigKeyProps(r, b), "t.x", "t.y", "t.rot", "t.sx", "t.sy"]) {      // the character's own move / turn / size too (not while the 3D stage places it)
       const va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb && Math.abs(Number(va ?? 0) - vb) > 1e-9 && !(r.stage?.on && p.startsWith("t."))) out = setKey(out, id, p, f, vb);
     }
+  }
+  if (rigAuto.on) for (const id in after.nodes) {      // faces: every face slider that changed
+    const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b || !faceOf(b) || !faceOf(a)) continue;
+    for (const [k] of FACE_KEYS) { const p = "face." + k, va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb) out = setKey(out, id, p, f, vb); }
   }
   const A = out.anim; if (!A) return out;
   for (const id in A.tracks) {

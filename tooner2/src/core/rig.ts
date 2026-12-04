@@ -8,6 +8,7 @@
 // applyRigs(scene) poses every character: part transforms from the bones (FK), drawings from the view. Pure; reuses node objects when
 // nothing changed (the renderer caches by node identity). A shape edited while the view sits exactly on a drawn slot writes back into it.
 import { applyStage } from "./stage";
+import { applyFaces } from "./face";
 import type { Geom, Id, Scene, SceneNode } from "./types";
 import { affInv, affMul, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
@@ -416,7 +417,7 @@ export function applyRigs(s0: Scene): Scene {
     kids = depthOrder(rig, a, kids);
     if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
   }
-  return nodes ? { ...s, nodes } : s;
+  return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
 }
 // the character's height in its own units (feet to the top of the head; animals / chains: their length)
 export function rigHeight(r: Rig): number {

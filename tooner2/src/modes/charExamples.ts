@@ -8,6 +8,7 @@ import { setRig } from "../core/rig";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
 import { addProp } from "../core/props";
+import { AGES, addFace, autoBlink } from "../core/face";
 import LIB from "../data/stickrigLib.json";
 import { applyWorldTemplate } from "../world/templates";
 import { rigSelection } from "./character";
@@ -115,6 +116,22 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = frames(s, 96);
     s = note(s, "PROPS - Character > Props (objects in hands): pick a hand, click a prop (or attach one of your own objects).\nThe prop follows the hand in every pose, view and animation, and goes in front of / behind the body with the arm.\nLeft: Walk with coffee (library). Middle: Sweep with a broom. Right: Sword combo, then fight idle.\nPer prop: move it to the other hand, grip (along / across / turn / size), visible (keyable), detach.");
     return { scene: s, select: c.id }; } },
+  { id: "face", title: "12 · Face rig: baby, young man, elder by sliders", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 96 } }; const K = (q: Scene, i: Id, p: string, f: number, v: number) => setKey(q, i, p, f, v);
+    const ids: Id[] = [], faces: Id[] = [];
+    (["baby", "young", "elder"] as const).forEach((age, i) => {
+      const a = addStickPerson(s, 420 + i * 540, 860, age === "baby" ? 240 : 340); s = a.scene; ids.push(a.id);
+      const f = addFace(s, a.id, "western"); s = f.scene; faces.push(f.id);
+      for (const [k, v] of Object.entries(AGES.find((q) => q.id === age)!.p)) s = { ...s, nodes: { ...s.nodes, [f.id]: { ...s.nodes[f.id], extra: { face: { ...(s.nodes[f.id].extra as { face: object }).face, [k]: v } } as never } } };
+      s = setKey(setKey(setKey(s, a.id, "rig.view", 0, 0), a.id, "rig.view", 40, 0), a.id, "rig.view", 60, 70); s = setKey(s, a.id, "rig.view", 96, 0);
+      s = setKey(setKey(setKey(s, f.id, "face.smile", 0, 0.3), f.id, "face.smile", 20, 1), f.id, "face.smile", 40, -0.2);
+      s = setKey(setKey(setKey(s, f.id, "face.open", 0, 0), f.id, "face.open", 20, 0.6), f.id, "face.open", 30, 0);
+      s = setKey(setKey(s, f.id, "face.surprise", 30, 0), f.id, "face.surprise", 40, age === "elder" ? 0 : 1); s = setKey(s, f.id, "face.surprise", 56, 0);
+      s = autoBlink(s, f.id, 0, 96, K);
+    });
+    s = frames(s, 96);
+    s = note(s, "FACE RIG - Character > Face: one face made from sliders (no drawing). Left to right: the SAME face with Age = baby, young man,\nelder (Age buttons; elder adds wrinkles, eye bags, beard, moustache, glasses - each its own slider). Watch: smile, mouth open,\nsurprise and auto blinks (keys); at frame 60 they turn - the features slide round the head and the far eye hides.\nStyles: round, oval, square, long, heart, chibi, western, anime, animal muzzle, bird beak. Every slider has its ◆ key; Lip-sync to voice.");
+    return { scene: s, select: ids[1] }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

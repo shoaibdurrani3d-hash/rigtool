@@ -773,3 +773,16 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Library: "How to change a pose or an animation afterwards" help; applying switches to the Pose tool (+ timeline for animations).
 - Tests: browser `c4round.cjs` (13); unit rig3 + auto morph; c1rig / c1timeline / charExamples adjusted. Re-run: c3library, c3props,
   c1keyall, c1keys, c1views, c1pose, stage5j ok.
+
+### C6 face rig (2026-12-04)
+- `tooner2/src/core/face.ts`: a face = a group with `extra.face` (FaceParams). Its shapes are MADE from the settings by `applyFaces`
+  (run at the end of `applyRigs`), so every slider is a keyable number `face.<name>` (anim getProp / setProp; Auto-key keys any changed).
+- View-aware: features sit on a ball and slide round as the head turns; far eye / brow hide, nose sticks out in profile, back = hair.
+  On a character the face is a part bound to the head bone (its view = the head bone's effective view); a free face has a Turn slider.
+- 10 styles (round, oval, square, long, heart, chibi, western, anime, animal muzzle, bird beak); feature pickers (head, eyes, brows,
+  mouth, nose, ears, hair, glasses); ~37 sliders (expression, age + details, head, eyes/brows, mouth/nose/ears/hair); colours.
+- Age 0..1 (baby -> elder) changes proportions; Age buttons (Baby / Child / Teen / Young man / Elder) = sliders only (done-when).
+  Expression buttons set + key their sliders; Auto blinks; Lip-sync to voice (voice-track loudness -> face.open keys).
+- UI: Character > "Face (sliders, expressions, age)" (`FaceBox` in character.tsx), also for a free face when no character is selected.
+  Demo example 12 (three ages of one face, expressions, blinks, a turn). Timeline labels "Face: ...".
+- Tests: unit `face.test.ts` (5); browser `c6face.cjs` (8); charExamples now 12. Not run: the full suite / other browser tests.
