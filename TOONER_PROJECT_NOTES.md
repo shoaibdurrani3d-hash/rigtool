@@ -802,3 +802,7 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
 - Demo example 13 (talking tree with a drawn 3-state mouth + lip-sync keys, a sliding cup, an angry rock).
 - Tests: unit `faceBuild.test.ts` (3); browser `c7build.cjs` (10); charExamples now 13 (faces count). Not run: full suite / other browser tests.
   Note: with Snap on, a very flat drag can snap to zero height (no shape) - normal snapping.
+
+### Fix 2026-12-05: view slider jumping while dragged
+- The wide View slider's range follows the value; it re-centred DURING a drag, so the thumb ran away under the mouse (owner video).
+  `ViewSlider` (character.tsx) now holds the range from pointer-down to pointer-up. Test: c4round (6) drag check (fails on the old code).

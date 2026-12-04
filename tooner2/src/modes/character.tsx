@@ -82,6 +82,15 @@ export function KeyBtn({ id, p, label, also = [] }: { id: Id; p: string; label: 
   return <button className={"keybtn" + (at ? " on" : anim ? " anim" : "")} data-p={p} title={at ? `${label}: key at this frame (click = remove it)` : anim ? `${label}: animated - click = key at this frame` : `${label}: click = key at this frame (Auto-key keys it when you change it)`} onClick={click}>{at ? "◆" : "◇"}</button>;
 }
 
+// the wide view slider: its range follows the value, but stays FIXED while you drag (else the range moves under the mouse and the thumb jumps)
+function ViewSlider({ v, set }: { v: number; set: (x: number) => void }) {
+  const range = (x: number): [number, number] => [Math.min(-360, Math.floor(x / 360) * 360 - 360), Math.max(720, Math.ceil(x / 360) * 360 + 360)];
+  const [held, setHeld] = useState<[number, number] | null>(null), [lo, hi] = held ?? range(v);
+  const release = () => setHeld(null);
+  return <input type="range" className="char-view view-wide" min={lo} max={hi} step={1} value={Math.round(Math.max(lo, Math.min(hi, v)))}
+    onPointerDown={() => setHeld(range(v))} onPointerUp={release} onPointerCancel={release} onBlur={release} onKeyUp={release}
+    onChange={(e) => set(+e.target.value)} />;
+}
 // view turns as animation presets: keyed from the playhead with a style (no sudden pop: the view turns over the frames)
 const TURNS: [string, number, boolean][] = [["→ Turn right 90°", 90, false], ["← Turn left 90°", -90, false], ["↻ Turn around 180°", 180, false], ["⟳ Full turn 360°", 360, false], ["⟳⟳ Spin twice 720°", 720, false], ["👀 Look back and return", 150, true]];
 function TurnPresets({ id }: { id: Id }) {
@@ -124,7 +133,7 @@ function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
   const { a, mirror } = viewSide(rig.view);
   return <>
     <div className="prop view-row" data-k="charView"><span>View</span><NumIn className="char-view-num" v={rig.view} on={(x) => set(x)} title="Type any angle (unlimited: 400 = 40 after a full turn)" />°<KeyBtn id={id} p="rig.view" label="View" /></div>
-    <input type="range" className="char-view view-wide" min={Math.min(-360, Math.floor(rig.view / 360) * 360 - 360)} max={Math.max(720, Math.ceil(rig.view / 360) * 360 + 360)} step={1} value={Math.round(rig.view)} onChange={(e) => set(+e.target.value)} />
+    <ViewSlider v={rig.view} set={set} />
     <SizeRow id={id} />
     <div className="row wrap">{VIEWS8.map(([v, l]) => <button key={v} data-v={v} className={"mini char-view-btn" + (Math.round(normView(rig.view)) === v ? " on" : "")} onClick={() => set(near(v), "View " + l)}>{l}</button>)}</div>
     <p className="dim">{mirror ? "Left side = the mirror of " : ""}{SLOTS.includes(a as Slot) ? VIEW_NAMES[a] : `between ${VIEW_NAMES[SLOTS.filter((q) => q < a).pop()!]} and ${VIEW_NAMES[SLOTS.find((q) => q > a)!]}`}</p>
