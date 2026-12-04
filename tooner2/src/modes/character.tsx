@@ -2,16 +2,19 @@
 // (person, animal, bird, insect, fish / snake); turn the character with the View slider (every view is a drawing: parts swap / morph per
 // view, the joints move per view, the draw order changes per view, the left side is the mirror); pose with the Bones tool (FK, IK on hands
 // / feet); give any part its drawing for a view ("start from neighbour" keeps the points, so turning morphs).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../ui/store";
 import { fitFrame } from "../ui/actions";
 import { Section } from "../ui/Section";
-import { boneTool, keyPoseNow, useBones } from "../ui/boneTool";
+import { addBoneTool, boneTool, keyPoseNow, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
 import { applyWorldTemplate } from "../world/templates";
 import { groundAt } from "../core/stage";
 import { directTool } from "../ui/directTool";
-import { freehandTool, penTool } from "../ui/tools";
+import { createTool, curvePenTool, freehandTool, gradientTool, penTool } from "../ui/tools";
+import { anchorTool } from "../ui/directTool";
+import { textureFromFile, withTexture, rememberTexture } from "../ui/textures";
+import { makeShape } from "../core/doc";
 import { transformTool } from "../ui/transformTool";
 import { liquifyTool } from "../ui/liquifyTool";
 import { paintBrushTool } from "../ui/brushTool";
@@ -19,15 +22,16 @@ import { openStudio, useStudio } from "../ui/viewStudio";
 import { addStickPerson } from "../core/stickPerson";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
+import { bindToNearest, removeBone, ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
 import { deleteNodes } from "../core/doc";
-import { applyLibAnim, applyLibPose, canUseLibrary, capturePose, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
+import { applyLibAnim, applyLibPose, canUseLibrary, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 
 const S = () => useApp.getState();
+const box = (x0: number, y0: number, x1: number, y1: number, sq: boolean) => { let w = Math.abs(x1 - x0), h = Math.abs(y1 - y0); if (sq) w = h = Math.max(w, h); return { cx: x0 + (Math.sign(x1 - x0) || 1) * w / 2, cy: y0 + (Math.sign(y1 - y0) || 1) * h / 2, w, h }; };
 const VIEWS8: [number, string][] = [[0, "Front"], [45, "¾ R"], [90, "Side R"], [135, "¾ back R"], [180, "Back"], [225, "¾ back L"], [270, "Side L"], [315, "¾ L"]];
 
 // rig the selected art: one group (the character), the template's skeleton fitted to the art's height, every part bound automatically
@@ -59,7 +63,7 @@ export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Sc
     const r = (n.t.rot * Math.PI) / 180, pm: Aff = [Math.cos(r) * n.t.sx, Math.sin(r) * n.t.sx, -Math.sin(r) * n.t.sy, Math.cos(r) * n.t.sy, n.t.x, n.t.y];
     rig.parts.push({ node: pid, bone, bind: affMul(affInv(M.get(bone)!), pm) });
   }
-  const sc = { ...g.scene, nodes: { ...g.scene.nodes, [g.id]: { ...ch, name: T.label.split(" ")[0], extra: { ...(ch.extra as object), rig } as never } } };
+  const sc = { ...g.scene, nodes: { ...g.scene.nodes, [g.id]: { ...ch, name: T.id === "custom" ? "Rigged drawing" : T.label.split(" ")[0], extra: { ...(ch.extra as object), rig } as never } } };
   return { scene: setRig(sc, g.id, (q) => q), id: g.id };
 }
 
@@ -74,6 +78,23 @@ export function KeyBtn({ id, p, label, also = [] }: { id: Id; p: string; label: 
   return <button className={"keybtn" + (at ? " on" : anim ? " anim" : "")} data-p={p} title={at ? `${label}: key at this frame (click = remove it)` : anim ? `${label}: animated - click = key at this frame` : `${label}: click = key at this frame (Auto-key keys it when you change it)`} onClick={click}>{at ? "◆" : "◇"}</button>;
 }
 
+// view turns as animation presets: keyed from the playhead with a style (no sudden pop: the view turns over the frames)
+const TURNS: [string, number, boolean][] = [["→ Turn right 90°", 90, false], ["← Turn left 90°", -90, false], ["↻ Turn around 180°", 180, false], ["⟳ Full turn 360°", 360, false], ["⟳⟳ Spin twice 720°", 720, false], ["👀 Look back and return", 150, true]];
+function TurnPresets({ id }: { id: Id }) {
+  const [len, setLen] = useState(12), [style, setStyle] = useState<InStyle>("smooth");
+  const go = (label: string, d: number, back: boolean) => { const s0 = S().doc.scene, r = rigOf(s0.nodes[id]); if (!r) return; const f = S().frame, to = r.view + d;
+    S().setScene(keyTurn(s0, id, to, f, len, style, 0.5, back), "Turn preset"); S().say(`${label}: frames ${f} - ${f + len} (${style}) - press Space to play`); };
+  return <div className="turn-presets"><span className="dim">Turn presets (keyed from the playhead):</span>
+    <div className="row wrap">{TURNS.map(([l, d, b]) => <button key={l} className="mini turn-preset" data-d={d} onClick={() => go(l, d, b)}>{l}</button>)}</div>
+    <div className="row"><label className="prop slider"><span>Frames</span><input type="range" className="turn-len" min={2} max={72} value={len} onChange={(e) => setLen(+e.target.value)} /><code>{len}</code></label></div>
+    <label className="prop"><span>Style</span><select className="turn-style" value={style} onChange={(e) => setStyle(e.target.value as InStyle)}>{STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>;
+}
+// a typed number next to a slider (Enter / leaving the box sets it)
+export function NumIn({ v, on, className, title, step = 1 }: { v: number; on: (x: number) => void; className?: string; title?: string; step?: number }) {
+  const [txt, setTxt] = useState<string | null>(null), show = txt ?? (step < 1 ? v.toFixed(2) : String(Math.round(v * 10) / 10));
+  const done = () => { if (txt !== null) { const x = parseFloat(txt); if (Number.isFinite(x)) on(x); setTxt(null); } };
+  return <input type="text" inputMode="decimal" className={"numin " + (className ?? "")} title={title} value={show} onChange={(e) => setTxt(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") { done(); (e.target as HTMLInputElement).blur(); } if (e.key === "Escape") setTxt(null); e.stopPropagation(); }} />;
+}
 // the character's size (its group scale, from the feet); on the 3D stage its Height (world) sets the size instead
 function SizeRow({ id }: { id: Id }) {
   const t = useApp((s) => s.doc.scene.nodes[id]?.t), onStage = useApp((s) => !!rigOf(s.doc.scene.nodes[id])?.stage?.on); if (!t) return null;
@@ -83,7 +104,9 @@ function SizeRow({ id }: { id: Id }) {
 }
 
 function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
-  const set = (v: number, label = "View") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: normView(v) })), label, "rig-view:" + id);
+  // the view is NOT limited to 0..359: keys from 358 to 400 turn the short way across the front (a fall / spin keeps its direction)
+  const set = (v: number, label = "View") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: v })), label, "rig-view:" + id);
+  const near = (v: number) => { const c = rig.view, k = Math.round((c - v) / 360 - 1e-9 * Math.sign(c - v)); return v + 360 * k; };      // a tie (180 away) keeps the plain angle      // a view button: the same view nearest to the present angle
   const [spinning, setSpinning] = useState(false), studioOn = useStudio((q) => q.on && q.char === id);
   const spin = () => {      // turntable preview: once round in 3 s, then back (nothing recorded)
     const base = S().doc.scene, t0 = performance.now(), v0 = rig.view; let last = base; setSpinning(true);
@@ -96,10 +119,13 @@ function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
   };
   const { a, mirror } = viewSide(rig.view);
   return <>
-    <label className="prop slider" data-k="charView"><span>View</span><input type="range" className="char-view" min={0} max={359} step={1} value={Math.round(rig.view)} onChange={(e) => set(+e.target.value)} /><code>{Math.round(rig.view)}°</code><KeyBtn id={id} p="rig.view" label="View" /></label>
+    <div className="prop view-row" data-k="charView"><span>View</span><NumIn className="char-view-num" v={rig.view} on={(x) => set(x)} title="Type any angle (unlimited: 400 = 40 after a full turn)" />°<KeyBtn id={id} p="rig.view" label="View" /></div>
+    <input type="range" className="char-view view-wide" min={Math.min(-360, Math.floor(rig.view / 360) * 360 - 360)} max={Math.max(720, Math.ceil(rig.view / 360) * 360 + 360)} step={1} value={Math.round(rig.view)} onChange={(e) => set(+e.target.value)} />
     <SizeRow id={id} />
-    <div className="row wrap">{VIEWS8.map(([v, l]) => <button key={v} data-v={v} className={"mini char-view-btn" + (Math.round(rig.view) === v ? " on" : "")} onClick={() => set(v, "View " + l)}>{l}</button>)}</div>
+    <div className="row wrap">{VIEWS8.map(([v, l]) => <button key={v} data-v={v} className={"mini char-view-btn" + (Math.round(normView(rig.view)) === v ? " on" : "")} onClick={() => set(near(v), "View " + l)}>{l}</button>)}</div>
     <p className="dim">{mirror ? "Left side = the mirror of " : ""}{SLOTS.includes(a as Slot) ? VIEW_NAMES[a] : `between ${VIEW_NAMES[SLOTS.filter((q) => q < a).pop()!]} and ${VIEW_NAMES[SLOTS.find((q) => q > a)!]}`}</p>
+    <label className="prop" title="When two views' drawings have different points: morph them (matched automatically) or swap half way"><span>Between drawings</span><select className="char-morph" value={rig.morph ?? "auto"} onChange={(e) => { S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, morph: e.target.value as "auto" | "swap" })), "View morph"); S().say(e.target.value === "swap" ? "Turning: drawings with different points swap half way" : "Turning: every drawing morphs into the next view"); }}><option value="auto">Morph (auto-match points)</option><option value="swap">Swap half way</option></select></label>
+    <TurnPresets id={id} />
     <button className={"char-studio" + (studioOn ? " on" : "")} onClick={() => (studioOn ? undefined : openStudio(id))} title="Draw this character's views: the strip of views on top, the other parts faint, the neighbouring views as outlines; pen / brush / liquify per part; start a view from its neighbour so it morphs">✏ {studioOn ? "Drawing views… (bar on top)" : "Add / draw character views"}</button>
     <button className={"mini char-spin" + (spinning ? " on" : "")} disabled={spinning} onClick={spin}>{spinning ? "⟳ Turning…" : "⟳ Turntable preview"}</button>
   </>;
@@ -125,18 +151,20 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
       <button className={"mini char-tool-pose" + (tool === "bones" ? " on" : "")} onClick={() => { S().setTool("bones"); S().say("Pose tool (B): drag bones; drag a box over bones to select several, I keys them"); }}>🦴 Pose (B)</button>
       <button className={"mini char-tool-fit" + (tool === "fitjoints" ? " on" : "")} onClick={() => { S().setTool("fitjoints"); S().say("Fit joints tool (J): drag a joint, the art stays put"); }}>⌖ Fit joints (J)</button>
       <button className={"mini char-timeline" + (tlOn ? " on" : "")} title="The timeline with this character's rows: view, body, the selected bone, every keyed bone (Shift+T)" onClick={() => useApp.setState({ timeline: !useApp.getState().timeline })}>⏱ Timeline</button>
+      <button className={"mini char-tool-addbones" + (tool === "addbones" ? " on" : "")} title="Draw your own bones (for any drawing: animals, objects, tails...)" onClick={() => { S().setTool("addbones"); S().say("Add bones (K): drag from a joint, or from empty space; keep dragging to chain bones"); }}>✚ Add bones (K)</button>
+      <button className="mini char-bind-near" title="Tie every part of the drawing to the bone nearest to it (the art stays where it is)" onClick={() => { S().setScene(bindToNearest(S().doc.scene, id), "Bind to nearest bones"); S().say("Every part is now bound to its nearest bone - pose them with the Pose tool (B)"); }}>⛓ Bind parts to nearest bones</button>
       <button className="mini char-key-pose" onClick={keyPose} title="Keys every bone and the body position at the playhead">◆ Key pose</button>
       <button className="mini char-key-sel" disabled={!multi.length} onClick={() => keyPoseNow(id, multi, "Key bones")} title="Keys the selected bones at the playhead (Pose tool: drag a box over bones, Shift+click adds)">◆ Key {multi.length ? multi.length + " selected" : "selected"} (I)</button>
     </div>
     <label className={"prop chk char-autokey-row" + (autoKey ? " rec" : "")} title="On: the whole pose (every bone + the body) gets keys at the playhead now and each time you let go of a drag"><input type="checkbox" className="char-autokey" checked={autoKey} onChange={(e) => setAuto(e.target.checked)} /><span>{autoKey ? "● Auto-key ON (every bone)" : "Auto-key poses (off)"}</span></label>
     {([["x", "Body: to the side"], ["y", "Body: up / down"]] as [string, string][]).map(([k, lab]) => { const v = (rig.root as Record<string, number> | undefined)?.[k] ?? 0;
-      return <label key={k} className="prop slider" data-k={"body-" + k} title="The whole body moved (the square hips handle does the same); pinned hands / feet stay"><span>{lab}</span><input type="range" className={"char-body-" + k} min={-200} max={200} step={1} value={v} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [k]: +e.target.value } })), "Move body", "rig-root:" + id + k)} /><code>{Math.round(v)}</code><KeyBtn id={id} p={"rig.root." + k} label={lab} /></label>; })}
+      return <label key={k} className="prop slider" data-k={"body-" + k} title="The whole body moved (the square hips handle does the same); pinned hands / feet stay"><span>{lab}</span><input type="range" className={"char-body-" + k} min={-200} max={200} step={1} value={v} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [k]: +e.target.value } })), "Move body", "rig-root:" + id + k)} /><NumIn v={v} on={(x) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [k]: x } })), "Move body")} /><KeyBtn id={id} p={"rig.root." + k} label={lab} /></label>; })}
     {b ? <>
-      <div className="prop"><span>Bone</span><b className="char-bone-name">{b.name}</b></div>
+      <div className="prop"><span>Bone</span><b className="char-bone-name">{b.name}</b>{b.parent ? <button className="mini char-del-bone" title="Remove this bone (its parts and child bones go to its parent)" onClick={() => { S().setScene(removeBone(S().doc.scene, id, b.id), "Remove bone"); useBones.getState().set({ sel: null, multi: [] }); S().say(b.name + " removed"); }}>✕</button> : null}</div>
       <label className="prop"><span>Role</span><select className="char-role" value={b.role} onChange={(e) => editBone({ role: e.target.value as Role }, "Bone role")}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
       <label className="prop"><span>Side</span><select className="char-side" value={b.side} onChange={(e) => editBone({ side: e.target.value as Side }, "Bone side")}><option value="L">Left</option><option value="R">Right</option><option value="C">Centre</option></select></label>
-      {twoAngles(rig) ? <label className="prop slider" data-k="boneFw" title="Swing forward (+) / back (-): shows from the side, shortens the limb from the front"><span>Forward / back</span><input type="range" className="char-bone-fw" min={-180} max={180} step={1} value={Math.round(rig.fw?.[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, fw: { ...(r.fw ?? {}), [b.id]: +e.target.value } })), "Pose", "rig-fw:" + id + b.id)} /><code>{Math.round(rig.fw?.[b.id] ?? 0)}°</code><KeyBtn id={id} p={"rig.f." + b.id} label={b.name + " forward / back"} /></label> : null}
-      <label className="prop slider" data-k="boneRot" title={twoAngles(rig) ? (!b.parent ? "The hips carry the whole body: tilts it on screen, the same in every view" : "Turn to the side as seen from the front (from the back it shows mirrored)") : undefined}><span>{!twoAngles(rig) ? "Turn" : !b.parent ? "Tilt (whole body)" : "Side to side"}</span><input type="range" className="char-bone-rot" min={-180} max={180} step={1} value={Math.round(rig.pose[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: { ...r.pose, [b.id]: +e.target.value } })), "Pose", "rig-pose:" + id + b.id)} /><code>{Math.round(rig.pose[b.id] ?? 0)}°</code><KeyBtn id={id} p={"rig.r." + b.id} label={b.name + (twoAngles(rig) ? " side to side" : " turn")} /></label>
+      {twoAngles(rig) ? <label className="prop slider" data-k="boneFw" title="Swing forward (+) / back (-): shows from the side, shortens the limb from the front"><span>Forward / back</span><input type="range" className="char-bone-fw" min={-180} max={180} step={1} value={Math.round(rig.fw?.[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, fw: { ...(r.fw ?? {}), [b.id]: +e.target.value } })), "Pose", "rig-fw:" + id + b.id)} /><NumIn v={rig.fw?.[b.id] ?? 0} on={(x) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, fw: { ...(r.fw ?? {}), [b.id]: x } })), "Pose")} /><KeyBtn id={id} p={"rig.f." + b.id} label={b.name + " forward / back"} /></label> : null}
+      <label className="prop slider" data-k="boneRot" title={twoAngles(rig) ? (!b.parent ? "The hips carry the whole body: tilts it on screen, the same in every view" : "Turn to the side as seen from the front (from the back it shows mirrored)") : undefined}><span>{!twoAngles(rig) ? "Turn" : !b.parent ? "Tilt (whole body)" : "Side to side"}</span><input type="range" className="char-bone-rot" min={-180} max={180} step={1} value={Math.round(rig.pose[b.id] ?? 0)} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: { ...r.pose, [b.id]: +e.target.value } })), "Pose", "rig-pose:" + id + b.id)} /><NumIn v={rig.pose[b.id] ?? 0} on={(x) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: { ...r.pose, [b.id]: x } })), "Pose")} /><KeyBtn id={id} p={"rig.r." + b.id} label={b.name + (twoAngles(rig) ? " side to side" : " turn")} /></label>
       <label className="prop chk"><input type="checkbox" className="char-bone-lock" checked={!!b.lock} onChange={(e) => editBone({ lock: e.target.checked }, e.target.checked ? "Lock bone" : "Unlock bone")} /><span>Lock (does not turn)</span></label>
       <div className="prop"><span>Limits</span><div className="row">
         <input type="number" className="char-bone-min" style={{ width: 56 }} placeholder="min" value={b.min ?? ""} onChange={(e) => editBone({ min: e.target.value === "" ? undefined : +e.target.value }, "Bone limit")} />
@@ -144,7 +172,7 @@ function BonesBox({ id, rig }: { id: Id; rig: Rig }) {
         <span className="dim">° (empty = free)</span></div></div>
       {end ? <button className={"mini char-pin" + (pinned ? " on" : "")} onClick={togglePin}>{pinned ? "📌 Unpin" : "📌 Pin here"}</button> : null}
       <label className="prop slider" data-k="boneZ" title="How far it swings toward the character's front (1) or back (-1): decides in front of / behind the body for the camera, and foreshortens it"><span>Toward front</span><input type="range" className="char-bone-z" min={-1} max={1} step={0.05} value={rig.z?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, z: { ...(r.z ?? {}), [b.id]: +e.target.value } })), "Swing", "rig-z:" + id + b.id)} /><code>{(rig.z?.[b.id] ?? 0).toFixed(2)}</code><KeyBtn id={id} p={"rig.z." + b.id} label={b.name + " toward front"} /></label>
-      <label className="prop slider" data-k="boneVo" title="Its own turn on top of the character's view: the head looks over the shoulder"><span>Own view turn</span><input type="range" className="char-bone-vo" min={-180} max={180} step={1} value={rig.vo?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: +e.target.value } })), "Look", "rig-vo:" + id + b.id)} /><code>{Math.round(rig.vo?.[b.id] ?? 0)}°</code><KeyBtn id={id} p={"rig.v." + b.id} label={b.name + " own view turn"} /></label>
+      <label className="prop slider" data-k="boneVo" title="Its own turn on top of the character's view: the head looks over the shoulder"><span>Own view turn</span><input type="range" className="char-bone-vo" min={-180} max={180} step={1} value={rig.vo?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: +e.target.value } })), "Look", "rig-vo:" + id + b.id)} /><NumIn v={rig.vo?.[b.id] ?? 0} on={(x) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: x } })), "Look")} /><KeyBtn id={id} p={"rig.v." + b.id} label={b.name + " own view turn"} /></label>
     </> : <p className="dim">Click a bone to select it.</p>}
     <div className="row wrap">
       <button className="mini char-reset-pose" onClick={() => { S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })), "Reset pose"); S().say("Pose reset at frame " + S().frame + (useBones.getState().autoKey ? " (keyed)" : "")); }}>Reset pose</button>
@@ -249,9 +277,9 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const ql = q.trim().toLowerCase(), shown = list.filter((x) => (!cat || x.cat === cat) && (!ql || (x.n + " " + x.cat + " " + x.id + " " + ((x as unknown as MyPose).tags ?? "")).toLowerCase().includes(ql))), N = 60 * more;
   const popt = { exaggerate: exag, mirror, groups };
   const parts = groups.length === 6 ? "" : " (" + groups.map((g) => GROUP_LABEL[g]).join(", ") + ")";
-  const usePose = (p: LibPose | MyPose) => { const fr = S().frame; S().setScene(applyLibPose(S().doc.scene, id, p as LibPose, { u: blend / 100, key: keyIt, frame: fr, turn, beh: useBeh ? beh : undefined, ...popt }), "Pose: " + p.n, null, true); setLast(p.id);
+  const usePose = (p: LibPose | MyPose) => { const fr = S().frame; S().setScene(applyLibPose(S().doc.scene, id, p as LibPose, { u: blend / 100, key: keyIt, frame: fr, turn, beh: useBeh ? beh : undefined, ...popt }), "Pose: " + p.n, null, true); setLast(p.id); if (S().tool !== "bones") S().setTool("bones");
     S().say(`Pose "${p.n}"${parts}${blend < 100 ? ", " + blend + "% blend" : ""}${exag !== 1 ? ", exaggerate " + exag.toFixed(2) : ""}${mirror ? ", mirrored" : ""}${keyIt ? " keyed at frame " + fr + (useBeh ? " (" + beh.style + " in-between)" : "") : ""}`); };
-  const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(S().doc.scene, id, a, { start: fr, loops, speed, travel, beh: animBeh ? beh : undefined, ...popt }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); S().say(`Animation "${a.n}"${parts}: frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - press Space to play`); };
+  const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(S().doc.scene, id, a, { start: fr, loops, speed, travel, beh: animBeh ? beh : undefined, ...popt }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); if (S().tool !== "bones") S().setTool("bones"); if (!S().timeline) useApp.setState({ timeline: true }); S().say(`Animation "${a.n}"${parts}: frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - press Space to play`); };
   const savePose = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; const nm = saveName.trim() || "My pose", item: MyPose = { id: "my_" + Date.now().toString(36), n: nm, cat: "Mine", tags: saveTags.trim(), native: capturePose(r) }, l = [item, ...mine]; setMine(l); saveMine(l); S().say(`"${nm}" saved in your poses (category Mine)`); };
   const delMine = (pid: string) => { const l = mine.filter((m) => m.id !== pid); setMine(l); saveMine(l); S().say("Removed from your poses"); };
   const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
@@ -274,6 +302,12 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
       <label className="prop chk" title="Walks / runs move the character forward by their stride (side views)"><input type="checkbox" className="lib-travel" checked={travel} onChange={(e) => setTravel(e.target.checked)} /><span>Move forward (walks, runs)</span></label>
       <label className="prop chk" title="Off: the animation's own timing (linear between its keys). On: every key gets the In-between settings below"><input type="checkbox" className="lib-animbeh" checked={animBeh} onChange={(e) => setAnimBeh(e.target.checked)} /><span>Use the in-between settings</span></label>
     </>}
+    <details className="lib-how"><summary>How to change a pose or an animation afterwards</summary><ol>
+      <li>The poses / animations are made of the character's own bones: every key is on the timeline (⏱ Timeline, one row per bone).</li>
+      <li>Go to a frame (between two keys too), take the Pose tool (B) and drag a bone: with Auto-key on it is keyed, or press I / ◆ Key pose.</li>
+      <li>Change a few parts only: drag a box over bones + I, or apply a pose with only Arms / Legs… lit.</li>
+      <li>Move / delete keys on the timeline (click a row name = all its keys, a frame on the ruler = all keys there), Exaggerate / Mirror re-apply.</li>
+    </ol></details>
     <p className="dim">{shown.length} {tab === "poses" ? "poses" : "animations"} · click one: {tab === "poses" ? "the character takes the pose" : "its keys go in at the playhead"}</p>
     <div className="lib-grid">{shown.slice(0, N).map((x) => { const isMine = (x as unknown as MyPose).native !== undefined, th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} className={"lib-item" + (last === x.id ? " on" : "") + (isMine ? " mine" : "")} title={`${x.n} · ${x.cat}${isMine ? "" : "v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : <b className="lib-mine-ico">★</b>}<span>{x.n}</span>{isMine ? <i className="lib-del" title="Remove from your poses" onClick={(e) => { e.stopPropagation(); delMine(x.id); }}>✕</i> : null}</button>; })}</div>
     {shown.length > N ? <button className="mini lib-more" onClick={() => setMore(more + 1)}>Show more ({shown.length - N} left)</button> : null}
@@ -342,6 +376,26 @@ const CHAR_EXAMPLES = [
 function Demo({ ids }: { ids: string[] }) {
   return <div className="row wrap char-demo">{ids.map((x) => { const ex = CHAR_EXAMPLES.find((q) => q.id === x)!; return <button key={x} className="mini char-demo-btn" data-ex={x} title={"Opens a demo in a new tab: " + ex.title} onClick={() => openExample(x)}>▶ Demo: {ex.title.replace(/^\d+ · /, "")}</button>; })}</div>;
 }
+// draw anything right here (an animal, a prop...), fill a shape with a picture, then rig it with your own bones
+const DRAW_TOOLS: [string, string][] = [["pen", "✒ Pen"], ["curve", "〰 Curve pen"], ["freehand", "✎ Freehand"], ["paintbrush", "🖌 Brush"], ["rect", "▭ Rect"], ["ellipse", "◯ Ellipse"], ["polygon", "⬡ Polygon"], ["star", "☆ Star"], ["direct", "◇ Edit points"], ["addpt", "+ Point"], ["delpt", "− Point"], ["xform", "⤢ Transform"], ["liquify", "💧 Liquify"], ["gradient", "▦ Gradient"]];
+function DrawBox() {
+  const tool = useApp((s) => s.tool), file = useRef<HTMLInputElement>(null);
+  const picture = async (f?: File) => {
+    if (!f) return; const s0 = S().doc.scene, ids = S().selection.flatMap((id) => subtree(s0, id, [])).filter((id) => s0.nodes[id]?.kind === "shape");
+    if (!ids.length) { S().say("Select the shape(s) to fill first (the picture is clipped to the shape's outline)"); return; }
+    try {
+      const t = await textureFromFile(f); rememberTexture(t); let s1 = withTexture(S().doc.scene, t);
+      const nodes = { ...s1.nodes }; for (const id of ids) { const n = nodes[id] as ShapeNode, b = geomBox(n.geom), w = Math.max(b.x1 - b.x0, (b.y1 - b.y0) * (t.w / Math.max(1, t.h))); nodes[id] = { ...n, fill: { type: "texture", tex: t.id, scale: w, angle: 0, ox: b.x0, oy: b.y0, bg: null, tint: "#ffffff", tintAmount: 0 } }; }
+      s1 = { ...s1, nodes }; S().setScene(s1, "Picture into shape"); S().say(`"${t.name}" fills ${ids.length} shape${ids.length > 1 ? "s" : ""} (clipped to the outline) - Properties > Fill: size / angle / offset`);
+    } catch (e) { S().say("Could not read the picture: " + (e as Error).message); }
+  };
+  return <>
+    <div className="draw-tools">{DRAW_TOOLS.map(([t, l]) => <button key={t} data-tool={t} className={"mini draw-tool" + (tool === t ? " on" : "")} onClick={() => { S().setTool(t); S().say(l.replace(/^\S+ /, "") + ": " + (mode.tools.find((q) => q.id === t)?.hint ?? "")); }}>{l}</button>)}</div>
+    <div className="row wrap"><button className="mini draw-picture" title="Select a shape, then pick a picture: it fills the shape, clipped to its outline (a texture fill)" onClick={() => file.current?.click()}>🖼 Picture into the selected shape…</button>
+      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void picture(f); }} /></div>
+    <p className="dim">Draw something, select its pieces, then New character &gt; Rig as "Your own bones (draw them)" and Add bones (K); or animate it with the modifiers (Animate mode).</p>
+  </>;
+}
 function Panel() {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined), [tpl, setTpl] = useState("biped");
   const addStick = () => {      // side by side: the next one stands to the right of the last
@@ -357,6 +411,7 @@ function Panel() {
       <p className="dim">Each opens in a new tab and plays (Space = play / pause). A note on the canvas says what to watch and which control does it.</p>
       <div className="col char-examples">{CHAR_EXAMPLES.map((ex) => <button key={ex.id} data-ex={ex.id} className="mini char-example" onClick={() => openExample(ex.id)}>{ex.title}</button>)}</div>
     </Section>
+    <Section id="ch-draw" title="✏ Draw (vector tools, pictures)" defaultOpen={!ch}><DrawBox /></Section>
     <Section id="ch-new" title="✚ New character" defaultOpen={!ch}>
       <Demo ids={["rig"]} />
       <button className="char-add-stick" onClick={addStick}>☺ Add stick person (every view drawn)</button>
@@ -383,6 +438,15 @@ const mode: ModeModule = {
     { id: "stage", label: "Stage", key: "G", hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
     { id: "direct", label: "Edit points", key: "D", hint: "Edit a part's drawing for the current view (its points)", handler: directTool },
     { id: "pen", label: "Pen", key: "P", hint: "Draw / add points (in Character views: the shapes go into the chosen part, only in that view)", handler: penTool },
+    { id: "addbones", label: "Add bones", key: "K", hint: "Your own bones: drag from a joint (or empty space) to draw a bone; keep dragging to chain them; then Bind parts to nearest bones", handler: addBoneTool },
+    { id: "rect", label: "Rectangle", key: "R", hint: "Drag to draw (Shift = square)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "rect", w: b.w, h: b.h }, b.cx, b.cy, S().fillColor); }) },
+    { id: "ellipse", label: "Ellipse", key: "E", hint: "Drag to draw (Shift = circle)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "ellipse", rx: b.w / 2, ry: b.h / 2 }, b.cx, b.cy, S().fillColor); }) },
+    { id: "polygon", label: "Polygon", key: "Y", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 6, radius: r }, x0, y0, S().fillColor); }, true) },
+    { id: "star", label: "Star", key: "S", hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 5, radius: r, star: 0.45 }, x0, y0, S().fillColor, "Star"); }, true) },
+    { id: "curve", label: "Curve pen", key: "Shift+P", hint: "Click points, the curve stays smooth (Alt = corner)", handler: curvePenTool },
+    { id: "addpt", label: "Add anchor point", key: "Shift+=", hint: "Click the outline of the selected shape to add a point", handler: anchorTool("add") },
+    { id: "delpt", label: "Delete anchor point", key: "Shift+-", hint: "Click an anchor of the selected shape to remove it", handler: anchorTool("delete") },
+    { id: "gradient", label: "Gradient", key: "Shift+G", hint: "Drag on the selected shape to set its gradient", handler: gradientTool },
     { id: "freehand", label: "Freehand", key: "N", hint: "Draw freely, smoothed into clean curves", handler: freehandTool },
     { id: "paintbrush", label: "Brush", key: "Shift+B", hint: "Paint vector brush strokes (settings in the Character views bar)", handler: paintBrushTool },
     { id: "liquify", label: "Liquify", key: "Shift+Q", hint: "Brush over the selected part: push, twirl, pucker, bloat, smooth ([ ] = size)", handler: liquifyTool },

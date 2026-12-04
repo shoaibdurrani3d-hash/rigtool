@@ -111,7 +111,7 @@ export function registerGlobalActions() {
   g("snap", "Snapping on / off", ["Ctrl+;"], () => { setSnap({ on: !snapOpts.on }); S().say("Snapping " + (snapOpts.on ? "on" : "off")); });
   g("group", "Group selected", ["Ctrl+G"], groupSel);
   g("ungroup", "Ungroup", ["Ctrl+Shift+G"], ungroupSel);
-  g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (tl.focus && tl.sel.length) { s.setScene(removeKeys(s.doc.scene, tl.sel), "Delete keys"); tl.sel = []; return; } if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
+  g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (tl.sel.length && (tl.focus || s.timeline)) { const n = tl.sel.length; s.setScene(removeKeys(s.doc.scene, tl.sel), "Delete keys"); tl.sel = []; tl.clear(); s.say(`${n} key${n > 1 ? "s" : ""} deleted (the object stays)`); return; }      /* selected keys go, never the object */ if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
   g("duplicate", "Duplicate selected", ["Ctrl+D"], () => { const s = S(); if (!s.selection.length) return; const r = duplicateNodes(s.doc.scene, s.selection); s.setScene(r.scene, "Duplicate"); s.select(r.ids); });
   g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !isLocked(s.doc.scene, n.id)).map((n) => n.id)); });
   const order = (how: Order, label: string) => () => { const s = S(); if (!s.selection.length) return; const next = reorder(s.doc.scene, s.selection, how); if (next === s.doc.scene) { s.say("Locked layers do not move"); return; } s.setScene(next, label); s.say(label); };

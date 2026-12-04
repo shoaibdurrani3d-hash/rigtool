@@ -32,7 +32,7 @@ export interface RigPart { node: Id; bone: string; bind: Aff }      // bind = th
 // bends (IK) to keep them there whatever the body does - crouch by lowering the hips, the feet stay planted. Persons (twoAngles): both are
 // in 3D, x = to the side as seen from the front, z = toward the character's front, so they turn with the view (a pin: from its limb's
 // hip / shoulder)
-export interface Rig { root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number }
+export interface Rig { root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -261,22 +261,66 @@ export function ikChain(rig: Rig, endId: string): [string, string] | null {
 // ---- part drawings per view: morph or swap ----
 const pathsOf = (g: Geom): SubPath[] => (g.type === "path" ? parseD(g.d) : geomToPaths(g));
 const same = (a: SubPath[], b: SubPath[]) => a.length === b.length && a.every((s, i) => s.nodes.length === b[i].nodes.length && s.closed === b[i].closed);
-export function morphGeom(g0: Geom, g1: Geom, u: number): Geom {
+// ---- auto morph: two drawings with different points still morph (both outlines resampled to the same number of points, closed ones
+// turned / reversed to line up best, extra pieces grow out of a point) - the view changes smoothly instead of popping (owner 2026-12-04)
+type P2p = [number, number];
+const NS = 48;
+function flat(sp: SubPath): P2p[] {
+  const N = sp.nodes; if (!N.length) return [];
+  const out: P2p[] = [], segs = sp.closed ? N.length : N.length - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = N[i], b = N[(i + 1) % N.length], c1: P2p = [a.x + a.ox, a.y + a.oy], c2: P2p = [b.x + b.ix, b.y + b.iy];
+    for (let t = 0; t < 12; t++) { const u = t / 12, v = 1 - u; out.push([v * v * v * a.x + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u * u * u * b.x, v * v * v * a.y + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u * u * u * b.y]); }
+  }
+  if (!sp.closed || !segs) out.push([N[N.length - 1].x, N[N.length - 1].y]);
+  return out;
+}
+function resample(pts: P2p[], closed: boolean, n = NS): P2p[] {
+  if (pts.length < 2) return Array.from({ length: n }, () => (pts[0] ? [pts[0][0], pts[0][1]] : [0, 0]) as P2p);
+  const P = closed ? [...pts, pts[0]] : pts, L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const tot = L[L.length - 1] || 1, out: P2p[] = []; let j = 1;
+  for (let k = 0; k < n; k++) { const d = (tot * k) / (closed ? n : n - 1); while (j < P.length - 1 && L[j] < d) j++; const u = (d - L[j - 1]) / (L[j] - L[j - 1] || 1); out.push([P[j - 1][0] + (P[j][0] - P[j - 1][0]) * u, P[j - 1][1] + (P[j][1] - P[j - 1][1]) * u]); }
+  return out;
+}
+function align(A: P2p[], B: P2p[]): P2p[] {      // closed outlines: the start point and direction of B that best match A
+  let best = B, bd = Infinity;
+  for (const rev of [false, true]) { const C = rev ? [...B].reverse() : B; for (let o = 0; o < C.length; o++) { let d = 0; for (let i = 0; i < A.length && d < bd; i++) { const q = C[(i + o) % C.length]; d += (A[i][0] - q[0]) ** 2 + (A[i][1] - q[1]) ** 2; } if (d < bd) { bd = d; best = C.map((_, i) => C[(i + o) % C.length]); } } }
+  return best;
+}
+const centroid = (p: P2p[]): P2p => p.length ? [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length] : [0, 0];
+const PAIRS = new WeakMap<object, WeakMap<object, { a: P2p[][]; b: P2p[][]; closed: boolean[] }>>();
+function autoPair(g0: Geom, g1: Geom) {
+  let m = PAIRS.get(g0); if (!m) PAIRS.set(g0, (m = new WeakMap())); let r = m.get(g1); if (r) return r;
+  const A = pathsOf(g0), B = pathsOf(g1), n = Math.max(A.length, B.length), a: P2p[][] = [], b: P2p[][] = [], closed: boolean[] = [];
+  const lastA = A.length ? resample(flat(A[A.length - 1]), A[A.length - 1].closed) : [[0, 0] as P2p], lastB = B.length ? resample(flat(B[B.length - 1]), B[B.length - 1].closed) : [[0, 0] as P2p];
+  for (let i = 0; i < n; i++) {
+    const sa = A[i], sb = B[i], cl = (sa ?? sb)!.closed && (sb ?? sa)!.closed;
+    const pa = sa ? resample(flat(sa), sa.closed) : Array.from({ length: NS }, () => centroid(lastA)), pb0 = sb ? resample(flat(sb), sb.closed) : Array.from({ length: NS }, () => centroid(lastB));
+    a.push(pa); b.push(cl && sa && sb ? align(pa, pb0) : pb0); closed.push(cl);
+  }
+  r = { a, b, closed }; m.set(g1, r); return r;
+}
+function autoMorph(g0: Geom, g1: Geom, u: number): Geom {
+  const r = autoPair(g0, g1), sp: SubPath[] = r.a.map((pa, i) => ({ closed: r.closed[i], nodes: pa.map((p, k) => { const q = r.b[i][k]; return { x: p[0] + (q[0] - p[0]) * u, y: p[1] + (q[1] - p[1]) * u, ix: 0, iy: 0, ox: 0, oy: 0 }; }) }));
+  const ev = (g0.type === "path" && g0.evenodd) || undefined;
+  return { type: "path", d: toD(sp), ...(ev ? { evenodd: true } : {}) };
+}
+export function morphGeom(g0: Geom, g1: Geom, u: number, auto = false): Geom {
   if (u <= 0) return g0; if (u >= 1) return g1;
   const a = pathsOf(g0), b = pathsOf(g1);
-  if (!same(a, b)) return u < 0.5 ? g0 : g1;      // different outlines: swap at the middle
+  if (!same(a, b)) return auto ? autoMorph(g0, g1, u) : u < 0.5 ? g0 : g1;      // different outlines: auto morph, or swap at the middle
   const m = a.map((s, i) => ({ closed: s.closed, nodes: s.nodes.map((p, j) => { const q = b[i].nodes[j]; return { x: lerp(p.x, q.x, u), y: lerp(p.y, q.y, u), ix: lerp(p.ix, q.ix, u), iy: lerp(p.iy, q.iy, u), ox: lerp(p.ox, q.ox, u), oy: lerp(p.oy, q.oy, u) }; }) }));
   const ev = (g0.type === "path" && g0.evenodd) || undefined;
   return { type: "path", d: toD(m), ...(ev ? { evenodd: true } : {}) };
 }
 // the drawing of a shape at view angle a (undefined = it has no views; null = hidden)
 const GEO = new WeakMap<object, Map<number, Geom | null>>();
-export function geomAt(v: Views, a: number): Geom | null | undefined {
+export function geomAt(v: Views, a: number, auto = false): Geom | null | undefined {
   const have = SLOTS.filter((q) => q in v); if (!have.length) return undefined;
-  const key = Math.round(a * 4) / 4; let c = GEO.get(v); if (!c) GEO.set(v, (c = new Map()));
+  const key = Math.round(a * 4) / 4 + (auto ? 1000 : 0); let c = GEO.get(v); if (!c) GEO.set(v, (c = new Map()));
   if (c.has(key)) return c.get(key)!;
   const r = around(a, have)!; const g0 = v[r.s0] ?? null, g1 = v[r.s1] ?? null;
-  const g = !g0 || !g1 ? (r.u < 0.5 ? g0 : g1) : morphGeom(g0, g1, r.u);
+  const g = !g0 || !g1 ? (r.u < 0.5 ? g0 : g1) : morphGeom(g0, g1, r.u, auto);
   if (c.size > 400) c.clear(); c.set(key, g); return g;
 }
 export const isDrawnSlot = (v: Views, a: number) => SLOTS.some((q) => q === a && q in v);
@@ -287,14 +331,14 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (anything else on a shape = the user edited it)
 // a shape's drawing at view a, shape-set value sv, side (left = own left drawings when it has them)
-export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false): Geom | null | undefined {
+export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false, auto = false): Geom | null | undefined {
   const tab = (i: number): Views | undefined => { if (i <= 0) { if (left && d.noMirror && d.viewsL && SLOTS.some((q) => q in d.viewsL!)) return { ...d.views, ...d.viewsL }; return d.views; } return d.sets?.[i - 1] ?? d.views; };
   const n = (d.sets?.length ?? 0), v = Math.max(0, Math.min(n, sv)), i0 = Math.floor(v), i1 = Math.min(n, i0 + 1), u = v - i0;
   const t0 = tab(i0); if (!t0) return undefined;
-  const g0 = geomAt(t0, a); if (u < 1e-6 || i1 === i0) return g0;
-  const g1 = geomAt(tab(i1) ?? t0, a);
+  const g0 = geomAt(t0, a, auto); if (u < 1e-6 || i1 === i0) return g0;
+  const g1 = geomAt(tab(i1) ?? t0, a, auto);
   if (g0 === undefined) return g1; if (!g0 || !g1) return u < 0.5 ? g0 : g1;
-  return morphGeom(g0, g1, u);
+  return morphGeom(g0, g1, u, auto);
 }
 // where an edit goes: the table the current drawing comes from (only on a drawn slot and a whole shape-set value)
 function editTarget(d: ShapeDraw, a: number, sv: number, left: boolean): { key: "views" | "viewsL" | "sets"; i: number } | null {
@@ -354,7 +398,7 @@ export function applyRigs(s0: Scene): Scene {
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
-      const g = drawingAt(d, pa.a, sv, left);
+      const g = drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
       if (g === undefined) return;
       if (g === null) { if (n.visible) put({ ...n, visible: false }); return; }
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
@@ -518,7 +562,40 @@ export function chainBones(H = 300, n = 6): Bone[] {
 export const TEMPLATES: { id: string; label: string; bones: (H: number) => Bone[] }[] = [
   { id: "biped", label: "Person (biped)", bones: bipedBones }, { id: "quadruped", label: "Animal (4 legs)", bones: quadrupedBones },
   { id: "bird", label: "Bird", bones: birdBones }, { id: "insect", label: "Insect (6 legs)", bones: insectBones }, { id: "chain", label: "Fish / snake (chain)", bones: chainBones },
+  { id: "custom", label: "Your own bones (draw them)", bones: (H: number) => { const b: Bone[] = []; chain(b, H, ["root"], ["Root"], ["root"], "C", null, all<P2>([0, 0]), all([-90]), [0.25]); return b; } },
 ];
+// ---- your own bones (Add bones tool): a new bone from a point (character space as posed in view a) to another, child of `parent` ----
+export function addBone(r: Rig, parent: string | null, x0: number, y0: number, x1: number, y1: number, a: number): Rig {
+  // the drawn points are in the POSED picture: back to the rest layout through the parent (its rest frame x its posed frame inverse)
+  let p0: [number, number] = [x0, y0], p1: [number, number] = [x1, y1];
+  const P = parent ? r.bones.find((q) => q.id === parent) : undefined;
+  if (P) { const M = poseBones(withPins(r, a), a).get(P.id)!, toRest = affMul(restWorld(restAt(P, a)), affInv(M)); const ap = (q: [number, number]): [number, number] => [toRest[0] * q[0] + toRest[2] * q[1] + toRest[4], toRest[1] * q[0] + toRest[3] * q[1] + toRest[5]]; p0 = ap(p0); p1 = ap(p1); }
+  const rest = { x: p0[0], y: p0[1], ang: (Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180) / Math.PI, len: Math.max(2, Math.hypot(p1[0] - p0[0], p1[1] - p0[1])) };
+  let n = r.bones.length + 1, id = "b" + n; while (r.bones.some((q) => q.id === id)) id = "b" + ++n;
+  const b: Bone = { id, name: "Bone " + n, parent, role: "extra", side: "C", rest: Object.fromEntries(SLOTS.map((q) => [q, { ...rest }])) as Bone["rest"] };
+  return { ...r, bones: [...r.bones, b] };
+}
+// remove a bone: its children hang from its parent, its parts go to its parent (the art stays where it is)
+export function removeBone(s: Scene, charId: Id, boneId: string): Scene {
+  const r = rigOf(s.nodes[charId]); if (!r) return s; const b = r.bones.find((q) => q.id === boneId); if (!b || !b.parent) return s;
+  const { a } = viewSide(r.view), M0 = poseBones(withPins(r, a), a);
+  const r1: Rig = { ...r, bones: r.bones.filter((q) => q.id !== boneId).map((q) => (q.parent === boneId ? { ...q, parent: b.parent } : q)) };
+  const M1 = poseBones(withPins(r1, a), a);
+  const parts = r1.parts.map((p) => { const bone = p.bone === boneId ? b.parent! : p.bone, m0 = M0.get(p.bone)!, m1 = M1.get(bone)!; return { ...p, bone, bind: affMul(affInv(m1), affMul(m0, p.bind)) }; });
+  return setRig(s, charId, () => ({ ...r1, parts }));
+}
+// every part to the bone nearest to it (where it is now: the art does not move) - after drawing your own bones
+export function bindToNearest(s: Scene, charId: Id): Scene {
+  const ch = s.nodes[charId], r = rigOf(ch); if (!ch || !r || ch.kind !== "group") return s;
+  const { a } = viewSide(r.view), M = poseBones(withPins(r, a), a);
+  const parts = r.parts.map((p) => {
+    const n = s.nodes[p.node]; if (!n) return p; const m = affMul(M.get(p.bone)!, p.bind), cx = m[4], cy = m[5];
+    let best = p.bone, bd = Infinity;
+    for (const b of r.bones) { const bm = M.get(b.id)!, [tx, ty] = boneTip(bm, restAt(b, a).len), vx = tx - bm[4], vy = ty - bm[5], u = Math.max(0, Math.min(1, ((cx - bm[4]) * vx + (cy - bm[5]) * vy) / Math.max(1e-9, vx * vx + vy * vy))), d = Math.hypot(cx - bm[4] - vx * u, cy - bm[5] - vy * u); if (d < bd) { bd = d; best = b.id; } }
+    return best === p.bone ? p : { ...p, bone: best, bind: affMul(affInv(M.get(best)!), m) };
+  });
+  return setRig(s, charId, (q) => ({ ...q, parts }));
+}
 // the biped's draw order per view (back to front); `ids` maps a part key (bone id) to the part node
 export function bipedOrder(part: (bone: string) => Id | undefined): Partial<Record<Slot, Id[]>> {
   const L = (s: Side) => [`th${s}`, `sh${s}`, `ft${s}`], A = (s: Side) => [`ua${s}`, `fa${s}`, `ha${s}`];

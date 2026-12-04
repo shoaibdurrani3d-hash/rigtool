@@ -101,7 +101,7 @@ export interface Behaviour { style: InStyle; amount: number; hold: number; antic
 export const DEFAULT_BEH: Behaviour = { style: "snappy", amount: 0.5, hold: 0, anticipate: 0, overlap: 1.5 };
 export const DEPTH: Record<string, number> = { hips: 0, chest: 0, neck: 1, head: 1, uaR: 1, uaL: 1, thR: 1, thL: 1, faR: 2, faL: 2, shR: 2, shL: 2, haR: 3, haL: 3, ftR: 3, ftL: 3 };
 const propsOfBone = (b: string, two: boolean) => (two ? ["rig.r." + b, "rig.f." + b] : ["rig.r." + b]);
-function styleSegment(s: Scene, id: Id, p: string, from: number, st: InStyle, a: number): Scene {
+export function styleSegment(s: Scene, id: Id, p: string, from: number, st: InStyle, a: number): Scene {
   const sel = [{ id, p, f: from }];
   if (st === "stepped") return easeKeys(s, sel, "hold");
   if (st === "linear") return easeKeys(s, sel, "linear");
@@ -181,4 +181,15 @@ export function applyLibAnim(s: Scene, charId: Id, a: LibAnim, opt: { start?: nu
   }
   if (out.anim && out.anim.frames < end) out = { ...out, anim: { ...out.anim, frames: end } };
   return { scene: setRig(out, charId, (q) => q), end };
+}
+
+// a view turn as an animation preset: from the view at frame f0 to `to` (any angle: past 360 keeps turning) over len frames, with a style;
+// via = a turn that goes there and comes back (look back over the shoulder)
+export function keyTurn(s: Scene, id: Id, to: number, f0: number, len: number, style: InStyle, amount = 0.5, back = false): Scene {
+  const r = rigOf(s.nodes[id]); if (!r) return s;
+  const tr = s.anim?.tracks[id]?.["rig.view"], from = tr?.length ? Number(valueAt(tr, f0)) : r.view;
+  let out = setKey(s, id, "rig.view", f0, from);
+  if (back) { out = setKey(out, id, "rig.view", f0 + Math.round(len / 2), to); out = setKey(out, id, "rig.view", f0 + len, from); out = styleSegment(out, id, "rig.view", f0, style, amount); return styleSegment(out, id, "rig.view", f0 + Math.round(len / 2), style, amount); }
+  out = setKey(out, id, "rig.view", f0 + len, to);
+  return styleSegment(out, id, "rig.view", f0, style, amount);
 }

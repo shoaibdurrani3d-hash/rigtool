@@ -78,14 +78,19 @@ export default function App() {
       e.preventDefault();
       a.run();
     };
-    const noReload = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k === "f5" || ((e.ctrlKey || e.metaKey) && k === "r")) { e.preventDefault(); e.stopPropagation(); } };      // F5 / Ctrl+R would reload the page and lose the open work
+    const noReload = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k === "f5" || ((e.ctrlKey || e.metaKey) && (k === "r" || k === "p" || k === "u" || (e.shiftKey && (k === "i" || k === "j" || k === "c")))) || (e.altKey && (k === "arrowleft" || k === "arrowright")) || k === "browserback" || k === "browserforward" || k === "browserrefresh" || k === "f12") { e.preventDefault(); e.stopPropagation(); } };      // + print, view source, dev tools, back / forward      // F5 / Ctrl+R would reload the page and lose the open work
     window.addEventListener("keydown", noReload, true);
+    // no browser right-click menu anywhere (Reload / Back / Inspect / Save page...): it lost the open work. Text boxes keep copy / paste
+    const noMenu = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && (t as HTMLInputElement).type !== "range") return; e.preventDefault(); };
+    window.addEventListener("contextmenu", noMenu, true);
+    const noBack = (e: MouseEvent) => { if (e.button === 3 || e.button === 4) e.preventDefault(); };      // mouse back / forward buttons
+    window.addEventListener("mouseup", noBack, true); window.addEventListener("auxclick", noBack, true);
     const unload = (e: BeforeUnloadEvent) => { if (useApp.getState().snapTabs().some((t) => t.dirty)) { e.preventDefault(); e.returnValue = ""; } };      // browser: warn before leaving with unsaved files
     if (!isDesktop()) window.addEventListener("beforeunload", unload);
     void onWindowClose(confirmQuit);      // desktop: the close button asks to save
     window.addEventListener("keydown", kd);
     requestAnimationFrame(() => requestAnimationFrame(fitFrame));
-    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keydown", noReload, true); window.removeEventListener("beforeunload", unload); };
+    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keydown", noReload, true); window.removeEventListener("contextmenu", noMenu, true); window.removeEventListener("mouseup", noBack, true); window.removeEventListener("auxclick", noBack, true); window.removeEventListener("beforeunload", unload); };
   }, []);
 
   return (

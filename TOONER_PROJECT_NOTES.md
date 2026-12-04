@@ -751,3 +751,25 @@ ground cast shadow, glows, presets). Backgrounds today only get a colour tint ("
   head / upper arms / thighs 1, forearms / shins 2, hands / feet 3), per part style. The previous pose = the body's last key. Used
   when a pose is keyed; for animations only with "Use the in-between settings" (else their own timing). Not taken over: wobble, stretch.
 - Tests: unit motionLib +3 (exaggerate / mirror / groups, my poses, in-betweens), browser c3library +6.
+
+### Owner round 2026-12-04 (wrap-up fixes before video work)
+- No browser right-click menu anywhere (Reload / Back / Inspect / Save page); text boxes keep theirs. Also blocked: mouse back / forward,
+  Alt+Left / Right, print, view source, dev tools keys (App.tsx).
+- Timeline: a ROW NAME click = every key of that row (Shift adds), a RULER click (no drag) = every key in that frame column, Ctrl+A =
+  every key; Delete with keys selected removes only those keys (never the object); clicking the canvas lets the key selection go. Picking
+  a key / row shows it on the canvas (a bone row selects that bone for the Pose tool, other rows select the object).
+- View unlimited: slider (own full-width row, range follows the value) + typed value; view buttons go to the nearest equal angle (a tie
+  keeps 0..359); keys like 358 -> 400 turn the short way. Typed values (NumIn) on the body / bone sliders too.
+- View changes morph: drawings with different points are resampled (48 points), lined up (start / direction) and morphed; extra pieces
+  grow from a point (rig.morph "auto" default, "swap" = the old swap half way). Turn presets (right / left 90, around 180, 360, 720, look
+  back and return) keyed from the playhead with frames + style (keyTurn).
+- Character mode tools: + rect, ellipse, polygon, star, curve pen, add / delete point, gradient, Add bones (K); "Draw" section with all
+  vector tools and "Picture into the selected shape" (texture fill sized to the shape = clipped to its outline).
+- Your own bones: template "Your own bones (draw them)" (one root bone), Add bones tool (drag from a joint / empty space, chains), Bind
+  parts to nearest bones (art stays put), remove a bone (✕; children + parts go to its parent). (rig.ts addBone / removeBone /
+  bindToNearest, boneTool.ts addBoneTool).
+- Selected group / character: a clear yellow box with its name. Alt + drag (Select tool) drags out a copy; copying a character re-points
+  its rig to the copied parts (doc.ts duplicateNodes).
+- Library: "How to change a pose or an animation afterwards" help; applying switches to the Pose tool (+ timeline for animations).
+- Tests: browser `c4round.cjs` (13); unit rig3 + auto morph; c1rig / c1timeline / charExamples adjusted. Re-run: c3library, c3props,
+  c1keyall, c1keys, c1views, c1pose, stage5j ok.

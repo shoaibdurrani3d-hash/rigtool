@@ -96,4 +96,13 @@ describe("two angles per bone", () => {
     const { scene, id } = make(), n = setRigProp(scene.nodes[id], "rig.f.thR", 33);
     expect(getRigProp(n, "rig.f.thR")).toBe(33); expect(setRig(scene, id, (q) => q)).toBeTruthy();
   });
+  it("drawings with different points auto-morph (no pop half way): resampled, lined up, the middle is in between", async () => {
+    const { morphGeom } = await import("../../src/core/rig"); const { parseD } = await import("../../src/core/paths");
+    const sq = { type: "path" as const, d: "M 0 -12 L 10 8 L -10 8 Z" }, circ = { type: "ellipse" as const, rx: 20, ry: 20 };
+    expect(morphGeom(sq, circ, 0.5)).toBe(circ);      // old behaviour without auto: swap
+    const m = morphGeom(sq, circ, 0.5, true) as { d: string }, sp = parseD(m.d);
+    expect(sp.length).toBe(1); expect(sp[0].nodes.length).toBe(48);
+    const r = Math.max(...sp[0].nodes.map((q) => Math.hypot(q.x, q.y))); expect(r).toBeGreaterThan(14); expect(r).toBeLessThan(20.5);
+  });
 });
+

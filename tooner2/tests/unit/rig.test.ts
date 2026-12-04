@@ -80,6 +80,6 @@ describe("rig core", () => {
     const r = rigOf(ch)!;
     expect(autoBindPart(r, "left_hand", 0, 0)).toBe("haL");
     expect(autoBindPart(r, "blob", 0, -0.95 * 300)).toBe("head");
-    for (const t of TEMPLATES) expect(t.bones(200).length).toBeGreaterThan(3);
+    for (const t of TEMPLATES) expect(t.bones(200).length).toBeGreaterThan(t.id === "custom" ? 0 : 3);      // "your own bones" starts with one root bone
   });
 });

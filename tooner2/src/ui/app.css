@@ -414,3 +414,8 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 .lib-perpart { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; } .lib-perpart > .dim { grid-column: 1 / -1; }
 .lib-grid button.lib-item { background: #f4f1ea; } .lib-grid button.lib-item.on { background: #ffffff; }
 .lib-grid button.lib-item:hover { background: #ffffff; color: #23232b; }
+.numin { width: 44px; height: 20px; font-size: 11px; padding: 0 3px; text-align: right; font-family: ui-monospace, monospace; }
+.turn-presets { border-top: 1px solid #2a3142; margin-top: 5px; padding-top: 4px; }
+.draw-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 3px; margin-bottom: 4px; }
+.view-row { display: flex; align-items: center; gap: 4px; } .view-row > span { flex: 1; }
+input.view-wide { width: 100%; margin: 2px 0 6px; }

@@ -3,7 +3,7 @@
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
 import { useEffect, useRef } from "react";
-import { clickTarget, moveBy } from "../core/doc";
+import { clickTarget, duplicateNodes, moveBy, subtree } from "../core/doc";
 import { ghostScene, viewAt } from "../core/anim";
 import { tl } from "./Timeline";
 import { drawMotionPath } from "./motionRecord";
@@ -22,7 +22,7 @@ import { live, useApp, vp } from "./store";
 
 type Drag =
   | { kind: "pan"; x: number; y: number; cx: number; cy: number }
-  | { kind: "move"; base: Scene; wx: number; wy: number; ids: string[]; moved: boolean }
+  | { kind: "move"; base: Scene; wx: number; wy: number; ids: string[]; moved: boolean; alt?: boolean; orig?: Scene }
   | { kind: "marquee"; wx: number; wy: number; x1: number; y1: number; add: boolean }
   | { kind: "fx"; base: Scene; h: FxHandle; from: FxParams; wx: number; wy: number; moved: boolean }
   | { kind: "tool" };
@@ -138,6 +138,14 @@ export default function Viewport() {
       x.setTransform(dpr * v.zoom, 0, 0, dpr * v.zoom, dpr * (w / 2 - v.cx * v.zoom), dpr * (h / 2 - v.cy * v.zoom));
       const px = 1 / v.zoom;
       x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px;
+      for (const id of s.selection) {      // a selected group / character: a clear yellow box round all of it (which one you work on)
+        const g = sc.nodes[id]; if (!g || g.kind !== "group") continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, n = 0;
+        for (const q of subtree(sc, id, [])) { const sh = sc.nodes[q]; if (!sh || sh.kind !== "shape" || !sh.visible || ++n > 3000) continue; const m = worldAff(sc, sh), b = geomBox(sh.geom); for (const [a, bb] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const p = affApply(m, a, bb); x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } }
+        if (!(x1 > x0)) continue; const pad = 8 * px;
+        x.save(); x.fillStyle = "rgba(255,214,60,0.08)"; x.fillRect(x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad); x.strokeStyle = "#ffd63c"; x.lineWidth = 2 * px; x.strokeRect(x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad);
+        x.fillStyle = "#ffd63c"; x.font = `bold ${11 * px}px system-ui, sans-serif`; x.fillText(g.name, x0 - pad, y0 - pad - 4 * px); x.restore();
+      }
       for (const id of s.selection) {
         const n = sc.nodes[id] as ShapeNode | undefined;
         if (!n || n.kind !== "shape") continue;
@@ -205,7 +213,7 @@ export default function Viewport() {
   };
 
   const onDown = (e: React.PointerEvent) => {
-    tl.focus = false;      // keys / Delete act on the canvas again
+    tl.focus = false; if (tl.sel.length) tl.clear();      // keys / Delete act on the canvas again (the key selection is let go)
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     if (e.button === 1 || (e.button === 0 && space.current)) { drag.current = { kind: "pan", x: e.clientX, y: e.clientY, cx: s.view.cx, cy: s.view.cy }; e.preventDefault(); return; }
@@ -219,7 +227,7 @@ export default function Viewport() {
       const item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey);      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
       if (e.shiftKey) { s.select(item, s.selection.includes(item[0]) ? "remove" : "add"); return; }
       if (!item.some((id) => s.selection.includes(id))) s.select(item);
-      drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false };
+      drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false, alt: e.altKey };      // Alt + drag = drag out a copy
     } else drag.current = { kind: "marquee", wx, wy, x1: wx, y1: wy, add: e.shiftKey };
   };
   // double-click (Select tool) = edit this object's points: the shape itself, even inside a group / imported SVG / generated item; Esc = back
@@ -247,6 +255,7 @@ export default function Viewport() {
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     if (d.kind === "pan") s.setView({ cx: d.cx - (e.clientX - d.x) / s.view.zoom, cy: d.cy - (e.clientY - d.y) / s.view.zoom });
     else if (d.kind === "move") {      // moving with the Select tool: the pointer snaps (to other shapes' points / edges / guides)
+      if (d.alt && !d.orig) { const r = duplicateNodes(d.base, d.ids, 0, 0); if (r.ids.length) { d.orig = d.base; d.base = r.scene; d.ids = r.ids; s.select(r.ids); } }      // the copy is what moves; the original stays
       d.moved = true; let mx = wx, my = wy;
       const h = snapOpts.on ? snapAt(d.base, wx, wy, s.view.zoom, new Set(d.ids)) : null; snapRef.hit = h; if (h) { mx = h.x; my = h.y; }
       s.preview(moveBy(d.base, d.ids, mx - d.wx, my - d.wy));
@@ -258,7 +267,7 @@ export default function Viewport() {
     const d = drag.current, s = useApp.getState();
     drag.current = null; snapRef.scene = null; snapRef.exclude = new Set(); snapRef.hit = null;
     if (!d) return;
-    if (d.kind === "move") { if (d.moved) s.commitFrom(d.base, "Move"); }
+    if (d.kind === "move") { if (d.moved) { s.commitFrom(d.orig ?? d.base, d.orig ? "Copy (Alt + drag)" : "Move"); if (d.orig) s.say(`Copied ${d.ids.length} item${d.ids.length > 1 ? "s" : ""} (Alt + drag)`); } }
     else if (d.kind === "fx") { if (d.moved) s.commitFrom(d.base, d.h.h === "move" ? "Move FX layer" : "FX layer handle"); redraw(); }
     else if (d.kind === "marquee") {
       const small = Math.abs(d.x1 - d.wx) * s.view.zoom < 3 && Math.abs(d.y1 - d.wy) * s.view.zoom < 3;

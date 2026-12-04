@@ -30,7 +30,14 @@ function specialRows(scene: Scene): SRow[] {
   for (const id of scene.root) { const fx = fxOf(scene.nodes[id]); if (fx) out.push({ id: FXK + id, name: FX_ICON[fx.kind] + " " + scene.nodes[id].name, cls: "fxrow", ps: FX_FIELDS[fx.kind].filter((q) => q.type === "num" || q.type === "color").map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: q.type === "color" ? "color" as const : "num" as const })) }); }
   return out;
 }
-export const tl = { sel: [] as KSel[], focus: false, scaling: false };      // shared with the key handler (Delete / F9 act on keys while the timeline has focus)
+export const tl = { sel: [] as KSel[], focus: false, scaling: false, clear: () => {}, selectAll: () => {} };
+// the property being worked on: its bone / object lights up on the canvas (a character bone row selects that bone for the Pose tool)
+function showOnCanvas(id: Id, p: string) {
+  const sc = S().doc.scene, n = sc.nodes[id]; if (!n) return;
+  const m = /^rig\.[rfzv]\.(.+)$/.exec(p);
+  if (m && rigOf(n)) { useBones.getState().set({ sel: { char: id, bone: m[1] }, multi: [m[1]] }); S().select([id]); return; }
+  if (!S().selection.includes(id)) S().select([id]);
+}      // shared with the key handler (Delete / F9 act on keys while the timeline has focus)
 const anim = (s: Scene): Anim => s.anim ?? newAnim();
 const setAnim = (s: Scene, p: Partial<Anim>): Scene => ({ ...s, anim: { ...anim(s), ...p } });
 const setLayer = (s: Scene, id: Id, p: Partial<LayerOpt>): Scene => { const A = anim(s), L = { ...(A.layers ?? {}) }; L[id] = { ...(L[id] ?? {}), ...p }; return setAnim(s, { layers: L }); };
@@ -67,6 +74,11 @@ export function Timeline() {
   const A = anim(scene), [open, setOpen] = useState<Record<Id, boolean>>({}), [ksel, setKsel] = useState<KSel[]>([]), [graph, setGraph] = useState<{ id: Id; p: string } | null>(null), [graphOn, setGraphOn] = useState(false), [hideShy, setHideShy] = useState(false);
   const lane = useRef<HTMLDivElement>(null), [laneW, setLaneW] = useState(600), body = useRef<HTMLDivElement>(null), [bodyH, setBodyH] = useState(200), left = useRef<HTMLDivElement>(null), [leftH, setLeftH] = useState(0);
   tl.sel = ksel;
+  tl.clear = () => setKsel([]);
+  tl.selectAll = () => { const A0 = S().doc.scene.anim; if (!A0) return; const all: KSel[] = []; for (const id in A0.tracks) for (const p in A0.tracks[id]) for (const k of A0.tracks[id][p]) all.push({ id, p, f: k.f }); setKsel(all); S().say(`${all.length} keys selected - Ctrl+C copies, Delete removes them`); };
+  // a whole row (horizontal) / a whole frame column (vertical) of keys with one click
+  const rowKeys = (id: Id, p: string, add: boolean) => { const ks = (S().doc.scene.anim?.tracks[id]?.[p] ?? []).map((k) => ({ id, p, f: k.f })); setKsel(add ? [...ksel.filter((q) => !(q.id === id && q.p === p)), ...ks] : ks); tl.focus = true; showOnCanvas(id, p); if (ks.length) S().say(`${ks.length} key${ks.length > 1 ? "s" : ""} of this row selected - Delete removes them, drag one to move them all`); };
+  const colKeys = (f: number) => { const A0 = S().doc.scene.anim; if (!A0) return; const ks: KSel[] = []; for (const id in A0.tracks) for (const p in A0.tracks[id]) if (A0.tracks[id][p].some((k) => k.f === f)) ks.push({ id, p, f }); setKsel(ks); if (ks.length) S().say(`${ks.length} key${ks.length > 1 ? "s" : ""} at frame ${f} selected - Delete removes them`); };
   // visible frame range (Ctrl+wheel zooms around the mouse, Shift+wheel pans); null = the whole timeline
   const [vr, setVr] = useState<[number, number] | null>(null), v0 = vr ? vr[0] : 0, v1 = vr ? vr[1] : A.frames;
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null), [scaleInfo, setScaleInfo] = useState<string | null>(null);
@@ -95,6 +107,7 @@ export function Timeline() {
     let mx = 0; const pm = (e: PointerEvent) => { mx = e.clientX; }; window.addEventListener("pointermove", pm);
     const kd = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement, k = e.key.toLowerCase();
+      if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && k === "a" && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) { e.preventDefault(); e.stopImmediatePropagation(); tl.selectAll(); return; }
       if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && (k === "c" || k === "v") && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) {
         if (k === "c") { if (!tl.sel.length) return; e.preventDefault(); e.stopImmediatePropagation(); keyClip = copyKeys(S().doc.scene, tl.sel); S().say(`Copied ${keyClip.length} key(s) - Ctrl+V pastes them at the playhead`); return; }
         if (!keyClip.length) return; e.preventDefault(); e.stopImmediatePropagation();
@@ -140,7 +153,8 @@ export function Timeline() {
     const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, "Move sound"); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); };
   const isSel = (k: KSel) => ksel.some((q) => q.id === k.id && q.p === k.p && q.f === k.f);
-  const pickKey = (k: KSel, add: boolean) => setKsel(add ? (isSel(k) ? ksel.filter((q) => !(q.id === k.id && q.p === k.p && q.f === k.f)) : [...ksel, k]) : isSel(k) ? ksel : [k]);
+  const pickKey = (k: KSel, add: boolean) => { showOnCanvas(k.id, k.p); pickKey0(k, add); };
+  const pickKey0 = (k: KSel, add: boolean) => setKsel(add ? (isSel(k) ? ksel.filter((q) => !(q.id === k.id && q.p === k.p && q.f === k.f)) : [...ksel, k]) : isSel(k) ? ksel : [k]);
   // drag selected keys sideways (one undo step)
   const dragKeys = (e: React.PointerEvent, k: KSel) => {
     e.stopPropagation(); tl.focus = true;
@@ -150,9 +164,9 @@ export function Timeline() {
     const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) { S().commitFrom(base, dup ? "Duplicate keys" : "Move keys"); setKsel(cur.map((q) => ({ ...q, f: Math.max(0, q.f + df) }))); S().setFrame(S().frame); } else if (!add) setKsel([k]); };      // a click (no drag) on a key of a bigger selection selects just that key
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
-  const scrub = (e: React.PointerEvent) => {
-    tl.focus = true; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), go = (cx: number) => S().setFrame(F(cx - r.left));
-    go(e.clientX); const mv = (ev: PointerEvent) => go(ev.clientX), up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+  const scrub = (e: React.PointerEvent) => {      // drag = move the playhead; a click (no drag) also selects every key in that frame column
+    tl.focus = true; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), go = (cx: number) => S().setFrame(F(cx - r.left)), x0 = e.clientX; let moved = false;
+    go(e.clientX); const mv = (ev: PointerEvent) => { if (Math.abs(ev.clientX - x0) > 3) moved = true; go(ev.clientX); }, up = (ev: PointerEvent) => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (!moved) colKeys(F(ev.clientX - r.left)); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
   // drag on empty lane space = box-select keys (Shift adds); a plain click = move the playhead there and clear the key selection
@@ -236,7 +250,7 @@ export function Timeline() {
               {o ? propsOf(n, scene, bsel?.char === id ? selBones : [], allBones).map((p) => { const on = isAnimated(scene, id, p.id), v = getProp(n, p.id), keys = A.tracks[id]?.[p.id] ?? [], at = keys.some((k) => k.f === frame);
                 return <div key={p.id} className={"tl-row tlprop" + (p.group ? " grp" : "") + (graph?.id === id && graph.p === p.id ? " graphsel" : "")} data-prop={`${id}|${p.id}`} data-group={p.group}>
                   <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating (keys removed, value kept)" : "Animate this property (a key at the playhead)"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, p.id, S().frame), (on ? "Stop animating " : "Animate ") + p.label); }}>⏱</button>
-                  <span className="pl" onClick={() => { if (p.kind !== "path") setGraph({ id, p: p.id }); }} title="Click: show it in the graph">{p.label}</span>
+                  <span className="pl" onClick={(e) => { if (p.kind !== "path") setGraph({ id, p: p.id }); rowKeys(id, p.id, e.shiftKey); }} title="Click: select every key of this row (Shift adds), show it in the graph and on the canvas">{p.label}</span>
                   {p.kind === "path" ? <span className="pv dim" title="Liquify / edit the shape at another frame and key it: it morphs between keys with the same points">outline</span>
                     : p.kind === "color" ? <input type="color" className="pv" value={String(v).slice(0, 7)} onChange={(e) => commit(updateNodes(S().doc.scene, [id], (q) => setProp(q, p.id, e.target.value)), p.label)} />
                     : <input type="number" className="pv" step={p.step ?? 1} value={fmt(v, p.step)} onChange={(e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) S().setScene(updateNodes(S().doc.scene, [id], (q) => setProp(q, p.id, x)), p.label, "tl:" + id + p.id); }} />}
@@ -249,7 +263,7 @@ export function Timeline() {
               {o ? sr.ps.map((pp) => { const pid = pp.pid, on = !!A.tracks[id]?.[pid]?.length, keys = A.tracks[id]?.[pid] ?? [], at = keys.some((k) => k.f === frame), v = readVal(scene, id, pid);
                 return <div key={pid} className={"tl-row tlprop" + (graph?.id === id && graph.p === pid ? " graphsel" : "")} data-prop={`${id}|${pid}`}>
                   <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating" : "Animate this setting"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, pid, S().frame), (on ? "Stop animating " : "Animate ") + pp.label); }}>⏱</button>
-                  <span className="pl" onClick={() => setGraph({ id, p: pid })}>{pp.label}</span>
+                  <span className="pl" onClick={(e) => { setGraph({ id, p: pid }); rowKeys(id, pid, e.shiftKey); }} title="Click: select every key of this row (Shift adds)">{pp.label}</span>
                   {pp.kind === "color" ? <input type="color" className="pv" value={String(v ?? "#ffffff").slice(0, 7)} onChange={(e) => S().setScene(writeVal(S().doc.scene, id, pid, e.target.value), pp.label, "tl:" + id + pid)} />
                     : <input type="number" className="pv" step={pp.step ?? 1} value={fmt(v, pp.step)} onChange={(e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) S().setScene(writeVal(S().doc.scene, id, pid, x), pp.label, "tl:" + id + pid); }} />}
                   <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: pid, f }]) : setKey(S().doc.scene, id, pid, f), at ? "Remove key" : "Add key"); }}>◆</button>
