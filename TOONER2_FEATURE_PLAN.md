@@ -422,3 +422,27 @@ rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed 
   buttons, one blue main button per card).
 - **Tests:** tests that open tabs (`.char-tab`, `t2.charTab = "all"`) switch modes instead; tests of the removed bone setup / Add bones /
   Bind controls move to the editor flow; new unit test (mode -> tools / visibility) + browser test (modes, Tab keys, fading, cards).
+
+### V3 plan (proposed 2026-12-05, waiting for approval; mockup tests/browser/mockups-v3-bend.py -> m9, based on m5)
+- **Where:** Character Editor step ⑤ Bend & mesh (enabled). Part row on top: bending parts ✓, rigid ones "＋ make it bend". Right:
+  part card (Bends / Rigid), Bend shape cards (Elbow / Round / Rubber), Bend zone (above joint, below joint, smoothness, keep thickness),
+  Mesh points (in the bend, elsewhere, across, show the mesh on the canvas, copy to every bending part). Stage: the part with its mesh,
+  two yellow bars per joint (drag along the bone = the zone), the joint ● (a part over 3 bones: click a joint to pick it); a Test bend
+  slider + ▶ Wave + ↺ (a test, not saved). The Attach step keeps only "Bend with joints" on / off (smoothness + bone chips move here).
+- **New bend model** (core/skin.ts + core/warp.ts, both mesh and outline mode): the part's bones as a chain; a centre line made of the
+  bones with a smooth curve at each joint from (joint - above) to (joint + below) - a cubic curve whose roundness is the smoothness. Each
+  point of the drawing gets (along, across) on the REST centre line; posed = the same curve built from the posed bones, point = curve
+  (along) + across x normal. So: at rest nothing moves; outside the zone the part is exactly rigid with its bone; the curve meets the
+  bones exactly at the zone ends (the hand / foot still sits on the forearm / shin end); inside the zone the width is kept (round elbow,
+  no pinch). Keep thickness < 100 % = the inside of a sharp bend squashes instead of overlapping. Parts over bones that are not a chain
+  (e.g. a torso over the spine and both arms) keep today's weights.
+- **Presets:** Elbow (zone 12 % / 12 % of the bones, smoothness 0.4), Round (30 % / 30 %, 0.8; the default), Rubber (90 % / 90 %, 1.0
+  = the whole limb curves like a hose).
+- **Mesh points:** rows in the bend (2-16), rows elsewhere (1-8), columns across (1-12) - the GPU grid uses these lines instead of
+  today's even grid by screen size; the outline mode cuts the outline at the same rows. ▦ Mesh on the canvas shows them (bright in the
+  zone).
+- **Saved:** Skin gets `shape`, `zones` (per joint: above / below), `smooth`, `keep`, `mesh` {bend, rest, across}; older skins convert
+  on load (soft -> zone + smoothness), they look the same at rest.
+- **Tests:** unit (rest = no change; rigid outside the zone; width kept at a 90 ° bend; the end meets the next bone; presets; old skin
+  conversion; mesh rows) + browser (step ⑤: part row, presets, sliders, drag a yellow bar, test bend + wave, pixels of a bent elbow, mesh
+  on the canvas). Not in V3: FFD cages (D3), sleeves / cloth (D2).
