@@ -13,6 +13,15 @@ import type { Scene, ShapeNode } from "../../src/core/types";
 const base = (): Scene => ({ ...emptyScene(), anim: { ...newAnim(), frames: 48 } });
 const byName = (s: Scene, ch: string, nm: string) => Object.values(s.nodes).find((n) => n.parent === ch && n.name === nm)!;
 describe("B1 character import + attach", () => {
+  it("part names from any drawing program: Inkscape labels, Illustrator escaped ids, data-name", () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 100 200">
+      <g inkscape:groupmode="layer" id="layer1" inkscape:label="head"><circle cx="50" cy="20" r="18"/></g>
+      <g id="torso_1_"><rect x="30" y="40" width="40" height="60"/></g>
+      <g id="arm_x5F_l"><rect x="72" y="42" width="10" height="60"/></g>
+      <g id="g77" data-name="leg_r"><rect x="32" y="100" width="14" height="96"/></g></svg>`;
+    const r = importCharacter(base(), svg, "biped");
+    expect(partOrder(r.scene, r.id!).map((q) => r.scene.nodes[q].name)).toEqual(["head", "torso", "arm_l", "leg_r"]);
+  });
   it("import: every named group is a part, NOTHING attached; Auto-attach by names (when pressed) binds by name, whole limbs bend", () => {
     const r = importCharacter(base(), SAMPLE_CHARACTER_SVG, "biped"), id = r.id!;
     expect(partOrder(r.scene, id).map((q) => r.scene.nodes[q].name).sort()).toEqual(["arm_l", "arm_r", "foot_l", "foot_r", "hand_l", "hand_r", "head", "leg_l", "leg_r", "scarf", "torso"]);

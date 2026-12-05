@@ -145,6 +145,12 @@ const pathBox = (d: string) => { const n = (d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/g
 
 // hidden = layers saved hidden by Tooner (data-t2-hidden): imported, but they start switched off; cat = the template's library category
 export interface SvgResult { parts: UserPart[]; warnings: string[]; box: { x0: number; y0: number; x1: number; y1: number }; hidden: string[]; cat?: string; chains: number[][]; groupNames: Record<number, string> }      // chains = each part's <g> ids, outermost first; groupNames = their id / data-name (character import)
+// the name of a group / shape as the drawing program saved it: Illustrator / Figma / Affinity data-name or id (Illustrator writes "arm_l"
+// as "arm_x5F_l" and adds "_1_" to repeated names), Inkscape's layer / object label (inkscape:label) before its automatic id ("g123")
+export function layerName(a: Record<string, string>): string {
+  const raw = a["data-name"] || a["inkscape:label"] || a.id || "";
+  return raw.replace(/_x([0-9A-Fa-f]{2})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/_\d+_$/, "").trim();
+}
 export function svgToParts(src: string): SvgResult {
   const root = parseXML(src), warnings: string[] = [];
   const svg = (() => { let s: El | null = null; walkAll(root, (e) => { if (!s && e.tag === "svg") s = e; }); return s as El | null; })();
@@ -193,7 +199,7 @@ export function svgToParts(src: string): SvgResult {
     const s = styleOf(e, inh);
     if (e.attrs["data-t2-hidden"] === "1" && e.tag === "g" && !layer) { delete s.display; delete s.visibility; const nm0 = e.attrs["data-name"] || e.attrs.id || ""; if (nm0 && !hidden.includes(nm0)) hidden.push(nm0); }      // a Tooner layer saved hidden
     if (s.display === "none" || s.visibility === "hidden" || ["defs", "clipPath", "mask", "symbol", "style", "title", "desc", "metadata", "linearGradient", "radialGradient", "pattern", "filter", "marker"].includes(e.tag)) return;
-    const mm = mul(m, parseTransform(e.attrs.transform)), o = op * num(s.opacity, 1), nm = e.attrs["data-name"] || e.attrs.id || "";
+    const mm = mul(m, parseTransform(e.attrs.transform)), o = op * num(s.opacity, 1), nm = layerName(e.attrs);
     if (e.tag === "g" || e.tag === "svg" || e.tag === "a") { const ch2 = e.tag === "g" ? [...ch, ++gidN] : ch; if (e.tag === "g" && nm) groupNames[gidN] = nm; for (const k of e.kids) visit(k, e === svg ? I : mm, s, layer || (e !== svg && e.tag === "g" ? nm || "" : ""), o, ch2); return; }
     if (e.tag === "use") { const ref = ids.get((e.attrs.href || e.attrs["xlink:href"] || "").replace(/^#/, "")); if (ref) visit(ref, mul(mm, [1, 0, 0, 1, num(e.attrs.x), num(e.attrs.y)]), s, layer, o, ch); return; }
     let d = "";
