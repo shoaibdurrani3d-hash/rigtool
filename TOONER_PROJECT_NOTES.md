@@ -980,3 +980,14 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   0 px from the pointer), bend direction, FK hand, limits clamp, lock, pin + body move (pinned foot 0 px), mirror, display saved, Done
   keeps settings and drops the test). c13editor.cjs (Attach tab) re-run: all ok.
 - NEXT: E3 (③ 360 body views + viewport turn widgets), new session.
+
+### FIX (2026-12-05): canvas going blank after the Character Editor; library empty for some characters (owner screenshots)
+- Cause 1: every editor open made a new WebGL context that was never released; after ~16 opens the browser dropped the OLDEST context
+  = the main canvas (the character "shows for some time and then hides"). Fix: charEditor.tsx makes a fresh canvas per open and calls
+  WEBGL_lose_context.loseContext() on close; Viewport.tsx listens for webglcontextlost / restored and rebuilds the renderer (`ctxGen`).
+- Cause 2: the library refused any skeleton missing one of the 16 person bones (e.g. a bone deleted in the editor), and its reason was a
+  `p.dim` help line, which is hidden when Help is off -> an empty section. Fix: motionLib `canUseLibrary` needs only hips + chest,
+  `libMissing` names the rest, `seen` / key writing skip missing bones; LibraryBox shows a visible `.notice` (missing bones, or "not a
+  person skeleton").
+- Tests: tests/unit/libMissing.test.ts, tests/browser/c15canvas.cjs (24 editor opens: main context kept; library + notice + a pose on a
+  skeleton without Foot L). c13editor / c14bones re-run: all ok.

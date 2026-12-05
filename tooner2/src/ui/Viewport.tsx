@@ -3,7 +3,7 @@
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { lastPin } from "./boneTool";
 import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clickTarget, duplicateNodes, moveBy, subtree } from "../core/doc";
 import { ghostScene, viewAt } from "../core/anim";
 import { tl } from "./Timeline";
@@ -128,6 +128,12 @@ export default function Viewport() {
   };
   const overlayOnly = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 
+  const [ctxGen, setCtxGen] = useState(0);      // bumped when the browser restores a lost WebGL context: the renderer is rebuilt
+  useEffect(() => {
+    const cv = gl.current!, lost = (e: Event) => { e.preventDefault(); useApp.getState().say("The graphics card reset the canvas - redrawing…"); }, restored = () => setCtxGen((g) => g + 1);
+    cv.addEventListener("webglcontextlost", lost); cv.addEventListener("webglcontextrestored", restored);
+    return () => { cv.removeEventListener("webglcontextlost", lost); cv.removeEventListener("webglcontextrestored", restored); };
+  }, []);
   useEffect(() => {
     let rd: Renderer;
     try { rd = new Renderer(gl.current!); } catch (e) { useApp.getState().say("Cannot start the GPU renderer: " + (e as Error).message); return; }
@@ -215,7 +221,7 @@ export default function Viewport() {
     schedule();
     (window as unknown as { __t2redraw?: () => void }).__t2redraw = schedule;
     return () => { unsub(); if (clock) cancelAnimationFrame(clock); ro.disconnect(); rd.dispose(); renderer = null; if (raf.current) cancelAnimationFrame(raf.current); };
-  }, []);
+  }, [ctxGen]);
 
   useEffect(() => {
     const kd = (e: KeyboardEvent) => { if (e.code === "Space" && !(e.target instanceof HTMLInputElement)) { space.current = true; if (box.current) box.current.style.cursor = "grab"; } };

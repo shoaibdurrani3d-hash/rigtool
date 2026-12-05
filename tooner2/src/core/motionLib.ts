@@ -20,13 +20,17 @@ const LIMBS: [string, string, string | null, number, number, number | null][] = 
 ];
 const LEGS: [string, string, string, number, number, number][] = [["thR", "shR", "ftR", 0, 1, 0], ["thL", "shL", "ftL", 2, 3, 1]];
 export const LIB_BONES = ["hips", "chest", "neck", "head", "uaR", "faR", "haR", "uaL", "faL", "haL", "thR", "shR", "ftR", "thL", "shL", "ftL"];
-export const canUseLibrary = (r: Rig | null): boolean => !!r && LIB_BONES.every((id) => r.bones.some((b) => b.id === id));
+// the library drives the person skeleton's bones by id (hips, chest, uaR...). A skeleton missing some of them still works: the missing
+// parts just don't move (a character without feet, a bone removed in the Character Editor); hips + chest are needed
+export const canUseLibrary = (r: Rig | null): boolean => !!r && ["hips", "chest"].every((id) => r.bones.some((b) => b.id === id));
+export const libMissing = (r: Rig | null): string[] => (r ? LIB_BONES.filter((id) => !r.bones.some((b) => b.id === id)) : LIB_BONES);
+const libBones = (r: Rig) => LIB_BONES.filter((id) => r.bones.some((b) => b.id === id));
 const legLen = (r: Rig) => { const th = r.bones.find((b) => b.id === "thR"), sh = r.bones.find((b) => b.id === "shR"); return th && sh ? restAt(th, 0).len + restAt(sh, 0).len : 150; };
 
 // the bones' values for a library pose (seen values: degrees on screen in the pose's own view, relative to the rest)
 function seen(r: Rig, p: SRPose): Map<string, number> {
   const side = p.v !== "f", sl = side ? 90 : 0, by = new Map(r.bones.map((b) => [b.id, b])), out = new Map<string, number>(), A = p.a ?? [0, 0, 0, 0], L = p.l ?? [0, 0, 0, 0], F = p.f ?? [0, 0];
-  const rest = (id: string) => restAt(by.get(id)!, sl).ang;
+  const rest = (id: string) => { const b = by.get(id); return b ? restAt(b, sl).ang : 90; };
   out.set("hips", p.b ?? 0); out.set("chest", p.s ?? 0); out.set("neck", p.h ?? 0); out.set("head", 0);
   for (const [u, lo, , iu, il] of LIMBS) { out.set(u, 90 + A[iu] - rest(u)); out.set(lo, A[il]); out.set(u.replace("ua", "ha"), 0); }
   for (const [u, lo, ft, iu, il, fi] of LEGS) {
@@ -111,7 +115,7 @@ export function styleSegment(s: Scene, id: Id, p: string, from: number, st: InSt
 // key a pose at frame f with the in-between behaviour from the character's previous key (pose = the target rig values)
 export function keyPoseBehaved(s: Scene, id: Id, target: Rig, f: number, beh: Behaviour = DEFAULT_BEH, groups?: Group[]): Scene {
   const r = rigOf(s.nodes[id]); if (!r) return s;
-  const two = twoAngles(r), tr = s.anim?.tracks[id] ?? {}, bones = LIB_BONES.filter((b) => !groups || groups.length === 6 || groups.includes(GROUP_OF[b]));
+  const two = twoAngles(r), tr = s.anim?.tracks[id] ?? {}, bones = libBones(r).filter((b) => !groups || groups.length === 6 || groups.includes(GROUP_OF[b]));
   const all = bones.flatMap((b) => propsOfBone(b, two)).concat(["rig.root.x", "rig.root.y"]);
   // the last pose's frame: the body's keys (the parts further out may sit a few frames later - overlap)
   let prev: number | undefined; const body = all.filter((p) => /^rig\.(r|f)\.(hips|chest)$|^rig\.root\./.test(p)), from = body.some((p) => tr[p]?.length) ? body : all;
@@ -143,7 +147,7 @@ export function blendRig(r: Rig, to: Rig, u: number): Rig {
 // keys for every value a pose sets, at frame f
 function keyRig(s: Scene, id: Id, r: Rig, f: number, groups?: Group[]): Scene {
   let out = s;
-  for (const b of LIB_BONES) { if (groups && groups.length < 6 && !groups.includes(GROUP_OF[b])) continue; out = setKey(out, id, "rig.r." + b, f, r.pose[b] ?? 0); if (twoAngles(r)) out = setKey(out, id, "rig.f." + b, f, r.fw?.[b] ?? 0); }
+  for (const b of libBones(r)) { if (groups && groups.length < 6 && !groups.includes(GROUP_OF[b])) continue; out = setKey(out, id, "rig.r." + b, f, r.pose[b] ?? 0); if (twoAngles(r)) out = setKey(out, id, "rig.f." + b, f, r.fw?.[b] ?? 0); }
   out = setKey(out, id, "rig.root.x", f, r.root?.x ?? 0); out = setKey(out, id, "rig.root.y", f, r.root?.y ?? 0);
   return out;
 }

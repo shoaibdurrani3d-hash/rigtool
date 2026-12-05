@@ -30,7 +30,7 @@ import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
 import { deleteNodes } from "../core/doc";
-import { applyLibAnim, applyLibPose, canUseLibrary, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
+import { applyLibAnim, applyLibPose, canUseLibrary, libMissing, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 import { AGES, BUILD_SLOTS, DEFAULT_FACE, EXPRESSIONS, FACE_KEYS, FACE_STYLES, PARTS, PART_LABEL, addDrawnState, addFace, addFaceTo, addHeadShapes, autoBlink, envelope, faceIn, faceOf, faceOfChar, faceSet, faceSets, keyVisemes, lipSync, loadFaceSets, partOfPiece, removeDrawnState, resetEdits, setFace, setThumb, stateSVG, visemesFromAudio, type DrawnStroke, type FaceParams, type PartKey, type SlotId } from "../core/face";
 import { create } from "zustand";
@@ -438,7 +438,10 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const [exag, setExag] = useState(1), [mirror, setMirror] = useState(false), [groups, setGroups] = useState<Group[]>(Object.keys(GROUPS) as Group[]), [mine, setMine] = useState(loadMine), [saveName, setSaveName] = useState("My pose"), [saveTags, setSaveTags] = useState("");
   const [useBeh, setUseBeh] = useState(true), [beh, setBeh] = useState<Behaviour>({ ...DEFAULT_BEH, parts: {} }), [animBeh, setAnimBeh] = useState(false);
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
-  if (!canUseLibrary(rig)) return <p className="dim">The library drives person characters (the stick person, or art rigged as "Person (biped)").</p>;
+  const missing = libMissing(rig).map((b) => ({ hips: "Hips", chest: "Chest", neck: "Neck", head: "Head", uaR: "Upper arm R", faR: "Forearm R", haR: "Hand R", uaL: "Upper arm L", faL: "Forearm L", haL: "Hand L", thR: "Thigh R", shR: "Shin R", ftR: "Foot R", thL: "Thigh L", shL: "Shin L", ftL: "Foot L" } as Record<string, string>)[b] ?? b);
+  // a visible notice (not a help line: help lines hide when Help is off)
+  if (!canUseLibrary(rig)) return <div className="notice lib-notice">The pose library moves the <b>person skeleton</b> (Hips, Chest, arms, legs). This character's skeleton is not a person one{rig.template && rig.template !== "biped" ? ` (template: ${rig.template})` : ""}. Open 🦴 Character Editor and pick Template: Person (biped) to use the library.</div>;
+  const note = missing.length ? <div className="notice lib-notice">This skeleton has no {missing.join(", ")} - those parts don't move with library poses.</div> : null;
   if (!data) return <p className="dim lib-loading">Loading 665 poses and 164 animations…</p>;
   const myItems = mine as unknown as LibPose[];
   const list: (LibPose | LibAnim)[] = tab === "poses" ? [...myItems, ...data.lib.poses] : data.lib.anims, cats = [...new Set(list.map((x) => x.cat))];
@@ -453,6 +456,7 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
   const setB = (p: Partial<Behaviour>) => setBeh({ ...beh, ...p });
   return <>
+    {note}
     <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length + mine.length})</button><button className={tab === "anims" ? "on" : ""} data-tab="anims" onClick={() => { setTab("anims"); setCat(""); setMore(1); }}>Animations ({data.lib.anims.length})</button></div>
     <div className="row"><input className="lib-search" placeholder="Search: walk, sit, punch, happy…" value={q} onChange={(e) => { setQ(e.target.value); setMore(1); }} style={{ flex: 1 }} /></div>
     <label className="prop"><span>Category</span><select className="lib-cat" value={cat} onChange={(e) => { setCat(e.target.value); setMore(1); }}><option value="">All ({list.length})</option>{cats.map((c) => <option key={c} value={c}>{c} ({list.filter((x) => x.cat === c).length})</option>)}</select></label>

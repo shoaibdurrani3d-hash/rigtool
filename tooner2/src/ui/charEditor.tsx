@@ -88,7 +88,7 @@ const BGS = ["#ece6d8", "#ffffff", "#7a7a80", "#1d1d21"];
 type PoseSnap = Pick<Rig, "pose" | "fw" | "z" | "root" | "pins">;
 function EditorWindow({ id }: { id: Id }) {
   const sc = useApp((s) => s.doc.scene), ed = useCharEditor(), ch = sc.nodes[id], rig = rigOf(ch);
-  const stageRef = useRef<HTMLDivElement>(null), glRef = useRef<HTMLCanvasElement>(null), ovRef = useRef<HTMLCanvasElement>(null), rdRef = useRef<Renderer | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null), glRef = useRef<HTMLDivElement>(null), ovRef = useRef<HTMLCanvasElement>(null), rdRef = useRef<Renderer | null>(null);
   const [hot, setHot] = useState<Hot | null>(null), [drag, setDrag] = useState<{ part: Id; x: number; y: number } | null>(null), [size, setSize] = useState({ w: 800, h: 600 });
   const [zoomK, setZoomK] = useState(1), [pan, setPan] = useState<[number, number]>([0, 0]), [bg, setBg] = useState(() => lsGet("t2.cedBg", BGS[0])), [snap, setSnap] = useState(() => lsGet("t2.cedSnap", "1") === "1");
   const [line, setLine] = useState<[number, number, number, number] | null>(null), [moving, setMoving] = useState(false), [guide, setGuide] = useState(false);
@@ -104,7 +104,13 @@ function EditorWindow({ id }: { id: Id }) {
   const only = useMemo(() => { const nodes = { ...sc.nodes }; for (const r of sc.root) if (r !== id && nodes[r]) nodes[r] = { ...nodes[r], visible: false }; return { ...sc, nodes }; }, [sc, id]);
   const shown = useMemo(() => (bonesTab && only.nodes[id] ? { ...only, nodes: { ...only.nodes, [id]: { ...only.nodes[id], opacity: (only.nodes[id].opacity ?? 1) * 0.3 } } } : only), [only, bonesTab, id]);
   useEffect(() => { const el = stageRef.current!, ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight })); ro.observe(el); setSize({ w: el.clientWidth, h: el.clientHeight }); return () => ro.disconnect(); }, []);
-  useEffect(() => { try { rdRef.current = new Renderer(glRef.current!); } catch { rdRef.current = null; } return () => { rdRef.current?.dispose(); rdRef.current = null; }; }, []);
+  // the editor's own GPU canvas: a fresh one per open, its WebGL context RELEASED on close (browsers keep ~16 contexts and then drop the
+  // oldest one - the main canvas - which went blank after the editor had been opened a few times)
+  useEffect(() => {
+    const c = document.createElement("canvas"); c.className = "ced-gl"; glRef.current!.appendChild(c);
+    try { rdRef.current = new Renderer(c); } catch { rdRef.current = null; }
+    return () => { rdRef.current?.dispose(); rdRef.current = null; (c.getContext("webgl2") as WebGL2RenderingContext | null)?.getExtension("WEBGL_lose_context")?.loseContext(); c.remove(); };
+  }, []);
   useEffect(() => { const k = (e: KeyboardEvent, on: boolean) => { if (e.code === "Space") { spaceRef.current = on; if (on && !(e.target instanceof HTMLInputElement)) e.preventDefault(); } }, d = (e: KeyboardEvent) => k(e, true), u = (e: KeyboardEvent) => k(e, false); window.addEventListener("keydown", d); window.addEventListener("keyup", u); return () => { window.removeEventListener("keydown", d); window.removeEventListener("keyup", u); }; }, []);
   // test pose / test motion: the rig's pose is changed WITHOUT history and always put back (Reset, another tool, Done, Cancel)
   const testSet = (f: (r: Rig) => Partial<Rig>) => { const s0 = S().doc.scene, r = rigOf(s0.nodes[id]); if (!r) return; if (!snapRef.current) snapRef.current = { pose: r.pose, fw: r.fw, z: r.z, root: r.root, pins: r.pins }; S().preview(setRig(s0, id, (q) => ({ ...q, ...f(q) }))); };
@@ -276,7 +282,7 @@ function EditorWindow({ id }: { id: Id }) {
           <svg viewBox={th.vb} width="58" height="52">{th.paths.map((p, i) => <path key={i} d={p.d} fill={p.fill} stroke={p.stroke} strokeWidth={p.w} fillRule="evenodd" />)}</svg>
           <b>{sc.nodes[q]?.name}</b><i>{label ? "✓ " + label : "drag onto a bone"}</i></div>; })}</div>
       <div className={"ced-stage tool-" + ed.tool} ref={stageRef} style={{ background: bg }} onPointerDown={stageDown} onPointerMove={stageMove} onPointerLeave={() => !drag && setHot(null)} onWheel={wheel} onAuxClick={(e) => e.preventDefault()}>
-        <canvas ref={glRef} className="ced-gl" /><canvas ref={ovRef} className="ced-ov" />
+        <div ref={glRef} className="ced-glbox" /><canvas ref={ovRef} className="ced-ov" />
         <div className="ced-tools" onPointerDown={(e) => e.stopPropagation()}>{(bonesTab ? TOOLS_B : TOOLS).map(([t, ic, tip]) => <button key={t} data-tool={t} className={"ced-tool" + (ed.tool === t ? " on" : "")} title={tip} onClick={() => setTool(t)}>{ic}</button>)}</div>
         <div className="ced-viewbar" onPointerDown={(e) => e.stopPropagation()}>
           <button className="mini ced-zoom-out" onClick={() => zoomBy(1 / 1.25)}>−</button><span className="ced-zoom">{Math.round(view.zoom * 100)}%</span><button className="mini ced-zoom-in" onClick={() => zoomBy(1.25)}>+</button><button className="mini ced-zoom-fit" onClick={() => { setZoomK(1); setPan([0, 0]); }}>⤢ Fit</button>
