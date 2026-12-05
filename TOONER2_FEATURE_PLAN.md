@@ -63,7 +63,7 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
 
 ### Phase B - Rig any art
 
-**B1. Character SVG import + Attach + Bend with joints** - L (needs A1)
+**B1. Character SVG import + Attach + Bend with joints** - L (needs A1) - BUILT 2026-12-05 (see TOONER_PROJECT_NOTES.md "B1 DONE")
 - 📥 Import character SVG: each named group = a part (head, arm_l, hand_r...), template picked, parts bound by name / nearest bone.
 - **Attach tool (A):** drag a part onto a bone (bone lights up) or click part then bone; the art never jumps; loose objects are pulled
   into the character.

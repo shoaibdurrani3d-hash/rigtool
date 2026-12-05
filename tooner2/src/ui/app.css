@@ -396,6 +396,12 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 .keybtn { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; margin-left: 3px; font-size: 12px; line-height: 18px; color: #6b7386; background: transparent; border: 1px solid #3d4660; }
 .keybtn.anim { color: #e0a030; border-color: #7a5a20; } .keybtn.on { color: #ff4d5a; border-color: #ff4d5a; background: #3a1418; }
 .char-demo { margin: 2px 0 6px; } .char-demo-btn { color: #9fd0ff; border-color: #2f6fd0; }
+/* B1: parts and bones, layer order */
+.char-parts, .char-order { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.char-part-row, .char-order-row { display: flex; gap: 6px; align-items: center; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); cursor: pointer; }
+.char-part-row b { flex: 0 0 auto; } .char-part-row span { flex: 1; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .char-part-row i { font-style: normal; color: #5fd36f; }
+.char-part-row.guess i { color: #ffb04d; } .char-part-row.on, .char-order-row.on { border-color: var(--accent); background: #24364f; }
+.char-order-row { cursor: grab; } .char-order-end { padding: 3px 6px; color: var(--dim); border: 1px dashed var(--line); border-radius: 4px; font-size: 11px; }
 /* pose + animation library */
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; margin: 4px 0; max-height: 420px; overflow-y: auto; }
 .lib-item { display: flex; flex-direction: column; align-items: center; padding: 3px 2px; background: #f4f1ea; color: #23232b; border: 2px solid #3d4660; border-radius: 5px; font-size: 10px; line-height: 1.15; min-height: 92px; }
@@ -455,3 +461,4 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .char-body .draw-tools, .char-body .face-styles, .char-body .face-slots, .char-body .prop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 3px; }
 .char-body .draw-tools button, .char-body .face-styles button, .char-body .face-slots button { padding: 3px 4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .char-body .row.wrap > .mini { flex: 1 1 auto; }
+.char-order-row.over, .char-order-end.over { border-top: 2px solid #5fd36f; }

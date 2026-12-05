@@ -1,0 +1,114 @@
+// B1 (owner's Cartoon Animator round, 2026-12-05): bring your own character art in and make it move.
+// - importCharacterSvg: an SVG whose named groups are body parts (head, arm_l, hand_r, leg_l, tail...) becomes a rigged character in one
+//   step (the chosen template; parts bound by name, else to the nearest bone). Parts that cover two bones of a limb ("arm_l", "leg_r",
+//   "sleeve", "pants") bend with their joints (smooth binding, drawn as a GPU mesh - A1).
+// - partsReport: each part -> its bone(s), and whether its name said which (the binding check list).
+// - setPartOrder: the parts' draw order for one view (or all views), back to front.
+import type { Id, Scene, SceneNode, ShapeNode } from "./types";
+import { addNodes, uid } from "./doc";
+import { normalizePath, svgToParts } from "../gen/svg";
+import { bindPart, nameHint, nearestSlot, rigOf, setPartSkin, setRig, skinNeighbours, SLOTS, viewSide, type Rig, type Slot } from "./rig";
+import { attachObject } from "./props";
+import { affApply, affInv, worldAff } from "./geom";
+
+// the bones a limb part bends with: the upper + lower bone of its arm / leg (same side); others: its bone's neighbours
+export function limbPair(r: Rig, bone: string): string[] | null {
+  const b = r.bones.find((q) => q.id === bone); if (!b) return null;
+  const pair: Record<string, [string, string]> = { upperArm: ["upperArm", "forearm"], forearm: ["upperArm", "forearm"], thigh: ["thigh", "shin"], shin: ["thigh", "shin"] };
+  const pr = pair[b.role]; if (!pr) return null;
+  const ids = pr.map((role) => r.bones.find((q) => q.role === role && q.side === b.side)?.id);
+  return ids.every(Boolean) ? (ids as string[]) : null;
+}
+// a part name that means "the whole limb" (two bones): arm_l, leg-r, sleeve, pants... - not upper arm / forearm / thigh / shin / hand / foot
+export const wholeLimbName = (nm: string) => /arm|leg|sleeve|pant|trouser/i.test(nm) && !/upper|fore|lower|thigh|shin|calf|hand|foot|shoe|boot/i.test(nm);
+
+// switch bending on for every part whose name says it is a whole limb (returns the parts switched on)
+export function autoBend(s: Scene, charId: Id): { scene: Scene; bent: Id[] } {
+  const r = rigOf(s.nodes[charId]); if (!r) return { scene: s, bent: [] };
+  let out = s; const bent: Id[] = [];
+  for (const p of r.parts) {
+    const n = s.nodes[p.node]; if (!n || p.skin || !wholeLimbName(n.name)) continue;
+    const bones = limbPair(r, p.bone); if (!bones) continue;
+    out = setPartSkin(out, charId, p.node, true, 0.5, bones); bent.push(p.node);
+  }
+  return { scene: out, bent };
+}
+
+// the SVG -> one group per named part (the outermost named <g> that is not the whole drawing; loose shapes are parts of their own),
+// scaled to `height` units, standing with its feet at (x, y). Returns the new top-level group ids (not rigged yet)
+export function svgPartGroups(s: Scene, text: string, x: number, y: number, height: number): { scene: Scene; ids: Id[]; warnings: string[] } {
+  const r = svgToParts(text), n = r.parts.length; if (!n) return { scene: s, ids: [], warnings: ["No shapes in the SVG"] };
+  const members = new Map<number, number>(); r.chains.forEach((ch) => ch.forEach((g) => members.set(g, (members.get(g) ?? 0) + 1)));
+  const keyOf = (i: number): string => { const g = r.chains[i].find((q) => r.groupNames[q] && (members.get(q) ?? 0) < n); return g !== undefined ? "g" + g : "p" + i; };
+  const nameOf = (k: string, i: number) => (k[0] === "g" ? r.groupNames[Number(k.slice(1))] : r.parts[i].name);
+  const B = r.box, k = height / Math.max(1e-6, B.y1 - B.y0), M: [number, number, number, number, number, number] = [k, 0, 0, k, x - ((B.x0 + B.x1) / 2) * k, y - B.y1 * k];
+  const order: string[] = [], shapes = new Map<string, { name: string; list: ShapeNode[] }>();
+  r.parts.forEach((p, i) => {
+    const key = keyOf(i); if (!shapes.has(key)) { shapes.set(key, { name: nameOf(key, i), list: [] }); order.push(key); }
+    const sh: ShapeNode = { id: uid("s"), kind: "shape", name: p.name, parent: null, visible: true, locked: false, opacity: p.opacity, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 },
+      geom: { type: "path", d: normalizePath(p.d, M) }, fill: p.fill, stroke: p.stroke ? { ...p.stroke, width: p.stroke.width * k } : null };
+    shapes.get(key)!.list.push(sh);
+  });
+  const add: SceneNode[] = [], ids: Id[] = [];
+  for (const key of order) {
+    const { name, list } = shapes.get(key)!;
+    if (list.length === 1 && key[0] === "p") { add.push({ ...list[0], name }); ids.push(list[0].id); continue; }
+    const gid = uid("g"); ids.push(gid);
+    add.push({ id: gid, kind: "group", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: list.map((q) => q.id) } as SceneNode);
+    for (const q of list) add.push({ ...q, parent: gid });
+  }
+  // addNodes puts nodes at the top level: only the parts go through it, their shapes go straight in with their group as parent
+  let out = addNodes(s, add.filter((q) => !q.parent)); const nodes = { ...out.nodes }; for (const q of add) if (q.parent) nodes[q.id] = q;
+  out = { ...out, nodes };
+  return { scene: out, ids, warnings: r.warnings };
+}
+
+// one row of the binding check: the part, its bone, the bones it bends with, whether its name said where it goes
+export interface PartRow { id: Id; name: string; bone: string; boneName: string; bends: string[]; byName: boolean }
+export function partsReport(s: Scene, charId: Id): PartRow[] {
+  const r = rigOf(s.nodes[charId]); if (!r) return [];
+  const bn = (id: string) => r.bones.find((b) => b.id === id)?.name ?? id;
+  return r.parts.filter((p) => s.nodes[p.node]?.parent === charId).map((p) => {
+    const n = s.nodes[p.node]!;
+    return { id: p.node, name: n.name, bone: p.bone, boneName: bn(p.bone), bends: p.skin ? [...new Set([p.bone, ...p.skin.bones])].map(bn) : [], byName: nameHint(n.name) || !!(n.extra as { prop?: unknown } | undefined)?.prop };
+  });
+}
+
+// the parts of a character in draw order for its current view (back to front)
+export function partOrder(s: Scene, charId: Id): Id[] { const ch = s.nodes[charId]; return ch && ch.kind === "group" ? [...ch.children] : []; }
+export const currentSlot = (r: Rig): Slot => nearestSlot(viewSide(r.view).a);
+// set the order (back to front) for the current view, or for every view
+export function setPartOrder(s: Scene, charId: Id, ids: Id[], allViews = false): Scene {
+  return setRig(s, charId, (r) => { const o = { ...(r.order ?? {}) }; for (const sl of allViews ? SLOTS : [currentSlot(r)]) o[sl] = [...ids]; return { ...r, order: o }; });
+}
+// move `moving` (kept in their order) so they sit just before `before` (null = at the front)
+export function moveInOrder(order: Id[], moving: Id[], before: Id | null): Id[] {
+  const mv = order.filter((q) => moving.includes(q)), rest = order.filter((q) => !moving.includes(q)), at = before === null ? rest.length : Math.max(0, rest.indexOf(before));
+  return [...rest.slice(0, at < 0 ? rest.length : at), ...mv, ...rest.slice(at < 0 ? rest.length : at)];
+}
+
+// Attach (tool A / the parts list): a part of this character -> another bone (the art stays where it is; a bending part keeps bending,
+// with the new limb's bones); anything else (a loose object, a part of another character) is pulled into the character on that bone.
+// An object with its own animation (keys, modifiers, wind sway) goes in through a holder group, so its own motion keeps playing.
+export function attachTo(s: Scene, charId: Id, nodeId: Id, bone: string): Scene {
+  const ch = s.nodes[charId], r = rigOf(ch), n = s.nodes[nodeId]; if (!ch || !r || !n || nodeId === charId || !r.bones.some((b) => b.id === bone)) return s;
+  if (n.parent === charId) {
+    let out = bindPart(s, charId, nodeId, bone);
+    const p = rigOf(out.nodes[charId])!.parts.find((q) => q.node === nodeId);
+    if (p?.skin && !p.skin.bones.includes(bone)) out = setPartSkin(out, charId, nodeId, true, p.skin.soft, limbPair(r, bone) ?? skinNeighbours(r, bone));
+    return out;
+  }
+  let src = s, id = nodeId;
+  const own = (q: Id) => !!s.anim?.tracks[q] || (s.mods ?? []).some((m) => m.on && m.targets.includes(q)) || !!(s.nodes[q] as ShapeNode).motion?.length;
+  if (own(nodeId)) {      // a holder group where the object is now; the object inside it keeps its own transform keys
+    const hid = uid("g"), op = n.parent, W = worldAff(s, n, false), Pi = op ? affInv(worldAff(s, s.nodes[op], false)) : null, at = Pi ? affApply(Pi, W[4], W[5]) : [W[4], W[5]];
+    const holder = { id: hid, kind: "group", name: n.name, parent: op, visible: true, locked: false, opacity: 1, depth: n.depth, t: { x: at[0], y: at[1], rot: 0, sx: 1, sy: 1 }, children: [nodeId] } as SceneNode;
+    const nodes = { ...s.nodes, [hid]: holder, [nodeId]: { ...n, parent: hid, t: { ...n.t, x: n.t.x - at[0], y: n.t.y - at[1] } } };
+    if (op && nodes[op]?.kind === "group") nodes[op] = { ...nodes[op], children: (nodes[op] as { children: Id[] }).children.map((c) => (c === nodeId ? hid : c)) } as SceneNode;
+    // keyed positions of the object are relative to the holder now
+    const tr = s.anim?.tracks[nodeId], sh = (k: string, d: number) => (tr?.[k] ? { [k]: tr[k].map((q) => ({ ...q, v: Number(q.v) - d })) } : {});
+    const anim = tr && s.anim ? { ...s.anim, tracks: { ...s.anim.tracks, [nodeId]: { ...tr, ...sh("t.x", at[0]), ...sh("t.y", at[1]) } } } : s.anim;
+    src = { ...s, nodes, anim, root: s.root.map((q) => (q === nodeId ? hid : q)) }; id = hid;
+  }
+  return attachObject(src, charId, id, bone);
+}

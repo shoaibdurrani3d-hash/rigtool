@@ -897,3 +897,25 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   about 8x; soloed walker picture identical; solo off updates all walkers; label goes away).
 - Limits: top layers only (as Solo); physics still simulates the whole scene once (cached); the renderer already skipped drawing hidden
   layers before A2. NEXT: B1 (SVG import / Attach / bend), new session.
+
+### B1 DONE (2026-12-05): character SVG import + Attach tool + Bend with joints + Layer order + accessories
+- `core/charImport.ts`: `svgPartGroups` (SVG -> one group per named part: the outermost named <g> that is not the whole drawing; loose
+  shapes are parts of their own; scaled to a height, feet at a point), `autoBend` + `wholeLimbName` + `limbPair` (arm_l / leg_r /
+  sleeve / pants bend with upper + lower bone), `partsReport` (binding check rows; byName via `nameHint` in rig.ts), `partOrder` /
+  `setPartOrder` / `moveInOrder` (rig.order per view slot, back to front), `attachTo` (own part -> rebind, no jump, a bending part
+  re-picks its limb's bones; anything else -> pulled in via props `attachObject`; an object with its own keys / modifiers / sway gets a
+  holder group so its own motion keeps playing - its t.x / t.y keys are made holder-relative).
+- `core/rig.ts`: `bindPart` keeps the part's `skin` when it is rebound; `nameHint` exported.
+- `modes/character.tsx`: `importCharacter` (svgPartGroups -> rigSelection -> autoBend; 70% of the frame height, feet at 92%);
+  Build & rig: "📥 Import character SVG…" (`.char-import-svg` / `.char-svg-file`), sections "🔗 Parts and bones" (`PartsList`, ✓ / ⚠
+  rows, click = select, "🔗 Attach tool (A)") and "↕ Layer order" (`LayerOrder`: POINTER drag, not HTML5 drag-and-drop - that is
+  unreliable in the desktop webview; Ctrl+click several; "Copy to all views"); Part section: `BendBox` (Bend with joints, Smoothness,
+  bone chips + add bone).
+- `ui/attachTool.ts`: tool "attach" (key A): drag a part / object onto a bone (bone lights up white), or click part then bone; hover shows
+  "part -> bone" and the bound bone in green.
+- Example "17 · Import an SVG character, attach, bend" (`data/sampleCharacter.ts` = the sample SVG: 11 named parts, "scarf" unnamed on
+  purpose; a bag with its own swing keys attached to the right hand).
+- Tests: `tests/unit/charImport.test.ts` (4), `tests/browser/c13attach.cjs` (7: file picker import, parts list, key A, Attach drag with no
+  jump, Bend off / on, Layer order drag, example 17 bag swings).
+- Limits: the layer-order list does not auto-scroll while dragging (drop on a visible row or the end row); SVG gradients are not scaled
+  with the import; a rebound part keeps its old drawing per view; selection boxes of bent parts are unbent (A1). NEXT: B2 (free bones).

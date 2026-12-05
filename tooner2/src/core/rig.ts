@@ -484,13 +484,14 @@ export function bindPart(s: Scene, charId: Id, partId: Id, boneId: string): Scen
   const { a, mirror } = viewSide(r.view), vr = viewRig(r), bm = poseBones(withPins(vr, a), a).get(boneId); if (!bm) return s;      // parts follow the view's rig (applyRigs)
   let pm: Aff = [Math.cos((n.t.rot * Math.PI) / 180) * n.t.sx, Math.sin((n.t.rot * Math.PI) / 180) * n.t.sx, -Math.sin((n.t.rot * Math.PI) / 180) * n.t.sy, Math.cos((n.t.rot * Math.PI) / 180) * n.t.sy, n.t.x, n.t.y];
   if (mirror) pm = affMul(FLIP, pm);
-  const bind = affMul(affInv(bm), pm), parts = [...r.parts.filter((q) => q.node !== partId), { node: partId, bone: boneId, bind }];
+  const old = r.parts.find((q) => q.node === partId), bind = affMul(affInv(bm), pm), parts = [...r.parts.filter((q) => q.node !== partId), { ...(old ?? {}), node: partId, bone: boneId, bind }];      // a bending part keeps bending (B1)
   return setRig(s, charId, (q) => ({ ...q, parts }));
 }
 // automatic binding of every part: name hints first (head, arm_l, shin...), else the nearest bone segment to the part's centre
 const HINTS: [RegExp, Role | Role[]][] = [[/head|face|skull|hat|hair/i, "head"], [/neck/i, "neck"], [/chest|torso|body|shirt/i, ["chest", "spine"]], [/hip|pelvis|waist|belly/i, "root"],
   [/fore.?arm|lower.?arm/i, "forearm"], [/upper.?arm|arm/i, "upperArm"], [/hand|fist|palm/i, "hand"], [/shin|calf|lower.?leg/i, "shin"], [/thigh|upper.?leg|leg/i, "thigh"],
   [/foot|shoe|boot/i, "foot"], [/tail/i, "tail"], [/wing/i, "wing"], [/ear/i, "ear"], [/antenna/i, "antenna"], [/jaw|mouth/i, "jaw"]];
+export const nameHint = (nm: string) => HINTS.some(([re]) => re.test(nm));      // the name says which bone (B1 binding check)
 const sideOfName = (nm: string): Side | null => (/(^|[\s_.-])(l|left)([\s_.-]|$)/i.test(nm) ? "L" : /(^|[\s_.-])(r|right)([\s_.-]|$)/i.test(nm) ? "R" : null);
 export function autoBindPart(rig: Rig, name: string, cx: number, cy: number): string | null {
   const M = poseBones(rig, viewSide(rig.view).a), segD = (b: Bone) => { const m = M.get(b.id)!, L = restAt(b, viewSide(rig.view).a).len, [x1, y1] = boneTip(m, L), x0 = m[4], y0 = m[5], vx = x1 - x0, vy = y1 - y0, u = Math.max(0, Math.min(1, ((cx - x0) * vx + (cy - y0) * vy) / Math.max(1e-9, vx * vx + vy * vy))); return Math.hypot(cx - (x0 + vx * u), cy - (y0 + vy * u)); };

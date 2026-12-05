@@ -12,7 +12,9 @@ import { AGES, addDrawnState, addFace, addFaceTo, autoBlink, faceOf, lipSync, se
 import { affApply, worldAff } from "../core/geom";
 import LIB from "../data/stickrigLib.json";
 import { applyWorldTemplate } from "../world/templates";
-import { rigSelection } from "./character";
+import { importCharacter, rigSelection } from "./character";
+import { attachTo } from "../core/charImport";
+import { SAMPLE_CHARACTER_SVG } from "../data/sampleCharacter";
 
 const PAPER = "#ece6d8";
 function base(): Scene { const s = emptyScene(); return { ...s, frame: { ...s.frame, bg: PAPER }, anim: newAnim() }; }
@@ -230,6 +232,22 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "FOCUS SOLO - 12 walkers + 200 plants; Walker 3 and this note are SOLOED (◐ on their timeline rows). While a layer is soloed,\nplaying and scrubbing calculate only it and what it needs: the status bar shows \"◐ Focus: 2 of 213 layers computed\".\nTurn ◐ off to see (and time) the whole scene. Export always uses everything.");
     s = { ...s, anim: { ...s.anim!, layers: { ...(s.anim!.layers ?? {}), [s.root[s.root.length - 1]]: { solo: true } } } };      // the note stays visible too
     return { scene: s, select: ids[2] }; } },
+  { id: "import", title: "17 · Import an SVG character, attach, bend", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 48 } };
+    const r = importCharacter(s, SAMPLE_CHARACTER_SVG, "biped"); s = r.scene; const id = r.id!;
+    // an accessory with its own animation: a bag that swings (its own rotation keys) - attached to the right hand, it keeps swinging
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], t: { ...s.nodes[id].t, y: s.frame.h * 0.8, sx: 0.8, sy: 0.8 } } } };      // smaller, above the note
+    const ch = s.nodes[id], W = worldAff(s, ch), k = 1.6, hm = poseBones(rigOf(ch)!, 0).get("haR")!, [hx, hy] = affApply(W, hm[4], hm[5]);
+    const bag: ShapeNode = { id: "bag", kind: "shape", name: "Bag", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: hx, y: hy, rot: 0, sx: 1, sy: 1 },
+      geom: { type: "path", d: `M ${-4 * k} 0 L ${-22 * k} ${46 * k} L ${22 * k} ${46 * k} L ${4 * k} 0 Z M ${-22 * k} ${46 * k} L ${-26 * k} ${86 * k} L ${26 * k} ${86 * k} L ${22 * k} ${46 * k} Z` }, fill: { type: "solid", color: "#8a5ad0" }, stroke: { color: "#1c1c24", width: 3 } };
+    s = addNodes(s, [bag]); s = keys(s, "bag", "t.rot", [[0, -14], [12, 14], [24, -14], [36, 14], [48, -14]]);
+    s = attachTo(s, id, "bag", "haR");
+    // a walk-in-place: the arms and legs bend at the elbows / knees (each limb is ONE shape)
+    const wave = (amp: number, ph: number, b0 = 0) => Array.from({ length: 7 }, (_, j) => [j * 8, b0 + amp * Math.sin((j / 6) * Math.PI * 2 + ph)] as [number, number]);
+    s = keys(s, id, "rig.r.uaR", wave(25, 0)); s = keys(s, id, "rig.r.faR", wave(30, 0.6, -40)); s = keys(s, id, "rig.r.uaL", wave(25, Math.PI)); s = keys(s, id, "rig.r.faL", wave(30, Math.PI + 0.6, 40));
+    s = keys(s, id, "rig.r.thR", wave(8, 0)); s = keys(s, id, "rig.r.shR", wave(25, Math.PI + 0.8, 20)); s = keys(s, id, "rig.r.thL", wave(8, 0)); s = keys(s, id, "rig.r.shL", wave(25, 0.8, -20));
+    s = note(s, "IMPORT + ATTACH + BEND - this character came in as an SVG with named groups (head, torso, arm_l, hand_r, leg_l, foot_r...):\nBuild & rig > New character > 📥 Import character SVG. Arms and legs are ONE shape each and bend at elbows / knees (Bend with joints).\nThe scarf had no body-part name (⚠ in Parts and bones): the Attach tool (A) puts any part on another bone. The bag was attached to the\nright hand and keeps its own swing. ↕ Layer order: drag parts in front of / behind each other for each view.");
+    return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {
