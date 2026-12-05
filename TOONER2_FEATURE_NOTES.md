@@ -214,6 +214,15 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
   orient). Missing vs Motion Pilot: axis factors / rotate / scale by cursor, face-cursor flip, wave layered on top, clips driven by
   cursor speed or clicks, flocks with delays, lazy mouse, puppeting several objects / characters at once.
 
+- OWNER (2026-12-05): Motion Pilot is broader than the videos show - opacity, position, rotation, character POSE, animations, PATH
+  animation and FFD can ALL be driven by mouse movement, and clicks can fire different actions.
+- Proposed design (answer to the owner, not built): a general "mouse driver" = per object a list of MAPPINGS
+  input (cursor x / y, offset from the object, speed, direction, distance, click / hold / release / double-click, wheel) ->
+  shaping (range, curve, smoothing / lazy mouse, dead zone, invert) -> ANY keyable property (Tooner's getProp / setProp already
+  reaches t.*, opacity, rig.* bones / view / root, face.*, modifier params, path progress, later FFD + clip time). Presets bundle
+  mappings (Follow cursor, Face cursor, Wave, Walk at cursor speed, Look at cursor, Reach for cursor (IK), Click to play, Scrub along
+  path, Squash on speed (FFD), Fade on click, Flock). Live Preview, Record = keys at real time with key reduction (Motion record code).
+
 ### Owner's own asks in the same round (2026-12-05)
 - Import a character SVG; click a part or drag-drop it on a bone and it attaches, glitch-free, working perfectly with the bones.
 - Rubber-hose or simple-shape limbs, with cloth or effects.
