@@ -1,7 +1,7 @@
 # Tooner 2 - reference notes for the next feature round (owner's Cartoon Animator references)
 
-STATUS: COLLECTING. The owner is sharing every feature (videos, page links, screenshots). Take notes here; write the plan at the end;
-do NOT start building until the owner says so (owner 2026-12-05: "I will give you all the features... then we will start").
+STATUS: PLAN WRITTEN -> `TOONER2_FEATURE_PLAN.md` (2026-12-05), waiting for the owner's approval. Do NOT start building until the
+owner says so. New references still go into this file.
 
 How references arrive: screen recordings (mp4) are read as frames with ffmpeg (fps 1/2 or 1/3, tiled 2x2) - this works well.
 YouTube links do NOT work from the cloud container (YouTube answers "Sign in to confirm you're not a bot"); reallusion.com pages can be
@@ -274,7 +274,7 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
   layer is still COMPUTED each frame (keys, modifiers, physics, rigs, faces, wind). Plan item: "focus" solo that also skips computing
   hidden layers, except what the soloed ones depend on (parents, physics colliders, path-follow targets, modifier sources).
 
-## Draft plan (to be finished when all references are in)
+## Draft plan (superseded by TOONER2_FEATURE_PLAN.md)
 1 Import SVG + Attach + bend with joints (GPU mesh) - 2 Free bones (their tool set, pins, mesh settings, mask editor, layer list) -
 3 Spring bones - 4 Limb style (hose / simple + cloth, hems on springs) - 5 FFD + presets (+ spring on FFD) - 6 Head turn widget -
 7 3D pose widget + library - 8 AI views (Flow copy-paste).

@@ -1,0 +1,257 @@
+# Tooner 2 - feature plan (owner's Cartoon Animator round, 2026-12-05)
+
+Source: `TOONER2_FEATURE_NOTES.md` (every reference the owner sent: FFD, Free-Bone, Spring Bones, character creation, 360 Head,
+character animation editing / clips, exaggeration, 3D motion to 2D, Motion Pilot, scenery puppeting, 3D view) + the owner's own asks.
+STATUS: plan written, waiting for the owner's approval. Nothing below is built yet (except the inactive `core/skin.ts`, see A1 / B1).
+
+---
+
+## 0. How every feature is built (the process)
+
+1. **Mockup first.** Before any code: a mockup of the panel / tool on the design canvas + where it lives in the UI (mode, tab,
+   section). The owner approves or corrects.
+2. **One feature per session.** Built, then checked with its own unit test + one browser test that uses the real mouse.
+3. **A ▶ Demo example** in the app for every feature (opens in a new tab, plays, a note says what to watch).
+4. **General, not character-only.** Every tool works on characters, props AND scenery unless it truly cannot.
+5. **Everything keyable** (timeline, Auto-key) and **everything drivable by the mouse** (Motion Pilot, phase E).
+6. Notes updated, pushed, build checked, installer link sent. The owner tests on the PC; fixes go in the next session.
+
+---
+
+## 1. Ground rules for the design
+
+- **Speed (the Cartoon Animator way):** anything that BENDS (bones, free bones, springs, FFD, head turn, puppeting) is drawn as a
+  triangle mesh over its cached picture on the GPU; only the mesh corners move per frame. Re-drawing happens only when the drawing
+  itself changes or the zoom needs more sharpness (when idle). Exact vector outlines stay for SVG / Blender export and an optional
+  "exact lines" final render.
+- **Where things live:** character-only tools in Character mode tabs (🧍 Build & rig, 🏃 Poses & animation, 🙂 Face rig); tools for
+  any object in Animate mode (FFD, Motion Pilot, free bones on objects); effects in VFX mode; 3D tools in one "3D" group.
+- **Performances are data:** a mouse performance (cursor path + clicks per frame) is saved in the scene and every effect is computed
+  from it, so scrubbing, playback and export always match (physics too).
+- **Re-use what exists:** rig (two angles per bone, IK, pins, views, library 665 poses / 164 motions), face rig v2, lattice cage,
+  modifiers (wind, wiggle, wave, orbit, path, flicker, blink, freeze, shatter, physics), Motion record, Depth view, 3D world, GPU raster.
+
+---
+
+## 2. The plan - phases and features
+
+Size: S = under one session, M = one session, L = two sessions. "Needs" = must be built first.
+
+### Phase A - Foundation (makes everything after it fast and possible)
+
+**A1. GPU mesh renderer + speed test** - L
+- Bending parts drawn as triangle meshes over their cached picture; per-corner weights (bones), cage (FFD), offsets (springs).
+- Per-part mesh settings like Cartoon Animator: Density, Expand, Alignment, Area, Show wireframe.
+- Pictures (PNG / JPG) can be meshed too (needed for free bones on photos / paintings).
+- **Speed test scene** (3 characters x 20 bones bending + springs + an FFD object, playing) with an FPS counter.
+- **GATE:** the owner runs it on the PC. 60 fps = continue on this stack. If not, decide on native code with real numbers.
+- Replaces the outline-bending code from commit 2efced8 for drawing (kept for export).
+
+**A2. Focus solo** - S
+- Solo also skips COMPUTING hidden layers (keys, modifiers, physics, rigs, faces, wind), keeping what the soloed layers depend on
+  (parents, colliders, path targets, modifier sources).
+
+**A3. Timeline clips + curves** - L
+- Motions as CLIP blocks on a Motion track (characters and objects): drag a library motion in; move, trim, overlap / blend, loop
+  (drag the end), speed; motions in Start / Loop / End parts (1S / 2L / 3E).
+- **Time Warp** (easing inside a clip) and **Transition Curve** (blend into the next clip), same 18-curve picker + Strength:
+  Accelerate, Decelerate, Smooth, Pause and move, Gain momentum before move, Damping, Gain momentum and damp, Stutter start,
+  End in a bounce, Stuttering start and end, Elastic start + sudden end, Sudden start + elastic end, Elastic start and end, Step, Linear...
+- Clip menu: Align (to a chosen bone) and Align whole clips (no sliding back between clips), Sample clip (-> editable keys),
+  Flatten, Reset speed / pivot, Break, Rename, Import / Export.
+- Recordings (Motion Pilot) and FFD animations become clips too.
+
+### Phase B - Rig any art
+
+**B1. Character SVG import + Attach + Bend with joints** - L (needs A1)
+- 📥 Import character SVG: each named group = a part (head, arm_l, hand_r...), template picked, parts bound by name / nearest bone.
+- **Attach tool (A):** drag a part onto a bone (bone lights up) or click part then bone; the art never jumps; loose objects are pulled
+  into the character.
+- **Bend with joints** per part: follows 2+ bones, blends round elbows / knees in one piece (mesh weights), Smoothness + bone list;
+  hands / heads can stay rigid.
+- **Layer order manager:** the parts as a list per view; drag to reorder (hand in front of / behind the body); several at once.
+- Accessories: attach any item to a body part (exists as props) + the accessory's own animations play with it.
+
+**B2. Free bones (puppet bones on any object or picture)** - L (needs A1)
+- Bone Editor tools: Add Bone, Add Pin (fixed areas, e.g. feet planted), Align, Connect, Duplicate, Mirror, Break, Insert, Reduce,
+  Remove, Clear All; Preview (test pose inside the editor), Freeze Pose; bone display colour / size / opacity.
+- Works on vector objects AND on single pictures (photo, painting): bend, stretch, squash; 1 to 30+ bones.
+- **Mask editor:** split one picture / object into bone layers so a limb can pass in front of the body (brush, eraser, lasso, colour
+  threshold; size, hardness, feather; remove background; vectors are cut with shape booleans).
+- Layer list with the bones nested under each layer.
+- **Custom bone templates:** save a free-bone structure as a species template so several characters share the same motions
+  (T-Rex -> dragon). Templates for human, quadruped, spine (snake / fish), wing.
+
+**B3. Spring bones** - M (needs A1, best after B2)
+- Spring on any bone chain (tails, hair, ears, skirts, ribbons, bags, plants, foam): reacts by itself to keys, library motions, clips,
+  Motion Pilot, face and lip-sync.
+- **10 presets** stiff -> rubbery, heavy -> wispy; **spring groups** (different settings on one object);
+  fine-tuning: Bounciness, Speed, Gravity, rotation limits, Squash & stretch.
+- **Chain-react groups:** link separate objects into one spring structure with branches (plane formation, burger layers), tight / loose.
+- **14 structure templates** (Arrow, T, X, Trident, U, Z, Round, Multi-piece, Multi-piece soft, Overlapping, Hanging + dummies)
+  and samples (tail, skirt, bow, plant, wings, jelly, bubble...).
+
+**B4. Limb styles: rubber hose / simple shapes + cloth** - M (needs A1, B3 for hems)
+- Per arm / leg / tail: Your art / Rubber hose (one smooth tube, no elbow corner) / Simple shapes (capsules, round joints);
+  width, taper, colour, outline.
+- Cloth on top: sleeve / trouser leg / skirt with length, flare, colour; the hem swings on springs; effects (outline, stripes, shade band).
+- Works in every view, keyable.
+
+**B5. Sprite sets, angle sprites and sequences** - M
+- Several drawings per part already exist (shape sets); add: **angle sprites** chosen automatically by the angle (hands / feet:
+  0 / 45 / 90 / 45 R...), **sprite sequences** (import an SVG / PNG sequence: loop, play once, split into sprites), smooth transitions
+  between drawings (deform-morph, like Smooth Mode).
+
+### Phase C - Deform and exaggerate
+
+**C1. FFD deformer + presets + FFD clips** - L (needs A1, A3)
+- Cage 2x2 .. 6x6 around any object, group, part or character; edit on the canvas (several points at once, intensity);
+  FFD keys added automatically; transition curves between FFD keys.
+- **Preset library** in 6 groups: Basic (centre-out, round expansion, one-side scale, perspective, centre rotation, rippling),
+  Squash & Stretch (every direction, "stay stationary", "keep volume"), Sheer (speed off / sudden stop), Convex & Concave, plus
+  acting moves (breathe, doze off, jump, emote, in-and-out).
+- **FFD clips:** save an FFD animation, apply it to anything (pictures, vectors, text, characters); Intensity slider (0 = off without
+  deleting); **Additive** stacking; **spring on FFD**; FFD on top of bone animation.
+- Builds on the existing Lattice cage modifier.
+
+### Phase D - Faces and heads
+
+**D1. Head turn (360 head)** - L (needs A1; uses C1's cage)
+- Angle grid 3x3 (nine angles) -> 5x5 (25) -> free points (full 360, horizontal + vertical).
+- Per angle point, per part (eyes, brows, nose parts, mouth, ears, hair, any head part): Transform, Deform (cage 2x2 .. 5x5),
+  Sprite swap (e.g. a side-view ear), front / behind order.
+- Quick setup (4 angles): maximum angle, auto masking, auto layering. Helpers: copy / paste angle, mirror side to side, onion skin,
+  average two points, mask features outside the face.
+- Depth layers (a feature in several layers turning at different speeds), parent>child by naming.
+- **Head Turn Gizmo** on the canvas: drag to aim the head, handle for nod / tilt; keyed (Head turn X / Y / tilt).
+- Works with the face rig AND imported / drawn heads. Lives in 🙂 Face rig.
+
+**D2. Face key editor upgrades** - M
+- Click a region on a guide face to pick features; detail morph sliders left / right (brow, eye squint / enlarge / angry / cheek /
+  smile close / blink, nose flank, lips smile / drop / tuck, mouth open) with per-region Weight and Expression strength;
+  FFD on face parts; smooth transitions between expressions.
+
+**D3. Face puppet (mouse)** - M (shares E1's engine)
+- Record expressions and head turns live with the mouse: profiles (human, cat, dog, horse...), full-face presets, solo features,
+  "blend on next recording". Webcam face tracking = optional, later (decide).
+
+### Phase E - Motion Pilot (puppeteering with the mouse)
+
+**E1. Mouse-driver engine** - M (needs A3 for recording as clips; keys work without it)
+- Per object a list of rules: input (cursor x / y, offset, speed, direction, distance, click / hold / release / double-click, wheel)
+  -> shaping (range, curve, smoothing = lazy mouse, dead zone, invert) -> ANY keyable property.
+- Performance track saved in the scene; Preview (live) and Record (real time -> keys or a clip, fewer keys kept). Space stops.
+
+**E2. Transform, opacity, face cursor, wave + presets** - M
+- Follow cursor (X / Y / Z factors, space), rotate, scale, opacity; Face cursor (flip or turn, smoothness, forward angle);
+  Wave on top (move / rotate / scale amplitude, loop length, ease, speed follows the mouse).
+- Panel 🕹 Motion Pilot in Animate mode with presets; shortcut in 🏃 Poses & animation.
+
+**E3. Click actions** - S
+- On click / hold / release: play a clip once, toggle loop, fade in / out, jump to a pose, fire an FFD preset, show / hide;
+  on the object or anywhere.
+
+**E4. Characters by mouse** - M
+- Walk / run at mouse speed with flip, head look-at, hand reach (IK), library motions on click.
+
+**E5. Path, flock, many objects** - M
+- Scrub along a path by the mouse; **Flock** (leader + followers, delay none / uniform / random min-max); several objects / characters at once.
+
+**E6. Scenery by mouse** - M (rain / ripples need F1 / F2)
+- Swipe = wind gust travelling along the swipe through grass and trees; click = camera / object shake burst, hold = handheld noise;
+  hover / distance = light brightness, speed = shimmer, click = flash; clouds dragged with lazy mouse;
+  physics: click = drop, click = shatter at that point, drag-release = throw, cursor = magnet / blower.
+
+**E7. FFD and clips by mouse** - S (needs C1, A3)
+- Squash on speed, FFD preset on click, clip speed by mouse.
+
+**E8. Puppet Stage (optional, later)** - M
+- Hotkey triggers for motions / expressions / props / VFX, camera shots on hotkeys with target tracking.
+
+### Phase F - VFX (particles and water) - needed for rain, fire, sparks in scenery
+
+**F1. Particle system** - L
+- Emitters: point, line, area, along a shape, from the cursor; rain, snow, sparks, embers, smoke, fireflies, dust, splashes, confetti;
+  forces = the existing physics modifiers (gravity, air, vortex, attractor, collision); vector or picture particles; keyable;
+  GPU instanced drawing. Fills the empty VFX mode.
+
+**F2. Water: ripples from a point + waves** - M (needs A1)
+- Ripple rings at a point / the cursor on any water, wave height, splash particles.
+
+**F3. Fire upgrade** - M (needs F1)
+- Particle flames + embers + smoke on the fire generator; fire drives light flicker.
+
+**F4. Impact FX** - M (needs F1)
+- Speed lines, impact frames, flashes, shockwaves.
+
+### Phase G - 3D
+
+**G1. 3D layer view** - M
+- A toolbar button turns the canvas into an orbitable 3D view: every 2D layer as a card standing in depth, grid floor, the 3D world
+  objects too; 3D move gizmo (X / Y / Z) to place layers in depth; toggle back to the camera view.
+
+**G2. 3D pose widget + library** - L
+- Floating panel: a 3D mannequin of the character's skeleton; orbit; turn joints with rings; drag hands / feet (IK); the 2D character
+  follows (persons already store a 3D angle per bone, so one pose reads right from every view); the 665 poses / 164 motions beside it
+  (blend, mirror, save my pose). Animals / custom bones: left-right turning only.
+
+**G3. 3D motion import (projection)** - L (needs A3, G2)
+- Import BVH (FBX later); the panel: small 3D preview with transport; **Projection angle** (-180..180), Lock to hip, Ground offset,
+  Hand / Foot contact, Root motion, Flip body; **Motion offset** neck / torso / hip; **Z-axis** depth walking (bigger as it comes
+  closer); Foot rotation; Back character (backward walking); hand drawings + auto hand flip; Camera tracking;
+  Apply to timeline as a clip; a key editor with constraints (lock end effector, keep bend direction, flip hip, key full body / part).
+
+### Phase H - Environment tools and AI
+
+**H1. AI views (Google Flow copy-paste)** - M
+- Environment mode: select objects -> AI views -> the app copies the snapshot + prompt and opens Flow; paste results back (Ctrl+V /
+  drop files) into a gallery: Use as background / Again; Trace to vector after H2.
+
+**H2. Image to vector (Stage 4, per the approved mockups)** - L
+- Trace with live preview and presets; pick objects (scenery, props, characters); make a generator from them; clean-up tools.
+
+**H3. Camerawork additions (optional)** - M
+- Saved shots, camera switch track, target tracking / roaming, dolly zoom, chase cam with damper.
+
+---
+
+## 3. Recommended order
+
+| # | Feature | Why here |
+|---|---|---|
+| 1 | A1 GPU mesh + speed test (GATE) | Everything that bends depends on it; proves the stack on the owner's PC |
+| 2 | A2 Focus solo | Small, immediate speed win for big scenes |
+| 3 | B1 SVG import + attach + bend | The owner's first ask; first user of the mesh |
+| 4 | B2 Free bones | Same mesh weights; opens objects, animals, pictures |
+| 5 | B3 Spring bones | Adds life to everything rigged so far |
+| 6 | A3 Timeline clips + curves | Needed by FFD clips, Motion Pilot recording, 3D motion |
+| 7 | C1 FFD + presets + clips | Exaggeration for any object |
+| 8 | E1-E5 Motion Pilot core | Puppeting objects and characters |
+| 9 | F1 Particles, F2 ripples | Unlocks rain / fire / sparks and scenery puppeting |
+| 10 | E6-E7 Motion Pilot scenery + FFD by mouse | Uses everything above |
+| 11 | D1 Head turn, D2 face editor, D3 face puppet | Face group |
+| 12 | B4 Limb styles, B5 sprites / sequences | Character polish |
+| 13 | G1 3D layer view, G2 3D pose widget, G3 3D motion | 3D group |
+| 14 | F3 fire, F4 impact FX, H1 AI views, H2 image to vector, H3 camerawork, E8 Puppet Stage | Remaining |
+
+About 40 sessions in total. Motion Pilot E1-E5 can move earlier (right after A1) if the owner wants it sooner - they only need what
+exists; FFD / clips plug in later.
+
+---
+
+## 4. Older items still open (backlog, unchanged)
+
+C3 rest (two-character contact, foot-locked travel along a path), C4 acting track, C8 creature pack, PSD export / round trip,
+rasterize selection, raster painting, image-to-depth, colour groups + outfit variants (vector pipeline), quick perform menu,
+mocap (webcam face) - optional.
+
+## 5. Not planned (needs hardware or outside software)
+
+iClone Motion Link, mocap suits / gloves / Leap Motion, text-to-speech (needs a paid voice service), live streaming to OBS.
+
+## 6. Decisions for the owner
+
+1. Approve this plan and the order (or move items, e.g. Motion Pilot earlier).
+2. Webcam face tracking: yes (later) or no.
+3. 3D motion files: BVH first (free libraries exist) - FBX also needed?
+4. Model / effort for the build sessions (Fable 5.2 at high effort, or Opus 5.5 at high / xhigh).
