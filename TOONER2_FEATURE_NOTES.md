@@ -98,9 +98,65 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
 - YsCC8f-w-O0 "CTA - 360 Head Creation: Jump Start from Four-Angle Quick Setup" (= item 6, received as other videos + page).
 - 66BaGsnZQMQ "Convert 3D motion to 2D character animation" - 3D pose widget with bones + motion library. NEEDS the video / page.
 
-### Other Cartoon Animator feature pages (readable as text with curl; not read yet - owner may send them)
-- reallusion.com/cartoon-animator/: 2D-character-animation, PSD-character-animation, 3d-motion-to-2d-animation, puppet-animation,
-  talking-head, motion-path-animation, motion-capture-animation/, motion-link/, spring-animation (item 3).
+### 7. Character animation editing (page 2D-character-animation.html + owner's screenshot + mp4 "CrazyTalk Animator 3 Tutorial -
+###    Basic Motion Clip Editing", 14:20, read as frames every 15 s)
+- Page: drag 2D and 3D motions from the library; Key Editing with Body Motion (sample motion clips into editable keys, target body
+  parts like head / legs, optimise keys); Motion Curve Editor (pose keys + curve motion); Spring animation; Exaggerated animation
+  (squash & stretch, anticipation, follow-through); IK / FK control (fluid body motion or precise interaction with props).
+- Video (the timeline as CLIPS): drag a motion from the Content Manager (Animation > Motion > G3 Human > Elastic Folks Front / Side >
+  Emotion, Idle & Talk, Move, Perform; G3 Animals, Spine, Wings, Free Bone...) onto the character -> a CLIP block on the "Motion"
+  track. Motions come in 3 parts: (1S) Start, (2L) Loop, (3E) End (Laughing 1S/2L/3E, Thinking, Dance...) - chain them; the loop part
+  can be stretched / repeated. Track bar buttons: Collect Clip, Transform, Flip, Visible, Link, Opacity, Motion, Face; rows Motion,
+  Transform, Sprite, Layer. Clips: move, trim, blend / overlap between clips, "Speed & Looping" (drag a clip's end to loop / change
+  speed). Each clip shows "Transition Curve: Linear, Time Warp: Linear". "Time Warp vs Transition Curve": TIME WARP = easing INSIDE a
+  clip (its own timing); TRANSITION CURVE = how it blends INTO the next clip. Both use the same 18-curve picker: Accelerate,
+  Decelerate, Smooth, Pause and Move, Gain momentum before move, Damping, Gain momentum and damp, Stutter start, End in a bounce,
+  Stuttering start and end, Elastic start and sudden end, Sudden start with elastic end, Elastic start and end, Step, Linear (+
+  Strength slider).
+
+### 8. Exaggeration / FFD (page exaggeration-animation.html + owner's screen recording) - completes item 1
+- FFD = a lattice box around the object (shown 4x4 / 5x5 grids, may be bent / perspective); move lattice points (several at once,
+  intensity); an FFD key is added on the timeline automatically when you move points; transition curves between FFD keys.
+- 109 FFD presets in 6 categories: Basic (centre-out, round expansion, single-sided scaling, perspective, centre rotation, rippling),
+  Squash and Stretch (every direction, with "stay stationary" and "volume preservation" options; 36 of them for existing motions),
+  Sheer (velocity: speeding off, sudden brake), Convex & Concave (distort shapes) ...; one click applies.
+- Save custom FFD animations as FFD CLIPS for any character / prop; FFD intensity slider (0 = off without deleting; v5.1 overall
+  intensity so characters sharing one FFD clip get different elasticity); ADDITIVE = stack several FFD effects; G3 human motions with
+  adjustable FFD built in. FFD animation library: drag onto photos / vector art - objects breathe, doze off, jump, emote
+  ("Enlivening Moves 140+" pack, "Exaggerated Motions" G3 + FFD pack).
+
+### 9. Other Cartoon Animator pages (read as text, 2026-12-05)
+- 3D motion -> 2D (3d-motion-to-2d-animation): import 3D motions (bvh / fbx) and PROJECT them on 2D characters; "Projection Angle"
+  switches the character angle (one 3D motion -> many 2D angles); hands / fingers / toes transfer; Foot Contact (feet firmly on the
+  ground or on the toes), Ground Offset slider; Align Motion (blend several motions, keep moving forward = side-scroller); Flip Body
+  (simulate a 3D body turn); Z-axis movement (forward / back, with camera perspective); Lock to Hip (camera follows the character's
+  angle); Foot Rotation (on for side view, off for front view); mirror motion; several characters at once.
+- Motion Link (motion-link/): live link from iClone (3D) - 3D dummy characters drive 2D characters in real time, projection angle,
+  flip body, Z-axis, record; motion puppet sliders, hand gestures, Human-IK (tip-toe, reach target, solid floor contact); one coloured
+  dummy per character. [Tooner equivalent idea: the 3D pose widget = an in-app 3D dummy.]
+- Motion Pilot (puppet-animation): live MOUSE puppeting + record (no timeline): Transform (move along axes, rotate, size, auto flip /
+  turn), Wave (frequency, amplitude, noise, sync to cursor speed), Motion (frame sequences driven by cursor speed / direction, flick =
+  flip / reverse; Click to Play, Click to Loop), Flock (leader + followers, sequences, uniform / random delays), Move / Tempo / Trigger /
+  Path; lazy mouse; 240+ assets, 50+ samples / templates.
+- Puppet Stage (trigger-animation): hotkey-triggered motions / expressions / VFX / props / backgrounds, opacity fades, mouse-led
+  movement, live lip-sync + face tracking, head-driven body movement, steer walks / runs with the mouse, flocks; Camera Switcher
+  (stored shots on hotkeys, target tracking); VTuber / live streaming.
+- Camerawork: Camera Control Panel - saved shots, live preview, camera switch keys (own track), target tracking / roaming toggle,
+  truck, lens zoom, dolly zoom, chase cam with damper (inertia).
+- Talking head: animate photos / drawings / vectors: align control points to facial features (morph) or swap sprites with FFD
+  transitions; audio lip sync (WAV or built-in recorder), text-to-speech, webcam / iPhone face tracking.
+- Motion path: draw Bezier paths or turn mouse / puppet movement into a path; linear / smooth; objects follow with speed keys,
+  orientation and offset; several objects on one path; 16 path templates with keys.
+- Mocap (motion-capture-animation): face (webcam / iPhone), hands (Leap Motion, gloves), body (Perception Neuron, Rokoko, Xsens);
+  multi-pass recording (layer face onto body etc.), mask body parts when blending motions; head-driven body movement.
+- PSD pipeline: PSD templates (G3 character, folders per body part with bone labels) -> auto-rigged characters; check bone
+  structure; round trip to Photoshop (edit, colour, filters; animation kept); 360 head angle layers; parent>child layer naming;
+  scenes from PSD layers with Z-depth parallax; bone hand templates (move dots to finger joints); export poses as layered PSD.
+- Vector pipeline (vector-animation-maker): SVG import (Illustrator, Affinity, CorelDRAW, stock SVG), infinite resolution; Colour
+  Groups (group colours / opacity, change a whole character's palette), show / hide segments for outfit variants (long / short
+  sleeves); SVG G3 character template; round trip with Illustrator / Affinity.
+- 2D assets: 1,700+ embedded assets, AI smart search; G3 vector actors with colour groups; standard skeletons (human, animal, spine,
+  wing); FFD adjustable for 2D motions; elastic motions + prop motions for static objects.
 
 ### Owner's own asks in the same round (2026-12-05)
 - Import a character SVG; click a part or drag-drop it on a bone and it attaches, glitch-free, working perfectly with the bones.
