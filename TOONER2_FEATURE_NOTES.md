@@ -223,6 +223,23 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
   mappings (Follow cursor, Face cursor, Wave, Walk at cursor speed, Look at cursor, Reach for cursor (IK), Click to play, Scrub along
   path, Squash on speed (FFD), Fade on click, Flock). Live Preview, Record = keys at real time with key reduction (Motion record code).
 
+### 12. Motion Pilot on SCENERY (owner 2026-12-05) + "Cartoon Animator has a 3D world"
+- Owner wants mouse-driven scenery: waves / ripples / rain, fire / particles, trees + grass in a mouse wind, click = shake, camera
+  wiggle noise, moving clouds, lights shimmer / flicker / intensify, fake physics (gravity, fracture, throw).
+- Tooner 2 already has (to be driven by the mouse driver): Wind modifier + plant sway, Wiggle, Wave, Orbit, Path follow, Flicker,
+  Blink, Freeze, Shatter (shards / voronoi / chunks / bricks / splinters / dust, impact point), physics modifiers (Gravity, Air flow,
+  Drag, Spring, Buoyancy, Attractor / repulsor, Vortex, Collision & bounce), fire + water generators, lights, 3D camera, camera keys.
+  NOT built: particles (rain, snow, sparks, smoke, embers) = VFX mode is still a placeholder ("Stage 7"); water ripples from a point.
+- Two kinds of mouse control: (1) drive a SETTING (cursor speed -> wind strength, x -> direction, hover distance -> light intensity,
+  click -> shake burst); (2) the mouse as a FORCE / EMITTER in the scene (a swipe = a gust that travels along the cursor path through
+  the grass; ripple rings where the cursor touches water; rain / sparks emitted from the cursor; cursor = magnet / blower; click =
+  shatter at that point; drag-and-release = throw with the mouse's velocity).
+- Design rule: record the PERFORMANCE (cursor path + clicks, sampled per frame) as a track in the scene and compute every effect from
+  it, so scrubbing, playback and export stay identical (physics needs deterministic impulse events, not live-only state).
+- 3D world: Tooner 2 already has one (C2b + world/: 3D street / lakeside / campsite templates, buildings, tents, benches, fences,
+  roads, 3D lake with reflection, keyable 3D camera, characters standing in it). Cartoon Animator's 3D world: NOT yet seen - ask the
+  owner for its page / video to compare.
+
 ### Owner's own asks in the same round (2026-12-05)
 - Import a character SVG; click a part or drag-drop it on a bone and it attaches, glitch-free, working perfectly with the bones.
 - Rubber-hose or simple-shape limbs, with cloth or effects.
