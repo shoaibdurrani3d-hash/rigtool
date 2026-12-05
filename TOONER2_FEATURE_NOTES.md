@@ -187,6 +187,33 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
 - Sprite Editor per body part (Body / Face tabs): angle sprites (Foot_0, Foot_45, Foot_90, Foot_45_R...) chosen automatically by
   the projected angle.
 
+### 11. Motion Pilot (puppet tool) (owner's screenshot + page recording; mp4s "Motion Pilot - FLOCK fish" 0:52, "Motion Pilot - Autumn"
+###     0:25, "How to Blend Animated Effects & Trigger a Motion with Mouse Operation" 7:17) - completes the item 9 page notes
+- Idea: select one or more objects (props, images, SVG, free-bone actors, G3 characters), move the MOUSE, everything is computed live;
+  Preview (Space stops) or Record (writes keys / clips while you perform). No timeline needed.
+- Motion Pilot panel, collapsible sections:
+  * Transform: Move (X / Y / Z factors -> how far the object follows the cursor per axis, Z = depth), Space (Local / World),
+    Rotate (R amount), Scale (W / H, Uniform Scale), Face Cursor (Flip = mirror to face the way it moves, or Turn = override rotation,
+    + Smoothness 0..100, "Set Forward Angle" = which way the art points), Reset All.
+  * Wave (autonomous motion while puppeting): Move Amplitude X / Y / Z (offset + amplitude each, lock buttons), Space, Tween (Linear,
+    ...), Loop Duration (frames); Rotate Amplitude (angle, tween, loop); Scale Amplitude (W / H, lock ratio, tween, loop); Use Mouse
+    Movement (wave speed follows the cursor speed: faster mouse = faster wave).
+  * Motion (frame sequences / animation clips): Blend Motion (pick a clip: a walk / run loop, a sprite sequence, an elastic motion,
+    an FFD motion) + Move in Place; Use Mouse Movement (clip plays at cursor speed, Speed slider, Reverse Animation = flicking back
+    plays it backwards / flips); Use Mouse Click (Click to Play once, or Click to Loop on / off).
+  * Flock Settings: Leader Object (pick), Follow Delay Type None / Uniform / Random, Delay Time (frames; Random = min..max),
+    "Apply to Selected Objects" (followers copy the leader's movement with the delay = school of fish, falling leaves stream, fireflies).
+  * Puppet Settings (popup): Lazy Mouse (0..n: the object trails the cursor smoothly), Cursor Start Position (Object Pivot / Viewport
+    Center), Blend with current motion, Transform Key Optimization (fewer keys when recording).
+- Examples in the videos: a school of fish led by one fish (uniform / random delays), autumn leaves with a pivot moved for different
+  spins + a leaf-turn sequence blended in, a walking G3 character steered by the mouse (walk loop at cursor speed, flips to face the
+  way it goes), a dog run cycle, fireflies fading in on click (elastic "Fade In"), a skier waving with Wave (move amplitude, loop 12
+  frames), image sequences (a 4 / 8 / 12 sprite number, a flame from 4 PNGs) driven by the mouse; 240+ puppet assets, Puppet & Path
+  feature reference, "Puppet Gems" pack. Free-bone puppet samples: blue fish, bird, phoenix, pumpkin bat, snail, scarecrow, spider.
+- Tooner 2 today: Motion record (A2, Shift+R) = drag ONE object, the playhead runs, the path becomes keys (smart / smoothing / auto
+  orient). Missing vs Motion Pilot: axis factors / rotate / scale by cursor, face-cursor flip, wave layered on top, clips driven by
+  cursor speed or clicks, flocks with delays, lazy mouse, puppeting several objects / characters at once.
+
 ### Owner's own asks in the same round (2026-12-05)
 - Import a character SVG; click a part or drag-drop it on a bone and it attaches, glitch-free, working perfectly with the bones.
 - Rubber-hose or simple-shape limbs, with cloth or effects.
