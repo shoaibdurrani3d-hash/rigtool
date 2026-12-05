@@ -66,6 +66,12 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
 - Tooner 2 reshapes the vector outline and re-rasterises it whenever bones / sliders change = the slow part.
 - Decision so far: see the answer in the session; proposal = keep the stack, build a GPU mesh-warp renderer first and prove it with a
   speed test scene on the owner's PC before the features.
+- Mesh method in Tooner 2 (owner asked "can't we do it the Cartoon Animator way?" - yes): the renderer already caches every shape as a
+  bitmap in a GPU atlas and draws it as a moved quad. New: a bending part is drawn as a TRIANGLE MESH over its cached bitmap; bones /
+  free bones / springs / FFD only move the mesh corners each frame (per-corner bone weights, cage, spring offsets) - no re-drawing.
+  Re-rasterise only when the drawing itself changes (edit points, set switch, view morph) or the zoom needs more sharpness (when idle).
+  Per-part mesh settings like CTA (density, expand, alignment, wireframe). Lines stretch with the mesh (as in CTA); the exact vector
+  outline (core/skin.ts) stays for SVG / Blender export and an optional "exact lines" final render.
 
 ## Draft plan (to be finished when all references are in)
 1 Import SVG + Attach + bend with joints (GPU mesh) - 2 Free bones (their tool set, pins, mesh settings, mask editor, layer list) -
