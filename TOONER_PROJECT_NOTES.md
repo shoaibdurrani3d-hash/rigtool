@@ -1076,4 +1076,4 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
 - Docs: guide section 5 (both copies) rewritten for step ⑤; the guide video re-recorded with a step ⑤ part (3:13).
 - Tests: tests/unit/bend.test.ts (7), tests/browser/c18bend.cjs (13 + no page errors); warp.test.ts expects kind "bend"; c13editor
   reads `warp.b || warp.c`; c16v1 expects step ⑤ open. Re-run: unit bend, warp, skin, charImport, charV1, charMode; browser c18bend,
-  c16v1, c13editor, c11mesh, c14bones, c17modes (all ok) + charExamples, c12focus, c1rig, c4round (see below).
+  c16v1, c13editor, c11mesh, c14bones, c17modes, charExamples, c12focus, c1rig, c4round - all ok. Not run: the other browser tests.
