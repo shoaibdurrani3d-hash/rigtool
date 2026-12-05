@@ -864,7 +864,7 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   3D view). Owner: new session per feature, Opus 5.5 high, keep everything in md files.
 - Inactive groundwork already on the branch: `core/skin.ts` (outline bending, commit 2efced8) - A1 adds the GPU mesh path on top.
 
-### A1 DONE (2026-12-05): GPU mesh bending + speed test - WAITING FOR THE OWNER'S SPEED TEST (gate: 60 fps on the owner's PC)
+### A1 DONE (2026-12-05): GPU mesh bending + speed test - GATE PASSED (60 fps on the owner's PC)
 - `core/warp.ts`: a bending shape keeps its drawn outline and cached bitmap and carries plain-data `ShapeNode.warp` (kind "skin": shape
   to rest matrix, posed inverse, 10 numbers per bone, falloff k / eps). `warpPoint` = the same maths as `skinPoint`; `warpBox` for culling;
   `sameWarp` keeps node objects when nothing moved. Not saved (load drops it; applyRigs rebuilds it).
@@ -880,4 +880,5 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   0 new bitmaps on pose change in mesh mode vs 12 in outline mode, mesh picture ~= outline picture, wireframe).
 - Known limits: selecting a bent part uses its unbent outline box; SVG export is unbent (outline mode is exact); inner shade / masks
   do not bend; the wireframe grid uses the shape box (the renderer's grid uses the padded bitmap box - same bend, slightly different lines).
-- NEXT: owner runs the speed test on the PC (Character > examples > 15, play, read fps; compare Bend: outline). Then A2 (focus solo).
+- GATE PASSED (owner's PC, recording 2026-12-05 10:58): example 15 in mesh mode with ▦ Mesh on, timeline at 60 fps: steady 60-61 fps
+  (the screen's limit), renderer work 0.4-1.4 ms per frame, 2 draw calls. Bend: outline was not shown in the recording. NEXT: A2 (focus solo), new session.
