@@ -158,6 +158,35 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
 - 2D assets: 1,700+ embedded assets, AI smart search; G3 vector actors with colour groups; standard skeletons (human, animal, spine,
   wing); FFD adjustable for 2D motions; elastic motions + prop motions for static objects.
 
+### 10. 3D motion -> 2D (owner's page recording + 3 mp4s: "Apply 3D Motions for Multi-angle 2D Performance" 1:23, "Create Perfect
+###     Side-scroller Animation" 0:58, "Transfer Hand, Body and Toe Animation" 1:32) - completes the item 9 page notes
+- Characters: "Dummy for 3D Motion" actors in 5 angles (Front, Front Side = 3/4, Side, Back Side, Back) or any G3 character / robot.
+- Import 3D Motion panel (one per selected character, "Link Activated" = live preview on the 2D character while you change settings):
+  Name; a small 3D VIEWPORT with the 3D skeleton (blue / orange / green limbs) on a grid floor + camera buttons (home, ground, zoom,
+  orbit); transport (speed 0.5x / 1x / 2x, play / pause = Space, loop, frame); tabs:
+  * Projection: Camera Projection slider -180..180 (ticks -180 -135 -90 -45 0 45 90 135 180) = from which side the 3D motion is seen
+    (one motion -> any angle: front dance, -90 side walk, -45 three-quarter...); Lock to Hip (the projection camera follows the hip
+    turn, avoids broken projections in spins); Motion: Ground Offset slider (lower / higher root = different walking styles: crouched,
+    bouncy), Hand Contact, Foot Contact (feet stay on the floor / tiptoe), Root Motion, Flip Body (smooth rotation: the 2D body swaps to
+    its other side drawing as the 3D body turns).
+  * Body: Motion Offset sliders Neck, Torso, Hip (amplify / reduce the performance, e.g. a deeper bow); Enable Z Axis + amount (move
+    toward / away from the camera = scale); Foot Rotation (on for side view, off for front view); Back Character (the back angle for
+    backward walking).
+  * Hand: Left Hand / Right Hand sprite choice (open hand, side hand...); Auto Hand Flip.
+  * Camera Tracking; Reset; Apply to Timeline (writes keys / a motion clip); Create Character (for dev).
+- Then: 2D Motion Key Editor to fix single bones ("reposition bone to key frame motion"; Image View / Hierarchy View of the body with
+  joint dots; Constraints: End Effector Rotation, Keep End Effector Angle, Stretch Bone, Keep Bend Direction; Reverse Joint Angle;
+  Flip Hip; Set Key Options: Full Body / Selected Part; Set Key; Reset; Ctrl + click locks an end effector, E = move a bone alone).
+- Timeline right-click on clips: Cut / Copy / Paste / Delete / Break, Select All Clips, ALIGN (to a chosen bone: Hip, LFoot, RHand...)
+  and Align Whole Clips (the next clip starts where the last left the character = no sliding back), Reset Pivot, Reset Speed, Remove
+  Motion, Sample Motion Clip (clip -> editable keys), Flatten Motion Clip, Rename / Import / Export, Transition Curve, Time Warp,
+  Motion Retargeting.
+- Side-scroller recipe: apply a 3D motion (library of .rlmotion files, e.g. sneak walk start / loop / end, rope walk, archery, sword),
+  projection -90, Camera Tracking on, Motion Offset, disable Z, speed up, Align the clips, Flip Body for turning, depth by changing
+  characters' Z (scene parallax).
+- Sprite Editor per body part (Body / Face tabs): angle sprites (Foot_0, Foot_45, Foot_90, Foot_45_R...) chosen automatically by
+  the projected angle.
+
 ### Owner's own asks in the same round (2026-12-05)
 - Import a character SVG; click a part or drag-drop it on a bone and it attaches, glitch-free, working perfectly with the bones.
 - Rubber-hose or simple-shape limbs, with cloth or effects.
