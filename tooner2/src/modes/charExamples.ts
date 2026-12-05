@@ -13,7 +13,7 @@ import { affApply, worldAff } from "../core/geom";
 import LIB from "../data/stickrigLib.json";
 import { applyWorldTemplate } from "../world/templates";
 import { importCharacter, rigSelection } from "./character";
-import { attachTo } from "../core/charImport";
+import { attachTo, autoAttachByNames } from "../core/charImport";
 import { SAMPLE_CHARACTER_SVG } from "../data/sampleCharacter";
 
 const PAPER = "#ece6d8";
@@ -235,6 +235,7 @@ export const CHAR_EXAMPLES: CharExample[] = [
   { id: "import", title: "17 · Import an SVG character, attach, bend", make: () => {
     let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 48 } };
     const r = importCharacter(s, SAMPLE_CHARACTER_SVG, "biped"); s = r.scene; const id = r.id!;
+    s = autoAttachByNames(s, id).scene; s = attachTo(s, id, Object.values(s.nodes).find((n) => n.parent === id && n.name === "scarf")!.id, "neck");      // what the editor does with Auto-attach + one drag
     // an accessory with its own animation: a bag that swings (its own rotation keys) - attached to the right hand, it keeps swinging
     s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], t: { ...s.nodes[id].t, y: s.frame.h * 0.8, sx: 0.8, sy: 0.8 } } } };      // smaller, above the note
     const ch = s.nodes[id], W = worldAff(s, ch), k = 1.6, hm = poseBones(rigOf(ch)!, 0).get("haR")!, [hx, hy] = affApply(W, hm[4], hm[5]);
@@ -246,7 +247,7 @@ export const CHAR_EXAMPLES: CharExample[] = [
     const wave = (amp: number, ph: number, b0 = 0) => Array.from({ length: 7 }, (_, j) => [j * 8, b0 + amp * Math.sin((j / 6) * Math.PI * 2 + ph)] as [number, number]);
     s = keys(s, id, "rig.r.uaR", wave(25, 0)); s = keys(s, id, "rig.r.faR", wave(30, 0.6, -40)); s = keys(s, id, "rig.r.uaL", wave(25, Math.PI)); s = keys(s, id, "rig.r.faL", wave(30, Math.PI + 0.6, 40));
     s = keys(s, id, "rig.r.thR", wave(8, 0)); s = keys(s, id, "rig.r.shR", wave(25, Math.PI + 0.8, 20)); s = keys(s, id, "rig.r.thL", wave(8, 0)); s = keys(s, id, "rig.r.shL", wave(25, 0.8, -20));
-    s = note(s, "IMPORT + ATTACH + BEND - this character came in as an SVG with named groups (head, torso, arm_l, hand_r, leg_l, foot_r...):\nBuild & rig > New character > 📥 Import character SVG. Arms and legs are ONE shape each and bend at elbows / knees (Bend with joints).\nThe scarf had no body-part name (⚠ in Parts and bones): the Attach tool (A) puts any part on another bone. The bag was attached to the\nright hand and keeps its own swing. ↕ Layer order: drag parts in front of / behind each other for each view.");
+    s = note(s, "CHARACTER EDITOR - this character came in as an SVG with named groups (Build & rig > New character > 📥 Import character SVG).\nThe import opens the 🦴 Character Editor: every part is a slot at the top - drag it onto a bone (it lights up), or onto a joint ● so it\nbends (arms and legs here are ONE shape each). Auto-attach by names does the named ones at once. Right side: the part's bone,\nbend, smoothness, detach, and the layer order. Select the character and press 🦴 Character Editor to open it again.");
     return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)

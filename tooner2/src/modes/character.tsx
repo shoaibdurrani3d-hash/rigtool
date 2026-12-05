@@ -8,8 +8,8 @@ import { fitFrame } from "../ui/actions";
 import { Section } from "../ui/Section";
 import { addBoneTool, boneTool, keyPoseNow, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
-import { attachTool } from "../ui/attachTool";
-import { autoBend, limbPair, moveInOrder, partOrder, partsReport, setPartOrder, svgPartGroups } from "../core/charImport";
+import { CharacterEditor, openCharEditor, setFitTemplate } from "../ui/charEditor";
+import { detachAll, partsReport, svgPartGroups } from "../core/charImport";
 import { applyWorldTemplate } from "../world/templates";
 import { groundAt } from "../core/stage";
 import { directTool } from "../ui/directTool";
@@ -25,7 +25,7 @@ import { openStudio, useStudio } from "../ui/viewStudio";
 import { addStickPerson } from "../core/stickPerson";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { nearestSlot, setPartSkin, bindToNearest, removeBone, ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
+import { bindToNearest, removeBone, ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
@@ -232,7 +232,6 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
   return <>
     <div className="prop"><span>Part</span><b className="char-part-name">{part.name}</b></div>
     <label className="prop"><span>Bone</span><select className="char-part-bone" value={pr?.bone ?? ""} onChange={(e) => rebind(e.target.value)}><option value="" disabled>(not bound)</option>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-    {pr ? <BendBox id={id} rig={rig} part={part.id} /> : null}
     {sh ? <>
       <div className="prop"><span>Shape</span><b>{sh.name}</b></div>
       <div className="row char-slots">{SLOTS.map((q) => { const st = !v || !(q in v) ? "empty" : v[q] === null ? "hidden" : "drawn"; return <button key={q} data-slot={q} data-state={st} className={"mini char-slot " + st + (slot === q ? " on" : "")} title={`${VIEW_NAMES[q]}: ${st}`} onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: q })), "View " + VIEW_NAMES[q], "rig-view:" + id)}>{VIEW_NAMES[q]}{st === "drawn" ? " ✓" : st === "hidden" ? " ∅" : ""}</button>; })}</div>
@@ -250,20 +249,6 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
 }
 
 // props: objects in a hand (or on any bone) that follow it everywhere
-// Bend with joints (B1): the part follows 2+ bones and bends round the joint in one piece (GPU mesh); off = rigid (hands, heads)
-function BendBox({ id, rig, part }: { id: Id; rig: Rig; part: Id }) {
-  const pr = rig.parts.find((q) => q.node === part)!, on = !!pr.skin, bones = on ? [...new Set([pr.bone, ...pr.skin!.bones])] : [], soft = pr.skin?.soft ?? 0.5, [, bump] = useState(0);
-  const set = (v: boolean, sft = soft, bl?: string[]) => { S().setScene(setPartSkin(S().doc.scene, id, part, v, sft, bl ?? (on ? pr.skin!.bones : limbPair(rig, pr.bone) ?? undefined)), v ? "Bend with joints" : "Rigid part", v && on ? "bend:" + part : null); bump((x) => x + 1); };
-  const name = (b: string) => rig.bones.find((q) => q.id === b)?.name ?? b;
-  return <>
-    <label className="prop check"><input type="checkbox" className="char-bend" checked={on} onChange={(e) => set(e.target.checked)} /><span>Bend with joints</span></label>
-    {on ? <>
-      <label className="prop slider"><span>Smoothness</span><input type="range" className="char-bend-soft" min={0} max={1} step={0.05} value={soft} onChange={(e) => set(true, Number(e.target.value))} /><b>{soft.toFixed(2)}</b></label>
-      <div className="row wrap char-bend-bones"><span className="dim">Bones:</span>{bones.map((b) => <button key={b} className="mini char-bend-bone" data-bone={b} disabled={b === pr.bone} title={b === pr.bone ? "Its own bone (always)" : "Remove"} onClick={() => set(true, soft, bones.filter((q) => q !== b))}>{name(b)}{b === pr.bone ? "" : " ×"}</button>)}
-        <select className="mini char-bend-add" value="" onChange={(e) => e.target.value && set(true, soft, [...bones, e.target.value])}><option value="">+ add bone</option>{rig.bones.filter((b) => !bones.includes(b.id)).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
-    </> : null}
-  </>;
-}
 function PropsBox({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), [bone, setBone] = useState(rig.bones.some((b) => b.id === "haR") ? "haR" : rig.bones[rig.bones.length - 1]?.id ?? ""), [obj, setObj] = useState(""), [open, setOpen] = useState<string | null>(null);
   const props = propsOfChar(sc, id), others = sc.root.filter((q) => q !== id && sc.nodes[q] && !rigOf(sc.nodes[q]) && sc.nodes[q].visible && !(sc.nodes[q].extra as { isGuide?: boolean } | undefined)?.isGuide);
@@ -544,39 +529,19 @@ function StageBox({ id, rig }: { id: Id; rig: Rig }) {
 export function importCharacter(s: Scene, text: string, template: string): { scene: Scene; id: Id | null; bent: Id[]; warnings: string[] } {
   const g = svgPartGroups(s, text, s.frame.w / 2, s.frame.h * 0.92, s.frame.h * 0.7); if (!g.ids.length) return { scene: s, id: null, bent: [], warnings: g.warnings };
   const r = rigSelection(g.scene, g.ids, template); if (!r.id) return { scene: s, id: null, bent: [], warnings: g.warnings };
-  const b = autoBend(r.scene, r.id); return { scene: b.scene, id: r.id, bent: b.bent, warnings: g.warnings };
+  return { scene: detachAll(r.scene, r.id), id: r.id, bent: [], warnings: g.warnings };      // nothing attached: the owner drags each part onto its bone in the Character Editor
 }
-// the binding check: every part -> its bone(s); ⚠ = bound to the nearest bone only (its name did not say) - fix it with Attach (A)
-function PartsList({ id }: { id: Id }) {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), rows = partsReport(sc, id), tool = useApp((s) => s.tool);
-  return <>
-    <div className="row"><button className={"mini char-attach-tool" + (tool === "attach" ? " on" : "")} title="Attach tool (A): drag a part onto a bone, or click the part then the bone" onClick={() => S().setTool("attach")}>🔗 Attach tool (A)</button></div>
-    <div className="char-parts">{rows.map((r) => <div key={r.id} className={"char-part-row" + (sel.includes(r.id) ? " on" : "") + (r.byName ? "" : " guess")} data-part={r.id} title={r.byName ? "Bound by its name" : "Bound to the nearest bone (its name did not say) - check it; fix with the Attach tool (A)"} onClick={() => S().select([r.id])}>
-      <b>{r.name}</b><span>→ {r.bends.length > 1 ? r.bends.join(" + ") + " (bends)" : r.boneName}</span><i>{r.byName ? "✓" : "⚠"}</i></div>)}</div>
-  </>;
+// a template's skeleton fitted to a character's art (Character Editor > Template): new bones, every part detached
+export function fitTemplate(s: Scene, charId: Id, template: string): Scene {
+  const ch = s.nodes[charId], r = rigOf(ch); if (!ch || !r) return s;
+  const Pi = affInv(worldAff(s, ch, false)); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of subtree(s, charId, [])) { const n = s.nodes[q]; if (!n || n.kind !== "shape") continue; const b = geomBox(n.geom), W = affMul(Pi, worldAff(s, n, false)); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [lx, ly] = affApply(W, x, y); x0 = Math.min(x0, lx); y0 = Math.min(y0, ly); x1 = Math.max(x1, lx); y1 = Math.max(y1, ly); } }
+  if (!(x1 > x0)) return s;
+  const T = TEMPLATES.find((q) => q.id === template) ?? TEMPLATES[0], wide = T.id === "quadruped" || T.id === "chain", H = wide ? x1 - x0 : y1 - y0, ox = (x0 + x1) / 2, oy = y1;
+  const bones: Bone[] = T.bones(H).map((b) => ({ ...b, rest: Object.fromEntries(Object.entries(b.rest).map(([k, q]) => [k, { ...q!, x: q!.x + ox, y: q!.y + oy }])) as Bone["rest"] }));
+  return setRig(detachAll(s, charId), charId, (q) => ({ ...q, bones, parts: [], template: T.id, pose: {}, fw: {}, z: {}, order: undefined, pins: undefined, root: undefined }));
 }
-// draw order of the parts for the current view, back (top of the list) to front; drag rows, Ctrl+click several and drag them together
-function LayerOrder({ id, rig }: { id: Id; rig: Rig }) {      // pointer drag (HTML5 drag-and-drop is unreliable in the desktop webview)
-  const sc = useApp((s) => s.doc.scene), order = partOrder(sc, id), [pick, setPick] = useState<Id[]>([]), [over, setOver] = useState<Id | "end" | null>(null);
-  const write = (ids: Id[], all = false) => { S().setScene(setPartOrder(S().doc.scene, id, ids, all), all ? "Layer order: all views" : "Layer order"); };
-  const down = (e: React.PointerEvent, q: Id) => {
-    if (e.button !== 0) return; const y0 = e.clientY, multi = e.ctrlKey || e.metaKey, mv = pick.includes(q) && !multi ? pick : [q]; let moved = false, tgt: Id | "end" | null = null;
-    const at = (ev: PointerEvent): Id | "end" | null => { const el = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest("[data-order]") as HTMLElement | null; return el ? (el.dataset.order as Id | "end") : null; };
-    const move = (ev: PointerEvent) => { if (Math.abs(ev.clientY - y0) > 4) moved = true; if (moved) { tgt = at(ev); setOver(tgt); } };
-    const up = () => {
-      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setOver(null);
-      if (!moved) { if (multi) setPick(pick.includes(q) ? pick.filter((x) => x !== q) : [...pick, q]); else { setPick([q]); S().select([q]); } return; }
-      if (!tgt || mv.includes(tgt as Id)) return; const next = moveInOrder(partOrder(S().doc.scene, id), mv, tgt === "end" ? null : tgt); if (next.join() !== order.join()) write(next);
-    };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
-  };
-  return <>
-    <div className="row"><span className="dim">View: {VIEW_NAMES[nearestSlot(viewSide(rig.view).a)]} (back at the top)</span><button className="mini char-order-all" title="Use this order in every view" onClick={() => write(order, true)}>Copy to all views</button></div>
-    <div className="char-order">{order.map((q) => <div key={q} data-order={q} className={"char-order-row" + (pick.includes(q) ? " on" : "") + (over === q ? " over" : "")} data-part={q} onPointerDown={(e) => down(e, q)}>≡ {sc.nodes[q]?.name}</div>)}
-      <div data-order="end" className={"char-order-end" + (over === "end" ? " over" : "")}>(drop here = in front of everything)</div></div>
-    <p className="dim">Drag a row to put it behind the row you drop it on; Ctrl+click several rows and drag them together. Limbs that swing in front of / behind the body still change places by themselves when they turn.</p>
-  </>;
-}
+setFitTemplate(fitTemplate);
 // open an example in a new tab and play it (the timeline open, from frame 0)
 export async function openExample(id: string) {
   const { CHAR_EXAMPLES: L, exampleDoc } = await import("./charExamples"), ex = L.find((q) => q.id === id); if (!ex) return;
@@ -630,9 +595,8 @@ function Panel() {
     if (!f) return;
     try {
       const r = importCharacter(S().doc.scene, await f.text(), tpl); if (!r.id) { S().say("No parts found in that SVG" + (r.warnings.length ? ": " + r.warnings[0] : "")); return; }
-      S().setScene(r.scene, "Import character SVG"); S().select([r.id]); S().setTool("bones");
-      const rows = partsReport(r.scene, r.id), guess = rows.filter((q) => !q.byName).length;
-      S().say(`"${f.name}": ${rows.length} parts rigged${r.bent.length ? `, ${r.bent.length} bend with their joints` : ""}${guess ? ` - ${guess} bound to the nearest bone (⚠ in Parts and bones): fix with Attach (A)` : ""}`);
+      S().setScene(r.scene, "Import character SVG"); S().select([r.id]); openCharEditor(r.id, f.name);
+      S().say(`"${f.name}": ${partsReport(r.scene, r.id).length} parts - drag each one onto its bone in the Character Editor`);
     } catch (e) { S().say("Could not read the SVG: " + (e as Error).message); }
   };
   const rigSel = () => {
@@ -642,12 +606,13 @@ function Panel() {
   const all = (tab0 as string) === "all";      // tests only (localStorage t2.charTab = "all"): every tab's sections at once
   const tab: CharTab = building ? "face" : all ? "build" : tab0, setTab = (t: CharTab) => { setTab0(t); try { localStorage.setItem("t2.charTab", t); } catch { /* */ } if (building && t !== "face") useBuild.setState({ face: null }); };
   const noChar = <p className="dim">Select a character (or add one in 🧍 Build & rig).</p>;
-  return <div className="char-panel">
+  return <div className="char-panel"><CharacterEditor />
     <div className="char-tabs">{CHAR_TABS.map(([id, icon, label]) => <button key={id} data-tab={id} className={"char-tab" + (tab === id ? " on" : "")} title={label} onClick={() => setTab(id)}><span className="ic">{icon}</span><small>{label}</small></button>)}</div>
     <div className="char-body">
       <h4>{CHAR_TABS.find((q) => q[0] === tab)![2]}{ch ? " - " + ch.name : ""}</h4>
       <ToolOptions tool={tool} />
       {tab === "build" ? <>
+        {ch && rig ? <button className="char-open-editor" title="Attach parts to bones (drag and drop), bones & IK, 360 views" onClick={() => openCharEditor(ch.id)}>🦴 Character Editor…</button> : null}
         <Section id="ch-draw" title="✏ Draw (vector tools, pictures)" defaultOpen={!ch}><DrawBox /></Section>
         <Section id="ch-new" title="✚ New character" defaultOpen={!ch}>
           <Demo ids={["rig"]} />
@@ -660,8 +625,6 @@ function Panel() {
         </Section>
         {ch && rig ? <>
           <Section id="ch-view" title="🔄 View" defaultOpen><Demo ids={["views", "studio"]} /><ViewBar id={ch.id} rig={rig} /></Section>
-          <Section id="ch-parts" title="🔗 Parts and bones" defaultOpen><Demo ids={["import"]} /><PartsList id={ch.id} /></Section>
-          <Section id="ch-order" title="↕ Layer order" defaultOpen={all}><LayerOrder id={ch.id} rig={rig} /></Section>
           <Section id="ch-part" title="🧩 Part and its views" defaultOpen><Demo ids={["blink", "studio"]} /><PartBox id={ch.id} rig={rig} /></Section>
           <Section id="ch-props" title="✋ Props (objects in hands)" defaultOpen><Demo ids={["props"]} /><PropsBox id={ch.id} rig={rig} /></Section>
         </> : null}
@@ -697,7 +660,6 @@ const mode: ModeModule = {
   tools: [
     { id: "select", label: "Select", key: "V", hint: "Select and move characters / parts" },
     { id: "bones", label: "Pose", key: "B", hint: "Drag a bone's end to turn it, a hand / foot handle to reach (IK; Alt = only that bone), the square hips handle to move the body; double-click a hand / foot = pin it", handler: boneTool("pose") },
-    { id: "attach", label: "Attach", key: "A", hint: "Drag a part (or any object) onto a bone - it lights up - and let go: the part follows that bone, the art stays where it is. Or click the part, then the bone. Loose objects are pulled into the character", handler: attachTool },
     { id: "fitjoints", label: "Fit joints", key: "J", hint: "Fit the skeleton to the art: drag a joint (the art stays where it is) - for each drawn view", handler: boneTool("fit") },
     { id: "stage", label: "Stage", key: "G", hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
     { id: "direct", label: "Edit points", key: "D", hint: "Edit a part's drawing for the current view (its points)", handler: directTool },

@@ -345,3 +345,23 @@ What to build:
 
 Known A1 limits to state: clicking / selecting a bent part uses its unbent outline; SVG export is unbent until `skinGeom` is used
 there; inner shade / masks on a bent shape do not bend yet.
+
+---
+
+## 8. CHARACTER EDITOR (owner 2026-12-05, approved with mockups - REPLACES the B1 sidebar UI)
+Owner: "create the attach SVG system with drag and drop, it needs its separate popup UI or editor like Cartoon Animator where it shows
+all the SVG parts on top as slots and I can drag and drop it on bones"; the B1 sidebar pieces (parts list, Attach button / tool, layer
+order section, bend controls) and the automatic binding on import were wrong. One popup "🦴 Character Editor" with 3 tabs:
+1. **① Attach parts** - SVG parts as slots along the top (thumbnail, name, "drag onto a bone" / "✓ bone"); drag a slot onto a bone
+   (lights up) = attached where drawn; drop on a joint ● = bends over both bones. Right column: selected part (bone, Bend with joints,
+   Smoothness, bones, Detach) + Layer order (drag, Copy to all views). Bottom: Template, Auto-attach by names (only when pressed),
+   Fit skeleton (move joints), Detach all, Cancel / Done. Import character SVG opens it with NOTHING attached.
+2. **② Bones & IK** - only the bones and their helpers (IK handles, body handle, pins); selected bone: FK / IK, IK chain, bend direction,
+   limits, lock, pin; bone display; add / remove bone, fit joints; test pose (rest, mirror).
+3. **③ 360 views** - BODY ONLY (the head has its own rig, settings and view widget in the Face rig: it can look one way while the body
+   turns another). View widget 3 rows (up / level / down) x 5 (Side L, ¾ L, Front, ¾ R, Side R) + a back switch; click a circle = the
+   base model faded behind; per part per view: move / scale / rotate, warp cage, edit points, hide, layer front / back; unset views
+   blend from neighbours. Viewport after Done: select the body -> body turn widget (keys at the playhead); select the head -> the
+   head's own widget. Views stored by (yaw, pitch) so a future 3D bone rig drives body and head views separately.
+Sessions: E1 = editor window + Attach tab + remove the B1 sidebar pieces (BUILT 2026-12-05, notes "E1 DONE"); E2 = Bones & IK tab; E3 = 360 views tab + viewport widgets.
+Mockups: rig-editor-mockup.png, mockA.png (Bones & IK), mockB2.png (360 body views), mockC2.png (viewport widgets) - sent to the owner.

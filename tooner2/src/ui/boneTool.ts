@@ -66,7 +66,7 @@ export function keyPoseNow(charId: Id, only?: string[], label = "Key pose"): voi
   S().say(`◆ Keyed ${only?.length ? n + " selected bone" + (n > 1 ? "s" : "") : "the whole pose (" + n + " bones + body)"} at frame ${S().frame}`);
 }
 // FIT: move one joint of this view's rest layout, the bones on both sides stretch to it; the art stays put (parts re-bound)
-function fitJoint(sc: Scene, charId: Id, boneId: string, what: "head" | "tip", x: number, y: number): Scene {
+export function fitJoint(sc: Scene, charId: Id, boneId: string, what: "head" | "tip", x: number, y: number): Scene {
   const ch = sc.nodes[charId], r0 = rigOf(ch)!, { a, mirror } = viewSide(r0.view), sl = SLOTS.find((q) => q === a) as Slot | undefined; if (sl === undefined) return sc;
   const restOf = (r: Rig, id: string) => restAt(r.bones.find((q) => q.id === id)!, a), tipOf = (q: { x: number; y: number; ang: number; len: number }) => [q.x + Math.cos((q.ang * Math.PI) / 180) * q.len, q.y + Math.sin((q.ang * Math.PI) / 180) * q.len];
   const b = r0.bones.find((q) => q.id === boneId)!, cur = restOf(r0, boneId), set = new Map<string, { x: number; y: number; ang: number; len: number }>();

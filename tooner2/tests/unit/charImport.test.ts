@@ -5,24 +5,32 @@ import { emptyScene, addNodes } from "../../src/core/doc";
 import { applyPose, newAnim, setKey } from "../../src/core/anim";
 import { rigOf, setRig } from "../../src/core/rig";
 import { worldAff } from "../../src/core/geom";
-import { attachTo, moveInOrder, partOrder, partsReport, setPartOrder } from "../../src/core/charImport";
-import { importCharacter } from "../../src/modes/character";
+import { attachAtJoint, attachTo, autoAttachByNames, detachPart, isAttached, moveInOrder, partOrder, partsReport, setPartOrder } from "../../src/core/charImport";
+import { fitTemplate, importCharacter } from "../../src/modes/character";
 import { SAMPLE_CHARACTER_SVG } from "../../src/data/sampleCharacter";
 import type { Scene, ShapeNode } from "../../src/core/types";
 
 const base = (): Scene => ({ ...emptyScene(), anim: { ...newAnim(), frames: 48 } });
 const byName = (s: Scene, ch: string, nm: string) => Object.values(s.nodes).find((n) => n.parent === ch && n.name === nm)!;
 describe("B1 character import + attach", () => {
-  it("import: every named group is a part, bound by name; arms / legs bend with two bones; unknown names are flagged", () => {
-    const r = importCharacter(base(), SAMPLE_CHARACTER_SVG, "biped"), id = r.id!, rows = partsReport(r.scene, id);
-    expect(rows.map((q) => q.name).sort()).toEqual(["arm_l", "arm_r", "foot_l", "foot_r", "hand_l", "hand_r", "head", "leg_l", "leg_r", "scarf", "torso"]);
-    const row = (nm: string) => rows.find((q) => q.name === nm)!;
-    expect(row("head").bone).toBe("head"); expect(row("hand_l").bone).toBe("haL"); expect(row("foot_r").bone).toBe("ftR");
-    expect(row("arm_l").bends).toEqual(["Upper arm L", "Forearm L"]); expect(row("leg_r").bends).toEqual(["Thigh R", "Shin R"]);
-    expect(r.bent.length).toBe(4);
-    for (const n of Object.values(r.scene.nodes)) if (n.parent) expect((r.scene.nodes[n.parent] as { children: string[] }).children).toContain(n.id);      // a sound tree expect(row("scarf").byName).toBe(false); expect(row("torso").byName).toBe(true);
-    // standing in the frame, about 70% of its height
+  it("import: every named group is a part, NOTHING attached; Auto-attach by names (when pressed) binds by name, whole limbs bend", () => {
+    const r = importCharacter(base(), SAMPLE_CHARACTER_SVG, "biped"), id = r.id!;
+    expect(partOrder(r.scene, id).map((q) => r.scene.nodes[q].name).sort()).toEqual(["arm_l", "arm_r", "foot_l", "foot_r", "hand_l", "hand_r", "head", "leg_l", "leg_r", "scarf", "torso"]);
+    expect(rigOf(r.scene.nodes[id])!.parts.length).toBe(0);
+    for (const n of Object.values(r.scene.nodes)) if (n.parent) expect((r.scene.nodes[n.parent] as { children: string[] }).children).toContain(n.id);      // a sound tree
     const H = r.scene.frame.h, ch = r.scene.nodes[id]; expect(Math.abs(worldAff(r.scene, ch)[5] - H * 0.92)).toBeLessThan(H * 0.05);
+    const a = autoAttachByNames(r.scene, id), rows = partsReport(a.scene, id), row = (nm: string) => rows.find((q) => q.name === nm)!;
+    expect(a.done.length).toBe(10); expect(row("head").bone).toBe("head"); expect(row("hand_l").bone).toBe("haL"); expect(row("foot_r").bone).toBe("ftR");
+    expect(row("arm_l").bends).toEqual(["Upper arm L", "Forearm L"]); expect(row("leg_r").bends).toEqual(["Thigh R", "Shin R"]);
+    expect(isAttached(a.scene, id, byName(a.scene, id, "scarf").id)).toBe(false);      // no body-part name: left for the user
+  });
+  it("drop on a joint = bends over both bones; detach = back to free, where it is", () => {
+    const r = importCharacter(base(), SAMPLE_CHARACTER_SVG, "biped"), id = r.id!, arm = byName(r.scene, id, "arm_r").id;
+    const w0 = worldAff(r.scene, r.scene.nodes[arm]), j = attachAtJoint(r.scene, id, arm, "uaR", "faR"), p = rigOf(j.nodes[id])!.parts.find((q) => q.node === arm)!;
+    expect(p.bone).toBe("uaR"); expect(p.skin!.bones).toEqual(["uaR", "faR"]); worldAff(j, j.nodes[arm]).forEach((v, i) => expect(v).toBeCloseTo(w0[i], 4));
+    const bent = setRig(j, id, (q) => ({ ...q, pose: { faR: 60 } })); expect((bent.nodes[arm] as ShapeNode).warp ?? (bent.nodes[bent.nodes[arm].kind === "group" ? (bent.nodes[arm] as { children: string[] }).children[0] : arm] as ShapeNode).warp).toBeTruthy();
+    const d = detachPart(j, id, arm); expect(isAttached(d, id, arm)).toBe(false);
+    const ft = fitTemplate(j, id, "biped"); expect(rigOf(ft.nodes[id])!.parts.length).toBe(0);
   });
   it("attach: a part moves to another bone without jumping and then follows it", () => {
     const r = importCharacter(base(), SAMPLE_CHARACTER_SVG, "biped"), id = r.id!, sc = byName(r.scene, id, "scarf");

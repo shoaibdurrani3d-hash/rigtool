@@ -7,7 +7,7 @@
 import type { Id, Scene, SceneNode, ShapeNode } from "./types";
 import { addNodes, uid } from "./doc";
 import { normalizePath, svgToParts } from "../gen/svg";
-import { bindPart, nameHint, nearestSlot, rigOf, setPartSkin, setRig, skinNeighbours, SLOTS, viewSide, type Rig, type Slot } from "./rig";
+import { autoBindPart, bindPart, nameHint, nearestSlot, rigOf, setPartSkin, setRig, skinNeighbours, SLOTS, viewSide, type Rig, type Slot } from "./rig";
 import { attachObject } from "./props";
 import { affApply, affInv, worldAff } from "./geom";
 
@@ -112,3 +112,33 @@ export function attachTo(s: Scene, charId: Id, nodeId: Id, bone: string): Scene 
   }
   return attachObject(src, charId, id, bone);
 }
+
+// ---- Character Editor (owner 2026-12-05, TOONER2_FEATURE_PLAN.md section 8) ----
+// take a part off its bone (it stays where it is, no longer follows any bone; a bending part stops bending first)
+export function detachPart(s: Scene, charId: Id, partId: Id): Scene {
+  const r = rigOf(s.nodes[charId]); if (!r || !r.parts.some((q) => q.node === partId)) return s;
+  const out = r.parts.find((q) => q.node === partId)?.skin ? setPartSkin(s, charId, partId, false) : s;
+  return setRig(out, charId, (q) => ({ ...q, parts: q.parts.filter((p) => p.node !== partId) }));
+}
+export function detachAll(s: Scene, charId: Id): Scene {
+  const r = rigOf(s.nodes[charId]); if (!r) return s; let out = s;
+  for (const p of r.parts) if (out.nodes[p.node]?.parent === charId) out = detachPart(out, charId, p.node);
+  return out;
+}
+// dropped on a joint: bound to the upper bone, bending over both (an arm on the elbow, a leg on the knee, a tail on any joint)
+export function attachAtJoint(s: Scene, charId: Id, partId: Id, upper: string, lower: string, soft = 0.5): Scene {
+  return setPartSkin(bindPart(s, charId, partId, upper), charId, partId, true, soft, [upper, lower]);
+}
+// "Auto-attach by names" (only when pressed): every part not attached yet whose name says where it goes; whole limbs bend
+export function autoAttachByNames(s: Scene, charId: Id): { scene: Scene; done: Id[] } {
+  const ch = s.nodes[charId], r = rigOf(ch); if (!ch || ch.kind !== "group" || !r) return { scene: s, done: [] };
+  let out = s; const done: Id[] = [];
+  for (const c of ch.children) {
+    const n = s.nodes[c]; if (!n || r.parts.some((p) => p.node === c) || !nameHint(n.name)) continue;
+    const bone = autoBindPart(rigOf(out.nodes[charId])!, n.name, n.t.x, n.t.y); if (!bone) continue;
+    out = bindPart(out, charId, c, bone); done.push(c);
+  }
+  return { scene: autoBend(out, charId).scene, done };
+}
+// is this part attached (follows a bone)?
+export const isAttached = (s: Scene, charId: Id, partId: Id) => !!rigOf(s.nodes[charId])?.parts.some((p) => p.node === partId);

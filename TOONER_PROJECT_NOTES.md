@@ -919,3 +919,27 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   jump, Bend off / on, Layer order drag, example 17 bag swings).
 - Limits: the layer-order list does not auto-scroll while dragging (drop on a visible row or the end row); SVG gradients are not scaled
   with the import; a rebound part keeps its old drawing per view; selection boxes of bent parts are unbent (A1). NEXT: B2 (free bones).
+
+### E1 DONE (2026-12-05): Character Editor popup + ① Attach parts tab (REPLACES the B1 sidebar UI - owner: "follow my process")
+- Design: TOONER2_FEATURE_PLAN.md section 8 (approved with mockups). Owner rules: attaching is drag-and-drop in its OWN popup with the
+  parts as slots on top; import must NOT bind anything by itself; no attach / layer / bend clutter in the sidebar; the head has its own
+  rig and view (not in the body's 360 views, E3).
+- `ui/charEditor.tsx`: `CharacterEditor` (portal, mounted in the Character panel), `openCharEditor(id, file)`, store `useCharEditor`
+  {id, tab, before (scene at open, for Cancel), sel, fit}. Own `Renderer` on the stage canvas (only this character visible) + 2D overlay
+  (bones by side colour, joints ●, hot bone / joint white, selected part's bones green, Fit mode rings). Slots = SVG thumbnails of each
+  part (`thumbOf`); pointer drag a slot -> `hotAt` (joint within 9 px first, else bone within 10 px) -> `attachTo` (bone) or
+  `attachAtJoint` (joint: bound to the upper bone, bends over both). Right column: `PartPanel` (bone select, Bend with joints,
+  Smoothness, bone chips, Detach) + `OrderPanel` (layer order, pointer drag, Ctrl+click, Copy to all views). Bottom: Template
+  (`fitTemplate` in character.tsx via `setFitTemplate`: new skeleton fitted to the art, all parts detached), Auto-attach by names,
+  Fit skeleton (drag joints / bone ends; `fitJoint` exported from boneTool.ts), Detach all, Cancel (restores `before`), Done.
+  Tabs ② Bones & IK and ③ 360 views are shown disabled (E2, E3). Test hook `window.__t2ced.bone(id) / .joint(lowerId)` (screen points).
+- `core/charImport.ts`: + `detachPart`, `detachAll`, `attachAtJoint`, `autoAttachByNames`, `isAttached`.
+- `modes/character.tsx`: `importCharacter` leaves every part DETACHED and the import opens the editor; "🦴 Character Editor…" button at the
+  top of Build & rig when a character is selected. REMOVED: the Attach tool (A) + `ui/attachTool.ts`, the "🔗 Parts and bones" and
+  "↕ Layer order" sidebar sections, the Bend controls in the Part section, their CSS.
+- Example 17 now uses Auto-attach + one attach in code and its note explains the editor.
+- Tests: `tests/unit/charImport.test.ts` (5), `tests/browser/c13editor.cjs` (12 checks, real mouse: import -> 11 slots / 0 attached, slot
+  drags onto head / chest bones, arm onto the elbow joint = bends, Bend off / on, Detach, Layer order drag, Auto-attach, Done, posing
+  bends the arm, reopen + Detach all + Cancel restores, old sidebar pieces gone). `c13attach.cjs` removed.
+- Limits: the template skeleton is not fitted to the art automatically (use Fit skeleton); the layer list does not auto-scroll while
+  dragging. NEXT: E2 (Bones & IK tab), then E3 (360 body views + viewport turn widgets), new sessions.
