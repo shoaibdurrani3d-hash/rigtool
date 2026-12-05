@@ -882,3 +882,18 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   do not bend; the wireframe grid uses the shape box (the renderer's grid uses the padded bitmap box - same bend, slightly different lines).
 - GATE PASSED (owner's PC, recording 2026-12-05 10:58): example 15 in mesh mode with ▦ Mesh on, timeline at 60 fps: steady 60-61 fps
   (the screen's limit), renderer work 0.4-1.4 ms per frame, 2 draw calls. Bend: outline was not shown in the recording. NEXT: A2 (focus solo), new session.
+
+### A2 DONE (2026-12-05): focus solo
+- `core/anim.ts`: `focusRoots(scene)` = while any top layer is soloed (timeline ◐), the top layers to compute: the soloed ones + labels'
+  targets + the other objects / node params of any modifier touching them + every physics body when one of them is physical (repeats
+  until nothing new). `applyPose(s, f, keep)` skips tracks of other top layers; `applyRigs(s, keep)` skips their characters. Special
+  tracks (camera, 3D camera, FX, sun) always computed. `focusMode.on` (false = no skipping; tests), `focusStat` (kept / total).
+- Used by `setFrame` (play / scrub) and `preview` (drags). `setScene` computes everything, and when the solo set changes it re-poses the
+  scene at the current frame (solo off = every layer up to date at once). Export / GLB / undo / load compute everything.
+- Status bar: "◐ Focus: N of M layers computed" only while solo is on (`.focus-stat`).
+- Example "16 · Focus solo: a big scene, one layer soloed" (12 walkers + 200 plants; Walker 3 + the note soloed). `walker()` and
+  `plantsRow()` helpers in charExamples.ts (example 15 uses them too).
+- Tests: `tests/unit/focus.test.ts` (2), `tests/browser/c12focus.cjs` (label; frame calculation 0.28 ms with focus vs 2.16 ms without,
+  about 8x; soloed walker picture identical; solo off updates all walkers; label goes away).
+- Limits: top layers only (as Solo); physics still simulates the whole scene once (cached); the renderer already skipped drawing hidden
+  layers before A2. NEXT: B1 (SVG import / Attach / bend), new session.

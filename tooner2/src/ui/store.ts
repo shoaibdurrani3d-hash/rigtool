@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { newDoc } from "../core/doc";
 import { newHistory, record, redo, undo, type History } from "../core/history";
 import type { Doc, Id, Scene } from "../core/types";
-import { applyPose, autoKey } from "../core/anim";
+import { applyPose, autoKey, focusRoots } from "../core/anim";
 import { applyFollow, rebaseFollow } from "../core/callout";
 import type { View } from "../render/renderer";
 import type { ModeId } from "../modes/registry";
@@ -85,7 +85,7 @@ export const useApp = create<AppState>((set, get) => ({
   story: false,
   ghosts: { on: false, before: 2, after: 2, step: 2, alpha: 0.35 },
   frame: 0,
-  setFrame: (f) => { const s = get(), A = s.doc.scene.anim, fr = Math.max(0, Math.round(A ? Math.min(A.frames, f) : f)); set({ frame: fr, time: A ? fr / A.fps : s.time, doc: { ...s.doc, scene: applyPose(s.doc.scene, fr) } }); },
+  setFrame: (f) => { const s = get(), A = s.doc.scene.anim, fr = Math.max(0, Math.round(A ? Math.min(A.frames, f) : f)); set({ frame: fr, time: A ? fr / A.fps : s.time, doc: { ...s.doc, scene: applyPose(s.doc.scene, fr, focusRoots(s.doc.scene)) } }); },      // A2: with a layer soloed only it (+ what it needs) is computed
   fillColor: "#4a7bc0",
   time: 0,
   playing: false,
@@ -94,9 +94,11 @@ export const useApp = create<AppState>((set, get) => ({
     const s = get();
     if (next0 === s.doc.scene) return;
     const next = rebaseFollow(s.doc.scene, noAutoKey ? next0 : autoKey(s.doc.scene, next0, s.frame));      // animated properties edited -> keys at the playhead; callout labels re-based / following
-    set({ doc: { ...s.doc, scene: applyRigs(next) }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
+    const soloKey = (q: typeof next) => (q.anim?.layers ? q.root.filter((id) => q.anim!.layers![id]?.solo).join(",") : "");
+    const posed = soloKey(next) !== soloKey(s.doc.scene) ? applyPose(next, s.frame, focusRoots(next)) : applyRigs(next);      // solo changed: every layer it now shows is brought to this frame
+    set({ doc: { ...s.doc, scene: posed }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
   },
-  preview: (next) => set((s) => ({ doc: { ...s.doc, scene: applyRigs(applyFollow(next, s.doc.scene)) } })),      // labels follow a target being dragged (a label being dragged stays put)
+  preview: (next) => set((s) => ({ doc: { ...s.doc, scene: applyRigs(applyFollow(next, s.doc.scene), focusRoots(next)) } })),      // labels follow a target being dragged (a label being dragged stays put)
   commitFrom: (before, label) => {
     const s = get();
     if (before === s.doc.scene) return;

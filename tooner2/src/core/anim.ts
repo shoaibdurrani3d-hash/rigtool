@@ -8,7 +8,8 @@ import { FACE_KEYS, faceOf, getFaceProp, setFaceProp } from "./face";
 import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, fxVal, setFx } from "./layerfx";
-import { applyFollow } from "./callout";
+import { applyFollow, calloutOf } from "./callout";
+import { PHYS } from "./mods";
 import { parseD, toD } from "./paths";
 
 export type Ease = "linear" | "ease" | "hold";
@@ -166,8 +167,32 @@ export function poseNode(s: Scene, n: SceneNode, f: number): SceneNode {
   let out = n; for (const p in tr) { const v = valueAt(tr[p], f); if (v !== undefined) out = setProp(out, p, v); }
   return out;
 }
-// the scene posed at frame f (only animated properties change)
-export function applyPose(s: Scene, f: number): Scene {
+// A2 focus solo: while any top layer is soloed, playing / scrubbing compute only the soloed layers and what they depend on (labels'
+// targets, the other objects of a modifier on them, all physics bodies when one of them is physical). Special tracks (camera, 3D camera,
+// FX, sun) always. Export and edits compute everything. focusMode.on = false turns the skipping off (tests / compare).
+export const focusMode = { on: true };
+export const focusStat = { kept: 0, total: 0 };
+export function rootOf(s: Scene, id: Id): Id { let n = s.nodes[id], k = 0; while (n?.parent && s.nodes[n.parent] && k++ < 999) n = s.nodes[n.parent]; return n?.id ?? id; }
+export function focusRoots(s: Scene): Set<Id> | null {
+  const L = s.anim?.layers; if (!focusMode.on || !L || !s.root.some((id) => L[id]?.solo)) { focusStat.kept = focusStat.total = 0; return null; }
+  const keep = new Set(s.root.filter((id) => L[id]?.solo));
+  const idsIn = (m: { targets: Id[]; p: Record<string, unknown> }) => [...m.targets, ...Object.values(m.p).filter((v): v is string => typeof v === "string" && !!s.nodes[v])];
+  const anyPhys = () => (s.mods ?? []).some((m) => m.on && PHYS.includes(m.type) && m.targets.some((t) => s.nodes[t] && keep.has(rootOf(s, t))));
+  for (let pass = 0, grew = true; grew && pass < 20; pass++) {
+    const n0 = keep.size;
+    for (const id in s.nodes) { const c = calloutOf(s.nodes[id]); if (c?.target && s.nodes[c.target] && keep.has(rootOf(s, id))) keep.add(rootOf(s, c.target)); }
+    const phys = anyPhys();
+    for (const m of s.mods ?? []) {
+      if (!m.on) continue; const ids = idsIn(m);
+      if ((phys && PHYS.includes(m.type)) || ids.some((t) => s.nodes[t] && keep.has(rootOf(s, t)))) for (const t of ids) if (s.nodes[t]) keep.add(rootOf(s, t));
+    }
+    grew = keep.size > n0;
+  }
+  focusStat.kept = keep.size; focusStat.total = s.root.length;
+  return keep;
+}
+// the scene posed at frame f (only animated properties change). keep (A2 focus): only the tracks / characters of these top layers
+export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
   const A = s.anim; if (!A) return applyRigs(s);
   let nodes: Record<Id, SceneNode> | null = null, out = s;
   // stepping (C2b): a character animated on twos / threes holds each pose that many frames; the cameras have their own step
@@ -178,6 +203,7 @@ export function applyPose(s: Scene, f: number): Scene {
     if (isSpecial(id)) { if (nodes && (id.startsWith(FXK) || id === WCAMK)) { out = { ...out, nodes }; nodes = null; }      // FX settings / the 3D world rebuild nodes: keep the poses so far
       for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], fi); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
     const n0 = (nodes ?? out.nodes)[id]; if (!n0) continue;
+    if (keep && !keep.has(rootOf(out, id))) continue;
     let n = n0;
     for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], fi); if (v !== undefined && getProp(n, p) !== v) n = setProp(n, p, v); }
     // turn to where it walks (3D stage): the heading follows the keyed ground motion (the last direction it moved while it stands)
@@ -188,7 +214,7 @@ export function applyPose(s: Scene, f: number): Scene {
     }
     if (n !== n0) { nodes ??= { ...out.nodes }; nodes[id] = n; }
   }
-  return applyRigs(applyFollow(nodes ? { ...out, nodes } : out));      // callout labels that follow a moving target; characters posed by their rigs
+  return applyRigs(applyFollow(nodes ? { ...out, nodes } : out), keep);      // callout labels that follow a moving target; characters posed by their rigs
 }
 // layers hidden at frame f by their in / out points or by another layer's solo (for drawing only: the document keeps them visible)
 export function viewAt(s: Scene, f: number): Scene {

@@ -374,13 +374,15 @@ export function pinPoint(rig: Rig, endId: string): { x: number; y: number; z?: n
   const c = ikChain(vr, id); if (!c) return null; const a = viewSide(rig.view).a, lo = vr.bones.find((q) => q.id === c[1])!, m = poseBones(withPins(vr, a), a).get(c[1])!, [x, y] = boneTip(m, restAt(lo, a).len);
   const p = pinFrom(vr, id, x, y, a); return tw ? { ...p, x: -p.x } : p;
 }
-export function applyRigs(s0: Scene): Scene {
-  const s = applyStage(s0);      // characters on the 3D stage: placed + turned by the world camera first
+export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // keep (A2 focus solo): only characters in these top layers
+  const s = applyStage(s0);
+  const top = (id: Id) => { let n = s.nodes[id], k = 0; while (n?.parent && s.nodes[n.parent] && k++ < 999) n = s.nodes[n.parent]; return n?.id ?? id; };      // characters on the 3D stage: placed + turned by the world camera first
   let nodes: Record<Id, SceneNode> | null = null;
   const put = (n: SceneNode) => { nodes ??= { ...s.nodes }; nodes[n.id] = n; };
   const get = (id: Id) => (nodes ?? s.nodes)[id];
   for (const id in s.nodes) {
     const ch = s.nodes[id], rig0 = rigOf(ch); if (!rig0 || ch.kind !== "group") continue;
+    if (keep && !keep.has(top(id))) continue;
     const rig = withPins(viewRig(rig0), viewSide(rig0.view).a);      // mirrored views: the twin (left / right exchanged), so turning never swaps the sides
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
     for (const p of rig.parts) {

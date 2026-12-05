@@ -41,6 +41,30 @@ function skinLimb(s: Scene, ch: Id, a: string, b: string, w: [number, number, nu
   return out;
 }
 const invA = (m: number[]): [number, number, number, number, number, number] => { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; };
+// a speed-test walker: limbs skinned over two bones, a looping 48-frame march (o = frames later)
+function walker(s: Scene, x: number, y: number, H: number, name: string, col: string[], o: number): { scene: Scene; id: Id } {
+  const a = addStickPerson(s, x, y, H, name); s = a.scene; const id = a.id, k = H / 440;
+  for (const sd of ["R", "L"]) { s = skinLimb(s, id, `ua${sd}`, `fa${sd}`, [13 * k, 11 * k, 9 * k], col[0]); s = skinLimb(s, id, `th${sd}`, `sh${sd}`, [17 * k, 14 * k, 11 * k], col[1]); }
+  // arms swing out and the elbows bend, legs lift with the knees bending
+  const wave = (amp: number, ph: number, base0 = 0) => Array.from({ length: 7 }, (_, j) => [j * 8, base0 + amp * Math.sin(((j * 8 + o) / 48) * Math.PI * 2 + ph)] as [number, number]);
+  s = keys(s, id, "rig.r.uaR", wave(35, 0)); s = keys(s, id, "rig.r.faR", wave(40, 0.6, -45));
+  s = keys(s, id, "rig.r.uaL", wave(35, Math.PI)); s = keys(s, id, "rig.r.faL", wave(40, Math.PI + 0.6, 45));
+  s = keys(s, id, "rig.r.thR", wave(10, 0)); s = keys(s, id, "rig.r.shR", wave(30, Math.PI + 0.8, 25));
+  s = keys(s, id, "rig.r.thL", wave(10, 0)); s = keys(s, id, "rig.r.shL", wave(30, 0.8, -25));
+  return { scene: s, id };
+}
+// n swaying plants in a row at ground y (behind everything already there)
+function plantsRow(s: Scene, n: number, x0: number, y: number, dx: number, tag = "plant"): Scene {
+  const plants: ShapeNode[] = [];
+  for (let i = 0; i < n; i++) {
+    const h = 90 + ((i * 37) % 80), x = x0 + i * dx + ((i * 13) % 20), w = 14 + (i % 3) * 4;
+    plants.push({ id: `${tag}${i}`, kind: "shape", name: `Plant ${i + 1}`, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 },
+      geom: { type: "path", d: `M ${-w} 0 C ${-w} ${-h * 0.5} ${-w * 0.3} ${-h * 0.8} 0 ${-h} C ${w * 0.3} ${-h * 0.8} ${w} ${-h * 0.5} ${w} 0 Z` }, fill: { type: "solid", color: i % 2 ? "#5aa04a" : "#3f8a4f" }, stroke: { color: "#1c1c24", width: 2 },
+      motion: [{ type: "sway" as const, strength: 0.9, stiffness: 0.4, flutter: 0.5, root: 0, h }] } as ShapeNode);
+  }
+  s = addNodes(s, plants); const ids = new Set(plants.map((q) => q.id));
+  return { ...s, root: [...plants.map((q) => q.id), ...s.root.filter((r) => !ids.has(r))] };
+}
 export interface CharExample { id: string; title: string; make: () => { scene: Scene; select: Id } }
 export const CHAR_EXAMPLES: CharExample[] = [
   { id: "views", title: "1 · Turnaround: every view is a drawing", make: () => {
@@ -193,27 +217,19 @@ export const CHAR_EXAMPLES: CharExample[] = [
   { id: "speed", title: "15 · Speed test: bending with bones (mesh)", make: () => {
     let s: Scene = { ...base(), wind: { strength: 0.9, direction: 1, gustSize: 600, gustSpeed: 140 }, anim: { ...newAnim(), fps: 24, frames: 48 } }; const ids: Id[] = [];
     const cols = [["#e0574f", "#3b5b8c"], ["#4f9d5a", "#6b4a2e"], ["#d9a03a", "#444a58"]];
-    for (let i = 0; i < 3; i++) {
-      const a = addStickPerson(s, 560 + i * 400, 900, 440, `Walker ${i + 1}`); s = a.scene; const id = a.id; ids.push(id);
-      for (const sd of ["R", "L"]) { s = skinLimb(s, id, `ua${sd}`, `fa${sd}`, [13, 11, 9], cols[i][0]); s = skinLimb(s, id, `th${sd}`, `sh${sd}`, [17, 14, 11], cols[i][1]); }
-      // a looping march (48 frames): arms swing out and the elbows bend, legs lift with the knees bending; each walker a little later
-      const o = i * 6, wave = (amp: number, ph: number, base0 = 0) => Array.from({ length: 7 }, (_, k) => [k * 8, base0 + amp * Math.sin(((k * 8 + o) / 48) * Math.PI * 2 + ph)] as [number, number]);
-      s = keys(s, id, "rig.r.uaR", wave(35, 0)); s = keys(s, id, "rig.r.faR", wave(40, 0.6, -45));
-      s = keys(s, id, "rig.r.uaL", wave(35, Math.PI)); s = keys(s, id, "rig.r.faL", wave(40, Math.PI + 0.6, 45));
-      s = keys(s, id, "rig.r.thR", wave(10, 0)); s = keys(s, id, "rig.r.shR", wave(30, Math.PI + 0.8, 25));
-      s = keys(s, id, "rig.r.thL", wave(10, 0)); s = keys(s, id, "rig.r.shL", wave(30, 0.8, -25));
-    }
-    // 40 swaying plants (wind)
-    const plants: ShapeNode[] = [];
-    for (let i = 0; i < 40; i++) {
-      const h = 90 + ((i * 37) % 80), x = 80 + i * 44 + ((i * 13) % 20), w = 14 + (i % 3) * 4;
-      plants.push({ id: `plant${i}`, kind: "shape", name: `Plant ${i + 1}`, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y: 880, rot: 0, sx: 1, sy: 1 },
-        geom: { type: "path", d: `M ${-w} 0 C ${-w} ${-h * 0.5} ${-w * 0.3} ${-h * 0.8} 0 ${-h} C ${w * 0.3} ${-h * 0.8} ${w} ${-h * 0.5} ${w} 0 Z` }, fill: { type: "solid", color: i % 2 ? "#5aa04a" : "#3f8a4f" }, stroke: { color: "#1c1c24", width: 2 },
-        motion: [{ type: "sway" as const, strength: 0.9, stiffness: 0.4, flutter: 0.5, root: 0, h }] } as ShapeNode);
-    }
-    s = addNodes(s, plants); s = { ...s, root: [...plants.map((q) => q.id), ...s.root.filter((r) => !r.startsWith("plant"))] };      // behind the walkers
+    for (let i = 0; i < 3; i++) { const w = walker(s, 560 + i * 400, 900, 440, `Walker ${i + 1}`, cols[i], i * 6); s = w.scene; ids.push(w.id); }
+    s = plantsRow(s, 40, 80, 880, 44);
     s = note(s, "SPEED TEST - three walkers whose arms and legs are ONE shape each over two bones (bend round the elbow / knee), 40 plants in the wind.\nPlay it and watch \"fps\" in the status bar. Bend: mesh = the picture is drawn once and bent on the graphics card (fast, like Cartoon Animator);\nBend: outline = the outline is reshaped every frame (the old way, to compare). ▦ Mesh shows the bend grids.");
     return { scene: s, select: ids[0] }; } },
+  { id: "focus", title: "16 · Focus solo: a big scene, one layer soloed", make: () => {
+    let s: Scene = { ...base(), wind: { strength: 0.9, direction: 1, gustSize: 600, gustSpeed: 140 }, anim: { ...newAnim(), fps: 24, frames: 48 } }; const ids: Id[] = [];
+    const cols = [["#e0574f", "#3b5b8c"], ["#4f9d5a", "#6b4a2e"], ["#d9a03a", "#444a58"], ["#8a5ad0", "#2e5a4a"]];
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const w = walker(s, 260 + i * 280, 470 + r * 350, 280, `Walker ${r * 6 + i + 1}`, cols[(r * 6 + i) % 4], ((r * 6 + i) * 4) % 48); s = w.scene; ids.push(w.id); }
+    for (let r = 0; r < 5; r++) s = plantsRow(s, 40, 40 + r * 9, 480 + r * 85, 47, `p${r}-`);
+    s = { ...s, anim: { ...s.anim!, layers: { ...(s.anim!.layers ?? {}), [ids[2]]: { solo: true } } } };
+    s = note(s, "FOCUS SOLO - 12 walkers + 200 plants; Walker 3 and this note are SOLOED (◐ on their timeline rows). While a layer is soloed,\nplaying and scrubbing calculate only it and what it needs: the status bar shows \"◐ Focus: 2 of 213 layers computed\".\nTurn ◐ off to see (and time) the whole scene. Export always uses everything.");
+    s = { ...s, anim: { ...s.anim!, layers: { ...(s.anim!.layers ?? {}), [s.root[s.root.length - 1]]: { solo: true } } } };      // the note stays visible too
+    return { scene: s, select: ids[2] }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

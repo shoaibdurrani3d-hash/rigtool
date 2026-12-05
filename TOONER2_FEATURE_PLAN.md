@@ -47,7 +47,7 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
 - **GATE:** the owner runs it on the PC. 60 fps = continue on this stack. If not, decide on native code with real numbers.
 - Replaces the outline-bending code from commit 2efced8 for drawing (kept for export).
 
-**A2. Focus solo** - S
+**A2. Focus solo** - S - BUILT 2026-12-05 (see TOONER_PROJECT_NOTES.md "A2 DONE")
 - Solo also skips COMPUTING hidden layers (keys, modifiers, physics, rigs, faces, wind), keeping what the soloed layers depend on
   (parents, colliders, path targets, modifier sources).
 
