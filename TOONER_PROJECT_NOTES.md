@@ -856,3 +856,10 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   slightly at edges, none a lot); 300 shapes changing outline every step: all drawn in the same frame (CPU path: every frame waited for the
   workers). Speed in this emulator: GPU path 110 ms vs CPU 89 ms per such step - real GPU speed must be judged on a real machine.
 - Tests: unit gpuRaster (2); browser c10gpu (5); stage1 (updated: on-the-spot drawing = CPU sync or GPU), stage2 ok.
+
+### NEXT ROUND (2026-12-05): Cartoon Animator-level features - PLAN APPROVED, start with A1
+- Read `TOONER2_FEATURE_PLAN.md` (the approved plan: phases A-H, order, decisions, and section 7 "NEXT SESSION - START HERE" with the
+  full A1 technical design) and `TOONER2_FEATURE_NOTES.md` (every reference the owner sent: FFD, free bones, spring bones, character
+  creation, 360 head, face slots + Smooth Mode, clips / time warp, exaggeration, 3D motion to 2D, Motion Pilot, scenery puppeting,
+  3D view). Owner: new session per feature, Opus 5.5 high, keep everything in md files.
+- Inactive groundwork already on the branch: `core/skin.ts` (outline bending, commit 2efced8) - A1 adds the GPU mesh path on top.

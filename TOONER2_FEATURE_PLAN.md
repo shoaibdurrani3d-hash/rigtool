@@ -288,3 +288,60 @@ iClone Motion Link, mocap suits / gloves / Leap Motion, text-to-speech (needs a 
 2. Webcam face tracking: APPROVED (D3b).
 3. 3D motion files: BVH first (free libraries exist) - FBX also needed?
 4. Model / effort for the build sessions (Fable 5.2 at high effort, or Opus 5.5 at high / xhigh).
+
+---
+
+## 7. NEXT SESSION - START HERE (A1, approved by the owner 2026-12-05)
+
+Owner decisions: plan + order APPROVED; BVH **and** FBX for 3D motion; webcam face tracking APPROVED (D3b); build sessions on
+Opus 5.5 at high effort; start with **A1 GPU mesh renderer + speed test**; new session per feature; keep everything in md files.
+
+Session rules (CLAUDE.md + TOONER_PROJECT_NOTES.md section 0): only the asked change; run only the tests that cover it (one unit file
++ one browser file); short replies, say what was not tested; branch `claude/tooner-studio-phase14q`; after push: `npx tsc --noEmit`,
+CI check with `gh api "repos/shoaibdurrani3d-hash/rigtool/actions/runs?per_page=3" --jq '.workflow_runs[] | [.id,.head_sha[0:7],.status,.conclusion] | @tsv'`,
+installer link https://github.com/shoaibdurrani3d-hash/rigtool/releases/download/tooner2-latest-claude-tooner-studio-phase14q/Tooner2-Setup-x64.exe
+A1's UI is small (two status-bar switches + one example): describe it to the owner in one message before building it.
+
+### A1 technical design (worked out 2026-12-05 by reading the renderer; nothing coded yet)
+
+What exists:
+- `tooner2/src/render/renderer.ts` draws every shape as an INSTANCED QUAD over its cached bitmap (atlas = one texture array).
+  Instance layout `FLOATS = 50`: [0-5] affine rows (a c e / b d f), [6-9] local rect x0 y0 x1 y1, [10-13] uv rect, [14-17] tint,
+  [18] page, [19] haze, [20] seed, [21] fade, [22-25] sway, [26-29] water / rim (`wa`), [30-33] style fx, [34-45] object map,
+  [46] caster id, [47] additive flag, [48-49] SPARE. Attribute locations 0..12 (`sizes = [3,3,4,4,...]`, `offs = [0,3,6,10,...,46]`)
+  are written in THREE places: the constructor's enable loop (~line 275), `shadowPasses`, `drawRange`.
+- Vertex shader `VS` (~line 50): `l = mix(aRect.xy, aRect.zw, q)` per corner `q`, then the affine, then wind sway (`aSw`). Sway is drawn
+  as several horizontal strips (instances) - the same trick works for a mesh grid.
+- `push()` (~line 848, step 3 "instances") writes instances; sway = rows loop. `walk()` builds `Vis` (interface ~line 366) and culls
+  by the shape's box + `pad` + `bendPad` (~line 680).
+- `tooner2/src/core/skin.ts` (commit 2efced8, inactive): smooth binding by RESHAPING outlines (`skinPart`, `skinGeom`, `skinPoint`,
+  `weightsAt`); wired into `applyRigs` (rig.ts: skin pass after the views pass; `RigPart.skin`, `setPartSkin`, `skinNeighbours`);
+  unit test `tests/unit/skin.test.ts` (2, passing).
+
+What to build:
+1. `core/warp.ts`: `type Warp = { kind: "skin"; L: Aff; Li: Aff; b: number[]; k: number; eps: number }` (b = 10 floats per bone:
+   D (6) = posed * rest^-1, rest head (2), rest tip (2); L = shape-local -> character rest space; Li = inverse of shape-local ->
+   character posed space). `warpPoint(w, x, y)` (rest = L*p, weights by segment distance with power k and eps, sum of D_i*rest, back
+   through Li) and `warpBox(w, box)` (sample a 5x5 grid). Later kinds: "cage" (FFD, C1); springs (B3) feed the skin's D matrices.
+2. `types.ts`: `ShapeNode.warp?: Warp` - plain data, rebuilt by every applyRigs; strip it in serialize on save (optional).
+3. `skin.ts`: `skinMode = { mesh: true }`. Mesh mode: `skinPart` sets `warp` on each shape and leaves `geom` = the drawn outline
+   (restore `extra.skin0` if an outline-mode result is there); skip the put when the warp numbers are unchanged. Outline mode
+   (`skinGeom`) stays for SVG / Blender export and comparison.
+4. `renderer.ts`: FLOATS 50 -> 54, new attribute location 13 `aW0` (corner (1,0).xy, corner (0,1).xy); warp flag in d[48] (= aSc.z).
+   VS: `if (aSc.z > .5) l = q.x < .5 ? (q.y < .5 ? aRect.xy : aW0.zw) : (q.y < .5 ? aW0.xy : aRect.zw);` (corners exact, so each cell is
+   two affine triangles). Update the 3 sizes / offs places. `Vis.wp = nd.warp`; culling uses `warpBox`; no sway on warped shapes.
+   `push(..., wp)`: grid nx x ny over the (inset) entry rect, nx / ny = clamp(round(size on screen / 20 px), 2, 24); each cell = one
+   instance: rect = warped (0,0) and (1,1) corners, aW0 = warped (1,0) and (0,1), uv = the cell's sub-rect, d[48] = 1.
+   The bitmap is NEVER re-rasterised for a pose change.
+5. Wireframe: `meshView` flag; the Viewport overlay draws each warped shape's grid in world space; status-bar button "▦ Mesh".
+6. Status-bar switch "Bend: mesh / outline" (`skinMode.mesh`, re-apply rigs) to compare speed and look.
+7. Speed test example in `modes/charExamples.ts` ("15 · Speed test: bending with bones"): 3 biped characters whose limbs are ONE
+   shape each spanning 2-3 bones (skinned with `setPartSkin`), torso, head; a looping procedural walk keyed on `rig.r.*` (48 frames);
+   ~40 swaying plants behind. The status bar already shows "frame N ms · N fps" (Chrome.tsx ~line 161).
+8. Tests: unit `tests/unit/warp.test.ts` (warpPoint equals skinPoint; box covers the bent outline; renderer-free); browser
+   `tests/browser/c11mesh.cjs` (open the example, play, fps / frame ms reported, wireframe on, mesh vs outline pictures nearly equal at
+   one pose, a pose change triggers no new raster jobs in mesh mode). Set `localStorage t2.charTab = "all"` in browser tests.
+9. Notes entry in TOONER_PROJECT_NOTES.md; push; CI; installer; ask the owner to run the speed test on the PC (GATE: 60 fps).
+
+Known A1 limits to state: clicking / selecting a bent part uses its unbent outline; SVG export is unbent until `skinGeom` is used
+there; inner shade / masks on a bent shape do not bend yet.
