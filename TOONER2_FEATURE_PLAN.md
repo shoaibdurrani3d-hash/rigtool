@@ -399,3 +399,26 @@ Proposed order (one session each): V1 editor steps 1-4 + box-select + style -> V
 V4 360 views (E3) + turn widgets -> V5 link to the 3D pose / animation widget (plan D6 / G2).
 **Status:** V1 DONE 2026-12-05 (notes: "V1 DONE"). The New character section moved into editor step ① already (part of item 4); the
 rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed ("coming next") until V3 / V4.
+
+### V2 plan (proposed 2026-12-05, waiting for approval; mockup tests/browser/mockups-v2-modes.py -> m8)
+- **Mode switch** at the top of the Character panel: ⬚ Object · ✎ Edit · 🦴 Pose + 🙂 Face (the face rig, as today). Replaces the
+  Build & rig / Poses & animation tabs. Tab = Object <-> Edit, Ctrl+Tab = Pose. Remembered per document tab.
+- **Left tool strip per mode** (only that mode's tools): Object = Select (V), Stage (G), Free transform (Q). Edit = Edit points (D), Pen,
+  Curve pen, Freehand, Brush, Rectangle, Ellipse, Polygon, Star, + / − point, Liquify, Gradient, Free transform. Pose = Pose (B), Stage (G).
+  Pressing a tool key of another mode switches to that mode.
+- **Canvas per mode:** Object = a click selects the whole character, bones hidden. Edit = a click selects one part, the other parts of
+  that character fade to 25 %, shapes drawn while a part is chosen go into that part. Pose = bones, IK handles, pins (today's Pose tool).
+- **Object cards:** "▶ Examples" menu (one dropdown, replaces the list) · character card (Size, Opacity, 🦴 Character Editor…, ＋ New
+  character…) · Turn (view slider + 8 view chips; stays until the V4 turn widget) · Props in hands · Character (Remove skeleton).
+- **Edit cards:** Part chips · Look of the part (fill, line, picture into the shape) · the part in this view (own drawing here, hide in
+  this view, shape sets, between views: morph / swap) + Views studio… (both move to editor step ⑥ in V4) · tool options (liquify,
+  brush, transform) as today. With no character selected: the drawing tools + "＋ New character…" (draw, select, use in step ①).
+- **Pose cards:** Pose (◆ Key pose, ↺ Rest pose, ⇋ Mirror, Auto-key, 📍 Unpin all) · selected bone's turn values (turn, forward /
+  back, toward front, own view turn, ◆ keys) with a line "Bone setup is in the Character Editor › IK / FK" · Turn presets · Pose &
+  animation library · 3D stage & timing.
+- **Removed:** tools Fit joints (J), Add bones (K), Bind parts to nearest; bone name / role / side / limits / lock / delete / remove in
+  the Pose card (all in the editor); the Examples list; the Draw section (its tools are Edit mode's strip).
+- **Style:** the editor's card style for the whole Character panel (13.5 px bold headings, label / control rows with hover, blue hover on
+  buttons, one blue main button per card).
+- **Tests:** tests that open tabs (`.char-tab`, `t2.charTab = "all"`) switch modes instead; tests of the removed bone setup / Add bones /
+  Bind controls move to the editor flow; new unit test (mode -> tools / visibility) + browser test (modes, Tab keys, fading, cards).
