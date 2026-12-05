@@ -21,7 +21,7 @@ export const SLOTS = [0, 45, 90, 135, 180] as const;
 export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
-export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean }      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
+export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean; ik?: boolean; bend?: 1 | -1 }      // E2: ik = this end bone drags its limb (IK handle; default: hands / feet); bend = which way the limb's middle joint bends (on the lower bone)      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
 export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin }      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
 // pose = bone turns (deg); z = how far a bone swings toward the character's FRONT (-1 back .. 1 forward: drives front / behind and
 // foreshortening, C2); vo = a bone's own turn on top of the view (deg: the head looks over the shoulder - its subtree is drawn in that view);
@@ -249,7 +249,7 @@ export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number,
     }
     return { r, over: overLimits(r, [upperId, lowerId]) };
   };
-  const pref = cur >= 0 ? 1 : -1, A = solve(pref), B = solve(-pref);
+  const pref = lo.bend ?? (cur >= 0 ? 1 : -1), A = solve(pref), B = solve(-pref);      // E2: a set bend direction wins (unless only the other way keeps the limits)
   return clampRig((B.over + 1e-6 < A.over ? B : A).r);
 }
 // the chain IK drags from an end bone (hand -> forearm + upper arm, foot -> shin + thigh); else the bone and its parent
@@ -361,6 +361,14 @@ export function depthOrder(rig: Rig, a: number, kids: Id[]): Id[] {
   return [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)];
 }
 // the pose with the pins held: each pinned hand / foot's limb bends (two-bone IK) so its end stays on the pin
+// E2: does this bone carry an IK handle (drag it = its limb reaches)? Set per bone in the Character Editor (Bones & IK); default hands / feet
+export const isIkEnd = (r: Rig, b: Bone) => (b.ik ?? (b.role === "hand" || b.role === "foot")) && !!ikChain(r, b.id);
+// E2 test pose: the pose seen in a mirror (left <-> right; side turns flip, forward swings stay)
+export function mirrorPose(r: Rig): Pick<Rig, "pose" | "fw"> {
+  const cp = counterparts(r), pose: Record<string, number> = {}, fw: Record<string, number> = {};
+  for (const b of r.bones) { const t = cp.get(b.id) ?? b.id, p = r.pose[t], f = r.fw?.[t]; if (p) pose[b.id] = -p; if (f) fw[b.id] = f; }
+  return { pose, fw };
+}
 export function withPins(rig: Rig, a: number): Rig {
   if (!rig.pins || !Object.keys(rig.pins).length) return rig;
   let r = rig;

@@ -9,7 +9,7 @@
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { addBone, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Rig, type Slot } from "../core/rig";
+import { isIkEnd, addBone, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Rig, type Slot } from "../core/rig";
 import { rigAuto, setKey } from "../core/anim";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -109,13 +109,13 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         if (S().playing) useApp.setState({ playing: false });      // keys never fight a drag
         useBones.getState().set({ sel: { char: h.char, bone: h.bone }, multi: [h.bone] }); S().select([h.char]);
         const r = rigOf(sc.nodes[h.char])!, b = r.bones.find((q) => q.id === h.bone)!, now = performance.now();
-        if (!fit && h.what === "tip" && (b.role === "hand" || b.role === "foot") && now - last < 350) {      // double-click a hand / foot: pin / unpin
+        if (!fit && h.what === "tip" && isIkEnd(r, b) && now - last < 350) {      // double-click a hand / foot: pin / unpin
           const pins = { ...(r.pins ?? {}) }; if (pins[b.id]) delete pins[b.id]; else { const q = pinPoint(r, b.id); if (q) pins[b.id] = q; }
           S().setScene(setRig(sc, h.char, (q) => ({ ...q, pins })), pins[b.id] ? "Pin " + b.name : "Unpin " + b.name); last = 0; lastPin.t = performance.now(); return;
         }
         last = now;
         if (!fit && b.lock && h.what === "tip") { S().say(`${b.name} is locked (bone settings)`); return; }
-        drag = { base: sc, char: h.char, bone: h.bone, what: h.what, ik: !fit && !p.alt && (b.role === "hand" || b.role === "foot") };
+        drag = { base: sc, char: h.char, bone: h.bone, what: h.what, ik: !fit && !p.alt && isIkEnd(r, b) };
       },
       move(p) {
         if (box) { if (p.buttons) { box.x1 = p.wx; box.y1 = p.wy; } return; }
@@ -159,7 +159,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
             if (L.lock) { x.fillStyle = "#9aa3b5"; x.fillRect((L.h[0] + L.t[0]) / 2 - 3 * px, (L.h[1] + L.t[1]) / 2 - 3 * px, 6 * px, 6 * px); }
             x.beginPath(); x.arc(L.h[0], L.h[1], (fit ? 5 : 3) * px, 0, Math.PI * 2); x.fillStyle = fit ? "#ffffff" : col; x.fill(); x.strokeStyle = "rgba(10,14,24,0.85)"; x.lineWidth = 1 * px; x.stroke();
             if (!fit && L.root) { x.lineWidth = 2 * px; x.strokeStyle = "#ffffff"; x.strokeRect(L.h[0] - 7 * px, L.h[1] - 7 * px, 14 * px, 14 * px); x.strokeStyle = col; x.strokeRect(L.h[0] - 5 * px, L.h[1] - 5 * px, 10 * px, 10 * px); }
-            if (!fit && (L.role === "hand" || L.role === "foot")) {
+            if (!fit && isIkEnd(r, r.bones.find((q) => q.id === L.id)!)) {
               const pinned = !!r.pins?.[L.id]; x.beginPath(); x.arc(L.t[0], L.t[1], 6.5 * px, 0, Math.PI * 2); x.fillStyle = pinned ? col : "rgba(255,255,255,0.7)"; x.fill(); x.lineWidth = 2 * px; x.strokeStyle = pinned ? "#ffffff" : col; x.stroke();
               if (pinned) { x.fillStyle = "#ffffff"; x.font = `bold ${10 * px}px system-ui`; x.fillText("📌", L.t[0] + 6 * px, L.t[1] - 6 * px); }
             }

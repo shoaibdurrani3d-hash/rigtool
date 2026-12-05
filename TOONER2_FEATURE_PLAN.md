@@ -363,5 +363,5 @@ order section, bend controls) and the automatic binding on import were wrong. On
    base model faded behind; per part per view: move / scale / rotate, warp cage, edit points, hide, layer front / back; unset views
    blend from neighbours. Viewport after Done: select the body -> body turn widget (keys at the playhead); select the head -> the
    head's own widget. Views stored by (yaw, pitch) so a future 3D bone rig drives body and head views separately.
-Sessions: E1 = editor window + Attach tab + remove the B1 sidebar pieces (BUILT 2026-12-05, notes "E1 DONE"); E2 = Bones & IK tab; E3 = 360 views tab + viewport widgets.
+Sessions: E1 = editor window + Attach tab + remove the B1 sidebar pieces (BUILT 2026-12-05, notes "E1 DONE"); E2 = Bones & IK tab (BUILT 2026-12-05, notes "E2 DONE"); E3 = 360 views tab + viewport widgets.
 Mockups: rig-editor-mockup.png, mockA.png (Bones & IK), mockB2.png (360 body views), mockC2.png (viewport widgets) - sent to the owner.

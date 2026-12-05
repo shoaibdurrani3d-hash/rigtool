@@ -496,3 +496,5 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .ced-guide table { border-collapse: collapse; margin: 6px 0; width: 100%; } .ced-guide th, .ced-guide td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; } .ced-guide th { background: var(--panel2); }
 .ced-guide-x { position: absolute; right: 10px; top: 10px; }
 .char-open-row { display: flex; gap: 4px; align-items: center; margin: 4px 0 8px; } .char-open-row select { flex: 1; }
+.ced-win.tab-bones { grid-template-rows: 38px 36px 0 1fr 48px; } .ced-win.tab-bones .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
+.ced-bone-name { width: 100%; font-weight: 600; margin-bottom: 4px; } .ced-sec input.num { width: 52px; } .ced-sec .row { margin: 3px 0; gap: 4px; }

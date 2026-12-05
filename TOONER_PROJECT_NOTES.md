@@ -961,3 +961,22 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
 - Tests: `tests/unit/charImport.test.ts` (7: + names from Inkscape / Illustrator, guide copies equal), `tests/browser/c13editor.cjs`
   (22 checks: + test pose / reset with no history, test motion, zoom, background, snap, add bone from the hand end (snapped), delete
   bone, naming guide, button with nothing selected, double-click reopens).
+
+### E2 DONE (2026-12-05): Character Editor ② Bones & IK tab (mockup mockA.png)
+- Tab "bones" (`useCharEditor.tab`, `setTab` resets any test pose; the slot row collapses: `.ced-win.tab-bones`). The art shows faded
+  (30% opacity), overlay = bones (display settings), joints, IK handles ○ at the tips of IK ends, the body handle □ at the root's head,
+  pins as red dots, the selected bone white (`useCharEditor.bone`).
+- Tools (`TOOLS_B`): ✋ Pose (click a bone = select; drag a bone = FK `turnBone` + `clampRig` (limits); drag ○ = IK `solveIK2` on
+  `ikChain` (pins kept); drag □ = `moveRoot` (pinned hands / feet stay); locked bones refuse), ➕ Add bone, 📍 Pin (click ○ = pin /
+  unpin with `pinPoint`), ✥ Fit joints. All posing / pins / body moves are a TEST (`testSet` -> `preview`, no history): ↺ Rest pose sets
+  every bone to rest (still a test), another tab / Done / Cancel restore the pose the character had when the editor opened.
+- Right column `BonePanel` (SAVED, history): name (rename), Mode FK / IK (`Bone.ik`), IK chain label, Bend ↻ / ↺ / auto (`Bone.bend` on
+  the chain's lower bone; `solveIK2` prefers it unless only the other way keeps the limits), Limit the turn (min / max), Limit the
+  forward / back swing (persons: fwMin / fwMax), Lock bone, Remove bone (root refused). "Bone helpers": show bones / IK handles / pins,
+  colour by side or one colour, size, opacity (localStorage t2.cedDisp). "Test pose": ↺ Rest pose, ⇋ Mirror pose (`mirrorPose`), ▶ Test motion.
+- core/rig.ts: `Bone.ik`, `Bone.bend`, `isIkEnd` (default hands / feet; needs two bones above), `mirrorPose`. ui/boneTool.ts (the main
+  Pose tool) uses `isIkEnd` for its IK handles, IK drags and double-click pins, so the editor's FK / IK setting applies there too.
+- Tests: `tests/unit/bonesIk.test.ts` (3), `tests/browser/c14bones.cjs` (12 checks, real mouse: tab, select + rename, IK reach (wrist
+  0 px from the pointer), bend direction, FK hand, limits clamp, lock, pin + body move (pinned foot 0 px), mirror, display saved, Done
+  keeps settings and drops the test). c13editor.cjs (Attach tab) re-run: all ok.
+- NEXT: E3 (③ 360 body views + viewport turn widgets), new session.
