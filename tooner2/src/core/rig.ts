@@ -9,6 +9,7 @@
 // nothing changed (the renderer caches by node identity). A shape edited while the view sits exactly on a drawn slot writes back into it.
 import { applyStage } from "./stage";
 import { applyFaces } from "./face";
+import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import type { Geom, Id, Scene, SceneNode } from "./types";
 import { affInv, affMul, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
@@ -21,7 +22,7 @@ export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
 export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean }      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
-export interface RigPart { node: Id; bone: string; bind: Aff }      // bind = the part's matrix in its bone's rest frame
+export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin }      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
 // pose = bone turns (deg); z = how far a bone swings toward the character's FRONT (-1 back .. 1 forward: drives front / behind and
 // foreshortening, C2); vo = a bone's own turn on top of the view (deg: the head looks over the shoulder - its subtree is drawn in that view);
 // fw = the bone's FORWARD / BACK swing (deg, + = its tip goes toward the character's front); pose is then its side-to-side turn as seen from
@@ -395,16 +396,28 @@ export function applyRigs(s0: Scene): Scene {
       if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv)); return; }
       const d = drawOf(n); if (!d) return;
       const left = mirror !== pa.mirror, cur = editTarget(d, pa.a, sv, left);
-      if (cur && n.visible && !DERIVED.has(n.geom) && !allGeoms(d).includes(n.geom)) {      // edited on its slot: keep it there
+      if (cur && n.visible && !DERIVED.has(n.geom) && !isSkinned(n.geom) && !allGeoms(d).includes(n.geom)) {      // edited on its slot: keep it there
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
       const g = drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
       if (g === undefined) return;
       if (g === null) { if (n.visible) put({ ...n, visible: false }); return; }
+      if (isSkinned(n.geom) && (n.extra as { skin0?: Geom } | undefined)?.skin0 === g && n.visible) return;      // already bent from this drawing
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
     };
     for (const c of ch.children) eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0);
+    // smooth binding: skinned parts bend with every bone they follow (core/skin.ts)
+    if (rig.parts.some((p) => p.skin?.bones.length)) {
+      const RM = poseBones({ ...rig, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, a);
+      const sb = (id: string): SkinBone | null => { const b = rig.bones.find((q) => q.id === id), m = M.get(id), r = RM.get(id); if (!b || !m || !r) return null; return { id, D: affMul(m, affInv(r)), h: [r[4], r[5]], t: boneTip(r, restAt(b, ev.get(id)?.a ?? a).len) }; };
+      for (const p of rig.parts) {
+        if (!p.skin?.bones.length) continue;
+        const bones = [...new Set([p.bone, ...p.skin.bones])].map(sb).filter((q): q is SkinBone => !!q), bm = M.get(p.bone), br = RM.get(p.bone); if (!bm || !br || bones.length < 1) continue;
+        const F = ev.get(p.bone)?.mirror ? FLIP : ([1, 0, 0, 1, 0, 0] as Aff);
+        skinPart(get, put, p.node, affMul(affMul(br, p.bind), F), affMul(affMul(bm, p.bind), F), bones, p.skin.soft);
+      }
+    }
     // draw order: the view's own order, then the limbs that swing in front of / behind the body
     const cur = get(id) as typeof ch, ord = rig.order?.[nearestSlot(a)];
     let kids = cur.children;
@@ -608,4 +621,21 @@ export function bipedOrder(part: (bone: string) => Id | undefined): Partial<Reco
     180: ["face", ...A("L"), ...A("R"), ...L("L"), ...L("R"), "hips", "chest", "head"],
   };
   return Object.fromEntries(SLOTS.map((q) => [q, keys[q].map(part).filter((x): x is Id => !!x)])) as never;
+}
+// ---- smooth binding (core/skin.ts) ----
+// the bones a part bends with by default: its own, its parent, and its children (a limb: the next bone down the same side)
+export function skinNeighbours(rig: Rig, boneId: string): string[] {
+  const b = rig.bones.find((q) => q.id === boneId); if (!b) return [];
+  const kids = rig.bones.filter((q) => q.parent === boneId && (b.side === "C" ? q.side === "C" : true)).map((q) => q.id);
+  return [...new Set([...(b.parent ? [b.parent] : []), boneId, ...kids])];
+}
+// switch a part's smooth binding on (with its neighbour bones, or the given ones) / off (its outline goes back to the drawn one)
+export function setPartSkin(s: Scene, charId: Id, partId: Id, on: boolean, soft = 0.5, bones?: string[]): Scene {
+  const r = rigOf(s.nodes[charId]); if (!r) return s; const p = r.parts.find((q) => q.node === partId); if (!p) return s;
+  let out = s;
+  if (!on) {
+    const nodes = { ...s.nodes }; unskinPart((id) => nodes[id], (n) => { nodes[n.id] = n; }, partId); out = { ...s, nodes };
+  }
+  const skin = on ? { bones: bones ?? skinNeighbours(r, p.bone), soft } : undefined;
+  return setRig(out, charId, (q) => ({ ...q, parts: q.parts.map((x) => (x.node === partId ? (skin ? { ...x, skin } : (({ skin: _s, ...rest }) => rest)(x)) : x)) }));
 }

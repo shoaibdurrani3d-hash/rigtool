@@ -1,0 +1,68 @@
+// Smooth binding ("skin", owner 2026-12-05: "attach the part working perfectly with bones, no glitches"). A part bound rigidly to one bone
+// breaks at the joint (the elbow shows a gap / a hard corner). A skinned part follows SEVERAL bones: every outline point is moved by a blend
+// of its nearby bones (weights from its distance to each bone in the rest pose, smoothness = how far the blend reaches), so a sleeve, a leg
+// or a fish body bends round the joint in one piece. Straight edges are cut into short pieces first so they can bend.
+// The part keeps its rigid transform from its own bone (so picking, outlines and z-order are unchanged); only its shapes' outlines are
+// corrected. The undeformed outline is kept in `extra.skin0` (plus a hash of the last output, so a hand edit is noticed and becomes the
+// new base). Pure: the same pose gives the same outline.
+import type { Geom, Id, SceneNode } from "./types";
+import { affApply, affInv, affMul, affOf, hashStr, type Aff } from "./geom";
+import { geomToPaths, mapPaths, parseD, toD, type SubPath } from "./paths";
+
+// bones: the bones the part follows (its own bone is always one of them); soft 0..1 (0 = short blend near the joint, 1 = very smooth)
+export interface Skin { bones: string[]; soft: number }
+export interface SkinBone { id: string; D: Aff; h: [number, number]; t: [number, number] }      // D = posed * rest^-1; h / t = the rest segment
+const SKINNED = new WeakSet<object>();
+export const isSkinned = (g: unknown) => typeof g === "object" && g !== null && SKINNED.has(g);
+
+function segDist(px: number, py: number, h: [number, number], t: [number, number]) {
+  const vx = t[0] - h[0], vy = t[1] - h[1], L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((px - h[0]) * vx + (py - h[1]) * vy) / L2));
+  return Math.hypot(px - h[0] - vx * u, py - h[1] - vy * u);
+}
+// the weights of each bone at a rest point (normalised); k = falloff power (smooth = low)
+export function weightsAt(x: number, y: number, bones: SkinBone[], k: number, eps: number): number[] {
+  const w = bones.map((b) => 1 / Math.pow(segDist(x, y, b.h, b.t) + eps, k)), s = w.reduce((a, b) => a + b, 0) || 1;
+  return w.map((q) => q / s);
+}
+export function skinPoint(x: number, y: number, bones: SkinBone[], k: number, eps: number): [number, number] {
+  const w = weightsAt(x, y, bones, k, eps); let ox = 0, oy = 0;
+  bones.forEach((b, i) => { if (w[i] < 1e-5) return; const [qx, qy] = affApply(b.D, x, y); ox += qx * w[i]; oy += qy * w[i]; });
+  return [ox, oy];
+}
+const pathsOf = (g: Geom): SubPath[] | null => (g.type === "path" ? parseD(g.d) : g.type === "text" ? null : geomToPaths(g));
+const CACHE = new WeakMap<object, { key: string; out: Geom }>();
+// one shape's outline bent: L = shape-local -> character rest space, Lp = shape-local -> character space as the part is now posed
+export function skinGeom(g: Geom, L: Aff, Lp: Aff, bones: SkinBone[], soft: number, len: number): Geom {
+  const key = JSON.stringify([L, Lp, bones.map((b) => b.D), soft]).replace(/(\.\d{4})\d+/g, "$1");
+  const c = CACHE.get(g); if (c && c.key === key) return c.out;
+  const sp = pathsOf(g); if (!sp) return g;
+  const k = 2 + (1 - Math.max(0, Math.min(1, soft))) * 6, eps = Math.max(0.5, len * (0.04 + 0.2 * soft)), Li = affInv(Lp);
+  const out = mapPaths(sp, (x, y) => { const [rx, ry] = affApply(L, x, y), [px, py] = skinPoint(rx, ry, bones, k, eps); return affApply(Li, px, py); }, 6);
+  const ev = g.type === "path" && g.evenodd;
+  const res: Geom = { type: "path", d: toD(out), ...(ev ? { evenodd: true } : {}) };
+  SKINNED.add(res); CACHE.set(g, { key, out: res }); return res;
+}
+const hashGeom = (g: Geom) => hashStr(JSON.stringify(g));
+// bend every shape of a part. partRest / partPose = the part node's matrix in character space (rest pose / now). Returns the changed nodes
+export function skinPart(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, partRest: Aff, partPose: Aff, bones: SkinBone[], soft: number) {
+  const len = bones.reduce((a, b) => a + Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]), 0) / Math.max(1, bones.length);
+  const eat = (id: Id, Lr: Aff, Lp: Aff) => {
+    const n = get(id); if (!n) return;
+    if (n.kind === "group") { for (const c of n.children) { const q = get(c); if (q) eat(c, affMul(Lr, affOf(q.t)), affMul(Lp, affOf(q.t))); } return; }
+    if (n.kind !== "shape") return;
+    const ex = (n.extra ?? {}) as { skin0?: Geom; skinH?: string };
+    // the undeformed outline: kept from before, unless the shape was changed by hand / by its view drawing since the last bend
+    const base = ex.skin0 && (isSkinned(n.geom) || hashGeom(n.geom) === ex.skinH) ? ex.skin0 : n.geom;
+    const out = skinGeom(base, Lr, Lp, bones, soft, len);
+    if (out === n.geom && ex.skin0 === base) return;
+    put({ ...n, geom: out, extra: { ...(n.extra as object), skin0: base, skinH: hashGeom(out) } as never });
+  };
+  const n = get(partId); if (!n) return;
+  if (n.kind === "group") { for (const c of n.children) { const q = get(c); if (q) eat(c, affMul(partRest, affOf(q.t)), affMul(partPose, affOf(q.t))); } }
+  else eat(partId, partRest, partPose);
+}
+// undo a skin: every shape back to its undeformed outline
+export function unskinPart(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id) {
+  const eat = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(eat); return; } const ex = n.extra as { skin0?: Geom } | undefined; if (n.kind === "shape" && ex?.skin0) { const { skin0, skinH, ...rest } = ex as { skin0: Geom; skinH?: string }; void skinH; put({ ...n, geom: skin0, extra: rest as never }); } };
+  eat(partId);
+}

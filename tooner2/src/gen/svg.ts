@@ -144,7 +144,7 @@ const num = (v: string | undefined, d = 0) => { const q = parseFloat(v ?? ""); r
 const pathBox = (d: string) => { const n = (d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).map(Number); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i + 1 < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); } return { x0, y0, x1, y1 }; };
 
 // hidden = layers saved hidden by Tooner (data-t2-hidden): imported, but they start switched off; cat = the template's library category
-export interface SvgResult { parts: UserPart[]; warnings: string[]; box: { x0: number; y0: number; x1: number; y1: number }; hidden: string[]; cat?: string }
+export interface SvgResult { parts: UserPart[]; warnings: string[]; box: { x0: number; y0: number; x1: number; y1: number }; hidden: string[]; cat?: string; chains: number[][]; groupNames: Record<number, string> }      // chains = each part's <g> ids, outermost first; groupNames = their id / data-name (character import)
 export function svgToParts(src: string): SvgResult {
   const root = parseXML(src), warnings: string[] = [];
   const svg = (() => { let s: El | null = null; walkAll(root, (e) => { if (!s && e.tag === "svg") s = e; }); return s as El | null; })();
@@ -188,13 +188,13 @@ export function svgToParts(src: string): SvgResult {
     return c ? { type: "solid", color: alpha < 0.999 ? c + h2(alpha * 255) : c } : null;
   };
   const hidden: string[] = [];
-  const chains: number[][] = []; let gidN = 0;      // object maps (9d): each part's chain of <g> groups
+  const chains: number[][] = [], groupNames: Record<number, string> = {}; let gidN = 0;      // object maps (9d): each part's chain of <g> groups
   const visit = (e: El, m: M, inh: Record<string, string>, layer: string, op: number, ch: number[] = []) => {
     const s = styleOf(e, inh);
     if (e.attrs["data-t2-hidden"] === "1" && e.tag === "g" && !layer) { delete s.display; delete s.visibility; const nm0 = e.attrs["data-name"] || e.attrs.id || ""; if (nm0 && !hidden.includes(nm0)) hidden.push(nm0); }      // a Tooner layer saved hidden
     if (s.display === "none" || s.visibility === "hidden" || ["defs", "clipPath", "mask", "symbol", "style", "title", "desc", "metadata", "linearGradient", "radialGradient", "pattern", "filter", "marker"].includes(e.tag)) return;
     const mm = mul(m, parseTransform(e.attrs.transform)), o = op * num(s.opacity, 1), nm = e.attrs["data-name"] || e.attrs.id || "";
-    if (e.tag === "g" || e.tag === "svg" || e.tag === "a") { const ch2 = e.tag === "g" ? [...ch, ++gidN] : ch; for (const k of e.kids) visit(k, e === svg ? I : mm, s, layer || (e !== svg && e.tag === "g" ? nm || "" : ""), o, ch2); return; }
+    if (e.tag === "g" || e.tag === "svg" || e.tag === "a") { const ch2 = e.tag === "g" ? [...ch, ++gidN] : ch; if (e.tag === "g" && nm) groupNames[gidN] = nm; for (const k of e.kids) visit(k, e === svg ? I : mm, s, layer || (e !== svg && e.tag === "g" ? nm || "" : ""), o, ch2); return; }
     if (e.tag === "use") { const ref = ids.get((e.attrs.href || e.attrs["xlink:href"] || "").replace(/^#/, "")); if (ref) visit(ref, mul(mm, [1, 0, 0, 1, num(e.attrs.x), num(e.attrs.y)]), s, layer, o, ch); return; }
     let d = "";
     const a = e.attrs;
@@ -230,5 +230,5 @@ export function svgToParts(src: string): SvgResult {
     const g = chains[i].find((q) => area(gbox.get(q)!) < A * 0.5);
     p.obj = see ? (g !== undefined ? "g" + g + "~" : "-") : g !== undefined ? "g" + g : area(pathBox(p.d)) < A * 0.5 ? "p" + i : "-";      // "~" = shading over that object: lit by its map, not part of its form
   });
-  return { parts, warnings: [...new Set(warnings)], box, hidden, ...(svg.attrs["data-t2-cat"] ? { cat: svg.attrs["data-t2-cat"] } : {}) };
+  return { parts, warnings: [...new Set(warnings)], box, hidden, chains, groupNames, ...(svg.attrs["data-t2-cat"] ? { cat: svg.attrs["data-t2-cat"] } : {}) };
 }
