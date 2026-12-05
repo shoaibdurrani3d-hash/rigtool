@@ -62,8 +62,15 @@ The **🦴 Character Editor** goes step by step. The steps are at the top: the c
    rest** puts the others on their nearest bone. Drag a box on empty space (or Ctrl+click) to select several parts and attach them
    together, rigid or bending. **Test pose** / **Test motion** check it live; drag rows in **Layer order** for front / behind.
 4. **IK / FK** - click a bone for its settings: name, role, side, FK / IK, bend direction, limits, lock. Drag a box for several bones.
-5. Press **Done**. Reopen it any time: select the character and press **🦴 Character Editor…** at the top of Build & rig, or
-   double-click the character.
+   **Bend & mesh** (step 5) sets how arms and legs bend - see section 5.
+5. **360 views** (step 6) - click a dot on the right to look from that side (Side L … Front … Side R, Up / Level / Down; ⟲ Back half
+   for the back). Drag a part = move it in THAT view only (an arm a bit behind the body in ¾, the head lower seen from above); its
+   card has Scale, Turn, Hide here and Reset. Views you did not set blend from their neighbours, the left side uses the right side
+   mirrored (⇋ Mirror, → Copy to neighbours). The dashed outline is the front view. "Drawing in this view" gives a part its own
+   drawing for a view (a profile nose, the back of the head) and opens the 🎨 Views studio.
+6. Press **Done**. Reopen it any time: select the character and press **🦴 Character Editor…** at the top of Build & rig, or
+   double-click the character. To turn the character, use the dot widget in **⬚ Object › Turn** (or the same widget next to the
+   character on the canvas): click a dot or drag between dots; ◆ keys it at the playhead.
 
 ## 5. Rubber / elastic arms and legs
 

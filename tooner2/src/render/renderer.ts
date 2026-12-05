@@ -587,13 +587,13 @@ export class Renderer {
         const df = dfr + (eff?.df ?? 0);
         if ((df || Math.abs(tm - time) > 1e-9) && scene.anim?.tracks[id]) nd = poseNode(scene, nd, tm * fpsA + df) as typeof nd;      // staggered / stepped / echoed: its keys at its own time
         const ph = phAt(tm)?.get(id);
-        const t = eff || ph ? { x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
+        const t = eff || ph ? { k: nd.t.k, x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
         let local = affMul(parent, affOf(t));
         let o = op * nd.opacity * (eff?.op ?? 1);
         const tmu = tmCur && nd.kind === "shape" ? (nd.extra as { tmu?: TMU } | undefined)?.tmu : undefined;
         if (tmu && tmCur && nd.kind === "shape") {      // Text Motion: this letter / word / line's state now (moves about its own centre, fades, blurs, counts / scrambles)
           const g0 = nd.geom as Extract<ShapeNode["geom"], { type: "text" }>, q = tmu.layer === "plate" ? tmPlateState(tmCur.spec.anim, tmu.n, tm * fpsA) : tmState(tmCur.spec.anim, tmu, tm * fpsA, fpsA, g0.size, tmCur.all);
-          if (q.dx || q.dy || q.rot || q.sx !== 1 || q.sy !== 1) local = affMul(parent, affOf({ x: t.x + q.dx, y: t.y + q.dy, rot: t.rot + q.rot, sx: t.sx * q.sx, sy: t.sy * q.sy }));
+          if (q.dx || q.dy || q.rot || q.sx !== 1 || q.sy !== 1) local = affMul(parent, affOf({ k: t.k, x: t.x + q.dx, y: t.y + q.dy, rot: t.rot + q.rot, sx: t.sx * q.sx, sy: t.sy * q.sy }));
           o *= q.op;
           const bl = Math.round(q.blur / 2) * 2, txt = q.text !== undefined && g0.type === "text" && q.text !== g0.text ? q.text : undefined, hic = q.hi && tmu.layer === "face" ? q.hi : undefined;
           if (bl > 0 || txt !== undefined || hic) {      // a changed copy, reused frame to frame (stable raster keys)
@@ -611,7 +611,7 @@ export class Renderer {
         const apA = appearOf(nd) ?? (nd.kind === "group" ? (() => { const cs0 = cardOf(nd); return cs0 ? cardAnim(cs0.anim) : null; })() : null);
         if (apA) {      // appears / leaves on its own (card parts one after another, the card itself)
           const q = tmState(apA, { i: 0, n: 1, layer: "face" }, tm * fpsA, fpsA, 120);
-          if (q.dx || q.dy || q.rot || q.sx !== 1 || q.sy !== 1) local = affMul(parent, affOf({ x: t.x + q.dx, y: t.y + q.dy, rot: t.rot + q.rot, sx: t.sx * q.sx, sy: t.sy * q.sy }));
+          if (q.dx || q.dy || q.rot || q.sx !== 1 || q.sy !== 1) local = affMul(parent, affOf({ k: t.k, x: t.x + q.dx, y: t.y + q.dy, rot: t.rot + q.rot, sx: t.sx * q.sx, sy: t.sy * q.sy }));
           o *= q.op; if (o <= 0) continue;
         }
         const cu = nd.kind === "shape" ? (nd.extra as { cardu?: { role: string; w?: number; values?: { f: number; v: number }[]; fmt?: "%" | "value" | "none"; max?: number; ref?: Id; r?: number } } | undefined)?.cardu : undefined;

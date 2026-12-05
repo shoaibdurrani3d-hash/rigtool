@@ -3,7 +3,7 @@
 // i = how the next segment arrives at it (linear / ease = slow in). "Easy ease" = both ease.
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
-import { applyRigs, charOf, getRigProp, rigKeyProps, rigOf, setRigProp } from "./rig";
+import { applyRigs, charOf, depthNeighbours, getRigProp, rigKeyProps, rigOf, setRigProp } from "./rig";
 import { FACE_KEYS, faceOf, getFaceProp, setFaceProp } from "./face";
 import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
@@ -213,6 +213,10 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
       for (let k = fi; k >= Math.max(0, fi - 96); k--) { const a = at(k), b = at(k + 1); if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-3) { n = setProp(n, "rig.stage.h", (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI); break; } }
     }
     if (n !== n0) { nodes ??= { ...out.nodes }; nodes[id] = n; }
+    const rn = rigOf(n); if (rn && n !== n0) {      // V4: the pose a frame (step) before and after, for the layering's 2-of-3 vote (no one-frame flicker)
+      const k = Math.max(1, rigOf(charOf(s, id) ?? undefined)?.step ?? 1), at = (g: number) => { let q = n0; for (const p in A.tracks[id]) if (p.startsWith("rig.")) { const v = valueAt(A.tracks[id][p], g); if (v !== undefined && getProp(q, p) !== v) q = setProp(q, p, v); } return rigOf(q)!; };
+      depthNeighbours.set(rn, [at(fi - k), at(fi + k)]);
+    }
   }
   return applyRigs(applyFollow(nodes ? { ...out, nodes } : out), keep);      // callout labels that follow a moving target; characters posed by their rigs
 }

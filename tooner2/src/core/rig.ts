@@ -11,6 +11,7 @@ import { applyStage } from "./stage";
 import { applyFaces } from "./face";
 import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
+import { offsetAff, offsetAt, type ViewTable } from "./views";
 import type { Geom, Id, Scene, SceneNode } from "./types";
 import { affInv, affMul, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
@@ -35,7 +36,7 @@ export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin }     
 // bends (IK) to keep them there whatever the body does - crouch by lowering the hips, the feet stay planted. Persons (twoAngles): both are
 // in 3D, x = to the side as seen from the front, z = toward the character's front, so they turn with the view (a pin: from its limb's
 // hip / shoulder)
-export interface Rig { root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -329,7 +330,7 @@ export function geomAt(v: Views, a: number, auto = false): Geom | null | undefin
 export const isDrawnSlot = (v: Views, a: number) => SLOTS.some((q) => q === a && q in v);
 
 // ---- pose every character in the scene ----
-const decompose = (m: Aff) => { const sx = Math.hypot(m[0], m[1]), rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI, sy = sx > 1e-9 ? (m[0] * m[3] - m[1] * m[2]) / sx : 1; return { x: m[4], y: m[5], rot, sx, sy }; };
+const decompose = (m: Aff) => { const sx = Math.hypot(m[0], m[1]), rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI, sy = sx > 1e-9 ? (m[0] * m[3] - m[1] * m[2]) / sx : 1, k = sx > 1e-9 ? (m[0] * m[2] + m[1] * m[3]) / sx : 0; return Math.abs(k) > 1e-6 ? { x: m[4], y: m[5], rot, sx, sy, k } : { x: m[4], y: m[5], rot, sx, sy }; };      // V4: the shear too (a foreshortened bone squashes its part along the bone, at an angle to the drawing)
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (anything else on a shape = the user edited it)
@@ -352,10 +353,28 @@ function editTarget(d: ShapeDraw, a: number, sv: number, left: boolean): { key: 
 const allGeoms = (d: ShapeDraw): unknown[] => [...Object.values(d.views ?? {}), ...Object.values(d.viewsL ?? {}), ...(d.sets ?? []).flatMap((q) => Object.values(q))];
 // front / behind: a part bound to a limb that swings (z) is moved in front of the body (toward the camera) or behind it; the side of the
 // body a limb is on counts in 3/4 views (near side toward the camera). Parts with no swing keep the view's own order
-export function depthOrder(rig: Rig, a: number, kids: Id[]): Id[] {
+function depthClasses(rig: Rig, a: number, kids: Id[]): Map<Id, number> {
+  const bone = new Map(rig.parts.map((p) => [p.node, rig.bones.find((b) => b.id === p.bone)])), byId = new Map(rig.bones.map((q) => [q.id, q])), ca = Math.cos((a * Math.PI) / 180), sa = Math.sin((a * Math.PI) / 180);
+  const topOf = (b: Bone) => { let t = b; while (t.parent && byId.get(t.parent) && byId.get(t.parent)!.side !== "C") t = byId.get(t.parent)!; return t.id; };
+  const dOf = (b: Bone) => { const z = depthZ(rig, b.id); return z ? z * ca + (b.side === "R" ? 0.6 : b.side === "L" ? -0.6 : 0) * sa : 0; }, limb = new Map<string, number>(), out = new Map<Id, number>();
+  for (const b of rig.bones) { if (b.side === "C") continue; const t = topOf(b), d = dOf(b); if (Math.abs(d) > Math.abs(limb.get(t) ?? 0)) limb.set(t, d); }
+  for (const id of kids) { const b = bone.get(id); if (!b) continue; const d = b.side === "C" ? dOf(b) : limb.get(topOf(b)) ?? 0; out.set(id, Math.abs(d) > 0.15 ? Math.sign(d) : 0); }
+  return out;
+}
+// V4: the rig a frame before / after (applyPose fills it for animated characters): a limb changes layer only when 2 of the 3 frames agree
+export const depthNeighbours = new WeakMap<Rig, [Rig, Rig]>();
+export function depthOrder(rig: Rig, a: number, kids: Id[], nbs?: Rig[]): Id[] {
   const bone = new Map(rig.parts.map((p) => [p.node, rig.bones.find((b) => b.id === p.bone)])), body = (id: Id) => { const b = bone.get(id); return !!b && b.side === "C" && (b.role === "root" || b.role === "spine" || b.role === "chest"); };
   const ca = Math.cos((a * Math.PI) / 180), sa = Math.sin((a * Math.PI) / 180), moved = new Map<Id, number>();
-  for (const id of kids) { const b = bone.get(id); if (!b) continue; const z = depthZ(rig, b.id); if (!z) continue; const d = z * ca + (b.side === "R" ? 0.6 : b.side === "L" ? -0.6 : 0) * sa; if (Math.abs(d) > 0.15) moved.set(id, d); }
+  // V4 (motions at every turn): a limb is layered as ONE unit (upper arm, forearm, hand together), from its bone furthest in front of /
+  // behind the body - a bone passing its rest angle (z = 0 for a frame) no longer drops out of the layering (the one-frame flicker)
+  const byId = new Map(rig.bones.map((q) => [q.id, q])), topOf = (b: Bone) => { let t = b; while (t.parent && byId.get(t.parent) && byId.get(t.parent)!.side !== "C") t = byId.get(t.parent)!; return t.id; };
+  const dOf = (b: Bone) => { const z = depthZ(rig, b.id); return z ? z * ca + (b.side === "R" ? 0.6 : b.side === "L" ? -0.6 : 0) * sa : 0; }, limb = new Map<string, number>();
+  for (const b of rig.bones) { if (b.side === "C") continue; const t = topOf(b), d = dOf(b); if (Math.abs(d) > Math.abs(limb.get(t) ?? 0)) limb.set(t, d); }
+  const fb = kids.findIndex(body), lb = kids.length - 1 - [...kids].reverse().findIndex(body);      // the body in the view's own order: a part already on the right side of it keeps its place (no flicker at the threshold)
+  const idx = new Map(kids.map((k, i) => [k, i])), side = (id: Id, c: number) => (c || fb < 0 ? c : (idx.get(id) ?? 0) < fb ? -1 : (idx.get(id) ?? 0) > lb ? 1 : 0);      // "at rest" = the side of the body its layer slot is on
+  const vote = nbs?.map((q) => depthClasses(q, a, kids)), cls = (id: Id, d: number) => { const c = side(id, Math.abs(d) > 0.15 ? Math.sign(d) : 0); if (!vote) return c; const [p, n] = vote.map((m) => side(id, m.get(id) ?? 0)); return p === n ? p : c; };
+  for (const [i, id] of kids.entries()) { const b = bone.get(id); if (!b) continue; const d = b.side === "C" ? dOf(b) : limb.get(topOf(b)) ?? 0, c = cls(id, d); if (c && !(fb >= 0 && ((c < 0 && i < fb) || (c > 0 && i > lb)))) moved.set(id, c * Math.max(0.16, Math.abs(d))); }
   if (!moved.size || !kids.some(body)) return kids;
   const rest = kids.filter((k) => !moved.has(k)), first = rest.findIndex(body), last = rest.length - 1 - [...rest].reverse().findIndex(body);
   const back = kids.filter((k) => (moved.get(k) ?? 0) < 0), front = kids.filter((k) => (moved.get(k) ?? 0) > 0);
@@ -383,6 +402,22 @@ export function pinPoint(rig: Rig, endId: string): { x: number; y: number; z?: n
   const c = ikChain(vr, id); if (!c) return null; const a = viewSide(rig.view).a, lo = vr.bones.find((q) => q.id === c[1])!, m = poseBones(withPins(vr, a), a).get(c[1])!, [x, y] = boneTip(m, restAt(lo, a).len);
   const p = pinFrom(vr, id, x, y, a); return tw ? { ...p, x: -p.x } : p;
 }
+// V4 (motions at every turn): a part with no left / right twin part - a prop in one hand, a watch on one wrist, a sword on one hip - on a
+// sided bone. The mirrored (left-facing) views draw the twin rig flipped, where paired parts trade places (they look alike); a part
+// like this must stay with ITS hand: it follows the counterpart bone of the twin (= its own bone, seen from the left)
+const SIDE_SWAP: [RegExp, (m: string) => string][] = [[/(^|[\s_.\-])([rl])$/i, (m) => m.slice(0, -1) + ({ r: "l", l: "r", R: "L", L: "R" } as Record<string, string>)[m.slice(-1)]], [/right|left/i, (m) => ({ right: "left", left: "right", Right: "Left", Left: "Right", RIGHT: "LEFT", LEFT: "RIGHT" } as Record<string, string>)[m] ?? m]];
+const mirrorName = (n: string): string | null => { for (const [re, f] of SIDE_SWAP) if (re.test(n)) return n.replace(re, f); return null; };
+export function soloParts(s: Scene, r: Rig): Map<Id, string> {
+  const cp = counterparts(r), out = new Map<Id, string>(), on = new Map<string, Id[]>(), isProp = (id: Id) => !!(s.nodes[id]?.extra as { prop?: unknown } | undefined)?.prop;
+  for (const p of r.parts) if (!isProp(p.node)) on.set(p.bone, [...(on.get(p.bone) ?? []), p.node]);
+  for (const p of r.parts) {
+    const o = cp.get(p.bone); if (!o || p.skin?.bones.length) continue;
+    if (!isProp(p.node)) { const mine = on.get(p.bone) ?? [], them = on.get(o) ?? [], nm = mirrorName(s.nodes[p.node]?.name ?? "");
+      if ((nm && them.some((q) => s.nodes[q]?.name === nm)) || (mine.length === 1 && them.length === 1)) continue; }
+    out.set(p.node, o);
+  }
+  return out;
+}
 export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // keep (A2 focus solo): only characters in these top layers
   const s = applyStage(s0);
   const top = (id: Id) => { let n = s.nodes[id], k = 0; while (n?.parent && s.nodes[n.parent] && k++ < 999) n = s.nodes[n.parent]; return n?.id ?? id; };      // characters on the 3D stage: placed + turned by the world camera first
@@ -392,13 +427,15 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
   for (const id in s.nodes) {
     const ch = s.nodes[id], rig0 = rigOf(ch); if (!rig0 || ch.kind !== "group") continue;
     if (keep && !keep.has(top(id))) continue;
-    const rig = withPins(viewRig(rig0), viewSide(rig0.view).a);      // mirrored views: the twin (left / right exchanged), so turning never swaps the sides
+    const tw = withPins(viewRig(rig0), viewSide(rig0.view).a), solo = viewSide(rig0.view).mirror && twoAngles(rig0) ? soloParts(s, rig0) : null;      // mirrored views: the twin (left / right exchanged), so turning never swaps the sides
+    const rig = solo?.size ? { ...tw, parts: tw.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : tw;      // one-sided parts: on their own hand (see soloParts)
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
       let m = affMul(bm, p.bind); if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
+      if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
       const t = decompose(m);
-      if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy))) put({ ...n, t });
+      if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy) && near(t.k ?? 0, n.t.k ?? 0))) put({ ...n, t });
     }
     // drawings by view (each part in its bone's view), shape set and side
     const partBone = new Map(rig.parts.map((p) => [p.node, p.bone]));
@@ -417,7 +454,12 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (isSkinned(n.geom) && (n.extra as { skin0?: Geom } | undefined)?.skin0 === g && n.visible) return;      // already bent from this drawing
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
     };
-    for (const c of ch.children) eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0);
+    for (const c of ch.children) {
+      const hid = !!rig.vt && partBone.has(c) && offsetAt(rig.vt, c, rig0.view, rig0.pitch ?? 0).h > 0.5, n = get(c), vh = !!(n?.extra as { vh?: number } | undefined)?.vh;      // V4: hidden in this view
+      if (n && hid) { if (n.visible || !vh) put({ ...n, visible: false, extra: { ...(n.extra as object), vh: 1 } as never }); continue; }
+      if (n && vh) { const { vh: _v, ...ex } = n.extra as { vh?: number }; put({ ...n, visible: true, extra: (Object.keys(ex).length ? ex : undefined) as never }); }
+      eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0);
+    }
     // smooth binding: skinned parts bend with every bone they follow (core/skin.ts)
     if (rig.parts.some((p) => p.skin?.bones.length)) {
       const RM = poseBones({ ...rig, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, a);
@@ -446,7 +488,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const rk = (x: Id) => rank.get(x) ?? ((boneRank.get(partBone.get(x) ?? "") ?? -1.5) + 0.5);
       kids = [...kids].sort((x, y) => rk(x) - rk(y));
     }
-    kids = depthOrder(rig, a, kids);
+    const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: t.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : t; };
+    kids = depthOrder(rig, a, kids, nb?.map(prep));
     if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
   }
   return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
@@ -471,6 +514,7 @@ const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape"> = { r: "pose", f:
 export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   const out: string[] = [], camView = !!r.stage?.on && r.stage.face !== false;
   if (!camView) out.push("rig.view");
+  out.push("rig.pitch");      // V4: up / down
   out.push("rig.root.x", "rig.root.y");
   if (r.stage?.on) out.push("rig.stage.x", "rig.stage.z", "rig.stage.h", "rig.stage.height");
   for (const b of r.bones) { out.push("rig.r." + b.id, "rig.z." + b.id, "rig.v." + b.id); if (twoAngles(r)) out.push("rig.f." + b.id); }
@@ -480,6 +524,7 @@ export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
 export function getRigProp(n: SceneNode, p: string): number | undefined {
   const r = rigOf(n); if (!r) return undefined;
   if (p === "rig.view") return r.view;
+  if (p === "rig.pitch") return r.pitch ?? 0;
   if (p.startsWith("rig.stage.")) { const v = (r.stage as unknown as Record<string, number> | undefined)?.[p.slice(10)]; return typeof v === "number" ? v : undefined; }
   if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") return r.root?.[p.slice(9) as "x" | "y" | "z"] ?? 0;
   const k = RK[p.slice(4, 5)]; if (!k || p[5] !== ".") return undefined;
@@ -489,6 +534,7 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   const r = rigOf(n); if (!r || typeof v !== "number") return n;
   let nr = r;
   if (p === "rig.view") nr = { ...r, view: v };
+  else if (p === "rig.pitch") nr = { ...r, pitch: v };
   else if (p.startsWith("rig.stage.")) { if (r.stage) nr = { ...r, stage: { ...r.stage, [p.slice(10)]: v } }; }
   else if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") nr = { ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [p.slice(9)]: v } };
   else { const k = RK[p.slice(4, 5)]; if (k && p[5] === ".") nr = { ...r, [k]: { ...((r[k] as Record<string, number> | undefined) ?? {}), [p.slice(6)]: v } }; }

@@ -24,7 +24,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   // ⬚ Object
   await p.click('.char-mode[data-cmode="object"]'); await wait(200); let s = await st();
   ok((await p.$$(".char-mode")).length === 4 && s.on === "object" && s.tool === "select" && s.rail.join() === "select,stage,xform", `(1) 4 mode buttons; ⬚ Object: tool ${s.tool}, rail ${s.rail.join(" ")}`);
-  ok((await has(".char-size")) && (await has(".char-opacity")) && (await has(".char-view")) && (await has(".prop-kind")) && !(await has(".lib-tabs")) && !(await has(".char-part-chip")), "(2) Object cards: size, opacity, turn, props - no library, no part chips"); await shot("object");
+  ok((await has(".char-size")) && (await has(".char-opacity")) && (await has(".char-turn-grid")) && (await has(".prop-kind")) && !(await has(".lib-tabs")) && !(await has(".char-part-chip")), "(2) Object cards: size, opacity, turn, props - no library, no part chips"); await shot("object");
   await p.fill(".char-opacity", "60").catch(() => {}); await S(() => { const el = document.querySelector(".char-opacity"); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, "60"); el.dispatchEvent(new Event("input", { bubbles: true })); }); await wait(100);
   const op = await S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].opacity, cid); await S((c) => { const a = window.__t2.useApp.getState(), sc = a.doc.scene; a.setScene({ ...sc, nodes: { ...sc.nodes, [c]: { ...sc.nodes[c], opacity: 1 } } }, "op"); }, cid);
   ok(Math.abs(op - 0.6) < 0.01, `(3) Opacity slider: the character's opacity ${op}`);

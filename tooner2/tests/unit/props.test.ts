@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyScene, addNodes, makeShape } from "../../src/core/doc";
 import { addStickPerson } from "../../src/core/stickPerson";
-import { boneTip, poseBones, restAt, rigOf, setRig, viewRig, withPins } from "../../src/core/rig";
+import { boneTip, counterparts, poseBones, restAt, rigOf, setRig, viewRig, withPins } from "../../src/core/rig";
 import { worldAff } from "../../src/core/geom";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../../src/core/props";
 import type { Scene, ShapeNode } from "../../src/core/types";
@@ -11,8 +11,8 @@ import type { Scene, ShapeNode } from "../../src/core/types";
 const make = () => addStickPerson(emptyScene(), 960, 900, 300);
 // the hand's grip point on screen (world) at the character's current view
 function handWorld(s: Scene, id: string, bone: string): [number, number] {
-  const ch = s.nodes[id], r = rigOf(ch)!, v = ((r.view % 360) + 360) % 360, mir = v > 180, a = mir ? 360 - v : v, vr = viewRig(r), b = vr.bones.find((q) => q.id === bone)!;
-  const [x, y] = boneTip(poseBones(withPins(vr, a), a).get(bone)!, restAt(b, a).len * 0.55), W = worldAff(s, ch, false), X = mir ? -x : x;
+  const ch = s.nodes[id], r = rigOf(ch)!, v = ((r.view % 360) + 360) % 360, mir = v > 180, a = mir ? 360 - v : v, vr = viewRig(r), tb = mir ? counterparts(r).get(bone) ?? bone : bone, b = vr.bones.find((q) => q.id === tb)!;      // V4: mirrored views draw the twin flipped - the real right hand is the twin's left one
+  const [x, y] = boneTip(poseBones(withPins(vr, a), a).get(tb)!, restAt(b, a).len * 0.55), W = worldAff(s, ch, false), X = mir ? -x : x;
   return [W[0] * X + W[2] * y + W[4], W[1] * X + W[3] * y + W[5]];
 }
 const at = (s: Scene, pid: string): [number, number] => { const W = worldAff(s, s.nodes[pid], false); return [W[4], W[5]]; };
@@ -27,6 +27,8 @@ describe("props", () => {
     s = setRig(s, id, (q) => ({ ...q, view: 90, fw: { uaR: 60 } })); expect(near(at(s, pid), handWorld(s, id, "haR"))).toBe(true);
     s = setRig(s, id, (q) => ({ ...q, view: 270 })); expect(near(at(s, pid), handWorld(s, id, "haR"), 2)).toBe(true);
     expect(propsOfChar(s, id).map((p) => p.bone)).toEqual(["haR"]);
+    const hl = Object.values(s.nodes).find((q) => q.name === "Hand L")!, hw = worldAff(s, hl, false);      // the right arm swung forward: the right hand is where the twin draws "Hand L"
+    expect(Math.hypot(hw[4] - at(s, pid)[0], hw[5] - at(s, pid)[1])).toBeLessThan(40);
   });
   it("is drawn just above the hand", () => {
     const { scene, id } = make(), r = addProp(scene, id, "phone", "haR"), s = setRig(r.scene, id, (q) => q), kids = (s.nodes[id] as { children: string[] }).children;

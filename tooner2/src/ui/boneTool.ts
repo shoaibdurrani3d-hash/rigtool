@@ -9,7 +9,7 @@
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { isIkEnd, addBone, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Rig, type Slot } from "../core/rig";
+import { isIkEnd, addBone, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Bone, type Rig, type Slot } from "../core/rig";
 import { rigAuto, setKey } from "../core/anim";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -54,6 +54,7 @@ export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number
   }
   if (only && !only.some((id) => !b.bones.find((q) => q.id === id)?.parent)) return out;      // the body offset and the view go with the hips
   if (rigKeyProps(b).includes("rig.view")) put("rig.view", b.view, a ? a.view : undefined);
+  if (b.pitch || a?.pitch || s0Has(after, charId, "rig.pitch")) put("rig.pitch", b.pitch ?? 0, a ? a.pitch ?? 0 : undefined);      // V4: up / down
   put("rig.root.x", b.root?.x ?? 0, a ? a.root?.x ?? 0 : undefined); put("rig.root.y", b.root?.y ?? 0, a ? a.root?.y ?? 0 : undefined);
   return out;
 }
@@ -77,7 +78,18 @@ export function fitJoint(sc: Scene, charId: Id, boneId: string, what: "head" | "
     const P = b.parent ? r0.bones.find((q) => q.id === b.parent) : undefined;
     if (P) { const pr = restOf(r0, P.id), [px, py] = tipOf(pr); if (Math.hypot(px - cur.x, py - cur.y) < 1) set.set(P.id, aim(pr, x, y)); }
   }
-  const r1: Rig = { ...r0, bones: r0.bones.map((q) => (set.has(q.id) ? { ...q, rest: { ...q.rest, [sl]: set.get(q.id)! } } : q)) };
+  // V4 (motions at every turn): a fit in the FRONT view is carried to every view of the bone - heights move the same, a move to the side
+  // shows by the cosine of the view (none from the side, mirrored from the back) - so legs keep one length in every view (else the
+  // character stands at a different height from the side, and the feet jump turning past the back)
+  const carry = (q: Bone, nw: { x: number; y: number; ang: number; len: number }): Bone["rest"] => {
+    const out: Bone["rest"] = { ...q.rest, [sl]: nw }, o = q.rest[0]; if (sl !== 0 || !o) return out;
+    const [ohx, ohy] = [o.x, o.y], [otx, oty] = tipOf(o), [nhx, nhy] = [nw.x, nw.y], [ntx, nty] = tipOf(nw);
+    for (const k of SLOTS) { const r = q.rest[k]; if (k === 0 || !r) continue; const c = Math.cos((k * Math.PI) / 180), [tx, ty] = tipOf(r);
+      const hx = r.x + (nhx - ohx) * c, hy = r.y + (nhy - ohy), ex = tx + (ntx - otx) * c, ey = ty + (nty - oty);
+      out[k] = { x: hx, y: hy, ang: (Math.atan2(ey - hy, ex - hx) * 180) / Math.PI, len: Math.max(2, Math.hypot(ex - hx, ey - hy)) }; }
+    return out;
+  };
+  const r1: Rig = { ...r0, bones: r0.bones.map((q) => (set.has(q.id) ? { ...q, rest: carry(q, set.get(q.id)!) } : q)) };
   // re-bind every part to its moved bone where it is now: the art does not move
   const M0 = poseBones(withPins(viewRig(r0), a), a), M1 = poseBones(withPins(viewRig(r1), a), a);
   const parts = r1.parts.map((p) => { const m0 = M0.get(p.bone), m1 = M1.get(p.bone); return m0 && m1 ? { ...p, bind: affMul(affInv(m1), affMul(m0, p.bind)) } : p; });

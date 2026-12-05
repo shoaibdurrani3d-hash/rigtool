@@ -447,7 +447,7 @@ rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed 
   conversion; mesh rows) + browser (step ⑤: part row, presets, sliders, drag a yellow bar, test bend + wave, pixels of a bent elbow, mesh
   on the canvas). Not in V3: FFD cages (D3), sleeves / cloth (D2).
 
-### V4 plan (proposed 2026-12-05, waiting for approval; mockup tests/browser/mockups-v4-views.py -> m10, from m6 + mockC2)
+### V4 plan (approved 2026-12-05 "yes build V4 and make sure multi-angle 3D motions to 2D work without flaws with every character"; V4 DONE - see the notes; mockup tests/browser/mockups-v4-views.py -> m10, from m6 + mockC2)
 - **Editor step ⑥ 360 views (body only)** enabled. Right: Body view grid 3 rows (Up / Level / Down) x 5 (Side L, ¾ L, Front, ¾ R,
   Side R) + "Back half" (Side R, ¾ back R, Back, ¾ back L, Side L); yellow = this view, blue = has its own settings, grey = blends from
   its neighbours; click a dot = go to that view (a test: Done / Cancel put the view back); Mirror to the other side; Copy to neighbours.

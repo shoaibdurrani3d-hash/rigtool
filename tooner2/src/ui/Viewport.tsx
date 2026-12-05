@@ -16,6 +16,7 @@ import { Renderer } from "../render/renderer";
 import { activeMode } from "../modes/registry";
 import { hitTest, inBox } from "./hit";
 import { charModeDisplay } from "./charMode";
+import { turnSlots } from "./turnGrid";
 import { drawFxHandles, hasFx, hitFx } from "./fxCanvas";
 import { dragFxHandle, fxOf, setFx, type FxHandle, type FxParams } from "../core/layerfx";
 import type { Ptr, ToolHandler } from "./tools";
@@ -328,11 +329,13 @@ export default function Viewport() {
     s.setView({ zoom: z, cx: wx - ox / z, cy: wy - oy / z });
   };
 
+  const TurnFloat = turnSlots.canvas;      // V4: the body turn widget next to the selected character (Object mode)
   return (
     <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
       {toolDef ? <div className="tool-badge" data-tool={toolDef.id}><b>{toolDef.label}</b><span>{toolDef.hint}</span></div> : null}
+      {TurnFloat ? <TurnFloat box={box.current} /> : null}
     </div>
   );
 }

@@ -479,7 +479,7 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 /* 🦴 Character Editor (V1 style: one step at a time; cards with bold headings; every setting row lights up on hover) */
 .ced-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; display: flex; align-items: center; justify-content: center; }
 .ced-win { width: min(1500px, 96vw); height: min(920px, 95vh); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; display: grid; grid-template-rows: 42px 56px 112px 1fr 54px; grid-template-columns: 1fr 320px; box-shadow: 0 20px 60px #000a; overflow: hidden; }
-.ced-win:not(.step-attach):not(.step-bend) { grid-template-rows: 42px 56px 0 1fr 54px; } .ced-win:not(.step-attach):not(.step-bend) .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
+.ced-win:not(.step-attach):not(.step-bend):not(.step-views) { grid-template-rows: 42px 56px 0 1fr 54px; } .ced-win:not(.step-attach):not(.step-bend):not(.step-views) .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
 /* ⑤ Bend & mesh */
 .step-bend .ced-slot.rigid { opacity: .6; } .step-bend .ced-slot.rigid i { color: var(--dim); } .step-bend .ced-slot.bends i { color: #5fd36f; } .step-bend .ced-slot.rigid:hover, .step-bend .ced-slot.on { opacity: 1; }
 .ced-bendbar { top: 8px; bottom: auto; align-items: center; gap: 10px; padding: 6px 12px; } .ced-bendbar input[type=range] { width: 220px; } .ced-bendbar em { font-style: normal; min-width: 42px; color: #fff; }
@@ -570,3 +570,23 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .char-open-row { display: flex; gap: 4px; align-items: center; margin: 4px 0 8px; } .char-open-row select { flex: 1; }
 .ced-glbox { position: absolute; inset: 0; }
 .notice { margin: 4px 0 6px; padding: 6px 8px; border: 1px solid #b8862e; background: #3a2f1a; color: #f3dfb4; border-radius: 5px; line-height: 1.35; }
+
+/* V4 turn widget (ui/turnGrid.tsx): dots = views (turn x up / level / down) */
+.tg { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.tg-box { position: relative; background: #16171b; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; touch-action: none; user-select: none; }
+.tg-lines { position: absolute; inset: 0; pointer-events: none; } .tg-lines line { stroke: #2e3040; stroke-width: 1.5; }
+.tg-dot { position: absolute; width: 18px; height: 18px; padding: 0; border-radius: 50%; background: #2e2e35; border: 1.5px solid #c9cad3; cursor: pointer; transition: transform .1s, background .1s; }
+.tg-dot:hover { transform: scale(1.25); border-color: #fff; background: #44465a; } .tg-dot.own { background: #4c9dff; } .tg-dot.on { background: #ffd23f; border-color: #fff; }
+.tg-now { position: absolute; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #ffd23f; background: #ffd23f55; pointer-events: none; box-shadow: 0 0 0 2px #0008; }
+.tg-row { position: absolute; left: 6px; font-size: 10.5px; color: var(--dim); pointer-events: none; }
+.tg-cols { position: absolute; left: 0; right: 0; height: 14px; pointer-events: none; } .tg-cols span { position: absolute; transform: translateX(-50%); font-size: 10px; color: var(--dim); white-space: nowrap; }
+.tg-back.on { background: #2a3550; }
+/* the widget on the canvas, next to the selected character (Object mode) */
+.turn-float { position: absolute; z-index: 5; background: #202128ee; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; box-shadow: 0 10px 30px #0008; display: flex; flex-direction: column; gap: 6px; }
+.turn-float-hd { display: flex; align-items: center; gap: 6px; } .turn-float-hd b { font-size: 13.5px; } .turn-float-hd .dim { font-size: 11px; } .turn-float-x { margin-left: auto; }
+.face-turn { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; } .face-turn b { font-size: 13.5px; }
+/* ⑥ 360 views */
+.step-views .ced-slot { cursor: pointer; } .step-views .ced-slot.v-same i { color: var(--dim); } .step-views .ced-slot.v-blend i { color: #9ec5ff; } .step-views .ced-slot.v-own i { color: #4c9dff; font-weight: 700; } .step-views .ced-slot.v-hidden { opacity: .55; } .step-views .ced-slot.v-hidden i { color: #ff8a65; }
+.step-views .ced-side .ced-row { grid-template-columns: 72px minmax(0, 1fr); } .ced-stage.tool-vmove { cursor: move; } .ced-stage.tool-vhide { cursor: pointer; }
+.ced-side input.num.ced-num { width: 66px; flex: none; } .ced-nums { color: var(--dim); } .ced-v-hide.on { background: #50301f; }
+.ced-vdraw .char-slots { display: flex; flex-wrap: wrap; gap: 4px; } .ced-vdraw select { min-width: 0; }

@@ -1077,3 +1077,44 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
 - Tests: tests/unit/bend.test.ts (7), tests/browser/c18bend.cjs (13 + no page errors); warp.test.ts expects kind "bend"; c13editor
   reads `warp.b || warp.c`; c16v1 expects step ⑤ open. Re-run: unit bend, warp, skin, charImport, charV1, charMode; browser c18bend,
   c16v1, c13editor, c11mesh, c14bones, c17modes, charExamples, c12focus, c1rig, c4round - all ok. Not run: the other browser tests.
+
+### V4 DONE (2026-12-05): 360 body views (Character Editor step 6) + turn widgets + motions checked at every turn on every kind of character (plan section 9 "V4 plan"; owner: "make sure multi-angle 3D motions to 2D work without flaws with every character")
+- core/views.ts (new): per part per VIEW (turn 0..315 x row -1 down / 0 level / 1 up, key "turn:row") a move / scale / turn / hide
+  (`VOff`). `offsetAt(vt, part, view, pitch)`: front-level = the base (no change); per row the set views blend along the turn; a left
+  view not set = its right twin mirrored (x and turn negated); up / down rows add their difference to level, by |pitch|; hidden when
+  h > 0.5. `offsetAff` (round the part's joint), `setOff` / `resetOff` / `mirrorView` / `copyToNeighbours` / `setKeys` (blue dots).
+- Rig: `pitch` (-1..1, keyable "rig.pitch": getRigProp / setRigProp / rigKeyProps, the Timeline row "View (up / down)" when used,
+  Key pose keys it when used) and `vt`. applyRigs: the offset after the bones place the part (pivot = its bone's joint; bending parts
+  bend first, the offset moves the bent result), hide = visible false + extra.vh (the drawings pass skips it; shown again when not hidden).
+- Character Editor step 6 "360 views" (ui/charEditor.tsx `ViewsPanel`): the view grid (a test: Done / Cancel put the view back -
+  PoseSnap keeps view + pitch), the part row (as front / blends / ✓ set here / hidden here), tools ⤢ move (drag a part in THIS view; a
+  drag that starts on the picked part moves it even under another part), 👁 hide, 🦴 test pose; the front view as a dashed outline
+  (`.ced-ghost-base`); part card Move x / y, Scale, Turn, Hide here, Reset this view; ⇋ Mirror to the other side, → Copy to
+  neighbours; "Drawing in this view" = the part's per-view drawings (`PartViews` from modes/character.tsx through setCharMakers:
+  view slots, ✎ Own drawing here, ∅ No drawing here, Clear, own left drawings, Turning morph / swap) + 🎨 Views studio (closes the
+  editor, Edit mode, the studio bar); Layer in this view ▲ / ▼. Edit mode's part card keeps bone + shapes (fist / point...) and
+  "🧭 Its views… (Character Editor ⑥)".
+- ui/turnGrid.tsx (new): `TurnGrid` - dots (turn columns x Up / Level / Down), click = that view, drag between dots = the views in
+  between (continuous turn + pitch; `snap` = dots only, the editor), ⟲ Back half; `nearTurn` keeps the unlimited turn the short way.
+  Object > Turn card: the grid (level dots = `.char-view-btn`), typed Turn (`.char-view-num`) + Up / down (`.char-pitch-num`) with
+  keys, Turntable preview, "On the canvas". The same widget floats next to the selected character on the canvas in Object mode
+  (`turnSlots.canvas`, stays put while you drag, × hides it). The Face card has a one-row Head turn widget (the face's own turn).
+- Motions at every turn (tests/unit/motionViews.test.ts, 3 kinds x walk / run / jump x 8 turns, a sword in the right hand) found and
+  fixed: (1) one-sided parts (props, a watch on one wrist) jumped to the other hand in the left-facing views - the mirrored views draw the
+  twin rig flipped, where paired parts trade places; `soloParts` keeps such a part on the counterpart bone of the twin (= its own hand);
+  (2) one-frame layer flicker: depthOrder now layers a limb as one unit (upper arm + forearm + hand), a bone passing its rest angle
+  (z = 0) no longer drops out, a part already on the right side of the body keeps its slot, and a 2-of-3 frame vote (applyPose fills
+  `depthNeighbours` with the rig a step before / after) removes single-frame blips; (3) whole arms / legs (by their names) now bend at
+  the elbow / knee also with "Attach the rest" and "Rig the selected art" (before only Auto-attach by names) - else the foot came off
+  at a bent knee; (4) a fit in the FRONT view (Auto-fit, dragging joints in step 2) is carried to every view (heights the same, a side
+  move by the cosine of the view) and Auto-fit moves the hand / foot with its wrist / ankle - else the legs had another length from the
+  side (the character stood at another height) and the feet jumped turning past the back; (5) a foreshortened bone at an angle to its
+  part's drawing gave a shear that the part transform could not hold (the imported hands flew 300 units off at 135 - 225 degrees):
+  Transform has an optional shear `k` (affOf / decompose / renderer / serialize).
+- Known limits (said to the owner): a part with one drawing only (an imported SVG's head) shows its front from behind until a back
+  drawing is given in step 6; a single prop's drawing flips at the exact front / back (like every mirrored sprite), its grip stays.
+- Tests: unit views.test.ts (4), motionViews.test.ts (10: ground in every view = the side view's within 3 %, a walking foot always
+  down, ankles / wrists inside the limb ends, hands / feet at their joints, no pops turning in 5 degree steps, no layer flicker),
+  props.test.ts (the cup stays in the right hand at 270); browser c19views.cjs (25); updated c1rig (view dots, hide in view via step 6),
+  c1keyall, c17modes, c4round (drag along the widget: no jumps), c1views (studio from step 6), c16v1 (step 6 open). Picture tool:
+  tests/browser/motion-sheet.cjs (contact sheets + turn frames from the app's own modules; BEND=outline, ONLY=motion).

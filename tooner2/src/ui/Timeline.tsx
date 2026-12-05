@@ -47,7 +47,7 @@ type PRow = { id: string; label: string; kind: "num" | "color" | "path"; step?: 
 // a character's rows: view, body, 3D stage, then the bones - the selected bone (Bones tool) and every bone / shape that has keys
 function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean): PRow[] {
   const r = rigOf(n); if (!r) return [];
-  const tr = s.anim?.tracks[n.id] ?? {}, two = twoAngles(r), out: PRow[] = [{ id: "rig.view", label: "View (turn)", kind: "num", group: "Character" }];
+  const tr = s.anim?.tracks[n.id] ?? {}, two = twoAngles(r), out: PRow[] = [{ id: "rig.view", label: "View (turn)", kind: "num", group: "Character" }, ...(tr["rig.pitch"]?.length || r.pitch ? [{ id: "rig.pitch", label: "View (up / down)", kind: "num" as const, step: 0.05 }] : [])];
   out.push({ id: "rig.root.x", label: two ? "Body: to the side" : "Body X", kind: "num" }, { id: "rig.root.y", label: "Body: up / down", kind: "num" });
   if (r.stage?.on) out.push({ id: "rig.stage.x", label: "3D ground X", kind: "num" }, { id: "rig.stage.z", label: "3D ground Z (away)", kind: "num" }, { id: "rig.stage.h", label: "3D facing", kind: "num" });
   let first = true;

@@ -32,16 +32,16 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   let v = await S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.view, cid); ok(v === 400, "(6) typed view 400 (no 359 limit): " + v);
   await p.click('.char-view-btn[data-v="0"]'); await p.waitForTimeout(60); v = await S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.view, cid);
   ok(v === 360, "(6) the Front button picks the nearest front (360, not back to 0): " + v);
-  // the view slider does not jump while dragged (its range stays put during the drag)
-  { const bb = await (await p.$(".char-view")).boundingBox(), y = bb.y + bb.height / 2, vals = [];
-    await p.mouse.move(bb.x + bb.width * 0.5, y); await p.mouse.down();
-    for (let i = 1; i <= 12; i++) { await p.mouse.move(bb.x + bb.width * (0.5 - i * 0.03), y); await p.waitForTimeout(30); vals.push(await S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.view, cid)); }
+  // V4: dragging along the turn widget turns smoothly, no jumps (from Front toward Side L: 360 -> 270, not back to 0)
+  { const a = await p.locator('.char-turn-grid .char-view-btn[data-v="0"]').boundingBox(), e = await p.locator('.char-turn-grid .char-view-btn[data-v="270"]').boundingBox(), y = a.y + a.height / 2, vals = [];
+    await p.mouse.move(a.x + a.width / 2, y); await p.mouse.down();
+    for (let i = 1; i <= 12; i++) { await p.mouse.move(a.x + a.width / 2 + (e.x - a.x) * (i / 12), y); await p.waitForTimeout(30); vals.push(await S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.view, cid)); }
     await p.mouse.up(); const mono = vals.every((v, i) => i === 0 || v <= vals[i - 1]), step = Math.max(...vals.slice(1).map((v, i) => Math.abs(v - vals[i])));
-    ok(mono && step < 80, "(6) dragging the view slider moves smoothly, no jumps: " + vals.join(",")); }
+    ok(mono && step < 30 && vals[vals.length - 1] === 270, "(6) dragging along the turn widget turns smoothly, no jumps: " + vals.join(",")); }
   await S(() => window.__t2.useApp.getState().setFrame(20)); await p.click('.turn-preset[data-d="90"]'); await p.waitForTimeout(80);
   const tk = await S((c) => window.__t2.useApp.getState().doc.scene.anim.tracks[c]["rig.view"].filter((k) => k.f >= 20).map((k) => [k.f, k.v]), cid);
   const k20 = tk.find((k) => k[0] === 20), k32 = tk.find((k) => k[0] === 32); ok(k20 && k32 && k32[1] - k20[1] === 90, "(7) Turn right 90 preset keyed over 12 frames: " + JSON.stringify(tk));
-  ok(await p.$eval(".char-morph", (e) => e.value) === "auto", "(8) between drawings: Morph (auto) by default");
+  ok(await S((c) => (window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.morph || "auto") === "auto", cid), "(8) between drawings: Morph (auto) by default (its menu: Character Editor ⑥ › Drawing in this view)");
   // Alt + drag copies the character with its rig
   await S(() => { const a = window.__t2.useApp.getState(); a.setTool("select"); a.setFrame(0); a.setView({ cx: 960, cy: 600, zoom: 0.8 }); window.__t2.useApp.setState({ timeline: false }); }); await p.waitForTimeout(150);
   const [hx, hy] = await S((c) => { const sc = window.__t2.useApp.getState().doc.scene, ch = sc.nodes[c], t = Object.values(sc.nodes).find((q) => q.parent === c && q.name === "Torso"); return window.__t2.worldToClient(ch.t.x + t.t.x, ch.t.y + t.t.y); }, cid);

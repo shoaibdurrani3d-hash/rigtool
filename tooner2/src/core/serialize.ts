@@ -44,7 +44,7 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
     const extra: Record<string, unknown> = { ...((n0.extra as Record<string, unknown>) || {}) };
     for (const k of Object.keys(n0)) if (!KNOWN.has(k)) extra[k] = n0[k];
     const common = { id, name: typeof n0.name === "string" ? n0.name : id, parent: typeof n0.parent === "string" ? n0.parent : null, visible: n0.visible !== false, locked: n0.locked === true,
-      opacity: Math.max(0, Math.min(1, num(n0.opacity, 1))), depth: num(n0.depth, 1), t: { x: num(t.x, 0), y: num(t.y, 0), rot: num(t.rot, 0), sx: num(t.sx, 1), sy: num(t.sy, 1) }, ...(Object.keys(extra).length ? { extra } : {}) };
+      opacity: Math.max(0, Math.min(1, num(n0.opacity, 1))), depth: num(n0.depth, 1), t: { x: num(t.x, 0), y: num(t.y, 0), rot: num(t.rot, 0), sx: num(t.sx, 1), sy: num(t.sy, 1), ...(num(t.k, 0) ? { k: num(t.k, 0) } : {}) }, ...(Object.keys(extra).length ? { extra } : {}) };
     if (n0.kind === "group") nodes[id] = { ...common, kind: "group", children: Array.isArray(n0.children) ? (n0.children as Id[]) : [], ...(n0.gen && typeof n0.gen === "object" ? { gen: n0.gen as never } : {}) };
     else {
       const g = n0.geom as SceneNode extends never ? never : Record<string, unknown>;

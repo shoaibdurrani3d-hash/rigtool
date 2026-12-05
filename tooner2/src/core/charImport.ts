@@ -157,6 +157,7 @@ export function attachParts(s: Scene, charId: Id, ids: Id[], bone?: string): Sce
     const r = rigOf(out.nodes[charId]), n = out.nodes[p]; if (!r || !n || n.parent !== charId) continue;
     const b = bone ?? (() => { const [cx, cy] = partCentre(out, charId, p); return autoBindPart(r, n.name, cx, cy); })(); if (!b) continue;
     out = attachTo(out, charId, p, b);
+    if (!bone && wholeLimbName(n.name)) { const r2 = rigOf(out.nodes[charId])!, pr = r2.parts.find((q) => q.node === p), lb = pr && !pr.skin ? limbPair(r2, pr.bone) : null; if (lb) out = setPartSkin(out, charId, p, true, 0.5, lb); }      // V4: a whole arm / leg (by its name) bends at the elbow / knee - else the hand / foot comes off when the limb bends
   }
   return out;
 }

@@ -5,7 +5,7 @@ export const VERSION = 3;      // 2 (Stage 1): gradients / patterns, bezier path
 
 export type Id = string;
 
-export interface Transform { x: number; y: number; rot: number; sx: number; sy: number }      // rot in degrees; geometry is centred on (x, y)
+export interface Transform { x: number; y: number; rot: number; sx: number; sy: number; k?: number }      // rot in degrees; geometry is centred on (x, y); k = shear (V4: a rigged part foreshortened at an angle to its drawing - the second axis leans along the first)
 
 export interface Stop { at: number; color: string }      // at = 0..1
 // paint coordinates are in the shape's own (local) units, so a gradient moves / turns / scales with its shape

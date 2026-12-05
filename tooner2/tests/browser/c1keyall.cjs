@@ -22,7 +22,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(await p.$eval('.keybtn[data-p="rig.view"]', (e) => e.classList.contains("anim") && e.textContent === "◇"), "(1) at frame 5: orange (animated, no key here)");
   // Auto-key on: View slider, body slider, the head's own view turn key themselves at frame 12
   await p.check(".char-autokey"); await S(() => window.__t2.useApp.getState().setFrame(12)); await p.waitForTimeout(60);
-  await slide(".char-view", 90); await slide(".char-body-y", 40);
+  await p.fill(".char-view-num", "90"); await p.press(".char-view-num", "Enter"); await slide(".char-body-y", 40);
   await p.click('.char-mode[data-cmode="pose"]'); await p.waitForTimeout(60);
   const [hx, hy] = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig), r = ch.extra.rig, h = r.bones.find((q) => q.id === "head").rest[90], ry = (r.root && r.root.y) || 0; return window.__t2.worldToClient(ch.t.x + h.x, ch.t.y + h.y + ry - h.len * 0.5); });
   await p.mouse.click(hx, hy); await p.waitForTimeout(120);

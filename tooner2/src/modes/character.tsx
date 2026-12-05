@@ -11,7 +11,7 @@ import { stageTool } from "../ui/stageTool";
 import { CharacterEditor, openCharEditor, openNewCharacter, setCharMakers, useCharEditor } from "../ui/charEditor";
 import { CHAR_MODES, setCharMode, useCharMode, wireCharMode, type CharMode } from "../ui/charMode";
 import { partsOf } from "../core/charViews";
-import { detachAll, svgPartGroups } from "../core/charImport";
+import { autoBend, detachAll, svgPartGroups } from "../core/charImport";
 import { applyWorldTemplate } from "../world/templates";
 import { groundAt } from "../core/stage";
 import { directTool } from "../ui/directTool";
@@ -23,10 +23,12 @@ import { transformTool } from "../ui/transformTool";
 import { TransformPanel } from "../ui/TransformPanel";
 import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
-import { openStudio, useStudio } from "../ui/viewStudio";
+import { openStudio } from "../ui/viewStudio";
+import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
+import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { mirrorPose, nearestSlot, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
+import { mirrorPose, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
@@ -40,7 +42,6 @@ import { decodeAsset, decoded } from "../render/audioDecode";
 
 const S = () => useApp.getState();
 const box = (x0: number, y0: number, x1: number, y1: number, sq: boolean) => { let w = Math.abs(x1 - x0), h = Math.abs(y1 - y0); if (sq) w = h = Math.max(w, h); return { cx: x0 + (Math.sign(x1 - x0) || 1) * w / 2, cy: y0 + (Math.sign(y1 - y0) || 1) * h / 2, w, h }; };
-const VIEWS8: [number, string][] = [[0, "Front"], [45, "¾ R"], [90, "Side R"], [135, "¾ back R"], [180, "Back"], [225, "¾ back L"], [270, "Side L"], [315, "¾ L"]];
 
 // rig the selected art: one group (the character), the template's skeleton fitted to the art's height, every part bound automatically
 export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Scene; id: Id | null } {
@@ -72,7 +73,7 @@ export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Sc
     rig.parts.push({ node: pid, bone, bind: affMul(affInv(M.get(bone)!), pm) });
   }
   const sc = { ...g.scene, nodes: { ...g.scene.nodes, [g.id]: { ...ch, name: T.id === "custom" ? "Rigged drawing" : T.label.split(" ")[0], extra: { ...(ch.extra as object), rig } as never } } };
-  return { scene: setRig(sc, g.id, (q) => q), id: g.id };
+  return { scene: autoBend(setRig(sc, g.id, (q) => q), g.id).scene, id: g.id };      // V4: whole arms / legs (by their names) bend at the elbow / knee
 }
 
 // the key button next to every character setting: ◆ = a key at the playhead (click removes it), ◇ = animated / not animated (click keys it)
@@ -86,15 +87,6 @@ export function KeyBtn({ id, p, label, also = [] }: { id: Id; p: string; label: 
   return <button className={"keybtn" + (at ? " on" : anim ? " anim" : "")} data-p={p} title={at ? `${label}: key at this frame (click = remove it)` : anim ? `${label}: animated - click = key at this frame` : `${label}: click = key at this frame (Auto-key keys it when you change it)`} onClick={click}>{at ? "◆" : "◇"}</button>;
 }
 
-// the wide view slider: its range follows the value, but stays FIXED while you drag (else the range moves under the mouse and the thumb jumps)
-function ViewSlider({ v, set }: { v: number; set: (x: number) => void }) {
-  const range = (x: number): [number, number] => [Math.min(-360, Math.floor(x / 360) * 360 - 360), Math.max(720, Math.ceil(x / 360) * 360 + 360)];
-  const [held, setHeld] = useState<[number, number] | null>(null), [lo, hi] = held ?? range(v);
-  const release = () => setHeld(null);
-  return <input type="range" className="char-view view-wide" min={lo} max={hi} step={1} value={Math.round(Math.max(lo, Math.min(hi, v)))}
-    onPointerDown={() => setHeld(range(v))} onPointerUp={release} onPointerCancel={release} onBlur={release} onKeyUp={release}
-    onChange={(e) => set(+e.target.value)} />;
-}
 // view turns as animation presets: keyed from the playhead with a style (no sudden pop: the view turns over the frames)
 const TURNS: [string, number, boolean][] = [["→ Turn right 90°", 90, false], ["← Turn left 90°", -90, false], ["↻ Turn around 180°", 180, false], ["⟳ Full turn 360°", 360, false], ["⟳⟳ Spin twice 720°", 720, false], ["👀 Look back and return", 150, true]];
 function TurnPresets({ id }: { id: Id }) {
@@ -120,11 +112,12 @@ function SizeRow({ id }: { id: Id }) {
   return <label className="prop slider" data-k="charSize" title={onStage ? "On the 3D stage the size comes from Height (world) and the distance" : "The whole character bigger / smaller, from its feet (keyable)"}><span>Size</span><input type="range" className="char-size" min={10} max={400} step={1} value={pct} disabled={onStage} onChange={(e) => set(+e.target.value)} /><code>{pct}%</code><KeyBtn id={id} p="t.sy" also={["t.sx"]} label="Size" /></label>;
 }
 
+// the body turn: the dot widget (turn x up / level / down), the typed angle, keys, the turntable preview
+const setTurn = (id: Id, v: number, p: number, label: string) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: nearTurn(r.view, v), pitch: p || undefined })), "View " + label, "rig-view:" + id);
 function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
   // the view is NOT limited to 0..359: keys from 358 to 400 turn the short way across the front (a fall / spin keeps its direction)
   const set = (v: number, label = "View") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: v })), label, "rig-view:" + id);
-  const near = (v: number) => { const c = rig.view, k = Math.round((c - v) / 360 - 1e-9 * Math.sign(c - v)); return v + 360 * k; };      // a tie (180 away) keeps the plain angle      // a view button: the same view nearest to the present angle
-  const [spinning, setSpinning] = useState(false);
+  const [spinning, setSpinning] = useState(false), onCanvas = turnSlots.useShown();
   const spin = () => {      // turntable preview: once round in 3 s, then back (nothing recorded)
     const base = S().doc.scene, t0 = performance.now(), v0 = rig.view; let last = base; setSpinning(true);
     const step = () => {
@@ -134,14 +127,31 @@ function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
     };
     requestAnimationFrame(step);
   };
-  const { a, mirror } = viewSide(rig.view);
+  const { a, mirror } = viewSide(rig.view), p = rig.pitch ?? 0;
   return <>
-    <div className="prop view-row" data-k="charView"><span>View</span><NumIn className="char-view-num" v={rig.view} on={(x) => set(x)} title="Type any angle (unlimited: 400 = 40 after a full turn)" />°<KeyBtn id={id} p="rig.view" label="View" /></div>
-    <ViewSlider v={rig.view} set={set} />
-    <div className="row wrap">{VIEWS8.map(([v, l]) => <button key={v} data-v={v} className={"mini char-view-btn" + (Math.round(normView(rig.view)) === v ? " on" : "")} onClick={() => set(near(v), "View " + l)}>{l}</button>)}</div>
-    <p className="dim">{mirror ? "Left side = the mirror of " : ""}{SLOTS.includes(a as Slot) ? VIEW_NAMES[a] : `between ${VIEW_NAMES[SLOTS.filter((q) => q < a).pop()!]} and ${VIEW_NAMES[SLOTS.find((q) => q > a)!]}`}</p>
-    <button className={"mini char-spin" + (spinning ? " on" : "")} disabled={spinning} onClick={spin}>{spinning ? "⟳ Turning…" : "⟳ Turntable preview"}</button>
+    <TurnGrid view={rig.view} pitch={p} owned={setKeys(rig.vt)} className="char-turn-grid" w={228} dotClass="char-view-btn" onSet={(v, q, l) => setTurn(id, v, q, l)} />
+    <div className="prop view-row" data-k="charView"><span>Turn</span><NumIn className="char-view-num" v={rig.view} on={(x) => set(x)} title="Type any angle (unlimited: 400 = 40 after a full turn)" />°<KeyBtn id={id} p="rig.view" label="View" /></div>
+    <div className="prop view-row" data-k="charPitch"><span>Up / down</span><NumIn className="char-pitch-num" step={0.05} v={p} on={(x) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pitch: Math.max(-1, Math.min(1, x)) || undefined })), "View up / down", "rig-pitch:" + id)} title="-1 = seen from below, 0 = level, 1 = from above (uses the up / down views set in the Character Editor ⑥)" /><KeyBtn id={id} p="rig.pitch" label="Up / down" /></div>
+    <p className="dim">{mirror ? "Left side = the mirror of " : ""}{SLOTS.includes(a as Slot) ? VIEW_NAMES[a] : `between ${VIEW_NAMES[SLOTS.filter((q) => q < a).pop()!]} and ${VIEW_NAMES[SLOTS.find((q) => q > a)!]}`}{p ? ` · ${p > 0 ? "from above" : "from below"} ${Math.round(Math.abs(p) * 100)}%` : ""}</p>
+    <div className="ced-btns"><button className={"mini char-spin" + (spinning ? " on" : "")} disabled={spinning} onClick={spin}>{spinning ? "⟳ Turning…" : "⟳ Turntable preview"}</button>
+      <label className="ced-check" title="The same widget next to the selected character on the canvas"><input type="checkbox" className="char-turn-canvas" checked={onCanvas} onChange={(e) => turnSlots.show(e.target.checked)} /> On the canvas</label></div>
   </>;
+}
+// Object mode, a character selected: its turn widget on the canvas, next to it (drag = turn / up-down; Auto-key keys it at the playhead)
+function CanvasTurn({ box }: { box: HTMLDivElement | null }) {
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), view = useApp((s) => s.view), mode = useApp((s) => s.mode), playing = useApp((s) => s.playing), cm = useCharMode((q) => q.mode), on = turnSlots.useShown(), hold = useRef<{ left: number; top: number } | null>(null), [, redraw] = useState(0);      // hold: the widget stays put while you drag (the character turns under it)
+  const ch = mode === "character" && cm === "object" && !playing && on && box ? charOf(sc, sel[0]) : null, rig = rigOf(ch ?? undefined);
+  if (!ch || !rig || !box) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of subtree(sc, ch.id, [])) { const n = sc.nodes[q]; if (!n || n.kind !== "shape" || !n.visible) continue; const b = geomBox(n.geom), W = worldAff(sc, n, false); for (const [u, w] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [x, y] = affApply(W, u, w); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
+  if (!(x1 > x0)) return null;
+  const W = box.clientWidth, H = box.clientHeight, sx = (x: number) => W / 2 + (x - view.cx) * view.zoom, sy = (y: number) => H / 2 + (y - view.cy) * view.zoom, ww = 262, hh = 196;
+  let left = sx(x1) + 18; if (left + ww > W - 8) left = sx(x0) - ww - 18; left = Math.max(8, Math.min(W - ww - 8, left)); const top = Math.max(8, Math.min(H - hh - 8, sy(y0))), pos = hold.current ?? { left, top };
+  const grab = () => { hold.current = pos; const up = () => { window.removeEventListener("pointerup", up); hold.current = null; redraw((x) => x + 1); }; window.addEventListener("pointerup", up); };
+  return <div className="turn-float" style={pos} onPointerDownCapture={grab} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+    <div className="turn-float-hd"><b>Body turn</b><span className="dim">{Math.round(normView(rig.view))}°{rig.pitch ? (rig.pitch > 0 ? " · up " : " · down ") + Math.round(Math.abs(rig.pitch) * 100) + "%" : ""}</span><KeyBtn id={ch.id} p="rig.view" also={rig.pitch ? ["rig.pitch"] : undefined} label="Turn" /><button className="mini turn-float-x" title="Hide (Object › Turn › On the canvas shows it again)" onClick={() => turnSlots.show(false)}>×</button></div>
+    <TurnGrid view={rig.view} pitch={rig.pitch ?? 0} owned={setKeys(rig.vt)} w={240} className="turn-float-grid" onSet={(v, q, l) => setTurn(ch.id, v, q, l)} />
+  </div>;
 }
 
 // Object > Character: take the skeleton off (the art stays as a plain group where it is now, the bone keys go)
@@ -187,23 +197,28 @@ function BoneCard({ id, rig }: { id: Id; rig: Rig }) {
   </Card>;
 }
 
-// the selected part: its bone, and the drawing of each of its shapes per view
-function PartBox({ id, rig }: { id: Id; rig: Rig }) {
-  const sc = useApp((s) => s.doc.scene), selId = useApp((s) => s.selection[0]), part = partOf(sc, selId), [, bump] = useState(0);
-  if (!part) return <p className="dim char-part-hint">The whole character is selected. To give one body part its drawing per view, select that part: Ctrl+click it on the canvas, or click its name in the Scene list on the right.</p>;
-  const pr = rig.parts.find((q) => q.node === part.id), shapes = subtree(sc, part.id, []).map((q) => sc.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape");
-  const sh = shapes.find((q) => q.id === selId) ?? shapes[0], pe = pr ? effView(rig, viewSide(rig.view).a).get(pr.bone) : undefined, a = pe?.a ?? viewSide(rig.view).a, slot = SLOTS.find((q) => q === a) as Slot | undefined;
-  const dr = drawOf(sh), sv = rig.shape?.[part.id] ?? 0, si = Math.round(sv), whole = Math.abs(sv - si) < 1e-6, left = viewSide(rig.view).mirror !== !!pe?.mirror && !!dr?.noMirror;
-  const v: Views | null = !dr ? viewsOf(sh) : whole && si > 0 ? dr.sets?.[si - 1] ?? null : left ? { ...(dr.views ?? {}), ...(dr.viewsL ?? {}) } : dr.views ?? null;
-  const writeDraw = (nd: Partial<ShapeDraw>, label: string) => { const s0 = S().doc.scene, n = s0.nodes[sh.id] as ShapeNode; S().setScene(setRig({ ...s0, nodes: { ...s0.nodes, [sh.id]: { ...n, extra: { ...(n.extra as object), ...nd } as never } } }, id, (r) => r), label); bump((x) => x + 1); };
+// a part's shape and its drawings: which table is shown (base / a shape set / own left drawings) and how to write it
+function partDraw(sc: Scene, id: Id, rig: Rig, partId: Id, shId: Id | undefined, bump: () => void) {
+  const shapes = subtree(sc, partId, []).map((q) => sc.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape"), pr = rig.parts.find((q) => q.node === partId);
+  const sh = shapes.find((q) => q.id === shId) ?? shapes[0], pe = pr ? effView(rig, viewSide(rig.view).a).get(pr.bone) : undefined, a = pe?.a ?? viewSide(rig.view).a, slot = SLOTS.find((q) => q === a) as Slot | undefined;
+  const dr = sh ? drawOf(sh) : undefined, sv = rig.shape?.[partId] ?? 0, si = Math.round(sv), whole = Math.abs(sv - si) < 1e-6, left = viewSide(rig.view).mirror !== !!pe?.mirror && !!dr?.noMirror;
+  const v: Views | null = !sh ? null : !dr ? viewsOf(sh) : whole && si > 0 ? dr.sets?.[si - 1] ?? null : left ? { ...(dr.views ?? {}), ...(dr.viewsL ?? {}) } : dr.views ?? null;
+  const writeDraw = (nd: Partial<ShapeDraw>, label: string) => { if (!sh) return; const s0 = S().doc.scene, n = s0.nodes[sh.id] as ShapeNode; S().setScene(setRig({ ...s0, nodes: { ...s0.nodes, [sh.id]: { ...n, extra: { ...(n.extra as object), ...nd } as never } } }, id, (r) => r), label); bump(); };
   const writeViews = (nv: Views | undefined, label: string) => {      // into the table being shown: base / a shape set / own left drawings
     if (dr && whole && si > 0) { writeDraw({ sets: dr.sets!.map((q, i) => (i === si - 1 ? nv ?? {} : q)) }, label); return; }
     if (dr && left) { const L: Views = {}; for (const q of SLOTS) if (nv && q in nv && nv[q] !== dr.views?.[q]) L[q] = nv[q]; writeDraw({ viewsL: L }, label); return; }
     writeDraw({ views: nv }, label);
   };
+  return { shapes, pr, sh, slot, dr, sv, si, whole, v, writeDraw, writeViews };
+}
+// ✎ Edit mode: the selected part - its bone and its shapes (fist / point...); its drawing per view is in the Character Editor's step 6
+function PartBox({ id, rig }: { id: Id; rig: Rig }) {
+  const sc = useApp((s) => s.doc.scene), selId = useApp((s) => s.selection[0]), part = partOf(sc, selId), [, setB] = useState(0);
+  if (!part) return <p className="dim char-part-hint">The whole character is selected. Click a part (here above or on the canvas) for its bone and its shapes; its drawing per view is in ＋ Character Editor › ⑥ 360 views.</p>;
+  const { pr, sh, dr, sv, si, whole, writeDraw } = partDraw(sc, id, rig, part.id, selId, () => setB((x) => x + 1));
   const setShape = (x: number, label = "Shape") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, shape: { ...(r.shape ?? {}), [part.id]: x } })), label, "rig-s:" + id + part.id);
   const addSet = () => {      // a new shape set: a copy of the current drawings (same points: the slider morphs between them)
-    const base = dr?.views ?? { 0: sh.geom }, sets = [...(dr?.sets ?? []), { ...base }], names = [...(dr?.setNames ?? []), "Shape " + (sets.length + 1)];
+    if (!sh) return; const base = dr?.views ?? { 0: sh.geom }, sets = [...(dr?.sets ?? []), { ...base }], names = [...(dr?.setNames ?? []), "Shape " + (sets.length + 1)];
     writeDraw({ views: base, sets, setNames: names }, "Add shape"); setShape(sets.length, "Add shape");
     S().say(`Shape ${sets.length + 1} of "${sh.name}": edit its points (Edit points, D); the Shape slider morphs between the shapes`);
   };
@@ -212,28 +227,39 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
     let pm: Aff = [Math.cos(rr) * n.t.sx, Math.sin(rr) * n.t.sx, -Math.sin(rr) * n.t.sy, Math.cos(rr) * n.t.sy, n.t.x, n.t.y]; if (viewSide(r.view).mirror) pm = affMul([-1, 0, 0, 1, 0, 0], pm);
     S().setScene(setRig(s0, id, (q) => ({ ...q, parts: [...q.parts.filter((x) => x.node !== part.id), { node: part.id, bone, bind: affMul(affInv(M.get(bone)!), pm) }] })), "Bind part");
   };
-  const fromNeighbour = () => {      // copy the nearest drawn view (same points: turning morphs), then edit it with Edit points / Pen
-    if (slot === undefined || !sh) return;
-    const have = SLOTS.filter((q) => v && q in v && v[q]); const src = have.sort((x, y) => Math.abs(x - slot) - Math.abs(y - slot))[0];
-    writeViews({ ...(v ?? {}), [slot]: src !== undefined ? v![src] : sh.geom }, "Draw view " + VIEW_NAMES[slot]);
-    S().say(`${VIEW_NAMES[slot]} view of "${sh.name}": edit its points (Edit points, D) - turning between views morphs the outline`);
-  };
   return <>
     <div className="prop"><span>Part</span><b className="char-part-name">{part.name}</b></div>
     <label className="prop"><span>Bone</span><select className="char-part-bone" value={pr?.bone ?? ""} onChange={(e) => rebind(e.target.value)}><option value="" disabled>(not bound)</option>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
     {sh ? <>
       <div className="prop"><span>Shape</span><b>{sh.name}</b></div>
-      <div className="row char-slots">{SLOTS.map((q) => { const st = !v || !(q in v) ? "empty" : v[q] === null ? "hidden" : "drawn"; return <button key={q} data-slot={q} data-state={st} className={"mini char-slot " + st + (slot === q ? " on" : "")} title={`${VIEW_NAMES[q]}: ${st}`} onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, view: q })), "View " + VIEW_NAMES[q], "rig-view:" + id)}>{VIEW_NAMES[q]}{st === "drawn" ? " ✓" : st === "hidden" ? " ∅" : ""}</button>; })}</div>
-      {slot === undefined ? <p className="dim">Go to a drawn view (Front, 3/4, Side, 3/4 back, Back) to draw this part for it.</p> : <div className="row wrap">
-        <button className="mini char-draw-view" onClick={fromNeighbour} title="Copy the nearest drawn view into this one, then edit its points">✎ Draw {VIEW_NAMES[slot]} (start from neighbour)</button>
-        <button className="mini char-hide-view" onClick={() => writeViews({ ...(v ?? { 0: sh.geom }), [slot]: null }, "Hide in view")}>∅ Hide in this view</button>
-        {v && slot in v ? <button className="mini char-clear-view" onClick={() => { const nv = { ...v }; delete nv[slot]; writeViews(Object.keys(nv).length ? nv : undefined, "Clear view"); }}>Clear</button> : null}
-      </div>}
-      <p className="dim">Empty views use the nearest drawn one; the left side uses the right side mirrored.</p>
       <div className="prop"><span>Shapes</span><div className="row wrap char-sets">{["Base", ...(dr?.setNames ?? [])].map((nm, i) => <button key={i} data-set={i} className={"mini char-set" + (whole && si === i ? " on" : "")} onClick={() => setShape(i)}>{nm}</button>)}<button className="mini char-add-set" onClick={addSet} title="A new shape for this part (hand fist, point, mouth open...), starting as a copy">＋ Shape</button></div></div>
       {dr?.sets?.length ? <label className="prop slider" data-k="partShape"><span>Shape</span><input type="range" className="char-shape" min={0} max={dr.sets.length} step={0.01} value={sv} onChange={(e) => setShape(+e.target.value)} /><code>{sv.toFixed(2)}</code><KeyBtn id={id} p={"rig.s." + part.id} label={part.name + " shape"} /></label> : null}
-      {dr ? <label className="prop chk" title="Details that must not be mirrored (a badge, a hair parting, a sword on one hip): the left-side views get their own drawings (draw them while viewing from the left)"><input type="checkbox" className="char-nomirror" checked={!!dr.noMirror} onChange={(e) => writeDraw({ noMirror: e.target.checked }, "Own left drawings")} /><span>Own drawings for the left side</span></label> : null}
     </> : null}
+    <div className="ced-btns"><button className="char-views-open" title="Its drawing and position in each turn view (front, 3/4, side, back; up / down)" onClick={() => { openCharEditor(id, "", "views"); useCharEditor.setState({ sel: part.id, sels: [part.id] }); }}>🧭 Its views… (Character Editor ⑥)</button></div>
+  </>;
+}
+// Character Editor ⑥ 360 views: the part's drawing per view (draw / hide / clear in this view, own left drawings, morph or swap)
+function PartViews({ id, rig, part, onView }: { id: Id; rig: Rig; part: Id; onView: (v: number) => void }) {
+  const sc = useApp((s) => s.doc.scene), [shId, setShId] = useState<Id | undefined>(undefined), [, setB] = useState(0);
+  const { shapes, sh, slot, dr, v, writeDraw, writeViews } = partDraw(sc, id, rig, part, shId, () => setB((x) => x + 1));
+  if (!sh) return <p className="ced-p">This part has no shapes.</p>;
+  const fromNeighbour = () => {      // copy the nearest drawn view (same points: turning morphs), then edit it with Edit points / Pen
+    if (slot === undefined) return;
+    const have = SLOTS.filter((q) => v && q in v && v[q]); const src = have.sort((x, y) => Math.abs(x - slot) - Math.abs(y - slot))[0];
+    writeViews({ ...(v ?? {}), [slot]: src !== undefined ? v![src] : sh.geom }, "Draw view " + VIEW_NAMES[slot]);
+    S().say(`${VIEW_NAMES[slot]} view of "${sh.name}": edit its points on the canvas (Edit mode, D) - turning between views morphs the outline`);
+  };
+  return <>
+    {shapes.length > 1 ? <label className="ced-row"><span>Shape</span><select className="char-pv-shape" value={sh.id} onChange={(e) => setShId(e.target.value)}>{shapes.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label> : null}
+    <div className="row char-slots">{SLOTS.map((q) => { const st = !v || !(q in v) ? "empty" : v[q] === null ? "hidden" : "drawn"; return <button key={q} data-slot={q} data-state={st} className={"mini char-slot " + st + (slot === q ? " on" : "")} title={`${VIEW_NAMES[q]}: ${st} (click = look from there)`} onClick={() => onView(q)}>{VIEW_NAMES[q]}{st === "drawn" ? " ✓" : st === "hidden" ? " ∅" : ""}</button>; })}</div>
+    {slot === undefined ? <p className="ced-p">Pick a drawn view (Front, 3/4, Side, 3/4 back, Back) to give this part its own drawing there.</p> : <div className="ced-btns">
+      <button className="char-draw-view" onClick={fromNeighbour} title="Copy the nearest drawn view into this one, then edit its points">✎ Own drawing here</button>
+      <button className="char-hide-view" onClick={() => writeViews({ ...(v ?? { 0: sh.geom }), [slot]: null }, "Hide in view")} title="No drawing in this view (every view on this side of the turn)">∅ No drawing here</button>
+      {v && slot in v ? <button className="char-clear-view" onClick={() => { const nv = { ...v }; delete nv[slot]; writeViews(Object.keys(nv).length ? nv : undefined, "Clear view"); }}>Clear</button> : null}
+    </div>}
+    <p className="ced-p">Empty views use the nearest drawn one; the left side uses the right side mirrored.</p>
+    {dr ? <label className="ced-check" title="Details that must not be mirrored (a badge, a hair parting, a sword on one hip): the left-side views get their own drawings (draw them while viewing from the left)"><input type="checkbox" className="char-nomirror" checked={!!dr.noMirror} onChange={(e) => writeDraw({ noMirror: e.target.checked }, "Own left drawings")} /> Own drawings for the left side</label> : null}
+    <label className="ced-row" title="When two views' drawings have different points: morph them (matched automatically) or swap half way"><span>Turning</span><select className="char-morph" value={rig.morph ?? "auto"} onChange={(e) => { S().setScene(setRig(S().doc.scene, id, (q) => ({ ...q, morph: e.target.value as "auto" | "swap" })), "View morph"); S().say(e.target.value === "swap" ? "Turning: drawings with different points swap half way" : "Turning: every drawing morphs into the next view"); }}><option value="auto">Morph (auto-match points)</option><option value="swap">Swap half way</option></select></label>
   </>;
 }
 
@@ -334,6 +360,8 @@ export function FaceBox({ charId }: { charId: Id | null }) {
   const lipSet = P.mouthSet ? faceSet(P.mouthSet) : undefined, vis = lipSet?.visemes ? Object.entries(lipSet.visemes) : null;
   const typeOf = FACE_TYPES.find(([, , q]) => q.head === P.head && (q.special ?? "none") === P.special)?.[0];
   return <div className="face-box" data-face-id={fid}>
+    <div className="face-turn" title="The head's own turn (Face rig), on top of the body's turn: click a dot or drag between them"><div className="row"><b>Head turn</b><span className="dim">{Math.round(P.turn)}°</span><KeyBtn id={fid} p="face.turn" label="Head turn" /></div>
+      <TurnGrid rows={1} view={P.turn} w={250} className="face-turn-grid" onSet={(v, _p, l) => set({ turn: Math.max(-180, Math.min(180, Math.round(nearTurn(P.turn, v)))) }, "Head turn " + l, "face-turn:" + fid)} /></div>
     <details className="face-step" open><summary>1 · Face type</summary>
       <div className="face-styles">{FACE_TYPES.map(([id, lab, q]) => <button key={id} data-type={id} className={"mini face-type" + (typeOf === id ? " on" : "")} onClick={() => set(q, "Face type: " + lab)}>{lab}</button>)}</div>
       {(["headW", "headH", "jaw"] as const).map((k) => <FaceSlider key={k} fid={fid} k={k} P={P} set={set} />)}
@@ -534,7 +562,8 @@ export function fitTemplate(s: Scene, charId: Id, template: string): Scene {
   const bones: Bone[] = T.bones(H).map((b) => ({ ...b, rest: Object.fromEntries(Object.entries(b.rest).map(([k, q]) => [k, { ...q!, x: q!.x + ox, y: q!.y + oy }])) as Bone["rest"] }));
   return setRig(detachAll(s, charId), charId, (q) => ({ ...q, bones, parts: [], template: T.id, pose: {}, fw: {}, z: {}, order: undefined, pins: undefined, root: undefined }));
 }
-setCharMakers({ fit: fitTemplate, importSvg: importCharacter, rigSel: rigSelection });
+setCharMakers({ fit: fitTemplate, importSvg: importCharacter, rigSel: rigSelection, partViews: PartViews, studio: (cid) => { setCharMode("edit"); requestAnimationFrame(() => openStudio(cid)); } });
+turnSlots.canvas = CanvasTurn;
 wireCharMode();      // V2: Object / Edit / Pose (ui/charMode.ts)
 // 🦴 Character Editor… - always at the top of Build & rig: the selected character, the only one, or pick one (also: double-click a
 // character with the Select tool)
@@ -627,17 +656,15 @@ function OpacityRow({ id }: { id: Id }) {
 // ✎ Edit: one part at a time (the others fade), its look, its drawing in this view
 function EditCards({ id }: { id: Id | null }) {
   const sc = useApp((s) => s.doc.scene), cm = useCharMode(), cid = cm.char && rigOf(sc.nodes[cm.char]) ? cm.char : id, r = cid ? rigOf(sc.nodes[cid]) : undefined;
-  const studioOn = useStudio((q) => q.on && q.char === cid), part = cm.part && cid && sc.nodes[cm.part]?.parent === cid ? cm.part : null;
+  const part = cm.part && cid && sc.nodes[cm.part]?.parent === cid ? cm.part : null;
   return <>
     {cid && r ? <Card id="parts" title="Part" note={sc.nodes[cid]?.name}>
       <div className="char-chips">{partsOf(sc, cid).map((q) => <button key={q} data-part={sc.nodes[q]?.name} className={"char-part-chip" + (part === q ? " on" : "")} onClick={() => { S().select([q]); useCharMode.setState({ char: cid, part: q }); }}>{sc.nodes[q]?.name}</button>)}</div>
       <p className="ced-p">{part ? `Drawing now goes into ${sc.nodes[part]?.name} and moves with it (in this view). The other parts are faded.` : "Click a part on the canvas or here: the others fade, and what you draw goes into it."}</p>
     </Card> : <Card id="draw" title="Draw new art"><p className="ced-p">Draw with the tools on the left (pens, brush, shapes). Then select the pieces and press ＋ New character… › Use art from the canvas.</p><div className="ced-btns"><button className="char-new2" onClick={openNewCharacter}>＋ New character…</button></div></Card>}
     <LookCard />
-    {cid && r ? <Card id="inview" title={`${part ? sc.nodes[part]?.name : "Part"} · ${VIEW_NAMES[nearestSlot(viewSide(r.view).a)]} view`} demo={["blink", "studio"]}>
+    {cid && r ? <Card id="inview" title={part ? sc.nodes[part]?.name ?? "Part" : "Part"} note="bone · shapes" demo={["blink", "studio"]}>
       <PartBox id={cid} rig={r} />
-      <label className="prop" title="When two views' drawings have different points: morph them (matched automatically) or swap half way"><span>Turning</span><select className="char-morph" value={r.morph ?? "auto"} onChange={(e) => { S().setScene(setRig(S().doc.scene, cid, (q) => ({ ...q, morph: e.target.value as "auto" | "swap" })), "View morph"); S().say(e.target.value === "swap" ? "Turning: drawings with different points swap half way" : "Turning: every drawing morphs into the next view"); }}><option value="auto">Morph (auto-match points)</option><option value="swap">Swap half way</option></select></label>
-      <div className="ced-btns"><button className={"char-studio" + (studioOn ? " on" : "")} onClick={() => (studioOn ? undefined : openStudio(cid))} title="Draw this character's views: the strip of views on top, the other parts faint, the neighbouring views as outlines">🎨 {studioOn ? "Drawing views… (bar on top)" : "Views studio…"}</button></div>
     </Card> : null}
   </>;
 }

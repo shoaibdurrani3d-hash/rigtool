@@ -4,7 +4,7 @@ import type { BNode, Camera, Geom, Paint, Scene, SceneNode, Stroke, Texture, Tra
 export type Aff = [number, number, number, number, number, number];      // x' = a x + c y + e, y' = b x + d y + f
 export const affOf = (t: Transform): Aff => {
   const r = (t.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-  return [c * t.sx, s * t.sx, -s * t.sy, c * t.sy, t.x, t.y];
+  const k = t.k ?? 0; return [c * t.sx, s * t.sx, c * k - s * t.sy, s * k + c * t.sy, t.x, t.y];
 };
 export const affMul = (m: Aff, n: Aff): Aff => [
   m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],

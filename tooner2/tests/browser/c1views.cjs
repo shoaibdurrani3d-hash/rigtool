@@ -1,4 +1,4 @@
-// Character views studio: open it from the View box, the strip shows the 5 views (click = that view), pick a part, start the view from
+// Character views studio: open it from the Character Editor ⑥ (V4), the strip shows the 5 views (click = that view), pick a part, start the view from
 // the nearest one (drawn ✓), a freehand stroke goes into the part (only in that view), the morph check turns and comes back, the other
 // parts are faint, Done closes.
 const { chromium } = require("playwright");
@@ -11,11 +11,11 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: undefined, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done"));
-  await p.click(".char-studio"); await p.waitForSelector(".studio-bar");
+  await p.click(".char-open-editor"); await p.click('.ced-tab[data-tab="views"]'); await p.click(".ced-studio"); await p.waitForSelector(".studio-bar");      // V4: from the Character Editor ⑥
   const cid = await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.extra && n.extra.rig).id);
   const view = () => S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.view, cid);
   ok((await p.$$(".studio-view img")).length === 5, "(1) the strip shows the 5 views as pictures");
-  ok(await p.$eval(".char-studio", (e) => e.classList.contains("on")), "(1) the open button shows on");
+  ok(!(await p.$(".ced-bg")) && (await p.$('[data-cmode="edit"].on')), "(1) Character Editor ⑥ › Views studio: the editor closes, Edit mode, the studio bar on top");
   await p.click('.studio-view[data-slot="90"]'); await p.waitForTimeout(150);
   ok((await view()) === 90 && await p.$eval('.studio-view[data-slot="90"]', (e) => e.classList.contains("on")), "(2) clicking Side in the strip shows the side view");
   await S(() => window.__t2.useApp.getState().setView({ cx: 960, cy: 900 * 0.6, zoom: 1.4 })); await p.waitForTimeout(100);

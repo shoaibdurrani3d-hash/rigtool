@@ -116,7 +116,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
     );
   }
   const a = shapes[0], all = <T,>(g: (n: ShapeNode) => T) => shapes.every((n) => g(n) === g(a));
-  const t = (k: keyof ShapeNode["t"], label: string, step = 1) => <Num label={label} step={step} value={a.t[k]} mixed={!all((n) => n.t[k])} onSet={(v) => edit(label, (n) => ({ ...n, t: { ...n.t, [k]: v } }))} kp={shapes.length === 1 ? { id: a.id, p: "t." + k } : undefined} />;
+  const t = (k: "x" | "y" | "rot" | "sx" | "sy", label: string, step = 1) => <Num label={label} step={step} value={a.t[k]} mixed={!all((n) => n.t[k])} onSet={(v) => edit(label, (n) => ({ ...n, t: { ...n.t, [k]: v } }))} kp={shapes.length === 1 ? { id: a.id, p: "t." + k } : undefined} />;
   const g = a.geom, sameGeom = all((n) => n.geom.type);
   const gNum = (k: string, label: string, min = 0) => <Num label={label} min={min} value={(g as unknown as Record<string, number>)[k] ?? 0} mixed={!all((n) => (n.geom as unknown as Record<string, number>)[k])} onSet={(v) => edit(label, (n) => ({ ...n, geom: { ...n.geom, [k]: v } as Geom }))} />;
   return (
