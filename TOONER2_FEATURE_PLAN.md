@@ -446,3 +446,26 @@ rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed 
 - **Tests:** unit (rest = no change; rigid outside the zone; width kept at a 90 ° bend; the end meets the next bone; presets; old skin
   conversion; mesh rows) + browser (step ⑤: part row, presets, sliders, drag a yellow bar, test bend + wave, pixels of a bent elbow, mesh
   on the canvas). Not in V3: FFD cages (D3), sleeves / cloth (D2).
+
+### V4 plan (proposed 2026-12-05, waiting for approval; mockup tests/browser/mockups-v4-views.py -> m10, from m6 + mockC2)
+- **Editor step ⑥ 360 views (body only)** enabled. Right: Body view grid 3 rows (Up / Level / Down) x 5 (Side L, ¾ L, Front, ¾ R,
+  Side R) + "Back half" (Side R, ¾ back R, Back, ¾ back L, Side L); yellow = this view, blue = has its own settings, grey = blends from
+  its neighbours; click a dot = go to that view (a test: Done / Cancel put the view back); Mirror to the other side; Copy to neighbours.
+  Stage: the character in that view, the base model (front, level) as a dashed outline behind, tools ⤢ move (drag a part = move it in
+  this view), 👁 hide / show a part here, 🦴 test pose; the head greyed (its own rig). Part card: Move x / y, Scale, Turn, Hide here,
+  Reset this view. "Drawing in this view" (the part's own drawing per turn view: own drawing here, Views studio - moved here from Edit
+  mode). "Layer in this view": To front / To back.
+- **Data:** `rig.pitch` (-1 down .. 1 up, keyable "rig.pitch" like "rig.view"); `rig.vt` = per view key ("turn:row", turn 0 / 45 /
+  ... / 315, row -1 / 0 / 1) per part {x, y, s, r, h}. Evaluation (applyRigs, after the bones place the parts): per row, the set views
+  blend along the turn (front-level is the base = no change; a left view not set uses its right twin mirrored); up / down rows add their
+  difference to level, blended by the pitch. The offset turns / scales the part round its bone's joint; bending parts bend first, then
+  move with it. Hide = the part's shapes hidden in that view.
+- **Canvas turn widgets (Object mode):** the selected character gets its Body turn widget next to it (same grid; drag the dot = any
+  turn / up-down in between, keys at the playhead with Auto-key, a ◆ key button). The Object mode "Turn" card shows the same widget
+  (replaces the slider + 8 view buttons) + Back half + Turntable preview + the typed angle. A face (Face rig) selected: the Head turn
+  widget = one row driving the face's own Turn (head up / down needs the head-turn drawings: plan D5).
+- **Not in V4:** a warp cage per view (D3 FFD), head up / down (D5), the 3D pose widget (V5).
+- **Tests:** unit (only front set = no change elsewhere; front + side set -> ¾ halfway; the up row adds its difference; left uses the
+  right mirrored; hide; a bending part moved by its view offset; rig.pitch keys) + browser (step ⑥ grid, go to a view, drag a part, scale
+  / turn / hide / reset, mirror, copy to neighbours, the base outline, the canvas widget drag sets turn + up-down and keys, the Object
+  card widget, the head widget row).
