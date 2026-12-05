@@ -72,6 +72,9 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
   Re-rasterise only when the drawing itself changes (edit points, set switch, view morph) or the zoom needs more sharpness (when idle).
   Per-part mesh settings like CTA (density, expand, alignment, wireframe). Lines stretch with the mesh (as in CTA); the exact vector
   outline (core/skin.ts) stays for SVG / Blender export and an optional "exact lines" final render.
+- Solo (owner question): the timeline's ◐ Solo already exists (`viewAt` in core/anim.ts) - non-soloed layers are not DRAWN, but every
+  layer is still COMPUTED each frame (keys, modifiers, physics, rigs, faces, wind). Plan item: "focus" solo that also skips computing
+  hidden layers, except what the soloed ones depend on (parents, physics colliders, path-follow targets, modifier sources).
 
 ## Draft plan (to be finished when all references are in)
 1 Import SVG + Attach + bend with joints (GPU mesh) - 2 Free bones (their tool set, pins, mesh settings, mask editor, layer list) -
