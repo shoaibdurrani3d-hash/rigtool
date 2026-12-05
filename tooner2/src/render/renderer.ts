@@ -26,7 +26,7 @@ import { fontsChanged, loadUserFont } from "../core/fonts";
 import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TMSpec, type TMU } from "../core/textmotion";
 import { flashShape, screenFx } from "../core/captions";
 import { appearOf, cardAnim, cardOf, meterAt, meterLabel } from "../core/cards";
-import { warpBox, warpPoint, type Warp } from "../core/warp";
+import { gridLines, warpBox, warpPoint, type Warp } from "../core/warp";
 import { anchorOf, arrowPoints, boxEdge, drawOnGeom, drawOnOf, headGeom, polyD, trimPoints, type Callout } from "../core/callout";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
@@ -856,15 +856,16 @@ export class Renderer {
       const u0 = (s.x + ins) / sz, v0 = (s.y + ins) / sz, u1 = (s.x + s.w - ins) / sz, v1 = (s.y + s.h - ins) / sz;
       // a bending shape (A1 mesh warp): its bitmap on a grid of cells, every grid corner moved by the warp - no new bitmap for a new pose
       if (wp) {
-        const sc = affScale(m) * pxPerUnit, gx = Math.max(2, Math.min(MAX_GRID, Math.round((w * sc) / GRID_PX))), gy = Math.max(2, Math.min(MAX_GRID, Math.round((h * sc) / GRID_PX)));
+        const sc = affScale(m) * pxPerUnit, ln = gridLines(wp, X0, X1, Y0, Y1, Math.max(2, Math.min(MAX_GRID, Math.round((w * sc) / GRID_PX))), Math.max(2, Math.min(MAX_GRID, Math.round((h * sc) / GRID_PX))));
+        const gx = ln.xs.length - 1, gy = ln.ys.length - 1, U = ln.xs.map((q) => u0 + ((u1 - u0) * (q - X0)) / (X1 - X0 || 1)), Vv = ln.ys.map((q) => v0 + ((v1 - v0) * (q - Y0)) / (Y1 - Y0 || 1));      // V3: a bend warp's rows are dense in the bend only
         const G = this.grid.length >= (gx + 1) * (gy + 1) * 2 ? this.grid : (this.grid = new Float32Array((gx + 1) * (gy + 1) * 2 * 2));
-        for (let j = 0; j <= gy; j++) for (let i = 0; i <= gx; i++) { const [px, py] = warpPoint(wp, X0 + ((X1 - X0) * i) / gx, Y0 + ((Y1 - Y0) * j) / gy), g = (j * (gx + 1) + i) * 2; G[g] = px; G[g + 1] = py; }
+        for (let j = 0; j <= gy; j++) for (let i = 0; i <= gx; i++) { const [px, py] = warpPoint(wp, ln.xs[i], ln.ys[j]), g = (j * (gx + 1) + i) * 2; G[g] = px; G[g + 1] = py; }
         for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
           if (this.data.length < (n + 1) * FLOATS) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; }
           const d = this.data, o = n * FLOATS, c00 = (j * (gx + 1) + i) * 2, c10 = c00 + 2, c01 = c00 + (gx + 1) * 2, c11 = c01 + 2;
           d[o] = m[0]; d[o + 1] = m[2]; d[o + 2] = m[4]; d[o + 3] = m[1]; d[o + 4] = m[3]; d[o + 5] = m[5];
           d[o + 6] = G[c00]; d[o + 7] = G[c00 + 1]; d[o + 8] = G[c11]; d[o + 9] = G[c11 + 1];
-          d[o + 10] = u0 + ((u1 - u0) * i) / gx; d[o + 11] = v0 + ((v1 - v0) * j) / gy; d[o + 12] = u0 + ((u1 - u0) * (i + 1)) / gx; d[o + 13] = v0 + ((v1 - v0) * (j + 1)) / gy;
+          d[o + 10] = U[i]; d[o + 11] = Vv[j]; d[o + 12] = U[i + 1]; d[o + 13] = Vv[j + 1];
           d[o + 14] = t0; d[o + 15] = t1; d[o + 16] = t2; d[o + 17] = t3; d[o + 18] = s.page; d[o + 19] = haze; d[o + 20] = seed; d[o + 21] = fade;
           d[o + 22] = d[o + 23] = d[o + 24] = d[o + 25] = 0;
           if (wa) { d[o + 26] = wa[0]; d[o + 27] = wa[1]; d[o + 28] = wa[2]; d[o + 29] = wa[3]; } else d[o + 26] = d[o + 27] = d[o + 28] = d[o + 29] = 0;

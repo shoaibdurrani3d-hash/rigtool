@@ -1,0 +1,124 @@
+// V3 bend model (owner 2026-12-05, TOONER2_FEATURE_PLAN.md section 9 "V3 plan"): a part over a CHAIN of bones (upper arm + forearm,
+// thigh + shin...) bends along a centre line: the bones, with a smooth curve at each joint from (joint - above) to (joint + below).
+// Every point of the drawing gets (along, across) on the REST centre line; posed = the same curve built from the posed bones, and the
+// point goes to curve(along) + across x normal. So: nothing moves at rest; outside the bend zones the part is exactly rigid with its
+// bone (no softening, the hand still meets the forearm's end); inside a zone the width is kept - a round elbow, no pinch. keep < 1 lets
+// the inside of a sharp bend squash instead of folding over. Pure maths, shared by the mesh warp (core/warp.ts) and outline mode.
+import type { Aff } from "./geom";
+import type { Skin } from "./skin";
+
+export type BendShape = "elbow" | "round" | "rubber";
+// zone = the part of each bone the bend takes (above / below the joint), smooth 0..1 = how round the curve is
+export const BEND_PRESETS: Record<BendShape, { zone: number; smooth: number; keep: number; label: string }> = {
+  elbow: { zone: 0.2, smooth: 0.4, keep: 1, label: "Elbow" }, round: { zone: 0.45, smooth: 0.8, keep: 1, label: "Round" }, rubber: { zone: 0.9, smooth: 1, keep: 1, label: "Rubber" },
+};
+// a preset's settings for a skin over these bones (every joint the same zone)
+export function bendPreset(shape: BendShape, bones: string[]): { shape: BendShape; zones: Record<string, { a: number; b: number }>; smooth: number; keep: number } {
+  const P = BEND_PRESETS[shape]; return { shape, zones: Object.fromEntries(bones.map((b) => [b, { a: P.zone, b: P.zone }])), smooth: P.smooth, keep: P.keep };
+}
+export interface BendMesh { bend: number; rest: number; across: number }
+export const MESH0: BendMesh = { bend: 8, rest: 2, across: 4 };
+export interface BendOpts { shape: BendShape | "custom"; zones: Record<string, { a: number; b: number }>; smooth: number; keep: number; mesh: BendMesh }
+// a skin's bend settings (zones are fractions of the bone lengths, keyed by the joint's LOWER bone); skins made before V3 (soft only) convert
+export function bendOpts(sk: Skin): BendOpts {
+  const soft = Math.max(0, Math.min(1, sk.soft ?? 0.5)), z0 = sk.shape && sk.shape !== "custom" ? BEND_PRESETS[sk.shape].zone : 0.1 + 0.4 * soft;
+  const zones: Record<string, { a: number; b: number }> = {};
+  for (const b of sk.bones) zones[b] = { a: sk.zones?.[b]?.a ?? z0, b: sk.zones?.[b]?.b ?? z0 };
+  return { shape: sk.shape ?? "custom", zones, smooth: sk.smooth ?? (sk.shape && sk.shape !== "custom" ? BEND_PRESETS[sk.shape].smooth : 0.4 + 0.5 * soft), keep: sk.keep ?? 1, mesh: { ...MESH0, ...(sk.mesh ?? {}) } };
+}
+// the bones as one chain (each one's parent is the one before), or null (branches / gaps: the part bends the old way)
+export function chainOf(bones: { id: string; parent: string | null }[], ids: string[]): string[] | null {
+  const set = new Set(ids); if (set.size < 2) return null;
+  const inSet = bones.filter((b) => set.has(b.id)); if (inSet.length !== set.size) return null;
+  const top = inSet.filter((b) => !b.parent || !set.has(b.parent)); if (top.length !== 1) return null;
+  const out = [top[0].id];
+  while (out.length < set.size) { const kids = inSet.filter((b) => b.parent === out[out.length - 1]); if (kids.length !== 1) return null; out.push(kids[0].id); }
+  return out;
+}
+
+// ---- the packed chain (plain numbers, so it lives in the warp and clones / compares cheaply) ----
+// c: per bone D (6, posed * rest^-1), rest head (2), rest tip (2); z: per joint above / below (absolute rest lengths); r: curve handle
+// factor (0.3 round .. 1 tight); keep 0..1
+export interface BendChain { c: number[]; z: number[]; r: number; keep: number }
+export const roundOf = (smooth: number) => 1 - 0.7 * Math.max(0, Math.min(1, smooth));
+// fractions -> absolute zone lengths, never more than 95 % of a bone in all (a bone between two joints shares itself)
+export function zoneLengths(lens: number[], fr: { a: number; b: number }[]): number[] {
+  const z: number[] = []; for (let j = 0; j < lens.length - 1; j++) z.push(Math.max(0, fr[j]?.a ?? 0.3) * lens[j], Math.max(0, fr[j]?.b ?? 0.3) * lens[j + 1]);
+  for (let i = 0; i < lens.length; i++) { const before = i > 0 ? z[2 * (i - 1) + 1] : 0, after = i < lens.length - 1 ? z[2 * i] : 0, cap = 0.95 * lens[i];
+    if (before + after > cap && before + after > 0) { const k = cap / (before + after); if (i > 0) z[2 * (i - 1) + 1] *= k; if (i < lens.length - 1) z[2 * i] *= k; } }
+  return z;
+}
+type V = [number, number];
+const ap = (m: ArrayLike<number>, o: number, x: number, y: number): V => [m[o] * x + m[o + 2] * y + m[o + 4], m[o + 1] * x + m[o + 3] * y + m[o + 5]];
+const dirOf = (m: ArrayLike<number>, o: number, ux: number, uy: number): V => { const x = m[o] * ux + m[o + 2] * uy, y = m[o + 1] * ux + m[o + 3] * uy, l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+// a piece of the rest centre line: 0 = the ray before the first bone, 1 = a straight stretch of a bone, 2 = a joint curve, 3 = the ray after
+interface Piece { k: 0 | 1 | 2 | 3; bone: number; A: V; B: V; P?: V[]; Q?: V[] }
+interface Prep { pieces: Piece[]; c: number[]; keep: number; key: string }
+const bez = (P: V[], t: number): V => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; return [a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0], a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1]]; };
+const bez1 = (P: V[], t: number): V => { const u = 1 - t; return [3 * u * u * (P[1][0] - P[0][0]) + 6 * u * t * (P[2][0] - P[1][0]) + 3 * t * t * (P[3][0] - P[2][0]), 3 * u * u * (P[1][1] - P[0][1]) + 6 * u * t * (P[2][1] - P[1][1]) + 3 * t * t * (P[3][1] - P[2][1])]; };
+const bez2 = (P: V[], t: number): V => { const u = 1 - t; return [6 * u * (P[2][0] - 2 * P[1][0] + P[0][0]) + 6 * t * (P[3][0] - 2 * P[2][0] + P[1][0]), 6 * u * (P[2][1] - 2 * P[1][1] + P[0][1]) + 6 * t * (P[3][1] - 2 * P[2][1] + P[1][1])]; };
+const PREP = new WeakMap<object, Prep>();
+export function prepare(ch: BendChain): Prep {
+  const hit = PREP.get(ch); if (hit) return hit;
+  const c = ch.c, n = Math.floor(c.length / 10), pieces: Piece[] = [], h = (i: number): V => [c[i * 10 + 6], c[i * 10 + 7]], t = (i: number): V => [c[i * 10 + 8], c[i * 10 + 9]];
+  const u = (i: number): V => { const a = h(i), b = t(i), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  for (let i = 0; i < n; i++) {
+    const ui = u(i), a = i > 0 ? ch.z[2 * (i - 1) + 1] : 0, b = i < n - 1 ? ch.z[2 * i] : 0, H = h(i), T = t(i);
+    const s0: V = [H[0] + ui[0] * a, H[1] + ui[1] * a], s1: V = [T[0] - ui[0] * b, T[1] - ui[1] * b];
+    if (i === 0) pieces.push({ k: 0, bone: 0, A: H, B: [H[0] - ui[0], H[1] - ui[1]] });
+    pieces.push({ k: 1, bone: i, A: s0, B: s1 });
+    if (i < n - 1) {      // the joint curve: from s1 (on this bone) to the next bone's zone start, handles along both bones
+      const un = u(i + 1), bn = ch.z[2 * i + 1], Hn = h(i + 1), e: V = [Hn[0] + un[0] * bn, Hn[1] + un[1] * bn];
+      const P: V[] = [s1, [s1[0] + ui[0] * ch.r * b, s1[1] + ui[1] * ch.r * b], [e[0] - un[0] * ch.r * bn, e[1] - un[1] * ch.r * bn], e];
+      // posed: the same ends carried by their own bones, the handles along the posed bones
+      const Q0 = ap(c, i * 10, s1[0], s1[1]), Q3 = ap(c, (i + 1) * 10, e[0], e[1]), pu = dirOf(c, i * 10, ui[0], ui[1]), pn = dirOf(c, (i + 1) * 10, un[0], un[1]);
+      const Q: V[] = [Q0, [Q0[0] + pu[0] * ch.r * b, Q0[1] + pu[1] * ch.r * b], [Q3[0] - pn[0] * ch.r * bn, Q3[1] - pn[1] * ch.r * bn], Q3];
+      pieces.push({ k: 2, bone: i, A: s1, B: e, P, Q });
+    } else pieces.push({ k: 3, bone: i, A: T, B: [T[0] + ui[0], T[1] + ui[1]] });
+  }
+  const restKey = [ch.z.map((q) => q.toFixed(3)).join(","), ch.r.toFixed(3), ...Array.from({ length: n }, (_, i) => [h(i), t(i)].flat().map((q) => q.toFixed(3)).join(","))].join("|");
+  const out: Prep = { pieces, c, keep: ch.keep, key: restKey }; PREP.set(ch, out); return out;
+}
+// where a rest point sits on the rest centre line: piece, curve parameter, signed distance across
+interface Proj { i: number; t: number; n: number }
+const PROJ = new Map<string, Map<string, Proj>>();
+function project(pr: Prep, x: number, y: number): Proj {
+  let m = PROJ.get(pr.key); if (!m) { if (PROJ.size > 64) PROJ.clear(); PROJ.set(pr.key, (m = new Map())); }
+  const k = x.toFixed(3) + "," + y.toFixed(3), hit = m.get(k); if (hit) return hit;
+  let best: Proj = { i: 0, t: 0, n: 0 }, bd = Infinity;
+  pr.pieces.forEach((p, i) => {
+    if (p.k !== 2) {
+      const vx = p.B[0] - p.A[0], vy = p.B[1] - p.A[1], L2 = vx * vx + vy * vy || 1e-9; let u = ((x - p.A[0]) * vx + (y - p.A[1]) * vy) / L2;
+      u = p.k === 1 ? Math.max(0, Math.min(1, u)) : Math.max(0, u);
+      const cx = p.A[0] + vx * u, cy = p.A[1] + vy * u, d = Math.hypot(x - cx, y - cy);
+      // a ray only takes the points past its end of the chain (a tie with the bone's own stretch goes to the stretch)
+      if (d < bd - 1e-9 && (p.k === 1 || u > 1e-6)) { bd = d; const l = Math.sqrt(L2), tx = vx / l, ty = vy / l; best = { i, t: u, n: (tx * (y - cy) - ty * (x - cx)) * (p.k === 0 ? -1 : 1) }; }
+      return;
+    }
+    const P = p.P!; let tb = 0, db = Infinity;
+    for (let s = 0; s <= 16; s++) { const q = bez(P, s / 16), d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < db) { db = d; tb = s / 16; } }
+    for (let it = 0; it < 4; it++) {      // Newton on (B(t) - p) . B'(t) = 0
+      const q = bez(P, tb), d1 = bez1(P, tb), d2 = bez2(P, tb), f = (q[0] - x) * d1[0] + (q[1] - y) * d1[1], fp = d1[0] * d1[0] + d1[1] * d1[1] + (q[0] - x) * d2[0] + (q[1] - y) * d2[1];
+      if (Math.abs(fp) < 1e-12) break; tb = Math.max(0, Math.min(1, tb - f / fp));
+    }
+    const q = bez(P, tb), d = Math.hypot(q[0] - x, q[1] - y);
+    if (d < bd - 1e-9) { bd = d; const d1 = bez1(P, tb), l = Math.hypot(d1[0], d1[1]) || 1; best = { i, t: tb, n: (d1[0] * (y - q[1]) - d1[1] * (x - q[0])) / l }; }
+  });
+  if (m.size > 20000) m.clear();
+  m.set(k, best); return best;
+}
+// a rest point (character space) -> where the bent part puts it (character space, posed)
+export function bendPoint(ch: BendChain, x: number, y: number): [number, number] {
+  const pr = prepare(ch), j = project(pr, x, y), p = pr.pieces[j.i];
+  if (p.k !== 2) return ap(pr.c, p.bone * 10, x, y);      // outside the zones: rigid with its bone
+  const Q = p.Q!, q = bez(Q, j.t), d1 = bez1(Q, j.t), l = Math.hypot(d1[0], d1[1]) || 1, nx = -d1[1] / l, ny = d1[0] / l;
+  let n = j.n;
+  if (pr.keep < 1) {      // the inside of a sharp bend: squash instead of folding over (keep = how much of the width is kept)
+    const d2 = bez2(Q, j.t), kap = (d1[0] * d2[1] - d1[1] * d2[0]) / (l * l * l);
+    if (kap * n > 0) { const lim = 0.85 / Math.abs(kap); if (Math.abs(n) > lim) n = Math.sign(n) * (lim + (Math.abs(n) - lim) * pr.keep); }
+  }
+  return [q[0] + nx * n, q[1] + ny * n];
+}
+// the zone ends of each joint in REST character space (for the mesh rows / the yellow bars): [start, end] per joint
+export function zoneEnds(ch: BendChain): [V, V][] { return prepare(ch).pieces.filter((p) => p.k === 2).map((p) => [p.A, p.B]); }
+export type { Aff };

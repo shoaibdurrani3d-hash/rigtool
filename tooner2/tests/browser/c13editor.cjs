@@ -46,7 +46,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok((await count()) === "10 of 11 parts attached", `(8) Auto-attach by names (pressed): "${await count()}" (scarf has no body-part name)`); await shot("3-auto");
   // live check in the editor: Test pose (drag the right forearm) -> the arm follows; Reset -> back, nothing saved
   const rigPose = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return JSON.stringify(ch.extra.rig.pose || {}); });
-  const armT = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, a = Object.values(sc.nodes).find((n) => n.name === "arm_r"), sh = sc.nodes[a.children[0]]; return JSON.stringify([a.t, sh.warp ? sh.warp.b.map((v) => Math.round(v * 1000)) : null]); });
+  const armT = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, a = Object.values(sc.nodes).find((n) => n.name === "arm_r"), sh = sc.nodes[a.children[0]]; return JSON.stringify([a.t, sh.warp ? (sh.warp.b || sh.warp.c).map((v) => Math.round(v * 1000)) : null]); });
   const pose0 = await rigPose(), arm0 = await armT(), hist0 = await S(() => window.__t2.useApp.getState().history.past.length);
   await p.click('.ced-tool[data-tool="pose"]'); const fa = await S(() => window.__t2ced.bone("faR", 0.85));
   await p.mouse.move(fa[0], fa[1]); await p.mouse.down(); await p.mouse.move(fa[0] + 60, fa[1] - 30, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(150);

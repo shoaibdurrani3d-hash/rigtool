@@ -10,6 +10,7 @@
 import { applyStage } from "./stage";
 import { applyFaces } from "./face";
 import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
+import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import type { Geom, Id, Scene, SceneNode } from "./types";
 import { affInv, affMul, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
@@ -425,7 +426,15 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         if (!p.skin?.bones.length) continue;
         const bones = [...new Set([p.bone, ...p.skin.bones])].map(sb).filter((q): q is SkinBone => !!q), bm = M.get(p.bone), br = RM.get(p.bone); if (!bm || !br || bones.length < 1) continue;
         const F = ev.get(p.bone)?.mirror ? FLIP : ([1, 0, 0, 1, 0, 0] as Aff);
-        skinPart(get, put, p.node, affMul(affMul(br, p.bind), F), affMul(affMul(bm, p.bind), F), bones, p.skin.soft);
+        // V3: bones that form one chain (upper arm + forearm...) bend along a curved centre line (core/bend.ts); others the old way
+        const order = chainOf(rig.bones, bones.map((q) => q.id)), byId = new Map(bones.map((q) => [q.id, q])), o = bendOpts(p.skin);
+        let chain: BendChain | undefined;
+        if (order) {
+          const cb = order.map((q) => byId.get(q)!), lens = cb.map((q) => Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1]));
+          if (cb.every((q, i) => i === 0 || Math.hypot(cb[i - 1].t[0] - q.h[0], cb[i - 1].t[1] - q.h[1]) <= Math.max(1, 0.03 * lens[i])) && lens.every((q) => q > 1e-6))
+            chain = { c: cb.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(lens, order.slice(1).map((q) => o.zones[q])), r: roundOf(o.smooth), keep: o.keep };
+        }
+        skinPart(get, put, p.node, affMul(affMul(br, p.bind), F), affMul(affMul(bm, p.bind), F), bones, p.skin.soft, chain, o.mesh);
       }
     }
     // draw order: the view's own order, then the limbs that swing in front of / behind the body
@@ -640,6 +649,10 @@ export function skinNeighbours(rig: Rig, boneId: string): string[] {
   const kids = rig.bones.filter((q) => q.parent === boneId && (b.side === "C" ? q.side === "C" : true)).map((q) => q.id);
   return [...new Set([...(b.parent ? [b.parent] : []), boneId, ...kids])];
 }
+// V3: change a bending part's bend settings (shape, zones, smoothness, keep thickness, mesh points - core/bend.ts)
+export function setPartBend(s: Scene, charId: Id, partId: Id, patch: Partial<Skin>): Scene {
+  return setRig(s, charId, (q) => ({ ...q, parts: q.parts.map((x) => (x.node === partId && x.skin ? { ...x, skin: { ...x.skin, ...patch } } : x)) }));
+}
 // switch a part's smooth binding on (with its neighbour bones, or the given ones) / off (its outline goes back to the drawn one)
 export function setPartSkin(s: Scene, charId: Id, partId: Id, on: boolean, soft = 0.5, bones?: string[]): Scene {
   const r = rigOf(s.nodes[charId]); if (!r) return s; const p = r.parts.find((q) => q.node === partId); if (!p) return s;
@@ -647,6 +660,6 @@ export function setPartSkin(s: Scene, charId: Id, partId: Id, on: boolean, soft 
   if (!on) {
     const nodes = { ...s.nodes }; unskinPart((id) => nodes[id], (n) => { nodes[n.id] = n; }, partId); out = { ...s, nodes };
   }
-  const skin = on ? { bones: bones ?? skinNeighbours(r, p.bone), soft } : undefined;
+  const bl = bones ?? skinNeighbours(r, p.bone), skin = on ? (p.skin ? { ...p.skin, bones: bl, soft } : { bones: bl, soft, ...bendPreset("round", [...new Set([p.bone, ...bl])]) }) : undefined;      // V3: a new bend starts Round; an existing one keeps its settings
   return setRig(out, charId, (q) => ({ ...q, parts: q.parts.map((x) => (x.node === partId ? (skin ? { ...x, skin } : (({ skin: _s, ...rest }) => rest)(x)) : x)) }));
 }

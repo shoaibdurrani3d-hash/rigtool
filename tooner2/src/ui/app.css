@@ -479,7 +479,14 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 /* 🦴 Character Editor (V1 style: one step at a time; cards with bold headings; every setting row lights up on hover) */
 .ced-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; display: flex; align-items: center; justify-content: center; }
 .ced-win { width: min(1500px, 96vw); height: min(920px, 95vh); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; display: grid; grid-template-rows: 42px 56px 112px 1fr 54px; grid-template-columns: 1fr 320px; box-shadow: 0 20px 60px #000a; overflow: hidden; }
-.ced-win:not(.step-attach) { grid-template-rows: 42px 56px 0 1fr 54px; } .ced-win:not(.step-attach) .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
+.ced-win:not(.step-attach):not(.step-bend) { grid-template-rows: 42px 56px 0 1fr 54px; } .ced-win:not(.step-attach):not(.step-bend) .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
+/* ⑤ Bend & mesh */
+.step-bend .ced-slot.rigid { opacity: .6; } .step-bend .ced-slot.rigid i { color: var(--dim); } .step-bend .ced-slot.bends i { color: #5fd36f; } .step-bend .ced-slot.rigid:hover, .step-bend .ced-slot.on { opacity: 1; }
+.ced-bendbar { top: 8px; bottom: auto; align-items: center; gap: 10px; padding: 6px 12px; } .ced-bendbar input[type=range] { width: 220px; } .ced-bendbar em { font-style: normal; min-width: 42px; color: #fff; }
+.ced-stage.tool-zone { cursor: pointer; } .step-bend .ced-side .ced-row { grid-template-columns: 98px minmax(0, 1fr); }
+.ced-shapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .ced-shape { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; background: #1a1a1f; border-radius: 8px; } .ced-shape b { font-size: 11.5px; }
+.ced-win .ced-shape.on, .ced-win .ced-shape.on:hover { background: #1f3550; border: 2px solid var(--accent); color: #fff; }
+.ced-joint { padding: 2px 8px; font-size: 11px; } .ced-win .ced-joint.on { background: #1f3550; border-color: var(--accent); color: #fff; }
 .ced-title { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--panel2); border-bottom: 1px solid var(--line); } .ced-title b { font-size: 15px; } .ced-title .sub { color: var(--dim); } .ced-count { color: #9fd0ff; }
 .ced-title .ced-r button { padding: 4px 12px; }
 /* the step bar: numbered pills joined by a line; the current step blue, the done ones ✓ green, the coming ones greyed */

@@ -23,7 +23,7 @@ import { GLOBAL_TOOLS } from "./modHandles";
 import { live, useApp, vp } from "./store";
 import { skinMode } from "../core/skin";
 import { applyRigs } from "../core/rig";
-import { warpPoint } from "../core/warp";
+import { gridLines, warpPoint } from "../core/warp";
 
 type Drag =
   | { kind: "pan"; x: number; y: number; cx: number; cy: number }
@@ -48,15 +48,23 @@ export const setBendMesh = (on: boolean) => {
   const s = useApp.getState(); useApp.setState({ doc: { ...s.doc, scene: applyRigs(s.doc.scene) } });
 };
 // the bend grid of every warped shape (world space), the same cells the renderer draws
-function drawMeshGrids(x: CanvasRenderingContext2D, px: number, sc: Scene) {
-  x.save(); x.strokeStyle = "rgba(0,230,180,0.75)"; x.lineWidth = px; x.beginPath();
+// ▦ Mesh: every bending shape's grid as the renderer draws it (V3: the rows in a bend zone bright, the others faint)
+export function drawMeshGrids(x: CanvasRenderingContext2D, px: number, sc: Scene, only?: (id: string) => boolean) {
+  x.save(); x.lineWidth = px;
+  const faint = new Path2D(), bright = new Path2D();
   for (const id in sc.nodes) {
-    const n = sc.nodes[id]; if (n.kind !== "shape" || !n.warp || !n.visible) continue;
-    const m = worldAff(sc, n), b = geomBox(n.geom), W = b.x1 - b.x0, H = b.y1 - b.y0, gx = Math.max(2, Math.min(24, Math.round(W / 20))), gy = Math.max(2, Math.min(24, Math.round(H / 20)));
-    const P = (i: number, j: number) => { const [lx, ly] = warpPoint(n.warp!, b.x0 + (W * i) / gx, b.y0 + (H * j) / gy); return affApply(m, lx, ly); };
-    for (let j = 0; j <= gy; j++) for (let i = 0; i <= gx; i++) { const p = P(i, j); if (i < gx) { const q = P(i + 1, j); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } if (j < gy) { const q = P(i, j + 1); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } }
+    const n = sc.nodes[id]; if (n.kind !== "shape" || !n.warp || !n.visible || (only && !only(id))) continue;
+    const m = worldAff(sc, n), b = geomBox(n.geom), W = b.x1 - b.x0, H = b.y1 - b.y0, ln = gridLines(n.warp, b.x0, b.x1, b.y0, b.y1, Math.max(2, Math.min(24, Math.round(W / 20))), Math.max(2, Math.min(24, Math.round(H / 20))));
+    const P = (i: number, j: number) => { const [lx, ly] = warpPoint(n.warp!, ln.xs[i], ln.ys[j]); return affApply(m, lx, ly); }, gx = ln.xs.length - 1, gy = ln.ys.length - 1;
+    for (let j = 0; j <= gy; j++) for (let i = 0; i <= gx; i++) {
+      const p = P(i, j);
+      const zcol = (i > 0 && ln.zx[i - 1]) || (i < gx && ln.zx[i]), zrow = (j > 0 && ln.zy[j - 1]) || (j < gy && ln.zy[j]);      // this grid point touches a bend zone
+      if (i < gx) { const q = P(i + 1, j), path = ln.zx[i] || zrow ? bright : faint; path.moveTo(p[0], p[1]); path.lineTo(q[0], q[1]); }
+      if (j < gy) { const q = P(i, j + 1), path = ln.zy[j] || zcol ? bright : faint; path.moveTo(p[0], p[1]); path.lineTo(q[0], q[1]); }
+      if (zcol || zrow) { bright.moveTo(p[0] + 1.6 * px, p[1]); bright.arc(p[0], p[1], 1.6 * px, 0, Math.PI * 2); }
+    }
   }
-  x.stroke(); x.restore();
+  x.strokeStyle = "rgba(0,230,180,0.45)"; x.stroke(faint); x.strokeStyle = "rgba(0,240,190,1)"; x.lineWidth = 1.4 * px; x.stroke(bright); x.restore();
 }
 export const setPreviewMode = (m: "auto" | "full" | "half") => { preview.mode = m; try { localStorage.setItem("t2.preview", m); } catch { /* */ } (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(); };
 function previewScale(playing: boolean): number {

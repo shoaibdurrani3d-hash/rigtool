@@ -423,7 +423,7 @@ rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed 
 - **Tests:** tests that open tabs (`.char-tab`, `t2.charTab = "all"`) switch modes instead; tests of the removed bone setup / Add bones /
   Bind controls move to the editor flow; new unit test (mode -> tools / visibility) + browser test (modes, Tab keys, fading, cards).
 
-### V3 plan (proposed 2026-12-05, waiting for approval; mockup tests/browser/mockups-v3-bend.py -> m9, based on m5)
+### V3 plan (approved 2026-12-05 "yes build V3"; V3 DONE - see the notes; mockup tests/browser/mockups-v3-bend.py -> m9, based on m5)
 - **Where:** Character Editor step ⑤ Bend & mesh (enabled). Part row on top: bending parts ✓, rigid ones "＋ make it bend". Right:
   part card (Bends / Rigid), Bend shape cards (Elbow / Round / Rubber), Bend zone (above joint, below joint, smoothness, keep thickness),
   Mesh points (in the bend, elsewhere, across, show the mesh on the canvas, copy to every bending part). Stage: the part with its mesh,
@@ -436,7 +436,7 @@ rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed 
   bones exactly at the zone ends (the hand / foot still sits on the forearm / shin end); inside the zone the width is kept (round elbow,
   no pinch). Keep thickness < 100 % = the inside of a sharp bend squashes instead of overlapping. Parts over bones that are not a chain
   (e.g. a torso over the spine and both arms) keep today's weights.
-- **Presets:** Elbow (zone 12 % / 12 % of the bones, smoothness 0.4), Round (30 % / 30 %, 0.8; the default), Rubber (90 % / 90 %, 1.0
+- **Presets:** Elbow (zone 20 % / 20 % of the bones, smoothness 0.4), Round (45 % / 45 %, 0.8; the default), Rubber (90 % / 90 %, 1.0
   = the whole limb curves like a hose).
 - **Mesh points:** rows in the bend (2-16), rows elsewhere (1-8), columns across (1-12) - the GPU grid uses these lines instead of
   today's even grid by screen size; the outline mode cuts the outline at the same rows. ▦ Mesh on the canvas shows them (bright in the

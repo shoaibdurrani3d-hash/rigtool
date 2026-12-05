@@ -1047,3 +1047,33 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   rest in the editor; Edit mode's tool rail), c15canvas, c8facev2, c1timeline, c1keyall. Re-run after V2: c17modes, c9tabs, c1keys,
   c1pose, c4round, c15canvas, c8facev2, c1timeline, c1keyall, c2depth, c16v1, c13editor, c14bones, c1rig, c3props, c6face,
   c7build, c3library, c1views, c2bstage, c10gpu, c11mesh, c12focus, charExamples - all ok. Not run: the non-Character browser tests.
+
+### V3 DONE (2026-12-05): Bend & mesh - zone bend model, adaptive mesh, Character Editor step 5 (plan section 9 "V3 plan", owner: "yes build V3")
+- core/bend.ts (new): a part whose bones form ONE chain (`chainOf`: each bone's parent is the one before) bends along a centre line =
+  the rest bones with a cubic curve at each joint from (joint - above) to (joint + below); each rest point -> (piece, curve parameter,
+  signed distance across) on the rest line (`project`, cached per rest chain); posed = the same pieces from the posed bones (curve ends
+  carried by their own bones, handles along the posed bones), point = curve + across x normal; straight pieces / the rays past the ends
+  = the bone's own matrix D (exactly rigid). keep < 1: on the inside of a bend where |across| > 0.85 x curvature radius the across is
+  squashed. `BEND_PRESETS` elbow (zone 0.2, smooth 0.4) / round (0.45, 0.8, the default) / rubber (0.9, 1.0); `roundOf(smooth)` =
+  handle factor 1 - 0.7 smooth; `zoneLengths` caps a bone's zones at 95 %; `bendOpts(skin)` converts pre-V3 skins (soft -> zone 0.1 +
+  0.4 soft, smooth 0.4 + 0.5 soft, shape "custom"); `bendPreset(shape, bones)`; `zoneEnds`.
+- Skin (core/skin.ts) got `shape`, `zones` (keyed by the joint's LOWER bone: a / b fractions of the upper / lower bone), `smooth`,
+  `keep`, `mesh` {bend, rest, across}. applyRigs (rig.ts) builds the packed `BendChain` {c: per bone D + rest head + tip, z, r, keep}
+  for chain skins (bones connected within 3 % of a length) and passes it to skinPart; not a chain (e.g. torso over spine + both arms) =
+  the old weights. setPartSkin: a NEW skin starts with the Round preset, an existing one keeps its settings; `setPartBend(s, char,
+  part, patch)`.
+- core/warp.ts: warp kind "bend" {L, Li, c, z, r, keep, g: {ax, zs, bend, rest, across}} (warpPoint -> bendPoint), `gridLines(w, ...)`
+  = the grid lines: along the limb's axis few cells per non-zone stretch and `bend` cells per zone, `across` cells across (max 24 x 24;
+  zx / zy = cells in a zone); the renderer (UVs from the line positions) and the ▦ Mesh overlay (`drawMeshGrids`, exported; zone lines
+  bright, dots) use it; outline mode cuts the outline with `bend` pieces per segment.
+- Character Editor step ⑤ Bend & mesh (enabled): part row (✓ bends / rigid), the chosen part framed + the other parts at 35 %, its mesh,
+  its chain bones, two yellow bars per joint (drag along the bone = above / below; `bendInfo` gives the joints' posed zone ends), joints
+  ● (click = pick the joint), tools ⇕ zones / 🦴 test pose; Test bend slider (the joint's lower bone, test only) + ▶ Wave + ↺; right:
+  part card (Bends / Rigid), Bend shape cards, Bend zone (joint chips when 2+ joints, Above / Below joint %, Smoothness, Keep
+  thickness), Mesh points (in the bend 2-16, elsewhere 1-8, across 1-12, show the mesh on the canvas = ▦ Mesh, Copy to every bending
+  part). A non-chain skin shows only Smoothness. The Attach step's part card keeps "Bend with joints" + "Bend settings ▸" (smoothness and
+  the bend bone chips moved to ⑤). Test hook `__t2ced.bend()` = the bars' screen points.
+- Docs: guide section 5 (both copies) rewritten for step ⑤; the guide video re-recorded with a step ⑤ part (3:13).
+- Tests: tests/unit/bend.test.ts (7), tests/browser/c18bend.cjs (13 + no page errors); warp.test.ts expects kind "bend"; c13editor
+  reads `warp.b || warp.c`; c16v1 expects step ⑤ open. Re-run: unit bend, warp, skin, charImport, charV1, charMode; browser c18bend,
+  c16v1, c13editor, c11mesh, c14bones, c17modes (all ok) + charExamples, c12focus, c1rig, c4round (see below).

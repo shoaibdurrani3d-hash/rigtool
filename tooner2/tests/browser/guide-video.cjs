@@ -53,9 +53,8 @@ const URL = process.env.URL || "http://localhost:5200/", OUT = process.argv[2] |
   await say("Several at once: drag a box on empty space (or Ctrl+click) - then Attach them together, rigid or bending", 3000);
   const st0 = await p.locator(".ced-stage").boundingBox(), lg = await S(() => window.__t2ced.part("leg_r")), ft = await S(() => window.__t2ced.part("foot_l"));
   await glide(st0.x + 90, lg[1] - 10); await p.mouse.down(); await p.mouse.move(st0.x + st0.width - 40, ft[1] + 30, { steps: 30 }); await wait(300); await p.mouse.up(); await wait(1600);
-  await say("5 · Click a part: its bone, Bend with joints and Smoothness (1 = rubber-hose curve) are on the right", 3000);
-  await p.click('.ced-slot:has(b:text-is("arm_r"))'); await wait(600);
-  const sl = await p.locator(".ced-soft").boundingBox(); await glide(sl.x + sl.width * 0.5, sl.y + sl.height / 2); await p.mouse.down(); await p.mouse.move(sl.x + sl.width - 2, sl.y + sl.height / 2, { steps: 15 }); await p.mouse.up(); await wait(800);
+  await say("5 · Click a part: its bone and Bend with joints are on the right; the bend itself is set in step 5", 3000);
+  await p.click('.ced-slot:has(b:text-is("arm_r"))'); await wait(800);
   await say("6 · Check it live: 🦴 Test pose - drag any bone, the parts follow (nothing is saved)", 2800);
   await p.click('.ced-tool[data-tool="pose"]'); await wait(400);
   let fa = await S(() => window.__t2ced.bone("faR", 0.9)); await glide(fa[0], fa[1]); await p.mouse.down(); await p.mouse.move(fa[0] + 90, fa[1] - 60, { steps: 30 }); await wait(400); await p.mouse.up(); await wait(600);
@@ -68,7 +67,17 @@ const URL = process.env.URL || "http://localhost:5200/", OUT = process.argv[2] |
   await say("Wheel = zoom, Space + drag = pan, Fit, Snap and the background colour are at the top right", 2600);
   const st = await p.locator(".ced-stage").boundingBox(); await glide(st.x + st.width / 2, st.y + st.height * 0.35); for (let i = 0; i < 4; i++) { await p.mouse.wheel(0, -200); await wait(200); } await wait(800);
   await p.click('.ced-swatch[title="#ffffff"]'); await wait(800); await p.click(".ced-zoom-fit"); await p.click('.ced-swatch[title="#ece6d8"]'); await wait(600);
-  await glide(...(await centreOf(".ced-next"))); await say("8 · Step 4, IK / FK: click a bone for its settings, drag a ○ hand / foot handle = the limb reaches", 3200); await p.click(".ced-next"); await wait(800);
+  await glide(...(await centreOf('.ced-tab[data-tab="bend"]'))); await say("Step 5, Bend & mesh: pick a bending part in the row on top", 2400); await p.click('.ced-tab[data-tab="bend"]'); await wait(500);
+  await glide(...(await centreOf('.ced-slot:has(b:text-is("arm_r"))'))); await p.click('.ced-slot:has(b:text-is("arm_r"))'); await wait(900);
+  await say("Yellow bars = where the bend starts and ends (outside them the arm is rigid). The mesh is dense only in the bend", 3200);
+  { const tb = await p.locator(".ced-testbend").boundingBox(); await glide(tb.x + tb.width / 2, tb.y + tb.height / 2); await say("Test bend: the elbow stays round and keeps its width", 1600); await p.mouse.down(); await p.mouse.move(tb.x + tb.width * 0.82, tb.y + tb.height / 2, { steps: 30 }); await p.mouse.up(); await wait(900); }
+  await glide(...(await centreOf('.ced-shape[data-shape="rubber"]'))); await say("Bend shape: Elbow (tight) · Round · Rubber (the whole arm curves like a hose)", 2200); await p.click('.ced-shape[data-shape="rubber"]'); await wait(1600);
+  await p.click('.ced-shape[data-shape="round"]'); await wait(500);
+  { const bars = (await S(() => window.__t2ced.bend()))[0], A = bars.A; await glide(A[0], A[1]); await say("Drag a yellow bar along the bone to make the bend longer or shorter", 1800); await p.mouse.down(); await p.mouse.move(A[0] - bars.du[0] * 30, A[1] - bars.du[1] * 30, { steps: 25 }); await p.mouse.up(); await wait(900); }
+  await glide(...(await centreOf(".ced-wave"))); await say("▶ Wave bends it back and forth (a test, nothing is saved)", 1800); await p.click(".ced-wave"); await wait(3000); await p.click(".ced-wave"); await wait(500);
+  await glide(...(await centreOf(".ced-mesh-copy"))); await say("Copy to every bending part: both arms and legs get the same bend", 2000); await p.click(".ced-mesh-copy"); await wait(800);
+  await p.click('.ced-tab[data-tab="bones"]'); await wait(600);
+  await say("8 · Step 4, IK / FK: click a bone for its settings, drag a ○ hand / foot handle = the limb reaches", 3200); await wait(300);
   let q4 = await S(() => window.__t2ced.bone("faR", 0.5)); await glide(q4[0], q4[1]); await p.mouse.click(q4[0], q4[1]); await wait(1800);
   q4 = await S(() => window.__t2ced.bone("haR", 1)); await glide(q4[0], q4[1]); await p.mouse.down(); await p.mouse.move(q4[0] + 80, q4[1] - 120, { steps: 30 }); await wait(500); await p.mouse.up(); await wait(900);
   await glide(...(await centreOf(".ced-rest"))); await p.click(".ced-rest"); await wait(600);
@@ -82,6 +91,6 @@ const URL = process.env.URL || "http://localhost:5200/", OUT = process.argv[2] |
   await say("To go back into the editor: 🦴 Character Editor… at the top of Build & rig, or double-click the character", 3200);
   const tor = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, t = Object.values(sc.nodes).find((n) => n.name === "torso"), sh = sc.nodes[t.children[0]], W = window.__t2.worldAff(sc, sh), nums = sh.geom.d.match(/-?\d+(\.\d+)?/g).map(Number); let x = 0, y = 0, n = 0; for (let i = 0; i + 1 < nums.length; i += 2) { x += nums[i]; y += nums[i + 1]; n++; } x /= n; y /= n; return window.__t2.worldToClient(W[0] * x + W[2] * y + W[4], W[1] * x + W[3] * y + W[5]); });
   await glide(tor[0], tor[1]); await p.mouse.dblclick(tor[0], tor[1]); await wait(1800);
-  await say("That's it: ＋ New character → import → skeleton → attach → IK / FK → Done", 3200); await p.click(".ced-done"); await wait(500);
+  await say("That's it: ＋ New character → import → skeleton → attach → bend & mesh → IK / FK → Done", 3200); await p.click(".ced-done"); await wait(500);
   await ctx.close(); await b.close();
 })();

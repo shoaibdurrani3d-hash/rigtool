@@ -13,18 +13,21 @@ import { affApply, affInv, geomBox, worldAff } from "../core/geom";
 import { geomToPaths, mapPaths, parseD, toD } from "../core/paths";
 import { subtree } from "../core/doc";
 import { addStickPerson } from "../core/stickPerson";
-import { addBone, boneTip, charOf, clampRig, ikChain, isIkEnd, mirrorPose, moveRoot, nameHint, partOf, pinFrom, pinPoint, poseBones, removeBone, restAt, rigOf, ROLES, setPartSkin, setRig, solveIK2, turnBone, twoAngles, TEMPLATES, VIEW_NAMES, nearestSlot, viewSide, type Bone, type Rig, type Role, type Side } from "../core/rig";
+import { BEND_PRESETS, bendOpts, bendPreset, chainOf, zoneLengths, type BendMesh, type BendOpts, type BendShape } from "../core/bend";
+import type { Skin } from "../core/skin";
+import { drawMeshGrids, meshView, setMeshView } from "./Viewport";
+import { addBone, boneTip, charOf, clampRig, ikChain, isIkEnd, mirrorPose, moveRoot, nameHint, partOf, pinFrom, pinPoint, poseBones, removeBone, restAt, rigOf, ROLES, setPartBend, setPartSkin, setRig, skinNeighbours, solveIK2, turnBone, twoAngles, TEMPLATES, VIEW_NAMES, nearestSlot, viewSide, type Bone, type Rig, type Role, type Side } from "../core/rig";
 import GUIDE from "../data/characterGuide.md?raw";
 import { attachAtJoint, attachParts, attachRest, attachTo, autoAttachByNames, bendParts, detachAll, detachPart, isAttached, limbPair, moveInOrder, partOrder, setPartOrder } from "../core/charImport";
 import type { Id, Scene } from "../core/types";
 
 const S = () => useApp.getState();
 export type Step = "import" | "skeleton" | "attach" | "bones" | "bend" | "views";
-type Tool = "attach" | "pose" | "addbone" | "fit" | "delete" | "pin";
-const firstTool = (st: Step): Tool => (st === "skeleton" ? "fit" : st === "bones" ? "pose" : "attach");
+type Tool = "attach" | "pose" | "addbone" | "fit" | "delete" | "pin" | "zone";
+const firstTool = (st: Step): Tool => (st === "skeleton" ? "fit" : st === "bones" ? "pose" : st === "bend" ? "zone" : "attach");
 // open = the popup is shown; id = the character (null = a new one, step ① only); sel / sels = the selected part(s); bone / bones = bone(s)
-export const useCharEditor = create<{ open: boolean; id: Id | null; step: Step; before: Scene | null; file: string; sel: Id | null; sels: Id[]; fit: boolean; tool: Tool; bone: string | null; bones: string[] }>(() => ({ open: false, id: null, step: "attach", before: null, file: "", sel: null, sels: [], fit: false, tool: "attach", bone: null, bones: [] }));
-const fresh = { sel: null, sels: [], fit: false, bone: null, bones: [] };
+export const useCharEditor = create<{ open: boolean; id: Id | null; step: Step; before: Scene | null; file: string; sel: Id | null; sels: Id[]; fit: boolean; tool: Tool; bone: string | null; bones: string[]; joint: string | null }>(() => ({ open: false, id: null, step: "attach", before: null, file: "", sel: null, sels: [], fit: false, tool: "attach", bone: null, bones: [], joint: null }));      // joint = ⑤: the joint being set (its lower bone)
+const fresh = { sel: null, sels: [], fit: false, bone: null, bones: [], joint: null };
 let toolBefore = "";      // the canvas tool when the editor opened (Cancel puts it back: making the stick person picks the Pose tool)
 export const openCharEditor = (id: Id, file = "", step: Step = "attach") => { toolBefore = S().tool; useCharEditor.setState({ ...fresh, open: true, id, step, before: S().doc.scene, file, tool: firstTool(step) }); };
 export const openNewCharacter = () => { toolBefore = S().tool; useCharEditor.setState({ ...fresh, open: true, id: null, step: "import", before: S().doc.scene, file: "", tool: "attach" }); };
@@ -90,6 +93,7 @@ export function CharacterEditor() {
 const STEP_TOOLS: Partial<Record<Step, [Tool, string, string][]>> = {
   skeleton: [["fit", "✥", "Fit joints: drag a joint or a bone end onto your art (the art stays where it is)"], ["addbone", "➕", "Add bone: drag from a joint (it snaps) or anywhere; drag again from its end to chain"], ["delete", "🗑", "Delete bone: click a bone (its parts and child bones go to its parent)"]],
   attach: [["attach", "⬚", "Select / attach: drag part slots onto bones or joints; click a part, Ctrl+click or drag a box to select several"], ["pose", "🦴", "Test pose: drag a bone - the attached parts follow (not saved)"]],
+  bend: [["zone", "⇕", "Bend zones: drag a yellow bar along its bone (where the bend starts / ends); click a joint ● to pick it; click a part to pick it"], ["pose", "🦴", "Test pose: drag a bone - the bends follow (not saved)"]],
   bones: [["pose", "✋", "Pose: drag a bone = turn it (FK); drag a ○ = the limb reaches (IK); □ = move the body; click a bone = its settings; drag a box = several bones"], ["pin", "📍", "Pin: click a ○ hand / foot handle - it stays put while the body moves (test)"]],
 };
 const HINTS: Record<string, string> = {
@@ -98,11 +102,13 @@ const HINTS: Record<string, string> = {
   "skeleton:delete": "Click a bone to delete it. Its parts and child bones go to its parent.",
   "attach:attach": "Drag a part from the top onto a bone (it lights up) · onto a joint ● = it bends · click / Ctrl+click / drag a box = select parts.",
   "attach:pose": "Test pose: drag any bone - the attached parts follow. ↺ Reset pose or another tool puts it back; nothing is saved.",
+  "bend:zone": "Pick a part at the top · drag a yellow bar along the bone = where the bend starts / ends (outside: rigid) · click a joint ● to pick it · Test bend on top.",
+  "bend:pose": "Test pose: drag any bone - the bends follow. ↺ puts it back; nothing is saved.",
   "bones:pose": "Drag a bone = turn it (FK) · drag a ○ = the limb reaches (IK) · drag □ = move the body · click a bone = its settings · drag a box = several bones.",
   "bones:pin": "Click a ○ hand / foot handle to pin it (red dot), then drag the □ body handle with ✋: pinned hands / feet stay put.",
 };
-const STEPS: [Step, string, string][] = [["import", "Import", ""], ["skeleton", "Skeleton", ""], ["attach", "Attach parts", ""], ["bones", "IK / FK", ""], ["bend", "Bend & mesh", "Coming next (V3): bend zones, round / rubber bends, the mesh"], ["views", "360 views", "Coming next (V4): the body's turn views"]];
-const READY: Step[] = ["import", "skeleton", "attach", "bones"];
+const STEPS: [Step, string, string][] = [["import", "Import", ""], ["skeleton", "Skeleton", ""], ["attach", "Attach parts", ""], ["bones", "IK / FK", ""], ["bend", "Bend & mesh", ""], ["views", "360 views", "Coming next (V4): the body's turn views"]];
+const READY: Step[] = ["import", "skeleton", "attach", "bones", "bend"];
 type Disp = { bones: boolean; ik: boolean; pins: boolean; color: "side" | "one"; one: string; size: number; op: number };
 const DISP0: Disp = { bones: true, ik: true, pins: true, color: "side", one: "#ffd23f", size: 1, op: 0.9 };
 const lsGet = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -195,17 +201,19 @@ function EditorWindow({ id }: { id: Id }) {
   const [hot, setHot] = useState<Hot | null>(null), [drag, setDrag] = useState<{ parts: Id[]; lead: Id; x: number; y: number } | null>(null), [size, setSize] = useState({ w: 800, h: 600 });
   const [zoomK, setZoomK] = useState(1), [pan, setPan] = useState<[number, number]>([0, 0]), [bg, setBg] = useState(() => lsGet("t2.cedBg", BGS[0])), [snap, setSnap] = useState(() => lsGet("t2.cedSnap", "1") === "1");
   const [line, setLine] = useState<[number, number, number, number] | null>(null), [moving, setMoving] = useState(false), [guide, setGuide] = useState(false), [box, setBox] = useState<Box | null>(null);
-  const snapRef = useRef<PoseSnap | null>(null), motionRef = useRef(0), spaceRef = useRef(false);
+  const snapRef = useRef<PoseSnap | null>(null), motionRef = useRef(0), spaceRef = useRef(false), [tb, setTb] = useState(0);
   const [disp, setDisp0] = useState<Disp>(() => { try { return { ...DISP0, ...JSON.parse(lsGet("t2.cedDisp", "{}")) }; } catch { return DISP0; } }), setDisp = (d: Partial<Disp>) => { const n = { ...disp, ...d }; setDisp0(n); lsSet("t2.cedDisp", JSON.stringify(n)); };
   const bonesTab = step === "bones", fade = step === "bones" ? 0.3 : step === "skeleton" ? 0.45 : 1;
-  const cbox = useMemo(() => (ch ? charBox(sc, id) : null), [ch ? id : null, size.w, size.h, step === "skeleton"]);      // eslint-disable-line react-hooks/exhaustive-deps
+  const bendSel = step === "bend" && ed.sel && sc.nodes[ed.sel]?.parent === id ? ed.sel : null;
+  const cbox = useMemo(() => { if (!ch) return null; const pb = bendSel ? thumbBox(sc, bendSel) : null; if (!pb) return charBox(sc, id); const m = Math.max(pb.x1 - pb.x0, pb.y1 - pb.y0) * 0.35; return { x0: pb.x0 - m, y0: pb.y0 - m, x1: pb.x1 + m, y1: pb.y1 + m }; }, [ch ? id : null, size.w, size.h, step === "skeleton", bendSel]);      // eslint-disable-line react-hooks/exhaustive-deps
   const base = useMemo(() => { if (!cbox) return { cx: 0, cy: 0, zoom: 1 }; const bw = cbox.x1 - cbox.x0, bh = cbox.y1 - cbox.y0; return { cx: (cbox.x0 + cbox.x1) / 2, cy: (cbox.y0 + cbox.y1) / 2, zoom: Math.min(size.w / (bw * 1.25), size.h / (bh * 1.22)) }; }, [cbox, size.w, size.h]);
   const view = { cx: base.cx + pan[0], cy: base.cy + pan[1], zoom: base.zoom * zoomK };
   const toWorld = (cx: number, cy: number): [number, number] => { const r = stageRef.current!.getBoundingClientRect(); return [view.cx + (cx - r.left - r.width / 2) / view.zoom, view.cy + (cy - r.top - r.height / 2) / view.zoom]; };
   const toLocal = (wx: number, wy: number): [number, number] => { const s0 = S().doc.scene; return affApply(affInv(worldAff(s0, s0.nodes[id])), wx, wy) as [number, number]; };
   // only this character is shown in the editor (faded in Skeleton / IK steps)
   const only = useMemo(() => { const nodes = { ...sc.nodes }; for (const r of sc.root) if (r !== id && nodes[r]) nodes[r] = { ...nodes[r], visible: false }; return { ...sc, nodes }; }, [sc, id]);
-  const shown = useMemo(() => (fade < 1 && only.nodes[id] ? { ...only, nodes: { ...only.nodes, [id]: { ...only.nodes[id], opacity: (only.nodes[id].opacity ?? 1) * fade } } } : only), [only, fade, id]);
+  const shown0 = useMemo(() => (fade < 1 && only.nodes[id] ? { ...only, nodes: { ...only.nodes, [id]: { ...only.nodes[id], opacity: (only.nodes[id].opacity ?? 1) * fade } } } : only), [only, fade, id]);
+  const shown = useMemo(() => { const c = shown0.nodes[id]; if (!bendSel || !c || c.kind !== "group") return shown0; const nodes = { ...shown0.nodes }; for (const q of c.children) if (q !== bendSel && nodes[q]) nodes[q] = { ...nodes[q], opacity: nodes[q].opacity * 0.35 }; return { ...shown0, nodes }; }, [shown0, bendSel, id]);      // ⑤: the other parts faded
   useEffect(() => { const el = stageRef.current!, ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight })); ro.observe(el); setSize({ w: el.clientWidth, h: el.clientHeight }); return () => ro.disconnect(); }, []);
   // the editor's own GPU canvas: a fresh one per open, its WebGL context RELEASED on close (browsers keep ~16 contexts and then drop the
   // oldest one - the main canvas)
@@ -218,7 +226,7 @@ function EditorWindow({ id }: { id: Id }) {
   // test pose / test motion: the rig's pose is changed WITHOUT history and always put back (Reset, another tool / step, Done, Cancel)
   const testSet = (f: (r: Rig) => Partial<Rig>) => { const s0 = S().doc.scene, r = rigOf(s0.nodes[id]); if (!r) return; if (!snapRef.current) snapRef.current = { pose: r.pose, fw: r.fw, z: r.z, root: r.root, pins: r.pins }; S().preview(setRig(s0, id, (q) => ({ ...q, ...f(q) }))); };
   const stopMotion = () => { if (motionRef.current) cancelAnimationFrame(motionRef.current); motionRef.current = 0; setMoving(false); };
-  const resetPose = () => { stopMotion(); const p = snapRef.current; snapRef.current = null; if (p) S().preview(setRig(S().doc.scene, id, (q) => ({ ...q, ...p }))); };
+  const resetPose = () => { stopMotion(); setTb(0); const p = snapRef.current; snapRef.current = null; if (p) S().preview(setRig(S().doc.scene, id, (q) => ({ ...q, ...p }))); };
   const startMotion = () => {
     if (motionRef.current) { resetPose(); return; } setMoving(true); const t0 = performance.now(), r = rigOf(S().doc.scene.nodes[id])!;
     const amp: Record<string, number> = { upperArm: 35, forearm: 35, thigh: 18, shin: 25, hand: 15, head: 10, neck: 6, spine: 5, tail: 25, wing: 30, ear: 15 };
@@ -229,7 +237,7 @@ function EditorWindow({ id }: { id: Id }) {
   };
   useEffect(() => () => { if (motionRef.current) cancelAnimationFrame(motionRef.current); }, []);
   const setTool = (t: Tool) => { if (t !== "pose" && !(bonesTab && t === "pin")) resetPose(); setLine(null); setBox(null); useCharEditor.setState({ tool: t, fit: t === "fit" }); };
-  const go = (st: Step) => { resetPose(); setLine(null); setHot(null); setBox(null); useCharEditor.setState({ step: st, tool: (STEP_TOOLS[st]?.[0]?.[0] ?? "attach") }); };
+  const go = (st: Step) => { resetPose(); setLine(null); setHot(null); setBox(null); useCharEditor.setState({ step: st, tool: (STEP_TOOLS[st]?.[0]?.[0] ?? "attach"), joint: null }); };
   // snapping (Add bone / Fit joints): to the bone ends nearby, else a grid of 10 units
   const ends = (except?: string) => boneLines(S().doc.scene, id).flatMap((L) => (L.id === except ? [] : [{ bone: L.id, at: L.t, tip: true }, { bone: L.id, at: L.h, tip: false }]));
   const snapPt = (wx: number, wy: number, except?: string): { p: [number, number]; end: { bone: string; tip: boolean } | null } => {
@@ -255,6 +263,18 @@ function EditorWindow({ id }: { id: Id }) {
       if (disp.pins && r.pins?.[b.id]) { x.beginPath(); x.arc(q.t[0], q.t[1], 4.5 * px, 0, Math.PI * 2); x.fillStyle = "#e03030"; x.fill(); }
     }
   };
+  // ⑤ Bend & mesh overlay: the chosen part's mesh (bright in the bend zones), its bones, the yellow zone bars, the joints
+  const drawBendTab = (x: CanvasRenderingContext2D, px: number) => {
+    const bi = bendSel ? bendInfo(only, id, bendSel) : null, chainIds = new Set(bi?.order ?? []);
+    if (bendSel) drawMeshGrids(x, px, only, (nid) => { for (let q: string | null = nid; q; q = only.nodes[q]?.parent ?? null) if (q === bendSel) return true; return false; });
+    for (const L of boneLines(only, id)) { const on = chainIds.has(L.id); x.beginPath(); x.moveTo(L.h[0], L.h[1]); x.lineTo(L.t[0], L.t[1]); x.lineCap = "round"; x.strokeStyle = COL[L.side] ?? COL.C; x.globalAlpha = on ? 0.95 : 0.3; x.lineWidth = (on ? 4 : 2.5) * px; x.stroke(); x.globalAlpha = 1; }
+    for (const j of bi?.joints ?? []) {
+      const cur = (ed.joint ?? bi!.joints[0].lower) === j.lower, half = 30 * px;
+      for (const [P, d] of [[j.A, j.du], [j.B, j.dl]] as const) { x.beginPath(); x.moveTo(P[0] - d[1] * half, P[1] + d[0] * half); x.lineTo(P[0] + d[1] * half, P[1] - d[0] * half); x.strokeStyle = "#ffd23f"; x.lineWidth = (cur ? 5 : 3) * px; x.lineCap = "round"; x.globalAlpha = cur ? 1 : 0.6; x.stroke(); x.globalAlpha = 1; }
+      x.beginPath(); x.arc(j.J[0], j.J[1], (cur ? 7 : 5) * px, 0, Math.PI * 2); x.fillStyle = cur ? "#ffffff" : "#1c1c24"; x.fill(); x.lineWidth = 2.5 * px; x.strokeStyle = "#ffd23f"; x.stroke();
+    }
+    if (line) { x.beginPath(); x.moveTo(line[0], line[1]); x.lineTo(line[2], line[3]); x.strokeStyle = "#5fd36f"; x.lineWidth = 5 * px; x.lineCap = "round"; x.stroke(); }
+  };
   // draw: the art (GPU renderer) + bones / joints / the hot target / selection / tool guides (overlay)
   useEffect(() => {
     let raf = 0;
@@ -265,6 +285,7 @@ function EditorWindow({ id }: { id: Id }) {
       x.setTransform(dpr * view.zoom, 0, 0, dpr * view.zoom, dpr * (size.w / 2 - view.cx * view.zoom), dpr * (size.h / 2 - view.cy * view.zoom)); const px = 1 / view.zoom;
       if (snap && (ed.tool === "addbone" || ed.tool === "fit")) { const g = 10, x0 = view.cx - size.w / 2 / view.zoom, y0 = view.cy - size.h / 2 / view.zoom, x1 = view.cx + size.w / 2 / view.zoom, y1 = view.cy + size.h / 2 / view.zoom, st = g * Math.max(1, Math.ceil(6 / (g * view.zoom))); x.fillStyle = "rgba(120,120,140,0.35)"; for (let gx = Math.floor(x0 / st) * st; gx < x1; gx += st) for (let gy = Math.floor(y0 / st) * st; gy < y1; gy += st) x.fillRect(gx - px, gy - px, 2 * px, 2 * px); }
       if (bonesTab) drawBonesTab(x, px);
+      else if (step === "bend") drawBendTab(x, px);
       else {
         const rr = rigOf(only.nodes[id]), selBones = new Set<string>(); for (const q of ed.sels) { const sp = rr?.parts.find((p) => p.node === q); if (sp) for (const b of [sp.bone, ...(sp.skin?.bones ?? [])]) selBones.add(b); }
         for (const L of boneLines(only, id)) {
@@ -284,7 +305,8 @@ function EditorWindow({ id }: { id: Id }) {
   useEffect(() => { const w = window as unknown as { __t2ced?: unknown }, scr = (x: number, y: number) => { const r = stageRef.current!.getBoundingClientRect(); return [r.left + r.width / 2 + (x - view.cx) * view.zoom, r.top + r.height / 2 + (y - view.cy) * view.zoom]; };
     w.__t2ced = { bone: (b: string, at = 0.5) => { const L = boneLines(S().doc.scene, id).find((q) => q.id === b); return L ? scr(L.h[0] + (L.t[0] - L.h[0]) * at, L.h[1] + (L.t[1] - L.h[1]) * at) : null; },
       joint: (lower: string) => { const j = jointsOf(S().doc.scene, id).find((q) => q.lower === lower); return j ? scr(j.at[0], j.at[1]) : null; }, world: scr, zoom: () => view.zoom,
-      part: (nm: string) => { const sc0 = S().doc.scene, q = partOrder(sc0, id).find((p) => sc0.nodes[p]?.name === nm), tb = q ? thumbBox(sc0, q) : null; return tb ? scr((tb.x0 + tb.x1) / 2, (tb.y0 + tb.y1) / 2) : null; } };
+      part: (nm: string) => { const sc0 = S().doc.scene, q = partOrder(sc0, id).find((p) => sc0.nodes[p]?.name === nm), tb = q ? thumbBox(sc0, q) : null; return tb ? scr((tb.x0 + tb.x1) / 2, (tb.y0 + tb.y1) / 2) : null; },
+      bend: () => { const bi = bendInfo(S().doc.scene, id, useCharEditor.getState().sel); return bi ? bi.joints.map((j) => ({ lower: j.lower, A: scr(j.A[0], j.A[1]), B: scr(j.B[0], j.B[1]), J: scr(j.J[0], j.J[1]), du: j.du, dl: j.dl })) : null; } };
     return () => { delete w.__t2ced; }; }, [view.cx, view.cy, view.zoom, id]);      // eslint-disable-line react-hooks/exhaustive-deps
   if (!ch || !rig) { close(); return null; }
   const order = partOrder(sc, id), attached = order.filter((q) => isAttached(sc, id, q)).length;
@@ -350,6 +372,24 @@ function EditorWindow({ id }: { id: Id }) {
       const b = nearBone(wx, wy); if (!b) return; if (!b.parent) { S().say("The root bone can't be deleted (everything hangs from it)"); return; }
       S().setScene(removeBone(S().doc.scene, id, b.id), "Delete bone"); S().say(`${b.name} deleted - its parts went to its parent bone`); setHot(null); return;
     }
+    if (step === "bend") {      // ⑤: drag a yellow bar = the zone; click a joint = pick it; click a part = pick it
+      const bi = bendSel ? bendInfo(S().doc.scene, id, bendSel) : null, tol = 14 / view.zoom;
+      for (const j of bi?.joints ?? []) for (const which of ["a", "b"] as const) {
+        const P = which === "a" ? j.A : j.B; if (Math.hypot(P[0] - wx, P[1] - wy) > tol) continue;
+        const lower = j.lower, part = bendSel!; useCharEditor.setState({ joint: lower });
+        drag2((ev) => {
+          const [mx, my] = toWorld(ev.clientX, ev.clientY), s0 = S().doc.scene, b2 = bendInfo(s0, id, part), jj = b2?.joints.find((q) => q.lower === lower); if (!b2 || !jj) return;
+          const dist = which === "a" ? (jj.J[0] - mx) * jj.du[0] + (jj.J[1] - my) * jj.du[1] : (mx - jj.J[0]) * jj.dl[0] + (my - jj.J[1]) * jj.dl[1];
+          const fr = Math.round(Math.max(0.02, Math.min(0.95, dist / (which === "a" ? jj.lenU : jj.lenW))) * 100) / 100, cur = b2.o.zones[lower];
+          if (Math.abs(cur[which] - fr) < 1e-6) return;
+          S().setScene(setPartBend(s0, id, part, { shape: "custom", zones: { ...b2.o.zones, [lower]: { ...cur, [which]: fr } } }), "Bend zone", "bendzone:" + part + lower + which);
+        });
+        return;
+      }
+      for (const j of bi?.joints ?? []) if (Math.hypot(j.J[0] - wx, j.J[1] - wy) < tol) { useCharEditor.setState({ joint: j.lower }); return; }
+      const h = hitTest(only, wx, wy, 2), p = h ? partOf(only, h) : null; if (p && p.parent === id) { pickParts([p.id], "set"); useCharEditor.setState({ joint: null }); }
+      return;
+    }
     // Attach step: click a part = select (Ctrl / Shift = add / remove); on empty stage = a selection box
     const h = hitTest(only, wx, wy, 2), p = h ? partOf(only, h) : null;
     if (p && p.parent === id) { pickParts([p.id], multi ? "toggle" : "set"); return; }
@@ -412,7 +452,10 @@ function EditorWindow({ id }: { id: Id }) {
     <div className={"ced-win step-" + step + " tab-" + (bonesTab ? "bones" : step)} data-char={id}>
       <Title sub={<>{ed.file || ch.name} · {tplLabel} · <span className="ced-count">{attached} of {order.length} parts attached</span></>} onGuide={() => setGuide(true)} onClose={done} />
       <StepBar step={step} has go={go} />
-      <div className="ced-slots">{step === "attach" ? <><span className="ced-hd">PARTS</span>{order.map((q) => { const th = thumbOf(sc, q), at = rig.parts.find((p) => p.node === q), bn = (b: string) => rig.bones.find((x) => x.id === b)?.name ?? b, label = at ? (at.skin ? [...new Set([at.bone, ...at.skin.bones])].map(bn).join(" + ") : bn(at.bone)) : null;
+      <div className="ced-slots">{step === "bend" ? <><span className="ced-hd">PARTS</span>{order.map((q) => { const th = thumbOf(sc, q), at = rig.parts.find((p) => p.node === q), bends = !!at?.skin;
+        return <div key={q} className={"ced-slot " + (bends ? "bends" : "rigid") + (ed.sel === q ? " on" : "")} data-part={q} title={!at ? "Not attached (step ③)" : bends ? "Bends with its joints - click to set its bend and mesh" : "Rigid (moves with one bone) - click, then Bends"} onPointerDown={(e) => { if (e.button === 0) { pickParts([q], "set"); useCharEditor.setState({ joint: null }); } }}>
+          <svg viewBox={th.vb} width="58" height="52">{th.paths.map((p, i) => <path key={i} d={p.d} fill={p.fill} stroke={p.stroke} strokeWidth={p.w} fillRule="evenodd" />)}</svg>
+          <b>{sc.nodes[q]?.name}</b><i>{!at ? "not attached" : bends ? "✓ bends" : "rigid"}</i></div>; })}</> : null}{step === "attach" ? <><span className="ced-hd">PARTS</span>{order.map((q) => { const th = thumbOf(sc, q), at = rig.parts.find((p) => p.node === q), bn = (b: string) => rig.bones.find((x) => x.id === b)?.name ?? b, label = at ? (at.skin ? [...new Set([at.bone, ...at.skin.bones])].map(bn).join(" + ") : bn(at.bone)) : null;
         return <div key={q} className={"ced-slot" + (at ? " attached" : "") + (ed.sels.includes(q) ? " on" : "") + (drag?.parts.includes(q) ? " dragging" : "")} data-part={q} title={at ? `On ${label} - drag onto another bone to change` : "Drag onto a bone (or a joint ● to bend) · Ctrl+click = select several"} onPointerDown={(e) => slotDown(e, q)}>
           <svg viewBox={th.vb} width="58" height="52">{th.paths.map((p, i) => <path key={i} d={p.d} fill={p.fill} stroke={p.stroke} strokeWidth={p.w} fillRule="evenodd" />)}</svg>
           <b>{sc.nodes[q]?.name}</b><i>{label ? "✓ " + label : "drag onto a bone"}</i></div>; })}</> : null}</div>
@@ -426,6 +469,10 @@ function EditorWindow({ id }: { id: Id }) {
             <span className="dim">BG</span>{BGS.map((c) => <button key={c} className={"ced-swatch" + (bg === c ? " on" : "")} style={{ background: c }} title={c} onClick={() => { setBg(c); lsSet("t2.cedBg", c); }} />)}<input type="color" className="ced-bg-pick" title="Any colour" value={bg} onChange={(e) => { setBg(e.target.value); lsSet("t2.cedBg", e.target.value); }} />
           </div>
           {hot ? <div className="ced-tip">{ed.tool === "delete" ? `Delete ${hot.name}` : hot.kind === "joint" ? `${hot.name} · joint: bends over both bones` : hot.name}</div> : null}
+          {step === "bend" ? (() => { const bi = bendSel ? bendInfo(sc, id, bendSel) : null, jt = bi?.joints.find((q) => q.lower === ed.joint) ?? bi?.joints[0];
+            const bend = (v: number) => { if (!jt) return; setTb(v); const base = snapRef.current?.pose ?? rigOf(S().doc.scene.nodes[id])!.pose; testSet(() => ({ pose: { ...base, [jt.lower]: (base[jt.lower] ?? 0) + v } })); };
+            const wave = () => { if (motionRef.current) { resetPose(); return; } if (!jt) return; setMoving(true); const t0 = performance.now(), tick = () => { bend(Math.round(Math.sin(((performance.now() - t0) / 1000) * 2.4) * 80)); motionRef.current = requestAnimationFrame(tick); }; tick(); };
+            return <div className="ced-testbar ced-bendbar" onPointerDown={(e) => e.stopPropagation()}><b>Test bend</b><input type="range" className="ced-testbend" min={-150} max={150} step={1} value={tb} disabled={!jt} onChange={(e) => { stopMotion(); bend(+e.target.value); }} /><em>{tb}°</em><button className={"ced-wave" + (moving ? " on" : "")} disabled={!jt} onClick={wave}>{moving ? "⏹ Stop" : "▶ Wave"}</button><button className="ced-bend-reset" title="Back to the pose it had (the test is not saved)" onClick={resetPose}>↺</button></div>; })() : null}
           {step === "attach" ? <div className="ced-testbar" onPointerDown={(e) => e.stopPropagation()}><button className={"ced-motion" + (moving ? " on" : "")} title="Plays a short wave so you can check every part follows (not saved)" onClick={startMotion}>{moving ? "⏹ Stop" : "▶ Test motion"}</button><button className="ced-reset" onClick={resetPose}>↺ Reset pose</button></div> : null}
           <div className="ced-hint">{hint}</div>
         </>}
@@ -438,6 +485,7 @@ function EditorWindow({ id }: { id: Id }) {
             {rig.template === "biped" ? <button className="pri ced-autofit" title="Moves the arm, leg, spine and head joints onto the parts named arm_*, leg_*, torso, head, hand_* (front view)" onClick={() => { const out = autoFitPerson(S().doc.scene, id); if (out === S().doc.scene) { S().say("Auto-fit needs parts named torso, head, arm_l / arm_r, leg_l / leg_r (see ? Guide)"); return; } S().setScene(out, "Auto-fit skeleton"); S().say("Joints moved onto the named parts - check them and drag any that are off"); }}>Auto-fit to the parts' shapes</button> : null}</div>
         </> : null}
         {step === "attach" ? <>{ed.sels.length > 1 ? <MultiPartPanel id={id} rig={rig} /> : <PartPanel id={id} rig={rig} />}<OrderPanel id={id} rig={rig} /></> : null}
+        {step === "bend" ? <BendPanel id={id} rig={rig} /> : null}
         {step === "bones" ? <>{ed.bones.length > 1 ? <MultiBonePanel id={id} rig={rig} /> : <BonePanel id={id} rig={rig} />}
           <div className="ced-card"><h4>Bone helpers</h4>
             <div className="ced-btns"><button className={"ced-d-bones" + (disp.bones ? " on" : "")} onClick={() => setDisp({ bones: !disp.bones })}>Show bones</button><button className={"ced-d-ik" + (disp.ik ? " on" : "")} onClick={() => setDisp({ ik: !disp.ik })}>IK handles</button><button className={"ced-d-pins" + (disp.pins ? " on" : "")} onClick={() => setDisp({ pins: !disp.pins })}>Pins</button></div>
@@ -452,7 +500,7 @@ function EditorWindow({ id }: { id: Id }) {
           <button className="ced-auto" title="Attach every part whose name says where it goes (head, arm_l, hand_r, leg_l, foot_r, tail...)" onClick={() => { resetPose(); const r = autoAttachByNames(S().doc.scene, id); S().setScene(r.scene, "Auto-attach by names"); S().say(r.done.length ? `${r.done.length} parts attached by their names` : "No part names matched a bone (see ? Guide)"); }}>Auto-attach by names</button>
           <button className="ced-nearest" title="Every part not attached yet goes to the bone nearest to it (or the one its name says)" onClick={() => { resetPose(); const r = attachRest(S().doc.scene, id); S().setScene(r.scene, "Attach the rest"); S().say(r.done.length ? `${r.done.length} more parts attached` : "Every part is attached already"); }}>Attach the rest (nearest bones)</button>
           <button className="ced-detach-all" onClick={() => { resetPose(); S().setScene(detachAll(S().doc.scene, id), "Detach all"); }}>Detach all</button>
-        </> : <span className="dim">Step {STEPS.findIndex((q) => q[0] === step) + 1} of 6</span>}
+        </> : step === "bend" ? <span className="dim ced-bend-info">{(() => { const bi = bendSel ? bendInfo(sc, id, bendSel) : null, nm = (b: string) => rig.bones.find((q) => q.id === b)?.name ?? b; return !bendSel ? "Pick a part at the top" : !bi ? `${sc.nodes[bendSel]?.name} · rigid` : `${sc.nodes[bendSel]?.name} · bends over ${(bi.order ?? bi.ids).map(nm).join(" + ")}`; })()}</span> : <span className="dim">Step {STEPS.findIndex((q) => q[0] === step) + 1} of 6</span>}
         <span className="ced-r"><button className="ced-cancel" onClick={cancel}>Cancel</button>{prev ? <button className="ced-back" onClick={() => go(prev)}>◀ Back</button> : null}{next ? <button className="pri ced-next" onClick={() => go(next)}>Next ▶</button> : null}<button className={"ced-done" + (next ? "" : " pri")} onClick={done}>Done ✓</button></span>
       </div>
     </div>
@@ -568,21 +616,71 @@ function BonePanel({ id, rig }: { id: Id; rig: Rig }) {
 function PartPanel({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), sel = useCharEditor((q) => q.sel), n = sel ? sc.nodes[sel] : null;
   if (!sel || !n || n.parent !== id) return <div className="ced-card"><h4>Selected part</h4><p className="ced-p">Click a part (a slot or on the art) to see its settings · Ctrl+click or drag a box to select several.</p></div>;
-  const pr = rig.parts.find((q) => q.node === sel), name = (b: string) => rig.bones.find((q) => q.id === b)?.name ?? b;
-  const bones = pr?.skin ? [...new Set([pr.bone, ...pr.skin.bones])] : [], soft = pr?.skin?.soft ?? 0.5;
-  const bend = (on: boolean, sft = soft, bl?: string[]) => S().setScene(setPartSkin(S().doc.scene, id, sel, on, sft, bl ?? (pr?.skin ? pr.skin.bones : limbPair(rig, pr!.bone) ?? undefined)), on ? "Bend with joints" : "Rigid part", on && pr?.skin ? "bend:" + sel : null);
+  const pr = rig.parts.find((q) => q.node === sel);
+  const bend = (on: boolean) => { if (!pr) return; const bl = pr.skin ? pr.skin.bones : limbPair(rig, pr.bone) ?? skinNeighbours(rig, pr.bone); S().setScene(setPartSkin(S().doc.scene, id, sel, on, 0.5, on ? bl : undefined), on ? "Bend with joints" : "Rigid part"); };      // V3: a new bend starts Round (step ⑤ sets it)
   return <div className="ced-card ced-part" data-part={sel}><h4>Selected part · <span className="ced-part-name">{n.name}</span></h4>
     {!pr ? <p className="ced-p ced-free">Not attached: drag its slot onto a bone.</p> : <>
       <label className="ced-row"><span>Bone</span><select className="ced-bone" value={pr.bone} onChange={(e) => S().setScene(attachTo(S().doc.scene, id, sel, e.target.value), "Attach")}>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       <label className="ced-check"><input type="checkbox" className="ced-bend" checked={!!pr.skin} onChange={(e) => bend(e.target.checked)} /> Bend with joints</label>
-      {pr.skin ? <>
-        <label className="ced-row"><span>Smoothness</span><span className="ced-sv"><input type="range" className="ced-soft" min={0} max={1} step={0.05} value={soft} onChange={(e) => bend(true, Number(e.target.value))} /><em>{soft.toFixed(2)}</em></span></label>
-        <div className="ced-row"><span>Bones</span><span className="ced-chips">{bones.map((b) => <button key={b} className="ced-bbone" disabled={b === pr.bone} title={b === pr.bone ? "Its own bone" : "Remove"} onClick={() => bend(true, soft, bones.filter((q) => q !== b))}>{name(b)}{b === pr.bone ? "" : " ×"}</button>)}
-          <select className="ced-add-bone" value="" onChange={(e) => e.target.value && bend(true, soft, [...bones, e.target.value])}><option value="">+ bone</option>{rig.bones.filter((b) => !bones.includes(b.id)).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></span></div>
-      </> : null}
+      {pr.skin ? <div className="ced-btns"><button className="ced-bend-settings" title="Where it bends, how round, the mesh points (step ⑤)" onClick={() => useCharEditor.setState({ step: "bend", tool: "zone", sel, sels: [sel], joint: null })}>Bend settings ▸</button></div> : null}
       <div className="ced-btns"><button className="ced-detach" onClick={() => S().setScene(detachPart(S().doc.scene, id, sel), "Detach")}>Detach</button></div>
     </>}
   </div>;
+}
+// ⑤ the chosen part's bend: its chain, the joints' zone ends on the canvas (posed, world)
+type V2 = [number, number];
+function bendInfo(sc: Scene, id: Id, part: Id | null): { ids: string[]; order: string[] | null; o: BendOpts; joints: { upper: string; lower: string; J: V2; A: V2; B: V2; du: V2; dl: V2; lenU: number; lenW: number }[] } | null {
+  const r = rigOf(sc.nodes[id]), p = part ? r?.parts.find((q) => q.node === part) : undefined; if (!r || !p?.skin) return null;
+  const ids = [...new Set([p.bone, ...p.skin.bones])], order = chainOf(r.bones, ids), o = bendOpts(p.skin);
+  if (!order) return { ids, order: null, o, joints: [] };
+  const L = new Map(boneLines(sc, id).map((q) => [q.id, q])), a = viewSide(r.view).a, lens = order.map((b) => restAt(r.bones.find((q) => q.id === b)!, a).len), z = zoneLengths(lens, order.slice(1).map((q) => o.zones[q]));
+  const joints = order.slice(1).flatMap((lower, j) => {
+    const U = L.get(order[j]), W = L.get(lower); if (!U || !W) return [];
+    const lenU = Math.hypot(U.t[0] - U.h[0], U.t[1] - U.h[1]) || 1, lenW = Math.hypot(W.t[0] - W.h[0], W.t[1] - W.h[1]) || 1, du: V2 = [(U.t[0] - U.h[0]) / lenU, (U.t[1] - U.h[1]) / lenU], dl: V2 = [(W.t[0] - W.h[0]) / lenW, (W.t[1] - W.h[1]) / lenW];
+    const ka = lenU / (lens[j] || 1), kb = lenW / (lens[j + 1] || 1), J: V2 = [U.t[0], U.t[1]];
+    return [{ upper: order[j], lower, J, A: [J[0] - du[0] * z[2 * j] * ka, J[1] - du[1] * z[2 * j] * ka] as V2, B: [W.h[0] + dl[0] * z[2 * j + 1] * kb, W.h[1] + dl[1] * z[2 * j + 1] * kb] as V2, du, dl, lenU, lenW }];
+  });
+  return { ids, order, o, joints };
+}
+const presetPatch = (shape: BendShape, bones: string[]): Partial<Skin> => bendPreset(shape, bones);
+const SHAPE_ICON: Record<BendShape, [string, string]> = { elbow: ["M14 6 L14 34 L60 34", "miter"], round: ["M14 6 L14 22 Q14 36 28 36 L60 36", "round"], rubber: ["M12 6 Q12 40 60 38", "round"] };
+function BendPanel({ id, rig }: { id: Id; rig: Rig }) {
+  const sc = useApp((s) => s.doc.scene), sel = useCharEditor((q) => q.sel), joint = useCharEditor((q) => q.joint), [mesh, setMesh] = useState(meshView.on);
+  const n = sel ? sc.nodes[sel] : null, p = sel ? rig.parts.find((q) => q.node === sel) : undefined, name = (b: string) => rig.bones.find((q) => q.id === b)?.name ?? b;
+  if (!sel || !n || n.parent !== id) return <div className="ced-card"><h4>Bend &amp; mesh</h4><p className="ced-p">Pick a part at the top: ✓ = it bends with its joints, rigid = it moves with one bone.</p></div>;
+  if (!p) return <div className="ced-card"><h4>{n.name}</h4><p className="ced-p">Not attached yet: attach it in step ③ first.</p></div>;
+  const set = (patch: Partial<Skin>, label: string, key?: string) => S().setScene(setPartBend(S().doc.scene, id, sel, patch), label, key ?? null);
+  const turn = (on: boolean) => { if (on === !!p.skin) return; S().setScene(setPartSkin(S().doc.scene, id, sel, on, 0.5, on ? limbPair(rig, p.bone) ?? skinNeighbours(rig, p.bone) : undefined), on ? "Bend with joints" : "Rigid part"); };
+  const head = <div className="ced-card ced-bend-part" data-part={sel}><h4>{n.name} <span className="ced-h-note">{p.skin ? [...new Set([p.bone, ...p.skin.bones])].map(name).join(" ● ") : name(p.bone)}</span></h4>
+    <div className="ced-row"><span>Joints</span><span className="ced-seg"><button className={"ced-bends" + (p.skin ? " on" : "")} onClick={() => turn(true)}>Bends</button><button className={"ced-rigid" + (!p.skin ? " on" : "")} onClick={() => turn(false)}>Rigid</button></span></div></div>;
+  if (!p.skin) return <>{head}<div className="ced-card"><p className="ced-p">Rigid: it moves with {name(p.bone)} only. Bends = it bends over its joints (an arm, a leg, a tail: drawn as one shape).</p></div></>;
+  const ids = [...new Set([p.bone, ...p.skin.bones])], order = chainOf(rig.bones, ids), o = bendOpts(p.skin);
+  if (!order) return <>{head}<div className="ced-card"><h4>Bend</h4><p className="ced-p">Its bones are not one chain (e.g. a body over the spine and both arms): it bends the simple way.</p>
+    <label className="ced-row"><span>Smoothness</span><span className="ced-sv"><input type="range" className="ced-soft" min={0} max={1} step={0.05} value={p.skin.soft} onChange={(e) => set({ soft: +e.target.value }, "Bend smoothness", "soft:" + sel)} /><em>{p.skin.soft.toFixed(2)}</em></span></label></div></>;
+  const jl = order.slice(1), cur = jl.includes(joint ?? "") ? joint! : jl[0], up = order[order.indexOf(cur) - 1], z = o.zones[cur];
+  const zoneSet = (k: "a" | "b", v: number) => set({ shape: "custom", zones: { ...o.zones, [cur]: { ...z, [k]: v } } }, "Bend zone", "bendzone:" + sel + cur + k);
+  const meshSet = (k: keyof BendMesh, v: number) => set({ mesh: { ...o.mesh, [k]: v } }, "Mesh points", "mesh:" + sel + k);
+  const copyAll = () => {
+    let s1 = S().doc.scene; const r1 = rigOf(s1.nodes[id])!, fr = jl.map((q) => o.zones[q]); let k = 0;
+    for (const q of r1.parts) { if (q.node === sel || !q.skin) continue; const oo = chainOf(r1.bones, [...new Set([q.bone, ...q.skin.bones])]); if (!oo) continue; k++;
+      s1 = setPartBend(s1, id, q.node, { shape: o.shape, smooth: o.smooth, keep: o.keep, mesh: o.mesh, zones: Object.fromEntries(oo.slice(1).map((b, i) => [b, { ...(fr[i] ?? fr[fr.length - 1]) }])) }); }
+    S().setScene(s1, "Bend settings to every bending part"); S().say(k ? `The bend settings of ${n.name} copied to ${k} more bending part${k > 1 ? "s" : ""}` : "No other part bends yet");
+  };
+  return <>{head}
+    <div className="ced-card"><h4>Bend shape</h4><div className="ced-shapes">{(["elbow", "round", "rubber"] as BendShape[]).map((k) => <button key={k} data-shape={k} className={"ced-shape" + (o.shape === k ? " on" : "")} title={k === "elbow" ? "A short, tight bend (a real elbow / knee)" : k === "round" ? "A round bend, a bit of the bones on both sides" : "The whole limb curves like a rubber hose"} onClick={() => set(presetPatch(k, ids), "Bend shape: " + BEND_PRESETS[k].label)}><svg width="62" height="42" viewBox="0 0 70 46"><path d={SHAPE_ICON[k][0]} fill="none" stroke="#e0574f" strokeWidth="9" strokeLinecap="round" strokeLinejoin={SHAPE_ICON[k][1] as "round" | "miter"} /></svg><b>{BEND_PRESETS[k].label}</b></button>)}</div>{o.shape === "custom" ? <p className="ced-p">Your own settings (the zone / smoothness were changed).</p> : null}</div>
+    <div className="ced-card"><h4>Bend zone <span className="ced-h-note">{name(up)} ● {name(cur)}</span></h4>
+      {jl.length > 1 ? <div className="ced-chips">{jl.map((q) => <button key={q} data-j={q} className={"ced-joint" + (q === cur ? " on" : "")} onClick={() => useCharEditor.setState({ joint: q })}>{name(order[order.indexOf(q) - 1])} ● {name(q)}</button>)}</div> : null}
+      <label className="ced-row"><span>Above joint</span><span className="ced-sv"><input type="range" className="ced-zone-a" min={2} max={95} step={1} value={Math.round(z.a * 100)} onChange={(e) => zoneSet("a", +e.target.value / 100)} /><em>{Math.round(z.a * 100)}%</em></span></label>
+      <label className="ced-row"><span>Below joint</span><span className="ced-sv"><input type="range" className="ced-zone-b" min={2} max={95} step={1} value={Math.round(z.b * 100)} onChange={(e) => zoneSet("b", +e.target.value / 100)} /><em>{Math.round(z.b * 100)}%</em></span></label>
+      <label className="ced-row" title="How round the curve is (0 = a tight corner, 1 = a wide round curve)"><span>Smoothness</span><span className="ced-sv"><input type="range" className="ced-smooth ced-soft" min={0} max={1} step={0.05} value={o.smooth} onChange={(e) => set({ shape: "custom", smooth: +e.target.value }, "Bend smoothness", "smooth:" + sel)} /><em>{o.smooth.toFixed(2)}</em></span></label>
+      <label className="ced-row" title="100 % = the part keeps its width all through the bend; lower = the inside of a sharp bend squashes instead of folding over"><span>Keep thickness</span><span className="ced-sv"><input type="range" className="ced-keep" min={0} max={100} step={1} value={Math.round(o.keep * 100)} onChange={(e) => set({ keep: +e.target.value / 100 }, "Keep thickness", "keep:" + sel)} /><em>{Math.round(o.keep * 100)}%</em></span></label></div>
+    <div className="ced-card"><h4>Mesh points</h4>
+      <label className="ced-row" title="Rows of mesh points in each bend zone (more = a smoother curve)"><span>In the bend</span><span className="ced-sv"><input type="range" className="ced-mesh-bend" min={2} max={16} step={1} value={o.mesh.bend} onChange={(e) => meshSet("bend", +e.target.value)} /><em>{o.mesh.bend}</em></span></label>
+      <label className="ced-row" title="Rows outside the bend zones (they stay rigid: few are enough)"><span>Elsewhere</span><span className="ced-sv"><input type="range" className="ced-mesh-rest" min={1} max={8} step={1} value={o.mesh.rest} onChange={(e) => meshSet("rest", +e.target.value)} /><em>{o.mesh.rest}</em></span></label>
+      <label className="ced-row" title="Columns across the part"><span>Across</span><span className="ced-sv"><input type="range" className="ced-mesh-across" min={1} max={12} step={1} value={o.mesh.across} onChange={(e) => meshSet("across", +e.target.value)} /><em>{o.mesh.across}</em></span></label>
+      <label className="ced-check"><input type="checkbox" className="ced-mesh-canvas" checked={mesh} onChange={(e) => { setMeshView(e.target.checked); setMesh(e.target.checked); }} /> Show the mesh on the canvas too</label>
+      <div className="ced-btns"><button className="ced-mesh-copy" onClick={copyAll}>Copy to every bending part</button></div></div>
+  </>;
 }
 // layer order of the parts for the current view (back at the top); pointer drag, Ctrl+click several
 function OrderPanel({ id, rig }: { id: Id; rig: Rig }) {

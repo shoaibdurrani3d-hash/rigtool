@@ -70,12 +70,16 @@ The **🦴 Character Editor** goes step by step. The steps are at the top: the c
 **You need only ONE shape per arm and per leg** (`arm_l`, `leg_r`...). Two shapes are not needed for bending.
 
 - **One shape (rubber look):** draw the whole arm as one straight tube of even width with rounded ends. In the Character Editor drop
-  it on the **elbow joint ●** (a leg on the **knee**). It now bends in one piece - no seam, no gap, no hard corner.
-  Then set **Smoothness** (click the part, right column):
-  - `0` = a tight bend close to the joint (a real elbow),
-  - `0.5` = a soft bend,
-  - `1` = the whole limb curves like a rubber hose (the classic 1930s cartoon arm).
-  Check it right away with **🦴 Test pose** (drag the forearm) or **▶ Test motion**.
+  it on the **elbow joint ●** (a leg on the **knee**). It now bends in one piece - no seam, no gap, no hard corner, and it keeps its
+  width through the bend (no pinched elbow). Then set the bend in step **⑤ Bend & mesh** (click the part in the row on top):
+  - **Bend shape:** `Elbow` = a short, tight bend (a real elbow), `Round` = a round bend (the default), `Rubber` = the whole limb
+    curves like a rubber hose (the classic 1930s cartoon arm).
+  - **Bend zone:** the two yellow bars on the part show where the bend starts and ends - drag them along the bone (or use Above joint /
+    Below joint). Outside the bars the part is rigid. **Smoothness** = how round the curve is; **Keep thickness** below 100 % lets the
+    inside of a very sharp bend squash instead of folding over.
+  - **Mesh points:** rows in the bend (more = smoother), rows elsewhere (few are enough), columns across; tick "Show the mesh on the
+    canvas too" to see it while you pose. **Copy to every bending part** gives every arm / leg the same settings.
+  Check it right away with **Test bend** (the slider on top) or **▶ Wave**; in step ③, **🦴 Test pose** or **▶ Test motion**.
 - **Two shapes (hinge look):** `upper_arm_l` + `forearm_l` are rigid pieces that turn at the elbow like a puppet; let them overlap
   at the elbow (a round end) so no gap opens. You can still tick **Bend with joints** on each piece to soften the seam.
 - **Sleeves / trouser legs** over a limb: one shape named `arm_l_sleeve` / `leg_r_pants`, dropped on the same joint - it bends with
