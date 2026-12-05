@@ -42,17 +42,65 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
   X Type_Dummy, Trident, U Type, Z Type, Round, Multiple Pieces, Multiple Pieces_Soft, Overlapping, Hanging; samples: octopus, plant,
   beard, butterfly, wings, bow, jelly, cone hat, bubble, plates, burger, cap, feather. "Bone structure vs spring behaviour".
 
-### 4. 2D Character Creation page (owner's screenshot - TOO SMALL, headings only; full size requested)
-- Headings: 2D character creation (1 import / compose, 2 sprite-based, 3 animate with the motion library); Rig 2D characters from
-  images; Spring bone creation; Mask Editor for advanced character creation; Custom sprite editing; Layer order manager; Sprite
-  sequences; G3 character templates (human, quadruped, spine, wing...); Motion libraries for human / quadruped / spine & wing;
-  Custom templates for free-bone character creation (dragon); Animated accessory systems; Quick perform list.
+### 4. 2D Character Creation (page reallusion.com/cartoon-animator/2D-character-creation.html, read as text)
+- 3 steps: import & rig characters from images / photos -> Sprite Editor manages several sprites per part -> animate with the motion library.
+- Rig from images: the 2D Bone Editor (see item 2): align bones along the image shape, pins constrain areas to bones, subdivision
+  topology for smoother bending. Spring bone creation (item 3).
+- Mask Editor: cut one image into separate sprite layers (colour threshold, lasso, brush; opacity, feathered edges) -> animate the
+  body parts separately, set their layer order.
+- Sprite Editor: several sprites per body part (hand gestures, mouth shapes); import new / replace sprites.
+- Layer Order Manager: change a sprite's draw order (one hand in front / behind the body); select several parts and drag them together.
+- Sprite Sequences: smooth transitions for gestures, eye moves, lip sync; import SVG / PSD / bitmap sequences; loop, play once, or split
+  into single sprites. "Sprite & Smooth hybrid" (v5.33): sequences work with Smooth Mode (vector shapes transform / deform between them).
+- Character templates: fully face + body rigged templates sharing bone structures with the motion library.
+- Motion library: Human (loops as Start 1S / Loop 2L / End 3E; F = front motion, S = side motion), Quadruped (dogs, cats, horses),
+  Spine and Wings (bend, jump, roll, crawl like a snake; motion pairs for flapping wings, walking legs, floating arms).
+- Custom templates for free-bone characters: new bone structures for new species that SHARE the same motions (green T-Rex -> red dragon,
+  same performance).
+- Animated accessory system: apply an item to a body part (hat -> head, watch -> arm); build an accessory from several props;
+  right-click menu triggers its animations; animations with the same name are grouped and play together; each sub-prop separately too.
+- Quick Perform List: right-click Action Menu with frequent "perform" motions (voice, facial expression, body movement), user-editable.
+- G2 characters: up to 10 angles, flat 2D and 3D-dimensional motions.
+
+### 6. 360 Head (page reallusion.com/cartoon-animator/360-head-creator.html as text + 2 owner mp4s:
+###    "360 Head Creation: 360 Animation Controls and Timeline Editing" 1:12, "2D Art 3D Power - 360 Head Creation & Performance" 4:12)
+- Head creation: 2D art turned into a 3D-style head with up to 360 deg of turn; Photoshop round trip (and vector pipeline).
+- Quick Setup, four angles: "Quick Head Turn Setup" dialog = a cross (up / down / left / right points), Maximum Angle (e.g. 90 / 34),
+  Auto settings: Masking, Layering; Preview / Apply. Automatic perspective LAYER arrangement (ears / hair go behind or in front per angle).
+- 360 Head Creator panel: "Angle Layout" grid of points (3x3 = nine angles; up to 5x5 = 25 points; Free Angle = add points anywhere,
+  horizontal + vertical turn). Per angle point, for each sprite: Transform (move / scale / rotate; Shift = move the selected element,
+  "Move Element"), Deform (FFD cage: Default, 3x3, 2x2 = perspective correction ... 5x5 = precise shape; Control Point / Perspective),
+  Sprite (Add / Remove / Flip / Delete: change the drawing at that angle, e.g. a new ear sprite seen from the side). Mask-out features
+  outside the face (masked view) to create the 3D illusion. Tools: Copy / Paste angle definition, Mirror (one side to the other),
+  Onion skin (neighbouring angle as reference), Average (two selected points), Preview On, Reset, Clear.
+  Layer Manager: the head's sprites (eyes, brows, nose parts, mouth, ears L/R, front / back hair, face, colour) with visibility / lock.
+- Decorative elements: any extra sprite (bird's beak, feather patterns, highlight / shadow layers) turns with the head base.
+- Depth: several image layers for one feature (the hog muzzle: Nose_1..4) turn at different rates = depth. Hierarchy by NAMING
+  (parent>child, e.g. "Nose>Nose_1"); PSD template with angle layers (Center, CenterLeft, Left, CenterRight, Right) for sprite swaps;
+  the creator can send the angle setup back to Photoshop as new layers.
+- Facial Animation Setup: Guide face + Face Part picker + Expression list; per expression: Deform (FFD, mirror, control area,
+  increase / decrease strength) or Transform; Smooth Mode = very smooth blendshape-like facial animation (v5.33: with sprite sequences).
+- Face Key Editor: tabs Morph (click a region on a 3D guide head, drag to set the expression), Template (expression list), Transform,
+  Deform (FFD on face parts, Default / 3x3 / 2x2); "Head Rotation Gizmo" checkbox; Default Key, Detail Settings = morph sliders by
+  Brow / Eye / Nose / Mouth (eye squint, enlarge, angry, cheek raise, smile close, blink - left / right each; nose flank raise; lips
+  smile / drop / tuck, mouth open) + Weight (brow, eyes, nose, mouth) + Expression strength, Reset; Transform list = the face's sprite
+  tree (Left Brow, Right Brow, Left Eye, Right Eye, Nose > Nose_Left > beard_Left ...); Reset Sprite / Reset All / Default Pose.
+- Head Turn Gizmo: a round target on the canvas - drag it to point the head (left / right / up / down), drag its rotation handle for
+  nodding / tilt; keys go on the timeline (Facial Clip rows: Head, Face, Eye, Face Motion).
+- Face Puppet: Face Animation Profile (human / cat / dog / horse...), Full Face Control presets, Solo Feature Selection (click regions on
+  the 3D guide head), Head Movement toggles; Preview / Record with the mouse (Space stops), "Blend data on next recording".
+  Also live face mocap (webcam) in the later part of the video.
+- Assets: 360 facial features and hair assets (Content Manager: Head / Face / Brow / Eye / Morph Eye / Nose / Mouth / Morph Mouth / Ear /
+  Hair / Smooth Accessory) - mix and match a new look; "360 Face Tool, 360 Hair Tool, 27 sample characters".
 
 ### 5. Earlier links (titles only - YouTube blocked)
 - i2h3wJMCGkk "CTA - Free-Bone Tools" (= item 2, received as mp4).
-- YsCC8f-w-O0 "CTA - 360 Head Creation: Jump Start from Four-Angle Quick Setup" - head turn: per-angle face part positions, head turn
-  widget. NEEDS the video / page from the owner.
+- YsCC8f-w-O0 "CTA - 360 Head Creation: Jump Start from Four-Angle Quick Setup" (= item 6, received as other videos + page).
 - 66BaGsnZQMQ "Convert 3D motion to 2D character animation" - 3D pose widget with bones + motion library. NEEDS the video / page.
+
+### Other Cartoon Animator feature pages (readable as text with curl; not read yet - owner may send them)
+- reallusion.com/cartoon-animator/: 2D-character-animation, PSD-character-animation, 3d-motion-to-2d-animation, puppet-animation,
+  talking-head, motion-path-animation, motion-capture-animation/, motion-link/, spring-animation (item 3).
 
 ### Owner's own asks in the same round (2026-12-05)
 - Import a character SVG; click a part or drag-drop it on a bone and it attaches, glitch-free, working perfectly with the bones.
