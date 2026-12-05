@@ -143,7 +143,12 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
 - Detail sliders left / right per region (eye squint, wide, angry, cheek raise, smile close, blink; brow up / down / angry; mouth
   smile / frown / open / pucker...) blending the slots, region Weight, overall Expression strength; click-and-drag regions on a guide
   face. Face puppet: record expressions + head turn live with the mouse (profiles human / animal, solo features, blend on next take).
-  Webcam face tracking = optional, later (decide).
+
+**D3b. Webcam face tracking (APPROVED by the owner 2026-12-05)** - M (needs D3)
+- Your face on the webcam drives the same sliders / slots live (brows, eyes, blink, mouth, head turn / tilt) and can be recorded like
+  the mouse puppet (D2 settings apply). Face-tracking model bundled in the app (a few MB, runs locally, nothing uploaded).
+- Camera is OFF until switched on in the panel; permission asked by the app. Tested here with recorded video; the real webcam test is
+  on the owner's PC. Not needed for anything else: manual animation (keys, 3D pose widget, library, Motion Pilot) works without it.
 
 **D4. Head turn (360 head)** - L (needs A1, D1)
 - Angle grid 3x3 (nine angles) -> 5x5 (25) -> free points (full 360, horizontal + vertical).
@@ -257,7 +262,7 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
 | 8 | E1-E5 Motion Pilot core | Puppeting objects and characters |
 | 9 | F1 Particles, F2 ripples | Unlocks rain / fire / sparks and scenery puppeting |
 | 10 | E6-E7 Motion Pilot scenery + FFD by mouse | Uses everything above |
-| 11 | D1 face slots + live editor, D2 record -> animation, D3 key editor + puppet, D4 head turn | Face group (owner: like Cartoon Animator) |
+| 11 | D1 face slots + live editor, D2 record -> animation, D3 key editor + puppet, D3b webcam, D4 head turn | Face group (owner: like Cartoon Animator) |
 | 12 | B4 Limb styles, B5 sprites / sequences | Character polish |
 | 13 | G1 3D layer view, G2 3D rig + widget, G3 library in 3D, G4 3D motion import | 3D group (all poses / motions from the 3D rig) |
 | 14 | F3 fire, F4 impact FX, H1 AI views, H2 image to vector, H3 camerawork, E8 Puppet Stage | Remaining |
@@ -280,6 +285,6 @@ iClone Motion Link, mocap suits / gloves / Leap Motion, text-to-speech (needs a 
 ## 6. Decisions for the owner
 
 1. Approve this plan and the order (or move items, e.g. Motion Pilot earlier).
-2. Webcam face tracking: yes (later) or no.
+2. Webcam face tracking: APPROVED (D3b).
 3. 3D motion files: BVH first (free libraries exist) - FBX also needed?
 4. Model / effort for the build sessions (Fable 5.2 at high effort, or Opus 5.5 at high / xhigh).
