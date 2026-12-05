@@ -11,8 +11,8 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a), w2c = (x, y) => S(([a, c]) => window.__t2.worldToClient(a, c), [x, y]);
   await p.keyboard.press("Escape");
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: undefined } }); });
-  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-add-stick");
-  await p.click(".char-add-stick"); await p.waitForTimeout(300);
+  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-new");
+  await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(300);
   const st = () => S(() => { const s = window.__t2.useApp.getState(), sc = s.doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig), by = (nm) => Object.values(sc.nodes).find((n) => n.name === nm);
     return { id: ch.id, view: ch.extra.rig.view, pose: ch.extra.rig.pose, kids: ch.children.map((c) => sc.nodes[c].name), face: by("Face").visible, hand: by("Hand R").visible, handT: by("Hand R").t, tool: s.tool, ct: ch.t, bones: ch.extra.rig.bones }; });
   let s0 = await st();
@@ -54,7 +54,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await S(() => { const a = window.__t2.useApp.getState(), sc = a.doc.scene, mk = (id, x, y, w, h) => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: w, ry: h }, fill: { type: "solid", color: "#c08060" }, stroke: null });
     const ns = [mk("head", 400, 300, 40, 40), mk("body", 400, 420, 50, 80), mk("arm_l", 460, 420, 12, 60), mk("leg_r", 380, 560, 14, 70)], o = { ...sc.nodes }; for (const n of ns) o[n.id] = n;
     a.setScene({ ...sc, nodes: o, root: [...sc.root, ...ns.map((n) => n.id)] }, "art"); a.select(ns.map((n) => n.id)); });
-  await p.selectOption(".char-template", "biped"); await p.click(".char-rig-sel"); await p.waitForTimeout(200);
+  await p.click(".char-new"); await p.click(".ced-use-sel"); await p.click('.ced-tab[data-tab="skeleton"]'); await p.click('.ced-tpl[data-tpl="biped"]'); await p.click('.ced-tab[data-tab="attach"]'); await p.click(".ced-nearest"); await p.click(".ced-done"); await p.waitForTimeout(200);
   const rg = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).filter((n) => n.extra && n.extra.rig).find((n) => n.name !== "Stick person"); if (!ch) return null; const r = ch.extra.rig, b = (nm) => r.parts.find((q) => sc.nodes[q.node].name === nm)?.bone; return { n: r.parts.length, head: b("head"), body: b("body"), arm: b("arm_l"), leg: b("leg_r") }; });
   ok(rg && rg.n === 4 && rg.head === "head" && rg.body === "chest" && rg.arm === "uaL" && rg.leg === "thR", "(8) rig the selected art: 4 parts bound by name " + JSON.stringify(rg));
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));

@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.addInitScript(() => { try { localStorage.setItem("t2.charTab", "all"); } catch {} }); await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: undefined, world: undefined } }); });
-  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.click(".char-add-stick");
+  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done"));
   await S(() => { const a = window.__t2.useApp.getState(), ch = Object.values(a.doc.scene.nodes).find((n) => n.extra && n.extra.rig); a.setView({ cx: ch.t.x, cy: ch.t.y - 150, zoom: 1.6 }); }); await p.waitForTimeout(200);
   const ch = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, c = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return c ? { id: c.id, rig: c.extra.rig, tracks: (sc.anim && sc.anim.tracks[c.id]) || {} } : null; });
   let c = await ch();
@@ -50,7 +50,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const after = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; return { rigs: Object.values(sc.nodes).filter((n) => n.extra && n.extra.rig).length, shapes: Object.values(sc.nodes).filter((n) => n.kind === "shape").length }; });
   ok(after.rigs === 0 && after.shapes === 15, `(6) Remove rig: no rig left, the 15 shapes stay (${after.shapes})`);
   // a new stick person: delete all its parts -> the character goes too
-  await p.click(".char-add-stick"); await p.waitForTimeout(100);
+  await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(100);
   const gone = await S(() => { const a = window.__t2.useApp.getState(), sc = a.doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); a.select(ch.children.slice()); return ch.id; });
   await p.keyboard.press("Delete"); await p.waitForTimeout(100);
   ok(await S((id) => !window.__t2.useApp.getState().doc.scene.nodes[id], gone), "(7) deleting every part removes the character (no skeleton left)");

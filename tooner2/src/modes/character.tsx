@@ -8,8 +8,8 @@ import { fitFrame } from "../ui/actions";
 import { Section } from "../ui/Section";
 import { addBoneTool, boneTool, keyPoseNow, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
-import { CharacterEditor, openCharEditor, setFitTemplate } from "../ui/charEditor";
-import { detachAll, partsReport, svgPartGroups } from "../core/charImport";
+import { CharacterEditor, openCharEditor, openNewCharacter, setCharMakers } from "../ui/charEditor";
+import { detachAll, svgPartGroups } from "../core/charImport";
 import { applyWorldTemplate } from "../world/templates";
 import { groundAt } from "../core/stage";
 import { directTool } from "../ui/directTool";
@@ -22,7 +22,6 @@ import { TransformPanel } from "../ui/TransformPanel";
 import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { openStudio, useStudio } from "../ui/viewStudio";
-import { addStickPerson } from "../core/stickPerson";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
 import { bindToNearest, removeBone, ROLES, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type Role, type ShapeDraw, type Side, type Slot, type Views } from "../core/rig";
@@ -545,7 +544,7 @@ export function fitTemplate(s: Scene, charId: Id, template: string): Scene {
   const bones: Bone[] = T.bones(H).map((b) => ({ ...b, rest: Object.fromEntries(Object.entries(b.rest).map(([k, q]) => [k, { ...q!, x: q!.x + ox, y: q!.y + oy }])) as Bone["rest"] }));
   return setRig(detachAll(s, charId), charId, (q) => ({ ...q, bones, parts: [], template: T.id, pose: {}, fw: {}, z: {}, order: undefined, pins: undefined, root: undefined }));
 }
-setFitTemplate(fitTemplate);
+setCharMakers({ fit: fitTemplate, importSvg: importCharacter, rigSel: rigSelection });
 // 🦴 Character Editor… - always at the top of Build & rig: the selected character, the only one, or pick one (also: double-click a
 // character with the Select tool)
 function OpenEditor({ ch }: { ch: Id | null }) {
@@ -594,27 +593,11 @@ function DrawBox() {
     <div className="draw-tools">{DRAW_TOOLS.map(([t, l]) => <button key={t} data-tool={t} className={"mini draw-tool" + (tool === t ? " on" : "")} onClick={() => { S().setTool(t); S().say(l.replace(/^\S+ /, "") + ": " + (mode.tools.find((q) => q.id === t)?.hint ?? "")); }}>{l}</button>)}</div>
     <div className="row wrap"><button className="mini draw-picture" title="Select a shape, then pick a picture: it fills the shape, clipped to its outline (a texture fill)" onClick={() => file.current?.click()}>🖼 Picture into the selected shape…</button>
       <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void picture(f); }} /></div>
-    <p className="dim">Draw something, select its pieces, then New character &gt; Rig as "Your own bones (draw them)" and Add bones (K); or animate it with the modifiers (Animate mode).</p>
+    <p className="dim">Draw something, select its pieces, then ＋ New character… &gt; Use art from the canvas (pick "Draw my own" in Skeleton to draw its bones); or animate it with the modifiers (Animate mode).</p>
   </>;
 }
 function Panel() {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined), [tpl, setTpl] = useState("biped");
-  const addStick = () => {      // side by side: the next one stands to the right of the last
-    const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length, x = s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 220;
-    const r = addStickPerson(s0, x, s0.frame.h * 0.85); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().setTool("bones");
-  };
-  const svgFile = useRef<HTMLInputElement>(null);
-  const importSvg = async (f?: File) => {
-    if (!f) return;
-    try {
-      const r = importCharacter(S().doc.scene, await f.text(), tpl); if (!r.id) { S().say("No parts found in that SVG" + (r.warnings.length ? ": " + r.warnings[0] : "")); return; }
-      S().setScene(r.scene, "Import character SVG"); S().select([r.id]); openCharEditor(r.id, f.name);
-      S().say(`"${f.name}": ${partsReport(r.scene, r.id).length} parts - drag each one onto its bone in the Character Editor`);
-    } catch (e) { S().say("Could not read the SVG: " + (e as Error).message); }
-  };
-  const rigSel = () => {
-    if (S().selection.some((id) => charOf(S().doc.scene, id))) { S().say("That is already a character (it has its bones). Select loose art that is not rigged yet."); return; }
-    const r = rigSelection(S().doc.scene, S().selection, tpl); if (!r.id) { S().say("Select the art to rig first (its parts: head, body, arms, legs...)"); return; } S().setScene(r.scene, "Rig as " + tpl); S().select([r.id]); S().setTool("bones"); };
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined);
   const building = useBuild((b) => b.face), tool = useApp((s) => s.tool), [tab0, setTab0] = useState<CharTab>(() => { try { return (localStorage.getItem("t2.charTab") as CharTab) || "build"; } catch { return "build"; } });
   const all = (tab0 as string) === "all";      // tests only (localStorage t2.charTab = "all"): every tab's sections at once
   const tab: CharTab = building ? "face" : all ? "build" : tab0, setTab = (t: CharTab) => { setTab0(t); try { localStorage.setItem("t2.charTab", t); } catch { /* */ } if (building && t !== "face") useBuild.setState({ face: null }); };
@@ -625,17 +608,8 @@ function Panel() {
       <h4>{CHAR_TABS.find((q) => q[0] === tab)![2]}{ch ? " - " + ch.name : ""}</h4>
       <ToolOptions tool={tool} />
       {tab === "build" ? <>
-        <OpenEditor ch={ch && rig ? ch.id : null} />
+        <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><OpenEditor ch={ch && rig ? ch.id : null} /></div>
         <Section id="ch-draw" title="✏ Draw (vector tools, pictures)" defaultOpen={!ch}><DrawBox /></Section>
-        <Section id="ch-new" title="✚ New character" defaultOpen={!ch}>
-          <Demo ids={["rig"]} />
-          <button className="char-add-stick" onClick={addStick}>☺ Add stick person (every view drawn)</button>
-          <label className="prop"><span>Rig selected art as</span><select className="char-template" value={tpl} onChange={(e) => setTpl(e.target.value)}>{TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-          <button className="char-rig-sel" onClick={rigSel}>🦴 Rig the selected art</button>
-          <button className="char-import-svg" title="An SVG whose groups are named head, torso, arm_l, hand_r, leg_l, foot_r, tail... - rigged with the template above in one step" onClick={() => svgFile.current?.click()}>📥 Import character SVG…</button>
-          <input ref={svgFile} type="file" accept=".svg,image/svg+xml" hidden className="char-svg-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void importSvg(f); }} />
-          <p className="dim">Name parts like head, arm_l, hand_r, thigh_l, tail, wing to bind them right away; anything else binds to the nearest bone.</p>
-        </Section>
         {ch && rig ? <>
           <Section id="ch-view" title="🔄 View" defaultOpen><Demo ids={["views", "studio"]} /><ViewBar id={ch.id} rig={rig} /></Section>
           <Section id="ch-part" title="🧩 Part and its views" defaultOpen><Demo ids={["blink", "studio"]} /><PartBox id={ch.id} rig={rig} /></Section>

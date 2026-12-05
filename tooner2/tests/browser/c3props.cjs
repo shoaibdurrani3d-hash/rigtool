@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.addInitScript(() => { try { localStorage.setItem("t2.charTab", "all"); } catch {} }); await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: undefined, world: undefined } }); });
-  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.click(".char-add-stick");
+  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done"));
   const cid = await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.extra && n.extra.rig).id);
   const pos = (id) => S((id) => { const sc = window.__t2.useApp.getState().doc.scene; let n = sc.nodes[id], x = 0, y = 0; const ch = sc.nodes[n.parent]; return [ch.t.x + n.t.x * ch.t.sx, ch.t.y + n.t.y * ch.t.sy]; }, id);
   await p.click('.prop-kind[data-prop="cup"]'); await p.waitForTimeout(100);

@@ -192,7 +192,7 @@ export function addBoneTool(): ToolHandler {
   return {
     down(p) {
       const sc = S().doc.scene, j = jointAt(sc, p), B = useBones.getState();
-      const char = j?.char ?? (B.sel?.char && sc.nodes[B.sel.char] ? B.sel.char : chars(sc)[0]); if (!char) { S().say("Rig your drawing first: select it, Character > New character > Rig as \"Your own bones\""); return; }
+      const char = j?.char ?? (B.sel?.char && sc.nodes[B.sel.char] ? B.sel.char : chars(sc)[0]); if (!char) { S().say("Rig your drawing first: select it, then ＋ New character… > Use art from the canvas (Skeleton: Draw my own)"); return; }
       const r = rigOf(sc.nodes[char])!; if (viewSide(r.view).mirror) { S().say("Add bones in a view from 0 to 180 (the left-side views are the mirror)"); return; }
       const parent = j?.bone ?? (B.sel?.char === char ? B.sel.bone : r.bones.find((b) => !b.parent)?.id ?? null);
       const w0: [number, number] = j ? j.at : [p.wx, p.wy], [x0, y0] = local(sc, char, { ...p, wx: w0[0], wy: w0[1] });

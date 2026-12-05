@@ -11,8 +11,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.keyboard.press("Escape");
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-example");
-  if (!(await p.locator(".char-add-stick").isVisible())) await p.click('[data-sec="ch-new"] .sec-head');
-  await p.click(".char-add-stick"); await p.waitForTimeout(300);
+  await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(300);
   await S(() => { const a = window.__t2.useApp.getState(), ch = Object.values(a.doc.scene.nodes).find((n) => n.extra && n.extra.rig); a.setView({ cx: ch.t.x, cy: ch.t.y - 160, zoom: 1.5 }); }); await p.waitForTimeout(300);
   const st = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig), by = (nm) => Object.values(sc.nodes).find((n) => n.parent === ch.id && n.name === nm); return { id: ch.id, t: ch.t, rig: ch.extra.rig, footR: by("Foot R").t, torso: by("Torso").t, tracks: sc.anim?.tracks?.[ch.id] ? Object.keys(sc.anim.tracks[ch.id]) : [], playing: window.__t2.useApp.getState().playing }; });
   const W = (s, x, y) => [s.t.x + x, s.t.y + y];      // character -> world (scale 1, no turn)

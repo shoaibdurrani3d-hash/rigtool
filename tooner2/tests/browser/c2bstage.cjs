@@ -11,8 +11,8 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a), w2c = (x, y) => S(([a, c]) => window.__t2.worldToClient(a, c), [x, y]);
   await p.keyboard.press("Escape");
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: undefined, world: undefined } }); });
-  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-add-stick");
-  await p.click(".char-add-stick"); await p.waitForTimeout(300);
+  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-new");
+  await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(300);
   await p.click('[data-sec="ch-stage"] .sec-head'); await p.waitForTimeout(100);
   await p.click(".char-make-world"); await p.waitForTimeout(400);
   const st = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return { id: ch.id, t: ch.t, rig: ch.extra.rig, world: !!sc.world?.on, cam: sc.world?.cam }; });

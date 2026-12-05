@@ -20,7 +20,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const open0 = JSON.stringify((await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return ch.extra.rig; })).pose);      // the pose it had when the editor opened
   await p.click(".ced-rest"); await p.waitForTimeout(100);
   const tools = await p.$$eval(".ced-tool", (e) => e.map((q) => q.dataset.tool));
-  ok(tools.join() === "pose,addbone,pin,fit" && !(await p.isVisible(".ced-slots")) && JSON.stringify((await rig()).pose) === "{}", `(1) Bones & IK tab: tools ${tools.join(" ")}, no part slots; ↺ Rest pose = every bone at rest`); await shot("1-tab");
+  ok(tools.join() === "pose,pin" && !(await p.isVisible(".ced-slots")) && JSON.stringify((await rig()).pose) === "{}", `(1) IK / FK step (V1): tools ${tools.join(" ")}, no part slots; ↺ Rest pose = every bone at rest`); await shot("1-tab");
   // select + rename the right forearm
   let q = await pt("faR", 0.5); await p.mouse.click(q[0], q[1]); await wait(150);
   const nm0 = await p.$eval(".ced-bone-name", (e) => e.value); await p.fill(".ced-bone-name", "Elbow R"); await p.press(".ced-bone-name", "Enter"); await wait(150);

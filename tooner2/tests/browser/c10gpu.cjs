@@ -11,7 +11,7 @@ async function session(b, gpu) {
   const S = (f, a) => p.evaluate(f, a);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  await p.click(".char-add-stick"); await p.click('.face-style[data-face="western"]'); await p.waitForSelector(".face-step");
+  await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.click('.face-style[data-face="western"]'); await p.waitForSelector(".face-step");
   const fid = await p.$eval(".face-box", (e) => e.dataset.faceId);
   // a test shape set: holes (even-odd), a self-crossing star (non-zero), a see-through thick stroke over itself, an open curve
   await S(() => { const a = window.__t2.useApp.getState(), sc = a.doc.scene, mk = (id, x, y, geom, fill, stroke) => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom, fill, stroke });
@@ -24,7 +24,7 @@ async function session(b, gpu) {
   const shot = await p.screenshot({ clip: { x: 340, y: 120, width: 960, height: 760 } });
   const prof = await S(() => ({ ...window.__t2.renderer().prof }));
   // heavy case: 6 characters with faces turning together (every part's drawing changes each step: many changed shapes per frame)
-  for (let i = 0; i < 5; i++) { await p.click(".char-add-stick"); await p.click('.face-style[data-face="round"]'); }
+  for (let i = 0; i < 5; i++) { await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.click('.face-style[data-face="round"]'); }
   await S(() => { const a = window.__t2.useApp.getState(); a.select([]); a.setTool("select"); a.setView({ cx: 960, cy: 700, zoom: 0.8 }); }); await p.waitForTimeout(300); await S(() => window.__t2.idle());
   const grab = () => S(() => { const c = document.querySelector("canvas.t2-gl"); const o = document.createElement("canvas"); o.width = 480; o.height = 300; o.getContext("2d").drawImage(c, 0, 0, c.width, c.height, 0, 0, 480, 300); return o.toDataURL(); });
   let stale = 0, ms = 0, rms = 0;

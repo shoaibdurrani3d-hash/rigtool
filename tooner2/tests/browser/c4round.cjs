@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: undefined, world: undefined } }); });
   const blocked = await p.evaluate(() => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true }); document.querySelector(".t2-viewport").dispatchEvent(e); return e.defaultPrevented; });
   ok(blocked, "(1) right-click: no browser menu (Reload / Back / Inspect)");
-  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.click(".char-add-stick");
+  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done"));
   const cid = await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.extra && n.extra.rig).id);
   // keys on the view + an arm at 0 and 10
   await S((c) => { const { setKey } = window.__t2; const a = window.__t2.useApp.getState(); let sc = { ...a.doc.scene, anim: { fps: 24, frames: 48, tracks: { [c]: { "rig.view": [{ f: 0, v: 0 }, { f: 10, v: 90 }], "rig.r.uaR": [{ f: 0, v: 0 }, { f: 10, v: 60 }] } } } }; a.setScene(sc, "keys"); window.__t2.useApp.setState({ timeline: true }); }, cid);
@@ -51,7 +51,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   // your own bones on a drawing
   await S(() => { const a = window.__t2.useApp.getState(), sc = a.doc.scene, mk = (id, x, y, w, h) => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w, h, r: 4 }, fill: { type: "solid", color: "#7ab" }, stroke: null });
     a.setScene({ ...sc, nodes: { ...sc.nodes, body: mk("body", 500, 300, 160, 60), tail: mk("tail", 360, 300, 120, 20) }, root: [...sc.root, "body", "tail"] }, "drawing"); a.select(["body", "tail"]); });
-  await p.selectOption(".char-template", "custom"); await p.click(".char-rig-sel"); await p.waitForTimeout(120);
+  await p.click(".char-new"); await p.click(".ced-use-sel"); await p.click('.ced-tab[data-tab="skeleton"]'); await p.click('.ced-tpl[data-tpl="custom"]'); await p.click('.ced-tab[data-tab="attach"]'); await p.click(".ced-nearest"); await p.click(".ced-done"); await p.waitForTimeout(120);
   const did = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; return Object.values(sc.nodes).find((n) => n.extra && n.extra.rig && n.extra.rig.template === "custom").id; });
   ok(!!did, "(10) the drawing is rigged with 'Your own bones' (a root bone)");
   await S(() => window.__t2.useApp.getState().setView({ cx: 450, cy: 300, zoom: 1.5 })); await p.click(".char-tool-addbones"); await p.waitForTimeout(80);

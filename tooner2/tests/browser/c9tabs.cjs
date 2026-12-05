@@ -11,14 +11,14 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  await p.click('.char-tab[data-tab="build"]'); await p.click(".char-add-stick"); await p.waitForTimeout(80);
+  await p.click('.char-tab[data-tab="build"]'); await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(80);
   const secs = async () => p.$$eval(".char-body .t2-section, .char-body section, .char-body [data-section]", (e) => e.length).catch(() => 0);
   const has = (sel) => p.$(sel).then((x) => !!x);
-  ok(await has(".char-add-stick") && !(await has(".lib-tabs")) && !(await has(".face-box, .face-style")), "(1) Build & rig tab: new character / views / parts - no library, no face");
+  ok(await has(".char-new") && !(await has(".lib-tabs")) && !(await has(".face-box, .face-style")), "(1) Build & rig tab: new character / views / parts - no library, no face");
   await p.click('.char-tab[data-tab="anim"]'); await p.waitForTimeout(80);
-  ok(await has(".lib-tabs, .lib-loading") && !(await has(".char-add-stick")) && !(await has(".face-style")), "(1) Poses & animation tab: bones, library, stage only");
+  ok(await has(".lib-tabs, .lib-loading") && !(await has(".char-new")) && !(await has(".face-style")), "(1) Poses & animation tab: bones, library, stage only");
   await p.click('.char-tab[data-tab="face"]'); await p.waitForTimeout(80);
-  ok(await has(".face-style") && !(await has(".char-add-stick")) && !(await has(".lib-tabs")), "(1) Face rig tab: the face only");
+  ok(await has(".face-style") && !(await has(".char-new")) && !(await has(".lib-tabs")), "(1) Face rig tab: the face only");
   await p.click('.face-style[data-face="round"]'); await p.waitForSelector(".face-step");
   const fid = await p.$eval(".face-box", (e) => e.dataset.faceId);
   // the Pose tool is active (a character is picked): double-click the nose -> edit its points; the head -> Liquify

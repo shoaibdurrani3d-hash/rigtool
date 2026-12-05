@@ -368,7 +368,7 @@ Mockups: rig-editor-mockup.png, mockA.png (Bones & IK), mockB2.png (360 body vie
 
 ---
 
-## 9. CHARACTER WORKFLOW v2 - PROPOSED 2026-12-05 (owner feedback on screenshots; waiting for approval)
+## 9. CHARACTER WORKFLOW v2 - APPROVED 2026-12-05 ("yes build V1"); V1 DONE, V2-V5 next (one session each)
 Owner: modes like Blender (Object / Edit / Pose); the whole creation in the Character Editor (import -> rig or own bones -> attach with
 IK / FK -> 360 views -> 3D pose widget); visible, editable mesh with smoothing only at joints and better smoothness; box-select of parts /
 bones; remove features that offer less; clear tabs, bold headings 1-2 px bigger than settings, clear hover states, clean layout.
@@ -397,3 +397,5 @@ m5 Bend & mesh, m6 360 views, m7 canvas modes.
    of paragraphs.
 Proposed order (one session each): V1 editor steps 1-4 + box-select + style -> V2 canvas modes + sidebar cleanup -> V3 Bend & mesh ->
 V4 360 views (E3) + turn widgets -> V5 link to the 3D pose / animation widget (plan D6 / G2).
+**Status:** V1 DONE 2026-12-05 (notes: "V1 DONE"). The New character section moved into editor step ① already (part of item 4); the
+rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed ("coming next") until V3 / V4.

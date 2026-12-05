@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: {}, root: [], anim: { fps: 24, frames: 48, tracks: {} } } }); });
-  await p.click(".char-add-stick"); await p.waitForTimeout(300);
+  await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(300);
   for (let i = 0; i < 24; i++) { await p.click(".char-open-editor"); await p.waitForSelector(".ced-win"); await p.waitForTimeout(80); await p.click(".ced-done"); await p.waitForTimeout(40); }
   const lost = await S(() => document.querySelector("canvas.t2-gl").getContext("webgl2").isContextLost());
   const canv = await S(() => document.querySelectorAll("canvas").length);

@@ -10,8 +10,8 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a), w2c = (x, y) => S(([a, c]) => window.__t2.worldToClient(a, c), [x, y]);
   await p.keyboard.press("Escape");
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: undefined } }); });
-  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-add-stick");
-  await p.click(".char-add-stick"); await p.waitForTimeout(300);
+  await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-new");
+  await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(300);
   const st = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig), by = (nm) => Object.values(sc.nodes).find((n) => n.name === nm);
     return { id: ch.id, ct: ch.t, rig: ch.extra.rig, kids: ch.children.map((c) => sc.nodes[c].name), face: by("Face").geom, torso: by("Torso").id, torsoGeom: by("Torso").geom }; });
   const shot = async (name) => { if (!process.env.SHOTS) return; const s = await st(), [x0, y0] = await w2c(s.ct.x - 140, s.ct.y - 330), [x1, y1] = await w2c(s.ct.x + 140, s.ct.y + 20); require("fs").mkdirSync(process.env.SHOTS, { recursive: true }); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, clip: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } }); };

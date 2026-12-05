@@ -15,7 +15,8 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a), shot = async (n) => { if (SHOT) await p.screenshot({ path: `${SHOT}/ced-${n}.png` }); };
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  await p.setInputFiles(".char-svg-file", file); await p.waitForSelector(".ced-win"); await p.waitForTimeout(600);
+  await p.click(".char-new"); await p.setInputFiles(".ced-svg-file", file); await p.waitForSelector(".ced-found-item"); await p.waitForTimeout(300);      // V1: (1) Import inside the editor
+  ok((await p.$$(".ced-found-item")).length === 11, "(0) Step 1 Import: the 11 parts are listed"); await p.click('.ced-tab[data-tab="attach"]'); await p.waitForSelector(".ced-slot"); await p.waitForTimeout(400);
   const count = () => p.$eval(".ced-count", (e) => e.textContent), slots = await p.$$eval(".ced-slot", (els) => els.map((e) => e.querySelector("b").textContent));
   ok(slots.length === 11 && (await count()) === "0 of 11 parts attached", `(1) import opens the editor: ${slots.length} slots, "${await count()}"`); await shot("1-import");
   const rig = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return { parts: ch.extra.rig.parts.map((q) => [sc.nodes[q.node].name, q.bone, q.skin ? q.skin.bones.join("+") : ""]) }; });
@@ -65,13 +66,14 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(/122, 122, 128|7a7a80/.test(bgc) && sn0 !== sn1, `(8d) background swatch -> ${bgc}; Snap toggles (${sn0} -> ${sn1})`);
   // add a bone from the right hand's end (snaps to it), then delete it
   const nb = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return ch.extra.rig.bones.map((b) => b.id + ":" + (b.parent || "")); });
+  await p.click('.ced-tab[data-tab="skeleton"]'); await p.waitForTimeout(200);      // V1: add / delete bones live in step 2 Skeleton
   const b0 = await nb(); await p.click('.ced-tool[data-tool="addbone"]'); const tip = await S(() => window.__t2ced.bone("haR", 1));
   await p.mouse.move(tip[0] + 3, tip[1] + 2); await p.mouse.down(); await p.mouse.move(tip[0] - 50, tip[1] + 60, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(150);
   const b1 = await nb(), added = b1.find((q) => !b0.includes(q)); await shot("7-addbone");
   ok(b1.length === b0.length + 1 && added && added.endsWith(":haR"), `(8e) ➕ Add bone from the hand's end (snapped): ${added}`);
   await p.click('.ced-tool[data-tool="delete"]'); const bmid = await S((b) => window.__t2ced.bone(b, 0.5), added.split(":")[0]); await p.mouse.click(bmid[0], bmid[1]); await p.waitForTimeout(100);
   ok((await nb()).length === b0.length, `(8f) 🗑 Delete bone: back to ${b0.length} bones`);
-  await p.click('.ced-tool[data-tool="attach"]');
+  await p.click('.ced-tab[data-tab="attach"]');
   // the naming guide
   await p.click(".ced-guide-btn"); await p.waitForSelector(".ced-guide table"); const rowsN = await p.$$eval(".ced-guide tr", (e) => e.length); await shot("8-guide");
   ok(rowsN > 10 && (await p.$eval(".ced-guide", (e) => /Rubber \/ elastic/.test(e.textContent))), `(8g) ? Naming guide opens: ${rowsN} table rows, rubber limbs section`); await p.click(".ced-guide-x");

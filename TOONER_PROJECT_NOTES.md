@@ -991,3 +991,30 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   person skeleton").
 - Tests: tests/unit/libMissing.test.ts, tests/browser/c15canvas.cjs (24 editor opens: main context kept; library + notice + a pose on a
   skeleton without Foot L). c13editor / c14bones re-run: all ok.
+
+### V1 DONE (2026-12-05): Character Editor in 6 steps + box-select + new style (TOONER2_FEATURE_PLAN.md section 9, owner: "yes build V1")
+- ＋ New character… (sidebar, Build & rig) opens the editor at ① Import: Import an SVG (button or drop), Use art from the canvas
+  (selected loose art; off when a character is selected = never a rig inside a rig), Start from the stick person. After that the parts
+  are listed (✓ named / ? unnamed) with a Character card (name, size). Cancel of a new character removes it (scene from before the open).
+- Step bar: ① Import ② Skeleton ③ Attach parts ④ IK / FK ⑤ Bend & mesh ⑥ 360 views; current = blue, done = green ✓, click any open
+  step; ⑤ / ⑥ greyed ("coming next" = V3 / V4). Footer: Cancel · ◀ Back · Next ▶ (blue) · Done (blue on the last step).
+- ② Skeleton: template cards with skeleton pictures (Person, Animal, Bird, Insect, Snake / fish, Draw my own) = fitTemplate (parts
+  detached; an automatic name follows the template, a typed one stays); tools ✥ fit joints / ➕ add bone / 🗑 delete (moved here from
+  the attach tab); "Auto-fit to the parts' shapes" (Person): `autoFitPerson` in charEditor.tsx puts hips / chest / neck / head on the
+  torso and head boxes and shoulder-elbow-wrist / hip-knee-ankle along each arm / leg part's long axis (end nearest the torso first).
+- ③ Attach: box-select (drag on empty stage; Shift / Ctrl adds), Ctrl+click slots, dragging one of several selected slots attaches all;
+  "N parts selected" card (Attach to: each by its name or nearest / one bone; Rigid / Bend; Attach; Detach); footer Auto-attach by
+  names · Attach the rest (nearest bones) · Detach all. Test pose / Test motion bar moved to the top of the stage (it hid the feet).
+- ④ IK / FK: box-select bones -> "N bones selected" card (Lock all / Unlock all, FK / IK, Remove limits); the bone card gained Role and
+  Side. Tools: ✋ pose, 📍 pin.
+- core/charImport.ts: `partCentre`, `attachParts`, `attachRest`, `bendParts`. charEditor.tsx store: `open`, `step`, `sels`, `bones`;
+  `openCharEditor(id, file, step)`, `openNewCharacter()`, `setCharMakers({ fit, importSvg, rigSel })` (character.tsx hands them over).
+- Removed: the sidebar "✚ New character" section (stick person, template menu, Rig the selected art, Import character SVG).
+- Style: cards (13.5 px bold headings, 12 px settings), label / control rows that light up on hover, segmented buttons, blue hover
+  outline on every button / select in the editor, one blue main button per card.
+- Docs: TOONER2_CHARACTER_SVG_GUIDE.md section 4 (= src/data/characterGuide.md) and TOONER2_CHARACTER_GUIDE.mp4 (re-recorded with
+  tests/browser/guide-video.cjs) show the new steps; example 7 / 17 notes updated.
+- Tests: tests/unit/charV1.test.ts (3), tests/browser/c16v1.cjs (18). Old browser tests moved to the new flow (`.char-new` ->
+  `.ced-stick` / `.ced-use-sel` + `.ced-tpl` + `.ced-nearest`); re-run: c13editor, c14bones, c1rig, c4round, charExamples (its stale
+  "14 examples" count fixed to 17), c9tabs, c1pose - all ok. The other updated tests (c10gpu, c15canvas, c1keyall, c1keys,
+  c1timeline, c1views, c2bstage, c2depth, c3library, c3props, c6face, c8facev2) only had the stick-person click changed; not re-run.

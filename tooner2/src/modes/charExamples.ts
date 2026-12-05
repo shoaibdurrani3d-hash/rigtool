@@ -125,7 +125,7 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = keys(s, b.id!, "rig.r.tail", [[0, -20], [8, 20], [16, -20], [24, 20], [32, -20], [40, 20], [48, -20], [60, -20]]);
     s = keys(s, b.id!, "rig.r.head", [[0, 0], [30, -15], [60, 0]]);
     s = frames(s, 60);
-    s = note(s, "RIG YOUR OWN ART - select loose shapes, Character > New character > \"Rig the selected art\".\nPick Person or Animal (4 legs). Names bind the parts: head, body, arm_l, leg_r, tail...\n(_l = the character's LEFT = on the screen's right when it faces you; other names: nearest bone). Here: a person waving, a dog wagging its tail.\nDraw your parts in Environment mode (or import an SVG), then rig them here.");
+    s = note(s, "RIG YOUR OWN ART - select loose shapes, then Build & rig > ＋ New character… > Use art from the canvas.\nStep ② Skeleton: pick Person or Animal (4 legs); step ③: Auto-attach by names. Names bind the parts: head, body, arm_l, leg_r, tail...\n(_l = the character's LEFT = on the screen's right when it faces you; other names: nearest bone). Here: a person waving, a dog wagging its tail.\nDraw your parts in Environment mode (or import an SVG), then rig them here.");
     return { scene: s, select: a.id! }; } },
   { id: "keying", title: "8 · Keying every option (◆ buttons, Auto-key, box + I)", make: () => {
     let { scene: s, id } = addStickPerson(base(), 960, 840, 420);
@@ -247,7 +247,7 @@ export const CHAR_EXAMPLES: CharExample[] = [
     const wave = (amp: number, ph: number, b0 = 0) => Array.from({ length: 7 }, (_, j) => [j * 8, b0 + amp * Math.sin((j / 6) * Math.PI * 2 + ph)] as [number, number]);
     s = keys(s, id, "rig.r.uaR", wave(25, 0)); s = keys(s, id, "rig.r.faR", wave(30, 0.6, -40)); s = keys(s, id, "rig.r.uaL", wave(25, Math.PI)); s = keys(s, id, "rig.r.faL", wave(30, Math.PI + 0.6, 40));
     s = keys(s, id, "rig.r.thR", wave(8, 0)); s = keys(s, id, "rig.r.shR", wave(25, Math.PI + 0.8, 20)); s = keys(s, id, "rig.r.thL", wave(8, 0)); s = keys(s, id, "rig.r.shL", wave(25, 0.8, -20));
-    s = note(s, "CHARACTER EDITOR - this character came in as an SVG with named groups (Build & rig > New character > 📥 Import character SVG).\nThe import opens the 🦴 Character Editor: every part is a slot at the top - drag it onto a bone (it lights up), or onto a joint ● so it\nbends (arms and legs here are ONE shape each). Auto-attach by names does the named ones at once. Right side: the part's bone,\nbend, smoothness, detach, and the layer order. Select the character and press 🦴 Character Editor to open it again.");
+    s = note(s, "CHARACTER EDITOR - this character came in as an SVG with named groups (Build & rig > ＋ New character… > Import an SVG).\nThe 🦴 Character Editor goes step by step: ① Import ② Skeleton ③ Attach parts ④ IK / FK. In ③ every part is a slot at the top - drag it onto a bone,\nor onto a joint ● so it bends (arms and legs here are ONE shape each); drag a box to select several. Auto-attach by names does the named ones.\nSelect the character and press 🦴 Character Editor (or double-click it) to open it again.");
     return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)

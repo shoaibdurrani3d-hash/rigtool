@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.keyboard.press("Escape");
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await p.waitForSelector(".char-example");
   const ids = await p.$$eval(".char-example", (bs) => bs.map((x) => x.dataset.ex));
-  ok(ids.length === 14, `(1) ${ids.length} examples listed`);
+  ok(ids.length === 17, `(1) ${ids.length} examples listed`);
   const shots = { views: [0, 24, 60], swing: [0, 12, 24], look: [0, 20, 64], blink: [0, 33, 73], pose: [0, 24, 30], stage: [0, 30, 80], rig: [0, 16, 36] };
   for (const id of ids) {
     const n0 = await S(() => window.__t2.useApp.getState().tabs.length);
@@ -23,14 +23,13 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   }
   // fixes: a second stick person stands beside the first; rigging an existing character is refused
   await p.click(".t2-tab-new"); await p.waitForTimeout(300);
-  await p.click('[data-sec="ch-new"] .sec-head').catch(() => {}); await p.waitForTimeout(100);
-  if (!(await p.locator(".char-add-stick").isVisible())) await p.click('[data-sec="ch-new"] .sec-head');
-  await p.click(".char-add-stick"); await p.waitForTimeout(200); await p.click(".char-add-stick"); await p.waitForTimeout(200);
+  await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(200); await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(200);
   const xs = await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).filter((n) => n.extra && n.extra.rig).map((n) => n.t.x));
   ok(xs.length === 2 && Math.abs(xs[0] - xs[1]) > 150, `(3) two stick persons side by side (x ${xs.map(Math.round).join(", ")})`);
-  await p.selectOption(".char-template", "quadruped"); await p.click(".char-rig-sel"); await p.waitForTimeout(200);
-  const st2 = await S(() => { const s = window.__t2.useApp.getState(); return { msg: s.message, chars: Object.values(s.doc.scene.nodes).filter((n) => n.extra && n.extra.rig).length }; });
-  ok(st2.chars === 2 && /already a character/.test(st2.msg || ""), "(4) rigging an existing character is refused: " + st2.msg);
+  await p.click(".char-new"); await p.waitForSelector(".ced-use-sel");      // a character is selected: "Use selected art" is off (never a rig inside a rig)
+  const off = await p.locator(".ced-use-sel").isDisabled(); await p.click(".ced-cancel"); await p.waitForTimeout(150);
+  const st2 = await S(() => { const s = window.__t2.useApp.getState(); return { open: !!document.querySelector(".ced-win"), chars: Object.values(s.doc.scene.nodes).filter((n) => n.extra && n.extra.rig).length }; });
+  ok(off && st2.chars === 2 && !st2.open, "(4) rigging an existing character is refused (Use selected art is off): " + JSON.stringify(st2));
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));
   await b.close(); console.log(fails ? `${fails} FAILED` : "all ok"); process.exit(fails ? 1 : 0);
 })();

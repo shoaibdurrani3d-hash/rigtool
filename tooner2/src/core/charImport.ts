@@ -9,7 +9,7 @@ import { addNodes, uid } from "./doc";
 import { normalizePath, svgToParts } from "../gen/svg";
 import { autoBindPart, bindPart, nameHint, nearestSlot, rigOf, setPartSkin, setRig, skinNeighbours, SLOTS, viewSide, type Rig, type Slot } from "./rig";
 import { attachObject } from "./props";
-import { affApply, affInv, worldAff } from "./geom";
+import { affApply, affInv, geomBox, worldAff } from "./geom";
 
 // the bones a limb part bends with: the upper + lower bone of its arm / leg (same side); others: its bone's neighbours
 export function limbPair(r: Rig, bone: string): string[] | null {
@@ -142,3 +142,36 @@ export function autoAttachByNames(s: Scene, charId: Id): { scene: Scene; done: I
 }
 // is this part attached (follows a bone)?
 export const isAttached = (s: Scene, charId: Id, partId: Id) => !!rigOf(s.nodes[charId])?.parts.some((p) => p.node === partId);
+
+// ---- Character Editor V1 (TOONER2_FEATURE_PLAN.md section 9): several parts at once ----
+// a part's middle in character space (its art's box)
+export function partCentre(s: Scene, charId: Id, partId: Id): [number, number] {
+  const Pi = affInv(worldAff(s, s.nodes[charId], false)); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const eat = (id: Id) => { const n = s.nodes[id]; if (!n) return; if (n.kind === "group") { n.children.forEach(eat); return; } if (n.kind !== "shape") return; const b = geomBox(n.geom), W = worldAff(s, n, false); for (const [a, c] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [x, y] = affApply(Pi, ...(affApply(W, a, c) as [number, number])); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } };
+  eat(partId); return x1 > x0 ? [(x0 + x1) / 2, (y0 + y1) / 2] : [0, 0];
+}
+// attach parts: each by its name (head, arm_l...), else to the bone nearest to its middle - or all to one given bone
+export function attachParts(s: Scene, charId: Id, ids: Id[], bone?: string): Scene {
+  let out = s;
+  for (const p of ids) {
+    const r = rigOf(out.nodes[charId]), n = out.nodes[p]; if (!r || !n || n.parent !== charId) continue;
+    const b = bone ?? (() => { const [cx, cy] = partCentre(out, charId, p); return autoBindPart(r, n.name, cx, cy); })(); if (!b) continue;
+    out = attachTo(out, charId, p, b);
+  }
+  return out;
+}
+// every part not attached yet: by its name, else the nearest bone ("Attach the rest")
+export function attachRest(s: Scene, charId: Id): { scene: Scene; done: Id[] } {
+  const ch = s.nodes[charId]; if (!ch || ch.kind !== "group") return { scene: s, done: [] };
+  const ids = ch.children.filter((c) => !isAttached(s, charId, c)); return { scene: attachParts(s, charId, ids), done: ids };
+}
+// bend several attached parts with their joints (their limb's bones / their bone's neighbours), or make them rigid
+export function bendParts(s: Scene, charId: Id, ids: Id[], on: boolean): Scene {
+  let out = s;
+  for (const p of ids) {
+    const r = rigOf(out.nodes[charId]), part = r?.parts.find((q) => q.node === p); if (!r || !part) continue;
+    if (!on) { if (part.skin) out = setPartSkin(out, charId, p, false); continue; }
+    if (!part.skin) out = setPartSkin(out, charId, p, true, 0.5, limbPair(r, part.bone) ?? skinNeighbours(r, part.bone));
+  }
+  return out;
+}

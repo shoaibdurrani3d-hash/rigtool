@@ -50,14 +50,20 @@ Anything else (`scarf`, `bag`, `belt`...) is fine: it imports as a part and you 
 
 ## 4. Rig it in Tooner
 
-1. **Character** mode > **🧍 Build & rig** > **📥 Import character SVG…** and pick the file. Choose the template first if it is not a
-   person (Rig selected art as: Person, Animal...).
-2. The **🦴 Character Editor** opens. Every part is a **slot** at the top; nothing is attached yet.
-3. **Drag each slot onto its bone** (the bone turns white when you are over it). Drop an arm on the **elbow joint ●** (or a leg on the
-   knee) so it bends in one piece. Or press **Auto-attach by names** to do every correctly named part at once.
-4. If the bones do not sit on your art, press **Fit skeleton** and drag the joints onto it (the art never moves).
-5. Click a part to change its bone, its bending or to Detach it; drag rows in **Layer order** to put parts in front / behind.
-6. Press **Done**. Reopen it any time: select the character and press **🦴 Character Editor…** at the top of Build & rig.
+The **🦴 Character Editor** goes step by step. The steps are at the top: the current one is blue, done ones get a ✓, click one to go back.
+
+1. **Import** - **Character** mode > **🧍 Build & rig** > **＋ New character…** > **Choose SVG file…** (or drop the file on the card).
+   Every part is listed: "✓ named" parts can attach by their names, "? unnamed" ones you drag onto a bone in step 3.
+2. **Skeleton** - pick a card: Person, Animal (4 legs), Bird, Insect, Snake / fish or Draw my own. **Auto-fit to the parts' shapes**
+   (Person) moves the joints onto your arms, legs, body and head. ✥ drag any joint that is off (the art never moves), ➕ add bones,
+   🗑 delete bones.
+3. **Attach parts** - every part is a **slot** at the top: drag it onto its bone (the bone turns white). Drop an arm on the
+   **elbow joint ●** (or a leg on the knee) so it bends in one piece. **Auto-attach by names** does every named part; **Attach the
+   rest** puts the others on their nearest bone. Drag a box on empty space (or Ctrl+click) to select several parts and attach them
+   together, rigid or bending. **Test pose** / **Test motion** check it live; drag rows in **Layer order** for front / behind.
+4. **IK / FK** - click a bone for its settings: name, role, side, FK / IK, bend direction, limits, lock. Drag a box for several bones.
+5. Press **Done**. Reopen it any time: select the character and press **🦴 Character Editor…** at the top of Build & rig, or
+   double-click the character.
 
 ## 5. Rubber / elastic arms and legs
 
