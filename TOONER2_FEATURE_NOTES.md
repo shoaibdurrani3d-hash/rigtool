@@ -252,6 +252,27 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
   for shape layers (14F in Tooner Studio, not Tooner 2). Missing: an orbitable 3D inspection view of ALL 2D layers as cards with a 3D
   gizmo, and "Z-axis" depth movement for library / 3D motions.
 
+### 14. Face setup: Sprite Sequences + Smooth Mode (owner's mp4 "Cartoon Animator 5.33 - Sprite Sequences & Smooth Mode", 1:14, + the
+###     character-creation screenshot again) and the OWNER'S FACE REQUEST
+- Face parts are layers (Right Eye, Upper lid, Downer lid, brows, mouth, nose, face...); optional face BONES (Bone Editor: Add Bone,
+  Add Pin, Connect, Mirror, Duplicate, Delete, Reset, Subdivision / wireframe) - e.g. eyelid bones connected to the eye.
+- Facial Animation Setup panel: Guide (a reference face showing the target expression), Face Part map (click eye / brow / mouth on a
+  schematic face), EXPRESSION SLOTS per part (eye: normal, wide / round, sad, angry, close-curve, squint... each slot = one base
+  expression), mode Sprite Mode / Smooth Mode. Pick a slot -> edit the part live: Deform (FFD lattice, Control Area, lattice
+  resolution + / -, Mirror) or Transform (move / scale / rotate); Mirror Options (copy transform / deform to the other side);
+  Preview, Reset, Clear. Smooth Mode = the expressions morph smoothly (blendshape-like); Sprite Mode = each slot swaps the drawing.
+- Sprite Editor per part: drawings per slot (eye: Normal, SmileClose, EyeClose, ScareClose, EyeSquint, IrisChange, Empty; upper / lower
+  lid...); v5.33: sprite sequences combined with Smooth Mode.
+- Then animating: Face Key Editor (Morph: drag regions on a 3D guide head; Template expression list; Transform; Deform) + Detail
+  Settings sliders (Eye Squint / Enlarge / Angry / Cheek Raise / Smile Close / Blink, left + right; brow, nose, mouth groups; Weight per
+  region; Expression strength) blend the defined slots and key them; Face Puppet records them live with the mouse.
+- OWNER'S REQUEST (2026-12-05): the face rig must work like this: a sprite sheet (slot list) per part; select the eyes layer -> its slots
+  with different emotions -> click one -> it shows that base expression -> live edit it with paths (pen), deformers (cage) and position
+  -> the editor RECORDS the live editing and makes it an animated motion, with settings like how many keyframes and what animation
+  style.
+- OWNER'S 3D REQUEST (2026-12-05): the WHOLE pose and animation library must move to the 3D pose widget system - every pose and every
+  animation is created from (and stored as) the 3D rig, then projected to the 2D characters.
+
 ### Owner's own asks in the same round (2026-12-05)
 - Import a character SVG; click a part or drag-drop it on a bone and it attaches, glitch-free, working perfectly with the bones.
 - Rubber-hose or simple-shape limbs, with cloth or effects.

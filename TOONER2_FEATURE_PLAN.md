@@ -114,26 +114,43 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
   deleting); **Additive** stacking; **spring on FFD**; FFD on top of bone animation.
 - Builds on the existing Lattice cage modifier.
 
-### Phase D - Faces and heads
+### Phase D - Faces and heads (rebuilt on the Cartoon Animator face workflow - owner 2026-12-05)
 
-**D1. Head turn (360 head)** - L (needs A1; uses C1's cage)
+**D1. Face part slots ("sprite sheet" per part) + live expression editor** - L (needs A1 for smooth deform)
+- Every face part is a layer: eyes, upper / lower lids, irises, brows, mouth, teeth, tongue, nose, cheeks, ears, hair, any extra
+  (works for the face rig v2 parts AND imported / drawn faces, animals, objects with faces). Optional face bones (eyelids...).
+- **Slot list per part** = its sprite sheet: eye -> Normal, Wide, Round, Sad, Angry, Closed (smile), Closed (scared), Squint, Blink...;
+  mouth -> the 12 lip-sync shapes + smile, frown, open, shout...; brows -> neutral, up, down, angry, sad, one-up. Add / rename /
+  delete / reorder slots; fill a slot from the existing SVG sets (40 eyes, 40 mouths...) or draw / import your own drawing.
+- **Editor panel:** Face Part map (click a part on a schematic face or on the canvas), the part's slot grid with thumbnails, a Guide
+  face showing the target emotion. Click a slot -> the part shows that base expression -> edit it LIVE on the canvas with:
+  pen / edit points (paths), cage deformer (2x2 .. 5x5, control area), move / scale / rotate, opacity. Mirror to the other side
+  (left eye -> right eye). Reset / Preview / Clear.
+- **Two modes per part:** Smooth (slots morph into each other: same drawing deformed = smooth blend, mesh method) or Sprite (slots
+  swap drawings, with an optional cage blend for the transition).
+- Expressions (happy, sad, angry, surprised, scared, thinking...) = one slot choice + weight per part; save your own; the existing
+  expression buttons, lip-sync and blink drive the slots.
+
+**D2. Record live editing -> animation (the owner's key point)** - M (needs D1, best with A3)
+- Press Record, then edit or click slots live (drag the cage, move the brow, click Angry -> Surprised): the editor records the
+  performance and turns it into an animated motion.
+- **Animation settings** before / after recording: number of keyframes (every N frames / smart minimum), animation style
+  (Smooth, Snappy with overshoot, Elastic, Bounce, Stepped on 2s / 3s, Linear - the existing in-between styles), strength, hold,
+  anticipation, per-part delay (brows lead, mouth follows). Result = keys on the timeline or a face clip (A3).
+- Also: "Make animation" from a list of expressions without recording (Neutral -> Happy -> Surprised over N frames, with the style).
+
+**D3. Face key editor + face puppet** - M (shares E1's engine)
+- Detail sliders left / right per region (eye squint, wide, angry, cheek raise, smile close, blink; brow up / down / angry; mouth
+  smile / frown / open / pucker...) blending the slots, region Weight, overall Expression strength; click-and-drag regions on a guide
+  face. Face puppet: record expressions + head turn live with the mouse (profiles human / animal, solo features, blend on next take).
+  Webcam face tracking = optional, later (decide).
+
+**D4. Head turn (360 head)** - L (needs A1, D1)
 - Angle grid 3x3 (nine angles) -> 5x5 (25) -> free points (full 360, horizontal + vertical).
-- Per angle point, per part (eyes, brows, nose parts, mouth, ears, hair, any head part): Transform, Deform (cage 2x2 .. 5x5),
-  Sprite swap (e.g. a side-view ear), front / behind order.
+- Per angle point, per part: Transform, Deform (cage 2x2 .. 5x5), Sprite / slot swap (e.g. a side-view ear), front / behind order.
 - Quick setup (4 angles): maximum angle, auto masking, auto layering. Helpers: copy / paste angle, mirror side to side, onion skin,
-  average two points, mask features outside the face.
-- Depth layers (a feature in several layers turning at different speeds), parent>child by naming.
-- **Head Turn Gizmo** on the canvas: drag to aim the head, handle for nod / tilt; keyed (Head turn X / Y / tilt).
-- Works with the face rig AND imported / drawn heads. Lives in 🙂 Face rig.
-
-**D2. Face key editor upgrades** - M
-- Click a region on a guide face to pick features; detail morph sliders left / right (brow, eye squint / enlarge / angry / cheek /
-  smile close / blink, nose flank, lips smile / drop / tuck, mouth open) with per-region Weight and Expression strength;
-  FFD on face parts; smooth transitions between expressions.
-
-**D3. Face puppet (mouse)** - M (shares E1's engine)
-- Record expressions and head turns live with the mouse: profiles (human, cat, dog, horse...), full-face presets, solo features,
-  "blend on next recording". Webcam face tracking = optional, later (decide).
+  average two points, mask features outside the face. Depth layers; parent>child by naming.
+- **Head Turn Gizmo** on the canvas: drag to aim, handle for nod / tilt; keyed. Expressions (D1) keep working at every angle.
 
 ### Phase E - Motion Pilot (puppeteering with the mouse)
 
@@ -190,16 +207,27 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
 - A toolbar button turns the canvas into an orbitable 3D view: every 2D layer as a card standing in depth, grid floor, the 3D world
   objects too; 3D move gizmo (X / Y / Z) to place layers in depth; toggle back to the camera view.
 
-**G2. 3D pose widget + library** - L
-- Floating panel: a 3D mannequin of the character's skeleton; orbit; turn joints with rings; drag hands / feet (IK); the 2D character
-  follows (persons already store a 3D angle per bone, so one pose reads right from every view); the 665 poses / 164 motions beside it
-  (blend, mirror, save my pose). Animals / custom bones: left-right turning only.
+**G2. 3D rig standard + 3D pose widget** - L
+- One 3D skeleton standard per body type (human first, then quadruped, bird, spine / fish): every joint has a real 3D rotation.
+- The 2D characters are driven by PROJECTING the 3D rig at their view angle (persons already keep two angles per bone - this
+  becomes a full 3D rotation per bone); animals / custom bones get their own 3D template.
+- Floating 3D pose widget: a 3D mannequin, orbit, rotation rings per joint, drag hands / feet (IK), floor contact, mirror, key it.
 
-**G3. 3D motion import (projection)** - L (needs A3, G2)
-- Import BVH (FBX later); the panel: small 3D preview with transport; **Projection angle** (-180..180), Lock to hip, Ground offset,
-  Hand / Foot contact, Root motion, Flip body; **Motion offset** neck / torso / hip; **Z-axis** depth walking (bigger as it comes
-  closer); Foot rotation; Back character (backward walking); hand drawings + auto hand flip; Camera tracking;
-  Apply to timeline as a clip; a key editor with constraints (lock end effector, keep bend direction, flip hip, key full body / part).
+**G3. The whole library rebuilt in 3D (owner 2026-12-05: "every pose and animation created from the 3D rig")** - L (needs G2)
+- Library format = 3D rotations per joint (poses) and per joint per frame (animations); thumbnails rendered from the 3D rig.
+- The 665 poses / 164 animations converted to 3D: each was drawn for ONE view (front or side), so the conversion is approximate -
+  the known axis is kept, the missing one starts at 0 / a sensible default; every entry is then checked in the widget and fixed where
+  it looks wrong (a review pass, category by category, shown to the owner).
+- New poses / animations are made in the widget (pose, key, in-between styles) and saved to the library; "My poses" too.
+- Applying a library item to any character = project it at the character's view (one walk reads right from front, side, 3/4, back).
+
+**G4. 3D motion import (projection)** - L (needs A3, G2)
+- Import BVH (free mocap libraries exist), FBX later; retarget onto the 3D rig standard, then everything below; imported motions
+  can be saved into the 3D library.
+- Panel: small 3D preview with transport; **Projection angle** (-180..180), Lock to hip, Ground offset, Hand / Foot contact, Root
+  motion, Flip body; **Motion offset** neck / torso / hip; **Z-axis** depth walking (bigger as it comes closer); Foot rotation;
+  Back character; hand drawings + auto hand flip; Camera tracking; Apply to timeline as a clip; key editor with constraints
+  (lock end effector, keep bend direction, flip hip, key full body / part).
 
 ### Phase H - Environment tools and AI
 
@@ -229,12 +257,12 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
 | 8 | E1-E5 Motion Pilot core | Puppeting objects and characters |
 | 9 | F1 Particles, F2 ripples | Unlocks rain / fire / sparks and scenery puppeting |
 | 10 | E6-E7 Motion Pilot scenery + FFD by mouse | Uses everything above |
-| 11 | D1 Head turn, D2 face editor, D3 face puppet | Face group |
+| 11 | D1 face slots + live editor, D2 record -> animation, D3 key editor + puppet, D4 head turn | Face group (owner: like Cartoon Animator) |
 | 12 | B4 Limb styles, B5 sprites / sequences | Character polish |
-| 13 | G1 3D layer view, G2 3D pose widget, G3 3D motion | 3D group |
+| 13 | G1 3D layer view, G2 3D rig + widget, G3 library in 3D, G4 3D motion import | 3D group (all poses / motions from the 3D rig) |
 | 14 | F3 fire, F4 impact FX, H1 AI views, H2 image to vector, H3 camerawork, E8 Puppet Stage | Remaining |
 
-About 40 sessions in total. Motion Pilot E1-E5 can move earlier (right after A1) if the owner wants it sooner - they only need what
+About 45 sessions in total. Motion Pilot E1-E5 can move earlier (right after A1) if the owner wants it sooner - they only need what
 exists; FFD / clips plug in later.
 
 ---
