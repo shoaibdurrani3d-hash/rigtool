@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyScene, makeShape } from "../../src/core/doc";
 import { applyRigs, rigOf, setPartSkin, setRig, skinNeighbours, type Rig } from "../../src/core/rig";
+import { skinMode } from "../../src/core/skin";
 import { parseD } from "../../src/core/paths";
 import type { Scene, ShapeNode } from "../../src/core/types";
 
@@ -22,7 +23,8 @@ describe("smooth binding", () => {
   it("neighbour bones: a limb bone takes its parent and child", () => {
     const { s, id } = make(); expect(skinNeighbours(rigOf(s.nodes[id])!, "a")).toEqual(["a", "b"]);
   });
-  it("bends round the joint: the far end follows the second bone, the near end stays, no gap", () => {
+  it("outline mode: bends round the joint: the far end follows the second bone, the near end stays, no gap", () => {
+    skinMode.mesh = false;
     const { s, id, part } = make();
     let t = setPartSkin(s, id, part, true, 0.3);
     t = setRig(t, id, (r) => ({ ...r, pose: { b: 90 } }));
@@ -35,5 +37,6 @@ describe("smooth binding", () => {
     const back = setRig(t, id, (r) => ({ ...r, pose: {} })), B = pts(back, part);
     expect(Math.max(...B.map((p) => p[0]))).toBeCloseTo(200, 0); expect(Math.max(...B.map((p) => Math.abs(p[1])))).toBeCloseTo(10, 0);
     const off = setPartSkin(t, id, part, false); expect((off.nodes[part] as ShapeNode).geom.type).toBe("rect");
+    skinMode.mesh = true;
   });
 });

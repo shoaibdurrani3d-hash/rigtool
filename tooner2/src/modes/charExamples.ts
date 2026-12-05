@@ -4,12 +4,12 @@ import type { Doc, Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { addNodes, emptyScene, makeShape, newDoc } from "../core/doc";
 import { addStickPerson } from "../core/stickPerson";
 import { applyPose, newAnim, setKey } from "../core/anim";
-import { setRig } from "../core/rig";
+import { poseBones, rigOf, setPartSkin, setRig, type Rig } from "../core/rig";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
 import { addProp } from "../core/props";
 import { AGES, addDrawnState, addFace, addFaceTo, autoBlink, faceOf, lipSync, setFace } from "../core/face";
-import { worldAff } from "../core/geom";
+import { affApply, worldAff } from "../core/geom";
 import LIB from "../data/stickrigLib.json";
 import { applyWorldTemplate } from "../world/templates";
 import { rigSelection } from "./character";
@@ -24,6 +24,23 @@ const keys = (s: Scene, id: Id, prop: string, kv: [number, number][]) => kv.redu
 const frames = (s: Scene, n: number): Scene => ({ ...s, anim: { ...s.anim!, frames: n } });
 const by = (s: Scene, ch: Id, nm: string) => Object.values(s.nodes).find((n) => n.parent === ch && n.name === nm)!.id;
 
+// A1 speed test: one filled limb shape over two bones (upper + lower) in place of the two stick lines, skinned (bends round the joint)
+function skinLimb(s: Scene, ch: Id, a: string, b: string, w: [number, number, number], fill: string): Scene {
+  const r = rigOf(s.nodes[ch])!, M = poseBones({ ...r, pose: {} } as Rig, 0), A = M.get(a)!, B = M.get(b)!, la = r.bones.find((x) => x.id === a)!.rest[0]!.len, lb = r.bones.find((x) => x.id === b)!.rest[0]!.len;
+  const P = [[A[4], A[5]], affApply(A, la, 0), affApply(B, lb, 0)];
+  const nrm = (i: number) => { const p = P[Math.max(0, i - 1)], q = P[Math.min(2, i + 1)], dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1; return [-dy / L, dx / L]; };
+  const side = (k: number) => P.map((p, i) => { const n = nrm(i); return `${(p[0] + n[0] * w[i] * k).toFixed(1)} ${(p[1] + n[1] * w[i] * k).toFixed(1)}`; });
+  const L = side(1), R = side(-1).reverse(), id = `${ch}-${a}${b}`;
+  const old = new Set(r.parts.filter((q) => (q.bone === a || q.bone === b) && s.nodes[q.node]?.name.match(/^(Upper arm|Forearm|Thigh|Shin)/)).map((q) => q.node));
+  const n: ShapeNode = { id, kind: "shape", name: `Limb ${a}`, parent: ch, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 },
+    geom: { type: "path", d: `M ${L.join(" L ")} L ${R.join(" L ")} Z` }, fill: { type: "solid", color: fill }, stroke: { color: "#1c1c24", width: 3 } };
+  const g = s.nodes[ch] as SceneNode & { children: Id[] }, nodes = { ...s.nodes, [id]: n, [ch]: { ...g, children: [id, ...g.children.filter((c) => !old.has(c))] } as SceneNode };
+  for (const o of old) delete nodes[o];
+  let out = setRig({ ...s, nodes }, ch, (q) => ({ ...q, parts: [...q.parts.filter((x) => !old.has(x.node)), { node: id, bone: a, bind: invA(A) }] }));
+  out = setPartSkin(out, ch, id, true, 0.5, [a, b]);
+  return out;
+}
+const invA = (m: number[]): [number, number, number, number, number, number] => { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; };
 export interface CharExample { id: string; title: string; make: () => { scene: Scene; select: Id } }
 export const CHAR_EXAMPLES: CharExample[] = [
   { id: "views", title: "1 · Turnaround: every view is a drawing", make: () => {
@@ -172,6 +189,30 @@ export const CHAR_EXAMPLES: CharExample[] = [
     });
     s = frames(s, 96);
     s = note(s, "FACE BUILDER - Character > Face, step by step: 1 face type (double-click the head = Liquify; Erase / add head shapes), 2 detail\n(flat .. full detail), 3 age + gender, 4 features: pick SVG sets (your chibi sheets: 40 hair / eyes / brows / mouths, the 12 lip-sync\nmouths) with a picture picker + a Drawing slider, plus position / size / turn / opacity / lines-or-shapes and pen edits per part,\n5 expressions + lip-sync (right: mouth shapes keyed from sounds). Left three: expressions by keyed drawings; at frame 80 they turn.");
+    return { scene: s, select: ids[0] }; } },
+  { id: "speed", title: "15 · Speed test: bending with bones (mesh)", make: () => {
+    let s: Scene = { ...base(), wind: { strength: 0.9, direction: 1, gustSize: 600, gustSpeed: 140 }, anim: { ...newAnim(), fps: 24, frames: 48 } }; const ids: Id[] = [];
+    const cols = [["#e0574f", "#3b5b8c"], ["#4f9d5a", "#6b4a2e"], ["#d9a03a", "#444a58"]];
+    for (let i = 0; i < 3; i++) {
+      const a = addStickPerson(s, 560 + i * 400, 900, 440, `Walker ${i + 1}`); s = a.scene; const id = a.id; ids.push(id);
+      for (const sd of ["R", "L"]) { s = skinLimb(s, id, `ua${sd}`, `fa${sd}`, [13, 11, 9], cols[i][0]); s = skinLimb(s, id, `th${sd}`, `sh${sd}`, [17, 14, 11], cols[i][1]); }
+      // a looping march (48 frames): arms swing out and the elbows bend, legs lift with the knees bending; each walker a little later
+      const o = i * 6, wave = (amp: number, ph: number, base0 = 0) => Array.from({ length: 7 }, (_, k) => [k * 8, base0 + amp * Math.sin(((k * 8 + o) / 48) * Math.PI * 2 + ph)] as [number, number]);
+      s = keys(s, id, "rig.r.uaR", wave(35, 0)); s = keys(s, id, "rig.r.faR", wave(40, 0.6, -45));
+      s = keys(s, id, "rig.r.uaL", wave(35, Math.PI)); s = keys(s, id, "rig.r.faL", wave(40, Math.PI + 0.6, 45));
+      s = keys(s, id, "rig.r.thR", wave(10, 0)); s = keys(s, id, "rig.r.shR", wave(30, Math.PI + 0.8, 25));
+      s = keys(s, id, "rig.r.thL", wave(10, 0)); s = keys(s, id, "rig.r.shL", wave(30, 0.8, -25));
+    }
+    // 40 swaying plants (wind)
+    const plants: ShapeNode[] = [];
+    for (let i = 0; i < 40; i++) {
+      const h = 90 + ((i * 37) % 80), x = 80 + i * 44 + ((i * 13) % 20), w = 14 + (i % 3) * 4;
+      plants.push({ id: `plant${i}`, kind: "shape", name: `Plant ${i + 1}`, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y: 880, rot: 0, sx: 1, sy: 1 },
+        geom: { type: "path", d: `M ${-w} 0 C ${-w} ${-h * 0.5} ${-w * 0.3} ${-h * 0.8} 0 ${-h} C ${w * 0.3} ${-h * 0.8} ${w} ${-h * 0.5} ${w} 0 Z` }, fill: { type: "solid", color: i % 2 ? "#5aa04a" : "#3f8a4f" }, stroke: { color: "#1c1c24", width: 2 },
+        motion: [{ type: "sway" as const, strength: 0.9, stiffness: 0.4, flutter: 0.5, root: 0, h }] } as ShapeNode);
+    }
+    s = addNodes(s, plants); s = { ...s, root: [...plants.map((q) => q.id), ...s.root.filter((r) => !r.startsWith("plant"))] };      // behind the walkers
+    s = note(s, "SPEED TEST - three walkers whose arms and legs are ONE shape each over two bones (bend round the elbow / knee), 40 plants in the wind.\nPlay it and watch \"fps\" in the status bar. Bend: mesh = the picture is drawn once and bent on the graphics card (fast, like Cartoon Animator);\nBend: outline = the outline is reshaped every frame (the old way, to compare). ▦ Mesh shows the bend grids.");
     return { scene: s, select: ids[0] }; } },
 ];
 // the example as a document (posed at frame 0)

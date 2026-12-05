@@ -26,6 +26,7 @@ import { fontsChanged, loadUserFont } from "../core/fonts";
 import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TMSpec, type TMU } from "../core/textmotion";
 import { flashShape, screenFx } from "../core/captions";
 import { appearOf, cardAnim, cardOf, meterAt, meterLabel } from "../core/cards";
+import { warpBox, warpPoint, type Warp } from "../core/warp";
 import { anchorOf, arrowPoints, boxEdge, drawOnGeom, drawOnOf, headGeom, polyD, trimPoints, type Callout } from "../core/callout";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
@@ -48,11 +49,12 @@ interface Entry { slot: Slot; x0: number; y0: number; w: number; h: number }
 export interface RenderStats { ms: number; items: number; drawn: number; calls: number; queued: number; pages: number; textures: number; sync: number; post: boolean; gpu?: number }
 
 const VS = `#version 300 es
-layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx; layout(location=9) in vec4 aNm; layout(location=10) in vec4 aNp; layout(location=11) in vec4 aNq; layout(location=12) in vec4 aSc;
+layout(location=0) in vec3 aA; layout(location=1) in vec3 aB; layout(location=2) in vec4 aRect; layout(location=3) in vec4 aUV; layout(location=4) in vec4 aTint; layout(location=5) in vec4 aLH; layout(location=6) in vec4 aSw; layout(location=7) in vec4 aWa; layout(location=8) in vec4 aFx; layout(location=9) in vec4 aNm; layout(location=10) in vec4 aNp; layout(location=11) in vec4 aNq; layout(location=12) in vec4 aSc; layout(location=13) in vec4 aW0;
 uniform vec3 uView; uniform vec2 uSize; uniform float uTime; out vec2 vUV; out vec4 vTint; flat out float vLayer; flat out float vHaze; out vec2 vW; flat out vec4 vWa; flat out float vFade; flat out vec4 vFx; flat out vec4 vNm; flat out vec4 vNp; flat out vec4 vNq; flat out vec4 vSc; flat out vec4 vM;
 const vec2 Q[6] = vec2[6](vec2(0.,0.), vec2(1.,0.), vec2(0.,1.), vec2(1.,0.), vec2(1.,1.), vec2(0.,1.));
 void main() {
   vec2 q = Q[gl_VertexID], l = mix(aRect.xy, aRect.zw, q);      // corners (x0, y0, x1, y1): strips of a swaying shape share their edges exactly
+  if (aSc.z > .5) l = q.x < .5 ? (q.y < .5 ? aRect.xy : aW0.zw) : (q.y < .5 ? aW0.xy : aRect.zw);      // a mesh-warp cell (A1): its 4 corners, each moved
   vec2 w = vec2(dot(aA, vec3(l, 1.)), dot(aB, vec3(l, 1.)));
   if (aSw.y > 0.) {      // wind sway: aSw = (root y, height, tip bend, flutter) in world units; bend grows with the square of the height above the root
     float f = clamp((aSw.x - w.y) / aSw.y, 0., 1.4); f *= f;
@@ -199,7 +201,7 @@ void main() {
 }`;
 const GLOB = [0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0];
 const CAST_KIND = /^(pine|roundtree|bush|cactus|rock|building|bench|fence|tent|lamp)$/;      // generators that block light by default      // instance: no map, takes the global light
-const FLOATS = 50, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
+const GRID_PX = 20, MAX_GRID = 24, FLOATS = 54, MAX_ROWS = 8, MAX_LAYERS = 8, SYNC_JOBS = 6, SYNC_PX = 1.5e6;
 const BLEND_CODE: Record<Blend, number> = { normal: 0, multiply: 1, screen: 2, add: 3, overlay: 4, color: 5 };
 const WATER = 6;      // reads the backdrop like overlay / colour (shader mode 2)
 const KEYS = new WeakMap<object, string>();
@@ -235,13 +237,14 @@ export class Renderer {
   lightsUsed: { x: number; y: number; r: number; color: string; auto: boolean }[] = [];      // test / overlay hook
   private pageUsed: number[] = [];      // atlas page -> last frame that drew from it (the least recently used page is evicted first)
   private data = new Float32Array(FLOATS * 1024);
+  private grid = new Float32Array(2 * 26 * 26);      // A1 mesh warp: the warped grid corners of the shape being pushed
   private blends: number[] = [];      // per instance: blend code (a swaying shape is pushed as a few horizontal strips, so sway never splits a draw call)
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private locX: Record<string, WebGLUniformLocation | null> = {};
   private post: Post;
   readonly pool: RasterPool;
   stats: RenderStats = { ms: 0, items: 0, drawn: 0, calls: 0, queued: 0, pages: 0, textures: 0, sync: 0, post: false };
-  prof: { uploadMs: number; uploads: number; syncMs: number; syncJobs: number; evictions?: number; gpuMs?: number; gpuJobs?: number } = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
+  prof: { uploadMs: number; uploads: number; syncMs: number; syncJobs: number; evictions?: number; gpuMs?: number; gpuJobs?: number; warpCells?: number } = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
   onDirty: () => void = () => {};
   private texLoading = new Set<string>();
   private fontsSent = new Set<string>();      // user fonts already handed to the raster workers
@@ -272,7 +275,7 @@ export class Renderer {
     for (const u of ["uView", "uSize", "uTex", "uHaze", "uBack", "uMode", "uTime", "uGlob"]) this.locX[u] = gl.getUniformLocation(this.progX, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+    for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
     this.post = new Post(gl);
@@ -363,7 +366,7 @@ export class Renderer {
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = screenFx(scene, time), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
-    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number }
+    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number; wp?: Warp }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
     const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
@@ -662,12 +665,12 @@ export class Renderer {
         // a Wind modifier bends ANY object in its list (from the bottom of its box); plants keep their own sway settings
         const sway = (nd.motion?.find((q) => q.type === "sway") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "sway" }> | undefined) ?? (wc && wc.objBend > 0 ? { type: "sway" as const, strength: wc.objBend, stiffness: wc.objStiff, flutter: 0.3 } : undefined);
         const wnd = wc?.w ?? wind;
-        if (sway && sway.strength > 0 && wnd.strength > 0) {
+        if (sway && sway.strength > 0 && wnd.strength > 0 && !nd.warp) {
           const ry = sway.root ?? b.y1, hl = sway.h ?? b.y1 - b.y0, sc = affScale(m), [rx, rwy] = affApply(m, 0, ry), hw = hl * sc;
           const bend = swayBend(wnd, rx, tm, hl * affScale(local), sway.strength, sway.stiffness, seed, wc?.heightResp ?? 0.6, wc ? wc.turb * 0.75 : 0.3) * (sc / Math.max(1e-6, affScale(local)));
           sw = [rwy, Math.max(1e-3, hw), bend, sway.flutter * hw * 0.025]; bendPad = Math.abs(bend) * 1.5 + Math.abs(sw[3]) * 2;
         }
-        const fl = !sw ? nd.motion?.find((q) => q.type === "flicker") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "flicker" }> | undefined : undefined;
+        const fl = !sw && !nd.warp ? nd.motion?.find((q) => q.type === "flicker") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "flicker" }> | undefined : undefined;
         if (fl) {      // fire licks sideways: the same GPU bend as wind sway, driven by its own fast noise
           const ry = fl.root ?? b.y1, hl = fl.h ?? b.y1 - b.y0, sc = affScale(m), [, rwy] = affApply(m, 0, ry), ph = (fl.phase ?? 0) * 7.1;
           const bend = hl * sc * fl.amount * 0.3 * (noise1(tm * fl.speed * 2.2 + seed * 5 + ph + 90) - 0.5) * 2;
@@ -678,7 +681,8 @@ export class Renderer {
         if (o <= 0) continue;
         const pad = strokePad(nd.stroke) + (nd.blur ? nd.blur * 2.2 : 0) + (nd.glow ? nd.glow.size * 2.2 / Math.max(1e-6, affScale(local)) : 0);
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (const [x, y] of [[b.x0 - pad, b.y0 - pad], [b.x1 + pad, b.y0 - pad], [b.x0 - pad, b.y1 + pad], [b.x1 + pad, b.y1 + pad]]) { const q = affApply(m, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+        const wb = nd.warp ? warpBox(nd.warp, b.x0 - pad, b.y0 - pad, b.x1 + pad, b.y1 + pad) : null;      // a bending shape (A1): where its warped grid reaches
+        for (const [x, y] of wb ? [[wb.x0, wb.y0], [wb.x1, wb.y0], [wb.x0, wb.y1], [wb.x1, wb.y1]] : [[b.x0 - pad, b.y0 - pad], [b.x1 + pad, b.y0 - pad], [b.x0 - pad, b.y1 + pad], [b.x1 + pad, b.y1 + pad]]) { const q = affApply(m, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
         x0 -= bendPad; x1 += bendPad;
         if (x1 < view.cx - halfW || x0 > view.cx + halfW || y1 < view.cy - halfH || y0 > view.cy + halfH) continue;      // off screen: not drawn, not rasterised
         if (nd.fill?.type === "texture" && !this.texOk(scene, nd.fill.tex)) continue;      // its texture is still loading: drawn when ready
@@ -698,13 +702,13 @@ export class Renderer {
         // a huge shape (much bigger than the view: sky, ground, a long river at high zoom): rasterise only the part around the view (snapped to
         // half-view steps, so panning reuses it) - one shape never fills an atlas page with pixels nobody sees
         let crop: RasterJob["crop"]; const cBase = c;
-        if (!sw && !nd.water && (x1 - x0) * (y1 - y0) > halfW * halfH * 16) {
+        if (!sw && !nd.water && !nd.warp && (x1 - x0) * (y1 - y0) > halfW * halfH * 16) {
           const vx0 = Math.floor((view.cx - 1.5 * halfW) / halfW) * halfW, vx1 = Math.ceil((view.cx + 1.5 * halfW) / halfW) * halfW, vy0 = Math.floor((view.cy - 1.5 * halfH) / halfH) * halfH, vy1 = Math.ceil((view.cy + 1.5 * halfH) / halfH) * halfH;
           const mi = affInv(m); let cx0 = Infinity, cy0 = Infinity, cx1 = -Infinity, cy1 = -Infinity;
           for (const [px, py] of [[vx0, vy0], [vx1, vy0], [vx0, vy1], [vx1, vy1]]) { const q = affApply(mi, px, py); cx0 = Math.min(cx0, q[0]); cy0 = Math.min(cy0, q[1]); cx1 = Math.max(cx1, q[0]); cy1 = Math.max(cy1, q[1]); }
           if (cx0 > b.x0 || cy0 > b.y0 || cx1 < b.x1 || cy1 < b.y1) { crop = { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }; c = c + "|v" + [vx0, vy0, vx1, vy1].map((q) => Math.round(q)).join(","); }
         }
-        const kRaw = affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit, k = bucket(kRaw), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx };
+        const kRaw = affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit, k = bucket(kRaw), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx, ...(nd.warp ? { wp: nd.warp } : {}) };
         if (crop) {      // under the cropped part: the whole shape small (<= ~1024 px), shown where a new part is still on its way while panning
           const kl = bucket(kRaw * Math.min(1, 1024 / Math.max(1, Math.max(x1 - x0, y1 - y0) * pxPerUnit))); v.under = cBase + "@" + kl;
           if (!this.entries.has(v.under) && !this.held.has(v.under)) jobs.push({ key: v.under, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k: kl, ...(nd.blur ? { blur: nd.blur } : {}), ...(mask ? { mask } : {}), ...(bump ? { bump } : {}) });
@@ -845,11 +849,35 @@ export class Renderer {
     let n = 0;
     this.blends.length = 0;
     const wh = this.whiteSlot(), solid: Slot = { ...wh, x: wh.x + 1, y: wh.y + 1, w: 2, h: 2 }, I: Aff = [1, 0, 0, 1, 0, 0];
-    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0, fx?: Vis["fx"], sf?: number[], cid = 0) => {
+    const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0, fx?: Vis["fx"], sf?: number[], cid = 0, wp?: Warp) => {
       // half-texel inset of the UVs and the same inset of the quad (still 1:1): no bleeding from atlas neighbours
       this.pageUsed[s.page] = this.frame;
       const ins = s === solid ? 0 : 0.5, ix = (ins * w) / s.w, iy = (ins * h) / s.h, X0 = x0 + ix, Y0 = y0 + iy, X1 = x0 + w - ix, Y1 = y0 + h - iy;
       const u0 = (s.x + ins) / sz, v0 = (s.y + ins) / sz, u1 = (s.x + s.w - ins) / sz, v1 = (s.y + s.h - ins) / sz;
+      // a bending shape (A1 mesh warp): its bitmap on a grid of cells, every grid corner moved by the warp - no new bitmap for a new pose
+      if (wp) {
+        const sc = affScale(m) * pxPerUnit, gx = Math.max(2, Math.min(MAX_GRID, Math.round((w * sc) / GRID_PX))), gy = Math.max(2, Math.min(MAX_GRID, Math.round((h * sc) / GRID_PX)));
+        const G = this.grid.length >= (gx + 1) * (gy + 1) * 2 ? this.grid : (this.grid = new Float32Array((gx + 1) * (gy + 1) * 2 * 2));
+        for (let j = 0; j <= gy; j++) for (let i = 0; i <= gx; i++) { const [px, py] = warpPoint(wp, X0 + ((X1 - X0) * i) / gx, Y0 + ((Y1 - Y0) * j) / gy), g = (j * (gx + 1) + i) * 2; G[g] = px; G[g + 1] = py; }
+        for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+          if (this.data.length < (n + 1) * FLOATS) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; }
+          const d = this.data, o = n * FLOATS, c00 = (j * (gx + 1) + i) * 2, c10 = c00 + 2, c01 = c00 + (gx + 1) * 2, c11 = c01 + 2;
+          d[o] = m[0]; d[o + 1] = m[2]; d[o + 2] = m[4]; d[o + 3] = m[1]; d[o + 4] = m[3]; d[o + 5] = m[5];
+          d[o + 6] = G[c00]; d[o + 7] = G[c00 + 1]; d[o + 8] = G[c11]; d[o + 9] = G[c11 + 1];
+          d[o + 10] = u0 + ((u1 - u0) * i) / gx; d[o + 11] = v0 + ((v1 - v0) * j) / gy; d[o + 12] = u0 + ((u1 - u0) * (i + 1)) / gx; d[o + 13] = v0 + ((v1 - v0) * (j + 1)) / gy;
+          d[o + 14] = t0; d[o + 15] = t1; d[o + 16] = t2; d[o + 17] = t3; d[o + 18] = s.page; d[o + 19] = haze; d[o + 20] = seed; d[o + 21] = fade;
+          d[o + 22] = d[o + 23] = d[o + 24] = d[o + 25] = 0;
+          if (wa) { d[o + 26] = wa[0]; d[o + 27] = wa[1]; d[o + 28] = wa[2]; d[o + 29] = wa[3]; } else d[o + 26] = d[o + 27] = d[o + 28] = d[o + 29] = 0;
+          if (fx) { d[o + 30] = fx[0] * pxPerUnit; d[o + 31] = fx[1] * pxPerUnit; d[o + 32] = fx[2]; d[o + 33] = fx[3]; } else d[o + 30] = d[o + 31] = d[o + 32] = d[o + 33] = 0;
+          if (sf) for (let q = 0; q < 12; q++) d[o + 34 + q] = sf[q]; else for (let q = 0; q < 12; q++) d[o + 34 + q] = 0;
+          d[o + 46] = cid; d[o + 47] = 0; d[o + 48] = 1; d[o + 49] = 0;
+          d[o + 50] = G[c10]; d[o + 51] = G[c10 + 1]; d[o + 52] = G[c01]; d[o + 53] = G[c01 + 1];
+          this.blends.push(blend === 3 ? 0 : blend); if (blend === 3) d[o + 47] = 1;
+          n++;
+        }
+        this.prof.warpCells = (this.prof.warpCells ?? 0) + gx * gy;
+        return;
+      }
       // a swaying shape: as many strips as its height on screen needs for a smooth bend (tiny grass 1-2, a big tree 8)
       const rows = sw ? Math.max(1, Math.min(MAX_ROWS, Math.round((sw[1] * pxPerUnit) / 14))) : 1;
       for (let k = 0; k < rows; k++) {
@@ -863,7 +891,7 @@ export class Renderer {
         if (wa) { d[o + 26] = wa[0]; d[o + 27] = wa[1]; d[o + 28] = wa[2]; d[o + 29] = wa[3]; } else d[o + 26] = d[o + 27] = d[o + 28] = d[o + 29] = 0;
         if (fx) { d[o + 30] = fx[0] * pxPerUnit; d[o + 31] = fx[1] * pxPerUnit; d[o + 32] = fx[2]; d[o + 33] = fx[3]; } else d[o + 30] = d[o + 31] = d[o + 32] = d[o + 33] = 0;
         if (sf) for (let q = 0; q < 12; q++) d[o + 34 + q] = sf[q]; else for (let q = 0; q < 12; q++) d[o + 34 + q] = 0;      // object map (9d)
-        d[o + 46] = cid; d[o + 47] = d[o + 48] = d[o + 49] = 0;      // real shadows (9f): caster id
+        d[o + 46] = cid; d[o + 47] = d[o + 48] = d[o + 49] = 0; d[o + 50] = d[o + 51] = d[o + 52] = d[o + 53] = 0;      // real shadows (9f): caster id
         this.blends.push(blend === 3 ? 0 : blend); if (blend === 3) d[o + 47] = 1;      // additive = premultiplied colour with alpha 0: drawn in the same batch as normal shapes (fewer draw calls)
         n++;
       }
@@ -873,7 +901,7 @@ export class Renderer {
     push(I, 0, 0, fw, fh, solid, br, bg, bb, 1, 0, 0, undefined, 0, undefined, 0, undefined, GLOB);
     for (const v of ordered) {
       const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
-      if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0, v.sw, v.seed); } }
+      if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0, v.sw, v.seed, undefined, 0, undefined, undefined, 0, v.wp); } }
       let e = this.entries.get(v.key);
       if (e) this.lastByNode.set(v.nd.id, v.key);
       else { e = this.nearest(v.c, v.k); if (!e) { const last = this.lastByNode.get(v.nd.id); if (last) e = this.entries.get(last); } }
@@ -895,7 +923,7 @@ export class Renderer {
       else if (v.nd.blend !== "add" && !NO_LIGHT.test(v.nd.name) && !(v.nd.glow && v.nd.glow.strength > 0)) sfa = GLOB;      // takes the global light (emissive parts - lamps, flames, light shapes - do not)
       const ue = v.under ? this.entries.get(v.under) : undefined;
       if (ue && !this.entries.has(v.key)) push(v.m, ue.x0, ue.y0, ue.w, ue.h, ue.slot, v.o, v.o, v.o, v.o, BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, undefined, v.seed, la, v.fade, v.fx, sfa, v.cid ?? 0);
-      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx, sfa, v.cid ?? 0);
+      if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx, sfa, v.cid ?? 0, v.wp);
     }
     // light halos: the visible glow of each light in the air (additive, gets bloom too)
     if (scene.lights?.some((L) => L.on && L.halo > 0)) {
@@ -963,8 +991,8 @@ export class Renderer {
     gl.uniform3f(L.uView, pxPerUnit, view.cx, view.cy); gl.uniform2f(L.uSize, W, H); gl.uniform1i(L.uTex, 0); gl.uniform1f(L.uTime, time);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46];
-    for (let loc = 0; loc < 13; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, offs[loc] * 4);
+    const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46, 50];
+    for (let loc = 0; loc < 14; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, offs[loc] * 4);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.polT.fb); gl.viewport(0, 0, 1024, 8);
     gl.useProgram(this.progP); gl.bindVertexArray(this.vaoP);
@@ -1005,8 +1033,8 @@ export class Renderer {
         else if (mode === 3) gl.blendFunc(gl.ONE, gl.ONE);
         else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       }
-      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46];
-      for (let loc = 0; loc < 13; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
+      const sizes = [3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], offs = [0, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46, 50];
+      for (let loc = 0; loc < 14; loc++) gl.vertexAttribPointer(loc, sizes[loc], gl.FLOAT, false, FLOATS * 4, (i * FLOATS + offs[loc]) * 4);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, j - i);
       calls++; i = j;
     }

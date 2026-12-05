@@ -8,6 +8,12 @@
 import type { Geom, Id, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, hashStr, type Aff } from "./geom";
 import { geomToPaths, mapPaths, parseD, toD, type SubPath } from "./paths";
+import { sameWarp, type SkinWarp } from "./warp";
+
+// A1: how skinned parts bend. mesh = the GPU way (the shape keeps its outline and bitmap, carries a warp; the renderer moves a triangle
+// grid - core/warp.ts); off = the outline is reshaped (exact lines; also what SVG / Blender export use). Status bar "Bend: mesh / outline"
+export const skinMode = { mesh: true };
+try { if (typeof localStorage !== "undefined" && localStorage.getItem("t2.bendMesh") === "0") skinMode.mesh = false; } catch { /* */ }
 
 // bones: the bones the part follows (its own bone is always one of them); soft 0..1 (0 = short blend near the joint, 1 = very smooth)
 export interface Skin { bones: string[]; soft: number }
@@ -36,13 +42,19 @@ export function skinGeom(g: Geom, L: Aff, Lp: Aff, bones: SkinBone[], soft: numb
   const key = JSON.stringify([L, Lp, bones.map((b) => b.D), soft]).replace(/(\.\d{4})\d+/g, "$1");
   const c = CACHE.get(g); if (c && c.key === key) return c.out;
   const sp = pathsOf(g); if (!sp) return g;
-  const k = 2 + (1 - Math.max(0, Math.min(1, soft))) * 6, eps = Math.max(0.5, len * (0.04 + 0.2 * soft)), Li = affInv(Lp);
+  const { k, eps } = falloff(soft, len), Li = affInv(Lp);
   const out = mapPaths(sp, (x, y) => { const [rx, ry] = affApply(L, x, y), [px, py] = skinPoint(rx, ry, bones, k, eps); return affApply(Li, px, py); }, 6);
   const ev = g.type === "path" && g.evenodd;
   const res: Geom = { type: "path", d: toD(out), ...(ev ? { evenodd: true } : {}) };
   SKINNED.add(res); CACHE.set(g, { key, out: res }); return res;
 }
 const hashGeom = (g: Geom) => hashStr(JSON.stringify(g));
+const falloff = (soft: number, len: number) => ({ k: 2 + (1 - Math.max(0, Math.min(1, soft))) * 6, eps: Math.max(0.5, len * (0.04 + 0.2 * soft)) });
+// the warp of one shape (mesh mode): its bones flattened, the falloff of skinGeom (so both modes bend the same)
+export function skinWarp(Lr: Aff, Lp: Aff, bones: SkinBone[], soft: number, len: number): SkinWarp {
+  const b: number[] = []; for (const q of bones) b.push(...q.D, q.h[0], q.h[1], q.t[0], q.t[1]);
+  const { k, eps } = falloff(soft, len); return { kind: "skin", L: Lr, Li: affInv(Lp), b, k, eps };
+}
 // bend every shape of a part. partRest / partPose = the part node's matrix in character space (rest pose / now). Returns the changed nodes
 export function skinPart(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, partRest: Aff, partPose: Aff, bones: SkinBone[], soft: number) {
   const len = bones.reduce((a, b) => a + Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]), 0) / Math.max(1, bones.length);
@@ -53,9 +65,16 @@ export function skinPart(get: (id: Id) => SceneNode | undefined, put: (n: SceneN
     const ex = (n.extra ?? {}) as { skin0?: Geom; skinH?: string };
     // the undeformed outline: kept from before, unless the shape was changed by hand / by its view drawing since the last bend
     const base = ex.skin0 && (isSkinned(n.geom) || hashGeom(n.geom) === ex.skinH) ? ex.skin0 : n.geom;
+    if (skinMode.mesh) {      // the GPU way: the drawn outline stays, a warp says how to bend it
+      const w = skinWarp(Lr, Lp, bones, soft, len);
+      if (base === n.geom && !ex.skin0 && sameWarp(n.warp, w)) return;
+      const { skin0, skinH, ...rest } = ex; void skin0; void skinH;
+      put({ ...n, geom: base, warp: w, extra: (Object.keys(rest).length ? rest : undefined) as never }); return;
+    }
     const out = skinGeom(base, Lr, Lp, bones, soft, len);
-    if (out === n.geom && ex.skin0 === base) return;
-    put({ ...n, geom: out, extra: { ...(n.extra as object), skin0: base, skinH: hashGeom(out) } as never });
+    if (out === n.geom && ex.skin0 === base && !n.warp) return;
+    const { warp, ...plain } = n; void warp;
+    put({ ...plain, geom: out, extra: { ...(n.extra as object), skin0: base, skinH: hashGeom(out) } as never });
   };
   const n = get(partId); if (!n) return;
   if (n.kind === "group") { for (const c of n.children) { const q = get(c); if (q) eat(c, affMul(partRest, affOf(q.t)), affMul(partPose, affOf(q.t))); } }
@@ -63,6 +82,11 @@ export function skinPart(get: (id: Id) => SceneNode | undefined, put: (n: SceneN
 }
 // undo a skin: every shape back to its undeformed outline
 export function unskinPart(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id) {
-  const eat = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(eat); return; } const ex = n.extra as { skin0?: Geom } | undefined; if (n.kind === "shape" && ex?.skin0) { const { skin0, skinH, ...rest } = ex as { skin0: Geom; skinH?: string }; void skinH; put({ ...n, geom: skin0, extra: rest as never }); } };
+  const eat = (id: Id) => {
+    const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(eat); return; }
+    if (n.kind !== "shape") return; const ex = n.extra as { skin0?: Geom } | undefined; if (!ex?.skin0 && !n.warp) return;
+    const { warp, ...plain } = n; void warp;
+    if (ex?.skin0) { const { skin0, skinH, ...rest } = ex as { skin0: Geom; skinH?: string }; void skinH; put({ ...plain, geom: skin0, extra: rest as never }); } else put(plain);
+  };
   eat(partId);
 }

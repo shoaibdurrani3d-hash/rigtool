@@ -291,7 +291,7 @@ iClone Motion Link, mocap suits / gloves / Leap Motion, text-to-speech (needs a 
 
 ---
 
-## 7. NEXT SESSION - START HERE (A1, approved by the owner 2026-12-05)
+## 7. A1 (approved 2026-12-05) - BUILT, see TOONER_PROJECT_NOTES.md "A1 DONE"; waiting for the owner's speed test
 
 Owner decisions: plan + order APPROVED; BVH **and** FBX for 3D motion; webcam face tracking APPROVED (D3b); build sessions on
 Opus 5.5 at high effort; start with **A1 GPU mesh renderer + speed test**; new session per feature; keep everything in md files.

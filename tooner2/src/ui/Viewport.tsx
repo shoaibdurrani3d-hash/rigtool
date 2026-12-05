@@ -20,6 +20,9 @@ import { dragFxHandle, fxOf, setFx, type FxHandle, type FxParams } from "../core
 import type { Ptr, ToolHandler } from "./tools";
 import { GLOBAL_TOOLS } from "./modHandles";
 import { live, useApp, vp } from "./store";
+import { skinMode } from "../core/skin";
+import { applyRigs } from "../core/rig";
+import { warpPoint } from "../core/warp";
 
 type Drag =
   | { kind: "pan"; x: number; y: number; cx: number; cy: number }
@@ -35,6 +38,25 @@ export const clientToWorld = (cx: number, cy: number) => { const r = document.qu
 export const preview = { mode: ((): "auto" | "full" | "half" => { try { const v = localStorage.getItem("t2.preview"); return v === "full" || v === "half" ? v : "auto"; } catch { return "auto"; } })(), q: 1, moved: 0 };
 // GPU vector drawing of changed shapes (render/gpuRaster.ts): on by default; the status bar switch turns it off to compare
 export const setGpuDraw = (on: boolean) => { try { localStorage.setItem("t2.gpuRaster", on ? "on" : "off"); } catch { /* */ } if (renderer) renderer.gpuOn = on; (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(); };
+// A1 mesh bending: "Bend: mesh / outline" (how skinned parts bend; outline = the older exact reshaping) and "▦ Mesh" (the bend grids drawn)
+const lsBool = (k: string, d: boolean) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch { return d; } };
+export const meshView = { on: lsBool("t2.meshView", false) };
+export const setMeshView = (on: boolean) => { meshView.on = on; try { localStorage.setItem("t2.meshView", on ? "1" : "0"); } catch { /* */ } (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(); };
+export const setBendMesh = (on: boolean) => {
+  skinMode.mesh = on; try { localStorage.setItem("t2.bendMesh", on ? "1" : "0"); } catch { /* */ }
+  const s = useApp.getState(); useApp.setState({ doc: { ...s.doc, scene: applyRigs(s.doc.scene) } });
+};
+// the bend grid of every warped shape (world space), the same cells the renderer draws
+function drawMeshGrids(x: CanvasRenderingContext2D, px: number, sc: Scene) {
+  x.save(); x.strokeStyle = "rgba(0,230,180,0.75)"; x.lineWidth = px; x.beginPath();
+  for (const id in sc.nodes) {
+    const n = sc.nodes[id]; if (n.kind !== "shape" || !n.warp || !n.visible) continue;
+    const m = worldAff(sc, n), b = geomBox(n.geom), W = b.x1 - b.x0, H = b.y1 - b.y0, gx = Math.max(2, Math.min(24, Math.round(W / 20))), gy = Math.max(2, Math.min(24, Math.round(H / 20)));
+    const P = (i: number, j: number) => { const [lx, ly] = warpPoint(n.warp!, b.x0 + (W * i) / gx, b.y0 + (H * j) / gy); return affApply(m, lx, ly); };
+    for (let j = 0; j <= gy; j++) for (let i = 0; i <= gx; i++) { const p = P(i, j); if (i < gx) { const q = P(i + 1, j); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } if (j < gy) { const q = P(i, j + 1); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } }
+  }
+  x.stroke(); x.restore();
+}
 export const setPreviewMode = (m: "auto" | "full" | "half") => { preview.mode = m; try { localStorage.setItem("t2.preview", m); } catch { /* */ } (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(); };
 function previewScale(playing: boolean): number {
   if (preview.mode === "full") return (preview.q = 1);
@@ -131,7 +153,7 @@ export default function Viewport() {
       const c = ov.current!, s = useApp.getState(), v = s.view, d0 = drag.current;
       const th = toolRef.current?.h, busy = !!th && th.busy();
       const fxOn = !toolRef.current && !s.playing && hasFx(sc);      // FX layer pins (Select tool)
-      const need = useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
+      const need = meshView.on || useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
       had = need;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -159,6 +181,7 @@ export default function Viewport() {
       }
       const d = drag.current;
       if (fxOn) drawFxHandles(x, px, sc, s.selection);
+      if (meshView.on) drawMeshGrids(x, px, sc);
       studioOverlay(x, px, sc);
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);

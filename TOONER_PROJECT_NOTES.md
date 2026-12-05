@@ -863,3 +863,21 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   creation, 360 head, face slots + Smooth Mode, clips / time warp, exaggeration, 3D motion to 2D, Motion Pilot, scenery puppeting,
   3D view). Owner: new session per feature, Opus 5.5 high, keep everything in md files.
 - Inactive groundwork already on the branch: `core/skin.ts` (outline bending, commit 2efced8) - A1 adds the GPU mesh path on top.
+
+### A1 DONE (2026-12-05): GPU mesh bending + speed test - WAITING FOR THE OWNER'S SPEED TEST (gate: 60 fps on the owner's PC)
+- `core/warp.ts`: a bending shape keeps its drawn outline and cached bitmap and carries plain-data `ShapeNode.warp` (kind "skin": shape
+  to rest matrix, posed inverse, 10 numbers per bone, falloff k / eps). `warpPoint` = the same maths as `skinPoint`; `warpBox` for culling;
+  `sameWarp` keeps node objects when nothing moved. Not saved (load drops it; applyRigs rebuilds it).
+- `core/skin.ts`: `skinMode.mesh` (default on, localStorage `t2.bendMesh` = "0" for outline). Mesh: `skinPart` sets `warp`, keeps geom;
+  outline: the old reshaped outline (also what SVG / Blender export see).
+- `render/renderer.ts`: warped shapes are drawn as a grid of cells (about 20 screen px each, 2..24 per side); each cell = one instance
+  with its 4 moved corners (attribute 13 `aW0`, flag d[48]); sway / flicker / crop skipped for warped shapes; `prof.warpCells`.
+- UI (status bar): "Bend: mesh / outline" (`setBendMesh` in Viewport.tsx re-applies rigs) and "▦ Mesh" (`meshView`, overlay draws
+  each warped shape's grid in world space).
+- Example "15 · Speed test: bending with bones (mesh)" (charExamples.ts `skinLimb`: one filled limb over upper + lower bone, skinned):
+  3 walkers (12 skinned limbs) + 40 swaying plants, 48-frame loop.
+- Tests: `tests/unit/warp.test.ts` (3), `tests/unit/skin.test.ts` (outline mode), `tests/browser/c11mesh.cjs` (7 checks: plays, warp cells,
+  0 new bitmaps on pose change in mesh mode vs 12 in outline mode, mesh picture ~= outline picture, wireframe).
+- Known limits: selecting a bent part uses its unbent outline box; SVG export is unbent (outline mode is exact); inner shade / masks
+  do not bend; the wireframe grid uses the shape box (the renderer's grid uses the padded bitmap box - same bend, slightly different lines).
+- NEXT: owner runs the speed test on the PC (Character > examples > 15, play, read fps; compare Bend: outline). Then A2 (focus solo).
