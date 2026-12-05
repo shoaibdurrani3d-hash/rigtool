@@ -458,7 +458,7 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 /* Character Editor (popup, TOONER2_FEATURE_PLAN.md section 8) */
 .ced-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; display: flex; align-items: center; justify-content: center; }
 .ced-win { width: min(1500px, 96vw); height: min(900px, 94vh); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: grid; grid-template-rows: 38px 36px 112px 1fr 48px; grid-template-columns: 1fr 300px; box-shadow: 0 20px 60px #000a; overflow: hidden; }
-.ced-title { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--panel2); border-bottom: 1px solid var(--line); } .ced-title b { font-size: 14px; } .ced-title span { color: var(--dim); } .ced-x { margin-left: auto; }
+.ced-title { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--panel2); border-bottom: 1px solid var(--line); } .ced-title b { font-size: 14px; } .ced-title span { color: var(--dim); }
 .ced-tabs { grid-column: 1 / 3; display: flex; gap: 4px; padding: 6px 12px 0; border-bottom: 1px solid var(--line); }
 .ced-tab { border-radius: 6px 6px 0 0; border-bottom: none; padding: 5px 14px; } .ced-tab.on { background: var(--panel); border-color: var(--accent); color: #fff; font-weight: 600; }
 .ced-slots { grid-column: 1 / 3; display: flex; gap: 8px; padding: 8px 12px; overflow-x: auto; border-bottom: 1px solid var(--line); align-items: stretch; user-select: none; }
@@ -479,3 +479,20 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .ced-ghost { position: fixed; z-index: 60; width: 64px; background: #1a1a1fdd; border: 2px solid var(--accent); border-radius: 6px; display: flex; flex-direction: column; align-items: center; pointer-events: none; padding: 2px; }
 .char-open-editor { width: 100%; margin: 4px 0 8px; font-weight: 600; }
 .ced-check { display: flex; align-items: center; gap: 6px; margin: 4px 0; white-space: nowrap; cursor: pointer; }
+.ced-tools { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: #26262cee; border: 1px solid var(--line); border-radius: 6px; }
+.ced-tool { width: 36px; height: 32px; padding: 0; font-size: 15px; } .ced-tool.on { background: var(--accent); border-color: var(--accent); }
+.ced-viewbar { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; gap: 5px; padding: 4px 6px; background: #26262cee; border: 1px solid var(--line); border-radius: 6px; }
+.ced-zoom { min-width: 42px; text-align: center; color: #fff; }
+.ced-swatch { width: 18px; height: 18px; padding: 0; border-radius: 3px; border: 1px solid #888; } .ced-swatch.on { outline: 2px solid var(--accent); }
+.ced-bg-pick { width: 26px; height: 20px; padding: 0; border: none; background: none; }
+.ced-testbar { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; gap: 6px; padding: 4px 6px; background: #26262cee; border: 1px solid var(--line); border-radius: 6px; }
+.ced-tip { top: 48px; left: 56px; }
+.ced-stage.tool-pose, .ced-stage.tool-addbone, .ced-stage.tool-fit { cursor: crosshair; } .ced-stage.tool-delete { cursor: not-allowed; }
+.ced-guide-btn { margin-left: auto; } .ced-title .ced-x { margin-left: 6px; }
+.ced-guide-bg { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
+.ced-guide { position: relative; width: min(860px, 92vw); max-height: 86vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 20px; line-height: 1.45; }
+.ced-guide h3 { margin: 0 0 8px; } .ced-guide h4 { margin: 14px 0 4px; color: #9fd0ff; } .ced-guide p { margin: 3px 0; } .ced-guide p.li { padding-left: 10px; }
+.ced-guide code { background: #1a1a1f; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; color: #ffd23f; }
+.ced-guide table { border-collapse: collapse; margin: 6px 0; width: 100%; } .ced-guide th, .ced-guide td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; } .ced-guide th { background: var(--panel2); }
+.ced-guide-x { position: absolute; right: 10px; top: 10px; }
+.char-open-row { display: flex; gap: 4px; align-items: center; margin: 4px 0 8px; } .char-open-row select { flex: 1; }

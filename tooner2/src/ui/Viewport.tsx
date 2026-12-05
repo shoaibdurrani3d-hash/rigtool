@@ -11,7 +11,7 @@ import { drawMotionPath } from "./motionRecord";
 import { drawPhysicsGuides } from "../core/physics";
 import { drawSnap, snapAt, snapOpts, type SnapHit } from "./snap";
 import { affApply, geomBox, strokePad, worldAff } from "../core/geom";
-import type { Scene, ShapeNode } from "../core/types";
+import type { Scene, SceneNode, ShapeNode } from "../core/types";
 import { Renderer } from "../render/renderer";
 import { activeMode } from "../modes/registry";
 import { hitTest, inBox } from "./hit";
@@ -261,6 +261,9 @@ export default function Viewport() {
     const s = useApp.getState(), poseTool = s.tool === "bones" && performance.now() - lastPin.t > 450;      // the Pose tool (active once a character is picked) lets double-click open a part; a hand / foot pin double-click doesn't
     if ((handler() && !poseTool) || e.shiftKey || !activeMode()?.tools.some((q) => q.id === "direct")) return;
     const [wx, wy] = clientToWorld(e.clientX, e.clientY), hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); if (!hit) return;
+    if (s.tool === "select" && activeMode()?.id === "character") {      // Character mode, Select tool: double-click a character = its Character Editor
+      for (let q: SceneNode | undefined = s.doc.scene.nodes[hit]; q; q = q.parent ? s.doc.scene.nodes[q.parent] : undefined) if ((q.extra as { rig?: unknown } | undefined)?.rig) { (window as unknown as { __t2openCharEditor?: (id: string) => void }).__t2openCharEditor?.(q.id); return; }
+    }
     let top = hit; for (let q = s.doc.scene.nodes[hit]; q?.parent && s.doc.scene.nodes[q.parent]; q = s.doc.scene.nodes[q.parent]) top = q.parent;
     if ((s.doc.scene.nodes[top]?.extra as { card?: unknown } | undefined)?.card) { s.select([top]); (document.querySelector(".card-title, .card-body") as HTMLInputElement | null)?.focus(); return; }      // a card: edit its text
     const par = s.doc.scene.nodes[hit]?.parent; if (par && (s.doc.scene.nodes[par]?.extra as { tm?: unknown } | undefined)?.tm) { s.select([par]); (document.querySelector(".tm-text") as HTMLTextAreaElement | null)?.focus(); return; }      // a Text motion block: edit its text

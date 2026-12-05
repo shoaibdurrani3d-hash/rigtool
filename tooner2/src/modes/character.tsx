@@ -542,6 +542,15 @@ export function fitTemplate(s: Scene, charId: Id, template: string): Scene {
   return setRig(detachAll(s, charId), charId, (q) => ({ ...q, bones, parts: [], template: T.id, pose: {}, fw: {}, z: {}, order: undefined, pins: undefined, root: undefined }));
 }
 setFitTemplate(fitTemplate);
+// 🦴 Character Editor… - always at the top of Build & rig: the selected character, the only one, or pick one (also: double-click a
+// character with the Select tool)
+function OpenEditor({ ch }: { ch: Id | null }) {
+  const sc = useApp((s) => s.doc.scene), chars = Object.values(sc.nodes).filter((n) => rigOf(n) && n.kind === "group");
+  if (!chars.length) return null;
+  const one = ch ?? (chars.length === 1 ? chars[0].id : null);
+  if (one) return <button className="char-open-editor" title="Attach parts to bones (drag and drop), test pose, bones, 360 views - or double-click the character (Select tool)" onClick={() => openCharEditor(one)}>🦴 Character Editor…</button>;
+  return <div className="char-open-row"><span>🦴 Character Editor:</span><select className="char-open-pick" value="" onChange={(e) => { if (e.target.value) { S().select([e.target.value]); openCharEditor(e.target.value); } }}><option value="">choose a character…</option>{chars.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>;
+}
 // open an example in a new tab and play it (the timeline open, from frame 0)
 export async function openExample(id: string) {
   const { CHAR_EXAMPLES: L, exampleDoc } = await import("./charExamples"), ex = L.find((q) => q.id === id); if (!ex) return;
@@ -612,7 +621,7 @@ function Panel() {
       <h4>{CHAR_TABS.find((q) => q[0] === tab)![2]}{ch ? " - " + ch.name : ""}</h4>
       <ToolOptions tool={tool} />
       {tab === "build" ? <>
-        {ch && rig ? <button className="char-open-editor" title="Attach parts to bones (drag and drop), bones & IK, 360 views" onClick={() => openCharEditor(ch.id)}>🦴 Character Editor…</button> : null}
+        <OpenEditor ch={ch && rig ? ch.id : null} />
         <Section id="ch-draw" title="✏ Draw (vector tools, pictures)" defaultOpen={!ch}><DrawBox /></Section>
         <Section id="ch-new" title="✚ New character" defaultOpen={!ch}>
           <Demo ids={["rig"]} />

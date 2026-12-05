@@ -943,3 +943,21 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   bends the arm, reopen + Detach all + Cancel restores, old sidebar pieces gone). `c13attach.cjs` removed.
 - Limits: the template skeleton is not fitted to the art automatically (use Fit skeleton); the layer list does not auto-scroll while
   dragging. NEXT: E2 (Bones & IK tab), then E3 (360 body views + viewport turn widgets), new sessions.
+
+### E1b DONE (2026-12-05): Character Editor additions (owner: guide / video, reopen, live check, snap, zoom, background, bone creation, names)
+- `ui/charEditor.tsx`: stage tool strip (🖐 Attach, 🦴 Test pose, ➕ Add bone, ✥ Fit joints, 🗑 Delete bone; `useCharEditor.tool`).
+  Test pose / ▶ Test motion change the rig pose through `preview` (NO history) and are always put back (↺ Reset, another tool, Done,
+  Cancel, Template / Auto-attach / Detach all). View bar: − / % / + / ⤢ Fit, wheel zoom about the pointer, Space+drag or middle-drag pan,
+  🧲 Snap (bone ends within 12 px, else a 10-unit grid; Add bone / Fit joints; localStorage t2.cedSnap), background swatches + colour
+  picker (t2.cedBg). Add bone: drag from a joint (snaps; parent = that bone) - `addBone` in char space; Delete bone: `removeBone`
+  (root refused). "? Naming guide" = `GuideBox`, a tiny markdown view of `src/data/characterGuide.md` (?raw).
+- Reopen: `OpenEditor` in character.tsx - the button is always at the top of Build & rig when a character exists (selected / the only
+  one / a "choose a character" list); Viewport double-click with the Select tool in Character mode on a character opens it
+  (`window.__t2openCharEditor`, set by charEditor.tsx). The Pose tool's double-click (points / liquify head) is unchanged.
+- `gen/svg.ts` `layerName`: data-name > inkscape:label > id; decodes Illustrator `_x5F_` escapes and the `_1_` duplicate suffix.
+- Guide: `TOONER2_CHARACTER_SVG_GUIDE.md` (drawing, NAMES table, export per program, rigging steps, rubber / elastic limbs: ONE shape per
+  limb dropped on the joint + Smoothness; stretchy noodle limbs = plan B4) = `tooner2/src/data/characterGuide.md` (a unit test keeps them
+  equal - edit both). `TOONER2_SAMPLE_CHARACTER.svg` = the sample. Video recorder: `tests/browser/guide-video.cjs <outdir>`.
+- Tests: `tests/unit/charImport.test.ts` (7: + names from Inkscape / Illustrator, guide copies equal), `tests/browser/c13editor.cjs`
+  (22 checks: + test pose / reset with no history, test motion, zoom, background, snap, add bone from the hand end (snapped), delete
+  bone, naming guide, button with nothing selected, double-click reopens).

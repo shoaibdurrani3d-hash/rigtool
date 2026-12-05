@@ -9,10 +9,15 @@ import { attachAtJoint, attachTo, autoAttachByNames, detachPart, isAttached, mov
 import { fitTemplate, importCharacter } from "../../src/modes/character";
 import { SAMPLE_CHARACTER_SVG } from "../../src/data/sampleCharacter";
 import type { Scene, ShapeNode } from "../../src/core/types";
+import GUIDE_APP from "../../src/data/characterGuide.md?raw";
+import GUIDE_ROOT from "../../../TOONER2_CHARACTER_SVG_GUIDE.md?raw";
 
 const base = (): Scene => ({ ...emptyScene(), anim: { ...newAnim(), frames: 48 } });
 const byName = (s: Scene, ch: string, nm: string) => Object.values(s.nodes).find((n) => n.parent === ch && n.name === nm)!;
 describe("B1 character import + attach", () => {
+  it("the in-app naming guide is the same text as TOONER2_CHARACTER_SVG_GUIDE.md", () => {
+    expect(GUIDE_APP.length).toBeGreaterThan(1000); expect(GUIDE_APP).toBe(GUIDE_ROOT);
+  });
   it("part names from any drawing program: Inkscape labels, Illustrator escaped ids, data-name", () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 100 200">
       <g inkscape:groupmode="layer" id="layer1" inkscape:label="head"><circle cx="50" cy="20" r="18"/></g>

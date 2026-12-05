@@ -1,6 +1,6 @@
 # Tooner 2 - how to make a character SVG and rig it
 
-A copy-ready example is `TOONER2_SAMPLE_CHARACTER.svg` (open it in your drawing program and look at its layer names).
+A copy-ready example is `TOONER2_SAMPLE_CHARACTER.svg` (open it in your drawing program and look at its layer names). The video `TOONER2_CHARACTER_GUIDE.mp4` shows every step below in the app.
 
 ## 1. Draw it like this
 
@@ -40,9 +40,9 @@ Anything else (`scarf`, `bag`, `belt`...) is fine: it imports as a part and you 
 
 ## 3. Save the SVG so the names are kept
 
-- **Illustrator:** File > Export > Export As > SVG; in the options set *Object IDs* to **Layer Names**. (Tooner reads Illustrator's
+- **Illustrator:** File > Export > Export As > SVG; in the options set **Object IDs** to **Layer Names**. (Tooner reads Illustrator's
   `arm_x5F_l` and `head_1_` style names correctly.)
-- **Inkscape:** name the layers / groups in the *Layers and Objects* panel (that name is the `inkscape:label`); save as Inkscape SVG or
+- **Inkscape:** name the layers / groups in the **Layers and Objects** panel (that name is the `inkscape:label`); save as Inkscape SVG or
   Plain SVG.
 - **Affinity Designer:** the layer names are exported as ids; Export > SVG.
 - **Figma:** frame or group names become the ids; Export > SVG with "Include id attribute" on.
@@ -58,3 +58,23 @@ Anything else (`scarf`, `bag`, `belt`...) is fine: it imports as a part and you 
 4. If the bones do not sit on your art, press **Fit skeleton** and drag the joints onto it (the art never moves).
 5. Click a part to change its bone, its bending or to Detach it; drag rows in **Layer order** to put parts in front / behind.
 6. Press **Done**. Reopen it any time: select the character and press **🦴 Character Editor…** at the top of Build & rig.
+
+## 5. Rubber / elastic arms and legs
+
+**You need only ONE shape per arm and per leg** (`arm_l`, `leg_r`...). Two shapes are not needed for bending.
+
+- **One shape (rubber look):** draw the whole arm as one straight tube of even width with rounded ends. In the Character Editor drop
+  it on the **elbow joint ●** (a leg on the **knee**). It now bends in one piece - no seam, no gap, no hard corner.
+  Then set **Smoothness** (click the part, right column):
+  - `0` = a tight bend close to the joint (a real elbow),
+  - `0.5` = a soft bend,
+  - `1` = the whole limb curves like a rubber hose (the classic 1930s cartoon arm).
+  Check it right away with **🦴 Test pose** (drag the forearm) or **▶ Test motion**.
+- **Two shapes (hinge look):** `upper_arm_l` + `forearm_l` are rigid pieces that turn at the elbow like a puppet; let them overlap
+  at the elbow (a round end) so no gap opens. You can still tick **Bend with joints** on each piece to soften the seam.
+- **Sleeves / trouser legs** over a limb: one shape named `arm_l_sleeve` / `leg_r_pants`, dropped on the same joint - it bends with
+  the limb.
+- **Good to know:** bones turn but keep their length for now, so a limb bends but does not stretch longer. Stretchy "noodle" limbs that
+  grow to reach a target, keep an even width and curve in one arc are the planned **Limb styles: rubber hose** feature (plan item B4).
+- Drawing tips for rubber limbs: an even width all along (a tapering limb looks pinched when it bends), enough length, the hand /
+  foot as their own parts on top (`hand_l`, `foot_r`), the limb drawn behind the torso.
