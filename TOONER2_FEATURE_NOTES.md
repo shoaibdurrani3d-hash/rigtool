@@ -240,6 +240,18 @@ Small screenshots (e.g. 315 px wide) only show headings - ask for full size or a
   roads, 3D lake with reflection, keyable 3D camera, characters standing in it). Cartoon Animator's 3D world: NOT yet seen - ask the
   owner for its page / video to compare.
 
+### 13. Cartoon Animator's 3D view (owner's screen recording of the 3d-motion-to-2d page, 0:25)
+- "2D Motion with Z-axis": Import 3D Motion > Body > Enable Z Axis + amount (300, 600): the 2D character walks toward / away from the
+  camera and gets bigger / smaller as it comes closer (true depth, not a scale key).
+- "Check the result in 3D view": a toolbar button turns the stage into a 3D VIEW of the same scene: every 2D layer is a flat CARD
+  standing in 3D space (the character card, the white backdrop / wall cards), a grid floor, free orbit of the view camera; the selected
+  card shows a 3D move gizmo (X red, Y green, Z blue arrows + plane squares) to place it in depth. Toggle back = the normal 2D camera
+  view. Used to check that the character really moved in depth and where it stands relative to the background layers.
+- Tooner 2 today: Depth view (ui/DepthView.tsx, optional strip under the canvas: top-level layers as cards seen from the SIDE, drag a
+  card = change its parallax depth / stacking) + the real 3D world for world objects and characters on the 3D stage (C2b) + a 3D gizmo
+  for shape layers (14F in Tooner Studio, not Tooner 2). Missing: an orbitable 3D inspection view of ALL 2D layers as cards with a 3D
+  gizmo, and "Z-axis" depth movement for library / 3D motions.
+
 ### Owner's own asks in the same round (2026-12-05)
 - Import a character SVG; click a part or drag-drop it on a bone and it attaches, glitch-free, working perfectly with the bones.
 - Rubber-hose or simple-shape limbs, with cloth or effects.
