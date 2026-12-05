@@ -9,6 +9,7 @@ import { meshView, preview, renderer, setBendMesh, setGpuDraw, setMeshView, setP
 import { skinMode } from "../core/skin";
 import { focusStat } from "../core/anim";
 import { onSnapChange, setSnap, snapOpts } from "./snap";
+import { toolsFor, useCharMode } from "./charMode";
 
 export function TopBar() {
   const mode = useApp((s) => s.mode), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name), h = useApp((s) => s.history);
@@ -102,11 +103,12 @@ function PlayButton() {
 
 // Tool rail (like Blender / Illustrator): one icon per feature; click = its last-used tool, the small corner = more tools in a flyout
 // (also right-click, or click the active icon again). Hover = name + shortcut.
-const GROUP_ICONS: Record<string, string> = { Select: "⬉", Shapes: "▭", Pens: "✒", Paint: "🖌", Generate: "🌲", World: "🌐", Transform: "⤧", Ground: "⛰", "Symbol tools": "✳", Animate: "⏺", Tools: "•", Light: "☀", Lights: "☀" };
+const GROUP_ICONS: Record<string, string> = { Pose: "🦴", Points: "◇", Select: "⬉", Shapes: "▭", Pens: "✒", Paint: "🖌", Generate: "🌲", World: "🌐", Transform: "⤧", Ground: "⛰", "Symbol tools": "✳", Animate: "⏺", Tools: "•", Light: "☀", Lights: "☀" };
 const lastInGroup: Record<string, string> = {};
 export function Toolbar() {
   const tool = useApp((s) => s.tool), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
-  const m = ready ? activeMode() : null;
+  const m0 = ready ? activeMode() : null, cm = useCharMode((q) => q.mode);
+  const m = m0 && mode === "character" ? { ...m0, tools: toolsFor(m0.tools, cm) } : m0;      // V2: Character mode shows only the canvas mode's tools
   const [fly, setFly] = useState<string | null>(null);
   const [, tick] = useState(0);
   useEffect(() => onKeymapChange(() => tick((x) => x + 1)), []);

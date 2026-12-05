@@ -1018,3 +1018,31 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   `.ced-stick` / `.ced-use-sel` + `.ced-tpl` + `.ced-nearest`); re-run: c13editor, c14bones, c1rig, c4round, charExamples (its stale
   "14 examples" count fixed to 17), c9tabs, c1pose - all ok. The other updated tests (c10gpu, c15canvas, c1keyall, c1keys,
   c1timeline, c1views, c2bstage, c2depth, c3library, c3props, c6face, c8facev2) only had the stick-person click changed; not re-run.
+
+### V2 DONE (2026-12-05): Character canvas modes Object / Edit / Pose + sidebar cleanup (plan section 9 "V2 plan", owner: "yes build V2")
+- ui/charMode.ts: `useCharMode` {mode, char, part} (localStorage t2.charMode), `CHAR_MODES`, `MAIN_TOOL` (select / direct / bones),
+  `setCharMode` (also picks the mode's main tool), `toolsFor(tools, mode)`, `editFade` + `charModeDisplay` (Viewport's display scene:
+  the other parts of the chosen part's character at 25 %), `wireCharMode` (called from character.tsx): a tool of another mode switches
+  the mode (keys too: P = Edit, V = Object, B = Pose); entering Character mode fits the tool to the mode; Tab = Object <-> Edit,
+  Ctrl+Tab = Pose (not while typing in a text box or with the Character Editor open); Edit mode: shapes drawn with a drawing tool while a
+  part is chosen are adopted into it (core/charViews `adoptStrokes`, this view, like the views studio).
+- ToolDef.sub (registry.ts) = the modes a tool shows in; the Toolbar (Chrome.tsx) filters Character tools by mode; every Character tool
+  got a rail group (Select, Pose, World, Points, Pens, Shapes, Paint, Transform) - before, all 20 sat in one "•" flyout.
+  Object: Select, Stage, Free transform. Edit: Edit points, + / − point, Pen, Curve pen, Freehand, Rectangle, Ellipse, Polygon, Star,
+  Gradient, Brush, Liquify, Free transform. Pose: Pose, Stage. Face: Select + the Edit tools.
+- Panel (modes/character.tsx): ModeBar (`.char-mode[data-cmode]`; NOT data-mode, the top mode bar uses that) + cards (`Card`, `.char-card`
+  with an h4 and compact ▶ Demo buttons). Object: ▶ Examples menu (`details.char-examples-menu`, 17 `.char-example`), Character card
+  (＋ New character…, 🦴 Character Editor…, Size, Opacity `.char-opacity`, Remove skeleton), Turn (ViewBar: view number / slider / 8
+  views / turntable preview), Props in hands. Edit: Part chips (`.char-part-chip[data-part=name]`), Look (fill / line colour / line
+  width / picture into the shape, for every shape of the selection), "<part> · <view> view" (PartBox + Turning morph / swap + Views
+  studio…), or "Draw new art" with no character. Pose: Pose card (◆ Key pose, ↺ Rest pose, ⇋ Mirror `.char-mirror`, ◆ Key selected,
+  ⏱ Timeline, 📍 Unpin all, Auto-key, body side / height), the selected bone (turn, forward / back, toward front, own view turn, pin +
+  a link "🦴 Character Editor › IK / FK" that opens the editor on that bone), Turn presets, Library, 3D stage and timing (Section ch-stage).
+  Face: Build (while building) + Face rig. `t2.charTab = "all"` (tests) still shows every mode's cards.
+- Removed: tools Fit joints (J) and Add bones (K); in the Pose panel: Fit / Add bones / Bind to nearest buttons, bone name / delete /
+  role / side / lock / limits (all in the Character Editor); the Build & rig / Poses & animation tabs; the Draw section; the Examples list.
+- charEditor.tsx: Cancel puts the canvas tool back (making the stick person picks the Pose tool = Pose mode).
+- Tests: tests/unit/charMode.test.ts (2), tests/browser/c17modes.cjs (15 + no page errors). Moved to the modes: c9tabs, c1keys (mode
+  buttons instead of Pose / Fit buttons), c1pose (Fit joints in the editor's Skeleton step), c4round (Add bones + Detach all / Attach the
+  rest in the editor; Edit mode's tool rail), c15canvas, c8facev2, c1timeline, c1keyall. Re-run after V2: c17modes, c9tabs, c1keys,
+  c1pose, c4round, c15canvas, c8facev2, c1timeline, c1keyall, c2depth, c16v1, c13editor (all ok) + the run listed below.

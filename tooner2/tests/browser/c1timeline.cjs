@@ -16,7 +16,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(!!(await p.$(row("rig.view"))) && !!(await p.$(row("rig.root.y"))), "(1) character rows: view, body up / down");
   ok(!(await p.$(row("rig.r.thR"))), "(1) no bone rows before a bone is selected");
   // click the right thigh's bone with the Pose tool: its rows appear
-  await p.click(".char-tool-pose"); await p.waitForTimeout(100);
+  await p.click('.char-mode[data-cmode="pose"]'); await p.waitForTimeout(100);
   const [x, y] = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig), r = ch.extra.rig, th = r.bones.find((q) => q.id === "thR").rest[0], sh = r.bones.find((q) => q.id === "shR").rest[0];
     return window.__t2.worldToClient(ch.t.x + ((th.x + sh.x) / 2) * ch.t.sx, ch.t.y + ((th.y + sh.y) / 2) * ch.t.sy); });
   await p.mouse.click(x, y); await p.waitForTimeout(200);

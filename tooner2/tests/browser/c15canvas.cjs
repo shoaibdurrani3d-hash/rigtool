@@ -13,6 +13,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, nodes: {}, root: [], anim: { fps: 24, frames: 48, tracks: {} } } }); });
   await p.click(".char-new").then(() => p.click(".ced-stick")).then(() => p.click(".ced-done")); await p.waitForTimeout(300);
+  await p.click('.char-mode[data-cmode="object"]');      // V2: the Character Editor button is in ⬚ Object mode
   for (let i = 0; i < 24; i++) { await p.click(".char-open-editor"); await p.waitForSelector(".ced-win"); await p.waitForTimeout(80); await p.click(".ced-done"); await p.waitForTimeout(40); }
   const lost = await S(() => document.querySelector("canvas.t2-gl").getContext("webgl2").isContextLost());
   const canv = await S(() => document.querySelectorAll("canvas").length);
@@ -20,7 +21,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   // remove the left foot bone (as the editor's Delete bone does), then the library tab
   await S(() => { const a = window.__t2.useApp.getState(), sc = a.doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig), r = ch.extra.rig;
     a.setScene({ ...sc, nodes: { ...sc.nodes, [ch.id]: { ...ch, extra: { ...ch.extra, rig: { ...r, bones: r.bones.filter((x) => x.id !== "ftL"), parts: r.parts.map((q) => (q.bone === "ftL" ? { ...q, bone: "shL" } : q)) } } } } }, "remove foot bone"); a.select([ch.id]); });
-  await p.click('.char-tab[data-tab="anim"]'); await p.waitForSelector(".lib-tabs", { timeout: 8000 }).catch(() => null);
+  await p.click('.char-mode[data-cmode="pose"]'); await p.waitForSelector(".lib-tabs", { timeout: 8000 }).catch(() => null);
   const note = await p.$eval(".lib-notice", (e) => e.textContent).catch(() => null), tabs = !!(await p.$(".lib-tabs")), vis = note ? await p.isVisible(".lib-notice") : false;
   ok(tabs && note && /Foot L/.test(note) && vis, `(2) skeleton without Foot L: library shown (${tabs}), visible notice "${note}"`);
   await p.click('.lib-item >> nth=3'); await p.waitForTimeout(300);

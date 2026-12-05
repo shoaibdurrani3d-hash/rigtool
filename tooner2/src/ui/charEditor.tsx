@@ -25,8 +25,10 @@ const firstTool = (st: Step): Tool => (st === "skeleton" ? "fit" : st === "bones
 // open = the popup is shown; id = the character (null = a new one, step ① only); sel / sels = the selected part(s); bone / bones = bone(s)
 export const useCharEditor = create<{ open: boolean; id: Id | null; step: Step; before: Scene | null; file: string; sel: Id | null; sels: Id[]; fit: boolean; tool: Tool; bone: string | null; bones: string[] }>(() => ({ open: false, id: null, step: "attach", before: null, file: "", sel: null, sels: [], fit: false, tool: "attach", bone: null, bones: [] }));
 const fresh = { sel: null, sels: [], fit: false, bone: null, bones: [] };
-export const openCharEditor = (id: Id, file = "", step: Step = "attach") => useCharEditor.setState({ ...fresh, open: true, id, step, before: S().doc.scene, file, tool: firstTool(step) });
-export const openNewCharacter = () => useCharEditor.setState({ ...fresh, open: true, id: null, step: "import", before: S().doc.scene, file: "", tool: "attach" });
+let toolBefore = "";      // the canvas tool when the editor opened (Cancel puts it back: making the stick person picks the Pose tool)
+export const openCharEditor = (id: Id, file = "", step: Step = "attach") => { toolBefore = S().tool; useCharEditor.setState({ ...fresh, open: true, id, step, before: S().doc.scene, file, tool: firstTool(step) }); };
+export const openNewCharacter = () => { toolBefore = S().tool; useCharEditor.setState({ ...fresh, open: true, id: null, step: "import", before: S().doc.scene, file: "", tool: "attach" }); };
+const toolBack = () => { if (toolBefore && S().tool !== toolBefore) S().setTool(toolBefore); };
 if (typeof window !== "undefined") (window as unknown as { __t2openCharEditor?: (id: Id) => void }).__t2openCharEditor = (id: Id) => openCharEditor(id);      // the viewport's double-click (Select tool, Character mode)
 const close = () => useCharEditor.setState({ ...fresh, open: false, id: null, before: null });
 
@@ -162,7 +164,7 @@ function HowCard() { return <div className="ced-card"><h4>How it works</h4><p cl
 function NewWindow() {
   const [guide, setGuide] = useState(false);
   const made = (id: Id, file: string) => useCharEditor.setState({ id, file, step: "import" });
-  const cancel = () => { const b = useCharEditor.getState().before; if (b && b !== S().doc.scene) S().setScene(b, "Cancel new character"); close(); };
+  const cancel = () => { const b = useCharEditor.getState().before; if (b && b !== S().doc.scene) S().setScene(b, "Cancel new character"); toolBack(); close(); };
   return <div className="ced-bg" onPointerDown={(e) => e.stopPropagation()}>
     <div className="ced-win step-import new">
       <Title sub="New character" onGuide={() => setGuide(true)} onClose={close} />
@@ -395,7 +397,7 @@ function EditorWindow({ id }: { id: Id }) {
   const wheel = (e: React.WheelEvent) => { if (step === "import") return; const [wx, wy] = toWorld(e.clientX, e.clientY), k = Math.max(0.2, Math.min(8, zoomK * Math.exp(-e.deltaY * 0.0015))), z1 = base.zoom * k, r = stageRef.current!.getBoundingClientRect(); setZoomK(k); setPan([wx - (e.clientX - r.left - r.width / 2) / z1 - base.cx, wy - (e.clientY - r.top - r.height / 2) / z1 - base.cy]); };
   const zoomBy = (f: number) => setZoomK(Math.max(0.2, Math.min(8, zoomK * f)));
   const done = () => { resetPose(); close(); };
-  const cancel = () => { resetPose(); const b = ed.before; if (b) S().setScene(b, "Cancel character editor"); close(); };
+  const cancel = () => { resetPose(); const b = ed.before; if (b) S().setScene(b, "Cancel character editor"); toolBack(); close(); };
   const idx = READY.indexOf(step), prev = idx > 0 ? READY[idx - 1] : null, next = idx >= 0 && idx < READY.length - 1 ? READY[idx + 1] : null;
   const tools = STEP_TOOLS[step] ?? [], hint = HINTS[step + ":" + ed.tool] ?? "";
   const tplLabel = TPL_LABEL[rig.template ?? "custom"] ?? "Your own bones";

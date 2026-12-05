@@ -56,7 +56,7 @@ function adopt() {
 
 // ---- display: the other parts faint, everything that is not the character fainter ----
 const FADE = new WeakMap<object, Map<number, SceneNode>>();
-const faded = (n: SceneNode, k: number): SceneNode => { let m = FADE.get(n); if (!m) FADE.set(n, (m = new Map())); let f = m.get(k); if (!f) m.set(k, (f = { ...n, opacity: n.opacity * k })); return f; };
+export const faded = (n: SceneNode, k: number): SceneNode => { let m = FADE.get(n); if (!m) FADE.set(n, (m = new Map())); let f = m.get(k); if (!f) m.set(k, (f = { ...n, opacity: n.opacity * k })); return f; };
 export function studioDisplay(sc: Scene): Scene {
   const st = useStudio.getState(); if (!st.on || !st.char || !sc.nodes[st.char]) return sc;
   const nodes = { ...sc.nodes };

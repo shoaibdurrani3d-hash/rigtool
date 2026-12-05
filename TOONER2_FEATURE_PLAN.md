@@ -400,9 +400,9 @@ V4 360 views (E3) + turn widgets -> V5 link to the 3D pose / animation widget (p
 **Status:** V1 DONE 2026-12-05 (notes: "V1 DONE"). The New character section moved into editor step ① already (part of item 4); the
 rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed ("coming next") until V3 / V4.
 
-### V2 plan (proposed 2026-12-05, waiting for approval; mockup tests/browser/mockups-v2-modes.py -> m8)
+### V2 plan (approved 2026-12-05 "yes build V2"; V2 DONE - see the notes; mockup tests/browser/mockups-v2-modes.py -> m8)
 - **Mode switch** at the top of the Character panel: ⬚ Object · ✎ Edit · 🦴 Pose + 🙂 Face (the face rig, as today). Replaces the
-  Build & rig / Poses & animation tabs. Tab = Object <-> Edit, Ctrl+Tab = Pose. Remembered per document tab.
+  Build & rig / Poses & animation tabs. Tab = Object <-> Edit, Ctrl+Tab = Pose. Remembered (localStorage, for all documents).
 - **Left tool strip per mode** (only that mode's tools): Object = Select (V), Stage (G), Free transform (Q). Edit = Edit points (D), Pen,
   Curve pen, Freehand, Brush, Rectangle, Ellipse, Polygon, Star, + / − point, Liquify, Gradient, Free transform. Pose = Pose (B), Stage (G).
   Pressing a tool key of another mode switches to that mode.

@@ -16,10 +16,11 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   let c = await ch();
   const len = (id) => c.rig.bones.find((q) => q.id === id).rest[0].len;
   ok(len("hips") < len("chest"), `(1) skeleton: hips ${len("hips").toFixed(0)} shorter than chest ${len("chest").toFixed(0)}`);
-  ok(await p.$eval(".char-tool-pose", (e) => e.classList.contains("on")), "(2) Pose button shows on (the Pose tool is active)");
-  await p.click(".char-tool-fit"); ok(await p.$eval(".char-tool-fit", (e) => e.classList.contains("on")) && !(await p.$eval(".char-tool-pose", (e) => e.classList.contains("on"))), "(2) Fit joints on, Pose off after clicking Fit");
-  await p.click(".char-tool-pose");
-  const flashed = await p.evaluate(() => new Promise((res) => { const el = document.querySelector(".char-tool-pose"); el.click(); res(el.classList.contains("t2-clicked")); }));
+  const on = (m) => p.$eval(`.char-mode[data-cmode="${m}"]`, (e) => e.classList.contains("on"));      // V2: the canvas modes replace the Pose / Fit buttons
+  ok(await on("pose"), "(2) 🦴 Pose mode shows on (the Pose tool is active)");
+  await p.click('.char-mode[data-cmode="object"]'); ok((await on("object")) && !(await on("pose")) && (await S(() => window.__t2.useApp.getState().tool)) === "select", "(2) ⬚ Object on, Pose off after clicking Object (tool: Select)");
+  await p.click('.char-mode[data-cmode="pose"]');
+  const flashed = await p.evaluate(() => new Promise((res) => { const el = document.querySelector('.char-mode[data-cmode="pose"]'); el.click(); res(el.classList.contains("t2-clicked")); }));
   ok(flashed, "(2) a clicked button flashes (t2-clicked)");
   // Auto-key on: the whole pose keyed now
   await S(() => window.__t2.useApp.getState().setFrame(0)); await p.check(".char-autokey"); await p.waitForTimeout(100); c = await ch();

@@ -54,14 +54,17 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.click(".char-new"); await p.click(".ced-use-sel"); await p.click('.ced-tab[data-tab="skeleton"]'); await p.click('.ced-tpl[data-tpl="custom"]'); await p.click('.ced-tab[data-tab="attach"]'); await p.click(".ced-nearest"); await p.click(".ced-done"); await p.waitForTimeout(120);
   const did = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; return Object.values(sc.nodes).find((n) => n.extra && n.extra.rig && n.extra.rig.template === "custom").id; });
   ok(!!did, "(10) the drawing is rigged with 'Your own bones' (a root bone)");
-  await S(() => window.__t2.useApp.getState().setView({ cx: 450, cy: 300, zoom: 1.5 })); await p.click(".char-tool-addbones"); await p.waitForTimeout(80);
-  const [ax, ay] = await S(() => window.__t2.worldToClient(420, 300)), [bx, by] = await S(() => window.__t2.worldToClient(320, 300));
+  // V2: Add bones / Bind to nearest live in the Character Editor (② Skeleton: ➕ add bone, ③ Attach: Detach all + Attach the rest)
+  await p.click(".char-open-editor"); await p.click('.ced-tab[data-tab="skeleton"]'); await p.click('.ced-tool[data-tool="addbone"]'); await p.waitForTimeout(200);
+  const [ax, ay] = await S(() => window.__t2ced.world(420, 300)), [bx, by] = await S(() => window.__t2ced.world(320, 300));
   await p.mouse.move(ax, ay); await p.mouse.down(); await p.mouse.move(bx, by, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(100);
   let nb = await S((d) => window.__t2.useApp.getState().doc.scene.nodes[d].extra.rig.bones.length, did); ok(nb === 2, "(11) Add bones: dragging drew a new bone (" + nb + " bones)");
-  await p.click(".char-bind-near"); await p.waitForTimeout(80);
+  await p.click('.ced-tab[data-tab="attach"]'); await p.click(".ced-detach-all"); await p.click(".ced-nearest"); await p.click(".ced-done"); await p.waitForTimeout(100);
   const bound = await S((d) => { const r = window.__t2.useApp.getState().doc.scene.nodes[d].extra.rig; return Object.fromEntries(r.parts.map((q) => [q.node, q.bone])); }, did);
-  ok(bound.tail && bound.tail !== "root", "(12) Bind parts to nearest bones: the tail is on the new bone: " + JSON.stringify(bound));
-  ok((await p.$$(".draw-tool")).length >= 12 && !!(await p.$(".draw-picture")), "(13) Draw section: pen, curve, freehand, brush, shapes, points, transform, liquify, gradient + picture into a shape");
+  ok(bound.tail && bound.tail !== "root", "(12) Detach all + Attach the rest (nearest bones): the tail is on the new bone: " + JSON.stringify(bound));
+  await p.click('.char-mode[data-cmode="edit"]'); await S(() => window.__t2.useApp.getState().select(["tail"])); await p.waitForTimeout(150);
+  const rail = await p.$$eval(".t2-tools .rail-hidden button", (e) => e.map((q) => q.dataset.tool));
+  ok(rail.length >= 13 && rail.includes("pen") && rail.includes("liquify") && rail.includes("paintbrush") && !rail.includes("bones") && !!(await p.$(".draw-picture")), "(13) ✎ Edit mode: the drawing tools on the left (" + rail.length + ": " + rail.join(" ") + ") + Picture into the shape (Look card)");
   await p.screenshot({ path: process.env.SHOT || "/tmp/c4round.png" });
   ok(!errs.length, "no page errors " + errs.join(" | "));
   await b.close(); console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);

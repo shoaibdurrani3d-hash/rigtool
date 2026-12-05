@@ -15,6 +15,7 @@ import type { Scene, SceneNode, ShapeNode } from "../core/types";
 import { Renderer } from "../render/renderer";
 import { activeMode } from "../modes/registry";
 import { hitTest, inBox } from "./hit";
+import { charModeDisplay } from "./charMode";
 import { drawFxHandles, hasFx, hitFx } from "./fxCanvas";
 import { dragFxHandle, fxOf, setFx, type FxHandle, type FxParams } from "../core/layerfx";
 import type { Ptr, ToolHandler } from "./tools";
@@ -75,7 +76,7 @@ export const worldToClient = (wx: number, wy: number) => { const r = document.qu
 // ghost frames (onion skin) while paused with the timeline open: the selected animated layers, else every animated layer
 function withGhosts(sc: import("../core/types").Scene) {
   const s = useApp.getState(), g = s.ghosts;
-  return studioDisplay(g.on && !s.playing && s.timeline && sc.anim ? ghostScene(sc, s.frame, g, s.selection) : sc);      // character views studio: the other parts faint
+  return charModeDisplay(studioDisplay(g.on && !s.playing && s.timeline && sc.anim ? ghostScene(sc, s.frame, g, s.selection) : sc));      // V2 Edit mode: the other parts faded      // character views studio: the other parts faint
 }
 export function probe(points: [number, number][]): number[][] {
   const rd = renderer, el = document.querySelector(".t2-viewport") as HTMLElement | null;

@@ -3,7 +3,7 @@
 import type { FC } from "react";
 
 export type ModeId = "environment" | "look" | "character" | "animate" | "vfx" | "camera" | "export";
-export interface ToolDef { id: string; label: string; key?: string; hint: string; group?: string; handler?: () => import("../ui/tools").ToolHandler }      // group = the feature it belongs to (toolbar section + the panel section that opens)      // handler = an interactive tool (create, pen, gradient...); none = the Select tool
+export interface ToolDef { id: string; label: string; key?: string; hint: string; group?: string; sub?: string[]; handler?: () => import("../ui/tools").ToolHandler }      // sub = the Character canvas modes it shows in (ui/charMode.ts; none = every mode)      // group = the feature it belongs to (toolbar section + the panel section that opens)      // handler = an interactive tool (create, pen, gradient...); none = the Select tool
 // Panel = the left panel (the active tool's settings); ScenePanel = extra parts of the right "Scene" tab; tabs = extra right-side
 // property tabs shown for some selections (e.g. Generator)
 export interface PropTab { id: string; icon: string; title: string; show: (scene: import("../core/types").Scene, sel: string[]) => boolean; Body: FC }

@@ -30,17 +30,20 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(Math.hypot(s.footR.x - foot0.x, s.footR.y - foot0.y) < 2, `(2) the pinned foot stays (${Math.round(Math.hypot(s.footR.x - foot0.x, s.footR.y - foot0.y))} px off) - its knee bends to hold it`);
   ok(footL1.y - footL0.y > 30, "(2) the free foot moves with the body");
   void fl0;
-  // Fit joints: move the left elbow joint; the art (torso + arm) does not move
-  await p.click(".char-tool-fit"); await p.waitForTimeout(100); s = await st();
+  // Fit joints (V2: in the Character Editor > Skeleton): move the left elbow joint; the art (torso + arm) does not move
+  s = await st();
   const torso0 = { ...s.torso }, fa = s.rig.bones.find((q) => q.id === "faL").rest[0];
   [cx, cy] = await w2c(...W(s, fa.x, fa.y + (s.rig.root?.y || 0))); const [ex, ey] = await w2c(...W(s, fa.x + 25, fa.y + (s.rig.root?.y || 0)));
   const armArt0 = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return Object.values(sc.nodes).find((n) => n.parent === ch.id && n.name === "Forearm L").t; });
-  await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(ex, ey, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200); s = await st();
+  void ex; void ey; await p.click(".char-open-editor"); await p.click('.ced-tab[data-tab="skeleton"]'); await p.waitForTimeout(250);
+  const jt = await S(() => window.__t2ced.joint("faL")), jz = await S(() => window.__t2ced.zoom());
+  await p.mouse.move(jt[0], jt[1]); await p.mouse.down(); await p.mouse.move(jt[0] + 25 * jz, jt[1], { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(150);
+  await p.click(".ced-done"); await p.waitForTimeout(200); s = await st();
   const armArt1 = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return Object.values(sc.nodes).find((n) => n.parent === ch.id && n.name === "Forearm L").t; });
   const faNow = s.rig.bones.find((q) => q.id === "faL").rest[0];
   ok(Math.abs(faNow.x - fa.x) > 15 && Math.hypot(armArt1.x - armArt0.x, armArt1.y - armArt0.y) < 0.5 && Math.hypot(s.torso.x - torso0.x, s.torso.y - torso0.y) < 0.5, `(3) Fit joints: the elbow joint moved ${Math.round(faNow.x - fa.x)}, the art stayed put`);
   // Auto-key: pose the left arm at frame 12 -> keys
-  await p.click(".char-tool-pose"); await p.check(".char-autokey"); await S(() => window.__t2.useApp.getState().setFrame(12)); await p.waitForTimeout(100); s = await st();
+  await p.click('.char-mode[data-cmode="pose"]'); await p.check(".char-autokey"); await S(() => window.__t2.useApp.getState().setFrame(12)); await p.waitForTimeout(100); s = await st();
   const ua = s.rig.bones.find((q) => q.id === "uaL").rest[0], base = (await st()).rig;
   const M = await S(() => 0); void M; void base;
   const ft2 = s.rig.bones.find((q) => q.id === "faL").rest[0];
