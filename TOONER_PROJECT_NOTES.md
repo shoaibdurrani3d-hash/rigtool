@@ -1045,4 +1045,5 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
 - Tests: tests/unit/charMode.test.ts (2), tests/browser/c17modes.cjs (15 + no page errors). Moved to the modes: c9tabs, c1keys (mode
   buttons instead of Pose / Fit buttons), c1pose (Fit joints in the editor's Skeleton step), c4round (Add bones + Detach all / Attach the
   rest in the editor; Edit mode's tool rail), c15canvas, c8facev2, c1timeline, c1keyall. Re-run after V2: c17modes, c9tabs, c1keys,
-  c1pose, c4round, c15canvas, c8facev2, c1timeline, c1keyall, c2depth, c16v1, c13editor (all ok) + the run listed below.
+  c1pose, c4round, c15canvas, c8facev2, c1timeline, c1keyall, c2depth, c16v1, c13editor, c14bones, c1rig, c3props, c6face,
+  c7build, c3library, c1views, c2bstage, c10gpu, c11mesh, c12focus, charExamples - all ok. Not run: the non-Character browser tests.
