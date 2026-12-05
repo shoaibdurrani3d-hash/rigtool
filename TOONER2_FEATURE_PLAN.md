@@ -365,3 +365,35 @@ order section, bend controls) and the automatic binding on import were wrong. On
    head's own widget. Views stored by (yaw, pitch) so a future 3D bone rig drives body and head views separately.
 Sessions: E1 = editor window + Attach tab + remove the B1 sidebar pieces (BUILT 2026-12-05, notes "E1 DONE"); E2 = Bones & IK tab (BUILT 2026-12-05, notes "E2 DONE"); E3 = 360 views tab + viewport widgets.
 Mockups: rig-editor-mockup.png, mockA.png (Bones & IK), mockB2.png (360 body views), mockC2.png (viewport widgets) - sent to the owner.
+
+---
+
+## 9. CHARACTER WORKFLOW v2 - PROPOSED 2026-12-05 (owner feedback on screenshots; waiting for approval)
+Owner: modes like Blender (Object / Edit / Pose); the whole creation in the Character Editor (import -> rig or own bones -> attach with
+IK / FK -> 360 views -> 3D pose widget); visible, editable mesh with smoothing only at joints and better smoothness; box-select of parts /
+bones; remove features that offer less; clear tabs, bold headings 1-2 px bigger than settings, clear hover states, clean layout.
+Mockups (scratchpad mock2, generator kept as tests/browser/mockups-character-v2.py): m1 Import, m2 Skeleton, m3 Attach (box-select),
+m5 Bend & mesh, m6 360 views, m7 canvas modes.
+1. **Character Editor = 6 steps** in a step bar (current = blue, done = green ✓, click any step): ① Import (SVG file, art from the
+   canvas, or the stick person; parts preview with ✓ named / ? unnamed) ② Skeleton (template cards: Person, Animal, Bird, Snake / fish,
+   Draw my own; ✥ fit joints, ➕ add, 🗑 delete, snap, Auto-fit) ③ Attach parts (slots, drag onto bone / joint, BOX-SELECT and Ctrl+click
+   for several parts, bulk attach / bend / detach, layer order) ④ IK / FK (the E2 tab: bone settings, pins, test pose; box-select bones
+   for bulk lock / limits / IK) ⑤ Bend & mesh ⑥ 360 views (body only; E3). Back / Next / Cancel / Done at the bottom.
+2. **Bend & mesh (new bend model):** per bending part a BEND ZONE around each joint (above / below sizes, yellow handles on the part you
+   drag); outside it the part is rigid (no extra points, no softening); inside, points TURN round the joint step by step (rotation
+   blending, not matrix blending) so the elbow stays round and keeps its thickness. Bend shape presets Elbow / Round / Rubber,
+   Smoothness, Keep thickness; mesh points: in the bend / elsewhere / across; the mesh shown (bright in the zone); Test bend slider + Wave.
+   Today's weights soften the whole limb and pinch the elbow - this replaces them.
+3. **Canvas modes** (Character mode sidebar, segmented control; Tab = Object <-> Edit, Ctrl+Tab = Pose): Object (whole character, no
+   bones: size, opacity, turn widgets, props, open the editor) · Edit (one part: points, pen, add detail on top of a part, liquify,
+   fill / line; other parts faded) · Pose (bones, IK handles, key / rest / mirror / auto-key, pose & animation library, 3D stage and
+   timing, later the 3D pose widget). The Face rig keeps its own button (the head has its own rig).
+4. **Removed / moved** (less useful or duplicated): New character section (stick person, Rig selected art, Import SVG) -> editor step 1;
+   View section (8 buttons, slider) -> turn widgets on the canvas, turn presets -> Pose mode; Part and its views + views studio -> step 6;
+   bone setup in the Pose panel (role, side, limits, lock) -> step 4 (turn values stay in Pose mode); tools Fit joints (J), Add bones (K),
+   Bind to nearest -> step 2 / 3; Draw section -> Edit mode; Props -> Object mode; the long Examples list -> one "Examples ▾" menu.
+5. **Style system** for the editor and the Character sidebar: cards with 13.5 px bold headings (settings 12 px), label / control grid,
+   hover = blue outline + lighter row on every control, pill step bar, one primary (blue) button per card, help as "?" tooltips instead
+   of paragraphs.
+Proposed order (one session each): V1 editor steps 1-4 + box-select + style -> V2 canvas modes + sidebar cleanup -> V3 Bend & mesh ->
+V4 360 views (E3) + turn widgets -> V5 link to the 3D pose / animation widget (plan D6 / G2).
