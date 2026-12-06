@@ -11,6 +11,7 @@ import { addStickPerson } from "../../src/core/stickPerson";
 import { importCharacter, rigSelection } from "../../src/modes/character";
 import { autoFitPerson } from "../../src/ui/charEditor";
 import { SAMPLE_CHARACTER_SVG } from "../../src/data/sampleCharacter";
+import { BASE_CHARACTER_SVG } from "../../src/data/baseCharacter";
 import { applyLibAnim, type LibAnim, type MotionLib } from "../../src/core/motionLib";
 import { affApply, worldAff } from "../../src/core/geom";
 import { skinMode } from "../../src/core/skin";
@@ -34,7 +35,8 @@ function axis(s: Scene, nid: Id): { d: number; x: number } {
 type Kind = { s: Scene; id: Id; arms: [string, string]; body: string; drawnDown?: boolean };
 const KINDS: Record<string, () => Kind> = {
   own: () => { const ns = [mk("head", 400, 260, 36, 40), mk("body", 400, 400, 48, 90), mk("arm_r", 340, 400, 12, 70), mk("arm_l", 460, 400, 12, 70), mk("leg_r", 380, 570, 15, 80), mk("leg_l", 420, 570, 15, 80), mk("foot_r", 375, 660, 22, 9), mk("foot_l", 425, 660, 22, 9)]; const s0 = base(), o = { ...s0.nodes }; for (const n of ns) o[n.id] = n; const r = rigSelection({ ...s0, nodes: o, root: ns.map((n) => n.id) }, ns.map((n) => n.id), "biped"); return { s: r.scene, id: r.id!, arms: ["arm_r", "arm_l"], body: "body", drawnDown: true }; },
-  svg: () => { const r = importCharacter(base(), SAMPLE_CHARACTER_SVG, "biped"); return { s: attachRest(autoFitPerson(r.scene, r.id!), r.id!).scene, id: r.id!, arms: ["arm_r", "arm_l"], body: "torso" }; },
+  svg: () => { const r = importCharacter(base(), SAMPLE_CHARACTER_SVG, "biped"); return { s: attachRest(autoFitPerson(r.scene, r.id!), r.id!).scene, id: r.id!, arms: ["arm_r", "arm_l"], body: "torso" }; },      // the owner's base character (charactorMain.svg)
+  base: () => { const r = importCharacter(base(), BASE_CHARACTER_SVG, "biped"); return { s: attachRest(autoFitPerson(r.scene, r.id!), r.id!).scene, id: r.id!, arms: ["arm_R", "arm_L"], body: "body" }; },
   stick: () => { const r = addStickPerson(base(), 960, 900, 300); return { s: r.scene, id: r.id, arms: ["Upper arm R", "Upper arm L"], body: "Torso" }; },
 };
 const part = (c: Kind, nm: string) => (c.s.nodes[c.id] as unknown as { children: Id[] }).children.find((q) => c.s.nodes[q]?.name === nm)!;

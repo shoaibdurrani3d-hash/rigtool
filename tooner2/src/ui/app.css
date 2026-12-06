@@ -5,6 +5,7 @@
 html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 button:hover { border-color: #55556a; } button.on { background: var(--accent); border-color: var(--accent); color: #fff; } button:disabled { opacity: .4; cursor: default; }
+.t2-top .file-import { color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; cursor: pointer; } .t2-top .file-import:hover { border-color: #55556a; }
 input { font: inherit; color: var(--text); background: #1a1a1f; border: 1px solid var(--line); border-radius: 3px; padding: 2px 4px; }
 .dim { color: var(--dim); }
 .t2-app { display: flex; flex-direction: column; height: 100%; }

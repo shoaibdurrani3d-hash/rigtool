@@ -12,19 +12,19 @@ const URL = process.env.URL || "http://localhost:5200/", OUT = process.env.OUT |
   p.on("pageerror", (e) => errs.push(String(e)));
   await p.addInitScript(() => { try { localStorage.setItem("t2.turnWidget", "0"); localStorage.setItem("t2.bendMesh", "1"); } catch {} });
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 }); await p.addStyleTag({ content: ".tool-badge{display:none!important}" });
-  const projs = [0, 45, 90, 135, 180, -135, -90], kinds = ["svg", "stick", "own"];
+  const projs = process.env.PROJS ? process.env.PROJS.split(",").map(Number) : [0, 45, 90, 135, 180, -135, -90], kinds = process.env.KINDS ? process.env.KINDS.split(",") : ["svg", "stick", "own"];
   const items = []; kinds.forEach((k, r) => projs.forEach((pr, c) => items.push({ kind: k, proj: pr, x: 210 + c * 250, y: 350 + r * 345 })));
   const box = await p.locator(".t2-viewport").boundingBox();
   const spec = { items, motion: MOTION, frames: 76, cx: 210 + 3 * 250, cy: 545, zoom: Math.min(box.width / 1820, box.height / 1080) };
   const len = await p.evaluate(async (spec) => {
-    const [doc, anim, rig, ci, sp, ch, sample, libm, geom, ed, m3] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/rig.ts", "/src/core/charImport.ts", "/src/core/stickPerson.ts", "/src/modes/character.tsx", "/src/data/sampleCharacter.ts", "/src/data/stickrigLib.json?import", "/src/core/geom.ts", "/src/ui/charEditor.tsx", "/src/core/motion3d.ts"].map((u) => import(u)));
+    const [doc, anim, rig, ci, sp, ch, sample, libm, geom, ed, m3] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/rig.ts", "/src/core/charImport.ts", "/src/core/stickPerson.ts", "/src/modes/character.tsx", "/src/data/baseCharacter.ts", "/src/data/stickrigLib.json?import", "/src/core/geom.ts", "/src/ui/charEditor.tsx", "/src/core/motion3d.ts"].map((u) => import(u)));
     const lib = libm.default ?? libm, A = lib.anims.find((q) => q.id === spec.motion);
     let s = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: spec.frames } };
     const mk = (id, x, y, rx, ry, c) => ({ id, kind: "shape", name: id.replace(/\d+$/, ""), parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx, ry }, fill: { type: "solid", color: c }, stroke: { color: "#2a2a30", width: 3 } });
     let n = 0;
     for (const it of spec.items) {
       let id;
-      if (it.kind === "svg") { const r = ch.importCharacter(s, sample.SAMPLE_CHARACTER_SVG, "biped"); id = r.id; s = ci.attachRest(ed.autoFitPerson(r.scene, id), id).scene; }
+      if (it.kind === "svg") { const r = ch.importCharacter(s, sample.BASE_CHARACTER_SVG, "biped"); id = r.id; s = ci.attachRest(ed.autoFitPerson(r.scene, id), id).scene; }
       else if (it.kind === "stick") { const r = sp.addStickPerson(s, 0, 0, 300); s = r.scene; id = r.id; }
       else { n++; const c = ["#e2a35a", "#5a8fe2", "#e25a6a"], ns = [mk("head" + n, 400, 260, 36, 40, "#f2c9a0"), mk("body" + n, 400, 400, 48, 90, c[0]), mk("arm_r" + n, 340, 400, 12, 70, c[2]), mk("arm_l" + n, 460, 400, 12, 70, c[1]), mk("leg_r" + n, 380, 570, 15, 80, c[2]), mk("leg_l" + n, 420, 570, 15, 80, c[1]), mk("foot_r" + n, 375, 660, 22, 9, "#333"), mk("foot_l" + n, 425, 660, 22, 9, "#333")];
         const o = { ...s.nodes }; for (const q of ns) o[q.id] = q; const r = ch.rigSelection({ ...s, nodes: o, root: [...s.root, ...ns.map((q) => q.id)] }, ns.map((q) => q.id), "biped"); s = r.scene; id = r.id; }

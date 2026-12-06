@@ -11,7 +11,6 @@ import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
 import { parseKeys } from "../core/ffd";
 import { retimeFfdClip } from "../core/ffdScene";
-import { useFfdEd } from "./ffdEditor";
 import { fbDef } from "../core/freeBones";
 import { audioOf, durationOf, newClipId, peaks, type AudioClip } from "../core/audio";
 import { SFX } from "../core/sfx";
@@ -191,7 +190,7 @@ export function Timeline() {
       const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, end ? "FFD clip speed" : "Move FFD clip"); };
       window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); };
     return [<span key="bar" className={"ffd-clipbar " + kind} data-ffdclip={id} style={{ left: X(a), width: Math.max(8, X(b) - X(a)) }} title={`${name}: frames ${a} - ${b} - drag to move, drag the end to change its speed, double-click to edit it in the FFD Editor`}
-      onPointerDown={(e) => drag(e, false)} onDoubleClick={() => { useFfdEd.setState({ layer: id, sel: [] }); useApp.setState({ mode: "animate" }); S().setTool("ffd"); }}><i>{name}</i></span>,
+      onPointerDown={(e) => drag(e, false)} onDoubleClick={() => { void import("./ffdEditor").then((m) => m.useFfdEd.setState({ layer: id, sel: [] })); useApp.setState({ mode: "animate" }); S().setTool("ffd"); }}><i>{name}</i></span>,
       <span key="barend" className="ffd-clipend" style={{ left: X(b) - 3 }} title="Drag: the clip's speed (its last key)" onPointerDown={(e) => drag(e, true)} />]; };
   const laneDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return; tl.focus = true;

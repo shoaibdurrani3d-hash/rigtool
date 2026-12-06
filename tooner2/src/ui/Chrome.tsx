@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
 import { closeFile, newFile, openDoc, saveDoc } from "./actions";
+import { IMPORT_ACCEPT, importFiles } from "./importArt";
 import { live, useApp } from "./store";
 import { meshView, preview, renderer, setBendMesh, setGpuDraw, setMeshView, setPreviewMode } from "./Viewport";
 import { skinMode } from "../core/skin";
@@ -27,6 +28,7 @@ export function TopBar() {
       <div className="file">
         <button className="file-new" onClick={newFile} title="New file in a new tab (Ctrl+N)">New</button>
         <button className="file-open" onClick={() => void openDoc()} title="Open one or more files, each in its own tab (Ctrl+O)">Open</button>
+        <label className="file-import" title="Import an SVG or a picture (PNG / JPEG / WebP) onto the canvas - to bend with FFD, bones, warp..."><input type="file" multiple accept={IMPORT_ACCEPT} hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />Import</label>
         <button className="save" onClick={() => void saveDoc()} title="Save (Ctrl+S)">Save{dirty ? " •" : ""}</button>
         <button className="save-as" onClick={() => void saveDoc(true)} title="Save as a new file (Ctrl+Shift+S)">Save as</button>
         <button disabled={!h.past.length} onClick={() => s.undo()} title="Undo (Ctrl+Z)">↶</button>
