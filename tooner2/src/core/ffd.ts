@@ -10,8 +10,10 @@ export const FFD_CURVES: [FfdCurve, string][] = [["linear", "Linear"], ["smooth"
   ["anticipate", "Anticipate"], ["overshoot", "Overshoot"], ["bounce", "Bounce"], ["elastic", "Elastic"], ["hold", "Hold"], ["step", "Step"]];
 export interface FfdKey { f: number; pts: number[]; c?: FfdCurve }      // pts = dx, dy per lattice point (row by row, top row first), box units
 export type FfdMode = "smooth" | "straight" | "persp";      // smooth = bicubic through the points; straight = flat cells; persp = 2 x 2 projective
-export interface FfdLayer { nx: number; ny: number; mode: FfdMode; keys: FfdKey[]; intensity: number }
-export const FFD_MIN = 2, FFD_MAX = 9;
+// soft (0..1): 0 = the art passes exactly through every point (Catmull-Rom); 1 = extra smooth (a cubic B-spline: curves without kinks,
+// the art floats a little inside the points; the corners stay exact); detail 1..3 = how fine the GPU mesh is (Normal / Fine / Ultra)
+export interface FfdLayer { nx: number; ny: number; mode: FfdMode; keys: FfdKey[]; intensity: number; soft: number; detail: number }
+export const FFD_MIN = 2, FFD_MAX = 64;
 
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
 const clampN = (v: number) => Math.max(FFD_MIN, Math.min(FFD_MAX, Math.round(v)));
@@ -23,7 +25,7 @@ export function parseKeys(v: unknown): FfdKey[] {
 export function layerOf(p: Record<string, unknown>): FfdLayer {
   const mode: FfdMode = p.mode === "persp" ? "persp" : p.mode === "straight" ? "straight" : "smooth";
   const nx = mode === "persp" ? 2 : clampN(num(p.nx, 5)), ny = mode === "persp" ? 2 : clampN(num(p.ny, 5));
-  return { nx, ny, mode, keys: parseKeys(p.keys), intensity: num(p.intensity, 1) };
+  return { nx, ny, mode, keys: parseKeys(p.keys), intensity: num(p.intensity, 1), soft: Math.max(0, Math.min(1, num(p.soft, 0))), detail: Math.max(1, Math.min(3, Math.round(num(p.detail, 1)))) };
 }
 // the lattice's rest points in -1..1 (Y down), row by row from the top
 export function cageRest(nx: number, ny: number): [number, number][] {
@@ -69,17 +71,19 @@ export function layerPts(L: FfdLayer, f: number, intensity = L.intensity): numbe
 
 // ---------------- the lattice maths ----------------
 // Catmull-Rom weights on a uniform grid of n nodes at t in 0..1 (whole range): node indices + weights; the ends are extrapolated straight
-// (ghost = 2 * end - next), so the curve passes through every node and a 2-node grid is plain linear
-function crw(n: number, t: number): { i: number[]; w: number[] } {
+// (ghost = 2 * end - next), so the curve passes through every node and a 2-node grid is plain linear. soft blends in the cubic B-spline
+// weights (C2-smooth; with the same ghosts it still meets the end nodes exactly)
+function crw(n: number, t: number, soft = 0): { i: number[]; w: number[] } {
   t = Math.max(0, Math.min(1, t)) * (n - 1); const c = Math.min(n - 2, Math.floor(t)), s = t - c, s2 = s * s, s3 = s2 * s;
   const W = [0.5 * (-s + 2 * s2 - s3), 0.5 * (2 - 5 * s2 + 3 * s3), 0.5 * (s + 4 * s2 - 3 * s3), 0.5 * (-s2 + s3)], i: number[] = [], w: number[] = [];
+  if (soft > 0) { const B = [(1 - s) ** 3 / 6, (3 * s3 - 6 * s2 + 4) / 6, (-3 * s3 + 3 * s2 + 3 * s + 1) / 6, s3 / 6]; for (let q = 0; q < 4; q++) W[q] = W[q] * (1 - soft) + B[q] * soft; }
   const add = (k: number, v: number) => { if (!v) return; const j = i.indexOf(k); if (j >= 0) w[j] += v; else { i.push(k); w.push(v); } };
   for (let q = 0; q < 4; q++) { const k = c - 1 + q;
     if (k < 0) { add(0, 2 * W[q]); add(1, -W[q]); } else if (k > n - 1) { add(n - 1, 2 * W[q]); add(n - 2, -W[q]); } else add(k, W[q]); }
   return { i, w };
 }
 // the move at (u, v) in 0..1 of the box -> (du, dv) in box units, for one layer's point moves
-export function cageField(pts: number[], nx: number, ny: number, mode: FfdMode, u: number, v: number): [number, number] {
+export function cageField(pts: number[], nx: number, ny: number, mode: FfdMode, u: number, v: number, soft = 0): [number, number] {
   if (mode === "persp") return perspField(pts, nx, ny, u, v);
   u = Math.max(0, Math.min(1, u)); v = Math.max(0, Math.min(1, v));
   if (mode === "straight") {
@@ -87,7 +91,7 @@ export function cageField(pts: number[], nx: number, ny: number, mode: FfdMode, 
     const P = (a: number, b: number, c: number) => pts[((j + b) * nx + i + a) * 2 + c] ?? 0;
     return [0, 1].map((c) => (1 - t) * ((1 - s) * P(0, 0, c) + s * P(1, 0, c)) + t * ((1 - s) * P(0, 1, c) + s * P(1, 1, c))) as [number, number];
   }
-  const A = crw(nx, u), B = crw(ny, v); let dx = 0, dy = 0;
+  const A = crw(nx, u, soft), B = crw(ny, v, soft); let dx = 0, dy = 0;
   for (let b = 0; b < B.i.length; b++) { const row = B.i[b] * nx, wb = B.w[b]; for (let a = 0; a < A.i.length; a++) { const w = wb * A.w[a], k = (row + A.i[a]) * 2; dx += w * (pts[k] ?? 0); dy += w * (pts[k + 1] ?? 0); } }
   return [dx, dy];
 }
@@ -103,15 +107,25 @@ export function perspField(pts: number[], nx: number, ny: number, u: number, v: 
   return [X - u, Y - v];
 }
 // a lattice of another size -> this size: the old lattice's bend sampled at the new points (keys keep their look when the grid changes)
-export function resample(pts: number[], ox: number, oy: number, mode: FfdMode, nx: number, ny: number): number[] {
-  const out: number[] = []; for (const [X, Y] of cageRest(nx, ny)) { const d = cageField(pts, ox, oy, mode, (X + 1) / 2, (Y + 1) / 2); out.push(d[0], d[1]); } return out;
+export function resample(pts: number[], ox: number, oy: number, mode: FfdMode, nx: number, ny: number, soft = 0): number[] {
+  const out: number[] = []; for (const [X, Y] of cageRest(nx, ny)) { const d = cageField(pts, ox, oy, mode, (X + 1) / 2, (Y + 1) / 2, soft); out.push(d[0], d[1]); } return out;
+}
+// add rows / columns between the existing ones (the shape is kept: the new points sit where the bend already puts the art)
+export const subdivide = (pts: number[], nx: number, ny: number, mode: FfdMode, soft = 0) => ({ nx: nx * 2 - 1, ny: ny * 2 - 1, pts: resample(pts, nx, ny, mode, nx * 2 - 1, ny * 2 - 1, soft) });
+// relax: each chosen point's move pulled toward the mean of its neighbours (smooths a lumpy edit; k = 0..1)
+export function relax(pts: number[], nx: number, ny: number, which: Set<number> | null, k = 0.5): number[] {
+  const out = [...pts];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const id = j * nx + i; if (which && !which.has(id)) continue; let sx = 0, sy = 0, n = 0;
+    for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) if (a >= 0 && a < nx && b >= 0 && b < ny) { sx += pts[(b * nx + a) * 2]; sy += pts[(b * nx + a) * 2 + 1]; n++; }
+    if (n) { out[id * 2] += (sx / n - pts[id * 2]) * k; out[id * 2 + 1] += (sy / n - pts[id * 2 + 1]) * k; } }
+  return out;
 }
 // the summed move field of several layers at one frame: (u, v) in 0..1 of the box -> (du, dv) in box units
 export type FfdField = (u: number, v: number) => [number, number];
-export type FfdPart = { nx: number; ny: number; m: FfdMode; pts: number[] };
+export type FfdPart = { nx: number; ny: number; m: FfdMode; pts: number[]; s?: number; q?: number };      // s = soft, q = mesh detail
 export function fieldOf(parts: FfdPart[]): FfdField | null {
   const live = parts.filter((q) => q.pts.some((v) => Math.abs(v) > 1e-9)); if (!live.length) return null;
-  return (u, v) => { let x = 0, y = 0; for (const q of live) { const d = cageField(q.pts, q.nx, q.ny, q.m, u, v); x += d[0]; y += d[1]; } return [x, y]; };
+  return (u, v) => { let x = 0, y = 0; for (const q of live) { const d = cageField(q.pts, q.nx, q.ny, q.m, u, v, q.s ?? 0); x += d[0]; y += d[1]; } return [x, y]; };
 }
 // a point in the target's space through the field, with the target's box
 export function ffdPoint(F: FfdField, B: { x0: number; y0: number; x1: number; y1: number }, x: number, y: number): [number, number] {

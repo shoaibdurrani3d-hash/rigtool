@@ -107,7 +107,7 @@ export function ffdBox(s: Scene, target: Id, list = ffdLayersOf(s, target)): Box
 export function ffdParts(s: Scene, target: Id, f: number): { B: Box; ls: FfdPart[] } | null {
   const list = ffdLayersOf(s, target); if (!list.length) return null;
   const ls: FfdPart[] = [];
-  for (const m of list) { const L = layerOf(m.p), pts = layerPts(L, f, num(m.p.intensity, 1)); if (pts.some((v) => Math.abs(v) > 1e-9)) ls.push({ nx: L.nx, ny: L.ny, m: L.mode, pts }); }
+  for (const m of list) { const L = layerOf(m.p), pts = layerPts(L, f, num(m.p.intensity, 1)); if (pts.some((v) => Math.abs(v) > 1e-9)) ls.push({ nx: L.nx, ny: L.ny, m: L.mode, pts, ...(L.soft ? { s: L.soft } : {}), ...(L.detail > 1 ? { q: L.detail } : {}) }); }
   return ls.length ? { B: ffdBox(s, target, list), ls } : null;
 }
 // one deformer in target space

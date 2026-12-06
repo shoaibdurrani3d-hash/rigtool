@@ -1,6 +1,6 @@
 // V6 FFD (plan rev 2): the art sticks to its lattice points, local edits stay local, smooth between points; curves, keys, layers, library
 import { describe, expect, it } from "vitest";
-import { cageField, cageRest, curveAt, FFD_CURVES, fieldOf, ffdPoint, keysAt, layerOf, layerPts, perspField, resample } from "../../src/core/ffd";
+import { cageField, cageRest, curveAt, FFD_CURVES, FFD_MAX, fieldOf, ffdPoint, keysAt, layerOf, layerPts, perspField, relax, resample, subdivide } from "../../src/core/ffd";
 import { CLIP_BY_ID, CLIPS, clipKeys, clipTr } from "../../src/core/ffdLib";
 
 const zero = (nx: number, ny = nx) => new Array(nx * ny * 2).fill(0);
@@ -66,4 +66,23 @@ describe("V6 FFD engine", () => {
     const pump = clipKeys(CLIP_BY_ID.get("pumpUp")!)[0].pts, rest = cageRest(5, 5); expect(Math.max(...rest.map(([, Y], k) => Math.abs((Y + 1) / 2 + pump[k * 2 + 1] - 1)))).toBeLessThan(1e-3);      // starts flat on its base line
     expect(clipTr(CLIP_BY_ID.get("melt")!).at(-1)!.v.op).toBeLessThan(0.01);
   });
+
+  it("as many rows / columns as wanted: a 40 x 30 lattice stays exact and local; subdivide keeps the shape; relax smooths a lump", () => {
+    expect(FFD_MAX).toBeGreaterThanOrEqual(64); expect(layerOf({ nx: 40, ny: 30 }).nx).toBe(40);
+    const nx = 40, ny = 30, p = zero(nx, ny), k = (12 * nx + 20) * 2; p[k] = 0.05;
+    expect(at(p, nx, ny, 20, 12)[0]).toBeCloseTo(0.05, 12); expect(Math.abs(cageField(p, nx, ny, "smooth", 23 / 39, 12 / 29)[0])).toBeLessThan(1e-12);      // 3 columns away: untouched
+    const q = zero(4); q[(1 * 4 + 2) * 2 + 1] = -0.2; const sd = subdivide(q, 4, 4, "smooth"); expect(sd.nx).toBe(7);
+    for (const [u, v] of [[0.3, 0.4], [0.62, 0.35], [0.9, 0.8]]) expect(cageField(sd.pts, 7, 7, "smooth", u, v)[1]).toBeCloseTo(cageField(q, 4, 4, "smooth", u, v)[1], 2);
+    const lump = zero(5); lump[(2 * 5 + 2) * 2 + 1] = 0.3; const r = relax(lump, 5, 5, new Set([12]), 0.5); expect(r[(2 * 5 + 2) * 2 + 1]).toBeCloseTo(0.15, 12);
+  });
+
+  it("Softness: 0 = exactly through the points, 1 = extra smooth (corners still exact, a zig-zag smoothed out)", () => {
+    const N = 8, z = zero(N); for (let i = 0; i < N; i++) z[i * 2 + 1] = i % 2 ? 0.2 : -0.2;
+    expect(cageField(z, N, N, "smooth", 3 / 7, 0, 0)[1]).toBeCloseTo(0.2, 12);      // soft 0: on the point
+    const s1 = cageField(z, N, N, "smooth", 3 / 7, 0, 1)[1]; expect(Math.abs(s1)).toBeLessThan(0.1);      // soft 1: the peak flattened
+    expect(cageField(z, N, N, "smooth", 0, 0, 1)[1]).toBeCloseTo(-0.2, 12); expect(cageField(z, N, N, "smooth", 1, 0, 1)[1]).toBeCloseTo(0.2, 12);      // corners exact
+    const rough = (so: number) => { let r = 0; for (let i = 1; i < 69; i++) { const f = (u: number) => cageField(z, N, N, "smooth", u, 0, so)[1]; r += Math.abs(f((i + 1) / 70) - 2 * f(i / 70) + f((i - 1) / 70)); } return r; };
+    expect(rough(1)).toBeLessThan(rough(0) * 0.6); expect(layerOf({ soft: 3, detail: 9 })).toMatchObject({ soft: 1, detail: 3 });
+  });
 });
+

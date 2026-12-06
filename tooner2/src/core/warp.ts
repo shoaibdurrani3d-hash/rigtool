@@ -29,7 +29,7 @@ export function warpPoint(w: Warp, x: number, y: number): [number, number] {
   if (w.kind === "cage") {
     const [bx, by] = w.base ? warpPoint(w.base, x, y) : [x, y], M = w.M, tx = M[0] * bx + M[2] * by + M[4], ty = M[1] * bx + M[3] * by + M[5];
     const B = w.B, bw = B[2] - B[0] || 1, bh = B[3] - B[1] || 1, u = (tx - B[0]) / bw, v = (ty - B[1]) / bh; let dx = 0, dy = 0;
-    for (const l of w.ls) { const d = cageField(l.pts, l.nx, l.ny, l.m, u, v); dx += d[0]; dy += d[1]; }
+    for (const l of w.ls) { const d = cageField(l.pts, l.nx, l.ny, l.m, u, v, l.s ?? 0); dx += d[0]; dy += d[1]; }
     return affApply(w.Mi, tx + dx * bw, ty + dy * bh);
   }
   if (w.kind === "bend") { const L = w.L, [px, py] = bendPoint(w, L[0] * x + L[2] * y + L[4], L[1] * x + L[3] * y + L[5]); return affApply(w.Li, px, py); }
