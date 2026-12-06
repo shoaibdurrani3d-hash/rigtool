@@ -511,3 +511,48 @@ seen from any side, live on the character, then written to the timeline.
   moves; Z amount -> size; turn with the motion -> view keys; lock to hip; a small BVH parsed + mapped + applied) + browser (open the
   panel, pick a motion, live preview on the canvas, drag the camera on the ring, every tab's controls, Apply -> keys, one undo, Cancel
   leaves nothing, camera tracking keys) + the motion check on panel output at 8 angles.
+### V6 plan (proposed 2026-12-06, waiting for approval; owner: "start V6 FFD plan and mockup"; mockup tests/browser/mockups-v6-ffd.py -> m12)
+Cartoon Animator's FFD Editor for Tooner 2 (plan C1; owner notes TOONER2_FEATURE_NOTES.md sections 1 and 8): a cage round ANY object,
+group, character or character part; bend it by its points; it keys itself; presets and your own FFD clips stack on top of each other
+(and on top of bone animation) with an intensity each - squash & stretch, anticipation, exaggeration, breathing, wobble.
+- **Open:** select anything > Animate mode toolbar **▦ FFD** (or the Pose mode Library card's **FFD** tab for a character; right-click
+  an object > FFD…). The FFD card docks on the right; the cage shows on the canvas. Esc / the card's ✕ closes it (keys stay).
+- **The cage on the canvas:** a grid round the target's box - 2x2, 3x3, 4x4, 5x5 (default) or 6x6. Click a point, Shift+click / drag a
+  box for several; **Move** (drag), **Rotate** and **Scale** the selected points round their centre (handles like the Free transform
+  tool), arrow keys nudge. **Soft select** (0..100 %): neighbours follow with a smooth falloff (the owner's "intensity" while editing).
+  **Mirror X** edits the left / right twin points together. **Smooth** mode = the art bends in smooth curves (the Bezier cage the A5
+  Lattice uses); **Perspective** mode = the 2x2 cage maps the art as a flat card seen at an angle (a sign, a box side, a screen).
+  ↺ Reset points (all / selected). The art updates live while you drag (GPU warp, as the bones' bending).
+- **Keys (automatic):** moving points at a frame writes an FFD key there (the whole cage at once), shown as diamonds on the target's
+  timeline row "FFD · <layer>"; drag keys to retime, Delete removes. **Transition curve** between two keys: Linear, Ease in-out, Ease
+  in, Ease out, Bounce, Elastic, Hold (a chip on the timeline between the keys, and in the card). Auto key can be turned off (then
+  the cage is a still shape).
+- **Layers (additive):** each FFD on a target is a layer: "My edit" (keys) or a preset / clip (a bar on the timeline: start, length,
+  loops, speed). Layers ADD their point moves; each has an **Intensity** slider 0..200 % (0 = off without deleting, keyable), an eye,
+  a solo, ⋯ (rename, duplicate, move to another object). Order does not matter (they add).
+- **Preset library (6 groups, ~40 built in for V6, more later):** Basic (centre out, round expansion, one side scale, perspective tilt,
+  centre rotation, ripple), Squash & Stretch (squash, stretch, squash-stretch, every direction, "stay on the ground", "keep the
+  volume"), Shear / speed (speed off, sudden stop, lean into a turn), Convex & Concave (bulge, pinch, belly, hourglass), Acting
+  (breathe, doze off, jump, emote happy / sad / scared, in-and-out, heartbeat, yawn), Elastic (jelly wobble, wave, shake, settle).
+  Each card shows a moving thumbnail; hover = preview on the selected object live; click = add as a layer at the playhead; drag onto
+  any object. Options per preset: Loop / once, Length (frames), Direction (for the directional ones), Anchor (bottom / centre / top).
+- **FFD clips (Mine):** "Save as clip" stores a layer's keys (cage size + moves in box units, curves, length) by name; apply it to
+  anything - it fits the new target's box. Kept with the file and in a user library (localStorage, like V5's Mine).
+- **Spring on FFD:** per layer, the cage points follow the target's motion with a spring (stiffness, damping, anchor edge): a jelly
+  character lags on a jump and wobbles after landing; uses the jiggle deformer's spring solver.
+- **Characters:** the cage is in the character's own space at its rest box (it moves / turns with the character, not with each pose)
+  and bends the POSED drawing - FFD on top of bone animation, the library motions and 3D motion (V5). Target = the whole character or
+  one part (the head only, a hand). With V4 views: one cage for every view (the box follows the character's turn).
+- **How it is built:** a new modifier type "ffd" (core/ffd.ts): { nx, ny, mode, keys: [{ f, pts: number[] (dx, dy per point in box
+  units), ease }], clip?: { id, start, len, loops, speed }, intensity, spring? }. Evaluated per frame (keys + curves -> point moves,
+  layers summed, spring added) and drawn as Warp kind "cage" in the renderer (per corner of the shape's mesh, as the skin warp);
+  the CPU path (`deformPts`) for export / outline mode. The A5 Lattice modifier keeps working; "Convert to FFD" turns one into a layer.
+- **Not in V6:** FFD driven by the mouse / Motion Pilot (E7), FFD inside face expressions (face phase), clip editing Align / Break /
+  Time warp (A3), 3D (bent) cages.
+- **Decisions for the owner:** (1) ~40 presets now in the 6 groups (more later), or the full 109? (2) Spring on FFD in V6, or V6b?
+  (3) Part targets (head only, a hand) in V6, or whole objects / characters first? (4) Order after V6: Free bones (plan B2)?
+- **Tests:** unit (identity cage = no change; a moved point bends the art smoothly, the corners exact; perspective 2x2 = a projective
+  map; keys + every curve interpolate; layers add; intensity 0 = the art unchanged, 200 % = twice; a clip fits a new box; spring:
+  lags then settles; on a character after bones; save / load round trip; the GPU warp = the CPU outline within 0.5 px) + browser (open
+  FFD on a prop, drag a point -> a key on the timeline, box select + scale, soft select, mirror, perspective on a 2x2, add a preset ->
+  a clip bar, intensity, save as clip -> Mine -> apply to the character during a walk, undo) + pictures (a sheet of every preset).
