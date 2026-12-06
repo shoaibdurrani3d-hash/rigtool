@@ -32,22 +32,22 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
 
   // ---- FFD ----
   await tool("ffd"); await p.waitForSelector(".ffd-panel");
-  await p.click(".ffd-new"); await range(".ffd-fall", 45);
-  let sc = await scene(); ok(sc.mods.length === 1 && sc.mods[0].type === "ffd", "FFD: + New layer makes an FFD layer on the dino");
+  await frame(0); await p.click(".ffd-setkey"); await range(".ffd-fall", 45);
+  let sc = await scene(); ok(sc.mods.length === 1 && sc.mods[0].type === "ffd" && JSON.parse(sc.mods[0].p.keys).length === 1, "FFD: Set Key makes the FFD layer on the dino + a key at 0");
   const box = String(sc.mods[0].p.box).split(",").map(Number);
   const latt = (i, j) => S(([i, j, box]) => { const T = window.__t2, sc = T.useApp.getState().doc.scene, m = T.worldAff(sc, sc.nodes.dino, false), X = box[0] + (i / 4) * (box[2] - box[0]), Y = box[1] + (j / 4) * (box[3] - box[1]); return T.worldToClient(m[0] * X + m[2] * Y + m[4], m[1] * X + m[3] * Y + m[5]); }, [i, j, box]);
   await frame(0); await shot("01-ffd-lattice");
   const hp = await latt(4, 0); await frame(24); await drag(hp, [hp[0] + 70, hp[1] + 60]);
   sc = await scene(); const k1 = JSON.parse(sc.mods[0].p.keys);
-  ok(k1.length === 1 && k1[0].f === 24, "FFD: dragging the head's corner point = a key at frame 24");
-  const pts = k1[0].pts, moved = (k) => Math.hypot(pts[k * 2], pts[k * 2 + 1]);
+  ok(k1.length === 2 && k1[1].f === 24, "FFD: dragging the head's corner point = a key at frame 24");
+  const pts = k1[1].pts, moved = (k) => Math.hypot(pts[k * 2], pts[k * 2 + 1]);
   ok(moved(4) > 0.05 && moved(3) > 0.01 && moved(9) > 0.005 && moved(24) < 1e-9, `FFD falloff: the dragged point moved ${moved(4).toFixed(3)}, its neighbours follow (${moved(3).toFixed(3)}, ${moved(9).toFixed(3)}), the far corner stays`);
   await shot("02-ffd-drag-falloff");
-  await frame(48); await p.click(".ffd-tabs button:nth-child(2)"); await p.click('.ffd-shape[data-shape="squash"]');
-  sc = await scene(); ok(JSON.parse(sc.mods[0].p.keys).length === 2, "FFD preset Squash = a key at frame 48");
-  await frame(30); await p.selectOption(".ffd-curve", "elastic"); sc = await scene(); ok(JSON.parse(sc.mods[0].p.keys).find((k) => k.f === 24)?.c === "elastic", "FFD curve: Elastic from frame 24");
+  await frame(48); await p.click(".ffd-tabs2 button:nth-child(2)"); await p.click('.ffd-shape[data-shape="topDown"]');
+  sc = await scene(); ok(JSON.parse(sc.mods[0].p.keys).length === 3 && (await S(() => document.querySelectorAll(".ffd-grid4 .ffd-shape").length)) === 24, "FFD preset (Edges tab, 24 presets: Top edge down) = a key at frame 48");
+  await frame(30); await p.click('[data-sec="ffd-keys"] .sec-head'); await p.selectOption(".ffd-curve", "elastic"); sc = await scene(); ok(JSON.parse(sc.mods[0].p.keys).find((k) => k.f === 24)?.c === "elastic", "FFD curve: Elastic from frame 24");
   await shot("03-ffd-preset");
-  await frame(0); await p.click(".ffd-setkey"); sc = await scene(); ok(JSON.parse(sc.mods[0].p.keys).length === 3, "FFD Set key at frame 0 (rest)");
+  await frame(60); await p.click(".ffd-setkey"); sc = await scene(); ok(JSON.parse(sc.mods[0].p.keys).length === 4, "FFD Set Key at frame 60");
 
   // ---- Free bones: the tail (3 bones), the neck (3 bones), pins on the feet ----
   await tool("fbones"); await p.waitForSelector(".bone-panel");
@@ -75,7 +75,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
 
   // ---- the timeline: FFD keys on the layer row, bone keys as named rows ----
   await S(() => window.__t2.useApp.setState({ timeline: true })); await p.waitForTimeout(300);
-  ok(await p.locator(".kf.ffdk").count() === 3, "Timeline: the 3 FFD keys show on the FFD layer's row");
+  ok(await p.locator(".kf.ffdk").count() === 4, "Timeline: the 4 FFD keys show on the FFD layer's row");
   await tool("ffd"); await frame(24); await shot("06-ffd-panel-timeline");
   await tool("fbones"); await shot("07-bones-panel");
   // ---- play it: frames 0..72 ----

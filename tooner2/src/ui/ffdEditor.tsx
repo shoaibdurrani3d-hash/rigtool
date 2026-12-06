@@ -9,8 +9,8 @@ import { useState } from "react";
 import type { Id, Scene } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, worldAff, type Aff } from "../core/geom";
-import { bonesOf, ffdBox, ffdLayersOf } from "../core/deform";
-import { cageRest, FFD_CURVES, FFD_MAX, FFD_MIN, layerOf, layerPts, parseKeys, resample, subdivide, type FfdCurve, type FfdKey, type FfdMode } from "../core/ffd";
+import { bonesOf, ffdBox } from "../core/deform";
+import { FFD_CURVES, FFD_MAX, FFD_MIN, layerOf, layerPts, parseKeys, resample, subdivide, type FfdCurve, type FfdKey, type FfdMode } from "../core/ffd";
 import { addFfdLayer, applyClip, restBox, setFfdKeys, setFfdP, writeFfdKey } from "../core/ffdScene";
 import { CLIP_CATS, CLIPS } from "../core/ffdLib";
 import { FFD_SHAPE_TABS, shapePts } from "../core/ffdShapes";
@@ -21,12 +21,12 @@ import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 import { Section } from "./Section";
 import { KeyBtn } from "./Panels";
-import { drawBones } from "./boneEditor";
+import { drawBones, useBoneEd } from "./boneEditor";
 
 type Curve = "smooth" | "linear" | "sharp" | "sphere";
 type Rts = "move" | "rotate" | "scale";
-interface FfdEd { layer: string | null; sel: number[]; fall: number; curve: Curve; rts: Rts; mirror: boolean; additive: boolean; tab: number; showBones: boolean; set: (p: Partial<FfdEd>) => void }
-export const useFfdEd = create<FfdEd>((set) => ({ layer: null, sel: [], fall: 30, curve: "smooth", rts: "move", mirror: false, additive: false, tab: 0, showBones: true, set: (p) => { set(p); repaint(); } }));
+interface FfdEd { layer: string | null; sel: number[]; fall: number; curve: Curve; rts: Rts; mirror: boolean; axis: "h" | "v"; additive: boolean; tab: number; showBones: boolean; lattice: boolean; set: (p: Partial<FfdEd>) => void }
+export const useFfdEd = create<FfdEd>((set) => ({ layer: null, sel: [], fall: 30, curve: "smooth", rts: "move", mirror: false, axis: "h", additive: true, tab: 1, showBones: true, lattice: false, set: (p) => { set(p); repaint(); } }));
 const S = () => useApp.getState(), E = () => useFfdEd.getState();
 export const repaint = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 const MODK = "mod:";
@@ -61,10 +61,13 @@ export function falloff(nx: number, ny: number, w: number, h: number, sel: numbe
   }
   return out;
 }
-const twin = (k: number, nx: number) => { const i = k % nx, j = Math.floor(k / nx); return j * nx + (nx - 1 - i); };
+// the mirror twin of a point (Mirror: Horizontal = left <-> right, Vertical = top <-> bottom), a mirrored move and the mirrored centre
+const twin = (k: number, nx: number, ny = nx) => { const i = k % nx, j = Math.floor(k / nx); return E().axis === "v" ? (ny - 1 - j) * nx + i : j * nx + (nx - 1 - i); };
+const mirD = (dx: number, dy: number): [number, number] => (E().axis === "v" ? [dx, -dy] : [-dx, dy]);
+const mirC = (L: { w: number; h: number }, cx: number, cy: number): [number, number] => (E().axis === "v" ? [cx, L.h - cy] : [L.w - cx, cy]);
 // apply an edit to the lattice moves: f(point in real box units, weight, mirrored) -> new point; with Mirror the twins get the mirrored edit
 function editPts(L: { nx: number; ny: number; w: number; h: number }, base: number[], sel: number[], f: (x: number, y: number, wt: number, mir: boolean) => [number, number]): number[] {
-  const { nx, ny, w, h } = L, e = E(), wt = falloff(nx, ny, w, h, sel, e.fall, e.curve), wm = e.mirror ? falloff(nx, ny, w, h, sel.map((k) => twin(k, nx)), e.fall, e.curve) : null, out = [...base];
+  const { nx, ny, w, h } = L, e = E(), wt = falloff(nx, ny, w, h, sel, e.fall, e.curve), wm = e.mirror ? falloff(nx, ny, w, h, sel.map((k) => twin(k, nx, ny)), e.fall, e.curve) : null, out = [...base];
   for (let k = 0; k < nx * ny; k++) {
     const a = wt[k], b = wm ? wm[k] : 0; if (a <= 0 && b <= 0) continue;
     const i = k % nx, j = Math.floor(k / nx), x = (i / (nx - 1) + base[k * 2]) * w, y = (j / (ny - 1) + base[k * 2 + 1]) * h;
@@ -112,13 +115,13 @@ export function ffdTool(): ToolHandler {
       if (drag.kind === "box") { drag.p1 = p; repaint(); return; }
       const d = drag, L = d.L, a = affApply(L.Wi, d.p0.wx, d.p0.wy), b = affApply(L.Wi, p.wx, p.wy), [cx, cy] = d.c, sel = E().sel, mode = p.alt ? "rotate" : E().rts;
       let pts: number[];
-      if (mode === "move") { const dx = b[0] - a[0], dy = b[1] - a[1]; pts = editPts(L, d.pts0, sel, (x, y, wt, mir) => [x + (mir ? -dx : dx) * wt, y + dy * wt]); }
+      if (mode === "move") { const dx = b[0] - a[0], dy = b[1] - a[1]; pts = editPts(L, d.pts0, sel, (x, y, wt, mir) => { const [mx, my] = mir ? mirD(dx, dy) : [dx, dy]; return [x + mx * wt, y + my * wt]; }); }
       else {
         const rel = (q: [number, number]): [number, number] => [q[0] - L.B.x0 - cx, q[1] - L.B.y0 - cy], A = rel(a), Bv = rel(b);
         if (mode === "rotate") { const ang = Math.atan2(Bv[1], Bv[0]) - Math.atan2(A[1], A[0]);
-          pts = editPts(L, d.pts0, sel, (x, y, wt, mir) => { const [ox, oy] = mir ? [L.w - cx, cy] : [cx, cy], t = (mir ? -ang : ang) * wt, c = Math.cos(t), s = Math.sin(t); return [ox + (x - ox) * c - (y - oy) * s, oy + (x - ox) * s + (y - oy) * c]; }); }
+          pts = editPts(L, d.pts0, sel, (x, y, wt, mir) => { const [ox, oy] = mir ? mirC(L, cx, cy) : [cx, cy], t = (mir ? -ang : ang) * wt, c = Math.cos(t), s = Math.sin(t); return [ox + (x - ox) * c - (y - oy) * s, oy + (x - ox) * s + (y - oy) * c]; }); }
         else { const f = Math.hypot(Bv[0], Bv[1]) / Math.max(1e-6, Math.hypot(A[0], A[1]));
-          pts = editPts(L, d.pts0, sel, (x, y, wt, mir) => { const [ox, oy] = mir ? [L.w - cx, cy] : [cx, cy], k = 1 + (f - 1) * wt; return [ox + (x - ox) * k, oy + (y - oy) * k]; }); }
+          pts = editPts(L, d.pts0, sel, (x, y, wt, mir) => { const [ox, oy] = mir ? mirC(L, cx, cy) : [cx, cy], k = 1 + (f - 1) * wt; return [ox + (x - ox) * k, oy + (y - oy) * k]; }); }
       }
       S().preview(writeFfdKey(d.work, d.id, S().frame, pts));      // the mirrored twins turn / scale about the mirrored centre (w - cx)
     },
@@ -142,13 +145,13 @@ export function ffdTool(): ToolHandler {
       if (k === "w") { E().set({ rts: "move" }); return true; } if (k === "e") { E().set({ rts: "rotate" }); return true; } if (k === "t") { E().set({ rts: "scale" }); return true; }
       if (/^[1-6]$/.test(k)) { E().set({ tab: +k - 1 }); return true; }
       if (k.startsWith("arrow") && E().sel.length) { const st = e.shiftKey ? 10 : 1, z = S().view.zoom, dx = (k === "arrowleft" ? -st : k === "arrowright" ? st : 0) / z, dy = (k === "arrowup" ? -st : k === "arrowdown" ? st : 0) / z;
-        commitPts("FFD nudge", (_, __, L) => { const a = affApply(L.Wi, 0, 0), b = affApply(L.Wi, dx, dy), ox = b[0] - a[0], oy = b[1] - a[1]; return editPts(L, L.pts, E().sel, (x, y, wt, mir) => [x + (mir ? -ox : ox) * wt, y + oy * wt]); }); return true; }
+        commitPts("FFD nudge", (_, __, L) => { const a = affApply(L.Wi, 0, 0), b = affApply(L.Wi, dx, dy), ox = b[0] - a[0], oy = b[1] - a[1]; return editPts(L, L.pts, E().sel, (x, y, wt, mir) => { const [mx, my] = mir ? mirD(ox, oy) : [ox, oy]; return [x + mx * wt, y + my * wt]; }); }); return true; }
       return false;
     },
     overlay(x, px) {
       const sc = S().doc.scene, target = ffdTargetOf(sc);
       if (!target) { if (hover) { x.save(); x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#fff"; x.fillText("FFD: click an object (Ctrl = a part)", hover.wx + 12 * px, hover.wy); x.restore(); } return; }
-      const L = lattice(sc, target), e = E(), wt = falloff(L.nx, L.ny, L.w, L.h, e.sel, e.fall, e.curve), wm = e.mirror ? falloff(L.nx, L.ny, L.w, L.h, e.sel.map((k) => twin(k, L.nx)), e.fall, e.curve) : null;
+      const L = lattice(sc, target), e = E(), wt = falloff(L.nx, L.ny, L.w, L.h, e.sel, e.fall, e.curve), wm = e.mirror ? falloff(L.nx, L.ny, L.w, L.h, e.sel.map((k) => twin(k, L.nx, L.ny)), e.fall, e.curve) : null;
       if (e.showBones) for (const m of bonesOf(sc, target)) drawBones(x, px, sc, m, null);
       x.save(); x.lineWidth = 1 * px; x.strokeStyle = "rgba(150,156,168,0.95)";
       const Pk = (i: number, j: number) => L.P(j * L.nx + i);
@@ -191,8 +194,8 @@ export const ffdOps = {
     const X = sel.map((k) => (k % L.nx) / (L.nx - 1) + L.pts[k * 2]), Y = sel.map((k) => Math.floor(k / L.nx) / (L.ny - 1) + L.pts[k * 2 + 1]), out = [...L.pts];
     const tx = how === "left" ? Math.min(...X) : how === "right" ? Math.max(...X) : X.reduce((a, b) => a + b, 0) / X.length, ty = how === "top" ? Math.min(...Y) : how === "bottom" ? Math.max(...Y) : Y.reduce((a, b) => a + b, 0) / Y.length;
     sel.forEach((k) => { if (how === "left" || how === "hcentre" || how === "right") out[k * 2] = tx - (k % L.nx) / (L.nx - 1); else out[k * 2 + 1] = ty - Math.floor(k / L.nx) / (L.ny - 1); }); return out; }); },
-  numeric(mx: number, my: number, rot: number, sc: number) { commitPts("FFD transform", (_, __, L) => { const sel = selOrAll(L), [cx, cy] = centre(L, L.pts, sel), t = (rot * Math.PI) / 180;
-    return editPts(L, L.pts, sel, (x, y, wt) => { const k = 1 + (sc / 100 - 1) * wt, a = t * wt, c = Math.cos(a), s = Math.sin(a), X = (x - cx) * k, Y = (y - cy) * k; return [cx + X * c - Y * s + (mx / 100) * L.w * wt, cy + X * s + Y * c + (my / 100) * L.h * wt]; }); }); },
+  numeric(mx: number, my: number, rot: number, sw: number, sh = sw) { if (!mx && !my && !rot && sw === 100 && sh === 100) return; commitPts("FFD transform", (_, __, L) => { const sel = selOrAll(L), [cx, cy] = centre(L, L.pts, sel), t = (rot * Math.PI) / 180;
+    return editPts(L, L.pts, sel, (x, y, wt, mir) => { const kx = 1 + (sw / 100 - 1) * wt, ky = 1 + (sh / 100 - 1) * wt, a = (mir ? -t : t) * wt, c = Math.cos(a), s = Math.sin(a), [ox, oy] = mir ? mirC(L, cx, cy) : [cx, cy], X = (x - ox) * kx, Y = (y - oy) * ky, [dx, dy] = mir ? mirD((mx / 100) * L.w, (my / 100) * L.h) : [(mx / 100) * L.w, (my / 100) * L.h]; return [ox + X * c - Y * s + dx * wt, oy + X * s + Y * c + dy * wt]; }); }); },
   setKey() { commitPts("FFD set key", (_, __, L) => [...L.pts]); },
   shape(id: string) { const sh = FFD_SHAPE_TABS.flatMap(([, l]) => l).find((q) => q.id === id); if (!sh) return; commitPts("FFD preset: " + sh.name, (_, __, L) => { const add = shapePts(sh, L.nx, L.ny); return E().additive ? L.pts.map((v, k) => v + add[k]) : add; }); },
 };
@@ -208,21 +211,38 @@ function applyMine(it: Mine) {
   const f0 = S().frame, r = addFfdLayer(sc0, target, it.name, { nx: it.nx, ny: it.ny, keys: JSON.stringify(it.keys.map((k) => ({ ...k, f: k.f + f0 }))) }); E().set({ layer: r.id }); S().setScene(r.scene, "FFD clip: " + it.name);
 }
 
-// ---------------- the panel ----------------
-const Thumb = ({ pts, nx, ny }: { pts: number[]; nx: number; ny: number }) => {
-  const P = (i: number, j: number) => { const k = (j * nx + i) * 2; return [4 + (i / (nx - 1) + pts[k]) * 32, 4 + (j / (ny - 1) + pts[k + 1]) * 32].map((v) => Math.round(v * 10) / 10).join(" "); };
-  let d = ""; for (let j = 0; j < ny; j++) d += "M" + Array.from({ length: nx }, (_, i) => P(i, j)).join(" L"); for (let i = 0; i < nx; i++) d += "M" + Array.from({ length: ny }, (_, j) => P(i, j)).join(" L");
-  return <svg width="40" height="40" viewBox="0 0 40 40"><path d={d} fill="none" stroke="currentColor" strokeWidth="1" /></svg>;
+// ---------------- the panel (laid out as Cartoon Animator's FFD Editor: load / save, Additive, the 6 preset tabs with 4 thumbnails a
+// row, Modify: Move / Rotate / Scale, Mirror + axis, Align, Intensity, Flip, Average, Align to Root, Reset Selected / Reset All, Set Key;
+// then ours, folded: Falloff, Keys, Layers, Lattice (the pen button), Motion clips, Mine, Spring) ----------------
+// a preset thumbnail: the box (solid) and the shape it becomes (dashed), as CTA draws them
+const Thumb = ({ at }: { at: (X: number, Y: number) => [number, number] }) => {
+  const P = (X: number, Y: number) => { const d = at(X, Y); return [20 + (X + d[0] * 2.2) * 10, 20 + (Y + d[1] * 2.2) * 10].map((v) => Math.round(v * 10) / 10).join(" "); };      // the move drawn 2.2 x: readable at 40 px
+  const edge: [number, number][] = []; for (let k = 0; k <= 8; k++) edge.push([-1 + k / 4, -1]); for (let k = 1; k <= 8; k++) edge.push([1, -1 + k / 4]); for (let k = 1; k <= 8; k++) edge.push([1 - k / 4, 1]); for (let k = 1; k < 8; k++) edge.push([-1, 1 - k / 4]);
+  const d = "M" + edge.map(([X, Y]) => P(X, Y)).join(" L") + "Z", st = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
+  const inner = [-0.5, 0, 0.5].map((c) => "M" + st.map((v) => P(c, v)).join(" L") + " M" + st.map((v) => P(v, c)).join(" L")).join(" ");      // the inner lines (the Inner tab moves them)
+  return <svg width="40" height="40" viewBox="0 0 40 40"><rect x="10" y="10" width="20" height="20" fill="none" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1" /><path d={inner} fill="none" stroke="var(--accent, #4da3ff)" strokeOpacity="0.55" strokeWidth="0.8" /><path d={d} fill="rgba(77,163,255,0.12)" stroke="var(--accent, #4da3ff)" strokeWidth="1.3" strokeDasharray="3 2" /></svg>;
 };
+const Spin = ({ label, v, set, step = 1, cls }: { label: string; v: number; set: (v: number) => void; step?: number; cls?: string }) =>
+  <label className="ffd-spin"><span>{label}</span><input className={cls} type="number" step={step} value={v} onChange={(e) => set(+e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></label>;
+const Ico = ({ d }: { d: string }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="0"><path d={d} /></svg>;
 const Num = ({ label, v, set, min, max, step = 1, cls }: { label: string; v: number; set: (v: number) => void; min: number; max: number; step?: number; cls?: string }) =>
   <label className="prop slider"><span>{label}</span><input className={cls} type="range" min={min} max={max} step={step} value={v} onChange={(e) => set(+e.target.value)} /><code>{Math.round(v * 100) / 100}</code></label>;
+const ALIGN: [Parameters<typeof ffdOps.align>[0], string, string][] = [["top", "Align top", "M4 4h16 M8 7v10 M15 7v6"], ["bottom", "Align bottom", "M4 20h16 M8 7v10 M15 11v6"], ["left", "Align left", "M4 4v16 M7 8h10 M7 15h6"],
+  ["right", "Align right", "M20 4v16 M7 8h10 M11 15h6"], ["vcentre", "Centre vertically", "M4 12h16 M8 6v12 M15 8v8"], ["hcentre", "Centre horizontally", "M12 4v16 M6 8h12 M8 15h8"]];
 
+// the pen button's bone display (as CTA's: Show Bone, Color, Size, Opacity)
+function BoneDisplay() {
+  const e = useFfdEd(), b = useBoneEd();
+  return <div className="ffd-box"><div className="row"><label className="prop chk"><input type="checkbox" checked={e.showBones} onChange={(ev) => E().set({ showBones: ev.target.checked })} /><span>Show bones (B)</span></label>
+    <input type="color" value={b.color} title="Bone colour" onChange={(ev) => useBoneEd.getState().set({ color: ev.target.value })} /></div>
+    <Num label="Size" v={b.size} min={0.4} max={3} step={0.1} set={(v) => useBoneEd.getState().set({ size: v })} /><Num label="Opacity" v={b.opacity} min={0.1} max={1} step={0.05} set={(v) => useBoneEd.getState().set({ opacity: v })} /></div>;
+}
 export function FfdPanel() {
   const sc = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), sel = useApp((s) => s.selection), e = useFfdEd();
-  const [num, setNum] = useState({ x: 0, y: 0, r: 0, s: 100 }), [mine, setMine] = useState<Mine[]>(loadMine), [nm, setNm] = useState("");
+  const [num, setNum] = useState({ x: 0, y: 0, r: 0, w: 100, h: 100 }), [link, setLink] = useState(true), [mine, setMine] = useState<Mine[]>(loadMine), [nm, setNm] = useState(""), [q, setQ] = useState("");
   const target = sel[0] && sc.nodes[sel[0]] ? sel[0] : null;
-  if (!target) return <div className="ffd-panel"><h4>▦ FFD Editor</h4><p className="dim">Click an object on the canvas (Ctrl+click = one part) - the lattice appears round it. Moving points makes a key at the playhead.</p></div>;
-  const layers = ffdLayersOf({ ...sc, mods: (sc.mods ?? []).map((m) => (m.type === "ffd" && m.targets[0] === target ? { ...m, on: true } : m)) }, target).filter((m) => m.type === "ffd"), m = activeLayer(sc, target), L = m ? layerOf(m.p) : null;
+  if (!target) return <div className="ffd-panel"><div className="ffd-title">FFD Editor</div><p className="dim">Click an object on the canvas (Ctrl+click = one part). A lattice appears round it; moving points or picking a preset makes a key at the playhead.</p></div>;
+  const layers = (sc.mods ?? []).filter((m) => m.type === "ffd" && m.targets[0] === target), m = activeLayer(sc, target), L = m ? layerOf(m.p) : null;
   const edit = (patch: Partial<Modifier["p"]>, label: string, key?: string) => { if (!m) return; S().setScene(setFfdP(S().doc.scene, m.id, patch), label, key); };
   const setGrid = (nx: number, ny: number) => { if (!m || !L) return; nx = Math.max(FFD_MIN, Math.min(FFD_MAX, Math.round(nx))); ny = Math.max(FFD_MIN, Math.min(FFD_MAX, Math.round(ny)));
     const keys = L.keys.map((k) => ({ ...k, pts: resample(k.pts, L.nx, L.ny, L.mode, nx, ny, L.soft).map((v) => Math.round(v * 1e4) / 1e4) })); E().set({ sel: [] });
@@ -235,78 +255,98 @@ export function FfdPanel() {
   const setCurve = (f: number, c: FfdCurve) => { if (!m) return; S().setScene(setFfdKeys(S().doc.scene, m.id, keys.map((k) => (k.f === f ? { ...k, c } : k))), "FFD curve"); };
   const delKey = (f: number) => { if (!m) return; S().setScene(setFfdKeys(S().doc.scene, m.id, keys.filter((k) => k.f !== f)), "FFD delete key"); };
   const asp = (() => { const B = m ? ffdBox(sc, target, [m]) : restBox(sc, target); return (B.x1 - B.x0) / (B.y1 - B.y0 || 1); })();
-  return <div className="ffd-panel">
-    <h4>▦ FFD Editor <span className="dim">· {sc.nodes[target].name}</span></h4>
-    <Section id="ffd-layers" title="Layers (they add up)" defaultOpen>
-      {layers.map((q) => <div key={q.id} className={"row ffd-layer" + (q.id === m?.id ? " on" : "")}>
-        <input type="radio" checked={q.id === m?.id} onChange={() => E().set({ layer: q.id, sel: [] })} title="Edit this layer" />
-        <input className="ffd-name" value={q.name} onChange={(ev) => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).map((x) => (x.id === q.id ? { ...x, name: ev.target.value } : x)) }, "Rename FFD layer", "ffdname" + q.id)} />
-        <label title="Shown"><input type="checkbox" checked={(sc.mods ?? []).find((x) => x.id === q.id)?.on ?? true} onChange={(ev) => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).map((x) => (x.id === q.id ? { ...x, on: ev.target.checked } : x)) }, "FFD layer on / off")} />👁</label>
-        <label title="Solo: only this layer"><input type="checkbox" checked={q.p.solo === true} onChange={(ev) => S().setScene(setFfdP(S().doc.scene, q.id, { solo: ev.target.checked }), "FFD solo")} />S</label>
-        <button className="mini" title="Delete this layer" onClick={() => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).filter((x) => x.id !== q.id) }, "Delete FFD layer")}>✕</button>
+  const apply = (p: Partial<typeof num>) => { const n = { ...num, ...p }; setNum({ x: 0, y: 0, r: 0, w: 100, h: 100 }); ffdOps.numeric(n.x, n.y, n.r, n.w, n.h); };
+  const saveFile = () => { const it: Mine[] = m && L ? [{ id: "f" + Date.now().toString(36), name: m.name, kind: keys.length > 1 ? "clip" : "shape", nx: L.nx, ny: L.ny, keys: keys.length > 1 ? keys.map((k) => ({ ...k, f: k.f - keys[0].f })) : [{ f: 0, pts: layerPts(L, frame, 1, asp) }] }] : [];
+    const b = new Blob([JSON.stringify(it.length ? it : mine, null, 1)], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (m?.name ?? "ffd") + ".t2ffd"; a.click(); };
+  const loadFile = async (f: File) => { try { const l = JSON.parse(await f.text()) as Mine[]; const all = [...l, ...mine]; setMine(all); saveMine(all); if (l[0]) applyMine(l[0]); } catch { S().say("Not an FFD preset file (.t2ffd)"); } };
+  const [tab, shapes, ico] = FFD_SHAPE_TABS[Math.min(e.tab, FFD_SHAPE_TABS.length - 1)];
+  const two = e.sel.length >= 2;
+  return <div className="ffd-panel cta">
+    <div className="ffd-title">FFD Editor <span className="dim">· {sc.nodes[target].name}</span><button className="mini ffd-close" title="Close the FFD Editor (keys stay)" onClick={() => S().setTool("select")}>✕</button></div>
+    <Section id="ffd-presets" title="Presets" defaultOpen>
+    <div className="ffd-top">
+      <label className="ffd-ibtn" title="Load FFD presets / a clip (.t2ffd)"><Ico d="M3 7h6l2 2h10v10H3z M3 7v12" /><input type="file" accept=".t2ffd,.json" hidden onChange={(ev) => { const f = ev.target.files?.[0]; if (f) void loadFile(f); }} /></label>
+      <button className="ffd-ibtn" title="Save this lattice shape / clip (.t2ffd)" onClick={saveFile}><Ico d="M5 4h12l3 3v13H5z M8 4v5h8V4 M8 20v-6h8v6" /></button>
+      <span className="ffd-sp" />
+      <label className="ffd-add" title="Additive: a preset is added to the shape at the playhead (several stack); off = it replaces it"><input className="ffd-additive" type="checkbox" checked={e.additive} onChange={(ev) => E().set({ additive: ev.target.checked })} />Additive</label>
+      <button className={"ffd-ibtn" + (e.lattice ? " on" : "")} title="Display and lattice settings: show bones, bone colour / size / opacity; rows / columns, mode, softness, mesh detail, in-betweens" onClick={() => E().set({ lattice: !e.lattice })}><Ico d="M4 20l3-1 11-11-2-2L5 17z M14 6l2 2" /></button>
+    </div>
+    {e.lattice ? <BoneDisplay /> : null}
+    {e.lattice && m && L ? <div className="ffd-box ffd-lattice-box">
+      <div className="row"><label className="prop"><span>Columns</span><input className="ffd-nx" type="number" min={FFD_MIN} max={FFD_MAX} value={L.nx} disabled={L.mode === "persp"} onChange={(ev) => setGrid(+ev.target.value, L.ny)} /></label>
+        <label className="prop"><span>Rows</span><input className="ffd-ny" type="number" min={FFD_MIN} max={FFD_MAX} value={L.ny} disabled={L.mode === "persp"} onChange={(ev) => setGrid(L.nx, +ev.target.value)} /></label></div>
+      <div className="row">{[3, 5, 8, 12].map((n) => <button key={n} className="mini" onClick={() => setGrid(n, n)}>{n}×{n}</button>)}<button className="mini" disabled={L.nx * 2 - 1 > FFD_MAX || L.mode === "persp"} title="A row / column between every two (the shape is kept)" onClick={() => { const keys2 = L.keys.map((k) => ({ ...k, pts: subdivide(k.pts, L.nx, L.ny, L.mode, L.soft).pts })); S().setScene(setFfdKeys(setFfdP(S().doc.scene, m.id, { nx: L.nx * 2 - 1, ny: L.ny * 2 - 1 }), m.id, keys2), "FFD subdivide"); }}>Subdivide</button></div>
+      <label className="prop"><span>Mode</span><select className="ffd-mode" value={L.mode} onChange={(ev) => setMode(ev.target.value as FfdMode)}><option value="smooth">Smooth</option><option value="straight">Straight cells</option><option value="persp">Perspective (2 × 2)</option></select></label>
+      <Num label="Softness" v={L.soft} min={0} max={1} step={0.01} set={(v) => edit({ soft: v }, "FFD softness", "ffdsoft")} />
+      <label className="prop"><span>Mesh detail</span><select value={L.detail} onChange={(ev) => edit({ detail: +ev.target.value }, "FFD mesh detail")}><option value={1}>Normal</option><option value={2}>Fine</option><option value={3}>Ultra</option></select></label>
+      <label className="prop chk" title="A part that turns between two keys keeps its size"><input type="checkbox" checked={L.arc} onChange={(ev) => edit({ arc: ev.target.checked }, "FFD in-betweens")} /><span>Arc in-betweens</span></label>
+    </div> : null}
+    <div className="ffd-tabs2">{FFD_SHAPE_TABS.map(([t, , d], i) => <button key={t} className={e.tab === i ? "on" : ""} title={`${i + 1} · ${t}`} onClick={() => E().set({ tab: i })}><Ico d={d} /></button>)}</div>
+    <div className="ffd-grid4" title={tab}>{shapes.map((sh) => <button key={sh.id} className="ffd-shape" data-shape={sh.id} title={sh.name} onClick={() => ffdOps.shape(sh.id)}><Thumb at={sh.at} /></button>)}</div>
+    <div className="ffd-note dim">{tab} · {shapes.length} presets · {e.additive ? "added to" : "replaces"} the shape at frame {frame}{void ico}</div>
+    </Section>
+    <Section id="ffd-modify" title="Modify" defaultOpen>
+      <div className="row ffd-rts">{(["move", "rotate", "scale"] as Rts[]).map((r) => <button key={r} className={e.rts === r ? "on" : ""} onClick={() => E().set({ rts: r })} title={(r === "move" ? "W" : r === "rotate" ? "E (or Alt + drag)" : "T") + " - what a drag on the canvas does"}>{r === "move" ? "✥ Move" : r === "rotate" ? "⟳ Rotate" : "⤢ Scale"}</button>)}<span className="dim">{e.sel.length ? `${e.sel.length} point${e.sel.length > 1 ? "s" : ""}` : "all points"}</span></div>
+      <div className="ffd-lbl">Move :</div>
+      <div className="row"><Spin label="X" v={num.x} set={(v) => apply({ x: v })} cls="ffd-mx" /><Spin label="Y" v={num.y} set={(v) => apply({ y: v })} cls="ffd-my" /></div>
+      <div className="ffd-lbl">Rotate :</div>
+      <div className="row"><Spin label="X" v={num.r} set={(v) => apply({ r: v })} cls="ffd-rot" /></div>
+      <div className="ffd-lbl">Scale :</div>
+      <div className="row"><Spin label="W" v={num.w} set={(v) => (link ? apply({ w: v, h: v }) : apply({ w: v }))} cls="ffd-sw" /><button className={"mini ffd-link" + (link ? " on" : "")} title="Keep W and H together" onClick={() => setLink(!link)}>🔗</button><Spin label="H" v={num.h} set={(v) => (link ? apply({ w: v, h: v }) : apply({ h: v }))} cls="ffd-sh" /></div>
+      <div className="row"><label className="prop chk ffd-mirror-l" title="M: the twin points move mirrored with the ones you edit"><input className="ffd-mirror" type="checkbox" checked={e.mirror} onChange={(ev) => E().set({ mirror: ev.target.checked })} /><span>Mirror</span></label>
+        <select className="ffd-axis" disabled={!e.mirror} value={e.axis} onChange={(ev) => E().set({ axis: ev.target.value as "h" | "v" })}><option value="h">Horizontal</option><option value="v">Vertical</option></select>
+        <button className="mini" disabled={!e.sel.length} title="Copy the selected points' moves to their twins now" onClick={() => ffdOps.mirror(e.axis)}>Copy to twins</button></div>
+      <div className="row ffd-align"><span className="ffd-lbl">Align :</span>{ALIGN.map(([h, t, d]) => <button key={h} className="ffd-ibtn sm" disabled={!two} title={t + " (2 or more points)"} onClick={() => ffdOps.align(h)}><Ico d={d} /></button>)}</div>
+      <div className="row"><span className="ffd-lbl">Intensity :</span><button className="ffd-ibtn sm ffd-plus" title="Stronger (the moves × 1.15)" onClick={() => ffdOps.intensity(1.15)}>＋</button><button className="ffd-ibtn sm ffd-minus" title="Weaker (× 0.85)" onClick={() => ffdOps.intensity(0.85)}>−</button>
+        <span className="ffd-sp" /><span className="ffd-lbl">Flip :</span><button className="ffd-ibtn sm" title="Flip horizontally" onClick={() => ffdOps.flip("h")}><Ico d="M12 3v18 M9 7L4 12l5 5z M15 7l5 5-5 5z" /></button><button className="ffd-ibtn sm" title="Flip vertically" onClick={() => ffdOps.flip("v")}><Ico d="M3 12h18 M7 9l5-5 5 5z M7 15l5 5 5-5z" /></button></div>
+      <hr />
+      <button className="ffd-wide" title="A: even out the lattice from its 4 corners" onClick={() => ffdOps.average()}>Average</button>
+      <button className="ffd-wide" title="The shape kept, moved back to where it rests" onClick={() => ffdOps.alignRoot()}>Align to Root</button>
+      <div className="row"><button className="ffd-wide half" disabled={!e.sel.length} onClick={() => ffdOps.reset(false)}>Reset Selected</button><button className="ffd-wide half ffd-reset" onClick={() => ffdOps.reset(true)}>Reset All</button></div>
+      <button className="ffd-wide pri ffd-setkey" onClick={() => ffdOps.setKey()}>Set Key{here ? "" : ` (frame ${frame})`}</button>
+    </Section>
+    <Section id="ffd-falloff" title="Falloff (soft selection)" note={e.fall ? e.fall + " %" : "off"} defaultOpen>
+      <Num label="Radius %" v={e.fall} min={0} max={100} cls="ffd-fall" set={(v) => E().set({ fall: v })} />
+      <label className="prop"><span>Curve</span><select className="ffd-curve-fall" value={e.curve} onChange={(ev) => E().set({ curve: ev.target.value as Curve })}><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="sharp">Sharp</option><option value="sphere">Round</option></select></label>
+      <p className="dim">The points round the ones you drag follow, less the farther they are: one smooth curve, no stretched spot.</p>
+    </Section>
+    <Section id="ffd-keys" title={`Keys (${keys.length})`}>
+      {prev ? <label className="prop"><span>Curve {prev.f} →</span><select className="ffd-curve" value={prev.c ?? "smooth"} onChange={(ev) => setCurve(prev.f, ev.target.value as FfdCurve)}>{FFD_CURVES.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select></label> : <p className="dim">No keys yet: move points or pick a preset.</p>}
+      <div className="ffd-keys">{keys.map((k) => <div key={k.f} className={"row" + (k === here ? " on" : "")}><button className="mini" onClick={() => S().setFrame(k.f)}>◆ {k.f}</button><span className="dim">{FFD_CURVES.find((c) => c[0] === (k.c ?? "smooth"))?.[1]}</span><button className="mini" onClick={() => delKey(k.f)} title="Delete this key">✕</button></div>)}</div>
+    </Section>
+    <Section id="ffd-layers" title={`Layers (${layers.length})`} note={m ? m.name : ""}>
+      {layers.map((qq) => <div key={qq.id} className={"row ffd-layer" + (qq.id === m?.id ? " on" : "")}>
+        <input type="radio" checked={qq.id === m?.id} onChange={() => E().set({ layer: qq.id, sel: [] })} title="Edit this layer" />
+        <input className="ffd-name" value={qq.name} onChange={(ev) => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).map((x) => (x.id === qq.id ? { ...x, name: ev.target.value } : x)) }, "Rename FFD layer", "ffdname" + qq.id)} />
+        <label title="Shown"><input type="checkbox" checked={qq.on} onChange={(ev) => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).map((x) => (x.id === qq.id ? { ...x, on: ev.target.checked } : x)) }, "FFD layer on / off")} />👁</label>
+        <label title="Solo: only this layer"><input type="checkbox" checked={qq.p.solo === true} onChange={(ev) => S().setScene(setFfdP(S().doc.scene, qq.id, { solo: ev.target.checked }), "FFD solo")} />S</label>
+        <button className="mini" title="Delete this layer" onClick={() => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).filter((x) => x.id !== qq.id) }, "Delete FFD layer")}>✕</button>
       </div>)}
       <button className="ffd-new" onClick={() => { const r = addFfdLayer(S().doc.scene, target, "FFD " + (layers.length + 1), {}); E().set({ layer: r.id, sel: [] }); S().setScene(r.scene, "New FFD layer"); }}>+ New layer</button>
       {m ? <label className="prop slider"><span>Intensity</span><KeyBtn id={MODK + m.id} p="p.intensity" /><input className="ffd-intensity" type="range" min={0} max={2} step={0.01} value={Number(m.p.intensity ?? 1)} onChange={(ev) => edit({ intensity: +ev.target.value }, "FFD intensity", "ffdint" + m.id)} /><code>{Math.round(Number(m.p.intensity ?? 1) * 100)} %</code></label> : null}
     </Section>
-    {m && L ? <>
-      <Section id="ffd-lattice" title="Lattice" defaultOpen>
-        <div className="row"><label className="prop"><span>Cols</span><input className="ffd-nx" type="number" min={FFD_MIN} max={FFD_MAX} value={L.nx} disabled={L.mode === "persp"} onChange={(ev) => setGrid(+ev.target.value, L.ny)} /></label>
-          <label className="prop"><span>Rows</span><input className="ffd-ny" type="number" min={FFD_MIN} max={FFD_MAX} value={L.ny} disabled={L.mode === "persp"} onChange={(ev) => setGrid(L.nx, +ev.target.value)} /></label></div>
-        <div className="row"><button title="Add a row / column between every two (the shape is kept)" onClick={() => { const keys2 = L.keys.map((k) => ({ ...k, pts: subdivide(k.pts, L.nx, L.ny, L.mode, L.soft).pts })); S().setScene(setFfdKeys(setFfdP(S().doc.scene, m.id, { nx: L.nx * 2 - 1, ny: L.ny * 2 - 1 }), m.id, keys2), "FFD subdivide"); }} disabled={L.nx * 2 - 1 > FFD_MAX || L.mode === "persp"}>Subdivide</button>
-          {[3, 5, 8, 12].map((n) => <button key={n} className="mini" onClick={() => setGrid(n, n)}>{n}×{n}</button>)}</div>
-        <label className="prop"><span>Mode</span><select className="ffd-mode" value={L.mode} onChange={(ev) => setMode(ev.target.value as FfdMode)}><option value="smooth">Smooth (through the points)</option><option value="straight">Straight cells</option><option value="persp">Perspective (2 x 2)</option></select></label>
-        <Num label="Softness" v={L.soft} min={0} max={1} step={0.01} set={(v) => edit({ soft: v }, "FFD softness", "ffdsoft")} />
-        <label className="prop"><span>Mesh detail</span><select value={L.detail} onChange={(ev) => edit({ detail: +ev.target.value }, "FFD mesh detail")}><option value={1}>Normal</option><option value={2}>Fine</option><option value={3}>Ultra</option></select></label>
-        <label className="prop chk" title="Arc: a part that turns between two keys keeps its size; Straight: points go on straight lines"><input type="checkbox" checked={L.arc} onChange={(ev) => edit({ arc: ev.target.checked }, "FFD in-betweens")} /><span>Arc in-betweens</span></label>
-      </Section>
-    </> : null}
-    <Section id="ffd-edit" title="Edit points" defaultOpen>
-      <div className="row ffd-rts">{(["move", "rotate", "scale"] as Rts[]).map((r) => <button key={r} className={e.rts === r ? "on" : ""} onClick={() => E().set({ rts: r })} title={r === "move" ? "W" : r === "rotate" ? "E (or Alt + drag)" : "T"}>{r === "move" ? "✥ Move" : r === "rotate" ? "⟳ Rotate" : "⤢ Scale"}</button>)}</div>
-      <Num label="Falloff radius %" v={e.fall} min={0} max={100} cls="ffd-fall" set={(v) => E().set({ fall: v })} />
-      <label className="prop"><span>Falloff</span><select className="ffd-curve-fall" value={e.curve} onChange={(ev) => E().set({ curve: ev.target.value as Curve })}><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="sharp">Sharp</option><option value="sphere">Round</option></select></label>
-      <label className="prop chk" title="M: the left / right twin points move mirrored with the ones you drag"><input className="ffd-mirror" type="checkbox" checked={e.mirror} onChange={(ev) => E().set({ mirror: ev.target.checked })} /><span>Mirror edit (M)</span></label>
-      <div className="row"><span className="dim">{e.sel.length} selected</span><button className="mini" onClick={() => E().set({ sel: L ? Array.from({ length: L.nx * L.ny }, (_, k) => k) : [] })}>All</button><button className="mini" onClick={() => E().set({ sel: [] })}>None</button></div>
-      <div className="row"><label className="prop"><span>Move X %</span><input type="number" value={num.x} onChange={(ev) => setNum({ ...num, x: +ev.target.value })} /></label><label className="prop"><span>Y %</span><input type="number" value={num.y} onChange={(ev) => setNum({ ...num, y: +ev.target.value })} /></label></div>
-      <div className="row"><label className="prop"><span>Rotate °</span><input type="number" value={num.r} onChange={(ev) => setNum({ ...num, r: +ev.target.value })} /></label><label className="prop"><span>Scale %</span><input type="number" value={num.s} onChange={(ev) => setNum({ ...num, s: +ev.target.value })} /></label>
-        <button onClick={() => ffdOps.numeric(num.x, num.y, num.r, num.s)}>Apply</button></div>
-      <div className="row"><button onClick={() => ffdOps.mirror("h")} disabled={!e.sel.length} title="Copy the selected points' moves to their left / right twins">Mirror ↔</button><button onClick={() => ffdOps.mirror("v")} disabled={!e.sel.length}>Mirror ↕</button>
-        <button onClick={() => ffdOps.flip("h")}>Flip ↔</button><button onClick={() => ffdOps.flip("v")}>Flip ↕</button></div>
-      <div className="row ffd-align">{([["left", "⇤"], ["hcentre", "↔"], ["right", "⇥"], ["top", "⤒"], ["vcentre", "↕"], ["bottom", "⤓"]] as const).map(([h, i]) => <button key={h} className="mini" title={"Align " + h} onClick={() => ffdOps.align(h)}>{i}</button>)}</div>
-      <div className="row"><button onClick={() => ffdOps.average()} title="A: even out the lattice from its 4 corners">Average</button><button onClick={() => ffdOps.alignRoot()} title="Move the shape back to where it rests (the shape is kept)">Align to root</button></div>
-      <div className="row"><span>Intensity</span><button className="ffd-minus" onClick={() => ffdOps.intensity(0.85)}>−</button><button className="ffd-plus" onClick={() => ffdOps.intensity(1.15)}>+</button>
-        <button onClick={() => ffdOps.reset(false)} disabled={!e.sel.length}>Reset selected</button><button className="ffd-reset" onClick={() => ffdOps.reset(true)}>Reset all (R)</button></div>
-      <div className="row"><button className="ffd-setkey" onClick={() => ffdOps.setKey()}>◆ Set key at {frame}</button><label className="prop chk"><input type="checkbox" checked={e.showBones} onChange={(ev) => E().set({ showBones: ev.target.checked })} /><span>Show bones (B)</span></label></div>
-    </Section>
-    {m ? <Section id="ffd-keys" title={`Keys (${keys.length})`} defaultOpen>
-      {prev ? <label className="prop"><span>Curve from {prev.f}</span><select className="ffd-curve" value={prev.c ?? "smooth"} onChange={(ev) => setCurve(prev.f, ev.target.value as FfdCurve)}>{FFD_CURVES.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select></label> : null}
-      <div className="ffd-keys">{keys.map((k) => <div key={k.f} className={"row" + (k === here ? " on" : "")}><button className="mini" onClick={() => S().setFrame(k.f)}>◆ {k.f}</button><span className="dim">{FFD_CURVES.find((c) => c[0] === (k.c ?? "smooth"))?.[1]}</span><button className="mini" onClick={() => delKey(k.f)} title="Delete this key">✕</button></div>)}</div>
-    </Section> : null}
-    <Section id="ffd-presets" title="Presets (1 - 6)" defaultOpen>
-      <div className="row ffd-tabs">{FFD_SHAPE_TABS.map(([t], i) => <button key={t} className={e.tab === i ? "on" : ""} onClick={() => E().set({ tab: i })}>{i + 1} {t}</button>)}</div>
-      <label className="prop chk" title="Add the preset to the shape at the playhead instead of replacing it"><input className="ffd-additive" type="checkbox" checked={e.additive} onChange={(ev) => E().set({ additive: ev.target.checked })} /><span>Additive</span></label>
-      <div className="ffd-grid">{FFD_SHAPE_TABS[e.tab][1].map((sh) => <button key={sh.id} className="ffd-shape" data-shape={sh.id} title={sh.name} onClick={() => ffdOps.shape(sh.id)}><Thumb pts={shapePts(sh, 5, 5)} nx={5} ny={5} /><span>{sh.name}</span></button>)}</div>
-    </Section>
     <Section id="ffd-clips" title={`Motion clips (${CLIPS.length})`}>
-      {CLIP_CATS.map(([c, label]) => <div key={c}><div className="dim">{label}</div><div className="ffd-grid">{CLIPS.filter((q) => q.cat === c).map((q) => <button key={q.id} className="ffd-clip" data-clip={q.id} title={`${q.name} · ${q.len} frames${q.loop ? " · loops" : ""}: added as a new layer at the playhead`} onClick={() => { const r = applyClip(S().doc.scene, target, q.id, frame); if (r) { E().set({ layer: r.id }); S().setScene(r.scene, "FFD clip: " + q.name); } }}><span>{q.name}</span></button>)}</div></div>)}
+      <input className="ffd-q" placeholder="Search: hop, melt, wobble…" value={q} onChange={(ev) => setQ(ev.target.value)} />
+      {CLIP_CATS.map(([c, label, subs]) => { const inCat = CLIPS.filter((x) => x.cat === c && (!q || x.name.toLowerCase().includes(q.toLowerCase()))); if (!inCat.length) return null;
+        return <details key={c} className="ffd-cat" open={!!q}><summary>{label} <span className="dim">{inCat.length}</span></summary>
+          {subs.map((sb) => { const l = inCat.filter((x) => x.sub === sb); return l.length ? <div key={sb}><div className="dim ffd-sub">{sb}</div><div className="ffd-clipgrid">{l.map((x) => <button key={x.id} className="ffd-clip" data-clip={x.id} title={`${x.name} · ${x.len} frames${x.loop ? " · loops" : ""}${x.tr ? " · moves the object" : ""}: a new layer at frame ${frame}`} onClick={() => { const r = applyClip(S().doc.scene, target, x.id, frame); if (r) { E().set({ layer: r.id }); S().setScene(r.scene, "FFD clip: " + x.name); } }}>{x.name}</button>)}</div></div> : null; })}
+        </details>; })}
     </Section>
     <Section id="ffd-mine" title={`Mine (${mine.length})`}>
       <div className="row"><input placeholder="name" value={nm} onChange={(ev) => setNm(ev.target.value)} />
         <button disabled={!m} onClick={() => { if (!m || !L) return; const it: Mine = { id: "m" + Date.now().toString(36), name: nm.trim() || "My shape", kind: "shape", nx: L.nx, ny: L.ny, keys: [{ f: 0, pts: layerPts(L, frame, 1, asp) }] }, l = [it, ...mine]; setMine(l); saveMine(l); S().say(`Saved "${it.name}" (shape)`); }}>Save shape</button>
         <button disabled={!m || keys.length < 2} onClick={() => { if (!m || !L) return; const f0 = keys[0].f, it: Mine = { id: "m" + Date.now().toString(36), name: nm.trim() || "My clip", kind: "clip", nx: L.nx, ny: L.ny, keys: keys.map((k) => ({ ...k, f: k.f - f0 })) }, l = [it, ...mine]; setMine(l); saveMine(l); S().say(`Saved "${it.name}" (clip, ${keys.length} keys)`); }}>Save clip</button></div>
-      <div className="row"><button onClick={() => { const b = new Blob([JSON.stringify(mine, null, 1)], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "my-ffd-presets.t2ffd"; a.click(); }}>Save to file…</button>
-        <label className="btn">Load file…<input type="file" accept=".t2ffd,.json" hidden onChange={async (ev) => { const f = ev.target.files?.[0]; if (!f) return; try { const l = [...(JSON.parse(await f.text()) as Mine[]), ...mine]; setMine(l); saveMine(l); } catch { S().say("Not an FFD preset file"); } }} /></label></div>
-      <div className="ffd-grid">{mine.map((it) => <div key={it.id} className="ffd-mine"><button onClick={() => applyMine(it)} title={it.kind === "clip" ? `${it.keys.length} keys: a new layer at the playhead` : "Put on the key at the playhead"}><Thumb pts={it.nx * it.ny * 2 === it.keys[0].pts.length ? it.keys[it.keys.length > 1 ? Math.floor(it.keys.length / 2) : 0].pts : cageRest(2, 2).flat().map(() => 0)} nx={it.nx} ny={it.ny} /><span>{it.kind === "clip" ? "▶ " : ""}{it.name}</span></button><button className="mini" onClick={() => { const l = mine.filter((q) => q.id !== it.id); setMine(l); saveMine(l); }}>✕</button></div>)}</div>
+      <div className="ffd-clipgrid">{mine.map((it) => <div key={it.id} className="ffd-mine"><button onClick={() => applyMine(it)} title={it.kind === "clip" ? `${it.keys.length} keys: a new layer at the playhead` : "Put on the key at the playhead"}>{it.kind === "clip" ? "▶ " : ""}{it.name}</button><button className="mini" onClick={() => { const l = mine.filter((x) => x.id !== it.id); setMine(l); saveMine(l); }}>✕</button></div>)}</div>
     </Section>
-    {m ? <Section id="ffd-spring" title="Spring on FFD (jelly follow-through)">
-      <label className="prop chk"><input className="ffd-spr" type="checkbox" checked={m.p.sprOn === true} onChange={(ev) => edit({ sprOn: ev.target.checked }, "FFD spring")} /><span>Spring: the lattice lags and wobbles when the object moves</span></label>
+    {m ? <Section id="ffd-spring" title="Spring (jelly follow-through)" note={m.p.sprOn === true ? "on" : "off"}>
+      <label className="prop chk"><input className="ffd-spr" type="checkbox" checked={m.p.sprOn === true} onChange={(ev) => edit({ sprOn: ev.target.checked }, "FFD spring")} /><span>The lattice lags and wobbles when the object moves</span></label>
       {m.p.sprOn === true ? <>
-        <label className="prop"><span>Preset</span><select value={String(m.p.sprPreset ?? "jelly")} onChange={(ev) => { const pr = SPRING_PRESETS.find((q) => q.id === ev.target.value)!; edit({ sprPreset: pr.id, sprB: pr.s.bounce, sprS: pr.s.speed, sprG: pr.s.gravity }, "FFD spring preset"); }}>{SPRING_PRESETS.map((q) => <option key={q.id} value={q.id}>{q.name} - {q.note}</option>)}</select></label>
+        <label className="prop"><span>Preset</span><select value={String(m.p.sprPreset ?? "jelly")} onChange={(ev) => { const pr = SPRING_PRESETS.find((x) => x.id === ev.target.value)!; edit({ sprPreset: pr.id, sprB: pr.s.bounce, sprS: pr.s.speed, sprG: pr.s.gravity }, "FFD spring preset"); }}>{SPRING_PRESETS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <Num label="Bounciness" v={Number(m.p.sprB ?? 90)} min={0} max={100} set={(v) => edit({ sprB: v }, "FFD spring", "ffdsprb")} />
         <Num label="Speed" v={Number(m.p.sprS ?? 35)} min={0} max={100} set={(v) => edit({ sprS: v }, "FFD spring", "ffdsprs")} />
         <Num label="Gravity" v={Number(m.p.sprG ?? 5)} min={-100} max={100} set={(v) => edit({ sprG: v }, "FFD spring", "ffdsprg")} />
         <Num label="Strength" v={Number(m.p.sprK ?? 1)} min={0} max={2} step={0.01} set={(v) => edit({ sprK: v }, "FFD spring", "ffdsprk")} />
-        <label className="prop"><span>Stays still at</span><select value={String(m.p.sprAnchor ?? "bottom")} onChange={(ev) => edit({ sprAnchor: ev.target.value }, "FFD spring anchor")}>{[["bottom", "Bottom"], ["top", "Top"], ["left", "Left"], ["right", "Right"], ["centre", "Centre"], ["none", "Nothing (all wobbles)"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-        <p className="dim">The spring reacts to the object's own motion (its keys, its parents). Press Play to see it.</p>
+        <label className="prop"><span>Still side</span><select value={String(m.p.sprAnchor ?? "bottom")} onChange={(ev) => edit({ sprAnchor: ev.target.value }, "FFD spring anchor")}>{[["bottom", "Bottom"], ["top", "Top"], ["left", "Left"], ["right", "Right"], ["centre", "Centre"], ["none", "None"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       </> : null}
     </Section> : null}
   </div>;
