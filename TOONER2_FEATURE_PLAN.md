@@ -556,3 +556,46 @@ group, character or character part; bend it by its points; it keys itself; prese
   lags then settles; on a character after bones; save / load round trip; the GPU warp = the CPU outline within 0.5 px) + browser (open
   FFD on a prop, drag a point -> a key on the timeline, box select + scale, soft select, mirror, perspective on a 2x2, add a preset ->
   a clip bar, intensity, save as clip -> Mine -> apply to the character during a walk, undo) + pictures (a sheet of every preset).
+### V5.1 plan (proposed 2026-12-06, waiting for approval; owner's video + "keep it on the canvas ... show the widget and the settings in the right hand sidebar"; mockup tests/browser/mockups-v5b-canvas.py -> m13)
+3D Motion moves onto the main canvas, becomes a tool to MAKE poses and motions (not only apply them), records bone drags, and its
+camera is keyable. Replaces the V5 window.
+- **No window, one canvas:** Pose mode > **🎥 3D motion** turns the right sidebar into the 3D Motion panel and puts the **3D widget** on
+  the main canvas (a floating card next to the character: the 3D dummy of the character's current pose on a grid, the projection
+  camera on its ring; drag the card to move it, ▾ to fold it, ✕ = leave 3D Motion). Everything plays on the main canvas with the
+  main timeline and its transport (Space, loop, speed) - no second canvas, no second timeline. Esc / ✕ leaves; keys stay.
+- **The sidebar panel (tabs):** **Motions** (the 164 library motions + Mine + BVH import, search, categories) · **Pose** (below) ·
+  **Projection** (dial, angle, chips, turn with the motion, lock to hip) · **Motion** / **Body** / **Camera** (the V5 settings).
+- **On the timeline, many motions and poses:** **＋ Add at playhead** puts the chosen motion there as keys (blend in from what is
+  before it, blend out into what comes after); add another one later at another frame - a walk, then a fight idle, then a pose.
+  Each added motion is one undo and shows as a labelled band on the character's timeline row (name, projection); click a band =
+  its settings come back in the panel and change it live (re-made in place); ✕ on the band removes its keys. The preview is live
+  while you change settings (only the band being edited is re-made).
+- **Keyable camera:** the projection angle has a ◆ (and the timeline row "3D camera"): key 45 deg at frame 0 and -90 at frame 48 and the
+  camera orbits during the motion - every frame is projected at the keyed angle (curves as other keys). Camera tracking (follow,
+  smooth, lead) keys the scene camera as before.
+- **Pose tab - make poses with the widget:** the 3D dummy shows the character's pose at the playhead. Click a joint in the widget
+  (or a bone on the canvas): **FK** = drag to turn that bone (in 3D: across the view = side to side, up / down = toward / away from
+  you; the turning ring shows), **IK** = drag a hand / foot and the arm / leg follows (the elbow / knee bends its own way); the 2D
+  character follows live, from the projection angle. **Auto key** writes the pose at the playhead (or ◆ Key pose). Mirror pose,
+  Copy / Paste pose, Reset bone. The 665 library poses are here too (search, categories; click = keyed at the playhead, blend
+  frames), and **Save pose** keeps yours in Mine.
+- **Motion record (bones):** **● Record** - the timeline plays (at 0.25x / 0.5x / 1x, optional 1 s count-in, loop the range) and
+  whatever bone / hand / foot you drag (FK or IK, on the canvas or in the widget) is keyed on every frame while you hold it; let go
+  and drag another one on the next pass (layering). Only the bones you touch get keys in the recorded range; **Reduce keys**
+  (0..100 %) thins them to the fewest keys that keep the curve; one undo per pass.
+- **True 3D for every view (fixes "hands and legs cutting out on rotation"):** today a bone's on-screen angle is a blend (side x cos +
+  forward x sin, shortened), so a pose aimed at the camera collapses seen from the front / back (Fight Idle's guard: the forearms
+  hang down at 0 and 180 deg). New: each bone's two angles are turned into its 3D direction down the chain (a parent's forward swing
+  carries its children), turned by the view and projected - screen angle + length from the real projection; the per-view rests
+  (V4) stay; posing / IK / the 3D widget use the same maths. Checked like V4: every library motion x 8 views x 3 kinds.
+- **Speed:** one canvas; a drag shows a draft (done 2026-12-06), only the edited band is re-made, the widget is a light SVG.
+- **Not in V5.1:** FBX (V5b), hand / finger poses, the 2D motion key editor with constraints, Motion Pilot by mouse (E6).
+- **Decisions for the owner:** (1) the widget floats on the canvas (draggable, foldable) - or docked at the top of the sidebar?
+  (2) Record keys every frame and then Reduce (default 60 %), or keep every frame? (3) True 3D first (it changes how every motion
+  looks from the front / back), then the panel - or all together?
+- **Tests:** unit (true 3D: a forearm raised toward the camera points up seen from the front; the old views unchanged where nothing
+  points at the camera; IK reaches in 3D; every motion x 8 views x 3 kinds: ground, joints, no pops; keyed camera angle -> the view
+  per frame; two motions added at two frames = both bands, blend between; record: a drag during playback -> keys on that bone only,
+  Reduce keeps the curve within 1 deg) + browser (3D Motion on the canvas: the widget + the sidebar, no second canvas; add two motions,
+  click a band and change it; key the camera at two frames; pose a bone in the widget (FK) and a hand (IK) -> keys; record a drag ->
+  keys; undo; the dial drag stays smooth).
