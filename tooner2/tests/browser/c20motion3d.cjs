@@ -90,14 +90,14 @@ function bvh(n) {
   await p.click(".m3-rec-btn"); await wait(100); jb = await p.locator('.m3-wid .m3-joint[data-j="haR"]').boundingBox();
   await p.mouse.move(jb.x + jb.width / 2, jb.y + jb.height / 2); await p.mouse.down();
   for (let i = 0; i < 10; i++) { await p.mouse.move(jb.x + jb.width / 2 + 25 * Math.sin(i / 2), jb.y + jb.height / 2 - 20 * Math.cos(i / 2), { steps: 2 }); await wait(80); }
-  await p.mouse.up(); await wait(150); const fr15 = await S(() => window.__t2.useApp.getState().frame); if (await p.$(".m3-recstop")) await p.click(".m3-recstop"); await wait(300);
+  await p.mouse.up(); await wait(150); const fr15 = await S(() => window.__t2.useApp.getState().frame); await p.evaluate(() => { const q = document.querySelector(".m3-recstop"); if (q) q.click(); }); await wait(300);
   const k1 = await fa(), changed = Object.keys(k1).filter((f) => +f >= 60 && +f <= fr15 && Math.abs((k0[f] ?? 1e9) - k1[f]) > 0.5).length;
   ok(fr15 > 64 && changed >= 3 && (await st()).hist === hist15 + 1, `(15) ● Record (0.5×): the timeline played 60 -> ${fr15}; holding the hand in the widget re-keyed the arm (${changed} forearm keys changed, thinned by Reduce); one undo`);
   // (16) Motion record on the canvas: the Bones tool drag is recorded too
   const hist16 = (await st()).hist; await p.click('.m3-recrate button >> nth=0'); await S(() => window.__t2.useApp.getState().setFrame(20)); await wait(150);
   await p.click(".m3-rec-btn"); await wait(80);
   const tipC = await S(async (c) => { const [bt, vp] = await Promise.all([import("/src/ui/boneTool.ts"), import("/src/ui/Viewport.tsx")]); const L = bt.boneLines(window.__t2.useApp.getState().doc.scene, c).find((q) => q.id === "faL"); return vp.worldToClient(L.t[0], L.t[1]); }, cid);
-  await p.mouse.move(tipC[0], tipC[1]); await p.mouse.down(); for (let i = 0; i < 10; i++) { await p.mouse.move(tipC[0] + 30 * Math.sin(i / 3), tipC[1] - 25, { steps: 2 }); await wait(60); } await p.mouse.up(); await wait(100); if (await p.$(".m3-recstop")) await p.click(".m3-recstop"); await wait(300);
+  await p.mouse.move(tipC[0], tipC[1]); await p.mouse.down(); for (let i = 0; i < 10; i++) { await p.mouse.move(tipC[0] + 30 * Math.sin(i / 3), tipC[1] - 25, { steps: 2 }); await wait(60); } await p.mouse.up(); await wait(100); await p.evaluate(() => { const q = document.querySelector(".m3-recstop"); if (q) q.click(); }); await wait(300);
   const ck = await S((c) => { const T = window.__t2.useApp.getState().doc.scene.anim.tracks[c]; return ((T["rig.r.faL"] || []).concat(T["rig.f.faL"] || [])).filter((k) => k.f > 20 && k.f < 60).length; }, cid);
   ok(ck > 2 && (await st()).hist === hist16 + 1, `(16) ● Record + a bone drag on the canvas: the forearm L keyed while it played (${ck} keys), one undo`); await shot("3-record");
   // (17) a BVH: import -> Mine, its turn becomes the view (camera keys off first: Remove them)
