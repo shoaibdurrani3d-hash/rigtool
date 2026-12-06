@@ -585,6 +585,13 @@ layers stack (Additive) with an overall intensity; clips work on any prop / pict
   Normal / Fine / Ultra, subdivide, relax (6a31ff1); "make the dino animation with high smooth quality ... without any edges issues" -> a
   fine GPU mesh by default under FFD (the neck outline had small facets), stretched parts drawn sharper, a 6.5 s dinosaur showcase at 2x
   (c7b0134; tests/browser/ffd-dino.cjs, the owner's art is passed in with ART=dir, not kept in the repo).
+  Owner 2026-12-06 "continue here, start with the arc fix" -> **arc in-betweens** (src/core/ffd.ts `arcSeg` / `arcPts`, on by default,
+  layer param `arc: false` = the old straight lines): between two keys every lattice edge (across, down, both diagonals) turns by its own
+  angle while its length goes from one key's to the next, and the points are fitted to the edges (least squares; one banded Cholesky per
+  pair of keys, kept on the parsed key; ~0.1 ms a frame on 5 x 6, 3 ms on 64 x 64). Edges of cells that only turn / scale between the
+  keys weigh most, cells that bend or shear (a neck) take the slack; points that do not move stay exactly put; Overshoot / Elastic carry
+  the turn past the key. A head turned 40 / 90 / 120 deg keeps 99.6 %+ of its size half way (straight: 94 / 71 / 50 %). Turns are measured
+  in the real shape (box width / height). Unit test ffd.test.ts "arc in-betweens"; video: straight vs arc on the dinosaur (ARC=0 / 1).
 - **Order:** (1) this plan; (2) the engine + unit tests; (3) about 12 clips across the tabs + a side-by-side video old cage vs new
   cage (head lunge, head turned up, squash) on a character and a prop -> the owner approves the look; (4) every clip + the editor
   (card, cage tool, timeline rows, library, clips).

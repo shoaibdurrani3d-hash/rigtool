@@ -1221,3 +1221,16 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   (19 checks: sidebar + widget, no second canvas, add / chain / edit / remove bands, camera keys, orbit, IK / FK, copy / paste, record
   with the widget and with a canvas drag, BVH) all ok. Not run: c1rig / c16v1 / c19views / c4round (bone tool and timeline changed),
   the full suites, the desktop app. Known: one widget solve takes about 22 - 55 ms (the 3D dummy is rebuilt twice per step).
+
+### V6 arc in-betweens DONE (2026-12-06; owner: "continue here, start with the arc fix")
+- Straight in-betweens moved every FFD lattice point on a straight line between keys, so a turning head shrank mid-way (cos(turn / 2):
+  94 % at 40 deg). Now `keysAt(keys, n, f, { nx, ny, aspect })` (src/core/ffd.ts) fits the points to the lattice edges turned on arcs:
+  `arcSeg` builds once per pair of keys (cached in a WeakMap on the first key object; `parseKeys` now caches the parsed array per keys
+  string so the objects stay the same frame to frame - read-only) the edge list (angle change, lengths), weights (cells that stay similar
+  weigh most; floor 0.05), pins (points that do not move) and a banded Cholesky (band = short side + 1); `arcPts` solves x and y per frame.
+  A small pull to the straight path (1e-4 / (1 + (move / 0.01)^2)) places the lattice when nothing is pinned.
+- `FfdLayer.arc` (p.arc false / 0 = straight); deform.ts `ffdParts` passes the box aspect; `__t2.ffd.ffdParts` added (the showcase's
+  lattice overlay now draws the engine's own points). tests/browser/ffd-dino.cjs: ARC=0, PASSES, LABEL, CROP.
+- Tests: unit ffd.test.ts (9 pass; new: a whole-lattice 60 deg turn is exact half way, a head-only 40 deg turn keeps > 99.5 % of its size
+  with the still rows exactly put, keys exact, Overshoot carries the turn, arc off = straight). Not run: the full suites, browser tests,
+  the desktop app.

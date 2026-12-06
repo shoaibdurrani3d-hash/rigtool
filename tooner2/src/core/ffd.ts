@@ -11,21 +11,28 @@ export const FFD_CURVES: [FfdCurve, string][] = [["linear", "Linear"], ["smooth"
 export interface FfdKey { f: number; pts: number[]; c?: FfdCurve }      // pts = dx, dy per lattice point (row by row, top row first), box units
 export type FfdMode = "smooth" | "straight" | "persp";      // smooth = bicubic through the points; straight = flat cells; persp = 2 x 2 projective
 // soft (0..1): 0 = the art passes exactly through every point (Catmull-Rom); 1 = extra smooth (a cubic B-spline: curves without kinks,
-// the art floats a little inside the points; the corners stay exact); detail 1..3 = how fine the GPU mesh is (Normal / Fine / Ultra)
-export interface FfdLayer { nx: number; ny: number; mode: FfdMode; keys: FfdKey[]; intensity: number; soft: number; detail: number }
+// the art floats a little inside the points; the corners stay exact); detail 1..3 = how fine the GPU mesh is (Normal / Fine / Ultra);
+// arc = in-betweens on arcs (a part that turns keeps its size; default) or straight lines from key to key (p.arc = false)
+export interface FfdLayer { nx: number; ny: number; mode: FfdMode; keys: FfdKey[]; intensity: number; soft: number; detail: number; arc: boolean }
 export const FFD_MIN = 2, FFD_MAX = 64;
 
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
 const clampN = (v: number) => Math.max(FFD_MIN, Math.min(FFD_MAX, Math.round(v)));
+// keys saved as a string are parsed once (the same objects every frame: the arc in-betweens keep their solved lattice on them); read-only
+const parsed = new Map<string, FfdKey[]>();
 export function parseKeys(v: unknown): FfdKey[] {
+  const str = typeof v === "string" ? v : null, hit = str !== null ? parsed.get(str) : undefined; if (hit) return hit;
   let a: unknown = v;
   if (!Array.isArray(a)) { try { a = JSON.parse(String(v || "[]")); } catch { a = []; } }
-  return Array.isArray(a) ? (a as FfdKey[]).filter((k) => k && typeof k.f === "number" && Array.isArray(k.pts)).sort((x, y) => x.f - y.f) : [];
+  const out = Array.isArray(a) ? (a as FfdKey[]).filter((k) => k && typeof k.f === "number" && Array.isArray(k.pts)).sort((x, y) => x.f - y.f) : [];
+  if (str !== null) { if (parsed.size > 64) parsed.clear(); parsed.set(str, out); }
+  return out;
 }
 export function layerOf(p: Record<string, unknown>): FfdLayer {
   const mode: FfdMode = p.mode === "persp" ? "persp" : p.mode === "straight" ? "straight" : "smooth";
   const nx = mode === "persp" ? 2 : clampN(num(p.nx, 5)), ny = mode === "persp" ? 2 : clampN(num(p.ny, 5));
-  return { nx, ny, mode, keys: parseKeys(p.keys), intensity: num(p.intensity, 1), soft: Math.max(0, Math.min(1, num(p.soft, 0))), detail: Math.max(1, Math.min(3, Math.round(num(p.detail, 1)))) };
+  return { nx, ny, mode, keys: parseKeys(p.keys), intensity: num(p.intensity, 1), soft: Math.max(0, Math.min(1, num(p.soft, 0))), detail: Math.max(1, Math.min(3, Math.round(num(p.detail, 1)))),
+    arc: p.arc !== false && p.arc !== 0 && p.arc !== "0" && p.arc !== "false" };
 }
 // the lattice's rest points in -1..1 (Y down), row by row from the top
 export function cageRest(nx: number, ny: number): [number, number][] {
@@ -55,18 +62,96 @@ export function curveAt(c: FfdCurve | undefined, u: number): number {
     default: return 0.5 - 0.5 * Math.cos(Math.PI * u);      // smooth
   }
 }
-// a layer's point moves at frame f
-export function keysAt(keys: FfdKey[], n: number, f: number): number[] {
+// a layer's point moves at frame f; with arc (the lattice's size + the box's width / height) the in-betweens go on arcs (see below)
+export type ArcOpt = { nx: number; ny: number; aspect?: number };
+export function keysAt(keys: FfdKey[], n: number, f: number, arc?: ArcOpt): number[] {
   const fit = (k: FfdKey) => (k.pts.length === n ? k.pts : new Array(n).fill(0));
   if (!keys.length) return new Array(n).fill(0);
   if (f <= keys[0].f) return fit(keys[0]); const L = keys[keys.length - 1]; if (f >= L.f) return fit(L);
   let i = 0; while (i < keys.length - 2 && keys[i + 1].f <= f) i++;
   const a = keys[i], b = keys[i + 1], t = curveAt(a.c, (f - a.f) / Math.max(1e-9, b.f - a.f)), A = fit(a), B = fit(b);
+  if (arc && arc.nx * arc.ny * 2 === n && t !== 0 && t !== 1) return arcPts(arcSeg(a, b, A, B, arc.nx, arc.ny, arc.aspect || 1), t);
   return A.map((v, k) => v + (B[k] - v) * t);
 }
-export function layerPts(L: FfdLayer, f: number, intensity = L.intensity): number[] {
-  const base = keysAt(L.keys, L.nx * L.ny * 2, f);
+export function layerPts(L: FfdLayer, f: number, intensity = L.intensity, aspect = 1): number[] {
+  const base = keysAt(L.keys, L.nx * L.ny * 2, f, L.arc ? { nx: L.nx, ny: L.ny, aspect } : undefined);
   return intensity === 1 ? base : base.map((v) => v * intensity);
+}
+
+// ---------------- arc in-betweens ----------------
+// Straight in-betweens move every point on a straight line from key to key, so a part that TURNS between two keys shrinks mid-way (a
+// 40 deg head turn loses 6 % of its size at the middle, 60 deg loses 13 %). Arc in-betweens move the lattice's EDGES instead: every edge
+// (across, down and both diagonals of each cell) turns by its own angle from one key to the next while its length goes from the first
+// key's to the second's, and the points are fitted to those edges (least squares, the same matrix for the whole stretch between two keys,
+// solved once). A part that turns as one piece turns on an arc and keeps its size; a part that only moves / scales moves as straight
+// would; points that stay put between the two keys stay exactly put; the rest is placed by the stillest points. Turns are measured in the
+// real shape (aspect = box width / height), not in box units. Curves that go past a key (Overshoot, Elastic) carry the turn past it too.
+type ArcSeg = { b: FfdKey; nx: number; ny: number; r: number; N: number; bw: number; ord: Int32Array; pin: Uint8Array; PA: Float64Array; PB: Float64Array;
+  E: Int32Array; ew: Float64Array; ed: Float64Array; wk: Float64Array; U: Float64Array };
+const arcMemo = new WeakMap<FfdKey, ArcSeg>();
+function arcSeg(a: FfdKey, b: FfdKey, A: number[], B: number[], nx: number, ny: number, r: number): ArcSeg {
+  const hit = arcMemo.get(a); if (hit && hit.b === b && hit.nx === nx && hit.ny === ny && hit.r === r) return hit;
+  const N = nx * ny, byRow = nx <= ny, bw = (byRow ? nx : ny) + 1, W = bw + 1, ord = new Int32Array(N), pin = new Uint8Array(N);
+  const PA = new Float64Array(N * 2), PB = new Float64Array(N * 2), wk = new Float64Array(N), E: number[] = [], ew: number[] = [], ed: number[] = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, u = i / (nx - 1), v = j / (ny - 1);
+    ord[k] = byRow ? k : i * ny + j;      // the solver's order: along the short side (a narrow band)
+    PA[k * 2] = (u + A[k * 2]) * r; PA[k * 2 + 1] = v + A[k * 2 + 1]; PB[k * 2] = (u + B[k * 2]) * r; PB[k * 2 + 1] = v + B[k * 2 + 1];
+    const dx = PB[k * 2] - PA[k * 2], dy = PB[k * 2 + 1] - PA[k * 2 + 1], d = Math.hypot(dx, dy);
+    pin[k] = d < 1e-7 ? 1 : 0; wk[k] = 1e-4 / (1 + (d / 0.01) ** 2);      // still points place the lattice; moving ones follow their edges
+  }
+  // how far each cell is from a pure turn + scale between the two keys (0 = rigid / similar); edges of cells that stay in shape weigh
+  // most, so a part that turns as one piece keeps its shape and the cells that bend or shear (a neck between a head and a body) take the slack
+  const cw = new Float64Array(Math.max(1, (nx - 1) * (ny - 1)));
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const ks = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1]; let ax = 0, ay = 0, bx = 0, by = 0;
+    for (const k of ks) { ax += PA[k * 2] / 4; ay += PA[k * 2 + 1] / 4; bx += PB[k * 2] / 4; by += PB[k * 2 + 1] / 4; }
+    let aa = 0, bb = 0, d = 0, c = 0;
+    for (const k of ks) { const x = PA[k * 2] - ax, y = PA[k * 2 + 1] - ay, u = PB[k * 2] - bx, v = PB[k * 2 + 1] - by; aa += x * x + y * y; bb += u * u + v * v; d += x * u + y * v; c += x * v - y * u; }
+    const res = Math.sqrt(Math.max(0, 1 - (d * d + c * c) / Math.max(1e-30, aa * bb))); cw[j * (nx - 1) + i] = 1 / (1 + (res / 0.02) ** 2);
+  }
+  const cell = (i: number, j: number) => (i >= 0 && j >= 0 && i < nx - 1 && j < ny - 1 ? cw[j * (nx - 1) + i] : 0);
+  const edge = (p: number, q: number, w: number) => {
+    const ax = PA[q * 2] - PA[p * 2], ay = PA[q * 2 + 1] - PA[p * 2 + 1], bx = PB[q * 2] - PB[p * 2], by = PB[q * 2 + 1] - PB[p * 2 + 1], La = Math.hypot(ax, ay), Lb = Math.hypot(bx, by);
+    E.push(p, q); ew.push(w);
+    ed.push(ax, ay, bx, by, La < 1e-9 || Lb < 1e-9 ? -1 : La, Lb, Math.atan2(ay, ax), Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
+  };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i;
+    if (i < nx - 1) edge(k, k + 1, 0.05 + Math.max(cell(i, j - 1), cell(i, j))); if (j < ny - 1) edge(k, k + nx, 0.05 + Math.max(cell(i - 1, j), cell(i, j)));
+    if (i < nx - 1 && j < ny - 1) { const w = 0.5 * (0.05 + cell(i, j)); edge(k, k + nx + 1, w); edge(k + 1, k + nx, w); } }
+  // the matrix (graph Laplacian of the edges + the small pull of each point to its straight path; pinned points fixed), banded, Cholesky
+  const U = new Float64Array(N * W);
+  for (let e = 0; e < ew.length; e++) { const p = E[e * 2], q = E[e * 2 + 1], w = ew[e], sp = ord[p], sq = ord[q];
+    if (!pin[p]) U[sp * W] += w; if (!pin[q]) U[sq * W] += w;
+    if (!pin[p] && !pin[q]) U[Math.min(sp, sq) * W + Math.abs(sp - sq)] -= w; }
+  for (let k = 0; k < N; k++) U[ord[k] * W] = pin[k] ? 1 : U[ord[k] * W] + wk[k];
+  for (let k = 0; k < N; k++) {
+    let s = U[k * W]; for (let p = Math.max(0, k - bw); p < k; p++) { const x = U[p * W + k - p]; s -= x * x; }
+    const d = Math.sqrt(Math.max(s, 1e-300)); U[k * W] = d;
+    for (let q = 1; q <= bw && k + q < N; q++) { let t = U[k * W + q]; for (let p = Math.max(0, k + q - bw); p < k; p++) t -= U[p * W + k - p] * U[p * W + k + q - p]; U[k * W + q] = t / d; }
+  }
+  const sg: ArcSeg = { b, nx, ny, r, N, bw, ord, pin, PA, PB, E: Int32Array.from(E), ew: Float64Array.from(ew), ed: Float64Array.from(ed), wk, U };
+  arcMemo.set(a, sg); return sg;
+}
+function arcPts(g: ArcSeg, t: number): number[] {
+  const { N, bw, ord, pin, PA, PB, E, ew, ed, wk, U, nx, ny, r } = g, W = bw + 1, rx = new Float64Array(N), ry = new Float64Array(N);
+  for (let e = 0; e < ew.length; e++) {
+    const p = E[e * 2], q = E[e * 2 + 1], w = ew[e], o = e * 8; let dx: number, dy: number;
+    if (ed[o + 4] < 0) { dx = ed[o] + (ed[o + 2] - ed[o]) * t; dy = ed[o + 1] + (ed[o + 3] - ed[o + 1]) * t; }
+    else { const L = Math.max(0, ed[o + 4] + (ed[o + 5] - ed[o + 4]) * t), th = ed[o + 6] + ed[o + 7] * t; dx = L * Math.cos(th); dy = L * Math.sin(th); }
+    const sp = ord[p], sq = ord[q];
+    if (!pin[p]) { rx[sp] -= w * dx; ry[sp] -= w * dy; if (pin[q]) { rx[sp] += w * PA[q * 2]; ry[sp] += w * PA[q * 2 + 1]; } }
+    if (!pin[q]) { rx[sq] += w * dx; ry[sq] += w * dy; if (pin[p]) { rx[sq] += w * PA[p * 2]; ry[sq] += w * PA[p * 2 + 1]; } }
+  }
+  for (let k = 0; k < N; k++) { const s = ord[k];
+    if (pin[k]) { rx[s] = PA[k * 2]; ry[s] = PA[k * 2 + 1]; }
+    else { rx[s] += wk[k] * (PA[k * 2] + (PB[k * 2] - PA[k * 2]) * t); ry[s] += wk[k] * (PA[k * 2 + 1] + (PB[k * 2 + 1] - PA[k * 2 + 1]) * t); } }
+  for (const y of [rx, ry]) {
+    for (let k = 0; k < N; k++) { let s = y[k]; for (let p = Math.max(0, k - bw); p < k; p++) s -= U[p * W + k - p] * y[p]; y[k] = s / U[k * W]; }
+    for (let k = N - 1; k >= 0; k--) { let s = y[k]; for (let q = 1; q <= bw && k + q < N; q++) s -= U[k * W + q] * y[k + q]; y[k] = s / U[k * W]; }
+  }
+  const out = new Array<number>(N * 2);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, s = ord[k]; out[k * 2] = rx[s] / r - i / (nx - 1); out[k * 2 + 1] = ry[s] - j / (ny - 1); }
+  return out;
 }
 
 // ---------------- the lattice maths ----------------

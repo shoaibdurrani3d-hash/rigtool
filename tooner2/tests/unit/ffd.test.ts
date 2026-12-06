@@ -76,6 +76,29 @@ describe("V6 FFD engine", () => {
     const lump = zero(5); lump[(2 * 5 + 2) * 2 + 1] = 0.3; const r = relax(lump, 5, 5, new Set([12]), 0.5); expect(r[(2 * 5 + 2) * 2 + 1]).toBeCloseTo(0.15, 12);
   });
 
+  it("arc in-betweens: a part that turns keeps its size (straight shrinks it); still points stay put; keys exact; Overshoot carries the turn", () => {
+    const nx = 5, ny = 6, n = nx * ny * 2, r = 1.5, arc = { nx, ny, aspect: r };      // a box 1.5 x as wide as tall: turns in the real shape
+    const turn = (deg: number, px: number, py: number, wt: (i: number, j: number) => number) => { const out: number[] = [];
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = (deg * Math.PI / 180) * wt(i, j), X = (i / (nx - 1)) * r - px, Y = j / (ny - 1) - py;
+        out.push((px + X * Math.cos(a) - Y * Math.sin(a)) / r - i / (nx - 1), py + X * Math.sin(a) + Y * Math.cos(a) - j / (ny - 1)); } return out; };
+    const real = (p: number[], k: number) => [((k % nx) / (nx - 1) + p[k * 2]) * r, Math.floor(k / nx) / (ny - 1) + p[k * 2 + 1]], dist = (p: number[], a: number, b: number) => Math.hypot(real(p, a)[0] - real(p, b)[0], real(p, a)[1] - real(p, b)[1]);
+    // the whole lattice turned 60 deg about its bottom-left corner: half way it is turned 30 deg, every point exact (straight: 13 % smaller)
+    const ks = [{ f: 0, pts: zero(nx, ny), c: "linear" as const }, { f: 10, pts: turn(60, 0, 1, () => 1) }], mid = keysAt(ks, n, 5, arc), want = turn(30, 0, 1, () => 1);
+    for (let k = 0; k < n; k++) expect(mid[k]).toBeCloseTo(want[k], 6);
+    expect(dist(keysAt(ks, n, 5), 4, 25) / dist(ks[0].pts, 4, 25)).toBeCloseTo(Math.cos(Math.PI / 6), 9);
+    // only the head turns (top rows 40 deg about the neck, the next row half), the bottom rows stay: they stay exactly; the head keeps its size
+    const head = turn(40, 0.75, 0.6, (_, j) => (j <= 2 ? 1 : j === 3 ? 0.5 : 0)), hk = [{ f: 0, pts: zero(nx, ny), c: "linear" as const }, { f: 10, pts: head }], hm = keysAt(hk, n, 5, arc);
+    for (let k = 4 * nx * 2; k < n; k++) expect(hm[k]).toBe(0);
+    const size0 = dist(hk[0].pts, 0, 4), sizeArc = dist(hm, 0, 4) / size0, sizeStr = dist(keysAt(hk, n, 5), 0, 4) / size0;
+    expect(sizeArc).toBeGreaterThan(0.995); expect(sizeStr).toBeLessThan(0.95);
+    // the keys themselves are exact; Overshoot carries the turn past the key; arc off = straight
+    expect(keysAt(hk, n, 0, arc)).toEqual(hk[0].pts); expect(keysAt(hk, n, 10, arc)).toEqual(head);
+    const os = [{ ...ks[0], c: "overshoot" as const }, ks[1]], t = curveAt("overshoot", 0.8), po = keysAt(os, n, 8, arc), wo = turn(60 * t, 0, 1, () => 1); expect(t).toBeGreaterThan(1.03);
+    for (let k = 0; k < n; k++) expect(po[k]).toBeCloseTo(wo[k], 6);
+    const L = layerOf({ nx, ny, keys: JSON.stringify(hk) }), S = layerOf({ nx, ny, keys: JSON.stringify(hk), arc: false }); expect(L.arc).toBe(true); expect(S.arc).toBe(false);
+    expect(layerPts(L, 5, 1, r)).toEqual(hm); expect(layerPts(S, 5, 1, r)).toEqual(keysAt(hk, n, 5));
+  });
+
   it("Softness: 0 = exactly through the points, 1 = extra smooth (corners still exact, a zig-zag smoothed out)", () => {
     const N = 8, z = zero(N); for (let i = 0; i < N; i++) z[i * 2 + 1] = i % 2 ? 0.2 : -0.2;
     expect(cageField(z, N, N, "smooth", 3 / 7, 0, 0)[1]).toBeCloseTo(0.2, 12);      // soft 0: on the point
