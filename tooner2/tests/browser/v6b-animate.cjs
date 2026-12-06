@@ -73,6 +73,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   sc = await scene(); const fbm = sc.mods.find((m) => m.type === "bones"); ok(sc.tracks.includes("mod:" + fbm.id), "Pose: the IK drag keyed the neck bones (modifier keys)");
   await shot("05-pose-ik");
 
+  // ---- the timeline: FFD keys on the layer row, bone keys as named rows ----
+  await S(() => window.__t2.useApp.setState({ timeline: true })); await p.waitForTimeout(300);
+  ok(await p.locator(".kf.ffdk").count() === 3, "Timeline: the 3 FFD keys show on the FFD layer's row");
+  await tool("ffd"); await frame(24); await shot("06-ffd-panel-timeline");
+  await tool("fbones"); await shot("07-bones-panel");
   // ---- play it: frames 0..72 ----
   await S(() => window.__t2.useApp.setState({ tool: "select" })); await S(() => window.__t2.useApp.getState().select([]));
   const head = []; for (let f = 0; f <= 72; f++) { await frame(f); await S(() => window.__t2.idle()); await p.screenshot({ path: path.join(OUT, `f${String(f).padStart(3, "0")}.png`), clip: await S(() => { const T = window.__t2, a = T.worldToClient(250, 150), c = T.worldToClient(1650, 1000); return { x: a[0], y: a[1], width: c[0] - a[0], height: c[1] - a[1] }; }) }); }

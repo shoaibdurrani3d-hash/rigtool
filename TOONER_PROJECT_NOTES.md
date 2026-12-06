@@ -1234,3 +1234,18 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
 - Tests: unit ffd.test.ts (9 pass; new: a whole-lattice 60 deg turn is exact half way, a head-only 40 deg turn keeps > 99.5 % of its size
   with the still rows exactly put, keys exact, Overshoot carries the turn, arc off = straight). Not run: the full suites, browser tests,
   the desktop app.
+
+### V6 FFD editor + V6b Free bones + Spring DONE (2026-12-06; owner: "continue with the FFD editor and complete the free animate, spring tool like cartoon animator have with all the spring preset and options"; "your FFD doesn't has falloff")
+- Animate mode (src/modes/animate.tsx, no longer a placeholder): tools ffd / fbones / fpose; left panel per tool. UI files:
+  src/ui/ffdEditor.tsx (useFfdEd store: layer, sel, fall, curve, rts, mirror, additive, tab, showBones; ffdTool; ffdOps; FfdPanel),
+  src/ui/boneEditor.tsx (useBoneEd: mode, sel, ik, display; boneEditTool, bonePoseTool, boneOps, BonePanel + SpringPanel, drawBones).
+- Engine: src/core/freeBones.ts (fbDef / poseFb / fbSkin / skinPoint; SPRING_PRESETS, springSim / springAt, ffdSpringPts; worldAt,
+  modPAt), src/core/ffdShapes.ts (47 still shapes). deform.ts ffdParts now returns { B, ls, fb } (FFD layers + Spring on FFD + the
+  target's free bones); warp.ts CageWarp.fb (bones before the lattice); renderer treats "bones" like "ffd". mods.ts type "bones"
+  (hidden from the Modifiers add menu). Timeline.tsx: FFD key diamonds (.kf.ffdk) on the layer row, bone rows named.
+- Tests: unit freeBones.test.ts (5: posing / chains / stretch / pins, keys -> warp, spring lags-bounces-settles within limits,
+  gravity droop by preset, Spring on FFD anchored) + ffd.test.ts (9) pass; browser tests/browser/v6b-animate.cjs (11 checks, mouse
+  driven: falloff drag, preset, curve, set key, bones by clicks, pins, spring group, IK pose keys, timeline diamonds) all ok;
+  tests/browser/v6b-showcase.cjs (dino tail / neck springs + jelly Spring on FFD) renders without page errors. Not run: the full
+  suites, other browser tests, the desktop app.
+

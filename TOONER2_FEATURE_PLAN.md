@@ -592,6 +592,26 @@ layers stack (Additive) with an overall intensity; clips work on any prop / pict
   keys weigh most, cells that bend or shear (a neck) take the slack; points that do not move stay exactly put; Overshoot / Elastic carry
   the turn past the key. A head turned 40 / 90 / 120 deg keeps 99.6 %+ of its size half way (straight: 94 / 71 / 50 %). Turns are measured
   in the real shape (box width / height). Unit test ffd.test.ts "arc in-betweens"; video: straight vs arc on the dinosaur (ARC=0 / 1).
+  Owner 2026-12-06 "continue with the FFD editor and complete the free animate, spring tool like cartoon animator have with all the
+  spring preset and options" + "your FFD doesn't have falloff / radius effect" -> **built (d5c27d0 + this commit), Animate mode** (it
+  was a placeholder): ▦ FFD Editor (F), 🦴 Free bones (Shift+B), 🤸 Pose bones (P); Spring in the bones panel and on FFD layers.
+  - FFD Editor (as CTA's: Ctrl/Shift click, box select, RTS + numeric, Mirror H / V + Mirror edit M, Flip, Align x6, Average A, Align
+    to root, Intensity - / +, Reset selected / all R, Set key, presets 1-6, Additive, Load / Save presets, Show bones B) + FALLOFF
+    (radius % of the box + Smooth / Linear / Sharp / Round curve; the dashed circle shows the reach; mirrored twins too), layers
+    (add, rename, on / off, solo, delete, intensity keyable), lattice Cols / Rows 2..64 (keys resampled), Subdivide, Mode, Softness,
+    Mesh detail, Arc in-betweens, keys with curves, 47 still shapes in 6 tabs (Basic, Squash & Stretch, Shear, Convex & Concave,
+    Perspective, Acting; core/ffdShapes.ts), the 16 motion clips, Mine (save shape / clip, .t2ffd file), Spring on FFD (preset,
+    Bounciness, Speed, Gravity, Strength, anchor side). Timeline: FFD keys on the layer row (orange, click = go there).
+  - Free bones (core/freeBones.ts, modifier "bones", one per target; any object, group or part): Add Bone (click chain / drag /
+    start on a tip = child), Add Pin, Edit (joints / bones), Remove, Clear All, Mirror, Duplicate, Break, Connect, Insert, Reduce,
+    Align, Smoothness, bone colour / size / opacity. The art follows a distance blend of the bones (pins 4x), drawn on the GPU mesh
+    (cage warp: bones, then FFD). Pose: drag = turn, tip = IK (CCD, 4 bones), Alt = move, Shift = stretch, double-click = rest, Rest
+    pose key; keys are modifier keys p.r_/s_/x_/y_<bone> (eased), named rows in the timeline.
+  - Spring (CTA's Spring editor): groups of bones, 10 presets (Stiff, Firm, Default, Bouncy, Rubbery, Jelly, Hefty, Floppy, Light,
+    Wispy) + Bounciness, Speed, Gravity (bone lengths / s^2), CW / CCW limits, Stretch, Squash, Translate; simulated in world space
+    (Verlet, 4 sub-steps, 2 s settle before frame 0), cached on the anim object + settings.
+  - Not yet: mask editor / mesh density controls of CTA's bone editor, chain-react groups across objects, structure templates, bake
+    spring to keys, FFD key dragging on the timeline (keys are retimed in the panel list for now), the remaining 131 clips.
 - **Order:** (1) this plan; (2) the engine + unit tests; (3) about 12 clips across the tabs + a side-by-side video old cage vs new
   cage (head lunge, head turned up, squash) on a character and a prop -> the owner approves the look; (4) every clip + the editor
   (card, cage tool, timeline rows, library, clips).

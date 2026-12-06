@@ -11,7 +11,7 @@ import { newMod, type Modifier } from "../core/mods";
 import { affApply, affInv, worldAff } from "../core/geom";
 import { bonesOf, targetBox } from "../core/deform";
 import { boneOrder, connected, fbDef, poseFb, springAt, springGroups, springOf, SPRING_PRESETS, type FBone, type SpringGroup } from "../core/freeBones";
-import { readVal, rootOf, setKey } from "../core/anim";
+import { rootOf, setKey } from "../core/anim";
 import { hitTest } from "./hit";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -222,7 +222,7 @@ export const boneOps = {
     return bones.map((b) => out.get(b.id) ?? b); }); },
   rename(id: string, n: string) { opBones("Rename bone", (bones) => bones.map((b) => (b.id === id ? { ...b, n } : b))); },
   // the pose at the playhead back to rest (keys of every bone)
-  restPose() { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; let s = sc; for (const b of fbDef(m.p).bones) for (const [k, v] of [["r_", 0], ["s_", 1], ["x_", 0], ["y_", 0]] as const) if (readVal(s, MODK + m.id, "p." + k + b.id) !== undefined || v !== (k === "s_" ? 1 : 0)) s = keyBone(s, m.id, k + b.id, S().frame, v); S().setScene(s, "Rest pose (bones)"); },
+  restPose() { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; let s = sc; for (const b of fbDef(m.p).bones) for (const [k, v] of [["r_", 0], ["s_", 1], ["x_", 0], ["y_", 0]] as const) s = keyBone(s, m.id, k + b.id, S().frame, v); S().setScene(s, "Rest pose (bones)"); },
 };
 
 // ---------------- the panels ----------------
