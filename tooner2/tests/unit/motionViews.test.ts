@@ -110,7 +110,7 @@ describe("V4: library motions at every turn, on every kind of character", () => 
       if (aid === "walk") expect(worstFrame / H).toBeLessThan(0.04);      // walking: one foot always down (a run has flight frames, a jump leaves the ground)
       expect(worstGap / H).toBeLessThan(0.05);      // the ankles / wrists stay inside the ends of the legs / arms (no foot left behind at a bent knee)
       expect(worstEnd / H).toBeLessThan(0.08);      // hands / feet stay at their wrists / ankles in every view and pose
-      expect(spikes).toBe(0);      // turning: nothing pops (a step 2.5 x bigger than the steps next to it)
+      expect(spikes, spikeAt).toBe(0);      // turning: nothing pops (a step 2.5 x bigger than the steps next to it)
       expect(pop / H).toBeLessThan(0.12);      // and nothing moves more than 12 % of the height per 5° (a hand reaching forward sweeps fast near the front / back)
       expect(flick).toBe(0);
     });

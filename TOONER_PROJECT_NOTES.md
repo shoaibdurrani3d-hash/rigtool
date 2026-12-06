@@ -1280,4 +1280,11 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   double-click = edit in the FFD Editor; a library clip's own object moves go with it: ffdScene.retimeFfdClip); the keys stay the
   orange diamonds (FFD Layer Key track). The layer's Intensity slider is named Strength (CTA's FFD strength, keyable 0-200 %).
   Still to do from the docs: Set Key Option (Full Body / Selected Part) for per-part FFD on characters, bone display "Connect".
+- Later the same round: top bar > Import (SVG = a group, PNG / JPEG / WebP = a picture shape; ui/importArt.ts). The owner's base
+  character is src/data/baseCharacter.ts (charactorMain.svg, sent 2026-12-06) - USE IT for every pose / animation / motion test.
+  Next session (owner asked): (1) views do not turn single-view art (no drawing for a view = the front art in every view, the face
+  shows from the back) - plan: auto turn in rig.ts applyRigs/eat for shapes whose views hold only slot 0: the silhouette narrows to
+  its side depth, details slide round the part (ellipse), far-side details hidden; (2) with the base character, Run (f6) and Jump (f18)
+  pop at 180-185 deg: the raised leg's shin / shoe folds wrong from 160 to 180 then snaps at the mirror. motionViews.test.ts gets a
+  "base" kind (feet foot_R / foot_L, limbs leg_R/ftR, leg_L/ftL, arm_R/haR, arm_L/haL) once (2) is fixed - it fails on it now.
 
