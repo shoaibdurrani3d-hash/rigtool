@@ -8,7 +8,7 @@ import { fitFrame } from "../ui/actions";
 import { Section } from "../ui/Section";
 import { boneTool, keyPoseNow, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
-import { CharacterEditor, openCharEditor, openNewCharacter, setCharMakers, useCharEditor } from "../ui/charEditor";
+import { autoFitPerson, CharacterEditor, openCharEditor, openNewCharacter, setCharMakers, useCharEditor } from "../ui/charEditor";
 import { CHAR_MODES, setCharMode, useCharMode, wireCharMode, type CharMode } from "../ui/charMode";
 import { partsOf } from "../core/charViews";
 import { autoBend, detachAll, svgPartGroups } from "../core/charImport";
@@ -45,7 +45,7 @@ const S = () => useApp.getState();
 const box = (x0: number, y0: number, x1: number, y1: number, sq: boolean) => { let w = Math.abs(x1 - x0), h = Math.abs(y1 - y0); if (sq) w = h = Math.max(w, h); return { cx: x0 + (Math.sign(x1 - x0) || 1) * w / 2, cy: y0 + (Math.sign(y1 - y0) || 1) * h / 2, w, h }; };
 
 // rig the selected art: one group (the character), the template's skeleton fitted to the art's height, every part bound automatically
-export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Scene; id: Id | null } {
+export function rigSelection(s: Scene, ids: Id[], template: string, fit = true): { scene: Scene; id: Id | null } {      // fit = the joints onto the named parts (off for the SVG import: step 2 does it)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const id of ids) for (const q of subtree(s, id, [])) { const n = s.nodes[q]; if (!n || n.kind !== "shape") continue; const b = geomBox(n.geom), W = worldAff(s, n, false); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const p = affApply(W, x, y); x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } }
   if (!(x1 > x0)) return { scene: s, id: null };
@@ -74,7 +74,11 @@ export function rigSelection(s: Scene, ids: Id[], template: string): { scene: Sc
     rig.parts.push({ node: pid, bone, bind: affMul(affInv(M.get(bone)!), pm) });
   }
   const sc = { ...g.scene, nodes: { ...g.scene.nodes, [g.id]: { ...ch, name: T.id === "custom" ? "Rigged drawing" : T.label.split(" ")[0], extra: { ...(ch.extra as object), rig } as never } } };
-  return { scene: autoBend(setRig(sc, g.id, (q) => q), g.id).scene, id: g.id };      // V4: whole arms / legs (by their names) bend at the elbow / knee
+  // the joints onto the named parts (arms, legs, body, head), as the Character Editor's Auto-fit: the bones run along the drawings, so an
+  // arm drawn straight down hangs straight down from every side (owner 2026-12-06 "fix the back view arms": the template's arm leans out
+  // 10 degrees, so from behind the drawing was 20 degrees off - held out wide). Unnamed art keeps the template (fit it in step 2).
+  const fitted = fit && T.id === "biped" ? autoFitPerson(setRig(sc, g.id, (q) => q), g.id) : setRig(sc, g.id, (q) => q);
+  return { scene: autoBend(fitted, g.id).scene, id: g.id };      // V4: whole arms / legs (by their names) bend at the elbow / knee
 }
 
 // the key button next to every character setting: ◆ = a key at the playhead (click removes it), ◇ = animated / not animated (click keys it)
@@ -552,7 +556,7 @@ function StageBox({ id, rig }: { id: Id; rig: Rig }) {
 // B1: an SVG character (named groups = parts) -> placed in the frame, rigged with the template, whole limbs bending with their joints
 export function importCharacter(s: Scene, text: string, template: string): { scene: Scene; id: Id | null; bent: Id[]; warnings: string[] } {
   const g = svgPartGroups(s, text, s.frame.w / 2, s.frame.h * 0.92, s.frame.h * 0.7); if (!g.ids.length) return { scene: s, id: null, bent: [], warnings: g.warnings };
-  const r = rigSelection(g.scene, g.ids, template); if (!r.id) return { scene: s, id: null, bent: [], warnings: g.warnings };
+  const r = rigSelection(g.scene, g.ids, template, false); if (!r.id) return { scene: s, id: null, bent: [], warnings: g.warnings };
   return { scene: detachAll(r.scene, r.id), id: r.id, bent: [], warnings: g.warnings };      // nothing attached: the owner drags each part onto its bone in the Character Editor
 }
 // a template's skeleton fitted to a character's art (Character Editor > Template): new bones, every part detached

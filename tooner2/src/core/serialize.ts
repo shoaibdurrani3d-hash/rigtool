@@ -1,6 +1,7 @@
 // Save / load the open "tooner2" JSON format: versioned, validated, migrated; unknown fields are kept (in `extra`) so newer files are not damaged.
 import { FORMAT, VERSION, type Doc, type Id, type Look, type SceneNode } from "./types";
 import { emptyScene, defaultLook, defaultWind, DEFAULT_PALETTE } from "./doc";
+import { fixArmRests, type Rig } from "./rig";
 
 export const toJSON = (doc: Doc) => JSON.stringify({ ...doc, format: FORMAT, version: VERSION }, null, 1);
 
@@ -52,6 +53,8 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
       nodes[id] = { ...common, kind: "shape", geom: g as never, fill: (n0.fill as never) ?? null, stroke: (n0.stroke as never) ?? null, ...(typeof n0.blend === "string" && n0.blend !== "normal" ? { blend: n0.blend as never } : {}), ...(n0.glow && typeof n0.glow === "object" ? { glow: n0.glow as never } : {}), ...(Array.isArray(n0.motion) && n0.motion.length ? { motion: n0.motion as never } : {}), ...(typeof n0.gi === "number" ? { gi: n0.gi } : {}), ...(typeof n0.blur === "number" && n0.blur > 0 ? { blur: n0.blur } : {}), ...(n0.water && typeof n0.water === "object" ? { water: n0.water as never } : {}) };
     }
   }
+  // characters saved before the 3/4 back arm fix (2026-12-06): their arms lean out from behind (rig.ts fixArmRests)
+  for (const n of Object.values(nodes)) { const r = n.kind === "group" ? (n.extra as { rig?: Rig } | undefined)?.rig : undefined; if (r && Array.isArray(r.bones)) { const f = fixArmRests(r); if (f !== r) n.extra = { ...(n.extra as object), rig: f } as never; } }
   // integrity: parents and child lists must point at existing nodes
   for (const n of Object.values(nodes)) {
     if (n.parent && !nodes[n.parent]) { warnings.push(`node ${n.id}: missing parent ${n.parent}, moved to the top level`); n.parent = null; }

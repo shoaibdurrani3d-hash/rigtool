@@ -333,6 +333,27 @@ export const isDrawnSlot = (v: Views, a: number) => SLOTS.some((q) => q === a &&
 const decompose = (m: Aff) => { const sx = Math.hypot(m[0], m[1]), rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI, sy = sx > 1e-9 ? (m[0] * m[3] - m[1] * m[2]) / sx : 1, k = sx > 1e-9 ? (m[0] * m[2] + m[1] * m[3]) / sx : 0; return Math.abs(k) > 1e-6 ? { x: m[4], y: m[5], rot, sx, sy, k } : { x: m[4], y: m[5], rot, sx, sy }; };      // V4: the shear too (a foreshortened bone squashes its part along the bone, at an angle to the drawing)
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
+// files made before the 3/4 back arm fix (owner 2026-12-06 "fix the back view arms", bipedBones): the 3/4 back rest of the arms had the
+// front's lean (inward there); turn it to lean out like the back view. Only a rest that still has the old lean is changed (a rest you set yourself stays as it is); the forearm / hand follow on.
+export function fixArmRests(r: Rig): Rig {
+  if (r.template !== "biped") return r;
+  let bones = r.bones, hit = false;
+  for (const side of ["R", "L"] as const) {
+    const ua = bones.find((q) => q.role === "upperArm" && q.side === side), f = ua?.rest[0], m = ua?.rest[135], k = ua?.rest[180]; if (!ua || !f || !m || !k) continue;
+    const lean = (x: number) => Math.sign(Math.round(Math.cos((x * Math.PI) / 180) * 1000));
+    if (!(lean(f.ang) !== 0 && lean(k.ang) === -lean(f.ang) && lean(m.ang) === lean(f.ang) && Math.abs(Math.cos((m.ang * Math.PI) / 180)) < 0.26 && Math.sign(m.x - (bones.find((q) => q.id === ua.parent)?.rest[135]?.x ?? 0)) === Math.sign(k.x - (bones.find((q) => q.id === ua.parent)?.rest[180]?.x ?? 0)))) continue;
+    // the chain: upper arm -> forearm -> hand (each head where the one before ends, as before)
+    const ids: string[] = [ua.id]; for (let q = bones.find((x) => x.parent === ids[ids.length - 1] && x.side === side); q && ids.length < 4; q = bones.find((x) => x.parent === ids[ids.length - 1] && x.side === side)) ids.push(q.id);
+    const nb = new Map<string, BoneRest>(); let px = m.x, py = m.y, prevOld: BoneRest | null = null, prevNew: BoneRest | null = null;
+    for (const id of ids) {
+      const q = bones.find((x) => x.id === id)!, o = q.rest[135]; if (!o) break;
+      if (prevOld && prevNew) { const ox = prevOld.x + Math.cos((prevOld.ang * Math.PI) / 180) * prevOld.len, oy = prevOld.y + Math.sin((prevOld.ang * Math.PI) / 180) * prevOld.len; px = prevNew.x + Math.cos((prevNew.ang * Math.PI) / 180) * prevNew.len + (o.x - ox); py = prevNew.y + Math.sin((prevNew.ang * Math.PI) / 180) * prevNew.len + (o.y - oy); }
+      const n: BoneRest = { ...o, x: px, y: py, ang: lean(o.ang) === lean(f.ang) ? 180 - o.ang : o.ang }; nb.set(id, n); prevOld = o; prevNew = n;
+    }
+    bones = bones.map((q) => (nb.has(q.id) ? { ...q, rest: { ...q.rest, 135: nb.get(q.id)! } } : q)); hit = true;
+  }
+  return hit ? { ...r, bones } : r;
+}
 const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (anything else on a shape = the user edited it)
 // a shape's drawing at view a, shape-set value sv, side (left = own left drawings when it has them)
 export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false, auto = false): Geom | null | undefined {
@@ -590,7 +611,7 @@ export function bipedBones(H = 300): Bone[] {
   b[0].rest = Object.fromEntries(SLOTS.map((q) => [q, { ...b[0].rest[q]!, x: q === 90 ? 0.01 * H : 0 }])) as never;
   for (const [side, k] of [["R", -1], ["L", 1]] as const) {
     const sx = per(0.16 * k, side === "R" ? -0.09 : 0.13, side === "R" ? 0.015 : -0.015, side === "R" ? 0.13 : -0.09, -0.16 * k);
-    const ax = per(90 - 10 * k, 90 - 5 * k, 90, 90 - 5 * k, 90 + 10 * k);
+    const ax = per(90 - 10 * k, 90 - 5 * k, 90, 90 + 5 * k, 90 + 10 * k);      // the arms lean out: right arm on screen left from the front, screen right from 3/4 back on
     chain(b, H, [`ua${side}`, `fa${side}`, `ha${side}`], [`Upper arm ${side}`, `Forearm ${side}`, `Hand ${side}`], ["upperArm", "forearm", "hand"], side, "chest",
       Object.fromEntries(SLOTS.map((q) => [q, [sx[q]!, -0.73] as P2])) as never, Object.fromEntries(SLOTS.map((q) => [q, [ax[q]!, ax[q]!, ax[q]!]])) as never, [0.16, 0.15, 0.04]);
     const hx = per(0.07 * k, side === "R" ? -0.03 : 0.06, side === "R" ? 0.01 : -0.01, side === "R" ? 0.06 : -0.03, -0.07 * k);

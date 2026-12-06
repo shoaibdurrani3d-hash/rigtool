@@ -1144,10 +1144,28 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   library motion = open it in the window. Guide (both copies identical): section 6 "3D Motion -> 2D".
 - Known limits (said to the owner): FBX is V5b; one-drawing parts show their front from behind (V4 limit, give a back drawing in step 6);
   seen from exactly front / back a walk's leg swing goes toward / away from the camera, so the legs look nearly still (true projection).
-  Found during the check, older than V5 (also in the V4 sheet): a rig on your own ellipse shapes holds its arms out wide in the back
-  views (135 - 225) - to fix separately.
+  Found during the check, older than V5 (also in the V4 sheet): a rig on your own ellipse shapes held its arms out wide in the back
+  views (135 - 225) - fixed right after, see "Fix: back-view arms".
 - Tests: unit motion3d.test.ts (5: projection / flip / back character; no foot sliding at 90 / 45 / -90; crouch by ground offset; Z
   size + camera tracking + blend; a generated BVH parsed, mapped and applied, its turn -> the view); browser c20motion3d.cjs (16: open,
   164 motions, live with no history, guide at section 6, chips / dial / 3D camera drag, tabs, flip, Z, tracking, play, Cancel, right-
   click, Apply = keys + one undo step, undo, BVH import). Picture tool: tests/browser/motion3d-sheet.cjs (the same motion at 7
   projections on the 3 kinds of characters + loop frames for a video; MOTION, FRAME, NOLOOP).
+### Fix: back-view arms (2026-12-06, owner: "fix the back view arms")
+- Cause 1: "Rig the selected art" (modes/character.tsx rigSelection) only scaled the template skeleton to the art, so the arm bones kept the
+  template's 10 degree outward lean while your arm was drawn straight down. A part keeps its angle to its bone, and the bone's rest
+  mirrors at the back (100 -> 80 degrees), so the drawing ended up 20 degrees out from behind (arms held out wide). Fix: rigSelection
+  runs the person Auto-fit (charEditor autoFitPerson, the same as step 2's button) for the biped template, so the joints sit on the named
+  parts (arms, legs, body, head) and every view is the front's mirror. `rigSelection(s, ids, template, fit = true)`: the SVG import passes
+  false (its parts are attached in the Character Editor, where step 2 fits). Unnamed art keeps the template: fit it in step 2.
+- Cause 2: the biped template's 3/4 back arm rest had the front's lean (`ax` slot 135 was 90 - 5k, i.e. leaning in once the arm has
+  crossed to the other side); now 90 + 5k (leans out like the back). Files saved before: `fixArmRests` (rig.ts), called by fromJSON for
+  every character, turns a 3/4 back rest that still has the old lean (the forearm / hand follow, heads stay on the chain); a rest you
+  set yourself is left alone, and it runs only once.
+- Tried and dropped: blending each part's bind toward its mirrored placement per view (rig.ts viewBind) fixed the look for any art, but
+  a sideways lean then vanished at the side view, so a part could no longer be re-bound exactly from a non-front view (drawing in a view,
+  fitting a joint in a view moved the art) - the views studio test caught it.
+- Characters made before with "Rig the selected art": open the Character Editor, step 2, press Auto-fit once.
+- Tests: unit backArms.test.ts (5: own shapes / SVG / stick - the arms' drawings at every 15 degrees, the back = the front mirrored standing
+  and in a walk; the stick's 3/4 back arms lean out; the old rest is repaired, once, also when a file opens). Ran the rig unit tests
+  (motionViews, charViews, props, views, rig 1-3, charImport, charV1 ...: 115 pass) and browser c16v1. Picture: motion3d-sheet.cjs.
