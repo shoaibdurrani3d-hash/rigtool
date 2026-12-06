@@ -556,7 +556,7 @@ group, character or character part; bend it by its points; it keys itself; prese
   lags then settles; on a character after bones; save / load round trip; the GPU warp = the CPU outline within 0.5 px) + browser (open
   FFD on a prop, drag a point -> a key on the timeline, box select + scale, soft select, mirror, perspective on a 2x2, add a preset ->
   a clip bar, intensity, save as clip -> Mine -> apply to the character during a walk, undo) + pictures (a sheet of every preset).
-### V5.1 plan (proposed 2026-12-06, waiting for approval; owner's video + "keep it on the canvas ... show the widget and the settings in the right hand sidebar"; mockup tests/browser/mockups-v5b-canvas.py -> m13)
+### V5.1 plan (approved 2026-12-06 "yes build V5.1, true 3D first" - widget floating, Reduce keys 60 % by default; owner's video + "keep it on the canvas ... show the widget and the settings in the right hand sidebar"; mockup tests/browser/mockups-v5b-canvas.py -> m13)
 3D Motion moves onto the main canvas, becomes a tool to MAKE poses and motions (not only apply them), records bone drags, and its
 camera is keyable. Replaces the V5 window.
 - **No window, one canvas:** Pose mode > **🎥 3D motion** turns the right sidebar into the 3D Motion panel and puts the **3D widget** on

@@ -85,6 +85,34 @@ export function effView(rig: Rig, a: number): Map<string, { a: number; mirror: b
   return out;
 }
 const restEff = (b: Bone, e: { a: number; mirror: boolean }): BoneRest => { const q = restAt(b, e.a); return e.mirror ? { x: -q.x, y: q.y, ang: 180 - q.ang, len: q.len } : q; };
+// ---- V5.1 true 3D (owner 2026-12-06: "hands and legs are cutting out on rotation"): a bone's two angles are a real 3D turn - its forward
+// swing (the side view's plane, about the body's left-right axis) and then its side turn (the front view's plane, about the axis toward
+// the front), carried down the chain (a parent's swing carries its children). Seen from view a, the rest direction of that view's
+// drawing turned by it is projected: the bone's angle on screen and how long it looks. For small angles this is exactly the old blend
+// (side x cos a + forward x sin a); big swings toward / away from the camera are now right (a guard's forearm points UP seen from the
+// front instead of hanging down). x = screen right seen from the front, y = down, z = toward screen right seen from the side (view 90).
+type M3 = [number, number, number, number, number, number, number, number, number];
+const I3: M3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const mul3 = (A: M3, B: M3): M3 => [A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8], A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8], A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8]];
+const turn3 = (side: number, fw: number): M3 => {      // Rz(side) after Rx(fw): x' = x c - y s, y' = x s + y c (front plane); y' = y c + z s, z' = -y s + z c (side plane)
+  const a = (side * Math.PI) / 180, b = (fw * Math.PI) / 180, cz = Math.cos(a), sz = Math.sin(a), cx = Math.cos(b), sx = Math.sin(b);
+  return mul3([cz, -sz, 0, sz, cz, 0, 0, 0, 1], [1, 0, 0, 0, cx, sx, 0, -sx, cx]);
+};
+const q3 = (rig: Rig, b: Bone): M3 => turn3(rig.pose[b.id] ?? 0, (rig.fw?.[b.id] ?? 0) * fwSign(b));
+// the rest direction rho (screen deg) of view a's drawing, turned by W, seen from view a: [screen angle deg, length factor 0..1]
+function proj3(W: M3, rho: number, a: number): [number, number] {
+  const t = (a * Math.PI) / 180, ca = Math.cos(t), sa = Math.sin(t), r = (rho * Math.PI) / 180, ux = Math.cos(r) * ca, uy = Math.sin(r), uz = Math.cos(r) * sa;
+  const vx = W[0] * ux + W[1] * uy + W[2] * uz, vy = W[3] * ux + W[4] * uy + W[5] * uz, vz = W[6] * ux + W[7] * uy + W[8] * uz, X = vx * ca + vz * sa;
+  return [(Math.atan2(vy, X) * 180) / Math.PI, Math.hypot(X, vy)];
+}
+const wrapD = (d: number) => ((d % 360) + 540) % 360 - 180;
+// one bone's 3D-projected screen angle + length factor in view a (its non-root ancestors' turns included)
+function screenOf(rig: Rig, b: Bone, a: number): [number, number] {
+  const by = new Map(rig.bones.map((q) => [q.id, q])), chain: Bone[] = [];
+  for (let q: Bone | undefined = b; q && q.parent && by.get(q.parent); q = by.get(q.parent)) chain.unshift(q);
+  let W = I3; for (const q of chain) W = mul3(W, q3(rig, q));
+  const ev = effView(rig, a).get(b.id) ?? { a, mirror: false }; return proj3(W, restEff(b, ev).ang, ev.a);
+}
 // the limb's swing toward the front, inherited down the chain (hand follows forearm follows upper arm) until a centre bone
 export function zOf(rig: Rig, boneId: string): number {
   const by = new Map(rig.bones.map((b) => [b.id, b]));
@@ -108,8 +136,28 @@ export function turnBone(rig: Rig, id: string, d: number, a: number): Rig {
   const b = rig.bones.find((q) => q.id === id); if (!b || !d) return rig;
   if (!twoAngles(rig) || !b.parent) return { ...rig, pose: { ...rig.pose, [id]: (rig.pose[id] ?? 0) + d } };      // the hips: an on-screen tilt
   const ea = ((effView(rig, a).get(id)?.a ?? a) * Math.PI) / 180, c = Math.cos(ea), sn = Math.sin(ea);
-  const pose = Math.abs(c) > 1e-9 ? { ...rig.pose, [id]: (rig.pose[id] ?? 0) + d * c } : rig.pose, fw = Math.abs(sn) > 1e-9 ? { ...(rig.fw ?? {}), [id]: (rig.fw?.[id] ?? 0) + d * fwSign(b) * sn } : rig.fw;
-  return { ...rig, pose, fw };
+  const at = (t: number): Rig => ({ ...rig, pose: Math.abs(c) > 1e-9 ? { ...rig.pose, [id]: (rig.pose[id] ?? 0) + t * c } : rig.pose, fw: Math.abs(sn) > 1e-9 ? { ...(rig.fw ?? {}), [id]: (rig.fw?.[id] ?? 0) + t * fwSign(b) * sn } : rig.fw });
+  // V5.1: in true 3D the split shows d more only for small angles - scale it (secant steps) until the bone shows exactly d more
+  const th0 = screenOf(rig, b, a)[0], err = (t: number) => wrapD(screenOf(at(t), b, a)[0] - th0 - d);
+  let t0 = d, e0 = err(t0); if (Math.abs(e0) < 1e-5) return at(t0);
+  let t1 = d - e0, e1 = err(t1), best = Math.abs(e1) < Math.abs(e0) ? t1 : t0, bestE = Math.min(Math.abs(e0), Math.abs(e1));
+  for (let k = 0; k < 12 && bestE > 1e-5; k++) {
+    const den = e1 - e0; if (Math.abs(den) < 1e-9) break;
+    const t2 = Math.max(d - 360, Math.min(d + 360, t1 - (e1 * (t1 - t0)) / den)); t0 = t1; e0 = e1; t1 = t2; e1 = err(t1);
+    if (Math.abs(e1) < bestE) { bestE = Math.abs(e1); best = t1; }
+  }
+  if (bestE <= 1e-4) return at(best);
+  // the split cannot show it (a bone pointing almost at the camera): the smallest change of both angles that does (Newton, minimum norm)
+  const sg = fwSign(b), base = at(best); let sd = base.pose[id] ?? 0, fd = (base.fw?.[id] ?? 0) * sg;
+  const errSF = (S: number, F: number) => wrapD(screenOf({ ...rig, pose: { ...rig.pose, [id]: S }, fw: { ...(rig.fw ?? {}), [id]: F * sg } }, b, a)[0] - th0 - d);
+  let e = errSF(sd, fd);
+  for (let k = 0; k < 16 && Math.abs(e) > 1e-5; k++) {
+    const h = 0.01, gs = (errSF(sd + h, fd) - e) / h, gf = (errSF(sd, fd + h) - e) / h, n2 = gs * gs + gf * gf; if (n2 < 1e-12) break;
+    let ds = (-e * gs) / n2, df = (-e * gf) / n2; const m = Math.hypot(ds, df); if (m > 30) { ds *= 30 / m; df *= 30 / m; }
+    let ok = false; for (let j = 0; j < 5; j++) { const e2 = errSF(sd + ds, fd + df); if (Math.abs(e2) < Math.abs(e)) { sd += ds; fd += df; e = e2; ok = true; break; } ds /= 2; df /= 2; }
+    if (!ok) break;
+  }
+  return Math.abs(e) < bestE ? { ...rig, pose: { ...rig.pose, [id]: sd }, fw: { ...(rig.fw ?? {}), [id]: fd * sg } } : base;
 }
 export function clampRig(rig: Rig): Rig {
   let pose = rig.pose, fw = rig.fw;
@@ -167,12 +215,6 @@ function sagittal(rig: Rig): (b: Bone) => number {
   const rho = (b: Bone): number => { let v = acc.get(b.id); if (v !== undefined) return v; v = (two ? (rig.fw?.[b.id] ?? 0) * fwSign(b) : 0) + (b.parent && by.get(b.parent) ? rho(by.get(b.parent)!) : 0); acc.set(b.id, v); return v; };
   return (b) => restAt(b, 90).ang + rho(b);
 }
-// the same seen from the front: its rest there plus every side turn above it
-function frontal(rig: Rig): (b: Bone) => number {
-  const by = new Map(rig.bones.map((b) => [b.id, b])), acc = new Map<string, number>();
-  const sum = (b: Bone): number => { let v = acc.get(b.id); if (v !== undefined) return v; v = (b.parent ? rig.pose[b.id] ?? 0 : 0) + (b.parent && by.get(b.parent) ? sum(by.get(b.parent)!) : 0); acc.set(b.id, v); return v; };      // the hips' tilt is on screen: it shortens nothing
-  return (b) => restAt(b, 0).ang + sum(b);
-}
 // how far a bone swings toward the character's front (-1 .. 1): its manual "toward front" plus its forward swing; decides front / behind
 export function depthZ(rig: Rig, boneId: string): number {
   const b = rig.bones.find((q) => q.id === boneId); if (!b) return 0;
@@ -189,20 +231,20 @@ export function depthZ(rig: Rig, boneId: string): number {
 export function poseBones(rig: Rig, a: number): Map<string, Aff> {
   const by = new Map(rig.bones.map((b) => [b.id, b])), ev = effView(rig, a), rest = new Map<string, Aff>(), un = new Map<string, Aff>(), out = new Map<string, Aff>();
   const restOf = (b: Bone) => { let m = rest.get(b.id); if (!m) rest.set(b.id, (m = restWorld(restEff(b, ev.get(b.id)!)))); return m; };
-  const two = twoAngles(rig), sg = two ? sagittal(rig) : null, fr = two ? frontal(rig) : null, FS = new Map<string, number>();
-  const short = (ang: number, ang0: number, s: number) => { const s0 = Math.abs(Math.sin((ang0 * Math.PI) / 180)); if (s0 <= 0.5) return 1; const c = Math.max(0.25, Math.min(1, Math.abs(Math.sin((ang * Math.PI) / 180)) / s0)); return Math.sqrt(c * c + (1 - c * c) * s * s); };
+  const two = twoAngles(rig), FS = new Map<string, number>(), W3 = new Map<string, M3>(), D3 = new Map<string, [number, number]>();
+  const wOf = (b: Bone): M3 => { let w = W3.get(b.id); if (w) return w; const P = b.parent ? by.get(b.parent) : undefined; w = P ? mul3(wOf(P), q3(rig, b)) : I3; W3.set(b.id, w); return w; };      // the hips' own turn stays an on-screen tilt
+  const d3 = (b: Bone): [number, number] => { let q = D3.get(b.id); if (q) return q; if (!b.parent) q = [0, 1]; else { const e = ev.get(b.id)!, r = restEff(b, e), [th, l] = proj3(wOf(b), r.ang, e.a); q = [wrapD(th - r.ang), l]; } D3.set(b.id, q); return q; };      // [turn on screen from its rest, length factor]
   const fs = (b: Bone) => {
     let f = FS.get(b.id); if (f !== undefined) return f; f = 1;
     const ea = (ev.get(b.id)!.a * Math.PI) / 180;
     if (b.side !== "C") { const z = zOf(rig, b.id); if (z) f = 1 - 0.35 * Math.min(1, Math.abs(z)) * Math.abs(Math.cos(ea)); }
-    if (sg && fr && (b.side !== "C" || b.role === "spine" || b.role === "chest")) {      // a forward swing shortens it seen from the front / back, a side turn seen from the side
-      f *= short(sg(b), restAt(b, 90).ang, Math.sin(ea)) * short(fr(b), restAt(b, 0).ang, Math.cos(ea));
-    }
+    if (two && b.parent && (b.side !== "C" || b.role === "spine" || b.role === "chest")) f *= Math.max(0.06, d3(b)[1]);      // swung toward / away from the camera: shorter (seen end-on almost a point, as it really looks; a floor keeps the matrix whole)
     FS.set(b.id, f); return f;
   };
   const posed = (b: Bone): Aff => {
     let m = un.get(b.id); if (m) return m;
-    const rot = R(dispRot(rig, b, ev.get(b.id)!.a)), P = b.parent ? by.get(b.parent) : undefined;
+    const P = b.parent ? by.get(b.parent) : undefined;
+    const rot = R(!two || !P ? dispRot(rig, b, ev.get(b.id)!.a) : d3(b)[0] - (P.parent && by.get(P.parent) ? d3(P)[0] : 0));      // each bone turns by its own projected turn minus its parent's
     if (P) { const L = affMul(affInv(restOf(P)), restOf(b)), f = fs(P); m = affMul(affMul(posed(P), [L[0], L[1], L[2], L[3], L[4] * f, L[5]]), rot); }
     else { const [rx, ry] = rootAt(rig, a); m = affMul(T(rx, ry), affMul(restOf(b), rot)); }      // the body moved
     un.set(b.id, m); const f = fs(b); out.set(b.id, f === 1 ? m : affMul(m, [f, 0, 0, 1, 0, 0])); return m;
@@ -234,7 +276,7 @@ export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number,
       kf = Math.max(0.5, Math.min(1, Math.hypot(ex - m2[4], ey - m2[5]) / Math.max(1e-6, L * Math.sqrt(c2 + (1 - c2) * sa * sa))));
       r = turnBone(r, upperId, wrap(ang(tx - m2[4], ty - m2[5]) - ang(ex - m2[4], ey - m2[5])), a);
     }
-    return r;
+    return refineIK(r, upperId, lowerId, tx, ty, a, lenOf(lo));
   }
   const M0 = poseBones(rig, a), cur = wrap(boneAngle(M0.get(lowerId)!) - boneAngle(M0.get(upperId)!));
   // both ways a knee / elbow can bend; keep the one its limits allow (a knee only bends back), else the way it bends now
@@ -249,10 +291,27 @@ export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number,
       r = turnBone(r, upperId, wrap(want1 - boneAngle(mu)), a);
       M = poseBones(r, a); r = turnBone(r, lowerId, wrap(want2 - boneAngle(M.get(lowerId)!)), a);
     }
+    if (twoAngles(rig)) r = refineIK(r, upperId, lowerId, tx, ty, a, lenOf(lo));      // V5.1 true 3D: bending also changes how long the limb looks - finish exactly
     return { r, over: overLimits(r, [upperId, lowerId]) };
   };
   const pref = lo.bend ?? (cur >= 0 ? 1 : -1), A = solve(pref), B = solve(-pref);      // E2: a set bend direction wins (unless only the other way keeps the limits)
   return clampRig((B.over + 1e-6 < A.over ? B : A).r);
+}
+// V5.1: a few Newton steps on the two bones' on-screen turns until the end reaches (tx, ty) - in true 3D a bend toward / away from the
+// camera changes the limb's length on screen, so the law-of-cosines step alone converges slowly between the front and the side
+function refineIK(r: Rig, upperId: string, lowerId: string, tx: number, ty: number, a: number, len: number): Rig {
+  const tip = (q: Rig) => { const M = poseBones(q, a); return boneTip(M.get(lowerId)!, len); }, h = 0.5;
+  for (let k = 0; k < 4; k++) {
+    const p = tip(r), ex = tx - p[0], ey = ty - p[1]; if (Math.hypot(ex, ey) < 0.05) break;
+    const r1 = turnBone(r, upperId, h, a), r2 = turnBone(r, lowerId, h, a), p1 = tip(r1), p2 = tip(r2);
+    const j11 = (p1[0] - p[0]) / h, j21 = (p1[1] - p[1]) / h, j12 = (p2[0] - p[0]) / h, j22 = (p2[1] - p[1]) / h, det = j11 * j22 - j12 * j21;
+    if (Math.abs(det) < 1e-9) break;
+    let d1 = (ex * j22 - j12 * ey) / det, d2 = (j11 * ey - j21 * ex) / det; const m = Math.max(Math.abs(d1), Math.abs(d2)); if (m > 25) { d1 *= 25 / m; d2 *= 25 / m; }
+    const next = turnBone(turnBone(r, upperId, d1, a), lowerId, d2, a), q = tip(next);
+    if (Math.hypot(tx - q[0], ty - q[1]) >= Math.hypot(ex, ey)) break;      // no better: keep what we have
+    r = next;
+  }
+  return r;
 }
 // the chain IK drags from an end bone (hand -> forearm + upper arm, foot -> shin + thigh); else the bone and its parent
 export function ikChain(rig: Rig, endId: string): [string, string] | null {

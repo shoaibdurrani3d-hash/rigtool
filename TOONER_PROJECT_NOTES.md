@@ -1180,3 +1180,21 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
 - Found, not fixed here (V5.1 plan item): a bone's screen angle is a blend (side * cos + forward * sin, shortened), not a 3D projection,
   so a pose aimed at the camera collapses at the front / back (Fight Idle's guard: the forearms hang down at 0 / 180 degrees).
 - Tests: browser c20motion3d.cjs (16, all ok), unit motion3d (5). Not run: the full suites, the desktop app.
+### V5.1a DONE (2026-12-06): true 3D views (owner: "yes build V5.1, true 3D first"; "hands and legs are cutting out on character rotation view")
+- core/rig.ts: a bone's two angles are a real 3D turn: `turn3(side, fw)` = Rz(side) after Rx(fw x fwSign) (the forward swing in the side
+  view's plane, then the side turn in the front view's plane), carried down the chain (`q3`, poseBones `wOf`; the hips' own turn stays an
+  on-screen tilt). Seen from view a, the rest direction of that view's drawing is lifted into the view plane, turned and projected
+  (`proj3`): the bone's turn on screen (`d3`, each bone turns by its own minus its parent's) and its length (foreshortening, floor 6 %:
+  seen end-on a limb is almost a point - with the old 25 % floor its direction flipped visibly at the exact back). For small angles this
+  is exactly the old blend (side x cos + forward x sin; worked out and tested), so poses / per-view rests / V4 views keep their look; a
+  pose aimed at the camera now keeps its shape from the front / back (Fight Idle's guard: fists up instead of hanging arms).
+- turnBone (posing in a view): the side / forward split, scaled by secant steps until the bone shows exactly d more; where the split
+  cannot (a bone pointing almost at the camera) the smallest change of both angles that does (minimum-norm Newton). solveIK2: after the
+  law-of-cosines rounds a few Newton steps on the two bones' turns (`refineIK`) - in 3D a bend toward the camera shortens the limb, so the
+  old rounds converged slowly between the front and the side (a crouch was 8 units off at 135 deg); the knee-forward branch too.
+- `frontal()` removed (the projection gives the length); `sagittal()` stays for depthZ (front / behind order).
+- Tests: unit true3d.test.ts (4: small angles = the old blend at 7 views; the guard's fists above the elbows at 0 / 180 / 45 / 90; posing
+  exact for a bone swung 110 deg forward at 8 views; IK exact at 30 / 60 / 135 / 160); rig3 "a forward swing ..." now expects the 3D
+  projection (shorter, the lean shows more) instead of the blend's "only shorter"; all rig unit tests (21 files, 105) and the V4 motion
+  check (walk / run / jump x 8 views x 3 kinds: ground, joints, no pops, no flicker; the biggest turning step 9.5 % -> 4.3 %) pass;
+  browser c1rig, c19views, c4round, c20motion3d all ok. Not run: the full suites, the desktop app.

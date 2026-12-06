@@ -17,13 +17,14 @@ function tipAt(r0: Rig, id: string, v: number): [number, number] {
 }
 
 describe("two angles per bone", () => {
-  it("a forward swing turns the limb from the side and only shortens it from the front", () => {
+  it("a forward swing turns the limb from the side; from the front it is its true 3D projection (shorter, the lean shows more)", () => {
     const { scene, id } = make(), r = { ...rig(scene, id), fw: { uaR: 60 } }, r0 = rig(scene, id);
     const side = poseBones({ ...r, view: 90 }, 90).get("uaR")!, side0 = poseBones({ ...r0, view: 90 }, 90).get("uaR")!;
     expect(boneAngle(side) - boneAngle(side0)).toBeCloseTo(-60, 3);      // hangs down, swings toward +x (the front from the side)
-    const f = poseBones(r, 0).get("uaR")!, f0 = poseBones(r0, 0).get("uaR")!;
-    expect(boneAngle(f)).toBeCloseTo(boneAngle(f0), 3);
-    expect(Math.hypot(f[0], f[1])).toBeCloseTo(0.5, 2);      // cos 60
+    const f = poseBones(r, 0).get("uaR")!, f0 = poseBones(r0, 0).get("uaR")!, rho = (boneAngle(f0) * Math.PI) / 180, c60 = Math.cos(Math.PI / 3);
+    // V5.1 true 3D: the rest direction (cos rho, sin rho, 0) swung 60 deg toward the front -> (cos rho, sin rho cos 60, ...) seen from the front
+    expect(boneAngle(f)).toBeCloseTo((Math.atan2(Math.sin(rho) * c60, Math.cos(rho)) * 180) / Math.PI, 3);
+    expect(Math.hypot(f[0], f[1])).toBeCloseTo(Math.hypot(Math.cos(rho), Math.sin(rho) * c60), 3);      // shorter: 0.5 for a bone hanging straight down
   });
   it("posing in a view edits the angle that view shows (exact)", () => {
     const { scene, id } = make(), r = rig(scene, id);
