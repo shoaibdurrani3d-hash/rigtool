@@ -1,73 +1,69 @@
-// V6 FFD core: the cage maths, keys + curves, layers adding up, intensity, presets, clips
+// V6 FFD (plan rev 2): the art sticks to its lattice points, local edits stay local, smooth between points; curves, keys, layers, library
 import { describe, expect, it } from "vitest";
-import { bezierField, cageRest, clipKeysAt, clipOf, curveAt, FFD_CURVES, FFD_GROUPS, FFD_PRESETS, fieldOf, ffdPoint, keysAt, layerOf, layerPts, layerSpan, perspField, presetAt, resample } from "../../src/core/ffd";
+import { cageField, cageRest, curveAt, FFD_CURVES, fieldOf, ffdPoint, keysAt, layerOf, layerPts, perspField, resample } from "../../src/core/ffd";
+import { CLIP_BY_ID, CLIPS, clipKeys, clipTr } from "../../src/core/ffdLib";
 
-const zero = (n: number) => new Array(n * n * 2).fill(0);
+const zero = (nx: number, ny = nx) => new Array(nx * ny * 2).fill(0);
 const B = { x0: 100, y0: 50, x1: 300, y1: 450 };
+const at = (pts: number[], nx: number, ny: number, i: number, j: number) => cageField(pts, nx, ny, "smooth", i / (nx - 1), j / (ny - 1));
 
-describe("V6 FFD core", () => {
-  it("a cage at rest changes nothing; a moved point bends the art smoothly and the corners follow exactly", () => {
-    expect(fieldOf([{ L: layerOf({ nx: 5, ny: 5 }), pts: zero(5) }])).toBeNull();
-    const pts = zero(3); pts[(1 * 3 + 2) * 2] = 0.2;      // the middle-right point 20 % of the width to the right
-    for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) expect(Math.hypot(...bezierField(pts, 3, 3, u, v))).toBeLessThan(1e-12);      // corners stay
-    const c = zero(3); c[(2 * 3 + 2) * 2] = 0.1; c[(2 * 3 + 2) * 2 + 1] = -0.05;      // move the bottom-right corner
-    const d = bezierField(c, 3, 3, 1, 1); expect(d[0]).toBeCloseTo(0.1, 12); expect(d[1]).toBeCloseTo(-0.05, 12);
-    let prev = -1; for (let v = 0; v <= 0.5; v += 0.05) { const x = bezierField(pts, 3, 3, 1, v)[0]; expect(x).toBeGreaterThanOrEqual(prev - 1e-12); prev = x; }      // the right edge bulges smoothly to the middle
-    const F = fieldOf([{ L: layerOf({ nx: 3, ny: 3 }), pts }])!, p = ffdPoint(F, B, 300, 250); expect(p[0]).toBeGreaterThan(300 + 0.2 * 200 * 0.4);
+describe("V6 FFD engine", () => {
+  it("the art passes exactly through every lattice point; a move stays local (two cells round it)", () => {
+    const pts = zero(5); const k = (2 * 5 + 1) * 2; pts[k] = -0.3; pts[k + 1] = 0.12;      // row 2, column 1 (the head of a dinosaur, say)
+    const d = at(pts, 5, 5, 1, 2); expect(d[0]).toBeCloseTo(-0.3, 12); expect(d[1]).toBeCloseTo(0.12, 12);
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (i !== 1 || j !== 2) expect(Math.hypot(...at(pts, 5, 5, i, j))).toBeLessThan(1e-12);      // every other point stays
+    expect(Math.hypot(...cageField(pts, 5, 5, "smooth", 0.95, 0.5))).toBeLessThan(1e-12);      // far away: untouched (not a Bezier cage)
+    expect(Math.hypot(...cageField(pts, 5, 5, "smooth", 0.1, 0.45))).toBeGreaterThan(0.1);      // near it: follows strongly
   });
 
-  it("2x2 perspective is a projective map: corners exact, straight lines stay straight, the far side shrinks", () => {
-    const q = zero(2); q[0] = 0.25; q[2] = -0.25;      // the top corners pulled together (a sign leaning back)
-    expect(perspField(q, 2, 2, 0, 0)[0]).toBeCloseTo(0.25, 12); expect(perspField(q, 2, 2, 1, 0)[0]).toBeCloseTo(-0.25, 12); expect(Math.hypot(...perspField(q, 2, 2, 0, 1))).toBeLessThan(1e-12);
-    const P = (u: number, v: number) => { const d = perspField(q, 2, 2, u, v); return [u + d[0], v + d[1]]; };
-    const a = P(0.3, 0), b = P(0.3, 1), m = P(0.3, 0.5), cross = (b[0] - a[0]) * (m[1] - a[1]) - (b[1] - a[1]) * (m[0] - a[0]);
-    expect(Math.abs(cross)).toBeLessThan(1e-9);      // the line u = 0.3 stays straight
-    expect(P(0.5, 0.5)[1]).toBeLessThan(0.5);      // the middle row moves toward the far (narrow) top: rows bunch up there
-    const bil = (u: number, v: number) => { const d = bezierField(q, 2, 2, u, v); return [u + d[0], v + d[1]]; };
-    expect(Math.abs(P(0.5, 0.5)[1] - bil(0.5, 0.5)[1])).toBeGreaterThan(0.01);      // not the same as the smooth (bilinear) 2x2
+  it("moving every point by one affine map (turn + scale + move) is exact everywhere; the bend is smooth across cells", () => {
+    const a = 0.4, s = 1.2, c = Math.cos(a) * s, sn = Math.sin(a) * s, pts: number[] = [];
+    for (const [X, Y] of cageRest(4, 6)) { const u = (X + 1) / 2, v = (Y + 1) / 2; pts.push(c * u - sn * v + 0.1 - u, sn * u + c * v - 0.2 - v); }
+    for (const [u, v] of [[0.13, 0.77], [0.5, 0.5], [0.91, 0.04]]) { const d = cageField(pts, 4, 6, "smooth", u, v); expect(u + d[0]).toBeCloseTo(c * u - sn * v + 0.1, 10); expect(v + d[1]).toBeCloseTo(sn * u + c * v - 0.2, 10); }
+    const p = zero(5); p[(2 * 5 + 2) * 2] = 0.4; const e = 1e-5, x0 = 0.5, slope = (u: number) => (cageField(p, 5, 5, "smooth", u + e, 0.3)[0] - cageField(p, 5, 5, "smooth", u - e, 0.3)[0]) / (2 * e);
+    expect(Math.abs(slope(x0 - 1e-3) - slope(x0 + 1e-3))).toBeLessThan(0.05);      // no kink at the column line u = 0.5
+    expect(Math.abs(slope(0.75 - 1e-3) - slope(0.75 + 1e-3))).toBeLessThan(0.05);
   });
 
-  it("keys interpolate with every curve; before the first / after the last key they hold", () => {
-    const k0 = zero(2), k1 = zero(2); k1[0] = 1;
-    for (const [c] of FFD_CURVES) {
-      const ks = [{ f: 10, pts: k0, c }, { f: 20, pts: k1 }];
-      expect(keysAt(ks, 2, 2, 5)[0]).toBe(0); expect(keysAt(ks, 2, 2, 25)[0]).toBe(1); expect(keysAt(ks, 2, 2, 20)[0]).toBeCloseTo(1, 9);
-      const mid = keysAt(ks, 2, 2, 15)[0]; expect(mid).toBeCloseTo(curveAt(c, 0.5), 12);
-    }
-    expect(curveAt("linear", 0.25)).toBeCloseTo(0.25); expect(curveAt("hold", 0.99)).toBe(0); expect(curveAt("in", 0.5)).toBeLessThan(0.5); expect(curveAt("out", 0.5)).toBeGreaterThan(0.5);
-    expect(resample(k1, 5 * 5 * 2, 5, 5).length).toBe(50);      // a key of another cage size is resampled
+  it("Straight = flat cells; 2x2 perspective is projective (corners exact, lines straight)", () => {
+    const p = zero(3); p[(1 * 3 + 1) * 2] = 0.2; const d = cageField(p, 3, 3, "straight", 0.25, 0.5); expect(d[0]).toBeCloseTo(0.1, 12);
+    const q = zero(2); q[0] = 0.25; q[2] = -0.25;
+    expect(perspField(q, 2, 2, 0, 0)[0]).toBeCloseTo(0.25, 12);
+    const P = (u: number, v: number) => { const r = perspField(q, 2, 2, u, v); return [u + r[0], v + r[1]]; }, A = P(0.3, 0), C = P(0.3, 1), M = P(0.3, 0.5);
+    expect(Math.abs((C[0] - A[0]) * (M[1] - A[1]) - (C[1] - A[1]) * (M[0] - A[0]))).toBeLessThan(1e-9); expect(P(0.5, 0.5)[1]).toBeLessThan(0.5);
   });
 
-  it("layers add; intensity 0 = off, 200 % = twice", () => {
-    const L1 = layerOf({ nx: 2, ny: 2, keys: JSON.stringify([{ f: 0, pts: [0.1, 0, 0, 0, 0, 0, 0, 0] }]) }), L2 = layerOf({ preset: "stretch", start: 0, len: 12 });
-    const a = fieldOf([{ L: L1, pts: layerPts(L1, 6) }])!(0, 0), b = fieldOf([{ L: L2, pts: layerPts(L2, 6) }])!(0, 0), ab = fieldOf([{ L: L1, pts: layerPts(L1, 6) }, { L: L2, pts: layerPts(L2, 6) }])!(0, 0);
+  it("12 curves: ends exact; Anticipate dips first, Overshoot / Elastic pass the target; keys hold before / after", () => {
+    expect(FFD_CURVES.length).toBe(12);
+    for (const [c] of FFD_CURVES) { expect(curveAt(c, 0)).toBe(0); expect(curveAt(c, 1)).toBe(1); }
+    expect(curveAt("anticipate", 0.2)).toBeLessThan(0); expect(curveAt("overshoot", 0.8)).toBeGreaterThan(1); expect(curveAt("hold", 0.99)).toBe(0); expect(curveAt("pause", 0.3)).toBe(0);
+    const k0 = zero(2), k1 = zero(2); k1[0] = 1, k1[7] = -1;
+    for (const [c] of FFD_CURVES) { const ks = [{ f: 10, pts: k0, c }, { f: 20, pts: k1 }]; expect(keysAt(ks, 8, 5)[0]).toBe(0); expect(keysAt(ks, 8, 25)[7]).toBe(-1); expect(keysAt(ks, 8, 15)[0]).toBeCloseTo(curveAt(c, 0.5), 12); }
+  });
+
+  it("layers add; intensity 0 = off, 2 = twice; a key of another grid is resampled with its look", () => {
+    const L1 = layerOf({ nx: 3, ny: 3, keys: JSON.stringify([{ f: 0, pts: zero(3).map((_, i) => (i === 8 ? 0.2 : 0)) }]) }), L2 = layerOf({ nx: 5, ny: 4, keys: JSON.stringify([{ f: 0, pts: zero(5, 4).map((_, i) => (i === 1 ? 0.1 : 0)) }]) });
+    const part = (L: typeof L1, k = 1) => ({ nx: L.nx, ny: L.ny, m: L.mode, pts: layerPts(L, 0, k) });
+    const a = fieldOf([part(L1)])!(0.2, 0.3), b = fieldOf([part(L2)])!(0.2, 0.3), ab = fieldOf([part(L1), part(L2)])!(0.2, 0.3);
     expect(ab[0]).toBeCloseTo(a[0] + b[0], 12); expect(ab[1]).toBeCloseTo(a[1] + b[1], 12);
-    expect(fieldOf([{ L: L2, pts: layerPts(L2, 6, 0) }])).toBeNull();
-    const twice = fieldOf([{ L: L2, pts: layerPts(L2, 6, 2) }])!(0, 0); expect(twice[1]).toBeCloseTo(2 * b[1], 12);
+    expect(fieldOf([part(L1, 0)])).toBeNull(); expect(fieldOf([part(L1, 2)])!(0.2, 0.3)[0]).toBeCloseTo(2 * a[0], 12);
+    const r = resample(layerPts(L1, 0), 3, 3, "smooth", 5, 5); expect(cageField(r, 5, 5, "smooth", 0.5, 0.5)[0]).toBeCloseTo(cageField(layerPts(L1, 0), 3, 3, "smooth", 0.5, 0.5)[0], 9);
+    const p = ffdPoint(fieldOf([part(L1)])!, B, 200, 250); expect(p[0]).toBeCloseTo(200 + 0.2 * 200, 9);      // the middle point moved 20 % of the width: the art there too
+    expect(layerOf({ mode: "persp", nx: 6 }).nx).toBe(2);
   });
 
-  it("40 presets in 6 groups; once presets start and end at rest, loops are seamless; a bar has its span", () => {
-    expect(FFD_PRESETS.length).toBe(40); expect(new Set(FFD_PRESETS.map((p) => p.id)).size).toBe(40);
-    expect(FFD_GROUPS.map((g) => FFD_PRESETS.filter((p) => p.group === g).length)).toEqual([7, 8, 4, 5, 10, 6]);
-    for (const P of FFD_PRESETS) {
-      const at = (lf: number) => presetAt(P.id, lf, P.len, 2, "right", "bottom"), peak = Math.max(...Array.from({ length: P.len + 1 }, (_, i) => Math.max(...at(i).map(Math.abs))));
-      expect(peak, P.id + " moves").toBeGreaterThan(0.01); expect(peak, P.id + " stays sane").toBeLessThan(0.6);
-      if (P.loop) { const a = at(0), b = at(P.len - 1e-9); expect(Math.max(...a.map((v, i) => Math.abs(v - b[i]))), P.id + " seamless").toBeLessThan(0.02); }
-      else { expect(Math.max(...at(0).map(Math.abs)), P.id + " starts at rest").toBeLessThan(0.02); expect(Math.max(...at(P.len).map(Math.abs)), P.id + " ends at rest").toBeLessThan(0.03); }
-      expect(Math.max(...presetAt(P.id, -1, P.len, 2, "right", "bottom").map(Math.abs))).toBe(0);      // before the bar: at rest
+  it("library clips: sampled into a few keys; loops are seamless; L / R mirror; entrances grow from nothing, exits end gone", () => {
+    expect(CLIPS.length).toBeGreaterThanOrEqual(14);
+    let nk = 0, nf = 0;
+    for (const c of CLIPS) {
+      const ks = clipKeys(c); expect(ks[0].f).toBe(0); expect(ks[ks.length - 1].f).toBe(c.len); nk += ks.length; nf += c.len + 1;
+      for (const k of ks) expect(Math.max(...k.pts.map(Math.abs)), c.id).toBeLessThan(3);
+      if (c.loop) expect(Math.max(...ks[0].pts.map((v, i) => Math.abs(v - ks[ks.length - 1].pts[i]))), c.id + " seamless").toBeLessThan(0.02);
     }
-    const L = layerOf({ preset: "breathe", start: 10, len: 72, loops: 3 }); expect(layerSpan(L)).toEqual([10, 10 + 216]);
-    const D = layerOf({ preset: "speedOff", dir: "right" }), E = layerOf({ preset: "speedOff", dir: "left" }); expect(layerPts(D, 4)[0]).toBeCloseTo(-layerPts(E, 4)[0], 12);      // direction mirrors
-    const sq = (a: string) => presetAt("squash", 6, 12, 1, "right", a as "bottom"), bottomRow = (p: number[]) => p.slice(40).filter((_, i) => i % 2 === 1);
-    expect(Math.max(...bottomRow(sq("bottom")).map(Math.abs))).toBeLessThan(1e-12);      // anchored at the bottom: the feet stay on the ground
-    expect(Math.max(...bottomRow(sq("top")).map(Math.abs))).toBeGreaterThan(0.05);
-  });
-
-  it("a clip keeps its keys from frame 0 in box units and fits another object", () => {
-    const L = layerOf({ nx: 3, ny: 3, keys: JSON.stringify([{ f: 30, pts: zero(3), c: "ease" }, { f: 42, pts: zero(3).map((_, i) => (i === 8 ? 0.2 : 0)) }]) });
-    const c = clipOf(L, "My squash"); expect(c.keys.map((k) => k.f)).toEqual([0, 12]); expect(clipKeysAt(c, 100).map((k) => k.f)).toEqual([100, 112]);
-    const F = fieldOf([{ L, pts: keysAt(clipKeysAt(c, 0), 3, 3, 12) }])!;
-    for (const box of [B, { x0: 0, y0: 0, x1: 40, y1: 20 }]) { const w = box.x1 - box.x0, p = ffdPoint(F, box, box.x0 + w / 2, box.y0 + (box.y1 - box.y0) / 2); expect((p[0] - box.x0) / w).toBeCloseTo(0.5 + F(0.5, 0.5)[0], 12); }
-    expect(cageRest(3, 2)).toEqual([[-1, -1], [0, -1], [1, -1], [-1, 1], [0, 1], [1, 1]]);
+    expect(nk).toBeLessThan(nf * 0.8);      // thinned: straight stretches are one segment
+    const L = clipKeys(CLIP_BY_ID.get("hitL")!), R = clipKeys(CLIP_BY_ID.get("hitR")!), n = 5, f = 3, pl = keysAt(L, 50, f), pr = keysAt(R, 50, f);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = (j * n + i) * 2, b = (j * n + (n - 1 - i)) * 2; expect(pr[b]).toBeCloseTo(-pl[a], 3); expect(pr[b + 1]).toBeCloseTo(pl[a + 1], 3); }
+    const pump = clipKeys(CLIP_BY_ID.get("pumpUp")!)[0].pts, rest = cageRest(5, 5); expect(Math.max(...rest.map(([, Y], k) => Math.abs((Y + 1) / 2 + pump[k * 2 + 1] - 1)))).toBeLessThan(1e-3);      // starts flat on its base line
+    expect(clipTr(CLIP_BY_ID.get("melt")!).at(-1)!.v.op).toBeLessThan(0.01);
   });
 });

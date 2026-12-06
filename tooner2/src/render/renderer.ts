@@ -20,7 +20,7 @@ import { poseNode } from "../core/anim";
 import { physicsAt } from "../core/physics";
 import { DEFORM, freezeTime } from "../core/mods";
 import { applySun, kelvinRGB, shadowAim, shadowXform } from "../core/sun";
-import { deformShape, targetBox, type DefCtx } from "../core/deform";
+import { deformShape, ffdParts, targetBox, type DefCtx } from "../core/deform";
 import { shatterPieces } from "../core/shatter";
 import { fontsChanged, loadUserFont } from "../core/fonts";
 import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TMSpec, type TMU } from "../core/textmotion";
@@ -374,6 +374,8 @@ export class Renderer {
     // modifiers (A3): the stack moves the objects in its affect lists (a group moves everything in it); Wind modifiers give their plants their
     // own wind; Stagger plays an object's keyframes later
     const MI = scene.mods?.length ? modIndex(scene) : null, fpsA = scene.anim?.fps ?? 24;
+    // V6 FFD: each FFD target's matrix as it is drawn (its shapes are bent in its space) + its layers per frame (once per render)
+    const ffdW = new Map<Id, Aff>(), ffdC = new Map<string, ReturnType<typeof ffdParts>>(), ffdAt = (id: Id, t: number) => { const k = id + "|" + t; if (!ffdC.has(k)) ffdC.set(k, ffdParts(scene, id, t * fpsA)); return ffdC.get(k)!; };
     // scene-wide time / style modifiers: a Posterize / Pixelate / Colour split with an EMPTY list acts on the whole scene
     const glob = (scene.mods ?? []).filter((m) => m.on && !m.targets.length);
     const gp = glob.find((m) => m.type === "posterize"), time0 = gp ? Math.floor(time * Math.max(1, Number(gp.p.fps) || 8) + 1e-6) / Math.max(1, Number(gp.p.fps) || 8) : time;
@@ -589,6 +591,7 @@ export class Renderer {
         const ph = phAt(tm)?.get(id);
         const t = eff || ph ? { k: nd.t.k, x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
         let local = affMul(parent, affOf(t));
+        if (dl?.some((x) => x.m.type === "ffd")) ffdW.set(id, local);
         let o = op * nd.opacity * (eff?.op ?? 1);
         const tmu = tmCur && nd.kind === "shape" ? (nd.extra as { tmu?: TMU } | undefined)?.tmu : undefined;
         if (tmu && tmCur && nd.kind === "shape") {      // Text Motion: this letter / word / line's state now (moves about its own centre, fades, blurs, counts / scrambles)
@@ -643,7 +646,14 @@ export class Renderer {
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
           walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; continue;
         }
-        if (dc.length) { const r = deformCached(scene, nd, dc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
+        const fdc = dc.length ? dc.filter((c) => c.m.type === "ffd") : dc, odc = fdc.length ? dc.filter((c) => c.m.type !== "ffd") : dc;
+        if (odc.length) { const r = deformCached(scene, nd, odc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
+        if (fdc.length) {      // V6 FFD: the bitmap is drawn on a mesh bent by the lattice (on top of the bones' warp) - nothing re-rasterised
+          let w: Warp | undefined = nd.warp; const done = new Set<Id>();
+          for (const c of fdc) { if (done.has(c.target)) continue; done.add(c.target); const P = ffdAt(c.target, tm), TW = ffdW.get(c.target); if (!P || !TW) continue;
+            const M = affMul(affInv(TW), local); w = { kind: "cage", ...(w ? { base: w } : {}), M, Mi: affInv(M), B: [P.B.x0, P.B.y0, P.B.x1, P.B.y1], ls: P.ls }; }
+          if (w !== nd.warp) nd = { ...nd, warp: w };
+        }
         if (shadowing) { const sb = shadowing.blur ?? 6; nd = { ...nd, fill: nd.fill ? { type: "solid", color: shadowing.color ?? "#0a1420" } : null, stroke: nd.stroke ? { ...nd.stroke, color: shadowing.color ?? "#0a1420" } : null, glow: undefined, water: undefined, ...(sb > 0 ? { blur: (nd.blur ?? 0) + sb } : {}), extra: undefined } as ShapeNode; }
         count++;
         if (o <= 0) continue;

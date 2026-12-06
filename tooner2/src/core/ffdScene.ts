@@ -1,0 +1,56 @@
+// V6 FFD on the scene: making an FFD layer on a target, writing keys, applying a library clip (its keys + the object's own moves)
+import type { Id, Scene } from "./types";
+import { newMod, type Modifier } from "./mods";
+import { setKey, valueAt } from "./anim";
+import { ffdLayersOf, targetBox } from "./deform";
+import { rigOf, setRig } from "./rig";
+import { parseKeys, type FfdCurve, type FfdKey } from "./ffd";
+import { CLIP_BY_ID, clipKeys, clipTr, type ClipDef } from "./ffdLib";
+
+type Box = { x0: number; y0: number; x1: number; y1: number };
+// the lattice box of a target: a character's REST box (the lattice follows the character, not each pose), anything else its box now
+export function restBox(s: Scene, id: Id): Box {
+  const n = s.nodes[id]; if (!rigOf(n)) return targetBox(s, id);
+  return targetBox(setRig(s, id, (r) => ({ ...r, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined })), id);
+}
+const boxStr = (b: Box) => [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 100) / 100).join(",");
+// a new FFD layer on a target (the box: the target's other layers' box, so they line up)
+export function addFfdLayer(s: Scene, target: Id, name: string, p: Partial<Modifier["p"]> = {}): { scene: Scene; id: string } {
+  const other = ffdLayersOf(s, target)[0], m = newMod("ffd", [target]);
+  m.name = name; m.p = { ...m.p, box: other?.p.box ?? boxStr(restBox(s, target)), ...p } as Modifier["p"];
+  return { scene: { ...s, mods: [...(s.mods ?? []), m] }, id: m.id };
+}
+export const ffdMod = (s: Scene, id: string) => (s.mods ?? []).find((m) => m.id === id && m.type === "ffd");
+export function setFfdP(s: Scene, id: string, patch: Partial<Modifier["p"]>): Scene {
+  return { ...s, mods: (s.mods ?? []).map((m) => (m.id === id ? { ...m, p: { ...m.p, ...patch } as Modifier["p"] } : m)) };
+}
+export const setFfdKeys = (s: Scene, id: string, keys: FfdKey[]) => setFfdP(s, id, { keys: JSON.stringify([...keys].sort((a, b) => a.f - b.f)) });
+// a key at frame f with these point moves (replaces one there; keeps its curve)
+export function writeFfdKey(s: Scene, id: string, f: number, pts: number[], c?: FfdCurve): Scene {
+  const m = ffdMod(s, id); if (!m) return s;
+  const ks = parseKeys(m.p.keys).filter((k) => k.f !== f), old = parseKeys(m.p.keys).find((k) => k.f === f);
+  return setFfdKeys(s, id, [...ks, { f, pts: pts.map((v) => Math.round(v * 1e4) / 1e4), ...(c ?? old?.c ? { c: c ?? old?.c } : {}) }]);
+}
+// apply a library clip to a target from frame f0 (loops = times round for a looping clip): a new FFD layer holding the clip's keys, plus
+// the clip's own moves of the object (offsets in box units -> its position / turn about the box centre / size / opacity keys)
+export function applyClip(s0: Scene, target: Id, clipId: string, f0: number, opt: { loops?: number; intensity?: number } = {}): { scene: Scene; id: string } | null {
+  const c: ClipDef | undefined = CLIP_BY_ID.get(clipId), n = s0.nodes[target]; if (!c || !n) return null;
+  const loops = c.loop ? Math.max(1, Math.round(opt.loops ?? 2)) : 1, one = clipKeys(c), keys: FfdKey[] = [];
+  for (let l = 0; l < loops; l++) for (const k of one) if (!(l > 0 && k.f === 0)) keys.push({ ...k, f: f0 + l * c.len + k.f, pts: [...k.pts] });
+  const r = addFfdLayer(s0, target, c.name, { keys: JSON.stringify(keys), clip: c.id, intensity: opt.intensity ?? 1 }); let s = r.scene;
+  const end = f0 + loops * c.len; s = { ...s, anim: s.anim ? (s.anim.frames < end ? { ...s.anim, frames: end } : s.anim) : { fps: 24, frames: Math.max(48, end), tracks: {} } };
+  const T = clipTr(c); if (!T.length) return { scene: s, id: r.id };
+  const b = restBox(s0, target), bw = b.x1 - b.x0, bh = b.y1 - b.y0, t = n.t, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  const cur = (p: string, d: number) => { const k = s0.anim?.tracks[target]?.[p]; return k?.length ? Number(valueAt(k, f0)) : d; };
+  const x0 = cur("t.x", t.x), y0 = cur("t.y", t.y), r0 = cur("t.rot", t.rot), sx0 = cur("t.sx", t.sx), sy0 = cur("t.sy", t.sy), o0 = cur("opacity", n.opacity);
+  const a0 = (r0 * Math.PI) / 180, P = [x0 + (cx * sx0) * Math.cos(a0) - (cy * sy0) * Math.sin(a0), y0 + (cx * sx0) * Math.sin(a0) + (cy * sy0) * Math.cos(a0)];      // the box centre in the parent
+  const used = { x: T.some((q) => q.v.x || q.v.rot), y: T.some((q) => q.v.y || q.v.rot), rot: T.some((q) => q.v.rot), s: T.some((q) => q.v.s !== 1 || q.v.sx !== 1 || q.v.sy !== 1), op: T.some((q) => q.v.op !== 1) };
+  for (let l = 0; l < loops; l++) for (const { f, v } of T) {
+    if (l > 0 && f === 0) continue; const F = f0 + l * c.len + f, da = (v.rot * Math.PI) / 180, ox = x0 - P[0], oy = y0 - P[1];
+    const nx = P[0] + ox * Math.cos(da) - oy * Math.sin(da) + v.x * bw * Math.abs(sx0), ny = P[1] + ox * Math.sin(da) + oy * Math.cos(da) + v.y * bh * Math.abs(sy0);
+    if (used.x) s = setKey(s, target, "t.x", F, nx); if (used.y) s = setKey(s, target, "t.y", F, ny); if (used.rot) s = setKey(s, target, "t.rot", F, r0 + v.rot);
+    if (used.s) { s = setKey(s, target, "t.sx", F, sx0 * v.s * v.sx); s = setKey(s, target, "t.sy", F, sy0 * v.s * v.sy); }
+    if (used.op) s = setKey(s, target, "opacity", F, o0 * v.op);
+  }
+  return { scene: s, id: r.id };
+}

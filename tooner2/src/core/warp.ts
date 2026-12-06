@@ -4,6 +4,7 @@
 // rig is evaluated), so it clones / serialises like the rest of the node.
 import { affApply, type Aff } from "./geom";
 import { bendPoint } from "./bend";
+import { cageField, type FfdPart } from "./ffd";
 
 // kind "skin": the shape follows several bones. L = shape-local -> character REST space; Li = character POSED space -> shape-local (the
 // inverse of the shape's posed matrix); b = 10 numbers per bone: D (6) = posed * rest^-1, then the rest segment head (2) and tip (2);
@@ -13,7 +14,11 @@ export interface SkinWarp { kind: "skin"; L: Aff; Li: Aff; b: number[]; k: numbe
 // g = the mesh rows: ax = the axis the limb runs along in the shape's units (0 = x, 1 = y), zs = the bend zones on it (pairs), bend /
 // rest = cells inside / outside a zone, across = cells across
 export interface BendWarp { kind: "bend"; L: Aff; Li: Aff; c: number[]; z: number[]; r: number; keep: number; g?: { ax: 0 | 1; zs: number[]; bend: number; rest: number; across: number } }
-export type Warp = SkinWarp | BendWarp;
+// kind "cage" (V6 FFD): the shape (after its own warp, if any - the bones') is bent by the FFD layers of a target (an object, a group or
+// a character). M = shape-local -> the target's space, Mi = its inverse, B = the lattice box in the target's space (x0, y0, x1, y1),
+// ls = the layers' point moves now (box units, intensity applied); they add up
+export interface CageWarp { kind: "cage"; base?: Warp; M: Aff; Mi: Aff; B: number[]; ls: FfdPart[] }
+export type Warp = SkinWarp | BendWarp | CageWarp;
 
 function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {
   const vx = tx - hx, vy = ty - hy, L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((px - hx) * vx + (py - hy) * vy) / L2));
@@ -21,6 +26,12 @@ function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty:
 }
 // a point of the shape (its own local units, as drawn) -> where the warp puts it (same local units)
 export function warpPoint(w: Warp, x: number, y: number): [number, number] {
+  if (w.kind === "cage") {
+    const [bx, by] = w.base ? warpPoint(w.base, x, y) : [x, y], M = w.M, tx = M[0] * bx + M[2] * by + M[4], ty = M[1] * bx + M[3] * by + M[5];
+    const B = w.B, bw = B[2] - B[0] || 1, bh = B[3] - B[1] || 1, u = (tx - B[0]) / bw, v = (ty - B[1]) / bh; let dx = 0, dy = 0;
+    for (const l of w.ls) { const d = cageField(l.pts, l.nx, l.ny, l.m, u, v); dx += d[0]; dy += d[1]; }
+    return affApply(w.Mi, tx + dx * bw, ty + dy * bh);
+  }
   if (w.kind === "bend") { const L = w.L, [px, py] = bendPoint(w, L[0] * x + L[2] * y + L[4], L[1] * x + L[3] * y + L[5]); return affApply(w.Li, px, py); }
   const L = w.L, b = w.b, rx = L[0] * x + L[2] * y + L[4], ry = L[1] * x + L[3] * y + L[5];
   let ox = 0, oy = 0, s = 0;
@@ -43,6 +54,7 @@ export function warpBox(w: Warp, x0: number, y0: number, x1: number, y1: number)
 // two warps that would draw the same (so applyRigs can keep the node object and the renderer its caches)
 export function sameWarp(a: Warp | undefined, b: Warp | undefined): boolean {
   if (!a || !b) return a === b;
+  if (a.kind === "cage" || b.kind === "cage") return a.kind === "cage" && b.kind === "cage" && sameWarp(a.base, b.base) && JSON.stringify([a.M, a.Mi, a.B, a.ls]) === JSON.stringify([b.M, b.Mi, b.B, b.ls]);
   const near = (p: ArrayLike<number>, q: ArrayLike<number>) => { if (p.length !== q.length) return false; for (let i = 0; i < p.length; i++) if (Math.abs(p[i] - q[i]) > 1e-7) return false; return true; };
   if (a.kind === "bend" || b.kind === "bend") {
     if (a.kind !== "bend" || b.kind !== "bend" || a.r !== b.r || a.keep !== b.keep || JSON.stringify(a.g) !== JSON.stringify(b.g)) return false;
@@ -54,6 +66,7 @@ export function sameWarp(a: Warp | undefined, b: Warp | undefined): boolean {
 // the grid a warped shape is drawn on (renderer) and shown with (▦ Mesh): its lines in the shape's units. A bend warp: few rows outside
 // the bend zones, dense ones inside (zx / zy = which cells lie in a zone); anything else: an even grid of gx x gy (max 24 x 24)
 export function gridLines(w: Warp, X0: number, X1: number, Y0: number, Y1: number, gx: number, gy: number): { xs: number[]; ys: number[]; zx: boolean[]; zy: boolean[] } {
+  if (w.kind === "cage" && w.base) return gridLines(w.base, X0, X1, Y0, Y1, gx, gy);      // on top of a bend: its rows (dense in its zones)
   const even = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
   if (w.kind !== "bend" || !w.g) { const xs = even(X0, X1, gx), ys = even(Y0, Y1, gy); return { xs, ys, zx: xs.slice(1).map(() => false), zy: ys.slice(1).map(() => false) }; }
   const g = w.g, lo = g.ax === 0 ? X0 : Y0, hi = g.ax === 0 ? X1 : Y1, cuts: [number, number, boolean][] = [];

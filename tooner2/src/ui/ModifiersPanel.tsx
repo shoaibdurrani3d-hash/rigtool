@@ -40,7 +40,7 @@ export function ModifiersPanel() {
       <optgroup label="Lighting maps">{MOD_TYPES.filter((t) => MAPMODS.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Motion">{MOD_TYPES.filter((t) => !MAPMODS.includes(t.type) && !PHYS.includes(t.type) && !DEFORM.includes(t.type) && !STROKE.includes(t.type) && !STYLE.includes(t.type) && !DESTROY.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Warp (Illustrator)">{WARP_STYLES.map(([k, l]) => <option key={k} value={"warp:" + k}>⌇ {l}</option>)}</optgroup>
-      <optgroup label="Deform">{MOD_TYPES.filter((t) => DEFORM.includes(t.type) && !STROKE.includes(t.type) && t.type !== "warp").map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
+      <optgroup label="Deform">{MOD_TYPES.filter((t) => DEFORM.includes(t.type) && !STROKE.includes(t.type) && t.type !== "warp" && t.type !== "ffd").map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Stroke & copies">{MOD_TYPES.filter((t) => STROKE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Time & style">{MOD_TYPES.filter((t) => STYLE.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>
       <optgroup label="Destruction">{MOD_TYPES.filter((t) => DESTROY.includes(t.type)).map((t) => <option key={t.type} value={t.type}>{t.icon} {t.label}</option>)}</optgroup>

@@ -23,6 +23,10 @@ import { readTarget } from "./directTool";
 import { snapAt } from "./snap";
 import { physicsAt } from "../core/physics";
 import { svgToParts } from "../gen/svg";
+import { addFfdLayer, applyClip, setFfdP, writeFfdKey } from "../core/ffdScene";
+import { CLIPS } from "../core/ffdLib";
+import { addStickPerson } from "../core/stickPerson";
+import { applyLibAnim } from "../core/motionLib";
 import { MapPainter, openPainter } from "./MapPainter";
 
 registerGlobalActions();
@@ -117,7 +121,8 @@ export default function App() {
 
 // test / debugging hooks (tiny; also handy in the desktop app's dev tools)
 Object.assign(window as unknown as Record<string, unknown>, {
-  __t2: { useApp, worldAff, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), openPainter, physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), focusMode, focusStat, boot: performance.now() },
+  __t2: { useApp, worldAff, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), openPainter, physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), focusMode, focusStat, boot: performance.now(),
+    ffd: { applyClip, addFfdLayer, writeFfdKey, setFfdP, clips: () => CLIPS.map((c) => c.id), svgParts: (src: string) => svgToParts(src).parts, addStickPerson, applyLibAnim, lib: async () => (await import("../data/stickrigLib.json")).default } },
 });
 // the right sidebar: the scene list + properties, unless the mode's own tool takes it (rightSlot; V5.1 3D Motion). Re-rendered when a
 // mode has loaded, so a slot its module sets is seen

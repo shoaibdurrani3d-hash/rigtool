@@ -9,6 +9,7 @@ import { noise1, seedOf } from "./motion";
 import { poseNode } from "./anim";
 import { physicsAt } from "./physics";
 import type { Modifier } from "./mods";
+import { fieldOf, ffdPoint, layerOf, layerPts, type FfdPart } from "./ffd";
 
 export interface DefCtx { m: Modifier; target: Id; i: number }
 export interface DefOut { geom: Geom; fill?: Paint | null; stroke?: Stroke | null }
@@ -92,6 +93,23 @@ export function warpPt(st: string, b: number, X: number, Y: number): [number, nu
   }
   return [X, Y];
 }
+// V6 FFD: the FFD layers on a target (on, solo respected) and the lattice box - the box saved when the first layer was made (a
+// character's REST box: the lattice moves / turns with the character, not with each pose), else the target's box now
+export function ffdLayersOf(s: Scene, target: Id): Modifier[] {
+  const all = (s.mods ?? []).filter((m) => m.type === "ffd" && m.on && m.targets[0] === target), solo = all.filter((m) => m.p.solo === true);
+  return solo.length ? solo : all;
+}
+export function ffdBox(s: Scene, target: Id, list = ffdLayersOf(s, target)): Box {
+  for (const m of list) { const b = String(m.p.box ?? "").split(",").map(Number); if (b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) return { x0: b[0], y0: b[1], x1: b[2], y1: b[3] }; }
+  return targetBox(s, target);
+}
+// the layers' point moves at frame f (intensity applied, the resting ones left out) + the box: what the cage warp / the CPU path need
+export function ffdParts(s: Scene, target: Id, f: number): { B: Box; ls: FfdPart[] } | null {
+  const list = ffdLayersOf(s, target); if (!list.length) return null;
+  const ls: FfdPart[] = [];
+  for (const m of list) { const L = layerOf(m.p), pts = layerPts(L, f, num(m.p.intensity, 1)); if (pts.some((v) => Math.abs(v) > 1e-9)) ls.push({ nx: L.nx, ny: L.ny, m: L.mode, pts }); }
+  return ls.length ? { B: ffdBox(s, target, list), ls } : null;
+}
 // one deformer in target space
 function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number, fps: number, out: { fill?: Paint | null; stroke?: Stroke | null }, shape: ShapeNode): SubPath[] {
   const p = c.m.p, w = B.x1 - B.x0 || 1, h = B.y1 - B.y0 || 1, cx = (B.x0 + B.x1) / 2, cy = (B.y0 + B.y1) / 2;
@@ -135,6 +153,11 @@ function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number,
       if (Math.abs(st) < 1e-3) return sp;
       const k = 1 + st, co = Math.cos(dir), si = Math.sin(dir), ox = cx, oy = st < 0 ? B.y1 : cy;      // squash sits on its base
       return mapPaths(sp, (x, y) => { const dx = x - ox, dy = y - oy, a = dx * co + dy * si, b = -dx * si + dy * co, A2 = a * k, B2 = b / k; return [ox + A2 * co - B2 * si, oy + A2 * si + B2 * co]; });
+    }
+    case "ffd": {      // V6: every FFD layer of the target at once (they add), applied by the first one; the others pass
+      if (ffdLayersOf(s, c.target)[0]?.id !== c.m.id) return sp;
+      const P = ffdParts(s, c.target, f), F = P && fieldOf(P.ls); if (!P || !F) return sp;
+      return mapPaths(dense(sp, 8), (x, y) => ffdPoint(F, P.B, x, y));
     }
     case "lattice": {
       const nx = Math.max(2, Math.round(num(p.nx, 3))), ny = Math.max(2, Math.round(num(p.ny, 3))), amt = num(p.amount, 1);
@@ -197,7 +220,7 @@ function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number,
 }
 // deformers as a point map (Blender export, round 10d): points in the TARGET's space through one deformer, as the outlines move; the
 // stroke modifiers (trim / taper / boil / simplify) and mirror do not map points and are left out
-export const POINT_DEFORM = new Set<string>(["bend", "jiggle", "warp", "twist", "squash", "lattice", "liquify"]);
+export const POINT_DEFORM = new Set<string>(["bend", "jiggle", "warp", "twist", "squash", "lattice", "liquify", "ffd"]);
 export function deformPts(s: Scene, pts: [number, number][], c: DefCtx, time: number): [number, number][] {
   const fps = s.anim?.fps ?? 24, f = Math.round(time * fps), t = f / fps, T = s.nodes[c.target];
   if (!T || !POINT_DEFORM.has(c.m.type)) return pts;
