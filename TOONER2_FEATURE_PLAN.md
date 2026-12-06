@@ -577,6 +577,9 @@ layers stack (Additive) with an overall intensity; clips work on any prop / pict
   The editor's quick shapes (the ~40 the owner chose: basic, squash & stretch, shear, convex / concave) become one-click cage shapes /
   short motions made with the same shape tools.
 - **Thumbnails:** drawn with the real engine on a sample blob; they play on hover; hover also previews on the selected object.
+- **Phase order (owner 2026-12-06: "we will create the spring and free animate tool in later phase right?" - yes):** V6 = FFD (engine,
+  arc in-betweens so a turned region keeps its size, the editor, the clip library) -> V6b = Spring (on FFD layers, then spring bones) ->
+  Free Bones (plan B2, the free animate / puppet tool on any object) -> V7 = the owner's base character + sprite hands / feet.
 - **Done so far (2026-12-06):** engine + GPU cage warp + 16 clips (2edb815); "add option to add as many rows and columns we want to make it
   smooth and some extra smoothing options" -> grids up to 64 x 64, Softness (exact <-> extra smooth B-spline, corners exact), Mesh detail
   Normal / Fine / Ultra, subdivide, relax (6a31ff1); "make the dino animation with high smooth quality ... without any edges issues" -> a
