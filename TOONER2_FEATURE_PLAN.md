@@ -470,7 +470,7 @@ rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed 
   / turn / hide / reset, mirror, copy to neighbours, the base outline, the canvas widget drag sets turn + up-down and keys, the Object
   card widget, the head widget row).
 
-### V5 plan (proposed 2026-12-06, waiting for approval; owner: "Start V5 3D motion panel plan and mockup"; mockup tests/browser/mockups-v5-motion3d.py -> m11)
+### V5 plan (approved 2026-12-06 "yes build V5 exatly like you share the mockups"; V5 DONE - see the notes; mockup tests/browser/mockups-v5-motion3d.py -> m11)
 Cartoon Animator's "Import 3D Motion" for Tooner 2 (plan G4; owner notes TOONER2_FEATURE_NOTES.md sections 9, 10, 13): one motion
 seen from any side, live on the character, then written to the timeline.
 - **Open:** Pose mode > Library card "🎥 3D motion…" (and a motion's right-click "Open in 3D motion"). A window like the Character
@@ -505,8 +505,8 @@ seen from any side, live on the character, then written to the timeline.
   feet slide less than 1 % of the height, no pops while the body turns, no layer flicker, hands / feet at their joints.
 - **Not in V5:** FBX (V5b: needs its own binary reader), motion clips on the timeline (Align / Break / Time warp - plan A3 clips),
   the 2D motion key editor with constraints, hand sprite switching (needs hand drawings per view), FFD (V6), Free bones (plan B2).
-- **Decisions for the owner:** (1) BVH now and FBX next (V5b)? (2) Apply as keys now (clips later with A3)? (3) Order after V5: V6 FFD
-  on characters (plan C1), then Free bones (plan B2)?
+- **Decisions:** built with the proposed defaults (the owner approved the plan without changing them): (1) BVH now, FBX next (V5b);
+  (2) Apply writes keys (clips later with A3); (3) after V5: V6 FFD on characters (plan C1), then Free bones (plan B2).
 - **Tests:** unit (projection = view at each angle; flip; ground offset; foot contact keeps a planted foot within 1 % while the body
   moves; Z amount -> size; turn with the motion -> view keys; lock to hip; a small BVH parsed + mapped + applied) + browser (open the
   panel, pick a motion, live preview on the canvas, drag the camera on the ring, every tab's controls, Apply -> keys, one undo, Cancel

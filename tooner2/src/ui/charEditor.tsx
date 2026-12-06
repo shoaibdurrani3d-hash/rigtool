@@ -601,7 +601,9 @@ function MultiBonePanel({ id, rig }: { id: Id; rig: Rig }) {
 
 // the SVG naming guide (src/data/characterGuide.md; the same text as TOONER2_CHARACTER_SVG_GUIDE.md at the repo root)
 function inline(t: string): React.ReactNode[] { return t.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((q, i) => (q.startsWith("`") ? <code key={i}>{q.slice(1, -1)}</code> : q.startsWith("**") ? <b key={i}>{q.slice(2, -2)}</b> : q)); }
-function GuideBox({ onClose }: { onClose: () => void }) {
+export function GuideBox({ onClose, jump }: { onClose: () => void; jump?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!jump) return; const h = [...(box.current?.querySelectorAll("h4") ?? [])].find((e) => (e.textContent ?? "").startsWith(jump)); h?.scrollIntoView({ block: "start" }); }, [jump]);
   const out: React.ReactNode[] = []; const lines = GUIDE.split("\n"); let i = 0;
   while (i < lines.length) {
     const L = lines[i];
@@ -611,7 +613,7 @@ function GuideBox({ onClose }: { onClose: () => void }) {
     else if (L.trim()) out.push(<p key={i}>{inline(L)}</p>);
     i++;
   }
-  return <div className="ced-guide-bg" onClick={onClose}><div className="ced-guide" onClick={(e) => e.stopPropagation()}><button className="mini ced-guide-x" onClick={onClose}>✕</button>{out}</div></div>;
+  return <div className="ced-guide-bg" onClick={onClose}><div className="ced-guide" ref={box} onClick={(e) => e.stopPropagation()}><button className="mini ced-guide-x" onClick={onClose}>✕</button>{out}</div></div>;
 }
 const thumbBox = (sc: Scene, pid: Id) => { const t = thumbOf(sc, pid); if (t.vb === "0 0 1 1") return null; const [x, y, w, h] = t.vb.split(" ").map(Number); return { x0: x, y0: y, x1: x + w, y1: y + h }; };
 

@@ -1,0 +1,263 @@
+// V5 3D Motion -> 2D (TOONER2_FEATURE_PLAN.md section 9 "V5 plan"; Cartoon Animator's "Import 3D Motion"): a motion - a library
+// animation (two angles per bone already) or a BVH mocap file - seen from any side (the projection = the character's turn), written as
+// ordinary keys: bones, view, body, size (Z depth), the scene camera (tracking). Foot contact: the standing foot drives the root motion
+// (no sliding) and IK keeps planted feet on the ground (crouch / bounce with the ground offset); hand contact pins still hands.
+import type { Id, Scene } from "./types";
+import { CAMK, poseNode, removeKeys, setKey } from "./anim";
+import { boneAngle, boneTip, counterparts, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, twoAngles, viewRig, viewSide, withPins, type Bone, type Rig } from "./rig";
+import { LIB_BONES, libPoseRig, type LibAnim } from "./motionLib";
+import { affApply, affInv, affMul, affOf, worldAff, type Aff } from "./geom";
+
+export interface M3Opts {
+  proj: number; turnWith: boolean; lockHip: boolean; start: number; loops: number; blend: number;      // Projection tab + Apply
+  ground: number; footContact: boolean; handContact: boolean; root: boolean; flip: boolean; speed: number;      // Motion tab (ground: % of the height, + = higher)
+  neck: number; torso: number; hip: number; zOn: boolean; zAmount: number; footRot: boolean; backChar: boolean;      // Body tab (offsets in %)
+  track: boolean; follow: "x" | "xy"; smooth: number; lead: number;      // Camera tab (smooth in seconds, lead in % of the height)
+}
+export const M3_DEFAULT: M3Opts = { proj: 45, turnWith: true, lockHip: false, start: 0, loops: 2, blend: 4, ground: 0, footContact: true, handContact: false, root: true, flip: false, speed: 1, neck: 100, torso: 100, hip: 100, zOn: false, zAmount: 300, footRot: true, backChar: false, track: false, follow: "x", smooth: 0.4, lead: 0 };
+// a BVH clip, kept as the world positions of the joints the person skeleton needs (24 fps, BVH units, Y up)
+export interface BvhClip { id: string; name: string; n: number; j: Record<string, number[]> }
+export type M3Source = { kind: "lib"; anim: LibAnim } | { kind: "bvh"; clip: BvhClip };
+export const sourceName = (s: M3Source) => (s.kind === "lib" ? s.anim.n : s.clip.name);
+
+// ---------------- BVH ----------------
+interface BJ { name: string; parent: number; off: number[]; ch: string[]; end?: number[] }
+export function parseBvh(text: string): { joints: BJ[]; frames: number[][]; dt: number } {
+  const tk = text.split(/\s+/).filter(Boolean); let i = 0; const joints: BJ[] = [], stack: number[] = [];
+  const num = () => parseFloat(tk[i++]);
+  while (i < tk.length && tk[i].toUpperCase() !== "MOTION") {
+    const t = tk[i++], T = t.toUpperCase();
+    if (T === "ROOT" || T === "JOINT") { joints.push({ name: tk[i++], parent: stack.length ? stack[stack.length - 1] : -1, off: [0, 0, 0], ch: [] }); }
+    else if (T === "END") { i++; joints.push({ name: "__end", parent: stack[stack.length - 1], off: [0, 0, 0], ch: [] }); }      // "End Site"
+    else if (T === "{") stack.push(joints.length - 1);
+    else if (T === "}") { const j = stack.pop()!; if (joints[j]?.name === "__end") { const p = joints[j].parent; joints[p].end = joints[j].off; joints.splice(j, 1); } }
+    else if (T === "OFFSET") { const j = joints[joints.length - 1]; j.off = [num(), num(), num()]; }
+    else if (T === "CHANNELS") { const n = Math.round(num()), j = joints[joints.length - 1]; j.ch = tk.slice(i, i + n); i += n; }
+  }
+  while (i < tk.length && !/^frames:$/i.test(tk[i])) i++; i++;
+  const nf = Math.round(num()); while (i < tk.length && !/^time:$/i.test(tk[i])) i++; i++; const dt = num() || 1 / 30;
+  const nc = joints.reduce((a, j) => a + j.ch.length, 0), frames: number[][] = [];
+  for (let f = 0; f < nf && i + nc <= tk.length; f++) { const row: number[] = []; for (let c = 0; c < nc; c++) row.push(num()); frames.push(row); }
+  return { joints, frames, dt };
+}
+type M4 = number[];      // 3 x 4 row-major [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz]
+const mm = (a: M4, b: M4): M4 => { const o: M4 = new Array(12); for (let r = 0; r < 3; r++) { for (let c = 0; c < 3; c++) o[r * 4 + c] = a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c]; o[r * 4 + 3] = a[r * 4] * b[3] + a[r * 4 + 1] * b[7] + a[r * 4 + 2] * b[11] + a[r * 4 + 3]; } return o; };
+const rot = (ax: string, d: number): M4 => { const r = (d * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return ax === "x" ? [1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0] : ax === "y" ? [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0] : [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0]; };
+const tr = (x: number, y: number, z: number): M4 => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z];
+const pt = (m: M4, p: number[]) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]];
+// the joints the person skeleton needs, found by name (Mixamo, CMU, Truebones...)
+const ALIAS: Record<string, string[]> = {
+  hips: ["hips", "pelvis", "root", "hip"], spine: ["spine", "abdomen", "lowerback", "spine0", "spine01"], chest: ["spine2", "chest", "upperchest", "spine3", "spine1", "thorax", "spine02", "spine03"], neck: ["neck", "neck1", "neck01"], head: ["head"],
+  sR: ["rightarm", "rightupperarm", "rshldr", "upperarmr", "rarm", "rightuparm", "upperarm_r"], eR: ["rightforearm", "rightlowerarm", "rforearm", "lowerarmr", "rightelbow", "forearmr", "lowerarm_r"], wR: ["righthand", "rhand", "handr", "rightwrist", "hand_r"],
+  hR: ["rightupleg", "rightthigh", "rthigh", "upperlegr", "rightupperleg", "rhip", "thighr", "thigh_r"], kR: ["rightleg", "rightshin", "rshin", "lowerlegr", "rightlowerleg", "rightknee", "calfr", "calf_r"], aR: ["rightfoot", "rfoot", "footr", "rightankle", "foot_r"], tR: ["righttoebase", "righttoe", "rtoe", "toer", "rightball", "ball_r", "toes_r"],
+};
+for (const k of ["sR", "eR", "wR", "hR", "kR", "aR", "tR"]) ALIAS[k[0] + "L"] = ALIAS[k].map((q) => q.replace(/right/g, "left").replace(/^r(?=[a-z])/, "l").replace(/r$/, "l").replace(/_r$/, "_l"));
+const NEED = ["hips", "chest", "neck", "head", "sR", "eR", "wR", "hR", "kR", "aR", "sL", "eL", "wL", "hL", "kL", "aL"];
+export function bvhToClip(text: string, name: string): { clip: BvhClip; missing: string[] } {
+  const { joints, frames, dt } = parseBvh(text), norm = (n: string) => n.toLowerCase().replace(/^.*:/, "").replace(/[^a-z0-9_]/g, "");
+  const idx: Record<string, number> = {};
+  for (const [k, al] of Object.entries(ALIAS)) { for (const a of al) { const j = joints.findIndex((q) => norm(q.name) === a); if (j >= 0) { idx[k] = j; break; } } }
+  if (idx.chest === undefined && idx.spine !== undefined) idx.chest = idx.spine;
+  const nOut = Math.max(1, Math.round(((frames.length - 1) * dt) * 24) + 1), out: Record<string, number[]> = {};
+  const keys = [...Object.keys(ALIAS), "top", "fR", "fL", "tR2", "tL2"]; for (const k of keys) out[k] = [];
+  const world = (row: number[]): M4[] => { const W: M4[] = []; let c = 0;
+    joints.forEach((j, q) => { let m = tr(j.off[0], j.off[1], j.off[2]); let tx = 0, ty = 0, tz = 0; const rs: M4[] = [];
+      for (const ch of j.ch) { const v = row[c++] ?? 0, L = ch.toLowerCase(); if (L === "xposition") tx = v; else if (L === "yposition") ty = v; else if (L === "zposition") tz = v; else rs.push(rot(L[0], v)); }
+      if (tx || ty || tz) m = tr(j.off[0] + tx, j.off[1] + ty, j.off[2] + tz);
+      for (const r of rs) m = mm(m, r); W[q] = j.parent >= 0 ? mm(W[j.parent], m) : m; });
+    return W; };
+  for (let f = 0; f < nOut; f++) {
+    const src = Math.min(frames.length - 1, (f / 24) / dt), f0 = Math.floor(src), u = src - f0, A = world(frames[f0]), B = world(frames[Math.min(frames.length - 1, f0 + 1)]);
+    const P = (q: number, local = [0, 0, 0]) => { const a = pt(A[q], local), b = pt(B[q], local); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; };
+    for (const [k, q] of Object.entries(idx)) out[k].push(...P(q).map((v) => Math.round(v * 100) / 100));
+    const endOf = (q: number | undefined, key: string) => { if (q === undefined) return; const e = joints[q].end ?? joints.find((x) => x.parent === q)?.off; if (e) out[key].push(...P(q, e).map((v) => Math.round(v * 100) / 100)); };
+    endOf(idx.head, "top"); endOf(idx.wR, "fR"); endOf(idx.wL, "fL"); endOf(idx.tR ?? idx.aR, idx.tR !== undefined ? "tR2" : "tR"); endOf(idx.tL ?? idx.aL, idx.tL !== undefined ? "tL2" : "tL");
+  }
+  for (const k of Object.keys(out)) if (!out[k].length) delete out[k];
+  return { clip: { id: "bvh_" + Date.now().toString(36), name, n: nOut, j: out }, missing: NEED.filter((k) => !out[k]) };
+}
+
+// ---------------- the motion as per-frame values on a rig ----------------
+interface Fr { pose: Record<string, number>; fw: Record<string, number>; rx: number; ry: number; fwd: number; lat: number; yaw: number }
+const wrapD = (d: number) => ((d % 360) + 540) % 360 - 180;
+const lerpFr = (a: Fr, b: Fr, u: number): Fr => {
+  const mix = (p: Record<string, number>, q: Record<string, number>) => { const o: Record<string, number> = {}; for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) o[k] = (p[k] ?? 0) + ((q[k] ?? 0) - (p[k] ?? 0)) * u; return o; };
+  return { pose: mix(a.pose, b.pose), fw: mix(a.fw, b.fw), rx: a.rx + (b.rx - a.rx) * u, ry: a.ry + (b.ry - a.ry) * u, fwd: a.fwd + (b.fwd - a.fwd) * u, lat: a.lat + (b.lat - a.lat) * u, yaw: a.yaw + wrapD(b.yaw - a.yaw) * u };
+};
+const legOf = (r: Rig) => { const th = r.bones.find((b) => b.id === "thR"), sh = r.bones.find((b) => b.id === "shR"); return th && sh ? restAt(th, 90).len + restAt(sh, 90).len : 150; };
+// a library animation: its keys (each a pose already on the ground), linear between them; `keys` = the motion frames that hold a key
+function libFrames(r: Rig, a: LibAnim, flip: boolean): { at: (t: number) => Fr; len: number; keys: number[] } {
+  const ks = a.keys.map(([f, p]) => { const q = libPoseRig(r, p, { mirror: flip }); return { f, v: { pose: { ...q.pose }, fw: { ...(q.fw ?? {}) }, rx: q.root?.x ?? 0, ry: q.root?.y ?? 0, fwd: 0, lat: 0, yaw: 0 } as Fr }; });
+  const at = (t: number): Fr => { if (t <= ks[0].f) return ks[0].v; const L = ks[ks.length - 1]; if (t >= L.f) return L.v; let i = 1; while (ks[i].f < t) i++; const A = ks[i - 1], B = ks[i]; return lerpFr(A.v, B.v, (t - A.f) / (B.f - A.f || 1)); };
+  return { at, len: a.len, keys: ks.map((k) => k.f) };
+}
+// a BVH clip on a rig: each bone's 3D direction (in the body's own frame) -> its side turn (seen from the front) + forward swing (from
+// the side), exactly the two angles the rig draws with; the body's turn -> yaw; the hips' path -> forward / sideways / height
+function bvhFrames(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; len: number; keys: number[] } {
+  const J = (k: string, f: number) => { const a = c.j[k]; return a ? [a[f * 3], a[f * 3 + 1], a[f * 3 + 2]] : null; };
+  const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len3 = (a: number[]) => Math.hypot(a[0], a[1], a[2]);
+  const bvhLeg = (() => { const h = J("hR", 0), k = J("kR", 0), a = J("aR", 0); return h && k && a ? len3(sub(h, k)) + len3(sub(k, a)) : 1; })(), K = legOf(r) / Math.max(1e-6, bvhLeg);
+  const hipsC = (f: number) => J("hips", f)!;
+  const rightDir = (f: number) => { const R = J("hR", f), L = J("hL", f); const v = R && L ? sub(R, L) : sub(J("sR", f) ?? [1, 0, 0], J("sL", f) ?? [0, 0, 0]); const l = Math.hypot(v[0], v[2]) || 1; return [v[0] / l, 0, v[2] / l]; };
+  const yawRaw: number[] = []; const f0 = rightDir(0);
+  for (let f = 0; f < c.n; f++) { const v = rightDir(f); yawRaw.push((Math.atan2(f0[2] * v[0] - f0[0] * v[2], f0[0] * v[0] + f0[2] * v[2]) * 180) / Math.PI); }
+  for (let f = 1; f < c.n; f++) yawRaw[f] = yawRaw[f - 1] + wrapD(yawRaw[f] - yawRaw[f - 1]);      // continuous (a spin keeps counting)
+  const yaw = o.lockHip ? yawRaw : yawRaw.map((_, f) => { const w = Math.min(6, f, c.n - 1 - f); let s = 0, n = 0; for (let k = f - w; k <= f + w; k++) { s += yawRaw[k]; n++; } return s / n; });      // the window shrinks evenly at the ends: the first / last frame keep their own turn      // not locked: the hips' sway smoothed away
+  const byId = new Map(r.bones.map((b) => [b.id, b])), fs = (b: Bone) => (Math.sin((restAt(b, 90).ang * Math.PI) / 180) < -0.3 ? 1 : -1);
+  const PAIR: Record<string, [string, string]> = { hips: ["hips", "chest"], chest: ["chest", "neck"], neck: ["neck", "head"], head: ["head", "top"], uaR: ["sR", "eR"], faR: ["eR", "wR"], haR: ["wR", "fR"], uaL: ["sL", "eL"], faL: ["eL", "wL"], haL: ["wL", "fL"], thR: ["hR", "kR"], shR: ["kR", "aR"], ftR: ["aR", "tR2"], thL: ["hL", "kL"], shL: ["kL", "aL"], ftL: ["aL", "tL2"] };
+  const prevF: Record<string, number> = {}, prevS: Record<string, number> = {}, frames: Fr[] = [];
+  const y0 = J("hips", 0)![1], h0 = hipsC(0), r0 = rightDir(0), fw0 = [r0[2], 0, -r0[0]];      // forward = up x right
+  for (let f = 0; f < c.n; f++) {
+    const yr = (yaw[f] * Math.PI) / 180, cs = Math.cos(yr), sn = Math.sin(yr);      // the body's frame turned by its yaw (about +Y: + = turned to its left)
+    const right = [r0[0] * cs + r0[2] * sn, 0, -r0[0] * sn + r0[2] * cs], left = [-right[0], 0, -right[2]], fwd = [right[2], 0, -right[0]], hc = hipsC(f);
+    const body = (p: number[]) => { const d = sub(p, hc); return [d[0] * left[0] + d[2] * left[2], -d[1], d[0] * fwd[0] + d[2] * fwd[2]]; };
+    const ext = (a: string, b: string, k: number) => { const A = J(a, f), B = J(b, f); return A && B ? [A[0] + (A[0] - B[0]) * k, A[1] + (A[1] - B[1]) * k, A[2] + (A[2] - B[2]) * k] : null; };
+    const pos = (k: string): number[] | null => J(k, f) ?? (k === "top" ? (J("head", f) ? [J("head", f)![0], J("head", f)![1] + bvhLeg * 0.25, J("head", f)![2]] : null) : k === "fR" ? ext("wR", "eR", 0.3) : k === "fL" ? ext("wL", "eL", 0.3) : k === "tR2" ? (J("tR", f) ?? (J("aR", f) ? [J("aR", f)![0] + fwd[0] * bvhLeg * 0.15, J("aR", f)![1] - bvhLeg * 0.05, J("aR", f)![2] + fwd[2] * bvhLeg * 0.15] : null)) : k === "tL2" ? (J("tL", f) ?? (J("aL", f) ? [J("aL", f)![0] + fwd[0] * bvhLeg * 0.15, J("aL", f)![1] - bvhLeg * 0.05, J("aL", f)![2] + fwd[2] * bvhLeg * 0.15] : null)) : null);
+    const F: Record<string, number> = {}, S: Record<string, number> = {};
+    for (const [bid, [a, b]] of Object.entries(PAIR)) {
+      const bn = byId.get(bid), A = pos(a), B = pos(b); if (!bn || !A || !B) continue;
+      const d = sub(body(B), body(A)), L = Math.hypot(d[0], d[1], d[2]) || 1;
+      const fr = Math.hypot(d[0], d[1]), sd = Math.hypot(d[2], d[1]);
+      F[bid] = fr > 0.3 * L ? (Math.atan2(d[1], d[0]) * 180) / Math.PI : prevF[bid] ?? restAt(bn, 0).ang;      // pointing at the camera from the front: keep the last angle
+      S[bid] = sd > 0.3 * L ? (Math.atan2(d[1], d[2]) * 180) / Math.PI : prevS[bid] ?? restAt(bn, 90).ang;
+      if (prevF[bid] !== undefined) F[bid] = prevF[bid] + wrapD(F[bid] - prevF[bid]); if (prevS[bid] !== undefined) S[bid] = prevS[bid] + wrapD(S[bid] - prevS[bid]);
+      prevF[bid] = F[bid]; prevS[bid] = S[bid];
+    }
+    const pose: Record<string, number> = {}, fwv: Record<string, number> = {};
+    for (const b of r.bones) {
+      if (F[b.id] === undefined) continue; const p = b.parent ? byId.get(b.parent) : undefined;
+      const dF = (q: Bone) => (q.parent ? F[q.id] - restAt(q, 0).ang : 0), dS = (q: Bone) => S[q.id] - restAt(q, 90).ang;      // the hips: no on-screen tilt
+      pose[b.id] = b.parent ? wrapD(dF(b) - (p && p.parent && F[p.id] !== undefined ? dF(p) : 0)) : 0;
+      fwv[b.id] = wrapD(dS(b) - (p && S[p.id] !== undefined ? dS(p) : 0)) * fs(b);
+    }
+    const dh = sub(hc, h0);
+    frames.push({ pose, fw: fwv, rx: 0, ry: -(hc[1] - y0) * K, fwd: (dh[0] * fw0[0] + dh[2] * fw0[2]) * K, lat: -(dh[0] * r0[0] + dh[2] * r0[2]) * K, yaw: yaw[f] - yaw[0] });
+  }
+  const at = (t: number): Fr => { const i = Math.max(0, Math.min(c.n - 1, t)), a = Math.floor(i), u = i - a; return u < 1e-6 ? frames[a] : lerpFr(frames[a], frames[Math.min(c.n - 1, a + 1)], u); };
+  return { at, len: c.n - 1, keys: frames.map((_, i) => i) };
+}
+
+// ---------------- apply ----------------
+const PROPS = (r: Rig) => LIB_BONES.filter((b) => r.bones.some((q) => q.id === b)).flatMap((b) => (twoAngles(r) ? ["rig.r." + b, "rig.f." + b] : ["rig.r." + b]));
+const OFFS: Record<string, keyof M3Opts> = { neck: "neck", head: "neck", chest: "torso", hips: "hip" };
+// the ankles / wrists where a frame shows them: [x, y] in the character's space as drawn (mirrored views flipped back) + the side view
+function ends(r: Rig, ids: string[]): { view: Record<string, [number, number]>; side: Record<string, [number, number]> } {
+  const { a, mirror } = viewSide(r.view), cp = counterparts(r), tw = withPins(viewRig(r), a), M = poseBones(tw, a), MS = poseBones(withPins(r, 90), 90), view: Record<string, [number, number]> = {}, side: Record<string, [number, number]> = {};
+  for (const id of ids) {
+    const tid = mirror ? cp.get(id) ?? id : id, b = r.bones.find((q) => q.id === tid), m = M.get(tid); if (b && m) { const p = boneTip(m, restAt(b, a).len); view[id] = [mirror ? -p[0] : p[0], p[1]]; }
+    const bs = r.bones.find((q) => q.id === id), ms = MS.get(id); if (bs && ms) side[id] = boneTip(ms, restAt(bs, 90).len);
+  }
+  return { view, side };
+}
+// IK in whatever view the rig is in: the limb (upper, lower) reaches (x, y) given in the character's space as drawn
+function reach(r: Rig, up: string, lo: string, x: number, y: number): Rig {
+  const { a, mirror } = viewSide(r.view);
+  if (!mirror || !twoAngles(r)) return solveIK2(r, up, lo, x, y, a);
+  const cp = counterparts(r), t = solveIK2(viewRig(r), cp.get(up) ?? up, cp.get(lo) ?? lo, -x, y, a); return twinRig(t);
+}
+const groundY = (r: Rig) => { let y = -Infinity; const M = poseBones({ ...r, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, 0); for (const b of r.bones) { const m = M.get(b.id); if (m) y = Math.max(y, m[5], boneTip(m, restAt(b, 0).len)[1]); } return y; };
+export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): { scene: Scene; start: number; end: number; turns: boolean } {
+  const ch0 = s0.nodes[charId], r0 = rigOf(ch0); if (!ch0 || !r0) return { scene: s0, start: o.start, end: o.start, turns: false };
+  const fps = s0.anim?.fps ?? 24, k = fps / 24 / Math.max(0.1, o.speed), st = Math.max(0, Math.round(o.start)), m0 = st + Math.max(0, Math.round(o.blend));
+  const M = src.kind === "lib" ? libFrames(r0, src.anim, o.flip) : bvhFrames(r0, src.clip, o), loops = src.kind === "lib" && src.anim.loop ? Math.max(1, Math.round(o.loops)) : Math.max(1, Math.round(o.loops));
+  const total = M.len * loops, end = m0 + Math.round(total * k), H = legOf(r0) / 0.47, fr = (t: number) => m0 + t * k;      // H = about the character's height
+  const sampleT = (t: number): Fr => { const c = Math.min(loops - 1, Math.floor(t / Math.max(1e-6, M.len))), u = t - c * M.len, f = M.at(u); if (!c) return f; const L = M.at(M.len); return { ...f, fwd: f.fwd + L.fwd * c, lat: f.lat + L.lat * c, yaw: f.yaw + L.yaw * c }; };
+  const turns = src.kind === "bvh" && Math.abs(sampleT(total).yaw) + Math.abs(M.at(M.len / 2).yaw) > 20;
+  // clear the props this writes over [st, end]
+  let s = s0; const props = PROPS(r0), tprops = ["rig.view", "rig.root.x", "rig.root.y"], tr0 = s.anim?.tracks[charId] ?? {};
+  const sel: { id: Id; p: string; f: number }[] = []; for (const p of [...props, ...tprops, "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= st && q.f <= end) sel.push({ id: charId, p, f: q.f });
+  if (o.track) for (const p of ["x", "y"]) for (const q of s.anim?.tracks[CAMK]?.[p] ?? []) if (q.f >= st && q.f <= end) sel.push({ id: CAMK, p, f: q.f });
+  if (sel.length) s = removeKeys(s, sel);
+  if (!s.anim) s = { ...s, anim: { fps: 24, frames: Math.max(48, end), tracks: {} } };
+  // blend in: the character as it is now, at the start
+  const cur = rigOf(poseNode(s0, ch0, st))!, view0 = cur.view, p0 = (o.flip ? -o.proj : o.proj) + (o.backChar ? 180 : 0), near = (v: number) => v + 360 * Math.round((view0 - v) / 360), vBase = near(p0);
+  if (m0 > st) { for (const p of props) { const b = p.slice(6), v = p.startsWith("rig.f.") ? cur.fw?.[b] ?? 0 : cur.pose[b] ?? 0; s = setKey(s, charId, p, st, v); } s = setKey(setKey(setKey(s, charId, "rig.view", st, view0), charId, "rig.root.x", st, cur.root?.x ?? 0), charId, "rig.root.y", st, cur.root?.y ?? 0); }
+  // the motion's keys (the library's own key frames per loop; a BVH every frame), with the body offsets / flat feet / ground offset
+  const kts = new Set<number>(); for (let c = 0; c < loops; c++) for (const q of M.keys) if (!(c > 0 && q === 0)) kts.add(c * M.len + q);
+  const gOff = -(o.ground / 100) * H;
+  for (const t of [...kts].sort((x, y) => x - y)) {
+    const v = sampleT(t), f = Math.round(fr(t));
+    for (const p of props) { const b = p.slice(6), isF = p.startsWith("rig.f."), kk = OFFS[b] ? (o[OFFS[b]] as number) / 100 : 1; let val = (isF ? v.fw[b] : v.pose[b]) ?? 0; if (!o.footRot && (b === "ftR" || b === "ftL")) val = 0; s = setKey(s, charId, p, f, val * kk); }
+    s = setKey(setKey(s, charId, "rig.root.x", f, v.rx), charId, "rig.root.y", f, v.ry + gOff);
+    s = setKey(s, charId, "rig.view", f, vBase + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0));
+  }
+  // BVH: ground the clip (its lowest foot over the motion stands on the ground line)
+  if (src.kind === "bvh") {
+    const gy = groundY(r0); let lowMax = -Infinity;
+    for (let t = 0; t <= total; t += Math.max(1, total / 60)) { const v = sampleT(t), rr: Rig = { ...r0, pose: v.pose, fw: v.fw, root: { x: 0, y: v.ry } }, e = ends(rr, ["ftR", "ftL", "shR", "shL"]).side; lowMax = Math.max(lowMax, ...Object.values(e).map((q) => q[1])); }
+    const dy = gy - lowMax; if (Math.abs(dy) > 1e-6) { const T = s.anim!.tracks[charId]["rig.root.y"]; s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [charId]: { ...s.anim!.tracks[charId], "rig.root.y": T.map((q) => (q.f >= m0 ? { ...q, v: (q.v as number) + dy } : q)) } } } }; }
+  }
+  // root motion: where the body goes (forward / sideways in its own frame) seen from the camera, and its depth (Z)
+  const legL = legOf(r0), nodeAt = (f: number) => poseNode(s, s.nodes[charId], f), N = end - m0;
+  const fwdT: number[] = [], latT: number[] = [];
+  for (let i = 0; i <= N; i++) { const v = sampleT(i / k); fwdT.push(v.fwd); latT.push(o.flip ? -v.lat : v.lat); }
+  if (o.root && src.kind === "lib" && src.anim.travel) {      // a library walk / run: the standing foot drives the body (no sliding); without foot contact: the even stride
+    if (o.footContact) {
+      const sideX: Record<string, number[]> = { ftR: [], ftL: [] }, sideY: Record<string, number[]> = { ftR: [], ftL: [] };
+      for (let i = 0; i <= N; i++) { const e = ends(rigOf(nodeAt(m0 + i))!, ["shR", "shL"]).side; sideX.ftR.push(e.shR[0]); sideX.ftL.push(e.shL[0]); sideY.ftR.push(e.shR[1]); sideY.ftL.push(e.shL[1]); }
+      const low = Math.max(...sideY.ftR, ...sideY.ftL); let vel = 0, acc = 0;
+      for (let i = 0; i <= N; i++) {
+        if (i > 0) { const down = (["ftR", "ftL"] as const).filter((q) => sideY[q][i] > low - 0.06 * legL && sideY[q][i - 1] > low - 0.06 * legL);
+          if (down.length) { const lowest = down.reduce((a, q) => (sideY[q][i] > sideY[a][i] ? q : a), down[0]); vel = -(sideX[lowest][i] - sideX[lowest][i - 1]); } acc += vel; }
+        fwdT[i] = acc;
+      }
+    } else { const tv = (() => { const a = src.anim, kp = a.keys.find((q) => q[0] === a.travel!.key)?.[1] ?? a.keys[0][1], pr = libPoseRig(r0, kp), MM = poseBones({ ...pr, root: { x: 0, y: 0 } }, 90); const ank = (sh: string) => { const b = pr.bones.find((q) => q.id === sh)!; return boneTip(MM.get(sh)!, restAt(b, 90).len)[0]; }; return Math.abs(ank("shR") - ank("shL")) * a.travel!.steps * (a.travel!.factor ?? 1); })();
+      for (let i = 0; i <= N; i++) fwdT[i] = (tv * (i / k)) / M.len; }
+  }
+  if (o.root && (src.kind === "bvh" || (src.kind === "lib" && src.anim.travel))) {
+    const t0 = ch0.t, gs = Math.abs(t0.sx || 1), D = (H * 3000) / Math.max(50, o.zAmount), pr = (p0 * Math.PI) / 180, c = Math.cos(pr), sn = Math.sin(pr);
+    for (let i = 0; i <= N; i++) {
+      const sx = latT[i] * c + fwdT[i] * sn, depth = -latT[i] * sn + fwdT[i] * c, sc = o.zOn ? Math.max(0.2, Math.min(5, D / Math.max(1e-6, D - depth))) : 1, f = m0 + i;
+      s = setKey(s, charId, "t.x", f, t0.x + sx * gs * sc);
+      if (o.zOn) { s = setKey(setKey(setKey(s, charId, "t.sx", f, t0.sx * sc), charId, "t.sy", f, t0.sy * sc), charId, "t.y", f, t0.y + H * gs * (sc - 1)); }
+    }
+    if (m0 > st) { s = setKey(s, charId, "t.x", st, t0.x); if (o.zOn) s = setKey(setKey(setKey(s, charId, "t.sx", st, t0.sx), charId, "t.sy", st, t0.sy), charId, "t.y", st, t0.y); }
+  }
+  // contact: planted feet stay where they stand (IK; never below the ground - a lowered body crouches), still hands stay put
+  const W = (f: number): Aff => { const n = nodeAt(f), P = n.parent ? worldAff(s, s.nodes[n.parent], false) : ([1, 0, 0, 1, 0, 0] as Aff); return affMul(P, affOf(n.t)); };
+  const limbs: [string, string, string][] = []; if (o.footContact || o.ground) limbs.push(["thR", "shR", "foot"], ["thL", "shL", "foot"]); if (o.handContact) limbs.push(["uaR", "faR", "hand"], ["uaL", "faL", "hand"]);
+  if (limbs.length && twoAngles(r0)) {
+    const gy = groundY(r0), info: { r: Rig; w: Aff; e: Record<string, [number, number]>; side: Record<string, [number, number]> }[] = [];
+    for (let i = 0; i <= N; i++) { const r = rigOf(nodeAt(m0 + i))!, e = ends(r, limbs.map((q) => q[1])); info.push({ r, w: W(m0 + i), e: e.view, side: e.side }); }
+    const toW = (i: number, p: [number, number]) => affApply(info[i].w, p[0], p[1]) as [number, number], toL = (i: number, p: [number, number]) => affApply(affInv(info[i].w), p[0], p[1]) as [number, number];
+    const out: Rig[] = info.map((q) => q.r);
+    for (const [up, lo, kind] of limbs) {
+      const foot = kind === "foot", lowS = Math.max(...info.map((q) => q.side[lo]?.[1] ?? -Infinity));
+      let anchor: [number, number] | null = null, still = 0;
+      for (let i = 0; i <= N; i++) {
+        const nat = info[i].e[lo]; if (!nat) continue; const wn = toW(i, nat), gw = toW(i, [0, gy])[1];
+        let tgt: [number, number] = wn;
+        if (foot) {
+          const down = o.footContact && info[i].side[lo][1] > lowS - 0.06 * legL && (i === 0 || Math.abs(info[i].side[lo][0] - info[i - 1].side[lo][0]) < 0.05 * legL || o.root);
+          if (down) { if (!anchor) anchor = [wn[0], Math.min(wn[1], gw)]; tgt = [o.root ? anchor[0] : wn[0], gw]; } else anchor = null;
+          if (tgt[1] > gw) tgt = [tgt[0], gw];
+        } else {
+          const prev = i > 0 && info[i - 1].e[lo] ? toW(i - 1, info[i - 1].e[lo]) : wn; still = Math.hypot(wn[0] - prev[0], wn[1] - prev[1]) < 0.012 * legL * Math.abs(info[i].w[0] || 1) ? still + 1 : 0;
+          if (still >= 3) { if (!anchor) anchor = wn; tgt = anchor; } else anchor = null;
+        }
+        if (Math.hypot(tgt[0] - wn[0], tgt[1] - wn[1]) < 0.25) continue;
+        const ftAng = foot ? (() => { const { a, mirror } = viewSide(out[i].view), cp = counterparts(out[i]), id = mirror ? cp.get(lo === "shR" ? "ftR" : "ftL")! : lo === "shR" ? "ftR" : "ftL", m = poseBones(withPins(viewRig(out[i]), a), a).get(id); return m ? boneAngle(m) : null; })() : null;
+        const L = toL(i, tgt); let nr = reach(out[i], up, lo, L[0], L[1]);
+        if (foot && ftAng !== null) { const fid = lo === "shR" ? "ftR" : "ftL", { a, mirror } = viewSide(nr.view), cp = counterparts(nr), id = mirror ? cp.get(fid)! : fid, m = poseBones(withPins(viewRig(nr), a), a).get(id); if (m) { const d = wrapD(ftAng - boneAngle(m)); nr = mirror ? twinRig(turnBone(viewRig(nr), id, d, a)) : turnBone(nr, id, d, a); } }
+        out[i] = nr;
+      }
+    }
+    const bonesTouched = limbs.flatMap(([u, l, kd]) => (kd === "foot" ? [u, l, l === "shR" ? "ftR" : "ftL"] : [u, l]));
+    for (const b of bonesTouched) for (let i = 0; i <= N; i++) { s = setKey(s, charId, "rig.r." + b, m0 + i, out[i].pose[b] ?? 0); s = setKey(s, charId, "rig.f." + b, m0 + i, out[i].fw?.[b] ?? 0); }
+  }
+  // camera tracking: the scene camera follows the character (smoothed; lead = looks ahead where it goes)
+  if (o.track) {
+    const X = (f: number) => { const w = W(f); return [w[4], w[5]]; }, a0 = X(st), dtc = 1 / fps, al = o.smooth > 0 ? 1 - Math.exp(-dtc / o.smooth) : 1, cam0 = s.camera;
+    let cx = cam0.x, cy = cam0.y; s = setKey(s, CAMK, "x", st, cx); if (o.follow === "xy") s = setKey(s, CAMK, "y", st, cy);
+    for (let f = st + 1; f <= end; f++) { const p = X(f), q = X(f - 1), lead = (o.lead / 100) * H * Math.sign(p[0] - q[0]); cx += (cam0.x + p[0] - a0[0] + lead - cx) * al; s = setKey(s, CAMK, "x", f, cx); if (o.follow === "xy") { cy += (cam0.y + p[1] - a0[1] - cy) * al; s = setKey(s, CAMK, "y", f, cy); } }
+  }
+  if (s.anim && s.anim.frames < end) s = { ...s, anim: { ...s.anim, frames: end } };
+  return { scene: setRig(s, charId, (q) => q), start: st, end, turns };
+}
+// the motion's 3D dummy at a frame: each joint from the rig's own two views (front gives x / y, side gives depth) - what the 3D view shows
+export function dummy3D(r: Rig): { bones: { id: string; side: string; a: number[]; b: number[] }[] } {
+  const r0: Rig = { ...r, root: { x: 0, y: r.root?.y ?? 0 } }, F = poseBones(withPins(r0, 0), 0), Sd = poseBones(withPins(r0, 90), 90), out: { id: string; side: string; a: number[]; b: number[] }[] = [];
+  for (const b of r.bones) { const f = F.get(b.id), sd = Sd.get(b.id); if (!f || !sd) continue; const ft = boneTip(f, restAt(b, 0).len), st = boneTip(sd, restAt(b, 90).len); out.push({ id: b.id, side: b.side, a: [f[4], (f[5] + sd[5]) / 2, sd[4]], b: [ft[0], (ft[1] + st[1]) / 2, st[0]] }); }
+  return { bones: out };
+}
+export const motionFrames = (src: M3Source, o: M3Opts) => Math.round((src.kind === "lib" ? src.anim.len : src.clip.n - 1) * Math.max(1, Math.round(o.loops)) / Math.max(0.1, o.speed));

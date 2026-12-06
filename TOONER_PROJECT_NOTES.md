@@ -1118,3 +1118,36 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   props.test.ts (the cup stays in the right hand at 270); browser c19views.cjs (25); updated c1rig (view dots, hide in view via step 6),
   c1keyall, c17modes, c4round (drag along the widget: no jumps), c1views (studio from step 6), c16v1 (step 6 open). Picture tool:
   tests/browser/motion-sheet.cjs (contact sheets + turn frames from the app's own modules; BEND=outline, ONLY=motion).
+### V5 DONE (2026-12-06): 3D Motion -> 2D window (plan section 9 "V5 plan", mockup m11; owner: "yes build V5 exatly like you share the mockups")
+- core/motion3d.ts (new): `applyMotion3D(scene, charId, source, opts)` = a library motion or a BVH clip seen from a projection angle,
+  written as ordinary keys from `opts.start` (keys in the range are cleared first, a blend-in key holds the current pose `blend` frames
+  before). Options `M3Opts` / `M3_DEFAULT`: proj, turnWith, lockHip, loops, blend, ground, foot / hand contact, root, flip, speed,
+  neck / torso / hip %, zOn + zAmount, footRot, backChar, track + follow / smooth / lead. The view at each key = the nearest turn to
+  the projection (flip = minus, back character = +180) + the motion's own body turn; the character's V4 views switch by themselves.
+  Library motions: `libPoseRig` per key (flip = the mirrored pose). Travel: from the standing foot (side-view ankle steps) with foot
+  contact, else an even stride; screen x = lateral * cos + forward * sin of the projection. Z: size = D / (D - depth), D from the Z
+  amount, the body lowered by the same factor. Contact: every frame a planted foot (and a hand still 3 frames or more) is held where it
+  landed with the rig's 2-bone IK (`reach`, the twin rig in mirrored views), the foot keeps its angle. Camera tracking keys the scene
+  camera ("cam:" x, and y for X + Y), smoothed, with lead. BVH: `parseBvh` / `bvhToClip` (Y up; Mixamo / CMU / Truebones / Blender
+  joint names -> the person bones, `missing` lists the ones not found); each bone's direction measured in the body's own frame from the
+  front (side angle) and the side (forward angle) minus the rest; the hips' yaw (smoothed over +-6 frames unless Lock to hip) = the
+  turn, the hips' path = travel (scaled by leg length). Loops of a turning motion keep turning (root motion).
+- ui/motion3dPanel.tsx (new): `open3DMotion(ids, anim?)` / `Motion3DWindow` (portal, like the Character Editor). Left: Library (164
+  motions, search, category chips, thumbnails) / Mine (imported BVH, kept in localStorage t2.m3mine) / File; Import BVH / FBX (FBX
+  says "comes next (V5b)"). Middle: the stage (own renderer, only these characters, followed, ground line + shadow), the tags, the 3D
+  view (the motion's dummy3D on a grid, the camera on its ring: drag it = the projection; drag elsewhere = orbit; home / orbit buttons),
+  transport (first, play / pause = Space, loop, 0.5x / 1x / 2x, scrubber, frame n / N). Right: tabs Projection (dial, angle, chips,
+  Turning, Apply: start / loops / blend), Motion, Body, Camera; ? help on each card; ? Guide opens the guide at section 6. LIVE: every
+  change recomputes into the scene without history; Cancel restores it; Apply = one history step ("3D motion: <name>") + the timeline
+  opens. Several selected characters get the same motion and settings.
+- modes/character.tsx: Pose > Library card "🎥 3D motion…" (`.lib-3d`; the selected person characters, else this one) and right-click a
+  library motion = open it in the window. Guide (both copies identical): section 6 "3D Motion -> 2D".
+- Known limits (said to the owner): FBX is V5b; one-drawing parts show their front from behind (V4 limit, give a back drawing in step 6);
+  seen from exactly front / back a walk's leg swing goes toward / away from the camera, so the legs look nearly still (true projection).
+  Found during the check, older than V5 (also in the V4 sheet): a rig on your own ellipse shapes holds its arms out wide in the back
+  views (135 - 225) - to fix separately.
+- Tests: unit motion3d.test.ts (5: projection / flip / back character; no foot sliding at 90 / 45 / -90; crouch by ground offset; Z
+  size + camera tracking + blend; a generated BVH parsed, mapped and applied, its turn -> the view); browser c20motion3d.cjs (16: open,
+  164 motions, live with no history, guide at section 6, chips / dial / 3D camera drag, tabs, flip, Z, tracking, play, Cancel, right-
+  click, Apply = keys + one undo step, undo, BVH import). Picture tool: tests/browser/motion3d-sheet.cjs (the same motion at 7
+  projections on the 3 kinds of characters + loop frames for a video; MOTION, FRAME, NOLOOP).

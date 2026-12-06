@@ -25,6 +25,7 @@ import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
+import { Motion3DWindow, open3DMotion } from "../ui/motion3dPanel";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
@@ -472,8 +473,10 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const delMine = (pid: string) => { const l = mine.filter((m) => m.id !== pid); setMine(l); saveMine(l); S().say("Removed from your poses"); };
   const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
   const setB = (p: Partial<Behaviour>) => setBeh({ ...beh, ...p });
+  const chars = () => { const sc0 = S().doc.scene, ids = [...new Set(S().selection.map((q) => charOf(sc0, q)?.id).filter((q): q is Id => !!q && canUseLibrary(rigOf(sc0.nodes[q])!)))]; return ids.length ? ids : [id]; };
   return <>
     {note}
+    <button className="pri lib-3d" title="Cartoon Animator's 3D motion -> 2D: any motion seen from any side, live, then onto the timeline (right-click a motion = open it there)" onClick={() => open3DMotion(chars())}>🎥 3D motion…</button>
     <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length + mine.length})</button><button className={tab === "anims" ? "on" : ""} data-tab="anims" onClick={() => { setTab("anims"); setCat(""); setMore(1); }}>Animations ({data.lib.anims.length})</button></div>
     <div className="row"><input className="lib-search" placeholder="Search: walk, sit, punch, happy…" value={q} onChange={(e) => { setQ(e.target.value); setMore(1); }} style={{ flex: 1 }} /></div>
     <label className="prop"><span>Category</span><select className="lib-cat" value={cat} onChange={(e) => { setCat(e.target.value); setMore(1); }}><option value="">All ({list.length})</option>{cats.map((c) => <option key={c} value={c}>{c} ({list.filter((x) => x.cat === c).length})</option>)}</select></label>
@@ -498,7 +501,7 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
       <li>Move / delete keys on the timeline (click a row name = all its keys, a frame on the ruler = all keys there), Exaggerate / Mirror re-apply.</li>
     </ol></details>
     <p className="dim">{shown.length} {tab === "poses" ? "poses" : "animations"} · click one: {tab === "poses" ? "the character takes the pose" : "its keys go in at the playhead"}</p>
-    <div className="lib-grid">{shown.slice(0, N).map((x) => { const isMine = (x as unknown as MyPose).native !== undefined, th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} className={"lib-item" + (last === x.id ? " on" : "") + (isMine ? " mine" : "")} title={`${x.n} · ${x.cat}${isMine ? "" : "v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : <b className="lib-mine-ico">★</b>}<span>{x.n}</span>{isMine ? <i className="lib-del" title="Remove from your poses" onClick={(e) => { e.stopPropagation(); delMine(x.id); }}>✕</i> : null}</button>; })}</div>
+    <div className="lib-grid">{shown.slice(0, N).map((x) => { const isMine = (x as unknown as MyPose).native !== undefined, th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} onContextMenu={(e) => { if (tab !== "anims") return; e.preventDefault(); open3DMotion(chars(), x as LibAnim); }} className={"lib-item" + (last === x.id ? " on" : "") + (isMine ? " mine" : "")} title={`${x.n} · ${x.cat}${isMine ? "" : "v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : <b className="lib-mine-ico">★</b>}<span>{x.n}</span>{isMine ? <i className="lib-del" title="Remove from your poses" onClick={(e) => { e.stopPropagation(); delMine(x.id); }}>✕</i> : null}</button>; })}</div>
     {shown.length > N ? <button className="mini lib-more" onClick={() => setMore(more + 1)}>Show more ({shown.length - N} left)</button> : null}
     {tab === "poses" ? <div className="lib-save"><b>Save to my library</b>
       <label className="prop"><span>Name</span><input className="lib-save-name" value={saveName} onChange={(e) => setSaveName(e.target.value)} /></label>
@@ -684,7 +687,7 @@ function Panel() {
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><Motion3DWindow />
     <ModeBar mode={mode} />
     <div className="char-body">
       <ToolOptions tool={tool} />

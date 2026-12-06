@@ -95,3 +95,21 @@ The **🦴 Character Editor** goes step by step. The steps are at the top: the c
   grow to reach a target, keep an even width and curve in one arc are the planned **Limb styles: rubber hose** feature (plan item B4).
 - Drawing tips for rubber limbs: an even width all along (a tapering limb looks pinched when it bends), enough length, the hand /
   foot as their own parts on top (`hand_l`, `foot_r`), the limb drawn behind the torso.
+
+## 6. 3D Motion → 2D (walk, run, turn from any angle)
+
+Any motion of the library, or a BVH motion file, plays on the 2D character as if a camera filmed it from an angle you choose.
+
+1. **Pose** mode > **Library** card > **🎥 3D motion…** (or right-click a motion in the list). Select several characters first to
+   give them all the same motion and settings.
+2. Pick a motion on the left (search, category chips). **Mine** keeps your imported files; **📂 Import BVH / FBX motion…** reads a
+   BVH file (Mixamo, CMU, Truebones, Blender, Cascadeur): its joints are found by their names. FBX comes next (V5b).
+3. **Projection**: drag the 🎥 round the ring (the dial, or the camera in the **3D view**), type the angle or click a chip:
+   Front 0, ¾ R 45, Side R 90, ¾ back 135, Back 180, Side L -90. The character's 360 views (step 6) switch by themselves.
+   **Turn with the motion**: a turning 3D body turns the 2D character too. **Lock to hip**: follow every turn of the hips exactly.
+4. **Motion** tab: ground offset (lower = crouched), foot contact (planted feet never slide), hand contact, root motion (moves across
+   or in place), flip body, speed. **Body** tab: how much neck / torso / hip motion to take, **Enable Z axis** (toward the camera =
+   bigger), foot rotation, back character. **Camera** tab: camera tracking (the scene camera follows: X only or X + Y, smooth, lead) -
+   with Side L -90 it is a side-scroller.
+5. It plays live on the canvas (▶, loop, 0.5× / 1× / 2×, Space) - nothing is saved yet. **Apply to timeline** writes keys from the
+   playhead (one Undo removes them all); **Cancel** keeps nothing.
