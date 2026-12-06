@@ -1288,3 +1288,20 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   pop at 180-185 deg: the raised leg's shin / shoe folds wrong from 160 to 180 then snaps at the mirror. motionViews.test.ts gets a
   "base" kind (feet foot_R / foot_L, limbs leg_R/ftR, leg_L/ftL, arm_R/haR, arm_L/haL) once (2) is fixed - it fails on it now.
 
+### Owner backlog 2026-12-07 (video Tooner_2_2026-12-07_04-40-58 + 360-views screenshot) - one session each, in this order
+Image to vector is NOT a current task.
+S1 Base character works everywhere (owner: "I need this charactor to work perfectly with all the features"):
+  - views turn single-view art (auto turn, see above); per-view layer order: arms / legs go behind the body in back / side views
+    as they did on the old sample (screenshot: Side R shows both hands in front of the hoodie);
+  - the leg fold snap at 180-185 deg (Run f6, Jump f18), then add the "base" kind to motionViews.test.ts;
+  - hands / feet: move / rotate / scale a hand or foot part against its bone after rigging (Attach / Bend step), so the shoe tucks
+    under the trouser cuff and the hand under the sleeve (no gap) - CTA does this with the sprite's pivot + offset;
+  - feet / hands are drawn front-on: give them side / 3/4 drawings (Views studio, or a hand / foot sprite slider as in CTA).
+S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-drag copy); delete / copy / paste an FFD layer
+  (or the whole stack) onto other objects; a saved preset = ALL the FFD layers of the object (today only the last one is saved);
+  curve (smooth / linear / anticipate...) for all keys or only the selected ones; trim in / out on the clip bar (speed exists);
+  Modify Move / Rotate / Scale sliders: far too sensitive and show no value - fix the scale + show numbers; animated FFD box:
+  the lattice region moves across the object over time (a bulge sliding over a shape, waves crossing a lake).
+S3 Views studio: full screen; a reference picture per view (upload the view's JPEG behind the canvas, opacity); layer order per view.
+S4 Spring from the CTA docs (the owner will send them).
+
