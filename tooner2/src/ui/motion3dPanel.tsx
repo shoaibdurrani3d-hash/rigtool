@@ -32,15 +32,18 @@ export function open3DMotion(ids: Id[], anim?: LibAnim) {
   void loadLib().then((d) => { if (!useM3.getState().src) useM3.setState({ src: { kind: "lib", anim: d.lib.anims.find((a) => a.id === "walk") ?? d.lib.anims[0] } }); });
 }
 // the motion with the panel's settings on every chosen character -> the canvas (no history)
-let tmp: Scene | null = null, raf = 0;
+// owner 2026-12-06 "every setting change is jagging": while a control is dragged the motion is worked out without the foot / hand contact
+// IK (2/3 of the cost, every frame of the range on every change) - a draft; releasing the mouse runs the full pass once
+let tmp: Scene | null = null, raf = 0, drafting = false, drafted = false;
 function recompute() {
   raf = 0; const st = useM3.getState(); if (!st.open || !st.src || !st.before) return;
-  let sc = st.before, a = st.o.start, b = st.o.start, turns = false;
-  for (const id of st.ids) { const r = applyMotion3D(sc, id, st.src, st.o); sc = r.scene; a = r.start; b = Math.max(b, r.end); turns ||= r.turns; }
+  let sc = st.before, a = st.o.start, b = st.o.start, turns = false; const o = drafting ? { ...st.o, footContact: false, handContact: false } : st.o; drafted ||= drafting;
+  for (const id of st.ids) { const r = applyMotion3D(sc, id, st.src, o); sc = r.scene; a = r.start; b = Math.max(b, r.end); turns ||= r.turns; }
   tmp = sc; useM3.setState({ range: [a, b], turns });
   const f = Math.max(a, Math.min(b, S().frame)); useApp.setState((s) => ({ frame: f, doc: { ...s.doc, scene: applyPose(sc, f) } }));
 }
 const schedule = () => { if (!raf) raf = requestAnimationFrame(recompute); };
+const startDraft = () => { drafting = true; const up = () => { window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", up, true); drafting = false; if (drafted) { drafted = false; schedule(); } }; window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", up, true); };
 const setO = (p: Partial<M3Opts>) => { useM3.setState((s) => ({ o: { ...s.o, ...p } })); schedule(); };
 const close = () => { useM3.setState({ open: false, playing: false, before: null }); tmp = null; };
 function cancel() { const st = useM3.getState(); if (st.before) { useApp.setState((s) => ({ frame: st.frame0, doc: { ...s.doc, scene: applyPose(st.before!, st.frame0) } })); } close(); }
@@ -106,10 +109,10 @@ function View3D({ id, proj, set }: { id: Id; proj: number; set: (v: number) => v
 // ---- the stage: the character alone, followed as it moves, on its ground line ----
 function Stage({ ids }: { ids: Id[] }) {
   const sc = useApp((s) => s.doc.scene), box = useRef<HTMLDivElement>(null), gl = useRef<HTMLDivElement>(null), ov = useRef<HTMLCanvasElement>(null), rd = useRef<Renderer | null>(null), [size, setSize] = useState({ w: 800, h: 600 });
-  const before = useM3((q) => q.before), id = ids[0];
+  const before = useM3((q) => q.before), id = ids[0], [tick, setTick] = useState(0);
   const frame0 = useMemo(() => { const b = before ?? sc, n = b.nodes[id]; if (!n) return null; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of subtree(b, id, [])) { const m = b.nodes[q]; if (!m || m.kind !== "shape" || !m.visible) continue; const g = geomBox(m.geom), W = worldAff(b, m, false); for (const [u, v] of [[g.x0, g.y0], [g.x1, g.y1], [g.x0, g.y1], [g.x1, g.y0]]) { const [x, y] = affApply(W, u, v); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } } const W = worldAff(b, n, false); return { h: y1 - y0, dx: (x0 + x1) / 2 - W[4], top: y0 - W[5], feet: y1 - W[5] }; }, [before, id]);      // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const el = box.current!, ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight })); ro.observe(el); setSize({ w: el.clientWidth, h: el.clientHeight }); return () => ro.disconnect(); }, []);
-  useEffect(() => { const c = document.createElement("canvas"); c.className = "ced-gl"; gl.current!.appendChild(c); try { rd.current = new Renderer(c); } catch { rd.current = null; } return () => { rd.current?.dispose(); rd.current = null; (c.getContext("webgl2") as WebGL2RenderingContext | null)?.getExtension("WEBGL_lose_context")?.loseContext(); c.remove(); }; }, []);
+  useEffect(() => { const c = document.createElement("canvas"); c.className = "ced-gl"; gl.current!.appendChild(c); try { rd.current = new Renderer(c); let q = 0; rd.current.onDirty = () => { if (!q) q = requestAnimationFrame(() => { q = 0; setTick((t) => t + 1); }); }; } catch { rd.current = null; } return () => { rd.current?.dispose(); rd.current = null; (c.getContext("webgl2") as WebGL2RenderingContext | null)?.getExtension("WEBGL_lose_context")?.loseContext(); c.remove(); }; }, []);
   useEffect(() => {
     const n = sc.nodes[id]; if (!n || !frame0) return; const W = worldAff(sc, n, false), k = Math.hypot(W[2], W[3]) / Math.max(1e-6, Math.hypot((before ?? sc).nodes[id] ? worldAff(before ?? sc, (before ?? sc).nodes[id], false)[2] : 1, (before ?? sc).nodes[id] ? worldAff(before ?? sc, (before ?? sc).nodes[id], false)[3] : 1));
     const view = { cx: W[4] + frame0.dx * k, cy: W[5] + ((frame0.top + frame0.feet) / 2) * k - frame0.h * 0.05, zoom: (size.h * 0.58) / Math.max(1, frame0.h) };
@@ -118,7 +121,7 @@ function Stage({ ids }: { ids: Id[] }) {
     const c = ov.current!; c.width = Math.round(size.w * dpr); c.height = Math.round(size.h * dpr); const x = c.getContext("2d")!; x.setTransform(dpr, 0, 0, dpr, 0, 0);
     const gy = size.h / 2 + (W[5] + frame0.feet * k - view.cy) * view.zoom; x.strokeStyle = "#c9bfa9"; x.lineWidth = 2; x.beginPath(); x.moveTo(0, gy); x.lineTo(size.w, gy); x.stroke();
     const fx = size.w / 2 - frame0.dx * k * view.zoom, rw = frame0.h * 0.2 * k * view.zoom; x.fillStyle = "rgba(70,55,30,0.13)"; x.beginPath(); x.ellipse(fx, gy, rw, rw * 0.16, 0, 0, Math.PI * 2); x.fill();
-  }, [sc, size, frame0, id, ids, before]);
+  }, [sc, size, frame0, id, ids, before, tick]);      // tick: a part's new picture is ready (onDirty) - redraw, or limbs stay pale / missing
   return <div className="m3-stagebox" ref={box}><div ref={gl} className="ced-glbox" /><canvas ref={ov} className="ced-ov m3-ground" /></div>;
 }
 function Transport() {
@@ -218,7 +221,7 @@ export function Motion3DWindow() {
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.code === "Space" && !(e.target instanceof HTMLInputElement && e.target.type === "text")) { e.preventDefault(); e.stopPropagation(); useM3.setState({ playing: !useM3.getState().playing }); } }; window.addEventListener("keydown", k, true); return () => window.removeEventListener("keydown", k, true); }, [open]);
   if (!open || !ids.length || !sc.nodes[ids[0]]) return null;
   const nm = sc.nodes[ids[0]]?.name ?? "character", N = range[1] - range[0];
-  return createPortal(<div className="ced-bg m3-bg" onPointerDown={(e) => e.stopPropagation()}>
+  return createPortal(<div className="ced-bg m3-bg" onPointerDown={(e) => e.stopPropagation()} onPointerDownCapture={startDraft}>
     <div className="m3-win">
       <div className="ced-title m3-title"><b>🎥 3D Motion → 2D</b><span className="sub">{nm}{ids.length > 1 ? ` +${ids.length - 1}` : ""}{src ? " · " + sourceName(src) : ""}</span><span className="ced-r"><span className="m3-live">● Live on the canvas</span><button className="m3-guide" onClick={() => setGuide(true)}>? Guide</button><button className="ced-x" title="Cancel (nothing is kept)" onClick={cancel}>✕</button></span></div>
       <MotionList />

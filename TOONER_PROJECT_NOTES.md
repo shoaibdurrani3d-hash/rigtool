@@ -1169,3 +1169,14 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
 - Tests: unit backArms.test.ts (5: own shapes / SVG / stick - the arms' drawings at every 15 degrees, the back = the front mirrored standing
   and in a walk; the stick's 3/4 back arms lean out; the old rest is repaired, once, also when a file opens). Ran the rig unit tests
   (motionViews, charViews, props, views, rig 1-3, charImport, charV1 ...: 115 pass) and browser c16v1. Picture: motion3d-sheet.cjs.
+### Fix: 3D Motion lag + pale limbs in its stage (2026-12-06, owner video: "taking so long to just rotate the angle ... every setting change is jagging", "hands and legs are cutting out")
+- Measured (Chrome profile, dragging the dial on Fight Idle): every change re-ran applyMotion3D over the whole range with the foot / hand
+  contact IK (2/3 of it), then the main canvas + the window's own WebGL stage + the panels redrew. Now (motion3dPanel.tsx) a drag inside
+  the window is a DRAFT (no contact IK); releasing the mouse runs the full pass once. A 61-step dial drag: 5.8 s -> 3.2 s, slow frames
+  (p90) 83 -> 33 ms; our own code is ~3 ms per step now - the rest is the browser drawing two WebGL canvases (goes with the move onto
+  the main canvas, see the V5.1 plan).
+- The stage's renderer had no `onDirty`: a part whose new picture was still being made (bending limbs change every frame) stayed pale /
+  missing until the next change. It now redraws when pictures arrive (as the Character Editor does).
+- Found, not fixed here (V5.1 plan item): a bone's screen angle is a blend (side * cos + forward * sin, shortened), not a 3D projection,
+  so a pose aimed at the camera collapses at the front / back (Fight Idle's guard: the forearms hang down at 0 / 180 degrees).
+- Tests: browser c20motion3d.cjs (16, all ok), unit motion3d (5). Not run: the full suites, the desktop app.
