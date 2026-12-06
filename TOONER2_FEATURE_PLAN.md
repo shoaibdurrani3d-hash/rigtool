@@ -511,7 +511,7 @@ seen from any side, live on the character, then written to the timeline.
   moves; Z amount -> size; turn with the motion -> view keys; lock to hip; a small BVH parsed + mapped + applied) + browser (open the
   panel, pick a motion, live preview on the canvas, drag the camera on the ring, every tab's controls, Apply -> keys, one undo, Cancel
   leaves nothing, camera tracking keys) + the motion check on panel output at 8 angles.
-### V6 plan (proposed 2026-12-06, waiting for approval; owner: "start V6 FFD plan and mockup"; mockup tests/browser/mockups-v6-ffd.py -> m12)
+### V6 plan (approved 2026-12-06 "~40 presets, spring in V6b, no part targets yet"; owner: "start V6 FFD plan and mockup"; mockup tests/browser/mockups-v6-ffd.py -> m12)
 Cartoon Animator's FFD Editor for Tooner 2 (plan C1; owner notes TOONER2_FEATURE_NOTES.md sections 1 and 8): a cage round ANY object,
 group, character or character part; bend it by its points; it keys itself; presets and your own FFD clips stack on top of each other
 (and on top of bone animation) with an intensity each - squash & stretch, anticipation, exaggeration, breathing, wobble.
@@ -538,19 +538,19 @@ group, character or character part; bend it by its points; it keys itself; prese
   any object. Options per preset: Loop / once, Length (frames), Direction (for the directional ones), Anchor (bottom / centre / top).
 - **FFD clips (Mine):** "Save as clip" stores a layer's keys (cage size + moves in box units, curves, length) by name; apply it to
   anything - it fits the new target's box. Kept with the file and in a user library (localStorage, like V5's Mine).
-- **Spring on FFD:** per layer, the cage points follow the target's motion with a spring (stiffness, damping, anchor edge): a jelly
+- **Spring on FFD (V6b, not in V6):** per layer, the cage points follow the target's motion with a spring (stiffness, damping, anchor edge): a jelly
   character lags on a jump and wobbles after landing; uses the jiggle deformer's spring solver.
 - **Characters:** the cage is in the character's own space at its rest box (it moves / turns with the character, not with each pose)
-  and bends the POSED drawing - FFD on top of bone animation, the library motions and 3D motion (V5). Target = the whole character or
-  one part (the head only, a hand). With V4 views: one cage for every view (the box follows the character's turn).
+  and bends the POSED drawing - FFD on top of bone animation, the library motions and 3D motion (V5). Target = the whole character (part
+  targets - the head only, a hand - later, not in V6). With V4 views: one cage for every view (the box follows the character's turn).
 - **How it is built:** a new modifier type "ffd" (core/ffd.ts): { nx, ny, mode, keys: [{ f, pts: number[] (dx, dy per point in box
   units), ease }], clip?: { id, start, len, loops, speed }, intensity, spring? }. Evaluated per frame (keys + curves -> point moves,
   layers summed, spring added) and drawn as Warp kind "cage" in the renderer (per corner of the shape's mesh, as the skin warp);
   the CPU path (`deformPts`) for export / outline mode. The A5 Lattice modifier keeps working; "Convert to FFD" turns one into a layer.
 - **Not in V6:** FFD driven by the mouse / Motion Pilot (E7), FFD inside face expressions (face phase), clip editing Align / Break /
   Time warp (A3), 3D (bent) cages.
-- **Decisions for the owner:** (1) ~40 presets now in the 6 groups (more later), or the full 109? (2) Spring on FFD in V6, or V6b?
-  (3) Part targets (head only, a hand) in V6, or whole objects / characters first? (4) Order after V6: Free bones (plan B2)?
+- **Decisions (owner 2026-12-06):** (1) ~40 presets in the 6 groups (more later); (2) Spring on FFD in V6b; (3) no part targets yet -
+  whole objects / characters first; (4) order after V6: Free bones (plan B2)? - still open.
 - **Tests:** unit (identity cage = no change; a moved point bends the art smoothly, the corners exact; perspective 2x2 = a projective
   map; keys + every curve interpolate; layers add; intensity 0 = the art unchanged, 200 % = twice; a clip fits a new box; spring:
   lags then settles; on a character after bones; save / load round trip; the GPU warp = the CPU outline within 0.5 px) + browser (open
