@@ -210,6 +210,19 @@ const tmLayout = new WeakMap<object, { w: number; h: number; n: number }>();    
 const tmBox = (spec: TMSpec) => { let v = tmLayout.get(spec); if (!v) { const L = layoutTM(spec), pad = spec.style.plate ? spec.style.plate.pad : 0; v = { w: L.w + pad * 2, h: L.h + pad, n: unitIndex(L.units).n }; tmLayout.set(spec, v); } return v; };      // Text Motion: blurred / counting / scrambled copies of a unit's shape      // nodes are immutable: their raster key is computed once
 const OBJ = new WeakMap<object, string>();       // geometry / paint objects are shared by generated items: hash each one once
 const objKey = (o: object | null) => { if (!o) return "-"; let k = OBJ.get(o); if (!k) { k = hashStr(JSON.stringify(o)); OBJ.set(o, k); } return k; };
+// V6 FFD: how much a cage warp stretches the shape at most (sampled on its box) - the bitmap is drawn that much finer, so a stretched
+// part stays sharp (bucketed with the scale, so it is re-drawn only when the stretch crosses a step)
+function cageStretch(w: Warp, b: { x0: number; y0: number; x1: number; y1: number }): number {
+  const n = 4, P: [number, number][] = [], dx = (b.x1 - b.x0) / n, dy = (b.y1 - b.y0) / n; let r = 1;
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) P.push(warpPoint(w, b.x0 + dx * i, b.y0 + dy * j));
+  const B = w.kind === "cage" && w.base ? w.base : null, R = B ? (x: number, y: number) => warpPoint(B, x, y) : (x: number, y: number) => [x, y] as [number, number];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    const a = P[j * (n + 1) + i], ra = R(b.x0 + dx * i, b.y0 + dy * j);
+    if (i < n) { const q = P[j * (n + 1) + i + 1], rq = R(b.x0 + dx * (i + 1), b.y0 + dy * j); r = Math.max(r, Math.hypot(q[0] - a[0], q[1] - a[1]) / Math.max(1e-9, Math.hypot(rq[0] - ra[0], rq[1] - ra[1]))); }
+    if (j < n) { const q = P[(j + 1) * (n + 1) + i], rq = R(b.x0 + dx * i, b.y0 + dy * (j + 1)); r = Math.max(r, Math.hypot(q[0] - a[0], q[1] - a[1]) / Math.max(1e-9, Math.hypot(rq[0] - ra[0], rq[1] - ra[1]))); }
+  }
+  return Math.min(3, r);
+}
 export const bucket = (s: number) => Math.min(32, Math.max(1 / 32, Math.pow(2, Math.round(Math.log2(Math.max(1e-6, s)) * 2) / 2)));
 const hex = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
@@ -718,7 +731,7 @@ export class Renderer {
           for (const [px, py] of [[vx0, vy0], [vx1, vy0], [vx0, vy1], [vx1, vy1]]) { const q = affApply(mi, px, py); cx0 = Math.min(cx0, q[0]); cy0 = Math.min(cy0, q[1]); cx1 = Math.max(cx1, q[0]); cy1 = Math.max(cy1, q[1]); }
           if (cx0 > b.x0 || cy0 > b.y0 || cx1 < b.x1 || cy1 < b.y1) { crop = { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }; c = c + "|v" + [vx0, vy0, vx1, vy1].map((q) => Math.round(q)).join(","); }
         }
-        const kRaw = affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit, k = bucket(kRaw), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx, ...(nd.warp ? { wp: nd.warp } : {}) };
+        const kRaw = affScale(m) * (sc0 / Math.max(1e-9, affScale(local))) * pxPerUnit * (nd.warp?.kind === "cage" ? cageStretch(nd.warp, b) : 1), k = bucket(kRaw), key = c + "@" + k, v: Vis = { nd, m, o, c, k, key, sw, seed, wa, fade, fx, ...(nd.warp ? { wp: nd.warp } : {}) };
         if (crop) {      // under the cropped part: the whole shape small (<= ~1024 px), shown where a new part is still on its way while panning
           const kl = bucket(kRaw * Math.min(1, 1024 / Math.max(1, Math.max(x1 - x0, y1 - y0) * pxPerUnit))); v.under = cBase + "@" + kl;
           if (!this.entries.has(v.under) && !this.held.has(v.under)) jobs.push({ key: v.under, geom: nd.geom, fill: nd.fill, stroke: nd.stroke, k: kl, ...(nd.blur ? { blur: nd.blur } : {}), ...(mask ? { mask } : {}), ...(bump ? { bump } : {}) });
@@ -867,7 +880,7 @@ export class Renderer {
       // a bending shape (A1 mesh warp): its bitmap on a grid of cells, every grid corner moved by the warp - no new bitmap for a new pose
       if (wp) {
         // V6 FFD mesh detail: Fine / Ultra = smaller cells, more of them (strong bends stay smooth on big art)
-        const qd = wp.kind === "cage" ? Math.max(1, ...wp.ls.map((l) => l.q ?? 1)) : 1, gpx = qd >= 3 ? 6 : qd === 2 ? 10 : GRID_PX, gmax = qd >= 3 ? 64 : qd === 2 ? 48 : MAX_GRID;
+        const qd = wp.kind === "cage" ? Math.max(1, ...wp.ls.map((l) => l.q ?? 1)) : 0, gpx = qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
         const sc = affScale(m) * pxPerUnit, ln = gridLines(wp, X0, X1, Y0, Y1, Math.max(2, Math.min(gmax, Math.round((w * sc) / gpx))), Math.max(2, Math.min(gmax, Math.round((h * sc) / gpx))));
         const gx = ln.xs.length - 1, gy = ln.ys.length - 1, U = ln.xs.map((q) => u0 + ((u1 - u0) * (q - X0)) / (X1 - X0 || 1)), Vv = ln.ys.map((q) => v0 + ((v1 - v0) * (q - Y0)) / (Y1 - Y0 || 1));      // V3: a bend warp's rows are dense in the bend only
         const G = this.grid.length >= (gx + 1) * (gy + 1) * 2 ? this.grid : (this.grid = new Float32Array((gx + 1) * (gy + 1) * 2 * 2));
