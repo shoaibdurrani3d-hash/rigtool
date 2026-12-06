@@ -511,7 +511,48 @@ seen from any side, live on the character, then written to the timeline.
   moves; Z amount -> size; turn with the motion -> view keys; lock to hip; a small BVH parsed + mapped + applied) + browser (open the
   panel, pick a motion, live preview on the canvas, drag the camera on the ring, every tab's controls, Apply -> keys, one undo, Cancel
   leaves nothing, camera tracking keys) + the motion check on panel output at 8 angles.
-### V6 plan (approved 2026-12-06 "~40 presets, spring in V6b, no part targets yet"; owner: "start V6 FFD plan and mockup"; mockup tests/browser/mockups-v6-ffd.py -> m12)
+### V6 plan rev 2 (2026-12-06, owner: "the ffd modifiers you are adding are ... just showing scale x and y stretches not the proper custom look cartoon animator give ... I need exactly the same style of FFD with same or better quality"; "don't start creating things, first tell me how"; with the Enlivening Moves video: "check the presets we need to have in library, create all of them") - replaces the cage maths and the presets of the plan below; the rest of it (card, layers, keys, clips, on top of bones, spring in V6b, no part targets yet) stays
+Why the first try looked cheap: it used a Bezier (Bernstein) cage - the art never reaches the points you move, every point pulls a little on
+the whole object, so every edit reads as an overall X / Y stretch; and its presets were formulas (scale about a line), not shaped motions.
+What Cartoon Animator does (owner's videos, frame by frame): the art sticks to its lattice points (the dinosaur's head lunges, turns up,
+bends forward while the body and legs stay); several points move / turn / scale as one piece (a box with handles round the selected
+points); any columns x rows fitted to the art (the dinosaur: 5 x 4); keys are written by themselves, with transition curves; presets are
+shaped multi-key cage motions (curved edges, fans, trapezoids, page curl, bent-top shear, round expansion, V / ^ wing shapes, melt, drip);
+layers stack (Additive) with an overall intensity; clips work on any prop / picture / text / character, and on top of character motion.
+- **Engine (new):** an INTERPOLATING cage: the art passes exactly through every lattice point; between points smooth bicubic (Catmull-Rom)
+  blending, so a local edit stays local and curves stay smooth (option Straight = flat cells; 2 x 2 perspective = a true projective map).
+  Grid 2..9 columns x 2..9 rows, fitted to the art (a character: its rest box). Drawn on the GPU as a dense mesh warp (kind "cage", on top
+  of the bones' own warp): nothing is re-rasterised per frame, so playback stays smooth; the CPU path for export.
+- **Editing like CTA:** click / Shift+click / box select points; the selected points get a transform box (move, rotate handle, scale
+  corners, stretch edges); soft falloff (optional), mirror, nudge, reset selection, copy / paste a cage shape between keys.
+- **Keys + curves:** auto key at the playhead; about 12 curves as thumbnails (Linear, Smooth, Accelerate, Decelerate, Ease in-out,
+  Pause & move, Anticipate, Overshoot, Bounce, Elastic, Hold, Step); keys dragged on the timeline.
+- **Library = all the Enlivening Moves clips, our own versions** (made here, not copied): each clip a keyed cage animation built from
+  shape tools (bend, bulge, taper, lean, twist, wave, squash keeping volume, collapse to a point, V / ^ wings, drip / melt) with real
+  timing (anticipation, overshoot, settle); Transform / Entrance / Exit clips also key the object's position, size and turn; L / R =
+  mirrored, 1S / 2L / 3E = timing / size variants of one move. 147 + 5 sample blobs:
+  - Special Effects (50) - Entrance (12): Cautious L / R, Extend, Grow, Plop Down, Pump Up, Reveal L / R, Show Up L / R, Shy L / R.
+    Exit (12): Hide L / R, Wiggle & Withdraw, Jump & Implode, Melt, Slip Out L / R, Sucked Away L / R, Squeeze & Exit, Vortex,
+    Jiggle & Withdraw. Effect (26): Bend & Rebound L / R, Breathe, Breeze, Cheer, Contract, Disturbed, Jiggle Left & Right, Jiggle Up &
+    Down, Point, Puff Up, Pulse, Sag, Scared, Squeeze Up, Squeeze, Stretch & Tremble, Stretch Top, Sway, Throb, Turn Around, Turn L / R,
+    Wiggle, Wind L / R.
+  - Perform & Interact (71) - Move (22): Drift Off, Flap Fast / Slow, Flop, Flutter, Happy Kicks, Hop 1S / 2L / 3E, Leap L 1S / 2L / 3E,
+    Leap R 1S / 2L / 3E, Leap Slow L / R, Skip L / R, Swim, Waddle, Wriggle. Perform (26): Body Slam, Bop, Cheer L / R, Impatient, Peep
+    L / R, Puff L / R, Rise, Roll Up, Shift L / R, Shove L / R 1S / 2L / 3E, Smothered, Snore, Stroll, Topple, Tornado, Weep, Wobble.
+    Interactive (23): Blown L / R, Cower, Erupt, Hit L / R, Knock L / R, Knocked Up, Look L / R, Nudged L / R, Pull L / R, Rebound L / R,
+    Scream L / R, Stab L / R, Wobble, Yell.
+  - Combination (15): Alarmed, Attack, Chatty, Cheerful Dance, Faint, Graceful Dance, Jump & Glide, Panic, Poked, Provoke, Rant,
+    Search, Slip & Fall, Weep, + one of our own (its label never shows in the video).
+  - Transform (11, they move the object too): Cheer & Jump, Crawl, Drift, Fly, Fly Fast, Fly Slow, Hover, Jellyfish, Jump & Glide,
+    Jump L / R.
+  - Bonus: 5 sample blob characters of our own to try the clips on.
+  The editor's quick shapes (the ~40 the owner chose: basic, squash & stretch, shear, convex / concave) become one-click cage shapes /
+  short motions made with the same shape tools.
+- **Thumbnails:** drawn with the real engine on a sample blob; they play on hover; hover also previews on the selected object.
+- **Order:** (1) this plan; (2) the engine + unit tests; (3) about 12 clips across the tabs + a side-by-side video old cage vs new
+  cage (head lunge, head turned up, squash) on a character and a prop -> the owner approves the look; (4) every clip + the editor
+  (card, cage tool, timeline rows, library, clips).
+### V6 plan (first version; cage maths + presets replaced by rev 2 above; approved 2026-12-06 "~40 presets, spring in V6b, no part targets yet"; then "yes free bones next, build V6"; owner: "start V6 FFD plan and mockup"; mockup tests/browser/mockups-v6-ffd.py -> m12)
 Cartoon Animator's FFD Editor for Tooner 2 (plan C1; owner notes TOONER2_FEATURE_NOTES.md sections 1 and 8): a cage round ANY object,
 group, character or character part; bend it by its points; it keys itself; presets and your own FFD clips stack on top of each other
 (and on top of bone animation) with an intensity each - squash & stretch, anticipation, exaggeration, breathing, wobble.
