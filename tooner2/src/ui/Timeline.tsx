@@ -10,6 +10,8 @@ import { FXK, LITK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, M
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
 import { parseKeys } from "../core/ffd";
+import { retimeFfdClip } from "../core/ffdScene";
+import { useFfdEd } from "./ffdEditor";
 import { fbDef } from "../core/freeBones";
 import { audioOf, durationOf, newClipId, peaks, type AudioClip } from "../core/audio";
 import { SFX } from "../core/sfx";
@@ -181,6 +183,16 @@ export function Timeline() {
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
   // drag on empty lane space = box-select keys (Shift adds); a plain click = move the playhead there and clear the key selection
+  // CTA's FFD Clip track: a layer's keys as one bar (first -> last key): drag = move it, drag its end = its speed, double-click = edit it
+  // in the FFD Editor. The keys stay the orange diamonds (CTA's FFD Layer Key track) on top of it.
+  const ffdBar = (id: string, name: string, fs: number[], kind: "clip" | "keys") => { if (fs.length < 2) return null; const a = fs[0], b = fs[fs.length - 1];
+    const drag = (e: React.PointerEvent, end: boolean) => { e.stopPropagation(); tl.focus = true; const base = S().doc.scene, x0 = e.clientX; let df = 0;
+      const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; S().preview(end ? retimeFfdClip(base, id, a, Math.max(a + 1, b + d)) : retimeFfdClip(base, id, Math.max(0, a + d), Math.max(0, a + d) + b - a)); };
+      const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, end ? "FFD clip speed" : "Move FFD clip"); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); };
+    return [<span key="bar" className={"ffd-clipbar " + kind} data-ffdclip={id} style={{ left: X(a), width: Math.max(8, X(b) - X(a)) }} title={`${name}: frames ${a} - ${b} - drag to move, drag the end to change its speed, double-click to edit it in the FFD Editor`}
+      onPointerDown={(e) => drag(e, false)} onDoubleClick={() => { useFfdEd.setState({ layer: id, sel: [] }); useApp.setState({ mode: "animate" }); S().setTool("ffd"); }}><i>{name}</i></span>,
+      <span key="barend" className="ffd-clipend" style={{ left: X(b) - 3 }} title="Drag: the clip's speed (its last key)" onPointerDown={(e) => drag(e, true)} />]; };
   const laneDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return; tl.focus = true;
     const r = lane.current!.getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top, add = e.shiftKey, before = add ? ksel : [];
@@ -223,7 +235,7 @@ export function Timeline() {
   const specLanes = useMemo(() => specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
             return <div key={id} className="tl-lanes">
               <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(sceneL, id).map((f) => <span key={f} className={"kf sum" + (f === frameNow ? " now" : "")} style={{ left: X(f) }} />)}
-                {(() => { const m = (sceneL.mods ?? []).find((q) => MODK + q.id === id); return m?.type === "ffd" ? parseKeys(m.p.keys).map((k) => <span key={"ffd" + k.f} className={"kf ffdk" + (k.f === frameNow ? " now" : "")} data-ffdk={k.f} style={{ left: X(k.f) }} title={`FFD key at ${k.f} (${k.c ?? "smooth"}) - click to go there; edit in Animate > FFD`} onPointerDown={(e) => { e.stopPropagation(); S().setFrame(k.f); }} />) : null; })()}</div>
+                {(() => { const m = (sceneL.mods ?? []).find((q) => MODK + q.id === id); return m?.type === "ffd" ? [...(ffdBar(m.id, m.name, parseKeys(m.p.keys).map((k) => k.f), m.p.clip ? "clip" : "keys") ?? []), ...parseKeys(m.p.keys).map((k) => <span key={"ffd" + k.f} className={"kf ffdk" + (k.f === frameNow ? " now" : "")} data-ffdk={k.f} style={{ left: X(k.f) }} title={`FFD key at ${k.f} (${k.c ?? "smooth"}) - click to go there; edit in Animate > FFD`} onPointerDown={(e) => { e.stopPropagation(); S().setFrame(k.f); }} />)] : null; })()}</div>
               {o ? sr.ps.map((pp) => <div key={pp.pid} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[pp.pid] ?? []).map((k) => diamond(k, id, pp.pid))}</div>) : null}
             </div>; }), [A, specials.map((q) => q.id + q.ps.length).join(","), open, ksel, v0, v1, pxF, sceneL.mods, frameNow]);
   return (

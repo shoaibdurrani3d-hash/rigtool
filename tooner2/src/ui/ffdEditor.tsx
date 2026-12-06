@@ -323,7 +323,7 @@ export function FfdPanel() {
         <button className="mini" title="Delete this layer" onClick={() => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).filter((x) => x.id !== qq.id) }, "Delete FFD layer")}>✕</button>
       </div>)}
       <button className="ffd-new" onClick={() => { const r = addFfdLayer(S().doc.scene, target, "FFD " + (layers.length + 1), {}); E().set({ layer: r.id, sel: [] }); S().setScene(r.scene, "New FFD layer"); }}>+ New layer</button>
-      {m ? <label className="prop slider"><span>Intensity</span><KeyBtn id={MODK + m.id} p="p.intensity" /><input className="ffd-intensity" type="range" min={0} max={2} step={0.01} value={Number(m.p.intensity ?? 1)} onChange={(ev) => edit({ intensity: +ev.target.value }, "FFD intensity", "ffdint" + m.id)} /><code>{Math.round(Number(m.p.intensity ?? 1) * 100)} %</code></label> : null}
+      {m ? <label className="prop slider" title="FFD strength: how much of this layer is applied (0 - 200 %, keyable)"><span>Strength</span><KeyBtn id={MODK + m.id} p="p.intensity" /><input className="ffd-intensity" type="range" min={0} max={2} step={0.01} value={Number(m.p.intensity ?? 1)} onChange={(ev) => edit({ intensity: +ev.target.value }, "FFD strength", "ffdint" + m.id)} /><code>{Math.round(Number(m.p.intensity ?? 1) * 100)} %</code></label> : null}
     </Section>
     <Section id="ffd-clips" title={`Motion clips (${CLIPS.length})`}>
       <input className="ffd-q" placeholder="Search: hop, melt, wobble…" value={q} onChange={(ev) => setQ(ev.target.value)} />

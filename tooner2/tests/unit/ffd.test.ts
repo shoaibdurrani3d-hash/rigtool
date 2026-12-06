@@ -2,6 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { cageField, cageRest, curveAt, FFD_CURVES, FFD_MAX, fieldOf, ffdPoint, keysAt, layerOf, layerPts, perspField, relax, resample, subdivide } from "../../src/core/ffd";
 import { CLIP_BY_ID, CLIPS, clipKeys, clipTr } from "../../src/core/ffdLib";
+import { applyClip, ffdClipSpan, retimeFfdClip } from "../../src/core/ffdScene";
+import { emptyScene } from "../../src/core/doc";
+import { newAnim, setKey } from "../../src/core/anim";
+import { addStickPerson } from "../../src/core/stickPerson";
 
 const zero = (nx: number, ny = nx) => new Array(nx * ny * 2).fill(0);
 const B = { x0: 100, y0: 50, x1: 300, y1: 450 };
@@ -106,6 +110,16 @@ describe("V6 FFD engine", () => {
     expect(cageField(z, N, N, "smooth", 0, 0, 1)[1]).toBeCloseTo(-0.2, 12); expect(cageField(z, N, N, "smooth", 1, 0, 1)[1]).toBeCloseTo(0.2, 12);      // corners exact
     const rough = (so: number) => { let r = 0; for (let i = 1; i < 69; i++) { const f = (u: number) => cageField(z, N, N, "smooth", u, 0, so)[1]; r += Math.abs(f((i + 1) / 70) - 2 * f(i / 70) + f((i - 1) / 70)); } return r; };
     expect(rough(1)).toBeLessThan(rough(0) * 0.6); expect(layerOf({ soft: 3, detail: 9 })).toMatchObject({ soft: 1, detail: 3 });
+  });
+  it("FFD Clip track: moving / re-speeding a clip's bar retimes its keys and the clip's own moves of the object (and nothing else)", () => {
+    let s0 = addStickPerson({ ...emptyScene(), anim: { ...newAnim(), frames: 48 } }, 400, 600, 300); const id = s0.id;
+    let s = setKey(s0.scene, id, "t.x", 100, 999);      // a key of the user's outside the clip: stays where it is
+    const r = applyClip(s, id, "plopDown", 10)!; s = r.scene; const fy0 = s.anim!.tracks[id]["t.y"].map((k) => k.f), [a, b] = ffdClipSpan(s, r.id)!;
+    expect(a).toBe(10); expect(fy0[0]).toBe(10);
+    let m = retimeFfdClip(s, r.id, 30, 30 + b - a); expect(ffdClipSpan(m, r.id)).toEqual([30, 30 + b - a]); expect(m.anim!.tracks[id]["t.y"].map((k) => k.f)).toEqual(fy0.map((f) => f + 20));
+    expect(m.anim!.tracks[id]["t.x"].find((k) => k.f === 100)?.v).toBe(999);
+    m = retimeFfdClip(s, r.id, 10, 10 + (b - a) / 2); const fy = m.anim!.tracks[id]["t.y"].map((k) => k.f);      // twice as fast
+    expect(ffdClipSpan(m, r.id)).toEqual([10, 10 + (b - a) / 2]); expect(Math.max(...fy)).toBeLessThanOrEqual(10 + (b - a) / 2); expect(fy[0]).toBe(10);
   });
 });
 

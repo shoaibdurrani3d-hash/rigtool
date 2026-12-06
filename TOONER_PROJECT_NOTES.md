@@ -1272,4 +1272,12 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   steps on a new document now bend the ellipse; camera on a plain pose 0 -> 90. Not done yet: limb distortion in back views for
   Crawl / Trip & Fall (projection with a pitched body), the timeline re-rendering every key during playback (~20 % of the frame),
   the widget closing on a camera click (not in the videos - could not reproduce). Not run: full suites, the desktop app.
+- Follow-up (same round): the over-stretching from the front / back was the hips' forward bend applied only as sin(view) x a 2D tilt
+  (Crawl showed an upright body from the front). rig.ts rootPitch: the root's fw is a real 3D pitch of the whole body in screenOf /
+  poseBones (side view identical; neck foreshortened like the spine; test in true3d.test.ts). Timeline lag: key lanes memoised and
+  frozen while playing (prod build 40 -> ~50 fps, same as with the timeline closed). Widget: clamped inside the canvas, Esc no longer
+  closes 3D Motion. FFD docs: CTA's FFD Clip track = a bar per FFD layer on its timeline row (drag = move, the end handle = speed,
+  double-click = edit in the FFD Editor; a library clip's own object moves go with it: ffdScene.retimeFfdClip); the keys stay the
+  orange diamonds (FFD Layer Key track). The layer's Intensity slider is named Strength (CTA's FFD strength, keyable 0-200 %).
+  Still to do from the docs: Set Key Option (Full Body / Selected Part) for per-part FFD on characters, bone display "Connect".
 

@@ -76,6 +76,17 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   // ---- the timeline: FFD keys on the layer row, bone keys as named rows ----
   await S(() => window.__t2.useApp.setState({ timeline: true })); await p.waitForTimeout(300);
   ok(await p.locator(".kf.ffdk").count() === 4, "Timeline: the 4 FFD keys show on the FFD layer's row");
+  { // CTA's FFD Clip track: the layer's span is a bar - drag it = move the clip, drag its end = its speed, double-click = edit it
+    const ks0 = JSON.parse((await scene()).mods[0].p.keys).map((k) => k.f), xs = await p.$$eval(".kf.ffdk", (e) => e.map((q) => q.getBoundingClientRect().x)), ppf = (xs[xs.length - 1] - xs[0]) / (ks0[ks0.length - 1] - ks0[0]);
+    const bar = await p.locator(".ffd-clipbar").boundingBox(), y = bar.y + bar.height / 2, x = bar.x + (ks0[0] + 9 - ks0[0]) * ppf;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 6 * ppf, y, { steps: 4 }); await p.mouse.move(x + 12 * ppf, y, { steps: 4 }); await p.mouse.up();
+    const ks1 = JSON.parse((await scene()).mods[0].p.keys).map((k) => k.f); ok(ks1.join() === ks0.map((f) => f + 12).join(), `FFD clip bar: dragged 12 frames, keys ${ks0} -> ${ks1}`);
+    const b2 = await p.locator(".ffd-clipend").boundingBox(), ex = b2.x + b2.width / 2; await p.mouse.move(ex, y); await p.mouse.down(); await p.mouse.move(ex - 15 * ppf, y, { steps: 6 }); await p.mouse.move(ex - 30 * ppf, y, { steps: 6 }); await p.mouse.up();
+    const ks2 = JSON.parse((await scene()).mods[0].p.keys).map((k) => k.f); ok(ks2[0] === ks1[0] && Math.abs(ks2[ks2.length - 1] - (ks1[ks1.length - 1] - 30)) <= 1 && ks2.length === 4, `FFD clip bar end: faster clip, keys ${ks2}`);
+    await shot("05b-ffd-clip-track");
+    await S(() => { const a = window.__t2.useApp.getState(); a.undo(); a.undo(); window.__t2.useApp.setState({ tool: "select" }); });
+    await p.dblclick(".ffd-clipbar", { position: { x: 10 * ppf, y: 7 } }); ok((await S(() => window.__t2.useApp.getState().tool)) === "ffd" && JSON.parse((await scene()).mods[0].p.keys).map((k) => k.f).join() === ks0.join(), "FFD clip bar: undo restores it; double-click opens the FFD Editor");
+  }
   await tool("ffd"); await frame(24); await shot("06-ffd-panel-timeline");
   await tool("fbones"); await shot("07-bones-panel");
   // ---- play it: frames 0..72 ----

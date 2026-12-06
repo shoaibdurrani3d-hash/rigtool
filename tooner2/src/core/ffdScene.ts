@@ -54,3 +54,24 @@ export function applyClip(s0: Scene, target: Id, clipId: string, f0: number, opt
   }
   return { scene: s, id: r.id };
 }
+// CTA's FFD Clip track: a layer's keys are one clip bar (first key -> last key). Retime it: move it (dragging the bar) or change its
+// speed (dragging its end). A library clip's own moves of the object (its position / turn / size / opacity keys inside the clip's span)
+// go with it, so the bar and the motion stay together.
+const CLIP_TR = ["t.x", "t.y", "t.rot", "t.sx", "t.sy", "opacity"];
+export function ffdClipSpan(s: Scene, id: string): [number, number] | null {
+  const ks = parseKeys(ffdMod(s, id)?.p.keys); return ks.length ? [ks[0].f, ks[ks.length - 1].f] : null;
+}
+export function retimeFfdClip(s: Scene, id: string, start: number, end: number): Scene {
+  const m = ffdMod(s, id), sp = ffdClipSpan(s, id); if (!m || !sp) return s;
+  const [a, b] = sp, st = Math.max(0, Math.round(start)), en = Math.max(st + (b > a ? 1 : 0), Math.round(end));
+  const map = (f: number) => (b > a ? Math.round(st + ((f - a) * (en - st)) / (b - a)) : st + f - a);
+  const ks: FfdKey[] = []; for (const k of parseKeys(m.p.keys)) { const f = map(k.f); const i = ks.findIndex((q) => q.f === f); if (i >= 0) ks[i] = { ...k, f }; else ks.push({ ...k, f }); }
+  let out = setFfdKeys(s, id, ks); const t = m.targets[0], tr = out.anim?.tracks[t];
+  if (m.p.clip && tr) { const nt = { ...tr };
+    for (const p of CLIP_TR) { const kk = tr[p]; if (!kk?.length) continue; const inK = kk.filter((k) => k.f >= a && k.f <= b), outK = kk.filter((k) => !(k.f >= a && k.f <= b));
+      if (!inK.length) continue; const moved = inK.map((k) => ({ ...k, f: map(k.f) })), keep = outK.filter((k) => !moved.some((q) => q.f === k.f));
+      nt[p] = [...keep, ...moved].sort((x, y) => x.f - y.f); }
+    out = { ...out, anim: { ...out.anim!, tracks: { ...out.anim!.tracks, [t]: nt } } }; }
+  if (out.anim && out.anim.frames < en) out = { ...out, anim: { ...out.anim, frames: en } };
+  return out;
+}

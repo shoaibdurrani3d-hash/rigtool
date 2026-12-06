@@ -76,7 +76,7 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
   { type: "lattice", label: "Lattice / cage warp", icon: "▦", note: "Deform: a grid around the object - drag its points on the canvas (Edit cage) to bend the artwork smoothly", defaults: { nx: 3, ny: 3, pts: "", amount: 1 },
     params: [{ k: "nx", label: "Columns", min: 2, max: 5, step: 1 }, { k: "ny", label: "Rows", min: 2, max: 5, step: 1 }, { k: "amount", label: "Amount", min: 0, max: 2, step: 0.01 }] },
   { type: "ffd", label: "FFD layer", icon: "▦", note: "V6 FFD: a lattice round the object / character; the art sticks to its points. Move points at a frame = a key there; library clips are keys too. Layers on one object add up; Intensity 0 = off. Edit it with ▦ FFD", defaults: { nx: 5, ny: 5, mode: "smooth", keys: "", intensity: 1 },
-    params: [{ k: "intensity", label: "Intensity", min: 0, max: 2, step: 0.01 }] },
+    params: [{ k: "intensity", label: "Strength", min: 0, max: 2, step: 0.01 }] },
   { type: "bones", label: "Free bones", icon: "🦴", note: "V6b Free bones: bones + pins drawn on any object (Animate mode > Bones); the art bends with them. Spring groups make bones lag and bounce. Edit with Animate > Bones / Spring", defaults: { bones: "", pins: "", soft: 0.5, spr: "" },
     params: [{ k: "soft", label: "Smooth bending", min: 0, max: 1, step: 0.01 }] },
   { type: "liquify", label: "Liquify (animated)", icon: "💧", note: "Deform: a soft push / pinch / bloat / twirl at one spot that can pulse - cheeks, bellies, water drops", defaults: { mode: "bloat", u: 0.5, v: 0.5, radius: 0.4, amount: 0.5, pulse: 0, speed: 1 },
