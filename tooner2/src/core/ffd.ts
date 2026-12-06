@@ -31,8 +31,16 @@ export function parseKeys(v: unknown): FfdKey[] {
 export function layerOf(p: Record<string, unknown>): FfdLayer {
   const mode: FfdMode = p.mode === "persp" ? "persp" : p.mode === "straight" ? "straight" : "smooth";
   const nx = mode === "persp" ? 2 : clampN(num(p.nx, 5)), ny = mode === "persp" ? 2 : clampN(num(p.ny, 5));
-  return { nx, ny, mode, keys: parseKeys(p.keys), intensity: num(p.intensity, 1), soft: Math.max(0, Math.min(1, num(p.soft, 0))), detail: Math.max(1, Math.min(3, Math.round(num(p.detail, 1)))),
+  return { nx, ny, mode, keys: fitKeys(parseKeys(p.keys), nx, ny, mode), intensity: num(p.intensity, 1), soft: Math.max(0, Math.min(1, num(p.soft, 0))), detail: Math.max(1, Math.min(3, Math.round(num(p.detail, 1)))),
     arc: p.arc !== false && p.arc !== 0 && p.arc !== "0" && p.arc !== "false" };
+}
+// keys made on another grid (a square one: an older layer, a mode change) are resampled to this one instead of being ignored (cached)
+const fitMemo = new WeakMap<FfdKey[], { n: string; out: FfdKey[] }>();
+function fitKeys(keys: FfdKey[], nx: number, ny: number, mode: FfdMode): FfdKey[] {
+  const n = nx * ny * 2; if (keys.every((k) => k.pts.length === n)) return keys;
+  const tag = nx + "x" + ny + mode, hit = fitMemo.get(keys); if (hit && hit.n === tag) return hit.out;
+  const out = keys.map((k) => { if (k.pts.length === n) return k; const q = Math.round(Math.sqrt(k.pts.length / 2)); return q >= 2 && q * q * 2 === k.pts.length ? { ...k, pts: resample(k.pts, q, q, mode === "persp" && q !== 2 ? "smooth" : mode, nx, ny) } : k; });
+  fitMemo.set(keys, { n: tag, out }); return out;
 }
 // the lattice's rest points in -1..1 (Y down), row by row from the top
 export function cageRest(nx: number, ny: number): [number, number][] {

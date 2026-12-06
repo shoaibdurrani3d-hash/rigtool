@@ -10,7 +10,7 @@ import type { Id, Scene } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, worldAff, type Aff } from "../core/geom";
 import { bonesOf, ffdBox, ffdLayersOf } from "../core/deform";
-import { cageRest, FFD_CURVES, FFD_MAX, FFD_MIN, layerOf, layerPts, parseKeys, resample, subdivide, type FfdCurve, type FfdKey } from "../core/ffd";
+import { cageRest, FFD_CURVES, FFD_MAX, FFD_MIN, layerOf, layerPts, parseKeys, resample, subdivide, type FfdCurve, type FfdKey, type FfdMode } from "../core/ffd";
 import { addFfdLayer, applyClip, restBox, setFfdKeys, setFfdP, writeFfdKey } from "../core/ffdScene";
 import { CLIP_CATS, CLIPS } from "../core/ffdLib";
 import { FFD_SHAPE_TABS, shapePts } from "../core/ffdShapes";
@@ -227,6 +227,10 @@ export function FfdPanel() {
   const setGrid = (nx: number, ny: number) => { if (!m || !L) return; nx = Math.max(FFD_MIN, Math.min(FFD_MAX, Math.round(nx))); ny = Math.max(FFD_MIN, Math.min(FFD_MAX, Math.round(ny)));
     const keys = L.keys.map((k) => ({ ...k, pts: resample(k.pts, L.nx, L.ny, L.mode, nx, ny, L.soft).map((v) => Math.round(v * 1e4) / 1e4) })); E().set({ sel: [] });
     S().setScene(setFfdKeys(setFfdP(S().doc.scene, m.id, { nx, ny }), m.id, keys), "FFD lattice " + nx + " x " + ny); };
+  // a new mode: every key converted to the new grid (Perspective = 2 x 2; back = the layer's columns / rows) - keys of another size would not bend the art
+  const setMode = (mode: FfdMode) => { if (!m || !L) return; const nx = mode === "persp" ? 2 : Math.max(FFD_MIN, Math.round(Number(m.p.nx) || 5)), ny = mode === "persp" ? 2 : Math.max(FFD_MIN, Math.round(Number(m.p.ny) || 5));
+    const keys2 = L.keys.map((k) => ({ ...k, pts: resample(k.pts, L.nx, L.ny, L.mode, nx, ny, L.soft).map((v) => Math.round(v * 1e4) / 1e4) })); E().set({ sel: [] });
+    S().setScene(setFfdKeys(setFfdP(S().doc.scene, m.id, { mode }), m.id, keys2), "FFD mode"); };
   const keys = L?.keys ?? [], here = keys.find((k) => k.f === frame), prev = [...keys].reverse().find((k) => k.f <= frame);
   const setCurve = (f: number, c: FfdCurve) => { if (!m) return; S().setScene(setFfdKeys(S().doc.scene, m.id, keys.map((k) => (k.f === f ? { ...k, c } : k))), "FFD curve"); };
   const delKey = (f: number) => { if (!m) return; S().setScene(setFfdKeys(S().doc.scene, m.id, keys.filter((k) => k.f !== f)), "FFD delete key"); };
@@ -250,7 +254,7 @@ export function FfdPanel() {
           <label className="prop"><span>Rows</span><input className="ffd-ny" type="number" min={FFD_MIN} max={FFD_MAX} value={L.ny} disabled={L.mode === "persp"} onChange={(ev) => setGrid(L.nx, +ev.target.value)} /></label></div>
         <div className="row"><button title="Add a row / column between every two (the shape is kept)" onClick={() => { const keys2 = L.keys.map((k) => ({ ...k, pts: subdivide(k.pts, L.nx, L.ny, L.mode, L.soft).pts })); S().setScene(setFfdKeys(setFfdP(S().doc.scene, m.id, { nx: L.nx * 2 - 1, ny: L.ny * 2 - 1 }), m.id, keys2), "FFD subdivide"); }} disabled={L.nx * 2 - 1 > FFD_MAX || L.mode === "persp"}>Subdivide</button>
           {[3, 5, 8, 12].map((n) => <button key={n} className="mini" onClick={() => setGrid(n, n)}>{n}×{n}</button>)}</div>
-        <label className="prop"><span>Mode</span><select className="ffd-mode" value={L.mode} onChange={(ev) => edit({ mode: ev.target.value }, "FFD mode")}><option value="smooth">Smooth (through the points)</option><option value="straight">Straight cells</option><option value="persp">Perspective (2 x 2)</option></select></label>
+        <label className="prop"><span>Mode</span><select className="ffd-mode" value={L.mode} onChange={(ev) => setMode(ev.target.value as FfdMode)}><option value="smooth">Smooth (through the points)</option><option value="straight">Straight cells</option><option value="persp">Perspective (2 x 2)</option></select></label>
         <Num label="Softness" v={L.soft} min={0} max={1} step={0.01} set={(v) => edit({ soft: v }, "FFD softness", "ffdsoft")} />
         <label className="prop"><span>Mesh detail</span><select value={L.detail} onChange={(ev) => edit({ detail: +ev.target.value }, "FFD mesh detail")}><option value={1}>Normal</option><option value={2}>Fine</option><option value={3}>Ultra</option></select></label>
         <label className="prop chk" title="Arc: a part that turns between two keys keeps its size; Straight: points go on straight lines"><input type="checkbox" checked={L.arc} onChange={(ev) => edit({ arc: ev.target.checked }, "FFD in-betweens")} /><span>Arc in-betweens</span></label>
