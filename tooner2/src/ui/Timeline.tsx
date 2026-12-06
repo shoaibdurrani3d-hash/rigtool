@@ -4,7 +4,7 @@
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold), Ctrl+C / Ctrl+V copy keys and paste them at the playhead (onto
 // another selected layer too), Alt+drag drags out copies. Lights, modifiers and FX layer settings have rows too. Graph: the value curve of a property, keys dragged in value + time.
 import { FACE_KEYS } from "../core/face";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { FXK, LITK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
@@ -202,8 +202,30 @@ export function Timeline() {
   const jump = (dir: -1 | 1) => { const ks = keyFrames(scene, sel.length === 1 ? sel[0] : undefined), f = dir < 0 ? [...ks].reverse().find((q) => q < frame) : ks.find((q) => q > frame); if (f !== undefined) S().setFrame(f); };
   const ease = (how: "linear" | "ease" | "in" | "out" | "hold") => { if (!ksel.length) { S().say("Select keyframes first (click a diamond, Shift+click for more)"); return; } commit(easeKeys(S().doc.scene, ksel, how), "Key easing: " + how); };
   const ticks: number[] = []; { const step = [1, 2, 5, 10, 12, 24, 48, 60, 120, 240].find((s) => s * pxF >= 46) ?? 480; for (let f = Math.ceil(v0 / step) * step; f <= v1; f += step) ticks.push(f); }
+  const frozen = useRef(scene); if (!playing) frozen.current = scene; const sceneL = playing ? frozen.current : scene, frameNow = playing ? -1 : frame;
   const diamond = (k: Key, id: Id, p: string) => { const ks = { id, p, f: k.f }, shape = k.o === "hold" ? "hold" : k.fx ? "fxk" : k.ho || k.hi ? "bez" : k.i === "ease" || k.o === "ease" ? "ease" : "lin";
-    return <span key={p + k.f} className={"kf " + shape + (isSel(ks) ? " sel" : "") + (k.f === frame ? " now" : "")} data-kf={`${id}|${p}|${k.f}`} style={{ left: X(k.f) }} title={`frame ${k.f}: ${fmt(k.v, 0.01)} (${k.fx ? k.fx.k : shape === "lin" ? "linear" : shape})`} onPointerDown={(e) => { pickKey(ks, e.shiftKey); dragKeys(e, ks); }} onDoubleClick={() => S().setFrame(k.f)} />; };
+    return <span key={p + k.f} className={"kf " + shape + (isSel(ks) ? " sel" : "") + (k.f === frameNow ? " now" : "")} data-kf={`${id}|${p}|${k.f}`} style={{ left: X(k.f) }} title={`frame ${k.f}: ${fmt(k.v, 0.01)} (${k.fx ? k.fx.k : shape === "lin" ? "linear" : shape})`} onPointerDown={(e) => { pickKey(ks, e.shiftKey); dragKeys(e, ks); }} onDoubleClick={() => S().setFrame(k.f)} />; };
+  // owner 2026-12-07 "the timeline lag": the key rows are drawn once and kept while playing (the playhead moves alone); they redraw
+  // when the keys, rows, zoom or selection change, or when it stops
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lanes = useMemo(() => rows.map((id) => { const n = sceneL.nodes[id], lo = A.layers?.[id] ?? {}, o = open[id] ?? !!rigOf(n), all = keyFrames(sceneL, id);
+            return <div key={id} className="tl-lanes">
+              <div className="tl-lane layer" onPointerDown={laneDown}>
+                <span className="bar" style={{ left: X(lo.inF ?? 0), width: Math.max(4, X(lo.outF ?? A.frames) - X(lo.inF ?? 0)), background: lo.label ? lo.label + "55" : undefined }}>
+                  <span className="in" title="In point: drag" onPointerDown={(e) => dragEdge(e, id, "inF")} /><span className="out" title="Out point: drag" onPointerDown={(e) => dragEdge(e, id, "outF")} />
+                </span>
+                {all.map((f) => <span key={f} className={"kf sum" + (f === frameNow ? " now" : "")} style={{ left: X(f) }} />)}
+                {(rigOf(n)?.m3?.bands ?? []).map((b) => <span key={b.id} className={"m3-band" + (m3sess?.band === b.id ? " on" : "")} data-band={b.id} style={{ left: X(b.start), width: Math.max(14, X(b.end) - X(b.start)) }} title={`🎥 ${b.name}: frames ${b.start} - ${b.end}, projection ${Math.round(b.o.proj)}° - click to change it in 3D Motion`} onPointerDown={(e) => { e.stopPropagation(); void editBand(id, b.id); }}>🎥 {b.name} · {Math.round(b.o.proj)}°</span>)}
+              </div>
+              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "")} onPointerDown={laneDown}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
+            </div>; }), [A, rows.join(","), open, ksel, v0, v1, pxF, sceneL, frameNow, m3sess, bsel, bmulti, allBones]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const specLanes = useMemo(() => specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
+            return <div key={id} className="tl-lanes">
+              <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(sceneL, id).map((f) => <span key={f} className={"kf sum" + (f === frameNow ? " now" : "")} style={{ left: X(f) }} />)}
+                {(() => { const m = (sceneL.mods ?? []).find((q) => MODK + q.id === id); return m?.type === "ffd" ? parseKeys(m.p.keys).map((k) => <span key={"ffd" + k.f} className={"kf ffdk" + (k.f === frameNow ? " now" : "")} data-ffdk={k.f} style={{ left: X(k.f) }} title={`FFD key at ${k.f} (${k.c ?? "smooth"}) - click to go there; edit in Animate > FFD`} onPointerDown={(e) => { e.stopPropagation(); S().setFrame(k.f); }} />) : null; })()}</div>
+              {o ? sr.ps.map((pp) => <div key={pp.pid} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[pp.pid] ?? []).map((k) => diamond(k, id, pp.pid))}</div>) : null}
+            </div>; }), [A, specials.map((q) => q.id + q.ps.length).join(","), open, ksel, v0, v1, pxF, sceneL.mods, frameNow]);
   return (
     <div className="t2-timeline" onPointerDown={() => { tl.focus = true; }}>
       <div className="tl-head">
@@ -301,23 +323,8 @@ export function Timeline() {
         </div>
         <div className="tl-right" ref={lane} style={{ minHeight: Math.max(leftH, bodyH) }}>      {/* as tall as the layer list: the ruler / graph stay in view while it scrolls */}
           <div className="tl-ruler" onPointerDown={scrub}>{ticks.map((f) => <span key={f} className="tick" style={{ left: X(f) }}>{f}</span>)}</div>
-          {graphOn ? <Graph A={A} scene={scene} target={graph} X={X} F={F} Fc={Fc} v0={v0} v1={v1} pxF={pxF} frame={frame} h={Math.max(80, bodyH - 22)} /> : rows.map((id) => { const n = scene.nodes[id], lo = A.layers?.[id] ?? {}, o = open[id] ?? !!rigOf(n), all = keyFrames(scene, id);
-            return <div key={id} className="tl-lanes">
-              <div className="tl-lane layer" onPointerDown={laneDown}>
-                <span className="bar" style={{ left: X(lo.inF ?? 0), width: Math.max(4, X(lo.outF ?? A.frames) - X(lo.inF ?? 0)), background: lo.label ? lo.label + "55" : undefined }}>
-                  <span className="in" title="In point: drag" onPointerDown={(e) => dragEdge(e, id, "inF")} /><span className="out" title="Out point: drag" onPointerDown={(e) => dragEdge(e, id, "outF")} />
-                </span>
-                {all.map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}
-                {(rigOf(n)?.m3?.bands ?? []).map((b) => <span key={b.id} className={"m3-band" + (m3sess?.band === b.id ? " on" : "")} data-band={b.id} style={{ left: X(b.start), width: Math.max(14, X(b.end) - X(b.start)) }} title={`🎥 ${b.name}: frames ${b.start} - ${b.end}, projection ${Math.round(b.o.proj)}° - click to change it in 3D Motion`} onPointerDown={(e) => { e.stopPropagation(); void editBand(id, b.id); }}>🎥 {b.name} · {Math.round(b.o.proj)}°</span>)}
-              </div>
-              {o ? propsOf(n, scene, bsel?.char === id ? selBones : [], allBones).map((p) => <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "")} onPointerDown={laneDown}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
-            </div>; })}
-          {graphOn ? null : specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
-            return <div key={id} className="tl-lanes">
-              <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(scene, id).map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}
-                {(() => { const m = (scene.mods ?? []).find((q) => MODK + q.id === id); return m?.type === "ffd" ? parseKeys(m.p.keys).map((k) => <span key={"ffd" + k.f} className={"kf ffdk" + (k.f === frame ? " now" : "")} data-ffdk={k.f} style={{ left: X(k.f) }} title={`FFD key at ${k.f} (${k.c ?? "smooth"}) - click to go there; edit in Animate > FFD`} onPointerDown={(e) => { e.stopPropagation(); S().setFrame(k.f); }} />) : null; })()}</div>
-              {o ? sr.ps.map((pp) => <div key={pp.pid} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[pp.pid] ?? []).map((k) => diamond(k, id, pp.pid))}</div>) : null}
-            </div>; })}
+          {graphOn ? <Graph A={A} scene={scene} target={graph} X={X} F={F} Fc={Fc} v0={v0} v1={v1} pxF={pxF} frame={frame} h={Math.max(80, bodyH - 22)} /> : lanes}
+          {graphOn ? null : specLanes}
           {graphOn ? null : <div className="tl-lanes"><div className="tl-lane layer" onPointerDown={laneDown} />
             {clips.map((c) => { const pcm = pcmFor(scene, c.kind === "sfx" ? "sfx:" + c.sfx : "file:" + c.asset), full = pcm ? durationOf(pcm) - c.trim : 1, len = Math.max(0.05, Math.min(full, c.len ?? full)), wpx = Math.max(6, len * A.fps * pxF), pk = pcm ? peaks(pcm, Math.max(8, Math.min(240, Math.round(wpx / 3))), c.trim, len) : [];
               return <div key={c.id} className="tl-lane tlprop" onPointerDown={laneDown}><div className={"au-bar" + (c.mute ? " muted" : "")} data-clip={c.id} style={{ left: X(c.at), width: wpx }} title={`${c.name}: frame ${c.at}, ${len.toFixed(2)} s (drag to move)`} onPointerDown={(e) => dragClip(e, c)}>
