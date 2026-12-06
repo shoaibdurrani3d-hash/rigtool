@@ -52,4 +52,13 @@ describe("true 3D views", () => {
       expect(Math.hypot(tip[0] - t[0], tip[1] - t[1]), `view ${a}`).toBeLessThan(0.5);
     }
   });
+
+  it("the hips' forward bend is a 3D pitch of the whole body: the same as before from the side; from the front / back the body leans toward / away (shorter), not upright", () => {
+    const a = make(), r0 = rigOf(a.scene.nodes[a.id])!, hips = r0.bones.find((b) => !b.parent)!, head = r0.bones.find((b) => b.id === "head")!;
+    const up = (r: Rig, v: number) => { const M = poseBones(r, v); return M.get(hips.id)![5] - M.get(head.id)![5]; }, bent = { ...r0, fw: { ...(r0.fw ?? {}), [hips.id]: 80 } };
+    expect(up(bent, 0)).toBeLessThan(up(r0, 0) * 0.45); expect(up(bent, 180)).toBeLessThan(up(r0, 180) * 0.45);      // seen end-on: much shorter
+    expect(Math.abs(up(bent, 90))).toBeLessThan(up(r0, 90) * 0.3);      // from the side: lying forward (as before)
+    const crawl = applyPose(applyLibAnim(a.scene, a.id, A("crawl"), { start: 0, loops: 1, travel: false }).scene, 20), r = rigOf(crawl.nodes[a.id])!;
+    expect(up(r, 180)).toBeLessThan(up(r0, 180) * 0.6);      // crawling seen from the back: low, not standing
+  });
 });

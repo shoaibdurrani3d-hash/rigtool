@@ -99,6 +99,10 @@ const turn3 = (side: number, fw: number): M3 => {      // Rz(side) after Rx(fw):
   return mul3([cz, -sz, 0, sz, cz, 0, 0, 0, 1], [1, 0, 0, 0, cx, sx, 0, -sx, cx]);
 };
 const q3 = (rig: Rig, b: Bone): M3 => turn3(rig.pose[b.id] ?? 0, (rig.fw?.[b.id] ?? 0) * fwSign(b));
+// owner 2026-12-07 ("over bone stretching": a crawl / a fall seen from the back stood upright with the legs splayed flat): the hips'
+// forward swing is a real 3D pitch of the whole body (it was only an on-screen tilt times sin(view): nothing from the front / back);
+// their side turn stays an on-screen tilt
+const rootPitch = (rig: Rig): M3 => { const r = rig.bones.find((q) => !q.parent); return r && twoAngles(rig) && rig.fw?.[r.id] ? turn3(0, (rig.fw[r.id] ?? 0) * fwSign(r)) : I3; };
 // the rest direction rho (screen deg) of view a's drawing, turned by W, seen from view a: [screen angle deg, length factor 0..1]
 function proj3(W: M3, rho: number, a: number): [number, number] {
   const t = (a * Math.PI) / 180, ca = Math.cos(t), sa = Math.sin(t), r = (rho * Math.PI) / 180, ux = Math.cos(r) * ca, uy = Math.sin(r), uz = Math.cos(r) * sa;
@@ -110,7 +114,7 @@ const wrapD = (d: number) => ((d % 360) + 540) % 360 - 180;
 function screenOf(rig: Rig, b: Bone, a: number): [number, number] {
   const by = new Map(rig.bones.map((q) => [q.id, q])), chain: Bone[] = [];
   for (let q: Bone | undefined = b; q && q.parent && by.get(q.parent); q = by.get(q.parent)) chain.unshift(q);
-  let W = I3; for (const q of chain) W = mul3(W, q3(rig, q));
+  let W = rootPitch(rig); for (const q of chain) W = mul3(W, q3(rig, q));
   const ev = effView(rig, a).get(b.id) ?? { a, mirror: false }; return proj3(W, restEff(b, ev).ang, ev.a);
 }
 // the limb's swing toward the front, inherited down the chain (hand follows forearm follows upper arm) until a centre bone
@@ -232,19 +236,19 @@ export function poseBones(rig: Rig, a: number): Map<string, Aff> {
   const by = new Map(rig.bones.map((b) => [b.id, b])), ev = effView(rig, a), rest = new Map<string, Aff>(), un = new Map<string, Aff>(), out = new Map<string, Aff>();
   const restOf = (b: Bone) => { let m = rest.get(b.id); if (!m) rest.set(b.id, (m = restWorld(restEff(b, ev.get(b.id)!)))); return m; };
   const two = twoAngles(rig), FS = new Map<string, number>(), W3 = new Map<string, M3>(), D3 = new Map<string, [number, number]>();
-  const wOf = (b: Bone): M3 => { let w = W3.get(b.id); if (w) return w; const P = b.parent ? by.get(b.parent) : undefined; w = P ? mul3(wOf(P), q3(rig, b)) : I3; W3.set(b.id, w); return w; };      // the hips' own turn stays an on-screen tilt
-  const d3 = (b: Bone): [number, number] => { let q = D3.get(b.id); if (q) return q; if (!b.parent) q = [0, 1]; else { const e = ev.get(b.id)!, r = restEff(b, e), [th, l] = proj3(wOf(b), r.ang, e.a); q = [wrapD(th - r.ang), l]; } D3.set(b.id, q); return q; };      // [turn on screen from its rest, length factor]
+  const wOf = (b: Bone): M3 => { let w = W3.get(b.id); if (w) return w; const P = b.parent ? by.get(b.parent) : undefined; w = P ? mul3(wOf(P), q3(rig, b)) : rootPitch(rig); W3.set(b.id, w); return w; };      // the hips: their pitch (3D); their side turn stays an on-screen tilt
+  const d3 = (b: Bone): [number, number] => { let q = D3.get(b.id); if (q) return q; { const e = ev.get(b.id)!, r = restEff(b, e), [th, l] = proj3(wOf(b), r.ang, e.a); q = [wrapD(th - r.ang), l]; } D3.set(b.id, q); return q; };      // [turn on screen from its rest, length factor]
   const fs = (b: Bone) => {
     let f = FS.get(b.id); if (f !== undefined) return f; f = 1;
     const ea = (ev.get(b.id)!.a * Math.PI) / 180;
     if (b.side !== "C") { const z = zOf(rig, b.id); if (z) f = 1 - 0.35 * Math.min(1, Math.abs(z)) * Math.abs(Math.cos(ea)); }
-    if (two && b.parent && (b.side !== "C" || b.role === "spine" || b.role === "chest")) f *= Math.max(0.06, d3(b)[1]);      // swung toward / away from the camera: shorter (seen end-on almost a point, as it really looks; a floor keeps the matrix whole)
+    if (two && b.parent && (b.side !== "C" || b.role === "spine" || b.role === "chest" || b.role === "neck")) f *= Math.max(0.06, d3(b)[1]);      // swung toward / away from the camera: shorter (seen end-on almost a point, as it really looks; a floor keeps the matrix whole)
     FS.set(b.id, f); return f;
   };
   const posed = (b: Bone): Aff => {
     let m = un.get(b.id); if (m) return m;
     const P = b.parent ? by.get(b.parent) : undefined;
-    const rot = R(!two || !P ? dispRot(rig, b, ev.get(b.id)!.a) : d3(b)[0] - (P.parent && by.get(P.parent) ? d3(P)[0] : 0));      // each bone turns by its own projected turn minus its parent's
+    const rot = R(!two ? dispRot(rig, b, ev.get(b.id)!.a) : !P ? (rig.pose[b.id] ?? 0) + d3(b)[0] : d3(b)[0] - d3(P)[0]);      // each bone turns by its own projected turn minus its parent's (the hips: side tilt + their pitch seen)
     if (P) { const L = affMul(affInv(restOf(P)), restOf(b)), f = fs(P); m = affMul(affMul(posed(P), [L[0], L[1], L[2], L[3], L[4] * f, L[5]]), rot); }
     else { const [rx, ry] = rootAt(rig, a); m = affMul(T(rx, ry), affMul(restOf(b), rot)); }      // the body moved
     un.set(b.id, m); const f = fs(b); out.set(b.id, f === 1 ? m : affMul(m, [f, 0, 0, 1, 0, 0])); return m;
