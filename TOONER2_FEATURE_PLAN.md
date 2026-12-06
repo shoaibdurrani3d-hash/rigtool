@@ -469,3 +469,45 @@ rest of item 4 and the sidebar style are V2. Steps ⑤ and ⑥ are shown greyed 
   right mirrored; hide; a bending part moved by its view offset; rig.pitch keys) + browser (step ⑥ grid, go to a view, drag a part, scale
   / turn / hide / reset, mirror, copy to neighbours, the base outline, the canvas widget drag sets turn + up-down and keys, the Object
   card widget, the head widget row).
+
+### V5 plan (proposed 2026-12-06, waiting for approval; owner: "Start V5 3D motion panel plan and mockup"; mockup tests/browser/mockups-v5-motion3d.py -> m11)
+Cartoon Animator's "Import 3D Motion" for Tooner 2 (plan G4; owner notes TOONER2_FEATURE_NOTES.md sections 9, 10, 13): one motion
+seen from any side, live on the character, then written to the timeline.
+- **Open:** Pose mode > Library card "🎥 3D motion…" (and a motion's right-click "Open in 3D motion"). A window like the Character
+  Editor, for the selected character. **Live:** the character on the canvas plays the motion with the panel's settings while you change
+  them; nothing is saved until **Apply to timeline** (Cancel = as before). Several characters selected = each gets the same motion and
+  its own projection.
+- **Left - the motion:** Library (the 164 animations by category + search, a moving thumbnail each) · Mine (saved / imported) · File
+  (Import a BVH; FBX in V5b). Name, length, frames.
+- **Middle - the stage:** the 2D character playing it + a **3D view** inset: grid floor, the motion's 3D dummy (left blue, right
+  orange, spine green), the projection camera on a ring around it - drag the 🎥 round the ring = the projection angle; ⌂ home, ⟳ orbit.
+  Transport: ⏮, play / pause (Space), loop, 0.5x / 1x / 2x, frame scrubber, frame n / N.
+- **Right - tabs (bold headings, one card per group):**
+  * **Projection:** Camera projection -180..180 (top-view dial with the camera on the ring + slider, ticks every 45; chips Front, ¾ R,
+    Side R, ¾ back, Back, Side L -90). **Turn with the motion** (when the 3D body turns - a turn-around walk, a spin - the 2D
+    character turns too: rig.view keys follow the body, so its 360 views from V4 switch by themselves). **Lock to hip** (the camera
+    turns with the hips: a spin never looks flat). Apply: start at the playhead, loops, blend in from the current pose (frames).
+  * **Motion:** Ground offset (lower = crouched, higher = bouncy); **Foot contact** (a foot that stands is pinned for those frames:
+    no sliding, released when it lifts); **Hand contact** (the same for hands: push, climb); **Root motion** (moves across the screen /
+    on the spot); **Flip body** (the same motion the other way); Speed.
+  * **Body:** Motion offset Neck / Torso / Hip (0..200 %: smaller / bigger moves, e.g. a deeper bow); **Enable Z axis** + amount
+    (walking toward the camera = bigger and lower on screen, away = smaller - keys the size, true depth); **Foot rotation** (feet tilt
+    with the motion; off for a flat front view); **Back character** (walking backwards shows the back views).
+  * **Camera:** **Camera tracking** (the scene camera follows the character - the side-scroller: projection -90 + tracking, the
+    scenery slides by with its parallax depth); follow X only / X + Y; smooth; lead.
+- **How it works:** library motions already hold two angles per bone (side to side + forward / back), so projection = the view the
+  motion is seen from (the character's turn at each frame = projection + the motion's own body turn). A BVH is read (hierarchy +
+  frames), its joints mapped to the person skeleton by name (Mixamo, CMU, Truebones names; a map card for unknown ones), and each frame
+  turned into our values: the root's turn -> the view, the root's move -> body x / y (+ Z depth), each bone's 3D direction -> its two
+  angles. Saved to "Mine". Apply writes ordinary keys (bones, view, body, size for Z, pins for contact, the camera for tracking) - one
+  undo; afterwards they are normal keys to edit.
+- **Checks (like the V4 motion check, extended):** every projection angle on the 3 kinds of character - feet on the ground, planted
+  feet slide less than 1 % of the height, no pops while the body turns, no layer flicker, hands / feet at their joints.
+- **Not in V5:** FBX (V5b: needs its own binary reader), motion clips on the timeline (Align / Break / Time warp - plan A3 clips),
+  the 2D motion key editor with constraints, hand sprite switching (needs hand drawings per view), FFD (V6), Free bones (plan B2).
+- **Decisions for the owner:** (1) BVH now and FBX next (V5b)? (2) Apply as keys now (clips later with A3)? (3) Order after V5: V6 FFD
+  on characters (plan C1), then Free bones (plan B2)?
+- **Tests:** unit (projection = view at each angle; flip; ground offset; foot contact keeps a planted foot within 1 % while the body
+  moves; Z amount -> size; turn with the motion -> view keys; lock to hip; a small BVH parsed + mapped + applied) + browser (open the
+  panel, pick a motion, live preview on the canvas, drag the camera on the ring, every tab's controls, Apply -> keys, one undo, Cancel
+  leaves nothing, camera tracking keys) + the motion check on panel output at 8 angles.
