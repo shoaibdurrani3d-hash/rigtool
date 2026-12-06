@@ -18,8 +18,8 @@ export const WARP_STYLES: [string, string][] = [["arc", "Arc"], ["arcLower", "Ar
 export type StyleType = "posterize" | "echo" | "pixelate" | "chroma";
 export const STYLE: ModType[] = ["posterize", "echo", "pixelate", "chroma"];
 // deformers + stroke modifiers (A5): they reshape the outlines (src/core/deform.ts); repeater makes copies when drawing
-export type DeformType = "bend" | "twist" | "squash" | "lattice" | "liquify" | "mirror" | "trim" | "taper" | "boil" | "repeater" | "simplify" | "warp" | "jiggle" | "ffd";
-export const DEFORM: ModType[] = ["bend", "twist", "squash", "lattice", "liquify", "mirror", "trim", "taper", "boil", "simplify", "warp", "jiggle", "ffd"];
+export type DeformType = "bend" | "twist" | "squash" | "lattice" | "liquify" | "mirror" | "trim" | "taper" | "boil" | "repeater" | "simplify" | "warp" | "jiggle" | "ffd" | "bones";
+export const DEFORM: ModType[] = ["bend", "twist", "squash", "lattice", "liquify", "mirror", "trim", "taper", "boil", "simplify", "warp", "jiggle", "ffd", "bones"];
 export const STROKE: ModType[] = ["trim", "taper", "boil", "repeater", "simplify"];
 // physics (A4): force fields + collision, simulated frame by frame (src/core/physics.ts) for the objects in their lists
 export type PhysType = "gravity" | "air" | "drag" | "spring" | "buoyancy" | "attract" | "vortex" | "collide";
@@ -77,6 +77,8 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
     params: [{ k: "nx", label: "Columns", min: 2, max: 5, step: 1 }, { k: "ny", label: "Rows", min: 2, max: 5, step: 1 }, { k: "amount", label: "Amount", min: 0, max: 2, step: 0.01 }] },
   { type: "ffd", label: "FFD layer", icon: "▦", note: "V6 FFD: a lattice round the object / character; the art sticks to its points. Move points at a frame = a key there; library clips are keys too. Layers on one object add up; Intensity 0 = off. Edit it with ▦ FFD", defaults: { nx: 5, ny: 5, mode: "smooth", keys: "", intensity: 1 },
     params: [{ k: "intensity", label: "Intensity", min: 0, max: 2, step: 0.01 }] },
+  { type: "bones", label: "Free bones", icon: "🦴", note: "V6b Free bones: bones + pins drawn on any object (Animate mode > Bones); the art bends with them. Spring groups make bones lag and bounce. Edit with Animate > Bones / Spring", defaults: { bones: "", pins: "", soft: 0.5, spr: "" },
+    params: [{ k: "soft", label: "Smooth bending", min: 0, max: 1, step: 0.01 }] },
   { type: "liquify", label: "Liquify (animated)", icon: "💧", note: "Deform: a soft push / pinch / bloat / twirl at one spot that can pulse - cheeks, bellies, water drops", defaults: { mode: "bloat", u: 0.5, v: 0.5, radius: 0.4, amount: 0.5, pulse: 0, speed: 1 },
     params: [{ k: "mode", label: "Mode", options: [["bloat", "Bloat"], ["pinch", "Pinch"], ["twirl", "Twirl"], ["push", "Push up"]] }, { k: "u", label: "Spot X (0-1)", min: 0, max: 1, step: 0.01 }, { k: "v", label: "Spot Y (0-1)", min: 0, max: 1, step: 0.01 }, { k: "radius", label: "Size", min: 0.05, max: 1.5, step: 0.01 }, { k: "amount", label: "Strength", min: -2, max: 2, step: 0.01 }, { k: "pulse", label: "Pulse", min: 0, max: 1, step: 0.01 }, { k: "speed", label: "Pulse speed", min: 0, max: 6, step: 0.01 }] },
   { type: "mirror", label: "Mirror / kaleidoscope", icon: "⧓", note: "Deform: reflects the artwork across an axis, or repeats it in N slices around its centre", defaults: { mode: "x", segments: 6, offset: 0, spin: 0 },

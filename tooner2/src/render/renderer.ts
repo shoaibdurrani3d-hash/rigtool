@@ -604,7 +604,7 @@ export class Renderer {
         const ph = phAt(tm)?.get(id);
         const t = eff || ph ? { k: nd.t.k, x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
         let local = affMul(parent, affOf(t));
-        if (dl?.some((x) => x.m.type === "ffd")) ffdW.set(id, local);
+        if (dl?.some((x) => x.m.type === "ffd" || x.m.type === "bones")) ffdW.set(id, local);
         let o = op * nd.opacity * (eff?.op ?? 1);
         const tmu = tmCur && nd.kind === "shape" ? (nd.extra as { tmu?: TMU } | undefined)?.tmu : undefined;
         if (tmu && tmCur && nd.kind === "shape") {      // Text Motion: this letter / word / line's state now (moves about its own centre, fades, blurs, counts / scrambles)
@@ -659,12 +659,12 @@ export class Renderer {
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
           walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; continue;
         }
-        const fdc = dc.length ? dc.filter((c) => c.m.type === "ffd") : dc, odc = fdc.length ? dc.filter((c) => c.m.type !== "ffd") : dc;
+        const fdc = dc.length ? dc.filter((c) => c.m.type === "ffd" || c.m.type === "bones") : dc, odc = fdc.length ? dc.filter((c) => c.m.type !== "ffd" && c.m.type !== "bones") : dc;
         if (odc.length) { const r = deformCached(scene, nd, odc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         if (fdc.length) {      // V6 FFD: the bitmap is drawn on a mesh bent by the lattice (on top of the bones' warp) - nothing re-rasterised
           let w: Warp | undefined = nd.warp; const done = new Set<Id>();
           for (const c of fdc) { if (done.has(c.target)) continue; done.add(c.target); const P = ffdAt(c.target, tm), TW = ffdW.get(c.target); if (!P || !TW) continue;
-            const M = affMul(affInv(TW), local); w = { kind: "cage", ...(w ? { base: w } : {}), M, Mi: affInv(M), B: [P.B.x0, P.B.y0, P.B.x1, P.B.y1], ls: P.ls }; }
+            const M = affMul(affInv(TW), local); w = { kind: "cage", ...(w ? { base: w } : {}), M, Mi: affInv(M), B: [P.B.x0, P.B.y0, P.B.x1, P.B.y1], ls: P.ls, ...(P.fb ? { fb: P.fb } : {}) }; }
           if (w !== nd.warp) nd = { ...nd, warp: w };
         }
         if (shadowing) { const sb = shadowing.blur ?? 6; nd = { ...nd, fill: nd.fill ? { type: "solid", color: shadowing.color ?? "#0a1420" } : null, stroke: nd.stroke ? { ...nd.stroke, color: shadowing.color ?? "#0a1420" } : null, glow: undefined, water: undefined, ...(sb > 0 ? { blur: (nd.blur ?? 0) + sb } : {}), extra: undefined } as ShapeNode; }
@@ -880,7 +880,7 @@ export class Renderer {
       // a bending shape (A1 mesh warp): its bitmap on a grid of cells, every grid corner moved by the warp - no new bitmap for a new pose
       if (wp) {
         // V6 FFD mesh detail: Fine / Ultra = smaller cells, more of them (strong bends stay smooth on big art)
-        const qd = wp.kind === "cage" ? Math.max(1, ...wp.ls.map((l) => l.q ?? 1)) : 0, gpx = qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
+        const qd = wp.kind === "cage" ? Math.max(1, ...wp.ls.map((l) => l.q ?? 1), wp.fb ? 2 : 1) : 0, gpx = qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
         const sc = affScale(m) * pxPerUnit, ln = gridLines(wp, X0, X1, Y0, Y1, Math.max(2, Math.min(gmax, Math.round((w * sc) / gpx))), Math.max(2, Math.min(gmax, Math.round((h * sc) / gpx))));
         const gx = ln.xs.length - 1, gy = ln.ys.length - 1, U = ln.xs.map((q) => u0 + ((u1 - u0) * (q - X0)) / (X1 - X0 || 1)), Vv = ln.ys.map((q) => v0 + ((v1 - v0) * (q - Y0)) / (Y1 - Y0 || 1));      // V3: a bend warp's rows are dense in the bend only
         const G = this.grid.length >= (gx + 1) * (gy + 1) * 2 ? this.grid : (this.grid = new Float32Array((gx + 1) * (gy + 1) * 2 * 2));

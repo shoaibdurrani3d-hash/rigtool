@@ -10,6 +10,7 @@ import { poseNode } from "./anim";
 import { physicsAt } from "./physics";
 import type { Modifier } from "./mods";
 import { fieldOf, ffdPoint, layerOf, layerPts, type FfdPart } from "./ffd";
+import { fbDef, fbSkin, ffdSpringPts, modPAt, poseFb, skinPoint, springAt } from "./freeBones";
 
 export interface DefCtx { m: Modifier; target: Id; i: number }
 export interface DefOut { geom: Geom; fill?: Paint | null; stroke?: Stroke | null }
@@ -103,12 +104,25 @@ export function ffdBox(s: Scene, target: Id, list = ffdLayersOf(s, target)): Box
   for (const m of list) { const b = String(m.p.box ?? "").split(",").map(Number); if (b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) return { x0: b[0], y0: b[1], x1: b[2], y1: b[3] }; }
   return targetBox(s, target);
 }
-// the layers' point moves at frame f (intensity applied, the resting ones left out) + the box: what the cage warp / the CPU path need
-export function ffdParts(s: Scene, target: Id, f: number): { B: Box; ls: FfdPart[] } | null {
-  const list = ffdLayersOf(s, target); if (!list.length) return null;
-  const ls: FfdPart[] = [], B = ffdBox(s, target, list), asp = (B.x1 - B.x0) / (B.y1 - B.y0 || 1) || 1;      // asp: arc in-betweens turn in the real shape
-  for (const m of list) { const L = layerOf(m.p), pts = layerPts(L, f, num(m.p.intensity, 1), asp); if (pts.some((v) => Math.abs(v) > 1e-9)) ls.push({ nx: L.nx, ny: L.ny, m: L.mode, pts, ...(L.soft ? { s: L.soft } : {}), ...(L.detail > 1 ? { q: L.detail } : {}) }); }
-  return ls.length ? { B, ls } : null;
+// V6b: the free-bones modifiers on a target (on)
+export const bonesOf = (s: Scene, target: Id): Modifier[] => (s.mods ?? []).filter((m) => m.type === "bones" && m.on && m.targets[0] === target);
+// the layers' point moves at frame f (intensity applied, the resting ones left out; Spring on FFD added) + the box + the free bones (V6b):
+// what the cage warp / the CPU path need
+export type TargetWarp = { B: Box; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number } };
+export function ffdParts(s: Scene, target: Id, f: number): TargetWarp | null {
+  const list = ffdLayersOf(s, target), bl = bonesOf(s, target); if (!list.length && !bl.length) return null;
+  const ls: FfdPart[] = [], B = list.length ? ffdBox(s, target, list) : targetBox(s, target), asp = (B.x1 - B.x0) / (B.y1 - B.y0 || 1) || 1, fps = s.anim?.fps ?? 24;      // asp: arc in-betweens turn in the real shape
+  for (const m of list) {
+    const L = layerOf(m.p), pts = layerPts(L, f, num(m.p.intensity, 1), asp); if (pts.some((v) => Math.abs(v) > 1e-9)) ls.push({ nx: L.nx, ny: L.ny, m: L.mode, pts, ...(L.soft ? { s: L.soft } : {}), ...(L.detail > 1 ? { q: L.detail } : {}) });
+    const sp = ffdSpringPts(s, m, L.nx, L.ny, B, f, fps, (k) => { const q = modPAt(s, m, k); return layerPts(layerOf(q), k, num(q.intensity, 1), asp); });
+    if (sp && sp.some((v) => Math.abs(v) > 1e-7)) ls.push({ nx: L.nx, ny: L.ny, m: "smooth", pts: sp, ...(L.detail > 1 ? { q: L.detail } : {}) });
+  }
+  let fb: TargetWarp["fb"];
+  for (const m of bl) {      // one free-bones rig per target (the first); posed by its keys + springs
+    const def = fbDef(m.p); if (!def.bones.length) continue;
+    const sk = fbSkin(def, poseFb(def, m.p, springAt(s, m, f, fps)), Math.hypot(B.x1 - B.x0, B.y1 - B.y0)); if (sk) { fb = sk; break; }
+  }
+  return ls.length || fb ? { B, ls, ...(fb ? { fb } : {}) } : null;
 }
 // one deformer in target space
 function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number, fps: number, out: { fill?: Paint | null; stroke?: Stroke | null }, shape: ShapeNode): SubPath[] {
@@ -154,10 +168,11 @@ function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number,
       const k = 1 + st, co = Math.cos(dir), si = Math.sin(dir), ox = cx, oy = st < 0 ? B.y1 : cy;      // squash sits on its base
       return mapPaths(sp, (x, y) => { const dx = x - ox, dy = y - oy, a = dx * co + dy * si, b = -dx * si + dy * co, A2 = a * k, B2 = b / k; return [ox + A2 * co - B2 * si, oy + A2 * si + B2 * co]; });
     }
-    case "ffd": {      // V6: every FFD layer of the target at once (they add), applied by the first one; the others pass
-      if (ffdLayersOf(s, c.target)[0]?.id !== c.m.id) return sp;
-      const P = ffdParts(s, c.target, f), F = P && fieldOf(P.ls); if (!P || !F) return sp;
-      return mapPaths(dense(sp, 8), (x, y) => ffdPoint(F, P.B, x, y));
+    case "bones":
+    case "ffd": {      // V6: every FFD layer of the target at once (they add) after its free bones, applied by the first one; the others pass
+      if ([...bonesOf(s, c.target), ...ffdLayersOf(s, c.target)][0]?.id !== c.m.id) return sp;
+      const P = ffdParts(s, c.target, f); if (!P) return sp; const F = fieldOf(P.ls), K = P.fb;
+      return mapPaths(dense(sp, 8), (x, y) => { let q: [number, number] = [x, y]; if (K) q = skinPoint(K, q[0], q[1]); return F ? ffdPoint(F, P.B, q[0], q[1]) : q; });
     }
     case "lattice": {
       const nx = Math.max(2, Math.round(num(p.nx, 3))), ny = Math.max(2, Math.round(num(p.ny, 3))), amt = num(p.amount, 1);

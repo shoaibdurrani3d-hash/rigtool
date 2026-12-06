@@ -1,0 +1,211 @@
+// V6b Free Bones + Spring (Cartoon Animator's Free-Bone tools and Spring editor, owner 2026-12-06: "complete the free animate, spring tool
+// like cartoon animator have with all the spring preset and options").
+// FREE BONES: a modifier of type "bones" on ANY target (an object, a group, a character part such as a tail or hair): a tree of bones drawn
+// in the target's own space + pins (fixed areas). Every point of the art follows a blend of the nearby bones (weights from its distance to
+// each bone's rest segment; pins hold their area still). A bone is posed by its keyable settings r_<id> (turn, degrees), s_<id> (length,
+// 1 = rest) and x_<id> / y_<id> (move, target units) - ordinary modifier keys (anim tracks "mod:<id>", props "p.r_<id>"...), so the
+// timeline, curves and copy / paste work on them as on everything else. The art is drawn on the GPU mesh (warp kind "cage", fb part).
+// SPRING: spring groups on the bones (Bounciness, Speed, Gravity, Clockwise / Counterclockwise limits, Translate, Stretch, Squash; 10
+// presets from stiff to rubbery, hefty to wispy) - each spring bone's tip lags behind where the keys + the target's own motion put it and
+// bounces back (simulated frame by frame in world space, 4 sub-steps, cached per settings: scrub, play and export agree).
+// FFD SPRING: an FFD layer's lattice points lag the same way (Spring on FFD: jelly on a jump).
+import type { Id, Scene, SceneNode } from "./types";
+import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
+import { MODK, poseNode, valueAt } from "./anim";
+import type { Modifier } from "./mods";
+
+export interface FBone { id: string; n: string; par: string | null; h: [number, number]; t: [number, number] }
+export interface FbDef { bones: FBone[]; pins: [number, number][]; soft: number }
+const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
+const memo = new Map<string, unknown>();
+function parsed<T>(v: unknown, d: T): T {
+  if (typeof v !== "string" || !v) return d; const hit = memo.get(v); if (hit !== undefined) return hit as T;
+  let out: T = d; try { out = JSON.parse(v) as T; } catch { out = d; } if (memo.size > 200) memo.clear(); memo.set(v, out); return out;
+}
+export function fbDef(p: Modifier["p"]): FbDef {
+  const bones = parsed<FBone[]>(p.bones, []).filter((b) => b && b.id && Array.isArray(b.h) && Array.isArray(b.t)), pins = parsed<[number, number][]>(p.pins, []).filter((q) => Array.isArray(q));
+  return { bones, pins, soft: Math.max(0, Math.min(1, num(p.soft, 0.5))) };
+}
+// parents before children (a bone whose parent is missing is a root)
+export function boneOrder(bones: FBone[]): FBone[] {
+  const by = new Map(bones.map((b) => [b.id, b])), out: FBone[] = [], seen = new Set<string>();
+  const visit = (b: FBone, d = 0) => { if (seen.has(b.id) || d > 200) return; const P = b.par ? by.get(b.par) : undefined; if (P) visit(P, d + 1); seen.add(b.id); out.push(b); };
+  bones.forEach((b) => visit(b)); return out;
+}
+export const connected = (b: FBone, P: FBone | undefined) => !!P && Math.hypot(b.h[0] - P.t[0], b.h[1] - P.t[1]) < 1e-3 * Math.max(1, Math.hypot(P.t[0] - P.h[0], P.t[1] - P.h[1]));
+
+// ---------------- posing (FK) ----------------
+// a bone's pose now: H / T = posed head / tip, a = posed angle, D = rest -> posed (target space). sp = spring offsets per bone
+export interface BonePose { H: [number, number]; T: [number, number]; a: number; D: Aff }
+export type SpringOff = Map<string, [number, number, number, number]>;      // dA (rad), length ratio, head dx, dy
+export function poseFb(def: FbDef, p: Modifier["p"], sp?: SpringOff | null): Map<string, BonePose> {
+  const out = new Map<string, BonePose>(), by = new Map(def.bones.map((b) => [b.id, b]));
+  for (const b of boneOrder(def.bones)) {
+    const P = b.par ? by.get(b.par) : undefined, PP = P ? out.get(P.id) : undefined, a0 = Math.atan2(b.t[1] - b.h[1], b.t[0] - b.h[0]), L0 = Math.max(1e-6, Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]));
+    const o = sp?.get(b.id), pa0 = P ? Math.atan2(P.t[1] - P.h[1], P.t[0] - P.h[0]) : 0, dAp = PP ? PP.a - pa0 : 0;
+    let H: [number, number];
+    if (P && PP && connected(b, P)) H = [PP.T[0], PP.T[1]];
+    else if (P && PP) { const c = Math.cos(dAp), s = Math.sin(dAp), x = b.h[0] - P.h[0], y = b.h[1] - P.h[1]; H = [PP.H[0] + c * x - s * y, PP.H[1] + s * x + c * y]; }
+    else H = [b.h[0], b.h[1]];
+    H = [H[0] + num(p["x_" + b.id]) + (o?.[2] ?? 0), H[1] + num(p["y_" + b.id]) + (o?.[3] ?? 0)];
+    const a = dAp + a0 + (num(p["r_" + b.id]) * Math.PI) / 180 + (o?.[0] ?? 0), len = L0 * num(p["s_" + b.id], 1) * (o?.[1] ?? 1), sc = len / L0;
+    const T: [number, number] = [H[0] + Math.cos(a) * len, H[1] + Math.sin(a) * len];
+    // D = T(H) R(a) Sx(sc) R(-a0) T(-h)
+    const ca = Math.cos(a), sa = Math.sin(a), c0 = Math.cos(-a0), s0 = Math.sin(-a0);
+    const S: Aff = [sc * c0, s0, -sc * s0, c0, 0, 0];      // Sx(sc) * R(-a0): columns
+    const R: Aff = [ca, sa, -sa, ca, H[0], H[1]], M = affMul(R, S), D = affMul(M, [1, 0, 0, 1, -b.h[0], -b.h[1]]);
+    out.set(b.id, { H, T, a, D });
+  }
+  return out;
+}
+// the skin data the warp blends with: 10 numbers per bone (D, rest head, rest tip) + the pins (identity, a zero-length segment);
+// k = falloff power (Soft 1 = 2.5 smooth, 0 = 7 sharp), eps = softening
+export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): { b: number[]; k: number; eps: number } | null {
+  if (!def.bones.length) return null;
+  const b: number[] = [];
+  for (const q of def.bones) { const P = pose.get(q.id); if (!P) continue; b.push(...P.D, q.h[0], q.h[1], q.t[0], q.t[1]); }
+  for (const [x, y] of def.pins) b.push(1, 0, 0, 1, 0, 0, x, y, x, y, 1, 0, 0, 1, 0, 0, x, y, x, y, 1, 0, 0, 1, 0, 0, x, y, x, y, 1, 0, 0, 1, 0, 0, x, y, x, y);      // a pin counts 4 x: its area stays put
+  return { b, k: 7 - def.soft * 4.5, eps: Math.max(1e-3, span * 0.01) };
+}
+function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {
+  const vx = tx - hx, vy = ty - hy, L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((px - hx) * vx + (py - hy) * vy) / L2));
+  return Math.hypot(px - hx - vx * u, py - hy - vy * u);
+}
+export function skinPoint(sk: { b: number[]; k: number; eps: number }, x: number, y: number): [number, number] {
+  const b = sk.b; let ox = 0, oy = 0, s = 0;
+  for (let i = 0; i + 9 < b.length; i += 10) { const wt = 1 / Math.pow(segDist(x, y, b[i + 6], b[i + 7], b[i + 8], b[i + 9]) + sk.eps, sk.k); s += wt; ox += wt * (b[i] * x + b[i + 2] * y + b[i + 4]); oy += wt * (b[i + 1] * x + b[i + 3] * y + b[i + 5]); }
+  return s > 0 ? [ox / s, oy / s] : [x, y];
+}
+
+// ---------------- spring ----------------
+export interface SpringSet { bounce: number; speed: number; gravity: number; cw: number; ccw: number; translate: boolean; stretch: number; squash: number }
+export interface SpringGroup extends SpringSet { id: string; name: string; bones: string[]; preset?: string }
+// 10 presets, stiff -> rubbery, hefty -> wispy (Bounciness 0..100, Speed 0..100, Gravity -100..100, limits 0..180 deg, Stretch / Squash 0..100 %)
+export const SPRING_PRESETS: { id: string; name: string; note: string; s: SpringSet }[] = [
+  { id: "stiff", name: "Stiff", note: "barely moves, snaps back (antenna, stiff hat)", s: { bounce: 10, speed: 90, gravity: 0, cw: 25, ccw: 25, translate: false, stretch: 0, squash: 0 } },
+  { id: "firm", name: "Firm", note: "a short follow-through (ears, short hair)", s: { bounce: 30, speed: 70, gravity: 10, cw: 45, ccw: 45, translate: false, stretch: 0, squash: 0 } },
+  { id: "default", name: "Default", note: "a natural swing (tail, ponytail)", s: { bounce: 50, speed: 50, gravity: 20, cw: 70, ccw: 70, translate: false, stretch: 0, squash: 0 } },
+  { id: "bouncy", name: "Bouncy", note: "bounces several times (spring toy, antenna ball)", s: { bounce: 85, speed: 65, gravity: 10, cw: 80, ccw: 80, translate: false, stretch: 10, squash: 10 } },
+  { id: "rubbery", name: "Rubbery", note: "stretches and wobbles (rubber arm, noodle)", s: { bounce: 75, speed: 40, gravity: 15, cw: 120, ccw: 120, translate: false, stretch: 45, squash: 35 } },
+  { id: "jelly", name: "Jelly", note: "soft, squashes and stretches (jelly, belly, slime)", s: { bounce: 90, speed: 35, gravity: 5, cw: 60, ccw: 60, translate: true, stretch: 35, squash: 35 } },
+  { id: "heavy", name: "Hefty", note: "heavy, slow, droops (thick tail, sack, trunk)", s: { bounce: 25, speed: 20, gravity: 60, cw: 90, ccw: 90, translate: false, stretch: 5, squash: 5 } },
+  { id: "floppy", name: "Floppy", note: "loose and droopy (long ears, sleeve, sock)", s: { bounce: 35, speed: 30, gravity: 70, cw: 150, ccw: 150, translate: false, stretch: 0, squash: 0 } },
+  { id: "light", name: "Light", note: "light, quick flutter (ribbon, flag, cape)", s: { bounce: 60, speed: 75, gravity: 5, cw: 140, ccw: 140, translate: false, stretch: 0, squash: 0 } },
+  { id: "wispy", name: "Wispy", note: "drifts and floats (feather, smoke, hair strands)", s: { bounce: 70, speed: 25, gravity: -15, cw: 170, ccw: 170, translate: false, stretch: 15, squash: 5 } },
+];
+export const springOf = (id: string): SpringSet => ({ ...(SPRING_PRESETS.find((q) => q.id === id) ?? SPRING_PRESETS[2]).s });
+export function springGroups(p: Modifier["p"]): SpringGroup[] { return parsed<SpringGroup[]>(p.spr, []).filter((g) => g && Array.isArray(g.bones)); }
+// the physics constants of a setting: w = angular frequency (1/s), z = damping ratio, g = gravity (bone lengths / s^2: a short strand and a
+// long tail droop by the same angle)
+const physOf = (s: SpringSet) => ({ w: 2 * Math.PI * (0.35 + (Math.max(0, Math.min(100, s.speed)) / 100) * 5.6), z: 0.95 - (Math.max(0, Math.min(100, s.bounce)) / 100) * 0.9, g: (Math.max(-100, Math.min(100, s.gravity)) / 100) * 60 });
+const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+// the target's world matrix at frame k (keys of the target and its parents; no camera)
+export function worldAt(s: Scene, id: Id, k: number): Aff {
+  let n: SceneNode | undefined = s.nodes[id], m: Aff = [1, 0, 0, 1, 0, 0], d = 0;
+  while (n && d++ < 999) { m = affMul(affOf(poseNode(s, n, k).t), m); n = n.parent ? s.nodes[n.parent] : undefined; }
+  return m;
+}
+// a modifier's settings at frame k (its keyed settings applied)
+export function modPAt(s: Scene, m: Modifier, k: number): Modifier["p"] {
+  const tr = s.anim?.tracks[MODK + m.id]; if (!tr) return m.p; const p = { ...m.p };
+  for (const key in tr) { const v = valueAt(tr[key], k); if (v !== undefined) p[key.slice(2)] = v; }
+  return p;
+}
+// the cache key: the settings that do not change frame to frame + the keys + the target chain (WeakMap on the anim object)
+const simCache = new WeakMap<object, Map<string, { out: Map<string, Float32Array>; n: number }>>();
+const NOANIM = {};
+function cacheFor(s: Scene, key: string, frames: number, run: () => Map<string, Float32Array>) {
+  let m = simCache.get(s.anim ?? NOANIM); if (!m) simCache.set(s.anim ?? NOANIM, (m = new Map()));
+  let hit = m.get(key); if (!hit || hit.n < frames) { if (m.size > 40) m.clear(); hit = { out: run(), n: frames }; m.set(key, hit); }
+  return hit.out;
+}
+const chainKey = (s: Scene, id: Id) => { const ids: unknown[] = []; let n: SceneNode | undefined = s.nodes[id], d = 0; while (n && d++ < 99) { ids.push(n.id, n.t); n = n.parent ? s.nodes[n.parent] : undefined; } return JSON.stringify(ids); };
+const staticP = (p: Modifier["p"]) => JSON.stringify(Object.entries(p).filter(([k]) => !/^(r|s|x|y)_/.test(k) && k !== "intensity"));
+
+// simulate the spring groups of a free-bones modifier over frames 0..N: per spring bone per frame [dA, len ratio, head dx, dy]
+export function springSim(s: Scene, m: Modifier, N: number, fps: number): Map<string, Float32Array> {
+  const target = m.targets[0], key = m.id + "|" + staticP(m.p) + "|" + chainKey(s, target) + "|" + fps;
+  return cacheFor(s, key, N, () => {
+    const def = fbDef(m.p), groups = springGroups(m.p).filter((g) => g.bones.length), out = new Map<string, Float32Array>(); if (!groups.length || !def.bones.length) return out;
+    const gOf = new Map<string, SpringGroup>(); for (const g of groups) for (const b of g.bones) gOf.set(b, g);
+    const order = boneOrder(def.bones), by = new Map(def.bones.map((b) => [b.id, b])), SUB = 4, dt = 1 / fps / SUB;
+    const st = new Map<string, { p: [number, number]; q: [number, number]; hp: [number, number]; hq: [number, number] }>();      // tip now / before, head now / before (world)
+    for (const b of order) if (gOf.has(b.id)) out.set(b.id, new Float32Array((N + 1) * 4));
+    const step = (k: number, warm: boolean) => {
+      const W = worldAt(s, target, k), Wi = affInv(W), p = modPAt(s, m, k);
+      for (let sub = 0; sub < (warm ? 1 : SUB); sub++) {
+        const off: SpringOff = new Map();
+        for (const b of order) {
+          const g = gOf.get(b.id); if (!g) continue;
+          const pose = poseFb({ ...def, bones: def.bones.filter((q) => q.id === b.id || isAncestor(by, q.id, b.id)) }, p, off).get(b.id)!;      // driven by its (sprung) parents
+          const Hd = affApply(W, pose.H[0], pose.H[1]), Td = affApply(W, pose.T[0], pose.T[1]), ad = Math.atan2(Td[1] - Hd[1], Td[0] - Hd[0]), Ld = Math.hypot(Td[0] - Hd[0], Td[1] - Hd[1]);
+          let S = st.get(b.id); if (!S) { S = { p: [Td[0], Td[1]], q: [Td[0], Td[1]], hp: [Hd[0], Hd[1]], hq: [Hd[0], Hd[1]] }; st.set(b.id, S); }
+          const ph = physOf(g), damp = Math.min(0.9, 2 * ph.z * ph.w * dt), w2 = ph.w * ph.w * dt * dt, gy = ph.g * Ld * dt * dt;
+          // the head: fixed to where the keys put it, or (Translate) on its own spring
+          let H: [number, number] = [Hd[0], Hd[1]];
+          if (g.translate) { const hx = S.hp[0] + (S.hp[0] - S.hq[0]) * (1 - damp) + w2 * (Hd[0] - S.hp[0]), hy = S.hp[1] + (S.hp[1] - S.hq[1]) * (1 - damp) + w2 * (Hd[1] - S.hp[1]) + gy * 0.3; S.hq = S.hp; S.hp = [hx, hy]; H = [hx, hy]; }
+          // the tip (Verlet): pulled to where the keys put it, damped, gravity; then the limits (angle from the keyed direction, length)
+          let tx = S.p[0] + (S.p[0] - S.q[0]) * (1 - damp) + w2 * (Td[0] - S.p[0]), ty = S.p[1] + (S.p[1] - S.q[1]) * (1 - damp) + w2 * (Td[1] - S.p[1]) + gy;
+          let rel = wrap(Math.atan2(ty - H[1], tx - H[0]) - ad); rel = Math.max((-g.ccw * Math.PI) / 180, Math.min((g.cw * Math.PI) / 180, rel));
+          const L = Math.max(Ld * (1 - g.squash / 100), Math.min(Ld * (1 + g.stretch / 100), Math.hypot(tx - H[0], ty - H[1]))), a = ad + rel;
+          tx = H[0] + Math.cos(a) * L; ty = H[1] + Math.sin(a) * L; S.q = S.p; S.p = [tx, ty];
+          if (warm) S.q = S.p;
+          const h0 = affApply(Wi, Hd[0], Hd[1]), h1 = affApply(Wi, H[0], H[1]);
+          off.set(b.id, [rel, Ld > 1e-9 ? L / Ld : 1, h1[0] - h0[0], h1[1] - h0[1]]);
+        }
+        for (const [id, v] of off) out.get(id)!.set(v, k * 4);
+      }
+    };
+    for (let i = 0; i < 2 * fps; i++) step(0, true);      // settle at the first pose (gravity droop) before frame 0
+    for (let k = 0; k <= N; k++) step(k, false);
+    return out;
+  });
+}
+function isAncestor(by: Map<string, FBone>, a: string, b: string): boolean { let q = by.get(b), d = 0; while (q?.par && d++ < 200) { if (q.par === a) return true; q = by.get(q.par); } return false; }
+// the spring offsets at frame f (between whole frames: blended)
+export function springAt(s: Scene, m: Modifier, f: number, fps: number): SpringOff | null {
+  if (!springGroups(m.p).some((g) => g.bones.length) || m.p.sprOn === false) return null;
+  const N = Math.max(1, Math.ceil(Math.max(f, s.anim?.frames ?? 0))), sim = springSim(s, m, N, fps), out: SpringOff = new Map(), i0 = Math.max(0, Math.min(N, Math.floor(f))), i1 = Math.min(N, i0 + 1), t = Math.max(0, Math.min(1, f - i0));
+  for (const [id, a] of sim) { const v = (j: number) => a[i0 * 4 + j] * (1 - t) + a[i1 * 4 + j] * t; out.set(id, [v(0), v(1), v(2), v(3)]); }
+  return out;
+}
+
+// ---------------- spring on FFD ----------------
+// per FFD layer: sprOn, sprPreset / sprB / sprS / sprG (Bounciness, Speed, Gravity), sprAnchor (bottom / top / left / right / centre /
+// none: that side stays, the far side lags most), sprK (strength 0..2). The lattice points of the layer's grid lag in world space.
+export interface FfdSpring { on: boolean; s: SpringSet; anchor: string; k: number }
+export function ffdSpringOf(p: Modifier["p"]): FfdSpring | null {
+  if (p.sprOn !== true && p.sprOn !== 1 && p.sprOn !== "1") return null;
+  const s = springOf(String(p.sprPreset ?? "jelly"));
+  if (p.sprB !== undefined) s.bounce = num(p.sprB, s.bounce); if (p.sprS !== undefined) s.speed = num(p.sprS, s.speed); if (p.sprG !== undefined) s.gravity = num(p.sprG, s.gravity);
+  return { on: true, s, anchor: String(p.sprAnchor ?? "bottom"), k: num(p.sprK, 1) };
+}
+const anchorW = (anchor: string, u: number, v: number) => anchor === "bottom" ? 1 - v : anchor === "top" ? v : anchor === "left" ? u : anchor === "right" ? 1 - u : anchor === "centre" ? Math.min(1, Math.hypot(u - 0.5, v - 0.5) * 2) : 1;
+// moves (box units) per lattice point at frame f; driven(k) = the lattice points' moves from the keys at frame k (box units)
+export function ffdSpringPts(s: Scene, m: Modifier, nx: number, ny: number, B: { x0: number; y0: number; x1: number; y1: number }, f: number, fps: number, driven: (k: number) => number[]): number[] | null {
+  const sp = ffdSpringOf(m.p); if (!sp || !sp.k) return null;
+  const target = m.targets[0], N = Math.max(1, Math.ceil(Math.max(f, s.anim?.frames ?? 0))), key = "ffd|" + m.id + "|" + staticP(m.p) + "|" + chainKey(s, target) + "|" + fps + "|" + nx + "x" + ny + "|" + [B.x0, B.y0, B.x1, B.y1].join(",");
+  const sim = cacheFor(s, key, N, () => {
+    const w = B.x1 - B.x0 || 1, h = B.y1 - B.y0 || 1, n = nx * ny, ph = physOf(sp.s), SUB = 4, dt = 1 / fps / SUB, out = new Float32Array((N + 1) * n * 2);
+    const P = new Float64Array(n * 2), Q = new Float64Array(n * 2), wt = new Float64Array(n); let init = false;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) wt[j * nx + i] = anchorW(sp.anchor, i / (nx - 1), j / (ny - 1));
+    const run = (k: number, warm: boolean) => {
+      const W = worldAt(s, target, k), Wi = affInv(W), sc = Math.sqrt(Math.abs(W[0] * W[3] - W[1] * W[2])) || 1, d = driven(k), T = new Float64Array(n * 2);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, [x, y] = affApply(W, B.x0 + (i / (nx - 1) + (d[q * 2] ?? 0)) * w, B.y0 + (j / (ny - 1) + (d[q * 2 + 1] ?? 0)) * h); T[q * 2] = x; T[q * 2 + 1] = y; }
+      if (!init) { P.set(T); Q.set(T); init = true; }
+      for (let sub = 0; sub < (warm ? 1 : SUB); sub++) for (let q = 0; q < n; q++) {
+        const a = wt[q]; if (a <= 1e-6) { P[q * 2] = Q[q * 2] = T[q * 2]; P[q * 2 + 1] = Q[q * 2 + 1] = T[q * 2 + 1]; continue; }
+        const wq = ph.w * (1 + 1.5 * (1 - a)), damp = Math.min(0.9, 2 * ph.z * wq * dt), w2 = wq * wq * dt * dt, gy = ph.g * sc * h * dt * dt * a * 0.05;
+        for (const c of [0, 1]) { const x = P[q * 2 + c] + (P[q * 2 + c] - Q[q * 2 + c]) * (1 - damp) + w2 * (T[q * 2 + c] - P[q * 2 + c]) + (c ? gy : 0); Q[q * 2 + c] = warm ? x : P[q * 2 + c]; P[q * 2 + c] = x; }
+      }
+      for (let q = 0; q < n; q++) { const a = affApply(Wi, P[q * 2], P[q * 2 + 1]), b = affApply(Wi, T[q * 2], T[q * 2 + 1]); out[(k * n + q) * 2] = (a[0] - b[0]) / w; out[(k * n + q) * 2 + 1] = (a[1] - b[1]) / h; }
+    };
+    for (let i = 0; i < 2 * fps; i++) run(0, true);
+    for (let k = 0; k <= N; k++) run(k, false);
+    return new Map([["pts", out]]);
+  }).get("pts")!;
+  const n = nx * ny, i0 = Math.max(0, Math.min(N, Math.floor(f))), i1 = Math.min(N, i0 + 1), t = Math.max(0, Math.min(1, f - i0)), out: number[] = new Array(n * 2);
+  for (let q = 0; q < n * 2; q++) out[q] = (sim[i0 * n * 2 + q] * (1 - t) + sim[i1 * n * 2 + q] * t) * sp.k;
+  return out;
+}
