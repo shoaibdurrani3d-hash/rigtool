@@ -11,7 +11,7 @@ import { newMod, type Modifier } from "../core/mods";
 import { affApply, affInv, worldAff } from "../core/geom";
 import { bonesOf, targetBox } from "../core/deform";
 import { boneOrder, connected, fbDef, poseFb, springAt, springGroups, springOf, SPRING_PRESETS, type FBone, type SpringGroup } from "../core/freeBones";
-import { rootOf, setKey } from "../core/anim";
+import { newAnim, rootOf, setKey } from "../core/anim";
 import { hitTest } from "./hit";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -30,7 +30,7 @@ export const fbTarget = (sc: Scene): Id | null => { const id = S().selection[0];
 export const fbMod = (sc: Scene, target: Id | null): Modifier | null => (target ? bonesOf(sc, target)[0] ?? (sc.mods ?? []).find((m) => m.type === "bones" && m.targets[0] === target) ?? null : null);
 function ensureMod(sc: Scene, target: Id): { scene: Scene; m: Modifier } {
   const m = fbMod(sc, target); if (m) return { scene: sc, m };
-  const n = newMod("bones", [target]); return { scene: { ...sc, mods: [...(sc.mods ?? []), n] }, m: n };
+  const n = newMod("bones", [target]); return { scene: { ...sc, anim: sc.anim ?? newAnim(), mods: [...(sc.mods ?? []), n] }, m: n };
 }
 const setP = (sc: Scene, id: string, patch: Partial<Modifier["p"]>): Scene => ({ ...sc, mods: (sc.mods ?? []).map((m) => (m.id === id ? { ...m, p: { ...m.p, ...patch } as Modifier["p"] } : m)) });
 const writeBones = (sc: Scene, id: string, bones: FBone[]) => setP(sc, id, { bones: JSON.stringify(bones.map((b) => ({ ...b, h: b.h.map((v) => Math.round(v * 100) / 100), t: b.t.map((v) => Math.round(v * 100) / 100) }))) });

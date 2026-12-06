@@ -1,7 +1,7 @@
 // V6 FFD on the scene: making an FFD layer on a target, writing keys, applying a library clip (its keys + the object's own moves)
 import type { Id, Scene } from "./types";
 import { newMod, type Modifier } from "./mods";
-import { setKey, valueAt } from "./anim";
+import { newAnim, setKey, valueAt } from "./anim";
 import { ffdLayersOf, targetBox } from "./deform";
 import { rigOf, setRig } from "./rig";
 import { parseKeys, type FfdCurve, type FfdKey } from "./ffd";
@@ -18,7 +18,7 @@ const boxStr = (b: Box) => [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 10
 export function addFfdLayer(s: Scene, target: Id, name: string, p: Partial<Modifier["p"]> = {}): { scene: Scene; id: string } {
   const other = ffdLayersOf(s, target)[0], m = newMod("ffd", [target]);
   m.name = name; m.p = { ...m.p, box: other?.p.box ?? boxStr(restBox(s, target)), ...p } as Modifier["p"];
-  return { scene: { ...s, mods: [...(s.mods ?? []), m] }, id: m.id };
+  return { scene: { ...s, anim: s.anim ?? newAnim(), mods: [...(s.mods ?? []), m] }, id: m.id };      // the scene gets its timeline (its playhead drives the keys)
 }
 export const ffdMod = (s: Scene, id: string) => (s.mods ?? []).find((m) => m.id === id && m.type === "ffd");
 export function setFfdP(s: Scene, id: string, patch: Partial<Modifier["p"]>): Scene {

@@ -85,7 +85,7 @@ export const useApp = create<AppState>((set, get) => ({
   story: false,
   ghosts: { on: false, before: 2, after: 2, step: 2, alpha: 0.35 },
   frame: 0,
-  setFrame: (f) => { const s = get(), A = s.doc.scene.anim, fr = Math.max(0, Math.round(A ? Math.min(A.frames, f) : f)); set({ frame: fr, time: A ? fr / A.fps : s.time, doc: { ...s.doc, scene: applyPose(s.doc.scene, fr, focusRoots(s.doc.scene)) } }); },      // A2: with a layer soloed only it (+ what it needs) is computed
+  setFrame: (f) => { const s = get(), A = s.doc.scene.anim, fr = Math.max(0, Math.round(A ? Math.min(A.frames, f) : f)); set({ frame: fr, time: fr / (A?.fps ?? 24), doc: { ...s.doc, scene: applyPose(s.doc.scene, fr, focusRoots(s.doc.scene)) } }); },      // A2: with a layer soloed only it (+ what it needs) is computed
   fillColor: "#4a7bc0",
   time: 0,
   playing: false,
