@@ -511,6 +511,34 @@ seen from any side, live on the character, then written to the timeline.
   moves; Z amount -> size; turn with the motion -> view keys; lock to hip; a small BVH parsed + mapped + applied) + browser (open the
   panel, pick a motion, live preview on the canvas, drag the camera on the ring, every tab's controls, Apply -> keys, one undo, Cancel
   leaves nothing, camera tracking keys) + the motion check on panel output at 8 angles.
+### V7 plan (proposed 2026-12-06, waiting for approval): the owner's base character + Cartoon Animator style sprite hands / feet
+Owner: "I have added the character that need to be used as base model in app and in your testing of pose, animation and motion tools.
+In the character I have added Head, Body, arm_L, arm_R, hand_L, hand_R, leg_R, leg_L, foot_L, foot_R. I want this system to work exactly
+as cartoon animator. For hand and foot I want the same sprite system where we can change the hand and foot with some image slider like
+in blender addon, that's what cartoon animator is using, or we can create new shape in Character View Editor."
+- **Base model:** the owner's charactorMain.svg (hoodie, jeans, front view) becomes a built-in character: Character mode > New character >
+  **Base model** (the stick person stays in the list). Its 10 groups bind to the biped bones by name: head -> head (+ neck), body -> chest
+  + hips, arm_L / arm_R -> upper + lower arm (one drawing bent at the elbow with the V3 bend mesh), leg_L / leg_R -> thigh + shin (bent
+  at the knee), hand_L / hand_R -> hand SPRITE parts, foot_L / foot_R -> foot SPRITE parts. Joints auto-fitted (shoulder at the sleeve
+  top, elbow half way, wrist at the cuff; hip, knee, ankle). Every character test (pose, 3D Motion, record, library motions, FFD on a
+  character) uses this model from then on.
+- **Sprite parts (the CTA sprite switch):** a part can hold several drawings ("sprites"): fist, open, point... Selecting the part shows an
+  **image slider** in the sidebar - a strip of thumbnails you scroll / drag through (like the Blender image-switch add-on); the one under
+  the marker is shown; ◆ keys it at the playhead (a step key on the part's "rig.s.<part>" row; the timeline row shows small thumbnails
+  at its keys). [ / ] = previous / next sprite. Each sprite can have its own drawing per turn view (front / 3/4 / side / back, V4).
+  The pivot (wrist / ankle) is set per sprite, so a new hand still sits on the arm.
+- **Starter sprites in the base model's style:** hands x 12 (relaxed, open, fist, point, thumbs up, peace, OK, grip / hold, wave, palm up,
+  claw, pinch) and feet x 6 (flat, tiptoe, heel, side, lifted, back); left ones mirrored from the right; drawn as SVG in the same flat
+  colours as the owner's file.
+- **Character View Editor - new shapes:** + Sprite: import an SVG / PNG, duplicate one and edit it (pen / direct select / shape tools),
+  or draw a new one; rename, reorder, delete; set its pivot; per view.
+- **Pose tools:** the pose library and hand-gesture presets carry sprite choices; Copy / Paste pose and Motion record key them too.
+  3D Motion / BVH fingers -> the nearest hand sprite comes later (V7b).
+- **Questions for the owner:** (1) is "_L" the character's OWN left (the right of the picture in a front view) or the left of the picture?
+  In the file arm_L is on the picture's left (x 0..65), so I would read the names as picture sides unless told otherwise; (2) shall I draw
+  the 12 + 6 starter sprites in the file's style, or will you send the drawings; (3) Base model as the default New character?
+- **Process:** this plan -> mockup m14 (the image slider in the sidebar, the sprite strip on the timeline, the editor's + Sprite) ->
+  approval -> build (a new session: one feature per session).
 ### V6 plan rev 2 (2026-12-06, owner: "the ffd modifiers you are adding are ... just showing scale x and y stretches not the proper custom look cartoon animator give ... I need exactly the same style of FFD with same or better quality"; "don't start creating things, first tell me how"; with the Enlivening Moves video: "check the presets we need to have in library, create all of them") - replaces the cage maths and the presets of the plan below; the rest of it (card, layers, keys, clips, on top of bones, spring in V6b, no part targets yet) stays
 Why the first try looked cheap: it used a Bezier (Bernstein) cage - the art never reaches the points you move, every point pulls a little on
 the whole object, so every edit reads as an overall X / Y stretch; and its presets were formulas (scale about a line), not shaped motions.
@@ -549,6 +577,11 @@ layers stack (Additive) with an overall intensity; clips work on any prop / pict
   The editor's quick shapes (the ~40 the owner chose: basic, squash & stretch, shear, convex / concave) become one-click cage shapes /
   short motions made with the same shape tools.
 - **Thumbnails:** drawn with the real engine on a sample blob; they play on hover; hover also previews on the selected object.
+- **Done so far (2026-12-06):** engine + GPU cage warp + 16 clips (2edb815); "add option to add as many rows and columns we want to make it
+  smooth and some extra smoothing options" -> grids up to 64 x 64, Softness (exact <-> extra smooth B-spline, corners exact), Mesh detail
+  Normal / Fine / Ultra, subdivide, relax (6a31ff1); "make the dino animation with high smooth quality ... without any edges issues" -> a
+  fine GPU mesh by default under FFD (the neck outline had small facets), stretched parts drawn sharper, a 6.5 s dinosaur showcase at 2x
+  (c7b0134; tests/browser/ffd-dino.cjs, the owner's art is passed in with ART=dir, not kept in the repo).
 - **Order:** (1) this plan; (2) the engine + unit tests; (3) about 12 clips across the tabs + a side-by-side video old cage vs new
   cage (head lunge, head turned up, squash) on a character and a prop -> the owner approves the look; (4) every clip + the editor
   (card, cage tool, timeline rows, library, clips).
