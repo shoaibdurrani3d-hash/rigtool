@@ -9,6 +9,8 @@ import type { Id, Scene, SceneNode } from "../core/types";
 import { FXK, LITK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
+import { parseKeys } from "../core/ffd";
+import { fbDef } from "../core/freeBones";
 import { audioOf, durationOf, newClipId, peaks, type AudioClip } from "../core/audio";
 import { SFX } from "../core/sfx";
 import { setCaptions } from "../core/captions";
@@ -27,10 +29,15 @@ let keyClip: KeyClip[] = [];      // the key clipboard (Ctrl+C / Ctrl+V while th
 // rows for things that are not scene nodes: modifiers, lights, FX layer settings (each param: track prop id, label, step, number / colour)
 type SRow = { id: Id; name: string; cls: string; ps: { pid: string; label: string; step?: number; kind: "num" | "color" }[] };
 function specialRows(scene: Scene): SRow[] {
-  const out: SRow[] = (scene.mods ?? []).map((m) => ({ id: MODK + m.id, name: modMeta(m.type).icon + " " + m.name, cls: "modrow", ps: modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node).map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: "num" as const })) }));
+  const out: SRow[] = (scene.mods ?? []).map((m) => ({ id: MODK + m.id, name: modMeta(m.type).icon + " " + m.name + (m.targets[0] && scene.nodes[m.targets[0]] && (m.type === "ffd" || m.type === "bones") ? " · " + scene.nodes[m.targets[0]].name : ""), cls: "modrow", ps: [...modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node).map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: "num" as const })), ...boneRows(scene, m)] }));
   for (const l of scene.lights ?? []) out.push({ id: LITK + l.id, name: "💡 " + l.name, cls: "lightrow", ps: lightPropsFor(l).map((q) => ({ pid: q.id, label: q.label, step: q.step, kind: q.kind })) });
   for (const id of scene.root) { const fx = fxOf(scene.nodes[id]); if (fx) out.push({ id: FXK + id, name: FX_ICON[fx.kind] + " " + scene.nodes[id].name, cls: "fxrow", ps: FX_FIELDS[fx.kind].filter((q) => q.type === "num" || q.type === "color").map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: q.type === "color" ? "color" as const : "num" as const })) }); }
   return out;
+}
+// V6b: a free-bones modifier's keyed bones (turn / length / move), named after the bones
+function boneRows(scene: Scene, m: { id: string; type: string; p: Record<string, unknown> }): SRow["ps"] {
+  if (m.type !== "bones") return []; const tr = scene.anim?.tracks[MODK + m.id] ?? {}, names = new Map(fbDef(m.p as never).bones.map((b) => [b.id, b.n])), what: Record<string, string> = { r: "turn", s: "length", x: "move x", y: "move y" };
+  return Object.keys(tr).filter((k) => /^p\.[rsxy]_/.test(k)).sort().map((k) => ({ pid: k, label: `🦴 ${names.get(k.slice(4)) ?? "?"} ${what[k[2]]}`, step: k[2] === "s" ? 0.01 : 0.1, kind: "num" as const }));
 }
 export const tl = { sel: [] as KSel[], focus: false, scaling: false, clear: () => {}, selectAll: () => {} };
 // the property being worked on: its bone / object lights up on the canvas (a character bone row selects that bone for the Pose tool)
@@ -307,7 +314,8 @@ export function Timeline() {
             </div>; })}
           {graphOn ? null : specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
             return <div key={id} className="tl-lanes">
-              <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(scene, id).map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}</div>
+              <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(scene, id).map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}
+                {(() => { const m = (scene.mods ?? []).find((q) => MODK + q.id === id); return m?.type === "ffd" ? parseKeys(m.p.keys).map((k) => <span key={"ffd" + k.f} className={"kf ffdk" + (k.f === frame ? " now" : "")} data-ffdk={k.f} style={{ left: X(k.f) }} title={`FFD key at ${k.f} (${k.c ?? "smooth"}) - click to go there; edit in Animate > FFD`} onPointerDown={(e) => { e.stopPropagation(); S().setFrame(k.f); }} />) : null; })()}</div>
               {o ? sr.ps.map((pp) => <div key={pp.pid} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[pp.pid] ?? []).map((k) => diamond(k, id, pp.pid))}</div>) : null}
             </div>; })}
           {graphOn ? null : <div className="tl-lanes"><div className="tl-lane layer" onPointerDown={laneDown} />

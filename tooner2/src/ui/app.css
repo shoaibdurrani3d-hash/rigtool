@@ -628,3 +628,14 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .m3-q { margin-left: auto; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1px solid #4a4c58; color: var(--dim); font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; cursor: help; } .m3-q:hover { color: #fff; border-color: var(--accent); }
 .t2-m3right { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden; }
 .m3-side-hd b { white-space: nowrap; } .m3-side-hd .dim { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* V6 / V6b Animate mode: FFD editor, bones, spring */
+.ffd-panel .row, .bone-panel .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 2px 0; }
+.ffd-layer, .fb-bone { flex-wrap: nowrap !important; } .ffd-layer input:not([type]), .ffd-name, .fb-bone input { flex: 1; min-width: 0; }
+.fb-bone { cursor: pointer; border-radius: 4px; } .fb-bone.on, .ffd-layer.on { background: rgba(77,163,255,0.14); }
+.ffd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 4px 0; }
+.ffd-grid button { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; padding: 3px 2px; min-width: 0; white-space: normal; line-height: 1.15; }
+.ffd-grid svg { color: var(--dim); } .ffd-mine { display: flex; flex-direction: column; } .ffd-tabs button, .spr-presets button { font-size: 11px; padding: 2px 6px; }
+.ffd-rts button.on, .fb-modes button.on, .ffd-tabs button.on, .spr-presets button.on { background: var(--accent, #4da3ff); color: #fff; }
+.spr-presets { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0; } .spr-group { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 6px; margin-top: 6px; }
+.ffd-keys { max-height: 160px; overflow: auto; } .anim-start button { text-align: left; margin: 3px 0; width: 100%; }
+.kf.ffdk { background: #ff9a3c; width: 10px; height: 10px; margin-left: -5px; top: 5px; transform: rotate(45deg); cursor: pointer; z-index: 3; outline: 1px solid #a14d00; } .kf.ffdk.now { background: #ff4d64; }

@@ -1,2 +1,38 @@
-import { placeholder } from "./placeholder";
-export default placeholder("animate", "Animate", "Stage 6", ["Timeline with keys for everything", "Springs, overshoot, bounce, wobble", "Pose and clip library, direction guide", "Pose by drawing simple shapes"]);
+// Animate mode (V6 / V6b, Cartoon Animator's animation tools): ▦ FFD Editor (lattice keys, falloff, presets, clips, Spring on FFD),
+// 🦴 Free bones (bones + pins on any object or part), 🤸 Pose bones (FK / IK / move / stretch keys) with Spring groups. The timeline (under
+// the canvas) plays it all; scrubbing, playback and export agree.
+import { useApp } from "../ui/store";
+import { ffdTool, FfdPanel } from "../ui/ffdEditor";
+import { boneEditTool, bonePoseTool, BonePanel } from "../ui/boneEditor";
+import { lifecycle } from "./placeholder";
+import type { ModeModule } from "./registry";
+
+function Panel() {
+  const tool = useApp((s) => s.tool);
+  if (tool === "ffd") return <FfdPanel />;
+  if (tool === "fbones") return <BonePanel />;
+  if (tool === "fpose") return <BonePanel pose />;
+  return <>
+    <h4>Animate</h4>
+    <p className="dim">Select an object, then pick a tool:</p>
+    <div className="col anim-start">
+      <button onClick={() => useApp.getState().setTool("ffd")}>▦ FFD Editor (F) - bend it with a lattice, presets, clips</button>
+      <button onClick={() => useApp.getState().setTool("fbones")}>🦴 Free bones (Shift+B) - put bones and pins on it</button>
+      <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Pose bones (P) - animate the bones, springs react</button>
+    </div>
+    <p className="dim">Open the timeline (under the canvas) to see the keys; Space plays.</p>
+  </>;
+}
+const mode: ModeModule = {
+  id: "animate",
+  tools: [
+    { id: "select", label: "Select", key: "V", group: "Select", hint: "Select and move objects" },
+    { id: "ffd", label: "FFD Editor", key: "F", group: "Deform", hint: "A lattice round the object: drag points (falloff bends round them), W / E / T move / rotate / scale, M mirror, R reset, A average, 1-6 presets; every edit is a key at the playhead", handler: ffdTool },
+    { id: "fbones", label: "Free bones", key: "Shift+B", group: "Bones", hint: "Bone editor: click, click... = a chain of bones on the object; Add Pin holds an area; Edit drags joints", handler: boneEditTool },
+    { id: "fpose", label: "Pose bones", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; springs react when playing", handler: bonePoseTool },
+  ],
+  Panel,
+  activate: () => lifecycle.push({ id: "animate", ev: "activate", at: performance.now() }),
+  deactivate: () => lifecycle.push({ id: "animate", ev: "deactivate", at: performance.now() }),
+};
+export default mode;
