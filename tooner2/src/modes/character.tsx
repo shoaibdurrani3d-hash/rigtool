@@ -25,7 +25,8 @@ import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
-import { Motion3DWindow, open3DMotion } from "../ui/motion3dPanel";
+import { Motion3DSide, Motion3DWidget, open3DMotion, useM3 } from "../ui/motion3dPanel";
+import { rightSlot } from "../ui/rightSlot";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
@@ -571,6 +572,14 @@ export function fitTemplate(s: Scene, charId: Id, template: string): Scene {
 }
 setCharMakers({ fit: fitTemplate, importSvg: importCharacter, rigSel: rigSelection, partViews: PartViews, studio: (cid) => { setCharMode("edit"); requestAnimationFrame(() => openStudio(cid)); } });
 turnSlots.canvas = CanvasTurn;
+turnSlots.extra.push(Motion3DWidget);      // V5.1: the 3D widget floats on the main canvas while 3D Motion is open
+// V5.1: 3D Motion's settings take the right sidebar while it is open (Character mode); its Pose tab carries Pose mode's own cards
+function RightM3({ fallback }: { fallback: React.ReactNode }) {
+  const open = useM3((q) => q.open), ids = useM3((q) => q.ids), mode = useApp((s) => s.mode), sc = useApp((s) => s.doc.scene), id = ids[0], rig = id ? rigOf(sc.nodes[id]) ?? undefined : undefined;
+  if (!open || mode !== "character") return <>{fallback}</>;
+  return <div className="t2-m3right"><Motion3DSide poseCards={id && rig ? <><Card id="m3pose" title="Pose" demo={["pose", "keying"]}><PoseCard id={id} rig={rig} /></Card><Card id="m3lib" title="Pose library" note="665 poses · Save pose" demo={["library"]}><LibraryBox id={id} rig={rig} /></Card></> : null} /></div>;
+}
+rightSlot.C = RightM3;
 wireCharMode();      // V2: Object / Edit / Pose (ui/charMode.ts)
 // 🦴 Character Editor… - always at the top of Build & rig: the selected character, the only one, or pick one (also: double-click a
 // character with the Select tool)
@@ -691,7 +700,7 @@ function Panel() {
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><Motion3DWindow />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor />
     <ModeBar mode={mode} />
     <div className="char-body">
       <ToolOptions tool={tool} />

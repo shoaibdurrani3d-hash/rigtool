@@ -1198,3 +1198,26 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   projection (shorter, the lean shows more) instead of the blend's "only shorter"; all rig unit tests (21 files, 105) and the V4 motion
   check (walk / run / jump x 8 views x 3 kinds: ground, joints, no pops, no flicker; the biggest turning step 9.5 % -> 4.3 %) pass;
   browser c1rig, c19views, c4round, c20motion3d all ok. Not run: the full suites, the desktop app.
+
+### V5.1b / V5.1c DONE (2026-12-06): 3D Motion on the main canvas, Pose tab, Motion record, keyable 3D camera (owner's video: "keep it on the canvas and when click 3d motion just show the widget and the settings in right hand sidebar"; defaults used: the widget floats on the canvas, Reduce keys 60 %)
+- The V5 window (Motion3DWindow, its own canvas) is gone: Pose mode > 🎥 3D motion puts the 3D widget on the main canvas (`turnSlots.extra`
+  in turnGrid.tsx, drawn by Viewport) and the settings in the right sidebar (`rightSlot` in src/ui/rightSlot.ts: App's `RightSide` renders
+  Character mode's `RightM3` while 3D Motion is open). One canvas plays it, with the normal timeline.
+- motion3dPanel.tsx rewritten: store `useM3` (tab motions / pose / proj / motion / body / camera, session, widget, rec); a session previews
+  without history and commits once ("3D motion: X" / "Change 3D motion: X"). Bands: `rig.m3.bands` (M3Band: source, settings, start, end)
+  shown as green spans on the character's timeline row (Timeline.tsx `.m3-band`, click = edit); Remove takes the band and its keys away
+  (clearMotion3D). Esc: stop recording, else cancel the session, else close.
+- Keyable 3D camera: track `rig.m3cam` (CAM3) on the character; ◆ next to the angle keys / unkeys it; with keys applyMotion3D sees each
+  frame from its keyed angle (a view key every frame; root travel uses that frame's projection). Camera edits remake the bands.
+  Timeline row "3D camera (projection)".
+- Widget: SVG 330 x 230, orbit (drag the empty space / ⟳ 45 deg, ⌂ home), the camera ring (drag = projection), joints: IK (a hand / foot
+  pulls its chain, damped Gauss-Newton, 4 rounds) or FK (the bone turns); drags throttled to one solve per frame; auto-key on release.
+- Pose tab: widget posing, Copy / Paste pose, Pose mode's pose cards. Motion record (src/ui/motionRec.ts `recState`, shared with the canvas
+  bone tool): plays from the playhead at 0.25 / 0.5 / 1x, the held bones are keyed every frame (at most 2 frames per refresh so a slow solve
+  never races ahead), each pass ends with reduceKeys (Ramer-Douglas-Peucker, tolerance = Reduce % x 2 / 100 deg) and one undo
+  "Record: ..."; count-in, loop. boneTool.ts: a drag while recording previews and feeds recState instead of committing.
+- Tests: unit motion3dCam.test.ts (3: camera keys turn the view frame by frame, clearMotion3D only inside its range, reduceKeys keeps the
+  fewest keys within tolerance) + motion3d, true3d, rig3, backArms, motionViews, charViews (41 pass); browser c20motion3d.cjs rewritten
+  (19 checks: sidebar + widget, no second canvas, add / chain / edit / remove bands, camera keys, orbit, IK / FK, copy / paste, record
+  with the widget and with a canvas drag, BVH) all ok. Not run: c1rig / c16v1 / c19views / c4round (bone tool and timeline changed),
+  the full suites, the desktop app. Known: one widget solve takes about 22 - 55 ms (the 3D dummy is rebuilt twice per step).

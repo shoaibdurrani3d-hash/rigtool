@@ -54,6 +54,7 @@ export function TurnGrid({ view, pitch = 0, rows = 3, owned, onSet, onEnd, dotCl
 const useTurnShow = create<{ on: boolean }>(() => ({ on: (() => { try { return localStorage.getItem("t2.turnWidget") !== "0"; } catch { return true; } })() }));
 export const turnSlots = {
   canvas: null as null | ((p: { box: HTMLDivElement | null }) => React.ReactElement | null),
+  extra: [] as ((p: { box: HTMLDivElement | null }) => React.ReactElement | null)[],      // more floating widgets on the canvas (V5.1: the 3D widget)
   shown: () => useTurnShow.getState().on,
   show: (on: boolean) => { useTurnShow.setState({ on }); try { localStorage.setItem("t2.turnWidget", on ? "1" : "0"); } catch { /* */ } },
   useShown: () => useTurnShow((q) => q.on),

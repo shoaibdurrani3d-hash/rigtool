@@ -99,17 +99,33 @@ The **🦴 Character Editor** goes step by step. The steps are at the top: the c
 ## 6. 3D Motion → 2D (walk, run, turn from any angle)
 
 Any motion of the library, or a BVH motion file, plays on the 2D character as if a camera filmed it from an angle you choose.
+Everything happens on the main canvas, with the normal timeline: a small **3D widget** floats on the canvas and the settings
+are in the right sidebar.
 
 1. **Pose** mode > **Library** card > **🎥 3D motion…** (or right-click a motion in the list). Select several characters first to
-   give them all the same motion and settings.
-2. Pick a motion on the left (search, category chips). **Mine** keeps your imported files; **📂 Import BVH / FBX motion…** reads a
-   BVH file (Mixamo, CMU, Truebones, Blender, Cascadeur): its joints are found by their names. FBX comes next (V5b).
-3. **Projection**: drag the 🎥 round the ring (the dial, or the camera in the **3D view**), type the angle or click a chip:
+   give them all the same motion and settings. The widget appears on the canvas (drag it by ⠿, fold it, ✕ closes it) and the
+   sidebar shows six tabs: **Motions, Pose, Projection, Motion, Body, Camera**.
+2. **Motions** tab: pick a motion (search, category chips). **Mine** keeps your imported files; **📂 Import BVH / FBX motion…**
+   reads a BVH file (Mixamo, CMU, Truebones, Blender, Cascadeur): its joints are found by their names. FBX comes next.
+   It plays live on the canvas from the playhead - nothing is saved yet. **✓ Add to timeline** writes its keys (one Undo
+   removes them all); **Cancel** (or Esc) keeps nothing.
+3. **Bands on the timeline**: each added motion is a green band on the character's row. Click a band (or its line under
+   **Bands** in the Motions tab) to change it: its settings come back, **✓ Apply changes** remakes it, **Remove 3D motion**
+   takes the band and its keys away. Add the next motion with the playhead after the first one to chain them (walk → run → jump).
+4. **Projection** tab: drag the 🎥 round the ring (the dial, or the camera ring in the widget), type the angle or click a chip:
    Front 0, ¾ R 45, Side R 90, ¾ back 135, Back 180, Side L -90. The character's 360 views (step 6) switch by themselves.
-   **Turn with the motion**: a turning 3D body turns the 2D character too. **Lock to hip**: follow every turn of the hips exactly.
-4. **Motion** tab: ground offset (lower = crouched), foot contact (planted feet never slide), hand contact, root motion (moves across
-   or in place), flip body, speed. **Body** tab: how much neck / torso / hip motion to take, **Enable Z axis** (toward the camera =
-   bigger), foot rotation, back character. **Camera** tab: camera tracking (the scene camera follows: X only or X + Y, smooth, lead) -
-   with Side L -90 it is a side-scroller.
-5. It plays live on the canvas (▶, loop, 0.5× / 1× / 2×, Space) - nothing is saved yet. **Apply to timeline** writes keys from the
-   playhead (one Undo removes them all); **Cancel** keeps nothing.
+   **◆** next to the angle keys the **3D camera** at the playhead: with two or more keys the camera moves during the motion
+   (the timeline shows a **3D camera (projection)** row; ◆ again removes the key). **Turn with the motion**: a turning 3D body
+   turns the 2D character too. **Lock to hip**: follow every turn of the hips exactly.
+5. **Motion** tab: ground offset (lower = crouched), foot contact (planted feet never slide), hand contact, root motion (moves
+   across or in place), flip body, speed, loops, blend in. **Body** tab: how much neck / torso / hip motion to take, **Enable
+   Z axis** (toward the camera = bigger), foot rotation, back character. **Camera** tab: camera tracking (the scene camera
+   follows: X only or X + Y, smooth, lead) - with Side L -90 it is a side-scroller.
+6. **Pose** tab - make your own poses: drag a joint in the widget. **IK** = a hand / foot pulls its arm / leg, **FK** = the
+   bone under the joint turns. Drag the empty space (or ⟳) to orbit and pose from any side; ⌂ goes back to the start view.
+   Auto-key keys it at the playhead. **Copy pose / Paste pose** carries a pose to another frame or character, and the Pose
+   mode cards (pose library, mirror, key) are there too.
+7. **Motion record** (Pose tab): set the speed (0.25× / 0.5× / 1×), press **● Record** - the timeline plays from the playhead.
+   Drag a bone, a hand or a foot (on the canvas or in the widget) and it is keyed on every frame while you hold it; let go and
+   drag another one on the next pass (**Loop the range**). **Reduce keys** (60 % by default) keeps the fewest keys that stay
+   within about a degree; 0 % keeps every frame. **■ Stop** or Esc ends it. Each pass is one Undo.

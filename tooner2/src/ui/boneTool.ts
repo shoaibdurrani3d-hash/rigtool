@@ -18,6 +18,7 @@ type Sel = { char: Id; bone: string } | null;
 // sel = the bone the panel shows; multi = every selected bone of that character (drag a box over bones, Shift+click adds): I keys them
 type BState = { sel: Sel; multi: string[]; restEdit: boolean; autoKey: boolean };
 export const useBones = create<BState & { set: (p: Partial<BState>) => void }>((set) => ({ sel: null, multi: [], restEdit: false, autoKey: false, set: (p) => { if (p.autoKey !== undefined) rigAuto.on = p.autoKey; set(p); } }));      // Auto-key on = every character value that changes gets a key (core/anim rigAuto)
+import { recState } from "./motionRec";
 const S = () => useApp.getState();
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 // every bone of a character on the canvas: head, tip (view units). In a mirrored view the drawn bones are the twin's (left / right
@@ -118,7 +119,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         const sc = S().doc.scene, h = hit(sc, p);
         if (!h) { if (!fit) box = { x0: p.wx, y0: p.wy, x1: p.wx, y1: p.wy, add: p.shift }; else useBones.getState().set({ sel: null, multi: [] }); return; }      // empty space: drag a box over bones
         if (!fit && p.shift) { const B = useBones.getState(), m = B.sel?.char === h.char ? B.multi : []; const multi = m.includes(h.bone) ? m.filter((q) => q !== h.bone) : [...m, h.bone]; B.set({ sel: { char: h.char, bone: h.bone }, multi }); S().select([h.char]); S().say(`${multi.length} bone${multi.length === 1 ? "" : "s"} selected - press I to key them`); return; }
-        if (S().playing) useApp.setState({ playing: false });      // keys never fight a drag
+        if (S().playing && !recState.on) useApp.setState({ playing: false });      // keys never fight a drag (except Motion record)
         useBones.getState().set({ sel: { char: h.char, bone: h.bone }, multi: [h.bone] }); S().select([h.char]);
         const r = rigOf(sc.nodes[h.char])!, b = r.bones.find((q) => q.id === h.bone)!, now = performance.now();
         if (!fit && h.what === "tip" && isIkEnd(r, b) && now - last < 350) {      // double-click a hand / foot: pin / unpin
@@ -135,13 +136,18 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         if (!p.buttons) return;
         const [x, y] = local(drag.base, drag.char, p), d = drag;
         if (fit) { S().preview(fitJoint(d.base, d.char, d.bone, d.what === "head" ? "head" : "tip", x, y)); return; }
-        S().preview(setRig(d.base, d.char, (r0): Rig => inView(r0, d.bone, (r, bid) => {      // in the view's rig (mirrored views: the twin)
+        const pose = (base: Scene) => setRig(base, d.char, (r0): Rig => inView(r0, d.bone, (r, bid) => {      // in the view's rig (mirrored views: the twin)
           const { a } = viewSide(r.view), b = r.bones.find((q) => q.id === bid)!;
           if (d.what === "hips") { const m0 = poseBones(r, a).get(b.id)!; return moveRoot(r, x - m0[4], y - m0[5], a); }      // r = the start of the drag
           if (d.ik) { const c = ikChain(r, bid); if (c) { const pins = r.pins?.[bid] ? { ...r.pins, [bid]: pinFrom(r, bid, x, y, a) } : r.pins; return { ...solveIK2({ ...r, pins: undefined }, c[0], c[1], x, y, a), pins }; } }
           const m = poseBones(withPins(r, a), a).get(b.id)!, want = (Math.atan2(y - m[5], x - m[4]) * 180) / Math.PI, now = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
           return clampRig(turnBone(r, b.id, (((want - now) % 360) + 540) % 360 - 180, a));      // as seen: split into side turn / forward swing
-        })));
+        }));
+        if (recState.on) {      // V5.1 Motion record: onto the frame now (the timeline plays); the recorder keys the held bones every frame
+          const r0 = rigOf(S().doc.scene.nodes[d.char]), c = d.ik && r0 ? ikChain(r0, d.bone) : null, hips = r0?.bones.find((q) => !q.parent)?.id;
+          recState.held = { char: d.char, bones: d.what === "hips" && hips ? [hips] : c ? [c[0], c[1]] : [d.bone] }; recState.apply = pose; S().preview(pose(S().doc.scene)); return;
+        }
+        S().preview(pose(d.base));
       },
       up() {
         if (box) {      // the bones inside the box (their middle) are selected
@@ -155,6 +161,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         }
         if (!drag) return;
         const d = drag; drag = null;
+        if (recState.on) { recState.held = null; recState.apply = null; return; }      // Motion record keys and commits each pass itself
         if (!fit && useBones.getState().autoKey) { const sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, true); if (sc !== S().doc.scene) S().preview(sc); }      // Auto-key: the WHOLE pose gets keys (every bone + the body)
         S().commitFrom(d.base, fit ? "Fit joints" : d.what === "hips" ? "Move body" : d.ik ? "Pose (IK)" : "Pose");
       },

@@ -3,7 +3,7 @@
 // ordinary keys: bones, view, body, size (Z depth), the scene camera (tracking). Foot contact: the standing foot drives the root motion
 // (no sliding) and IK keeps planted feet on the ground (crouch / bounce with the ground offset); hand contact pins still hands.
 import type { Id, Scene } from "./types";
-import { CAMK, poseNode, removeKeys, setKey } from "./anim";
+import { CAMK, poseNode, removeKeys, setKey, valueAt, type Key } from "./anim";
 import { boneAngle, boneTip, counterparts, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, twoAngles, viewRig, viewSide, withPins, type Bone, type Rig } from "./rig";
 import { LIB_BONES, libPoseRig, type LibAnim } from "./motionLib";
 import { affApply, affInv, affMul, affOf, worldAff, type Aff } from "./geom";
@@ -14,6 +14,9 @@ export interface M3Opts {
   neck: number; torso: number; hip: number; zOn: boolean; zAmount: number; footRot: boolean; backChar: boolean;      // Body tab (offsets in %)
   track: boolean; follow: "x" | "xy"; smooth: number; lead: number;      // Camera tab (smooth in seconds, lead in % of the height)
 }
+// V5.1: a motion put on the timeline (a band): what it was made from and with which settings, so it can be opened and changed again
+export interface M3Band { id: string; name: string; src: { kind: "lib"; id: string } | { kind: "bvh"; id: string; name: string }; o: M3Opts; start: number; end: number }
+export const CAM3 = "rig.m3cam";      // V5.1: the keyable 3D camera (the projection angle) - a track on the character
 export const M3_DEFAULT: M3Opts = { proj: 45, turnWith: true, lockHip: false, start: 0, loops: 2, blend: 4, ground: 0, footContact: true, handContact: false, root: true, flip: false, speed: 1, neck: 100, torso: 100, hip: 100, zOn: false, zAmount: 300, footRot: true, backChar: false, track: false, follow: "x", smooth: 0.4, lead: 0 };
 // a BVH clip, kept as the world positions of the joints the person skeleton needs (24 fps, BVH units, Y up)
 export interface BvhClip { id: string; name: string; n: number; j: Record<string, number[]> }
@@ -164,13 +167,13 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
   const sampleT = (t: number): Fr => { const c = Math.min(loops - 1, Math.floor(t / Math.max(1e-6, M.len))), u = t - c * M.len, f = M.at(u); if (!c) return f; const L = M.at(M.len); return { ...f, fwd: f.fwd + L.fwd * c, lat: f.lat + L.lat * c, yaw: f.yaw + L.yaw * c }; };
   const turns = src.kind === "bvh" && Math.abs(sampleT(total).yaw) + Math.abs(M.at(M.len / 2).yaw) > 20;
   // clear the props this writes over [st, end]
-  let s = s0; const props = PROPS(r0), tprops = ["rig.view", "rig.root.x", "rig.root.y"], tr0 = s.anim?.tracks[charId] ?? {};
-  const sel: { id: Id; p: string; f: number }[] = []; for (const p of [...props, ...tprops, "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= st && q.f <= end) sel.push({ id: charId, p, f: q.f });
-  if (o.track) for (const p of ["x", "y"]) for (const q of s.anim?.tracks[CAMK]?.[p] ?? []) if (q.f >= st && q.f <= end) sel.push({ id: CAMK, p, f: q.f });
-  if (sel.length) s = removeKeys(s, sel);
+  let s = clearMotion3D(s0, charId, st, end, o.track); const props = PROPS(r0);
   if (!s.anim) s = { ...s, anim: { fps: 24, frames: Math.max(48, end), tracks: {} } };
+  // V5.1 the keyable 3D camera: with keys on the character's "3D camera" row each frame is seen from its keyed angle (else the band's)
+  const camK = (s0.anim?.tracks[charId]?.[CAM3] ?? []) as Key[], camOn = camK.length > 0, projAt = (f: number) => (camOn ? Number(valueAt(camK, f)) : o.proj);
+  const pAt = (f: number) => (o.flip ? -projAt(f) : projAt(f)) + (o.backChar ? 180 : 0);
   // blend in: the character as it is now, at the start
-  const cur = rigOf(poseNode(s0, ch0, st))!, view0 = cur.view, p0 = (o.flip ? -o.proj : o.proj) + (o.backChar ? 180 : 0), near = (v: number) => v + 360 * Math.round((view0 - v) / 360), vBase = near(p0);
+  const cur = rigOf(poseNode(s0, ch0, st))!, view0 = cur.view, p0 = pAt(st), turnK = 360 * Math.round((view0 - p0) / 360), vAt = (f: number) => pAt(f) + turnK, vBase = vAt(st);
   if (m0 > st) { for (const p of props) { const b = p.slice(6), v = p.startsWith("rig.f.") ? cur.fw?.[b] ?? 0 : cur.pose[b] ?? 0; s = setKey(s, charId, p, st, v); } s = setKey(setKey(setKey(s, charId, "rig.view", st, view0), charId, "rig.root.x", st, cur.root?.x ?? 0), charId, "rig.root.y", st, cur.root?.y ?? 0); }
   // the motion's keys (the library's own key frames per loop; a BVH every frame), with the body offsets / flat feet / ground offset
   const kts = new Set<number>(); for (let c = 0; c < loops; c++) for (const q of M.keys) if (!(c > 0 && q === 0)) kts.add(c * M.len + q);
@@ -179,8 +182,9 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     const v = sampleT(t), f = Math.round(fr(t));
     for (const p of props) { const b = p.slice(6), isF = p.startsWith("rig.f."), kk = OFFS[b] ? (o[OFFS[b]] as number) / 100 : 1; let val = (isF ? v.fw[b] : v.pose[b]) ?? 0; if (!o.footRot && (b === "ftR" || b === "ftL")) val = 0; s = setKey(s, charId, p, f, val * kk); }
     s = setKey(setKey(s, charId, "rig.root.x", f, v.rx), charId, "rig.root.y", f, v.ry + gOff);
-    s = setKey(s, charId, "rig.view", f, vBase + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0));
+    if (!camOn) s = setKey(s, charId, "rig.view", f, vBase + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0));
   }
+  if (camOn) for (let f = m0; f <= end; f++) { const v = sampleT((f - m0) / k); s = setKey(s, charId, "rig.view", f, vAt(f) + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0)); }      // the camera moves: a view key every frame
   // BVH: ground the clip (its lowest foot over the motion stands on the ground line)
   if (src.kind === "bvh") {
     const gy = groundY(r0); let lowMax = -Infinity;
@@ -205,9 +209,9 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
       for (let i = 0; i <= N; i++) fwdT[i] = (tv * (i / k)) / M.len; }
   }
   if (o.root && (src.kind === "bvh" || (src.kind === "lib" && src.anim.travel))) {
-    const t0 = ch0.t, gs = Math.abs(t0.sx || 1), D = (H * 3000) / Math.max(50, o.zAmount), pr = (p0 * Math.PI) / 180, c = Math.cos(pr), sn = Math.sin(pr);
+    const t0 = ch0.t, gs = Math.abs(t0.sx || 1), D = (H * 3000) / Math.max(50, o.zAmount);
     for (let i = 0; i <= N; i++) {
-      const sx = latT[i] * c + fwdT[i] * sn, depth = -latT[i] * sn + fwdT[i] * c, sc = o.zOn ? Math.max(0.2, Math.min(5, D / Math.max(1e-6, D - depth))) : 1, f = m0 + i;
+      const pr = (pAt(m0 + i) * Math.PI) / 180, c = Math.cos(pr), sn = Math.sin(pr), sx = latT[i] * c + fwdT[i] * sn, depth = -latT[i] * sn + fwdT[i] * c, sc = o.zOn ? Math.max(0.2, Math.min(5, D / Math.max(1e-6, D - depth))) : 1, f = m0 + i;
       s = setKey(s, charId, "t.x", f, t0.x + sx * gs * sc);
       if (o.zOn) { s = setKey(setKey(setKey(s, charId, "t.sx", f, t0.sx * sc), charId, "t.sy", f, t0.sy * sc), charId, "t.y", f, t0.y + H * gs * (sc - 1)); }
     }
@@ -253,6 +257,33 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
   }
   if (s.anim && s.anim.frames < end) s = { ...s, anim: { ...s.anim, frames: end } };
   return { scene: setRig(s, charId, (q) => q), start: st, end, turns };
+}
+// the keys a 3D motion writes over [f0, f1] on one character (+ the scene camera's when it tracked) - cleared before (re)making a band
+export function clearMotion3D(s: Scene, charId: Id, f0: number, f1: number, track: boolean): Scene {
+  const r0 = rigOf(s.nodes[charId]); if (!r0) return s;
+  const tr0 = s.anim?.tracks[charId] ?? {}, sel: { id: Id; p: string; f: number }[] = [];
+  for (const p of [...PROPS(r0), "rig.view", "rig.root.x", "rig.root.y", "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: charId, p, f: q.f });
+  if (track) for (const p of ["x", "y"]) for (const q of s.anim?.tracks[CAMK]?.[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: CAMK, p, f: q.f });
+  return sel.length ? removeKeys(s, sel) : s;
+}
+// V5.1 Motion record: thin recorded keys to the fewest that keep the curve within tol (deg / units) - per track, inside [f0, f1]
+export function reduceKeys(s: Scene, id: Id, props: string[], f0: number, f1: number, tol: number): Scene {
+  if (tol <= 0 || !s.anim?.tracks[id]) return s;
+  const tr = { ...s.anim.tracks[id] };
+  for (const p of props) {
+    const ks = tr[p]; if (!ks?.length) continue;
+    const inside = ks.filter((q) => q.f >= f0 && q.f <= f1 && typeof q.v === "number"); if (inside.length < 3) continue;
+    const keep = new Set<number>([0, inside.length - 1]);
+    const rdp = (a: number, b: number) => {      // Ramer-Douglas-Peucker on (frame, value)
+      let worst = -1, wd = tol; const A = inside[a], B = inside[b];
+      for (let i = a + 1; i < b; i++) { const u = (inside[i].f - A.f) / Math.max(1e-9, B.f - A.f), v = (A.v as number) + ((B.v as number) - (A.v as number)) * u, d = Math.abs((inside[i].v as number) - v); if (d > wd) { wd = d; worst = i; } }
+      if (worst >= 0) { keep.add(worst); rdp(a, worst); rdp(worst, b); }
+    };
+    rdp(0, inside.length - 1);
+    const drop = new Set(inside.filter((_, i) => !keep.has(i)).map((q) => q.f));
+    tr[p] = ks.filter((q) => !drop.has(q.f));
+  }
+  return { ...s, anim: { ...s.anim, tracks: { ...s.anim.tracks, [id]: tr } } };
 }
 // the motion's 3D dummy at a frame: each joint from the rig's own two views (front gives x / y, side gives depth) - what the 3D view shows
 export function dummy3D(r: Rig): { bones: { id: string; side: string; a: number[]; b: number[] }[] } {

@@ -1,5 +1,6 @@
 // Layout + mode loading + the global key handler + test hooks.
 import { focusMode, focusStat } from "../core/anim";
+import { rightSlot } from "./rightSlot";
 import { worldAff } from "../core/geom";
 import { useEffect, useState } from "react";
 import { MODES, enterMode, loadedModes, modeLog, type ModeModule } from "../modes/registry";
@@ -104,7 +105,7 @@ export default function App() {
         <Splitter side="left" width={lw} onWidth={setLw} />
         <div className="t2-center"><StudioBar /><Viewport /><MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
-        <div className="t2-right" style={{ width: rw }}><Outliner /><Properties /></div>
+        <div className="t2-right" style={{ width: rw }}><RightSide /></div>
       </div>
       <StatusBar />
       <ShortcutsDialog />
@@ -118,3 +119,10 @@ export default function App() {
 Object.assign(window as unknown as Record<string, unknown>, {
   __t2: { useApp, worldAff, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), openPainter, physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), focusMode, focusStat, boot: performance.now() },
 });
+// the right sidebar: the scene list + properties, unless the mode's own tool takes it (rightSlot; V5.1 3D Motion). Re-rendered when a
+// mode has loaded, so a slot its module sets is seen
+function RightSide() {
+  useApp((s) => s.mode); useApp((s) => s.modeReady);
+  const C = rightSlot.C, base = <><Outliner /><Properties /></>;
+  return C ? <C fallback={base} /> : base;
+}

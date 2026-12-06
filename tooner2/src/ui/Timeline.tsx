@@ -18,6 +18,7 @@ import { FX_FIELDS, FX_ICON, fxOf } from "../core/layerfx";
 import { useApp } from "./store";
 import { rigOf, twoAngles } from "../core/rig";
 import { useBones } from "./boneTool";
+import { editBand, useM3 } from "./motion3dPanel";
 
 const S = () => useApp.getState();
 type KSel = { id: Id; p: string; f: number };
@@ -48,6 +49,7 @@ type PRow = { id: string; label: string; kind: "num" | "color" | "path"; step?: 
 function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean): PRow[] {
   const r = rigOf(n); if (!r) return [];
   const tr = s.anim?.tracks[n.id] ?? {}, two = twoAngles(r), out: PRow[] = [{ id: "rig.view", label: "View (turn)", kind: "num", group: "Character" }, ...(tr["rig.pitch"]?.length || r.pitch ? [{ id: "rig.pitch", label: "View (up / down)", kind: "num" as const, step: 0.05 }] : [])];
+  if (tr["rig.m3cam"]?.length) out.push({ id: "rig.m3cam", label: "3D camera (projection)", kind: "num" });      // V5.1: the keyable 3D camera of 3D Motion
   out.push({ id: "rig.root.x", label: two ? "Body: to the side" : "Body X", kind: "num" }, { id: "rig.root.y", label: "Body: up / down", kind: "num" });
   if (r.stage?.on) out.push({ id: "rig.stage.x", label: "3D ground X", kind: "num" }, { id: "rig.stage.z", label: "3D ground Z (away)", kind: "num" }, { id: "rig.stage.h", label: "3D facing", kind: "num" });
   let first = true;
@@ -139,6 +141,7 @@ export function Timeline() {
   const ensure = () => { if (!S().doc.scene.anim) commit(setAnim(S().doc.scene, {}), "Start the timeline"); };
   // rows: every top-level layer (shy ones hidden on request) + selected nodes inside groups
   // (gradient / light layers from the Depth view show their SETTINGS rows below instead of move / rotate / scale)
+  const m3sess = useM3((q) => q.sess);      // V5.1: the 3D Motion band being changed is outlined
   const rows: Id[] = scene.root.filter((id) => scene.nodes[id] && !fxOf(scene.nodes[id]) && !(hideShy && A.layers?.[id]?.shy));
   for (const id of sel) if (!rows.includes(id) && scene.nodes[id] && !fxOf(scene.nodes[id])) rows.push(id);
   const specials = specialRows(scene);
@@ -298,6 +301,7 @@ export function Timeline() {
                   <span className="in" title="In point: drag" onPointerDown={(e) => dragEdge(e, id, "inF")} /><span className="out" title="Out point: drag" onPointerDown={(e) => dragEdge(e, id, "outF")} />
                 </span>
                 {all.map((f) => <span key={f} className={"kf sum" + (f === frame ? " now" : "")} style={{ left: X(f) }} />)}
+                {(rigOf(n)?.m3?.bands ?? []).map((b) => <span key={b.id} className={"m3-band" + (m3sess?.band === b.id ? " on" : "")} data-band={b.id} style={{ left: X(b.start), width: Math.max(14, X(b.end) - X(b.start)) }} title={`🎥 ${b.name}: frames ${b.start} - ${b.end}, projection ${Math.round(b.o.proj)}° - click to change it in 3D Motion`} onPointerDown={(e) => { e.stopPropagation(); void editBand(id, b.id); }}>🎥 {b.name} · {Math.round(b.o.proj)}°</span>)}
               </div>
               {o ? propsOf(n, scene, bsel?.char === id ? selBones : [], allBones).map((p) => <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "")} onPointerDown={laneDown}>{(A.tracks[id]?.[p.id] ?? []).map((k) => diamond(k, id, p.id))}</div>) : null}
             </div>; })}

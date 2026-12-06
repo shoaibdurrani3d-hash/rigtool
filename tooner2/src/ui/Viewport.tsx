@@ -336,6 +336,7 @@ export default function Viewport() {
       <canvas ref={ov} className="t2-overlay" />
       {toolDef ? <div className="tool-badge" data-tool={toolDef.id}><b>{toolDef.label}</b><span>{toolDef.hint}</span></div> : null}
       {TurnFloat ? <TurnFloat box={box.current} /> : null}
+      {turnSlots.extra.map((W, i) => <W key={i} box={box.current} />)}
     </div>
   );
 }
