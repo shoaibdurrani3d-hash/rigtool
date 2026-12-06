@@ -334,7 +334,7 @@ export default function Viewport() {
     <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
-      {toolDef ? <div className="tool-badge" data-tool={toolDef.id}><b>{toolDef.label}</b><span>{toolDef.hint}</span></div> : null}
+      {toolDef ? <div key={toolDef.id} className="tool-badge" data-tool={toolDef.id}><b>{toolDef.label}</b><span>{toolDef.hint}</span></div> : null}
       {TurnFloat ? <TurnFloat box={box.current} /> : null}
       {turnSlots.extra.map((W, i) => <W key={i} box={box.current} />)}
     </div>

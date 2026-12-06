@@ -169,7 +169,7 @@ function removeRig(id: Id) {
 }
 // Pose mode > Pose: key / rest / mirror / auto-key, the body position
 function PoseCard({ id, rig }: { id: Id; rig: Rig }) {
-  const tlOn = useApp((s) => s.timeline), autoKey = useBones((s) => s.autoKey), multi = useBones((s) => (s.sel?.char === id ? s.multi : []));
+  const autoKey = useBones((s) => s.autoKey), multi = useBones((s) => (s.sel?.char === id ? s.multi : []));
   const setAuto = (on: boolean) => { useBones.getState().set({ autoKey: on }); if (on) keyPoseNow(id, undefined, "Auto-key on: key pose"); else S().say("Auto-key OFF - poses are not keyed when you let go"); };
   const keyed = (label: string) => { if (useBones.getState().autoKey) keyPoseNow(id, undefined, label + " (keyed)"); };
   const pins = rig.pins ? Object.keys(rig.pins).length : 0;
@@ -179,7 +179,6 @@ function PoseCard({ id, rig }: { id: Id; rig: Rig }) {
       <button className="char-reset-pose" title="Every bone back to its rest angle, the body back in place" onClick={() => { S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })), "Rest pose"); keyed("Rest pose"); S().say("Rest pose at frame " + S().frame + (useBones.getState().autoKey ? " (keyed)" : "")); }}>↺ Rest pose</button>
       <button className="char-mirror" title="The pose seen in a mirror (left <-> right)" onClick={() => { S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, ...mirrorPose(r) })), "Mirror pose"); keyed("Mirror pose"); }}>⇋ Mirror</button>
       <button className="char-key-sel" disabled={!multi.length} onClick={() => keyPoseNow(id, multi, "Key bones")} title="Keys the selected bones at the playhead (Pose tool: drag a box over bones, Shift+click adds)">◆ Key {multi.length ? multi.length + " selected" : "selected"}</button>
-      <button className={"char-timeline" + (tlOn ? " on" : "")} title="The timeline with this character's rows: view, body, the selected bone, every keyed bone (Shift+T)" onClick={() => useApp.setState({ timeline: !useApp.getState().timeline })}>⏱ Timeline</button>
       <button className="char-unpin-all" disabled={!pins} onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pins: undefined })), "Unpin all")}>📍 Unpin all{pins ? ` (${pins})` : ""}</button>
     </div>
     <label className={"ced-check char-autokey-row" + (autoKey ? " rec" : "")} title="On: the whole pose (every bone + the body) gets keys at the playhead now and each time you let go of a drag"><input type="checkbox" className="char-autokey" checked={autoKey} onChange={(e) => setAuto(e.target.checked)} /><span>{autoKey ? "● Auto-key ON (every bone)" : "Auto-key poses"}</span></label>
@@ -481,8 +480,7 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const chars = () => { const sc0 = S().doc.scene, ids = [...new Set(S().selection.map((q) => charOf(sc0, q)?.id).filter((q): q is Id => !!q && canUseLibrary(rigOf(sc0.nodes[q])!)))]; return ids.length ? ids : [id]; };
   return <>
     {note}
-    <button className="pri lib-3d" title="Cartoon Animator's 3D motion -> 2D: any motion seen from any side, live, then onto the timeline (right-click a motion = open it there)" onClick={() => open3DMotion(chars())}>🎥 3D motion…</button>
-    <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length + mine.length})</button><button className={tab === "anims" ? "on" : ""} data-tab="anims" onClick={() => { setTab("anims"); setCat(""); setMore(1); }}>Animations ({data.lib.anims.length})</button></div>
+    <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length + mine.length})</button><button className="lib-3d" data-tab="anims" title="The 164 animations: in 3D Motion (the right sidebar), seen from any angle, then onto the timeline" onClick={() => open3DMotion(chars())}>🎥 Animations ({data.lib.anims.length})</button></div>
     <div className="row"><input className="lib-search" placeholder="Search: walk, sit, punch, happy…" value={q} onChange={(e) => { setQ(e.target.value); setMore(1); }} style={{ flex: 1 }} /></div>
     <label className="prop"><span>Category</span><select className="lib-cat" value={cat} onChange={(e) => { setCat(e.target.value); setMore(1); }}><option value="">All ({list.length})</option>{cats.map((c) => <option key={c} value={c}>{c} ({list.filter((x) => x.cat === c).length})</option>)}</select></label>
     {tab === "poses" ? <label className="prop slider" title="0% = as it is, 100% = the pose"><span>Blend</span><input type="range" className="lib-blend" min={0} max={100} value={blend} onChange={(e) => setBlend(+e.target.value)} /><code>{blend}%</code></label> : null}
@@ -575,9 +573,9 @@ turnSlots.canvas = CanvasTurn;
 turnSlots.extra.push(Motion3DWidget);      // V5.1: the 3D widget floats on the main canvas while 3D Motion is open
 // V5.1: 3D Motion's settings take the right sidebar while it is open (Character mode); its Pose tab carries Pose mode's own cards
 function RightM3({ fallback }: { fallback: React.ReactNode }) {
-  const open = useM3((q) => q.open), ids = useM3((q) => q.ids), mode = useApp((s) => s.mode), sc = useApp((s) => s.doc.scene), id = ids[0], rig = id ? rigOf(sc.nodes[id]) ?? undefined : undefined;
+  const open = useM3((q) => q.open), mode = useApp((s) => s.mode);
   if (!open || mode !== "character") return <>{fallback}</>;
-  return <div className="t2-m3right"><Motion3DSide poseCards={id && rig ? <><Card id="m3pose" title="Pose" demo={["pose", "keying"]}><PoseCard id={id} rig={rig} /></Card><Card id="m3lib" title="Pose library" note="665 poses · Save pose" demo={["library"]}><LibraryBox id={id} rig={rig} /></Card></> : null} /></div>;
+  return <div className="t2-m3right"><Motion3DSide poseCards={null} /></div>;
 }
 rightSlot.C = RightM3;
 wireCharMode();      // V2: Object / Edit / Pose (ui/charMode.ts)
@@ -608,8 +606,8 @@ const CHAR_EXAMPLES = [
   { id: "import", title: "17 · Import an SVG character, attach, bend" },
 ];
 
-// "▶ Demo" at the top of a section: opens the example that shows every option of that section in use
-function Demo({ ids }: { ids: string[] }) {
+// "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)
+export function Demo({ ids }: { ids: string[] }) {
   return <span className="char-demo">{ids.map((x, k) => { const ex = CHAR_EXAMPLES.find((q) => q.id === x)!; return <button key={x} className="char-demo-btn" data-ex={x} title={"Opens a demo in a new tab: " + ex.title} onClick={(e) => { e.preventDefault(); void openExample(x); }}>{k ? "▶ " + (k + 1) : "▶ Demo"}</button>; })}</span>;
 }
 // Edit mode > Look: the fill and line of the selected shapes (a part = every shape in it), a picture into a shape
@@ -636,7 +634,7 @@ function LookCard() {
 }
 // a card of the Character panel: a bold heading (+ ▶ demos on the right) and its settings
 function Card({ id, title, note, demo, children }: { id: string; title: React.ReactNode; note?: string; demo?: string[]; children?: React.ReactNode }) {
-  return <section className="char-card" data-card={id}><h4><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{demo ? <Demo ids={demo} /> : null}</h4>{children}</section>;
+  return <section className="char-card" data-card={id}><h4><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{void demo}</h4>{children}</section>;
 }
 // V2: the canvas modes (ui/charMode.ts) + the face rig
 function ModeBar({ mode }: { mode: CharMode }) {
@@ -692,11 +690,11 @@ function PoseCards({ id, rig }: { id: Id | null; rig: Rig | undefined }) {
     <BoneCard id={id} rig={rig} />
     <Card id="turns" title="Turn presets" demo={["views"]}><TurnPresets id={id} /></Card>
     <Card id="lib" title="Library" note="poses · animations" demo={["library"]}><LibraryBox id={id} rig={rig} /></Card>
-    <Section id="ch-stage" title="🎬 3D stage and timing"><Demo ids={["stage"]} /><StageBox id={id} rig={rig} /></Section>
+    <Section id="ch-stage" title="🎬 3D stage and timing"><StageBox id={id} rig={rig} /></Section>
   </>;
 }
 function Panel() {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined) ?? undefined, tool = useApp((s) => s.tool);
+  const sc = useApp((s) => s.doc.scene), sel0 = useApp((s) => s.selection), m3ids = useM3((q) => (q.open ? q.ids : null)), sel = sel0.length ? sel0 : m3ids ?? [], ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined) ?? undefined, tool = useApp((s) => s.tool);
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;

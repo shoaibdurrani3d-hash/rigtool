@@ -54,7 +54,7 @@ export interface AppState {
   say: (m: string | null) => void;
 }
 
-let tabSeq = 1;
+let tabSeq = 1, sayT: ReturnType<typeof setTimeout> | undefined;
 const firstDoc = newDoc();
 export const useApp = create<AppState>((set, get) => ({
   tabs: [{ id: "t1", doc: firstDoc, history: newHistory(), dirty: false, fileName: null, selection: [], view: { cx: 960, cy: 540, zoom: 0.5 } }],
@@ -116,7 +116,7 @@ export const useApp = create<AppState>((set, get) => ({
   undo: () => { const s = get(), r = undo(s.history, s.doc.scene); if (r) set({ doc: { ...s.doc, scene: applyPose(r.scene, s.frame) }, history: r.h, dirty: true, selection: s.selection.filter((id) => r.scene.nodes[id]) }); },
   redo: () => { const s = get(), r = redo(s.history, s.doc.scene); if (r) set({ doc: { ...s.doc, scene: applyPose(r.scene, s.frame) }, history: r.h, dirty: true, selection: s.selection.filter((id) => r.scene.nodes[id]) }); },
   loadDoc: (d, fileName = null) => set({ doc: { ...d, scene: applyPose(d.scene, 0) }, history: newHistory(), selection: [], dirty: false, fileName, frame: 0 }),
-  say: (message) => set({ message }),
+  say: (message) => { set({ message }); clearTimeout(sayT); if (message) sayT = setTimeout(() => { if (get().message === message) set({ message: null }); }, 6000); },      // a message goes after 6 s (no stale notes)
 }));
 
 // viewport size in CSS px (set by the Viewport, read by "fit frame" etc.)

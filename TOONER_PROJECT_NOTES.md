@@ -1249,3 +1249,27 @@ from the voice using the owner's LipSync.svg, and the two chibi PNG sheets turne
   tests/browser/v6b-showcase.cjs (dino tail / neck springs + jelly Spring on FFD) renders without page errors. Not run: the full
   suites, other browser tests, the desktop app.
 
+### Owner round 2026-12-07 (videos: 3D Motion bugs, FFD "stops acting", clutter; "create same as it is", 109 presets, the clip list)
+- FFD bug found and fixed: a NEW document has no `anim` until something is keyed, so `setFrame` never moved `time` (the renderer's
+  clock) - the FFD was drawn at frame 0 while the lattice overlay showed the playhead's frame. setFrame now always sets time
+  (fps 24 when no anim); addFfdLayer / a new bones modifier give the scene its anim. Also: a mode change resamples every key; keys
+  of another (square) grid are resampled instead of dropped (ffd.ts fitKeys).
+- FFD Editor rebuilt as CTA's panel (manual "UI Introduction for FFD Editor" + the making-of video): Presets (load / save .t2ffd,
+  Additive - on by default, pen = bone display + lattice settings, 6 icon tabs, 4 thumbnails a row: box + new outline + inner
+  lines) and Modify (Move X / Y, Rotate, Scale W / H + link, Mirror + Horizontal / Vertical, Align x6 (2+ points), Intensity + / -,
+  Flip H / V, Average, Align to Root, Reset Selected / Reset All, Set Key); folded below: Falloff (radius + curve), Keys, Layers,
+  Motion clips (147, by category + search), Mine, Spring. 109 still presets (core/ffdShapes.ts: Basic 16 in CTA's order - grow,
+  shrink, round, pinch / sides in / trapezoids / sides out - Edges 24, Inner 20, Curve 12, Taper 18, Bend 19). 147 clips
+  (ffdLib.ts DEFS + DEFS2, MIRRORS for L / R and 1S / 2L / 3E).
+- Character mode clutter: 3D Motion's sidebar no longer repeats the Pose card and the Pose library (they are the left panel's);
+  the left Library = Poses + "🎥 Animations (164)" which opens 3D Motion (one library of animations, not two); the Demo / ▶ 2
+  buttons are gone from every card header (▶ Examples keeps them); the Pose card's Timeline button is gone (the top bar has it);
+  the left panel keeps showing the character while 3D Motion is open (it went "Select a character…"). Messages clear after 6 s;
+  the canvas tool hint fades after 4 s (hover shows it).
+- 3D camera: on a plain pose (no motion band) a camera angle / camera key now turns the character (view keys outside the bands,
+  plainViews in motion3dPanel.tsx); before, it only changed the widget and the dial.
+- Tests: unit ffd + freeBones (14) pass; browser c20motion3d.cjs (19) ok, v6b-animate.cjs (11) ok; probes: the owner's exact FFD
+  steps on a new document now bend the ellipse; camera on a plain pose 0 -> 90. Not done yet: limb distortion in back views for
+  Crawl / Trip & Fall (projection with a pitched body), the timeline re-rendering every key during playback (~20 % of the frame),
+  the widget closing on a camera click (not in the videos - could not reproduce). Not run: full suites, the desktop app.
+

@@ -97,22 +97,31 @@ function removeSessionBand() {
 }
 // ---- the keyable 3D camera ----
 export const camAt = (s: Scene, id: Id, f: number, fallback: number) => { const k = camKeys(s, id); return k.length ? Number(valueAt(k, f)) : fallback; };
+// owner 2026-12-07 ("some time camera works sometime it doesn't"): the camera turned the character only inside a 3D motion band. Now a
+// 3D camera key outside the bands also keys the character's view there (a plain pose turns with the camera, the same way as in a band)
+const inBand = (s: Scene, id: Id, f: number) => bandsOf(s, id).some((b) => f >= b.start && f <= b.end);
+function plainViews(s: Scene, id: Id): Scene {
+  for (const k of camKeys(s, id)) { if (inBand(s, id, k.f)) continue; const cur = Number(rigOf(applyPose(s, k.f).nodes[id])?.view ?? 0), v = Number(k.v), turn = 360 * Math.round((cur - v) / 360); s = setKey(s, id, "rig.view", k.f, v + turn); }
+  return s;
+}
 function camChange(f: (s: Scene) => Scene, label: string) {
   const st = useM3.getState();
-  if (st.sess) { let b = f(st.sess.before); for (const id of st.ids) b = remakeBands(b, id, st.sess.band); useM3.setState({ sess: { ...st.sess, before: b } }); schedule(); return; }
-  let s = f(S().doc.scene); for (const id of st.ids) s = remakeBands(s, id); S().setScene(applyPose(s, S().frame), label);
+  if (st.sess) { let b = f(st.sess.before); for (const id of st.ids) b = plainViews(remakeBands(b, id, st.sess.band), id); useM3.setState({ sess: { ...st.sess, before: b } }); schedule(); return; }
+  let s = f(S().doc.scene); for (const id of st.ids) s = plainViews(remakeBands(s, id), id); S().setScene(applyPose(s, S().frame), label);
 }
 // set the projection: with 3D camera keys = a key at the playhead (every band follows); else the band's own angle
 export function setProj(v: number) {
   const st = useM3.getState(), id = st.ids[0], fr = S().frame; if (!id) return;
   if (camKeys(st.sess?.before ?? S().doc.scene, id).length) { camChange((s) => st.ids.reduce((q, i) => setKey(q, i, CAM3, fr, v), s), "3D camera"); return; }
-  if (!st.sess) { const b = bandsOf(S().doc.scene, id).find((q) => fr >= q.start && fr <= q.end); if (b) { void editBand(id, b.id).then(() => setO({ proj: v })); return; } }
+  if (!st.sess) { const b = bandsOf(S().doc.scene, id).find((q) => fr >= q.start && fr <= q.end); if (b) { void editBand(id, b.id).then(() => setO({ proj: v })); return; }
+    const s0 = S().doc.scene; let s1 = s0; for (const i of st.ids) { const r = rigOf(s0.nodes[i]); if (!r) continue; const turn = 360 * Math.round((r.view - v) / 360); s1 = setRig(s1, i, (q) => ({ ...q, view: v + turn })); if (useBones.getState().autoKey || s0.anim?.tracks[i]?.["rig.view"]?.length) s1 = setKey(s1, i, "rig.view", fr, v + turn); }
+    if (s1 !== s0) S().setScene(s1, "3D camera: view " + Math.round(v) + "°", "m3view", true); }
   setO({ proj: v });
 }
 export function toggleCamKey() {
   const st = useM3.getState(), id = st.ids[0], fr = S().frame; if (!id) return; const base = st.sess?.before ?? S().doc.scene, has = camKeys(base, id).some((k) => k.f === fr);
   const v = camAt(base, id, fr, st.o.proj);
-  camChange((s) => st.ids.reduce((q, i) => (has ? removeKeys(q, [{ id: i, p: CAM3, f: fr }]) : setKey(q, i, CAM3, fr, v)), s), has ? "Remove 3D camera key" : "3D camera key");
+  camChange((s) => st.ids.reduce((q, i) => (has ? removeKeys(q, [{ id: i, p: CAM3, f: fr }, ...(inBand(q, i, fr) ? [] : [{ id: i, p: "rig.view", f: fr }])]) : setKey(q, i, CAM3, fr, v)), s), has ? "Remove 3D camera key" : "3D camera key");
   S().say(has ? `3D camera key at frame ${fr} removed` : `◆ 3D camera ${Math.round(v)}° keyed at frame ${fr}: key another angle at another frame and the camera turns between them`);
 }
 

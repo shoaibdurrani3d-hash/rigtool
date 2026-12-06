@@ -657,3 +657,7 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .ffd-wide { display: block; width: 100%; margin: 4px 0; } .ffd-wide.half { width: auto; flex: 1; } .ffd-panel hr { border: 0; border-top: 1px solid rgba(255,255,255,0.12); margin: 8px 0 4px; }
 .ffd-clipgrid { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 6px; } .ffd-clipgrid button { font-size: 11px; padding: 2px 6px; }
 .ffd-cat summary { cursor: pointer; padding: 3px 0; } .ffd-sub { font-size: 11px; margin-top: 4px; } .ffd-q { width: 100%; margin-bottom: 4px; } .ffd-box { border: 1px solid rgba(255,255,255,0.12); border-radius: 4px; padding: 4px 6px; margin-bottom: 6px; }
+
+/* the tool hint on the canvas shows when the tool is picked, then fades (hover the top-left corner to read it again) */
+.tool-badge { animation: t2-hint-fade 0.8s ease 4s forwards; } .tool-badge:hover { animation: none; opacity: 1; }
+@keyframes t2-hint-fade { to { opacity: 0; } }

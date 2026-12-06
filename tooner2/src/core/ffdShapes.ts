@@ -16,17 +16,16 @@ const rot = (X: number, Y: number, deg: number, px = 0, py = 0): V2 => { const a
 const add = (...v: V2[]): V2 => v.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0] as V2);
 // a piecewise move of the inner line at c (-1..1) by d, the edges fixed: everything between the edge and the line stretches / squashes
 const inner = (v: number, c: number, d: number) => (v <= c ? d * (1 + v) / (1 + c) : d * (1 - v) / (1 - c));
-const corner = (X: number, Y: number, cx: number, cy: number, k: number): V2 => { const w = (cx > 0 ? lo(X) : hi(X)) * (cy > 0 ? lo(Y) : hi(Y)); return [cx * k * w, cy * k * w]; };
 
-const SCALE: FfdShape[] = [
+const SCALE: FfdShape[] = [      // CTA's first tab (FFD for Props page): grow, shrink, round, pinch / each side curving in / trapezoids / each side bulging out
   S("growAll", "Grow", (X, Y) => [X * A * 0.7, Y * A * 0.7]), S("shrinkAll", "Shrink", (X, Y) => [-X * A * 0.6, -Y * A * 0.6]),
-  S("wider", "Wider", (X) => [X * A * 0.8, 0]), S("narrower", "Narrower", (X) => [-X * A * 0.6, 0]),
-  S("taller", "Taller", (_, Y) => [0, Y * A * 0.8]), S("shorter", "Shorter", (_, Y) => [0, -Y * A * 0.6]),
-  S("tlOut", "Top-left corner out", (X, Y) => corner(X, Y, -1, -1, A * 1.4)), S("trOut", "Top-right corner out", (X, Y) => corner(X, Y, 1, -1, A * 1.4)),
-  S("brOut", "Bottom-right corner out", (X, Y) => corner(X, Y, 1, 1, A * 1.4)), S("blOut", "Bottom-left corner out", (X, Y) => corner(X, Y, -1, 1, A * 1.4)),
-  S("tlIn", "Top-left corner in", (X, Y) => corner(X, Y, -1, -1, -A * 1.2)), S("trIn", "Top-right corner in", (X, Y) => corner(X, Y, 1, -1, -A * 1.2)),
-  S("brIn", "Bottom-right corner in", (X, Y) => corner(X, Y, 1, 1, -A * 1.2)), S("blIn", "Bottom-left corner in", (X, Y) => corner(X, Y, -1, 1, -A * 1.2)),
-  S("cornersOut", "Corners out (star)", (X, Y) => [X * Math.abs(Y) * A, Y * Math.abs(X) * A]), S("cornersIn", "Corners in (cushion)", (X, Y) => [-X * Math.abs(Y) * A, -Y * Math.abs(X) * A]),
+  S("round", "Round (bulge all sides)", (X, Y) => [X * A * bump(Y) * 0.8, Y * A * bump(X) * 0.8]), S("pinch", "Pinch (all sides in)", (X, Y) => [-X * A * bump(Y) * 0.7, -Y * A * bump(X) * 0.7]),
+  S("inL", "Left curves in", (X, Y) => [A * bump(Y) * hi(X) * 1.1, 0]), S("inT", "Top curves in", (X, Y) => [0, A * bump(X) * hi(Y) * 1.1]),
+  S("inR", "Right curves in", (X, Y) => [-A * bump(Y) * lo(X) * 1.1, 0]), S("inB", "Bottom curves in", (X, Y) => [0, -A * bump(X) * lo(Y) * 1.1]),
+  S("trapTop", "Top wider", (X, Y) => [X * A * hi(Y) * 1.2, 0]), S("trapBot", "Bottom wider", (X, Y) => [X * A * lo(Y) * 1.2, 0]),
+  S("topIn", "Top corners in", (X, Y) => [-X * A * hi(Y) * 1.1, 0]), S("botIn", "Bottom corners in", (X, Y) => [-X * A * lo(Y) * 1.1, 0]),
+  S("outL", "Left bulges out", (X, Y) => [-A * bump(Y) * hi(X) * 1.2, 0]), S("outT", "Top bulges out", (X, Y) => [0, -A * bump(X) * hi(Y) * 1.2]),
+  S("outR", "Right bulges out", (X, Y) => [A * bump(Y) * lo(X) * 1.2, 0]), S("outB", "Bottom bulges out", (X, Y) => [0, A * bump(X) * lo(Y) * 1.2]),
 ];
 const EDGES: FfdShape[] = [
   S("topUp", "Top edge up", (_, Y) => [0, -A * hi(Y) * 1.6]), S("rightOut", "Right edge out", (X) => [A * lo(X) * 1.6, 0]),
@@ -88,7 +87,7 @@ const BEND: FfdShape[] = [
 ];
 // the 6 tabs: name, icon (an SVG path in a 24 x 24 box, as CTA's tab icons) and presets
 export const FFD_SHAPE_TABS: [string, FfdShape[], string][] = [
-  ["Scale", SCALE, "M8 8h8v8H8z M4 4h16v16H4z M4 4l4 4 M20 4l-4 4 M4 20l4-4 M20 20l-4-4"],
+  ["Basic", SCALE, "M8 8h8v8H8z M4 4h16v16H4z M4 4l4 4 M20 4l-4 4 M4 20l4-4 M20 20l-4-4"],
   ["Edges", EDGES, "M6 9h12v11H6z M6 4h12v5 M12 8V2 M10 4l2-2 2 2"],
   ["Inner", INNER, "M6 8h12v12H6z M10 8v12 M14 8v12 M6 3h12v5 M12 7V2"],
   ["Curve", CURVE, "M6 9h12v11H6z M6 9Q12 1 18 9 M12 7V3"],
