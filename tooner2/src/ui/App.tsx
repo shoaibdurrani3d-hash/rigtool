@@ -16,6 +16,7 @@ import { RecolorDialog } from "./RecolorDialog";
 import { installAudioSync } from "./audioPlayer";
 import { StoryPanel } from "./StoryPanel";
 import { StudioBar } from "./viewStudio";
+import { useCreate } from "./createState";
 import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
 import { live, useApp } from "./store";
 import { drawOrder } from "../core/doc";
@@ -52,7 +53,7 @@ function Splitter({ side, width, onWidth }: { side: "left" | "right"; width: num
 
 export default function App() {
   const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView), timeline = useApp((s) => s.timeline), story = useApp((s) => s.story);
-  const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right"));
+  const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right")), createOn = useCreate((q) => q.on);      // K2a: the canvas is inside the Character Editor (Create step)
   useEffect(() => installScrub(), []);
   useEffect(() => {      // every button / checkbox / option clicked flashes, so a click always shows it happened (on / off states stay as their own style)
     const on = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.("button, label.chk, .seg button, select") as HTMLElement | null; if (!el) return; el.classList.remove("t2-clicked"); void el.offsetWidth; el.classList.add("t2-clicked"); window.setTimeout(() => el.classList.remove("t2-clicked"), 450); };
@@ -108,7 +109,7 @@ export default function App() {
       <div className="t2-main">
         <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><PanelHead /><ModePanel /></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
-        <div className="t2-center"><StudioBar /><Viewport /><MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
+        <div className="t2-center"><StudioBar />{createOn ? <div className="t2-vp-away" /> : <Viewport />}<MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
         <div className="t2-right" style={{ width: rw }}><RightSide /></div>
       </div>

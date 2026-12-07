@@ -21,8 +21,8 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const steps = () => p.$$eval(".ced-step", (e) => e.map((q) => q.dataset.step + (q.classList.contains("on") ? "*" : "") + (q.disabled ? "-" : "") + (q.classList.contains("done") ? "✓" : "")));
   // ① a new character: the three ways in, only step 1 open
   await p.click(".char-new"); await p.waitForSelector(".ced-win.new");
-  const st0 = await steps(), cards = await p.$$eval(".ced-start .ced-card h4", (e) => e.map((q) => q.textContent));
-  ok(st0.join() === "import*,skeleton-,attach-,bones-,bend-,views-,finish-" && cards.length === 3 && (await p.locator(".ced-use-sel").isDisabled()), `(1) ＋ New character: step ① only (${st0.join(" ")}); ${cards.join(" / ")}; "Use selected art" off with nothing selected`); await shot("1-new");
+  const st0 = await steps(), cards = await p.$$eval(".cc-start button", (e) => e.map((q) => q.textContent.trim()));      // K2a: step 1 is Create (drawing); the other ways in are on its side
+  ok(st0.join() === "import*,skeleton-,attach-,bones-,bend-,views-,finish-" && cards.length === 3 && (await p.locator(".ced-use-sel").isDisabled()), `(1) ＋ New character: step ① Create only (${st0.join(" ")}); or start from: ${cards.join(" / ")}; "Canvas art" off with nothing selected`); await shot("1-new");
   await p.setInputFiles(".ced-svg-file", file); await p.waitForSelector(".ced-found-item"); await wait(300);
   const found = await p.$$eval(".ced-found-item", (e) => e.map((q) => q.querySelector("b").textContent + (q.querySelector("i.ok") ? "✓" : "?")));
   ok(found.length === 11 && found.includes("scarf?") && found.includes("arm_r✓") && (await steps()).join() === "import*,skeleton,attach,bones,bend,views,finish", `(2) SVG picked inside the editor: ${found.length} parts listed, named ✓ / unnamed ? (${found.filter((q) => q.endsWith("?")).join(" ")}); steps 2-6 open`); await shot("2-import");

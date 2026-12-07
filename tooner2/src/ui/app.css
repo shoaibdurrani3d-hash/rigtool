@@ -703,3 +703,20 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .char-lib-menu button { text-align: left; font-size: 11px; padding: 4px 7px; } .char-lib-name { width: 100%; font-size: 10px; }
 .ced-fin-pic { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin: 2px 0 8px; } .ced-fin-pic img { background: #ece6d8; border: 2px solid #3d4660; border-radius: 5px; }
 .ced-fin-check { white-space: normal; display: flex; align-items: flex-start; gap: 6px; line-height: 1.35; margin: 4px 0 6px; }
+.t2-vp-away { flex: 1 1 auto; min-height: 0; background: #141519; }
+/* K2a: the Create step (the real canvas inside the editor) */
+.ced-stage.cc-host { margin: 0; display: flex; }
+.cc-stage { flex: 1; display: flex; min-width: 0; min-height: 0; gap: 6px; padding: 8px; }
+.cc-tools { display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; align-self: flex-start; }
+.cc-tools button { width: 36px; height: 34px; font-size: 16px; padding: 0; } .cc-tools button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cc-canvas { flex: 1; position: relative; display: flex; min-width: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+.cc-canvas .t2-viewport { flex: 1; }
+.cc-bar { position: absolute; z-index: 3; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; align-items: center; background: #26262cee; border: 1px solid var(--line); border-radius: 7px; padding: 4px; }
+.cc-bar button { padding: 3px 8px; font-size: 11px; } .cc-bar .cc-bg { width: 18px; height: 18px; padding: 0; border-radius: 4px; } .cc-bar .cc-bg.on { outline: 2px solid var(--accent); } .cc-sym-btn.on { background: #50431f; border-color: #f5c84c; }
+.cc-list { display: flex; flex-direction: column; gap: 1px; max-height: 300px; overflow-y: auto; font-size: 12px; user-select: none; }
+.cc-row { display: flex; align-items: center; gap: 5px; padding: 3px 5px; border-radius: 4px; cursor: pointer; border: 1px solid transparent; } .cc-row:hover { background: #2a2c34; }
+.cc-row.on { background: #2b4a72; } .cc-row.over { border-color: var(--accent); } .cc-row.shape { padding-left: 22px; color: var(--dim); }
+.cc-row b { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cc-row.shape b { font-weight: 400; }
+.cc-tw { width: 12px; font-style: normal; color: var(--dim); } .cc-cnt { font-size: 10px; color: var(--dim); } .cc-cnt.ok { color: #3ccf7a; }
+.cc-eye { font-style: normal; font-size: 11px; opacity: .8; } .cc-eye.off { opacity: .25; } .cc-ren { flex: 1; min-width: 0; font-size: 12px; }
+.cc-prev img { background: #ece6d8; border: 2px solid #3d4660; border-radius: 6px; }

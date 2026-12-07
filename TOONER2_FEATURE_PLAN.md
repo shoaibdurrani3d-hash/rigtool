@@ -561,6 +561,7 @@ sidebar = the focused setting, canvas = the selection).
   Freehand with Smooth, Shapes. Layers panel: groups / names (Head, Body, arm_L…; a checklist of the parts the skeleton needs), drag =
   order, Alt+drag = copy, Symmetry (draw one half, the mirror follows live; "Make real" splits it into its own shapes, arm_L -> arm_R
   named automatically), live preview (front + a turning thumbnail). Body + head only (no face). Re-uses today's pen / path code.
+- **K2a DONE 2026-12-08** (see the notes; the real canvas moves into the editor for Create).
 - **K2b Create step - paint (1 session):** Width tool (drag on a stroke = thicker / thinner, Blender-like thickness brush) + stroke
   weight / profiles; fills Solid, Gradient, Freeform gradient (points of colour, new renderer fill), Pattern / image (upload, tile
   size, offset, rotation, tint); Brush with custom styles + a Photoshop-style Brush Settings panel (tip shape, size / angle /

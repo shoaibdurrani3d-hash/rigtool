@@ -1403,3 +1403,20 @@ K1 DONE 2026-12-08: core/myChars.ts packCharacter (the character's nodes as data
   node.extra.myChar = the saved id (saving again replaces it). The editor now shows ONLY the character: its stage scene drops lights,
   ground, 3D world, scene modifiers, sun, map light (other layers were already hidden) and its backdrop is opaque (#141519).
   Tests: unit myChars.test.ts; browser tests/browser/k1chars.cjs; c16v1.cjs step lists updated (7 steps). NEXT: K2a.
+K2a DONE 2026-12-08: the editor's step 1 is now CREATE (label; the step key stays "import"). ＋ New character opens it: the REAL canvas
+  (Viewport) moves into the editor (ui/createState.ts useCreate.on -> App shows .t2-vp-away instead of its Viewport; only one canvas;
+  Viewport re-renders once after mounting so the floating widgets get its box), tool strip (Select, Edit points, Pen, Curvature pen,
+  Freehand, Rect, Ellipse, Polygon), side (ui/charCreate.tsx): tool options (fill colour, Smooth for Freehand, line width), Layers,
+  Symmetry, Preview, "Or start from" (Import SVG / canvas art selected when it opened / stick person = the old start cards, compact).
+  core/charDraft.ts: the DRAFT = a group with extra.draft {axis, sym} + 10 part groups (DRAFT_PARTS back to front as the base character);
+  strokes made at the top by the tools are moved into the picked part on pointer-up (S().preview: the same undo step as the stroke);
+  createDisplay hides everything else (+ lights, ground, world, mods, sun) and adds the LIVE MIRROR (withMirror: shapes left of the
+  axis, not mirrors, no mirror made yet -> reflected into the same part or the other side's part arm_L -> arm_R, 50 % opacity; geometry
+  flipped so no negative scales); Make real = makeMirrorReal (extra.mirrorOf); Next = draftToParts (mirror made real, empty parts
+  dropped, parts to the top) -> rigSelection -> step Skeleton. Layers: top = front; HTML drag = order (in front of the row dropped on;
+  a shape onto a part = into it), Alt+drop = a copy (copyNodes / pasteNodes), double-click = rename, 👁, ＋ Part / 🗑 Part, the needed
+  names listed when missing. Curvature pen (ui/tools.ts curvePenTool) = Illustrator's Curvature tool: on a selected shape hover / drag a
+  point = move it (resmooth: smooth points' handles from their neighbours), drag an edge = a new smooth point (splitSeg + resmooth),
+  double-click a point = corner <-> smooth; drawing as before. Create remembers / restores the tool + Character mode (drawing tools
+  switch to Edit mode). Not in K2a: fills / width tool / brush settings / warp + FFD (K2b); a turning preview (front only).
+  Tests: unit charDraft.test.ts; browser k2create.cjs; c16v1.cjs updated (start cards moved to the Create side).

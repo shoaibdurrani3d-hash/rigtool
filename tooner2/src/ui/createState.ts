@@ -1,0 +1,21 @@
+// K2a: the Character Editor's Create step draws on the REAL canvas (the same Viewport and tools), moved into the editor window while
+// it is open (App shows no second one). This small module is shared by App, Viewport and the editor: is it on, which draft, which
+// part new strokes go into; the display (only the draft, its live mirror, no environment) and the symmetry axis on the overlay.
+import { create } from "zustand";
+import { draftOf, withMirror } from "../core/charDraft";
+import type { Id, Scene } from "../core/types";
+
+export const useCreate = create<{ on: boolean; draft: Id | null; active: Id | null }>(() => ({ on: false, draft: null, active: null }));
+let memo: { sc: Scene | null; out: Scene } = { sc: null, out: null as unknown as Scene };
+export function createDisplay(sc: Scene): Scene {
+  const st = useCreate.getState(); if (!st.on || !st.draft || !sc.nodes[st.draft]) return sc;
+  if (memo.sc === sc) return memo.out;
+  const nodes = { ...sc.nodes }; for (const r of sc.root) if (r !== st.draft && nodes[r]) nodes[r] = { ...nodes[r], visible: false };
+  const out = withMirror({ ...sc, nodes, lights: [], autoLights: false, ground: undefined, world: undefined, mods: undefined, sun: undefined, mapLight: undefined, lookBase: undefined }, st.draft);
+  memo = { sc, out }; return out;
+}
+export function createOverlay(x: CanvasRenderingContext2D, px: number, sc: Scene, view: { cx: number; cy: number; zoom: number }, h: number) {
+  const st = useCreate.getState(); if (!st.on || !st.draft) return; const d = draftOf(sc.nodes[st.draft]); if (!d?.sym) return;
+  const y0 = view.cy - h / 2 / view.zoom, y1 = view.cy + h / 2 / view.zoom;
+  x.save(); x.setLineDash([8 * px, 6 * px]); x.strokeStyle = "rgba(245,200,76,0.9)"; x.lineWidth = 1.5 * px; x.beginPath(); x.moveTo(d.axis, y0); x.lineTo(d.axis, y1); x.stroke(); x.restore();
+}

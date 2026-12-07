@@ -8,7 +8,8 @@ import { fitPath, ribbon, sampleNodes, smoothThrough } from "../core/fit";
 import type { BNode, Paint, Scene, ShapeNode } from "../core/types";
 import { kitOf } from "../core/looks";
 import { useApp } from "./store";
-import { drawPoints, editPoint, findTarget, pointHit, targetAt } from "./directTool";
+import { detachTarget, drawPoints, editPoint, findTarget, pointHit, readTarget, targetAt, type Target } from "./directTool";
+import { splitSeg, type SubPath } from "../core/paths";
 
 export interface Ptr { wx: number; wy: number; shift: boolean; alt: boolean; ctrl?: boolean; pressure: number; pen: boolean; detail: number; zoom: number; buttons: number }
 export interface ToolHandler {
@@ -138,27 +139,68 @@ export function penTool(): ToolHandler {
 }
 
 // Curve pen: every click adds a point and the curve stays smooth through all of them (Alt+click = corner point); drag right after a click moves that point
+// K2a: the Curvature pen (Illustrator's Curvature tool): click = smooth points, Alt+click = a corner; double-click = end the line,
+// click the first point = close it. On a selected shape (no line in progress): hover a point = it lights up, drag it = it moves and the
+// curve stays smooth through it; drag an edge = a new smooth point there; double-click a point = corner <-> smooth.
+const isCorner = (q: BNode) => !q.ix && !q.iy && !q.ox && !q.oy;
+export function resmooth(sp: SubPath, idx: number[]): SubPath {      // smooth points get their handles from their neighbours again (as when drawn)
+  const N = sp.nodes, n = N.length, nodes = N.slice();
+  for (const i of new Set(idx)) {
+    if (i < 0 || i >= n || isCorner(N[i]) && !idx.includes(-1 - i)) continue;
+    const p = N[i], open = !sp.closed, prev = N[open ? Math.max(0, i - 1) : (i - 1 + n) % n], next = N[open ? Math.min(n - 1, i + 1) : (i + 1) % n];
+    if (open && (i === 0 || i === n - 1)) { const o = i === 0 ? [next.x - p.x, next.y - p.y] : [prev.x - p.x, prev.y - p.y], h = [o[0] / 6, o[1] / 6]; nodes[i] = i === 0 ? { ...p, ix: 0, iy: 0, ox: h[0], oy: h[1] } : { ...p, ix: h[0], iy: h[1], ox: 0, oy: 0 }; continue; }
+    const tx = (next.x - prev.x) / 6, ty = (next.y - prev.y) / 6; nodes[i] = { ...p, ix: -tx, iy: -ty, ox: tx, oy: ty };
+  }
+  return { ...sp, nodes };
+}
 export function curvePenTool(): ToolHandler {
   let pts: [number, number][] = [], corner: boolean[] = [], dragging = false, hover: Ptr | null = null;
-  const reset = () => { pts = []; corner = []; dragging = false; };
+  let ed: { base: Scene; t: Target; si: number; i: number; smooth: boolean; moved: boolean } | null = null;
+  const reset = () => { pts = []; corner = []; dragging = false; ed = null; };
   const finish = (closed = false) => { if (pts.length >= 2) finishPath(smoothThrough(pts, corner, closed), closed, closed ? "Curve shape" : "Curve path"); reset(); };
+  const editAt = (p: Ptr): boolean => {      // a point / an edge of the selected shape under the pointer
+    const s = S(), t = targetAt(s, p); if (!t) return false; const h = pointHit(s.doc.scene, t, p); if (!h) return false;
+    const b = s.doc.scene, d = detachTarget(b, t), r = readTarget(d.scene, d.t); if (!r) return false;
+    if (h.kind === "anchor") {
+      const q = r.sp[h.si].nodes[h.i];
+      if (p.detail >= 2) { const sp = r.sp.map((x, k) => (k !== h.si ? x : isCorner(q) ? resmooth(x, [h.i, -1 - h.i]) : { ...x, nodes: x.nodes.map((v, i) => (i === h.i ? { ...v, ix: 0, iy: 0, ox: 0, oy: 0 } : v)) })); s.preview(r.write(sp)); s.commitFrom(b, isCorner(q) ? "Smooth point" : "Corner point"); return true; }
+      ed = { base: b, t: d.t, si: h.si, i: h.i, smooth: !isCorner(q), moved: false }; s.preview(d.scene); return true;
+    }
+    const sp = r.sp.map((x, k) => (k === h.si ? resmooth(splitSeg(x, h.i, h.t), [h.i + 1, -2 - h.i]) : x));      // a new smooth point on the edge
+    s.preview(r.write(sp)); ed = { base: b, t: d.t, si: h.si, i: h.i + 1, smooth: true, moved: true }; return true;
+  };
   return {
     down(p) {
+      if (!pts.length && !p.shift && editAt(p)) return;
       if (pts.length >= 3 && near(p, pts[0][0], pts[0][1])) { finish(true); return; }
       if (p.detail >= 2 && pts.length >= 2) { finish(false); return; }
       pts.push([p.wx, p.wy]); corner.push(p.alt); dragging = true;
     },
-    move(p) { hover = p; if (dragging && pts.length) pts[pts.length - 1] = [p.wx, p.wy]; },
-    up() { dragging = false; },
+    move(p) {
+      hover = p;
+      if (ed && p.buttons) {
+        const s = S(), r = readTarget(s.doc.scene, ed.t); if (!r) return; const e = ed;
+        const sp = r.sp.map((x, k) => { if (k !== e.si) return x; const nodes = x.nodes.map((v, i) => (i === e.i ? { ...v, x: p.wx, y: p.wy } : v)); const n = nodes.length, nb = [e.i - 1, e.i + 1].map((i) => (x.closed ? (i + n) % n : i)); return resmooth({ ...x, nodes }, e.smooth ? [e.i, ...nb] : nb); });
+        s.preview(r.write(sp)); e.moved = true; return;
+      }
+      if (dragging && pts.length) pts[pts.length - 1] = [p.wx, p.wy];
+    },
+    up() { if (ed) { if (ed.moved) S().commitFrom(ed.base, "Curvature: shape the curve"); ed = null; } dragging = false; },
     key: (e) => penKeys(() => pts.length > 0, () => finish(false), () => { pts.pop(); corner.pop(); }, reset)(e),
     overlay(x, px) {
-      if (!pts.length) return;
+      if (!pts.length) {      // the selected shape's points; + on an edge = a new point there
+        const sc = S().doc.scene, t = (hover ? targetAt(S(), hover) : null) ?? findTarget(S()); if (!t) return;
+        const h = hover && !hover.shift ? pointHit(sc, t, hover) : null;
+        drawPoints(x, px, sc, t, ed ? { si: ed.si, i: ed.i } : h && h.kind === "anchor" ? { si: h.si, i: h.i } : null);
+        if (h && hover && h.kind === "seg" && !ed) { x.save(); x.font = `${14 * px}px system-ui, sans-serif`; x.fillStyle = "#ffd84d"; x.fillText("+", hover.wx + 10 * px, hover.wy - 6 * px); x.restore(); }
+        return;
+      }
       const withHover = hover && !dragging ? [...pts, [hover.wx, hover.wy] as [number, number]] : pts;
       drawPath(x, px, smoothThrough(withHover, [...corner, false], false), false);
       pts.forEach((q, i) => { x.beginPath(); x.arc(q[0], q[1], 4 * px, 0, Math.PI * 2); x.fillStyle = corner[i] ? "#ffffff" : i === 0 && hover && pts.length >= 3 && near(hover, q[0], q[1]) ? "#ffd84d" : "#4da3ff"; x.fill(); x.strokeStyle = "#ffffff"; x.lineWidth = px; x.stroke(); });
     },
-    busy: () => pts.length > 0,
-    cancel: reset,
+    busy: () => pts.length > 0 || !!ed,
+    cancel: () => { if (ed) S().preview(ed.base); reset(); },
   };
 }
 

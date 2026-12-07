@@ -3,6 +3,7 @@
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { lastPin } from "./boneTool";
 import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
+import { createDisplay, createOverlay } from "./createState";
 import { useEffect, useRef, useState } from "react";
 import { clickTarget, duplicateNodes, moveBy, subtree } from "../core/doc";
 import { ghostScene, viewAt } from "../core/anim";
@@ -85,7 +86,7 @@ export const worldToClient = (wx: number, wy: number) => { const r = document.qu
 // ghost frames (onion skin) while paused with the timeline open: the selected animated layers, else every animated layer
 function withGhosts(sc: import("../core/types").Scene) {
   const s = useApp.getState(), g = s.ghosts;
-  return charModeDisplay(studioDisplay(g.on && !s.playing && s.timeline && sc.anim ? ghostScene(sc, s.frame, g, s.selection) : sc));      // V2 Edit mode: the other parts faded      // character views studio: the other parts faint
+  return createDisplay(charModeDisplay(studioDisplay(g.on && !s.playing && s.timeline && sc.anim ? ghostScene(sc, s.frame, g, s.selection) : sc)));      // K2a: the editor's Create step: only the draft (+ its live mirror)      // V2 Edit mode: the other parts faded      // character views studio: the other parts faint
 }
 export function probe(points: [number, number][]): number[][] {
   const rd = renderer, el = document.querySelector(".t2-viewport") as HTMLElement | null;
@@ -198,7 +199,7 @@ export default function Viewport() {
       const d = drag.current;
       if (fxOn) drawFxHandles(x, px, sc, s.selection);
       if (meshView.on) drawMeshGrids(x, px, sc);
-      studioOverlay(x, px, sc);
+      studioOverlay(x, px, sc); createOverlay(x, px, sc, v, h);
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
       if (s.timeline && sc.mods?.length) drawPhysicsGuides(x, px, sc);
@@ -330,6 +331,7 @@ export default function Viewport() {
   };
 
   const TurnFloat = turnSlots.canvas;      // V4: the body turn widget next to the selected character (Object mode)
+  const [, mounted] = useState(0); useEffect(() => mounted(1), []);      // K2a: the canvas can mount again (the editor's Create step borrows it): one more render so the floating widgets get its box
   return (
     <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
       <canvas ref={gl} className="t2-gl" />

@@ -26,6 +26,8 @@ import type { Id, Scene } from "../core/types";
 import { charThumb, packCharacter } from "../core/myChars";
 import { saveMyChar } from "./myCharStore";
 import { saveText } from "../platform";
+import { CreateSide, CreateStage, endCreate, finishDraft, selectionAtOpen, startCreate } from "./charCreate";
+import { useCreate } from "./createState";
 
 const S = () => useApp.getState();
 export type Step = "import" | "skeleton" | "attach" | "bones" | "bend" | "views" | "finish";
@@ -120,7 +122,7 @@ const HINTS: Record<string, string> = {
   "bones:pose": "Drag a bone = turn it (FK) · drag a ○ = the limb reaches (IK) · drag □ = move the body · click a bone = its settings · drag a box = several bones.",
   "bones:pin": "Click a ○ hand / foot handle to pin it (red dot), then drag the □ body handle with ✋: pinned hands / feet stay put.",
 };
-const STEPS: [Step, string, string][] = [["import", "Import", ""], ["skeleton", "Skeleton", ""], ["attach", "Attach parts", ""], ["bones", "IK / FK", ""], ["bend", "Bend & mesh", ""], ["views", "360 views", ""], ["finish", "Finish", "Name it, save it to My characters (listed under ＋ New character…), export it"]];
+const STEPS: [Step, string, string][] = [["import", "Create", "Draw the character (or import an SVG): head and body, one group per part"], ["skeleton", "Skeleton", ""], ["attach", "Attach parts", ""], ["bones", "IK / FK", ""], ["bend", "Bend & mesh", ""], ["views", "360 views", ""], ["finish", "Finish", "Name it, save it to My characters (listed under ＋ New character…), export it"]];
 const READY: Step[] = ["import", "skeleton", "attach", "bones", "bend", "views", "finish"];
 type Disp = { bones: boolean; ik: boolean; pins: boolean; color: "side" | "one"; one: string; size: number; op: number };
 const DISP0: Disp = { bones: true, ik: true, pins: true, color: "side", one: "#ffd23f", size: 1, op: 0.9 };
@@ -144,8 +146,8 @@ function Title({ sub, onGuide, onClose }: { sub: React.ReactNode; onGuide: () =>
   return <div className="ced-title"><b>🦴 Character Editor</b><span className="sub">{sub}</span><span className="ced-r"><button className="ced-guide-btn" onClick={onGuide}>? Guide</button><button className="ced-x" title="Close (keeps the changes)" onClick={onClose}>✕</button></span></div>;
 }
 // ① Import: the three ways to start (an SVG, art from the canvas, the stick person); after that, the parts that came in
-function ImportPanel({ id, onMade }: { id: Id | null; onMade: (id: Id, file: string) => void }) {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), file = useRef<HTMLInputElement>(null), [over, setOver] = useState(false);
+function ImportPanel({ id, onMade, compact }: { id: Id | null; onMade: (id: Id, file: string) => void; compact?: boolean }) {
+  const sc = useApp((s) => s.doc.scene), sel0 = useApp((s) => s.selection), sel = compact ? selectionAtOpen : sel0, file = useRef<HTMLInputElement>(null), [over, setOver] = useState(false);
   const loose = sel.filter((q) => sc.nodes[q] && !charOf(sc, q)), shapes = loose.reduce((a, q) => a + subtree(sc, q, []).filter((x) => sc.nodes[x]?.kind === "shape").length, 0);
   const fromSvg = async (f?: File) => {
     if (!f || !importFn) return;
@@ -155,6 +157,11 @@ function ImportPanel({ id, onMade }: { id: Id | null; onMade: (id: Id, file: str
   const fromArt = () => { if (!rigSelFn || !loose.length) { S().say("Select the pieces you drew on the canvas first, then open ＋ New character"); return; } const r = rigSelFn(S().doc.scene, loose, "biped"); if (!r.id) return; S().setScene(detachAll(r.scene, r.id), "Character from the canvas art"); S().select([r.id]); onMade(r.id, ""); };
   const stick = () => { const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length, x = s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 220, r = addStickPerson(s0, x, s0.frame.h * 0.85); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().setTool("bones"); onMade(r.id, ""); };
   const parts = id ? partOrder(sc, id) : [];
+  if (compact) return <div className="ced-card cc-start"><h4>Or start from</h4><div className="ced-btns">
+    <button className="ced-import-svg" title="A complete SVG character: groups named Head, Body, arm_L…" onClick={() => file.current?.click()}>📥 Import SVG…</button>
+    <button className="ced-use-sel" disabled={!loose.length} title="The pieces that were selected on the canvas when the editor opened" onClick={fromArt}>{loose.length ? `Canvas art (${shapes})` : "Canvas art (none selected)"}</button>
+    <button className="ced-stick char-add-stick" onClick={stick}>☺ Stick person</button></div>
+    <input ref={file} type="file" accept=".svg,image/svg+xml" hidden className="ced-svg-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void fromSvg(f); }} /></div>;
   return <div className="ced-import">
     {!id ? <div className="ced-start">
       <div className={"ced-card ced-drop" + (over ? " over" : "")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void fromSvg(e.dataTransfer.files?.[0]); }}>
@@ -179,23 +186,27 @@ function CharacterCard({ id }: { id: Id }) {
   </div>;
 }
 function HowCard() { return <div className="ced-card"><h4>How it works</h4><p className="ced-p">① Import your art · ② pick or draw the skeleton · ③ drag each part onto its bone · ④ IK / FK · ⑤ smooth the bends · ⑥ each part in the turn views (move / hide it per view) · ⑦ Finish: name it, save it to My characters. Click any step at the top to go back.</p></div>; }
-// a new character: only step ① until something is imported / made
+// a new character: step ① Create (K2a) - draw it on the real canvas inside the editor, or start from an SVG / canvas art / the stick person
 function NewWindow() {
   const [guide, setGuide] = useState(false);
+  useEffect(() => { startCreate(); return () => { if (useCreate.getState().on) endCreate(); }; }, []);
   const made = (id: Id, file: string) => useCharEditor.setState({ id, file, step: "import" });
-  const cancel = () => { const b = useCharEditor.getState().before; if (b && b !== S().doc.scene) S().setScene(b, "Cancel new character"); toolBack(); close(); };
+  const fromOther = (id: Id, file: string) => { const st = useCreate.getState(), s0 = S().doc.scene; if (st.draft && s0.nodes[st.draft]) S().preview(deleteNodesOf(s0, st.draft)); endCreate(); made(id, file); };
+  const cancel = () => { endCreate(); const b = useCharEditor.getState().before; if (b && b !== S().doc.scene) S().setScene(b, "Cancel new character"); toolBack(); close(); };
+  const next = () => { if (!rigSelFn) return; const id = finishDraft(rigSelFn); if (id) useCharEditor.setState({ id, file: "", step: "skeleton", tool: "fit" }); };
   return <div className="ced-bg" onPointerDown={(e) => e.stopPropagation()}>
-    <div className="ced-win step-import new">
-      <Title sub="New character" onGuide={() => setGuide(true)} onClose={close} />
+    <div className="ced-win step-import step-create new">
+      <Title sub="New character · draw it (head and body, no face)" onGuide={() => setGuide(true)} onClose={() => { endCreate(); close(); }} />
       <StepBar step="import" has={false} go={() => {}} />
       <div className="ced-slots" />
-      <div className="ced-stage plain"><ImportPanel id={null} onMade={made} /></div>
-      <div className="ced-side"><HowCard /></div>
-      <div className="ced-foot"><span className="dim">Step 1 of 6</span><span className="ced-r"><button className="ced-cancel" onClick={cancel}>Cancel</button><button className="pri" disabled>Next ▶</button></span></div>
+      <div className="ced-stage plain cc-host"><CreateStage /></div>
+      <div className="ced-side"><CreateSide /><ImportPanel id={null} onMade={fromOther} compact /></div>
+      <div className="ced-foot"><span className="dim">Step 1 of {STEPS.length} · draw each part into its layer, then Next</span><span className="ced-r"><button className="ced-cancel" onClick={cancel}>Cancel</button><button className="pri ced-next cc-next" onClick={next}>Next ▶</button></span></div>
     </div>
     {guide ? <GuideBox onClose={() => setGuide(false)} /> : null}
   </div>;
 }
+const deleteNodesOf = (s: Scene, id: Id): Scene => { const gone = new Set(subtree(s, id, [])), nodes = Object.fromEntries(Object.entries(s.nodes).filter(([k]) => !gone.has(k))); return { ...s, nodes, root: s.root.filter((r) => !gone.has(r)) }; };
 // small skeleton pictures for the template cards
 function templatePic(tid: string): React.ReactNode {
   const T = TEMPLATES.find((q) => q.id === tid); if (!T) return null;
