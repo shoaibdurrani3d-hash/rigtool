@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyScene, subtree } from "../../src/core/doc";
 import { newAnim, applyPose } from "../../src/core/anim";
-import { rigOf, setRig } from "../../src/core/rig";
+import { fitPart, rigOf, setRig } from "../../src/core/rig";
 import { attachRest } from "../../src/core/charImport";
 import { importCharacter } from "../../src/modes/character";
 import { autoFitPerson } from "../../src/ui/charEditor";
@@ -35,5 +35,16 @@ describe("auto turn of front-only art + view layer order", () => {
     expect(at("arm_L")).toBeLessThan(at("body")); expect(at("arm_R")).toBeGreaterThan(at("body"));
     s = setRig(s, id, (r) => ({ ...r, view: 0 })); expect((s.nodes[id] as unknown as { children: Id[] }).children).toEqual(order0);
     expect(rigOf(s.nodes[id])!.order?.[0]).toEqual(order0);
+  });
+});
+
+describe("fit a part to its bone (move / turn / size round its joint)", () => {
+  it("a foot moved up 12 and turned 10 degrees stays so in every view; Reset = as attached", () => {
+    const { s, id } = make(), foot = part(s, id, "foot_R"), at = (q: Scene, v: number) => { const r = setRig(q, id, (x) => ({ ...x, view: v })), W = worldAff(r, r.nodes[foot], false); return [W[4], W[5], Math.atan2(W[1], W[0])]; };
+    const f = fitPart(s, id, foot, { x: 0, y: -12, r: 10, s: 1 }), k = (s.nodes[id].t.sy);
+    for (const v of [0, 45, 90, 180]) { const a = at(s, v), b = at(f, v); expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeGreaterThan(5 * k); expect(Math.abs(Math.abs(b[2] - a[2]) * 180 / Math.PI - 10)).toBeLessThan(0.5); }
+    const a0 = at(s, 0), b0 = at(f, 0); expect(b0[1] - a0[1]).toBeLessThan(0);      // up (from the front)
+    expect(rigOf(f.nodes[id])!.parts.find((p) => p.node === foot)!.fit).toEqual({ x: 0, y: -12, r: 10, s: 1 });
+    const back = fitPart(f, id, foot, null), c0 = at(back, 0); expect(Math.hypot(c0[0] - a0[0], c0[1] - a0[1])).toBeLessThan(1e-6); expect(rigOf(back.nodes[id])!.parts.find((p) => p.node === foot)!.fit).toBeUndefined();
   });
 });

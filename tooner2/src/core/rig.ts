@@ -24,7 +24,19 @@ export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
 export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean; ik?: boolean; bend?: 1 | -1 }      // E2: ik = this end bone drags its limb (IK handle; default: hands / feet); bend = which way the limb's middle joint bends (on the lower bone)      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
-export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin }      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
+export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit }      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
+// S1 (owner 2026-12-07 "move rotate and scale on hand and foot parts so after adding rig I can move them under the leg"): a part's fit to
+// its bone after attaching - moved (x / y along the character's own axes, as drawn from the front), turned (r degrees) and sized (s) round
+// its joint (the bone's start: the ankle, the wrist...). Kept apart from the binding: the values show, Reset is exact, a bone moved later keeps it.
+export interface PartFit { x: number; y: number; r: number; s: number }
+export function partBind(rig: Rig, p: RigPart): Aff {
+  const f = p.fit; if (!f) return p.bind;
+  const b = rig.bones.find((q) => q.id === p.bone), th = b ? (-restAt(b, 0).ang * Math.PI) / 180 : 0, c = Math.cos(th), sn = Math.sin(th), rr = (f.r * Math.PI) / 180, k = f.s || 1;
+  return affMul([k * Math.cos(rr), k * Math.sin(rr), -k * Math.sin(rr), k * Math.cos(rr), c * f.x - sn * f.y, sn * f.x + c * f.y], p.bind);
+}
+export function fitPart(s: Scene, charId: Id, partId: Id, f: PartFit | null): Scene {
+  return setRig(s, charId, (r) => ({ ...r, parts: r.parts.map((p) => (p.node !== partId ? p : f && (f.x || f.y || f.r || f.s !== 1) ? { ...p, fit: f } : (({ fit: _f, ...q }) => q)(p))) }));
+}
 // pose = bone turns (deg); z = how far a bone swings toward the character's FRONT (-1 back .. 1 forward: drives front / behind and
 // foreshortening, C2); vo = a bone's own turn on top of the view (deg: the head looks over the shoulder - its subtree is drawn in that view);
 // fw = the bone's FORWARD / BACK swing (deg, + = its tip goes toward the character's front); pose is then its side-to-side turn as seen from
@@ -545,7 +557,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
-      let m = affMul(bm, p.bind); if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
+      let m = affMul(bm, partBind(rig, p)); if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
       if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
       const t = decompose(m);
       if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy) && near(t.k ?? 0, n.t.k ?? 0))) put({ ...n, t });
@@ -608,7 +620,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
           if (cb.every((q, i) => i === 0 || Math.hypot(cb[i - 1].t[0] - q.h[0], cb[i - 1].t[1] - q.h[1]) <= Math.max(1, 0.03 * lens[i])) && lens.every((q) => q > 1e-6))
             chain = { c: cb.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(lens, order.slice(1).map((q) => o.zones[q])), r: roundOf(o.smooth), keep: o.keep };
         }
-        skinPart(get, put, p.node, affMul(affMul(br, p.bind), F), affMul(affMul(bm, p.bind), F), bones, p.skin.soft, chain, o.mesh);
+        skinPart(get, put, p.node, affMul(affMul(br, partBind(rig, p)), F), affMul(affMul(bm, partBind(rig, p)), F), bones, p.skin.soft, chain, o.mesh);
       }
     }
     // draw order: the view's own order, then the limbs that swing in front of / behind the body
@@ -686,7 +698,7 @@ export function bindPart(s: Scene, charId: Id, partId: Id, boneId: string): Scen
   const { a, mirror } = viewSide(r.view), vr = viewRig(r), bm = poseBones(withPins(vr, a), a).get(boneId); if (!bm) return s;      // parts follow the view's rig (applyRigs)
   let pm: Aff = [Math.cos((n.t.rot * Math.PI) / 180) * n.t.sx, Math.sin((n.t.rot * Math.PI) / 180) * n.t.sx, -Math.sin((n.t.rot * Math.PI) / 180) * n.t.sy, Math.cos((n.t.rot * Math.PI) / 180) * n.t.sy, n.t.x, n.t.y];
   if (mirror) pm = affMul(FLIP, pm);
-  const old = r.parts.find((q) => q.node === partId), bind = affMul(affInv(bm), pm), parts = [...r.parts.filter((q) => q.node !== partId), { ...(old ?? {}), node: partId, bone: boneId, bind }];      // a bending part keeps bending (B1)
+  const old = r.parts.find((q) => q.node === partId), bind = affMul(affInv(bm), pm), parts = [...r.parts.filter((q) => q.node !== partId), { ...(old ?? {}), node: partId, bone: boneId, bind, fit: undefined }];      // attached where it is now: an old fit is in the new binding      // a bending part keeps bending (B1)
   return setRig(s, charId, (q) => ({ ...q, parts }));
 }
 // automatic binding of every part: name hints first (head, arm_l, shin...), else the nearest bone segment to the part's centre
@@ -800,7 +812,7 @@ export function removeBone(s: Scene, charId: Id, boneId: string): Scene {
   const { a } = viewSide(r.view), M0 = poseBones(withPins(r, a), a);
   const r1: Rig = { ...r, bones: r.bones.filter((q) => q.id !== boneId).map((q) => (q.parent === boneId ? { ...q, parent: b.parent } : q)) };
   const M1 = poseBones(withPins(r1, a), a);
-  const parts = r1.parts.map((p) => { const bone = p.bone === boneId ? b.parent! : p.bone, m0 = M0.get(p.bone)!, m1 = M1.get(bone)!; return { ...p, bone, bind: affMul(affInv(m1), affMul(m0, p.bind)) }; });
+  const parts = r1.parts.map((p) => { const bone = p.bone === boneId ? b.parent! : p.bone, m0 = M0.get(p.bone)!, m1 = M1.get(bone)!; const { fit: _f, ...q } = p; return { ...q, bone, bind: affMul(affInv(m1), affMul(m0, partBind(r, p))) }; });      // a fit is baked in (its bone is gone)
   return setRig(s, charId, () => ({ ...r1, parts }));
 }
 // every part to the bone nearest to it (where it is now: the art does not move) - after drawing your own bones
@@ -808,10 +820,10 @@ export function bindToNearest(s: Scene, charId: Id): Scene {
   const ch = s.nodes[charId], r = rigOf(ch); if (!ch || !r || ch.kind !== "group") return s;
   const { a } = viewSide(r.view), M = poseBones(withPins(r, a), a);
   const parts = r.parts.map((p) => {
-    const n = s.nodes[p.node]; if (!n) return p; const m = affMul(M.get(p.bone)!, p.bind), cx = m[4], cy = m[5];
+    const n = s.nodes[p.node]; if (!n) return p; const m = affMul(M.get(p.bone)!, partBind(r, p)), cx = m[4], cy = m[5];
     let best = p.bone, bd = Infinity;
     for (const b of r.bones) { const bm = M.get(b.id)!, [tx, ty] = boneTip(bm, restAt(b, a).len), vx = tx - bm[4], vy = ty - bm[5], u = Math.max(0, Math.min(1, ((cx - bm[4]) * vx + (cy - bm[5]) * vy) / Math.max(1e-9, vx * vx + vy * vy))), d = Math.hypot(cx - bm[4] - vx * u, cy - bm[5] - vy * u); if (d < bd) { bd = d; best = b.id; } }
-    return best === p.bone ? p : { ...p, bone: best, bind: affMul(affInv(M.get(best)!), m) };
+    return best === p.bone ? p : (({ fit: _f, ...q }) => ({ ...q, bone: best, bind: affMul(affInv(M.get(best)!), m) }))(p);
   });
   return setRig(s, charId, (q) => ({ ...q, parts }));
 }

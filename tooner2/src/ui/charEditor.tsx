@@ -16,6 +16,7 @@ import { addStickPerson } from "../core/stickPerson";
 import { BEND_PRESETS, bendOpts, bendPreset, chainOf, zoneLengths, type BendMesh, type BendOpts, type BendShape } from "../core/bend";
 import type { Skin } from "../core/skin";
 import { drawMeshGrids, meshView, setMeshView } from "./Viewport";
+import { fitPart, rigHeight, type PartFit } from "../core/rig";
 import { normView, addBone, boneTip, charOf, clampRig, ikChain, isIkEnd, mirrorPose, moveRoot, nameHint, partOf, pinFrom, pinPoint, poseBones, removeBone, restAt, rigOf, ROLES, setPartBend, setPartSkin, setRig, skinNeighbours, solveIK2, turnBone, twoAngles, TEMPLATES, VIEW_NAMES, nearestSlot, viewSide, type Bone, type Rig, type Role, type Side } from "../core/rig";
 import GUIDE from "../data/characterGuide.md?raw";
 import { mirrorTurn, offsetAt, parseKey, resetOff, setKeys, setOff, copyToNeighbours, mirrorView, vkey, type VOff } from "../core/views";
@@ -657,8 +658,29 @@ function PartPanel({ id, rig }: { id: Id; rig: Rig }) {
       <label className="ced-row"><span>Bone</span><select className="ced-bone" value={pr.bone} onChange={(e) => S().setScene(attachTo(S().doc.scene, id, sel, e.target.value), "Attach")}>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       <label className="ced-check"><input type="checkbox" className="ced-bend" checked={!!pr.skin} onChange={(e) => bend(e.target.checked)} /> Bend with joints</label>
       {pr.skin ? <div className="ced-btns"><button className="ced-bend-settings" title="Where it bends, how round, the mesh points (step ⑤)" onClick={() => useCharEditor.setState({ step: "bend", tool: "zone", sel, sels: [sel], joint: null })}>Bend settings ▸</button></div> : null}
+      <FitPart id={id} rig={rig} part={sel} />
       <div className="ced-btns"><button className="ced-detach" onClick={() => S().setScene(detachPart(S().doc.scene, id, sel), "Detach")}>Detach</button></div>
     </>}
+  </div>;
+}
+// S1: fit an attached part to its bone - move / turn / size it round its joint (tuck a shoe under the trouser cuff, a hand into the sleeve).
+// Every view and pose keeps it; the values show; Reset = as attached.
+function FitPart({ id, rig, part }: { id: Id; rig: Rig; part: Id }) {
+  const p = rig.parts.find((q) => q.node === part); if (!p) return null;
+  const f: PartFit = p.fit ?? { x: 0, y: 0, r: 0, s: 1 }, H = rigHeight(rig), span = Math.round(H * 0.12);
+  const set = (patch: Partial<PartFit>, key: string) => S().setScene(fitPart(S().doc.scene, id, part, { ...f, ...patch }), "Fit part to its bone", "fit" + part + key);
+  const row = (k: keyof PartFit, label: string, min: number, max: number, step: number, shown: (v: number) => number, toV: (n: number) => number, unit: string) =>
+    <label className="ced-fit-row" key={k}><span>{label}</span>
+      <button className="mini" title={`- ${step}`} onClick={() => set({ [k]: Math.max(min, f[k] - step) } as Partial<PartFit>, k)}>−</button>
+      <input type="range" className={"ced-fit-" + k} min={min} max={max} step={step / 4} value={f[k]} onChange={(e) => set({ [k]: +e.target.value } as Partial<PartFit>, k)} />
+      <button className="mini" title={`+ ${step}`} onClick={() => set({ [k]: Math.min(max, f[k] + step) } as Partial<PartFit>, k)}>+</button>
+      <input type="number" className="ced-fit-num" value={shown(f[k])} step={1} onChange={(e) => set({ [k]: toV(+e.target.value || 0) } as Partial<PartFit>, k)} /><i>{unit}</i></label>;
+  return <div className="ced-fit"><div className="ced-fit-hd"><b>Fit to its bone</b>{p.fit ? <button className="mini ced-fit-reset" onClick={() => S().setScene(fitPart(S().doc.scene, id, part, null), "Reset fit")}>Reset</button> : null}</div>
+    <p className="ced-p dim">Move / turn / size it round its joint - e.g. tuck a shoe under the trouser cuff. Every view and pose keeps it.</p>
+    {row("x", "Move X", -span, span, 1, (v) => Math.round(v * 10) / 10, (n) => n, "")}
+    {row("y", "Move Y", -span, span, 1, (v) => Math.round(v * 10) / 10, (n) => n, "")}
+    {row("r", "Rotate", -180, 180, 1, (v) => Math.round(v), (n) => n, "°")}
+    {row("s", "Scale", 0.5, 2, 0.02, (v) => Math.round(v * 100), (n) => n / 100, "%")}
   </div>;
 }
 // ⑤ the chosen part's bend: its chain, the joints' zone ends on the canvas (posed, world)

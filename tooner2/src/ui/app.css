@@ -670,3 +670,9 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .ffd-clipend { position: absolute; top: 3px; height: 14px; width: 8px; cursor: ew-resize; z-index: 4; border-radius: 0 4px 4px 0; background: rgba(255,255,255,.28); }
 .ffd-clipend:hover { background: rgba(255,255,255,.6); }
 .ffd-clipbar:hover { filter: brightness(1.25); }
+
+/* S1: fit a part to its bone (Character Editor > Attach > Selected part) */
+.ced-fit { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ced-fit-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
+.ced-fit-row { display: grid; grid-template-columns: 58px 22px 1fr 22px 52px 12px; gap: 4px; align-items: center; margin: 3px 0; font-size: 12px; }
+.ced-fit-row input[type=range] { width: 100%; } .ced-fit-num { width: 52px; } .ced-fit-row i { font-style: normal; color: var(--dim); }
