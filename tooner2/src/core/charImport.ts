@@ -7,7 +7,7 @@
 import type { Id, Scene, SceneNode, ShapeNode } from "./types";
 import { addNodes, uid } from "./doc";
 import { normalizePath, svgToParts } from "../gen/svg";
-import { autoBindPart, bindPart, nameHint, nearestSlot, rigOf, setPartSkin, setRig, skinNeighbours, SLOTS, viewSide, type Rig, type Slot } from "./rig";
+import { autoBindPart, bindPart, nameHint, nearestSlot, poseBones, rigOf, setPartSkin, setRig, sideOfName, skinNeighbours, SLOTS, viewRig, viewSide, withPins, type Rig, type Slot } from "./rig";
 import { attachObject } from "./props";
 import { affApply, affInv, geomBox, worldAff } from "./geom";
 
@@ -132,10 +132,10 @@ export function attachAtJoint(s: Scene, charId: Id, partId: Id, upper: string, l
 // "Auto-attach by names" (only when pressed): every part not attached yet whose name says where it goes; whole limbs bend
 export function autoAttachByNames(s: Scene, charId: Id): { scene: Scene; done: Id[] } {
   const ch = s.nodes[charId], r = rigOf(ch); if (!ch || ch.kind !== "group" || !r) return { scene: s, done: [] };
-  let out = s; const done: Id[] = [];
+  let out = s; const done: Id[] = [], swap = namesByPicture(s, charId);
   for (const c of ch.children) {
     const n = s.nodes[c]; if (!n || r.parts.some((p) => p.node === c) || !nameHint(n.name)) continue;
-    const bone = autoBindPart(rigOf(out.nodes[charId])!, n.name, n.t.x, n.t.y); if (!bone) continue;
+    const bone = autoBindPart(rigOf(out.nodes[charId])!, n.name, n.t.x, n.t.y, swap); if (!bone) continue;
     out = bindPart(out, charId, c, bone); done.push(c);
   }
   return { scene: autoBend(out, charId).scene, done };
@@ -150,12 +150,23 @@ export function partCentre(s: Scene, charId: Id, partId: Id): [number, number] {
   const eat = (id: Id) => { const n = s.nodes[id]; if (!n) return; if (n.kind === "group") { n.children.forEach(eat); return; } if (n.kind !== "shape") return; const b = geomBox(n.geom), W = worldAff(s, n, false); for (const [a, c] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [x, y] = affApply(Pi, ...(affApply(W, a, c) as [number, number])); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } };
   eat(partId); return x1 > x0 ? [(x0 + x1) / 2, (y0 + y1) / 2] : [0, 0];
 }
+// L / R in part names: the character's OWN sides (the rig's convention: its right arm on the picture's left, front view) or the PICTURE's
+// sides (owner's charactorMain.svg: arm_L on the picture's left). Read from the art: the parts named R sit on the other side of the
+// parts named L than the rig's R bones do of its L bones -> picture sides (bound swapped, so poses / motions are not mirrored)
+export function namesByPicture(s: Scene, charId: Id): boolean {
+  const ch = s.nodes[charId], r = rigOf(ch); if (!ch || ch.kind !== "group" || !r) return false;
+  const a = viewSide(r.view).a, M = poseBones(withPins(viewRig(r), a), a), avg = (xs: number[]) => (xs.length ? xs.reduce((p, q) => p + q, 0) / xs.length : NaN);
+  const bx = (sd: "L" | "R") => avg(r.bones.filter((b) => b.side === sd).map((b) => M.get(b.id)![4]));
+  const px = (sd: "L" | "R") => avg(ch.children.filter((c) => s.nodes[c] && sideOfName(s.nodes[c].name) === sd).map((c) => partCentre(s, charId, c)[0]));
+  const db = bx("R") - bx("L"), dp = px("R") - px("L");
+  return Number.isFinite(db) && Number.isFinite(dp) && Math.abs(db) > 1e-6 && Math.abs(dp) > 1e-6 && Math.sign(db) !== Math.sign(dp);
+}
 // attach parts: each by its name (head, arm_l...), else to the bone nearest to its middle - or all to one given bone
 export function attachParts(s: Scene, charId: Id, ids: Id[], bone?: string): Scene {
-  let out = s;
+  let out = s; const swap = !bone && namesByPicture(s, charId);
   for (const p of ids) {
     const r = rigOf(out.nodes[charId]), n = out.nodes[p]; if (!r || !n || n.parent !== charId) continue;
-    const b = bone ?? (() => { const [cx, cy] = partCentre(out, charId, p); return autoBindPart(r, n.name, cx, cy); })(); if (!b) continue;
+    const b = bone ?? (() => { const [cx, cy] = partCentre(out, charId, p); return autoBindPart(r, n.name, cx, cy, swap); })(); if (!b) continue;
     out = attachTo(out, charId, p, b);
     if (!bone && wholeLimbName(n.name)) { const r2 = rigOf(out.nodes[charId])!, pr = r2.parts.find((q) => q.node === p), lb = pr && !pr.skin ? limbPair(r2, pr.bone) : null; if (lb) out = setPartSkin(out, charId, p, true, 0.5, lb); }      // V4: a whole arm / leg (by its name) bends at the elbow / knee - else the hand / foot comes off when the limb bends
   }

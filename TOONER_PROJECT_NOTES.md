@@ -1350,6 +1350,21 @@ S1 status (done in the same session): auto turn of front-only art (rig.ts turnGe
   sign(cos a + toe k sin a) x the oval width, never under 0.4 where it crosses). Plus a keyable FLIP per hand / foot (rig.flip[part],
   "rig.x.<part>", hold keys): the part mirrored about its joint in applyRigs, so its drawing, sprites and own view drawings all flip;
   Pose > Hands & feet > Flip ⇋ + ◆ (the sprite set's static Flip checkbox is gone: one control). Tests: sprites.test.ts (6).
+  FULL AUDIT (owner: "check all the issues for him and fix them ... if need some of my input do let me know"): sheet of rest + 6 library
+  poses + walk / run / jump / wave / punch / kick / sneak frames + 3D Motion walk / punch, each in 8 views (scratchpad audit/,
+  generator kept as audit.test.ts.txt). Found + fixed:
+  - L / R MIRRORED RIG (the root of most pose problems: arms crossing in "relaxed", hands flying out in "armscrossed", legs crossing):
+    charactorMain.svg names sides by the PICTURE (arm_L on the picture's left = the character's RIGHT arm); the rig's R bones sit on the
+    picture's left (front view, as the stick person). Auto-fit moved R bones onto arm_R -> every library pose / motion came out mirrored.
+    Now detected from the art: charImport.namesByPicture (parts named R lie on the other side of the L ones than the rig's R bones of
+    its L bones) -> autoFitPerson (charEditor), attachParts, autoAttachByNames and rigSelection bind / fit the names swapped
+    (autoBindPart(..., swap)). Files named by the character's own sides are unchanged. motionViews base kind + autoTurn updated.
+  - back of the head: a head drawn only from the front shows its hair from behind: the face outline (silhouette, not the hair colour)
+    blends to the hair colour (topmost solid shape of the head part) from 112 to 130 deg (extra.fill0 keeps the drawing's colour).
+  - foot toe swing only for shoes clearly turned out (>20 % of the width past the ankle): round / symmetric feet keep the plain turn.
+  Left as limits (owner input asked): a turned-out shoe seen toe-on at the 3/4 views is the profile squeezed to 40 % (needs a 3/4 /
+  toe-on shoe drawing: Views studio or an SVG); side face / hoodie are the front art narrowed (a drawn side / back turnaround makes
+  them exact); 2D library poses carry no depth, so arms crossed in front show over the back at 3/4-back views (G3: library in 3D).
 S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-drag copy); delete / copy / paste an FFD layer
   (or the whole stack) onto other objects; a saved preset = ALL the FFD layers of the object (today only the last one is saved);
   curve (smooth / linear / anticipate...) for all keys or only the selected ones; trim in / out on the clip bar (speed exists);

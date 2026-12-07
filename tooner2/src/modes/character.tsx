@@ -33,7 +33,7 @@ import { rightSlot } from "../ui/rightSlot";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { mirrorPose, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
+import { mirrorPose, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, sideOfName, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
@@ -69,11 +69,21 @@ export function rigSelection(s: Scene, ids: Id[], template: string, fit = true):
   const ch = g.scene.nodes[g.id], Pi = affInv(worldAff(g.scene, ch, false)), [lx, ly] = affApply(Pi, ox, oy);
   const bones: Bone[] = T.bones(H).map((b) => ({ ...b, rest: Object.fromEntries(Object.entries(b.rest).map(([k, r]) => [k, { ...r!, x: r!.x + lx, y: r!.y + ly }])) as Bone["rest"] }));
   const rig: Rig = { bones, parts: [], view: 0, pose: {}, template: T.id }, M = poseBones(rig, 0);
+  const centres = new Map<Id, [number, number]>();
   for (const pid of (ch as { children: Id[] }).children) {
     const n = g.scene.nodes[pid]; let cx = n.t.x, cy = n.t.y;
     const sh = subtree(g.scene, pid, []).map((q) => g.scene.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape");
     if (sh.length) { let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity; for (const q of sh) { const b = geomBox(q.geom), W = affMul(Pi, worldAff(g.scene, q, false)); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x1, b.y0]]) { const p = affApply(W, x, y); a0 = Math.min(a0, p[0]); b0 = Math.min(b0, p[1]); a1 = Math.max(a1, p[0]); b1 = Math.max(b1, p[1]); } } cx = (a0 + a1) / 2; cy = (b0 + b1) / 2; }
-    const bone = autoBindPart(rig, n.name, cx, cy); if (!bone) continue;
+    centres.set(pid, [cx, cy]);
+  }
+  // L / R in the names: the character's own sides or the picture's (owner's charactorMain.svg: arm_L on the picture's left = the character's
+  // RIGHT arm) - read from the art against the template's R / L bones, so poses and motions are not mirrored (charImport.namesByPicture)
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((p, q) => p + q, 0) / xs.length : NaN), kids = (ch as { children: Id[] }).children;
+  const bx = (sd: "L" | "R") => avg(rig.bones.filter((b) => b.side === sd).map((b) => M.get(b.id)![4])), px = (sd: "L" | "R") => avg(kids.filter((c) => sideOfName(g.scene.nodes[c]?.name ?? "") === sd).map((c) => centres.get(c)![0]));
+  const db = bx("R") - bx("L"), dp = px("R") - px("L"), swap = Number.isFinite(db) && Number.isFinite(dp) && Math.abs(dp) > 1e-6 && Math.sign(db) !== Math.sign(dp);
+  for (const pid of kids) {
+    const n = g.scene.nodes[pid], [cx, cy] = centres.get(pid)!;
+    const bone = autoBindPart(rig, n.name, cx, cy, swap); if (!bone) continue;
     const r = (n.t.rot * Math.PI) / 180, pm: Aff = [Math.cos(r) * n.t.sx, Math.sin(r) * n.t.sx, -Math.sin(r) * n.t.sy, Math.cos(r) * n.t.sy, n.t.x, n.t.y];
     rig.parts.push({ node: pid, bone, bind: affMul(affInv(M.get(bone)!), pm) });
   }

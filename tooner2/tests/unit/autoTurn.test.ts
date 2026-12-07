@@ -33,7 +33,7 @@ describe("auto turn of front-only art + view layer order", () => {
   it("limbs layer by view: from the side the near arm is in front of the body, the far one behind; the front keeps the drawing's order", () => {
     let { s, id } = make(); const order0 = [...(s.nodes[id] as unknown as { children: Id[] }).children];
     s = setRig(s, id, (r) => ({ ...r, view: 90 })); const k = (s.nodes[id] as unknown as { children: Id[] }).children, at = (nm: string) => k.indexOf(part(s, id, nm));
-    expect(at("arm_L")).toBeLessThan(at("body")); expect(at("arm_R")).toBeGreaterThan(at("body"));
+    expect(at("arm_L")).toBeGreaterThan(at("body")); expect(at("arm_R")).toBeLessThan(at("body"));      // the file names sides by the picture: arm_L = the character's RIGHT arm, the near one from this side
     s = setRig(s, id, (r) => ({ ...r, view: 0 })); expect((s.nodes[id] as unknown as { children: Id[] }).children).toEqual(order0);
     expect(rigOf(s.nodes[id])!.order?.[0]).toEqual(order0);
   });

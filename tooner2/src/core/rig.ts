@@ -12,7 +12,7 @@ import { applyFaces } from "./face";
 import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
-import type { Geom, Id, Scene, SceneNode } from "./types";
+import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
 import { affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
 import { SLOT, isSpriteSlot, placeSprite, spriteOf, spriteSetOf } from "./sprites";
@@ -529,8 +529,11 @@ const DEPTH: Record<string, number> = { head: 0.9, neck: 0.55, spine: 0.55, root
 // (a shoe: as long as LEN x its height, never shorter than it is wide - the front width alone says little: cartoon shoes are drawn wide)
 const RIGID: Record<string, { k: number; fwd: number; len?: number }> = { foot: { k: 1, fwd: 0.4, len: 2.4 }, hand: { k: 0.8, fwd: 0.15 } };
 type TurnShape = { L: Aff; g: Geom; bx0: number; bx1: number; by0?: number; by1?: number };
-type TurnPart = { cx: number; W: number; k: number; fwd?: number; toe?: number; jx?: number; sy0?: number; sy1?: number };      // toe = which way the front drawing's toe points (+1 / -1: feet)      // fwd set = the whole part turns as one (hands, feet); sy0 / sy1 = the outline's top / bottom
+type TurnPart = { cx: number; W: number; k: number; fwd?: number; toe?: number; jx?: number; hair?: string; sy0?: number; sy1?: number };      // toe = which way the front drawing's toe points (+1 / -1: feet)      // fwd set = the whole part turns as one (hands, feet); sy0 / sy1 = the outline's top / bottom
 const AUTOG = new WeakSet<object>();
+const HAIRF = new Map<string, Paint>();
+const mixHex = (a: string, b: string, u: number) => { const p = (h: string) => { const x = h.replace("#", ""), f = x.length === 3 ? x.split("").map((q) => q + q).join("") : x.slice(0, 6); return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16) || 0); }; const A = p(a), B = p(b); return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * u).toString(16).padStart(2, "0")).join(""); };
+function hairFill(f: Paint & { type: "solid" }, hair: string, u: number): Paint { const k = f.color + "|" + hair + "|" + Math.round(u * 20); let o = HAIRF.get(k); if (!o) { if (HAIRF.size > 200) HAIRF.clear(); HAIRF.set(k, (o = { ...f, color: mixHex(f.color, hair, Math.round(u * 20) / 20) })); } return o; }
 export const autoTurned = (g: unknown): boolean => !!g && typeof g === "object" && AUTOG.has(g);      // a drawing made by the auto turn (Views studio: start from what you see)
 const BOX = new WeakMap<object, { x0: number; y0: number; x1: number; y1: number }>();
 const boxOfG = (g: Geom) => { let b = BOX.get(g); if (!b) BOX.set(g, (b = geomBox(g))); return b; };
@@ -545,7 +548,7 @@ export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
   const r = (a * Math.PI) / 180, cv = Math.cos(r), sv = Math.sin(r), D = P.W * P.k, sw = (sh.bx1 - sh.bx0) / 2, mx = (sh.bx0 + sh.bx1) / 2;
   let T: Aff;
   if (P.fwd !== undefined) { let f = Math.sqrt(cv * cv + P.k * P.k * sv * sv);
-    if (P.toe) { const lin = cv + P.toe * P.k * sv; f = Math.sign(lin || 1) * Math.max(0.4, f * Math.min(1, Math.abs(lin) / 0.5)); }      // a foot: the toe turns forward (a shoe drawn pointing out to the left points FORWARD from the side, not back)
+    if (P.toe) { const lin = cv + P.toe * P.k * sv; f = Math.sign(lin || 1) * Math.max(0.4, f * Math.min(1, Math.abs(lin) / 0.5)); }      // a foot drawn turned out: the toe swings round to the front, seen toe-on (40 % wide) on the way - a drawing for that angle (Views studio) replaces it      // a foot: the toe turns forward (a shoe drawn pointing out to the left points FORWARD from the side, not back)
     const px = P.jx ?? P.cx; T = [f, 0, 0, 1, px - f * px + P.fwd * D * sv, 0]; }      // round the wrist / ankle (the joint stays, the toe turns about it)      // a hand / foot: one piece, the toe forward
   else if (sw >= 0.7 * P.W || (P.sy0 !== undefined && sh.by0 !== undefined && sh.by1 !== undefined && (P.sy0 - sh.by0 > 0.25 * (sh.by1 - sh.by0) || sh.by1 - P.sy1! > 0.25 * (sh.by1 - sh.by0)))) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
   else {
@@ -600,6 +603,14 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (g === null) { if (n.visible) put({ ...n, visible: false }); return; }
       if (isSkinned(n.geom) && (n.extra as { skin0?: Geom } | undefined)?.skin0 === g && n.visible) return;      // already bent from this drawing
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
+      const hn = get(nid);
+      if (P?.hair && hn?.kind === "shape") {      // the back of a head drawn only from the front: its face outline takes the hair's colour as it turns away
+        const ex = hn.extra as { fill0?: Paint } | undefined, f0 = ex?.fill0 ?? hn.fill, b0 = d.views?.[0] ? xBounds(Ln, d.views[0]!) : null;
+        const sil = !!b0 && b0[1] - b0[0] >= 1.4 * P.W && f0?.type === "solid" && f0.color.toLowerCase() !== P.hair.toLowerCase();
+        const t = auto && sil ? Math.max(0, Math.min(1, (Math.abs(pa.a) - 112) / 18)) : 0, u = t * t * (3 - 2 * t);
+        if (sil && u > 0) { const want = hairFill(f0 as Paint & { type: "solid" }, P.hair, u); if (hn.fill !== want) put({ ...hn, fill: want, extra: { ...(hn.extra as object), fill0: f0 } as never }); }
+        else if (ex?.fill0) { const { fill0: _f, ...rest } = ex; void _f; put({ ...hn, fill: ex.fill0, extra: rest as never }); }
+      }
     };
     // auto turn: the head / body parts drawn only from the front (not bent by bones: skinned parts keep their drawing)
     const turnPart = (c: Id): TurnPart | undefined => {
@@ -621,8 +632,13 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         if (n.kind === "group") { n.children.forEach((q) => sil(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;
         const [a0, a1] = xBounds(Ln, g); if (a1 - a0 < 0.7 * (x1 - x0)) return; const [b0, b1] = yBounds(Ln, g); sy0 = Math.min(sy0, b0); sy1 = Math.max(sy1, b1); };
       if (!rg) sil(c, [1, 0, 0, 1, 0, 0], true);
-      const jx = part ? affInv(partBind(rig, part))[4] : (x0 + x1) / 2, toe = rg?.len ? ((x0 + x1) / 2 - jx > 0.08 * (x1 - x0) ? 1 : (x0 + x1) / 2 - jx < -0.08 * (x1 - x0) ? -1 : 1) : undefined;      // a foot: the toe is the side the shoe reaches past its ankle
-      return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd, jx } : {}), ...(toe ? { toe } : {}), ...(isFinite(sy0) ? { sy0, sy1 } : {}) };
+      let hair: string | undefined, hy = Infinity;      // a head: its hair = the topmost solid-coloured shape (its colour covers the back of the head)
+      if (b?.role === "head") { const top = (id: Id, L: Aff, t0: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = t0 ? L : affMul(L, affOf(n.t));
+          if (n.kind === "group") { n.children.forEach((q) => top(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom), f = (n.extra as { fill0?: Paint } | undefined)?.fill0 ?? n.fill; if (!g || f?.type !== "solid") return;
+          const [y0] = yBounds(Ln, g); if (y0 < hy) { hy = y0; hair = f.color; } };
+        top(c, [1, 0, 0, 1, 0, 0], true); }
+      const jx = part ? affInv(partBind(rig, part))[4] : (x0 + x1) / 2, toe = rg?.len ? ((x0 + x1) / 2 - jx > 0.2 * (x1 - x0) ? 1 : (x0 + x1) / 2 - jx < -0.2 * (x1 - x0) ? -1 : undefined) : undefined;      // only a shoe clearly turned out (a round / symmetric foot keeps the plain turn)      // a foot: the toe is the side the shoe reaches past its ankle
+      return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd, jx } : {}), ...(toe ? { toe } : {}), ...(hair ? { hair } : {}), ...(isFinite(sy0) ? { sy0, sy1 } : {}) };
     };
     // sprite switch (hands / feet, core/sprites.ts): the chosen sprite in the part's slot shapes, its own shapes hidden; 0 = back to them
     const spritePass = (c: Id): boolean => {
@@ -774,10 +790,11 @@ const HINTS: [RegExp, Role | Role[]][] = [[/head|face|skull|hat|hair/i, "head"],
   [/fore.?arm|lower.?arm/i, "forearm"], [/upper.?arm|arm/i, "upperArm"], [/hand|fist|palm/i, "hand"], [/shin|calf|lower.?leg/i, "shin"], [/thigh|upper.?leg|leg/i, "thigh"],
   [/foot|shoe|boot/i, "foot"], [/tail/i, "tail"], [/wing/i, "wing"], [/ear/i, "ear"], [/antenna/i, "antenna"], [/jaw|mouth/i, "jaw"]];
 export const nameHint = (nm: string) => HINTS.some(([re]) => re.test(nm));      // the name says which bone (B1 binding check)
-const sideOfName = (nm: string): Side | null => (/(^|[\s_.-])(l|left)([\s_.-]|$)/i.test(nm) ? "L" : /(^|[\s_.-])(r|right)([\s_.-]|$)/i.test(nm) ? "R" : null);
-export function autoBindPart(rig: Rig, name: string, cx: number, cy: number): string | null {
+export const sideOfName = (nm: string): Side | null => (/(^|[\s_.-])(l|left)([\s_.-]|$)/i.test(nm) ? "L" : /(^|[\s_.-])(r|right)([\s_.-]|$)/i.test(nm) ? "R" : null);
+// swap = the name's L / R are the PICTURE's sides (charImport.namesByPicture): arm_L on the picture's left is the character's RIGHT arm
+export function autoBindPart(rig: Rig, name: string, cx: number, cy: number, swap = false): string | null {
   const M = poseBones(rig, viewSide(rig.view).a), segD = (b: Bone) => { const m = M.get(b.id)!, L = restAt(b, viewSide(rig.view).a).len, [x1, y1] = boneTip(m, L), x0 = m[4], y0 = m[5], vx = x1 - x0, vy = y1 - y0, u = Math.max(0, Math.min(1, ((cx - x0) * vx + (cy - y0) * vy) / Math.max(1e-9, vx * vx + vy * vy))); return Math.hypot(cx - (x0 + vx * u), cy - (y0 + vy * u)); };
-  const hint = HINTS.find(([re]) => re.test(name))?.[1], side = sideOfName(name);
+  const hint = HINTS.find(([re]) => re.test(name))?.[1], s0 = sideOfName(name), side = s0 && swap ? (s0 === "L" ? "R" : "L") : s0;
   let pool = rig.bones; if (hint) { const hs = ([] as Role[]).concat(hint), q = pool.filter((b) => hs.includes(b.role) && (!side || b.side === side)); if (q.length) pool = q; }
   let best: Bone | null = null, bd = Infinity; for (const b of pool) { const d = segD(b); if (d < bd) { bd = d; best = b; } }
   return best?.id ?? null;

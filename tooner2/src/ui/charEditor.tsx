@@ -21,7 +21,7 @@ import { normView, addBone, boneTip, charOf, clampRig, ikChain, isIkEnd, mirrorP
 import GUIDE from "../data/characterGuide.md?raw";
 import { mirrorTurn, offsetAt, parseKey, resetOff, setKeys, setOff, copyToNeighbours, mirrorView, vkey, type VOff } from "../core/views";
 import { ROW_NAME, rowOf, TURN_NAME, TurnGrid } from "./turnGrid";
-import { attachAtJoint, attachParts, attachRest, attachTo, autoAttachByNames, bendParts, detachAll, detachPart, isAttached, limbPair, moveInOrder, partOrder, setPartOrder } from "../core/charImport";
+import { namesByPicture, attachAtJoint, attachParts, attachRest, attachTo, autoAttachByNames, bendParts, detachAll, detachPart, isAttached, limbPair, moveInOrder, partOrder, setPartOrder } from "../core/charImport";
 import type { Id, Scene } from "../core/types";
 
 const S = () => useApp.getState();
@@ -570,12 +570,13 @@ export function autoFitPerson(s: Scene, charId: Id): Scene {
   // the end bone (hand / foot) moves WITH its wrist / ankle (its tip too), unless its own part sets it: a foot never stretches to its old toe
   const front = (id: string) => { const b = rigOf(out.nodes[charId])?.bones.find((q) => q.id === id), q = b?.rest[0]; return q ? { h: [q.x, q.y] as [number, number], t: [q.x + Math.cos((q.ang * Math.PI) / 180) * q.len, q.y + Math.sin((q.ang * Math.PI) / 180) * q.len] as [number, number] } : null; };
   const carryEnd = (end: string, before: { h: [number, number]; t: [number, number] } | null) => { const now = front(end); if (before && now) F(end, "tip", [before.t[0] + now.h[0] - before.h[0], before.t[1] + now.h[1] - before.h[1]]); };
+  const swap = namesByPicture(s, charId), nm = (sd: "L" | "R"): "L" | "R" => (swap ? (sd === "L" ? "R" : "L") : sd);      // arm_L on the picture's left = the character's RIGHT arm (charImport.namesByPicture)
   for (const sd of ["R", "L"] as const) {
-    const arm = axisOf(pts(find(/arm|sleeve/i, /hand|fist|palm/i, sd)), neckRef), ha0 = front("ha" + sd);
+    const arm = axisOf(pts(find(/arm|sleeve/i, /hand|fist|palm/i, nm(sd))), neckRef), ha0 = front("ha" + sd);
     if (arm) { F("ua" + sd, "head", lerp2(arm.a, arm.b, 0.05)); F("ua" + sd, "tip", lerp2(arm.a, arm.b, 0.5)); F("fa" + sd, "tip", lerp2(arm.a, arm.b, 0.95)); }
-    const hand = axisOf(pts(find(/hand|fist|palm/i, null, sd)), arm ? arm.b : null);
+    const hand = axisOf(pts(find(/hand|fist|palm/i, null, nm(sd))), arm ? arm.b : null);
     if (hand) F("ha" + sd, "tip", lerp2(hand.a, hand.b, 0.85)); else if (arm) carryEnd("ha" + sd, ha0);
-    const leg = axisOf(pts(find(/leg|thigh|shin|pant|trouser/i, /foot|shoe|boot/i, sd)), hipRef), ft0 = front("ft" + sd);
+    const leg = axisOf(pts(find(/leg|thigh|shin|pant|trouser/i, /foot|shoe|boot/i, nm(sd))), hipRef), ft0 = front("ft" + sd);
     if (leg) { F("th" + sd, "head", lerp2(leg.a, leg.b, 0.04)); F("th" + sd, "tip", lerp2(leg.a, leg.b, 0.5)); F("sh" + sd, "tip", lerp2(leg.a, leg.b, 0.97)); carryEnd("ft" + sd, ft0); }
   }
   return out;
