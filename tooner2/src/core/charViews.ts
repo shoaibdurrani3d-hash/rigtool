@@ -5,8 +5,9 @@
 // and the SVG view sheet.
 import type { Geom, Id, Scene, SceneNode, ShapeNode } from "./types";
 import { addNodes, subtree, uid } from "./doc";
-import { affInv, affMul, geomBox, worldAff, type Aff } from "./geom";
-import { SLOTS, autoBindPart, drawOf, geomAt, morphGeom, poseBones, rigOf, setRig, viewRig, viewSide, withPins, type Slot, type Views } from "./rig";
+import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "./geom";
+import { geomToPaths, mapPaths, toD } from "./paths";
+import { SLOTS, autoBindPart, autoTurned, drawOf, frontOnly, geomAt, morphGeom, poseBones, rigOf, setRig, viewRig, viewSide, withPins, type Slot, type ViewClip, type Views } from "./rig";
 
 export const shapesOf = (s: Scene, partId: Id): ShapeNode[] => subtree(s, partId, []).map((q) => s.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape");
 export const partsOf = (s: Scene, charId: Id): Id[] => { const n = s.nodes[charId]; return n && n.kind === "group" ? n.children.filter((c) => !!s.nodes[c]) : []; };
@@ -38,11 +39,47 @@ function nearestDrawn(v: Views, slot: Slot): Geom | null {
   return order.length ? v[order[0]]! : null;
 }
 // start this view from the nearest drawn view (the same points: turning between them morphs); then edit its points / liquify it
+// A shape drawn only from the front that the auto turn shows turned (S1: feet / hands / head / body) starts from what you see: the turned
+// drawing (the far-side details stay hidden) - s must be posed in that view (the document is).
 export function startFromNearest(s: Scene, partIds: Id[], slot: Slot): Scene {
   let out = s;
-  for (const p of partIds) for (const n of shapesOf(out, p)) { const v = drawOf(n)?.views ?? { 0: n.geom }, g = nearestDrawn(v, slot) ?? geomAt(v, slot) ?? n.geom; out = putViews(out, n, { ...v, [slot]: g }); }
+  for (const p of partIds) for (const n of shapesOf(out, p)) {
+    const d = drawOf(n), v = d?.views ?? { 0: n.geom }, turned = slot !== 0 && frontOnly(d);
+    const g = turned && autoTurned(n.geom) ? n.geom : turned && !n.visible ? null : nearestDrawn(v, slot) ?? geomAt(v, slot) ?? n.geom;
+    out = putViews(out, n, { ...v, [slot]: g });
+  }
   return out;
 }
+// Reshape (Views studio ✥ FFD): the shapes bent through a lattice field laid over a box in WORLD space (as they are drawn in this view);
+// the new outlines go into the view the character shows (the rig keeps an edit on its view slot). F(u, v) = the move in box units.
+export function reshapeShapes(s: Scene, ids: Id[], B: { x0: number; y0: number; x1: number; y1: number }, F: (u: number, v: number) => [number, number]): Scene {
+  const nodes = { ...s.nodes }, w = B.x1 - B.x0 || 1, h = B.y1 - B.y0 || 1; let hit = false;
+  for (const id of ids) {
+    const n = s.nodes[id]; if (!n || n.kind !== "shape") continue;
+    const W = worldAff(s, n), Wi = affInv(W);
+    const f = (x: number, y: number): [number, number] => { const [X, Y] = affApply(W, x, y), d = F((X - B.x0) / w, (Y - B.y0) / h); return affApply(Wi, X + d[0] * w, Y + d[1] * h); };
+    const ev = n.geom.type === "path" && n.geom.evenodd;
+    nodes[id] = { ...n, geom: { type: "path", d: toD(mapPaths(geomToPaths(n.geom), f)), ...(ev ? { evenodd: true } : {}) } }; hit = true;
+  }
+  return hit ? { ...s, nodes } : s;
+}
+// the world box of some shapes as drawn now
+export function shapesBox(s: Scene, ids: Id[]): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const id of ids) { const n = s.nodes[id]; if (!n || n.kind !== "shape" || !n.visible) continue; const b = geomBox(n.geom), W = worldAff(s, n);
+    for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(W, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } }
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
+}
+// Clip in a view (Views studio ✂): ids (parts or shapes of the character) show only inside `by` (out = only outside it: an arm cut where the
+// body covers it) in these view slots; by null = no clip there
+export function setClip(s: Scene, charId: Id, ids: Id[], slots: readonly Slot[], by: Id | null, out = false): Scene {
+  return setRig(s, charId, (r) => {
+    const clip: NonNullable<typeof r.clip> = { ...(r.clip ?? {}) };
+    for (const q of slots) { const m: Record<Id, ViewClip> = { ...(clip[q] ?? {}) }; for (const id of ids) { if (by && by !== id) m[id] = { by, ...(out ? { out: true } : {}) }; else delete m[id]; } if (Object.keys(m).length) clip[q] = m; else delete clip[q]; }
+    return { ...r, clip };      // kept (even empty) so the rig clears the masks it set
+  });
+}
+export const clipOf = (s: Scene, charId: Id, id: Id, slot: Slot): ViewClip | null => rigOf(s.nodes[charId])?.clip?.[slot]?.[id] ?? null;
 export function hideIn(s: Scene, partIds: Id[], slot: Slot): Scene {
   let out = s; for (const p of partIds) for (const n of shapesOf(out, p)) out = putViews(out, n, { ...(drawOf(n)?.views ?? { 0: n.geom }), [slot]: null }); return out;
 }

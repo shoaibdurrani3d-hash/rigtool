@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { emptyScene, subtree } from "../../src/core/doc";
 import { newAnim, applyPose } from "../../src/core/anim";
-import { fitPart, rigOf, setRig } from "../../src/core/rig";
+import { drawOf, fitPart, rigOf, setRig } from "../../src/core/rig";
+import { clipOf, ensureViews, reshapeShapes, setClip, shapesBox, startFromNearest } from "../../src/core/charViews";
 import { attachRest } from "../../src/core/charImport";
 import { importCharacter } from "../../src/modes/character";
 import { autoFitPerson } from "../../src/ui/charEditor";
@@ -46,5 +47,38 @@ describe("fit a part to its bone (move / turn / size round its joint)", () => {
     const a0 = at(s, 0), b0 = at(f, 0); expect(b0[1] - a0[1]).toBeLessThan(0);      // up (from the front)
     expect(rigOf(f.nodes[id])!.parts.find((p) => p.node === foot)!.fit).toEqual({ x: 0, y: -12, r: 10, s: 1 });
     const back = fitPart(f, id, foot, null), c0 = at(back, 0); expect(Math.hypot(c0[0] - a0[0], c0[1] - a0[1])).toBeLessThan(1e-6); expect(rigOf(back.nodes[id])!.parts.find((p) => p.node === foot)!.fit).toBeUndefined();
+  });
+});
+
+// S1 round 2 (owner 2026-12-07: "continue S1 with hand and foot side views ... FFD in the view studio ... path clipping options")
+describe("hands / feet turn; the Views studio reshape (FFD) and clip, per view", () => {
+  const box = (s: Scene, p: Id) => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const n of shapes(s, p)) { if (!n.visible || n.kind !== "shape") continue; const b = geomBox(n.geom), W = worldAff(s, n, false); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x1, b.y0]]) { const X = W[0] * x + W[2] * y + W[4], Y = W[1] * x + W[3] * y + W[5]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } } return { x0, x1, y0, y1 }; };
+  it("a shoe drawn from the front is long from the side (2.4 x its height) and reaches forward from the ankle; a hand narrows", () => {
+    let { s, id } = make(); const foot = part(s, id, "foot_R"), hand = part(s, id, "hand_R"), f0 = box(s, foot), h0 = box(s, hand);
+    s = setRig(s, id, (r) => ({ ...r, view: 90 })); const f1 = box(s, foot), h1 = box(s, hand), ank = worldAff(s, s.nodes[foot], false);
+    expect(f1.x1 - f1.x0).toBeGreaterThan((f0.x1 - f0.x0) * 1.15); expect(f1.x1 - f1.x0).toBeGreaterThan(2.2 * (f0.y1 - f0.y0)); void h0; void h1; const hw = (q: Scene, p: Id) => Math.max(...shapes(q, p).map((n) => n.kind === "shape" ? geomBox(n.geom).x1 - geomBox(n.geom).x0 : 0));      // the hand's own width (it also turns with the arm)
+    const f = make(); expect(hw(s, hand)).toBeLessThan(hw(f.s, part(f.s, f.id, "hand_R")) * 0.9);
+    const mid = (f1.x0 + f1.x1) / 2; expect(Math.abs(mid - ank[4])).toBeGreaterThan(1);      // the toe reaches forward: the shoe is not centred on the ankle
+    s = setRig(s, id, (r) => ({ ...r, view: 0 })); const f2 = box(s, foot); expect(Math.abs((f2.x1 - f2.x0) - (f0.x1 - f0.x0))).toBeLessThan(0.5);
+  });
+  it("Start from nearest view starts a front-only shoe from the turned drawing you see", () => {
+    let { s, id } = make(); s = setRig(ensureViews(s, id), id, (r) => ({ ...r, view: 90 })); const foot = part(s, id, "foot_R"), seen = box(s, foot);
+    s = startFromNearest(s, [foot], 90); for (const n of shapes(s, foot)) expect(Object.keys(drawOf(n)!.views!).sort()).toEqual(["0", "90"]);
+    s = setRig(s, id, (r) => ({ ...r, view: 90 })); const b = box(s, foot); expect(Math.abs((b.x1 - b.x0) - (seen.x1 - seen.x0))).toBeLessThan(0.5);
+  });
+  it("Reshape: the lattice bends the part in this view only (the front keeps its drawing)", () => {
+    let { s, id } = make(); s = setRig(ensureViews(s, id), id, (r) => ({ ...r, view: 45 })); const body = part(s, id, "body"), ids = shapes(s, body).map((n) => n.id), b0 = box(s, body), B = shapesBox(s, ids)!;
+    s = setRig(reshapeShapes(s, ids, B, (u) => [0.1 * u, 0]), id, (r) => r); const b1 = box(s, body);      // the right side pulled out 10 %
+    expect(b1.x1 - b1.x0).toBeGreaterThan((b0.x1 - b0.x0) * 1.07); expect(Math.abs(b1.x0 - b0.x0)).toBeLessThan(0.5);
+    for (const n of shapes(s, body)) expect(drawOf(n)!.views![45]).toBeTruthy();
+    s = setRig(s, id, (r) => ({ ...r, view: 0 })); const f = make(); expect(Math.abs((box(s, body).x1 - box(s, body).x0) - (box(f.s, part(f.s, f.id, "body")).x1 - box(f.s, part(f.s, f.id, "body")).x0))).toBeLessThan(0.5);
+  });
+  it("Clip: in the side view the far arm is cut by the body (a mask), not in the front; removed = no mask", () => {
+    let { s, id } = make(); const arm = part(s, id, "arm_L"), body = part(s, id, "body");
+    s = setClip(s, id, [arm], [90], body, true); const m = (q: Scene) => (q.nodes[arm].extra as { mask?: { id: Id; invert?: boolean } } | undefined)?.mask;
+    expect(m(s)).toBeUndefined();      // front: no clip
+    s = setRig(s, id, (r) => ({ ...r, view: 90 })); expect(m(s)).toEqual({ id: body, mode: "alpha", invert: true }); expect(clipOf(s, id, arm, 90)).toEqual({ by: body, out: true });
+    s = setRig(s, id, (r) => ({ ...r, view: 0 })); expect(m(s)).toBeUndefined();
+    s = setClip(setRig(s, id, (r) => ({ ...r, view: 90 })), id, [arm], [90], null); expect(m(s)).toBeUndefined(); expect(clipOf(s, id, arm, 90)).toBeNull();
   });
 });

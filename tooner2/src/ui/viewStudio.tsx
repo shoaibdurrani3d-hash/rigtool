@@ -9,7 +9,7 @@ import { create } from "zustand";
 import { useApp } from "./store";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { SLOTS, VIEW_NAMES, nearestSlot, normView, rigOf, setRig, viewSide, type Slot } from "../core/rig";
-import { adoptStrokes, clearIn, ensureViews, hideIn, morphsBetween, partState, partsOf, shapesOf, startFromNearest, viewProgress, type PartState } from "../core/charViews";
+import { adoptStrokes, clearIn, clipOf, ensureViews, hideIn, setClip, morphsBetween, partState, partsOf, shapesOf, startFromNearest, viewProgress, type PartState } from "../core/charViews";
 import { subtree } from "../core/doc";
 import { geomBox, worldAff } from "../core/geom";
 import { geomToPaths, toD } from "../core/paths";
@@ -17,6 +17,7 @@ import { sceneToSVG } from "../gen/svgExport";
 import { saveBinary } from "../platform";
 import { BrushPanel } from "./brushTool";
 import { LiquifyPanel } from "./liquifyTool";
+import { VffdPanel } from "./viewFfd";
 
 type St = { on: boolean; char: Id | null; part: Id | null; fade: number; onion: boolean };
 export const useStudio = create<St & { set: (p: Partial<St>) => void }>((set) => ({ on: false, char: null, part: null, fade: 0.3, onion: true, set: (p) => { set(p); setTimeout(() => (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(), 0); } }));
@@ -39,7 +40,7 @@ export function openStudio(charId: Id) {
   unsub = () => { window.removeEventListener("pointerup", check); window.removeEventListener("keyup", check); u2(); };
   S().say(`Character views: ${VIEW_NAMES[sl]} view. Pick a part, then edit it (Edit points / Liquify) or draw it new (Pen / Brush). The strip on top switches views.`);
 }
-export function closeStudio() { unsub?.(); unsub = null; useStudio.getState().set({ on: false, char: null, part: null }); S().say("Character views closed - the views are saved in the character"); }
+export function closeStudio() { unsub?.(); unsub = null; if (S().tool === "viewffd") S().setTool("direct"); useStudio.getState().set({ on: false, char: null, part: null }); S().say("Character views closed - the views are saved in the character"); }
 // strokes drawn while the studio is open go into the chosen part (or a new part on the nearest bone), drawn only in this view
 function adopt() {
   const st = useStudio.getState(); if (!st.on || !st.char) return;
@@ -105,7 +106,7 @@ export function viewSheetSVG(s: Scene, charId: Id): string {
 const STATE_ICON: Record<PartState, string> = { drawn: "✓", inherited: "~", hidden: "∅", mixed: "±", none: "" };
 const STATE_TIP: Record<PartState, string> = { drawn: "drawn in this view", inherited: "not drawn here: the in-between of its neighbours", hidden: "hidden in this view", mixed: "some shapes drawn here", none: "" };
 export function StudioBar() {
-  const st = useStudio(), sc = useApp((s) => s.doc.scene), tool = useApp((s) => s.tool), [morph, setMorph] = useState(0), [base, setBase] = useState<Scene | null>(null), baseRef = useRef<Scene | null>(null);
+  const st = useStudio(), sc = useApp((s) => s.doc.scene), tool = useApp((s) => s.tool), selection = useApp((s) => s.selection), [clipMode, setClipMode] = useState<"in" | "out">("out"), [morph, setMorph] = useState(0), [base, setBase] = useState<Scene | null>(null), baseRef = useRef<Scene | null>(null);
   const ch = st.char ? sc.nodes[st.char] : undefined, r = rigOf(ch);
   useEffect(() => { if (st.on && !r) closeStudio(); }, [st.on, r]);
   const thumbs = useMemo(() => (ch && r ? SLOTS.map((q) => { try { return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(charSVG(sc, ch.id, q).svg); } catch { return ""; } }) : []), [sc, ch?.id]);      // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,16 +114,23 @@ export function StudioBar() {
   const sl = slotOf(base ?? sc, ch.id), i = SLOTS.indexOf(sl), prog = viewProgress(sc, ch.id), parts = partsOf(sc, ch.id), target = st.part ? [st.part] : parts;      // during the morph check: the view it started from
   const prev = i > 0 ? SLOTS[i - 1] : null, next = i < SLOTS.length - 1 ? SLOTS[i + 1] : null;
   const go = (q: Slot) => { S().setScene(setRig(S().doc.scene, ch.id, (x) => ({ ...x, view: q })), "View " + VIEW_NAMES[q]); S().say(`${VIEW_NAMES[q]} view: ${prog[q].drawn} of ${prog[q].total} parts drawn`); };
-  const pick = (p: Id | null) => { st.set({ part: p }); if (p) { const ids = shapesOf(S().doc.scene, p).map((n) => n.id); S().select(ids.length ? ids : [p]); S().say(`${S().doc.scene.nodes[p]?.name}: edit it (Edit points / Liquify), or "Draw it new" and use the Pen / Brush`); } else { S().select([ch.id]); S().say("All parts: new strokes become a new part on the nearest bone"); } };
+  const pick = (p: Id | null) => { st.set({ part: p }); if (p) { const ids = shapesOf(S().doc.scene, p).map((n) => n.id); S().select(S().tool === "viewffd" ? [] : ids.length ? ids : [p]); S().say(`${S().doc.scene.nodes[p]?.name}: edit it (Edit points / Liquify), or "Draw it new" and use the Pen / Brush`); } else { S().select([ch.id]); S().say("All parts: new strokes become a new part on the nearest bone"); } };
   const act = (f: (s: Scene) => Scene, label: string, msg: string) => { S().setScene(f(S().doc.scene), label); S().say(msg); };
   const who = st.part ? sc.nodes[st.part]?.name : "every part";
+  // ✂ clip: the picked part, or only the shapes of it selected on the canvas (an eye cut by the head...)
+  const partShapes = st.part ? shapesOf(sc, st.part).map((n) => n.id) : [], selIn = selection.filter((id) => partShapes.includes(id));
+  const clipIds = st.part ? (selIn.length && selIn.length < partShapes.length ? selIn : [st.part]) : [], clipNow = clipIds.length ? clipOf(sc, ch.id, clipIds[0], sl) : null;
+  const clipBy = st.part ? [...parts.filter((p) => p !== st.part).map((p) => ({ id: p, name: sc.nodes[p]?.name ?? p })), ...partShapes.filter((q) => !clipIds.includes(q)).map((q) => ({ id: q, name: `${sc.nodes[st.part!]?.name} › ${sc.nodes[q]?.name ?? q}` }))] : [];
+  const clipWho = clipIds.length === 1 ? sc.nodes[clipIds[0]]?.name : `${clipIds.length} shapes`;
+  const clipped = (p: Id) => [p, ...shapesOf(sc, p).map((n) => n.id)].some((q) => !!clipOf(sc, ch.id, q, sl));
+  const doClip = (by: Id | null, out: boolean, slots: readonly Slot[]) => act((s) => setClip(s, ch.id, clipIds, slots, by, out), by ? "Clip in view" : "Remove clip", by ? `${clipWho}: shown only ${out ? "outside" : "inside"} ${sc.nodes[by]?.name} - ${slots.length > 1 ? "in every view" : "in the " + VIEW_NAMES[sl] + " view"}` : `${clipWho}: not clipped ${slots.length > 1 ? "in any view" : "in the " + VIEW_NAMES[sl] + " view"}`);
   const morphTo = (u: number) => {      // turn toward the neighbour views (preview only: let go = back)
     const b = baseRef.current ?? S().doc.scene; if (!baseRef.current) { baseRef.current = b; setBase(b); } setMorph(u);
     const to = u < 0 ? prev : next; if (to === null) return; S().preview(setRig(b, ch.id, (x) => ({ ...x, view: normView(sl + (to - sl) * Math.abs(u)) })));
   };
   const morphEnd = () => { if (baseRef.current) S().preview(baseRef.current); baseRef.current = null; setBase(null); setMorph(0); };
   const sheet = async () => { const svg = viewSheetSVG(S().doc.scene, ch.id), nm = await saveBinary((ch.name || "character").replace(/[^\w\- ]+/g, "") + " views.svg", new Blob([svg], { type: "image/svg+xml" }), { name: "SVG image", extensions: ["svg"] }); S().say(nm ? "View sheet saved: " + nm : "View sheet not saved"); };
-  const T = (id: string, label: string, tip: string) => <button className={"mini studio-tool" + (tool === id ? " on" : "")} data-tool={id} title={tip} onClick={() => { S().setTool(id); S().say(label + ": " + tip); }}>{label}</button>;
+  const T = (id: string, label: string, tip: string) => <button className={"mini studio-tool" + (tool === id ? " on" : "")} data-tool={id} title={tip} onClick={() => { if (id === "viewffd") S().select([]); else if (tool === "viewffd" && st.part) S().select(shapesOf(S().doc.scene, st.part).map((n) => n.id)); S().setTool(id); S().say(label + ": " + tip); }}>{label}</button>;
   const badge = (p: Id, other: Slot | null) => { if (other === null) return null; const k = morphsBetween(sc, p, sl, other); return k === "same" ? null : <span className={"studio-mb " + k} title={k === "morph" ? `morphs to ${VIEW_NAMES[other]} (same points)` : `swaps half way to ${VIEW_NAMES[other]} (different points: start this view from that one to morph)`}>{k === "morph" ? "⇄" : "⇥"}</span>; };
   return <div className="studio-bar" data-slot={sl}>
     <div className="studio-row">
@@ -138,7 +146,7 @@ export function StudioBar() {
       <span className="dim">Part:</span>
       <div className="studio-parts">
         <button className={"mini studio-part" + (!st.part ? " on" : "")} data-part="" onClick={() => pick(null)} title="Every part (new strokes: a new part on the nearest bone)">All</button>
-        {parts.map((p) => { const ps = partState(sc, p, sl); return <button key={p} data-part={p} data-state={ps} className={"mini studio-part " + ps + (st.part === p ? " on" : "")} title={`${sc.nodes[p]?.name}: ${STATE_TIP[ps]}`} onClick={() => pick(p)}>{sc.nodes[p]?.name} <b>{STATE_ICON[ps]}</b>{badge(p, prev)}{badge(p, next)}</button>; })}
+        {parts.map((p) => { const ps = partState(sc, p, sl); return <button key={p} data-part={p} data-state={ps} className={"mini studio-part " + ps + (st.part === p ? " on" : "")} title={`${sc.nodes[p]?.name}: ${STATE_TIP[ps]}${clipped(p) ? " · clipped in this view" : ""}`} onClick={() => pick(p)}>{sc.nodes[p]?.name} <b>{STATE_ICON[ps]}</b>{badge(p, prev)}{badge(p, next)}{clipped(p) ? <span className="studio-clipb">✂</span> : null}</button>; })}
       </div>
     </div>
     <div className="studio-row">
@@ -147,13 +155,23 @@ export function StudioBar() {
       <button className="mini studio-hide" onClick={() => act((s) => hideIn(s, target, sl), "Hide in view", `${who}: hidden in the ${VIEW_NAMES[sl]} view`)} title="Not seen in this view (the far eye from the side...)">∅ Hide here</button>
       <button className="mini studio-clear" onClick={() => act((s) => clearIn(s, target, sl), "Clear view", `${who}: back to the in-between of its neighbours`)} title="Remove this view's own drawing: it shows the in-between of the neighbouring views again">↺ In-between</button>
       <span className="studio-sep" />
-      {T("direct", "Edit points", "drag anchors / handles (D)")}{T("liquify", "Liquify", "push / twirl / bloat the selected part")}{T("xform", "Transform", "scale / rotate / warp the selected part")}{T("pen", "Pen", "draw new shapes (they go into the part)")}{T("paintbrush", "Brush", "paint strokes (they go into the part)")}{T("fitjoints", "Fit joints", "this view's joints to the art")}
+      {T("direct", "Edit points", "drag anchors / handles (D)")}{T("liquify", "Liquify", "push / twirl / bloat the selected part")}{T("xform", "Transform", "scale / rotate / warp the selected part")}{T("viewffd", "✥ Reshape", "an FFD lattice over the part in this view: drag points, FFD shape presets")}{T("pen", "Pen", "draw new shapes (they go into the part)")}{T("paintbrush", "Brush", "paint strokes (they go into the part)")}{T("fitjoints", "Fit joints", "this view's joints to the art")}
       <span className="studio-sep" />
       <label className="prop chk studio-onion" title="The views before (orange) and after (green) as outlines"><input type="checkbox" checked={st.onion} onChange={(e) => { st.set({ onion: e.target.checked }); onionCache.sc = null; }} /><span>Neighbour views</span></label>
       <label className="studio-num" title="How faint the other parts are">Others <input type="range" className="studio-fade" min={0} max={1} step={0.05} value={st.fade} onChange={(e) => st.set({ fade: +e.target.value })} /></label>
       <label className="studio-num" title="Morph check: turn toward the view before (left) / after (right); let go = back">{prev !== null ? VIEW_NAMES[prev] : "-"} <input type="range" className="studio-morph" min={-1} max={1} step={0.02} value={morph} onChange={(e) => morphTo(+e.target.value)} onPointerUp={morphEnd} onBlur={morphEnd} /> {next !== null ? VIEW_NAMES[next] : "-"}</label>
     </div>
-    {tool === "paintbrush" ? <div className="studio-row studio-opts"><BrushPanel /></div> : tool === "liquify" ? <div className="studio-row studio-opts"><LiquifyPanel /></div> : null}
-    <div className="studio-hint dim">{VIEW_NAMES[sl]} view{viewSide(r.view).mirror ? "" : ""} · ✓ drawn here · ~ in-between · ∅ hidden · ⇄ morphs / ⇥ swaps with the neighbour view · the left-side views are the mirror (Part box: own drawings for the left side)</div>
+    {st.part ? <div className="studio-row studio-clip">
+      <span className="dim" title="Cut the part (or the shapes of it selected on the canvas) by another part in this view: an arm cut where the body covers it, an eye kept inside the head">✂ Clip</span><b>{clipWho}</b>
+      <select className="studio-clip-mode" value={clipNow ? (clipNow.out ? "out" : "in") : clipMode} onChange={(e) => { const m = e.target.value as "in" | "out"; setClipMode(m); if (clipNow) doClip(clipNow.by, m === "out", [sl]); }} title="Inside = only where the other part is; Outside = cut away where it covers it">
+        <option value="in">only inside</option><option value="out">only outside</option></select>
+      <select className="studio-clip-by" value={clipNow?.by ?? ""} onChange={(e) => doClip(e.target.value || null, clipNow ? !!clipNow.out : clipMode === "out", [sl])} title={`Clip it by this part in the ${VIEW_NAMES[sl]} view`}>
+        <option value="">— not clipped —</option>{clipBy.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select>
+      <span className="dim">in the {VIEW_NAMES[sl]} view</span>
+      <button className="mini studio-clip-all" disabled={!clipNow} onClick={() => clipNow && doClip(clipNow.by, !!clipNow.out, SLOTS)} title="The same clip in every view">Use in all views</button>
+      <button className="mini studio-clip-none" disabled={!SLOTS.some((q) => clipIds.some((id) => clipOf(sc, ch.id, id, q)))} onClick={() => doClip(null, false, SLOTS)} title="Remove its clip from every view">✕ All views</button>
+    </div> : null}
+    {tool === "paintbrush" ? <div className="studio-row studio-opts"><BrushPanel /></div> : tool === "liquify" ? <div className="studio-row studio-opts"><LiquifyPanel /></div> : tool === "viewffd" ? <div className="studio-row studio-opts"><VffdPanel /></div> : null}
+    <div className="studio-hint dim">{VIEW_NAMES[sl]} view · ✓ drawn here · ~ in-between · ∅ hidden · ⇄ morphs / ⇥ swaps with the neighbour view · ✂ clipped here · the left-side views are the mirror (Part box: own drawings for the left side)</div>
   </div>;
 }

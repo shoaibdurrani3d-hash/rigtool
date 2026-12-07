@@ -92,12 +92,13 @@ export function duplicateNodes(s: Scene, ids: Id[], dx = 20, dy = 20): { scene: 
       c.id = newId; c.parent = oldId === id ? n.parent : map.get(n.parent!)!;
       if (c.kind === "group") c.children = c.children.map((k) => map.get(k)!);
       if (oldId === id) { c.t = { ...c.t, x: c.t.x + dx, y: c.t.y + dy }; c.name = n.name + " copy"; }
-      const rig = (c.extra as { rig?: { parts?: { node: Id }[]; order?: Record<string, Id[]>; shape?: Record<Id, number> } } | undefined)?.rig;
+      const rig = (c.extra as { rig?: { parts?: { node: Id }[]; order?: Record<string, Id[]>; shape?: Record<Id, number>; clip?: Record<string, Record<Id, { by: Id; out?: boolean }>> } } | undefined)?.rig;
       if (rig) {      // a character: its rig drives the COPIED parts (not the original's)
         const mp = (k: Id) => map.get(k) ?? k;
         rig.parts = rig.parts?.map((q) => ({ ...q, node: mp(q.node) }));
         if (rig.order) for (const k of Object.keys(rig.order)) rig.order[k] = rig.order[k].map(mp);
         if (rig.shape) rig.shape = Object.fromEntries(Object.entries(rig.shape).map(([k, v]) => [mp(k), v]));
+        if (rig.clip) for (const q of Object.keys(rig.clip)) rig.clip[q] = Object.fromEntries(Object.entries(rig.clip[q]).map(([k, v]) => [mp(k), { ...v, by: mp(v.by) }]));
       }
       copies.push(c);
     }

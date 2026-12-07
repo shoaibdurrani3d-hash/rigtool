@@ -26,7 +26,7 @@ export const useCharMode = create<{ mode: CharMode; char: Id | null; part: Id | 
 const redraw = () => (window as unknown as { __t2redraw?: () => void }).__t2redraw?.();
 
 // the tools a mode shows (tools without `sub` show in every mode)
-export const toolsFor = (tools: ToolDef[], m: CharMode): ToolDef[] => tools.filter((t) => !t.sub || t.sub.includes(m));
+export const toolsFor = (tools: ToolDef[], m: CharMode): ToolDef[] => tools.filter((t) => (!t.sub || t.sub.includes(m)) && (!t.studio || useStudio.getState().on));      // studio = only while the Character views studio is open
 const subOf = (tool: string): string[] | null => activeMode()?.tools.find((t) => t.id === tool)?.sub ?? null;
 
 export function setCharMode(m: CharMode) {

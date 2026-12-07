@@ -392,6 +392,8 @@ button.mini:disabled { opacity: 0.45; cursor: default; }
 .studio-num { display: flex; align-items: center; gap: 4px; color: #c8d0dc; } .studio-num input[type=range] { width: 110px; }
 .studio-opts { border-top: 1px solid #2a3142; padding-top: 4px; }
 .studio-hint { font-size: 11px; }
+.studio-clipb { margin-left: 3px; color: #ffb35c; font-size: 11px; } .studio-clip b { color: #dfe6f0; } .studio-clip select { max-width: 200px; }
+.vffd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .vffd-val { min-width: 34px; color: #ffd27a; font-weight: 600; font-variant-numeric: tabular-nums; } .vffd-hint { font-size: 11px; }
 button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 /* key button next to a setting: ◆ key here (red), ◇ animated (orange), ◇ not animated (grey) */
 .keybtn { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; margin-left: 3px; font-size: 12px; line-height: 18px; color: #6b7386; background: transparent; border: 1px solid #3d4660; }

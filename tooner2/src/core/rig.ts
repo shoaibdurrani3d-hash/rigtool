@@ -48,7 +48,9 @@ export function fitPart(s: Scene, charId: Id, partId: Id, f: PartFit | null): Sc
 // bends (IK) to keep them there whatever the body does - crouch by lowering the hips, the feet stay planted. Persons (twoAngles): both are
 // in 3D, x = to the side as seen from the front, z = toward the character's front, so they turn with the view (a pin: from its limb's
 // hip / shoulder)
-export interface Rig { autoTurn?: boolean; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+// clip = per view (Views studio ✂): a part / shape shows only inside (out: only outside) another part or shape of the character
+export interface ViewClip { by: Id; out?: boolean }
+export interface Rig { autoTurn?: boolean; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -518,9 +520,15 @@ export function soloParts(s: Scene, r: Rig): Map<Id, string> {
 // view) turns on its own. The head and the body are seen as an upright ellipse (width = the part's, depth = DEPTH x that): shapes as wide
 // as the part (the silhouette: face, hair, hoodie) narrow to the depth from the side; smaller shapes (eyes, mouth, pocket, strings) slide
 // round it and narrow, and go out of sight on the far side (no face from the back). A drawing made for a view (Views studio) wins.
+// Hands and feet (S1, owner: "feet / hands are drawn front-on") turn as one piece: a shoe seen from the side is long (its depth = FOOT x its
+// width) and reaches forward from the ankle (the heel a quarter behind it), a hand narrows to its edge.
 const DEPTH: Record<string, number> = { head: 0.9, neck: 0.55, spine: 0.55, root: 0.55 };
+// (a shoe: as long as LEN x its height, never shorter than it is wide - the front width alone says little: cartoon shoes are drawn wide)
+const RIGID: Record<string, { k: number; fwd: number; len?: number }> = { foot: { k: 1, fwd: 0.4, len: 2.4 }, hand: { k: 0.8, fwd: 0.15 } };
 type TurnShape = { L: Aff; g: Geom; bx0: number; bx1: number };
-type TurnPart = { cx: number; W: number; k: number };
+type TurnPart = { cx: number; W: number; k: number; fwd?: number };      // fwd set = the whole part turns as one (hands, feet)
+const AUTOG = new WeakSet<object>();
+export const autoTurned = (g: unknown): boolean => !!g && typeof g === "object" && AUTOG.has(g);      // a drawing made by the auto turn (Views studio: start from what you see)
 const BOX = new WeakMap<object, { x0: number; y0: number; x1: number; y1: number }>();
 const boxOfG = (g: Geom) => { let b = BOX.get(g); if (!b) BOX.set(g, (b = geomBox(g))); return b; };
 const xBounds = (L: Aff, g: Geom): [number, number] => { const b = boxOfG(g); let x0 = Infinity, x1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const X = L[0] * x + L[2] * y + L[4]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); } return [x0, x1]; };
@@ -528,11 +536,12 @@ export const frontOnly = (d: ShapeDraw | null): boolean => !d || (!d.sets?.lengt
 const TURNED = new WeakMap<object, Map<string, Geom | null>>();
 // the shape's drawing seen from view a (0 front .. 180 back; the mirrored side is the renderer's flip): null = out of sight
 export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
-  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + P.k + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
+  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + P.k + "|" + (P.fwd ?? "") + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
   let c = TURNED.get(sh.g); if (!c) TURNED.set(sh.g, (c = new Map())); if (c.has(key)) return c.get(key)!;
   const r = (a * Math.PI) / 180, cv = Math.cos(r), sv = Math.sin(r), D = P.W * P.k, sw = (sh.bx1 - sh.bx0) / 2, mx = (sh.bx0 + sh.bx1) / 2;
   let T: Aff;
-  if (sw >= 0.7 * P.W) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
+  if (P.fwd !== undefined) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx + P.fwd * D * sv, 0]; }      // a hand / foot: one piece, the toe forward
+  else if (sw >= 0.7 * P.W) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
   else {
     const u = Math.max(-1, Math.min(1, (mx - P.cx) / Math.max(1e-6, P.W))), th = Math.abs(u) > 0.85 ? Math.sign(u) * Math.PI / 2 : Math.asin(u);
     const vis = Math.cos(th + r); if (vis < -0.08) { c.set(key, null); return null; }      // round the far side
@@ -541,7 +550,7 @@ export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
   }
   const G = affMul(affMul(affInv(sh.L), T), sh.L), sp = pathsOf(sh.g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((n) => ({ x: G[0] * n.x + G[2] * n.y + G[4], y: G[1] * n.x + G[3] * n.y + G[5], ix: G[0] * n.ix + G[2] * n.iy, iy: G[1] * n.ix + G[3] * n.iy, ox: G[0] * n.ox + G[2] * n.oy, oy: G[1] * n.ox + G[3] * n.oy })) }));
   const ev = (sh.g.type === "path" && sh.g.evenodd) || undefined, out: Geom = { type: "path", d: toD(sp), ...(ev ? { evenodd: true } : {}) };
-  if (c.size > 300) c.clear(); c.set(key, out); return out;
+  if (c.size > 300) c.clear(); c.set(key, out); AUTOG.add(out); return out;
 }
 export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // keep (A2 focus solo): only characters in these top layers
   const s = applyStage(s0);
@@ -587,16 +596,19 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // auto turn: the head / body parts drawn only from the front (not bent by bones: skinned parts keep their drawing)
     const turnPart = (c: Id): TurnPart | undefined => {
       if (rig.autoTurn === false) return undefined;
-      const b = rig.bones.find((q) => q.id === partBone.get(c)), k = b ? DEPTH[b.role] : undefined, part = rig.parts.find((p) => p.node === c);
+      const b = rig.bones.find((q) => q.id === partBone.get(c)), rg = b ? RIGID[b.role] : undefined, k = b ? DEPTH[b.role] ?? rg?.k : undefined, part = rig.parts.find((p) => p.node === c);
       if (k === undefined || part?.skin?.bones.length) return undefined;
-      let x0 = Infinity, x1 = -Infinity;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       const walk = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n) return; const Ln = top ? L : affMul(L, affOf(n.t));
         if (n.kind === "group") { n.children.forEach((q) => walk(q, Ln, false)); return; }
         if (n.kind !== "shape") return; const d = drawOf(n);
         const g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;      // the front drawing (the part's box is the front's)
-        const [a0, a1] = xBounds(Ln, g); x0 = Math.min(x0, a0); x1 = Math.max(x1, a1); };
+        const [a0, a1] = xBounds(Ln, g); x0 = Math.min(x0, a0); x1 = Math.max(x1, a1);
+        if (rg?.len) { const b = boxOfG(g); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x1, b.y0]]) { const Y = Ln[1] * x + Ln[3] * y + Ln[5]; y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } } };
       walk(c, [1, 0, 0, 1, 0, 0], true);
-      return isFinite(x0) && x1 > x0 ? { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k } : undefined;
+      if (!(isFinite(x0) && x1 > x0)) return undefined;
+      const kk = rg?.len && y1 > y0 ? Math.max(1, (rg.len * (y1 - y0)) / (x1 - x0)) : k;
+      return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd } : {}) };
     };
     for (const c of ch.children) {
       const hid = !!rig.vt && partBone.has(c) && offsetAt(rig.vt, c, rig0.view, rig0.pitch ?? 0).h > 0.5, n = get(c), vh = !!(n?.extra as { vh?: number } | undefined)?.vh;      // V4: hidden in this view
@@ -640,6 +652,17 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: t.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : t; };
     kids = depthOrder(rig, a, kids, nb?.map(prep));
     if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
+    // per-view clipping (Views studio ✂): the part / shape is cut by another one in this view (the renderer's mask; the cutter stays drawn)
+    if (rig0.clip) {
+      const cl = rig0.clip[slot] ?? {};
+      const walkC = (nid: Id) => {
+        const n = get(nid); if (!n) return; const c = cl[nid], ex = n.extra as { mask?: { id: Id; invert?: boolean }; vclip?: 1 } | undefined;
+        if (c && c.by !== nid && get(c.by)) { if (!ex?.mask || ex.vclip) { if (!ex?.vclip || ex.mask?.id !== c.by || !!ex.mask?.invert !== !!c.out) put({ ...n, extra: { ...(ex ?? {}), mask: { id: c.by, mode: "alpha", invert: !!c.out }, vclip: 1 } as never }); } }
+        else if (ex?.vclip) { const { mask: _m, vclip: _v, ...rest } = ex; void _m; void _v; put({ ...n, extra: (Object.keys(rest).length ? rest : undefined) as never }); }
+        const g = get(nid); if (g?.kind === "group") g.children.forEach(walkC);
+      };
+      (get(id) as typeof ch).children.forEach(walkC);
+    }
   }
   return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
 }

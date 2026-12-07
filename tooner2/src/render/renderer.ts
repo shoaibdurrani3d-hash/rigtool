@@ -429,7 +429,7 @@ export class Renderer {
     const itemsUnder = (W: Aff, srcId: Id): MaskItem[] => {      // W = where the shape is drawn (world, before the camera)
       const src = scene.nodes[srcId]; if (!src) return [];
       const Ni = affInv(W), list: ShapeNode[] = [];
-      const eat = (q: SceneNode) => { if (q.kind === "shape") list.push(q); else q.children.forEach((c) => scene.nodes[c] && eat(scene.nodes[c])); };
+      const eat = (q: SceneNode) => { if (q !== src && !q.visible) return; if (q.kind === "shape") list.push(q); else q.children.forEach((c) => scene.nodes[c] && eat(scene.nodes[c])); };      // hidden shapes inside the mask (a view hides them) do not cut
       eat(src);
       return list.map((q) => ({ geom: q.geom, fill: q.fill, rel: rnd(affMul(Ni, worldAff(scene, q, false))) }));
     };

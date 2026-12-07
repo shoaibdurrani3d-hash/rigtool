@@ -1304,8 +1304,20 @@ S1 status (done in the same session): auto turn of front-only art (rig.ts turnGe
   The leg snap at 180 deg is the ART: leg_L / leg_R and foot_L / foot_R in charactorMain.svg are not mirror images (leg_R ~6 units
   narrower, feet ~5 off; arms and hands are exact) - the back view mirrors the character and swaps the sides, so a non-mirrored pair
   jumps. With leg_R = mirror of leg_L the crossing is continuous (checked). motionViews "base" kind waits for mirrored legs / feet.
-  Not done: side / 3/4 drawings for hands and feet (sprite switch); the back of the head is the skin oval + the fringe (draw a back
-  view in the Views studio).
+  Round 2 (same session, owner: "continue S1 with hand and foot side views, FFD in the view studio, path clipping"):
+  - hands / feet drawn only from the front turn as one piece (rig.ts RIGID): a shoe is 2.4 x its height long from the side, the heel a
+    quarter behind the ankle, the toe forward; a hand narrows to 0.8. "Start from nearest view" on a front-only part starts from the
+    turned drawing you see (charViews.startFromNearest + rig.autoTurned), so a side shoe / hand is refined from there.
+  - Views studio ✥ Reshape (ui/viewFfd.tsx, tool "viewffd", only listed while the studio is open): a lattice over the picked part (or
+    All) as drawn in this view; drag a point (Soft falloff), inside = move all, Alt turn, Ctrl scale, Shift box select, arrows nudge,
+    R fresh lattice; Shape + Apply = the FFD shape presets (ffdShapes) x Amount. Baked into this view's drawing (charViews.reshapeShapes),
+    same points = still morphs to the neighbours. One undo step per drag / preset.
+  - Views studio ✂ Clip (row under the parts): the picked part (or the shapes of it selected on the canvas) shown only inside / only
+    outside another part or shape, per view (rig.clip[slot][id] = { by, out }); applyRigs sets the renderer mask (extra.mask + vclip)
+    for the view and removes it in other views; Use in all views / ✕ All views. Part buttons show ✂. Mask sources' hidden shapes no
+    longer cut (renderer itemsUnder).
+  Tests: autoTurn.test.ts (8). Not done: the back of the head is the skin oval + the fringe (draw a back view in the Views studio);
+  CTA-style hand sprite library (fist / open / point...) - hands have shape sets (Character mode) but no built-in library.
 S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-drag copy); delete / copy / paste an FFD layer
   (or the whole stack) onto other objects; a saved preset = ALL the FFD layers of the object (today only the last one is saved);
   curve (smooth / linear / anticipate...) for all keys or only the selected ones; trim in / out on the clip bar (speed exists);

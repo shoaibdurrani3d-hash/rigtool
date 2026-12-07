@@ -22,6 +22,7 @@ import { makeShape } from "../core/doc";
 import { transformTool } from "../ui/transformTool";
 import { TransformPanel } from "../ui/TransformPanel";
 import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
+import { viewFfdTool } from "../ui/viewFfd";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
@@ -738,6 +739,7 @@ const mode: ModeModule = {
     { id: "freehand", label: "Freehand", key: "N", group: "Pens", sub: ["edit", "face"], hint: "Draw freely, smoothed into clean curves", handler: freehandTool },
     { id: "paintbrush", label: "Brush", key: "Shift+B", group: "Paint", sub: ["edit", "face"], hint: "Paint vector brush strokes (settings in the Character views bar)", handler: paintBrushTool },
     { id: "liquify", label: "Liquify", key: "Shift+Q", group: "Transform", sub: ["edit", "face"], hint: "Brush over the selected part: push, twirl, pucker, bloat, smooth ([ ] = size)", handler: liquifyTool },
+    { id: "viewffd", label: "Reshape (FFD)", group: "Transform", sub: ["edit"], studio: true, hint: "Character views: a lattice over the chosen part in this view - drag points (soft falloff), inside = move it, Alt turn, Ctrl scale, FFD shape presets", handler: viewFfdTool },
     { id: "xform", label: "Free transform", key: "Q", group: "Transform", sub: ["object", "edit", "face"], hint: "Scale / rotate / skew / warp the selected part", handler: transformTool },
   ],
   Panel,
