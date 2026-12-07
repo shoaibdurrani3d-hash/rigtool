@@ -511,6 +511,34 @@ seen from any side, live on the character, then written to the timeline.
   moves; Z amount -> size; turn with the motion -> view keys; lock to hip; a small BVH parsed + mapped + applied) + browser (open the
   panel, pick a motion, live preview on the canvas, drag the camera on the ring, every tab's controls, Apply -> keys, one undo, Cancel
   leaves nothing, camera tracking keys) + the motion check on panel output at 8 angles.
+### G3 plan - the library in 3D, selectable 2D / 3D (owner 2026-12-07: "CONVERT THE LIBRARY TO 3D, or make a new library with same poses and show it as selected option so I can use 2D and 3D for poses and animation. 3D animation and poses need to work with 3D motion rig perfectly"; proposed, mockup m14 = scratchpad mock3d/m14.png, WAITING FOR APPROVAL)
+Why: a library pose is drawn from ONE view - front ("f", 301 poses / 61 motions) or side ("s", 364 / 103). The rig stores two angles
+per bone (side turn seen from the front + forward swing seen from the side); a 2D pose fills only one, so it reads right only from
+its own view (crossed arms show through the back, a front-drawn lotus hangs its legs straight down from the side). Proof (base
+character, arms crossed / lotus with the missing angle set by hand): scratchpad poc/poc.png - right from every view.
+- **Data:** a second library file `src/data/stickrigLib3d.json` with the SAME ids, names, categories (so 2D <-> 3D is one switch):
+  every pose / motion key stores both angles per bone (+ root x / y, body yaw). Made by `scripts/lib-to-3d.ts` from the 2D file: the
+  drawn angle is copied exactly (the 3D pose looks the same as the 2D one from its own view), the missing angle comes from RULES +
+  a per-entry fix table `src/data/lib3dFixes.json` (filled in the review). Each entry: auto | checked.
+- **Rules (first pass):** front-drawn -> forward swings: forearms / hands across or in front of the torso, at the face / chest, or
+  raised in front -> forward (40-90 deg, by where the hand lands); sitting / kneeling / crouching / cross-legged (category + knee
+  angles) -> thighs forward 45-90, shins back to the floor; standing / hanging limbs -> 0. Side-drawn -> side turns: arms hang at the
+  rest spread, legs hip width, crossed legs keep crossing, a raised arm opens a little sideways. Motions: the same per key, then smoothed
+  across the keys (no flicker); walks / runs: arms swing slightly across, feet hip width.
+- **Review pass (with the owner):** a sheet per category - every pose on the base character in 5 views (0 / 45 / 90 / 135 / 180) -
+  fixes go into the fix table and the entry becomes "checked". About 30 pose categories + the motion groups.
+- **UI (mockup m14):** Pose > Library: [2D | 3D] switch (remembered), same categories; thumbnails from the 3D pose at 3/4; ✓ checked /
+  • auto badge. Apply pose / animation from 3D = keys with both angles; Mirror, Exaggerate, Body parts, in-between styles unchanged.
+  My poses already store both angles (shown in both). 3D Motion sidebar: Library [2D | 3D]; a 3D library motion is true 3D like a BVH
+  (projection angle, Lock to hip, foot / hand contact, Z depth, the keyable 3D camera use both angles). The Pose tab's 3D widget shows
+  the 3D entry on the mannequin.
+- **Tests:** unit - every 3D entry seen from its drawn view equals the 2D pose (angle-exact); the "crossed / in front" set is hidden
+  behind the body at 135-225; motionViews runs the 3D library motions on every kind (stick, sample svg, own art, base); browser - the
+  switch, apply a 3D pose, 3D Motion with Library 3D.
+- **Sessions:** G3a = converter + rules + 3D file + the switch + 3D Motion source + tests (one session); G3b(+c) = the review pass,
+  category by category, owner looks at the sheets (one or two sessions).
+- **Questions:** 2D or 3D as the default? Start the review with which categories (Standing, Sitting, Action...)?
+
 ### V7 plan (proposed 2026-12-06, waiting for approval): the owner's base character + Cartoon Animator style sprite hands / feet
 Owner: "I have added the character that need to be used as base model in app and in your testing of pose, animation and motion tools.
 In the character I have added Head, Body, arm_L, arm_R, hand_L, hand_R, leg_R, leg_L, foot_L, foot_R. I want this system to work exactly
