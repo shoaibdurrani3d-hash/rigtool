@@ -527,27 +527,28 @@ export function soloParts(s: Scene, r: Rig): Map<Id, string> {
 const DEPTH: Record<string, number> = { head: 0.9, neck: 0.55, spine: 0.55, root: 0.55 };
 // (a shoe: as long as LEN x its height, never shorter than it is wide - the front width alone says little: cartoon shoes are drawn wide)
 const RIGID: Record<string, { k: number; fwd: number; len?: number }> = { foot: { k: 1, fwd: 0.4, len: 2.4 }, hand: { k: 0.8, fwd: 0.15 } };
-type TurnShape = { L: Aff; g: Geom; bx0: number; bx1: number };
-type TurnPart = { cx: number; W: number; k: number; fwd?: number };      // fwd set = the whole part turns as one (hands, feet)
+type TurnShape = { L: Aff; g: Geom; bx0: number; bx1: number; by0?: number; by1?: number };
+type TurnPart = { cx: number; W: number; k: number; fwd?: number; sy0?: number; sy1?: number };      // fwd set = the whole part turns as one (hands, feet); sy0 / sy1 = the outline's top / bottom
 const AUTOG = new WeakSet<object>();
 export const autoTurned = (g: unknown): boolean => !!g && typeof g === "object" && AUTOG.has(g);      // a drawing made by the auto turn (Views studio: start from what you see)
 const BOX = new WeakMap<object, { x0: number; y0: number; x1: number; y1: number }>();
 const boxOfG = (g: Geom) => { let b = BOX.get(g); if (!b) BOX.set(g, (b = geomBox(g))); return b; };
+const yBounds = (L: Aff, g: Geom): [number, number] => { const b = boxOfG(g); let y0 = Infinity, y1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const Y = L[1] * x + L[3] * y + L[5]; y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } return [y0, y1]; };
 const xBounds = (L: Aff, g: Geom): [number, number] => { const b = boxOfG(g); let x0 = Infinity, x1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const X = L[0] * x + L[2] * y + L[4]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); } return [x0, x1]; };
 export const frontOnly = (d: ShapeDraw | null): boolean => !d || (!d.sets?.length && !(d.viewsL && Object.keys(d.viewsL).length) && Object.keys(d.views ?? {}).every((k) => k === "0"));
 const TURNED = new WeakMap<object, Map<string, Geom | null>>();
 // the shape's drawing seen from view a (0 front .. 180 back; the mirrored side is the renderer's flip): null = out of sight
 export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
-  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + P.k + "|" + (P.fwd ?? "") + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
+  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + P.k + "|" + (P.fwd ?? "") + "|" + (P.sy0 ?? "") + "|" + (P.sy1 ?? "") + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
   let c = TURNED.get(sh.g); if (!c) TURNED.set(sh.g, (c = new Map())); if (c.has(key)) return c.get(key)!;
   const r = (a * Math.PI) / 180, cv = Math.cos(r), sv = Math.sin(r), D = P.W * P.k, sw = (sh.bx1 - sh.bx0) / 2, mx = (sh.bx0 + sh.bx1) / 2;
   let T: Aff;
   if (P.fwd !== undefined) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx + P.fwd * D * sv, 0]; }      // a hand / foot: one piece, the toe forward
-  else if (sw >= 0.7 * P.W) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
+  else if (sw >= 0.7 * P.W || (P.sy0 !== undefined && sh.by0 !== undefined && sh.by1 !== undefined && (P.sy0 - sh.by0 > 0.25 * (sh.by1 - sh.by0) || sh.by1 - P.sy1! > 0.25 * (sh.by1 - sh.by0)))) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
   else {
     const u = Math.max(-1, Math.min(1, (mx - P.cx) / Math.max(1e-6, P.W))), th = Math.abs(u) > 0.85 ? Math.sign(u) * Math.PI / 2 : Math.asin(u);
     const vis = Math.cos(th + r); if (vis < -0.08) { c.set(key, null); return null; }      // round the far side
-    const nx = P.cx + P.W * Math.sin(th) * cv + D * Math.cos(th) * sv, f = Math.max(0.2, Math.min(1, vis / Math.max(0.3, Math.cos(th))));
+    const nx = P.cx + P.W * Math.sin(th) * cv + D * Math.cos(th) * sv, f = Math.max(0, Math.min(1, (vis + 0.08) / (Math.max(0.3, Math.cos(th)) + 0.08)));      // narrows to nothing as it goes out of sight (no pop at the edge)
     T = [f, 0, 0, 1, nx - f * mx, 0];
   }
   const G = affMul(affMul(affInv(sh.L), T), sh.L), sp = pathsOf(sh.g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((n) => ({ x: G[0] * n.x + G[2] * n.y + G[4], y: G[1] * n.x + G[3] * n.y + G[5], ix: G[0] * n.ix + G[2] * n.iy, iy: G[1] * n.ix + G[3] * n.iy, ox: G[0] * n.ox + G[2] * n.oy, oy: G[1] * n.ox + G[3] * n.oy })) }));
@@ -583,7 +584,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (!d && P && n.kind === "shape" && Math.abs(pa.a) > 0.5) { const nd: ShapeDraw = { views: { 0: n.geom } }; n = { ...n, extra: { ...(n.extra as object), ...nd } as never }; put(n); d = nd; }      // keep the front drawing (it turns from it)
       if (!d) return;
       const left = mirror !== pa.mirror, cur = editTarget(d, pa.a, sv, left), dd = d;
-      const auto = !!P && frontOnly(d) && Math.abs(pa.a) > 0.5, autoG = auto ? (() => { const g0 = drawingAt(dd, pa.a, sv, left, rig.morph !== "swap"); if (!g0) return g0; const b = xBounds(Ln, g0); return turnGeom({ L: Ln, g: g0, bx0: b[0], bx1: b[1] }, P!, pa.a); })() : undefined;
+      const auto = !!P && frontOnly(d) && Math.abs(pa.a) > 0.5, autoG = auto ? (() => { const g0 = drawingAt(dd, pa.a, sv, left, rig.morph !== "swap"); if (!g0) return g0; const b = xBounds(Ln, g0), y = yBounds(Ln, g0); return turnGeom({ L: Ln, g: g0, bx0: b[0], bx1: b[1], by0: y[0], by1: y[1] }, P!, pa.a); })() : undefined;
       const isAuto = (x: Geom) => !!autoG && (x === autoG || (x.type === "path" && autoG.type === "path" && x.d === autoG.d));      // the turn's own drawing (also after a reload: same outline) is not an edit
       if (cur && n.visible && !DERIVED.has(n.geom) && !isAuto(n.geom) && !isSkinned(n.geom) && !allGeoms(d).includes(n.geom)) {      // edited on its slot: keep it there
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
@@ -610,7 +611,12 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       walk(c, [1, 0, 0, 1, 0, 0], true);
       if (!(isFinite(x0) && x1 > x0)) return undefined;
       const kk = rg?.len && y1 > y0 ? Math.max(1, (rg.len * (y1 - y0)) / (x1 - x0)) : k;
-      return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd } : {}) };
+      let sy0 = Infinity, sy1 = -Infinity;      // the outline's top / bottom: shapes sticking out of it (a hood, a collar) turn with it, never vanish
+      const sil = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
+        if (n.kind === "group") { n.children.forEach((q) => sil(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;
+        const [a0, a1] = xBounds(Ln, g); if (a1 - a0 < 0.7 * (x1 - x0)) return; const [b0, b1] = yBounds(Ln, g); sy0 = Math.min(sy0, b0); sy1 = Math.max(sy1, b1); };
+      if (!rg) sil(c, [1, 0, 0, 1, 0, 0], true);
+      return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd } : {}), ...(isFinite(sy0) ? { sy0, sy1 } : {}) };
     };
     // sprite switch (hands / feet, core/sprites.ts): the chosen sprite in the part's slot shapes, its own shapes hidden; 0 = back to them
     const spritePass = (c: Id): boolean => {
