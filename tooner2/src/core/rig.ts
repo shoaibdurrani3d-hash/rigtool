@@ -13,7 +13,7 @@ import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./ski
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
 import type { Geom, Id, Scene, SceneNode } from "./types";
-import { affInv, affMul, type Aff } from "./geom";
+import { affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
 
 export type Role = "root" | "spine" | "chest" | "neck" | "head" | "upperArm" | "forearm" | "hand" | "thigh" | "shin" | "foot" | "tail" | "wing" | "ear" | "antenna" | "jaw" | "extra";
@@ -36,7 +36,7 @@ export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin }     
 // bends (IK) to keep them there whatever the body does - crouch by lowering the hips, the feet stay planted. Persons (twoAngles): both are
 // in 3D, x = to the side as seen from the front, z = toward the character's front, so they turn with the view (a pin: from its limb's
 // hip / shoulder)
-export interface Rig { m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { autoTurn?: boolean; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -502,6 +502,35 @@ export function soloParts(s: Scene, r: Rig): Map<Id, string> {
   }
   return out;
 }
+// ---- auto turn (owner 2026-12-07 "why its view are not affecting its body"): a part drawn only from the front (no drawing for any other
+// view) turns on its own. The head and the body are seen as an upright ellipse (width = the part's, depth = DEPTH x that): shapes as wide
+// as the part (the silhouette: face, hair, hoodie) narrow to the depth from the side; smaller shapes (eyes, mouth, pocket, strings) slide
+// round it and narrow, and go out of sight on the far side (no face from the back). A drawing made for a view (Views studio) wins.
+const DEPTH: Record<string, number> = { head: 0.9, neck: 0.55, spine: 0.55, root: 0.55 };
+type TurnShape = { L: Aff; g: Geom; bx0: number; bx1: number };
+type TurnPart = { cx: number; W: number; k: number };
+const BOX = new WeakMap<object, { x0: number; y0: number; x1: number; y1: number }>();
+const boxOfG = (g: Geom) => { let b = BOX.get(g); if (!b) BOX.set(g, (b = geomBox(g))); return b; };
+const xBounds = (L: Aff, g: Geom): [number, number] => { const b = boxOfG(g); let x0 = Infinity, x1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const X = L[0] * x + L[2] * y + L[4]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); } return [x0, x1]; };
+export const frontOnly = (d: ShapeDraw | null): boolean => !d || (!d.sets?.length && !(d.viewsL && Object.keys(d.viewsL).length) && Object.keys(d.views ?? {}).every((k) => k === "0"));
+const TURNED = new WeakMap<object, Map<string, Geom | null>>();
+// the shape's drawing seen from view a (0 front .. 180 back; the mirrored side is the renderer's flip): null = out of sight
+export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
+  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + P.k + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
+  let c = TURNED.get(sh.g); if (!c) TURNED.set(sh.g, (c = new Map())); if (c.has(key)) return c.get(key)!;
+  const r = (a * Math.PI) / 180, cv = Math.cos(r), sv = Math.sin(r), D = P.W * P.k, sw = (sh.bx1 - sh.bx0) / 2, mx = (sh.bx0 + sh.bx1) / 2;
+  let T: Aff;
+  if (sw >= 0.7 * P.W) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
+  else {
+    const u = Math.max(-1, Math.min(1, (mx - P.cx) / Math.max(1e-6, P.W))), th = Math.abs(u) > 0.85 ? Math.sign(u) * Math.PI / 2 : Math.asin(u);
+    const vis = Math.cos(th + r); if (vis < -0.08) { c.set(key, null); return null; }      // round the far side
+    const nx = P.cx + P.W * Math.sin(th) * cv + D * Math.cos(th) * sv, f = Math.max(0.2, Math.min(1, vis / Math.max(0.3, Math.cos(th))));
+    T = [f, 0, 0, 1, nx - f * mx, 0];
+  }
+  const G = affMul(affMul(affInv(sh.L), T), sh.L), sp = pathsOf(sh.g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((n) => ({ x: G[0] * n.x + G[2] * n.y + G[4], y: G[1] * n.x + G[3] * n.y + G[5], ix: G[0] * n.ix + G[2] * n.iy, iy: G[1] * n.ix + G[3] * n.iy, ox: G[0] * n.ox + G[2] * n.oy, oy: G[1] * n.ox + G[3] * n.oy })) }));
+  const ev = (sh.g.type === "path" && sh.g.evenodd) || undefined, out: Geom = { type: "path", d: toD(sp), ...(ev ? { evenodd: true } : {}) };
+  if (c.size > 300) c.clear(); c.set(key, out); return out;
+}
 export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // keep (A2 focus solo): only characters in these top layers
   const s = applyStage(s0);
   const top = (id: Id) => { let n = s.nodes[id], k = 0; while (n?.parent && s.nodes[n.parent] && k++ < 999) n = s.nodes[n.parent]; return n?.id ?? id; };      // characters on the 3D stage: placed + turned by the world camera first
@@ -523,26 +552,45 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     }
     // drawings by view (each part in its bone's view), shape set and side
     const partBone = new Map(rig.parts.map((p) => [p.node, p.bone]));
-    const eat = (nid: Id, pa: { a: number; mirror: boolean }, sv: number) => {
-      const n = get(nid); if (!n) return;
-      if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv)); return; }
-      const d = drawOf(n); if (!d) return;
-      const left = mirror !== pa.mirror, cur = editTarget(d, pa.a, sv, left);
-      if (cur && n.visible && !DERIVED.has(n.geom) && !isSkinned(n.geom) && !allGeoms(d).includes(n.geom)) {      // edited on its slot: keep it there
+    const eat = (nid: Id, pa: { a: number; mirror: boolean }, sv: number, L: Aff = [1, 0, 0, 1, 0, 0], P?: TurnPart, top = true) => {
+      let n = get(nid); if (!n) return;
+      const Ln = top ? L : affMul(L, affOf(n.t));      // this node's drawing -> the part's own space (the part's own transform left out)
+      if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv, Ln, P, false)); return; }
+      let d = drawOf(n);
+      if (!d && P && n.kind === "shape" && Math.abs(pa.a) > 0.5) { const nd: ShapeDraw = { views: { 0: n.geom } }; n = { ...n, extra: { ...(n.extra as object), ...nd } as never }; put(n); d = nd; }      // keep the front drawing (it turns from it)
+      if (!d) return;
+      const left = mirror !== pa.mirror, cur = editTarget(d, pa.a, sv, left), dd = d;
+      const auto = !!P && frontOnly(d) && Math.abs(pa.a) > 0.5, autoG = auto ? (() => { const g0 = drawingAt(dd, pa.a, sv, left, rig.morph !== "swap"); if (!g0) return g0; const b = xBounds(Ln, g0); return turnGeom({ L: Ln, g: g0, bx0: b[0], bx1: b[1] }, P!, pa.a); })() : undefined;
+      const isAuto = (x: Geom) => !!autoG && (x === autoG || (x.type === "path" && autoG.type === "path" && x.d === autoG.d));      // the turn's own drawing (also after a reload: same outline) is not an edit
+      if (cur && n.visible && !DERIVED.has(n.geom) && !isAuto(n.geom) && !isSkinned(n.geom) && !allGeoms(d).includes(n.geom)) {      // edited on its slot: keep it there
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
-      const g = drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
+      const g = auto ? autoG : drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
       if (g === undefined) return;
       if (g === null) { if (n.visible) put({ ...n, visible: false }); return; }
       if (isSkinned(n.geom) && (n.extra as { skin0?: Geom } | undefined)?.skin0 === g && n.visible) return;      // already bent from this drawing
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
     };
+    // auto turn: the head / body parts drawn only from the front (not bent by bones: skinned parts keep their drawing)
+    const turnPart = (c: Id): TurnPart | undefined => {
+      if (rig.autoTurn === false) return undefined;
+      const b = rig.bones.find((q) => q.id === partBone.get(c)), k = b ? DEPTH[b.role] : undefined, part = rig.parts.find((p) => p.node === c);
+      if (k === undefined || part?.skin?.bones.length) return undefined;
+      let x0 = Infinity, x1 = -Infinity;
+      const walk = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n) return; const Ln = top ? L : affMul(L, affOf(n.t));
+        if (n.kind === "group") { n.children.forEach((q) => walk(q, Ln, false)); return; }
+        if (n.kind !== "shape") return; const d = drawOf(n);
+        const g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;      // the front drawing (the part's box is the front's)
+        const [a0, a1] = xBounds(Ln, g); x0 = Math.min(x0, a0); x1 = Math.max(x1, a1); };
+      walk(c, [1, 0, 0, 1, 0, 0], true);
+      return isFinite(x0) && x1 > x0 ? { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k } : undefined;
+    };
     for (const c of ch.children) {
       const hid = !!rig.vt && partBone.has(c) && offsetAt(rig.vt, c, rig0.view, rig0.pitch ?? 0).h > 0.5, n = get(c), vh = !!(n?.extra as { vh?: number } | undefined)?.vh;      // V4: hidden in this view
       if (n && hid) { if (n.visible || !vh) put({ ...n, visible: false, extra: { ...(n.extra as object), vh: 1 } as never }); continue; }
       if (n && vh) { const { vh: _v, ...ex } = n.extra as { vh?: number }; put({ ...n, visible: true, extra: (Object.keys(ex).length ? ex : undefined) as never }); }
-      eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0);
+      eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0, undefined, turnPart(c));
     }
     // smooth binding: skinned parts bend with every bone they follow (core/skin.ts)
     if (rig.parts.some((p) => p.skin?.bones.length)) {
@@ -564,7 +612,12 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       }
     }
     // draw order: the view's own order, then the limbs that swing in front of / behind the body
-    const cur = get(id) as typeof ch, ord = rig.order?.[nearestSlot(a)];
+    let cur = get(id) as typeof ch, ordAll = rig.order; const slot = nearestSlot(a);
+    if (!ordAll && slot !== 0 && rig0.template === "biped") {      // imported characters (owner 2026-12-07: limbs behind the body by view): the first time it turns, the front keeps the drawing's own order and the other views get the biped order by bone - kept on the rig (edit it like the stick person's)
+      const k0 = cur.children, o: Partial<Record<Slot, Id[]>> = { 0: k0 }; for (const q of SLOTS) if (q !== 0) { const v = autoOrder(rig0, q, k0); if (v) o[q] = v; }
+      if (Object.keys(o).length > 1) { ordAll = o; cur = { ...cur, extra: { ...(cur.extra as object), rig: { ...rig0, order: o } } as never }; put(cur); }
+    }
+    const ord = ordAll?.[slot];
     let kids = cur.children;
     if (ord?.length) {      // parts added later (props, drawings) go just above a part on the same bone
       const rank = new Map(ord.map((q, i) => [q, i])), boneRank = new Map<string, number>();
@@ -763,6 +816,18 @@ export function bindToNearest(s: Scene, charId: Id): Scene {
   return setRig(s, charId, (q) => ({ ...q, parts }));
 }
 // the biped's draw order per view (back to front); `ids` maps a part key (bone id) to the part node
+// a biped with no order of its own (an imported / attached character - only the stick person had one): its parts in the biped order of
+// their bones for this view (the neck with the chest); parts on the same bone keep their order, a part on no bone stays just above the part
+// before it
+export function autoOrder(rig: Rig, slot: Slot, kids: Id[]): Id[] | undefined {
+  if (rig.template !== "biped") return undefined;
+  const keys = bipedOrder((k) => k)[slot] ?? [], bi = new Map(keys.map((k, i) => [k, i])), boneOf = new Map(rig.parts.map((p) => [p.node, p.bone]));
+  const rankOf = (b: string | undefined) => (b === undefined ? undefined : bi.get(b === "neck" ? "chest" : b));
+  if (!kids.some((k) => rankOf(boneOf.get(k)) !== undefined)) return undefined;
+  let last = -1; const r = new Map<Id, number>();
+  kids.forEach((k, i) => { const q = rankOf(boneOf.get(k)); const v = q !== undefined ? q : last + 0.5; r.set(k, v + i * 1e-4); if (q !== undefined) last = q; });
+  return [...kids].sort((x, y) => r.get(x)! - r.get(y)!);
+}
 export function bipedOrder(part: (bone: string) => Id | undefined): Partial<Record<Slot, Id[]>> {
   const L = (s: Side) => [`th${s}`, `sh${s}`, `ft${s}`], A = (s: Side) => [`ua${s}`, `fa${s}`, `ha${s}`];
   const keys: Record<Slot, string[]> = {
