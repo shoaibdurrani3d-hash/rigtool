@@ -1297,6 +1297,15 @@ S1 Base character works everywhere (owner: "I need this charactor to work perfec
   - hands / feet: move / rotate / scale a hand or foot part against its bone after rigging (Attach / Bend step), so the shoe tucks
     under the trouser cuff and the hand under the sleeve (no gap) - CTA does this with the sprite's pivot + offset;
   - feet / hands are drawn front-on: give them side / 3/4 drawings (Views studio, or a hand / foot sprite slider as in CTA).
+S1 status (done in the same session): auto turn of front-only art (rig.ts turnGeom: head / body narrow, features slide round, far
+  side hidden; rig.autoTurn false = off; a turned outline is never taken for an edit); per-view layer order for imported bipeds
+  (autoOrder, saved on the rig the first time it turns; the front keeps the drawing's order); part fit to its bone (RigPart.fit,
+  partBind, Character Editor > Attach > Selected part: Move X / Y, Rotate, Scale, Reset). Tests: autoTurn.test.ts.
+  The leg snap at 180 deg is the ART: leg_L / leg_R and foot_L / foot_R in charactorMain.svg are not mirror images (leg_R ~6 units
+  narrower, feet ~5 off; arms and hands are exact) - the back view mirrors the character and swaps the sides, so a non-mirrored pair
+  jumps. With leg_R = mirror of leg_L the crossing is continuous (checked). motionViews "base" kind waits for mirrored legs / feet.
+  Not done: side / 3/4 drawings for hands and feet (sprite switch); the back of the head is the skin oval + the fringe (draw a back
+  view in the Views studio).
 S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-drag copy); delete / copy / paste an FFD layer
   (or the whole stack) onto other objects; a saved preset = ALL the FFD layers of the object (today only the last one is saved);
   curve (smooth / linear / anticipate...) for all keys or only the selected ones; trim in / out on the clip bar (speed exists);
