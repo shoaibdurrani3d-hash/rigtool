@@ -52,7 +52,8 @@ export function fitPart(s: Scene, charId: Id, partId: Id, f: PartFit | null): Sc
 // clip = per view (Views studio ✂): a part / shape shows only inside (out: only outside) another part or shape of the character
 export interface ViewClip { by: Id; out?: boolean }
 // sprite = the sprite each hand / foot part shows (0 = its own drawing, 1.. = its sprite list; core/sprites.ts)
-export interface Rig { autoTurn?: boolean; sprite?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+// flip = a hand / foot part mirrored left <-> right about its joint (keyable "rig.x.<part>", hold keys): a shoe pointing the wrong way
+export interface Rig { autoTurn?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -528,7 +529,7 @@ const DEPTH: Record<string, number> = { head: 0.9, neck: 0.55, spine: 0.55, root
 // (a shoe: as long as LEN x its height, never shorter than it is wide - the front width alone says little: cartoon shoes are drawn wide)
 const RIGID: Record<string, { k: number; fwd: number; len?: number }> = { foot: { k: 1, fwd: 0.4, len: 2.4 }, hand: { k: 0.8, fwd: 0.15 } };
 type TurnShape = { L: Aff; g: Geom; bx0: number; bx1: number; by0?: number; by1?: number };
-type TurnPart = { cx: number; W: number; k: number; fwd?: number; sy0?: number; sy1?: number };      // fwd set = the whole part turns as one (hands, feet); sy0 / sy1 = the outline's top / bottom
+type TurnPart = { cx: number; W: number; k: number; fwd?: number; toe?: number; jx?: number; sy0?: number; sy1?: number };      // toe = which way the front drawing's toe points (+1 / -1: feet)      // fwd set = the whole part turns as one (hands, feet); sy0 / sy1 = the outline's top / bottom
 const AUTOG = new WeakSet<object>();
 export const autoTurned = (g: unknown): boolean => !!g && typeof g === "object" && AUTOG.has(g);      // a drawing made by the auto turn (Views studio: start from what you see)
 const BOX = new WeakMap<object, { x0: number; y0: number; x1: number; y1: number }>();
@@ -539,11 +540,13 @@ export const frontOnly = (d: ShapeDraw | null): boolean => !d || (!d.sets?.lengt
 const TURNED = new WeakMap<object, Map<string, Geom | null>>();
 // the shape's drawing seen from view a (0 front .. 180 back; the mirrored side is the renderer's flip): null = out of sight
 export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
-  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + P.k + "|" + (P.fwd ?? "") + "|" + (P.sy0 ?? "") + "|" + (P.sy1 ?? "") + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
+  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + P.k + "|" + (P.fwd ?? "") + "|" + (P.toe ?? "") + "|" + (P.jx?.toFixed(2) ?? "") + "|" + (P.sy0 ?? "") + "|" + (P.sy1 ?? "") + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
   let c = TURNED.get(sh.g); if (!c) TURNED.set(sh.g, (c = new Map())); if (c.has(key)) return c.get(key)!;
   const r = (a * Math.PI) / 180, cv = Math.cos(r), sv = Math.sin(r), D = P.W * P.k, sw = (sh.bx1 - sh.bx0) / 2, mx = (sh.bx0 + sh.bx1) / 2;
   let T: Aff;
-  if (P.fwd !== undefined) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx + P.fwd * D * sv, 0]; }      // a hand / foot: one piece, the toe forward
+  if (P.fwd !== undefined) { let f = Math.sqrt(cv * cv + P.k * P.k * sv * sv);
+    if (P.toe) { const lin = cv + P.toe * P.k * sv; f = Math.sign(lin || 1) * Math.max(0.4, f * Math.min(1, Math.abs(lin) / 0.5)); }      // a foot: the toe turns forward (a shoe drawn pointing out to the left points FORWARD from the side, not back)
+    const px = P.jx ?? P.cx; T = [f, 0, 0, 1, px - f * px + P.fwd * D * sv, 0]; }      // round the wrist / ankle (the joint stays, the toe turns about it)      // a hand / foot: one piece, the toe forward
   else if (sw >= 0.7 * P.W || (P.sy0 !== undefined && sh.by0 !== undefined && sh.by1 !== undefined && (P.sy0 - sh.by0 > 0.25 * (sh.by1 - sh.by0) || sh.by1 - P.sy1! > 0.25 * (sh.by1 - sh.by0)))) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
   else {
     const u = Math.max(-1, Math.min(1, (mx - P.cx) / Math.max(1e-6, P.W))), th = Math.abs(u) > 0.85 ? Math.sign(u) * Math.PI / 2 : Math.asin(u);
@@ -569,7 +572,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
-      let m = affMul(bm, partBind(rig, p)); if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
+      const pb = partBind(rig, p); let m = affMul(bm, pb);
+      if ((rig0.flip?.[p.node] ?? 0) >= 0.5) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }      // Flip (hands / feet): mirrored about the joint, whatever it shows (its drawing, a sprite, a view drawing)
+      if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
       if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
       const t = decompose(m);
       if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy) && near(t.k ?? 0, n.t.k ?? 0))) put({ ...n, t });
@@ -616,7 +621,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         if (n.kind === "group") { n.children.forEach((q) => sil(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;
         const [a0, a1] = xBounds(Ln, g); if (a1 - a0 < 0.7 * (x1 - x0)) return; const [b0, b1] = yBounds(Ln, g); sy0 = Math.min(sy0, b0); sy1 = Math.max(sy1, b1); };
       if (!rg) sil(c, [1, 0, 0, 1, 0, 0], true);
-      return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd } : {}), ...(isFinite(sy0) ? { sy0, sy1 } : {}) };
+      const jx = part ? affInv(partBind(rig, part))[4] : (x0 + x1) / 2, toe = rg?.len ? ((x0 + x1) / 2 - jx > 0.08 * (x1 - x0) ? 1 : (x0 + x1) / 2 - jx < -0.08 * (x1 - x0) ? -1 : 1) : undefined;      // a foot: the toe is the side the shoe reaches past its ankle
+      return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd, jx } : {}), ...(toe ? { toe } : {}), ...(isFinite(sy0) ? { sy0, sy1 } : {}) };
     };
     // sprite switch (hands / feet, core/sprites.ts): the chosen sprite in the part's slot shapes, its own shapes hidden; 0 = back to them
     const spritePass = (c: Id): boolean => {
@@ -720,7 +726,7 @@ export function setRig(s: Scene, charId: Id, f: (r: Rig) => Rig): Scene {
 // keyable rig values (timeline): "rig.view", "rig.r.<bone>" (turn), "rig.z.<bone>" (toward the front), "rig.v.<bone>" (own view turn),
 // "rig.s.<part>" (shape set)
 // "rig.f.<bone>" (forward / back swing, persons)
-const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape" | "sprite"> = { r: "pose", f: "fw", z: "z", v: "vo", s: "shape", p: "sprite" };      // p = "rig.p.<part>": the sprite (hold keys)
+const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape" | "sprite" | "flip"> = { r: "pose", f: "fw", z: "z", v: "vo", s: "shape", p: "sprite", x: "flip" };      // p = "rig.p.<part>": the sprite (hold keys)
 // every keyable value of a character (Auto-key compares them, "Key pose" keys them). The view is left out while the 3D stage camera turns it
 export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   const out: string[] = [], camView = !!r.stage?.on && r.stage.face !== false;
@@ -729,7 +735,7 @@ export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   out.push("rig.root.x", "rig.root.y");
   if (r.stage?.on) out.push("rig.stage.x", "rig.stage.z", "rig.stage.h", "rig.stage.height");
   for (const b of r.bones) { out.push("rig.r." + b.id, "rig.z." + b.id, "rig.v." + b.id); if (twoAngles(r)) out.push("rig.f." + b.id); }
-  if (n && n.kind === "group") for (const c of n.children) out.push("rig.s." + c, "rig.p." + c);
+  if (n && n.kind === "group") for (const c of n.children) out.push("rig.s." + c, "rig.p." + c, "rig.x." + c);
   return out;
 }
 export function getRigProp(n: SceneNode, p: string): number | undefined {

@@ -74,7 +74,7 @@ const twinName = (n: string) => (/(^|[\s_.\-])[rl]$/i.test(n) ? n.slice(0, -1) +
 describe("V4: library motions at every turn, on every kind of character", () => {
   // base jump: OPEN - at frame 9 the raised arm_L points almost straight at the camera and its flat drawing flips in 5 deg (15 % of the
   // height at 10-15 deg; needs foreshortened arm drawings / sprites); everything else in it passes
-  const OPEN: Record<string, string[]> = { base: ["jump"] };
+  const OPEN: Record<string, string[]> = {};
   for (const [cname, make] of Object.entries(CHARS)) for (const aid of ["walk", "run", "jump"].filter((q) => !OPEN[cname]?.includes(q))) {
     it(`${cname} · ${aid}: feet on the ground in every view, no pops while turning, no layer flicker`, () => {
       const m0 = make(), { id, feet, limbs, ends = [] } = m0, pr = addProp(m0.s, id, "sword", "haR"), s = pr.scene, a = anim(aid), H = height(applyPose(m0.s, 0), id);      // a sword in the right hand
@@ -128,5 +128,5 @@ describe("V4: library motions at every turn, on every kind of character", () => 
       expect(flick).toBe(0);
     });
   }
-  it("report", () => { if (process.env.MOTION_REPORT) console.log("\n" + report.join("\n")); expect(report.length).toBe(11); });
+  it("report", () => { if (process.env.MOTION_REPORT) console.log("\n" + report.join("\n")); expect(report.length).toBe(12); });
 });

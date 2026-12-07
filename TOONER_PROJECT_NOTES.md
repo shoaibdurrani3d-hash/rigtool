@@ -1339,8 +1339,17 @@ S1 status (done in the same session): auto turn of front-only art (rig.ts turnGe
   The owner mirrored the legs / feet (charactorMain.svg 2026-12-07, src/data/baseCharacter.ts updated). motionViews.test.ts now has the
   "base" kind: walk + run pass every check. Its pop check follows each limb's PATH (a left / right pair trades names where they cross
   in the mirrored views: the far leg sweeping across the back view is one smooth path; before, the name-based check flagged it). base
-  jump is OPEN (listed in the test's OPEN): at frame 9 the raised arm_L points almost straight at the camera and its flat drawing flips
-  within 5 deg (15 % of the height at 10-15 deg) - needs foreshortened arm drawings / sprites.
+  jump was OPEN: at frame 9 the raised arm_L points almost straight at the camera (upper arm fw 103 deg: 11-14 of 121 px on screen, its
+  direction spinning -147 -> -11 deg over 25 deg of turn - correct 3D). FIXED (same session): the bend chain's joint-curve handles kept
+  their REST length while the bone was foreshortened to 10 % -> the elbow curve looped and the sleeve ballooned (308 px wide at 10 deg).
+  bend.ts dirOf now returns the posed direction scaled by the bone's on-screen length (<= 1): unforeshortened arms unchanged. All 12
+  motionViews runs pass (base jump biggest step 10.4 %).
+  Shoes (owner: "why are my shoes showing in the opposite direction"): foot_L is drawn pointing OUT to the picture's left; the auto turn
+  only stretched it, so from the side its toe pointed backward. Now a foot turns about its ankle (TurnPart.jx) and its toe direction is
+  read from the front drawing (TurnPart.toe = which side of the ankle the shoe reaches): the toe swings round to the front (x scale =
+  sign(cos a + toe k sin a) x the oval width, never under 0.4 where it crosses). Plus a keyable FLIP per hand / foot (rig.flip[part],
+  "rig.x.<part>", hold keys): the part mirrored about its joint in applyRigs, so its drawing, sprites and own view drawings all flip;
+  Pose > Hands & feet > Flip ⇋ + ◆ (the sprite set's static Flip checkbox is gone: one control). Tests: sprites.test.ts (6).
 S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-drag copy); delete / copy / paste an FFD layer
   (or the whole stack) onto other objects; a saved preset = ALL the FFD layers of the object (today only the last one is saved);
   curve (smooth / linear / anticipate...) for all keys or only the selected ones; trim in / out on the clip bar (speed exists);

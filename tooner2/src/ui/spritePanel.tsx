@@ -33,7 +33,7 @@ export function SpriteSlider({ id, rig, partId, short, keyBtn }: { id: Id; rig: 
 }
 // the card (Edit mode, the selected part)
 export function SpriteCard({ id, rig, partId, keyBtn }: { id: Id; rig: Rig; partId: Id; keyBtn?: KeyFn }) {
-  const sc = useApp((s) => s.doc.scene), file = useRef<HTMLInputElement>(null), role = spriteRole(rig, partId), set = spriteSetOf(sc.nodes[partId]), list = set?.list ?? [], v = Math.min(list.length, Math.round(rig.sprite?.[partId] ?? 0));
+  const sc = useApp((s) => s.doc.scene), file = useRef<HTMLInputElement>(null), role = spriteRole(rig, partId), flipped = (rig.flip?.[partId] ?? 0) >= 0.5, set = spriteSetOf(sc.nodes[partId]), list = set?.list ?? [], v = Math.min(list.length, Math.round(rig.sprite?.[partId] ?? 0));
   const edit = (f: (q: SpriteSet) => SpriteSet | null, lbl: string, idx?: number) => {
     let s = S().doc.scene, pid = partId; if (s.nodes[pid]?.kind === "shape") { const w = partGroup(s, id, pid); s = w.scene; pid = w.part; }      // sprites live in a group part
     s = setSprites(s, pid, f); if (idx !== undefined) s = setRig(s, id, (r) => ({ ...r, sprite: { ...(r.sprite ?? {}), [pid]: idx } })); else s = setRig(s, id, (r) => r);
@@ -46,6 +46,10 @@ export function SpriteCard({ id, rig, partId, keyBtn }: { id: Id; rig: Rig; part
   const remove = () => { if (v <= 0) return; edit((q) => ({ ...q, list: q.list.filter((_, i) => i !== v - 1) }), "Remove sprite", Math.min(v, list.length - 1)); };
   const opt = (p: Partial<SpriteSet>, lbl: string) => edit((q) => ({ ...q, ...p }), lbl);
   return <div className="spr-card">
+    <div className="prop spr-fliprow" title="Mirror the hand / foot left <-> right about its joint - its drawing, its sprites and its own view drawings (◆ keys it: a shoe pointing the wrong way in one shot)">
+      <span>Flip</span><button className={"mini spr-flipbtn" + (flipped ? " on" : "")} onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, flip: { ...(r.flip ?? {}), [partId]: flipped ? 0 : 1 } })), flipped ? "Unflip " + (sc.nodes[partId]?.name ?? "") : "Flip " + (sc.nodes[partId]?.name ?? ""))}>⇋ {flipped ? "Flipped" : "Normal"}</button>
+      {keyBtn?.(id, "rig.x." + partId, `${sc.nodes[partId]?.name} flip`)}
+    </div>
     <SpriteSlider id={id} rig={rig} partId={partId} short keyBtn={keyBtn} />
     {list.length ? <div className="spr-grid">{[null, ...list].map((r, i) => <Thumb key={i} n={i} sp={r ? spriteOf(r) : null} on={i === v} onClick={() => setIdx(id, partId, i)} />)}</div>
       : <p className="dim spr-hint">{role === "hand" ? "Give this hand the hand library (54 hands) or your own sprites: the slider then switches it like Cartoon Animator's sprite switch." : "No sprites yet: import an SVG sheet (one group = one sprite), or draw / reshape it (Views studio, Edit points) and add the drawing as a sprite."}</p>}
@@ -59,7 +63,6 @@ export function SpriteCard({ id, rig, partId, keyBtn }: { id: Id; rig: Rig; part
     {list.some((q) => !("own" in q && q.own.local)) ? <div className="spr-fit">
       <label className="prop slider"><span>Turn</span><input type="range" className="spr-rot" min={-180} max={180} step={1} value={set?.rot ?? 0} onChange={(e) => opt({ rot: +e.target.value }, "Sprite turn")} /><code>{set?.rot ?? 0}°</code></label>
       <label className="prop slider"><span>Size</span><input type="range" className="spr-size" min={0.3} max={2.5} step={0.01} value={set?.size ?? 1} onChange={(e) => opt({ size: +e.target.value }, "Sprite size")} /><code>{Math.round((set?.size ?? 1) * 100)}%</code></label>
-      <label className="prop chk"><input type="checkbox" className="spr-flip" checked={!!set?.flip} onChange={(e) => opt({ flip: e.target.checked }, "Sprite flip")} /><span>Flip (left / right hand)</span></label>
     </div> : null}
   </div>;
 }

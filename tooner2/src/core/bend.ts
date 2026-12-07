@@ -50,7 +50,9 @@ export function zoneLengths(lens: number[], fr: { a: number; b: number }[]): num
 }
 type V = [number, number];
 const ap = (m: ArrayLike<number>, o: number, x: number, y: number): V => [m[o] * x + m[o + 2] * y + m[o + 4], m[o + 1] * x + m[o + 3] * y + m[o + 5]];
-const dirOf = (m: ArrayLike<number>, o: number, ux: number, uy: number): V => { const x = m[o] * ux + m[o + 2] * uy, y = m[o + 1] * ux + m[o + 3] * uy, l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+// the posed bone's direction, as long as the bone is ON SCREEN (1 = full length; a bone swung toward the camera is shorter): the joint
+// curve's handles shrink with it, so an arm pointing at the camera does not loop / balloon at the elbow (owner 2026-12-07, jump f9)
+const dirOf = (m: ArrayLike<number>, o: number, ux: number, uy: number): V => { const x = m[o] * ux + m[o + 2] * uy, y = m[o + 1] * ux + m[o + 3] * uy, l = Math.hypot(x, y) || 1, k = Math.min(1, l); return [(x / l) * k, (y / l) * k]; };
 // a piece of the rest centre line: 0 = the ray before the first bone, 1 = a straight stretch of a bone, 2 = a joint curve, 3 = the ray after
 interface Piece { k: 0 | 1 | 2 | 3; bone: number; A: V; B: V; P?: V[]; Q?: V[] }
 interface Prep { pieces: Piece[]; c: number[]; keep: number; key: string }

@@ -688,3 +688,4 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .spr-thumb svg { width: 100%; height: 100%; } .spr-thumb span { font-size: 10px; color: #555; } .spr-thumb em { position: absolute; left: 2px; bottom: 0; font-size: 9px; font-style: normal; color: #666; }
 .spr-thumb.on { border-color: #4da3ff; box-shadow: 0 0 0 1px #4da3ff; background: #fff; }
 .spr-hint { font-size: 11px; margin: 0; } .spr-btns { flex-wrap: wrap; } .spr-fit code { min-width: 40px; text-align: right; }
+.spr-fliprow { display: flex; align-items: center; gap: 6px; } .spr-flipbtn.on { background: #2f6fd0; color: #fff; border-color: #4da3ff; }

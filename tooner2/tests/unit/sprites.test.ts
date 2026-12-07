@@ -4,13 +4,13 @@
 import { describe, expect, it } from "vitest";
 import { emptyScene, subtree } from "../../src/core/doc";
 import { applyPose, newAnim, setKey } from "../../src/core/anim";
-import { rigOf, setRig } from "../../src/core/rig";
+import { partBind, rigOf, setRig } from "../../src/core/rig";
 import { attachRest } from "../../src/core/charImport";
 import { importCharacter } from "../../src/modes/character";
 import { autoFitPerson } from "../../src/ui/charEditor";
 import { BASE_CHARACTER_SVG } from "../../src/data/baseCharacter";
 import { handLibrary, isSpriteSlot, ownSprite, setSprites, spritesFromSvg } from "../../src/core/sprites";
-import { geomBox, worldAff } from "../../src/core/geom";
+import { affApply, affInv, geomBox, worldAff } from "../../src/core/geom";
 import type { Id, Scene } from "../../src/core/types";
 
 const make = () => { const r = importCharacter({ ...emptyScene(), anim: newAnim() }, BASE_CHARACTER_SVG, "biped"); return { s: attachRest(autoFitPerson(r.scene, r.id!), r.id!).scene, id: r.id! }; };
@@ -46,5 +46,24 @@ describe("hand / foot sprites", () => {
     expect(Math.abs(b1.x0 - b0.x0) + Math.abs(b1.y1 - b0.y1) + Math.abs(b1.d - b0.d)).toBeLessThan(0.5);
     const sheet = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><g><rect x="0" y="0" width="80" height="90" fill="#f00"/></g><g><circle cx="200" cy="50" r="40" fill="#0f0"/><circle cx="200" cy="50" r="10" fill="#00f"/></g></svg>`;
     const sp = spritesFromSvg(sheet, "Foot"); expect(sp.map((q) => q.items.length)).toEqual([1, 2]); expect(sp[1].name).toBe("Foot 2");
+  });
+});
+
+// owner 2026-12-07: "why are my shoes showing in the opposite direction ... add the flip option on feet and hands, keyable"
+describe("shoe direction + Flip", () => {
+  const jointX = (s: Scene, id: Id, p: Id) => { const R = rigOf(s.nodes[id])!, J = affInv(partBind(R, R.parts.find((q) => q.node === p)!)); return affApply(worldAff(s, s.nodes[p], false), J[4], J[5])[0]; };      // the ankle / wrist (the flip keeps it in place)
+  it("both shoes point forward (the facing side) in the side view, whichever way they are drawn from the front", () => {
+    let { s, id } = make(); s = setRig(s, id, (r) => ({ ...r, view: 90 }));
+    for (const nm of ["foot_R", "foot_L"]) { const f = part(s, id, nm), b = box(s, vis(s, f, false)); expect(b.cx - jointX(s, id, f)).toBeGreaterThan(5); }      // toe forward = +x seen from the right side
+  });
+  it("Flip mirrors the part about its joint (its drawing and its sprite), keys hold", () => {
+    let { s, id } = make(); const foot = part(s, id, "foot_L"), b0 = box(s, vis(s, foot, false)), J = jointX(s, id, foot);
+    s = setRig(s, id, (r) => ({ ...r, flip: { [foot]: 1 } })); const b1 = box(s, vis(s, foot, false));
+    expect(Math.abs((b1.cx - J) + (b0.cx - J))).toBeLessThan(1); expect(Math.abs(b1.d - b0.d)).toBeLessThan(0.5);
+    const hand = part(s, id, "hand_R"); s = setRig(setSprites(s, hand, (q) => ({ ...q, list: [{ lib: "hands", i: 2 }] })), id, (r) => ({ ...r, sprite: { [hand]: 1 } }));
+    const h0 = box(s, vis(s, hand, true)), HJ = jointX(s, id, hand); s = setRig(s, id, (r) => ({ ...r, flip: { ...r.flip, [hand]: 1 } })); const h1 = box(s, vis(s, hand, true));
+    expect(Math.abs((h1.cx - HJ) + (h0.cx - HJ))).toBeLessThan(1);
+    s = setKey(s, id, "rig.x." + foot, 0); s = setKey(setRig(s, id, (r) => ({ ...r, flip: { ...r.flip, [foot]: 0 } })), id, "rig.x." + foot, 10);
+    expect(s.anim!.tracks[id]["rig.x." + foot][0].o).toBe("hold"); expect(rigOf(applyPose(s, 9).nodes[id])!.flip![foot]).toBe(1);
   });
 });
