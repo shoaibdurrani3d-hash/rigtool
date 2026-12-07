@@ -238,14 +238,16 @@ const upsert = (keys: Key[], k: Key): Key[] => { const out = keys.filter((q) => 
 const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene => { const A = s.anim ?? newAnim(), tracks = { ...A.tracks }; if (tr && Object.keys(tr).length) tracks[id] = tr; else delete tracks[id]; return { ...s, anim: { ...A, tracks } }; };
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
+// values that switch instead of blending: a hand / foot sprite (rig.p.<part>)
+const holdProp = (p: string) => p.startsWith("rig.p.");
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
   const tr = { ...(s.anim?.tracks[id] ?? {}) };
-  if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: "linear" }]; }
+  if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: holdProp(p) ? "hold" : "linear" }]; }
   return withTracks(s, id, tr);
 }
 export function setKey(s: Scene, id: Id, p: string, f: number, v?: number | string): Scene {
   const val = v ?? readVal(s, id, p); if (val === undefined) return s;
-  const tr = { ...(s.anim?.tracks[id] ?? {}) }; tr[p] = upsert(tr[p] ?? [], { f, v: val, i: "linear", o: "linear" });
+  const tr = { ...(s.anim?.tracks[id] ?? {}) }; tr[p] = upsert(tr[p] ?? [], { f, v: val, i: "linear", o: holdProp(p) ? "hold" : "linear" });
   return withTracks(s, id, tr);
 }
 export function removeKeys(s: Scene, sel: { id: Id; p: string; f: number }[]): Scene {

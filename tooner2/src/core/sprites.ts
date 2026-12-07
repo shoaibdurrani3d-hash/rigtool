@@ -1,0 +1,77 @@
+// Sprite switch for hands / feet (owner 2026-12-07: "create the slider with these hands spritesheet and make the foot slider"; Cartoon
+// Animator's sprite switch): a part keeps a list of drawings (sprites) and the character's rig picks one - rig.sprite[part] (keyable
+// "rig.p.<part>", hold keys: it switches, never blends). 0 = the part's own drawing; 1.. = the list. A sprite is a library hand (the
+// owner's 54-hand sheet), a drawing from an imported SVG sheet (each top-level <g> = one sprite) or the part's own drawing saved as one
+// ("local": already in the part's space). Library / sheet sprites are placed on the bone: the wrist (bottom middle of the drawing) on the
+// joint, the drawing's "up" along the bone, sized like the part's own drawing, then the part's Turn / Flip / Size.
+// The rig shows a sprite with a few slot shapes inside the part (extra.sprSlot, ids <part>~sp<k>); the part's own shapes are hidden
+// meanwhile (extra.sprHid) and come back at 0.
+import type { Id, Paint, Scene, SceneNode, ShapeNode, Stroke } from "./types";
+import { svgToParts } from "../gen/svg";
+import { HANDS_SVG } from "../data/handSprites";
+import { affApply, type Aff } from "./geom";
+import { geomToPaths, mapPaths, parseD, toD } from "./paths";
+
+export interface SpriteItem { d: string; fill: Paint | null; stroke: Stroke | null; opacity?: number; evenodd?: boolean }
+export interface Sprite { name: string; items: SpriteItem[]; box: { x0: number; y0: number; x1: number; y1: number }; local?: boolean }
+export type SpriteRef = { lib: "hands"; i: number } | { own: Sprite };
+export interface SpriteSet { list: SpriteRef[]; rot?: number; flip?: boolean; size?: number }      // rot (deg), flip, size (1 = as its own drawing)
+export const SPRITE_LIBS: Record<string, { name: string; roles: string[] }> = { hands: { name: "Hands (54)", roles: ["hand"] } };
+
+const boxOfD = (d: string) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const s of parseD(d)) for (const n of s.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); } return { x0, y0, x1, y1 }; };
+// an SVG sheet -> sprites: each top-level group is one, read row by row (top to bottom, left to right); a sheet without groups = one sprite
+export function spritesFromSvg(src: string, name = "Sprite"): Sprite[] {
+  const r = svgToParts(src), by = new Map<number, SpriteItem[]>(), loose: SpriteItem[] = [];
+  r.parts.forEach((p, i) => { const it: SpriteItem = { d: p.d, fill: p.fill, stroke: p.stroke, ...(p.opacity < 1 ? { opacity: p.opacity } : {}) }; const g = r.chains[i]?.[0]; if (g === undefined) loose.push(it); else by.set(g, [...(by.get(g) ?? []), it]); });
+  let groups = [...by.entries()].map(([g, items]) => { const bs = items.map((q) => boxOfD(q.d)), box = { x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) }; return { g, items, box }; });
+  if (!groups.length && loose.length) { const bs = loose.map((q) => boxOfD(q.d)); groups = [{ g: 0, items: loose, box: { x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) } }]; }
+  const hs = groups.map((q) => q.box.y1 - q.box.y0).sort((a, b) => a - b), rowH = (hs[hs.length >> 1] ?? 1) * 0.6, cy = (q: (typeof groups)[0]) => (q.box.y0 + q.box.y1) / 2;
+  groups.sort((a, b) => cy(a) - cy(b)); const rows: (typeof groups)[] = [];
+  for (const q of groups) { const row = rows[rows.length - 1]; if (row && Math.abs(cy(q) - cy(row[0])) < rowH) row.push(q); else rows.push([q]); }
+  return rows.flatMap((row) => row.sort((a, b) => a.box.x0 - b.box.x0)).map((q, i) => ({ name: `${name} ${i + 1}`, items: q.items, box: q.box }));
+}
+let HANDS: Sprite[] | null = null;
+export const handLibrary = (): Sprite[] => (HANDS ??= spritesFromSvg(HANDS_SVG, "Hand"));
+export const spriteOf = (ref: SpriteRef | undefined): Sprite | null => (!ref ? null : "own" in ref ? ref.own : ref.lib === "hands" ? handLibrary()[ref.i] ?? null : null);
+export const spriteSetOf = (n: SceneNode | undefined): SpriteSet | null => (n?.extra as { spr?: SpriteSet } | undefined)?.spr ?? null;
+export const spriteName = (ref: SpriteRef | undefined) => spriteOf(ref)?.name ?? "";
+// the size of a list's library / sheet sprites (their median diagonal): every sprite of the list gets the same scale
+const MED = new WeakMap<object, number>();
+function medianDiag(list: SpriteRef[]): number {
+  let m = MED.get(list); if (m !== undefined) return m;
+  const ds = list.map(spriteOf).filter((q): q is Sprite => !!q && !q.local).map((q) => Math.hypot(q.box.x1 - q.box.x0, q.box.y1 - q.box.y0)).sort((a, b) => a - b);
+  m = ds[ds.length >> 1] ?? 1; MED.set(list, m); return m;
+}
+// the sprite's shapes in the part's space. J = the joint (wrist / ankle) in the part's space, dir = the bone's direction there (deg),
+// own = the diagonal of the part's own drawing
+const PLACED = new WeakMap<object, Map<string, SpriteItem[]>>();
+export function placeSprite(set: SpriteSet, sp: Sprite, J: [number, number], dir: number, own: number): SpriteItem[] {
+  if (sp.local) return sp.items;
+  const key = [J[0].toFixed(2), J[1].toFixed(2), dir.toFixed(2), own.toFixed(2), set.rot ?? 0, set.flip ? 1 : 0, set.size ?? 1].join("|");
+  let c = PLACED.get(sp); if (!c) PLACED.set(sp, (c = new Map())); const hit = c.get(key); if (hit) return hit;
+  const k = ((set.size ?? 1) * own) / Math.max(1e-6, medianDiag(set.list)), th = ((dir + 90 + (set.rot ?? 0)) * Math.PI) / 180, co = Math.cos(th), si = Math.sin(th), fx = set.flip ? -1 : 1;
+  const ax = (sp.box.x0 + sp.box.x1) / 2, ay = sp.box.y1;      // the wrist: the bottom middle of the drawing
+  const M: Aff = [co * k * fx, si * k * fx, -si * k, co * k, 0, 0], f = (x: number, y: number): [number, number] => { const [X, Y] = affApply(M, x - ax, y - ay); return [J[0] + X, J[1] + Y]; };
+  const out = sp.items.map((it) => ({ ...it, d: toD(mapPaths(parseD(it.d), f)) }));
+  if (c.size > 40) c.clear(); c.set(key, out); return out;
+}
+export const SLOT = (part: Id, k: number) => `${part}~sp${k}`;
+export const isSpriteSlot = (n: SceneNode | undefined) => (n?.extra as { sprSlot?: number } | undefined)?.sprSlot !== undefined;
+// a part's sprites (undefined = none); the part must be a group (a one-shape part is wrapped: the rig binds the group)
+export function setSprites(s: Scene, partId: Id, f: (q: SpriteSet) => SpriteSet | null): Scene {
+  const n = s.nodes[partId]; if (!n) return s;
+  const cur = spriteSetOf(n) ?? { list: [] }, nx = f(cur), ex = { ...(n.extra as object ?? {}) } as Record<string, unknown>;
+  if (nx && nx.list.length) ex.spr = nx; else delete ex.spr;
+  return { ...s, nodes: { ...s.nodes, [partId]: { ...n, extra: (Object.keys(ex).length ? ex : undefined) as never } } };
+}
+// the part's own drawing as a sprite (part space: shown as drawn) - the shapes of the part as they are now
+export function ownSprite(s: Scene, partId: Id, name: string): Sprite | null {
+  const p = s.nodes[partId]; if (!p || p.kind !== "group") return null; const items: SpriteItem[] = [];
+  const walk = (id: Id, L: Aff) => { const n = s.nodes[id]; if (!n || isSpriteSlot(n) || !n.visible && !(n.extra as { sprHid?: number } | undefined)?.sprHid) return; const t = n.t, r = (t.rot * Math.PI) / 180, M: Aff = [Math.cos(r) * t.sx, Math.sin(r) * t.sx, -Math.sin(r) * t.sy, Math.cos(r) * t.sy, t.x, t.y], Ln: Aff = [L[0] * M[0] + L[2] * M[1], L[1] * M[0] + L[3] * M[1], L[0] * M[2] + L[2] * M[3], L[1] * M[2] + L[3] * M[3], L[0] * M[4] + L[2] * M[5] + L[4], L[1] * M[4] + L[3] * M[5] + L[5]];
+    if (n.kind === "group") { n.children.forEach((c) => walk(c, Ln)); return; }
+    if (n.kind !== "shape") return; const sh = n as ShapeNode; items.push({ d: toD(mapPaths(geomPaths(sh), (x, y) => affApply(Ln, x, y))), fill: sh.fill, stroke: sh.stroke, ...(sh.opacity < 1 ? { opacity: sh.opacity } : {}), ...(sh.geom.type === "path" && sh.geom.evenodd ? { evenodd: true } : {}) }); };
+  p.children.forEach((c) => walk(c, [1, 0, 0, 1, 0, 0]));
+  if (!items.length) return null; const bs = items.map((q) => boxOfD(q.d));
+  return { name, items, local: true, box: { x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) } };
+}
+const geomPaths = (n: ShapeNode) => geomToPaths(n.geom);

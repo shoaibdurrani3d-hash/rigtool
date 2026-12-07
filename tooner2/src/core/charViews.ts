@@ -7,9 +7,10 @@ import type { Geom, Id, Scene, SceneNode, ShapeNode } from "./types";
 import { addNodes, subtree, uid } from "./doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "./geom";
 import { geomToPaths, mapPaths, toD } from "./paths";
+import { isSpriteSlot } from "./sprites";
 import { SLOTS, autoBindPart, autoTurned, drawOf, frontOnly, geomAt, morphGeom, poseBones, rigOf, setRig, viewRig, viewSide, withPins, type Slot, type ViewClip, type Views } from "./rig";
 
-export const shapesOf = (s: Scene, partId: Id): ShapeNode[] => subtree(s, partId, []).map((q) => s.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape");
+export const shapesOf = (s: Scene, partId: Id): ShapeNode[] => subtree(s, partId, []).map((q) => s.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape" && !isSpriteSlot(q));      // (not a sprite's shapes: the rig draws those)
 export const partsOf = (s: Scene, charId: Id): Id[] => { const n = s.nodes[charId]; return n && n.kind === "group" ? n.children.filter((c) => !!s.nodes[c]) : []; };
 const putViews = (s: Scene, n: ShapeNode, v: Views): Scene => ({ ...s, nodes: { ...s.nodes, [n.id]: { ...n, extra: { ...(n.extra as object), views: v } as never } } });
 
@@ -103,19 +104,22 @@ export function morphsBetween(s: Scene, partId: Id, a: Slot, b: Slot): "morph" |
 const decomp = (m: Aff) => { const sx = Math.hypot(m[0], m[1]) || 1, rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI, sy = (m[0] * m[3] - m[1] * m[2]) / sx; return { x: m[4], y: m[5], rot, sx, sy }; };
 // new strokes (top-level shapes just drawn) go into a part, drawn only in this view (hidden in the others). A part that is one shape
 // becomes a group first (same place, same bone). No part given: a NEW part on the bone nearest to the strokes
-export function adoptStrokes(s: Scene, charId: Id, partId: Id | null, ids: Id[], slot: Slot): { scene: Scene; part: Id | null } {
-  const ch = s.nodes[charId], r = rigOf(ch); if (!ch || !r || !ids.length) return { scene: s, part: partId };
-  let out = s, pid = partId;
-  const hiddenElsewhere = (g: Geom): Views => Object.fromEntries(SLOTS.map((q) => [q, q === slot ? g : null])) as Views;
-  if (pid && out.nodes[pid]?.kind === "shape") {      // wrap the one-shape part into a group
+// a one-shape part wrapped into a group (same place, same bone, keys / order / shape set moved to the group)
+export function partGroup(s: Scene, charId: Id, pid: Id): { scene: Scene; part: Id } {
+  const out = s; if (out.nodes[pid]?.kind !== "shape") return { scene: s, part: pid };
     const P = out.nodes[pid] as ShapeNode, gid = uid("pg"), kids = (out.nodes[charId] as { children: Id[] }).children, at = kids.indexOf(pid);
     const G: SceneNode = { id: gid, kind: "group", name: P.name, parent: charId, visible: true, locked: false, opacity: 1, depth: P.depth, t: P.t, children: [pid] };
     const nodes = { ...out.nodes, [gid]: G, [pid]: { ...P, parent: gid, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 } }, [charId]: { ...out.nodes[charId], children: kids.map((k, i) => (i === at ? gid : k)) } as SceneNode };
     const rr = rigOf(nodes[charId])!, ren = (k: Id) => (k === pid ? gid : k);
     const nr = { ...rr, parts: rr.parts.map((q) => (q.node === pid ? { ...q, node: gid } : q)), order: rr.order ? Object.fromEntries(Object.entries(rr.order).map(([k, l]) => [k, (l ?? []).map(ren)])) : rr.order, shape: rr.shape?.[pid] !== undefined ? { ...rr.shape, [gid]: rr.shape[pid] } : rr.shape };
     nodes[charId] = { ...nodes[charId], extra: { ...(nodes[charId].extra as object), rig: nr } as never };
-    out = { ...out, nodes }; pid = gid;
-  }
+    return { scene: { ...out, nodes }, part: gid };
+}
+export function adoptStrokes(s: Scene, charId: Id, partId: Id | null, ids: Id[], slot: Slot): { scene: Scene; part: Id | null } {
+  const ch = s.nodes[charId], r = rigOf(ch); if (!ch || !r || !ids.length) return { scene: s, part: partId };
+  let out = s, pid = partId;
+  const hiddenElsewhere = (g: Geom): Views => Object.fromEntries(SLOTS.map((q) => [q, q === slot ? g : null])) as Views;
+  if (pid && out.nodes[pid]?.kind === "shape") { const w = partGroup(out, charId, pid); out = w.scene; pid = w.part; }
   if (!pid) {      // a new part: a group bound to the nearest bone (where it is now)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const Ci = affInv(worldAff(out, ch, false));
     for (const id of ids) { const n = out.nodes[id] as ShapeNode; const b = geomBox(n.geom), W = affMul(Ci, worldAff(out, n, false)); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1]]) { const px = W[0] * x + W[2] * y + W[4], py = W[1] * x + W[3] * y + W[5]; x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); } }

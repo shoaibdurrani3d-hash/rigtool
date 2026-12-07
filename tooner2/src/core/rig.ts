@@ -15,6 +15,7 @@ import { offsetAff, offsetAt, type ViewTable } from "./views";
 import type { Geom, Id, Scene, SceneNode } from "./types";
 import { affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
+import { SLOT, isSpriteSlot, placeSprite, spriteOf, spriteSetOf } from "./sprites";
 
 export type Role = "root" | "spine" | "chest" | "neck" | "head" | "upperArm" | "forearm" | "hand" | "thigh" | "shin" | "foot" | "tail" | "wing" | "ear" | "antenna" | "jaw" | "extra";
 export type Side = "L" | "R" | "C";
@@ -50,7 +51,8 @@ export function fitPart(s: Scene, charId: Id, partId: Id, f: PartFit | null): Sc
 // hip / shoulder)
 // clip = per view (Views studio ✂): a part / shape shows only inside (out: only outside) another part or shape of the character
 export interface ViewClip { by: Id; out?: boolean }
-export interface Rig { autoTurn?: boolean; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+// sprite = the sprite each hand / foot part shows (0 = its own drawing, 1.. = its sprite list; core/sprites.ts)
+export interface Rig { autoTurn?: boolean; sprite?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -574,7 +576,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // drawings by view (each part in its bone's view), shape set and side
     const partBone = new Map(rig.parts.map((p) => [p.node, p.bone]));
     const eat = (nid: Id, pa: { a: number; mirror: boolean }, sv: number, L: Aff = [1, 0, 0, 1, 0, 0], P?: TurnPart, top = true) => {
-      let n = get(nid); if (!n) return;
+      let n = get(nid); if (!n || isSpriteSlot(n)) return;      // sprite shapes: the sprite pass draws them
       const Ln = top ? L : affMul(L, affOf(n.t));      // this node's drawing -> the part's own space (the part's own transform left out)
       if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv, Ln, P, false)); return; }
       let d = drawOf(n);
@@ -599,7 +601,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const b = rig.bones.find((q) => q.id === partBone.get(c)), rg = b ? RIGID[b.role] : undefined, k = b ? DEPTH[b.role] ?? rg?.k : undefined, part = rig.parts.find((p) => p.node === c);
       if (k === undefined || part?.skin?.bones.length) return undefined;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      const walk = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n) return; const Ln = top ? L : affMul(L, affOf(n.t));
+      const walk = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
         if (n.kind === "group") { n.children.forEach((q) => walk(q, Ln, false)); return; }
         if (n.kind !== "shape") return; const d = drawOf(n);
         const g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;      // the front drawing (the part's box is the front's)
@@ -610,10 +612,41 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const kk = rg?.len && y1 > y0 ? Math.max(1, (rg.len * (y1 - y0)) / (x1 - x0)) : k;
       return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd } : {}) };
     };
+    // sprite switch (hands / feet, core/sprites.ts): the chosen sprite in the part's slot shapes, its own shapes hidden; 0 = back to them
+    const spritePass = (c: Id): boolean => {
+      const pn = get(c); if (!pn || pn.kind !== "group") return false;
+      const set = spriteSetOf(pn), idx = Math.round(rig0.sprite?.[c] ?? 0), sp = set && idx > 0 ? spriteOf(set.list[Math.min(idx, set.list.length) - 1]) : null, part = rig.parts.find((p) => p.node === c);
+      if (!sp || !set || !part) {
+        for (const k of pn.children) { const q = get(k); if (!q) continue;
+          if (isSpriteSlot(q)) { if (q.visible) put({ ...q, visible: false }); }
+          else if ((q.extra as { sprHid?: number } | undefined)?.sprHid) { const { sprHid: _h, ...ex } = q.extra as { sprHid?: number }; void _h; put({ ...q, visible: true, extra: (Object.keys(ex).length ? ex : undefined) as never }); } }
+        return false;
+      }
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;      // the part's own drawing (front), in its space
+      const own = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
+        if (n.kind === "group") { n.children.forEach((q) => own(q, Ln, false)); return; } if (n.kind !== "shape") return;
+        const g = drawOf(n)?.views?.[0] ?? n.geom; if (!g) return; const b = boxOfG(g);
+        for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x1, b.y0]]) { const X = Ln[0] * x + Ln[2] * y + Ln[4], Y = Ln[1] * x + Ln[3] * y + Ln[5]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } };
+      own(c, [1, 0, 0, 1, 0, 0], true);
+      const bi = affInv(partBind(rig, part)), J: [number, number] = [bi[4], bi[5]], dir = (Math.atan2(bi[1], bi[0]) * 180) / Math.PI;
+      const items = placeSprite(set, sp, J, dir, isFinite(x0) ? Math.hypot(x1 - x0, y1 - y0) : 50);
+      for (const k of pn.children) { const q = get(k); if (!q || isSpriteSlot(q) || !q.visible) continue; put({ ...q, visible: false, extra: { ...(q.extra as object), sprHid: 1 } as never }); }
+      let kids = (get(c) as typeof pn).children; const nSlots = Math.max(items.length, kids.filter((k) => isSpriteSlot(get(k))).length);
+      for (let k = 0; k < nSlots; k++) {
+        const sid = SLOT(c, k), q = get(sid) as SceneNode | undefined, it = items[k];
+        if (!it) { if (q?.visible) put({ ...q, visible: false }); continue; }
+        const geom: Geom = { type: "path", d: it.d, ...(it.evenodd ? { evenodd: true } : {}) };
+        if (!q) { put({ id: sid, kind: "shape", name: "Sprite shape " + (k + 1), parent: c, visible: true, locked: false, opacity: it.opacity ?? 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill: it.fill, stroke: it.stroke, extra: { sprSlot: k } } as SceneNode); kids = [...kids, sid]; continue; }
+        if (q.kind === "shape" && (q.geom.type !== "path" || q.geom.d !== it.d || q.fill !== it.fill || q.stroke !== it.stroke || !q.visible || q.opacity !== (it.opacity ?? 1))) put({ ...q, geom, fill: it.fill, stroke: it.stroke, opacity: it.opacity ?? 1, visible: true });
+      }
+      const g2 = get(c) as typeof pn; if (kids !== g2.children && kids.length !== g2.children.length) put({ ...g2, children: kids });
+      return true;
+    };
     for (const c of ch.children) {
       const hid = !!rig.vt && partBone.has(c) && offsetAt(rig.vt, c, rig0.view, rig0.pitch ?? 0).h > 0.5, n = get(c), vh = !!(n?.extra as { vh?: number } | undefined)?.vh;      // V4: hidden in this view
       if (n && hid) { if (n.visible || !vh) put({ ...n, visible: false, extra: { ...(n.extra as object), vh: 1 } as never }); continue; }
       if (n && vh) { const { vh: _v, ...ex } = n.extra as { vh?: number }; put({ ...n, visible: true, extra: (Object.keys(ex).length ? ex : undefined) as never }); }
+      if (spritePass(c)) continue;
       eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0, undefined, turnPart(c));
     }
     // smooth binding: skinned parts bend with every bone they follow (core/skin.ts)
@@ -681,7 +714,7 @@ export function setRig(s: Scene, charId: Id, f: (r: Rig) => Rig): Scene {
 // keyable rig values (timeline): "rig.view", "rig.r.<bone>" (turn), "rig.z.<bone>" (toward the front), "rig.v.<bone>" (own view turn),
 // "rig.s.<part>" (shape set)
 // "rig.f.<bone>" (forward / back swing, persons)
-const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape"> = { r: "pose", f: "fw", z: "z", v: "vo", s: "shape" };
+const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape" | "sprite"> = { r: "pose", f: "fw", z: "z", v: "vo", s: "shape", p: "sprite" };      // p = "rig.p.<part>": the sprite (hold keys)
 // every keyable value of a character (Auto-key compares them, "Key pose" keys them). The view is left out while the 3D stage camera turns it
 export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   const out: string[] = [], camView = !!r.stage?.on && r.stage.face !== false;
@@ -690,7 +723,7 @@ export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   out.push("rig.root.x", "rig.root.y");
   if (r.stage?.on) out.push("rig.stage.x", "rig.stage.z", "rig.stage.h", "rig.stage.height");
   for (const b of r.bones) { out.push("rig.r." + b.id, "rig.z." + b.id, "rig.v." + b.id); if (twoAngles(r)) out.push("rig.f." + b.id); }
-  if (n && n.kind === "group") for (const c of n.children) out.push("rig.s." + c);
+  if (n && n.kind === "group") for (const c of n.children) out.push("rig.s." + c, "rig.p." + c);
   return out;
 }
 export function getRigProp(n: SceneNode, p: string): number | undefined {

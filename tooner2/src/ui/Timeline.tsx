@@ -71,6 +71,7 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
     if (ks.includes("rig.v.") || isSel) out.push({ id: "rig.v." + b.id, label: b.name + " · own view turn", kind: "num" });
   }
   for (const k of Object.keys(tr)) if (k.startsWith("rig.s.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · shape", kind: "num", step: 0.05 });
+  for (const k of Object.keys(tr)) if (k.startsWith("rig.p.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · sprite", kind: "num", step: 1 });
   return out;
 }
 const propsOf = (n: SceneNode, s?: Scene, selBones: string[] = [], allBones = false): PRow[] => {      // characters: their rows first, then the plain transform rows

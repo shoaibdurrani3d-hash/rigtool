@@ -1316,8 +1316,19 @@ S1 status (done in the same session): auto turn of front-only art (rig.ts turnGe
     outside another part or shape, per view (rig.clip[slot][id] = { by, out }); applyRigs sets the renderer mask (extra.mask + vclip)
     for the view and removes it in other views; Use in all views / ✕ All views. Part buttons show ✂. Mask sources' hidden shapes no
     longer cut (renderer itemsUnder).
-  Tests: autoTurn.test.ts (8). Not done: the back of the head is the skin oval + the fringe (draw a back view in the Views studio);
-  CTA-style hand sprite library (fist / open / point...) - hands have shape sets (Character mode) but no built-in library.
+  Tests: autoTurn.test.ts (8). Not done: the back of the head is the skin oval + the fringe (draw a back view in the Views studio).
+  Round 3 (same session, owner sent hands.svg: "create the slider with these hands spritesheet and make the foot slider"):
+  - sprite switch (core/sprites.ts, CTA's sprite switch): part extra.spr = { list: SpriteRef[], rot, flip, size }, rig.sprite[part] =
+    0 (own drawing) / 1.. (list), keyable "rig.p.<part>" with HOLD keys (anim.ts holdProp). Refs: { lib: "hands", i } (the owner's
+    54-hand sheet, src/data/handSprites.ts, read row by row) or { own: Sprite } (an imported SVG sheet: one top-level <g> = one sprite;
+    or the part's own drawing saved: local = shown as drawn). Library / sheet sprites sit with the wrist (bottom middle) on the joint,
+    "up" along the bone, sized like the part's own drawing (median of the list), + Turn / Flip / Size. applyRigs spritePass: slot
+    shapes <part>~sp<k> (extra.sprSlot) show the sprite, the part's own shapes are hidden (extra.sprHid) until 0; eat / turn skip
+    slots; charViews.shapesOf skips them. One-shape parts are wrapped into a group (charViews.partGroup).
+  - UI (ui/spritePanel.tsx): Character > Edit > a hand / foot part: "Hand sprites" / "Foot sprites" card (slider ◀ ▶ + ◆ key, the
+    thumbnails, ✋ Hand library (54), ⤓ Import sheet (SVG), ＋ Add current drawing, ✕ Remove, Turn / Size / Flip); Pose > the hand /
+    foot bone card: the slider. Feet start empty (import an SVG sheet later, or reshape in the Views studio and add the drawing).
+  Tests: sprites.test.ts (4).
 S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-drag copy); delete / copy / paste an FFD layer
   (or the whole stack) onto other objects; a saved preset = ALL the FFD layers of the object (today only the last one is saved);
   curve (smooth / linear / anticipate...) for all keys or only the selected ones; trim in / out on the clip bar (speed exists);
