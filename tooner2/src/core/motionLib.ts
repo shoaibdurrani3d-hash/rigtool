@@ -9,7 +9,7 @@ import type { Id, Scene } from "./types";
 import { boneTip, counterparts, poseBones, restAt, rigOf, setRig, twoAngles, viewSide, type Bone, type Rig } from "./rig";
 import { easeKeys, fxKeys, setKey, valueAt } from "./anim";
 
-export interface SRPose { v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number }
+export interface SRPose { v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number; d3?: { k: "z" | "x"; v: Record<string, number> } }      // d3 = the 3D library's depth per bone (core/lib3d.ts)
 export interface LibPose extends SRPose { id: string; n: string; cat: string }
 export interface LibAnim { id: string; n: string; cat: string; len: number; loop: boolean; travel?: { steps: number; key: number; factor?: number }; keys: [number, SRPose][] }
 export interface MotionLib { poses: LibPose[]; anims: LibAnim[] }
@@ -70,6 +70,59 @@ function ground(r: Rig, nr: Rig, sl: number): Rig {
   const low = (MM: Map<string, number[]>, rr: Rig, a: number) => { let y = -Infinity; for (const b of rr.bones) { const m = MM.get(b.id)! as never, t = boneTip(m, restAt(b, a).len); y = Math.max(y, (m as number[])[5], t[1]); } const hd = rr.bones.find((q) => q.role === "head"); if (hd) { const m = MM.get(hd.id)!; y = Math.max(y, m[5] + restAt(hd, a).len * 0.1); } return y; };
   return { ...nr, root: { x: nr.root?.x ?? 0, y: low(M0 as never, r, 0) - low(M as never, nr, sl) } };
 }
+// the 3D directions -> the rig's two angles. Each bone's world direction = its drawn-view angle on screen (exact) + the depth (d3:
+// front-drawn z = toward the viewer's front per on-screen length, side-drawn x = sideways); solved down the chain exactly as the rig
+// builds it (core/rig.ts: world = parent's world * Rz(side turn) * Rx(forward swing), the rest direction of the drawn view), taking the
+// swing nearest the 2D one (an arm raised overhead stays a side turn, it does not flip into a half-turn forward swing)
+type M3 = number[];
+const mul3 = (A: M3, B: M3): M3 => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]));
+const turn3 = (side: number, fw: number): M3 => { const a = (side * Math.PI) / 180, b = (fw * Math.PI) / 180, cz = Math.cos(a), sz = Math.sin(a), cx = Math.cos(b), sx = Math.sin(b); return mul3([cz, -sz, 0, sz, cz, 0, 0, 0, 1], [1, 0, 0, 0, cx, sx, 0, -sx, cx]); };
+const wrapD = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+function dirRig(nr: Rig, drawn: Rig, a: number, side: boolean, d3: { k: "z" | "x"; v: Record<string, number> }): Rig {
+  const A = screenAngles(drawn, a), by = new Map(nr.bones.map((b) => [b.id, b])), lib = new Set(libBones(nr)), W = new Map<string, M3>(), rad = Math.PI / 180;
+  const root = nr.bones.find((b) => !b.parent)!, tilt = nr.pose[root.id] ?? 0;      // the hips' side turn: an on-screen tilt of everything (undone here)
+  const pose = { ...nr.pose }, fw = { ...(nr.fw ?? {}) }, legFw = new Map<string, number>();
+  const wOf = (b: Bone): M3 => {
+    let w = W.get(b.id); if (w) return w;
+    const P = b.parent ? by.get(b.parent) : undefined;
+    if (!P) { w = turn3(0, (fw[b.id] ?? 0) * fwSignOf(b)); W.set(b.id, w); return w; }      // the hips: their pitch only (as the rig)
+    const WP = wOf(P);
+    if (lib.has(b.id) && !/^ft/.test(b.id)) {
+      const t = ((A.get(b.id) ?? 90) - tilt) * rad, c = Math.cos(t), s = Math.sin(t), dep = d3.v[b.id] ?? 0;
+      const D = side ? [dep, s, c] : [c, s, dep], n = Math.hypot(D[0], D[1], D[2]);
+      const v = [0, 1, 2].map((k) => (WP[k] * D[0] + WP[3 + k] * D[1] + WP[6 + k] * D[2]) / n);      // in the parent's frame (the transpose)
+      const rh = restAt(b, a).ang * rad, u = [Math.cos(rh) * Math.cos(a * rad), Math.sin(rh), Math.cos(rh) * Math.sin(a * rad)];
+      const R = Math.hypot(u[1], u[2]), dl = Math.atan2(u[1], u[2]), ac = Math.acos(Math.max(-1, Math.min(1, R > 1e-6 ? v[2] / R : 0)));      // Rx(phi) u has z = R cos(phi + dl)
+      const prior = (fw[b.id] ?? 0) * fwSignOf(b) * rad, ph = [ac - dl, -ac - dl].reduce((p, q) => (Math.abs(wrapD((q - prior) / rad)) < Math.abs(wrapD((p - prior) / rad)) ? q : p));
+      const wy = u[1] * Math.cos(ph) + u[2] * Math.sin(ph), th = Math.atan2(v[1], v[0]) - Math.atan2(wy, u[0]);
+      pose[b.id] = wrapD(th / rad); fw[b.id] = wrapD(ph / rad) * fwSignOf(b);
+    } else if (/^ft/.test(b.id) && !side) {      // a front-drawn foot stays as level as drawn: the leg's forward swings taken back off
+      fw[b.id] = (fw[b.id] ?? 0) - (legFw.get(b.parent!) ?? 0);
+    }
+    if (/^(th|sh)/.test(b.id)) legFw.set(b.id, (legFw.get(b.parent!) ?? 0) + (fw[b.id] ?? 0));
+    w = mul3(WP, turn3(pose[b.id] ?? 0, (fw[b.id] ?? 0) * fwSignOf(b))); W.set(b.id, w); return w;
+  };
+  nr.bones.forEach(wOf);
+  return { ...nr, pose, fw };
+}
+// the bones' on-screen angles of `nr` in view a matched to those of `target` (front: their side turns, side: their forward swings), the
+// hips first, then out along the limbs - a few rounds (a child's angle depends on its parent's)
+const screenAngles = (q: Rig, a: number) => { const M = poseBones({ ...q, view: a, root: { x: 0, y: 0 } }, a), out = new Map<string, number>(); for (const [k, m] of M) out.set(k, (Math.atan2(m[1], m[0]) * 180) / Math.PI); return out; };
+const wrapA = wrapD;
+function matchView(nr: Rig, target: Rig, a: number, side: boolean): Rig {
+  const T = screenAngles(target, a), ids = libBones(nr); let q = nr;
+  for (let round = 0; round < 6; round++) {
+    let worst = 0;
+    for (const id of ids) {
+      const tA = T.get(id); if (tA === undefined) continue; const cur = screenAngles(q, a).get(id)!, d = wrapA(tA - cur); worst = Math.max(worst, Math.abs(d)); if (Math.abs(d) < 0.02) continue;
+      if (!side) { q = { ...q, pose: { ...q.pose, [id]: (q.pose[id] ?? 0) + d } }; continue; }
+      const f0 = q.fw?.[id] ?? 0, t1 = { ...q, fw: { ...(q.fw ?? {}), [id]: f0 + 1 } }, slope = wrapA(screenAngles(t1, a).get(id)! - cur) || 1;      // which way a forward swing turns it on screen
+      q = { ...q, fw: { ...(q.fw ?? {}), [id]: f0 + d / slope } };
+    }
+    if (worst < 0.05) break;
+  }
+  return q;
+}
 export function libPoseRig(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
   const two = twoAngles(r), side = p.v !== "f", vals = seen(r, p), by = new Map(r.bones.map((b) => [b.id, b]));
   const pose = { ...r.pose }, fw = { ...(r.fw ?? {}) };
@@ -80,8 +133,14 @@ export function libPoseRig(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
     else if (!b.parent) { fw[id] = v * fwSignOf(b); pose[id] = 0; }      // the hips: a bow seen from the side
     else { fw[id] = v * fwSignOf(b); pose[id] = 0; }
   }
+  const other = two && !!p.d3;      // G3: a 3D library pose
   const k = legLen(r) / 150;
-  let nr: Rig = finish(r, { ...r, pose, fw, pins: undefined, root: { x: (p.x ?? 0) * k, y: 0 } }, opt);
+  let base: Rig = { ...r, pose, fw, pins: undefined, root: { x: (p.x ?? 0) * k, y: 0 } };
+  if (other) {      // G3: every bone's 3D direction = its drawn-view angle (exact) + the depth (d3), turned into the two angles; then the drawn view matched exactly
+    const p2 = { ...p }; delete p2.d3; const r2 = libPoseRig(r, p2, {}), a = side ? 90 : 0;
+    base = matchView(dirRig(base, r2, a, side, p.d3!), r2, a, side);
+  }
+  let nr: Rig = finish(r, base, opt);
   if (!p.ng) nr = ground(r, nr, side ? 90 : 0);
   if (p.lift) nr = { ...nr, root: { x: nr.root!.x, y: nr.root!.y - p.lift * k } };
   return onlyGroups(r, nr, opt.groups);

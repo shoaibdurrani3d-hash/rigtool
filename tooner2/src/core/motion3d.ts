@@ -15,7 +15,7 @@ export interface M3Opts {
   track: boolean; follow: "x" | "xy"; smooth: number; lead: number;      // Camera tab (smooth in seconds, lead in % of the height)
 }
 // V5.1: a motion put on the timeline (a band): what it was made from and with which settings, so it can be opened and changed again
-export interface M3Band { id: string; name: string; src: { kind: "lib"; id: string } | { kind: "bvh"; id: string; name: string }; o: M3Opts; start: number; end: number }
+export interface M3Band { id: string; name: string; src: { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string }; o: M3Opts; start: number; end: number }
 export const CAM3 = "rig.m3cam";      // V5.1: the keyable 3D camera (the projection angle) - a track on the character
 export const M3_DEFAULT: M3Opts = { proj: 45, turnWith: true, lockHip: false, start: 0, loops: 2, blend: 4, ground: 0, footContact: true, handContact: false, root: true, flip: false, speed: 1, neck: 100, torso: 100, hip: 100, zOn: false, zAmount: 300, footRot: true, backChar: false, track: false, follow: "x", smooth: 0.4, lead: 0 };
 // a BVH clip, kept as the world positions of the joints the person skeleton needs (24 fps, BVH units, Y up)

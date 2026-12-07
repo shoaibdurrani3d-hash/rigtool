@@ -538,6 +538,7 @@ character, arms crossed / lotus with the missing angle set by hand): scratchpad 
 - **Sessions:** G3a = converter + rules + 3D file + the switch + 3D Motion source + tests (one session); G3b(+c) = the review pass,
   category by category, owner looks at the sheets (one or two sessions).
 - **Owner decisions:** 3D is the default (the switch remembers the last choice); the review starts with Standing.
+- **G3a DONE (2026-12-07):** converter at run time (core/lib3d.ts, no second JSON file), fix table data/lib3dFixes.ts, the switch in Pose > Library and 3D Motion, tests. Thumbnails still 2D. NEXT: G3b review (Standing first).
 
 ### V7 plan (proposed 2026-12-06, waiting for approval): the owner's base character + Cartoon Animator style sprite hands / feet
 Owner: "I have added the character that need to be used as base model in app and in your testing of pose, animation and motion tools.

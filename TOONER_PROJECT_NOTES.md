@@ -1373,6 +1373,20 @@ S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-
 S3 Views studio: full screen; a reference picture per view (upload the view's JPEG behind the canvas, opacity); layer order per view.
 S4 Spring from the CTA docs (the owner will send them).
 G3 library in 3D (owner 2026-12-07, after the base-character audit): plan + mockup m14 in TOONER2_FEATURE_PLAN.md "G3 plan" - APPROVED
-  (3D default, review starts with Standing); NEXT SESSION = G3a; build in a new session (G3a converter + switch + 3D Motion source, G3b review pass). The owner is fixing the base
-  character's SVG (turnaround) and will send new files.
+  (3D default, review starts with Standing). The owner is fixing the base character's SVG (turnaround) and will send new files.
+  G3a DONE 2026-12-07: core/lib3d.ts toLib3D(lib) = the 3D library at run time (same ids / names / categories, memoized; NOT a second
+  JSON file as the plan said - the rules + the fix table make it, so a fix needs no regeneration). Each pose / key gets d3 = per-bone
+  depth: front-drawn {k:"z"} (forward per on-screen length: forwardOf - hands across / at the face / in front -> forearms forward;
+  bent knees / sitting -> thighs forward), side-drawn {k:"x"} (sideways: sidewaysOf - arms at the rest spread, legs hip width).
+  data/lib3dFixes.ts LIB3D_FIXES["p:<id>" | "a:<id>@<key>" | "a:<id>"] = { d?: per-bone depth overrides, checked?: true } (G3b fills it).
+  motionLib.libPoseRig with p.d3: dirRig = every bone's 3D direction (drawn-view screen angle EXACT + depth) solved down the chain
+  exactly as rig.ts builds it (world = parent * Rz(side) * Rx(forward), the drawn view's rest), the swing nearest the 2D one (an arm
+  overhead stays a side turn); then matchView polishes the drawn view to the 2D angles (< 1 deg, unit-tested on stick + base).
+  UI: ui/libMode.ts useLibMode (localStorage t2.libMode, default 3d) shared by Pose > Library [2D | 3D] (• auto / ✓ checked badge,
+  tooltip) and the 3D Motion sidebar [Library 2D | Library 3D] (switching swaps the picked motion live); M3Band.src.d3 = a band made
+  from the 3D library (resolve picks the 3D motion). Thumbnails are still the 2D pictures (3D thumbnails: G3b).
+  Tests: unit lib3d.test.ts; browser tests/browser/g3library.cjs (base character). Old c3library.cjs step (4) fails since V5.1
+  (Animations opens 3D Motion, no list) - pre-existing, not G3.
+  NEXT: G3b review pass - sheets of each category on the base character in 5 views (0/45/90/135/180), start with Standing; the owner
+  marks wrong ones, fixes go in LIB3D_FIXES + checked.
 

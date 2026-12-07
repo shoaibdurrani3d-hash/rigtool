@@ -16,6 +16,7 @@ import type { Id, Scene } from "../core/types";
 import { GuideBox } from "./charEditor";
 import { keyRigChanges, useBones } from "./boneTool";
 import { recState } from "./motionRec";
+import { libFor, setLibMode, useLibMode } from "./libMode";
 
 const S = () => useApp.getState();
 type Tab = "motions" | "pose" | "proj" | "motion" | "body" | "camera";
@@ -32,7 +33,8 @@ const loadMine = (): BvhClip[] => { try { return JSON.parse(localStorage.getItem
 const saveMine = (l: BvhClip[]) => { try { localStorage.setItem(MINE, JSON.stringify(l)); } catch { S().say("Your motions are too big to keep on this computer (the newest one stays until you close)"); } };
 const bandsOf = (s: Scene, id: Id): M3Band[] => rigOf(s.nodes[id])?.m3?.bands ?? [];
 const camKeys = (s: Scene, id: Id) => (s.anim?.tracks[id]?.[CAM3] ?? []) as Key[];
-const resolve = (b: M3Band): M3Source | null => b.src.kind === "lib" ? (() => { const a = libCache?.lib.anims.find((q) => q.id === b.src.id); return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
+const resolve = (b: M3Band): M3Source | null => b.src.kind === "lib" ? (() => { const a = libCache ? libFor(libCache.lib, b.src.d3 ? "3d" : "2d").anims.find((q) => q.id === b.src.id) : undefined; return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
+const is3D = (a: LibAnim) => a.keys.some(([, k]) => !!k.d3);      // G3a: a motion of the 3D library
 const newBandId = () => "m3" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 
 // ---- open / close, sessions (a band being made or changed: live on the canvas, no history until Add / Apply) ----
@@ -74,7 +76,7 @@ let tmp: Scene | null = null, raf = 0, drafting = false, drafted = false;
 function recompute() {
   raf = 0; const st = useM3.getState(); if (!st.open || !st.src || !st.sess) return;
   let sc = withoutBand(st.sess.before, st.ids, st.sess.band), a = st.o.start, b = st.o.start, turns = false; const o = drafting ? { ...st.o, footContact: false, handContact: false } : st.o; drafted ||= drafting;
-  const src = st.src, band = (r: { start: number; end: number }): M3Band => ({ id: st.sess!.band, name: sourceName(src), src: src.kind === "lib" ? { kind: "lib", id: src.anim.id } : { kind: "bvh", id: src.clip.id, name: src.clip.name }, o: { ...st.o }, start: r.start, end: r.end });
+  const src = st.src, band = (r: { start: number; end: number }): M3Band => ({ id: st.sess!.band, name: sourceName(src), src: src.kind === "lib" ? { kind: "lib", id: src.anim.id, ...(is3D(src.anim) ? { d3: true } : {}) } : { kind: "bvh", id: src.clip.id, name: src.clip.name }, o: { ...st.o }, start: r.start, end: r.end });
   for (const id of st.ids) { const r = applyMotion3D(sc, id, src, o); sc = setRig(r.scene, id, (q) => ({ ...q, m3: { bands: [...(q.m3?.bands ?? []).filter((x) => x.id !== st.sess!.band), band(r)] } })); a = r.start; b = Math.max(b, r.end); turns ||= r.turns; }
   tmp = sc; useM3.setState({ range: [a, b], turns });
   useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(sc, s.frame) } }));
@@ -262,7 +264,7 @@ export function Motion3DWidget({ box }: { box: HTMLDivElement | null }) {
 // ---- the sidebar: the motion list ----
 function MotionList() {
   const [data, setData] = useState(libCache), [q, setQ] = useState(""), [cat, setCat] = useState(""), [mine, setMine] = useState(loadMine), [more, setMore] = useState(false);
-  const src = useM3((x) => x.src), srcTab = useM3((x) => x.srcTab), note = useM3((x) => x.note), file = useRef<HTMLInputElement>(null);
+  const src = useM3((x) => x.src), srcTab = useM3((x) => x.srcTab), note = useM3((x) => x.note), file = useRef<HTMLInputElement>(null), mode = useLibMode((x) => x.mode);
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
   const importFile = async (f: File) => {
     if (/\.fbx$/i.test(f.name)) { useM3.setState({ note: "FBX files come next (V5b). Export the motion as BVH (Mixamo, Blender, Cascadeur can) and import that." }); return; }
@@ -271,10 +273,11 @@ function MotionList() {
     } catch { useM3.setState({ note: `Could not read "${f.name}" as a BVH file` }); }
   };
   const CH = ["Locomotion", "Walk & Run Styles", "Action & Fight", "Sports Loops"], LAB: Record<string, string> = { "Walk & Run Styles": "Walk & Run", "Sports Loops": "Sports" };
-  const all = data?.lib.anims ?? [], cats = [...new Set(all.map((a) => a.cat))], ql = q.trim().toLowerCase(), shown = all.filter((a) => (!cat || a.cat === cat) && (!ql || (a.n + " " + a.cat + " " + a.id).toLowerCase().includes(ql)));
+  const all = data ? libFor(data.lib, mode).anims : [], cats = [...new Set(all.map((a) => a.cat))], ql = q.trim().toLowerCase(), shown = all.filter((a) => (!cat || a.cat === cat) && (!ql || (a.n + " " + a.cat + " " + a.id).toLowerCase().includes(ql)));
   return <div className="m3-mlist">
     <div className="ced-seg m3-srctab">{([["lib", "Library"], ["mine", "Mine"], ["file", "File"]] as [Src, string][]).map(([k, l]) => <button key={k} data-src={k} className={srcTab === k ? "on" : ""} onClick={() => useM3.setState({ srcTab: k })}>{l}</button>)}</div>
     {srcTab === "lib" ? <>
+      <div className="ced-seg m3-libmode" title="2D: each motion as drawn (one view). 3D: both angles on every bone - true 3D like a BVH (remembered; the same switch as Pose > Library)">{(["2d", "3d"] as const).map((m) => <button key={m} data-mode={m} className={mode === m ? "on" : ""} onClick={() => { setLibMode(m); const cur = useM3.getState().src; if (cur?.kind === "lib") { const a = libFor(libCache!.lib, m).anims.find((q) => q.id === cur.anim.id); if (a) pickSource({ kind: "lib", anim: a }); } }}>Library {m.toUpperCase()}</button>)}</div>
       <input className="m3-search" placeholder="🔍 walk, run, jump, dance…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="m3-chips"><button className={!cat ? "on" : ""} onClick={() => setCat("")}>All {all.length}</button>{CH.map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{LAB[c] ?? c}</button>)}<button className={"m3-more" + (more || (cat && !CH.includes(cat)) ? " on" : "")} onClick={() => setMore(!more)}>More ▾</button></div>
       {more ? <div className="m3-chips">{cats.filter((c) => !CH.includes(c)).map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{c}</button>)}</div> : null}
