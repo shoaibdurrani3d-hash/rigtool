@@ -1325,15 +1325,22 @@ S1 status (done in the same session): auto turn of front-only art (rig.ts turnGe
     "up" along the bone, sized like the part's own drawing (median of the list), + Turn / Flip / Size. applyRigs spritePass: slot
     shapes <part>~sp<k> (extra.sprSlot) show the sprite, the part's own shapes are hidden (extra.sprHid) until 0; eat / turn skip
     slots; charViews.shapesOf skips them. One-shape parts are wrapped into a group (charViews.partGroup).
-  - UI (ui/spritePanel.tsx): Character > Edit > a hand / foot part: "Hand sprites" / "Foot sprites" card (slider ◀ ▶ + ◆ key, the
-    thumbnails, ✋ Hand library (54), ⤓ Import sheet (SVG), ＋ Add current drawing, ✕ Remove, Turn / Size / Flip); Pose > the hand /
-    foot bone card: the slider. Feet start empty (import an SVG sheet later, or reshape in the Views studio and add the drawing).
+  - UI (ui/spritePanel.tsx): Character > POSE > "Hands & feet" card (owner: "put the hands slider in Pose mode ... in edit mode we can
+    just change the colors, or some basic settings"): a chip per hand / foot part (hands first; the part on the selected bone is
+    chosen), slider ◀ ▶ + ◆ key, the thumbnails, ✋ Hand library (54), ⤓ Import sheet (SVG), ＋ Add current drawing, ✕ Remove,
+    Turn / Size / Flip. Not in Edit mode, not on the bone card (one place). Feet start empty (import an SVG sheet later, or reshape in
+    the Views studio and add the drawing).
   Tests: sprites.test.ts (4).
   Fix (same session): the base character's body popped at 95 / 270 deg while turning (motionViews with the base kind): hood / collar
   shapes sticking out above the hoodie outline were treated as front details and vanished at the side. Now shapes reaching > 25 %
   of their height beyond the outline's top / bottom (TurnPart sy0 / sy1) turn with the outline; details narrow to nothing as they go
   out of sight. Base kind now: walk passes every check; run / jump fail ONLY on leg_R at 180-185 deg = the leg art (leg_R is not the
   mirror of leg_L). The base kind is not in motionViews.test.ts until the legs are mirrored (or an in-app "match left / right").
+  The owner mirrored the legs / feet (charactorMain.svg 2026-12-07, src/data/baseCharacter.ts updated). motionViews.test.ts now has the
+  "base" kind: walk + run pass every check. Its pop check follows each limb's PATH (a left / right pair trades names where they cross
+  in the mirrored views: the far leg sweeping across the back view is one smooth path; before, the name-based check flagged it). base
+  jump is OPEN (listed in the test's OPEN): at frame 9 the raised arm_L points almost straight at the camera and its flat drawing flips
+  within 5 deg (15 % of the height at 10-15 deg) - needs foreshortened arm drawings / sprites.
 S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-drag copy); delete / copy / paste an FFD layer
   (or the whole stack) onto other objects; a saved preset = ALL the FFD layers of the object (today only the last one is saved);
   curve (smooth / linear / anticipate...) for all keys or only the selected ones; trim in / out on the clip bar (speed exists);

@@ -23,7 +23,7 @@ import { transformTool } from "../ui/transformTool";
 import { TransformPanel } from "../ui/TransformPanel";
 import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
 import { viewFfdTool } from "../ui/viewFfd";
-import { SpriteCard, SpriteSlider, partsWithSprites, spriteRole } from "../ui/spritePanel";
+import { SpriteCard, spriteRole } from "../ui/spritePanel";
 import { spriteSetOf } from "../core/sprites";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
@@ -201,23 +201,22 @@ function BoneCard({ id, rig }: { id: Id; rig: Rig }) {
     <label className="prop slider" data-k="boneZ" title="How far it swings toward the character's front (1) or back (-1): decides in front of / behind the body for the camera, and foreshortens it"><span>Toward front</span><input type="range" className="char-bone-z" min={-1} max={1} step={0.05} value={rig.z?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, z: { ...(r.z ?? {}), [b.id]: +e.target.value } })), "Swing", "rig-z:" + id + b.id)} /><code>{(rig.z?.[b.id] ?? 0).toFixed(2)}</code><KeyBtn id={id} p={"rig.z." + b.id} label={b.name + " toward front"} /></label>
     <label className="prop slider" data-k="boneVo" title="Its own turn on top of the character's view: the head looks over the shoulder"><span>Own view turn</span><input type="range" className="char-bone-vo" min={-180} max={180} step={1} value={rig.vo?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: +e.target.value } })), "Look", "rig-vo:" + id + b.id)} /><NumIn v={rig.vo?.[b.id] ?? 0} on={(x) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: x } })), "Look")} /><KeyBtn id={id} p={"rig.v." + b.id} label={b.name + " own view turn"} /></label>
     {end ? <div className="ced-btns"><button className={"char-pin" + (pinned ? " on" : "")} onClick={togglePin}>{pinned ? "📌 Unpin" : "📌 Pin here"}</button></div> : null}
-    <BoneSprites id={id} rig={rig} bone={b.id} />
     <p className="ced-p">Bone setup (name, role, side, limits, lock, IK): <button className="char-bone-setup" onClick={() => { openCharEditor(id, "", "bones"); useCharEditor.setState({ bone: b.id, bones: [b.id] }); }}>🦴 Character Editor › IK / FK</button></p>
   </Card>;
 }
 
 const spriteKey = (id: Id, p: string, label: string) => <KeyBtn id={id} p={p} label={label} />;
-// the hand / foot sprite slider of the parts on this bone (Pose mode: pick the hand shape while posing)
-function BoneSprites({ id, rig, bone }: { id: Id; rig: Rig; bone: string }) {
-  const sc = useApp((s) => s.doc.scene), ps = partsWithSprites(sc, id, bone);
-  return ps.length ? <>{ps.map((p) => <SpriteSlider key={p} id={id} rig={rig} partId={p} keyBtn={spriteKey} />)}</> : null;
-}
-// ✎ Edit mode: the selected hand / foot part's sprites (the slider, thumbnails, hand library, import, add the drawing)
-function SpriteBox({ id, rig }: { id: Id; rig: Rig }) {
-  const sc = useApp((s) => s.doc.scene), selId = useApp((s) => s.selection[0]), part = partOf(sc, selId);
-  if (!part) return null; const role = spriteRole(rig, part.id);
-  if (!role && !spriteSetOf(sc.nodes[part.id])?.list.length) return null;
-  return <Card id="sprites" title={`${role === "foot" ? "Foot" : role === "hand" ? "Hand" : "Part"} sprites`} note={part.name}><SpriteCard id={id} rig={rig} partId={part.id} keyBtn={spriteKey} /></Card>;
+// 🦴 Pose: the hand / foot sprites (owner 2026-12-07: "put the hands slider in Pose mode, that's where we make animations"): a chip per
+// hand / foot part (the one on the selected bone first), its slider + ◆ key, thumbnails, hand library, import, add the drawing
+function HandsFeetCard({ id, rig }: { id: Id; rig: Rig }) {
+  const sc = useApp((s) => s.doc.scene), sel = useBones((s) => s.sel), [pick, setPick] = useState<Id | null>(null);
+  const parts = rig.parts.map((p) => p.node).filter((q) => sc.nodes[q] && (spriteRole(rig, q) || spriteSetOf(sc.nodes[q])?.list.length)).sort((a, b) => (spriteRole(rig, a) === "hand" ? 0 : 1) - (spriteRole(rig, b) === "hand" ? 0 : 1));      // hands first
+  if (!parts.length) return null;
+  const onBone = sel?.char === id ? rig.parts.find((p) => p.bone === sel.bone && parts.includes(p.node))?.node : undefined, cur = pick && parts.includes(pick) ? pick : onBone ?? parts[0];
+  return <Card id="sprites" title="Hands & feet" note="sprites · keyable" demo={["keying"]}>
+    <div className="char-chips spr-parts">{parts.map((q) => <button key={q} data-part={sc.nodes[q]?.name} className={"char-part-chip" + (q === cur ? " on" : "")} onClick={() => setPick(q)}>{sc.nodes[q]?.name}{spriteSetOf(sc.nodes[q])?.list.length ? ` · ${Math.round(rig.sprite?.[q] ?? 0)}` : ""}</button>)}</div>
+    <SpriteCard id={id} rig={rig} partId={cur} keyBtn={spriteKey} />
+  </Card>;
 }
 // a part's shape and its drawings: which table is shown (base / a shape set / own left drawings) and how to write it
 function partDraw(sc: Scene, id: Id, rig: Rig, partId: Id, shId: Id | undefined, bump: () => void) {
@@ -697,7 +696,6 @@ function EditCards({ id }: { id: Id | null }) {
     {cid && r ? <Card id="inview" title={part ? sc.nodes[part]?.name ?? "Part" : "Part"} note="bone · shapes" demo={["blink", "studio"]}>
       <PartBox id={cid} rig={r} />
     </Card> : null}
-    {cid && r ? <SpriteBox id={cid} rig={r} /> : null}
   </>;
 }
 // 🦴 Pose: pose / key, the selected bone, turn presets, the library, the 3D stage
@@ -706,6 +704,7 @@ function PoseCards({ id, rig }: { id: Id | null; rig: Rig | undefined }) {
   return <>
     <Card id="pose" title="Pose" demo={["pose", "keying"]}><PoseCard id={id} rig={rig} /></Card>
     <BoneCard id={id} rig={rig} />
+    <HandsFeetCard id={id} rig={rig} />
     <Card id="turns" title="Turn presets" demo={["views"]}><TurnPresets id={id} /></Card>
     <Card id="lib" title="Library" note="poses · animations" demo={["library"]}><LibraryBox id={id} rig={rig} /></Card>
     <Section id="ch-stage" title="🎬 3D stage and timing"><StageBox id={id} rig={rig} /></Section>

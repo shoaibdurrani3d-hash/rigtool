@@ -1,4 +1,4 @@
-// The owner's base character (charactorMain.svg, sent 2026-12-06): the model for the app and for every pose / animation / motion test.
+// The owner's base character (charactorMain.svg, sent 2026-12-06; legs / feet mirrored by the owner 2026-12-07): the model for the app and for every pose / animation / motion test.
 // Named parts: head, neck, body, arm_L / arm_R, hand_L / hand_R, leg_L / leg_R, foot_L / foot_R.
 export const BASE_CHARACTER_SVG = `<?xml version="1.0" encoding="UTF-8"?>
 <svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 235.74 642.82">
@@ -62,21 +62,21 @@ export const BASE_CHARACTER_SVG = `<?xml version="1.0" encoding="UTF-8"?>
     </style>
   </defs>
   <g>
-    <g id="leg_L">
-      <polygon class="cls-8" points="105.3 297.45 105.3 316.36 92.39 603.43 43.34 603.43 54.82 297.45 105.3 297.45"/>
-      <polygon class="cls-14" points="38.71 603.43 94.83 603.43 95.41 587.18 39.25 587.18 38.71 603.43"/>
-    </g>
     <g id="leg_R">
       <polygon class="cls-8" points="195.22 603.43 146.17 603.43 136.74 316.36 136.74 297.45 182.1 297.45 195.22 603.43"/>
       <polygon class="cls-14" points="141.68 603.43 197.79 603.43 196.96 587.18 140.8 587.18 141.68 603.43"/>
     </g>
-    <g id="foot_L">
-      <path class="cls-11" d="M88.92,603.43h-41.49l-3.21,6.64c-2.5,5.17-6.81,9.24-12.11,11.44-5.49,2.28-9.84,6.56-12.28,11.88h72.23l-3.14-29.97Z"/>
-      <path class="cls-9" d="M19.83,633.39c-.49,1.08-.94,2.19-1.27,3.35l-1.73,6.08h76.13l-.91-9.43H19.83Z"/>
-    </g>
     <g id="foot_R">
       <path class="cls-11" d="M152.2,603.43h41.49l3.21,6.64c2.5,5.17,6.81,9.24,12.11,11.44,5.49,2.28,9.84,6.56,12.28,11.88h-72.23l3.14-29.97Z"/>
       <path class="cls-9" d="M221.29,633.39c.49,1.08.94,2.19,1.27,3.35l1.73,6.08h-76.13l.91-9.43h72.22Z"/>
+    </g>
+    <g id="leg_L">
+      <polygon class="cls-8" points="41.68 603.43 90.73 603.43 100.16 316.36 100.16 297.45 54.8 297.45 41.68 603.43"/>
+      <polygon class="cls-14" points="96.1 587.18 39.95 587.18 39.11 603.43 95.23 603.43 96.1 587.18"/>
+    </g>
+    <g id="foot_L">
+      <path class="cls-11" d="M87.84,633.39H15.62c2.44-5.33,6.79-9.61,12.28-11.88,5.3-2.2,9.61-6.27,12.11-11.44l3.21-6.64h41.49s3.14,29.97,3.14,29.97Z"/>
+      <path class="cls-9" d="M87.84,633.39l.91,9.43H12.62s1.73-6.08,1.73-6.08c.33-1.16.78-2.27,1.27-3.35h72.22Z"/>
     </g>
     <g id="body">
       <g>
@@ -149,4 +149,5 @@ export const BASE_CHARACTER_SVG = `<?xml version="1.0" encoding="UTF-8"?>
     <path class="cls-7" d="M41.81,370.1l-3.14-17.81,1.34,1.39c4.26,4.43,5,11.17,1.8,16.42h0Z"/>
     <polygon class="cls-12" points="40.73 342.86 13.31 346.49 12.07 354.68 40.73 342.86"/>
   </g>
-</svg>`;
+</svg>
+`;

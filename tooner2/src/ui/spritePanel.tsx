@@ -1,9 +1,8 @@
-// Hand / foot sprite slider (owner 2026-12-07, Cartoon Animator's sprite switch): Character mode > Edit > the selected hand / foot part
-// (SpriteCard: the slider, the sprites as thumbnails, load the hand library, import an SVG sheet, add the drawing, Turn / Flip / Size) and
-// Pose mode > the hand / foot bone (SpriteSlider only). The slider is keyable (◆): sprite keys switch, they never blend.
+// Hand / foot sprite slider (owner 2026-12-07, Cartoon Animator's sprite switch): Character mode > Pose > Hands & feet (SpriteCard: the
+// slider, the sprites as thumbnails, load the hand library, import an SVG sheet, add the drawing, Turn / Flip / Size). The slider is keyable (◆): sprite keys switch, they never blend.
 import { useRef, type ReactNode } from "react";
-import type { Id, Scene } from "../core/types";
-import { rigOf, setRig, type Rig } from "../core/rig";
+import type { Id } from "../core/types";
+import { setRig, type Rig } from "../core/rig";
 import { handLibrary, ownSprite, setSprites, spriteOf, spriteSetOf, spritesFromSvg, type Sprite, type SpriteRef, type SpriteSet } from "../core/sprites";
 import { partGroup } from "../core/charViews";
 import { useApp } from "./store";
@@ -25,7 +24,7 @@ export function SpriteSlider({ id, rig, partId, short, keyBtn }: { id: Id; rig: 
   if (!n) return null;
   const go = (x: number) => setIdx(id, partId, Math.max(0, Math.min(n, x)));
   return <div className="prop slider spr-slider" data-k="sprite" title={`${label(role)} sprite: 0 = its own drawing, 1-${n} = its sprites (keys switch)`}>
-    <span>{short ? label(role) : `${label(role)} · ${sc.nodes[partId]?.name}`}</span>
+    {short ? null : <span>{`${label(role)} · ${sc.nodes[partId]?.name}`}</span>}
     <button className="mini spr-prev" onClick={() => go(v - 1)} disabled={v <= 0}>◀</button>
     <input type="range" className="spr-range" min={0} max={n} step={1} value={v} onChange={(e) => go(+e.target.value)} />
     <button className="mini spr-next" onClick={() => go(v + 1)} disabled={v >= n}>▶</button>
@@ -64,4 +63,3 @@ export function SpriteCard({ id, rig, partId, keyBtn }: { id: Id; rig: Rig; part
     </div> : null}
   </div>;
 }
-export const partsWithSprites = (sc: Scene, id: Id, boneId: string): Id[] => { const r = rigOf(sc.nodes[id]); return r ? r.parts.filter((p) => p.bone === boneId && !!spriteSetOf(sc.nodes[p.node])?.list.length).map((p) => p.node) : []; };
