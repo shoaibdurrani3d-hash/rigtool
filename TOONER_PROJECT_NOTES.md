@@ -1372,7 +1372,7 @@ S2 FFD round 2: FFD keys behave like layer keys (box select, move, S scale, Alt-
   the lattice region moves across the object over time (a bulge sliding over a shape, waves crossing a lake).
 S3 Views studio: full screen; a reference picture per view (upload the view's JPEG behind the canvas, opacity); layer order per view.
 S4 Spring from the CTA docs (the owner will send them).
-G3 library in 3D (owner 2026-12-07, after the base-character audit): plan + mockup m14 in TOONER2_FEATURE_PLAN.md "G3 plan" - waiting
-  for approval; build in a new session (G3a converter + switch + 3D Motion source, G3b review pass). The owner is fixing the base
+G3 library in 3D (owner 2026-12-07, after the base-character audit): plan + mockup m14 in TOONER2_FEATURE_PLAN.md "G3 plan" - APPROVED
+  (3D default, review starts with Standing); NEXT SESSION = G3a; build in a new session (G3a converter + switch + 3D Motion source, G3b review pass). The owner is fixing the base
   character's SVG (turnaround) and will send new files.
 

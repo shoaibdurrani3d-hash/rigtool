@@ -511,7 +511,7 @@ seen from any side, live on the character, then written to the timeline.
   moves; Z amount -> size; turn with the motion -> view keys; lock to hip; a small BVH parsed + mapped + applied) + browser (open the
   panel, pick a motion, live preview on the canvas, drag the camera on the ring, every tab's controls, Apply -> keys, one undo, Cancel
   leaves nothing, camera tracking keys) + the motion check on panel output at 8 angles.
-### G3 plan - the library in 3D, selectable 2D / 3D (owner 2026-12-07: "CONVERT THE LIBRARY TO 3D, or make a new library with same poses and show it as selected option so I can use 2D and 3D for poses and animation. 3D animation and poses need to work with 3D motion rig perfectly"; proposed, mockup m14 = scratchpad mock3d/m14.png, WAITING FOR APPROVAL)
+### G3 plan - the library in 3D, selectable 2D / 3D (owner 2026-12-07: "CONVERT THE LIBRARY TO 3D, or make a new library with same poses and show it as selected option so I can use 2D and 3D for poses and animation. 3D animation and poses need to work with 3D motion rig perfectly"; mockup m14; APPROVED 2026-12-07 - 3D is the DEFAULT library, the review starts with Standing; next: G3a in a new session)
 Why: a library pose is drawn from ONE view - front ("f", 301 poses / 61 motions) or side ("s", 364 / 103). The rig stores two angles
 per bone (side turn seen from the front + forward swing seen from the side); a 2D pose fills only one, so it reads right only from
 its own view (crossed arms show through the back, a front-drawn lotus hangs its legs straight down from the side). Proof (base
@@ -537,7 +537,7 @@ character, arms crossed / lotus with the missing angle set by hand): scratchpad 
   switch, apply a 3D pose, 3D Motion with Library 3D.
 - **Sessions:** G3a = converter + rules + 3D file + the switch + 3D Motion source + tests (one session); G3b(+c) = the review pass,
   category by category, owner looks at the sheets (one or two sessions).
-- **Questions:** 2D or 3D as the default? Start the review with which categories (Standing, Sitting, Action...)?
+- **Owner decisions:** 3D is the default (the switch remembers the last choice); the review starts with Standing.
 
 ### V7 plan (proposed 2026-12-06, waiting for approval): the owner's base character + Cartoon Animator style sprite hands / feet
 Owner: "I have added the character that need to be used as base model in app and in your testing of pose, animation and motion tools.
