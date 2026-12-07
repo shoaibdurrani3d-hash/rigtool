@@ -540,7 +540,7 @@ character, arms crossed / lotus with the missing angle set by hand): scratchpad 
 - **Owner decisions:** 3D is the default (the switch remembers the last choice); the review starts with Standing.
 - **G3a DONE (2026-12-07):** converter at run time (core/lib3d.ts, no second JSON file), fix table data/lib3dFixes.ts, the switch in Pose > Library and 3D Motion, tests. Thumbnails still 2D. NEXT: G3b review (Standing first).
 
-### K plan - character creation, tools, presets, shortcuts (owner 2026-12-08, with screenshots + an Illustrator Curvature-tool video; mockup tests/browser/mockups-k-create.html -> m15; WAITING FOR APPROVAL)
+### K plan - character creation, tools, presets, shortcuts (owner 2026-12-08, with screenshots + an Illustrator Curvature-tool video; mockup tests/browser/mockups-k-create.html -> m15; APPROVED 2026-12-08 "yes approved, start K1, both answers yes": R + X / Y = turn up-down / sideways on characters and 3D objects; saved characters in the app user folder + Export JSON)
 Owner, short: premade characters (stick person, our base character) + add complete SVG characters; the editor's first step = Create
 (drawing tools, fills, brush, warp / FFD presets, layer panel with order / Alt+drag copy / symmetry / live preview; body + head only,
 no face; parts named by groups as today); then an optional 360 View Creator (View Studio with a Curvature pen, background, reference
@@ -555,6 +555,7 @@ sidebar = the focused setting, canvas = the selection).
   front thumbnail; ⋯ Edit / Rename / Export JSON / Delete; click = add to the scene). Finish step: Name + [✓ Save to My characters] +
   Export JSON. The editor isolates the character (everything else hidden while it is open, plain background). Tests: unit (save /
   load round trip, thumbnail), browser (save from Finish -> listed -> click adds it rigged).
+- **K1 DONE 2026-12-08** (see the notes).
 - **K2a Create step - drawing + layers (1 session):** new step 1 in the editor: its own canvas; tools Select, Edit points, Pen,
   Curvature pen (Illustrator: click = smooth points, hover a point = move it, drag an edge = bend smoothly, Alt-click = corner),
   Freehand with Smooth, Shapes. Layers panel: groups / names (Head, Body, arm_L…; a checklist of the parts the skeleton needs), drag =

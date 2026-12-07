@@ -1390,4 +1390,16 @@ G3 library in 3D (owner 2026-12-07, after the base-character audit): plan + mock
   NEXT: G3b review pass - sheets of each category on the base character in 5 views (0/45/90/135/180), start with Standing; the owner
   marks wrong ones, fixes go in LIB3D_FIXES + checked.
 K plan (owner 2026-12-08: character creation from start to saved, tools everywhere, presets, settings, Blender keys): plan in
-  TOONER2_FEATURE_PLAN.md "K plan" (K1-K6), mockup tests/browser/mockups-k-create.html -> m15; WAITING FOR APPROVAL. G3b still open.
+  TOONER2_FEATURE_PLAN.md "K plan" (K1-K6), mockup tests/browser/mockups-k-create.html -> m15; APPROVED 2026-12-08 (R + X / Y =
+  turn up-down / sideways on characters + 3D objects; saved characters in the app data folder + Export JSON). G3b still open.
+K1 DONE 2026-12-08: core/myChars.ts packCharacter (the character's nodes as data + the textures / lib / fonts it uses + its box around
+  the origin + charThumb = 100 x 100 front-view SVG; motion bands / pins dropped) / placeCharacter (every id renewed, keys and values -
+  the rig's part refs follow; stands with its feet on the point) / parseSavedChar. ui/myCharStore.ts: desktop = <app data>/characters/
+  <id>.t2char.json + index.json (Tauri fs: mkdir / exists / remove added to capabilities), browser = localStorage t2.myChars +
+  t2.myChar.<id>; save / read / delete / rename / export / import. Character mode › Object › Characters (CharLibrary in
+  modes/character.tsx): Ready-made (Stick person, Base character = the owner's SVG imported + auto-fit + attached, "+ SVG…" = the
+  editor's import), My characters (click = a new copy on the stage, ⋯ Edit / Rename / Export JSON / Delete with "Sure?", Import…).
+  Character Editor: 7th step Finish (FinishPanel: picture, name, [✓ Save to My characters], Export JSON, summary); Done saves when ticked;
+  node.extra.myChar = the saved id (saving again replaces it). The editor now shows ONLY the character: its stage scene drops lights,
+  ground, 3D world, scene modifiers, sun, map light (other layers were already hidden) and its backdrop is opaque (#141519).
+  Tests: unit myChars.test.ts; browser tests/browser/k1chars.cjs; c16v1.cjs step lists updated (7 steps). NEXT: K2a.

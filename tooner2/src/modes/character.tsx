@@ -46,6 +46,11 @@ import { audioEvents, audioOf, mixEvents, sfxPCM } from "../core/audio";
 import { decodeAsset, decoded } from "../render/audioDecode";
 import { useLibMode, setLibMode, libFor } from "../ui/libMode";
 import { isAuto } from "../core/lib3d";
+import { addStickPerson } from "../core/stickPerson";
+import { attachRest } from "../core/charImport";
+import { BASE_CHARACTER_SVG } from "../data/baseCharacter";
+import { packCharacter, placeCharacter, type SavedChar } from "../core/myChars";
+import { deleteMyChar, exportMyChar, importMyChar, loadMyChars, readMyChar, renameMyChar, useMyChars } from "../ui/myCharStore";
 
 const S = () => useApp.getState();
 const box = (x0: number, y0: number, x1: number, y1: number, sq: boolean) => { let w = Math.abs(x1 - x0), h = Math.abs(y1 - y0); if (sq) w = h = Math.max(w, h); return { cx: x0 + (Math.sign(x1 - x0) || 1) * w / 2, cy: y0 + (Math.sign(y1 - y0) || 1) * h / 2, w, h }; };
@@ -684,6 +689,7 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
     <ExamplesMenu all={all} />
     <Card id="char" title={name ?? "Characters"} demo={["rig"]}>
       <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><OpenEditor ch={id} /></div>
+      <CharLibrary />
       {id ? <><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
         : <p className="ced-p">Select a character on the canvas, or make one: ＋ New character… (an SVG, art you drew in ✎ Edit mode, or the stick person).</p>}
     </Card>
@@ -692,6 +698,46 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
       <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card>
     </> : null}
   </>;
+}
+// K1: under ＋ New character…: the ready-made characters and My characters (saved from the editor's Finish step); click = onto the stage
+const charSpot = (): [number, number] => { const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length; return [s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 260, s0.frame.h * 0.85]; };
+export function addSaved(c: SavedChar, label = c.name): Id {
+  const [x, y] = charSpot(), r = placeCharacter(S().doc.scene, c, x, y), n = r.scene.nodes[r.id];
+  S().setScene({ ...r.scene, nodes: { ...r.scene.nodes, [r.id]: { ...n, name: c.name, extra: { ...n.extra, myChar: c.id } } } }, "Add " + label); S().select([r.id]); return r.id;
+}
+export function addBaseCharacter(): Id | null {
+  const s0 = S().doc.scene, r = importCharacter(s0, BASE_CHARACTER_SVG, "biped"); if (!r.id) return null;
+  const s1 = attachRest(autoFitPerson(r.scene, r.id), r.id).scene, c = packCharacter(s1, r.id, "Base character", "base")!, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
+  S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Base character" } } }, "Add base character"); S().select([p.id]); return p.id;
+}
+const svgUrl = (t: string) => "data:image/svg+xml;utf8," + encodeURIComponent(t);
+const STICK_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="12" r="8" fill="none" stroke="#222" stroke-width="3"/><path d="M30 20 V46 M30 26 L16 42 M30 26 L44 42 M30 46 L20 74 M30 46 L40 74" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+let basePic = "";
+function CharLibrary() {
+  const list = useMyChars((x) => x.list), loaded = useMyChars((x) => x.loaded), [menu, setMenu] = useState<string | null>(null), [ren, setRen] = useState<{ id: string; name: string } | null>(null), [sure, setSure] = useState(""), [pic, setPic] = useState(basePic);
+  useEffect(() => { if (!loaded) void loadMyChars(); }, [loaded]);
+  useEffect(() => { if (!basePic) { const r = importCharacter({ ...S().doc.scene, nodes: {}, root: [] }, BASE_CHARACTER_SVG, "biped"); if (r.id) { const c = packCharacter(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id, "Base character", "base"); basePic = c?.thumb ?? ""; setPic(basePic); } } }, []);
+  const err = (e: unknown) => S().say((e as Error).message || String(e));
+  const use = async (id: string, edit = false) => { const c = await readMyChar(id); if (!c) { S().say("That character's file is missing - Delete it from the list"); return; } const nid = addSaved(c); setMenu(null); if (edit) openCharEditor(nid, "", "attach"); else S().say(`"${c.name}" added (rigged, every view)`); };
+  return <div className="char-lib">
+    <div className="char-lib-hd">Ready-made</div>
+    <div className="char-lib-grid">
+      <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
+      <button className="char-lib-item" data-ready="base" title="The base character (hoodie, jeans): rigged, hand sprites" onClick={() => { if (addBaseCharacter()) S().say("Base character added"); }}>{pic ? <img src={svgUrl(pic)} alt="" /> : <i />}<span>Base character</span></button>
+      <button className="char-lib-item add" data-ready="svg" title="A complete SVG character (groups named Head, Body, arm_L…): into the Character Editor - skeleton, attach, bend, views" onClick={openNewCharacter}><b>＋</b><span>SVG…</span></button>
+    </div>
+    <div className="char-lib-hd">My characters <button className="mini char-lib-import" title="Read a saved character (.t2char.json) back into My characters" onClick={() => { void importMyChar().then((c) => c && S().say(`"${c.name}" is in My characters`)).catch(err); }}>Import…</button></div>
+    {list.length ? <div className="char-lib-grid">{list.map((c) => <div key={c.id} className="char-lib-item mine" data-mine={c.id} title={c.name + " - click = add it to the stage"} onClick={() => void use(c.id)}>
+      <img src={svgUrl(c.thumb)} alt="" width={100} height={100} />{ren?.id === c.id ? <input className="char-lib-name" autoFocus value={ren.name} onClick={(e) => e.stopPropagation()} onChange={(e) => setRen({ id: c.id, name: e.target.value })} onBlur={() => { void renameMyChar(c.id, ren.name).catch(err); setRen(null); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRen(null); }} /> : <span>{c.name}</span>}
+      <i className="char-lib-more" title="Edit · Rename · Export JSON · Delete" onClick={(e) => { e.stopPropagation(); setMenu(menu === c.id ? null : c.id); setSure(""); }}>⋯</i>
+      {menu === c.id ? <div className="char-lib-menu" onClick={(e) => e.stopPropagation()}>
+        <button data-act="edit" onClick={() => void use(c.id, true)}>✎ Edit in the editor</button>
+        <button data-act="rename" onClick={() => { setRen({ id: c.id, name: c.name }); setMenu(null); }}>Rename</button>
+        <button data-act="export" onClick={() => { setMenu(null); void exportMyChar(c.id).then((p) => p && S().say("Exported: " + p)).catch(err); }}>⬇ Export JSON</button>
+        <button data-act="delete" className="danger" onClick={() => { if (sure !== c.id) { setSure(c.id); return; } setMenu(null); void deleteMyChar(c.id).then(() => S().say(`"${c.name}" deleted from My characters`)); }}>{sure === c.id ? "Sure? Delete" : "🗑 Delete"}</button>
+      </div> : null}
+    </div>)}</div> : <p className="ced-p char-lib-empty">None yet: make one with ＋ New character… and tick "Save to My characters" on the editor's last step (Finish).</p>}
+  </div>;
 }
 function OpacityRow({ id }: { id: Id }) {
   const op = useApp((s) => s.doc.scene.nodes[id]?.opacity ?? 1);

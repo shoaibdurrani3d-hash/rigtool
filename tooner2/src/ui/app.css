@@ -482,7 +482,7 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .char-body .row.wrap > .mini { flex: 1 1 auto; }
 /* Character Editor (popup, TOONER2_FEATURE_PLAN.md section 8) */
 /* 🦴 Character Editor (V1 style: one step at a time; cards with bold headings; every setting row lights up on hover) */
-.ced-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; display: flex; align-items: center; justify-content: center; }
+.ced-bg { position: fixed; inset: 0; background: #141519; z-index: 50; display: flex; align-items: center; justify-content: center; }
 .ced-win { width: min(1500px, 96vw); height: min(920px, 95vh); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; display: grid; grid-template-rows: 42px 56px 112px 1fr 54px; grid-template-columns: 1fr 320px; box-shadow: 0 20px 60px #000a; overflow: hidden; }
 .ced-win:not(.step-attach):not(.step-bend):not(.step-views) { grid-template-rows: 42px 56px 0 1fr 54px; } .ced-win:not(.step-attach):not(.step-bend):not(.step-views) .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
 /* ⑤ Bend & mesh */
@@ -691,3 +691,15 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .spr-thumb.on { border-color: #4da3ff; box-shadow: 0 0 0 1px #4da3ff; background: #fff; }
 .spr-hint { font-size: 11px; margin: 0; } .spr-btns { flex-wrap: wrap; } .spr-fit code { min-width: 40px; text-align: right; }
 .spr-fliprow { display: flex; align-items: center; gap: 6px; } .spr-flipbtn.on { background: #2f6fd0; color: #fff; border-color: #4da3ff; }
+/* K1: ready-made + My characters under New character */
+.char-lib-hd { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim, #8b8d99); margin: 8px 0 4px; display: flex; align-items: center; gap: 6px; } .char-lib-hd .mini { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.char-lib-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.char-lib-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; height: 112px; padding: 3px; background: #ece6d8; color: #23232b; border: 2px solid #3d4660; border-radius: 5px; font-size: 10px; cursor: pointer; overflow: visible; }
+.char-lib-item img { width: 100%; height: 84px; object-fit: contain; } .char-lib-item > i:first-child { flex: 1; }
+.char-lib-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .char-lib-item:hover { border-color: var(--accent); }
+.char-lib-item.add { background: #2e3038; color: #aab; border-style: dashed; justify-content: center; } .char-lib-item.add b { font-size: 22px; font-weight: 400; }
+.char-lib-more { position: absolute; top: 1px; right: 4px; font-style: normal; font-weight: 700; color: #555; padding: 0 3px; } .char-lib-more:hover { color: #000; }
+.char-lib-menu { position: absolute; top: 18px; right: 2px; z-index: 5; display: flex; flex-direction: column; background: #26272e; border: 1px solid #3a3c46; border-radius: 5px; padding: 3px; min-width: 140px; box-shadow: 0 4px 12px #0008; }
+.char-lib-menu button { text-align: left; font-size: 11px; padding: 4px 7px; } .char-lib-name { width: 100%; font-size: 10px; }
+.ced-fin-pic { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin: 2px 0 8px; } .ced-fin-pic img { background: #ece6d8; border: 2px solid #3d4660; border-radius: 5px; }
+.ced-fin-check { white-space: normal; display: flex; align-items: flex-start; gap: 6px; line-height: 1.35; margin: 4px 0 6px; }

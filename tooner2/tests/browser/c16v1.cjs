@@ -22,10 +22,10 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   // ① a new character: the three ways in, only step 1 open
   await p.click(".char-new"); await p.waitForSelector(".ced-win.new");
   const st0 = await steps(), cards = await p.$$eval(".ced-start .ced-card h4", (e) => e.map((q) => q.textContent));
-  ok(st0.join() === "import*,skeleton-,attach-,bones-,bend-,views-" && cards.length === 3 && (await p.locator(".ced-use-sel").isDisabled()), `(1) ＋ New character: step ① only (${st0.join(" ")}); ${cards.join(" / ")}; "Use selected art" off with nothing selected`); await shot("1-new");
+  ok(st0.join() === "import*,skeleton-,attach-,bones-,bend-,views-,finish-" && cards.length === 3 && (await p.locator(".ced-use-sel").isDisabled()), `(1) ＋ New character: step ① only (${st0.join(" ")}); ${cards.join(" / ")}; "Use selected art" off with nothing selected`); await shot("1-new");
   await p.setInputFiles(".ced-svg-file", file); await p.waitForSelector(".ced-found-item"); await wait(300);
   const found = await p.$$eval(".ced-found-item", (e) => e.map((q) => q.querySelector("b").textContent + (q.querySelector("i.ok") ? "✓" : "?")));
-  ok(found.length === 11 && found.includes("scarf?") && found.includes("arm_r✓") && (await steps()).join() === "import*,skeleton,attach,bones,bend,views", `(2) SVG picked inside the editor: ${found.length} parts listed, named ✓ / unnamed ? (${found.filter((q) => q.endsWith("?")).join(" ")}); steps 2-6 open`); await shot("2-import");
+  ok(found.length === 11 && found.includes("scarf?") && found.includes("arm_r✓") && (await steps()).join() === "import*,skeleton,attach,bones,bend,views,finish", `(2) SVG picked inside the editor: ${found.length} parts listed, named ✓ / unnamed ? (${found.filter((q) => q.endsWith("?")).join(" ")}); steps 2-6 open`); await shot("2-import");
   // character card: rename
   await p.fill(".ced-char-name", "Hero"); await p.press(".ced-char-name", "Enter"); await wait(100);
   ok((await rig()).name === "Hero", "(3) Character card: renamed to Hero");
@@ -76,7 +76,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(neck.role === "extra" && neck.side === "L", `(14) bone card: Role -> ${neck.role}, Side -> ${neck.side} (set back)`); await shot("8-bone");
   // Back / Next / steps done
   const st4 = await steps(); await p.click(".ced-back"); await wait(200); const st3 = await steps();
-  ok(st4.join() === "import✓,skeleton✓,attach✓,bones*,bend,views" && st3.includes("attach*") && !!(await p.$(".ced-slot")), `(15) steps done ✓ (${st4.join(" ")}); ◀ Back -> ${st3.find((q) => q.includes("*"))}`);
+  ok(st4.join() === "import✓,skeleton✓,attach✓,bones*,bend,views,finish" && st3.includes("attach*") && !!(await p.$(".ced-slot")), `(15) steps done ✓ (${st4.join(" ")}); ◀ Back -> ${st3.find((q) => q.includes("*"))}`);
   await p.click(".ced-done"); await wait(150);
   ok(!(await p.$(".ced-win")) && (await rig()).parts.length === 11, "(16) Done: the editor closes, 11 parts attached");
   // a new character cancelled = nothing added
