@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- K plan mockup (TOONER2_FEATURE_PLAN.md "K plan"): character list with premade + saved characters, the new Character Editor order
+     (Create -> Views -> Skeleton -> Attach -> Bend & mesh -> Finish), the Create step (drawing tools, fill, layers, symmetry, preview),
+     the Views step (View Studio: curvature pen, background, reference, copy view) and Finish (save to My characters). Render 1600 x 1500. -->
+<html><head><meta charset="utf-8"><style>
+:root { --bg:#1c1d22; --pan:#26272e; --pan2:#2e3038; --ln:#3a3c46; --tx:#d8d9df; --dim:#8b8d99; --ac:#4da3ff; --ok:#3ccf7a; }
+* { box-sizing:border-box; } body { margin:0; background:#121317; color:var(--tx); font:12px/1.35 "Segoe UI",Arial,sans-serif; padding:14px; width:1600px; }
+h1 { font-size:17px; margin:0 0 10px; } h1 small { color:var(--dim); font-weight:400; font-size:12px; }
+.grid { display:grid; grid-template-columns: 330px 1fr; gap:12px; }
+.box { background:var(--bg); border:1px solid var(--ln); border-radius:8px; padding:10px; position:relative; }
+.tag { position:absolute; top:-9px; left:10px; background:var(--ac); color:#fff; font-weight:700; border-radius:4px; padding:1px 7px; font-size:11px; }
+.card { background:var(--pan); border:1px solid var(--ln); border-radius:6px; padding:9px; margin-top:8px; } .card b.t { display:block; font-size:13px; margin-bottom:6px; }
+.btn { display:inline-flex; align-items:center; gap:5px; background:var(--pan2); border:1px solid var(--ln); border-radius:5px; padding:5px 9px; } .btn.pri { background:var(--ac); border-color:var(--ac); color:#fff; font-weight:600; } .btn.full { display:flex; justify-content:center; }
+.dim { color:var(--dim); } .small { font-size:11px; }
+.thumbs { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .th { background:#ece6d8; border:2px solid #3d4660; border-radius:5px; height:100px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; color:#23232b; font-size:10px; padding-bottom:3px; position:relative; } .th svg { flex:1; } .th .x { position:absolute; top:2px; right:4px; color:#666; }
+.sec { font-size:10px; letter-spacing:.06em; color:var(--dim); margin:9px 0 5px; text-transform:uppercase; }
+.steps { display:flex; align-items:center; gap:6px; margin-bottom:8px; } .st { display:flex; align-items:center; gap:6px; border:1px solid var(--ln); border-radius:16px; padding:4px 10px 4px 5px; background:var(--pan); } .st i { width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:var(--pan2); font-style:normal; font-weight:700; } .st.on { background:var(--ac); border-color:var(--ac); color:#fff; } .st.on i { background:#fff; color:var(--ac); } .st.done i { background:var(--ok); color:#fff; } .st em { font-style:normal; font-size:10px; opacity:.75; } .ln { flex:1; height:2px; background:var(--ln); }
+.ed { display:grid; grid-template-columns: 46px 1fr 250px; gap:8px; height:560px; }
+.tools { background:var(--pan); border:1px solid var(--ln); border-radius:6px; padding:4px; display:flex; flex-direction:column; gap:3px; } .tools span { height:34px; border-radius:5px; display:flex; align-items:center; justify-content:center; font-size:15px; background:var(--pan2); position:relative; } .tools span.on { background:var(--ac); } .tools hr { border:0; border-top:1px solid var(--ln); margin:3px 0; width:100%; }
+.cv { background:#2f3542; border:1px solid var(--ln); border-radius:6px; position:relative; overflow:hidden; }
+.cvbar { position:absolute; top:8px; left:50%; transform:translateX(-50%); display:flex; gap:5px; } .cvbar .btn { padding:3px 8px; font-size:11px; }
+.side { display:flex; flex-direction:column; gap:6px; overflow:hidden; } .side .card { margin:0; padding:7px; }
+.seg { display:inline-flex; border:1px solid var(--ln); border-radius:5px; overflow:hidden; } .seg span { padding:3px 7px; border-right:1px solid var(--ln); font-size:11px; } .seg span:last-child { border:0; } .seg span.on { background:var(--ac); color:#fff; }
+.row { display:flex; align-items:center; gap:6px; margin:4px 0; } .row > span:first-child { width:62px; color:var(--dim); } .sl { flex:1; height:4px; background:#444; border-radius:2px; position:relative; } .sl i { position:absolute; left:0; top:0; bottom:0; background:var(--ac); border-radius:2px; } .row em { font-style:normal; width:34px; text-align:right; color:var(--dim); font-size:11px; }
+.lay { font-size:11px; } .lay div { display:flex; align-items:center; gap:5px; padding:3px 4px; border-radius:4px; } .lay div.on { background:#2b4a72; } .lay div .ok { color:var(--ok); margin-left:auto; } .lay div .sym { color:#f5c84c; } .lay .kid { padding-left:18px; color:var(--dim); }
+.note { position:absolute; background:#ffd23f; color:#111; border-radius:5px; padding:4px 7px; font-size:11px; font-weight:600; box-shadow:0 2px 6px #0007; max-width:210px; }
+.two { display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:12px; }
+.swatch { width:16px; height:16px; border-radius:3px; border:1px solid #0006; display:inline-block; }
+</style></head><body>
+<h1>K plan mockup - character creation from start to saved <small>(m15 · nothing built yet)</small></h1>
+<div class="grid">
+  <div class="box"><span class="tag">A · Character mode › Object</span>
+    <div class="card"><b class="t">Characters</b>
+      <span class="btn pri full">＋ New character…</span>
+      <div class="sec">Ready-made</div>
+      <div class="thumbs">
+        <div class="th"><svg width="60" height="74" viewBox="0 0 60 74"><circle cx="30" cy="12" r="8" fill="none" stroke="#222" stroke-width="3"/><path d="M30 20 V46 M30 26 L16 42 M30 26 L44 42 M30 46 L20 70 M30 46 L40 70" stroke="#222" stroke-width="3" fill="none"/></svg>Stick person</div>
+        <div class="th"><svg width="60" height="80" viewBox="0 0 60 80"><path d="M20 6 q10 -8 20 0 v14 q-10 6 -20 0z" fill="#7a3b36"/><ellipse cx="30" cy="16" rx="9" ry="10" fill="#f2c9a0"/><path d="M16 28 h28 l3 24 h-34z" fill="#6cc09a"/><path d="M20 52 h9 v24 h-9z M31 52 h9 v24 h-9z" fill="#3e4a6a"/><path d="M14 30 l-4 22 M46 30 l4 22" stroke="#6cc09a" stroke-width="6"/></svg>Base character</div>
+        <div class="th" style="border-style:dashed;background:#2e3038;color:#aaa">＋ SVG…</div>
+      </div>
+      <div class="sec">My characters <span class="dim" style="text-transform:none">(saved from the editor's Finish step · 100 × 100 front view)</span></div>
+      <div class="thumbs">
+        <div class="th"><span class="x">⋯</span><svg width="60" height="80" viewBox="0 0 60 80"><ellipse cx="30" cy="15" rx="10" ry="11" fill="#e8b58c"/><path d="M18 4 q12 -6 24 4 l-2 8 q-10 -8 -20 0z" fill="#e2c14a"/><path d="M15 28 h30 l6 30 h-42z" fill="#d6577a"/><path d="M21 58 h7 v18 h-7z M32 58 h7 v18 h-7z" fill="#f2c9a0"/></svg>Mia</div>
+        <div class="th"><span class="x">⋯</span><svg width="60" height="80" viewBox="0 0 60 80"><rect x="18" y="4" width="24" height="24" rx="6" fill="#9ad"/><rect x="14" y="30" width="32" height="28" rx="5" fill="#556"/><path d="M20 58 h8 v20 h-8z M32 58 h8 v20 h-8z" fill="#334"/></svg>Robo</div>
+        <div class="th"><span class="x">⋯</span><svg width="60" height="80" viewBox="0 0 60 80"><ellipse cx="30" cy="18" rx="13" ry="13" fill="#c98b5a"/><path d="M16 32 h28 l2 28 h-32z" fill="#2f6fd0"/><path d="M20 60 h8 v18 h-8z M32 60 h8 v18 h-8z" fill="#222"/></svg>Coach</div>
+      </div>
+      <p class="dim small" style="margin:6px 0 0">Click = add it to the scene (rigged, every view). ⋯ = Edit in the editor · Rename · Export JSON · Delete. "＋ SVG…" = a complete SVG character → the editor (Views, Skeleton, Attach…).</p>
+    </div>
+    <div class="card"><b class="t">The editor shows only the character</b><p class="dim small" style="margin:0">Opening the editor hides everything else in the scene (environment, props, the rectangle in your screenshot); its canvas has its own plain background. Nothing in the scene is touched.</p></div>
+    <div class="card"><b class="t">Save preset → JSON</b><p class="dim small" style="margin:0">Brushes, light setups, FFD modifiers, poses, animations: <b>Save preset</b> writes a JSON file (backup) and lists it under <b>User Created</b> in that section; <b>Import preset</b> reads one back.</p></div>
+  </div>
+
+  <div class="box"><span class="tag">B · Character Editor › 1 Create (the new first step)</span>
+    <div class="steps"><span class="st on"><i>1</i>Create</span><span class="ln"></span><span class="st"><i>2</i>360 views <em>optional</em></span><span class="ln"></span><span class="st"><i>3</i>Skeleton + IK/FK</span><span class="ln"></span><span class="st"><i>4</i>Attach parts</span><span class="ln"></span><span class="st"><i>5</i>Bend &amp; mesh</span><span class="ln"></span><span class="st"><i>6</i>Finish</span></div>
+    <div class="ed">
+      <div class="tools"><span class="on" title="Select">➤</span><span title="Edit points">◇</span><span title="Pen">✒</span><span title="Curvature pen">∿</span><span title="Freehand + smooth">✎</span><span title="Width (thicker / thinner)">⟛</span><span title="Brush">🖌</span><hr><span title="Shapes">▭</span><span title="Gradient">◐</span><span title="Freeform gradient">◍</span><span title="Eyedropper">💧</span><hr><span title="Warp">⌇</span><span title="FFD">▦</span></div>
+      <div class="cv">
+        <div class="cvbar"><span class="btn">◧ Symmetry: on</span><span class="btn">BG ⬜</span><span class="btn">🖼 Reference…</span><span class="btn">Fit</span></div>
+        <svg width="100%" height="100%" viewBox="0 0 760 560">
+          <line x1="380" y1="40" x2="380" y2="540" stroke="#f5c84c" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <ellipse cx="380" cy="130" rx="58" ry="64" fill="#f2c9a0" stroke="#222" stroke-width="3"/>
+          <path d="M322 110 q58 -70 116 0 q-10 -40 -58 -46 q-48 6 -58 46z" fill="#7a3b36" stroke="#222" stroke-width="3"/>
+          <path d="M380 205 H310 q-22 6 -26 40 L270 380 H380z" fill="#6cc09a" stroke="#222" stroke-width="3"/>
+          <path d="M380 205 H450 q22 6 26 40 L490 380 H380z" fill="#6cc09a" stroke="#222" stroke-width="3" opacity=".55"/>
+          <path d="M300 222 q-30 70 -38 150" stroke="#6cc09a" stroke-width="30" stroke-linecap="round" fill="none"/>
+          <path d="M460 222 q30 70 38 150" stroke="#6cc09a" stroke-width="30" stroke-linecap="round" fill="none" opacity=".55"/>
+          <path d="M318 380 h56 l-4 150 h-46z" fill="#3e4a6a" stroke="#222" stroke-width="3"/>
+          <path d="M386 380 h56 l-6 150 h-46z" fill="#3e4a6a" stroke="#222" stroke-width="3" opacity=".55"/>
+          <g fill="#fff" stroke="#4da3ff" stroke-width="2"><circle cx="310" cy="205" r="5"/><circle cx="284" cy="245" r="5"/><circle cx="270" cy="380" r="5"/></g>
+          <path d="M284 245 q-8 70 -14 135" stroke="#4da3ff" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+        </svg>
+        <div class="note" style="left:20px;top:150px">Curvature pen: hover a point = move it; drag an edge = it bends smoothly (like Illustrator)</div>
+        <div class="note" style="right:20px;top:230px">Symmetry: draw the left half, the right half follows live (lighter); "Make real" turns it into its own shapes</div>
+        <div class="note" style="left:20px;bottom:18px">No face here: head + body only (faces come in Face mode)</div>
+      </div>
+      <div class="side">
+        <div class="card"><b class="t" style="margin-bottom:4px">Fill</b><span class="seg"><span class="on">Solid</span><span>Gradient</span><span>Freeform</span><span>Pattern / image</span></span>
+          <div class="row"><span>Colour</span><span class="swatch" style="background:#6cc09a"></span><span class="dim">#6cc09a</span></div>
+          <div class="row"><span>Tile size</span><div class="sl"><i style="width:40%"></i></div><em>40%</em></div><div class="row"><span>Tint</span><div class="sl"><i style="width:20%"></i></div><em>20%</em></div></div>
+        <div class="card"><b class="t" style="margin-bottom:4px">Stroke</b><div class="row"><span>Weight</span><div class="sl"><i style="width:30%"></i></div><em>3 px</em></div><div class="row"><span>Profile</span><span class="seg"><span class="on">Even</span><span>Taper</span><span>Custom (Width tool)</span></span></div><div class="row"><span>Brush</span><span class="btn" style="padding:2px 7px">Ink round ▾</span><span class="btn" style="padding:2px 7px">⚙ Brush settings</span></div></div>
+        <div class="card" style="flex:1"><b class="t" style="margin-bottom:4px">Layers <span class="dim small" style="font-weight:400">· Alt+drag = copy · drag = order</span></b>
+          <div class="lay">
+            <div>▾ 📁 <b>Head</b><span class="ok">✓ head</span></div><div class="kid">hair · face shape · ears</div>
+            <div class="on">▾ 📁 <b>Body</b><span class="ok">✓ body</span></div><div class="kid">hoodie · pocket · zip</div>
+            <div>▸ 📁 arm_L <span class="sym">◧</span><span class="ok">✓</span></div><div>▸ 📁 arm_R <span class="dim">(mirror of arm_L)</span><span class="ok">✓</span></div>
+            <div>▸ 📁 hand_L / hand_R <span class="ok">✓</span></div><div>▸ 📁 leg_L / leg_R <span class="ok">✓</span></div><div>▸ 📁 foot_L / foot_R <span class="dim" style="margin-left:auto">missing</span></div>
+          </div>
+          <p class="dim small" style="margin:6px 0 4px">Group shapes and name the group (Body, Head, arm_L…) - the names bind the parts to the bones, as today.</p>
+          <div class="row"><span>Preview</span><svg width="120" height="64" viewBox="0 0 120 64"><g transform="translate(20 4) scale(.4)"><ellipse cx="50" cy="20" rx="14" ry="16" fill="#f2c9a0"/><path d="M30 38 h40 l6 50 h-52z" fill="#6cc09a"/><path d="M36 88 h12 v42 h-12z M52 88 h12 v42 h-12z" fill="#3e4a6a"/></g><g transform="translate(70 4) scale(.4)"><ellipse cx="50" cy="20" rx="10" ry="16" fill="#f2c9a0"/><path d="M38 38 h26 l4 50 h-34z" fill="#6cc09a"/><path d="M42 88 h12 v42 h-12z" fill="#3e4a6a"/></g></svg><span class="dim small">live, turns</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="two">
+  <div class="box"><span class="tag">C · 2 · 360 views (optional) - View Studio</span>
+    <div class="steps"><span class="st done"><i>✓</i>Create</span><span class="ln"></span><span class="st on"><i>2</i>360 views</span><span class="ln"></span><span class="btn">Skip → Skeleton</span></div>
+    <div style="display:grid;grid-template-columns:1fr 210px;gap:8px">
+      <div class="cv" style="height:300px">
+        <div class="cvbar"><span class="seg"><span>Front</span><span>¾ L</span><span class="on">Side L</span><span>¾ back</span><span>Back</span></span><span class="btn">BG ▾</span><span class="btn">🖼 Reference (side.jpg) 40%</span></div>
+        <svg width="100%" height="100%" viewBox="0 0 560 300"><rect x="330" y="40" width="190" height="250" fill="#ffffff10" stroke="#ffffff30" stroke-dasharray="4 4"/><text x="425" y="168" fill="#ffffff50" font-size="12" text-anchor="middle">reference picture</text>
+          <ellipse cx="250" cy="90" rx="34" ry="40" fill="#f2c9a0" stroke="#222" stroke-width="3"/><path d="M216 72 q34 -46 70 -6 q-30 -20 -70 6z" fill="#7a3b36" stroke="#222" stroke-width="3"/><path d="M228 135 h46 q10 60 4 120 h-50z" fill="#6cc09a" stroke="#222" stroke-width="3"/>
+          <g fill="#fff" stroke="#4da3ff" stroke-width="2"><circle cx="274" cy="135" r="5"/><circle cx="282" cy="200" r="5"/><circle cx="278" cy="255" r="5"/></g></svg>
+      </div>
+      <div class="side"><div class="card"><b class="t">This view</b><p class="dim small" style="margin:0 0 5px">Starts with the shapes you drew (turned automatically); edit them with the Curvature pen, Reshape (FFD), Clip.</p><span class="btn full">⧉ Copy from view… ▾</span><span class="btn full" style="margin-top:4px">📋 Paste into this view</span></div><div class="card"><b class="t">Background</b><span class="swatch" style="background:#2f3542"></span> <span class="swatch" style="background:#ece6d8"></span> <span class="swatch" style="background:#fff"></span> <span class="swatch" style="background:#111"></span></div></div>
+    </div>
+    <p class="dim small" style="margin:6px 0 0">Then 3 Skeleton (bones + IK/FK settings, today's steps 2 + 4 together) · 4 Attach parts · 5 Bend &amp; mesh - as now.</p>
+  </div>
+  <div class="box"><span class="tag">D · 6 · Finish</span>
+    <div class="steps"><span class="st done"><i>✓</i>Create</span><span class="ln"></span><span class="st done"><i>✓</i>Views</span><span class="ln"></span><span class="st done"><i>✓</i>Skeleton</span><span class="ln"></span><span class="st done"><i>✓</i>Attach</span><span class="ln"></span><span class="st done"><i>✓</i>Bend</span><span class="ln"></span><span class="st on"><i>6</i>Finish</span></div>
+    <div style="display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:start">
+      <div class="th" style="height:120px;width:120px"><svg width="70" height="96" viewBox="0 0 60 80"><path d="M20 6 q10 -8 20 0 v14 q-10 6 -20 0z" fill="#7a3b36"/><ellipse cx="30" cy="16" rx="9" ry="10" fill="#f2c9a0"/><path d="M16 28 h28 l3 24 h-34z" fill="#6cc09a"/><path d="M20 52 h9 v24 h-9z M31 52 h9 v24 h-9z" fill="#3e4a6a"/></svg>front view, 100 × 100</div>
+      <div><div class="card" style="margin-top:0"><b class="t">Your character is ready</b>
+        <div class="row"><span>Name</span><span class="btn" style="flex:1">Hoodie guy</span></div>
+        <div class="row"><span></span><span style="display:flex;gap:6px;align-items:center"><i style="width:16px;height:16px;background:var(--ac);border-radius:3px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-style:normal">✓</i>Save to My characters (shows under ＋ New character…)</span></div>
+        <div class="row"><span></span><span class="btn">⬇ Export JSON (backup)</span></div>
+        <p class="dim small" style="margin:6px 0 0">10 parts attached · 16 bones · 5 views drawn · bend mesh on arms and legs. Done = the character goes on the stage; next: Face mode for the face.</p></div>
+        <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px"><span class="btn">◀ Back</span><span class="btn pri">Done ✓</span></div></div>
+    </div>
+  </div>
+</div>
+</body></html>

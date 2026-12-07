@@ -1389,4 +1389,5 @@ G3 library in 3D (owner 2026-12-07, after the base-character audit): plan + mock
   (Animations opens 3D Motion, no list) - pre-existing, not G3.
   NEXT: G3b review pass - sheets of each category on the base character in 5 views (0/45/90/135/180), start with Standing; the owner
   marks wrong ones, fixes go in LIB3D_FIXES + checked.
-
+K plan (owner 2026-12-08: character creation from start to saved, tools everywhere, presets, settings, Blender keys): plan in
+  TOONER2_FEATURE_PLAN.md "K plan" (K1-K6), mockup tests/browser/mockups-k-create.html -> m15; WAITING FOR APPROVAL. G3b still open.

@@ -540,6 +540,51 @@ character, arms crossed / lotus with the missing angle set by hand): scratchpad 
 - **Owner decisions:** 3D is the default (the switch remembers the last choice); the review starts with Standing.
 - **G3a DONE (2026-12-07):** converter at run time (core/lib3d.ts, no second JSON file), fix table data/lib3dFixes.ts, the switch in Pose > Library and 3D Motion, tests. Thumbnails still 2D. NEXT: G3b review (Standing first).
 
+### K plan - character creation, tools, presets, shortcuts (owner 2026-12-08, with screenshots + an Illustrator Curvature-tool video; mockup tests/browser/mockups-k-create.html -> m15; WAITING FOR APPROVAL)
+Owner, short: premade characters (stick person, our base character) + add complete SVG characters; the editor's first step = Create
+(drawing tools, fills, brush, warp / FFD presets, layer panel with order / Alt+drag copy / symmetry / live preview; body + head only,
+no face; parts named by groups as today); then an optional 360 View Creator (View Studio with a Curvature pen, background, reference
+picture, shapes kept from the drawing, copy a view into another); then Skeleton + IK/FK, Attach, Bend & mesh; Finish = save to the
+library (100 x 100 front thumbnail under "New character"). The editor shows ONLY the character (the screenshot shows a scene rectangle in
+it). The new tools in the side toolbars of Environment, Animate, Character (old versions removed). Save preset -> JSON for brushes,
+light setups, FFD modifiers, poses, animations, shown under "User Created". Settings: UI colour, fonts, snapping. Blender keys G / S / R
+(+ axis), + / - (Shift = x10) for modifier / FFD intensity or 1 px / 10 px moves, Ctrl+[ / ] order - context-aware (timeline = keys,
+sidebar = the focused setting, canvas = the selection).
+- **K1 Characters list + save (1 session):** Character mode › Object › Characters: Ready-made (Stick person, Base character, "+ SVG…"
+  = a complete SVG character into the editor), My characters (saved: JSON in the app's user folder + localStorage index, 100 x 100
+  front thumbnail; ⋯ Edit / Rename / Export JSON / Delete; click = add to the scene). Finish step: Name + [✓ Save to My characters] +
+  Export JSON. The editor isolates the character (everything else hidden while it is open, plain background). Tests: unit (save /
+  load round trip, thumbnail), browser (save from Finish -> listed -> click adds it rigged).
+- **K2a Create step - drawing + layers (1 session):** new step 1 in the editor: its own canvas; tools Select, Edit points, Pen,
+  Curvature pen (Illustrator: click = smooth points, hover a point = move it, drag an edge = bend smoothly, Alt-click = corner),
+  Freehand with Smooth, Shapes. Layers panel: groups / names (Head, Body, arm_L…; a checklist of the parts the skeleton needs), drag =
+  order, Alt+drag = copy, Symmetry (draw one half, the mirror follows live; "Make real" splits it into its own shapes, arm_L -> arm_R
+  named automatically), live preview (front + a turning thumbnail). Body + head only (no face). Re-uses today's pen / path code.
+- **K2b Create step - paint (1 session):** Width tool (drag on a stroke = thicker / thinner, Blender-like thickness brush) + stroke
+  weight / profiles; fills Solid, Gradient, Freeform gradient (points of colour, new renderer fill), Pattern / image (upload, tile
+  size, offset, rotation, tint); Brush with custom styles + a Photoshop-style Brush Settings panel (tip shape, size / angle /
+  roundness, spacing, shape dynamics, scattering, smoothing, preview stroke); Warp + FFD (default presets + settings only, no motion
+  clips).
+- **K3 Views step + new order (1 session):** order Create -> 360 views (optional, Skip) -> Skeleton + IK/FK (today's steps 2 and 4
+  together) -> Attach -> Bend & mesh -> Finish. Views before the skeleton: the parts' names give an auto-fitted skeleton in the
+  background (adjusted in step 3). View Studio: Curvature pen, background colour, reference picture per view (opacity), each view
+  starts from the drawn shapes (auto-turned as today), Copy from view… / Paste into this view, Reshape (FFD) + Clip as now.
+- **K4 Tools everywhere (1 session):** the new pen / curvature / freehand / width / brush / fills / warp / FFD in the side toolbars of
+  Environment, Animate and Character, grouped (Draw · Paint · Deform); the older duplicates removed (Pen tool v1, Curve pen, the old
+  brush panel…), their shortcuts kept.
+- **K5 Presets (1 session):** "Save preset" -> JSON file (backup) + listed under **User Created** in its section, "Import preset";
+  brushes, light setups, FFD modifiers, poses (My poses move here), animations (keys of a character's clip). One preset format
+  {kind, name, version, data}.
+- **K6 Settings + Blender keys (1 session):** Shortcut settings: UI colour (accent + panel shade), font (family, size), snapping
+  (default on / off, kinds, distance). G move / S scale / R rotate as modal tools (move the mouse, click / Enter = done, Esc / right
+  click = cancel, type a number; X / Y = lock the axis; R + X / Y = turn up-down / side-to-side on characters and 3D objects);
+  + / - = the focused setting or the selected FFD / modifier intensity (Shift = x10), on the canvas 1 px / 10 px nudges;
+  Ctrl+[ / ] order (exists). Context: timeline focused = keys (G moves keys, S scales them in time), a sidebar field = that field.
+- **Order (recommended):** K1 -> K2a -> K2b -> K3 -> K5 -> K6 -> K4 (K4 last: it moves the finished tools). G3b (library review)
+  fits anywhere in between.
+- **Questions:** R with X / Y / Z - on a flat shape only Z (on-screen turn) makes sense; on characters / 3D objects X / Y as the turn
+  up-down / sideways: OK? Saved characters in the app's user folder (survive reinstall) + Export JSON: OK?
+
 ### V7 plan (proposed 2026-12-06, waiting for approval): the owner's base character + Cartoon Animator style sprite hands / feet
 Owner: "I have added the character that need to be used as base model in app and in your testing of pose, animation and motion tools.
 In the character I have added Head, Body, arm_L, arm_R, hand_L, hand_R, leg_R, leg_L, foot_L, foot_R. I want this system to work exactly
