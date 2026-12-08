@@ -13,6 +13,9 @@ import { bonesOf, ffdBox } from "../core/deform";
 import { FFD_CURVES, FFD_MAX, FFD_MIN, layerOf, layerPts, parseKeys, resample, subdivide, type FfdCurve, type FfdKey, type FfdMode } from "../core/ffd";
 import { addFfdLayer, applyClip, restBox, setFfdKeys, setFfdP, writeFfdKey } from "../core/ffdScene";
 import { CLIP_CATS, CLIPS } from "../core/ffdLib";
+import { exportPreset, savePreset, usePresetList } from "./presetStore";
+import { PresetActions, UserCreatedHead } from "./presetUI";
+import { makePreset, parsePresets, type Preset } from "../core/presets";
 import { FFD_SHAPE_TABS, shapePts } from "../core/ffdShapes";
 import { SPRING_PRESETS } from "../core/freeBones";
 import { rootOf } from "../core/anim";
@@ -200,11 +203,11 @@ export const ffdOps = {
   shape(id: string) { const sh = FFD_SHAPE_TABS.flatMap(([, l]) => l).find((q) => q.id === id); if (!sh) return; commitPts("FFD preset: " + sh.name, (_, __, L) => { const add = shapePts(sh, L.nx, L.ny); return E().additive ? L.pts.map((v, k) => v + add[k]) : add; }); },
 };
 
-// ---------------- Mine: saved shapes / clips (this computer) ----------------
-type Mine = { id: string; name: string; kind: "shape" | "clip"; nx: number; ny: number; keys: FfdKey[] };
-const MINE = "t2.ffdMine";
-const loadMine = (): Mine[] => { try { return JSON.parse(localStorage.getItem(MINE) || "[]"); } catch { return []; } };
-const saveMine = (l: Mine[]) => { try { localStorage.setItem(MINE, JSON.stringify(l)); } catch { /* storage blocked */ } };
+// ---------------- User Created: your saved lattice shapes / clips (K5: presets, a JSON file each - ui/presetStore.ts) ----------------
+type MineData = { kind: "shape" | "clip"; nx: number; ny: number; keys: FfdKey[] };
+type Mine = MineData & { id: string; name: string; p?: Preset<MineData> };
+const useMine = (): Mine[] => usePresetList<MineData>("ffd").map((p) => ({ ...p.data, id: p.id, name: p.name, p }));
+const saveMine = (it: Mine) => { const { id: _i, name, p: _p, ...data } = it; void savePreset("ffd", name, data).then(() => S().say(`"${name}" saved (User Created; a JSON file - ⬇ exports a copy)`)).catch((e) => S().say(String(e))); };
 function applyMine(it: Mine) {
   const sc0 = S().doc.scene, target = ffdTargetOf(sc0); if (!target) { S().say("Select an object first"); return; }
   if (it.kind === "shape") { commitPts("FFD: " + it.name, (_, __, L) => { const p = it.nx === L.nx && it.ny === L.ny ? it.keys[0].pts : resample(it.keys[0].pts, it.nx, it.ny, "smooth", L.nx, L.ny); return E().additive ? L.pts.map((v, k) => v + p[k]) : p; }); return; }
@@ -239,7 +242,7 @@ function BoneDisplay() {
 }
 export function FfdPanel() {
   const sc = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), sel = useApp((s) => s.selection), e = useFfdEd();
-  const [num, setNum] = useState({ x: 0, y: 0, r: 0, w: 100, h: 100 }), [link, setLink] = useState(true), [mine, setMine] = useState<Mine[]>(loadMine), [nm, setNm] = useState(""), [q, setQ] = useState("");
+  const [num, setNum] = useState({ x: 0, y: 0, r: 0, w: 100, h: 100 }), [link, setLink] = useState(true), mine = useMine(), [nm, setNm] = useState(""), [q, setQ] = useState("");
   const target = sel[0] && sc.nodes[sel[0]] ? sel[0] : null;
   if (!target) return <div className="ffd-panel"><div className="ffd-title">FFD Editor</div><p className="dim">Click an object on the canvas (Ctrl+click = one part). A lattice appears round it; moving points or picking a preset makes a key at the playhead.</p></div>;
   const layers = (sc.mods ?? []).filter((m) => m.type === "ffd" && m.targets[0] === target), m = activeLayer(sc, target), L = m ? layerOf(m.p) : null;
@@ -256,9 +259,11 @@ export function FfdPanel() {
   const delKey = (f: number) => { if (!m) return; S().setScene(setFfdKeys(S().doc.scene, m.id, keys.filter((k) => k.f !== f)), "FFD delete key"); };
   const asp = (() => { const B = m ? ffdBox(sc, target, [m]) : restBox(sc, target); return (B.x1 - B.x0) / (B.y1 - B.y0 || 1); })();
   const apply = (p: Partial<typeof num>) => { const n = { ...num, ...p }; setNum({ x: 0, y: 0, r: 0, w: 100, h: 100 }); ffdOps.numeric(n.x, n.y, n.r, n.w, n.h); };
-  const saveFile = () => { const it: Mine[] = m && L ? [{ id: "f" + Date.now().toString(36), name: m.name, kind: keys.length > 1 ? "clip" : "shape", nx: L.nx, ny: L.ny, keys: keys.length > 1 ? keys.map((k) => ({ ...k, f: k.f - keys[0].f })) : [{ f: 0, pts: layerPts(L, frame, 1, asp) }] }] : [];
-    const b = new Blob([JSON.stringify(it.length ? it : mine, null, 1)], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (m?.name ?? "ffd") + ".t2ffd"; a.click(); };
-  const loadFile = async (f: File) => { try { const l = JSON.parse(await f.text()) as Mine[]; const all = [...l, ...mine]; setMine(all); saveMine(all); if (l[0]) applyMine(l[0]); } catch { S().say("Not an FFD preset file (.t2ffd)"); } };
+  const current = (): Mine | null => (m && L ? { id: "", name: m.name, kind: keys.length > 1 ? "clip" : "shape", nx: L.nx, ny: L.ny, keys: keys.length > 1 ? keys.map((k) => ({ ...k, f: k.f - keys[0].f })) : [{ f: 0, pts: layerPts(L, frame, 1, asp) }] } : null);
+  const saveFile = () => { const it = current(); if (!it) { S().say("Select an FFD layer first"); return; } const { id: _i, name, p: _p, ...data } = it; void exportPreset(makePreset("ffd", name, data)).then((f) => f && S().say("Exported: " + f)); };
+  const loadFile = async (f: File) => { const text = await f.text(), pre = parsePresets(text, "ffd"); let l: Mine[] = pre.map((p) => ({ ...(p.data as MineData), id: p.id, name: p.name }));
+    if (!l.length) { try { const old = JSON.parse(text) as Mine[]; if (Array.isArray(old)) l = old.filter((q) => q && q.keys); } catch { /* not JSON */ } }      // an older .t2ffd list
+    if (!l.length) { S().say("Not an FFD preset file"); return; } for (const it of l) saveMine(it); applyMine(l[0]); };
   const [tab, shapes, ico] = FFD_SHAPE_TABS[Math.min(e.tab, FFD_SHAPE_TABS.length - 1)];
   const two = e.sel.length >= 2;
   return <div className="ffd-panel cta">
@@ -332,11 +337,12 @@ export function FfdPanel() {
           {subs.map((sb) => { const l = inCat.filter((x) => x.sub === sb); return l.length ? <div key={sb}><div className="dim ffd-sub">{sb}</div><div className="ffd-clipgrid">{l.map((x) => <button key={x.id} className="ffd-clip" data-clip={x.id} title={`${x.name} · ${x.len} frames${x.loop ? " · loops" : ""}${x.tr ? " · moves the object" : ""}: a new layer at frame ${frame}`} onClick={() => { const r = applyClip(S().doc.scene, target, x.id, frame); if (r) { E().set({ layer: r.id }); S().setScene(r.scene, "FFD clip: " + x.name); } }}>{x.name}</button>)}</div></div> : null; })}
         </details>; })}
     </Section>
-    <Section id="ffd-mine" title={`Mine (${mine.length})`}>
+    <Section id="ffd-mine" title={`User Created (${mine.length})`}>
+      <UserCreatedHead kind="ffd" count={mine.length} />
       <div className="row"><input placeholder="name" value={nm} onChange={(ev) => setNm(ev.target.value)} />
-        <button disabled={!m} onClick={() => { if (!m || !L) return; const it: Mine = { id: "m" + Date.now().toString(36), name: nm.trim() || "My shape", kind: "shape", nx: L.nx, ny: L.ny, keys: [{ f: 0, pts: layerPts(L, frame, 1, asp) }] }, l = [it, ...mine]; setMine(l); saveMine(l); S().say(`Saved "${it.name}" (shape)`); }}>Save shape</button>
-        <button disabled={!m || keys.length < 2} onClick={() => { if (!m || !L) return; const f0 = keys[0].f, it: Mine = { id: "m" + Date.now().toString(36), name: nm.trim() || "My clip", kind: "clip", nx: L.nx, ny: L.ny, keys: keys.map((k) => ({ ...k, f: k.f - f0 })) }, l = [it, ...mine]; setMine(l); saveMine(l); S().say(`Saved "${it.name}" (clip, ${keys.length} keys)`); }}>Save clip</button></div>
-      <div className="ffd-clipgrid">{mine.map((it) => <div key={it.id} className="ffd-mine"><button onClick={() => applyMine(it)} title={it.kind === "clip" ? `${it.keys.length} keys: a new layer at the playhead` : "Put on the key at the playhead"}>{it.kind === "clip" ? "▶ " : ""}{it.name}</button><button className="mini" onClick={() => { const l = mine.filter((x) => x.id !== it.id); setMine(l); saveMine(l); }}>✕</button></div>)}</div>
+        <button disabled={!m} onClick={() => { if (!m || !L) return; const it: Mine = { id: "m" + Date.now().toString(36), name: nm.trim() || "My shape", kind: "shape", nx: L.nx, ny: L.ny, keys: [{ f: 0, pts: layerPts(L, frame, 1, asp) }] }; saveMine(it); }}>Save shape</button>
+        <button disabled={!m || keys.length < 2} onClick={() => { if (!m || !L) return; const f0 = keys[0].f, it: Mine = { id: "m" + Date.now().toString(36), name: nm.trim() || "My clip", kind: "clip", nx: L.nx, ny: L.ny, keys: keys.map((k) => ({ ...k, f: k.f - f0 })) }; saveMine(it); }}>Save clip</button></div>
+      <div className="ffd-clipgrid">{mine.map((it) => <div key={it.id} className="ffd-mine"><button onClick={() => applyMine(it)} title={it.kind === "clip" ? `${it.keys.length} keys: a new layer at the playhead` : "Put on the key at the playhead"}>{it.kind === "clip" ? "▶ " : ""}{it.name}</button>{it.p ? <PresetActions p={it.p} /> : null}</div>)}</div>
     </Section>
     {m ? <Section id="ffd-spring" title="Spring (jelly follow-through)" note={m.p.sprOn === true ? "on" : "off"}>
       <label className="prop chk"><input className="ffd-spr" type="checkbox" checked={m.p.sprOn === true} onChange={(ev) => edit({ sprOn: ev.target.checked }, "FFD spring")} /><span>The lattice lags and wobbles when the object moves</span></label>

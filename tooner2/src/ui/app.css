@@ -741,3 +741,8 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .cv-upload .btn { display: inline-block; padding: 5px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); cursor: pointer; } .cv-upload .btn:hover { border-color: var(--accent); }
 .ced-step .ced-opt { font-style: normal; font-size: 9px; opacity: .7; margin-left: 5px; }
 .ced-skel-tabs .ced-btns button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* K5: "User Created" presets (a heading with Import / Export all; per item ⬇ export, ✕ delete) */
+.uc-head { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 11px; } .uc-head b { letter-spacing: .04em; text-transform: uppercase; font-size: 10px; color: var(--dim, #8b8d99); } .uc-head em { font-style: normal; font-size: 10px; color: var(--dim, #8b8d99); } .uc-head .uc-import { margin-left: auto; }
+.uc-acts { display: inline-flex; gap: 4px; margin-left: 6px; font-style: normal; } .uc-acts i { font-style: normal; font-size: 11px; opacity: .65; cursor: pointer; padding: 0 2px; } .uc-acts i:hover { opacity: 1; } .uc-acts .uc-del.sure { color: #ff8080; opacity: 1; }
+.uc-list button { display: flex; align-items: center; justify-content: space-between; } .uc-row { align-items: center; } .uc-empty { font-size: 11px; margin: 2px 0 6px; }
+.lib-item .uc-acts { position: absolute; top: 1px; right: 2px; background: #f4f1eacc; border-radius: 3px; }

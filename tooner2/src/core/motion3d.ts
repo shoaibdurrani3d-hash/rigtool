@@ -5,7 +5,7 @@
 import type { Id, Scene } from "./types";
 import { CAMK, poseNode, removeKeys, setKey, valueAt, type Key } from "./anim";
 import { boneAngle, boneTip, counterparts, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, twoAngles, viewRig, viewSide, withPins, type Bone, type Rig } from "./rig";
-import { LIB_BONES, libPoseRig, type LibAnim } from "./motionLib";
+import { anyPoseRig, LIB_BONES, libPoseRig, type LibAnim } from "./motionLib";
 import { affApply, affInv, affMul, affOf, worldAff, type Aff } from "./geom";
 
 export interface M3Opts {
@@ -90,7 +90,7 @@ const lerpFr = (a: Fr, b: Fr, u: number): Fr => {
 const legOf = (r: Rig) => { const th = r.bones.find((b) => b.id === "thR"), sh = r.bones.find((b) => b.id === "shR"); return th && sh ? restAt(th, 90).len + restAt(sh, 90).len : 150; };
 // a library animation: its keys (each a pose already on the ground), linear between them; `keys` = the motion frames that hold a key
 function libFrames(r: Rig, a: LibAnim, flip: boolean): { at: (t: number) => Fr; len: number; keys: number[] } {
-  const ks = a.keys.map(([f, p]) => { const q = libPoseRig(r, p, { mirror: flip }); return { f, v: { pose: { ...q.pose }, fw: { ...(q.fw ?? {}) }, rx: q.root?.x ?? 0, ry: q.root?.y ?? 0, fwd: 0, lat: 0, yaw: 0 } as Fr }; });
+  const ks = a.keys.map(([f, p]) => { const q = anyPoseRig(r, p, { mirror: flip }); return { f, v: { pose: { ...q.pose }, fw: { ...(q.fw ?? {}) }, rx: q.root?.x ?? 0, ry: q.root?.y ?? 0, fwd: 0, lat: 0, yaw: 0 } as Fr }; });
   const at = (t: number): Fr => { if (t <= ks[0].f) return ks[0].v; const L = ks[ks.length - 1]; if (t >= L.f) return L.v; let i = 1; while (ks[i].f < t) i++; const A = ks[i - 1], B = ks[i]; return lerpFr(A.v, B.v, (t - A.f) / (B.f - A.f || 1)); };
   return { at, len: a.len, keys: ks.map((k) => k.f) };
 }

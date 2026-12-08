@@ -2,7 +2,9 @@
 // (sun / point / spot, colour, intensity, radius, direction, rim, halo, light linking, auto lights from lamps / fires, depth sort).
 import { useState } from "react";
 import type { Light } from "../core/types";
-import { LIGHT_SETUPS, SETUP_GROUPS, applySetup, deleteMySetup, mySetups, newLight, saveMySetup, type LightSetup } from "../gen/lightsets";
+import { LIGHT_SETUPS, SETUP_GROUPS, applySetup, newLight, setupFromScene, type LightSetup } from "../gen/lightsets";
+import { savePreset, usePresetList } from "../ui/presetStore";
+import { PresetActions, UserCreatedHead } from "../ui/presetUI";
 import { useApp } from "../ui/store";
 import { KeyBtn } from "../ui/Panels";
 import { LightOccEditor, LightSurfEditor } from "../ui/SurfacePanel";
@@ -17,7 +19,7 @@ function Range({ label, k, value, min, max, step = 0.01, on, kp }: { label: stri
 const swatch = (q: LightSetup) => q.pal ? `linear-gradient(180deg, ${q.pal.sky.join(",")})` : `radial-gradient(circle at 30% 20%, ${q.lights.find((l) => l.type !== "sun")?.color ?? "#fff"}, ${q.bg} 70%)`;
 
 export function LightSetups() {
-  const [grp, setGrp] = useState<string>("scene"), [recolour, setRecolour] = useState(true), [mine, setMine] = useState<LightSetup[]>(() => mySetups()), [name, setName] = useState("");
+  const [grp, setGrp] = useState<string>("scene"), [recolour, setRecolour] = useState(true), presets = usePresetList<LightSetup>("light"), mine = presets.map((p) => ({ ...p.data, label: p.name, custom: true })), [name, setName] = useState("");
   const apply = (q: LightSetup) => { const s = S(); s.setScene(applySetup(s.doc.scene, q, recolour), "Light setup: " + q.label); useApp.setState({ lightSel: null }); };
   return (
     <>
@@ -28,9 +30,10 @@ export function LightSetups() {
           <button className={"setup-group-h" + (open ? " on" : "")} onClick={() => setGrp(open ? "" : g.id)}>{open ? "▾" : "▸"} {g.label} <em className="dim">{list.length}</em></button>
           {open ? <div className="grid2 setups">{list.map((q) => <button key={q.id} data-setup={q.id} title={q.note} className="setup-card" onClick={() => apply(q)}><i style={{ background: swatch(q) }} />{q.label}</button>)}</div> : null}
         </div>; })}
-      {mine.length ? <><h5>My setups</h5><div className="my-setups">{mine.map((q) => <div key={q.id} className="row2"><button data-mysetup={q.label} className="setup-card" onClick={() => apply(q)}><i style={{ background: swatch(q) }} />{q.label}</button><button className="del-setup" title="Delete this setup" onClick={() => setMine(deleteMySetup(q.id))}>✕</button></div>)}</div></> : null}
+      <UserCreatedHead kind="light" count={presets.length} />
+      {presets.length ? <div className="my-setups">{presets.map((p, k) => <div key={p.id} className="row2 uc-row"><button data-mysetup={p.name} className="setup-card" onClick={() => apply(mine[k])}><i style={{ background: swatch(mine[k]) }} />{p.name}</button><PresetActions p={p} /></div>)}</div> : <p className="dim uc-empty">Save the scene's lights + look below (or import a setup): it shows here.</p>}
       <div className="row2"><input className="setup-name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="save-setup" onClick={() => { setMine(saveMySetup(S().doc.scene, name.trim() || "My setup " + (mine.length + 1))); setName(""); S().say("Saved the lights + look as a setup"); }}>Save as my setup</button></div>
+        <button className="save-setup" onClick={() => { const nm = name.trim() || "My setup " + (presets.length + 1); void savePreset("light", nm, setupFromScene(S().doc.scene, nm)).then(() => S().say(`"${nm}" saved (User Created; a JSON file - ⬇ exports a copy)`)).catch((e) => S().say(String(e))); setName(""); }}>Save preset</button></div>
     </>
   );
 }

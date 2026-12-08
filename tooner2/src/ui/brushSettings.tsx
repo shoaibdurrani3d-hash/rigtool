@@ -2,9 +2,10 @@
 // Dynamics, Scattering, Transfer, Smoothing), their settings on the right and a live preview stroke at the bottom. The settings are
 // the brush engine's own (ui/brushTool.ts `brush`); presets / your own brushes (made from your art) / save as before.
 import { useState } from "react";
-import { BRUSH_PRESETS, artFromSelection, brush, deletePreset, myPresets, savePreset, shapeStroke, strokeOutline, type BrushKind, type BrushPreset, type BrushSettings } from "./brushTool";
+import { BRUSH_PRESETS, artFromSelection, brush, myPresets, savePreset, useMyBrushes, shapeStroke, strokeOutline, type BrushKind, type BrushPreset, type BrushSettings } from "./brushTool";
 import { geomToPaths, toD } from "../core/paths";
 import { useApp } from "./store";
+import { PresetActions, UserCreatedHead } from "./presetUI";
 
 type Sec = "tip" | "dynamics" | "scatter" | "transfer" | "smooth";
 const SECS: [Sec, string][] = [["tip", "Brush Tip Shape"], ["dynamics", "Shape Dynamics"], ["scatter", "Scattering"], ["transfer", "Transfer"], ["smooth", "Smoothing"]];
@@ -15,7 +16,7 @@ function preview(b: BrushSettings): { paths: { d: string; fill: string; op: numb
   const o = strokeOutline(raw, b, 1); return { paths: o ? [{ d: toD([{ nodes: o.nodes, closed: true }]), fill: "#16161c", op: b.opacity * (b.pressureOpacity ? 0.75 : 1) }] : [], blur: (1 - b.hardness) * b.size * 0.18 };
 }
 export function BrushSettingsPanel({ onClose }: { onClose: () => void }) {
-  const [, tick] = useState(0), up = () => tick((v) => v + 1), [sec, setSec] = useState<Sec>("tip"), [mine, setMine] = useState(myPresets), [name, setName] = useState(""), [mk, setMk] = useState<Exclude<BrushKind, "paint">>("scatter");
+  const [, tick] = useState(0), up = () => tick((v) => v + 1), [sec, setSec] = useState<Sec>("tip"), mine = useMyBrushes(), setMine = (_: unknown) => {}, [name, setName] = useState(""), [mk, setMk] = useState<Exclude<BrushKind, "paint">>("scatter");
   const set = <K extends keyof BrushSettings>(k: K, v: BrushSettings[K]) => { brush[k] = v; up(); };
   const use = (p: BrushPreset) => { Object.assign(brush, { kind: "paint", art: undefined }, p.s); up(); };
   const shapeB = !!(brush.kind && brush.kind !== "paint" && brush.art), pv = preview(brush);
@@ -24,7 +25,9 @@ export function BrushSettingsPanel({ onClose }: { onClose: () => void }) {
   const make = () => { const s = useApp.getState(), art = artFromSelection(s.doc.scene, s.selection); if (!art) { s.say("Select the shapes of your brush first (a leaf, a chain link, a stitch…)"); return; } const nm = name.trim() || `My ${mk} brush ${mine.length + 1}`; Object.assign(brush, { kind: mk, art, size: Math.round(Math.min(200, Math.max(8, art.h))), spacing: 1, jitterSize: mk === "scatter" ? 0.25 : 0, jitterRot: mk === "scatter" ? 0.15 : 0, jitterOffset: mk === "scatter" ? 0.3 : 0, alongPath: true, opacity: 1 }); savePreset(nm); setMine(myPresets()); setName(""); up(); s.say(`Brush "${nm}" made from your art`); };
   return <div className="bs-win" onPointerDown={(e) => e.stopPropagation()}>
     <div className="bs-hd"><b>Brush Settings</b><span className="dim">{shapeB ? `${brush.kind} brush from your art` : "paint brush"}</span><button className="bs-x" onClick={onClose}>✕</button></div>
-    <div className="bs-presets">{[...BRUSH_PRESETS, ...mine].map((p) => <button key={(p.mine ? "m:" : "") + p.name} data-preset={p.name} title={p.mine ? "Your brush (right-click = delete)" : "Built-in"} onClick={() => use(p)} onContextMenu={(e) => { if (!p.mine) return; e.preventDefault(); deletePreset(p.name); setMine(myPresets()); }}>{p.mine ? "★ " : ""}{p.name}</button>)}</div>
+    <div className="bs-presets">{BRUSH_PRESETS.map((p) => <button key={p.name} data-preset={p.name} title="Built-in" onClick={() => use(p)}>{p.name}</button>)}</div>
+    <UserCreatedHead kind="brush" count={mine.length} />
+    {mine.length ? <div className="bs-presets uc-list">{mine.map((p) => <button key={p.id ?? p.name} data-preset={p.name} data-mine="1" title="Your brush (User Created)" onClick={() => use(p)}>★ {p.name}{p.p ? <PresetActions p={p.p} /> : null}</button>)}</div> : <p className="dim uc-empty">Save a brush below (or import one): it shows here.</p>}
     <div className="bs-body">
       <div className="bs-secs">{SECS.map(([k, l]) => <button key={k} data-sec={k} className={sec === k ? "on" : ""} onClick={() => setSec(k)}>{l}</button>)}</div>
       <div className="bs-pane">

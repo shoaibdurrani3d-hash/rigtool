@@ -579,6 +579,7 @@ sidebar = the focused setting, canvas = the selection).
 - **K5 Presets (1 session):** "Save preset" -> JSON file (backup) + listed under **User Created** in its section, "Import preset";
   brushes, light setups, FFD modifiers, poses (My poses move here), animations (keys of a character's clip). One preset format
   {kind, name, version, data}.
+- **K5 DONE 2026-12-08** (see the notes).
 - **K6 Settings + Blender keys (1 session):** Shortcut settings: UI colour (accent + panel shade), font (family, size), snapping
   (default on / off, kinds, distance). G move / S scale / R rotate as modal tools (move the mouse, click / Enter = done, Esc / right
   click = cancel, type a number; X / Y = lock the axis; R + X / Y = turn up-down / side-to-side on characters and 3D objects);

@@ -202,18 +202,13 @@ export const LIGHT_SETUPS: LightSetup[] = [
     lights: [sun(-90, "#e8f0ee", 0.3, 1)], autoLights: true },
 ];
 
-const MY_KEY = "t2.mysetups";
-export function mySetups(): LightSetup[] { try { const v = JSON.parse(localStorage.getItem(MY_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }
-export function saveMySetup(scene: Scene, label: string): LightSetup[] {
+// K5: your setups are presets (ui/presetStore.ts, kind "light"): this makes one from the scene's lights + look
+export function setupFromScene(scene: Scene, label: string): LightSetup {
   const W = scene.frame.w, H = scene.frame.h, L = scene.look;
-  const set: LightSetup = { id: "my-" + Date.now().toString(36), label, note: "Saved from a scene", bg: scene.frame.bg, custom: true, autoLights: scene.autoLights !== false,
+  return { id: "my-" + Date.now().toString(36), label, note: "Saved from a scene", bg: scene.frame.bg, custom: true, autoLights: scene.autoLights !== false,
     look: { haze: L.haze, fog: L.fog, bloom: L.bloom, rays: L.rays, vignette: L.vignette, grade: L.grade },
     lights: (scene.lights ?? []).map(({ id: _i, link: _l, ids: _d, ...q }) => ({ ...q, x: q.x / W, y: q.y / H })) };
-  const all = [...mySetups(), set];
-  try { localStorage.setItem(MY_KEY, JSON.stringify(all)); } catch { /* storage full / blocked */ }
-  return all;
 }
-export function deleteMySetup(id: string): LightSetup[] { const all = mySetups().filter((q) => q.id !== id); try { localStorage.setItem(MY_KEY, JSON.stringify(all)); } catch { /* */ } return all; }
 
 export const lightFrom = (q: SetupLight, W: number, H: number): Light => ({ ...q, on: q.on ?? true, id: uid("L"), x: q.x * W, y: q.y * H, link: "all", ids: [] });
 export function newLight(type: Light["type"], W: number, H: number, x = 0.5, y = 0.4): Light {

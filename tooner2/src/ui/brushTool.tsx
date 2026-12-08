@@ -12,6 +12,9 @@ import { mapPaint } from "./transformTool";
 import { recentre } from "../core/geom";
 import { fitPath, ribbon, sampleNodes } from "../core/fit";
 import { useApp } from "./store";
+import { deletePreset as deletePresetStore, presetsOf, savePreset as savePresetStore, usePresetList } from "./presetStore";
+import type { Preset } from "../core/presets";
+import { PresetActions, UserCreatedHead } from "./presetUI";
 import type { Ptr, ToolHandler } from "./tools";
 
 export interface BrushArt { parts: { name: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }[]; w: number; h: number }      // centred: x along the stroke (-w/2..w/2), y across
@@ -30,11 +33,13 @@ export const BRUSH_PRESETS: BrushPreset[] = [
   { name: "Glow streak", s: { ...base, size: 40, hardness: 0.1, opacity: 0.6, taper: 0.9 } },
 ];
 export const brush: BrushSettings = { ...base };
-const KEY = "t2.brushPresets";
-export function myPresets(): BrushPreset[] { try { return (JSON.parse(localStorage.getItem(KEY) || "[]") as BrushPreset[]).map((p) => ({ ...p, s: { ...base, ...p.s }, mine: true })); } catch { return []; } }
-function saveMine(list: BrushPreset[]) { try { localStorage.setItem(KEY, JSON.stringify(list.map(({ name, s }) => ({ name, s })))); } catch { /* private mode */ } }
-export function savePreset(name: string) { const list = myPresets().filter((p) => p.name !== name); list.push({ name, s: { ...brush } }); saveMine(list); }
-export function deletePreset(name: string) { saveMine(myPresets().filter((p) => p.name !== name)); }
+// K5: your brushes are presets (ui/presetStore.ts: a JSON file each, "User Created"); the names stay as before
+export interface BrushPresetX extends BrushPreset { id?: string; p?: Preset<BrushSettings> }
+const toB = (p: Preset<BrushSettings>): BrushPresetX => ({ name: p.name, s: { ...base, ...p.data }, mine: true, id: p.id, p });
+export function myPresets(): BrushPresetX[] { return presetsOf<BrushSettings>("brush").map(toB); }
+export const useMyBrushes = (): BrushPresetX[] => usePresetList<BrushSettings>("brush").map(toB);
+export function savePreset(name: string) { void savePresetStore("brush", name, { ...brush }).catch((e) => S().say(String(e))); }
+export function deletePreset(name: string) { const p = presetsOf("brush").find((q) => q.name === name); if (p) void deletePresetStore("brush", p.id); }
 
 const S = () => useApp.getState();
 type Pt = { x: number; y: number; pr: number };
@@ -157,7 +162,7 @@ export function paintBrushTool(): ToolHandler {
   };
 }
 export function BrushPanel() {
-  const [, tick] = useState(0), up = () => tick((v) => v + 1), [name, setName] = useState(""), [mine, setMine] = useState(myPresets);
+  const [, tick] = useState(0), up = () => tick((v) => v + 1), [name, setName] = useState(""), mine = useMyBrushes(), setMine = (_: unknown) => {};      // K5: the list follows the preset store
   const set = <K extends keyof BrushSettings>(k: K, v: BrushSettings[K]) => { brush[k] = v; up(); };
   const use = (p: BrushPreset) => { Object.assign(brush, { kind: "paint", art: undefined }, p.s); up(); };
   const [mkKind, setMkKind] = useState<Exclude<BrushKind, "paint">>("art"), [mkName, setMkName] = useState("");
@@ -173,7 +178,9 @@ export function BrushPanel() {
     <label className="prop slider"><span>{label}</span><input type="range" className={"brush-" + k} min={min} max={max} step={step} value={brush[k]} onChange={(e) => set(k, +e.target.value)} /><code>{fmt(brush[k])}</code></label>;
   return <div className="brushopts">
     <div className="dim">Presets</div>
-    <div className="grid2 brush-presets">{[...BRUSH_PRESETS, ...mine].map((p) => <button key={(p.mine ? "m:" : "") + p.name} data-preset={p.name} title={p.mine ? "Your preset (right-click = delete)" : "Built-in preset"} onClick={() => use(p)} onContextMenu={(e) => { if (!p.mine) return; e.preventDefault(); deletePreset(p.name); setMine(myPresets()); }}>{p.mine ? "★ " : ""}{p.name}</button>)}</div>
+    <div className="grid2 brush-presets">{BRUSH_PRESETS.map((p) => <button key={p.name} data-preset={p.name} title="Built-in preset" onClick={() => use(p)}>{p.name}</button>)}</div>
+    <UserCreatedHead kind="brush" count={mine.length} />
+    {mine.length ? <div className="grid2 brush-presets uc-list">{mine.map((p) => <button key={p.id ?? p.name} data-preset={p.name} data-mine="1" title="Your brush (User Created)" onClick={() => use(p)}>★ {p.name}{p.p ? <PresetActions p={p.p} /> : null}</button>)}</div> : null}
     {shapeB ? <div className="dim brush-kind">Shape brush: {brush.kind === "art" ? "Art (stretched along the stroke)" : brush.kind === "scatter" ? "Scatter (copies along the stroke)" : "Pattern (repeated along the stroke)"}</div> : null}
     {slider("size", shapeB ? "Thickness" : "Size", 0.5, 300, 0.5, (v) => v.toFixed(1))}
     {shapeB && brush.kind === "scatter" ? <>

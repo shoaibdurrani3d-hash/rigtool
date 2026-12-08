@@ -1448,3 +1448,15 @@ K3 DONE 2026-12-08: the editor's order = Create -> 360 views (optional; Next ski
   (inCreate uses useCreate.char). Tests: unit viewCopy.test.ts; browser k3views.cjs; c16v1 / c18bend / c19views / k1chars / k2create
   updated to the new order (c19: parts picked in the studio bar, the part offset typed instead of dragged on the old stage);
   c17modes navigation updated (not run: Pose mode); guide-video.cjs still uses the old order (not updated).
+K5 DONE 2026-12-08: presets for brushes, light setups, FFD modifiers, poses, animations - one format (core/presets.ts: { format
+  "tooner2-preset", version 1, kind, id, name, created, data }), kept by ui/presetStore.ts: desktop = <app data>/presets/<kind>/<id>.json
+  (one JSON file each = the backup; Tauri fs:allow-read-dir added), browser = localStorage t2.presets.<kind>; the pre-K5 lists
+  (t2.brushPresets, t2.mysetups, t2.ffdMine, t2.myPoses) move in once (flag t2.presets.moved.<kind>; the old keys are left as they were).
+  Save with the same name = replaced. ui/presetUI.tsx: UserCreatedHead (the "User Created" heading + 📂 Import… + ⬇ All) and
+  PresetActions (⬇ export one, ✕ twice = delete). Wired: Brush Settings + the old Brush panel (brushTool myPresets / useMyBrushes /
+  savePreset / deletePreset now on the store), Look & Light › Light setups (setupFromScene; "Save preset"), FFD editor (section "User
+  Created"; its file buttons export / import presets, older .t2ffd lists still import), Pose › Library (your poses = presets, category
+  "User Created"; new "💾 Save the animation" = captureAnim: the character's keyed frames -> a LibAnim with NATIVE keys (the rig's own
+  angles), shown in 3D Motion › Library under a "User Created" chip; applyLibAnim and motion3d libFrames use anyPoseRig so native keys
+  play). Tests: unit presets.test.ts; browser k5presets.cjs (brushes + light setups: move-in, save, export file, delete, import, use).
+  Not run (owner: creation first): poses / animations / 3D Motion presets in the browser, the FFD editor list.

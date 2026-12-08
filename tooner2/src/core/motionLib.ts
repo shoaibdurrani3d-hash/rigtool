@@ -9,7 +9,7 @@ import type { Id, Scene } from "./types";
 import { boneTip, counterparts, poseBones, restAt, rigOf, setRig, twoAngles, viewSide, type Bone, type Rig } from "./rig";
 import { easeKeys, fxKeys, setKey, valueAt } from "./anim";
 
-export interface SRPose { v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number; d3?: { k: "z" | "x"; v: Record<string, number> } }      // d3 = the 3D library's depth per bone (core/lib3d.ts)
+export interface SRPose { v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number; d3?: { k: "z" | "x"; v: Record<string, number> }; native?: MyPose["native"] }      // d3 = the 3D library's depth per bone (core/lib3d.ts); native = a key of YOUR animation (K5: the rig's own angles, as a saved pose)
 export interface LibPose extends SRPose { id: string; n: string; cat: string }
 export interface LibAnim { id: string; n: string; cat: string; len: number; loop: boolean; travel?: { steps: number; key: number; factor?: number }; keys: [number, SRPose][] }
 export interface MotionLib { poses: LibPose[]; anims: LibAnim[] }
@@ -146,7 +146,7 @@ export function libPoseRig(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
   return onlyGroups(r, nr, opt.groups);
 }
 // a pose of your own (saved from a character: its bones' values as they are)
-export interface MyPose { id: string; n: string; cat: "Mine"; tags?: string; native: { pose: Record<string, number>; fw: Record<string, number>; root: { x: number; y: number } } }
+export interface MyPose { id: string; n: string; cat: string; tags?: string; native: { pose: Record<string, number>; fw: Record<string, number>; root: { x: number; y: number } } }
 export const capturePose = (r: Rig): MyPose["native"] => ({ pose: Object.fromEntries(LIB_BONES.map((b) => [b, r.pose[b] ?? 0])), fw: Object.fromEntries(LIB_BONES.map((b) => [b, r.fw?.[b] ?? 0])), root: { x: r.root?.x ?? 0, y: r.root?.y ?? 0 } });
 export function myPoseRig(r: Rig, m: MyPose, opt: PoseOpt = {}): Rig {
   const nr = finish(r, { ...r, pose: { ...r.pose, ...m.native.pose }, fw: { ...(r.fw ?? {}), ...m.native.fw }, root: { ...m.native.root }, pins: undefined }, opt);
@@ -233,7 +233,7 @@ export function applyLibAnim(s: Scene, charId: Id, a: LibAnim, opt: { start?: nu
   let out = s; const fr = (f: number) => Math.round(start + f * k);
   for (let c = 0; c < loops; c++) for (const [f, p] of a.keys) {
     if (c < loops - 1 && f >= a.len && a.loop) continue;      // the closing key of a cycle = the next cycle's first
-    const tg = libPoseRig(r, p, opt), at = fr(c * a.len + f);
+    const tg = anyPoseRig(r, p, opt), at = fr(c * a.len + f);      // (K5: your own animations have native keys)
     out = opt.beh ? keyPoseBehaved(out, charId, tg, at, opt.beh, opt.groups) : keyRig(out, charId, tg, at, opt.groups);
   }
   const end = fr(loops * a.len);
@@ -255,4 +255,12 @@ export function keyTurn(s: Scene, id: Id, to: number, f0: number, len: number, s
   if (back) { out = setKey(out, id, "rig.view", f0 + Math.round(len / 2), to); out = setKey(out, id, "rig.view", f0 + len, from); out = styleSegment(out, id, "rig.view", f0, style, amount); return styleSegment(out, id, "rig.view", f0 + Math.round(len / 2), style, amount); }
   out = setKey(out, id, "rig.view", f0 + len, to);
   return styleSegment(out, id, "rig.view", f0, style, amount);
+}
+// K5: the character's animation on the timeline (its bone keys) -> an animation of your own: one key per keyed frame, the rig's angles
+// (as a saved pose) - it plays on any person skeleton (Library / 3D Motion, category "User Created")
+export function captureAnim(s: Scene, charId: Id, name: string, poseAt: (s: Scene, f: number) => Scene): LibAnim | null {
+  const tr = s.anim?.tracks[charId] ?? {}, fs = [...new Set(Object.entries(tr).filter(([k]) => /^rig\.(r|f|root)\./.test(k)).flatMap(([, ks]) => ks.map((q) => q.f)))].sort((a, b) => a - b);
+  if (fs.length < 2) return null;
+  const f0 = fs[0], keys = fs.map((f) => { const r = rigOf(poseAt(s, f).nodes[charId]); return [f - f0, { native: capturePose(r!) }] as [number, SRPose]; });
+  return { id: "my_" + Date.now().toString(36), n: name.trim() || "My animation", cat: "User Created", len: fs[fs.length - 1] - f0, loop: false, keys };
 }

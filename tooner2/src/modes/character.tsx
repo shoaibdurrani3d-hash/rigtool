@@ -39,10 +39,14 @@ import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
 import { deleteNodes } from "../core/doc";
-import { applyLibAnim, applyLibPose, canUseLibrary, libMissing, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
+import { captureAnim, applyLibAnim, applyLibPose, canUseLibrary, libMissing, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 import { AGES, BUILD_SLOTS, DEFAULT_FACE, EXPRESSIONS, FACE_KEYS, FACE_STYLES, PARTS, PART_LABEL, addDrawnState, addFace, addFaceTo, addHeadShapes, autoBlink, envelope, faceIn, faceOf, faceOfChar, faceSet, faceSets, keyVisemes, lipSync, loadFaceSets, partOfPiece, removeDrawnState, resetEdits, setFace, setThumb, stateSVG, visemesFromAudio, type DrawnStroke, type FaceParams, type PartKey, type SlotId } from "../core/face";
 import { create } from "zustand";
+import { savePreset, usePresetList } from "../ui/presetStore";
+import { PresetActions, UserCreatedHead } from "../ui/presetUI";
+import { USER_CAT, type Preset } from "../core/presets";
+import { applyPose } from "../core/anim";
 import { audioEvents, audioOf, mixEvents, sfxPCM } from "../core/audio";
 import { decodeAsset, decoded } from "../render/audioDecode";
 import { useLibMode, setLibMode, libFor } from "../ui/libMode";
@@ -483,15 +487,14 @@ function BuildBox() {
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
 async function loadLib() { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json")]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; }
 // your own poses (saved from a character), kept on this computer
-const MY_KEY = "t2.myPoses";
-const loadMine = (): MyPose[] => { try { return JSON.parse(localStorage.getItem(MY_KEY) || "[]") as MyPose[]; } catch { return []; } };
-const saveMine = (l: MyPose[]) => { try { localStorage.setItem(MY_KEY, JSON.stringify(l)); } catch { /* */ } };
+// K5: your poses / animations are presets (ui/presetStore.ts: a JSON file each), category "User Created"
+const useMyPoses = (): (MyPose & { p: Preset<MyPose> })[] => usePresetList<MyPose>("pose").map((p) => ({ ...p.data, id: p.id, n: p.name, cat: USER_CAT, p }));
 const GROUP_LABEL: Record<Group, string> = { body: "Body", head: "Head", arms: "Arms", hands: "Hands", legs: "Legs", feet: "Feet" };
 const STYLES: [InStyle, string][] = [["smooth", "Smooth"], ["snappy", "Snappy (overshoot)"], ["elastic", "Elastic (wobble)"], ["bounce", "Bounce"], ["stepped", "Stepped (pop)"], ["linear", "Linear"]];
 function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const [data, setData] = useState(libCache), [tab, setTab] = useState<"poses" | "anims">("poses"), [q, setQ] = useState(""), [cat, setCat] = useState(""), [more, setMore] = useState(1), [last, setLast] = useState("");
   const [blend, setBlend] = useState(100), [keyIt, setKeyIt] = useState(true), [turn, setTurn] = useState(false), [loops, setLoops] = useState(2), [speed, setSpeed] = useState(1), [travel, setTravel] = useState(true);
-  const [exag, setExag] = useState(1), [mirror, setMirror] = useState(false), [groups, setGroups] = useState<Group[]>(Object.keys(GROUPS) as Group[]), [mine, setMine] = useState(loadMine), [saveName, setSaveName] = useState("My pose"), [saveTags, setSaveTags] = useState("");
+  const [exag, setExag] = useState(1), [mirror, setMirror] = useState(false), [groups, setGroups] = useState<Group[]>(Object.keys(GROUPS) as Group[]), mine = useMyPoses(), myAnims = usePresetList<LibAnim>("anim"), [saveName, setSaveName] = useState("My pose"), [saveTags, setSaveTags] = useState("");
   const [useBeh, setUseBeh] = useState(true), [beh, setBeh] = useState<Behaviour>({ ...DEFAULT_BEH, parts: {} }), [animBeh, setAnimBeh] = useState(false);
   const mode = useLibMode((x) => x.mode);
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
@@ -508,8 +511,8 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const usePose = (p: LibPose | MyPose) => { const fr = S().frame; S().setScene(applyLibPose(S().doc.scene, id, p as LibPose, { u: blend / 100, key: keyIt, frame: fr, turn, beh: useBeh ? beh : undefined, ...popt }), "Pose: " + p.n, null, true); setLast(p.id); if (S().tool !== "bones") S().setTool("bones");
     S().say(`Pose "${p.n}"${parts}${blend < 100 ? ", " + blend + "% blend" : ""}${exag !== 1 ? ", exaggerate " + exag.toFixed(2) : ""}${mirror ? ", mirrored" : ""}${keyIt ? " keyed at frame " + fr + (useBeh ? " (" + beh.style + " in-between)" : "") : ""}`); };
   const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(S().doc.scene, id, a, { start: fr, loops, speed, travel, beh: animBeh ? beh : undefined, ...popt }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); if (S().tool !== "bones") S().setTool("bones"); if (!S().timeline) useApp.setState({ timeline: true }); S().say(`Animation "${a.n}"${parts}: frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - press Space to play`); };
-  const savePose = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; const nm = saveName.trim() || "My pose", item: MyPose = { id: "my_" + Date.now().toString(36), n: nm, cat: "Mine", tags: saveTags.trim(), native: capturePose(r) }, l = [item, ...mine]; setMine(l); saveMine(l); S().say(`"${nm}" saved in your poses (category Mine)`); };
-  const delMine = (pid: string) => { const l = mine.filter((m) => m.id !== pid); setMine(l); saveMine(l); S().say("Removed from your poses"); };
+  const savePose = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; const nm = saveName.trim() || "My pose", item: MyPose = { id: "", n: nm, cat: USER_CAT, tags: saveTags.trim(), native: capturePose(r) }; void savePreset("pose", nm, item).then(() => S().say(`"${nm}" saved (${USER_CAT}; a JSON file - ⬇ exports a copy)`)).catch((e) => S().say(String(e))); };
+  const saveAnim = () => { const nm = saveName.trim() || "My animation", a = captureAnim(S().doc.scene, id, nm, applyPose); if (!a) { S().say("Key the character at two frames or more first (its bones on the timeline)"); return; } void savePreset("anim", nm, a).then(() => S().say(`Animation "${nm}" saved (${a.keys.length} keys, ${a.len} frames) - in 3D Motion › Library › ${USER_CAT}`)).catch((e) => S().say(String(e))); };
   const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
   const setB = (p: Partial<Behaviour>) => setBeh({ ...beh, ...p });
   const chars = () => { const sc0 = S().doc.scene, ids = [...new Set(S().selection.map((q) => charOf(sc0, q)?.id).filter((q): q is Id => !!q && canUseLibrary(rigOf(sc0.nodes[q])!)))]; return ids.length ? ids : [id]; };
@@ -540,12 +543,13 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
       <li>Move / delete keys on the timeline (click a row name = all its keys, a frame on the ruler = all keys there), Exaggerate / Mirror re-apply.</li>
     </ol></details>
     <p className="dim">{shown.length} {tab === "poses" ? "poses" : "animations"} · click one: {tab === "poses" ? "the character takes the pose" : "its keys go in at the playhead"}</p>
-    <div className="lib-grid">{shown.slice(0, N).map((x) => { const isMine = (x as unknown as MyPose).native !== undefined, th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} onContextMenu={(e) => { if (tab !== "anims") return; e.preventDefault(); open3DMotion(chars(), x as LibAnim); }} className={"lib-item" + (last === x.id ? " on" : "") + (isMine ? " mine" : "")} title={`${x.n} · ${x.cat}${isMine ? "" : "v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}${isMine || mode !== "3d" ? "" : isAuto(x) ? " · 3D: auto (not reviewed yet)" : " · 3D: checked"}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : <b className="lib-mine-ico">★</b>}<span>{x.n}</span>{!isMine && mode === "3d" ? <i className={"lib-badge" + (isAuto(x) ? "" : " ok")}>{isAuto(x) ? "•" : "✓"}</i> : null}{isMine ? <i className="lib-del" title="Remove from your poses" onClick={(e) => { e.stopPropagation(); delMine(x.id); }}>✕</i> : null}</button>; })}</div>
+    <div className="lib-grid">{shown.slice(0, N).map((x) => { const isMine = (x as unknown as MyPose).native !== undefined, th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} onContextMenu={(e) => { if (tab !== "anims") return; e.preventDefault(); open3DMotion(chars(), x as LibAnim); }} className={"lib-item" + (last === x.id ? " on" : "") + (isMine ? " mine" : "")} title={`${x.n} · ${x.cat}${isMine ? "" : "v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}${isMine || mode !== "3d" ? "" : isAuto(x) ? " · 3D: auto (not reviewed yet)" : " · 3D: checked"}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : <b className="lib-mine-ico">★</b>}<span>{x.n}</span>{!isMine && mode === "3d" ? <i className={"lib-badge" + (isAuto(x) ? "" : " ok")}>{isAuto(x) ? "•" : "✓"}</i> : null}{isMine && (x as unknown as { p?: Preset }).p ? <PresetActions p={(x as unknown as { p: Preset }).p} /> : null}</button>; })}</div>
     {shown.length > N ? <button className="mini lib-more" onClick={() => setMore(more + 1)}>Show more ({shown.length - N} left)</button> : null}
     {tab === "poses" ? <div className="lib-save"><b>Save to my library</b>
       <label className="prop"><span>Name</span><input className="lib-save-name" value={saveName} onChange={(e) => setSaveName(e.target.value)} /></label>
       <label className="prop"><span>Tags</span><input className="lib-save-tags" placeholder="happy, sit…" value={saveTags} onChange={(e) => setSaveTags(e.target.value)} /></label>
-      <button className="mini lib-save-btn" onClick={savePose}>💾 Save current pose</button></div> : null}
+      <div className="ced-btns"><button className="mini lib-save-btn" onClick={savePose}>💾 Save current pose</button><button className="mini lib-save-anim" title="Its bone keys on the timeline -> an animation of your own (3D Motion › Library › User Created)" onClick={saveAnim}>💾 Save the animation</button></div>
+      <UserCreatedHead kind="pose" count={mine.length} /><UserCreatedHead kind="anim" count={myAnims.length} /></div> : null}
     <div className="lib-beh"><label className="prop chk" title="How the character gets from its last key to a keyed pose"><input type="checkbox" className="lib-usebeh" checked={useBeh} onChange={(e) => setUseBeh(e.target.checked)} /><b>In-between</b></label>
       {useBeh || animBeh ? <>
         <label className="prop"><span>Style</span><select className="lib-style" value={beh.style} onChange={(e) => setB({ style: e.target.value as InStyle })}>{STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
