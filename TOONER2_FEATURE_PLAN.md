@@ -540,7 +540,7 @@ character, arms crossed / lotus with the missing angle set by hand): scratchpad 
 - **Owner decisions:** 3D is the default (the switch remembers the last choice); the review starts with Standing.
 - **G3a DONE (2026-12-07):** converter at run time (core/lib3d.ts, no second JSON file), fix table data/lib3dFixes.ts, the switch in Pose > Library and 3D Motion, tests. Thumbnails still 2D. NEXT: G3b review (Standing first).
 
-### BR plan - brush engine, Photoshop-style, vector + raster (owner 2026-12-08 with two Photoshop brush videos: "the brush setting panel you have created has no options like photoshop has, I need them same with brushes. they can be raster and vector"; mockup tests/browser/mockups-brush.html -> m16; WAITING FOR APPROVAL)
+### BR plan - brush engine, Photoshop-style, vector + raster (owner 2026-12-08 with two Photoshop brush videos: "the brush setting panel you have created has no options like photoshop has, I need them same with brushes. they can be raster and vector"; mockup tests/browser/mockups-brush.html -> m16; APPROVED 2026-12-08 "approved, vector default, yes abr, x2, start BR1")
 One engine, one Brushes panel, one Brush Settings for the Brush tool everywhere (Environment, Character Edit + Create step, Animate, VFX);
 replaces the old Brush panel and the K2b 5-section panel. Strokes are dabs of a tip stamped along the path (GPU).
 - **Options bar (A):** brush picker, Brush Settings (F5), Output Vector | Raster, blend Mode (Normal ... Luminosity; Behind / Clear on
@@ -559,6 +559,7 @@ replaces the old Brush panel and the K2b 5-section panel. Strokes are dabs of a 
 - **Sessions:** BR1 engine + vector strokes (tips, dynamics, scattering, transfer, smoothing, page C); BR2 Brushes panel + all other
   sections + options bar + ~40 built-in brushes in 5 sets + .abr import; BR3 raster Paint layers + Eraser.
 - **Questions:** default output Vector? .abr import in BR2? Paint layer x2 resolution (or x1)?
+- **BR1 DONE 2026-12-08** (see the notes). NEXT: BR2.
 
 ### K plan - character creation, tools, presets, shortcuts (owner 2026-12-08, with screenshots + an Illustrator Curvature-tool video; mockup tests/browser/mockups-k-create.html -> m15; APPROVED 2026-12-08 "yes approved, start K1, both answers yes": R + X / Y = turn up-down / sideways on characters and 3D objects; saved characters in the app user folder + Export JSON)
 Owner, short: premade characters (stick person, our base character) + add complete SVG characters; the editor's first step = Create

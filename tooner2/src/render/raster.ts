@@ -3,6 +3,7 @@
 import { geomBox, paintGlow, paintShape, strokePad } from "../core/geom";
 import type { Geom, Paint, Stroke } from "../core/types";
 import type { Aff } from "../core/geom";
+import { paintBrushStroke } from "../core/brushEngine";
 
 // glow: a blurred silhouette sprite (size in the shape's local units)
 // mask (phase 4): other shapes (in this shape's local space via rel) cut it - alpha or brightness, or inverted; bump: a height map (noise,
@@ -42,9 +43,15 @@ export function rasterBatch(jobs: RasterJob[]): { res: BatchResult; used: number
     ctx.beginPath(); ctx.rect(it.px, it.py, it.pw, it.ph); ctx.clip();      // nothing (blur, strokes) spills into a neighbour
     // the bitmap covers exactly pw/k x ph/k local units (ceil rounding): w / h report that so texels map 1:1
     ctx.setTransform(it.k, 0, 0, it.k, it.px - it.x0 * it.k, it.py - it.y0 * it.k);
+    const br = !it.job.glow && it.job.stroke?.brush ? it.job.stroke : null;
     if (it.job.glow) paintGlow(ctx, it.job.geom, it.job.glow.color, it.job.glow.size * it.k);
-    else paintShape(ctx, it.job.geom, it.job.fill, it.job.stroke, (it.job.blur ?? 0) * it.k);
+    else paintShape(ctx, it.job.geom, it.job.fill, br ? null : it.job.stroke, (it.job.blur ?? 0) * it.k);
     ctx.restore();
+    if (br) {      // BR1: a brush stroke - its dabs stamped into their own layer (flow builds up inside it), then onto the sheet
+      const L = new OffscreenCanvas(it.pw, it.ph), lx = L.getContext("2d")!;
+      lx.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); paintBrushStroke(lx, it.job.geom, br, it.k);
+      ctx.drawImage(L, it.px, it.py);
+    }
     if (it.job.bump && !it.job.glow) applyBump(ctx, it, it.job.bump);
     if (it.job.mask && !it.job.glow) applyMask(ctx, it, it.job.mask);
   }

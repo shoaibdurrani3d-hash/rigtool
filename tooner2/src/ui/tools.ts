@@ -12,7 +12,7 @@ import { detachTarget, drawPoints, editPoint, findTarget, pointHit, readTarget, 
 import { splitSeg, type SubPath } from "../core/paths";
 import { hitTest } from "./hit";
 
-export interface Ptr { wx: number; wy: number; shift: boolean; alt: boolean; ctrl?: boolean; pressure: number; pen: boolean; detail: number; zoom: number; buttons: number }
+export interface Ptr { wx: number; wy: number; shift: boolean; alt: boolean; ctrl?: boolean; pressure: number; pen: boolean; detail: number; zoom: number; buttons: number; tilt?: number; twist?: number; wheel?: number }      // tilt 0..1 (upright .. flat), twist 0..1 (pen rotation), wheel 0..1 (airbrush wheel) - BR1 brush Controls
 export interface ToolHandler {
   down(p: Ptr): void;
   move(p: Ptr, samples: Ptr[]): void;      // also hover (buttons = 0); samples = coalesced pointer events (tablets send many per frame)

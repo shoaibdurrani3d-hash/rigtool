@@ -7,7 +7,7 @@ import { useApp } from "./store";
 import { fitFrame } from "./actions";
 import { penOptions } from "./tools";
 import { FillEditor } from "./Panels";
-import { BrushSettingsPanel } from "./brushSettings";
+import { toggleBrushWin } from "./brushSettings";
 import { brush } from "./brushTool";
 import { widthOpts } from "./widthTool";
 import { xform } from "./transformTool";
@@ -79,7 +79,7 @@ const toggleSym = () => { const d = useCreate.getState().draft; if (!d) return; 
 export function CreateSide() {
   const sc = useApp((s) => s.doc.scene), draft = useCreate((q) => q.draft), active = useCreate((q) => q.active), tool = useApp((s) => s.tool), fill = useApp((s) => s.fillColor);
   const [open, setOpen] = useState<Set<Id>>(new Set()), [ren, setRen] = useState<{ id: Id; name: string } | null>(null), [smooth, setSmooth] = useState(penOptions.smooth), drag = useRef<Id | null>(null), [over, setOver] = useState<Id | null>(null);
-  const d = draft ? draftOf(sc.nodes[draft]) : null, sel = useApp((q) => q.selection), [bs, setBs] = useState(false);
+  const d = draft ? draftOf(sc.nodes[draft]) : null, sel = useApp((q) => q.selection);
   const selShapes = [...new Set(sel.flatMap((q) => subtree(sc, q, [])))].map((q) => sc.nodes[q]).filter((n): n is ShapeNode => n?.kind === "shape");
   const preview = useMemo(() => (draft && sc.nodes[draft] ? charThumb(withMirror(sc, draft, 1), draft) : ""), [sc, draft]);
   if (!draft || !d) return null;
@@ -119,7 +119,7 @@ export function CreateSide() {
       {tool === "pen" || tool === "curve" || tool === "freehand" ? <label className="ced-row"><span>Line width</span><span className="ced-sv"><input type="range" className="cc-width" min={1} max={40} value={penOptions.width} onChange={(e) => { penOptions.width = +e.target.value; setSmooth(penOptions.smooth + 0); }} /><em>{penOptions.width}px</em></span></label> : null}
       {tool === "paintbrush" ? <><label className="ced-row"><span>Colour</span><input type="color" className="cc-fill" value={fill} onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></label>
         <label className="ced-row"><span>Size</span><span className="ced-sv"><input type="range" className="cc-bsize" min={0.5} max={300} step={0.5} value={brush.size} onChange={(e) => { brush.size = +e.target.value; setSmooth(penOptions.smooth + 0); }} /><em>{brush.size.toFixed(1)}</em></span></label>
-        <div className="ced-btns"><button className="cc-brush-settings" onClick={() => setBs(!bs)}>⚙ Brush Settings…</button></div></> : null}
+        <div className="ced-btns"><button className="cc-brush-settings" onClick={() => toggleBrushWin()}>▦ Brush Settings… (F5)</button></div></> : null}
       {tool === "width" ? <><label className="ced-row"><span>Spread</span><span className="ced-sv"><input type="range" className="cc-wsize" min={0.05} max={1} step={0.05} value={widthOpts.size} onChange={(e) => { widthOpts.size = +e.target.value; setSmooth(penOptions.smooth + 0); }} /><em>{Math.round(widthOpts.size * 100)}%</em></span></label><p className="ced-p">How far along the line a change blends. Profiles for whole lines: Paint › Line weight.</p></> : null}
       {tool === "gradient" ? <p className="ced-p">Select a shape, set its fill to linear / radial / freeform in Paint below, then drag on it to place the gradient.</p> : null}
       {tool === "xform" ? <TransformPanel /> : null}
@@ -127,7 +127,6 @@ export function CreateSide() {
       {tool === "viewffd" ? <><VffdPanel /><p className="ced-p">The lattice covers the selected shapes, or the picked part when nothing is selected.</p></> : null}
       <p className="ced-p">New shapes go into <b>{active && sc.nodes[active] ? sc.nodes[active].name : "—"}</b> (pick a part below). Head and body only here: the face is made in Face mode.</p></div>
     {selShapes.length ? <PaintCard shapes={selShapes} /> : null}
-    {bs ? <BrushSettingsPanel onClose={() => setBs(false)} /> : null}
     <div className="ced-card cc-layers"><h4>Layers <span className="ced-h-note">drag = order · Alt+drag = copy · double-click = rename</span></h4>
       <div className="cc-list">{parts.map((p) => row(p, 0))}</div>
       <div className="ced-btns"><button className="cc-add-part" onClick={addPart}>＋ Part</button><button className="cc-del-part danger" disabled={!active} onClick={delPart}>🗑 Part</button></div>

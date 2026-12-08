@@ -22,7 +22,7 @@ export interface TileShape { geom: Geom; fill: Paint | null; stroke: Stroke | nu
 export type Texture = { id: string; name: string; kind: "image"; data: string; w: number; h: number } | { id: string; name: string; kind: "vector"; w: number; h: number; shapes: TileShape[] };
 export type Blend = "normal" | "multiply" | "screen" | "overlay" | "add" | "color";
 export interface Glow { color: string; size: number; strength: number }      // size in world units
-export interface Stroke { color: string; width: number; dash?: number }      // dash = dash length (gaps 0.8 x) for dashed lines (routes)
+export interface Stroke { color: string; width: number; dash?: number; brush?: import("./brushEngine").BrushData }      // brush (BR1) = a brush stroke: the tip stamped along the path (core/brushEngine.ts), width = the brush size      // dash = dash length (gaps 0.8 x) for dashed lines (routes)
 
 export type Geom =
   | { type: "rect"; w: number; h: number; r?: number }

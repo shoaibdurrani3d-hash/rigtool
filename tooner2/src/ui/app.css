@@ -734,7 +734,17 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .bs-secs { display: flex; flex-direction: column; gap: 2px; } .bs-secs button { text-align: left; font-size: 12px; } .bs-secs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bs-pane { display: flex; flex-direction: column; gap: 6px; } .bs-row { display: grid; grid-template-columns: 110px 1fr 56px; align-items: center; gap: 6px; font-size: 12px; } .bs-row code { text-align: right; font-size: 11px; }
 .bs-chk { font-size: 12px; } .bs-seg { display: flex; gap: 3px; } .bs-seg button.on { background: var(--accent); color: #fff; } .bs-line { display: flex; gap: 6px; } .bs-line input { flex: 1; }
-.bs-preview { background: #f4f1ea; border-radius: 6px; }
+.bs-preview { background: #f4f1ea; border-radius: 6px; width: 100%; height: 96px; display: block; }
+.bs-win { width: 640px; max-height: calc(100vh - 140px); overflow-y: auto; } .bs-presets { grid-template-columns: repeat(5, 1fr); max-height: 82px; }
+.bs-body { grid-template-columns: 178px 1fr; min-height: 300px; } .bs-secs { gap: 1px; }
+.bs-secs .bs-li { display: flex; align-items: center; gap: 6px; padding: 3px 7px; font-size: 12px; border-radius: 4px; text-align: left; }
+.bs-secs .bs-li.head { font-weight: 600; } .bs-secs .bs-li:disabled { opacity: .5; cursor: default; } .bs-secs .bs-li em { margin-left: auto; font-style: normal; font-size: 9.5px; padding: 0 4px; border-radius: 3px; background: #3a3c46; color: #b8bbc8; }
+.bs-secs .bs-tick { margin: 0; width: 13px; height: 13px; flex: 0 0 13px; } .bs-secs i.bs-tick { border: 1px solid #5d606c; border-radius: 2px; display: inline-block; }
+.bs-secs .vec-h { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; padding: 7px 7px 2px; }
+.bs-tips { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; background: #15161a; padding: 4px; border-radius: 5px; }
+.bs-tip { padding: 0; height: 40px; display: flex; align-items: center; justify-content: center; background: #1d1e24; border: 1px solid transparent; } .bs-tip canvas { width: 34px; height: 34px; } .bs-tip.on { border-color: var(--accent); background: #1f3550; }
+.bs-tipgrid { display: grid; grid-template-columns: 1fr 96px; gap: 8px; align-items: center; } .bs-angle { cursor: grab; background: #15161a; border-radius: 6px; touch-action: none; }
+.bs-ctl select { width: 100%; } .bs-apply { font-size: 11px; padding: 2px 8px; } .bs-pane .small { font-size: 11px; }
 /* K3: the 360 views step - the View Studio inside the editor */
 .cv-stage { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--bg); }
 .cv-stage .studio-bar { position: static; margin: 0 0 6px; max-height: 46%; overflow-y: auto; }

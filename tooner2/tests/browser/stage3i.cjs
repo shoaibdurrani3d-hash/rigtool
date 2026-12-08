@@ -22,6 +22,7 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   const boot = await S(() => window.__t2.boot);
   await p.keyboard.press("F5"); await p.keyboard.press("Control+r"); await p.waitForTimeout(600);
   ok((await S(() => window.__t2 && window.__t2.boot)) === boot, "(1) F5 and Ctrl+R do not reload the app");
+  if (await p.$(".bs-win")) await p.keyboard.press("F5");      // BR1: F5 = Brush Settings (as in Photoshop): closed again
   ok((await S(() => getComputedStyle(document.querySelector(".t2-app")).userSelect)) === "none", "(1) the UI text is not selectable");
 
   // (2) pen on the selected shape: outline click adds, anchor click deletes
@@ -83,9 +84,9 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await p.click('[data-preset="Soft round"]');
   const strokeOf = async () => { await p.mouse.move(...(await w2c(700, 500))); await p.mouse.down(); for (let i = 1; i <= 12; i++) await p.mouse.move(...(await w2c(700 + i * 30, 500 + Math.sin(i / 2) * 40))); await p.mouse.up(); await p.waitForTimeout(120); return S(() => { const s = window.__t2.useApp.getState(); return s.doc.scene.nodes[s.doc.scene.root[s.doc.scene.root.length - 1]]; }); };
   let st1 = await strokeOf();
-  ok(st1 && st1.name === "Brush stroke" && st1.geom.closed && st1.blur > 5 && Math.abs(st1.opacity - 0.85) < 0.01, `(7) Soft round: one filled stroke with a soft edge (blur ${st1 && st1.blur.toFixed(1)}, opacity ${st1 && st1.opacity})`);
+  ok(st1 && st1.name === "Brush stroke" && st1.stroke && st1.stroke.brush && st1.stroke.brush.r.hardness < 0.5 && Math.abs(st1.opacity - 0.85) < 0.01, `(7) Soft round: one brush stroke with a soft tip (BR1: hardness ${st1 && st1.stroke && st1.stroke.brush && st1.stroke.brush.r.hardness}, opacity ${st1 && st1.opacity})`);
   await p.click('[data-preset="Hard round"]'); st1 = await strokeOf();
-  ok(st1 && !st1.blur && st1.opacity === 1, "(7) Hard round: a crisp edge");
+  ok(st1 && st1.stroke.brush.r.hardness === 1 && st1.opacity === 1, "(7) Hard round: a crisp tip");
   await p.click('[data-preset="Calligraphy"]'); await p.fill(".brush-name", "My nib"); await p.click(".brush-save-btn"); await p.waitForTimeout(100);
   ok(await p.isVisible('[data-preset="My nib"]'), "(7) a custom brush preset is saved and listed");
 

@@ -1477,3 +1477,22 @@ K4 DONE 2026-12-08: one set of drawing tools in every mode's left rail - modes/d
   Keys per mode as before (Character gradient Shift+G; Animate keeps P = Pose bones, Shift+B = Free bones, so Pen / Brush have no key
   there). Animate + VFX get the tools' options (modes/drawToolPanel.tsx DrawToolOptions); VFX is still a placeholder otherwise.
   Environment panel sections: groups Draw / Paint / Deform. Tests: browser k4tools.cjs; stage3k.cjs updated (flyout test on Generate).
+BR1 DONE 2026-12-08 (BR plan, mockup m16, approved "vector default, yes abr, x2"): the brush engine core + vector brush strokes.
+  core/brushEngine.ts: DabRecipe (Brush Tip Shape: tip, hardness, spacing, angle, roundness, flip; flow; fade; taper; Shape Dynamics
+  dyn, Scattering scat, Transfer xfer - each jitter with a Control: off / fade / pressure / tilt / wheel / rotation / direction /
+  initial), BrushData { r, seed, pr / tl / tw / wh = pen samples evenly along the path }, dabsOf (deterministic dabs, spacing follows the
+  current size, max 30000), tipMask (16 procedural tips, seeded), paintBrushStroke. A brush stroke = a ShapeNode: geom = the open centre
+  path, fill null, stroke { color, width = size, brush }; raster.ts stamps the dabs into their own layer (flow builds up) then onto the
+  sheet; gpuRaster skips brush strokes (gpuCan); strokePad grows with scatter. So strokes cache, bend, warp, liquify, export like any
+  shape; Edit points / Curvature pen edit the path. Ptr has tilt / twist / wheel (pen). Brush tool (ui/brushTool.tsx paintBrushTool):
+  Photoshop Smoothing (stabilizer = %, Pulled String radius 40 px x %, Stroke catch-up, Catch-up on stroke end, Adjust for zoom; the
+  string shown in yellow), live dab preview while drawing, [ ] size, Shift+[ ] hardness; BrushSettings.dab (recipeOf: older presets
+  converted), join = "Join into one shape" (the older filled outline). 8 new presets (Chalk, Charcoal, Watercolour, Spatter, Leaves,
+  Stars, Grass, Dry bristle). ui/brushSettings.tsx: one window for all modes (useBrushWin, App renders BrushSettingsHost, F5 toggles it
+  - App's no-reload handler), sections list as Photoshop (BR2 ones listed, disabled "BR2"), tip grid, angle / roundness widget, every
+  BR1 setting, preview canvas painted by the engine, "Apply to N selected" (repaints strokes, path + pen samples kept), brush from art.
+  BrushPanel: presets, size, opacity, Output Vector | Raster (BR3, disabled), Join, make-from-art, save.
+  Tests: unit brushEngine.test.ts; browser br1brush.cjs; updated k2bpaint (sections / canvas preview), stage3i (F5 closes the window
+  again; Soft / Hard round = brush strokes); k5presets + stage3j pass. Not done (BR2): Brushes panel (sets, thumbnails, search), Texture,
+  Dual Brush, Color Dynamics, Brush Pose, Noise, Wet Edges, Build-up, Protect Texture, options bar, blend modes, .abr import, picture
+  tips. BR3: raster Paint layers x2 + Eraser. SVG export of a brush stroke = a plain line (not checked).

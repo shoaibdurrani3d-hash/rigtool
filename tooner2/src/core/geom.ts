@@ -113,7 +113,7 @@ function boxOfMulti(g: { parts: Geom[] }): Box {
   multiBox.set(g, b);
   return b;
 }
-export const strokePad = (s: Stroke | null) => (s && s.width > 0 ? s.width / 2 + 1 : 1);
+export const strokePad = (s: Stroke | null) => (s && s.width > 0 ? (s.brush ? s.width * (0.72 + (s.brush.r.scat?.on ? s.brush.r.scat.scatter * 0.5 : 0)) + 1 : s.width / 2 + 1) : 1);      // a brush stroke: its dabs (square tips, scatter) reach further
 
 // ---- drawing -----------------------------------------------------------------
 type P2D = { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; bezierCurveTo(a: number, b: number, c: number, d: number, e: number, f: number): void; closePath(): void; ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number): void; roundRect?(x: number, y: number, w: number, h: number, r: number): void; rect(x: number, y: number, w: number, h: number): void };

@@ -50,9 +50,9 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.click(".cc-opts .vffd-apply"); await wait(200); let g3 = await dOf(); ok(g3 !== g2, "(8) FFD: a shape preset bends the selected shape");
   // brush + Brush Settings
   await p.click('.cc-tools [data-ctool="paintbrush"]'); await p.click(".cc-brush-settings"); await wait(150);
-  ok((await p.$$(".bs-secs button")).length === 5 && (await p.$$(".bs-preview path")).length >= 1, "(9) Brush Settings: Photoshop-style sections + a live preview stroke");
-  const d0 = await p.$eval(".bs-preview path", (e) => e.getAttribute("d")); await p.click('.bs-secs [data-sec="tip"]'); await p.$eval('.bs-row[data-k="size"] input', (el) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, "60"); el.dispatchEvent(new Event("input", { bubbles: true })); }); await wait(100);
-  ok((await p.$eval(".bs-preview path", (e) => e.getAttribute("d"))) !== d0, "(9) the preview follows the settings (size 60)");
+  ok((await p.$$(".bs-secs [data-sec]")).length === 16 && !!(await p.$("canvas.bs-preview")), "(9) Brush Settings: Photoshop's sections (BR1) + a live preview stroke");
+  const d0 = await p.$eval("canvas.bs-preview", (e) => e.toDataURL()); await p.click('.bs-secs [data-sec="tip"]'); await p.$eval('.bs-row[data-k="size"] input', (el) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, "60"); el.dispatchEvent(new Event("input", { bubbles: true })); }); await wait(100);
+  ok((await p.$eval("canvas.bs-preview", (e) => e.toDataURL())) !== d0, "(9) the preview follows the settings (size 60)");
   if (SHOT) await p.screenshot({ path: SHOT + "/k2b-brush.png" });
   await p.click(".bs-x");
   const n0 = await S(() => Object.keys(window.__t2.useApp.getState().doc.scene.nodes).length); await dragW(A - 300, 760, A - 120, 820, 14);

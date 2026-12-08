@@ -41,7 +41,7 @@ export function gpuCan(j: RasterJob): boolean {
   const g = j.geom; if (g.type === "text") return false;
   if (g.type === "multi" && !g.parts.every((q) => q.type !== "text" && q.type !== "multi")) return false;
   if (solidOf(j.fill) === null) return false;
-  if (j.stroke && (j.stroke.dash || parseColor(j.stroke.color) === null)) return false;
+  if (j.stroke && (j.stroke.dash || j.stroke.brush || parseColor(j.stroke.color) === null)) return false;      // a brush stroke (BR1): its dabs are stamped on the CPU path
   return true;
 }
 

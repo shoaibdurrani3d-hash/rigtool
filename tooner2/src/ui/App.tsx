@@ -30,6 +30,7 @@ import { CLIPS } from "../core/ffdLib";
 import { addStickPerson } from "../core/stickPerson";
 import { applyLibAnim } from "../core/motionLib";
 import { MapPainter, openPainter } from "./MapPainter";
+import { BrushSettingsHost, toggleBrushWin } from "./brushSettings";
 
 registerGlobalActions();
 const registered = new Set<string>();
@@ -87,7 +88,7 @@ export default function App() {
       e.preventDefault();
       a.run();
     };
-    const noReload = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k === "f5" || ((e.ctrlKey || e.metaKey) && (k === "r" || k === "p" || k === "u" || (e.shiftKey && (k === "i" || k === "j" || k === "c")))) || (e.altKey && (k === "arrowleft" || k === "arrowright")) || k === "browserback" || k === "browserforward" || k === "browserrefresh" || k === "f12") { e.preventDefault(); e.stopPropagation(); } };      // + print, view source, dev tools, back / forward      // F5 / Ctrl+R would reload the page and lose the open work
+    const noReload = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k === "f5" && !e.repeat) toggleBrushWin();      /* BR1: F5 = Brush Settings (as in Photoshop) */ if (k === "f5" || ((e.ctrlKey || e.metaKey) && (k === "r" || k === "p" || k === "u" || (e.shiftKey && (k === "i" || k === "j" || k === "c")))) || (e.altKey && (k === "arrowleft" || k === "arrowright")) || k === "browserback" || k === "browserforward" || k === "browserrefresh" || k === "f12") { e.preventDefault(); e.stopPropagation(); } };      // + print, view source, dev tools, back / forward      // F5 / Ctrl+R would reload the page and lose the open work
     window.addEventListener("keydown", noReload, true);
     // no browser right-click menu anywhere (Reload / Back / Inspect / Save page...): it lost the open work. Text boxes keep copy / paste
     const noMenu = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && (t as HTMLInputElement).type !== "range") return; e.preventDefault(); };
@@ -117,6 +118,7 @@ export default function App() {
       <ShortcutsDialog />
       <RecolorDialog />
       <AskDialog />
+      <BrushSettingsHost />
     </div>
   );
 }

@@ -128,14 +128,14 @@ export default function Viewport() {
     return toolRef.current.h;
   };
   useEffect(() => useApp.subscribe((s, p) => { if (s.tool !== p.tool || s.mode !== p.mode) { handler(); redraw(); } }), []);
-  const ptr = (e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean; ctrlKey?: boolean; metaKey?: boolean; pressure: number; pointerType: string; detail: number; buttons: number }): Ptr => {
+  const ptr = (e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean; ctrlKey?: boolean; metaKey?: boolean; pressure: number; pointerType: string; detail: number; buttons: number; tiltX?: number; tiltY?: number; twist?: number; tangentialPressure?: number }): Ptr => {
     let [wx, wy] = clientToWorld(e.clientX, e.clientY);
     const st = useApp.getState();
     if (SNAP_TOOLS.has(st.tool) && snapOpts.on) {      // snapping: the tools get the snapped point
       const h = snapAt(snapRef.scene ?? st.doc.scene, wx, wy, st.view.zoom, snapRef.exclude);
       snapRef.hit = h; if (h) { wx = h.x; wy = h.y; }
     } else snapRef.hit = null;
-    return { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: !!(e.ctrlKey || e.metaKey), pressure: e.pointerType === "pen" ? e.pressure : e.buttons ? 0.5 : 0, pen: e.pointerType === "pen", detail: e.detail, zoom: useApp.getState().view.zoom, buttons: e.buttons };
+    return { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: !!(e.ctrlKey || e.metaKey), pressure: e.pointerType === "pen" ? e.pressure : e.buttons ? 0.5 : 0, pen: e.pointerType === "pen", detail: e.detail, zoom: useApp.getState().view.zoom, buttons: e.buttons, ...(e.pointerType === "pen" ? { tilt: Math.min(1, Math.hypot(e.tiltX ?? 0, e.tiltY ?? 0) / 90), twist: ((e.twist ?? 0) % 360) / 360, wheel: ((e.tangentialPressure ?? 0) + 1) / 2 } : {}) };
   };
   const overlayOnly = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 
@@ -295,7 +295,7 @@ export default function Viewport() {
       const h = handler();
       if (!h) return;
       const ne = e.nativeEvent as PointerEvent, list = ne.getCoalescedEvents ? ne.getCoalescedEvents() : [];
-      const p = ptr(e), samples = list.length ? list.map((q) => ptr({ clientX: q.clientX, clientY: q.clientY, shiftKey: q.shiftKey, altKey: q.altKey, pressure: q.pressure, pointerType: q.pointerType, detail: 0, buttons: q.buttons })) : [p];
+      const p = ptr(e), samples = list.length ? list.map((q) => ptr({ clientX: q.clientX, clientY: q.clientY, shiftKey: q.shiftKey, altKey: q.altKey, pressure: q.pressure, pointerType: q.pointerType, detail: 0, buttons: q.buttons, tiltX: q.tiltX, tiltY: q.tiltY, twist: q.twist, tangentialPressure: q.tangentialPressure })) : [p];
       h.move(p, samples);
       if (d && e.buttons === 0) { onUp(e); return; }
       overlayOnly();
