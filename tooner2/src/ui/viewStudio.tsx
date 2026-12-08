@@ -9,7 +9,7 @@ import { create } from "zustand";
 import { useApp } from "./store";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { SLOTS, VIEW_NAMES, nearestSlot, normView, rigOf, setRig, viewSide, type Slot } from "../core/rig";
-import { adoptStrokes, clearIn, clipOf, ensureViews, hideIn, setClip, morphsBetween, partState, partsOf, shapesOf, startFromNearest, viewProgress, type PartState } from "../core/charViews";
+import { adoptStrokes, clearIn, clipOf, ensureViews, hideIn, refNode, setClip, morphsBetween, partState, partsOf, shapesOf, startFromNearest, viewProgress, viewRefsOf, type PartState } from "../core/charViews";
 import { subtree } from "../core/doc";
 import { geomBox, worldAff } from "../core/geom";
 import { geomToPaths, toD } from "../core/paths";
@@ -18,6 +18,7 @@ import { saveBinary } from "../platform";
 import { BrushPanel } from "./brushTool";
 import { LiquifyPanel } from "./liquifyTool";
 import { VffdPanel } from "./viewFfd";
+import { onlyChar, useCreate } from "./createState";
 
 type St = { on: boolean; char: Id | null; part: Id | null; fade: number; onion: boolean };
 export const useStudio = create<St & { set: (p: Partial<St>) => void }>((set) => ({ on: false, char: null, part: null, fade: 0.3, onion: true, set: (p) => { set(p); setTimeout(() => (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(), 0); } }));
@@ -58,8 +59,15 @@ function adopt() {
 // ---- display: the other parts faint, everything that is not the character fainter ----
 const FADE = new WeakMap<object, Map<number, SceneNode>>();
 export const faded = (n: SceneNode, k: number): SceneNode => { let m = FADE.get(n); if (!m) FADE.set(n, (m = new Map())); let f = m.get(k); if (!f) m.set(k, (f = { ...n, opacity: n.opacity * k })); return f; };
+let refMemo: { sc: Scene | null; out: Scene; bg: string | null; part: Id | null; fade: number } = { sc: null, out: null as unknown as Scene, bg: null, part: null, fade: 0 };
 export function studioDisplay(sc: Scene): Scene {
   const st = useStudio.getState(); if (!st.on || !st.char || !sc.nodes[st.char]) return sc;
+  if (useCreate.getState().views) {      // K3: inside the Character Editor - only the character (+ this view's reference picture behind it)
+    if (refMemo.sc === sc && refMemo.bg === useCreate.getState().bg && refMemo.part === st.part && refMemo.fade === st.fade) return refMemo.out;
+    const r = viewRefsOf(sc, st.char)[slotOf(sc, st.char)], base = onlyChar(sc, st.char, r && sc.textures?.[r.tex] ? refNode(r) : null), nodes = { ...base.nodes };
+    if (st.part) for (const p of partsOf(sc, st.char)) if (p !== st.part) nodes[p] = faded(sc.nodes[p], st.fade);
+    const out = { ...base, nodes }; refMemo = { sc, out, bg: useCreate.getState().bg, part: st.part, fade: st.fade }; return out;
+  }
   const nodes = { ...sc.nodes };
   for (const id of sc.root) if (id !== st.char) nodes[id] = faded(sc.nodes[id], 0.15);
   if (st.part) for (const p of partsOf(sc, st.char)) if (p !== st.part) nodes[p] = faded(sc.nodes[p], st.fade);
@@ -105,12 +113,12 @@ export function viewSheetSVG(s: Scene, charId: Id): string {
 // ---- the bar ----
 const STATE_ICON: Record<PartState, string> = { drawn: "✓", inherited: "~", hidden: "∅", mixed: "±", none: "" };
 const STATE_TIP: Record<PartState, string> = { drawn: "drawn in this view", inherited: "not drawn here: the in-between of its neighbours", hidden: "hidden in this view", mixed: "some shapes drawn here", none: "" };
-export function StudioBar() {
-  const st = useStudio(), sc = useApp((s) => s.doc.scene), tool = useApp((s) => s.tool), selection = useApp((s) => s.selection), [clipMode, setClipMode] = useState<"in" | "out">("out"), [morph, setMorph] = useState(0), [base, setBase] = useState<Scene | null>(null), baseRef = useRef<Scene | null>(null);
+export function StudioBar({ embedded = false }: { embedded?: boolean } = {}) {
+  const inEditor = useCreate((q) => q.views), st = useStudio(), sc = useApp((s) => s.doc.scene), tool = useApp((s) => s.tool), selection = useApp((s) => s.selection), [clipMode, setClipMode] = useState<"in" | "out">("out"), [morph, setMorph] = useState(0), [base, setBase] = useState<Scene | null>(null), baseRef = useRef<Scene | null>(null);
   const ch = st.char ? sc.nodes[st.char] : undefined, r = rigOf(ch);
   useEffect(() => { if (st.on && !r) closeStudio(); }, [st.on, r]);
   const thumbs = useMemo(() => (ch && r ? SLOTS.map((q) => { try { return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(charSVG(sc, ch.id, q).svg); } catch { return ""; } }) : []), [sc, ch?.id]);      // eslint-disable-line react-hooks/exhaustive-deps
-  if (!st.on || !ch || !r) return null;
+  if (!st.on || !ch || !r || inEditor !== embedded) return null;      // K3: in the Character Editor the bar is inside it (not above the app's canvas)
   const sl = slotOf(base ?? sc, ch.id), i = SLOTS.indexOf(sl), prog = viewProgress(sc, ch.id), parts = partsOf(sc, ch.id), target = st.part ? [st.part] : parts;      // during the morph check: the view it started from
   const prev = i > 0 ? SLOTS[i - 1] : null, next = i < SLOTS.length - 1 ? SLOTS[i + 1] : null;
   const go = (q: Slot) => { S().setScene(setRig(S().doc.scene, ch.id, (x) => ({ ...x, view: q })), "View " + VIEW_NAMES[q]); S().say(`${VIEW_NAMES[q]} view: ${prog[q].drawn} of ${prog[q].total} parts drawn`); };
@@ -139,7 +147,7 @@ export function StudioBar() {
         {thumbs[k] ? <img src={thumbs[k]} alt="" /> : null}<span>{VIEW_NAMES[q]}</span><em className={prog[q].drawn === prog[q].total ? "done" : ""}>{prog[q].drawn}/{prog[q].total}</em></button>)}</div>
       <div className="studio-side">
         <button className="mini studio-sheet" onClick={sheet} title="All views side by side in one SVG (model sheet)">⤓ View sheet (SVG)</button>
-        <button className="mini on studio-done" onClick={closeStudio}>✓ Done</button>
+        {embedded ? null : <button className="mini on studio-done" onClick={closeStudio}>✓ Done</button>}
       </div>
     </div>
     <div className="studio-row">
@@ -155,7 +163,7 @@ export function StudioBar() {
       <button className="mini studio-hide" onClick={() => act((s) => hideIn(s, target, sl), "Hide in view", `${who}: hidden in the ${VIEW_NAMES[sl]} view`)} title="Not seen in this view (the far eye from the side...)">∅ Hide here</button>
       <button className="mini studio-clear" onClick={() => act((s) => clearIn(s, target, sl), "Clear view", `${who}: back to the in-between of its neighbours`)} title="Remove this view's own drawing: it shows the in-between of the neighbouring views again">↺ In-between</button>
       <span className="studio-sep" />
-      {T("direct", "Edit points", "drag anchors / handles (D)")}{T("liquify", "Liquify", "push / twirl / bloat the selected part")}{T("xform", "Transform", "scale / rotate / warp the selected part")}{T("viewffd", "✥ Reshape", "an FFD lattice over the part in this view: drag points, FFD shape presets")}{T("pen", "Pen", "draw new shapes (they go into the part)")}{T("paintbrush", "Brush", "paint strokes (they go into the part)")}{T("fitjoints", "Fit joints", "this view's joints to the art")}
+      {T("direct", "Edit points", "drag anchors / handles (D)")}{T("liquify", "Liquify", "push / twirl / bloat the selected part")}{T("xform", "Transform", "scale / rotate / warp the selected part")}{T("viewffd", "✥ Reshape", "an FFD lattice over the part in this view: drag points, FFD shape presets")}{T("curve", "Curvature", "draw / reshape like Illustrator's Curvature tool: drag a point = move it, drag an edge = a new point, double-click = corner / smooth")}{T("pen", "Pen", "draw new shapes (they go into the part)")}{T("paintbrush", "Brush", "paint strokes (they go into the part)")}{T("fitjoints", "Fit joints", "this view's joints to the art")}
       <span className="studio-sep" />
       <label className="prop chk studio-onion" title="The views before (orange) and after (green) as outlines"><input type="checkbox" checked={st.onion} onChange={(e) => { st.set({ onion: e.target.checked }); onionCache.sc = null; }} /><span>Neighbour views</span></label>
       <label className="studio-num" title="How faint the other parts are">Others <input type="range" className="studio-fade" min={0} max={1} step={0.05} value={st.fade} onChange={(e) => st.set({ fade: +e.target.value })} /></label>

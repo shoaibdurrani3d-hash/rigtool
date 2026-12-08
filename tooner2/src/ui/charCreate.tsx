@@ -62,7 +62,7 @@ const TOOLS: [string, string, string][] = [["select", "➤", "Select / move (Alt
   ["|", "", "Deform"], ["xform", "⌇", "Warp / transform: the box handles; Warp bends the selection (style + bend on the right)"], ["liquify", "≋", "Liquify: brush over the selected shapes (push, twirl, pucker, bloat…)"], ["viewffd", "▦", "FFD: a lattice over the selection (or the picked part): drag points, shape presets on the right"]];
 const pickTool = (id: string) => { if (id === "xform") xform.mode = "warp"; S().setTool(id); };
 export function CreateStage() {
-  const tool = useApp((s) => s.tool), [bg, setBg] = useState("#2f3542");
+  const tool = useApp((s) => s.tool), bg = useCreate((q) => q.bg) ?? "#2f3542", setBg = (c: string) => useCreate.setState({ bg: c });      // the page colour while drawing (K3: shared with the Views step)
   useEffect(() => { const id = requestAnimationFrame(() => requestAnimationFrame(fitFrame)); return () => cancelAnimationFrame(id); }, []);
   return <div className="cc-stage">
     <div className="cc-tools">{TOOLS.map(([id, ic, tip], i) => id === "|" ? <i key={"s" + i} className="cc-tsep" title={tip} /> : <button key={id} data-ctool={id} className={tool === id ? "on" : ""} title={tip} onClick={() => pickTool(id)}>{ic}</button>)}</div>

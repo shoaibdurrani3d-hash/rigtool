@@ -138,3 +138,29 @@ export function adoptStrokes(s: Scene, charId: Id, partId: Id | null, ids: Id[],
   out = addNodes(out, moved, pid);
   return { scene: setRig(out, charId, (q) => q), part: pid };
 }
+
+// ---- K3: copy a view, paste it into another (the parts' drawings as they show in that view: their own, or the in-between) ----
+export type ViewCopy = { slot: Slot; shapes: Record<Id, Geom | null> };
+export function copyView(s: Scene, partIds: Id[], slot: Slot, shown?: Slot): ViewCopy {
+  const out: Record<Id, Geom | null> = {};
+  for (const p of partIds) for (const n of shapesOf(s, p)) { const v = drawOf(n)?.views ?? { 0: n.geom }; out[n.id] = slot in v ? v[slot]! : slot === shown ? n.geom : geomAt(v, slot) ?? n.geom; }
+  return { slot, shapes: out };
+}
+// the copied drawings into view `slot` (only these parts' shapes when given); returns how many shapes took it
+export function pasteView(s: Scene, c: ViewCopy, slot: Slot, partIds?: Id[]): { scene: Scene; n: number } {
+  let out = s, k = 0; const only = partIds ? new Set(partIds.flatMap((p) => shapesOf(s, p).map((q) => q.id))) : null;
+  for (const [id, g] of Object.entries(c.shapes)) { const n = out.nodes[id]; if (!n || n.kind !== "shape" || (only && !only.has(id))) continue; const v = drawOf(n)?.views ?? { 0: n.geom }; out = putViews(out, n, { ...v, [slot]: g }); k++; }
+  return { scene: out, n: k };
+}
+// ---- K3: a reference picture per view (behind the character while its views are drawn; kept with the character) ----
+export interface ViewRef { tex: Id; x: number; y: number; w: number; h: number; op: number }      // the picture's box on the page
+export const viewRefsOf = (s: Scene, charId: Id): Partial<Record<Slot, ViewRef>> => ((s.nodes[charId]?.extra as { viewRefs?: Partial<Record<Slot, ViewRef>> } | undefined)?.viewRefs ?? {});
+export function setViewRef(s: Scene, charId: Id, slot: Slot, r: ViewRef | null): Scene {
+  const n = s.nodes[charId]; if (!n) return s; const refs = { ...viewRefsOf(s, charId) }; if (r) refs[slot] = r; else delete refs[slot];
+  return { ...s, nodes: { ...s.nodes, [charId]: { ...n, extra: { ...n.extra, viewRefs: refs } } } };
+}
+// the picture as a shape (display only): a rectangle filled with the picture, one tile exactly
+export function refNode(r: ViewRef, id = "viewref"): ShapeNode {
+  return { id, kind: "shape", name: "Reference", parent: null, visible: true, locked: true, opacity: r.op, depth: 1, t: { x: r.x + r.w / 2, y: r.y + r.h / 2, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: r.w, h: r.h },
+    fill: { type: "texture", tex: r.tex, scale: r.w, angle: 0, ox: -r.w / 2, oy: -r.h / 2, bg: null, tint: "#ffffff", tintAmount: 0 }, stroke: null };
+}

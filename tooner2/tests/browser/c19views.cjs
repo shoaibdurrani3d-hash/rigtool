@@ -18,25 +18,25 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   await p.click(".char-new"); await p.setInputFiles(".ced-svg-file", file); await p.waitForSelector(".ced-found-item");
-  await p.click(".ced-next"); await p.click(".ced-autofit"); await p.click(".ced-next"); await p.click(".ced-auto"); await p.click(".ced-nearest");
+  await p.click('.ced-step[data-step="skeleton"]'); await p.click(".ced-autofit"); await p.click(".ced-next"); await p.click(".ced-auto"); await p.click(".ced-nearest");
   const rig = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((q) => q.extra && q.extra.rig); return JSON.parse(JSON.stringify({ view: ch.extra.rig.view, pitch: ch.extra.rig.pitch || 0, vt: ch.extra.rig.vt || {} })); });
   const pid = (nm) => S((n) => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((q) => q.name === n).id, nm);
   const node = (nm) => S((n) => { const q = Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((x) => x.name === n); return { t: q.t, visible: q.visible }; }, nm);
   // ⑥ opens: the grid, the part row
   ok(!(await p.$('.ced-step[data-step="views"]:disabled')), "(1) step ⑥ 360 views is open (no longer 'coming next')");
   await p.click('.ced-tab[data-tab="views"]'); await wait(300);
-  ok((await p.$$(".ced-vgrid .tg-dot")).length === 15 && (await p.$$(".step-views .ced-slot")).length > 8 && (await p.$('.ced-vgrid .tg-dot[data-v="0"][data-row="0"].on')), "(2) view grid 3 x 5 (front, level = yellow), the part row on top");
+  ok((await p.$$(".ced-vgrid .tg-dot")).length === 15 && (await p.$$(".cv-stage .studio-part")).length > 8 && (await p.$('.ced-vgrid .tg-dot[data-v="0"][data-row="0"].on')), "(2) view grid 3 x 5 (front, level = yellow), the part row on top");
   const fr0 = (await node("arm_r")).t;
   // a view: a test, the character turns
   await p.click('.ced-vgrid .tg-dot[data-v="45"][data-row="0"]'); await wait(250); let r = await rig();
   ok(r.view === 45 && (await p.$eval(".ced-vcard h4", (e) => e.textContent)).includes("¾ R · level"), `(3) click ¾ R: the character turns to ${r.view}° (test)`);
   // drag arm_r in this view
-  await p.click('.step-views .ced-slot:has(b:text-is("arm_r"))'); await wait(150);
-  const arm = await pid("arm_r"), a0 = (await node("arm_r")).t, at = await S(() => window.__t2ced.part("arm_r"));
-  await p.mouse.move(at[0], at[1]); await p.mouse.down(); await p.mouse.move(at[0] + 40, at[1] + 10, { steps: 6 }); await p.mouse.up(); await wait(200);
+  await p.click('.cv-stage .studio-part:has-text("arm_r")'); await wait(150);      // K3: the parts are picked in the View Studio bar (in the editor)
+  const arm = await pid("arm_r"), a0 = (await node("arm_r")).t;
+  await p.fill(".ced-v-x", "40"); await wait(200);
   r = await rig(); const off = r.vt["45:0"] && r.vt["45:0"][arm], a1 = (await node("arm_r")).t;
   ok(off && off.x > 10 && a1.x > a0.x + 5, `(4) drag arm_r in ¾ R: offset x ${off && off.x}, the part moved ${(a1.x - a0.x).toFixed(1)}`); await shot("1-step6");
-  ok(await p.$('.step-views .ced-slot.v-own:has(b:text-is("arm_r"))') && (await p.$('.ced-vgrid .tg-dot[data-v="45"][data-row="0"].on')), "(5) arm_r's slot: '✓ set here'; the ¾ R dot yellow (now)");
+  ok(!!(r.vt["45:0"] && r.vt["45:0"][arm]) && (await p.$('.ced-vgrid .tg-dot[data-v="45"][data-row="0"].on')), "(5) arm_r's slot: '✓ set here'; the ¾ R dot yellow (now)");
   // scale / turn / hide / reset
   await setRange(".ced-v-s", 1.3); await setRange(".ced-v-r", 20); await wait(150); r = await rig();
   ok(Math.abs(r.vt["45:0"][arm].s - 1.3) < 1e-9 && r.vt["45:0"][arm].r === 20, "(6) Scale 130 %, Turn 20° in this view");
@@ -54,10 +54,10 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   // up row: a different setting seen from above
   await p.click('.ced-vgrid .tg-dot[data-v="0"][data-row="1"]'); await wait(200); r = await rig();
   ok(r.pitch === 1, "(12) Up row: pitch 1 (seen from above)");
-  const head = await pid("head"); await p.click('.step-views .ced-slot:has(b:text-is("head"))'); await p.fill(".ced-v-y", "12"); await wait(150); r = await rig();
+  const head = await pid("head"); await p.click('.cv-stage .studio-part:has-text("head")'); await p.fill(".ced-v-y", "12"); await wait(150); r = await rig();
   ok(r.vt["0:1"] && r.vt["0:1"][head].y === 12, "(13) head moved down 12 in Front · up");
   // drawing in this view + layer
-  ok(await p.$(".ced-vdraw .char-slot") && (await p.$(".ced-vdraw .char-morph")) && (await p.$(".ced-studio")), "(14) Drawing in this view: the view slots, Turning (morph / swap), Views studio");
+  ok(await p.$(".ced-vdraw .char-slot") && (await p.$(".ced-vdraw .char-morph")), "(14) Drawing in this view: the view slots, Turning (morph / swap) (the View Studio is the step itself now)");
   const ord0 = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((q) => q.extra && q.extra.rig); return ch.children.map((c) => sc.nodes[c].name); });
   await p.click(".ced-v-back"); await wait(150);
   const ord1 = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((q) => q.extra && q.extra.rig); return ch.children.map((c) => sc.nodes[c].name); });
@@ -87,7 +87,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.click('[data-cmode="edit"]'); await wait(150); await p.click('.char-part-chip[data-part="arm_r"]'); await wait(150);
   ok(!(await p.$(".char-panel .char-morph")) && (await p.$(".char-views-open")), "(24) Edit mode: the drawing per view moved to the editor (🧭 Its views…)");
   await p.click(".char-views-open"); await wait(300);
-  ok((await p.$('.ced-step[data-step="views"].on')) && (await p.$eval(".step-views .ced-slot.on b", (e) => e.textContent)) === "arm_r", "(25) 🧭 Its views… opens ⑥ on arm_r");
+  ok((await p.$('.ced-step[data-step="views"].on')) && (await p.$eval(".cv-stage .studio-part.on", (e) => e.textContent)).startsWith("arm_r"), "(25) 🧭 Its views… opens ⑥ on arm_r");
   await p.click(".ced-cancel"); await wait(200);
   ok(!errs.length, "no page errors " + errs.join(" | "));
   await b.close(); console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);

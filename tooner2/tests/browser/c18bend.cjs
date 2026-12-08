@@ -18,7 +18,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   await p.click(".char-new"); await p.setInputFiles(".ced-svg-file", file); await p.waitForSelector(".ced-found-item");
-  await p.click(".ced-next"); await p.click(".ced-autofit"); await p.click(".ced-next"); await p.click(".ced-auto"); await p.click(".ced-nearest");
+  await p.click('.ced-step[data-step="skeleton"]'); await p.click(".ced-autofit"); await p.click(".ced-next"); await p.click(".ced-auto"); await p.click(".ced-nearest");
   const skin = (nm) => S((n) => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((q) => q.extra && q.extra.rig), part = Object.values(sc.nodes).find((q) => q.parent === ch.id && q.name === n), pr = ch.extra.rig.parts.find((q) => q.node === part.id); return pr && pr.skin ? JSON.parse(JSON.stringify(pr.skin)) : null; }, nm);
   const pose = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((q) => q.extra && q.extra.rig); return JSON.stringify(ch.extra.rig.pose || {}); });
   const armWarp = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, a = Object.values(sc.nodes).find((q) => q.name === "arm_r"), sh = sc.nodes[a.children[0]]; return sh.warp ? { kind: sh.warp.kind, g: sh.warp.g } : null; });

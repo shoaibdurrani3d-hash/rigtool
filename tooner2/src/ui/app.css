@@ -484,7 +484,7 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 /* 🦴 Character Editor (V1 style: one step at a time; cards with bold headings; every setting row lights up on hover) */
 .ced-bg { position: fixed; inset: 0; background: #141519; z-index: 50; display: flex; align-items: center; justify-content: center; }
 .ced-win { width: min(1500px, 96vw); height: min(920px, 95vh); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; display: grid; grid-template-rows: 42px 56px 112px 1fr 54px; grid-template-columns: 1fr 320px; box-shadow: 0 20px 60px #000a; overflow: hidden; }
-.ced-win:not(.step-attach):not(.step-bend):not(.step-views) { grid-template-rows: 42px 56px 0 1fr 54px; } .ced-win:not(.step-attach):not(.step-bend):not(.step-views) .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
+.ced-win:not(.step-attach):not(.step-bend) { grid-template-rows: 42px 56px 0 1fr 54px; } .ced-win:not(.step-attach):not(.step-bend) .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
 /* ⑤ Bend & mesh */
 .step-bend .ced-slot.rigid { opacity: .6; } .step-bend .ced-slot.rigid i { color: var(--dim); } .step-bend .ced-slot.bends i { color: #5fd36f; } .step-bend .ced-slot.rigid:hover, .step-bend .ced-slot.on { opacity: 1; }
 .ced-bendbar { top: 8px; bottom: auto; align-items: center; gap: 10px; padding: 6px 12px; } .ced-bendbar input[type=range] { width: 220px; } .ced-bendbar em { font-style: normal; min-width: 42px; color: #fff; }
@@ -732,3 +732,12 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .bs-pane { display: flex; flex-direction: column; gap: 6px; } .bs-row { display: grid; grid-template-columns: 110px 1fr 56px; align-items: center; gap: 6px; font-size: 12px; } .bs-row code { text-align: right; font-size: 11px; }
 .bs-chk { font-size: 12px; } .bs-seg { display: flex; gap: 3px; } .bs-seg button.on { background: var(--accent); color: #fff; } .bs-line { display: flex; gap: 6px; } .bs-line input { flex: 1; }
 .bs-preview { background: #f4f1ea; border-radius: 6px; }
+/* K3: the 360 views step - the View Studio inside the editor */
+.cv-stage { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--bg); }
+.cv-stage .studio-bar { position: static; margin: 0 0 6px; max-height: 46%; overflow-y: auto; }
+.cv-canvas { flex: 1; position: relative; display: flex; min-height: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); } .cv-canvas .t2-viewport { flex: 1; }
+.cv-fit { position: absolute; z-index: 3; right: 8px; top: 8px; }
+.cv-sw { width: 22px; height: 22px; padding: 0; border-radius: 4px; } .cv-sw.on { outline: 2px solid var(--accent); } .cv-bg-pick { width: 30px; height: 24px; padding: 0; border: none; background: none; }
+.cv-upload .btn { display: inline-block; padding: 5px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); cursor: pointer; } .cv-upload .btn:hover { border-color: var(--accent); }
+.ced-step .ced-opt { font-style: normal; font-size: 9px; opacity: .7; margin-left: 5px; }
+.ced-skel-tabs .ced-btns button.on { background: var(--accent); border-color: var(--accent); color: #fff; }

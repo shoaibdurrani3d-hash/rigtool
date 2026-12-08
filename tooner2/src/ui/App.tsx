@@ -53,7 +53,7 @@ function Splitter({ side, width, onWidth }: { side: "left" | "right"; width: num
 
 export default function App() {
   const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView), timeline = useApp((s) => s.timeline), story = useApp((s) => s.story);
-  const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right")), createOn = useCreate((q) => q.on);      // K2a: the canvas is inside the Character Editor (Create step)
+  const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right")), createOn = useCreate((q) => q.on || q.views);      // K2a: the canvas is inside the Character Editor (Create step)
   useEffect(() => installScrub(), []);
   useEffect(() => {      // every button / checkbox / option clicked flashes, so a click always shows it happened (on / off states stay as their own style)
     const on = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.("button, label.chk, .seg button, select") as HTMLElement | null; if (!el) return; el.classList.remove("t2-clicked"); void el.offsetWidth; el.classList.add("t2-clicked"); window.setTimeout(() => el.classList.remove("t2-clicked"), 450); };

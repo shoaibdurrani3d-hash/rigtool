@@ -572,6 +572,7 @@ sidebar = the focused setting, canvas = the selection).
   together) -> Attach -> Bend & mesh -> Finish. Views before the skeleton: the parts' names give an auto-fitted skeleton in the
   background (adjusted in step 3). View Studio: Curvature pen, background colour, reference picture per view (opacity), each view
   starts from the drawn shapes (auto-turned as today), Copy from view… / Paste into this view, Reshape (FFD) + Clip as now.
+- **K3 DONE 2026-12-08** (see the notes).
 - **K4 Tools everywhere (1 session):** the new pen / curvature / freehand / width / brush / fills / warp / FFD in the side toolbars of
   Environment, Animate and Character, grouped (Draw · Paint · Deform); the older duplicates removed (Pen tool v1, Curve pen, the old
   brush panel…), their shortcuts kept.

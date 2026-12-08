@@ -24,7 +24,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const blue = await p.$eval(".ced-stage canvas", (cv) => { const g = cv.getContext("webgl2") || cv.getContext("webgl"); if (!g) return -1; const w = g.drawingBufferWidth, h = g.drawingBufferHeight, px = new Uint8Array(4); let n = 0; for (let i = 1; i < 10; i++) { g.readPixels(Math.round(w * i / 10), Math.round(h * 0.08), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); if (px[2] > 200 && px[0] < 90) n++; } return n; }).catch(() => -2);
   ok(blue <= 0, "(2) the editor's stage shows only the character (no scene rectangle): " + blue);
   await p.click('.ced-step[data-step="finish"]'); await wait(300);
-  ok(!!(await p.$(".ced-finish .ced-fin-pic img")) && (await p.$$(".ced-step")).length === 7, "(3) Finish: the 7th step, with the front-view picture");
+  ok(!!(await p.$(".ced-finish .ced-fin-pic img")) && (await p.$$(".ced-step")).length === 6, "(3) Finish: the last step (6), with the front-view picture");
   await p.fill(".ced-fin-name", "Hoodie guy"); if (SHOT) await p.screenshot({ path: SHOT + "/k1-finish.png" });
   await p.click(".ced-done"); await wait(600);
   ok(!(await p.$(".ced-win")), "(3) Done closes the editor");

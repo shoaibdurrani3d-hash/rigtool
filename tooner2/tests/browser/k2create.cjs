@@ -52,7 +52,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.click(".cc-next"); await wait(500);
   const after = await S(() => { const sc = window.__t2.useApp.getState().doc.scene, ch = Object.values(sc.nodes).find((n) => n.extra && n.extra.rig); return ch ? { parts: ch.children.map((c) => sc.nodes[c].name), draft: Object.values(sc.nodes).some((n) => n.extra && n.extra.draft), root: sc.root.length } : null; });
   ok(after && !after.draft && after.root === 1 && after.parts.includes("Body") && after.parts.includes("Head") && !after.parts.includes("foot_L"), "(7) Next: a rigged character from the drawn parts (empty parts dropped): " + (after && after.parts.join(",")));
-  ok(!!(await p.$('.ced-step[data-step="skeleton"].on')) && !(await p.$(".t2-vp-away")), "(7) the editor goes on to Skeleton; the canvas is back in the app");
+  ok(!!(await p.$('.ced-step[data-step="views"].on')) && !!(await p.$(".cv-stage .t2-viewport")), "(7) the editor goes on to 360 views (K3: the View Studio has the canvas)");
   ok(!errs.length, "no page errors " + errs.join(" | "));
   await b.close(); console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);
 })();

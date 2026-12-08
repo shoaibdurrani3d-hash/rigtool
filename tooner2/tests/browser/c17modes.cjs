@@ -17,7 +17,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await S(() => { const s = window.__t2.useApp.getState(); s.loadDoc({ ...s.doc, scene: { ...s.doc.scene, frame: { ...s.doc.scene.frame, bg: "#ece6d8" }, nodes: {}, root: [], lights: [], mods: undefined, sun: undefined, anim: { fps: 24, frames: 48, tracks: {} }, world: undefined } }); });
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   await p.click(".char-new"); await p.setInputFiles(".ced-svg-file", file); await p.waitForSelector(".ced-found-item");
-  await p.click(".ced-next"); await p.click(".ced-autofit"); await p.click(".ced-next"); await p.click(".ced-auto"); await p.click(".ced-nearest"); await p.click(".ced-done"); await wait(300);
+  await p.click('.ced-step[data-step="skeleton"]'); await p.click(".ced-autofit"); await p.click(".ced-next"); await p.click(".ced-auto"); await p.click(".ced-nearest"); await p.click(".ced-done"); await wait(300);
   const cid = await S(() => { const a = window.__t2.useApp.getState(), ch = Object.values(a.doc.scene.nodes).find((n) => n.extra && n.extra.rig); a.select([ch.id]); a.setView({ cx: ch.t.x, cy: ch.t.y - 380, zoom: 0.9 }); return ch.id; });
   const st = () => S(() => { const a = window.__t2.useApp.getState(); return { tool: a.tool, rail: [...document.querySelectorAll(".t2-tools .rail-hidden button")].map((q) => q.dataset.tool), on: document.querySelector(".char-mode.on")?.dataset.cmode }; });
   const has = (sel) => p.$(sel).then((x) => !!x);

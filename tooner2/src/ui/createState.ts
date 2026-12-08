@@ -3,16 +3,16 @@
 // part new strokes go into; the display (only the draft, its live mirror, no environment) and the symmetry axis on the overlay.
 import { create } from "zustand";
 import { draftOf, withMirror } from "../core/charDraft";
-import type { Id, Scene } from "../core/types";
+import type { Id, Scene, ShapeNode } from "../core/types";
 
-export const useCreate = create<{ on: boolean; draft: Id | null; active: Id | null }>(() => ({ on: false, draft: null, active: null }));
-let memo: { sc: Scene | null; out: Scene } = { sc: null, out: null as unknown as Scene };
+export const useCreate = create<{ on: boolean; draft: Id | null; active: Id | null; views: boolean; char: Id | null; bg: string | null }>(() => ({ on: false, draft: null, active: null, views: false, char: null, bg: null }));      // views = K3: the Views step has the canvas (View Studio in the editor); bg = the page colour while drawing (not saved)
+let memo: { sc: Scene | null; out: Scene; bg?: string | null } = { sc: null, out: null as unknown as Scene };
 export function createDisplay(sc: Scene): Scene {
   const st = useCreate.getState(); if (!st.on || !st.draft || !sc.nodes[st.draft]) return sc;
-  if (memo.sc === sc) return memo.out;
+  if (memo.sc === sc && memo.bg === st.bg) return memo.out;
   const nodes = { ...sc.nodes }; for (const r of sc.root) if (r !== st.draft && nodes[r]) nodes[r] = { ...nodes[r], visible: false };
-  const out = withMirror({ ...sc, nodes, lights: [], autoLights: false, ground: undefined, world: undefined, mods: undefined, sun: undefined, mapLight: undefined, lookBase: undefined }, st.draft);
-  memo = { sc, out }; return out;
+  const out = withMirror({ ...sc, frame: st.bg ? { ...sc.frame, bg: st.bg } : sc.frame, nodes, lights: [], autoLights: false, ground: undefined, world: undefined, mods: undefined, sun: undefined, mapLight: undefined, lookBase: undefined }, st.draft);
+  memo = { sc, out, bg: st.bg }; return out;
 }
 export function createOverlay(x: CanvasRenderingContext2D, px: number, sc: Scene, view: { cx: number; cy: number; zoom: number }, h: number) {
   const st = useCreate.getState(); if (!st.on || !st.draft) return; const d = draftOf(sc.nodes[st.draft]); if (!d?.sym) return;
@@ -21,7 +21,13 @@ export function createOverlay(x: CanvasRenderingContext2D, px: number, sc: Scene
 }
 // clicks / box selection while Create is on: only the drawing (everything else is hidden there)
 export function inCreate(s: Scene, id: Id): boolean {
-  const st = useCreate.getState(); if (!st.on || !st.draft) return true;
-  for (let n = s.nodes[id]; n; n = n.parent ? s.nodes[n.parent] : (undefined as never)) if (n.id === st.draft) return true;
+  const st = useCreate.getState(), top = st.on ? st.draft : st.views ? st.char : null; if (!top) return true;
+  for (let n = s.nodes[id]; n; n = n.parent ? s.nodes[n.parent] : (undefined as never)) if (n.id === top) return true;
   return false;
+}
+// K3: the Views step - only the character, the page colour chosen there, the view's reference picture behind it
+export function onlyChar(sc: Scene, charId: Id, ref: ShapeNode | null): Scene {
+  const st = useCreate.getState(), nodes = { ...sc.nodes }; for (const r of sc.root) if (r !== charId && nodes[r]) nodes[r] = { ...nodes[r], visible: false };
+  if (ref) nodes[ref.id] = ref;
+  return { ...sc, frame: st.bg ? { ...sc.frame, bg: st.bg } : sc.frame, nodes, root: ref ? [ref.id, ...sc.root] : sc.root, lights: [], autoLights: false, ground: undefined, world: undefined, mods: undefined, sun: undefined, mapLight: undefined, lookBase: undefined };
 }

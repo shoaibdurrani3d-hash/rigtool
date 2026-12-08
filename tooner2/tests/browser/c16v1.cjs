@@ -22,15 +22,16 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   // ① a new character: the three ways in, only step 1 open
   await p.click(".char-new"); await p.waitForSelector(".ced-win.new");
   const st0 = await steps(), cards = await p.$$eval(".cc-start button", (e) => e.map((q) => q.textContent.trim()));      // K2a: step 1 is Create (drawing); the other ways in are on its side
-  ok(st0.join() === "import*,skeleton-,attach-,bones-,bend-,views-,finish-" && cards.length === 3 && (await p.locator(".ced-use-sel").isDisabled()), `(1) ＋ New character: step ① Create only (${st0.join(" ")}); or start from: ${cards.join(" / ")}; "Canvas art" off with nothing selected`); await shot("1-new");
+  ok(st0.join() === "import*,views-,skeleton-,attach-,bend-,finish-" && cards.length === 3 && (await p.locator(".ced-use-sel").isDisabled()), `(1) ＋ New character: step ① Create only (${st0.join(" ")}); or start from: ${cards.join(" / ")}; "Canvas art" off with nothing selected`); await shot("1-new");
   await p.setInputFiles(".ced-svg-file", file); await p.waitForSelector(".ced-found-item"); await wait(300);
   const found = await p.$$eval(".ced-found-item", (e) => e.map((q) => q.querySelector("b").textContent + (q.querySelector("i.ok") ? "✓" : "?")));
-  ok(found.length === 11 && found.includes("scarf?") && found.includes("arm_r✓") && (await steps()).join() === "import*,skeleton,attach,bones,bend,views,finish", `(2) SVG picked inside the editor: ${found.length} parts listed, named ✓ / unnamed ? (${found.filter((q) => q.endsWith("?")).join(" ")}); steps 2-6 open`); await shot("2-import");
+  ok(found.length === 11 && found.includes("scarf?") && found.includes("arm_r✓") && (await steps()).join() === "import*,views,skeleton,attach,bend,finish", `(2) SVG picked inside the editor: ${found.length} parts listed, named ✓ / unnamed ? (${found.filter((q) => q.endsWith("?")).join(" ")}); steps 2-6 open`); await shot("2-import");
   // character card: rename
   await p.fill(".ced-char-name", "Hero"); await p.press(".ced-char-name", "Enter"); await wait(100);
   ok((await rig()).name === "Hero", "(3) Character card: renamed to Hero");
   // ② Skeleton: template cards, Auto-fit
-  await p.click(".ced-next"); await wait(300);
+  await p.click('.ced-step[data-step="skeleton"]');      // K3: 360 views (optional) are step 2 now
+  await wait(300);
   const tpls = await p.$$eval(".ced-tpl", (e) => e.map((q) => q.dataset.tpl + (q.classList.contains("on") ? "*" : ""))), tools2 = await p.$$eval(".ced-tool", (e) => e.map((q) => q.dataset.tool));
   ok(tpls.length === 6 && tpls.includes("biped*") && (await p.$$(".ced-tpl svg")).length === 5 && tools2.join() === "fit,addbone,delete", `(4) ② Skeleton: ${tpls.join(" ")} (pictures), tools ${tools2.join(" ")}`);
   const elbow = async () => { const r = await rig(), b = r.bones.find((q) => q.id === "uaR"), q = b.rest[0]; return [Math.round(q.x + Math.cos(q.ang * Math.PI / 180) * q.len), Math.round(q.y + Math.sin(q.ang * Math.PI / 180) * q.len)]; };
@@ -61,8 +62,8 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const css = await p.evaluate(() => { const h = document.querySelector(".ced-card h4"), row = document.querySelector(".ced-side .ced-row, .ced-side .ced-check"), g = (e, k) => getComputedStyle(e)[k]; return { h: parseFloat(g(h, "fontSize")), w: Number(g(h, "fontWeight")), row: parseFloat(g(row, "fontSize")), bg0: g(row, "backgroundColor") }; });
   await p.hover(".ced-side .ced-row, .ced-side .ced-check"); await wait(200); const bg1 = await p.$eval(".ced-side .ced-row, .ced-side .ced-check", (e) => getComputedStyle(e).backgroundColor);
   ok(css.h >= css.row + 1 && css.h <= css.row + 2 && css.w >= 700 && bg1 !== css.bg0, `(12) card heading ${css.h}px / ${css.w} vs settings ${css.row}px; row hover ${css.bg0} -> ${bg1}`);
-  // ④ IK / FK: box-select bones, lock them together
-  await p.click(".ced-next"); await wait(300);
+  // ④ IK / FK (K3: a tab of the Skeleton step): box-select bones, lock them together
+  await p.click('.ced-step[data-step="skeleton"]'); await wait(200); await p.click('.ced-skel-tabs [data-sub="bones"]'); await wait(300);
   const ua = await S(() => window.__t2ced.bone("uaR", 0.5)), ha = await S(() => window.__t2ced.bone("haR", 0.5)), fa = await S(() => window.__t2ced.bone("faR", 0.5));
   const x1 = Math.max(ua[0], ha[0], fa[0]) + 12, y0 = Math.min(ua[1], ha[1], fa[1]) - 12, y1 = Math.max(ua[1], ha[1], fa[1]) + 12;
   await p.mouse.move(st.x + 90, y0); await p.mouse.down(); await p.mouse.move(x1, y1, { steps: 8 }); await p.mouse.up(); await wait(150);
@@ -76,7 +77,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(neck.role === "extra" && neck.side === "L", `(14) bone card: Role -> ${neck.role}, Side -> ${neck.side} (set back)`); await shot("8-bone");
   // Back / Next / steps done
   const st4 = await steps(); await p.click(".ced-back"); await wait(200); const st3 = await steps();
-  ok(st4.join() === "import✓,skeleton✓,attach✓,bones*,bend,views,finish" && st3.includes("attach*") && !!(await p.$(".ced-slot")), `(15) steps done ✓ (${st4.join(" ")}); ◀ Back -> ${st3.find((q) => q.includes("*"))}`);
+  ok(st4.join() === "import✓,views✓,skeleton*,attach,bend,finish" && st3.includes("views*") && !!(await p.$(".cv-stage")), `(15) steps done ✓ (${st4.join(" ")}); ◀ Back -> ${st3.find((q) => q.includes("*"))}`);
   await p.click(".ced-done"); await wait(150);
   ok(!(await p.$(".ced-win")) && (await rig()).parts.length === 11, "(16) Done: the editor closes, 11 parts attached");
   // a new character cancelled = nothing added

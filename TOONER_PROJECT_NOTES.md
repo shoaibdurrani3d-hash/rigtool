@@ -1434,3 +1434,17 @@ K2b DONE 2026-12-08 (owner: "warp, liquify, FFD"; "don't test any animation pose
   pointer-down detail is 0, so double-click never reached the tools: pen / curvature line end, corner <-> smooth); gen/panel.tsx no
   `window` at load (unit tests importing Character mode).
   Tests: unit widthProfile.test.ts; browser k2bpaint.cjs (+ k2create / k1chars / c16v1 re-run).
+K3 DONE 2026-12-08: the editor's order = Create -> 360 views (optional; Next skips) -> Skeleton + IK/FK (one bar entry: tabs 🦴 Bones /
+  ✋ IK / FK = the old steps "skeleton" / "bones", barStep() maps bones -> skeleton) -> Attach -> Bend & mesh -> Finish. Create's Next goes
+  to the views. The views step = the View Studio INSIDE the editor (ui/viewsStep.tsx ViewsStage: useCreate.views + char -> App shows no
+  canvas of its own and no studio bar; StudioBar embedded (no ✓ Done); the real Viewport; studioDisplay shows only the character, the
+  page colour, this view's reference picture behind it). A character with nothing attached (an imported SVG) gets autoFitPerson +
+  autoAttachByNames when the views open (prepareViews). Leaving the step: studio closed, the view back to the front, the tool / Character
+  mode restored. Side (ViewsSide): Background (page colour while drawing, useCreate.bg, shared with Create, not saved), Reference picture
+  per view (charViews ViewRef in the character's extra.viewRefs[slot] + scene.textures; refNode = a picture-filled rect, display only;
+  opacity, size, nudge, fit, remove), Copy a view (copyView: the shapes' drawings as that view shows them - own or the in-between) ->
+  Paste into this view (pasteView; the picked part only when one is picked); then the old ViewsPanel (embedded: the studio's picked part,
+  real view changes, no ghost / studio button). Studio tools + Curvature pen. Clicks in the views step reach only the character
+  (inCreate uses useCreate.char). Tests: unit viewCopy.test.ts; browser k3views.cjs; c16v1 / c18bend / c19views / k1chars / k2create
+  updated to the new order (c19: parts picked in the studio bar, the part offset typed instead of dragged on the old stage);
+  c17modes navigation updated (not run: Pose mode); guide-video.cjs still uses the old order (not updated).
