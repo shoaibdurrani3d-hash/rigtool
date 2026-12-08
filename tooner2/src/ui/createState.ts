@@ -19,3 +19,9 @@ export function createOverlay(x: CanvasRenderingContext2D, px: number, sc: Scene
   const y0 = view.cy - h / 2 / view.zoom, y1 = view.cy + h / 2 / view.zoom;
   x.save(); x.setLineDash([8 * px, 6 * px]); x.strokeStyle = "rgba(245,200,76,0.9)"; x.lineWidth = 1.5 * px; x.beginPath(); x.moveTo(d.axis, y0); x.lineTo(d.axis, y1); x.stroke(); x.restore();
 }
+// clicks / box selection while Create is on: only the drawing (everything else is hidden there)
+export function inCreate(s: Scene, id: Id): boolean {
+  const st = useCreate.getState(); if (!st.on || !st.draft) return true;
+  for (let n = s.nodes[id]; n; n = n.parent ? s.nodes[n.parent] : (undefined as never)) if (n.id === st.draft) return true;
+  return false;
+}

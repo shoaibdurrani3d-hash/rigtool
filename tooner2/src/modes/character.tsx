@@ -26,6 +26,7 @@ import { viewFfdTool } from "../ui/viewFfd";
 import { SpriteCard, spriteRole } from "../ui/spritePanel";
 import { spriteSetOf } from "../core/sprites";
 import { BrushPanel, paintBrushTool } from "../ui/brushTool";
+import { widthTool } from "../ui/widthTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
 import { Motion3DSide, Motion3DWidget, open3DMotion, useM3 } from "../ui/motion3dPanel";
@@ -814,6 +815,7 @@ const mode: ModeModule = {
     { id: "gradient", label: "Gradient", key: "Shift+G", group: "Paint", sub: ["edit", "face"], hint: "Drag on the selected shape to set its gradient", handler: gradientTool },
     { id: "freehand", label: "Freehand", key: "N", group: "Pens", sub: ["edit", "face"], hint: "Draw freely, smoothed into clean curves", handler: freehandTool },
     { id: "paintbrush", label: "Brush", key: "Shift+B", group: "Paint", sub: ["edit", "face"], hint: "Paint vector brush strokes (settings in the Character views bar)", handler: paintBrushTool },
+    { id: "width", label: "Width", key: "Shift+W", group: "Paint", sub: ["edit", "face"], hint: "Press on a line and drag away from it = thicker there, toward it = thinner (it blends along the line)", handler: widthTool },
     { id: "liquify", label: "Liquify", key: "Shift+Q", group: "Transform", sub: ["edit", "face"], hint: "Brush over the selected part: push, twirl, pucker, bloat, smooth ([ ] = size)", handler: liquifyTool },
     { id: "viewffd", label: "Reshape (FFD)", group: "Transform", sub: ["edit"], studio: true, hint: "Character views: a lattice over the chosen part in this view - drag points (soft falloff), inside = move it, Alt turn, Ctrl scale, FFD shape presets", handler: viewFfdTool },
     { id: "xform", label: "Free transform", key: "Q", group: "Transform", sub: ["object", "edit", "face"], hint: "Scale / rotate / skew / warp the selected part", handler: transformTool },

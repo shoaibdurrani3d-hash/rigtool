@@ -194,7 +194,7 @@ function TextureEditor({ f, setF }: { f: Extract<Paint, { type: "texture" }>; se
   </div>;
 }
 // fill editor: type (none / solid / linear / radial / freeform / pattern), colours, gradient stops, pattern settings. Handles: Gradient tool (G).
-function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: string, f: (n: ShapeNode) => ShapeNode) => void }) {
+export function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field: string, f: (n: ShapeNode) => ShapeNode) => void }) {
   const a = shapes[0], f = a.fill, type = f ? f.type : "none";
   const make = (t: string, n: ShapeNode): Paint | null => {
     const b = geomBox(n.geom), c0 = n.fill?.type === "solid" ? n.fill.color : "#4a7bc0", c1 = "#e9f0ff";

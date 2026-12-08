@@ -11,6 +11,8 @@ import { partsOf, reshapeShapes, shapesBox, shapesOf } from "../core/charViews";
 import { rigOf, nearestSlot, viewSide, VIEW_NAMES } from "../core/rig";
 import { useApp } from "./store";
 import { useStudio } from "./viewStudio";
+import { useCreate } from "./createState";
+import { subtree } from "../core/doc";
 import type { Ptr, ToolHandler } from "./tools";
 
 type St = { n: number; soft: number; pick: string; amount: number; sel: number[] };
@@ -23,6 +25,12 @@ let sess: Sess | null = null, live: Sess | null = null;      // live = the latti
 
 // the shapes it bends: the chosen part's, or every part's (visible ones)
 function targetIds(sc: Scene): { ids: Id[]; key: string; name: string } | null {
+  const cr = useCreate.getState();
+  if (cr.on && cr.draft && sc.nodes[cr.draft]) {      // K2b: the editor's Create step - the selected shapes, else the picked part's
+    const sel = S().selection.filter((q) => sc.nodes[q]), from = sel.length ? sel : cr.active ? [cr.active] : [];
+    const ids = [...new Set(from.flatMap((q) => subtree(sc, q, [])))].filter((q) => sc.nodes[q]?.kind === "shape" && sc.nodes[q].visible);
+    return ids.length ? { ids, key: `create|${from.join(",")}|${V().n}`, name: sel.length ? "the selection" : sc.nodes[cr.active!]?.name ?? "" } : null;
+  }
   const st = useStudio.getState(); if (!st.on || !st.char || !sc.nodes[st.char]) return null;
   const parts = st.part ? [st.part] : partsOf(sc, st.char), ids = parts.flatMap((p) => shapesOf(sc, p).filter((n) => n.visible).map((n) => n.id));
   const r = rigOf(sc.nodes[st.char]), slot = nearestSlot(viewSide(r?.view ?? 0).a);
@@ -54,12 +62,12 @@ function weights(q: Sess, sel: number[]): number[] {
 }
 // write the lattice into the drawing (one undo step)
 function commit(pts: number[], label: string) {
-  const q = session(); if (!q) { S().say("Reshape: pick a part in the Character views bar"); return; }
+  const q = session(); if (!q) { S().say(useCreate.getState().on ? "FFD: select shapes (or pick a part with a drawing)" : "Reshape: pick a part in the Character views bar"); return; }
   const before = S().doc.scene; q.pts = pts; S().setScene(bent(q, pts), label);
   if (S().doc.scene !== before) q.last = S().doc.scene;
 }
 export const vffdOps = {
-  preset(id: string) { const q = session(); if (!q) return; const sh = FFD_SHAPES_ALL.find((x) => x.id === id); if (!sh) return; const add = shapePts(sh, q.n, q.n, V().amount); commit(q.pts.map((v, k) => v + add[k]), "Reshape: " + sh.name); S().say(`${sh.name} - only in this view (Ctrl+Z = undo; ↺ = a fresh lattice)`); },
+  preset(id: string) { const q = session(); if (!q) return; const sh = FFD_SHAPES_ALL.find((x) => x.id === id); if (!sh) return; const add = shapePts(sh, q.n, q.n, V().amount); commit(q.pts.map((v, k) => v + add[k]), "Reshape: " + sh.name); S().say(`${sh.name}${useCreate.getState().on ? "" : " - only in this view"} (Ctrl+Z = undo; ↺ = a fresh lattice)`); },
   fresh() { sess = null; V().set({ sel: [] }); session(); repaint(); S().say("Reshape: a fresh lattice round the shape as it is now"); },
   grid(n: number) { V().set({ n, sel: [] }); sess = null; repaint(); },
 };

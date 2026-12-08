@@ -567,6 +567,7 @@ sidebar = the focused setting, canvas = the selection).
   size, offset, rotation, tint); Brush with custom styles + a Photoshop-style Brush Settings panel (tip shape, size / angle /
   roundness, spacing, shape dynamics, scattering, smoothing, preview stroke); Warp + FFD (default presets + settings only, no motion
   clips).
+- **K2b DONE 2026-12-08** (see the notes; Warp, Liquify and FFD added to Create at the owner's request).
 - **K3 Views step + new order (1 session):** order Create -> 360 views (optional, Skip) -> Skeleton + IK/FK (today's steps 2 and 4
   together) -> Attach -> Bend & mesh -> Finish. Views before the skeleton: the parts' names give an auto-fitted skeleton in the
   background (adjusted in step 3). View Studio: Curvature pen, background colour, reference picture per view (opacity), each view

@@ -255,14 +255,16 @@ export default function Viewport() {
     redraw();
   };
 
+  const clicks = useRef({ t: 0, x: 0, y: 0, n: 0 });
   const onDown = (e: React.PointerEvent) => {
+    { const c = clicks.current, now = performance.now(); c.n = now - c.t < 450 && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 6 ? c.n + 1 : 1; c.t = now; c.x = e.clientX; c.y = e.clientY; }      // pointer-down events carry no click count in Chromium (detail 0): counted here so double-click works in the tools (end a pen line, corner <-> smooth)
     tl.focus = false; if (tl.sel.length) tl.clear();      // keys / Delete act on the canvas again (the key selection is let go)
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     if (e.button === 1 || (e.button === 0 && space.current)) { drag.current = { kind: "pan", x: e.clientX, y: e.clientY, cx: s.view.cx, cy: s.view.cy }; e.preventDefault(); return; }
     if (e.button !== 0) return;
     const h = handler();
-    if (h) { snapRef.scene = s.doc.scene; snapRef.exclude = EDITS_SEL.has(s.tool) ? new Set(s.selection) : new Set(); const p0 = ptr(e); drag.current = { kind: "tool" }; h.down(p0); overlayOnly(); return; }
+    if (h) { snapRef.scene = s.doc.scene; snapRef.exclude = EDITS_SEL.has(s.tool) ? new Set(s.selection) : new Set(); const p0 = { ...ptr(e), detail: Math.max(e.detail || 0, clicks.current.n) }; drag.current = { kind: "tool" }; h.down(p0); overlayOnly(); return; }
     const fh = hasFx(s.doc.scene) ? hitFx(s.doc.scene, s.selection, wx, wy, 10 / s.view.zoom) : null;      // an FX layer pin / handle: pick + drag it
     if (fh) { if (!s.selection.includes(fh.gid)) s.select([fh.gid]); drag.current = { kind: "fx", base: s.doc.scene, h: fh, from: fxOf(s.doc.scene.nodes[fh.gid])!.p, wx, wy, moved: false }; redraw(); return; }
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);

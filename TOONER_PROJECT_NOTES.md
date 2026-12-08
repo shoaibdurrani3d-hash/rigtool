@@ -1420,3 +1420,17 @@ K2a DONE 2026-12-08: the editor's step 1 is now CREATE (label; the step key stay
   double-click a point = corner <-> smooth; drawing as before. Create remembers / restores the tool + Character mode (drawing tools
   switch to Edit mode). Not in K2a: fills / width tool / brush settings / warp + FFD (K2b); a turning preview (front only).
   Tests: unit charDraft.test.ts; browser k2create.cjs; c16v1.cjs updated (start cards moved to the Create side).
+K2b DONE 2026-12-08 (owner: "warp, liquify, FFD"; "don't test any animation poses 3d motion settings now" - creation-only tests until
+  the creation process is finished): the Create tool strip = Draw (8) · Paint (Brush, Width, Gradient) · Deform (Warp = Free transform
+  in Warp mode, Liquify, FFD = the ✥ lattice). The side's top card = the tool's options (TransformPanel, LiquifyPanel noAnim, VffdPanel,
+  Brush: colour, size, ⚙ Brush Settings…, Width: spread); a Paint card for the selected shapes = Panels.FillEditor (exported: solid,
+  linear, radial, freeform, pattern, texture/picture with tile + tint) + outline + line-weight profiles (Even / Taper / Start thin / End
+  thin). core/widthProfile.ts: an open stroke -> a RIBBON (filled outline from its centre line + a width per sample, extra.ribbon) -
+  ui/widthTool.ts (tool "width", Shift+W, in Character mode tools): press on a line, drag away / toward = wider / thinner there, blended
+  along it (smoothstep over Spread x the line's length). ui/brushSettings.tsx: Photoshop-style Brush Settings (presets on top; Brush
+  Tip Shape, Shape Dynamics, Scattering, Transfer, Smoothing; live preview stroke drawn by the brush engine; make a brush from the
+  selection; save) - the same `brush` settings as the Brush tool. viewFfd: in Create the lattice is round the selection (else the picked
+  part). Create clicks / box selection reach only the drawing (hit.ts inCreate). Root fixes: Viewport counts clicks itself (Chromium's
+  pointer-down detail is 0, so double-click never reached the tools: pen / curvature line end, corner <-> smooth); gen/panel.tsx no
+  `window` at load (unit tests importing Character mode).
+  Tests: unit widthProfile.test.ts; browser k2bpaint.cjs (+ k2create / k1chars / c16v1 re-run).

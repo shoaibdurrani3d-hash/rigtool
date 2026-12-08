@@ -17,7 +17,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const info = () => S(() => { const sc = window.__t2.useApp.getState().doc.scene, d = Object.values(sc.nodes).find((n) => n.extra && n.extra.draft); if (!d) return null; return { id: d.id, axis: d.extra.draft.axis, sym: d.extra.draft.sym, root: sc.root.slice(), parts: d.children.map((c) => ({ name: sc.nodes[c].name, id: c, shapes: sc.nodes[c].children.slice() })) }; });
   let d = await info();
   ok((await p.$$(".t2-viewport")).length === 1 && !!(await p.$(".t2-vp-away")) && d && d.parts.length === 10, "(1) ＋ New character: step 1 Create, the real canvas inside the editor (one canvas), a draft with the 10 parts");
-  ok((await p.$$(".cc-tools button")).length === 8 && (await p.$eval(".cc-row.on b", (e) => e.textContent)) === "Body" && (await S(() => window.__t2.useApp.getState().tool)) === "curve", "(1) the drawing tools on the left, Body picked, the Curvature pen on");
+  ok((await p.$$(".cc-tools button")).length === 14 && (await p.$eval(".cc-row.on b", (e) => e.textContent)) === "Body" && (await S(() => window.__t2.useApp.getState().tool)) === "curve", "(1) the drawing tools on the left, Body picked, the Curvature pen on");
   const W = (x, y) => S(([x, y]) => window.__t2.worldToClient(x, y), [x, y]), A = d.axis;
   const click = async (x, y) => { const [cx, cy] = await W(x, y); await p.mouse.click(cx, cy); await wait(60); };
   for (const [x, y] of [[A, 300], [A - 120, 330], [A - 150, 650], [A, 680]]) await click(x, y);

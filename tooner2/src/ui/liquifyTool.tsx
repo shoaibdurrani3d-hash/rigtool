@@ -155,13 +155,14 @@ export function liquifyTool(): ToolHandler {
   };
 }
 
-export function LiquifyPanel() {
+export function LiquifyPanel({ noAnim }: { noAnim?: boolean } = {}) {
   const [, tick] = useState(0), up = () => tick((v) => v + 1);
   return <div className="liquify">
     <div className="dim">Liquify (Shift+Q): brush over the selected shapes</div>
     <div className="seg liq-mode wrap">{LIQ_MODES.map(([m, l]) => <button key={m} data-v={m} className={liquify.mode === m ? "on" : ""} onClick={() => { liquify.mode = m; up(); }}>{l}</button>)}</div>
     <label className="prop slider"><span>Size</span><input type="range" className="liq-size" min={10} max={1200} step={5} value={liquify.size} onChange={(e) => { liquify.size = +e.target.value; up(); }} /><code>{Math.round(liquify.size)}</code></label>
     <label className="prop slider"><span>Strength</span><input type="range" className="liq-strength" min={0.05} max={1} step={0.05} value={liquify.strength} onChange={(e) => { liquify.strength = +e.target.value; up(); }} /><code>{liquify.strength.toFixed(2)}</code></label>
+    {noAnim ? null : <>
     <h5>Animate</h5>
     <label className="prop chk"><input type="checkbox" className="liq-record" checked={liquify.record} onChange={(e) => { liquify.record = e.target.checked; up(); }} /><span>⏺ Motion record (the timeline runs while you brush)</span></label>
     {liquify.record ? <>
@@ -171,6 +172,7 @@ export function LiquifyPanel() {
     </> : null}
     <div className="row"><button className="liq-key" title="Key the outline of the selected shapes at the playhead: liquify at another frame and key again - it morphs between the keys" onClick={() => { const n = keyShapes(); S_().say(n ? `Shape key at frame ${S_().frame} (${n} shape${n > 1 ? "s" : ""})` : "Select shapes first"); }}>◆ Key shape at playhead</button></div>
     <p className="dim">Record: press and brush; recording starts at the playhead and runs while you hold the mouse (other animation plays along); the outline is keyed every N frames. Or key by hand: ◆ Key shape, move the playhead, liquify, and it keys again by itself. Keys morph when the outline has the same points (same brush size); Esc cancels.</p>
+    </>}
     <p className="dim">Push drags the outline along; Twirl / Pucker / Bloat keep working while you hold still. [ and ] change the size. Shapes become paths you can keep editing (D); generated trees become plain shapes.</p>
   </div>;
 }

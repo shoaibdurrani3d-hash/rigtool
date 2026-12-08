@@ -347,7 +347,7 @@ export function QuickScenes() {
     </div>
   );
 }
-(window as unknown as { __t2showAsset?: (a: string) => void }).__t2showAsset = showAsset;      // test hook: open the category of an asset
+if (typeof window !== "undefined") (window as unknown as { __t2showAsset?: (a: string) => void }).__t2showAsset = showAsset;      // test hook: open the category of an asset
 
 // gradient tint over the generator's items (phase 3): across the whole generator or within each item, at an angle, mixed by an amount
 function GradTint({ g, set }: { g: GenGrad | undefined; set: (g: GenGrad | undefined, what: string) => void }) {

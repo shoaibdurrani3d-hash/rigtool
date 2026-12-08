@@ -720,3 +720,15 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .cc-tw { width: 12px; font-style: normal; color: var(--dim); } .cc-cnt { font-size: 10px; color: var(--dim); } .cc-cnt.ok { color: #3ccf7a; }
 .cc-eye { font-style: normal; font-size: 11px; opacity: .8; } .cc-eye.off { opacity: .25; } .cc-ren { flex: 1; min-width: 0; font-size: 12px; }
 .cc-prev img { background: #ece6d8; border: 2px solid #3d4660; border-radius: 6px; }
+/* K2b: the Create step's paint / deform tools and the Brush Settings panel */
+.cc-tsep { display: block; height: 1px; background: var(--line); margin: 3px 2px; }
+.cc-opts .liquify, .cc-opts .xform, .cc-opts .vffd { display: flex; flex-direction: column; gap: 5px; } .cc-opts .vffd .studio-num { display: flex; gap: 6px; align-items: center; } .cc-opts .vffd-hint { font-size: 11px; }
+.cc-paint .prop { display: flex; align-items: center; justify-content: space-between; gap: 6px; } .cc-profiles button { font-size: 11px; }
+.bs-win { position: fixed; z-index: 60; right: 360px; top: 120px; width: 520px; background: #26262c; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 14px 40px #000b; padding: 8px; display: flex; flex-direction: column; gap: 7px; }
+.bs-hd { display: flex; align-items: center; gap: 8px; } .bs-hd .bs-x { margin-left: auto; }
+.bs-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; max-height: 92px; overflow-y: auto; } .bs-presets button { font-size: 11px; padding: 3px; }
+.bs-body { display: grid; grid-template-columns: 150px 1fr; gap: 8px; min-height: 170px; }
+.bs-secs { display: flex; flex-direction: column; gap: 2px; } .bs-secs button { text-align: left; font-size: 12px; } .bs-secs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.bs-pane { display: flex; flex-direction: column; gap: 6px; } .bs-row { display: grid; grid-template-columns: 110px 1fr 56px; align-items: center; gap: 6px; font-size: 12px; } .bs-row code { text-align: right; font-size: 11px; }
+.bs-chk { font-size: 12px; } .bs-seg { display: flex; gap: 3px; } .bs-seg button.on { background: var(--accent); color: #fff; } .bs-line { display: flex; gap: 6px; } .bs-line input { flex: 1; }
+.bs-preview { background: #f4f1ea; border-radius: 6px; }

@@ -2,6 +2,7 @@
 import { affApply, geomBox, pathOf, strokePad, worldAff, type Box } from "../core/geom";
 import { drawOrder, isLocked } from "../core/doc";
 import type { Id, Scene, ShapeNode } from "../core/types";
+import { inCreate } from "./createState";
 
 let ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
 const c2d = () => (ctx ??= typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1).getContext("2d")! : document.createElement("canvas").getContext("2d")!);
@@ -20,7 +21,7 @@ export function hitTest(s: Scene, x: number, y: number, tol = 0): Id | null {
   const list = drawOrder(s), c = c2d();
   for (let i = list.length - 1; i >= 0; i--) {
     const n = list[i];
-    if (isLocked(s, n.id)) continue;
+    if (isLocked(s, n.id) || !inCreate(s, n.id)) continue;
     const b = worldBox(s, n);
     if (x < b.x0 - tol || x > b.x1 + tol || y < b.y0 - tol || y > b.y1 + tol) continue;
     const m = worldAff(s, n), p = pathFor(n);
@@ -34,5 +35,5 @@ export function hitTest(s: Scene, x: number, y: number, tol = 0): Id | null {
 
 export function inBox(s: Scene, box: Box): Id[] {
   const x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1), y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1);
-  return drawOrder(s).filter((n) => { if (isLocked(s, n.id)) return false; const b = worldBox(s, n); return b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1; }).map((n) => n.id);
+  return drawOrder(s).filter((n) => { if (isLocked(s, n.id) || !inCreate(s, n.id)) return false; const b = worldBox(s, n); return b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1; }).map((n) => n.id);
 }
