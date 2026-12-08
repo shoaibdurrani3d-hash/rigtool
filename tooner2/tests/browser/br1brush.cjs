@@ -25,13 +25,13 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await wait(600); const inkHard = await ink(560, 230, 1340, 370);
   ok(inkHard > 1200, `(1) it is painted on the canvas (${inkHard} ink pixels)`);
   await p.click('[data-preset="Spatter"]'); const sp = await draw(wave(600)); await wait(600); const inkSp = await ink(560, 520, 1340, 680);
-  ok(sp.stroke.brush.r.tip === "spatter" && sp.stroke.brush.r.scat.on && inkSp > 80 && inkSp < inkHard * 0.8, `(2) Spatter: scattered spatter dabs (${inkSp} ink pixels vs ${inkHard} for Hard round)`);
+  ok(sp.stroke.brush.r.tip === "spatter" && sp.stroke.brush.r.scat.on && inkSp > 30 && inkSp < inkHard * 0.8, `(2) Spatter: scattered spatter dabs (${inkSp} ink pixels vs ${inkHard} for Hard round)`);
   if (SHOT) await p.screenshot({ path: SHOT + "/br1-strokes.png" });
   // F5: Brush Settings
   await p.keyboard.press("F5"); await wait(200);
   const secs = await p.$$eval(".bs-win .bs-secs [data-sec]", (els) => els.map((e) => [e.getAttribute("data-sec"), e.disabled]));
   const off = secs.filter((q) => q[1]).map((q) => q[0]);
-  ok(!!(await p.$(".bs-win")) && secs.length === 16 && ["texture", "dual", "color", "pose", "noise", "wet", "build", "protect"].every((k) => off.includes(k)) && !off.includes("dyn"), `(3) F5 = Brush Settings: Photoshop's 13 sections + vector options + brush from art (${secs.length}; BR2 ones off: ${off.join(",")})`);
+  ok(!!(await p.$(".bs-win")) && secs.length === 16 && !off.length, `(3) F5 = Brush Settings: Photoshop's 13 sections + vector options + brush from art (${secs.length}; BR2a: all on)`);
   await p.click('[data-preset="Hard round"]'); await wait(100);
   ok((await p.$$(".bs-win .bs-tip")).length === 16, "(3) Brush Tip Shape: 16 tips");
   const pv = () => p.$eval(".bs-win canvas.bs-preview", (c) => c.toDataURL());

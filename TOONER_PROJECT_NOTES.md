@@ -1496,3 +1496,17 @@ BR1 DONE 2026-12-08 (BR plan, mockup m16, approved "vector default, yes abr, x2"
   again; Soft / Hard round = brush strokes); k5presets + stage3j pass. Not done (BR2): Brushes panel (sets, thumbnails, search), Texture,
   Dual Brush, Color Dynamics, Brush Pose, Noise, Wet Edges, Build-up, Protect Texture, options bar, blend modes, .abr import, picture
   tips. BR3: raster Paint layers x2 + Eraser. SVG export of a brush stroke = a plain line (not checked).
+BR2a DONE 2026-12-08: the rest of Photoshop's Brush Settings sections (core/brushEngine.ts + ui/brushSettings.tsx pages, all ticks live).
+  Texture (TexSec: 6 seeded grains canvas / paper / burlap / concrete / noise / wood, invert, scale = tile 128 units x scale, brightness,
+  contrast, 10 modes mapped to "how much paint the grain takes away" (grainAlpha; approximations of Photoshop's blend maths), depth;
+  Texture Each Tip = a depth per dab (minimum, jitter, control), dabs grouped in 8 depth levels, each group grained on its own layer).
+  Dual Brush (DualSec: mode, flip, second tip, size = part of the main size, spacing, scatter, both axes, count; dualDabsOf; the paint
+  stays where the second tip's dabs are - destination-in; Color Dodge / Overlay / Darken keep some everywhere). Color Dynamics (per tip
+  or per stroke, fg / bg jitter + control toward recipe.bg, hue / saturation / brightness jitter, purity; colours rounded to 8 levels so
+  tints cache). Brush Pose (tilt / rotation / pressure for a mouse stroke; Override = for a pen too). Noise and Wet Edges = tip
+  variants (tipFx). Build-up = BrushData.dw (how long the pen rested, from the samples' times) adds flow. Protect Texture = PROTECT.tex
+  (localStorage t2.brushProtect): ticking it adopts the shared grain (or gives it the first time), editing a protected texture changes
+  the shared one; resolved into the stroke's recipe when made (workers never read PROTECT). paintBrushStroke now always paints into its
+  own layer (bbox of the dabs, max 4096 px) before ctx. Brush Settings window: drag the title bar to move it; the preview uses the
+  Shapes colour. Tests: unit brushEngine.test.ts (8); browser br2asections.cjs; br1brush updated (all sections on).
+  Note: tests that import /src/ui/brushTool.tsx need a fresh vite (HMR gives a second module copy after edits).

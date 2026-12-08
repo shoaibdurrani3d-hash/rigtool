@@ -17,7 +17,7 @@ import type { Preset } from "../core/presets";
 import { PresetActions, UserCreatedHead } from "./presetUI";
 import type { Ptr, ToolHandler } from "./tools";
 import { toggleBrushWin, useBrushWin } from "./brushSettings";
-import { DYN0, SCAT0, XFER0, fullRecipe, paintBrushStroke, type BrushData, type DabRecipe } from "../core/brushEngine";
+import { DYN0, SCAT0, XFER0, PROTECT, fullRecipe, paintBrushStroke, type BrushData, type DabRecipe } from "../core/brushEngine";
 
 export interface BrushArt { parts: { name: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }[]; w: number; h: number }      // centred: x along the stroke (-w/2..w/2), y across
 export type BrushKind = "paint" | "art" | "scatter" | "pattern";
@@ -61,7 +61,7 @@ export function savePreset(name: string) { void savePresetStore("brush", name, {
 export function deletePreset(name: string) { const p = presetsOf("brush").find((q) => q.name === name); if (p) void deletePresetStore("brush", p.id); }
 
 const S = () => useApp.getState();
-type Pt = { x: number; y: number; pr: number; tl?: number; tw?: number; wh?: number };
+type Pt = { x: number; y: number; pr: number; tl?: number; tw?: number; wh?: number; t?: number; dw?: number };      // t = time (ms), dw = how long the pen rested there (Build-up)
 // the stroke outline: width along the fitted centre line (pressure, taper, flat nib by direction)
 export function strokeOutline(raw: Pt[], b: BrushSettings, zoom = 1): { nodes: ReturnType<typeof fitPath>; avgPr: number } | null {
   if (raw.length < 2) return null;
@@ -132,7 +132,7 @@ export function shapeStroke(P: [number, number][], b: BrushSettings, seed = 1): 
   return out;
 }
 // BR1: pen samples (pressure, tilt, twist, wheel) evenly along the drawn line (n values, 0..1)
-function resample(P: Pt[], key: "pr" | "tl" | "tw" | "wh", n = 48): number[] {
+function resample(P: Pt[], key: "pr" | "tl" | "tw" | "wh" | "dw", n = 48): number[] {
   const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
   const L = cum[cum.length - 1] || 1, out: number[] = []; let j = 0;
   for (let i = 0; i < n; i++) { const at = (i / (n - 1)) * L; while (j < P.length - 2 && cum[j + 1] < at) j++; const f = cum[j + 1] > cum[j] ? (at - cum[j]) / (cum[j + 1] - cum[j]) : 0, a = P[j][key] ?? 0, b = P[Math.min(P.length - 1, j + 1)][key] ?? a; out.push(Math.round((a * (1 - f) + b * f) * 1000) / 1000); }
@@ -143,12 +143,14 @@ const lineGeom = (P: Pt[]) => ({ type: "bezier" as const, closed: false, nodes: 
 export function brushData(P: Pt[], pen: boolean, seed: number): BrushData {
   const r = recipeOf(brush), d: BrushData = { r: JSON.parse(JSON.stringify(r)), seed, pr: resample(P, "pr") };
   if (pen) { d.tl = resample(P, "tl"); d.tw = resample(P, "tw"); d.wh = resample(P, "wh"); }
+  if (d.r.protect && PROTECT.tex) d.r.tex = { ...PROTECT.tex, on: d.r.tex.on };      // Protect Texture: the shared grain
+  if (d.r.build && P.some((q) => q.dw)) d.dw = resample(P, "dw");
   return d;
 }
 export function paintBrushTool(): ToolHandler {
   let pts: Pt[] = [], lazy: Pt | null = null, hover: Ptr | null = null, cur: Ptr | null = null, zoom = 1, pen = false, timer = 0, seed = 1;
   const pr = (p: Ptr) => (p.pen ? Math.max(0.05, p.pressure) : 1);
-  const at = (p: Ptr): Pt => ({ x: p.wx, y: p.wy, pr: pr(p), tl: p.tilt ?? 0, tw: p.twist ?? 0, wh: p.wheel ?? 1 });
+  const at = (p: Ptr): Pt => ({ x: p.wx, y: p.wy, pr: pr(p), tl: p.tilt ?? 0, tw: p.twist ?? 0, wh: p.wheel ?? 1, t: performance.now() });
   const push = (q: Pt) => { const l = pts[pts.length - 1]; if (!l || Math.hypot(q.x - l.x, q.y - l.y) * zoom > 0.75) pts.push(q); };
   // Photoshop Smoothing: Pulled String = the brush moves only when the string (radius) is pulled tight; else a weighted average lag
   const follow = (q: Pt) => {
@@ -174,6 +176,7 @@ export function paintBrushTool(): ToolHandler {
     up(p) {
       stop(); if (brush.catchEnd && lazy && cur) { const e = at(cur); if (pts.length && Math.hypot(e.x - lazy.x, e.y - lazy.y) > 0) pts.push(e); }      // Catch-up on stroke end
       const P = pts; pts = []; lazy = null; cur = null;
+      for (let i = 0; i < P.length - 1; i++) { const dt = (P[i + 1].t ?? 0) - (P[i].t ?? 0), sp = (Math.hypot(P[i + 1].x - P[i].x, P[i + 1].y - P[i].y) * zoom) / Math.max(1, dt); P[i].dw = Math.max(0, Math.min(1, 1 - sp / 0.15)) * Math.min(1, dt / 400); }      // Build-up: slow / resting = paint keeps flowing
       if (P.length < 2) { if (P.length === 1) P.push({ ...P[0], x: P[0].x + 0.5 }); else return; }
       if (brush.kind && brush.kind !== "paint" && brush.art) {      // a shape brush: a group of the art's shapes along the smoothed stroke
         const xy = fitPath(P.map((q) => [q.x, q.y] as [number, number]), (0.3 + brush.smooth * 4) / zoom), line = sampleNodes(xy, false, 12);

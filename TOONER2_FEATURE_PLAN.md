@@ -560,6 +560,7 @@ replaces the old Brush panel and the K2b 5-section panel. Strokes are dabs of a 
   sections + options bar + ~40 built-in brushes in 5 sets + .abr import; BR3 raster Paint layers + Eraser.
 - **Questions:** default output Vector? .abr import in BR2? Paint layer x2 resolution (or x1)?
 - **BR1 DONE 2026-12-08** (see the notes). NEXT: BR2.
+- **BR2a DONE 2026-12-08:** Texture, Dual Brush, Color Dynamics, Brush Pose, Noise, Wet Edges, Build-up, Protect Texture. NEXT: BR2b (Brushes panel, options bar, ~40 brushes, .abr import, picture tips).
 
 ### K plan - character creation, tools, presets, shortcuts (owner 2026-12-08, with screenshots + an Illustrator Curvature-tool video; mockup tests/browser/mockups-k-create.html -> m15; APPROVED 2026-12-08 "yes approved, start K1, both answers yes": R + X / Y = turn up-down / sideways on characters and 3D objects; saved characters in the app user folder + Export JSON)
 Owner, short: premade characters (stick person, our base character) + add complete SVG characters; the editor's first step = Create
