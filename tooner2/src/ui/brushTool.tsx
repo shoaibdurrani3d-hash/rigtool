@@ -5,7 +5,7 @@
 // turn / offset jitter), Pattern = your art repeated end to end, bending with the stroke. A shape-brush stroke = a group of your art's shapes.
 import { useState } from "react";
 import { addNodes, makeShape, uid } from "../core/doc";
-import type { GroupNode, Paint, Scene, ShapeNode, Stroke } from "../core/types";
+import type { Geom, GroupNode, Paint, Scene, ShapeNode, Stroke } from "../core/types";
 import { geomToPaths, mapPaths, parseD, toD } from "../core/paths";
 import { worldAff, affApply } from "../core/geom";
 import { mapPaint } from "./transformTool";
@@ -18,13 +18,16 @@ import type { Preset } from "../core/presets";
 import type { Ptr, ToolHandler } from "./tools";
 import { base } from "./brushLib";
 import { toggleBrushWin, useBrushWin } from "./brushSettings";
+import { commitPixels, isPaintLayer, layerPixels, newPaintLayer, stampInto } from "../core/paintLayer";
+import { deleteNodes, drawOrder } from "../core/doc";
+import { inCreate } from "./createState";
 import { BrushList, useBrushTick } from "./brushPanel";
 import { DYN0, XFER0, PROTECT, fullRecipe, paintBrushStroke, type BrushData, type DabRecipe } from "../core/brushEngine";
 
 export interface BrushArt { parts: { name: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }[]; w: number; h: number }      // centred: x along the stroke (-w/2..w/2), y across
 export type BrushKind = "paint" | "art" | "scatter" | "pattern";
 export interface BrushSettings { kind?: BrushKind; art?: BrushArt; spacing?: number; jitterSize?: number; jitterRot?: number; jitterOffset?: number; alongPath?: boolean; size: number; hardness: number; opacity: number; tip: "round" | "flat"; angle: number; roundness: number; pressureSize: boolean; pressureOpacity: boolean; taper: number; stabilizer: number; smooth: number;
-  dab?: DabRecipe; join?: boolean; pulled?: boolean; catchUp?: boolean; catchEnd?: boolean; zoomAdj?: boolean; set?: string; blend?: import("../core/types").Blend }      // BR2b: set = its set in the Brushes panel (your presets); blend = the options bar Mode      // BR1: dab = the engine's recipe (Brush Settings); join = vector "Join into one shape" (the older filled outline); pulled / catchUp / catchEnd / zoomAdj = Photoshop's Smoothing options (stabilizer = Smoothing %)
+  dab?: DabRecipe; join?: boolean; pulled?: boolean; catchUp?: boolean; catchEnd?: boolean; zoomAdj?: boolean; set?: string; blend?: import("../core/types").Blend; raster?: boolean; rasterMode?: GlobalCompositeOperation; lockAlpha?: boolean }      // BR3: raster = Output Raster (paint into a Paint layer), its paint mode, Lock transparency      // BR2b: set = its set in the Brushes panel (your presets); blend = the options bar Mode      // BR1: dab = the engine's recipe (Brush Settings); join = vector "Join into one shape" (the older filled outline); pulled / catchUp / catchEnd / zoomAdj = Photoshop's Smoothing options (stabilizer = Smoothing %)
 // BR1: the recipe of a brush (older presets: from their tip / hardness / pressure / taper)
 export function recipeOf(b: BrushSettings): DabRecipe {
   if (b.dab) return fullRecipe(b.dab);
@@ -134,7 +137,53 @@ export function brushData(P: Pt[], pen: boolean, seed: number): BrushData {
   if (d.r.build && P.some((q) => q.dw)) d.dw = resample(P, "dw");
   return d;
 }
-export function paintBrushTool(): ToolHandler {
+// BR3: a raster stroke - into the selected Paint layer, else the topmost visible one (Create: in the drawing), else a new one; the Eraser
+// clears pixels with the same brush. Strokes queue up (each waits for the one before to be written).
+let rasterQueue: Promise<void> = Promise.resolve();
+function rasterStroke(geom: Geom, st: Stroke, erase: boolean) {
+  rasterQueue = rasterQueue.then(async () => {
+    const s0 = S(); let sc = s0.doc.scene;
+    let id = s0.selection.find((q) => isPaintLayer(sc.nodes[q])) ?? [...drawOrder(sc)].reverse().find((n) => isPaintLayer(n) && n.visible && inCreate(sc, n.id))?.id;
+    if (!id) { if (erase) { s0.say("Nothing to erase here: the Eraser works on Paint layers (Brush > Output: Raster)"); return; } const r = await newPaintLayer(sc); sc = r.scene; id = r.id; }
+    const cv = await layerPixels(sc, id);
+    stampInto(sc, id, cv, geom, st, erase ? "destination-out" : brush.rasterMode ?? "source-over", !!brush.lockAlpha && !erase, brush.opacity);
+    const out = await commitPixels(sc, id, cv);
+    S().setScene(out, erase ? "Erase" : "Paint"); S().select([id]);
+  }).catch((e) => S().say("Painting failed: " + (e as Error).message));
+}
+export const eraserTool = () => paintBrushTool(true);
+const strokesIn = (sc: Scene, ids: string[]) => ids.map((id) => sc.nodes[id]).filter((n): n is ShapeNode => n?.kind === "shape" && !!n.stroke?.brush);
+// Rasterize: the selected brush strokes painted into a Paint layer (the selected / topmost one, or a new one), then removed
+export function rasterizeSelected() {
+  rasterQueue = rasterQueue.then(async () => {
+    const s0 = S(); let sc = s0.doc.scene; const list = strokesIn(sc, s0.selection); if (!list.length) { s0.say("Select brush strokes to rasterize"); return; }
+    let id = [...drawOrder(sc)].reverse().find((n) => isPaintLayer(n) && n.visible && inCreate(sc, n.id))?.id;
+    if (!id) { const r = await newPaintLayer(sc); sc = r.scene; id = r.id; }
+    const cv = await layerPixels(sc, id);
+    for (const n of list) {
+      const m = worldAff(sc, n, false), sp = geomToPaths(n.geom)[0]; if (!sp) continue;
+      const nodes = sp.nodes.map((q) => { const [x, y] = affApply(m, q.x, q.y), [ix, iy] = affApply(m, q.x + q.ix, q.y + q.iy), [ox, oy] = affApply(m, q.x + q.ox, q.y + q.oy); return { x, y, ix: ix - x, iy: iy - y, ox: ox - x, oy: oy - y }; });
+      const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+      stampInto(sc, id, cv, { type: "bezier", closed: sp.closed, nodes }, { ...n.stroke!, width: n.stroke!.width * k }, (n.blend && n.blend !== "normal" ? ({ multiply: "multiply", screen: "screen", overlay: "overlay", add: "lighter", color: "color" } as Record<string, GlobalCompositeOperation>)[n.blend] : "source-over") ?? "source-over", false, n.opacity);
+    }
+    let out = await commitPixels(sc, id, cv); out = deleteNodes(out, list.map((n) => n.id));
+    S().setScene(out, "Rasterize"); S().select([id]); S().say(`${list.length} stroke${list.length > 1 ? "s" : ""} painted into "${out.nodes[id].name}"`);
+  });
+}
+// Expand: a brush stroke -> one filled shape (its outline: width from the pen samples, taper, a flat tip by direction) - editable point by point
+export function expandSelected() {
+  const s0 = S(), sc = s0.doc.scene, list = strokesIn(sc, s0.selection); if (!list.length) { s0.say("Select brush strokes to expand"); return; }
+  const nodes = { ...sc.nodes };
+  for (const n of list) {
+    const b = n.stroke!.brush!, r = fullRecipe(b.r), sp = geomToPaths(n.geom)[0]; if (!sp) continue;
+    const pts = sampleNodes(sp.nodes, sp.closed, 12), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const L = cum[cum.length - 1] || 1, pr = b.pr ?? [1], raw = pts.map(([x, y], i) => { const f = (cum[i] / L) * (pr.length - 1), j = Math.floor(f); return { x, y, pr: pr[j] * (1 - (f - j)) + (pr[Math.min(pr.length - 1, j + 1)] ?? pr[j]) * (f - j) }; });
+    const o = strokeOutline(raw, { ...brush, size: n.stroke!.width, taper: r.taper * 2, pressureSize: r.dyn.on && r.dyn.sizeC === "pressure", tip: r.roundness < 0.99 ? "flat" : "round", roundness: r.roundness, angle: r.angle, smooth: 0.05 }, 4); if (!o) continue;
+    nodes[n.id] = { ...n, name: n.name.replace(/^Brush stroke/, "Brush shape"), geom: { type: "bezier", nodes: o.nodes, closed: true }, fill: { type: "solid", color: n.stroke!.color }, stroke: null };
+  }
+  s0.setScene({ ...sc, nodes }, "Expand"); s0.say(`${list.length} stroke${list.length > 1 ? "s" : ""} expanded into filled shapes`);
+}
+export function paintBrushTool(erase = false): ToolHandler {
   let pts: Pt[] = [], lazy: Pt | null = null, hover: Ptr | null = null, cur: Ptr | null = null, zoom = 1, pen = false, timer = 0, seed = 1;
   const pr = (p: Ptr) => (p.pen ? Math.max(0.05, p.pressure) : 1);
   const at = (p: Ptr): Pt => ({ x: p.wx, y: p.wy, pr: pr(p), tl: p.tilt ?? 0, tw: p.twist ?? 0, wh: p.wheel ?? 1, t: performance.now() });
@@ -165,7 +214,7 @@ export function paintBrushTool(): ToolHandler {
       const P = pts; pts = []; lazy = null; cur = null;
       for (let i = 0; i < P.length - 1; i++) { const dt = (P[i + 1].t ?? 0) - (P[i].t ?? 0), sp = (Math.hypot(P[i + 1].x - P[i].x, P[i + 1].y - P[i].y) * zoom) / Math.max(1, dt); P[i].dw = Math.max(0, Math.min(1, 1 - sp / 0.15)) * Math.min(1, dt / 400); }      // Build-up: slow / resting = paint keeps flowing
       if (P.length < 2) { if (P.length === 1) P.push({ ...P[0], x: P[0].x + 0.5 }); else return; }
-      if (brush.kind && brush.kind !== "paint" && brush.art) {      // a shape brush: a group of the art's shapes along the smoothed stroke
+      if (!erase && brush.kind && brush.kind !== "paint" && brush.art) {      // a shape brush: a group of the art's shapes along the smoothed stroke
         const xy = fitPath(P.map((q) => [q.x, q.y] as [number, number]), (0.3 + brush.smooth * 4) / zoom), line = sampleNodes(xy, false, 12);
         const shapes = shapeStroke(line, brush, Math.floor(Math.random() * 1e6)); if (!shapes.length) return;
         const s = S(), gid = uid("g"), g: GroupNode = { id: gid, kind: "group", name: { art: "Art brush stroke", scatter: "Scatter brush stroke", pattern: "Pattern brush stroke" }[brush.kind], parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: shapes.map((n) => n.id) };
@@ -173,7 +222,7 @@ export function paintBrushTool(): ToolHandler {
         return;
       }
       const s = S();
-      if (brush.join) {      // vector "Join into one shape": the older filled outline (editable as one shape)
+      if (brush.join && !erase && !brush.raster) {      // vector "Join into one shape": the older filled outline (editable as one shape)
         const o = strokeOutline(P, brush, zoom); if (!o) return;
         const r = recentre(o.nodes, true), n = makeShape({ type: "bezier", nodes: r.nodes, closed: true }, r.cx, r.cy, s.fillColor, "Brush stroke");
         n.opacity = Math.max(0.02, brush.opacity * (brush.pressureOpacity ? o.avgPr : 1));
@@ -182,6 +231,7 @@ export function paintBrushTool(): ToolHandler {
       }
       // BR1 vector brush stroke: the smoothed centre path + the brush (recipe + pen samples) - the tip is stamped along it when drawn
       const err = (0.3 + brush.smooth * 4) / zoom, centre = P.length > 2 ? fitPath(P.map((q) => [q.x, q.y] as [number, number]), err) : lineGeom(P).nodes;
+      if (erase || brush.raster) { rasterStroke({ type: "bezier", closed: false, nodes: centre }, { color: s.fillColor, width: brush.size, brush: brushData(P, pen, seed) }, erase); return; }      // BR3: raster / Eraser
       const r = recentre(centre, false), n = makeShape({ type: "bezier", nodes: r.nodes, closed: false }, r.cx, r.cy, s.fillColor, "Brush stroke");
       n.fill = null; n.stroke = { color: s.fillColor, width: brush.size, brush: brushData(P, pen, seed) }; n.opacity = brush.opacity; if (brush.blend && brush.blend !== "normal") n.blend = brush.blend;
       s.setScene(addNodes(s.doc.scene, [n]), "Brush stroke"); s.select([n.id]); void p;
@@ -199,7 +249,7 @@ export function paintBrushTool(): ToolHandler {
       const c = S().fillColor, r = recipeOf(brush), shapeB = !!(brush.kind && brush.kind !== "paint" && brush.art);
       if (pts.length > 1) {      // the live stroke: the same dabs it will have (or the outline / art line)
         x.save(); x.globalAlpha = brush.opacity;
-        if (!shapeB && !brush.join) paintBrushStroke(x, lineGeom(pts), { color: c, width: brush.size, brush: brushData(pts, pen, seed) }, 1 / px);
+        if (!shapeB && !brush.join) paintBrushStroke(x, lineGeom(pts), { color: erase ? "#ff5a5a" : c, width: brush.size, brush: brushData(pts, pen, seed) }, 1 / px);      // (the Eraser shows red while dragging)
         else { x.strokeStyle = c; x.lineCap = "round"; x.lineJoin = "round"; x.lineWidth = brush.size; x.beginPath(); pts.forEach((q, i) => (i ? x.lineTo(q.x, q.y) : x.moveTo(q.x, q.y))); x.stroke(); }
         x.restore();
       }
@@ -219,6 +269,12 @@ export function paintBrushTool(): ToolHandler {
 }
 // the Brush tool's side panel (every mode): presets, size, opacity, the output, the Brush Settings window (F5) with every section; make a
 // brush from your art. (BR2 replaces the preset list with the Brushes panel: sets, thumbnails, .abr import.)
+// BR3: the selected brush strokes -> pixels / filled shapes
+function StrokeActions() {
+  const n = useApp((s) => s.selection.filter((id) => { const q = s.doc.scene.nodes[id]; return q?.kind === "shape" && !!q.stroke?.brush; }).length);
+  if (!n) return null;
+  return <div className="row brush-strokes"><span className="dim">{n} brush stroke{n > 1 ? "s" : ""}:</span><button className="brush-rasterize" title="Paint them into a Paint layer (pixels)" onClick={rasterizeSelected}>▦ Rasterize</button><button className="brush-expand" title="Turn them into filled shapes (outline points)" onClick={expandSelected}>◇ Expand</button></div>;
+}
 export function BrushPanel() {
   useBrushTick(); const open = useBrushWin((q) => q.open);
   const [mkKind, setMkKind] = useState<Exclude<BrushKind, "paint">>("art"), [mkName, setMkName] = useState(""), mine = useMyBrushes();
@@ -233,6 +289,7 @@ export function BrushPanel() {
   return <div className="brushopts">
     <button className={"brush-settings-btn" + (open ? " on" : "")} onClick={() => toggleBrushWin()} title="All the brush's settings, as in Photoshop (F5)">▦ Brush Settings… (F5)</button>
     <BrushList />
+    <StrokeActions />
     {shapeB ? <div className="dim brush-kind">Shape brush: {brush.kind === "art" ? "Art (stretched along the stroke)" : brush.kind === "scatter" ? "Scatter (copies along the stroke)" : "Pattern (repeated along the stroke)"}</div> : null}
     <label className="prop slider"><span>Opacity</span><input type="range" className="brush-opacity" min={0.02} max={1} step={0.02} value={brush.opacity} onChange={(e) => { brush.opacity = +e.target.value; brushChanged(); }} /><code>{Math.round(brush.opacity * 100)}%</code></label>
     {shapeB ? null : <label className="prop chk"><input type="checkbox" className="brush-join" checked={!!brush.join} onChange={(e) => { brush.join = e.target.checked; brushChanged(); }} /><span>Join into one shape (a filled outline)</span></label>}

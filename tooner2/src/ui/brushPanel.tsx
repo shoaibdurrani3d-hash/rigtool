@@ -12,9 +12,11 @@ import { savePreset as savePresetStore, renamePreset } from "./presetStore";
 import { PresetActions, UserCreatedHead } from "./presetUI";
 import { toggleBrushWin, useBrushWin } from "./brushSettings";
 import { useApp } from "./store";
+import { GuideButton } from "./guideView";
 import { affApply, geomBox, paintShape, strokePad, worldAff } from "../core/geom";
 import { subtree } from "../core/doc";
 import type { Blend } from "../core/types";
+import { RASTER_MODES } from "../core/paintLayer";
 
 export const useBrushTick = () => { const [, t] = useState(0); useEffect(() => onBrush(() => t((v) => v + 1)), []); };
 let current = "Hard round";      // the brush last picked (lit in the list)
@@ -103,6 +105,7 @@ export function BrushList({ compact }: { compact?: boolean }) {
   const drop = async (set: string, e: React.DragEvent) => { e.preventDefault(); setOver(null); const id = e.dataTransfer.getData("text/brush"), p = mine.find((m) => m.id === id); if (!p) return; await savePreset(p.name, { ...p.s, set: set === "User Created" ? undefined : set }); say(`"${p.name}" moved to ${set}`); };
   const head = (n: string, count: number, user: boolean) => <div className={"bl-set" + (over === n ? " over" : "")} data-set={n} onClick={() => toggle(n)} onDragOver={user ? (e) => { e.preventDefault(); setOver(n); } : undefined} onDragLeave={() => setOver(null)} onDrop={user ? (e) => void drop(n, e) : undefined}>{shut.has(n) ? "▸" : "▾"} <b>{n}</b><span className="dim"> · {count}</span></div>;
   return <div className={"blist" + (compact ? " compact" : "")}>
+    <div className="bl-hd"><GuideButton id="brushes" /><b>Brushes</b><GuideButton id="paint-layers" /><span className="dim">raster / eraser</span></div>
     <label className="bl-row"><span>Size</span><input type="range" className="bl-sizer" min={1} max={500} step={1} value={brush.size} onChange={(e) => { brush.size = +e.target.value; brushChanged(); }} /><code>{Math.round(brush.size)} px</code></label>
     <div className="bl-row"><input className="bl-search" placeholder="🔍 Search brushes" value={q} onChange={(e) => setQ(e.target.value)} /><button className="bl-abr" title="Import Photoshop brushes (.abr): their tips and settings" onClick={() => file.current?.click()}>📂 Import .abr</button>
       <input ref={file} type="file" accept=".abr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importAbrFile(f).then(say, (er) => say("Could not read the .abr file: " + (er as Error).message)); }} /></div>
@@ -124,7 +127,7 @@ export function BrushList({ compact }: { compact?: boolean }) {
 // ---- the options bar ----
 const BLENDS: [Blend, string][] = [["normal", "Normal"], ["multiply", "Multiply"], ["screen", "Screen"], ["overlay", "Overlay"], ["add", "Linear Dodge (Add)"], ["color", "Color"]];
 export function BrushBar() {
-  useBrushTick();
+  useBrushTick(); useApp((s) => s.tool);
   const open = useBrushWin((q) => q.open), [pick, setPick] = useState(false), [sm, setSm] = useState(false), [save, setSave] = useState<string | null>(null);
   const r = recipeOf(brush), shapeB = !!(brush.kind && brush.kind !== "paint" && brush.art);
   const D = (f: (d: ReturnType<typeof ensureDab>) => void) => { f(ensureDab()); brushChanged(); };
@@ -140,14 +143,18 @@ export function BrushBar() {
   const num = (k: string, v: number, set: (x: number) => void, min: number, max: number, unit = "%") => <span className="bb-num" data-k={k}><input type="number" min={min} max={max} value={Math.round(v)} onChange={(e) => set(Math.max(min, Math.min(max, +e.target.value || 0)))} />{unit}</span>;
   const tg = (k: string, on: boolean, f: () => void, ic: string, tip: string) => <button className={"bb-tg" + (on ? " on" : "")} data-k={k} title={tip} onClick={f}>{ic}</button>;
   return <div className="brush-bar" onPointerDown={(e) => e.stopPropagation()}>
+    <GuideButton id={useApp.getState().tool === "eraser" ? "paint-layers" : "brush-bar"} />
     <button className="bb-pick" onClick={() => setPick(!pick)} title="Brushes"><TipIcon s={brush} /><span>{Math.round(brush.size)}</span> ▾</button>
     {pick ? <div className="bb-drop bb-picker"><BrushList compact /></div> : null}
     <button className={"bb-settings" + (open ? " on" : "")} onClick={() => toggleBrushWin()} title="Brush Settings (F5)">▦</button>
     <span className="bb-sep" />
     {shapeB ? <span className="dim">Shape brush ({brush.kind})</span> : <>
-      <span className="seg bb-out"><button className="on" title="Vector brush stroke (default)">✒ Vector</button><button disabled title="Raster paint layers: BR3">▦ Raster</button></span>
+      <span className="seg bb-out"><button data-v="vector" className={brush.raster ? "" : "on"} title="Vector brush stroke (default): its path + this brush, editable" onClick={() => { brush.raster = false; brushChanged(); }}>✒ Vector</button><button data-v="raster" className={brush.raster ? "on" : ""} title="Raster: paint pixels into a Paint layer (2x the canvas)" onClick={() => { brush.raster = true; brushChanged(); }}>▦ Raster</button></span>
+      <button className={"bb-erase" + (useApp.getState().tool === "eraser" ? " on" : "")} title="Eraser (Shift+E): the same brush clears Paint layer pixels" onClick={() => useApp.getState().setTool(useApp.getState().tool === "eraser" ? "paintbrush" : "eraser")}>⌫ Eraser</button>
       <span className="bb-sep" />
-      <label className="bb-l">Mode <select className="bb-mode" value={brush.blend ?? "normal"} onChange={(e) => { brush.blend = e.target.value as Blend; brushChanged(); }}>{BLENDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+      {brush.raster || useApp.getState().tool === "eraser" ? <><label className="bb-l">Mode <select className="bb-mode bb-rmode" value={brush.rasterMode ?? "source-over"} onChange={(e) => { brush.rasterMode = e.target.value as GlobalCompositeOperation; brushChanged(); }}>{RASTER_MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        {tg("lock", !!brush.lockAlpha, () => { brush.lockAlpha = !brush.lockAlpha; brushChanged(); }, "🔒", "Lock transparency: paint only where the Paint layer already has pixels")}</>
+      : <label className="bb-l">Mode <select className="bb-mode" value={brush.blend ?? "normal"} onChange={(e) => { brush.blend = e.target.value as Blend; brushChanged(); }}>{BLENDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
       <label className="bb-l">Opacity {num("opacity", brush.opacity * 100, (x) => { brush.opacity = Math.max(0.02, x / 100); brushChanged(); }, 1, 100)}</label>
       {tg("pOp", r.xfer.on && r.xfer.opC === "pressure", () => D((d) => { const on = !(d.xfer.on && d.xfer.opC === "pressure"); d.xfer.on = on || d.xfer.flowJ > 0 || d.xfer.opJ > 0; d.xfer.opC = on ? "pressure" : "off"; }), "✎", "Pen pressure controls opacity")}
       <label className="bb-l">Flow {num("flow", r.flow * 100, (x) => D((d) => (d.flow = Math.max(0.01, x / 100))), 1, 100)}</label>

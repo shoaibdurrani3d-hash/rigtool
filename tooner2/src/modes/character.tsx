@@ -791,7 +791,7 @@ function Panel() {
 // the active tool's own options, wherever that tool is used (Liquify modes / size / strength, brush settings, transform)
 function ToolOptions({ tool }: { tool: string }) {
   if (tool === "liquify") return <Section id="ch-toolopt-liq" title="💧 Liquify options" defaultOpen><LiquifyPanel /></Section>;
-  if (tool === "paintbrush") return <Section id="ch-toolopt-brush" title="🖌 Brush options" defaultOpen><BrushPanel /></Section>;
+  if (tool === "paintbrush" || tool === "eraser") return <Section id="ch-toolopt-brush" title="🖌 Brush options" defaultOpen><BrushPanel /></Section>;
   if (tool === "xform") return <Section id="ch-toolopt-xform" title="⤢ Transform options" defaultOpen><TransformPanel /></Section>;
   return null;
 }

@@ -12,6 +12,7 @@ import { updateNodes } from "../core/doc";
 import { useApp } from "./store";
 import { PresetActions, UserCreatedHead } from "./presetUI";
 import { useBrush, useBrushTick } from "./brushPanel";
+import { GuideButton } from "./guideView";
 
 export const useBrushWin = create<{ open: boolean }>(() => ({ open: false }));
 export const toggleBrushWin = (on?: boolean) => useBrushWin.setState((q) => ({ open: on ?? !q.open }));
@@ -83,7 +84,7 @@ export function BrushSettingsPanel({ onClose }: { onClose: () => void }) {
     const mv = (q: PointerEvent) => { w.style.left = Math.max(0, r0.left + q.clientX - x0) + "px"; w.style.top = Math.max(0, r0.top + q.clientY - y0) + "px"; w.style.right = "auto"; }, done = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", done); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", done); };
   return <div className="bs-win" onPointerDown={(e) => e.stopPropagation()}>
-    <div className="bs-hd" onPointerDown={drag} title="Drag to move"><b>Brush Settings</b><span className="dim">{shapeB ? `${brush.kind} brush from your art` : `${tipLabel(r.tip)} ${Math.round(brush.size)} · ${brush.join ? "one shape" : "vector stroke"}`}</span>{strokes.length && !shapeB ? <button className="bs-apply" onClick={applySel} title="Repaint the selected brush strokes with these settings">Apply to {strokes.length} selected</button> : null}<button className="bs-x" onClick={onClose}>✕</button></div>
+    <div className="bs-hd" onPointerDown={drag} title="Drag to move"><GuideButton id="brush-settings" /><b>Brush Settings</b><span className="dim">{shapeB ? `${brush.kind} brush from your art` : `${tipLabel(r.tip)} ${Math.round(brush.size)} · ${brush.join ? "one shape" : "vector stroke"}`}</span>{strokes.length && !shapeB ? <button className="bs-apply" onClick={applySel} title="Repaint the selected brush strokes with these settings">Apply to {strokes.length} selected</button> : null}<button className="bs-x" onClick={onClose}>✕</button></div>
     <div className="bs-presets">{BRUSH_PRESETS.map((p) => <button key={p.name} data-preset={p.name} title="Built-in" onClick={() => use(p)}>{p.name}</button>)}</div>
     <UserCreatedHead kind="brush" count={mine.length} />
     {mine.length ? <div className="bs-presets uc-list">{mine.map((p) => <button key={p.id ?? p.name} data-preset={p.name} data-mine="1" title="Your brush (User Created)" onClick={() => use(p)}>★ {p.name}{p.p ? <PresetActions p={p.p} /> : null}</button>)}</div> : null}
@@ -97,6 +98,7 @@ export function BrushSettingsPanel({ onClose }: { onClose: () => void }) {
         <button data-sec="art" className={"bs-li" + (sec === "art" ? " on" : "")} onClick={() => setSec("art")}>★ Brush from your art</button>
       </div>
       <div className="bs-pane" data-pane={sec}>
+        <div className="bs-pane-hd"><GuideButton id={"bs-" + (sec === "dyn" || sec === "scat" || sec === "xfer" || sec === "tip" || sec === "smooth" || sec === "taper" || sec === "join" || sec === "art" ? sec : sec === "texture" ? "texture" : sec === "dual" ? "dual" : sec === "color" ? "color" : sec === "pose" ? "pose" : sec)} /><b>{LIST.find((q) => q[0] === sec)?.[1] ?? (sec === "taper" ? "Taper ends" : sec === "join" ? "Join into one shape" : "Brush from your art")}</b></div>
         {sec === "tip" ? <>
           {shapeB ? <p className="dim">A brush made from your art: Thickness + Spacing here, the rest in "Brush from your art".</p> : <div className="bs-tips">{TIPS.map((t) => <TipThumb key={t} tip={t} on={r.tip === t} pick={() => R((d) => (d.tip = t))} />)}</div>}
           <Sl k="size" label={shapeB ? "Thickness" : "Size"} min={0.5} max={400} step={0.5} val={brush.size} set={(x) => { brush.size = x; up(); }} fmt={(x) => x.toFixed(1) + " px"} />

@@ -1,5 +1,6 @@
 // A collapsible panel section. Open / closed is remembered (localStorage); `force` opens it when it becomes relevant (the active tool's feature).
 import { useEffect, useState, type ReactNode } from "react";
+import { GuideButton } from "./guideView";
 
 const KEY = "t2.sections";
 const load = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
@@ -11,7 +12,7 @@ export function Section({ id, title, force = false, defaultOpen = false, childre
   const toggle = () => { setOpen(!open); save(id, !open); };
   return (
     <section className={"sec" + (open ? " open" : "") + (force ? " hot" : "")} data-sec={id}>
-      <button className="sec-head" onClick={toggle} aria-expanded={open}><span className="chev">{open ? "▾" : "▸"}</span>{title}{note ? <span className="dim sec-note">{note}</span> : null}</button>
+      <button className="sec-head" onClick={toggle} aria-expanded={open}><span className="chev">{open ? "▾" : "▸"}</span><GuideButton id={id} />{title}{note ? <span className="dim sec-note">{note}</span> : null}</button>
       {open ? <div className="sec-body">{children}</div> : null}
     </section>
   );

@@ -1534,3 +1534,24 @@ BR2b DONE 2026-12-08: Brushes panel, options bar, 40 built-in brushes, .abr impo
   Tests: unit abr.test.ts (v2 + v6 files written in Photoshop's layout; raw + RLE); browser br2bbrushes.cjs; updated br1brush,
   br2asections, stage3i, stage3j (presets are Brushes-panel items now; New brush instead of the old save box). NOT verified against
   real Photoshop .abr files (none here) - key names follow GIMP / Krita readers; texture patterns from .abr are not imported.
+BR3 DONE 2026-12-08: raster Paint layers (x2) + Eraser. core/paintLayer.ts: a Paint layer = a frame-sized rect ShapeNode, fill = ONE
+  texture tile (scene.textures PNG at PAINT_RES 2 px per unit; scale = frame width, origin = top left), extra.paint {res, w, h}; so it
+  draws / sorts / bends / saves like any shape. layerPixels (decoded once per picture, cached by texture id - undo = another id = decode
+  again), stampInto (a world-space stroke -> layer local, the dab engine with a canvas composite op: RASTER_MODES = Normal, Behind, Clear,
+  Darken, Multiply, Color Burn, Lighten, Screen, Color Dodge, Linear Dodge, Overlay, Soft / Hard Light, Difference, Exclusion, Hue,
+  Saturation, Color, Luminosity; Lock transparency = source-atop), commitPixels (a new picture per stroke, the old one leaves
+  scene.textures; one undo step). Brush tool: BrushSettings.raster / rasterMode / lockAlpha; up() -> rasterStroke (queued) into the
+  selected Paint layer, else the topmost visible one (Create: inside the drawing), else a new one. Eraser = paintBrushTool(true) (tool
+  "eraser", Shift+E, in the Draw · Paint · Deform strip of every mode and the Create strip): destination-out with the same brush; red
+  while dragging. Options bar: Vector / Raster switch, the raster modes + 🔒 Lock transparency, ⌫ Eraser. Brush panel: with brush strokes
+  selected, ▦ Rasterize (into a Paint layer, strokes removed) and ◇ Expand (strokeOutline -> one filled shape). Tests: browser
+  br3paint.cjs; k2create / k2bpaint (15 Create tools).
+GUIDES 2026-12-08 (owner: "in the settings panel of each feature add a little icon on top left of the section title ... a detail guide;
+  with all the features you add"): ui/guides.ts (Guide { title, intro, options, looks, anim, tips } per section id + aliases) and
+  ui/guideView.tsx (GuideButton = 📖 at the top left of a title, only where a guide exists; GuideHost = the guide view: a list of every
+  guide, options table, "Looks you can make" + "Animation ideas" cards, tips, 🖨 Save as PDF = window.print with a print stylesheet that
+  shows only the guide). Wired: Section titles (every panel section with a guide id), Brush Settings header + each section page, the
+  Brush options bar, the Brushes panel, the Create step cards (tool card by tool, Layers, Symmetry). 28 guides now: Brush, Brush
+  Settings + all 16 section pages, options bar, Brushes panel, Paint layers + Eraser, Curvature pen, Width, Liquify, Free transform /
+  Warp, Reshape (FFD), Layers, Symmetry. RULE from now on: every new feature ships with its guide entry. Older features (generators,
+  world, lights, animate, character steps...) still need guides. Test: browser guides.cjs.

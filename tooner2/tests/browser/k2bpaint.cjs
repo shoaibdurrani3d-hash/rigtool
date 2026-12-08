@@ -21,7 +21,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const sel = () => S(() => window.__t2.useApp.getState().selection.slice());
   const node = (id) => S((id) => window.__t2.useApp.getState().doc.scene.nodes[id], id);
   await p.click('.cc-tools [data-ctool="select"]'); await click(A + 300, 900); ok((await sel()).length === 0, "(1) Create: a click on the hidden scene picks nothing");
-  ok((await p.$$(".cc-tools button")).length === 14 && (await p.$$(".cc-tools .cc-tsep")).length === 2, "(1) the tool strip: Draw · Paint (Brush, Width, Gradient) · Deform (Warp, Liquify, FFD)");
+  ok((await p.$$(".cc-tools button")).length === 15 && (await p.$$(".cc-tools .cc-tsep")).length === 2, "(1) the tool strip: Draw · Paint (Brush, Eraser, Width, Gradient) · Deform (Warp, Liquify, FFD)");
   // a line with the Curvature pen (open: double-click the last point)
   await p.click('.cc-tools [data-ctool="curve"]'); await click(A - 300, 300); await click(A - 220, 380); await click(A - 140, 300, 2); await wait(300);
   let line = (await sel())[0], L = await node(line);

@@ -9,6 +9,7 @@ import { penOptions } from "./tools";
 import { FillEditor } from "./Panels";
 import { toggleBrushWin } from "./brushSettings";
 import { BrushBar } from "./brushPanel";
+import { GuideButton } from "./guideView";
 import { brush } from "./brushTool";
 import { widthOpts } from "./widthTool";
 import { xform } from "./transformTool";
@@ -59,7 +60,7 @@ export function dropDraft() { const st = useCreate.getState(); if (st.draft && S
 
 // ---- the stage: the drawing tools + the real canvas ----
 const TOOLS: [string, string, string][] = [["select", "➤", "Select / move (Alt+drag = a copy)"], ["direct", "◇", "Edit points"], ["pen", "✒", "Pen: click = corner, drag = curve"], ["curve", "∿", "Curvature pen: click = smooth points (Alt = corner); on a shape: drag a point = move it, drag an edge = a new point, double-click a point = corner / smooth"], ["freehand", "✎", "Freehand (Smooth on the right)"], ["rect", "▭", "Rectangle"], ["ellipse", "◯", "Ellipse"], ["polygon", "⬠", "Polygon"],
-  ["|", "", "Paint"], ["paintbrush", "🖌", "Brush: paint strokes (Brush Settings on the right)"], ["width", "⟛", "Width: press on a line, drag away = thicker there, toward it = thinner"], ["gradient", "◐", "Gradient: drag on the selected shape (its fill type in Paint on the right)"],
+  ["|", "", "Paint"], ["paintbrush", "🖌", "Brush: paint strokes (Brush Settings on the right)"], ["eraser", "⌫", "Eraser: clears pixels of Paint layers (Brush > Output: Raster) with the brush"], ["width", "⟛", "Width: press on a line, drag away = thicker there, toward it = thinner"], ["gradient", "◐", "Gradient: drag on the selected shape (its fill type in Paint on the right)"],
   ["|", "", "Deform"], ["xform", "⌇", "Warp / transform: the box handles; Warp bends the selection (style + bend on the right)"], ["liquify", "≋", "Liquify: brush over the selected shapes (push, twirl, pucker, bloat…)"], ["viewffd", "▦", "FFD: a lattice over the selection (or the picked part): drag points, shape presets on the right"]];
 const pickTool = (id: string) => { if (id === "xform") xform.mode = "warp"; S().setTool(id); };
 export function CreateStage() {
@@ -69,7 +70,7 @@ export function CreateStage() {
     <div className="cc-tools">{TOOLS.map(([id, ic, tip], i) => id === "|" ? <i key={"s" + i} className="cc-tsep" title={tip} /> : <button key={id} data-ctool={id} className={tool === id ? "on" : ""} title={tip} onClick={() => pickTool(id)}>{ic}</button>)}</div>
     <div className="cc-canvas" style={{ background: bg }}>
       <div className="cc-bar"><button className={"cc-sym-btn" + (useSym() ? " on" : "")} onClick={toggleSym}>◧ Symmetry: {useSym() ? "on" : "off"}</button>{["#2f3542", "#ece6d8", "#ffffff", "#1d1d21"].map((c) => <button key={c} className={"cc-bg" + (bg === c ? " on" : "")} style={{ background: c }} title="Canvas background (not part of the character)" onClick={() => setBg(c)} />)}<button onClick={fitFrame}>Fit</button></div>
-      {tool === "paintbrush" ? <BrushBar /> : null}
+      {tool === "paintbrush" || tool === "eraser" ? <BrushBar /> : null}
       <Viewport />
     </div>
   </div>;
@@ -115,11 +116,11 @@ export function CreateSide() {
   const addPart = () => { const g: GroupNode = { id: uid("g"), kind: "group", name: "part " + (parts.length + 1), parent: draft, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: [] }; const s0 = S().doc.scene, D = s0.nodes[draft] as GroupNode; S().setScene({ ...s0, nodes: { ...s0.nodes, [g.id]: g, [draft]: { ...D, children: [...D.children, g.id] } } }, "Add part"); pick(g.id); setRen({ id: g.id, name: g.name }); };
   const delPart = () => { if (!active) return; S().setScene(deleteNodes(S().doc.scene, [active]), "Delete part"); useCreate.setState({ active: draftParts(S().doc.scene, draft)[0] ?? null }); };
   return <>
-    <div className="ced-card cc-opts" data-tool={tool}><h4>{TOOLS.find((q) => q[0] === tool)?.[2].split(":")[0] ?? "Tool"}</h4>
+    <div className="ced-card cc-opts" data-tool={tool}><h4><GuideButton id={"tool-" + tool} />{TOOLS.find((q) => q[0] === tool)?.[2].split(":")[0] ?? "Tool"}</h4>
       {["select", "direct", "pen", "curve", "freehand", "rect", "ellipse", "polygon"].includes(tool) ? <label className="ced-row"><span>Fill colour</span><input type="color" className="cc-fill" value={fill} onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></label> : null}
       {tool === "freehand" ? <label className="ced-row"><span>Smooth</span><span className="ced-sv"><input type="range" className="cc-smooth" min={0} max={1} step={0.05} value={smooth} onChange={(e) => { penOptions.smooth = +e.target.value; setSmooth(+e.target.value); }} /><em>{Math.round(smooth * 100)}%</em></span></label> : null}
       {tool === "pen" || tool === "curve" || tool === "freehand" ? <label className="ced-row"><span>Line width</span><span className="ced-sv"><input type="range" className="cc-width" min={1} max={40} value={penOptions.width} onChange={(e) => { penOptions.width = +e.target.value; setSmooth(penOptions.smooth + 0); }} /><em>{penOptions.width}px</em></span></label> : null}
-      {tool === "paintbrush" ? <><label className="ced-row"><span>Colour</span><input type="color" className="cc-fill" value={fill} onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></label>
+      {tool === "paintbrush" || tool === "eraser" ? <><label className="ced-row"><span>Colour</span><input type="color" className="cc-fill" value={fill} onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></label>
         <label className="ced-row"><span>Size</span><span className="ced-sv"><input type="range" className="cc-bsize" min={0.5} max={300} step={0.5} value={brush.size} onChange={(e) => { brush.size = +e.target.value; setSmooth(penOptions.smooth + 0); }} /><em>{brush.size.toFixed(1)}</em></span></label>
         <div className="ced-btns"><button className="cc-brush-settings" onClick={() => toggleBrushWin()}>▦ Brush Settings… (F5)</button></div></> : null}
       {tool === "width" ? <><label className="ced-row"><span>Spread</span><span className="ced-sv"><input type="range" className="cc-wsize" min={0.05} max={1} step={0.05} value={widthOpts.size} onChange={(e) => { widthOpts.size = +e.target.value; setSmooth(penOptions.smooth + 0); }} /><em>{Math.round(widthOpts.size * 100)}%</em></span></label><p className="ced-p">How far along the line a change blends. Profiles for whole lines: Paint › Line weight.</p></> : null}
@@ -129,11 +130,11 @@ export function CreateSide() {
       {tool === "viewffd" ? <><VffdPanel /><p className="ced-p">The lattice covers the selected shapes, or the picked part when nothing is selected.</p></> : null}
       <p className="ced-p">New shapes go into <b>{active && sc.nodes[active] ? sc.nodes[active].name : "—"}</b> (pick a part below). Head and body only here: the face is made in Face mode.</p></div>
     {selShapes.length ? <PaintCard shapes={selShapes} /> : null}
-    <div className="ced-card cc-layers"><h4>Layers <span className="ced-h-note">drag = order · Alt+drag = copy · double-click = rename</span></h4>
+    <div className="ced-card cc-layers"><h4><GuideButton id="create-layers" />Layers <span className="ced-h-note">drag = order · Alt+drag = copy · double-click = rename</span></h4>
       <div className="cc-list">{parts.map((p) => row(p, 0))}</div>
       <div className="ced-btns"><button className="cc-add-part" onClick={addPart}>＋ Part</button><button className="cc-del-part danger" disabled={!active} onClick={delPart}>🗑 Part</button></div>
       {missing.length ? <p className="ced-p cc-missing">Not there (rename a part to one of these, so it binds to its bone): {missing.join(", ")}</p> : <p className="ced-p">Every body part is named: Next binds them to the bones.</p>}</div>
-    <div className="ced-card cc-symm"><h4>Symmetry</h4>
+    <div className="ced-card cc-symm"><h4><GuideButton id="create-symmetry" />Symmetry</h4>
       <label className="ced-check ced-fin-check"><input type="checkbox" className="cc-sym" checked={d.sym} onChange={toggleSym} /> Draw the left half: the right half follows (lighter); arm_L → arm_R</label>
       <div className="ced-btns"><button className="cc-make-real" disabled={!d.sym} title="The mirrored half becomes its own shapes (to change it separately)" onClick={() => S().setScene(makeMirrorReal(S().doc.scene, draft), "Make the mirror real")}>Make real</button><button className="cc-axis" title="The symmetry line through the middle of the selection" disabled={!S().selection.length} onClick={() => { const s0 = S().doc.scene, xs: number[] = []; for (const q of S().selection) for (const id of subtree(s0, q, [])) { const n = s0.nodes[id]; if (n?.kind === "shape") xs.push(n.t.x); } if (xs.length) S().setScene(setDraft(s0, draft, (q) => ({ ...q, axis: (Math.min(...xs) + Math.max(...xs)) / 2 })), "Symmetry line"); }}>Line here</button></div></div>
     <div className="ced-card cc-prev"><h4>Preview</h4>{preview ? <img src={"data:image/svg+xml;utf8," + encodeURIComponent(preview)} width={120} height={120} alt="" /> : null}<p className="ced-p">As it will look (front view, the mirror included). The turn views come after the skeleton.</p></div>

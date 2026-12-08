@@ -5,7 +5,7 @@
 import { makeShape } from "../core/doc";
 import { createTool, curvePenTool, freehandTool, gradientTool, penTool } from "../ui/tools";
 import { anchorTool, directTool } from "../ui/directTool";
-import { paintBrushTool } from "../ui/brushTool";
+import { eraserTool, paintBrushTool } from "../ui/brushTool";
 import { widthTool } from "../ui/widthTool";
 import { transformTool } from "../ui/transformTool";
 import { liquifyTool } from "../ui/liquifyTool";
@@ -31,6 +31,7 @@ export function drawTools(sub?: string[], hint: Partial<Record<string, string>> 
     g({ id: "addpt", group: "Draw", hidden: true, label: "Add anchor point", key: "Shift+=", hint: "Click the outline of the selected shape to add a point", handler: anchorTool("add") }),
     g({ id: "delpt", group: "Draw", hidden: true, label: "Delete anchor point", key: "Shift+-", hint: "Click an anchor of the selected shape to remove it", handler: anchorTool("delete") }),
     g({ id: "paintbrush", group: "Paint", icon: "🖌", label: "Brush", key: "Shift+B", hint: "Paint brush strokes: Brush Settings (tip, dynamics, scattering, transfer, smoothing) + presets in the panel; [ ] = size", handler: paintBrushTool }),
+    g({ id: "eraser", group: "Paint", icon: "⌫", label: "Eraser", key: "Shift+E", hint: "Erase pixels of a Paint layer (raster) with the current brush - every brush, every setting; Brush > Output: Raster paints into Paint layers", handler: eraserTool }),
     g({ id: "width", group: "Paint", icon: "⟛", label: "Width", key: "Shift+W", hint: "Press on a line and drag away from it = thicker there, toward it = thinner (it blends along the line)", handler: widthTool }),
     g({ id: "gradient", group: "Paint", icon: "◐", label: "Gradient", key: "G", hint: "Drag on the selected shape to set its gradient; drag the handles", handler: gradientTool }),
   ];

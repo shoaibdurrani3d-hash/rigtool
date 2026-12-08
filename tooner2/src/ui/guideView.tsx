@@ -1,0 +1,29 @@
+// The 📖 guide button (top left of a section title) and the guide view: what the feature is, every option, looks you can make with it,
+// animation ideas, tips; "Save as PDF" prints just the guide; the list on the left opens any other guide.
+import { create } from "zustand";
+import { guideFor, guideIds } from "./guides";
+
+export const useGuide = create<{ id: string | null }>(() => ({ id: null }));
+export const openGuide = (id: string) => useGuide.setState({ id });
+export function GuideButton({ id }: { id: string }) {
+  if (!guideFor(id)) return null;
+  return <span role="button" tabIndex={0} className="guide-btn" data-guide={id} title="Guide: what each option does, looks and animations you can make" onClick={(e) => { e.stopPropagation(); e.preventDefault(); openGuide(id); }} onPointerDown={(e) => e.stopPropagation()}>📖</span>;
+}
+export function GuideHost() {
+  const id = useGuide((q) => q.id); if (!id) return null;
+  const g = guideFor(id); if (!g) return null;
+  return <div className="guide-bg" onPointerDown={(e) => { if (e.target === e.currentTarget) useGuide.setState({ id: null }); }}>
+    <div className="guide-win" data-guide-open={id}>
+      <div className="guide-list guide-noprint">{guideIds().map((k) => <button key={k} className={guideFor(k) === g ? "on" : ""} onClick={() => openGuide(k)}>{guideFor(k)!.title}</button>)}</div>
+      <div className="guide-doc">
+        <div className="guide-hd"><h2>📖 {g.title}</h2><span className="guide-noprint"><button className="guide-pdf" onClick={() => window.print()} title="Print, or choose 'Save as PDF'">🖨 Save as PDF</button><button className="guide-x" onClick={() => useGuide.setState({ id: null })}>✕</button></span></div>
+        <p className="guide-intro">{g.intro}</p>
+        <h3>Options</h3>
+        <table className="guide-opts"><tbody>{g.options.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table>
+        {g.looks?.length ? <><h3>Looks you can make</h3><div className="guide-cards">{g.looks.map(([k, v]) => <div key={k} className="guide-card"><b>{k}</b><p>{v}</p></div>)}</div></> : null}
+        {g.anim?.length ? <><h3>Animation ideas</h3><div className="guide-cards">{g.anim.map(([k, v]) => <div key={k} className="guide-card anim"><b>{k}</b><p>{v}</p></div>)}</div></> : null}
+        {g.tips?.length ? <><h3>Tips</h3><ul className="guide-tips">{g.tips.map((t) => <li key={t}>{t}</li>)}</ul></> : null}
+      </div>
+    </div>
+  </div>;
+}

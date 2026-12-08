@@ -85,7 +85,7 @@ function Panel() {
       <div className="swatches">{palette.map((c, i) => <button key={c + i} className={"sw" + (c === cur ? " on" : "")} style={{ background: c, outline: c === cur ? "2px solid #fff" : "none" }} title={c} onClick={() => useApp.setState({ fillColor: c })} />)}
         <input type="color" className="sw-pick" value={cur} title="Any colour" onChange={(e) => useApp.setState({ fillColor: e.target.value })} /></div>
       <p className="dim">Rectangle R, Ellipse E, Polygon Y, Star S. Outlines / rounded corners come from the style kit (Look & Light).</p></> },
-    { id: "brushset", title: "Brush · settings & presets", groups: ["Paint"], tools: ["paintbrush"], body: <BrushPanel /> },
+    { id: "brushset", title: "Brush · settings & presets", groups: ["Paint"], tools: ["paintbrush", "eraser"], body: <BrushPanel /> },
     { id: "pens", title: "Pens · options", groups: [], tools: ["pen", "curve", "freehand", "addpt", "delpt"], body: <div className="penopts">
         <label className="prop"><span>Width</span><input type="number" min={0.5} max={200} step={0.5} value={penOptions.width} onChange={(e) => opt("width", Math.max(0.5, +e.target.value) as never)} /></label>
         <div className="dim">Freehand (N)</div>
