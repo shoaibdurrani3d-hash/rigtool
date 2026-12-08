@@ -9,6 +9,7 @@ import { tl } from "./Timeline";
 import { easeKeys, keyFrames, removeKeys } from "../core/anim";
 import { register } from "./shortcuts";
 import { useApp, vp } from "./store";
+import { deletable } from "./createState";
 
 const S = () => useApp.getState();
 export function fitFrame() {
@@ -82,7 +83,7 @@ export function ungroupSel() {
   s.setScene(r.scene, "Ungroup"); s.select(r.ids);
 }
 let clip: Clip | null = null;
-export function copySel(cut = false) { const s = S(), c = copyNodes(s.doc.scene, s.selection); if (!c) return; clip = c; s.say(`${cut ? "Cut" : "Copied"} ${c.roots.length} item(s) - paste in any open file (Ctrl+V)`); if (cut) s.setScene(deleteSelection(s.doc.scene, s.selection), "Cut"); }
+export function copySel(cut = false) { const s = S(), c = copyNodes(s.doc.scene, s.selection); if (!c) return; clip = c; s.say(`${cut ? "Cut" : "Copied"} ${c.roots.length} item(s) - paste in any open file (Ctrl+V)`); if (cut) s.setScene(deleteSelection(s.doc.scene, deletable(s.doc.scene, s.selection)), "Cut"); }
 export function pasteClip(inPlace = false) { const s = S(); if (!clip) { s.say("Nothing copied yet"); return; } const r = pasteNodes(s.doc.scene, clip, inPlace ? 0 : 20, inPlace ? 0 : 20); s.setScene(r.scene, "Paste"); s.select(r.ids); }
 
 export function registerGlobalActions() {
@@ -111,7 +112,7 @@ export function registerGlobalActions() {
   g("snap", "Snapping on / off", ["Ctrl+;"], () => { setSnap({ on: !snapOpts.on }); S().say("Snapping " + (snapOpts.on ? "on" : "off")); });
   g("group", "Group selected", ["Ctrl+G"], groupSel);
   g("ungroup", "Ungroup", ["Ctrl+Shift+G"], ungroupSel);
-  g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (tl.sel.length && (tl.focus || s.timeline)) { const n = tl.sel.length; s.setScene(removeKeys(s.doc.scene, tl.sel), "Delete keys"); tl.sel = []; tl.clear(); s.say(`${n} key${n > 1 ? "s" : ""} deleted (the object stays)`); return; }      /* selected keys go, never the object */ if (s.selection.length) s.setScene(deleteSelection(s.doc.scene, s.selection), "Delete"); });
+  g("delete", "Delete selected", ["Delete", "Backspace", "X"], () => { const s = S(); if (tl.sel.length && (tl.focus || s.timeline)) { const n = tl.sel.length; s.setScene(removeKeys(s.doc.scene, tl.sel), "Delete keys"); tl.sel = []; tl.clear(); s.say(`${n} key${n > 1 ? "s" : ""} deleted (the object stays)`); return; }      /* selected keys go, never the object */ const ids = deletable(s.doc.scene, s.selection); if (ids.length) s.setScene(deleteSelection(s.doc.scene, ids), "Delete"); else if (s.selection.length) s.say("The character and its part layers stay - delete the drawing inside them"); });
   g("duplicate", "Duplicate selected", ["Ctrl+D"], () => { const s = S(); if (!s.selection.length) return; const r = duplicateNodes(s.doc.scene, s.selection); s.setScene(r.scene, "Duplicate"); s.select(r.ids); });
   g("selectAll", "Select all", ["Ctrl+A", "A"], () => { const s = S(); s.select(drawOrder(s.doc.scene).filter((n) => !isLocked(s.doc.scene, n.id)).map((n) => n.id)); });
   const order = (how: Order, label: string) => () => { const s = S(); if (!s.selection.length) return; const next = reorder(s.doc.scene, s.selection, how); if (next === s.doc.scene) { s.say("Locked layers do not move"); return; } s.setScene(next, label); s.say(label); };

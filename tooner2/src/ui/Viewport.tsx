@@ -3,7 +3,7 @@
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { lastPin } from "./boneTool";
 import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
-import { createDisplay, createOverlay } from "./createState";
+import { createDisplay, createOverlay, inCreate, useCreate } from "./createState";
 import { useEffect, useRef, useState } from "react";
 import { clickTarget, duplicateNodes, moveBy, subtree } from "../core/doc";
 import { ghostScene, viewAt } from "../core/anim";
@@ -168,7 +168,7 @@ export default function Viewport() {
     let had = false;      // the overlay is cleared / redrawn only while it shows something (selection, marquee)
     const overlay = (sc: Scene, w: number, h: number, dpr: number) => {
       const c = ov.current!, s = useApp.getState(), v = s.view, d0 = drag.current;
-      const th = toolRef.current?.h, busy = !!th && th.busy();
+      const th = toolRef.current?.h, busy = !!th && (th.busy() || !!th.hovers?.());
       const fxOn = !toolRef.current && !s.playing && hasFx(sc);      // FX layer pins (Select tool)
       const need = meshView.on || useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
@@ -198,7 +198,7 @@ export default function Viewport() {
       }
       const d = drag.current;
       if (fxOn) drawFxHandles(x, px, sc, s.selection);
-      if (meshView.on) drawMeshGrids(x, px, sc);
+      if (meshView.on) drawMeshGrids(x, px, sc, (id) => inCreate(sc, id));      // Create / Views: only this character's grids (a clean slate)
       studioOverlay(x, px, sc); createOverlay(x, px, sc, v, h);
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
@@ -269,7 +269,7 @@ export default function Viewport() {
     if (fh) { if (!s.selection.includes(fh.gid)) s.select([fh.gid]); drag.current = { kind: "fx", base: s.doc.scene, h: fh, from: fxOf(s.doc.scene.nodes[fh.gid])!.p, wx, wy, moved: false }; redraw(); return; }
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
     if (hit) {
-      const item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey);      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
+      const cr = useCreate.getState(), item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey || cr.on);      // Create: the shape itself, never the whole draft      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
       if (e.shiftKey) { s.select(item, s.selection.includes(item[0]) ? "remove" : "add"); return; }
       if (!item.some((id) => s.selection.includes(id))) s.select(item);
       drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false, alt: e.altKey };      // Alt + drag = drag out a copy

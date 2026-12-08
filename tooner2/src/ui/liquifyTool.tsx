@@ -8,6 +8,8 @@ import { readTarget } from "./directTool";
 import { editableShapes } from "./transformTool";
 import { hitTest } from "./hit";
 import { itemOf } from "../core/doc";
+import { affApply, affInv, worldAff } from "../core/geom";
+import { paintPoints, withPaintPoints } from "../core/paintPts";
 import { useApp } from "./store";
 import { newAnim, setKey, toggleTrack, type Key } from "../core/anim";
 import type { Ptr, ToolHandler } from "./tools";
@@ -18,7 +20,7 @@ export const LIQ_MODES: [LiqMode, string][] = [["push", "Push"], ["twirl", "Twir
 // liquify plays back as an animation (the shape morphs between the keys)
 export const liquify = { mode: "push" as LiqMode, size: 120, strength: 0.5, record: false, every: 2, speed: 1 };
 const S = () => useApp.getState();
-interface Work { id: Id; sp: SubPath[]; write: (sp: SubPath[]) => Scene }
+interface Work { id: Id; sp: SubPath[]; write: (sp: SubPath[]) => Scene; pp?: SubPath[] }      // pp = the fill's points (world), bent by the same brush
 
 // one brush dab at (cx, cy); dx / dy = how far the brush moved since the last dab; returns true if anything changed
 export function dab(sp: SubPath[], mode: LiqMode, cx: number, cy: number, r: number, k: number, dx = 0, dy = 0, alt = false, seed = 0): boolean {
@@ -107,10 +109,10 @@ export function liquifyTool(): ToolHandler {
     if (!base || !last) return;
     const dx = p.wx - last.wx, dy = p.wy - last.wy, rad = r(p);
     let changed = false;
-    for (const w of work) if (dab(w.sp, liquify.mode, p.wx, p.wy, rad, liquify.strength, dx, dy, p.alt, seed)) changed = true;
+    for (const w of work) { if (dab(w.sp, liquify.mode, p.wx, p.wy, rad, liquify.strength, dx, dy, p.alt, seed)) changed = true; if (w.pp && liquify.mode !== "smooth") dab(w.pp, liquify.mode, p.wx, p.wy, rad, liquify.strength, dx, dy, p.alt, seed); }
     last = p;
     if (!changed) return;
-    const nodes = { ...base.nodes }; for (const w of work) nodes[w.id] = w.write(w.sp).nodes[w.id];
+    const nodes = { ...base.nodes }; for (const w of work) { const n = w.write(w.sp).nodes[w.id]; nodes[w.id] = w.pp && n.kind === "shape" ? { ...n, fill: withPaintPoints(n.fill, w.pp[0].nodes.map((q) => affApply(affInv(worldAff(base!, n, false)), q.x, q.y) as [number, number])) } : n; }
     base = { ...base, nodes }; S().preview(base);
   };
   const tick = () => { raf = 0; if (pend) step(pend); };
@@ -121,7 +123,8 @@ export function liquifyTool(): ToolHandler {
       orig = S().doc.scene;
       const e = editableShapes(orig, S().selection); base = e.scene;
       if (e.sel) S().select(e.sel);
-      work = e.shapes.map((id) => { const t = readTarget(base!, { kind: "shape", id }); return t ? { id, sp: dense(t.sp, r(p)), write: t.write } : null; }).filter((w): w is Work => !!w);
+      work = e.shapes.map((id): Work | null => { const t = readTarget(base!, { kind: "shape", id }); if (!t) return null; const n = base!.nodes[id], W = n?.kind === "shape" ? worldAff(base!, n, false) : null, pts = n?.kind === "shape" ? paintPoints(n.fill) : [];      // the fill's points (world) bend with the outline
+        return { id, sp: dense(t.sp, r(p)), write: t.write, pp: W && pts.length ? [{ closed: false, nodes: pts.map(([x, y]) => { const [X, Y] = affApply(W, x, y); return { x: X, y: Y, ix: 0, iy: 0, ox: 0, oy: 0 }; }) }] : undefined }; }).filter((w): w is Work => !!w);
       last = p; seed = Math.random() * 100;
       if (liquify.record && work.length) {      // ⏺ record: start at the playhead
         if (!S().timeline) useApp.setState({ timeline: true });

@@ -1460,3 +1460,12 @@ K5 DONE 2026-12-08: presets for brushes, light setups, FFD modifiers, poses, ani
   angles), shown in 3D Motion › Library under a "User Created" chip; applyLibAnim and motion3d libFrames use anyPoseRig so native keys
   play). Tests: unit presets.test.ts; browser k5presets.cjs (brushes + light setups: move-in, save, export file, delete, import, use).
   Not run (owner: creation first): poses / animations / 3D Motion presets in the browser, the FFD editor list.
+FIX ROUND 2026-12-08 (owner video, Create step): the Character Editor fills the whole window (.ced-win 100vw x 100vh). Clean slate:
+  Mesh view grids only for the drawing (drawMeshGrids filter inCreate), the draft undone away = still an empty page (createDisplay),
+  clicks in Create pick the shape itself (clickTarget deep), Delete / Cut keep the draft + its part layers (createState.deletable).
+  Curvature pen like Illustrator: ToolHandler.hovers() = the overlay draws while idle (before, a tool's overlay showed only while
+  busy - the pen's hover never showed); a point within 10 px = picked (ring + filled square + hint), an edge = drawn thick + where the
+  new point goes; an UNSELECTED shape under the pointer is lit and can be dragged at once (curveTarget: hitTest, Create = drawing only).
+  Fills follow the shape: core/paintPts.ts (a fill's control points: freeform points, linear ends, radial centre + rim, picture origin)
+  - FFD in Create (reshapeShapes paint=true) and Liquify (the points go through the same dab) move them; Warp already did (mapPaint).
+  Tests: unit paintPts.test.ts; browser k2fix.cjs (+ k2create, k2bpaint pass). Not run: the Views studio FFD (fill kept there).

@@ -483,7 +483,7 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 /* Character Editor (popup, TOONER2_FEATURE_PLAN.md section 8) */
 /* 🦴 Character Editor (V1 style: one step at a time; cards with bold headings; every setting row lights up on hover) */
 .ced-bg { position: fixed; inset: 0; background: #141519; z-index: 50; display: flex; align-items: center; justify-content: center; }
-.ced-win { width: min(1500px, 96vw); height: min(920px, 95vh); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; display: grid; grid-template-rows: 42px 56px 112px 1fr 54px; grid-template-columns: 1fr 320px; box-shadow: 0 20px 60px #000a; overflow: hidden; }
+.ced-win { width: 100vw; height: 100vh; background: var(--bg); border: 0; border-radius: 0; display: grid; grid-template-rows: 42px 56px 112px 1fr 54px; grid-template-columns: 1fr 320px; box-shadow: 0 20px 60px #000a; overflow: hidden; }
 .ced-win:not(.step-attach):not(.step-bend) { grid-template-rows: 42px 56px 0 1fr 54px; } .ced-win:not(.step-attach):not(.step-bend) .ced-slots { visibility: hidden; padding: 0; border: 0; overflow: hidden; min-height: 0; }
 /* ⑤ Bend & mesh */
 .step-bend .ced-slot.rigid { opacity: .6; } .step-bend .ced-slot.rigid i { color: var(--dim); } .step-bend .ced-slot.bends i { color: #5fd36f; } .step-bend .ced-slot.rigid:hover, .step-bend .ced-slot.on { opacity: 1; }

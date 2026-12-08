@@ -8,7 +8,8 @@ import type { Id, Scene, ShapeNode } from "../core/types";
 export const useCreate = create<{ on: boolean; draft: Id | null; active: Id | null; views: boolean; char: Id | null; bg: string | null }>(() => ({ on: false, draft: null, active: null, views: false, char: null, bg: null }));      // views = K3: the Views step has the canvas (View Studio in the editor); bg = the page colour while drawing (not saved)
 let memo: { sc: Scene | null; out: Scene; bg?: string | null } = { sc: null, out: null as unknown as Scene };
 export function createDisplay(sc: Scene): Scene {
-  const st = useCreate.getState(); if (!st.on || !st.draft || !sc.nodes[st.draft]) return sc;
+  const st = useCreate.getState(); if (!st.on || !st.draft) return sc;
+  if (!sc.nodes[st.draft]) { const nodes = { ...sc.nodes }; for (const r of sc.root) if (nodes[r]) nodes[r] = { ...nodes[r], visible: false }; return { ...sc, nodes, lights: [], autoLights: false, ground: undefined, world: undefined, mods: undefined, sun: undefined }; }      // the draft undone away: still a clean slate, never the scene
   if (memo.sc === sc && memo.bg === st.bg) return memo.out;
   const nodes = { ...sc.nodes }; for (const r of sc.root) if (r !== st.draft && nodes[r]) nodes[r] = { ...nodes[r], visible: false };
   const out = withMirror({ ...sc, frame: st.bg ? { ...sc.frame, bg: st.bg } : sc.frame, nodes, lights: [], autoLights: false, ground: undefined, world: undefined, mods: undefined, sun: undefined, mapLight: undefined, lookBase: undefined }, st.draft);
@@ -18,6 +19,11 @@ export function createOverlay(x: CanvasRenderingContext2D, px: number, sc: Scene
   const st = useCreate.getState(); if (!st.on || !st.draft) return; const d = draftOf(sc.nodes[st.draft]); if (!d?.sym) return;
   const y0 = view.cy - h / 2 / view.zoom, y1 = view.cy + h / 2 / view.zoom;
   x.save(); x.setLineDash([8 * px, 6 * px]); x.strokeStyle = "rgba(245,200,76,0.9)"; x.lineWidth = 1.5 * px; x.beginPath(); x.moveTo(d.axis, y0); x.lineTo(d.axis, y1); x.stroke(); x.restore();
+}
+// Delete / Cut while drawing: the draft and its part layers (Head, Body...) stay - only what was drawn inside them goes
+export function deletable(sc: Scene, ids: Id[]): Id[] {
+  const st = useCreate.getState(), top = st.on ? st.draft : st.views ? st.char : null; if (!top) return ids;
+  return ids.filter((id) => id !== top && !(sc.nodes[id]?.kind === "group" && sc.nodes[id]?.parent === top));
 }
 // clicks / box selection while Create is on: only the drawing (everything else is hidden there)
 export function inCreate(s: Scene, id: Id): boolean {

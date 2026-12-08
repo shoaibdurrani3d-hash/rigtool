@@ -43,9 +43,9 @@ export function detachTarget(sc: Scene, t: Target): { scene: Scene; t: Target } 
   return id ? { scene: r.scene, t: { kind: "shape", id } } : { scene: sc, t };
 }
 export type PointHit = { kind: "anchor"; si: number; i: number } | { kind: "seg"; si: number; i: number; t: number };
-export function pointHit(sc: Scene, t: Target, p: Ptr): PointHit | null {
+export function pointHit(sc: Scene, t: Target, p: Ptr, tol = 7): PointHit | null {
   const r = readTarget(sc, t); if (!r) return null;
-  const T = 7 / p.zoom;
+  const T = tol / p.zoom;
   for (let si = 0; si < r.sp.length; si++) for (let i = 0; i < r.sp[si].nodes.length; i++) { const q = r.sp[si].nodes[i]; if (Math.hypot(p.wx - q.x, p.wy - q.y) < T) return { kind: "anchor", si, i }; }
   const near = nearestSeg(r.sp, p.wx, p.wy);
   return near.d < T ? { kind: "seg", si: near.si, i: near.i, t: near.t } : null;

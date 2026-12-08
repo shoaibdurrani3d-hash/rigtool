@@ -48,7 +48,7 @@ function session(): Sess | null {
   return sess;
 }
 const at = (q: Sess, k: number, pts = q.pts): [number, number] => { const i = k % q.n, j = Math.floor(k / q.n), w = q.B.x1 - q.B.x0, h = q.B.y1 - q.B.y0; return [q.B.x0 + (i / (q.n - 1) + pts[k * 2]) * w, q.B.y0 + (j / (q.n - 1) + pts[k * 2 + 1]) * h]; };
-const bent = (q: Sess, pts: number[]): Scene => reshapeShapes(q.base, q.ids, q.B, (u, v) => cageField(pts, q.n, q.n, "smooth", u, v));
+const bent = (q: Sess, pts: number[]): Scene => reshapeShapes(q.base, q.ids, q.B, (u, v) => cageField(pts, q.n, q.n, "smooth", u, v), useCreate.getState().on);      // Create: the fills bend with the shapes
 // the Soft falloff: 1 on the selected points, smoothly down to 0 at the radius (% of the box)
 function weights(q: Sess, sel: number[]): number[] {
   const out = new Array(q.n * q.n).fill(0), on = new Set(sel), w = q.B.x1 - q.B.x0, h = q.B.y1 - q.B.y0, R = (V().soft / 100) * Math.max(w, h);

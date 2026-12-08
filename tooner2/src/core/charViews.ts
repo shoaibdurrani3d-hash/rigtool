@@ -8,6 +8,7 @@ import { addNodes, subtree, uid } from "./doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "./geom";
 import { geomToPaths, mapPaths, toD } from "./paths";
 import { isSpriteSlot } from "./sprites";
+import { mapPaintPts } from "./paintPts";
 import { SLOTS, autoBindPart, autoTurned, drawOf, frontOnly, geomAt, morphGeom, poseBones, rigOf, setRig, viewRig, viewSide, withPins, type Slot, type ViewClip, type Views } from "./rig";
 
 export const shapesOf = (s: Scene, partId: Id): ShapeNode[] => subtree(s, partId, []).map((q) => s.nodes[q]).filter((q): q is ShapeNode => q?.kind === "shape" && !isSpriteSlot(q));      // (not a sprite's shapes: the rig draws those)
@@ -53,14 +54,14 @@ export function startFromNearest(s: Scene, partIds: Id[], slot: Slot): Scene {
 }
 // Reshape (Views studio ✥ FFD): the shapes bent through a lattice field laid over a box in WORLD space (as they are drawn in this view);
 // the new outlines go into the view the character shows (the rig keeps an edit on its view slot). F(u, v) = the move in box units.
-export function reshapeShapes(s: Scene, ids: Id[], B: { x0: number; y0: number; x1: number; y1: number }, F: (u: number, v: number) => [number, number]): Scene {
+export function reshapeShapes(s: Scene, ids: Id[], B: { x0: number; y0: number; x1: number; y1: number }, F: (u: number, v: number) => [number, number], paint = false): Scene {      // paint = the fill's points bend too (gradients / freeform follow the shape)
   const nodes = { ...s.nodes }, w = B.x1 - B.x0 || 1, h = B.y1 - B.y0 || 1; let hit = false;
   for (const id of ids) {
     const n = s.nodes[id]; if (!n || n.kind !== "shape") continue;
     const W = worldAff(s, n), Wi = affInv(W);
     const f = (x: number, y: number): [number, number] => { const [X, Y] = affApply(W, x, y), d = F((X - B.x0) / w, (Y - B.y0) / h); return affApply(Wi, X + d[0] * w, Y + d[1] * h); };
     const ev = n.geom.type === "path" && n.geom.evenodd;
-    nodes[id] = { ...n, geom: { type: "path", d: toD(mapPaths(geomToPaths(n.geom), f)), ...(ev ? { evenodd: true } : {}) } }; hit = true;
+    nodes[id] = { ...n, geom: { type: "path", d: toD(mapPaths(geomToPaths(n.geom), f)), ...(ev ? { evenodd: true } : {}) }, ...(paint ? { fill: mapPaintPts(n.fill, f) } : {}) }; hit = true;
   }
   return hit ? { ...s, nodes } : s;
 }
