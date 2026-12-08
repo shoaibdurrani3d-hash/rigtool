@@ -88,7 +88,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(!(await p.$(".char-panel .char-morph")) && (await p.$(".char-views-open")), "(24) Edit mode: the drawing per view moved to the editor (🧭 Its views…)");
   await p.click(".char-views-open"); await wait(300);
   ok((await p.$('.ced-step[data-step="views"].on')) && (await p.$eval(".cv-stage .studio-part.on", (e) => e.textContent)).startsWith("arm_r"), "(25) 🧭 Its views… opens ⑥ on arm_r");
-  await p.click(".ced-cancel"); await wait(200);
+  await p.click(".ced-cancel"); if (await p.$('.t2-dialog.ask [data-ask="Don\'t save"]')) await p.click('.t2-dialog.ask [data-ask="Don\'t save"]'); await wait(200);
   ok(!errs.length, "no page errors " + errs.join(" | "));
   await b.close(); console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);
 })();

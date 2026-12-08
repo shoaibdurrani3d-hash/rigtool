@@ -150,7 +150,7 @@ const G: Record<string, Guide> = {
   },
   "paint-layers": {
     title: "Paint layers + Eraser (raster)",
-    intro: "Output: Raster paints pixels instead of vector strokes. They go into a Paint layer - a picture the size of the canvas at 2x resolution. The first raster stroke makes one; later strokes go into the selected Paint layer or the top one.",
+    intro: "Output: Raster paints pixels instead of vector strokes. They go into a Paint layer - a picture at 2x resolution, only as big as what is painted (it grows when you paint past its edge). The first raster stroke makes one; later strokes go into the selected Paint layer or the top one.",
     options: [["Paint layer", "A normal layer in the list: move it, order it, hide it, bend it (FFD / bones / Bend & mesh) like a picture; in the Character Editor it can be a part."], ["Eraser (Shift+E)", "Clears pixels with the current brush - any tip, texture or scatter gives a textured eraser."], ["Paint modes", "Behind, Clear, Darken, Multiply, Color Burn, Lighten, Screen, Color Dodge, Add, Overlay, Soft / Hard Light, Difference, Exclusion, Hue, Saturation, Color, Luminosity."], ["Lock transparency", "Paint only over existing pixels."], ["Rasterize / Expand", "Brush panel, with vector strokes selected."], ["Undo", "Every stroke is one undo step."]],
     looks: [["Soft shading", "Paint a base with Hard round, then Lock transparency + Soft round low flow in Multiply for shadows."], ["Textured erasing", "Eraser with Chalk or Spatter: broken, worn edges."], ["Glow", "Raster + Soft round in Linear Dodge (Add) with a light colour."]],
     anim: [["Animated paint", "Paint on different Paint layers and show them on different frames (layer in / out on the timeline) for frame-by-frame animation."]],
@@ -161,6 +161,12 @@ const G: Record<string, Guide> = {
     intro: "Illustrator's Curvature tool: click to place points and the curve stays smooth through them.",
     options: [["Click", "A smooth point."], ["Alt+click", "A corner point."], ["Double-click", "End the line; click the first point to close it."], ["On a shape", "Hover a point = it lights up (ring), drag it = it moves and the curve stays smooth; hover an edge = it lights up, drag = a new smooth point there; double-click a point = corner / smooth. Works on unselected shapes too."]],
     tips: ["Edits brush strokes too: the brush repaints along the new path."],
+  },
+  "tool-pen": {
+    title: "Pen (P)",
+    intro: "Illustrator's Pen: draw paths point by point, and edit any shape or brush stroke with the same hover states as the Curvature pen.",
+    options: [["Click / drag (drawing)", "Click = a corner point, drag = a smooth point with handles; click the first point to close, double-click / Enter to finish."], ["Near a point", "It lights up with a −: a click deletes it, a drag moves it (nothing is deleted)."], ["Alt+click a point", "Makes it a straight corner (no handles)."], ["Alt+drag a point", "Pulls out its bezier handles (smooth)."], ["Near an edge", "It lights up with a +: a click adds a point there."], ["Unselected shapes", "Hovering lights them up; you can edit them straight away."], ["Shift", "Start a new path even over a shape."]],
+    tips: ["Brush strokes are paths too: the brush repaints along the edited path."],
   },
   "tool-width": { title: "Width tool", intro: "Changes a line's thickness along its length.", options: [["Drag away from a line", "Thicker there (blends along the line)."], ["Drag toward it", "Thinner."], ["Spread", "How far along the line one change blends."], ["Line weight profiles", "Even, Taper, Start thin, End thin."]], looks: [["Comic ink", "Taper profile on outlines, then widen the dark side of shapes."]] },
   liquify: {
@@ -181,6 +187,6 @@ const G: Record<string, Guide> = {
   "create-layers": { title: "Layers (Create step)", intro: "The named body parts of the new character - what you draw goes into the picked part.", options: [["Pick a part", "New shapes go into it."], ["Drag", "Order (top of the list = in front)."], ["Alt+drag", "A copy with its drawing."], ["Double-click", "Rename."], ["+ Part / 🗑 Part", "Add / remove parts."]] },
   "create-symmetry": { title: "Symmetry", intro: "Draw the left half: the right half follows live (lighter); arm_L shapes mirror into arm_R.", options: [["Symmetry on / off", "The live mirror."], ["Make real", "The mirrored half becomes its own shapes."], ["Line here", "Move the mirror axis."]] },
 };
-const ALIAS: Record<string, string> = { brushset: "brush", "ch-toolopt-brush": "brush", "dt-brush": "brush", "tool-paintbrush": "brush", "tool-eraser": "paint-layers", "ch-toolopt-liq": "liquify", "dt-liq": "liquify", "tool-liquify": "liquify", "ch-toolopt-xform": "transform", "dt-xform": "transform", "tool-xform": "transform", pens: "tool-curve", "tool-pen": "tool-curve" };
+const ALIAS: Record<string, string> = { brushset: "brush", "ch-toolopt-brush": "brush", "dt-brush": "brush", "tool-paintbrush": "brush", "tool-eraser": "paint-layers", "ch-toolopt-liq": "liquify", "dt-liq": "liquify", "tool-liquify": "liquify", "ch-toolopt-xform": "transform", "dt-xform": "transform", "tool-xform": "transform", pens: "tool-pen" };
 export const guideFor = (id: string): Guide | undefined => G[ALIAS[id] ?? id];
 export const guideIds = () => Object.keys(G);

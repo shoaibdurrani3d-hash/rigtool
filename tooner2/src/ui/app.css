@@ -787,3 +787,5 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .bs-pane-hd, .bl-hd { display: flex; align-items: center; gap: 4px; font-size: 12px; margin-bottom: 4px; } .bl-hd .dim { font-size: 11px; }
 .ced-card h4 .guide-btn, .sec-head .guide-btn { margin-right: 6px; }
 @media print { body * { visibility: hidden !important; } .guide-bg, .guide-bg * { visibility: visible !important; } .guide-bg { position: absolute; inset: 0; background: #fff; display: block; } .guide-win { width: auto; height: auto; display: block; box-shadow: none; } .guide-noprint { display: none !important; } .guide-doc { overflow: visible; } }
+
+.t2-dialog-bg:not(.rc-bg) { z-index: 96; }      /* questions (save?) also over the Character Editor */

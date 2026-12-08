@@ -21,15 +21,31 @@ async function toDataURL(cv: Cv): Promise<string> {
   const b = await cv.convertToBlob({ type: "image/png" });
   return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 }
-// a new, empty Paint layer over the frame (the caller puts it where it belongs)
-export async function newPaintLayer(s: Scene, name = "Paint layer"): Promise<{ scene: Scene; id: Id }> {
-  const W = s.frame.w, H = s.frame.h, pw = Math.round(W * PAINT_RES), ph = Math.round(H * PAINT_RES), cv = blank(pw, ph);
-  const tex: Texture = { id: uid("pl"), name: name + " pixels", kind: "image", data: await toDataURL(cv), w: pw, h: ph };
-  const n = makeShape({ type: "rect", w: W, h: H }, W / 2, H / 2, "#000", name) as ShapeNode;
+// owner 2026-12-08: a Paint layer is only as big as what is painted on it (+ a margin) and grows when a stroke goes past its edge
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+const MARGIN = 24;
+export async function newPaintLayer(s: Scene, box: Box, name = "Paint layer"): Promise<{ scene: Scene; id: Id }> {
+  const x0 = Math.floor(box.x0 - MARGIN), y0 = Math.floor(box.y0 - MARGIN), W = Math.max(8, Math.ceil(box.x1 + MARGIN) - x0), H = Math.max(8, Math.ceil(box.y1 + MARGIN) - y0);
+  const pw = Math.round(W * PAINT_RES), ph = Math.round(H * PAINT_RES), cv = blank(pw, ph);
+  const tex: Texture = { id: uid("pl"), name: name + " pixels", kind: "image", data: await toDataURL(blank(1, 1)), w: pw, h: ph };
+  const n = makeShape({ type: "rect", w: W, h: H }, x0 + W / 2, y0 + H / 2, "#000", name) as ShapeNode;
   n.fill = { type: "texture", tex: tex.id, scale: W, angle: 0, ox: -W / 2, oy: -H / 2, bg: null, tint: "#ffffff", tintAmount: 0 };
   n.extra = { ...(n.extra ?? {}), paint: { res: PAINT_RES, w: W, h: H } };
   CACHE.set(n.id, { tex: tex.id, cv });
   return { scene: { ...addNodes(s, [n]), textures: { ...(s.textures ?? {}), [tex.id]: tex } }, id: n.id };
+}
+// make the layer cover a world box too (only for an unturned, unscaled layer: else the stroke is clipped to the layer)
+export function growLayer(s: Scene, id: Id, cv: Cv, box: Box): { scene: Scene; cv: Cv } {
+  const n = s.nodes[id] as ShapeNode, P = paintOf(n)!, m = worldAff(s, n, false);
+  if (Math.abs(m[0] - 1) > 1e-6 || Math.abs(m[3] - 1) > 1e-6 || Math.abs(m[1]) > 1e-6 || Math.abs(m[2]) > 1e-6 || n.fill?.type !== "texture") return { scene: s, cv };
+  const lx0 = m[4] - P.w / 2, ly0 = m[5] - P.h / 2, lx1 = lx0 + P.w, ly1 = ly0 + P.h;
+  if (box.x0 >= lx0 && box.y0 >= ly0 && box.x1 <= lx1 && box.y1 <= ly1) return { scene: s, cv };
+  const x0 = Math.floor(Math.min(lx0, box.x0 - MARGIN)), y0 = Math.floor(Math.min(ly0, box.y0 - MARGIN)), x1 = Math.ceil(Math.max(lx1, box.x1 + MARGIN)), y1 = Math.ceil(Math.max(ly1, box.y1 + MARGIN)), W = x1 - x0, H = y1 - y0;
+  const nc = blank(W * P.res, H * P.res); nc.getContext("2d")!.drawImage(cv, (lx0 - x0) * P.res, (ly0 - y0) * P.res);
+  const par = n.parent ? s.nodes[n.parent] : undefined, pi = par ? affInv(worldAff(s, par, false)) : null, [cx, cy] = pi ? affApply(pi, x0 + W / 2, y0 + H / 2) : [x0 + W / 2, y0 + H / 2];
+  const nn: ShapeNode = { ...n, t: { ...n.t, x: cx, y: cy }, geom: { type: "rect", w: W, h: H }, fill: { ...n.fill, scale: W, ox: -W / 2, oy: -H / 2 }, extra: { ...n.extra, paint: { ...P, w: W, h: H } } };
+  CACHE.set(id, { tex: n.fill.tex, cv: nc });
+  return { scene: { ...s, nodes: { ...s.nodes, [id]: nn } }, cv: nc };
 }
 // the layer's pixels (decoded once; again only when its picture changed, e.g. after undo)
 export async function layerPixels(s: Scene, id: Id): Promise<Cv> {
@@ -43,7 +59,8 @@ export async function layerPixels(s: Scene, id: Id): Promise<Cv> {
 export async function commitPixels(s: Scene, id: Id, cv: Cv): Promise<Scene> {
   const n = s.nodes[id] as ShapeNode; if (n.fill?.type !== "texture") return s;
   const old = n.fill.tex, tex: Texture = { id: uid("pl"), name: n.name + " pixels", kind: "image", data: await toDataURL(cv), w: cv.width, h: cv.height };
-  const textures = { ...(s.textures ?? {}), [tex.id]: tex }; delete textures[old];
+  const textures = { ...(s.textures ?? {}), [tex.id]: tex };
+  if (!Object.values(s.nodes).some((q) => q.id !== id && q.kind === "shape" && q.fill?.type === "texture" && q.fill.tex === old)) delete textures[old];      // (a real mirror may share the picture)
   CACHE.set(id, { tex: tex.id, cv });
   return { ...s, textures, nodes: { ...s.nodes, [id]: { ...n, fill: { ...n.fill, tex: tex.id } } } };
 }

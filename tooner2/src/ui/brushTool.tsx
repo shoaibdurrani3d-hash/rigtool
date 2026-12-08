@@ -18,9 +18,11 @@ import type { Preset } from "../core/presets";
 import type { Ptr, ToolHandler } from "./tools";
 import { base } from "./brushLib";
 import { toggleBrushWin, useBrushWin } from "./brushSettings";
-import { commitPixels, isPaintLayer, layerPixels, newPaintLayer, stampInto } from "../core/paintLayer";
+import { commitPixels, growLayer, isPaintLayer, layerPixels, newPaintLayer, stampInto } from "../core/paintLayer";
+import { brushPad } from "../core/brushEngine";
+import { geomBox } from "../core/geom";
 import { deleteNodes, drawOrder } from "../core/doc";
-import { inCreate } from "./createState";
+import { createHooks, inCreate } from "./createState";
 import { BrushList, useBrushTick } from "./brushPanel";
 import { DYN0, XFER0, PROTECT, fullRecipe, paintBrushStroke, type BrushData, type DabRecipe } from "../core/brushEngine";
 
@@ -140,16 +142,20 @@ export function brushData(P: Pt[], pen: boolean, seed: number): BrushData {
 // BR3: a raster stroke - into the selected Paint layer, else the topmost visible one (Create: in the drawing), else a new one; the Eraser
 // clears pixels with the same brush. Strokes queue up (each waits for the one before to be written).
 let rasterQueue: Promise<void> = Promise.resolve();
+const pendingRaster: { geom: Geom; st: Stroke; erase: boolean }[] = [];      // drawn on the overlay until written (no gap on screen)
+const strokeBox = (geom: Geom, st: Stroke) => { const b = geomBox(geom), pad = brushPad(st); return { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad }; };
 function rasterStroke(geom: Geom, st: Stroke, erase: boolean) {
+  const job = { geom, st, erase }; pendingRaster.push(job);
   rasterQueue = rasterQueue.then(async () => {
-    const s0 = S(); let sc = s0.doc.scene;
+    const s0 = S(); let sc = s0.doc.scene, box = strokeBox(geom, st);
     let id = s0.selection.find((q) => isPaintLayer(sc.nodes[q])) ?? [...drawOrder(sc)].reverse().find((n) => isPaintLayer(n) && n.visible && inCreate(sc, n.id))?.id;
-    if (!id) { if (erase) { s0.say("Nothing to erase here: the Eraser works on Paint layers (Brush > Output: Raster)"); return; } const r = await newPaintLayer(sc); sc = r.scene; id = r.id; }
-    const cv = await layerPixels(sc, id);
+    if (!id) { if (erase) { s0.say("Nothing to erase here: the Eraser works on Paint layers (Brush > Output: Raster)"); return; } const r = await newPaintLayer(sc, box); sc = r.scene; id = r.id; }
+    let cv = await layerPixels(sc, id);
+    if (!erase) { const g = growLayer(sc, id, cv, box); sc = g.scene; cv = g.cv; }
     stampInto(sc, id, cv, geom, st, erase ? "destination-out" : brush.rasterMode ?? "source-over", !!brush.lockAlpha && !erase, brush.opacity);
     const out = await commitPixels(sc, id, cv);
-    S().setScene(out, erase ? "Erase" : "Paint"); S().select([id]);
-  }).catch((e) => S().say("Painting failed: " + (e as Error).message));
+    S().setScene(out, erase ? "Erase" : "Paint"); S().select([id]); createHooks.adopt?.();
+  }).catch((e) => S().say("Painting failed: " + (e as Error).message)).finally(() => { const i = pendingRaster.indexOf(job); if (i >= 0) pendingRaster.splice(i, 1); (window as unknown as { __t2overlay?: () => void }).__t2overlay?.(); });
 }
 export const eraserTool = () => paintBrushTool(true);
 const strokesIn = (sc: Scene, ids: string[]) => ids.map((id) => sc.nodes[id]).filter((n): n is ShapeNode => n?.kind === "shape" && !!n.stroke?.brush);
@@ -158,8 +164,9 @@ export function rasterizeSelected() {
   rasterQueue = rasterQueue.then(async () => {
     const s0 = S(); let sc = s0.doc.scene; const list = strokesIn(sc, s0.selection); if (!list.length) { s0.say("Select brush strokes to rasterize"); return; }
     let id = [...drawOrder(sc)].reverse().find((n) => isPaintLayer(n) && n.visible && inCreate(sc, n.id))?.id;
-    if (!id) { const r = await newPaintLayer(sc); sc = r.scene; id = r.id; }
-    const cv = await layerPixels(sc, id);
+    const wbox = list.map((n) => { const m = worldAff(sc, n, false), b = geomBox(n.geom), pd = brushPad(n.stroke!), c = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(([x, y]) => affApply(m, x, y)); return { x0: Math.min(...c.map((q) => q[0])) - pd, y0: Math.min(...c.map((q) => q[1])) - pd, x1: Math.max(...c.map((q) => q[0])) + pd, y1: Math.max(...c.map((q) => q[1])) + pd }; }).reduce((a, q) => ({ x0: Math.min(a.x0, q.x0), y0: Math.min(a.y0, q.y0), x1: Math.max(a.x1, q.x1), y1: Math.max(a.y1, q.y1) }));
+    if (!id) { const r = await newPaintLayer(sc, wbox); sc = r.scene; id = r.id; }
+    let cv = await layerPixels(sc, id); { const g = growLayer(sc, id, cv, wbox); sc = g.scene; cv = g.cv; }
     for (const n of list) {
       const m = worldAff(sc, n, false), sp = geomToPaths(n.geom)[0]; if (!sp) continue;
       const nodes = sp.nodes.map((q) => { const [x, y] = affApply(m, q.x, q.y), [ix, iy] = affApply(m, q.x + q.ix, q.y + q.iy), [ox, oy] = affApply(m, q.x + q.ox, q.y + q.oy); return { x, y, ix: ix - x, iy: iy - y, ox: ox - x, oy: oy - y }; });
@@ -167,7 +174,7 @@ export function rasterizeSelected() {
       stampInto(sc, id, cv, { type: "bezier", closed: sp.closed, nodes }, { ...n.stroke!, width: n.stroke!.width * k }, (n.blend && n.blend !== "normal" ? ({ multiply: "multiply", screen: "screen", overlay: "overlay", add: "lighter", color: "color" } as Record<string, GlobalCompositeOperation>)[n.blend] : "source-over") ?? "source-over", false, n.opacity);
     }
     let out = await commitPixels(sc, id, cv); out = deleteNodes(out, list.map((n) => n.id));
-    S().setScene(out, "Rasterize"); S().select([id]); S().say(`${list.length} stroke${list.length > 1 ? "s" : ""} painted into "${out.nodes[id].name}"`);
+    S().setScene(out, "Rasterize"); S().select([id]); createHooks.adopt?.(); S().say(`${list.length} stroke${list.length > 1 ? "s" : ""} painted into "${out.nodes[id].name}"`);
   });
 }
 // Expand: a brush stroke -> one filled shape (its outline: width from the pen samples, taper, a flat tip by direction) - editable point by point
@@ -247,6 +254,7 @@ export function paintBrushTool(erase = false): ToolHandler {
     },
     overlay(x, px) {
       const c = S().fillColor, r = recipeOf(brush), shapeB = !!(brush.kind && brush.kind !== "paint" && brush.art);
+      for (const q of pendingRaster) { x.save(); x.globalAlpha = q.erase ? 0.5 : brush.opacity; paintBrushStroke(x, q.geom, q.erase ? { ...q.st, color: "#ff5a5a" } : q.st, 1 / px); x.restore(); }
       if (pts.length > 1) {      // the live stroke: the same dabs it will have (or the outline / art line)
         x.save(); x.globalAlpha = brush.opacity;
         if (!shapeB && !brush.join) paintBrushStroke(x, lineGeom(pts), { color: erase ? "#ff5a5a" : c, width: brush.size, brush: brushData(pts, pen, seed) }, 1 / px);      // (the Eraser shows red while dragging)
@@ -263,7 +271,7 @@ export function paintBrushTool(erase = false): ToolHandler {
       }
     },
     busy: () => pts.length > 0,
-    hovers: () => !!hover,
+    hovers: () => !!hover || pendingRaster.length > 0,
     cancel() { stop(); pts = []; lazy = null; },
   };
 }

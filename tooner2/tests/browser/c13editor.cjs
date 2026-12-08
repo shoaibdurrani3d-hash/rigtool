@@ -89,7 +89,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(!!(await p.$(".ced-win")), "(10c) double-click the character (Select tool) reopens the Character Editor");
   if (!(await p.$(".ced-win"))) { await p.click(".char-open-editor"); await p.waitForSelector(".ced-win"); }
   // Detach all, Cancel -> back as it was
-  await p.click(".ced-detach-all"); const mid = await count(); await p.click(".ced-cancel");
+  await p.click(".ced-detach-all"); const mid = await count(); await p.click(".ced-cancel"); if (await p.$('.t2-dialog.ask [data-ask="Don\'t save"]')) await p.click('.t2-dialog.ask [data-ask="Don\'t save"]');
   const after = (await rig()).parts.length; ok(mid === "0 of 11 parts attached" && after === 10, `(11) reopen + Detach all ("${mid}") + Cancel: ${after} parts attached again`);
   ok(!(await p.$(".char-parts")) && !(await p.$(".char-order")) && !(await p.$(".char-bend")), "(12) the old sidebar parts list / layer order / bend controls are gone");
   ok(!errs.length, "no page errors " + errs.join(" | "));

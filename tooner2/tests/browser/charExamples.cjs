@@ -27,7 +27,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const xs = await S(() => Object.values(window.__t2.useApp.getState().doc.scene.nodes).filter((n) => n.extra && n.extra.rig).map((n) => n.t.x));
   ok(xs.length === 2 && Math.abs(xs[0] - xs[1]) > 150, `(3) two stick persons side by side (x ${xs.map(Math.round).join(", ")})`);
   await p.click(".char-new"); await p.waitForSelector(".ced-use-sel");      // a character is selected: "Use selected art" is off (never a rig inside a rig)
-  const off = await p.locator(".ced-use-sel").isDisabled(); await p.click(".ced-cancel"); await p.waitForTimeout(150);
+  const off = await p.locator(".ced-use-sel").isDisabled(); await p.click(".ced-cancel"); if (await p.$('.t2-dialog.ask [data-ask="Don\'t save"]')) await p.click('.t2-dialog.ask [data-ask="Don\'t save"]'); await p.waitForTimeout(150);
   const st2 = await S(() => { const s = window.__t2.useApp.getState(); return { open: !!document.querySelector(".ced-win"), chars: Object.values(s.doc.scene.nodes).filter((n) => n.extra && n.extra.rig).length }; });
   ok(off && st2.chars === 2 && !st2.open, "(4) rigging an existing character is refused (Use selected art is off): " + JSON.stringify(st2));
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""));

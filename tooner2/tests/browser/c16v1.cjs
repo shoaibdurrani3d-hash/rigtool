@@ -83,7 +83,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   // a new character cancelled = nothing added
   const n0 = await S(() => Object.keys(window.__t2.useApp.getState().doc.scene.nodes).length);
   await p.click(".char-new"); await p.click(".ced-stick"); await p.waitForSelector(".ced-found-item"); const n1 = await S(() => Object.keys(window.__t2.useApp.getState().doc.scene.nodes).length);
-  await p.click(".ced-cancel"); await wait(150); const n2 = await S(() => Object.keys(window.__t2.useApp.getState().doc.scene.nodes).length);
+  await p.click(".ced-cancel"); if (await p.$('.t2-dialog.ask [data-ask="Don\'t save"]')) await p.click('.t2-dialog.ask [data-ask="Don\'t save"]'); await wait(150); const n2 = await S(() => Object.keys(window.__t2.useApp.getState().doc.scene.nodes).length);
   ok(n1 > n0 && n2 === n0 && !(await p.$(".ced-win")), `(17) ＋ New character > stick person > Cancel: nothing added (${n0} -> ${n1} -> ${n2} nodes)`);
   ok(!(await p.$(".char-add-stick")) && !(await p.$(".char-rig-sel")) && !(await p.$(".char-template")) && !!(await p.$(".char-new")), "(18) sidebar: the old New character section is gone; ＋ New character… is there");
   ok(!errs.length, "no page errors " + errs.join(" | "));

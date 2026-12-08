@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
+import { askUser } from "./actions";
 import { useApp } from "./store";
 import { boneLines, fitJoint } from "./boneTool";
 import { hitTest } from "./hit";
@@ -44,6 +45,13 @@ export const openNewCharacter = () => { toolBefore = S().tool; useCharEditor.set
 const toolBack = () => { if (toolBefore && S().tool !== toolBefore) S().setTool(toolBefore); };
 if (typeof window !== "undefined") (window as unknown as { __t2openCharEditor?: (id: Id) => void }).__t2openCharEditor = (id: Id) => openCharEditor(id);      // the viewport's double-click (Select tool, Character mode)
 const close = () => useCharEditor.setState({ ...fresh, open: false, id: null, before: null });
+// owner 2026-12-08: what is made in the editor reaches the scene only with Save / Done; leaving any other way asks first
+const changed = () => { const b = useCharEditor.getState().before; return !!b && b !== S().doc.scene; };
+async function askLeave(save: () => void, discard: () => void) {
+  if (!changed()) { discard(); return; }
+  const a = await askUser("Save the character?", "You changed this character in the editor. Save puts it in the scene; Don't save leaves the scene as it was before you opened the editor.", ["Save", "Don't save", "Keep editing"]);
+  if (a === "Save") save(); else if (a === "Don't save") discard();
+}
 
 // making characters lives in modes/character.tsx (it imports this file): it hands its functions over here
 export type CharMakers = {
@@ -146,7 +154,7 @@ function StepBar({ step, has, go }: { step: Step; has: boolean; go: (s: Step) =>
   })}</div>;
 }
 function Title({ sub, onGuide, onClose }: { sub: React.ReactNode; onGuide: () => void; onClose: () => void }) {
-  return <div className="ced-title"><b>🦴 Character Editor</b><span className="sub">{sub}</span><span className="ced-r"><button className="ced-guide-btn" onClick={onGuide}>? Guide</button><button className="ced-x" title="Close (keeps the changes)" onClick={onClose}>✕</button></span></div>;
+  return <div className="ced-title"><b>🦴 Character Editor</b><span className="sub">{sub}</span><span className="ced-r"><button className="ced-guide-btn" onClick={onGuide}>? Guide</button><button className="ced-x" title="Close (asks to save your changes)" onClick={onClose}>✕</button></span></div>;
 }
 // ① Import: the three ways to start (an SVG, art from the canvas, the stick person); after that, the parts that came in
 function ImportPanel({ id, onMade, compact }: { id: Id | null; onMade: (id: Id, file: string) => void; compact?: boolean }) {
@@ -197,14 +205,16 @@ function NewWindow() {
   const fromOther = (id: Id, file: string) => { const st = useCreate.getState(), s0 = S().doc.scene; if (st.draft && s0.nodes[st.draft]) S().preview(deleteNodesOf(s0, st.draft)); endCreate(); made(id, file); };
   const cancel = () => { endCreate(); const b = useCharEditor.getState().before; if (b && b !== S().doc.scene) S().setScene(b, "Cancel new character"); toolBack(); close(); };
   const next = () => { if (!rigSelFn) return; const id = finishDraft(rigSelFn); if (id) useCharEditor.setState({ id, file: "", step: "views", tool: "vmove" }); };      // K3: the views come next (optional)
+  const saveNew = () => { if (!rigSelFn) return; const id = finishDraft(rigSelFn); if (!id) { useApp.getState().say("Draw something first"); return; } toolBack(); close(); useApp.getState().select([id]); useApp.getState().say("Character saved into the scene"); };
+  const leave = () => void askLeave(saveNew, cancel);
   return <div className="ced-bg" onPointerDown={(e) => e.stopPropagation()}>
     <div className="ced-win step-import step-create new">
-      <Title sub="New character · draw it (head and body, no face)" onGuide={() => setGuide(true)} onClose={() => { endCreate(); close(); }} />
+      <Title sub="New character · draw it (head and body, no face)" onGuide={() => setGuide(true)} onClose={leave} />
       <StepBar step="import" has={false} go={() => {}} />
       <div className="ced-slots" />
       <div className="ced-stage plain cc-host"><CreateStage /></div>
       <div className="ced-side"><CreateSide /><ImportPanel id={null} onMade={fromOther} compact /></div>
-      <div className="ced-foot"><span className="dim">Step 1 of {STEPS.length} · draw each part into its layer, then Next</span><span className="ced-r"><button className="ced-cancel" onClick={cancel}>Cancel</button><button className="pri ced-next cc-next" onClick={next}>Next ▶</button></span></div>
+      <div className="ced-foot"><span className="dim">Step 1 of {STEPS.length} · draw each part into its layer, then Next</span><span className="ced-r"><button className="ced-cancel" onClick={leave}>Cancel</button><button className="ced-savenew" onClick={saveNew} title="Put the character in the scene now (the other steps can be done later: double-click it)">Save ✓</button><button className="pri ced-next cc-next" onClick={next}>Next ▶</button></span></div>
     </div>
     {guide ? <GuideBox onClose={() => setGuide(false)} /> : null}
   </div>;
@@ -484,6 +494,7 @@ function EditorWindow({ id }: { id: Id }) {
     try { await saveMyChar(c); const s1 = S().doc.scene, n = s1.nodes[id]; if (n) S().setScene({ ...s1, nodes: { ...s1.nodes, [id]: { ...n, name: c.name, extra: { ...n.extra, myChar: c.id } } } }, "Save to My characters"); S().say(`"${c.name}" saved in My characters (under ＋ New character…)`); } catch (e) { S().say((e as Error).message); } };
   const done = () => { resetPose(); if (step === "finish" && fin.save) void saveNow(); close(); };
   const cancel = () => { resetPose(); const b = ed.before; if (b) S().setScene(b, "Cancel character editor"); toolBack(); close(); };
+  const leave = () => void askLeave(done, cancel);
   const idx = READY.indexOf(barStep(step)), prev = idx > 0 ? READY[idx - 1] : null, next = idx >= 0 && idx < READY.length - 1 ? READY[idx + 1] : null;
   const tools = STEP_TOOLS[step] ?? [], hint = HINTS[step + ":" + ed.tool] ?? "";
   const tplLabel = TPL_LABEL[rig.template ?? "custom"] ?? "Your own bones";
@@ -496,7 +507,7 @@ function EditorWindow({ id }: { id: Id }) {
   };
   return <div className="ced-bg" onPointerDown={(e) => e.stopPropagation()}>
     <div className={"ced-win step-" + step + " tab-" + (bonesTab ? "bones" : step)} data-char={id}>
-      <Title sub={<>{ed.file || ch.name} · {tplLabel} · <span className="ced-count">{attached} of {order.length} parts attached</span></>} onGuide={() => setGuide(true)} onClose={done} />
+      <Title sub={<>{ed.file || ch.name} · {tplLabel} · <span className="ced-count">{attached} of {order.length} parts attached</span></>} onGuide={() => setGuide(true)} onClose={leave} />
       <StepBar step={step} has go={go} />
       <div className="ced-slots">{step === "views" ? (() => { const key = vkey(normView(rig.view), rowOf(rig.pitch ?? 0)); return <><span className="ced-hd">PARTS</span>{order.map((q) => { const th = thumbOf(sc, q), own = rig.vt?.[key]?.[q], o = offsetAt(rig.vt, q, rig.view, rig.pitch ?? 0), hid = o.h > 0.5, st = hid ? "hidden" : own ? "own" : o.x || o.y || o.s !== 1 || o.r ? "blend" : "same";
         return <div key={q} className={"ced-slot v-" + st + (ed.sel === q ? " on" : "")} data-part={q} title={hid ? "Hidden in this view - click, then Show here" : own ? "Has its own settings in this view" : st === "blend" ? "Blends from the views next to it" : "As in the front view"} onPointerDown={(e) => { if (e.button === 0) pickParts([q], "set"); }}>
@@ -554,7 +565,7 @@ function EditorWindow({ id }: { id: Id }) {
           <button className="ced-nearest" title="Every part not attached yet goes to the bone nearest to it (or the one its name says)" onClick={() => { resetPose(); const r = attachRest(S().doc.scene, id); S().setScene(r.scene, "Attach the rest"); S().say(r.done.length ? `${r.done.length} more parts attached` : "Every part is attached already"); }}>Attach the rest (nearest bones)</button>
           <button className="ced-detach-all" onClick={() => { resetPose(); S().setScene(detachAll(S().doc.scene, id), "Detach all"); }}>Detach all</button>
         </> : step === "views" ? <span className="dim ced-views-info">Optional: draw the other sides here, or Next ▶ to skip to the skeleton</span> : step === "bend" ? <span className="dim ced-bend-info">{(() => { const bi = bendSel ? bendInfo(sc, id, bendSel) : null, nm = (b: string) => rig.bones.find((q) => q.id === b)?.name ?? b; return !bendSel ? "Pick a part at the top" : !bi ? `${sc.nodes[bendSel]?.name} · rigid` : `${sc.nodes[bendSel]?.name} · bends over ${(bi.order ?? bi.ids).map(nm).join(" + ")}`; })()}</span> : <span className="dim">Step {STEPS.findIndex((q) => q[0] === barStep(step)) + 1} of {STEPS.length}</span>}
-        <span className="ced-r"><button className="ced-cancel" onClick={cancel}>Cancel</button>{prev ? <button className="ced-back" onClick={() => go(prev)}>◀ Back</button> : null}{next ? <button className="pri ced-next" onClick={() => go(next)}>Next ▶</button> : null}<button className={"ced-done" + (next ? "" : " pri")} onClick={done}>Done ✓</button></span>
+        <span className="ced-r"><button className="ced-cancel" onClick={leave}>Cancel</button>{prev ? <button className="ced-back" onClick={() => go(prev)}>◀ Back</button> : null}{next ? <button className="pri ced-next" onClick={() => go(next)}>Next ▶</button> : null}<button className={"ced-done" + (next ? "" : " pri")} onClick={done}>Done ✓</button></span>
       </div>
     </div>
     {drag ? (() => { const th = thumbOf(sc, drag.lead); return <div className="ced-ghost" style={{ left: drag.x - 30, top: drag.y - 30 }}><svg viewBox={th.vb} width="58" height="52">{th.paths.map((p, i) => <path key={i} d={p.d} fill={p.fill} stroke={p.stroke} strokeWidth={p.w} />)}</svg><b>{sc.nodes[drag.lead]?.name}{drag.parts.length > 1 ? ` +${drag.parts.length - 1}` : ""}</b></div>; })() : null}

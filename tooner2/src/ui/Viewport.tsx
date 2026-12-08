@@ -3,6 +3,7 @@
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
 import { lastPin } from "./boneTool";
 import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
+import { geomToPaths, toD } from "../core/paths";
 import { createDisplay, createOverlay, inCreate, useCreate } from "./createState";
 import { useEffect, useRef, useState } from "react";
 import { clickTarget, duplicateNodes, moveBy, subtree } from "../core/doc";
@@ -195,6 +196,7 @@ export default function Viewport() {
         const q = [[b.x0 - pad, b.y0 - pad], [b.x1 + pad, b.y0 - pad], [b.x1 + pad, b.y1 + pad], [b.x0 - pad, b.y1 + pad]].map(([a, bb]) => affApply(m, a, bb));
         x.beginPath(); q.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); x.stroke();
         x.fillStyle = "#4da3ff"; for (const p of q) x.fillRect(p[0] - 3 * px, p[1] - 3 * px, 6 * px, 6 * px);
+        if (n.stroke?.brush) { x.save(); x.transform(m[0], m[1], m[2], m[3], m[4], m[5]); const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1; x.lineWidth = (1.5 * px) / k; x.strokeStyle = "#4da3ff"; x.stroke(new Path2D(toD(geomToPaths(n.geom)))); x.restore(); }      // a brush stroke: its path (edit it with the Pen / Curvature pen / Edit points)
       }
       const d = drag.current;
       if (fxOn) drawFxHandles(x, px, sc, s.selection);

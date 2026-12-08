@@ -99,31 +99,55 @@ const penKeys = (busy: () => boolean, finish: () => void, back: () => void, canc
 // Pen: click = corner point, click-drag = smooth point (Alt while dragging = only the out handle: a cusp), click the first point = close, Enter / double-click = finish.
 // Over the selected shape (before starting a path): click its outline = add a point, click an anchor = delete it (Shift = always a new path).
 // Generated trees / rocks become plain shapes on the first point edit.
+// owner 2026-12-08: the Pen on a shape behaves like Illustrator's Pen with the same hover states as the Curvature pen - near a point it
+// lights up with a "−" (click = delete it), drag = move it (no delete), Alt+click = a corner (straight), Alt+drag = pull out handles;
+// near an edge it lights up with a "+" (click = a new point there); works on unselected shapes and brush strokes too.
 export function penTool(): ToolHandler {
   let nodes: BNode[] = [], dragging = false, hover: Ptr | null = null;
-  const reset = () => { nodes = []; dragging = false; };
+  let ed: { base: Scene; t: Target; si: number; i: number; p0: Ptr; moved: boolean; alt: boolean; q0: BNode } | null = null;
+  const reset = () => { nodes = []; dragging = false; ed = null; };
+  const editDown = (p: Ptr): boolean => {
+    const s = S(), ct = curveTarget(p); if (!ct?.h) return false;
+    if (!ct.selected) s.select([ct.t.id]);
+    if (ct.h.kind === "seg") { return editPoint(p, "add") || true; }      // an edge: a new point there
+    const d = detachTarget(s.doc.scene, ct.t), r = readTarget(d.scene, d.t); if (!r) return false;
+    ed = { base: s.doc.scene, t: d.t, si: ct.h.si, i: ct.h.i, p0: p, moved: false, alt: p.alt, q0: { ...r.sp[ct.h.si].nodes[ct.h.i] } }; s.preview(d.scene); return true;
+  };
   const finish = (closed = false) => { finishPath(nodes, closed, closed ? "Pen shape" : "Pen path"); reset(); };
   return {
     down(p) {
-      if (!nodes.length && !p.shift && editPoint(p, "auto")) return;
+      if (!nodes.length && !p.shift && editDown(p)) return;
       if (nodes.length >= 2 && near(p, nodes[0].x, nodes[0].y)) { finish(true); return; }
       if (p.detail >= 2 && nodes.length >= 2) { finish(false); return; }
       nodes.push({ x: p.wx, y: p.wy, ix: 0, iy: 0, ox: 0, oy: 0 }); dragging = true;
     },
     move(p) {
       hover = p;
+      if (ed && p.buttons) {      // drag a point: move it (handles along) - Alt: pull out its handles (smooth, both sides)
+        const e = ed; if (!e.moved && Math.hypot(p.wx - e.p0.wx, p.wy - e.p0.wy) * p.zoom < 3) return; e.moved = true;
+        const s = S(), r = readTarget(s.doc.scene, e.t); if (!r) return;
+        const sp = r.sp.map((x, k) => (k !== e.si ? x : { ...x, nodes: x.nodes.map((v, i) => { if (i !== e.i) return v; if (e.alt) { const hx = p.wx - e.q0.x, hy = p.wy - e.q0.y; return { ...e.q0, ox: hx, oy: hy, ix: -hx, iy: -hy }; } return { ...e.q0, x: e.q0.x + p.wx - e.p0.wx, y: e.q0.y + p.wy - e.p0.wy }; }) }));
+        s.preview(r.write(sp)); return;
+      }
       if (!dragging || !nodes.length) return;
       const n = nodes[nodes.length - 1], ox = p.wx - n.x, oy = p.wy - n.y;
       nodes[nodes.length - 1] = p.alt ? { ...n, ox, oy } : { ...n, ox, oy, ix: -ox, iy: -oy };
     },
-    up() { dragging = false; },
+    up() {
+      dragging = false; if (!ed) return; const e = ed; ed = null; const s = S(); if (e.t.kind === "shape") s.select([e.t.id]);
+      if (e.moved) { s.commitFrom(e.base, e.alt ? "Pen: point handles" : "Pen: move point"); return; }
+      const r = readTarget(s.doc.scene, e.t); if (!r) { s.preview(e.base); return; }
+      if (e.alt) { const sp = r.sp.map((x, k) => (k !== e.si ? x : { ...x, nodes: x.nodes.map((v, i) => (i === e.i ? { ...v, ix: 0, iy: 0, ox: 0, oy: 0 } : v)) })); s.preview(r.write(sp)); s.commitFrom(e.base, "Pen: corner point"); return; }      // Alt+click = straight corner
+      const sub = r.sp[e.si]; if (sub.nodes.length <= 2) { s.preview(e.base); s.say("A path needs at least 2 points"); return; }
+      const sp = r.sp.map((x, k) => (k !== e.si ? x : { ...x, nodes: x.nodes.filter((_, i) => i !== e.i) })); s.preview(r.write(sp)); s.commitFrom(e.base, "Pen: delete point");      // a click (no drag) = delete
+    },
     key: (e) => penKeys(() => nodes.length > 0, () => finish(false), () => { nodes.pop(); }, reset)(e),
     overlay(x, px) {
-      if (!nodes.length) {      // the points of the selected shape (or of the shape inside the selected group under the cursor); + / - / Alt = convert at the cursor
-        const sc = S().doc.scene, t = (hover ? targetAt(S(), hover) : null) ?? findTarget(S()); if (!t) return;
-        drawPoints(x, px, sc, t, null);
-        const h = hover && !hover.shift ? pointHit(sc, t, hover) : null;
-        if (h && hover) { x.save(); x.font = `${14 * px}px system-ui, sans-serif`; x.fillStyle = "#ffd84d"; x.fillText(h.kind === "seg" ? "+" : hover.alt ? "^" : "−", hover.wx + 10 * px, hover.wy - 6 * px); x.restore(); }
+      if (!nodes.length) {      // the shape being worked on (its outline + points) and what is under the pointer (as the Curvature pen)
+        const sc = S().doc.scene, sel = findTarget(S()), ct = hover && !hover.shift && !ed ? curveTarget(hover) : null;
+        if (sel) drawPoints(x, px, sc, sel, ed ? { si: ed.si, i: ed.i } : null);
+        if (ed) { const r = readTarget(sc, ed.t), q = r?.sp[ed.si]?.nodes[ed.i]; if (q) { x.save(); x.beginPath(); x.arc(q.x, q.y, 9 * px, 0, Math.PI * 2); x.strokeStyle = "#ffd84d"; x.lineWidth = 2 * px; x.stroke(); x.restore(); } return; }
+        if (ct && hover) { if (ct.selected && ct.t.id !== sel?.id) drawPoints(x, px, sc, ct.t, null); drawHover(x, px, sc, ct, hover, true); }
         return;
       }
       drawPath(x, px, nodes, false);
@@ -135,8 +159,9 @@ export function penTool(): ToolHandler {
       for (const n of [last]) if (n.ox || n.oy) { x.beginPath(); x.moveTo(n.x + n.ix, n.y + n.iy); x.lineTo(n.x + n.ox, n.y + n.oy); x.strokeStyle = "#9fd0ff"; x.lineWidth = px; x.stroke(); for (const [a, b] of [[n.ix, n.iy], [n.ox, n.oy]]) { x.beginPath(); x.arc(n.x + a, n.y + b, 3 * px, 0, Math.PI * 2); x.fillStyle = "#9fd0ff"; x.fill(); } }
       nodes.forEach((n, i) => dot(x, px, n.x, n.y, i === 0 && hover && nodes.length >= 2 && near(hover, n.x, n.y) ? "#ffd84d" : i === nodes.length - 1 ? "#4da3ff" : "#ffffff"));
     },
-    busy: () => nodes.length > 0,
-    cancel: reset,
+    busy: () => nodes.length > 0 || !!ed,
+    hovers: () => !!hover,
+    cancel: () => { if (ed) S().preview(ed.base); reset(); },
   };
 }
 
@@ -167,7 +192,7 @@ function curveTarget(p: Ptr): { t: Target; h: PointHit | null; selected: boolean
   return t0 ? { t: t0, h: null, selected: true } : null;
 }
 const bez = (a: BNode, b: BNode, u: number): [number, number] => { const v = 1 - u, A = v * v * v, B = 3 * v * v * u, C = 3 * v * u * u, D = u * u * u; return [A * a.x + B * (a.x + a.ox) + C * (b.x + b.ix) + D * b.x, A * a.y + B * (a.y + a.oy) + C * (b.y + b.iy) + D * b.y]; };
-function drawHover(x: CanvasRenderingContext2D, px: number, sc: Scene, ct: { t: Target; h: PointHit | null; selected: boolean }, p: Ptr) {
+function drawHover(x: CanvasRenderingContext2D, px: number, sc: Scene, ct: { t: Target; h: PointHit | null; selected: boolean }, p: Ptr, pen = false) {
   const r = readTarget(sc, ct.t); if (!r) return;
   x.save(); x.lineJoin = "round"; x.lineCap = "round";
   if (!ct.selected) {      // the shape that a click will edit: its whole outline lit
@@ -179,7 +204,8 @@ function drawHover(x: CanvasRenderingContext2D, px: number, sc: Scene, ct: { t: 
     const q = r.sp[h.si].nodes[h.i];
     x.beginPath(); x.arc(q.x, q.y, 9 * px, 0, Math.PI * 2); x.strokeStyle = "#ffd84d"; x.lineWidth = 2 * px; x.stroke();
     x.fillStyle = "#ffd84d"; x.fillRect(q.x - 4.5 * px, q.y - 4.5 * px, 9 * px, 9 * px); x.strokeStyle = "#1a1a1a"; x.lineWidth = px; x.strokeRect(q.x - 4.5 * px, q.y - 4.5 * px, 9 * px, 9 * px);
-    x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffd84d"; x.fillText(isCorner(q) ? "drag = move · double-click = smooth" : "drag = move · double-click = corner", q.x + 13 * px, q.y - 10 * px);
+    x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = pen ? "#ff8a7a" : "#ffd84d"; x.fillText(pen ? "− click = delete · drag = move · Alt = corner / drag handles" : isCorner(q) ? "drag = move · double-click = smooth" : "drag = move · double-click = corner", q.x + 13 * px, q.y - 10 * px);
+    if (pen) { x.strokeStyle = "#ff8a7a"; x.lineWidth = 2 * px; x.beginPath(); x.moveTo(q.x + 12 * px, q.y + 12 * px); x.lineTo(q.x + 20 * px, q.y + 12 * px); x.stroke(); }      // the "remove point" sign
   } else if (h?.kind === "seg") {      // the edge under the pointer: drawn thick, and where the new point will go
     const sp = r.sp[h.si], N = sp.nodes, a = N[h.i], b = N[(h.i + 1) % N.length];
     x.beginPath(); x.moveTo(a.x, a.y); x.bezierCurveTo(a.x + a.ox, a.y + a.oy, b.x + b.ix, b.y + b.iy, b.x, b.y); x.strokeStyle = "#ffd84d"; x.lineWidth = 3.5 * px; x.stroke();

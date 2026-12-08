@@ -48,6 +48,7 @@ const flipGeom = (g: Geom): Geom => {
 };
 const mirrored = (s: Scene, n: ShapeNode, axis: number, target: Id, op: number, id: Id): ShapeNode => {      // reflected about x = axis: world = R * W * Fx with the shape's own x flipped (so no negative scale)
   const R: Aff = [-1, 0, 0, 1, 2 * axis, 0], Fx: Aff = [-1, 0, 0, 1, 0, 0], M = affMul(affMul(R, worldAff(s, n, false)), Fx), Pi = affInv(worldAff(s, s.nodes[target], false));
+  if ((n.extra as { paint?: unknown } | undefined)?.paint) return { ...n, id, parent: target, opacity: n.opacity * op, t: { ...tOfAff(affMul(Pi, affMul(R, worldAff(s, n, false)))), k: n.t.k }, extra: { ...n.extra, mirrorOf: n.id } };      // BR3 Paint layer: reflected by its transform (its picture can't flip with the geometry)
   return { ...n, id, parent: target, geom: flipGeom(n.geom), opacity: n.opacity * op, t: { ...tOfAff(affMul(Pi, M)), k: n.t.k ? -n.t.k : n.t.k }, extra: { ...n.extra, mirrorOf: n.id } };
 };
 // the shapes to mirror: left of the axis (their box centre more than 1 % of the draft's width left), not mirrors, no mirror made yet

@@ -31,7 +31,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(!!(await p.$('.bs-win .uc-list [data-preset="Test brush"]')), "(5) 📂 Import: the file's brush is back under User Created");
   await p.click('.bs-win .uc-list [data-preset="Old brush"]'); await wait(100);
   ok((await p.$eval('.bs-row[data-k="size"] code', (e) => e.textContent)).startsWith("12"), "(6) clicking a User Created brush uses it (size 12)");
-  await p.click(".bs-x"); await p.click(".ced-cancel"); await wait(200);
+  await p.click(".bs-x"); await p.click(".ced-cancel"); if (await p.$('.t2-dialog.ask [data-ask="Don\'t save"]')) await p.click('.t2-dialog.ask [data-ask="Don\'t save"]'); await wait(200);
   // light setups: Look & Light
   await p.click('button[data-mode="look"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady); await wait(200);
   const sec = await p.$('.t2-leftpanel [data-uc="light"]'); if (!sec) { const h = await p.$("text=💡 Light setups"); if (h) await h.click(); await wait(200); }

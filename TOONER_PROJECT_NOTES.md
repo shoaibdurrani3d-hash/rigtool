@@ -1555,3 +1555,17 @@ GUIDES 2026-12-08 (owner: "in the settings panel of each feature add a little ic
   Settings + all 16 section pages, options bar, Brushes panel, Paint layers + Eraser, Curvature pen, Width, Liquify, Free transform /
   Warp, Reshape (FFD), Layers, Symmetry. RULE from now on: every new feature ships with its guide entry. Older features (generators,
   world, lights, animate, character steps...) still need guides. Test: browser guides.cjs.
+FIX ROUND 2 2026-12-08 (owner screenshot of the Create step):
+  - Pen on a shape (tools.ts penTool): the Curvature pen's hover (curveTarget / drawHover with a pen hint: a point lit with "−", an edge
+    lit with "+"), unselected shapes and brush strokes too; click an edge = add a point; a point: click (no drag) = delete, drag = move,
+    Alt+click = straight corner, Alt+drag = symmetric handles (ed state, committed on up; the edited shape gets selected).
+  - FFD on a box: charViews.reshapeShapes cuts every segment into RESHAPE_SUBDIV (8) pieces before mapping, so 4-corner shapes bend.
+  - Paint layers are only as big as the stroke (+24 margin; newPaintLayer(scene, box)) and grow when a stroke passes their edge
+    (growLayer; only for unturned / unscaled layers); the stroke stays drawn on the overlay until its pixels are written (pendingRaster);
+    the Create step adopts the new layer into the picked part (createHooks.adopt, the async write lands after the usual check); the
+    mirror shows Paint layers (charDraft.mirrored reflects them by the transform); commitPixels keeps a picture another node still uses.
+  - A selected brush stroke shows its centre path on the canvas.
+  - Character Editor: leaving with changes (✕ / Cancel) asks Save / Don't save / Keep editing (askLeave; Don't save = the scene as it was
+    when the editor opened); the Create step has Save ✓ (the drawing becomes the character in the scene). Dialogs sit over the editor.
+  - Guides: Pen (tool-pen); Paint layer text updated. Tests: browser fx2round.cjs; br3paint (bound box); c13editor / c16v1 / c19views /
+    charExamples / k5presets answer "Don't save" after Cancel; stage3i passes.

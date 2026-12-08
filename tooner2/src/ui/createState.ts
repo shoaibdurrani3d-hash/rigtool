@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { draftOf, withMirror } from "../core/charDraft";
 import type { Id, Scene, ShapeNode } from "../core/types";
 
+export const createHooks: { adopt: (() => void) | null } = { adopt: null };      // the Create step's "new strokes into the picked part" (async tools call it when their result lands)
 export const useCreate = create<{ on: boolean; draft: Id | null; active: Id | null; views: boolean; char: Id | null; bg: string | null }>(() => ({ on: false, draft: null, active: null, views: false, char: null, bg: null }));      // views = K3: the Views step has the canvas (View Studio in the editor); bg = the page colour while drawing (not saved)
 let memo: { sc: Scene | null; out: Scene; bg?: string | null } = { sc: null, out: null as unknown as Scene };
 export function createDisplay(sc: Scene): Scene {

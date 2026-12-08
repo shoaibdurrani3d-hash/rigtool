@@ -18,7 +18,7 @@ import { LiquifyPanel } from "./liquifyTool";
 import { VffdPanel } from "./viewFfd";
 import { applyProfile, canWidth, ribbonOf, toRibbon, withRibbon, type Profile } from "../core/widthProfile";
 import { updateNodes } from "../core/doc";
-import { useCreate } from "./createState";
+import { createHooks, useCreate } from "./createState";
 import { setCharMode, useCharMode, type CharMode } from "./charMode";
 import { copyNodes, deleteNodes, pasteNodes, subtree, uid } from "../core/doc";
 import { draftOf, draftParts, draftToParts, freshShapes, makeMirrorReal, moveInto, newDraft, NEEDED, partStatus, setDraft, withMirror } from "../core/charDraft";
@@ -36,7 +36,7 @@ export function startCreate() {
   const body = draftParts(r.scene, r.id).find((c) => r.scene.nodes[c].name === "Body") ?? null;
   startRoot = new Set(s0.root);
   useCreate.setState({ on: true, draft: r.id, active: body }); S().select([]); S().setTool("curve");
-  const check = () => setTimeout(adopt, 30);
+  const check = () => setTimeout(adopt, 30); createHooks.adopt = adopt;
   window.addEventListener("pointerup", check); window.addEventListener("keyup", check);
   unsub = () => { window.removeEventListener("pointerup", check); window.removeEventListener("keyup", check); };
 }

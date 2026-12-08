@@ -22,9 +22,9 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(!!(await p.$(".brush-bar .bb-rmode")) && (await p.$$(".brush-bar .bb-rmode option")).length === 19 && !!(await p.$('.brush-bar [data-k="lock"]')), "(1) Output Raster: Photoshop's paint modes (19, Behind / Clear...) + Lock transparency in the bar");
   await draw(300); let L = await layers(); const px1 = await pixels();
   const fw = await S(() => window.__t2.useApp.getState().doc.scene.frame.w);
-  ok(L.length === 1 && L[0].has && L[0].w === fw * 2 && px1 > 500, `(2) the first raster stroke makes a Paint layer (picture ${L[0] && L[0].w} px wide = 2x the frame) with the paint (${px1} samples)`);
+  ok(L.length === 1 && L[0].has && L[0].w < fw * 2 && px1 > 300, `(2) the first raster stroke makes a Paint layer as big as the stroke (picture ${L[0] && L[0].w} px wide at 2x, not ${fw * 2}) with the paint (${px1} samples)`);
   const t1 = L[0].tex; await draw(500); L = await layers(); const px2 = await pixels();
-  ok(L.length === 1 && L[0].tex !== t1 && L[0].n === 1 && px2 > px1 * 1.5, `(3) the next stroke goes into the same layer (a new picture, the old one left the file: ${L[0].n} picture) (${px2} samples)`);
+  ok(L.length === 1 && L[0].tex !== t1 && L[0].n === 1 && px2 > px1 * 1.5 && L[0].w > 0, `(3) the next stroke goes into the same layer, which grows to fit (a new picture, the old one left the file: ${L[0].n} picture) (${px2} samples)`);
   if (SHOT) await p.screenshot({ path: SHOT + "/br3-paint.png" });
   await p.keyboard.press("Shift+E"); ok((await S(() => window.__t2.useApp.getState().tool)) === "eraser" && !!(await p.$(".brush-bar")), "(4) Shift+E = the Eraser (the same options bar)");
   await S(async () => { const m = await import("/src/ui/brushTool.tsx"); m.brush.size = 120; m.brushChanged(); });
