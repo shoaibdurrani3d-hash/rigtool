@@ -1,0 +1,313 @@
+<!doctype html>
+<!-- BR plan mockup (TOONER2_FEATURE_PLAN.md "BR plan", owner 2026-12-08 with two Photoshop brush videos: "the brush setting panel has no
+     options like photoshop has, I need them same with brushes. they can be raster and vector"). Strokes below are painted live by a small
+     dab-stamping engine (the same idea the app's engine will use). Render 1600 wide (-> m16). -->
+<html><head><meta charset="utf-8"><style>
+:root { --bg:#1c1d22; --pan:#26272e; --pan2:#2e3038; --ln:#3a3c46; --tx:#d8d9df; --dim:#8b8d99; --ac:#4da3ff; --ok:#3ccf7a; --hi:#ffd84d; }
+* { box-sizing:border-box; } body { margin:0; background:#121317; color:var(--tx); font:12px/1.35 "Segoe UI",Arial,sans-serif; padding:14px; width:1600px; }
+h1 { font-size:17px; margin:0 0 10px; } h1 small { color:var(--dim); font-weight:400; font-size:12px; }
+.box { background:var(--bg); border:1px solid var(--ln); border-radius:8px; padding:12px 10px 10px; position:relative; margin-top:14px; }
+.tag { position:absolute; top:-9px; left:10px; background:var(--ac); color:#fff; font-weight:700; border-radius:4px; padding:1px 7px; font-size:11px; }
+.dim { color:var(--dim); } .small { font-size:11px; } b.t { display:block; font-size:13px; margin-bottom:6px; }
+.btn { display:inline-flex; align-items:center; gap:5px; background:var(--pan2); border:1px solid var(--ln); border-radius:5px; padding:4px 8px; white-space:nowrap; } .btn.on { background:var(--ac); border-color:var(--ac); color:#fff; font-weight:600; }
+.row { display:flex; gap:12px; align-items:flex-start; }
+/* options bar */
+.obar { display:flex; align-items:center; gap:8px; background:var(--pan); border:1px solid var(--ln); border-radius:6px; padding:6px 8px; flex-wrap:wrap; }
+.obar .sep { width:1px; height:22px; background:var(--ln); } .obar label { display:flex; align-items:center; gap:5px; } .num { background:#15161a; border:1px solid var(--ln); border-radius:4px; padding:2px 6px; min-width:44px; text-align:right; }
+.pr { width:22px; height:22px; border-radius:4px; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--ln); background:var(--pan2); font-size:11px; } .pr.on { background:#1f3550; border-color:var(--ac); color:#cfe6ff; }
+.seg { display:inline-flex; border:1px solid var(--ln); border-radius:5px; overflow:hidden; } .seg span { padding:4px 9px; background:var(--pan2); } .seg span.on { background:var(--ac); color:#fff; font-weight:600; }
+.drop { position:absolute; background:var(--pan); border:1px solid var(--ac); border-radius:6px; padding:8px 10px; box-shadow:0 10px 30px #000a; }
+/* panels */
+.win { background:var(--pan); border:1px solid var(--ln); border-radius:7px; overflow:hidden; } .win .hd { display:flex; align-items:center; gap:8px; padding:6px 9px; background:#22232a; border-bottom:1px solid var(--ln); } .win .hd b { font-size:12.5px; } .win .hd .x { margin-left:auto; color:var(--dim); }
+.brl .fold { padding:4px 9px; color:var(--dim); font-size:11px; display:flex; gap:6px; align-items:center; border-top:1px solid #30323b; } .brl .fold b { color:var(--tx); }
+.bi { display:grid; grid-template-columns: 34px 1fr 30px; gap:7px; align-items:center; padding:3px 9px 3px 20px; } .bi.on { background:#1f3550; box-shadow: inset 3px 0 0 var(--ac); } .bi canvas { display:block; } .bi .sz { color:var(--dim); font-size:10px; text-align:right; } .bi .nm { font-size:10.5px; color:var(--dim); }
+.tipc { width:34px; height:34px; background:#15161a; border-radius:4px; }
+.bs { display:grid; grid-template-columns: 170px 1fr; } .bs .lst { border-right:1px solid var(--ln); padding:5px 0; background:#23242b; }
+.li { display:flex; align-items:center; gap:6px; padding:3.5px 8px; } .li.on { background:#1f3550; box-shadow: inset 3px 0 0 var(--ac); } .li i { width:12px; height:12px; border:1px solid #6b6e7c; border-radius:2px; font-style:normal; font-size:9px; display:inline-flex; align-items:center; justify-content:center; } .li i.c { background:var(--ac); border-color:var(--ac); color:#fff; } .li .lk { margin-left:auto; color:#5d606c; font-size:10px; } .li.h { color:var(--tx); font-weight:600; }
+.bs .body { padding:8px 10px; }
+.sl { display:grid; grid-template-columns: 108px 1fr 46px; gap:8px; align-items:center; margin:4px 0; } .bar { height:4px; background:#15161a; border-radius:2px; position:relative; } .bar b { position:absolute; left:0; top:0; bottom:0; background:var(--ac); border-radius:2px; } .bar u { position:absolute; top:-4px; width:11px; height:11px; border-radius:50%; background:#e8e9ee; margin-left:-5px; }
+.ctl { display:grid; grid-template-columns: 108px 1fr; gap:8px; align-items:center; margin:3px 0 7px; } .sel { background:#15161a; border:1px solid var(--ln); border-radius:4px; padding:2px 7px; display:flex; justify-content:space-between; } .sel:after { content:"▾"; color:var(--dim); }
+.chk { display:inline-flex; gap:5px; align-items:center; margin-right:10px; } .chk i { width:12px; height:12px; border:1px solid #6b6e7c; border-radius:2px; font-style:normal; font-size:9px; display:inline-flex; align-items:center; justify-content:center; } .chk i.c { background:var(--ac); border-color:var(--ac); color:#fff; }
+.tips { display:grid; grid-template-columns: repeat(8, 1fr); gap:3px; background:#15161a; padding:4px; border-radius:5px; } .tips .tp { position:relative; } .tips .tp.on canvas { outline:2px solid var(--ac); } .tips .tp em { position:absolute; bottom:1px; right:3px; font-style:normal; font-size:8.5px; color:#9a9dab; }
+.pv { background:#ece6d8; border-radius:5px; margin-top:8px; display:block; }
+.card { background:var(--pan); border:1px solid var(--ln); border-radius:6px; padding:8px 9px; } .card b.t { margin-bottom:4px; }
+.grid4 { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; }
+.note { border-left:3px solid var(--hi); padding:4px 8px; background:#2a2818; border-radius:0 5px 5px 0; margin-top:6px; }
+.cmp { display:grid; grid-template-columns: 1fr 1fr; gap:12px; } .cv { background:#ece6d8; border-radius:6px; display:block; }
+ul { margin:4px 0 0; padding-left:16px; } li { margin:2px 0; }
+.lay { background:#23242b; border:1px solid var(--ln); border-radius:5px; } .lay div { display:flex; gap:7px; padding:3px 7px; border-top:1px solid #30323b; align-items:center; } .lay div:first-child { border-top:0; } .lay .on { background:#1f3550; } .lay em { font-style:normal; margin-left:auto; color:var(--dim); font-size:10px; }
+.q { background:#1f2a38; border:1px solid #2f4a6a; border-radius:6px; padding:8px 10px; } .q ol { margin:4px 0 0; padding-left:18px; } .q li { margin:4px 0; }
+.angw { width:96px; height:96px; }
+</style></head><body>
+<h1>Brush engine - Photoshop-style brushes, vector or raster <small>m16 · BR plan · every stroke on this page is painted by a dab engine (tips, spacing, jitter, scatter, texture, wet edges…)</small></h1>
+
+<div class="box"><span class="tag">A · Options bar (Brush tool, top of the canvas - every mode, the Create step too)</span>
+  <div class="obar" style="position:relative">
+    <span class="btn"><canvas class="tipc" data-tip="soft" width="22" height="22" style="width:22px;height:22px"></canvas> 45 ▾</span>
+    <span class="btn on" title="Brush Settings (F5)">▦ Brush Settings</span><div class="sep"></div>
+    <span class="dim">Output</span><span class="seg"><span class="on">✒ Vector</span><span>▦ Raster</span></span><div class="sep"></div>
+    <label>Mode <span class="sel" style="min-width:92px">Normal</span></label>
+    <label>Opacity <span class="num">100%</span><span class="pr on" title="Pressure controls opacity">✎</span></label>
+    <label>Flow <span class="num">60%</span></label><span class="pr" title="Airbrush build-up">✈</span>
+    <label>Smoothing <span class="num">35%</span><span class="pr on" title="Smoothing options">⚙</span></label>
+    <label>Angle <span class="num">0°</span></label><span class="pr on" title="Pressure controls size">⊙</span>
+    <span class="pr" title="Symmetry (Create: on with the character axis)">◧</span><div class="sep"></div>
+    <span class="btn">⌫ Eraser <span class="dim">(Shift+E)</span></span><span class="btn">💾 Save preset</span>
+    <div class="drop" style="left:880px; top:36px; width:250px; z-index:2"><b>Smoothing options</b>
+      <div style="margin-top:4px"><span class="chk"><i class="c">✓</i>Pulled String mode</span></div><div><span class="chk"><i class="c">✓</i>Stroke catch-up</span></div><div><span class="chk"><i>&nbsp;</i>Catch-up on stroke end</span></div><div><span class="chk"><i class="c">✓</i>Adjust for zoom</span></div></div>
+  </div>
+  <div class="small dim" style="margin-top:6px">Blend modes: Normal, Dissolve, Behind (raster), Clear (raster), Darken, Multiply, Colour burn, Linear burn, Lighten, Screen, Colour dodge, Add, Overlay, Soft light, Hard light, Difference, Hue, Saturation, Colour, Luminosity. [ / ] = size, Shift+[ / ] = hardness, 1…0 = opacity, Shift+1…0 = flow, Alt = eyedropper.</div>
+</div>
+
+<div class="row" style="margin-top:2px">
+<div class="box" style="width:330px; flex:0 0 330px"><span class="tag">B · Brushes panel</span>
+  <div class="win brl">
+    <div class="hd"><b>Brushes</b><span class="dim small">sets · presets · thumbnails</span><span class="x">⋯</span></div>
+    <div style="padding:6px 9px; display:flex; gap:6px; align-items:center"><span class="dim">Size</span><div class="bar" style="flex:1"><b style="width:28%"></b><u style="left:28%"></u></div><span class="num">45 px</span></div>
+    <div style="padding:0 9px 6px; display:flex; gap:5px"><span class="btn" style="flex:1">🔍 Search brushes</span><span class="btn" title="Import Photoshop .abr (sampled tips + settings)">📂 Import .abr</span></div>
+    <div class="fold">▾ <b>General</b> <span>· 5</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="hard"></canvas><canvas data-stroke="hard" width="200" height="30"></canvas><span class="sz">30</span></div>
+    <div class="bi on"><canvas class="tipc" data-tip="soft"></canvas><canvas data-stroke="soft" width="200" height="30"></canvas><span class="sz">45</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="flat"></canvas><canvas data-stroke="calli" width="200" height="30"></canvas><span class="sz">24</span></div>
+    <div class="fold">▾ <b>Dry media</b> <span>· pencil, charcoal, chalk, pastel, crayon</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="pencil"></canvas><canvas data-stroke="pencil" width="200" height="30"></canvas><span class="sz">6</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="chalk"></canvas><canvas data-stroke="chalk" width="200" height="30"></canvas><span class="sz">36</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="charcoal"></canvas><canvas data-stroke="charcoal" width="200" height="30"></canvas><span class="sz">28</span></div>
+    <div class="fold">▾ <b>Wet media</b> <span>· ink, watercolour, gouache, oil</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="hard"></canvas><canvas data-stroke="ink" width="200" height="30"></canvas><span class="sz">10</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="wet"></canvas><canvas data-stroke="water" width="200" height="30"></canvas><span class="sz">50</span></div>
+    <div class="fold">▾ <b>Special effects</b> <span>· spatter, stars, leaves, grass, sparkle</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="spatter"></canvas><canvas data-stroke="spatter" width="200" height="30"></canvas><span class="sz">40</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="leaf"></canvas><canvas data-stroke="leaf" width="200" height="30"></canvas><span class="sz">30</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="star"></canvas><canvas data-stroke="star" width="200" height="30"></canvas><span class="sz">26</span></div>
+    <div class="fold">▾ <b>User Created</b> <span>· your presets (JSON, K5) · ★ from art</span></div>
+    <div class="bi"><canvas class="tipc" data-tip="grass"></canvas><canvas data-stroke="grass" width="200" height="30"></canvas><span class="sz">34</span></div>
+    <div style="padding:6px 9px; display:flex; gap:5px; border-top:1px solid #30323b"><span class="btn">＋ New brush</span><span class="btn">📁 New set</span><span class="btn">★ Tip from selection</span></div>
+  </div>
+  <div class="small dim" style="margin-top:6px">Drag = reorder / into a set · right-click = rename, duplicate, export, delete · the stroke thumbnail is painted by the brush itself.</div>
+</div>
+
+<div class="box" style="flex:1"><span class="tag">C · Brush Settings (F5) - all of Photoshop's sections; ✓ = on, 🔒 = keep when changing brushes</span>
+  <div class="win"><div class="hd"><b>Brush Settings</b><span class="dim small">Soft Round 45 · Vector</span><span class="btn" style="margin-left:12px; padding:2px 7px">Brushes</span><span class="x">✕</span></div>
+  <div class="bs"><div class="lst">
+    <div class="li h on">Brush Tip Shape</div>
+    <div class="li"><i class="c">✓</i>Shape Dynamics<span class="lk">🔒</span></div>
+    <div class="li"><i class="c">✓</i>Scattering<span class="lk">🔒</span></div>
+    <div class="li"><i>&nbsp;</i>Texture<span class="lk">🔒</span></div>
+    <div class="li"><i>&nbsp;</i>Dual Brush<span class="lk">🔒</span></div>
+    <div class="li"><i>&nbsp;</i>Color Dynamics<span class="lk">🔒</span></div>
+    <div class="li"><i class="c">✓</i>Transfer<span class="lk">🔒</span></div>
+    <div class="li"><i>&nbsp;</i>Brush Pose<span class="lk">🔒</span></div>
+    <div class="li"><i>&nbsp;</i>Noise<span class="lk">🔒</span></div>
+    <div class="li"><i>&nbsp;</i>Wet Edges<span class="lk">🔒</span></div>
+    <div class="li"><i>&nbsp;</i>Build-up<span class="lk">🔒</span></div>
+    <div class="li"><i class="c">✓</i>Smoothing<span class="lk">🔒</span></div>
+    <div class="li"><i>&nbsp;</i>Protect Texture<span class="lk">🔒</span></div>
+    <div class="li" style="margin-top:8px; color:var(--dim)">Vector only:</div>
+    <div class="li"><i class="c">✓</i>Taper ends</div>
+    <div class="li"><i>&nbsp;</i>Join into one shape</div>
+  </div><div class="body">
+    <div class="tips">
+      <div class="tp"><canvas data-tip="hard" width="56" height="44"></canvas><em>30</em></div><div class="tp on"><canvas data-tip="soft" width="56" height="44"></canvas><em>45</em></div><div class="tp"><canvas data-tip="flat" width="56" height="44"></canvas><em>24</em></div><div class="tp"><canvas data-tip="pencil" width="56" height="44"></canvas><em>6</em></div><div class="tp"><canvas data-tip="chalk" width="56" height="44"></canvas><em>36</em></div><div class="tp"><canvas data-tip="charcoal" width="56" height="44"></canvas><em>28</em></div><div class="tp"><canvas data-tip="wet" width="56" height="44"></canvas><em>50</em></div><div class="tp"><canvas data-tip="spatter" width="56" height="44"></canvas><em>40</em></div>
+      <div class="tp"><canvas data-tip="leaf" width="56" height="44"></canvas><em>30</em></div><div class="tp"><canvas data-tip="star" width="56" height="44"></canvas><em>26</em></div><div class="tp"><canvas data-tip="grass" width="56" height="44"></canvas><em>34</em></div><div class="tp"><canvas data-tip="bristle" width="56" height="44"></canvas><em>40</em></div><div class="tp"><canvas data-tip="square" width="56" height="44"></canvas><em>20</em></div><div class="tp"><canvas data-tip="dots" width="56" height="44"></canvas><em>32</em></div><div class="tp"><canvas data-tip="sponge" width="56" height="44"></canvas><em>48</em></div><div class="tp"><canvas data-tip="ring" width="56" height="44"></canvas><em>22</em></div>
+    </div>
+    <div style="display:grid; grid-template-columns: 1fr 120px; gap:12px; margin-top:8px">
+      <div>
+        <div class="sl"><span>Size</span><div class="bar"><b style="width:30%"></b><u style="left:30%"></u></div><span class="num">45 px</span></div>
+        <div style="margin:5px 0"><span class="chk"><i>&nbsp;</i>Flip X</span><span class="chk"><i>&nbsp;</i>Flip Y</span><span class="btn" style="padding:1px 7px">↺ Restore original size</span></div>
+        <div class="sl"><span>Angle</span><div class="bar"><b style="width:50%"></b><u style="left:50%"></u></div><span class="num">0°</span></div>
+        <div class="sl"><span>Roundness</span><div class="bar"><b style="width:100%"></b><u style="left:100%"></u></div><span class="num">100%</span></div>
+        <div class="sl"><span>Hardness</span><div class="bar"><b style="width:0%"></b><u style="left:0%"></u></div><span class="num">0%</span></div>
+        <div class="sl"><span><span class="chk"><i class="c">✓</i>Spacing</span></span><div class="bar"><b style="width:25%"></b><u style="left:25%"></u></div><span class="num">25%</span></div>
+      </div>
+      <div style="text-align:center"><canvas class="angw" data-angle width="96" height="96"></canvas><div class="small dim">drag the arrow = angle,<br>the dots = roundness</div></div>
+    </div>
+    <canvas class="pv" data-stroke="softpv" width="720" height="80" style="width:100%; height:80px"></canvas>
+    <div class="small dim" style="margin-top:3px">Live preview (pressure swell left → right) · same stroke the brush makes on the canvas</div>
+  </div></div></div>
+</div>
+</div>
+
+<div class="box"><span class="tag">D · The other sections (each one a page of C; every jitter has a Control: Off · Fade · Pen Pressure · Pen Tilt · Stylus Wheel · Rotation · Direction · Initial Direction)</span>
+  <div class="grid4">
+    <div class="card"><b class="t">Shape Dynamics</b>
+      <div class="sl"><span>Size Jitter</span><div class="bar"><b style="width:0%"></b><u style="left:0%"></u></div><span class="num">0%</span></div><div class="ctl"><span class="dim">Control</span><span class="sel">Pen Pressure</span></div>
+      <div class="sl"><span>Minimum Diameter</span><div class="bar"><b style="width:20%"></b><u style="left:20%"></u></div><span class="num">20%</span></div>
+      <div class="sl"><span>Tilt Scale</span><div class="bar"><b style="width:0%"></b><u style="left:0%"></u></div><span class="num">0%</span></div>
+      <div class="sl"><span>Angle Jitter</span><div class="bar"><b style="width:8%"></b><u style="left:8%"></u></div><span class="num">8%</span></div><div class="ctl"><span class="dim">Control</span><span class="sel">Direction</span></div>
+      <div class="sl"><span>Roundness Jitter</span><div class="bar"><b style="width:0%"></b><u style="left:0%"></u></div><span class="num">0%</span></div><div class="ctl"><span class="dim">Control</span><span class="sel">Off</span></div>
+      <div class="sl"><span>Min Roundness</span><div class="bar"><b style="width:25%"></b><u style="left:25%"></u></div><span class="num">25%</span></div>
+      <div><span class="chk"><i>&nbsp;</i>Flip X Jitter</span><span class="chk"><i>&nbsp;</i>Flip Y Jitter</span></div><div style="margin-top:3px"><span class="chk"><i>&nbsp;</i>Brush Projection</span></div>
+      <canvas class="pv" data-stroke="dyn" width="340" height="50" style="width:100%"></canvas></div>
+    <div class="card"><b class="t">Scattering</b>
+      <div class="sl"><span>Scatter</span><div class="bar"><b style="width:60%"></b><u style="left:60%"></u></div><span class="num">300%</span></div><div><span class="chk"><i class="c">✓</i>Both Axes</span></div><div class="ctl"><span class="dim">Control</span><span class="sel">Off</span></div>
+      <div class="sl"><span>Count</span><div class="bar"><b style="width:20%"></b><u style="left:20%"></u></div><span class="num">3</span></div>
+      <div class="sl"><span>Count Jitter</span><div class="bar"><b style="width:40%"></b><u style="left:40%"></u></div><span class="num">40%</span></div><div class="ctl"><span class="dim">Control</span><span class="sel">Pen Pressure</span></div>
+      <canvas class="pv" data-stroke="scat" width="340" height="80" style="width:100%"></canvas>
+      <b class="t" style="margin-top:8px">Dual Brush</b>
+      <div class="ctl"><span class="dim">Mode</span><span class="sel">Color Burn</span></div><div class="small dim">a second tip (grid as in C) masks the first: Size, Spacing, Scatter, Both Axes, Count</div>
+      <canvas class="pv" data-stroke="dual" width="340" height="50" style="width:100%"></canvas></div>
+    <div class="card"><b class="t">Texture</b>
+      <div style="display:flex; gap:8px; align-items:center"><canvas data-tex width="52" height="52" style="border-radius:4px"></canvas><div><span class="sel" style="width:120px">Canvas grain</span><div style="margin-top:4px"><span class="chk"><i>&nbsp;</i>Invert</span></div></div></div>
+      <div class="sl"><span>Scale</span><div class="bar"><b style="width:40%"></b><u style="left:40%"></u></div><span class="num">100%</span></div>
+      <div class="sl"><span>Brightness</span><div class="bar"><b style="width:50%"></b><u style="left:50%"></u></div><span class="num">0</span></div>
+      <div class="sl"><span>Contrast</span><div class="bar"><b style="width:55%"></b><u style="left:55%"></u></div><span class="num">10</span></div>
+      <div><span class="chk"><i class="c">✓</i>Texture Each Tip</span></div><div class="ctl"><span class="dim">Mode</span><span class="sel">Height</span></div>
+      <div class="sl"><span>Depth</span><div class="bar"><b style="width:70%"></b><u style="left:70%"></u></div><span class="num">70%</span></div>
+      <div class="sl"><span>Min / Depth Jitter</span><div class="bar"><b style="width:15%"></b><u style="left:15%"></u></div><span class="num">15%</span></div>
+      <canvas class="pv" data-stroke="tex" width="340" height="50" style="width:100%"></canvas>
+      <div class="small dim">grains: canvas, paper, burlap, concrete, noise + your picture (K: uploaded textures)</div></div>
+    <div class="card"><b class="t">Color Dynamics</b>
+      <div><span class="chk"><i class="c">✓</i>Apply Per Tip</span></div>
+      <div class="sl"><span>Fg/Bg Jitter</span><div class="bar"><b style="width:30%"></b><u style="left:30%"></u></div><span class="num">30%</span></div><div class="ctl"><span class="dim">Control</span><span class="sel">Fade</span></div>
+      <div class="sl"><span>Hue Jitter</span><div class="bar"><b style="width:12%"></b><u style="left:12%"></u></div><span class="num">12%</span></div>
+      <div class="sl"><span>Saturation Jitter</span><div class="bar"><b style="width:20%"></b><u style="left:20%"></u></div><span class="num">20%</span></div>
+      <div class="sl"><span>Brightness Jitter</span><div class="bar"><b style="width:15%"></b><u style="left:15%"></u></div><span class="num">15%</span></div>
+      <div class="sl"><span>Purity</span><div class="bar"><b style="width:50%"></b><u style="left:50%"></u></div><span class="num">0%</span></div>
+      <canvas class="pv" data-stroke="color" width="340" height="50" style="width:100%"></canvas>
+      <b class="t" style="margin-top:8px">Transfer</b>
+      <div class="sl"><span>Opacity Jitter</span><div class="bar"><b style="width:0%"></b><u style="left:0%"></u></div><span class="num">0%</span></div><div class="ctl"><span class="dim">Control</span><span class="sel">Pen Pressure</span></div>
+      <div class="sl"><span>Flow Jitter</span><div class="bar"><b style="width:10%"></b><u style="left:10%"></u></div><span class="num">10%</span></div>
+      <div class="small dim">Wetness / Mix jitter come with the Mixer brush (later)</div></div>
+  </div>
+  <div class="grid4" style="margin-top:10px">
+    <div class="card"><b class="t">Brush Pose</b><div class="small dim">a mouse stroke as if from a pen:</div>
+      <div class="sl"><span><span class="chk"><i>&nbsp;</i>Tilt X / Y</span></span><div class="bar"><b style="width:50%"></b><u style="left:50%"></u></div><span class="num">0</span></div>
+      <div class="sl"><span><span class="chk"><i>&nbsp;</i>Rotation</span></span><div class="bar"><b style="width:50%"></b><u style="left:50%"></u></div><span class="num">0°</span></div>
+      <div class="sl"><span><span class="chk"><i class="c">✓</i>Pressure</span></span><div class="bar"><b style="width:70%"></b><u style="left:70%"></u></div><span class="num">70%</span></div></div>
+    <div class="card"><b class="t">Noise · Wet Edges · Build-up</b>
+      <canvas class="pv" data-stroke="noise" width="340" height="36" style="width:100%; margin-top:2px"></canvas>
+      <canvas class="pv" data-stroke="wetedge" width="340" height="40" style="width:100%; margin-top:4px"></canvas>
+      <div class="small dim">Noise = grain on soft edges · Wet Edges = watercolour rim · Build-up = airbrush (paint keeps flowing while held)</div></div>
+    <div class="card"><b class="t">Smoothing · Protect Texture</b><div class="small dim">Smoothing = the stroke is evened out as you draw (amount + the options in A). Protect Texture = every brush with a texture uses the same grain (paper look stays even).</div>
+      <canvas class="pv" data-stroke="smooth" width="340" height="44" style="width:100%"></canvas></div>
+    <div class="card"><b class="t">Vector only</b><div class="small dim">Taper ends (start / end length), Join into one shape (vector outline = one editable path, like today's ribbon brush), Keep brush live (default: the stroke keeps its path + recipe; change the brush later and it repaints).</div></div>
+  </div>
+</div>
+
+<div class="box"><span class="tag">E · Vector or Raster - the same brushes, two outputs (picked in A; each brush remembers its default)</span>
+  <div class="cmp">
+    <div><b class="t">✒ Vector brush stroke (default)</b><canvas class="cv" data-cmp="vector" width="760" height="230" style="width:100%"></canvas>
+      <ul><li>Saved as a <b>centre path + pressure samples + the brush recipe</b>; painted on the GPU by stamping the tip along it (crisp at any zoom / size).</li>
+      <li>Edit it like any path: Edit points, Pen, <b>Curvature pen</b>, Width tool; pick a stroke and click another brush = it repaints.</li>
+      <li>Bends with FFD, Liquify, Warp, bones and Bend &amp; mesh (characters); keyable; exports to SVG / video.</li>
+      <li>"Expand" (right-click) = plain filled shapes (today's ribbon behaviour) when you want to edit its outline.</li></ul></div>
+    <div><b class="t">▦ Raster paint layer</b><canvas class="cv" data-cmp="raster" width="760" height="230" style="width:100%"></canvas>
+      <ul><li>A <b>Paint layer</b> (pixels, Layers: ▦ icon); the brush paints into it, the <b>Eraser</b> uses the same brushes. Resolution: ×2 the canvas (setting).</li>
+      <li>Blend modes incl. Behind / Clear, Lock transparency, layer opacity; undo per stroke; saved as PNG inside the file.</li>
+      <li>Bends with FFD / bones / Bend &amp; mesh as a textured mesh (as pictures do today); in characters a Paint layer can be a part.</li>
+      <li>Rasterize a vector stroke (right-click) = paint it into the layer below.</li></ul></div>
+  </div>
+  <div style="display:grid; grid-template-columns: 300px 1fr; gap:12px; margin-top:10px">
+    <div class="lay"><div><b>Layers</b><em>Create step · Body</em></div><div>📁 Body</div><div class="on">&nbsp;&nbsp;✒ Brush stroke · Soft Round<em>vector</em></div><div>&nbsp;&nbsp;▦ Paint layer · shading<em>raster ×2</em></div><div>&nbsp;&nbsp;◇ Body shape<em>path</em></div></div>
+    <div class="note">Where: the Brush tool in Environment, Character (Edit + the Create step), Animate, VFX - one engine, one Brushes panel, one Brush Settings (the old Brush panel and today's 5-section panel are replaced). Presets stay JSON under "User Created" (K5) and now keep every section + the tip picture. .abr import: the sampled tips and the settings Photoshop stores (Brush Tip Shape, Shape Dynamics, Scattering, Texture, Dual Brush, Color Dynamics, Transfer).</div>
+  </div>
+</div>
+
+<div class="box"><span class="tag">F · Build order (sessions) + questions</span>
+  <div style="display:grid; grid-template-columns: 1fr 380px; gap:12px">
+    <div><ul>
+      <li><b>BR1 Engine + vector strokes:</b> dab engine on the GPU (tips: procedural + picture tips, spacing, angle / roundness / flip, hardness), the new "brush stroke" (path + samples + recipe), Shape Dynamics, Scattering, Transfer, Smoothing modes; Brush Settings page C; tests.</li>
+      <li><b>BR2 Brushes panel + all sections:</b> sets / thumbnails / search / reorder, Texture (grains), Dual Brush, Color Dynamics, Brush Pose, Noise, Wet Edges, Build-up, Protect Texture, the options bar (A) with blend modes + pressure toggles; ~40 built-in brushes in 5 sets; presets keep everything; .abr import.</li>
+      <li><b>BR3 Raster:</b> Paint layer node (GPU texture, ×2), painting + Eraser with every brush, blend modes, lock transparency, Rasterize / Expand, bending with FFD / bones; saved in the file.</li>
+    </ul></div>
+    <div class="q"><b>Questions</b><ol>
+      <li>Default output <b>Vector</b> (editable, bends cleanly), Raster per brush / per click in the bar - OK?</li>
+      <li>Import Photoshop <b>.abr</b> brush files (tips + settings) in BR2 - wanted?</li>
+      <li>Paint layer resolution <b>×2 the canvas</b> (sharp when zoomed / exported at 2×) - OK, or ×1 to save memory?</li>
+    </ol></div>
+  </div>
+</div>
+
+<script>
+// ---- a tiny dab engine: tips (alpha masks) stamped along a path with spacing, jitter, scatter, texture, wet edges ----
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const TIPS = {};
+function mkTip(kind, N = 64) {
+  const c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d"), m = N / 2;
+  x.fillStyle = "#000"; x.strokeStyle = "#000";
+  const radial = (h) => { const g = x.createRadialGradient(m, m, 0, m, m, m); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(h, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.beginPath(); x.arc(m, m, m, 0, 7); x.fill(); };
+  const speck = (n, r0, r1, spread, a = 1) => { for (let i = 0; i < n; i++) { const t = rnd() * 6.28, d = Math.sqrt(rnd()) * spread; x.globalAlpha = a * (0.4 + rnd() * 0.6); x.beginPath(); x.arc(m + Math.cos(t) * d, m + Math.sin(t) * d, r0 + rnd() * (r1 - r0), 0, 7); x.fill(); } x.globalAlpha = 1; };
+  switch (kind) {
+    case "hard": radial(0.92); break; case "soft": radial(0.0); break;
+    case "flat": x.save(); x.translate(m, m); x.rotate(-0.6); x.scale(1, 0.18); x.beginPath(); x.arc(0, 0, m * 0.95, 0, 7); x.fill(); x.restore(); break;
+    case "pencil": speck(260, 0.6, 1.4, m * 0.45); break;
+    case "chalk": speck(420, 0.8, 2.2, m * 0.92, 0.85); break;
+    case "charcoal": x.save(); x.translate(m, m); x.rotate(0.5); for (let i = 0; i < 90; i++) { x.globalAlpha = 0.25 + rnd() * 0.6; x.fillRect(-m * 0.9 + rnd() * m * 1.8, -m * 0.35 + rnd() * m * 0.7, 1 + rnd() * 6, 1 + rnd() * 2); } x.restore(); x.globalAlpha = 1; break;
+    case "wet": { const g = x.createRadialGradient(m, m, m * 0.2, m, m, m * 0.95); g.addColorStop(0, "rgba(0,0,0,.35)"); g.addColorStop(0.82, "rgba(0,0,0,.45)"); g.addColorStop(0.92, "rgba(0,0,0,.9)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.beginPath(); for (let a = 0; a < 6.3; a += 0.3) { const r = m * (0.8 + rnd() * 0.18); x.lineTo(m + Math.cos(a) * r, m + Math.sin(a) * r); } x.fill(); break; }
+    case "spatter": speck(26, 1, 5, m * 0.95); break;
+    case "leaf": x.save(); x.translate(m, m); x.beginPath(); x.moveTo(-m * 0.9, 0); x.quadraticCurveTo(0, -m * 0.6, m * 0.9, 0); x.quadraticCurveTo(0, m * 0.6, -m * 0.9, 0); x.fill(); x.globalCompositeOperation = "destination-out"; x.lineWidth = 2; x.beginPath(); x.moveTo(-m * 0.8, 0); x.lineTo(m * 0.8, 0); x.stroke(); x.restore(); break;
+    case "star": x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? m * 0.38 : m * 0.95, a = i * Math.PI / 5 - Math.PI / 2; x.lineTo(m + Math.cos(a) * r, m + Math.sin(a) * r); } x.fill(); break;
+    case "grass": x.lineCap = "round"; for (let i = 0; i < 7; i++) { const bx = m + (rnd() - 0.5) * m, h = m * (0.8 + rnd() * 0.9); x.lineWidth = 1.5 + rnd() * 2; x.beginPath(); x.moveTo(bx, N - 2); x.quadraticCurveTo(bx + (rnd() - 0.5) * 10, N - h * 0.6, bx + (rnd() - 0.5) * 22, N - h); x.stroke(); } break;
+    case "bristle": for (let i = 0; i < 30; i++) { x.globalAlpha = 0.5 + rnd() * 0.5; x.beginPath(); x.arc(m + (rnd() - 0.5) * m * 1.7, m + (rnd() - 0.5) * m * 0.6, 1 + rnd() * 2.2, 0, 7); x.fill(); } x.globalAlpha = 1; break;
+    case "square": x.fillRect(m * 0.25, m * 0.25, m * 1.5, m * 1.5); break;
+    case "dots": for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { x.beginPath(); x.arc(m + i * m * 0.55, m + j * m * 0.55, m * 0.18, 0, 7); x.fill(); } break;
+    case "sponge": speck(60, 2, 7, m * 0.85, 0.7); break;
+    case "ring": x.lineWidth = m * 0.25; x.beginPath(); x.arc(m, m, m * 0.7, 0, 7); x.stroke(); break;
+  }
+  return c;
+}
+const tip = (k) => TIPS[k] || (TIPS[k] = mkTip(k));
+const TEX = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"), d = x.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const px = (i / 4) % 128, py = Math.floor(i / 4 / 128), v = 140 + 70 * Math.sin(px * 0.9) * Math.sin(py * 0.9) + (rnd() - 0.5) * 120; d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.max(0, Math.min(255, v)); d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return c; })();
+function tinted(k, col) { const t = tip(k), c = document.createElement("canvas"); c.width = t.width; c.height = t.height; const x = c.getContext("2d"); x.drawImage(t, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; }
+// stroke along points with pressure
+function stroke(ctx, pts, o) {
+  const col = o.color || "#1d1f27", sp = (o.spacing ?? 0.25) * o.size, tcache = {};
+  let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0, p0] = pts[i - 1], [x1, y1, p1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0), dir = Math.atan2(y1 - y0, x1 - x0);
+    for (let d = acc; d < L; d += Math.max(0.6, sp)) {
+      const u = d / L, x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u, pr = p0 + (p1 - p0) * u;
+      const n = o.count ? Math.max(1, Math.round(o.count * (1 - (o.countJ || 0) * rnd()))) : 1;
+      for (let k = 0; k < n; k++) {
+        let s = o.size * (o.pSize === false ? 1 : 0.25 + 0.75 * pr) * (1 - (o.sizeJ || 0) * rnd());
+        let a = (o.angle || 0) + (o.follow ? dir : 0) + (o.angJ || 0) * (rnd() - 0.5) * 6.28;
+        let sx = x, sy = y; if (o.scatter) { const sc = o.scatter * o.size; sx += (rnd() - 0.5) * sc * (o.both ? 1 : 0.2); sy += (rnd() - 0.5) * sc; }
+        let c = col; if (o.hueJ) { const h = (o.hue + (rnd() - 0.5) * o.hueJ * 360) | 0, l = 38 + rnd() * 25; c = `hsl(${h},70%,${l}%)`; }
+        const key = c, tt = tcache[key] || (tcache[key] = tinted(o.tip, c));
+        ctx.save(); ctx.globalAlpha = (o.flow ?? 1) * (o.pOp ? 0.3 + 0.7 * pr : 1) * (1 - (o.opJ || 0) * rnd()); ctx.translate(sx, sy); ctx.rotate(a); ctx.scale(o.round || 1, 1); ctx.drawImage(tt, -s / 2, -s / 2, s, s); ctx.restore();
+      }
+    }
+    acc = Math.max(0, acc - L + Math.ceil((L - acc) / Math.max(0.6, sp)) * Math.max(0.6, sp)) % Math.max(0.6, sp);
+  }
+  if (o.texture) { ctx.save(); ctx.globalCompositeOperation = "destination-out"; ctx.globalAlpha = o.texture; ctx.fillStyle = ctx.createPattern(TEX, "repeat"); ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); }
+}
+const wave = (w, h, amp = 0.28, n = 60, pad = 14) => Array.from({ length: n }, (_, i) => { const t = i / (n - 1); return [pad + t * (w - 2 * pad), h / 2 + Math.sin(t * 6.28) * h * amp, Math.sin(t * Math.PI) ** 0.7]; });
+const RECIPES = {
+  hard: { tip: "hard", size: 14, spacing: 0.1 }, soft: { tip: "soft", size: 22, spacing: 0.08, flow: 0.35 }, calli: { tip: "flat", size: 18, spacing: 0.04, pSize: false },
+  pencil: { tip: "pencil", size: 10, spacing: 0.08, flow: 0.7 }, chalk: { tip: "chalk", size: 22, spacing: 0.25, angJ: 1, texture: 0.35 }, charcoal: { tip: "charcoal", size: 22, spacing: 0.12, angJ: 0.1, flow: 0.8 },
+  ink: { tip: "hard", size: 8, spacing: 0.05 }, water: { tip: "wet", size: 26, spacing: 0.3, flow: 0.25, color: "#2f6fb0" },
+  spatter: { tip: "spatter", size: 26, spacing: 0.6, scatter: 0.5, both: true, angJ: 1, sizeJ: 0.4 }, leaf: { tip: "leaf", size: 18, spacing: 0.9, follow: true, angJ: 0.15, scatter: 0.6, sizeJ: 0.4, hueJ: 0.12, hue: 105 },
+  star: { tip: "star", size: 14, spacing: 1.1, scatter: 0.9, both: true, sizeJ: 0.6, angJ: 1, color: "#d9a520" }, grass: { tip: "grass", size: 26, spacing: 0.35, sizeJ: 0.4, hueJ: 0.1, hue: 100, pSize: false },
+  softpv: { tip: "soft", size: 46, spacing: 0.06, flow: 0.25 }, dyn: { tip: "hard", size: 26, spacing: 0.12, sizeJ: 0.5, angJ: 0.08 }, scat: { tip: "hard", size: 14, spacing: 0.7, scatter: 3, both: true, count: 3, countJ: 0.4, sizeJ: 0.5 },
+  dual: { tip: "chalk", size: 30, spacing: 0.2, angJ: 1, texture: 0.15, flow: 0.9 }, tex: { tip: "hard", size: 28, spacing: 0.08, texture: 0.55 }, color: { tip: "hard", size: 22, spacing: 0.35, hueJ: 0.35, hue: 20 },
+  noise: { tip: "soft", size: 24, spacing: 0.08, flow: 0.4, texture: 0.45 }, wetedge: { tip: "wet", size: 30, spacing: 0.25, flow: 0.3, color: "#b04040" }, smooth: { tip: "hard", size: 10, spacing: 0.06 },
+};
+document.querySelectorAll("canvas[data-tip]").forEach((c) => { const x = c.getContext("2d"), t = tip(c.dataset.tip); const w = c.width, h = c.height; if (!c.width || c.width === 300) { c.width = c.height = 34; } x.fillStyle = "#15161a"; x.fillRect(0, 0, c.width, c.height); const s = Math.min(c.width, c.height) * 0.82; const tt = tinted(c.dataset.tip, "#e8e9ee"); x.drawImage(tt, (c.width - s) / 2, (c.height - s) / 2, s, s); });
+document.querySelectorAll("canvas[data-stroke]").forEach((c) => { const x = c.getContext("2d"), k = c.dataset.stroke, r = RECIPES[k]; seed = 11 + k.length;
+  if (c.classList.contains("pv")) { x.fillStyle = "#ece6d8"; x.fillRect(0, 0, c.width, c.height); }
+  const big = c.width > 300, sc = big ? (c.height / 30) : 1, o = { ...r, size: r.size * Math.min(sc, 2.2) * (big ? 0.9 : 0.55) };
+  if (!c.classList.contains("pv")) o.color = r.color ? r.color.replace("#1d1f27", "#e8e9ee") : "#e8e9ee";
+  let pts = wave(c.width, c.height, big ? 0.22 : 0.18);
+  if (k === "smooth") { stroke(x, pts.map(([a, b, p]) => [a, b + (rnd() - 0.5) * 10, p]).map((q, i) => [q[0], q[1] - 6, q[2]]), { ...o, color: "#b8b2a4", size: 5 }); pts = pts.map(([a, b, p]) => [a, b + 6, p]); }
+  stroke(x, pts, o); });
+document.querySelectorAll("canvas[data-tex]").forEach((c) => c.getContext("2d").drawImage(TEX, 0, 0, 52, 52));
+document.querySelectorAll("canvas[data-angle]").forEach((c) => { const x = c.getContext("2d"), m = 48; x.fillStyle = "#15161a"; x.fillRect(0, 0, 96, 96); x.strokeStyle = "#6b6e7c"; x.beginPath(); x.arc(m, m, 40, 0, 7); x.stroke(); x.fillStyle = "#4da3ff55"; x.strokeStyle = "#4da3ff"; x.beginPath(); x.ellipse(m, m, 40, 40, 0, 0, 7); x.fill(); x.stroke(); x.beginPath(); x.moveTo(m, m); x.lineTo(m + 44, m); x.stroke(); x.fillStyle = "#4da3ff"; x.beginPath(); x.moveTo(m + 46, m); x.lineTo(m + 38, m - 4); x.lineTo(m + 38, m + 4); x.fill(); x.fillStyle = "#fff"; [[m, m - 40], [m, m + 40]].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 3.5, 0, 7); x.fill(); }); });
+// E: the two outputs
+document.querySelectorAll("canvas[data-cmp]").forEach((c) => { const x = c.getContext("2d"); seed = 5; x.fillStyle = "#ece6d8"; x.fillRect(0, 0, c.width, c.height);
+  const pts = Array.from({ length: 50 }, (_, i) => { const t = i / 49; return [60 + t * 640, 120 + Math.sin(t * 5) * 60 - t * 20, Math.sin(t * Math.PI) ** 0.6]; });
+  if (c.dataset.cmp === "vector") {
+    stroke(x, pts, { tip: "chalk", size: 54, spacing: 0.18, angJ: 1, texture: 0.25, color: "#2f3d6b" });
+    x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5; x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke();
+    [0, 12, 25, 37, 49].forEach((i) => { const [a, b] = pts[i]; x.fillStyle = i === 25 ? "#ffd84d" : "#fff"; x.fillRect(a - 5, b - 5, 10, 10); x.strokeStyle = "#1a4f8f"; x.strokeRect(a - 5, b - 5, 10, 10); });
+    x.beginPath(); x.arc(pts[25][0], pts[25][1], 11, 0, 7); x.strokeStyle = "#ffd84d"; x.lineWidth = 2; x.stroke();
+    x.fillStyle = "#1d1f27"; x.font = "13px Segoe UI, Arial"; x.fillText("centre path + recipe: drag a point (Curvature pen) = the stroke repaints", 60, 215);
+  } else {
+    stroke(x, pts, { tip: "soft", size: 70, spacing: 0.08, flow: 0.18, color: "#8a3b5a" });
+    stroke(x, pts.map(([a, b, p]) => [a, b + 30, p]), { tip: "wet", size: 46, spacing: 0.25, flow: 0.3, color: "#2f6fb0" });
+    x.save(); x.globalCompositeOperation = "destination-out"; x.lineCap = "round"; x.lineWidth = 26; x.beginPath(); x.moveTo(300, 40); x.lineTo(380, 200); x.stroke(); x.restore();
+    x.strokeStyle = "#e05050"; x.setLineDash([5, 4]); x.strokeRect(286, 34, 108, 176); x.setLineDash([]);
+    x.fillStyle = "#1d1f27"; x.font = "13px Segoe UI, Arial"; x.fillText("pixels: soft airbrush + watercolour, erased with the Eraser (dashed)", 60, 215);
+  } });
+</script>
+</body></html>
