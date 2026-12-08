@@ -11,8 +11,10 @@ import type { Geom, Stroke } from "./types";
 export type Ctl = "off" | "fade" | "pressure" | "tilt" | "wheel" | "rotation" | "direction" | "initial";
 export const CTL_LABEL: Record<Ctl, string> = { off: "Off", fade: "Fade", pressure: "Pen Pressure", tilt: "Pen Tilt", wheel: "Stylus Wheel", rotation: "Rotation", direction: "Direction", initial: "Initial Direction" };
 export const TIPS = ["round", "chalk", "pencil", "charcoal", "wet", "spatter", "leaf", "star", "grass", "bristle", "square", "dots", "sponge", "ring", "flat", "hair"] as const;
-export type TipId = (typeof TIPS)[number];
-export const TIP_LABEL: Record<TipId, string> = { round: "Round", chalk: "Chalk", pencil: "Pencil grain", charcoal: "Charcoal", wet: "Wet round", spatter: "Spatter", leaf: "Leaf", star: "Star", grass: "Grass", bristle: "Bristles", square: "Square", dots: "Dots", sponge: "Sponge", ring: "Ring", flat: "Flat nib", hair: "Hair" };
+export type TipId = (typeof TIPS)[number] | `img:${string}`;      // img:<id> = a picture tip (BR2b: .abr sampled tips, Tip from selection) - its picture rides in DabRecipe.tipImg
+export type TipImg = { id: string; data: string; w: number; h: number };      // data = PNG data URL (white + alpha), at most 128 px
+export const tipLabel = (t: TipId) => (t.startsWith("img:") ? "Picture tip" : TIP_LABEL[t as (typeof TIPS)[number]]);
+export const TIP_LABEL: Record<(typeof TIPS)[number], string> = { round: "Round", chalk: "Chalk", pencil: "Pencil grain", charcoal: "Charcoal", wet: "Wet round", spatter: "Spatter", leaf: "Leaf", star: "Star", grass: "Grass", bristle: "Bristles", square: "Square", dots: "Dots", sponge: "Sponge", ring: "Ring", flat: "Flat nib", hair: "Hair" };
 
 export interface ShapeDyn { on: boolean; sizeJ: number; sizeC: Ctl; minD: number; tiltScale: number; angJ: number; angC: Ctl; roundJ: number; roundC: Ctl; minRound: number; flipXJ: boolean; flipYJ: boolean }
 export interface Scatter { on: boolean; scatter: number; both: boolean; scatC: Ctl; count: number; countJ: number; countC: Ctl }
@@ -35,6 +37,7 @@ export interface DabRecipe {
   flow: number; fade: number; taper: number;      // flow per dab; Fade control length (dabs); vector only: taper ends (part of the length)
   dyn: ShapeDyn; scat: Scatter; xfer: Transfer;
   tex: TexSec; dual: DualSec; color: ColorSec; pose: PoseSec; bg: string;      // bg = the background colour (Foreground / Background jitter)
+  tipImg?: TipImg;      // the picture of an img: tip
   noise: boolean; wet: boolean; build: boolean; protect: boolean;
 }
 // stored on the stroke: the recipe + the pen along the path (evenly by length, 0..1 each; dw = how long the pen rested: Build-up) + the seed
@@ -162,6 +165,16 @@ export function dualDabsOf(g: Geom, s: Stroke): Dab[] {
   return dabsOf(g, { color: "#ffffff", width: Math.max(0.05, s.width * D.size), brush: { r: r2, seed: (b.seed | 0) + 7919 } });
 }
 
+// ---- picture tips: decoded once per thread (the raster workers load them before stamping; the renderer waits until they are ready) ----
+const TIPIMG = new Map<string, ImageBitmap | null>(), TIPLOAD = new Map<string, Promise<void>>();
+export const tipImgReady = (r: { tip: string; tipImg?: TipImg } | undefined) => !r || !r.tip.startsWith("img:") || TIPIMG.has(r.tip.slice(4));
+export function loadTipImg(t: TipImg | undefined): Promise<void> {
+  if (!t || TIPIMG.has(t.id)) return Promise.resolve();
+  const hit = TIPLOAD.get(t.id); if (hit) return hit;
+  const p = (async () => { try { TIPIMG.set(t.id, await createImageBitmap(await (await fetch(t.data)).blob())); } catch { TIPIMG.set(t.id, null); } })();
+  TIPLOAD.set(t.id, p); return p;
+}
+
 // ---- tips (alpha masks), drawn once per tip / hardness / pixel size; procedural tips are seeded (the same everywhere) ----
 type Cv = OffscreenCanvas;
 const TIPC = new Map<string, Cv>();
@@ -169,6 +182,11 @@ export function tipMask(tip: TipId, hardness: number, px: number, fx: "" | "n" |
   const N = Math.max(8, Math.min(256, 2 ** Math.ceil(Math.log2(Math.max(8, px))))), h = Math.round(hardness * 20) / 20, key = tip + "|" + h + "|" + N + "|" + fx;
   const hit = TIPC.get(key); if (hit) return hit;
   if (fx) { const c = tipFx(tipMask(tip, hardness, px), fx, tip + N); TIPC.set(key, c); return c; }
+  if (tip.startsWith("img:")) {      // a picture tip: fitted into the square, centred (not ready yet = a round tip, not cached)
+    const bm = TIPIMG.get(tip.slice(4)); if (!bm) return tipMask("round", 1, px);
+    const c = new OffscreenCanvas(N, N), x = c.getContext("2d")!, k = N / Math.max(bm.width, bm.height); x.drawImage(bm, (N - bm.width * k) / 2, (N - bm.height * k) / 2, bm.width * k, bm.height * k);
+    TIPC.set(key, c); return c;
+  }
   const c = new OffscreenCanvas(N, N), x = c.getContext("2d")!, m = N / 2;
   let sd = 0; for (const ch of tip) sd = (sd * 31 + ch.charCodeAt(0)) % 2147483647; sd = sd || 7;
   const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };

@@ -19,12 +19,12 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   // ink count in a box of the screen (the rendered stroke)
   const ink = async (x0, y0, x1, y1) => { const a = await W(x0, y0), c = await W(x1, y1); const buf = await p.screenshot({ clip: { x: a[0], y: a[1], width: c[0] - a[0], height: c[1] - a[1] } }); return S(async (b64) => { const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode(); const cv = document.createElement("canvas"); cv.width = im.width; cv.height = im.height; const x = cv.getContext("2d"); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 300) n++; return n; }, buf.toString("base64")); };
   await p.keyboard.press("Shift+B"); await wait(100);
-  await p.click('[data-preset="Hard round"]'); await S(() => window.__t2.useApp.getState());
+  await p.click('.t2-modepanel .bl-item[data-brush="Hard round"]');
   const h = await draw(wave(300));
   ok(h && h.name === "Brush stroke" && !h.fill && h.stroke && h.stroke.brush && h.geom.type === "bezier" && !h.geom.closed && h.stroke.brush.pr.length === 48, "(1) a brush stroke = its open centre path + the brush (recipe + 48 pen samples), no filled outline");
   await wait(600); const inkHard = await ink(560, 230, 1340, 370);
   ok(inkHard > 1200, `(1) it is painted on the canvas (${inkHard} ink pixels)`);
-  await p.click('[data-preset="Spatter"]'); const sp = await draw(wave(600)); await wait(600); const inkSp = await ink(560, 520, 1340, 680);
+  await p.click('.t2-modepanel .bl-item[data-brush="Spatter"]'); const sp = await draw(wave(600)); await wait(600); const inkSp = await ink(560, 520, 1340, 680);
   ok(sp.stroke.brush.r.tip === "spatter" && sp.stroke.brush.r.scat.on && inkSp > 30 && inkSp < inkHard * 0.8, `(2) Spatter: scattered spatter dabs (${inkSp} ink pixels vs ${inkHard} for Hard round)`);
   if (SHOT) await p.screenshot({ path: SHOT + "/br1-strokes.png" });
   // F5: Brush Settings
@@ -32,7 +32,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const secs = await p.$$eval(".bs-win .bs-secs [data-sec]", (els) => els.map((e) => [e.getAttribute("data-sec"), e.disabled]));
   const off = secs.filter((q) => q[1]).map((q) => q[0]);
   ok(!!(await p.$(".bs-win")) && secs.length === 16 && !off.length, `(3) F5 = Brush Settings: Photoshop's 13 sections + vector options + brush from art (${secs.length}; BR2a: all on)`);
-  await p.click('[data-preset="Hard round"]'); await wait(100);
+  await p.click('.bs-win [data-preset="Hard round"]'); await wait(100);
   ok((await p.$$(".bs-win .bs-tip")).length === 16, "(3) Brush Tip Shape: 16 tips");
   const pv = () => p.$eval(".bs-win canvas.bs-preview", (c) => c.toDataURL());
   const pv0 = await pv(); await p.click('.bs-win .bs-tip[data-tip="star"]'); await wait(100);
@@ -53,7 +53,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const h3 = await S((id) => window.__t2.useApp.getState().doc.scene.nodes[id], h.id), a1 = await S((id) => window.__t2.anchorsOf(id), h.id);
   ok(JSON.stringify(a1) !== JSON.stringify(a0) && h3.stroke && h3.stroke.brush && h3.stroke.brush.r.tip === "star", "(6) Curvature pen: drag a point of the stroke - the path changes, it stays a brush stroke");
   // Smoothing: Pulled String with a long string; Catch-up on stroke end reaches the cursor
-  await p.keyboard.press("Shift+B"); await p.click('[data-preset="Hard round"]');
+  await p.keyboard.press("Shift+B"); await p.click('.t2-modepanel .bl-item[data-brush="Hard round"]');
   await S(async () => { const m = await import("/src/ui/brushTool.tsx"); Object.assign(m.brush, { stabilizer: 1, pulled: true, catchEnd: false, zoomAdj: true }); });
   const z = await S(() => window.__t2.useApp.getState().view.zoom);
   const s1 = await draw([[600, 820], [700, 820], [800, 820], [900, 820]]);

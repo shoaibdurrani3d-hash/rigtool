@@ -1510,3 +1510,27 @@ BR2a DONE 2026-12-08: the rest of Photoshop's Brush Settings sections (core/brus
   own layer (bbox of the dabs, max 4096 px) before ctx. Brush Settings window: drag the title bar to move it; the preview uses the
   Shapes colour. Tests: unit brushEngine.test.ts (8); browser br2asections.cjs; br1brush updated (all sections on).
   Note: tests that import /src/ui/brushTool.tsx need a fresh vite (HMR gives a second module copy after edits).
+BR2b DONE 2026-12-08: Brushes panel, options bar, 40 built-in brushes, .abr import, picture tips.
+  ui/brushLib.ts: BRUSH_SETS (General, Dry media, Wet media, Special effects - 10 each; base settings live here, brushTool re-exports
+  BRUSH_PRESETS / BRUSH_SETS). ui/brushPanel.tsx: BrushList (size, search, sets folding, items = tip icon + a stroke painted by the brush
+  + size; your presets under User Created and your sets: BrushSettings.set, set names in localStorage t2.brushSets, drag a brush of yours
+  onto a set; double-click = rename; ＋ New brush, 📁 New set, ★ Tip from selection = the selection's silhouette as a picture tip,
+  📂 Import .abr), BrushBar = the options bar over the canvas (App, when the Brush is on) and in the Create step (.cc-canvas): brush
+  picker, ▦ Brush Settings, Vector / Raster (BR3), Mode (BrushSettings.blend -> node.blend: Normal, Multiply, Screen, Overlay, Linear
+  Dodge, Color - what the renderer has), Opacity + pen pressure, Flow, Airbrush (build-up), Smoothing + its 4 options, Angle, pressure
+  size, Save preset; keys while the Brush is on (capture listener): 1..0 opacity, Shift+1..0 flow, [ ] size, Shift+[ ] hardness (these
+  now work without drawing; before only mid-stroke). brushTool: onBrush / brushChanged = a tiny bus so the panel, bar and Brush Settings
+  repaint together; useBrush(preset) in brushPanel. Picture tips: TipId "img:<id>" + DabRecipe.tipImg { id, data = PNG data URL (white +
+  alpha, <= 128 px) } carried in the recipe (strokes and presets stay self-contained); brushEngine loadTipImg / tipImgReady (per thread);
+  the raster worker loads the jobs' tips before stamping; the renderer skips a stroke until its tip is ready (then redraws).
+  core/abr.ts parseAbr: v1 / v2 (computed + sampled: misc, spacing, v2 name, antialias + short bounds, then LONG bounds as GIMP reads
+  them, depth 8 / 16, raw or PackBits rows) and v6 / 7 / 10 (8BIM sections; samp items: u32 length, uuid pascal string, header 47 bytes
+  (sub-version 1) or 301 (2), long bounds, depth, compression, padded to 4; desc: version 16 + an action descriptor - a generic reader
+  for Objc / VlLs / doub / UntF / TEXT / enum / long / bool / type / tdta / obj references); presetToRecipe maps the preset keys (Brsh:
+  Dmtr Hrdn Angl Rndn Spcn flip sampledData; useTipDynamics + szVr / angleDynamics / roundnessDynamics {bVTy, fStp, jitter},
+  minimumDiameter, tiltScale, minimumRoundness; useScatter + scatterDynamics / Cnt  / bothAxes / countDynamics; usePaintDynamics + opVr
+  / prVr; useColorDynamics + clVr / H / Strt / Brgh / purity; useTexture (pattern -> our grain) ...; dualBrush; Nose / Wtdg / Rpt ). Tips
+  no preset uses come in as "Sampled tip N". The import saves each brush as a preset in a set named after the file.
+  Tests: unit abr.test.ts (v2 + v6 files written in Photoshop's layout; raw + RLE); browser br2bbrushes.cjs; updated br1brush,
+  br2asections, stage3i, stage3j (presets are Brushes-panel items now; New brush instead of the old save box). NOT verified against
+  real Photoshop .abr files (none here) - key names follow GIMP / Krita readers; texture patterns from .abr are not imported.

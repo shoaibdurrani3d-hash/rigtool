@@ -8,6 +8,7 @@ import { fitFrame } from "./actions";
 import { penOptions } from "./tools";
 import { FillEditor } from "./Panels";
 import { toggleBrushWin } from "./brushSettings";
+import { BrushBar } from "./brushPanel";
 import { brush } from "./brushTool";
 import { widthOpts } from "./widthTool";
 import { xform } from "./transformTool";
@@ -68,6 +69,7 @@ export function CreateStage() {
     <div className="cc-tools">{TOOLS.map(([id, ic, tip], i) => id === "|" ? <i key={"s" + i} className="cc-tsep" title={tip} /> : <button key={id} data-ctool={id} className={tool === id ? "on" : ""} title={tip} onClick={() => pickTool(id)}>{ic}</button>)}</div>
     <div className="cc-canvas" style={{ background: bg }}>
       <div className="cc-bar"><button className={"cc-sym-btn" + (useSym() ? " on" : "")} onClick={toggleSym}>◧ Symmetry: {useSym() ? "on" : "off"}</button>{["#2f3542", "#ece6d8", "#ffffff", "#1d1d21"].map((c) => <button key={c} className={"cc-bg" + (bg === c ? " on" : "")} style={{ background: c }} title="Canvas background (not part of the character)" onClick={() => setBg(c)} />)}<button onClick={fitFrame}>Fit</button></div>
+      {tool === "paintbrush" ? <BrushBar /> : null}
       <Viewport />
     </div>
   </div>;

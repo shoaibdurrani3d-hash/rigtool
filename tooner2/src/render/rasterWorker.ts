@@ -1,6 +1,7 @@
 // A raster worker: turns shape jobs into batch bitmaps off the main thread, so drawing and editing stay smooth.
 import { rasterBatch, type RasterJob } from "./raster";
 import { loadTexture } from "../core/geom";
+import { loadTipImg } from "../core/brushEngine";
 import type { Texture } from "../core/types";
 import { loadBuiltinFonts, loadUserFont } from "../core/fonts";
 
@@ -11,6 +12,7 @@ self.onmessage = async (e: MessageEvent<{ jobs?: RasterJob[]; tex?: Texture; fon
   if (e.data.font) { if (wfonts) loading.push(loadUserFont(wfonts, e.data.font.family, e.data.font.data)); return; }
   await Promise.all(loading);
   let jobs = e.data.jobs ?? [];
+  await Promise.all(jobs.map((j) => loadTipImg(j.stroke?.brush?.r.tipImg)));      // BR2b: picture tips decoded here first
   while (jobs.length) {
     try {
       const { res, used } = rasterBatch(jobs);

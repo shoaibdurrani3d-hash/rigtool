@@ -43,6 +43,7 @@ import { RasterPool } from "./rasterPool";
 import { measure, rasterBatch, type BatchResult, type MaskItem, type RasterBump, type RasterJob, type RasterMask } from "./raster";
 import { Post, lookActive } from "./post";
 import { GPU_MAX, GpuRaster, gpuCan, type GpuJob } from "./gpuRaster";
+import { loadTipImg, tipImgReady } from "../core/brushEngine";
 
 export interface View { cx: number; cy: number; zoom: number }      // world point at the canvas centre, CSS px per world unit
 interface Entry { slot: Slot; x0: number; y0: number; w: number; h: number }
@@ -709,6 +710,7 @@ export class Renderer {
         x0 -= bendPad; x1 += bendPad;
         if (x1 < view.cx - halfW || x0 > view.cx + halfW || y1 < view.cy - halfH || y0 > view.cy + halfH) continue;      // off screen: not drawn, not rasterised
         if (nd.fill?.type === "texture" && !this.texOk(scene, nd.fill.tex)) continue;      // its texture is still loading: drawn when ready
+        if (nd.stroke?.brush && !tipImgReady(nd.stroke.brush.r)) { void loadTipImg(nd.stroke.brush.r.tipImg).then(() => this.onDirty()); continue; }      // BR2b: a picture tip still loading
         let c = KEYS.get(nd);
         if (!c) { c = objKey(nd.geom) + objKey(nd.fill) + (nd.stroke ? objKey(nd.stroke) : "") + (nd.blur ? "b" + Math.round(nd.blur * 10) : ""); KEYS.set(nd, c); }
         const topM = maskStack[maskStack.length - 1], dm = topM && "direct" in topM ? topM.direct : undefined;      // (a direct cut may be inverted: shade crescents)

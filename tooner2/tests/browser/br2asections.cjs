@@ -31,7 +31,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   };
   const setRange = (k, v) => p.$eval(`.bs-win .bs-row[data-k="${k}"] input`, (el, v) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(el, String(v)); el.dispatchEvent(new Event("input", { bubbles: true })); }, v);
   const tick = (sec, on = true) => p.$eval(`.bs-win [data-sec="${sec}"] input.bs-tick`, (el, on) => { if (el.checked !== on) el.click(); }, on);
-  await p.keyboard.press("Shift+B"); await p.click('[data-preset="Hard round"]');
+  await p.keyboard.press("Shift+B"); await p.click('.t2-modepanel .bl-item[data-brush="Hard round"]');
   await S(async () => { const m = await import("/src/ui/brushTool.tsx"); m.brush.size = 30; m.brush.stabilizer = 0; });
   await p.keyboard.press("F5"); await wait(150);
   await p.addStyleTag({ content: ".bs-win { left: 4px !important; right: auto !important; top: 60px !important; }" });      // the window beside the strokes (it can be dragged)

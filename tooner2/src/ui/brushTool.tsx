@@ -14,43 +14,30 @@ import { fitPath, ribbon, sampleNodes } from "../core/fit";
 import { useApp } from "./store";
 import { deletePreset as deletePresetStore, presetsOf, savePreset as savePresetStore, usePresetList } from "./presetStore";
 import type { Preset } from "../core/presets";
-import { PresetActions, UserCreatedHead } from "./presetUI";
+// (presets UI: the Brushes list, brushPanel.tsx)
 import type { Ptr, ToolHandler } from "./tools";
+import { base } from "./brushLib";
 import { toggleBrushWin, useBrushWin } from "./brushSettings";
-import { DYN0, SCAT0, XFER0, PROTECT, fullRecipe, paintBrushStroke, type BrushData, type DabRecipe } from "../core/brushEngine";
+import { BrushList, useBrushTick } from "./brushPanel";
+import { DYN0, XFER0, PROTECT, fullRecipe, paintBrushStroke, type BrushData, type DabRecipe } from "../core/brushEngine";
 
 export interface BrushArt { parts: { name: string; d: string; fill: Paint | null; stroke: Stroke | null; opacity: number }[]; w: number; h: number }      // centred: x along the stroke (-w/2..w/2), y across
 export type BrushKind = "paint" | "art" | "scatter" | "pattern";
 export interface BrushSettings { kind?: BrushKind; art?: BrushArt; spacing?: number; jitterSize?: number; jitterRot?: number; jitterOffset?: number; alongPath?: boolean; size: number; hardness: number; opacity: number; tip: "round" | "flat"; angle: number; roundness: number; pressureSize: boolean; pressureOpacity: boolean; taper: number; stabilizer: number; smooth: number;
-  dab?: DabRecipe; join?: boolean; pulled?: boolean; catchUp?: boolean; catchEnd?: boolean; zoomAdj?: boolean }      // BR1: dab = the engine's recipe (Brush Settings); join = vector "Join into one shape" (the older filled outline); pulled / catchUp / catchEnd / zoomAdj = Photoshop's Smoothing options (stabilizer = Smoothing %)
+  dab?: DabRecipe; join?: boolean; pulled?: boolean; catchUp?: boolean; catchEnd?: boolean; zoomAdj?: boolean; set?: string; blend?: import("../core/types").Blend }      // BR2b: set = its set in the Brushes panel (your presets); blend = the options bar Mode      // BR1: dab = the engine's recipe (Brush Settings); join = vector "Join into one shape" (the older filled outline); pulled / catchUp / catchEnd / zoomAdj = Photoshop's Smoothing options (stabilizer = Smoothing %)
 // BR1: the recipe of a brush (older presets: from their tip / hardness / pressure / taper)
 export function recipeOf(b: BrushSettings): DabRecipe {
   if (b.dab) return fullRecipe(b.dab);
   return fullRecipe({ tip: "round", hardness: b.hardness, spacing: b.hardness < 0.5 ? 0.08 : 0.1, angle: b.tip === "flat" ? b.angle : 0, roundness: b.tip === "flat" ? b.roundness : 1, taper: b.taper * 0.5,
     dyn: { ...DYN0, on: b.pressureSize, sizeC: "pressure", minD: 0.1 }, xfer: { ...XFER0, on: b.pressureOpacity, opC: "pressure" } });
 }
-export const ensureDab = (): DabRecipe => (brush.dab = recipeOf(brush));      // the panel edits brush.dab from now on
+export const ensureDab = (): DabRecipe => (brush.dab = recipeOf(brush));
+// BR2b: everything showing the brush (panel, options bar, Brush Settings) repaints when it changes
+const brushSubs = new Set<() => void>();
+export const onBrush = (f: () => void) => { brushSubs.add(f); return () => { brushSubs.delete(f); }; };
+export const brushChanged = () => brushSubs.forEach((f) => f());      // the panel edits brush.dab from now on
 export interface BrushPreset { name: string; s: BrushSettings; mine?: boolean }
-const base: BrushSettings = { size: 16, hardness: 1, opacity: 1, tip: "round", angle: 45, roundness: 1, pressureSize: true, pressureOpacity: false, taper: 0.3, stabilizer: 0.3, smooth: 0.4 };
-export const BRUSH_PRESETS: BrushPreset[] = [
-  { name: "Hard round", s: { ...base } },
-  { name: "Soft round", s: { ...base, size: 30, hardness: 0.3, opacity: 0.85 } },
-  { name: "Airbrush", s: { ...base, size: 70, hardness: 0, opacity: 0.35, taper: 0, pressureOpacity: true, pressureSize: false } },
-  { name: "Ink pen", s: { ...base, size: 8, taper: 0.8, stabilizer: 0.5 } },
-  { name: "Calligraphy", s: { ...base, size: 22, tip: "flat", angle: 40, roundness: 0.18, taper: 0.2 } },
-  { name: "Marker", s: { ...base, size: 24, hardness: 0.85, opacity: 0.7, taper: 0, pressureSize: false } },
-  { name: "Pencil", s: { ...base, size: 4, hardness: 0.75, opacity: 0.9, taper: 0.5, stabilizer: 0.1, smooth: 0.15 } },
-  { name: "Glow streak", s: { ...base, size: 40, hardness: 0.1, opacity: 0.6, taper: 0.9 } },
-  // BR1: tips + dynamics (the full sets come with BR2)
-  { name: "Chalk", s: { ...base, size: 36, dab: { tip: "chalk", spacing: 0.22, flow: 0.9, dyn: { ...DYN0, on: true, angJ: 1, sizeC: "pressure", minD: 0.4 } } as DabRecipe } },
-  { name: "Charcoal", s: { ...base, size: 28, dab: { tip: "charcoal", spacing: 0.12, flow: 0.8, dyn: { ...DYN0, on: true, angJ: 0.08, angC: "direction", sizeC: "pressure", minD: 0.3 } } as DabRecipe } },
-  { name: "Watercolour", s: { ...base, size: 50, opacity: 0.8, dab: { tip: "wet", spacing: 0.3, flow: 0.25, dyn: { ...DYN0, on: true, sizeJ: 0.15, angJ: 1, sizeC: "pressure", minD: 0.5 } } as DabRecipe } },
-  { name: "Spatter", s: { ...base, size: 40, dab: { tip: "spatter", spacing: 0.6, dyn: { ...DYN0, on: true, sizeJ: 0.4, angJ: 1, sizeC: "off" }, scat: { ...SCAT0, on: true, scatter: 1, both: true } } as DabRecipe } },
-  { name: "Leaves", s: { ...base, size: 30, dab: { tip: "leaf", spacing: 0.9, dyn: { ...DYN0, on: true, sizeJ: 0.4, angJ: 0.15, angC: "direction", sizeC: "off" }, scat: { ...SCAT0, on: true, scatter: 1.2 } } as DabRecipe } },
-  { name: "Stars", s: { ...base, size: 26, dab: { tip: "star", spacing: 1.1, dyn: { ...DYN0, on: true, sizeJ: 0.6, angJ: 1, sizeC: "off" }, scat: { ...SCAT0, on: true, scatter: 1.8, both: true, count: 2, countJ: 0.5 } } as DabRecipe } },
-  { name: "Grass", s: { ...base, size: 34, dab: { tip: "grass", spacing: 0.35, dyn: { ...DYN0, on: true, sizeJ: 0.4, sizeC: "off" } } as DabRecipe } },
-  { name: "Dry bristle", s: { ...base, size: 40, dab: { tip: "bristle", spacing: 0.06, flow: 0.7, dyn: { ...DYN0, on: true, angC: "direction", sizeC: "pressure", minD: 0.5 }, xfer: { ...XFER0, on: true, flowJ: 0.3 } } as DabRecipe } },
-];
+export { BRUSH_PRESETS, BRUSH_SETS } from "./brushLib";      // BR2b: the built-in brushes in sets
 export const brush: BrushSettings = { ...base };
 // K5: your brushes are presets (ui/presetStore.ts: a JSON file each, "User Created"); the names stay as before
 export interface BrushPresetX extends BrushPreset { id?: string; p?: Preset<BrushSettings> }
@@ -196,7 +183,7 @@ export function paintBrushTool(): ToolHandler {
       // BR1 vector brush stroke: the smoothed centre path + the brush (recipe + pen samples) - the tip is stamped along it when drawn
       const err = (0.3 + brush.smooth * 4) / zoom, centre = P.length > 2 ? fitPath(P.map((q) => [q.x, q.y] as [number, number]), err) : lineGeom(P).nodes;
       const r = recentre(centre, false), n = makeShape({ type: "bezier", nodes: r.nodes, closed: false }, r.cx, r.cy, s.fillColor, "Brush stroke");
-      n.fill = null; n.stroke = { color: s.fillColor, width: brush.size, brush: brushData(P, pen, seed) }; n.opacity = brush.opacity;
+      n.fill = null; n.stroke = { color: s.fillColor, width: brush.size, brush: brushData(P, pen, seed) }; n.opacity = brush.opacity; if (brush.blend && brush.blend !== "normal") n.blend = brush.blend;
       s.setScene(addNodes(s.doc.scene, [n]), "Brush stroke"); s.select([n.id]); void p;
     },
     key(e) {
@@ -233,36 +220,25 @@ export function paintBrushTool(): ToolHandler {
 // the Brush tool's side panel (every mode): presets, size, opacity, the output, the Brush Settings window (F5) with every section; make a
 // brush from your art. (BR2 replaces the preset list with the Brushes panel: sets, thumbnails, .abr import.)
 export function BrushPanel() {
-  const [, tick] = useState(0), up = () => tick((v) => v + 1), [name, setName] = useState(""), mine = useMyBrushes(), open = useBrushWin((q) => q.open);
-  const use = (p: BrushPreset) => { Object.assign(brush, { kind: "paint", art: undefined, dab: undefined }, p.s); up(); };
-  const [mkKind, setMkKind] = useState<Exclude<BrushKind, "paint">>("art"), [mkName, setMkName] = useState("");
+  useBrushTick(); const open = useBrushWin((q) => q.open);
+  const [mkKind, setMkKind] = useState<Exclude<BrushKind, "paint">>("art"), [mkName, setMkName] = useState(""), mine = useMyBrushes();
   const shapeB = brush.kind && brush.kind !== "paint" && !!brush.art;
   const make = () => {
     const s = useApp.getState(), art = artFromSelection(s.doc.scene, s.selection);
     if (!art) { s.say("Select the shapes of your brush art first (a leaf, a chain link, a rope piece...)"); return; }
     const nm = mkName.trim() || `My ${mkKind} brush ${mine.length + 1}`;
     Object.assign(brush, { kind: mkKind, art, size: Math.round(Math.min(200, Math.max(8, art.h))), spacing: 1, jitterSize: mkKind === "scatter" ? 0.25 : 0, jitterRot: mkKind === "scatter" ? 0.15 : 0, jitterOffset: mkKind === "scatter" ? 0.3 : 0, alongPath: true });
-    savePreset(nm); setMkName(""); up(); s.say(`Brush "${nm}" made from your art (${mkKind}) - draw with it now (Shift+B)`);
+    savePreset(nm); setMkName(""); brushChanged(); s.say(`Brush "${nm}" made from your art (${mkKind}) - draw with it now (Shift+B)`);
   };
-  const slider = (k: "size" | "opacity", label: string, min: number, max: number, step: number, fmt: (v: number) => string) =>
-    <label className="prop slider"><span>{label}</span><input type="range" className={"brush-" + k} min={min} max={max} step={step} value={brush[k]} onChange={(e) => { brush[k] = +e.target.value; up(); }} /><code>{fmt(brush[k])}</code></label>;
   return <div className="brushopts">
     <button className={"brush-settings-btn" + (open ? " on" : "")} onClick={() => toggleBrushWin()} title="All the brush's settings, as in Photoshop (F5)">▦ Brush Settings… (F5)</button>
-    <div className="dim">Presets</div>
-    <div className="grid2 brush-presets">{BRUSH_PRESETS.map((p) => <button key={p.name} data-preset={p.name} title="Built-in preset" onClick={() => use(p)}>{p.name}</button>)}</div>
-    <UserCreatedHead kind="brush" count={mine.length} />
-    {mine.length ? <div className="grid2 brush-presets uc-list">{mine.map((p) => <button key={p.id ?? p.name} data-preset={p.name} data-mine="1" title="Your brush (User Created)" onClick={() => use(p)}>★ {p.name}{p.p ? <PresetActions p={p.p} /> : null}</button>)}</div> : <p className="dim uc-empty">Save a brush below (or import one): it shows here.</p>}
+    <BrushList />
     {shapeB ? <div className="dim brush-kind">Shape brush: {brush.kind === "art" ? "Art (stretched along the stroke)" : brush.kind === "scatter" ? "Scatter (copies along the stroke)" : "Pattern (repeated along the stroke)"}</div> : null}
-    {slider("size", shapeB ? "Thickness" : "Size", 0.5, 400, 0.5, (v) => v.toFixed(1))}
-    {slider("opacity", "Opacity", 0.02, 1, 0.02, (v) => Math.round(v * 100) + "%")}
-    {shapeB ? null : <div className="seg brush-out"><button className="on" data-v="vector" title="Vector brush stroke: its path + this brush (editable, bends cleanly)">✒ Vector</button><button data-v="raster" disabled title="Raster paint layers come with BR3">▦ Raster (BR3)</button></div>}
-    {shapeB ? null : <label className="prop chk"><input type="checkbox" className="brush-join" checked={!!brush.join} onChange={(e) => { brush.join = e.target.checked; up(); }} /><span>Join into one shape (a filled outline)</span></label>}
+    <label className="prop slider"><span>Opacity</span><input type="range" className="brush-opacity" min={0.02} max={1} step={0.02} value={brush.opacity} onChange={(e) => { brush.opacity = +e.target.value; brushChanged(); }} /><code>{Math.round(brush.opacity * 100)}%</code></label>
+    {shapeB ? null : <label className="prop chk"><input type="checkbox" className="brush-join" checked={!!brush.join} onChange={(e) => { brush.join = e.target.checked; brushChanged(); }} /><span>Join into one shape (a filled outline)</span></label>}
     <div className="dim">Make a brush from your art</div>
     <div className="seg brush-mk-kind">{([["art", "Art"], ["scatter", "Scatter"], ["pattern", "Pattern"]] as const).map(([k, l]) => <button key={k} data-v={k} className={mkKind === k ? "on" : ""} onClick={() => setMkKind(k)}>{l}</button>)}</div>
     <div className="row brush-make"><input className="brush-mk-name" placeholder="Brush name" value={mkName} onChange={(e) => setMkName(e.target.value)} /><button className="brush-make-btn" onClick={make} title="Select your shapes first">Make brush from selection</button></div>
-    <div className="dim">Save the current settings</div>
-    <div className="row brush-save"><input className="brush-name" placeholder="My brush name" value={name} onChange={(e) => setName(e.target.value)} />
-      <button className="brush-save-btn" disabled={!name.trim()} onClick={() => { savePreset(name.trim()); setName(""); useApp.getState().say(`Brush preset "${name.trim()}" saved`); }}>Save preset</button></div>
-    <p className="dim">Shift+B. [ / ] = size, Shift+[ / ] = hardness, F5 = Brush Settings. A stroke keeps its path + brush: edit the path with Edit points / the Curvature pen; Brush Settings › Apply repaints selected strokes. Colour = the Shapes colour.</p>
+    <p className="dim">Shift+B. [ / ] = size, Shift+[ / ] = hardness, 1..0 = opacity, Shift+1..0 = flow, F5 = Brush Settings. A stroke keeps its path + brush: edit the path with Edit points / the Curvature pen; Brush Settings › Apply repaints selected strokes. Colour = the Shapes colour.</p>
   </div>;
 }

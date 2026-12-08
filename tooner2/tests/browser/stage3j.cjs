@@ -56,9 +56,9 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
     await p.keyboard.press("Shift+B"); await p.click(`.brush-mk-kind [data-v="${kind}"]`); await p.fill(".brush-mk-name", "Leaf " + kind); await p.click(".brush-make-btn"); await p.waitForTimeout(100);
     const r = await stroke(y);
     const okN = kind === "art" ? r && r.n === 1 : r && r.n >= 5;
-    ok(r && r.kind === "group" && okN && (await p.isVisible(`[data-preset="Leaf ${kind}"]`)), `(3) ${kind} brush from a leaf shape: "${r && r.name}" with ${r && r.n} shape(s), preset listed`);
+    ok(r && r.kind === "group" && okN && (await p.isVisible(`.t2-modepanel .bl-item[data-brush="Leaf ${kind}"]`)), `(3) ${kind} brush from a leaf shape: "${r && r.name}" with ${r && r.n} shape(s), preset listed`);
   }
-  await p.click('[data-preset="Hard round"]'); const hr = await stroke(900);
+  await p.click('.t2-modepanel .bl-item[data-brush="Hard round"]'); const hr = await stroke(900);
   ok(hr && hr.kind === "shape", "(3) back to a paint preset: a normal brush stroke again");
 
   // (4) snapping: the pen jumps to another shape's corner, onto its edge, to an alignment guide; Ctrl+; turns it off

@@ -5,12 +5,13 @@
 // One window for every mode (App renders it; useBrushWin opens it).
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { BRUSH_PRESETS, artFromSelection, brush, brushData, ensureDab, myPresets, recipeOf, savePreset, useMyBrushes, shapeStroke, type BrushKind, type BrushPreset } from "./brushTool";
-import { CTL_LABEL, DUAL_MODES, GRAINS, GRAIN_LABEL, MODE_LABEL, PROTECT, TEX_MODES, TIPS, TIP_LABEL, grainTile, paintBrushStroke, tipMask, type Ctl, type DabRecipe, type GrainId, type TexMode, type TipId } from "../core/brushEngine";
+import { BRUSH_PRESETS, artFromSelection, brush, brushChanged, brushData, ensureDab, myPresets, recipeOf, savePreset, useMyBrushes, shapeStroke, type BrushKind, type BrushPreset } from "./brushTool";
+import { CTL_LABEL, DUAL_MODES, GRAINS, GRAIN_LABEL, MODE_LABEL, PROTECT, TEX_MODES, TIPS, tipLabel, grainTile, paintBrushStroke, tipMask, type Ctl, type DabRecipe, type GrainId, type TexMode, type TipId } from "../core/brushEngine";
 import { geomToPaths, toD } from "../core/paths";
 import { updateNodes } from "../core/doc";
 import { useApp } from "./store";
 import { PresetActions, UserCreatedHead } from "./presetUI";
+import { useBrush, useBrushTick } from "./brushPanel";
 
 export const useBrushWin = create<{ open: boolean }>(() => ({ open: false }));
 export const toggleBrushWin = (on?: boolean) => useBrushWin.setState((q) => ({ open: on ?? !q.open }));
@@ -39,7 +40,7 @@ function Preview({ v }: { v: number }) {
 function TipThumb({ tip, on, pick, dual }: { tip: TipId; on: boolean; pick: () => void; dual?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => { const c = ref.current; if (!c) return; const x = c.getContext("2d")!; x.clearRect(0, 0, 44, 44); x.drawImage(tipMask(tip, tip === "round" ? recipeOf(brush).hardness : 1, 64), 6, 6, 32, 32); }, [tip]);
-  return <button className={"bs-tip" + (on ? " on" : "")} {...(dual ? { "data-dtip": tip } : { "data-tip": tip })} title={TIP_LABEL[tip]} onClick={pick}><canvas ref={ref} width={44} height={44} /></button>;
+  return <button className={"bs-tip" + (on ? " on" : "")} {...(dual ? { "data-dtip": tip } : { "data-tip": tip })} title={tipLabel(tip)} onClick={pick}><canvas ref={ref} width={44} height={44} /></button>;
 }
 function GrainThumb({ g, on, pick }: { g: GrainId; on: boolean; pick: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -63,10 +64,11 @@ const CtlSel = ({ k, val, set, opts }: { k: string; val: Ctl; set: (c: Ctl) => v
 const Chk = ({ k, label, val, set }: { k: string; label: string; val: boolean; set: (b: boolean) => void }) => <label className="bs-chk" data-k={k}><input type="checkbox" checked={val} onChange={(e) => set(e.target.checked)} />{label}</label>;
 
 export function BrushSettingsPanel({ onClose }: { onClose: () => void }) {
-  const [v, tick] = useState(0), up = () => tick((q) => q + 1), [sec, setSec] = useState<Sec>("tip"), mine = useMyBrushes(), [name, setName] = useState(""), [mk, setMk] = useState<Exclude<BrushKind, "paint">>("scatter");
+  useBrushTick();
+  const [v, tick] = useState(0), up = () => { tick((q) => q + 1); brushChanged(); }, [sec, setSec] = useState<Sec>("tip"), mine = useMyBrushes(), [name, setName] = useState(""), [mk, setMk] = useState<Exclude<BrushKind, "paint">>("scatter");
   const sel = useApp((s) => s.selection), sc = useApp((s) => s.doc.scene);
   const shapeB = !!(brush.kind && brush.kind !== "paint" && brush.art), r = shapeB ? recipeOf(brush) : ensureDab();
-  const use = (p: BrushPreset) => { Object.assign(brush, { kind: "paint", art: undefined, dab: undefined }, p.s); up(); };
+  const use = (p: BrushPreset) => { useBrush(p); up(); };
   const R = (f: (d: DabRecipe) => void) => { const d = ensureDab(); f(d); brush.hardness = d.hardness; if (d.protect && d.tex.on && PROTECT.tex && JSON.stringify(PROTECT.tex) !== JSON.stringify(d.tex)) keepProtect(d); up(); };      // with Protect on, editing the texture changes the shared grain
   const onOf = (s: Sec): boolean | null => (s === "dyn" ? r.dyn.on : s === "scat" ? r.scat.on : s === "xfer" ? r.xfer.on : s === "texture" ? r.tex.on : s === "dual" ? r.dual.on : s === "color" ? r.color.on : s === "pose" ? r.pose.on : s === "noise" ? r.noise : s === "wet" ? r.wet : s === "build" ? r.build : s === "protect" ? r.protect : s === "smooth" ? brush.stabilizer > 0 : s === "taper" ? r.taper > 0 : s === "join" ? !!brush.join : null);
   const setOn = (s: Sec, on: boolean) => { if (s === "texture") R((d) => (d.tex.on = on)); else if (s === "dual") R((d) => (d.dual.on = on)); else if (s === "color") R((d) => (d.color.on = on)); else if (s === "pose") R((d) => (d.pose.on = on)); else if (s === "noise") R((d) => (d.noise = on)); else if (s === "wet") R((d) => (d.wet = on)); else if (s === "build") R((d) => (d.build = on));
@@ -81,7 +83,7 @@ export function BrushSettingsPanel({ onClose }: { onClose: () => void }) {
     const mv = (q: PointerEvent) => { w.style.left = Math.max(0, r0.left + q.clientX - x0) + "px"; w.style.top = Math.max(0, r0.top + q.clientY - y0) + "px"; w.style.right = "auto"; }, done = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", done); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", done); };
   return <div className="bs-win" onPointerDown={(e) => e.stopPropagation()}>
-    <div className="bs-hd" onPointerDown={drag} title="Drag to move"><b>Brush Settings</b><span className="dim">{shapeB ? `${brush.kind} brush from your art` : `${TIP_LABEL[r.tip]} ${Math.round(brush.size)} · ${brush.join ? "one shape" : "vector stroke"}`}</span>{strokes.length && !shapeB ? <button className="bs-apply" onClick={applySel} title="Repaint the selected brush strokes with these settings">Apply to {strokes.length} selected</button> : null}<button className="bs-x" onClick={onClose}>✕</button></div>
+    <div className="bs-hd" onPointerDown={drag} title="Drag to move"><b>Brush Settings</b><span className="dim">{shapeB ? `${brush.kind} brush from your art` : `${tipLabel(r.tip)} ${Math.round(brush.size)} · ${brush.join ? "one shape" : "vector stroke"}`}</span>{strokes.length && !shapeB ? <button className="bs-apply" onClick={applySel} title="Repaint the selected brush strokes with these settings">Apply to {strokes.length} selected</button> : null}<button className="bs-x" onClick={onClose}>✕</button></div>
     <div className="bs-presets">{BRUSH_PRESETS.map((p) => <button key={p.name} data-preset={p.name} title="Built-in" onClick={() => use(p)}>{p.name}</button>)}</div>
     <UserCreatedHead kind="brush" count={mine.length} />
     {mine.length ? <div className="bs-presets uc-list">{mine.map((p) => <button key={p.id ?? p.name} data-preset={p.name} data-mine="1" title="Your brush (User Created)" onClick={() => use(p)}>★ {p.name}{p.p ? <PresetActions p={p.p} /> : null}</button>)}</div> : null}
