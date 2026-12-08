@@ -6,12 +6,15 @@ import { ffdTool, FfdPanel } from "../ui/ffdEditor";
 import { boneEditTool, bonePoseTool, BonePanel } from "../ui/boneEditor";
 import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
+import { deformTools, drawTools } from "./drawTools";
+import { DrawToolOptions } from "./drawToolPanel";
 
 function Panel() {
   const tool = useApp((s) => s.tool);
   if (tool === "ffd") return <FfdPanel />;
   if (tool === "fbones") return <BonePanel />;
   if (tool === "fpose") return <BonePanel pose />;
+  const opts = DrawToolOptions({ tool }); if (opts) return opts;
   return <>
     <h4>Animate</h4>
     <p className="dim">Select an object, then pick a tool:</p>
@@ -27,7 +30,9 @@ const mode: ModeModule = {
   id: "animate",
   tools: [
     { id: "select", label: "Select", key: "V", group: "Select", hint: "Select and move objects" },
-    { id: "ffd", label: "FFD Editor", key: "F", group: "Deform", hint: "A lattice round the object: drag points (falloff bends round them), W / E / T move / rotate / scale, M mirror, R reset, A average, 1-6 presets; every edit is a key at the playhead", handler: ffdTool },
+    ...drawTools(undefined, {}, { pen: null, paintbrush: null }),      // K4: the same Draw · Paint · Deform as every mode (P / Shift+B stay Pose bones / Free bones here)
+    ...deformTools(),
+    { id: "ffd", icon: "▦", label: "FFD Editor", key: "F", group: "Deform", hint: "A lattice round the object: drag points (falloff bends round them), W / E / T move / rotate / scale, M mirror, R reset, A average, 1-6 presets; every edit is a key at the playhead", handler: ffdTool },
     { id: "fbones", label: "Free bones", key: "Shift+B", group: "Bones", hint: "Bone editor: click, click... = a chain of bones on the object; Add Pin holds an area; Edit drags joints", handler: boneEditTool },
     { id: "fpose", label: "Pose bones", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; springs react when playing", handler: bonePoseTool },
   ],

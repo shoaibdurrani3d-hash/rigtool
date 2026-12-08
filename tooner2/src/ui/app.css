@@ -160,6 +160,9 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .t2-tools.rail .rail-btn.on { background: #2f6fd0; box-shadow: inset 0 0 0 1px #9fd0ff88; }
 .t2-tools.rail .rail-btn .more { position: absolute; right: 2px; bottom: 2px; width: 0; height: 0; border-left: 6px solid transparent; border-bottom: 6px solid #9fb0c8; cursor: pointer; }
 .t2-tools.rail .rail-hidden { display: none; }
+.t2-tools.rail .tgroup.strip { display: flex; flex-direction: column; align-items: center; gap: 2px; } .t2-tools.rail .rail-sep { display: block; width: 26px; height: 1px; margin: 3px 0; background: var(--line); }
+.t2-tools.rail .rail-btn.rail-tool { width: 34px; height: 30px; font-size: 15px; }
+
 .t2-fly { position: absolute; left: 42px; top: 0; z-index: 60; min-width: 210px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 2px; }
 .t2-fly .fly-head { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); padding: 2px 6px; }
 .t2-fly button { display: flex; text-align: left; padding: 4px 8px; } .t2-fly button .key { margin-left: auto; color: var(--dim); padding-left: 12px; } .t2-fly button.on { background: #2f6fd0; }

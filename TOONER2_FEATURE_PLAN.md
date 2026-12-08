@@ -576,6 +576,7 @@ sidebar = the focused setting, canvas = the selection).
 - **K4 Tools everywhere (1 session):** the new pen / curvature / freehand / width / brush / fills / warp / FFD in the side toolbars of
   Environment, Animate and Character, grouped (Draw · Paint · Deform); the older duplicates removed (Pen tool v1, Curve pen, the old
   brush panel…), their shortcuts kept.
+- **K4 DONE 2026-12-08** (see the notes; VFX included at the owner's request).
 - **K5 Presets (1 session):** "Save preset" -> JSON file (backup) + listed under **User Created** in its section, "Import preset";
   brushes, light setups, FFD modifiers, poses (My poses move here), animations (keys of a character's clip). One preset format
   {kind, name, version, data}.

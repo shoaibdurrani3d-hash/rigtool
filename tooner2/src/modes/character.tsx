@@ -14,19 +14,13 @@ import { partsOf } from "../core/charViews";
 import { autoBend, detachAll, svgPartGroups } from "../core/charImport";
 import { applyWorldTemplate } from "../world/templates";
 import { groundAt } from "../core/stage";
-import { directTool } from "../ui/directTool";
-import { createTool, curvePenTool, freehandTool, gradientTool, penTool } from "../ui/tools";
-import { anchorTool } from "../ui/directTool";
 import { textureFromFile, withTexture, rememberTexture } from "../ui/textures";
-import { makeShape } from "../core/doc";
-import { transformTool } from "../ui/transformTool";
 import { TransformPanel } from "../ui/TransformPanel";
-import { LiquifyPanel, liquifyTool } from "../ui/liquifyTool";
+import { LiquifyPanel } from "../ui/liquifyTool";
 import { viewFfdTool } from "../ui/viewFfd";
 import { SpriteCard, spriteRole } from "../ui/spritePanel";
 import { spriteSetOf } from "../core/sprites";
-import { BrushPanel, paintBrushTool } from "../ui/brushTool";
-import { widthTool } from "../ui/widthTool";
+import { BrushPanel } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
 import { Motion3DSide, Motion3DWidget, open3DMotion, useM3 } from "../ui/motion3dPanel";
@@ -41,6 +35,7 @@ import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, s
 import { deleteNodes } from "../core/doc";
 import { captureAnim, applyLibAnim, applyLibPose, canUseLibrary, libMissing, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
+import { deformTools, drawTools } from "./drawTools";
 import { AGES, BUILD_SLOTS, DEFAULT_FACE, EXPRESSIONS, FACE_KEYS, FACE_STYLES, PARTS, PART_LABEL, addDrawnState, addFace, addFaceTo, addHeadShapes, autoBlink, envelope, faceIn, faceOf, faceOfChar, faceSet, faceSets, keyVisemes, lipSync, loadFaceSets, partOfPiece, removeDrawnState, resetEdits, setFace, setThumb, stateSVG, visemesFromAudio, type DrawnStroke, type FaceParams, type PartKey, type SlotId } from "../core/face";
 import { create } from "zustand";
 import { savePreset, usePresetList } from "../ui/presetStore";
@@ -58,7 +53,6 @@ import { packCharacter, placeCharacter, type SavedChar } from "../core/myChars";
 import { deleteMyChar, exportMyChar, importMyChar, loadMyChars, readMyChar, renameMyChar, useMyChars } from "../ui/myCharStore";
 
 const S = () => useApp.getState();
-const box = (x0: number, y0: number, x1: number, y1: number, sq: boolean) => { let w = Math.abs(x1 - x0), h = Math.abs(y1 - y0); if (sq) w = h = Math.max(w, h); return { cx: x0 + (Math.sign(x1 - x0) || 1) * w / 2, cy: y0 + (Math.sign(y1 - y0) || 1) * h / 2, w, h }; };
 
 // rig the selected art: one group (the character), the template's skeleton fitted to the art's height, every part bound automatically
 export function rigSelection(s: Scene, ids: Id[], template: string, fit = true): { scene: Scene; id: Id | null } {      // fit = the joints onto the named parts (off for the SVG import: step 2 does it)
@@ -807,22 +801,9 @@ const mode: ModeModule = {
     { id: "select", label: "Select", key: "V", group: "Select", sub: ["object", "face"], hint: "Select and move characters (Ctrl+click = a part); double-click = the Character Editor" },
     { id: "bones", label: "Pose", key: "B", group: "Pose", sub: ["pose"], hint: "Drag a bone's end to turn it, a hand / foot handle to reach (IK; Alt = only that bone), the square hips handle to move the body; double-click a hand / foot = pin it", handler: boneTool("pose") },
     { id: "stage", label: "Stage", key: "G", group: "World", sub: ["object", "pose"], hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
-    { id: "direct", label: "Edit points", key: "D", group: "Points", sub: ["edit", "face"], hint: "Edit a part's drawing for the current view (its points)", handler: directTool },
-    { id: "pen", label: "Pen", key: "P", group: "Pens", sub: ["edit", "face"], hint: "Draw / add points (in Character views: the shapes go into the chosen part, only in that view)", handler: penTool },
-    { id: "rect", label: "Rectangle", key: "R", group: "Shapes", sub: ["edit", "face"], hint: "Drag to draw (Shift = square)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "rect", w: b.w, h: b.h }, b.cx, b.cy, S().fillColor); }) },
-    { id: "ellipse", label: "Ellipse", key: "E", group: "Shapes", sub: ["edit", "face"], hint: "Drag to draw (Shift = circle)", handler: createTool((x0, y0, x1, y1, sq) => { const b = box(x0, y0, x1, y1, sq); return b.w < 1 || b.h < 1 ? null : makeShape({ type: "ellipse", rx: b.w / 2, ry: b.h / 2 }, b.cx, b.cy, S().fillColor); }) },
-    { id: "polygon", label: "Polygon", key: "Y", group: "Shapes", sub: ["edit", "face"], hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 6, radius: r }, x0, y0, S().fillColor); }, true) },
-    { id: "star", label: "Star", key: "S", group: "Shapes", sub: ["edit", "face"], hint: "Drag from the centre", handler: createTool((x0, y0, x1, y1) => { const r = Math.hypot(x1 - x0, y1 - y0); return r < 1 ? null : makeShape({ type: "polygon", sides: 5, radius: r, star: 0.45 }, x0, y0, S().fillColor, "Star"); }, true) },
-    { id: "curve", label: "Curve pen", key: "Shift+P", group: "Pens", sub: ["edit", "face"], hint: "Click points, the curve stays smooth (Alt = corner)", handler: curvePenTool },
-    { id: "addpt", label: "Add anchor point", key: "Shift+=", group: "Points", sub: ["edit", "face"], hint: "Click the outline of the selected shape to add a point", handler: anchorTool("add") },
-    { id: "delpt", label: "Delete anchor point", key: "Shift+-", group: "Points", sub: ["edit", "face"], hint: "Click an anchor of the selected shape to remove it", handler: anchorTool("delete") },
-    { id: "gradient", label: "Gradient", key: "Shift+G", group: "Paint", sub: ["edit", "face"], hint: "Drag on the selected shape to set its gradient", handler: gradientTool },
-    { id: "freehand", label: "Freehand", key: "N", group: "Pens", sub: ["edit", "face"], hint: "Draw freely, smoothed into clean curves", handler: freehandTool },
-    { id: "paintbrush", label: "Brush", key: "Shift+B", group: "Paint", sub: ["edit", "face"], hint: "Paint vector brush strokes (settings in the Character views bar)", handler: paintBrushTool },
-    { id: "width", label: "Width", key: "Shift+W", group: "Paint", sub: ["edit", "face"], hint: "Press on a line and drag away from it = thicker there, toward it = thinner (it blends along the line)", handler: widthTool },
-    { id: "liquify", label: "Liquify", key: "Shift+Q", group: "Transform", sub: ["edit", "face"], hint: "Brush over the selected part: push, twirl, pucker, bloat, smooth ([ ] = size)", handler: liquifyTool },
-    { id: "viewffd", label: "Reshape (FFD)", group: "Transform", sub: ["edit"], studio: true, hint: "Character views: a lattice over the chosen part in this view - drag points (soft falloff), inside = move it, Alt turn, Ctrl scale, FFD shape presets", handler: viewFfdTool },
-    { id: "xform", label: "Free transform", key: "Q", group: "Transform", sub: ["object", "edit", "face"], hint: "Scale / rotate / skew / warp the selected part", handler: transformTool },
+    ...drawTools(["edit", "face"], { direct: "Edit a part's drawing for the current view (its points)", pen: "Draw / add points (in Character views: the shapes go into the chosen part, only in that view)" }, { gradient: "Shift+G" }),      // K4: the same Draw · Paint · Deform as every mode
+    ...deformTools({ xform: ["object", "edit", "face"], liquify: ["edit", "face"] }),
+    { id: "viewffd", icon: "▦", label: "Reshape (FFD)", group: "Deform", sub: ["edit"], studio: true, hint: "Character views: a lattice over the chosen part in this view - drag points (soft falloff), inside = move it, Alt turn, Ctrl scale, FFD shape presets", handler: viewFfdTool },
   ],
   Panel,
 };

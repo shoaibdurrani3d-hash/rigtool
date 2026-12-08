@@ -1469,3 +1469,11 @@ FIX ROUND 2026-12-08 (owner video, Create step): the Character Editor fills the 
   Fills follow the shape: core/paintPts.ts (a fill's control points: freeform points, linear ends, radial centre + rim, picture origin)
   - FFD in Create (reshapeShapes paint=true) and Liquify (the points go through the same dab) move them; Warp already did (mapPaint).
   Tests: unit paintPts.test.ts; browser k2fix.cjs (+ k2create, k2bpaint pass). Not run: the Views studio FFD (fill kept there).
+K4 DONE 2026-12-08: one set of drawing tools in every mode's left rail - modes/drawTools.ts drawTools(sub, hints, keys) + deformTools:
+  Draw (Edit points, Pen, Curvature pen, Freehand, Rectangle, Ellipse, Polygon, Star), Paint (Brush, Width, Gradient), Deform (Free
+  transform / Warp, Liquify + the mode's lattice: Cage in Environment, Reshape (FFD, studio only) in Character, FFD Editor in Animate).
+  STRIP_GROUPS (registry.ts): the rail (Chrome Toolbar) shows these one button each (ToolDef.icon, a thin line between groups), other
+  groups keep the flyout. Duplicates gone: "Curve pen" = the Curvature pen; Add / Delete anchor point = ToolDef.hidden (shortcut only).
+  Keys per mode as before (Character gradient Shift+G; Animate keeps P = Pose bones, Shift+B = Free bones, so Pen / Brush have no key
+  there). Animate + VFX get the tools' options (modes/drawToolPanel.tsx DrawToolOptions); VFX is still a placeholder otherwise.
+  Environment panel sections: groups Draw / Paint / Deform. Tests: browser k4tools.cjs; stage3k.cjs updated (flyout test on Generate).

@@ -1,7 +1,7 @@
 // Top bar (modes, file, undo), left toolbar (the mode's tools), status bar, shortcuts dialog.
 import { MULTS, scrub, setMult } from "./scrub";
 import { useEffect, useState } from "react";
-import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
+import { MODES, STRIP_GROUPS, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
 import { closeFile, newFile, openDoc, saveDoc } from "./actions";
 import { IMPORT_ACCEPT, importFiles } from "./importArt";
@@ -123,6 +123,12 @@ export function Toolbar() {
     <div className="t2-tools rail">
       {[...new Set(m.tools.map((t) => t.group ?? "Tools"))].map((grp) => {
         const list = m.tools.filter((t) => (t.group ?? "Tools") === grp), hot = list.some((t) => t.id === tool);
+        if (STRIP_GROUPS.has(grp)) return (      // K4: Draw · Paint · Deform - every tool its own button, as in the Character Editor's Create step
+          <div key={grp} className={"tgroup strip" + (hot ? " hot" : "")} data-group={grp}>
+            <i className="rail-sep" title={grp} />
+            {list.filter((t) => !t.hidden).map((t) => <button key={t.id} data-tool={t.id} data-rail={grp} className={"rail-btn rail-tool" + (tool === t.id ? " on" : "")} title={`${t.label}${key(t.id) ? " (" + key(t.id) + ")" : ""} - ${t.hint}`} onClick={() => { useApp.setState({ tool: t.id }); setFly(null); }}><span className="ic">{t.icon ?? t.label[0]}</span></button>)}
+            <span className="rail-hidden">{list.filter((t) => t.hidden).map((t) => <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} tabIndex={-1} aria-hidden onClick={() => useApp.setState({ tool: t.id })} />)}</span>
+          </div>);
         const pick = list.find((t) => t.id === lastInGroup[mode + ":" + grp]) ?? list[0];
         const open = () => setFly(fly === grp ? null : grp);
         return (

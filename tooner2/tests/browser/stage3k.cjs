@@ -19,11 +19,12 @@ const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m)
   await p.keyboard.press("Home");
 
   // (1) rail + flyout
-  ok(await p.locator(".rail-btn").count() >= 8 && !(await p.isVisible('.t2-tools button[data-tool="liquify"]')), "(1) the toolbar is a rail of feature icons (child tools hidden)");
-  await p.click('.rail-btn[data-rail="Transform"]', { button: "right" }); await p.waitForTimeout(100);
-  ok(await p.isVisible('.t2-fly button[data-tool="liquify"]'), "(1) right-click a feature icon: its tools in a flyout");
-  await p.click('.t2-fly button[data-tool="liquify"]'); ok((await tool()) === "liquify" && !(await p.isVisible(".t2-fly")), "(1) picking one makes it the tool, the flyout closes");
-  await p.keyboard.press("v"); await p.click('.rail-btn[data-rail="Transform"]'); ok((await tool()) === "liquify", "(1) a click on the icon = its last-used tool");
+  ok(await p.locator(".rail-btn").count() >= 8 && !(await p.isVisible('.t2-tools button[data-tool="area"]')), "(1) the toolbar is a rail of feature icons (child tools hidden; K4: Draw · Paint · Deform are one button each)");
+  await p.click('.rail-btn[data-rail="Generate"]', { button: "right" }); await p.waitForTimeout(100);
+  ok(await p.isVisible('.t2-fly button[data-tool="area"]'), "(1) right-click a feature icon: its tools in a flyout");
+  await p.click('.t2-fly button[data-tool="area"]'); ok((await tool()) === "area" && !(await p.isVisible(".t2-fly")), "(1) picking one makes it the tool, the flyout closes");
+  await p.keyboard.press("v"); await p.click('.rail-btn[data-rail="Generate"]'); ok((await tool()) === "area", "(1) a click on the icon = its last-used tool");
+  await p.keyboard.press("Shift+Q");
   // (2) the left panel shows only the tool's panel
   const secs = async () => p.locator(".t2-modepanel [data-sec]").evaluateAll((els) => els.map((e) => e.getAttribute("data-sec")));
   ok((await secs()).join() === "liquify", `(2) Liquify: only its panel on the left (${(await secs()).join()})`);
