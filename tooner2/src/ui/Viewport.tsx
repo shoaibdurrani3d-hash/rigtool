@@ -271,12 +271,16 @@ export default function Viewport() {
     if (fh) { if (!s.selection.includes(fh.gid)) s.select([fh.gid]); drag.current = { kind: "fx", base: s.doc.scene, h: fh, from: fxOf(s.doc.scene.nodes[fh.gid])!.p, wx, wy, moved: false }; redraw(); return; }
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
     if (hit) {
-      const cr = useCreate.getState(), item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey || cr.on);      // Create: the shape itself, never the whole draft      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
-      if (e.shiftKey) { s.select(item, s.selection.includes(item[0]) ? "remove" : "add"); return; }
+      const cr = useCreate.getState(); let item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey || cr.on);
+      if (e.shiftKey || e.altKey) { const part = partAt(s.doc.scene, hit); if (part) item = [part]; }      // owner 2026-12-08: on a character, Shift / Alt + click work on its PARTS
+      if (e.altKey && item.some((id) => s.selection.includes(id))) { s.select(item, "remove"); return; }      // Alt+click a selected part / object = out of the selection (Alt+drag an unselected one = a copy)      // Create: the shape itself, never the whole draft      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
+      if (e.shiftKey) { const ch = s.doc.scene.nodes[item[0]]?.parent ?? null; if (ch && partAt(s.doc.scene, item[0]) === item[0] && s.selection.includes(ch)) { s.select([...s.selection.filter((q) => q !== ch), item[0]]); return; } s.select(item, s.selection.includes(item[0]) ? "remove" : "add"); return; }      // (a part of the selected character: the part replaces the whole character)
       if (!item.some((id) => s.selection.includes(id))) s.select(item);
       drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false, alt: e.altKey };      // Alt + drag = drag out a copy
     } else drag.current = { kind: "marquee", wx, wy, x1: wx, y1: wy, add: e.shiftKey };
   };
+  // the part of a character a hit belongs to (the character's child it is in), or null
+  const partAt = (sc: Scene, hit: string): string | null => { for (let n = sc.nodes[hit]; n && n.parent; n = sc.nodes[n.parent]) { const par = sc.nodes[n.parent]; if (par?.kind === "group" && (par.extra as { rig?: unknown } | undefined)?.rig) return n.id; } return null; };
   // double-click (Select tool) = edit this object's points: the shape itself, even inside a group / imported SVG / generated item; Esc = back
   const onDbl = (e: React.MouseEvent) => {
     const s = useApp.getState(), poseTool = s.tool === "bones" && performance.now() - lastPin.t > 450;      // the Pose tool (active once a character is picked) lets double-click open a part; a hand / foot pin double-click doesn't

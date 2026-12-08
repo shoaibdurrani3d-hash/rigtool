@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "../ui/store";
 import { fitFrame } from "../ui/actions";
 import { Section } from "../ui/Section";
+import { GuideButton } from "../ui/guideView";
 import { boneTool, keyPoseNow, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
 import { autoFitPerson, CharacterEditor, openCharEditor, openNewCharacter, setCharMakers, useCharEditor } from "../ui/charEditor";
@@ -673,7 +674,7 @@ function Card({ id, title, note, demo, children }: { id: string; title: React.Re
 // V2: the canvas modes (ui/charMode.ts) + the face rig
 function ModeBar({ mode }: { mode: CharMode }) {
   const pick = (m: CharMode) => { if (m !== "face" && useBuild.getState().face) useBuild.setState({ face: null }); setCharMode(m); };
-  return <div className="char-modes">{CHAR_MODES.map(([m, ic, l, tip]) => <button key={m} data-cmode={m} className={"char-mode" + (mode === m ? " on" : "")} title={tip} onClick={() => pick(m)}><span className="ic">{ic}</span>{l}</button>)}
+  return <div className="char-modes"><GuideButton id="char-modes" />{CHAR_MODES.map(([m, ic, l, tip]) => <button key={m} data-cmode={m} className={"char-mode" + (mode === m ? " on" : "")} title={tip} onClick={() => pick(m)}><span className="ic">{ic}</span>{l}</button>)}
     <button data-cmode="face" className={"char-mode face" + (mode === "face" ? " on" : "")} title="The face rig (the head has its own rig and its own views)" onClick={() => pick("face")}><span className="ic">🙂</span>Face</button></div>;
 }
 function ExamplesMenu({ all }: { all: boolean }) {

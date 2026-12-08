@@ -1569,3 +1569,8 @@ FIX ROUND 2 2026-12-08 (owner screenshot of the Create step):
     when the editor opened); the Create step has Save ✓ (the drawing becomes the character in the scene). Dialogs sit over the editor.
   - Guides: Pen (tool-pen); Paint layer text updated. Tests: browser fx2round.cjs; br3paint (bound box); c13editor / c16v1 / c19views /
     charExamples / k5presets answer "Don't save" after Cancel; stage3i passes.
+
+PART SELECT 2026-12-08 (owner): on the canvas, Shift+click works on a character's PARTS (the rig group's direct children): it adds /
+  removes that part instead of the whole character; Shift+click a part of the selected character swaps the character for that part;
+  Alt+click a selected part removes it. A plain click still selects the whole character (Viewport.tsx partAt). Guide: char-modes (📖 on
+  the Object / Edit / Pose switch). Test: browser partsel.cjs.

@@ -184,6 +184,12 @@ const G: Record<string, Guide> = {
     looks: [["Flag / banner", "Warp Flag on text or a rectangle."], ["3D-ish sign", "Perspective on a flat shape."]],
   },
   "tool-viewffd": { title: "Reshape (FFD)", intro: "A lattice over the selected shapes (or the picked part): drag lattice points to bend them softly; presets bend in one click.", options: [["Drag a point", "Bends around it (soft falloff)."], ["Inside", "Move it; Alt = turn, Ctrl = scale."], ["Presets", "Bulge, pinch, lean, squash..."]], tips: ["Gradients and freeform fills follow the bend."] },
+  "char-modes": {
+    title: "Character modes & selecting parts",
+    intro: "Object, Edit and Pose modes for the characters on the canvas, and how to pick several body parts at once.",
+    options: [["Object (Tab)", "A click selects the whole character: move, size, turn."], ["Edit (Tab)", "One part at a time: points, colours, details; the other parts fade."], ["Pose (Ctrl+Tab)", "Bones, IK, keys, the pose & animation library."], ["Shift+click a part", "Adds that body part (head, arm, leg...) to the selection instead of the whole character. Shift+click a selected part removes it."], ["Alt+click a selected part", "Takes it out of the selection."], ["Shift+click a part of the selected character", "Swaps the whole character for just that part."], ["Double-click", "Opens the Character Editor."]],
+    tips: ["Parts picked this way stay in the character: bones and Attach keep working."],
+  },
   "create-layers": { title: "Layers (Create step)", intro: "The named body parts of the new character - what you draw goes into the picked part.", options: [["Pick a part", "New shapes go into it."], ["Drag", "Order (top of the list = in front)."], ["Alt+drag", "A copy with its drawing."], ["Double-click", "Rename."], ["+ Part / 🗑 Part", "Add / remove parts."]] },
   "create-symmetry": { title: "Symmetry", intro: "Draw the left half: the right half follows live (lighter); arm_L shapes mirror into arm_R.", options: [["Symmetry on / off", "The live mirror."], ["Make real", "The mirrored half becomes its own shapes."], ["Line here", "Move the mirror axis."]] },
 };
