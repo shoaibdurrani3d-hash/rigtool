@@ -29,6 +29,13 @@ const LABELS = ["", "#e05050", "#e0a030", "#e0d040", "#50b060", "#40a0e0", "#907
 let keyClip: KeyClip[] = [];      // the key clipboard (Ctrl+C / Ctrl+V while the timeline has the focus)
 // rows for things that are not scene nodes: modifiers, lights, FX layer settings (each param: track prop id, label, step, number / colour)
 type SRow = { id: Id; name: string; cls: string; ps: { pid: string; label: string; step?: number; kind: "num" | "color" }[] };
+// owner 2026-12-09: a click on an FFD / Free bones row selects its object and opens it in Animate (the lattice / bones show again)
+function openModRow(rowId: string) {
+  if (!rowId.startsWith(MODK)) return; const S0 = useApp.getState(), m = (S0.doc.scene.mods ?? []).find((q) => MODK + q.id === rowId); if (!m || (m.type !== "ffd" && m.type !== "bones")) return;
+  const t = m.targets[0]; if (!t || !S0.doc.scene.nodes[t]) return; S0.select([t]);
+  if (m.type === "ffd") void import("./ffdEditor").then((q) => q.useFfdEd.setState({ layer: m.id, sel: [] }));
+  const tool = m.type === "ffd" ? "ffd" : "fpose"; if (S0.mode !== "animate") { useApp.setState({ mode: "animate", tool }); } else S0.setTool(tool);
+}
 function specialRows(scene: Scene): SRow[] {
   const out: SRow[] = (scene.mods ?? []).map((m) => ({ id: MODK + m.id, name: modMeta(m.type).icon + " " + m.name + (m.targets[0] && scene.nodes[m.targets[0]] && (m.type === "ffd" || m.type === "bones") ? " · " + scene.nodes[m.targets[0]].name : ""), cls: "modrow", ps: [...modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node).map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: "num" as const })), ...boneRows(scene, m)] }));
   for (const l of scene.lights ?? []) out.push({ id: LITK + l.id, name: "💡 " + l.name, cls: "lightrow", ps: lightPropsFor(l).map((q) => ({ pid: q.id, label: q.label, step: q.step, kind: q.kind })) });
@@ -192,7 +199,7 @@ export function Timeline() {
       const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, end ? "FFD clip speed" : "Move FFD clip"); };
       window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); };
     return [<span key="bar" className={"ffd-clipbar " + kind} data-ffdclip={id} style={{ left: X(a), width: Math.max(8, X(b) - X(a)) }} title={`${name}: frames ${a} - ${b} - drag to move, drag the end to change its speed, double-click to edit it in the FFD Editor`}
-      onPointerDown={(e) => drag(e, false)} onDoubleClick={() => { void import("./ffdEditor").then((m) => m.useFfdEd.setState({ layer: id, sel: [] })); useApp.setState({ mode: "animate" }); S().setTool("ffd"); }}><i>{name}</i></span>,
+      onPointerDown={(e) => drag(e, false)} onDoubleClick={() => openModRow(MODK + id)}><i>{name}</i></span>,
       <span key="barend" className="ffd-clipend" style={{ left: X(b) - 3 }} title="Drag: the clip's speed (its last key)" onPointerDown={(e) => drag(e, true)} />]; };
   const laneDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return; tl.focus = true;
@@ -305,7 +312,7 @@ export function Timeline() {
             </div>; })}
           {specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
             return <div key={id} className="tl-layer" data-layer={id}>
-              <div className={"tl-row layer " + sr.cls}><button className="tw" onClick={() => setOpen({ ...open, [id]: !o })}>{o ? "▾" : "▸"}</button><span className="nm">{sr.name}{A.tracks[id] ? " ◆" : ""}</span></div>
+              <div className={"tl-row layer " + sr.cls}><button className="tw" onClick={() => setOpen({ ...open, [id]: !o })}>{o ? "▾" : "▸"}</button><span className="nm" onClick={() => openModRow(id)} title={id.startsWith(MODK) ? "Click: select its object and edit it (FFD Editor / Pose bones)" : undefined}>{sr.name}{A.tracks[id] ? " ◆" : ""}</span></div>
               {o ? sr.ps.map((pp) => { const pid = pp.pid, on = !!A.tracks[id]?.[pid]?.length, keys = A.tracks[id]?.[pid] ?? [], at = keys.some((k) => k.f === frame), v = readVal(scene, id, pid);
                 return <div key={pid} className={"tl-row tlprop" + (graph?.id === id && graph.p === pid ? " graphsel" : "")} data-prop={`${id}|${pid}`}>
                   <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating" : "Animate this setting"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, pid, S().frame), (on ? "Stop animating " : "Animate ") + pp.label); }}>⏱</button>

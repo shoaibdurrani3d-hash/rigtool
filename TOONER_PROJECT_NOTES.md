@@ -1574,3 +1574,10 @@ PART SELECT 2026-12-08 (owner): on the canvas, Shift+click works on a character'
   removes that part instead of the whole character; Shift+click a part of the selected character swaps the character for that part;
   Alt+click a selected part removes it. A plain click still selects the whole character (Viewport.tsx partAt). Guide: char-modes (📖 on
   the Object / Edit / Pose switch). Test: browser partsel.cjs.
+
+FFD BACK 2026-12-09 (owner: after leaving Animate the FFD boxes were gone and the timeline could not pick them up again):
+  - Each mode remembers its last tool (App.tsx lastTool): back in Animate = the FFD Editor again.
+  - The FFD tool draws every FFD'd object's lattice (dashed, named, ffdTargets / drawGhost; hovers() so it shows while idle); a click
+    inside one selects it (latticeAt).
+  - Timeline: a click on an FFD / Free bones row name (or a double-click on its clip bar) selects its object, picks that layer and opens
+    Animate + FFD Editor / Pose bones (Timeline.tsx openModRow). Test: browser ffdback.cjs.

@@ -92,6 +92,20 @@ function commitPts(label: string, f: (sc: Scene, target: Id, L: Lat) => number[]
   S().setScene(writeFfdKey(r.scene, r.id, S().frame, pts), label);
 }
 
+// every object that has FFD layers (owner 2026-12-09: back in Animate, the boxes show again and a click picks one up)
+export const ffdTargets = (sc: Scene): Id[] => [...new Set((sc.mods ?? []).filter((m) => m.type === "ffd" && sc.nodes[m.targets[0]] && sc.nodes[m.targets[0]].visible !== false).map((m) => m.targets[0]))];
+function latticeAt(sc: Scene, wx: number, wy: number, skip: Id | null): Id | null {
+  for (const t of ffdTargets(sc).reverse()) { if (t === skip) continue; const L = lattice(sc, t), [lx, ly] = affApply(L.Wi, wx, wy); if (lx > L.B.x0 && lx < L.B.x1 && ly > L.B.y0 && ly < L.B.y1) return t; }
+  return null;
+}
+function drawGhost(x: CanvasRenderingContext2D, px: number, sc: Scene, t: Id) {
+  const L = lattice(sc, t), Pk = (i: number, j: number) => L.P(j * L.nx + i);
+  x.save(); x.lineWidth = 1 * px; x.setLineDash([3 * px, 3 * px]); x.strokeStyle = "rgba(255,210,122,0.55)";
+  for (let j = 0; j < L.ny; j++) { x.beginPath(); for (let i = 0; i < L.nx; i++) { const q = Pk(i, j); if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); } x.stroke(); }
+  for (let i = 0; i < L.nx; i++) { x.beginPath(); for (let j = 0; j < L.ny; j++) { const q = Pk(i, j); if (j) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); } x.stroke(); }
+  const q0 = L.P(0); x.setLineDash([]); x.font = `${11 * px}px system-ui, sans-serif`; x.fillStyle = "rgba(255,210,122,0.9)"; x.fillText(`▦ ${sc.nodes[t]?.name ?? ""} · ${L.m?.name ?? ""} (click to edit)`, q0[0], q0[1] - 8 * px); x.restore();
+}
+
 // ---------------- the canvas tool ----------------
 export function ffdTool(): ToolHandler {
   let drag: null | { kind: "pts"; base: Scene; work: Scene; id: string; target: Id; pts0: number[]; L: Lat; p0: Ptr; c: [number, number] } | { kind: "box"; p0: Ptr; p1: Ptr } = null, hover: Ptr | null = null;
@@ -109,6 +123,8 @@ export function ffdTool(): ToolHandler {
         const [lx, ly] = affApply(L.Wi, p.wx, p.wy), pad = 0.15;      // inside the lattice: a box select
         if (lx > L.B.x0 - L.w * pad && lx < L.B.x1 + L.w * pad && ly > L.B.y0 - L.h * pad && ly < L.B.y1 + L.h * pad) { drag = { kind: "box", p0: p, p1: p }; return; }
       }
+      const other = p.ctrl ? null : latticeAt(sc, p.wx, p.wy, target);      // inside another object's FFD box: edit that one
+      if (other) { S().select([other]); E().set({ sel: [], layer: null }); return; }
       const hit = hitTest(sc, p.wx, p.wy, 4 / p.zoom);      // anything else: pick the object (Ctrl = the part itself)
       if (hit) { target = p.ctrl ? hit : rootOf(sc, hit); S().select([target]); E().set({ sel: [], layer: null }); return; }
       drag = { kind: "box", p0: p, p1: p };
@@ -153,6 +169,7 @@ export function ffdTool(): ToolHandler {
     },
     overlay(x, px) {
       const sc = S().doc.scene, target = ffdTargetOf(sc);
+      for (const t of ffdTargets(sc)) if (t !== target) drawGhost(x, px, sc, t);
       if (!target) { if (hover) { x.save(); x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#fff"; x.fillText("FFD: click an object (Ctrl = a part)", hover.wx + 12 * px, hover.wy); x.restore(); } return; }
       const L = lattice(sc, target), e = E(), wt = falloff(L.nx, L.ny, L.w, L.h, e.sel, e.fall, e.curve), wm = e.mirror ? falloff(L.nx, L.ny, L.w, L.h, e.sel.map((k) => twin(k, L.nx, L.ny)), e.fall, e.curve) : null;
       if (e.showBones) for (const m of bonesOf(sc, target)) drawBones(x, px, sc, m, null);
@@ -176,6 +193,7 @@ export function ffdTool(): ToolHandler {
       x.fillText(`FFD · ${L.m?.name ?? "new layer"} · ${e.rts}${e.mirror ? " · mirror" : ""}${keyed ? " · ◆ key here" : ""}`, q0[0], q0[1] - 26 * px); x.restore();
     },
     busy: () => true,
+    hovers: () => true,
     cancel() { if (drag?.kind === "pts") S().preview(drag.base); drag = null; },
   };
 }

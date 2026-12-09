@@ -54,6 +54,7 @@ function Splitter({ side, width, onWidth }: { side: "left" | "right"; width: num
       el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); }} />;
 }
 
+const lastTool = new Map<string, string>();      // the tool each mode had when you left it
 export default function App() {
   const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView), timeline = useApp((s) => s.timeline), story = useApp((s) => s.story);
   const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right")), createOn = useCreate((q) => q.on || q.views), tool = useApp((s) => s.tool);      // K2a: the canvas is inside the Character Editor (Create step)
@@ -62,6 +63,7 @@ export default function App() {
     const on = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.("button, label.chk, .seg button, select") as HTMLElement | null; if (!el) return; el.classList.remove("t2-clicked"); void el.offsetWidth; el.classList.add("t2-clicked"); window.setTimeout(() => el.classList.remove("t2-clicked"), 450); };
     document.addEventListener("click", on, true); return () => document.removeEventListener("click", on, true);
   }, []);
+  useEffect(() => useApp.subscribe((s, p) => { if (s.modeReady && (s.tool !== p.tool || s.modeReady !== p.modeReady)) lastTool.set(s.mode, s.tool); }), []);
   useEffect(() => installAudioSync(), []);      // sounds play with the timeline      // every number field is also a drag slider
   useEffect(() => {
     let alive = true;
@@ -69,8 +71,8 @@ export default function App() {
     enterMode(mode).then((m) => {
       if (!alive) return;
       registerTools(m);
-      const tool = useApp.getState().tool;
-      useApp.setState({ modeReady: true, tool: m.tools.some((t) => t.id === tool) ? tool : m.tools[0]?.id ?? "select" });
+      const tool = useApp.getState().tool, last = lastTool.get(mode);      // owner 2026-12-09: back in a mode = its last tool (Animate stays on the FFD Editor)
+      useApp.setState({ modeReady: true, tool: last && m.tools.some((t) => t.id === last) ? last : m.tools.some((t) => t.id === tool) ? tool : m.tools[0]?.id ?? "select" });
     }).catch((e) => useApp.getState().say("Could not load the mode: " + e));
     return () => { alive = false; };
   }, [mode]);
