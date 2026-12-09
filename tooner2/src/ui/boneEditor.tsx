@@ -97,6 +97,7 @@ export function boneEditTool(): ToolHandler {
     const r = ensureMod(sc0, target), def = fbDef(r.m.p), b: FBone = { id: uid(), n: "Bone " + (def.bones.length + 1), par: from.par, h: from.pt, t: to };
     S().setScene(writeBones(r.scene, r.m.id, [...def.bones, b]), "Add bone"); BE().set({ sel: b.id }); return b.id;
   };
+  const endChain = () => { chain = null; if (BE().mode === "add") BE().set({ sel: null }); repaint(); };      // the next click starts a new chain
   const live = () => { const t = fbTarget(S().doc.scene); if (chain && (chainOf !== t || BE().mode !== "add" || BE().preview)) chain = null; return t; };      // a chain belongs to one object and to Add Bone
   return {
     down(p) {
@@ -143,6 +144,7 @@ export function boneEditTool(): ToolHandler {
     key(e) {
       const k = e.key.toLowerCase();
       // Esc ends the chain and drops the selection: the next click starts a new chain (not a branch of the last bone)
+      if (k === "enter" && chain) { endChain(); return true; }      // P1: Enter (or right-click) finishes the chain
       if (k === "escape") { if (chain) { chain = null; if (BE().mode === "add") BE().set({ sel: null }); repaint(); return true; } if (drag) { S().preview(drag.base); drag = null; return true; } return false; }
       if (k === "delete" || k === "backspace") { if (BE().sel) { boneOps.remove(); return true; } return false; }
       if (k === "b" && !e.ctrlKey) { BE().set({ mode: "add" }); return true; }
@@ -159,10 +161,13 @@ export function boneEditTool(): ToolHandler {
         const from = chain?.pt ?? press?.snap.pt; if (from) { const a = affApply(W, from[0], from[1]); x.save(); x.strokeStyle = "#ffcf4a"; x.lineWidth = 2 * px; x.setLineDash([6 * px, 4 * px]); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(hover.wx, hover.wy); x.stroke(); x.restore(); }
       }
       const q0 = c[0]; x.save(); x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffcf4a";
-      x.fillText(BE().preview ? `Preview (${BE().pvIk ? "IK" : "FK"}) · drag a bone - nothing is keyed` : `Bones · ${BE().mode === "add" ? "Add bone: click, click... (Esc ends the chain)" : BE().mode === "pin" ? (BE().sel ? "Add pin: click = a pin that follows the selected bone (a pin again = remove)" : "Add pin: click = a pin that holds still (a pin again = remove)") : "Edit: drag a joint or a bone; Delete removes"}`, q0[0], q0[1] - 26 * px); x.restore();
+      x.fillText(BE().preview ? `Preview (${BE().pvIk ? "IK" : "FK"}) · drag a bone - nothing is keyed` : `Bones · ${BE().mode === "add" ? "Add bone: click, click... (Enter / right-click ends the chain)" : BE().mode === "pin" ? (BE().sel ? "Add pin: click = a pin that follows the selected bone (a pin again = remove)" : "Add pin: click = a pin that holds still (a pin again = remove)") : "Edit: drag a joint or a bone; Delete removes"}`, q0[0], q0[1] - 26 * px); x.restore();
     },
     busy: () => true,
     cancel() { if (drag) S().preview(drag.base); drag = null; chain = null; press = null; },
+    finish: () => { live(); if (!chain) return false; endChain(); return true; },
+    hint: () => { live(); if (BE().preview) return "Preview: drag a bone (FK turns it, IK pulls the chain by its tip) - nothing is keyed"; if (BE().mode !== "add") return null;
+      return chain ? "Add Bone: click = the next bone · Enter or right-click = finish the chain · Esc = cancel it" : fbTarget(S().doc.scene) ? "Add Bone: click on the art = where the chain starts (a selected bone: a branch from its tip)" : null; },
   };
 }
 
@@ -268,6 +273,9 @@ export function exitBonePreview() {
     S().preview({ ...sc, mods: (sc.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: p as Modifier["p"] } : q)) }); }
   BE().set({ preview: false, pvSnap: null });
 }
+
+// P1: an editor window can stay open while another tool is used - Preview ends when the Bone Editor tool is left
+useApp.subscribe((s, p) => { if (s.tool !== p.tool && p.tool === "fbones" && BE().preview) exitBonePreview(); });
 
 // ---------------- the panels ----------------
 const Num = ({ label, v, set, min, max, step = 1, cls }: { label: string; v: number; set: (v: number) => void; min: number; max: number; step?: number; cls?: string }) =>

@@ -15,6 +15,7 @@ import { installScrub } from "./scrub";
 import { RecolorDialog } from "./RecolorDialog";
 import { installAudioSync } from "./audioPlayer";
 import { StoryPanel } from "./StoryPanel";
+import { FloatingWindows, LeftPanel, RightDock } from "./editorWindows";
 import { StudioBar } from "./viewStudio";
 import { useCreate } from "./createState";
 import Viewport, { clientToWorld, probe, probeOverlay, renderer, worldToClient } from "./Viewport";
@@ -112,7 +113,7 @@ export default function App() {
       <TopBar />
       <FileTabs />
       <div className="t2-main">
-        <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><PanelHead /><ModePanel /></div></div>
+        <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><LeftPanel fallback={<><PanelHead /><ModePanel /></>} /></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
         <div className="t2-center"><StudioBar />{(tool === "paintbrush" || tool === "eraser") && !createOn ? <BrushBar /> : null}{createOn ? <div className="t2-vp-away" /> : <Viewport />}<MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
@@ -124,6 +125,7 @@ export default function App() {
       <AskDialog />
       <BrushSettingsHost />
       <GuideHost />
+      <FloatingWindows />
     </div>
   );
 }
@@ -138,5 +140,5 @@ Object.assign(window as unknown as Record<string, unknown>, {
 function RightSide() {
   useApp((s) => s.mode); useApp((s) => s.modeReady);
   const C = rightSlot.C, base = <><Outliner /><Properties /></>;
-  return C ? <C fallback={base} /> : base;
+  return C ? <C fallback={base} /> : <RightDock base={base} />;      // P1: editors docked on the right are tabs next to Scene
 }

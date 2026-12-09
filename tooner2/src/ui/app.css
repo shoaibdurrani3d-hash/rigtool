@@ -821,3 +821,31 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .cm-layer .cm-name { flex: 1; min-width: 60px; } .cm-layer button { padding: 0 4px; min-width: 0; font-size: 11px; } .cm-layer .cm-bone { flex: 1 1 100%; margin-left: 23px; font-size: 11px; }
 .cm-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .cm-modes button { font-size: 11px; padding: 3px 1px; white-space: nowrap; overflow: hidden; }
 .cm-bottom { gap: 6px; align-items: center; margin-top: 6px; } .cm-bottom .cm-apply { flex: 1; }
+/* P1 editor windows (floating / docked as tabs) */
+.ew-win { position: fixed; display: flex; flex-direction: column; background: var(--panel); border: 1px solid #4a4a58; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.55); min-width: 220px; }
+.ew-win.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 10px 30px rgba(0,0,0,.55); }
+.ew-tb { flex: 0 0 auto; height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 4px 0 8px; background: #34343e; border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; cursor: move; user-select: none; }
+.ew-win.active .ew-tb { background: #2f6fd0; color: #fff; } .ew-win.collapsed .ew-tb { border-bottom: 0; border-radius: 6px; }
+.ew-tb .ew-sub { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .ew-tb .ew-sp { flex: 1; }
+.ew-btn { padding: 0; width: 20px; height: 18px; line-height: 16px; font-size: 11px; background: rgba(255,255,255,.08); border: 0; border-radius: 3px; color: inherit; }
+.ew-btn:hover { background: rgba(255,255,255,.2); } .ew-close:hover { background: #d0453a; color: #fff; }
+.ew-win .ew-body { flex: 1 1 auto; overflow: auto; padding: 6px 8px; min-height: 0; }
+.ew-rz { position: absolute; z-index: 2; } .ew-rz-n, .ew-rz-s { left: 8px; right: 8px; height: 6px; cursor: ns-resize; } .ew-rz-n { top: -3px; } .ew-rz-s { bottom: -3px; }
+.ew-rz-e, .ew-rz-w { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; } .ew-rz-e { right: -3px; } .ew-rz-w { left: -3px; }
+.ew-rz-ne, .ew-rz-nw, .ew-rz-se, .ew-rz-sw { width: 12px; height: 12px; } .ew-rz-ne { top: -4px; right: -4px; cursor: nesw-resize; } .ew-rz-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.ew-rz-nw { top: -4px; left: -4px; cursor: nwse-resize; } .ew-rz-se { bottom: -4px; right: -4px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 55%, #77778a 55%, #77778a 63%, transparent 63%, transparent 72%, #77778a 72%, #77778a 80%, transparent 80%); }
+.ew-tabs { display: flex; flex-wrap: wrap; align-items: stretch; background: #1f1f24; border-bottom: 1px solid var(--line); user-select: none; }
+.ew-tab { padding: 5px 9px; color: var(--dim); border-right: 1px solid var(--line); cursor: pointer; display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+.ew-tab.on { background: var(--panel); color: var(--text); font-weight: 600; } .ew-tab:hover { color: var(--text); }
+.ew-tabbtns { margin-left: auto; display: flex; gap: 3px; align-items: center; padding: 0 4px; }
+.t2-leftpanel > .ew-body, .t2-right > .ew-body { padding: 6px 8px; overflow: auto; flex: 1 1 auto; min-height: 0; }
+/* a panel's own title is the window's / tab's title now */
+.ew-body > .bone-panel > h4:first-child, .ew-body > .spring-panel > h4:first-child, .ew-body > .cmask-panel > h4:first-child { display: none; }
+.ew-drop { position: fixed; z-index: 45; background: rgba(77,163,255,.16); border: 2px dashed var(--accent); display: flex; align-items: center; justify-content: center; color: var(--accent); font-weight: 700; font-size: 14px; pointer-events: none; }
+.ew-menuwrap { position: relative; } .ew-menubtn.on { background: var(--accent); color: #fff; }
+.ew-menu { position: absolute; top: 26px; left: 0; z-index: 70; min-width: 240px; background: #2c2c34; border: 1px solid #4a4a58; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6); padding: 4px 0; display: flex; flex-direction: column; }
+.ew-menu button { text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 12px; } .ew-menu button:hover { background: #3a3a46; }
+.ew-menu .ck { display: inline-block; width: 16px; color: #9fd0ff; } .ew-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.t2-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(20,20,26,.92); border: 1px solid #4a4a58; border-radius: 14px; padding: 5px 14px; color: #e8e8ee; white-space: nowrap; pointer-events: none; z-index: 5; font-size: 12px; }
+.ew-menu { left: auto; right: 0; } .ew-menuhead { padding: 2px 12px 4px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+.ew-win.ghost { opacity: .5; pointer-events: none; }

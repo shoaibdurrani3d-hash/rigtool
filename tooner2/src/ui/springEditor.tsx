@@ -114,6 +114,7 @@ export function setPreview(on: boolean) {
     S().preview(putBack(S().doc.scene)); if (pvDirty && b) S().commitFrom(b, "Spring settings"); moved.clear(); pvDirty = false; }
 }
 let drag: null | { driver: Id; p0: Ptr; t0: { x: number; y: number }; Pi: Aff } = null;
+useApp.subscribe((s, p) => { if (s.tool !== p.tool && p.tool === "spring" && SE().preview) setPreview(false); });      // P1: the window can stay open - Preview ends when the Spring tool is left
 
 export function springTool(): ToolHandler {
   return {

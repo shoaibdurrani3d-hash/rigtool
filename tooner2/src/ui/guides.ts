@@ -589,6 +589,23 @@ const G: Record<string, Guide> = {
     anim: [["Waving arm", "The arm part bound to the arm bone: key the bone with 🤸 Pose bones.", { k: "mask", show: "cut", swing: true }]],
     tips: ["Make the bones first (🦴 Bone Editor), select a bone, then ＋ Part: the new part is bound to it.", "Ctrl+Z while painting undoes a stroke (before Apply); [ / ] = brush size; B / E / L / W = Brush / Eraser / Lasso / Colour.", "A part is a picture of its own: select it (Ctrl+click) to move, key, FFD or bone it on its own."],
   },
+  "editor-windows": {
+    title: "Editor windows",
+    intro: "The editors (FFD Editor, Bone Editor, Pose bones, Spring Editor, Mask Editor) are windows: docked in a side bar or floating over the canvas, several open at once. Only ✕ closes one - Esc never does.",
+    options: [
+      ["Open an editor", "Pick its tool (left rail, shortcut) or use the ⧉ Windows menu. The first time it opens docked on the left; after that where you left it."],
+      ["Docked tabs", "Editors docked on one side are tabs: click a tab to show it (its tool becomes the canvas tool). On the right side they sit next to Scene."],
+      ["⇱ Float / drag a tab out", "The shown tab floats as a window."],
+      ["Move", "Drag a window by its title bar."],
+      ["Dock", "Drag a window onto the left or right side bar - it lights up - and let go. Or ⇲ docks it on the left."],
+      ["Resize", "Drag any edge or the corner grip."],
+      ["— Collapse", "Only the title bar stays (double-click the title does the same)."],
+      ["Several at once", "The window you clicked last is the active one (blue title): the canvas uses its tool."],
+      ["✕ Close", "Closes the editor; the canvas goes back to the Select tool."],
+      ["⧉ Windows menu", "Open / close each editor, Dock all to the left, Float all, Reset layout. Places and sizes are kept for next time (per tab)."],
+      ["Finish a tool", "Enter or right-click finishes what you are drawing - a bone chain, a pen path. Esc cancels it. A hint at the bottom of the canvas says what to do."],
+    ],
+  },
   timeline: {
     title: "Timeline",
     intro: "Keys, playback and timing. The pictures: a ball moving between two keys (frame 0 and 18) - the grey dots show where it is on every frame (the spacing), the orange ball plays it.",

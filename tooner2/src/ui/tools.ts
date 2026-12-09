@@ -22,6 +22,8 @@ export interface ToolHandler {
   busy(): boolean;
   hovers?(): boolean;      // the overlay shows something while idle too (the Curvature pen lights the point / edge under the pointer)
   cancel(): void;
+  finish?(): boolean;      // P1 (owner 2026-12-09): right-click / Enter = finish what is being drawn (a pen path, a bone chain...); true = something was finished
+  hint?(): string | null;  // a line shown at the bottom of the canvas while the tool has something to say (how to finish...)
 }
 export const penOptions = { width: 6, smooth: 0.5, pressure: true, taper: true, closeShapes: true, brush: "ribbon" as "ribbon" | "line" };
 
@@ -142,6 +144,8 @@ export function penTool(): ToolHandler {
       const sp = r.sp.map((x, k) => (k !== e.si ? x : { ...x, nodes: x.nodes.filter((_, i) => i !== e.i) })); s.preview(r.write(sp)); s.commitFrom(e.base, "Pen: delete point");      // a click (no drag) = delete
     },
     key: (e) => penKeys(() => nodes.length > 0, () => finish(false), () => { nodes.pop(); }, reset)(e),
+    finish: () => { if (!nodes.length) return false; finish(false); return true; },
+    hint: () => (nodes.length ? "Pen: click = a point (drag = smooth) · click the first point = close · Enter or right-click = finish · Backspace = undo a point" : null),
     overlay(x, px) {
       if (!nodes.length) {      // the shape being worked on (its outline + points) and what is under the pointer (as the Curvature pen)
         const sc = S().doc.scene, sel = findTarget(S()), ct = hover && !hover.shift && !ed ? curveTarget(hover) : null;
@@ -250,6 +254,8 @@ export function curvePenTool(): ToolHandler {
     },
     up() { if (ed) { if (ed.moved) S().commitFrom(ed.base, "Curvature: shape the curve"); ed = null; } dragging = false; },
     key: (e) => penKeys(() => pts.length > 0, () => finish(false), () => { pts.pop(); corner.pop(); }, reset)(e),
+    finish: () => { if (!pts.length) return false; finish(false); return true; },
+    hint: () => (pts.length ? "Curvature pen: click = a point (Alt = corner) · click the first point = close · Enter or right-click = finish · Backspace = undo a point" : null),
     overlay(x, px) {
       if (!pts.length) {      // the selected shape's points; + on an edge = a new point there
         const sc = S().doc.scene, sel = findTarget(S()), ct = hover && !hover.shift && !ed ? curveTarget(hover) : null;

@@ -115,7 +115,7 @@ const SNAP_TOOLS = new Set(["pen", "curve", "rect", "ellipse", "polygon", "star"
 const EDITS_SEL = new Set(["direct", "xform"]);
 const snapRef: { scene: Scene | null; exclude: Set<string>; hit: SnapHit | null } = { scene: null, exclude: new Set(), hit: null };
 export default function Viewport() {
-  const box = useRef<HTMLDivElement>(null), gl = useRef<HTMLCanvasElement>(null), ov = useRef<HTMLCanvasElement>(null);
+  const box = useRef<HTMLDivElement>(null), gl = useRef<HTMLCanvasElement>(null), ov = useRef<HTMLCanvasElement>(null), hintRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null), space = useRef(false), raf = useRef(0);
   // the active tool, always shown in the viewport corner (name + what it does)
   const toolId = useApp((s) => s.tool), ready = useApp((s) => s.modeReady);
@@ -170,6 +170,7 @@ export default function Viewport() {
     const overlay = (sc: Scene, w: number, h: number, dpr: number) => {
       const c = ov.current!, s = useApp.getState(), v = s.view, d0 = drag.current;
       const th = toolRef.current?.h, busy = !!th && (th.busy() || !!th.hovers?.());
+      { const hn = th?.hint?.() ?? "", el = hintRef.current; if (el && el.textContent !== hn) { el.textContent = hn; el.style.display = hn ? "" : "none"; } }      // P1: the tool's hint line
       const fxOn = !toolRef.current && !s.playing && hasFx(sc);      // FX layer pins (Select tool)
       const need = meshView.on || useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
@@ -264,6 +265,7 @@ export default function Viewport() {
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     if (e.button === 1 || (e.button === 0 && space.current)) { drag.current = { kind: "pan", x: e.clientX, y: e.clientY, cx: s.view.cx, cy: s.view.cy }; e.preventDefault(); return; }
+    if (e.button === 2) { const fh = handler(); if (fh?.finish?.()) { e.preventDefault(); redraw(); overlayOnly(); } return; }      // P1: right-click = finish what is being drawn (pen path, bone chain...)
     if (e.button !== 0) return;
     const h = handler();
     if (h) { snapRef.scene = s.doc.scene; snapRef.exclude = EDITS_SEL.has(s.tool) ? new Set(s.selection) : new Set(); const p0 = { ...ptr(e), detail: Math.max(e.detail || 0, clicks.current.n) }; drag.current = { kind: "tool" }; h.down(p0); overlayOnly(); return; }
@@ -344,6 +346,7 @@ export default function Viewport() {
     <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
+      <div ref={hintRef} className="t2-hint" style={{ display: "none" }} />
       {toolDef ? <div key={toolDef.id} className="tool-badge" data-tool={toolDef.id}><b>{toolDef.label}</b><span>{toolDef.hint}</span></div> : null}
       {TurnFloat ? <TurnFloat box={box.current} /> : null}
       {turnSlots.extra.map((W, i) => <W key={i} box={box.current} />)}

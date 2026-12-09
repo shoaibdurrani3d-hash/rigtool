@@ -12,14 +12,19 @@ import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
 import { DrawToolOptions } from "./drawToolPanel";
+import { registerEditors } from "../ui/editorWindows";
+
+// P1: the editors are windows (docked on the left the first time; float / dock / close them yourself - Esc never closes them)
+registerEditors("animate", [
+  { id: "ffd", title: "FFD Editor", icon: "▦", guide: "ffd-modify", Body: () => <FfdPanel /> },
+  { id: "fbones", title: "Bone Editor", icon: "🦴", guide: "fb-tools", Body: () => <BonePanel /> },
+  { id: "fpose", title: "Pose bones", icon: "🤸", guide: "fb-pose", Body: () => <BonePanel pose /> },
+  { id: "spring", title: "Spring Editor", icon: "🌀", guide: "spring-editor", Body: () => <SpringPanel /> },
+  { id: "cmask", title: "Mask Editor", icon: "🎭", guide: "char-mask", Body: () => <CharMaskPanel /> },
+]);
 
 function Panel() {
   const tool = useApp((s) => s.tool);
-  if (tool === "ffd") return <FfdPanel />;
-  if (tool === "fbones") return <BonePanel />;
-  if (tool === "fpose") return <BonePanel pose />;
-  if (tool === "spring") return <SpringPanel />;
-  if (tool === "cmask") return <CharMaskPanel />;
   const opts = DrawToolOptions({ tool }); if (opts) return opts;
   return <>
     <h4><GuideButton id="animate" />Animate</h4>

@@ -11,6 +11,7 @@ import { skinMode } from "../core/skin";
 import { focusStat } from "../core/anim";
 import { onSnapChange, setSnap, snapOpts } from "./snap";
 import { toolsFor, useCharMode } from "./charMode";
+import { WindowsMenu } from "./editorWindows";
 
 export function TopBar() {
   const mode = useApp((s) => s.mode), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name), h = useApp((s) => s.history);
@@ -26,6 +27,7 @@ export function TopBar() {
         ))}
       </div>
       <div className="file">
+        <WindowsMenu />
         <button className="file-new" onClick={newFile} title="New file in a new tab (Ctrl+N)">New</button>
         <button className="file-open" onClick={() => void openDoc()} title="Open one or more files, each in its own tab (Ctrl+O)">Open</button>
         <label className="file-import" title="Import an SVG or a picture (PNG / JPEG / WebP) onto the canvas - to bend with FFD, bones, warp..."><input type="file" multiple accept={IMPORT_ACCEPT} hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />Import</label>

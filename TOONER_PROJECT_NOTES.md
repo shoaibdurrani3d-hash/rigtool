@@ -1697,3 +1697,21 @@ P0 OWNER FIXES 2026-12-09 (from the owner's 2 recordings; first step of the appr
   - Test: browser p0fix.cjs (cat + pins + tail drag, delete-while-preview + new object, pose-only restore, Esc in 5 editors, spring);
     springed / cmask / v6b-animate pass; unit freeBones.test.ts.
   - Not done here (by plan): stashed WIP "bone binding (manual assign, fixed pins)" stays in git stash until P2.
+
+P1 EDITOR WINDOWS 2026-12-09 (approved mockup p1_mock; owner: docked first, ✕ = Select tool, right-click with nothing drawn = as before):
+  - ui/editorWindows.tsx: registerEditors(mode, defs) (Animate: ffd, fbones, fpose, spring, cmask - their panels' Body); each editor =
+    a window docked (left / right, as tabs) or floating. useWM layouts per mode in localStorage "t2.editorWins" (open, dock, x, y, w, h,
+    collapsed, z; right = the tab shown on the right, null = Scene). Picking an editor tool opens its window (follow(): useApp
+    subscribe); docked-left: the shown tab = the current tool (LeftPanel replaces PanelHead + ModePanel then); floating: FloatingWindows
+    (fixed, z 30+), title bar 📖 / — collapse / ⇲ dock / ✕ close, pointerdown in a window = its tool (wm.focus), drag title = move, 8
+    resize handles, double-click title = collapse; dragging over a side bar shows DropZone (.ew-drop) and drops = dock; a tab dragged out
+    = float; ⧉ Windows menu (top bar, file group): each editor open / close, Dock all to the left, Float all, Reset layout (+ guide
+    "editor-windows"). ✕ = Select tool if it was the tool. Animate's Panel no longer renders the editor panels (no duplicates).
+  - Panels' own first title (h4) hidden inside .ew-body (the window / tab shows it). Bone / Spring Preview end when their tool is left
+    (module subscriptions; the window can stay open).
+  - ToolHandler.finish?() / hint?(): Viewport right-click (button 2) calls finish(); the hint line (.t2-hint at the canvas bottom) is
+    refreshed on every overlay draw. Bone tool: Enter / right-click end the chain (endChain: selection cleared, next click = new chain);
+    pen and curvature pen: right-click finishes the path (Enter already did).
+  - Test: browser p1windows.cjs (docked tabs, float, move, resize, collapse, several open, Esc, drop-to-dock left / right, tab out,
+    menu, reload keeps the layout, ✕, chain + pen finish); p0fix / springed / cmask / v6b-animate / guidesanim / ffdback / ffdsets /
+    partsel / k4tools pass.
