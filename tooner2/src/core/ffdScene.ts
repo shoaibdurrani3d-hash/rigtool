@@ -1,5 +1,6 @@
 // V6 FFD on the scene: making an FFD layer on a target, writing keys, applying a library clip (its keys + the object's own moves)
-import type { Id, Scene } from "./types";
+import type { Id, Scene, SceneNode } from "./types";
+import { affApply, affInv, affMul, geomBox, worldAff } from "./geom";
 import { newMod, type Modifier } from "./mods";
 import { newAnim, setKey, valueAt } from "./anim";
 import { ffdLayersOf, targetBox } from "./deform";
@@ -13,12 +14,35 @@ export function restBox(s: Scene, id: Id): Box {
   const n = s.nodes[id]; if (!rigOf(n)) return targetBox(s, id);
   return targetBox(setRig(s, id, (r) => ({ ...r, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined })), id);
 }
-const boxStr = (b: Box) => [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 100) / 100).join(",");
+export const boxStr = (b: Box) => [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 100) / 100).join(",");
 // a new FFD layer on a target (the box: the target's other layers' box, so they line up)
 export function addFfdLayer(s: Scene, target: Id, name: string, p: Partial<Modifier["p"]> = {}): { scene: Scene; id: string } {
   const other = ffdLayersOf(s, target)[0], m = newMod("ffd", [target]);
-  m.name = name; m.p = { ...m.p, box: other?.p.box ?? boxStr(restBox(s, target)), ...p } as Modifier["p"];
+  m.name = name; m.p = { ...m.p, box: other?.p.box ?? boxStr(restBox(s, target)), ...(other?.p.parts ? { parts: other.p.parts, set: other.p.set } : {}), ...p } as Modifier["p"];      // a new layer on a part set covers the whole set
   return { scene: { ...s, anim: s.anim ?? newAnim(), mods: [...(s.mods ?? []), m] }, id: m.id };      // the scene gets its timeline (its playhead drives the keys)
+}
+// FFD part sets: the box round the anchor part + the other parts, in the anchor's own space, at the character's rest pose
+export function partSetBox(s: Scene, anchor: Id, parts: Id[]): Box {
+  const ch = s.nodes[anchor]?.parent, r = ch ? s.nodes[ch] : undefined;
+  const s1 = ch && rigOf(r) ? setRig(s, ch, (q) => ({ ...q, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined })) : s, A = s1.nodes[anchor];
+  if (!A) return targetBox(s, anchor);
+  const Ti = affInv(worldAff(s1, A, false)); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const eat = (q: SceneNode | undefined) => { if (!q || q.visible === false) return; if (q.kind === "group") { q.children.forEach((c) => eat(s1.nodes[c])); return; }
+    const g = geomBox(q.geom), M = affMul(Ti, worldAff(s1, q, false)); for (const [x, y] of [[g.x0, g.y0], [g.x1, g.y0], [g.x0, g.y1], [g.x1, g.y1]]) { const [u, v] = affApply(M, x, y); x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v); } };
+  for (const id of [anchor, ...parts]) eat(s1.nodes[id]);
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : targetBox(s, anchor);
+}
+// make (or re-make) a part set: every FFD layer on the anchor gets the parts + the set's box; none yet = a new layer "name"
+export function makePartSet(s: Scene, anchor: Id, parts: Id[], name: string): { scene: Scene; id: string } {
+  parts = parts.filter((q) => q !== anchor && s.nodes[q]); const box = boxStr(partSetBox(s, anchor, parts)), on = (s.mods ?? []).filter((m) => m.type === "ffd" && m.targets[0] === anchor);
+  if (!on.length) return addFfdLayer(s, anchor, name, { parts: parts.join(","), box, set: name });
+  return { scene: { ...s, mods: (s.mods ?? []).map((m) => (m.type === "ffd" && m.targets[0] === anchor ? { ...m, p: { ...m.p, parts: parts.join(","), box, set: name } as Modifier["p"] } : m)) }, id: on[on.length - 1].id };
+}
+// the set rides on another of its parts (its bone moves the lattice now): the layers move to it, the box is measured in its space
+export function rideOn(s: Scene, anchor: Id, next: Id): Scene {
+  const on = (s.mods ?? []).filter((m) => m.type === "ffd" && m.targets[0] === anchor); if (!on.length || anchor === next) return s;
+  const all = [anchor, ...String(on[0].p.parts ?? "").split(",").filter(Boolean)], parts = all.filter((q) => q !== next), box = boxStr(partSetBox(s, next, parts));
+  return { ...s, mods: (s.mods ?? []).map((m) => (m.type === "ffd" && m.targets[0] === anchor ? { ...m, targets: [next, ...m.targets.slice(1)], p: { ...m.p, parts: parts.join(","), box } as Modifier["p"] } : m)) };
 }
 export const ffdMod = (s: Scene, id: string) => (s.mods ?? []).find((m) => m.id === id && m.type === "ffd");
 export function setFfdP(s: Scene, id: string, patch: Partial<Modifier["p"]>): Scene {

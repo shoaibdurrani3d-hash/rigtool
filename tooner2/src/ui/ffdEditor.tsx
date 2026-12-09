@@ -6,12 +6,14 @@
 // average, align to root, intensity - / +, reset, set key), the keys with their curves, the preset tabs + motion clips + Mine, Spring.
 import { create } from "zustand";
 import { useState } from "react";
-import type { Id, Scene } from "../core/types";
+import type { Id, Scene, SceneNode } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, worldAff, type Aff } from "../core/geom";
-import { bonesOf, ffdBox } from "../core/deform";
+import { bonesOf, ffdBox, ffdSetParts } from "../core/deform";
 import { FFD_CURVES, FFD_MAX, FFD_MIN, layerOf, layerPts, parseKeys, resample, subdivide, type FfdCurve, type FfdKey, type FfdMode } from "../core/ffd";
-import { addFfdLayer, applyClip, restBox, setFfdKeys, setFfdP, writeFfdKey } from "../core/ffdScene";
+import { addFfdLayer, applyClip, boxStr, makePartSet, partSetBox, restBox, rideOn, setFfdKeys, setFfdP, writeFfdKey } from "../core/ffdScene";
+import { ungroupNodes } from "../core/doc";
+import { rigOf } from "../core/rig";
 import { CLIP_CATS, CLIPS } from "../core/ffdLib";
 import { exportPreset, savePreset, usePresetList } from "./presetStore";
 import { PresetActions, UserCreatedHead } from "./presetUI";
@@ -106,6 +108,47 @@ function drawGhost(x: CanvasRenderingContext2D, px: number, sc: Scene, t: Id) {
   const q0 = L.P(0); x.setLineDash([]); x.font = `${11 * px}px system-ui, sans-serif`; x.fillStyle = "rgba(255,210,122,0.9)"; x.fillText(`▦ ${sc.nodes[t]?.name ?? ""} · ${L.m?.name ?? ""} (click to edit)`, q0[0], q0[1] - 8 * px); x.restore();
 }
 
+// a character part (a direct child of a rigged group) round this node; the part a set rides on, for any node in a set
+export const partOf = (sc: Scene, id: Id): Id | null => { for (let n = sc.nodes[id]; n && n.parent; n = sc.nodes[n.parent]) if (rigOf(sc.nodes[n.parent])) return n.id; return null; };
+const charOf = (sc: Scene, id: Id): Id | null => { if (rigOf(sc.nodes[id])) return id; const pt = partOf(sc, id); return pt ? sc.nodes[pt]?.parent ?? null : null; };
+export function setAnchorOf(sc: Scene, id: Id): Id | null {
+  for (let n: SceneNode | undefined = sc.nodes[id]; n; n = n.parent ? sc.nodes[n.parent] : undefined) for (const m of sc.mods ?? []) if (m.type === "ffd" && m.p.parts && (m.targets[0] === n.id || ffdSetParts(m).includes(n.id))) return m.targets[0];
+  return null;
+}
+// the part sets on a character: [the part it rides on, set name, its parts]
+export const partSets = (sc: Scene, ch: Id | null): [Id, string, Id[]][] => { if (!ch) return []; const seen = new Set<Id>(), out: [Id, string, Id[]][] = [];
+  for (const m of sc.mods ?? []) { const a = m.targets[0]; if (m.type !== "ffd" || !m.p.parts || seen.has(a) || sc.nodes[a]?.parent !== ch) continue; seen.add(a); out.push([a, String(m.p.set ?? m.name), ffdSetParts(m)]); }
+  return out; };
+// an old FFD on a group made inside a character: the group goes (its parts back in the character, so bones / Attach find them) and the
+// FFD layers become a part set riding on its first part (keys kept)
+export function groupToSet(sc: Scene, g: Id): { scene: Scene; anchor: Id } | null {
+  const G = sc.nodes[g]; if (!G || G.kind !== "group" || !G.parent || !rigOf(sc.nodes[G.parent]) || !G.children.length) return null;
+  const kids = [...G.children], r = ungroupNodes(sc, [g]); let s = r.scene; const anchor = kids[0], parts = kids.slice(1), box = boxStr(partSetBox(s, anchor, parts));
+  s = { ...s, mods: (s.mods ?? []).map((m) => (m.targets[0] === g ? { ...m, targets: [anchor, ...m.targets.slice(1)], ...(m.type === "ffd" ? { p: { ...m.p, parts: parts.join(","), box, set: m.p.set ?? G.name } as Modifier["p"] } : {}) } : m)) };
+  return { scene: s, anchor };
+}
+function PartSets({ target, sel }: { target: Id; sel: Id[] }) {
+  const sc = useApp((s) => s.doc.scene), [nm, setNm] = useState(""), ch = charOf(sc, target), sets = partSets(sc, ch);
+  const L0 = (sc.mods ?? []).find((m) => m.type === "ffd" && m.targets[0] === target), inSet = L0?.p.parts ? ffdSetParts(L0) : null, G = sc.nodes[target];
+  const parts = sel.filter((q) => sc.nodes[q]), many = parts.length >= 2 && parts.every((q) => partOf(sc, q) === q);
+  const make = () => { const name = nm.trim() || parts.map((q) => sc.nodes[q].name).join(" + ").slice(0, 40); const r = makePartSet(S().doc.scene, parts[0], parts.slice(1), name);
+    S().setScene(r.scene, "FFD part set: " + name); S().select([parts[0]]); E().set({ layer: r.id, sel: [] }); setNm(""); };
+  const groupBtn = G?.kind === "group" && G.parent && rigOf(sc.nodes[G.parent]) && (sc.mods ?? []).some((m) => m.type === "ffd" && m.targets[0] === target);
+  if (!ch && !many) return null;
+  return <Section id="ffd-sets" title="Part sets" note={inSet ? "this set" : ""} defaultOpen>
+    {many ? <div className="ffd-box ffd-mkset"><div className="dim">{parts.length} parts: {parts.map((q) => sc.nodes[q].name).join(", ")}</div>
+      <div className="row"><input className="ffd-setname" placeholder="Name (Left arm, Leg, Face...)" value={nm} onChange={(ev) => setNm(ev.target.value)} />
+        <button className="ffd-makeset" onClick={make} title="One lattice over these parts; it rides on the first one (its bone moves it). Nothing is grouped: bones and Attach keep working.">▦ Make part set</button></div></div>
+      : ch ? <p className="dim ffd-sethint">Shift+click parts (head, arm, leg...) to pick several, then Make part set: one lattice over them.</p> : null}
+    {inSet ? <div className="ffd-box ffd-thisset"><div className="row"><span className="dim">Bends</span><b>{[target, ...inSet].map((q) => sc.nodes[q]?.name ?? "?").join(" + ")}</b></div>
+      <label className="prop"><span>Rides on</span><select className="ffd-rideon" value={target} title="The part whose bone moves the lattice" onChange={(ev) => { const v = ev.target.value; S().setScene(rideOn(S().doc.scene, target, v), "FFD set rides on " + (sc.nodes[v]?.name ?? "")); S().select([v]); }}>
+        {[target, ...inSet].filter((q) => sc.nodes[q]).map((q) => <option key={q} value={q}>{sc.nodes[q].name}</option>)}</select></label>
+      <button className="mini" title="Only the part it rides on keeps the FFD" onClick={() => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).map((m) => (m.type === "ffd" && m.targets[0] === target ? { ...m, p: { ...m.p, parts: "", box: boxStr(restBox(S().doc.scene, target)) } as Modifier["p"] } : m)) }, "FFD: split the part set")}>Split the set</button></div> : null}
+    {groupBtn ? <button className="ffd-ungroupset" title="The group goes - its parts return to the character (bones and Attach find them again); its FFD becomes a part set" onClick={() => { const r = groupToSet(S().doc.scene, target); if (!r) return; S().setScene(r.scene, "Group -> FFD part set"); S().select([r.anchor]); E().set({ layer: null, sel: [] }); }}>⇱ Ungroup into a part set (keeps the bones)</button> : null}
+    {sets.length ? <div className="ffd-setlist">{sets.map(([a, n, ps]) => <button key={a} className={"mini" + (a === target ? " on" : "")} title={[a, ...ps].map((q) => sc.nodes[q]?.name).join(" + ")} onClick={() => { S().select([a]); E().set({ layer: null, sel: [] }); }}>▦ {n}</button>)}</div> : null}
+  </Section>;
+}
+
 // ---------------- the canvas tool ----------------
 export function ffdTool(): ToolHandler {
   let drag: null | { kind: "pts"; base: Scene; work: Scene; id: string; target: Id; pts0: number[]; L: Lat; p0: Ptr; c: [number, number] } | { kind: "box"; p0: Ptr; p1: Ptr } = null, hover: Ptr | null = null;
@@ -123,6 +166,9 @@ export function ffdTool(): ToolHandler {
         const [lx, ly] = affApply(L.Wi, p.wx, p.wy), pad = 0.15;      // inside the lattice: a box select
         if (lx > L.B.x0 - L.w * pad && lx < L.B.x1 + L.w * pad && ly > L.B.y0 - L.h * pad && ly < L.B.y1 + L.h * pad) { drag = { kind: "box", p0: p, p1: p }; return; }
       }
+      const hit0 = hitTest(sc, p.wx, p.wy, 4 / p.zoom), part = hit0 ? partOf(sc, hit0) : null;
+      if (p.shift && part) { const cur = S().selection.map((q) => partOf(sc, q) ?? q); S().select(cur.includes(part) ? cur.filter((q) => q !== part) : [...cur, part]); E().set({ sel: [], layer: null }); return; }      // Shift+click parts: a part set to make
+      const anc = !p.ctrl && hit0 ? setAnchorOf(sc, hit0) : null; if (anc && anc !== target) { S().select([anc]); E().set({ sel: [], layer: null }); return; }
       const other = p.ctrl ? null : latticeAt(sc, p.wx, p.wy, target);      // inside another object's FFD box: edit that one
       if (other) { S().select([other]); E().set({ sel: [], layer: null }); return; }
       const hit = hitTest(sc, p.wx, p.wy, 4 / p.zoom);      // anything else: pick the object (Ctrl = the part itself)
@@ -286,6 +332,7 @@ export function FfdPanel() {
   const two = e.sel.length >= 2;
   return <div className="ffd-panel cta">
     <div className="ffd-title">FFD Editor <span className="dim">· {sc.nodes[target].name}</span><button className="mini ffd-close" title="Close the FFD Editor (keys stay)" onClick={() => S().setTool("select")}>✕</button></div>
+    <PartSets target={target} sel={sel} />
     <Section id="ffd-presets" title="Presets" defaultOpen>
     <div className="ffd-top">
       <label className="ffd-ibtn" title="Load FFD presets / a clip (.t2ffd)"><Ico d="M3 7h6l2 2h10v10H3z M3 7v12" /><input type="file" accept=".t2ffd,.json" hidden onChange={(ev) => { const f = ev.target.files?.[0]; if (f) void loadFile(f); }} /></label>

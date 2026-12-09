@@ -1581,3 +1581,12 @@ FFD BACK 2026-12-09 (owner: after leaving Animate the FFD boxes were gone and th
     inside one selects it (latticeAt).
   - Timeline: a click on an FFD / Free bones row name (or a double-click on its clip bar) selects its object, picks that layer and opens
     Animate + FFD Editor / Pose bones (Timeline.tsx openModRow). Test: browser ffdback.cjs.
+
+FFD PART SETS 2026-12-09 (owner: grouping parts for one FFD lost the bones / Attach): a part set = the FFD layers on ONE part (the part it
+  rides on: its bone carries the lattice) with p.parts = the other parts (comma list), p.set = its name, p.box = the box round all of them
+  in the anchor's space at the rest pose (ffdScene.partSetBox / makePartSet / rideOn). Nothing is regrouped. Renderer: ffdSetIndex(scene)
+  maps a listed part -> its set layers; walking that part pushes the set's DefCtx (target = the anchor; its matrix = parent x anchor.t when
+  the anchor is a sibling) so its shapes get the anchor's cage warp. A new layer on the anchor copies parts / set (the set's layers share
+  them). FFD Editor: Shift+click = add / remove a part; a click on a set's part = the set; "Part sets" section (Make part set, Rides on,
+  Split the set, Ungroup into a part set = groupToSet for older FFDs on a group inside a character, the set buttons). Guide ffd-sets.
+  The CPU deform path (deformShape: hit tests / outlines) does not bend the other parts. Test: browser ffdsets.cjs.

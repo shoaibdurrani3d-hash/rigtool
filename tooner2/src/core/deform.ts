@@ -104,6 +104,16 @@ export function ffdBox(s: Scene, target: Id, list = ffdLayersOf(s, target)): Box
   for (const m of list) { const b = String(m.p.box ?? "").split(",").map(Number); if (b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) return { x0: b[0], y0: b[1], x1: b[2], y1: b[3] }; }
   return targetBox(s, target);
 }
+// FFD part sets (owner 2026-12-09): an FFD layer on one part (the part it RIDES on: its bone moves the lattice) that also bends the other
+// parts listed in p.parts (comma list) - one lattice over e.g. upper arm + forearm + hand, nothing regrouped (bones / Attach keep working)
+export const ffdSetParts = (m: Modifier): Id[] => String(m.p.parts ?? "").split(",").filter(Boolean);
+// part id -> the FFD layers whose set lists it (on); built once per scene
+const setCache = new WeakMap<Scene, Map<Id, Modifier[]>>();
+export function ffdSetIndex(s: Scene): Map<Id, Modifier[]> {
+  let m = setCache.get(s); if (m) return m; m = new Map();
+  for (const q of s.mods ?? []) if (q.type === "ffd" && q.on && q.p.parts) for (const id of ffdSetParts(q)) { if (id === q.targets[0] || !s.nodes[id]) continue; const l = m.get(id) ?? []; l.push(q); m.set(id, l); }
+  setCache.set(s, m); return m;
+}
 // V6b: the free-bones modifiers on a target (on)
 export const bonesOf = (s: Scene, target: Id): Modifier[] => (s.mods ?? []).filter((m) => m.type === "bones" && m.on && m.targets[0] === target);
 // the layers' point moves at frame f (intensity applied, the resting ones left out; Spring on FFD added) + the box + the free bones (V6b):

@@ -184,6 +184,14 @@ const G: Record<string, Guide> = {
     looks: [["Flag / banner", "Warp Flag on text or a rectangle."], ["3D-ish sign", "Perspective on a flat shape."]],
   },
   "tool-viewffd": { title: "Reshape (FFD)", intro: "A lattice over the selected shapes (or the picked part): drag lattice points to bend them softly; presets bend in one click.", options: [["Drag a point", "Bends around it (soft falloff)."], ["Inside", "Move it; Alt = turn, Ctrl = scale."], ["Presets", "Bulge, pinch, lean, squash..."]], tips: ["Gradients and freeform fills follow the bend."] },
+  "ffd-sets": {
+    title: "FFD part sets",
+    intro: "One FFD lattice over several body parts of a character - a whole left arm, a leg, the face - without grouping them, so the bones, Attach and layer order keep working.",
+    options: [["Shift+click parts", "On the canvas (Select or FFD Editor): pick upper arm, forearm, hand..."], ["Make part set", "Name it (Left arm, Leg, Face) and make it: one lattice round all of them."], ["Rides on", "The part whose bone carries the lattice: pick the top of the chain (upper arm for an arm, head for the face). When that bone turns, the lattice turns with it."], ["Split the set", "Only the part it rides on keeps the FFD."], ["Ungroup into a part set", "For an older FFD made on a group inside a character: the group goes, its parts go back into the character (bones find them again), the FFD and its keys become a part set."], ["Set buttons", "Every set on the character - click one to edit it."]],
+    looks: [["Rubber-hose arm", "Set: upper arm + forearm + hand, rides on upper arm. Bend preset on the middle columns = a smooth noodle arm."], ["Squash the face", "Set: head + eyes + mouth + brows, rides on head. Squash preset: the features squash with the head."], ["Leg anticipation", "Set: thigh + shin + foot. Pull the bottom row in before a jump."]],
+    anim: [["Arm wave follow-through", "Key the set straight at frame 0, bent back at 6, bent forward at 12; the bones swing the arm while the lattice adds the overlap."], ["Breathing chest", "Set: body + neck; a Bulge key every 24 frames."]],
+    tips: ["Every FFD layer you add on a set covers the whole set.", "The timeline row of a set opens it again (click its name)."],
+  },
   "char-modes": {
     title: "Character modes & selecting parts",
     intro: "Object, Edit and Pose modes for the characters on the canvas, and how to pick several body parts at once.",

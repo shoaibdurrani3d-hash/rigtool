@@ -20,7 +20,7 @@ import { poseNode } from "../core/anim";
 import { physicsAt } from "../core/physics";
 import { DEFORM, freezeTime } from "../core/mods";
 import { applySun, kelvinRGB, shadowAim, shadowXform } from "../core/sun";
-import { deformShape, ffdParts, targetBox, type DefCtx } from "../core/deform";
+import { deformShape, ffdParts, ffdSetIndex, targetBox, type DefCtx } from "../core/deform";
 import { shatterPieces } from "../core/shatter";
 import { fontsChanged, loadUserFont } from "../core/fonts";
 import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TMSpec, type TMU } from "../core/textmotion";
@@ -389,6 +389,7 @@ export class Renderer {
     // own wind; Stagger plays an object's keyframes later
     const MI = scene.mods?.length ? modIndex(scene) : null, fpsA = scene.anim?.fps ?? 24;
     // V6 FFD: each FFD target's matrix as it is drawn (its shapes are bent in its space) + its layers per frame (once per render)
+    const SETS = scene.mods?.some((m) => m.type === "ffd" && m.p.parts) ? ffdSetIndex(scene) : null;
     const ffdW = new Map<Id, Aff>(), ffdC = new Map<string, ReturnType<typeof ffdParts>>(), ffdAt = (id: Id, t: number) => { const k = id + "|" + t; if (!ffdC.has(k)) ffdC.set(k, ffdParts(scene, id, t * fpsA)); return ffdC.get(k)!; };
     // scene-wide time / style modifiers: a Posterize / Pixelate / Colour split with an EMPTY list acts on the whole scene
     const glob = (scene.mods ?? []).filter((m) => m.on && !m.targets.length);
@@ -598,7 +599,9 @@ export class Renderer {
             const fo = Math.max(0, 1 - (Number(q.fade) || 0) * k); if (fo > 0) walk([id], affMul(parent, T), op * fo, wctx, dfr, dctx, false, tm, fx, false);
           }
         }
-        const dl = ml?.filter((x) => DEFORM.includes(x.m.type)), dc = dl?.length ? [...dctx, ...dl.map((x) => ({ m: x.m, target: id, i: x.i }))] : dctx;
+        const dl = ml?.filter((x) => DEFORM.includes(x.m.type)); let dc = dl?.length ? [...dctx, ...dl.map((x) => ({ m: x.m, target: id, i: x.i }))] : dctx;
+        const inSet = SETS?.get(id);      // FFD part set: this part is bent by the lattice of the part the set rides on (that part's space, moving with its bone)
+        if (inSet) for (const m of inSet) { const a = m.targets[0], A = scene.nodes[a]; if (!A) continue; if (!ffdW.has(a) && A.parent === nd.parent) ffdW.set(a, affMul(parent, affOf(A.t))); if (ffdW.has(a)) dc = [...dc, { m, target: a, i: 0 }]; }
         const eff = ml ? effectOf(scene, id, ml, tm) : null;
         const df = dfr + (eff?.df ?? 0);
         if ((df || Math.abs(tm - time) > 1e-9) && scene.anim?.tracks[id]) nd = poseNode(scene, nd, tm * fpsA + df) as typeof nd;      // staggered / stepped / echoed: its keys at its own time
