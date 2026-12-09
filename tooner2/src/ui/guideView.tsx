@@ -1,8 +1,9 @@
 // The 📖 guide button (top left of a section title) and the guide view: what the feature is, every option, looks you can make with it,
 // animation ideas, tips; "Save as PDF" prints just the guide; the list on the left opens any other guide.
 import { create } from "zustand";
+import { useEffect } from "react";
 import { guideFor, guideIds } from "./guides";
-import { ExView, tryEx } from "./guideEx";
+import { ExView, releaseGuideRenderer, tryEx } from "./guideEx";
 import { useApp } from "./store";
 
 export const useGuide = create<{ id: string | null }>(() => ({ id: null }));
@@ -13,7 +14,9 @@ export function GuideButton({ id }: { id: string }) {
 }
 const Try = ({ ex }: { ex: Parameters<typeof tryEx>[0] }) => <button className="guide-try guide-noprint" title="Put these settings on the current brush / the selected object" onClick={() => { const m = tryEx(ex); useApp.getState().say(m); if (!/^Select/.test(m)) useGuide.setState({ id: null }); }}>▶ Try it</button>;
 export function GuideHost() {
-  const id = useGuide((q) => q.id); if (!id) return null;
+  const id = useGuide((q) => q.id);
+  useEffect(() => { if (!id) releaseGuideRenderer(); }, [id]);
+  if (!id) return null;
   const g = guideFor(id); if (!g) return null;
   return <div className="guide-bg" onPointerDown={(e) => { if (e.target === e.currentTarget) useGuide.setState({ id: null }); }}>
     <div className="guide-win" data-guide-open={id}>

@@ -5,7 +5,7 @@
 // (low / middle / high value); a motion example plays as a loop (+ a strip of frames, for the printed PDF). ▶ Try it puts the settings on
 // the current brush / the selected object.
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Ex, ExBrush, ExChar, ExFfd, ExPaint } from "./guides";
+import type { Ex, ExBrush, ExChar, ExFfd, ExPaint, ExScene } from "./guides";
 import { fullRecipe, loadTipImg, paintBrushStroke, type DabRecipe } from "../core/brushEngine";
 import { base, BRUSH_PRESETS } from "./brushLib";
 import { brush, brushChanged, recipeOf, type BrushSettings } from "./brushTool";
@@ -142,6 +142,7 @@ function Pic({ ex }: { ex: Ex }) {
   if (ex.k === "brush") return <BrushPic ex={ex} />;
   if (ex.k === "paint") return <PaintPic ex={ex} />;
   if (ex.k === "char") return <CharPic ex={ex} />;
+  if (ex.k === "scene") return <SceneEx ex={ex} />;
   return <FfdPic ex={ex} />;
 }
 export function ExView({ ex, big }: { ex: Ex; big?: boolean }) {
@@ -155,6 +156,7 @@ export function tryEx(ex: Ex): string {
   if (ex.k === "brush") { const { s, r } = brushOf(ex); Object.assign(brush, { kind: "paint", art: undefined }, s, { dab: r }); void loadTipImg(r.tipImg); brushChanged(); S.setTool("paintbrush"); return "Brush set - paint on the canvas"; }
   if (ex.k === "paint") { Object.assign(brush, { raster: true, rasterMode: ex.mode, lockAlpha: !!ex.lock }); brushChanged(); S.setTool("paintbrush"); return "Raster brush in " + ex.mode; }
   if (ex.k === "char") return tryChar(ex);
+  if (ex.k === "scene") { void tryScene(ex); return "Done on the scene (Ctrl+Z undoes it)"; }
   const t = S.selection[0]; if (!t || !S.doc.scene.nodes[t]) return "Select an object first, then ▶ Try it";
   let sc = S.doc.scene, id: string | null = null; const f = S.frame;
   if (ex.clip) { const r = applyClip(sc, t, ex.clip, f); if (r) { sc = r.scene; id = r.id; } }
@@ -251,4 +253,65 @@ function tryChar(ex: ExChar): string {
     useApp.getState().setScene(s, "Guide: try it");
   });
   return "Done on the selected character (Ctrl+Z undoes it)";
+}
+
+// ---------------- scenes (Environment / Look & Light) ----------------
+// ONE offscreen WebGL renderer for every scene picture (browsers keep ~16 WebGL contexts), pictures made one after another; each waits
+// for its raster jobs like a frame export does, then is copied to its own 2D canvas
+const sceneCache = new Map<string, Promise<Scene>>();
+function sceneBase(q: string, th: string): Promise<Scene> {
+  const k = q + "|" + th; let p = sceneCache.get(k);
+  if (!p) { p = import("../gen/quick").then((m) => m.quickScene(q as never, th as never, emptyScene())); sceneCache.set(k, p); }
+  return p;
+}
+async function sceneOf(ex: ExScene): Promise<Scene> {
+  const [base, L, LS, SUN] = await Promise.all([sceneBase(ex.q ?? "forest", ex.th ?? "day"), import("../core/looks"), import("../gen/lightsets"), import("../core/sun")]);
+  let s = base;
+  if (ex.mood) { const m = L.MOODS.find((q) => q.id === ex.mood); if (m) s = { ...s, look: L.lookFromMood(m, s.look.kit), frame: { ...s.frame, bg: m.bg }, palette: [...m.palette], mapLight: { ...(s.mapLight ?? {}), tint: m.palette[2] } } as Scene; }
+  if (ex.setup) { const st = LS.LIGHT_SETUPS.find((q) => q.id === ex.setup); if (st) s = LS.applySetup(s, st); }
+  if (ex.preset) { const pr = L.RENDER_PRESETS.find((q) => q.id === ex.preset); if (pr) s = { ...s, look: L.applyPatch(s.look, pr.look) }; }
+  if (ex.kit) s = L.applyKit(s, ex.kit);
+  if (ex.look) s = { ...s, look: merge(s.look as unknown as O, ex.look) as unknown as Scene["look"] };
+  if (ex.lamp) { const L0 = { id: "gxlamp", type: "point", name: "Lamp", on: true, x: ex.lamp[0] * s.frame.w, y: ex.lamp[1] * s.frame.h, angle: 90, color: "#ffb35c", intensity: 1.2, radius: 240, spread: 30, rim: 0, halo: 0.6, link: "all", ids: [] }; s = { ...s, lights: [...(s.lights ?? []), { ...L0, ...(ex.lights ?? {}) } as never] }; }      // the example lamp (alone changed)
+  else if (ex.lights) s = { ...s, lights: (s.lights ?? []).map((q) => (q.type === "sun" ? q : { ...q, ...ex.lights })) as Scene["lights"] };
+  if (ex.sun !== undefined) s = { ...s, sun: { ...SUN.defaultSun(), time: ex.sun } };
+  if (ex.wind !== undefined) s = { ...s, wind: { ...s.wind, strength: ex.wind } };
+  return s;
+}
+let gxRd: { rd: import("../render/renderer").Renderer; cv: HTMLCanvasElement; dirty: { v: boolean } } | null = null, gxQ: Promise<void> = Promise.resolve();
+const PW = 160, PH = 90;
+function renderPic(s: Scene, t: number, out: HTMLCanvasElement, crop?: [number, number, number]): Promise<void> {
+  gxQ = gxQ.then(async () => {
+    if (!out.isConnected) return;
+    if (!gxRd) { const { Renderer } = await import("../render/renderer"), cv = document.createElement("canvas"); cv.width = PW * 2; cv.height = PH * 2; const rd = new Renderer(cv), dirty = { v: false }; rd.showFrame = false; rd.onDirty = () => { dirty.v = true; }; gxRd = { rd, cv, dirty }; }
+    const { rd, cv, dirty } = gxRd, [x0, y0, cw] = crop ?? [0, 0, 1], view = { cx: s.frame.w * (x0 + cw / 2), cy: s.frame.h * (y0 + cw / 2), zoom: cv.width / (s.frame.w * cw) }; dirty.v = false;      // crop: a part of the frame, zoomed
+    let st = rd.render(s, view, cv.width, cv.height, 1, undefined, t);
+    for (let k = 0; k < 40 && (st.queued > 0 || dirty.v); k++) { dirty.v = false; await rd.idle(); if (!st.queued) await new Promise((r) => setTimeout(r, 30)); st = rd.render(s, view, cv.width, cv.height, 1, undefined, t); }
+    const x = out.getContext("2d")!; x.clearRect(0, 0, out.width, out.height); x.drawImage(cv, 0, 0, out.width, out.height);      // copied in the same task (the WebGL picture is cleared after it)
+  }).catch(() => undefined);
+  return gxQ;
+}
+// the guide closes: its WebGL context goes too
+export function releaseGuideRenderer() { const g = gxRd; gxRd = null; if (g) { g.rd.dispose(); (g.cv.getContext("webgl2") as WebGL2RenderingContext | null)?.getExtension("WEBGL_lose_context")?.loseContext(); } }
+function ScenePic({ ex, t = 0 }: { ex: ExScene; t?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { let live = true; void sceneOf(ex).then((s) => { if (live && ref.current) return renderPic(s, t, ref.current, ex.crop); }); return () => { live = false; }; }, [ex, t]);
+  return <canvas ref={ref} width={PW * 2} height={PH * 2} style={{ width: PW, height: PH }} className="gx-pic gx-scene" />;
+}
+function SceneEx({ ex }: { ex: ExScene }) {
+  if (ex.wind === undefined) return <ScenePic ex={ex} />;
+  return <div className="gx-film">{[0, 0.8, 1.6].map((t) => <figure key={t}><ScenePic ex={ex} t={t} /><figcaption>{t} s</figcaption></figure>)}</div>;      // wind: 3 moments
+}
+// ▶ Try it on a scene example: the mood / preset / kit / setup / look / sun / wind goes on the CURRENT scene (one undo step)
+export async function tryScene(ex: ExScene): Promise<void> {
+  const S = useApp.getState(), [L, LS, SUN] = await Promise.all([import("../core/looks"), import("../gen/lightsets"), import("../core/sun")]); let s = S.doc.scene;
+  if (ex.mood) { const m = L.MOODS.find((q) => q.id === ex.mood); if (m) s = { ...s, look: L.lookFromMood(m, s.look.kit), frame: { ...s.frame, bg: m.bg }, palette: [...m.palette] } as Scene; }
+  if (ex.setup) { const st = LS.LIGHT_SETUPS.find((q) => q.id === ex.setup); if (st) s = LS.applySetup(s, st); }
+  if (ex.preset) { const pr = L.RENDER_PRESETS.find((q) => q.id === ex.preset); if (pr) s = { ...s, look: L.applyPatch(s.look, pr.look) }; }
+  if (ex.kit) s = L.applyKit(s, ex.kit);
+  if (ex.look) s = { ...s, look: merge(s.look as unknown as O, ex.look) as unknown as Scene["look"] };
+  if (ex.sun !== undefined) s = { ...s, sun: { ...(s.sun ?? SUN.defaultSun()), on: true, time: ex.sun } };
+  if (ex.wind !== undefined) s = { ...s, wind: { ...s.wind, strength: ex.wind } };
+  if (!Object.keys(s.nodes).length) { const { quickScene } = await import("../gen/quick"); s = { ...quickScene((ex.q ?? "forest") as never, (ex.th ?? "day") as never, s), look: s.look, frame: s.frame, palette: s.palette, sun: s.sun, wind: s.wind }; }      // an empty scene: the example's scene too
+  S.setScene(s, "Guide: try it");
 }

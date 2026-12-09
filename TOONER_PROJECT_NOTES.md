@@ -1615,3 +1615,14 @@ VISUAL GUIDES G2 2026-12-09 (Character):
     ced-skeleton / ced-attach / ced-bend / ced-views / ced-order / ced-finish (📖 on its card titles, charEditor.tsx + viewsStep.tsx),
     m3 (every 3D Motion card), free-bones (fb-tools / fb-pose / fb-list / fb-display) + fb-spring; char-modes got pictures.
   - Test: browser guideschar.cjs (+ guidesvis.cjs still passes). Text only: face rig, props, 3D Motion, free bones (no pictures yet).
+
+VISUAL GUIDES G3 2026-12-09 (Environment, Look & Light):
+  - ExScene (guides.ts): a quick scene (forest / meadow / mountains / city / town / park) in a theme (day / golden / dusk / night), then
+    mood / render preset / style kit / light setup / look patch / lights patch / an example lamp / sun time / wind / crop, drawn by the
+    real Renderer offscreen (guideEx renderPic: ONE shared WebGL canvas + a job queue, waits for raster jobs like exporter drawFrame,
+    copies into each picture's 2D canvas; released when the guide closes). Wind = 3 moments. Quick scenes use Math.random: cached per
+    session, so a strip's pictures share one scene. ▶ Try it (tryScene): the look / mood / setup / sun / wind on the current scene (an
+    empty scene gets the example's quick scene too).
+  - New guides: quick, library, gen-editor (📖 on the Generator tab title), wind, ground, world, turntable, record, shapes, pens (the
+    pens -> tool-pen alias removed), samples, la-sun, la-setups, la-lights, la-maps, la-moods, la-air, la-finish, la-palette.
+  - Test: browser guidesenv.cjs (+ guidesvis / guideschar still pass). Text only: maps, palette, ground, world, turntable, record.

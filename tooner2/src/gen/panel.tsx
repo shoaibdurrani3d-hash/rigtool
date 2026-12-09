@@ -1,5 +1,6 @@
 // Environment panel parts for Stage 2: nature library (thumbnails), generator editor (reroll / variation / colours / lock / bake),
 // scene wind, quick scenes. Every change is one undo step; slider drags merge into one.
+import { GuideButton } from "../ui/guideView";
 import { defaultGrad, type GenGrad } from "../core/gradients";
 import { useEffect, useRef, useState } from "react";
 import type { AssetId, GenSpec, GroupNode, ShadowSpec, Wind } from "../core/types";
@@ -190,7 +191,7 @@ export function GenEditor() {
   const mo = sp.motion;
   return (
     <div className="gen-editor" data-gen-id={g.id}>
-      <h4>Generator: {g.name}</h4>
+      <h4><GuideButton id="gen-editor" />Generator: {g.name}</h4>
       <div className="dim">{m.label} · {sp.mode} · {items} item{items === 1 ? "" : "s"}{lockedN ? ` · ${lockedN} locked` : ""}</div>
       <div className="row">
         <button className="gen-reroll" title="New random seed: a different result (locked items stay)" onClick={() => setScene(reroll(S().doc.scene, g.id), "Reroll " + g.name)}>🎲 Reroll</button>

@@ -11,7 +11,11 @@ export type ExFfd = { k: "ffd"; p?: Record<string, unknown>; sh?: string; amt?: 
 // id -> degrees: hips chest neck head, uaL/R faL/R haL/R upper arm / forearm / hand, thL/R shL/R ftL/R thigh / shin / foot), forward
 // swing fw, view angle, up / down pitch, bend shape / zone of the bending parts, Edit-mode fade, bones drawn; turn / swing = it plays
 export type ExChar = { k: "char"; who?: "base" | "stick"; pose?: Record<string, number>; fw?: Record<string, number>; pk?: number; mirror?: boolean; view?: number; pitch?: number; bend?: string; zone?: number; mode?: "object" | "edit" | "pose"; part?: string; bones?: boolean; turn?: boolean; swing?: Record<string, number>; focus?: string[]; vary?: Vary };      // focus = zoom onto these bones
-export type Ex = ExBrush | ExPaint | ExFfd | ExChar;
+// a scene example (Environment / Look & Light): a quick scene (forest, meadow, mountains, city, town, park) in a time-of-day theme (day,
+// golden, dusk, night), then a mood / render preset / style kit / light setup / look patch / sun time / wind on it, drawn by the real
+// renderer (offscreen); wind = a strip of 3 moments
+export type ExScene = { k: "scene"; q?: string; th?: string; mood?: string; preset?: string; kit?: string; setup?: string; look?: Record<string, unknown>; lights?: Record<string, unknown>; sun?: number; wind?: number; crop?: [number, number, number]; lamp?: [number, number]; vary?: Vary };      // lamp = an example point light at this spot of the frame (0..1); lights then changes only it      // lights = a patch on every lamp (not the sun); crop = [x, y, width] of the frame (0..1) to zoom on
+export type Ex = ExBrush | ExPaint | ExFfd | ExChar | ExScene;
 type Row = [string, string] | [string, string, Ex];
 export interface Guide { title: string; intro: string; options: Row[]; looks?: Row[]; anim?: Row[]; tips?: string[] }
 
@@ -423,6 +427,91 @@ const G: Record<string, Guide> = {
     options: [["Bone tools", "Click, click... = a chain of bones on the object; Add Pin holds an area still; Edit drags joints."], ["Pose", "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead."], ["Bones list", "Every bone: rename, select, delete."], ["Bone display", "Show / colour / size / opacity of the bones."]],
   },
   "fb-spring": { title: "Free bones · Spring", intro: "Bones in a spring group lag and wobble when their parent moves - tails, ears, hair, antennas.", options: [["Groups", "Pick bones, + group."], ["Bounciness / Speed / Gravity", "How long it wobbles, how fast, how it sags."], ["Presets", "Stiff, Firm, Default, Loose, Jelly."]] },
+  quick: {
+    title: "Generators · quick scenes",
+    intro: "One click makes a whole scene - sky, far mountains, ground, trees or buildings - in a time of day. Every picture below is a quick scene drawn by the real renderer.",
+    options: [
+      ["Scene buttons", "Forest, Meadow, Mountains, City, Town, Park.", { k: "scene", vary: { p: "q", v: ["forest", "meadow", "mountains", "city", "town", "park"], l: ["Forest", "Meadow", "Mountains", "City", "Town", "Park"] } }],
+      ["Time of day", "Day, Golden hour, Dusk, Night (or Random): colours, sky, haze, moon / sun.", { k: "scene", q: "meadow", vary: { p: "th", v: ["day", "golden", "dusk", "night"], l: ["Day", "Golden hour", "Dusk", "Night"] } }],
+    ],
+    looks: [["Golden forest", "Forest, Golden hour.", { k: "scene", q: "forest", th: "golden" }], ["Night city", "City, Night.", { k: "scene", q: "city", th: "night" }], ["Dusk mountains", "Mountains, Dusk.", { k: "scene", q: "mountains", th: "dusk" }]],
+    tips: ["Each object of a quick scene is a generator: click it to change its density, size, colours, seed in the Generator tab."],
+  },
+  library: {
+    title: "Generators · nature library",
+    intro: "Trees, bushes, grass, rocks, mountains, clouds, buildings, water... each one a GENERATOR: drawn by rules, so you can change it any time (seed, density, size, colours) instead of redrawing.",
+    options: [["Categories", "Pick a kind; its thumbnails show the items."], ["Click / drag on the canvas", "One item, an area full of them, a brush of them, or along a path (the tool modes)."], ["Theme", "Colours for day, golden hour, dusk, night."], ["My art", "Your own drawings as library items (they can be generated too)."]],
+    looks: [["A full forest", "Quick scene Forest = many generators together.", { k: "scene", q: "forest", th: "golden" }]],
+  },
+  "gen-editor": {
+    title: "Generator settings",
+    intro: "The selected generator (a forest, a meadow, clouds...): change it and it re-draws itself.",
+    options: [["Seed / 🎲", "A new random seed = a different result (locked items stay)."], ["Far / near", "Depth at the top and bottom of its area: far items are smaller and hazier."], ["Size, Variation, Density, Cluster", "How big, how different, how many, how grouped (with clearings)."], ["Colours", "Its colours (dark to light / accent) - from the scene palette when made."], ["Kind options", "Snow, lines, sidewalks, roof details, lit windows, stone ring... depending on the item."], ["Edges", "Smooth / rough / sharp outlines."], ["Shadow", "Its shadow: from the light, colour, size, fade."], ["Gradient tint", "A colour gradient over all its items."], ["Add motion", "Sway, bob, flicker... for every item."], ["Unlock all / Bake to shapes", "Locked items stay when you re-roll; Bake turns them into ordinary shapes."]],
+  },
+  wind: {
+    title: "Scene wind",
+    intro: "Wind sways every plant (and any object given a Wind modifier) by itself while the timeline plays. The strips below show 3 moments of the same meadow.",
+    options: [["Strength", "0 = still, 1 = a strong wind.", { k: "scene", q: "meadow", vary: { p: "wind", v: [0, 0.5, 1], l: ["0", "0.5", "1"] } }], ["Direction", "-1 blows to the left, 1 to the right."], ["Gust size / speed", "How big the gusts are and how fast they travel across the scene."]],
+    anim: [["Windy meadow", "Strength 0.9: the grass and trees bend in passing gusts.", { k: "scene", q: "meadow", wind: 0.9 }]],
+  },
+  ground: { title: "Ground · 3/4 view", intro: "A ground plane seen from above at an angle: things lower in the frame are nearer and bigger.", options: [["Horizon", "Where the ground meets the sky."], ["Far size", "How small things get at the horizon."]] },
+  world: { title: "3D world · camera views", intro: "Put the scene's objects in a 3D world: the camera can turn round it and every object turns with its own views.", options: [["Start a 3D world", "Places the objects in 3D."], ["Turn / Tilt", "The camera angle."], ["Far mountains on the horizon", "Keep a painted backdrop far away."], ["Clear objects / Remove world", "Back to a flat scene."]] },
+  turntable: { title: "Turntable · views of your art", intro: "Makes turned views of a drawn object (front, 3/4, side, back) so it can turn in the 3D world.", options: [["Turntable: make the views", "Builds the views from your drawing; edit them in the view grid."]] },
+  record: { title: "Motion record", intro: "Drag an object while the timeline plays: your movement is keyed.", options: [["Every", "Key every N frames."], ["Tolerance", "Fewer keys for small moves."], ["Smoothing", "Evens out a shaky drag."], ["Auto-orient", "The object turns along its path."], ["Make the timeline longer", "If the drag goes past the end."]] },
+  shapes: { title: "Shapes · colour", intro: "The colour for new shapes and pens, from the scene palette.", options: [["Swatches", "Click a colour."], ["Any colour", "The picker."], ["R / E / Y / S", "Rectangle, Ellipse, Polygon, Star."]] },
+  pens: { title: "Pens · options", intro: "Settings of the Pen, Curve pen and Freehand.", options: [["Width", "Line width."], ["Smoothing", "Freehand: how smooth the line is."], ["Makes", "A filled brush stroke or a line."], ["Pen pressure / Taper ends", "Width from pressure; thin ends."], ["Close shapes", "Freehand shapes close themselves."]] },
+  samples: { title: "Samples & tests", intro: "Ready-made scenes to look at and try settings on.", options: [["Moonlit lake / Campfire forest", "Sample scenes."], ["Stress test", "1000 shapes: how fast the renderer is."]] },
+  "la-sun": {
+    title: "Sun & time of day",
+    intro: "A sun that drives the whole scene: sky colour, light colour, shadow direction and length follow the clock. Pictures: the same meadow at 4 times.",
+    options: [["On", "The sun drives the scene."], ["Time", "0 - 24 h.", { k: "scene", q: "meadow", vary: { p: "sun", v: [7, 12, 17.5, 20], l: ["7:00", "12:00", "17:30", "20:00"] } }], ["Horizon / Sun travels", "Where the sun rises and sets, left or right."], ["Sky colour follows the time", "The background sky changes with the clock."], ["Cast shadows follow the sun", "Shadows turn and stretch."], ["Animate", "Key the time from 'from' to 'to' over the timeline: a day passes."]],
+    anim: [["Day to night", "Key the time 12 at frame 0 and 21 at the end."]],
+  },
+  "la-setups": {
+    title: "Light setups",
+    intro: "Complete lighting in one click: sky and object colours, the look (haze, bloom, rays, grade) and the lights - like a lighting artist's preset. Pictures: the same mountains with 4 setups.",
+    options: [["Scenes / Film looks / Moods / Time & weather", "Setup groups.", { k: "scene", q: "mountains", vary: { p: "setup", v: ["golden-sunrise", "purple-mountain-dusk", "teal-moonlit", "misty-valley-burst"], l: ["Sunrise valley", "Purple dusk", "Teal moonlit", "Misty sunburst"] } }], ["Recolour", "A setup can recolour the sky, mountains, plants and buildings."], ["Save preset", "Keep your own setup (User Created)."]],
+    looks: [["Blue night, warm lamps", "Town + Blue night lamps.", { k: "scene", q: "town", setup: "blue-night-lamps" }], ["Campfire night", "Forest + Campfire night.", { k: "scene", q: "forest", setup: "campfire-night" }], ["Neon backlight", "City + Neon city backlight.", { k: "scene", q: "city", setup: "neon-backlight" }]],
+  },
+  "la-lights": {
+    title: "Lights",
+    intro: "Light objects: the sun (key light), point, spot and area lights. Lights add up in an HDR light buffer, so warm and cold lamps mix. Pictures: a night town with its street lamps changed.",
+    options: [
+      ["List", "Every light: on / off, pick one to edit."],
+      ["Colour / temperature", "A colour, or the colour of a temperature in Kelvin (warm 2700 K, cold 8000 K).", { k: "scene", q: "town", setup: "blue-night-lamps", crop: [0.3, 0.45, 0.5], lamp: [0.55, 0.62], vary: { p: "lights.color", v: ["#ffb35c", "#7fd0ff", "#ff5ca8"], l: ["Warm", "Cold", "Pink"] } }],
+      ["Intensity", "How bright.", { k: "scene", q: "town", setup: "blue-night-lamps", crop: [0.3, 0.45, 0.5], lamp: [0.55, 0.62], vary: { p: "lights.intensity", v: [0.4, 1, 2], l: ["0.4", "1", "2"] } }],
+      ["Range & falloff", "How far it reaches, full strength up to 'near', the falloff curve, oval shape and rotation.", { k: "scene", q: "town", setup: "blue-night-lamps", crop: [0.3, 0.45, 0.5], lamp: [0.55, 0.62], vary: { p: "lights.radius", v: [80, 220, 480], l: ["80", "220", "480"] } }],
+      ["Area (width / height)", "An area light: a soft window or sky panel."],
+      ["Direction / spot cone", "Sun: where it comes from. Spot: cone and hotspot."],
+      ["Rim / glow in the air", "Sun: the rim light on every shape. Lamps: the visible halo.", { k: "scene", q: "town", setup: "blue-night-lamps", crop: [0.3, 0.45, 0.5], lamp: [0.55, 0.62], vary: { p: "lights.halo", v: [0, 0.6, 1.5], l: ["0", "0.6", "1.5"] } }],
+      ["Linking", "Light only / every object except the ones listed."],
+      ["Shadows", "Throws shadows and shade: softness, strength, length, light height, colours, inner shade."],
+      ["Lamps and fires light their surroundings", "Auto lights from lamps and fires in the scene."],
+    ],
+  },
+  "la-maps": {
+    title: "Object maps lighting (Unity 2D style)",
+    intro: "Normal maps and rim masks so light reads the FORM of flat art: rounded shading, rims on the side facing a lamp, toon edges.",
+    options: [["Form depth", "How round the object reads (0 = flat)."], ["Part detail", "Grooves where colour parts meet."], ["Soft ↔ Sharp", "0 = soft painted shading, 1 = a sharp toon edge."], ["Rim width / strength", "The bright strip along the outline."], ["Read form from the painted light / dark", "Lighter faces lean toward the light, darker ones away."], ["Normal map / Mask map", "Auto, or paint them (brush, pen, gradient, dome)."], ["Shade / Shadow tint / Rim from the key light / Key light height", "Scene-wide map lighting."]],
+  },
+  "la-moods": {
+    title: "Moods, render & style",
+    intro: "Moods change the whole look and palette at once; Cartoon render presets change only the rendering (glow, grain, rays...); a style kit sets outlines, corners and grain for every shape.",
+    options: [["Moods", "Palette + background + look.", { k: "scene", q: "forest", vary: { p: "mood", v: ["moonlit-blue", "golden-hour", "desert-sunset", "misty-morning", "snow-night", "volcanic-red"], l: ["Moonlit blue", "Golden hour", "Desert sunset", "Misty morning", "Snow night", "Volcanic red"] } }], ["Cartoon render", "Render presets on top of the mood.", { k: "scene", q: "park", vary: { p: "preset", v: ["clean-flat", "soft-glow", "grainy-print", "dreamy-rays", "poster-pop"], l: ["Clean flat", "Soft glow", "Grainy print", "Dreamy rays", "Poster pop"] } }], ["Style kit", "Outlines, rounded corners, grain - the whole scene.", { k: "scene", q: "park", vary: { p: "kit", v: ["night-flat-grain", "western-story", "kids-cartoon", "silhouette-dusk", "bold-flat-poster"], l: ["Night flat grain", "Western story", "Kids cartoon", "Silhouette dusk", "Bold flat poster"] } }]],
+  },
+  "la-air": {
+    title: "Haze, fog, bloom & rays",
+    intro: "The air of the scene. Each picture is the same scene with one setting changed.",
+    options: [["Depth haze", "Far layers fade toward the haze colour.", { k: "scene", q: "mountains", vary: { p: "look.haze", v: [{ color: "#c6dcf2", strength: 0 }, { color: "#c6dcf2", strength: 0.5 }, { color: "#c6dcf2", strength: 1 }], l: ["0", "0.5", "1"] } }], ["Fog (ground mist)", "A band of mist from 'Starts at' down.", { k: "scene", q: "forest", vary: { p: "look.fog", v: [{ color: "#e8eef6", density: 0, top: 0.5, bottom: 1 }, { color: "#e8eef6", density: 0.5, top: 0.5, bottom: 1 }, { color: "#e8eef6", density: 1, top: 0.4, bottom: 1 }], l: ["0", "0.5", "1"] } }], ["Bloom / glow", "Bright parts glow (strength, threshold, radius).", { k: "scene", q: "city", th: "night", vary: { p: "look.bloom", v: [{ strength: 0, threshold: 0.7, radius: 30 }, { strength: 0.8, threshold: 0.6, radius: 30 }, { strength: 1.8, threshold: 0.5, radius: 60 }], l: ["0", "0.8", "1.8"] } }], ["Light rays", "Volume light from a point (position, length, colour).", { k: "scene", q: "forest", th: "golden", vary: { p: "look.rays", v: [{ x: 0.75, y: 0.15, color: "#fff1c9", strength: 0, length: 0.6 }, { x: 0.75, y: 0.15, color: "#fff1c9", strength: 0.8, length: 0.6 }, { x: 0.75, y: 0.15, color: "#fff1c9", strength: 1.8, length: 0.9 }], l: ["0", "0.8", "1.8"] } }]],
+    looks: [["Dreamy", "Bloom 1.2 + warm haze, golden hour.", { k: "scene", q: "meadow", th: "golden", look: { bloom: { strength: 1.2, threshold: 0.55, radius: 50 }, haze: { color: "#ffd9b0", strength: 0.7 } } }]],
+  },
+  "la-finish": {
+    title: "Finish & colour grade",
+    intro: "The last touch over the whole picture, like a film grade.",
+    options: [["Grain / Grain size", "Film grain that sticks to the picture.", { k: "scene", q: "meadow", vary: { p: "look.grain", v: [{ amount: 0, size: 2 }, { amount: 0.5, size: 2 }, { amount: 1, size: 4 }], l: ["0", "0.5", "1"] } }], ["Vignette", "Darker corners.", { k: "scene", q: "meadow", vary: { p: "look.vignette", v: [0, 0.5, 1], l: ["0", "0.5", "1"] } }], ["Exposure", "Brighter / darker.", { k: "scene", q: "meadow", vary: { p: "look.grade.exposure", v: [-0.8, 0, 0.8], l: ["-0.8", "0", "+0.8"] } }], ["Contrast", "Flatter / punchier.", { k: "scene", q: "meadow", vary: { p: "look.grade.contrast", v: [-0.4, 0, 0.4], l: ["-0.4", "0", "+0.4"] } }], ["Saturation", "Grey to vivid.", { k: "scene", q: "meadow", vary: { p: "look.grade.saturation", v: [-1, 0, 0.8], l: ["-1 (grey)", "0", "+0.8"] } }], ["Tint + Tint amount", "Wash the picture with a colour.", { k: "scene", q: "meadow", look: { grade: { tint: "#ff8a3c" } }, vary: { p: "look.grade.tintAmount", v: [0, 0.3, 0.7], l: ["0", "0.3", "0.7"] } }], ["Tone mapping", "How bright lights past white are shown: Soft keeps your colours, Filmic = ACES (Unity / Blender), Off clips.", { k: "scene", q: "city", setup: "neon-backlight", vary: { p: "look.grade.tone", v: ["off", "soft", "filmic"], l: ["Off", "Soft", "Filmic"] } }]],
+    looks: [["Noir", "Saturation -1, contrast +0.35, grain, vignette.", { k: "scene", q: "city", th: "night", look: { grade: { saturation: -1, contrast: 0.35 }, grain: { amount: 0.6, size: 2 }, vignette: 0.7 } }]],
+  },
+  "la-palette": { title: "Palette", intro: "The scene's colours: new shapes and generators take them.", options: [["Swatches", "Click = the colour for new shapes."], ["Base colour + harmony + Make", "A palette from one colour: analogous, complementary, triad..."], ["🎨 Recolor artwork…", "Recolour the selection (or the scene) on a colour wheel."], ["Extract palette from the scene", "The scene's own colours."], ["Apply palette to the scene", "Swap the scene's colours to the palette."]] },
   "char-modes": {
     title: "Character modes & selecting parts",
     intro: "Object, Edit and Pose modes for the characters on the canvas, and how to pick several body parts at once.",
@@ -432,6 +521,6 @@ const G: Record<string, Guide> = {
   "create-layers": { title: "Layers (Create step)", intro: "The named body parts of the new character - what you draw goes into the picked part.", options: [["Pick a part", "New shapes go into it."], ["Drag", "Order (top of the list = in front)."], ["Alt+drag", "A copy with its drawing."], ["Double-click", "Rename."], ["+ Part / 🗑 Part", "Add / remove parts."]] },
   "create-symmetry": { title: "Symmetry", intro: "Draw the left half: the right half follows live (lighter); arm_L shapes mirror into arm_R.", options: [["Symmetry on / off", "The live mirror."], ["Make real", "The mirrored half becomes its own shapes."], ["Line here", "Move the mirror axis."]] },
 };
-const ALIAS: Record<string, string> = { "ch-pose2": "ch-pose", "ch-inview2": "ch-inview", "ced-how": "ced-start", "ced-import": "ced-start", "ced-parts": "ced-attach", "ced-viewsbg": "ced-views", "m3-pose": "m3", "m3-record": "m3", "m3-timeline": "m3", "m3-proj": "m3", "m3-turning": "m3", "m3-motion": "m3", "m3-body": "m3", "m3-camera": "m3", "fb-tools": "free-bones", "fb-pose": "free-bones", "fb-list": "free-bones", "fb-display": "free-bones", brushset: "brush", "ch-toolopt-brush": "brush", "dt-brush": "brush", "tool-paintbrush": "brush", "tool-eraser": "paint-layers", "ch-toolopt-liq": "liquify", "dt-liq": "liquify", "tool-liquify": "liquify", "ch-toolopt-xform": "transform", "dt-xform": "transform", "tool-xform": "transform", pens: "tool-pen" };
+const ALIAS: Record<string, string> = { "la-cartoon": "la-moods", "ch-pose2": "ch-pose", "ch-inview2": "ch-inview", "ced-how": "ced-start", "ced-import": "ced-start", "ced-parts": "ced-attach", "ced-viewsbg": "ced-views", "m3-pose": "m3", "m3-record": "m3", "m3-timeline": "m3", "m3-proj": "m3", "m3-turning": "m3", "m3-motion": "m3", "m3-body": "m3", "m3-camera": "m3", "fb-tools": "free-bones", "fb-pose": "free-bones", "fb-list": "free-bones", "fb-display": "free-bones", brushset: "brush", "ch-toolopt-brush": "brush", "dt-brush": "brush", "tool-paintbrush": "brush", "tool-eraser": "paint-layers", "ch-toolopt-liq": "liquify", "dt-liq": "liquify", "tool-liquify": "liquify", "ch-toolopt-xform": "transform", "dt-xform": "transform", "tool-xform": "transform" };
 export const guideFor = (id: string): Guide | undefined => G[ALIAS[id] ?? id];
 export const guideIds = () => Object.keys(G);
