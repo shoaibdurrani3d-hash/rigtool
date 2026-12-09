@@ -789,3 +789,9 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 @media print { body * { visibility: hidden !important; } .guide-bg, .guide-bg * { visibility: visible !important; } .guide-bg { position: absolute; inset: 0; background: #fff; display: block; } .guide-win { width: auto; height: auto; display: block; box-shadow: none; } .guide-noprint { display: none !important; } .guide-doc { overflow: visible; } }
 
 .t2-dialog-bg:not(.rc-bg) { z-index: 96; }      /* questions (save?) also over the Character Editor */
+
+/* visual guides (guideEx.tsx): engine-drawn examples under each option, on the looks / animation cards */
+.gx-strip { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; } .gx-strip figure, .gx-film figure { margin: 0; text-align: center; } .gx-strip figcaption, .gx-film figcaption { font-size: 11px; color: #6b6f7a; }
+.gx-pic { display: block; border: 1px solid #e0d9c9; border-radius: 5px; background: #fbf8f1; } .gx-one { margin-top: 6px; display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.gx-film { display: flex; gap: 3px; flex-wrap: wrap; } .guide-card.has-ex .gx-one { margin: 0 0 6px; } .guide-try { margin-top: 6px; background: #2f6fd0; color: #fff; border: 0; border-radius: 4px; padding: 3px 9px; font-size: 12px; cursor: pointer; }
+.guide-try:hover { background: #3d80e6; } .guide-cards:has(.has-ex) { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }

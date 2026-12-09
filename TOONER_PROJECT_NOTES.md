@@ -1590,3 +1590,16 @@ FFD PART SETS 2026-12-09 (owner: grouping parts for one FFD lost the bones / Att
   them). FFD Editor: Shift+click = add / remove a part; a click on a set's part = the set; "Part sets" section (Make part set, Rides on,
   Split the set, Ungroup into a part set = groupToSet for older FFDs on a group inside a character, the set buttons). Guide ffd-sets.
   The CPU deform path (deformShape: hit tests / outlines) does not bend the other parts. Test: browser ffdsets.cjs.
+
+VISUAL GUIDES G1 2026-12-09 (owner approved mockup: "show an example of how each setting works", start with Brush + FFD):
+  - guides.ts rows ([name, text, Ex?]) for options / looks / anim can carry an example: ExBrush (preset b + settings s + recipe patch d),
+    ExPaint (a raster paint mode / lock), ExFfd (shape sh / clip / falloff fall / key pair to+c / spring move + p). vary = the same
+    example with several values of one setting (dotted path).
+  - guideEx.tsx draws them with the real engines: paintBrushStroke for brushes; the Paint layer canvas composite for modes; a one-object
+    scene + FFD layer through ffdParts / worldAt for FFD (shapes, clips via applyClip, Softness, Mode, falloff weights, key curves,
+    Spring). Motion examples loop at 24 fps + a 5-frame strip (for the printed PDF). ▶ Try it (tryEx): brush examples become the
+    current brush (Brush tool on); FFD examples go on the selected object as a new layer at the playhead (Animate + FFD Editor).
+  - Examples on: brush, bs-tip, bs-dyn, bs-scat, bs-texture, bs-dual, bs-color, bs-xfer, bs-pose, bs-noise, bs-wet, bs-taper,
+    brush-bar, paint-layers. New FFD Editor guides (📖 on every FFD section): ffd-presets, ffd-modify, ffd-falloff, ffd-keys,
+    ffd-layers, ffd-clips, ffd-mine, ffd-spring. Next stages: Character, then Environment / Look / Lights, then the rest.
+  - Test: browser guidesvis.cjs. Not checked: Save as PDF printing of the canvases.

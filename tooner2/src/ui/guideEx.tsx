@@ -1,0 +1,169 @@
+// Visual guides (owner 2026-12-09: "don't only place text, show an example of how each setting works"): the pictures in a guide are drawn by
+// the app's OWN engines, never hand-drawn - a brush example is a stroke painted by paintBrushStroke with that recipe; a paint-mode example
+// is the same canvas composite a Paint layer uses; an FFD example is a little scene (one object + FFD layer) bent through ffdParts, so a
+// shape preset, a motion clip, Softness or Spring look exactly as they will on the canvas. An option with `vary` is drawn 3+ times
+// (low / middle / high value); a motion example plays as a loop (+ a strip of frames, for the printed PDF). ▶ Try it puts the settings on
+// the current brush / the selected object.
+import { useEffect, useMemo, useRef } from "react";
+import type { Ex, ExBrush, ExFfd, ExPaint } from "./guides";
+import { fullRecipe, loadTipImg, paintBrushStroke, type DabRecipe } from "../core/brushEngine";
+import { base, BRUSH_PRESETS } from "./brushLib";
+import { brush, brushChanged, recipeOf, type BrushSettings } from "./brushTool";
+import { emptyScene } from "../core/doc";
+import { newMod } from "../core/mods";
+import { ffdParts } from "../core/deform";
+import { fieldOf, ffdPoint } from "../core/ffd";
+import { FFD_SHAPES_ALL, shapePts } from "../core/ffdShapes";
+import { addFfdLayer, applyClip, writeFfdKey } from "../core/ffdScene";
+import { worldAt } from "../core/freeBones";
+import { affApply, type Aff } from "../core/geom";
+import { falloff, useFfdEd } from "./ffdEditor";
+import type { Scene } from "../core/types";
+import { useApp } from "./store";
+
+type O = Record<string, unknown>;
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+// set a dotted path ("d.dyn.sizeJ") in a copy
+function setPath<T extends O>(o: T, path: string, v: unknown): T { const out = clone(o) as O, ks = path.split("."); let q = out; for (const k of ks.slice(0, -1)) { q[k] = { ...((q[k] as O) ?? {}) }; q = q[k] as O; } q[ks[ks.length - 1]] = v; return out as T; }
+const merge = (a: O, b: O | undefined): O => { if (!b) return a; const o: O = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) && a[k] && typeof a[k] === "object" ? { ...(a[k] as O), ...(b[k] as O) } : b[k]; return o; };
+export const withVary = <T extends Ex>(ex: T, v: unknown): T => (ex.vary ? setPath(ex as unknown as O, ex.vary.p, v) as unknown as T : ex);
+
+// ---------------- brush ----------------
+// the brush an example describes: a built-in preset (or the plain base), its settings changed, its recipe changed
+function brushOf(ex: ExBrush): { s: BrushSettings; r: DabRecipe } {
+  const pre = ex.b ? BRUSH_PRESETS.find((q) => q.name === ex.b)?.s : undefined, s = { ...clone(pre ?? base), ...(ex.s ?? {}) } as BrushSettings;
+  const r = fullRecipe(merge(recipeOf(s) as unknown as O, ex.d) as unknown as DabRecipe); return { s, r };
+}
+const LINE: Record<NonNullable<ExBrush["line"]>, (t: number) => [number, number]> = {
+  wave: (t) => [0.06 + t * 0.88, 0.5 + Math.sin(t * Math.PI * 2) * 0.22], flat: (t) => [0.06 + t * 0.88, 0.5],
+  arc: (t) => [0.08 + t * 0.84, 0.78 - Math.sin(t * Math.PI) * 0.5], zig: (t) => [0.06 + t * 0.88, 0.5 + (((t * 4) % 1) < 0.5 ? ((t * 4) % 1) * 2 - 0.5 : 1.5 - ((t * 4) % 1) * 2) * 0.5],
+};
+function BrushPic({ ex, w = 170, h = 64 }: { ex: ExBrush; w?: number; h?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current; if (!c) return; let live = true;
+    const draw = () => {
+      if (!live) return; const x = c.getContext("2d")!, K = 2; x.setTransform(K, 0, 0, K, 0, 0); x.fillStyle = "#fbf8f1"; x.fillRect(0, 0, w, h);
+      const { s, r } = brushOf(ex), f = LINE[ex.line ?? "wave"], N = 40, size = Math.max(3, Math.min(s.size, h * (ex.big ? 0.62 : 0.42)));
+      const P = Array.from({ length: N }, (_, i) => { const t = i / (N - 1), q = f(t); return { x: q[0] * w, y: q[1] * h, pr: ex.pen === "even" ? 1 : 0.25 + 0.75 * Math.sin(t * Math.PI) }; });
+      const geom = { type: "bezier" as const, closed: false, nodes: P.map((q) => ({ x: q.x, y: q.y, ix: 0, iy: 0, ox: 0, oy: 0 })) };
+      x.save(); x.globalAlpha = s.opacity; paintBrushStroke(x, geom, { color: ex.col ?? "#24324c", width: size, brush: { r, seed: 7, pr: P.map((q) => q.pr) } }, K); x.restore();
+    };
+    const r0 = brushOf(ex).r; if (r0.tipImg) void loadTipImg(r0.tipImg).then(draw); draw(); return () => { live = false; };
+  }, [ex, w, h]);
+  return <canvas ref={ref} width={w * 2} height={h * 2} style={{ width: w, height: h }} className="gx-pic" />;
+}
+// a Paint layer mode: the same canvas composite a raster stroke uses - a blue blob, then a warm stroke in that mode over it
+function PaintPic({ ex, w = 170, h = 64 }: { ex: ExPaint; w?: number; h?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current; if (!c) return; const x = c.getContext("2d")!; x.setTransform(2, 0, 0, 2, 0, 0); x.clearRect(0, 0, w, h);
+    const L = new OffscreenCanvas(w * 2, h * 2), l = L.getContext("2d")!; l.setTransform(2, 0, 0, 2, 0, 0);
+    const g = l.createLinearGradient(0, 0, w, 0); g.addColorStop(0, "#2f6fd0"); g.addColorStop(1, "#38b28a"); l.fillStyle = g; l.beginPath(); l.ellipse(w * 0.42, h * 0.5, w * 0.3, h * 0.36, 0, 0, Math.PI * 2); l.fill();
+    l.globalCompositeOperation = (ex.lock ? "source-atop" : ex.mode) as GlobalCompositeOperation;
+    if (ex.lock && ex.mode !== "source-over") { const T = new OffscreenCanvas(w * 2, h * 2), t = T.getContext("2d")!; t.drawImage(L, 0, 0); t.setTransform(2, 0, 0, 2, 0, 0); t.globalCompositeOperation = ex.mode as GlobalCompositeOperation; t.fillStyle = "#e8602c"; t.fillRect(w * 0.3, 0, w * 0.45, h); l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = "source-atop"; l.drawImage(T, 0, 0); }
+    else { l.fillStyle = "#e8602c"; l.fillRect(w * 0.3, 0, w * 0.45, h); }
+    x.fillStyle = "#fbf8f1"; x.fillRect(0, 0, w, h); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(L, 0, 0);
+  }, [ex, w, h]);
+  return <canvas ref={ref} width={w * 2} height={h * 2} style={{ width: w, height: h }} className="gx-pic" />;
+}
+
+// ---------------- FFD ----------------
+// one little object (a jelly with a face) carrying one FFD layer, in a scene of its own: the real ffdParts bends it
+const BOX = { x0: -50, y0: -50, x1: 50, y1: 50 };
+function ffdScene(ex: ExFfd): { s: Scene; frames: number } {
+  let s: Scene = { ...emptyScene(), nodes: { o: { id: "o", kind: "shape", name: "o", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 100, h: 100 }, fill: null, stroke: null } as never }, root: ["o"], mods: [] };
+  const persp = ex.p?.mode === "persp", nx = persp ? 2 : Number(ex.p?.nx ?? 5), ny = persp ? 2 : Number(ex.p?.ny ?? 5); let frames = 1;
+  if (ex.clip) { const r = applyClip(s, "o", ex.clip, 0, { loops: 1 }); if (r) { s = r.scene; frames = s.anim?.frames ?? 24; s = { ...s, mods: (s.mods ?? []).map((m) => ({ ...m, p: { ...m.p, ...(ex.p ?? {}) } as never })) }; } }
+  else {
+    const r = addFfdLayer({ ...s, anim: { fps: 24, frames: 1, tracks: {} } }, "o", "FFD", { box: "-50,-50,50,50", ...(ex.p ?? {}) } as never); s = r.scene;
+    let pts: number[] | null = null;
+    if (ex.sh) { const sh = FFD_SHAPES_ALL.find((q) => q.id === ex.sh); if (sh) pts = shapePts(sh, nx, ny, ex.amt ?? 1); }
+    if (ex.fall) { const F = ex.fall, wt = falloff(nx, ny, 100, 100, F.sel, F.r, F.c as never); pts = wt.flatMap((a) => [(a * F.d[0]) / 100, (a * F.d[1]) / 100]); }
+    if (ex.to) { const sh = FFD_SHAPES_ALL.find((q) => q.id === ex.to), L = ex.len ?? 18; if (sh) { s = writeFfdKey(writeFfdKey(s, r.id, 0, new Array(nx * ny * 2).fill(0), (ex.c ?? "smooth") as never), r.id, L, shapePts(sh, nx, ny, ex.amt ?? 1)); frames = L + 14; s = { ...s, anim: { fps: 24, frames, tracks: {} } }; } }      // rest -> the shape with this key curve
+    else if (pts) s = writeFfdKey(s, r.id, 0, pts);
+    if (ex.move) { frames = 48; s = { ...s, anim: { fps: 24, frames, tracks: { o: { "t.x": [{ f: 0, v: -40, i: "ease" }, { f: 8, v: 40, i: "ease" }, { f: 24, v: 40, i: "ease" }, { f: 32, v: -40, i: "ease" }, { f: 48, v: -40 }] } } } }; }
+  }
+  if (!s.mods?.length) s = { ...s, mods: [newMod("ffd", ["o"])] };
+  return { s, frames };
+}
+// the jelly: a body outline, two eyes, a mouth, three belly stripes (box units -50..50)
+const ring = (cx: number, cy: number, rx: number, ry: number, n = 40, a0 = 0, a1 = Math.PI * 2): [number, number][] => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+const BODY: [number, number][] = (() => { const out: [number, number][] = []; const r = 18; const P = [[-40 + r, -46], [40 - r, -46], [40, -46 + r], [40, 46 - r], [40 - r, 46], [-40 + r, 46], [-40, 46 - r], [-40, -46 + r]];
+  for (let k = 0; k < 4; k++) { const a = P[k * 2], b = P[k * 2 + 1]; for (let i = 0; i <= 8; i++) out.push([a[0] + ((b[0] - a[0]) * i) / 8, a[1] + ((b[1] - a[1]) * i) / 8]); const cx = [40 - r, 40 - r, -40 + r, -40 + r][k], cy = [-46 + r, 46 - r, 46 - r, -46 + r][k], st = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][k]; out.push(...ring(cx, cy, r, r, 8, st, st + Math.PI / 2).slice(1)); }
+  return out; })();
+const FACE: { pts: [number, number][]; fill?: string; w?: number }[] = [
+  { pts: ring(-15, -14, 7, 9, 24), fill: "#1d2333" }, { pts: ring(15, -14, 7, 9, 24), fill: "#1d2333" }, { pts: ring(0, 6, 13, 9, 20, 0.15 * Math.PI, 0.85 * Math.PI), w: 3 },
+  ...[22, 30, 38].map((y) => ({ pts: Array.from({ length: 17 }, (_, i) => [-36 + i * 4.5, y] as [number, number]), w: 1.6 })),
+];
+function drawFfd(x: CanvasRenderingContext2D, s: Scene, f: number, map: (p: [number, number]) => [number, number], lattice: boolean) {
+  const P = ffdParts(s, "o", f), F = P ? fieldOf(P.ls) : null, W: Aff = worldAt(s, "o", f), B = P?.B ?? BOX;
+  const pt = (q: [number, number]): [number, number] => { const a = F ? ffdPoint(F, B, q[0], q[1]) : q; return map(affApply(W, a[0], a[1])); };
+  const path = (pts: [number, number][], close: boolean) => { x.beginPath(); pts.forEach((q, i) => { const [u, v] = pt(q); if (i) x.lineTo(u, v); else x.moveTo(u, v); }); if (close) x.closePath(); };
+  const dense = BODY.flatMap((q, i) => { const b = BODY[(i + 1) % BODY.length]; return [0, 0.5].map((t) => [q[0] + (b[0] - q[0]) * t, q[1] + (b[1] - q[1]) * t] as [number, number]); });
+  path(dense, true); x.fillStyle = "#7cc7a4"; x.fill(); x.lineWidth = 2.2; x.strokeStyle = "#2a5a46"; x.stroke();
+  for (const q of FACE) { path(q.pts, !!q.fill); if (q.fill) { x.fillStyle = q.fill; x.fill(); } else { x.lineWidth = q.w ?? 2; x.strokeStyle = "#2a5a46"; x.lineCap = "round"; x.stroke(); } }
+  if (lattice) {      // the lattice: its rest grid bent by the same field (what you see on the canvas)
+    const m = (s.mods ?? [])[0], nx = Math.max(2, Number(m?.p.mode === "persp" ? 2 : m?.p.nx ?? 5)), ny = Math.max(2, Number(m?.p.mode === "persp" ? 2 : m?.p.ny ?? 5));
+    const G = (i: number, j: number): [number, number] => [B.x0 + (i / (nx - 1)) * (B.x1 - B.x0), B.y0 + (j / (ny - 1)) * (B.y1 - B.y0)];
+    x.lineWidth = 1; x.strokeStyle = "rgba(47,111,208,0.7)";
+    for (let j = 0; j < ny; j++) { path(Array.from({ length: 21 }, (_, k) => { const a = G(0, j), b = G(nx - 1, j); return [a[0] + ((b[0] - a[0]) * k) / 20, a[1]] as [number, number]; }), false); x.stroke(); }
+    for (let i = 0; i < nx; i++) { path(Array.from({ length: 21 }, (_, k) => { const a = G(i, 0), b = G(i, ny - 1); return [a[0], a[1] + ((b[1] - a[1]) * k) / 20] as [number, number]; }), false); x.stroke(); }
+    x.fillStyle = "#fff"; x.strokeStyle = "#2f6fd0";
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const [u, v] = pt(G(i, j)); const z = nx * ny > 40 ? 1.5 : 2.2; x.fillRect(u - z, v - z, z * 2, z * 2); x.strokeRect(u - z, v - z, z * 2, z * 2); }
+  }
+}
+function FfdPic({ ex, w = 128, h = 112, film = false }: { ex: ExFfd; w?: number; h?: number; film?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null), { s, frames } = useMemo(() => ffdScene(ex), [ex]);
+  const fit = useMemo(() => {      // a view that holds the object over the whole motion
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let f = 0; f < frames; f += Math.max(1, Math.floor(frames / 24))) { const P = ffdParts(s, "o", f), F = P ? fieldOf(P.ls) : null, W = worldAt(s, "o", f);
+      for (const q of BODY) { const a = F ? ffdPoint(F, P!.B, q[0], q[1]) : q, [u, v] = affApply(W, a[0], a[1]); x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v); } }
+    x0 = Math.min(x0, -54); y0 = Math.min(y0, -54); x1 = Math.max(x1, 54); y1 = Math.max(y1, 54);
+    const k = Math.min(w / (x1 - x0), h / (y1 - y0)) * 0.94, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; return (p: [number, number]): [number, number] => [w / 2 + (p[0] - cx) * k, h / 2 + (p[1] - cy) * k];
+  }, [s, frames, w, h]);
+  useEffect(() => {
+    const c = ref.current; if (!c) return; const x = c.getContext("2d")!; let f = 0, raf = 0, last = 0;
+    const paint = (fr: number) => { x.setTransform(2, 0, 0, 2, 0, 0); x.fillStyle = "#fbf8f1"; x.fillRect(0, 0, w, h); drawFfd(x, s, fr, fit, !film && ex.lattice !== false); };
+    if (frames <= 1 || film) { paint(film ? ex.frame ?? 0 : 0); return; }
+    const tick = (t: number) => { if (t - last >= 1000 / 24) { last = t; paint(f); f = (f + 1) % frames; } raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [s, frames, fit, film, w, h, ex]);
+  return <canvas ref={ref} width={w * 2} height={h * 2} style={{ width: w, height: h }} className="gx-pic" />;
+}
+// a motion clip / spring as a strip of frames (the printed guide cannot play)
+function FfdFilm({ ex }: { ex: ExFfd }) {
+  const n = useMemo(() => ffdScene(ex).frames, [ex]), fs = [0, 0.2, 0.4, 0.6, 0.8].map((t) => Math.round(t * (n - 1)));
+  return <div className="gx-film">{fs.map((f) => <figure key={f}><FfdPic ex={{ ...ex, frame: f }} w={78} h={64} film /><figcaption>f{f}</figcaption></figure>)}</div>;
+}
+
+// ---------------- one example / a strip of values ----------------
+function Pic({ ex }: { ex: Ex }) {
+  if (ex.k === "brush") return <BrushPic ex={ex} />;
+  if (ex.k === "paint") return <PaintPic ex={ex} />;
+  return <FfdPic ex={ex} />;
+}
+export function ExView({ ex, big }: { ex: Ex; big?: boolean }) {
+  if (ex.vary) return <div className="gx-strip">{ex.vary.v.map((v, i) => <figure key={i}><Pic ex={withVary(ex, v)} /><figcaption>{ex.vary!.l?.[i] ?? String(v)}</figcaption></figure>)}</div>;
+  const moving = ex.k === "ffd" && (ex.clip || ex.move || ex.to);
+  return <div className={"gx-one" + (big ? " big" : "")}><Pic ex={ex} />{moving ? <FfdFilm ex={ex as ExFfd} /> : null}</div>;
+}
+// ▶ Try it: the brush example becomes the current brush; an FFD example goes on the selected object (a new layer at the playhead)
+export function tryEx(ex: Ex): string {
+  const S = useApp.getState();
+  if (ex.k === "brush") { const { s, r } = brushOf(ex); Object.assign(brush, { kind: "paint", art: undefined }, s, { dab: r }); void loadTipImg(r.tipImg); brushChanged(); S.setTool("paintbrush"); return "Brush set - paint on the canvas"; }
+  if (ex.k === "paint") { Object.assign(brush, { raster: true, rasterMode: ex.mode, lockAlpha: !!ex.lock }); brushChanged(); S.setTool("paintbrush"); return "Raster brush in " + ex.mode; }
+  const t = S.selection[0]; if (!t || !S.doc.scene.nodes[t]) return "Select an object first, then ▶ Try it";
+  let sc = S.doc.scene, id: string | null = null; const f = S.frame;
+  if (ex.clip) { const r = applyClip(sc, t, ex.clip, f); if (r) { sc = r.scene; id = r.id; } }
+  else {
+    const n = (sc.mods ?? []).filter((m) => m.type === "ffd" && m.targets[0] === t).length + 1, r = addFfdLayer(sc, t, "FFD " + n, (ex.p ?? {}) as never); sc = r.scene; id = r.id;
+    const nx = Number(ex.p?.nx ?? 5), ny = Number(ex.p?.ny ?? 5), sh = ex.sh ? FFD_SHAPES_ALL.find((q) => q.id === ex.sh) : undefined;
+    if (sh) sc = writeFfdKey(sc, r.id, f, shapePts(sh, nx, ny, ex.amt ?? 1));
+    const to = ex.to ? FFD_SHAPES_ALL.find((q) => q.id === ex.to) : undefined;      // a key pair: rest here, the shape len frames later, with the curve
+    if (to) { const L = ex.len ?? 18; sc = writeFfdKey(writeFfdKey(sc, r.id, f, new Array(nx * ny * 2).fill(0), (ex.c ?? "smooth") as never), r.id, f + L, shapePts(to, nx, ny, ex.amt ?? 1)); if (sc.anim && sc.anim.frames < f + L + 1) sc = { ...sc, anim: { ...sc.anim, frames: f + L + 12 } }; }
+  }
+  if (!id) return "Could not apply it"; S.setScene(sc, "Guide: try it"); useFfdEd.getState().set({ layer: id, sel: [] });
+  if (S.mode !== "animate") useApp.setState({ mode: "animate", tool: "ffd" }); else S.setTool("ffd");
+  return "Added to " + (sc.nodes[t]?.name ?? "the object") + " at frame " + f + " - press Space to play";
+}
