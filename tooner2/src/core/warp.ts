@@ -18,7 +18,7 @@ export interface BendWarp { kind: "bend"; L: Aff; Li: Aff; c: number[]; z: numbe
 // a character). M = shape-local -> the target's space, Mi = its inverse, B = the lattice box in the target's space (x0, y0, x1, y1),
 // ls = the layers' point moves now (box units, intensity applied); they add up
 // fb (V6b Free Bones): the target's bones first (10 numbers per bone: rest -> posed, rest head, rest tip; pins = identity), then the lattice
-export interface CageWarp { kind: "cage"; base?: Warp; M: Aff; Mi: Aff; B: number[]; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number } }
+export interface CageWarp { kind: "cage"; base?: Warp; M: Aff; Mi: Aff; B: number[]; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number; q?: number } }
 export type Warp = SkinWarp | BendWarp | CageWarp;
 
 function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {

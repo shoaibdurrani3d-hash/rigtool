@@ -60,9 +60,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   ok(bones.length === 6 && bones.filter((q) => q.par).length === 4 && pins.length === 3, `Bones: clicks made ${bones.length} bones (2 chains) + ${pins.length} pins`);
   await shot("04-bones");
 
-  // ---- Spring on the tail (Bouncy) + the dino moves ----
-  await p.click(".fb-bone"); await p.click(".spr-new"); await p.click('.spr-group button[data-spr="bouncy"]');
-  sc = await scene(); const spr = JSON.parse(sc.mods.find((m) => m.type === "bones").p.spr); ok(spr.length === 1 && spr[0].bones.length === 3 && spr[0].preset === "bouncy", "Spring group (Bouncy) on the 3 tail bones");
+  // ---- Spring on the tail (Rubbery) + the dino moves ----
+  await p.click(".fb-bone"); await tool("spring"); await p.waitForSelector(".spring-panel"); await p.click(".spr-assign"); await p.click('.spr-presets button[data-spr="rubbery"]');
+  sc = await scene(); const spr = JSON.parse(sc.mods.find((m) => m.type === "bones").p.spr); ok(spr.length === 1 && spr[0].bones.length === 3 && spr[0].preset === "rubbery", "Spring Editor: Assign to Group (+ child bones) + Rubbery on the 3 tail bones");
   await S(() => { const T = window.__t2, st = T.useApp.getState(); let s = st.doc.scene; const key = (p, f, v) => { s = { ...s, anim: { ...s.anim, tracks: { ...s.anim.tracks, dino: { ...(s.anim.tracks.dino || {}), [p]: [...((s.anim.tracks.dino || {})[p] || []), { f, v, i: "ease", o: "ease" }] } } } }; };
     key("t.y", 0, 930); key("t.y", 10, 800); key("t.y", 20, 930); key("t.y", 40, 930); key("t.y", 48, 860); key("t.y", 56, 930); st.setScene(s, "jumps"); });
 

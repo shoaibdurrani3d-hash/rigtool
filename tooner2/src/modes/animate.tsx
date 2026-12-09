@@ -1,10 +1,12 @@
 // Animate mode (V6 / V6b, Cartoon Animator's animation tools): ▦ FFD Editor (lattice keys, falloff, presets, clips, Spring on FFD),
-// 🦴 Free bones (bones + pins on any object or part), 🤸 Pose bones (FK / IK / move / stretch keys) with Spring groups. The timeline (under
+// 🦴 Bone Editor (free bones + pins on any object or part), 🤸 Pose bones (FK / IK / move / stretch keys), 🌀 Spring Editor (spring
+// groups, presets, templates, a Null + live drag). The timeline (under
 // the canvas) plays it all; scrubbing, playback and export agree.
 import { GuideButton } from "../ui/guideView";
 import { useApp } from "../ui/store";
 import { ffdTool, FfdPanel } from "../ui/ffdEditor";
 import { boneEditTool, bonePoseTool, BonePanel } from "../ui/boneEditor";
+import { springTool, SpringPanel } from "../ui/springEditor";
 import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
@@ -15,14 +17,16 @@ function Panel() {
   if (tool === "ffd") return <FfdPanel />;
   if (tool === "fbones") return <BonePanel />;
   if (tool === "fpose") return <BonePanel pose />;
+  if (tool === "spring") return <SpringPanel />;
   const opts = DrawToolOptions({ tool }); if (opts) return opts;
   return <>
     <h4><GuideButton id="animate" />Animate</h4>
     <p className="dim">Select an object, then pick a tool:</p>
     <div className="col anim-start">
       <button onClick={() => useApp.getState().setTool("ffd")}>▦ FFD Editor (F) - bend it with a lattice, presets, clips</button>
-      <button onClick={() => useApp.getState().setTool("fbones")}>🦴 Free bones (Shift+B) - put bones and pins on it</button>
-      <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Pose bones (P) - animate the bones, springs react</button>
+      <button onClick={() => useApp.getState().setTool("fbones")}>🦴 Bone Editor (Shift+B) - put bones and pins on it</button>
+      <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Pose bones (P) - animate the bones (FK / IK keys)</button>
+      <button onClick={() => useApp.getState().setTool("spring")}>🌀 Spring Editor (Shift+S) - springs on the bones, templates, drag to try</button>
     </div>
     <p className="dim">Open the timeline (under the canvas) to see the keys; Space plays.</p>
   </>;
@@ -34,8 +38,9 @@ const mode: ModeModule = {
     ...drawTools(undefined, {}, { pen: null, paintbrush: null }),      // K4: the same Draw · Paint · Deform as every mode (P / Shift+B stay Pose bones / Free bones here)
     ...deformTools(),
     { id: "ffd", icon: "▦", label: "FFD Editor", key: "F", group: "Deform", hint: "A lattice round the object: drag points (falloff bends round them), W / E / T move / rotate / scale, M mirror, R reset, A average, 1-6 presets; every edit is a key at the playhead", handler: ffdTool },
-    { id: "fbones", label: "Free bones", key: "Shift+B", group: "Bones", hint: "Bone editor: click, click... = a chain of bones on the object; Add Pin holds an area; Edit drags joints", handler: boneEditTool },
+    { id: "fbones", label: "Bone Editor", key: "Shift+B", group: "Bones", hint: "Free bones (Cartoon Animator's Bone Editor): Add Bone click, click... = a chain; Add Pin holds an area; Connect, Insert, Reduce, Mirror, Duplicate; Preview tries FK / IK", handler: boneEditTool },
     { id: "fpose", label: "Pose bones", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; springs react when playing", handler: bonePoseTool },
+    { id: "spring", label: "Spring Editor", key: "Shift+S", group: "Bones", hint: "Spring groups on the bones (presets, bounciness, speed, gravity, limits, stretch / squash), 14 templates, a Null to drag; Preview = drag it and see the springs live", handler: springTool },
   ],
   Panel,
   activate: () => lifecycle.push({ id: "animate", ev: "activate", at: performance.now() }),

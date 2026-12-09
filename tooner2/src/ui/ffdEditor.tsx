@@ -19,7 +19,7 @@ import { exportPreset, savePreset, usePresetList } from "./presetStore";
 import { PresetActions, UserCreatedHead } from "./presetUI";
 import { makePreset, parsePresets, type Preset } from "../core/presets";
 import { FFD_SHAPE_TABS, shapePts } from "../core/ffdShapes";
-import { SPRING_PRESETS } from "../core/freeBones";
+import { LATTICE_SPRING_PRESETS as SPRING_PRESETS } from "../core/freeBones";
 import { rootOf } from "../core/anim";
 import { hitTest } from "./hit";
 import { useApp } from "./store";

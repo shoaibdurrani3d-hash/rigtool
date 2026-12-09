@@ -795,3 +795,22 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .gx-pic { display: block; border: 1px solid #e0d9c9; border-radius: 5px; background: #fbf8f1; } .gx-one { margin-top: 6px; display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .gx-film { display: flex; gap: 3px; flex-wrap: wrap; } .guide-card.has-ex .gx-one { margin: 0 0 6px; } .guide-try { margin-top: 6px; background: #2f6fd0; color: #fff; border: 0; border-radius: 4px; padding: 3px 9px; font-size: 12px; cursor: pointer; }
 .guide-try:hover { background: #3d80e6; } .guide-cards:has(.has-ex) { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+/* the CTA Bone Editor / Spring Editor panels (Animate) */
+.cta-be { display: flex; flex-direction: column; gap: 4px; }
+.cta-bar { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: #2a3040; border: 0; border-radius: 4px; padding: 4px 8px; font-weight: 600; }
+.cta-bar span { width: 12px; color: var(--dim); }
+.cta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 2px 0 4px; }
+.cta-grid .cta-wide { grid-column: 1 / -1; } .cta-grid button.on, .spr-bottom button.on { background: #2f6fd0; color: #fff; }
+.cta-opt { display: flex; align-items: center; gap: 6px; padding: 4px; background: #1b202b; border-radius: 4px; } .cta-opt input[type=number] { width: 48px; }
+.spr-presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; flex-wrap: initial; }
+.spr-presets button { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10px; padding: 3px 1px; }
+.spr-presets .ico { font-size: 16px; line-height: 18px; }
+.spr-group { cursor: pointer; border-radius: 4px; padding: 4px; margin-top: 4px; } .spr-group.on { background: #24304a; }
+.spr-group .spr-color { width: 22px; height: 20px; padding: 0; border: 0; } .spr-group .spr-name { flex: 1; min-width: 0; }
+.spr-bone { padding: 1px 0 1px 24px; font-size: 11px; color: var(--dim); } .spr-bone.on { color: #4da3ff; }
+.spr-io { gap: 3px; } .spr-io > span { flex: 1; } .spr-io button, .spr-io select { padding: 1px 5px; } .spr-sub { margin: 4px 0 0; font-size: 11px; }
+.spr-bottom { gap: 6px; align-items: center; margin-top: 6px; } .spr-bottom .spr-preview { flex: 1; }
+.spr-tpl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.spr-tpl button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 3px; background: #ece6d8; color: #333; }
+.spr-tpl button > span { width: 52px; height: 52px; display: block; } .spr-tpl svg { width: 100%; height: 100%; } .spr-tpl small { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.spr-tpl .spr-useart { grid-column: 1 / -1; background: #2a3040; color: inherit; }

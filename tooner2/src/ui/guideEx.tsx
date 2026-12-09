@@ -329,7 +329,7 @@ function bonesScene(ex: ExBones): Scene {
   const bones = [{ id: "b1", n: "Bone 1", par: null, h: [0, 50], t: [0, 15] }, { id: "b2", n: "Bone 2", par: "b1", h: [0, 15], t: [0, -20] }, { id: "b3", n: "Bone 3", par: "b2", h: [0, -20], t: [0, -50] }];
   const p: Record<string, unknown> = { bones: JSON.stringify(bones), pins: JSON.stringify(ex.pin ? [[0, 0]] : []), soft: ex.soft ?? 0.5 };
   bones.forEach((b, i) => { if (ex.r?.[i]) p["r_" + b.id] = ex.r[i]; if (ex.s?.[i] !== undefined) p["s_" + b.id] = ex.s[i]; });
-  if (ex.spring) { const pr = SPRING_PRESETS.find((q) => q.id === ex.spring) ?? SPRING_PRESETS[2]; p.spr = JSON.stringify([{ id: "g1", name: "Spring", bones: ["b1", "b2", "b3"], preset: pr.id, ...pr.s }]); }
+  if (ex.spring) { const pr = SPRING_PRESETS.find((q) => q.id === ex.spring) ?? SPRING_PRESETS[0]; p.spr = JSON.stringify([{ id: "g1", name: "Spring", bones: ["b1", "b2", "b3"], preset: pr.id, ...pr.s, ...(ex.set ?? {}) }]); }
   const m = newMod("bones", ["o"]); m.p = { ...m.p, ...p } as never;
   const frames = ex.move ? 48 : 1, tracks = ex.move ? { o: { "t.x": [{ f: 0, v: -28, i: "ease" as const }, { f: 8, v: 28, i: "ease" as const }, { f: 24, v: 28, i: "ease" as const }, { f: 32, v: -28, i: "ease" as const }, { f: 48, v: -28 }] } } as Record<string, Record<string, import("../core/anim").Key[]>> : {};
   return { ...emptyScene(), nodes: { o: { id: "o", kind: "shape", name: "o", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 26, h: 100 }, fill: null, stroke: null } as never }, root: ["o"], mods: [m], anim: { fps: 24, frames, tracks } };
@@ -348,6 +348,11 @@ function BonesPic({ ex }: { ex: ExBones }) {
         const m = s.mods![0], pose = poseFb(fbDef(m.p), m.p, springAt(s, m, fr, 24));
         x.strokeStyle = "#2f6fd0"; x.lineWidth = 2.5; x.lineCap = "round"; for (const b of pose.values()) { const H = affApply(W, b.H[0], b.H[1]), T = affApply(W, b.T[0], b.T[1]); x.beginPath(); x.moveTo(w / 2 + H[0] * k, h * 0.52 + H[1] * k); x.lineTo(w / 2 + T[0] * k, h * 0.52 + T[1] * k); x.stroke(); x.fillStyle = "#fff"; x.beginPath(); x.arc(w / 2 + H[0] * k, h * 0.52 + H[1] * k, 2.5, 0, 7); x.fill(); x.stroke(); }
         if (ex.pin) { const q = affApply(W, 0, 0); x.fillStyle = "#e8602c"; x.beginPath(); x.arc(w / 2 + q[0] * k, h * 0.52 + q[1] * k, 3.5, 0, 7); x.fill(); }
+      }
+      if (ex.wire) {      // Subdivision › Show Wireframe: the mesh the art bends on (Density 1 / 2 / 3 = 10 / 16 / 24 cells, as the Bone Editor draws it)
+        const n = ex.wire >= 3 ? 24 : ex.wire === 2 ? 16 : 10, pt = (u: number, v: number) => map([-13 + 26 * u, -50 + 100 * v]); x.strokeStyle = "rgba(47,111,208,0.55)"; x.lineWidth = 0.6;
+        for (let j = 0; j <= n; j++) { x.beginPath(); for (let i = 0; i <= n; i++) { const c = pt(i / n, j / n); if (i) x.lineTo(c[0], c[1]); else x.moveTo(c[0], c[1]); } x.stroke(); }
+        for (let i = 0; i <= n; i++) { x.beginPath(); for (let j = 0; j <= n; j++) { const c = pt(i / n, j / n); if (j) x.lineTo(c[0], c[1]); else x.moveTo(c[0], c[1]); } x.stroke(); }
       }
     };
     if (!moving) { paint(0); return; }

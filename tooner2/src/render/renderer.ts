@@ -885,7 +885,7 @@ export class Renderer {
       // a bending shape (A1 mesh warp): its bitmap on a grid of cells, every grid corner moved by the warp - no new bitmap for a new pose
       if (wp) {
         // V6 FFD mesh detail: Fine / Ultra = smaller cells, more of them (strong bends stay smooth on big art)
-        const qd = wp.kind === "cage" ? Math.max(1, ...wp.ls.map((l) => l.q ?? 1), wp.fb ? 2 : 1) : 0, gpx = qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
+        const qd = wp.kind === "cage" ? Math.max(1, ...wp.ls.map((l) => l.q ?? 1), wp.fb ? wp.fb.q ?? 2 : 1) : 0, gpx = qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
         const sc = affScale(m) * pxPerUnit, ln = gridLines(wp, X0, X1, Y0, Y1, Math.max(2, Math.min(gmax, Math.round((w * sc) / gpx))), Math.max(2, Math.min(gmax, Math.round((h * sc) / gpx))));
         const gx = ln.xs.length - 1, gy = ln.ys.length - 1, U = ln.xs.map((q) => u0 + ((u1 - u0) * (q - X0)) / (X1 - X0 || 1)), Vv = ln.ys.map((q) => v0 + ((v1 - v0) * (q - Y0)) / (Y1 - Y0 || 1));      // V3: a bend warp's rows are dense in the bend only
         const G = this.grid.length >= (gx + 1) * (gy + 1) * 2 ? this.grid : (this.grid = new Float32Array((gx + 1) * (gy + 1) * 2 * 2));

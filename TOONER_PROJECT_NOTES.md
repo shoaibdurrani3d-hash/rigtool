@@ -1635,3 +1635,27 @@ VISUAL GUIDES G4 2026-12-09 (Animate; owner: VFX / Camera / Export are not built
     replaces the text one), timeline (📖 on the timeline head), animate (📖 on the Animate start card). ▶ Try it: a spring preset on the
     selected object's bones (one group over every bone); timeline eases point to the Keys buttons.
   - Test: browser guidesanim.cjs (+ guidesvis / guideschar / guidesenv pass).
+
+BONE EDITOR + SPRING EDITOR (CTA) 2026-12-09 (owner: "Free Bone and Spring are two tools, exactly as Cartoon Animator; templates; a null
+object you drag and see live what it does to the bones"):
+  - 🦴 Bone Editor (tool fbones, ui/boneEditor.tsx): Bone Tools = Add Bone (a selected bone = a branch from its tip; Esc ends the chain and
+    drops the selection), Add Pin (a bone selected = the pin moves with it: FPin [x, y, boneId], fbSkin uses that bone's D), Connect,
+    Insert… (n), Reduce, Mirror… (Horizontal / Vertical), Duplicate, Delete (+ children), Reset (all bones + pins), Preview FK / IK
+    (bonePoseTool(false): setP, no keys, pvBase restored on exit). Subdivision = Show Wireframe (drawWire) + Density 1..3 (p.density ->
+    fb.q -> renderer cage qd). NOT added (our mesh is per shape, not one image): Division Type, Alignment, Expand, Affect All Layers.
+  - 🌀 Spring Editor (tool spring, Shift+S, ui/springEditor.tsx): Groups (+ / −, colour, bones listed), Assign / Remove from Group,
+    Include Child Bones; 10 CTA presets (SPRING_PRESETS: default rubbery smooth fast slow stiff weighted light stretchy squashy; the FFD
+    lattice spring keeps its own LATTICE_SPRING_PRESETS); Property (Bounciness, Speed, Gravity, Limit Angle cw / ccw, Translate ->
+    Stretch / Squash; save (localStorage tooner2.springSettings) / load / copy / paste); Body (Face disabled); Preview: drag the target's
+    driver (its Null parent, else itself) - a rAF loop steps springStepper with worldAff and fills LIVE_SPRING (springAt reads it first),
+    S().preview({...scene}) redraws; ● Record keys the driver's t.x / t.y per frame from the playhead (commitFrom base). Leaving Preview /
+    the tool restores the scene and clears LIVE_SPRING.
+  - Null: a group with extra.null holding the object at its middle (＋ Null); unNull / isNull in boneEditor: bones and springs go on what
+    it holds (fbTarget, BonePanel, springTarget). Overlay: a crosshair.
+  - Templates (core/springTemplates.ts): 14 in CTA's order (Arrow, T, X + _Dummy each = a root bone that does not spring, Trident, U, Z,
+    Round, Multiple Pieces (+ _Soft), Overlapping, Hanging); a group (extra.springTemplate) with a Sprite group (extra.springSprite:
+    outline + white body strokes, arrowhead / weight / disc) + a bones modifier with a red Default group and the template's preset.
+    Use my art: the other selected drawing goes in the template (fitted), its sprite hidden.
+  - Guides: fb-tools (CTA tools, Preview, Wireframe / Density pictures), spring-editor (fb-spring is an alias; Bounciness / Speed /
+    Gravity / Limit / Translate pictures via ExBones.set), animate card. ExBones gains set + wire.
+  - Tests: browser springed.cjs (new), v6b-animate.cjs (spring via the Spring Editor), guidesanim.cjs; unit freeBones.test.ts.

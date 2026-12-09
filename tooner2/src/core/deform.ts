@@ -118,7 +118,7 @@ export function ffdSetIndex(s: Scene): Map<Id, Modifier[]> {
 export const bonesOf = (s: Scene, target: Id): Modifier[] => (s.mods ?? []).filter((m) => m.type === "bones" && m.on && m.targets[0] === target);
 // the layers' point moves at frame f (intensity applied, the resting ones left out; Spring on FFD added) + the box + the free bones (V6b):
 // what the cage warp / the CPU path need
-export type TargetWarp = { B: Box; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number } };
+export type TargetWarp = { B: Box; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number; q?: number } };      // q = Bone Editor Subdivision density (mesh detail 1..3)
 export function ffdParts(s: Scene, target: Id, f: number): TargetWarp | null {
   const list = ffdLayersOf(s, target), bl = bonesOf(s, target); if (!list.length && !bl.length) return null;
   const ls: FfdPart[] = [], B = list.length ? ffdBox(s, target, list) : targetBox(s, target), asp = (B.x1 - B.x0) / (B.y1 - B.y0 || 1) || 1, fps = s.anim?.fps ?? 24;      // asp: arc in-betweens turn in the real shape
@@ -130,7 +130,7 @@ export function ffdParts(s: Scene, target: Id, f: number): TargetWarp | null {
   let fb: TargetWarp["fb"];
   for (const m of bl) {      // one free-bones rig per target (the first); posed by its keys + springs
     const def = fbDef(m.p); if (!def.bones.length) continue;
-    const sk = fbSkin(def, poseFb(def, m.p, springAt(s, m, f, fps)), Math.hypot(B.x1 - B.x0, B.y1 - B.y0)); if (sk) { fb = sk; break; }
+    const sk = fbSkin(def, poseFb(def, m.p, springAt(s, m, f, fps)), Math.hypot(B.x1 - B.x0, B.y1 - B.y0)); if (sk) { fb = { ...sk, q: Math.max(1, Math.min(3, Math.round(Number(m.p.density ?? 2)))) }; break; }
   }
   return ls.length || fb ? { B, ls, ...(fb ? { fb } : {}) } : null;
 }

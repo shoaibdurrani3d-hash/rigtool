@@ -35,7 +35,7 @@ describe("V6b free bones", () => {
   });
 
   it("spring: a tail on a moving object lags behind, overshoots, then settles; the angle stays inside its limits", () => {
-    const g = { id: "g1", name: "Tail", bones: ["a", "b"], ...springOf("bouncy") };
+    const g = { id: "g1", name: "Tail", bones: ["a", "b"], ...springOf("default") };
     let { s, id } = scene({ spr: JSON.stringify([g]) });
     s = setKey(setKey(s, id, "t.y", 0, 0), id, "t.y", 12, -600);      // a fast move up (across the tail), then it stops
     const m = s.mods![0], at = (f: number) => springAt(s, m, f, 24)!.get("b")!;
@@ -51,7 +51,7 @@ describe("V6b free bones", () => {
 
   it("gravity droops a still spring bone at frame 0 (settled before the first frame); a heavier preset droops more", () => {
     const run = (pre: string) => { const { s } = scene({ spr: JSON.stringify([{ id: "g", name: "T", bones: ["a", "b"], ...springOf(pre) }]) }); return springAt(s, s.mods![0], 0, 24)!.get("a")![0]; };
-    expect(run("heavy")).toBeGreaterThan(0.1); expect(run("floppy")).toBeGreaterThan(run("stiff"));
+    expect(run("weighted")).toBeGreaterThan(0.1); expect(run("weighted")).toBeGreaterThan(run("stiff"));
   });
 
   it("Spring on FFD: the lattice's far side lags behind a jump, the anchored (bottom) row stays", () => {
