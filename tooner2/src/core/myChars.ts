@@ -21,7 +21,7 @@ export type CharEntry = Pick<SavedChar, "id" | "name" | "created" | "thumb">;
 const colorOf = (p: Paint | null | undefined): string => (!p ? "none" : p.type === "solid" ? p.color : "stops" in p ? p.stops[0]?.color ?? "#9a9aa6" : p.type === "freeform" ? p.points[0]?.color ?? "#9a9aa6" : p.type === "pattern" ? p.bg ?? p.color : p.bg ?? p.tint ?? "#9a9aa6");
 const esc = (t: string) => t.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
 // the character's shapes as they show on the page (rig applied), with their box
-function shapesOf(s: Scene, id: Id) {
+export function shapesOf(s: Scene, id: Id) {
   const out: { d: string; fill: string; stroke: string; w: number; op: number }[] = []; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const vis = (q: Id) => { for (let n: SceneNode | undefined = s.nodes[q]; n; n = n.parent ? s.nodes[n.parent] : undefined) if (!n.visible || n.opacity <= 0.001) return false; return true; };
   for (const q of subtree(s, id, [])) {

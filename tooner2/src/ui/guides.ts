@@ -7,7 +7,11 @@ export type Vary = { p: string; v: unknown[]; l?: string[] };
 export type ExBrush = { k: "brush"; b?: string; s?: Record<string, unknown>; d?: Record<string, unknown>; vary?: Vary; line?: "wave" | "flat" | "arc" | "zig"; pen?: "even" | "taper"; col?: string; big?: boolean };
 export type ExPaint = { k: "paint"; mode: string; lock?: boolean; vary?: Vary };
 export type ExFfd = { k: "ffd"; p?: Record<string, unknown>; sh?: string; amt?: number; clip?: string; move?: boolean; to?: string; c?: string; len?: number; fall?: { sel: number[]; r: number; c: string; d: [number, number] }; vary?: Vary; lattice?: boolean; frame?: number };
-export type Ex = ExBrush | ExPaint | ExFfd;
+// a character example: the base character (bending arms / legs) or the stick person (5 drawn views) through the real rig: a pose (bone
+// id -> degrees: hips chest neck head, uaL/R faL/R haL/R upper arm / forearm / hand, thL/R shL/R ftL/R thigh / shin / foot), forward
+// swing fw, view angle, up / down pitch, bend shape / zone of the bending parts, Edit-mode fade, bones drawn; turn / swing = it plays
+export type ExChar = { k: "char"; who?: "base" | "stick"; pose?: Record<string, number>; fw?: Record<string, number>; pk?: number; mirror?: boolean; view?: number; pitch?: number; bend?: string; zone?: number; mode?: "object" | "edit" | "pose"; part?: string; bones?: boolean; turn?: boolean; swing?: Record<string, number>; focus?: string[]; vary?: Vary };      // focus = zoom onto these bones
+export type Ex = ExBrush | ExPaint | ExFfd | ExChar;
 type Row = [string, string] | [string, string, Ex];
 export interface Guide { title: string; intro: string; options: Row[]; looks?: Row[]; anim?: Row[]; tips?: string[] }
 
@@ -287,15 +291,147 @@ const G: Record<string, Guide> = {
     ],
     anim: [["Jelly slide", "Spring on, Bounciness 90, Still side Bottom, then key the object's position.", { k: "ffd", move: true, p: { sprOn: true, sprB: 90, sprS: 35, sprG: 5, sprAnchor: "bottom" } }]],
   },
+  "ch-pose": {
+    title: "Pose (Character › 🦴 Pose)",
+    intro: "Pose the character by dragging its bones on the canvas (the tip of an arm / leg = IK: the hand or foot pulls the limb). These buttons key, reset and mirror the pose. Every picture here is the real rig posing the base character.",
+    options: [
+      ["◆ Key pose", "Keys every bone and the body position at the playhead."],
+      ["↺ Rest pose", "Every bone back to its rest angle, the body back in place.", { k: "char", pose: {}, bones: true }],
+      ["⇋ Mirror", "The pose seen in a mirror: left and right swap.", { k: "char", pose: { uaR: -150, faR: -40 }, vary: { p: "mirror", v: [false, true], l: ["Pose", "Mirrored"] } }],
+      ["Key selected", "Keys only the bones you selected (drag a box over bones, Shift+click adds)."],
+      ["Auto key", "On: the whole pose is keyed at the playhead each time you let go of a drag."],
+      ["Body X / Y", "The whole body moved (the square hips handle does the same); pinned hands / feet stay."],
+    ],
+    looks: [["Wave", "Upper arm up, forearm bent.", { k: "char", pose: { uaR: -150, faR: -40 } }], ["Hands up", "Both upper arms up.", { k: "char", pose: { uaR: -160, uaL: 160 } }], ["Lean and point", "Chest leans, one arm points.", { k: "char", pose: { chest: 10, uaL: 85, faL: 0 } }]],
+    anim: [["Waving loop", "Key the forearm left at 0, right at 6, left at 12 (Auto key on).", { k: "char", pose: { uaR: -150, faR: -40 }, swing: { faR: 30 } }], ["Breathing idle", "Chest and head a few degrees, keyed every 24 frames.", { k: "char", swing: { chest: 4, head: -3 } }]],
+    tips: ["▶ Try it puts the pose on the selected character (Ctrl+Z undoes it)."],
+  },
+  "ch-bone": {
+    title: "Selected bone",
+    intro: "The bone you clicked with the Pose tool. Besides its turn on screen, a bone can swing toward or away from the camera - that decides what shows from the side and what passes in front of the body.",
+    options: [
+      ["Forward / back", "Swings the bone toward the character's front (+) or back (-): from the side you see it swing; from the front the limb gets shorter. Below: the right arm, seen from the side.", { k: "char", view: 90, vary: { p: "fw", v: [{ uaR: -60 }, {}, { uaR: 60 }], l: ["-60 (back)", "0", "+60 (forward)"] } }],
+      ["Toward front", "How far it points toward the front (1) or back (-1): puts it in front of or behind the body, and foreshortens it."],
+      ["Own view turn", "Its own turn on top of the character's view - the head looks over the shoulder."],
+      ["🦴 Character Editor › IK / FK", "Bone limits, IK chains, locks."],
+    ],
+  },
+  "ch-turns": {
+    title: "Turn (body views)",
+    intro: "A character drawn from several sides (front, 3/4, side, back - step ⑥ of the Character Editor) turns like a 3D model: the drawings in between are blended, the bones follow. The pictures are the stick person, which has every view drawn.",
+    options: [
+      ["Body turn", "0 = front, 90 = its right side, 180 = back, 270 = its left side (any angle; 400 = 40 after a full turn).", { k: "char", who: "stick", vary: { p: "view", v: [0, 45, 90, 135, 180, 270], l: ["0 front", "45", "90 side", "135", "180 back", "270"] } }],
+      ["Up / down", "-1 = seen from below, 0 = level, 1 = from above (uses the up / down views of step ⑥).", { k: "char", who: "stick", view: 45, vary: { p: "pitch", v: [-0.6, 0, 0.6], l: ["-0.6 below", "0 level", "0.6 above"] } }],
+      ["Turn presets", "One click: Front, 3/4, Side, Back... keyed at the playhead with the Frames / Style / Size below."],
+      ["Frames / Style", "How long a preset turn takes and how it eases."],
+      ["On the canvas", "The same turn widget next to the selected character."],
+    ],
+    anim: [["Turnaround", "Key the turn 0 at frame 0 and 360 at frame 48.", { k: "char", who: "stick", turn: true }]],
+  },
+  "ch-lib": {
+    title: "Library (poses and animations)",
+    intro: "665 poses and 164 animations for any person skeleton, plus your own. Pick one, set how much of it the character takes, key it.",
+    options: [
+      ["2D / 3D", "2D: each pose as drawn (right from the view it was drawn in). 3D: both angles on every bone - right from every view."],
+      ["Category / search", "Find a pose or animation."],
+      ["Blend", "0% = as the character is, 100% = the pose."],
+      ["Exaggerate", "Every bone further from its rest: 1 = as drawn, 2 = twice.", { k: "char", pose: { uaR: -150, faR: -40 }, vary: { p: "pk", v: [0.5, 1, 1.4], l: ["0.5", "1 (as drawn)", "1.4"] } }],
+      ["Mirror", "Left and right exchanged.", { k: "char", pose: { uaR: -150, faR: -40 }, vary: { p: "mirror", v: [false, true], l: ["Pose", "Mirrored"] } }],
+      ["Only these body parts", "Only the ticked parts take the pose / animation (e.g. arms only)."],
+      ["Key it at the playhead", "Off: just pose it; on: also key it."],
+      ["Turn to the pose's view", "Front poses show best from the front, side poses from the side."],
+      ["Loops / Speed / Move forward", "Animations: how many times, how fast, and whether walks / runs travel by their stride."],
+      ["In-between", "How the character gets from its last key into the pose (style, overshoot / wobble)."],
+      ["Save to my library", "💾 the current pose, or the keyed bones as your own animation (name + tags)."],
+    ],
+  },
+  "ch-stage": { title: "3D stage and timing", intro: "Where the character stands in the 3D stage (depth, ground) and how its motion is timed against other characters.", options: [["Stage", "Its place in depth: nearer = bigger and in front."], ["Timing", "Step the character's motion (on 2s / 3s) for a hand-drawn feel."]] },
+  "ch-sprites": { title: "Hands & feet", intro: "Hand and foot drawings swap like sprites: fist, open, point, side view... keyed on the timeline.", options: [["Shape buttons", "Click a hand / foot shape: it swaps at the playhead (keyed with Auto key)."], ["Left / right", "Each hand and foot has its own row."], ["＋ Shape", "Draw a new hand / foot shape (Edit mode)."]] },
+  "ch-parts": {
+    title: "Part (Character › ✎ Edit)",
+    intro: "Edit one part at a time: the others fade, and what you draw goes into the picked part and moves with it.",
+    options: [["Part chips", "Click a part here or on the canvas.", { k: "char", mode: "edit", vary: { p: "part", v: ["arm_L", "head", "leg_R"], l: ["Arm", "Head", "Leg"] } }], ["Draw", "Pens, brush, shapes on the left: the drawing joins the part (in this view)."]],
+  },
+  "ch-inview": {
+    title: "Part in this view",
+    intro: "The picked part's bone, its shapes (hand fist / point, mouth open...) and its drawing in the current turn view.",
+    options: [["Bone", "The bone it follows."], ["Shapes / ＋ Shape", "Extra drawings of the part, switched like sprites (keyed)."], ["🧭 Its views…", "Its drawing and position in each turn view (Character Editor ⑥)."], ["✎ Own drawing here", "Copies the nearest drawn view into this one to edit."], ["∅ No drawing here", "Hidden in this view (and every view on this side)."], ["Left-side drawings", "Details that must not be mirrored (a badge, a parting, a sword on one hip)."], ["Turning: morph / swap", "Between two views' drawings: morph them, or swap half way."]],
+  },
+  "ch-look": { title: "Look", intro: "Colours of the selected character or part.", options: [["Fill / Line", "Fill and outline colour of every shape in it."], ["Opacity", "The whole character."], ["🖼 Picture into the shape…", "A picture fills the selected shapes, clipped to their outlines."]] },
+  "ch-draw": { title: "Draw new art", intro: "Draw a new character on the canvas, then turn it into a rigged character.", options: [["Tools on the left", "Pens, brush, shapes."], ["＋ New character…", "Select the pieces, then Use art from the canvas in the Character Editor."]] },
+  "ch-turn": { title: "Turn and size", intro: "The selected character's turn on the canvas and its size.", options: [["Turn", "Its body view (see Turn presets).", { k: "char", who: "stick", vary: { p: "view", v: [0, 45, 90, 135, 180, 270], l: ["0 front", "45", "90 side", "135", "180 back", "270"] } }], ["Size", "Scale of the whole character."]] },
+  "ch-props": { title: "Props in hands", intro: "Objects held by a hand (or any bone): they move with it.", options: [["Hold in", "Pick the hand / bone."], ["Attach", "Move the object to the hand first, then Attach: it keeps that place on the bone."], ["Detach / Delete", "Let go of it / remove it."]] },
+  "ch-face": { title: "Face rig", intro: "The head has its own rig: head turn, eyes, brows, mouth shapes, lip-sync.", options: [["Head turn", "The head's own turn on top of the body's (click a dot or drag)."], ["💧 Reshape head", "Liquify brushes on the head."], ["◇ Head points", "Edit the head outline."], ["✂ Erase / add head shapes", "Cut shapes out of the head or join them to it."], ["👁 Auto blinks", "Blinks keyed by themselves."], ["🗣 Lip-sync", "Mouth shapes from a voice file (12 shapes) or open / close by loudness."], ["✏ Build", "Draw your own eyes / mouth / nose / brows / ears."]] },
+  "ch-build": { title: "Build the face", intro: "Draw your own face parts: each slot (eyes, mouth...) is a slider; drawing a slot again adds a state.", options: [["Erase / Add", "Shapes you drew are cut out of / joined to the head."], ["Next state", "The shapes since the last state become the next state of the slider."], ["Save as part set", "Keep the face parts as a set for other characters."], ["✓ Done", "Put this set's drawings on the face."]] },
+  "ced-start": { title: "Character Editor · ① Create / import", intro: "Start a character: draw it here, import an SVG, use art from the canvas, or start from the stick person.", options: [["Import an SVG", "Groups named head, torso, arm_l, hand_r... become parts."], ["Use art from the canvas", "Select the pieces first."], ["Start from the stick person", "A ready character with every view drawn."]] },
+  "ced-character": { title: "Character Editor · Character", intro: "Name and template of the character being made.", options: [["Name", "Shown in the layers and My characters."], ["Template", "The skeleton type (person, quadruped, bird...)."]] },
+  "ced-skeleton": {
+    title: "Character Editor · ③ Skeleton",
+    intro: "Pick a skeleton, fit its joints onto the art, then test it. The blue lines below are the bones as the editor shows them.",
+    options: [
+      ["Skeleton", "A template: person, quadruped, bird, snake...", { k: "char", bones: true }],
+      ["Fit it to the art", "✥ drag joints onto the art · ➕ add a bone (drag from a joint) · 🗑 delete; snap to the art's centre lines."],
+      ["Bone helpers", "Mirror the left side to the right, straighten, even out."],
+      ["Test pose", "Try a pose before you finish: the art should follow cleanly.", { k: "char", bones: true, pose: { uaR: -60, faR: -60, thL: 30, shL: -50 } }],
+      ["Selected bone", "Name, limits (min / max angle), IK, lock."],
+    ],
+  },
+  "ced-attach": { title: "Character Editor · ④ Attach", intro: "Each part goes onto a bone (it then moves with it). Parts named arm_l, leg_r... attach by themselves.", options: [["Selected part", "Its bone; drag it onto another bone to change."], ["Several parts", "Shift+click parts: attach them together."], ["Fit", "Move / turn / size a part on its bone (hands and feet under the leg)."]] },
+  "ced-bend": {
+    title: "Character Editor · ⑤ Bend & mesh",
+    intro: "A part over two bones (a whole arm, a leg) bends at the joint like rubber instead of breaking. Below: the base character's arms and legs with the same pose, bent three ways.",
+    options: [
+      ["Bend shape", "Elbow = a sharp joint, Round = a smooth curve, Rubber = a noodle (rubber hose).", { k: "char", pose: { uaR: 80, faR: 100 }, focus: ["uaR", "faR", "haR"], vary: { p: "bend", v: ["elbow", "round", "rubber"], l: ["Elbow", "Round", "Rubber"] } }],
+      ["Bend zone", "How much of each bone bends round the joint (wider = softer).", { k: "char", bend: "round", pose: { uaR: 80, faR: 100 }, focus: ["uaR", "faR", "haR"], vary: { p: "zone", v: [0.08, 0.25, 0.5], l: ["Narrow", "Middle", "Wide"] } }],
+      ["Mesh points", "How finely the part is cut up for bending (more = smoother, slower)."],
+      ["✓ / rigid", "Pick a part at the top: ✓ = it bends with its joints, rigid = it moves stiffly with one bone."],
+    ],
+    looks: [["Rubber-hose cartoon", "Bend shape Rubber on arms and legs.", { k: "char", bend: "rubber", pose: { uaR: 80, faR: 100, uaL: -80, faL: -100 } }]],
+  },
+  "ced-views": {
+    title: "Character Editor · ⑥ Views (360)",
+    intro: "Draw the character from other sides (3/4, side, back, up / down): the turn blends between them. The stick person below has every view drawn.",
+    options: [
+      ["Body view", "Which side you draw now.", { k: "char", who: "stick", vary: { p: "view", v: [0, 45, 90, 135, 180], l: ["Front", "3/4 front", "Side", "3/4 back", "Back"] } }],
+      ["Part / Drawing in this view", "Click a part: move, size, turn or hide it in this view, or draw its own shape here."],
+      ["Layer in this view", "Bring a part in front of / behind others in this view only (a far arm behind the body)."],
+      ["Background", "The stage colour while drawing."],
+      ["Reference picture", "A picture behind the stage to trace."],
+      ["Copy a view", "Start a view from another one."],
+    ],
+  },
+  "ced-order": { title: "Character Editor · Layer order", intro: "Which part is in front, per view (front, side, back...).", options: [["Drag in the list", "Top = in front."], ["Per view", "Each view keeps its own order."]] },
+  "ced-finish": { title: "Character Editor · Finish", intro: "The character is ready.", options: [["Save to My characters", "Keeps it in the Characters list for other scenes."], ["Done", "Puts it on the canvas."]] },
+  "m3": {
+    title: "3D Motion",
+    intro: "Motions from the 3D library played on your 2D character, seen from any angle; poses with the 3D widget; motion recording.",
+    options: [
+      ["Pose with the 3D widget", "Drag a joint in the widget: IK = a hand / foot pulls its limb, FK = the bone turns."],
+      ["Motion record", "The timeline plays from the playhead while you drag a bone / hand / foot: your moves are keyed."],
+      ["Put it on the timeline", "A motion starts at the playhead; loops repeat it; blend in eases from the current pose."],
+      ["Camera projection", "The angle the 3D motion is seen from (0 front, 90 right side, 180 back).", { k: "char", who: "stick", vary: { p: "view", v: [0, 45, 90, 135, 180, 270], l: ["0 front", "45", "90 side", "135", "180 back", "270"] } }],
+      ["Turning", "When the 3D body turns, the character's 360 views switch by themselves."],
+      ["Motion", "Ground offset, contacts, travel, speed."],
+      ["Body", "How much of the motion each part takes (100% = all)."],
+      ["Camera", "The scene camera follows the character (smooth, lead)."],
+    ],
+    anim: [["Turnaround", "Camera projection keyed 0 -> 360.", { k: "char", who: "stick", turn: true }]],
+  },
+  "free-bones": {
+    title: "Free bones (Animate)",
+    intro: "Bones and pins on ANY object or part - a tail, a flag, a plant - then pose them (🤸 Pose bones) and add springs.",
+    options: [["Bone tools", "Click, click... = a chain of bones on the object; Add Pin holds an area still; Edit drags joints."], ["Pose", "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead."], ["Bones list", "Every bone: rename, select, delete."], ["Bone display", "Show / colour / size / opacity of the bones."]],
+  },
+  "fb-spring": { title: "Free bones · Spring", intro: "Bones in a spring group lag and wobble when their parent moves - tails, ears, hair, antennas.", options: [["Groups", "Pick bones, + group."], ["Bounciness / Speed / Gravity", "How long it wobbles, how fast, how it sags."], ["Presets", "Stiff, Firm, Default, Loose, Jelly."]] },
   "char-modes": {
     title: "Character modes & selecting parts",
     intro: "Object, Edit and Pose modes for the characters on the canvas, and how to pick several body parts at once.",
-    options: [["Object (Tab)", "A click selects the whole character: move, size, turn."], ["Edit (Tab)", "One part at a time: points, colours, details; the other parts fade."], ["Pose (Ctrl+Tab)", "Bones, IK, keys, the pose & animation library."], ["Shift+click a part", "Adds that body part (head, arm, leg...) to the selection instead of the whole character. Shift+click a selected part removes it."], ["Alt+click a selected part", "Takes it out of the selection."], ["Shift+click a part of the selected character", "Swaps the whole character for just that part."], ["Double-click", "Opens the Character Editor."]],
+    options: [["Object (Tab)", "A click selects the whole character: move, size, turn.", { k: "char", mode: "object" }], ["Edit (Tab)", "One part at a time: points, colours, details; the other parts fade.", { k: "char", mode: "edit", part: "arm" }], ["Pose (Ctrl+Tab)", "Bones, IK, keys, the pose & animation library.", { k: "char", mode: "pose", pose: { uaR: -150, faR: -40 } }], ["Shift+click a part", "Adds that body part (head, arm, leg...) to the selection instead of the whole character. Shift+click a selected part removes it."], ["Alt+click a selected part", "Takes it out of the selection."], ["Shift+click a part of the selected character", "Swaps the whole character for just that part."], ["Double-click", "Opens the Character Editor."]],
     tips: ["Parts picked this way stay in the character: bones and Attach keep working."],
   },
   "create-layers": { title: "Layers (Create step)", intro: "The named body parts of the new character - what you draw goes into the picked part.", options: [["Pick a part", "New shapes go into it."], ["Drag", "Order (top of the list = in front)."], ["Alt+drag", "A copy with its drawing."], ["Double-click", "Rename."], ["+ Part / 🗑 Part", "Add / remove parts."]] },
   "create-symmetry": { title: "Symmetry", intro: "Draw the left half: the right half follows live (lighter); arm_L shapes mirror into arm_R.", options: [["Symmetry on / off", "The live mirror."], ["Make real", "The mirrored half becomes its own shapes."], ["Line here", "Move the mirror axis."]] },
 };
-const ALIAS: Record<string, string> = { brushset: "brush", "ch-toolopt-brush": "brush", "dt-brush": "brush", "tool-paintbrush": "brush", "tool-eraser": "paint-layers", "ch-toolopt-liq": "liquify", "dt-liq": "liquify", "tool-liquify": "liquify", "ch-toolopt-xform": "transform", "dt-xform": "transform", "tool-xform": "transform", pens: "tool-pen" };
+const ALIAS: Record<string, string> = { "ch-pose2": "ch-pose", "ch-inview2": "ch-inview", "ced-how": "ced-start", "ced-import": "ced-start", "ced-parts": "ced-attach", "ced-viewsbg": "ced-views", "m3-pose": "m3", "m3-record": "m3", "m3-timeline": "m3", "m3-proj": "m3", "m3-turning": "m3", "m3-motion": "m3", "m3-body": "m3", "m3-camera": "m3", "fb-tools": "free-bones", "fb-pose": "free-bones", "fb-list": "free-bones", "fb-display": "free-bones", brushset: "brush", "ch-toolopt-brush": "brush", "dt-brush": "brush", "tool-paintbrush": "brush", "tool-eraser": "paint-layers", "ch-toolopt-liq": "liquify", "dt-liq": "liquify", "tool-liquify": "liquify", "ch-toolopt-xform": "transform", "dt-xform": "transform", "tool-xform": "transform", pens: "tool-pen" };
 export const guideFor = (id: string): Guide | undefined => G[ALIAS[id] ?? id];
 export const guideIds = () => Object.keys(G);

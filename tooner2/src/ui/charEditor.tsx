@@ -2,6 +2,7 @@
 // character in 6 clear steps - ① Import (an SVG, art from the canvas or the stick person) · ② Skeleton (template cards, fit the joints,
 // add / delete bones, auto-fit to named parts) · ③ Attach parts (drag the part slots onto bones; box / Ctrl select several and attach them
 // together) · ④ IK / FK (bone settings, several bones at once) · ⑤ Bend & mesh (V3) · ⑥ 360 views (V4: each part per view, core/views.ts).
+import { GuideButton } from "./guideView";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
@@ -168,7 +169,7 @@ function ImportPanel({ id, onMade, compact }: { id: Id | null; onMade: (id: Id, 
   const fromArt = () => { if (!rigSelFn || !loose.length) { S().say("Select the pieces you drew on the canvas first, then open ＋ New character"); return; } const r = rigSelFn(S().doc.scene, loose, "biped"); if (!r.id) return; S().setScene(detachAll(r.scene, r.id), "Character from the canvas art"); S().select([r.id]); onMade(r.id, ""); };
   const stick = () => { const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length, x = s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 220, r = addStickPerson(s0, x, s0.frame.h * 0.85); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().setTool("bones"); onMade(r.id, ""); };
   const parts = id ? partOrder(sc, id) : [];
-  if (compact) return <div className="ced-card cc-start"><h4>Or start from</h4><div className="ced-btns">
+  if (compact) return <div className="ced-card cc-start"><h4><GuideButton id="ced-start" />Or start from</h4><div className="ced-btns">
     <button className="ced-import-svg" title="A complete SVG character: groups named Head, Body, arm_L…" onClick={() => file.current?.click()}>📥 Import SVG…</button>
     <button className="ced-use-sel" disabled={!loose.length} title="The pieces that were selected on the canvas when the editor opened" onClick={fromArt}>{loose.length ? `Canvas art (${shapes})` : "Canvas art (none selected)"}</button>
     <button className="ced-stick char-add-stick" onClick={stick}>☺ Stick person</button></div>
@@ -176,7 +177,7 @@ function ImportPanel({ id, onMade, compact }: { id: Id | null; onMade: (id: Id, 
   return <div className="ced-import">
     {!id ? <div className="ced-start">
       <div className={"ced-card ced-drop" + (over ? " over" : "")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void fromSvg(e.dataTransfer.files?.[0]); }}>
-        <div className="big">📥</div><h4>Import an SVG</h4><p>Drop the file here or pick it. Groups named head, torso, arm_l, hand_r… become parts.</p>
+        <div className="big">📥</div><h4><GuideButton id="ced-start" />Import an SVG</h4><p>Drop the file here or pick it. Groups named head, torso, arm_l, hand_r… become parts.</p>
         <button className="pri ced-import-svg" onClick={() => file.current?.click()}>Choose SVG file…</button>
         <input ref={file} type="file" accept=".svg,image/svg+xml" hidden className="ced-svg-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void fromSvg(f); }} /></div>
       <div className="ced-card"><div className="big">🖌</div><h4>Use art from the canvas</h4><p>Select the pieces you drew on the canvas first.</p><button className="ced-use-sel" disabled={!loose.length} onClick={fromArt}>{loose.length ? `Use selected art (${shapes} shape${shapes === 1 ? "" : "s"})` : "Nothing selected"}</button></div>
@@ -191,7 +192,7 @@ function ImportPanel({ id, onMade, compact }: { id: Id | null; onMade: (id: Id, 
 function CharacterCard({ id }: { id: Id }) {
   const n = useApp((s) => s.doc.scene.nodes[id]), [nm, setNm] = useState(n?.name ?? ""); useEffect(() => setNm(n?.name ?? ""), [n?.name]); if (!n) return null;
   const size = Math.round(Math.abs(n.t.sy) * 100);
-  return <div className="ced-card"><h4>Character</h4>
+  return <div className="ced-card"><h4><GuideButton id="ced-character" />Character</h4>
     <label className="ced-row"><span>Name</span><input className="ced-char-name" value={nm} onChange={(e) => setNm(e.target.value)} onBlur={() => nm.trim() && nm !== n.name && S().setScene({ ...S().doc.scene, nodes: { ...S().doc.scene.nodes, [id]: { ...n, name: nm.trim() } } }, "Rename character")} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></label>
     <label className="ced-row"><span>Size</span><span className="ced-sv"><input type="range" className="ced-char-size" min={10} max={300} value={size} onChange={(e) => { const k = Number(e.target.value) / 100, c = S().doc.scene.nodes[id]; S().setScene({ ...S().doc.scene, nodes: { ...S().doc.scene.nodes, [id]: { ...c, t: { ...c.t, sx: Math.sign(c.t.sx || 1) * k, sy: k } } } }, "Character size", "csize:" + id); }} /><em>{size}%</em></span></label>
   </div>;
@@ -542,8 +543,8 @@ function EditorWindow({ id }: { id: Id }) {
         {step === "import" ? <><HowCard /><CharacterCard id={id} /></> : null}
         {step === "skeleton" || step === "bones" ? <div className="ced-card ced-skel-tabs"><div className="ced-btns"><button data-sub="skeleton" className={step === "skeleton" ? "on" : ""} onClick={() => go("skeleton")}>🦴 Bones</button><button data-sub="bones" className={step === "bones" ? "on" : ""} onClick={() => go("bones")}>✋ IK / FK</button></div></div> : null}
         {step === "skeleton" ? <>
-          <div className="ced-card"><h4>Skeleton</h4><div className="ced-tpls">{TEMPLATES.map((t) => <button key={t.id} data-tpl={t.id} className={"ced-tpl" + ((rig.template ?? "custom") === t.id ? " on" : "")} title={t.label} onClick={() => pickTemplate(t.id)}>{t.id === "custom" ? <span className="plus">➕</span> : templatePic(t.id)}<b>{TPL_LABEL[t.id] ?? t.label}</b></button>)}</div></div>
-          <div className="ced-card"><h4>Fit it to the art</h4><p className="ced-p">✥ drag joints onto your art · ➕ add bones (drag from a joint) · 🗑 delete. Snap catches joints and a grid.</p>
+          <div className="ced-card"><h4><GuideButton id="ced-skeleton" />Skeleton</h4><div className="ced-tpls">{TEMPLATES.map((t) => <button key={t.id} data-tpl={t.id} className={"ced-tpl" + ((rig.template ?? "custom") === t.id ? " on" : "")} title={t.label} onClick={() => pickTemplate(t.id)}>{t.id === "custom" ? <span className="plus">➕</span> : templatePic(t.id)}<b>{TPL_LABEL[t.id] ?? t.label}</b></button>)}</div></div>
+          <div className="ced-card"><h4><GuideButton id="ced-skeleton" />Fit it to the art</h4><p className="ced-p">✥ drag joints onto your art · ➕ add bones (drag from a joint) · 🗑 delete. Snap catches joints and a grid.</p>
             {rig.template === "biped" ? <button className="pri ced-autofit" title="Moves the arm, leg, spine and head joints onto the parts named arm_*, leg_*, torso, head, hand_* (front view)" onClick={() => { const out = autoFitPerson(S().doc.scene, id); if (out === S().doc.scene) { S().say("Auto-fit needs parts named torso, head, arm_l / arm_r, leg_l / leg_r (see ? Guide)"); return; } S().setScene(out, "Auto-fit skeleton"); S().say("Joints moved onto the named parts - check them and drag any that are off"); }}>Auto-fit to the parts' shapes</button> : null}</div>
         </> : null}
         {step === "attach" ? <>{ed.sels.length > 1 ? <MultiPartPanel id={id} rig={rig} /> : <PartPanel id={id} rig={rig} />}<OrderPanel id={id} rig={rig} /></> : null}
@@ -551,12 +552,12 @@ function EditorWindow({ id }: { id: Id }) {
         {step === "finish" ? <FinishPanel id={id} rig={rig} fin={fin} setFin={setFin} /> : null}
         {step === "views" ? <><ViewsSide id={id} /><ViewsPanel id={id} rig={rig} ghost={ghostOn} setGhost={(on) => { setGhostOn(on); lsSet("t2.cedGhost", on ? "1" : "0"); }} test={(v, p) => S().setScene(setRig(S().doc.scene, id, (q) => ({ ...q, view: v, pitch: p || undefined })), "View")} done={done} embedded /></> : null}
         {step === "bones" ? <>{ed.bones.length > 1 ? <MultiBonePanel id={id} rig={rig} /> : <BonePanel id={id} rig={rig} />}
-          <div className="ced-card"><h4>Bone helpers</h4>
+          <div className="ced-card"><h4><GuideButton id="ced-skeleton" />Bone helpers</h4>
             <div className="ced-btns"><button className={"ced-d-bones" + (disp.bones ? " on" : "")} onClick={() => setDisp({ bones: !disp.bones })}>Show bones</button><button className={"ced-d-ik" + (disp.ik ? " on" : "")} onClick={() => setDisp({ ik: !disp.ik })}>IK handles</button><button className={"ced-d-pins" + (disp.pins ? " on" : "")} onClick={() => setDisp({ pins: !disp.pins })}>Pins</button></div>
             <div className="ced-row"><span>Colour</span><span className="ced-btns"><button className={disp.color === "side" ? "on" : ""} onClick={() => setDisp({ color: "side" })}>by side</button><button className={"ced-d-one" + (disp.color === "one" ? " on" : "")} onClick={() => setDisp({ color: "one" })}>one</button><input type="color" value={disp.one} onChange={(e) => setDisp({ color: "one", one: e.target.value })} /></span></div>
             <label className="ced-row"><span>Size</span><input type="range" className="ced-d-size" min={0.4} max={2.5} step={0.1} value={disp.size} onChange={(e) => setDisp({ size: Number(e.target.value) })} /></label>
             <label className="ced-row"><span>Opacity</span><input type="range" min={0.2} max={1} step={0.05} value={disp.op} onChange={(e) => setDisp({ op: Number(e.target.value) })} /></label></div>
-          <div className="ced-card"><h4>Test pose</h4><div className="ced-btns"><button className="ced-rest" title="Every bone back to its rest angle, the body back in place, no pins (a test: Done / Cancel restore the pose it had)" onClick={() => { stopMotion(); testSet(() => ({ pose: {}, fw: {}, z: {}, root: undefined, pins: undefined })); }}>↺ Rest pose</button><button className="ced-mirror" title="The pose seen in a mirror (left <-> right)" onClick={() => testSet((q) => mirrorPose(q))}>⇋ Mirror</button><button className={"ced-motion" + (moving ? " on" : "")} onClick={startMotion}>{moving ? "⏹ Stop" : "▶ Test motion"}</button></div></div>
+          <div className="ced-card"><h4><GuideButton id="ced-skeleton" />Test pose</h4><div className="ced-btns"><button className="ced-rest" title="Every bone back to its rest angle, the body back in place, no pins (a test: Done / Cancel restore the pose it had)" onClick={() => { stopMotion(); testSet(() => ({ pose: {}, fw: {}, z: {}, root: undefined, pins: undefined })); }}>↺ Rest pose</button><button className="ced-mirror" title="The pose seen in a mirror (left <-> right)" onClick={() => testSet((q) => mirrorPose(q))}>⇋ Mirror</button><button className={"ced-motion" + (moving ? " on" : "")} onClick={startMotion}>{moving ? "⏹ Stop" : "▶ Test motion"}</button></div></div>
         </> : null}
       </div>
       <div className="ced-foot">
@@ -618,7 +619,7 @@ export function autoFitPerson(s: Scene, charId: Id): Scene {
 // ③ several parts selected: attach them all (each by its name, or to one bone), rigid / bending, detach
 function MultiPartPanel({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), sels = useCharEditor((q) => q.sels).filter((q) => sc.nodes[q]?.parent === id), [to, setTo] = useState("byname"), [bend, setBend] = useState(false);
-  return <div className="ced-card ced-multi"><h4>{sels.length} parts selected</h4><p className="ced-p">{sels.map((q) => sc.nodes[q]?.name).join(", ")}</p>
+  return <div className="ced-card ced-multi"><h4><GuideButton id="ced-attach" />{sels.length} parts selected</h4><p className="ced-p">{sels.map((q) => sc.nodes[q]?.name).join(", ")}</p>
     <label className="ced-row"><span>Attach to</span><select className="ced-multi-to" value={to} onChange={(e) => setTo(e.target.value)}><option value="byname">each by its name (or nearest)</option>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
     <div className="ced-row"><span>Bend</span><span className="ced-seg"><button className={!bend ? "on" : ""} onClick={() => setBend(false)}>Rigid</button><button className={"ced-multi-bend" + (bend ? " on" : "")} onClick={() => setBend(true)}>Bend</button></span></div>
     <div className="ced-btns"><button className="pri ced-multi-attach" onClick={() => { const s1 = attachParts(S().doc.scene, id, sels, to === "byname" ? undefined : to); S().setScene(bendParts(s1, id, sels, bend), `Attach ${sels.length} parts`); S().say(`${sels.length} parts attached${bend ? " (bending)" : ""}`); }}>Attach</button><button className="ced-multi-detach" onClick={() => { let s1 = S().doc.scene; for (const q of sels) s1 = detachPart(s1, id, q); S().setScene(s1, `Detach ${sels.length} parts`); }}>Detach</button></div>
@@ -659,11 +660,11 @@ const ROLE_LABEL: Partial<Record<Role, string>> = { root: "root (hips)", upperAr
 function BonePanel({ id, rig }: { id: Id; rig: Rig }) {
   const bid = useCharEditor((q) => q.bone), b = bid ? rig.bones.find((q) => q.id === bid) : null, [nm, setNm] = useState(b?.name ?? "");
   useEffect(() => setNm(b?.name ?? ""), [bid, b?.name]);
-  if (!b) return <div className="ced-card"><h4>Selected bone</h4><p className="ced-p">Click a bone (✋ Pose) to see its settings · drag a box on empty space to select several.</p></div>;
+  if (!b) return <div className="ced-card"><h4><GuideButton id="ced-skeleton" />Selected bone</h4><p className="ced-p">Click a bone (✋ Pose) to see its settings · drag a box on empty space to select several.</p></div>;
   const name = (q: string) => rig.bones.find((x) => x.id === q)?.name ?? q, chain = ikChain(rig, b.id), ik = isIkEnd(rig, b), lower = chain ? rig.bones.find((q) => q.id === chain[1]) : null;
   const lim = b.min !== undefined || b.max !== undefined, two = twoAngles(rig) && !!b.parent, fwLim = b.fwMin !== undefined || b.fwMax !== undefined;
   const num = (v: string, d: number) => (Number.isFinite(Number(v)) && v.trim() !== "" ? Number(v) : d);
-  return <div className="ced-card ced-bone" data-bone={b.id}><h4>Selected bone</h4>
+  return <div className="ced-card ced-bone" data-bone={b.id}><h4><GuideButton id="ced-skeleton" />Selected bone</h4>
     <label className="ced-row"><span>Name</span><input className="ced-bone-name" value={nm} onChange={(e) => setNm(e.target.value)} onBlur={() => nm.trim() && nm !== b.name && setBone(id, b.id, { name: nm.trim() }, "Rename bone")} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></label>
     <label className="ced-row" title="What the bone is: the pose / animation library and the auto-attach use it"><span>Role</span><select className="ced-role" value={b.role} onChange={(e) => setBone(id, b.id, { role: e.target.value as Role }, "Bone role")}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}</select></label>
     <div className="ced-row"><span>Side</span><span className="ced-seg">{(["R", "C", "L"] as Side[]).map((sd) => <button key={sd} data-side={sd} className={"ced-side-btn" + (b.side === sd ? " on" : "")} onClick={() => setBone(id, b.id, { side: sd }, "Bone side")}>{sd === "C" ? "middle" : sd === "L" ? "left" : "right"}</button>)}</span></div>
@@ -685,10 +686,10 @@ function BonePanel({ id, rig }: { id: Id; rig: Rig }) {
 // ③ the selected part: its bone, bending, detach
 function PartPanel({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), sel = useCharEditor((q) => q.sel), n = sel ? sc.nodes[sel] : null;
-  if (!sel || !n || n.parent !== id) return <div className="ced-card"><h4>Selected part</h4><p className="ced-p">Click a part (a slot or on the art) to see its settings · Ctrl+click or drag a box to select several.</p></div>;
+  if (!sel || !n || n.parent !== id) return <div className="ced-card"><h4><GuideButton id="ced-attach" />Selected part</h4><p className="ced-p">Click a part (a slot or on the art) to see its settings · Ctrl+click or drag a box to select several.</p></div>;
   const pr = rig.parts.find((q) => q.node === sel);
   const bend = (on: boolean) => { if (!pr) return; const bl = pr.skin ? pr.skin.bones : limbPair(rig, pr.bone) ?? skinNeighbours(rig, pr.bone); S().setScene(setPartSkin(S().doc.scene, id, sel, on, 0.5, on ? bl : undefined), on ? "Bend with joints" : "Rigid part"); };      // V3: a new bend starts Round (step ⑤ sets it)
-  return <div className="ced-card ced-part" data-part={sel}><h4>Selected part · <span className="ced-part-name">{n.name}</span></h4>
+  return <div className="ced-card ced-part" data-part={sel}><h4><GuideButton id="ced-attach" />Selected part · <span className="ced-part-name">{n.name}</span></h4>
     {!pr ? <p className="ced-p ced-free">Not attached: drag its slot onto a bone.</p> : <>
       <label className="ced-row"><span>Bone</span><select className="ced-bone" value={pr.bone} onChange={(e) => S().setScene(attachTo(S().doc.scene, id, sel, e.target.value), "Attach")}>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       <label className="ced-check"><input type="checkbox" className="ced-bend" checked={!!pr.skin} onChange={(e) => bend(e.target.checked)} /> Bend with joints</label>
@@ -749,7 +750,7 @@ function FinishPanel({ id, rig, fin, setFin }: { id: Id; rig: Rig; fin: { name: 
   const sc = useApp((s) => s.doc.scene), thumb = useMemo(() => charThumb(sc, id), [sc, id]), sid = (sc.nodes[id]?.extra as { myChar?: string } | undefined)?.myChar;
   const views = Object.keys(rig.vt ?? {}).length, bends = rig.parts.filter((p) => p.skin).length, unattached = partOrder(sc, id).filter((q) => !rig.parts.some((p) => p.node === q)).length;
   const exp = () => { const c = packCharacter(S().doc.scene, id, fin.name); if (c) void saveText(c.name.replace(/[^\w\- ]+/g, "_") + ".t2char.json", JSON.stringify(c, null, 1)).then((p) => p && S().say("Exported: " + p)); };
-  return <div className="ced-card ced-finish"><h4>Your character is ready</h4>
+  return <div className="ced-card ced-finish"><h4><GuideButton id="ced-finish" />Your character is ready</h4>
     <div className="ced-fin-pic"><img src={"data:image/svg+xml;utf8," + encodeURIComponent(thumb)} width={100} height={100} alt="" /><span className="dim">front view, 100 × 100</span></div>
     <label className="ced-row"><span>Name</span><input className="ced-fin-name" value={fin.name} onChange={(e) => setFin({ ...fin, name: e.target.value })} /></label>
     <label className="ced-check ced-fin-check"><input type="checkbox" className="ced-fin-save" checked={fin.save} onChange={(e) => setFin({ ...fin, save: e.target.checked })} /> Save to My characters{sid && sid !== "base" ? " (updates the saved one)" : ""} (listed under ＋ New character…)</label>
@@ -766,7 +767,7 @@ function ViewsPanel({ id, rig, ghost, setGhost, test, done, embedded }: { id: Id
   const order = partOrder(sc, id), layer = (front: boolean) => { if (!part) return; const next = moveInOrder(order, [part], front ? null : order.find((q) => q !== part) ?? null); if (next.join() !== order.join()) S().setScene(setPartOrder(S().doc.scene, id, next), front ? "To front (this view)" : "To back (this view)"); };
   const PV = makers?.partViews;
   return <>
-    <div className="ced-card ced-vcard"><h4>Body view <span className="ced-h-note">{viewName(key)}</span></h4>
+    <div className="ced-card ced-vcard"><h4><GuideButton id="ced-views" />Body view <span className="ced-h-note">{viewName(key)}</span></h4>
       <TurnGrid view={rig.view} pitch={rig.pitch ?? 0} owned={setKeys(rig.vt)} snap className="ced-vgrid" dotClass="ced-vdot" onSet={(v, p) => test(v, p)} />
       <div className="ced-btns"><button className="ced-v-mirror" disabled={mk === key} title="This view's settings onto its mirror view (left <-> right), every part" onClick={() => { write((vt) => mirrorView(vt, key), "Mirror view"); S().say(`${viewName(key)} copied mirrored to ${viewName(mk)}`); }}>⇋ Mirror to {TURN_NAME[mirrorTurn(t)]}</button>
         <button className="ced-v-copy" title="This view's settings onto the two views next to it (same row), every part" onClick={() => { write((vt) => copyToNeighbours(vt, key), "Copy to neighbours"); S().say(`${viewName(key)} copied to the views next to it`); }}>→ Copy to neighbours</button></div>
@@ -778,16 +779,16 @@ function ViewsPanel({ id, rig, ghost, setGhost, test, done, embedded }: { id: Id
       <label className="ced-row"><span>Turn</span><span className="ced-sv"><input type="range" className="ced-v-r" min={-180} max={180} step={1} value={o.r ?? 0} onChange={(e) => set({ r: +e.target.value }, "Turn in view", "voff:" + part + key + "r")} /><em>{Math.round(o.r ?? 0)}°</em></span></label>
       <div className="ced-btns"><button className={"ced-v-hide" + (eff.h > 0.5 ? " on" : "")} onClick={() => set({ h: eff.h > 0.5 ? 0 : 1 }, eff.h > 0.5 ? "Show in view" : "Hide in view")}>{eff.h > 0.5 ? "👁 Show here" : "👁 Hide here"}</button><button className="ced-v-reset" disabled={!rig.vt?.[key]?.[part]} onClick={() => write((vt) => resetOff(vt, key, part), "Reset view")}>↺ Reset this view</button></div>
       {!rig.vt?.[key]?.[part] && (eff.x || eff.y || eff.s !== 1 || eff.r) ? <p className="ced-p">Now blended from the views next to it - move it to give it its own setting here.</p> : null}</div>
-      : <div className="ced-card"><h4>Part</h4><p className="ced-p">Click a part on the stage (or its slot on top). Drag it to move it in this view; its scale, turn and hide are here.</p></div>}
-    {<div className="ced-card ced-vdraw"><h4>Drawing in this view</h4>{part && PV ? <PV id={id} rig={rig} part={part} onView={(v) => test(v, rig.pitch ?? 0)} /> : <p className="ced-p">Pick a part for its own drawing per view (a profile nose, a hand seen from the side...).</p>}
+      : <div className="ced-card"><h4><GuideButton id="ced-views" />Part</h4><p className="ced-p">Click a part on the stage (or its slot on top). Drag it to move it in this view; its scale, turn and hide are here.</p></div>}
+    {<div className="ced-card ced-vdraw"><h4><GuideButton id="ced-views" />Drawing in this view</h4>{part && PV ? <PV id={id} rig={rig} part={part} onView={(v) => test(v, rig.pitch ?? 0)} /> : <p className="ced-p">Pick a part for its own drawing per view (a profile nose, a hand seen from the side...).</p>}
       {embedded ? null : <div className="ced-btns"><button className="ced-studio" title="Draw this character's views on the canvas: the strip of views on top, the other parts faint (closes the editor, keeps your work)" onClick={() => { const f = makers?.studio; done(); f?.(id); }}>🎨 Views studio…</button></div>}</div>}
-    {part ? <div className="ced-card"><h4>Layer in this view <span className="ced-h-note">{VIEW_NAMES[nearestSlot(viewSide(rig.view).a)]}</span></h4><div className="ced-btns"><button className="ced-v-front" onClick={() => layer(true)}>▲ To front</button><button className="ced-v-back" onClick={() => layer(false)}>▼ To back</button></div></div> : null}
+    {part ? <div className="ced-card"><h4><GuideButton id="ced-views" />Layer in this view <span className="ced-h-note">{VIEW_NAMES[nearestSlot(viewSide(rig.view).a)]}</span></h4><div className="ced-btns"><button className="ced-v-front" onClick={() => layer(true)}>▲ To front</button><button className="ced-v-back" onClick={() => layer(false)}>▼ To back</button></div></div> : null}
   </>;
 }
 function BendPanel({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), sel = useCharEditor((q) => q.sel), joint = useCharEditor((q) => q.joint), [mesh, setMesh] = useState(meshView.on);
   const n = sel ? sc.nodes[sel] : null, p = sel ? rig.parts.find((q) => q.node === sel) : undefined, name = (b: string) => rig.bones.find((q) => q.id === b)?.name ?? b;
-  if (!sel || !n || n.parent !== id) return <div className="ced-card"><h4>Bend &amp; mesh</h4><p className="ced-p">Pick a part at the top: ✓ = it bends with its joints, rigid = it moves with one bone.</p></div>;
+  if (!sel || !n || n.parent !== id) return <div className="ced-card"><h4><GuideButton id="ced-bend" />Bend &amp; mesh</h4><p className="ced-p">Pick a part at the top: ✓ = it bends with its joints, rigid = it moves with one bone.</p></div>;
   if (!p) return <div className="ced-card"><h4>{n.name}</h4><p className="ced-p">Not attached yet: attach it in step ③ first.</p></div>;
   const set = (patch: Partial<Skin>, label: string, key?: string) => S().setScene(setPartBend(S().doc.scene, id, sel, patch), label, key ?? null);
   const turn = (on: boolean) => { if (on === !!p.skin) return; S().setScene(setPartSkin(S().doc.scene, id, sel, on, 0.5, on ? limbPair(rig, p.bone) ?? skinNeighbours(rig, p.bone) : undefined), on ? "Bend with joints" : "Rigid part"); };
@@ -795,7 +796,7 @@ function BendPanel({ id, rig }: { id: Id; rig: Rig }) {
     <div className="ced-row"><span>Joints</span><span className="ced-seg"><button className={"ced-bends" + (p.skin ? " on" : "")} onClick={() => turn(true)}>Bends</button><button className={"ced-rigid" + (!p.skin ? " on" : "")} onClick={() => turn(false)}>Rigid</button></span></div></div>;
   if (!p.skin) return <>{head}<div className="ced-card"><p className="ced-p">Rigid: it moves with {name(p.bone)} only. Bends = it bends over its joints (an arm, a leg, a tail: drawn as one shape).</p></div></>;
   const ids = [...new Set([p.bone, ...p.skin.bones])], order = chainOf(rig.bones, ids), o = bendOpts(p.skin);
-  if (!order) return <>{head}<div className="ced-card"><h4>Bend</h4><p className="ced-p">Its bones are not one chain (e.g. a body over the spine and both arms): it bends the simple way.</p>
+  if (!order) return <>{head}<div className="ced-card"><h4><GuideButton id="ced-bend" />Bend</h4><p className="ced-p">Its bones are not one chain (e.g. a body over the spine and both arms): it bends the simple way.</p>
     <label className="ced-row"><span>Smoothness</span><span className="ced-sv"><input type="range" className="ced-soft" min={0} max={1} step={0.05} value={p.skin.soft} onChange={(e) => set({ soft: +e.target.value }, "Bend smoothness", "soft:" + sel)} /><em>{p.skin.soft.toFixed(2)}</em></span></label></div></>;
   const jl = order.slice(1), cur = jl.includes(joint ?? "") ? joint! : jl[0], up = order[order.indexOf(cur) - 1], z = o.zones[cur];
   const zoneSet = (k: "a" | "b", v: number) => set({ shape: "custom", zones: { ...o.zones, [cur]: { ...z, [k]: v } } }, "Bend zone", "bendzone:" + sel + cur + k);
@@ -807,14 +808,14 @@ function BendPanel({ id, rig }: { id: Id; rig: Rig }) {
     S().setScene(s1, "Bend settings to every bending part"); S().say(k ? `The bend settings of ${n.name} copied to ${k} more bending part${k > 1 ? "s" : ""}` : "No other part bends yet");
   };
   return <>{head}
-    <div className="ced-card"><h4>Bend shape</h4><div className="ced-shapes">{(["elbow", "round", "rubber"] as BendShape[]).map((k) => <button key={k} data-shape={k} className={"ced-shape" + (o.shape === k ? " on" : "")} title={k === "elbow" ? "A short, tight bend (a real elbow / knee)" : k === "round" ? "A round bend, a bit of the bones on both sides" : "The whole limb curves like a rubber hose"} onClick={() => set(presetPatch(k, ids), "Bend shape: " + BEND_PRESETS[k].label)}><svg width="62" height="42" viewBox="0 0 70 46"><path d={SHAPE_ICON[k][0]} fill="none" stroke="#e0574f" strokeWidth="9" strokeLinecap="round" strokeLinejoin={SHAPE_ICON[k][1] as "round" | "miter"} /></svg><b>{BEND_PRESETS[k].label}</b></button>)}</div>{o.shape === "custom" ? <p className="ced-p">Your own settings (the zone / smoothness were changed).</p> : null}</div>
-    <div className="ced-card"><h4>Bend zone <span className="ced-h-note">{name(up)} ● {name(cur)}</span></h4>
+    <div className="ced-card"><h4><GuideButton id="ced-bend" />Bend shape</h4><div className="ced-shapes">{(["elbow", "round", "rubber"] as BendShape[]).map((k) => <button key={k} data-shape={k} className={"ced-shape" + (o.shape === k ? " on" : "")} title={k === "elbow" ? "A short, tight bend (a real elbow / knee)" : k === "round" ? "A round bend, a bit of the bones on both sides" : "The whole limb curves like a rubber hose"} onClick={() => set(presetPatch(k, ids), "Bend shape: " + BEND_PRESETS[k].label)}><svg width="62" height="42" viewBox="0 0 70 46"><path d={SHAPE_ICON[k][0]} fill="none" stroke="#e0574f" strokeWidth="9" strokeLinecap="round" strokeLinejoin={SHAPE_ICON[k][1] as "round" | "miter"} /></svg><b>{BEND_PRESETS[k].label}</b></button>)}</div>{o.shape === "custom" ? <p className="ced-p">Your own settings (the zone / smoothness were changed).</p> : null}</div>
+    <div className="ced-card"><h4><GuideButton id="ced-bend" />Bend zone <span className="ced-h-note">{name(up)} ● {name(cur)}</span></h4>
       {jl.length > 1 ? <div className="ced-chips">{jl.map((q) => <button key={q} data-j={q} className={"ced-joint" + (q === cur ? " on" : "")} onClick={() => useCharEditor.setState({ joint: q })}>{name(order[order.indexOf(q) - 1])} ● {name(q)}</button>)}</div> : null}
       <label className="ced-row"><span>Above joint</span><span className="ced-sv"><input type="range" className="ced-zone-a" min={2} max={95} step={1} value={Math.round(z.a * 100)} onChange={(e) => zoneSet("a", +e.target.value / 100)} /><em>{Math.round(z.a * 100)}%</em></span></label>
       <label className="ced-row"><span>Below joint</span><span className="ced-sv"><input type="range" className="ced-zone-b" min={2} max={95} step={1} value={Math.round(z.b * 100)} onChange={(e) => zoneSet("b", +e.target.value / 100)} /><em>{Math.round(z.b * 100)}%</em></span></label>
       <label className="ced-row" title="How round the curve is (0 = a tight corner, 1 = a wide round curve)"><span>Smoothness</span><span className="ced-sv"><input type="range" className="ced-smooth ced-soft" min={0} max={1} step={0.05} value={o.smooth} onChange={(e) => set({ shape: "custom", smooth: +e.target.value }, "Bend smoothness", "smooth:" + sel)} /><em>{o.smooth.toFixed(2)}</em></span></label>
       <label className="ced-row" title="100 % = the part keeps its width all through the bend; lower = the inside of a sharp bend squashes instead of folding over"><span>Keep thickness</span><span className="ced-sv"><input type="range" className="ced-keep" min={0} max={100} step={1} value={Math.round(o.keep * 100)} onChange={(e) => set({ keep: +e.target.value / 100 }, "Keep thickness", "keep:" + sel)} /><em>{Math.round(o.keep * 100)}%</em></span></label></div>
-    <div className="ced-card"><h4>Mesh points</h4>
+    <div className="ced-card"><h4><GuideButton id="ced-bend" />Mesh points</h4>
       <label className="ced-row" title="Rows of mesh points in each bend zone (more = a smoother curve)"><span>In the bend</span><span className="ced-sv"><input type="range" className="ced-mesh-bend" min={2} max={16} step={1} value={o.mesh.bend} onChange={(e) => meshSet("bend", +e.target.value)} /><em>{o.mesh.bend}</em></span></label>
       <label className="ced-row" title="Rows outside the bend zones (they stay rigid: few are enough)"><span>Elsewhere</span><span className="ced-sv"><input type="range" className="ced-mesh-rest" min={1} max={8} step={1} value={o.mesh.rest} onChange={(e) => meshSet("rest", +e.target.value)} /><em>{o.mesh.rest}</em></span></label>
       <label className="ced-row" title="Columns across the part"><span>Across</span><span className="ced-sv"><input type="range" className="ced-mesh-across" min={1} max={12} step={1} value={o.mesh.across} onChange={(e) => meshSet("across", +e.target.value)} /><em>{o.mesh.across}</em></span></label>
@@ -837,7 +838,7 @@ function OrderPanel({ id, rig }: { id: Id; rig: Rig }) {
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
-  return <div className="ced-card"><h4>Layer order <span className="ced-h-note">{VIEW_NAMES[nearestSlot(viewSide(rig.view).a)]} view</span></h4>
+  return <div className="ced-card"><h4><GuideButton id="ced-order" />Layer order <span className="ced-h-note">{VIEW_NAMES[nearestSlot(viewSide(rig.view).a)]} view</span></h4>
     <div className="ced-order">{order.map((q) => <div key={q} data-order={q} className={"ced-order-row" + (pick.includes(q) ? " on" : "") + (over === q ? " over" : "")} onPointerDown={(e) => down(e, q)}>≡ {sc.nodes[q]?.name}</div>)}
       <div data-order="end" className={"ced-order-end" + (over === "end" ? " over" : "")}>(drop here = in front)</div></div>
     <p className="ced-p">Top = at the back. Drag a row onto another to put it behind that one; Ctrl+click several to move them together.</p>

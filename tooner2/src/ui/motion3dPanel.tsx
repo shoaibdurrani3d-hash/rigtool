@@ -5,6 +5,7 @@
 // source + settings + range): click it on the timeline to change it live, or remove it. The 3D camera (projection) is keyable (track
 // rig.m3cam on the character). Pose tab: pose with the widget (FK / IK) + the Pose mode cards + Copy / Paste; Motion record keys bone
 // drags while the timeline plays.
+import { GuideButton } from "./guideView";
 import React, { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { useApp } from "./store";
@@ -308,10 +309,10 @@ function PoseTab({ id, cards }: { id: Id; cards: React.ReactNode }) {
   const copy = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; poseClip = capturePose(r); S().say("Pose copied - go to another frame (or character) and Paste"); };
   const paste = () => { if (!poseClip) { S().say("Copy a pose first"); return; } const c = poseClip, s0 = S().doc.scene; let s1 = setRig(s0, id, (r) => ({ ...r, pose: { ...r.pose, ...c.pose }, fw: { ...(r.fw ?? {}), ...c.fw }, root: { ...(r.root ?? { x: 0, y: 0 }), ...c.root } })); if (useBones.getState().autoKey) s1 = keyRigChanges(s0, s1, id, S().frame, true); S().setScene(s1, "Paste pose"); };
   return <>
-    <div className="ced-card"><h4>Pose with the 3D widget<Q t="Drag a joint in the 3D widget on the canvas: IK = a hand / foot pulls its arm / leg, FK = the bone turns. Seen from any angle (orbit the widget). Auto-key keys it at the playhead." /></h4>
+    <div className="ced-card"><h4><GuideButton id="m3" />Pose with the 3D widget<Q t="Drag a joint in the 3D widget on the canvas: IK = a hand / foot pulls its arm / leg, FK = the bone turns. Seen from any angle (orbit the widget). Auto-key keys it at the playhead." /></h4>
       <div className="ced-row"><span>Drag</span><span className="ced-seg m3-ikfk2"><button className={wid.ik ? "on" : ""} onClick={() => useM3.setState((s) => ({ wid: { ...s.wid, ik: true } }))}>IK hands / feet</button><button className={!wid.ik ? "on" : ""} onClick={() => useM3.setState((s) => ({ wid: { ...s.wid, ik: false } }))}>FK one bone</button></span></div>
       <div className="ced-btns"><button className="m3-copy" onClick={copy}>Copy pose</button><button className="m3-paste" onClick={paste}>Paste pose</button></div></div>
-    <div className={"ced-card m3-rec" + (rec.state ? " on" : "")}><h4>Motion record<Q t="The timeline plays from the playhead; drag a bone / hand / foot (canvas or widget) and it is keyed on every frame while you hold it. Let go and drag another one on the next pass. Reduce keeps the fewest keys within about a degree." /></h4>
+    <div className={"ced-card m3-rec" + (rec.state ? " on" : "")}><h4><GuideButton id="m3" />Motion record<Q t="The timeline plays from the playhead; drag a bone / hand / foot (canvas or widget) and it is keyed on every frame while you hold it. Let go and drag another one on the next pass. Reduce keeps the fewest keys within about a degree." /></h4>
       <div className="ced-row"><span>Speed</span><span className="ced-seg m3-recrate">{[0.25, 0.5, 1].map((q) => <button key={q} className={rec.rate === q ? "on" : ""} onClick={() => setRec({ rate: q })}>{q}×</button>)}</span></div>
       <Chk cls="m3-countin" on={rec.countIn} set={(v) => setRec({ countIn: v })} label="1 s count-in" />
       <Chk cls="m3-recloop" on={rec.loop} set={(v) => setRec({ loop: v })} label="Loop the range" note="a pass each time round" />
@@ -337,7 +338,7 @@ export function Motion3DSide({ poseCards }: { poseCards: React.ReactNode }) {
       <div className="ced-btns"><button className="pri m3-apply" onClick={applySession}>{sess.isNew ? "✓ Add to timeline" : "✓ Apply changes"}</button><button className="m3-cancel" onClick={cancelSession}>Cancel</button>{editing ? <button className="danger m3-remove" onClick={removeSessionBand}>✕ Remove</button> : null}</div></div> : null}
     {tab === "motions" ? <>
       <MotionList />
-      <div className="ced-card"><h4>Put it on the timeline<Q t="A motion starts at the playhead; loops repeat it (a turn keeps going); blend in eases from the pose the character has there. Each added motion is a band on the character's timeline row: click it to change it." /></h4>
+      <div className="ced-card"><h4><GuideButton id="m3" />Put it on the timeline<Q t="A motion starts at the playhead; loops repeat it (a turn keeps going); blend in eases from the pose the character has there. Each added motion is a band on the character's timeline row: click it to change it." /></h4>
         <div className="ced-row"><span>Start at</span><span>frame {sess ? o.start : frame} {sess ? "" : "(playhead)"}</span></div>
         <Sl cls="m3-loops" label="Loops" v={o.loops} min={1} max={12} fmt={(v) => String(v)} set={(v) => setO({ loops: v })} />
         <Sl cls="m3-blend" label="Blend in" v={o.blend} min={0} max={24} fmt={(v) => v + " f"} set={(v) => setO({ blend: v })} />
@@ -345,17 +346,17 @@ export function Motion3DSide({ poseCards }: { poseCards: React.ReactNode }) {
         <p className="ced-p">Pick a motion: it plays on the canvas from the playhead. ✓ Add to timeline keeps it as a band; then move the playhead and add the next one.</p></div>
     </> : tab === "pose" ? <PoseTab id={id} cards={poseCards} />
     : tab === "proj" ? <>
-      <div className="ced-card m3-proj"><h4>Camera projection<Q t="The angle the 3D motion is seen from. 0 = the front, 90 = the right side, 180 = the back, -90 = the left side (a side-scroller). ◆ keys it: then each frame is seen from its keyed angle." /></h4><p className="ced-p">Seen from above: the character faces the front (down); drag 🎥 round it (here or in the 3D widget)</p>
+      <div className="ced-card m3-proj"><h4><GuideButton id="m3" />Camera projection<Q t="The angle the 3D motion is seen from. 0 = the front, 90 = the right side, 180 = the back, -90 = the left side (a side-scroller). ◆ keys it: then each frame is seen from its keyed angle." /></h4><p className="ced-p">Seen from above: the character faces the front (down); drag 🎥 round it (here or in the 3D widget)</p>
         <div className="m3-center"><Dial proj={proj} set={setProj} /></div>
         <Sl cls="m3-angle" label="Angle" v={Math.round(proj)} min={-180} max={180} fmt={(v) => Math.round(v) + "°"} set={setProj} extra={<button className={"m3-camkey" + (hasKey ? " on" : keyed.length ? " part" : "")} title={hasKey ? "Remove the 3D camera key here" : "Key the 3D camera at the playhead"} onClick={(e) => { e.preventDefault(); toggleCamKey(); }}>◆</button>} />
         <div className="m3-ticks"><span>-180</span><span>-90</span><span>0</span><span>90</span><span>180</span></div>
         <div className="ced-btns m3-pchips">{CHIPS.map(([v, l]) => <button key={v} data-proj={v} className={Math.round(proj) === v ? "on" : ""} onClick={() => setProj(v)}>{l}</button>)}</div>
         <p className="ced-p">{keyed.length ? `3D camera keyed (${keyed.length} key${keyed.length > 1 ? "s" : ""}, timeline row "3D camera"): changing the angle keys it at the playhead.` : "◆ = key the camera here; key another angle at another frame and the camera turns between them while the motion plays."}</p></div>
-      <div className="ced-card"><h4>Turning<Q t="When the 3D body turns, the 2D character turns too: its 360 views (step 6) switch by themselves." /></h4>
+      <div className="ced-card"><h4><GuideButton id="m3" />Turning<Q t="When the 3D body turns, the 2D character turns too: its 360 views (step 6) switch by themselves." /></h4>
         <Chk cls="m3-turnwith" on={o.turnWith} set={(v) => setO({ turnWith: v })} label="Turn with the motion" note="views switch" />
         <Chk cls="m3-lockhip" on={o.lockHip} set={(v) => setO({ lockHip: v })} label="Lock to hip" note="no broken spins" />
         <p className="ced-p">{src?.kind === "lib" || !turns ? "This motion does not turn its body. " : ""}On: when the 3D body turns (a turn-around walk, a spin), the 2D character turns too and shows its side / back views. Lock to hip: the camera follows every turn of the hips exactly.</p></div>
-    </> : tab === "motion" ? <div className="ced-card"><h4>Motion<Q t="Ground offset, contacts, travel and speed." /></h4>
+    </> : tab === "motion" ? <div className="ced-card"><h4><GuideButton id="m3" />Motion<Q t="Ground offset, contacts, travel and speed." /></h4>
       <Sl cls="m3-ground" label="Ground offset" v={o.ground} min={-30} max={30} fmt={(v) => String(v)} set={(v) => setO({ ground: v })} />
       <Chk cls="m3-foot" on={o.footContact} set={(v) => setO({ footContact: v })} label="Foot contact" note="planted feet never slide" />
       <Chk cls="m3-hand" on={o.handContact} set={(v) => setO({ handContact: v })} label="Hand contact" note="push / climb: hands stay" />
@@ -363,7 +364,7 @@ export function Motion3DSide({ poseCards }: { poseCards: React.ReactNode }) {
       <Chk cls="m3-flip" on={o.flip} set={(v) => setO({ flip: v })} label="Flip body" note="the same motion, the other way" />
       <Sl cls="m3-speed" label="Speed" v={o.speed} min={0.25} max={3} step={0.05} fmt={(v) => v.toFixed(1) + "×"} set={(v) => setO({ speed: v })} />
       <p className="ced-p">Ground offset: lower = crouched, higher = bouncy. Foot contact pins a foot on the frames it stands.</p></div>
-    : tab === "body" ? <div className="ced-card"><h4>Body <span className="ced-h-note">motion offset</span><Q t="How much of the motion each part takes (100% = all of it). Z axis: walking toward the camera makes the character bigger." /></h4>
+    : tab === "body" ? <div className="ced-card"><h4><GuideButton id="m3" />Body <span className="ced-h-note">motion offset</span><Q t="How much of the motion each part takes (100% = all of it). Z axis: walking toward the camera makes the character bigger." /></h4>
       <Sl cls="m3-neck" label="Neck" v={o.neck} min={0} max={200} fmt={pct} set={(v) => setO({ neck: v })} />
       <Sl cls="m3-torso" label="Torso" v={o.torso} min={0} max={200} fmt={pct} set={(v) => setO({ torso: v })} />
       <Sl cls="m3-hip" label="Hip" v={o.hip} min={0} max={200} fmt={pct} set={(v) => setO({ hip: v })} />
@@ -371,7 +372,7 @@ export function Motion3DSide({ poseCards }: { poseCards: React.ReactNode }) {
       <Sl cls="m3-zamount" label="Z amount" v={o.zAmount} min={50} max={1000} step={10} fmt={(v) => String(v)} set={(v) => setO({ zAmount: v })} />
       <Chk cls="m3-footrot" on={o.footRot} set={(v) => setO({ footRot: v })} label="Foot rotation" note="off for a flat front view" />
       <Chk cls="m3-back" on={o.backChar} set={(v) => setO({ backChar: v })} label="Back character" note="walking backwards: back views" /></div>
-    : <div className="ced-card"><h4>Camera<Q t="The scene camera follows the character; smooth = how softly, lead = how far ahead it looks." /></h4>
+    : <div className="ced-card"><h4><GuideButton id="m3" />Camera<Q t="The scene camera follows the character; smooth = how softly, lead = how far ahead it looks." /></h4>
       <Chk cls="m3-track" on={o.track} set={(v) => setO({ track: v })} label="Camera tracking" note="the scene camera follows" />
       <div className="ced-row"><span>Follow</span><span className="ced-seg m3-follow"><button className={o.follow === "x" ? "on" : ""} onClick={() => setO({ follow: "x" })}>X only</button><button className={o.follow === "xy" ? "on" : ""} onClick={() => setO({ follow: "xy" })}>X + Y</button></span></div>
       <Sl cls="m3-smooth" label="Smooth" v={o.smooth} min={0} max={2} step={0.05} fmt={(v) => v.toFixed(1) + " s"} set={(v) => setO({ smooth: v })} />

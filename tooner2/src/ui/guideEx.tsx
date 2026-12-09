@@ -4,8 +4,8 @@
 // shape preset, a motion clip, Softness or Spring look exactly as they will on the canvas. An option with `vary` is drawn 3+ times
 // (low / middle / high value); a motion example plays as a loop (+ a strip of frames, for the printed PDF). ▶ Try it puts the settings on
 // the current brush / the selected object.
-import { useEffect, useMemo, useRef } from "react";
-import type { Ex, ExBrush, ExFfd, ExPaint } from "./guides";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Ex, ExBrush, ExChar, ExFfd, ExPaint } from "./guides";
 import { fullRecipe, loadTipImg, paintBrushStroke, type DabRecipe } from "../core/brushEngine";
 import { base, BRUSH_PRESETS } from "./brushLib";
 import { brush, brushChanged, recipeOf, type BrushSettings } from "./brushTool";
@@ -16,9 +16,9 @@ import { fieldOf, ffdPoint } from "../core/ffd";
 import { FFD_SHAPES_ALL, shapePts } from "../core/ffdShapes";
 import { addFfdLayer, applyClip, writeFfdKey } from "../core/ffdScene";
 import { worldAt } from "../core/freeBones";
-import { affApply, type Aff } from "../core/geom";
+import { affApply, worldAff, type Aff } from "../core/geom";
 import { falloff, useFfdEd } from "./ffdEditor";
-import type { Scene } from "../core/types";
+import type { Scene, SceneNode } from "../core/types";
 import { useApp } from "./store";
 
 type O = Record<string, unknown>;
@@ -141,6 +141,7 @@ function FfdFilm({ ex }: { ex: ExFfd }) {
 function Pic({ ex }: { ex: Ex }) {
   if (ex.k === "brush") return <BrushPic ex={ex} />;
   if (ex.k === "paint") return <PaintPic ex={ex} />;
+  if (ex.k === "char") return <CharPic ex={ex} />;
   return <FfdPic ex={ex} />;
 }
 export function ExView({ ex, big }: { ex: Ex; big?: boolean }) {
@@ -153,6 +154,7 @@ export function tryEx(ex: Ex): string {
   const S = useApp.getState();
   if (ex.k === "brush") { const { s, r } = brushOf(ex); Object.assign(brush, { kind: "paint", art: undefined }, s, { dab: r }); void loadTipImg(r.tipImg); brushChanged(); S.setTool("paintbrush"); return "Brush set - paint on the canvas"; }
   if (ex.k === "paint") { Object.assign(brush, { raster: true, rasterMode: ex.mode, lockAlpha: !!ex.lock }); brushChanged(); S.setTool("paintbrush"); return "Raster brush in " + ex.mode; }
+  if (ex.k === "char") return tryChar(ex);
   const t = S.selection[0]; if (!t || !S.doc.scene.nodes[t]) return "Select an object first, then ▶ Try it";
   let sc = S.doc.scene, id: string | null = null; const f = S.frame;
   if (ex.clip) { const r = applyClip(sc, t, ex.clip, f); if (r) { sc = r.scene; id = r.id; } }
@@ -166,4 +168,87 @@ export function tryEx(ex: Ex): string {
   if (!id) return "Could not apply it"; S.setScene(sc, "Guide: try it"); useFfdEd.getState().set({ layer: id, sel: [] });
   if (S.mode !== "animate") useApp.setState({ mode: "animate", tool: "ffd" }); else S.setTool("ffd");
   return "Added to " + (sc.nodes[t]?.name ?? "the object") + " at frame " + f + " - press Space to play";
+}
+
+// ---------------- Character ----------------
+// the two ready-made characters, made once (the same way the Character panel adds them), in a scene of their own
+const charCache = new Map<string, Promise<{ s: Scene; id: string }>>();
+function charBase(who: "base" | "stick"): Promise<{ s: Scene; id: string }> {
+  let p = charCache.get(who);
+  if (!p) { p = (async () => {
+    if (who === "stick") { const { addStickPerson } = await import("../core/stickPerson"); const r = addStickPerson(emptyScene(), 0, 0); return { s: r.scene, id: r.id }; }
+    const [{ importCharacter }, { autoFitPerson }, { attachRest }, { BASE_CHARACTER_SVG }] = await Promise.all([import("../modes/character"), import("./charEditor"), import("../core/charImport"), import("../data/baseCharacter")]);
+    const r = importCharacter(emptyScene(), BASE_CHARACTER_SVG, "biped"); if (!r.id) throw new Error("base character");
+    return { s: attachRest(autoFitPerson(r.scene, r.id), r.id).scene, id: r.id };
+  })(); charCache.set(who, p); }
+  return p;
+}
+type CharPicData = { paths: { d: string; fill: string; stroke: string; w: number; op: number }[]; box: { x0: number; y0: number; x1: number; y1: number } | null; bones: [number, number, number, number][] };
+export async function charPic(ex: ExChar, t = 0): Promise<CharPicData> {
+  const [{ s, id }, R, { shapesOf }, { editFade }, { bendPreset }, SK] = await Promise.all([charBase(ex.who ?? "base"), import("../core/rig"), import("../core/myChars"), import("./charMode"), import("../core/bend"), import("../core/skin")]);
+  const mesh = SK.skinMode.mesh; SK.skinMode.mesh = false;      // the canvas bends skinned parts on the GPU (a warp); a picture needs the bent outline: the same bend on the CPU
+  try { return charPicIn(ex, t, s, id, R, shapesOf, editFade, bendPreset); } finally { SK.skinMode.mesh = mesh; }
+}
+type RigM = typeof import("../core/rig");
+function charPicIn(ex: ExChar, t: number, s: Scene, id: string, R: RigM, shapesOf: typeof import("../core/myChars").shapesOf, editFade: typeof import("./charMode").editFade, bendPreset: typeof import("../core/bend").bendPreset): CharPicData {
+  const k = ex.pk ?? 1, sw = Math.sin(t * Math.PI * 2);
+  let s2 = R.setRig(s, id, (r0) => {
+    let r = { ...r0, view: ex.turn ? t * 360 : ex.view ?? 0, pitch: ex.pitch ?? 0, pose: { ...r0.pose }, fw: { ...(r0.fw ?? {}) } };
+    for (const [b, v] of Object.entries(ex.pose ?? {})) r.pose[b] = v * k;
+    for (const [b, v] of Object.entries(ex.swing ?? {})) r.pose[b] = (r.pose[b] ?? 0) + v * sw;
+    for (const [b, v] of Object.entries(ex.fw ?? {})) r.fw[b] = v;
+    if (ex.mirror) r = { ...r, ...R.mirrorPose(r) };
+    if (ex.bend || ex.zone !== undefined) r = { ...r, parts: r.parts.map((q) => { if (!q.skin) return q; const pr = bendPreset((ex.bend ?? q.skin.shape ?? "round") as never, q.skin.bones); return { ...q, skin: { ...q.skin, ...pr, ...(ex.zone !== undefined ? { shape: "custom" as const, zones: Object.fromEntries(q.skin.bones.map((b) => [b, { a: ex.zone!, b: ex.zone! }])) } : {}) } }; }) };
+    return r;
+  });
+  if (ex.mode === "edit") {      // Edit mode: the other parts fade (editFade fades the part groups; the picture reads each shape's own opacity, so the shapes in them fade here)
+    const ch = s2.nodes[id], pid = ch && ch.kind === "group" ? ch.children.find((c) => new RegExp(ex.part ?? "arm_L", "i").test(s2.nodes[c]?.name ?? "")) : undefined, nodes = { ...s2.nodes };
+    const fade = (q: string) => { const n = nodes[q]; if (!n) return; if (n.kind === "group") n.children.forEach(fade); else nodes[q] = { ...n, opacity: n.opacity * 0.2 } as SceneNode; };
+    if (ch && ch.kind === "group" && pid) { for (const c of ch.children) if (c !== pid) fade(c); s2 = { ...s2, nodes }; } void editFade;
+  }
+  const { paths, box: b0 } = shapesOf(s2, id), bones: [number, number, number, number][] = [], ch = s2.nodes[id];
+  let box = b0; void ch;
+  if (ex.focus?.length) {      // zoom onto these bones (an arm: its shoulder, elbow, wrist, hand) - the bend is big enough to see
+    const rig = R.rigOf(s2.nodes[id])!, M = R.poseBones(R.viewRig(rig), R.viewSide(rig.view).a), W = worldAff(s2, s2.nodes[id], false), P: [number, number][] = [];
+    for (const b of ex.focus) { const m = M.get(b); if (m) P.push(affApply(W, m[4], m[5])); }
+    if (P.length >= 2) { const xs = P.map((q) => q[0]), ys = P.map((q) => q[1]), L = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), m = L * 0.45; box = { x0: Math.min(...xs) - m, y0: Math.min(...ys) - m, x1: Math.max(...xs) + m, y1: Math.max(...ys) + m }; }
+  }
+  if (ex.bones || ex.mode === "pose") {      // the skeleton as the Pose tool shows it: each bone from its joint to its child's joint
+    const rig = R.rigOf(s2.nodes[id])!, M = R.poseBones(R.viewRig(rig), R.viewSide(rig.view).a), W = worldAff(s2, s2.nodes[id], false);
+    for (const b of rig.bones) { if (!b.parent) continue; const a = M.get(b.parent), c = M.get(b.id); if (!a || !c) continue; const p = affApply(W, a[4], a[5]), q = affApply(W, c[4], c[5]); bones.push([p[0], p[1], q[0], q[1]]); }
+  }
+  return { paths, box, bones };
+}
+function CharPic({ ex, w: w0, h: h0 }: { ex: ExChar; w?: number; h?: number }) {
+  const w = w0 ?? (ex.focus ? 150 : 104), h = h0 ?? (ex.focus ? 120 : 150);
+  const [d, setD] = useState<CharPicData | null>(null), [vb, setVb] = useState<string | null>(null), moving = !!(ex.turn || ex.swing);
+  useEffect(() => {
+    let live = true, timer = 0, t = 0;
+    const once = async () => { const q = await charPic(ex, t); if (!live) return; setD(q);
+      setVb((old) => { if (old && moving) return old; const b = q.box; if (!b) return "0 0 100 100"; const bw = b.x1 - b.x0, bh = b.y1 - b.y0, m = Math.max(bw, bh) * (moving ? 0.28 : ex.focus ? 0.15 : 0.08), W = Math.max(bw + 2 * m, (bh + 2 * m) * (w / h)), H = W * (h / w); return ex.focus ? `${(b.x0 + b.x1) / 2 - W / 2} ${(b.y0 + b.y1) / 2 - H / 2} ${W} ${H}` : `${(b.x0 + b.x1) / 2 - W / 2} ${b.y1 + m - H} ${W} ${H}`; });
+      if (moving) { t = (t + 1 / 36) % 1; timer = window.setTimeout(() => void once(), 1000 / 12); } };
+    void once().catch(() => undefined); return () => { live = false; window.clearTimeout(timer); };
+  }, [ex, moving, w, h]);
+  return <svg className="gx-pic gx-char" width={w} height={h} viewBox={vb ?? "0 0 100 100"} style={ex.who === "stick" ? { background: "#2c313c" } : undefined}>{d ? <>
+    {d.paths.map((p, i) => <path key={i} d={p.d} fill={p.fill} fillRule="evenodd" stroke={p.stroke} strokeWidth={p.w} opacity={p.op} />)}
+    {d.bones.map(([x0, y0, x1, y1], i) => <g key={"b" + i}><line x1={x0} y1={y0} x2={x1} y2={y1} stroke="#2f6fd0" strokeWidth={4} strokeLinecap="round" opacity={0.85} vectorEffect="non-scaling-stroke" /><circle cx={x1} cy={y1} r={3} fill="#fff" stroke="#2f6fd0" vectorEffect="non-scaling-stroke" /></g>)}
+  </> : null}</svg>;
+}
+// ▶ Try it on a character example: the selected character takes the pose / view / bend shape (one undo step)
+function tryChar(ex: ExChar): string {
+  const S = useApp.getState(); let id: string | null = null;
+  for (let n: SceneNode | undefined = S.doc.scene.nodes[S.selection[0] ?? ""]; n; n = n.parent ? S.doc.scene.nodes[n.parent] : undefined) if ((n.extra as { rig?: unknown } | undefined)?.rig) { id = n.id; break; }
+  if (!id) return "Select a character first, then ▶ Try it";
+  void Promise.all([import("../core/rig"), import("../core/bend")]).then(([R, B]) => {
+    const s = R.setRig(useApp.getState().doc.scene, id!, (r0) => {
+      let r = { ...r0, pose: { ...r0.pose }, fw: { ...(r0.fw ?? {}) } }; const ids = new Set(r.bones.map((b) => b.id));
+      for (const [b, v] of Object.entries(ex.pose ?? {})) if (ids.has(b)) r.pose[b] = v * (ex.pk ?? 1);
+      for (const [b, v] of Object.entries(ex.fw ?? {})) if (ids.has(b)) r.fw[b] = v;
+      if (ex.view !== undefined) r.view = ex.view; if (ex.pitch !== undefined) r.pitch = ex.pitch; if (ex.mirror) r = { ...r, ...R.mirrorPose(r) };
+      if (ex.bend) r = { ...r, parts: r.parts.map((q) => (q.skin ? { ...q, skin: { ...q.skin, ...B.bendPreset(ex.bend as never, q.skin.bones) } } : q)) };
+      return r;
+    });
+    useApp.getState().setScene(s, "Guide: try it");
+  });
+  return "Done on the selected character (Ctrl+Z undoes it)";
 }

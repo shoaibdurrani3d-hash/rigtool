@@ -1603,3 +1603,15 @@ VISUAL GUIDES G1 2026-12-09 (owner approved mockup: "show an example of how each
     brush-bar, paint-layers. New FFD Editor guides (📖 on every FFD section): ffd-presets, ffd-modify, ffd-falloff, ffd-keys,
     ffd-layers, ffd-clips, ffd-mine, ffd-spring. Next stages: Character, then Environment / Look / Lights, then the rest.
   - Test: browser guidesvis.cjs. Not checked: Save as PDF printing of the canvases.
+
+VISUAL GUIDES G2 2026-12-09 (Character):
+  - ExChar (guides.ts): the base character (bending arms / legs) or the stick person (5 drawn views) through the real rig - pose (bone id
+    -> degrees; base character: uaR + = right arm up / out, - = across the chest), fw, view, pitch, bend shape / zone of the skinned
+    parts, Edit fade, skeleton lines, zoom onto bones (focus), turn / swing loops. guideEx charPic: setRig + shapesOf (myChars, now
+    exported) with skinMode.mesh off while drawing (the canvas bends skinned parts as a GPU warp; the picture needs the CPU outline).
+    ▶ Try it: the pose / view / bend shape on the selected character (one undo step).
+  - New guides: ch-pose, ch-bone, ch-turns, ch-turn, ch-lib, ch-stage, ch-sprites, ch-parts, ch-inview, ch-look, ch-draw, ch-props,
+    ch-face, ch-build (📖 on every Character card: Card() in modes/character.tsx), Character Editor ced-start / ced-character /
+    ced-skeleton / ced-attach / ced-bend / ced-views / ced-order / ced-finish (📖 on its card titles, charEditor.tsx + viewsStep.tsx),
+    m3 (every 3D Motion card), free-bones (fb-tools / fb-pose / fb-list / fb-display) + fb-spring; char-modes got pictures.
+  - Test: browser guideschar.cjs (+ guidesvis.cjs still passes). Text only: face rig, props, 3D Motion, free bones (no pictures yet).

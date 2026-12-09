@@ -669,7 +669,7 @@ function LookCard() {
 }
 // a card of the Character panel: a bold heading (+ ▶ demos on the right) and its settings
 function Card({ id, title, note, demo, children }: { id: string; title: React.ReactNode; note?: string; demo?: string[]; children?: React.ReactNode }) {
-  return <section className="char-card" data-card={id}><h4><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{void demo}</h4>{children}</section>;
+  return <section className="char-card" data-card={id}><h4><GuideButton id={"ch-" + id} /><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{void demo}</h4>{children}</section>;
 }
 // V2: the canvas modes (ui/charMode.ts) + the face rig
 function ModeBar({ mode }: { mode: CharMode }) {
