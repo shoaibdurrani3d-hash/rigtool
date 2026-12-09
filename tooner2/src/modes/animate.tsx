@@ -1,6 +1,7 @@
 // Animate mode (V6 / V6b, Cartoon Animator's animation tools): ▦ FFD Editor (lattice keys, falloff, presets, clips, Spring on FFD),
 // 🦴 Free bones (bones + pins on any object or part), 🤸 Pose bones (FK / IK / move / stretch keys) with Spring groups. The timeline (under
 // the canvas) plays it all; scrubbing, playback and export agree.
+import { GuideButton } from "../ui/guideView";
 import { useApp } from "../ui/store";
 import { ffdTool, FfdPanel } from "../ui/ffdEditor";
 import { boneEditTool, bonePoseTool, BonePanel } from "../ui/boneEditor";
@@ -16,7 +17,7 @@ function Panel() {
   if (tool === "fpose") return <BonePanel pose />;
   const opts = DrawToolOptions({ tool }); if (opts) return opts;
   return <>
-    <h4>Animate</h4>
+    <h4><GuideButton id="animate" />Animate</h4>
     <p className="dim">Select an object, then pick a tool:</p>
     <div className="col anim-start">
       <button onClick={() => useApp.getState().setTool("ffd")}>▦ FFD Editor (F) - bend it with a lattice, presets, clips</button>

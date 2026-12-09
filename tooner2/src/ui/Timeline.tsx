@@ -3,6 +3,7 @@
 // off), current value, add / remove key, previous / next key and its keyframes. Keys: click / Shift+click to select, drag to move, Delete
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold), Ctrl+C / Ctrl+V copy keys and paste them at the playhead (onto
 // another selected layer too), Alt+drag drags out copies. Lights, modifiers and FX layer settings have rows too. Graph: the value curve of a property, keys dragged in value + time.
+import { GuideButton } from "./guideView";
 import { FACE_KEYS } from "../core/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
@@ -249,7 +250,7 @@ export function Timeline() {
   return (
     <div className="t2-timeline" onPointerDown={() => { tl.focus = true; }}>
       <div className="tl-head">
-        <b>Timeline</b>
+        <GuideButton id="timeline" /><b>Timeline</b>
         <button title="Go to start" onClick={() => S().setFrame(0)}>⏮</button>
         <button className="tl-prevkey" title="Previous keyframe (Shift+,)" onClick={() => jump(-1)}>◀◆</button>
         <button className={"tl-play" + (playing ? " on" : "")} title="Play / pause (K)" onClick={() => { ensure(); useApp.setState({ playing: !playing }); }}>{playing ? "⏸" : "▶"}</button>

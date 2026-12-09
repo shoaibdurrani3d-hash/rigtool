@@ -5,6 +5,7 @@
 // 🤸 Pose bones tool: drag a bone = turn it (FK), with IK on dragging a chain's end bone reaches with its parents, Alt + drag = move it,
 // Shift + drag = stretch / squash it, double-click = back to rest. Every pose change is a key at the playhead (ordinary modifier keys).
 // Spring (panel section): spring groups on bones with the 10 presets and every setting; Play shows them react.
+import { GuideButton } from "./guideView";
 import { create } from "zustand";
 import type { Id, Scene } from "../core/types";
 import { newMod, type Modifier } from "../core/mods";
@@ -233,7 +234,7 @@ export function BonePanel({ pose = false }: { pose?: boolean }) {
   const edit = (patch: Partial<Modifier["p"]>, label: string, key?: string) => { if (m) S().setScene(setP(S().doc.scene, m.id, patch), label, key); };
   if (!target) return <div className="bone-panel"><h4>{pose ? "🤸 Pose bones" : "🦴 Free bones"}</h4><p className="dim">Click an object on the canvas (Ctrl+click = one part: a tail, the hair...). {pose ? "" : "Then click, click, click to draw a chain of bones over it; pins hold an area still."}</p></div>;
   return <div className="bone-panel">
-    <h4>{pose ? "🤸 Pose bones" : "🦴 Free bones"} <span className="dim">· {sc.nodes[target].name}</span></h4>
+    <h4><GuideButton id={pose ? "fb-pose" : "fb-tools"} />{pose ? "🤸 Pose bones" : "🦴 Free bones"} <span className="dim">· {sc.nodes[target].name}</span></h4>
     {!pose ? <Section id="fb-tools" title="Bone tools" defaultOpen>
       <div className="row fb-modes">{([["add", "＋ Add Bone (B)"], ["pin", "📍 Add Pin"], ["edit", "✥ Edit"]] as [BMode, string][]).map(([k, l]) => <button key={k} className={be.mode === k ? "on" : ""} data-bmode={k} onClick={() => BE().set({ mode: k })}>{l}</button>)}</div>
       <div className="row"><button onClick={boneOps.remove} disabled={!be.sel}>Remove</button><button onClick={boneOps.clear} disabled={!m}>Clear All</button><button onClick={boneOps.mirror} disabled={!be.sel}>Mirror</button><button onClick={boneOps.duplicate} disabled={!be.sel}>Duplicate</button></div>

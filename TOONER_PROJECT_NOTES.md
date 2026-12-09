@@ -1626,3 +1626,12 @@ VISUAL GUIDES G3 2026-12-09 (Environment, Look & Light):
   - New guides: quick, library, gen-editor (📖 on the Generator tab title), wind, ground, world, turntable, record, shapes, pens (the
     pens -> tool-pen alias removed), samples, la-sun, la-setups, la-lights, la-maps, la-moods, la-air, la-finish, la-palette.
   - Test: browser guidesenv.cjs (+ guidesvis / guideschar still pass). Text only: maps, palette, ground, world, turntable, record.
+
+VISUAL GUIDES G4 2026-12-09 (Animate; owner: VFX / Camera / Export are not built yet - skip them):
+  - ExBones: a stalk with a 3-bone chain through the real bones modifier (ffdParts skin + poseFb + springAt): pose r_ / s_ per bone,
+    Smoothness, a pin, a spring preset while the object slides (move), a sway loop. ExMove: a ball between two keys made with the
+    timeline's own setKey / easeKeys (+ an easing preset fx), drawn with valueAt: a dot per frame (spacing chart) + the ball playing.
+  - Guides: fb-tools, fb-pose (📖 on the Free bones / Pose bones titles; fb-list / fb-display stay on free-bones), fb-spring (pictures,
+    replaces the text one), timeline (📖 on the timeline head), animate (📖 on the Animate start card). ▶ Try it: a spring preset on the
+    selected object's bones (one group over every bone); timeline eases point to the Keys buttons.
+  - Test: browser guidesanim.cjs (+ guidesvis / guideschar / guidesenv pass).

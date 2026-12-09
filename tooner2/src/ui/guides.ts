@@ -15,7 +15,12 @@ export type ExChar = { k: "char"; who?: "base" | "stick"; pose?: Record<string, 
 // golden, dusk, night), then a mood / render preset / style kit / light setup / look patch / sun time / wind on it, drawn by the real
 // renderer (offscreen); wind = a strip of 3 moments
 export type ExScene = { k: "scene"; q?: string; th?: string; mood?: string; preset?: string; kit?: string; setup?: string; look?: Record<string, unknown>; lights?: Record<string, unknown>; sun?: number; wind?: number; crop?: [number, number, number]; lamp?: [number, number]; vary?: Vary };      // lamp = an example point light at this spot of the frame (0..1); lights then changes only it      // lights = a patch on every lamp (not the sun); crop = [x, y, width] of the frame (0..1) to zoom on
-export type Ex = ExBrush | ExPaint | ExFfd | ExChar | ExScene;
+// Free bones: a plant-like stalk with a chain of 3 bones (b1 bottom .. b3 top) through the real bones modifier (pose r_ / s_ / x_ per
+// bone in degrees / size / move, Smoothness soft, pins, spring group preset while the object slides = move)
+export type ExBones = { k: "bones"; r?: number[]; s?: number[]; soft?: number; pin?: boolean; spring?: string; move?: boolean; swing?: number; bones?: boolean; vary?: Vary };
+// a timeline example: a ball moving between two keys (frame 0 -> 18) with this key ease / easing preset; a dot per frame shows the spacing
+export type ExMove = { k: "move"; ease?: string; fx?: string; vary?: Vary };
+export type Ex = ExBrush | ExPaint | ExFfd | ExChar | ExScene | ExBones | ExMove;
 type Row = [string, string] | [string, string, Ex];
 export interface Guide { title: string; intro: string; options: Row[]; looks?: Row[]; anim?: Row[]; tips?: string[] }
 
@@ -426,7 +431,6 @@ const G: Record<string, Guide> = {
     intro: "Bones and pins on ANY object or part - a tail, a flag, a plant - then pose them (🤸 Pose bones) and add springs.",
     options: [["Bone tools", "Click, click... = a chain of bones on the object; Add Pin holds an area still; Edit drags joints."], ["Pose", "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead."], ["Bones list", "Every bone: rename, select, delete."], ["Bone display", "Show / colour / size / opacity of the bones."]],
   },
-  "fb-spring": { title: "Free bones · Spring", intro: "Bones in a spring group lag and wobble when their parent moves - tails, ears, hair, antennas.", options: [["Groups", "Pick bones, + group."], ["Bounciness / Speed / Gravity", "How long it wobbles, how fast, how it sags."], ["Presets", "Stiff, Firm, Default, Loose, Jelly."]] },
   quick: {
     title: "Generators · quick scenes",
     intro: "One click makes a whole scene - sky, far mountains, ground, trees or buildings - in a time of day. Every picture below is a quick scene drawn by the real renderer.",
@@ -512,6 +516,67 @@ const G: Record<string, Guide> = {
     looks: [["Noir", "Saturation -1, contrast +0.35, grain, vignette.", { k: "scene", q: "city", th: "night", look: { grade: { saturation: -1, contrast: 0.35 }, grain: { amount: 0.6, size: 2 }, vignette: 0.7 } }]],
   },
   "la-palette": { title: "Palette", intro: "The scene's colours: new shapes and generators take them.", options: [["Swatches", "Click = the colour for new shapes."], ["Base colour + harmony + Make", "A palette from one colour: analogous, complementary, triad..."], ["🎨 Recolor artwork…", "Recolour the selection (or the scene) on a colour wheel."], ["Extract palette from the scene", "The scene's own colours."], ["Apply palette to the scene", "Swap the scene's colours to the palette."]] },
+  "fb-tools": {
+    title: "Free bones · bone tools",
+    intro: "Put bones on ANY object - a tail, a plant, a flag, hair - then bend it by turning them. Each picture is a stalk with 3 bones up its middle, bent by the real bones modifier.",
+    options: [
+      ["＋ Add Bone (B)", "Click, click, click on the object = a chain of bones (each starts where the last one ended).", { k: "bones", bones: true }],
+      ["📍 Add Pin", "A pin holds that spot still while the bones bend the rest.", { k: "bones", r: [20, 18, 16], vary: { p: "pin", v: [false, true], l: ["No pin", "Pin in the middle"] } }],
+      ["✥ Edit", "Drag joints to fit the bones to the art."],
+      ["Remove / Clear All / Mirror / Duplicate", "Delete the selected bone or every bone; mirror or copy the selected chain."],
+      ["Break / Connect / Insert / Reduce", "Detach a bone from its parent, join it again, split a bone in two, merge two."],
+      ["Smoothness", "How smoothly the art bends between bones: 0 = a sharp hinge, 1 = one soft curve.", { k: "bones", r: [10, 16, 20], vary: { p: "soft", v: [0, 0.5, 1], l: ["0 (sharp)", "0.5", "1 (smooth)"] } }],
+    ],
+    tips: ["Ctrl+click the canvas to put bones on one part of a group (just the tail)."],
+  },
+  "fb-pose": {
+    title: "Pose bones (P)",
+    intro: "Pose the bones; every change is a key at the playhead (the bones' rows are under the modifier in the timeline).",
+    options: [
+      ["Drag a bone", "Turns it - the bones after it follow (FK).", { k: "bones", vary: { p: "r", v: [[0, 0, 0], [10, 15, 20], [-14, 22, 26]], l: ["Rest", "Bend", "S curve"] } }],
+      ["IK", "On: dragging the tip of a chain turns the whole chain to reach."],
+      ["Alt+drag / Shift+drag", "Move a bone / stretch or squash it.", { k: "bones", vary: { p: "s", v: [[1, 1, 1], [1, 1, 1.6], [0.8, 0.8, 0.8]], l: ["1", "Top x1.6", "All x0.8"] } }],
+      ["Double-click / Rest pose (key)", "Back to the rest pose (keyed)."],
+    ],
+    anim: [["Swaying plant", "Key the bones bent left at 0, right at 18, left at 36 - each bone a little more than the one below.", { k: "bones", swing: 30 }]],
+  },
+  "fb-spring": {
+    title: "Free bones · Spring",
+    intro: "Spring bones lag behind and wobble when the object moves - no keys needed. Below: the same stalk slides right and back; only the spring preset changes.",
+    options: [
+      ["Spring on", "Play to see it react."],
+      ["+ Spring group", "The selected bone and its chain (or the first chain) become a group."],
+      ["Presets", "Stiff, Firm, Default, Bouncy, Rubbery, Jelly, Hefty, Floppy, Light, Wispy.", { k: "bones", move: true, vary: { p: "spring", v: ["stiff", "default", "bouncy", "floppy", "jelly"], l: ["Stiff", "Default", "Bouncy", "Floppy", "Jelly"] } }],
+      ["Bounciness / Speed", "How long it wobbles / how fast."],
+      ["Gravity", "Sags down (or floats up) while it swings."],
+      ["Turn limits (cw / ccw)", "How far each bone may swing."],
+      ["Move / Stretch / Squash", "Bones may also shift, stretch and squash (jelly, rubber)."],
+    ],
+    anim: [["Heavy tail", "Hefty: slow, droopy follow-through.", { k: "bones", move: true, spring: "heavy" }], ["Antenna ball", "Bouncy: wobbles several times.", { k: "bones", move: true, spring: "bouncy" }], ["Ribbon / cape", "Light: quick flutter.", { k: "bones", move: true, spring: "light" }]],
+  },
+  timeline: {
+    title: "Timeline",
+    intro: "Keys, playback and timing. The pictures: a ball moving between two keys (frame 0 and 18) - the grey dots show where it is on every frame (the spacing), the orange ball plays it.",
+    options: [
+      ["⏮ ◀◆ ▶ ◆▶ ⏭", "Start, previous key, play / pause (K), next key, end."],
+      ["frame / of / fps", "The playhead, the length, the frame rate."],
+      ["Keys: Linear / Easy ease / Ease in / Ease out / Hold", "How the selected keys move into and out of their values.", { k: "move", vary: { p: "ease", v: ["linear", "ease", "in", "out", "hold"], l: ["Linear", "Easy ease", "Ease in", "Ease out", "Hold"] } }],
+      ["Easing presets", "Overshoot, Elastic, Bounce, Anticipate, Smooth on the segment after a key.", { k: "move", vary: { p: "fx", v: ["overshoot", "elastic", "bounce", "anticipate", "smooth"], l: ["Overshoot", "Elastic", "Bounce", "Anticipate", "Smooth"] } }],
+      ["⏱ stopwatch", "Animate a setting (each row)."],
+      ["◆", "A key at the playhead / remove it."],
+      ["Drag keys / box select / S", "Move keys, select many, scale their timing."],
+      ["Graph editor", "The value curve with Bezier handles."],
+      ["Layer rows", "Each object; modifier rows (FFD, Free bones, lights...) - click an FFD / bones row name to edit it."],
+    ],
+    looks: [["Bouncing drop", "Bounce on the first key.", { k: "move", fx: "bounce" }], ["Pop in", "Overshoot.", { k: "move", fx: "overshoot" }], ["Wind-up", "Anticipate: back a little before it goes.", { k: "move", fx: "anticipate" }]],
+    tips: ["Space or K plays; Shift+, / Shift+. jump between keys; F9 = Easy ease."],
+  },
+  animate: {
+    title: "Animate",
+    intro: "The animation tools for any object or part: the FFD Editor (lattice bends, presets, clips, spring), Free bones (bones and pins on anything) and Pose bones (pose them, springs react). The timeline under the canvas plays it all.",
+    options: [["▦ FFD Editor (F)", "A lattice round the object; every edit is a key."], ["🦴 Free bones (Shift+B)", "Draw bones and pins on the object."], ["🤸 Pose bones (P)", "Pose the bones; springs react when playing."], ["Draw · Paint · Deform", "The same drawing tools as every tab."]],
+    looks: [["Swaying plant", "Free bones + keys.", { k: "bones", swing: 30 }], ["Springy tail", "Free bones + Spring.", { k: "bones", move: true, spring: "heavy" }]],
+  },
   "char-modes": {
     title: "Character modes & selecting parts",
     intro: "Object, Edit and Pose modes for the characters on the canvas, and how to pick several body parts at once.",
@@ -521,6 +586,6 @@ const G: Record<string, Guide> = {
   "create-layers": { title: "Layers (Create step)", intro: "The named body parts of the new character - what you draw goes into the picked part.", options: [["Pick a part", "New shapes go into it."], ["Drag", "Order (top of the list = in front)."], ["Alt+drag", "A copy with its drawing."], ["Double-click", "Rename."], ["+ Part / 🗑 Part", "Add / remove parts."]] },
   "create-symmetry": { title: "Symmetry", intro: "Draw the left half: the right half follows live (lighter); arm_L shapes mirror into arm_R.", options: [["Symmetry on / off", "The live mirror."], ["Make real", "The mirrored half becomes its own shapes."], ["Line here", "Move the mirror axis."]] },
 };
-const ALIAS: Record<string, string> = { "la-cartoon": "la-moods", "ch-pose2": "ch-pose", "ch-inview2": "ch-inview", "ced-how": "ced-start", "ced-import": "ced-start", "ced-parts": "ced-attach", "ced-viewsbg": "ced-views", "m3-pose": "m3", "m3-record": "m3", "m3-timeline": "m3", "m3-proj": "m3", "m3-turning": "m3", "m3-motion": "m3", "m3-body": "m3", "m3-camera": "m3", "fb-tools": "free-bones", "fb-pose": "free-bones", "fb-list": "free-bones", "fb-display": "free-bones", brushset: "brush", "ch-toolopt-brush": "brush", "dt-brush": "brush", "tool-paintbrush": "brush", "tool-eraser": "paint-layers", "ch-toolopt-liq": "liquify", "dt-liq": "liquify", "tool-liquify": "liquify", "ch-toolopt-xform": "transform", "dt-xform": "transform", "tool-xform": "transform" };
+const ALIAS: Record<string, string> = { "la-cartoon": "la-moods", "ch-pose2": "ch-pose", "ch-inview2": "ch-inview", "ced-how": "ced-start", "ced-import": "ced-start", "ced-parts": "ced-attach", "ced-viewsbg": "ced-views", "m3-pose": "m3", "m3-record": "m3", "m3-timeline": "m3", "m3-proj": "m3", "m3-turning": "m3", "m3-motion": "m3", "m3-body": "m3", "m3-camera": "m3", "fb-list": "free-bones", "fb-display": "free-bones", brushset: "brush", "ch-toolopt-brush": "brush", "dt-brush": "brush", "tool-paintbrush": "brush", "tool-eraser": "paint-layers", "ch-toolopt-liq": "liquify", "dt-liq": "liquify", "tool-liquify": "liquify", "ch-toolopt-xform": "transform", "dt-xform": "transform", "tool-xform": "transform" };
 export const guideFor = (id: string): Guide | undefined => G[ALIAS[id] ?? id];
 export const guideIds = () => Object.keys(G);

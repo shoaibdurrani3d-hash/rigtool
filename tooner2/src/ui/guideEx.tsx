@@ -5,7 +5,9 @@
 // (low / middle / high value); a motion example plays as a loop (+ a strip of frames, for the printed PDF). ▶ Try it puts the settings on
 // the current brush / the selected object.
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Ex, ExBrush, ExChar, ExFfd, ExPaint, ExScene } from "./guides";
+import type { Ex, ExBones, ExBrush, ExChar, ExFfd, ExMove, ExPaint, ExScene } from "./guides";
+import { fbDef, poseFb, skinPoint, springAt, SPRING_PRESETS } from "../core/freeBones";
+import { easeKeys, setKey, valueAt } from "../core/anim";
 import { fullRecipe, loadTipImg, paintBrushStroke, type DabRecipe } from "../core/brushEngine";
 import { base, BRUSH_PRESETS } from "./brushLib";
 import { brush, brushChanged, recipeOf, type BrushSettings } from "./brushTool";
@@ -143,6 +145,8 @@ function Pic({ ex }: { ex: Ex }) {
   if (ex.k === "paint") return <PaintPic ex={ex} />;
   if (ex.k === "char") return <CharPic ex={ex} />;
   if (ex.k === "scene") return <SceneEx ex={ex} />;
+  if (ex.k === "bones") return <BonesPic ex={ex} />;
+  if (ex.k === "move") return <MovePic ex={ex} />;
   return <FfdPic ex={ex} />;
 }
 export function ExView({ ex, big }: { ex: Ex; big?: boolean }) {
@@ -157,6 +161,7 @@ export function tryEx(ex: Ex): string {
   if (ex.k === "paint") { Object.assign(brush, { raster: true, rasterMode: ex.mode, lockAlpha: !!ex.lock }); brushChanged(); S.setTool("paintbrush"); return "Raster brush in " + ex.mode; }
   if (ex.k === "char") return tryChar(ex);
   if (ex.k === "scene") { void tryScene(ex); return "Done on the scene (Ctrl+Z undoes it)"; }
+  if (ex.k === "bones" || ex.k === "move") return tryAnim(ex);
   const t = S.selection[0]; if (!t || !S.doc.scene.nodes[t]) return "Select an object first, then ▶ Try it";
   let sc = S.doc.scene, id: string | null = null; const f = S.frame;
   if (ex.clip) { const r = applyClip(sc, t, ex.clip, f); if (r) { sc = r.scene; id = r.id; } }
@@ -314,4 +319,74 @@ export async function tryScene(ex: ExScene): Promise<void> {
   if (ex.wind !== undefined) s = { ...s, wind: { ...s.wind, strength: ex.wind } };
   if (!Object.keys(s.nodes).length) { const { quickScene } = await import("../gen/quick"); s = { ...quickScene((ex.q ?? "forest") as never, (ex.th ?? "day") as never, s), look: s.look, frame: s.frame, palette: s.palette, sun: s.sun, wind: s.wind }; }      // an empty scene: the example's scene too
   S.setScene(s, "Guide: try it");
+}
+
+// ---------------- Free bones ----------------
+// a stalk (art in the object's own space, y down, base at y = 50) with three bones up its middle and the real bones modifier on it
+const STALK: [number, number][] = (() => { const L: [number, number][] = [], R: [number, number][] = []; for (let i = 0; i <= 24; i++) { const t = i / 24, y = 50 - t * 100, w = 13 - t * 9; L.push([-w, y]); R.push([w, y]); } return [...L, ...R.reverse()]; })();
+const BANDS = [40, 20, 0, -20, -40].map((y) => { const w = 13 - ((50 - y) / 100) * 9; return Array.from({ length: 9 }, (_, i) => [-w + (2 * w * i) / 8, y] as [number, number]); });
+function bonesScene(ex: ExBones): Scene {
+  const bones = [{ id: "b1", n: "Bone 1", par: null, h: [0, 50], t: [0, 15] }, { id: "b2", n: "Bone 2", par: "b1", h: [0, 15], t: [0, -20] }, { id: "b3", n: "Bone 3", par: "b2", h: [0, -20], t: [0, -50] }];
+  const p: Record<string, unknown> = { bones: JSON.stringify(bones), pins: JSON.stringify(ex.pin ? [[0, 0]] : []), soft: ex.soft ?? 0.5 };
+  bones.forEach((b, i) => { if (ex.r?.[i]) p["r_" + b.id] = ex.r[i]; if (ex.s?.[i] !== undefined) p["s_" + b.id] = ex.s[i]; });
+  if (ex.spring) { const pr = SPRING_PRESETS.find((q) => q.id === ex.spring) ?? SPRING_PRESETS[2]; p.spr = JSON.stringify([{ id: "g1", name: "Spring", bones: ["b1", "b2", "b3"], preset: pr.id, ...pr.s }]); }
+  const m = newMod("bones", ["o"]); m.p = { ...m.p, ...p } as never;
+  const frames = ex.move ? 48 : 1, tracks = ex.move ? { o: { "t.x": [{ f: 0, v: -28, i: "ease" as const }, { f: 8, v: 28, i: "ease" as const }, { f: 24, v: 28, i: "ease" as const }, { f: 32, v: -28, i: "ease" as const }, { f: 48, v: -28 }] } } as Record<string, Record<string, import("../core/anim").Key[]>> : {};
+  return { ...emptyScene(), nodes: { o: { id: "o", kind: "shape", name: "o", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 26, h: 100 }, fill: null, stroke: null } as never }, root: ["o"], mods: [m], anim: { fps: 24, frames, tracks } };
+}
+function BonesPic({ ex }: { ex: ExBones }) {
+  const ref = useRef<HTMLCanvasElement>(null), w = 104, h = 120, s0 = useMemo(() => bonesScene(ex), [ex]), moving = !!(ex.move || ex.swing);
+  useEffect(() => {
+    const c = ref.current; if (!c) return; const x = c.getContext("2d")!; let f = 0, raf = 0, last = 0;
+    const paint = (fr: number) => {
+      let s = s0; if (ex.swing) { const m = s.mods![0], k = Math.sin((fr / 36) * Math.PI * 2) * ex.swing; s = { ...s, mods: [{ ...m, p: { ...m.p, r_b1: k * 0.4, r_b2: k * 0.7, r_b3: k } as never }] }; }
+      const P = ffdParts(s, "o", fr), W = worldAt(s, "o", fr), sk = P?.fb, k = Math.min(w, h) / 130, map = (q: [number, number]): [number, number] => { const a = sk ? skinPoint(sk, q[0], q[1]) : q, b = affApply(W, a[0], a[1]); return [w / 2 + b[0] * k, h * 0.52 + b[1] * k]; };
+      x.setTransform(2, 0, 0, 2, 0, 0); x.fillStyle = "#fbf8f1"; x.fillRect(0, 0, w, h); x.fillStyle = "#d9d2c0"; x.fillRect(0, h * 0.52 + 50 * k, w, h);
+      x.beginPath(); STALK.forEach((q, i) => { const [u, v] = map(q); if (i) x.lineTo(u, v); else x.moveTo(u, v); }); x.closePath(); x.fillStyle = "#7cc7a4"; x.fill(); x.lineWidth = 1.6; x.strokeStyle = "#2a5a46"; x.stroke();
+      for (const L of BANDS) { x.beginPath(); L.forEach((q, i) => { const [u, v] = map(q); if (i) x.lineTo(u, v); else x.moveTo(u, v); }); x.lineWidth = 1; x.stroke(); }
+      if (ex.bones !== false) {      // the bones as the Bone editor draws them: posed by the same modifier (keys + spring)
+        const m = s.mods![0], pose = poseFb(fbDef(m.p), m.p, springAt(s, m, fr, 24));
+        x.strokeStyle = "#2f6fd0"; x.lineWidth = 2.5; x.lineCap = "round"; for (const b of pose.values()) { const H = affApply(W, b.H[0], b.H[1]), T = affApply(W, b.T[0], b.T[1]); x.beginPath(); x.moveTo(w / 2 + H[0] * k, h * 0.52 + H[1] * k); x.lineTo(w / 2 + T[0] * k, h * 0.52 + T[1] * k); x.stroke(); x.fillStyle = "#fff"; x.beginPath(); x.arc(w / 2 + H[0] * k, h * 0.52 + H[1] * k, 2.5, 0, 7); x.fill(); x.stroke(); }
+        if (ex.pin) { const q = affApply(W, 0, 0); x.fillStyle = "#e8602c"; x.beginPath(); x.arc(w / 2 + q[0] * k, h * 0.52 + q[1] * k, 3.5, 0, 7); x.fill(); }
+      }
+    };
+    if (!moving) { paint(0); return; }
+    const N = ex.move ? 48 : 36, tick = (t: number) => { if (t - last >= 1000 / 24) { last = t; paint(f); f = (f + 1) % N; } raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [s0, ex, moving]);
+  return <canvas ref={ref} width={w * 2} height={h * 2} style={{ width: w, height: h }} className="gx-pic gx-bones" />;
+}
+
+// ---------------- timeline: a ball between two keys ----------------
+function MovePic({ ex }: { ex: ExMove }) {
+  const ref = useRef<HTMLCanvasElement>(null), w = 170, h = 64;
+  const keys = useMemo(() => {      // the keys made by the timeline's own functions: setKey, easeKeys (Keys: Linear / Easy ease / in / out / hold), an easing preset
+    let s: Scene = { ...emptyScene(), nodes: { b: { id: "b", kind: "shape", name: "b", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: 5, ry: 5 }, fill: null, stroke: null } as never }, root: ["b"], anim: { fps: 24, frames: 24, tracks: {} } };
+    s = setKey(setKey(s, "b", "t.x", 0, 0), "b", "t.x", 18, 100);
+    if (ex.ease) s = easeKeys(s, [{ id: "b", p: "t.x", f: 0 }, { id: "b", p: "t.x", f: 18 }], ex.ease as never);
+    const tr = s.anim!.tracks.b["t.x"]; return ex.fx ? tr.map((q) => (q.f === 0 ? { ...q, fx: { k: ex.fx as never } } : q)) : tr;
+  }, [ex]);
+  useEffect(() => {
+    const c = ref.current; if (!c) return; const x = c.getContext("2d")!; let f = 0, raf = 0, last = 0; const X = (v: number) => 12 + (v / 100) * (w - 24);
+    const paint = (fr: number) => {
+      x.setTransform(2, 0, 0, 2, 0, 0); x.fillStyle = "#fbf8f1"; x.fillRect(0, 0, w, h);
+      x.fillStyle = "#9aa0ad"; for (let k = 0; k <= 18; k++) { const v = Number(valueAt(keys, k)); x.beginPath(); x.arc(X(v), 16, 2, 0, 7); x.fill(); }      // the spacing chart: one dot per frame
+      x.strokeStyle = "#d0c8b6"; x.beginPath(); x.moveTo(X(0), 44); x.lineTo(X(100), 44); x.stroke();
+      const v = Number(valueAt(keys, Math.min(fr, 18))); x.fillStyle = "#e8602c"; x.beginPath(); x.arc(X(v), 44, 7, 0, 7); x.fill();
+    };
+    const tick = (t: number) => { if (t - last >= 1000 / 24) { last = t; paint(f); f = (f + 1) % 30; } raf = requestAnimationFrame(tick); };
+    paint(18); raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [keys]);
+  return <canvas ref={ref} width={w * 2} height={h * 2} style={{ width: w, height: h }} className="gx-pic gx-move" />;
+}
+// ▶ Try it on a Free bones / timeline example: a spring preset goes on the selected object's bones (its spring groups); an ease goes on
+// the selected keys (the timeline's own Keys buttons)
+function tryAnim(ex: ExBones | ExMove): string {
+  const S = useApp.getState();
+  if (ex.k === "move") return "Select keys on the timeline, then use its Keys buttons (" + (ex.ease ?? ex.fx) + ")";
+  const t = S.selection[0], m = (S.doc.scene.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === t); if (!m) return "Select an object with Free bones first";
+  const pr = SPRING_PRESETS.find((q) => q.id === ex.spring); if (!pr) return "Nothing to put on";
+  const def = fbDef(m.p), gs = [{ id: "g" + Date.now().toString(36), name: pr.name, bones: def.bones.map((b) => b.id), preset: pr.id, ...pr.s }];
+  S.setScene({ ...S.doc.scene, mods: (S.doc.scene.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: { ...q.p, spr: JSON.stringify(gs), sprOn: true } as never } : q)) }, "Guide: spring " + pr.name);
+  return "Spring " + pr.name + " on its bones - move the object and play";
 }
