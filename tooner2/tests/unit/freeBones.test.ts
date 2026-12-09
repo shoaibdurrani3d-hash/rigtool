@@ -5,7 +5,7 @@ import { addNodes, emptyScene, makeShape } from "../../src/core/doc";
 import { newAnim, setKey } from "../../src/core/anim";
 import type { Scene } from "../../src/core/types";
 import type { Modifier } from "../../src/core/mods";
-import { fbDef, fbSkin, poseFb, skinPoint, springAt, springOf, SPRING_PRESETS, ffdSpringPts } from "../../src/core/freeBones";
+import { fbDef, fbSkin, poseFb, restrictSkin, skinPoint, springAt, springOf, SPRING_PRESETS, ffdSpringPts } from "../../src/core/freeBones";
 import { ffdParts } from "../../src/core/deform";
 
 const bones = JSON.stringify([{ id: "a", n: "Bone 1", par: null, h: [0, 0], t: [100, 0] }, { id: "b", n: "Bone 2", par: "a", h: [100, 0], t: [200, 0] }]);
@@ -63,5 +63,14 @@ describe("V6b free bones", () => {
     expect(Math.abs(pts[1])).toBeGreaterThan(0.01);      // the top row lags (box units)
     expect(Math.abs(pts[(2 * 3) * 2 + 1])).toBeLessThan(1e-9);      // the bottom row is the anchor
     expect(ffdParts(s, sh.id, 5)?.ls.length).toBe(1);
+  });
+  it("Character Mask: a part bound to a bone follows only it (and the bones below); the rest follows the others", () => {
+    const def = fbDef({ bones: JSON.stringify([{ id: "body", n: "Body", par: null, h: [0, 100], t: [0, -100] }, { id: "arm", n: "Arm", par: "body", h: [0, -50], t: [100, -50] }, { id: "hand", n: "Hand", par: "arm", h: [100, -50], t: [130, -50] }]), pins: JSON.stringify([[0, 90]]) } as Modifier["p"]);
+    const sk = fbSkin(def, poseFb(def, { r_arm: 90 } as Modifier["p"]), 300)!;
+    const arm = restrictSkin(sk, { only: ["arm"] })!, rest = restrictSkin(sk, { not: ["arm"] })!;
+    expect(arm.ids).toEqual(["arm", "hand"]); expect(rest.ids).toEqual(["body", "pin", "pin", "pin", "pin"]);
+    const near = [20, -50] as const, a = skinPoint(arm, near[0], near[1]), r = skinPoint(rest, near[0], near[1]);      // a point of the arm close to the body
+    expect(Math.hypot(a[0] - 0, a[1] - -30)).toBeLessThan(1); expect(Math.hypot(r[0] - near[0], r[1] - near[1])).toBeLessThan(1e-6);      // the arm part turns 90° about the shoulder; the body there does not move
+    expect(restrictSkin(sk, undefined)).toBe(sk); expect(restrictSkin(sk, { only: ["nope"] })).toBeNull();
   });
 });

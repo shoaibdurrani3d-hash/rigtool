@@ -1659,3 +1659,24 @@ object you drag and see live what it does to the bones"):
   - Guides: fb-tools (CTA tools, Preview, Wireframe / Density pictures), spring-editor (fb-spring is an alias; Bounciness / Speed /
     Gravity / Limit / Translate pictures via ExBones.set), animate card. ExBones gains set + wire.
   - Tests: browser springed.cjs (new), v6b-animate.cjs (spring via the Spring Editor), guidesanim.cjs; unit freeBones.test.ts.
+
+CHARACTER MASK (CTA Mask Editor) 2026-12-09 (owner: "cut a rasterised image into separate parts and animate them separately"):
+  - 🎭 tool cmask (Shift+M, Animate › Bones group; also Bone Editor › "Mask Editor…"), ui/charMask.tsx + core/charMask.ts. Works on a
+    picture = a rect shape with an image texture fill (imported PNG / JPEG, Paint layer); pictureOf / maskTarget (an applied group, a
+    part inside it, a Null's object).
+  - Session per picture (module Map, kept while the app runs): the decoded source + one mask canvas per part (picture pixel size).
+    Tools: Brush / Eraser (Size in picture px, Hardness, Strength via a stroke buffer composited at Strength), Lasso, Colour threshold
+    (colourSelect: Tolerance = largest channel difference, Contiguous); Alt takes away; Ctrl+Z undoes a stroke (local stack, 30; busy()
+    is always true so the tool gets its keys). Mask colour per part, Mask opacity, Clear, Invert, Switch View (only the current part).
+  - Apply (applyMask): the picture becomes a group that KEEPS the picture's id (bones / FFD / keys / selection stay on it) with one
+    child per layer (back -> front): "base" = the rest of the picture (minus the feathered masks unless Keep under; minus the
+    backdrop if Remove Background = backgroundOf edge flood) + each part cut to its mask's box, placed where it was (centre = pivot;
+    extra.cx / cy remembered so a moved part keeps its offset on re-apply; part node ids kept). extra.cmask = { src texture, k, ox, oy,
+    W, H, layers (mask PNG ids), keep, feather, bg, baseRest }. Old part / mask textures leave the scene on re-apply.
+  - Layer Manager: order ▲ ▼, 👁, 🔒, name, colour, bone. editLayers changes the nodes without new pixels. A part's bone ->
+    node extra.fbBind { only: [bone] }; the base with "Bones no part uses" -> { not: [bound bones] }. freeBones.restrictSkin filters
+    the fb skin by bone (fbSkin now returns ids / pars per entry; pins go with their bone, free pins stay with "not"); used by the
+    renderer's cage warp and deform.ts (CPU path). Cached per skin object.
+  - Guide char-mask (ExMask pictures: a mummy picture cut by colourSelect / backgroundOf: bone turn, hardness, lasso, tolerance,
+    switch view, feather, remove background, keep under, order, a waving arm); animate + fb-tools guides mention it.
+  - Tests: browser cmask.cjs (new); springed / guidesanim / v6b-animate pass; unit freeBones.test.ts (restrictSkin).

@@ -20,7 +20,10 @@ export type ExScene = { k: "scene"; q?: string; th?: string; mood?: string; pres
 export type ExBones = { k: "bones"; r?: number[]; s?: number[]; soft?: number; pin?: boolean; spring?: string; set?: Record<string, number | boolean>; move?: boolean; swing?: number; bones?: boolean; wire?: number; vary?: Vary };      // set = spring settings over the preset; wire = Show Wireframe at this Density
 // a timeline example: a ball moving between two keys (frame 0 -> 18) with this key ease / easing preset; a dot per frame shows the spacing
 export type ExMove = { k: "move"; ease?: string; fx?: string; vary?: Vary };
-export type Ex = ExBrush | ExPaint | ExFfd | ExChar | ExScene | ExBones | ExMove;
+// a Character Mask example: a little picture (a mummy: body, head, red arm) cut by the real mask code (core/charMask colourSelect /
+// backgroundOf): show = what is drawn; turn = the arm part turned (deg) about its shoulder; tol / feather / hard = the setting
+export type ExMask = { k: "mask"; show: "wand" | "brush" | "lasso" | "view" | "cut" | "bg" | "order"; tol?: number; feather?: number; hard?: number; turn?: number; keep?: boolean; front?: boolean; swing?: boolean; vary?: Vary };
+export type Ex = ExBrush | ExPaint | ExFfd | ExChar | ExScene | ExBones | ExMove | ExMask;
 type Row = [string, string] | [string, string, Ex];
 export interface Guide { title: string; intro: string; options: Row[]; looks?: Row[]; anim?: Row[]; tips?: string[] }
 
@@ -527,6 +530,7 @@ const G: Record<string, Guide> = {
       ["Insert… / Reduce", "Cut the selected bone into more bones (smoother bends) / merge it with its only child."],
       ["Mirror… / Duplicate", "A mirrored (Horizontal / Vertical) or plain copy of the selected bone and everything below it."],
       ["Delete / Reset", "The selected bone and its children / every bone and pin."],
+      ["Mask Editor…", "Opens the 🎭 Character Mask: cut the picture into parts (an arm in front of the body), each following its own bone."],
       ["Preview (FK / IK)", "Try the rig: FK = drag a bone to turn it, IK = drag a tip and the chain reaches. Nothing is keyed; turning Preview off puts it back.", { k: "bones", vary: { p: "r", v: [[0, 0, 0], [12, 18, 22], [-16, 24, 28]], l: ["Rest", "FK bend", "IK reach"] } }],
       ["Subdivision › Show Wireframe", "Shows the mesh the art bends on.", { k: "bones", r: [10, 16, 20], wire: 2 }],
       ["Subdivision › Density", "How finely the art is cut to bend: Low / Medium / High (smoother bends, a little slower).", { k: "bones", r: [14, 20, 24], wire: 1, vary: { p: "wire", v: [1, 2, 3], l: ["Low", "Medium", "High"] } }],
@@ -564,6 +568,27 @@ const G: Record<string, Guide> = {
     anim: [["Heavy tail", "Weighted: slow, droopy follow-through.", { k: "bones", move: true, spring: "weighted" }], ["Antenna ball", "Rubbery: wobbles and stretches.", { k: "bones", move: true, spring: "rubbery" }], ["Ribbon / cape", "Light: quick flutter.", { k: "bones", move: true, spring: "light" }]],
     tips: ["A spring bone's parent drives it: leave the root bone out of the group (or use a _Dummy template) so the base stays put."],
   },
+  "char-mask": {
+    title: "Character Mask (Mask Editor)",
+    intro: "Cartoon Animator's Mask Editor: cut ONE picture (a photo, a painting, an imported PNG / JPEG, a Paint layer) into parts you can animate on their own - an arm that passes in front of the body, a head that turns, a tail. Paint each part's mask, Apply, then bind each part to its bone. The pictures below are cut by the tool's own mask code.",
+    options: [
+      ["Layer Manager", "Each part (its mask colour, name, 👁 show / hide, 🔒 lock, ▲ ▼ draw order, its bone) and the rest of the picture. ＋ Part adds one (bound to the bone selected in the Bone Editor), − Delete gives its pixels back."],
+      ["Bone (per part)", "The part follows only that bone and the bones below it - the rest of the picture follows the bones no part uses, so the arm turns without dragging the body.", { k: "mask", show: "cut", vary: { p: "turn", v: [0, 35, 80], l: ["Rest", "Arm bone 35°", "Arm bone 80°"] } }],
+      ["🖌 Brush / ⌫ Eraser", "Paint the part's mask / take it away (Alt with any tool takes away). Size, Strength.", { k: "mask", show: "brush", vary: { p: "hard", v: [0.1, 0.6, 1], l: ["Hardness 0.1", "0.6", "1"] } }],
+      ["➰ Lasso", "Draw round an area: it is added to the mask (Alt = taken away).", { k: "mask", show: "lasso" }],
+      ["🪄 Colour (threshold)", "Click a colour: the area of that colour is picked. Tolerance = how different a colour may be; Contiguous = only the joined area.", { k: "mask", show: "wand", vary: { p: "tol", v: [10, 60, 130], l: ["Tolerance 10", "60", "130"] } }],
+      ["Mask colour / Mask opacity", "How the masks show on the picture (each part its own colour)."],
+      ["Clear / Invert", "Empty this part's mask / pick everything it leaves out."],
+      ["Switch View", "Masks in colour / only this part, the rest dimmed - to check the cut.", { k: "mask", show: "view" }],
+      ["Feather", "Soft edges on the cut (px).", { k: "mask", show: "cut", turn: 35, vary: { p: "feather", v: [0, 3, 8], l: ["0", "3 px", "8 px"] } }],
+      ["Remove Background", "The picture's backdrop colour (from its edge) becomes see-through.", { k: "mask", show: "bg", vary: { p: "tol", v: [-1, 20], l: ["Off", "On"] } }],
+      ["Keep the picture under the parts", "Off: a part leaves a hole where it was (paint it over, or don't move it far). On: the whole picture stays under the parts (no hole, but a copy shows when a part moves away).", { k: "mask", show: "cut", turn: 60, vary: { p: "keep", v: [false, true], l: ["Off (cut out)", "On (kept under)"] } }],
+      ["▲ ▼ order", "A part in front of / behind the rest - the arm crossing in front of the body.", { k: "mask", show: "order", turn: 120, vary: { p: "front", v: [false, true], l: ["Arm behind", "Arm in front"] } }],
+      ["Apply / Auto Apply Mask", "Cuts the picture into the parts (it stays one object - its bones, FFD and keys stay on it). Apply again after more painting: the parts keep their keys."],
+    ],
+    anim: [["Waving arm", "The arm part bound to the arm bone: key the bone with 🤸 Pose bones.", { k: "mask", show: "cut", swing: true }]],
+    tips: ["Make the bones first (🦴 Bone Editor), select a bone, then ＋ Part: the new part is bound to it.", "Ctrl+Z while painting undoes a stroke (before Apply); [ / ] = brush size; B / E / L / W = Brush / Eraser / Lasso / Colour.", "A part is a picture of its own: select it (Ctrl+click) to move, key, FFD or bone it on its own."],
+  },
   timeline: {
     title: "Timeline",
     intro: "Keys, playback and timing. The pictures: a ball moving between two keys (frame 0 and 18) - the grey dots show where it is on every frame (the spacing), the orange ball plays it.",
@@ -584,7 +609,7 @@ const G: Record<string, Guide> = {
   animate: {
     title: "Animate",
     intro: "The animation tools for any object or part: the FFD Editor (lattice bends, presets, clips, spring), the Bone Editor (bones and pins on anything), Pose bones (key the bones) and the Spring Editor (bones that swing by themselves). The timeline under the canvas plays it all.",
-    options: [["▦ FFD Editor (F)", "A lattice round the object; every edit is a key."], ["🦴 Bone Editor (Shift+B)", "Draw bones and pins on the object."], ["🤸 Pose bones (P)", "Pose the bones; every change is a key."], ["🌀 Spring Editor (Shift+S)", "Spring groups, presets, templates, a Null to drag - springs react live."], ["Draw · Paint · Deform", "The same drawing tools as every tab."]],
+    options: [["▦ FFD Editor (F)", "A lattice round the object; every edit is a key."], ["🦴 Bone Editor (Shift+B)", "Draw bones and pins on the object."], ["🤸 Pose bones (P)", "Pose the bones; every change is a key."], ["🌀 Spring Editor (Shift+S)", "Spring groups, presets, templates, a Null to drag - springs react live."], ["🎭 Character Mask (Shift+M)", "Cut a picture into parts (each bound to a bone) to animate them on their own."], ["Draw · Paint · Deform", "The same drawing tools as every tab."]],
     looks: [["Swaying plant", "Free bones + keys.", { k: "bones", swing: 30 }], ["Springy tail", "Bones + Spring Editor.", { k: "bones", move: true, spring: "weighted" }]],
   },
   "char-modes": {

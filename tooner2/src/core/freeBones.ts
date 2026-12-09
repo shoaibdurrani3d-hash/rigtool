@@ -61,18 +61,36 @@ export function poseFb(def: FbDef, p: Modifier["p"], sp?: SpringOff | null): Map
 }
 // the skin data the warp blends with: 10 numbers per bone (D, rest head, rest tip) + the pins (identity, a zero-length segment);
 // k = falloff power (Soft 1 = 2.5 smooth, 0 = 7 sharp), eps = softening
-export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): { b: number[]; k: number; eps: number } | null {
+// ids / pars: per entry the bone (a pin: "pin" or "pin:" + its bone) and its parent - Character Mask parts bound to a bone use only theirs
+export interface FbSkin { b: number[]; k: number; eps: number; ids?: string[]; pars?: string[] }
+export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): FbSkin | null {
   if (!def.bones.length) return null;
-  const b: number[] = [];
-  for (const q of def.bones) { const P = pose.get(q.id); if (!P) continue; b.push(...P.D, q.h[0], q.h[1], q.t[0], q.t[1]); }
-  for (const [x, y, bid] of def.pins) { const D = (bid ? pose.get(bid)?.D : undefined) ?? [1, 0, 0, 1, 0, 0]; for (let k = 0; k < 4; k++) b.push(...D, x, y, x, y); }      // a pin counts 4 x: its area stays put (or moves with its bone)
-  return { b, k: 7 - def.soft * 4.5, eps: Math.max(1e-3, span * 0.01) };
+  const b: number[] = [], ids: string[] = [], pars: string[] = [];
+  for (const q of def.bones) { const P = pose.get(q.id); if (!P) continue; b.push(...P.D, q.h[0], q.h[1], q.t[0], q.t[1]); ids.push(q.id); pars.push(q.par ?? ""); }
+  for (const [x, y, bid] of def.pins) { const D = (bid ? pose.get(bid)?.D : undefined) ?? [1, 0, 0, 1, 0, 0]; for (let k = 0; k < 4; k++) { b.push(...D, x, y, x, y); ids.push(bid ? "pin:" + bid : "pin"); pars.push(""); } }      // a pin counts 4 x: its area stays put (or moves with its bone)
+  return { b, k: 7 - def.soft * 4.5, eps: Math.max(1e-3, span * 0.01), ids, pars };
+}
+// Character Mask (owner 2026-12-09): a part cut from a picture follows only the bone it is bound to (and the bones below it): only = those
+// bones; not = every bone except those (the rest of the picture once its parts are bound). Pins go with their bone; a free pin stays
+// with "not" (the picture). Nothing left = the part does not bend (null).
+export interface SkinBind { only?: string[]; not?: string[] }
+const bindCache = new WeakMap<object, Map<string, FbSkin | null>>();
+export function restrictSkin<T extends FbSkin>(sk: T, bind: SkinBind | undefined | null): T | null {
+  if (!bind || (!bind.only?.length && !bind.not?.length) || !sk.ids) return sk;
+  const key = JSON.stringify(bind); let m = bindCache.get(sk); if (!m) bindCache.set(sk, (m = new Map()));
+  if (m.has(key)) return m.get(key) as T | null;
+  const ids = sk.ids, pars = sk.pars ?? [], parOf = new Map<string, string>(); ids.forEach((id, i) => { if (!id.startsWith("pin")) parOf.set(id, pars[i]); });
+  const under = (id: string, roots: string[]) => { let q: string | undefined = id, d = 0; while (q && d++ < 300) { if (roots.includes(q)) return true; q = parOf.get(q); } return false; };
+  const keep = (id: string) => { const bone = id.startsWith("pin") ? id.slice(4) : id; if (bind.only?.length) return !!bone && under(bone, bind.only); return bone ? !under(bone, bind.not!) : true; };
+  const b: number[] = [], ni: string[] = [], np: string[] = [];
+  ids.forEach((id, i) => { if (keep(id)) { b.push(...sk.b.slice(i * 10, i * 10 + 10)); ni.push(id); np.push(pars[i] ?? ""); } });
+  const out = b.length ? ({ ...sk, b, ids: ni, pars: np } as T) : null; m.set(key, out); return out;
 }
 function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {
   const vx = tx - hx, vy = ty - hy, L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((px - hx) * vx + (py - hy) * vy) / L2));
   return Math.hypot(px - hx - vx * u, py - hy - vy * u);
 }
-export function skinPoint(sk: { b: number[]; k: number; eps: number }, x: number, y: number): [number, number] {
+export function skinPoint(sk: FbSkin, x: number, y: number): [number, number] {
   const b = sk.b; let ox = 0, oy = 0, s = 0;
   for (let i = 0; i + 9 < b.length; i += 10) { const wt = 1 / Math.pow(segDist(x, y, b[i + 6], b[i + 7], b[i + 8], b[i + 9]) + sk.eps, sk.k); s += wt; ox += wt * (b[i] * x + b[i + 2] * y + b[i + 4]); oy += wt * (b[i + 1] * x + b[i + 3] * y + b[i + 5]); }
   return s > 0 ? [ox / s, oy / s] : [x, y];

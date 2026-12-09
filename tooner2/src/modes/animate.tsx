@@ -1,12 +1,13 @@
 // Animate mode (V6 / V6b, Cartoon Animator's animation tools): ▦ FFD Editor (lattice keys, falloff, presets, clips, Spring on FFD),
 // 🦴 Bone Editor (free bones + pins on any object or part), 🤸 Pose bones (FK / IK / move / stretch keys), 🌀 Spring Editor (spring
-// groups, presets, templates, a Null + live drag). The timeline (under
+// groups, presets, templates, a Null + live drag), 🎭 Character Mask (a picture cut into parts by painted masks). The timeline (under
 // the canvas) plays it all; scrubbing, playback and export agree.
 import { GuideButton } from "../ui/guideView";
 import { useApp } from "../ui/store";
 import { ffdTool, FfdPanel } from "../ui/ffdEditor";
 import { boneEditTool, bonePoseTool, BonePanel } from "../ui/boneEditor";
 import { springTool, SpringPanel } from "../ui/springEditor";
+import { charMaskTool, CharMaskPanel } from "../ui/charMask";
 import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
@@ -18,6 +19,7 @@ function Panel() {
   if (tool === "fbones") return <BonePanel />;
   if (tool === "fpose") return <BonePanel pose />;
   if (tool === "spring") return <SpringPanel />;
+  if (tool === "cmask") return <CharMaskPanel />;
   const opts = DrawToolOptions({ tool }); if (opts) return opts;
   return <>
     <h4><GuideButton id="animate" />Animate</h4>
@@ -27,6 +29,7 @@ function Panel() {
       <button onClick={() => useApp.getState().setTool("fbones")}>🦴 Bone Editor (Shift+B) - put bones and pins on it</button>
       <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Pose bones (P) - animate the bones (FK / IK keys)</button>
       <button onClick={() => useApp.getState().setTool("spring")}>🌀 Spring Editor (Shift+S) - springs on the bones, templates, drag to try</button>
+      <button onClick={() => useApp.getState().setTool("cmask")}>🎭 Character Mask (Shift+M) - cut a picture into parts to animate</button>
     </div>
     <p className="dim">Open the timeline (under the canvas) to see the keys; Space plays.</p>
   </>;
@@ -41,6 +44,7 @@ const mode: ModeModule = {
     { id: "fbones", label: "Bone Editor", key: "Shift+B", group: "Bones", hint: "Free bones (Cartoon Animator's Bone Editor): Add Bone click, click... = a chain; Add Pin holds an area; Connect, Insert, Reduce, Mirror, Duplicate; Preview tries FK / IK", handler: boneEditTool },
     { id: "fpose", label: "Pose bones", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; springs react when playing", handler: bonePoseTool },
     { id: "spring", label: "Spring Editor", key: "Shift+S", group: "Bones", hint: "Spring groups on the bones (presets, bounciness, speed, gravity, limits, stretch / squash), 14 templates, a Null to drag; Preview = drag it and see the springs live", handler: springTool },
+    { id: "cmask", label: "Character Mask", key: "Shift+M", group: "Bones", hint: "Cut a picture (PNG / JPEG / Paint layer) into parts: paint each part's mask (Brush, Eraser, Lasso, Colour threshold), Apply; bind each part to a bone in the Layer Manager", handler: charMaskTool },
   ],
   Panel,
   activate: () => lifecycle.push({ id: "animate", ev: "activate", at: performance.now() }),

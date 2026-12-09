@@ -814,3 +814,10 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .spr-tpl button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 3px; background: #ece6d8; color: #333; }
 .spr-tpl button > span { width: 52px; height: 52px; display: block; } .spr-tpl svg { width: 100%; height: 100%; } .spr-tpl small { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .spr-tpl .spr-useart { grid-column: 1 / -1; background: #2a3040; color: inherit; }
+/* 🎭 Character Mask (Animate) */
+.cm-layers { display: flex; flex-direction: column; gap: 2px; }
+.cm-layer { display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 4px; cursor: pointer; flex-wrap: wrap; } .cm-layer.on { background: #24304a; }
+.cm-layer .cm-color, .cm-layer .cm-sw { width: 20px; height: 18px; padding: 0; border: 0; border-radius: 3px; flex: 0 0 auto; }
+.cm-layer .cm-name { flex: 1; min-width: 60px; } .cm-layer button { padding: 0 4px; min-width: 0; font-size: 11px; } .cm-layer .cm-bone { flex: 1 1 100%; margin-left: 23px; font-size: 11px; }
+.cm-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .cm-modes button { font-size: 11px; padding: 3px 1px; white-space: nowrap; overflow: hidden; }
+.cm-bottom { gap: 6px; align-items: center; margin-top: 6px; } .cm-bottom .cm-apply { flex: 1; }

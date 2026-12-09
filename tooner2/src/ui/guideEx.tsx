@@ -5,7 +5,8 @@
 // (low / middle / high value); a motion example plays as a loop (+ a strip of frames, for the printed PDF). ▶ Try it puts the settings on
 // the current brush / the selected object.
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Ex, ExBones, ExBrush, ExChar, ExFfd, ExMove, ExPaint, ExScene } from "./guides";
+import type { Ex, ExBones, ExBrush, ExChar, ExFfd, ExMask, ExMove, ExPaint, ExScene } from "./guides";
+import { backgroundOf, colourSelect } from "../core/charMask";
 import { fbDef, poseFb, skinPoint, springAt, SPRING_PRESETS } from "../core/freeBones";
 import { easeKeys, setKey, valueAt } from "../core/anim";
 import { fullRecipe, loadTipImg, paintBrushStroke, type DabRecipe } from "../core/brushEngine";
@@ -147,6 +148,7 @@ function Pic({ ex }: { ex: Ex }) {
   if (ex.k === "scene") return <SceneEx ex={ex} />;
   if (ex.k === "bones") return <BonesPic ex={ex} />;
   if (ex.k === "move") return <MovePic ex={ex} />;
+  if (ex.k === "mask") return <MaskPic ex={ex} />;
   return <FfdPic ex={ex} />;
 }
 export function ExView({ ex, big }: { ex: Ex; big?: boolean }) {
@@ -162,6 +164,7 @@ export function tryEx(ex: Ex): string {
   if (ex.k === "char") return tryChar(ex);
   if (ex.k === "scene") { void tryScene(ex); return "Done on the scene (Ctrl+Z undoes it)"; }
   if (ex.k === "bones" || ex.k === "move") return tryAnim(ex);
+  if (ex.k === "mask") { useApp.getState().setTool("cmask"); return "Character Mask: click a picture, paint a part, Apply"; }
   const t = S.selection[0]; if (!t || !S.doc.scene.nodes[t]) return "Select an object first, then ▶ Try it";
   let sc = S.doc.scene, id: string | null = null; const f = S.frame;
   if (ex.clip) { const r = applyClip(sc, t, ex.clip, f); if (r) { sc = r.scene; id = r.id; } }
@@ -360,6 +363,50 @@ function BonesPic({ ex }: { ex: ExBones }) {
     raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
   }, [s0, ex, moving]);
   return <canvas ref={ref} width={w * 2} height={h * 2} style={{ width: w, height: h }} className="gx-pic gx-bones" />;
+}
+
+// ---------------- Character Mask: a mummy picture (body, head, red arm on a backdrop) cut by the tool's own mask code ----------------
+const MW = 200;
+let mummy: { cv: OffscreenCanvas; px: Uint8ClampedArray } | null = null;
+function mummyPic() {
+  if (mummy) return mummy; const cv = new OffscreenCanvas(MW, MW), x = cv.getContext("2d")!;
+  x.fillStyle = "#efe6cf"; x.fillRect(0, 0, MW, MW); x.fillStyle = "#c9c0a8"; for (let i = 0; i < 8; i++) x.fillRect(0, 22 + i * 24, MW, 2);      // a backdrop with lines
+  x.fillStyle = "#8a8f9c"; x.fillRect(74, 52, 52, 128); x.fillStyle = "#b6bac4"; for (let i = 0; i < 9; i++) x.fillRect(74, 58 + i * 14, 52, 4);      // the body (wrapped)
+  x.fillStyle = "#e9c39b"; x.beginPath(); x.arc(100, 34, 22, 0, 7); x.fill(); x.fillStyle = "#222"; x.fillRect(91, 30, 5, 5); x.fillRect(104, 30, 5, 5);
+  x.fillStyle = "#d8352a"; x.fillRect(124, 70, 58, 16); x.fillStyle = "#e9c39b"; x.beginPath(); x.arc(184, 78, 9, 0, 7); x.fill();      // the red arm + hand
+  mummy = { cv, px: x.getImageData(0, 0, MW, MW).data }; return mummy;
+}
+const SHOULDER = [126, 78];
+function maskCanvas(sel: Uint8Array) { const c = new OffscreenCanvas(MW, MW), x = c.getContext("2d")!, im = x.createImageData(MW, MW); for (let i = 0; i < sel.length; i++) if (sel[i]) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = 255; } x.putImageData(im, 0, 0); return c; }
+function armMask(feather = 0) { const { px } = mummyPic(), a = colourSelect(px, MW, MW, [78 * MW + 150], 40, true), h = colourSelect(px, MW, MW, [78 * MW + 184], 40, true); for (let i = 0; i < a.length; i++) a[i] |= h[i];
+  const m = maskCanvas(a); if (!feather) return m; const f = new OffscreenCanvas(MW, MW), x = f.getContext("2d")!; x.filter = `blur(${feather}px)`; x.drawImage(m, 0, 0); return f; }
+function MaskPic({ ex }: { ex: ExMask }) {
+  const ref = useRef<HTMLCanvasElement>(null), w = 120;
+  useEffect(() => {
+    const c = ref.current; if (!c) return; const x = c.getContext("2d")!, { cv, px } = mummyPic(); let raf = 0, f = 0, last = 0;
+    const tint = (m: OffscreenCanvas, col: string, a = 0.6) => { const t = new OffscreenCanvas(MW, MW), tx = t.getContext("2d")!; tx.drawImage(m, 0, 0); tx.globalCompositeOperation = "source-in"; tx.fillStyle = col; tx.fillRect(0, 0, MW, MW); x.globalAlpha = a; x.drawImage(t, 0, 0); x.globalAlpha = 1; };
+    const checker = () => { for (let j = 0; j < MW; j += 10) for (let i = 0; i < MW; i += 10) { x.fillStyle = (i + j) % 20 ? "#cfcfcf" : "#f4f4f4"; x.fillRect(i, j, 10, 10); } };
+    const paint = (turn: number) => {
+      x.setTransform((w * 2) / MW, 0, 0, (w * 2) / MW, 0, 0); x.clearRect(0, 0, MW, MW);
+      if (ex.show === "wand") { x.drawImage(cv, 0, 0); tint(maskCanvas(colourSelect(px, MW, MW, [78 * MW + 150], ex.tol ?? 40, true)), "#2f6fd0"); x.fillStyle = "#fff"; x.strokeStyle = "#000"; x.beginPath(); x.arc(150, 78, 4, 0, 7); x.fill(); x.stroke(); return; }
+      if (ex.show === "brush") { x.drawImage(cv, 0, 0); const m = new OffscreenCanvas(MW, MW), mx = m.getContext("2d")!, hd = ex.hard ?? 0.6;
+        for (let i = 0; i <= 20; i++) { const cx = 70 + i * 3, cy = 40 + Math.sin(i / 3) * 18, g = mx.createRadialGradient(cx, cy, 0, cx, cy, 22); g.addColorStop(0, "#fff"); g.addColorStop(Math.max(0.01, Math.min(0.99, hd)), "#fff"); g.addColorStop(1, "rgba(255,255,255,0)"); mx.fillStyle = g; mx.beginPath(); mx.arc(cx, cy, 22, 0, 7); mx.fill(); }
+        tint(m, "#ff3b30"); return; }
+      if (ex.show === "lasso") { x.drawImage(cv, 0, 0); const pts = [[72, 8], [130, 10], [128, 60], [100, 66], [70, 58]]; const m = new OffscreenCanvas(MW, MW), mx = m.getContext("2d")!; mx.fillStyle = "#fff"; mx.beginPath(); pts.forEach((q, i) => (i ? mx.lineTo(q[0], q[1]) : mx.moveTo(q[0], q[1]))); mx.closePath(); mx.fill(); tint(m, "#2fb35a");
+        x.setLineDash([4, 3]); x.strokeStyle = "#000"; x.lineWidth = 1.5; x.beginPath(); pts.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.closePath(); x.stroke(); x.setLineDash([]); return; }
+      if (ex.show === "view") { x.drawImage(cv, 0, 0); const v = new OffscreenCanvas(MW, MW), vx = v.getContext("2d")!; vx.fillStyle = "rgba(12,14,22,0.82)"; vx.fillRect(0, 0, MW, MW); vx.globalCompositeOperation = "destination-out"; vx.drawImage(armMask(), 0, 0); x.drawImage(v, 0, 0); return; }
+      if (ex.show === "bg") { checker(); const pic = new OffscreenCanvas(MW, MW), p2 = pic.getContext("2d")!; p2.drawImage(cv, 0, 0); if ((ex.tol ?? -1) >= 0) { p2.globalCompositeOperation = "destination-out"; p2.drawImage(maskCanvas(backgroundOf(px, MW, MW, ex.tol!)), 0, 0); } x.drawImage(pic, 0, 0); return; }
+      // cut / order: the rest of the picture (with or without the hole) + the arm part turned about the shoulder
+      const m = armMask(ex.feather ?? 0), rest = new OffscreenCanvas(MW, MW), rx = rest.getContext("2d")!; rx.drawImage(cv, 0, 0); if (!ex.keep) { rx.globalCompositeOperation = "destination-out"; rx.drawImage(m, 0, 0); }
+      const arm = new OffscreenCanvas(MW, MW), ax = arm.getContext("2d")!; ax.drawImage(cv, 0, 0); ax.globalCompositeOperation = "destination-in"; ax.drawImage(m, 0, 0);
+      const drawArm = () => { x.save(); x.translate(SHOULDER[0], SHOULDER[1]); x.rotate((turn * Math.PI) / 180); x.translate(-SHOULDER[0], -SHOULDER[1]); x.drawImage(arm, 0, 0); x.restore(); };
+      if (ex.show === "order" && !ex.front) { x.fillStyle = "#26304a"; x.fillRect(0, 0, MW, MW); drawArm(); x.drawImage(rest, 0, 0); } else { x.fillStyle = "#26304a"; x.fillRect(0, 0, MW, MW); x.drawImage(rest, 0, 0); drawArm(); }
+    };
+    if (!ex.swing) { paint(ex.turn ?? 0); return; }
+    const tick = (t: number) => { if (t - last >= 1000 / 24) { last = t; paint(Math.sin((f / 36) * Math.PI * 2) * 40 + 30); f = (f + 1) % 36; } raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [ex]);
+  return <canvas ref={ref} width={w * 2} height={w * 2} style={{ width: w, height: w }} className="gx-pic gx-mask" />;
 }
 
 // ---------------- timeline: a ball between two keys ----------------
