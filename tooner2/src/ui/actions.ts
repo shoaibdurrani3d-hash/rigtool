@@ -10,6 +10,8 @@ import { easeKeys, keyFrames, removeKeys } from "../core/anim";
 import { register } from "./shortcuts";
 import { useApp, vp } from "./store";
 import { deletable } from "./createState";
+// the editor tools: Esc does not leave them (their own Esc only cancels what is in progress: a chain, a drag, a lasso)
+export const EDITOR_TOOLS = new Set(["ffd", "fbones", "fpose", "spring", "cmask"]);
 
 const S = () => useApp.getState();
 export function fitFrame() {
@@ -120,7 +122,7 @@ export function registerGlobalActions() {
   g("backward", "Send backward (layer order)", ["Ctrl+["], order("backward", "Send backward"));
   g("front", "Bring to front", ["Ctrl+Shift+]"], order("front", "Bring to front"));
   g("back", "Send to back", ["Ctrl+Shift+["], order("back", "Send to back"));
-  g("deselect", "Deselect / select tool", ["Escape"], () => { const s = S(); s.select([]); s.setTool("select"); });
+  g("deselect", "Deselect / select tool", ["Escape"], () => { const s = S(); if (EDITOR_TOOLS.has(s.tool)) return; s.select([]); s.setTool("select"); });      // owner 2026-12-09: Esc never closes an editor (FFD, Bone / Spring Editor, Pose bones, Character Mask) - close it yourself
   g("play", "Play / pause motion (wind, drift, twinkle)", ["K"], () => useApp.setState((s) => ({ playing: !s.playing })));
   g("frameAll", "Fit the frame in the view", ["Home"], fitFrame);
   g("zoomIn", "Zoom in", ["=", "+"], () => zoomBy(1.25));

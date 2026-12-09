@@ -1680,3 +1680,20 @@ CHARACTER MASK (CTA Mask Editor) 2026-12-09 (owner: "cut a rasterised image into
   - Guide char-mask (ExMask pictures: a mummy picture cut by colourSelect / backgroundOf: bone turn, hardness, lasso, tolerance,
     switch view, feather, remove background, keep under, order, a waving arm); animate + fb-tools guides mention it.
   - Tests: browser cmask.cjs (new); springed / guidesanim / v6b-animate pass; unit freeBones.test.ts (restrictSkin).
+
+P0 OWNER FIXES 2026-12-09 (from the owner's 2 recordings; first step of the approved CTA plan P0..P6 - P1 floating editors next, mockup first):
+  - Esc never closes an editor: actions.ts EDITOR_TOOLS (ffd, fbones, fpose, spring, cmask) - the global Esc (deselect + Select tool)
+    does nothing there; each tool's own Esc still cancels what is in progress (chain, drag, lasso). Spring Preview no longer ends on Esc.
+  - Bone Editor Preview: enterBonePreview / exitBonePreview keep and put back ONLY the rig's pose values (r_/s_/x_/y_), never the whole
+    scene (pvBase removed). It ends by itself when the object changes or is deleted, and when the tool changes (BonePanel effects). The
+    Preview button stays clickable while on (it got stuck: no bones -> disabled -> could not turn off).
+  - An object without bones: Add Bone is switched on (CTA). A bone chain belongs to one object and to Add Bone (chainOf): another object,
+    Add Pin or Preview ends it (a chain carried over to the next object made a stray bone).
+  - Pins: Add Pin clears the bone selection, so new pins hold still (the recording: the last tail bone was still selected, every pin
+    followed it, the whole cat bent). Picking a bone in the list while Add Pin is on = pins that follow it (CTA); a status line says
+    which ("New pins hold still" / "New pins follow Bone 2" + Hold still). Pins that follow a bone are orange with a dashed line to it.
+  - Spring Preview off puts back only the dragged driver's transform (moved map); preset / group changes made during Preview stay and
+    become one undo step (commitFrom the scene at Preview start); Record keys from the put-back scene.
+  - Test: browser p0fix.cjs (cat + pins + tail drag, delete-while-preview + new object, pose-only restore, Esc in 5 editors, spring);
+    springed / cmask / v6b-animate pass; unit freeBones.test.ts.
+  - Not done here (by plan): stashed WIP "bone binding (manual assign, fixed pins)" stays in git stash until P2.

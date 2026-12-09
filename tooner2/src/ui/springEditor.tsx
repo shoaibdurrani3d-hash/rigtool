@@ -43,7 +43,7 @@ const groupsOf = (m: Modifier | null) => (m ? springGroups(m.p) : []);
 // change the groups: in Preview the change goes on the scene kept to come back to as well (no undo step while you try things)
 function writeGroups(m: Modifier, groups: SpringGroup[], label: string, key?: string) {
   const v = JSON.stringify(groups), se = SE();
-  if (se.preview && se.base) { SE().set({ base: setP(se.base, m.id, { spr: v }) }); S().preview(setP(S().doc.scene, m.id, { spr: v })); return; }
+  if (se.preview) { pvDirty = true; S().preview(setP(S().doc.scene, m.id, { spr: v })); return; }      // in Preview: shown now, one undo step when Preview ends
   S().setScene(setP(S().doc.scene, m.id, { spr: v }), label, key);
 }
 const curMod = () => { const sc = S().doc.scene, t = springTarget(sc); return t ? fbMod(sc, t) : null; };
@@ -92,6 +92,10 @@ export const springOps = {
 };
 
 // ---------------- Preview: drag it, the springs react live ----------------
+// Preview moves only the driver: its transform before Preview is kept here and put back when Preview ends (owner 2026-12-09: never the
+// whole scene back - other changes made meanwhile stay)
+const moved = new Map<Id, SceneNode["t"]>(); let pvDirty = false;
+const putBack = (sc: Scene): Scene => (moved.size ? updateNodes(sc, [...moved.keys()].filter((id) => sc.nodes[id]), (n) => ({ ...n, t: { ...moved.get(n.id)! } }) as SceneNode) : sc);
 let loop = 0, step: ReturnType<typeof springStepper> | null = null, stepKey = "", rec: { f0: number; t0: number; samples: [number, number, number][]; driver: Id } | null = null;
 function tick() {
   loop = requestAnimationFrame(tick);
@@ -106,7 +110,8 @@ function tick() {
 export function setPreview(on: boolean) {
   const se = SE();
   if (on && !se.preview) { SE().set({ preview: true, base: S().doc.scene }); step = null; cancelAnimationFrame(loop); loop = requestAnimationFrame(tick); return; }
-  if (!on && se.preview) { cancelAnimationFrame(loop); loop = 0; step = null; LIVE_SPRING.clear(); const b = se.base; SE().set({ preview: false, base: null, rec: false }); if (b) S().preview(b); }
+  if (!on && se.preview) { cancelAnimationFrame(loop); loop = 0; step = null; LIVE_SPRING.clear(); drag = null; rec = null; const b = se.base; SE().set({ preview: false, base: null, rec: false });
+    S().preview(putBack(S().doc.scene)); if (pvDirty && b) S().commitFrom(b, "Spring settings"); moved.clear(); pvDirty = false; }
 }
 let drag: null | { driver: Id; p0: Ptr; t0: { x: number; y: number }; Pi: Aff } = null;
 
@@ -116,6 +121,7 @@ export function springTool(): ToolHandler {
       const sc = S().doc.scene, target = springTarget(sc);
       if (SE().preview) {
         if (!target) return; const d = driverOf(sc, target), n = sc.nodes[d], par = n.parent ? sc.nodes[n.parent] : null;
+        if (!moved.has(d)) moved.set(d, { ...n.t });
         drag = { driver: d, p0: p, t0: { x: n.t.x, y: n.t.y }, Pi: affInv(par ? worldAff(sc, par, false) : [1, 0, 0, 1, 0, 0]) };
         if (SE().rec) rec = { f0: S().frame, t0: performance.now(), samples: [], driver: d };
         return;
@@ -134,13 +140,13 @@ export function springTool(): ToolHandler {
     up() {
       if (!drag) return; drag = null;
       if (rec && SE().base) {      // ● Record: the drag becomes position keys of the driver from the playhead (one undo step)
-        const r = rec; rec = null; const base = SE().base!; let s = base; const last = r.samples[r.samples.length - 1]?.[0] ?? r.f0;
+        const r = rec; rec = null; const base = SE().base!; let s = putBack(S().doc.scene); const last = r.samples[r.samples.length - 1]?.[0] ?? r.f0;
         for (const [f, x, y] of r.samples) { s = setKey(s, r.driver, "t.x", f, Math.round(x * 100) / 100); s = setKey(s, r.driver, "t.y", f, Math.round(y * 100) / 100); }
         if (s.anim && last > s.anim.frames) s = { ...s, anim: { ...s.anim, frames: last } };
-        SE().set({ base: s, rec: false }); S().preview(s); S().commitFrom(base, "Record spring drive"); S().say(`Recorded frames ${r.f0}-${last}: play the timeline to see it`);
+        moved.clear(); pvDirty = false; SE().set({ base: s, rec: false }); S().preview(s); S().commitFrom(base, "Record spring drive"); S().say(`Recorded frames ${r.f0}-${last}: play the timeline to see it`);
       }
     },
-    key(e) { if (e.key === "Escape" && SE().preview) { setPreview(false); return true; } if ((e.key === "Delete" || e.key === "Backspace") && SE().gsel && !SE().preview) { springOps.removeGroup(); return true; } return false; },
+    key(e) { if ((e.key === "Delete" || e.key === "Backspace") && SE().gsel && !SE().preview) { springOps.removeGroup(); return true; } return false; },
     overlay(x, px) {
       const sc = S().doc.scene, target = springTarget(sc), m = target ? fbMod(sc, target) : null; if (!target) return;
       const gs = groupsOf(m), col = (id: string) => gs.find((g) => g.bones.includes(id))?.color ?? "#9aa3b5";
@@ -162,8 +168,9 @@ const Slider = ({ label, v, min, max, set, cls, dis }: { label: string; v: numbe
   <label className="prop slider"><span>{label}</span><input className={cls} type="range" min={min} max={max} step={1} value={v} disabled={dis} onChange={(e) => set(+e.target.value)} /><code>{Math.round(v)}</code></label>;
 export function SpringPanel() {
   const sc = useApp((s) => s.doc.scene), selection = useApp((s) => s.selection), se = useSpringEd(), be = useBoneEd();
-  useEffect(() => () => setPreview(false), []);      // leaving the tool ends Preview (the scene back as it was)
+  useEffect(() => () => setPreview(false), []);      // leaving the tool ends Preview (the dragged object back where it was)
   const target = selection.length ? springTarget(sc) : null, m = target ? fbMod(sc, target) : null, def = m ? fbDef(m.p) : null, gs = groupsOf(m);
+  useEffect(() => { if (se.preview && !m) setPreview(false); }, [m, se.preview]);      // the object deleted / deselected while previewing: Preview ends (its button would be gone)
   const g = gs.find((q) => q.id === se.gsel) ?? gs[0] ?? null, name = (id: string) => def?.bones.find((b) => b.id === id)?.n ?? id, open = (k: string) => SE().set({ open: { ...se.open, [k]: !se.open[k] } });
   const has = !!be.sel && !!def?.bones.some((b) => b.id === be.sel), set = (patch: Partial<SpringGroup>, key: string) => springOps.setGroup({ ...patch, preset: undefined }, "Spring setting", key);
   const bar = (k: string, label: string) => <button className="cta-bar" onClick={() => open(k)}><span>{se.open[k] ? "−" : "+"}</span>{label}</button>;
@@ -209,7 +216,7 @@ export function SpringPanel() {
       </div> : se.open.prop ? <p className="dim">Add a group (＋) or Assign a bone to see its settings.</p> : null}
       <div className="row spr-bottom">
         <select title="Body springs (Face: for face rigs - not in Tooner yet)" defaultValue="body"><option value="body">Body</option><option value="face" disabled>Face</option></select>
-        <button className={"spr-preview" + (se.preview ? " on" : "")} disabled={!gs.some((q) => q.bones.length)} title="Drag the object (or its Null) on the canvas: the springs react live. Nothing changes unless you Record" onClick={() => setPreview(!se.preview)}>Preview</button>
+        <button className={"spr-preview" + (se.preview ? " on" : "")} disabled={!gs.some((q) => q.bones.length) && !se.preview} title="Drag the object (or its Null) on the canvas: the springs react live. Nothing changes unless you Record" onClick={() => setPreview(!se.preview)}>Preview</button>
         {se.preview ? <label className="prop chk" title="While on, your drag is keyed as the object's position from the playhead (play it back on the timeline)"><input className="spr-rec" type="checkbox" checked={se.rec} onChange={(e) => SE().set({ rec: e.target.checked })} /><span>● Record</span></label> : null}
       </div>
       <div className="row"><button className="spr-null" disabled={se.preview} title="An empty Null object holding this one: drag the Null (Preview) and the object goes along, its springs swinging" onClick={springOps.addNull}>＋ Null</button>
