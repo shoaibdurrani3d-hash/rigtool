@@ -1924,3 +1924,23 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     p3springs / springed / r1fixes / r3bonekeys / r4link / p1windows pass; units boneChar + freeBones pass.
   - Caught before commit (never shipped): a comment typed into the middle of drawBones' line stopped bone bodies being drawn (caught in the screenshot);
     useLaunch() was first called after the panel's early return (React hook order) - moved to the top.
+
+## P4 2026-12-10 (approved CTA plan P4: "Spring Editor matched to Cartoon Animator, plus spring on / off keys, Preview by dragging the root bone")
+  - Already there from earlier rounds: groups, 10 presets, Property (Bounciness / Speed / Gravity / Limit Angle / Translate -> Stretch /
+    Squash), save / load / copy / paste, Preview + ● Record, Null, templates (Spring Library), drag & drop.
+  - Spring on / off keys: hold keys of p.sprOn (1 / 0) on the bones modifier (anim holdProp + readVal give 1 / 0). core springSim: per
+    frame modPAt(...).sprOn; off = the last offsets x0.55 per frame (bones ease back onto their keyed pose, ~6 frames; bones without an
+    offset yet = [0, 1, 0, 0]); off -> on = a new springStepper (no warm-up: starts from the keyed pose, no jump). sprOnV / sprKeyed;
+    springAt keeps simulating when keyed (the fade needs it). Spring Editor: Springs on box (keyed = a key at the playhead), ◆ Off from
+    here / ◆ On from here (springOps.keyOn: the first key also keys frame 0 with the state before), chips .spr-keys (click = go there,
+    × = delete). Timeline: boneRows adds "🌀 Spring on / off" (kind "bool": a checkbox; keyed = setKey + writeVal at the playhead), hold
+    diamonds green = on, red outline (.kf.hold.off) = off.
+  - Preview by dragging a bone (CTA): a press on a bone in Spring Preview drags it (p.x_ / y_ in target space via the inverse of the
+    target's world matrix), the springs react live (tick() steps the stepper with the dragged p); a press on the Null's crosshair (16 px)
+    or the art = the whole object as before. movedP keeps the bones' x_ / y_ before Preview; putBack restores them. ● Record with a bone =
+    that bone's p.x_ / p.y_ keys from the playhead ("Record bone drive").
+  - Guides: spring-editor (Preview + ● Record rewritten; "Springs on + ◆ Off / On from here"), timeline ("🌀 Spring on / off row"),
+    3 examples each.
+  - Tests: browser p4spring (off key fade 70.9 -> 13.2 -> 0.03, on again builds from 0, box state, timeline row + off outline, row box key,
+    chip ×, root bone drag swings the chain live, right-click puts it back, Record = 25 bone keys); springed (Null crosshair priority),
+    p3springs, r1fixes, r4link, guides, guidesanim, p0fix, v6b-animate (ART=scratchpad/art), p3active, r3bonekeys pass.

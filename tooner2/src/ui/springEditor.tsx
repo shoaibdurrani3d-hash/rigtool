@@ -9,16 +9,18 @@
 // P3 step 4 (approved mockup p3_mock "Springs by drag & drop"): drag a preset onto a bone = that bone's chain gets its own group with the
 // preset; drag a bone (canvas or Layer Manager row) onto a group = assign it, onto "a new group" / a preset = a new group; 🌀 on the bone's
 // toolbar = the same in one click. The templates moved to the 📚 Spring Library window (with 14 samples), dragged onto the canvas.
+// P4 (CTA plan): spring on / off keys (◆ Off / On from here, the 🌀 Spring on / off timeline row: hold keys of p.sprOn - off eases the
+// bones back onto their keyed pose, on starts a fresh spring); Preview: drag a bone (the root bone shakes its chain) or the art.
 import { create } from "zustand";
 import { useEffect } from "react";
 import type { GroupNode, Id, Scene, SceneNode } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import { targetBox } from "../core/deform";
-import { GROUP_COLORS, LIVE_SPRING, SPRING_PRESETS, charOf, fbDef, isBoneChar, springGroups, springOf, springStepper, type FBone, type SpringGroup, type SpringSet } from "../core/freeBones";
+import { GROUP_COLORS, LIVE_SPRING, SPRING_PRESETS, sprKeyed, sprOnV, charOf, fbDef, isBoneChar, springGroups, springOf, springStepper, type FBone, type SpringGroup, type SpringSet } from "../core/freeBones";
 import { SPRING_TEMPLATES, addSpringTemplate } from "../core/springTemplates";
 import { groupNodes, updateNodes, uid } from "../core/doc";
-import { rootOf, setKey } from "../core/anim";
+import { MODK, removeKeys, rootOf, setKey, writeVal } from "../core/anim";
 import { hitTest } from "./hit";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -54,7 +56,17 @@ function writeGroups(m: Modifier, groups: SpringGroup[], label: string, key?: st
 }
 const curMod = () => { const sc = S().doc.scene, t = springTarget(sc); return t ? fbMod(sc, t) : null; };
 
+// P4 spring on / off keys (CTA): hold keys of p.sprOn on the bones modifier; the first one also keys frame 0 with the state before it
+const SPK = "p.sprOn";
+export function sprKeys(sc: Scene, m: Modifier | null): { f: number; on: boolean }[] { return m ? (sc.anim?.tracks[MODK + m.id]?.[SPK] ?? []).map((k) => ({ f: k.f, on: sprOnV(k.v) })) : []; }
 export const springOps = {
+  // ◆ Off / On from here: a key at the playhead (and, the first time, frame 0 keeps what it was)
+  keyOn(on: boolean) { const m = curMod(); if (!m) return; let sc = S().doc.scene; const f = S().frame, id = MODK + m.id;
+    if (!sprKeyed(sc, m) && f > 0) sc = setKey(sc, id, SPK, 0, sprOnV(m.p.sprOn) ? 1 : 0);
+    sc = writeVal(setKey(sc, id, SPK, f, on ? 1 : 0), id, SPK, on ? 1 : 0); S().setScene(sc, on ? "Spring on key" : "Spring off key"); S().say(`Springs ${on ? "on" : "off"} from frame ${f}`); },
+  // the Springs on box: keyed = a key at the playhead; else on / off for the whole animation
+  setOn(on: boolean) { const m = curMod(); if (!m) return; if (sprKeyed(S().doc.scene, m)) { springOps.keyOn(on); return; } S().setScene(setP(S().doc.scene, m.id, { sprOn: on }), "Springs on / off"); },
+  delKey(f: number) { const m = curMod(); if (!m) return; S().setScene(removeKeys(S().doc.scene, [{ id: MODK + m.id, p: SPK, f }]), "Delete spring key"); },
   addGroup() { const m = curMod(); if (!m) { S().say("No bones on this object - add them in the 🦴 Bone Editor first"); return; } const gs = groupsOf(m), used = new Set(gs.map((g) => g.color));
     const g: SpringGroup = { id: "g" + uid("").slice(-6), name: gs.length ? "Group " + (gs.length + 1) : "Default", bones: [], preset: "default", color: GROUP_COLORS.find((c) => !used.has(c)) ?? GROUP_COLORS[gs.length % GROUP_COLORS.length], ...springOf("default") };
     writeGroups(m, [...gs, g], "Add spring group"); SE().set({ gsel: g.id }); },
@@ -178,9 +190,15 @@ registerBoneAction({ id: "spring", icon: "🌀", label: "Spring: this bone and t
 // ---------------- Preview: drag it, the springs react live ----------------
 // Preview moves only the driver: its transform before Preview is kept here and put back when Preview ends (owner 2026-12-09: never the
 // whole scene back - other changes made meanwhile stay)
-const moved = new Map<Id, SceneNode["t"]>(); let pvDirty = false;
-const putBack = (sc: Scene): Scene => (moved.size ? updateNodes(sc, [...moved.keys()].filter((id) => sc.nodes[id]), (n) => ({ ...n, t: { ...moved.get(n.id)! } }) as SceneNode) : sc);
-let loop = 0, step: ReturnType<typeof springStepper> | null = null, stepKey = "", rec: { f0: number; t0: number; samples: [number, number, number][]; driver: Id } | null = null;
+// P4 (CTA): a bone dragged in Preview (the root bone: its chain swings) moves by its x_ / y_ - those are kept here too and put back
+const moved = new Map<Id, SceneNode["t"]>(), movedP = new Map<string, Record<string, Modifier["p"][string] | undefined>>(); let pvDirty = false;
+const putBack = (sc: Scene): Scene => {
+  let out = moved.size ? updateNodes(sc, [...moved.keys()].filter((id) => sc.nodes[id]), (n) => ({ ...n, t: { ...moved.get(n.id)! } }) as SceneNode) : sc;
+  if (movedP.size) out = { ...out, mods: (out.mods ?? []).map((m) => { const o = movedP.get(m.id); if (!o) return m; const p = { ...m.p }; for (const [k, v] of Object.entries(o)) { if (v === undefined) delete p[k]; else p[k] = v; } return { ...m, p }; }) };
+  return out;
+};
+const nv = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
+let loop = 0, step: ReturnType<typeof springStepper> | null = null, stepKey = "", rec: { f0: number; t0: number; samples: [number, number, number][]; driver: Id; bone?: string; mid?: string } | null = null;
 function tick() {
   loop = requestAnimationFrame(tick);
   const sc = S().doc.scene, target = springTarget(sc), m = target ? fbMod(sc, target) : null; if (!m || !target) return;
@@ -188,16 +206,18 @@ function tick() {
   if (!groups.length) { LIVE_SPRING.delete(m.id); return; }
   if (!step || key !== stepKey) { step = springStepper(def, groups); stepKey = key; for (let i = 0; i < 60; i++) step(W, m.p, true, 60); }
   LIVE_SPRING.set(m.id, step(W, m.p, false, 60));
-  if (rec && drag) { const fps = sc.anim?.fps ?? 24, f = rec.f0 + Math.round(((performance.now() - rec.t0) / 1000) * fps), n = sc.nodes[rec.driver]; if (!rec.samples.length || rec.samples[rec.samples.length - 1][0] !== f) rec.samples.push([f, n.t.x, n.t.y]); }
+  if (rec && (drag || bdrag)) { const fps = sc.anim?.fps ?? 24, f = rec.f0 + Math.round(((performance.now() - rec.t0) / 1000) * fps), n = sc.nodes[rec.driver], q = rec.bone ? (sc.mods ?? []).find((x) => x.id === rec!.mid)?.p : undefined;
+    if (!rec.samples.length || rec.samples[rec.samples.length - 1][0] !== f) rec.samples.push(rec.bone ? [f, nv(q?.["x_" + rec.bone]), nv(q?.["y_" + rec.bone])] : [f, n.t.x, n.t.y]); }
   S().preview({ ...sc });      // a new scene object: the canvas draws the springs again
 }
 export function setPreview(on: boolean) {
   const se = SE();
   if (on && !se.preview) { SE().set({ preview: true, base: S().doc.scene }); step = null; cancelAnimationFrame(loop); loop = requestAnimationFrame(tick); return; }
-  if (!on && se.preview) { cancelAnimationFrame(loop); loop = 0; step = null; LIVE_SPRING.clear(); drag = null; rec = null; const b = se.base; SE().set({ preview: false, base: null, rec: false });
-    S().preview(putBack(S().doc.scene)); if (pvDirty && b) S().commitFrom(b, "Spring settings"); moved.clear(); pvDirty = false; }
+  if (!on && se.preview) { cancelAnimationFrame(loop); loop = 0; step = null; LIVE_SPRING.clear(); drag = null; bdrag = null; rec = null; const b = se.base; SE().set({ preview: false, base: null, rec: false });
+    S().preview(putBack(S().doc.scene)); if (pvDirty && b) S().commitFrom(b, "Spring settings"); moved.clear(); movedP.clear(); pvDirty = false; }
 }
 let drag: null | { driver: Id; p0: Ptr; t0: { x: number; y: number }; Pi: Aff } = null;
+let bdrag: null | { bone: string; mid: string; p0: Ptr; x0: number; y0: number; Li: Aff } = null;      // P4: a bone dragged in Preview
 useApp.subscribe((s, p) => { if (s.tool !== p.tool && p.tool === "spring" && SE().preview) setPreview(false); });      // P1: the window can stay open - Preview ends when the Spring tool is left
 
 export function springTool(): ToolHandler {
@@ -205,7 +225,15 @@ export function springTool(): ToolHandler {
     down(p) {
       const sc = S().doc.scene, target = springTarget(sc);
       if (SE().preview) {
-        if (!target) return; const d = driverOf(sc, target), n = sc.nodes[d], par = n.parent ? sc.nodes[n.parent] : null;
+        if (!target) return;
+        // P4 (CTA): press on a bone = drag that bone (the root bone shakes its whole chain; the bones in spring groups swing behind it)
+        const pm = fbMod(sc, target), dn = driverOf(sc, target), dc = dn !== target ? affApply(worldAff(sc, sc.nodes[dn], false), 0, 0) : null, onNull = !!dc && Math.hypot(p.wx - dc[0], p.wy - dc[1]) < 16 / p.zoom;      // the Null's crosshair wins
+        if (pm && !onNull) { const { def, w } = posedWorld(sc, pm); let best: string | null = null, bd = 9 / p.zoom; for (const b of def.bones) { const q = w(b), dd = segD(p, q.H, q.T); if (dd < bd) { bd = dd; best = b.id; } }
+          if (best) { const kx = "x_" + best, ky = "y_" + best, o = movedP.get(pm.id) ?? {}; if (!(kx in o)) { o[kx] = pm.p[kx]; o[ky] = pm.p[ky]; movedP.set(pm.id, o); }
+            const Wi = affInv(worldAff(sc, sc.nodes[target], false)); bdrag = { bone: best, mid: pm.id, p0: p, x0: nv(pm.p[kx]), y0: nv(pm.p[ky]), Li: [Wi[0], Wi[1], Wi[2], Wi[3], 0, 0] }; BE().set({ sel: best });
+            if (SE().rec) rec = { f0: S().frame, t0: performance.now(), samples: [], driver: target, bone: best, mid: pm.id };
+            return; } }
+        const d = driverOf(sc, target), n = sc.nodes[d], par = n.parent ? sc.nodes[n.parent] : null;
         if (!moved.has(d)) moved.set(d, { ...n.t });
         drag = { driver: d, p0: p, t0: { x: n.t.x, y: n.t.y }, Pi: affInv(par ? worldAff(sc, par, false) : [1, 0, 0, 1, 0, 0]) };
         if (SE().rec) rec = { f0: S().frame, t0: performance.now(), samples: [], driver: d };
@@ -218,11 +246,19 @@ export function springTool(): ToolHandler {
       S().select([p.ctrl ? hit : rootOf(sc, hit)]); BE().set({ sel: null });
     },
     move(p) {
+      if (bdrag && p.buttons) { const b = bdrag, v = affApply(b.Li, p.wx - b.p0.wx, p.wy - b.p0.wy); S().preview(setP(S().doc.scene, b.mid, { ["x_" + b.bone]: Math.round((b.x0 + v[0]) * 100) / 100, ["y_" + b.bone]: Math.round((b.y0 + v[1]) * 100) / 100 })); return; }
       if (!drag || !p.buttons) { repaint(); return; }
       const d = drag, v = affApply([drag.Pi[0], drag.Pi[1], drag.Pi[2], drag.Pi[3], 0, 0], p.wx - d.p0.wx, p.wy - d.p0.wy);
       S().preview(updateNodes(S().doc.scene, [d.driver], (n) => ({ ...n, t: { ...n.t, x: d.t0.x + v[0], y: d.t0.y + v[1] } }) as SceneNode));
     },
     up() {
+      if (bdrag) { const b = bdrag; bdrag = null;
+        if (rec && rec.bone && SE().base) {      // ● Record with a bone: its moves become that bone's move keys from the playhead (one undo step)
+          const r = rec; rec = null; const base = SE().base!; let s = putBack(S().doc.scene); const last = r.samples[r.samples.length - 1]?.[0] ?? r.f0, id = MODK + b.mid;
+          for (const [f, x, y] of r.samples) { s = setKey(s, id, "p.x_" + b.bone, f, x); s = setKey(s, id, "p.y_" + b.bone, f, y); }
+          if (s.anim && last > s.anim.frames) s = { ...s, anim: { ...s.anim, frames: last } };
+          moved.clear(); movedP.clear(); pvDirty = false; SE().set({ base: s, rec: false }); S().preview(s); S().commitFrom(base, "Record bone drive"); S().say(`Recorded the bone's moves, frames ${r.f0}-${last}: play the timeline to see it`); }
+        return; }
       if (!drag) return; drag = null;
       if (rec && SE().base) {      // ● Record: the drag becomes position keys of the driver from the playhead (one undo step)
         const r = rec; rec = null; const base = SE().base!; let s = putBack(S().doc.scene); const last = r.samples[r.samples.length - 1]?.[0] ?? r.f0;
@@ -232,7 +268,7 @@ export function springTool(): ToolHandler {
       }
     },
     key(e) { if ((e.key === "Delete" || e.key === "Backspace") && SE().gsel && !SE().preview) { springOps.removeGroup(); return true; } return false; },
-    finish: () => { if (!SE().preview) return false; drag = null; setPreview(false); S().say("Preview off"); return true; },      // owner 2026-12-10: right-click ends Preview
+    finish: () => { if (!SE().preview) return false; drag = null; bdrag = null; setPreview(false); S().say("Preview off"); return true; },      // owner 2026-12-10: right-click ends Preview
     overlay(x, px) {
       const sc = S().doc.scene, target = springTarget(sc), m = target ? fbMod(sc, target) : null; if (!target) return;
       const gs = groupsOf(m), col = (id: string) => gs.find((g) => g.bones.includes(id))?.color ?? "#9aa3b5";
@@ -241,10 +277,10 @@ export function springTool(): ToolHandler {
       if (m) drawBones(x, px, sc, m, BE().sel, false, col);
       const W = worldAff(sc, sc.nodes[target], false), B = targetBox(sc, target), q0 = affApply(W, B.x0, B.y0);
       x.save(); x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffcf4a";
-      x.fillText(!m ? "Spring Editor: this object has no bones - make them in the 🦴 Bone Editor (or drag a template from the 📚 Spring Library)" : SE().preview ? `Preview · drag it${d !== target ? " (by its Null)" : ""} - the springs react${SE().rec ? " · ● recording" : ""}` : "Spring · drag a preset onto a bone · drag a bone onto a group", q0[0], q0[1] - 28 * px); x.restore();
+      x.fillText(!m ? "Spring Editor: this object has no bones - make them in the 🦴 Bone Editor (or drag a template from the 📚 Spring Library)" : SE().preview ? `Preview · drag a bone (the root bone shakes its chain) or the art (the whole object${d !== target ? ", by its Null" : ""}) - the springs react · right-click = off${SE().rec ? " · ● recording" : ""}` : "Spring · drag a preset onto a bone · drag a bone onto a group", q0[0], q0[1] - 28 * px); x.restore();
     },
     busy: () => true,
-    cancel() { if (drag && SE().base) { drag = null; } },
+    cancel() { if (drag && SE().base) { drag = null; } bdrag = null; },
   };
 }
 
@@ -257,6 +293,7 @@ export function SpringPanel() {
   useEffect(() => () => setPreview(false), []);      // leaving the tool ends Preview (the dragged object back where it was)
   const target = selection.length ? springTarget(sc) : null, m = target ? fbMod(sc, target) : null, def = m ? fbDef(m.p) : null, gs = groupsOf(m);
   useEffect(() => { if (se.preview && !m) setPreview(false); }, [m, se.preview]);      // the object deleted / deselected while previewing: Preview ends (its button would be gone)
+  const frame = useApp((s) => s.frame), keys = sprKeys(sc, m);
   const g = gs.find((q) => q.id === se.gsel) ?? gs[0] ?? null, name = (id: string) => def?.bones.find((b) => b.id === id)?.n ?? id, open = (k: string) => SE().set({ open: { ...se.open, [k]: !se.open[k] } });
   const has = !!be.sel && !!def?.bones.some((b) => b.id === be.sel), set = (patch: Partial<SpringGroup>, key: string) => springOps.setGroup({ ...patch, preset: undefined }, "Spring setting", key);
   const bar = (k: string, label: string) => <button className="cta-bar" onClick={() => open(k)}><span>{se.open[k] ? "−" : "+"}</span>{label}</button>;
@@ -305,11 +342,16 @@ export function SpringPanel() {
       </div> : se.open.prop ? <p className="dim">Add a group (＋) or Assign a bone to see its settings.</p> : null}
       <div className="row spr-bottom">
         <select title="Body springs (Face: for face rigs - not in Tooner yet)" defaultValue="body"><option value="body">Body</option><option value="face" disabled>Face</option></select>
-        <button className={"spr-preview" + (se.preview ? " on" : "")} disabled={!gs.some((q) => q.bones.length) && !se.preview} title="Drag the object (or its Null) on the canvas: the springs react live. Nothing changes unless you Record" onClick={() => setPreview(!se.preview)}>Preview</button>
-        {se.preview ? <label className="prop chk" title="While on, your drag is keyed as the object's position from the playhead (play it back on the timeline)"><input className="spr-rec" type="checkbox" checked={se.rec} onChange={(e) => SE().set({ rec: e.target.checked })} /><span>● Record</span></label> : null}
+        <button className={"spr-preview" + (se.preview ? " on" : "")} disabled={!gs.some((q) => q.bones.length) && !se.preview} title="Drag a bone on the canvas (the root bone shakes its whole chain) or the art (moves the whole object, or its Null): the springs react live. Right-click ends it. Nothing changes unless you Record" onClick={() => setPreview(!se.preview)}>Preview</button>
+        {se.preview ? <label className="prop chk" title="While on, your drag is keyed from the playhead: a bone = that bone's move keys, the art = the object's position (play it back on the timeline)"><input className="spr-rec" type="checkbox" checked={se.rec} onChange={(e) => SE().set({ rec: e.target.checked })} /><span>● Record</span></label> : null}
       </div>
-      <div className="row"><button className="spr-null" disabled={se.preview} title="An empty Null object holding this one: drag the Null (Preview) and the object goes along, its springs swinging" onClick={springOps.addNull}>＋ Null</button>
-        <label className="prop chk" title="Springs on / off for this object (the timeline too)"><input type="checkbox" checked={m.p.sprOn !== false} onChange={(e) => S().setScene(setP(S().doc.scene, m.id, { sprOn: e.target.checked }), "Springs on / off")} /><span>Springs on</span></label></div>
+      <div className="row spr-onoff">
+        <label className="prop chk" title={keys.length ? "Springs on at the playhead - changing it puts an on / off key here" : "Springs on / off for this object (the whole animation; the keys below turn them on and off in time)"}><input className="spr-on" type="checkbox" checked={sprOnV(m.p.sprOn)} onChange={(e) => springOps.setOn(e.target.checked)} /><span>Springs on</span></label>
+        <button className="spr-key" data-sk="off" title="Spring off key at the playhead: from here the bones let go of their springs and ease back onto their keyed pose (a still pose, a held prop, a landing)" onClick={() => springOps.keyOn(false)}>◆ Off from here</button>
+        <button className="spr-key" data-sk="on" title="Spring on key at the playhead: from here the springs work again, starting from where the bones are (no jump)" onClick={() => springOps.keyOn(true)}>◆ On from here</button>
+      </div>
+      {keys.length ? <div className="spr-keys" title="The spring on / off keys (the timeline row 🌀 Spring on / off shows them too): click = go there">{keys.map((k) => <span key={k.f} className={"spr-k" + (k.on ? " on" : " off") + (k.f === frame ? " now" : "")} data-f={k.f}><button onClick={() => S().setFrame(k.f)}>{k.on ? "on" : "off"} · {k.f}</button><button className="x" title="Delete this key" onClick={() => springOps.delKey(k.f)}>×</button></span>)}</div> : null}
+      <div className="row"><button className="spr-null" disabled={se.preview} title="An empty Null object holding this one: drag the Null (Preview) and the object goes along, its springs swinging" onClick={springOps.addNull}>＋ Null</button></div>
     </> : null}
     <button className="cta-wide spr-lib" title="The 14 spring templates and 14 samples: drag one onto the canvas (or onto your drawing)" onClick={() => wm.open("slib")}>📚 Spring Library: templates + samples to drag in</button>
   </div>;

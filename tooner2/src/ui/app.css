@@ -923,3 +923,8 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .lm-lmenu { position: absolute; left: 0; bottom: 34px; width: 260px; background: #2c2c34; border: 1px solid #4a4a58; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6); padding: 4px 0; z-index: 60; display: flex; flex-direction: column; }
 .lm-lmenu > div { padding: 4px 12px 6px; font-size: 11px; } .lm-lmenu > button { text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 12px; } .lm-lmenu > button:hover:not(:disabled) { background: #3a3a46; }
 .lm-btns button[data-lm="launch"].on { border-color: #4da3ff; color: #4da3ff; }
+/* P4 spring on / off keys: green square = on, hollow red = off (timeline + Spring Editor chips) */
+.tlprop .kf.hold { background: #3ddc84; } .tlprop .kf.hold.off { background: transparent; border: 2px solid #ff5a4f; box-sizing: border-box; } .tlprop .kf.hold.sel { background: #ffd27a; }
+.spr-onoff { flex-wrap: wrap; gap: 4px; align-items: center; } .spr-onoff .spr-key { padding: 2px 6px; font-size: 11px; }
+.spr-keys { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; } .spr-k { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 11px; }
+.spr-k button { background: none; border: 0; border-radius: 0; padding: 1px 6px; } .spr-k.on button:first-child { color: #3ddc84; } .spr-k.off button:first-child { color: #ff5a4f; } .spr-k.now { border-color: #ffcf4a; } .spr-k .x { color: #aab; }

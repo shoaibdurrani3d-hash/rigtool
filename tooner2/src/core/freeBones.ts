@@ -266,19 +266,27 @@ export function springSim(s: Scene, m: Modifier, N: number, fps: number): Map<st
   const target = m.targets[0], key = m.id + "|" + staticP(m.p, s, m.id) + "|" + chainKey(s, target) + "|" + fps;
   return cacheFor(s, key, N, () => {
     const def = fbDef(m.p), groups = springGroups(m.p).filter((g) => g.bones.length), out = new Map<string, Float32Array>(); if (!groups.length || !def.bones.length) return out;
-    const stepper = springStepper(def, groups);
+    // P4 spring on / off keys (CTA): off = the springs let go - the bones ease back onto their keyed pose (about 6 frames); on again = a
+    // fresh spring from where the bones are then (no jump; gravity sags in as it would)
+    let stepper = springStepper(def, groups), was = true, last: SpringOff = new Map();
+    const step = (k: number, warm: boolean) => { const pk = modPAt(s, m, k), on = sprOnV(pk.sprOn);
+      if (!on) { const off: SpringOff = new Map(); for (const id of out.keys()) { const v = last.get(id) ?? [0, 1, 0, 0]; off.set(id, [v[0] * 0.55, 1 + (v[1] - 1) * 0.55, v[2] * 0.55, v[3] * 0.55]); } last = off; was = false; for (const [id, v] of off) out.get(id)!.set(v, k * 4); return; }
+      if (!was) { stepper = springStepper(def, groups); was = true; }
+      const off = stepper(worldAt(s, target, k), pk, warm, fps); last = off; for (const [id, v] of off) out.get(id)!.set(v, k * 4); };
     for (const b of boneOrder(def.bones)) if (groups.some((g) => g.bones.includes(b.id))) out.set(b.id, new Float32Array((N + 1) * 4));
-    const step = (k: number, warm: boolean) => { const off = stepper(worldAt(s, target, k), modPAt(s, m, k), warm, fps); for (const [id, v] of off) out.get(id)!.set(v, k * 4); };
     for (let i = 0; i < 2 * fps; i++) step(0, true);      // settle at the first pose (gravity droop) before frame 0
     for (let k = 0; k <= N; k++) step(k, false);
     return out;
   });
 }
 // the spring offsets at frame f (between whole frames: blended)
+// P4: springs on / off (p.sprOn: true / false, or 1 / 0 from its hold keys); keyed = the timeline turns them on and off
+export const sprOnV = (v: unknown) => !(v === false || v === 0 || v === "0");
+export const sprKeyed = (s: Scene, m: Modifier) => !!s.anim?.tracks[MODK + m.id]?.["p.sprOn"]?.length;
 export const LIVE_SPRING = new Map<string, SpringOff>();      // the Spring Editor's live Preview: modifier id -> the offsets now
 export function springAt(s: Scene, m: Modifier, f: number, fps: number): SpringOff | null {
   const live = LIVE_SPRING.get(m.id); if (live) return live;
-  if (!springGroups(m.p).some((g) => g.bones.length) || m.p.sprOn === false) return null;
+  if (!springGroups(m.p).some((g) => g.bones.length) || (!sprKeyed(s, m) && !sprOnV(m.p.sprOn))) return null;      // keyed on / off: the sim eases out / in
   const N = Math.max(1, Math.ceil(Math.max(f, s.anim?.frames ?? 0))), sim = springSim(s, m, N, fps), out: SpringOff = new Map(), i0 = Math.max(0, Math.min(N, Math.floor(f))), i1 = Math.min(N, i0 + 1), t = Math.max(0, Math.min(1, f - i0));
   for (const [id, a] of sim) { const v = (j: number) => a[i0 * 4 + j] * (1 - t) + a[i1 * 4 + j] * t; out.set(id, [v(0), v(1), v(2), v(3)]); }
   return out;

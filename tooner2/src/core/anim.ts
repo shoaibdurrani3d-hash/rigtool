@@ -75,7 +75,8 @@ export function readVal(s: Scene, id: Id, p: string): number | string | undefine
   if (id === CAMK) { const v = (s.camera as unknown as Record<string, number>)[p]; return typeof v === "number" ? v : undefined; }
   if (id === SUNK) { const v = (s.sun as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id === WCAMK) { const v = (s.world?.cam as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
-  if (id.startsWith(MODK)) { const m = s.mods?.find((q) => q.id === id.slice(MODK.length)), v = m?.p[p.slice(2)]; return typeof v === "number" || typeof v === "string" ? v : undefined; }
+  if (id.startsWith(MODK)) { const m = s.mods?.find((q) => q.id === id.slice(MODK.length)), v = m?.p[p.slice(2)]; if (p === "p.sprOn" && m) return v === false || v === 0 || v === "0" ? 0 : 1;      // P4 spring on / off: 1 / 0
+    return typeof v === "number" || typeof v === "string" ? v : undefined; }
   if (id.startsWith(LITK)) { const l = s.lights?.find((q) => q.id === id.slice(LITK.length)); if (!l) return undefined; const v = (l as unknown as Record<string, unknown>)[p] ?? LIGHT_DEF(l)[p]; return typeof v === "number" || (typeof v === "string" && p === "color") ? v : undefined; }
   if (id.startsWith(FXK)) { const fx = fxOf(s.nodes[id.slice(FXK.length)]), v = fx ? fxVal(fx.p, fx.kind, p.slice(2), s.frame.w, s.frame.h) : undefined; return typeof v === "number" || (typeof v === "string" && v.startsWith("#")) ? v : undefined; }
   const n = s.nodes[id]; return n ? getProp(n, p) : undefined;
@@ -239,7 +240,7 @@ const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene =
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
 // values that switch instead of blending: a hand / foot sprite (rig.p.<part>)
-const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.x.");      // + a hand / foot flip
+const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.x.") || p === "p.sprOn";      // + a hand / foot flip; P4 spring on / off
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
   const tr = { ...(s.anim?.tracks[id] ?? {}) };
   if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: holdProp(p) ? "hold" : "linear" }]; }
