@@ -610,9 +610,9 @@ const G: Record<string, Guide> = {
   },
   "editor-windows": {
     title: "Editor windows",
-    intro: "The editors (FFD Editor, Bone Editor, Pose bones, Spring Editor, Mask Editor) are windows: docked in a side bar or floating over the canvas, several open at once. Only ✕ closes one - Esc never does.",
+    intro: "The editors (FFD Editor, Bone Editor, Pose bones, Spring Editor, Mask Editor, Layer Manager) are separate floating windows over the canvas, as in Cartoon Animator - several open at once; you can also dock them in a side bar. Only ✕ closes one - Esc never does.",
     options: [
-      ["Open an editor", "Pick its tool (left rail, shortcut) or use the ⧉ Windows menu. The first time it opens docked on the left; after that where you left it."],
+      ["Open an editor", "Pick its tool (left rail, shortcut) or use the ⧉ Windows menu. The first time it opens as a floating window (Bone / FFD / Pose on the left of the canvas, Spring / Mask in the middle, the Layer Manager on the right); after that where you left it."],
       ["Docked tabs", "Editors docked on one side are tabs: click a tab to show it (its tool becomes the canvas tool). On the right side they sit next to Scene."],
       ["⇱ Float / drag a tab out", "The shown tab floats as a window."],
       ["Move", "Drag a window by its title bar."],

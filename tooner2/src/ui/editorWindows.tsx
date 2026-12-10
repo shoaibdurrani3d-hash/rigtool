@@ -1,7 +1,7 @@
 // Editor windows (P1, owner 2026-12-09: "make the editors floatable / adjustable like in Illustrator and Photoshop, don't make them go away on
 // Esc, I can use multiple editors at the same time and close them myself"). A mode registers its editors (Animate: FFD Editor, Bone Editor,
 // Pose bones, Spring Editor, Mask Editor); each is a window that is docked (left / right side bar, as tabs) or floating (drag by the title
-// bar, resize by any edge / corner, collapse, dock, close). Picking an editor's tool opens its window (docked on the left the first time);
+// bar, resize by any edge / corner, collapse, dock, close). Picking an editor's tool opens its window (a separate floating window the first time, as in Cartoon Animator);
 // clicking a window makes its tool the canvas tool; only ✕ closes it (the canvas goes back to the Select tool). Drag a window onto a side
 // bar (it lights up) to dock it there; drag a tab out to float it. The layout (open, docked / floating, place, size) is kept per mode.
 import { create } from "zustand";
@@ -11,18 +11,23 @@ import { GuideButton } from "./guideView";
 
 // tool = false: a window that is not a canvas tool (P2 Layer Manager: clicking it keeps the tool); dock = where it docks the first time;
 // rail = a button for it on the tool rail; opensWith = it opens (once, the first time) when one of these tools is picked
-export interface EditorDef { id: string; title: string; icon: string; guide: string; Body: () => ReactNode; tool?: boolean; dock?: "left" | "right"; rail?: boolean; opensWith?: string[]; w?: number; h?: number }
+// owner 2026-12-10 ("no separate floating widget for bone, spring or layer editor"): every editor opens as its own FLOATING window the
+// first time (Cartoon Animator), at = where: left / mid of the canvas or its right side; docking stays possible (drag onto a side bar)
+export interface EditorDef { id: string; title: string; icon: string; guide: string; Body: () => ReactNode; tool?: boolean; dock?: "left" | "right" | null; at?: "left" | "mid" | "right"; rail?: boolean; opensWith?: string[]; w?: number; h?: number }
 type Side = "left" | "right";
 export interface Win { open: boolean; dock: Side | null; x: number; y: number; w: number; h: number; collapsed: boolean; z: number; seen?: boolean }      // seen = opened once (opensWith)
 interface Layout { wins: Record<string, Win>; right: string | null; left?: string | null }      // right = the tab shown in the right side bar (null = Scene); left = a non-tool editor shown on the left
 interface WM { layouts: Record<string, Layout>; drop: Side | null; top: number; dragging: string | null }
-const KEY = "t2.editorWins";
+const KEY = "t2.editorWins.v2";      // v2: floating first (layouts saved by the docked-first version are dropped once)
 const DEFS: Record<string, EditorDef[]> = {};
 const load = (): Record<string, Layout> => { try { const v = JSON.parse(localStorage.getItem(KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
 export const useWM = create<WM>(() => ({ layouts: load(), drop: null, top: 1, dragging: null }));
 let saveT = 0;
 const save = () => { clearTimeout(saveT); saveT = window.setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(useWM.getState().layouts)); } catch { /* no storage */ } }, 200); };
-const defWin = (i: number, d?: EditorDef): Win => ({ open: false, dock: d?.dock ?? "left", x: 300 + i * 28, y: 90 + i * 28, w: d?.w ?? 280, h: d?.h ?? 560, collapsed: false, z: 0 });
+const defWin = (i: number, d?: EditorDef): Win => {
+  const w = d?.w ?? 280, W = typeof window !== "undefined" ? window.innerWidth : 1600, x = d?.at === "right" ? Math.max(320, W - w - 8) : d?.at === "mid" ? 70 : d?.at === "left" ? 44 : 44 + i * 26;      // over the side bars: the canvas stays clear
+  return { open: false, dock: d?.dock === undefined ? null : d.dock, x, y: d?.at === "mid" ? 96 : 72, w, h: d?.h ?? 560, collapsed: false, z: 0 };
+};
 
 export function registerEditors(mode: string, defs: EditorDef[]) { DEFS[mode] = defs; }
 export const editorsOf = (mode: string) => DEFS[mode] ?? [];
@@ -119,8 +124,9 @@ export function RightDock({ base }: { base: ReactNode }) {
 export function FloatingWindows() {
   const mode = useApp((s) => s.mode), tool = useApp((s) => s.tool); useApp((s) => s.selection); useWM((s) => s.layouts); useApp((s) => s.modeReady); const dragging = useWM((s) => s.dragging), drop = useWM((s) => s.drop);
   useEffect(follow, []);
-  const L = layoutOf(mode), list = editorsOf(mode).filter((d) => L.wins[d.id].open && !L.wins[d.id].dock).sort((a, b) => L.wins[a.id].z - L.wins[b.id].z), name = nameNow();
-  return <>{list.map((d, i) => { const w = L.wins[d.id], on = tool === d.id;
+  // stable DOM order (a window brought to the front is NOT moved in the page - moving it swallowed the click that raised it); the stacking is zIndex by z
+  const L = layoutOf(mode), list = editorsOf(mode).filter((d) => L.wins[d.id].open && !L.wins[d.id].dock), rank = [...list].sort((a, b) => L.wins[a.id].z - L.wins[b.id].z).map((d) => d.id), name = nameNow();
+  return <>{list.map((d) => { const w = L.wins[d.id], on = tool === d.id, i = rank.indexOf(d.id);
     const tdown = (e: React.PointerEvent) => { if (e.button !== 0 || (e.target as HTMLElement).closest("button, .guide-btn")) return; e.preventDefault(); track(d.id, e.clientX - w.x, e.clientY - w.y); };
     return <div key={d.id} className={"ew-win" + (on ? " active" : "") + (w.collapsed ? " collapsed" : "") + (dragging === d.id && drop ? " ghost" : "")} data-editor={d.id} style={{ left: w.x, top: w.y, width: w.w, height: w.collapsed ? undefined : w.h, zIndex: 30 + i }} onPointerDownCapture={(e) => { if (!(e.target as HTMLElement).closest(".ew-close")) wm.focus(d.id); }}>
       <div className="ew-tb" onPointerDown={tdown} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest("button, .guide-btn")) wm.toggleCollapse(d.id); }} title="Drag to move · onto a side bar = dock it · double-click = collapse">

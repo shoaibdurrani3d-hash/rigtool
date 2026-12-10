@@ -1,6 +1,6 @@
 // P2 (approved mockup p2_mock; owner: "yes build P2, right dock"): characters made of layers that own their bones.
 // The owner's flow: import a layered SVG mummy (its <g> groups inside a "Layer_1" wrapper) -> 🦴 Bone Editor -> Make Bone Character
-// (6 layers, Bone_1..Bone_6 each in its layer's middle; the 🗂 Layer Manager opens docked on the right) -> Transform Bone (the head's
+// (6 layers, Bone_1..Bone_6 each in its layer's middle; the 🗂 Layer Manager opens as a floating window on the right) -> Transform Bone (the head's
 // pivot to the neck, the arm's bone onto the shoulder + turned / sized along the arm; the art does not move) -> Add Bone on the arm layer
 // (Bone_7 to the hand) -> Connect (the arm hangs from the torso's bone) -> Preview: turning the torso carries the arm, turning the arm
 // does not bend the torso -> Layer Manager: rename, hide, lock, bone lock, drag order, Shift-select + menu, delete a layer, rail 🗂.
@@ -49,7 +49,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600"><g id
   let m = await mod(); const L = (b) => kids.find((k) => k.id === b.l)?.name;
   ok(m && m.bones.length === 6 && m.bones.map((b) => b.n).join(",") === "Bone_1,Bone_2,Bone_3,Bone_4,Bone_5,Bone_6" && m.bones.map(L).join(",") === "L_Arm,L_Leg,R_Leg,Torso,Head,R_Arm", `Make Bone Character: 6 layers, one Bone_N in each layer's middle (${m && m.bones.map((b) => b.n + "@" + L(b)).join(" ")})`);
   ok(await S(() => window.__t2.useApp.getState().doc.scene.nodes[window.__g].extra?.bchar === true), "the group is a bone character now");
-  ok(await p.locator('.ew-tabs-right .ew-tab.on[data-tab="lmgr"]').count() === 1 && await p.locator('.ew-tabs-right .ew-tab[data-tab="scene"]').count() === 1, "the 🗂 Layer Manager opened docked on the right, next to Scene (owner: right dock)");
+  ok(await p.locator('.ew-win[data-editor="lmgr"] .lm').count() === 1 && await p.locator('.ew-win[data-editor="fbones"] .bone-panel').count() === 1, "the 🗂 Layer Manager and the Bone Editor are separate floating windows (owner 2026-12-10)");
   const order = await p.$$eval(".lm-row.layer", (rs) => rs.map((r) => r.querySelector(".lm-name").textContent));
   ok(order.join(",") === "R_Arm,Head,Torso,R_Leg,L_Leg,L_Arm", `Layer Manager: front at the top (${order.join(", ")})`);
   ok(await p.locator(".lm-row.layer img").count() === 6 && await p.locator(".lm-row.bone").count() === 0, "each layer has a thumbnail; bones folded (no layer picked)");
@@ -148,10 +148,10 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600"><g id
   ok(!s.nodes[id.L_Leg] && m.bones.length === 6 && !m.bones.some((b) => b.l === id.L_Leg) && await p.locator(".lm-row.layer").count() === 5, "✕ deletes the selected layer with its bone (5 layers, 6 bones)");
   // P3 buttons greyed; rail 🗂 closes / opens the window; Esc keeps it; the guide
   ok((await p.$$eval(".lm-btns button", (bs) => bs.slice(0, 3).map((x) => x.disabled))).every(Boolean), "🖼 ⧉ ＋ greyed (P3)");
-  await p.keyboard.press("Escape"); await wait(40); ok(await p.locator('.ew-tab[data-tab="lmgr"]').count() === 1, "Esc keeps the Layer Manager open");
-  await p.click('button[data-railwin="lmgr"]'); await wait(40); ok(await p.locator('.ew-tab[data-tab="lmgr"]').count() === 0 && await S(() => window.__t2.useApp.getState().tool) === "fbones", "🗂 on the rail closes it (the tool stays the Bone Editor)");
-  await p.click('button[data-railwin="lmgr"]'); await wait(40); ok(await p.locator('.ew-tab.on[data-tab="lmgr"]').count() === 1, "🗂 again opens it");
-  await p.click('.ew-tabs-right .guide-btn[data-guide="layer-manager"]'); await wait(100); ok(await p.locator('.guide-win[data-guide-open="layer-manager"]').count() === 1, "📖 on the Layer Manager opens its guide");
+  await p.keyboard.press("Escape"); await wait(40); ok(await p.locator('.ew-win[data-editor="lmgr"]').count() === 1, "Esc keeps the Layer Manager open");
+  await p.click('button[data-railwin="lmgr"]'); await wait(40); ok(await p.locator('.ew-win[data-editor="lmgr"]').count() === 0 && await S(() => window.__t2.useApp.getState().tool) === "fbones", "🗂 on the rail closes it (the tool stays the Bone Editor)");
+  await p.click('button[data-railwin="lmgr"]'); await wait(40); ok(await p.locator('.ew-win[data-editor="lmgr"]').count() === 1, "🗂 again opens it");
+  await p.click('.ew-win[data-editor="lmgr"] .guide-btn[data-guide="layer-manager"]'); await wait(100); ok(await p.locator('.guide-win[data-guide-open="layer-manager"]').count() === 1, "📖 on the Layer Manager opens its guide");
   await p.mouse.click(5, 500); await wait(60);
   // Pose bones on a layer selection = the character's bones
   await S(() => window.__t2.useApp.getState().setTool("fpose")); await p.click(row("Torso")).catch(() => {}); await wait(60);

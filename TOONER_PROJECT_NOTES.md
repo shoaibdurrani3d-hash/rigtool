@@ -1758,3 +1758,14 @@ the bone point, (c) Bone_N names, (d) bones list moved to the Layer Manager - ta
     ffdsets / partsel / k4tools pass.
   - NOT done here (by plan): Duplicate layer / Mask Editor flow / Remove Background / Add image / active bones / stretch bind / edit image
     (P3); spring presets' exact CTA values (waiting for the owner's screenshots).
+
+FLOATING EDITORS FIRST 2026-12-10 (owner: "no separate floating widget for bone, spring or layer editor" - the docked-first default made
+the installed app look unchanged):
+  - editorWindows.tsx: every editor opens the first time as its OWN floating window (EditorDef.dock default null; at = left / mid / right):
+    FFD / Bone Editor / Pose bones over the left side bar, Spring / Mask Editor just below-right of it, the Layer Manager over the right
+    side bar - the canvas stays clear. Storage key t2.editorWins.v2 (layouts saved by the docked-first version are dropped once).
+    Docking still works (drag onto a side bar / ⇲ / Dock all).
+  - Bug fixed: a floating window brought to the front was MOVED in the page (sorted by z), which swallowed the click that raised it (the
+    first click on a button of a back window did nothing). Now the DOM order is stable and zIndex follows z.
+  - Guide editor-windows updated. Tests: p1windows (floating first, then Dock all for the docking flows), p2layers (Layer Manager floating);
+    p0fix / springed / cmask / v6b-animate / guidesanim / ffdback / ffdsets / partsel / k4tools pass.

@@ -22,11 +22,17 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   const w2c = (x, y) => S(([x, y]) => window.__t2.worldToClient(x, y), [x, y]);
   const shot = async (n) => { await S(() => window.__t2.idle()); await wait(60); await p.screenshot({ path: path.join(OUT, n + ".png") }); };
 
-  // ---- docked on the left the first time; two editors = two tabs ----
+  // ---- owner 2026-12-10: separate FLOATING windows the first time (Cartoon Animator); the Layer Manager floats on the right ----
   await setTool("fbones");
-  ok(await p.locator('.t2-leftpanel .ew-tab[data-tab="fbones"].on').count() === 1 && await p.locator(".t2-leftpanel .ew-body .bone-panel").count() === 1, "Bone Editor opens docked on the left (a tab)");
+  ok(await p.locator('.ew-win[data-editor="fbones"] .bone-panel').count() === 1 && await p.locator('.ew-win[data-editor="lmgr"]').count() === 1 && await p.locator('.t2-leftpanel .ew-tab').count() === 0, "Bone Editor opens as its own floating window; the Layer Manager opens floating too");
+  const bw = (await p.locator('.ew-win[data-editor="fbones"]').boundingBox()), lw = (await p.locator('.ew-win[data-editor="lmgr"]').boundingBox());
+  ok(bw.x < 100 && lw.x > 1200, `Bone Editor floats over the left side bar (${Math.round(bw.x)}), the Layer Manager over the right one (${Math.round(lw.x)}) - the canvas stays clear`);
   await setTool("spring");
-  ok(await p.locator(".t2-leftpanel .ew-tab").count() === 2 && await p.locator('.t2-leftpanel .ew-tab[data-tab="spring"].on').count() === 1, "Spring Editor: a second tab, shown; the Bone Editor stays open");
+  ok(await p.locator('.ew-win[data-editor="spring"] .spring-panel').count() === 1 && await p.locator('.ew-win[data-editor="fbones"]').count() === 1, "Spring Editor: a second floating window; the Bone Editor stays open");
+  await shot("0-floating-first");
+  // the docking flows below start from docked tabs: close the Layer Manager, Dock all
+  await p.click('.ew-win[data-editor="lmgr"] .ew-close'); await p.click(".ew-menubtn"); await p.click('.ew-menu button[data-win="dock-all"]'); await wait(80);
+  ok(await p.locator(".t2-leftpanel .ew-tab").count() === 2, "Dock all: the two editors become tabs on the left");
   await p.click('.t2-leftpanel .ew-tab[data-tab="fbones"]'); ok((await tool()) === "fbones", "clicking the Bone Editor tab = its tool on the canvas");
   // ---- float it, move, resize, collapse ----
   await p.click(".t2-leftpanel .ew-float"); await wait(80);
@@ -64,7 +70,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   // ---- Windows menu ----
   await p.click(".ew-menubtn"); ok(await p.locator(".ew-menu button[data-win]").count() === 9, "Windows menu: 6 editors (P2: + Layer Manager) + Dock all / Float all / Reset layout");
   ok(await p.locator('.ew-menu .guide-btn[data-guide="editor-windows"]').count() === 1, "📖 guide in the Windows menu");
-  await p.click('.ew-menu button[data-win="float-all"]'); await wait(80); ok(await p.locator(".ew-win").count() === 3, "Float all: the open editors float (+ the Layer Manager, opened with the Bone Editor)");
+  await p.click('.ew-menu button[data-win="float-all"]'); await wait(80); ok(await p.locator(".ew-win").count() === 2, "Float all: the open editors float");
   await p.click(".ew-menubtn"); await p.click('.ew-menu button[data-win="cmask"]'); await wait(80); ok((await tool()) === "cmask" && (await win("cmask")).open, "Windows menu › Mask Editor: opens it (its tool active)");
   // ---- remembered after a reload ----
   const before = await win("fbones"); await wait(300); await p.reload(); await boot(); await wait(150);

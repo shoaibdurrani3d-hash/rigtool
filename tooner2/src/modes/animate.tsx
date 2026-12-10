@@ -15,15 +15,15 @@ import { deformTools, drawTools } from "./drawTools";
 import { DrawToolOptions } from "./drawToolPanel";
 import { registerEditors } from "../ui/editorWindows";
 
-// P1: the editors are windows (docked on the left the first time; float / dock / close them yourself - Esc never closes them)
+// P1: the editors are windows (owner 2026-12-10: separate FLOATING windows like Cartoon Animator; dock / float / close them yourself - Esc never closes them)
 registerEditors("animate", [
-  { id: "ffd", title: "FFD Editor", icon: "▦", guide: "ffd-modify", Body: () => <FfdPanel /> },
-  { id: "fbones", title: "Bone Editor", icon: "🦴", guide: "fb-tools", Body: () => <BonePanel /> },
-  { id: "fpose", title: "Pose bones", icon: "🤸", guide: "fb-pose", Body: () => <BonePanel pose /> },
-  { id: "spring", title: "Spring Editor", icon: "🌀", guide: "spring-editor", Body: () => <SpringPanel /> },
-  { id: "cmask", title: "Mask Editor", icon: "🎭", guide: "char-mask", Body: () => <CharMaskPanel /> },
-  // P2: the Layer Manager is a window, not a tool (docked on the right next to Scene; 🗂 on the rail; opens with the Bone Editor the first time)
-  { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, dock: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },
+  { id: "ffd", title: "FFD Editor", icon: "▦", guide: "ffd-modify", Body: () => <FfdPanel />, at: "left" },
+  { id: "fbones", title: "Bone Editor", icon: "🦴", guide: "fb-tools", Body: () => <BonePanel />, at: "left" },
+  { id: "fpose", title: "Pose bones", icon: "🤸", guide: "fb-pose", Body: () => <BonePanel pose />, at: "left" },
+  { id: "spring", title: "Spring Editor", icon: "🌀", guide: "spring-editor", Body: () => <SpringPanel />, at: "mid" },
+  { id: "cmask", title: "Mask Editor", icon: "🎭", guide: "char-mask", Body: () => <CharMaskPanel />, at: "mid" },
+  // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
+  { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },
 ]);
 
 function Panel() {
