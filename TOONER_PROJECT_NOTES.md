@@ -1789,3 +1789,24 @@ without Esc.
   - Tests: browser p3bones.cjs (new: PNG drop, Root, chains, branch by green joint, right-click twice, 3, Alt-drag, Space-drag, menu, bar,
     SVG drop); p2layers (Connect from the parent, layer-named bones, Bone_1 for the new bone); unit boneChar (layer names); p0fix /
     p1windows / springed / cmask / v6b-animate / guidesanim / ffdback / k4tools pass.
+
+P3 STEP 2 2026-12-10: layers made from one picture (CTA Duplicate Layer + Mask Editor + Remove Background; the old 🎭 Character Mask is
+REPLACED - ui/charMask.tsx and tests/browser/cmask.cjs removed; core/charMask.ts stays: helpers + old cmask groups still render).
+  - core/layerMask.ts: layerPicture (a rect with an image fill + its original picture), extra.lmask = { src (full original), mask (PNG,
+    white = hidden), from (the layer it was made from), feather }; toCharGroup (a lone picture with bones -> a group KEEPING its id with
+    one layer "Root"; bones / free pins get l = Root); duplicateLayer(char, bone) = a copy of the bone's picture layer (the full original,
+    no mask) named "<Bone>_Layer" in front of it, the bone + the bones below it in that layer move to it; bakeLayer (shown = src minus the
+    feathered mask -> new texture; old shown / mask textures dropped); parentLayerOf (from, else the first other picture layer);
+    cutFromParent (parent mask += the child's visible pixels; same picture size).
+  - ui/layerMask.tsx (tool + window "cmask", title Mask Editor): works on maskLayer = the selected picture layer of a bone character / a lone
+    picture. Session per layer (decoded src + mask canvas + undo). Brush = hide, Eraser = bring back, Lasso (Alt = bring back), Magic Wand
+    (Tolerance), Feather (applied at bake), Size, Hardness, Strength, Clear, Mask Color / Opacity, Show Reference Point (rest bones),
+    Control Tools (zoom − / + / fit; pan = Space-drag). Every stroke is baked at once (queued, one undo step); Cancel restores the layers'
+    textures + lmask from when the editor opened; OK closes. A click on another layer's art switches to it. Remove Background ▸ fix parent:
+    cut + select the parent + Eraser on. Keys: Ctrl+Z, [ ], B E L W.
+  - duplicateLayerAndMask (registerBoneAction "duplayer", key L, the bone toolbar / menu, Layer Manager ⧉ - enabled only with a bone
+    selected; ✕ only with a layer): toCharGroup if needed, duplicateLayer, select the new layer, Mask Editor tool, Layer Manager open.
+    Bone Editor: the bone actions' letter keys work (C Connect, I Insert, M Mirror, L); "Mask Editor…" needs a picture layer.
+  - Guide char-mask rewritten (Mask Editor layers flow). Tests: browser p3layers.cjs (new: picture -> bones -> L -> lasso -> Remove
+    Background -> eraser on Root -> only the arm layer turns; pixel alpha checks); p3bones / p2layers / p0fix / p1windows / springed /
+    v6b-animate / guidesanim / k4tools pass.

@@ -17,7 +17,7 @@ import { bonesOf, ffdParts, targetBox } from "../core/deform";
 import { boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, skinPoint, springAt, type FBone, type FPin } from "../core/freeBones";
 import { layerBox, layersOf, makeBoneChar, nextBoneName } from "../core/boneChar";
 import { isLocked } from "../core/doc";
-import { maskTarget } from "../core/charMask";
+import { layerPicture } from "../core/layerMask";
 import { wm } from "./editorWindows";
 import { newAnim, rootOf, setKey } from "../core/anim";
 import { hitTest } from "./hit";
@@ -211,6 +211,7 @@ export function boneEditTool(): ToolHandler {
       if (k === "escape") { if (chain) { chain = null; if (BE().mode === "add") BE().set({ sel: null }); repaint(); return true; } if (drag) { S().preview(drag.base); drag = null; return true; } return false; }
       if (k === "delete" || k === "backspace") { if (BE().sel) { boneOps.remove(); return true; } return false; }
       if (k === "b" && !e.ctrlKey) { BE().set({ mode: "add" }); return true; }
+      if (BE().sel && !e.ctrlKey && !e.altKey && !BE().preview && k.length === 1 && k !== "3") { const a = allActions().find((q) => q.key?.toLowerCase() === k && (!q.ok || q.ok())); if (a) { a.run(); return true; } }      // P3: the bone actions' letters (C Connect, I Insert, M Mirror, L Duplicate Layer + Mask)
       if (k === "3" && !e.ctrlKey && !BE().preview) { BE().set({ mode: BE().mode === "xform" ? "edit" : "xform" }); return true; }      // CTA: Transform Bone (3)
       return false;
     },
@@ -372,7 +373,7 @@ const BONE_ACTIONS: BoneAction[] = [
   { id: "insert", icon: "＋", label: "Insert a bone (cut it in two)", key: "I", bar: true, run: () => boneOps.insert(1) },
   { id: "reduce", icon: "－", label: "Reduce (merge with its only child)", run: () => boneOps.reduce() },
   { id: "mirror", icon: "⇋", label: "Mirror (with its children)", key: "M", bar: true, run: () => boneOps.mirror("h") },
-  { id: "duplicate", icon: "⧉", label: "Duplicate (with its children)", run: () => boneOps.duplicate() },
+  { id: "duplicate", icon: "❐", label: "Duplicate bones (with its children)", run: () => boneOps.duplicate() },
 ];
 const BONE_TAIL: BoneAction[] = [
   { id: "lock", icon: "🔒", label: "Lock / unlock this bone", run: () => { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)), b = m ? fbDef(m.p).bones.find((q) => q.id === BE().sel) : null; if (b) boneOps.lock(b.id, !b.k); } },
@@ -433,7 +434,7 @@ export function BonePanel({ pose = false }: { pose?: boolean }) {
         {be.mode === "pin" && !be.preview ? <div className="cta-wide cta-opt be-pinstate">{has ? <><span>New pins follow <b>{def!.bones.find((b) => b.id === be.sel)!.n}</b></span><button className="be-pinfix" onClick={() => BE().set({ sel: null })}>Hold still</button></> : <span>New pins hold still</span>}</div> : null}
         {be.showMirror && has ? <div className="cta-wide cta-opt"><span className="dim">Mirror option</span><div className="seg"><button className={be.mirrorDir === "h" ? "on" : ""} onClick={() => BE().set({ mirrorDir: "h" })}>Horizontal</button><button className={be.mirrorDir === "v" ? "on" : ""} onClick={() => BE().set({ mirrorDir: "v" })}>Vertical</button></div><button className="be-ok" onClick={() => { boneOps.mirror(be.mirrorDir); BE().set({ showMirror: false }); }}>OK</button></div> : null}
         {be.showInsert && has ? <div className="cta-wide cta-opt"><span className="dim">Insert bones</span><input type="number" min={1} max={8} value={be.insertN} onChange={(e) => BE().set({ insertN: +e.target.value || 1 })} /><button className="be-ok" onClick={() => { boneOps.insert(be.insertN); BE().set({ showInsert: false }); }}>OK</button></div> : null}
-        <button className="cta-wide be-mask" disabled={be.preview || !maskTarget(sc, target)} title="Mask Editor: cut a picture into parts (an arm in front of the body), each bound to a bone - for a picture (PNG / JPEG / Paint layer)" onClick={() => S().setTool("cmask")}>Mask Editor…</button>
+        <button className="cta-wide be-mask" disabled={be.preview || !layerPicture(sc, isChar ? L : target)} title="Mask Editor on the selected picture layer: Brush hides, Eraser brings back; with a bone selected, ⧉ Duplicate Layer (L) first makes its own layer" onClick={() => S().setTool("cmask")}>Mask Editor…</button>
         <button className={"cta-wide be-preview" + (be.preview ? " on" : "")} disabled={!def?.bones.length && !be.preview} title="Try the rig: drag the bones (FK turns a bone, IK pulls the chain by its tip). Nothing is keyed; turning Preview off puts it back. Quicker: hold Space and drag a bone - let go = back as it was" onClick={() => preview(!be.preview)}>Preview</button>
         {be.preview ? <div className="cta-wide seg be-pvmode"><button className={!be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: false })}>FK</button><button className={be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: true })}>IK</button></div> : null}
       </div> : null}

@@ -1,0 +1,70 @@
+// P3 step 2 (Cartoon Animator's Duplicate Layer + Mask Editor + Remove Background; owner-approved mockup p3_mock): layers of a bone
+// character are made from the picture itself. Duplicate Layer (a bone selected) = a copy of its layer's picture becomes a new layer
+// "<Bone>_Layer" that owns that bone and the bones below it (same layer). Each picture layer may carry a mask (extra.lmask: the full
+// original picture + a mask PNG where white = hidden): the layer shows src minus the mask. Remove Background = the layer's visible part
+// is hidden in the layer it was made from ("from"), so the limb is cut out of the body.
+import type { GroupNode, Id, Scene, ShapeNode, Texture } from "./types";
+import { uid } from "./doc";
+import { fbDef, isBoneChar, type FBone, type FPin } from "./freeBones";
+import { charMod } from "./boneChar";
+import { canvas, toDataURL } from "./charMask";
+
+export interface LMask { src: string; mask?: string; from?: Id; feather?: number }
+export const lmaskOf = (n: unknown): LMask | null => ((n as { extra?: { lmask?: LMask } } | undefined)?.extra?.lmask) ?? null;
+// a picture layer: a rect shape filled with one image (the texture it shows now) + its original picture
+export function layerPicture(s: Scene, id: Id | null | undefined): { n: ShapeNode; src: Texture & { kind: "image" }; k: number; ox: number; oy: number } | null {
+  const n = id ? s.nodes[id] : undefined; if (!n || n.kind !== "shape" || n.fill?.type !== "texture" || n.geom.type !== "rect" || n.fill.angle) return null;
+  const lm = lmaskOf(n), src = s.textures?.[lm?.src ?? n.fill.tex]; if (!src || src.kind !== "image") return null;
+  return { n, src, k: n.fill.scale / Math.max(1, src.w), ox: n.fill.ox, oy: n.fill.oy };
+}
+const writeBP = (s: Scene, charId: Id, bones: FBone[], pins?: FPin[]): Scene => { const m = charMod(s, charId); if (!m) return s; return { ...s, mods: (s.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: { ...q.p, bones: JSON.stringify(bones), ...(pins ? { pins: JSON.stringify(pins) } : {}) } } : q)) }; };
+// a lone picture with bones -> a bone character that KEEPS its id (its bones, keys, selection stay on it) with one layer "Root" (CTA)
+export function toCharGroup(s: Scene, id: Id): { scene: Scene; root: Id } {
+  const n = s.nodes[id]; if (!n || n.kind === "group") return { scene: s, root: id };
+  const root = uid("s"), child = { ...n, id: root, name: "Root", parent: id, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 } } as ShapeNode;
+  const g: GroupNode = { id, kind: "group", name: n.name, parent: n.parent, visible: n.visible, locked: n.locked, opacity: n.opacity, depth: n.depth, t: { ...n.t }, children: [root], extra: { bchar: true } };
+  let out: Scene = { ...s, nodes: { ...s.nodes, [id]: g, [root]: child } };
+  const m = charMod(out, id); if (m) { const def = fbDef(m.p); out = writeBP(out, id, def.bones.map((b) => (b.l ? b : { ...b, l: root })), def.pins.map((q) => (q[2] || q[3] ? q : ([q[0], q[1], "", root] as FPin)))); }
+  return { scene: out, root };
+}
+// Duplicate Layer: the bone's layer copied (a picture: the full original picture, no mask) as "<Bone>_Layer" in front of it; the bone and
+// the bones below it in that layer move to the copy
+export function duplicateLayer(s: Scene, charId: Id, boneId: string): { scene: Scene; layer: Id } | null {
+  const g = s.nodes[charId], m = charMod(s, charId); if (!g || g.kind !== "group" || !isBoneChar(g) || !m) return null;
+  const def = fbDef(m.p), b = def.bones.find((q) => q.id === boneId); if (!b?.l || !s.nodes[b.l]) return null;
+  const L = s.nodes[b.l], pic = layerPicture(s, L.id); if (!pic) return null;      // picture layers (CTA works on images)
+  const id = uid("s"), copy = { ...(L as ShapeNode), id, name: b.n + "_Layer", fill: { ...(L as ShapeNode).fill!, tex: pic.src.id } as ShapeNode["fill"], extra: { ...(L.extra ?? {}), lmask: { src: pic.src.id, from: L.id } as LMask } } as ShapeNode;
+  const kids = [...g.children], at = kids.indexOf(L.id); kids.splice(at + 1, 0, id);
+  const move = new Set([b.id]); let grew = true; while (grew) { grew = false; for (const q of def.bones) if (!move.has(q.id) && q.par && move.has(q.par) && q.l === b.l) { move.add(q.id); grew = true; } }
+  let out: Scene = { ...s, nodes: { ...s.nodes, [id]: copy, [charId]: { ...g, children: kids } } };
+  out = writeBP(out, charId, def.bones.map((q) => (move.has(q.id) ? { ...q, l: id } : q)));      // pins that follow a moved bone go with it (their layer is their bone's)
+  return { scene: out, layer: id };
+}
+// the layer a picture layer was made from (Remove Background cuts into it): its "from", else the character's first picture layer (Root)
+export function parentLayerOf(s: Scene, id: Id): Id | null {
+  const lm = lmaskOf(s.nodes[id]); if (lm?.from && s.nodes[lm.from]) return lm.from;
+  const par = s.nodes[id]?.parent, g = par ? s.nodes[par] : undefined; if (!g || g.kind !== "group") return null;
+  return g.children.find((c) => c !== id && layerPicture(s, c)) ?? null;
+}
+type Cv = OffscreenCanvas;
+const feathered = (m: Cv, f: number): Cv => { if (!f) return m; const c = canvas(m.width, m.height), x = c.getContext("2d")!; x.filter = `blur(${f}px)`; x.drawImage(m, 0, 0); return c; };
+// the layer shows its picture minus the mask (white = hidden): new textures for the shown picture and the mask
+export async function bakeLayer(s: Scene, id: Id, src: Cv, mask: Cv, feather = 0): Promise<Scene> {
+  const pic = layerPicture(s, id); if (!pic) return s; const n = pic.n, lm = lmaskOf(n);
+  const empty = !mask.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data.some((v, i) => (i & 3) === 3 && v > 0);
+  const textures = { ...(s.textures ?? {}) };
+  for (const t of [n.fill?.type === "texture" ? n.fill.tex : null, lm?.mask]) if (t && t !== pic.src.id) delete textures[t];      // the old shown picture / mask
+  if (empty) return { ...s, textures, nodes: { ...s.nodes, [id]: { ...n, fill: { ...n.fill!, tex: pic.src.id } as ShapeNode["fill"], extra: { ...n.extra, lmask: { ...(lm ?? { src: pic.src.id }), src: pic.src.id, mask: undefined, feather } } } } };
+  const out = canvas(src.width, src.height), x = out.getContext("2d")!; x.drawImage(src, 0, 0); x.globalCompositeOperation = "destination-out"; x.drawImage(feathered(mask, feather), 0, 0);
+  const shown: Texture = { id: uid("lm"), name: n.name + " (masked)", kind: "image", data: await toDataURL(out), w: src.width, h: src.height }, mt: Texture = { id: uid("lk"), name: n.name + " mask", kind: "image", data: await toDataURL(mask), w: src.width, h: src.height };
+  textures[shown.id] = shown; textures[mt.id] = mt;
+  return { ...s, textures, nodes: { ...s.nodes, [id]: { ...n, fill: { ...n.fill!, tex: shown.id } as ShapeNode["fill"], extra: { ...n.extra, lmask: { ...(lm ?? { src: pic.src.id }), src: pic.src.id, mask: mt.id, feather } } } } };
+}
+// Remove Background: what this layer shows (its picture minus its mask) is hidden in the parent's mask; both pictures are the same image
+// at the same place (Duplicate Layer), so their pixels line up
+export function cutFromParent(parentMask: Cv, src: Cv, childMask: Cv): Cv {
+  const W = src.width, H = src.height, vis = canvas(W, H), x = vis.getContext("2d")!; x.drawImage(src, 0, 0); x.globalCompositeOperation = "destination-out"; x.drawImage(childMask, 0, 0);
+  const pm = canvas(W, H), px = pm.getContext("2d")!; px.drawImage(parentMask, 0, 0);
+  const d = x.getImageData(0, 0, W, H), o = px.getImageData(0, 0, W, H); for (let i = 3; i < d.data.length; i += 4) if (d.data[i] > 24) { o.data[i - 3] = o.data[i - 2] = o.data[i - 1] = 255; o.data[i] = Math.max(o.data[i], d.data[i]); }
+  px.putImageData(o, 0, 0); return pm;
+}

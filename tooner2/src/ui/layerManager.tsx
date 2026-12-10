@@ -15,6 +15,7 @@ import { deleteSelection } from "../core/doc";
 import { pictureOf } from "../core/charMask";
 import { charThumb } from "../core/myChars";
 import { boneOps, curLayer, fbMod, fbTarget, selectBone, useBoneEd } from "./boneEditor";
+import { duplicateLayerAndMask } from "./layerMask";
 
 type Size = "s" | "m" | "l";
 interface LM { fold: Record<string, boolean>; size: Size; menu: boolean; set: (p: Partial<LM>) => void }
@@ -53,6 +54,7 @@ export function LayerManagerPanel() {
   if (!target || !sc.nodes[target]) return <div className="lm">{head}<p className="dim">Select a character (or any object with bones) on the canvas. A group becomes a bone character in the 🦴 Bone Editor (Make Bone Character).</p></div>;
   const tn = sc.nodes[target], isChar = isBoneChar(tn), m = fbMod(sc, target), bones = m ? fbDef(m.p).bones : [], layers = [...layersOf(sc, target)].reverse();
   const selLayers = isChar ? layers.filter((id) => selection.includes(id)) : selection.includes(target) ? [target] : [];
+  const boneHere = !!be.sel && bones.some((b) => b.id === be.sel);      // CTA: ⧉ / ＋ need a bone selected; 🖼 / ✕ a layer
   const expanded = (id: Id) => lm.fold[id] ?? !isChar;      // a picked layer opens (others stay as they are: the rows above never jump)
   const pickLayer = (id: Id, add: boolean) => { if (add && isChar) S().select([id], "toggle"); else S().select([id]); if (useBoneEd.getState().sel && !bonesOfLayer(S().doc.scene, target, bones, id).some((b) => b.id === useBoneEd.getState().sel)) useBoneEd.getState().set({ sel: null }); };
   // a layer row pressed: a click selects it; a drag moves the selected layers (or this one) up / down
@@ -103,9 +105,9 @@ export function LayerManagerPanel() {
     </div>
     <div className="lm-btns">
       <button disabled title="Edit the image (in-app paint / an external app) - P3">🖼</button>
-      <button disabled title="Duplicate layer (with the selected bone and its children) - P3">⧉</button>
+      <button data-lm="duplayer" disabled={!boneHere} title="Duplicate Layer (a bone selected): its layer's picture becomes a new layer with this bone and the bones below it - the Mask Editor opens on it (L)" onClick={duplicateLayerAndMask}>⧉</button>
       <button disabled title="Add an image to the selected bone - P3">＋</button>
-      <button data-lm="delete" disabled={!isChar || !selLayers.length || selLayers.length >= layers.length} title="Delete the selected layers (and their bones)" onClick={() => { useBoneEd.getState().set({ sel: null }); S().setScene(deleteLayers(S().doc.scene, target, selLayers, deleteSelection), "Delete layer"); S().select([target]); }}>✕</button>
+      <button data-lm="delete" disabled={!isChar || boneHere || !selLayers.length || selLayers.length >= layers.length} title="Delete the selected layers (and their bones)" onClick={() => { useBoneEd.getState().set({ sel: null }); S().setScene(deleteLayers(S().doc.scene, target, selLayers, deleteSelection), "Delete layer"); S().select([target]); }}>✕</button>
     </div>
   </div>;
 }

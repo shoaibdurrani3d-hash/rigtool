@@ -879,3 +879,8 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .bone-menu .bm-head { padding: 3px 12px 5px; color: #ffcf4a; font-weight: 700; border-bottom: 1px solid var(--line); margin-bottom: 3px; }
 .bone-menu button { text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 12px; display: flex; gap: 8px; align-items: center; } .bone-menu button:hover { background: #3a3a46; }
 .bone-menu .bm-ic { width: 16px; text-align: center; } .bone-menu .bm-k { margin-left: auto; color: var(--dim); font-size: 11px; }
+/* P3 step 2: Mask Editor (Cartoon Animator layout) */
+.lmk-row { display: flex; gap: 4px; align-items: center; margin: 4px 0; flex-wrap: wrap; } .lmk-row .dim { margin-right: 4px; } .lmk-end { justify-content: flex-end; margin-top: 8px; }
+.lmk-t { width: 34px; height: 28px; padding: 0; font-size: 14px; } .lmk-t.on { border-color: #ff5a4a; box-shadow: 0 0 0 1px #ff5a4a inset; background: #3a2a2a; }
+.lmk-grp { border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px 8px; margin: 6px 0; } .lmk-grp legend { color: var(--dim); font-size: 11px; padding: 0 4px; }
+.prop.slider.off { opacity: .45; }
