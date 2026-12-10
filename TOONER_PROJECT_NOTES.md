@@ -1825,3 +1825,36 @@ holds that bone and the bones below it).
   - Tests: browser p3addimg.cjs (new: ＋ dialog + Keep Parent Transform lands on Root's box + the glove turns with the hand, a PNG dropped
     on the upper arm, pick a scene object onto the neck keeping its world matrix); p3layers / p3bones / p2layers / p0fix / p1windows /
     springed pass.
+
+P3 STEP 4 2026-12-10: springs by drag & drop (approved mockup p3_mock E + item 4 "Spring Library"; CTA 5 web page: 10 presets, groups,
+14 templates + 14 samples - how CTA drags springs is not in the material, this follows CTA's drag-and-drop habits).
+  - ui/dragDrop.ts (new): pointer drags between windows and the canvas (not HTML5 DnD - the desktop webview treats that differently per
+    system). dragStart(e | null, load, label, icon): past 6 px a ghost (.t2-dragghost) follows the pointer and shows what a drop there does
+    (handlers' hover text); [data-drop] elements light up (.drop-hot); letting go asks onDragDrop handlers; the click after a drag is
+    swallowed. null e = start from the last pointer-down (a canvas tool). Loads: preset / bone {target, bone} / lib {item "tpl:id" | "smp:id"}.
+  - springEditor.tsx: preset buttons draggable (click = the selected group as before; no group + a bone selected = that chain); drag a
+    preset onto a bone on the canvas (boneAt: any object's bones, 12 px) = springChain: the bone + its children (Include Child Bones) in a
+    new group named after the preset (the same chain again = that group takes the new preset, renamed if it had a preset name); onto a
+    group row (data-drop="group" data-gid) = that group's preset; onto "＋ drag bones or a preset here" (data-drop="newgroup") = a new group.
+    Bones drag from the canvas (Spring tool press on a bone), the group lists (.spr-bone) and Layer Manager bone rows onto a group / the new
+    group zone / a preset (= new group with it). regroup(): groups the move leaves empty are removed. 🌀 bone action "spring" (bone toolbar
+    / menu, any bone tool): springChain with the last preset used, opens the Spring Editor without changing the tool. Presets always shown;
+    group bone lists scroll (max 104 px). The Templates section moved to the library (a "📚 Spring Library" button opens it).
+  - core/springSamples.ts (new): 14 samples (octopus, plant, beard, butterfly, wings, bow, jelly, hood, blob, bubble, plates, burger, cap,
+    feather) = SpringTemplate (chains, preset) + art() (ShapeNodes drawn for Tooner: bands along chains, ellipses) + pins (free pins hold
+    the solid part). addSpringSample, rigBox, sampleSvg (thumbnails, non-scaling outlines). springTemplates.ts: pins field; addSpringTemplate(..,
+    art?) uses the art instead of the white strands.
+  - ui/springLibrary.tsx (new): window "slib" (📚 rail, opens with the Spring Editor the first time, at right with off [-44, 36] so it and
+    the Layer Manager both stay reachable). Tabs Templates / Samples (t2.slibTab); click = add in the middle; drag onto the canvas =
+    placeItem at the drop point (rig middle under the pointer, size 1.5); onto a drawing (artAt: the top unlocked object under the
+    pointer without bones / template / Null / character) = rigOnArt: the rig fitted to the drawing's own box and frame (turns with it),
+    the drawing moved in keeping its world matrix, the template's sprite hidden, named "<drawing> · <item>". Then the Spring Editor
+    opens on it. Use my art button moved here.
+  - editorWindows.tsx: EditorDef.off; rail button on a window covered by another = bring it to the front (title says so), else close/open.
+  - src-tauri/tauri.conf.json: window dragDropEnabled false - with Tauri's default the Windows webview never gets HTML file drops, so
+    P3 step 1's "drop a file on the canvas" could not work in the installer.
+  - Guides: spring-editor (drag rows, 🌀, library), spring-library (new), layer-manager bone rows. CSS: ghost, drop zones, .slib.
+  - Tests: browser p3springs.cjs (new: library 14 + 14, sample drop position, template drop, template onto a turned drawing (not moved,
+    rig turned 10°), preset onto a bone + again, canvas bone -> group, group row -> new group, row -> preset, Layer Manager row -> group,
+    🌀, rail front, all 14 samples build, Preview runs springs); springed (+ rail click before Use my art), p1windows (+ library window,
+    10 menu items), p2layers / p3bones / p3addimg / p3layers / guides / guidesanim pass.

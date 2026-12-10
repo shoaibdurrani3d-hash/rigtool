@@ -13,7 +13,7 @@ import { GuideButton } from "./guideView";
 // rail = a button for it on the tool rail; opensWith = it opens (once, the first time) when one of these tools is picked
 // owner 2026-12-10 ("no separate floating widget for bone, spring or layer editor"): every editor opens as its own FLOATING window the
 // first time (Cartoon Animator), at = where: left / mid of the canvas or its right side; docking stays possible (drag onto a side bar)
-export interface EditorDef { id: string; title: string; icon: string; guide: string; Body: () => ReactNode; tool?: boolean; dock?: "left" | "right" | null; at?: "left" | "mid" | "right"; rail?: boolean; opensWith?: string[]; w?: number; h?: number }
+export interface EditorDef { id: string; title: string; icon: string; guide: string; Body: () => ReactNode; tool?: boolean; dock?: "left" | "right" | null; at?: "left" | "mid" | "right"; off?: [number, number]; rail?: boolean; opensWith?: string[]; w?: number; h?: number }      // off = moved from that place (P3: the Spring Library cascades below / left of the Layer Manager - both stay reachable)
 type Side = "left" | "right";
 export interface Win { open: boolean; dock: Side | null; x: number; y: number; w: number; h: number; collapsed: boolean; z: number; seen?: boolean }      // seen = opened once (opensWith)
 interface Layout { wins: Record<string, Win>; right: string | null; left?: string | null }      // right = the tab shown in the right side bar (null = Scene); left = a non-tool editor shown on the left
@@ -26,7 +26,7 @@ let saveT = 0;
 const save = () => { clearTimeout(saveT); saveT = window.setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(useWM.getState().layouts)); } catch { /* no storage */ } }, 200); };
 const defWin = (i: number, d?: EditorDef): Win => {
   const w = d?.w ?? 280, W = typeof window !== "undefined" ? window.innerWidth : 1600, x = d?.at === "right" ? Math.max(320, W - w - 8) : d?.at === "mid" ? 70 : d?.at === "left" ? 44 : 44 + i * 26;      // over the side bars: the canvas stays clear
-  return { open: false, dock: d?.dock === undefined ? null : d.dock, x, y: d?.at === "mid" ? 96 : 72, w, h: d?.h ?? 560, collapsed: false, z: 0 };
+  return { open: false, dock: d?.dock === undefined ? null : d.dock, x: x + (d?.off?.[0] ?? 0), y: (d?.at === "mid" ? 96 : 72) + (d?.off?.[1] ?? 0), w, h: d?.h ?? 560, collapsed: false, z: 0 };
 };
 
 export function registerEditors(mode: string, defs: EditorDef[]) { DEFS[mode] = defs; }
@@ -153,8 +153,9 @@ function DropZone() {
 export function RailEditors() {
   const mode = useApp((s) => s.mode); useApp((s) => s.modeReady); useWM((s) => s.layouts); const L = layoutOf(mode), list = editorsOf(mode).filter((d) => d.rail);
   if (!list.length) return null;
-  return <div className="tgroup rail-wins" data-group="Windows"><i className="rail-sep" />{list.map((d) => { const w = L.wins[d.id], shown = w.open && (!w.dock || (w.dock === "right" ? L.right === d.id : L.left === d.id));
-    return <button key={d.id} className={"rail-btn rail-win" + (w.open ? " on" : "")} data-railwin={d.id} title={`${d.title} - click: ${shown ? "close it" : "open it"}`} onClick={() => (shown ? wm.close(d.id) : wm.open(d.id))}><span className="ic">{d.icon}</span></button>; })}</div>;
+  const topZ = Math.max(0, ...Object.values(L.wins).filter((q) => q.open && !q.dock).map((q) => q.z));
+  return <div className="tgroup rail-wins" data-group="Windows"><i className="rail-sep" />{list.map((d) => { const w = L.wins[d.id], shown = w.open && (!w.dock || (w.dock === "right" ? L.right === d.id : L.left === d.id)), covered = shown && !w.dock && w.z < topZ;      // P3: under another window = bring it to the front (not close it)
+    return <button key={d.id} className={"rail-btn rail-win" + (w.open ? " on" : "")} data-railwin={d.id} title={`${d.title} - click: ${covered ? "bring it to the front" : shown ? "close it" : "open it"}`} onClick={() => (covered ? wm.focus(d.id) : shown ? wm.close(d.id) : wm.open(d.id))}><span className="ic">{d.icon}</span></button>; })}</div>;
 }
 // the top bar's Windows menu: open / close each editor, dock all, float all, reset the layout
 export function WindowsMenu() {

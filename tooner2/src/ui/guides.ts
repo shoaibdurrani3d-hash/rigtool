@@ -551,7 +551,7 @@ const G: Record<string, Guide> = {
     intro: "Cartoon Animator's Layer Manager: the layers of the character the 🦴 Bone Editor works on, front at the top, each with its bones under it. A window, not a tool: it stays open (docked on the right next to Scene, or floating) while you use the other editors; 🗂 on the tool rail opens / closes it.",
     options: [
       ["Image | Layer | Condition", "A thumbnail of the layer, its name (double-click = rename), and its condition: 👁 show / hide, 🔒 lock (a locked layer and its bones cannot be picked on the canvas). ◉ active bone and ◇ stretch bind come in P3."],
-      ["▸ / ▾ the bones", "Each layer's bones are listed under it (nested by parent). Click a bone = select it (its layer becomes the selected layer). Each bone has its own 🔒 lock; double-click its name to rename it."],
+      ["▸ / ▾ the bones", "Each layer's bones are listed under it (nested by parent). Click a bone = select it (its layer becomes the selected layer). Each bone has its own 🔒 lock; double-click its name to rename it. Drag a bone row onto a group in the 🌀 Spring Editor = it springs in that group (onto a preset = a new group with it)."],
       ["Click a layer", "Selects that part on the canvas and makes it the layer Add Bone / Add Pin work on. Shift- or Ctrl-click = add / take away more layers."],
       ["Drag up / down", "The drawing order: a layer higher in the list is drawn in front. Drag several selected layers together."],
       ["▾ menu", "List Collapse / List Expand (all layers' bones), Hide Selected, Hide Unselected, Unhide All, Invert Selected, Thumbnail Size (Small / Medium / Large). Auto Active Bone comes in P3."],
@@ -577,6 +577,9 @@ const G: Record<string, Guide> = {
     title: "Spring Editor",
     intro: "Cartoon Animator's Spring Editor: bones in a spring group lag behind and wobble when the object moves - no keys needed. Make the bones in the 🦴 Bone Editor, then group them here. Below: the same stalk slides right and back; only the spring changes.",
     options: [
+      ["Drag a preset onto a bone", "The quick way (no group to make first): drag Rubbery (or any preset) from Presets onto a bone on the canvas - that bone and the bones below it get their own group with that preset. Drag another preset onto the same bone = its group changes to that one. The ghost under the pointer says what the drop will do."],
+      ["🌀 on the bone's toolbar", "The same in one click on the selected bone (in the 🦴 Bone Editor too): its chain springs in its own group; the Spring Editor opens beside."],
+      ["Drag bones onto a group", "Drag a bone from the canvas (Spring tool), from a group's list or from the 🗂 Layer Manager onto a group = it moves into that group (Include Child Bones = with the bones below it). Onto \"＋ drag bones or a preset here\" = a new group; onto a preset = a new group with that preset. A group the move leaves empty goes."],
       ["Groups ＋ / −", "Each group has its own colour and settings; its bones are listed under it. The bones on the canvas show their group's colour (the selected bone is blue)."],
       ["Assign to Group / Remove from Group", "The selected bone into the selected group (or out of it). No group yet = a red Default group. Include Child Bones = every bone below it too."],
       ["Presets", "Default, Rubbery, Smooth, Fast, Slow, Stiff, Weighted, Light, Stretchy, Squashy.", { k: "bones", move: true, vary: { p: "spring", v: ["stiff", "default", "rubbery", "slow", "weighted"], l: ["Stiff", "Default", "Rubbery", "Slow", "Weighted"] } }],
@@ -588,10 +591,23 @@ const G: Record<string, Guide> = {
       ["💾 📂 ⧉ 📋", "Save / load / copy / paste the group's setting."],
       ["Preview", "Drag the object (or its Null) on the canvas: the springs react live. ● Record keys your drag from the playhead - play it back on the timeline."],
       ["＋ Null", "An empty Null object holding the object at its middle: drag the Null and the object goes along, its springs swinging (a puppet stick)."],
-      ["Templates", "14 ready spring rigs (Arrow, T, X, Trident, U, Z, Round, Multiple Pieces, Overlapping, Hanging; _Dummy = hangs from a root bone that does not spring). Use my art: select a template and your drawing - it goes in the template."],
+      ["📚 Spring Library", "The 14 templates and 14 samples are in their own window (📚 on the rail, opens with the Spring Editor the first time): drag one onto the canvas or onto your drawing."],
     ],
     anim: [["Heavy tail", "Weighted: slow, droopy follow-through.", { k: "bones", move: true, spring: "weighted" }], ["Antenna ball", "Rubbery: wobbles and stretches.", { k: "bones", move: true, spring: "rubbery" }], ["Ribbon / cape", "Light: quick flutter.", { k: "bones", move: true, spring: "light" }]],
     tips: ["A spring bone's parent drives it: leave the root bone out of the group (or use a _Dummy template) so the base stays put."],
+  },
+  "spring-library": {
+    title: "Spring Library",
+    intro: "Cartoon Animator's spring props in one window: 14 templates (bare spring rigs) and 14 samples (a drawing already on a rig). Drag one out - no menus, no fitting by hand. The Spring Editor opens on what you dropped, ready for Preview.",
+    options: [
+      ["Drag onto the canvas", "A spring object right where you let go (its middle under the pointer), in a spring group with a fitting preset."],
+      ["Drag onto your drawing", "Your drawing gets that spring structure: the rig is fitted to the drawing's size, the template's white picture is hidden and your drawing stays exactly where it was. Ctrl+Z undoes it."],
+      ["Click", "Adds it in the middle of the frame (a few apart)."],
+      ["Templates (14)", "01 Arrow, 02 Arrow_Dummy, 03 T Type, 04 T Type_Dummy, 05 X Type, 06 X Type_Dummy, 07 Trident, 08 U Type, 09 Z Type, 10 Round, 11 Multiple Pieces, 12 Multiple Pieces_Soft, 13 Overlapping, 14 Hanging. _Dummy = it hangs from a root bone that does not spring (turn / move the whole thing by it)."],
+      ["Samples (14)", "Octopus, Plant, Beard, Butterfly, Wings, Bow, Jelly, Hood, Blob, Bubble, Plates, Burger, Cap, Feather - simple art on a rig; the solid part (a head, a pot, a body) is held still by pins while the strands spring."],
+      ["Use my art in the template", "The older way: select a template and your drawing (Shift+click both) and press it - the drawing goes in the template, fitted to it."],
+    ],
+    tips: ["Then: Spring Editor › Preview, drag the object (or add a ＋ Null and drag that) - ● Record keys the drag.", "Drag a preset from the Spring Editor onto any of its bones to change how that part springs."],
   },
   "char-mask": {
     title: "Mask Editor (layers made from a picture)",

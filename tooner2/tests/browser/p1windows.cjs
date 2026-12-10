@@ -30,8 +30,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   await setTool("spring");
   ok(await p.locator('.ew-win[data-editor="spring"] .spring-panel').count() === 1 && await p.locator('.ew-win[data-editor="fbones"]').count() === 1, "Spring Editor: a second floating window; the Bone Editor stays open");
   await shot("0-floating-first");
-  // the docking flows below start from docked tabs: close the Layer Manager, Dock all
-  await p.click('.ew-win[data-editor="lmgr"] .ew-close'); await p.click(".ew-menubtn"); await p.click('.ew-menu button[data-win="dock-all"]'); await wait(80);
+  ok(await p.locator('.ew-win[data-editor="slib"]').count() === 1, "P3: the Spring Library opens with the Spring Editor (over the right side bar)");
+  // the docking flows below start from docked tabs: close the Layer Manager and the Spring Library, Dock all
+  await p.click('.ew-win[data-editor="lmgr"] .ew-close'); await p.click('.ew-win[data-editor="slib"] .ew-close'); await p.click(".ew-menubtn"); await p.click('.ew-menu button[data-win="dock-all"]'); await wait(80);
   ok(await p.locator(".t2-leftpanel .ew-tab").count() === 2, "Dock all: the two editors become tabs on the left");
   await p.click('.t2-leftpanel .ew-tab[data-tab="fbones"]'); ok((await tool()) === "fbones", "clicking the Bone Editor tab = its tool on the canvas");
   // ---- float it, move, resize, collapse ----
@@ -68,7 +69,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   ok((await win("spring")).dock === "right" && await p.locator('.t2-right .ew-tab[data-tab="scene"]').count() === 1 && await p.locator(".t2-right .ew-body .spring-panel").count() === 1, "dropped on the right side bar: a tab next to Scene");
   await p.click('.t2-right .ew-tab[data-tab="scene"]'); ok(await p.locator(".t2-right .t2-outliner, .t2-right .outliner").count() >= 0 && await p.locator(".t2-right .ew-body").count() === 0, "the Scene tab shows the scene list again");
   // ---- Windows menu ----
-  await p.click(".ew-menubtn"); ok(await p.locator(".ew-menu button[data-win]").count() === 9, "Windows menu: 6 editors (P2: + Layer Manager) + Dock all / Float all / Reset layout");
+  await p.click(".ew-menubtn"); ok(await p.locator(".ew-menu button[data-win]").count() === 10, "Windows menu: 7 editors (P2: + Layer Manager, P3: + Spring Library) + Dock all / Float all / Reset layout");
   ok(await p.locator('.ew-menu .guide-btn[data-guide="editor-windows"]').count() === 1, "📖 guide in the Windows menu");
   await p.click('.ew-menu button[data-win="float-all"]'); await wait(80); ok(await p.locator(".ew-win").count() === 2, "Float all: the open editors float");
   await p.click(".ew-menubtn"); await p.click('.ew-menu button[data-win="cmask"]'); await wait(80); ok((await tool()) === "cmask" && (await win("cmask")).open, "Windows menu › Mask Editor: opens it (its tool active)");

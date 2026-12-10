@@ -6,21 +6,26 @@
 // save / load / copy / paste the setting. Body + Preview: drag the object (or its Null) and the springs react live; ● Record keys that
 // drag at the playhead (play it back on the timeline). Templates: 14 ready spring rigs; "Use my art" puts your drawing in one.
 // Canvas: click a bone = select it (bones in their group's colour, the selected one blue), click art = pick the object.
+// P3 step 4 (approved mockup p3_mock "Springs by drag & drop"): drag a preset onto a bone = that bone's chain gets its own group with the
+// preset; drag a bone (canvas or Layer Manager row) onto a group = assign it, onto "a new group" / a preset = a new group; 🌀 on the bone's
+// toolbar = the same in one click. The templates moved to the 📚 Spring Library window (with 14 samples), dragged onto the canvas.
 import { create } from "zustand";
 import { useEffect } from "react";
 import type { GroupNode, Id, Scene, SceneNode } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import { targetBox } from "../core/deform";
-import { GROUP_COLORS, LIVE_SPRING, SPRING_PRESETS, charOf, fbDef, springGroups, springOf, springStepper, type SpringGroup, type SpringSet } from "../core/freeBones";
-import { SPRING_TEMPLATES, addSpringTemplate, templateSvg } from "../core/springTemplates";
+import { GROUP_COLORS, LIVE_SPRING, SPRING_PRESETS, charOf, fbDef, isBoneChar, springGroups, springOf, springStepper, type FBone, type SpringGroup, type SpringSet } from "../core/freeBones";
+import { SPRING_TEMPLATES, addSpringTemplate } from "../core/springTemplates";
 import { groupNodes, updateNodes, uid } from "../core/doc";
 import { rootOf, setKey } from "../core/anim";
 import { hitTest } from "./hit";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 import { GuideButton } from "./guideView";
-import { descendants, drawBones, fbMod, isNull, posedWorld, segD, setP, unNull, useBoneEd } from "./boneEditor";
+import { descendants, drawBones, fbMod, fbTarget, isNull, posedWorld, registerBoneAction, segD, selectBone, setP, unNull, useBoneEd } from "./boneEditor";
+import { dragStart, onDragDrop, type DropAt } from "./dragDrop";
+import { wm } from "./editorWindows";
 
 interface SpringEd { preview: boolean; rec: boolean; base: Scene | null; gsel: string | null; incChild: boolean; clip: SpringSet | null; open: Record<string, boolean>; mine: { name: string; s: SpringSet }[]; set: (p: Partial<SpringEd>) => void }
 const MINE_KEY = "tooner2.springSettings";
@@ -92,6 +97,84 @@ export const springOps = {
     S().setScene({ ...sc, nodes, root: sc.root.filter((id) => id !== art) }, "Use my art in the template"); S().select([tpl]); },
 };
 
+// ---------------- P3 step 4: springs by drag & drop ----------------
+const presetName = (pid: string) => SPRING_PRESETS.find((q) => q.id === pid)?.name ?? pid;
+const PRESET_NAMES = new Set(["Default", ...SPRING_PRESETS.map((q) => q.name)]);
+// the bone under a point, on any object with bones (not only the selected one)
+export function boneAt(sc: Scene, wx: number, wy: number, zoom: number): { target: Id; bone: FBone; bones: FBone[] } | null {
+  let best: { target: Id; bone: FBone; bones: FBone[] } | null = null, bd = 12 / zoom;
+  for (const m of sc.mods ?? []) { const t = m.targets[0], n = sc.nodes[t]; if (m.type !== "bones" || !n || n.visible === false) continue;
+    const { def, w } = posedWorld(sc, m); for (const b of def.bones) { const q = w(b), dd = segD({ wx, wy } as Ptr, q.H, q.T); if (dd < bd) { bd = dd; best = { target: t, bone: b, bones: def.bones }; } } }
+  return best;
+}
+const chainIds = (bones: FBone[], id: string) => [id, ...(SE().incChild ? descendants(bones, id) : [])];      // Include Child Bones (CTA) = the bone and every bone below it
+// bones into a group (gid null = a new group; preset = the group takes it). The same chain again = its group takes the new preset;
+// groups the move left empty go (no clutter from trying presets)
+function regroup(target: Id, ids: string[], gid: string | null, preset?: string, label = "Spring group"): string | null {
+  const sc = S().doc.scene, m = fbMod(sc, target); if (!m) return null; const want = new Set(ids);
+  let gs = groupsOf(m); const had = new Set(gs.filter((g) => g.bones.length).map((g) => g.id));
+  if (gid && !gs.some((g) => g.id === gid)) { S().say("That group belongs to another object"); return null; }
+  if (!gid && preset) gid = gs.find((g) => g.bones.length === want.size && g.bones.every((b) => want.has(b)))?.id ?? null;
+  const uniq = (base: string, skip?: string) => { const names = new Set(gs.filter((g) => g.id !== skip).map((g) => g.name)); let n = base, k = 2; while (names.has(n)) n = `${base} ${k++}`; return n; };
+  if (!gid) { const used = new Set(gs.map((g) => g.color)), pid = preset ?? "default";
+    const g: SpringGroup = { id: "g" + uid("").slice(-6), name: uniq(preset ? presetName(pid) : gs.length ? "Group " + (gs.length + 1) : "Default"), bones: [], preset: pid, color: GROUP_COLORS.find((c) => !used.has(c)) ?? GROUP_COLORS[gs.length % GROUP_COLORS.length], ...springOf(pid) };
+    gs = [...gs, g]; gid = g.id; }
+  const to = gid;
+  gs = gs.map((g) => g.id === to ? { ...g, bones: [...g.bones.filter((b) => !want.has(b)), ...ids], ...(preset ? { ...springOf(preset), preset, name: PRESET_NAMES.has(g.name.replace(/ \d+$/, "")) ? uniq(presetName(preset), g.id) : g.name } : {}) } : { ...g, bones: g.bones.filter((b) => !want.has(b)) });
+  gs = gs.filter((g) => g.id === to || g.bones.length || !had.has(g.id));
+  writeGroups(m, gs, label); SE().set({ gsel: to }); return to;
+}
+// show what was changed: the object in the Spring Editor, the bone selected
+function showBone(target: Id, bone: string) { const sc = S().doc.scene; if (isBoneChar(sc.nodes[target])) selectBone(sc, target, bone); else { if (springTarget(sc) !== target) S().select([target]); BE().set({ sel: bone }); } }
+let lastPreset = "default";
+export function springChain(target: Id, bone: string, pid: string) {
+  const m = fbMod(S().doc.scene, target); if (!m) return; const bones = fbDef(m.p).bones, b = bones.find((q) => q.id === bone); if (!b) return; lastPreset = pid;
+  const ids = chainIds(bones, bone); if (regroup(target, ids, null, pid, `Spring: ${presetName(pid)} on ${b.n}`)) { showBone(target, bone); S().say(`${b.n}${ids.length > 1 ? ` and the ${ids.length - 1} bone${ids.length > 2 ? "s" : ""} below it` : ""}: ${presetName(pid)} spring`); }
+}
+// a preset clicked: the selected group takes it (CTA); no group yet but a bone selected = that bone's chain gets it
+function presetClick(pid: string) {
+  const sc = S().doc.scene, t = springTarget(sc), m = t ? fbMod(sc, t) : null, gs = groupsOf(m), sel = BE().sel;
+  if (gs.length) { springOps.preset(pid); lastPreset = pid; return; }
+  if (t && m && sel && fbDef(m.p).bones.some((b) => b.id === sel)) { springChain(t, sel, pid); return; }
+  S().say("Drag the preset onto a bone on the canvas");
+}
+const zoneOf = (a: DropAt) => { const el = a.el?.closest("[data-drop]") as HTMLElement | null; return el ? { kind: el.dataset.drop ?? "", id: el.dataset.gid ?? el.dataset.spr ?? "" } : null; };
+const gname = (gid: string) => groupsOf(curMod()).find((g) => g.id === gid)?.name ?? "the group";
+const bonesOf = (target: Id) => { const m = fbMod(S().doc.scene, target); return m ? fbDef(m.p).bones : []; };
+onDragDrop({
+  hover(d, a) {
+    if (d.kind !== "preset" && d.kind !== "bone") return null; const z = zoneOf(a);
+    if (d.kind === "preset") {
+      if (z?.kind === "group") return `→ "${gname(z.id)}" becomes ${presetName(d.id)}`;
+      if (z?.kind === "newgroup") return `→ a new ${presetName(d.id)} group`;
+      if (!a.canvas) return null; const h = boneAt(S().doc.scene, a.wx, a.wy, a.zoom); if (!h) return "drop it on a bone";
+      const n = chainIds(h.bones, h.bone.id).length - 1; return `→ ${h.bone.n}${n ? ` + ${n} below` : ""}: its own ${presetName(d.id)} group`;
+    }
+    if (z?.kind === "group") return `→ into "${gname(z.id)}"`;
+    if (z?.kind === "newgroup") return "→ a new group";
+    if (z?.kind === "preset") return `→ a new ${presetName(z.id)} group`;
+    return null;
+  },
+  drop(d, a) {
+    if (d.kind !== "preset" && d.kind !== "bone") return false; const z = zoneOf(a);
+    if (SE().preview) setPreview(false);
+    if (d.kind === "preset") {
+      if (z?.kind === "group") { SE().set({ gsel: z.id }); springOps.preset(d.id); lastPreset = d.id; return true; }
+      if (z?.kind === "newgroup") { const t = springTarget(S().doc.scene); if (t) regroup(t, [], null, d.id, "New spring group"); return true; }
+      if (!a.canvas) return false; const h = boneAt(S().doc.scene, a.wx, a.wy, a.zoom); if (!h) { S().say("Drop the preset on a bone"); return true; }
+      springChain(h.target, h.bone.id, d.id); return true;
+    }
+    const bones = bonesOf(d.target); if (!bones.some((b) => b.id === d.bone)) return false; const ids = chainIds(bones, d.bone);
+    if (z?.kind === "group") { if (regroup(d.target, ids, z.id, undefined, "Assign to spring group")) showBone(d.target, d.bone); return true; }
+    if (z?.kind === "newgroup") { if (regroup(d.target, ids, null, undefined, "New spring group")) showBone(d.target, d.bone); return true; }
+    if (z?.kind === "preset") { springChain(d.target, d.bone, z.id); return true; }
+    return false;
+  },
+});
+// 🌀 on the selected bone's toolbar / menu: its chain springs (its own group), the Spring Editor opens beside
+registerBoneAction({ id: "spring", icon: "🌀", label: "Spring: this bone and the ones below it in their own group (or drag a preset onto the bone)", bar: true,
+  run: () => { const sc = S().doc.scene, t = fbTarget(sc), sel = BE().sel; if (!t || !sel) return; springChain(t, sel, lastPreset); wm.open("spring", false); } });
+
 // ---------------- Preview: drag it, the springs react live ----------------
 // Preview moves only the driver: its transform before Preview is kept here and put back when Preview ends (owner 2026-12-09: never the
 // whole scene back - other changes made meanwhile stay)
@@ -130,7 +213,7 @@ export function springTool(): ToolHandler {
       }
       const m = target ? fbMod(sc, target) : null;
       if (m) { const { def, w } = posedWorld(sc, m); let best: string | null = null, bd = 9 / p.zoom; for (const b of def.bones) { const q = w(b), dd = segD(p, q.H, q.T); if (dd < bd) { bd = dd; best = b.id; } }
-        if (best) { BE().set({ sel: best }); const g = groupsOf(m).find((q) => q.bones.includes(best!)); if (g) SE().set({ gsel: g.id }); return; } }
+        if (best) { BE().set({ sel: best }); const g = groupsOf(m).find((q) => q.bones.includes(best!)); if (g) SE().set({ gsel: g.id }); dragStart(null, { kind: "bone", target: target!, bone: best }, def.bones.find((b) => b.id === best)?.n ?? "Bone", "🦴"); return; } }
       const hit = hitTest(sc, p.wx, p.wy, 4 / p.zoom); if (!hit) { S().select([]); return; }
       S().select([p.ctrl ? hit : rootOf(sc, hit)]); BE().set({ sel: null });
     },
@@ -157,7 +240,7 @@ export function springTool(): ToolHandler {
       if (m) drawBones(x, px, sc, m, BE().sel, false, col);
       const W = worldAff(sc, sc.nodes[target], false), B = targetBox(sc, target), q0 = affApply(W, B.x0, B.y0);
       x.save(); x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffcf4a";
-      x.fillText(!m ? "Spring Editor: this object has no bones - make them in the 🦴 Bone Editor (or add a template)" : SE().preview ? `Preview · drag it${d !== target ? " (by its Null)" : ""} - the springs react${SE().rec ? " · ● recording" : ""}` : "Spring · click a bone, then Assign to Group", q0[0], q0[1] - 12 * px); x.restore();
+      x.fillText(!m ? "Spring Editor: this object has no bones - make them in the 🦴 Bone Editor (or drag a template from the 📚 Spring Library)" : SE().preview ? `Preview · drag it${d !== target ? " (by its Null)" : ""} - the springs react${SE().rec ? " · ● recording" : ""}` : "Spring · drag a preset onto a bone · drag a bone onto a group", q0[0], q0[1] - 28 * px); x.restore();
     },
     busy: () => true,
     cancel() { if (drag && SE().base) { drag = null; } },
@@ -178,16 +261,17 @@ export function SpringPanel() {
   const bar = (k: string, label: string) => <button className="cta-bar" onClick={() => open(k)}><span>{se.open[k] ? "−" : "+"}</span>{label}</button>;
   return <div className="spring-panel cta-be">
     <h4><GuideButton id="spring-editor" />🌀 Spring Editor{target ? <span className="dim"> · {sc.nodes[target].name}</span> : null}</h4>
-    {!target ? <p className="dim">Click an object that has bones (made in the 🦴 Bone Editor), or add a template below.</p> : !m ? <p className="dim">This object has no bones yet: make them in the 🦴 Bone Editor first.</p> : null}
+    {!target ? <p className="dim">Click an object that has bones (made in the 🦴 Bone Editor), or drag a template / sample in from the 📚 Spring Library.</p> : !m ? <p className="dim">This object has no bones yet: make them in the 🦴 Bone Editor first.</p> : null}
     {m ? <>
       {bar("groups", "Groups")}
       {se.open.groups ? <div className="spr-groups">
         <div className="row"><button className="spr-new" title="A new spring group" onClick={springOps.addGroup}>＋</button><button className="spr-del" disabled={!g} title="Remove the selected group (its bones stop springing)" onClick={springOps.removeGroup}>−</button></div>
-        {gs.map((q) => <div key={q.id} className={"spr-group" + (g?.id === q.id ? " on" : "")} onClick={() => SE().set({ gsel: q.id })}>
+        {gs.map((q) => <div key={q.id} className={"spr-group" + (g?.id === q.id ? " on" : "")} data-drop="group" data-gid={q.id} onClick={() => SE().set({ gsel: q.id })}>
           <div className="row"><input type="color" className="spr-color" value={q.color ?? GROUP_COLORS[0]} onClick={(e) => e.stopPropagation()} onChange={(e) => { SE().set({ gsel: q.id }); springOps.setGroup({ color: e.target.value }, "Group colour", "sprcol"); }} />
             <input className="spr-name" value={q.name} onChange={(e) => { SE().set({ gsel: q.id }); springOps.setGroup({ name: e.target.value }, "Rename group", "sprname"); }} /><span className="dim">{q.bones.length}</span></div>
-          {q.bones.map((b) => <div key={b} className={"spr-bone" + (be.sel === b ? " on" : "")} onClick={(e) => { e.stopPropagation(); BE().set({ sel: b }); SE().set({ gsel: q.id }); }}>🦴 {name(b)}</div>)}
+          {q.bones.length ? <div className="spr-bones">{q.bones.map((b) => <div key={b} className={"spr-bone" + (be.sel === b ? " on" : "")} onPointerDown={(e) => target && dragStart(e, { kind: "bone", target, bone: b }, name(b), "🦴")} onClick={(e) => { e.stopPropagation(); BE().set({ sel: b }); SE().set({ gsel: q.id }); }}>🦴 {name(b)}</div>)}</div> : null}
         </div>)}
+        <div className="spr-dropzone" data-drop="newgroup" title="Drop a bone here (from the canvas, a group or the Layer Manager) = a new group; drop a preset = a new group with it">＋ drag bones or a preset here = a new group</div>
         <div className="cta-grid">
           <button className="spr-assign" disabled={!has} title="The selected bone (and its children if Include Child Bones) into the selected group" onClick={springOps.assign}>Assign to Group</button>
           <button className="spr-unassign" disabled={!has} title="The selected bone (and its children) out of its group: it stops springing" onClick={springOps.unassign}>Remove from Group</button>
@@ -195,10 +279,12 @@ export function SpringPanel() {
         <label className="prop chk"><input className="spr-child" type="checkbox" checked={se.incChild} onChange={(e) => SE().set({ incChild: e.target.checked })} /><span>Include Child Bones</span></label>
         {!be.sel ? <p className="dim">Click a bone on the canvas to select it.</p> : null}
       </div> : null}
-      {bar("presets", "Presets")}
-      {se.open.presets ? <div className="spr-presets">
-        {SPRING_PRESETS.map((q) => <button key={q.id} data-spr={q.id} className={g?.preset === q.id ? "on" : ""} disabled={!g} title={q.name + ": " + q.note} onClick={() => springOps.preset(q.id)}><span className="ico">{ICON[q.id]}</span>{q.name}</button>)}
-      </div> : null}
+    </> : null}
+    {bar("presets", "Presets")}
+    {se.open.presets ? <div className="spr-presets">
+      {SPRING_PRESETS.map((q) => <button key={q.id} data-spr={q.id} data-drop="preset" className={g?.preset === q.id ? "on" : ""} title={`${q.name}: ${q.note}. Click = the selected group; drag onto a bone on the canvas = that bone and the ones below it get their own ${q.name} group`} onPointerDown={(e) => dragStart(e, { kind: "preset", id: q.id }, q.name, ICON[q.id])} onClick={() => presetClick(q.id)}><span className="ico">{ICON[q.id]}</span>{q.name}</button>)}
+    </div> : null}
+    {m ? <>
       {bar("prop", "Property")}
       {se.open.prop && g ? <div className="spr-prop">
         <div className="row spr-io"><span className="dim">{g.preset ? SPRING_PRESETS.find((q) => q.id === g.preset)?.name + " Settings" : "Custom Settings"}</span>
@@ -224,10 +310,6 @@ export function SpringPanel() {
       <div className="row"><button className="spr-null" disabled={se.preview} title="An empty Null object holding this one: drag the Null (Preview) and the object goes along, its springs swinging" onClick={springOps.addNull}>＋ Null</button>
         <label className="prop chk" title="Springs on / off for this object (the timeline too)"><input type="checkbox" checked={m.p.sprOn !== false} onChange={(e) => S().setScene(setP(S().doc.scene, m.id, { sprOn: e.target.checked }), "Springs on / off")} /><span>Springs on</span></label></div>
     </> : null}
-    {bar("tpl", "Templates")}
-    {se.open.tpl ? <div className="spr-tpl">
-      {SPRING_TEMPLATES.map((t, i) => <button key={t.id} data-tpl={t.id} disabled={se.preview} title={`${t.name}: ${t.note} (${SPRING_PRESETS.find((q) => q.id === t.preset)?.name})`} onClick={() => springOps.addTemplate(i)}><span dangerouslySetInnerHTML={{ __html: templateSvg(t) }} /><small>{t.name}</small></button>)}
-      <button className="cta-wide spr-useart" disabled={se.preview || selection.length < 2} title="Select a template and your drawing (Shift+click both): the drawing goes in the template, fitted, and the template's white sprite is hidden" onClick={springOps.useArt}>Use my art in the template</button>
-    </div> : null}
+    <button className="cta-wide spr-lib" title="The 14 spring templates and 14 samples: drag one onto the canvas (or onto your drawing)" onClick={() => wm.open("slib")}>📚 Spring Library: templates + samples to drag in</button>
   </div>;
 }

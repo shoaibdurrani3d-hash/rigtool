@@ -9,7 +9,7 @@ import { newAnim } from "./anim";
 import { GROUP_COLORS, springOf, type FBone, type SpringGroup } from "./freeBones";
 
 type P = [number, number];
-export interface SpringTemplate { id: string; name: string; preset: string; chains: P[][]; dummy?: boolean; disc?: number; tip?: "arrow" | "ball"; note: string }      // tip: an arrowhead / a weight on the end of the first chain
+export interface SpringTemplate { id: string; name: string; preset: string; chains: P[][]; dummy?: boolean; disc?: number; tip?: "arrow" | "ball"; note: string; pins?: P[] }      // tip: an arrowhead / a weight on the end of the first chain
 // chains: each a list of points, root first (a chain starting on another chain's point hangs from that bone); units: a ~200 box round 0,0
 const up = (x: number, y0: number, y1: number, n: number): P[] => Array.from({ length: n + 1 }, (_, i) => [x, y0 + ((y1 - y0) * i) / n] as P);
 const ray = (a: number, r0: number, r1: number, n: number, c: P = [0, 0]): P[] => Array.from({ length: n + 1 }, (_, i) => { const r = r0 + ((r1 - r0) * i) / n; return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r] as P; });
@@ -58,16 +58,17 @@ function tipOf(t: SpringTemplate): { d: string } | { c: P; r: number } | null {
 const disc = (r: number, color: string): ShapeNode => ({ id: uid("s"), kind: "shape", name: "Disc", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: r, ry: r }, fill: { type: "solid", color }, stroke: { color: "#2a2f3a", width: 5 } });
 
 // add a template at (x, y): a group (the rig's target) holding its sprite; the bones modifier with one spring group "Default"
-export function addSpringTemplate(sc: Scene, t: SpringTemplate, x: number, y: number, size = 1): { scene: Scene; id: Id } {
+// P3 step 4: art = the sprite's shapes instead of the white strands (the Spring Library's samples); pins = free pins holding a part still
+export function addSpringTemplate(sc: Scene, t: SpringTemplate, x: number, y: number, size = 1, art?: ShapeNode[]): { scene: Scene; id: Id } {
   const gid = uid("g"), sid = uid("g"), d = pathOf(t);
-  const outline = shape("Outline", d, "#2a2f3a", 26), body = shape("Body", d, "#ffffff", 18), parts: ShapeNode[] = [outline, ...(t.disc ? [disc(t.disc, "#ffffff")] : []), body], tp = tipOf(t);
+  const outline = shape("Outline", d, "#2a2f3a", 26), body = shape("Body", d, "#ffffff", 18), parts: ShapeNode[] = art ?? [outline, ...(t.disc ? [disc(t.disc, "#ffffff")] : []), body], tp = art ? null : tipOf(t);
   if (tp && "d" in tp) parts.push({ ...shape("Arrowhead", tp.d, "#2a2f3a", 5, "#ffffff") });
   if (tp && "c" in tp) parts.push({ ...disc(tp.r, "#ffffff"), name: "Weight", t: { x: tp.c[0], y: tp.c[1], rot: 0, sx: 1, sy: 1 } });
   const sprite: GroupNode = { id: sid, kind: "group", name: "Sprite", parent: gid, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: [], extra: { springSprite: true } };
   const g: GroupNode = { id: gid, kind: "group", name: t.name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: size, sy: size }, children: [], extra: { springTemplate: t.id } };
   let s = addNodes(sc, [g]); s = addNodes(s, [sprite], gid); s = addNodes(s, parts, sid);
   const { bones, spring } = templateBones(t), grp: SpringGroup = { id: "g" + uid("").slice(-6), name: "Default", bones: spring, preset: t.preset, color: GROUP_COLORS[0], ...springOf(t.preset) };
-  const m = newMod("bones", [gid]); m.p = { ...m.p, bones: JSON.stringify(bones), pins: "[]", spr: JSON.stringify([grp]) };
+  const m = newMod("bones", [gid]); m.p = { ...m.p, bones: JSON.stringify(bones), pins: JSON.stringify(t.pins ?? []), spr: JSON.stringify([grp]) };
   return { scene: { ...s, anim: s.anim ?? newAnim(), mods: [...(s.mods ?? []), m] }, id: gid };
 }
 const tipSvg = (t: SpringTemplate, tr: (p: P) => string) => { const tp = tipOf(t); if (!tp) return ""; if ("c" in tp) { const [x, y] = tr(tp.c).split(" "); return `<circle cx="${x}" cy="${y}" r="${tp.r * 0.38}" fill="#fff" stroke="#2a2f3a" stroke-width="2"/>`; }

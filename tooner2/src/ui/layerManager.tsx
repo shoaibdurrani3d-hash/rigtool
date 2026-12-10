@@ -16,6 +16,7 @@ import { pictureOf } from "../core/charMask";
 import { charThumb } from "../core/myChars";
 import { boneOps, curLayer, fbMod, fbTarget, selectBone, useBoneEd } from "./boneEditor";
 import { duplicateLayerAndMask, openAddImage } from "./layerMask";
+import { dragStart } from "./dragDrop";
 
 type Size = "s" | "m" | "l";
 interface LM { fold: Record<string, boolean>; size: Size; menu: boolean; set: (p: Partial<LM>) => void }
@@ -79,7 +80,7 @@ export function LayerManagerPanel() {
     <button disabled title="Comes in P3">☑ Auto Active Bone (P3)</button>
   </div> : null;
   const px = PX[lm.size], boneRows = (id: Id) => { const own = bonesOfLayer(sc, target, bones, id), ids = new Set(own.map((b) => b.id)), depth = (b: FBone) => { let d = 0, q: FBone | undefined = b; while (q?.par && ids.has(q.par) && d < 30) { d++; q = own.find((x) => x.id === q!.par); } return d; };
-    return boneOrder(own).map((b) => <div key={b.id} className={"lm-row bone" + (be.sel === b.id ? " on" : "") + (b.k ? " locked" : "")} data-bone={b.id} onClick={() => selectBone(S().doc.scene, target, b.id)}>
+    return boneOrder(own).map((b) => <div key={b.id} className={"lm-row bone" + (be.sel === b.id ? " on" : "") + (b.k ? " locked" : "")} data-bone={b.id} onPointerDown={(e) => dragStart(e, { kind: "bone", target, bone: b.id }, b.n, "🦴")} onClick={() => selectBone(S().doc.scene, target, b.id)}>
       <div className="lm-th" style={{ width: px + 12 }} /><div className="lm-nm" style={{ paddingLeft: 18 + depth(b) * 12 }}><span>🦴</span><Name cls="lm-name" v={b.n} set={(v) => boneOps.rename(b.id, v)} /></div>
       <div className="lm-cd"><span className="lm-sp" /><button data-act="block" className={b.k ? "on" : ""} title={b.k ? "Locked: it cannot be picked or moved on the canvas - click to unlock" : "Lock this bone"} onClick={(e) => { e.stopPropagation(); boneOps.lock(b.id, !b.k); }}>{b.k ? "🔒" : "🔓"}</button><button disabled title="Active bone (P3)">◉</button></div>
     </div>); };

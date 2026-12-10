@@ -9,6 +9,7 @@ import { boneEditTool, bonePoseTool, BonePanel, BoneCanvasUI } from "../ui/boneE
 import { springTool, SpringPanel } from "../ui/springEditor";
 import { AddImageDialog, layerMaskTool, LayerMaskPanel } from "../ui/layerMask";
 import { LayerManagerPanel } from "../ui/layerManager";
+import { SpringLibraryPanel } from "../ui/springLibrary";
 import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
@@ -24,6 +25,10 @@ registerEditors("animate", [
   { id: "cmask", title: "Mask Editor", icon: "🎭", guide: "char-mask", Body: () => <LayerMaskPanel />, at: "mid" },
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },
+  // P3 step 4: the Spring Library (14 templates + 14 samples to drag onto the canvas) - over the right side bar like the Layer Manager, a
+  // little below / left of it so both stay reachable (the canvas stays clear; 📚 / 🗂 on the rail bring either to the front); opens with
+  // the Spring Editor the first time
+  { id: "slib", title: "Spring Library", icon: "📚", guide: "spring-library", Body: () => <SpringLibraryPanel />, tool: false, at: "right", off: [-44, 36], rail: true, opensWith: ["spring"], w: 300, h: 540 },
 ]);
 registerOverlays("animate", [BoneCanvasUI, AddImageDialog]);      // P3: the toolbar at the selected bone + its right-click menu; the Add Image dialog
 

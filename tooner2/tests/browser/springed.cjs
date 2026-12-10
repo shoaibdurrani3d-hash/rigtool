@@ -75,7 +75,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   // ---- Use my art: a drawing in the Hanging template ----
   await S(() => { const T = window.__t2, st = T.useApp.getState(), s = st.doc.scene; st.setScene({ ...s, nodes: { ...s.nodes, art: { id: "art", kind: "shape", name: "My art", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 300, y: 300, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: 60, ry: 120 }, fill: { type: "solid", color: "#e8602c" }, stroke: null } }, root: [...s.root, "art"] }, "art"); });
   const hang = tpls.find((n) => n.extra.springTemplate === "hanging");
-  await tool("spring"); await S((id) => window.__t2.useApp.getState().select([id, "art"]), hang.id); await p.click(".spr-useart");
+  await tool("spring"); await S((id) => window.__t2.useApp.getState().select([id, "art"]), hang.id); await p.click('button[data-railwin="slib"]'); await p.click(".spr-useart");      // P3: the Spring Library to the front (the Layer Manager opened over it)
   s = await sc(); const spriteHidden = s.nodes[hang.id].children.map((c) => s.nodes[c]).find((n) => n.extra && n.extra.springSprite).visible === false;
   ok(s.nodes.art.parent === hang.id && spriteHidden, "Use my art: the drawing goes in the template, its white sprite is hidden");
   await shot("05-use-my-art");
