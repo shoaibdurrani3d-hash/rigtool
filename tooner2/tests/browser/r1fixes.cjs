@@ -43,6 +43,18 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   await S(() => import("/src/ui/boneEditor.tsx").then((M) => { M.useBoneEd.getState().set({ sel: "b15", mode: "edit" }); M.boneOps.remove(); }));
   const tr = await S(() => Object.keys(window.__t2.useApp.getState().doc.scene.anim.tracks["mod:wm"]));
   ok(!tr.includes("p.r_b15") && tr.includes("p.r_b0"), `Bone_16 removed: its turn keys went with it (left: ${tr.join(", ")})`);
+  // ---- a picture shown in the app, then exported: the exporter's own raster workers get it too (it was missing from the video) ----
+  const px = await S(async () => {
+    const st = window.__t2.useApp.getState(), cv = document.createElement("canvas"); cv.width = 64; cv.height = 64; const x = cv.getContext("2d"); x.fillStyle = "#ff0000"; x.fillRect(8, 8, 48, 48);
+    const tex = { id: "txr", name: "red", kind: "image", data: cv.toDataURL("image/png"), w: 64, h: 64 };
+    const pic = { id: "pic", kind: "shape", name: "Pic", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 960, y: 540, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 400, h: 400 }, fill: { type: "texture", tex: "txr", scale: 400, angle: 0, ox: -200, oy: -200, bg: null, tint: "#ffffff", tintAmount: 0 }, stroke: null };
+    st.loadDoc({ ...st.doc, scene: { ...st.doc.scene, frame: { w: 1920, h: 1080, bg: "#000000" }, nodes: { pic }, root: ["pic"], mods: [], textures: { txr: tex }, anim: { fps: 24, frames: 4, tracks: {} } } });
+    for (let i = 0; i < 20; i++) { await window.__t2.idle(); await new Promise((r) => setTimeout(r, 30)); }      // shown in the app first (this thread has the picture)
+    const E = await import("/src/render/exporter.ts"); let out = null;
+    await E.renderFrames(window.__t2.useApp.getState().doc.scene, { from: 0, to: 0, fps: 24, scale: 0.25, format: "png" }, { cancel: false }, (c) => { const c2 = document.createElement("canvas"); c2.width = c.width; c2.height = c.height; const g = c2.getContext("2d"); g.drawImage(c, 0, 0); out = Array.from(g.getImageData(c.width / 2, c.height / 2, 1, 1).data); });
+    return out;
+  });
+  ok(px && px[0] > 200 && px[1] < 60, `exported frame 0 has the picture in it (centre pixel ${px})`);
   ok(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.join(" | ") : ""));
   await b.close(); console.log(fails ? `${fails} FAILED` : "all ok"); process.exit(fails ? 1 : 0);
 })();

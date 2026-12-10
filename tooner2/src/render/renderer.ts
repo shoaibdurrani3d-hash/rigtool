@@ -264,11 +264,13 @@ export class Renderer {
   private texLoading = new Set<string>();
   private fontsSent = new Set<string>();      // user fonts already handed to the raster workers
   // a texture fill's picture / tile: loaded on this thread + sent to the raster workers first; false until ready (then a redraw)
+  private texSent = new Set<string>();
   private texOk(scene: Scene, id: string): boolean {
-    if (texReady(id)) return true;
     const t = scene.textures?.[id];
+    if (t && !this.texSent.has(id)) { this.texSent.add(id); this.pool.addTexture(t); }      // owner 2026-12-10 (PNG layers missing in exported video): every renderer has its own raster workers - the exporter's new ones get the picture too, even when this thread loaded it long ago
+    if (texReady(id)) return true;
     if (!t || this.texLoading.has(id)) return false;
-    this.texLoading.add(id); this.pool.addTexture(t);
+    this.texLoading.add(id);
     void loadTexture(t).then(() => { this.texLoading.delete(id); this.onDirty(); });
     return false;
   }
