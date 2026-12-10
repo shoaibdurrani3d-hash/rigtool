@@ -107,3 +107,16 @@ export function objectToBone(s: Scene, charId: Id, boneId: string, objId: Id, wo
   out = { ...out, nodes, root: oldPar ? out.root : out.root.filter((r) => r !== objId) };
   return { scene: takeBones(out, charId, boneId, objId), layer: objId };
 }
+// P3 Launch (Layer Manager 🖼): the picture came back from an outside app (saved there) - it replaces what the layer shows. Same size =
+// the same box; another size = the same pixel size, the picture's middle stays put (Photoshop's Canvas Size keeps the middle). What was
+// edited is what the layer showed (its mask included), so the new picture is the layer's picture now (no mask left on it).
+export function replaceLayerPicture(s: Scene, id: Id, tex: Texture & { kind: "image" }): Scene {
+  const n = s.nodes[id]; if (!n || n.kind !== "shape" || n.fill?.type !== "texture" || n.geom.type !== "rect") return s;
+  const f = n.fill, old = s.textures?.[f.tex], ow = Math.max(1, old?.w ?? tex.w), oh = Math.max(1, old?.h ?? tex.h), k = f.scale / ow;      // scene units per pixel
+  const cx = f.ox + f.scale / 2, cy = f.oy + (f.scale * oh) / ow / 2, w = tex.w * k, h = tex.h * k, sx = w / (ow * k), sy = h / (oh * k), g = n.geom;
+  const lm = lmaskOf(n), textures = { ...(s.textures ?? {}), [tex.id]: tex };
+  const used = new Set<string>(); for (const q of Object.values(s.nodes)) { if (q.id === id) continue; if (q.kind === "shape" && q.fill?.type === "texture") used.add(q.fill.tex); const l = lmaskOf(q); if (l) { used.add(l.src); if (l.mask) used.add(l.mask); } }
+  for (const t of [f.tex, lm?.src, lm?.mask]) if (t && t !== tex.id && !used.has(t)) delete textures[t];      // the old picture / mask (undo still has them)
+  const node = { ...n, geom: { ...g, w: g.w * sx, h: g.h * sy }, fill: { ...f, tex: tex.id, scale: w, ox: cx - w / 2, oy: cy - h / 2 }, extra: { ...(n.extra ?? {}), lmask: { ...(lm?.from ? { from: lm.from } : {}), src: tex.id } } } as ShapeNode;
+  return { ...s, textures, nodes: { ...s.nodes, [id]: node } };
+}

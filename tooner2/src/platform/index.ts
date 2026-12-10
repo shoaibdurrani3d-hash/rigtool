@@ -87,3 +87,19 @@ export async function saveFrames(base: string, files: { name: string; data: Uint
   const { zip } = await import("../core/zip");
   return saveBinary(base + "_frames.zip", zip(files), { name: "ZIP", extensions: ["zip"] });
 }
+// P3 Launch (Layer Manager 🖼): the desktop app writes the layer's picture into its data folder (launch/), opens it in the chosen picture
+// app (or the system's default one) and reads it back each time it is saved there (its file time changes)
+export async function launchFile(name: string, data: Uint8Array, app: string | null): Promise<string> {
+  const fs = await import("@tauri-apps/plugin-fs"), P = await import("@tauri-apps/api/path"), { invoke } = await import("@tauri-apps/api/core");
+  const dir = await P.join(await P.appLocalDataDir(), "launch"); await fs.mkdir(dir, { recursive: true }).catch(() => {});
+  const path = await P.join(dir, name); await fs.writeFile(path, data);
+  await invoke("open_in_app", { path, app }); return path;
+}
+export async function fileTime(path: string): Promise<number | null> { const { invoke } = await import("@tauri-apps/api/core"); return (await invoke<number | null>("file_mtime", { path })) ?? null; }
+export async function readBinary(path: string): Promise<Uint8Array> { const fs = await import("@tauri-apps/plugin-fs"); return fs.readFile(path); }
+// the picture app Launch opens pictures with (Windows .exe, macOS .app); null = cancelled
+export async function pickApp(): Promise<string | null> {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const r = await open({ title: "Picture editor for 🖼 Launch (Photoshop, Krita, GIMP, Paint.NET...)", multiple: false, directory: false, filters: [{ name: "Programs", extensions: ["exe", "app"] }, { name: "All files", extensions: ["*"] }] });
+  return typeof r === "string" ? r : null;
+}

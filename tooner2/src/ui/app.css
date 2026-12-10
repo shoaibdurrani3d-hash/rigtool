@@ -914,3 +914,12 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .link-box span { flex: 1 1 100%; } .link-box .link-un { font-size: 11px; padding: 2px 8px; }
 .link-to select { max-width: 170px; }
 .cta-barwrap { display: flex; align-items: center; gap: 4px; } .cta-barwrap .cta-bar { flex: 1; }
+/* P3: ◉ active bones (gray = inactive, ◐ half) and ◇ / ◈ Stretch Bind (red when on, as CTA) */
+.lm-cd button[data-act="bact"].on, .lm-cd button[data-act="lact"].on { color: #6fd38a; } .lm-cd button[data-act="lact"].half { color: #e0c060; }
+.lm-row.bone.inactive .lm-name { color: #8e8e93; } .lm-row.bone.inactive span:first-child { filter: grayscale(1); opacity: .6; }
+.lm-cd button[data-act="sbind"].sb { color: #ff3b30; font-weight: 700; }
+.lm-cd button[data-act="lact"].half { font-size: 15px; line-height: 1; }
+/* P3 🖼 Launch: right-click menu above the buttons; on = waiting for the edited picture / reading every save back */
+.lm-lmenu { position: absolute; left: 0; bottom: 34px; width: 260px; background: #2c2c34; border: 1px solid #4a4a58; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6); padding: 4px 0; z-index: 60; display: flex; flex-direction: column; }
+.lm-lmenu > div { padding: 4px 12px 6px; font-size: 11px; } .lm-lmenu > button { text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 12px; } .lm-lmenu > button:hover:not(:disabled) { background: #3a3a46; }
+.lm-btns button[data-lm="launch"].on { border-color: #4da3ff; color: #4da3ff; }

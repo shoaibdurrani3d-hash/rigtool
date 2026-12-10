@@ -14,8 +14,8 @@ import type { Id, Scene } from "../core/types";
 import { newMod, type Modifier } from "../core/mods";
 import { affApply, affInv, worldAff } from "../core/geom";
 import { bonesOf, targetBox } from "../core/deform";
-import { boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, pruneBoneKeys, springAt, wfOf, wfPatch, type FBone, type FPin, type WfSet } from "../core/freeBones";
-import { drawLayerWire } from "./layerMesh";
+import { autoActOn, sbOf, boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, pruneBoneKeys, springAt, wfOf, wfPatch, type FBone, type FPin, type WfSet } from "../core/freeBones";
+import { autoActive, drawLayerWire } from "./layerMesh";
 import { layerBox, layersOf, makeBoneChar, nextBoneName } from "../core/boneChar";
 import { isLocked } from "../core/doc";
 import { layerPicture } from "../core/layerMask";
@@ -55,7 +55,9 @@ function ensureMod(sc: Scene, target: Id): { scene: Scene; m: Modifier } {
   const n = newMod("bones", [target]); return { scene: { ...sc, anim: sc.anim ?? newAnim(), mods: [...(sc.mods ?? []), n] }, m: n };
 }
 export const setP = (sc: Scene, id: string, patch: Partial<Modifier["p"]>): Scene => ({ ...sc, mods: (sc.mods ?? []).map((m) => (m.id === id ? { ...m, p: { ...m.p, ...patch } as Modifier["p"] } : m)) });
-const writeBones = (sc: Scene, id: string, bones: FBone[]) => pruneBoneKeys(setP(sc, id, { bones: JSON.stringify(bones.map((b) => ({ ...b, h: b.h.map((v) => Math.round(v * 100) / 100), t: b.t.map((v) => Math.round(v * 100) / 100) }))) }), id, bones);
+// P3 Auto Active Bone (on unless turned off in the Layer Manager ▾ menu): a bone off its layer's art is made inactive as it is drawn / moved
+const writeBones = (sc: Scene, id: string, bones: FBone[]) => { const m = (sc.mods ?? []).find((q) => q.id === id); if (m && autoActOn(m.p)) bones = autoActive(sc, m.targets[0], bones);
+  return pruneBoneKeys(setP(sc, id, { bones: JSON.stringify(bones.map((b) => ({ ...b, h: b.h.map((v) => Math.round(v * 100) / 100), t: b.t.map((v) => Math.round(v * 100) / 100) }))) }), id, bones); };
 const writePins = (sc: Scene, id: string, pins: FPin[]) => setP(sc, id, { pins: JSON.stringify(pins.map((q) => q.map((v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)))) });
 // a pose value key at the playhead (eased in / out like Cartoon Animator's default)
 export function keyBone(sc: Scene, modId: string, prop: string, f: number, v: number): Scene {
@@ -84,7 +86,8 @@ export function drawBones(x: CanvasRenderingContext2D, px: number, sc: Scene, m:
     const { H, T } = wp(b), dx = T[0] - H[0], dy = T[1] - H[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, r = Math.min(L * 0.16, 9 * px * sz), on = b.id === sel;
     x.globalAlpha = st.opacity * (boneOk(sc, b) ? 1 : 0.4);      // locked: faded
     x.beginPath(); x.moveTo(H[0], H[1]); x.lineTo(H[0] + dx * 0.18 + nx * r, H[1] + dy * 0.18 + ny * r); x.lineTo(T[0], T[1]); x.lineTo(H[0] + dx * 0.18 - nx * r, H[1] + dy * 0.18 - ny * r); x.closePath();
-    const bc = colorOf?.(b.id) ?? st.color; x.fillStyle = on ? "rgba(47,111,208,0.6)" : bc + "66"; x.fill(); x.lineWidth = 1.3 * px; x.strokeStyle = on ? "#2f6fd0" : bc; x.stroke();      // Spring Editor: bones in their group colour, the selected one blue (as CTA)
+    if (b.ia) x.globalAlpha *= 0.8; const bc = b.ia ? "#8e8e93" : colorOf?.(b.id) ?? st.color;      // P3: an inactive bone is gray with a dashed outline (CTA: grayed out)
+    x.fillStyle = on ? "rgba(47,111,208,0.6)" : bc + "66"; x.fill(); x.lineWidth = 1.3 * px; x.strokeStyle = on ? "#2f6fd0" : b.ia ? "#c7c7cc" : bc; if (b.ia) x.setLineDash([4 * px, 3 * px]); x.stroke(); x.setLineDash([]);      // Spring Editor: bones in their group colour, the selected one blue (as CTA)
     x.beginPath(); x.arc(H[0], H[1], 4 * px * sz, 0, Math.PI * 2); x.fillStyle = "#fff"; x.fill(); x.stroke();
     x.beginPath(); x.arc(T[0], T[1], 3 * px * sz, 0, Math.PI * 2); x.fillStyle = on ? "#2f6fd0" : bc; x.fill();
   }
@@ -344,6 +347,17 @@ export const boneOps = {
     for (const b of chain) { const L = Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]), t: [number, number] = [at[0] + Math.cos(a) * L, at[1] + Math.sin(a) * L]; out.set(b.id, { ...b, h: at, t }); at = t; }
     return bones.map((b) => out.get(b.id) ?? b); }); },
   rename(id: string, n: string) { opBones("Rename bone", (bones) => bones.map((b) => (b.id === id ? { ...b, n } : b))); },
+  // P3 ◉ (Layer Manager): bones turned on / off by hand - this turns Auto Active Bone off first (CTA: toggling by hand needs it off; one click here)
+  active(ids: string[], on: boolean) { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m || !ids.length) return; const was = autoActOn(m.p);
+    const bones = fbDef(m.p).bones.map((b) => { if (!ids.includes(b.id)) return b; const n = { ...b }; if (on) delete n.ia; else n.ia = true; return n; });
+    S().setScene(writeBones(setP(sc, m.id, { autoAct: false }), m.id, bones), on ? "Activate bone" : "Deactivate bone");
+    if (was) S().say("Auto Active Bone is off now: bones turn on / off by hand (▾ menu › Auto Active Bone turns it back on)"); },
+  // P3 Auto Active Bone (Layer Manager ▾ menu): on = every bone off its layer's art is made inactive now and as bones are drawn / moved
+  autoAct(on: boolean) { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; const sc2 = setP(sc, m.id, { autoAct: on });
+    S().setScene(on ? writeBones(sc2, m.id, fbDef(m.p).bones) : sc2, on ? "Auto Active Bone on" : "Auto Active Bone off"); },
+  // P3 ◇ Stretch Bind (Layer Manager): the layer also holds on to the bone above it - moved away, its picture stretches back to that bone
+  stretch(layer: string, on: boolean) { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; const sb = sbOf(m.p).filter((v) => v !== layer && sc.nodes[v]);
+    S().setScene(setP(sc, m.id, { sb: JSON.stringify(on ? [...sb, layer] : sb) }), on ? "Stretch Bind on" : "Stretch Bind off"); },
   lock(id: string, k: boolean) { opBones(k ? "Lock bone" : "Unlock bone", (bones) => bones.map((b) => (b.id === id ? { ...b, k: k || undefined } : b))); },      // Layer Manager 🔒
   // the pose at the playhead back to rest (keys of every bone)
   restPose() { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; let s = sc; for (const b of fbDef(m.p).bones) for (const [k, v] of [["r_", 0], ["s_", 1], ["x_", 0], ["y_", 0]] as const) s = keyBone(s, m.id, k + b.id, S().frame, v); S().setScene(s, "Rest pose (bones)"); },

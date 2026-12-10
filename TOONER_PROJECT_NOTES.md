@@ -1894,3 +1894,33 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     place, outline mesh, Expand / Alignment, per-layer settings + renderer density), r3bonekeys (copy onto another bone, chain paste, row
     menu cut / paste / delete), r4link (follow, springs react, clicks, unlink, keyed child, onto a bone); guidesanim / p3addimg updated;
     guides / p3springs / springed / p3bones / p3layers / p2layers / p1windows pass.
+
+## P3 REST 2026-12-10 (owner: "build the rest of P3: Launch, active bones, Stretch Bind") - CTA "Intro to Layer Manager"
+  - Active bones: FBone.ia (inactive). core fbSkin skips inactive bones (they still pose + carry their children); a layer whose bones are
+    all inactive keeps its top bone (boneOrder) so it moves stiffly. Layer Manager: each bone ◉ / ○ (data-act="bact"), each layer ◉ / ◐
+    half / ○ (data-act="lact", click = all its bones on / off). A click by hand calls boneOps.active(ids, on) = also p.autoAct = false
+    (one click instead of CTA's "turn Auto Active Bone off first"). Canvas: inactive bones gray, dashed outline.
+  - Auto Active Bone: bones mod p.autoAct (on unless false; core autoActOn). ui/layerMesh.autoActive(sc, target, bones) samples 11 points
+    along each bone (target space -> the layer's own) against the layer's mask (maskOf, 1-pixel slack): off the art = ia; a hidden layer
+    or a picture still loading = left as it is. Runs in boneEditor writeBones (every bone write / drag) and when ▾ › Auto Active Bone is
+    turned on (boneOps.autoAct). Not run by core putBones (Make Bone Character, Duplicate Layer, Add Image: their bones sit on the art).
+  - Stretch Bind: bones mod p.sb = JSON list of layer ids (core sbOf; FbDef.sb). fbSkin also keeps the bones that a bound layer's top
+    bones hang from (an inactive one gets lay "\u0001sb" so it bends no layer of its own) and, for the weights only, the bound layer's top
+    bones start 30% along (that band blends parent -> own = the stretch; same rest head for the move). skinBindFor adds also = sbParents
+    (sk, L); restrictSkin keeps also. LM ◇ / red ◈ (data-act="sbind"; offered when a bone of the layer hangs from another layer's bone),
+    boneOps.stretch(layer, on).
+  - 🖼 Launch (ui/launch.ts): launchable = a picture shape (Root / Duplicate Layer / Add Image layer / plain picture); the LM's picked
+    layer (a picked bone = its layer). Desktop: platform.launchFile writes the shown picture to appLocalData/launch/<Name>_<id>.png and
+    invokes the Rust command open_in_app(path, app) (src-tauri/src/lib.rs: only picture files, the app must exist; default = explorer /
+    open / xdg-open); a 1 s watcher reads file_mtime (Rust) and on change readFile (capability fs:allow-read-file added) -> texture ->
+    core replaceLayerPicture (same size = same box; other size = same pixel size round the picture's middle; lmask = {src: new, from};
+    unused old textures dropped; one undo step). Right-click 🖼 = .lm-lmenu: Pick the picture app… (dialog, localStorage t2.launchApp) /
+    Use the default picture app / Bring back an edited file…. Browser: 🖼 downloads the picture and turns into ⟳ (useLaunch.pending);
+    ⟳ picks the saved file. No new Tauri plugin (cargo check --offline passes). Vector layers: not launched (drawing tools edit them).
+  - Guide layer-manager: ◉ Active bone, ☑ Auto Active Bone, ◇ Stretch Bind, 🖼 Launch (3 examples each) + tips.
+  - Tests: browser p3active (auto-inactive bone drawn off the art, ◐, inactive no longer bends + children follow, ◉ by hand turns auto
+    off, auto back on recomputes, ◇ offered / stored / red, hand stretches between arm and moved bone, arm not pulled), p3launch (download
+    + ⟳ same box, bigger canvas keeps pixel size + middle, undo); guides / guidesanim / p3bones / p3layers / p2layers / p3addimg / r2mesh /
+    p3springs / springed / r1fixes / r3bonekeys / r4link / p1windows pass; units boneChar + freeBones pass.
+  - Caught before commit (never shipped): a comment typed into the middle of drawBones' line stopped bone bodies being drawn (caught in the screenshot);
+    useLaunch() was first called after the panel's early return (React hook order) - moved to the top.

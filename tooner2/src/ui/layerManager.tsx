@@ -3,24 +3,27 @@
 // name (double-click = rename), 👁 show / hide, 🔒 lock - and its bones nested under it (▸ / ▾), each with its own 🔒. Click a layer =
 // select that part on the canvas (Shift / Ctrl = add / take away); click a bone = select it. Drag layers up / down = drawing order
 // (several selected = together). ▾ menu: List Collapse / Expand, Hide Selected / Unselected, Unhide All, Invert Selected, Thumbnail
-// Size. ✕ deletes the selected layers (their bones too; bones of other layers that hung from them hang from the bone above). Edit
-// image / Duplicate layer / Add image (◉ active bone, ◇ stretch bind) come in P3.
+// Size. ✕ deletes the selected layers (their bones too; bones of other layers that hung from them hang from the bone above). P3: ⧉
+// Duplicate Layer, ＋ Add Image, 🖼 Launch (edit the picture in an outside app; saving there updates it here), ◉ active bones (+ ▾ Auto
+// Active Bone) and ◇ Stretch Bind.
 import { create } from "zustand";
 import { useEffect, useRef, useState } from "react";
 import type { Id, Scene } from "../core/types";
 import { useApp } from "./store";
-import { boneOrder, fbDef, isBoneChar, type FBone } from "../core/freeBones";
+import { autoActOn, boneOrder, fbDef, isBoneChar, sbOf, type FBone } from "../core/freeBones";
 import { bonesOfLayer, deleteLayers, layersOf, moveLayers } from "../core/boneChar";
 import { deleteSelection } from "../core/doc";
 import { pictureOf } from "../core/charMask";
 import { charThumb } from "../core/myChars";
 import { boneOps, curLayer, fbMod, fbTarget, selectBone, useBoneEd } from "./boneEditor";
 import { duplicateLayerAndMask, openAddImage } from "./layerMask";
+import { appName, chooseApp, launchApp, launchable, launchLayer, pickEdited, useDefaultApp, useLaunch } from "./launch";
+import { isDesktop } from "../platform";
 import { dragStart } from "./dragDrop";
 
 type Size = "s" | "m" | "l";
-interface LM { fold: Record<string, boolean>; size: Size; menu: boolean; set: (p: Partial<LM>) => void }
-export const useLM = create<LM>((set) => ({ fold: {}, size: "m", menu: false, set: (p) => set(p) }));
+interface LM { fold: Record<string, boolean>; size: Size; menu: boolean; lmenu: boolean; set: (p: Partial<LM>) => void }      // lmenu = right-click 🖼 (Launch) menu
+export const useLM = create<LM>((set) => ({ fold: {}, size: "m", menu: false, lmenu: false, set: (p) => set(p) }));
 const S = () => useApp.getState();
 const PX: Record<Size, number> = { s: 22, m: 34, l: 52 };
 
@@ -46,16 +49,19 @@ function Name({ v, set, cls }: { v: string; set: (v: string) => void; cls: strin
 }
 
 export function LayerManagerPanel() {
-  const sc = useApp((s) => s.doc.scene), selection = useApp((s) => s.selection), lm = useLM(), be = useBoneEd();
+  const sc = useApp((s) => s.doc.scene), selection = useApp((s) => s.selection), lm = useLM(), be = useBoneEd(), lstate = useLaunch();
   const target = fbTarget(sc), listRef = useRef<HTMLDivElement>(null), [drop, setDrop] = useState<number | null>(null);
   const cur0 = target ? curLayer(sc, target) : null;
   useEffect(() => { if (cur0 && useLM.getState().fold[cur0] === undefined) useLM.getState().set({ fold: { ...useLM.getState().fold, [cur0]: true } }); }, [cur0]);      // the picked layer shows its bones
+  useEffect(() => { if (!lm.lmenu) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".lm-lmenu")) useLM.getState().set({ lmenu: false }); }; window.addEventListener("pointerdown", c); return () => window.removeEventListener("pointerdown", c); }, [lm.lmenu]);
   useEffect(() => { if (!lm.menu) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".lm-menu, .lm-menubtn")) useLM.getState().set({ menu: false }); }; window.addEventListener("pointerdown", c); return () => window.removeEventListener("pointerdown", c); }, [lm.menu]);
   const head = <div className="lm-head"><span className="lm-hint dim">Click and drag to arrange layer order.</span><button className={"lm-menubtn" + (lm.menu ? " on" : "")} title="Layer Manager menu" onClick={() => lm.set({ menu: !lm.menu })}>▾</button></div>;
   if (!target || !sc.nodes[target]) return <div className="lm">{head}<p className="dim">Select a character (or any object with bones) on the canvas. A group becomes a bone character in the 🦴 Bone Editor (Make Bone Character).</p></div>;
-  const tn = sc.nodes[target], isChar = isBoneChar(tn), m = fbMod(sc, target), bones = m ? fbDef(m.p).bones : [], layers = [...layersOf(sc, target)].reverse();
+  const tn = sc.nodes[target], isChar = isBoneChar(tn), m = fbMod(sc, target), bones = m ? fbDef(m.p).bones : [], layers = [...layersOf(sc, target)].reverse(), auto = !m || autoActOn(m.p), sb = m ? sbOf(m.p) : [];
   const selLayers = isChar ? layers.filter((id) => selection.includes(id)) : selection.includes(target) ? [target] : [];
   const boneHere = !!be.sel && bones.some((b) => b.id === be.sel);      // CTA: ⧉ / ＋ need a bone selected; 🖼 / ✕ a layer
+  const launchId = !isChar ? target : boneHere ? bones.find((b) => b.id === be.sel)?.l ?? null : selLayers.length === 1 ? selLayers[0] : null, canLaunch = !!launchable(sc, launchId);      // 🖼: the picked layer (a picked bone = its layer)
+  const pendingHere = !!launchId && lstate.pending.includes(launchId), watchingHere = !!launchId && lstate.watching.includes(launchId);
   const expanded = (id: Id) => lm.fold[id] ?? !isChar;      // a picked layer opens (others stay as they are: the rows above never jump)
   const pickLayer = (id: Id, add: boolean) => { if (add && isChar) S().select([id], "toggle"); else S().select([id]); if (useBoneEd.getState().sel && !bonesOfLayer(S().doc.scene, target, bones, id).some((b) => b.id === useBoneEd.getState().sel)) useBoneEd.getState().set({ sel: null }); };
   // a layer row pressed: a click selects it; a drag moves the selected layers (or this one) up / down
@@ -77,18 +83,19 @@ export function LayerManagerPanel() {
     <button data-lm="unhide" onClick={act(() => setNodes(layers, (id) => (sc.nodes[id]?.visible === false ? { visible: true } : null), "Unhide all layers"))}>Unhide All</button>
     <button data-lm="invert" disabled={!isChar} onClick={act(() => { const inv = layers.filter((id) => !selLayers.includes(id)); S().select(inv.length ? inv : [target]); })}>Invert Selected</button><hr />
     <div className="lm-sizes"><span>Thumbnail Size</span>{(["s", "m", "l"] as Size[]).map((z) => <button key={z} data-lm={"size-" + z} className={lm.size === z ? "on" : ""} onClick={act(() => lm.set({ size: z }))}>{{ s: "Small", m: "Medium", l: "Large" }[z]}</button>)}</div>
-    <button disabled title="Comes in P3">☑ Auto Active Bone (P3)</button>
+    <button data-lm="autoact" disabled={!m} className={auto ? "on" : ""} title="On: a bone that is not on its layer's art is made inactive (gray: it does not bend the picture) as bones are drawn and moved. Off: turn bones on / off by hand with their ◉" onClick={act(() => boneOps.autoAct(!auto))}>{auto ? "☑" : "☐"} Auto Active Bone</button>
   </div> : null;
   const px = PX[lm.size], boneRows = (id: Id) => { const own = bonesOfLayer(sc, target, bones, id), ids = new Set(own.map((b) => b.id)), depth = (b: FBone) => { let d = 0, q: FBone | undefined = b; while (q?.par && ids.has(q.par) && d < 30) { d++; q = own.find((x) => x.id === q!.par); } return d; };
-    return boneOrder(own).map((b) => <div key={b.id} className={"lm-row bone" + (be.sel === b.id ? " on" : "") + (b.k ? " locked" : "")} data-bone={b.id} onPointerDown={(e) => dragStart(e, { kind: "bone", target, bone: b.id }, b.n, "🦴")} onClick={() => selectBone(S().doc.scene, target, b.id)}>
+    return boneOrder(own).map((b) => <div key={b.id} className={"lm-row bone" + (be.sel === b.id ? " on" : "") + (b.k ? " locked" : "") + (b.ia ? " inactive" : "")} data-bone={b.id} onPointerDown={(e) => dragStart(e, { kind: "bone", target, bone: b.id }, b.n, "🦴")} onClick={() => selectBone(S().doc.scene, target, b.id)}>
       <div className="lm-th" style={{ width: px + 12 }} /><div className="lm-nm" style={{ paddingLeft: 18 + depth(b) * 12 }}><span>🦴</span><Name cls="lm-name" v={b.n} set={(v) => boneOps.rename(b.id, v)} /></div>
-      <div className="lm-cd"><span className="lm-sp" /><button data-act="block" className={b.k ? "on" : ""} title={b.k ? "Locked: it cannot be picked or moved on the canvas - click to unlock" : "Lock this bone"} onClick={(e) => { e.stopPropagation(); boneOps.lock(b.id, !b.k); }}>{b.k ? "🔒" : "🔓"}</button><button disabled title="Active bone (P3)">◉</button></div>
+      <div className="lm-cd"><span className="lm-sp" /><button data-act="block" className={b.k ? "on" : ""} title={b.k ? "Locked: it cannot be picked or moved on the canvas - click to unlock" : "Lock this bone"} onClick={(e) => { e.stopPropagation(); boneOps.lock(b.id, !b.k); }}>{b.k ? "🔒" : "🔓"}</button><button data-act="bact" className={b.ia ? "" : "on"} title={(b.ia ? "Inactive: it does not bend the picture (its child bones still follow it) - click to make it active" : "Active: it bends its layer's picture - click to make it inactive") + (auto ? " (turns Auto Active Bone off)" : "")} onClick={(e) => { e.stopPropagation(); boneOps.active([b.id], !!b.ia); }}>{b.ia ? "○" : "◉"}</button></div>
     </div>); };
   return <div className="lm" data-lm-target={target}>
     {head}{menu}
     <div className="lm-cols"><div style={{ width: px + 12 }}>Image</div><div>Layer</div><div>Condition</div></div>
     <div className="lm-list" ref={listRef}>
-      {layers.map((id, i) => { const n = sc.nodes[id], own = bonesOfLayer(sc, target, bones, id), ex = expanded(id), on = selLayers.includes(id);
+      {layers.map((id, i) => { const n = sc.nodes[id], own = bonesOfLayer(sc, target, bones, id), ex = expanded(id), on = selLayers.includes(id), nAct = own.filter((b) => !b.ia).length;
+        const canSb = isChar && own.some((b) => { const P = b.par ? bones.find((q) => q.id === b.par) : undefined; return !!P && P.l !== id; }), sbOn = canSb && sb.includes(id);
         return <div key={id} className="lm-layer">
           {drop === i ? <div className="lm-drop" /> : null}
           <div className={"lm-row layer" + (on ? " on" : "") + (n.visible === false ? " hidden" : "") + (n.locked ? " locked" : "")} data-layer={id} onPointerDown={(e) => down(id, e)}>
@@ -97,15 +104,22 @@ export function LayerManagerPanel() {
             <div className="lm-cd">
               <button data-act="vis" className={n.visible === false ? "" : "on"} title={n.visible === false ? "Hidden - click to show" : "Shown - click to hide"} onClick={() => setNode(id, { visible: n.visible === false }, n.visible === false ? "Show layer" : "Hide layer")}>{n.visible === false ? "◌" : "👁"}</button>
               <button data-act="lock" className={n.locked ? "on" : ""} title={n.locked ? "Locked - click to unlock" : "Lock this layer (its art and bones cannot be picked)"} onClick={() => setNode(id, { locked: !n.locked }, n.locked ? "Unlock layer" : "Lock layer")}>{n.locked ? "🔒" : "🔓"}</button>
-              <button disabled title="Active (P3)">◉</button><button disabled title="Stretch Bind (P3)">◇</button>
+              <button data-act="lact" disabled={!own.length} className={nAct === own.length && own.length ? "on" : nAct ? "half" : ""} title={!own.length ? "No bones in this layer" : (nAct === own.length ? "Every bone of this layer is active - click to make them all inactive" : nAct ? "Half active: some of its bones are inactive - click to make them all active" : "Its bones are all inactive (it moves stiffly with its top bone) - click to make them active") + (auto ? " (turns Auto Active Bone off)" : "")} onClick={() => boneOps.active(own.map((b) => b.id), nAct !== own.length)}>{!own.length ? "·" : nAct === own.length ? "◉" : nAct ? "◐" : "○"}</button>
+              <button data-act="sbind" disabled={!canSb} className={sbOn ? "on sb" : ""} title={!canSb ? "Stretch Bind: this layer's bones need to hang from a bone of another layer" : sbOn ? "Stretch Bind on: moved away from the bone above, this picture stretches back to it - click to turn off" : "Stretch Bind: moved away from the bone above, this picture stretches back to it (off: it just moves out)"} onClick={() => boneOps.stretch(id, !sbOn)}>{sbOn ? "◈" : "◇"}</button>
             </div>
           </div>
           {ex ? boneRows(id) : null}
         </div>; })}
       {drop === layers.length ? <div className="lm-drop" /> : null}
     </div>
+    {lm.lmenu ? <div className="lm-lmenu" role="menu">
+      <div className="dim">🖼 Launch opens pictures in <b>{appName()}</b></div>
+      {isDesktop() ? <><button data-lm="launch-app" onClick={() => { lm.set({ lmenu: false }); void chooseApp(); }}>Pick the picture app… (Photoshop, Krita, GIMP)</button>
+        <button data-lm="launch-default" disabled={!launchApp()} onClick={() => { lm.set({ lmenu: false }); useDefaultApp(); }}>Use the default picture app</button></> : null}
+      <button data-lm="launch-back" disabled={!canLaunch} onClick={() => { lm.set({ lmenu: false }); if (launchId) void pickEdited(launchId); }}>Bring back an edited file…</button>
+    </div> : null}
     <div className="lm-btns">
-      <button disabled title="Edit the image (in-app paint / an external app) - P3">🖼</button>
+      <button data-lm="launch" disabled={!canLaunch} className={pendingHere || watchingHere ? "on" : ""} title={!canLaunch ? "🖼 Launch: pick a picture layer (PNG / JPG) - its picture opens in your picture app" : pendingHere ? "⟳ Bring back the edited picture (pick the saved file)" : (isDesktop() ? `🖼 Launch: open this layer's picture in ${appName()} - every save there updates it here` : "🖼 Launch: download this layer's picture to edit it anywhere; then ⟳ brings the saved file back") + " (right-click: pick the picture app)"} onClick={() => launchId && launchLayer(launchId)} onContextMenu={(e) => { e.preventDefault(); lm.set({ lmenu: !lm.lmenu }); }}>{pendingHere ? "⟳" : "🖼"}</button>
       <button data-lm="duplayer" disabled={!boneHere} title="Duplicate Layer (a bone selected): its layer's picture becomes a new layer with this bone and the bones below it - the Mask Editor opens on it (L)" onClick={duplicateLayerAndMask}>⧉</button>
       <button data-lm="addimg" disabled={!boneHere} title="Add Image to the selected bone: a new layer at the top with this bone and the bones below it (Keep Parent Transform) - or drop a PNG / SVG on the bone" onClick={openAddImage}>＋</button>
       <button data-lm="delete" disabled={!isChar || boneHere || !selLayers.length || selLayers.length >= layers.length} title="Delete the selected layers (and their bones)" onClick={() => { useBoneEd.getState().set({ sel: null }); S().setScene(deleteLayers(S().doc.scene, target, selLayers, deleteSelection), "Delete layer"); S().select([target]); }}>✕</button>

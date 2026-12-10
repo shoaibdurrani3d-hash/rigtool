@@ -14,9 +14,9 @@ import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
 import { MODK, poseNode, valueAt } from "./anim";
 import type { Modifier } from "./mods";
 
-export interface FBone { id: string; n: string; par: string | null; h: [number, number]; t: [number, number]; l?: string; k?: boolean }      // P2: l = the layer that owns it (a bone character's child node), k = locked (Layer Manager)
+export interface FBone { id: string; n: string; par: string | null; h: [number, number]; t: [number, number]; l?: string; k?: boolean; ia?: boolean }      // P2: l = the layer that owns it (a bone character's child node), k = locked (Layer Manager); P3: ia = inactive (◉ off: it does not bend its layer)
 export type FPin = [number, number] | [number, number, string] | [number, number, string, string];      // a pin; with a bone id it moves with that bone (CTA: Add Pin with a bone selected); 4th = its layer (a free pin of a bone character)
-export interface FbDef { bones: FBone[]; pins: FPin[]; soft: number }
+export interface FbDef { bones: FBone[]; pins: FPin[]; soft: number; sb: string[] }      // sb = P3 Stretch Bind: the layers that also hold on to the bone above them
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
 const memo = new Map<string, unknown>();
 function parsed<T>(v: unknown, d: T): T {
@@ -25,8 +25,12 @@ function parsed<T>(v: unknown, d: T): T {
 }
 export function fbDef(p: Modifier["p"]): FbDef {
   const bones = parsed<FBone[]>(p.bones, []).filter((b) => b && b.id && Array.isArray(b.h) && Array.isArray(b.t)), pins = parsed<FPin[]>(p.pins, []).filter((q) => Array.isArray(q));
-  return { bones, pins, soft: Math.max(0, Math.min(1, num(p.soft, 0.5))) };
+  return { bones, pins, soft: Math.max(0, Math.min(1, num(p.soft, 0.5))), sb: sbOf(p) };
 }
+// P3 (CTA Layer Manager ◇ Stretch Bind): stored on the bones modifier as a JSON list of layer ids; Auto Active Bone: p.autoAct (on unless false)
+export const sbOf = (p: Modifier["p"]): string[] => parsed<string[]>(p.sb, []).filter((v) => typeof v === "string");
+export const autoActOn = (p: Modifier["p"]) => p.autoAct !== false;
+const SB_ONLY = "\u0001sb";      // a skin entry kept only for a Stretch Bind (an inactive bone: it bends no layer of its own)
 // parents before children (a bone whose parent is missing is a root)
 export function boneOrder(bones: FBone[]): FBone[] {
   const by = new Map(bones.map((b) => [b.id, b])), out: FBone[] = [], seen = new Set<string>();
@@ -69,8 +73,17 @@ export function poseOne(b: FBone, P: FBone | undefined, PP: BonePose | undefined
 export interface FbSkin { b: number[]; k: number; eps: number; ids?: string[]; pars?: string[]; lay?: string[] }      // lay = per entry the layer it belongs to ("" = every layer)
 export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): FbSkin | null {
   if (!def.bones.length) return null;
-  const b: number[] = [], ids: string[] = [], pars: string[] = [], lay: string[] = [], layOf = new Map(def.bones.map((q) => [q.id, q.l ?? ""]));
-  for (const q of def.bones) { const P = pose.get(q.id); if (!P) continue; b.push(...P.D, q.h[0], q.h[1], q.t[0], q.t[1]); ids.push(q.id); pars.push(q.par ?? ""); lay.push(q.l ?? ""); }
+  const b: number[] = [], ids: string[] = [], pars: string[] = [], lay: string[] = [], layOf = new Map(def.bones.map((q) => [q.id, q.l ?? ""])), by = new Map(def.bones.map((q) => [q.id, q])), Lof = (q: FBone) => q.l ?? "";
+  // P3 active bones (CTA ◉): an inactive bone does not bend its layer (it still poses and carries the bones below it); a layer whose bones
+  // are all inactive moves stiffly with its top bone
+  const live = new Set(def.bones.filter((q) => !q.ia).map(Lof)), stand = new Map<string, string>();
+  for (const q of boneOrder(def.bones)) if (q.ia && !live.has(Lof(q)) && !stand.has(Lof(q))) stand.set(Lof(q), q.id);
+  // P3 Stretch Bind (CTA ◇): a bound layer also holds on to the bone its top bones hang from (in the layer above): the picture stretches between
+  // (its top bones pull from 30% along them, so the picture's first third blends from the bone above to its own: that band stretches)
+  const sbPar = new Set<string>(), sbTop = new Set<string>(); for (const q of def.bones) if (q.par && def.sb.includes(Lof(q))) { const P = by.get(q.par); if (P && Lof(P) !== Lof(q)) { sbPar.add(P.id); sbTop.add(q.id); } }
+  for (const q of def.bones) { const P = pose.get(q.id); if (!P) continue; const use = !q.ia || stand.get(Lof(q)) === q.id; if (!use && !sbPar.has(q.id)) continue;
+    const h0 = sbTop.has(q.id) ? [q.h[0] + (q.t[0] - q.h[0]) * 0.3, q.h[1] + (q.t[1] - q.h[1]) * 0.3] : q.h;      // the weights only (where it pulls from); its move is the same
+    b.push(...P.D, h0[0], h0[1], q.t[0], q.t[1]); ids.push(q.id); pars.push(q.par ?? ""); lay.push(use ? Lof(q) : SB_ONLY); }
   for (const [x, y, bid, lid] of def.pins) { const D = (bid ? pose.get(bid)?.D : undefined) ?? [1, 0, 0, 1, 0, 0], L = bid ? layOf.get(bid) ?? "" : lid ?? ""; for (let k = 0; k < 4; k++) { b.push(...D, x, y, x, y); ids.push(bid ? "pin:" + bid : "pin"); pars.push(""); lay.push(L); } }      // a pin counts 4 x: its area stays put (or moves with its bone)
   return { b, k: 7 - def.soft * 4.5, eps: Math.max(1e-3, span * 0.01), ids, pars, lay };
 }
@@ -78,7 +91,7 @@ export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): F
 // bones; not = every bone except those (the rest of the picture once its parts are bound). Pins go with their bone; a free pin stays
 // with "not" (the picture). Nothing left = the part does not bend (null).
 // P2 (CTA layers): layer = a bone character's layer bends ONLY by the bones (and pins) of that layer - not by their children in other layers
-export interface SkinBind { only?: string[]; not?: string[]; layer?: string; q?: number }      // q = this layer's own Subdivision density (Affect All Layers off)
+export interface SkinBind { only?: string[]; not?: string[]; layer?: string; q?: number; also?: string[] }      // q = this layer's own Subdivision density (Affect All Layers off); also = P3 Stretch Bind: the bones above it it holds on to
 const bindCache = new WeakMap<object, Map<string, FbSkin | null>>();
 export function restrictSkin<T extends FbSkin>(sk: T, bind: SkinBind | undefined | null): T | null {
   if (!bind || (!bind.only?.length && !bind.not?.length && bind.layer === undefined) || !sk.ids) return sk;
@@ -86,7 +99,7 @@ export function restrictSkin<T extends FbSkin>(sk: T, bind: SkinBind | undefined
   if (m.has(key)) return m.get(key) as T | null;
   const ids = sk.ids, pars = sk.pars ?? [], parOf = new Map<string, string>(); ids.forEach((id, i) => { if (!id.startsWith("pin")) parOf.set(id, pars[i]); });
   const under = (id: string, roots: string[]) => { let q: string | undefined = id, d = 0; while (q && d++ < 300) { if (roots.includes(q)) return true; q = parOf.get(q); } return false; };
-  const keep = (id: string, i: number) => { if (bind.layer !== undefined) { const L = sk.lay?.[i] ?? ""; return L === bind.layer || L === ""; }
+  const keep = (id: string, i: number) => { if (bind.layer !== undefined) { const L = sk.lay?.[i] ?? ""; return L === bind.layer || L === "" || !!bind.also?.includes(id); }
     const bone = id.startsWith("pin") ? id.slice(4) : id; if (bind.only?.length) return !!bone && under(bone, bind.only); return bone ? !under(bone, bind.not!) : true; };
   const b: number[] = [], ni: string[] = [], np: string[] = [], nl: string[] = [];
   ids.forEach((id, i) => { if (keep(id, i)) { b.push(...sk.b.slice(i * 10, i * 10 + 10)); ni.push(id); np.push(pars[i] ?? ""); nl.push(sk.lay?.[i] ?? ""); } });
@@ -120,8 +133,15 @@ export function charOf(s: Scene, id: Id | null | undefined): Id | null { let n =
 export function layerOf(s: Scene, charId: Id, id: Id | null | undefined): Id | null { let n = id ? s.nodes[id] : undefined, d = 0; while (n && d++ < 999) { if (n.parent === charId) return n.id; n = n.parent ? s.nodes[n.parent] : undefined; } return null; }
 // how a shape inside a bones target is bound: a bone character's layer = only its own bones; else a Character Mask part's binding
 export function skinBindFor(s: Scene, target: Id, id: Id, extra: unknown, sk: FbSkin | null | undefined): SkinBind | undefined {
-  if (sk?.lay?.some(Boolean) && isBoneChar(s.nodes[target])) { const L = layerOf(s, target, id); if (L) { const m = (s.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === target), d = m ? wfOwn(m.p, L)?.d : undefined; return d ? { layer: L, q: d } : { layer: L }; } }
+  if (sk?.lay?.some(Boolean) && isBoneChar(s.nodes[target])) { const L = layerOf(s, target, id); if (L) { const m = (s.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === target), d = m ? wfOwn(m.p, L)?.d : undefined;
+    const also = m && sbOf(m.p).includes(L) ? sbParents(sk, L) : []; return { layer: L, ...(d ? { q: d } : {}), ...(also.length ? { also } : {}) }; } }
   return (extra as { fbBind?: SkinBind } | undefined)?.fbBind;
+}
+// the bones (in other layers) that layer L's top bones hang from - the ones a Stretch Bind holds on to
+export function sbParents(sk: FbSkin, L: string): string[] {
+  const ids = sk.ids ?? [], pars = sk.pars ?? [], lay = sk.lay ?? [], out: string[] = [];
+  ids.forEach((id, i) => { const p = pars[i]; if (lay[i] !== L || !p || id.startsWith("pin") || out.includes(p)) return; const j = ids.indexOf(p); if (j >= 0 && lay[j] !== L) out.push(p); });
+  return out;
 }
 function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {
   const vx = tx - hx, vy = ty - hy, L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((px - hx) * vx + (py - hy) * vy) / L2));

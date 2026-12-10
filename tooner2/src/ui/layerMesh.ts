@@ -7,7 +7,7 @@ import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import { ffdParts, targetBox } from "../core/deform";
-import { isBoneChar, restrictSkin, skinBindFor, skinPoint, wfOf } from "../core/freeBones";
+import { isBoneChar, restrictSkin, skinBindFor, skinPoint, wfOf, type FBone } from "../core/freeBones";
 import { layersOf } from "../core/boneChar";
 import { geomToPaths, toD } from "../core/paths";
 
@@ -105,3 +105,20 @@ export function drawLayerWire(x: CanvasRenderingContext2D, px: number, sc: Scene
 }
 // for a test / the guide: how many edge points a layer's mesh has with these settings
 export const edgePoints = (sc: Scene, layer: Id, expand: number, align: number) => layerEdge(sc, layer, expand, align).reduce((a, l) => a + l.length, 0);
+
+// ---------------- P3 Auto Active Bone (CTA Layer Manager ▾ menu, on by default) ----------------
+// a bone that is not on its layer's image map (no point along it lands on the picture / drawing) is made inactive (◉ off): it no longer
+// bends the art; a bone on the art is active again. A picture still loading leaves the bone as it was.
+export function autoActive(sc: Scene, target: Id, bones: FBone[]): FBone[] {
+  const T = sc.nodes[target]; if (!T || !bones.length) return bones; const char = isBoneChar(T), Wt0 = worldAff(sc, T, false), back = new Map<Id, Aff>();
+  const onArt = (b: FBone): boolean | null => {
+    const layer = char ? b.l : target; if (!layer || !sc.nodes[layer] || sc.nodes[layer].visible === false) return null;      // a hidden layer: left as it is
+    const M = maskOf(sc, layer); if (!M || !M.sig.length) return null;
+    let Li = back.get(layer); if (!Li) { Li = layer === target ? [1, 0, 0, 1, 0, 0] : affInv(affMul(affInv(Wt0), worldAff(sc, sc.nodes[layer], false))); back.set(layer, Li); }      // target space -> the layer's own
+    for (let k = 0; k <= 10; k++) { const u = k / 10, q = affApply(Li, b.h[0] + (b.t[0] - b.h[0]) * u, b.h[1] + (b.t[1] - b.h[1]) * u), i = Math.floor((q[0] - M.x0) / M.cell), j = Math.floor((q[1] - M.y0) / M.cell);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, y = j + dj; if (x >= 0 && y >= 0 && x < M.w && y < M.h && M.m[y * M.w + x]) return true; } }      // a pixel of slack
+    return false;
+  };
+  let changed = false; const out = bones.map((b) => { const on = onArt(b); if (on === null || !on === !!b.ia) return b; changed = true; const n = { ...b }; if (on) delete n.ia; else n.ia = true; return n; });
+  return changed ? out : bones;
+}
