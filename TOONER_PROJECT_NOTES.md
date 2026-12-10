@@ -1858,3 +1858,39 @@ P3 STEP 4 2026-12-10: springs by drag & drop (approved mockup p3_mock E + item 4
     rig turned 10°), preset onto a bone + again, canvas bone -> group, group row -> new group, row -> preset, Layer Manager row -> group,
     🌀, rail front, all 14 samples build, Preview runs springs); springed (+ rail click before Use my art), p1windows (+ library window,
     10 menu items), p2layers / p3bones / p3addimg / p3layers / guides / guidesanim pass.
+
+OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "Grouping Bones for Different Spring Effects"):
+  - Right-click ends Preview: boneEditTool.finish ends Bone Editor Preview (no bone menu); springTool.finish ends Spring Preview.
+  - "Loading issue" = playback crawled at ~300 ms a frame when the springy object itself had keys: freeBones chainKey / staticP put this
+    frame's posed (keyed) values in the spring-sim cache key -> the whole sim re-ran every frame. Keyed values are now left out (the keys
+    are covered by the WeakMap on the anim object). springStepper poses each bone once per step (poseOne, parents first) instead of a
+    poseFb over its ancestors per bone (O(n^2)). 16 bones / 1128 frames, keyed: 400 -> 31 ms a frame (headless). pruneBoneKeys: a removed
+    bone's p.[rsxy]_<id> tracks go with it (boneEditor writeBones, boneChar putBones); timeline label "(deleted bone)" instead of "?".
+  - Export fix: renderer.texOk sends every picture to THIS renderer's raster pool once (texSent) - the exporter's new Renderer had fresh
+    workers that never got pictures this thread had loaded already, so PNG layers were missing from exported video frames.
+  - Add Image: layerMask.trimTexture cuts the file's transparent margin (crop = where it sat); core addImageToBone(…, crop) keeps Keep Parent
+    Transform landing it exactly where it was drawn (scale = parent fill.scale / file width; centre through the parent's transform).
+  - Subdivision (CTA): ui/layerMesh.ts - each layer rasterised small (R 128 + PAD 12) into a mask (picture pixels, vector fills / lines),
+    Expand = grow (octagon), crack-following loops, RDP (Alignment tolerance) + edge subdivision, triangle grid (Density) clipped to the
+    edge (Area Mask) or the layer box (Full Image), bent by the layer's skin; per-layer settings p.wf JSON {"*"|layerId: {d,a,e,g}} (core
+    wfOf / wfPatch / wfOwn); Affect All Layers (BE state wfAll) on = "*", off = the selected layer only (wireframe shows only it);
+    skinBindFor adds q = the layer's own Density -> restrictSkin carries it -> the renderer's grid. Bone Editor panel: Area, Density,
+    Expand, Alignment, Affect All Layers (touching one turns Show Wireframe on); 📖 fb-subdiv on the Subdivision bar.
+  - Timeline bone keys (core/boneKeys.ts): boneKeySel, isBoneClip, clipBones, pasteBoneKeys (one bone -> the picked bone; a chain ->
+    the picked bone + the bones below it, parents first). Timeline: Ctrl+C / Ctrl+X on the picked bone (bone tools, timeline not
+    focused) copy / cut its keys; Ctrl+V with bone keys + a picked bone pastes onto it at the playhead; Ctrl+X cuts selected keys; a bone
+    row's right-click menu (.tl-bonemenu: select / copy / cut / paste onto this bone / delete). anim.putKey exported.
+  - Parent / child links (core/link.ts): linkTo(child, parent, f) - a "🔗 <parent>" group (extra.link = parent) in the parent's place takes
+    the parent's t + its t.* keys (parent t = identity); the child joins keeping its world at frame f (no t keys: its t made relative;
+    with t keys: an offset holder extra.linkOff keeps them). unlink keeps the child's place at f, dissolves the group when only the parent
+    is left (t + keys back). doc.clickTarget: a click on the parent = the link group, on a child = the child. Inspector LinkEditor
+    (Panels.tsx): 🔗 Link to (objects; a bone character also lists its bones -> objectToBone), "Follows X" + Unlink, the group's list.
+  - Demo for the owner (scratchpad/demo/build.cjs): the CTA grouping tutorial's plant twice (vector shapes / PNG layers), layers owning
+    their bones, groups Stem (Stiff, 12°), Leaves (Rubbery, 32°), Hanging leaf (Weighted, 45°), pot bone in no group; keyed carry; video
+    rendered by renderFrames; Grouping_springs_demo.t2.json opens with no warnings.
+  - Guides rewritten with 2-3 examples per option: fb-tools, fb-subdiv (new), layer-manager, char-mask, spring-editor, spring-library,
+    link (new, 📖 on the Link control), editor-windows, timeline.
+  - Tests: browser r1fixes (Preview right-click, keyed spring playback speed, deleted bone keys, exported picture), r2mesh (trim + lands in
+    place, outline mesh, Expand / Alignment, per-layer settings + renderer density), r3bonekeys (copy onto another bone, chain paste, row
+    menu cut / paste / delete), r4link (follow, springs react, clicks, unlink, keyed child, onto a bone); guidesanim / p3addimg updated;
+    guides / p3springs / springed / p3bones / p3layers / p2layers / p1windows pass.

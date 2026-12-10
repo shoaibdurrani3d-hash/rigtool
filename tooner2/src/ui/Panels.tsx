@@ -25,6 +25,7 @@ import { drawOrder } from "../core/doc";
 import { FXK, removeKeys, setKey, toggleTrack } from "../core/anim";
 import { ModifiersPanel } from "./ModifiersPanel";
 import { groupSel, ungroupSel } from "./actions";
+import { GuideButton } from "./guideView";
 import { isLinkHolder, linkInfo, linkTargets, linkTo, unlink } from "../core/link";
 import { fbDef, isBoneChar } from "../core/freeBones";
 import { objectToBone } from "../core/layerMask";
@@ -96,7 +97,7 @@ export function LinkEditor({ id }: { id: Id }) {
   const pick = (v: string) => { if (!v) return; const [pid, bone] = v.split("|"), sc = S().doc.scene, f = S().frame;
     if (bone) { const r = objectToBone(sc, pid, bone, id, (s2, q) => worldAff(s2, s2.nodes[q], false)); if (r) { S().setScene(r.scene, `${n.name} onto a bone`); S().select([r.layer]); S().say(`${n.name} is on the bone now (a layer of ${sc.nodes[pid]?.name})`); } return; }
     const r = linkTo(sc, id, pid, f); if (r) { S().setScene(r, `Link ${n.name} to ${sc.nodes[pid]?.name}`); S().select([id]); S().say(`${n.name} follows ${sc.nodes[pid]?.name} now: animate ${sc.nodes[pid]?.name} (click it = its 🔗 group) and ${n.name} goes along`); } };
-  return <label className="prop link-to" title="Parent / child: this object follows the one you pick (its moves, turns, scaling) from where it is now; its own bones / springs / keys keep working. A bone character's bone: it joins that bone (a prop in a hand)"><span>🔗 Link to</span>
+  return <label className="prop link-to" title="Parent / child: this object follows the one you pick (its moves, turns, scaling) from where it is now; its own bones / springs / keys keep working. A bone character's bone: it joins that bone (a prop in a hand)"><span><GuideButton id="link" />🔗 Link to</span>
     <select className="link-sel" value="" onChange={(e) => pick(e.target.value)}><option value="">(follow another object…)</option>
       {targets.map((t) => { const tn = scene.nodes[t.id], m = (scene.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === t.id);
         return isBoneChar(tn) && m && !hasBones ? <optgroup key={t.id} label={t.name}><option value={t.id}>{t.name} (all of it)</option>{fbDef(m.p).bones.map((b) => <option key={b.id} value={t.id + "|" + b.id}>{t.name} › {b.n}</option>)}</optgroup> : <option key={t.id} value={t.id}>{t.name}</option>; })}

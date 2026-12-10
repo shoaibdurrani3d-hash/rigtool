@@ -39,7 +39,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   let sc = await S(() => window.__t2.useApp.getState().doc.scene); const kids = sc.nodes[g].children, gl = kids[kids.length - 1];
   bones = await mod();
   ok(sc.nodes[g].extra?.bchar && sc.nodes[kids[0]].name === "Root" && sc.nodes[gl].name === "Bone_5_Layer" && bones.find((q) => q.id === hand.id).l === gl, `the glove is a new layer at the top, "${sc.nodes[gl].name}", owning Bone_5 (layers: ${kids.map((k) => sc.nodes[k].name)})`);
-  ok(JSON.stringify(sc.nodes[gl].geom) === JSON.stringify(sc.nodes[kids[0]].geom) && sc.nodes[gl].fill.ox === sc.nodes[kids[0]].fill.ox, "Keep Parent Transform: it sits exactly on the Root picture's box (lands in place)");
+  { const G = sc.nodes[gl], Rt = sc.nodes[kids[0]], k = Rt.geom.w / 300, dx = (G.t.x - Rt.t.x) / k, dy = (G.t.y - Rt.t.y) / k;      // owner 2026-12-10: the glove is trimmed to its pixels, and still lands where it was drawn (the glove's middle ~ 273.5, 172 on the 300 x 500 canvas)
+    ok(G.geom.w < Rt.geom.w * 0.3 && Math.abs(dx - (273.5 - 150)) < 3 && Math.abs(dy - (172 - 250)) < 6, `Keep Parent Transform: the glove (trimmed to its pixels) lands where it was drawn on the Root picture's canvas (${Math.round(dx + 150)}, ${Math.round(dy + 250)})`); }
   // ---- turn the hand bone: the glove layer moves with it ----
   const mv = await S(async ([g, h, gl, root]) => { const s0 = window.__t2.useApp.getState().doc.scene, mm = s0.mods.find((q) => q.type === "bones" && q.targets[0] === g), D = await import("/src/core/deform.ts"), F = await import("/src/core/freeBones.ts");
     const s = { ...s0, mods: s0.mods.map((q) => (q.id === mm.id ? { ...q, p: { ...q.p, ["r_" + h]: 50 } } : q)) }, P = D.ffdParts(s, g, 0), at = (node, x, y) => { const sk = F.restrictSkin(P.fb, F.skinBindFor(s, g, node, s.nodes[node].extra, P.fb)), q = sk ? F.skinPoint(sk, x, y) : [x, y]; return Math.hypot(q[0] - x, q[1] - y); };

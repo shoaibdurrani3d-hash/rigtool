@@ -10,9 +10,9 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) process
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const open = (id) => S((id) => import("/src/ui/guideView.tsx").then((m) => m.openGuide(id)), id);
   const pics = (row, cls) => S(([row, cls]) => { const r = [...document.querySelectorAll(".guide-opts tr")].find((q) => q.querySelector("th").textContent === row); return r ? [...r.querySelectorAll("canvas." + cls)].map((c) => c.toDataURL()) : []; }, [row, cls]);
-  await open("fb-tools"); await wait(800);
-  const sm = await pics("Subdivision › Density", "gx-bones");
-  ok(sm.length === 3 && new Set(sm).size === 3, "(1) Bone Editor › Density Low / Medium / High: three different wireframes");
+  await open("fb-subdiv"); await wait(800);      // owner 2026-12-10: Subdivision has its own guide (📖 on the Subdivision bar)
+  const sm = await pics("Density", "gx-bones");
+  ok(sm.length === 3 && new Set(sm).size === 3, "(1) Bone Editor › Subdivision › Density Low / Medium / High: three different wireframes");
   await open("fb-pose"); await wait(800);
   const tp = await pics("Drag a bone", "gx-bones");
   ok(tp.length === 3 && new Set(tp).size === 3, "(2) Pose bones: rest / bend / S curve pictures differ");

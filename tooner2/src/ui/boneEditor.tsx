@@ -442,7 +442,7 @@ export function BonePanel({ pose = false }: { pose?: boolean }) {
         <button className={"cta-wide be-preview" + (be.preview ? " on" : "")} disabled={!def?.bones.length && !be.preview} title="Try the rig: drag the bones (FK turns a bone, IK pulls the chain by its tip). Nothing is keyed; turning Preview off puts it back. Quicker: hold Space and drag a bone - let go = back as it was" onClick={() => preview(!be.preview)}>Preview</button>
         {be.preview ? <div className="cta-wide seg be-pvmode"><button className={!be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: false })}>FK</button><button className={be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: true })}>IK</button></div> : null}
       </div> : null}
-      <button className="cta-bar" onClick={() => setOpen({ ...open, sub: !open.sub })}><span>{open.sub ? "−" : "+"}</span>Subdivision</button>
+      <div className="cta-barwrap"><button className="cta-bar" onClick={() => setOpen({ ...open, sub: !open.sub })}><span>{open.sub ? "−" : "+"}</span>Subdivision</button><GuideButton id="fb-subdiv" /></div>
       {open.sub ? <div className="cta-sub">
         <label className="prop chk"><input className="be-wire" type="checkbox" checked={be.wire} onChange={(e) => BE().set({ wire: e.target.checked })} /><span>Show Wireframe</span></label>
         {(() => { const L = isChar ? curLayer(sc, target) : null, own = isChar && !be.wfAll && !!L, ws = wfOf(m?.p ?? {}, own ? L : null), dis = !m;

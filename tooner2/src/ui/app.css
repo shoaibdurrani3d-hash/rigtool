@@ -913,3 +913,4 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .link-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 6px 8px; border: 1px solid #3a6ea8; border-radius: 6px; background: #1f2c40; font-size: 12px; }
 .link-box span { flex: 1 1 100%; } .link-box .link-un { font-size: 11px; padding: 2px 8px; }
 .link-to select { max-width: 170px; }
+.cta-barwrap { display: flex; align-items: center; gap: 4px; } .cta-barwrap .cta-bar { flex: 1; }
