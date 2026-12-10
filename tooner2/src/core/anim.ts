@@ -290,7 +290,7 @@ export function pasteKeys(s: Scene, clip: KeyClip[], f: number, onto?: Id): { sc
   }
   return { scene: out, keys };
 }
-function putKey(s: Scene, id: Id, p: string, k: Key): Scene { const tr = { ...(s.anim?.tracks[id] ?? {}) }; tr[p] = [...(tr[p] ?? []).filter((q) => q.f !== k.f), k].sort((a, b) => a.f - b.f); return withTracks(s, id, tr); }
+export function putKey(s: Scene, id: Id, p: string, k: Key): Scene { const tr = { ...(s.anim?.tracks[id] ?? {}) }; tr[p] = [...(tr[p] ?? []).filter((q) => q.f !== k.f), k].sort((a, b) => a.f - b.f); return withTracks(s, id, tr); }
 // easing of the selected keys: linear, easy ease (both), ease in, ease out, hold
 export function easeKeys(s: Scene, sel: { id: Id; p: string; f: number }[], how: "linear" | "ease" | "in" | "out" | "hold"): Scene {
   let out = s;
