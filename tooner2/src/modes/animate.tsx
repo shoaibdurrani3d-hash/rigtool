@@ -5,7 +5,7 @@
 import { GuideButton } from "../ui/guideView";
 import { useApp } from "../ui/store";
 import { ffdTool, FfdPanel } from "../ui/ffdEditor";
-import { boneEditTool, bonePoseTool, BonePanel } from "../ui/boneEditor";
+import { boneEditTool, bonePoseTool, BonePanel, BoneCanvasUI } from "../ui/boneEditor";
 import { springTool, SpringPanel } from "../ui/springEditor";
 import { charMaskTool, CharMaskPanel } from "../ui/charMask";
 import { LayerManagerPanel } from "../ui/layerManager";
@@ -13,7 +13,7 @@ import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
 import { DrawToolOptions } from "./drawToolPanel";
-import { registerEditors } from "../ui/editorWindows";
+import { registerEditors, registerOverlays } from "../ui/editorWindows";
 
 // P1: the editors are windows (owner 2026-12-10: separate FLOATING windows like Cartoon Animator; dock / float / close them yourself - Esc never closes them)
 registerEditors("animate", [
@@ -25,6 +25,7 @@ registerEditors("animate", [
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },
 ]);
+registerOverlays("animate", [BoneCanvasUI]);      // P3: the toolbar at the selected bone + its right-click menu
 
 function Panel() {
   const tool = useApp((s) => s.tool);

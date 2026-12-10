@@ -113,6 +113,9 @@ const layerAt = (sc: Scene, target: Id, p: Ptr): Id | null => { const hit = hitT
 const near = (a: [number, number], p: Ptr, r = 9) => Math.hypot(a[0] - p.wx, a[1] - p.wy) < r / p.zoom;
 export const segD = (p: Ptr, a: [number, number], b: [number, number]) => { const vx = b[0] - a[0], vy = b[1] - a[1], L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((p.wx - a[0]) * vx + (p.wy - a[1]) * vy) / L2)); return Math.hypot(p.wx - a[0] - vx * u, p.wy - a[1] - vy * u); };
 
+const def0 = (m: Modifier) => fbDef(m.p);
+// P3: a bone's menu (right-click on a bone) - where the pointer is
+export const useBoneMenu = create<{ at: [number, number] | null }>(() => ({ at: null }));
 // ---------------- 🦴 the bone editor tool ----------------
 export function boneEditTool(): ToolHandler {
   const pv = bonePoseTool(false);
@@ -130,6 +133,7 @@ export function boneEditTool(): ToolHandler {
     const b: FBone = { id: uid(), n: nextBoneName(def.bones), par: from.par, h: from.pt, t: to, ...(L ? { l: L } : {}) };      // P2: Bone_N, owned by the current layer
     S().setScene(writeBones(r.scene, r.m.id, [...def.bones, b]), "Add bone"); BE().set({ sel: b.id }); return b.id;
   };
+  let holdPv: BMode | null = null;      // Space + drag preview: the mode to go back to
   const endChain = () => { chain = null; if (BE().mode === "add") BE().set({ sel: null }); repaint(); };      // the next click starts a new chain
   const live = () => { const sc = S().doc.scene, t = fbTarget(sc); if (chain && (chainOf !== t || chainL !== curLayer(sc, t) || BE().mode !== "add" || BE().preview)) chain = null; return t; };      // a chain belongs to one object (one layer) and to Add Bone
   return {
@@ -138,7 +142,7 @@ export function boneEditTool(): ToolHandler {
       if (BE().preview) { pv.down(p); return; }      // Preview: try the rig (FK / IK), nothing keyed
       const sc = S().doc.scene; let target = fbTarget(sc);
       if (!target) { target = pickTarget(p); if (!target) S().say("Bones: click an object first (Ctrl = a part)"); return; }
-      const m = fbMod(sc, target), W = worldAff(sc, sc.nodes[target]), Wi = affInv(W), mode = BE().mode;
+      const m = fbMod(sc, target), W = worldAff(sc, sc.nodes[target]), Wi = affInv(W), mode: BMode = BE().mode === "edit" && p.alt ? "xform" : BE().mode;      // P3: Alt + drag = Transform Bone for this drag
       if (mode === "pin") {
         const r = ensureMod(sc, target), def = fbDef(r.m.p), i = def.pins.findIndex((q) => near(affApply(W, q[0], q[1]), p));
         let L = curLayer(sc, target); if (i < 0 && isBoneChar(sc.nodes[target]) && !L && !BE().sel) { L = layerAt(sc, target, p); if (!L) { S().say("Add Pin: pick a layer first (click its art, or its row in the 🗂 Layer Manager)"); return; } S().select([L]); }
@@ -151,13 +155,14 @@ export function boneEditTool(): ToolHandler {
         press = { p, snap: chain ? { pt: chain.pt, par: chain.par } : fromSel ? { pt: [...sb!.t] as [number, number], par: sb!.id } : snapAt(sc, m, p, Wi), fromSel }; return; }      // a selected bone: the new bone branches from its tip
       if (!m) return;      // edit: a joint, else a bone's body
       const { def } = posedWorld(sc, m), rest = (b: FBone, which: "h" | "t") => affApply(W, b[which][0], b[which][1]), ok = def.bones.filter((b) => boneOk(sc, b));
-      if (mode === "connect") {      // P2 Connect: the selected bone (and its chain) hangs from the bone clicked - a bone of another layer; nothing moves
-        const sel = def.bones.find((b) => b.id === BE().sel); if (!sel) { BE().set({ mode: "edit" }); return; }
-        const own = new Set([sel.id, ...descendants(def.bones, sel.id)]), can = ok.filter((b) => !own.has(b.id));
-        let to = can.find((b) => near(rest(b, "t"), p)) ?? can.find((b) => near(rest(b, "h"), p));
-        if (!to) { let bd = 8 / p.zoom; for (const b of can) { const d = segD(p, rest(b, "h"), rest(b, "t")); if (d < bd) { bd = d; to = b; } } }
-        if (!to) { S().say("Connect: click a bone point (a bone of another layer) - Esc cancels"); return; }
-        S().setScene(writeBones(sc, m.id, def.bones.map((b) => (b.id === sel.id ? { ...b, par: to!.id } : b))), "Connect bone"); S().say(`${sel.n} now hangs from ${to.n}`); BE().set({ mode: "edit" }); return;
+      if (mode === "connect") {      // P3 Connect (Cartoon Animator): the bone clicked (a bone of another layer: the arm's first bone) hangs from the selected one (the chest); then keep clicking = bones down that limb, right-click = done
+        const par = def.bones.find((b) => b.id === BE().sel); if (!par) { BE().set({ mode: "edit" }); return; }
+        const anc = new Set<string>(); for (let q: FBone | undefined = par, d = 0; q && d < 300; q = q.par ? def.bones.find((b) => b.id === q!.par) : undefined, d++) anc.add(q.id);      // not one of its own parents (a loop)
+        let to: FBone | null = null, bd = 9 / p.zoom; for (const b of ok) { if (anc.has(b.id)) continue; const d = Math.min(Math.hypot(rest(b, "h")[0] - p.wx, rest(b, "h")[1] - p.wy), Math.hypot(rest(b, "t")[0] - p.wx, rest(b, "t")[1] - p.wy), segD(p, rest(b, "h"), rest(b, "t"))); if (d < bd) { bd = d; to = b; } }
+        if (!to) { S().say("Connect: click the bone point that should hang from " + par.n + " (a bone of another layer) - right-click = done"); return; }
+        const tb = to; S().setScene(writeBones(sc, m.id, def.bones.map((b) => (b.id === tb.id ? { ...b, par: par.id } : b))), "Connect bone");
+        selectBone(S().doc.scene, target, tb.id); BE().set({ mode: "add", sel: tb.id }); chain = { pt: [...tb.t] as [number, number], par: tb.id }; chainOf = target; chainL = curLayer(S().doc.scene, target);
+        S().say(`${tb.n} now hangs from ${par.n} - click on to add bones down this limb, right-click = done`); return;
       }
       if (mode === "xform") {      // P2 Transform Bone: drag a bone = move it (with the bones below it in its layer), its tip = turn / size it; the art does not move
         let best: FBone | null = null, what: "xmove" | "xturn" = "xmove", bd = 9 / p.zoom; const dist = (q: [number, number]) => Math.hypot(q[0] - p.wx, q[1] - p.wy);
@@ -189,7 +194,7 @@ export function boneEditTool(): ToolHandler {
       S().preview(writeBones(sc, d.id, out));
     },
     up(p) {
-      if (BE().preview) { pv.up(p); return; }
+      if (BE().preview) { pv.up(p); if (holdPv) { const md = holdPv; holdPv = null; exitBonePreview(); BE().set({ mode: md }); } return; }      // Space + drag: back as it was
       if (drag) { S().commitFrom(drag.base, drag.what === "xmove" || drag.what === "xturn" ? "Transform bone" : "Edit bone"); drag = null; return; }
       if (!press) return; const pr = press; press = null;
       const sc = S().doc.scene, target = fbTarget(sc); if (!target) return; const Wi = affInv(worldAff(sc, sc.nodes[target])), to = affApply(Wi, p.wx, p.wy) as [number, number];
@@ -206,6 +211,7 @@ export function boneEditTool(): ToolHandler {
       if (k === "escape") { if (chain) { chain = null; if (BE().mode === "add") BE().set({ sel: null }); repaint(); return true; } if (drag) { S().preview(drag.base); drag = null; return true; } return false; }
       if (k === "delete" || k === "backspace") { if (BE().sel) { boneOps.remove(); return true; } return false; }
       if (k === "b" && !e.ctrlKey) { BE().set({ mode: "add" }); return true; }
+      if (k === "3" && !e.ctrlKey && !BE().preview) { BE().set({ mode: BE().mode === "xform" ? "edit" : "xform" }); return true; }      // CTA: Transform Bone (3)
       return false;
     },
     overlay(x, px) {
@@ -216,6 +222,9 @@ export function boneEditTool(): ToolHandler {
       const L = curLayer(sc, target); if (L) { const LB = layerBox(sc, target, L), lc = [[LB.x0, LB.y0], [LB.x1, LB.y0], [LB.x1, LB.y1], [LB.x0, LB.y1]].map(([a, b]) => affApply(W, a, b)); x.save(); x.setLineDash([6 * px, 4 * px]); x.strokeStyle = "rgba(77,163,255,0.9)"; x.lineWidth = 1.5 * px; x.beginPath(); lc.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.closePath(); x.stroke(); x.restore(); }      // P2: the selected layer
       if (m && BE().wire) drawWire(x, px, sc, m);
       if (m) drawBones(x, px, sc, m, BE().sel, !BE().preview);
+      if (BE().mode === "add" && hover && !chain && m) {      // P3 (CTA): the joint under the pointer lights green = a click starts a branch from it
+        const sn = snapAt(sc, m, hover, affInv(W) as never); if (sn.par || def0(m).bones.some((b) => !b.par && b.h[0] === sn.pt[0] && b.h[1] === sn.pt[1])) { const q = affApply(W, sn.pt[0], sn.pt[1]); x.save(); x.strokeStyle = "#3ddc84"; x.lineWidth = 3 * px; x.beginPath(); x.arc(q[0], q[1], 9 * px, 0, Math.PI * 2); x.stroke(); x.fillStyle = "#3ddc84"; x.beginPath(); x.arc(q[0], q[1], 4 * px, 0, Math.PI * 2); x.fill(); x.restore(); }
+      }
       if (BE().mode === "add" && hover) {
         const from = chain?.pt ?? press?.snap.pt; if (from) { const a = affApply(W, from[0], from[1]); x.save(); x.strokeStyle = "#ffcf4a"; x.lineWidth = 2 * px; x.setLineDash([6 * px, 4 * px]); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(hover.wx, hover.wy); x.stroke(); x.restore(); }
       }
@@ -224,12 +233,28 @@ export function boneEditTool(): ToolHandler {
     },
     busy: () => true,
     cancel() { if (drag) S().preview(drag.base); drag = null; chain = null; press = null; },
-    finish: () => { live(); if (BE().mode === "connect") { BE().set({ mode: "edit" }); return true; } if (!chain) return false; endChain(); return true; },
+    finish: () => { live(); if (BE().preview) return false;
+      if (chain) { endChain(); return true; }      // P3: the chain ends, Add Bone stays on (CTA)
+      const md = BE().mode; if (md === "add" || md === "pin" || md === "xform" || md === "connect") { BE().set({ mode: "edit" }); repaint(); return true; }      // right-click again = the tool is done (no Esc)
+      return false; },
+    // P3: Space + drag a bone = try it live (Preview while you hold it; let go = back as it was); Space + drag elsewhere still pans
+    spaceDown(p) {
+      const sc = S().doc.scene, target = fbTarget(sc), m = fbMod(sc, target); if (!m || chain) return false;
+      const { def, w } = posedWorld(sc, m); if (!def.bones.some((b) => boneOk(sc, b) && segD(p, w(b).H, w(b).T) < 9 / p.zoom)) return false;
+      if (!BE().preview) { holdPv = BE().mode; enterBonePreview(m); } pv.down(p); return true;
+    },
+    // P3: right-click a bone (nothing being drawn) = its menu at the pointer
+    context(p, cx, cy) {
+      const sc = S().doc.scene, target = fbTarget(sc), m = fbMod(sc, target); if (!m || BE().preview) return false;
+      const W = worldAff(sc, sc.nodes[m.targets[0]]), def = fbDef(m.p), rest = (b: FBone, k: "h" | "t") => affApply(W, b[k][0], b[k][1]);
+      let best: FBone | null = null, bd = 9 / p.zoom; for (const b of def.bones) { if (!boneOk(sc, b)) continue; const d = segD(p, rest(b, "h"), rest(b, "t")); if (d < bd) { bd = d; best = b; } }
+      if (!best) return false; selectBone(sc, target, best.id); useBoneMenu.setState({ at: [cx, cy] }); return true;
+    },
     hint: () => { live(); if (BE().preview) return "Preview: drag a bone (FK turns it, IK pulls the chain by its tip) - nothing is keyed";
       if (BE().mode === "connect") return "Connect: click the bone point this chain should hang from (a bone of another layer) · Enter / right-click = done · Esc = cancel";
       if (BE().mode === "xform") return "Transform Bone: drag a bone = move it (with the bones below it in its layer) · drag its tip = turn / size it · the art does not move";
       if (BE().mode !== "add") return null;
-      return chain ? "Add Bone: click = the next bone · Enter or right-click = finish the chain · Esc = cancel it" : fbTarget(S().doc.scene) ? "Add Bone: click on the art = where the chain starts (a selected bone: a branch from its tip)" : null; },
+      return chain ? "Add Bone: click = the next joint · Enter or right-click = end this chain (Add Bone stays on)" : fbTarget(S().doc.scene) ? "Add Bone: click = where a chain starts · a green joint = a branch from it · right-click = Add Bone off · Space + drag a bone = try it" : null; },
   };
 }
 
@@ -337,6 +362,41 @@ export function exitBonePreview() {
 // P1: an editor window can stay open while another tool is used - Preview ends when the Bone Editor tool is left
 useApp.subscribe((s, p) => { if (s.tool !== p.tool && p.tool === "fbones" && BE().preview) exitBonePreview(); });
 
+// ---------------- P3: the tools where you are looking ----------------
+// a small toolbar over the selected bone + the same (and more) on right-click; other steps add theirs (Duplicate Layer + Mask, Add Image,
+// Spring) with registerBoneAction
+export interface BoneAction { id: string; icon: string; label: string; key?: string; bar?: boolean; ok?: () => boolean; run: () => void }
+const BONE_ACTIONS: BoneAction[] = [
+  { id: "connect", icon: "🔗", label: "Connect: click the bone that hangs from this one", key: "C", bar: true, run: () => BE().set({ mode: "connect" }) },
+  { id: "xform", icon: "✥", label: "Transform Bone (3)", key: "3", run: () => BE().set({ mode: "xform" }) },
+  { id: "insert", icon: "＋", label: "Insert a bone (cut it in two)", key: "I", bar: true, run: () => boneOps.insert(1) },
+  { id: "reduce", icon: "－", label: "Reduce (merge with its only child)", run: () => boneOps.reduce() },
+  { id: "mirror", icon: "⇋", label: "Mirror (with its children)", key: "M", bar: true, run: () => boneOps.mirror("h") },
+  { id: "duplicate", icon: "⧉", label: "Duplicate (with its children)", run: () => boneOps.duplicate() },
+];
+const BONE_TAIL: BoneAction[] = [
+  { id: "lock", icon: "🔒", label: "Lock / unlock this bone", run: () => { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)), b = m ? fbDef(m.p).bones.find((q) => q.id === BE().sel) : null; if (b) boneOps.lock(b.id, !b.k); } },
+  { id: "remove", icon: "✕", label: "Remove (with its children)", key: "Del", bar: true, run: () => boneOps.remove() },
+];
+export function registerBoneAction(a: BoneAction) { if (!BONE_ACTIONS.some((q) => q.id === a.id)) BONE_ACTIONS.push(a); }
+const allActions = () => [...BONE_ACTIONS, ...BONE_TAIL];
+const toClient = (wx: number, wy: number): [number, number] | null => { const r = document.querySelector(".t2-viewport")?.getBoundingClientRect(), v = S().view; return r ? [r.left + r.width / 2 + (wx - v.cx) * v.zoom, r.top + r.height / 2 + (wy - v.cy) * v.zoom] : null; };
+export function BoneCanvasUI() {
+  const tool = useApp((s) => s.tool), sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection); useApp((s) => s.view); const be = useBoneEd(), menu = useBoneMenu((s) => s.at);
+  useEffect(() => { if (!menu) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".bone-menu")) useBoneMenu.setState({ at: null }); }, k = (e: KeyboardEvent) => { if (e.key === "Escape") useBoneMenu.setState({ at: null }); };
+    window.addEventListener("pointerdown", c, true); window.addEventListener("keydown", k, true); return () => { window.removeEventListener("pointerdown", c, true); window.removeEventListener("keydown", k, true); }; }, [menu]);
+  if (tool !== "fbones" || be.preview) return null;
+  const target = targetOf(sc, sel[0]), m = fbMod(sc, target), b = m ? fbDef(m.p).bones.find((q) => q.id === be.sel) : undefined; if (!m || !b || !target) return null;
+  const W = worldAff(sc, sc.nodes[target]), a = affApply(W, (b.h[0] + b.t[0]) / 2, (b.h[1] + b.t[1]) / 2), c = toClient(a[0], a[1]);
+  const run = (q: BoneAction) => { useBoneMenu.setState({ at: null }); q.run(); };
+  const acts = allActions().filter((q) => !q.ok || q.ok());
+  return <>
+    {c && (be.mode === "edit" || be.mode === "xform") && !menu ? <div className="bone-bar" data-bonebar style={{ left: c[0], top: c[1] - 44 }} onPointerDown={(e) => e.stopPropagation()}>{acts.filter((q) => q.bar).map((q) => <button key={q.id} data-ba={q.id} title={q.label + (q.key ? ` (${q.key})` : "")} onClick={() => run(q)}>{q.icon}</button>)}</div> : null}
+    {menu ? <div className="bone-menu" data-bonemenu style={{ left: menu[0], top: menu[1] }}><div className="bm-head">{b.n}{b.l && sc.nodes[b.l] ? <span className="dim"> · {sc.nodes[b.l].name}</span> : null}</div>
+      {acts.map((q) => <button key={q.id} data-bm={q.id} onClick={() => run(q)}><span className="bm-ic">{q.icon}</span>{q.label}{q.key ? <span className="bm-k">{q.key}</span> : null}</button>)}</div> : null}
+  </>;
+}
+
 // ---------------- the panels ----------------
 const Num = ({ label, v, set, min, max, step = 1, cls }: { label: string; v: number; set: (v: number) => void; min: number; max: number; step?: number; cls?: string }) =>
   <label className="prop slider"><span>{label}</span><input className={cls} type="range" min={min} max={max} step={step} value={v} onChange={(e) => set(+e.target.value)} /><code>{Math.round(v * 100) / 100}</code></label>;
@@ -362,8 +422,8 @@ export function BonePanel({ pose = false }: { pose?: boolean }) {
       {open.tools ? <div className="cta-grid">
         <button className={"cta-wide be-add" + (be.mode === "add" && !be.preview ? " on" : "")} data-bmode="add" disabled={be.preview} title="Click on the art = a bone point; click again = a child bone. A selected bone + Add Bone = a new branch from its tip. Esc stops" onClick={() => BE().set({ mode: be.mode === "add" ? "edit" : "add" })}>Add Bone</button>
         <button className={be.mode === "pin" && !be.preview ? "on" : ""} data-bmode="pin" disabled={be.preview} title="Click on the art = a pin that holds that area still. (To make pins that move with a bone, pick the bone in the Layer Manager while Add Pin is on.) A pin again = remove" onClick={() => BE().set(be.mode === "pin" ? { mode: "edit" } : { mode: "pin", sel: null })}>Add Pin</button>
-        <button className={be.mode === "xform" && !be.preview ? "on" : ""} data-bmode="xform" disabled={!def?.bones.length || be.preview} title="Transform Bone: drag a bone = move it (with the bones below it in its layer), drag its tip = turn / size it - the art does not move (put a pivot where the joint is: the head's bone at the neck)" onClick={() => mode("xform")}>Transform Bone</button>
-        <button className={be.mode === "connect" && !be.preview ? "on" : ""} data-bmode="connect" disabled={!has || be.preview} title="Connect: then click the bone point the selected bone (and its chain) should hang from - a bone of another layer. Nothing moves; it follows that bone from now on" onClick={() => mode("connect")}>Connect</button>
+        <button className={be.mode === "xform" && !be.preview ? "on" : ""} data-bmode="xform" disabled={!def?.bones.length || be.preview} title="Transform Bone: drag a bone = move it (with the bones below it in its layer), drag its tip = turn / size it - the art does not move (put a pivot where the joint is: the head's bone at the neck)" onClick={() => mode("xform")}>Transform Bone (3)</button>
+        <button className={be.mode === "connect" && !be.preview ? "on" : ""} data-bmode="connect" disabled={!has || be.preview} title="Connect (CTA): with a bone selected (the chest), click another layer's bone (the arm's first bone) - it hangs from the selected one; keep clicking to add bones down that limb; right-click = done" onClick={() => mode("connect")}>Connect</button>
         <button disabled={!has || be.preview} title="Cut the selected bone into more bones (smoother bending)" onClick={() => BE().set({ showInsert: !be.showInsert, showMirror: false })}>Insert…</button>
         <button disabled={!has || be.preview} title="The selected bone and its only child become one" onClick={boneOps.reduce}>Reduce</button>
         <button disabled={!has || be.preview} title="A mirrored copy of the selected bone and everything below it" onClick={() => BE().set({ showMirror: !be.showMirror, showInsert: false })}>Mirror…</button>
@@ -374,7 +434,7 @@ export function BonePanel({ pose = false }: { pose?: boolean }) {
         {be.showMirror && has ? <div className="cta-wide cta-opt"><span className="dim">Mirror option</span><div className="seg"><button className={be.mirrorDir === "h" ? "on" : ""} onClick={() => BE().set({ mirrorDir: "h" })}>Horizontal</button><button className={be.mirrorDir === "v" ? "on" : ""} onClick={() => BE().set({ mirrorDir: "v" })}>Vertical</button></div><button className="be-ok" onClick={() => { boneOps.mirror(be.mirrorDir); BE().set({ showMirror: false }); }}>OK</button></div> : null}
         {be.showInsert && has ? <div className="cta-wide cta-opt"><span className="dim">Insert bones</span><input type="number" min={1} max={8} value={be.insertN} onChange={(e) => BE().set({ insertN: +e.target.value || 1 })} /><button className="be-ok" onClick={() => { boneOps.insert(be.insertN); BE().set({ showInsert: false }); }}>OK</button></div> : null}
         <button className="cta-wide be-mask" disabled={be.preview || !maskTarget(sc, target)} title="Mask Editor: cut a picture into parts (an arm in front of the body), each bound to a bone - for a picture (PNG / JPEG / Paint layer)" onClick={() => S().setTool("cmask")}>Mask Editor…</button>
-        <button className={"cta-wide be-preview" + (be.preview ? " on" : "")} disabled={!def?.bones.length && !be.preview} title="Try the rig: drag the bones (FK turns a bone, IK pulls the chain by its tip). Nothing is keyed; turning Preview off puts it back" onClick={() => preview(!be.preview)}>Preview</button>
+        <button className={"cta-wide be-preview" + (be.preview ? " on" : "")} disabled={!def?.bones.length && !be.preview} title="Try the rig: drag the bones (FK turns a bone, IK pulls the chain by its tip). Nothing is keyed; turning Preview off puts it back. Quicker: hold Space and drag a bone - let go = back as it was" onClick={() => preview(!be.preview)}>Preview</button>
         {be.preview ? <div className="cta-wide seg be-pvmode"><button className={!be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: false })}>FK</button><button className={be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: true })}>IK</button></div> : null}
       </div> : null}
       <button className="cta-bar" onClick={() => setOpen({ ...open, sub: !open.sub })}><span>{open.sub ? "−" : "+"}</span>Subdivision</button>

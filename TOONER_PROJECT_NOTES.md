@@ -1769,3 +1769,23 @@ the installed app look unchanged):
     first click on a button of a back window did nothing). Now the DOM order is stable and zIndex follows z.
   - Guide editor-windows updated. Tests: p1windows (floating first, then Dock all for the docking flows), p2layers (Layer Manager floating);
     p0fix / springed / cmask / v6b-animate / guidesanim / ffdback / ffdsets / partsel / k4tools pass.
+
+P3 STEP 1 2026-12-10 (approved mockup p3_mock "the CTA workflow, faster"; owner: "yes build P3"): drop a file = a ready character; bones
+without Esc.
+  - Viewport: files dropped on the canvas -> importFiles(files, [wx, wy]) at the drop point (a tool's dropFiles(files, p) may take them first);
+    ToolHandler.spaceDown(p) (Space + press: true = the tool takes the drag, else pan) and context(p, cx, cy) (right-click with nothing to
+    finish = the tool's menu).
+  - importArt: in Animate an import is selected alone, an SVG group (>1 child) becomes a bone character at once (makeBoneChar), the tool
+    becomes the Bone Editor and the Layer Manager opens; a picture = Add Bone on (CTA). makeBoneChar names a layer's first bone after the
+    layer (CTA PSD layers); new bones are Bone_N. The Layer Manager shows a single picture's layer as "Root".
+  - Bone Editor: right-click / Enter ends a chain and Add Bone stays on; right-click again (no chain) = Add Bone / Add Pin / Transform /
+    Connect off (finish()). With Add Bone on and no chain, the joint under the pointer (snapAt) is drawn green = a click starts a branch there.
+    3 toggles Transform Bone; Alt + drag in Edit = Transform Bone for that drag. Space + drag a bone = hold-Preview (enterBonePreview, pv
+    drag, on release exitBonePreview + the previous mode back). Connect (CTA): the SELECTED bone is the parent - the bone clicked (any layer,
+    not one of its parents) hangs from it, then Add Bone goes on from that bone's tip in its layer (chain), right-click ends.
+  - BoneCanvasUI (registerOverlays("animate"), rendered by FloatingWindows): a toolbar over the selected bone (Connect, Insert, Mirror,
+    Remove + registered ones) in Edit / Transform, and the bone menu at the pointer on right-click (+ Transform, Reduce, Duplicate, Lock);
+    registerBoneAction lets later steps add Duplicate Layer + Mask, Add Image, Spring.
+  - Tests: browser p3bones.cjs (new: PNG drop, Root, chains, branch by green joint, right-click twice, 3, Alt-drag, Space-drag, menu, bar,
+    SVG drop); p2layers (Connect from the parent, layer-named bones, Bone_1 for the new bone); unit boneChar (layer names); p0fix /
+    p1windows / springed / cmask / v6b-animate / guidesanim / ffdback / k4tools pass.

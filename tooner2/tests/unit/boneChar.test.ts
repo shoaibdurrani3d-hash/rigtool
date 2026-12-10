@@ -19,10 +19,10 @@ const setBones = (s: Scene, id: string, f: (b: ReturnType<typeof fbDef>["bones"]
 const setP = (s: Scene, id: string, patch: Record<string, number>): Scene => { const m = charMod(s, id)!; return { ...s, mods: s.mods!.map((q) => (q.id === m.id ? { ...q, p: { ...q.p, ...patch } } : q)) }; };
 
 describe("P2 bone characters", () => {
-  it("Make Bone Character: a layer per child, one Bone_N each in its middle", () => {
+  it("Make Bone Character: a layer per child, one bone each in its middle, named after the layer", () => {
     const { s: s0, g, torso, arm, head } = body(), s = makeBoneChar(s0, g), m = charMod(s, g)!, bones = fbDef(m.p).bones;
     expect(layersOf(s, g)).toEqual([torso, arm, head]);
-    expect(bones.map((b) => b.n)).toEqual(["Bone_1", "Bone_2", "Bone_3"]);
+    expect(bones.map((b) => b.n)).toEqual(["Torso", "Arm", "Head"]);      // CTA: a layer's first bone takes the layer's name
     expect(bones.map((b) => b.l)).toEqual([torso, arm, head]);
     const a = bones.find((b) => b.l === arm)!; expect(a.h[0]).toBeCloseTo(80, 0); expect(a.h[1]).toBeCloseTo(-40, 0); expect(a.t[1]).toBeLessThan(a.h[1]);      // the arm's middle, pointing up
     expect(charOf(s, arm)).toBe(g); expect(layerOf(s, g, arm)).toBe(arm); expect(layerOf(s, g, g)).toBeNull();

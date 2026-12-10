@@ -872,3 +872,10 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .lm-menu > button { text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 12px; } .lm-menu > button:hover:not(:disabled) { background: #3a3a46; } .lm-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .lm-sizes { display: flex; gap: 3px; align-items: center; padding: 3px 12px; flex-wrap: wrap; } .lm-sizes span { width: 100%; color: var(--dim); } .lm-sizes button { padding: 1px 6px; font-size: 11px; }
 .rail-wins .rail-win.on { background: #2b3a55; border-color: var(--accent); }
+/* P3: the toolbar at the selected bone + the bone menu */
+.bone-bar { position: fixed; transform: translateX(-50%); display: flex; gap: 2px; background: #2c2c34; border: 1px solid #4a4a58; border-radius: 16px; padding: 3px 6px; z-index: 60; box-shadow: 0 6px 16px rgba(0,0,0,.5); }
+.bone-bar button { width: 26px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: none; font-size: 13px; } .bone-bar button:hover { background: #3a3a46; }
+.bone-menu { position: fixed; min-width: 230px; background: #2c2c34; border: 1px solid #4a4a58; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.6); padding: 4px 0; z-index: 70; display: flex; flex-direction: column; }
+.bone-menu .bm-head { padding: 3px 12px 5px; color: #ffcf4a; font-weight: 700; border-bottom: 1px solid var(--line); margin-bottom: 3px; }
+.bone-menu button { text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 12px; display: flex; gap: 8px; align-items: center; } .bone-menu button:hover { background: #3a3a46; }
+.bone-menu .bm-ic { width: 16px; text-align: center; } .bone-menu .bm-k { margin-left: auto; color: var(--dim); font-size: 11px; }

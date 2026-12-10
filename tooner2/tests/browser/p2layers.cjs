@@ -47,7 +47,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600"><g id
   await shot("1-before-make");
   await p.click("[data-be-make] .be-makebtn"); await wait(100);
   let m = await mod(); const L = (b) => kids.find((k) => k.id === b.l)?.name;
-  ok(m && m.bones.length === 6 && m.bones.map((b) => b.n).join(",") === "Bone_1,Bone_2,Bone_3,Bone_4,Bone_5,Bone_6" && m.bones.map(L).join(",") === "L_Arm,L_Leg,R_Leg,Torso,Head,R_Arm", `Make Bone Character: 6 layers, one Bone_N in each layer's middle (${m && m.bones.map((b) => b.n + "@" + L(b)).join(" ")})`);
+  ok(m && m.bones.length === 6 && m.bones.map((b) => b.n).join(",") === "L_Arm,L_Leg,R_Leg,Torso,Head,R_Arm" && m.bones.map(L).join(",") === "L_Arm,L_Leg,R_Leg,Torso,Head,R_Arm", `Make Bone Character: 6 layers, one bone in each layer's middle named after the layer (CTA) (${m && m.bones.map((b) => b.n + "@" + L(b)).join(" ")})`);
   ok(await S(() => window.__t2.useApp.getState().doc.scene.nodes[window.__g].extra?.bchar === true), "the group is a bone character now");
   ok(await p.locator('.ew-win[data-editor="lmgr"] .lm').count() === 1 && await p.locator('.ew-win[data-editor="fbones"] .bone-panel').count() === 1, "the 🗂 Layer Manager and the Bone Editor are separate floating windows (owner 2026-12-10)");
   const order = await p.$$eval(".lm-row.layer", (rs) => rs.map((r) => r.querySelector(".lm-name").textContent));
@@ -77,16 +77,18 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600"><g id
   // ---- Add Bone on the arm layer: from the elbow (the arm bone's tip) to the hand ----
   await p.click(`.lm-row.bone[data-bone="${armB0.id}"]`); await p.click('button[data-bmode="add"]');
   await p.mouse.click(...(await gcl(toG(362, 223)))); await wait(60); await p.keyboard.press("Enter"); await wait(40);
-  m = await mod(); const b7 = m.bones.find((b) => b.n === "Bone_7");
-  ok(!!b7 && b7.l === id.R_Arm && b7.par === armB0.id, `Add Bone with the arm bone selected: Bone_7 from its tip, owned by R_Arm (${b7 && b7.n + "@" + L(b7) + " par " + (m.bones.find((q) => q.id === b7.par) || {}).n})`);
+  m = await mod(); const b7 = m.bones.find((b) => b.n === "Bone_1");
+  ok(!!b7 && b7.l === id.R_Arm && b7.par === armB0.id, `Add Bone with the arm bone selected: one click = Bone_1 from its tip, owned by R_Arm (${b7 && b7.n + "@" + L(b7) + " par " + (m.bones.find((q) => q.id === b7.par) || {}).n})`);
   await p.click('button[data-bmode="add"]');
-  // ---- Connect: the arm (its first bone) hangs from the torso's bone ----
+  // ---- Connect (CTA): select the torso's bone, Connect, click the arm's first bone = it hangs from the torso; then Add Bone goes on from it ----
   const torsoB = m.bones.find((b) => b.l === id.Torso);
-  await p.click(`.lm-row.bone[data-bone="${armB0.id}"]`); await p.click('button[data-bmode="connect"]');
-  ok((await BE()).mode === "connect" && (await p.locator(".t2-hint").textContent()).includes("Connect: click the bone point"), "Connect: the hint asks for the bone point the chain hangs from");
-  await p.mouse.click(...(await gcl(torsoB.t))); await wait(60);
+  await p.click(row("Torso")); await p.click(`.lm-row.bone[data-bone="${torsoB.id}"]`); await p.click('button[data-bmode="connect"]');
+  ok((await BE()).mode === "connect" && (await p.locator(".t2-hint").textContent()).includes("Connect: click the bone point"), "Connect: the hint asks for the bone point that should hang from the selected bone");
+  await p.mouse.click(...(await gcl(armB0.h))); await wait(60);
   ab = (await mod()).bones.find((b) => b.id === armB0.id);
-  ok(ab.par === torsoB.id && (await BE()).mode === "edit" && Math.hypot(ab.h[0] - toG(258, 223)[0], ab.h[1] - toG(258, 223)[1]) < 4, `Connect: ${ab.n} (R_Arm) now hangs from ${torsoB.n} (Torso); its head did not move`);
+  ok(ab.par === torsoB.id && (await BE()).mode === "add" && Math.hypot(ab.h[0] - toG(258, 223)[0], ab.h[1] - toG(258, 223)[1]) < 4, `Connect: ${ab.n} (R_Arm) now hangs from ${torsoB.n} (Torso), its head did not move, and Add Bone goes on from it (mode ${(await BE()).mode})`);
+  const cc = await p.locator(".t2-viewport").boundingBox(); await p.mouse.click(cc.x + 20, cc.y + cc.height - 20, { button: "right" }); await wait(40); await p.mouse.click(cc.x + 20, cc.y + cc.height - 20, { button: "right" }); await wait(40);
+  ok((await BE()).mode === "edit", "right-click ends it, right-click again = Add Bone off (no Esc)");
   await shot("2-layers-connected");
 
   // ---- Preview: each layer bends only by its own bones ----

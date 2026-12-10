@@ -1,6 +1,6 @@
 // P2 (owner 2026-12-09, Cartoon Animator's Bone Editor + Layer Manager): a character is made of LAYERS that own their bones.
 // Make Bone Character: a group (an imported layered SVG, a grouped drawing) = one layer per child, each with one bone in its middle
-// (Bone_1, Bone_2...); a picture / one shape = a one-layer character with one bone in its middle. Each layer bends only by its own
+// (named after the layer, as Cartoon Animator does for PSD layers); a picture / one shape = a one-layer character with one bone in its middle. Each layer bends only by its own
 // bones (freeBones.skinBindFor); bones of different layers are joined by Connect (a bone hangs from a bone of another layer), so moving
 // the hip carries everything while turning the arm turns only the arm.
 import type { GroupNode, Id, Scene } from "./types";
@@ -43,7 +43,7 @@ export function makeBoneChar(s: Scene, id: Id): Scene {
   const bones = [...fbDef(m.p).bones];
   if (n.kind === "group") {
     out = { ...out, nodes: { ...out.nodes, [id]: { ...n, extra: { ...n.extra, bchar: true } } } };
-    let k = 0; for (const c of n.children) { if (!out.nodes[c] || bones.some((b) => b.l === c)) continue; bones.push(midBone(layerBox(out, id, c), nextBoneName(bones), c)); k++; }
+    let k = 0; for (const c of n.children) { if (!out.nodes[c] || bones.some((b) => b.l === c)) continue; bones.push(midBone(layerBox(out, id, c), out.nodes[c].name || nextBoneName(bones), c)); k++; }      // CTA: a layer's first bone is named after the layer
     if (!k && !bones.length) return s;
   } else if (!bones.length) bones.push(midBone(targetBox(out, id), nextBoneName(bones)));
   return putBones(out, m, bones);

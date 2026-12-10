@@ -30,6 +30,9 @@ const defWin = (i: number, d?: EditorDef): Win => {
 };
 
 export function registerEditors(mode: string, defs: EditorDef[]) { DEFS[mode] = defs; }
+// P3: things a mode draws over the canvas as page elements (the Bone Editor's toolbar at the selected bone, its bone menu)
+const OVERLAYS: Record<string, (() => ReactNode)[]> = {};
+export function registerOverlays(mode: string, list: (() => ReactNode)[]) { OVERLAYS[mode] = list; }
 export const editorsOf = (mode: string) => DEFS[mode] ?? [];
 export const isEditor = (mode: string, id: string) => editorsOf(mode).some((d) => d.id === id);
 const isToolEd = (mode: string, id: string) => editorsOf(mode).some((d) => d.id === id && d.tool !== false);      // a canvas tool's editor (not the Layer Manager)
@@ -138,7 +141,7 @@ export function FloatingWindows() {
       </div>
       {!w.collapsed ? <EditorBody def={d} /> : null}
       {!w.collapsed ? ["n", "s", "e", "w", "ne", "nw", "se", "sw"].map((dir) => <i key={dir} className={"ew-rz ew-rz-" + dir} onPointerDown={(e) => resizeFrom(d.id, dir, e)} />) : null}
-    </div>; })}<DropZone /></>;
+    </div>; })}<DropZone />{(OVERLAYS[mode] ?? []).map((O, i) => <O key={"ov" + i} />)}</>;
 }
 // while a window is dragged over a side bar: that side bar lights up = let go to dock it there
 function DropZone() {

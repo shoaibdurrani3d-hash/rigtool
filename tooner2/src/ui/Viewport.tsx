@@ -1,6 +1,7 @@
 // The viewport: GPU canvas (Renderer) + a light 2D overlay (frame border, selection, marquee). Draws only when something changed.
 // Mouse: middle drag or Space + drag = pan, wheel = zoom at the cursor, click = select (Shift = toggle), drag on a shape = move,
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
+import { importFiles } from "./importArt";
 import { lastPin } from "./boneTool";
 import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
 import { geomToPaths, toD } from "../core/paths";
@@ -264,8 +265,9 @@ export default function Viewport() {
     tl.focus = false; if (tl.sel.length) tl.clear();      // keys / Delete act on the canvas again (the key selection is let go)
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    if (e.button === 0 && space.current) { const sh = handler(); if (sh?.spaceDown?.({ ...ptr(e), detail: 1 })) { drag.current = { kind: "tool" }; overlayOnly(); return; } }      // P3: Space + drag a bone = try it live (Bone Editor)
     if (e.button === 1 || (e.button === 0 && space.current)) { drag.current = { kind: "pan", x: e.clientX, y: e.clientY, cx: s.view.cx, cy: s.view.cy }; e.preventDefault(); return; }
-    if (e.button === 2) { const fh = handler(); if (fh?.finish?.()) { e.preventDefault(); redraw(); overlayOnly(); } return; }      // P1: right-click = finish what is being drawn (pen path, bone chain...)
+    if (e.button === 2) { const fh = handler(); if (fh?.finish?.() || fh?.context?.({ ...ptr(e), detail: 1 }, e.clientX, e.clientY)) { e.preventDefault(); redraw(); overlayOnly(); } return; }      // P1: right-click = finish what is being drawn (pen path, bone chain...); P3: else the tool's menu (a bone)
     if (e.button !== 0) return;
     const h = handler();
     if (h) { snapRef.scene = s.doc.scene; snapRef.exclude = EDITS_SEL.has(s.tool) ? new Set(s.selection) : new Set(); const p0 = { ...ptr(e), detail: Math.max(e.detail || 0, clicks.current.n) }; drag.current = { kind: "tool" }; h.down(p0); overlayOnly(); return; }
@@ -343,7 +345,10 @@ export default function Viewport() {
   const TurnFloat = turnSlots.canvas;      // V4: the body turn widget next to the selected character (Object mode)
   const [, mounted] = useState(0); useEffect(() => mounted(1), []);      // K2a: the canvas can mount again (the editor's Create step borrows it): one more render so the floating widgets get its box
   return (
-    <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}>
+    <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}
+      onDragOver={(e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
+      onDrop={(e) => { const files = [...e.dataTransfer.files]; if (!files.length) return; e.preventDefault(); const [wx, wy] = clientToWorld(e.clientX, e.clientY), h = handler();      // P3: drop a PNG / SVG on the canvas = import it there (on a bone in the Bone Editor = Add Image)
+        if (h?.dropFiles?.(files, { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, pressure: 0, pen: false, detail: 1, zoom: useApp.getState().view.zoom, buttons: 0 })) return; void importFiles(files, [wx, wy]); }}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
       <div ref={hintRef} className="t2-hint" style={{ display: "none" }} />
