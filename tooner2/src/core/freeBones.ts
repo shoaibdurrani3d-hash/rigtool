@@ -11,8 +11,9 @@
 // FFD SPRING: an FFD layer's lattice points lag the same way (Spring on FFD: jelly on a jump).
 import type { Id, Scene, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
-import { MODK, poseNode, valueAt } from "./anim";
+import { MODK, poseNode, valueAt, type Key } from "./anim";
 import type { Modifier } from "./mods";
+import { skinBlend } from "./skinFast";
 
 export interface FBone { id: string; n: string; par: string | null; h: [number, number]; t: [number, number]; l?: string; k?: boolean; ia?: boolean }      // P2: l = the layer that owns it (a bone character's child node), k = locked (Layer Manager); P3: ia = inactive (◉ off: it does not bend its layer)
 export type FPin = [number, number] | [number, number, string] | [number, number, string, string];      // a pin; with a bone id it moves with that bone (CTA: Add Pin with a bone selected); 4th = its layer (a free pin of a bone character)
@@ -143,15 +144,7 @@ export function sbParents(sk: FbSkin, L: string): string[] {
   ids.forEach((id, i) => { const p = pars[i]; if (lay[i] !== L || !p || id.startsWith("pin") || out.includes(p)) return; const j = ids.indexOf(p); if (j >= 0 && lay[j] !== L) out.push(p); });
   return out;
 }
-function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {
-  const vx = tx - hx, vy = ty - hy, L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((px - hx) * vx + (py - hy) * vy) / L2));
-  return Math.hypot(px - hx - vx * u, py - hy - vy * u);
-}
-export function skinPoint(sk: FbSkin, x: number, y: number): [number, number] {
-  const b = sk.b; let ox = 0, oy = 0, s = 0;
-  for (let i = 0; i + 9 < b.length; i += 10) { const wt = 1 / Math.pow(segDist(x, y, b[i + 6], b[i + 7], b[i + 8], b[i + 9]) + sk.eps, sk.k); s += wt; ox += wt * (b[i] * x + b[i + 2] * y + b[i + 4]); oy += wt * (b[i + 1] * x + b[i + 3] * y + b[i + 5]); }
-  return s > 0 ? [ox / s, oy / s] : [x, y];
-}
+export const skinPoint = (sk: FbSkin, x: number, y: number): [number, number] => skinBlend(sk.b, sk.k, sk.eps, x, y, sk);      // owner 2026-12-11: core/skinFast (same result, faster)
 
 // ---------------- spring ----------------
 export interface SpringSet { bounce: number; speed: number; gravity: number; cw: number; ccw: number; translate: boolean; stretch: number; squash: number }
@@ -290,6 +283,39 @@ export function springAt(s: Scene, m: Modifier, f: number, fps: number): SpringO
   const N = Math.max(1, Math.ceil(Math.max(f, s.anim?.frames ?? 0))), sim = springSim(s, m, N, fps), out: SpringOff = new Map(), i0 = Math.max(0, Math.min(N, Math.floor(f))), i1 = Math.min(N, i0 + 1), t = Math.max(0, Math.min(1, f - i0));
   for (const [id, a] of sim) { const v = (j: number) => a[i0 * 4 + j] * (1 - t) + a[i1 * 4 + j] * t; out.set(id, [v(0), v(1), v(2), v(3)]); }
   return out;
+}
+
+// ---------------- Bake (owner 2026-12-11: "is there a way to bake it") ----------------
+// The springs' motion becomes ordinary bone keys, one per frame (turn / length / move of each spring bone = its keys + the spring's
+// offset - exact, as poseOne adds them), and the springs switch off. What the keys were before (and the on / off keys) is kept in
+// p.baked, so Unbake gives the live springs back - after saving and reopening too.
+export const isBaked = (p: Modifier["p"]) => typeof p.baked === "string" && p.baked.length > 0;
+export function bakeSprings(s: Scene, modId: string): Scene {
+  const m = (s.mods ?? []).find((q) => q.id === modId); if (!m || !s.anim || isBaked(m.p)) return s;
+  const fps = s.anim.fps ?? 24, N = Math.max(1, s.anim.frames ?? 0), sim = springSim(s, m, N, fps); if (!sim.size) return s;
+  const id = MODK + m.id, tr0 = s.anim.tracks[id] ?? {}, tr: Record<string, Key[]> = { ...tr0 }, kept: Record<string, Key[] | null> = {};
+  const P: Modifier["p"][] = []; for (let f = 0; f <= N; f++) P.push(modPAt(s, m, f));
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  for (const [bid, a] of sim) {
+    const put = (k: string, val: (f: number) => number, same: (f: number) => boolean) => {
+      const key = "p." + k + bid; if (!tr0[key]?.length && Array.from({ length: N + 1 }, (_, f) => f).every(same)) return;      // nothing to bake (no spring move there, no keys)
+      kept[key] = tr0[key] ?? null; tr[key] = Array.from({ length: N + 1 }, (_, f) => ({ f, v: r3(val(f)), i: "linear", o: "linear" }) as Key);
+    };
+    put("r_", (f) => num(P[f]["r_" + bid]) + (a[f * 4] * 180) / Math.PI, (f) => Math.abs(a[f * 4]) < 1e-6);
+    put("s_", (f) => num(P[f]["s_" + bid], 1) * a[f * 4 + 1], (f) => Math.abs(a[f * 4 + 1] - 1) < 1e-6);
+    put("x_", (f) => num(P[f]["x_" + bid]) + a[f * 4 + 2], (f) => Math.abs(a[f * 4 + 2]) < 1e-6);
+    put("y_", (f) => num(P[f]["y_" + bid]) + a[f * 4 + 3], (f) => Math.abs(a[f * 4 + 3]) < 1e-6);
+  }
+  kept["p.sprOn"] = tr0["p.sprOn"] ?? null; delete tr["p.sprOn"];
+  const baked = JSON.stringify({ tracks: kept, sprOn: m.p.sprOn ?? true, frames: N });
+  return { ...s, anim: { ...s.anim, tracks: { ...s.anim.tracks, [id]: tr } }, mods: (s.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: { ...q.p, sprOn: false, baked } } : q)) };
+}
+export function unbakeSprings(s: Scene, modId: string): Scene {
+  const m = (s.mods ?? []).find((q) => q.id === modId); if (!m || !isBaked(m.p)) return s;
+  const B = parsed<{ tracks: Record<string, Key[] | null>; sprOn: boolean | number }>(m.p.baked, { tracks: {}, sprOn: true }), id = MODK + m.id, tr = { ...(s.anim?.tracks[id] ?? {}) };
+  for (const [k, v] of Object.entries(B.tracks)) { if (v && v.length) tr[k] = v; else delete tr[k]; }
+  const p = { ...m.p, sprOn: B.sprOn } as Modifier["p"]; delete p.baked;
+  return { ...s, anim: s.anim ? { ...s.anim, tracks: { ...s.anim.tracks, [id]: tr } } : s.anim, mods: (s.mods ?? []).map((q) => (q.id === m.id ? { ...q, p } : q)) };
 }
 
 // ---------------- spring on FFD ----------------

@@ -17,7 +17,7 @@ import type { GroupNode, Id, Scene, SceneNode } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import { targetBox } from "../core/deform";
-import { GROUP_COLORS, LIVE_SPRING, SPRING_PRESETS, sprKeyed, sprOnV, charOf, fbDef, isBoneChar, springGroups, springOf, springStepper, type FBone, type SpringGroup, type SpringSet } from "../core/freeBones";
+import { GROUP_COLORS, LIVE_SPRING, SPRING_PRESETS, bakeSprings, isBaked, sprKeyed, sprOnV, unbakeSprings, charOf, fbDef, isBoneChar, springGroups, springOf, springStepper, type FBone, type SpringGroup, type SpringSet } from "../core/freeBones";
 import { SPRING_TEMPLATES, addSpringTemplate } from "../core/springTemplates";
 import { groupNodes, updateNodes, uid } from "../core/doc";
 import { MODK, removeKeys, rootOf, setKey, writeVal } from "../core/anim";
@@ -66,6 +66,10 @@ export const springOps = {
     sc = writeVal(setKey(sc, id, SPK, f, on ? 1 : 0), id, SPK, on ? 1 : 0); S().setScene(sc, on ? "Spring on key" : "Spring off key"); S().say(`Springs ${on ? "on" : "off"} from frame ${f}`); },
   // the Springs on box: keyed = a key at the playhead; else on / off for the whole animation
   setOn(on: boolean) { const m = curMod(); if (!m) return; if (sprKeyed(S().doc.scene, m)) { springOps.keyOn(on); return; } S().setScene(setP(S().doc.scene, m.id, { sprOn: on }), "Springs on / off"); },
+  // 🔥 Bake (owner 2026-12-11): the springs' motion into bone keys (one per frame), springs off; ↩ Unbake gives the live springs back
+  bake() { const m = curMod(); if (!m) return; if (SE().preview) setPreview(false); const s2 = bakeSprings(S().doc.scene, m.id); if (s2 === S().doc.scene) { S().say("Nothing to bake: no spring group moves"); return; }
+    S().setScene(s2, "Bake springs"); S().say(`Baked: the springs are bone keys now (frames 0-${S().doc.scene.anim?.frames ?? 0}) - edit any frame on the timeline; ↩ Unbake brings the live springs back`); },
+  unbake() { const m = curMod(); if (!m) return; S().setScene(unbakeSprings(S().doc.scene, m.id), "Unbake springs"); S().say("Unbaked: the live springs are back (the baked keys are gone)"); },
   delKey(f: number) { const m = curMod(); if (!m) return; S().setScene(removeKeys(S().doc.scene, [{ id: MODK + m.id, p: SPK, f }]), "Delete spring key"); },
   addGroup() { const m = curMod(); if (!m) { S().say("No bones on this object - add them in the 🦴 Bone Editor first"); return; } const gs = groupsOf(m), used = new Set(gs.map((g) => g.color));
     const g: SpringGroup = { id: "g" + uid("").slice(-6), name: gs.length ? "Group " + (gs.length + 1) : "Default", bones: [], preset: "default", color: GROUP_COLORS.find((c) => !used.has(c)) ?? GROUP_COLORS[gs.length % GROUP_COLORS.length], ...springOf("default") };
@@ -293,7 +297,7 @@ export function SpringPanel() {
   useEffect(() => () => setPreview(false), []);      // leaving the tool ends Preview (the dragged object back where it was)
   const target = selection.length ? springTarget(sc) : null, m = target ? fbMod(sc, target) : null, def = m ? fbDef(m.p) : null, gs = groupsOf(m);
   useEffect(() => { if (se.preview && !m) setPreview(false); }, [m, se.preview]);      // the object deleted / deselected while previewing: Preview ends (its button would be gone)
-  const frame = useApp((s) => s.frame), keys = sprKeys(sc, m);
+  const frame = useApp((s) => s.frame), keys = sprKeys(sc, m), baked = !!m && isBaked(m.p);
   const g = gs.find((q) => q.id === se.gsel) ?? gs[0] ?? null, name = (id: string) => def?.bones.find((b) => b.id === id)?.n ?? id, open = (k: string) => SE().set({ open: { ...se.open, [k]: !se.open[k] } });
   const has = !!be.sel && !!def?.bones.some((b) => b.id === be.sel), set = (patch: Partial<SpringGroup>, key: string) => springOps.setGroup({ ...patch, preset: undefined }, "Spring setting", key);
   const bar = (k: string, label: string) => <button className="cta-bar" onClick={() => open(k)}><span>{se.open[k] ? "−" : "+"}</span>{label}</button>;
@@ -342,13 +346,16 @@ export function SpringPanel() {
       </div> : se.open.prop ? <p className="dim">Add a group (＋) or Assign a bone to see its settings.</p> : null}
       <div className="row spr-bottom">
         <select title="Body springs (Face: for face rigs - not in Tooner yet)" defaultValue="body"><option value="body">Body</option><option value="face" disabled>Face</option></select>
-        <button className={"spr-preview" + (se.preview ? " on" : "")} disabled={!gs.some((q) => q.bones.length) && !se.preview} title="Drag a bone on the canvas (the root bone shakes its whole chain) or the art (moves the whole object, or its Null): the springs react live. Right-click ends it. Nothing changes unless you Record" onClick={() => setPreview(!se.preview)}>Preview</button>
+        <button className={"spr-preview" + (se.preview ? " on" : "")} disabled={(!gs.some((q) => q.bones.length) || baked) && !se.preview} title="Drag a bone on the canvas (the root bone shakes its whole chain) or the art (moves the whole object, or its Null): the springs react live. Right-click ends it. Nothing changes unless you Record" onClick={() => setPreview(!se.preview)}>Preview</button>
         {se.preview ? <label className="prop chk" title="While on, your drag is keyed from the playhead: a bone = that bone's move keys, the art = the object's position (play it back on the timeline)"><input className="spr-rec" type="checkbox" checked={se.rec} onChange={(e) => SE().set({ rec: e.target.checked })} /><span>● Record</span></label> : null}
       </div>
+      <div className="row spr-bake">{baked
+        ? <><span className="dim spr-baked" title="The springs' motion is ordinary bone keys now (one per frame): edit any frame on the timeline. Unbake = the live springs back (your own keys from before come back too)">🔥 Baked into keys · springs off</span><button className="spr-unbake" onClick={springOps.unbake}>↩ Unbake</button></>
+        : <button className="spr-bakebtn" disabled={!gs.some((q) => q.bones.length)} title="Bake: the springs' motion becomes bone keys, one per frame, and the springs switch off - the motion is fixed (edit any frame by hand, copy it to another bone, the file keeps it exactly). ↩ Unbake gives the live springs back, even after saving" onClick={springOps.bake}>🔥 Bake to keys</button>}</div>
       <div className="row spr-onoff">
-        <label className="prop chk" title={keys.length ? "Springs on at the playhead - changing it puts an on / off key here" : "Springs on / off for this object (the whole animation; the keys below turn them on and off in time)"}><input className="spr-on" type="checkbox" checked={sprOnV(m.p.sprOn)} onChange={(e) => springOps.setOn(e.target.checked)} /><span>Springs on</span></label>
-        <button className="spr-key" data-sk="off" title="Spring off key at the playhead: from here the bones let go of their springs and ease back onto their keyed pose (a still pose, a held prop, a landing)" onClick={() => springOps.keyOn(false)}>◆ Off from here</button>
-        <button className="spr-key" data-sk="on" title="Spring on key at the playhead: from here the springs work again, starting from where the bones are (no jump)" onClick={() => springOps.keyOn(true)}>◆ On from here</button>
+        <label className="prop chk" title={keys.length ? "Springs on at the playhead - changing it puts an on / off key here" : "Springs on / off for this object (the whole animation; the keys below turn them on and off in time)"}><input className="spr-on" type="checkbox" disabled={baked} checked={sprOnV(m.p.sprOn)} onChange={(e) => springOps.setOn(e.target.checked)} /><span>Springs on</span></label>
+        <button className="spr-key" data-sk="off" disabled={baked} title="Spring off key at the playhead: from here the bones let go of their springs and ease back onto their keyed pose (a still pose, a held prop, a landing)" onClick={() => springOps.keyOn(false)}>◆ Off from here</button>
+        <button className="spr-key" data-sk="on" disabled={baked} title="Spring on key at the playhead: from here the springs work again, starting from where the bones are (no jump)" onClick={() => springOps.keyOn(true)}>◆ On from here</button>
       </div>
       {keys.length ? <div className="spr-keys" title="The spring on / off keys (the timeline row 🌀 Spring on / off shows them too): click = go there">{keys.map((k) => <span key={k.f} className={"spr-k" + (k.on ? " on" : " off") + (k.f === frame ? " now" : "")} data-f={k.f}><button onClick={() => S().setFrame(k.f)}>{k.on ? "on" : "off"} · {k.f}</button><button className="x" title="Delete this key" onClick={() => springOps.delKey(k.f)}>×</button></span>)}</div> : null}
       <div className="row"><button className="spr-null" disabled={se.preview} title="An empty Null object holding this one: drag the Null (Preview) and the object goes along, its springs swinging" onClick={springOps.addNull}>＋ Null</button></div>

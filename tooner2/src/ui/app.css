@@ -928,3 +928,4 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .spr-onoff { flex-wrap: wrap; gap: 4px; align-items: center; } .spr-onoff .spr-key { padding: 2px 6px; font-size: 11px; }
 .spr-keys { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; } .spr-k { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 11px; }
 .spr-k button { background: none; border: 0; border-radius: 0; padding: 1px 6px; } .spr-k.on button:first-child { color: #3ddc84; } .spr-k.off button:first-child { color: #ff5a4f; } .spr-k.now { border-color: #ffcf4a; } .spr-k .x { color: #aab; }
+.spr-bake { gap: 6px; align-items: center; } .spr-bakebtn { flex: 1; } .spr-baked { color: #ff9f0a; flex: 1; font-size: 11px; }

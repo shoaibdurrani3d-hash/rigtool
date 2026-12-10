@@ -1944,3 +1944,24 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Tests: browser p4spring (off key fade 70.9 -> 13.2 -> 0.03, on again builds from 0, box state, timeline row + off outline, row box key,
     chip ×, root bone drag swings the chain live, right-click puts it back, Record = 25 bone keys); springed (Null crosshair priority),
     p3springs, r1fixes, r4link, guides, guidesanim, p0fix, v6b-animate (ART=scratchpad/art), p3active, r3bonekeys pass.
+
+## OWNER 2026-12-11: spring demo plays at 9-22 fps + "is there a way to bake it"
+  - Cause (measured, not the springs: springAt is ~0.1 ms a frame from its cache): the bone bend MESH. The demo uses Subdivision Density
+    High = renderer grid 3 px cells, up to 112 x 112 per part, every point blended over every bone of its layer on the CPU and ~54
+    floats per cell uploaded, every new frame. Headless at the owner's settings (1824 x 1080, Preview Full, dpr 1.5): 15 ms a frame at
+    zoom 68 %, 26 ms at 100 % (the owner's PC showed ~92 ms). My earlier speed check (R1) timed only the spring sim, small window, Auto.
+  - Fix 1 core/skinFast.ts skinBlend (warp.ts cage fb + SkinWarp, freeBones.skinPoint): segments prepared once per skin object
+    (WeakMap), identical neighbouring entries (a pin = 4 copies) counted once x multiplicity, sqrt not Math.hypot, weights relative to the
+    nearest bone; same result (unit skinFast.test.ts < 1e-6), ~3.4x faster in isolation.
+  - Fix 2 renderer: a BONE bend (fb q from the bones' Density, no stronger FFD layer) uses High 6 px / max 64, Medium 9 / 48, Low 14 / 32
+    (was 3 / 112, 5 / 88, 8 / 64); an FFD lattice (Fine / Ultra) keeps its grid. Screenshots old vs new at frames 40 / 52 / 100 (zoom
+    130 %, dpr 1.5): 18-56 of 2.7 M pixels differ > 24 levels (edge anti-aliasing), no visible change. Render: 15 -> 5 ms (68 %), 26 -> 8
+    ms (100 %). Remaining per-frame cost: skinBlend ~22 %, renderer push ~16 %, bufferData ~6 %.
+  - 🔥 Bake to keys / ↩ Unbake (Spring Editor; core bakeSprings / unbakeSprings / isBaked): every spring bone gets one key per frame
+    0..frames for turn / length / x / y = its keyed value + the spring offset (exact: poseOne adds them the same way; only params the
+    spring moves or that had keys); the on / off keys are put away, sprOn false; p.baked = JSON { tracks before (null = none), sprOn,
+    frames }. Unbake restores those tracks (removes the baked ones) and sprOn. While baked: on / off keys and Preview are disabled.
+    Baking fixes the motion (edit / copy keys); it does not change the speed much (the sim was cached already).
+  - Guide spring-editor: "🔥 Bake to keys / ↩ Unbake" (3 examples). Tests: p4spring (+ bake: same motion within 0.0008 units, keys per
+    frame, unbake restores), unit skinFast; r2mesh / p3bones / p3layers / p2layers / p3addimg / springed / p3springs / r1fixes / r4link /
+    guides / guidesanim / p3active / p0fix / r3bonekeys / p3launch / v6b-animate + units bend / ffd / freeBones / skin / warp pass.

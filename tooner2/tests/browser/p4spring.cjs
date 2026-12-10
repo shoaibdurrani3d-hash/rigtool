@@ -75,6 +75,20 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   const tr = await S(() => { const s = window.__t2.useApp.getState().doc.scene, k = Object.keys(s.anim.tracks).find((q) => q.endsWith("fm")); return s.anim.tracks[k]; });
   ok(tr && tr["p.x_f0"] && tr["p.x_f0"].length >= 3, `● Record + a bone drag = that bone's move keys (${tr && tr["p.x_f0"] ? tr["p.x_f0"].length : 0} keys)`);
   await p.mouse.click(c0[0] + 300, c0[1] + 200, { button: "right" }); await wait(100);
+  // ---- 🔥 Bake to keys (owner 2026-12-11): exactly the same motion, springs off; ↩ Unbake = the live springs back ----
+  const tips = () => S(() => import("/src/core/freeBones.ts").then((F) => { const s = window.__t2.useApp.getState().doc.scene, m = s.mods.find((q) => q.id === "fm"), def = F.fbDef(m.p);
+    return [10, 33, 70, 110].map((f) => { const P = F.poseFb(def, F.modPAt(s, m, f), F.springAt(s, m, f, 24)); return ["f1", "f2"].map((id) => P.get(id).T); }); }));
+  const before = await tips(); await p.click(".spr-bakebtn"); await wait(150); m = await mod();
+  const trB = await S(() => window.__t2.useApp.getState().doc.scene.anim.tracks["mod:fm"]);
+  const bakedK = ["r", "s", "x", "y"].map((q) => trB["p." + q + "_f1"]?.length ?? 0);      // rubbery moves (x / y) and stretches, it does not turn (limit 0)
+  ok(m.p.sprOn === false && typeof m.p.baked === "string" && bakedK.includes(121) && !trB["p.sprOn"], `Bake: springs off, one key per frame on the spring bones (Bone_2 turn / length / x / y keys: ${bakedK.join(" / ")}), the on / off keys put away`);
+  const after = await tips(); let dev = 0; before.forEach((fr, i) => fr.forEach((t, j) => { dev = Math.max(dev, Math.hypot(t[0] - after[i][j][0], t[1] - after[i][j][1])); }));
+  ok(dev < 0.05, `the baked keys play exactly the spring motion (largest difference ${dev.toFixed(4)} units at frames 10 / 33 / 70 / 110)`);
+  ok(await p.locator(".spr-baked").count() === 1 && await p.locator('.spr-key[data-sk="off"]').isDisabled() && await p.locator(".spr-preview").isDisabled(), "while baked: '🔥 Baked into keys', the on / off keys and Preview rest");
+  await shot("3-baked");
+  await p.click(".spr-unbake"); await wait(150); m = await mod();
+  const trU = await S(() => window.__t2.useApp.getState().doc.scene.anim.tracks["mod:fm"]);
+  ok(!m.p.baked && (await keys()) === "0:1 30:0 60:1" && !trU["p.x_f1"] && !trU["p.y_f1"] && trU["p.x_f0"]?.length >= 3, "↩ Unbake: the live springs and their on / off keys are back, the baked keys gone, the recorded root keys kept");
   ok(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.join(" | ") : ""));
   await b.close(); console.log(fails ? `${fails} FAILED` : "all ok"); process.exit(fails ? 1 : 0);
 })();

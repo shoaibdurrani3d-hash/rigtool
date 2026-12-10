@@ -5,6 +5,7 @@
 import { affApply, type Aff } from "./geom";
 import { bendPoint } from "./bend";
 import { cageField, type FfdPart } from "./ffd";
+import { skinBlend } from "./skinFast";
 
 // kind "skin": the shape follows several bones. L = shape-local -> character REST space; Li = character POSED space -> shape-local (the
 // inverse of the shape's posed matrix); b = 10 numbers per bone: D (6) = posed * rest^-1, then the rest segment head (2) and tip (2);
@@ -21,30 +22,20 @@ export interface BendWarp { kind: "bend"; L: Aff; Li: Aff; c: number[]; z: numbe
 export interface CageWarp { kind: "cage"; base?: Warp; M: Aff; Mi: Aff; B: number[]; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number; q?: number; ids?: string[]; pars?: string[] } }
 export type Warp = SkinWarp | BendWarp | CageWarp;
 
-function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {
-  const vx = tx - hx, vy = ty - hy, L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((px - hx) * vx + (py - hy) * vy) / L2));
-  return Math.hypot(px - hx - vx * u, py - hy - vy * u);
-}
 // a point of the shape (its own local units, as drawn) -> where the warp puts it (same local units)
 export function warpPoint(w: Warp, x: number, y: number): [number, number] {
   if (w.kind === "cage") {
     const [bx, by] = w.base ? warpPoint(w.base, x, y) : [x, y], M = w.M; let tx = M[0] * bx + M[2] * by + M[4], ty = M[1] * bx + M[3] * by + M[5];
-    if (w.fb) { const b = w.fb.b; let ox = 0, oy = 0, s = 0;
-      for (let i = 0; i + 9 < b.length; i += 10) { const wt = 1 / Math.pow(segDist(tx, ty, b[i + 6], b[i + 7], b[i + 8], b[i + 9]) + w.fb.eps, w.fb.k); s += wt; ox += wt * (b[i] * tx + b[i + 2] * ty + b[i + 4]); oy += wt * (b[i + 1] * tx + b[i + 3] * ty + b[i + 5]); }
-      if (s > 0) { tx = ox / s; ty = oy / s; } }
+    if (w.fb) { const r = skinBlend(w.fb.b, w.fb.k, w.fb.eps, tx, ty, w.fb); tx = r[0]; ty = r[1]; }      // owner 2026-12-11: the fast blend (same result)
     const B = w.B, bw = B[2] - B[0] || 1, bh = B[3] - B[1] || 1, u = (tx - B[0]) / bw, v = (ty - B[1]) / bh; let dx = 0, dy = 0;
     for (const l of w.ls) { const d = cageField(l.pts, l.nx, l.ny, l.m, u, v, l.s ?? 0); dx += d[0]; dy += d[1]; }
     return affApply(w.Mi, tx + dx * bw, ty + dy * bh);
   }
   if (w.kind === "bend") { const L = w.L, [px, py] = bendPoint(w, L[0] * x + L[2] * y + L[4], L[1] * x + L[3] * y + L[5]); return affApply(w.Li, px, py); }
-  const L = w.L, b = w.b, rx = L[0] * x + L[2] * y + L[4], ry = L[1] * x + L[3] * y + L[5];
-  let ox = 0, oy = 0, s = 0;
-  for (let i = 0; i + 9 < b.length; i += 10) {
-    const wt = 1 / Math.pow(segDist(rx, ry, b[i + 6], b[i + 7], b[i + 8], b[i + 9]) + w.eps, w.k);
-    s += wt; ox += wt * (b[i] * rx + b[i + 2] * ry + b[i + 4]); oy += wt * (b[i + 1] * rx + b[i + 3] * ry + b[i + 5]);
-  }
-  if (s <= 0) return [x, y];
-  return affApply(w.Li, ox / s, oy / s);
+  const L = w.L, rx = L[0] * x + L[2] * y + L[4], ry = L[1] * x + L[3] * y + L[5];
+  if (!w.b.length) return [x, y];
+  const r = skinBlend(w.b, w.k, w.eps, rx, ry, w.b);
+  return affApply(w.Li, r[0], r[1]);
 }
 // the box a warped rectangle can reach (sampled on a 5 x 5 grid; enough for culling and selection boxes)
 export function warpBox(w: Warp, x0: number, y0: number, x1: number, y1: number): { x0: number; y0: number; x1: number; y1: number } {
