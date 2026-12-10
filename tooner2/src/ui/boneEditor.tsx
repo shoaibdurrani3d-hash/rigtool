@@ -14,7 +14,7 @@ import type { Id, Scene } from "../core/types";
 import { newMod, type Modifier } from "../core/mods";
 import { affApply, affInv, worldAff } from "../core/geom";
 import { bonesOf, targetBox } from "../core/deform";
-import { LIVE_SPRING, autoActOn, sbOf, sprOnV, springGroups, springStepper, boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, pruneBoneKeys, springAt, wfOf, wfPatch, type FBone, type FPin, type WfSet } from "../core/freeBones";
+import { LIVE_SPRING, autoActOn, sbOf, sprOnV, springGroups, springStepper, boneOrder, charOf, connected, fbDef, type BonePose, isBoneChar, layerOf, poseFb, pruneBoneKeys, springAt, wfOf, wfPatch, type FBone, type FPin, type WfSet } from "../core/freeBones";
 import { autoActive, drawLayerWire } from "./layerMesh";
 import { layerBox, layersOf, makeBoneChar, nextBoneName } from "../core/boneChar";
 import { isLocked } from "../core/doc";
@@ -27,8 +27,8 @@ import type { Ptr, ToolHandler } from "./tools";
 import { Section } from "./Section";
 
 type BMode = "add" | "pin" | "edit" | "xform" | "connect";      // P2: xform = Transform Bone, connect = click the bone the selected chain hangs from
-interface BoneEd { mode: BMode; sel: string | null; ik: boolean; color: string; size: number; opacity: number; preview: boolean; pvIk: boolean; rec: boolean; pvSnap: { modId: string; vals: Record<string, unknown> } | null; wire: boolean; wfAll: boolean; mirrorDir: "h" | "v"; showMirror: boolean; showInsert: boolean; insertN: number; set: (p: Partial<BoneEd>) => void }
-export const useBoneEd = create<BoneEd>((set) => ({ mode: "add", sel: null, ik: true, color: "#ffcf4a", size: 1, opacity: 0.9, preview: false, pvIk: true, rec: false, pvSnap: null, wire: false, wfAll: true, mirrorDir: "h", showMirror: false, showInsert: false, insertN: 1, set: (p) => { set(p); repaint(); } }));
+interface BoneEd { mode: BMode; sel: string | null; ik: boolean; color: string; size: number; opacity: number; preview: boolean; pvIk: boolean; rec: boolean; mkTab: "pose" | "layer"; dragKind: "turn" | "move" | "stretch"; ikChain: number; ikStretch: boolean; ikKeep: boolean; locks: string[]; pvSnap: { modId: string; vals: Record<string, unknown> } | null; wire: boolean; wfAll: boolean; mirrorDir: "h" | "v"; showMirror: boolean; showInsert: boolean; insertN: number; set: (p: Partial<BoneEd>) => void }
+export const useBoneEd = create<BoneEd>((set) => ({ mode: "add", sel: null, ik: true, color: "#ffcf4a", size: 1, opacity: 0.9, preview: false, pvIk: true, rec: false, mkTab: "pose", dragKind: "turn", ikChain: 4, ikStretch: false, ikKeep: false, locks: [], pvSnap: null, wire: false, wfAll: true, mirrorDir: "h", showMirror: false, showInsert: false, insertN: 1, set: (p) => { set(p); repaint(); } }));
 const S = () => useApp.getState(), BE = () => useBoneEd.getState();
 const repaint = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 const MODK = "mod:";
@@ -283,7 +283,8 @@ export function bonePoseTool(keyed = true): ToolHandler {
       selectBone(sc, target, b.id);
       const now = Date.now(); if (keyed && now - last < 300) { let s = sc; for (const [k, v] of [["r_", 0], ["s_", 1], ["x_", 0], ["y_", 0]] as const) if (Number(m.p[k + b.id] ?? (k === "s_" ? 1 : 0)) !== v) s = keyBone(s, m.id, k + b.id, S().frame, v); S().setScene(s, "Bone back to rest"); last = 0; return; }
       last = now;
-      const ik = keyed ? BE().ik : BE().pvIk, kind = p.alt ? "move" : p.shift ? "stretch" : tip && ik && b.par ? "ik" : "turn", def = fbDef(m.p), v0: Record<string, number> = {};
+      const ik = keyed ? BE().ik : BE().pvIk, dk = keyed ? BE().dragKind : "turn";      // P6: the Motion Key Editor's Turn / Move / Stretch (Alt / Shift still switch for one drag)
+      const kind = p.alt || (dk === "move" && !p.shift) ? "move" : p.shift || dk === "stretch" ? "stretch" : tip && ik && b.par ? "ik" : "turn", def = fbDef(m.p), v0: Record<string, number> = {};
       for (const q of def.bones) for (const k of ["r_", "s_", "x_", "y_"]) v0[k + q.id] = Number(m.p[k + q.id] ?? (k === "s_" ? 1 : 0));
       drag = { base: sc, m, bone: b.id, kind, p0: p, v0 };
       rec = !keyed && BE().rec ? { f0: S().frame, t0: performance.now(), samples: new Map() } : null;
@@ -291,21 +292,49 @@ export function bonePoseTool(keyed = true): ToolHandler {
     move(p) {
       if (!drag || !p.buttons) return;
       const d = drag, sc = d.base, f = S().frame, { W, Wi, def, P } = posedWorld(sc, d.m), b = def.bones.find((q) => q.id === d.bone)!, pose = P.get(b.id)!, H = affApply(W, pose.H[0], pose.H[1]);
-      let s = sc; const rf = recAt();
-      const key = (prop: string, v: number) => { const r = Math.round(v * 1000) / 1000; s = keyed ? keyBone(s, d.m.id, prop, f, r) : setP(s, d.m.id, { [prop]: r }); if (rec) rec.samples.set(rf + "|" + prop, r); };      // Preview: the value only, no key (● Record: sampled)
+      let s = sc; const rf = recAt(), vals: Record<string, number> = { ...d.v0 }, by = new Map(def.bones.map((q) => [q.id, q]));
+      const key = (prop: string, v: number) => { const r = Math.round(v * 1000) / 1000; vals[prop] = r; s = keyed ? keyBone(s, d.m.id, prop, f, r) : setP(s, d.m.id, { [prop]: r }); if (rec) rec.samples.set(rf + "|" + prop, r); };      // Preview: the value only, no key (● Record: sampled)
+      const wrapA = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }, deg = 180 / Math.PI;
+      const poseNow = () => poseFb(def, { ...d.m.p, ...vals }), Q0 = poseFb(def, { ...d.m.p, ...d.v0 }), E0 = BE();
+      // P6 IK Constraints (Motion Key Editor): CCD of the bones in `ids` (nearest the end first) so `endOf(pose)` reaches `goal`; Keep bend
+      // direction = a joint never bends over to its other side; Stretch to reach = the chain's bones lengthen when the goal is too far
+      const solve = (ids: string[], endOf: (Q: Map<string, BonePose>) => [number, number], goal: [number, number], touched: Set<string>) => {
+        const keep = keyed && E0.ikKeep, sign0 = new Map<string, number>();
+        if (keep) for (const id of ids) { const par = by.get(id)?.par; if (par && ids.includes(par)) { const rel = wrapA(Q0.get(id)!.a - Q0.get(par)!.a); sign0.set(id, Math.abs(rel) < 0.02 ? 0 : Math.sign(rel)); } }
+        const run = (n: number) => { for (let it = 0; it < n; it++) for (const id of ids) {
+          const Q = poseNow(), me = Q.get(id)!, end = endOf(Q), da = wrapA(Math.atan2(goal[1] - me.H[1], goal[0] - me.H[0]) - Math.atan2(end[1] - me.H[1], end[0] - me.H[0]));
+          vals["r_" + id] += da * deg * 0.8;
+          const s0 = sign0.get(id), par = by.get(id)?.par; if (s0 && par) { const Q2 = poseNow(), rel = wrapA(Q2.get(id)!.a - Q2.get(par)!.a); if (Math.sign(rel) !== s0 && Math.abs(rel) > 1e-4) vals["r_" + id] -= rel * deg; }
+        } };
+        run(12);
+        if (keyed && E0.ikStretch && ids.length) {      // too far: every bone of the chain a little longer (back to its own length when it reaches again)
+          for (const id of ids) vals["s_" + id] = d.v0["s_" + id];
+          const Q = poseNow(), top = Q.get(ids[ids.length - 1])!.H, end = endOf(Q), miss = Math.hypot(goal[0] - end[0], goal[1] - end[1]), len = ids.reduce((a, id) => { const q = Q.get(id)!; return a + Math.hypot(q.T[0] - q.H[0], q.T[1] - q.H[1]); }, 0);
+          if (miss > 0.5 && len > 1e-6) { const k = Math.min(4, Math.hypot(goal[0] - top[0], goal[1] - top[1]) / len); if (k > 1) { for (const id of ids) vals["s_" + id] = d.v0["s_" + id] * k; run(6); } }
+          for (const id of ids) { touched.add("s_" + id); }
+        }
+        for (const id of ids) touched.add("r_" + id);
+      };
+      const touched = new Set<string>();
       if (d.kind === "turn") { const a0 = Math.atan2(d.p0.wy - H[1], d.p0.wx - H[0]), a1 = Math.atan2(p.wy - H[1], p.wx - H[0]); key("r_" + b.id, d.v0["r_" + b.id] + ((a1 - a0) * 180) / Math.PI * Math.sign(W[0] * W[3] - W[1] * W[2] || 1)); }
       else if (d.kind === "move") { const a = affApply(Wi, d.p0.wx, d.p0.wy), c = affApply(Wi, p.wx, p.wy); key("x_" + b.id, d.v0["x_" + b.id] + c[0] - a[0]); key("y_" + b.id, d.v0["y_" + b.id] + c[1] - a[1]); }
       else if (d.kind === "stretch") { const L0 = Math.hypot(d.p0.wx - H[0], d.p0.wy - H[1]) || 1, L1 = Math.hypot(p.wx - H[0], p.wy - H[1]); key("s_" + b.id, Math.max(0.1, d.v0["s_" + b.id] * (L1 / L0))); }
-      else {      // IK (CCD): the bone + up to 3 parents turn so its tip reaches the pointer
-        const by = new Map(def.bones.map((q) => [q.id, q])), chainIds: string[] = []; let c: FBone | undefined = b; while (c && chainIds.length < 4) { chainIds.push(c.id); c = c.par ? by.get(c.par) : undefined; }
-        const goal = affApply(Wi, p.wx, p.wy), vals: Record<string, number> = { ...d.v0 };
-        for (let it = 0; it < 12; it++) for (const id of chainIds) {
-          const pp = { ...d.m.p, ...vals }, Q = poseFb(def, pp), me = Q.get(id)!, end = Q.get(b.id)!.T;
-          const a1 = Math.atan2(end[1] - me.H[1], end[0] - me.H[0]), a2 = Math.atan2(goal[1] - me.H[1], goal[0] - me.H[0]); let da = a2 - a1; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-          vals["r_" + id] += (da * 180) / Math.PI * 0.8;
-        }
-        for (const id of chainIds) key("r_" + id, vals["r_" + id]);
+      else {      // IK (CCD): the bone + its parents (Chain: 2 / 3 / 4 / all) turn so its tip reaches the pointer
+        const chainIds: string[] = [], maxN = keyed ? E0.ikChain : 4; let c: FBone | undefined = b; while (c && chainIds.length < maxN) { chainIds.push(c.id); c = c.par ? by.get(c.par) : undefined; }
+        solve(chainIds, (Q) => Q.get(b.id)!.T, affApply(Wi, p.wx, p.wy) as [number, number], touched);
       }
+      // P6 Lock Selected Bone: a locked bone stays where it was when the drag began (its joint and its direction) - the bones between it
+      // and what you move follow by IK (a planted foot while the hip moves)
+      if (keyed) for (const lid of E0.locks) {
+        const lb = by.get(lid); if (!lb || lid === b.id || touched.has("r_" + lid)) continue;
+        const goal = Q0.get(lid)!.H, nowH = poseNow().get(lid)!.H; if (Math.hypot(goal[0] - nowH[0], goal[1] - nowH[1]) < 0.01) continue;
+        const free: string[] = []; let c = lb.par ? by.get(lb.par) : undefined;
+        while (c && free.length < E0.ikChain && c.id !== b.id && !touched.has("r_" + c.id) && !E0.locks.includes(c.id)) { free.push(c.id); c = c.par ? by.get(c.par) : undefined; }
+        if (!free.length) continue;
+        solve(free, (Q) => Q.get(lid)!.H, goal, touched);
+        vals["r_" + lid] += wrapA(Q0.get(lid)!.a - poseNow().get(lid)!.a) * deg; touched.add("r_" + lid);
+      }
+      for (const k of touched) if (Math.abs(vals[k] - d.v0[k]) > 1e-9 || k.startsWith("r_")) key(k, vals[k]);
       S().preview(s);
     },
     up() {
@@ -325,9 +354,16 @@ export function bonePoseTool(keyed = true): ToolHandler {
     },
     key(e) { if (e.key === "Escape" && drag) { S().preview(drag.base); drag = null; rec = null; return true; } return false; },
     overlay(x, px) {
-      const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; drawBones(x, px, sc, m, BE().sel);
-      const c = posedWorld(sc, m), first = c.def.bones[0]; if (!first) return; const q = c.w(first).H;
-      x.save(); x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffcf4a"; x.fillText(`Pose · frame ${S().frame} · drag = turn${BE().ik ? " (tip = IK)" : ""} · Alt = move · Shift = stretch · double-click = rest`, q[0], q[1] - 16 * px); x.restore();
+      const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; const e = BE(), locks = keyed ? e.locks : [];
+      drawBones(x, px, sc, m, e.sel, false, locks.length ? (id) => (locks.includes(id) ? "#ff5a4f" : undefined) : undefined);
+      const c = posedWorld(sc, m), first = c.def.bones[0]; if (!first) return; const q = c.w(first).H, by = new Map(c.def.bones.map((b) => [b.id, b]));
+      x.save(); x.lineWidth = 2.2 * px; x.strokeStyle = "#ff5a4f";
+      for (const id of locks) { const b = by.get(id); if (b) { const h = c.w(b).H; x.beginPath(); x.arc(h[0], h[1], 9 * px, 0, Math.PI * 2); x.stroke(); } }      // P6: a locked bone = red, a ring on its joint
+      if (keyed && e.ik && e.dragKind === "turn" && e.sel && by.get(e.sel)?.par) {      // CTA: the IK chain's start bone is shown hollow and red
+        let top = by.get(e.sel)!, n = 1; while (top.par && by.get(top.par) && n < e.ikChain) { top = by.get(top.par)!; n++; }
+        const h = c.w(top).H; x.setLineDash([3 * px, 3 * px]); x.beginPath(); x.arc(h[0], h[1], 6.5 * px, 0, Math.PI * 2); x.stroke(); x.setLineDash([]); }
+      x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffcf4a";
+      x.fillText(keyed ? `Motion Key Editor · frame ${S().frame} · drag = ${e.dragKind === "turn" ? "turn" + (e.ik ? " (tip = IK)" : "") : e.dragKind}${locks.length ? " · 🔒 " + locks.length + " locked" : ""} · Alt = move · Shift = stretch · double-click = rest` : `Pose · frame ${S().frame} · drag = turn${e.ik ? " (tip = IK)" : ""} · Alt = move · Shift = stretch · double-click = rest`, q[0], q[1] - 16 * px); x.restore();
     },
     busy: () => true,
     cancel() { if (drag) S().preview(drag.base); drag = null; },
@@ -379,6 +415,19 @@ export const boneOps = {
     S().setScene(setP(sc, m.id, { sb: JSON.stringify(on ? [...sb, layer] : sb) }), on ? "Stretch Bind on" : "Stretch Bind off"); },
   lock(id: string, k: boolean) { opBones(k ? "Lock bone" : "Unlock bone", (bones) => bones.map((b) => (b.id === id ? { ...b, k: k || undefined } : b))); },      // Layer Manager 🔒
   // the pose at the playhead back to rest (keys of every bone)
+  // ---- P6 Motion Key Editor ----
+  // a bone's value typed in the editor = a key at the playhead
+  setVal(id: string, k: "r_" | "s_" | "x_" | "y_", v: number) { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m || !Number.isFinite(v)) return; S().setScene(keyBone(sc, m.id, k + id, S().frame, Math.round(v * 1000) / 1000), "Bone value", "mk:" + id + k); },
+  // Reset (the selected bone) / Reset All: back to the rest pose as keys at the playhead (only the settings that are off rest or have keys)
+  resetBones(ids: string[] | null) { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; const tr = sc.anim?.tracks[MODK + m.id] ?? {}; let s = sc, n = 0;
+    for (const b of fbDef(m.p).bones) { if (ids && !ids.includes(b.id)) continue; for (const [k, v] of [["r_", 0], ["s_", 1], ["x_", 0], ["y_", 0]] as const) if (Number(m.p[k + b.id] ?? v) !== v || tr["p." + k + b.id]?.length) { s = keyBone(s, m.id, k + b.id, S().frame, v); n++; } }
+    if (n) S().setScene(s, ids ? "Reset bone" : "Reset all bones"); else S().say(ids ? "This bone is at rest already" : "Every bone is at rest already"); },
+  // ◆ Key bone / Key all: the pose as it is now, keyed at the playhead (turn always; length / move when they are off rest or keyed)
+  keyNow(ids: string[] | null) { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; const tr = sc.anim?.tracks[MODK + m.id] ?? {}; let s = sc;
+    for (const b of fbDef(m.p).bones) { if (ids && !ids.includes(b.id)) continue; for (const [k, v] of [["r_", 0], ["s_", 1], ["x_", 0], ["y_", 0]] as const) { const cur = Number(m.p[k + b.id] ?? v); if (k === "r_" || cur !== v || tr["p." + k + b.id]?.length) s = keyBone(s, m.id, k + b.id, S().frame, cur); } }
+    S().setScene(s, ids ? "Key bone" : "Key all bones"); S().say(`${ids ? "Bone" : "Every bone"} keyed at frame ${S().frame}`); },
+  // 🔒 Lock Selected Bone: it stays where it is while other bones are moved (the bones between follow by IK)
+  toggleLock(id: string) { const l = BE().locks; BE().set({ locks: l.includes(id) ? l.filter((q) => q !== id) : [...l, id] }); },
   restPose() { const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; let s = sc; for (const b of fbDef(m.p).bones) for (const [k, v] of [["r_", 0], ["s_", 1], ["x_", 0], ["y_", 0]] as const) s = keyBone(s, m.id, k + b.id, S().frame, v); S().setScene(s, "Rest pose (bones)"); },
 };
 

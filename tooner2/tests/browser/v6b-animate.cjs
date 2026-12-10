@@ -68,7 +68,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
 
   console.log("dino tracks", await S(() => { const s = window.__t2.useApp.getState(); s.setFrame(10); return JSON.stringify(s.doc.scene.anim.tracks.dino) + " t.y@10=" + window.__t2.useApp.getState().doc.scene.nodes.dino.t.y; }));
   // ---- Pose: rest keys at 0 and 60, the neck's end bone dragged with IK at frame 30 ----
-  await tool("fpose"); await frame(0); await p.click(".bone-panel button:has-text('Rest pose')"); await frame(60); await p.click(".bone-panel button:has-text('Rest pose')"); await frame(30);
+  await tool("fpose"); await frame(0); await p.click(".mk-keyall"); await frame(60); await p.click(".mk-keyall"); await frame(30);      // P6: the Motion Key Editor's ◆ Key all holds the rest pose at 0 and 60
   const tip = await at(0.82, 0.1); await drag(tip, [tip[0] + 90, tip[1] + 70]);
   sc = await scene(); const fbm = sc.mods.find((m) => m.type === "bones"); ok(sc.tracks.includes("mod:" + fbm.id), "Pose: the IK drag keyed the neck bones (modifier keys)");
   await shot("05-pose-ik");

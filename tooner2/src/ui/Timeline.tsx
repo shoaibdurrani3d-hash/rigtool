@@ -7,12 +7,13 @@ import { GuideButton } from "./guideView";
 import { FACE_KEYS } from "../core/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
+import { ORDER } from "../core/anim";
 import { FXK, LITK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
 import { parseKeys } from "../core/ffd";
 import { retimeFfdClip } from "../core/ffdScene";
-import { fbDef, springGroups } from "../core/freeBones";
+import { fbDef, isBoneChar, springGroups } from "../core/freeBones";
 import { audioOf, durationOf, newClipId, peaks, type AudioClip } from "../core/audio";
 import { SFX } from "../core/sfx";
 import { setCaptions } from "../core/captions";
@@ -69,7 +70,7 @@ const anim = (s: Scene): Anim => s.anim ?? newAnim();
 const setAnim = (s: Scene, p: Partial<Anim>): Scene => ({ ...s, anim: { ...anim(s), ...p } });
 const setLayer = (s: Scene, id: Id, p: Partial<LayerOpt>): Scene => { const A = anim(s), L = { ...(A.layers ?? {}) }; L[id] = { ...(L[id] ?? {}), ...p }; return setAnim(s, { layers: L }); };
 const fmt = (v: number | string | undefined, step = 1) => (typeof v === "number" ? (step < 1 ? v.toFixed(2) : v.toFixed(1)) : v ?? "");
-type PRow = { id: string; label: string; kind: "num" | "color" | "path"; step?: number; group?: string };
+type PRow = { id: string; label: string; kind: "num" | "color" | "path" | "order"; step?: number; group?: string };      // order = P6 layer order keys (hold keys of a group's drawing order)
 // a character's rows: view, body, 3D stage, then the bones - the selected bone (Bones tool) and every bone / shape that has keys
 function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean): PRow[] {
   const r = rigOf(n); if (!r) return [];
@@ -94,6 +95,7 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
 }
 const propsOf = (n: SceneNode, s?: Scene, selBones: string[] = [], allBones = false): PRow[] => {      // characters: their rows first, then the plain transform rows
   const base: PRow[] = PROPS.filter((p) => getProp(n, p.id) !== undefined), rig = s ? rigProps(s, n, selBones, allBones) : [];
+  if (n.kind === "group" && n.children.length > 1 && (isBoneChar(n) || s?.anim?.tracks[n.id]?.[ORDER]?.length)) base.push({ id: ORDER, label: "⧉ Layer order", kind: "order" });      // P6 (CTA Motion Key Editor › Layer)
   return rig.length ? [...rig, ...base.map((p, i) => (i ? p : { ...p, group: "Group transform" }))] : base;
 };
 export const propLabel = (p: string) => PROPS.find((q) => q.id === p)?.label ?? (p.startsWith("face.") ? "Face: " + (FACE_KEYS.find((q) => q[0] === p.slice(5))?.[1] ?? p.slice(5)) : p.replace(/^rig\./, ""));
@@ -327,8 +329,9 @@ export function Timeline() {
               {o ? propsOf(n, scene, bsel?.char === id ? selBones : [], allBones).map((p) => { const on = isAnimated(scene, id, p.id), v = getProp(n, p.id), keys = A.tracks[id]?.[p.id] ?? [], at = keys.some((k) => k.f === frame);
                 return <div key={p.id} className={"tl-row tlprop" + (p.group ? " grp" : "") + (graph?.id === id && graph.p === p.id ? " graphsel" : "")} data-prop={`${id}|${p.id}`} data-group={p.group}>
                   <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating (keys removed, value kept)" : "Animate this property (a key at the playhead)"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, p.id, S().frame), (on ? "Stop animating " : "Animate ") + p.label); }}>⏱</button>
-                  <span className="pl" onClick={(e) => { if (p.kind !== "path") setGraph({ id, p: p.id }); rowKeys(id, p.id, e.shiftKey); }} title="Click: select every key of this row (Shift adds), show it in the graph and on the canvas">{p.label}</span>
-                  {p.kind === "path" ? <span className="pv dim" title="Liquify / edit the shape at another frame and key it: it morphs between keys with the same points">outline</span>
+                  <span className="pl" onClick={(e) => { if (p.kind !== "path" && p.kind !== "order") setGraph({ id, p: p.id }); rowKeys(id, p.id, e.shiftKey); }} title="Click: select every key of this row (Shift adds), show it in the graph and on the canvas">{p.label}</span>
+                  {p.kind === "order" ? <span className="pv dim" title="The drawing order of this character's layers, keyed: it jumps at each key. Change it in the Motion Key Editor › Layer (or the 🗂 Layer Manager) at another frame">hold keys</span>
+                  : p.kind === "path" ? <span className="pv dim" title="Liquify / edit the shape at another frame and key it: it morphs between keys with the same points">outline</span>
                     : p.kind === "color" ? <input type="color" className="pv" value={String(v).slice(0, 7)} onChange={(e) => commit(updateNodes(S().doc.scene, [id], (q) => setProp(q, p.id, e.target.value)), p.label)} />
                     : <input type="number" className="pv" step={p.step ?? 1} value={fmt(v, p.step)} onChange={(e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) S().setScene(updateNodes(S().doc.scene, [id], (q) => setProp(q, p.id, x)), p.label, "tl:" + id + p.id); }} />}
                   <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: p.id, f }]) : setKey(S().doc.scene, id, p.id, f), at ? "Remove key" : "Add key"); }}>◆</button>

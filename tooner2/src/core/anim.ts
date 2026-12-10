@@ -38,7 +38,15 @@ export function getProp(n: SceneNode, p: string): number | string | undefined {
   if (p === "depth") return n.depth;
   if (p === "fill") return n.kind === "shape" && n.fill?.type === "solid" ? n.fill.color : undefined;
   if (p === "geom.d") return n.kind === "shape" && n.geom.type === "path" ? n.geom.d : undefined;
+  if (p === ORDER) return n.kind === "group" ? n.children.join(",") : undefined;      // P6 layer order keys: the children back -> front
   return undefined;
+}
+// P6 (CTA Motion Key Editor › Layer): a group's drawing order as a keyable value - its children's ids back -> front, joined by commas
+// (hold keys: the order jumps at a key). Ids that are gone are skipped; children the value does not name stay on top (in front).
+export const ORDER = "order";
+export function orderedChildren(children: Id[], v: string): Id[] {
+  const want = v.split(",").filter((id) => children.includes(id)), rest = children.filter((id) => !want.includes(id)), out = [...want, ...rest];
+  return out.length === children.length && out.every((id, i) => id === children[i]) ? children : out;
 }
 export function setProp(n: SceneNode, p: string, v: number | string): SceneNode {
   if (p.startsWith("rig.")) return typeof v === "number" ? setRigProp(n, p, v) : n;
@@ -48,6 +56,7 @@ export function setProp(n: SceneNode, p: string, v: number | string): SceneNode 
   if (p === "depth") return { ...n, depth: v as number };
   if (p === "fill" && n.kind === "shape" && typeof v === "string") return { ...n, fill: { type: "solid", color: v } };
   if (p === "geom.d" && n.kind === "shape" && n.geom.type === "path" && typeof v === "string") return n.geom.d === v ? n : { ...n, geom: { ...n.geom, d: v } };
+  if (p === ORDER && n.kind === "group" && typeof v === "string" && v) { const ch = orderedChildren(n.children, v); return ch === n.children ? n : { ...n, children: ch }; }
   return n;
 }
 
@@ -165,9 +174,11 @@ function bezValue(a: Key & { v: number }, b: Key & { v: number }, t: number): nu
 // one node posed at frame f (Stagger: an object's keyframes evaluated a few frames later)
 export function poseNode(s: Scene, n: SceneNode, f: number): SceneNode {
   const tr = s.anim?.tracks[n.id]; if (!tr) return n;
-  let out = n; for (const p in tr) { const v = valueAt(tr[p], f); if (v !== undefined) out = setProp(out, p, v); }
+  let out = n; for (const p in tr) { const v = p === ORDER ? holdAt(tr[p], f) : valueAt(tr[p], f); if (v !== undefined) out = setProp(out, p, v); }
   return out;
 }
+// the value of the last key at or before f (the first key before any): a value that only ever jumps (the layer order)
+export function holdAt(keys: Key[], f: number): number | string | undefined { if (!keys.length) return undefined; let v = keys[0].v; for (const k of keys) { if (k.f <= f) v = k.v; else break; } return v; }
 // A2 focus solo: while any top layer is soloed, playing / scrubbing compute only the soloed layers and what they depend on (labels'
 // targets, the other objects of a modifier on them, all physics bodies when one of them is physical). Special tracks (camera, 3D camera,
 // FX, sun) always. Export and edits compute everything. focusMode.on = false turns the skipping off (tests / compare).
@@ -240,7 +251,7 @@ const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene =
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
 // values that switch instead of blending: a hand / foot sprite (rig.p.<part>)
-const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.x.") || p === "p.sprOn";      // + a hand / foot flip; P4 spring on / off
+const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.x.") || p === "p.sprOn" || p === ORDER;      // + a hand / foot flip; P4 spring on / off; P6 layer order
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
   const tr = { ...(s.anim?.tracks[id] ?? {}) };
   if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: holdProp(p) ? "hold" : "linear" }]; }

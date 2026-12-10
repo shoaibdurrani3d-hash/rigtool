@@ -1986,3 +1986,31 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     back to the keyed pose; FFD plain drag = 1 key, recorded drag = 13 keys; FFD spring Preview follows + wobbles, right-click back,
     Record = position keys); springed, p4spring, p0fix, p3bones, r1fixes, guides, guidesanim, p2layers, p3springs, r4link, v6b-animate,
     ffdback, ffdsets + units ffd / freeBones pass.
+
+## P6 2026-12-11 (approved CTA plan P6: "Motion Key Editor (bone tree, IK constraints, lock selected bone, reset / reset all) + layer order
+## keys"; owner: "build P6 create mockups and continue"; mockup tests/browser/mockups-p6-motionkey.html -> scratchpad p6mock/p6_mock.png)
+  - The Pose bones tool (fpose, P) is the 🤸 Motion Key Editor now (modes/animate.tsx: title / label / hint; panel ui/motionKey.tsx
+    MotionKeyPanel - BonePanel's old pose branch is no longer mounted). BE state: mkTab, dragKind, ikChain (4), ikStretch, ikKeep, locks.
+  - Pose tab: FK / IK; Drag = Turn / Move / Stretch (bonePoseTool: Alt / Shift still switch for one drag); bone tree (.mk-bone: click =
+    selectBone, ◆ keyed at the playhead, 🔒 .mk-lk); the selected bone's Turn ° / Length % / Move X / Y (boneOps.setVal = keyBone at the
+    playhead, undo-coalesced); 🔒 Lock Selected Bone (boneOps.toggleLock; BE.locks = editing aid, not saved); Reset / Reset All
+    (boneOps.resetBones: only settings off rest or keyed); ◆ Key bone / Key all (boneOps.keyNow: turn always, others when off rest /
+    keyed); IK Constraints: Chain 2 / 3 / 4 / All (99), Stretch to reach, Keep bend direction.
+  - bonePoseTool.move: one `solve(ids, endOf, goal, touched)` (CCD, 12 passes; Keep bend = a joint whose bend had a side at drag start is
+    set straight instead of crossing over; Stretch = when the end still misses, every chain bone's length x (distance / chain length),
+    max 4, then 6 more passes; lengths reset to the drag-start values each move). IK drag = solve(chain of ikChain bones, tip). Locks:
+    for each locked bone not touched by the drag whose joint moved, solve(its free parents up to ikChain - stopping at the dragged bone,
+    a touched bone or another lock -, its head, the head at drag start) and turn it back to its direction at drag start; all touched
+    values are keyed. Overlay: locked bones red + a ring on the joint; IK: a dashed red ring on the chain's start bone (CTA: hollow red).
+  - Layer order keys: core/anim ORDER = "order" (a group's children ids back -> front, comma-joined; getProp / setProp /
+    orderedChildren: gone ids skipped, unnamed children stay in front; holdProp = hold keys; poseNode evaluates it with holdAt so a
+    changed easing can never blend two orders). Layer tab (motionKey.tsx): rows front first with thumbnails (layerManager.thumbOf
+    exported), drag / ▲ ▼ = keyLayerOrder (the first key also keys frame 0 with the order before), chips (go / delete), ◆ Key the
+    order here, Remove all keys. Layer Manager drag reorder keys at the playhead while the order has keys. Timeline: propsOf adds
+    "⧉ Layer order" (kind "order": no value field, no graph) to bone characters / groups with order keys; its keys are orange.
+  - Also fixed: the P4 CSS made every hold key in the timeline green; now only the spring on / off row's keys are.
+  - Guides: fb-pose rewritten as "Motion Key Editor (P)" (10 options, 3 examples each), timeline "⧉ Layer order row".
+  - Tests: browser p6motion (tree, typed value key, Reset, Move hip without / with a locked foot: foot 0.9 units off + same direction,
+    IK keyed; Chain 2; Stretch to reach; Keep bend; Key all; Layer tab: key at 30 + frame 0, order follows the playhead, chips, timeline
+    row, remove all), unit layerOrder; v6b-animate uses ◆ Key all where it used "Rest pose (key)", guidesanim the new option label;
+    k4tools, r3bonekeys, p2layers, guides, p1windows, p5live, p4spring, springed, p3layers, p0fix pass.

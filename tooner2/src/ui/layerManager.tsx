@@ -13,6 +13,7 @@ import { useApp } from "./store";
 import { autoActOn, boneOrder, fbDef, isBoneChar, sbOf, type FBone } from "../core/freeBones";
 import { bonesOfLayer, deleteLayers, layersOf, moveLayers } from "../core/boneChar";
 import { deleteSelection } from "../core/doc";
+import { ORDER, setKey } from "../core/anim";
 import { pictureOf } from "../core/charMask";
 import { charThumb } from "../core/myChars";
 import { boneOps, curLayer, fbMod, fbTarget, selectBone, useBoneEd } from "./boneEditor";
@@ -29,7 +30,7 @@ const PX: Record<Size, number> = { s: 22, m: 34, l: 52 };
 
 // a layer's picture: a picture's own image, else its shapes drawn small (cached per scene nodes)
 const thumbs = new WeakMap<object, Map<Id, string>>();
-function thumbOf(sc: Scene, id: Id): string {
+export function thumbOf(sc: Scene, id: Id): string {
   let m = thumbs.get(sc.nodes); if (!m) thumbs.set(sc.nodes, (m = new Map())); const hit = m.get(id); if (hit !== undefined) return hit;
   const pic = pictureOf(sc, id), n = sc.nodes[id], s2 = n && !n.visible ? { ...sc, nodes: { ...sc.nodes, [id]: { ...n, visible: true } } } : sc;      // a hidden layer still shows its picture
   const v = pic ? pic.tex.data : "data:image/svg+xml;utf8," + encodeURIComponent(charThumb(s2, id)); m.set(id, v); return v;
@@ -71,7 +72,9 @@ export function LayerManagerPanel() {
     const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>(".lm-row.layer") ?? [])];
     const move = (ev: PointerEvent) => { if (!isChar) return; if (!dragging && Math.abs(ev.clientY - y0) < 5) return; dragging = true; const rs = rows(); at = rs.findIndex((r) => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; }); if (at < 0) at = rs.length; setDrop(at); };
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setDrop(null);
-      if (dragging && at !== null) { const s2 = moveLayers(S().doc.scene, target, moving, at); if (s2 !== S().doc.scene) S().setScene(s2, "Layer order"); } else pickLayer(id, add); };
+      if (dragging && at !== null) { let s2 = moveLayers(S().doc.scene, target, moving, at); if (s2 !== S().doc.scene) { const g = s2.nodes[target];
+          if (g.kind === "group" && s2.anim?.tracks[target]?.[ORDER]?.length) s2 = setKey(s2, target, ORDER, S().frame, g.children.join(","));      // P6: the order is keyed = this is a key at the playhead
+          S().setScene(s2, "Layer order"); } } else pickLayer(id, add); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
   const act = (f: () => void) => () => { f(); lm.set({ menu: false }); };

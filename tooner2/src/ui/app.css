@@ -924,8 +924,24 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .lm-lmenu > div { padding: 4px 12px 6px; font-size: 11px; } .lm-lmenu > button { text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 12px; } .lm-lmenu > button:hover:not(:disabled) { background: #3a3a46; }
 .lm-btns button[data-lm="launch"].on { border-color: #4da3ff; color: #4da3ff; }
 /* P4 spring on / off keys: green square = on, hollow red = off (timeline + Spring Editor chips) */
-.tlprop .kf.hold { background: #3ddc84; } .tlprop .kf.hold.off { background: transparent; border: 2px solid #ff5a4f; box-sizing: border-box; } .tlprop .kf.hold.sel { background: #ffd27a; }
+.tlprop .kf.hold[data-kf*="|p.sprOn|"] { background: #3ddc84; } .tlprop .kf.hold.off { background: transparent; border: 2px solid #ff5a4f; box-sizing: border-box; } .tlprop .kf.hold[data-kf*="|p.sprOn|"].sel { background: #ffd27a; }
+.tlprop .kf[data-kf*="|order|"] { background: #ffb347; } .tlprop .kf[data-kf*="|order|"].sel { background: #ffd27a; }      /* P6 layer order keys */
 .spr-onoff { flex-wrap: wrap; gap: 4px; align-items: center; } .spr-onoff .spr-key { padding: 2px 6px; font-size: 11px; }
 .spr-keys { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; } .spr-k { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 11px; }
 .spr-k button { background: none; border: 0; border-radius: 0; padding: 1px 6px; } .spr-k.on button:first-child { color: #3ddc84; } .spr-k.off button:first-child { color: #ff5a4f; } .spr-k.now { border-color: #ffcf4a; } .spr-k .x { color: #aab; }
 .spr-bake { gap: 6px; align-items: center; } .spr-bakebtn { flex: 1; } .spr-baked { color: #ff9f0a; flex: 1; font-size: 11px; }
+/* P6 Motion Key Editor (mockup mockups-p6-motionkey.html) */
+.mk .mk-tabs { display: flex; margin: 2px 0 8px; } .mk .mk-tabs button { flex: 1; }
+.mk .mk-modes { gap: 6px; } .mk .mk-modes .seg { flex: 1; display: flex; } .mk .mk-modes .seg button { flex: 1; padding: 3px 4px; }
+.mk-sec { background: #30303a; border-radius: 4px; padding: 3px 8px; margin: 8px 0 5px; font-weight: 600; font-size: 12px; } .mk-sec .dim { font-weight: 400; margin-left: 4px; font-size: 11px; }
+.mk-tree { background: #1b1b22; border: 1px solid var(--line); border-radius: 5px; padding: 3px 0; max-height: 230px; overflow: auto; }
+.mk-bone { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 8px; font-size: 12px; cursor: pointer; } .mk-bone:hover { background: #2c2c35; } .mk-bone.on { background: #203a66; } .mk-bone.locked .mk-bn { color: #ff8a80; }
+.mk-bn { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mk-k { color: #555; } .mk-k.on { color: #ffcf4a; }
+.mk-lk { background: none; border: 0; padding: 0 2px; opacity: .35; font-size: 11px; } .mk-lk.on { opacity: 1; }
+.mk-vals { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-bottom: 6px; } .mk-val { display: flex; align-items: center; gap: 6px; font-size: 12px; } .mk-val span { color: var(--dim); width: 58px; } .mk-val input { flex: 1; min-width: 0; width: 100%; }
+.mk-lockbtn { margin: 2px 0 4px; } .mk-lockbtn.on { border-color: #ff5a4f; color: #ff5a4f; } .mk .row { gap: 6px; margin: 4px 0; } .mk .row > button { flex: 1; }
+.mk-chain .seg { flex: 1; display: flex; } .mk-chain .seg button { flex: 1; padding: 2px 4px; } .mk-chain > span { width: 50px; }
+.mk-lay { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-bottom: 1px solid #30303a; font-size: 12px; cursor: grab; touch-action: none; } .mk-lay:hover { background: #2c2c35; }
+.mk-lay img { width: 24px; height: 24px; object-fit: contain; background: #2a2a33; border-radius: 3px; } .mk-lay button { padding: 0 5px; background: none; border-color: transparent; } .mk-lay button:hover:not(:disabled) { border-color: var(--line); } .mk-grip { color: var(--dim); }
+.mk-hint { margin: 6px 0; }
+.mk-lockbtn { width: 100%; } .mk-lk.on, .mk-lk { background: none !important; border: 0 !important; }

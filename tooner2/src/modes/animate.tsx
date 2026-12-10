@@ -6,6 +6,7 @@ import { GuideButton } from "../ui/guideView";
 import { useApp } from "../ui/store";
 import { ffdTool, FfdPanel } from "../ui/ffdEditor";
 import { boneEditTool, bonePoseTool, BonePanel, BoneCanvasUI } from "../ui/boneEditor";
+import { MotionKeyPanel } from "../ui/motionKey";
 import { springTool, SpringPanel } from "../ui/springEditor";
 import { AddImageDialog, layerMaskTool, LayerMaskPanel } from "../ui/layerMask";
 import { LayerManagerPanel } from "../ui/layerManager";
@@ -20,7 +21,7 @@ import { registerEditors, registerOverlays } from "../ui/editorWindows";
 registerEditors("animate", [
   { id: "ffd", title: "FFD Editor", icon: "▦", guide: "ffd-modify", Body: () => <FfdPanel />, at: "left" },
   { id: "fbones", title: "Bone Editor", icon: "🦴", guide: "fb-tools", Body: () => <BonePanel />, at: "left" },
-  { id: "fpose", title: "Pose bones", icon: "🤸", guide: "fb-pose", Body: () => <BonePanel pose />, at: "left" },
+  { id: "fpose", title: "Motion Key Editor", icon: "🤸", guide: "fb-pose", Body: () => <MotionKeyPanel />, at: "left" },      // P6: the Pose bones tool's panel = Cartoon Animator's Motion Key Editor
   { id: "spring", title: "Spring Editor", icon: "🌀", guide: "spring-editor", Body: () => <SpringPanel />, at: "mid" },
   { id: "cmask", title: "Mask Editor", icon: "🎭", guide: "char-mask", Body: () => <LayerMaskPanel />, at: "mid" },
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
@@ -41,7 +42,7 @@ function Panel() {
     <div className="col anim-start">
       <button onClick={() => useApp.getState().setTool("ffd")}>▦ FFD Editor (F) - bend it with a lattice, presets, clips</button>
       <button onClick={() => useApp.getState().setTool("fbones")}>🦴 Bone Editor (Shift+B) - put bones and pins on it</button>
-      <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Pose bones (P) - animate the bones (FK / IK keys)</button>
+      <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Motion Key Editor (P) - animate the bones (FK / IK keys, lock a bone, layer order keys)</button>
       <button onClick={() => useApp.getState().setTool("spring")}>🌀 Spring Editor (Shift+S) - springs on the bones, templates, drag to try</button>
       <button onClick={() => useApp.getState().setTool("cmask")}>🎭 Mask Editor (Shift+M) - mask a picture layer (Duplicate Layer + Remove Background)</button>
     </div>
@@ -56,7 +57,7 @@ const mode: ModeModule = {
     ...deformTools(),
     { id: "ffd", icon: "▦", label: "FFD Editor", key: "F", group: "Deform", hint: "A lattice round the object: drag points (falloff bends round them), W / E / T move / rotate / scale, M mirror, R reset, A average, 1-6 presets; every edit is a key at the playhead", handler: ffdTool },
     { id: "fbones", label: "Bone Editor", key: "Shift+B", group: "Bones", hint: "Free bones (Cartoon Animator's Bone Editor): Add Bone click, click... = a chain; Add Pin holds an area; Connect, Insert, Reduce, Mirror, Duplicate; Preview tries FK / IK", handler: boneEditTool },
-    { id: "fpose", label: "Pose bones", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; springs react when playing", handler: bonePoseTool },
+    { id: "fpose", label: "Motion Key Editor", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; lock a bone, exact values and layer order keys in its window", handler: bonePoseTool },
     { id: "spring", label: "Spring Editor", key: "Shift+S", group: "Bones", hint: "Spring groups on the bones (presets, bounciness, speed, gravity, limits, stretch / squash), 14 templates, a Null to drag; Preview = drag it and see the springs live", handler: springTool },
     { id: "cmask", label: "Mask Editor", key: "Shift+M", group: "Bones", hint: "Cartoon Animator's Mask Editor on a picture layer: Brush hides, Eraser brings back, Lasso, Magic Wand; Remove Background cuts the layer out of the one it was made from", handler: layerMaskTool },
   ],

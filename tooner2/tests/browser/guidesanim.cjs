@@ -14,7 +14,7 @@ const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) process
   const sm = await pics("Density", "gx-bones");
   ok(sm.length === 3 && new Set(sm).size === 3, "(1) Bone Editor › Subdivision › Density Low / Medium / High: three different wireframes");
   await open("fb-pose"); await wait(800);
-  const tp = await pics("Drag a bone", "gx-bones");
+  const tp = await pics("Drag a bone (FK)", "gx-bones");
   ok(tp.length === 3 && new Set(tp).size === 3, "(2) Pose bones: rest / bend / S curve pictures differ");
   await open("spring-editor"); await wait(600);
   const a1 = await pics("Presets", "gx-bones"); await wait(500); const a2 = await pics("Presets", "gx-bones");
