@@ -116,6 +116,8 @@ export const segD = (p: Ptr, a: [number, number], b: [number, number]) => { cons
 const def0 = (m: Modifier) => fbDef(m.p);
 // P3: a bone's menu (right-click on a bone) - where the pointer is
 export const useBoneMenu = create<{ at: [number, number] | null }>(() => ({ at: null }));
+// P3 step 3: Add Image plugs in here (files dropped on a bone; "pick an object" = the next canvas click)
+export const boneHooks: { drop?: (files: File[], bone: string) => boolean; picking?: () => string | null; pick?: (p: Ptr) => boolean; cancelPick?: () => void } = {};
 // ---------------- 🦴 the bone editor tool ----------------
 export function boneEditTool(): ToolHandler {
   const pv = bonePoseTool(false);
@@ -139,6 +141,7 @@ export function boneEditTool(): ToolHandler {
   return {
     down(p) {
       live();
+      if (boneHooks.picking?.() && boneHooks.pick?.(p)) return;      // Add Image › pick an object on the canvas
       if (BE().preview) { pv.down(p); return; }      // Preview: try the rig (FK / IK), nothing keyed
       const sc = S().doc.scene; let target = fbTarget(sc);
       if (!target) { target = pickTarget(p); if (!target) S().say("Bones: click an object first (Ctrl = a part)"); return; }
@@ -234,7 +237,7 @@ export function boneEditTool(): ToolHandler {
     },
     busy: () => true,
     cancel() { if (drag) S().preview(drag.base); drag = null; chain = null; press = null; },
-    finish: () => { live(); if (BE().preview) return false;
+    finish: () => { live(); if (boneHooks.picking?.()) { boneHooks.cancelPick?.(); return true; } if (BE().preview) return false;
       if (chain) { endChain(); return true; }      // P3: the chain ends, Add Bone stays on (CTA)
       const md = BE().mode; if (md === "add" || md === "pin" || md === "xform" || md === "connect") { BE().set({ mode: "edit" }); repaint(); return true; }      // right-click again = the tool is done (no Esc)
       return false; },
@@ -244,6 +247,13 @@ export function boneEditTool(): ToolHandler {
       const { def, w } = posedWorld(sc, m); if (!def.bones.some((b) => boneOk(sc, b) && segD(p, w(b).H, w(b).T) < 9 / p.zoom)) return false;
       if (!BE().preview) { holdPv = BE().mode; enterBonePreview(m); } pv.down(p); return true;
     },
+    // P3 step 3: a PNG / SVG dropped on a bone = Add Image to that bone
+    dropFiles(files, p) {
+      const sc = S().doc.scene, target = fbTarget(sc), m = fbMod(sc, target); if (!m || !boneHooks.drop) return false;
+      const W = worldAff(sc, sc.nodes[m.targets[0]]), def = fbDef(m.p), rest = (b: FBone, k: "h" | "t") => affApply(W, b[k][0], b[k][1]);
+      let best: FBone | null = null, bd = 16 / p.zoom; for (const b of def.bones) { if (!boneOk(sc, b)) continue; const d = segD(p, rest(b, "h"), rest(b, "t")); if (d < bd) { bd = d; best = b; } }
+      return best ? boneHooks.drop(files, best.id) : false;
+    },
     // P3: right-click a bone (nothing being drawn) = its menu at the pointer
     context(p, cx, cy) {
       const sc = S().doc.scene, target = fbTarget(sc), m = fbMod(sc, target); if (!m || BE().preview) return false;
@@ -251,7 +261,7 @@ export function boneEditTool(): ToolHandler {
       let best: FBone | null = null, bd = 9 / p.zoom; for (const b of def.bones) { if (!boneOk(sc, b)) continue; const d = segD(p, rest(b, "h"), rest(b, "t")); if (d < bd) { bd = d; best = b; } }
       if (!best) return false; selectBone(sc, target, best.id); useBoneMenu.setState({ at: [cx, cy] }); return true;
     },
-    hint: () => { live(); if (BE().preview) return "Preview: drag a bone (FK turns it, IK pulls the chain by its tip) - nothing is keyed";
+    hint: () => { live(); if (boneHooks.picking?.()) return "Add Image: click the object (a drawing, a picture) that should go on the bone - right-click = cancel"; if (BE().preview) return "Preview: drag a bone (FK turns it, IK pulls the chain by its tip) - nothing is keyed";
       if (BE().mode === "connect") return "Connect: click the bone point this chain should hang from (a bone of another layer) · Enter / right-click = done · Esc = cancel";
       if (BE().mode === "xform") return "Transform Bone: drag a bone = move it (with the bones below it in its layer) · drag its tip = turn / size it · the art does not move";
       if (BE().mode !== "add") return null;

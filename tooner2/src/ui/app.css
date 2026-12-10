@@ -884,3 +884,8 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .lmk-t { width: 34px; height: 28px; padding: 0; font-size: 14px; } .lmk-t.on { border-color: #ff5a4a; box-shadow: 0 0 0 1px #ff5a4a inset; background: #3a2a2a; }
 .lmk-grp { border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px 8px; margin: 6px 0; } .lmk-grp legend { color: var(--dim); font-size: 11px; padding: 0 4px; }
 .prop.slider.off { opacity: .45; }
+/* P3 step 3: Add Image dialog */
+.ai-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 90; display: flex; align-items: center; justify-content: center; }
+.ai-dlg { width: 360px; background: var(--panel); border: 1px solid #4a4a58; border-radius: 8px; box-shadow: 0 16px 40px rgba(0,0,0,.6); padding: 0 12px 10px; }
+.ai-t { margin: 0 -12px 8px; padding: 7px 12px; background: #34343e; border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; font-weight: 700; }
+.ai-btns { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; } .ai-file { position: relative; text-align: center; padding: 7px; border-radius: 4px; cursor: pointer; } .ai-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

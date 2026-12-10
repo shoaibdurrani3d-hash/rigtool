@@ -7,7 +7,7 @@ import { useApp } from "../ui/store";
 import { ffdTool, FfdPanel } from "../ui/ffdEditor";
 import { boneEditTool, bonePoseTool, BonePanel, BoneCanvasUI } from "../ui/boneEditor";
 import { springTool, SpringPanel } from "../ui/springEditor";
-import { layerMaskTool, LayerMaskPanel } from "../ui/layerMask";
+import { AddImageDialog, layerMaskTool, LayerMaskPanel } from "../ui/layerMask";
 import { LayerManagerPanel } from "../ui/layerManager";
 import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
@@ -25,7 +25,7 @@ registerEditors("animate", [
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },
 ]);
-registerOverlays("animate", [BoneCanvasUI]);      // P3: the toolbar at the selected bone + its right-click menu
+registerOverlays("animate", [BoneCanvasUI, AddImageDialog]);      // P3: the toolbar at the selected bone + its right-click menu; the Add Image dialog
 
 function Panel() {
   const tool = useApp((s) => s.tool);

@@ -13,10 +13,10 @@ import type { Ptr, ToolHandler } from "./tools";
 import { GuideButton } from "./guideView";
 import { affApply, affInv, worldAff } from "../core/geom";
 import { canvas, colourSelect, decode, selCanvas } from "../core/charMask";
-import { bakeLayer, cutFromParent, duplicateLayer, layerPicture, lmaskOf, parentLayerOf, toCharGroup, type LMask } from "../core/layerMask";
+import { addImageToBone, bakeLayer, cutFromParent, duplicateLayer, layerPicture, lmaskOf, objectToBone, parentLayerOf, toCharGroup, type LMask } from "../core/layerMask";
 import { isBoneChar, layerOf } from "../core/freeBones";
 import { hitTest } from "./hit";
-import { curLayer, drawBones, fbMod, fbTarget, registerBoneAction, targetOf, useBoneEd } from "./boneEditor";
+import { boneHooks, curLayer, drawBones, fbMod, fbTarget, registerBoneAction, targetOf, useBoneEd } from "./boneEditor";
 import { wm } from "./editorWindows";
 
 type Mode = "brush" | "eraser" | "lasso" | "wand";
@@ -183,4 +183,64 @@ export function LayerMaskPanel() {
     <button className="cta-wide be-makebtn lmk-removebg" disabled={!sess || !parentLayerOf(sc, id!)} title="Cut this layer's visible part out of the layer it was made from (the limb leaves the body), then edit that layer with the Eraser" onClick={() => void maskOps.removeBackground()}>Remove Background ▸ fix parent</button>
     <div className="lmk-row lmk-end"><button className="lmk-ok" onClick={maskOps.ok}>OK</button><button className="lmk-cancel" onClick={maskOps.cancel}>Cancel</button></div>
   </div>;
+}
+
+// ---------------- P3 step 3: ＋ Add Image to the selected bone (CTA: Keep Parent Transform) ----------------
+interface AddImg { bone: string | null; keep: boolean; picking: string | null }
+const loadKeep = () => { try { return localStorage.getItem("t2.addImgKeep") !== "0"; } catch { return true; } };
+export const useAddImg = create<AddImg>(() => ({ bone: null, keep: loadKeep(), picking: null }));
+const setKeep = (keep: boolean) => { useAddImg.setState({ keep }); try { localStorage.setItem("t2.addImgKeep", keep ? "1" : "0"); } catch { /* fine */ } };
+const charNow = (): Id | null => fbTarget(S().doc.scene);
+// files onto a bone: a picture = a new layer on it; an SVG = its drawing (a group) on it
+export async function addFilesToBone(files: File[], bone: string, keep = useAddImg.getState().keep) {
+  const { textureFromFile } = await import("./textures"), { artFromSvg } = await import("./importArt");
+  let made: Id | null = null;
+  for (const f of files) {
+    const ch = charNow(); if (!ch) return; let sc = S().doc.scene;
+    try {
+      if (/\.svg$/i.test(f.name) || f.type === "image/svg+xml") {
+        const r = artFromSvg(sc, await f.text(), f.name.replace(/\.[^.]+$/, "")); sc = r.scene;
+        const m = fbMod(sc, ch), b = m ? (JSON.parse(String(m.p.bones || "[]")) as { id: string; h: [number, number] }[]).find((q) => q.id === bone) : null, W = worldAff(sc, sc.nodes[ch]);
+        if (b) { const at = affApply(W, b.h[0], b.h[1]), n = sc.nodes[r.id]; sc = { ...sc, nodes: { ...sc.nodes, [r.id]: { ...n, t: { ...n.t, x: at[0], y: at[1], sx: n.t.sx * 0.4, sy: n.t.sy * 0.4 } } } }; }
+        const o = objectToBone(sc, ch, bone, r.id, (s2, id) => worldAff(s2, s2.nodes[id], false)); if (o) { sc = o.scene; made = o.layer; }
+      } else if (/^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name)) {
+        const t = await textureFromFile(f); if (t.kind !== "image") continue;
+        const r = addImageToBone(sc, ch, bone, t, keep); if (r) { sc = r.scene; made = r.layer; }
+      } else continue;
+      S().setScene(sc, "Add image to bone");
+    } catch (e) { S().say("Add Image: " + (e as Error).message); }
+  }
+  if (made) { S().select([made]); useBoneEd.getState().set({ sel: bone }); S().say(`${S().doc.scene.nodes[made]?.name} added on the bone (at the top of the Layer Manager) - mask out the old part underneath if it shows`); }
+}
+boneHooks.drop = (files, bone) => { void addFilesToBone(files, bone); return true; };
+boneHooks.picking = () => useAddImg.getState().picking;
+boneHooks.cancelPick = () => { useAddImg.setState({ picking: null }); S().say(null); repaint(); };
+boneHooks.pick = (p) => {
+  const bone = useAddImg.getState().picking; if (!bone) return false; const sc = S().doc.scene, ch = charNow(); if (!ch) { useAddImg.setState({ picking: null }); return false; }
+  const hit = hitTest(sc, p.wx, p.wy, 4 / p.zoom); if (!hit) { S().say("Add Image: click an object (right-click = cancel)"); return true; }
+  let top = hit; for (let q = sc.nodes[hit]; q?.parent && sc.nodes[q.parent]; q = sc.nodes[q.parent]) top = q.parent;
+  if (top === ch || targetOf(sc, hit) === ch) { S().say("Add Image: that is the character itself - click another object"); return true; }
+  const r = objectToBoneNow(sc, ch, bone, top); useAddImg.setState({ picking: null });
+  if (r) { S().setScene(r.scene, "Object onto bone"); S().select([r.layer]); useBoneEd.getState().set({ sel: bone }); S().say(`${r.scene.nodes[r.layer].name} is now a layer on the bone (it stayed where it was)`); }
+  return true;
+};
+const objectToBoneNow = (s: Scene, c: Id, b: string, o: Id) => objectToBone(s, c, b, o, (s2, id) => worldAff(s2, s2.nodes[id], false));
+export function openAddImage() { const sel = useBoneEd.getState().sel; if (!sel) { S().say("Add Image: select a bone first (the hand)"); return; } useAddImg.setState({ bone: sel }); }
+registerBoneAction({ id: "addimg", icon: "🖼", label: "Add Image here… (or drop a PNG / SVG on the bone)", bar: true, run: openAddImage });
+// the dialog (CTA's "Add Image": Keep Parent Transform + Import), plus "pick an object on the canvas"
+export function AddImageDialog() {
+  const st = useAddImg(), sc = useApp((s) => s.doc.scene); if (!st.bone) return null;
+  const ch = fbTarget(sc), m = ch ? fbMod(sc, ch) : null, b = m ? (JSON.parse(String(m.p.bones || "[]")) as { id: string; n: string }[]).find((q) => q.id === st.bone) : null;
+  const close = () => useAddImg.setState({ bone: null });
+  return <div className="ai-bg" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}><div className="ai-dlg" data-addimg>
+    <div className="ai-t">Add Image · {b?.n ?? "bone"}</div>
+    <label className="prop chk"><input type="checkbox" className="ai-keep" checked={st.keep} onChange={(e) => setKeep(e.target.checked)} /><span>Keep Parent Transform</span></label>
+    <p className="dim">On: the picture fills the bone's layer's picture box - a PNG saved on the parent's canvas lands exactly in place. Off: its own size, on the bone's joint.</p>
+    <div className="ai-btns">
+      <label className="ai-file be-makebtn">Image file… (PNG / JPEG / SVG)<input type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => { const f = [...(e.target.files ?? [])], bone = st.bone!; close(); if (f.length) void addFilesToBone(f, bone); }} /></label>
+      <button className="ai-pick" onClick={() => { useAddImg.setState({ picking: st.bone, bone: null }); S().say("Add Image: click the object on the canvas that should go on the bone (right-click = cancel)"); repaint(); }}>Pick an object on the canvas</button>
+      <button className="ai-cancel" onClick={close}>Cancel</button>
+    </div>
+    <p className="dim">Quicker: drag a PNG / SVG file straight onto the bone.</p>
+  </div></div>;
 }

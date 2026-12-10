@@ -1810,3 +1810,18 @@ REPLACED - ui/charMask.tsx and tests/browser/cmask.cjs removed; core/charMask.ts
   - Guide char-mask rewritten (Mask Editor layers flow). Tests: browser p3layers.cjs (new: picture -> bones -> L -> lasso -> Remove
     Background -> eraser on Root -> only the arm layer turns; pixel alpha checks); p3bones / p2layers / p0fix / p1windows / springed /
     v6b-animate / guidesanim / k4tools pass.
+
+P3 STEP 3 2026-12-10: Add Image to a bone (CTA ＋ Add Image + Keep Parent Transform; G3 video: the new layer "<Bone>_Layer" at the top
+holds that bone and the bones below it).
+  - core/layerMask.ts: addImageToBone(char, bone, texture, keep) (toCharGroup if a lone picture; keep = the bone's layer's picture box
+    (geom, t, fill ox / oy), else own size x the parent's pixel scale at the bone's head; extra.lmask.src = it; takeBones moves the bone +
+    its same-layer descendants); objectToBone(char, bone, obj, world) (reparents a scene object into the character keeping its world
+    matrix (tOfAff), on top; refused for the character / its ancestors).
+  - ui/layerMask.tsx: useAddImg { bone (dialog open), keep (localStorage t2.addImgKeep, default on), picking }; AddImageDialog (overlay):
+    Keep Parent Transform, "Image file…" (PNG / JPEG / SVG input), "Pick an object on the canvas" (boneHooks.picking / pick: the next
+    Bone Editor click on an object; right-click cancels via finish -> cancelPick), Cancel; addFilesToBone (a picture -> addImageToBone; an
+    SVG -> artFromSvg placed at the bone's joint, 0.4 size, objectToBone). registerBoneAction "addimg" (🖼, toolbar + menu); Layer Manager ＋
+    (a bone selected). boneEditTool.dropFiles: a file dropped within 16 px of a bone = boneHooks.drop.
+  - Tests: browser p3addimg.cjs (new: ＋ dialog + Keep Parent Transform lands on Root's box + the glove turns with the hand, a PNG dropped
+    on the upper arm, pick a scene object onto the neck keeping its world matrix); p3layers / p3bones / p2layers / p0fix / p1windows /
+    springed pass.

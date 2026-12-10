@@ -4,6 +4,7 @@
 // original picture + a mask PNG where white = hidden): the layer shows src minus the mask. Remove Background = the layer's visible part
 // is hidden in the layer it was made from ("from"), so the limb is cut out of the body.
 import type { GroupNode, Id, Scene, ShapeNode, Texture } from "./types";
+import { affInv, affMul, type Aff } from "./geom";
 import { uid } from "./doc";
 import { fbDef, isBoneChar, type FBone, type FPin } from "./freeBones";
 import { charMod } from "./boneChar";
@@ -67,4 +68,37 @@ export function cutFromParent(parentMask: Cv, src: Cv, childMask: Cv): Cv {
   const pm = canvas(W, H), px = pm.getContext("2d")!; px.drawImage(parentMask, 0, 0);
   const d = x.getImageData(0, 0, W, H), o = px.getImageData(0, 0, W, H); for (let i = 3; i < d.data.length; i += 4) if (d.data[i] > 24) { o.data[i - 3] = o.data[i - 2] = o.data[i - 1] = 255; o.data[i] = Math.max(o.data[i], d.data[i]); }
   px.putImageData(o, 0, 0); return pm;
+}
+
+// ---------------- P3 step 3: Add Image to a bone (CTA: select the bone, ＋ Add Image, Keep Parent Transform) ----------------
+// the new layer "<Bone>_Layer" goes to the TOP of the list (in front) and takes the bone + the bones below it in its layer (CTA's
+// LArm_Layer holds LArm, LForearm, LHand). keep = Keep Parent Transform: the image fills the bone's layer's picture box (a PNG saved on
+// the parent's canvas lands in place); off = at its own size (the parent's pixel scale), centred on the bone's joint.
+const tOfAff = (m: Aff) => { const sx = Math.hypot(m[0], m[1]) || 1e-9; return { x: m[4], y: m[5], rot: (Math.atan2(m[1], m[0]) * 180) / Math.PI, sx, sy: (m[0] * m[3] - m[1] * m[2]) / sx }; };
+function takeBones(s: Scene, charId: Id, boneId: string, layer: Id): Scene {
+  const m = charMod(s, charId); if (!m) return s; const def = fbDef(m.p), b = def.bones.find((q) => q.id === boneId); if (!b) return s;
+  const move = new Set([b.id]); let grew = true; while (grew) { grew = false; for (const q of def.bones) if (!move.has(q.id) && q.par && move.has(q.par) && q.l === b.l) { move.add(q.id); grew = true; } }
+  return writeBP(s, charId, def.bones.map((q) => (move.has(q.id) ? { ...q, l: layer } : q)));
+}
+export function addImageToBone(s: Scene, charId: Id, boneId: string, tex: Texture & { kind: "image" }, keep: boolean): { scene: Scene; layer: Id } | null {
+  let out = s; if (!isBoneChar(out.nodes[charId])) { if (!out.nodes[charId] || out.nodes[charId].kind === "group") return null; out = toCharGroup(out, charId).scene; }
+  const m = charMod(out, charId), g = out.nodes[charId] as GroupNode; if (!m) return null; const b = fbDef(m.p).bones.find((q) => q.id === boneId); if (!b) return null;
+  const par = b.l ? layerPicture(out, b.l) : null, id = uid("s");
+  let geom: ShapeNode["geom"], t: ShapeNode["t"], fill: ShapeNode["fill"];
+  if (keep && par) { const pg = par.n.geom as { w: number; h: number }; geom = { type: "rect", w: pg.w, h: pg.h }; t = { ...par.n.t }; fill = { type: "texture", tex: tex.id, scale: pg.w, angle: 0, ox: par.ox, oy: par.oy, bg: null, tint: "#ffffff", tintAmount: 0 }; }
+  else { const k = par ? par.k : 1, w = tex.w * k, h = tex.h * k; geom = { type: "rect", w, h }; t = { x: b.h[0], y: b.h[1], rot: 0, sx: 1, sy: 1 }; fill = { type: "texture", tex: tex.id, scale: w, angle: 0, ox: -w / 2, oy: -h / 2, bg: null, tint: "#ffffff", tintAmount: 0 }; }
+  const n = { id, kind: "shape", name: b.n + "_Layer", parent: charId, visible: true, locked: false, opacity: 1, depth: g.depth, t, geom, fill, stroke: null, extra: { lmask: { src: tex.id } } } as unknown as ShapeNode;
+  out = { ...out, textures: { ...(out.textures ?? {}), [tex.id]: tex }, nodes: { ...out.nodes, [id]: n, [charId]: { ...(out.nodes[charId] as GroupNode), children: [...(out.nodes[charId] as GroupNode).children, id] } } };
+  return { scene: takeBones(out, charId, boneId, id), layer: id };
+}
+// a scene object (a drawing, a picture, a group) onto a bone: it joins the character as that bone's layer, staying exactly where it is
+export function objectToBone(s: Scene, charId: Id, boneId: string, objId: Id, world: (s: Scene, id: Id) => Aff): { scene: Scene; layer: Id } | null {
+  let out = s; const o = out.nodes[objId]; if (!o || objId === charId) return null;
+  for (let q = out.nodes[charId]; q; q = q.parent ? out.nodes[q.parent] : undefined!) if (q.id === objId) return null;      // not the character itself / one holding it
+  if (!isBoneChar(out.nodes[charId])) { if (!out.nodes[charId] || out.nodes[charId].kind === "group") return null; out = toCharGroup(out, charId).scene; }
+  const local = affMul(affInv(world(out, charId)), world(out, objId)), nodes = { ...out.nodes }, oldPar = o.parent;
+  if (oldPar && nodes[oldPar]?.kind === "group") nodes[oldPar] = { ...(nodes[oldPar] as GroupNode), children: (nodes[oldPar] as GroupNode).children.filter((c) => c !== objId) };
+  nodes[objId] = { ...o, parent: charId, t: tOfAff(local) }; nodes[charId] = { ...(nodes[charId] as GroupNode), children: [...(nodes[charId] as GroupNode).children.filter((c) => c !== objId), objId] };
+  out = { ...out, nodes, root: oldPar ? out.root : out.root.filter((r) => r !== objId) };
+  return { scene: takeBones(out, charId, boneId, objId), layer: objId };
 }

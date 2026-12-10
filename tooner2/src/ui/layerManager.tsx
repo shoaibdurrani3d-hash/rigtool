@@ -15,7 +15,7 @@ import { deleteSelection } from "../core/doc";
 import { pictureOf } from "../core/charMask";
 import { charThumb } from "../core/myChars";
 import { boneOps, curLayer, fbMod, fbTarget, selectBone, useBoneEd } from "./boneEditor";
-import { duplicateLayerAndMask } from "./layerMask";
+import { duplicateLayerAndMask, openAddImage } from "./layerMask";
 
 type Size = "s" | "m" | "l";
 interface LM { fold: Record<string, boolean>; size: Size; menu: boolean; set: (p: Partial<LM>) => void }
@@ -106,7 +106,7 @@ export function LayerManagerPanel() {
     <div className="lm-btns">
       <button disabled title="Edit the image (in-app paint / an external app) - P3">🖼</button>
       <button data-lm="duplayer" disabled={!boneHere} title="Duplicate Layer (a bone selected): its layer's picture becomes a new layer with this bone and the bones below it - the Mask Editor opens on it (L)" onClick={duplicateLayerAndMask}>⧉</button>
-      <button disabled title="Add an image to the selected bone - P3">＋</button>
+      <button data-lm="addimg" disabled={!boneHere} title="Add Image to the selected bone: a new layer at the top with this bone and the bones below it (Keep Parent Transform) - or drop a PNG / SVG on the bone" onClick={openAddImage}>＋</button>
       <button data-lm="delete" disabled={!isChar || boneHere || !selLayers.length || selLayers.length >= layers.length} title="Delete the selected layers (and their bones)" onClick={() => { useBoneEd.getState().set({ sel: null }); S().setScene(deleteLayers(S().doc.scene, target, selLayers, deleteSelection), "Delete layer"); S().select([target]); }}>✕</button>
     </div>
   </div>;
