@@ -41,9 +41,14 @@ export interface BonePose { H: [number, number]; T: [number, number]; a: number;
 export type SpringOff = Map<string, [number, number, number, number]>;      // dA (rad), length ratio, head dx, dy
 export function poseFb(def: FbDef, p: Modifier["p"], sp?: SpringOff | null): Map<string, BonePose> {
   const out = new Map<string, BonePose>(), by = new Map(def.bones.map((b) => [b.id, b]));
-  for (const b of boneOrder(def.bones)) {
-    const P = b.par ? by.get(b.par) : undefined, PP = P ? out.get(P.id) : undefined, a0 = Math.atan2(b.t[1] - b.h[1], b.t[0] - b.h[0]), L0 = Math.max(1e-6, Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]));
-    const o = sp?.get(b.id), pa0 = P ? Math.atan2(P.t[1] - P.h[1], P.t[0] - P.h[0]) : 0, dAp = PP ? PP.a - pa0 : 0;
+  for (const b of boneOrder(def.bones)) { const P = b.par ? by.get(b.par) : undefined; out.set(b.id, poseOne(b, P, P ? out.get(P.id) : undefined, p, sp?.get(b.id))); }
+  return out;
+}
+// one bone posed from its parent's pose (PP) - the FK step of poseFb (the spring stepper runs it bone by bone, parents first)
+export function poseOne(b: FBone, P: FBone | undefined, PP: BonePose | undefined, p: Modifier["p"], o?: [number, number, number, number]): BonePose {
+  {
+    const a0 = Math.atan2(b.t[1] - b.h[1], b.t[0] - b.h[0]), L0 = Math.max(1e-6, Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]));
+    const pa0 = P ? Math.atan2(P.t[1] - P.h[1], P.t[0] - P.h[0]) : 0, dAp = PP ? PP.a - pa0 : 0;
     let H: [number, number];
     if (P && PP && connected(b, P)) H = [PP.T[0], PP.T[1]];
     else if (P && PP) { const c = Math.cos(dAp), s = Math.sin(dAp), x = b.h[0] - P.h[0], y = b.h[1] - P.h[1]; H = [PP.H[0] + c * x - s * y, PP.H[1] + s * x + c * y]; }
@@ -55,9 +60,8 @@ export function poseFb(def: FbDef, p: Modifier["p"], sp?: SpringOff | null): Map
     const ca = Math.cos(a), sa = Math.sin(a), c0 = Math.cos(-a0), s0 = Math.sin(-a0);
     const S: Aff = [sc * c0, s0, -sc * s0, c0, 0, 0];      // Sx(sc) * R(-a0): columns
     const R: Aff = [ca, sa, -sa, ca, H[0], H[1]], M = affMul(R, S), D = affMul(M, [1, 0, 0, 1, -b.h[0], -b.h[1]]);
-    out.set(b.id, { H, T, a, D });
+    return { H, T, a, D };
   }
-  return out;
 }
 // the skin data the warp blends with: 10 numbers per bone (D, rest head, rest tip) + the pins (identity, a zero-length segment);
 // k = falloff power (Soft 1 = 2.5 smooth, 0 = 7 sharp), eps = softening
@@ -158,6 +162,12 @@ export function worldAt(s: Scene, id: Id, k: number): Aff {
   while (n && d++ < 999) { m = affMul(affOf(poseNode(s, n, k).t), m); n = n.parent ? s.nodes[n.parent] : undefined; }
   return m;
 }
+// owner 2026-12-10 (the timeline showed "? turn" rows): the keys of bones that are gone go with them
+export function pruneBoneKeys(s: Scene, modId: string, bones: FBone[]): Scene {
+  const tr = s.anim?.tracks[MODK + modId]; if (!tr) return s; const ids = new Set(bones.map((b) => b.id)), nt: typeof tr = {}; let gone = false;
+  for (const k in tr) { const mm = /^p\.[rsxy]_(.+)$/.exec(k); if (mm && !ids.has(mm[1])) { gone = true; continue; } nt[k] = tr[k]; }
+  return gone ? { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [MODK + modId]: nt } } } : s;
+}
 // a modifier's settings at frame k (its keyed settings applied)
 export function modPAt(s: Scene, m: Modifier, k: number): Modifier["p"] {
   const tr = s.anim?.tracks[MODK + m.id]; if (!tr) return m.p; const p = { ...m.p };
@@ -172,8 +182,10 @@ function cacheFor(s: Scene, key: string, frames: number, run: () => Map<string, 
   let hit = m.get(key); if (!hit || hit.n < frames) { if (m.size > 40) m.clear(); hit = { out: run(), n: frames }; m.set(key, hit); }
   return hit.out;
 }
-const chainKey = (s: Scene, id: Id) => { const ids: unknown[] = []; let n: SceneNode | undefined = s.nodes[id], d = 0; while (n && d++ < 99) { ids.push(n.id, n.t); n = n.parent ? s.nodes[n.parent] : undefined; } return JSON.stringify(ids); };
-const staticP = (p: Modifier["p"]) => JSON.stringify(Object.entries(p).filter(([k]) => !/^(r|s|x|y)_/.test(k) && k !== "intensity"));
+// owner 2026-12-10 (playback at 3 fps): the posed scene carries this frame's keyed values - they must not be in the key (the keys are, via
+// the anim object the cache hangs on), or every frame re-simulated every frame
+const chainKey = (s: Scene, id: Id) => { const ids: unknown[] = []; let n: SceneNode | undefined = s.nodes[id], d = 0; while (n && d++ < 99) { const tr = s.anim?.tracks[n.id]; ids.push(n.id, tr ? Object.entries(n.t).filter(([k]) => !tr["t." + k]?.length) : n.t); n = n.parent ? s.nodes[n.parent] : undefined; } return JSON.stringify(ids); };
+const staticP = (p: Modifier["p"], s?: Scene, mid?: string) => { const tr = mid ? s?.anim?.tracks[MODK + mid] : undefined; return JSON.stringify(Object.entries(p).filter(([k]) => !/^(r|s|x|y)_/.test(k) && k !== "intensity" && !tr?.["p." + k]?.length)); };
 
 // one step of every spring bone: the bones' world matrix W now and the settings p now -> the spring offsets (per bone [dA, length ratio,
 // head dx, dy]); the state (tips / heads in world space) lives in the closure. The timeline sim steps it frame by frame; the Spring
@@ -186,10 +198,11 @@ export function springStepper(def: FbDef, groups: SpringGroup[]): (W: Aff, p: Mo
     const Wi = affInv(W), dt = 1 / fps / SUB; let last: SpringOff = new Map();
 
       for (let sub = 0; sub < (warm ? 1 : SUB); sub++) {
-        const off: SpringOff = new Map();
+        const off: SpringOff = new Map(), posed = new Map<string, BonePose>();      // owner 2026-12-10 (playback crawled): each bone posed once per step, from its parent's sprung pose
         for (const b of order) {
-          const g = gOf.get(b.id); if (!g) continue;
-          const pose = poseFb({ ...def, bones: def.bones.filter((q) => q.id === b.id || isAncestor(by, q.id, b.id)) }, p, off).get(b.id)!;      // driven by its (sprung) parents
+          const P = b.par ? by.get(b.par) : undefined, PP = P ? posed.get(P.id) : undefined, g = gOf.get(b.id);
+          if (!g) { posed.set(b.id, poseOne(b, P, PP, p)); continue; }
+          const pose = poseOne(b, P, PP, p);      // driven by its (sprung) parents
           const Hd = affApply(W, pose.H[0], pose.H[1]), Td = affApply(W, pose.T[0], pose.T[1]), ad = Math.atan2(Td[1] - Hd[1], Td[0] - Hd[0]), Ld = Math.hypot(Td[0] - Hd[0], Td[1] - Hd[1]);
           let S = st.get(b.id); if (!S) { S = { p: [Td[0], Td[1]], q: [Td[0], Td[1]], hp: [Hd[0], Hd[1]], hq: [Hd[0], Hd[1]] }; st.set(b.id, S); }
           const ph = physOf(g), damp = Math.min(0.9, 2 * ph.z * ph.w * dt), w2 = ph.w * ph.w * dt * dt, gy = ph.g * Ld * dt * dt;
@@ -203,7 +216,7 @@ export function springStepper(def: FbDef, groups: SpringGroup[]): (W: Aff, p: Mo
           tx = H[0] + Math.cos(a) * L; ty = H[1] + Math.sin(a) * L; S.q = S.p; S.p = [tx, ty];
           if (warm) S.q = S.p;
           const h0 = affApply(Wi, Hd[0], Hd[1]), h1 = affApply(Wi, H[0], H[1]);
-          off.set(b.id, [rel, Ld > 1e-9 ? L / Ld : 1, h1[0] - h0[0], h1[1] - h0[1]]);
+          off.set(b.id, [rel, Ld > 1e-9 ? L / Ld : 1, h1[0] - h0[0], h1[1] - h0[1]]); posed.set(b.id, poseOne(b, P, PP, p, off.get(b.id)));
         }
         last = off;
       }
@@ -212,7 +225,7 @@ export function springStepper(def: FbDef, groups: SpringGroup[]): (W: Aff, p: Mo
 }
 // simulate the spring groups of a free-bones modifier over frames 0..N: per spring bone per frame [dA, len ratio, head dx, dy]
 export function springSim(s: Scene, m: Modifier, N: number, fps: number): Map<string, Float32Array> {
-  const target = m.targets[0], key = m.id + "|" + staticP(m.p) + "|" + chainKey(s, target) + "|" + fps;
+  const target = m.targets[0], key = m.id + "|" + staticP(m.p, s, m.id) + "|" + chainKey(s, target) + "|" + fps;
   return cacheFor(s, key, N, () => {
     const def = fbDef(m.p), groups = springGroups(m.p).filter((g) => g.bones.length), out = new Map<string, Float32Array>(); if (!groups.length || !def.bones.length) return out;
     const stepper = springStepper(def, groups);
@@ -223,7 +236,6 @@ export function springSim(s: Scene, m: Modifier, N: number, fps: number): Map<st
     return out;
   });
 }
-function isAncestor(by: Map<string, FBone>, a: string, b: string): boolean { let q = by.get(b), d = 0; while (q?.par && d++ < 200) { if (q.par === a) return true; q = by.get(q.par); } return false; }
 // the spring offsets at frame f (between whole frames: blended)
 export const LIVE_SPRING = new Map<string, SpringOff>();      // the Spring Editor's live Preview: modifier id -> the offsets now
 export function springAt(s: Scene, m: Modifier, f: number, fps: number): SpringOff | null {

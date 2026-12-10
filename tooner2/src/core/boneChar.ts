@@ -8,7 +8,7 @@ import { affApply, affInv, affMul, worldAff } from "./geom";
 import { newAnim } from "./anim";
 import { newMod, type Modifier } from "./mods";
 import { targetBox, bonesOf } from "./deform";
-import { fbDef, isBoneChar, type FBone, type FPin } from "./freeBones";
+import { fbDef, isBoneChar, pruneBoneKeys, type FBone, type FPin } from "./freeBones";
 
 const uid = () => "b" + Date.now().toString(36).slice(-4) + Math.floor(Math.random() * 1296).toString(36);
 // the next free Bone_N name (Cartoon Animator's naming; motion files match bones by these names)
@@ -32,7 +32,7 @@ const midBone = (B: { x0: number; y0: number; x1: number; y1: number }, n: strin
   const cx = (B.x0 + B.x1) / 2, cy = (B.y0 + B.y1) / 2, L = Math.max(4, (B.y1 - B.y0) * 0.25, Math.max(B.x1 - B.x0, B.y1 - B.y0) * 0.1), r = (v: number) => Math.round(v * 100) / 100;      // a quarter of its height (a thin part: a tenth of its length)
   return { id: uid(), n, par: null, h: [r(cx), r(cy)], t: [r(cx), r(cy - L)], ...(l ? { l } : {}) };
 };
-const putBones = (s: Scene, m: Modifier, bones: FBone[]): Scene => ({ ...s, mods: (s.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: { ...q.p, bones: JSON.stringify(bones) } } : q)) });
+const putBones = (s: Scene, m: Modifier, bones: FBone[]): Scene => pruneBoneKeys({ ...s, mods: (s.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: { ...q.p, bones: JSON.stringify(bones) } } : q)) }, m.id, bones);
 export const charMod = (s: Scene, target: Id): Modifier | null => bonesOf(s, target)[0] ?? (s.mods ?? []).find((m) => m.type === "bones" && m.targets[0] === target) ?? null;
 // Make Bone Character: a group -> its children become layers, each with one bone in its middle (a layer that has bones keeps them);
 // any other object -> one bone in its middle (if it has none). Bones it already had stay (they bend every layer).

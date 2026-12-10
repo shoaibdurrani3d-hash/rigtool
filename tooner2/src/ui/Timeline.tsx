@@ -46,7 +46,7 @@ function specialRows(scene: Scene): SRow[] {
 // V6b: a free-bones modifier's keyed bones (turn / length / move), named after the bones
 function boneRows(scene: Scene, m: { id: string; type: string; p: Record<string, unknown> }): SRow["ps"] {
   if (m.type !== "bones") return []; const tr = scene.anim?.tracks[MODK + m.id] ?? {}, names = new Map(fbDef(m.p as never).bones.map((b) => [b.id, b.n])), what: Record<string, string> = { r: "turn", s: "length", x: "move x", y: "move y" };
-  return Object.keys(tr).filter((k) => /^p\.[rsxy]_/.test(k)).sort().map((k) => ({ pid: k, label: `🦴 ${names.get(k.slice(4)) ?? "?"} ${what[k[2]]}`, step: k[2] === "s" ? 0.01 : 0.1, kind: "num" as const }));
+  return Object.keys(tr).filter((k) => /^p\.[rsxy]_/.test(k)).sort().map((k) => ({ pid: k, label: `🦴 ${names.get(k.slice(4)) ?? "(deleted bone)"} ${what[k[2]]}`, step: k[2] === "s" ? 0.01 : 0.1, kind: "num" as const }));
 }
 export const tl = { sel: [] as KSel[], focus: false, scaling: false, clear: () => {}, selectAll: () => {} };
 // the property being worked on: its bone / object lights up on the canvas (a character bone row selects that bone for the Pose tool)

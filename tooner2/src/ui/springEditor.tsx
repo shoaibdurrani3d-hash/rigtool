@@ -232,6 +232,7 @@ export function springTool(): ToolHandler {
       }
     },
     key(e) { if ((e.key === "Delete" || e.key === "Backspace") && SE().gsel && !SE().preview) { springOps.removeGroup(); return true; } return false; },
+    finish: () => { if (!SE().preview) return false; drag = null; setPreview(false); S().say("Preview off"); return true; },      // owner 2026-12-10: right-click ends Preview
     overlay(x, px) {
       const sc = S().doc.scene, target = springTarget(sc), m = target ? fbMod(sc, target) : null; if (!target) return;
       const gs = groupsOf(m), col = (id: string) => gs.find((g) => g.bones.includes(id))?.color ?? "#9aa3b5";

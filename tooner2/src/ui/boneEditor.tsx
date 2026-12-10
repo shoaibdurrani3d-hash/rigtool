@@ -14,7 +14,7 @@ import type { Id, Scene } from "../core/types";
 import { newMod, type Modifier } from "../core/mods";
 import { affApply, affInv, worldAff } from "../core/geom";
 import { bonesOf, ffdParts, targetBox } from "../core/deform";
-import { boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, skinPoint, springAt, type FBone, type FPin } from "../core/freeBones";
+import { boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, pruneBoneKeys, skinPoint, springAt, type FBone, type FPin } from "../core/freeBones";
 import { layerBox, layersOf, makeBoneChar, nextBoneName } from "../core/boneChar";
 import { isLocked } from "../core/doc";
 import { layerPicture } from "../core/layerMask";
@@ -54,7 +54,7 @@ function ensureMod(sc: Scene, target: Id): { scene: Scene; m: Modifier } {
   const n = newMod("bones", [target]); return { scene: { ...sc, anim: sc.anim ?? newAnim(), mods: [...(sc.mods ?? []), n] }, m: n };
 }
 export const setP = (sc: Scene, id: string, patch: Partial<Modifier["p"]>): Scene => ({ ...sc, mods: (sc.mods ?? []).map((m) => (m.id === id ? { ...m, p: { ...m.p, ...patch } as Modifier["p"] } : m)) });
-const writeBones = (sc: Scene, id: string, bones: FBone[]) => setP(sc, id, { bones: JSON.stringify(bones.map((b) => ({ ...b, h: b.h.map((v) => Math.round(v * 100) / 100), t: b.t.map((v) => Math.round(v * 100) / 100) }))) });
+const writeBones = (sc: Scene, id: string, bones: FBone[]) => pruneBoneKeys(setP(sc, id, { bones: JSON.stringify(bones.map((b) => ({ ...b, h: b.h.map((v) => Math.round(v * 100) / 100), t: b.t.map((v) => Math.round(v * 100) / 100) }))) }), id, bones);
 const writePins = (sc: Scene, id: string, pins: FPin[]) => setP(sc, id, { pins: JSON.stringify(pins.map((q) => q.map((v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)))) });
 // a pose value key at the playhead (eased in / out like Cartoon Animator's default)
 export function keyBone(sc: Scene, modId: string, prop: string, f: number, v: number): Scene {
@@ -237,7 +237,8 @@ export function boneEditTool(): ToolHandler {
     },
     busy: () => true,
     cancel() { if (drag) S().preview(drag.base); drag = null; chain = null; press = null; },
-    finish: () => { live(); if (boneHooks.picking?.()) { boneHooks.cancelPick?.(); return true; } if (BE().preview) return false;
+    finish: () => { live(); if (boneHooks.picking?.()) { boneHooks.cancelPick?.(); return true; }
+      if (BE().preview) { holdPv = null; exitBonePreview(); S().say("Preview off"); repaint(); return true; }      // owner 2026-12-10: right-click ends Preview
       if (chain) { endChain(); return true; }      // P3: the chain ends, Add Bone stays on (CTA)
       const md = BE().mode; if (md === "add" || md === "pin" || md === "xform" || md === "connect") { BE().set({ mode: "edit" }); repaint(); return true; }      // right-click again = the tool is done (no Esc)
       return false; },
