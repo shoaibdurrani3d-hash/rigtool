@@ -11,7 +11,7 @@ import { skinMode } from "../core/skin";
 import { focusStat } from "../core/anim";
 import { onSnapChange, setSnap, snapOpts } from "./snap";
 import { toolsFor, useCharMode } from "./charMode";
-import { WindowsMenu } from "./editorWindows";
+import { RailEditors, WindowsMenu } from "./editorWindows";
 
 export function TopBar() {
   const mode = useApp((s) => s.mode), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name), h = useApp((s) => s.history);
@@ -146,6 +146,7 @@ export function Toolbar() {
             <span className="rail-hidden">{list.map((t) => <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} tabIndex={-1} aria-hidden onClick={() => useApp.setState({ tool: t.id })} />)}</span>
           </div>);
       })}
+      <RailEditors />
     </div>
   );
 }

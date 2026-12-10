@@ -12,7 +12,7 @@ import type { GroupNode, Id, Scene, SceneNode } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import { targetBox } from "../core/deform";
-import { GROUP_COLORS, LIVE_SPRING, SPRING_PRESETS, fbDef, springGroups, springOf, springStepper, type SpringGroup, type SpringSet } from "../core/freeBones";
+import { GROUP_COLORS, LIVE_SPRING, SPRING_PRESETS, charOf, fbDef, springGroups, springOf, springStepper, type SpringGroup, type SpringSet } from "../core/freeBones";
 import { SPRING_TEMPLATES, addSpringTemplate, templateSvg } from "../core/springTemplates";
 import { groupNodes, updateNodes, uid } from "../core/doc";
 import { rootOf, setKey } from "../core/anim";
@@ -34,6 +34,7 @@ const repaint = () => (window as unknown as { __t2overlay?: () => void }).__t2ov
 export function springTarget(sc: Scene): Id | null {
   const id0 = S().selection[0]; if (!id0 || !sc.nodes[id0]) return null; const id = unNull(sc, id0);
   if (fbMod(sc, id)) return id;
+  const ch = charOf(sc, id); if (ch && fbMod(sc, ch)) return ch;      // P2: a layer of a bone character = the character's bones
   const walk = (q: Id): Id | null => { const n = sc.nodes[q]; if (!n || n.kind !== "group") return null; for (const c of n.children) { if (fbMod(sc, c)) return c; const r = walk(c); if (r) return r; } return null; };
   return walk(id) ?? id;
 }

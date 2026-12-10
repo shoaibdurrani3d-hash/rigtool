@@ -8,6 +8,7 @@ import { ffdTool, FfdPanel } from "../ui/ffdEditor";
 import { boneEditTool, bonePoseTool, BonePanel } from "../ui/boneEditor";
 import { springTool, SpringPanel } from "../ui/springEditor";
 import { charMaskTool, CharMaskPanel } from "../ui/charMask";
+import { LayerManagerPanel } from "../ui/layerManager";
 import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
@@ -21,6 +22,8 @@ registerEditors("animate", [
   { id: "fpose", title: "Pose bones", icon: "🤸", guide: "fb-pose", Body: () => <BonePanel pose /> },
   { id: "spring", title: "Spring Editor", icon: "🌀", guide: "spring-editor", Body: () => <SpringPanel /> },
   { id: "cmask", title: "Mask Editor", icon: "🎭", guide: "char-mask", Body: () => <CharMaskPanel /> },
+  // P2: the Layer Manager is a window, not a tool (docked on the right next to Scene; 🗂 on the rail; opens with the Bone Editor the first time)
+  { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, dock: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },
 ]);
 
 function Panel() {

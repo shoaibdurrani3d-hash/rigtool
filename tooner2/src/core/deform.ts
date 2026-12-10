@@ -10,7 +10,7 @@ import { poseNode } from "./anim";
 import { physicsAt } from "./physics";
 import type { Modifier } from "./mods";
 import { fieldOf, ffdPoint, layerOf, layerPts, type FfdPart } from "./ffd";
-import { fbDef, fbSkin, ffdSpringPts, modPAt, poseFb, restrictSkin, skinPoint, springAt, type SkinBind } from "./freeBones";
+import { fbDef, fbSkin, ffdSpringPts, modPAt, poseFb, restrictSkin, skinBindFor, skinPoint, springAt } from "./freeBones";
 
 export interface DefCtx { m: Modifier; target: Id; i: number }
 export interface DefOut { geom: Geom; fill?: Paint | null; stroke?: Stroke | null }
@@ -118,7 +118,7 @@ export function ffdSetIndex(s: Scene): Map<Id, Modifier[]> {
 export const bonesOf = (s: Scene, target: Id): Modifier[] => (s.mods ?? []).filter((m) => m.type === "bones" && m.on && m.targets[0] === target);
 // the layers' point moves at frame f (intensity applied, the resting ones left out; Spring on FFD added) + the box + the free bones (V6b):
 // what the cage warp / the CPU path need
-export type TargetWarp = { B: Box; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number; q?: number; ids?: string[]; pars?: string[] } };      // q = Bone Editor Subdivision density (mesh detail 1..3)
+export type TargetWarp = { B: Box; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number; q?: number; ids?: string[]; pars?: string[]; lay?: string[] } };      // q = Bone Editor Subdivision density (mesh detail 1..3)
 export function ffdParts(s: Scene, target: Id, f: number): TargetWarp | null {
   const list = ffdLayersOf(s, target), bl = bonesOf(s, target); if (!list.length && !bl.length) return null;
   const ls: FfdPart[] = [], B = list.length ? ffdBox(s, target, list) : targetBox(s, target), asp = (B.x1 - B.x0) / (B.y1 - B.y0 || 1) || 1, fps = s.anim?.fps ?? 24;      // asp: arc in-betweens turn in the real shape
@@ -181,7 +181,7 @@ function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number,
     case "bones":
     case "ffd": {      // V6: every FFD layer of the target at once (they add) after its free bones, applied by the first one; the others pass
       if ([...bonesOf(s, c.target), ...ffdLayersOf(s, c.target)][0]?.id !== c.m.id) return sp;
-      const P = ffdParts(s, c.target, f); if (!P) return sp; const F = fieldOf(P.ls), K = P.fb ? restrictSkin(P.fb, (shape.extra as { fbBind?: SkinBind } | undefined)?.fbBind) : undefined;      // a Character Mask part: only its bone
+      const P = ffdParts(s, c.target, f); if (!P) return sp; const F = fieldOf(P.ls), K = P.fb ? restrictSkin(P.fb, skinBindFor(s, c.target, shape.id, shape.extra, P.fb)) : undefined;      // a bone character's layer: only its own bones (P2); a Character Mask part: only its bone
       return mapPaths(dense(sp, 8), (x, y) => { let q: [number, number] = [x, y]; if (K) q = skinPoint(K, q[0], q[1]); return F ? ffdPoint(F, P.B, q[0], q[1]) : q; });
     }
     case "lattice": {

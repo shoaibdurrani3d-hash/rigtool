@@ -9,10 +9,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useApp } from "./store";
 import { GuideButton } from "./guideView";
 
-export interface EditorDef { id: string; title: string; icon: string; guide: string; Body: () => ReactNode }
+// tool = false: a window that is not a canvas tool (P2 Layer Manager: clicking it keeps the tool); dock = where it docks the first time;
+// rail = a button for it on the tool rail; opensWith = it opens (once, the first time) when one of these tools is picked
+export interface EditorDef { id: string; title: string; icon: string; guide: string; Body: () => ReactNode; tool?: boolean; dock?: "left" | "right"; rail?: boolean; opensWith?: string[]; w?: number; h?: number }
 type Side = "left" | "right";
-export interface Win { open: boolean; dock: Side | null; x: number; y: number; w: number; h: number; collapsed: boolean; z: number }
-interface Layout { wins: Record<string, Win>; right: string | null }      // right = the tab shown in the right side bar (null = Scene)
+export interface Win { open: boolean; dock: Side | null; x: number; y: number; w: number; h: number; collapsed: boolean; z: number; seen?: boolean }      // seen = opened once (opensWith)
+interface Layout { wins: Record<string, Win>; right: string | null; left?: string | null }      // right = the tab shown in the right side bar (null = Scene); left = a non-tool editor shown on the left
 interface WM { layouts: Record<string, Layout>; drop: Side | null; top: number; dragging: string | null }
 const KEY = "t2.editorWins";
 const DEFS: Record<string, EditorDef[]> = {};
@@ -20,16 +22,17 @@ const load = (): Record<string, Layout> => { try { const v = JSON.parse(localSto
 export const useWM = create<WM>(() => ({ layouts: load(), drop: null, top: 1, dragging: null }));
 let saveT = 0;
 const save = () => { clearTimeout(saveT); saveT = window.setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(useWM.getState().layouts)); } catch { /* no storage */ } }, 200); };
-const defWin = (i: number): Win => ({ open: false, dock: "left", x: 300 + i * 28, y: 90 + i * 28, w: 280, h: 560, collapsed: false, z: 0 });
+const defWin = (i: number, d?: EditorDef): Win => ({ open: false, dock: d?.dock ?? "left", x: 300 + i * 28, y: 90 + i * 28, w: d?.w ?? 280, h: d?.h ?? 560, collapsed: false, z: 0 });
 
 export function registerEditors(mode: string, defs: EditorDef[]) { DEFS[mode] = defs; }
 export const editorsOf = (mode: string) => DEFS[mode] ?? [];
 export const isEditor = (mode: string, id: string) => editorsOf(mode).some((d) => d.id === id);
+const isToolEd = (mode: string, id: string) => editorsOf(mode).some((d) => d.id === id && d.tool !== false);      // a canvas tool's editor (not the Layer Manager)
 const curMode = () => useApp.getState().mode;
 export function layoutOf(mode: string): Layout {
   const L = useWM.getState().layouts[mode] ?? { wins: {}, right: null }, wins: Record<string, Win> = {};
-  editorsOf(mode).forEach((d, i) => { wins[d.id] = { ...defWin(i), ...(L.wins?.[d.id] ?? {}) }; });
-  return { wins, right: L.right ?? null };
+  editorsOf(mode).forEach((d, i) => { wins[d.id] = { ...defWin(i, d), ...(L.wins?.[d.id] ?? {}) }; });
+  return { wins, right: L.right ?? null, left: L.left ?? null };
 }
 function patch(mode: string, f: (L: Layout) => Layout) { const L = f(layoutOf(mode)); useWM.setState((s) => ({ layouts: { ...s.layouts, [mode]: L } })); save(); }
 const patchWin = (mode: string, id: string, p: Partial<Win>) => patch(mode, (L) => ({ ...L, wins: { ...L.wins, [id]: { ...L.wins[id], ...p } } }));
@@ -38,11 +41,13 @@ const clampPos = (x: number, y: number, w: number) => [Math.max(-w + 80, Math.mi
 
 // ---------------- what the buttons / menu / tool switches do ----------------
 export const wm = {
-  open(id: string, activate = true) { const mode = curMode(); if (!isEditor(mode, id)) return; patch(mode, (L) => { const w = { ...L.wins[id], open: true, z: front() }; return { ...L, wins: { ...L.wins, [id]: w }, right: w.dock === "right" ? id : L.right }; }); if (activate && useApp.getState().tool !== id) useApp.getState().setTool(id); },
-  close(id: string) { const mode = curMode(); patch(mode, (L) => ({ ...L, wins: { ...L.wins, [id]: { ...L.wins[id], open: false } }, right: L.right === id ? null : L.right })); if (useApp.getState().tool === id) useApp.getState().setTool("select"); },      // owner: closing = back to the Select tool
-  focus(id: string) { const mode = curMode(); patchWin(mode, id, { z: front() }); if (useApp.getState().tool !== id) useApp.getState().setTool(id); },
-  dock(id: string, side: Side) { const mode = curMode(); patch(mode, (L) => ({ ...L, wins: { ...L.wins, [id]: { ...L.wins[id], open: true, dock: side, collapsed: false } }, right: side === "right" ? id : L.right === id ? null : L.right })); if (useApp.getState().tool !== id) useApp.getState().setTool(id); },
-  float(id: string, x?: number, y?: number) { const mode = curMode(); const lr = document.querySelector(".t2-left")?.getBoundingClientRect(); patch(mode, (L) => { const w = L.wins[id]; return { ...L, wins: { ...L.wins, [id]: { ...w, open: true, dock: null, x: x ?? Math.round((lr?.right ?? 240) + 24), y: y ?? Math.max(60, w.y), z: front() } }, right: L.right === id ? null : L.right }; }); },
+  open(id: string, activate = true) { const mode = curMode(); if (!isEditor(mode, id)) return; const tl = isToolEd(mode, id);
+    patch(mode, (L) => { const w = { ...L.wins[id], open: true, seen: true, z: front() }; return { ...L, wins: { ...L.wins, [id]: w }, right: w.dock === "right" ? id : L.right, left: w.dock === "left" ? (tl ? null : id) : L.left }; });
+    if (tl && activate && useApp.getState().tool !== id) useApp.getState().setTool(id); },
+  close(id: string) { const mode = curMode(); patch(mode, (L) => ({ ...L, wins: { ...L.wins, [id]: { ...L.wins[id], open: false } }, right: L.right === id ? null : L.right, left: L.left === id ? null : L.left })); if (isToolEd(mode, id) && useApp.getState().tool === id) useApp.getState().setTool("select"); },      // owner: closing = back to the Select tool
+  focus(id: string) { const mode = curMode(); patchWin(mode, id, { z: front() }); if (isToolEd(mode, id) && useApp.getState().tool !== id) useApp.getState().setTool(id); },
+  dock(id: string, side: Side) { const mode = curMode(), tl = isToolEd(mode, id); patch(mode, (L) => ({ ...L, wins: { ...L.wins, [id]: { ...L.wins[id], open: true, dock: side, collapsed: false } }, right: side === "right" ? id : L.right === id ? null : L.right, left: side === "left" ? (tl ? null : id) : L.left === id ? null : L.left })); if (tl && useApp.getState().tool !== id) useApp.getState().setTool(id); },
+  float(id: string, x?: number, y?: number) { const mode = curMode(); const lr = document.querySelector(".t2-left")?.getBoundingClientRect(); patch(mode, (L) => { const w = L.wins[id]; return { ...L, wins: { ...L.wins, [id]: { ...w, open: true, dock: null, x: x ?? Math.round((lr?.right ?? 240) + 24), y: y ?? Math.max(60, w.y), z: front() } }, right: L.right === id ? null : L.right, left: L.left === id ? null : L.left }; }); },
   toggleCollapse(id: string) { const mode = curMode(); patchWin(mode, id, { collapsed: !layoutOf(mode).wins[id].collapsed }); },
   dockAll() { const mode = curMode(); patch(mode, (L) => ({ ...L, wins: Object.fromEntries(Object.entries(L.wins).map(([k, w]) => [k, { ...w, dock: "left" as const, collapsed: false }])), right: null })); },
   floatAll() { const mode = curMode(), lr = document.querySelector(".t2-left")?.getBoundingClientRect(); let i = 0; patch(mode, (L) => ({ ...L, wins: Object.fromEntries(Object.entries(L.wins).map(([k, w]) => [k, w.open ? { ...w, dock: null, x: Math.round((lr?.right ?? 240) + 24 + 32 * i), y: 70 + 32 * i++, z: front() } : w])), right: null })); },
@@ -53,7 +58,10 @@ export const wm = {
 let subscribed = false;
 function follow() {
   if (subscribed) return; subscribed = true;
-  useApp.subscribe((s, p) => { if (s.tool !== p.tool || s.mode !== p.mode || s.modeReady !== p.modeReady) { if (s.modeReady && isEditor(s.mode, s.tool)) { const w = layoutOf(s.mode).wins[s.tool]; if (!w.open || w.dock === "right" || !w.dock) wm.open(s.tool, false); } } });
+  useApp.subscribe((s, p) => { if (s.tool !== p.tool || s.mode !== p.mode || s.modeReady !== p.modeReady) { if (!s.modeReady) return;
+    if (isEditor(s.mode, s.tool)) { const L = layoutOf(s.mode), w = L.wins[s.tool]; if (!w.open || w.dock === "right" || !w.dock) wm.open(s.tool, false); else if (w.dock === "left" && L.left) patch(s.mode, (q) => ({ ...q, left: null })); }      // a tool editor docked left: its tab is shown
+    for (const d of editorsOf(s.mode)) if (d.opensWith?.includes(s.tool) && !layoutOf(s.mode).wins[d.id].seen) wm.open(d.id, false);      // P2: the Layer Manager opens with the Bone Editor the first time
+  } });
 }
 
 // ---------------- dragging a window (title bar or a tab pulled out) / its edges ----------------
@@ -98,8 +106,9 @@ function DockTabs({ side, shown }: { side: Side; shown: string | null }) {
 export function LeftPanel({ fallback }: { fallback: ReactNode }) {
   const mode = useApp((s) => s.mode), tool = useApp((s) => s.tool); useApp((s) => s.modeReady); useWM((s) => s.layouts);
   useEffect(follow, []);
-  const def = editorsOf(mode).find((d) => d.id === tool), w = def ? layoutOf(mode).wins[def.id] : null, docked = !!(def && w?.open && w.dock === "left");
-  return <><DockTabs side="left" shown={docked ? tool : null} />{docked ? <EditorBody def={def!} /> : fallback}</>;
+  const L = layoutOf(mode), def = editorsOf(mode).find((d) => d.id === tool && d.tool !== false), w = def ? L.wins[def.id] : null, docked = !!(def && w?.open && w.dock === "left");
+  const lw = L.left ? L.wins[L.left] : null, other = L.left && lw?.open && lw.dock === "left" ? editorsOf(mode).find((d) => d.id === L.left) ?? null : null, show = other ?? (docked ? def! : null);      // a non-tool editor (Layer Manager) picked on the left
+  return <><DockTabs side="left" shown={show?.id ?? null} />{show ? <EditorBody def={show} /> : fallback}</>;
 }
 // the right side bar: Scene (outliner + properties) + the editors docked there, as tabs
 export function RightDock({ base }: { base: ReactNode }) {
@@ -130,6 +139,13 @@ function DropZone() {
   const d = useWM((s) => s.drop); if (!d) return null;
   const r = document.querySelector(d === "left" ? ".t2-left" : ".t2-right")?.getBoundingClientRect(); if (!r) return null;
   return <div className="ew-drop" style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>drop here to dock</div>;
+}
+// P2: the tool rail's buttons for windows that are not tools (🗂 Layer Manager): click = open / show it, again = close it
+export function RailEditors() {
+  const mode = useApp((s) => s.mode); useApp((s) => s.modeReady); useWM((s) => s.layouts); const L = layoutOf(mode), list = editorsOf(mode).filter((d) => d.rail);
+  if (!list.length) return null;
+  return <div className="tgroup rail-wins" data-group="Windows"><i className="rail-sep" />{list.map((d) => { const w = L.wins[d.id], shown = w.open && (!w.dock || (w.dock === "right" ? L.right === d.id : L.left === d.id));
+    return <button key={d.id} className={"rail-btn rail-win" + (w.open ? " on" : "")} data-railwin={d.id} title={`${d.title} - click: ${shown ? "close it" : "open it"}`} onClick={() => (shown ? wm.close(d.id) : wm.open(d.id))}><span className="ic">{d.icon}</span></button>; })}</div>;
 }
 // the top bar's Windows menu: open / close each editor, dock all, float all, reset the layout
 export function WindowsMenu() {

@@ -62,9 +62,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   ok((await win("spring")).dock === "right" && await p.locator('.t2-right .ew-tab[data-tab="scene"]').count() === 1 && await p.locator(".t2-right .ew-body .spring-panel").count() === 1, "dropped on the right side bar: a tab next to Scene");
   await p.click('.t2-right .ew-tab[data-tab="scene"]'); ok(await p.locator(".t2-right .t2-outliner, .t2-right .outliner").count() >= 0 && await p.locator(".t2-right .ew-body").count() === 0, "the Scene tab shows the scene list again");
   // ---- Windows menu ----
-  await p.click(".ew-menubtn"); ok(await p.locator(".ew-menu button[data-win]").count() === 8, "Windows menu: 5 editors + Dock all / Float all / Reset layout");
+  await p.click(".ew-menubtn"); ok(await p.locator(".ew-menu button[data-win]").count() === 9, "Windows menu: 6 editors (P2: + Layer Manager) + Dock all / Float all / Reset layout");
   ok(await p.locator('.ew-menu .guide-btn[data-guide="editor-windows"]').count() === 1, "📖 guide in the Windows menu");
-  await p.click('.ew-menu button[data-win="float-all"]'); await wait(80); ok(await p.locator(".ew-win").count() === 2, "Float all: the open editors float");
+  await p.click('.ew-menu button[data-win="float-all"]'); await wait(80); ok(await p.locator(".ew-win").count() === 3, "Float all: the open editors float (+ the Layer Manager, opened with the Bone Editor)");
   await p.click(".ew-menubtn"); await p.click('.ew-menu button[data-win="cmask"]'); await wait(80); ok((await tool()) === "cmask" && (await win("cmask")).open, "Windows menu › Mask Editor: opens it (its tool active)");
   // ---- remembered after a reload ----
   const before = await win("fbones"); await wait(300); await p.reload(); await boot(); await wait(150);

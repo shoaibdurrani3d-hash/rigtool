@@ -12,12 +12,19 @@ const base = (id: Id, name: string, parent: Id | null) => ({ id, name, parent, v
 const fit = (s: Scene, w: number, h: number) => { const f = s.frame, k = (f.h * 0.6) / Math.max(1e-6, h); return Math.min(k, (f.w * 0.8) / Math.max(1e-6, w)); };
 
 export function artFromSvg(s: Scene, src: string, name: string): { scene: Scene; id: Id } {
-  const { parts, box } = svgToParts(src); if (!parts.length) throw new Error("no shapes in this SVG");
+  const { parts, box, chains = [], groupNames = {} } = svgToParts(src); if (!parts.length) throw new Error("no shapes in this SVG");
   const gid = uid("g"), nodes: Record<Id, SceneNode> = { ...s.nodes }, kids: Id[] = [], cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
-  for (const q of parts) {
-    const id = uid("s"); kids.push(id);
-    nodes[id] = { ...base(id, q.name || name, gid), opacity: q.opacity ?? 1, kind: "shape", t: { x: -cx, y: -cy, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: q.d, ...((q as { evenodd?: boolean }).evenodd ? { evenodd: true } : {}) }, fill: q.fill, stroke: q.stroke } as SceneNode;
-  }
+  // P2 (owner: "SVG groups become layers"): the drawing's own groups (<g>) become groups inside it - a layered SVG = one part per group,
+  // which the Bone Editor's Make Bone Character turns into one layer each. Groups that hold everything (a file's "Layer 1") are skipped.
+  let lv = 0; while (chains.length && chains.every((c) => c.length > lv && c[lv] === chains[0][lv])) lv++;
+  const keyOf = (i: number) => (chains[i]?.[lv] !== undefined ? "g" + chains[i][lv] : "p" + i), count = new Map<string, number>(); parts.forEach((_, i) => count.set(keyOf(i), (count.get(keyOf(i)) ?? 0) + 1));
+  const subs = new Map<string, Id>();
+  parts.forEach((q, i) => {
+    const key = keyOf(i), gn = key[0] === "g" ? groupNames[chains[i][lv]] : undefined, many = (count.get(key) ?? 0) > 1;
+    let par = gid; if (many) { let sg = subs.get(key); if (!sg) { sg = uid("g"); subs.set(key, sg); kids.push(sg); nodes[sg] = { ...base(sg, gn || "Group " + subs.size, gid), kind: "group", t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: [] } as SceneNode; } par = sg; }
+    const id = uid("s"); if (par === gid) kids.push(id); else (nodes[par] as { children: Id[] }).children.push(id);
+    nodes[id] = { ...base(id, (!many && gn) || q.name || name, par), opacity: q.opacity ?? 1, kind: "shape", t: { x: -cx, y: -cy, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: q.d, ...((q as { evenodd?: boolean }).evenodd ? { evenodd: true } : {}) }, fill: q.fill, stroke: q.stroke } as SceneNode;
+  });
   const k = fit(s, box.x1 - box.x0, box.y1 - box.y0);
   nodes[gid] = { ...base(gid, name, null), kind: "group", t: { x: s.frame.w / 2, y: s.frame.h / 2, rot: 0, sx: k, sy: k }, children: kids } as SceneNode;
   return { scene: { ...s, nodes, root: [...s.root, gid] }, id: gid };

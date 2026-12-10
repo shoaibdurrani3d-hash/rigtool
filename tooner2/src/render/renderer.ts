@@ -27,7 +27,7 @@ import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TM
 import { flashShape, screenFx } from "../core/captions";
 import { appearOf, cardAnim, cardOf, meterAt, meterLabel } from "../core/cards";
 import { gridLines, warpBox, warpPoint, type Warp } from "../core/warp";
-import { restrictSkin, type SkinBind } from "../core/freeBones";
+import { restrictSkin, skinBindFor } from "../core/freeBones";
 import { anchorOf, arrowPoints, boxEdge, drawOnGeom, drawOnOf, headGeom, polyD, trimPoints, type Callout } from "../core/callout";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
@@ -669,7 +669,7 @@ export class Renderer {
         if (fdc.length) {      // V6 FFD: the bitmap is drawn on a mesh bent by the lattice (on top of the bones' warp) - nothing re-rasterised
           let w: Warp | undefined = nd.warp; const done = new Set<Id>();
           for (const c of fdc) { if (done.has(c.target)) continue; done.add(c.target); const P = ffdAt(c.target, tm), TW = ffdW.get(c.target); if (!P || !TW) continue;
-            const M = affMul(affInv(TW), local); const fb = P.fb ? restrictSkin(P.fb, (nd.extra as { fbBind?: SkinBind } | undefined)?.fbBind) : null;      // a Character Mask part follows only its bone
+            const M = affMul(affInv(TW), local); const fb = P.fb ? restrictSkin(P.fb, skinBindFor(scene, c.target, nd.id, nd.extra, P.fb)) : null;      // a bone character's layer: only its own bones (P2); a Character Mask part: only its bone
             w = { kind: "cage", ...(w ? { base: w } : {}), M, Mi: affInv(M), B: [P.B.x0, P.B.y0, P.B.x1, P.B.y1], ls: P.ls, ...(fb ? { fb } : {}) }; }
           if (w !== nd.warp) nd = { ...nd, warp: w };
         }

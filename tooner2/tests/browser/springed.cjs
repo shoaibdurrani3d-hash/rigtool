@@ -61,9 +61,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   // ---- the Bone Editor (its own tool): Insert, Mirror, Density, Wireframe, Preview ----
   await tool("fbones"); await p.waitForSelector(".bone-panel .cta-grid");
   const nb = async () => JSON.parse((await sc()).mods.find((m) => m.targets[0] === arrow.id).p.bones).length;
-  await p.click(".fb-bone >> nth=1"); await p.click(".cta-grid button:has-text('Insert')"); await p.click(".cta-opt .be-ok");
+  await p.click(".lm-row.bone >> nth=1"); await p.click(".cta-grid button:has-text('Insert')"); await p.click(".cta-opt .be-ok");
   ok(await nb() === 5, "Bone Editor › Insert… 1: the selected bone cut in two (5 bones)");
-  await p.click(".fb-bone >> nth=3"); await p.click(".cta-grid button:has-text('Mirror')"); await p.click(".cta-opt .be-ok");
+  await p.click(".lm-row.bone >> nth=3"); await p.click(".cta-grid button:has-text('Mirror')"); await p.click(".cta-opt .be-ok");
   ok(await nb() > 5, `Bone Editor › Mirror… Horizontal: the bone and its children copied (${await nb()} bones)`);
   await p.click(".be-wire"); await range(".be-density", 3);
   ok(Number((await sc()).mods.find((m) => m.targets[0] === arrow.id).p.density) === 3, "Subdivision: Show Wireframe + Density High");

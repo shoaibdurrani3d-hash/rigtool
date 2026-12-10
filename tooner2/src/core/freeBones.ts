@@ -14,8 +14,8 @@ import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
 import { MODK, poseNode, valueAt } from "./anim";
 import type { Modifier } from "./mods";
 
-export interface FBone { id: string; n: string; par: string | null; h: [number, number]; t: [number, number] }
-export type FPin = [number, number] | [number, number, string];      // a pin; with a bone id it moves with that bone (CTA: Add Pin with a bone selected)
+export interface FBone { id: string; n: string; par: string | null; h: [number, number]; t: [number, number]; l?: string; k?: boolean }      // P2: l = the layer that owns it (a bone character's child node), k = locked (Layer Manager)
+export type FPin = [number, number] | [number, number, string] | [number, number, string, string];      // a pin; with a bone id it moves with that bone (CTA: Add Pin with a bone selected); 4th = its layer (a free pin of a bone character)
 export interface FbDef { bones: FBone[]; pins: FPin[]; soft: number }
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
 const memo = new Map<string, unknown>();
@@ -62,29 +62,44 @@ export function poseFb(def: FbDef, p: Modifier["p"], sp?: SpringOff | null): Map
 // the skin data the warp blends with: 10 numbers per bone (D, rest head, rest tip) + the pins (identity, a zero-length segment);
 // k = falloff power (Soft 1 = 2.5 smooth, 0 = 7 sharp), eps = softening
 // ids / pars: per entry the bone (a pin: "pin" or "pin:" + its bone) and its parent - Character Mask parts bound to a bone use only theirs
-export interface FbSkin { b: number[]; k: number; eps: number; ids?: string[]; pars?: string[] }
+export interface FbSkin { b: number[]; k: number; eps: number; ids?: string[]; pars?: string[]; lay?: string[] }      // lay = per entry the layer it belongs to ("" = every layer)
 export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): FbSkin | null {
   if (!def.bones.length) return null;
-  const b: number[] = [], ids: string[] = [], pars: string[] = [];
-  for (const q of def.bones) { const P = pose.get(q.id); if (!P) continue; b.push(...P.D, q.h[0], q.h[1], q.t[0], q.t[1]); ids.push(q.id); pars.push(q.par ?? ""); }
-  for (const [x, y, bid] of def.pins) { const D = (bid ? pose.get(bid)?.D : undefined) ?? [1, 0, 0, 1, 0, 0]; for (let k = 0; k < 4; k++) { b.push(...D, x, y, x, y); ids.push(bid ? "pin:" + bid : "pin"); pars.push(""); } }      // a pin counts 4 x: its area stays put (or moves with its bone)
-  return { b, k: 7 - def.soft * 4.5, eps: Math.max(1e-3, span * 0.01), ids, pars };
+  const b: number[] = [], ids: string[] = [], pars: string[] = [], lay: string[] = [], layOf = new Map(def.bones.map((q) => [q.id, q.l ?? ""]));
+  for (const q of def.bones) { const P = pose.get(q.id); if (!P) continue; b.push(...P.D, q.h[0], q.h[1], q.t[0], q.t[1]); ids.push(q.id); pars.push(q.par ?? ""); lay.push(q.l ?? ""); }
+  for (const [x, y, bid, lid] of def.pins) { const D = (bid ? pose.get(bid)?.D : undefined) ?? [1, 0, 0, 1, 0, 0], L = bid ? layOf.get(bid) ?? "" : lid ?? ""; for (let k = 0; k < 4; k++) { b.push(...D, x, y, x, y); ids.push(bid ? "pin:" + bid : "pin"); pars.push(""); lay.push(L); } }      // a pin counts 4 x: its area stays put (or moves with its bone)
+  return { b, k: 7 - def.soft * 4.5, eps: Math.max(1e-3, span * 0.01), ids, pars, lay };
 }
 // Character Mask (owner 2026-12-09): a part cut from a picture follows only the bone it is bound to (and the bones below it): only = those
 // bones; not = every bone except those (the rest of the picture once its parts are bound). Pins go with their bone; a free pin stays
 // with "not" (the picture). Nothing left = the part does not bend (null).
-export interface SkinBind { only?: string[]; not?: string[] }
+// P2 (CTA layers): layer = a bone character's layer bends ONLY by the bones (and pins) of that layer - not by their children in other layers
+export interface SkinBind { only?: string[]; not?: string[]; layer?: string }
 const bindCache = new WeakMap<object, Map<string, FbSkin | null>>();
 export function restrictSkin<T extends FbSkin>(sk: T, bind: SkinBind | undefined | null): T | null {
-  if (!bind || (!bind.only?.length && !bind.not?.length) || !sk.ids) return sk;
+  if (!bind || (!bind.only?.length && !bind.not?.length && bind.layer === undefined) || !sk.ids) return sk;
   const key = JSON.stringify(bind); let m = bindCache.get(sk); if (!m) bindCache.set(sk, (m = new Map()));
   if (m.has(key)) return m.get(key) as T | null;
   const ids = sk.ids, pars = sk.pars ?? [], parOf = new Map<string, string>(); ids.forEach((id, i) => { if (!id.startsWith("pin")) parOf.set(id, pars[i]); });
   const under = (id: string, roots: string[]) => { let q: string | undefined = id, d = 0; while (q && d++ < 300) { if (roots.includes(q)) return true; q = parOf.get(q); } return false; };
-  const keep = (id: string) => { const bone = id.startsWith("pin") ? id.slice(4) : id; if (bind.only?.length) return !!bone && under(bone, bind.only); return bone ? !under(bone, bind.not!) : true; };
-  const b: number[] = [], ni: string[] = [], np: string[] = [];
-  ids.forEach((id, i) => { if (keep(id)) { b.push(...sk.b.slice(i * 10, i * 10 + 10)); ni.push(id); np.push(pars[i] ?? ""); } });
-  const out = b.length ? ({ ...sk, b, ids: ni, pars: np } as T) : null; m.set(key, out); return out;
+  const keep = (id: string, i: number) => { if (bind.layer !== undefined) { const L = sk.lay?.[i] ?? ""; return L === bind.layer || L === ""; }
+    const bone = id.startsWith("pin") ? id.slice(4) : id; if (bind.only?.length) return !!bone && under(bone, bind.only); return bone ? !under(bone, bind.not!) : true; };
+  const b: number[] = [], ni: string[] = [], np: string[] = [], nl: string[] = [];
+  ids.forEach((id, i) => { if (keep(id, i)) { b.push(...sk.b.slice(i * 10, i * 10 + 10)); ni.push(id); np.push(pars[i] ?? ""); nl.push(sk.lay?.[i] ?? ""); } });
+  const out = b.length ? ({ ...sk, b, ids: ni, pars: np, lay: nl } as T) : null; m.set(key, out); return out;
+}
+// ---------------- P2: bone characters (Cartoon Animator: a character is made of layers, each layer owns its bones) ----------------
+// a bone character = a group marked extra.bchar (Make Bone Character); its children are its layers. Any other object with bones is a
+// one-layer character by itself.
+export const isBoneChar = (n: SceneNode | undefined): boolean => n?.kind === "group" && !!(n.extra as { bchar?: boolean } | undefined)?.bchar;
+// the bone character an object is (or is inside): the nearest one up the parents
+export function charOf(s: Scene, id: Id | null | undefined): Id | null { let n = id ? s.nodes[id] : undefined, d = 0; while (n && d++ < 999) { if (isBoneChar(n)) return n.id; n = n.parent ? s.nodes[n.parent] : undefined; } return null; }
+// the layer of a character an object belongs to: the character's child it is inside (null = the character itself / not inside)
+export function layerOf(s: Scene, charId: Id, id: Id | null | undefined): Id | null { let n = id ? s.nodes[id] : undefined, d = 0; while (n && d++ < 999) { if (n.parent === charId) return n.id; n = n.parent ? s.nodes[n.parent] : undefined; } return null; }
+// how a shape inside a bones target is bound: a bone character's layer = only its own bones; else a Character Mask part's binding
+export function skinBindFor(s: Scene, target: Id, id: Id, extra: unknown, sk: FbSkin | null | undefined): SkinBind | undefined {
+  if (sk?.lay?.some(Boolean) && isBoneChar(s.nodes[target])) { const L = layerOf(s, target, id); if (L) return { layer: L }; }
+  return (extra as { fbBind?: SkinBind } | undefined)?.fbBind;
 }
 function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {
   const vx = tx - hx, vy = ty - hy, L2 = vx * vx + vy * vy || 1e-9, u = Math.max(0, Math.min(1, ((px - hx) * vx + (py - hy) * vy) / L2));

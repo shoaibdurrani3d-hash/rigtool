@@ -1715,3 +1715,46 @@ P1 EDITOR WINDOWS 2026-12-09 (approved mockup p1_mock; owner: docked first, ✕ 
   - Test: browser p1windows.cjs (docked tabs, float, move, resize, collapse, several open, Esc, drop-to-dock left / right, tab out,
     menu, reload keeps the layout, ✕, chain + pen finish); p0fix / springed / cmask / v6b-animate / guidesanim / ffdback / ffdsets /
     partsel / k4tools pass.
+
+P2 BONE CHARACTERS + LAYER MANAGER 2026-12-10 (approved mockup p2_mock; owner: "yes build P2, right dock, discard the stash"; (b) Connect = click
+the bone point, (c) Bone_N names, (d) bones list moved to the Layer Manager - taken as drawn in the mockup):
+  - The old stashed "bone binding" WIP was dropped (owner).
+  - Model (core/freeBones.ts): FBone.l = the layer (a child node of the character) that owns the bone, FBone.k = locked; FPin may carry a 4th
+    item = its layer (a free pin of a layer). fbSkin returns lay[] per entry; restrictSkin({ layer }) keeps only that layer's bones / pins
+    (+ bones / pins with no layer) - NOT their children in other layers. skinBindFor(scene, target, nodeId, extra, skin): a bone character's
+    layer = { layer } (charOf / layerOf walk the parents), else the old Character Mask extra.fbBind. Used by the renderer cage warp and
+    deform.ts (CPU path). A layer with no bones of its own does not bend.
+  - core/boneChar.ts: makeBoneChar (a group -> extra.bchar + one Bone_N in each child's middle, pointing up, a quarter of its height / a
+    tenth of its length; a picture / one shape -> one bone in its middle, no layers), nextBoneName (Bone_N), layersOf, bonesOfLayer,
+    layerBox, moveLayers (display order = front at the top), deleteLayers (bones of other layers that hung from a deleted bone hang from the
+    nearest bone left above it; its pins go).
+  - SVG import (ui/importArt.ts artFromSvg): the file's <g> groups become groups inside the imported group (wrappers holding everything,
+    e.g. "Layer_1", are skipped; a group with one shape = that shape, named after the group) -> Make Bone Character = one layer per group.
+  - Bone Editor (ui/boneEditor.tsx): fbTarget / targetOf: a layer (or a part inside it) selected = the character; curLayer = the selected
+    layer. Info box (Character / Object name · layers · bones / Layer · bone). Make Bone Character block (groups that are not one yet, not
+    Null / spring template / Character Mask groups; objects with no bones). Transform Bone (mode xform: drag a bone = move it + the bones
+    below it in its layer, on its tip = turn / size them about its head; the art never moves; nearest bone wins, its tip only when the
+    pointer is on it). Connect (mode connect: the selected bone hangs from the bone clicked - any layer, not its own children; nothing moves;
+    Enter / right-click / Esc end it; hint line). Add Bone / Add Pin go on the current layer (none picked: the layer under the click is
+    picked first); a selected bone + one click = a bone from its tip to the click (was: two clicks). New bones (Add, Insert, Mirror,
+    Duplicate) are named Bone_N. Delete -> "Remove". Mask Editor… only for a picture. Bones list removed (Pose bones keeps its list).
+    Locked bones / bones of hidden or locked layers cannot be picked (boneOk); hidden layers hide their bones; locked = faded; a bone
+    hanging from a bone it does not touch = a dashed line from that bone's tip; the current layer has a blue dashed box. selectBone also
+    selects the bone's layer. Spring Editor's springTarget resolves a layer to its character.
+  - Layer Manager (ui/layerManager.tsx, editor window "lmgr", tool: false, docked right next to Scene, opens the first time the Bone Editor
+    is picked (opensWith), 🗂 on the tool rail (RailEditors) toggles it, in the ⧉ Windows menu): Image | Layer | Condition; layers front at
+    the top with a thumbnail (picture = its image, else charThumb SVG; cached per scene.nodes), double-click = rename, 👁, 🔒, ◉ / ◇ greyed
+    (P3); bones nested (▸ / ▾; a picked layer opens, the others never collapse by themselves so rows do not jump), bone 🔒 (boneOps.lock),
+    rename; click = select (Shift / Ctrl = toggle); drag = order (several selected move together, a blue line shows where); ▾ menu = List
+    Collapse / Expand, Hide Selected / Unselected, Unhide All, Invert Selected, Thumbnail Size S / M / L, Auto Active Bone (P3, greyed);
+    🖼 ⧉ ＋ greyed (P3), ✕ = delete the selected layers (not all of them).
+  - editorWindows.tsx: EditorDef gains tool?: false (no tool change on open / focus / close / dock), dock (first-time side), rail, opensWith,
+    w / h; Layout.left = a non-tool editor shown on the left; Win.seen.
+  - Guides: new "layer-manager" (📖 on its window / tab); "fb-tools" gains Make Bone Character, info line, layer rule, Transform Bone, new
+    Connect, Remove, Bones list moved.
+  - Tests: unit boneChar.test.ts (new: make, single picture, the layer rule incl. connected follow, pins, order, delete) + freeBones;
+    browser p2layers.cjs (new: the owner's flow on an imported layered SVG mummy, screenshots 1..6); p0fix / springed / v6b-animate now pick
+    bones in the Layer Manager (.lm-row.bone); p1windows expects 6 editors + the Layer Manager floating; cmask / guidesanim / ffdback /
+    ffdsets / partsel / k4tools pass.
+  - NOT done here (by plan): Duplicate layer / Mask Editor flow / Remove Background / Add image / active bones / stretch bind / edit image
+    (P3); spring presets' exact CTA values (waiting for the owner's screenshots).

@@ -38,7 +38,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   for (const [x, y] of [[250, 80], [330, 160], [330, 290], [250, 360], [170, 220]]) await click(x, y);
   let pins = JSON.parse((await mod()).p.pins); ok(pins.length === 5 && pins.every((q) => q.length === 2), `5 pins round the body, none tied to a bone (${JSON.stringify(pins.map((q) => q.length))})`);
   // a pin that follows a bone only on purpose: pick Bone 2 in the list while Add Pin is on
-  await p.click(".fb-bone >> nth=1"); ok(await p.locator(".be-pinstate", { hasText: "New pins follow" }).count() === 1, "picking a bone in the list while Add Pin is on: 'New pins follow Bone 2'");
+  await p.click(".lm-row.bone >> nth=1"); ok(await p.locator(".be-pinstate", { hasText: "New pins follow" }).count() === 1, "picking a bone in the list while Add Pin is on: 'New pins follow Bone 2'");
   await click(100, 300); pins = JSON.parse((await mod()).p.pins); ok(pins.length === 6 && pins[5].length === 3, "that pin follows the bone (it is drawn orange with a line to it)");
   await p.click(".be-pinfix"); ok((await BE()).sel === null, "'Hold still' goes back to pins that hold still");
   await click(100, 300); pins = JSON.parse((await mod()).p.pins); ok(pins.length === 5, "(clicking that pin again removes it)");
@@ -82,7 +82,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); 
   await S(() => { const st = window.__t2.useApp.getState(); st.setTool("fbones"); st.select(["egg"]); }); await wait(80);
   const e2 = await S(() => window.__t2.worldToClient(960, 340)); await p.mouse.click(e1[0], e1[1]); await wait(40); await p.mouse.click(e2[0], e2[1]); await wait(40); await p.keyboard.press("Enter").catch(() => {});
   await S(() => window.__t2.useApp.getState().setTool("spring")); await p.waitForSelector(".spring-panel");
-  await p.click(".fb-bone").catch(() => {}); await S(() => import("/src/ui/boneEditor.tsx").then((M) => { const m = window.__t2.useApp.getState().doc.scene.mods.find((q) => q.targets[0] === "egg"); M.useBoneEd.getState().set({ sel: JSON.parse(m.p.bones)[0].id }); }));
+  await p.click(".lm-row.bone").catch(() => {}); await S(() => import("/src/ui/boneEditor.tsx").then((M) => { const m = window.__t2.useApp.getState().doc.scene.mods.find((q) => q.targets[0] === "egg"); M.useBoneEd.getState().set({ sel: JSON.parse(m.p.bones)[0].id }); }));
   await p.click(".spr-assign"); await wait(60);
   const t0 = await S(() => ({ ...window.__t2.useApp.getState().doc.scene.nodes.egg.t }));
   await p.click(".spr-preview"); const c0 = await S(() => window.__t2.worldToClient(960, 540)); await p.mouse.move(c0[0], c0[1]); await p.mouse.down(); await p.mouse.move(c0[0] + 120, c0[1], { steps: 8 }); await p.mouse.up();
