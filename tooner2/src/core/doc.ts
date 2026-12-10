@@ -268,7 +268,12 @@ function drawOrderIds(s: Scene): Id[] { const o: Id[] = []; const walk = (ids: I
 // what a click on a shape selects: the top-most plain group it is in (like Illustrator); deep (Ctrl+click) = the shape / generated item itself
 export function clickTarget(s: Scene, hit: Id, deep = false): Id[] {
   if (deep) return itemOf(s, hit);
-  let top: Id | null = null;
-  for (let n = s.nodes[s.nodes[hit]?.parent ?? ""]; n; n = n.parent ? s.nodes[n.parent] : undefined!) if (n.kind === "group" && !n.gen && !n.locked) top = n.id;
+  let top: Id | null = null, prev: Id = hit;
+  for (let n = s.nodes[s.nodes[hit]?.parent ?? ""]; n; n = n.parent ? s.nodes[n.parent] : undefined!) {
+    const link = n.kind === "group" ? (n.extra as { link?: string } | undefined)?.link : undefined;      // owner 2026-12-10 links (core/link.ts): a click on the parent = its link group (moves them all), on a linked child = the child
+    if (link && prev !== link && !(s.nodes[prev]?.kind === "group" && (s.nodes[prev] as GroupNode).children.includes(link))) return top ? [top] : itemOf(s, hit);
+    if (n.kind === "group" && !n.gen && !n.locked && !(n.extra as { linkOff?: boolean } | undefined)?.linkOff) top = n.id;
+    prev = n.id;
+  }
   return top ? [top] : itemOf(s, hit);
 }

@@ -25,6 +25,10 @@ import { drawOrder } from "../core/doc";
 import { FXK, removeKeys, setKey, toggleTrack } from "../core/anim";
 import { ModifiersPanel } from "./ModifiersPanel";
 import { groupSel, ungroupSel } from "./actions";
+import { isLinkHolder, linkInfo, linkTargets, linkTo, unlink } from "../core/link";
+import { fbDef, isBoneChar } from "../core/freeBones";
+import { objectToBone } from "../core/layerMask";
+import { worldAff } from "../core/geom";
 
 export function Outliner() {
   const scene = useDeferredValue(useApp((s) => s.doc.scene)), sel = useApp((s) => s.selection), select = useApp((s) => s.select), setScene = useApp((s) => s.setScene);      // deferred: dragging never waits for the list
@@ -80,6 +84,24 @@ function Color({ label, value, onSet, kp }: { label: string; value: string; onSe
   return <label className="prop"><span>{label}</span>{kp ? <KeyBtn id={kp.id} p={kp.p} /> : null}<input type="color" value={value} onChange={(e) => onSet(e.target.value)} /><code>{value}</code></label>;
 }
 
+// owner 2026-12-10: parent / child links - this object follows another one's moves (core/link.ts); onto a bone character's bone = it joins
+// that bone (a prop in a hand)
+export function LinkEditor({ id }: { id: Id }) {
+  const scene = useApp((s) => s.doc.scene); useApp((s) => s.frame); const n = scene.nodes[id]; if (!n) return null; const S = useApp.getState, li = linkInfo(scene, id);
+  const par = n.parent ? scene.nodes[n.parent] : undefined, top = !par || !!li || (isLinkHolder(par) && !par.parent); if (!top) return null;      // (a keyed child unlinked keeps its holder)
+  if (li?.role === "child") return <div className="link-box" data-link="child"><span>🔗 Follows <b>{scene.nodes[li.parent]?.name}</b></span><button className="link-un" title="It stays where it is now and stops following" onClick={() => S().setScene(unlink(S().doc.scene, id, S().frame), "Unlink " + n.name)}>Unlink</button></div>;
+  if (li) return <div className="link-box" data-link="group"><span>🔗 <b>{scene.nodes[li.parent]?.name}</b> leads: {li.children.map((c) => scene.nodes[c]?.name).join(", ")} follow it</span>
+    {li.children.map((c) => <button key={c} className="link-un" data-unlink={c} title={`${scene.nodes[c]?.name} stays where it is now and stops following`} onClick={() => S().setScene(unlink(S().doc.scene, c, S().frame), "Unlink " + scene.nodes[c]?.name)}>Unlink {scene.nodes[c]?.name}</button>)}</div>;
+  const targets = linkTargets(scene, id), hasBones = (scene.mods ?? []).some((m) => m.type === "bones" && m.targets[0] === id) || isBoneChar(n);
+  const pick = (v: string) => { if (!v) return; const [pid, bone] = v.split("|"), sc = S().doc.scene, f = S().frame;
+    if (bone) { const r = objectToBone(sc, pid, bone, id, (s2, q) => worldAff(s2, s2.nodes[q], false)); if (r) { S().setScene(r.scene, `${n.name} onto a bone`); S().select([r.layer]); S().say(`${n.name} is on the bone now (a layer of ${sc.nodes[pid]?.name})`); } return; }
+    const r = linkTo(sc, id, pid, f); if (r) { S().setScene(r, `Link ${n.name} to ${sc.nodes[pid]?.name}`); S().select([id]); S().say(`${n.name} follows ${sc.nodes[pid]?.name} now: animate ${sc.nodes[pid]?.name} (click it = its 🔗 group) and ${n.name} goes along`); } };
+  return <label className="prop link-to" title="Parent / child: this object follows the one you pick (its moves, turns, scaling) from where it is now; its own bones / springs / keys keep working. A bone character's bone: it joins that bone (a prop in a hand)"><span>🔗 Link to</span>
+    <select className="link-sel" value="" onChange={(e) => pick(e.target.value)}><option value="">(follow another object…)</option>
+      {targets.map((t) => { const tn = scene.nodes[t.id], m = (scene.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === t.id);
+        return isBoneChar(tn) && m && !hasBones ? <optgroup key={t.id} label={t.name}><option value={t.id}>{t.name} (all of it)</option>{fbDef(m.p).bones.map((b) => <option key={b.id} value={t.id + "|" + b.id}>{t.name} › {b.n}</option>)}</optgroup> : <option key={t.id} value={t.id}>{t.name}</option>; })}
+    </select></label>;
+}
 export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
   const scene = useApp((s) => s.doc.scene),      // live: typed values must show at once (a deferred copy resets the field while typing)
     sel = useApp((s) => s.selection), setScene = useApp((s) => s.setScene);
@@ -91,6 +113,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
       <div className="t2-inspector" data-context="group">
         <h4>{grp.name} <button className="mini recolor-open" title="Recolor: all the colours of the selection on a colour wheel (like Illustrator)" onClick={() => useApp.setState({ dialog: "recolor" })}>🎨 Recolor…</button></h4>
         <div className="dim">{grp.gen ? "Generator: its settings are in the 🌲 Generator tab" : "Group"} · {grp.children.length} shapes</div>
+        <LinkEditor id={grp.id} />
         <Num label="Opacity %" min={0} max={100} value={grp.opacity * 100} onSet={(v) => setScene(updateNodes(useApp.getState().doc.scene, [grp.id], (n) => ({ ...n, opacity: v / 100 })), "Group opacity", "gop:" + grp.id)} />
         {fxOf(grp) ? <FxEditor id={grp.id} /> : null}
         {tmOf(grp) ? <TextMotionEditor id={grp.id} /> : null}
@@ -123,6 +146,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
     <div className="t2-inspector" data-context="shape">
       <h4>{shapes.length === 1 ? a.name : shapes.length + " shapes"} <button className="mini recolor-open" title="Recolor: all the colours of the selection on a colour wheel (like Illustrator)" onClick={() => useApp.setState({ dialog: "recolor" })}>🎨 Recolor…</button></h4>
       {shapes.length === 1 ? <label className="prop"><span>Name</span><input value={a.name} onChange={(e) => edit("name", (n) => ({ ...n, name: e.target.value }))} /></label> : null}
+      {shapes.length === 1 ? <LinkEditor id={a.id} /> : null}
       <h5>Transform</h5>
       {t("x", "X")}{t("y", "Y")}{t("rot", "Rotation")}{t("sx", "Scale X", 0.05)}{t("sy", "Scale Y", 0.05)}
       {sameGeom ? <><h5>Shape ({g.type})</h5>
