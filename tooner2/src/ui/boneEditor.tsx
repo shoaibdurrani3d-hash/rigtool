@@ -14,7 +14,7 @@ import type { Id, Scene } from "../core/types";
 import { newMod, type Modifier } from "../core/mods";
 import { affApply, affInv, worldAff } from "../core/geom";
 import { bonesOf, targetBox } from "../core/deform";
-import { autoActOn, sbOf, boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, pruneBoneKeys, springAt, wfOf, wfPatch, type FBone, type FPin, type WfSet } from "../core/freeBones";
+import { LIVE_SPRING, autoActOn, sbOf, sprOnV, springGroups, springStepper, boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, pruneBoneKeys, springAt, wfOf, wfPatch, type FBone, type FPin, type WfSet } from "../core/freeBones";
 import { autoActive, drawLayerWire } from "./layerMesh";
 import { layerBox, layersOf, makeBoneChar, nextBoneName } from "../core/boneChar";
 import { isLocked } from "../core/doc";
@@ -27,8 +27,8 @@ import type { Ptr, ToolHandler } from "./tools";
 import { Section } from "./Section";
 
 type BMode = "add" | "pin" | "edit" | "xform" | "connect";      // P2: xform = Transform Bone, connect = click the bone the selected chain hangs from
-interface BoneEd { mode: BMode; sel: string | null; ik: boolean; color: string; size: number; opacity: number; preview: boolean; pvIk: boolean; pvSnap: { modId: string; vals: Record<string, unknown> } | null; wire: boolean; wfAll: boolean; mirrorDir: "h" | "v"; showMirror: boolean; showInsert: boolean; insertN: number; set: (p: Partial<BoneEd>) => void }
-export const useBoneEd = create<BoneEd>((set) => ({ mode: "add", sel: null, ik: true, color: "#ffcf4a", size: 1, opacity: 0.9, preview: false, pvIk: true, pvSnap: null, wire: false, wfAll: true, mirrorDir: "h", showMirror: false, showInsert: false, insertN: 1, set: (p) => { set(p); repaint(); } }));
+interface BoneEd { mode: BMode; sel: string | null; ik: boolean; color: string; size: number; opacity: number; preview: boolean; pvIk: boolean; rec: boolean; pvSnap: { modId: string; vals: Record<string, unknown> } | null; wire: boolean; wfAll: boolean; mirrorDir: "h" | "v"; showMirror: boolean; showInsert: boolean; insertN: number; set: (p: Partial<BoneEd>) => void }
+export const useBoneEd = create<BoneEd>((set) => ({ mode: "add", sel: null, ik: true, color: "#ffcf4a", size: 1, opacity: 0.9, preview: false, pvIk: true, rec: false, pvSnap: null, wire: false, wfAll: true, mirrorDir: "h", showMirror: false, showInsert: false, insertN: 1, set: (p) => { set(p); repaint(); } }));
 const S = () => useApp.getState(), BE = () => useBoneEd.getState();
 const repaint = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 const MODK = "mod:";
@@ -229,7 +229,7 @@ export function boneEditTool(): ToolHandler {
         const from = chain?.pt ?? press?.snap.pt; if (from) { const a = affApply(W, from[0], from[1]); x.save(); x.strokeStyle = "#ffcf4a"; x.lineWidth = 2 * px; x.setLineDash([6 * px, 4 * px]); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(hover.wx, hover.wy); x.stroke(); x.restore(); }
       }
       const q0 = c[0]; x.save(); x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffcf4a";
-      x.fillText(BE().preview ? `Preview (${BE().pvIk ? "IK" : "FK"}) · drag a bone - nothing is keyed` : `Bones · ${BE().mode === "add" ? "Add Bone: click the joints · right-click ends a chain (Add Bone stays on) · right-click again = off" : BE().mode === "pin" ? (BE().sel ? "Add pin: click = a pin that follows the selected bone (a pin again = remove)" : "Add pin: click = a pin that holds still (a pin again = remove)") : BE().mode === "xform" ? "Transform Bone: drag a bone = move it, its tip = turn / size it (the art stays)" : BE().mode === "connect" ? "Connect: click the bone this chain hangs from" : "Edit: drag a joint or a bone; Delete removes"}`, q0[0], q0[1] - 26 * px); x.restore();
+      x.fillText(BE().preview ? `Preview (${BE().pvIk ? "IK" : "FK"}) · drag a bone - ${BE().rec ? "● your drag is keyed from frame " + S().frame : "nothing is keyed"}` : `Bones · ${BE().mode === "add" ? "Add Bone: click the joints · right-click ends a chain (Add Bone stays on) · right-click again = off" : BE().mode === "pin" ? (BE().sel ? "Add pin: click = a pin that follows the selected bone (a pin again = remove)" : "Add pin: click = a pin that holds still (a pin again = remove)") : BE().mode === "xform" ? "Transform Bone: drag a bone = move it, its tip = turn / size it (the art stays)" : BE().mode === "connect" ? "Connect: click the bone this chain hangs from" : "Edit: drag a joint or a bone; Delete removes"}`, q0[0], q0[1] - 26 * px); x.restore();
     },
     busy: () => true,
     cancel() { if (drag) S().preview(drag.base); drag = null; chain = null; press = null; },
@@ -269,6 +269,9 @@ export function boneEditTool(): ToolHandler {
 // ---------------- 🤸 the pose tool ----------------
 export function bonePoseTool(keyed = true): ToolHandler {
   let drag: null | { base: Scene; m: Modifier; bone: string; kind: "turn" | "move" | "stretch" | "ik"; p0: Ptr; v0: Record<string, number> } = null, last = 0;
+  // P5 ● Record (Bone Editor Preview): the drag is sampled frame by frame from the playhead (real time) and becomes that bone's keys
+  let rec: null | { f0: number; t0: number; samples: Map<string, number> } = null;
+  const recAt = () => (rec ? rec.f0 + Math.round(((performance.now() - rec.t0) / 1000) * (S().doc.scene.anim?.fps ?? 24)) : 0);
   const pick = (sc: Scene, m: Modifier, p: Ptr) => { const { def, w } = posedWorld(sc, m); let best: FBone | null = null, bd = 9 / p.zoom, tip = false;
     for (const b of def.bones) { if (!boneOk(sc, b)) continue; const q = w(b), d = segD(p, q.H, q.T); if (d < bd) { bd = d; best = b; tip = Math.hypot(p.wx - q.T[0], p.wy - q.T[1]) < Math.hypot(p.wx - q.H[0], p.wy - q.H[1]); } } return { b: best, tip };
   };
@@ -283,11 +286,13 @@ export function bonePoseTool(keyed = true): ToolHandler {
       const ik = keyed ? BE().ik : BE().pvIk, kind = p.alt ? "move" : p.shift ? "stretch" : tip && ik && b.par ? "ik" : "turn", def = fbDef(m.p), v0: Record<string, number> = {};
       for (const q of def.bones) for (const k of ["r_", "s_", "x_", "y_"]) v0[k + q.id] = Number(m.p[k + q.id] ?? (k === "s_" ? 1 : 0));
       drag = { base: sc, m, bone: b.id, kind, p0: p, v0 };
+      rec = !keyed && BE().rec ? { f0: S().frame, t0: performance.now(), samples: new Map() } : null;
     },
     move(p) {
       if (!drag || !p.buttons) return;
       const d = drag, sc = d.base, f = S().frame, { W, Wi, def, P } = posedWorld(sc, d.m), b = def.bones.find((q) => q.id === d.bone)!, pose = P.get(b.id)!, H = affApply(W, pose.H[0], pose.H[1]);
-      let s = sc; const key = (prop: string, v: number) => { s = keyed ? keyBone(s, d.m.id, prop, f, Math.round(v * 1000) / 1000) : setP(s, d.m.id, { [prop]: Math.round(v * 1000) / 1000 }); };      // Preview: the value only, no key
+      let s = sc; const rf = recAt();
+      const key = (prop: string, v: number) => { const r = Math.round(v * 1000) / 1000; s = keyed ? keyBone(s, d.m.id, prop, f, r) : setP(s, d.m.id, { [prop]: r }); if (rec) rec.samples.set(rf + "|" + prop, r); };      // Preview: the value only, no key (● Record: sampled)
       if (d.kind === "turn") { const a0 = Math.atan2(d.p0.wy - H[1], d.p0.wx - H[0]), a1 = Math.atan2(p.wy - H[1], p.wx - H[0]); key("r_" + b.id, d.v0["r_" + b.id] + ((a1 - a0) * 180) / Math.PI * Math.sign(W[0] * W[3] - W[1] * W[2] || 1)); }
       else if (d.kind === "move") { const a = affApply(Wi, d.p0.wx, d.p0.wy), c = affApply(Wi, p.wx, p.wy); key("x_" + b.id, d.v0["x_" + b.id] + c[0] - a[0]); key("y_" + b.id, d.v0["y_" + b.id] + c[1] - a[1]); }
       else if (d.kind === "stretch") { const L0 = Math.hypot(d.p0.wx - H[0], d.p0.wy - H[1]) || 1, L1 = Math.hypot(p.wx - H[0], p.wy - H[1]); key("s_" + b.id, Math.max(0.1, d.v0["s_" + b.id] * (L1 / L0))); }
@@ -303,8 +308,22 @@ export function bonePoseTool(keyed = true): ToolHandler {
       }
       S().preview(s);
     },
-    up() { if (drag) { if (keyed) S().commitFrom(drag.base, "Pose bone"); drag = null; } },
-    key(e) { if (e.key === "Escape" && drag) { S().preview(drag.base); drag = null; return true; } return false; },
+    up() {
+      if (!drag) return; const d = drag; drag = null;
+      if (keyed) { S().commitFrom(d.base, "Pose bone"); return; }
+      const r = rec, snap = BE().pvSnap; rec = null; if (!r || !r.samples.size || !snap) return;
+      // ● Record: the samples become keys (linear, one per frame the pointer moved in + where it was let go); the rig shows the keyed pose
+      let sc = S().doc.scene; const m = (sc.mods ?? []).find((q) => q.id === d.m.id); if (!m) return;
+      const end = recAt(), first = new Map<string, number>(), lastV = new Map<string, number>(); let lastF = r.f0;
+      const list = [...r.samples.entries()].map(([k, v]) => { const i = k.indexOf("|"); return [+k.slice(0, i), k.slice(i + 1), v] as [number, string, number]; }).sort((a, b) => a[0] - b[0]);
+      for (const [f, prop, v] of list) { sc = setKey(sc, MODK + m.id, "p." + prop, f, v); if (!first.has(prop)) first.set(prop, v); lastV.set(prop, v); lastF = Math.max(lastF, f); }
+      if (end > lastF) { for (const [prop, v] of lastV) sc = setKey(sc, MODK + m.id, "p." + prop, end, v); lastF = end; }
+      if (sc.anim && lastF > sc.anim.frames) sc = { ...sc, anim: { ...sc.anim, frames: lastF } };
+      sc = setP(sc, m.id, Object.fromEntries(first));
+      BE().set({ rec: false, pvSnap: { ...snap, vals: { ...snap.vals, ...Object.fromEntries(first) } } });
+      S().preview(sc); S().commitFrom(d.base, "Record bone drag"); S().say(`Recorded frames ${r.f0}-${lastF} (${[...first.keys()].length} bone setting${first.size > 1 ? "s" : ""}): play the timeline to see it`);
+    },
+    key(e) { if (e.key === "Escape" && drag) { S().preview(drag.base); drag = null; rec = null; return true; } return false; },
     overlay(x, px) {
       const sc = S().doc.scene, m = fbMod(sc, fbTarget(sc)); if (!m) return; drawBones(x, px, sc, m, BE().sel);
       const c = posedWorld(sc, m), first = c.def.bones[0]; if (!first) return; const q = c.w(first).H;
@@ -366,16 +385,31 @@ export const boneOps = {
 // ---------------- Preview (owner 2026-12-09: it got stuck after deleting the object, and turning it off put back the WHOLE scene) ----------------
 // Preview remembers only this rig's pose values (r_ / s_ / x_ / y_ of its bones) and puts only those back; nothing else in the scene is touched
 const POSE_KEY = /^(r|s|x|y)_/;
+// P5 live drag: while Preview is on, the rig's springs are stepped live (as in the Spring Editor) - drag a bone and the spring bones
+// below it swing; the canvas is redrawn only while something still moves
+let pvLoop = 0, pvStep: ReturnType<typeof springStepper> | null = null, pvStepKey = "", pvLast = "";
+function pvTick() {
+  pvLoop = requestAnimationFrame(pvTick);
+  const snap = BE().pvSnap, sc = S().doc.scene, m = snap ? (sc.mods ?? []).find((q) => q.id === snap.modId) : undefined; if (!m || !sc.nodes[m.targets[0]]) return;
+  const groups = springGroups(m.p).filter((g) => g.bones.length); if (!groups.length || !sprOnV(m.p.sprOn)) { LIVE_SPRING.delete(m.id); return; }
+  const key = m.id + m.p.bones + m.p.spr, W = worldAff(sc, sc.nodes[m.targets[0]], false);
+  if (!pvStep || key !== pvStepKey) { pvStep = springStepper(fbDef(m.p), groups); pvStepKey = key; for (let i = 0; i < 60; i++) pvStep(W, m.p, true, 60); }
+  const off = pvStep(W, m.p, false, 60); LIVE_SPRING.set(m.id, off);
+  const sig = [...off.values()].map((v) => v.map((q) => q.toFixed(3)).join(",")).join(";"); if (sig === pvLast) return; pvLast = sig;
+  S().preview({ ...sc });      // a new scene object: the canvas draws the springs again
+}
 export function enterBonePreview(m: Modifier) {
   const vals: Record<string, unknown> = {}; for (const k in m.p) if (POSE_KEY.test(k)) vals[k] = m.p[k];
-  BE().set({ preview: true, pvSnap: { modId: m.id, vals }, mode: "edit" });
+  BE().set({ preview: true, rec: false, pvSnap: { modId: m.id, vals }, mode: "edit" });
+  cancelAnimationFrame(pvLoop); pvStep = null; pvLast = ""; pvLoop = requestAnimationFrame(pvTick);
 }
 export function exitBonePreview() {
   const snap = BE().pvSnap; if (!BE().preview && !snap) return;
+  cancelAnimationFrame(pvLoop); pvLoop = 0; pvStep = null; if (snap) LIVE_SPRING.delete(snap.modId);
   const sc = S().doc.scene, m = snap ? (sc.mods ?? []).find((q) => q.id === snap.modId) : undefined;
   if (m && snap) { const p: Record<string, unknown> = {}; for (const k in m.p) if (!POSE_KEY.test(k)) p[k] = m.p[k]; Object.assign(p, snap.vals);
     S().preview({ ...sc, mods: (sc.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: p as Modifier["p"] } : q)) }); }
-  BE().set({ preview: false, pvSnap: null });
+  BE().set({ preview: false, rec: false, pvSnap: null });
 }
 
 // P1: an editor window can stay open while another tool is used - Preview ends when the Bone Editor tool is left
@@ -453,8 +487,9 @@ export function BonePanel({ pose = false }: { pose?: boolean }) {
         {be.showMirror && has ? <div className="cta-wide cta-opt"><span className="dim">Mirror option</span><div className="seg"><button className={be.mirrorDir === "h" ? "on" : ""} onClick={() => BE().set({ mirrorDir: "h" })}>Horizontal</button><button className={be.mirrorDir === "v" ? "on" : ""} onClick={() => BE().set({ mirrorDir: "v" })}>Vertical</button></div><button className="be-ok" onClick={() => { boneOps.mirror(be.mirrorDir); BE().set({ showMirror: false }); }}>OK</button></div> : null}
         {be.showInsert && has ? <div className="cta-wide cta-opt"><span className="dim">Insert bones</span><input type="number" min={1} max={8} value={be.insertN} onChange={(e) => BE().set({ insertN: +e.target.value || 1 })} /><button className="be-ok" onClick={() => { boneOps.insert(be.insertN); BE().set({ showInsert: false }); }}>OK</button></div> : null}
         <button className="cta-wide be-mask" disabled={be.preview || !layerPicture(sc, isChar ? L : target)} title="Mask Editor on the selected picture layer: Brush hides, Eraser brings back; with a bone selected, ⧉ Duplicate Layer (L) first makes its own layer" onClick={() => S().setTool("cmask")}>Mask Editor…</button>
-        <button className={"cta-wide be-preview" + (be.preview ? " on" : "")} disabled={!def?.bones.length && !be.preview} title="Try the rig: drag the bones (FK turns a bone, IK pulls the chain by its tip). Nothing is keyed; turning Preview off puts it back. Quicker: hold Space and drag a bone - let go = back as it was" onClick={() => preview(!be.preview)}>Preview</button>
+        <button className={"cta-wide be-preview" + (be.preview ? " on" : "")} disabled={!def?.bones.length && !be.preview} title="Try the rig: drag the bones (FK turns a bone, IK pulls the chain by its tip) - the spring bones swing live. Nothing is keyed unless ● Record is on; turning Preview off puts it back. Quicker: hold Space and drag a bone - let go = back as it was" onClick={() => preview(!be.preview)}>Preview</button>
         {be.preview ? <div className="cta-wide seg be-pvmode"><button className={!be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: false })}>FK</button><button className={be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: true })}>IK</button></div> : null}
+        {be.preview ? <label className="cta-wide prop chk be-recwrap" title="While on, your next drag of a bone is keyed from the playhead, frame by frame as you move (turn, IK reach, Alt = move, Shift = stretch) - play the timeline to see it. One drag = one take (Ctrl+Z undoes it)"><input className="be-rec" type="checkbox" checked={be.rec} onChange={(e) => BE().set({ rec: e.target.checked })} /><span>● Record my drag</span></label> : null}
       </div> : null}
       <div className="cta-barwrap"><button className="cta-bar" onClick={() => setOpen({ ...open, sub: !open.sub })}><span>{open.sub ? "−" : "+"}</span>Subdivision</button><GuideButton id="fb-subdiv" /></div>
       {open.sub ? <div className="cta-sub">

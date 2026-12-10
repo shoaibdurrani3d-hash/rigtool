@@ -9,29 +9,31 @@ import { useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
 import type { Modifier } from "../core/mods";
 import { affApply, affInv, worldAff, type Aff } from "../core/geom";
-import { bonesOf, ffdBox, ffdSetParts } from "../core/deform";
+import { bonesOf, ffdBox, ffdLayersOf, ffdSetParts } from "../core/deform";
 import { FFD_CURVES, FFD_MAX, FFD_MIN, layerOf, layerPts, parseKeys, resample, subdivide, type FfdCurve, type FfdKey, type FfdMode } from "../core/ffd";
 import { addFfdLayer, applyClip, boxStr, makePartSet, partSetBox, restBox, rideOn, setFfdKeys, setFfdP, writeFfdKey } from "../core/ffdScene";
-import { ungroupNodes } from "../core/doc";
+import { ungroupNodes, updateNodes } from "../core/doc";
 import { rigOf } from "../core/rig";
 import { CLIP_CATS, CLIPS } from "../core/ffdLib";
 import { exportPreset, savePreset, usePresetList } from "./presetStore";
 import { PresetActions, UserCreatedHead } from "./presetUI";
 import { makePreset, parsePresets, type Preset } from "../core/presets";
 import { FFD_SHAPE_TABS, shapePts } from "../core/ffdShapes";
-import { LATTICE_SPRING_PRESETS as SPRING_PRESETS } from "../core/freeBones";
-import { rootOf } from "../core/anim";
+import { LATTICE_SPRING_PRESETS as SPRING_PRESETS, LIVE_FFD, ffdSpringOf, ffdSpringStepper } from "../core/freeBones";
+import { rootOf, setKey } from "../core/anim";
 import { hitTest } from "./hit";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 import { Section } from "./Section";
 import { KeyBtn } from "./Panels";
-import { drawBones, useBoneEd } from "./boneEditor";
+import { drawBones, isNull, useBoneEd } from "./boneEditor";
 
 type Curve = "smooth" | "linear" | "sharp" | "sphere";
 type Rts = "move" | "rotate" | "scale";
-interface FfdEd { layer: string | null; sel: number[]; fall: number; curve: Curve; rts: Rts; mirror: boolean; axis: "h" | "v"; additive: boolean; tab: number; showBones: boolean; lattice: boolean; set: (p: Partial<FfdEd>) => void }
-export const useFfdEd = create<FfdEd>((set) => ({ layer: null, sel: [], fall: 30, curve: "smooth", rts: "move", mirror: false, axis: "h", additive: true, tab: 1, showBones: true, lattice: false, set: (p) => { set(p); repaint(); } }));
+// P5: rec = ● Record my drag (a lattice drag is keyed frame by frame from the playhead); pv = the Spring section's Preview (drag the object,
+// the jelly reacts live), pvRec = its ● Record (the drag becomes the object's position keys)
+interface FfdEd { layer: string | null; sel: number[]; fall: number; curve: Curve; rts: Rts; mirror: boolean; axis: "h" | "v"; additive: boolean; tab: number; showBones: boolean; lattice: boolean; rec: boolean; pv: boolean; pvRec: boolean; set: (p: Partial<FfdEd>) => void }
+export const useFfdEd = create<FfdEd>((set) => ({ layer: null, sel: [], fall: 30, curve: "smooth", rts: "move", mirror: false, axis: "h", additive: true, tab: 1, showBones: true, lattice: false, rec: false, pv: false, pvRec: false, set: (p) => { set(p); repaint(); } }));
 const S = () => useApp.getState(), E = () => useFfdEd.getState();
 export const repaint = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 const MODK = "mod:";
@@ -149,19 +151,52 @@ function PartSets({ target, sel }: { target: Id; sel: Id[] }) {
   </Section>;
 }
 
+// ---------------- P5: the lattice spring's live Preview (drag the object, the jelly reacts; ● Record keys the drag) ----------------
+const driverOf = (sc: Scene, target: Id): Id => { const par = sc.nodes[target]?.parent; return par && isNull(sc, par) ? par : target; };
+const movedF = new Map<Id, SceneNode["t"]>();      // the dragged object's transform before Preview (put back when it ends)
+const putBackF = (sc: Scene): Scene => (movedF.size ? updateNodes(sc, [...movedF.keys()].filter((id) => sc.nodes[id]), (n) => ({ ...n, t: { ...movedF.get(n.id)! } }) as SceneNode) : sc);
+let fLoop = 0, fLast = "", fDrag: null | { driver: Id; p0: Ptr; t0: { x: number; y: number }; Pi: Aff } = null, fRec: null | { f0: number; t0: number; samples: [number, number, number][]; driver: Id; base: Scene } = null;
+const fSteps = new Map<string, { key: string; step: ReturnType<typeof ffdSpringStepper>; k: number }>();
+function fTick() {
+  fLoop = requestAnimationFrame(fTick);
+  const sc = S().doc.scene, target = ffdTargetOf(sc); if (!target) return;
+  const list = ffdLayersOf(sc, target), B = list.length ? ffdBox(sc, target, list) : null; if (!B) return;
+  const asp = (B.x1 - B.x0) / (B.y1 - B.y0 || 1) || 1, W = worldAff(sc, sc.nodes[target], false), f = S().frame; let sig = "";
+  for (const m of list) { const sp = ffdSpringOf(m.p); if (!sp || !sp.k) { LIVE_FFD.delete(m.id); fSteps.delete(m.id); continue; }
+    const L = layerOf(m.p), d = layerPts(L, f, Number(m.p.intensity ?? 1), asp), key = [L.nx, L.ny, B.x0, B.y0, B.x1, B.y1, m.p.sprB, m.p.sprS, m.p.sprG, m.p.sprAnchor, m.p.sprPreset].join("|");
+    let st = fSteps.get(m.id); if (!st || st.key !== key) { st = { key, step: ffdSpringStepper(sp, L.nx, L.ny, B), k: sp.k }; fSteps.set(m.id, st); for (let i = 0; i < 60; i++) st.step(W, d, true, 60); }
+    const out = Array.from(st.step(W, d, false, 60), (v) => v * sp.k); LIVE_FFD.set(m.id, out); sig += out.map((v) => v.toFixed(4)).join(","); }
+  if (fRec && fDrag) { const fps = sc.anim?.fps ?? 24, fr = fRec.f0 + Math.round(((performance.now() - fRec.t0) / 1000) * fps), n = sc.nodes[fRec.driver]; if (n && (!fRec.samples.length || fRec.samples[fRec.samples.length - 1][0] !== fr)) fRec.samples.push([fr, n.t.x, n.t.y]); }
+  if (sig === fLast) return; fLast = sig;
+  S().preview({ ...sc });      // a new scene object: the canvas draws the jelly again
+}
+export function setFfdPreview(on: boolean) {
+  if (on && !E().pv) { E().set({ pv: true, pvRec: false, sel: [] }); fSteps.clear(); fLast = ""; cancelAnimationFrame(fLoop); fLoop = requestAnimationFrame(fTick); return; }
+  if (!on && E().pv) { cancelAnimationFrame(fLoop); fLoop = 0; fSteps.clear(); LIVE_FFD.clear(); fDrag = null; fRec = null; E().set({ pv: false, pvRec: false }); S().preview(putBackF(S().doc.scene)); movedF.clear(); }
+}
+useApp.subscribe((s, p) => { if (s.tool !== p.tool && p.tool === "ffd" && E().pv) setFfdPreview(false); });      // leaving the FFD tool ends Preview
+
 // ---------------- the canvas tool ----------------
 export function ffdTool(): ToolHandler {
-  let drag: null | { kind: "pts"; base: Scene; work: Scene; id: string; target: Id; pts0: number[]; L: Lat; p0: Ptr; c: [number, number] } | { kind: "box"; p0: Ptr; p1: Ptr } = null, hover: Ptr | null = null;
+  let drag: null | { kind: "pts"; base: Scene; work: Scene; id: string; target: Id; pts0: number[]; L: Lat; p0: Ptr; c: [number, number]; rec?: { f0: number; t0: number; samples: Map<number, number[]> } } | { kind: "box"; p0: Ptr; p1: Ptr } = null, hover: Ptr | null = null;
+  const recAt = (r: { f0: number; t0: number }) => r.f0 + Math.round(((performance.now() - r.t0) / 1000) * (S().doc.scene.anim?.fps ?? 24));
   const pick = (L: Lat, p: Ptr) => { let best = -1, bd = 9 / p.zoom; for (let k = 0; k < L.nx * L.ny; k++) { const q = L.P(k), d = Math.hypot(q[0] - p.wx, q[1] - p.wy); if (d < bd) { bd = d; best = k; } } return best; };
   return {
     down(p) {
       const sc = S().doc.scene; let target = ffdTargetOf(sc);
+      if (E().pv) {      // P5 Preview: a press anywhere drags the object (or its Null) - the jelly reacts live
+        if (!target) return; const d = driverOf(sc, target), n = sc.nodes[d], par = n.parent ? sc.nodes[n.parent] : null;
+        if (!movedF.has(d)) movedF.set(d, { ...n.t });
+        fDrag = { driver: d, p0: p, t0: { x: n.t.x, y: n.t.y }, Pi: affInv(par ? worldAff(sc, par, false) : [1, 0, 0, 1, 0, 0]) };
+        if (E().pvRec) fRec = { f0: S().frame, t0: performance.now(), samples: [], driver: d, base: putBackF(sc) };
+        return;
+      }
       if (target) { const L = lattice(sc, target), k = pick(L, p);
         if (k >= 0) {
           let sel = E().sel; if (p.shift || p.ctrl) sel = sel.includes(k) ? sel.filter((q) => q !== k) : [...sel, k]; else if (!sel.includes(k)) sel = [k];
           E().set({ sel }); if (!sel.includes(k)) return;
           const r = ensureLayer(sc, target), L2 = lattice(r.scene, target); if (r.scene !== sc) S().preview(r.scene);
-          drag = { kind: "pts", base: sc, work: r.scene, id: r.id, target, pts0: L2.pts, L: L2, p0: p, c: centre(L2, L2.pts, sel) }; return;
+          drag = { kind: "pts", base: sc, work: r.scene, id: r.id, target, pts0: L2.pts, L: L2, p0: p, c: centre(L2, L2.pts, sel), ...(E().rec ? { rec: { f0: S().frame, t0: performance.now(), samples: new Map<number, number[]>() } } : {}) }; return;
         }
         const [lx, ly] = affApply(L.Wi, p.wx, p.wy), pad = 0.15;      // inside the lattice: a box select
         if (lx > L.B.x0 - L.w * pad && lx < L.B.x1 + L.w * pad && ly > L.B.y0 - L.h * pad && ly < L.B.y1 + L.h * pad) { drag = { kind: "box", p0: p, p1: p }; return; }
@@ -176,6 +211,7 @@ export function ffdTool(): ToolHandler {
       drag = { kind: "box", p0: p, p1: p };
     },
     move(p) {
+      if (fDrag && p.buttons) { const d = fDrag, v = affApply([d.Pi[0], d.Pi[1], d.Pi[2], d.Pi[3], 0, 0], p.wx - d.p0.wx, p.wy - d.p0.wy); S().preview(updateNodes(S().doc.scene, [d.driver], (n) => ({ ...n, t: { ...n.t, x: d.t0.x + v[0], y: d.t0.y + v[1] } }) as SceneNode)); return; }
       hover = p; if (!drag || !p.buttons) { repaint(); return; }
       if (drag.kind === "box") { drag.p1 = p; repaint(); return; }
       const d = drag, L = d.L, a = affApply(L.Wi, d.p0.wx, d.p0.wy), b = affApply(L.Wi, p.wx, p.wy), [cx, cy] = d.c, sel = E().sel, mode = p.alt ? "rotate" : E().rts;
@@ -188,10 +224,26 @@ export function ffdTool(): ToolHandler {
         else { const f = Math.hypot(Bv[0], Bv[1]) / Math.max(1e-6, Math.hypot(A[0], A[1]));
           pts = editPts(L, d.pts0, sel, (x, y, wt, mir) => { const [ox, oy] = mir ? mirC(L, cx, cy) : [cx, cy], k = 1 + (f - 1) * wt; return [ox + (x - ox) * k, oy + (y - oy) * k]; }); }
       }
+      if (d.rec) d.rec.samples.set(recAt(d.rec), pts);      // P5 ● Record: the lattice sampled at the frame this moment falls on
       S().preview(writeFfdKey(d.work, d.id, S().frame, pts));      // the mirrored twins turn / scale about the mirrored centre (w - cx)
     },
     up(p) {
+      if (fDrag) { fDrag = null;
+        if (fRec) {      // ● Record: the drag becomes position keys of the object (its Null) from the playhead - one undo step
+          const r = fRec; fRec = null; let s2 = putBackF(S().doc.scene); const last = r.samples[r.samples.length - 1]?.[0] ?? r.f0;
+          for (const [f, x, y] of r.samples) { s2 = setKey(s2, r.driver, "t.x", f, Math.round(x * 100) / 100); s2 = setKey(s2, r.driver, "t.y", f, Math.round(y * 100) / 100); }
+          if (s2.anim && last > s2.anim.frames) s2 = { ...s2, anim: { ...s2.anim, frames: last } };
+          movedF.clear(); E().set({ pvRec: false }); S().preview(s2); S().commitFrom(r.base, "Record FFD spring drive"); S().say(`Recorded frames ${r.f0}-${last}: play the timeline to see the jelly follow`); }
+        return; }
       const d = drag; drag = null; if (!d) return;
+      if (d.kind === "pts" && d.rec && d.rec.samples.size) {      // P5 ● Record my drag: one lattice key per frame the pointer moved in (+ where it was let go), the keys that were in that stretch replaced
+        const r = d.rec, fs = [...r.samples.keys()].sort((a, b) => a - b), end = Math.max(recAt(r), fs[fs.length - 1]), lastPts = r.samples.get(fs[fs.length - 1])!;
+        let s2 = d.work; const m0 = (s2.mods ?? []).find((q) => q.id === d.id);
+        if (m0) s2 = setFfdKeys(s2, d.id, parseKeys(m0.p.keys).filter((k) => k.f < r.f0 || k.f > end));
+        for (const f of fs) s2 = writeFfdKey(s2, d.id, f, r.samples.get(f)!);
+        if (end > fs[fs.length - 1]) s2 = writeFfdKey(s2, d.id, end, lastPts);
+        if (s2.anim && end > s2.anim.frames) s2 = { ...s2, anim: { ...s2.anim, frames: end } };
+        E().set({ rec: false }); S().preview(s2); S().commitFrom(d.base, "Record FFD drag"); S().say(`Recorded frames ${r.f0}-${end} (${fs.length} keys): play the timeline to see it`); return; }
       if (d.kind === "pts") { S().commitFrom(d.base, "FFD key"); return; }
       const sc = S().doc.scene, target = ffdTargetOf(sc); if (!target) return;
       if (Math.hypot(p.wx - d.p0.wx, p.wy - d.p0.wy) * p.zoom < 3) { if (!p.shift && !p.ctrl) E().set({ sel: [] }); return; }
@@ -236,11 +288,12 @@ export function ffdTool(): ToolHandler {
       if (drag?.kind === "box") { const a = drag.p0, b = drag.p1; x.setLineDash([5 * px, 4 * px]); x.strokeStyle = "#ffffff"; x.strokeRect(a.wx, a.wy, b.wx - a.wx, b.wy - a.wy); x.setLineDash([]); }
       const q0 = L.P(0), keyed = L.m ? parseKeys(L.m.p.keys).some((k) => k.f === S().frame) : false;
       x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffd27a";
-      x.fillText(`FFD · ${L.m?.name ?? "new layer"} · ${e.rts}${e.mirror ? " · mirror" : ""}${keyed ? " · ◆ key here" : ""}`, q0[0], q0[1] - 26 * px); x.restore();
+      x.fillText(e.pv ? `Preview · drag the object - the jelly reacts · right-click = off${e.pvRec ? " · ● recording" : ""}` : `FFD · ${L.m?.name ?? "new layer"} · ${e.rts}${e.mirror ? " · mirror" : ""}${keyed ? " · ◆ key here" : ""}${e.rec ? " · ● your next drag is recorded from frame " + S().frame : ""}`, q0[0], q0[1] - 26 * px); x.restore();
     },
+    finish: () => { if (!E().pv) return false; setFfdPreview(false); S().say("Preview off"); return true; },      // right-click ends Preview
     busy: () => true,
     hovers: () => true,
-    cancel() { if (drag?.kind === "pts") S().preview(drag.base); drag = null; },
+    cancel() { if (drag?.kind === "pts") S().preview(drag.base); drag = null; fDrag = null; fRec = null; },
   };
 }
 
@@ -374,6 +427,7 @@ export function FfdPanel() {
       <button className="ffd-wide" title="The shape kept, moved back to where it rests" onClick={() => ffdOps.alignRoot()}>Align to Root</button>
       <div className="row"><button className="ffd-wide half" disabled={!e.sel.length} onClick={() => ffdOps.reset(false)}>Reset Selected</button><button className="ffd-wide half ffd-reset" onClick={() => ffdOps.reset(true)}>Reset All</button></div>
       <button className="ffd-wide pri ffd-setkey" onClick={() => ffdOps.setKey()}>Set Key{here ? "" : ` (frame ${frame})`}</button>
+      <label className="prop chk" title="While on, your next drag of the lattice points is keyed frame by frame from the playhead as you move (a wobble, a squash and stretch done by hand); the keys that were in that stretch are replaced. Off = a drag sets one key at the playhead. One drag = one take (Ctrl+Z undoes it)"><input className="ffd-rec" type="checkbox" disabled={e.pv} checked={e.rec} onChange={(ev) => E().set({ rec: ev.target.checked })} /><span>● Record my drag</span></label>
     </Section>
     <Section id="ffd-falloff" title="Falloff (soft selection)" note={e.fall ? e.fall + " %" : "off"} defaultOpen>
       <Num label="Radius %" v={e.fall} min={0} max={100} cls="ffd-fall" set={(v) => E().set({ fall: v })} />
@@ -418,6 +472,8 @@ export function FfdPanel() {
         <Num label="Gravity" v={Number(m.p.sprG ?? 5)} min={-100} max={100} set={(v) => edit({ sprG: v }, "FFD spring", "ffdsprg")} />
         <Num label="Strength" v={Number(m.p.sprK ?? 1)} min={0} max={2} step={0.01} set={(v) => edit({ sprK: v }, "FFD spring", "ffdsprk")} />
         <label className="prop"><span>Still side</span><select value={String(m.p.sprAnchor ?? "bottom")} onChange={(ev) => edit({ sprAnchor: ev.target.value }, "FFD spring anchor")}>{[["bottom", "Bottom"], ["top", "Top"], ["left", "Left"], ["right", "Right"], ["centre", "Centre"], ["none", "None"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <div className="row ffd-pvrow"><button className={"ffd-pv" + (e.pv ? " on" : "")} title="Drag the object (or its Null) on the canvas: the lattice wobbles live while you change the settings. Right-click ends it; the object goes back. Nothing changes unless you Record" onClick={() => setFfdPreview(!e.pv)}>Preview</button>
+          {e.pv ? <label className="prop chk" title="While on, your drag is keyed as the object's position from the playhead (play it back on the timeline)"><input className="ffd-pvrec" type="checkbox" checked={e.pvRec} onChange={(ev) => E().set({ pvRec: ev.target.checked })} /><span>● Record</span></label> : null}</div>
       </> : null}
     </Section> : null}
   </div>;

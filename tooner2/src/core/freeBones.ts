@@ -329,25 +329,35 @@ export function ffdSpringOf(p: Modifier["p"]): FfdSpring | null {
   return { on: true, s, anchor: String(p.sprAnchor ?? "bottom"), k: num(p.sprK, 1) };
 }
 const anchorW = (anchor: string, u: number, v: number) => anchor === "bottom" ? 1 - v : anchor === "top" ? v : anchor === "left" ? u : anchor === "right" ? 1 - u : anchor === "centre" ? Math.min(1, Math.hypot(u - 0.5, v - 0.5) * 2) : 1;
+// one step of the lattice spring: the object's world matrix W now + the lattice points' moves from the keys now (d, box units) -> the
+// spring's extra moves (box units, before strength k). The timeline sim steps it frame by frame; P5: the FFD Editor's live Preview
+// steps it with the object where your drag puts it.
+export function ffdSpringStepper(sp: FfdSpring, nx: number, ny: number, B: { x0: number; y0: number; x1: number; y1: number }): (W: Aff, d: number[], warm: boolean, fps: number) => Float32Array {
+  const w = B.x1 - B.x0 || 1, h = B.y1 - B.y0 || 1, n = nx * ny, ph = physOf(sp.s), SUB = 4;
+  const P = new Float64Array(n * 2), Q = new Float64Array(n * 2), wt = new Float64Array(n); let init = false;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) wt[j * nx + i] = anchorW(sp.anchor, i / (nx - 1), j / (ny - 1));
+  return (W, d, warm, fps) => {
+    const dt = 1 / fps / SUB, Wi = affInv(W), sc = Math.sqrt(Math.abs(W[0] * W[3] - W[1] * W[2])) || 1, T = new Float64Array(n * 2), out = new Float32Array(n * 2);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, [x, y] = affApply(W, B.x0 + (i / (nx - 1) + (d[q * 2] ?? 0)) * w, B.y0 + (j / (ny - 1) + (d[q * 2 + 1] ?? 0)) * h); T[q * 2] = x; T[q * 2 + 1] = y; }
+    if (!init) { P.set(T); Q.set(T); init = true; }
+    for (let sub = 0; sub < (warm ? 1 : SUB); sub++) for (let q = 0; q < n; q++) {
+      const a = wt[q]; if (a <= 1e-6) { P[q * 2] = Q[q * 2] = T[q * 2]; P[q * 2 + 1] = Q[q * 2 + 1] = T[q * 2 + 1]; continue; }
+      const wq = ph.w * (1 + 1.5 * (1 - a)), damp = Math.min(0.9, 2 * ph.z * wq * dt), w2 = wq * wq * dt * dt, gy = ph.g * sc * h * dt * dt * a * 0.05;
+      for (const c of [0, 1]) { const x = P[q * 2 + c] + (P[q * 2 + c] - Q[q * 2 + c]) * (1 - damp) + w2 * (T[q * 2 + c] - P[q * 2 + c]) + (c ? gy : 0); Q[q * 2 + c] = warm ? x : P[q * 2 + c]; P[q * 2 + c] = x; }
+    }
+    for (let q = 0; q < n; q++) { const a = affApply(Wi, P[q * 2], P[q * 2 + 1]), b = affApply(Wi, T[q * 2], T[q * 2 + 1]); out[q * 2] = (a[0] - b[0]) / w; out[q * 2 + 1] = (a[1] - b[1]) / h; }
+    return out;
+  };
+}
+export const LIVE_FFD = new Map<string, number[]>();      // P5 the FFD Editor's live Preview: FFD layer (modifier) id -> its spring moves now (strength applied)
 // moves (box units) per lattice point at frame f; driven(k) = the lattice points' moves from the keys at frame k (box units)
 export function ffdSpringPts(s: Scene, m: Modifier, nx: number, ny: number, B: { x0: number; y0: number; x1: number; y1: number }, f: number, fps: number, driven: (k: number) => number[]): number[] | null {
+  const live = LIVE_FFD.get(m.id); if (live && live.length === nx * ny * 2) return live;
   const sp = ffdSpringOf(m.p); if (!sp || !sp.k) return null;
   const target = m.targets[0], N = Math.max(1, Math.ceil(Math.max(f, s.anim?.frames ?? 0))), key = "ffd|" + m.id + "|" + staticP(m.p) + "|" + chainKey(s, target) + "|" + fps + "|" + nx + "x" + ny + "|" + [B.x0, B.y0, B.x1, B.y1].join(",");
   const sim = cacheFor(s, key, N, () => {
-    const w = B.x1 - B.x0 || 1, h = B.y1 - B.y0 || 1, n = nx * ny, ph = physOf(sp.s), SUB = 4, dt = 1 / fps / SUB, out = new Float32Array((N + 1) * n * 2);
-    const P = new Float64Array(n * 2), Q = new Float64Array(n * 2), wt = new Float64Array(n); let init = false;
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) wt[j * nx + i] = anchorW(sp.anchor, i / (nx - 1), j / (ny - 1));
-    const run = (k: number, warm: boolean) => {
-      const W = worldAt(s, target, k), Wi = affInv(W), sc = Math.sqrt(Math.abs(W[0] * W[3] - W[1] * W[2])) || 1, d = driven(k), T = new Float64Array(n * 2);
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, [x, y] = affApply(W, B.x0 + (i / (nx - 1) + (d[q * 2] ?? 0)) * w, B.y0 + (j / (ny - 1) + (d[q * 2 + 1] ?? 0)) * h); T[q * 2] = x; T[q * 2 + 1] = y; }
-      if (!init) { P.set(T); Q.set(T); init = true; }
-      for (let sub = 0; sub < (warm ? 1 : SUB); sub++) for (let q = 0; q < n; q++) {
-        const a = wt[q]; if (a <= 1e-6) { P[q * 2] = Q[q * 2] = T[q * 2]; P[q * 2 + 1] = Q[q * 2 + 1] = T[q * 2 + 1]; continue; }
-        const wq = ph.w * (1 + 1.5 * (1 - a)), damp = Math.min(0.9, 2 * ph.z * wq * dt), w2 = wq * wq * dt * dt, gy = ph.g * sc * h * dt * dt * a * 0.05;
-        for (const c of [0, 1]) { const x = P[q * 2 + c] + (P[q * 2 + c] - Q[q * 2 + c]) * (1 - damp) + w2 * (T[q * 2 + c] - P[q * 2 + c]) + (c ? gy : 0); Q[q * 2 + c] = warm ? x : P[q * 2 + c]; P[q * 2 + c] = x; }
-      }
-      for (let q = 0; q < n; q++) { const a = affApply(Wi, P[q * 2], P[q * 2 + 1]), b = affApply(Wi, T[q * 2], T[q * 2 + 1]); out[(k * n + q) * 2] = (a[0] - b[0]) / w; out[(k * n + q) * 2 + 1] = (a[1] - b[1]) / h; }
-    };
+    const n = nx * ny, out = new Float32Array((N + 1) * n * 2), step = ffdSpringStepper(sp, nx, ny, B);
+    const run = (k: number, warm: boolean) => { out.set(step(worldAt(s, target, k), driven(k), warm, fps), k * n * 2); };
     for (let i = 0; i < 2 * fps; i++) run(0, true);
     for (let k = 0; k <= N; k++) run(k, false);
     return new Map([["pts", out]]);

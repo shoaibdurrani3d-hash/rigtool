@@ -1965,3 +1965,24 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Guide spring-editor: "🔥 Bake to keys / ↩ Unbake" (3 examples). Tests: p4spring (+ bake: same motion within 0.0008 units, keys per
     frame, unbake restores), unit skinFast; r2mesh / p3bones / p3layers / p2layers / p3addimg / springed / p3springs / r1fixes / r4link /
     guides / guidesanim / p3active / p0fix / r3bonekeys / p3launch / v6b-animate + units bend / ffd / freeBones / skin / warp pass.
+
+## P5 2026-12-11 (approved CTA plan P5: "live drag and Record in the Bone Editor, Spring Editor and FFD")
+  - Spring Editor: already there (Preview: drag a bone / the art / the Null, springs live; ● Record = bone move keys / position keys).
+  - Bone Editor Preview: live springs - pvTick (rAF while Preview is on) steps springStepper with the previewed pose into LIVE_SPRING and
+    redraws only while the offsets still change; stops in exitBonePreview. ● Record my drag (BE.rec, shown while Preview is on):
+    bonePoseTool(false) samples every value it sets (turn / IK chain turns / Alt move / Shift stretch) under the frame that moment falls on
+    (playhead + elapsed x fps); on release the samples become linear keys (+ one at the release frame), anim.frames grows if needed, the
+    rig's shown pose and Preview's put-back values follow the keys, one undo step "Record bone drag"; Record switches off (one drag =
+    one take).
+  - FFD Editor: ● Record my drag (FfdEd.rec, Modify section): a lattice point drag is sampled per frame the same way; on release the
+    layer's keys inside the recorded stretch are replaced by the samples (+ the release frame). Off = one key at the playhead as before.
+  - FFD Spring › Preview (FfdEd.pv / pvRec): core ffdSpringStepper (the lattice spring's step, taken out of ffdSpringPts - the sim uses it
+    too, same results) + LIVE_FFD (layer id -> moves now; ffdSpringPts returns it first). ffdEditor fTick steps every spring layer of the
+    selected object with the object's world matrix now; a press anywhere drags the object (or its Null parent); right-click (tool finish)
+    / the button / leaving the tool ends it and puts the object back; ● Record = t.x / t.y keys of the dragged node from the playhead.
+  - Guides: fb-tools "Preview (FK / IK) + ● Record my drag", ffd keys "● Record my drag (Modify)", ffd-spring "Preview + ● Record"
+    (3 examples each).
+  - Tests: browser p5live (bone Preview live swing, nothing keyed without Record, 12 turn keys from a recorded drag, one take, right-click
+    back to the keyed pose; FFD plain drag = 1 key, recorded drag = 13 keys; FFD spring Preview follows + wobbles, right-click back,
+    Record = position keys); springed, p4spring, p0fix, p3bones, r1fixes, guides, guidesanim, p2layers, p3springs, r4link, v6b-animate,
+    ffdback, ffdsets + units ffd / freeBones pass.
