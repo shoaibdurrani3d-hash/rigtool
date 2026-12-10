@@ -7,17 +7,18 @@
 // the layer it was made from, and the editor goes to that layer with the Eraser ready.
 import { create } from "zustand";
 import { useEffect } from "react";
-import type { Id, Scene, ShapeNode } from "../core/types";
+import type { Id, Scene, ShapeNode, Texture } from "../core/types";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 import { GuideButton } from "./guideView";
 import { affApply, affInv, worldAff } from "../core/geom";
 import { canvas, colourSelect, decode, selCanvas } from "../core/charMask";
-import { addImageToBone, bakeLayer, cutFromParent, duplicateLayer, layerPicture, lmaskOf, objectToBone, parentLayerOf, toCharGroup, type LMask } from "../core/layerMask";
+import { addImageToBone, bakeLayer, cutFromParent, duplicateLayer, layerPicture, lmaskOf, objectToBone, parentLayerOf, toCharGroup, type Crop, type LMask } from "../core/layerMask";
 import { isBoneChar, layerOf } from "../core/freeBones";
 import { hitTest } from "./hit";
 import { boneHooks, curLayer, drawBones, fbMod, fbTarget, registerBoneAction, targetOf, useBoneEd } from "./boneEditor";
 import { wm } from "./editorWindows";
+import { uid } from "../core/doc";
 
 type Mode = "brush" | "eraser" | "lasso" | "wand";
 type Cv = OffscreenCanvas;
@@ -192,6 +193,19 @@ export const useAddImg = create<AddImg>(() => ({ bone: null, keep: loadKeep(), p
 const setKeep = (keep: boolean) => { useAddImg.setState({ keep }); try { localStorage.setItem("t2.addImgKeep", keep ? "1" : "0"); } catch { /* fine */ } };
 const charNow = (): Id | null => fbTarget(S().doc.scene);
 // files onto a bone: a picture = a new layer on it; an SVG = its drawing (a group) on it
+// owner 2026-12-10: "when we add an image to a bone it just needs the bounding box around the image" - the empty (transparent) margin of
+// the file is cut off; crop says where the picture sat in the file (Keep Parent Transform still lands it in place)
+export async function trimTexture(t: Texture & { kind: "image" }): Promise<{ tex: Texture & { kind: "image" }; crop: Crop }> {
+  const full = { tex: t, crop: { x: 0, y: 0, W: t.w, H: t.h } };
+  const img = await new Promise<HTMLImageElement | null>((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = t.data; }); if (!img) return full;
+  const cv = document.createElement("canvas"); cv.width = t.w; cv.height = t.h; const x = cv.getContext("2d", { willReadFrequently: true })!; x.drawImage(img, 0, 0, t.w, t.h);
+  const px = x.getImageData(0, 0, t.w, t.h).data; let x0 = t.w, y0 = t.h, x1 = -1, y1 = -1;
+  for (let y = 0; y < t.h; y++) for (let xx = 0; xx < t.w; xx++) if (px[(y * t.w + xx) * 4 + 3] > 8) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return full; x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(t.w - 1, x1 + 1); y1 = Math.min(t.h - 1, y1 + 1);      // a pixel of room for the soft edge
+  const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w >= t.w - 2 && h >= t.h - 2) return full;
+  const c2 = document.createElement("canvas"); c2.width = w; c2.height = h; c2.getContext("2d")!.drawImage(cv, x0, y0, w, h, 0, 0, w, h);
+  return { tex: { ...t, id: uid("tx"), data: c2.toDataURL("image/png"), w, h }, crop: { x: x0, y: y0, W: t.w, H: t.h } };
+}
 export async function addFilesToBone(files: File[], bone: string, keep = useAddImg.getState().keep) {
   const { textureFromFile } = await import("./textures"), { artFromSvg } = await import("./importArt");
   let made: Id | null = null;
@@ -204,8 +218,8 @@ export async function addFilesToBone(files: File[], bone: string, keep = useAddI
         if (b) { const at = affApply(W, b.h[0], b.h[1]), n = sc.nodes[r.id]; sc = { ...sc, nodes: { ...sc.nodes, [r.id]: { ...n, t: { ...n.t, x: at[0], y: at[1], sx: n.t.sx * 0.4, sy: n.t.sy * 0.4 } } } }; }
         const o = objectToBone(sc, ch, bone, r.id, (s2, id) => worldAff(s2, s2.nodes[id], false)); if (o) { sc = o.scene; made = o.layer; }
       } else if (/^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name)) {
-        const t = await textureFromFile(f); if (t.kind !== "image") continue;
-        const r = addImageToBone(sc, ch, bone, t, keep); if (r) { sc = r.scene; made = r.layer; }
+        const t0 = await textureFromFile(f); if (t0.kind !== "image") continue;
+        const { tex: t, crop } = await trimTexture(t0), r = addImageToBone(sc, ch, bone, t, keep, crop); if (r) { sc = r.scene; made = r.layer; }
       } else continue;
       S().setScene(sc, "Add image to bone");
     } catch (e) { S().say("Add Image: " + (e as Error).message); }

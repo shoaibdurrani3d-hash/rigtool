@@ -13,8 +13,9 @@ import { useEffect, useState } from "react";
 import type { Id, Scene } from "../core/types";
 import { newMod, type Modifier } from "../core/mods";
 import { affApply, affInv, worldAff } from "../core/geom";
-import { bonesOf, ffdParts, targetBox } from "../core/deform";
-import { boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, pruneBoneKeys, skinPoint, springAt, type FBone, type FPin } from "../core/freeBones";
+import { bonesOf, targetBox } from "../core/deform";
+import { boneOrder, charOf, connected, fbDef, isBoneChar, layerOf, poseFb, pruneBoneKeys, springAt, wfOf, wfPatch, type FBone, type FPin, type WfSet } from "../core/freeBones";
+import { drawLayerWire } from "./layerMesh";
 import { layerBox, layersOf, makeBoneChar, nextBoneName } from "../core/boneChar";
 import { isLocked } from "../core/doc";
 import { layerPicture } from "../core/layerMask";
@@ -26,8 +27,8 @@ import type { Ptr, ToolHandler } from "./tools";
 import { Section } from "./Section";
 
 type BMode = "add" | "pin" | "edit" | "xform" | "connect";      // P2: xform = Transform Bone, connect = click the bone the selected chain hangs from
-interface BoneEd { mode: BMode; sel: string | null; ik: boolean; color: string; size: number; opacity: number; preview: boolean; pvIk: boolean; pvSnap: { modId: string; vals: Record<string, unknown> } | null; wire: boolean; mirrorDir: "h" | "v"; showMirror: boolean; showInsert: boolean; insertN: number; set: (p: Partial<BoneEd>) => void }
-export const useBoneEd = create<BoneEd>((set) => ({ mode: "add", sel: null, ik: true, color: "#ffcf4a", size: 1, opacity: 0.9, preview: false, pvIk: true, pvSnap: null, wire: false, mirrorDir: "h", showMirror: false, showInsert: false, insertN: 1, set: (p) => { set(p); repaint(); } }));
+interface BoneEd { mode: BMode; sel: string | null; ik: boolean; color: string; size: number; opacity: number; preview: boolean; pvIk: boolean; pvSnap: { modId: string; vals: Record<string, unknown> } | null; wire: boolean; wfAll: boolean; mirrorDir: "h" | "v"; showMirror: boolean; showInsert: boolean; insertN: number; set: (p: Partial<BoneEd>) => void }
+export const useBoneEd = create<BoneEd>((set) => ({ mode: "add", sel: null, ik: true, color: "#ffcf4a", size: 1, opacity: 0.9, preview: false, pvIk: true, pvSnap: null, wire: false, wfAll: true, mirrorDir: "h", showMirror: false, showInsert: false, insertN: 1, set: (p) => { set(p); repaint(); } }));
 const S = () => useApp.getState(), BE = () => useBoneEd.getState();
 const repaint = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 const MODK = "mod:";
@@ -67,16 +68,8 @@ export function posedWorld(sc: Scene, m: Modifier) {
   const target = m.targets[0], W = worldAff(sc, sc.nodes[target]), def = fbDef(m.p), fps = sc.anim?.fps ?? 24, P = poseFb(def, m.p, springAt(sc, m, S().frame, fps));
   return { W, Wi: affInv(W), def, P, w: (b: FBone) => { const q = P.get(b.id)!; return { H: affApply(W, q.H[0], q.H[1]), T: affApply(W, q.T[0], q.T[1]) }; } };
 }
-// Subdivision › Show Wireframe: the mesh the art bends on (the same grid the renderer cuts: Density = finer cells), bent by the bones now
-function drawWire(x: CanvasRenderingContext2D, px: number, sc: Scene, m: Modifier) {
-  const target = m.targets[0], P = ffdParts(sc, target, S().frame), B = targetBox(sc, target), W = worldAff(sc, sc.nodes[target]), q = Math.max(1, Math.min(3, Math.round(Number(m.p.density ?? 2))));
-  const n = q >= 3 ? 24 : q === 2 ? 16 : 10, pt = (u: number, v: number) => { const a0 = B.x0 + (B.x1 - B.x0) * u, b0 = B.y0 + (B.y1 - B.y0) * v, r = P?.fb ? skinPoint(P.fb, a0, b0) : [a0, b0]; return affApply(W, r[0], r[1]); };
-  x.save(); x.strokeStyle = "rgba(120,200,255,0.55)"; x.lineWidth = px;
-  for (let j = 0; j <= n; j++) { x.beginPath(); for (let i = 0; i <= n; i++) { const c = pt(i / n, j / n); if (i) x.lineTo(c[0], c[1]); else x.moveTo(c[0], c[1]); } x.stroke(); }
-  for (let i = 0; i <= n; i++) { x.beginPath(); for (let j = 0; j <= n; j++) { const c = pt(i / n, j / n); if (j) x.lineTo(c[0], c[1]); else x.moveTo(c[0], c[1]); } x.stroke(); }
-  for (let j = 0; j < n; j++) { x.beginPath(); for (let i = 0; i < n; i++) { const a = pt(i / n, j / n), c = pt((i + 1) / n, (j + 1) / n); x.moveTo(a[0], a[1]); x.lineTo(c[0], c[1]); } x.stroke(); }      // the triangles' diagonals
-  x.restore();
-}
+// Subdivision › Show Wireframe: the mesh the art bends on - owner 2026-12-10: it hugs each layer's picture / drawing (ui/layerMesh.ts)
+function drawWire(x: CanvasRenderingContext2D, px: number, sc: Scene, m: Modifier) { drawLayerWire(x, px, sc, m, S().frame, curLayer(sc, m.targets[0]), !BE().wfAll); }
 // CTA-style bones: a kite from head to tip, a ring at the joint; pins = red dots
 export function drawBones(x: CanvasRenderingContext2D, px: number, sc: Scene, m: Modifier, sel: string | null, rest = false, colorOf?: (id: string) => string | undefined) {
   const st = BE(), { W, def, w } = posedWorld(sc, m), sz = st.size;
@@ -452,7 +445,16 @@ export function BonePanel({ pose = false }: { pose?: boolean }) {
       <button className="cta-bar" onClick={() => setOpen({ ...open, sub: !open.sub })}><span>{open.sub ? "−" : "+"}</span>Subdivision</button>
       {open.sub ? <div className="cta-sub">
         <label className="prop chk"><input className="be-wire" type="checkbox" checked={be.wire} onChange={(e) => BE().set({ wire: e.target.checked })} /><span>Show Wireframe</span></label>
-        <label className="prop slider" title="How finely the art is cut up to bend: more = smoother bends, slower"><span>Density</span><input className="be-density" type="range" min={1} max={3} step={1} disabled={!m} value={Number(m?.p.density ?? 2)} onChange={(e) => edit({ density: +e.target.value }, "Subdivision density", "fbdens")} /><code>{["", "Low", "Medium", "High"][Number(m?.p.density ?? 2)]}</code></label>
+        {(() => { const L = isChar ? curLayer(sc, target) : null, own = isChar && !be.wfAll && !!L, ws = wfOf(m?.p ?? {}, own ? L : null), dis = !m;
+          // CTA: these need Show Wireframe on - touching one turns it on (no hunting for the checkbox)
+          const wf = (patch: Partial<WfSet>, key: string) => { if (!m) return; if (!BE().wire) BE().set({ wire: true }); edit(wfPatch(m.p, own ? L : null, patch, !own), "Subdivision", key); };
+          return <>
+            <label className="prop" title="Mask: the mesh covers only the picture / drawing (its edge follows the outline). Full Image: the whole box of the layer (parts that went missing after masking show again)"><span>Area</span><select className="be-area" disabled={dis} value={ws.a} onChange={(e) => wf({ a: e.target.value as WfSet["a"] }, "fbarea")}><option value="mask">Mask</option><option value="full">Full Image</option></select></label>
+            <label className="prop slider" title="How finely the art is cut up to bend: more = smoother bends (no cracks), slower"><span>Density</span><input className="be-density" type="range" min={1} max={3} step={1} disabled={dis} value={ws.d} onChange={(e) => wf({ d: +e.target.value }, "fbdens")} /><code>{["", "Low", "Medium", "High"][ws.d]}</code></label>
+            <label className="prop slider" title="Pushes the mesh's edge out past the picture's edge: raise it when an edge looks cut off or jagged"><span>Expand</span><input className="be-expand" type="range" min={0} max={10} step={1} disabled={dis || ws.a === "full"} value={ws.e} onChange={(e) => wf({ e: +e.target.value }, "fbexp")} /><code>{ws.e}</code></label>
+            <label className="prop slider" title="How closely the mesh's edge follows the outline (more points on the edge): higher = the outline keeps its shape when it bends"><span>Alignment</span><input className="be-align" type="range" min={0} max={10} step={1} disabled={dis || ws.a === "full"} value={ws.g} onChange={(e) => wf({ g: +e.target.value }, "fbalign")} /><code>{ws.g}</code></label>
+            {isChar ? <label className="prop chk" title="On: these settings change every layer. Off: only the selected layer (its own mesh)"><input className="be-wfall" type="checkbox" checked={be.wfAll} onChange={(e) => BE().set({ wfAll: e.target.checked })} /><span>Affect All Layers{!be.wfAll ? (L ? ` (off: ${sc.nodes[L]?.name})` : " (off: pick a layer)") : ""}</span></label> : null}
+          </>; })()}
       </div> : null}
       <p className="dim be-lmnote">{def ? `${def.bones.length} bones · ${def.pins.length} pins. ` : ""}The bones list is in the <button className="linkish be-lm" onClick={() => wm.open("lmgr", false)}>🗂 Layer Manager</button> (each layer with its bones).</p>
       {needMake ? <div className="be-make" data-be-make>

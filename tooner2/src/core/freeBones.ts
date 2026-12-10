@@ -78,7 +78,7 @@ export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): F
 // bones; not = every bone except those (the rest of the picture once its parts are bound). Pins go with their bone; a free pin stays
 // with "not" (the picture). Nothing left = the part does not bend (null).
 // P2 (CTA layers): layer = a bone character's layer bends ONLY by the bones (and pins) of that layer - not by their children in other layers
-export interface SkinBind { only?: string[]; not?: string[]; layer?: string }
+export interface SkinBind { only?: string[]; not?: string[]; layer?: string; q?: number }      // q = this layer's own Subdivision density (Affect All Layers off)
 const bindCache = new WeakMap<object, Map<string, FbSkin | null>>();
 export function restrictSkin<T extends FbSkin>(sk: T, bind: SkinBind | undefined | null): T | null {
   if (!bind || (!bind.only?.length && !bind.not?.length && bind.layer === undefined) || !sk.ids) return sk;
@@ -90,7 +90,25 @@ export function restrictSkin<T extends FbSkin>(sk: T, bind: SkinBind | undefined
     const bone = id.startsWith("pin") ? id.slice(4) : id; if (bind.only?.length) return !!bone && under(bone, bind.only); return bone ? !under(bone, bind.not!) : true; };
   const b: number[] = [], ni: string[] = [], np: string[] = [], nl: string[] = [];
   ids.forEach((id, i) => { if (keep(id, i)) { b.push(...sk.b.slice(i * 10, i * 10 + 10)); ni.push(id); np.push(pars[i] ?? ""); nl.push(sk.lay?.[i] ?? ""); } });
-  const out = b.length ? ({ ...sk, b, ids: ni, pars: np, lay: nl } as T) : null; m.set(key, out); return out;
+  const out = b.length ? ({ ...sk, b, ids: ni, pars: np, lay: nl, ...(bind.q ? { q: bind.q } : {}) } as T) : null; m.set(key, out); return out;
+}
+// ---------------- Subdivision (CTA "Smoothing with Subdivisions", owner 2026-12-10) ----------------
+// per layer: d = Density 1..3 (the bend mesh), a = Area (mask: the mesh hugs the picture / shape, full: the whole box), e = Expand (the
+// mesh's edge pushed out past the picture's edge, 0..10), g = Alignment (how closely the edge follows the outline, 0..10). "*" = every
+// layer; a layer's own values win (set with Affect All Layers off). Stored as JSON in p.wf; p.density stays the "*" density.
+export interface WfSet { d: number; a: "mask" | "full"; e: number; g: number }
+const wfAll = (p: Modifier["p"]): Record<string, Partial<WfSet>> => parsed<Record<string, Partial<WfSet>>>(p.wf, {});
+export const wfOwn = (p: Modifier["p"], layer: string): Partial<WfSet> | undefined => wfAll(p)[layer];
+export function wfOf(p: Modifier["p"], layer?: string | null): WfSet {
+  const all = wfAll(p), base: WfSet = { d: Math.max(1, Math.min(3, Math.round(num(p.density, 2)))), a: "mask", e: 2, g: 5, ...(all["*"] ?? {}) };
+  return { ...base, ...(layer ? all[layer] ?? {} : {}) };
+}
+// change settings: every layer (Affect All Layers on: their own values of these settings are dropped) or one layer
+export function wfPatch(p: Modifier["p"], layer: string | null, patch: Partial<WfSet>, everyLayer: boolean): Modifier["p"] {
+  const all = JSON.parse(JSON.stringify(wfAll(p))) as Record<string, Partial<WfSet>>;
+  if (everyLayer || !layer) { all["*"] = { ...(all["*"] ?? {}), ...patch }; for (const k of Object.keys(all)) if (k !== "*") { for (const q of Object.keys(patch)) delete (all[k] as Record<string, unknown>)[q]; if (!Object.keys(all[k]).length) delete all[k]; }
+    return { wf: JSON.stringify(all), ...(patch.d !== undefined ? { density: patch.d } : {}) }; }
+  all[layer] = { ...(all[layer] ?? {}), ...patch }; return { wf: JSON.stringify(all) };
 }
 // ---------------- P2: bone characters (Cartoon Animator: a character is made of layers, each layer owns its bones) ----------------
 // a bone character = a group marked extra.bchar (Make Bone Character); its children are its layers. Any other object with bones is a
@@ -102,7 +120,7 @@ export function charOf(s: Scene, id: Id | null | undefined): Id | null { let n =
 export function layerOf(s: Scene, charId: Id, id: Id | null | undefined): Id | null { let n = id ? s.nodes[id] : undefined, d = 0; while (n && d++ < 999) { if (n.parent === charId) return n.id; n = n.parent ? s.nodes[n.parent] : undefined; } return null; }
 // how a shape inside a bones target is bound: a bone character's layer = only its own bones; else a Character Mask part's binding
 export function skinBindFor(s: Scene, target: Id, id: Id, extra: unknown, sk: FbSkin | null | undefined): SkinBind | undefined {
-  if (sk?.lay?.some(Boolean) && isBoneChar(s.nodes[target])) { const L = layerOf(s, target, id); if (L) return { layer: L }; }
+  if (sk?.lay?.some(Boolean) && isBoneChar(s.nodes[target])) { const L = layerOf(s, target, id); if (L) { const m = (s.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === target), d = m ? wfOwn(m.p, L)?.d : undefined; return d ? { layer: L, q: d } : { layer: L }; } }
   return (extra as { fbBind?: SkinBind } | undefined)?.fbBind;
 }
 function segDist(px: number, py: number, hx: number, hy: number, tx: number, ty: number) {

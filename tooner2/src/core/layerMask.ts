@@ -4,7 +4,7 @@
 // original picture + a mask PNG where white = hidden): the layer shows src minus the mask. Remove Background = the layer's visible part
 // is hidden in the layer it was made from ("from"), so the limb is cut out of the body.
 import type { GroupNode, Id, Scene, ShapeNode, Texture } from "./types";
-import { affInv, affMul, type Aff } from "./geom";
+import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
 import { uid } from "./doc";
 import { fbDef, isBoneChar, type FBone, type FPin } from "./freeBones";
 import { charMod } from "./boneChar";
@@ -80,12 +80,17 @@ function takeBones(s: Scene, charId: Id, boneId: string, layer: Id): Scene {
   const move = new Set([b.id]); let grew = true; while (grew) { grew = false; for (const q of def.bones) if (!move.has(q.id) && q.par && move.has(q.par) && q.l === b.l) { move.add(q.id); grew = true; } }
   return writeBP(s, charId, def.bones.map((q) => (move.has(q.id) ? { ...q, l: layer } : q)));
 }
-export function addImageToBone(s: Scene, charId: Id, boneId: string, tex: Texture & { kind: "image" }, keep: boolean): { scene: Scene; layer: Id } | null {
+// crop = where the (trimmed) picture sat in the file it came from (owner 2026-12-10: the layer's box hugs the picture, not the empty canvas
+// round it) - with Keep Parent Transform it still lands exactly where it was drawn
+export interface Crop { x: number; y: number; W: number; H: number }
+export function addImageToBone(s: Scene, charId: Id, boneId: string, tex: Texture & { kind: "image" }, keep: boolean, crop?: Crop): { scene: Scene; layer: Id } | null {
   let out = s; if (!isBoneChar(out.nodes[charId])) { if (!out.nodes[charId] || out.nodes[charId].kind === "group") return null; out = toCharGroup(out, charId).scene; }
   const m = charMod(out, charId), g = out.nodes[charId] as GroupNode; if (!m) return null; const b = fbDef(m.p).bones.find((q) => q.id === boneId); if (!b) return null;
   const par = b.l ? layerPicture(out, b.l) : null, id = uid("s");
   let geom: ShapeNode["geom"], t: ShapeNode["t"], fill: ShapeNode["fill"];
-  if (keep && par) { const pg = par.n.geom as { w: number; h: number }; geom = { type: "rect", w: pg.w, h: pg.h }; t = { ...par.n.t }; fill = { type: "texture", tex: tex.id, scale: pg.w, angle: 0, ox: par.ox, oy: par.oy, bg: null, tint: "#ffffff", tintAmount: 0 }; }
+  const cr = crop ?? { x: 0, y: 0, W: tex.w, H: tex.h };
+  if (keep && par) { const k = (par.n.fill as { scale: number }).scale / Math.max(1, cr.W), w = tex.w * k, h = tex.h * k, c = affApply(affOf(par.n.t), par.ox + cr.x * k + w / 2, par.oy + cr.y * k + h / 2);      // the parent's canvas = the file's canvas
+    geom = { type: "rect", w, h }; t = { ...par.n.t, x: c[0], y: c[1] }; fill = { type: "texture", tex: tex.id, scale: w, angle: 0, ox: -w / 2, oy: -h / 2, bg: null, tint: "#ffffff", tintAmount: 0 }; }
   else { const k = par ? par.k : 1, w = tex.w * k, h = tex.h * k; geom = { type: "rect", w, h }; t = { x: b.h[0], y: b.h[1], rot: 0, sx: 1, sy: 1 }; fill = { type: "texture", tex: tex.id, scale: w, angle: 0, ox: -w / 2, oy: -h / 2, bg: null, tint: "#ffffff", tintAmount: 0 }; }
   const n = { id, kind: "shape", name: b.n + "_Layer", parent: charId, visible: true, locked: false, opacity: 1, depth: g.depth, t, geom, fill, stroke: null, extra: { lmask: { src: tex.id } } } as unknown as ShapeNode;
   out = { ...out, textures: { ...(out.textures ?? {}), [tex.id]: tex }, nodes: { ...out.nodes, [id]: n, [charId]: { ...(out.nodes[charId] as GroupNode), children: [...(out.nodes[charId] as GroupNode).children, id] } } };
