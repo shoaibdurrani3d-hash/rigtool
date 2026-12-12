@@ -17,7 +17,7 @@ import type { Id, Scene } from "../core/types";
 import { GuideBox } from "./charEditor";
 import { keyRigChanges, useBones } from "./boneTool";
 import { recState } from "./motionRec";
-import { libFor, setLibMode, useLibMode } from "./libMode";
+import { toLib3D } from "../core/lib3d";
 import { presetsOf, usePresetList } from "./presetStore";
 import { USER_CAT, type Preset } from "../core/presets";
 
@@ -36,7 +36,7 @@ const loadMine = (): BvhClip[] => { try { return JSON.parse(localStorage.getItem
 const saveMine = (l: BvhClip[]) => { try { localStorage.setItem(MINE, JSON.stringify(l)); } catch { S().say("Your motions are too big to keep on this computer (the newest one stays until you close)"); } };
 const bandsOf = (s: Scene, id: Id): M3Band[] => rigOf(s.nodes[id])?.m3?.bands ?? [];
 const camKeys = (s: Scene, id: Id) => (s.anim?.tracks[id]?.[CAM3] ?? []) as Key[];
-const resolve = (b: M3Band): M3Source | null => b.src.kind === "lib" ? (() => { const a = (libCache ? libFor(libCache.lib, b.src.d3 ? "3d" : "2d").anims.find((q) => q.id === b.src.id) : undefined) ?? myAnimsNow().find((q) => q.id === b.src.id); return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
+const resolve = (b: M3Band): M3Source | null => b.src.kind === "lib" ? (() => { const a = (libCache ? (b.src.d3 ? toLib3D(libCache.lib) : libCache.lib).anims.find((q) => q.id === b.src.id) : undefined) ?? myAnimsNow().find((q) => q.id === b.src.id); return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
 // K5: your own animations (presets "anim": saved from a character's keys) - in the Library under "User Created"
 const myAnim = (p: Preset<LibAnim>): LibAnim => ({ ...p.data, id: p.id, n: p.name, cat: USER_CAT });
 const myAnimsNow = (): LibAnim[] => presetsOf<LibAnim>("anim").map(myAnim);
@@ -270,7 +270,7 @@ export function Motion3DWidget({ box }: { box: HTMLDivElement | null }) {
 // ---- the sidebar: the motion list ----
 function MotionList() {
   const [data, setData] = useState(libCache), [q, setQ] = useState(""), [cat, setCat] = useState(""), [mine, setMine] = useState(loadMine), [more, setMore] = useState(false);
-  const src = useM3((x) => x.src), srcTab = useM3((x) => x.srcTab), note = useM3((x) => x.note), file = useRef<HTMLInputElement>(null), mode = useLibMode((x) => x.mode);
+  const src = useM3((x) => x.src), srcTab = useM3((x) => x.srcTab), note = useM3((x) => x.note), file = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
   const importFile = async (f: File) => {
     if (/\.fbx$/i.test(f.name)) { useM3.setState({ note: "FBX files come next (V5b). Export the motion as BVH (Mixamo, Blender, Cascadeur can) and import that." }); return; }
@@ -280,11 +280,10 @@ function MotionList() {
   };
   const mine3 = usePresetList<LibAnim>("anim");
   const CH = ["Locomotion", "Walk & Run Styles", "Action & Fight", "Sports Loops", ...(mine3.length ? [USER_CAT] : [])], LAB: Record<string, string> = { "Walk & Run Styles": "Walk & Run", "Sports Loops": "Sports" };
-  const all = data ? [...libFor(data.lib, mode).anims, ...mine3.map(myAnim)] : [], cats = [...new Set(all.map((a) => a.cat))], ql = q.trim().toLowerCase(), shown = all.filter((a) => (!cat || a.cat === cat) && (!ql || (a.n + " " + a.cat + " " + a.id).toLowerCase().includes(ql)));
+  const all = data ? [...toLib3D(data.lib).anims, ...mine3.map(myAnim)] : [], cats = [...new Set(all.map((a) => a.cat))], ql = q.trim().toLowerCase(), shown = all.filter((a) => (!cat || a.cat === cat) && (!ql || (a.n + " " + a.cat + " " + a.id).toLowerCase().includes(ql)));
   return <div className="m3-mlist">
     <div className="ced-seg m3-srctab">{([["lib", "Library"], ["mine", "Mine"], ["file", "File"]] as [Src, string][]).map(([k, l]) => <button key={k} data-src={k} className={srcTab === k ? "on" : ""} onClick={() => useM3.setState({ srcTab: k })}>{l}</button>)}</div>
     {srcTab === "lib" ? <>
-      <div className="ced-seg m3-libmode" title="2D: each motion as drawn (one view). 3D: both angles on every bone - true 3D like a BVH (remembered; the same switch as Pose > Library)">{(["2d", "3d"] as const).map((m) => <button key={m} data-mode={m} className={mode === m ? "on" : ""} onClick={() => { setLibMode(m); const cur = useM3.getState().src; if (cur?.kind === "lib") { const a = libFor(libCache!.lib, m).anims.find((q) => q.id === cur.anim.id); if (a) pickSource({ kind: "lib", anim: a }); } }}>Library {m.toUpperCase()}</button>)}</div>
       <input className="m3-search" placeholder="🔍 walk, run, jump, dance…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="m3-chips"><button className={!cat ? "on" : ""} onClick={() => setCat("")}>All {all.length}</button>{CH.map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{LAB[c] ?? c}</button>)}<button className={"m3-more" + (more || (cat && !CH.includes(cat)) ? " on" : "")} onClick={() => setMore(!more)}>More ▾</button></div>
       {more ? <div className="m3-chips">{cats.filter((c) => !CH.includes(c)).map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{c}</button>)}</div> : null}

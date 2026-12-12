@@ -945,3 +945,10 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .mk-lay img { width: 24px; height: 24px; object-fit: contain; background: #2a2a33; border-radius: 3px; } .mk-lay button { padding: 0 5px; background: none; border-color: transparent; } .mk-lay button:hover:not(:disabled) { border-color: var(--line); } .mk-grip { color: var(--dim); }
 .mk-hint { margin: 6px 0; }
 .mk-lockbtn { width: 100%; } .mk-lk.on, .mk-lk { background: none !important; border: 0 !important; }
+
+/* Animation 2D library: Angle chips (two rows of five) */
+.lib-angle { margin: 6px 0; }
+.lib-angle > span { display: block; font-size: 12px; opacity: 0.8; margin-bottom: 4px; }
+.lib-angle-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.lib-angle-btns button { padding: 3px 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-angle-btns button.on { background: var(--accent, #3b82f6); color: #fff; }

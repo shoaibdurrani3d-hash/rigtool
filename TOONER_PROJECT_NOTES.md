@@ -2014,3 +2014,22 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     IK keyed; Chain 2; Stretch to reach; Keep bend; Key all; Layer tab: key at 30 + frame 0, order follows the playhead, chips, timeline
     row, remove all), unit layerOrder; v6b-animate uses ◆ Key all where it used "Rest pose (key)", guidesanim the new option label;
     k4tools, r3bonekeys, p2layers, guides, p1windows, p5live, p4spring, springed, p3layers, p0fix pass.
+
+## A2D 2026-12-12 Animation 2D clean-up (owner: "the 2d animation needs to remain in its model as it is, and fix it ... the tab called
+## animation when you click it doesn't open. remove the duplicate sections, clean the code and structure of 2d, leave the 3d motion
+## just for some angle change"; plan ANIMATION_2D_3D_PLAN.md, Animation 3D comes next as a separate setup)
+  - Cause: V5.1 / G3a pointed Pose > Library's "🎥 Animations" button at 3D Motion (setTab("anims") was never called), so the 2D
+    animation grid could not open (c3library step 4 failed since); duplicates: Library 2D | 3D switch twice (Pose > Library and the
+    3D Motion Motions tab), the 164 animations again in 3D Motion's Motions tab, a second Pose tab in 3D Motion.
+  - Now (modes/character.tsx LibraryBox): tabs Poses | Animations both open their grid (applyLibPose / applyLibAnim, as before 3D
+    Motion); your own animations (presets "anim") at the top of Animations. No 2D / 3D switch, no badges, no right-click into 3D
+    Motion: the library is always the depth-converted one (core/lib3d.ts toLib3D, exact as drawn from its own view, still right turned).
+    "3D just for angle change" = the Angle row (.lib-angle, data-angle keep / drawn / 0 45 90 135 180 225 270 315): atAngle() sets
+    rig.view before the pose / animation goes on (so travel follows the view) and keys rig.view with Key it (animations always).
+    "Turn to the pose's view" checkbox removed (= Angle "Drawn"). ui/libMode.ts deleted (motion3dPanel uses toLib3D directly).
+  - The old 3D Motion panel is no longer opened from Animation 2D; existing timeline bands still reopen it (Timeline editBand) until
+    Animation 3D replaces it.
+  - Guide ch-lib: "Poses / Animations" and "Angle" options with examples; "2D / 3D" and "Turn to the pose's view" removed.
+  - Tests: c3library all ok again (its demo step now clicks ▶ Examples > 10, the section demo buttons left on 2026-12-07); g3library
+    rewritten (no switch, depth, Angle 135 keyed, Drawn -> 90, Animations tab opens, Walk at 270 keyed + travels); c20motion3d opens
+    the old panel through the module; guides, guideschar, units lib3d + motionLib pass.

@@ -25,12 +25,14 @@ function bvh(n) {
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   await p.click(".char-new"); await p.click(".ced-stick"); await p.click(".ced-done"); await wait(300);
   const cid = await S(() => { const a = window.__t2.useApp.getState(), ch = Object.values(a.doc.scene.nodes).find((q) => q.extra && q.extra.rig); a.select([ch.id]); a.setView({ cx: ch.t.x + 120, cy: ch.t.y - 160, zoom: 1 }); return ch.id; });
-  await p.click('[data-cmode="pose"]'); await p.waitForSelector(".lib-3d", { timeout: 10000 });
+  await p.click('[data-cmode="pose"]'); await p.waitForSelector(".lib-item", { timeout: 15000 });
+  // owner 2026-12-12: 3D Motion is no longer opened from Pose > Library (Animation 2D); the old panel stays until Animation 3D replaces it
+  const open3D = () => S(async (c) => (await import("/src/ui/motion3dPanel.tsx")).open3DMotion([c]), cid);
   const st = () => S((c) => { const a = window.__t2.useApp.getState(), tr = a.doc.scene.anim && a.doc.scene.anim.tracks[c] || {}, r = a.doc.scene.nodes[c].extra.rig; return { view: (tr["rig.view"] || []).map((k) => [k.f, k.v]), keys: Object.keys(tr).length, hist: a.history.past ? a.history.past.length : (a.history.undo || []).length, bands: (r.m3 && r.m3.bands || []).map((q) => [q.name, q.start, q.end, q.o.proj]), cam: (tr["rig.m3cam"] || []).map((k) => [k.f, k.v]), tr: Object.fromEntries(Object.entries(tr).map(([k, v]) => [k, v.length])) }; }, cid);
   const vAt = (s1, f) => { const v = s1.view.filter(([q]) => q <= f).pop(); return v ? v[1] : null; };
   const h0 = (await st()).hist;
   // (1) open: the settings in the RIGHT sidebar, the widget on the main canvas, no second canvas / window
-  await p.click(".lib-3d"); await p.waitForSelector(".t2-right .m3-side"); await wait(400);
+  await open3D(); await p.waitForSelector(".t2-right .m3-side"); await wait(400);
   ok(!!(await p.$(".t2-viewport .m3-wid")) && !(await p.$(".m3-win")) && (await p.$$(".m3-side canvas")).length === 0 && (await p.$$(".m3-wid canvas")).length === 0, "(1) 🎥 3D motion: the settings in the right sidebar, the 3D widget on the main canvas, no window, no second canvas");
   ok((await p.$$(".m3-tabs button")).length === 6 && !!(await p.$(".m3-wid .m3-3d-svg .m3-cam")), "(2) 6 tabs (Motions, Pose, Projection, Motion, Body, Camera); the widget's camera on its ring");
   // (3) pick Walk: live on the main canvas, nothing in the history

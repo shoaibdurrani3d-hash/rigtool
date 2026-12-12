@@ -24,7 +24,7 @@ import { spriteSetOf } from "../core/sprites";
 import { BrushPanel } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
-import { Motion3DSide, Motion3DWidget, open3DMotion, useM3 } from "../ui/motion3dPanel";
+import { Motion3DSide, Motion3DWidget, useM3 } from "../ui/motion3dPanel";
 import { rightSlot } from "../ui/rightSlot";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
@@ -45,8 +45,7 @@ import { USER_CAT, type Preset } from "../core/presets";
 import { applyPose } from "../core/anim";
 import { audioEvents, audioOf, mixEvents, sfxPCM } from "../core/audio";
 import { decodeAsset, decoded } from "../render/audioDecode";
-import { useLibMode, setLibMode, libFor } from "../ui/libMode";
-import { isAuto } from "../core/lib3d";
+import { toLib3D } from "../core/lib3d";
 import { addStickPerson } from "../core/stickPerson";
 import { attachRest } from "../core/charImport";
 import { BASE_CHARACTER_SVG } from "../data/baseCharacter";
@@ -486,44 +485,51 @@ async function loadLib() { if (!libCache) { const [l, t] = await Promise.all([im
 const useMyPoses = (): (MyPose & { p: Preset<MyPose> })[] => usePresetList<MyPose>("pose").map((p) => ({ ...p.data, id: p.id, n: p.name, cat: USER_CAT, p }));
 const GROUP_LABEL: Record<Group, string> = { body: "Body", head: "Head", arms: "Arms", hands: "Hands", legs: "Legs", feet: "Feet" };
 const STYLES: [InStyle, string][] = [["smooth", "Smooth"], ["snappy", "Snappy (overshoot)"], ["elastic", "Elastic (wobble)"], ["bounce", "Bounce"], ["stepped", "Stepped (pop)"], ["linear", "Linear"]];
+// Angle: the view the character takes when a pose / animation goes on (0 front … 180 back … 270 the other side). The library is the
+// depth-converted one (core/lib3d.ts): exactly as drawn from its own view, and still right when the character is turned
+type Angle = "keep" | "drawn" | number;
+const ANGLES: [Angle, string, string][] = [["keep", "Keep", "As the character is now"], ["drawn", "Drawn", "As drawn: front poses from the front, side poses from the side"], [0, "0", "Front"], [45, "45", "3/4 front"], [90, "90", "Side"], [135, "135", "3/4 back"], [180, "180", "Back"], [225, "225", "3/4 back, other side"], [270, "270", "Other side"], [315, "315", "3/4 front, other side"]];
+const drawnView = (p: unknown): number | null => (p && typeof p === "object" && "v" in p ? ((p as { v?: string }).v === "f" ? 0 : 90) : null);
+function atAngle(s: Scene, id: Id, a: Angle, drawn: number | null, key: boolean, f: number): Scene {
+  const v = a === "keep" ? null : a === "drawn" ? drawn : a; if (v == null) return s;
+  const out = setRig(s, id, (r) => ({ ...r, view: v }));
+  return key ? setKey(out, id, "rig.view", f, v) : out;
+}
 function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const [data, setData] = useState(libCache), [tab, setTab] = useState<"poses" | "anims">("poses"), [q, setQ] = useState(""), [cat, setCat] = useState(""), [more, setMore] = useState(1), [last, setLast] = useState("");
-  const [blend, setBlend] = useState(100), [keyIt, setKeyIt] = useState(true), [turn, setTurn] = useState(false), [loops, setLoops] = useState(2), [speed, setSpeed] = useState(1), [travel, setTravel] = useState(true);
+  const [blend, setBlend] = useState(100), [keyIt, setKeyIt] = useState(true), [angle, setAngle] = useState<Angle>("keep"), [loops, setLoops] = useState(2), [speed, setSpeed] = useState(1), [travel, setTravel] = useState(true);
   const [exag, setExag] = useState(1), [mirror, setMirror] = useState(false), [groups, setGroups] = useState<Group[]>(Object.keys(GROUPS) as Group[]), mine = useMyPoses(), myAnims = usePresetList<LibAnim>("anim"), [saveName, setSaveName] = useState("My pose"), [saveTags, setSaveTags] = useState("");
   const [useBeh, setUseBeh] = useState(true), [beh, setBeh] = useState<Behaviour>({ ...DEFAULT_BEH, parts: {} }), [animBeh, setAnimBeh] = useState(false);
-  const mode = useLibMode((x) => x.mode);
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
   const missing = libMissing(rig).map((b) => ({ hips: "Hips", chest: "Chest", neck: "Neck", head: "Head", uaR: "Upper arm R", faR: "Forearm R", haR: "Hand R", uaL: "Upper arm L", faL: "Forearm L", haL: "Hand L", thR: "Thigh R", shR: "Shin R", ftR: "Foot R", thL: "Thigh L", shL: "Shin L", ftL: "Foot L" } as Record<string, string>)[b] ?? b);
   // a visible notice (not a help line: help lines hide when Help is off)
   if (!canUseLibrary(rig)) return <div className="notice lib-notice">The pose library moves the <b>person skeleton</b> (Hips, Chest, arms, legs). This character's skeleton is not a person one{rig.template && rig.template !== "biped" ? ` (template: ${rig.template})` : ""}. Open 🦴 Character Editor and pick Template: Person (biped) to use the library.</div>;
   const note = missing.length ? <div className="notice lib-notice">This skeleton has no {missing.join(", ")} - those parts don't move with library poses.</div> : null;
   if (!data) return <p className="dim lib-loading">Loading 665 poses and 164 animations…</p>;
-  const myItems = mine as unknown as LibPose[], L = libFor(data.lib, mode);
-  const list: (LibPose | LibAnim)[] = tab === "poses" ? [...myItems, ...L.poses] : L.anims, cats = [...new Set(list.map((x) => x.cat))];
+  const myItems = mine as unknown as LibPose[], L = toLib3D(data.lib), myA = myAnims.map((p) => ({ ...p.data, id: p.id, n: p.name, cat: USER_CAT }) as LibAnim);
+  const list: (LibPose | LibAnim)[] = tab === "poses" ? [...myItems, ...L.poses] : [...myA, ...L.anims], cats = [...new Set(list.map((x) => x.cat))];
   const ql = q.trim().toLowerCase(), shown = list.filter((x) => (!cat || x.cat === cat) && (!ql || (x.n + " " + x.cat + " " + x.id + " " + ((x as unknown as MyPose).tags ?? "")).toLowerCase().includes(ql))), N = 60 * more;
   const popt = { exaggerate: exag, mirror, groups };
   const parts = groups.length === 6 ? "" : " (" + groups.map((g) => GROUP_LABEL[g]).join(", ") + ")";
-  const usePose = (p: LibPose | MyPose) => { const fr = S().frame; S().setScene(applyLibPose(S().doc.scene, id, p as LibPose, { u: blend / 100, key: keyIt, frame: fr, turn, beh: useBeh ? beh : undefined, ...popt }), "Pose: " + p.n, null, true); setLast(p.id); if (S().tool !== "bones") S().setTool("bones");
+  const usePose = (p: LibPose | MyPose) => { const fr = S().frame; S().setScene(applyLibPose(atAngle(S().doc.scene, id, angle, drawnView(p), keyIt, fr), id, p as LibPose, { u: blend / 100, key: keyIt, frame: fr, beh: useBeh ? beh : undefined, ...popt }), "Pose: " + p.n, null, true); setLast(p.id); if (S().tool !== "bones") S().setTool("bones");
     S().say(`Pose "${p.n}"${parts}${blend < 100 ? ", " + blend + "% blend" : ""}${exag !== 1 ? ", exaggerate " + exag.toFixed(2) : ""}${mirror ? ", mirrored" : ""}${keyIt ? " keyed at frame " + fr + (useBeh ? " (" + beh.style + " in-between)" : "") : ""}`); };
-  const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(S().doc.scene, id, a, { start: fr, loops, speed, travel, beh: animBeh ? beh : undefined, ...popt }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); if (S().tool !== "bones") S().setTool("bones"); if (!S().timeline) useApp.setState({ timeline: true }); S().say(`Animation "${a.n}"${parts}: frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - press Space to play`); };
+  const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(atAngle(S().doc.scene, id, angle, drawnView(a.keys[0]?.[1]), true, fr), id, a, { start: fr, loops, speed, travel, beh: animBeh ? beh : undefined, ...popt }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); if (S().tool !== "bones") S().setTool("bones"); if (!S().timeline) useApp.setState({ timeline: true }); S().say(`Animation "${a.n}"${parts}: frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - press Space to play`); };
   const savePose = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; const nm = saveName.trim() || "My pose", item: MyPose = { id: "", n: nm, cat: USER_CAT, tags: saveTags.trim(), native: capturePose(r) }; void savePreset("pose", nm, item).then(() => S().say(`"${nm}" saved (${USER_CAT}; a JSON file - ⬇ exports a copy)`)).catch((e) => S().say(String(e))); };
-  const saveAnim = () => { const nm = saveName.trim() || "My animation", a = captureAnim(S().doc.scene, id, nm, applyPose); if (!a) { S().say("Key the character at two frames or more first (its bones on the timeline)"); return; } void savePreset("anim", nm, a).then(() => S().say(`Animation "${nm}" saved (${a.keys.length} keys, ${a.len} frames) - in 3D Motion › Library › ${USER_CAT}`)).catch((e) => S().say(String(e))); };
+  const saveAnim = () => { const nm = saveName.trim() || "My animation", a = captureAnim(S().doc.scene, id, nm, applyPose); if (!a) { S().say("Key the character at two frames or more first (its bones on the timeline)"); return; } void savePreset("anim", nm, a).then(() => S().say(`Animation "${nm}" saved (${a.keys.length} keys, ${a.len} frames) - in Animations › ${USER_CAT}`)).catch((e) => S().say(String(e))); };
   const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
   const setB = (p: Partial<Behaviour>) => setBeh({ ...beh, ...p });
-  const chars = () => { const sc0 = S().doc.scene, ids = [...new Set(S().selection.map((q) => charOf(sc0, q)?.id).filter((q): q is Id => !!q && canUseLibrary(rigOf(sc0.nodes[q])!)))]; return ids.length ? ids : [id]; };
   return <>
     {note}
-    <div className="seg lib-mode" title="2D: every pose as drawn (right from the view it was drawn in). 3D: both angles on every bone - right from every view, and true 3D in 3D Motion (remembered)"><span>Library</span>{(["2d", "3d"] as const).map((m) => <button key={m} data-mode={m} className={mode === m ? "on" : ""} onClick={() => { setLibMode(m); S().say(m === "3d" ? "3D library: poses and animations right from every view" : "2D library: poses and animations as drawn (one view)"); }}>{m.toUpperCase()}</button>)}</div>
-    <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length + mine.length})</button><button className="lib-3d" data-tab="anims" title="The 164 animations: in 3D Motion (the right sidebar), seen from any angle, then onto the timeline" onClick={() => open3DMotion(chars())}>🎥 Animations ({data.lib.anims.length})</button></div>
+    <div className="seg lib-tabs"><button className={tab === "poses" ? "on" : ""} data-tab="poses" onClick={() => { setTab("poses"); setCat(""); setMore(1); }}>Poses ({data.lib.poses.length + mine.length})</button><button className={tab === "anims" ? "on" : ""} data-tab="anims" onClick={() => { setTab("anims"); setCat(""); setMore(1); }}>Animations ({data.lib.anims.length + myA.length})</button></div>
     <div className="row"><input className="lib-search" placeholder="Search: walk, sit, punch, happy…" value={q} onChange={(e) => { setQ(e.target.value); setMore(1); }} style={{ flex: 1 }} /></div>
     <label className="prop"><span>Category</span><select className="lib-cat" value={cat} onChange={(e) => { setCat(e.target.value); setMore(1); }}><option value="">All ({list.length})</option>{cats.map((c) => <option key={c} value={c}>{c} ({list.filter((x) => x.cat === c).length})</option>)}</select></label>
     {tab === "poses" ? <label className="prop slider" title="0% = as it is, 100% = the pose"><span>Blend</span><input type="range" className="lib-blend" min={0} max={100} value={blend} onChange={(e) => setBlend(+e.target.value)} /><code>{blend}%</code></label> : null}
     <label className="prop slider" title="Every bone further from its rest (1 = as drawn, 0 = rest, 2 = twice)"><span>Exaggerate</span><input type="range" className="lib-exag" min={0} max={2} step={0.05} value={exag} onChange={(e) => setExag(+e.target.value)} /><code>{exag.toFixed(2)}</code></label>
     <label className="prop chk"><input type="checkbox" className="lib-mirror" checked={mirror} onChange={(e) => setMirror(e.target.checked)} /><span>Mirror (left and right exchanged)</span></label>
     <div className="lib-groups" title="Only these body parts take the pose / animation (the others keep theirs)">{(Object.keys(GROUPS) as Group[]).map((g) => <button key={g} data-g={g} className={"mini" + (groups.includes(g) ? " on" : "")} onClick={() => { const n = groups.includes(g) ? groups.filter((x) => x !== g) : [...groups, g]; setGroups(n.length ? n : groups); }}>{GROUP_LABEL[g]}</button>)}</div>
+    <div className="lib-angle" title="The angle the character is seen from. Keep = as it is now; As drawn = the view the pose / animation was drawn in (front or side); a number = that view (0 front, 90 side, 180 back, 270 other side). With Key it on (animations always) the turn is keyed too."><span>Angle</span><div className="lib-angle-btns">{ANGLES.map(([v, l, t]) => <button key={v} data-angle={v} title={t} className={angle === v ? "on" : ""} onClick={() => setAngle(v)}>{l}</button>)}</div></div>
     {tab === "poses" ? <>
       <label className="prop chk"><input type="checkbox" className="lib-key" checked={keyIt} onChange={(e) => setKeyIt(e.target.checked)} /><span>Key it at the playhead</span></label>
-      <label className="prop chk" title="Front poses show best from the front, side poses from the side"><input type="checkbox" className="lib-turn" checked={turn} onChange={(e) => setTurn(e.target.checked)} /><span>Turn to the pose's view</span></label>
       <div className="row"><button className="mini lib-rest" onClick={restPose}>↺ Rest pose</button></div>
     </> : <>
       <label className="prop slider"><span>Loops</span><input type="range" className="lib-loops" min={1} max={12} value={loops} onChange={(e) => setLoops(+e.target.value)} /><code>{loops}</code></label>
@@ -538,12 +544,12 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
       <li>Move / delete keys on the timeline (click a row name = all its keys, a frame on the ruler = all keys there), Exaggerate / Mirror re-apply.</li>
     </ol></details>
     <p className="dim">{shown.length} {tab === "poses" ? "poses" : "animations"} · click one: {tab === "poses" ? "the character takes the pose" : "its keys go in at the playhead"}</p>
-    <div className="lib-grid">{shown.slice(0, N).map((x) => { const isMine = (x as unknown as MyPose).native !== undefined, th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} onContextMenu={(e) => { if (tab !== "anims") return; e.preventDefault(); open3DMotion(chars(), x as LibAnim); }} className={"lib-item" + (last === x.id ? " on" : "") + (isMine ? " mine" : "")} title={`${x.n} · ${x.cat}${isMine ? "" : "v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}${isMine || mode !== "3d" ? "" : isAuto(x) ? " · 3D: auto (not reviewed yet)" : " · 3D: checked"}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : <b className="lib-mine-ico">★</b>}<span>{x.n}</span>{!isMine && mode === "3d" ? <i className={"lib-badge" + (isAuto(x) ? "" : " ok")}>{isAuto(x) ? "•" : "✓"}</i> : null}{isMine && (x as unknown as { p?: Preset }).p ? <PresetActions p={(x as unknown as { p: Preset }).p} /> : null}</button>; })}</div>
+    <div className="lib-grid">{shown.slice(0, N).map((x) => { const isMine = (x as unknown as MyPose).native !== undefined, th = data.thumbs[(tab === "poses" ? "p:" : "a:") + x.id]; return <button key={x.id} data-lib={x.id} className={"lib-item" + (last === x.id ? " on" : "") + (isMine ? " mine" : "")} title={`${x.n} · ${x.cat}${isMine ? "" : "v" in x && x.v === "f" ? " · front" : tab === "poses" ? " · side" : (x as LibAnim).loop ? " · loop" : ""}`} onClick={() => (tab === "poses" ? usePose(x as LibPose) : useAnim(x as LibAnim))}>{th ? <img src={"data:image/png;base64," + th} alt="" /> : <b className="lib-mine-ico">★</b>}<span>{x.n}</span>{isMine && (x as unknown as { p?: Preset }).p ? <PresetActions p={(x as unknown as { p: Preset }).p} /> : null}</button>; })}</div>
     {shown.length > N ? <button className="mini lib-more" onClick={() => setMore(more + 1)}>Show more ({shown.length - N} left)</button> : null}
     {tab === "poses" ? <div className="lib-save"><b>Save to my library</b>
       <label className="prop"><span>Name</span><input className="lib-save-name" value={saveName} onChange={(e) => setSaveName(e.target.value)} /></label>
       <label className="prop"><span>Tags</span><input className="lib-save-tags" placeholder="happy, sit…" value={saveTags} onChange={(e) => setSaveTags(e.target.value)} /></label>
-      <div className="ced-btns"><button className="mini lib-save-btn" onClick={savePose}>💾 Save current pose</button><button className="mini lib-save-anim" title="Its bone keys on the timeline -> an animation of your own (3D Motion › Library › User Created)" onClick={saveAnim}>💾 Save the animation</button></div>
+      <div className="ced-btns"><button className="mini lib-save-btn" onClick={savePose}>💾 Save current pose</button><button className="mini lib-save-anim" title="Its bone keys on the timeline -> an animation of your own (Animations › User Created)" onClick={saveAnim}>💾 Save the animation</button></div>
       <UserCreatedHead kind="pose" count={mine.length} /><UserCreatedHead kind="anim" count={myAnims.length} /></div> : null}
     <div className="lib-beh"><label className="prop chk" title="How the character gets from its last key to a keyed pose"><input type="checkbox" className="lib-usebeh" checked={useBeh} onChange={(e) => setUseBeh(e.target.checked)} /><b>In-between</b></label>
       {useBeh || animBeh ? <>

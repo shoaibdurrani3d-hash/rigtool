@@ -53,7 +53,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(tk.some((k) => k[0] === 90) && tk.some((k) => k[0] === 100), "(9) In-between hold 0.5: a holding key half way (90), the pose at 100: " + JSON.stringify(tk));
   ok(tk.some((k) => k[0] === 90 && k[1] === "overshoot"), "(9) the move into the pose is Snappy (overshoot)");
   await p.screenshot({ path: process.env.SHOT || "/tmp/c3library.png" });
-  await p.click('.char-demo-btn[data-ex="library"]'); await p.waitForTimeout(500);
+  await p.click('.char-example[data-ex="library"]'); await p.waitForTimeout(500);
   const demo = await S(() => { const s = window.__t2.useApp.getState(); return { chars: Object.values(s.doc.scene.nodes).filter((n) => n.extra && n.extra.rig).length, playing: s.playing }; });
   ok(demo.chars === 2 && demo.playing, "(5) the library demo opens and plays (2 characters)");
   ok(!errs.length, "no page errors " + errs.join(" | "));
