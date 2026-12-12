@@ -640,6 +640,17 @@ const G: Record<string, Guide> = {
     ],
     tips: ["Assumed (not in the material): the drag directions per feature and the template recipes - Cartoon Animator's own values are not shown; they follow its names.", "The keys show on the timeline under Head, Face, Eye and Face motion (select the character, open its rows); drag them in time like any key.", "The Head Orientation button needs the 360 head (Character › Face › 🔄 360 Head Creator › Quick setup)."],
   },
+  "an-headturn": {
+    title: "Head Turn gizmo (H)",
+    intro: "Cartoon Animator's head-turn gizmo on the Stage: for a character whose head was made with the 🔄 360 Head Creator, a dashed ring sits round the head on the canvas. Drag its blue dot to turn the head and make it look up / down, drag the orange handle along the ring to tilt it - every drag is a key at the playhead on the timeline's Head rows. Open it in Animate with H (the 🎯 tool), from the Face Key Editor's 🎯 On the canvas, or Character › Face › 🎯 Head turn.",
+    options: [
+      ["Blue dot: turn + look up / down", "Drag the dot (or press anywhere inside the ring): right of the centre = the head turns right, above = it looks up; the inner dotted ring is the full turn (Full 360 heads: the edge = the back). Examples: ① drag to the right edge at frame 0 and back to the centre at frame 24 = a look to the side and back; ② a little up-left = he looks at something above; ③ down and to the side = a shy look away."],
+      ["Orange handle: tilt", "Drag it along the ring: the head tilts (the Head bone, up to 45° each way); the orange arc shows how far. Examples: ① 10° = a curious tilt; ② -20° while turned right = a quizzical look; ③ key 0° → 8° → 0° = a small nod to the side."],
+      ["Shift · double-click", "Shift while dragging the dot = one direction only (the bigger one): a clean turn or a clean nod. Double-click inside the ring = the front (turn, up / down and tilt keyed 0). Examples: ① Shift + drag right = no up / down drift; ② Shift + drag up = a pure look up; ③ double-click at the end of a shot = back to the front."],
+      ["The window: Turn / Up / Tilt, ⟲ Front, → Right, ← Left", "The values now (type one = a key): Turn % (−100 left … 100 right; Full 360 heads 200 = the back), Up % (−100 down … 100 up), Tilt °. Front / Right / Left key those in one click. Examples: ① type Turn 50 = a ¾ view; ② ← Left at frame 30, → Right at 60 = he looks both ways; ③ Tilt 15 for a sleepy head."],
+    ],
+    tips: ["The ring follows the face as the body moves and the head tilts.", "The keys are the same ones the Face Key Editor's Head Orientation / Tilting and the Face Puppet's Puppet Head make: fix any of them here.", "A character without a 360 head has no ring: Character › Face › 🔄 360 Head Creator › ⚡ Quick Head Turn Setup first."],
+  },
   "an-facepuppet": {
     title: "Face Puppet",
     intro: "Cartoon Animator's Face Puppet for a head made from your own layers: the mouse anywhere on the screen drives the face live - left / right and up / down turn the head and the eyes, raise the brows, moving the mouse fast makes the mouth talk, the eyes blink by themselves. ▶ Preview (Space) to try it, ● Record (Ctrl+Enter) to keep it: the timeline plays from the playhead and the face is keyed every frame (then thinned to the keys that matter) - one undo for the whole take.",

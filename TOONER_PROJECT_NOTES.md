@@ -2186,4 +2186,13 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - ▶ Examples 19 "Face Key Editor + Face Puppet": templates Happy / Surprise / Angry / Sad, head keys, a Transform (mouth stretched) and a
     Deform key (frown arch), a Talk puppet take driven by a made mouse path.
   - Guides an-facekey, an-facepuppet (every option, 3 examples). Tests: unit faceKeys (5), browser f4facekeys (13 checks).
-  - Not done (next): the head-turn gizmo on the canvas; Facial Clip as a clip (takes are plain keys); Voice / Lips track editing.
+  - Not done (next): Facial Clip as a clip (takes are plain keys); Voice / Lips track editing.
+
+### F4-GIZMO 2026-12-12 Head-turn gizmo on the canvas (owner: "continue with the head turn gizmo on the canvas"; face mockup sheet F4 "On the canvas")
+  - ui/headTurn.tsx: tool "hturn" (Animate, H, 🎯) + window "Head Turn" (guide an-headturn). ringOf = the face layer's world box: ring
+    radius 1.35 × its half size; inner dotted ring = the full turn (0.8 R; Full 360: edge = ±2). Blue dot / press inside = rig.hx / hy
+    (Shift = one direction), orange handle on the ring (45° up-right when straight) = rig.r.<head bone> ±45°, double-click = front;
+    keys at the playhead (keyMany), one undo per drag. Window: Turn % / Up % / Tilt ° typed = keys, ⟲ Front, → Right, ← Left.
+  - Opened from: H; Face Key Editor Morph "🎯 On the canvas"; Character › Face card "🎯 Head turn" (switches to Animate).
+  - Viewport: the tool handler is picked again when modeReady changes (a tool set while its mode was loading had no handler / overlay).
+  - Test: browser f4headturn (10 checks).

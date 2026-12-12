@@ -18,6 +18,7 @@ import { DrawToolOptions } from "./drawToolPanel";
 import { registerEditors, registerOverlays } from "../ui/editorWindows";
 import { FaceKeyPanel, faceKeyTool } from "../ui/faceKeys";
 import { FacePuppetPanel, facePuppetTool } from "../ui/facePuppet";
+import { HeadTurnPanel, headTurnTool } from "../ui/headTurn";
 
 // P1: the editors are windows (owner 2026-12-10: separate FLOATING windows like Cartoon Animator; dock / float / close them yourself - Esc never closes them)
 registerEditors("animate", [
@@ -28,6 +29,7 @@ registerEditors("animate", [
   { id: "cmask", title: "Mask Editor", icon: "🎭", guide: "char-mask", Body: () => <LayerMaskPanel />, at: "mid" },
   // F4: Cartoon Animator's Face Key Editor (Ctrl+K) and Face Puppet, for a head made from your own layers (Character › Face, F1-F3)
   { id: "fke", title: "Face Key Editor", icon: "😀", guide: "an-facekey", Body: () => <FaceKeyPanel />, at: "left", w: 330, h: 700 },
+  { id: "hturn", title: "Head Turn", icon: "🎯", guide: "an-headturn", Body: () => <HeadTurnPanel />, at: "left", off: [52, 52], w: 300, h: 330 },      // F4: the head-turn gizmo on the canvas
   { id: "fpup", title: "Face Puppet", icon: "🎎", guide: "an-facepuppet", Body: () => <FacePuppetPanel />, at: "left", off: [26, 26], w: 330, h: 620 },
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },
@@ -65,6 +67,7 @@ const mode: ModeModule = {
     { id: "fpose", label: "Motion Key Editor", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; lock a bone, exact values and layer order keys in its window", handler: bonePoseTool },
     { id: "spring", label: "Spring Editor", key: "Shift+S", group: "Bones", hint: "Spring groups on the bones (presets, bounciness, speed, gravity, limits, stretch / squash), 14 templates, a Null to drag; Preview = drag it and see the springs live", handler: springTool },
     { id: "fke", icon: "😀", label: "Face Key Editor", key: "Ctrl+K", group: "Bones", hint: "Face Key Editor: pick features on the face dummy and drag in its pane, templates, detail sliders, head turn / tilt, Transform / Deform one feature - keys at the playhead", handler: faceKeyTool },
+    { id: "hturn", icon: "🎯", label: "Head Turn", key: "H", group: "Bones", hint: "Head turn gizmo (360 heads): drag the blue dot = turn / look up-down, the orange handle = tilt; double-click = front; keys at the playhead", handler: headTurnTool },
     { id: "fpup", icon: "🎎", label: "Face Puppet", group: "Bones", hint: "Face Puppet: a preset (Talk, Laugh...) or picked features follow the mouse; Space = preview, Ctrl+Enter = record keys while the timeline plays", handler: facePuppetTool },
     { id: "cmask", label: "Mask Editor", key: "Shift+M", group: "Bones", hint: "Cartoon Animator's Mask Editor on a picture layer: Brush hides, Eraser brings back, Lasso, Magic Wand; Remove Background cuts the layer out of the one it was made from", handler: layerMaskTool },
   ],

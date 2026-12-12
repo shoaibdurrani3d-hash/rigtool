@@ -129,7 +129,7 @@ export default function Viewport() {
     if (toolRef.current?.id !== key) { toolRef.current?.h.cancel(); toolRef.current = { id: key, h: def.handler() }; }
     return toolRef.current.h;
   };
-  useEffect(() => useApp.subscribe((s, p) => { if (s.tool !== p.tool || s.mode !== p.mode) { handler(); redraw(); } }), []);
+  useEffect(() => useApp.subscribe((s, p) => { if (s.tool !== p.tool || s.mode !== p.mode || s.modeReady !== p.modeReady) { handler(); redraw(); } }), []);      // (modeReady: a tool picked while its mode was still loading gets its handler - F4 🎯 opened from Character)
   const ptr = (e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean; ctrlKey?: boolean; metaKey?: boolean; pressure: number; pointerType: string; detail: number; buttons: number; tiltX?: number; tiltY?: number; twist?: number; tangentialPressure?: number }): Ptr => {
     let [wx, wy] = clientToWorld(e.clientX, e.clientY);
     const st = useApp.getState();

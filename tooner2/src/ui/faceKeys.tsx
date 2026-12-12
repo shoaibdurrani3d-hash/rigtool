@@ -60,6 +60,7 @@ function Dummy({ charId }: { charId: Id }) {
     <div className="fk-headbtns">
       <button className={"mini" + (ui.head === "turn" ? " on" : "")} data-fkb="turn" disabled={!rigOf(sc.nodes[charId])?.h360} title={rigOf(sc.nodes[charId])?.h360 ? "Head Orientation: drag in the pane = the head turns (left / right, up / down) - a head key" : "Make the 360 head first (Character › Face › 🔄 360 Head Creator)"} onClick={() => U().set({ head: ui.head === "turn" ? null : "turn", picks: [] })}>⟲ Head Orientation</button>
       <button className={"mini" + (ui.head === "tilt" ? " on" : "")} data-fkb="tilt" disabled={!headBoneOf(sc, charId)} title="Head Tilting: drag left / right in the pane = the head tilts - a head key" onClick={() => U().set({ head: ui.head === "tilt" ? null : "tilt", picks: [] })}>↻ Head Tilting</button>
+      <button className="mini" data-fkb="gizmo" disabled={!rigOf(sc.nodes[charId])?.h360} title="The head-turn gizmo on the canvas (H): drag the blue dot = turn, the orange handle = tilt" onClick={() => S().setTool("hturn")}>🎯 On the canvas</button>
       <button className={"mini" + (ui.picks.includes("scale") ? " on" : "")} data-fk="scale" title="Eye Scale: drag up = bigger irises, down = smaller (Eye track)" onClick={() => toggle("scale")}>◉ Eye Scale</button>
     </div>
   </div>;
