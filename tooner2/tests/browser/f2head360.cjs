@@ -42,6 +42,10 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.click('[data-editor="h360"] [data-pt="1:0"]'); await wait(150); r = await rig();
   const face = await id("face"), ch = await S((h) => window.__t2.useApp.getState().doc.scene.nodes[h].children, head);
   ok(r.hx === 1 && (await node(eyeR)).t.x > t0.x + 3 && ch.indexOf(earR) < ch.indexOf(face), "(3) pad Right: the head turns right, the ears are under the face (Auto Layering)");
+  { const hr = await S(async () => { const G = await import("/src/core/geom.ts"), s = window.__t2.useApp.getState().doc.scene, shapes = (nm) => { const out = [], w = (q) => { if (q.kind === "shape") out.push(q); else if (q.kind === "group") q.children.forEach((c) => w(s.nodes[c])); }; w(Object.values(s.nodes).find((q) => q.name === nm)); return out; };
+      const f = shapes("hair_front"), b = shapes("hair_back"), now = G.geomBox(f[0].geom), was = f[0].extra && f[0].extra.h3g ? G.geomBox(f[0].extra.h3g.geom) : null;
+      return { bent: !!was, inside: !!was && now.x0 >= was.x0 - 0.5 && now.x1 <= was.x1 + 0.5 && now.y0 >= was.y0 - 0.5, back: b.every((q) => !(q.extra && q.extra.h3g)), wrap: (Object.values(s.nodes).find((q) => q.extra && q.extra.rig).extra.rig.h360.wrap || {}).layers }; });
+    ok(hr.bent && hr.inside && hr.back && hr.wrap && hr.wrap.length === 1, "(3) Wrap hair: at Right the front hair bends round the head inside its own outline, the back hair stays " + JSON.stringify(hr)); }
   ok(/Right/.test(await p.textContent('[data-h3="pt"]')), "(3) the point's name shows: " + (await p.textContent('[data-h3="pt"]')));
   // (4) Transform numbers on the picked layer
   await S((i) => window.__t2.useApp.getState().select([i]), eyeR); await wait(100);

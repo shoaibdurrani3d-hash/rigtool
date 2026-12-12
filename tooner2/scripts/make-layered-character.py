@@ -9,7 +9,7 @@ head_old = svg[a:b]
 paths = re.findall(r'<(?:path|circle)[^>]*/>', head_old)
 earL_out, earL_in, earR_out, earR_in, face, eyeL, smile, browL, eyeR, browR, hair, nose = paths
 sets = json.load(open(root + "/src/data/faceSets.json"))["sets"]; lip = [s for s in sets if s["id"] == "lipsync"][0]
-INK, SKIN, BLUSH, HAIR, HAIRB = "#402d49", "#f2caae", "#eba68f", "#6b374a", "#55283a"
+INK, SKIN, BLUSH = "#402d49", "#f2caae", "#eba68f"
 def eye(side, cx):
     out = -1 if side == "l" else 1      # the outer side (lashes)
     white = f'<ellipse cx="{cx}" cy="63.2" rx="5.4" ry="6.2" fill="#ffffff" stroke="{INK}" stroke-width="0.6"/>'
@@ -27,7 +27,7 @@ for it in lip["items"]:
     els.append(f'<g id="{it["name"]}"><g transform="translate({mcx:.3f} {mcy:.3f}) scale({k:.5f}) translate({-cx:.2f} {-cy:.2f})">{body}</g></g>')
 head = "\n".join([
   '<g id="head">',
-  f'  <g id="hair_back"><path d="M80.5,74 C75,42 88,5 117.9,3.5 C147.8,5 160.8,42 155.3,74 C151,60 137,52 117.9,52 C98.8,52 84.8,60 80.5,74 Z" fill="{HAIRB}"/></g>',
+  f'  <g id="hair_back">{hair}</g>',      # the back hair = the hair's own outline in its own colour: a turned head opens the front hair over it
   f'  <g id="ear_l">{earL_out}{earL_in}</g>', f'  <g id="ear_r">{earR_out}{earR_in}</g>',
   f'  <g id="face">{face}</g>',
   f'  <g id="blush_l"><ellipse cx="95.5" cy="79.5" rx="5.2" ry="3" fill="{BLUSH}" opacity="0.55"/></g>',

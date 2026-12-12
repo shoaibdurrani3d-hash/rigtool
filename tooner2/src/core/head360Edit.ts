@@ -7,7 +7,7 @@ import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
 import { rigOf, setRig } from "./rig";
 import { setKey } from "./anim";
 import { autoMask, faceLayer, headLayers, orderHead, type HeadLayer } from "./headLayers";
-import { boxInParent, dvGrid, dvLayers, full, gridOf, gridValue, resampleDv, restHandles, restoreHead, type HGrid, padPoints, padXs, padYs, pkey, pparse, QUICK_DEFAULT, refillOrder, xfLayers, type Full, type Head360, type HLayout, type HPoint, type HXf, type QuickSet } from "./head360";
+import { boxInParent, dvGrid, dvLayers, full, gridOf, gridValue, resampleDv, restHandles, restoreHead, type HGrid, padPoints, padXs, padYs, pkey, pparse, QUICK_DEFAULT, refillOrder, xfLayers, DEPTH, DEPTH_V, type Full, type Head360, type HLayout, type HPoint, type HXf, type QuickSet } from "./head360";
 
 export const h360Of = (s: Scene, charId: Id): Head360 | null => rigOf(s.nodes[charId])?.h360 ?? null;
 const put360 = (s: Scene, charId: Id, f: (h: Head360) => Head360): Scene => setRig(s, charId, (r) => (r.h360 ? { ...r, h360: f(r.h360) } : r));
@@ -120,21 +120,17 @@ function boxIn(s: Scene, charId: Id, frame: Id, id: Id): { x0: number; y0: numbe
   const n = s.nodes[id]; if (!n) return null; const c = centreIn(s, charId, frame, id); const b = boxInParent((q) => s.nodes[q], n, own(n)); if (!c || !b) return null;
   const w = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2; return { x0: c[0] - w, y0: c[1] - hh, x1: c[0] + w, y1: c[1] + hh };
 }
-// a cartoon face is flatter than a ball: the slide round it is 0.8 of a ball's
-const DEPTH = 0.8, DEPTH_V = 0.5;      // (up / down slides less: with 0.8 the eyes went under the bangs at Up 30 on the owner's base character)
 // the ball model: each feature's depth (1 = the front of the face, 0 = its rim, below 0 = behind it)
 function depthOf(q: HeadLayer, u: number, v: number): number | null {
   const zf = Math.sqrt(Math.max(0, 1 - u * u - v * v));
   switch (q.feature) {
-    case "face": case "neck": return null;
+    case "face": case "neck": case "hairF": case "hairB": return null;      // (the front hair wraps; the back hair is the head's outline: it stays)
     case "nose": return zf + 0.3;
     case "ear": return -0.25;
-    case "hairB": return -0.12;      // (hair sits on the skull: it barely slides - owner 2026-12-12 real art: 0.9 / -0.4 uncovered the head)
-    case "hairF": return 0.22;
     default: return Math.max(zf, 0.15);
   }
 }
-// one direction: dir = right / left / up / down, a = degrees
+// one direction: dir = right / left / up / down, a = degrees (the hair is not moved here: it wraps round the head, see wrapHair)
 export function quickDirection(s: Scene, charId: Id, dir: "r" | "l" | "u" | "d", a: number): { xf: Record<Id, HXf>; behind: Id[] } {
   const h = h360Of(s, charId), rows = headLayers(s, charId), face = faceLayer(s, charId, rows), xf: Record<Id, HXf> = {}, behind: Id[] = []; if (!h || !face) return { xf, behind };
   const fb = boxIn(s, charId, h.frame, face); if (!fb) return { xf, behind };
@@ -143,12 +139,12 @@ export function quickDirection(s: Scene, charId: Id, dir: "r" | "l" | "u" | "d",
     if (q.id === face || q.kids || q.id === h.frame || !q.bound) continue;      // (a part on another bone: put it on the Head first)
     const c = centreIn(s, charId, h.frame, q.id); if (!c) continue;
     const u = (c[0] - cx) / R, v = (c[1] - cy) / Ry, z = depthOf(q, u, v); if (z === null) continue;
-    const front = z > 0.05 && q.feature !== "nose" && q.feature !== "hairF", o: HXf = {};
+    const front = z > 0.05 && q.feature !== "nose", o: HXf = {};
     let z2: number;
     if (yaw) { const u2 = u * Math.cos(th) + DEPTH * z * Math.sin(th); z2 = -u * Math.sin(th) + z * Math.cos(th); o.x = (u2 - u) * R; if (front) o.sx = Math.max(0.3, Math.min(1.25, Math.max(z2, 0.12) / Math.max(z, 0.12))); }
     else { const v2 = v * Math.cos(th) - DEPTH_V * z * Math.sin(th); z2 = v * Math.sin(th) + z * Math.cos(th); o.y = (v2 - v) * Ry; if (front) o.sy = Math.max(0.3, Math.min(1.25, Math.max(z2, 0.12) / Math.max(z, 0.12))); }
     xf[q.id] = o;
-    if (q.feature !== "hairF" && q.feature !== "hairB" && ((z > 0 && z2 < -0.02) || (q.feature === "ear" && z2 < -0.5))) behind.push(q.id);      // hair never goes under the face (it is the skull's top / back)      // past the rim: under the face at this point (Auto Layering)
+    if ((z > 0 && z2 < -0.02) || (q.feature === "ear" && z2 < -0.5)) behind.push(q.id);      // past the rim: under the face at this point (Auto Layering)
   }
   return { xf, behind };
 }
@@ -183,6 +179,9 @@ export function quickSetup(s: Scene, charId: Id, q: QuickSet = QUICK_DEFAULT): S
     const r = quickDirection(out, charId, d, a), order = q.layer && r.behind.length ? underFace(out, charId, h.frame, face, r.behind) : undefined;
     hh = putPoint(hh, key, { xf: r.xf, ...(order && Object.keys(order).length ? { order } : {}) });
   }
+  // Wrap hair: the front hair bends round the head at every angle (applyHead360); the back hair stays as the head's outline
+  const hairF = headLayers(out, charId).filter((r) => r.feature === "hairF" && r.bound && !r.kids && r.id !== h.frame).map((r) => r.id);
+  if (q.hair !== false && hairF.length) hh = { ...hh, wrap: { face, layers: hairF } }; else { const { wrap: _w, ...rest } = hh; void _w; hh = rest; }
   out = setRig(out, charId, (r) => ({ ...r, h360: hh }));      // (hh kept the frame / layout of h)
   if (q.mask) out = autoMask(out, charId).scene;
   return out;

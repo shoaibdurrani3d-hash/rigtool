@@ -18,9 +18,26 @@ export interface HXf { x?: number; y?: number; r?: number; sx?: number; sy?: num
 // w = the point's Weight (its zone for the order / sprite switch: 1 = half way to the next point, 2 = twice as far...)
 export interface HPoint { xf?: Record<Id, HXf>; order?: Record<Id, Id[]>; dv?: Record<Id, number[]>; spr?: Record<Id, number>; w?: number }      // order: container (a head part, or the character) -> its children, back to front
 export type HGrid = 2 | 3 | 4 | "p";      // the lattice: Control Points 2×2 / 3×3 / 4×4, or Perspective (8 handles: 4 corners + 4 edge middles)
-export interface QuickSet { r: number; u: number; l: number; d: number; mask: boolean; layer: boolean }
-export interface Head360 { layout: HLayout; frame: Id; pts: Record<string, HPoint>; quick?: QuickSet; grid?: Record<Id, HGrid> }      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)
-export const QUICK_DEFAULT: QuickSet = { r: 40, u: 30, l: 40, d: 15, mask: true, layer: true };      // Cartoon Animator's defaults
+export interface QuickSet { r: number; u: number; l: number; d: number; mask: boolean; layer: boolean; hair?: boolean }      // hair: Wrap hair (on when not set)
+// wrap = the front hair layers that bend round the head (Quick setup's Wrap hair; the angles = the quick maxima), face = the ball's size
+export interface Head360 { layout: HLayout; frame: Id; pts: Record<string, HPoint>; quick?: QuickSet; grid?: Record<Id, HGrid>; wrap?: { face: Id; layers: Id[] } }      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)
+export const QUICK_DEFAULT: QuickSet = { r: 40, u: 30, l: 40, d: 15, mask: true, layer: true, hair: true };
+// the ball model: a cartoon face is flatter than a ball - the slide round it is 0.8 of a ball's (up / down 0.5: with 0.8 the eyes went
+// under the bangs at Up 30 on the owner's base character)
+export const DEPTH = 0.8, DEPTH_V = 0.5;
+// Wrap hair: a point (u, v in face radii from the face's centre) after the head turns yaw / pitch degrees. A true ball turn (the part
+// that goes round the back presses against the outline at its height, never past it), flattened like the features (DEPTH). Points
+// off the ball (the hair above / beside the face) are on the outline: they stay on the far side and come round on the near side.
+export function wrapPoint(u: number, v: number, yaw: number, pitch: number): [number, number] {
+  const turn = (p: number, o: number, deg: number, D: number) => {
+    if (Math.abs(deg) < 1e-6) return p;
+    const th = (deg * Math.PI) / 180, c = Math.cos(th), sn = Math.sin(th), z = Math.sqrt(Math.max(0, 1 - p * p - o * o)), rim = Math.max(Math.sqrt(Math.max(0, 1 - o * o)), Math.abs(p));
+    const p2 = -p * sn + z * c < 0 ? Math.sign(p * c + z * sn || p) * rim : p * c + z * sn;
+    return p + D * (p2 - p);
+  };
+  const u2 = turn(u, v, yaw, DEPTH);
+  return [u2, -turn(-v, u2, pitch, DEPTH_V)];
+}      // Cartoon Animator's defaults
 
 export const padXs = (l: HLayout): number[] => (l === "25" ? [-1, -0.5, 0, 0.5, 1] : l === "full" ? [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2] : [-1, 0, 1]);
 export const padYs = (l: HLayout): number[] => (l === "25" || l === "full" ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1]);
@@ -188,13 +205,21 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
   const toHead = (id: Id | null | undefined, d = 0): Aff | null => { if (!id || d > 12) return null; if (id === h.frame) return [1, 0, 0, 1, 0, 0]; if (id === charId) return Ai; const n = get(id); if (!n) return null; const up = toHead(n.parent, d + 1); return up ? affMul(up, affOf(baseT(n))) : null; };
   const frameOf = (n: SceneNode): Aff | null => toHead(n.parent);
   const xfs = new Set([...xfLayers(h), ...(ex ? ex.xf.keys() : [])]), dvs = new Set([...dvLayers(h), ...(ex ? ex.bends.keys() : [])]), sprs = new Set([...sprLayers(h), ...(ex ? ex.spr.keys() : [])]), ords = orderContainers(h), hDv = new Set(dvLayers(h));
+  // Wrap hair: the head turn's angles (the quick maxima; past the profile it holds) and the face's ball in the head's space
+  const q = h.quick, wrapIds = new Set((h.wrap?.layers ?? []).filter((id) => get(id)));
+  const yaw = q ? Math.max(-1, Math.min(1, hx)) * (hx > 0 ? q.r : q.l) : 0, pitch = q ? Math.max(-1, Math.min(1, hy)) * (hy > 0 ? q.u : q.d) : 0;
+  let ball: { cx: number; cy: number; R: number; Ry: number } | null = null;
+  if (wrapIds.size && (Math.abs(yaw) > 1e-6 || Math.abs(pitch) > 1e-6)) { const f = get(h.wrap!.face), F = f && toHead(f.parent), b = f && F ? boxInParent(get, f, baseT(f)) : null; if (b && F) { const P = [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => affApply(F, x, y)), xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); ball = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, R: (x1 - x0) / 2 || 1, Ry: (y1 - y0) / 2 || 1 }; } }
+  if (!ball) wrapIds.clear();
+  for (const id of wrapIds) dvs.add(id);
   // layers whose settings were removed: back to their own (only nodes that still carry a head-turn mark are touched)
   const keepDv = new Set<Id>(); for (const id of dvs) for (const s of shapesUnder(get, id)) keepDv.add(s.id);
   restoreHead(get, put, charId, { xf: xfs, dv: keepDv, spr: sprs, ord: new Set(ords) });
   // Deform: every bend of a layer, in the head's space on its box as drawn: the expressions' (F3) first, then the head turn's (F2b);
   // a shape takes the bends of its own layer and of the layers above it (an eyelid inside the eye), deepest first
   type Bend = (X: number, Y: number) => [number, number];
-  const exB = new Map<Id, Bend>(), hB = new Map<Id, Bend>();
+  const exB = new Map<Id, Bend>(), hB = new Map<Id, Bend>(), wB = new Map<Id, Bend>();
+  for (const id of wrapIds) { const B = ball!; wB.set(id, (X, Y) => { const [u, v] = wrapPoint((X - B.cx) / B.R, (Y - B.cy) / B.Ry, yaw, pitch); return [B.cx + u * B.R, B.cy + v * B.Ry]; }); }
   for (const id of dvs) {
     const L = get(id); if (!L || id === h.frame) continue; const F = frameOf(L); if (!F) continue;
     const b = boxInParent(get, L, baseT(L)); if (!b) continue;
@@ -203,12 +228,12 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
     if (hDv.has(id)) { const D = dvAt(h, id, hx, hy), g = gridOf(h, id); if (D.some((q) => Math.abs(q) > 1e-9)) hB.set(id, (X, Y) => { const d = latticeAt(g, D, (X - x0) / bw, (Y - y0) / bh); return [X + d[0] * bw, Y + d[1] * bh]; }); }
     const eb = ex?.bends.get(id); if (eb?.length) exB.set(id, (X, Y) => { let dx = 0, dy = 0; for (const q of eb) { const w = bw * q.area, hh = bh * q.area, d = expDisp(q.dv32, (X - (cx - w / 2)) / w, (Y - (cy - hh / 2)) / hh); dx += d[0] * w * q.w; dy += d[1] * hh * q.w; } return [X + dx, Y + dy]; });
   }
-  const bentShapes = new Set<Id>(); for (const id of [...exB.keys(), ...hB.keys()]) for (const s of shapesUnder(get, id)) bentShapes.add(s.id);
+  const bentShapes = new Set<Id>(); for (const id of [...exB.keys(), ...wB.keys(), ...hB.keys()]) for (const s of shapesUnder(get, id)) bentShapes.add(s.id);
   for (const id of keepDv) { if (bentShapes.has(id)) continue; const s = get(id); if (s?.kind === "shape" && (s.extra as { h3g?: H3G } | undefined)?.h3g) put({ ...s, geom: baseGeom(s), extra: dropKey(s.extra as Record<string, unknown>, "h3g") as never }); }      // nothing bends it now
   for (const sid of bentShapes) {
     const s = get(sid); if (!s || s.kind !== "shape") continue; const M = toHead(sid); if (!M) continue; const Mi = affInv(M);
     const chain: Id[] = []; for (let q: SceneNode | undefined = s, d = 0; q && q.id !== h.frame && q.id !== charId && d < 14; q = q.parent ? get(q.parent) : undefined, d++) chain.push(q.id);      // the shape, then up
-    const fns = [...chain.map((q) => exB.get(q)), ...chain.map((q) => hB.get(q))].filter((q): q is Bend => !!q);
+    const fns = [...chain.map((q) => exB.get(q)), ...chain.map((q) => wB.get(q)), ...chain.map((q) => hB.get(q))].filter((q): q is Bend => !!q);
     const base = baseGeom(s), d = toD(mapPaths(geomToPaths(base), (x, y) => { let [X, Y] = affApply(M, x, y); for (const f of fns) [X, Y] = f(X, Y); return affApply(Mi, X, Y); }, SUBDIV));
     if (s.geom.type === "path" && s.geom.d === d) continue;
     put({ ...s, geom: { type: "path", d, ...(base.type === "path" && base.evenodd ? { evenodd: true } : {}) }, extra: { ...((s.extra as object) ?? {}), h3g: { geom: base, d } } as never });

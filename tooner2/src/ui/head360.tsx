@@ -79,6 +79,7 @@ function Quick({ charId }: { charId: Id }) {
     {row("r", "Max angle (Right)")}{row("u", "Max angle (Up)")}{row("l", "Max angle (Left)")}{row("d", "Max angle (Down)")}
     <label className="h3-chk"><input type="checkbox" checked={q.mask} data-q="mask" onChange={(e) => show({ ...q, mask: e.target.checked }, null)} /> Auto Masking (eyes, brows clipped by the Face)</label>
     <label className="h3-chk"><input type="checkbox" checked={q.layer} data-q="layer" onChange={(e) => show({ ...q, layer: e.target.checked }, null)} /> Auto Layering (past the edge = under the face)</label>
+    <label className="h3-chk"><input type="checkbox" checked={q.hair !== false} data-q="hair" onChange={(e) => show({ ...q, hair: e.target.checked }, null)} /> Wrap hair (the front hair bends round the head)</label>
     <div className="row wrap"><button className="mini" data-q="preview" onClick={play} disabled={playing}>▶ Preview</button>
       <button className="mini h3-apply" data-q="apply" onClick={() => { S().preview(setHeadTurn(quickSetup(qbase, charId, q), charId, 0, 0)); S().commitFrom(qbase, "Quick Head Turn Setup"); U().set({ quick: null, qbase: null, pt: null }); }}>Apply</button>
       <button className="mini" data-q="cancel" onClick={() => { S().preview(qbase); U().set({ quick: null, qbase: null }); }}>Cancel</button></div>

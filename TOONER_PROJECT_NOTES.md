@@ -8,6 +8,9 @@
 - Keep replies short: what changed, which file(s), what was (not) tested.
 - One feature or fix batch per session. Batch related small changes into one message. For a new feature, the owner starts a NEW session; read this file for context instead of exploring the whole repo.
 - Say plainly if something was NOT tested, so the owner can decide whether to run the full tests.
+- Every installer sent to the owner comes WITH a build-notes PDF (owner 2026-12-12): what this build changed, how to test it, what was
+  not tested, before / after pictures on the real demo character. Make it with `node tooner2/scripts/build-notes-pdf.cjs notes.json out.pdf`.
+- Demos, tests and pictures use real art (the layered base character, ▶ Examples 18), never circle / rectangle placeholders.
 
 Repo: `shoaibdurrani3d-hash/rigtool`. `main` only holds the old **StickRig** After Effects script.
 All Tooner work lives on `claude/*` branches.
@@ -2144,3 +2147,18 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     (front 0.22, back -0.12), up / down slide 0.5 of the side slide (eyes went under the bangs); Sprite Mode mouth expressions pick a
     fitting drawing (Open AEI, Frown / Sad / Narrow BMP, Pucker U, Surprise O, Wide EE, Sneer CDGKNRSTXYZ, Smile Open Smile) and a
     lip-sync drawing gets no extra bend.
+
+### HAIR-WRAP 2026-12-12 Hair in the 360 head turn (owner: "the head rotate you are making has hair problems, make them all work perfectly,
+### sized perfectly and color them perfectly" + "make a pdf with each build")
+  - Was: Quick setup slid the hair as one stiff piece (front 0.22, back -0.12) while the features slid much more -> at Right / Left 40
+    the side locks stuck out as spikes, the darker back hair showed as a seam strip, a fringe spike showed at Up.
+  - Now: Quick setup's "Wrap hair" (on by default, QuickSet.hair; data-q="hair"): Head360.wrap = { face, layers: the Hair front layers }.
+    applyHead360 bends those layers point by point at every angle with wrapPoint (core/head360.ts): a true ball turn on the face's
+    ball (face box radii), flattened like the features (DEPTH 0.8 sideways, DEPTH_V 0.5 up / down, moved to head360.ts); a point that
+    goes round the back presses against the outline at its height, never past it; points off the ball (hair above / beside the face)
+    stay on the far side and come round on the near side. Angles = hx * quick r / l, hy * quick u / d (held past ±1). Order of bends:
+    expressions, wrap, then the user's own 360 Deform (adds on top). Hair back gets no move (it is the head's outline from behind).
+  - Demo character: hair_back = the hair's own shape in the hair's own colour (was a darker arch) so the opened front hair shows no seam.
+  - Guide ch-head360: "Wrap hair (in Quick setup)" option with 3 examples; the Quick setup text no longer says the back hair moves.
+  - Test: f2head360 (3) at Right the front hair is bent inside its own outline, the back hair is untouched, wrap holds 1 layer.
+  - scripts/build-notes-pdf.cjs: the build-notes PDF maker (JSON -> A4 PDF with pictures).
