@@ -4,6 +4,7 @@
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold), Ctrl+C / Ctrl+V copy keys and paste them at the playhead (onto
 // another selected layer too), Alt+drag drags out copies. Lights, modifiers and FX layer settings have rows too. Graph: the value curve of a property, keys dragged in value + time.
 import { GuideButton } from "./guideView";
+import { FEAT_LABEL } from "../core/faceSetup";
 import { FACE_KEYS } from "../core/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
@@ -78,6 +79,14 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
   if (tr["rig.m3cam"]?.length) out.push({ id: "rig.m3cam", label: "3D camera (projection)", kind: "num" });      // V5.1: the keyable 3D camera of 3D Motion
   out.push({ id: "rig.root.x", label: two ? "Body: to the side" : "Body X", kind: "num" }, { id: "rig.root.y", label: "Body: up / down", kind: "num" });
   if (r.stage?.on) out.push({ id: "rig.stage.x", label: "3D ground X", kind: "num" }, { id: "rig.stage.z", label: "3D ground Z (away)", kind: "num" }, { id: "rig.stage.h", label: "3D facing", kind: "num" });
+  // F4: Cartoon Animator's head tracks - Head (the 360 turn), Face (expressions), Eye (looking / iris size), Face motion (per-frame T / D)
+  if (r.h360 || tr["rig.hx"]?.length) out.push({ id: "rig.hx", label: "Head · turn (left / right)", kind: "num", step: 0.05, group: "Head" }, { id: "rig.hy", label: "Head · up / down", kind: "num", step: 0.05 });
+  const fe = (eye: boolean) => Object.keys(tr).filter((k) => k.startsWith("rig.e.") && tr[k].length && k.startsWith("rig.e.iris") === eye).sort();
+  const lab = (k: string) => { const rest = k.slice(6), at = rest.indexOf("."); return (FEAT_LABEL[rest.slice(0, at) as keyof typeof FEAT_LABEL] ?? rest.slice(0, at)) + " · " + rest.slice(at + 1); };
+  fe(false).forEach((k, i) => out.push({ id: k, label: lab(k), kind: "num", step: 0.05, group: i ? undefined : "Face" }));
+  fe(true).forEach((k, i) => out.push({ id: k, label: lab(k), kind: "num", step: 0.05, group: i ? undefined : "Eye" }));
+  const XL: Record<string, string> = { x: "move X", y: "move Y", r: "turn", sx: "width", sy: "height" };
+  Object.keys(tr).filter((k) => (k.startsWith("rig.k.") || k.startsWith("rig.d.")) && tr[k].length).sort().forEach((k, i) => { const [, t, id, c] = k.split("."); out.push({ id: k, label: (s.nodes[id]?.name ?? "Feature") + (t === "k" ? " · " + (XL[c] ?? c) : " · box point " + c), kind: "num", step: t === "k" && c !== "r" ? 0.05 : 0.01, group: i ? undefined : "Face motion" }); });
   let first = true;
   for (const b of r.bones) {
     const ks = ["rig.r.", "rig.f.", "rig.z.", "rig.v."].filter((k) => tr[k + b.id]?.length);

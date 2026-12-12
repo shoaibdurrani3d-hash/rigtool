@@ -638,6 +638,8 @@ function HeadLayersCard({ id }: { id: Id | null }) {
     <div className="row wrap"><button className="mini hl-open" title="The Layer Manager window: the head's layers with 👁 🔒 ● ✂ (mask by the Face) and drag = order" onClick={() => { useApp.getState().select([id]); wm.open("lmgr"); }}>🗂 Layer Manager</button>
       <button className="mini h3-open" title="🔄 360 Head Creator: the head turns left / right / up / down - features slide, squash and go under the face at angle points" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("h360"); }}>🔄 360 Head Creator</button>
       <button className="mini fas-open" title="🙂 Facial Animation Setup: every feature's expressions (blink, smile, raise...) made by bending / moving / switching your own layers" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("fas"); }}>🙂 Facial Animation Setup</button>
+      <button className="mini fk-open" title="😀 Face Key Editor (Animate, Ctrl+K): key expressions, templates, head turn / tilt at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fke")); }}>😀 Face Key Editor</button>
+      <button className="mini fp-open" title="🎎 Face Puppet (Animate): the mouse drives the face live; record it as keys" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fpup")); }}>🎎 Face Puppet</button>
       <button className="mini hl-auto" disabled={!face} title="The eyes and brows are clipped by the Face in every view (they vanish at the face's edge when the head turns)" onClick={() => { const r = autoMask(useApp.getState().doc.scene, id); if (r.ids.length) useApp.getState().setScene(r.scene, "Auto mask"); useApp.getState().say(r.ids.length ? "Masked by the Face: " + r.ids.map((q) => sc.nodes[q]?.name).join(", ") : "No eye or brow layers found (name them Eye L, Brow R...)"); }}>✂ Auto mask (eyes, brows)</button></div></>;
 }
 wireCharMode();      // V2: Object / Edit / Pose (ui/charMode.ts)
@@ -667,6 +669,7 @@ const CHAR_EXAMPLES = [
   { id: "focus", title: "16 · Focus solo: a big scene, one layer soloed" },
   { id: "import", title: "17 · Import an SVG character, attach, bend" },
   { id: "head360", title: "18 · Head from your own layers: 360 turn + expressions" },
+  { id: "facekeys", title: "19 · Face Key Editor + Face Puppet: keyed expressions, head keys, a puppet take" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)

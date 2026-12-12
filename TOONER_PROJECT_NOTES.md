@@ -2162,3 +2162,28 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Guide ch-head360: "Wrap hair (in Quick setup)" option with 3 examples; the Quick setup text no longer says the back hair moves.
   - Test: f2head360 (3) at Right the front hair is bent inside its own outline, the back hair is untouched, wrap holds 1 layer.
   - scripts/build-notes-pdf.cjs: the build-notes PDF maker (JSON -> A4 PDF with pictures).
+
+### F4 2026-12-12 Face Key Editor + Face Puppet (owner: "continue with F4 Face Key Editor and Face Puppet"; face mockup sheet F4; CTA manual pages
+### Introducing the Key Editor, Setting Default Key / Facial Keys / Head Keys, Face Puppeteering panel, Full Face / Solo puppeteering, profiles, head tracks)
+  - core/faceKeys.ts: Head = rig.hx / rig.hy + rig.r.<head bone> (tilt); Face = rig.e.<feature>.<exp> (not irises); Eye = rig.e.irisL/R.*;
+    Face motion = rig.k.<layer>.<x|y|r|sx|sy> (sx/sy = size offset) and rig.d.<layer>.<0..23> (12-point box), stored in rig.fk, merged
+    by faceSetup.mergeFrameKeys into the expressions' output (rig.ts head pass). morphVals (MORPH_AXES: brow y Raise/Drop, x in Angry/out
+    Sad; eye y Wide/Blink, x Happy/Squint; look; scale Big/Small; nose; mouth x Sad/Smile, y Narrow/Open - pairs share one axis, start
+    from the values at the press), headVals (turn ×1.6, tilt ±30°), TEMPLATE_STYLES Comic (8) / Basic (8) + templateVals / applyTemplate
+    (other sliders 0), sliders / resetSliders, defaultKey, keyFrameXf / keyFrameDv / resetSprite / resetAll / mirrorFrame, PROFILES
+    (Comic 8 presets, Basic 4), puppetVals (head = mouse x/y, eyes look, auto blink 3.2 s, brows up/down, mouth Open from mouse speed,
+    nose), blendVals. Assumed (not in the material): drag directions, template / preset recipes, mouse mapping, talk-from-speed.
+  - ui/faceKeys.tsx: 😀 Face Key Editor window + tool "fke" (Animate, Ctrl+K): Morph dummy (SVG; click = pick, drag in the pane = keys at
+    the playhead), Head Orientation / Tilting / Eye Scale buttons, Clear Selection, Default Key, Detail Settings (sliders per feature,
+    Reset), Template (style, emoji buttons, Expression strength), Transform (X Y W H R, Lock ratio; canvas drag / Shift turn / Alt size),
+    Deform (12 handles on the canvas), Reset Sprite / Reset All / Default Pose, Mirror Forward / Reverse. faceChar = the selected
+    character, else the only one with a face set up.
+  - ui/facePuppet.tsx: 🎎 Face Puppet window + tool "fpup": Profile, Full Face Control, Solo Feature Selection (+ Puppet Head), Advanced
+    weights, Blend, Preview (Space), Record (arm + Space, or Ctrl+Enter; plays from the playhead, keys every frame, reduceKeys 0.02, one
+    undo "Face Puppet: take"); Space / Esc stop; the key listener is window-capture at module load (before the timeline's Space).
+  - Timeline rigProps: groups Head (rig.hx / hy), Face, Eye, Face motion (every T / D prop as a row).
+  - Character › Face card: 😀 Face Key Editor / 🎎 Face Puppet buttons (switch to Animate + the tool).
+  - ▶ Examples 19 "Face Key Editor + Face Puppet": templates Happy / Surprise / Angry / Sad, head keys, a Transform (mouth stretched) and a
+    Deform key (frown arch), a Talk puppet take driven by a made mouse path.
+  - Guides an-facekey, an-facepuppet (every option, 3 examples). Tests: unit faceKeys (5), browser f4facekeys (13 checks).
+  - Not done (next): the head-turn gizmo on the canvas; Facial Clip as a clip (takes are plain keys); Voice / Lips track editing.

@@ -996,3 +996,24 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .fas-exp.set { border-left-color: #e77ab9; } .fas-exp.on { background: #2b3a55; border-color: #5b8ad0; border-left-color: #e77ab9; }
 .fas-layers { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } .fas-span { grid-column: 1 / -1; }
 .fas-mirror { border-top: 1px solid var(--line); padding-top: 5px; gap: 6px; align-items: center; } .fas-mirror label { display: flex; gap: 3px; align-items: center; }
+/* F4 Face Key Editor + Face Puppet */
+.fk, .fp { padding: 6px 8px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
+.fk-frame b { color: #ffd27a; }
+.fk-pane-wrap { display: flex; flex-direction: column; gap: 4px; }
+.fk-pane { width: 100%; aspect-ratio: 1; background: #f1ece2; border: 1px solid #3a4258; border-radius: 6px; cursor: crosshair; touch-action: none; user-select: none; }
+.fk-pane.drag { cursor: grabbing; outline: 2px solid #5b8ad0; }
+.fk-face { fill: #dccfbc; stroke: #8f8273; stroke-width: 1.5; }
+.fk-feat { fill: #f7f2ea; stroke: #8f8273; stroke-width: 1.6; cursor: pointer; }
+.fk-feat:hover { stroke: #2f7de1; } .fk-feat.on { fill: #cfe2ff; stroke: #2f7de1; stroke-width: 2.6; } .fk-feat.off { opacity: .35; }
+.fk-lbl { font: 600 9px sans-serif; fill: #1f5fb8; text-anchor: middle; pointer-events: none; }
+.fk-headbtns { display: flex; flex-wrap: wrap; gap: 3px; } .fk-headbtns .mini.on, .fp-feat.on, .fk-fparts .mini.on { background: #2b4a77; border-color: #5b8ad0; }
+.fk-help { margin: 0; }
+.fk-tpls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.fk-tpl { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; font-size: 11px; }
+.fk-tpl.on { background: #2b3a55; border-color: #5b8ad0; } .fk-ico { font-size: 20px; line-height: 1; }
+.fk-detail { border-top: 1px solid var(--line); padding-top: 5px; display: flex; flex-direction: column; gap: 3px; max-height: 320px; overflow: auto; }
+.fk-dgroup summary { cursor: pointer; font-weight: 600; padding: 2px 0; } .fk-sl { grid-template-columns: 96px minmax(0, 1fr) 30px; padding-right: 4px; } .fk-sl input { min-width: 0; width: 100%; }
+.fk-mirror { gap: 4px; align-items: center; }
+.fp-h { font-weight: 600; display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 5px; }
+.fp-feats { gap: 3px; } .fp-adv summary { cursor: pointer; }
+.fp-go { gap: 4px; } .fp-rec.on { background: #7a2430; border-color: #d0505e; }

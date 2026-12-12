@@ -88,6 +88,22 @@ export function exprOut(fx: FaceFx, fv: Record<string, number>): ExprOut | null 
   return any ? out : null;
 }
 
+// F4 (Face Key Editor › Transform / Deform): per-frame keys on top of the expressions, to push one moment further - stored in rig.fk as
+// "k.<layer>.<x|y|r|sx|sy>" (move in head units, turn in degrees, size as an offset: 0.2 = 120 %) and "d.<layer>.<0..23>" (the 12-point
+// box's handle moves, box units); keyable as "rig.k...." / "rig.d....". Merged into the expressions' output (moves add, sizes multiply,
+// the box bends after the expressions' bends).
+export function mergeFrameKeys(ex: ExprOut | null, fk: Record<string, number> | undefined): ExprOut | null {
+  if (!fk) return ex; const xf = new Map<Id, Record<string, number>>(), dv = new Map<Id, number[]>();
+  for (const [k, v] of Object.entries(fk)) { if (!v) continue; const [t, id, c] = k.split("."); if (!id || c === undefined) continue;
+    if (t === "k") xf.set(id, { ...(xf.get(id) ?? {}), [c]: v });
+    else if (t === "d") { const a = dv.get(id) ?? new Array(24).fill(0), i = +c; if (i >= 0 && i < 24) { a[i] = v; dv.set(id, a); } } }
+  if (!xf.size && !dv.size) return ex;
+  const out: ExprOut = ex ? { bends: new Map(ex.bends), xf: new Map(ex.xf), spr: ex.spr } : { bends: new Map(), xf: new Map(), spr: new Map() };
+  for (const [id, q] of xf) { const o = out.xf.get(id) ?? { x: 0, y: 0, r: 0, sx: 1, sy: 1 }; out.xf.set(id, { x: o.x + (q.x ?? 0), y: o.y + (q.y ?? 0), r: o.r + (q.r ?? 0), sx: o.sx * (1 + (q.sx ?? 0)), sy: o.sy * (1 + (q.sy ?? 0)) }); }
+  for (const [id, a] of dv) if (a.some((q) => Math.abs(q) > 1e-9)) out.bends.set(id, [...(out.bends.get(id) ?? []), { w: 1, dv32: expand12(a), area: 1 }]);
+  return out;
+}
+
 // ---- made defaults (a cartoon guess per expression; Reset = back to it) ----
 type Gen = { dv?: (u: number, v: number) => [number, number]; xf?: HXf };
 // in: +1 = the face's middle is to the right of this feature (its inner side is its right side), R = the face's half width (head units)

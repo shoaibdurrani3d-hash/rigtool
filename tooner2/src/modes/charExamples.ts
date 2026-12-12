@@ -19,6 +19,7 @@ import { LAYERED_CHARACTER_SVG } from "../data/layeredCharacter";
 import { attachRest } from "../core/charImport";
 import { autoFitPerson } from "../ui/charEditor";
 import { quickSetup, setHeadTurn } from "../core/head360Edit";
+import * as FK from "../core/faceKeys";
 import { setSpr } from "../core/head360Edit";
 import { ensureFx, propOf } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
@@ -286,6 +287,26 @@ export const CHAR_EXAMPLES: CharExample[] = [
     for (const v of ["AEI", "BMP", "O", "EE", "L", "U", "CHJSH"]) s = keys(s, id, propOf("mouth", v), [[0, 0], ...talk.flatMap(([f, w]) => [[f, w === v ? 1 : 0]] as [number, number][]), [86, 0]]);
     s = keys(s, id, propOf("mouth", "Smile"), [[0, 0], [100, 0], [108, 1], [120, 1]]);
     s = note(s, "HEAD FROM YOUR OWN LAYERS - this character's head is named layers (hair back / front, ears, face, eyes, irises, brows, nose with a\nfront + side drawing, mouth with the smile + 12 lip-sync drawings). Face mode: 🗂 Layer Manager (masks), 🔄 360 Head Creator (the turn: Quick\nsetup + a side nose at Left / Right), 🙂 Facial Animation Setup (expressions). Play: the head turns, blinks, talks (lip-sync shapes) and smiles.");
+    return { scene: s, select: id }; } },
+  { id: "facekeys", title: "19 · Face Key Editor + Face Puppet: keyed expressions, head keys, a puppet take", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 144 } };
+    const a = addLayeredHead360(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], t: { ...s.nodes[id].t, x: s.frame.w * 0.5, y: s.frame.h * 0.98 } } } };
+    // what the 😀 Face Key Editor keys: templates (Template tab), head keys (Head Orientation / Tilting), a Transform and a Deform key
+    const tpl = (n: string) => FK.TEMPLATE_STYLES.Comic.find((q) => q.name === n)!, hb = FK.headBoneOf(s, id), mouth = FK.fpickLayer(s, id, "mouth")!;
+    s = FK.defaultKey(s, id, 0);
+    s = FK.applyTemplate(s, id, 14, tpl("Happy"), 1); s = FK.keyMany(s, id, 14, { "rig.hx": 0.6, "rig.hy": 0.2 });
+    s = FK.applyTemplate(s, id, 32, tpl("Surprise"), 1); s = FK.keyMany(s, id, 32, { "rig.hx": 0, "rig.hy": 0.5, ...(hb ? { ["rig.r." + hb]: -10 } : {}) }); s = FK.keyFrameXf(s, id, 32, mouth, { sy: 0.3 });
+    s = FK.applyTemplate(s, id, 50, tpl("Angry"), 1); s = FK.keyMany(s, id, 50, { "rig.hx": -0.4, "rig.hy": -0.4, ...(hb ? { ["rig.r." + hb]: 6 } : {}) }); s = FK.keyFrameXf(s, id, 50, mouth, {});
+    const frown = new Array(24).fill(0); for (const k of [0, 11, 10, 9, 3, 4, 5, 6]) frown[2 * k + 1] = 0.35; for (const k of [1, 2]) frown[2 * k + 1] = -0.12;
+    s = FK.keyFrameDv(s, id, 50, mouth, frown);      // the mouth's ends bent down, its middle up: a frown arch at the angry frame (a Deform key)
+    s = FK.applyTemplate(s, id, 68, tpl("Sad"), 1); s = FK.keyMany(s, id, 68, { "rig.hx": 0, "rig.hy": -0.6, ...(hb ? { ["rig.r." + hb]: 0 } : {}) }); s = FK.resetAll(s, id, 68, "both");
+    s = FK.defaultKey(s, id, 84);
+    // what the 🎎 Face Puppet records: the Talk preset driven by a mouse path (keys every 2 frames here, like a thinned take)
+    const talk = FK.PROFILES.Comic[0];
+    for (let f = 86; f <= 134; f += 2) { const t = (f - 86) / 24; s = FK.keyMany(s, id, f, FK.puppetVals(s, id, talk.feats, talk.w ?? {}, talk.base, { x: 0.7 * Math.sin(t * 2.2), y: 0.35 * Math.sin(t * 3.1), speed: f < 126 ? 1.2 : 0, t: t + 0.11 })); }
+    s = FK.defaultKey(s, id, 144);
+    s = note(s, "FACE KEY EDITOR + FACE PUPPET (Animate) - select him, Ctrl+K = 😀 Face Key Editor: Morph (pick features on the dummy, drag in the pane),\nTemplate (Happy, Sad...) × strength, Detail Settings, Default Key, Head Orientation / Tilting, Transform / Deform one feature at a frame.\n🎎 Face Puppet: Talk / Laugh... + the mouse (Space = preview, Ctrl+Enter = record). Play: Happy, Surprise (mouth stretched), Angry, Sad, then a puppet take.");
     return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)
