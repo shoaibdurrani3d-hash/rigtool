@@ -9,14 +9,16 @@ import { useEffect, useRef, useState } from "react";
 import type { Id, Scene } from "../core/types";
 import { useApp } from "./store";
 import { wm } from "./editorWindows";
-import { affApply, affInv, geomBox, pathOf, worldAff, type Aff } from "../core/geom";
+import { affApply, affInv, affMul, geomBox, pathOf, worldAff, type Aff } from "../core/geom";
 import { applyRigs, charOf, rigOf } from "../core/rig";
 import { headLayers, type HeadLayer } from "../core/headLayers";
-import { gridValue, padPoints, padRange, padXs, padYs, pkey, pparse, QUICK_DEFAULT, type HLayout, type HPoint, type QuickSet } from "../core/head360";
+import { dvGrid, gridOf, gridValue, latticeAt, latticeFrame, padPoints, padRange, padXs, padYs, pkey, pparse, QUICK_DEFAULT, restHandles, sprAt, zoneAt, type HGrid, type HLayout, type HPoint, type QuickSet } from "../core/head360";
+import { clearSprite, resetDv, setDv, setGrid, setSpr, setWeight } from "../core/head360Edit";
+import { thumbOf } from "./layerManager";
 import { averagePoint, clearPoint, copyPoint, discard360, ensure360, h360Of, keyHeadTurn, mirrorPoint, mirrorSide, pastePoint, quickSetup, resetXf, setHeadTurn, setLayout, setPointOrder, setPoints, setXf } from "../core/head360Edit";
 import type { ToolHandler } from "./tools";
 
-interface H3UI { pt: string | null; tab: "xf" | "order"; clip: HPoint | null; onion: boolean; quick: QuickSet | null; qbase: Scene | null; set: (p: Partial<H3UI>) => void }
+interface H3UI { pt: string | null; tab: "xf" | "deform" | "sprite" | "order"; clip: HPoint | null; onion: boolean; quick: QuickSet | null; qbase: Scene | null; set: (p: Partial<H3UI>) => void }
 export const useH360 = create<H3UI>((set) => ({ pt: null, tab: "xf", clip: null, onion: true, quick: null, qbase: null, set: (p) => set(p) }));
 const S = () => useApp.getState(), U = () => useH360.getState();
 const FRONT = pkey(0, 0);
@@ -38,9 +40,14 @@ function Pad({ charId }: { charId: Id }) {
     const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (base.current) S().commitFrom(base.current, "Head turn"); base.current = null; };
     mv(e.nativeEvent); window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
-  const pts = padPoints(h.layout);
+  const pts = padPoints(h.layout), tab = useH360((q) => q.tab), zone: [number, number][] = [];
+  if (pt && (tab === "order" || tab === "sprite")) {      // the picked point's zone for the switches (cells of the pad)
+    const mine = h.pts[pt], has = (p: HPoint) => p === mine || !!(Object.keys(p.order ?? {}).length || Object.keys(p.spr ?? {}).length);
+    for (let i = 0; i < 40; i++) for (let j = 0; j < 24; j++) { const x = -R + ((i + 0.5) / 40) * 2 * R, y = 1 - ((j + 0.5) / 24) * 2; if ((mine || pt === FRONT) && zoneAt({ ...h, pts: mine ? h.pts : { ...h.pts, [pt]: {} } }, (p) => has(p) || p === h.pts[pt], x, y) === pt) zone.push([i, j]); }
+  }
   return <svg ref={ref} className="h3-pad" viewBox={`0 0 ${W} ${H}`} style={{ width: W, maxWidth: "100%" }} onPointerDown={down}>
     <rect x={m} y={m} width={W - 2 * m} height={H - 2 * m} rx={6} className="h3-pad-bg" />
+    {zone.map(([i, j]) => <rect key={i + "_" + j} x={m + (i / 40) * (W - 2 * m)} y={m + (j / 24) * (H - 2 * m)} width={(W - 2 * m) / 40 + 0.3} height={(H - 2 * m) / 24 + 0.3} className="h3-zone" />)}
     {padXs(h.layout).map((x) => <line key={"x" + x} x1={X(x)} x2={X(x)} y1={m} y2={H - m} className={"h3-pad-l" + (x === 0 ? " mid" : "")} />)}
     {padYs(h.layout).map((y) => <line key={"y" + y} y1={Y(y)} y2={Y(y)} x1={m} x2={W - m} className={"h3-pad-l" + (y === 0 ? " mid" : "")} />)}
     {pts.map(([x, y]) => { const k = pkey(x, y); return <circle key={k} data-pt={k} cx={X(x)} cy={Y(y)} r={k === FRONT ? 6 : 5.5} className={"h3-pt" + (set.has(k) ? " set" : "") + (pt === k ? " on" : "") + (k === FRONT ? " front" : "")} onClick={() => pick(charId, k)}><title>{ptName(k) + (set.has(k) ? " (set)" : k === FRONT ? " (the drawing)" : " (in-between)")}</title></circle>; })}
@@ -49,6 +56,12 @@ function Pad({ charId }: { charId: Id }) {
   </svg>;
 }
 
+// ⚖ Weight: how far the picked point's zone reaches for the layer order / sprite switch (the pad shows the zone pink)
+function Weight({ charId }: { charId: Id }) {
+  const sc = useApp((s) => s.doc.scene), pt = useH360((q) => q.pt), h = h360Of(sc, charId)!; if (!pt) return null;
+  const w = h.pts[pt]?.w ?? 1;
+  return <label className="h3-q h3-weight" title="⚖ Weight: the zone where this point's layer order / sprite is used (100 % = half way to the next point; bigger = it switches earlier)"><span>⚖ Weight</span><input type="range" min={20} max={400} step={5} value={Math.round(w * 100)} data-h3="weight" onChange={(e) => edit((s) => setWeight(s, charId, pt, +e.target.value / 100), "360 weight")} /><b>{Math.round(w * 100)}%</b></label>;
+}
 function Num({ label, v, set, step = 1, suffix }: { label: string; v: number; set: (v: number) => void; step?: number; suffix?: string }) {
   const [t, setT] = useState(String(+v.toFixed(2))); useEffect(() => setT(String(+v.toFixed(2))), [v]);
   return <label className="h3-num"><span>{label}</span><input type="number" step={step} value={t} onChange={(e) => setT(e.target.value)} onBlur={() => { const n = parseFloat(t); if (Number.isFinite(n) && n !== v) set(n); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />{suffix ? <i>{suffix}</i> : null}</label>;
@@ -82,6 +95,7 @@ export function Head360Panel() {
     <p className="dim">Needs a Face layer (🗂 Layer Manager › head layers).</p></div>;
   if (ui.quick && ui.qbase) return <div className="h3"><Quick charId={charId} /></div>;
   const rows = headLayers(sc, charId), layer: HeadLayer | undefined = rows.find((q) => sel.includes(q.id) && !q.kids), pt = ui.pt, editable = !!pt && pt !== FRONT;
+  const lay2 = layer ?? rows.find((q) => sel.includes(q.id)), L2 = lay2 ? sc.nodes[lay2.id] : undefined, els = L2?.kind === "group" ? L2.children : [], [spx, spy] = pt ? pparse(pt) : [r.hx ?? 0, r.hy ?? 0], shown = lay2 ? sprAt(h, lay2.id, spx, spy) : null;
   const [px, py] = pt ? pparse(pt) : [0, 0], cur = layer && pt ? gridValue(h, layer.id, px, py) : null, stored = !!(layer && pt && h.pts[pt]?.xf?.[layer.id]);
   const setV = (patch: Record<string, number>) => { if (!layer || !editable || !cur) return; edit((s) => setXf(s, charId, pt!, layer.id, { x: cur.x, y: cur.y, r: cur.r, sx: cur.sx, sy: cur.sy, h: cur.h, ...patch }), "360: " + layer.name); };
   return <div className="h3" data-h3-char={charId}>
@@ -89,7 +103,7 @@ export function Head360Panel() {
     <Pad charId={charId} />
     <div className="h3-pt-info"><b data-h3="pt">{pt ? ptName(pt) : "▶ Preview (" + (+(r.hx ?? 0).toFixed(2)) + ", " + (+(r.hy ?? 0).toFixed(2)) + ")"}</b><span className="dim">{pt ? (pt === FRONT ? " - the drawing itself (move layers with the Select tool)" : setPoints(h).has(pt) ? " - set" : " - in-between (edit = set it)") : " - drag in the pad to try; click a point to edit it"}</span></div>
     <div className="row wrap h3-turnbtns"><button className="mini" data-h3b="front" onClick={() => pick(charId, FRONT)}>⟲ Front</button><button className="mini" data-h3b="key" title="Key the head turn as it is now at the playhead (rig.hx / rig.hy on the timeline)" onClick={() => edit((s) => keyHeadTurn(s, charId, S().frame), "Key head turn")}>◆ Key head turn</button><label className="h3-chk"><input type="checkbox" checked={ui.onion} onChange={(e) => U().set({ onion: e.target.checked })} /> Onion (front dashed, 🔄 tool)</label></div>
-    <div className="h3-tabs">{([["xf", "Transform"], ["order", "Layer order"]] as const).map(([k, l]) => <button key={k} data-h3tab={k} className={ui.tab === k ? "on" : ""} onClick={() => U().set({ tab: k })}>{l}</button>)}<button disabled title="Deform (lattice per point) and Sprite switch come next (F2b)">Deform</button><button disabled title="Sprite switch with Weight lines comes next (F2b)">Sprite</button></div>
+    <div className="h3-tabs">{([["xf", "Transform"], ["deform", "Deform"], ["sprite", "Sprite"], ["order", "Layer order"]] as const).map(([k, l]) => <button key={k} data-h3tab={k} className={ui.tab === k ? "on" : ""} onClick={() => U().set({ tab: k })}>{l}</button>)}</div>
     {ui.tab === "xf" ? <div className="h3-xf">
       <div className="h3-layer">Layer: <b>{layer ? layer.name : "—"}</b>{!layer ? <span className="dim"> pick one on the canvas (🔄 tool) or in the 🗂 Layer Manager</span> : stored ? <span className="h3-set"> set here</span> : null}</div>
       {layer && editable && cur ? <><div className="h3-nums">
@@ -97,8 +111,20 @@ export function Head360Panel() {
         <Num label="Width" v={cur.sx * 100} suffix="%" set={(v) => setV({ sx: v / 100 })} /><Num label="Height" v={cur.sy * 100} suffix="%" set={(v) => setV({ sy: v / 100 })} />
         <label className="h3-chk"><input type="checkbox" checked={cur.h >= 0.5} data-h3="hide" onChange={(e) => setV({ h: e.target.checked ? 1 : 0 })} /> Hide here</label></div>
         <button className="mini" data-h3b="reset" disabled={!stored} title="This layer at this point comes from its neighbours again" onClick={() => edit((s) => resetXf(s, charId, pt!, [layer.id]), "360 reset")}>↺ Reset layer</button></> : layer ? <p className="dim">Click a point on the pad (not the front) to give {layer.name} its own place there.</p> : null}
-    </div> : <div className="h3-order"><p className="dim">{editable ? <>Drag rows in the 🗂 Layer Manager: the order is kept for <b>{ptName(pt!)}</b> and switches half way to the next point.</> : "Click a point on the pad, then drag rows in the 🗂 Layer Manager."}</p>
-      <div className="row wrap"><button className="mini" data-h3b="lmgr" onClick={() => wm.open("lmgr")}>🗂 Layer Manager</button><button className="mini" data-h3b="order-reset" disabled={!editable || !h.pts[pt!]?.order} onClick={() => edit((s) => { let o = s; for (const c of Object.keys(h.pts[pt!]?.order ?? {})) o = setPointOrder(o, charId, pt!, c, null); return o; }, "360 order reset")}>↺ Drawing's order here</button></div></div>}
+    </div> : ui.tab === "deform" ? <div className="h3-deform">
+      <div className="h3-layer">Layer: <b>{layer ? layer.name : "—"}</b>{layer && pt && h.pts[pt]?.dv?.[layer.id] ? <span className="h3-set"> bent here</span> : null}</div>
+      {layer ? <><div className="row wrap h3-grids">{([2, 3, 4, "p"] as HGrid[]).map((g) => <button key={String(g)} data-grid={String(g)} className={"mini" + (gridOf(h, layer.id) === g ? " on" : "")} title={g === "p" ? "Perspective: 4 corners make a perspective plane (a nose seen from the side), 4 middles bow the edges" : `Control points ${g}×${g} (a smooth lattice through every handle)`} onClick={() => edit((s) => setGrid(s, charId, layer.id, g), "360 lattice")}>{g === "p" ? "Perspective" : `${g}×${g}`}</button>)}</div>
+        <p className="dim">{pt ? <>Drag the handles on the canvas (🔄 tool): the shape at <b>{ptName(pt)}</b>; in between it blends. The front can be bent too.</> : "Click a point on the pad, then drag the lattice handles on the canvas (🔄 tool)."}</p>
+        <button className="mini" data-h3b="dv-reset" disabled={!pt || !h.pts[pt]?.dv?.[layer.id]} title="This layer's lattice at this point comes from its neighbours again" onClick={() => edit((s) => resetDv(s, charId, pt!, [layer.id]), "360 deform reset")}>↺ Reset deform</button></> : <p className="dim">Pick a layer on the canvas (🔄 tool) or in the 🗂 Layer Manager.</p>}
+    </div> : ui.tab === "sprite" ? <div className="h3-sprite">
+      <div className="h3-layer">Layer: <b>{lay2 ? lay2.name : "—"}</b></div>
+      {lay2 && els.length > 1 ? <><div className="h3-els">{els.map((c, i) => <button key={c} data-el={i} className={"h3-el" + (shown === i ? " on" : "") + (pt && h.pts[pt]?.spr?.[lay2.id] === i ? " set" : "")} disabled={!pt} title={pt ? "Show this element at " + ptName(pt) : "Click a point on the pad first"} onClick={() => edit((s) => setSpr(s, charId, pt!, lay2.id, i), "360 sprite")}><img alt="" src={thumbOf(sc, c)} /><span>{sc.nodes[c]?.name}</span></button>)}</div>
+        <div className="row wrap"><button className="mini" data-h3b="spr-reset" disabled={!pt || h.pts[pt]?.spr?.[lay2.id] === undefined} title="This point no longer picks an element (the zone of a neighbour decides)" onClick={() => edit((s) => setSpr(s, charId, pt!, lay2.id, null), "360 sprite reset")}>↺ From neighbours</button><button className="mini" data-h3b="spr-clear" disabled={sprAt(h, lay2.id, 0, 0) === null} title="Not a sprite layer any more: every element shows" onClick={() => edit((s) => clearSprite(s, charId, lay2.id), "360 not a sprite")}>All shown</button></div></>
+        : <p className="dim">{lay2 ? <>{lay2.name} has one element. A sprite layer holds several drawings (its own groups: an SVG feature group with named groups inside, e.g. nose › nose_front, nose_side) and shows one per point.</> : "Pick a layer (a group with several elements)."}</p>}
+      <Weight charId={charId} />
+    </div> : <div className="h3-order"><p className="dim">{editable ? <>Drag rows in the 🗂 Layer Manager: the order is kept for <b>{ptName(pt!)}</b>; Weight below sets where it switches.</> : "Click a point on the pad, then drag rows in the 🗂 Layer Manager."}</p>
+      <div className="row wrap"><button className="mini" data-h3b="lmgr" onClick={() => wm.open("lmgr")}>🗂 Layer Manager</button><button className="mini" data-h3b="order-reset" disabled={!editable || !h.pts[pt!]?.order} onClick={() => edit((s) => { let o = s; for (const c of Object.keys(h.pts[pt!]?.order ?? {})) o = setPointOrder(o, charId, pt!, c, null); return o; }, "360 order reset")}>↺ Drawing's order here</button></div>
+      <Weight charId={charId} /></div>}
     <div className="h3-tools row wrap">
       <button className="mini" data-h3b="copy" disabled={!pt || !h.pts[pt]} title="⧉ Copy this point (every layer + its order)" onClick={() => U().set({ clip: copyPoint(S().doc.scene, charId, pt!) })}>⧉ Copy</button>
       <button className="mini" data-h3b="paste" disabled={!editable || !ui.clip} title="Paste the copied point here" onClick={() => edit((s) => pastePoint(s, charId, pt!, ui.clip!), "360 paste")}>📋 Paste</button>
@@ -120,20 +146,35 @@ function worldBox(sc: Scene, id: Id): { x0: number; y0: number; x1: number; y1: 
   walk(id); return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
 const lin = (m: Aff): Aff => [m[0], m[1], m[2], m[3], 0, 0];
+// the picked layer's lattice handles in canvas (world) space at the head's turn now: rest + moves of the picked point (or what blends there)
+export function handlesNow(sc: Scene, charId: Id, layer: Id): { pts: [number, number][]; toBox: (wx: number, wy: number) => [number, number]; g: HGrid; dv: number[]; key: string } | null {
+  const h = h360Of(sc, charId), r = rigOf(sc.nodes[charId]), key = U().pt; if (!h || !r || !key) return null;
+  const [x, y] = pparse(key), f = latticeFrame((q) => sc.nodes[q], charId, h, layer, r.hx ?? 0, r.hy ?? 0), H = sc.nodes[h.frame]; if (!f || !H) return null;
+  const g = gridOf(h, layer), dv = dvGrid(h, layer, x, y), M = affMul(worldAff(sc, H), f.T), Mi = affInv(M);
+  const pts = restHandles(g).map(([u, v], k) => affApply(M, f.x0 + (u + dv[2 * k]) * f.w, f.y0 + (v + dv[2 * k + 1]) * f.h));
+  return { pts, g, dv, key, toBox: (wx, wy) => { const [X, Y] = affApply(Mi, wx, wy); return [(X - f.x0) / f.w, (Y - f.y0) / f.h]; } };
+}
 export function head360Tool(): ToolHandler {
+  let hd: { base: Scene; charId: Id; layer: Id; k: number; dv: number[]; key: string; toBox: (wx: number, wy: number) => [number, number]; rest: [number, number] } | null = null;
   let drag: { base: Scene; charId: Id; layer: Id; pt: string; x0: number; y0: number; cx: number; cy: number; v: { x: number; y: number; r: number; sx: number; sy: number; h: number }; mode: "move" | "turn" | "size"; front: boolean } | null = null;
   return {
     down(p) {
       const sc = S().doc.scene, charId = charNow(sc) ?? (() => { for (const n of Object.values(sc.nodes)) if (rigOf(n)) return n.id; return null; })(); if (!charId) return;
+      if (U().tab === "deform") {      // a lattice handle of the picked layer
+        const sel = S().selection[0], hn = sel && headLayers(sc, charId).some((q) => q.id === sel) ? handlesNow(sc, charId, sel) : null;
+        const k = hn ? hn.pts.findIndex(([X, Y]) => Math.hypot(X - p.wx, Y - p.wy) < 9 / (p.zoom || 1)) : -1;
+        if (hn && k >= 0) { hd = { base: sc, charId, layer: sel!, k, dv: hn.dv, key: hn.key, toBox: hn.toBox, rest: restHandles(hn.g)[k] }; return; }
+      }
       const rows = headLayers(sc, charId).filter((q) => !q.kids); let best: Id | null = null, ba = Infinity;
       for (const q of rows) { const b = worldBox(sc, q.id); if (!b || p.wx < b.x0 || p.wx > b.x1 || p.wy < b.y0 || p.wy > b.y1) continue; const a = (b.x1 - b.x0) * (b.y1 - b.y0); if (a < ba) { ba = a; best = q.id; } }
-      if (!best) return; S().select([best]);
+      if (!best) return; S().select([best]); if (U().tab === "deform" || U().tab === "sprite") return;      // there a click only picks the layer
       const h = h360Of(sc, charId), pt = U().pt, b = worldBox(sc, best)!;
       if (!h || !pt) { S().say(h ? "Pick a point on the 🔄 360 Head Creator's pad first (the canvas edits that point)" : "Start the 🔄 360 Head Creator first (⚡ Quick setup or 9 points)"); return; }
       const front = pt === FRONT; if (front && sc.nodes[best].parent === charId) { S().say("A head part's place at the front is its binding: move it in Edit › Part, or pick another point"); return; }
       const [x, y] = pparse(pt); drag = { base: sc, charId, layer: best, pt, x0: p.wx, y0: p.wy, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, v: gridValue(h, best, x, y), mode: p.shift ? "turn" : p.alt ? "size" : "move", front };
     },
     move(p) {
+      if (hd && p.buttons) { const [u, v] = hd.toBox(p.wx, p.wy), dv = [...hd.dv]; dv[2 * hd.k] = u - hd.rest[0]; dv[2 * hd.k + 1] = v - hd.rest[1]; S().preview(setDv(hd.base, hd.charId, hd.key, hd.layer, dv)); return; }
       const d = drag; if (!d || !p.buttons) return; const sc = d.base, n = sc.nodes[d.layer];
       if (d.mode === "move") {
         const frame = d.front ? (n.parent ? sc.nodes[n.parent] : undefined) : sc.nodes[h360Of(sc, d.charId)!.frame]; if (!frame) return;
@@ -145,7 +186,7 @@ export function head360Tool(): ToolHandler {
       if (d.mode === "turn") { const a0 = Math.atan2(d.y0 - d.cy, d.x0 - d.cx), a1 = Math.atan2(p.wy - d.cy, p.wx - d.cx); S().preview(setXf(sc, d.charId, d.pt, d.layer, { ...d.v, r: d.v.r + ((a1 - a0) * 180) / Math.PI })); return; }
       const k = Math.max(0.05, Math.hypot(p.wx - d.cx, p.wy - d.cy) / Math.max(1e-3, Math.hypot(d.x0 - d.cx, d.y0 - d.cy))); S().preview(setXf(sc, d.charId, d.pt, d.layer, { ...d.v, sx: d.v.sx * k, sy: d.v.sy * k }));
     },
-    up() { if (drag) { S().commitFrom(drag.base, drag.front ? "Move head layer" : "360: " + (drag.base.nodes[drag.layer]?.name ?? "layer") + " at " + ptName(drag.pt)); drag = null; } },
+    up() { if (hd) { S().commitFrom(hd.base, "360 deform: " + (hd.base.nodes[hd.layer]?.name ?? "layer") + " at " + ptName(hd.key)); hd = null; return; } if (drag) { S().commitFrom(drag.base, drag.front ? "Move head layer" : "360: " + (drag.base.nodes[drag.layer]?.name ?? "layer") + " at " + ptName(drag.pt)); drag = null; } },
     overlay(x, px) {
       const sc = S().doc.scene, charId = charNow(sc); if (!charId) return; const h = h360Of(sc, charId), r = rigOf(sc.nodes[charId]); if (!h || !r) return;
       if (U().onion && (Math.abs(r.hx ?? 0) > 1e-3 || Math.abs(r.hy ?? 0) > 1e-3)) {      // the front, dashed
@@ -155,10 +196,20 @@ export function head360Tool(): ToolHandler {
         x.restore();
       }
       const sel = S().selection[0], b = sel ? worldBox(sc, sel) : null;      // the picked layer
-      if (b && headLayers(sc, charId).some((q) => q.id === sel)) { x.save(); x.strokeStyle = "#ff8ad8"; x.lineWidth = 1.5 * px; x.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); x.restore(); }
+      if (b && headLayers(sc, charId).some((q) => q.id === sel)) {
+        const hn = U().tab === "deform" ? handlesNow(sc, charId, sel!) : null;
+        if (hn) {      // the lattice: its lines (through the field) + its handles
+          const f = latticeFrame((q) => sc.nodes[q], charId, h, sel!, r.hx ?? 0, r.hy ?? 0)!, M = affMul(worldAff(sc, sc.nodes[h.frame]), f.T), at = (u: number, v: number) => { const d = latticeAt(hn.g, hn.dv, u, v); return affApply(M, f.x0 + (u + d[0]) * f.w, f.y0 + (v + d[1]) * f.h); };
+          const lines = hn.g === "p" ? [0, 1] : Array.from({ length: hn.g }, (_, i) => i / ((hn.g as number) - 1));
+          x.save(); x.strokeStyle = "rgba(255,138,216,.85)"; x.lineWidth = px;
+          for (const c of lines) for (const dir of [0, 1]) { x.beginPath(); for (let s = 0; s <= 16; s++) { const [X, Y] = dir ? at(c, s / 16) : at(s / 16, c); if (s) x.lineTo(X, Y); else x.moveTo(X, Y); } x.stroke(); }
+          x.fillStyle = "#fff"; x.strokeStyle = "#e0469e"; for (const [X, Y] of hn.pts) { x.beginPath(); x.rect(X - 4 * px, Y - 4 * px, 8 * px, 8 * px); x.fill(); x.stroke(); }
+          x.restore();
+        } else { x.save(); x.strokeStyle = "#ff8ad8"; x.lineWidth = 1.5 * px; x.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); x.restore(); }
+      }
     },
     busy: () => true,
-    cancel() { if (drag) { S().preview(drag.base); drag = null; } },
-    hint: () => (U().pt ? "🔄 " + ptName(U().pt!) + ": drag a head layer = move it here · Shift = turn · Alt = size" : "🔄 Pick a point on the 360 Head Creator's pad"),
+    cancel() { if (hd) { S().preview(hd.base); hd = null; } if (drag) { S().preview(drag.base); drag = null; } },
+    hint: () => (!U().pt ? "🔄 Pick a point on the 360 Head Creator's pad" : U().tab === "deform" ? "🔄 " + ptName(U().pt!) + ": drag the pink handles = bend the picked layer here · click another layer to pick it" : "🔄 " + ptName(U().pt!) + ": drag a head layer = move it here · Shift = turn · Alt = size"),
   };
 }

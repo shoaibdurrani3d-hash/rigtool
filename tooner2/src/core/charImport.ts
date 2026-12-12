@@ -52,10 +52,12 @@ export function svgPartGroups(s: Scene, text: string, x: number, y: number, heig
   });
   const add: SceneNode[] = [], ids: Id[] = [];
   // F1 (face layers): named groups INSIDE a part that are face features (Face, Eye L, Brow R, Mouth, Hair back...) stay groups of their own
-  // in it (the head's layers in the Layer Manager); other inner groups are flattened as before
-  const sub = new Map<Id, string>();      // shape id -> its inner feature group's key
+  // in it (the head's layers in the Layer Manager), and named groups inside those stay its elements (F2b sprites); other inner groups are
+  // flattened as before
+  const sub = new Map<Id, string>(), el = new Map<Id, string>();      // shape id -> its inner feature group's key / its element group's key
   r.parts.forEach((_, i) => { const key = keyOf(i); if (key[0] !== "g") return; const ch = r.chains[i], at = ch.indexOf(Number(key.slice(1)));
-    const g = ch.slice(at + 1).find((q) => r.groupNames[q] && featureOf(r.groupNames[q])); if (g !== undefined) sub.set(sidx[i], "g" + g); });
+    const g = ch.slice(at + 1).find((q) => r.groupNames[q] && featureOf(r.groupNames[q])); if (g === undefined) return; sub.set(sidx[i], "g" + g);
+    const e = ch.slice(ch.indexOf(g) + 1).find((q) => r.groupNames[q]); if (e !== undefined) el.set(sidx[i], "g" + e); });      // F2b: a named group inside a feature = one of its elements (sprites: nose_front / nose_side)
   const grp = (id: Id, name: string, parent: Id | null, children: Id[]) => ({ id, kind: "group", name, parent, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children } as SceneNode);
   for (const key of order) {
     const { name, list } = shapes.get(key)!;
@@ -65,7 +67,9 @@ export function svgPartGroups(s: Scene, text: string, x: number, y: number, heig
     for (const q of list) {
       const sk = sub.get(q.id); if (!sk) { kids.push(q.id); add.push({ ...q, parent: gid }); continue; }
       let g = inner.get(sk); if (!g) { g = grp(uid("g"), r.groupNames[Number(sk.slice(1))], gid, []) as SceneNode & { children: Id[] }; inner.set(sk, g); kids.push(g.id); add.push(g); }
-      g.children.push(q.id); add.push({ ...q, parent: g.id });
+      const ek = el.get(q.id); if (!ek) { g.children.push(q.id); add.push({ ...q, parent: g.id }); continue; }
+      let e = inner.get(sk + ">" + ek); if (!e) { e = grp(uid("g"), r.groupNames[Number(ek.slice(1))], g.id, []) as SceneNode & { children: Id[] }; inner.set(sk + ">" + ek, e); g.children.push(e.id); add.push(e); }
+      e.children.push(q.id); add.push({ ...q, parent: e.id });
     }
     add.push(grp(gid, name, null, kids));
   }

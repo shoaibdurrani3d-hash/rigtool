@@ -2081,3 +2081,25 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     head layer = move it at the point, Shift = turn, Alt = size; at the front it moves the drawing itself (not a head part).
   - Guide ch-head360. Tests: unit head360 (5), browser f2head360 all ok; f1headlayers, guides, guideschar (fresh vite), c3library pass.
   - F2b next: Deform (lattice 2×2 / 3×3 / 4×4 + Perspective per point, blended), Sprite switch, Weight lines.
+
+### F2b 2026-12-12 360 Head Creator: Deform, Sprite, Weight (face mockup sheet F2, part b)
+  - core/head360.ts: HPoint gets dv (layer -> lattice moves in box units, dx/dy per handle), spr (layer -> element index), w (Weight);
+    Head360.grid (layer -> 2 | 3 | 4 | "p", default 4). Blending is generic now (blendGrid / blendAt with Ops: zero, lerp, corner =
+    row + column - front): Transform = gridValue / xfAt (as before), Deform = dvGrid / dvAt. A front point may hold Deform / sprite /
+    Weight (Transform at the front is still the drawing itself). latticeAt: 2×2 bilinear, 3×3 / 4×4 Catmull-Rom through every handle,
+    Perspective = homography of the 4 corners + the 4 middles bowing the edges (quadratic). resampleDv changes the kind keeping the shape.
+    Switches: zoneAt = the point (among the front + points that have it) with the smallest pad distance / Weight; orderAt and sprAt use
+    it (sprAt null = not a sprite layer; the front not set = element 0).
+  - applyHead360: restoreHead first (nodes carrying h3 / h3g / h3o / h3s whose layer lost its settings go back), then Deform (each shape
+    of the layer bent in the head part's space on the layer's box as drawn; the own drawing kept in extra.h3g {geom, d}; baseGeom()
+    used by boxInParent so pivots / boxes use the drawing), Sprite (children visible = only the picked one; own visibilities in h3s),
+    then Transform and orders as before. latticeFrame() = a layer's head-space box + its Transform now (the tool's handles).
+  - head360Edit: setGrid (re-samples every point), setDv / resetDv, setSpr / clearSprite, setWeight, mirror flips lattices (mirDv)
+    and carries sprites + Weight, averagePoint averages lattices too, discard360 restores every node (restoreHead + h3c) first.
+  - SVG import: named groups inside a feature group stay its elements (nose › nose_front, nose_side).
+  - UI: tabs Transform / Deform / Sprite / Layer order. Deform: 2×2 / 3×3 / 4×4 / Perspective, handles + lattice lines on the canvas
+    (🔄 tool: drag a handle; in Deform / Sprite a click on a layer only picks it), ↺ Reset deform. Sprite: element thumbnails (click =
+    this point shows it), ↺ From neighbours, All shown. ⚖ Weight slider (20–400 %) in Sprite and Layer order; the pad shades the
+    picked point's zone. Guide ch-head360: Deform, Sprite, Weight options with examples.
+  - Tests: unit head360b (5) + head360 (5); browser f2bhead all ok; f2head360, f1headlayers, guides, guideschar, c3library pass.
+  - Not like CTA (assumed): Weight is a slider + pink zone on the pad, not draggable dashed lines.

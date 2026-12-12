@@ -980,3 +980,10 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .h3-chk { display: flex; align-items: center; gap: 4px; } .h3-set { color: #e77ab9; } .h3-tools { border-top: 1px solid var(--line); padding-top: 6px; }
 .h3-quick { display: flex; flex-direction: column; gap: 6px; } .h3-q { display: grid; grid-template-columns: 110px 1fr 36px; align-items: center; gap: 6px; } .h3-q b { text-align: right; }
 .h3-foot { justify-content: space-between; } .hl-pt { margin: 4px 8px; padding: 3px 6px; background: #3a2638; border-radius: 4px; font-size: 11px; }
+/* F2b */
+.h3-zone { fill: rgba(231,122,185,.22); pointer-events: none; }
+.h3-grids .mini.on { background: #5a2a48; border-color: #e77ab9; }
+.h3-els { display: flex; flex-wrap: wrap; gap: 4px; } .h3-el { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; width: 70px; font-size: 10px; }
+.h3-el img { width: 40px; height: 40px; background: #fff1; border-radius: 3px; } .h3-el span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h3-el.on { border-color: #5b8ad0; background: #2b3a55; } .h3-el.set { box-shadow: 0 0 0 2px #e77ab9 inset; }
+.h3-weight { margin-top: 6px; }

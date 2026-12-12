@@ -7,7 +7,7 @@ import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
 import { rigOf, setRig } from "./rig";
 import { setKey } from "./anim";
 import { autoMask, faceLayer, headLayers, orderHead, type HeadLayer } from "./headLayers";
-import { boxInParent, full, gridValue, padPoints, padXs, padYs, pkey, pparse, QUICK_DEFAULT, refillOrder, xfLayers, type Full, type Head360, type HLayout, type HPoint, type HXf, type QuickSet } from "./head360";
+import { boxInParent, dvGrid, dvLayers, full, gridOf, gridValue, resampleDv, restHandles, restoreHead, type HGrid, padPoints, padXs, padYs, pkey, pparse, QUICK_DEFAULT, refillOrder, xfLayers, type Full, type Head360, type HLayout, type HPoint, type HXf, type QuickSet } from "./head360";
 
 export const h360Of = (s: Scene, charId: Id): Head360 | null => rigOf(s.nodes[charId])?.h360 ?? null;
 const put360 = (s: Scene, charId: Id, f: (h: Head360) => Head360): Scene => setRig(s, charId, (r) => (r.h360 ? { ...r, h360: f(r.h360) } : r));
@@ -23,7 +23,8 @@ export const setLayout = (s: Scene, charId: Id, layout: HLayout) => put360(s, ch
 // the head turn now (not keyed) / keyed at a frame
 export const setHeadTurn = (s: Scene, charId: Id, hx: number, hy: number) => setRig(s, charId, (r) => ({ ...r, hx, hy }));
 export function keyHeadTurn(s: Scene, charId: Id, f: number): Scene { const r = rigOf(s.nodes[charId]); if (!r) return s; return setKey(setKey(s, charId, "rig.hx", f, r.hx ?? 0), charId, "rig.hy", f, r.hy ?? 0); }
-const putPoint = (h: Head360, key: string, p: HPoint | null): Head360 => { const pts = { ...h.pts }; if (p && (Object.keys(p.xf ?? {}).length || Object.keys(p.order ?? {}).length)) pts[key] = p; else delete pts[key]; return { ...h, pts }; };
+const hasAny = (p: HPoint) => !!(Object.keys(p.xf ?? {}).length || Object.keys(p.order ?? {}).length || Object.keys(p.dv ?? {}).length || Object.keys(p.spr ?? {}).length || p.w !== undefined);
+const putPoint = (h: Head360, key: string, p: HPoint | null): Head360 => { const pts = { ...h.pts }; if (p && hasAny(p)) pts[key] = p; else delete pts[key]; return { ...h, pts }; };
 // a layer's Transform at a point (patch merged; all back to as drawn = removed)
 export function setXf(s: Scene, charId: Id, key: string, layer: Id, patch: HXf): Scene {
   return put360(s, charId, (h) => { const p = h.pts[key] ?? {}, cur = { ...(p.xf?.[layer] ?? {}), ...patch }, xf = { ...(p.xf ?? {}) };
@@ -33,7 +34,12 @@ export function setXf(s: Scene, charId: Id, key: string, layer: Id, patch: HXf):
 // ↺ Reset = this layer's Transform at this point comes from its neighbours again; ✕ Clear = the whole point (every layer + its order)
 export const resetXf = (s: Scene, charId: Id, key: string, layers: Id[]) => put360(s, charId, (h) => { const p = h.pts[key]; if (!p) return h; const xf = { ...(p.xf ?? {}) }; for (const l of layers) delete xf[l]; return putPoint(h, key, { ...p, xf }); });
 export const clearPoint = (s: Scene, charId: Id, key: string) => put360(s, charId, (h) => putPoint(h, key, null));
-export const discard360 = (s: Scene, charId: Id) => setRig(s, charId, (r) => { const { h360: _h, hx: _x, hy: _y, ...rest } = r; void _h; void _x; void _y; return rest; });
+export function discard360(s: Scene, charId: Id): Scene {      // every layer back to its own drawing / place / order / elements first
+  const nodes = { ...s.nodes }; restoreHead((q) => nodes[q], (n) => { nodes[n.id] = n; }, charId);
+  const ch = nodes[charId], c3 = (ch?.extra as { h3c?: { base: Id[]; at: Id[] } } | undefined)?.h3c;
+  if (ch && ch.kind === "group" && c3) { const same = c3.at.length === ch.children.length && c3.at.every((q, i) => q === ch.children[i]); const { h3c: _c, ...rest } = ch.extra as Record<string, unknown>; void _c; nodes[charId] = { ...ch, children: same ? c3.base : ch.children, extra: rest as never }; }
+  return setRig({ ...s, nodes }, charId, (r) => { const { h360: _h, hx: _x, hy: _y, ...rest } = r; void _h; void _x; void _y; return rest; });
+}
 // ⧉ Copy / Paste a point (every layer's Transform + the order)
 export const copyPoint = (s: Scene, charId: Id, key: string): HPoint | null => { const p = h360Of(s, charId)?.pts[key]; return p ? JSON.parse(JSON.stringify(p)) : null; };
 export const pastePoint = (s: Scene, charId: Id, key: string, p: HPoint) => put360(s, charId, (h) => putPoint(h, key, JSON.parse(JSON.stringify(p))));
@@ -47,20 +53,28 @@ export function mirrorPairs(rows: HeadLayer[]): Map<Id, Id> {
   return m;
 }
 const mirXf = (o: HXf): HXf => ({ ...o, ...(o.x !== undefined ? { x: -o.x } : {}), ...(o.r !== undefined ? { r: -o.r } : {}) });
-function mirrored(p: HPoint, pairs: Map<Id, Id>): HPoint {
-  const id = (q: Id) => pairs.get(q) ?? q, xf: Record<Id, HXf> = {}, order: Record<Id, Id[]> = {};
+// a lattice mirrored left <-> right (handle i <-> its mirror handle, moves flipped)
+export function mirDv(g: HGrid, dv: number[]): number[] {
+  const R = restHandles(g), out = new Array(dv.length).fill(0);
+  R.forEach(([u, v], k) => { const m = R.findIndex(([a, b]) => Math.abs(a - (1 - u)) < 1e-6 && Math.abs(b - v) < 1e-6); out[2 * m] = -dv[2 * k] || 0; out[2 * m + 1] = dv[2 * k + 1]; });
+  return out;
+}
+function mirrored(p: HPoint, pairs: Map<Id, Id>, h: Head360): HPoint {
+  const id = (q: Id) => pairs.get(q) ?? q, xf: Record<Id, HXf> = {}, order: Record<Id, Id[]> = {}, dv: Record<Id, number[]> = {}, spr: Record<Id, number> = {};
   for (const [k, v] of Object.entries(p.xf ?? {})) xf[id(k)] = mirXf(v);
   for (const [c, list] of Object.entries(p.order ?? {})) order[id(c)] = list.map(id);
-  return { ...(Object.keys(xf).length ? { xf } : {}), ...(Object.keys(order).length ? { order } : {}) };
+  for (const [k, v] of Object.entries(p.dv ?? {})) { const g = gridOf(h, k); if (gridOf(h, id(k)) === g) dv[id(k)] = mirDv(g, v); }      // (a partner with another lattice kind is left as it is)
+  for (const [k, v] of Object.entries(p.spr ?? {})) spr[id(k)] = v;
+  return { ...(Object.keys(xf).length ? { xf } : {}), ...(Object.keys(order).length ? { order } : {}), ...(Object.keys(dv).length ? { dv } : {}), ...(Object.keys(spr).length ? { spr } : {}), ...(p.w !== undefined ? { w: p.w } : {}) };
 }
 export function mirrorPoint(s: Scene, charId: Id, key: string): Scene {
   const [x, y] = pparse(key); if (Math.abs(x) < 1e-9) return s; const p = h360Of(s, charId)?.pts[key]; if (!p) return s;
-  const pairs = mirrorPairs(headLayers(s, charId)); return put360(s, charId, (h) => putPoint(h, pkey(-x, y), mirrored(p, pairs)));
+  const pairs = mirrorPairs(headLayers(s, charId)); return put360(s, charId, (h) => putPoint(h, pkey(-x, y), mirrored(p, pairs, h)));
 }
 // every point of one side onto the other ("right" = the right side is copied onto the left)
 export function mirrorSide(s: Scene, charId: Id, from: "right" | "left"): Scene {
   const h = h360Of(s, charId); if (!h) return s; const pairs = mirrorPairs(headLayers(s, charId)), sg = from === "right" ? 1 : -1;
-  return put360(s, charId, (q) => { let out = q; for (const [k, p] of Object.entries(q.pts)) { const [x, y] = pparse(k); if (Math.sign(x) === sg) out = putPoint(out, pkey(-x, y), mirrored(p, pairs)); } return out; });
+  return put360(s, charId, (q) => { let out = q; for (const [k, p] of Object.entries(q.pts)) { const [x, y] = pparse(k); if (Math.sign(x) === sg) out = putPoint(out, pkey(-x, y), mirrored(p, pairs, q)); } return out; });
 }
 // ≈ Average: this point = the mix of the points above and below it (or left and right where it has no row above / below)
 export function averagePoint(s: Scene, charId: Id, key: string): Scene {
@@ -68,10 +82,28 @@ export function averagePoint(s: Scene, charId: Id, key: string): Scene {
   const yi = ys.indexOf(y), xi = xs.indexOf(x), vert = yi > 0 && yi < ys.length - 1, hor = xi > 0 && xi < xs.length - 1; if (!vert && !hor) return s;
   const [a, b]: [[number, number], [number, number]] = vert ? [[x, ys[yi - 1]], [x, ys[yi + 1]]] : [[xs[xi - 1], y], [xs[xi + 1], y]];
   const xf: Record<Id, HXf> = {}; for (const l of xfLayers(h)) { const A = gridValue(h, l, a[0], a[1]), B = gridValue(h, l, b[0], b[1]); xf[l] = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2, r: (A.r + B.r) / 2, sx: (A.sx + B.sx) / 2, sy: (A.sy + B.sy) / 2, h: (A.h + B.h) / 2 }; }
-  return put360(s, charId, (q) => putPoint(q, key, { ...(q.pts[key] ?? {}), xf }));
+  const dv: Record<Id, number[]> = {}; for (const l of dvLayers(h)) { const A = dvGrid(h, l, a[0], a[1]), B = dvGrid(h, l, b[0], b[1]); dv[l] = A.map((q, i) => (q + B[i]) / 2); }
+  return put360(s, charId, (q) => putPoint(q, key, { ...(q.pts[key] ?? {}), xf, ...(Object.keys(dv).length ? { dv } : {}) }));
 }
+
+// ---- F2b: Deform (a lattice per layer: its kind for every point, its moves per point) ----
+// the layer's lattice kind; the moves already made are re-sampled into the new kind (the shape stays)
+export const setGrid = (s: Scene, charId: Id, layer: Id, g: HGrid) => put360(s, charId, (h) => {
+  const old = gridOf(h, layer); if (old === g) return h; const pts: Record<string, HPoint> = {};
+  for (const [k, p] of Object.entries(h.pts)) { const v = p.dv?.[layer]; pts[k] = v ? { ...p, dv: { ...p.dv, [layer]: resampleDv(old, v, g) } } : p; }
+  return { ...h, pts, grid: { ...(h.grid ?? {}), [layer]: g } };
+});
+// the lattice moves of a layer at a point (all zero = kept: the point is set to "as drawn")
+export const setDv = (s: Scene, charId: Id, key: string, layer: Id, dv: number[]) => put360(s, charId, (h) => { const p = h.pts[key] ?? {}; return putPoint(h, key, { ...p, dv: { ...(p.dv ?? {}), [layer]: dv } }); });
+export const resetDv = (s: Scene, charId: Id, key: string, layers: Id[]) => put360(s, charId, (h) => { const p = h.pts[key]; if (!p?.dv) return h; const dv = { ...p.dv }; for (const l of layers) delete dv[l]; return putPoint(h, key, { ...p, dv }); });
+// ---- Sprite: which element (child) a layer shows at a point; null = this point does not pick one ----
+export const setSpr = (s: Scene, charId: Id, key: string, layer: Id, k: number | null) => put360(s, charId, (h) => { const p = h.pts[key] ?? {}, spr = { ...(p.spr ?? {}) }; if (k === null) delete spr[layer]; else spr[layer] = k; return putPoint(h, key, { ...p, spr }); });
+// not a sprite layer any more (every element shows again)
+export const clearSprite = (s: Scene, charId: Id, layer: Id) => put360(s, charId, (h) => { let o = h; for (const [k, p] of Object.entries(h.pts)) if (p.spr?.[layer] !== undefined) { const spr = { ...p.spr }; delete spr[layer]; o = putPoint(o, k, { ...p, spr }); } return o; });
+// ---- Weight: how far a point's zone reaches for the order / sprite switch (1 = half way to the next point) ----
+export const setWeight = (s: Scene, charId: Id, key: string, w: number) => put360(s, charId, (h) => { const p = h.pts[key] ?? {}; const q: HPoint = { ...p }; if (Math.abs(w - 1) < 1e-6) delete q.w; else q.w = Math.max(0.2, Math.min(4, w)); return { ...h, pts: { ...h.pts, [key]: q } }; });
 // the points that hold something (for the pad's dots)
-export const setPoints = (h: Head360): Set<string> => new Set(Object.entries(h.pts).filter(([, p]) => Object.keys(p.xf ?? {}).length || Object.keys(p.order ?? {}).length).map(([k]) => k));
+export const setPoints = (h: Head360): Set<string> => new Set(Object.entries(h.pts).filter(([, p]) => hasAny(p)).map(([k]) => k));
 export { padPoints };
 
 // ---- ⚡ Quick Head Turn Setup ----
