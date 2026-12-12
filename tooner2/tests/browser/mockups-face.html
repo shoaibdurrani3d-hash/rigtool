@@ -1,0 +1,206 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Face mockups</title><style>
+:root{--bg:#1e1e24;--pan:#26262e;--pan2:#2c2c35;--line:#3d3d4a;--tx:#e6e6ee;--dim:#9a9aad;--acc:#4da3ff;--yel:#ffcf4a;--red:#ff5a4f;--grn:#3ddc84;--org:#ff9a3c;--mag:#e04ad8}
+*{box-sizing:border-box}body{margin:0;background:#15151a;color:var(--tx);font:13px system-ui,Segoe UI,sans-serif;width:1600px}
+section{padding:14px 18px 18px;border-bottom:3px solid #000}
+h1{font-size:19px;margin:0 0 3px}.sub{color:var(--dim);margin:0 0 12px;max-width:1500px}
+.g3{display:grid;grid-template-columns:300px 1fr 360px;gap:14px}.g2{display:grid;grid-template-columns:1fr 420px;gap:14px}.g4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px}
+.win{background:var(--pan);border:1px solid #4a6fb0;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bar{background:#2f6fd0;padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.bar span{font-weight:400;opacity:.85}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px}
+.body{padding:10px}.tabs{display:flex;gap:4px;margin:6px 0 8px}.tab{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}.seg b{flex:1;text-align:center;padding:4px;font-weight:400;background:var(--pan2);border-right:1px solid var(--line)}.seg b:last-child{border-right:0}.seg b.on{background:var(--acc);color:#fff}
+.sec{background:#30303a;border-radius:4px;padding:4px 8px;margin:8px 0 6px;font-weight:700}.sec i{font-weight:400;color:var(--dim);font-style:normal}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row label{color:var(--dim);width:96px}.in{background:#191920;border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+.sl{flex:1;height:4px;background:#45455a;border-radius:2px;position:relative}.sl::after{content:"";position:absolute;left:var(--v,50%);top:-5px;width:12px;height:12px;border-radius:50%;background:#dfe6f3;transform:translateX(-6px)}
+.btn{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.btn.pri{background:#2a4d80;border-color:#3f6db0}.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.ck{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.ck::before{content:"";width:12px;height:12px;border:1px solid #777;border-radius:2px;background:#191920}.ck.on::before{background:var(--acc);border-color:var(--acc)}
+.presets{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:2px 0 6px}.presets b{font-weight:400;padding:1px 3px;border-radius:3px}.presets b.on{background:var(--acc);color:#fff}
+.note{color:var(--dim);font-size:11.5px;margin:6px 0 0}.new{color:var(--grn);font-size:11px;font-weight:700}
+.n{display:inline-block;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;font-weight:700;font-size:11px;line-height:18px;margin-right:4px;flex:none}
+.canvas{background:#e9e3d6;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.v3d{background:linear-gradient(#bfc3c9,#9aa0a8);height:170px;border-radius:5px;position:relative;overflow:hidden}
+.v3d .floor{position:absolute;left:0;right:0;bottom:0;height:60px;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,255,255,.45) 22px 23px),repeating-linear-gradient(0deg,transparent 0 10px,rgba(255,255,255,.45) 10px 11px);transform:perspective(160px) rotateX(48deg);transform-origin:bottom}
+.v3d .tb{position:absolute;left:5px;top:6px;display:flex;flex-direction:column;gap:3px}.v3d .tb b{width:22px;height:22px;background:#eef0f3;border-radius:3px;color:#333;font-size:12px;text-align:center;line-height:22px;font-weight:400}.v3d .tb b.on{outline:2px solid var(--red)}
+.link{position:absolute;right:6px;bottom:6px;background:#fff;color:var(--red);border:1px solid var(--red);border-radius:3px;padding:3px 8px;font-size:12px}
+.play{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:13px;color:#cfd3dc}.play .in{width:44px;text-align:center}
+.grid{display:grid;gap:6px}.thumb{background:#33333f;border:1px solid var(--line);border-radius:6px;height:72px;position:relative;font-size:10.5px;display:flex;align-items:flex-end;justify-content:center;padding:3px}.thumb .b3{position:absolute;left:4px;top:3px;background:#555;border-radius:3px;padding:0 4px;font-size:10px}.thumb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tl{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:12px}
+.tr{display:grid;grid-template-columns:200px 1fr;align-items:center;height:24px;border-top:1px solid #30303a;font-size:12px}.tr .lane{position:relative;height:100%;background:#1b1b22}
+.clip{position:absolute;top:3px;bottom:3px;background:#2f6a3f;border:1px solid #5bd27f;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap;overflow:hidden}
+.kf{position:absolute;top:7px;width:9px;height:9px;background:#c8d0dc;transform:rotate(45deg)}.kf.r{background:var(--red)}.kf.o{transform:none;background:var(--org)}.kf.g{transform:none;background:var(--grn)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}
+/* angle creator */
+.ap{background:#fff;border-radius:5px;position:relative;height:250px;border:1px solid #888}
+.ap .h{position:absolute;left:0;right:0;border-top:1px solid #ddd}.ap .v{position:absolute;top:0;bottom:0;border-left:1px solid #ddd}
+.pt{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--yel);border:1px solid #b89400;transform:translate(-8px,-8px)}.pt.sel{background:#1f4fff;border-color:#13319c}.pt.add{background:#fff;border:1px dashed #999;color:#999;font-size:12px;line-height:13px;text-align:center}.pt.set::after{content:"";position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--grn)}
+.wl{position:absolute;top:0;bottom:0;border-left:2px dashed var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:11.5px;background:var(--pan2)}.chip.on{border-color:var(--acc);background:#203a66}
+.sp{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.sp div{background:#f3efe6;color:#333;border-radius:4px;height:52px;font-size:10px;display:flex;align-items:flex-end;justify-content:center;padding:2px;border:2px solid transparent;position:relative}.sp div.on{border-color:var(--acc)}.sp div i{position:absolute;top:2px;right:3px;font-style:normal;color:#2a7;font-weight:700}
+.lst{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lst div{padding:3px 8px;border-bottom:1px solid #2a2a33;display:flex;gap:6px}.lst div.on{background:#203a66}.lst div span:last-child{margin-left:auto;color:var(--dim)}
+.dum{background:#bfbfbf;border-radius:5px;height:220px;position:relative}
+.jt{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--yel);transform:translate(-5px,-5px);border:1px solid #806a00}.jt.ee{background:var(--mag)}.jt.s{background:#2050ff}
+.lk{position:absolute;font-size:13px;transform:translate(-6px,-7px)}
+.cap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cap div{flex:1;min-width:240px;background:#202028;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:#cfd3dc}
+</style><style>
+.lm{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}
+.lm .r{display:grid;grid-template-columns:30px 1fr 18px 18px 18px 18px 18px;gap:4px;align-items:center;padding:3px 6px;border-bottom:1px solid #2a2a33}
+.lm .r.on{background:#203a66}.lm .r.pk{background:#3a2633}.lm .th{width:26px;height:22px;border-radius:3px;background:#f2c9a8}
+.ic{font-size:12px;text-align:center;color:#ddd}.ic.off{color:#555}.mk{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid #ddd}.mk.on{background:#ddd}.mk.off{border-style:dotted;border-color:#777}
+.dum2{background:#f4efe6;border-radius:6px;height:230px;position:relative}
+.ftr{position:absolute;border:2px solid transparent;border-radius:6px}.ftr.on{border-color:var(--acc);background:rgba(77,163,255,.12)}
+.exg{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.exg div{background:#f3efe6;color:#333;height:46px;border-radius:4px;font-size:10px;display:flex;align-items:flex-end;justify-content:center;border:2px solid transparent}.exg div.on{border-color:var(--acc)}
+.big{font-size:12px;color:#cfd3dc}
+</style></head><body>
+
+<section id="f1">
+<h1>F1 · A head from your own layers: Layer Manager with masks</h1>
+<p class="sub">Draw the head in the Character Editor (or import SVG / PSD groups). Every feature is a layer named Face, Eye L, Eye R, Brow L/R, Nose, Mouth, Ear L/R, Hair front / back (named groups are found by themselves). Each layer can hold several drawings (elements). The <b>mask</b> icon clips a feature by the Face, so it slides round and vanishes at the edge.</p>
+<div class="g2">
+ <div class="canvas" style="height:560px"><svg viewBox="0 0 700 600" width="100%" height="100%"><rect width="700" height="600" fill="#e9e3d6"/>
+<path d="M240 180 Q350 70 470 190 L470 200 Q350 120 240 200Z" fill="#6b4a33"/>
+<ellipse cx="355" cy="300" rx="125" ry="150" fill="#f2c9a8" stroke="#3a2a22" stroke-width="5"/>
+<ellipse cx="300" cy="280" rx="22" ry="15" fill="#fff" stroke="#222" stroke-width="3"/><circle cx="306" cy="280" r="7"/>
+<ellipse cx="400" cy="280" rx="22" ry="15" fill="#fff" stroke="#222" stroke-width="3"/><circle cx="406" cy="280" r="7"/>
+<path d="M275 245 Q300 232 325 243 M378 243 Q403 232 428 245" stroke="#3a2a22" stroke-width="5" fill="none"/>
+<path d="M350 300 Q362 330 348 340" stroke="#3a2a22" stroke-width="4" fill="none"/>
+<path d="M315 380 Q355 400 395 380" stroke="#3a2a22" stroke-width="5" fill="none"/>
+  <rect x="380" y="255" width="80" height="50" fill="none" stroke="#4da3ff" stroke-dasharray="5 3"/><text x="382" y="248" font-size="13" fill="#1f5fbf">Eye R · masked by Face</text>
+  <path d="M478 270 Q500 280 480 300" stroke="#c44" stroke-width="3" stroke-dasharray="4 3" fill="none"/><text x="486" y="320" font-size="12" fill="#c44">cut here (outside the face)</text>
+ </svg></div>
+ <div class="win"><div class="bar">🗂 Layer Manager <span>· Head of Mia</span></div><div class="body">
+  <p class="note" style="margin:0 0 6px">Drag rows = draw order (top = front). Pink = one group (moving the parent moves all; E = one).</p>
+  <div class="lm">
+   <div class="r" style="color:var(--dim);font-size:11px"><span></span><span>Layer</span><span class="ic">👁</span><span class="ic">🔒</span><span class="ic">◐</span><span class="ic">✂</span><span class="ic">▦</span></div>
+   <div class="r"><span class="th" style="background:#6b4a33"></span><span>Hair front</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk off"></i></span><span class="ic">3</span></div>
+   <div class="r pk"><span class="th" style="background:#555"></span><span>Brow L</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk on"></i></span><span class="ic">4</span></div>
+   <div class="r pk"><span class="th" style="background:#555"></span><span>Brow R</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk on"></i></span><span class="ic">4</span></div>
+   <div class="r"><span class="th" style="background:#fff"></span><span>Eye L</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk on"></i></span><span class="ic">6</span></div>
+   <div class="r on"><span class="th" style="background:#fff"></span><span>Eye R</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk on"></i></span><span class="ic">6</span></div>
+   <div class="r"><span class="th" style="background:#e8a78a"></span><span>Nose</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk off"></i></span><span class="ic">3</span></div>
+   <div class="r"><span class="th" style="background:#c66"></span><span>Mouth</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk off"></i></span><span class="ic">12</span></div>
+   <div class="r"><span class="th"></span><span><b>Face</b> (mask shape)</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic">—</span><span class="ic">1</span></div>
+   <div class="r"><span class="th"></span><span>Ear L</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk off"></i></span><span class="ic">2</span></div>
+   <div class="r"><span class="th" style="background:#6b4a33"></span><span>Hair back</span><span class="ic">👁</span><span class="ic off">🔓</span><span class="ic">●</span><span class="ic"><i class="mk off"></i></span><span class="ic">1</span></div>
+  </div>
+  <p class="note">👁 show · 🔒 lock · ◐ bound to the head bone · ✂ <b>mask</b>: filled = clipped by Face, dotted = free · ▦ how many drawings (elements) it has.</p>
+  <div class="row"><div class="btn">＋ Add drawing</div><div class="btn">⧉ Duplicate</div><div class="btn">🖼 Launch</div><div class="btn">✕</div></div>
+  <div class="row"><div class="btn pri">✂ Auto mask (brows, eyes)</div><div class="btn">☰ ▾ Invert / Hide others / Show all</div></div>
+ </div></div>
+</div>
+<div class="cap"><div><span class="n">1</span>Same as Cartoon Animator: one mask switch per feature, the same at every angle. To hide a feature at the back you move it off the face (masked) or put it under the Face (not masked).</div><div><span class="n">2</span><span class="new">NEW</span> layers are found by name (Eye L, Brow R…), so an SVG / PSD with named groups becomes a ready head in one click.</div><div><span class="n">3</span>The same Layer Manager window you already have for bone characters, now for heads too (one tool, not two).</div></div>
+</section>
+
+<section id="f2">
+<h1>F2 · 360 Head Creator (our 360 Angle Creator on the head) + Quick Head Turn Setup</h1>
+<p class="sub">Exactly Cartoon Animator's tool. Start with Quick setup (4 directions), then refine 9 / 25 points, mirror, average, onion, preview by dragging in the pad.</p>
+<div class="g3" style="grid-template-columns:360px 1fr 420px">
+ <div class="win"><div class="bar">⚡ Quick Head Turn Setup</div><div class="body">
+  <p class="note" style="margin-top:0">Set the maximum turn for each direction.</p>
+  <div class="ap" style="height:200px"><div class="h" style="top:50%"></div><div class="v" style="left:50%"></div>
+   <div class="pt" style="left:50%;top:8%"></div><div class="pt" style="left:8%;top:50%"></div><div class="pt sel" style="left:92%;top:50%"></div><div class="pt" style="left:50%;top:92%"></div></div>
+  <div class="row"><label>Max angle (Right)</label><div class="sl" style="--v:93%"></div><span class="in" style="width:44px">84</span></div>
+  <div class="row"><span class="ck on">Auto Masking</span><span class="ck on">Auto Layering</span></div>
+  <div class="row"><div class="btn">▶ Preview</div><div class="btn pri">Apply</div><div class="btn">Cancel</div></div>
+  <p class="note">Defaults like Cartoon Animator: Right 40 · Up 30 · Left 40 · Down 15. The head updates live while you drag.</p>
+ </div></div>
+ <div class="canvas" style="height:520px"><svg viewBox="0 0 700 600" width="100%" height="100%"><rect width="700" height="600" fill="#e9e3d6"/>
+<path d="M240 180 Q350 70 470 190 L470 200 Q350 120 240 200Z" fill="#6b4a33"/>
+<ellipse cx="355" cy="300" rx="125" ry="150" fill="#f2c9a8" stroke="#3a2a22" stroke-width="5"/>
+<ellipse cx="320" cy="280" rx="16" ry="15" fill="#fff" stroke="#222" stroke-width="3"/><circle cx="306" cy="280" r="7"/>
+<ellipse cx="425" cy="280" rx="22" ry="15" fill="#fff" stroke="#222" stroke-width="3"/><circle cx="406" cy="280" r="7"/>
+<path d="M275 245 Q300 232 325 243 M378 243 Q403 232 428 245" stroke="#3a2a22" stroke-width="5" fill="none"/>
+<path d="M350 300 Q362 330 348 340" stroke="#3a2a22" stroke-width="4" fill="none"/>
+<path d="M315 380 Q355 400 395 380" stroke="#3a2a22" stroke-width="5" fill="none"/>
+  <g opacity=".3"><ellipse cx="355" cy="300" rx="125" ry="150" fill="none" stroke="#06f" stroke-width="2" stroke-dasharray="6 4"/></g>
+  <rect x="190" y="470" width="330" height="40" rx="6" fill="#2b2b33"/><text x="202" y="495" font-size="14" fill="#ddd">Right 45° · onion: front shown dashed</text></svg></div>
+ <div class="win"><div class="bar">🔄 360 Head Creator <span>· Mia</span></div><div class="body">
+  <div class="row"><div class="seg" style="flex:1"><b>Quick</b><b class="on">9</b><b>25</b><b>Full 360</b></div></div>
+  <div class="ap" style="height:210px"><div class="h" style="top:12%"></div><div class="h" style="top:50%"></div><div class="h" style="top:88%"></div><div class="v" style="left:8%"></div><div class="v" style="left:50%"></div><div class="v" style="left:92%"></div>
+   <div class="wl" style="left:72%"></div>
+   <div class="pt set" style="left:8%;top:12%"></div><div class="pt set" style="left:50%;top:12%"></div><div class="pt set" style="left:92%;top:12%"></div><div class="pt set" style="left:8%;top:50%"></div><div class="pt" style="left:50%;top:50%"></div><div class="pt sel set" style="left:92%;top:50%"></div><div class="pt set" style="left:8%;top:88%"></div><div class="pt set" style="left:50%;top:88%"></div><div class="pt set" style="left:92%;top:88%"></div></div>
+  <div class="tabs"><div class="tab on">Transform</div><div class="tab">Deform</div><div class="tab">Sprite</div></div>
+  <div class="row"><span class="ck">Move element (E)</span><span class="ck on">Masked View</span><span class="ck on">Onion</span></div>
+  <div class="row"><div class="btn">⧉ Copy / Paste</div><div class="btn">◫ Mirror</div><div class="btn">≈ Average</div></div>
+  <div class="row"><div class="btn">⚖ Weight</div><div class="btn">↺ Reset</div><div class="btn">✕ Clear</div></div>
+  <div class="row"><div class="btn">▶ Preview</div><div class="btn">💾 Profile</div><div class="btn pri">✓ Done</div></div>
+  <p class="note">Layer order = drag rows in the Layer Manager while a point is picked (stored per point).</p>
+ </div></div>
+</div>
+</section>
+
+<section id="f3">
+<h1>F3 · Facial Animation Setup: expressions per feature (Sprite Mode / Smooth Mode)</h1>
+<p class="sub">Each feature has a list of expressions (Cartoon Animator's set). Make each one by <b>Deform</b> (12-point box) or <b>Transform</b>, or pick a drawing (Sprite Mode). Smooth Mode = expressions only by deform / transform of several layers (eyelids close smoothly).</p>
+<div class="g3" style="grid-template-columns:330px 1fr 420px">
+ <div class="win"><div class="bar">🙂 Facial Animation Setup</div><div class="body">
+  <div class="row"><b style="width:60px">Guide</b><div class="dum2" style="flex:1;height:110px"><svg viewBox="0 0 120 110" width="100%" height="100%"><ellipse cx="60" cy="58" rx="34" ry="42" fill="#f2c9a8" stroke="#555"/><path d="M42 50 Q48 46 54 50 M66 50 Q72 46 78 50" stroke="#222" stroke-width="3" fill="none"/><path d="M48 78 Q60 86 72 78" stroke="#222" stroke-width="3" fill="none"/></svg></div></div>
+  <div class="sec">Face part</div>
+  <div class="chips"><span class="chip">Brows</span><span class="chip on">Eyes</span><span class="chip">Irises</span><span class="chip">Nose</span><span class="chip">Mouth</span></div>
+  <div class="row" style="margin-top:6px"><div class="seg" style="flex:1"><b class="on">Sprite Mode</b><b>Smooth Mode</b></div></div>
+  <p class="note">Smooth Mode: eye 18 → 6 expressions, mouth → 6; old settings are cleared (asks first).</p>
+ </div></div>
+ <div class="canvas" style="height:440px"><svg viewBox="0 0 700 600" width="100%" height="100%"><rect width="700" height="600" fill="#e9e3d6"/>
+<path d="M240 180 Q350 70 470 190 L470 200 Q350 120 240 200Z" fill="#6b4a33"/>
+<ellipse cx="355" cy="300" rx="125" ry="150" fill="#f2c9a8" stroke="#3a2a22" stroke-width="5"/>
+<ellipse cx="300" cy="280" rx="22" ry="15" fill="#fff" stroke="#222" stroke-width="3"/><circle cx="306" cy="280" r="7"/>
+<ellipse cx="400" cy="280" rx="22" ry="15" fill="#fff" stroke="#222" stroke-width="3"/><circle cx="406" cy="280" r="7"/>
+<path d="M275 245 Q300 232 325 243 M378 243 Q403 232 428 245" stroke="#3a2a22" stroke-width="5" fill="none"/>
+<path d="M350 300 Q362 330 348 340" stroke="#3a2a22" stroke-width="4" fill="none"/>
+<path d="M315 380 Q355 400 395 380" stroke="#3a2a22" stroke-width="5" fill="none"/>
+  <g stroke="#4da3ff" fill="#4da3ff"><rect x="270" y="258" width="62" height="44" fill="none"/><circle cx="270" cy="258" r="4"/><circle cx="291" cy="258" r="4"/><circle cx="311" cy="258" r="4"/><circle cx="332" cy="258" r="4"/><circle cx="270" cy="280" r="4"/><circle cx="332" cy="280" r="4"/><circle cx="270" cy="302" r="4"/><circle cx="291" cy="302" r="4"/><circle cx="311" cy="302" r="4"/><circle cx="332" cy="302" r="4"/><circle cx="291" cy="280" r="4"/><circle cx="311" cy="280" r="4"/></g>
+  <text x="250" y="245" font-size="13" fill="#1f5fbf">Eye L · "Squint" · Deform box (12 points)</text></svg></div>
+ <div class="win"><div class="bar">Expressions · Eye L</div><div class="body">
+  <div class="exg"><div>Normal</div><div class="on">Squint</div><div>Wide</div><div>Blink</div><div>Happy</div><div>Sad</div><div>Angry</div><div>Look up</div><div>Look down</div><div>Half</div><div>Surprise</div><div>Sleepy</div></div>
+  <div class="tabs" style="margin-top:8px"><div class="tab on">Deform</div><div class="tab">Transform</div><div class="tab">Drawing</div></div>
+  <div class="sec">Deform settings</div>
+  <div class="row"><span class="ck on">Mirror points</span><label style="width:auto">Control area</label><div class="sl" style="--v:40%"></div><span class="in">1.0</span></div>
+  <div class="row"><div class="btn">＋ Strength</div><div class="btn">－ Strength</div><div class="btn">⇄ Flip</div><div class="btn">⧉ Copy box</div></div>
+  <div class="row"><div class="btn">◫ Mirror options</div><div class="btn">▶ Preview</div><div class="btn">↺ Reset</div><div class="btn">✕ Clear</div></div>
+  <p class="note">Mirror options: current expression · all expressions · by angle (to the other eye). <span class="new">NEW</span> works at every angle point: the expression box rides the 360 turn.</p>
+ </div></div>
+</div>
+</section>
+
+<section id="f4">
+<h1>F4 · Animating the face: Face Key Editor (Ctrl+K), head gizmo, Face Puppet, timeline tracks</h1>
+<div class="g4">
+ <div class="win"><div class="bar">😀 Face Key Editor <span>Ctrl+K</span></div><div class="body">
+  <div class="tabs"><div class="tab on">Morph</div><div class="tab">Template</div><div class="tab">Transform</div><div class="tab">Deform</div></div>
+  <div class="dum2" style="height:170px"><svg viewBox="0 0 200 170" width="100%" height="100%"><ellipse cx="100" cy="88" rx="58" ry="72" fill="#d9d0c3" stroke="#777"/><rect x="62" y="62" width="30" height="16" rx="4" fill="none" stroke="#4da3ff" stroke-width="2"/><rect x="108" y="62" width="30" height="16" rx="4" fill="none" stroke="#999"/><rect x="80" y="120" width="40" height="16" rx="4" fill="none" stroke="#999"/><circle cx="100" cy="20" r="9" fill="none" stroke="#f60" stroke-width="2"/><text x="114" y="24" font-size="10" fill="#f60">head</text></svg></div>
+  <p class="note">Pick features on the dummy, drag in the pane = a face key. Head buttons: turn / tilt = head keys.</p>
+  <div class="row"><div class="btn">Default Key</div><div class="btn">Detail Settings…</div><div class="btn">✕ Clear selection</div></div>
+ </div></div>
+ <div class="win"><div class="bar">Template · Detail Settings</div><div class="body">
+  <div class="row"><label>Style</label><span class="in" style="flex:1">Comic ▾</span></div>
+  <div class="exg" style="grid-template-columns:repeat(4,1fr)"><div class="on">Happy</div><div>Sad</div><div>Angry</div><div>Surprise</div><div>Evil</div><div>Scared</div><div>Smug</div><div>Blink</div></div>
+  <div class="row"><label>Strength</label><div class="sl" style="--v:80%"></div><span class="in">80</span></div>
+  <div class="sec">Detail sliders</div>
+  <div class="row"><label>Brow raise L</label><div class="sl" style="--v:65%"></div></div>
+  <div class="row"><label>Eye close R</label><div class="sl" style="--v:20%"></div></div>
+  <div class="row"><label>Mouth smile</label><div class="sl" style="--v:75%"></div></div>
+  <div class="row"><label>Jaw open</label><div class="sl" style="--v:30%"></div></div>
+ </div></div>
+ <div class="win"><div class="bar">🎭 Face Puppet</div><div class="body">
+  <div class="row"><label>Profile</label><span class="in" style="flex:1">Comic ▾</span></div>
+  <div class="sec">Full Face Control</div>
+  <div class="exg" style="grid-template-columns:repeat(4,1fr)"><div class="on">Talk</div><div>Laugh</div><div>Shout</div><div>Look around</div></div>
+  <div class="sec">Solo features</div>
+  <div class="chips"><span class="chip on">Head</span><span class="chip on">Eyes</span><span class="chip">Brows</span><span class="chip on">Mouth</span></div>
+  <div class="row"><span class="ck">Blend into existing keys</span></div>
+  <div class="row"><div class="btn">▶ Preview (Space)</div><div class="btn pri">● Record (Ctrl+Enter)</div></div>
+  <p class="note">The mouse drives the face live; Record writes a face clip.</p>
+ </div></div>
+ <div class="panel"><b>On the canvas + timeline</b>
+  <div class="dum2" style="height:120px;margin:6px 0"><svg viewBox="0 0 200 120" width="100%" height="100%"><ellipse cx="100" cy="62" rx="40" ry="48" fill="#f2c9a8" stroke="#555"/><circle cx="100" cy="62" r="54" fill="none" stroke="#4da3ff" stroke-width="2" stroke-dasharray="4 3"/><circle cx="140" cy="40" r="6" fill="#4da3ff"/><path d="M160 62 a60 60 0 0 1 -10 30" stroke="#f60" stroke-width="3" fill="none"/></svg></div>
+  <p class="note">Head turn gizmo: drag the blue dot = turn / look up-down (a head key); orange arc = tilt / nod.</p>
+  <div class="tl" style="margin-top:6px;padding:4px 6px">
+   <div class="tr" style="grid-template-columns:110px 1fr"><span>🗣 Voice / Lips</span><div class="lane"><div class="clip" style="left:5%;width:60%;background:#5a3f6a;border-color:#b07ae0">hello.wav</div></div></div>
+   <div class="tr" style="grid-template-columns:110px 1fr"><span>😀 Face clip</span><div class="lane"><div class="clip" style="left:30%;width:40%">Puppet take 1</div></div></div>
+   <div class="tr" style="grid-template-columns:110px 1fr"><span>↳ Head</span><div class="lane"><div class="kf" style="left:20%"></div><div class="kf" style="left:55%"></div></div></div>
+   <div class="tr" style="grid-template-columns:110px 1fr"><span>↳ Face / Eye</span><div class="lane"><div class="kf" style="left:12%"></div><div class="kf" style="left:80%"></div></div></div>
+   <div class="tr" style="grid-template-columns:110px 1fr"><span>↳ T / D / S</span><div class="lane"><div class="kf o" style="left:40%"></div><div class="kf g" style="left:62%"></div></div></div>
+  </div>
+ </div>
+</div>
+</section>
+</body></html>
