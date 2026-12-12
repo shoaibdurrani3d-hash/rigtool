@@ -2055,3 +2055,29 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     charMode units, guides, guideschar, c3library pass. p2layers (3 FAIL: Transform Bone / Connect hint / right-click) and p1windows
     (TypeError line 40) fail the same WITHOUT these changes (pre-existing, not touched).
   - Not done in F1 (kept for later): ＋ Add drawing, ⧉ Duplicate, 🖼 Launch, ✕ Delete buttons of the mockup (canvas Ctrl+D / Delete work).
+
+### F2a 2026-12-12 360 Head Creator (face mockup sheet F2, part a)
+  - core/head360.ts (pure, used by applyRigs): rig.h360 = { layout quick|9|25|full, frame (the head part holding the Face), pts:
+    "x:y" -> { xf: layer -> {x,y,r,sx,sy,h}, order: container -> children back-to-front }, quick }; rig.hx / rig.hy = the head's own
+    turn (keyable "rig.hx" / "rig.hy", listed in rigKeyProps only when h360 exists). Pad x -1..1 (Full 360: ±2 = back, +2 = -2),
+    y -1..1 (up = +). gridValue: set point, else middle row / column = in-between of set points (front = zero), off-axis = along its row
+    to a set point further out, else row + column (sum; sizes multiply). xfAt = bilinear in the pad cell. orderAt = nearest point with
+    an order for that container (the front = the drawing wins a tie).
+  - applyRigs: applyHead360 after the clip pass: each layer with a Transform gets O (move / turn / size round its box centre, in the
+    head part's space) composed through F (its parent frame -> head frame); layers inside parts keep their own transform on the node
+    (extra.h3 = {t, at, o}; a hand-made change since = the new own); head parts are re-placed by the bones every time. Orders inside a
+    part: extra.h3o = {base, at} on the group; the character's own children: headPartOrder after depthOrder, the drawing's order kept
+    in extra.h3c. At the front everything is exactly as drawn (h3 / h3o / h3c removed).
+  - core/head360Edit.ts: ensure360, setLayout, setHeadTurn, keyHeadTurn, setXf / resetXf / clearPoint / discard360, copy / paste,
+    mirrorPoint / mirrorSide (pairs Eye L <-> Eye R by feature + side or name), averagePoint (above + below, else left + right),
+    setPointOrder, quickSetup (ball model flattened 0.8: front features slide + narrow toward the edge, nose further, ears / back hair
+    the other way, past the rim = under the face at that point; Auto Masking = autoMask; Auto Layering also puts the ears under the
+    face at every angle first). Defaults R40 U30 L40 D15.
+  - UI ui/head360.tsx: window "h360" (Character mode, a tool editor; the 🔄 "360 Head" tool in Face) - layouts, the pad (click a
+    point = the head turns there = edits go there; drag = Preview), Transform numbers (Move X/Y, Turn, Width, Height, Hide), Layer
+    order tab (drag in the 🗂 Layer Manager: HeadLayersPanel writes setPointOrder when a point is picked; a band says so), Copy / Paste /
+    Mirror / All R→L / All L→R / Average / Clear, ⟲ Front, ◆ Key head turn, Onion (front dashed in the tool overlay), ⚡ Quick Head Turn
+    Setup (live sliders, Auto Masking / Layering, ▶ Preview = a turn round the pad, Apply / Cancel), Discard 360. The tool: drag a
+    head layer = move it at the point, Shift = turn, Alt = size; at the front it moves the drawing itself (not a head part).
+  - Guide ch-head360. Tests: unit head360 (5), browser f2head360 all ok; f1headlayers, guides, guideschar (fresh vite), c3library pass.
+  - F2b next: Deform (lattice 2×2 / 3×3 / 4×4 + Perspective per point, blended), Sprite switch, Weight lines.

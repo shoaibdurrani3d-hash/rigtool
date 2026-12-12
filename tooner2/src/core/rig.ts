@@ -12,6 +12,7 @@ import { applyFaces } from "./face";
 import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
+import { applyHead360, headPartOrder, type Head360 } from "./head360";
 import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
 import { affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
@@ -53,7 +54,7 @@ export function fitPart(s: Scene, charId: Id, partId: Id, f: PartFit | null): Sc
 export interface ViewClip { by: Id; out?: boolean }
 // sprite = the sprite each hand / foot part shows (0 = its own drawing, 1.. = its sprite list; core/sprites.ts)
 // flip = a hand / foot part mirrored left <-> right about its joint (keyable "rig.x.<part>", hold keys): a shoe pointing the wrong way
-export interface Rig { autoTurn?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { h360?: Head360; hx?: number; hy?: number; autoTurn?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -702,8 +703,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const k0 = cur.children, o: Partial<Record<Slot, Id[]>> = { 0: k0 }; for (const q of SLOTS) if (q !== 0) { const v = autoOrder(rig0, q, k0); if (v) o[q] = v; }
       if (Object.keys(o).length > 1) { ordAll = o; cur = { ...cur, extra: { ...(cur.extra as object), rig: { ...rig0, order: o } } as never }; put(cur); }
     }
-    const ord = ordAll?.[slot];
-    let kids = cur.children;
+    const ord = ordAll?.[slot], h3c = (cur.extra as { h3c?: { base: Id[]; at: Id[] } } | undefined)?.h3c;
+    let kids = !ord?.length && h3c && h3c.at.length === cur.children.length && h3c.at.every((q, i) => q === cur.children[i]) ? h3c.base : cur.children;      // F2: the drawing's own order under a head-turn order
     if (ord?.length) {      // parts added later (props, drawings) go just above a part on the same bone
       const rank = new Map(ord.map((q, i) => [q, i])), boneRank = new Map<string, number>();
       for (const p of rig.parts) { const k = rank.get(p.node); if (k !== undefined) boneRank.set(p.bone, Math.max(boneRank.get(p.bone) ?? -1, k)); }
@@ -712,6 +713,11 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     }
     const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: t.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : t; };
     kids = depthOrder(rig, a, kids, nb?.map(prep));
+    if (rig0.h360 || h3c) {      // F2 (360 Head Creator): the head parts' order at this head turn (the drawing's own order kept on the node)
+      const k2 = rig0.h360 ? headPartOrder(rig0.h360, id, kids, rig0.hx ?? 0, rig0.hy ?? 0) : kids, moved = k2.some((k, i) => k !== kids[i]), { h3c: _c, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _c;
+      if (moved || h3c) { cur = { ...cur, extra: (moved ? { ...rest, h3c: { base: kids, at: k2 } } : rest) as never }; put(cur); }
+      kids = k2;
+    }
     if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
     // per-view clipping (Views studio ✂): the part / shape is cut by another one in this view (the renderer's mask; the cutter stays drawn)
     if (rig0.clip) {
@@ -724,6 +730,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       };
       (get(id) as typeof ch).children.forEach(walkC);
     }
+    if (rig0.h360) applyHead360(get, put, id, rig0.h360, rig0.hx ?? 0, rig0.hy ?? 0);      // F2: the head's layers at this head turn
   }
   return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
 }
@@ -748,6 +755,7 @@ export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   const out: string[] = [], camView = !!r.stage?.on && r.stage.face !== false;
   if (!camView) out.push("rig.view");
   out.push("rig.pitch");      // V4: up / down
+  if (r.h360) out.push("rig.hx", "rig.hy");      // F2: the head's own turn (360 Head Creator)
   out.push("rig.root.x", "rig.root.y");
   if (r.stage?.on) out.push("rig.stage.x", "rig.stage.z", "rig.stage.h", "rig.stage.height");
   for (const b of r.bones) { out.push("rig.r." + b.id, "rig.z." + b.id, "rig.v." + b.id); if (twoAngles(r)) out.push("rig.f." + b.id); }
@@ -758,6 +766,7 @@ export function getRigProp(n: SceneNode, p: string): number | undefined {
   const r = rigOf(n); if (!r) return undefined;
   if (p === "rig.view") return r.view;
   if (p === "rig.pitch") return r.pitch ?? 0;
+  if (p === "rig.hx" || p === "rig.hy") return r[p === "rig.hx" ? "hx" : "hy"] ?? 0;
   if (p === "rig.m3cam") return r.m3cam ?? 0;      // V5.1: the 3D camera angle (3D Motion)
   if (p.startsWith("rig.stage.")) { const v = (r.stage as unknown as Record<string, number> | undefined)?.[p.slice(10)]; return typeof v === "number" ? v : undefined; }
   if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") return r.root?.[p.slice(9) as "x" | "y" | "z"] ?? 0;
@@ -769,6 +778,8 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   let nr = r;
   if (p === "rig.view") nr = { ...r, view: v };
   else if (p === "rig.pitch") nr = { ...r, pitch: v };
+  else if (p === "rig.hx") nr = { ...r, hx: v };
+  else if (p === "rig.hy") nr = { ...r, hy: v };
   else if (p === "rig.m3cam") nr = { ...r, m3cam: v };
   else if (p.startsWith("rig.stage.")) { if (r.stage) nr = { ...r, stage: { ...r.stage, [p.slice(10)]: v } }; }
   else if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") nr = { ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [p.slice(9)]: v } };

@@ -965,3 +965,18 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .lm-cd button.hl-mask:disabled { opacity: .2; }
 .hl-count { min-width: 20px; text-align: right; font-size: 11px; color: #9ab; }
 .hl-face { margin: 6px 8px; font-size: 11px; } .hl-empty { margin: 8px; }
+/* F2 360 Head Creator */
+.h3 { padding: 6px 8px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
+.h3-layouts { display: flex; gap: 4px; } .h3-layouts .mini.on { background: #2b4a77; border-color: #5b8ad0; }
+.h3-pad { display: block; align-self: center; touch-action: none; cursor: crosshair; user-select: none; }
+.h3-pad-bg { fill: #1d2230; stroke: #3a4258; } .h3-pad-l { stroke: #2d3446; stroke-width: 1; } .h3-pad-l.mid { stroke: #46506a; }
+.h3-pt { fill: #1d2230; stroke: #8a96b4; stroke-width: 1.5; cursor: pointer; } .h3-pt.set { fill: #e77ab9; stroke: #e77ab9; }
+.h3-pt.front { fill: #5b8ad0; stroke: #9cc0ff; } .h3-pt.on { stroke: #fff; stroke-width: 3; } .h3-pt:hover { stroke: #fff; }
+.h3-now { stroke: #ffd24a; stroke-width: 2; pointer-events: none; } .h3-pad-t { fill: #78829a; font-size: 9px; pointer-events: none; }
+.h3-pt-info b { color: #ffd6ef; } .h3-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.h3-tabs button { border-radius: 4px 4px 0 0; padding: 3px 9px; font-size: 12px; } .h3-tabs button.on { background: #2b3a55; border-color: #5b8ad0; }
+.h3-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 4px 0; }
+.h3-num { display: flex; align-items: center; gap: 4px; } .h3-num span { width: 52px; color: var(--dim); } .h3-num input { width: 64px; } .h3-num i { color: var(--dim); font-style: normal; }
+.h3-chk { display: flex; align-items: center; gap: 4px; } .h3-set { color: #e77ab9; } .h3-tools { border-top: 1px solid var(--line); padding-top: 6px; }
+.h3-quick { display: flex; flex-direction: column; gap: 6px; } .h3-q { display: grid; grid-template-columns: 110px 1fr 36px; align-items: center; gap: 6px; } .h3-q b { text-align: right; }
+.h3-foot { justify-content: space-between; } .hl-pt { margin: 4px 8px; padding: 3px 6px; background: #3a2638; border-radius: 4px; font-size: 11px; }
