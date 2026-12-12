@@ -26,6 +26,9 @@ import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
 import { Motion3DSide, Motion3DWidget, useM3 } from "../ui/motion3dPanel";
 import { rightSlot } from "../ui/rightSlot";
+import { registerEditors, RightDock, wm } from "../ui/editorWindows";
+import { LayerManagerPanel } from "../ui/layerManager";
+import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
@@ -615,10 +618,20 @@ turnSlots.extra.push(Motion3DWidget);      // V5.1: the 3D widget floats on the 
 // V5.1: 3D Motion's settings take the right sidebar while it is open (Character mode); its Pose tab carries Pose mode's own cards
 function RightM3({ fallback }: { fallback: React.ReactNode }) {
   const open = useM3((q) => q.open), mode = useApp((s) => s.mode);
-  if (!open || mode !== "character") return <>{fallback}</>;
+  if (!open || mode !== "character") return <RightDock base={fallback} />;      // F1: the Layer Manager docks on the right too
   return <div className="t2-m3right"><Motion3DSide poseCards={null} /></div>;
 }
 rightSlot.C = RightM3;
+// F1: the 🗂 Layer Manager window in Character mode (the head's layers + masks; the same window as in Animate)
+registerEditors("character", [{ id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "ch-headlayers", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, w: 390, h: 620 }]);
+// F1 card (Face mode): what the head's layers are + open the Layer Manager / Auto mask in one click
+function HeadLayersCard({ id }: { id: Id | null }) {
+  const sc = useApp((s) => s.doc.scene); if (!id) return <p className="ced-p">Select a character.</p>;
+  const rows = headLayers(sc, id), face = faceLayer(sc, id, rows), masked = rows.filter((q) => maskState(sc, id, q.id, face) === "on").length;
+  return <><p className="ced-p hl-card-p">{rows.length ? <>{rows.length} head layers · mask shape: <b>{face ? sc.nodes[face]?.name : "none (name a layer Face)"}</b> · {masked} masked</> : "No head layers: attach parts to the Head bone, or import an SVG whose head group holds groups named Face, Eye L, Brow R, Nose, Mouth..."}</p>
+    <div className="row wrap"><button className="mini hl-open" title="The Layer Manager window: the head's layers with 👁 🔒 ● ✂ (mask by the Face) and drag = order" onClick={() => { useApp.getState().select([id]); wm.open("lmgr"); }}>🗂 Layer Manager</button>
+      <button className="mini hl-auto" disabled={!face} title="The eyes and brows are clipped by the Face in every view (they vanish at the face's edge when the head turns)" onClick={() => { const r = autoMask(useApp.getState().doc.scene, id); if (r.ids.length) useApp.getState().setScene(r.scene, "Auto mask"); useApp.getState().say(r.ids.length ? "Masked by the Face: " + r.ids.map((q) => sc.nodes[q]?.name).join(", ") : "No eye or brow layers found (name them Eye L, Brow R...)"); }}>✂ Auto mask (eyes, brows)</button></div></>;
+}
 wireCharMode();      // V2: Object / Edit / Pose (ui/charMode.ts)
 // 🦴 Character Editor… - always at the top of Build & rig: the selected character, the only one, or pick one (also: double-click a
 // character with the Select tool)
@@ -791,6 +804,7 @@ function Panel() {
       {mode === "face" || all ? <>
         {building ? <Card id="build" title="Build the face (draw your own parts)" demo={["faceany"]}><BuildBox /></Card> : null}
         <Card id="face" title="Face rig" demo={["facev2", "faceany", "face"]}><FaceBox charId={id} /></Card>
+        <Card id="headlayers" title="Head from your own layers" note="masks"><HeadLayersCard id={id} /></Card>
       </> : null}
     </div>
   </div>;

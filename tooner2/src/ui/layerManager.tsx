@@ -21,6 +21,8 @@ import { duplicateLayerAndMask, openAddImage } from "./layerMask";
 import { appName, chooseApp, launchApp, launchable, launchLayer, pickEdited, useDefaultApp, useLaunch } from "./launch";
 import { isDesktop } from "../platform";
 import { dragStart } from "./dragDrop";
+import { charOf as rigCharOf } from "../core/rig";
+import { HeadLayersPanel } from "./headLayers";
 
 type Size = "s" | "m" | "l";
 interface LM { fold: Record<string, boolean>; size: Size; menu: boolean; lmenu: boolean; set: (p: Partial<LM>) => void }      // lmenu = right-click 🖼 (Launch) menu
@@ -42,14 +44,19 @@ function setNodes(ids: Id[], f: (id: Id) => Record<string, unknown> | null, labe
   if (any) S().setScene({ ...sc, nodes }, label);
 }
 
-function Name({ v, set, cls }: { v: string; set: (v: string) => void; cls: string }) {
+export function Name({ v, set, cls }: { v: string; set: (v: string) => void; cls: string }) {
   const [ed, setEd] = useState(false), [t, setT] = useState(v);
   if (!ed) return <span className={cls} title="Double-click = rename" onDoubleClick={(e) => { e.stopPropagation(); setT(v); setEd(true); }}>{v}</span>;
   const done = () => { setEd(false); if (t.trim() && t !== v) set(t.trim()); };
   return <input className={cls + " lm-edit"} autoFocus value={t} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") done(); if (e.key === "Escape") setEd(false); }} />;
 }
 
+// F1: a rigged character selected (its head's layers + masks) or a bone character / object with bones (below) - one window, two views
 export function LayerManagerPanel() {
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection[0]), rc = rigCharOf(sc, sel), t = fbTarget(sc);
+  return rc && !(t && fbMod(sc, t)) ? <HeadLayersPanel charId={rc.id} /> : <BoneLayerManager />;
+}
+function BoneLayerManager() {
   const sc = useApp((s) => s.doc.scene), selection = useApp((s) => s.selection), lm = useLM(), be = useBoneEd(), lstate = useLaunch();
   const target = fbTarget(sc), listRef = useRef<HTMLDivElement>(null), [drop, setDrop] = useState<number | null>(null);
   const cur0 = target ? curLayer(sc, target) : null;

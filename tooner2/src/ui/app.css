@@ -952,3 +952,16 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .lib-angle-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
 .lib-angle-btns button { padding: 3px 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-angle-btns button.on { background: var(--accent, #3b82f6); color: #fff; }
+/* F1 head layers (Layer Manager for a rigged character's head) */
+.hl .lm-cd { width: 134px; align-items: center; }
+.hl .lm-cols > div:last-child { width: 134px; letter-spacing: 4px; font-size: 11px; white-space: nowrap; }
+.hl-row.d0 { background: #3a2638; } .hl-row.d0.on { background: #4a3060; } .hl-row.face .lm-name { font-weight: 600; }
+.hl-tag { font-size: 10px; color: #9ab; background: #263040; border-radius: 3px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.hl .lm-name { flex: none; max-width: 60%; }
+.hl-row.face .hl-tag { color: #fdb; background: #4a3328; }
+.lm-cd button.hl-mask { opacity: .45; border-style: dotted; border-color: #667; }
+.lm-cd button.hl-mask.on { opacity: 1; border-style: solid; border-color: #e7a; background: #5a2a48; }
+.lm-cd button.hl-mask.part { opacity: .8; border-style: dashed; border-color: #e7a; }
+.lm-cd button.hl-mask:disabled { opacity: .2; }
+.hl-count { min-width: 20px; text-align: right; font-size: 11px; color: #9ab; }
+.hl-face { margin: 6px 8px; font-size: 11px; } .hl-empty { margin: 8px; }

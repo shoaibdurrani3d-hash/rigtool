@@ -9,6 +9,7 @@ import { addNodes, uid } from "./doc";
 import { normalizePath, svgToParts } from "../gen/svg";
 import { autoBindPart, bindPart, nameHint, nearestSlot, poseBones, rigOf, setPartSkin, setRig, sideOfName, skinNeighbours, SLOTS, viewRig, viewSide, withPins, type Rig, type Slot } from "./rig";
 import { attachObject } from "./props";
+import { featureOf } from "./headLayers";
 import { affApply, affInv, geomBox, worldAff } from "./geom";
 
 // the bones a limb part bends with: the upper + lower bone of its arm / leg (same side); others: its bone's neighbours
@@ -42,20 +43,31 @@ export function svgPartGroups(s: Scene, text: string, x: number, y: number, heig
   const keyOf = (i: number): string => { const g = r.chains[i].find((q) => r.groupNames[q] && (members.get(q) ?? 0) < n); return g !== undefined ? "g" + g : "p" + i; };
   const nameOf = (k: string, i: number) => (k[0] === "g" ? r.groupNames[Number(k.slice(1))] : r.parts[i].name);
   const B = r.box, k = height / Math.max(1e-6, B.y1 - B.y0), M: [number, number, number, number, number, number] = [k, 0, 0, k, x - ((B.x0 + B.x1) / 2) * k, y - B.y1 * k];
-  const order: string[] = [], shapes = new Map<string, { name: string; list: ShapeNode[] }>();
+  const order: string[] = [], shapes = new Map<string, { name: string; list: ShapeNode[] }>(), sidx: Id[] = [];
   r.parts.forEach((p, i) => {
     const key = keyOf(i); if (!shapes.has(key)) { shapes.set(key, { name: nameOf(key, i), list: [] }); order.push(key); }
     const sh: ShapeNode = { id: uid("s"), kind: "shape", name: p.name, parent: null, visible: true, locked: false, opacity: p.opacity, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 },
       geom: { type: "path", d: normalizePath(p.d, M) }, fill: p.fill, stroke: p.stroke ? { ...p.stroke, width: p.stroke.width * k } : null };
-    shapes.get(key)!.list.push(sh);
+    shapes.get(key)!.list.push(sh); sidx[i] = sh.id;
   });
   const add: SceneNode[] = [], ids: Id[] = [];
+  // F1 (face layers): named groups INSIDE a part that are face features (Face, Eye L, Brow R, Mouth, Hair back...) stay groups of their own
+  // in it (the head's layers in the Layer Manager); other inner groups are flattened as before
+  const sub = new Map<Id, string>();      // shape id -> its inner feature group's key
+  r.parts.forEach((_, i) => { const key = keyOf(i); if (key[0] !== "g") return; const ch = r.chains[i], at = ch.indexOf(Number(key.slice(1)));
+    const g = ch.slice(at + 1).find((q) => r.groupNames[q] && featureOf(r.groupNames[q])); if (g !== undefined) sub.set(sidx[i], "g" + g); });
+  const grp = (id: Id, name: string, parent: Id | null, children: Id[]) => ({ id, kind: "group", name, parent, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children } as SceneNode);
   for (const key of order) {
     const { name, list } = shapes.get(key)!;
     if (list.length === 1 && key[0] === "p") { add.push({ ...list[0], name }); ids.push(list[0].id); continue; }
     const gid = uid("g"); ids.push(gid);
-    add.push({ id: gid, kind: "group", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: list.map((q) => q.id) } as SceneNode);
-    for (const q of list) add.push({ ...q, parent: gid });
+    const kids: Id[] = [], inner = new Map<string, SceneNode & { children: Id[] }>();
+    for (const q of list) {
+      const sk = sub.get(q.id); if (!sk) { kids.push(q.id); add.push({ ...q, parent: gid }); continue; }
+      let g = inner.get(sk); if (!g) { g = grp(uid("g"), r.groupNames[Number(sk.slice(1))], gid, []) as SceneNode & { children: Id[] }; inner.set(sk, g); kids.push(g.id); add.push(g); }
+      g.children.push(q.id); add.push({ ...q, parent: g.id });
+    }
+    add.push(grp(gid, name, null, kids));
   }
   // addNodes puts nodes at the top level: only the parts go through it, their shapes go straight in with their group as parent
   let out = addNodes(s, add.filter((q) => !q.parent)); const nodes = { ...out.nodes }; for (const q of add) if (q.parent) nodes[q.id] = q;

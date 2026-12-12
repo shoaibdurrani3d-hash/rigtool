@@ -2033,3 +2033,25 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Tests: c3library all ok again (its demo step now clicks ▶ Examples > 10, the section demo buttons left on 2026-12-07); g3library
     rewritten (no switch, depth, Angle 135 keyed, Drawn -> 90, Animations tab opens, Walk at 270 keyed + travels); c20motion3d opens
     the old panel through the module; guides, guideschar, units lib3d + motionLib pass.
+
+### F1 2026-12-12 Head from your own layers (Layer Manager + masks; face mockup sheet F1)
+  - core/headLayers.ts: headLayers(s, charId) = the parts on the Head bone (+ parts on any bone / loose whose NAME is a face feature),
+    each part's own layers under it (a group with 2+ children), front first. featureOf(name): Face / Skin / Head shape, Eye (pupil,
+    iris, lash, lid), Brow, Nose, Mouth (lip, teeth, tongue, jaw), Ear, Hair front / Hair back (back / behind), Neck; side L / R
+    (also EyeL). faceLayer = the layer named Face, else the biggest plain layer on the Head bone (never a part holding the others).
+    maskState / setMasked = rig.clip by the Face in ALL 5 slots (charViews.setClip; CTA: one mask per layer, same at every angle);
+    "part" = some slots only (Views studio ✂). autoMask = Eye + Brow layers. bindToHead = attachTo the Head bone. orderHead: layers
+    inside a part = its children (every view); head parts among themselves = refill their positions in children and every
+    rig.order[slot] (the body's per-view order is kept).
+  - SVG import (charImport.svgPartGroups): named groups INSIDE a part whose name is a face feature stay groups of their own (the head's
+    layers); other inner groups are flattened as before.
+  - UI: ui/headLayers.tsx HeadLayersPanel inside the same 🗂 Layer Manager window: LayerManagerPanel shows it when the selection is in
+    a rigged character (rig.charOf) and the target has no free bones; else the bone-character view (now BoneLayerManager). Columns
+    👁 🔒 ● (on the Head bone; ○ = click to attach) ✂ (on / part / off) ▦ (shapes); pink rows = head parts; drag = order (only among
+    siblings); ▾ Show All / Hide Others / Invert Selected / Unmask All / Thumbnail Size; footer ✂ Auto mask (eyes, brows).
+  - Character mode now registers editors: "lmgr" (🗂 rail button, floating on the right, guide ch-headlayers); RightM3 falls back to
+    RightDock so it can dock right. Face mode card "Head from your own layers" (counts, 🗂 Layer Manager, ✂ Auto mask).
+  - Guide ch-headlayers (every option with examples). Tests: unit headLayers (5), browser f1headlayers all ok; charImport, charViews,
+    charMode units, guides, guideschar, c3library pass. p2layers (3 FAIL: Transform Bone / Connect hint / right-click) and p1windows
+    (TypeError line 40) fail the same WITHOUT these changes (pre-existing, not touched).
+  - Not done in F1 (kept for later): ＋ Add drawing, ⧉ Duplicate, 🖼 Launch, ✕ Delete buttons of the mockup (canvas Ctrl+D / Delete work).
