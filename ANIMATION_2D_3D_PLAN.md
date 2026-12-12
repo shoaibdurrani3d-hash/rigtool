@@ -311,3 +311,62 @@ Foot / Foot_B / Foot(0) / Empty; 30 hand shapes), Foot Rotation off, Auto Hand F
 | Layer Order | per drawn view + automatic limb depth | per point + Weight timing, keyable Layer Editor |
 | Copy / Mirror / Average / Onion / Quick / Reset | copy / paste a view, onion outlines, auto turn | all of them, on every part |
 | Smooth Mode expressions | face sets (picture swaps) | lattice expressions (later, with the face) |
+
+---
+
+## 8. The face in Cartoon Animator: every editor and option (study 2026-12-12)
+
+Sources: your face.zip (5 tutorials, 3 transcripts, 13 manual screenshots) plus 48 manual pages (Head Types, 360 Head, Face Key Editor,
+Face Puppet, Facial Animation Setup, Sprite / Smooth Mode, Layer Manager, Double Bind, Mask Editor, Sprite Editor, sprite sequences,
+head timeline tracks, photo faces).
+
+### 8.1 Two kinds of head
+- **Sprite-based head** (what we copy): the face and every feature is a **sprite** = a layer holding one or more **elements** (pictures:
+  PNG / JPG / SVG / video; since 5.3 an element can be a **sequence** of pictures that loops, plays once or splits into elements).
+  - G1 (one angle), G2 (10 angles, a picture per expression), **G2+** (10 angles, expressions made by deform / transform of one picture),
+    **G3** (one angle, expressions as pictures or deform / transform), **360** (G3 + angle points).
+- **Morph-based head**: a photo stretched over a 3D-like face surface (eyes and teeth behind it). Made in the Face Creator: 4-point auto
+  fit, Basic / Detailed wireframe, open-mouth points, background mask, eye / teeth templates. (Photo faces: out of scope for us unless
+  you want them.)
+
+### 8.2 The editors around a face (Composer = build, Stage = animate)
+| Editor | Where | What it does (every option) |
+|---|---|---|
+| **Layer Manager** | Composer, right dock | Rows = layers (thumbnail, name, Condition). Condition: 👁 show/hide, 🔒 lock, ● bind bone to image (grey = off, yellow = on, half = some off), ◇ **Double Bind** (a layer's first bone also moves the layer above it: no gaps at joints), **mask** icon (clip this layer by the face). Buttons: Launch to external editor, Duplicate Layer (asks "edit mask?"), Add Image (asks "edit mask?"), Delete, menu (Invert Selected, Hide Unselected, Unhide All, List Expand / Collapse, Auto Active Bone, Thumbnail Size). Pink rows = one group (moving the parent moves all; "Move Element" / E moves one). Drag rows = draw order. |
+| **Mask Editor** | Composer, toolbar | Cut a picture into a sprite without Photoshop: Pan, Zoom, Actual Size, Fit; Brush (add mask), Eraser, Lasso (fill an area), Select by Color (+ Tolerance), Inverse Mask, Clear; Brush Size / Hardness / Strength (weak = semi-transparent); Feather (soft edge) and Contract / Expand (shrink = an outline); Mask Color / Opacity (display only). |
+| **Sprite Editor** | Composer + Stage (S) | A sprite's elements: click one = switch (a sprite key on Stage). Replace (file or drag), Flip, Delete, Add, Preview. For G3 / 360 heads: 5 angle icons on top = the sprite's element at each main angle point (instances marked; ✓ when replaced). 5.3: element = picture sequence (Looped / Play Once / Individual), right-click Change Thumbnail, Playback Speed, Loop Options. |
+| **360 Head Creator** | Composer | See section 7: angle points, Transform / Deform / Sprite, Weight lines, mask, layer order, Quick Head Turn Setup, Copy / Paste, Mirror (+ Pairing), Average, Onion, Reset / Clear / Discard, Preview, Masked View, profiles. |
+| **Facial Animation Setup** | Composer | Per feature (brows, eyes, irises, nose, mouth) a list of **expressions** (thumbnails, an animated guide shows each). For each: **Deform** (box with 12 control points; Mirror points, Control Area 0.5–1.5, Increase / Decrease Strength, Flip, Copy one expression's box to another) or **Transform** (8-point box: move / turn / scale); **Mirror Options** (current / all / by angle); Preview, Reset, Clear. **Sprite Mode** (expressions = element swaps, eye 18 / mouth 23 sliders) vs **Smooth Mode** (expressions = deform + transform of several layers, eye 12 / mouth 11 sliders; needs multi-layer eyes / mouth; switching wipes old settings). Both together: sprite switches stay smooth (5.3). |
+| **Face Key Editor** | Stage (Ctrl+K, or double-click a Head / Face / Eye key) | Tabs **Morph** (pick features on a face dummy, drag in the pane = expression key; Head Orientation / Head Tilting buttons = head keys; Default Key = neutral; Detail Settings sliders), **Template** (expression style list + library, strength slider), **Transform** and **Deform** (sprite heads: move / scale / turn or lattice-deform one feature at this frame; Face button = the whole face; Reset Sprite / Reset All / Default Pose). Exact values on the property bar (X, Y, W, H, lock ratio, R) and **Mirror Forward / Reverse** for pairs. |
+| **Face Puppet** | Stage | Face Animation Profile list, **Full Face Control** presets, **Solo Feature Selection** (pick features), Puppet Head, Advanced weights, "Blend data on next recording", Preview (Space), **Record** (Ctrl+Enter): the mouse drives the face live and records a clip. |
+| **Head turn gizmo** | Stage | Drag on the canvas to turn the head (yaw / pitch); its rotation handle nods / tilts. |
+| **Timeline head tracks** | Stage | Voice Clip (Voice, Lips: lip-sync keys), Facial Clip (Head, Face, Eye: from Puppet / Face Key Editor; later keys override the clip), Face Motion (sprite heads: Face_Transform + T sub-tracks, Face Deform + D sub-tracks, Face_Sprite + S sub-tracks). |
+
+### 8.3 How masking works
+- A mask is an **on / off per layer** (Layer Manager): the layer is clipped by the face shape, so eyes, brows, cheeks slide round and
+  vanish past the edge instead of floating in the air. It is **global**: the same in every angle point (you hide a feature at an angle by
+  moving it out of the face, not by turning the mask off there).
+- Not-masked features (mouth, nose, ears, hair tufts) are hidden at the back by **layer order**: moved under the head at that angle point.
+- 360 Quick Setup's **Auto Masking** turns the mask on for brows, eyes and mouth; "Masked View" in the 360 Head Creator only previews it.
+- The **Mask Editor** is a different thing: it paints the transparent cut-out of a picture (making sprites from one image).
+
+### 8.4 How deform (FFD) and morphing work on a face
+- **At an angle point** (360 Head Creator > Deform): Control Points 4×4 (default) / 3×3 / 2×2, or **Perspective** (8 points: corners
+  squash, sides skew). The lattice shape is stored per point and **blended** between points: that is the "morph" while the head turns.
+- **Per expression** (Facial Animation Setup > Deform): a 12-point box per expression; the face's expression sliders blend these boxes
+  (Smooth Mode = whole expressions made only this way, e.g. eyelids closing).
+- **Per frame** (Face Key Editor > Deform / Transform): a key on top of everything, to exaggerate one moment.
+- **Switches** (Sprite mode, sprite switch at an angle with its Weight line) are used where reshaping cannot work (side nose, horn).
+
+### 8.5 What our face rig has today and what it needs
+| CTA | Tooner 2 face today (core/face.ts) | Needed |
+|---|---|---|
+| Sprite head from any art (layers, elements) | Generated face from settings + SVG sets per part (picker + morph slider) | Build a head from your own layers (each feature a sprite with elements) |
+| 360 Head Creator (angle points, transform / deform / sprite / layer / weight / mask) | Features on a "ball" that slide and hide by the turn (automatic, not editable per angle) | The 360 Angle Creator (section 7) on the face too |
+| Layer Manager mask + order per angle | none for the face | mask toggle per feature + order per angle point |
+| Facial Animation Setup (expressions by deform / transform, Sprite / Smooth Mode, mirror) | smile / angry / sad / surprise / blink / open sliders on generated shapes | expression list per feature, made by deform / transform or a picture; Smooth Mode |
+| Face Key Editor (Morph / Template / Transform / Deform, Detail sliders, head keys, Default Key) | face sliders keyed in the Face card | a Face Key Editor window with those tabs |
+| Face Puppet (live record with the mouse) | none | Face Puppet with presets + record |
+| Head turn gizmo | Turn slider | drag-to-turn gizmo on the canvas |
+| Lip-sync (Voice, Lips track) | lip-sync from audio into the mouth set (visemes) | keep; add Lips track editing |
+| Sprite sequences (loop / once) | none | element = picture sequence |
