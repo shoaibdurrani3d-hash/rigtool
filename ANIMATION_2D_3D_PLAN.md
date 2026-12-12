@@ -370,3 +370,27 @@ head timeline tracks, photo faces).
 | Head turn gizmo | Turn slider | drag-to-turn gizmo on the canvas |
 | Lip-sync (Voice, Lips track) | lip-sync from audio into the mouth set (visemes) | keep; add Lips track editing |
 | Sprite sequences (loop / once) | none | element = picture sequence |
+
+### 8.6 The workflow the videos show (Basics, Full 360 Part 1 + 2, PSD Multi-Angle, head swap)
+1. **Composer › 360 Head Creator** on the head (opens with the 9-point pad).
+2. **Quick Head Turn Setup** first: a Maximum Angle per direction (seen: defaults Right 40, Up 30, Left 40, Down 15, set to 84 / 84 / 50 /
+   30; the head updates live while the slider moves); move features on the canvas per direction (the front hair onto the head); drag
+   rows in the Layer Manager (hair below the right eye at Left); Preview; Apply. The corner points are filled in automatically.
+3. **Masking**: in the Layer Manager a filled black mask icon = clipped by the face, hollow dotted = not; clicking clips / un-clips that
+   feature at once. Defaults masked: brows, eyes (and on the owl the beak). Masked View (in the creator) only previews.
+4. **Per point**: Transform (drag; "E" / Transform Shift moves one element of a group), Deform (Control Point Default / 3×3 / 2×2 or
+   Perspective 8 points; lattice density follows the sprite size), Sprite switch for features that must change shape (nose side view:
+   Replace in the Sprite Editor, or from Photoshop with "Update Multi-angle": groups Center / Center-Left / Left / Right under the
+   talking head; the nose bone is the pivot every nose picture centres on).
+5. **Mirror** left → right (Selected / All; Transform, Sprite, Deform, Layer); for a special sprite (side nose) mirror then Flip it.
+6. **Full 360**: Toggle Head Turn Layout adds points (⊕ → red ⊖); Copy / Paste (eyedropper on the source point, paint bucket on the
+   target, no dialog) makes the in-between point the 90° profile and the outer point the 180° back view; at the back the masked
+   features are dragged fully off the face and the un-masked ones (mouth, nose, hair tuft) go **under the face in the layer order**;
+   the tail moves to the centre of the back and above the face. Layer order is stored **per point** and Copy / Paste copies it.
+7. **Weight** (dotted-square icon): dashed lines + a pink zone show where the selected point's layer order / sprite applies; drag the
+   line to change when it switches.
+8. **Average** fixes a bad in-between (the middle point = average of the top and bottom points, per feature: nose, mouth, hair tuft).
+9. Repeat for the bottom half; Mirror every point to the other side; Preview the whole pad.
+10. **Stage**: turn the head with the Face Key Editor's Head Rotation Gizmo (or the canvas gizmo); Default Key = neutral; expression
+    templates (Happy, Surprised, Angry, Sad…) keyed over time; perform motions drive the head too. Heads can be saved alone (Content ›
+    Custom › Head ＋), dropped onto any bone, linked / unlinked to a body over time.
