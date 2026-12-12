@@ -3,12 +3,6 @@
 const { chromium } = require("playwright");
 const URL = process.env.URL || "http://localhost:5200/";
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m); };
-const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
-  <g id="head"><g id="hair_back"><rect x="58" y="2" width="84" height="70" fill="#5a3a22"/></g><g id="face"><circle cx="100" cy="52" r="42" fill="#f4d5be" stroke="#222" stroke-width="2"/></g>
-    <g id="eye_l"><circle cx="84" cy="46" r="7" fill="#fff" stroke="#222"/><circle cx="84" cy="46" r="3" fill="#222"/></g><g id="eye_r"><circle cx="116" cy="46" r="7" fill="#fff" stroke="#222"/><circle cx="116" cy="46" r="3" fill="#222"/></g>
-    <g id="nose"><g id="nose_front"><circle cx="100" cy="58" r="4" fill="#e0a890"/></g><g id="nose_side"><path d="M100 50 L111 61 L100 63 Z" fill="#e0a890" stroke="#a66"/></g></g>
-    <g id="mouth"><rect x="88" y="72" width="24" height="5" rx="2" fill="#a33"/></g></g>
-  <g id="torso"><rect x="68" y="100" width="64" height="120" fill="#4a7"/></g><g id="leg_l"><rect x="72" y="220" width="22" height="170" fill="#335"/></g><g id="leg_r"><rect x="106" y="220" width="22" height="170" fill="#335"/></g></svg>`;
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1600, height: 1000 } }), errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
@@ -16,18 +10,23 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  const cid = await S(async (svg) => {
-    const [doc, anim, ci, ch] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/charImport.ts", "/src/modes/character.tsx"].map((u) => import(u)));
-    let s = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 48 } };
-    const r = ch.importCharacter(s, svg, "biped"); s = ci.autoAttachByNames(r.scene, r.id).scene;
-    const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: s }); window.__t2.useApp.getState().select([r.id]); return r.id;
-  }, SVG);
+  const cid = await S(async () => {      // the owner's base character with its head as named face layers (charExamples.addLayeredCharacter)
+    const [doc, anim, ex] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/modes/charExamples.ts"].map((u) => import(u)));
+    const s0 = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 48 } }, r = ex.addLayeredCharacter(s0);
+    const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: r.scene }); window.__t2.useApp.getState().select([r.id]);
+    window.__t2.useApp.getState().setView({ zoom: 3 }); return r.id;
+  });
+  await wait(200); await S(async () => {      // the face in the middle of the canvas
+    const G = await import("/src/core/geom.ts"), T = window.__t2, a = T.useApp.getState(), s = a.doc.scene, f = Object.values(s.nodes).find((n) => n.name === "face"), sh = s.nodes[f.children[0]], m = T.worldAff(s, sh), b = G.geomBox(sh.geom);
+    const c = T.worldToClient(m[0] * (b.x0 + b.x1) / 2 + m[2] * (b.y0 + b.y1) / 2 + m[4], m[1] * (b.x0 + b.x1) / 2 + m[3] * (b.y0 + b.y1) / 2 + m[5]), R = document.querySelector("canvas").getBoundingClientRect();
+    a.setView({ cx: a.view.cx + (c[0] - (R.left + R.width / 2)) / a.view.zoom, cy: a.view.cy + (c[1] - (R.top + R.height / 2)) / a.view.zoom }); });
+  await wait(200);
   await wait(300);
   const id = (nm) => S((nm) => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.name === nm).id, nm);
   const h3 = () => S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.h360, cid);
   const node = (i) => S((i) => window.__t2.useApp.getState().doc.scene.nodes[i], i);
   const eyeR = await id("eye_r"), nose = await id("nose"), nf = await id("nose_front"), ns = await id("nose_side");
-  const eyeShape = async () => JSON.stringify((await S((i) => { const sc = window.__t2.useApp.getState().doc.scene; return sc.nodes[i].children.map((c) => sc.nodes[c].geom); }, eyeR)));
+  const eyeShape = async () => S((i) => { const sc = window.__t2.useApp.getState().doc.scene, w = (q) => { const n = sc.nodes[q]; return n.kind === "shape" ? JSON.stringify(n.geom) : n.children.map(w).join("|"); }; return w(i); }, eyeR);      // every drawing in the eye (white + lid)
   const g0 = await eyeShape();
   await p.click(".h3-open"); await p.waitForSelector('[data-editor="h360"] .h3-start9'); await p.click('[data-editor="h360"] .h3-start9'); await wait(150);
   // (1) Deform: Right, eye R, 2×2, drag a handle on the canvas
@@ -45,7 +44,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   ok(h.grid[eyeR] === "p" && h.pts["1:0"].dv[eyeR].length === 16 && h.pts["1:0"].dv[eyeR][2] > 0.1, "(1) Perspective: the bend is kept (re-sampled onto the 8 handles)");
   // (2) Sprite: the nose's elements; nose_side at Right
   await S((i) => window.__t2.useApp.getState().select([i]), nose); await p.click('[data-h3tab="sprite"]'); await wait(100);
-  ok((await p.$$('[data-editor="h360"] .h3-el')).length === 2, "(2) Sprite tab lists the nose's 2 elements");
+  ok((await p.$$('[data-editor="h360"] .h3-el')).length === 3, "(2) Sprite tab lists the nose's 3 drawings (front, side, side left)");
   await p.click('[data-editor="h360"] .h3-el[data-el="1"]'); await wait(150);
   ok((await node(ns)).visible === true && (await node(nf)).visible === false, "(2) at Right the nose shows nose_side");
   const vis = async (x) => { await S(([c, x]) => import("/src/core/head360Edit.ts").then((m) => { const a = window.__t2.useApp.getState(); a.setScene(m.setHeadTurn(a.doc.scene, c, x, 0), "t"); }), [cid, x]); await wait(80); return [(await node(nf)).visible, (await node(ns)).visible]; };

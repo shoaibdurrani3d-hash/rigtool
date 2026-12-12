@@ -4,13 +4,6 @@
 const { chromium } = require("playwright");
 const URL = process.env.URL || "http://localhost:5200/";
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m); };
-const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
-  <g id="head"><g id="hair_back"><rect x="52" y="0" width="96" height="96" fill="#5a3a22"/></g><g id="face"><circle cx="100" cy="52" r="42" fill="#f4d5be" stroke="#222" stroke-width="2"/></g>
-    <g id="eye_l"><circle cx="84" cy="46" r="7" fill="#fff" stroke="#222"/><circle cx="84" cy="46" r="3" fill="#222"/></g><g id="eye_r"><circle cx="116" cy="46" r="7" fill="#fff" stroke="#222"/><circle cx="116" cy="46" r="3" fill="#222"/></g>
-    <g id="brow_l"><rect x="76" y="32" width="16" height="4" fill="#5a3a22"/></g><g id="brow_r"><rect x="108" y="32" width="16" height="4" fill="#5a3a22"/></g>
-    <g id="nose"><circle cx="100" cy="58" r="4" fill="#e0a890"/></g><g id="mouth"><rect x="88" y="72" width="24" height="5" rx="2" fill="#a33"/></g></g>
-  <g id="ear_l"><circle cx="56" cy="54" r="9" fill="#f4d5be" stroke="#222"/></g><g id="ear_r"><circle cx="144" cy="54" r="9" fill="#f4d5be" stroke="#222"/></g>
-  <g id="torso"><rect x="68" y="100" width="64" height="120" fill="#4a7"/></g><g id="leg_l"><rect x="72" y="220" width="22" height="170" fill="#335"/></g><g id="leg_r"><rect x="106" y="220" width="22" height="170" fill="#335"/></g></svg>`;
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1600, height: 1000 } }), errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
@@ -18,13 +11,17 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  const cid = await S(async (svg) => {
-    const [doc, anim, ci, ch, hl] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/charImport.ts", "/src/modes/character.tsx", "/src/core/headLayers.ts"].map((u) => import(u)));
-    let s = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 48 } };
-    const r = ch.importCharacter(s, svg, "biped"); s = ci.autoAttachByNames(r.scene, r.id).scene;
-    for (const nm of ["ear_l", "ear_r"]) s = hl.bindToHead(s, r.id, Object.values(s.nodes).find((n) => n.name === nm).id);
-    const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: s }); window.__t2.useApp.getState().select([r.id]); return r.id;
-  }, SVG);
+  const cid = await S(async () => {      // the owner's base character with its head as named face layers (charExamples.addLayeredCharacter)
+    const [doc, anim, ex] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/modes/charExamples.ts"].map((u) => import(u)));
+    const s0 = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 48 } }, r = ex.addLayeredCharacter(s0);
+    const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: r.scene }); window.__t2.useApp.getState().select([r.id]);
+    window.__t2.useApp.getState().setView({ zoom: 3 }); return r.id;
+  });
+  await wait(200); await S(async () => {      // the face in the middle of the canvas
+    const G = await import("/src/core/geom.ts"), T = window.__t2, a = T.useApp.getState(), s = a.doc.scene, f = Object.values(s.nodes).find((n) => n.name === "face"), sh = s.nodes[f.children[0]], m = T.worldAff(s, sh), b = G.geomBox(sh.geom);
+    const c = T.worldToClient(m[0] * (b.x0 + b.x1) / 2 + m[2] * (b.y0 + b.y1) / 2 + m[4], m[1] * (b.x0 + b.x1) / 2 + m[3] * (b.y0 + b.y1) / 2 + m[5]), R = document.querySelector("canvas").getBoundingClientRect();
+    a.setView({ cx: a.view.cx + (c[0] - (R.left + R.width / 2)) / a.view.zoom, cy: a.view.cy + (c[1] - (R.top + R.height / 2)) / a.view.zoom }); });
+  await wait(200);
   await wait(300);
   const id = (nm) => S((nm) => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.name === nm).id, nm);
   const rig = () => S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig, cid);
@@ -43,8 +40,8 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   const tb = (await node(eyeR)).t; ok(Math.abs(tb.x - t0.x) < 1e-6 && Math.abs(tb.sx - t0.sx) < 1e-6, "(2) at the front the drawing is exactly as drawn");
   // (3) pick Right on the pad
   await p.click('[data-editor="h360"] [data-pt="1:0"]'); await wait(150); r = await rig();
-  const ch = await S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].children, cid);
-  ok(r.hx === 1 && (await node(eyeR)).t.x > t0.x + 3 && ch.indexOf(earR) < ch.indexOf(head), "(3) pad Right: the head turns right, the far ear goes under the head (Auto Layering)");
+  const face = await id("face"), ch = await S((h) => window.__t2.useApp.getState().doc.scene.nodes[h].children, head);
+  ok(r.hx === 1 && (await node(eyeR)).t.x > t0.x + 3 && ch.indexOf(earR) < ch.indexOf(face), "(3) pad Right: the head turns right, the ears are under the face (Auto Layering)");
   ok(/Right/.test(await p.textContent('[data-h3="pt"]')), "(3) the point's name shows: " + (await p.textContent('[data-h3="pt"]')));
   // (4) Transform numbers on the picked layer
   await S((i) => window.__t2.useApp.getState().select([i]), eyeR); await wait(100);
@@ -52,9 +49,10 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   r = await rig(); ok(Math.abs(r.h360.pts["1:0"].xf[eyeR].sx - 0.5) < 1e-6, "(4) Width 50 % stored for Eye R at Right");
   // (5) drag Eye L on the canvas with the 🔄 tool
   const x0 = r.h360.pts["1:0"].xf[eyeL].x;
-  const c = await S((i) => { const T = window.__t2, s = T.useApp.getState().doc.scene, n = s.nodes[i], kid = s.nodes[n.children[0]], m = T.worldAff(s, kid), g = kid.geom; const bx = g.type === "path" ? null : null; void bx; return T.worldToClient(m[4], m[5]); }, eyeL);
-  const box = await S((i) => { const T = window.__t2, s = T.useApp.getState().doc.scene; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const walk = (q) => { const n = s.nodes[q]; if (n.kind === "group") return n.children.forEach(walk); const m = T.worldAff(s, n); const pts = n.geom.type === "path" ? n.geom.d.match(/-?\d+\.?\d*/g).map(Number) : []; for (let k = 0; k + 1 < pts.length; k += 2) { const X = m[0] * pts[k] + m[2] * pts[k + 1] + m[4], Y = m[1] * pts[k] + m[3] * pts[k + 1] + m[5]; x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } }; walk(i); return T.worldToClient((x0 + x1) / 2, (y0 + y1) / 2); }, eyeL);
-  void c; await p.mouse.move(box[0], box[1]); await p.mouse.down(); await p.mouse.move(box[0] + 12, box[1] + 2, { steps: 6 }); await p.mouse.up(); await wait(150);
+  const box = await S(async (i) => { const G = await import("/src/core/geom.ts"), T = window.__t2, s = T.useApp.getState().doc.scene; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    const walk = (q) => { const n = s.nodes[q]; if (n.kind === "group") return n.children.forEach(walk); const m = T.worldAff(s, n), bb = G.geomBox(n.geom); for (const [x, y] of [[bb.x0, bb.y0], [bb.x1, bb.y1], [bb.x0, bb.y1], [bb.x1, bb.y0]]) { const X = m[0] * x + m[2] * y + m[4], Y = m[1] * x + m[3] * y + m[5]; x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } };
+    walk(i); return T.worldToClient(x0 + (x1 - x0) * 0.14, (y0 + y1) / 2); }, eyeL);      // on the white, beside the iris (a click on the iris picks the iris)
+  await p.mouse.move(box[0], box[1]); await p.mouse.down(); await p.mouse.move(box[0] + 12, box[1] + 2, { steps: 6 }); await p.mouse.up(); await wait(150);
   r = await rig(); ok((await S(() => window.__t2.useApp.getState().selection[0])) === eyeL && r.h360.pts["1:0"].xf[eyeL].x > x0 + 1, `(5) 🔄 drag on the canvas moves Eye L at Right (x ${x0.toFixed(1)} -> ${r.h360.pts["1:0"].xf[eyeL].x.toFixed(1)})`);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   // (6) the Layer Manager drag sets this point's order
@@ -63,7 +61,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   await p.mouse.move(bm.x + 60, bm.y + bm.height / 2); await p.mouse.down(); await p.mouse.move(bm.x + 60, bm.y - 10, { steps: 4 }); await p.mouse.move(first.x + 60, first.y + 4, { steps: 6 }); await p.mouse.up(); await wait(150);
   r = await rig(); const ord = r.h360.pts["1:0"].order && r.h360.pts["1:0"].order[head];
   ok(ord && ord.at(-1) === nose && (await S((h) => window.__t2.useApp.getState().doc.scene.nodes[h].children.at(-1), head)) === nose, "(6) the nose dragged to the top = in front of the mouth at Right only");
-  await p.click('[data-editor="h360"] [data-pt="0:0"]'); await wait(120); ok((await S((h) => window.__t2.useApp.getState().doc.scene.nodes[h].children.at(-1), head)) === mouth, "(6) at the front the drawing's order is back");
+  await p.click('[data-editor="h360"] [data-pt="0:0"]'); await wait(120); { const k = await S((h) => window.__t2.useApp.getState().doc.scene.nodes[h].children, head); ok(k.indexOf(nose) < k.indexOf(mouth), "(6) at the front the drawing's order is back (the nose under the mouth)"); }
   await p.click('[data-editor="h360"] [data-pt="1:0"]'); await wait(100);
   // (7) Mirror all right -> left
   await p.click('[data-h3b="mirror-r"]'); await wait(100); r = await rig();

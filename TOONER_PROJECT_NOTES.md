@@ -2129,3 +2129,18 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     c3library pass.
   - Not like CTA (assumed): expression names; "Mirror by Angle" left out (expressions ride every angle by themselves); the guide
     animation of each expression is a text line + ▶ Preview on the character.
+
+### DEMO-ART 2026-12-12 Better art for the face demos / tests (owner: "use better art ... not circle, rectangle crap")
+  - src/data/layeredCharacter.ts (made by a script from baseCharacter.ts + faceSets.json; do not edit by hand): the owner's base
+    character with its head as named layers - hair_back (new), ear_l / ear_r, face, blush_l / blush_r (new), eye_l / eye_r (white +
+    lid with lashes, new), iris_l / iris_r (iris + shine, new), brow_l / brow_r, nose (nose_front = the base nose, nose_side +
+    nose_side_l new), mouth (Smile = the base smile + the 12 lip-sync mouths as elements), hair_front (the base hair).
+  - modes/charExamples.ts: addLayeredCharacter (imports, fits, attaches; hides every element but the first of mouth / nose),
+    addLayeredHead360 (+ Quick setup, expressions, side nose at Right / mirrored at Left, cheeks masked). ▶ Examples 18 "Head from
+    your own layers: 360 turn + expressions" (keyed: turns right / up / left, blinks, lip-sync talk, happy smile).
+  - Browser tests f1headlayers, f2head360, f2bhead, f3facesetup now use this character (view centred on the face from the canvas rect).
+  - Fixes found with the real art: featureOf matches whole words ("ellipse" was Mouth via "lip"); every named group inside the head
+    stays a layer on import (blush...); Quick setup: hair never goes under the face (Up made the head bald), hair slides little
+    (front 0.22, back -0.12), up / down slide 0.5 of the side slide (eyes went under the bangs); Sprite Mode mouth expressions pick a
+    fitting drawing (Open AEI, Frown / Sad / Narrow BMP, Pucker U, Surprise O, Wide EE, Sneer CDGKNRSTXYZ, Smile Open Smile) and a
+    lip-sync drawing gets no extra bend.

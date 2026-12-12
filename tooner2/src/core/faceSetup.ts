@@ -22,6 +22,9 @@ export interface Exp { layers: Record<Id, ExpLayer>; area?: number }
 export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Partial<Record<FFeat, Record<string, Exp>>> }
 
 const VISEMES = ["AEI", "L", "QW", "TH", "N", "CDGKNRSTXYZ", "BMP", "FV", "EE", "O", "U", "CHJSH"];      // the lip-sync set's mouths (12)
+// Sprite Mode mouth: the drawing an expression uses when no element has its own name (the lip-sync set's mouths); some keep their bend too
+const MOUTH_EL: Record<string, string> = { "Smile Open": "Smile", Open: "AEI", Frown: "BMP", Sad: "BMP", Pucker: "U", Surprise: "O", Wide: "EE", Narrow: "BMP", "Sneer L": "CDGKNRSTXYZ", "Sneer R": "CDGKNRSTXYZ" };
+const KEEP_BEND = new Set(["Smile Open", "Frown", "Sad", "Sneer L", "Sneer R"]);
 const EYE_SMOOTH = ["Blink", "Half Close", "Squint", "Wide", "Happy", "Sad", "Angry", "Surprise", "Sleepy", "Look Up", "Look Down", "Disgust"];
 const MOUTH_SMOOTH = ["Open", "Smile", "Smile Open", "Frown", "Sad", "Pucker", "Wide", "Narrow", "Sneer L", "Sneer R", "Surprise"];
 // (assumed: Cartoon Animator's own names are not in the material - only the counts; these follow its thumbnails' kinds)
@@ -162,7 +165,12 @@ export function defaultExp(s: Scene, charId: Id, frame: Id, f: FFeat, e: string)
   const R = fb ? (fb.x1 - fb.x0) / 2 : 50, inner = c && fc ? (fc[0] >= c[0] ? 1 : -1) : f.endsWith("L") ? 1 : -1, g = gen(f, e, inner, R, bh), lay: ExpLayer = {};
   if (g.dv) lay.dv = REST12.flatMap(([u, v]) => g.dv!(u, v));
   if (g.xf) lay.xf = g.xf;
-  if (modeKey(f) === "mouth") { const n = s.nodes[L.id], k = n?.kind === "group" ? n.children.findIndex((q) => s.nodes[q]?.name.toUpperCase() === e.toUpperCase()) : -1; if (k >= 0) lay.spr = k; }      // an element named like the mouth shape
+  if (modeKey(f) === "mouth") {      // Sprite Mode: an element named like the mouth shape (or the drawing that suits the expression); a lip-sync drawing is the shape itself (no bend on it)
+    const n = s.nodes[L.id], find = (nm: string) => (n?.kind === "group" ? n.children.findIndex((q) => s.nodes[q]?.name.toUpperCase() === nm.toUpperCase()) : -1);
+    const own = find(e), alt = own < 0 && MOUTH_EL[e] ? find(MOUTH_EL[e]) : -1;
+    if (own >= 0) { lay.spr = own; if (VISEMES.includes(e)) delete lay.dv; }
+    else if (alt >= 0) { lay.spr = alt; if (KEEP_BEND.has(e)) { /* the drawing + a bend */ } else delete lay.dv; }
+  }
   return { layers: Object.keys(lay).length ? { [L.id]: lay } : {} };
 }
 

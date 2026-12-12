@@ -3,15 +3,6 @@
 const { chromium } = require("playwright");
 const URL = process.env.URL || "http://localhost:5200/";
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m); };
-const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
-  <g id="head"><g id="hair_back"><rect x="58" y="2" width="84" height="70" fill="#5a3a22"/></g><g id="face"><circle cx="100" cy="52" r="42" fill="#f4d5be" stroke="#222" stroke-width="2"/></g>
-    <g id="eye_l"><g id="white_l"><ellipse cx="84" cy="46" rx="9" ry="7" fill="#fff" stroke="#222"/></g><g id="lid_l"><path d="M75 44 Q84 37 93 44" fill="none" stroke="#222" stroke-width="2"/></g></g>
-    <g id="eye_r"><g id="white_r"><ellipse cx="116" cy="46" rx="9" ry="7" fill="#fff" stroke="#222"/></g><g id="lid_r"><path d="M107 44 Q116 37 125 44" fill="none" stroke="#222" stroke-width="2"/></g></g>
-    <g id="iris_l"><circle cx="84" cy="46" r="3.5" fill="#235"/></g><g id="iris_r"><circle cx="116" cy="46" r="3.5" fill="#235"/></g>
-    <g id="brow_l"><rect x="74" y="31" width="18" height="4" fill="#5a3a22"/></g><g id="brow_r"><rect x="108" y="31" width="18" height="4" fill="#5a3a22"/></g>
-    <g id="nose"><circle cx="100" cy="58" r="4" fill="#e0a890"/></g>
-    <g id="mouth"><g id="AEI"><ellipse cx="100" cy="74" rx="10" ry="6" fill="#a33"/></g><g id="BMP"><rect x="89" y="72" width="22" height="3" rx="1" fill="#a33"/></g></g></g>
-  <g id="torso"><rect x="68" y="100" width="64" height="120" fill="#4a7"/></g><g id="leg_l"><rect x="72" y="220" width="22" height="170" fill="#335"/></g><g id="leg_r"><rect x="106" y="220" width="22" height="170" fill="#335"/></g></svg>`;
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1600, height: 1000 } }), errs = [];
   p.on("pageerror", (e) => errs.push(String(e))); p.on("dialog", (d) => d.accept());
@@ -19,12 +10,17 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  const cid = await S(async (svg) => {
-    const [doc, anim, ci, ch] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/charImport.ts", "/src/modes/character.tsx"].map((u) => import(u)));
-    let s = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 48 } };
-    const r = ch.importCharacter(s, svg, "biped"); s = ci.autoAttachByNames(r.scene, r.id).scene;
-    const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: s }); window.__t2.useApp.getState().select([r.id]); a.setView({ zoom: 2.2, cx: s.nodes[r.id].t.x, cy: s.nodes[r.id].t.y - 330 }); return r.id;
-  }, SVG);
+  const cid = await S(async () => {      // the owner's base character with its head as named face layers (charExamples.addLayeredCharacter)
+    const [doc, anim, ex] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/modes/charExamples.ts"].map((u) => import(u)));
+    const s0 = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 48 } }, r = ex.addLayeredCharacter(s0);
+    const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: r.scene }); window.__t2.useApp.getState().select([r.id]);
+    window.__t2.useApp.getState().setView({ zoom: 3 }); return r.id;
+  });
+  await wait(200); await S(async () => {      // the face in the middle of the canvas
+    const G = await import("/src/core/geom.ts"), T = window.__t2, a = T.useApp.getState(), s = a.doc.scene, f = Object.values(s.nodes).find((n) => n.name === "face"), sh = s.nodes[f.children[0]], m = T.worldAff(s, sh), b = G.geomBox(sh.geom);
+    const c = T.worldToClient(m[0] * (b.x0 + b.x1) / 2 + m[2] * (b.y0 + b.y1) / 2 + m[4], m[1] * (b.x0 + b.x1) / 2 + m[3] * (b.y0 + b.y1) / 2 + m[5]), R = document.querySelector("canvas").getBoundingClientRect();
+    a.setView({ cx: a.view.cx + (c[0] - (R.left + R.width / 2)) / a.view.zoom, cy: a.view.cy + (c[1] - (R.top + R.height / 2)) / a.view.zoom }); });
+  await wait(200);
   await wait(300);
   const id = (nm) => S((nm) => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.name === nm).id, nm);
   const fx = () => S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.fx, cid);
@@ -56,7 +52,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   // (5) Element: Mouth › BMP shows the BMP drawing (made by itself from the name); Smooth Mode for the mouth (asks, list 11)
   await p.click('[data-feat="mouth"]'); await p.click('[data-exp="BMP"]'); await wait(150);
   ok((await node(bmp)).visible === true && (await node(aei)).visible === false, "(5) Mouth › BMP switches to the BMP drawing");
-  await p.click('[data-adj="element"]'); await p.click('[data-fel="0"]'); await wait(120); ok((await node(aei)).visible === true, "(5) Element: pick AEI for BMP -> it shows");
+  await p.click('[data-adj="element"]'); await p.click('[data-fel="1"]'); await wait(120); ok((await node(aei)).visible === true, "(5) Element: pick AEI for BMP -> it shows");
   await p.click('[data-fmode="smooth"]'); await wait(150); f = await fx(); ok(f.mode.mouth === "smooth" && Object.keys(f.exp.mouth).length === 11, "(5) Smooth Mode: the mouth has 11 expressions");
   // (6) Preview / Clear / Reset / Neutral
   await p.click('[data-exp="Smile"]'); await p.click('[data-fasb="preview"]'); await wait(1800);

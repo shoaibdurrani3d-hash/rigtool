@@ -56,7 +56,8 @@ export function svgPartGroups(s: Scene, text: string, x: number, y: number, heig
   // flattened as before
   const sub = new Map<Id, string>(), el = new Map<Id, string>();      // shape id -> its inner feature group's key / its element group's key
   r.parts.forEach((_, i) => { const key = keyOf(i); if (key[0] !== "g") return; const ch = r.chains[i], at = ch.indexOf(Number(key.slice(1)));
-    const g = ch.slice(at + 1).find((q) => r.groupNames[q] && featureOf(r.groupNames[q])); if (g === undefined) return; sub.set(sidx[i], "g" + g);
+    const headPart = featureOf(r.groupNames[Number(key.slice(1))] ?? "") === "face";      // the head: every named group in it is a layer (blush, freckles...)
+    const g = ch.slice(at + 1).find((q) => r.groupNames[q] && (headPart || featureOf(r.groupNames[q]))); if (g === undefined) return; sub.set(sidx[i], "g" + g);
     const e = ch.slice(ch.indexOf(g) + 1).find((q) => r.groupNames[q]); if (e !== undefined) el.set(sidx[i], "g" + e); });      // F2b: a named group inside a feature = one of its elements (sprites: nose_front / nose_side)
   const grp = (id: Id, name: string, parent: Id | null, children: Id[]) => ({ id, kind: "group", name, parent, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children } as SceneNode);
   for (const key of order) {

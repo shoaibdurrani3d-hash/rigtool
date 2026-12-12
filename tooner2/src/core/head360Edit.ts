@@ -121,7 +121,7 @@ function boxIn(s: Scene, charId: Id, frame: Id, id: Id): { x0: number; y0: numbe
   const w = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2; return { x0: c[0] - w, y0: c[1] - hh, x1: c[0] + w, y1: c[1] + hh };
 }
 // a cartoon face is flatter than a ball: the slide round it is 0.8 of a ball's
-const DEPTH = 0.8;
+const DEPTH = 0.8, DEPTH_V = 0.5;      // (up / down slides less: with 0.8 the eyes went under the bangs at Up 30 on the owner's base character)
 // the ball model: each feature's depth (1 = the front of the face, 0 = its rim, below 0 = behind it)
 function depthOf(q: HeadLayer, u: number, v: number): number | null {
   const zf = Math.sqrt(Math.max(0, 1 - u * u - v * v));
@@ -129,8 +129,8 @@ function depthOf(q: HeadLayer, u: number, v: number): number | null {
     case "face": case "neck": return null;
     case "nose": return zf + 0.3;
     case "ear": return -0.25;
-    case "hairB": return -0.4;
-    case "hairF": return Math.max(zf, 0.35) * 0.9;
+    case "hairB": return -0.12;      // (hair sits on the skull: it barely slides - owner 2026-12-12 real art: 0.9 / -0.4 uncovered the head)
+    case "hairF": return 0.22;
     default: return Math.max(zf, 0.15);
   }
 }
@@ -146,9 +146,9 @@ export function quickDirection(s: Scene, charId: Id, dir: "r" | "l" | "u" | "d",
     const front = z > 0.05 && q.feature !== "nose" && q.feature !== "hairF", o: HXf = {};
     let z2: number;
     if (yaw) { const u2 = u * Math.cos(th) + DEPTH * z * Math.sin(th); z2 = -u * Math.sin(th) + z * Math.cos(th); o.x = (u2 - u) * R; if (front) o.sx = Math.max(0.3, Math.min(1.25, Math.max(z2, 0.12) / Math.max(z, 0.12))); }
-    else { const v2 = v * Math.cos(th) - DEPTH * z * Math.sin(th); z2 = v * Math.sin(th) + z * Math.cos(th); o.y = (v2 - v) * Ry; if (front) o.sy = Math.max(0.3, Math.min(1.25, Math.max(z2, 0.12) / Math.max(z, 0.12))); }
+    else { const v2 = v * Math.cos(th) - DEPTH_V * z * Math.sin(th); z2 = v * Math.sin(th) + z * Math.cos(th); o.y = (v2 - v) * Ry; if (front) o.sy = Math.max(0.3, Math.min(1.25, Math.max(z2, 0.12) / Math.max(z, 0.12))); }
     xf[q.id] = o;
-    if ((z > 0 && z2 < -0.02) || (q.feature === "ear" && z2 < -0.5)) behind.push(q.id);      // past the rim: under the face at this point (Auto Layering)
+    if (q.feature !== "hairF" && q.feature !== "hairB" && ((z > 0 && z2 < -0.02) || (q.feature === "ear" && z2 < -0.5))) behind.push(q.id);      // hair never goes under the face (it is the skull's top / back)      // past the rim: under the face at this point (Auto Layering)
   }
   return { xf, behind };
 }

@@ -15,6 +15,13 @@ import { applyWorldTemplate } from "../world/templates";
 import { importCharacter, rigSelection } from "./character";
 import { attachTo, autoAttachByNames } from "../core/charImport";
 import { SAMPLE_CHARACTER_SVG } from "../data/sampleCharacter";
+import { LAYERED_CHARACTER_SVG } from "../data/layeredCharacter";
+import { attachRest } from "../core/charImport";
+import { autoFitPerson } from "../ui/charEditor";
+import { quickSetup, setHeadTurn } from "../core/head360Edit";
+import { setSpr } from "../core/head360Edit";
+import { ensureFx, propOf } from "../core/faceSetup";
+import { setMasked } from "../core/headLayers";
 
 const PAPER = "#ece6d8";
 function base(): Scene { const s = emptyScene(); return { ...s, frame: { ...s.frame, bg: PAPER }, anim: newAnim() }; }
@@ -66,6 +73,24 @@ function plantsRow(s: Scene, n: number, x0: number, y: number, dx: number, tag =
   }
   s = addNodes(s, plants); const ids = new Set(plants.map((q) => q.id));
   return { ...s, root: [...plants.map((q) => q.id), ...s.root.filter((r) => !ids.has(r))] };
+}
+// F1-F3 demo character (owner 2026-12-12 "use better art"): the base character with its head as named face layers; a feature's elements
+// other than its first are hidden (one drawing shows: the smile, the front nose)
+export function addLayeredCharacter(s: Scene): { scene: Scene; id: Id } {
+  const r = importCharacter(s, LAYERED_CHARACTER_SVG, "biped"), id = r.id!; let out = attachRest(autoFitPerson(r.scene, id), id).scene;
+  const nodes = { ...out.nodes };
+  for (const nm of ["mouth", "nose"]) { const g = Object.values(nodes).find((n) => n.name === nm && n.kind === "group"); if (g && g.kind === "group") g.children.slice(1).forEach((c) => { nodes[c] = { ...nodes[c], visible: false }; }); }
+  out = { ...out, nodes };
+  return { scene: out, id };
+}
+// the same, with the 360 head (Quick setup, a side nose at Left / Right) and the facial expressions made
+export function addLayeredHead360(s: Scene): { scene: Scene; id: Id } {
+  const a = addLayeredCharacter(s); let out = quickSetup(a.scene, a.id); out = ensureFx(out, a.id).scene;
+  const nose = Object.values(out.nodes).find((n) => n.name === "nose")!.id;
+  out = setSpr(setSpr(out, a.id, "1:0", nose, 1), a.id, "-1:0", nose, 2);      // the side nose pointing the way the head turns
+  const cheeks = ["blush_l", "blush_r"].map((nm) => Object.values(out.nodes).find((n) => n.name === nm)?.id).filter((q): q is Id => !!q);
+  out = setMasked(out, a.id, cheeks, true);      // the cheeks vanish at the face's edge like the eyes
+  return { scene: setHeadTurn(out, a.id, 0, 0), id: a.id };
 }
 export interface CharExample { id: string; title: string; make: () => { scene: Scene; select: Id } }
 export const CHAR_EXAMPLES: CharExample[] = [
@@ -248,6 +273,19 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = keys(s, id, "rig.r.uaR", wave(25, 0)); s = keys(s, id, "rig.r.faR", wave(30, 0.6, -40)); s = keys(s, id, "rig.r.uaL", wave(25, Math.PI)); s = keys(s, id, "rig.r.faL", wave(30, Math.PI + 0.6, 40));
     s = keys(s, id, "rig.r.thR", wave(8, 0)); s = keys(s, id, "rig.r.shR", wave(25, Math.PI + 0.8, 20)); s = keys(s, id, "rig.r.thL", wave(8, 0)); s = keys(s, id, "rig.r.shL", wave(25, 0.8, -20));
     s = note(s, "CHARACTER EDITOR - this character came in as an SVG with named groups (Build & rig > ＋ New character… > Import an SVG).\nThe 🦴 Character Editor goes step by step: ① Import ② Skeleton ③ Attach parts ④ IK / FK. In ③ every part is a slot at the top - drag it onto a bone,\nor onto a joint ● so it bends (arms and legs here are ONE shape each); drag a box to select several. Auto-attach by names does the named ones.\nSelect the character and press 🦴 Character Editor (or double-click it) to open it again.");
+    return { scene: s, select: id }; } },
+  { id: "head360", title: "18 · Head from your own layers: 360 turn + expressions", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 120 } };
+    const a = addLayeredHead360(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], t: { ...s.nodes[id].t, x: s.frame.w * 0.5, y: s.frame.h * 0.98 } } } };
+    s = keys(s, id, "rig.hx", [[0, 0], [20, 1], [40, 1], [55, 0], [70, -1], [90, -1], [108, 0]]);      // the head turns right, back, left, back
+    s = keys(s, id, "rig.hy", [[0, 0], [40, 0], [48, 0.8], [55, 0], [95, 0], [100, -0.6], [108, 0]]);
+    for (const f of ["eyeL", "eyeR"]) s = keys(s, id, propOf(f as "eyeL", "Blink"), [[0, 0], [28, 0], [31, 1], [34, 0], [84, 0], [87, 1], [90, 0]]);
+    for (const f of ["eyeL", "eyeR"]) s = keys(s, id, propOf(f as "eyeL", "Happy"), [[0, 0], [100, 0], [108, 1], [120, 1]]);
+    const talk: [number, string][] = [[56, "AEI"], [59, "BMP"], [62, "O"], [65, "EE"], [68, "L"], [71, "U"], [74, "BMP"], [77, "AEI"], [80, "CHJSH"], [83, "O"]];
+    for (const v of ["AEI", "BMP", "O", "EE", "L", "U", "CHJSH"]) s = keys(s, id, propOf("mouth", v), [[0, 0], ...talk.flatMap(([f, w]) => [[f, w === v ? 1 : 0]] as [number, number][]), [86, 0]]);
+    s = keys(s, id, propOf("mouth", "Smile"), [[0, 0], [100, 0], [108, 1], [120, 1]]);
+    s = note(s, "HEAD FROM YOUR OWN LAYERS - this character's head is named layers (hair back / front, ears, face, eyes, irises, brows, nose with a\nfront + side drawing, mouth with the smile + 12 lip-sync drawings). Face mode: 🗂 Layer Manager (masks), 🔄 360 Head Creator (the turn: Quick\nsetup + a side nose at Left / Right), 🙂 Facial Animation Setup (expressions). Play: the head turns, blinks, talks (lip-sync shapes) and smiles.");
     return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)

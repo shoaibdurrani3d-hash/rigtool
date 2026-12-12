@@ -16,9 +16,9 @@ export function featureOf(name: string): Feature | null {
   const n = name.toLowerCase().replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-.]+/g, " ");
   if (/brow/.test(n)) return "brow";
   if (/iris|pupil/.test(n)) return "iris";      // F3: its own feature (Iris L / R expressions)
-  if (/eye|lash|lid/.test(n)) return "eye";
+  if (/\beyes?|\blash|\blids?\b/.test(n)) return "eye";      // whole words: "ellipse" is no lip, "solid" no lid
   if (/nose|nostril/.test(n)) return "nose";
-  if (/mouth|lip|teeth|tooth|tongue|jaw/.test(n)) return "mouth";
+  if (/mouth|\blips?\b|teeth|tooth|tongue|\bjaw/.test(n)) return "mouth";
   if (/\bears?\b|earring/.test(n)) return "ear";
   if (/hair|bang|fringe|ponytail|pony tail|bun\b|braid/.test(n)) return /back|behind|rear|\bbk\b/.test(n) ? "hairB" : "hairF";
   if (/neck/.test(n)) return "neck";

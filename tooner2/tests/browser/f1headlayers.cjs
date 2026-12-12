@@ -3,13 +3,6 @@
 const { chromium } = require("playwright");
 const URL = process.env.URL || "http://localhost:5200/";
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + m); };
-const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
-  <g id="head"><g id="hair_back"><rect x="52" y="0" width="96" height="96" fill="#5a3a22"/></g><g id="face"><circle cx="100" cy="52" r="42" fill="#f4d5be" stroke="#222" stroke-width="2"/></g>
-    <g id="eye_l"><circle cx="84" cy="46" r="7" fill="#fff" stroke="#222"/><circle cx="84" cy="46" r="3" fill="#222"/></g><g id="eye_r"><circle cx="116" cy="46" r="7" fill="#fff" stroke="#222"/><circle cx="116" cy="46" r="3" fill="#222"/></g>
-    <g id="brow_l"><rect x="76" y="32" width="16" height="4" fill="#5a3a22"/></g><g id="brow_r"><rect x="108" y="32" width="16" height="4" fill="#5a3a22"/></g>
-    <g id="nose"><circle cx="100" cy="58" r="4" fill="#e0a890"/></g><g id="mouth"><rect x="88" y="72" width="24" height="5" rx="2" fill="#a33"/></g></g>
-  <g id="ear_l"><circle cx="56" cy="54" r="9" fill="#f4d5be" stroke="#222"/></g>
-  <g id="torso"><rect x="68" y="100" width="64" height="120" fill="#4a7"/></g><g id="leg_l"><rect x="72" y="220" width="22" height="170" fill="#335"/></g><g id="leg_r"><rect x="106" y="220" width="22" height="170" fill="#335"/></g></svg>`;
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1600, height: 1000 } }), errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
@@ -17,12 +10,17 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  const cid = await S(async (svg) => {
-    const [doc, anim, ci, ch] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/charImport.ts", "/src/modes/character.tsx"].map((u) => import(u)));
-    let s = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 48 } };
-    const r = ch.importCharacter(s, svg, "biped"); s = ci.autoAttachByNames(r.scene, r.id).scene;
-    const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: s }); window.__t2.useApp.getState().select([r.id]); return r.id;
-  }, SVG);
+  const cid = await S(async () => {      // the owner's base character with its head as named face layers (charExamples.addLayeredCharacter)
+    const [doc, anim, ex] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/modes/charExamples.ts"].map((u) => import(u)));
+    const s0 = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 48 } }, r = ex.addLayeredCharacter(s0);
+    const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: r.scene }); window.__t2.useApp.getState().select([r.id]);
+    window.__t2.useApp.getState().setView({ zoom: 3 }); return r.id;
+  });
+  await wait(200); await S(async () => {      // the face in the middle of the canvas
+    const G = await import("/src/core/geom.ts"), T = window.__t2, a = T.useApp.getState(), s = a.doc.scene, f = Object.values(s.nodes).find((n) => n.name === "face"), sh = s.nodes[f.children[0]], m = T.worldAff(s, sh), b = G.geomBox(sh.geom);
+    const c = T.worldToClient(m[0] * (b.x0 + b.x1) / 2 + m[2] * (b.y0 + b.y1) / 2 + m[4], m[1] * (b.x0 + b.x1) / 2 + m[3] * (b.y0 + b.y1) / 2 + m[5]), R = document.querySelector("canvas").getBoundingClientRect();
+    a.setView({ cx: a.view.cx + (c[0] - (R.left + R.width / 2)) / a.view.zoom, cy: a.view.cy + (c[1] - (R.top + R.height / 2)) / a.view.zoom }); });
+  await wait(200);
   await wait(300);
   const byName = (nm) => S((nm) => Object.values(window.__t2.useApp.getState().doc.scene.nodes).find((n) => n.name === nm).id, nm);
   const rig = () => S((c) => window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig, cid);
@@ -30,7 +28,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   ok(!!(await p.$('[data-card="headlayers"]')) && !!(await p.$('.rail-win[data-railwin="lmgr"]')), "(1) Face mode: the Head layers card and the 🗂 rail button");
   await p.click(".hl-open"); await p.waitForSelector('[data-editor="lmgr"] .hl-row', { timeout: 8000 });
   const rows = await p.$$eval('[data-editor="lmgr"] .hl-row', (rs) => rs.map((r) => r.querySelector(".lm-name").textContent + "|" + (r.querySelector(".hl-tag")?.textContent || "")));
-  ok(rows.length === 10 && rows.some((r) => r === "eye_l|Eye L") && rows.some((r) => r === "face|Face · mask shape") && rows.some((r) => r === "hair_back|Hair back"), "(1) 10 rows, features found by name: " + rows.join(", "));
+  ok(rows.length === 16 && ["eye_l|Eye L", "iris_r|Iris R", "face|Face · mask shape", "hair_back|Hair back", "hair_front|Hair front", "blush_l|", "ear_r|Ear R", "mouth|Mouth"].every((x) => rows.includes(x)), "(1) the base character's head: 16 rows, features found by name: " + rows.join(", "));
   // (2) Auto mask: eyes + brows clipped by the face in every slot
   await p.click('[data-editor="lmgr"] [data-hl-btn="automask"]'); await wait(150);
   const face = await byName("face"), eyeR = await byName("eye_r"), nose = await byName("nose");
@@ -41,16 +39,14 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
   ok(r.clip[90][nose] && r.clip[90][nose].by === face && await p.$eval(`[data-hl="${face}"] .hl-mask`, (e) => e.disabled), "(3) ✂ click masks the nose in every view; the Face's ✂ is off-limits");
   // (4) a screenshot (the drawn masks were checked by eye: a masked eye moved out of the face is cut at its edge)
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
-  // (5) ◐: ear_l (named a feature, not on the Head bone) -> onto the head
-  const ear = await byName("ear_l"); const before = (await rig()).parts.find((q) => q.node === ear);
-  await p.click(`[data-hl="${ear}"] [data-act="bind"]`); await wait(100);
-  ok((await rig()).parts.find((q) => q.node === ear).bone === "head", `(5) ◐ ear_l (was ${before ? before.bone : "loose"}) now rides the Head bone`);
+  // (5) ●: every head layer rides the Head bone (the head part is bound; its layers ride it)
+  ok(await p.$$eval('[data-editor="lmgr"] .hl-row [data-act="bind"]', (bs) => bs.every((x) => x.classList.contains("on") || x.disabled)), "(5) ● every layer rides the Head bone");
   // (6) drag order: the nose above the mouth (inside the head part)
   const head = await byName("head"), mouth = await byName("mouth");
   const bn = await p.$(`[data-hl="${nose}"]`), bm = await p.$(`[data-hl="${mouth}"]`), A = await bn.boundingBox(), M = await bm.boundingBox();
   await p.mouse.move(A.x + 60, A.y + A.height / 2); await p.mouse.down(); await p.mouse.move(A.x + 60, A.y - 10, { steps: 4 }); await p.mouse.move(M.x + 60, M.y + 4, { steps: 6 }); await p.mouse.up(); await wait(150);
   const kids = await S((h) => window.__t2.useApp.getState().doc.scene.nodes[h].children, head);
-  ok(kids.at(-1) === nose, "(6) drag: the nose is now the front layer of the head");
+  ok(kids.indexOf(nose) === kids.indexOf(mouth) + 1, "(6) drag: the nose is now just in front of the mouth (hair front stays on top)");
   // (7) menu: Hide Others on the mouth, Show All
   await p.click(`[data-hl="${mouth}"] .lm-name`); await p.click('[data-editor="lmgr"] .lm-menubtn'); await p.click('[data-hlm="hideothers"]'); await wait(80);
   const vis = await S(([f, m, h]) => { const n = window.__t2.useApp.getState().doc.scene.nodes; return [n[f].visible, n[m].visible, n[h].visible]; }, [face, mouth, head]);

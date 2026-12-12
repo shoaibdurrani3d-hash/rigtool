@@ -666,6 +666,7 @@ const CHAR_EXAMPLES = [
   { id: "speed", title: "15 · Speed test: bending with bones (mesh)" },
   { id: "focus", title: "16 · Focus solo: a big scene, one layer soloed" },
   { id: "import", title: "17 · Import an SVG character, attach, bend" },
+  { id: "head360", title: "18 · Head from your own layers: 360 turn + expressions" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)
