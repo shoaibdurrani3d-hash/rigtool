@@ -2103,3 +2103,29 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     picked point's zone. Guide ch-head360: Deform, Sprite, Weight options with examples.
   - Tests: unit head360b (5) + head360 (5); browser f2bhead all ok; f2head360, f1headlayers, guides, guideschar, c3library pass.
   - Not like CTA (assumed): Weight is a slider + pink zone on the pad, not draggable dashed lines.
+
+### F3 2026-12-12 Facial Animation Setup (face mockup sheet F3)
+  - core/faceSetup.ts: rig.fx = { frame, mode {eye, mouth: sprite | smooth}, exp: feature -> expression -> { layers: id -> { dv (12
+    border handles of a 4×4 lattice, box units), xf (HXf), spr (element) }, area (Control Area 0.5-1.5) } }; rig.fv = strengths
+    "feature.expression" (keyable "rig.e.<feature>.<expression>", listed by rigKeyProps; get/setRigProp). Features: browL/R, eyeL/R,
+    irisL/R, nose, mouth (featureLayer: by feature + side name, else left/right order). Lists: brow 7, iris 6, nose 4, eye 18 Sprite /
+    12 Smooth, mouth 23 Sprite (11 + the 12 lip-sync visemes) / 11 Smooth - counts as Cartoon Animator; NAMES ASSUMED (not in the
+    material). targetsOf: Smooth Mode = the feature layer + its children. expand12 = Coons patch for the 4 inner handles; expDisp
+    fades outside the box. exprOut = per layer: bends (weighted), xf (added, sizes multiplied), spr (strongest expression ≥ 0.5).
+    Made defaults per expression (gen: eye lid moves in box units; mouth moves in face sizes R; brows / iris / nose by Transform in R).
+    ensureFx also clips each iris by its eye (all slots) so a blink hides it. Edits: setMode (re-makes that feature's list), setExpLayer,
+    setArea, strength (×k), flipExp, resetExp (made default), clearExp (neutral), mirrorExp (current / all onto the partner, flipped),
+    showExp (the setup shows one expression), discardFx.
+  - head360.ts applyHead360(…, ex): one pass for 360 + expressions (rig.ts calls it when h360 or fx; emptyHead(frame) without 360).
+    toHead() = any node's space -> head frame (as drawn, nested layers too). Deform: per shape, the expression bends of its layer and
+    the layers above (deepest first), then the 360 bends; Transform: O360 · Oexpr round the layer centre; sprites: an expression's
+    element wins. Expressions are applied before the turn = they ride every angle point.
+  - headLayers: new feature "iris" (iris / pupil); autoMask masks irises too.
+  - UI ui/faceSetup.tsx: window "fas" + 🙂 tool "Face Setup" (Face sub-mode); Face card button. Face part buttons, Sprite / Smooth
+    Mode (confirm), expressions grid (pink edge = made), Layer chips (Smooth Mode), Deform (12 handles on the canvas, Mirror points,
+    Control Area, ＋ / － Strength, ⇄ Flip, ⧉ Copy / 📋 Paste box), Transform (numbers + canvas drag / Shift turn / Alt size),
+    Element (thumbnails, No switch), Mirror Options (current / all), ▶ Preview, ↺ Reset, ✕ Clear, Neutral. Guide ch-facesetup.
+  - Tests: unit faceSetup (5) + 360 / layers units; browser f3facesetup all ok; f2bhead, f2head360, f1headlayers, guides, guideschar,
+    c3library pass.
+  - Not like CTA (assumed): expression names; "Mirror by Angle" left out (expressions ride every angle by themselves); the guide
+    animation of each expression is a text line + ▶ Preview on the character.

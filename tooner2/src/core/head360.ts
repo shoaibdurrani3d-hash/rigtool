@@ -9,6 +9,7 @@
 import type { Id, SceneNode, Transform } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, mapPaths, toD } from "./paths";
+import { expDisp, type ExprOut } from "./faceSetup";
 import type { Geom } from "./types";
 
 export type HLayout = "quick" | "9" | "25" | "full";
@@ -178,52 +179,60 @@ export function boxInParent(get: (id: Id) => SceneNode | undefined, n: SceneNode
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
 // apply the head turn of one character: get / put = applyRigs' node access; charId = the character
-export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, charId: Id, h: Head360, hx: number, hy: number) {
+export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, charId: Id, h: Head360, hx: number, hy: number, ex: ExprOut | null = null) {
   const ch = get(charId), H = get(h.frame); if (!ch || !H || ch.kind !== "group") return;
   const A = affOf(H.t), Ai = affInv(A);      // the head part in the character's space
-  // F = the layer's parent frame -> the head frame
-  const frameOf = (n: SceneNode): Aff | null => (n.parent === h.frame ? [1, 0, 0, 1, 0, 0] : n.parent === charId ? Ai : (() => { const P = n.parent ? get(n.parent) : undefined; return P && P.parent === charId ? affMul(Ai, affOf(P.t)) : null; })());
-  const xfs = xfLayers(h), dvs = dvLayers(h), sprs = sprLayers(h), ords = orderContainers(h);
+  // a node's own transform as drawn (a part: as the bones placed it just now; a layer: kept under extra.h3 while turned)
+  const baseT = (n: SceneNode): Transform => { if (n.parent === charId) return n.t; const e = (n.extra as { h3?: H3 } | undefined)?.h3; return e && sameT(n.t, e.at) ? e.t : n.t; };
+  // a node's space -> the head frame (as drawn); null = not in the head
+  const toHead = (id: Id | null | undefined, d = 0): Aff | null => { if (!id || d > 12) return null; if (id === h.frame) return [1, 0, 0, 1, 0, 0]; if (id === charId) return Ai; const n = get(id); if (!n) return null; const up = toHead(n.parent, d + 1); return up ? affMul(up, affOf(baseT(n))) : null; };
+  const frameOf = (n: SceneNode): Aff | null => toHead(n.parent);
+  const xfs = new Set([...xfLayers(h), ...(ex ? ex.xf.keys() : [])]), dvs = new Set([...dvLayers(h), ...(ex ? ex.bends.keys() : [])]), sprs = new Set([...sprLayers(h), ...(ex ? ex.spr.keys() : [])]), ords = orderContainers(h), hDv = new Set(dvLayers(h));
   // layers whose settings were removed: back to their own (only nodes that still carry a head-turn mark are touched)
   const keepDv = new Set<Id>(); for (const id of dvs) for (const s of shapesUnder(get, id)) keepDv.add(s.id);
-  restoreHead(get, put, charId, { xf: new Set(xfs), dv: keepDv, spr: new Set(sprs), ord: new Set(ords) });
-  // Deform: the layer's shapes bent through its lattice (in the head's space, on its box as drawn), before its Transform
+  restoreHead(get, put, charId, { xf: xfs, dv: keepDv, spr: sprs, ord: new Set(ords) });
+  // Deform: every bend of a layer, in the head's space on its box as drawn: the expressions' (F3) first, then the head turn's (F2b);
+  // a shape takes the bends of its own layer and of the layers above it (an eyelid inside the eye), deepest first
+  type Bend = (X: number, Y: number) => [number, number];
+  const exB = new Map<Id, Bend>(), hB = new Map<Id, Bend>();
   for (const id of dvs) {
-    const L = get(id); if (!L || id === h.frame) continue;
-    const D = dvAt(h, id, hx, hy), g = gridOf(h, id), shapes = shapesUnder(get, id);
-    if (D.every((q) => Math.abs(q) < 1e-9)) { for (const s of shapes) { const sg = (s.extra as { h3g?: H3G } | undefined)?.h3g; if (sg) put({ ...s, geom: baseGeom(s), extra: dropKey(s.extra as Record<string, unknown>, "h3g") as never }); } continue; }
-    const F = frameOf(L); if (!F) continue;
-    const lt = L.parent === charId ? L.t : ((L.extra as { h3?: H3 } | undefined)?.h3 && sameT(L.t, (L.extra as { h3: H3 }).h3.at) ? (L.extra as { h3: H3 }).h3.t : L.t);
-    const b = boxInParent(get, L, lt); if (!b) continue;
+    const L = get(id); if (!L || id === h.frame) continue; const F = frameOf(L); if (!F) continue;
+    const b = boxInParent(get, L, baseT(L)); if (!b) continue;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); }
-    const bw = x1 - x0 || 1, bh = y1 - y0 || 1, bend = (X: number, Y: number): [number, number] => { const d = latticeAt(g, D, (X - x0) / bw, (Y - y0) / bh); return [X + d[0] * bw, Y + d[1] * bh]; };
-    for (const s of shapes) {
-      let M = affOf(s.id === id ? lt : s.t); for (let q = s.id === id ? undefined : get(s.parent ?? ""); q && q.id !== id; q = q.parent ? get(q.parent) : undefined) M = affMul(affOf(q.t), M);
-      if (s.id !== id) M = affMul(affOf(lt), M); M = affMul(F, M); const Mi = affInv(M);
-      const base = baseGeom(s), d = toD(mapPaths(geomToPaths(base), (x, y) => { const [X, Y] = affApply(M, x, y), q = bend(X, Y); return affApply(Mi, q[0], q[1]); }, SUBDIV));
-      if (s.geom.type === "path" && s.geom.d === d) continue;
-      put({ ...s, geom: { type: "path", d, ...(base.type === "path" && base.evenodd ? { evenodd: true } : {}) }, extra: { ...((s.extra as object) ?? {}), h3g: { geom: base, d } } as never });
-    }
+    const bw = x1 - x0 || 1, bh = y1 - y0 || 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    if (hDv.has(id)) { const D = dvAt(h, id, hx, hy), g = gridOf(h, id); if (D.some((q) => Math.abs(q) > 1e-9)) hB.set(id, (X, Y) => { const d = latticeAt(g, D, (X - x0) / bw, (Y - y0) / bh); return [X + d[0] * bw, Y + d[1] * bh]; }); }
+    const eb = ex?.bends.get(id); if (eb?.length) exB.set(id, (X, Y) => { let dx = 0, dy = 0; for (const q of eb) { const w = bw * q.area, hh = bh * q.area, d = expDisp(q.dv32, (X - (cx - w / 2)) / w, (Y - (cy - hh / 2)) / hh); dx += d[0] * w * q.w; dy += d[1] * hh * q.w; } return [X + dx, Y + dy]; });
   }
-  // Sprite: a sprite layer shows the element its zone picks (its children = its elements)
+  const bentShapes = new Set<Id>(); for (const id of [...exB.keys(), ...hB.keys()]) for (const s of shapesUnder(get, id)) bentShapes.add(s.id);
+  for (const id of keepDv) { if (bentShapes.has(id)) continue; const s = get(id); if (s?.kind === "shape" && (s.extra as { h3g?: H3G } | undefined)?.h3g) put({ ...s, geom: baseGeom(s), extra: dropKey(s.extra as Record<string, unknown>, "h3g") as never }); }      // nothing bends it now
+  for (const sid of bentShapes) {
+    const s = get(sid); if (!s || s.kind !== "shape") continue; const M = toHead(sid); if (!M) continue; const Mi = affInv(M);
+    const chain: Id[] = []; for (let q: SceneNode | undefined = s, d = 0; q && q.id !== h.frame && q.id !== charId && d < 14; q = q.parent ? get(q.parent) : undefined, d++) chain.push(q.id);      // the shape, then up
+    const fns = [...chain.map((q) => exB.get(q)), ...chain.map((q) => hB.get(q))].filter((q): q is Bend => !!q);
+    const base = baseGeom(s), d = toD(mapPaths(geomToPaths(base), (x, y) => { let [X, Y] = affApply(M, x, y); for (const f of fns) [X, Y] = f(X, Y); return affApply(Mi, X, Y); }, SUBDIV));
+    if (s.geom.type === "path" && s.geom.d === d) continue;
+    put({ ...s, geom: { type: "path", d, ...(base.type === "path" && base.evenodd ? { evenodd: true } : {}) }, extra: { ...((s.extra as object) ?? {}), h3g: { geom: base, d } } as never });
+  }
+  // Sprite: a sprite layer shows the element its zone picks (its children = its elements); an expression's element wins while it is on
   for (const id of sprs) {
     const L = get(id); if (!L || L.kind !== "group" || L.children.length < 2) continue;
-    const k = Math.max(0, Math.min(L.children.length - 1, sprAt(h, id, hx, hy) ?? 0)), ex = L.extra as { h3s?: { base: Record<Id, boolean> } } | undefined;
-    if (!ex?.h3s) put({ ...L, extra: { ...(ex ?? {}), h3s: { base: Object.fromEntries(L.children.map((c) => [c, get(c)?.visible !== false])) } } as never });
+    const k = Math.max(0, Math.min(L.children.length - 1, ex?.spr.get(id) ?? sprAt(h, id, hx, hy) ?? 0)), e3 = L.extra as { h3s?: { base: Record<Id, boolean> } } | undefined;
+    if (!e3?.h3s) put({ ...L, extra: { ...(e3 ?? {}), h3s: { base: Object.fromEntries(L.children.map((c) => [c, get(c)?.visible !== false])) } } as never });
     L.children.forEach((c, i) => { const n = get(c); if (n && n.visible !== (i === k)) put({ ...n, visible: i === k }); });
   }
+  // Transform: the expression's move (F3) first, then the head turn's, round the layer's centre in the head's space
   for (const id of xfs) {
     const n = get(id); if (!n || id === h.frame) continue;
-    const ex = n.extra as { h3?: H3 } | undefined, isPart = n.parent === charId, o = xfAt(h, id, hx, hy);
-    const base = isPart ? n.t : ex?.h3 && sameT(n.t, ex.h3.at) ? ex.h3.t : n.t;      // a part: the bones placed it just now; a layer: its own (moved by hand since = the new own)
-    const baseO = ex?.h3 ? ex.h3.o : n.opacity;
-    if (isZero(o)) { if (ex?.h3) { const { h3: _h, ...rest } = ex; void _h; put({ ...n, t: base, opacity: baseO, extra: (Object.keys(rest).length ? rest : undefined) as never }); } continue; }
+    const e3 = n.extra as { h3?: H3 } | undefined, o = xfAt(h, id, hx, hy), eo = ex?.xf.get(id), oe: Full = eo ? { ...eo, h: 0 } : ZERO;
+    const base = baseT(n), baseO = e3?.h3 ? e3.h3.o : n.opacity;
+    if (isZero(o) && isZero(oe)) { if (e3?.h3) { const { h3: _h, ...rest } = e3; void _h; put({ ...n, t: base, opacity: baseO, extra: (Object.keys(rest).length ? rest : undefined) as never }); } continue; }
     const F = frameOf(n); if (!F) continue;
     const b = boxInParent(get, n, base); if (!b) continue;
     const [px, py] = affApply(F, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);      // the pivot: the layer's centre (in the head's space)
-    const t = decomposeT(affMul(affMul(affMul(affInv(F), xfAff(o, px, py)), F), affOf(base))), op = baseO * (1 - Math.max(0, Math.min(1, o.h)));
-    if (sameT(t, n.t) && near(op, n.opacity) && ex?.h3) continue;
-    put({ ...n, t, opacity: op, extra: { ...(ex ?? {}), h3: { t: base, at: t, o: baseO } } as never });
+    const O = affMul(xfAff(o, px, py), xfAff(oe, px, py));
+    const t = decomposeT(affMul(affMul(affMul(affInv(F), O), F), affOf(base))), op = baseO * (1 - Math.max(0, Math.min(1, o.h)));
+    if (sameT(t, n.t) && near(op, n.opacity) && e3?.h3) continue;
+    put({ ...n, t, opacity: op, extra: { ...(e3 ?? {}), h3: { t: base, at: t, o: baseO } } as never });
   }
   // layer order inside head parts (the character's own children: applyRigs orders them with headPartOrder)
   for (const c of ords) {
@@ -252,3 +261,5 @@ export function latticeFrame(get: (id: Id) => SceneNode | undefined, charId: Id,
   const o = xfAt(h, id, hx, hy);
   return { x0, y0, w: x1 - x0 || 1, h: y1 - y0 || 1, T: isZero(o) ? [1, 0, 0, 1, 0, 0] : xfAff(o, (x0 + x1) / 2, (y0 + y1) / 2) };
 }
+// a head with no 360 settings (the facial expressions alone use the same pass)
+export const emptyHead = (frame: Id): Head360 => ({ layout: "9", frame, pts: {} });

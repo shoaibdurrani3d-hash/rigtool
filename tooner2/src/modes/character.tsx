@@ -29,6 +29,7 @@ import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
 import { LayerManagerPanel } from "../ui/layerManager";
 import { Head360Panel, head360Tool } from "../ui/head360";
+import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
@@ -627,6 +628,7 @@ rightSlot.C = RightM3;
 registerEditors("character", [
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "ch-headlayers", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, w: 390, h: 620 },
   { id: "h360", title: "360 Head Creator", icon: "🔄", guide: "ch-head360", Body: () => <Head360Panel />, at: "left", w: 340, h: 680 },      // F2: its canvas tool is the 🔄 tool
+  { id: "fas", title: "Facial Animation Setup", icon: "🙂", guide: "ch-facesetup", Body: () => <FaceSetupPanel />, at: "left", off: [26, 26], w: 360, h: 700 },      // F3: its canvas tool is the 🙂 tool
 ]);
 // F1 card (Face mode): what the head's layers are + open the Layer Manager / Auto mask in one click
 function HeadLayersCard({ id }: { id: Id | null }) {
@@ -635,6 +637,7 @@ function HeadLayersCard({ id }: { id: Id | null }) {
   return <><p className="ced-p hl-card-p">{rows.length ? <>{rows.length} head layers · mask shape: <b>{face ? sc.nodes[face]?.name : "none (name a layer Face)"}</b> · {masked} masked</> : "No head layers: attach parts to the Head bone, or import an SVG whose head group holds groups named Face, Eye L, Brow R, Nose, Mouth..."}</p>
     <div className="row wrap"><button className="mini hl-open" title="The Layer Manager window: the head's layers with 👁 🔒 ● ✂ (mask by the Face) and drag = order" onClick={() => { useApp.getState().select([id]); wm.open("lmgr"); }}>🗂 Layer Manager</button>
       <button className="mini h3-open" title="🔄 360 Head Creator: the head turns left / right / up / down - features slide, squash and go under the face at angle points" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("h360"); }}>🔄 360 Head Creator</button>
+      <button className="mini fas-open" title="🙂 Facial Animation Setup: every feature's expressions (blink, smile, raise...) made by bending / moving / switching your own layers" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("fas"); }}>🙂 Facial Animation Setup</button>
       <button className="mini hl-auto" disabled={!face} title="The eyes and brows are clipped by the Face in every view (they vanish at the face's edge when the head turns)" onClick={() => { const r = autoMask(useApp.getState().doc.scene, id); if (r.ids.length) useApp.getState().setScene(r.scene, "Auto mask"); useApp.getState().say(r.ids.length ? "Masked by the Face: " + r.ids.map((q) => sc.nodes[q]?.name).join(", ") : "No eye or brow layers found (name them Eye L, Brow R...)"); }}>✂ Auto mask (eyes, brows)</button></div></>;
 }
 wireCharMode();      // V2: Object / Edit / Pose (ui/charMode.ts)
@@ -826,6 +829,7 @@ const mode: ModeModule = {
   tools: [
     { id: "select", label: "Select", key: "V", group: "Select", sub: ["object", "face"], hint: "Select and move characters (Ctrl+click = a part); double-click = the Character Editor" },
     { id: "bones", label: "Pose", key: "B", group: "Pose", sub: ["pose"], hint: "Drag a bone's end to turn it, a hand / foot handle to reach (IK; Alt = only that bone), the square hips handle to move the body; double-click a hand / foot = pin it", handler: boneTool("pose") },
+    { id: "fas", label: "Face Setup", group: "Pose", sub: ["face"], hint: "Facial Animation Setup: pick an expression, then drag its 12-point box handles (Deform) or the layer (Transform)", handler: faceSetupTool },
     { id: "h360", label: "360 Head", group: "Pose", sub: ["face"], hint: "360 Head Creator: pick a point on its pad, then drag a head layer = move it there (Shift = turn, Alt = size)", handler: head360Tool },
     { id: "stage", label: "Stage", key: "G", group: "World", sub: ["object", "pose"], hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
     ...drawTools(["edit", "face"], { direct: "Edit a part's drawing for the current view (its points)", pen: "Draw / add points (in Character views: the shapes go into the chosen part, only in that view)" }, { gradient: "Shift+G" }),      // K4: the same Draw · Paint · Deform as every mode

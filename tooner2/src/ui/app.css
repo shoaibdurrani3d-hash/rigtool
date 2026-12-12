@@ -987,3 +987,12 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .h3-el img { width: 40px; height: 40px; background: #fff1; border-radius: 3px; } .h3-el span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .h3-el.on { border-color: #5b8ad0; background: #2b3a55; } .h3-el.set { box-shadow: 0 0 0 2px #e77ab9 inset; }
 .h3-weight { margin-top: 6px; }
+/* F3 Facial Animation Setup */
+.fas { padding: 6px 8px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
+.fas-hint { background: #1d2230; border: 1px solid #3a4258; border-radius: 5px; padding: 5px 7px; } .fas-hint b { color: #ffd6ef; }
+.fas-parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; } .fas-parts .mini.on, .fas-mode .mini.on, .fas-layers .mini.on { background: #2b4a77; border-color: #5b8ad0; }
+.fas-exps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; max-height: 210px; overflow: auto; }
+.fas-exp { font-size: 11px; padding: 4px 3px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid transparent; }
+.fas-exp.set { border-left-color: #e77ab9; } .fas-exp.on { background: #2b3a55; border-color: #5b8ad0; border-left-color: #e77ab9; }
+.fas-layers { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; } .fas-span { grid-column: 1 / -1; }
+.fas-mirror { border-top: 1px solid var(--line); padding-top: 5px; gap: 6px; align-items: center; } .fas-mirror label { display: flex; gap: 3px; align-items: center; }

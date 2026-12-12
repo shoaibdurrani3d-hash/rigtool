@@ -9,13 +9,14 @@ import { SLOTS, nearestSlot, rigOf, setRig, sideOfName, viewSide } from "./rig";
 import { clipOf, setClip, shapesOf } from "./charViews";
 import { attachTo } from "./charImport";
 
-export type Feature = "face" | "eye" | "brow" | "nose" | "mouth" | "ear" | "hairF" | "hairB" | "neck";
-export const FEATURE_LABEL: Record<Feature, string> = { face: "Face", eye: "Eye", brow: "Brow", nose: "Nose", mouth: "Mouth", ear: "Ear", hairF: "Hair front", hairB: "Hair back", neck: "Neck" };
+export type Feature = "face" | "eye" | "iris" | "brow" | "nose" | "mouth" | "ear" | "hairF" | "hairB" | "neck";
+export const FEATURE_LABEL: Record<Feature, string> = { face: "Face", eye: "Eye", iris: "Iris", brow: "Brow", nose: "Nose", mouth: "Mouth", ear: "Ear", hairF: "Hair front", hairB: "Hair back", neck: "Neck" };
 // a layer's feature from its name (any drawing program's spelling: eye_l, EyeL, "Left brow", mouth-open, hair back...)
 export function featureOf(name: string): Feature | null {
   const n = name.toLowerCase().replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-.]+/g, " ");
   if (/brow/.test(n)) return "brow";
-  if (/eye|pupil|iris|lash|lid/.test(n)) return "eye";
+  if (/iris|pupil/.test(n)) return "iris";      // F3: its own feature (Iris L / R expressions)
+  if (/eye|lash|lid/.test(n)) return "eye";
   if (/nose|nostril/.test(n)) return "nose";
   if (/mouth|lip|teeth|tooth|tongue|jaw/.test(n)) return "mouth";
   if (/\bears?\b|earring/.test(n)) return "ear";
@@ -81,7 +82,7 @@ export function autoMask(s: Scene, charId: Id): { scene: Scene; ids: Id[]; face:
   const rows = headLayers(s, charId), face = faceLayer(s, charId, rows); if (!face) return { scene: s, ids: [], face };
   const faceRow = rows.find((q) => q.id === face)!;
   // a feature that is a whole part with layers (an "eyes" group) is masked as one; a feature row inside the Face's own part only when it is not the face's parent
-  const ids = rows.filter((q) => (q.feature === "eye" || q.feature === "brow") && q.id !== faceRow.part).map((q) => q.id);
+  const ids = rows.filter((q) => (q.feature === "eye" || q.feature === "iris" || q.feature === "brow") && q.id !== faceRow.part).map((q) => q.id);
   return { scene: ids.length ? setMasked(s, charId, ids, true, face) : s, ids, face };
 }
 // ● a loose part named like a face feature rides the Head bone from now on
