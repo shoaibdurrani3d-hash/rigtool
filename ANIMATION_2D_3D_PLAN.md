@@ -235,40 +235,79 @@ Both live in Character mode. **Pose** mode gets two tabs: **Animation 2D | Anima
 
 ---
 
-## 5. Roadmap
+## 5. Roadmap (updated 2026-12-12)
 
 One feature per session, as your rules say. Every phase ships with its 📖 guide entry (each option with 2–3 examples) and its own test.
+Mockups: `tooner2/tests/browser/mockups-a3d.html` (4 sheets).
 
-| Phase | What you get | Depends on |
+| Phase | What you get | State |
 |---|---|---|
-| **M0 Mockups** | Pictures of the Animation 2D tab, the Import 3D Motion window (all 3 tabs), and the rigged-character Motion Key / Sprite / Layer / Hand Pose editors. You approve before coding. | — |
-| **2D** Animation 2D setup | The split tabs; working 2D animation grid; 3D bits removed; old broken library test fixed | M0 |
-| **3D-1** Import 3D Motion window + Projection tab | Drop-on-character, link, 3D view and tools, playback (speed, mark in/out, loop), 9 presets, Lock to Hip, Ground Offset, Contacts, Root Motion, Flip Body, both camera trackings, Reset; auto projection. Old widget retired. | M0 |
-| **3D-2** Body tab + toe bone | Neck/Torso/Hip offsets, Z axis + strength, Foot Rotation, Back Character (auto); toe bone so feet roll and touch like CTA | 3D-1 |
-| **3D-3** Motion sources | FBX import (Mixamo / ActorCore), BVH with fingers, a starter 3D motion library, "Get More" | your motion files |
-| **3D-4** Motion clips | Apply to Timeline makes a clip (body + head); clip speed/trim/loop, Align with previous (by bone), Collect Clip, Flatten; your later keys layer on top | 3D-1 |
-| **3D-5** Hands | Optional bone hand (22 bones, Palm Front/Up/Down templates) + Hand tab (Palm Facing, Hand Flip, Auto Hand Flip; sprite-hand version too) | 3D-4 |
-| **3D-6** Motion Key Editor for rigged characters | Image / Hierarchy view, Constraints 1–4, Reverse Joint Angle, Flip Hip, Full Body / Selected Part, Set Key, locks + red/grey lock keys, E key | 3D-4 |
-| **3D-7** Sprite Editor + Hand Pose Editor | Sprite window (S) with foot angle sets and Empty; Hand Pose Editor (facing, styles, apply to, Flip Hand) | 3D-5 |
-| **3D-8** Layer Editor (L) | Keyable layer order on rigged characters (Send to Front/Back, Top/Bottom, Release) | 3D-4 |
-| **3D-9** Save, retarget, multi-angle, 3D View | Save clip as "my 3D animation" with head, retarget to any character, multi-angle helper, 3D View button for Z | 3D-4 |
-
-**Order I recommend:**
-
-`M0 → 2D → 3D-1 → 3D-2 → 3D-4 → 3D-6 → 3D-8 → 3D-5 → 3D-7 → 3D-3 → 3D-9`
-
-- 3D-3 can move earlier as soon as your motion files arrive.
-- 3D-4 (clips) is the largest engine change, and 3D-6/7/8 sit on top of it.
+| **2D** Animation 2D clean-up | Animations tab opens again, duplicates and the 2D/3D switch removed, Angle row | **done** (e099010) |
+| **M0** Study + mockups | 360 Head study (section 7) + 4 mockup sheets: Animation 3D tab + Import 3D Motion window, Body / Hand tabs, 360 Angle Creator, fine-tune editors | **done**, waiting for your OK |
+| **3D-1** Import 3D Motion window + Projection tab | Animation 2D / 3D tabs in Pose; drop-on-character opens it linked; 3D view + tools; playback (speed, mark in/out, loop); 9 presets; Lock to Hip, Ground Offset, Contacts, Root Motion, Flip Body; camera trackings; Reset; auto projection; fix chips. Old 3D Motion widget retired. | next |
+| **3D-L** Our 3D motion library | Made by me for our biped (no Mixamo): the 164 animations converted with real depth + new true-3D motions (turns, walk toward / away from camera, sit, kneel, dance, gestures with finger poses). Each checked from 5 angles (picture sheets to you). | after 3D-1 |
+| **3D-2** Body tab + toe bone | Neck / Torso / Hip offsets, Z axis + strength, Foot Rotation, Back Character (auto); toe bone so feet roll and touch | |
+| **3D-4** Motion clips | Apply to Timeline makes a clip (body + head); speed / trim / loop on the clip, Align with previous (by a foot), Collect, Flatten; your fixes layer on top | |
+| **3D-A** 360 Angle Creator | CTA's 360 Head Creator for every part: angle points (Quick / 9 / 25 / Full 360), per point Transform, Deform (2×2 / 3×3 / 4×4 + Perspective), Sprite (with Weight timing), Layer (with timing), Mask; Quick setup, Copy / Paste, Mirror (pairing), Average, Onion, Preview, Reset / Clear | |
+| **3D-6** Motion Key Editor (K) for rigged characters | Image / Hierarchy view, Constraints 1–4, Reverse Joint Angle, Flip Hip, Full Body / Selected Part, Set Key, locks + red / grey lock keys, E key | |
+| **3D-7** Sprite Editor (S) + Hand tab + Hand Pose Editor (H) | Part sprites with angle tags and **Auto by angle** (back foot when walking away, no keys); Hand tab for sprite hands (Auto Hand Flip, Palm Facing, Hand Flip); gestures by style | |
+| **3D-8** Layer Editor (L) | Keyable layer order on rigged characters (Send to Front / Back, Top / Bottom, Release) | |
+| **3D-5** Bone hands | Optional 22-bone hands (palm front / up / down) for smooth finger motion | |
+| **3D-9** Save, retarget, multi-angle, 3D View, FBX | Save a clip as "my 3D animation", retarget to any character, multi-angle helper, 3D View button for depth, FBX import (BVH works today) | |
 
 ---
 
 ## 6. What I need from you
 
-1. **Real 3D motion files (FBX or BVH).**
-   - CTA's own ".rlMotion" files cannot be read: the format is Reallusion's own.
-   - Our 164 library animations are 2D stick poses with guessed depth, not real 3D.
-   - Mixamo (free account) exports FBX. Please download a starter set, at least: idle, walk, run, jump, sit down / stand up, kneel, dance, wave, talk gestures, and one with finger motion.
-   - I can't reach Mixamo or other motion sites from here.
-2. **Nothing else blocks the start.**
-   - Foot and hand angle sprites for your own characters can be drawn later. The stick character's sprites will be made automatically.
-   - The captions you mentioned are welcome but not needed: the manual text covered what the videos say.
+1. **Your OK on the mockups** (or what to change). Nothing else blocks the start.
+2. No motion files needed: I make the 3D library myself (phase 3D-L). Mixamo / other FBX / BVH files stay optional for later.
+3. Foot and hand angle sprites for your own characters can be drawn later; the stick character's are made automatically.
+
+---
+
+## 7. How Cartoon Animator makes every part look right from every angle (360 Head study)
+
+Sources: both 360 Head videos you sent ("2D Art 3D Power - 360 Head Creation & Performance System", "360 Animation Controls and Timeline
+Editing"), the "Sprite Sequences: Smooth Mode" video, and the 17 manual pages of the 360 Head section.
+
+**The method (manual: "The Concepts of 360 Head").** A head is many sprite layers. It turns with five techniques, stored at **angle points**
+on a turn pad (left ↔ right across, up ↔ down down the pad); between two points the app blends by itself:
+1. **Transformation** – move / rotate / scale a feature (eyes slide round, the nose moves to the side).
+2. **Deformation** – a lattice on the feature: Control Point 4×4 (default) / 3×3 / 2×2, or **Perspective** (8 points: corners squash,
+   sides skew) for a 3D look (the nose seen from the side).
+3. **Sprite Switch** – a different picture at that angle when reshaping is not enough (side horn, side nose); **Weight** guide lines
+   set where between two points it swaps.
+4. **Face Mask** – features clipped by the face so they disappear round the edge (eyes, brows); the mask is global per layer.
+5. **Layer Order** – re-order per angle (far ear behind the head, glasses rim under the nose), also with Weight timing.
+
+**Point layouts.** Quick (4 points: Quick Head Turn Setup, max angle per direction 0–90°, Auto Masking, Auto Layering, Preview,
+Apply), Normal (9 points), Advanced (25: ＋ points between); a "genuine 360" head puts ±90 points at the middle columns and ±180 at the
+outer ones, hiding masked features at the back and sliding the mouth under the head with layer order.
+
+**Speed tools.** Copy / Paste (part or whole face, which data, pick a point or all), Mirror (target part / all; mirror with Transform,
+Deform, Sprite, Layer; Pairing Settings for your own left/right items), Average (a corner = mix of two points), Onion Layer (any points
+shown faint), Reset (this point's Transform / Deform) and Clear (back to when the layer was added), Discard 360 Settings, Preview
+(drag in the pad), profiles save / load, Masked View. PSD pipeline: layers named `Nose>Nose_1` become child sprites, and "Send back to
+Photoshop" adds layers for every angle.
+
+**Animating it.** Stage: Head Turn Gizmo (drag to turn, rotation handle to nod) and the Face Key Editor (Muscle / Template / Transform /
+Deform tabs; Default Key, Detail Settings with morph sliders per brow / eye / nose / mouth); Face Puppet records full face + head turn
+live. Facial Animation Setup has **Sprite Mode** (expressions = picture swaps) or **Smooth Mode** (expressions = lattice deforms, so
+eyelids close smoothly).
+
+**Bodies, hands, feet in Cartoon Animator.** Only the HEAD turns this way. A body is drawn for ONE angle (Front, Front Side, Side, Back
+Side, Back); a turning motion uses Flip Body or a second character. Hands and feet are fixed with **sprite switching** (Sprite Editor:
+Foot / Foot_B / Foot(0) / Empty; 30 hand shapes), Foot Rotation off, Auto Hand Flip, or bone hands.
+
+**What Tooner 2 has already and what Animation 3D adds** (mockup sheet 3):
+
+| CTA technique | Tooner 2 today | Animation 3D adds |
+|---|---|---|
+| Angle points | 5 drawn views + 8×3 part offsets (turn × up/level/down) | One pad for every part: Quick / 9 / 25 / Full 360 |
+| Transformation | "Part in this view" move / scale / turn / hide | the same, on the pad |
+| Deformation | FFD reshape baked into a drawn view | lattice 2×2 / 3×3 / 4×4 + Perspective **per point, blended** |
+| Sprite Switch | a drawing per view (morph or swap) | Weight = where it swaps; angle-tagged hand / foot sprites switch by themselves |
+| Mask | clip a part by another, per view | the same + global per layer like CTA |
+| Layer Order | per drawn view + automatic limb depth | per point + Weight timing, keyable Layer Editor |
+| Copy / Mirror / Average / Onion / Quick / Reset | copy / paste a view, onion outlines, auto turn | all of them, on every part |
+| Smooth Mode expressions | face sets (picture swaps) | lattice expressions (later, with the face) |

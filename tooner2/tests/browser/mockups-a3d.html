@@ -1,0 +1,240 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Animation 3D mockups</title>
+<style>
+:root{--bg:#1e1e24;--pan:#26262e;--pan2:#2c2c35;--line:#3d3d4a;--tx:#e6e6ee;--dim:#9a9aad;--acc:#4da3ff;--yel:#ffcf4a;--red:#ff5a4f;--grn:#3ddc84;--org:#ff9a3c;--mag:#e04ad8}
+*{box-sizing:border-box}body{margin:0;background:#15151a;color:var(--tx);font:13px system-ui,Segoe UI,sans-serif;width:1600px}
+section{padding:14px 18px 18px;border-bottom:3px solid #000}
+h1{font-size:19px;margin:0 0 3px}.sub{color:var(--dim);margin:0 0 12px;max-width:1500px}
+.g3{display:grid;grid-template-columns:300px 1fr 360px;gap:14px}.g2{display:grid;grid-template-columns:1fr 420px;gap:14px}.g4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px}
+.win{background:var(--pan);border:1px solid #4a6fb0;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bar{background:#2f6fd0;padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.bar span{font-weight:400;opacity:.85}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px}
+.body{padding:10px}.tabs{display:flex;gap:4px;margin:6px 0 8px}.tab{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}.seg b{flex:1;text-align:center;padding:4px;font-weight:400;background:var(--pan2);border-right:1px solid var(--line)}.seg b:last-child{border-right:0}.seg b.on{background:var(--acc);color:#fff}
+.sec{background:#30303a;border-radius:4px;padding:4px 8px;margin:8px 0 6px;font-weight:700}.sec i{font-weight:400;color:var(--dim);font-style:normal}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row label{color:var(--dim);width:96px}.in{background:#191920;border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+.sl{flex:1;height:4px;background:#45455a;border-radius:2px;position:relative}.sl::after{content:"";position:absolute;left:var(--v,50%);top:-5px;width:12px;height:12px;border-radius:50%;background:#dfe6f3;transform:translateX(-6px)}
+.btn{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.btn.pri{background:#2a4d80;border-color:#3f6db0}.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.ck{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.ck::before{content:"";width:12px;height:12px;border:1px solid #777;border-radius:2px;background:#191920}.ck.on::before{background:var(--acc);border-color:var(--acc)}
+.presets{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:2px 0 6px}.presets b{font-weight:400;padding:1px 3px;border-radius:3px}.presets b.on{background:var(--acc);color:#fff}
+.note{color:var(--dim);font-size:11.5px;margin:6px 0 0}.new{color:var(--grn);font-size:11px;font-weight:700}
+.n{display:inline-block;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;font-weight:700;font-size:11px;line-height:18px;margin-right:4px;flex:none}
+.canvas{background:#e9e3d6;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.v3d{background:linear-gradient(#bfc3c9,#9aa0a8);height:170px;border-radius:5px;position:relative;overflow:hidden}
+.v3d .floor{position:absolute;left:0;right:0;bottom:0;height:60px;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,255,255,.45) 22px 23px),repeating-linear-gradient(0deg,transparent 0 10px,rgba(255,255,255,.45) 10px 11px);transform:perspective(160px) rotateX(48deg);transform-origin:bottom}
+.v3d .tb{position:absolute;left:5px;top:6px;display:flex;flex-direction:column;gap:3px}.v3d .tb b{width:22px;height:22px;background:#eef0f3;border-radius:3px;color:#333;font-size:12px;text-align:center;line-height:22px;font-weight:400}.v3d .tb b.on{outline:2px solid var(--red)}
+.link{position:absolute;right:6px;bottom:6px;background:#fff;color:var(--red);border:1px solid var(--red);border-radius:3px;padding:3px 8px;font-size:12px}
+.play{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:13px;color:#cfd3dc}.play .in{width:44px;text-align:center}
+.grid{display:grid;gap:6px}.thumb{background:#33333f;border:1px solid var(--line);border-radius:6px;height:72px;position:relative;font-size:10.5px;display:flex;align-items:flex-end;justify-content:center;padding:3px}.thumb .b3{position:absolute;left:4px;top:3px;background:#555;border-radius:3px;padding:0 4px;font-size:10px}.thumb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tl{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:12px}
+.tr{display:grid;grid-template-columns:200px 1fr;align-items:center;height:24px;border-top:1px solid #30303a;font-size:12px}.tr .lane{position:relative;height:100%;background:#1b1b22}
+.clip{position:absolute;top:3px;bottom:3px;background:#2f6a3f;border:1px solid #5bd27f;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap;overflow:hidden}
+.kf{position:absolute;top:7px;width:9px;height:9px;background:#c8d0dc;transform:rotate(45deg)}.kf.r{background:var(--red)}.kf.o{transform:none;background:var(--org)}.kf.g{transform:none;background:var(--grn)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}
+/* angle creator */
+.ap{background:#fff;border-radius:5px;position:relative;height:250px;border:1px solid #888}
+.ap .h{position:absolute;left:0;right:0;border-top:1px solid #ddd}.ap .v{position:absolute;top:0;bottom:0;border-left:1px solid #ddd}
+.pt{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--yel);border:1px solid #b89400;transform:translate(-8px,-8px)}.pt.sel{background:#1f4fff;border-color:#13319c}.pt.add{background:#fff;border:1px dashed #999;color:#999;font-size:12px;line-height:13px;text-align:center}.pt.set::after{content:"";position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--grn)}
+.wl{position:absolute;top:0;bottom:0;border-left:2px dashed var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:11.5px;background:var(--pan2)}.chip.on{border-color:var(--acc);background:#203a66}
+.sp{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.sp div{background:#f3efe6;color:#333;border-radius:4px;height:52px;font-size:10px;display:flex;align-items:flex-end;justify-content:center;padding:2px;border:2px solid transparent;position:relative}.sp div.on{border-color:var(--acc)}.sp div i{position:absolute;top:2px;right:3px;font-style:normal;color:#2a7;font-weight:700}
+.lst{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lst div{padding:3px 8px;border-bottom:1px solid #2a2a33;display:flex;gap:6px}.lst div.on{background:#203a66}.lst div span:last-child{margin-left:auto;color:var(--dim)}
+.dum{background:#bfbfbf;border-radius:5px;height:220px;position:relative}
+.jt{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--yel);transform:translate(-5px,-5px);border:1px solid #806a00}.jt.ee{background:var(--mag)}.jt.s{background:#2050ff}
+.lk{position:absolute;font-size:13px;transform:translate(-6px,-7px)}
+.cap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cap div{flex:1;min-width:240px;background:#202028;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:#cfd3dc}
+</style></head><body>
+
+<!-- ============ 1: Animation 3D tab + Import 3D Motion window ============ -->
+<section id="s1">
+<h1>1 · Animation 3D: the tab and the Import 3D Motion window (Cartoon Animator layout)</h1>
+<p class="sub">Character › 🤸 Pose has two tabs. <b>Animation 2D</b> = the library you just tested (poses, animations, Angle). <b>Animation 3D</b> = 3D motions on the character, seen from any camera angle, then fine-tuned. Drop a motion on the character (or double-click it): the window opens already linked.</p>
+<div class="g3">
+ <div class="panel">
+  <div class="seg"><b>Animation 2D</b><b class="on">Animation 3D</b></div>
+  <div class="sec">3D Motions <i>· our library for the biped</i></div>
+  <div class="row"><span class="in" style="flex:1">Search: walk, turn, sit…</span></div>
+  <div class="chips" style="margin:4px 0 6px"><span class="chip on">All</span><span class="chip">Locomotion</span><span class="chip">Turns</span><span class="chip">Sit / kneel</span><span class="chip">Dance</span><span class="chip">Gestures</span><span class="chip">Fight</span><span class="chip">Mine</span></div>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+   <div class="thumb on"><span class="b3">3D</span>Walk</div><div class="thumb"><span class="b3">3D</span>Walk to camera</div><div class="thumb"><span class="b3">3D</span>Turn around</div>
+   <div class="thumb"><span class="b3">3D</span>Run</div><div class="thumb"><span class="b3">3D</span>Sit down</div><div class="thumb"><span class="b3">3D</span>Wave (fingers)</div>
+  </div>
+  <div class="row" style="margin-top:8px"><div class="btn pri">🎥 Import 3D Motion…</div><div class="btn">⬆ FBX / BVH file</div></div>
+  <div class="sec">Fine-tune <i>· after Apply to Timeline</i></div>
+  <div class="row"><div class="btn">🤸 Motion Key <b>K</b></div><div class="btn">🖼 Sprites <b>S</b></div></div>
+  <div class="row"><div class="btn">⧉ Layers <b>L</b></div><div class="btn">✋ Hand Pose <b>H</b></div></div>
+  <div class="row"><div class="btn">🧊 3D View (depth)</div><div class="btn">🔄 360 Angle Creator</div></div>
+  <p class="note"><span class="n">1</span>Same shortcuts as Cartoon Animator. <span class="new">NEW</span> the library is made for OUR biped (converted 164 + new true-3D motions), no Mixamo needed; FBX / BVH still welcome.</p>
+ </div>
+ <div class="canvas" style="height:600px">
+  <svg viewBox="0 0 600 600" width="100%" height="100%"><rect width="600" height="600" fill="#e9e3d6"/><line x1="0" y1="520" x2="600" y2="520" stroke="#bbb"/>
+   <g stroke="#2a2a2a" stroke-width="7" stroke-linecap="round" fill="none"><circle cx="300" cy="150" r="34" fill="#f4f1ea"/><path d="M300 186 L296 320"/><path d="M298 200 L262 262 L250 320"/><path d="M298 200 L340 252 L372 236"/><path d="M296 320 L270 410 L262 500 L236 506"/><path d="M296 320 L330 410 L352 494 L378 498"/></g>
+   <rect x="212" y="105" width="185" height="420" fill="none" stroke="#e0b000" stroke-dasharray="5 4"/><text x="214" y="98" font-size="13" fill="#b08800">Stick person · Link Activated</text></svg>
+  <div style="position:absolute;left:10px;top:10px;background:#2b2b33;color:#ddd;border-radius:6px;padding:6px 8px;font-size:12px;max-width:260px">The character moves with the dummy while the link is on; every slider updates it live, even while it plays.</div>
+ </div>
+ <div class="win">
+  <div class="bar">Import 3D Motion <span>✕</span></div>
+  <div class="body">
+   <div class="row"><label style="width:40px">Name</label><span class="in" style="flex:1">Walk</span><b class="btn" style="flex:none;width:28px">📂</b><b class="btn" style="flex:none;width:28px">ⓘ</b><b class="btn" style="flex:none;width:28px">＋</b></div>
+   <div class="v3d"><div class="floor"></div><div class="tb"><b>⌂</b><b>⊕</b><b>✥</b><b>⟲</b><b class="on">⌖</b></div>
+    <svg viewBox="0 0 300 170" style="position:absolute;inset:0"><g stroke-width="4" stroke-linecap="round" fill="none"><path d="M150 40 L150 95" stroke="#6aa6ff"/><circle cx="150" cy="30" r="9" fill="#6aa6ff"/><path d="M150 52 L132 80 L128 104" stroke="#3ccf5a"/><path d="M150 52 L170 78 L178 98" stroke="#ff9a2e"/><path d="M150 95 L138 128 L134 158" stroke="#3ccf5a"/><path d="M150 95 L162 128 L170 156" stroke="#ff9a2e"/></g></svg>
+    <span class="link">🔗 Link Activated</span></div>
+   <div class="play"><span class="in" style="width:44px">1x ▾</span>⏮ ◀ ▶ ■ ▶| ⏭ 🔁 <span class="in">24</span></div>
+   <div class="tabs"><div class="tab on">Projection</div><div class="tab">Body</div><div class="tab">Hand</div></div>
+   <div class="sec">Camera Projection <i>· auto: snapped to how the character is drawn</i></div>
+   <div class="row"><div class="sl" style="--v:75%"></div><span class="in" style="width:52px">90</span></div>
+   <div class="presets"><b>-180</b><b>-135</b><b>-90</b><b>-45</b><b>0</b><b>45</b><b class="on">90</b><b>135</b><b>180</b></div>
+   <div class="row"><span class="ck">Lock to Hip</span><span class="ck">Flip Body</span></div>
+   <div class="sec">Motion</div>
+   <div class="row"><label>Ground Offset</label><div class="sl"></div><span class="in" style="width:52px">0.000</span></div>
+   <div class="row"><span class="ck on">Hand Contact</span><span class="ck on">Foot Contact</span><span class="ck">Root Motion</span></div>
+   <div class="row" style="justify-content:flex-end"><div class="btn" style="flex:none;width:80px">Reset</div></div>
+   <div style="background:#203a2a;border:1px solid #3d8a55;border-radius:5px;padding:5px 7px;font-size:12px;margin-top:4px"><span class="new">NEW Fix chips</span> · "This motion turns round → <u>Flip Body</u>" · "Feet slide → <u>lock feet</u>"</div>
+   <div class="row" style="margin-top:8px"><span class="ck">Camera Tracking</span></div>
+   <div class="btn pri" style="margin-top:4px">Apply to Timeline</div>
+  </div>
+ </div>
+</div>
+<div class="g2" style="margin-top:12px">
+ <div class="tl">
+  <div class="tr"><span>⏱ Stick person</span><div class="lane"><div class="ph" style="left:34%"></div></div></div>
+  <div class="tr"><span>&nbsp;&nbsp;🎬 Motion (clips)</span><div class="lane"><div class="clip" style="left:2%;width:40%">Walk · 90° · ×1 · loop 2</div><div class="clip" style="left:43%;width:24%;background:#2f4f6a;border-color:#5aa0e0">Turn around · aligned by L foot</div></div></div>
+  <div class="tr"><span>&nbsp;&nbsp;&nbsp;&nbsp;↳ your fixes (on top)</span><div class="lane"><div class="kf" style="left:20%"></div><div class="kf r" style="left:26%"></div><div class="kf" style="left:31%"></div></div></div>
+  <div class="tr"><span>&nbsp;&nbsp;🖼 Sprite</span><div class="lane"><div class="kf g" style="left:44%"></div><div class="kf g" style="left:58%"></div></div></div>
+  <div class="tr"><span>&nbsp;&nbsp;⧉ Layer</span><div class="lane"><div class="kf o" style="left:47%"></div><div class="kf o" style="left:52%"></div></div></div>
+  <div class="tr"><span>&nbsp;&nbsp;✋ Hand facing</span><div class="lane"><div class="kf g" style="left:12%"></div></div></div>
+ </div>
+ <div class="cap" style="margin-top:0;flex-direction:column">
+  <div><span class="n">2</span><b>Apply to Timeline</b> makes a <b>clip</b> (not loose keys): drag to move, edge to trim, speed / loop on the clip, right-click › Align with previous (by a foot).</div>
+  <div><span class="n">3</span>Fixes you key later (Motion Key K, Sprites S, Layers L) sit <b>on top</b> of the clip, like Cartoon Animator; red key = all locks on.</div>
+ </div>
+</div>
+</section>
+
+<!-- ============ 2: Body + Hand tabs ============ -->
+<section id="s2">
+<h1>2 · Import 3D Motion: Body and Hand tabs</h1>
+<p class="sub">Exactly Cartoon Animator's controls, each one the fix for one of our old problems (shown under it).</p>
+<div class="g4">
+ <div class="win"><div class="bar">Body tab</div><div class="body">
+  <div class="sec">Motion Offset</div>
+  <div class="row"><label>Neck</label><div class="sl" style="--v:60%"></div><span class="in" style="width:44px">16</span></div>
+  <div class="row"><label>Torso</label><div class="sl" style="--v:47%"></div><span class="in" style="width:44px">-5</span></div>
+  <div class="row"><label>Hip</label><div class="sl" style="--v:45%"></div><span class="in" style="width:44px">-4.3</span></div>
+  <div class="sec">Depth</div>
+  <div class="row"><span class="ck on">Enable Z Axis</span></div>
+  <div class="row"><div class="sl"></div><span class="in" style="width:44px">300</span></div>
+  <div class="row"><span class="ck on">Foot Rotation</span><span class="ck">Back Character</span></div>
+  <div class="row" style="justify-content:flex-end"><div class="btn" style="flex:none;width:80px">Reset</div></div>
+ </div></div>
+ <div class="panel"><b>What each Body control fixes</b>
+  <p class="note"><b style="color:#fff">Neck / Torso / Hip</b> · walk up a slope, a tired or proud posture (e.g. Hip -4, Torso -5, Neck 16 = uphill).</p>
+  <p class="note"><b style="color:#fff">Enable Z Axis + strength</b> · walking toward the camera grows the character (300 normal, 600 dramatic, 50 almost flat). Off for side-scrollers.</p>
+  <p class="note"><b style="color:#fff">Foot Rotation</b> · off when the foot is drawn from another angle (shoes pointing backward problem).</p>
+  <p class="note"><b style="color:#fff">Back Character</b> · <span class="new">auto</span> on at ±135…180: no crossed arms / legs in back views.</p>
+ </div>
+ <div class="win"><div class="bar">Hand tab</div><div class="body">
+  <div class="row"><label>Left hand</label><div class="btn">🖐 palm</div><div class="btn">⤵ flip down</div></div>
+  <div class="row"><label>Right hand</label><div class="btn">🤚 back</div><div class="btn">⤵ flip down</div></div>
+  <div class="row"><span class="ck on">Auto Hand Flip</span></div>
+  <div class="row" style="justify-content:flex-end"><div class="btn" style="flex:none;width:80px">Reset</div></div>
+  <p class="note">Each button: click = the other state (palm ↔ back, fingers fold down ↔ up), ▾ = pick.</p>
+ </div></div>
+ <div class="panel"><b>Hands without bone hands</b> <span class="new">NEW</span>
+  <p class="note">Cartoon Animator greys this tab out for sprite hands. Ours works on sprite hands too: <b style="color:#fff">Auto Hand Flip</b> swaps the palm / back drawing as the wrist turns; <b style="color:#fff">finger poses</b> in the motion pick the nearest hand shape (open, fist, point…).</p>
+  <p class="note">Bone hands (22 bones, palm front / up / down) come in phase 3D-5 for smooth finger motion.</p>
+ </div>
+</div>
+</section>
+
+<!-- ============ 3: 360 Angle Creator ============ -->
+<section id="s3">
+<h1>3 · 360 Angle Creator: Cartoon Animator's 360 Head Creator, for every part (head, body, hands, feet)</h1>
+<p class="sub">Cartoon Animator turns only the HEAD this way; its bodies are one drawn angle each. Ours already turns the whole body, so the same method works on every part: per <b>angle point</b> each part can be moved, deformed, swapped, re-layered and masked, and the app blends between the points.</p>
+<div class="g2">
+ <div class="canvas" style="height:640px">
+  <svg viewBox="0 0 900 640" width="100%" height="100%"><rect width="900" height="640" fill="#e9e3d6"/>
+   <g opacity=".25"><ellipse cx="450" cy="280" rx="150" ry="170" fill="#c99"/></g>
+   <ellipse cx="470" cy="280" rx="130" ry="170" fill="#f2c9a8" stroke="#3a2a22" stroke-width="5"/>
+   <path d="M360 190 Q470 60 590 200 Q560 140 470 130 Q390 135 360 190Z" fill="#6b4a33"/>
+   <ellipse cx="520" cy="262" rx="20" ry="13" fill="#fff" stroke="#222" stroke-width="3"/><circle cx="527" cy="262" r="6"/>
+   <ellipse cx="430" cy="262" rx="15" ry="13" fill="#fff" stroke="#222" stroke-width="3"/><circle cx="436" cy="262" r="6"/>
+   <path d="M560 290 Q600 305 568 322" fill="#e8a78a" stroke="#3a2a22" stroke-width="4"/>
+   <path d="M470 360 Q510 372 540 352" fill="none" stroke="#3a2a22" stroke-width="5"/>
+   <g stroke="#4da3ff" stroke-width="1.5" fill="none"><path d="M545 272 L612 272 L612 336 L545 336 Z"/><path d="M567 272 L567 336 M590 272 L590 336 M545 293 L612 293 M545 315 L612 315"/></g>
+   <g fill="#4da3ff"><circle cx="545" cy="272" r="5"/><circle cx="612" cy="272" r="5"/><circle cx="545" cy="336" r="5"/><circle cx="612" cy="336" r="5"/><circle cx="590" cy="293" r="5"/></g>
+   <text x="545" y="262" font-size="13" fill="#1f5fbf">Nose · Deform 4×4</text>
+   <rect x="300" y="470" width="380" height="44" rx="6" fill="#2b2b33"/><text x="314" y="497" font-size="14" fill="#ddd">Angle point: turn 45° · level  (onion: 0° shown faint)</text>
+  </svg>
+ </div>
+ <div class="win"><div class="bar">🔄 360 Angle Creator <span>· Head · ✕</span></div><div class="body">
+  <div class="row"><div class="seg" style="flex:1"><b>Quick</b><b class="on">9 points</b><b>25 points</b><b>Full 360</b></div></div>
+  <div class="ap">
+   <div class="h" style="top:12%"></div><div class="h" style="top:50%"></div><div class="h" style="top:88%"></div>
+   <div class="v" style="left:6%"></div><div class="v" style="left:28%"></div><div class="v" style="left:50%"></div><div class="v" style="left:72%"></div><div class="v" style="left:94%"></div>
+   <div class="wl" style="left:61%"></div>
+   <div class="pt set" style="left:6%;top:12%"></div><div class="pt set" style="left:50%;top:12%"></div><div class="pt set" style="left:94%;top:12%"></div>
+   <div class="pt set" style="left:6%;top:50%"></div><div class="pt" style="left:50%;top:50%"></div><div class="pt set" style="left:94%;top:50%"></div>
+   <div class="pt" style="left:6%;top:88%"></div><div class="pt set" style="left:50%;top:88%"></div><div class="pt" style="left:94%;top:88%"></div>
+   <div class="pt sel set" style="left:72%;top:50%"></div><div class="pt add" style="left:28%;top:50%">+</div><div class="pt add" style="left:72%;top:12%">+</div><div class="pt add" style="left:72%;top:88%">+</div>
+   <span style="position:absolute;left:2px;bottom:2px;font-size:10px;color:#777">-90° (left)</span><span style="position:absolute;right:2px;bottom:2px;font-size:10px;color:#777">90° (right)</span><span style="position:absolute;left:44%;top:1px;font-size:10px;color:#777">up</span>
+  </div>
+  <p class="note">Click a point = edit that angle · drag inside = Preview the turn · ＋ = add a point between · dashed red = switch timing (Weight) · green dot = has settings. "Full 360" adds the back half (to ±180).</p>
+  <div class="tabs"><div class="tab">Transform</div><div class="tab on">Deform</div><div class="tab">Sprite</div><div class="tab">Layer</div></div>
+  <div class="row"><span class="ck on">Control points</span><div class="seg" style="width:140px"><b>2×2</b><b>3×3</b><b class="on">4×4</b></div><span class="ck">Perspective</span></div>
+  <div class="row"><span class="ck">Mask by: Face ▾</span><span class="ck on">Onion</span><span class="ck">Move element (E)</span></div>
+  <div class="row"><div class="btn">⚡ Quick setup</div><div class="btn">⧉ Copy / Paste</div><div class="btn">◫ Mirror</div></div>
+  <div class="row"><div class="btn">≈ Average 2 points</div><div class="btn">↺ Reset</div><div class="btn">✕ Clear</div></div>
+  <div class="row"><div class="btn">▶ Preview</div><div class="btn pri">✓ Done</div></div>
+ </div></div>
+</div>
+<div class="cap">
+ <div><span class="n">T</span><b>Transform</b> · move / turn / scale a part at this angle (the eye slides round, the ear goes behind). Today: our "Part in this view" offsets.</div>
+ <div><span class="n">D</span><b>Deform</b> · a lattice 2×2 / 3×3 / 4×4 or <b>Perspective</b> (8 points: corners squash, sides skew) at THIS angle, blended between points. <span class="new">NEW</span> (today FFD only bakes into a drawn view).</div>
+ <div><span class="n">S</span><b>Sprite</b> · a different drawing at this angle (side nose, side hand, back foot), with <b>Weight</b> = where between two points it swaps. Today: drawn views; <span class="new">NEW</span> the switch timing.</div>
+ <div><span class="n">L</span><b>Layer</b> · drawing order at this angle (far ear behind the head) + Weight timing; <b>Mask</b> = clip a part by another (eyes by the face). Today per drawn view; <span class="new">NEW</span> per point + timing.</div>
+ <div><span class="n">+</span><b>Quick setup</b> (max angle per direction, auto mask, auto layering), <b>Copy / Paste</b> (a part or all, which data, to one point or all), <b>Mirror</b> (with left/right pairing), <b>Average</b> (corner = mix of two points), <b>Onion</b>, <b>Reset / Clear</b>, <b>Preview</b>.</div>
+</div>
+</section>
+
+<!-- ============ 4: fine-tune editors ============ -->
+<section id="s4">
+<h1>4 · Fine-tune editors for rigged characters (after Apply to Timeline)</h1>
+<p class="sub">Today these exist only for bone characters (Animate mode). Animation 3D brings them to the rigged characters, with Cartoon Animator's names and shortcuts.</p>
+<div class="g4">
+ <div class="win"><div class="bar">🤸 2D Motion Key Editor <span>K</span></div><div class="body">
+  <div class="tabs"><div class="tab on">Image View</div><div class="tab">Hierarchy View</div></div>
+  <div class="dum"><svg viewBox="0 0 200 220" width="100%" height="100%" preserveAspectRatio="none" style="position:absolute;inset:0"><g stroke="#888" stroke-width="10" stroke-linecap="round"><path d="M100 40 L100 120"/><path d="M100 55 L60 100 L45 135"/><path d="M100 55 L140 100 L155 135"/><path d="M100 120 L80 170 L76 205"/><path d="M100 120 L120 170 L124 205"/></g><circle cx="100" cy="28" r="16" fill="#888"/></svg>
+   <span class="jt" style="left:50%;top:25%"></span><span class="jt s" style="left:50%;top:55%"></span><span class="jt" style="left:30%;top:45%"></span><span class="jt ee" style="left:22%;top:61%"></span><span class="jt" style="left:70%;top:45%"></span><span class="jt ee" style="left:78%;top:61%"></span><span class="jt" style="left:40%;top:77%"></span><span class="jt ee" style="left:38%;top:93%"></span><span class="jt" style="left:60%;top:77%"></span><span class="jt ee" style="left:62%;top:93%"></span>
+   <span class="lk" style="left:14%;top:66%">🔓</span><span class="lk" style="left:86%;top:66%">🔓</span><span class="lk" style="left:30%;top:97%">🔒</span><span class="lk" style="left:70%;top:97%">🔒</span></div>
+  <div class="sec">Constraints</div>
+  <div class="row" style="flex-wrap:wrap"><span class="ck on">End Effector Rotation (1)</span><span class="ck">Keep End Effector Angle (2)</span><span class="ck on">Stretch Bone (3)</span><span class="ck">Keep Bend Direction (4)</span></div>
+  <div class="row"><div class="btn">Reverse Joint Angle (5)</div><div class="btn">Flip Hip</div></div>
+  <div class="row"><span class="ck on">Full Body</span><span class="ck">Selected Part</span></div>
+  <div class="row"><div class="btn pri">Set Key</div><div class="btn">Reset</div><div class="btn">✋ Hand Pose</div></div>
+  <p class="note">Ctrl+click = lock a hand / foot · E = move one bone · magenta = end effector</p>
+ </div></div>
+ <div class="win"><div class="bar">🖼 Sprite Editor <span>S · Right foot</span></div><div class="body">
+  <div class="tabs"><div class="tab on">Body</div><div class="tab">Face</div></div>
+  <div class="chips" style="margin-bottom:6px"><span class="chip">Hip</span><span class="chip">L hand</span><span class="chip">R hand</span><span class="chip">L foot</span><span class="chip on">R foot</span><span class="chip">L toe</span><span class="chip">R toe</span></div>
+  <div class="sp"><div class="on">Foot side<i>90°</i></div><div>Foot front<i>0°</i></div><div>Foot back<i>180°</i></div><div>Foot ¾<i>45°</i></div><div>Tiptoe</div><div>Flat</div><div>Empty</div><div style="background:#2c2c35;color:#aaa">＋ Draw</div></div>
+  <div class="row" style="margin-top:8px"><span class="ck on">Auto by angle</span><span class="new">NEW</span></div>
+  <p class="note">Click a picture = switch at the playhead (a sprite key). <b style="color:#fff">Auto by angle</b>: the tagged pictures (0° / 45° / 90° / 180°) switch by themselves as the character turns, so the walk away from the camera uses the back foot without keys. Cartoon Animator makes you key them by hand.</p>
+ </div></div>
+ <div class="win"><div class="bar">⧉ Layer Editor <span>L</span></div><div class="body">
+  <div class="lst"><div><span>R hand</span><span>front</span></div><div class="on"><span>R forearm</span><span>▲</span></div><div><span>Head</span></div><div><span>Chest</span></div><div><span>Hip</span></div><div><span>L forearm</span></div><div><span>L hand</span></div><div><span>R thigh</span></div><div><span>L thigh</span><span>back</span></div></div>
+  <div class="row" style="margin-top:6px"><div class="btn">Send to Front</div><div class="btn">Send to Back</div></div>
+  <div class="row"><div class="btn">Move to Top</div><div class="btn">Move to Bottom</div></div>
+  <div class="row"><div class="btn pri">Release</div></div>
+  <p class="note">Pick the part, then the button, then the target part: a layer key at the playhead (the hand comes in front of the hip only while it crosses). Release = back to the automatic order.</p>
+ </div></div>
+ <div class="win"><div class="bar">✋ Hand Pose Editor <span>H</span></div><div class="body">
+  <div class="row"><label style="width:70px">Facing</label><div class="seg" style="flex:1"><b class="on">Up</b><b>Up flip</b><b>Down</b><b>Down flip</b></div></div>
+  <div class="row"><label style="width:70px">Apply to</label><div class="seg" style="flex:1"><b>Both</b><b class="on">L hand</b><b>R hand</b></div></div>
+  <div class="chips" style="margin:6px 0"><span class="chip on">Natural</span><span class="chip">Number</span><span class="chip">Sign</span><span class="chip">Hold</span><span class="chip">Reach</span><span class="chip">Open</span></div>
+  <div class="sp"><div class="on">Relaxed</div><div>Fist</div><div>Point</div><div>Open</div><div>One</div><div>Two</div><div>Grip</div><div>OK</div></div>
+  <div class="row" style="margin-top:8px"><div class="btn">⇄ Flip Hand</div><div class="btn">Show Bone</div></div>
+  <p class="note">Click = the hand takes the gesture at the playhead (keys "L hand" + "L hand facing"); gestures blend between keys. Works with sprite hands (switch) and later bone hands (fingers).</p>
+ </div></div>
+</div>
+</section>
+</body></html>
