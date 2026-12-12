@@ -19,6 +19,7 @@ import { registerEditors, registerOverlays } from "../ui/editorWindows";
 import { FaceKeyPanel, faceKeyTool } from "../ui/faceKeys";
 import { FacePuppetPanel, facePuppetTool } from "../ui/facePuppet";
 import { HeadTurnPanel, headTurnTool } from "../ui/headTurn";
+import { LipsPanel } from "../ui/lips";
 
 // P1: the editors are windows (owner 2026-12-10: separate FLOATING windows like Cartoon Animator; dock / float / close them yourself - Esc never closes them)
 registerEditors("animate", [
@@ -30,6 +31,7 @@ registerEditors("animate", [
   // F4: Cartoon Animator's Face Key Editor (Ctrl+K) and Face Puppet, for a head made from your own layers (Character › Face, F1-F3)
   { id: "fke", title: "Face Key Editor", icon: "😀", guide: "an-facekey", Body: () => <FaceKeyPanel />, at: "left", w: 330, h: 700 },
   { id: "hturn", title: "Head Turn", icon: "🎯", guide: "an-headturn", Body: () => <HeadTurnPanel />, at: "left", off: [52, 52], w: 300, h: 330 },      // F4: the head-turn gizmo on the canvas
+  { id: "lips", title: "Voice & Lips", icon: "👄", guide: "an-lips", Body: () => <LipsPanel />, tool: false, at: "right", off: [-88, 72], rail: true, w: 330, h: 640 },      // F5: Cartoon Animator's Voice Clip / Lips tracks
   { id: "fpup", title: "Face Puppet", icon: "🎎", guide: "an-facepuppet", Body: () => <FacePuppetPanel />, at: "left", off: [26, 26], w: 330, h: 620 },
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },

@@ -139,6 +139,7 @@ export function valueAt(keys: Key[], f: number): number | string | undefined {
   if (f <= keys[0].f) return keys[0].v;
   const L = keys[keys.length - 1]; if (f >= L.f) return L.v;
   let i = 1; while (keys[i].f < f) i++;
+  if (keys[i].f === f) return keys[i].v;      // on a key = that key (a hold key before it no longer wins on its frame - F5 Lips)
   const a = keys[i - 1], b = keys[i], t = (f - a.f) / (b.f - a.f || 1);
   if (typeof a.v === "number" && typeof b.v === "number" && a.o !== "hold" && !a.fx && (a.ho || b.hi)) return bezValue(a as Key & { v: number }, b as Key & { v: number }, t);
   const u = easeFrac(a, b, t);
@@ -251,7 +252,7 @@ const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene =
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
 // values that switch instead of blending: a hand / foot sprite (rig.p.<part>)
-const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.x.") || p === "p.sprOn" || p === ORDER;      // + a hand / foot flip; P4 spring on / off; P6 layer order
+const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.x.") || p === "p.sprOn" || p === ORDER || p === "rig.lip";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
   const tr = { ...(s.anim?.tracks[id] ?? {}) };
   if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: holdProp(p) ? "hold" : "linear" }]; }

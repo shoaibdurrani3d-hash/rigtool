@@ -640,6 +640,7 @@ function HeadLayersCard({ id }: { id: Id | null }) {
       <button className="mini fas-open" title="🙂 Facial Animation Setup: every feature's expressions (blink, smile, raise...) made by bending / moving / switching your own layers" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("fas"); }}>🙂 Facial Animation Setup</button>
       <button className="mini fk-open" title="😀 Face Key Editor (Animate, Ctrl+K): key expressions, templates, head turn / tilt at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fke")); }}>😀 Face Key Editor</button>
       <button className="mini ht-open" title="🎯 Head turn gizmo (Animate, H): drag on the canvas to turn / tilt the head - keys at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("hturn")); }}>🎯 Head turn</button>
+      <button className="mini lips-open" title="👄 Voice & Lips (Animate): lip-sync from a voice clip or typed words, mouth-shape keys on the Lips row" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); let n = 0; const go = () => { const st = useApp.getState(); if (st.mode === "animate" && st.modeReady) wm.open("lips"); else if (n++ < 100) setTimeout(go, 50); }; setTimeout(go, 30); }}>👄 Voice & Lips</button>
       <button className="mini fp-open" title="🎎 Face Puppet (Animate): the mouse drives the face live; record it as keys" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fpup")); }}>🎎 Face Puppet</button>
       <button className="mini hl-auto" disabled={!face} title="The eyes and brows are clipped by the Face in every view (they vanish at the face's edge when the head turns)" onClick={() => { const r = autoMask(useApp.getState().doc.scene, id); if (r.ids.length) useApp.getState().setScene(r.scene, "Auto mask"); useApp.getState().say(r.ids.length ? "Masked by the Face: " + r.ids.map((q) => sc.nodes[q]?.name).join(", ") : "No eye or brow layers found (name them Eye L, Brow R...)"); }}>✂ Auto mask (eyes, brows)</button></div></>;
 }
@@ -671,6 +672,7 @@ const CHAR_EXAMPLES = [
   { id: "import", title: "17 · Import an SVG character, attach, bend" },
   { id: "head360", title: "18 · Head from your own layers: 360 turn + expressions" },
   { id: "facekeys", title: "19 · Face Key Editor + Face Puppet: keyed expressions, head keys, a puppet take" },
+  { id: "lips", title: "20 · Voice & Lips: lip-sync keys on the Lips row (from typed words)" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)

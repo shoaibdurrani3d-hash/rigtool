@@ -21,7 +21,7 @@ export interface ExpLayer { dv?: number[]; xf?: HXf; spr?: number }      // dv =
 export interface Exp { layers: Record<Id, ExpLayer>; area?: number }
 export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Partial<Record<FFeat, Record<string, Exp>>> }
 
-const VISEMES = ["AEI", "L", "QW", "TH", "N", "CDGKNRSTXYZ", "BMP", "FV", "EE", "O", "U", "CHJSH"];      // the lip-sync set's mouths (12)
+export const VISEMES = ["AEI", "L", "QW", "TH", "N", "CDGKNRSTXYZ", "BMP", "FV", "EE", "O", "U", "CHJSH"];      // the lip-sync set's mouths (12)
 // Sprite Mode mouth: the drawing an expression uses when no element has its own name (the lip-sync set's mouths); some keep their bend too
 const MOUTH_EL: Record<string, string> = { "Smile Open": "Smile", Open: "AEI", Frown: "BMP", Sad: "BMP", Pucker: "U", Surprise: "O", Wide: "EE", Narrow: "BMP", "Sneer L": "CDGKNRSTXYZ", "Sneer R": "CDGKNRSTXYZ" };
 const KEEP_BEND = new Set(["Smile Open", "Frown", "Sad", "Sneer L", "Sneer R"]);

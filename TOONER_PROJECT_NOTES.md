@@ -2196,3 +2196,23 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Opened from: H; Face Key Editor Morph "🎯 On the canvas"; Character › Face card "🎯 Head turn" (switches to Animate).
   - Viewport: the tool handler is picked again when modeReady changes (a tool set while its mode was loading had no handler / overlay).
   - Test: browser f4headturn (10 checks).
+
+### F5 2026-12-12 Voice / Lips track editing (owner: "continue with the Voice / Lips track editing"; CTA manual: Animation Tracks for Character
+### Heads - Voice Clip master track = Voice (wave, view only) + Lips (double-click a cell = a lip key; keys added later override the clip's))
+  - core/lips.ts: "rig.lip" hold keys = the mouth shape (LIPS = None + faceSetup.VISEMES, index); withLip (head pass, rig.ts): Sprite Mode
+    = fv mouth.<viseme> 1.01 (its drawing wins over held expressions), Smooth Mode = LIP_SMOOTH mixes of Open / Wide / Pucker / Narrow /
+    Surprise; keyLip / removeLip / clearLips / lipsFromNames (replaces the keys in its range, rest key after), textToVisemes (letter
+    rules, assumed), VoiceLink r.voice = { clip, at, len }, shiftLips (a moved voice clip carries the lips inside its range).
+  - anim.ts: holdProp + "rig.lip"; valueAt FIX: on a key's own frame the value is that key's (a hold key before it used to win on that
+    frame - every hold key (sprites, flips, layer order) switched one frame late).
+  - ui/lips.tsx: 👄 "Voice & Lips" window (Animate, tool: false, rail 👄, guide an-lips): voice clip select / 📂 Import voice (voice track
+    at the playhead, linked), 🗣 Lip-sync from the voice (that clip alone mixed at 16 kHz -> face.visemesFromAudio -> lipsFromNames),
+    ✍ Lips from text (+ frames per sound), 13 mouth-shape buttons with the mouth's own drawings (thumbOf), ◀ / ▶ keys, ✕ Delete key, Clear
+    the voice's lips; edits re-pose the playhead (setFrame) so the mouth shows the new key at once.
+  - Timeline: group Voice = "🗣 Voice · <clip>" row (the clip's wave, view only) + "👄 Lips" row (kind lips: keys + shape names where there
+    is room; double-click = the window at that frame); dragging a voice clip on the Audio rows shifts its characters' lips (shiftLips).
+  - Character › Face card: 👄 Voice & Lips (waits for Animate to load, then opens the window).
+  - ▶ Examples 20 "Voice & Lips": lips from text "Hi! I'm Tooner. Nice to meet you!" from frame 10 + smile + head turns + blinks.
+  - Tests: unit lips (5), browser f5lips (11: import a made voice WAV, sync, key O by hand -> the O drawing shows, text lips, timeline rows
+    + double-click, clip drag carries lips, step / delete, guide).
+  - Not done: microphone recording, text-to-speech, a lip key strength.

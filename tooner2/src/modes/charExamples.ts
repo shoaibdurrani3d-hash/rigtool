@@ -20,6 +20,7 @@ import { attachRest } from "../core/charImport";
 import { autoFitPerson } from "../ui/charEditor";
 import { quickSetup, setHeadTurn } from "../core/head360Edit";
 import * as FK from "../core/faceKeys";
+import * as LP from "../core/lips";
 import { setSpr } from "../core/head360Edit";
 import { ensureFx, propOf } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
@@ -307,6 +308,17 @@ export const CHAR_EXAMPLES: CharExample[] = [
     for (let f = 86; f <= 134; f += 2) { const t = (f - 86) / 24; s = FK.keyMany(s, id, f, FK.puppetVals(s, id, talk.feats, talk.w ?? {}, talk.base, { x: 0.7 * Math.sin(t * 2.2), y: 0.35 * Math.sin(t * 3.1), speed: f < 126 ? 1.2 : 0, t: t + 0.11 })); }
     s = FK.defaultKey(s, id, 144);
     s = note(s, "FACE KEY EDITOR + FACE PUPPET (Animate) - select him, Ctrl+K = 😀 Face Key Editor: Morph (pick features on the dummy, drag in the pane),\nTemplate (Happy, Sad...) × strength, Detail Settings, Default Key, Head Orientation / Tilting, Transform / Deform one feature at a frame.\n🎎 Face Puppet: Talk / Laugh... + the mouse (Space = preview, Ctrl+Enter = record). Play: Happy, Surprise (mouth stretched), Angry, Sad, then a puppet take.");
+    return { scene: s, select: id }; } },
+  { id: "lips", title: "20 · Voice & Lips: lip-sync keys on the Lips row (from typed words)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 120 } };
+    const a = addLayeredHead360(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], t: { ...s.nodes[id].t, x: s.frame.w * 0.5, y: s.frame.h * 0.98 } } } };
+    // what 👄 Voice & Lips › Lips from text writes (with a voice clip: 🗣 Lip-sync from the voice writes the same kind of keys)
+    s = LP.lipsFromNames(s, id, LP.textToVisemes("Hi! I'm Tooner. Nice to meet you!", 3), 10);
+    s = FK.keyMany(s, id, 0, { "rig.hx": 0, "rig.hy": 0 }); s = FK.keyMany(s, id, 40, { "rig.hx": 0.35, "rig.hy": 0.15 }); s = FK.keyMany(s, id, 80, { "rig.hx": -0.25, "rig.hy": 0 }); s = FK.keyMany(s, id, 110, { "rig.hx": 0, "rig.hy": 0 });
+    s = FK.applyTemplate(s, id, 0, FK.TEMPLATE_STYLES.Basic.find((q) => q.name === "Smile")!, 0.5);
+    for (const f of ["eyeL", "eyeR"]) s = keys(s, id, propOf(f as "eyeL", "Blink"), [[0, 0], [52, 0], [55, 1], [58, 0], [100, 0], [103, 1], [106, 0]]);
+    s = note(s, "VOICE & LIPS (Animate) - select him and open 👄 on the tool rail: import a voice (it becomes his 🗣 Voice row) and 🗣 Lip-sync from the voice,\nor ✍ type the words (Lips from text). The 👄 Lips row holds the mouth shapes (AEI, O, BMP...) - click a shape in the window or double-click the\nrow to key one by hand. Here: \"Hi! I'm Tooner. Nice to meet you!\" typed as lips from frame 10, with a smile and small head turns.");
     return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)

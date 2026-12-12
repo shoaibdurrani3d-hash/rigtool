@@ -1017,3 +1017,15 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .fp-h { font-weight: 600; display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 5px; }
 .fp-feats { gap: 3px; } .fp-adv summary { cursor: pointer; }
 .fp-go { gap: 4px; } .fp-rec.on { background: #7a2430; border-color: #d0505e; }
+/* F5 Voice & Lips */
+.lips-cur { color: #ffd27a; }
+.lips-imp { cursor: pointer; display: inline-flex; align-items: center; }
+.lips-text { width: 100%; box-sizing: border-box; background: #1b1e27; color: var(--fg, #ddd); border: 1px solid #3a4258; border-radius: 4px; font: inherit; padding: 4px 6px; resize: vertical; }
+.lips-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.lips-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 2px; font-size: 10px; }
+.lips-btn img { width: 40px; height: 30px; object-fit: contain; background: #f1ece2; border-radius: 3px; }
+.lips-btn i { font-style: normal; } .lips-btn.on { background: #2b3a55; border-color: #ffd27a; }
+.lips-none { width: 40px; height: 30px; display: flex; align-items: center; justify-content: center; background: #f1ece2; border-radius: 3px; color: #555; }
+.lip-lbl { position: absolute; top: 1px; font: 600 9px sans-serif; color: #ffd6a0; pointer-events: none; white-space: nowrap; }
+.au-bar.voice { background: rgba(255, 170, 80, .22); border-color: #c98a3a; pointer-events: none; }
+.lips-pv { cursor: pointer; }
