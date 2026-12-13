@@ -16,6 +16,7 @@ import { useApp } from "./store";
 import { applyPose, removeKeys, setKey, valueAt, type Key } from "../core/anim";
 import { capturePose, libPoseRig, myPoseRig, type LibAnim, type MotionLib } from "../core/motionLib";
 import { autoMap, between, boneMap, drivenBones, STD, STD_NAME } from "../core/boneMap";
+import { addToeBones, missingToes } from "../core/toes";
 import { bipedBones, boneTip, ikChain, poseBones, restAt, rigOf, setRig, withPins, type Rig } from "../core/rig";
 import { applyMotion3D, bvhToClip, CAM3, clearMotion3D, dummy3D, M3_DEFAULT, reduceKeys, sourceName, type BvhClip, type M3Band, type M3Opts, type M3Source } from "../core/motion3d";
 import type { Id, Scene } from "../core/types";
@@ -368,17 +369,8 @@ export function Import3DPanel() {
       <div className="row wrap"><Chk cls="m3-hand" on={o.handContact} set={(v) => setO({ handContact: v })} label="Hand Contact" /><Chk cls="m3-foot" on={o.footContact} set={(v) => setO({ footContact: v })} label="Foot Contact" /><Chk cls="m3-root" on={o.root} set={(v) => setO({ root: v })} label="Root Motion" /></div>
       <Sl cls="m3-speed" label="Speed" v={o.speed} min={0.25} max={3} step={0.05} fmt={(v) => v.toFixed(2) + "×"} set={(v) => setO({ speed: v })} />
       <div className="row"><button className="mini m3-reset" data-m3b="reset" title="Every setting back to its default (the projection stays)" onClick={() => { const st = useM3.getState(); useM3.setState({ o: { ...M3_DEFAULT, start: st.o.start, proj: st.o.proj } }); schedule(); }}>Reset</button></div>
-    </> : tab === "body" ? <>
-      <div className="m3-grp"><b>Motion Offset</b> <span className="dim">how much of the motion each part takes</span></div>
-      <Sl cls="m3-neck" label="Neck" v={o.neck} min={0} max={200} fmt={(v) => v + "%"} set={(v) => setO({ neck: v })} />
-      <Sl cls="m3-torso" label="Torso" v={o.torso} min={0} max={200} fmt={(v) => v + "%"} set={(v) => setO({ torso: v })} />
-      <Sl cls="m3-hip" label="Hip" v={o.hip} min={0} max={200} fmt={(v) => v + "%"} set={(v) => setO({ hip: v })} />
-      <Chk cls="m3-z" on={o.zOn} set={(v) => setO({ zOn: v })} label="Enable Z Axis" note="toward the camera = bigger" />
-      <Sl cls="m3-zamount" label="Strength" v={o.zAmount} min={50} max={1000} step={10} fmt={(v) => String(v)} set={(v) => setO({ zAmount: v })} />
-      <Chk cls="m3-footrot" on={o.footRot} set={(v) => setO({ footRot: v })} label="Foot Rotation" />
-      <Chk cls="m3-back" on={o.backChar} set={(v) => setO({ backChar: v })} label="Back Character" />
-      <p className="ced-p">The Body tab gets its full Cartoon Animator set (offsets in degrees, Z strength 0 - 600, the toe bone) with 3D-2.</p>
-    </> : tab === "bones" ? <BoneMapCard id={id} /> : <div className="m3-hand-msg"><p className="ced-p">This character has sprite hands; to use hand mapping it needs bone hands (3D-5). Its hand pictures switch on Pose › Hands & feet.</p>
+    </> : tab === "body" ? <BodyTab id={id} o={o} />
+    : tab === "bones" ? <BoneMapCard id={id} /> : <div className="m3-hand-msg"><p className="ced-p">This character has sprite hands; to use hand mapping it needs bone hands (3D-5). Its hand pictures switch on Pose › Hands & feet.</p>
       <Chk cls="m3-autohand" on={false} set={() => {}} label="Auto Hand Flip" dis /></div>}
     {chips.length ? <div className="m3-fix" data-m3="fix"><b>Fix</b>{chips.map(([k, t, f]) => <button key={k} className="mini" data-fix={k} onClick={f}>{t}</button>)}</div> : null}
     <div className="m3-grp m3-tlgrp"><b>On the timeline</b> <span className="dim">starts at frame {sess ? o.start : frame}</span></div>
@@ -409,9 +401,41 @@ function ownThumb(a: LibAnim): string {
   THUMB.set(a.id, t); return t;
 }
 
+// ---- 3D-2 Body tab (mockup 3d2_mock, Cartoon Animator's set): offsets in degrees + presets, Depth (Z strength 0 - 600), Feet (Foot Rotation,
+// Toe Roll + bend, Foot Contact on the toe tip), Back Character Auto / On / Off, Reset
+const OFF_PRESETS: [string, string, Partial<M3Opts>][] = [["made", "As made", { nDeg: 0, tDeg: 0, hDeg: 0 }], ["uphill", "Uphill", { hDeg: 4, tDeg: 8, nDeg: -6 }], ["downhill", "Downhill", { hDeg: -4, tDeg: -6, nDeg: 6 }], ["proud", "Proud", { hDeg: 0, tDeg: -8, nDeg: -6 }], ["tired", "Tired", { hDeg: 2, tDeg: 16, nDeg: 14 }]];
+function BodyTab({ id, o }: { id: Id; o: M3Opts }) {
+  const r = useApp((s) => rigOf(s.doc.scene.nodes[id])), toes = r ? missingToes(r).length === 0 && !!boneMap(r).toeR : false, deg = (v: number) => (v > 0 ? "+" : "") + v + "°";
+  const preset = OFF_PRESETS.find(([, , p]) => (p.nDeg ?? 0) === (o.nDeg ?? 0) && (p.tDeg ?? 0) === (o.tDeg ?? 0) && (p.hDeg ?? 0) === (o.hDeg ?? 0))?.[0];
+  const back = o.back ?? (o.backChar ? "on" : "auto");
+  return <div className="m3-body">
+    <div className="m3-grp"><GuideButton id="m3-body" /><b>Motion Offset</b> <span className="dim">degrees, + leans forward</span></div>
+    <Sl cls="m3-ndeg" label="Neck" v={o.nDeg ?? 0} min={-45} max={45} fmt={deg} set={(v) => setO({ nDeg: v })} />
+    <Sl cls="m3-tdeg" label="Torso" v={o.tDeg ?? 0} min={-45} max={45} fmt={deg} set={(v) => setO({ tDeg: v })} />
+    <Sl cls="m3-hdeg" label="Hip" v={o.hDeg ?? 0} min={-45} max={45} fmt={deg} set={(v) => setO({ hDeg: v })} />
+    <div className="m3-offp">{OFF_PRESETS.map(([k, l, p]) => <button key={k} data-offp={k} className={"mini" + (preset === k ? " on" : "")} onClick={() => setO(p)}>{l}</button>)}</div>
+    <div className="m3-grp"><b>Depth</b></div>
+    <Chk cls="m3-z" on={o.zOn} set={(v) => setO({ zOn: v })} label="Enable Z Axis" note="toward the camera = bigger" />
+    <Sl cls="m3-zamount" label="Strength" v={Math.min(600, o.zAmount)} min={0} max={600} step={10} fmt={(v) => String(v)} set={(v) => setO({ zAmount: v })} />
+    <div className="m3-zp">{[0, 50, 300, 600].map((q) => <button key={q} data-zp={q} className={"mini" + (o.zAmount === q ? " on" : "")} onClick={() => setO({ zAmount: q, zOn: true })}>{q}</button>)}</div>
+    <div className="m3-grp"><b>Feet</b> {toes ? null : <span className="dim">· no toe bones (Bones tab › ＋ Add toe bones)</span>}</div>
+    <div className="row wrap"><Chk cls="m3-footrot" on={o.footRot} set={(v) => setO({ footRot: v })} label="Foot Rotation" /><Chk cls="m3-toeroll" on={o.toeRoll !== false} dis={!toes} set={(v) => setO({ toeRoll: v })} label="Toe Roll" /></div>
+    <Sl cls="m3-toebend" label="Toe bend" v={o.toeBend ?? 60} min={0} max={100} fmt={(v) => v + "%"} set={(v) => setO({ toeBend: v })} />
+    <Chk cls="m3-toecontact" on={o.toeContact !== false} dis={!toes} set={(v) => setO({ toeContact: v })} label="Foot Contact on the toe tip" />
+    <div className="m3-grp"><b>Back Character</b></div>
+    <div className="ced-seg m3-backseg">{([["auto", "Auto (135° – 180°)"], ["on", "On"], ["off", "Off"]] as const).map(([k, l]) => <button key={k} data-back={k} className={back === k ? "on" : ""} onClick={() => setO({ back: k, backChar: k === "on" })}>{l}</button>)}</div>
+    <div className="row"><button className="mini m3-bodyreset" data-m3b="bodyreset" onClick={() => setO({ nDeg: 0, tDeg: 0, hDeg: 0, neck: 100, torso: 100, hip: 100, zOn: false, zAmount: 300, footRot: true, toeRoll: true, toeBend: 60, toeContact: true, back: "auto", backChar: false })}>↺ Reset</button></div>
+  </div>;
+}
+
 // ---- 3D-L Bone mapping (Cartoon Animator's bone mapping for free-bone characters): which of the character's bones plays each of the
 // 16 joints a 3D motion / library pose moves. Found automatically (roles, L / R, names, the tree); any slot can be changed or left empty
-const GROUPS_BM: [string, string[]][] = [["Body", ["hips", "chest", "neck", "head"]], ["Right arm", ["uaR", "faR", "haR"]], ["Left arm", ["uaL", "faL", "haL"]], ["Right leg", ["thR", "shR", "ftR"]], ["Left leg", ["thL", "shL", "ftL"]]];
+const GROUPS_BM: [string, string[]][] = [["Body", ["hips", "chest", "neck", "head"]], ["Right arm", ["uaR", "faR", "haR"]], ["Left arm", ["uaL", "faL", "haL"]], ["Right leg", ["thR", "shR", "ftR", "toeR"]], ["Left leg", ["thL", "shL", "ftL", "toeL"]]];
+export async function addToes(id: Id) {
+  await loadLib(); const st = useM3.getState();
+  if (st.sess && st.ids.includes(id)) { useM3.setState({ sess: { ...st.sess, before: addToeBones(st.sess.before, id) } }); schedule(); return; }
+  S().setScene(applyPose(remakeBands(addToeBones(S().doc.scene, id), id), S().frame), "Add toe bones");
+}
 export async function setLibMap(id: Id, f: (m: Record<string, string> | undefined) => Record<string, string> | undefined) {
   await loadLib();      // (the bands' library motions, to make them again)
   const put = (s: Scene) => setRig(s, id, (r) => { const m = f(r.libMap); if (!m || !Object.keys(m).length) { const { libMap: _l, ...q } = r; return q as Rig; } return { ...r, libMap: m }; });
@@ -434,6 +458,7 @@ export function BoneMapCard({ id }: { id: Id }) {
       {bt.rest.length ? <p>⟂ <b>{bt.rest.map(name).join(", ")}</b> stay at rest (the arms turn from them)</p> : null}
       {keep.length ? <p>• <b>{keep.join(", ")}</b> keep their own pose</p> : null}</div> : null}
     {found < 16 ? <p className="dim m3-bmmiss">No bone: {STD.filter((k) => !m[k]).map((k) => STD_NAME[k]).join(", ")} - their turn goes to the next bone down.</p> : null}
+    {missingToes(r).length ? <div className="row"><button className="mini m3-addtoes" data-m3b="addtoes" title="A toe bone at the ball of each foot: the shoe bends there, Toe Roll keeps the toes on the floor (Body tab)" onClick={() => void addToes(id)}>＋ Add toe bones</button></div> : null}
     <div className="row"><button className="mini" data-m3b="automap" disabled={!Object.keys(own).length} title="Every slot back to what was found automatically" onClick={() => void setLibMap(id, () => undefined)}>↺ Auto map</button></div>
   </div>;
 }

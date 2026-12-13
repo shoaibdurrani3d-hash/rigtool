@@ -1110,3 +1110,8 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .m3-bmrow select.own { outline: 1px solid var(--accent, #4a8cff); }
 .m3-bmrow select.none { opacity: .55; }
 .m3-bmextra p, .m3-bmmiss { margin: 2px 0; font-size: 11px; }
+/* 3D-2 Body tab */
+.m3-body .m3-offp, .m3-body .m3-zp { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
+.m3-body .m3-offp button.on, .m3-body .m3-zp button.on { background: var(--accent, #4a8cff); color: #fff; }
+.m3-backseg { display: flex; margin: 2px 0 6px; }
+.m3-backseg button { flex: 1; }

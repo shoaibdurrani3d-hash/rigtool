@@ -14,8 +14,10 @@
 import { restAt, type Bone, type Rig, type Role, type Side } from "./rig";
 
 export const STD = ["hips", "chest", "neck", "head", "uaR", "faR", "haR", "uaL", "faL", "haL", "thR", "shR", "ftR", "thL", "shL", "ftL"];
-export const STD_PARENT: Record<string, string | null> = { hips: null, chest: "hips", neck: "chest", head: "neck", uaR: "chest", faR: "uaR", haR: "faR", uaL: "chest", faL: "uaL", haL: "faL", thR: "hips", shR: "thR", ftR: "shR", thL: "hips", shL: "thL", ftL: "shL" };
-export const STD_NAME: Record<string, string> = { hips: "Hips", chest: "Chest", neck: "Neck", head: "Head", uaR: "Upper arm R", faR: "Forearm R", haR: "Hand R", uaL: "Upper arm L", faL: "Forearm L", haL: "Hand L", thR: "Thigh R", shR: "Shin R", ftR: "Foot R", thL: "Thigh L", shL: "Shin L", ftL: "Foot L" };
+// 3D-2: two optional toe slots (Toe Roll bends them; library poses leave them alone)
+export const TOES = ["toeR", "toeL"];
+export const STD_PARENT: Record<string, string | null> = { toeR: "ftR", toeL: "ftL", hips: null, chest: "hips", neck: "chest", head: "neck", uaR: "chest", faR: "uaR", haR: "faR", uaL: "chest", faL: "uaL", haL: "faL", thR: "hips", shR: "thR", ftR: "shR", thL: "hips", shL: "thL", ftL: "shL" };
+export const STD_NAME: Record<string, string> = { toeR: "Toe R", toeL: "Toe L", hips: "Hips", chest: "Chest", neck: "Neck", head: "Head", uaR: "Upper arm R", faR: "Forearm R", haR: "Hand R", uaL: "Upper arm L", faL: "Forearm L", haL: "Hand L", thR: "Thigh R", shR: "Shin R", ftR: "Foot R", thL: "Thigh L", shL: "Shin L", ftL: "Foot L" };
 export type BoneMap = Record<string, string>;      // standard slot -> the rig's bone id (mapped slots only)
 
 // a bone's role from its name when it was left as "extra" (imported skeletons: Mixamo, Biped, CTA, plain words)
@@ -45,7 +47,8 @@ const sideOf = (b: Bone): Side => (b.side !== "C" ? b.side : sideOfName(b.name) 
 // the automatic mapping
 export function autoMap(r: Rig): BoneMap {
   const bones = r.bones, has = (id: string) => bones.some((b) => b.id === id), m: BoneMap = {};
-  if (has("hips") && has("chest")) { for (const id of STD) if (has(id)) m[id] = id; return m; }      // the person skeleton (every template / import): as it always was
+  const toes = () => { for (const sd of ["R", "L"]) { const ft = m["ft" + sd]; if (!ft) continue; const kids = bones.filter((b) => b.parent === ft); const t = kids.find((b) => roleOf(b) === "toe") ?? (kids.length === 1 ? kids[0] : undefined); if (t) m["toe" + sd] = t.id; } };
+  if (has("hips") && has("chest")) { for (const id of STD) if (has(id)) m[id] = id; toes(); return m; }      // the person skeleton (every template / import): as it always was
   if (!bones.length) return m;
   const by = new Map(bones.map((b) => [b.id, b])), kids = new Map<string, Bone[]>();
   for (const b of bones) if (b.parent && by.has(b.parent)) kids.set(b.parent, [...(kids.get(b.parent) ?? []), b]);
@@ -79,13 +82,13 @@ export function autoMap(r: Rig): BoneMap {
     m.head = head.id; const path: Bone[] = []; for (let q = by.get(head.parent ?? ""); q && q.id !== base.id; q = by.get(q.parent ?? "")) path.unshift(q);
     if (path.length && path.every((q) => sideOf(q) === "C")) m.neck = path[0].id;
   } else { const nk = bones.find((b) => roleOf(b) === "neck" && sideOf(b) === "C"); if (nk) m.neck = nk.id; }
-  void desc;
+  void desc; toes();
   return m;
 }
 // the mapping in use: automatic, with the owner's changes (rig.libMap: slot -> bone id, "" = no bone)
 export function boneMap(r: Rig): BoneMap {
   const a = autoMap(r), o = r.libMap; if (!o) return a;
-  const m: BoneMap = { ...a }; for (const [k, v] of Object.entries(o)) { if (!STD.includes(k)) continue; if (v && r.bones.some((b) => b.id === v)) m[k] = v; else delete m[k]; }
+  const m: BoneMap = { ...a }; for (const [k, v] of Object.entries(o)) { if (!STD.includes(k) && !TOES.includes(k)) continue; if (v && r.bones.some((b) => b.id === v)) m[k] = v; else delete m[k]; }
   return m;
 }
 // the extra bones between mapped ones: centre chains (they share the bend of the mapped bone they lead to) and limb ones (shoulders: at rest)

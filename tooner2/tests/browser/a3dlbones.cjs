@@ -33,7 +33,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await S(async (id) => { window.__t2.useApp.getState().select([id]); (await import("/src/ui/motion3dPanel.tsx")).open3DMotion([id]); }, fid); await wait(400);
   if (!(await p.$(`${W} .m3-bones`))) await p.click(`${W} .m3-tabs3 [data-tab="bones"]`); await wait(200);
   txt = await p.textContent(`${W} .m3-bones`);
-  ok(/16 of 16/.test(txt) && /Spine, Spine1 share the spine's bend with Spine2/.test(txt) && /RightShoulder, LeftShoulder stay at rest/.test(txt) && /RightToeBase, LeftToeBase keep their own pose/.test(txt), "(3) full body: 16 of 16; Spine + Spine1 share the bend with Spine2, the shoulders stay at rest, the toes keep their pose");
+  ok(/16 of 16/.test(txt) && /Spine, Spine1 share the spine's bend with Spine2/.test(txt) && /RightShoulder, LeftShoulder stay at rest/.test(txt) && (await p.inputValue(`${W} select[data-slot="toeR"]`)) === "RightToeBase", "(3) full body: 16 of 16; Spine + Spine1 share the bend with Spine2, the shoulders stay at rest, its toes found as Toe R / Toe L (3D-2)");
   const h0 = await S(() => window.__t2.useApp.getState().history.past.length);
   await p.selectOption(`${W} select[data-slot="chest"]`, "Spine1"); await wait(500);
   const lm = await S((id) => window.__t2.useApp.getState().doc.scene.nodes[id].extra.rig.libMap, fid), sp2b = await tr(fid, "rig.f.Spine2");

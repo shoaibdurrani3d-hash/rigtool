@@ -24,6 +24,7 @@ import { spriteSetOf } from "../core/sprites";
 import { BrushPanel } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
+import { addToeBones } from "../core/toes";
 import { Anim3DCards, BoneMapCard, Import3DPanel, useM3 } from "../ui/motion3dPanel";
 import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
@@ -675,6 +676,7 @@ const CHAR_EXAMPLES = [
   { id: "lipstr", title: "23 · Lip key strength: the same word whispered, said and shouted (45 / 100 / 170 %)" },
   { id: "m3import", title: "24 · Import 3D Motion: a 3D walk seen at 3/4, then a run from the side (bands on the timeline)" },
   { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)" },
+  { id: "m3body", title: "26 · Body tab + toe bones: toe roll in a walk, an uphill walk (offsets), walking toward the camera (Z 600)" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)
@@ -743,7 +745,7 @@ export function addSaved(c: SavedChar, label = c.name): Id {
 }
 export function addBaseCharacter(): Id | null {
   const s0 = S().doc.scene, r = importCharacter(s0, BASE_CHARACTER_SVG, "biped"); if (!r.id) return null;
-  const s1 = attachRest(autoFitPerson(r.scene, r.id), r.id).scene, c = packCharacter(s1, r.id, "Base character", "base")!, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
+  const s1 = addToeBones(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id), c = packCharacter(s1, r.id, "Base character", "base")!      /* 3D-2: our starting characters come with toe bones */, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
   S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Base character" } } }, "Add base character"); S().select([p.id]); return p.id;
 }
 const svgUrl = (t: string) => "data:image/svg+xml;utf8," + encodeURIComponent(t);

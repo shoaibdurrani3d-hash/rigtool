@@ -4,9 +4,10 @@
 // (no sliding) and IK keeps planted feet on the ground (crouch / bounce with the ground offset); hand contact pins still hands.
 import type { Id, Scene } from "./types";
 import { CAMK, poseNode, removeKeys, setKey, valueAt, type Key } from "./anim";
-import { boneAngle, boneTip, counterparts, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, twoAngles, viewRig, viewSide, withPins, type Bone, type Rig } from "./rig";
+import { fwSign, boneAngle, boneTip, counterparts, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, twoAngles, viewRig, viewSide, withPins, type Bone, type Rig } from "./rig";
 import { anyPoseRig, cycleTravel, type LibAnim } from "./motionLib";
-import { aliasRig, boneMap, drivenBones, isIdentity, slotOf, toReal, type BoneMap } from "./boneMap";
+import { aliasRig, boneMap, drivenBones, isIdentity, slotOf, toReal, TOES, type BoneMap } from "./boneMap";
+import { toeRollAt } from "./toes";
 import { affApply, affInv, affMul, affOf, worldAff, type Aff } from "./geom";
 
 export interface M3Opts {
@@ -15,6 +16,9 @@ export interface M3Opts {
   neck: number; torso: number; hip: number; zOn: boolean; zAmount: number; footRot: boolean; backChar: boolean;      // Body tab (offsets in %)
   track: boolean; follow: "x" | "xy"; smooth: number; lead: number;      // Camera tab (smooth in seconds, lead in % of the height)
   mIn?: number; mOut?: number;      // 3D-1 mark in / out: the part of the motion used (its own frames; none = all of it)
+  // 3D-2 Body tab (Cartoon Animator's set): offsets in DEGREES (+ = leaning forward; the old % neck / torso / hip stay for bands made
+  // before), Z strength 0 - 600 (zAmount), Back Character auto / on / off, the toe: Toe Roll (+ bend %), Foot Contact on the toe tip
+  nDeg?: number; tDeg?: number; hDeg?: number; back?: "auto" | "on" | "off"; toeRoll?: boolean; toeBend?: number; toeContact?: boolean;
 }
 // V5.1: a motion put on the timeline (a band): what it was made from and with which settings, so it can be opened and changed again
 export interface M3Band { id: string; name: string; src: { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string }; o: M3Opts; start: number; end: number }
@@ -186,7 +190,19 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
   if (!s.anim) s = { ...s, anim: { fps: 24, frames: Math.max(48, end), tracks: {} } };
   // V5.1 the keyable 3D camera: with keys on the character's "3D camera" row each frame is seen from its keyed angle (else the band's)
   const camK = (s0.anim?.tracks[charId]?.[CAM3] ?? []) as Key[], camOn = camK.length > 0, projAt = (f: number) => (camOn ? Number(valueAt(camK, f)) : o.proj);
-  const pAt = (f: number) => (o.flip ? -projAt(f) : projAt(f)) + (o.backChar ? 180 : 0);
+  const backOn = o.back ? o.back === "on" : o.backChar, pAt = (f: number) => (o.flip ? -projAt(f) : projAt(f)) + (backOn ? 180 : 0);
+  // 3D-2 Back Character Off: the character never shows its back - views past the side fold back to the front half (a character drawn
+  // only from the front); Auto (default) = the view follows the camera, the back views from 135 to 180 as drawn / turned
+  const fold = (v: number) => { if (o.back !== "off") return v; const n = ((v % 360) + 540) % 360 - 180; return Math.abs(n) <= 90 ? v : v - n + Math.sign(n) * (180 - Math.abs(n)); };
+  // 3D-2 offsets in degrees: + leans forward (the side view's front), on the neck (or head), the chest and the hips (the legs keep their
+  // angle: the upper body leans from the pelvis); which way a bone's forward swing leans is read off the rig (a probe in the side view)
+  const leanOf = (() => { const R0: Rig = { ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, M0 = poseBones(R0, 90), memo = new Map<string, number>();
+    return (id: string): number => { let v = memo.get(id); if (v !== undefined) return v; const b = r0.bones.find((q) => q.id === id); if (!b) return 0;
+      const tipOf = (M: Map<string, number[]>) => { const kid = r0.bones.find((q) => q.parent === id) ?? b, m = M.get(kid.id)!; return boneTip(m as never, restAt(kid, 90).len)[0]; };
+      const M1 = poseBones({ ...R0, fw: { [id]: 10 / fwSign(b) } }, 90), d = tipOf(M1 as never) - tipOf(M0 as never); v = (d >= 0 ? 1 : -1) / fwSign(b); memo.set(id, v); return v; }; })();
+  const degAdd: Record<string, number> = {}; { const add = (id: string | undefined, d: number) => { if (id && d) degAdd[id] = (degAdd[id] ?? 0) + d * leanOf(id); };
+    add(bm.neck ?? bm.head, o.nDeg ?? 0); add(bm.chest, o.tDeg ?? 0);
+    if (o.hDeg && bm.hips) { const hb = r0.bones.find((q) => q.id === bm.hips)!, w = o.hDeg * leanOf(bm.hips) * fwSign(hb); degAdd[bm.hips] = (degAdd[bm.hips] ?? 0) + w / fwSign(hb); for (const t of [bm.thR, bm.thL]) { const tb = t ? r0.bones.find((q) => q.id === t) : undefined; if (tb) degAdd[tb.id] = (degAdd[tb.id] ?? 0) - w / fwSign(tb); } } }
   // blend in: the character as it is now, at the start
   const cur = rigOf(poseNode(s0, ch0, st))!, view0 = cur.view, p0 = pAt(st), turnK = 360 * Math.round((view0 - p0) / 360), vAt = (f: number) => pAt(f) + turnK, vBase = vAt(st);
   if (m0 > st) { for (const p of props) { const b = p.slice(6), v = p.startsWith("rig.f.") ? cur.fw?.[b] ?? 0 : cur.pose[b] ?? 0; s = setKey(s, charId, p, st, v); } s = setKey(setKey(setKey(s, charId, "rig.view", st, view0), charId, "rig.root.x", st, cur.root?.x ?? 0), charId, "rig.root.y", st, cur.root?.y ?? 0); }
@@ -195,11 +211,11 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
   const gOff = -(o.ground / 100) * H;
   for (const t of [...kts].sort((x, y) => x - y)) {
     const v = sampleT(t), f = Math.round(fr(t));
-    for (const p of props) { const b = p.slice(6), isF = p.startsWith("rig.f."), sl = slot.get(p)!, kk = OFFS[sl] ? (o[OFFS[sl]] as number) / 100 : 1; let val = (isF ? v.fw[b] : v.pose[b]) ?? 0; if (!o.footRot && (sl === "ftR" || sl === "ftL")) val = 0; s = setKey(s, charId, p, f, val * kk); }
+    for (const p of props) { const b = p.slice(6), isF = p.startsWith("rig.f."), sl = slot.get(p)!, kk = OFFS[sl] ? (o[OFFS[sl]] as number) / 100 : 1; let val = (isF ? v.fw[b] : v.pose[b]) ?? 0; if (!o.footRot && (sl === "ftR" || sl === "ftL")) val = 0; s = setKey(s, charId, p, f, val * kk + (isF ? degAdd[b] ?? 0 : 0)); }
     s = setKey(setKey(s, charId, "rig.root.x", f, v.rx), charId, "rig.root.y", f, v.ry + gOff);
-    if (!camOn) s = setKey(s, charId, "rig.view", f, vBase + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0));
+    if (!camOn) s = setKey(s, charId, "rig.view", f, fold(vBase + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0)));
   }
-  if (camOn) for (let f = m0; f <= end; f++) { const v = sampleT((f - m0) / k); s = setKey(s, charId, "rig.view", f, vAt(f) + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0)); }      // the camera moves: a view key every frame
+  if (camOn) for (let f = m0; f <= end; f++) { const v = sampleT((f - m0) / k); s = setKey(s, charId, "rig.view", f, fold(vAt(f) + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0))); }      // the camera moves: a view key every frame
   // BVH: ground the clip (its lowest foot over the motion stands on the ground line)
   if (src.kind === "bvh") {
     const gy = groundY(r0); let lowMax = -Infinity;
@@ -224,13 +240,13 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
       for (let i = 0; i <= N; i++) fwdT[i] = (tv * (i / k)) / M.len; }
   }
   if (o.root && (src.kind === "bvh" || (src.kind === "lib" && (src.anim.travel || src.anim.keys.some(([, p]) => p.go))))) {
-    const t0 = ch0.t, gs = Math.abs(t0.sx || 1), D = (H * 3000) / Math.max(50, o.zAmount);
+    const t0 = ch0.t, gs = Math.abs(t0.sx || 1), D = (H * 3000) / Math.max(1, o.zAmount), zOn = o.zOn && o.zAmount > 0;      // 3D-2: strength 0 = flat
     for (let i = 0; i <= N; i++) {
-      const pr = (pAt(m0 + i) * Math.PI) / 180, c = Math.cos(pr), sn = Math.sin(pr), sx = latT[i] * c + fwdT[i] * sn, depth = -latT[i] * sn + fwdT[i] * c, sc = o.zOn ? Math.max(0.2, Math.min(5, D / Math.max(1e-6, D - depth))) : 1, f = m0 + i;
+      const pr = (pAt(m0 + i) * Math.PI) / 180, c = Math.cos(pr), sn = Math.sin(pr), sx = latT[i] * c + fwdT[i] * sn, depth = -latT[i] * sn + fwdT[i] * c, sc = zOn ? Math.max(0.2, Math.min(5, D / Math.max(1e-6, D - depth))) : 1, f = m0 + i;
       s = setKey(s, charId, "t.x", f, t0.x + sx * gs * sc);
-      if (o.zOn) { s = setKey(setKey(setKey(s, charId, "t.sx", f, t0.sx * sc), charId, "t.sy", f, t0.sy * sc), charId, "t.y", f, t0.y + H * gs * (sc - 1)); }
+      if (zOn) { s = setKey(setKey(setKey(s, charId, "t.sx", f, t0.sx * sc), charId, "t.sy", f, t0.sy * sc), charId, "t.y", f, t0.y + H * gs * (sc - 1)); }
     }
-    if (m0 > st) { s = setKey(s, charId, "t.x", st, t0.x); if (o.zOn) s = setKey(setKey(setKey(s, charId, "t.sx", st, t0.sx), charId, "t.sy", st, t0.sy), charId, "t.y", st, t0.y); }
+    if (m0 > st) { s = setKey(s, charId, "t.x", st, t0.x); if (zOn) s = setKey(setKey(setKey(s, charId, "t.sx", st, t0.sx), charId, "t.sy", st, t0.sy), charId, "t.y", st, t0.y); }
   }
   // contact: planted feet stay where they stand (IK; never below the ground - a lowered body crouches), still hands stay put
   const W = (f: number): Aff => { const n = nodeAt(f), P = n.parent ? worldAff(s, s.nodes[n.parent], false) : ([1, 0, 0, 1, 0, 0] as Aff); return affMul(P, affOf(n.t)); };
@@ -265,6 +281,16 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     const bonesTouched = limbs.flatMap(([u, l, kd]) => (kd === "foot" && footOf(l) ? [u, l, footOf(l)!] : [u, l]));
     for (const b of bonesTouched) for (let i = 0; i <= N; i++) { s = setKey(s, charId, "rig.r." + b, m0 + i, out[i].pose[b] ?? 0); s = setKey(s, charId, "rig.f." + b, m0 + i, out[i].fw?.[b] ?? 0); }
   }
+  // 3D-2 Toe Roll: the toes stay flat on the floor while the heel lifts (Toe bend %), with toe bones (Bones tab / ＋ Add toe bones)
+  if (o.toeRoll !== false && twoAngles(r0)) {
+    const R0: Rig = { ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, MR = poseBones({ ...R0, view: 90 }, 90), bend = (o.toeBend ?? 60) / 100;
+    for (const sd of ["R", "L"]) {
+      const ft = bm["ft" + sd], toe = bm["toe" + sd]; if (!ft || !toe) continue; const tb = r0.bones.find((q) => q.id === toe)!, mt = MR.get(toe); if (!mt) continue;
+      const ground = boneTip(mt, restAt(tb, 90).len)[1], tol = (o.toeContact === false ? 0.02 : 0.08) * legL;
+      for (let i = 0; i <= N; i++) { const v = toeRollAt(rigOf(nodeAt(m0 + i))!, ft, toe, ground, tol, bend); s = setKey(s, charId, "rig.f." + toe, m0 + i, Math.round(v * 100) / 100); }
+      if (m0 > st) s = setKey(s, charId, "rig.f." + toe, st, 0);
+    }
+  }
   // camera tracking: the scene camera follows the character (smoothed; lead = looks ahead where it goes)
   if (o.track) {
     const X = (f: number) => { const w = W(f); return [w[4], w[5]]; }, a0 = X(st), dtc = 1 / fps, al = o.smooth > 0 ? 1 - Math.exp(-dtc / o.smooth) : 1, cam0 = s.camera;
@@ -278,7 +304,8 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
 export function clearMotion3D(s: Scene, charId: Id, f0: number, f1: number, track: boolean): Scene {
   const r0 = rigOf(s.nodes[charId]); if (!r0) return s;
   const tr0 = s.anim?.tracks[charId] ?? {}, sel: { id: Id; p: string; f: number }[] = [];
-  for (const p of [...PROPS(r0), "rig.view", "rig.root.x", "rig.root.y", "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: charId, p, f: q.f });
+  const bmc = boneMap(r0), toeP = TOES.map((k) => bmc[k]).filter(Boolean).map((t) => "rig.f." + t);
+  for (const p of [...PROPS(r0), ...toeP, "rig.view", "rig.root.x", "rig.root.y", "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: charId, p, f: q.f });
   if (track) for (const p of ["x", "y"]) for (const q of s.anim?.tracks[CAMK]?.[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: CAMK, p, f: q.f });
   return sel.length ? removeKeys(s, sel) : s;
 }

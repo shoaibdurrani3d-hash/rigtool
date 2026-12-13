@@ -147,7 +147,7 @@ export function zOf(rig: Rig, boneId: string): number {
 // along itself (its drawing and where its children start), never squashed across
 export const twoAngles = (r: Rig) => r.template === "biped";
 // +1 when the bone points up in the side view (a forward swing turns it clockwise there), -1 when it hangs down / points forward
-const fwSign = (b: Bone) => (Math.sin((restAt(b, 90).ang * Math.PI) / 180) < -0.3 ? 1 : -1);
+export const fwSign = (b: Bone) => (Math.sin((restAt(b, 90).ang * Math.PI) / 180) < -0.3 ? 1 : -1);
 // the turn a bone shows at view angle a (deg on screen, before the mirror)
 export function dispRot(rig: Rig, b: Bone, a: number): number {
   const side = rig.pose[b.id] ?? 0; if (!twoAngles(rig)) return side;
@@ -252,23 +252,26 @@ export function depthZ(rig: Rig, boneId: string): number {
 }
 // every bone's posed matrix (character space, unmirrored) at view angle a. A limb swung toward / away from the camera is foreshortened
 // along itself (its drawing and where its children start), never squashed across
+// (owner 2026-12-13 "make the character look fit") a hand / foot seen end-on keeps the line of its forearm / shin as drawn (its own
+// on-screen angle means nothing then: the shoe stood on its side), turning with its bone again as it comes round
 export function poseBones(rig: Rig, a: number): Map<string, Aff> {
   const by = new Map(rig.bones.map((b) => [b.id, b])), ev = effView(rig, a), rest = new Map<string, Aff>(), un = new Map<string, Aff>(), out = new Map<string, Aff>();
   const restOf = (b: Bone) => { let m = rest.get(b.id); if (!m) rest.set(b.id, (m = restWorld(restEff(b, ev.get(b.id)!)))); return m; };
   const two = twoAngles(rig), FS = new Map<string, number>(), W3 = new Map<string, M3>(), D3 = new Map<string, [number, number]>();
   const wOf = (b: Bone): M3 => { let w = W3.get(b.id); if (w) return w; const P = b.parent ? by.get(b.parent) : undefined; w = P ? mul3(wOf(P), q3(rig, b)) : rootPitch(rig); W3.set(b.id, w); return w; };      // the hips: their pitch (3D); their side turn stays an on-screen tilt
   const d3 = (b: Bone): [number, number] => { let q = D3.get(b.id); if (q) return q; { const e = ev.get(b.id)!, r = restEff(b, e), [th, l] = proj3(wOf(b), r.ang, e.a); q = [wrapD(th - r.ang), l]; } D3.set(b.id, q); return q; };      // [turn on screen from its rest, length factor]
+  const endTurn = (b: Bone) => { const [t, l] = d3(b), P = b.parent ? by.get(b.parent) : undefined; if ((b.role !== "hand" && b.role !== "foot") || !P) return t; const u0 = Math.max(0, Math.min(1, (l - 0.15) / 0.45)), u = u0 * u0 * (3 - 2 * u0), pt = d3(P)[0]; return pt + wrapD(t - pt) * u; };
   const fs = (b: Bone) => {
     let f = FS.get(b.id); if (f !== undefined) return f; f = 1;
     const ea = (ev.get(b.id)!.a * Math.PI) / 180;
     if (b.side !== "C") { const z = zOf(rig, b.id); if (z) f = 1 - 0.35 * Math.min(1, Math.abs(z)) * Math.abs(Math.cos(ea)); }
-    if (two && b.parent && (b.side !== "C" || b.role === "spine" || b.role === "chest" || b.role === "neck")) f *= Math.max(0.06, d3(b)[1]);      // swung toward / away from the camera: shorter (seen end-on almost a point, as it really looks; a floor keeps the matrix whole)
+    if (two && b.parent && b.role !== "hand" && b.role !== "foot" && (b.side !== "C" || b.role === "spine" || b.role === "chest" || b.role === "neck")) f *= Math.max(0.06, d3(b)[1]);      // (owner 2026-12-13 "make the character look fit": a hand / foot is a drawing that turns as one piece - squeezed along its bone it became a sliver when it pointed at the camera (kneeling / sitting / reaching seen from the front); its view drawing does the turning)      // swung toward / away from the camera: shorter (seen end-on almost a point, as it really looks; a floor keeps the matrix whole)
     FS.set(b.id, f); return f;
   };
   const posed = (b: Bone): Aff => {
     let m = un.get(b.id); if (m) return m;
     const P = b.parent ? by.get(b.parent) : undefined;
-    const rot = R(!two ? dispRot(rig, b, ev.get(b.id)!.a) : !P ? (rig.pose[b.id] ?? 0) + d3(b)[0] : d3(b)[0] - d3(P)[0]);      // each bone turns by its own projected turn minus its parent's (the hips: side tilt + their pitch seen)
+    const rot = R(!two ? dispRot(rig, b, ev.get(b.id)!.a) : !P ? (rig.pose[b.id] ?? 0) + d3(b)[0] : endTurn(b) - d3(P)[0]);      // each bone turns by its own projected turn minus its parent's (the hips: side tilt + their pitch seen)
     if (P) { const L = affMul(affInv(restOf(P)), restOf(b)), f = fs(P); m = affMul(affMul(posed(P), [L[0], L[1], L[2], L[3], L[4] * f, L[5]]), rot); }
     else { const [rx, ry] = rootAt(rig, a); m = affMul(T(rx, ry), affMul(restOf(b), rot)); }      // the body moved
     un.set(b.id, m); const f = fs(b); out.set(b.id, f === 1 ? m : affMul(m, [f, 0, 0, 1, 0, 0])); return m;
@@ -437,6 +440,7 @@ export function fixArmRests(r: Rig): Rig {
   }
   return hit ? { ...r, bones } : r;
 }
+const BENT = new WeakMap<object, Geom>();      // 3D-2: a shoe bent at its toe -> the drawing it was bent from
 const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (anything else on a shape = the user edited it)
 // a shape's drawing at view a, shape-set value sv, side (left = own left drawings when it has them)
 export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false, auto = false): Geom | null | undefined {
@@ -532,7 +536,7 @@ const DEPTH: Record<string, number> = { head: 0.9, neck: 0.55, spine: 0.55, root
 // (a shoe: as long as LEN x its height, never shorter than it is wide - the front width alone says little: cartoon shoes are drawn wide)
 const RIGID: Record<string, { k: number; fwd: number; len?: number }> = { foot: { k: 1, fwd: 0.4, len: 2.4 }, hand: { k: 0.8, fwd: 0.15 } };
 type TurnShape = { L: Aff; g: Geom; bx0: number; bx1: number; by0?: number; by1?: number };
-type TurnPart = { cx: number; W: number; k: number; fwd?: number; toe?: number; jx?: number; hair?: string; sy0?: number; sy1?: number };      // toe = which way the front drawing's toe points (+1 / -1: feet)      // fwd set = the whole part turns as one (hands, feet); sy0 / sy1 = the outline's top / bottom
+type TurnPart = { wd?: number; cx: number; W: number; k: number; fwd?: number; toe?: number; jx?: number; hair?: string; sy0?: number; sy1?: number };      // toe = which way the front drawing's toe points (+1 / -1: feet)      // fwd set = the whole part turns as one (hands, feet); sy0 / sy1 = the outline's top / bottom
 const AUTOG = new WeakSet<object>();
 const HAIRF = new Map<string, Paint>();
 const mixHex = (a: string, b: string, u: number) => { const p = (h: string) => { const x = h.replace("#", ""), f = x.length === 3 ? x.split("").map((q) => q + q).join("") : x.slice(0, 6); return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16) || 0); }; const A = p(a), B = p(b); return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * u).toString(16).padStart(2, "0")).join(""); };
@@ -546,7 +550,7 @@ export const frontOnly = (d: ShapeDraw | null): boolean => !d || (!d.sets?.lengt
 const TURNED = new WeakMap<object, Map<string, Geom | null>>();
 // the shape's drawing seen from view a (0 front .. 180 back; the mirrored side is the renderer's flip): null = out of sight
 export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
-  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + P.k + "|" + (P.fwd ?? "") + "|" + (P.toe ?? "") + "|" + (P.jx?.toFixed(2) ?? "") + "|" + (P.sy0 ?? "") + "|" + (P.sy1 ?? "") + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
+  const key = Math.round(a * 4) / 4 + "|" + P.cx.toFixed(2) + "|" + P.W.toFixed(2) + "|" + (P.wd?.toFixed(2) ?? "") + "|" + P.k + "|" + (P.fwd ?? "") + "|" + (P.toe ?? "") + "|" + (P.jx?.toFixed(2) ?? "") + "|" + (P.sy0 ?? "") + "|" + (P.sy1 ?? "") + "|" + sh.L.map((v) => v.toFixed(3)).join(",");
   let c = TURNED.get(sh.g); if (!c) TURNED.set(sh.g, (c = new Map())); if (c.has(key)) return c.get(key)!;
   const r = (a * Math.PI) / 180, cv = Math.cos(r), sv = Math.sin(r), D = P.W * P.k, sw = (sh.bx1 - sh.bx0) / 2, mx = (sh.bx0 + sh.bx1) / 2;
   let T: Aff;
@@ -555,9 +559,11 @@ export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
     const px = P.jx ?? P.cx; T = [f, 0, 0, 1, px - f * px + P.fwd * D * sv, 0]; }      // round the wrist / ankle (the joint stays, the toe turns about it)      // a hand / foot: one piece, the toe forward
   else if (sw >= 0.7 * P.W || (P.sy0 !== undefined && sh.by0 !== undefined && sh.by1 !== undefined && (P.sy0 - sh.by0 > 0.25 * (sh.by1 - sh.by0) || sh.by1 - P.sy1! > 0.25 * (sh.by1 - sh.by0)))) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
   else {
-    const u = Math.max(-1, Math.min(1, (mx - P.cx) / Math.max(1e-6, P.W))), th = Math.abs(u) > 0.85 ? Math.sign(u) * Math.PI / 2 : Math.asin(u);
-    const vis = Math.cos(th + r); if (vis < -0.08) { c.set(key, null); return null; }      // round the far side
-    const nx = P.cx + P.W * Math.sin(th) * cv + D * Math.cos(th) * sv, f = Math.max(0, Math.min(1, (vis + 0.08) / (Math.max(0.3, Math.cos(th)) + 0.08)));      // narrows to nothing as it goes out of sight (no pop at the edge)
+    const u = Math.max(-1, Math.min(1, (mx - P.cx) / Math.max(1e-6, P.wd ?? P.W))), th = Math.abs(u) > 0.85 ? Math.sign(u) * Math.PI / 2 : Math.asin(u);
+    // (owner 2026-12-13 "make the character look fit": a front detail reached the outline exactly at the side view and stayed as a sliver
+    // there - the strings / pocket / mouth as lines beside the hoodie / face): out of sight just before the edge (where it is end-on anyway)
+    const vis = Math.cos(th + r); if (vis < 0.12) { c.set(key, null); return null; }      // round the far side
+    const Wd = P.wd ?? P.W, nx = P.cx + Wd * Math.sin(th) * cv + Wd * Math.min(P.k, 0.7) * Math.cos(th) * sv, f = Math.max(0, Math.min(1, (vis - 0.12) / (Math.max(0.3, Math.cos(th)) - 0.12)));      // narrows to nothing as it goes out of sight (no pop at the edge)
     T = [f, 0, 0, 1, nx - f * mx, 0];
   }
   const G = affMul(affMul(affInv(sh.L), T), sh.L), sp = pathsOf(sh.g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((n) => ({ x: G[0] * n.x + G[2] * n.y + G[4], y: G[1] * n.x + G[3] * n.y + G[5], ix: G[0] * n.ix + G[2] * n.iy, iy: G[1] * n.ix + G[3] * n.iy, ox: G[0] * n.ox + G[2] * n.oy, oy: G[1] * n.ox + G[3] * n.oy })) }));
@@ -592,7 +598,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const Ln = top ? L : affMul(L, affOf(n.t));      // this node's drawing -> the part's own space (the part's own transform left out)
       if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv, Ln, P, false)); return; }
       let d = drawOf(n);
-      if (!d && P && n.kind === "shape" && Math.abs(pa.a) > 0.5) { const nd: ShapeDraw = { views: { 0: n.geom } }; n = { ...n, extra: { ...(n.extra as object), ...nd } as never }; put(n); d = nd; }      // keep the front drawing (it turns from it)
+      if (!d && P && n.kind === "shape" && Math.abs(pa.a) > 0.5) { const nd: ShapeDraw = { views: { 0: BENT.get(n.geom) ?? n.geom } }; n = { ...n, extra: { ...(n.extra as object), ...nd } as never }; put(n); d = nd; }      // keep the front drawing (it turns from it)
       if (!d) return;
       const left = mirror !== pa.mirror, cur = editTarget(d, pa.a, sv, left), dd = d;
       const auto = !!P && frontOnly(d) && Math.abs(pa.a) > 0.5, autoG = auto ? (() => { const g0 = drawingAt(dd, pa.a, sv, left, rig.morph !== "swap"); if (!g0) return g0; const b = xBounds(Ln, g0), y = yBounds(Ln, g0); return turnGeom({ L: Ln, g: g0, bx0: b[0], bx1: b[1], by0: y[0], by1: y[1] }, P!, pa.a); })() : undefined;
@@ -635,13 +641,18 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         if (n.kind === "group") { n.children.forEach((q) => sil(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;
         const [a0, a1] = xBounds(Ln, g); if (a1 - a0 < 0.7 * (x1 - x0)) return; const [b0, b1] = yBounds(Ln, g); sy0 = Math.min(sy0, b0); sy1 = Math.max(sy1, b1); };
       if (!rg) sil(c, [1, 0, 0, 1, 0, 0], true);
+      // the surface the details sit on: the narrowest big shape (a face inside hair + ears, a hoodie front) - details turn round IT
+      let wd = Infinity; const big = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
+        if (n.kind === "group") { n.children.forEach((q) => big(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;
+        const [a0, a1] = xBounds(Ln, g); if (a1 - a0 >= 0.55 * (x1 - x0)) wd = Math.min(wd, (a1 - a0) / 2); };
+      if (!rg) big(c, [1, 0, 0, 1, 0, 0], true);
       let hair: string | undefined, hy = Infinity;      // a head: its hair = the topmost solid-coloured shape (its colour covers the back of the head)
       if (b?.role === "head") { const top = (id: Id, L: Aff, t0: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = t0 ? L : affMul(L, affOf(n.t));
           if (n.kind === "group") { n.children.forEach((q) => top(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom), f = (n.extra as { fill0?: Paint } | undefined)?.fill0 ?? n.fill; if (!g || f?.type !== "solid") return;
           const [y0] = yBounds(Ln, g); if (y0 < hy) { hy = y0; hair = f.color; } };
         top(c, [1, 0, 0, 1, 0, 0], true); }
       const jx = part ? affInv(partBind(rig, part))[4] : (x0 + x1) / 2, toe = rg?.len ? ((x0 + x1) / 2 - jx > 0.2 * (x1 - x0) ? 1 : (x0 + x1) / 2 - jx < -0.2 * (x1 - x0) ? -1 : undefined) : undefined;      // only a shoe clearly turned out (a round / symmetric foot keeps the plain turn)      // a foot: the toe is the side the shoe reaches past its ankle
-      return { cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd, jx } : {}), ...(toe ? { toe } : {}), ...(hair ? { hair } : {}), ...(isFinite(sy0) ? { sy0, sy1 } : {}) };
+      return { ...(isFinite(wd) && wd < 0.97 * (x1 - x0) / 2 ? { wd } : {}), cx: (x0 + x1) / 2, W: (x1 - x0) / 2, k: kk, ...(rg ? { fwd: rg.fwd, jx } : {}), ...(toe ? { toe } : {}), ...(hair ? { hair } : {}), ...(isFinite(sy0) ? { sy0, sy1 } : {}) };
     };
     // sprite switch (hands / feet, core/sprites.ts): the chosen sprite in the part's slot shapes, its own shapes hidden; 0 = back to them
     const spritePass = (c: Id): boolean => {
@@ -698,6 +709,23 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         }
         skinPart(get, put, p.node, affMul(affMul(br, partBind(rig, p)), F), affMul(affMul(bm, partBind(rig, p)), F), bones, p.skin.soft, chain, o.mesh);
       }
+    }
+    // 3D-2 toe bone: a shoe bends at the ball by its toe bone's turn (Toe Roll keeps the toes flat on the floor while the heel lifts); the
+    // shoe keeps its own drawing / turn for the view, only the part past the ball turns with the toe (a short soft zone at the ball)
+    for (const p of rig.parts) {
+      const fb = rig.bones.find((q) => q.id === p.bone); if (fb?.role !== "foot") continue;
+      const toe = rig.bones.find((q) => q.parent === fb.id && /toe/i.test(q.id + " " + q.name)); if (!toe) continue;
+      const mf = M.get(fb.id), mt = M.get(toe.id); if (!mf || !mt) continue;
+      const ea = ev.get(fb.id)?.a ?? a; let rel = wrapD(boneAngle(mt) - boneAngle(mf) - (restAt(toe, ea).ang - restAt(fb, ea).ang));
+      if (Math.abs(rel) < 0.3) { const back = (nid: Id) => { const n = get(nid); if (!n) return; if (n.kind === "group") { n.children.forEach(back); return; } if (n.kind === "shape" && BENT.has(n.geom)) put({ ...n, geom: BENT.get(n.geom)! }); }; back(p.node); continue; }
+      const fl = Math.hypot(mf[0], mf[1]) || 1; let px = mt[4], dx = mf[0] / fl; const py = mt[5], dy = mf[1] / fl; if (mirror) { px = -px; dx = -dx; rel = -rel; }
+      const zone = Math.max(2, 0.3 * restAt(toe, ea).len), rr = (rel * Math.PI) / 180;
+      const bendP = (x: number, y: number): [number, number] => { const sp = (x - px) * dx + (y - py) * dy; if (sp <= 0) return [x, y]; const u = Math.min(1, sp / zone), w = u * u * (3 - 2 * u), t = rr * w, c = Math.cos(t), sn = Math.sin(t); return [px + (x - px) * c - (y - py) * sn, py + (x - px) * sn + (y - py) * c]; };
+      const walkB = (nid: Id, W: Aff) => { const n = get(nid); if (!n || !n.visible) return; const Wn = affMul(W, affOf(n.t));
+        if (n.kind === "group") { n.children.forEach((q) => walkB(q, Wn)); return; } if (n.kind !== "shape") return;
+        const g0 = BENT.get(n.geom) ?? n.geom, Wi = affInv(Wn), sp = pathsOf(g0).map((q) => ({ closed: q.closed, nodes: q.nodes.map((v) => { const X = Wn[0] * v.x + Wn[2] * v.y + Wn[4], Y = Wn[1] * v.x + Wn[3] * v.y + Wn[5], [bx, by] = bendP(X, Y), h = (hx: number, hy: number) => { const [ax, ay] = bendP(X + Wn[0] * hx + Wn[2] * hy, Y + Wn[1] * hx + Wn[3] * hy); return [Wi[0] * (ax - bx) + Wi[2] * (ay - by), Wi[1] * (ax - bx) + Wi[3] * (ay - by)]; }, [ix, iy] = h(v.ix, v.iy), [ox, oy] = h(v.ox, v.oy); return { x: Wi[0] * bx + Wi[2] * by + Wi[4], y: Wi[1] * bx + Wi[3] * by + Wi[5], ix, iy, ox, oy }; }) }));
+        const ev2 = (g0.type === "path" && g0.evenodd) || undefined, g2: Geom = { type: "path", d: toD(sp), ...(ev2 ? { evenodd: true } : {}) }; DERIVED.add(g2); BENT.set(g2, g0); put({ ...n, geom: g2 }); };
+      const pn = get(p.node); if (pn) walkB(p.node, [1, 0, 0, 1, 0, 0]);
     }
     // draw order: the view's own order, then the limbs that swing in front of / behind the body
     let cur = get(id) as typeof ch, ordAll = rig.order; const slot = nearestSlot(a);
@@ -940,7 +968,10 @@ export function bindToNearest(s: Scene, charId: Id): Scene {
 // before it
 export function autoOrder(rig: Rig, slot: Slot, kids: Id[]): Id[] | undefined {
   if (rig.template !== "biped") return undefined;
-  const keys = bipedOrder((k) => k)[slot] ?? [], bi = new Map(keys.map((k, i) => [k, i])), boneOf = new Map(rig.parts.map((p) => [p.node, p.bone]));
+  // (owner 2026-12-13 "make the character look fit") from the back, arms hanging at the sides overlap the body's edges as from the front (the
+  // front-drawn sleeves over the hoodie): behind it, the back covered their tops and they stuck out from under it, splayed
+  const back = ["thR", "shR", "ftR", "thL", "shL", "ftL", "hips", "chest", "head", "face", "uaR", "faR", "haR", "uaL", "faL", "haL"];
+  const keys = slot === 180 ? back : bipedOrder((k) => k)[slot] ?? [], bi = new Map(keys.map((k, i) => [k, i])), boneOf = new Map(rig.parts.map((p) => [p.node, p.bone]));
   const rankOf = (b: string | undefined) => (b === undefined ? undefined : bi.get(b === "neck" ? "chest" : b));
   if (!kids.some((k) => rankOf(boneOf.get(k)) !== undefined)) return undefined;
   let last = -1; const r = new Map<Id, number>();

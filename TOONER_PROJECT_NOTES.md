@@ -2359,3 +2359,26 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Tests: unit boneMap (3), tooner3d (3), lib3d updated (own motions); browser a3dlbones (17 checks).
   - Not done: finger poses (our biped has no finger bones - hand pictures switch on Pose › Hands & feet; 3D-5), shoulders that shrug with
     the arms (they stay at rest), a skinned torso over a multi-bone spine in the example (the torso art rides the lowest, long spine bone; a smooth binding over the 3 bones mangled the layered hoodie, so not used). Non-looping motions now start with Loops 1 (they played twice).
+
+### 3D-2 2026-12-13 Body tab + toe bones, and the Ben fit round (owner: "yes build 3D-2 as drawn, and make the charactor look better on rig ... so many issues with legs and hands I have seen in your images")
+  - Mockup first (owner asked why mockups stopped: from now on every step = mockup -> OK -> build): scratchpad m3d2/3d2_mock.png; OK "as drawn".
+  - FIT ROUND (core/rig.ts, every character, checked on Ben with 7 poses x 5 views - scratchpad fit/before-* / after-*):
+    hands / feet are no longer squeezed along their bone when they point at the camera (the sliver shoes / tiny hands kneeling, sitting,
+    reaching from the front); a hand / foot seen end-on keeps its forearm / shin line (endTurn) and turns with its bone again as it comes
+    round (no pops: motionViews passes); from the back the arms overlap the body's edges like from the front (autoOrder 180: they were
+    behind it and stuck out from under the hoodie); front details (strings, pocket, mouth) go out of sight just before the outline
+    (vis < 0.12) instead of staying as slivers beside the hoodie / face at the side views; details turn round the narrowest big shape
+    (TurnPart.wd: the face inside hair + ears) at 0.7 depth (the mouth no longer slides off the cheek at 3/4).
+    Tried and dropped: a 30 % minimum on-screen length for limbs pointing at the camera (spin pops while turning, no real gain).
+  - Body tab (motion3dPanel BodyTab): Motion Offset in DEGREES (M3Opts nDeg / tDeg / hDeg, + = forward; probed per bone in the side view;
+    Hip tilts the pelvis and the thighs take it back) + presets As made / Uphill (4 / 8 / -6) / Downhill / Proud / Tired - toned down from the mockup's numbers: with the legs kept, Hip 8 + Torso 14 leaned 22°; Depth: Enable Z Axis +
+    Strength 0 - 600 (0 = flat) + 0 / 50 / 300 / 600; Feet: Foot Rotation, Toe Roll + Toe bend %, Foot Contact on the toe tip; Back
+    Character Auto / On / Off (M3Opts.back; Off folds views past the side to the front half); ↺ Reset. Old bands keep their % offsets.
+  - Toe bones (core/toes.ts): boneMap TOES slots toeR / toeL (by name or the one child of a foot); addToeBones = a toe at the ball of each
+    foot (measured from the shoe's side view: 68 % of its reach, on the sole); applyRigs bends the shoe drawing past the ball by the toe's
+    turn (BENT map keeps the unbent drawing); applyMotion3D Toe Roll keys rig.f.<toe> every frame (toeRollAt: flat while the heel is up
+    and the toe touches). Bones tab: Toe R / Toe L + ＋ Add toe bones. The ready-made Base character gets toe bones.
+  - ▶ Examples 26: Ben x3 with toe bones - Toe Roll walk, Uphill walk (4 / 8 / -6), Walk Toward Camera Z 600. Guides: m3-body (7 options) + toe row in
+    m3-bones (old alias m3-body -> m3 removed). Tests: unit body3d2 (3); browser a3d2body (13); a3dlbones updated (toes mapped now).
+  - Not done: a toe-on / 3-4 shoe drawing (still the profile narrowed at 3/4), limbs pointing straight at the camera still look short /
+    folded from the front, the kneeling back shoe from the front still stands on its side.

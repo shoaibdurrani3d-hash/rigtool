@@ -27,6 +27,7 @@ import * as VG from "../core/voiceGen";
 import * as M3 from "../core/motion3d";
 import { toLib3D } from "../core/lib3d";
 import { fullBodySkeleton, stickmanSkeleton } from "../core/skelVariants";
+import { addToeBones } from "../core/toes";
 import { setSpr } from "../core/head360Edit";
 import { ensureFx, propOf } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
@@ -401,6 +402,19 @@ export const CHAR_EXAMPLES: CharExample[] = [
     });
     s = note(s, "OUR 3D LIBRARY ON ANY BIPED (3D-L): the same motions - Turn Around, Polite Bow (seen from the side), Hug (3/4), Dance Bounce - on the same art with 3 skeletons: the person skeleton, a stickman and a full body with a 3-bone spine and shoulders.\nSelect one › Import 3D Motion (🎥) › Bones: what was found automatically (change a slot if you like). The spine bones share the bow; the shoulders stay at rest.");
     return { scene: s, select: ids[2] }; } },
+  { id: "m3body", title: "26 · Body tab + toe bones: toe roll in a walk, an uphill walk (offsets), walking toward the camera (Z 600)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 120 } };
+    const L3 = toLib3D(LIB as unknown as MotionLib), ids: Id[] = [];
+    // what Import 3D Motion › Body puts on the timeline: Ben with toe bones (Bones › ＋ Add toe bones) walking from the side with Toe Roll,
+    // the same walk uphill (the Uphill preset: Hip 4, Torso 8, Neck -6), and Walk Toward Camera with Z strength 600
+    ([["Toe roll", 0.2, "walk", { proj: 90 }], ["Uphill", 0.5, "walk", { proj: 90, hDeg: 4, tDeg: 8, nDeg: -6 }], ["Z 600", 0.8, "t3_walkto", { proj: 0, zOn: true, zAmount: 600 }]] as [string, number, string, Partial<M3.M3Opts>][]).forEach(([nm, x, anim, o]) => {
+      const a = addLayeredCharacter(s); s = addToeBones(a.scene, a.id); const id = a.id; ids.push(id);
+      s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben · " + nm, t: { ...s.nodes[id].t, x: s.frame.w * x, y: s.frame.h * (anim === "t3_walkto" ? 0.62 : 0.95), sx: s.nodes[id].t.sx * (anim === "t3_walkto" ? 0.55 : 1), sy: s.nodes[id].t.sy * (anim === "t3_walkto" ? 0.55 : 1) } } } };
+      const src: M3.M3Source = { kind: "lib", anim: L3.anims.find((q) => q.id === anim)! }, oo: M3.M3Opts = { ...M3.M3_DEFAULT, root: anim === "t3_walkto", loops: anim === "t3_walkto" ? 4 : 4, blend: 0, ...o, start: 0 }, r = M3.applyMotion3D(s, id, src, oo);
+      s = setRig(r.scene, id, (q) => ({ ...q, m3: { bands: [...(q.m3?.bands ?? []), { id: "m3" + anim + nm, name: M3.sourceName(src), src: { kind: "lib", id: anim, d3: true }, o: oo, start: r.start, end: r.end }] } }));
+    });
+    s = note(s, "BODY TAB + TOE BONES (3D-2): left - a walk with Toe Roll (the toes stay on the floor and the shoe bends as the heel lifts); middle - the same walk with the Uphill offsets (Hip 4, Torso 8, Neck -6); right - Walk Toward Camera with Z strength 600.\nSelect one › 🎥 Import 3D Motion › Body to change them; Bones › Toe R / Toe L are the toe bones (＋ Add toe bones on your own character).");
+    return { scene: s, select: ids[0] }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {
