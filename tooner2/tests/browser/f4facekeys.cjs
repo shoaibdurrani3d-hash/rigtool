@@ -83,10 +83,11 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const st = await S(async () => (await import("/src/ui/facePuppet.tsx")).useFP.getState().state); const hxP = (await rig()).hx;
   await p.keyboard.press("Space"); await wait(150);
   ok(st === "preview" && hxP > 0.5 && Math.abs((await rig()).hx - hx0) < 1e-6, `(11) Puppet preview: the mouse at the top right turns the head (hx ${hxP.toFixed(2)}); Space stops and the face comes back`);
-  // (12) Ctrl+Enter = record from frame 40: keys every frame, one undo
+  // (12) Ctrl+Enter = record from frame 40 (Record as a clip off here: keys every frame, thinned, one undo - the clip way is f6fclip)
+  await p.click('[data-editor="fpup"] [data-fp="asclip"]'); await wait(80);
   await p.keyboard.press("Control+Enter"); for (let i = 0; i < 8; i++) { await p.mouse.move(1500 - i * 150, 200 + i * 60, { steps: 3 }); await wait(60); } await wait(200); await p.keyboard.press("Escape"); await wait(300);
   k = await keys("rig.hx"); const recK = k.filter((q) => q.f >= 40), hist = await S(() => { const h = window.__t2.useApp.getState().history; return (h.past || h.undo || []).map((q) => q.label).slice(-2); });
-  ok(recK.length >= 2 && recK.some((q) => q.v > 0.3) && recK.some((q) => q.v < 0), `(12) Record: the head turn keyed from frame 40 (${recK.length} keys after thinning) - undo: ${JSON.stringify(hist)}`);
+  ok(recK.length >= 2 && recK.some((q) => q.v > 0.3) && recK.some((q) => q.v < 0), `(12) Record (as keys): the head turn keyed from frame 40 (${recK.length} keys after thinning) - undo: ${JSON.stringify(hist)}`);
   await p.click('[data-editor="fpup"] .guide-btn'); await wait(200); ok(/Face Puppet/.test(await p.textContent("body")) && /Blend data on next recording/.test(await p.textContent("body")), "(13) the 📖 guide opens on the Face Puppet");
   ok(!errs.length, "no page errors " + errs.join(" | "));
   console.log(fails ? fails + " FAILED" : "all ok"); await b.close(); process.exit(fails ? 1 : 0);

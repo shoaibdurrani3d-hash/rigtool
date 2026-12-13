@@ -2216,3 +2216,19 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Tests: unit lips (5), browser f5lips (11: import a made voice WAV, sync, key O by hand -> the O drawing shows, text lips, timeline rows
     + double-click, clip drag carries lips, step / delete, guide).
   - Not done: microphone recording, text-to-speech, a lip key strength.
+
+### F6 2026-12-13 Facial Clip as one clip on the timeline (owner: "continue with the Facial Clip as one clip on the timeline"; CTA Facial Clip
+### master track: Face Puppet clips with Head / Face / Eye data; "keys within the clip range will be overridden by facial expression keys added later")
+  - core/faceClips.ts: FClip { id, char, name, at, len, speed?, loop?, keys (own frames from 0) } in anim.fclips; durOf = len*loop/speed;
+    localFrame (loops by %); clipFromFrames (thinned: unchanged values not repeated); clipVals (newest clip first; a value whose own
+    track has keys inside the clip's range is the track's; outside every clip a never-keyed value = 0); breakFClip (bakes loops / speed,
+    two clips at f); flattenFClip (bakes into the tracks, keys in the range replaced, optional reduce); add / set / remove.
+  - anim.ts applyPose: after the tracks, every character's clips set their values (setProp) - before applyRigs.
+  - ui/facePuppet.tsx: "Record as a clip" (default on; off = keys like before); the recorder now samples AFTER each frame step and shows
+    those values (what you see = what is kept); the take -> "Puppet take N" clip (one undo); 🎬 Facial clips list (rename, frames, Speed %,
+    Loops, ⇥ To playhead, ✂ Break, ⇣ Flatten to keys (reduceKeys 0.02), ✕ Delete; click = pick); the Space / Ctrl+Enter keys now also
+    work while a checkbox / slider of the window has focus (only text fields block them).
+  - Timeline: "🎬 Facial Clip" row (group Facial Clip) with the clip bars (name, loop marks, picked = gold): drag = move, right edge =
+    loops (quarter steps), Ctrl + edge = speed, double-click = the Face Puppet window with the clip picked.
+  - ▶ Examples 19: the Talk take is now one clip (frames 86-135). Guide an-facepuppet: + Record as a clip, + Facial clips options.
+  - Tests: unit faceClips (4), browser f6fclip (13 checks), f4facekeys (12) records with the clip option off.

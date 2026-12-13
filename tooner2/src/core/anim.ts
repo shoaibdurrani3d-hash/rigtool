@@ -11,6 +11,7 @@ import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow, calloutOf } from "./callout";
 import { PHYS } from "./mods";
 import { parseD, toD } from "./paths";
+import { clipVals, type FClip } from "./faceClips";
 
 export type Ease = "linear" | "ease" | "hold";
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
@@ -19,7 +20,7 @@ export type FxKind = "overshoot" | "elastic" | "bounce" | "anticipate" | "smooth
 export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number }
 export interface Key { f: number; v: number | string; i?: "linear" | "ease"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
 export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string; mb?: boolean }
-export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
+export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number; fclips?: import("./faceClips").FClip[] }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
 // "geom.d" = the outline of a path shape (round 8e: liquify motion record / shape keys) - it morphs between keys with the same points
 export const PROPS: { id: string; label: string; kind: "num" | "color" | "path"; step?: number }[] = [
   { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
@@ -231,6 +232,11 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
       depthNeighbours.set(rn, [at(fi - k), at(fi + k)]);
     }
   }
+  // F6: facial clips (Face Puppet takes) drive their face values while they play (a value keyed inside a clip's range keeps its keys)
+  if (A.fclips?.length) { const by = new Map<Id, FClip[]>(); for (const c of A.fclips) by.set(c.char, [...(by.get(c.char) ?? []), c]);
+    for (const [cid, cl] of by) { const n0 = (nodes ?? out.nodes)[cid]; if (!n0 || (keep && !keep.has(rootOf(out, cid)))) continue; let n = n0;
+      for (const [p, v] of Object.entries(clipVals(cl, fOf(cid), A.tracks[cid]))) if (getProp(n, p) !== v) n = setProp(n, p, v);
+      if (n !== n0) { nodes ??= { ...out.nodes }; nodes[cid] = n; } } }
   return applyRigs(applyFollow(nodes ? { ...out, nodes } : out), keep);      // callout labels that follow a moving target; characters posed by their rigs
 }
 // layers hidden at frame f by their in / out points or by another layer's solo (for drawing only: the document keeps them visible)

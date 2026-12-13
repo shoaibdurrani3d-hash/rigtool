@@ -21,6 +21,7 @@ import { autoFitPerson } from "../ui/charEditor";
 import { quickSetup, setHeadTurn } from "../core/head360Edit";
 import * as FK from "../core/faceKeys";
 import * as LP from "../core/lips";
+import * as FC from "../core/faceClips";
 import { setSpr } from "../core/head360Edit";
 import { ensureFx, propOf } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
@@ -303,9 +304,10 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = FK.keyFrameDv(s, id, 50, mouth, frown);      // the mouth's ends bent down, its middle up: a frown arch at the angry frame (a Deform key)
     s = FK.applyTemplate(s, id, 68, tpl("Sad"), 1); s = FK.keyMany(s, id, 68, { "rig.hx": 0, "rig.hy": -0.6, ...(hb ? { ["rig.r." + hb]: 0 } : {}) }); s = FK.resetAll(s, id, 68, "both");
     s = FK.defaultKey(s, id, 84);
-    // what the 🎎 Face Puppet records: the Talk preset driven by a mouse path (keys every 2 frames here, like a thinned take)
+    // what the 🎎 Face Puppet records: the Talk preset driven by a mouse path - one facial clip
     const talk = FK.PROFILES.Comic[0];
-    for (let f = 86; f <= 134; f += 2) { const t = (f - 86) / 24; s = FK.keyMany(s, id, f, FK.puppetVals(s, id, talk.feats, talk.w ?? {}, talk.base, { x: 0.7 * Math.sin(t * 2.2), y: 0.35 * Math.sin(t * 3.1), speed: f < 126 ? 1.2 : 0, t: t + 0.11 })); }
+    const take: Record<string, number>[] = []; for (let f = 86; f <= 134; f++) { const t = (f - 86) / 24; take.push(FK.puppetVals(s, id, talk.feats, talk.w ?? {}, talk.base, { x: 0.7 * Math.sin(t * 2.2), y: 0.35 * Math.sin(t * 3.1), speed: f < 126 ? 1.2 : 0, t: t + 0.11 })); }
+    s = FC.addFClip(s, FC.clipFromFrames(id, "Puppet take 1", 86, take));      // F6: the take as ONE clip on the 🎬 Facial Clip row
     s = FK.defaultKey(s, id, 144);
     s = note(s, "FACE KEY EDITOR + FACE PUPPET (Animate) - select him, Ctrl+K = 😀 Face Key Editor: Morph (pick features on the dummy, drag in the pane),\nTemplate (Happy, Sad...) × strength, Detail Settings, Default Key, Head Orientation / Tilting, Transform / Deform one feature at a frame.\n🎎 Face Puppet: Talk / Laugh... + the mouse (Space = preview, Ctrl+Enter = record). Play: Happy, Surprise (mouth stretched), Angry, Sad, then a puppet take.");
     return { scene: s, select: id }; } },

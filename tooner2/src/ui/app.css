@@ -1029,3 +1029,14 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .lip-lbl { position: absolute; top: 1px; font: 600 9px sans-serif; color: #ffd6a0; pointer-events: none; white-space: nowrap; }
 .au-bar.voice { background: rgba(255, 170, 80, .22); border-color: #c98a3a; pointer-events: none; }
 .lips-pv { cursor: pointer; }
+/* F6 facial clips */
+.fclip-lane { position: relative; }
+.fc-bar { position: absolute; top: 2px; bottom: 2px; background: linear-gradient(#3e7a5a, #2e5f45); border: 1px solid #6fd39c; border-radius: 4px; color: #e8fff1; font-size: 10px; line-height: 15px; padding: 0 8px 0 5px; overflow: hidden; white-space: nowrap; cursor: grab; box-sizing: border-box; }
+.fc-bar.on { border-color: #ffd27a; box-shadow: 0 0 0 1px #ffd27a; }
+.fc-bar span { pointer-events: none; } .fc-loop { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255,255,255,.6); pointer-events: none; }
+.fc-edge { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; background: rgba(255,255,255,.25); }
+.fp-clips { display: flex; flex-direction: column; gap: 4px; }
+.fp-clip { border: 1px solid #3a4258; border-radius: 5px; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+.fp-clip.on { border-color: #ffd27a; background: #23283a; }
+.fp-cname { flex: 1; min-width: 0; background: #1b1e27; color: inherit; border: 1px solid #3a4258; border-radius: 3px; padding: 1px 4px; font: inherit; }
+.fp-cnums { gap: 8px; align-items: center; } .fp-cnums input { width: 52px; margin: 0 2px; }
