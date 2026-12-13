@@ -24,7 +24,7 @@ import { spriteSetOf } from "../core/sprites";
 import { BrushPanel } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
-import { Motion3DSide, Motion3DWidget, useM3 } from "../ui/motion3dPanel";
+import { Anim3DCards, Import3DPanel, useM3 } from "../ui/motion3dPanel";
 import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
 import { LayerManagerPanel } from "../ui/layerManager";
@@ -616,17 +616,14 @@ export function fitTemplate(s: Scene, charId: Id, template: string): Scene {
 }
 setCharMakers({ fit: fitTemplate, importSvg: importCharacter, rigSel: rigSelection, partViews: PartViews, studio: (cid) => { setCharMode("edit"); requestAnimationFrame(() => openStudio(cid)); } });
 turnSlots.canvas = CanvasTurn;
-turnSlots.extra.push(Motion3DWidget);      // V5.1: the 3D widget floats on the main canvas while 3D Motion is open
-// V5.1: 3D Motion's settings take the right sidebar while it is open (Character mode); its Pose tab carries Pose mode's own cards
-function RightM3({ fallback }: { fallback: React.ReactNode }) {
-  const open = useM3((q) => q.open), mode = useApp((s) => s.mode);
-  if (!open || mode !== "character") return <RightDock base={fallback} />;      // F1: the Layer Manager docks on the right too
-  return <div className="t2-m3right"><Motion3DSide poseCards={null} /></div>;
-}
+// 3D-1: the V5.1 3D widget on the canvas and the 3D Motion sidebar are retired - the 🎥 Import 3D Motion window replaces them
+function RightM3({ fallback }: { fallback: React.ReactNode }) { return <RightDock base={fallback} />; }      // F1: the Layer Manager docks on the right
 rightSlot.C = RightM3;
 // F1: the 🗂 Layer Manager window in Character mode (the head's layers + masks; the same window as in Animate)
 registerEditors("character", [
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "ch-headlayers", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, w: 390, h: 620 },
+  // 3D-1: Cartoon Animator's Import 3D Motion window (opens linked when a 3D motion is dropped on a character: Pose › Animation 3D)
+  { id: "m3d", title: "Import 3D Motion", icon: "🎥", guide: "m3-import", Body: () => <Import3DPanel />, tool: false, at: "right", off: [-12, 40], rail: true, w: 336, h: 760 },
   { id: "h360", title: "360 Head Creator", icon: "🔄", guide: "ch-head360", Body: () => <Head360Panel />, at: "left", w: 340, h: 680 },      // F2: its canvas tool is the 🔄 tool
   { id: "fas", title: "Facial Animation Setup", icon: "🙂", guide: "ch-facesetup", Body: () => <FaceSetupPanel />, at: "left", off: [26, 26], w: 360, h: 700 },      // F3: its canvas tool is the 🙂 tool
 ]);
@@ -676,6 +673,7 @@ const CHAR_EXAMPLES = [
   { id: "fcliplib", title: "21 · Facial clips: copy / paste onto another character + the Facial Clip Library" },
   { id: "tts", title: "22 · Text to speech: two characters talk (Built-in voices), lips keyed from the words" },
   { id: "lipstr", title: "23 · Lip key strength: the same word whispered, said and shouted (45 / 100 / 170 %)" },
+  { id: "m3import", title: "24 · Import 3D Motion: a 3D walk seen at 3/4, then a run from the side (bands on the timeline)" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)
@@ -796,9 +794,15 @@ function EditCards({ id }: { id: Id | null }) {
   </>;
 }
 // 🦴 Pose: pose / key, the selected bone, turn presets, the library, the 3D stage
+// 3D-1: Pose has two tabs - Animation 2D (the pose / animation library, turns...) and Animation 3D (3D motions -> Import 3D Motion)
+const usePoseTab = create<{ t: "2d" | "3d" }>(() => ({ t: (() => { try { return localStorage.getItem("t2.poseTab") === "3d" ? "3d" : "2d"; } catch { return "2d"; } })() }));
+if (typeof window !== "undefined") window.addEventListener("t2-posetab", () => { try { usePoseTab.setState({ t: localStorage.getItem("t2.poseTab") === "3d" ? "3d" : "2d" }); } catch { /* */ } useCharMode.setState({ mode: "pose" }); });
 function PoseCards({ id, rig }: { id: Id | null; rig: Rig | undefined }) {
+  const t = usePoseTab((q) => q.t), setT = (v: "2d" | "3d") => { usePoseTab.setState({ t: v }); try { localStorage.setItem("t2.poseTab", v); } catch { /* */ } };
   if (!id || !rig) return <Card id="pose" title="Pose"><p className="ced-p">Select a character to pose it (or make one: ⬚ Object › ＋ New character…).</p></Card>;
-  return <>
+  const tabs = <div className="seg pose-tabs"><button data-ptab2="2d" className={t === "2d" ? "on" : ""} onClick={() => setT("2d")}>Animation 2D</button><button data-ptab2="3d" className={t === "3d" ? "on" : ""} onClick={() => setT("3d")}>Animation 3D</button></div>;
+  if (t === "3d") return <>{tabs}<Anim3DCards id={id} /></>;
+  return <>{tabs}
     <Card id="pose" title="Pose" demo={["pose", "keying"]}><PoseCard id={id} rig={rig} /></Card>
     <BoneCard id={id} rig={rig} />
     <HandsFeetCard id={id} rig={rig} />

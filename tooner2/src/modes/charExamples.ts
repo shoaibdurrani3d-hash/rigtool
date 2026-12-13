@@ -24,6 +24,8 @@ import * as LP from "../core/lips";
 import * as FC from "../core/faceClips";
 import * as FL from "../core/fclipLib";
 import * as VG from "../core/voiceGen";
+import * as M3 from "../core/motion3d";
+import { toLib3D } from "../core/lib3d";
 import { setSpr } from "../core/head360Edit";
 import { ensureFx, propOf } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
@@ -371,6 +373,17 @@ export const CHAR_EXAMPLES: CharExample[] = [
       s = LP.setLipStrengths(s, id, at, at + sp.visemes.length, pct); at += sp.visemes.length + 10; }
     s = FK.applyTemplate(s, id, 70, FK.TEMPLATE_STYLES.Comic.find((q) => q.name === "Surprise") ?? FK.TEMPLATE_STYLES.Comic[0], 0.5);
     s = note(s, "LIP KEY STRENGTH (Animate) - 👄 Voice & Lips › 💪 Strength: each Lips key has a strength, 0 - 200 %. Here Ben says \"Hello!\" three times:\nwhispered (45 %: the same mouth shapes, smaller), said (100 %) and shouted (170 %: wider). Put the playhead on a key and drag Strength, click\n25 ... 200, \"All the voice's keys\", or 🔊 From the voice's loudness. The 👄 Lips row shows a key's strength next to its shape when it is not 100 %.");
+    return { scene: s, select: id }; } },
+  { id: "m3import", title: "24 · Import 3D Motion: a 3D walk seen at 3/4, then a run from the side (bands on the timeline)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 150 } };
+    const a = addLayeredCharacter(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.3, y: s.frame.h * 0.98 } } } };
+    // what Pose › Animation 3D › Walk + Import 3D Motion (projection 45, Apply to Timeline) and then Run (projection 90) put on the timeline
+    const L3 = toLib3D(LIB as unknown as MotionLib), band = (anim: string, o: Partial<M3.M3Opts>, start: number) => {
+      const src: M3.M3Source = { kind: "lib", anim: L3.anims.find((q) => q.id === anim)! }, oo: M3.M3Opts = { ...M3.M3_DEFAULT, ...o, start }, r = M3.applyMotion3D(s, id, src, oo);
+      s = setRig(r.scene, id, (q) => ({ ...q, m3: { bands: [...(q.m3?.bands ?? []), { id: "m3" + anim + start, name: M3.sourceName(src), src: { kind: "lib", id: anim, d3: true }, o: oo, start: r.start, end: r.end }] } })); return r.end; };
+    const e1 = band("walk", { proj: 45, loops: 2 }, 0); band("run", { proj: 90, loops: 2 }, e1 + 6);
+    s = note(s, "IMPORT 3D MOTION (Character › Pose › Animation 3D) - click a 3D motion (or drag it onto the character): the 🎥 Import 3D Motion window opens linked.\nHere: Walk seen from 45° (3/4), then Run from 90° (the side) - two 🎥 bands on Ben's timeline row; click one (timeline, or On the timeline) to change it:\nCamera Projection presets, Lock to Hip / Flip Body, Ground Offset, contacts, mark in / out, Apply to Timeline.");
     return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)

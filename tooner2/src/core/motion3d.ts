@@ -13,6 +13,7 @@ export interface M3Opts {
   ground: number; footContact: boolean; handContact: boolean; root: boolean; flip: boolean; speed: number;      // Motion tab (ground: % of the height, + = higher)
   neck: number; torso: number; hip: number; zOn: boolean; zAmount: number; footRot: boolean; backChar: boolean;      // Body tab (offsets in %)
   track: boolean; follow: "x" | "xy"; smooth: number; lead: number;      // Camera tab (smooth in seconds, lead in % of the height)
+  mIn?: number; mOut?: number;      // 3D-1 mark in / out: the part of the motion used (its own frames; none = all of it)
 }
 // V5.1: a motion put on the timeline (a band): what it was made from and with which settings, so it can be opened and changed again
 export interface M3Band { id: string; name: string; src: { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string }; o: M3Opts; start: number; end: number }
@@ -89,6 +90,12 @@ const lerpFr = (a: Fr, b: Fr, u: number): Fr => {
 };
 const legOf = (r: Rig) => { const th = r.bones.find((b) => b.id === "thR"), sh = r.bones.find((b) => b.id === "shR"); return th && sh ? restAt(th, 90).len + restAt(sh, 90).len : 150; };
 // a library animation: its keys (each a pose already on the ground), linear between them; `keys` = the motion frames that hold a key
+// 3D-1 mark in / out: only frames [a, b] of a motion, starting at its own frame 0 (the travel / turn counted from the mark in)
+export function trimFrames(M: { at: (t: number) => Fr; len: number; keys: number[] }, a?: number, b?: number): { at: (t: number) => Fr; len: number; keys: number[] } {
+  const A = Math.max(0, Math.min(M.len - 1, a ?? 0)), B = Math.max(A + 1, Math.min(M.len, b ?? M.len)); if (A <= 0 && B >= M.len) return M;
+  const f0 = M.at(A), at = (t: number): Fr => { const f = M.at(A + Math.max(0, Math.min(B - A, t))); return { ...f, fwd: f.fwd - f0.fwd, lat: f.lat - f0.lat, yaw: f.yaw - f0.yaw }; };
+  return { at, len: B - A, keys: [0, ...M.keys.filter((k) => k > A && k < B).map((k) => k - A), B - A] };
+}
 function libFrames(r: Rig, a: LibAnim, flip: boolean): { at: (t: number) => Fr; len: number; keys: number[] } {
   const ks = a.keys.map(([f, p]) => { const q = anyPoseRig(r, p, { mirror: flip }); return { f, v: { pose: { ...q.pose }, fw: { ...(q.fw ?? {}) }, rx: q.root?.x ?? 0, ry: q.root?.y ?? 0, fwd: 0, lat: 0, yaw: 0 } as Fr }; });
   const at = (t: number): Fr => { if (t <= ks[0].f) return ks[0].v; const L = ks[ks.length - 1]; if (t >= L.f) return L.v; let i = 1; while (ks[i].f < t) i++; const A = ks[i - 1], B = ks[i]; return lerpFr(A.v, B.v, (t - A.f) / (B.f - A.f || 1)); };
@@ -162,7 +169,7 @@ const groundY = (r: Rig) => { let y = -Infinity; const M = poseBones({ ...r, pos
 export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): { scene: Scene; start: number; end: number; turns: boolean } {
   const ch0 = s0.nodes[charId], r0 = rigOf(ch0); if (!ch0 || !r0) return { scene: s0, start: o.start, end: o.start, turns: false };
   const fps = s0.anim?.fps ?? 24, k = fps / 24 / Math.max(0.1, o.speed), st = Math.max(0, Math.round(o.start)), m0 = st + Math.max(0, Math.round(o.blend));
-  const M = src.kind === "lib" ? libFrames(r0, src.anim, o.flip) : bvhFrames(r0, src.clip, o), loops = src.kind === "lib" && src.anim.loop ? Math.max(1, Math.round(o.loops)) : Math.max(1, Math.round(o.loops));
+  const M = trimFrames(src.kind === "lib" ? libFrames(r0, src.anim, o.flip) : bvhFrames(r0, src.clip, o), o.mIn, o.mOut), loops = src.kind === "lib" && src.anim.loop ? Math.max(1, Math.round(o.loops)) : Math.max(1, Math.round(o.loops));
   const total = M.len * loops, end = m0 + Math.round(total * k), H = legOf(r0) / 0.47, fr = (t: number) => m0 + t * k;      // H = about the character's height
   const sampleT = (t: number): Fr => { const c = Math.min(loops - 1, Math.floor(t / Math.max(1e-6, M.len))), u = t - c * M.len, f = M.at(u); if (!c) return f; const L = M.at(M.len); return { ...f, fwd: f.fwd + L.fwd * c, lat: f.lat + L.lat * c, yaw: f.yaw + L.yaw * c }; };
   const turns = src.kind === "bvh" && Math.abs(sampleT(total).yaw) + Math.abs(M.at(M.len / 2).yaw) > 20;
@@ -292,3 +299,6 @@ export function dummy3D(r: Rig): { bones: { id: string; side: string; a: number[
   return { bones: out };
 }
 export const motionFrames = (src: M3Source, o: M3Opts) => Math.round((src.kind === "lib" ? src.anim.len : src.clip.n - 1) * Math.max(1, Math.round(o.loops)) / Math.max(0.1, o.speed));
+
+// 3D-1: a motion's own length in frames (mark in / out work in these)
+export const sourceLen = (src: M3Source) => (src.kind === "lib" ? src.anim.len : src.clip.n - 1);

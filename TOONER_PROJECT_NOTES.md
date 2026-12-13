@@ -2303,3 +2303,26 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Timeline 👄 Lips row: "AEI 45%" label + tooltip when not 100 %.
   - ▶ Examples 23: Ben says "Hello!" whispered / said / shouted (45 / 100 / 170 %, Built-in voice at rising volume).
   - Guide an-lips: + 💪 Strength option + assumption tip. Tests: unit lipStrength (4), browser f10lipstr (12 checks).
+
+### 3D-1 2026-12-13 Import 3D Motion window + Pose › Animation 3D (owner: "next??" / "?" = go on with the plan; CTA Import 3D Motion)
+  - Pose has two tabs (t2.poseTab): Animation 2D (the cards as before) | Animation 3D (Anim3DCards in ui/motion3dPanel.tsx): 3D Motions grid
+    (Library = toLib3D anims + User Created, My files = BVH; search, chips, More…): click a tile = open3DMotion([char], motion) = the window
+    LINKED; drag a tile (dragDrop kind "m3") onto a character on the canvas = that character (hitTest, else any part's box); 🎥 Import 3D
+    Motion… / 📂 FBX / BVH file; On the timeline (bands, click = editBand); Pose with the 3D view (IK / FK, Copy / Paste, ✋ Pose in the 3D
+    view); Motion record (as V5.1c).
+  - The 🎥 Import 3D Motion window (registerEditors character "m3d", Import3DPanel): Name + 📂 + ⓘ + ＋; View3D = the dummy (dummy3D) seen
+    FROM the projection camera (psi = proj), tools ⌂ Home, 🔍 Zoom (drag / wheel), ✥ Pan, ⟲ Rotate (drag left / right = setProj, like CTA),
+    ✋ Pose (joints, Link off; poseTo in un-zoomed view space), 🎥 2D camera tracking (o.track); 🔗 Link Activated / Activate Link (= the
+    session: toggleLink starts / cancels it); playback (own rAF: 0.25-4x, ⏮ ◀ ▶/⏸ ■ ▶| ⏭, loop, frame box; loops the session's range);
+    ⇤ Mark in / Mark out ⇥ (o.mIn / o.mOut = the motion's own frames from the playhead; Ctrl+[ / Ctrl+] only with the pointer over the
+    window - elsewhere they stay layer order); tabs Projection (slider + number + ◆ camera key + 9 presets -180..180, Lock to Hip, Flip
+    Body, Turn with the motion; Motion: Ground Offset, Hand / Foot Contact, Root Motion, Speed, Reset) | Body (offsets %, Z axis + strength,
+    Foot Rotation, Back Character - CTA's full set = 3D-2) | Hand (sprite-hands message; 3D-5); fix chips (turns -> Flip Body / Lock to
+    Hip, root without contact -> Foot Contact, side view -> Foot Rotation off); On the timeline (Loops, Blend in, Camera Tracking ▾);
+    Apply to Timeline / Cancel / ✕ Remove.
+  - Auto projection: a NEW session (no camera keys) starts at the character's view at the playhead (-180..180) - CTA's click saved.
+  - core/motion3d.ts: M3Opts.mIn / mOut + trimFrames (the part used, starting at its frame 0, travel / turn from the mark) + sourceLen.
+  - Retired: Motion3DWidget (canvas) + Motion3DSide (right sidebar) + RightM3's panel; turnSlots.extra no longer gets the widget.
+  - ▶ Examples 24: the layered base character (Ben) with a Walk band at 45° and a Run band at 90°.
+  - Guides: m3-import (11 options) + m3-lib (6). Tests: unit m3trim (2); browser a3d1import (22 checks) replaces c20motion3d (retired UI).
+  - Note: c1pose and c1timeline fail the same way before this change (checked on the previous commit) - not touched.
