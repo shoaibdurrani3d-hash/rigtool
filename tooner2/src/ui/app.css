@@ -1060,3 +1060,8 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .fcl-pv.on { background: #ffd27a; color: #222; }
 .fcl-how { font-size: 11px; margin-top: 4px; }
 .fclip-lane.drop-hot { outline: 1px dashed #ffd27a; background: rgba(255, 210, 122, .08); }
+/* F9: 🎙 Record voice + 🗣 Text to speech */
+.vt-rec { align-items: center; gap: 6px; }
+.vt-recbtn.on { background: #c8383f; color: #fff; border-color: #ff6a70; }
+.vt-meter { display: block; width: 100%; box-sizing: border-box; height: 10px; margin: 4px 0 2px; border-radius: 5px; background: #10131c; border: 1px solid #5a6482; overflow: hidden; }
+.vt-meter i { display: block; height: 100%; background: linear-gradient(to right, #4fc06a, #e8c33a 70%, #e0503a); transition: width 60ms linear; }

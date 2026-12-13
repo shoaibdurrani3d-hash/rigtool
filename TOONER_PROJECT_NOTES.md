@@ -2269,3 +2269,23 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     / addLayeredHead360 now look up the nose / mouth / cheeks among the new character's own layers (two in one scene).
   - Guide an-fcliplib (6 options) + an-facepuppet option "⧉ Copy · 📋 Paste · ★ To library · 📚 Library".
   - Tests: unit fclipLib (4), browser f8fcliplib (13 checks).
+
+### F9 2026-12-13 Microphone recording + Text to speech (owner: "continue with microphone recording and text-to-speech"; CTA Create Script:
+### Record / TTS -> the voice on the character's Voice track, lips keyed at once)
+  - core/voiceGen.ts: encodeWav (16-bit mono) / bytesToDataUrl; trimSilence (quiet start / end, a little kept); speechRuns + textTimedVisemes
+    (the text's phrases laid over the sound's speech runs in order, each phrase's shapes stretched over its run; quiet = None);
+    the Built-in voice = a small formant synthesizer (textUnits: letters -> sounds, two-letter sounds first, silent final e; glottal pulse
+    through 3 resonators, hiss for s / f / sh, stop + burst for p / t / k; voiced / hiss gains glide - no clicks); speakBuiltIn returns the
+    samples AND the mouth shape per frame; BUILTIN_VOICES man / woman / kid / robot (flat pitch); withVoice = the voice clip (WAV in
+    scene.audio.assets) + its Lips keys + linkVoice, one scene.
+  - src-tauri lib.rs: tts_voices / tts_speak - Windows System.Speech through Windows PowerShell (text / voice / rate / volume passed as
+    environment variables, never as script text; no console window); the WAV goes to the temp folder, platform ttsSpeak reads + deletes it.
+    Other systems: an error -> only the Built-in voices.
+  - ui/voiceTools.tsx (in the 👄 Voice & Lips window, VoiceMakers): 🎙 Record voice (getUserMedia + MediaRecorder, level meter, ✕ Cancel,
+    Esc stops; Play the timeline while I talk = timeline open + playing; Trim on by default; -> 22.05 kHz mono WAV at the start frame, lips
+    from the sound); 🗣 Text to speech (text, Voice = Windows voices first + Built-in, Speed -5..5, Volume; ▶ Listen; 🗣 Say it at the
+    playhead = clip + lips from the words, one undo). The last spoken result is cached (Listen then Say it does not speak twice).
+  - ▶ Examples 22 (Ben + Sam): two lines said by Built-in man / kid voices, lips from the words, the listener turns to the speaker.
+  - Guide an-lips: + Record voice, Play the timeline / Trim, Text to speech (Voice · Speed · Volume), ▶ Listen · 🗣 Say it, an assumption tip.
+  - Tests: unit voiceGen (4), browser f9voice (14 checks, Chromium's fake microphone). Not tested: a real microphone, the Windows voices
+    (the Rust command is checked on Linux; its Windows-only line compiled for Windows alone).

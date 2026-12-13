@@ -103,3 +103,15 @@ export async function pickApp(): Promise<string | null> {
   const r = await open({ title: "Picture editor for 🖼 Launch (Photoshop, Krita, GIMP, Paint.NET...)", multiple: false, directory: false, filters: [{ name: "Programs", extensions: ["exe", "app"] }, { name: "All files", extensions: ["*"] }] });
   return typeof r === "string" ? r : null;
 }
+// F9 Text to Speech with the system's voices (desktop app on Windows: System.Speech; see src-tauri tts_*): the installed voices, and a text
+// said into a WAV (read back and the temp file deleted). Elsewhere: no voices (the Built-in ones are used).
+export interface SysVoice { name: string; gender: string; culture: string }
+export async function ttsVoices(): Promise<SysVoice[]> {
+  if (!isDesktop()) return [];
+  try { const { invoke } = await import("@tauri-apps/api/core"); return (await invoke<string[]>("tts_voices")).map((l) => { const [name, gender = "", culture = ""] = l.split("|"); return { name, gender, culture }; }); } catch { return []; }
+}
+export async function ttsSpeak(text: string, voice: string, rate: number, volume: number): Promise<Uint8Array> {
+  const { invoke } = await import("@tauri-apps/api/core"), fs = await import("@tauri-apps/plugin-fs");
+  const path = await invoke<string>("tts_speak", { text, voice, rate: Math.round(rate), volume: Math.round(volume) });
+  try { return await fs.readFile(path); } finally { await fs.remove(path).catch(() => {}); }
+}

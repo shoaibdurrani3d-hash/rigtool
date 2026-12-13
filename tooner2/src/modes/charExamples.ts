@@ -23,6 +23,7 @@ import * as FK from "../core/faceKeys";
 import * as LP from "../core/lips";
 import * as FC from "../core/faceClips";
 import * as FL from "../core/fclipLib";
+import * as VG from "../core/voiceGen";
 import { setSpr } from "../core/head360Edit";
 import { ensureFx, propOf } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
@@ -342,6 +343,22 @@ export const CHAR_EXAMPLES: CharExample[] = [
     const R = (id: string) => FL.READY_CLIPS.find((q) => q.id === id)!, lib = (char: Id, id: string, at: number) => { const d = FL.readyData(s, char, R(id)); if (d) s = FL.placeClip(s, char, d, at).scene; };
     lib(b.id, "happy", 6); lib(a.id, "nod", 70); lib(a.id, "laugh", 112); lib(b.id, "laugh", 114);
     s = note(s, "FACIAL CLIPS: COPY / PASTE + THE LIBRARY (Animate) - Ben's 🎎 Face Puppet take \"Ben talks\" (frames 6-54) was ⧉ copied and 📋 pasted on Sam at 60:\nthe same head moves, eyes and talking on another character. From the 📚 Facial Clip Library (🎬 on the rail): Sam's Happy while Ben talks, Ben's Nod yes\nwhile Sam talks, and Laugh on both at the end. Open the timeline: each one is a bar on that character's 🎬 Facial Clip row - right-click a bar: Copy, Cut,\nPaste, Duplicate, ★ Add to the library.");
+    return { scene: s, select: a.id }; } },
+  { id: "tts", title: "22 · Text to speech: two characters talk (Built-in voices), lips keyed from the words", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 150 } };
+    const a = addLayeredHead360(s); s = a.scene; const b = addLayeredHead360(s); s = b.scene;
+    const place = (id: Id, x: number, name: string) => { s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name, t: { ...s.nodes[id].t, x: s.frame.w * x, y: s.frame.h * 0.98 } } } }; };
+    place(a.id, 0.3, "Ben"); place(b.id, 0.7, "Sam");
+    for (const id of [a.id, b.id]) s = FK.defaultKey(s, id, 0);
+    // 🗣 Text to speech › Built-in: man for Ben at 6, Built-in: kid for Sam after him - each a clip on the voice track + its Lips keys
+    const line = (id: Id, text: string, voice: string, at: number) => { const v = VG.BUILTIN_VOICES.find((q) => q.id === voice)!, sp = VG.speakBuiltIn(text, 24, { pitch: v.pitch });
+      s = VG.withVoice(s, id, "🗣 " + text, VG.encodeWav(sp.samples, sp.sr), at, sp.visemes).scene; return at + sp.visemes.length; };
+    const end1 = line(a.id, "Hi Sam! Do you want to play a game?", "builtin:man", 6);
+    line(b.id, "Yes! Let me go first.", "builtin:kid", end1 + 8);
+    // the listener looks at the speaker
+    s = FK.keyMany(s, b.id, 0, { "rig.hx": -0.45 }); s = FK.keyMany(s, a.id, end1, { "rig.hx": 0 }); s = FK.keyMany(s, a.id, end1 + 8, { "rig.hx": 0.45 });
+    s = FK.applyTemplate(s, b.id, end1 + 4, FK.TEMPLATE_STYLES.Basic.find((q) => q.name === "Smile")!, 0.7);
+    s = note(s, "TEXT TO SPEECH (Animate) - 👄 Voice & Lips › 🗣 Text to speech: type the line, pick a voice (Built-in man / woman / kid / robot here;\nin the desktop app on Windows also the Windows voices), 🗣 Say it - a clip on the character's 🗣 Voice row from the playhead + its 👄 Lips\nkeyed from the words. Ben says his line (Built-in: man), Sam answers (Built-in: kid). 🎙 Record voice does the same with your microphone.");
     return { scene: s, select: a.id }; } },
 ];
 // the example as a document (posed at frame 0)

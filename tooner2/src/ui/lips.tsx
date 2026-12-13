@@ -12,6 +12,7 @@ import { fxOf, featureLayer } from "../core/faceSetup";
 import { clearLips, keyLip, linkVoice, lipAt, lipKeys, LIP_HINT, LIPS, lipsFromNames, removeLip, textToVisemes, voiceOf } from "../core/lips";
 import { thumbOf } from "./layerManager";
 import { faceChar } from "./faceKeys";
+import { VoiceMakers } from "./voiceTools";      // F9: 🎙 Record voice + 🗣 Text to speech
 
 const S = () => useApp.getState();
 // (then the playhead's pose again: the mouth shows the Lips key just made)
@@ -50,6 +51,7 @@ export function LipsPanel() {
       <option value="">— none —</option>{voices.map((c) => <option key={c.id} value={c.id}>{c.name} (frame {c.at})</option>)}</select></label>
     <div className="row wrap"><label className="mini lips-imp">📂 Import voice…<input type="file" accept="audio/*" data-lips="import" style={{ display: "none" }} onChange={(e) => { importVoice(e.target.files?.[0]); e.target.value = ""; }} /></label>
       <button className="mini" data-lipsb="sync" disabled={!link || busy} title="The voice's sounds pick the mouth shapes (keys on the Lips row; the keys there before in its range are replaced)" onClick={async () => { setBusy(true); try { await lipSyncVoice(charId, link!.clip); } finally { setBusy(false); } }}>🗣 Lip-sync from the voice</button></div>
+    <VoiceMakers charId={charId} />
     <div className="fp-h">✍ Lips from text</div>
     <textarea className="lips-text" data-lips="text" rows={2} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
     <label className="h3-q"><span>Frames per sound</span><input type="range" min={1} max={8} value={speed} data-lips="speed" onChange={(e) => setSpeed(+e.target.value)} /><b>{speed}</b></label>
