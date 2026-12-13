@@ -4,13 +4,13 @@
 // face live); Record (Ctrl+Enter, or Record then Space): the timeline plays from the playhead and the face is keyed every frame (thinned
 // after), one undo per take. Space / Esc stops.
 import { create } from "zustand";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Id } from "../core/types";
 import { useApp } from "./store";
 import { blendVals, keyMany, PF_LABEL, PFEATS, PROFILES, puppetVals, showVals, type PF } from "../core/faceKeys";
 import { ensureFx, fxOf } from "../core/faceSetup";
 import { reduceKeys } from "../core/motion3d";
-import { addFClip, breakFClip, clipFromFrames, durOf, endOf, fclipsOf, flattenFClip, removeFClip, setFClip } from "../core/faceClips";
+import { addFClip, blendIntoNext, breakFClip, clipFromFrames, durOf, endOf, fadeIn, fclipsOf, flattenFClip, removeFClip, setFClip } from "../core/faceClips";
 import { faceChar } from "./faceKeys";
 import type { ToolHandler } from "./tools";
 
@@ -101,7 +101,7 @@ export function facePuppetTool(): ToolHandler {
 // 🎬 the character's facial clips: pick one (it lights up on the timeline), rename, speed, loops, Break at the playhead, Flatten, Delete
 const editC = (f: (s: import("../core/types").Scene) => import("../core/types").Scene, label: string) => { const s0 = S().doc.scene, s1 = f(s0); if (s1 !== s0) { S().setScene(s1, label); S().setFrame(S().frame); } };
 function FacialClips({ charId }: { charId: Id }) {
-  const sc = useApp((s) => s.doc.scene), f = useApp((s) => s.frame), sel = useFP((q) => q.sel), list = fclipsOf(sc, charId);
+  const sc = useApp((s) => s.doc.scene), f = useApp((s) => s.frame), sel = useFP((q) => q.sel), list = fclipsOf(sc, charId), [into, setInto] = useState(6);
   if (!list.length) return <div className="fp-clips"><div className="fp-h">🎬 Facial clips</div><p className="dim">None yet: ● Record makes one (a take = one clip you can move, loop and speed up on the timeline).</p></div>;
   return <div className="fp-clips"><div className="fp-h">🎬 Facial clips <span className="dim">({list.length})</span></div>
     {list.map((c) => <div key={c.id} className={"fp-clip" + (c.id === sel ? " on" : "")} data-fclip={c.id} onClick={() => U().set({ sel: c.id })}>
@@ -110,6 +110,13 @@ function FacialClips({ charId }: { charId: Id }) {
         <label>Speed <input type="number" data-fc="speed" min={10} max={400} step={10} value={Math.round((c.speed ?? 1) * 100)} onChange={(e) => { const v = Math.max(10, Math.min(400, +e.target.value || 100)); editC((s) => setFClip(s, c.id, { speed: v / 100 }), "Clip: speed"); }} onKeyDown={(e) => e.stopPropagation()} />%</label>
         <label>Loops <input type="number" data-fc="loop" min={1} max={20} step={1} value={c.loop ?? 1} onChange={(e) => { const v = Math.max(1, Math.min(20, Math.round(+e.target.value || 1))); editC((s) => setFClip(s, c.id, { loop: v }), "Clip: loops"); }} onKeyDown={(e) => e.stopPropagation()} /></label>
         <span className="dim">{durOf(c)} frames</span></div>
+      <div className="row wrap fp-cnums fp-blend">
+        <label title="Frames it fades in from what is under it (an older clip, the clip just before it, the keys, neutral); an overlap with an older clip crossfades by itself">Blend in <input type="number" data-fc="bin" min={0} max={120} value={c.blendIn ?? 0} onChange={(e) => editC((s) => setFClip(s, c.id, { blendIn: Math.max(0, Math.min(120, Math.round(+e.target.value || 0))) || undefined }), "Clip: blend in")} onKeyDown={(e) => e.stopPropagation()} /></label>
+        <label title="Frames it fades out to what is under it / after it">Blend out <input type="number" data-fc="bout" min={0} max={120} value={c.blendOut ?? 0} onChange={(e) => editC((s) => setFClip(s, c.id, { blendOut: Math.max(0, Math.min(120, Math.round(+e.target.value || 0))) || undefined }), "Clip: blend out")} onKeyDown={(e) => e.stopPropagation()} /></label>
+        <select data-fc="curve" value={c.curve ?? "ease"} title="Ease = slow-fast-slow (soft), Linear = even" onChange={(e) => editC((s) => setFClip(s, c.id, { curve: e.target.value === "linear" ? "linear" : undefined }), "Clip: blend curve")}><option value="ease">Ease</option><option value="linear">Linear</option></select>
+        {(() => { const all = fclipsOf(sc), i = all.findIndex((q) => q.id === c.id), fi = i >= 0 ? fadeIn(all, i) : 0; return fi > (c.blendIn ?? 0) ? <span className="dim">crossfades {fi} f (overlap)</span> : null; })()}</div>
+      <div className="row wrap"><label className="fp-into">↔ Blend into the next over <input type="number" data-fc="into" min={1} max={60} value={into} onChange={(e) => setInto(Math.max(1, Math.min(60, Math.round(+e.target.value || 6))))} onKeyDown={(e) => e.stopPropagation()} /> f</label>
+        <button className="mini" data-fcb="into" disabled={!list.some((q) => q.at > c.at)} title="The clip that starts next joins this one (a gap closes) and fades in over these frames" onClick={() => editC((s) => blendIntoNext(s, c.id, into), "Clip: blend into the next")}>↔ Blend</button></div>
       <div className="row wrap"><button className="mini" data-fcb="move" title="Move the clip to start at the playhead" onClick={() => editC((s) => setFClip(s, c.id, { at: f }), "Clip: move")}>⇥ To playhead</button>
         <button className="mini" data-fcb="break" disabled={f <= c.at || f >= endOf(c)} title="Two clips, cut at the playhead" onClick={() => editC((s) => breakFClip(s, c.id, f), "Clip: break")}>✂ Break</button>
         <button className="mini" data-fcb="flatten" title="The clip becomes ordinary keys on the Head / Face / Eye rows (thinned)" onClick={() => editC((s) => flattenFClip(s, c.id, (q, ch, ps, a, b) => reduceKeys(q, ch, ps, a, b, 0.02)), "Clip: flatten to keys")}>⇣ Flatten to keys</button>

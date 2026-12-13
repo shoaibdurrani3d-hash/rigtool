@@ -1040,3 +1040,9 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .fp-clip.on { border-color: #ffd27a; background: #23283a; }
 .fp-cname { flex: 1; min-width: 0; background: #1b1e27; color: inherit; border: 1px solid #3a4258; border-radius: 3px; padding: 1px 4px; font: inherit; }
 .fp-cnums { gap: 8px; align-items: center; } .fp-cnums input { width: 52px; margin: 0 2px; }
+/* F7 clip blending */
+.fc-ramp { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.fc-ramp.in { left: 0; background: linear-gradient(to right, rgba(14, 22, 18, .85), rgba(14, 22, 18, 0)); }
+.fc-ramp.out { right: 0; background: linear-gradient(to left, rgba(14, 22, 18, .85), rgba(14, 22, 18, 0)); }
+.fc-bh { position: absolute; top: -1px; width: 8px; height: 8px; border-radius: 50%; background: #ffd27a; border: 1px solid #5a4210; cursor: ew-resize; z-index: 2; }
+.fp-blend select { font: inherit; } .fp-into input { width: 44px; margin: 0 2px; }

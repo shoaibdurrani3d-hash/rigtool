@@ -2232,3 +2232,19 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     loops (quarter steps), Ctrl + edge = speed, double-click = the Face Puppet window with the clip picked.
   - ▶ Examples 19: the Talk take is now one clip (frames 86-135). Guide an-facepuppet: + Record as a clip, + Facial clips options.
   - Tests: unit faceClips (4), browser f6fclip (13 checks), f4facekeys (12) records with the clip option off.
+
+### F7 2026-12-13 Blending one facial clip into the next (owner: "continue with blending one clip into the next"; CTA Facial Clip
+### transition: clips that overlap crossfade, Blend In / Out, ease curve)
+  - core/faceClips.ts: FClip + blendIn? / blendOut? (frames) / curve? ("ease" default | "linear"). fadeIn(clips, i) = max(blendIn, the
+    overlap with an older clip still playing) - overlapping clips crossfade on their own; weightAt (fade in x fade out, eased);
+    holdUntil: a clip that ends within 1 frame of the next holds its last pose through the next one's fade-in (no snap back to neutral).
+    clipVals now layers clips oldest first: v += (clipVal - v) * w; base = the track value or 0 (track keys inside a clip's range still win).
+    blendIntoNext(s, id, n): the next clip moves up to touch this one (if there is a gap) and fades in over n frames.
+    breakFClip: the first part loses blendOut, the second loses blendIn.
+  - ui/facePuppet.tsx clip list: Blend in / Blend out numbers, Curve (Ease / Linear), "crossfades N f (overlap)" note,
+    "↔ Blend into the next over [n] f".
+  - Timeline 🎬 bars: dark ramps over the blend-in / out frames, gold dots = drag the blend-in (left) / blend-out (right) length.
+  - ▶ Examples 19: take 1 fades in over 6 frames, + "Puppet take 2" (Look Around) at 126-144 overlapping take 1 = a 9-frame crossfade.
+  - Guide an-facepuppet: + "Blending clips: Blend in · Blend out · Curve · ↔ Blend into the next".
+  - Tests: unit clipBlend (4), browser f7blend (10 checks); f6fclip (4)/(6) made steady (the edge stayed under the right panel when the
+    take was long).

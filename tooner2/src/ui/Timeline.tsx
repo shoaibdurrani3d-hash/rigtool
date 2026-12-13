@@ -7,7 +7,7 @@ import { GuideButton } from "./guideView";
 import { FEAT_LABEL } from "../core/faceSetup";
 import { wm } from "./editorWindows";
 import { LIP_P, LIPS, shiftLips, voiceOf } from "../core/lips";
-import { durOf, fclipsOf, setFClip, type FClip } from "../core/faceClips";
+import { durOf, fadeIn, fclipsOf, setFClip, type FClip } from "../core/faceClips";
 import { useFP } from "./facePuppet";
 import { FACE_KEYS } from "../core/face";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -224,18 +224,22 @@ export function Timeline() {
     return <div key={p.id + id} className="tl-lane tlprop grp voice-lane" onPointerDown={laneDown}><div className="au-bar voice" data-voice={c.id} style={{ left: X(c.at), width: wpx }} title={`${c.name}: the voice, frame ${c.at} (move it on the Audio rows: its Lips keys move along)`}>
       <svg width={wpx} height={16} preserveAspectRatio="none" viewBox={`0 0 ${Math.max(1, pk.length)} 2`}><path d={pk.length ? "M 0 1 " + pk.map((v, i) => `L ${i} ${1 - v} L ${i + 0.5} ${1 + v}`).join(" ") : ""} stroke="#ffd6a0" strokeWidth={0.08} fill="none" /></svg></div></div>; };
   // F6: a character's facial clips (bars: drag = move, right edge = loop, Ctrl + right edge = speed, double-click = the Face Puppet window)
-  const dragFClip = (e: React.PointerEvent, c: FClip, mode: "move" | "edge") => {
+  const dragFClip = (e: React.PointerEvent, c: FClip, mode: "move" | "edge" | "bin" | "bout") => {
     e.stopPropagation(); if (e.button !== 0) return; tl.focus = true; useFP.getState().set({ sel: c.id }); const base = S().doc.scene, x0 = e.clientX, ctrl = e.ctrlKey || e.metaKey; let df = 0;
     const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; const nd = Math.max(1, durOf(c) + df);
-      const p: Partial<FClip> = mode === "move" ? { at: Math.max(0, c.at + df) } : ctrl ? { speed: Math.max(0.1, Math.min(4, (c.len * (c.loop ?? 1)) / nd)) } : { loop: Math.max(1, Math.round(((nd * (c.speed ?? 1)) / c.len) * 4) / 4) };
+      const p: Partial<FClip> = mode === "bin" ? { blendIn: Math.max(0, Math.min(durOf(c), (c.blendIn ?? 0) + df)) || undefined } : mode === "bout" ? { blendOut: Math.max(0, Math.min(durOf(c), (c.blendOut ?? 0) - df)) || undefined } : mode === "move" ? { at: Math.max(0, c.at + df) } : ctrl ? { speed: Math.max(0.1, Math.min(4, (c.len * (c.loop ?? 1)) / nd)) } : { loop: Math.max(1, Math.round(((nd * (c.speed ?? 1)) / c.len) * 4) / 4) };
       S().preview(setFClip(base, c.id, p)); S().setFrame(S().frame); };
-    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, mode === "move" ? "Facial clip: move" : ctrl ? "Facial clip: speed" : "Facial clip: loop"); };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, mode === "move" ? "Facial clip: move" : mode === "bin" ? "Facial clip: blend in" : mode === "bout" ? "Facial clip: blend out" : ctrl ? "Facial clip: speed" : "Facial clip: loop"); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
   const fclipLane = (id: Id) => { const sel = fcSel;
     return <div key={"fclip" + id} className="tl-lane tlprop grp fclip-lane" onPointerDown={laneDown}>{fclipsOf(scene, id).map((c) => { const w = Math.max(10, X(c.at + durOf(c)) - X(c.at)), pass = (c.len / (c.speed ?? 1)) * pxF;
       return <div key={c.id} className={"fc-bar" + (c.id === sel ? " on" : "")} data-fcbar={c.id} style={{ left: X(c.at), width: w }} title={`${c.name}: frames ${c.at} - ${c.at + durOf(c)} · speed ${Math.round((c.speed ?? 1) * 100)} % · loops ${c.loop ?? 1} (drag = move, right edge = loop, Ctrl + edge = speed, double-click = Face Puppet)`}
         onPointerDown={(e) => dragFClip(e, c, "move")} onDoubleClick={() => { useFP.getState().set({ sel: c.id }); S().setTool("fpup"); }}>
+        {(() => { const all = fclipsOf(scene), fi = fadeIn(all, all.indexOf(c)), fo = Math.min(c.blendOut ?? 0, durOf(c)); return <>
+          {fi > 0 ? <i className="fc-ramp in" style={{ width: fi * pxF }} /> : null}{fo > 0 ? <i className="fc-ramp out" style={{ width: fo * pxF }} /> : null}
+          <b className="fc-bh in" data-fcbin={c.id} style={{ left: Math.max(0, fi * pxF - 4) }} title={`Blend in: ${fi} frames - drag`} onPointerDown={(e) => dragFClip(e, c, "bin")} />
+          <b className="fc-bh out" data-fcbout={c.id} style={{ right: Math.max(6, fo * pxF - 4) }} title={`Blend out: ${fo} frames - drag`} onPointerDown={(e) => dragFClip(e, c, "bout")} /></>; })()}
         <span>🎬 {c.name}</span>{Array.from({ length: Math.max(0, Math.ceil((c.loop ?? 1)) - 1) }, (_, k) => <i key={k} className="fc-loop" style={{ left: (k + 1) * pass }} />)}
         <b className="fc-edge" data-fcedge={c.id} onPointerDown={(e) => dragFClip(e, c, "edge")} /></div>; })}</div>; };
   const openLips = (id: Id, clientX?: number) => { if (clientX !== undefined && lane.current) S().setFrame(F(clientX - lane.current.getBoundingClientRect().left)); S().select([id]); wm.open("lips"); };

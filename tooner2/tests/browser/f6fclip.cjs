@@ -41,16 +41,18 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   bar = await p.$(`[data-fcedge="${c0.id}"]`); bb = await bar.boundingBox(); const len = cl[0].len;
   await p.mouse.move(bb.x + 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 2 + pxF * len * 0.5, bb.y + bb.height / 2, { steps: 3 }); await p.mouse.move(bb.x + 2 + pxF * len, bb.y + bb.height / 2, { steps: 3 }); await p.mouse.up(); await wait(250);
   cl = await clips(); const loops = cl[0].loop; ok(loops >= 1.75 && loops <= 2.25, `(4) right edge dragged one length further = ${loops} loops`);
+  // back to 1 loop so the edge stays left of the right panel, then Ctrl + drag it to half the length
+  await S(async (id) => { const F = await import("/src/core/faceClips.ts"), a = window.__t2.useApp.getState(); a.setScene(F.setFClip(a.doc.scene, id, { loop: undefined }), "loop 1"); }, c0.id);
   await wait(300); bar = await p.$(`[data-fcedge="${c0.id}"]`); bb = await bar.boundingBox();
-  await p.keyboard.down("Control"); await p.mouse.move(bb.x + 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 2 + pxF * len, bb.y + bb.height / 2, { steps: 4 }); await p.mouse.move(bb.x + 2 + pxF * len * 2, bb.y + bb.height / 2, { steps: 4 }); await p.mouse.up(); await p.keyboard.up("Control"); await wait(250);
+  await p.keyboard.down("Control"); await p.mouse.move(bb.x + 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 2 - pxF * len * 0.25, bb.y + bb.height / 2, { steps: 4 }); await p.mouse.move(bb.x + 2 - pxF * len * 0.5, bb.y + bb.height / 2, { steps: 4 }); await p.mouse.up(); await p.keyboard.up("Control"); await wait(250);
   cl = await clips();
-  ok(cl[0].speed > 0.4 && cl[0].speed < 0.6, `(4) Ctrl + edge dragged to twice as long = speed ${Math.round(cl[0].speed * 100)} %`);
+  ok(cl[0].speed > 1.8 && cl[0].speed < 2.2, `(4) Ctrl + edge dragged to half as long = speed ${Math.round(cl[0].speed * 100)} %`);
   // (5) a key added inside its range wins for that value
   await S((c) => { const a = window.__t2.useApp.getState(); a.setFrame(30); }, cid); await S(async (c) => { const F = await import("/src/core/faceKeys.ts"), a = window.__t2.useApp.getState(); a.setScene(F.keyMany(a.doc.scene, c, 30, { "rig.hx": -0.9 }), "key"); a.setFrame(36); }, cid); await wait(150);
   r = await rig(); ok(r.hx === -0.9, "(5) a head key added inside the clip's range wins there (the take still drives the rest)");
   // (6) the window: speed / loops numbers, Break at the playhead, Flatten, Delete
   await S(() => window.__t2.useApp.getState().setTool("fpup")); await p.waitForSelector(`[data-editor="fpup"] [data-fclip="${c0.id}"]`); await p.fill(`[data-editor="fpup"] [data-fclip="${c0.id}"] [data-fc="speed"]`, "100"); await wait(150);
-  await p.fill(`[data-editor="fpup"] [data-fclip="${c0.id}"] [data-fc="loop"]`, "1"); await wait(150); cl = await clips(); ok((cl[0].speed ?? 1) === 1 && cl[0].loop === 1, "(6) the window: Speed 100 %, Loops 1 typed");
+  await p.fill(`[data-editor="fpup"] [data-fclip="${c0.id}"] [data-fc="loop"]`, "1"); await wait(150); cl = await clips(); ok((cl[0].speed ?? 1) === 1 && (cl[0].loop ?? 1) === 1, "(6) the window: Speed 100 %, Loops 1 typed");
   await frame(cl[0].at + 4); await p.click(`[data-editor="fpup"] [data-fclip="${c0.id}"] [data-fcb="break"]`); await wait(200); cl = await clips();
   ok(cl.length === 2 && cl[1].at === cl[0].at + 4, `(6) ✂ Break at the playhead: two clips (${cl.map((q) => q.at + "+" + q.len).join(", ")})`);
   await p.click(`[data-editor="fpup"] [data-fclip="${cl[1].id}"] [data-fcb="flatten"]`); await wait(200); cl = await clips(); tr = await S((c) => window.__t2.useApp.getState().doc.scene.anim.tracks[c] || {}, cid);

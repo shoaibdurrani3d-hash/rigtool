@@ -307,7 +307,10 @@ export const CHAR_EXAMPLES: CharExample[] = [
     // what the 🎎 Face Puppet records: the Talk preset driven by a mouse path - one facial clip
     const talk = FK.PROFILES.Comic[0];
     const take: Record<string, number>[] = []; for (let f = 86; f <= 134; f++) { const t = (f - 86) / 24; take.push(FK.puppetVals(s, id, talk.feats, talk.w ?? {}, talk.base, { x: 0.7 * Math.sin(t * 2.2), y: 0.35 * Math.sin(t * 3.1), speed: f < 126 ? 1.2 : 0, t: t + 0.11 })); }
-    s = FC.addFClip(s, FC.clipFromFrames(id, "Puppet take 1", 86, take));      // F6: the take as ONE clip on the 🎬 Facial Clip row
+    s = FC.addFClip(s, { ...FC.clipFromFrames(id, "Puppet take 1", 86, take), blendIn: 6 });      // F6: the take as ONE clip on the 🎬 Facial Clip row (F7: easing in from neutral)
+    const look = FK.PROFILES.Comic.find((q) => q.name === "Look Around")!, take2: Record<string, number>[] = [];
+    for (let f = 126; f < 144; f++) { const t = (f - 126) / 24; take2.push(FK.puppetVals(s, id, look.feats, look.w ?? {}, look.base, { x: -0.6 + 1.2 * t, y: 0.3, speed: 0, t: t + 1.5 })); }
+    s = FC.addFClip(s, FC.clipFromFrames(id, "Puppet take 2", 126, take2));      // F7: overlapping the end of take 1 (126-135) = a 9-frame crossfade
     s = FK.defaultKey(s, id, 144);
     s = note(s, "FACE KEY EDITOR + FACE PUPPET (Animate) - select him, Ctrl+K = 😀 Face Key Editor: Morph (pick features on the dummy, drag in the pane),\nTemplate (Happy, Sad...) × strength, Detail Settings, Default Key, Head Orientation / Tilting, Transform / Deform one feature at a frame.\n🎎 Face Puppet: Talk / Laugh... + the mouse (Space = preview, Ctrl+Enter = record). Play: Happy, Surprise (mouth stretched), Angry, Sad, then a puppet take.");
     return { scene: s, select: id }; } },
