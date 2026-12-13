@@ -6,7 +6,7 @@
 import { GuideButton } from "./guideView";
 import { FEAT_LABEL } from "../core/faceSetup";
 import { wm } from "./editorWindows";
-import { LIP_P, LIPS, shiftLips, voiceOf } from "../core/lips";
+import { LIP_P, LIPS, lipIndex, lipStrength, shiftLips, voiceOf } from "../core/lips";
 import { durOf, endOf, fadeIn, fclipsOf, removeFClip, setFClip, type FClip } from "../core/faceClips";
 import { useFP } from "./facePuppet";
 import { applyLib, copyFClip, openFClipLib, pasteFClip, saveFClip, useFCB } from "./fclipLibrary";
@@ -326,8 +326,8 @@ export function Timeline() {
                 {all.map((f) => <span key={f} className={"kf sum" + (f === frameNow ? " now" : "")} style={{ left: X(f) }} />)}
                 {(rigOf(n)?.m3?.bands ?? []).map((b) => <span key={b.id} className={"m3-band" + (m3sess?.band === b.id ? " on" : "")} data-band={b.id} style={{ left: X(b.start), width: Math.max(14, X(b.end) - X(b.start)) }} title={`🎥 ${b.name}: frames ${b.start} - ${b.end}, projection ${Math.round(b.o.proj)}° - click to change it in 3D Motion`} onPointerDown={(e) => { e.stopPropagation(); void editBand(id, b.id); }}>🎥 {b.name} · {Math.round(b.o.proj)}°</span>)}
               </div>
-              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => p.kind === "voice" ? voiceLane(p, id) : p.kind === "fclip" ? fclipLane(id) : <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "") + (p.kind === "lips" ? " lips-lane" : "")} onPointerDown={laneDown} onDoubleClick={p.kind === "lips" ? (e) => openLips(id, e.clientX) : undefined}>{(() => { let lastX = -1e9; return (A.tracks[id]?.[p.id] ?? []).map((k) => { if (p.kind !== "lips") return diamond(k, id, p.id); const nm = LIPS[Math.round(Number(k.v))] ?? "", t = nm === "CDGKNRSTXYZ" ? "CDGK" : nm, x = X(k.f), room = x - lastX >= t.length * 6 + 10; if (room) lastX = x;
-                return <span key={"l" + k.f} title={nm}>{diamond(k, id, p.id)}{room ? <b className="lip-lbl" style={{ left: x + 7 }}>{t}</b> : null}</span>; }); })()}</div>) : null}
+              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => p.kind === "voice" ? voiceLane(p, id) : p.kind === "fclip" ? fclipLane(id) : <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "") + (p.kind === "lips" ? " lips-lane" : "")} onPointerDown={laneDown} onDoubleClick={p.kind === "lips" ? (e) => openLips(id, e.clientX) : undefined}>{(() => { let lastX = -1e9; return (A.tracks[id]?.[p.id] ?? []).map((k) => { if (p.kind !== "lips") return diamond(k, id, p.id); const nm = LIPS[lipIndex(Number(k.v))] ?? "", ps = lipStrength(Number(k.v)), t = (nm === "CDGKNRSTXYZ" ? "CDGK" : nm) + (ps !== 100 && nm !== "None" ? ` ${ps}%` : ""), x = X(k.f), room = x - lastX >= t.length * 6 + 10; if (room) lastX = x;
+                return <span key={"l" + k.f} title={nm + (ps !== 100 && nm !== "None" ? ` · strength ${ps} %` : "")}>{diamond(k, id, p.id)}{room ? <b className="lip-lbl" style={{ left: x + 7 }}>{t}</b> : null}</span>; }); })()}</div>) : null}
             </div>; }), [A, rows.join(","), open, ksel, v0, v1, pxF, sceneL, frameNow, m3sess, bsel, bmulti, allBones, fcSel]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const specLanes = useMemo(() => specials.map((sr) => { const id = sr.id, o = open[id] ?? false;

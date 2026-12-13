@@ -9,7 +9,7 @@ import { audioEvents, audioOf, durationOf, mixEvents, newClipId, sfxPCM, type Au
 import { decodeAsset, decoded } from "../render/audioDecode";
 import { visemesFromAudio } from "../core/face";
 import { fxOf, featureLayer } from "../core/faceSetup";
-import { clearLips, keyLip, linkVoice, lipAt, lipKeys, LIP_HINT, LIPS, lipsFromNames, removeLip, textToVisemes, voiceOf } from "../core/lips";
+import { clearLips, keyLip, linkVoice, lipAt, lipIndex, lipKeyAt, lipKeys, lipStrength, LIP_HINT, LIP_STR_MAX, LIPS, lipsFromNames, removeLip, setLipStrength, setLipStrengths, strengthsFromLoudness, textToVisemes, voiceOf } from "../core/lips";
 import { thumbOf } from "./layerManager";
 import { faceChar } from "./faceKeys";
 import { VoiceMakers } from "./voiceTools";      // F9: 🎙 Record voice + 🗣 Text to speech
@@ -57,11 +57,35 @@ export function LipsPanel() {
     <label className="h3-q"><span>Frames per sound</span><input type="range" min={1} max={8} value={speed} data-lips="speed" onChange={(e) => setSpeed(+e.target.value)} /><b>{speed}</b></label>
     <button className="mini" data-lipsb="text" onClick={() => { const names = textToVisemes(text, speed); edit((s) => lipsFromNames(s, charId, names, f), "Lips from text"); S().say(`👄 ${names.length} frames of lips from frame ${f}`); }}>👄 Lips from text (from the playhead)</button>
     <div className="fp-h">👄 Mouth shapes <span className="dim">click = a key at the playhead</span></div>
-    <div className="lips-grid">{LIPS.map((nm, i) => { const c = el(nm); return <button key={nm} data-lip={nm} className={"lips-btn" + (i === cur ? " on" : "")} title={LIP_HINT[nm]} onClick={() => edit((s) => keyLip(s, charId, f, i), "Lips: " + nm)}>
+    <div className="lips-grid">{LIPS.map((nm, i) => { const c = el(nm); return <button key={nm} data-lip={nm} className={"lips-btn" + (i === cur ? " on" : "")} title={LIP_HINT[nm]} onClick={() => edit((s) => keyLip(s, charId, f, i, atKey ? lipStrength(Number(keys.find((q) => q.f === f)!.v)) : 100), "Lips: " + nm)}>
       {c ? <img alt="" src={thumbOf(sc, c)} /> : <span className="lips-none">{i ? "👄" : "—"}</span>}<i>{nm === "CDGKNRSTXYZ" ? "CDGK…" : nm}</i></button>; })}</div>
+    <LipStrength charId={charId} />
     <div className="row wrap"><button className="mini" data-lipsb="prev" onClick={() => go(-1)}>◀ key</button><button className="mini" data-lipsb="next" onClick={() => go(1)}>key ▶</button>
       <button className="mini" data-lipsb="del" disabled={!atKey} onClick={() => edit((s) => removeLip(s, charId, f), "Lips: delete key")}>✕ Delete key</button>
       <button className="mini" data-lipsb="clear" disabled={!link?.len} title="Every Lips key in the voice clip's range" onClick={() => edit((s) => clearLips(s, charId, link!.at, link!.at + link!.len), "Lips: clear the voice's lips")}>Clear the voice's lips</button></div>
     <p className="dim">{fx.mode.mouth === "sprite" ? "Sprite Mode: each shape is the mouth's own drawing (name the mouth's drawings like the shapes: AEI, O, BMP...)." : "Smooth Mode: each shape is made from the mouth's smooth expressions (Open, Wide, Pucker...)."} Double-click the 👄 Lips row on the timeline to come here at that frame.</p>
+  </div>;
+}
+
+// F10: the strength of the Lips key that shows at the playhead (0-200 %: a soft "mm" ... a wide shout on the same shape), all the voice's
+// keys at once, or from the voice's loudness (loud syllables open wider). One undo step per change (a slider drag = one step).
+let dragBase: import("../core/types").Scene | null = null;
+function LipStrength({ charId }: { charId: Id }) {
+  const sc = useApp((s) => s.doc.scene), f = useApp((s) => s.frame), k = lipKeyAt(sc, charId, f), i = k ? lipIndex(Number(k.v)) : 0, pct = k ? lipStrength(Number(k.v)) : 100, link = voiceOf(sc, charId), [busy, setBusy] = useState(false);
+  const set = (v: number, live = false) => { if (!k || !i) return; const base = live ? (dragBase ??= S().doc.scene) : S().doc.scene, s1 = setLipStrength(base, charId, k.f, v);
+    if (live) { S().preview(s1); S().setFrame(S().frame); } else { S().setScene(s1, `Lips: strength ${v} %`); S().setFrame(S().frame); } };
+  const end = () => { if (!dragBase) return; const b = dragBase; dragBase = null; S().commitFrom(b, `Lips: strength ${pct} %`); S().setFrame(S().frame); };
+  const loud = async () => { if (!link) return; const c = audioOf(S().doc.scene).clips.find((q) => q.id === link.clip); if (!c) return; setBusy(true);
+    try { const v = await clipSamples(c); if (!v) { S().say("The voice clip could not be read"); return; } const fps = S().doc.scene.anim?.fps ?? 24, per = v.sr / fps, rms: number[] = [];
+      for (let q = 0; q < v.frames; q++) { let e = 0; const a = Math.floor(q * per), b = Math.min(v.L.length, Math.floor((q + 1) * per)); for (let j = a; j < b; j++) e += v.L[j] * v.L[j]; rms.push(Math.sqrt(e / Math.max(1, b - a))); }
+      edit((s) => strengthsFromLoudness(s, charId, v.at, rms), "Lips: strength from the voice's loudness"); S().say("🔊 Each Lips key's strength now follows how loud the voice is there (55 - 140 %)"); }
+    finally { setBusy(false); } };
+  return <div className="lips-str">
+    <div className="fp-h">💪 Strength <span className="dim">{k && i ? `the ${LIPS[i] === "CDGKNRSTXYZ" ? "CDGK…" : LIPS[i]} key at frame ${k.f}` : "no mouth shape here"}</span></div>
+    <label className="h3-q"><span>Strength</span><input type="range" min={0} max={LIP_STR_MAX} step={5} value={pct} disabled={!k || !i} data-lips="str"
+      onChange={(e) => set(+e.target.value, true)} onPointerUp={end} onKeyUp={end} onBlur={end} /><b className="lips-strv">{pct} %</b></label>
+    <div className="row wrap lips-strp">{[25, 50, 75, 100, 150, 200].map((v) => <button key={v} className={"mini" + (v === pct && k && i ? " on" : "")} data-lipstr={v} disabled={!k || !i} onClick={() => set(v)}>{v}</button>)}</div>
+    <div className="row wrap"><button className="mini" data-lipsb="strall" disabled={!link?.len || !k || !i} title="Every Lips key in the voice clip's range gets this strength" onClick={() => edit((s) => setLipStrengths(s, charId, link!.at, link!.at + link!.len, pct), `Lips: all the voice's keys ${pct} %`)}>All the voice's keys → {pct} %</button>
+      <button className="mini" data-lipsb="strloud" disabled={!link?.len || busy} title="Each key's strength from how loud the voice is over its frames: quiet = small (55 %), loud = wide (140 %)" onClick={() => void loud()}>{busy ? "…" : "🔊 From the voice's loudness"}</button></div>
   </div>;
 }

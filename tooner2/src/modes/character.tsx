@@ -675,6 +675,7 @@ const CHAR_EXAMPLES = [
   { id: "lips", title: "20 · Voice & Lips: lip-sync keys on the Lips row (from typed words)" },
   { id: "fcliplib", title: "21 · Facial clips: copy / paste onto another character + the Facial Clip Library" },
   { id: "tts", title: "22 · Text to speech: two characters talk (Built-in voices), lips keyed from the words" },
+  { id: "lipstr", title: "23 · Lip key strength: the same word whispered, said and shouted (45 / 100 / 170 %)" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)

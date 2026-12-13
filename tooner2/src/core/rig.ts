@@ -14,7 +14,7 @@ import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } f
 import { offsetAff, offsetAt, type ViewTable } from "./views";
 import { applyHead360, emptyHead, headPartOrder, type Head360 } from "./head360";
 import { exprOut, FEATS, mergeFrameKeys, propOf, type FaceFx } from "./faceSetup";
-import { withLip } from "./lips";
+import { lipFk, withLip } from "./lips";
 import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
 import { affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
@@ -732,7 +732,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       };
       (get(id) as typeof ch).children.forEach(walkC);
     }
-    if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), rig0.hx ?? 0, rig0.hy ?? 0, rig0.fx ? mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.fk) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
+    if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), rig0.hx ?? 0, rig0.hy ?? 0, rig0.fx ? mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.lip ? lipFk(rig0.fx, rig0.lip, rig0.fk) : rig0.fk) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
   }
   return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
 }

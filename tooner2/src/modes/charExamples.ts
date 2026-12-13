@@ -360,6 +360,18 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = FK.applyTemplate(s, b.id, end1 + 4, FK.TEMPLATE_STYLES.Basic.find((q) => q.name === "Smile")!, 0.7);
     s = note(s, "TEXT TO SPEECH (Animate) - 👄 Voice & Lips › 🗣 Text to speech: type the line, pick a voice (Built-in man / woman / kid / robot here;\nin the desktop app on Windows also the Windows voices), 🗣 Say it - a clip on the character's 🗣 Voice row from the playhead + its 👄 Lips\nkeyed from the words. Ben says his line (Built-in: man), Sam answers (Built-in: kid). 🎙 Record voice does the same with your microphone.");
     return { scene: s, select: a.id }; } },
+  { id: "lipstr", title: "23 · Lip key strength: the same word whispered, said and shouted (45 / 100 / 170 %)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 120 } };
+    const a = addLayeredHead360(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.5, y: s.frame.h * 0.98 } } } };
+    s = FK.defaultKey(s, id, 0);
+    // three "Hello!" lines (🗣 Text to speech, Built-in: man, quiet -> loud), then 💪 Strength: All the voice's keys -> 45 / 100 / 170 %
+    let at = 6; for (const [vol, pct] of [[0.35, 45], [0.7, 100], [1, 170]] as const) {
+      const sp = VG.speakBuiltIn("Hello!", 24, { pitch: 110, volume: vol }); s = VG.withVoice(s, id, `🗣 Hello! (${pct} %)`, VG.encodeWav(sp.samples, sp.sr), at, sp.visemes).scene;
+      s = LP.setLipStrengths(s, id, at, at + sp.visemes.length, pct); at += sp.visemes.length + 10; }
+    s = FK.applyTemplate(s, id, 70, FK.TEMPLATE_STYLES.Comic.find((q) => q.name === "Surprise") ?? FK.TEMPLATE_STYLES.Comic[0], 0.5);
+    s = note(s, "LIP KEY STRENGTH (Animate) - 👄 Voice & Lips › 💪 Strength: each Lips key has a strength, 0 - 200 %. Here Ben says \"Hello!\" three times:\nwhispered (45 %: the same mouth shapes, smaller), said (100 %) and shouted (170 %: wider). Put the playhead on a key and drag Strength, click\n25 ... 200, \"All the voice's keys\", or 🔊 From the voice's loudness. The 👄 Lips row shows a key's strength next to its shape when it is not 100 %.");
+    return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

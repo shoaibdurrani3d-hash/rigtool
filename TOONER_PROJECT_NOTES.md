@@ -2289,3 +2289,17 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Guide an-lips: + Record voice, Play the timeline / Trim, Text to speech (Voice · Speed · Volume), ▶ Listen · 🗣 Say it, an assumption tip.
   - Tests: unit voiceGen (4), browser f9voice (14 checks, Chromium's fake microphone). Not tested: a real microphone, the Windows voices
     (the Rust command is checked on Linux; its Windows-only line compiled for Windows alone).
+
+### F10 2026-12-13 Lip key strength (owner: "continue with lip key strength"; CTA: each Lips key has a strength)
+  - core/lips.ts: the strength rides on the key's own value: shape index + (strength % - 100) / 1000 (0..200 % = index -0.1..+0.1; old
+    keys = 100 %; the shape = the rounded value, so move / copy / shiftLips / paste keep it). lipIndex / lipStrength / lipValue;
+    keyLip(.., pct); lipKeyAt (the key showing at f); setLipStrength (one key), setLipStrengths (a range, or a function), and
+    strengthsFromLoudness (each key from the voice's loudest frame over it: 55..140 %, sqrt, steps of 5).
+    withLip: Smooth Mode = the shape's mix × strength; Sprite Mode = the drawing (none below 25 %). lipFk: Sprite Mode sizes the shape's
+    drawing layer (found from the viseme expression's spr layer) as a per-frame Transform added to rig.fk: sy += (w-1)*0.55, sx += (w-1)*0.18.
+  - rig.ts head pass: mergeFrameKeys(exprOut(withLip...), lipFk(fx, lip, fk)).
+  - ui/lips.tsx: 💪 Strength section (the key showing at the playhead: slider 0-200 step 5 = one undo per drag (preview + commitFrom),
+    presets 25/50/75/100/150/200, All the voice's keys -> %, 🔊 From the voice's loudness); a mouth-shape click on a key keeps its strength.
+  - Timeline 👄 Lips row: "AEI 45%" label + tooltip when not 100 %.
+  - ▶ Examples 23: Ben says "Hello!" whispered / said / shouted (45 / 100 / 170 %, Built-in voice at rising volume).
+  - Guide an-lips: + 💪 Strength option + assumption tip. Tests: unit lipStrength (4), browser f10lipstr (12 checks).
