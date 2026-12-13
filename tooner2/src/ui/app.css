@@ -1097,3 +1097,16 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .m3-3dbadge { position: absolute; top: 4px; left: 4px; font-size: 9px; background: #2b3245; color: #cfd6e8; padding: 0 3px; border-radius: 3px; }
 .m3-tile .m3-del { position: absolute; top: 2px; right: 2px; padding: 0 4px; font-size: 10px; }
 .m3-impbtns { gap: 4px; } .m3-impbtns .m3-open { flex: 1; } .m3-catmore { max-width: 90px; }
+/* 3D-L bone mapping (Import 3D Motion › Bones, pose library) */
+.m3-bones { display: flex; flex-direction: column; gap: 6px; }
+.m3-bmsum { margin: 2px 0; font-size: 12px; }
+.m3-bmgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.m3-bmgrp { display: flex; flex-direction: column; gap: 3px; background: var(--panel2, rgba(127,127,127,.08)); border-radius: 6px; padding: 5px 6px; }
+.m3-bmgrp:first-child { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr 1fr; gap: 3px 8px; align-items: center; }
+.m3-bmgrp:first-child > b { grid-row: span 2; }
+.m3-bmgrp > b { font-size: 11px; opacity: .8; }
+.m3-bmrow { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 4px; font-size: 11px; }
+.m3-bmrow select { min-width: 0; font-size: 11px; }
+.m3-bmrow select.own { outline: 1px solid var(--accent, #4a8cff); }
+.m3-bmrow select.none { opacity: .55; }
+.m3-bmextra p, .m3-bmmiss { margin: 2px 0; font-size: 11px; }

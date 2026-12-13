@@ -26,6 +26,7 @@ import * as FL from "../core/fclipLib";
 import * as VG from "../core/voiceGen";
 import * as M3 from "../core/motion3d";
 import { toLib3D } from "../core/lib3d";
+import { fullBodySkeleton, stickmanSkeleton } from "../core/skelVariants";
 import { setSpr } from "../core/head360Edit";
 import { ensureFx, propOf } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
@@ -385,6 +386,21 @@ export const CHAR_EXAMPLES: CharExample[] = [
     const e1 = band("walk", { proj: 45, loops: 2 }, 0); band("run", { proj: 90, loops: 2 }, e1 + 6);
     s = note(s, "IMPORT 3D MOTION (Character › Pose › Animation 3D) - click a 3D motion (or drag it onto the character): the 🎥 Import 3D Motion window opens linked.\nHere: Walk seen from 45° (3/4), then Run from 90° (the side) - two 🎥 bands on Ben's timeline row; click one (timeline, or On the timeline) to change it:\nCamera Projection presets, Lock to Hip / Flip Body, Ground Offset, contacts, mark in / out, Apply to Timeline.");
     return { scene: s, select: id }; } },
+  { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 150 } };
+    const L3 = toLib3D(LIB as unknown as MotionLib), ids: Id[] = [];
+    // the same character on 3 skeletons: the person skeleton (16 bones), a stickman (10: no chest, neck, hands, feet) and a full body
+    // (22: a 3-bone spine, shoulders, toes, mocap names) - what Import 3D Motion › Bones maps automatically
+    ([["Person (16 bones)", 0.2, null], ["Stickman (10 bones)", 0.5, stickmanSkeleton], ["Full body (22 bones)", 0.8, fullBodySkeleton]] as [string, number, ((s: Scene, id: Id) => Scene) | null][]).forEach(([nm, x, f]) => {
+      const a = addLayeredCharacter(s); s = f ? f(a.scene, a.id) : a.scene; const id = a.id; ids.push(id);
+      s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: nm, t: { ...s.nodes[id].t, x: s.frame.w * x, y: s.frame.h * 0.95 } } } };
+      let at = 0; const band = (anim: string, o: Partial<M3.M3Opts>) => {
+        const src: M3.M3Source = { kind: "lib", anim: L3.anims.find((q) => q.id === anim)! }, oo: M3.M3Opts = { ...M3.M3_DEFAULT, root: false, ...o, start: at }, r = M3.applyMotion3D(s, id, src, oo);
+        s = setRig(r.scene, id, (q) => ({ ...q, m3: { bands: [...(q.m3?.bands ?? []), { id: "m3" + anim + at, name: M3.sourceName(src), src: { kind: "lib", id: anim, d3: true }, o: oo, start: r.start, end: r.end }] } })); at = r.end + 2; };
+      band("t3_turn180", { proj: 0, blend: 0, loops: 1 }); band("t3_bow", { proj: 90, loops: 1 }); band("t3_hug", { proj: 45, loops: 1 }); band("t3_bounce", { proj: 0, loops: 2 });
+    });
+    s = note(s, "OUR 3D LIBRARY ON ANY BIPED (3D-L): the same motions - Turn Around, Polite Bow (seen from the side), Hug (3/4), Dance Bounce - on the same art with 3 skeletons: the person skeleton, a stickman and a full body with a 3-bone spine and shoulders.\nSelect one › Import 3D Motion (🎥) › Bones: what was found automatically (change a slot if you like). The spine bones share the bow; the shoulders stay at rest.");
+    return { scene: s, select: ids[2] }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

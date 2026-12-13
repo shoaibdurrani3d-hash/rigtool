@@ -14,8 +14,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { useApp } from "./store";
 import { applyPose, removeKeys, setKey, valueAt, type Key } from "../core/anim";
-import { capturePose, type LibAnim, type MotionLib } from "../core/motionLib";
-import { ikChain, rigOf, setRig, type Rig } from "../core/rig";
+import { capturePose, libPoseRig, myPoseRig, type LibAnim, type MotionLib } from "../core/motionLib";
+import { autoMap, between, boneMap, drivenBones, STD, STD_NAME } from "../core/boneMap";
+import { bipedBones, boneTip, ikChain, poseBones, restAt, rigOf, setRig, withPins, type Rig } from "../core/rig";
 import { applyMotion3D, bvhToClip, CAM3, clearMotion3D, dummy3D, M3_DEFAULT, reduceKeys, sourceName, type BvhClip, type M3Band, type M3Opts, type M3Source } from "../core/motion3d";
 import type { Id, Scene } from "../core/types";
 import { keyRigChanges, useBones } from "./boneTool";
@@ -31,7 +32,7 @@ import { presetsOf, usePresetList } from "./presetStore";
 import { USER_CAT, type Preset } from "../core/presets";
 
 const S = () => useApp.getState();
-type Tab = "proj" | "body" | "hand";
+type Tab = "proj" | "body" | "hand" | "bones";
 type Src = "lib" | "mine" | "file";
 type Sess = { band: string; isNew: boolean; before: Scene };
 export const useM3 = create<{ open: boolean; ids: Id[]; src: M3Source | null; o: M3Opts; tab: Tab; srcTab: Src; sess: Sess | null; range: [number, number]; turns: boolean; note: string;
@@ -66,8 +67,9 @@ function startSession(band: string | null) {
   const st = useM3.getState(); if (st.sess) return;
   // 3D-1 click-saver: a new motion is seen from the angle the character is drawn at now (CTA makes you pick it every time)
   const id = st.ids[0], sc = S().doc.scene, r = id ? rigOf(applyPose(sc, S().frame).nodes[id]) : null, auto = !band && !!r && !camKeys(sc, id).length;
-  const proj = auto ? Math.round(((((r!.view % 360) + 540) % 360) - 180)) : st.o.proj;
-  useM3.setState({ sess: { band: band ?? newBandId(), isNew: !band, before: sc }, o: band ? st.o : { ...st.o, start: S().frame, proj }, auto });
+  const made = !band && st.src?.kind === "lib" ? st.src.anim : null;      // 3D-L: a motion made for one camera (walk toward the camera) brings it; one that does not loop plays once
+  const proj = made?.cam !== undefined ? made.cam : auto ? Math.round(((((r!.view % 360) + 540) % 360) - 180)) : st.o.proj;
+  useM3.setState({ sess: { band: band ?? newBandId(), isNew: !band, before: sc }, o: band ? st.o : { ...st.o, start: S().frame, proj, ...(made?.z ? { zOn: true } : {}), ...(made && !made.loop ? { loops: 1 } : {}) }, auto: auto && made?.cam === undefined });
 }
 export function pickSource(src: M3Source) { useM3.setState({ src }); startSession(null); schedule(); }
 // open a band of the timeline: its settings back in the panel, changes re-make it live
@@ -353,7 +355,7 @@ export function Import3DPanel() {
       <button className="mini" data-m3b="out" disabled={!src} title="Set End (Ctrl+]): the motion ends at its frame under the playhead" onClick={markOut}>Mark out ⇥</button>
       <span className="dim m3-markv">{src ? `${o.mIn ?? 0} - ${o.mOut ?? len} of ${len}` : ""}</span>
       {o.mIn || o.mOut ? <button className="mini" data-m3b="clrmark" title="Use the whole motion again" onClick={() => setO({ mIn: undefined, mOut: undefined })}>✕</button> : null}</div>
-    <div className="m3-tabs3">{([["proj", "Projection"], ["body", "Body"], ["hand", "Hand"]] as [Tab, string][]).map(([k, l]) => <button key={k} data-tab={k} className={tab === k ? "on" : ""} onClick={() => useM3.setState({ tab: k })}>{l}</button>)}</div>
+    <div className="m3-tabs3">{([["proj", "Projection"], ["body", "Body"], ["hand", "Hand"], ["bones", "Bones"]] as [Tab, string][]).map(([k, l]) => <button key={k} data-tab={k} className={tab === k ? "on" : ""} onClick={() => useM3.setState({ tab: k })}>{l}</button>)}</div>
     {tab === "proj" ? <>
       <div className="m3-grp"><b>Camera Projection</b>{auto && sess?.isNew ? <span className="dim"> · auto: snapped to how the character is drawn</span> : null}</div>
       <div className="row m3-projrow"><input type="range" className="m3-angle" min={-180} max={180} value={Math.round(proj)} onChange={(e) => setProj(+e.target.value)} />
@@ -376,7 +378,7 @@ export function Import3DPanel() {
       <Chk cls="m3-footrot" on={o.footRot} set={(v) => setO({ footRot: v })} label="Foot Rotation" />
       <Chk cls="m3-back" on={o.backChar} set={(v) => setO({ backChar: v })} label="Back Character" />
       <p className="ced-p">The Body tab gets its full Cartoon Animator set (offsets in degrees, Z strength 0 - 600, the toe bone) with 3D-2.</p>
-    </> : <div className="m3-hand-msg"><p className="ced-p">This character has sprite hands; to use hand mapping it needs bone hands (3D-5). Its hand pictures switch on Pose › Hands & feet.</p>
+    </> : tab === "bones" ? <BoneMapCard id={id} /> : <div className="m3-hand-msg"><p className="ced-p">This character has sprite hands; to use hand mapping it needs bone hands (3D-5). Its hand pictures switch on Pose › Hands & feet.</p>
       <Chk cls="m3-autohand" on={false} set={() => {}} label="Auto Hand Flip" dis /></div>}
     {chips.length ? <div className="m3-fix" data-m3="fix"><b>Fix</b>{chips.map(([k, t, f]) => <button key={k} className="mini" data-fix={k} onClick={f}>{t}</button>)}</div> : null}
     <div className="m3-grp m3-tlgrp"><b>On the timeline</b> <span className="dim">starts at frame {sess ? o.start : frame}</span></div>
@@ -390,6 +392,49 @@ export function Import3DPanel() {
     <div className="m3-applyrow">{sess ? <><button className="pri m3-apply" onClick={applySession}>{sess.isNew ? "Apply to Timeline" : "✓ Apply changes"}</button><button className="m3-cancel" onClick={cancelSession}>Cancel</button>{editing ? <button className="danger m3-remove" onClick={removeSessionBand}>✕ Remove</button> : null}</>
       : <p className="dim">{src ? "🔗 Activate Link to see it on the character again." : "Drop a 3D motion on the character (Pose › Animation 3D): it plays here and on the canvas, linked."}</p>}</div>
     <p className="dim m3-sessline">{sess && src ? `${sess.isNew ? "New" : "Changing"}: ${sourceName(src)} · frames ${range[0]} - ${range[1]} · ${Math.round(proj)}° · live on the canvas, nothing kept until Apply` : ""}</p>
+  </div>;
+}
+
+// 3D-L: a picture for each of our own 3D motions (they have none in the 2D library's thumbnails): its middle key on a stick person, seen at 3/4
+const THUMB = new Map<string, string>();
+function ownThumb(a: LibAnim): string {
+  let t = THUMB.get(a.id); if (t) return t;
+  const r0: Rig = { bones: bipedBones(300), parts: [], view: 45, pose: {}, template: "biped" }, k = a.keys[Math.floor(a.keys.length / 2)][1], r = { ...libPoseRig(r0, k), view: 45 };
+  const M = poseBones(withPins(r, 45), 45), seg: string[] = []; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, head = "";
+  for (const b of r.bones) { const m = M.get(b.id); if (!m) continue; const [tx, ty] = boneTip(m, restAt(b, 45).len); x0 = Math.min(x0, m[4], tx); x1 = Math.max(x1, m[4], tx); y0 = Math.min(y0, m[5], ty); y1 = Math.max(y1, m[5], ty);
+    if (b.role === "head") head = `<circle cx="${(m[4] + tx) / 2}" cy="${(m[5] + ty) / 2}" r="${restAt(b, 45).len * 0.5}" fill="#dfdfdf" stroke="#242424" stroke-width="7"/>`;
+    else seg.push(`<line x1="${m[4]}" y1="${m[5]}" x2="${tx}" y2="${ty}" stroke="${b.side === "L" ? "#959595" : "#242424"}" stroke-width="11" stroke-linecap="round"/>`); }
+  const pad = 40, W = x1 - x0 + 2 * pad, H = y1 - y0 + 2 * pad, S = Math.max(W, H * 60 / 66);
+  t = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${(x0 + x1) / 2 - S / 2} ${(y0 + y1) / 2 - (S * 66 / 60) / 2} ${S} ${S * 66 / 60}"><rect x="-9999" y="-9999" width="99999" height="99999" fill="#fff"/>${seg.filter((q) => q.includes("#959595")).join("")}${seg.filter((q) => !q.includes("#959595")).join("")}${head}</svg>`);
+  THUMB.set(a.id, t); return t;
+}
+
+// ---- 3D-L Bone mapping (Cartoon Animator's bone mapping for free-bone characters): which of the character's bones plays each of the
+// 16 joints a 3D motion / library pose moves. Found automatically (roles, L / R, names, the tree); any slot can be changed or left empty
+const GROUPS_BM: [string, string[]][] = [["Body", ["hips", "chest", "neck", "head"]], ["Right arm", ["uaR", "faR", "haR"]], ["Left arm", ["uaL", "faL", "haL"]], ["Right leg", ["thR", "shR", "ftR"]], ["Left leg", ["thL", "shL", "ftL"]]];
+export async function setLibMap(id: Id, f: (m: Record<string, string> | undefined) => Record<string, string> | undefined) {
+  await loadLib();      // (the bands' library motions, to make them again)
+  const put = (s: Scene) => setRig(s, id, (r) => { const m = f(r.libMap); if (!m || !Object.keys(m).length) { const { libMap: _l, ...q } = r; return q as Rig; } return { ...r, libMap: m }; });
+  const st = useM3.getState();
+  if (st.sess && st.ids.includes(id)) { useM3.setState({ sess: { ...st.sess, before: put(st.sess.before) } }); schedule(); return; }
+  S().setScene(applyPose(remakeBands(put(S().doc.scene), id), S().frame), "Bone mapping");
+}
+export function BoneMapCard({ id }: { id: Id }) {
+  const r = useApp((s) => rigOf(s.doc.scene.nodes[id])); if (!r) return null;
+  const m = boneMap(r), au = autoMap(r), own = r.libMap ?? {}, found = STD.filter((k) => m[k]).length, bt = between(r, m), name = (bid: string) => r.bones.find((b) => b.id === bid)?.name || bid;
+  const driven = new Set(drivenBones(r, m)), keep = r.bones.filter((b) => !driven.has(b.id)).map((b) => b.name || b.id);
+  const kind = r.bones.some((b) => b.id === "hips") && r.bones.some((b) => b.id === "chest") ? "Person skeleton" : found <= 11 ? "Simple (stickman) skeleton" : "Custom skeleton";
+  return <div className="m3-bones" data-m3="bones">
+    <p className="m3-bmsum"><GuideButton id="m3-bones" /><b>{kind}</b> · {found} of 16 joints found{Object.keys(own).length ? " · " + Object.keys(own).length + " set by you" : ""}</p>
+    <div className="m3-bmgrid">{GROUPS_BM.map(([g, ks]) => <div key={g} className="m3-bmgrp"><b>{g}</b>{ks.map((k) => <label key={k} className="m3-bmrow"><span>{STD_NAME[k].replace(/ [RL]$/, "")}</span>
+      <select data-slot={k} className={k in own ? "own" : m[k] ? "" : "none"} value={m[k] ?? ""} onChange={(e) => { const v = e.target.value; void setLibMap(id, (o) => { const n = { ...(o ?? {}) }; if ((au[k] ?? "") === v) delete n[k]; else n[k] = v; return n; }); }}>
+        <option value="">— none —</option>{r.bones.map((b) => <option key={b.id} value={b.id}>{b.name || b.id}</option>)}</select></label>)}</div>)}</div>
+    {Object.keys(bt.chain).length || bt.rest.length || keep.length ? <div className="m3-bmextra dim">
+      {Object.entries(bt.chain).map(([k, ch]) => <p key={k}>↕ <b>{ch.map(name).join(", ")}</b> share the {k === "chest" ? "spine" : "neck"}'s bend with {name(m[k])}</p>)}
+      {bt.rest.length ? <p>⟂ <b>{bt.rest.map(name).join(", ")}</b> stay at rest (the arms turn from them)</p> : null}
+      {keep.length ? <p>• <b>{keep.join(", ")}</b> keep their own pose</p> : null}</div> : null}
+    {found < 16 ? <p className="dim m3-bmmiss">No bone: {STD.filter((k) => !m[k]).map((k) => STD_NAME[k]).join(", ")} - their turn goes to the next bone down.</p> : null}
+    <div className="row"><button className="mini" data-m3b="automap" disabled={!Object.keys(own).length} title="Every slot back to what was found automatically" onClick={() => void setLibMap(id, () => undefined)}>↺ Auto map</button></div>
   </div>;
 }
 
@@ -411,19 +456,19 @@ export function Anim3DCards({ id }: { id: Id }) {
     } catch { S().say(`Could not read "${f.name}" as a BVH file`); }
   };
   const CH = ["Locomotion", "Walk & Run Styles", "Action & Fight", "Sports Loops", "Dance", ...(mine3.length ? [USER_CAT] : [])], LAB: Record<string, string> = { "Walk & Run Styles": "Walk & Run", "Sports Loops": "Sports" };
-  const all = data ? [...toLib3D(data.lib).anims, ...mine3.map(myAnim)] : [], cats = [...new Set(all.map((a) => a.cat))], ql = q.trim().toLowerCase(), shown = all.filter((a) => (!cat || a.cat === cat) && (!ql || (a.n + " " + a.cat + " " + a.id).toLowerCase().includes(ql)));
+  const all = data ? [...toLib3D(data.lib).anims, ...mine3.map(myAnim)] : [], cats = [...new Set(all.map((a) => a.cat))], ql = q.trim().toLowerCase(), shown = all.filter((a) => (!cat || a.cat === cat || (cat === "__own" && a.own)) && (!ql || (a.n + " " + a.cat + " " + a.id).toLowerCase().includes(ql)));
   const copy = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; poseClip = capturePose(r); S().say("Pose copied - go to another frame (or character) and Paste"); };
-  const paste = () => { if (!poseClip) { S().say("Copy a pose first"); return; } const c = poseClip, s0 = S().doc.scene; let s1 = setRig(s0, id, (r) => ({ ...r, pose: { ...r.pose, ...c.pose }, fw: { ...(r.fw ?? {}), ...c.fw }, root: { ...(r.root ?? { x: 0, y: 0 }), ...c.root } })); if (useBones.getState().autoKey) s1 = keyRigChanges(s0, s1, id, S().frame, true); S().setScene(s1, "Paste pose"); };
+  const paste = () => { if (!poseClip) { S().say("Copy a pose first"); return; } const c = poseClip, s0 = S().doc.scene; let s1 = setRig(s0, id, (r) => ({ ...myPoseRig(r, { id: "", n: "", cat: "", native: c }), pins: r.pins }));      /* 3D-L: by slot (any skeleton) */ if (useBones.getState().autoKey) s1 = keyRigChanges(s0, s1, id, S().frame, true); S().setScene(s1, "Paste pose"); };
   const tile = (key: string, ref: string, name: string, sub: string, thumb: string | undefined, onPick: () => void, on: boolean, extra?: React.ReactNode) => <div key={key} data-m3={key} className={"m3-tile" + (on ? " on" : "")} title={`${name} · ${sub}\\nClick (or drag onto the character) = Import 3D Motion, linked`} onClick={onPick}
-    onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; dragStart(e, { kind: "m3", ref }, name, "🎥"); }}>{thumb ? <img src={"data:image/png;base64," + thumb} alt="" draggable={false} /> : <i className="m3-bvh">BVH</i>}<span className="m3-3dbadge">3D</span><b>{name}</b><em>{sub}</em>{extra}</div>;
+    onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; dragStart(e, { kind: "m3", ref }, name, "🎥"); }}>{thumb ? <img src={thumb.startsWith("data:") ? thumb : "data:image/png;base64," + thumb} alt="" draggable={false} /> : <i className="m3-bvh">BVH</i>}<span className="m3-3dbadge">3D</span><b>{name}</b><em>{sub}</em>{extra}</div>;
   return <>
     <div className="ced-card m3-libcard"><h4><GuideButton id="m3-lib" />3D Motions <span className="ced-h-note">click or drag onto the character</span></h4>
       <div className="ced-seg m3-srctab">{([["lib", "Library"], ["mine", "My files"]] as [Src, string][]).map(([k, l]) => <button key={k} data-src={k} className={srcTab === k ? "on" : ""} onClick={() => useM3.setState({ srcTab: k })}>{l}</button>)}</div>
       {srcTab === "lib" ? <>
         <input className="m3-search" placeholder="Search: walk, turn, sit…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-        <div className="m3-chips"><button className={!cat ? "on" : ""} onClick={() => setCat("")}>All {all.length}</button>{CH.filter((c) => cats.includes(c)).map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{LAB[c] ?? c}</button>)}
-          <select className="m3-catmore" value={CH.includes(cat) ? "" : cat} onChange={(e) => setCat(e.target.value)}><option value="">More…</option>{cats.filter((c) => !CH.includes(c)).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-        <div className="m3-grid">{!data ? <p className="dim">Loading the 3D motions…</p> : shown.slice(0, 60).map((a) => tile(a.id, a.id, a.n, `${a.cat} · ${a.len} f`, data.thumbs["a:" + a.id], () => open3DMotion([id], a), src?.kind === "lib" && src.anim.id === a.id))}</div>
+        <div className="m3-chips"><button className={!cat ? "on" : ""} onClick={() => setCat("")}>All {all.length}</button><button data-cat="__own" className={cat === "__own" ? "on" : ""} title="Our own true 3D motions (3D-L): turns, walks made for a camera, kneel / sit, dance, gestures" onClick={() => setCat("__own")}>★ Ours {all.filter((a) => a.own).length}</button>{CH.filter((c) => cats.includes(c)).map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{LAB[c] ?? c}</button>)}
+          <select className="m3-catmore" value={CH.includes(cat) || cat === "__own" ? "" : cat} onChange={(e) => setCat(e.target.value)}><option value="">More…</option>{cats.filter((c) => !CH.includes(c)).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+        <div className="m3-grid">{!data ? <p className="dim">Loading the 3D motions…</p> : shown.slice(0, 60).map((a) => tile(a.id, a.id, a.n, `${a.cat} · ${a.len} f`, data.thumbs["a:" + a.id] ?? (a.own ? ownThumb(a) : undefined), () => open3DMotion([id], a), src?.kind === "lib" && src.anim.id === a.id))}</div>
         {shown.length > 60 ? <p className="dim">{shown.length - 60} more: search or pick a category</p> : null}
       </> : <div className="m3-grid">{mine.length ? mine.map((c) => tile(c.id, "bvh:" + c.id, c.name, `BVH · ${c.n} f`, undefined, () => open3DMotion([id], { kind: "bvh", clip: c }), src?.kind === "bvh" && src.clip.id === c.id,
           <button className="m3-del" title="Remove" onClick={(e) => { e.stopPropagation(); const l = mine.filter((m) => m.id !== c.id); setMine(l); saveMine(l); }}>✕</button>)) : <p className="ced-p">No motion files yet: 📂 FBX / BVH file below (Mixamo, CMU, Truebones, Blender, Cascadeur…).</p>}</div>}

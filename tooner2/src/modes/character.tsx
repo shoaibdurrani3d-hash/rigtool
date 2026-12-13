@@ -24,7 +24,7 @@ import { spriteSetOf } from "../core/sprites";
 import { BrushPanel } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
-import { Anim3DCards, Import3DPanel, useM3 } from "../ui/motion3dPanel";
+import { Anim3DCards, BoneMapCard, Import3DPanel, useM3 } from "../ui/motion3dPanel";
 import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
 import { LayerManagerPanel } from "../ui/layerManager";
@@ -508,8 +508,8 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
   const missing = libMissing(rig).map((b) => ({ hips: "Hips", chest: "Chest", neck: "Neck", head: "Head", uaR: "Upper arm R", faR: "Forearm R", haR: "Hand R", uaL: "Upper arm L", faL: "Forearm L", haL: "Hand L", thR: "Thigh R", shR: "Shin R", ftR: "Foot R", thL: "Thigh L", shL: "Shin L", ftL: "Foot L" } as Record<string, string>)[b] ?? b);
   // a visible notice (not a help line: help lines hide when Help is off)
-  if (!canUseLibrary(rig)) return <div className="notice lib-notice">The pose library moves the <b>person skeleton</b> (Hips, Chest, arms, legs). This character's skeleton is not a person one{rig.template && rig.template !== "biped" ? ` (template: ${rig.template})` : ""}. Open 🦴 Character Editor and pick Template: Person (biped) to use the library.</div>;
-  const note = missing.length ? <div className="notice lib-notice">This skeleton has no {missing.join(", ")} - those parts don't move with library poses.</div> : null;
+  if (!canUseLibrary(rig)) return <><div className="notice lib-notice">The pose library moves a <b>biped</b> (hips, an arm, a leg at least). Not all of them were found on this character's skeleton{rig.template && rig.template !== "biped" ? ` (template: ${rig.template})` : ""}: pick its bones below (3D-L bone mapping), or open 🦴 Character Editor and pick Template: Person (biped).</div><BoneMapCard id={id} /></>;
+  const note = missing.length ? <div className="notice lib-notice">This skeleton has no {missing.join(", ")} - their turn goes to the next bone down (Import 3D Motion › Bones shows the mapping).</div> : null;
   if (!data) return <p className="dim lib-loading">Loading 665 poses and 164 animations…</p>;
   const myItems = mine as unknown as LibPose[], L = toLib3D(data.lib), myA = myAnims.map((p) => ({ ...p.data, id: p.id, n: p.name, cat: USER_CAT }) as LibAnim);
   const list: (LibPose | LibAnim)[] = tab === "poses" ? [...myItems, ...L.poses] : [...myA, ...L.anims], cats = [...new Set(list.map((x) => x.cat))];
@@ -674,6 +674,7 @@ const CHAR_EXAMPLES = [
   { id: "tts", title: "22 · Text to speech: two characters talk (Built-in voices), lips keyed from the words" },
   { id: "lipstr", title: "23 · Lip key strength: the same word whispered, said and shouted (45 / 100 / 170 %)" },
   { id: "m3import", title: "24 · Import 3D Motion: a 3D walk seen at 3/4, then a run from the side (bands on the timeline)" },
+  { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)

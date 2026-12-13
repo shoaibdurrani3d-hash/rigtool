@@ -24,7 +24,7 @@ const kids = (s: Scene, id: Id) => (s.nodes[id] as unknown as { children: Id[] }
 
 describe("G3a 3D library", () => {
   it("same entries (ids, names, categories), every pose / key has its other view, all auto until reviewed", () => {
-    expect(lib3.poses.map((p) => p.id)).toEqual(lib.poses.map((p) => p.id)); expect(lib3.anims.map((a) => a.id)).toEqual(lib.anims.map((a) => a.id));
+    expect(lib3.poses.map((p) => p.id)).toEqual(lib.poses.map((p) => p.id)); expect(lib3.anims.filter((a) => !a.own).map((a) => a.id)).toEqual(lib.anims.map((a) => a.id)); expect(lib3.anims.filter((a) => a.own).every((a) => !isAuto(a))).toBe(true);      // 3D-L: + our own 3D motions (checked)
     expect(lib3.poses.every((p) => !!p.d3 && p.d3.k === (p.v === "f" ? "z" : "x"))).toBe(true); expect(lib3.anims.every((a) => a.keys.every(([, k]) => !!k.d3))).toBe(true);
     expect(lib3.poses.every(isAuto)).toBe(true); expect(toLib3D(lib)).toBe(lib3);
   });

@@ -2326,3 +2326,36 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - ▶ Examples 24: the layered base character (Ben) with a Walk band at 45° and a Run band at 90°.
   - Guides: m3-import (11 options) + m3-lib (6). Tests: unit m3trim (2); browser a3d1import (22 checks) replaces c20motion3d (retired UI).
   - Note: c1pose and c1timeline fail the same way before this change (checked on the previous commit) - not touched.
+
+### 3D-L 2026-12-13 Our 3D motion library + any biped skeleton (owner: "continue with 3D-L our own 3D motion library, and remember rig has to work with all kind of bone structure, like in cartoon animator a biped work with from stickman style cartoon to full body with shoulders")
+  - core/boneMap.ts (CTA bone mapping for free-bone characters): the library / 3D motion drive 16 standard joints (STD = the old
+    LIB_BONES). autoMap(rig): the person skeleton (ids hips + chest) maps by id exactly as before; any other biped by roles, L / R
+    (b.side or the name), names (roleOfName: Hips, Spine1, RightShoulder, LeftUpLeg, R Calf, arm_l... - clavicles = "clav"), and the tree
+    (chest = the first centre bone up from an upper arm, past the shoulders; neck = the first centre bone from the chest toward the head).
+    boneMap = auto + rig.libMap (slot -> bone id, "" = none; new Rig field). between(): extra bones between mapped ones - centre chains
+    (a 3-bone spine, 2 neck bones) share the bend by bone length; limb ones (shoulders) stay at rest; bones past the ends (toes, fingers, tails)
+    keep their own pose. aliasRig renames mapped bones to the STD ids (others "x:<id>", centre chains summed onto their bone) and toReal /
+    toStd translate back - so the existing pose math (libPoseRig, dirRig, matchView, bvhFrames) runs unchanged on any skeleton.
+  - motionLib: libPoseRig / myPoseRig = viaMap(alias -> math -> real); a slot with no bone passes its turn to the next bone down (seen():
+    no chest = the spine's bend turns the hips and the thighs take it back - a stickman bows from the pelvis; no neck = the head takes the nod; no shin = the foot hangs from the thigh); capturePose keeps poses by
+    slot (a pose saved on one skeleton pastes on another; Copy / Paste pose uses myPoseRig); keyRig / keyPoseBehaved key drivenBones;
+    canUseLibrary = the person skeleton or hips + an arm + a leg found; legLen with one-bone legs.
+  - motion3d: bvhFrames on the alias; PROPS = drivenBones; OFFS / foot rotation by slot; foot contact / IK limbs / BVH grounding / travel by
+    the mapped bones (a one-bone leg: its thigh end; no 2-bone IK for it). SRPose.yaw / go + LibAnim.cam / z / own: libFrames reads the
+    body turn (yaw) and where it goes (go) per key; root motion also for lib motions with go; a new session takes the motion's cam (and
+    Z on) instead of the auto angle.
+  - data/tooner3d.ts: our own 24 true-3D motions (toLib3D appends them, own: true, checked): 3D Turns (Turn Around 180, Turn Left / Right
+    90, Spin 360, Look Around), 3D Walks (Toward Camera cam 0, Away cam 180, Diagonal cam 45 - all Z on; Walk in a Circle with yaw + go),
+    3D Sit & Kneel (Kneel Down / Stand Up from Kneel / Kneeling Idle on one knee, Sit Cross-Legged, Sit on a Chair), 3D Dance (Bounce,
+    Twist, Disco Point), 3D Gestures (Point at Camera cam 0, Reach Out, Hug, Clap in Front, Polite Bow, Shrug, Think). Each key's depth =
+    the lib3d rules + its own d3. Checked from 5 angles with tests/browser/lib3d-sheet.cjs (also SKEL=1: person / stickman / full body).
+    The 164 converted motions keep their G3 depth (rules + review table) - not re-made by hand.
+  - core/skelVariants.ts: stickmanSkeleton (removeBone hands, feet, neck, chest; generic ids body / skull / armR1...) and fullBodySkeleton
+    (chest split in 3 spine bones 60/20/20 %, RightShoulder / LeftShoulder clavicles, toes, mocap names) - for the example, sheets and tests.
+  - UI: Import 3D Motion › Bones tab (BoneMapCard: summary, 5 groups of slot selects - "own" blue edge, none dimmed - the extra bones
+    explained, missing joints, ↺ Auto map; setLibMap remakes the character's bands, or the live session's base); the 2D library shows the
+    card for a skeleton it cannot read (instead of the dead end). Guide m3-bones (6 options) + a row in m3-lib for our motions.
+  - ▶ Examples 25: the layered character on the 3 skeletons (16 / 10 / 22 bones), each with Turn Around, Polite Bow (side), Hug (3/4), Dance Bounce.
+  - Tests: unit boneMap (3), tooner3d (3), lib3d updated (own motions); browser a3dlbones (17 checks).
+  - Not done: finger poses (our biped has no finger bones - hand pictures switch on Pose › Hands & feet; 3D-5), shoulders that shrug with
+    the arms (they stay at rest), a skinned torso over a multi-bone spine in the example (the torso art rides the lowest, long spine bone; a smooth binding over the 3 bones mangled the layered hoodie, so not used). Non-looping motions now start with Loops 1 (they played twice).

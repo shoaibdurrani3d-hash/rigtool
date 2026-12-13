@@ -8,10 +8,11 @@
 import type { Id, Scene } from "./types";
 import { boneTip, counterparts, poseBones, restAt, rigOf, setRig, twoAngles, viewSide, type Bone, type Rig } from "./rig";
 import { easeKeys, fxKeys, setKey, valueAt } from "./anim";
+import { aliasRig, boneMap, drivenBones, isIdentity, slotOf, STD, STD_PARENT, toReal, toStd } from "./boneMap";
 
-export interface SRPose { v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number; d3?: { k: "z" | "x"; v: Record<string, number> }; native?: MyPose["native"] }      // d3 = the 3D library's depth per bone (core/lib3d.ts); native = a key of YOUR animation (K5: the rig's own angles, as a saved pose)
+export interface SRPose { v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number; d3?: { k: "z" | "x"; v: Record<string, number> }; native?: MyPose["native"]; yaw?: number; go?: [number, number] }      // 3D-L: yaw = the body turned (deg, + = to its left), go = where the hips are [forward, sideways] (leg = 150 units) - true 3D motions (data/tooner3d.ts)      // d3 = the 3D library's depth per bone (core/lib3d.ts); native = a key of YOUR animation (K5: the rig's own angles, as a saved pose)
 export interface LibPose extends SRPose { id: string; n: string; cat: string }
-export interface LibAnim { id: string; n: string; cat: string; len: number; loop: boolean; travel?: { steps: number; key: number; factor?: number }; keys: [number, SRPose][] }
+export interface LibAnim { id: string; n: string; cat: string; len: number; loop: boolean; travel?: { steps: number; key: number; factor?: number }; keys: [number, SRPose][]; cam?: number; z?: boolean; own?: boolean }      // 3D-L: cam = the projection it is made for (walk toward the camera = 0), z = Enable Z Axis on, own = our 3D library
 export interface MotionLib { poses: LibPose[]; anims: LibAnim[] }
 
 // the person bones a library pose drives (ids of bipedBones)
@@ -19,13 +20,20 @@ const LIMBS: [string, string, string | null, number, number, number | null][] = 
   ["uaR", "faR", null, 0, 1, null], ["uaL", "faL", null, 2, 3, null],
 ];
 const LEGS: [string, string, string, number, number, number][] = [["thR", "shR", "ftR", 0, 1, 0], ["thL", "shL", "ftL", 2, 3, 1]];
-export const LIB_BONES = ["hips", "chest", "neck", "head", "uaR", "faR", "haR", "uaL", "faL", "haL", "thR", "shR", "ftR", "thL", "shL", "ftL"];
+export const LIB_BONES = STD;
 // the library drives the person skeleton's bones by id (hips, chest, uaR...). A skeleton missing some of them still works: the missing
 // parts just don't move (a character without feet, a bone removed in the Character Editor); hips + chest are needed
-export const canUseLibrary = (r: Rig | null): boolean => !!r && ["hips", "chest"].every((id) => r.bones.some((b) => b.id === id));
-export const libMissing = (r: Rig | null): string[] => (r ? LIB_BONES.filter((id) => !r.bones.some((b) => b.id === id)) : LIB_BONES);
+// 3D-L: any biped skeleton works through its bone mapping (core/boneMap.ts): hips + an arm + a leg found (or the person skeleton's hips + chest)
+export const canUseLibrary = (r: Rig | null): boolean => { if (!r) return false; if (["hips", "chest"].every((id) => r.bones.some((b) => b.id === id))) return true; const m = boneMap(r); return !!m.hips && !!(m.uaR || m.uaL) && !!(m.thR || m.thL); };
+export const libMissing = (r: Rig | null): string[] => { if (!r) return LIB_BONES; const m = boneMap(r); return LIB_BONES.filter((id) => !m[id]); };
 const libBones = (r: Rig) => LIB_BONES.filter((id) => r.bones.some((b) => b.id === id));
-const legLen = (r: Rig) => { const th = r.bones.find((b) => b.id === "thR"), sh = r.bones.find((b) => b.id === "shR"); return th && sh ? restAt(th, 0).len + restAt(sh, 0).len : 150; };
+const legLen = (r: Rig) => { const th = r.bones.find((b) => b.id === "thR") ?? r.bones.find((b) => b.id === "thL"), sh = r.bones.find((b) => b.id === "shR") ?? r.bones.find((b) => b.id === "shL"); return th ? restAt(th, 0).len + (sh ? restAt(sh, 0).len : 0) : 150; };
+// 3D-L: the pose math runs on the rig's alias (standard bone ids, core/boneMap.ts) and comes back to its own bones
+function viaMap(r: Rig, f: (q: Rig) => Rig): Rig {
+  const m = boneMap(r); if (isIdentity(r, m)) return f(r);
+  const o = f(aliasRig(r, m));
+  return { ...r, pose: toReal(r, m, o.pose, r.pose), fw: toReal(r, m, o.fw, r.fw ?? {}), root: o.root, pins: o.pins, view: o.view };
+}
 
 // the bones' values for a library pose (seen values: degrees on screen in the pose's own view, relative to the rest)
 function seen(r: Rig, p: SRPose): Map<string, number> {
@@ -39,6 +47,11 @@ function seen(r: Rig, p: SRPose): Map<string, number> {
     const chain = (p.b ?? 0) + L[iu] + L[il], fR = p.fe === "abs" || p.fe === "rel" ? F[fi] : F[fi] - chain;      // flat feet: level on the ground + the offset
     out.set(ft, fR - (rest(ft) - 0));
   }
+  // 3D-L: no chest (a stickman's one body line from the pelvis): the spine's bend turns the hips and the thighs take it back - the body
+  // bows from the pelvis, the legs stay where they are
+  if (by.has("hips") && !by.has("chest")) { const sp = out.get("chest") ?? 0; out.set("hips", (out.get("hips") ?? 0) + sp); for (const t of ["thR", "thL"]) if (out.has(t)) out.set(t, out.get(t)! - sp); out.set("chest", 0); }
+  // a slot without a bone passes its turn to the next bone down (no neck: the head takes the nod, no shin: the foot hangs from the thigh)
+  for (const k of LIB_BONES) { if (!by.has(k) || !out.has(k)) continue; let P = STD_PARENT[k], add = 0; while (P && !by.has(P)) { add += out.get(P) ?? 0; P = STD_PARENT[P]; } if (add) out.set(k, out.get(k)! + add); }
   return out;
 }
 const fwSignOf = (b: Bone) => (Math.sin((restAt(b, 90).ang * Math.PI) / 180) < -0.3 ? 1 : -1);
@@ -123,7 +136,8 @@ function matchView(nr: Rig, target: Rig, a: number, side: boolean): Rig {
   }
   return q;
 }
-export function libPoseRig(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
+export const libPoseRig = (r: Rig, p: SRPose, opt: PoseOpt = {}): Rig => viaMap(r, (q) => libPoseStd(q, p, opt));
+function libPoseStd(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
   const two = twoAngles(r), side = p.v !== "f", vals = seen(r, p), by = new Map(r.bones.map((b) => [b.id, b]));
   const pose = { ...r.pose }, fw = { ...(r.fw ?? {}) };
   for (const [id, v] of vals) {
@@ -137,7 +151,7 @@ export function libPoseRig(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
   const k = legLen(r) / 150;
   let base: Rig = { ...r, pose, fw, pins: undefined, root: { x: (p.x ?? 0) * k, y: 0 } };
   if (other) {      // G3: every bone's 3D direction = its drawn-view angle (exact) + the depth (d3), turned into the two angles; then the drawn view matched exactly
-    const p2 = { ...p }; delete p2.d3; const r2 = libPoseRig(r, p2, {}), a = side ? 90 : 0;
+    const p2 = { ...p }; delete p2.d3; const r2 = libPoseStd(r, p2, {}), a = side ? 90 : 0;
     base = matchView(dirRig(base, r2, a, side, p.d3!), r2, a, side);
   }
   let nr: Rig = finish(r, base, opt);
@@ -147,8 +161,10 @@ export function libPoseRig(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
 }
 // a pose of your own (saved from a character: its bones' values as they are)
 export interface MyPose { id: string; n: string; cat: string; tags?: string; native: { pose: Record<string, number>; fw: Record<string, number>; root: { x: number; y: number } } }
-export const capturePose = (r: Rig): MyPose["native"] => ({ pose: Object.fromEntries(LIB_BONES.map((b) => [b, r.pose[b] ?? 0])), fw: Object.fromEntries(LIB_BONES.map((b) => [b, r.fw?.[b] ?? 0])), root: { x: r.root?.x ?? 0, y: r.root?.y ?? 0 } });
-export function myPoseRig(r: Rig, m: MyPose, opt: PoseOpt = {}): Rig {
+// (3D-L: kept by standard slot - a pose saved on one skeleton plays on any other; a spine of several bones is kept as its whole bend)
+export const capturePose = (r: Rig): MyPose["native"] => { const m = boneMap(r); return { pose: toStd(r, m, r.pose), fw: toStd(r, m, r.fw), root: { x: r.root?.x ?? 0, y: r.root?.y ?? 0 } }; };
+export const myPoseRig = (r: Rig, m: MyPose, opt: PoseOpt = {}): Rig => viaMap(r, (q) => myPoseStd(q, m, opt));
+function myPoseStd(r: Rig, m: MyPose, opt: PoseOpt = {}): Rig {
   const nr = finish(r, { ...r, pose: { ...r.pose, ...m.native.pose }, fw: { ...(r.fw ?? {}), ...m.native.fw }, root: { ...m.native.root }, pins: undefined }, opt);
   return onlyGroups(r, nr, opt.groups);
 }
@@ -174,17 +190,18 @@ export function styleSegment(s: Scene, id: Id, p: string, from: number, st: InSt
 // key a pose at frame f with the in-between behaviour from the character's previous key (pose = the target rig values)
 export function keyPoseBehaved(s: Scene, id: Id, target: Rig, f: number, beh: Behaviour = DEFAULT_BEH, groups?: Group[]): Scene {
   const r = rigOf(s.nodes[id]); if (!r) return s;
-  const two = twoAngles(r), tr = s.anim?.tracks[id] ?? {}, bones = libBones(r).filter((b) => !groups || groups.length === 6 || groups.includes(GROUP_OF[b]));
+  const two = twoAngles(r), tr = s.anim?.tracks[id] ?? {}, bm = boneMap(r), gOf = (b: string) => GROUP_OF[slotOf(r, b, bm) ?? ""], bones = drivenBones(r, bm).filter((b) => !groups || groups.length === 6 || groups.includes(gOf(b)));
+  const hc = new Set([bm.hips, bm.chest].filter(Boolean));
   const all = bones.flatMap((b) => propsOfBone(b, two)).concat(["rig.root.x", "rig.root.y"]);
   // the last pose's frame: the body's keys (the parts further out may sit a few frames later - overlap)
-  let prev: number | undefined; const body = all.filter((p) => /^rig\.(r|f)\.(hips|chest)$|^rig\.root\./.test(p)), from = body.some((p) => tr[p]?.length) ? body : all;
+  let prev: number | undefined; const body = all.filter((p) => /^rig\.root\./.test(p) || (/^rig\.(r|f)\./.test(p) && hc.has(p.slice(6)))), from = body.some((p) => tr[p]?.length) ? body : all;
   for (const p of from) for (const k of tr[p] ?? []) if (k.f < f - 0.5 && (prev === undefined || k.f > prev)) prev = k.f;
   const gap = prev === undefined ? 0 : f - prev, start = prev === undefined ? f : prev + gap * Math.min(0.9, beh.hold);
   const val = (p: string): number => { const b = p.slice(6), v = p.startsWith("rig.root.") ? (target.root as Record<string, number> | undefined)?.[p.slice(9)] ?? 0 : p.startsWith("rig.f.") ? target.fw?.[b] ?? 0 : target.pose[b] ?? 0; return v; };
   const old = (p: string): number | undefined => { const t = tr[p]; return t?.length && prev !== undefined ? Number(valueAt(t, prev)) : undefined; };
   let out = s;
   for (const p of all) {
-    const bone = p.startsWith("rig.root.") ? "hips" : p.slice(6), delay = prev === undefined ? 0 : Math.round(beh.overlap * (DEPTH[bone] ?? 1)), vNew = val(p), vOld = old(p);
+    const bone = p.startsWith("rig.root.") ? "hips" : slotOf(r, p.slice(6), bm) ?? "", delay = prev === undefined ? 0 : Math.round(beh.overlap * (DEPTH[bone] ?? 1)), vNew = val(p), vOld = old(p);
     if (vOld !== undefined && prev !== undefined) {
       if (beh.hold > 0 && gap > 2) out = setKey(out, id, p, Math.round(start), vOld);
       if (beh.anticipate > 0 && gap > 3 && Math.abs(vNew - vOld) > 1e-6) out = setKey(out, id, p, Math.round(start + (f - start) * 0.35), vOld + (vOld - vNew) * beh.anticipate * 0.6);
@@ -206,7 +223,8 @@ export function blendRig(r: Rig, to: Rig, u: number): Rig {
 // keys for every value a pose sets, at frame f
 function keyRig(s: Scene, id: Id, r: Rig, f: number, groups?: Group[]): Scene {
   let out = s;
-  for (const b of libBones(r)) { if (groups && groups.length < 6 && !groups.includes(GROUP_OF[b])) continue; out = setKey(out, id, "rig.r." + b, f, r.pose[b] ?? 0); if (twoAngles(r)) out = setKey(out, id, "rig.f." + b, f, r.fw?.[b] ?? 0); }
+  const bm = boneMap(r);
+  for (const b of drivenBones(r, bm)) { if (groups && groups.length < 6 && !groups.includes(GROUP_OF[slotOf(r, b, bm) ?? ""])) continue; out = setKey(out, id, "rig.r." + b, f, r.pose[b] ?? 0); if (twoAngles(r)) out = setKey(out, id, "rig.f." + b, f, r.fw?.[b] ?? 0); }
   out = setKey(out, id, "rig.root.x", f, r.root?.x ?? 0); out = setKey(out, id, "rig.root.y", f, r.root?.y ?? 0);
   return out;
 }
@@ -221,9 +239,9 @@ export function applyLibPose(s: Scene, charId: Id, p: SRPose | MyPose, opt: { u?
 // how far one cycle of a walking / running animation carries the character (side view, character units)
 export function cycleTravel(r: Rig, a: LibAnim): number {
   if (!a.travel) return 0;
-  const kp = a.keys.find((q) => q[0] === a.travel!.key)?.[1] ?? a.keys[0][1], pr = libPoseRig(r, kp), M = poseBones({ ...pr, root: { x: 0, y: 0 } }, 90);
-  const ank = (sh: string) => { const b = pr.bones.find((q) => q.id === sh)!; return boneTip(M.get(sh)!, restAt(b, 90).len)[0]; };
-  return Math.abs(ank("shR") - ank("shL")) * a.travel.steps * (a.travel.factor ?? 1);
+  const kp = a.keys.find((q) => q[0] === a.travel!.key)?.[1] ?? a.keys[0][1], pr = libPoseRig(r, kp), M = poseBones({ ...pr, root: { x: 0, y: 0 } }, 90), bm = boneMap(r);
+  const ank = (k: string) => { const id = bm["sh" + k] ?? bm["th" + k], b = id ? pr.bones.find((q) => q.id === id) : undefined; return b ? boneTip(M.get(b.id)!, restAt(b, 90).len)[0] : 0; };
+  return Math.abs(ank("R") - ank("L")) * a.travel.steps * (a.travel.factor ?? 1);
 }
 // put an animation on a character from frame `start`: every key of the clip (24 fps clips, scaled to the scene's fps and the speed),
 // repeated `loops` times when it loops; travel = it moves forward (side views) by its stride

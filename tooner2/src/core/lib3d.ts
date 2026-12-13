@@ -9,6 +9,7 @@
 // directions into the rig's two angles (as a BVH file: core/motion3d.ts) and keeps the drawn view exact.
 import type { LibAnim, LibPose, MotionLib, SRPose } from "./motionLib";
 import { LIB3D_FIXES } from "../data/lib3dFixes";
+import { TOONER3D } from "../data/tooner3d";
 
 export interface D3 { k: "z" | "x"; v: Record<string, number> }
 const sm = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -59,6 +60,8 @@ export function toLib3D(lib: MotionLib): MotionLib {
   const hit = MEMO.get(lib); if (hit) return hit;
   const poses: LibPose[] = lib.poses.map((p) => pose3(p, p.cat, "p:" + p.id) as LibPose);
   const anims: LibAnim[] = lib.anims.map((a) => ({ ...a, keys: a.keys.map(([f, k], i) => [f, pose3(k, a.cat, LIB3D_FIXES["a:" + a.id + "@" + i] ? "a:" + a.id + "@" + i : undefined)] as [number, SRPose]), ...(LIB3D_FIXES["a:" + a.id]?.checked ? { checked: true } : {}) }));
-  const out: MotionLib = { poses, anims }; MEMO.set(lib, out); return out;
+  // 3D-L: our own true 3D motions (data/tooner3d.ts): each key's depth = the rules above with the key's own d3 values on top
+  const own: LibAnim[] = TOONER3D.map((a) => ({ ...a, own: true, keys: a.keys.map(([f, k]) => { const d = pose3(k, a.cat); return [f, k.d3 ? { ...d, d3: { k: d.d3!.k, v: { ...d.d3!.v, ...k.d3.v } }, auto: false } : { ...d, auto: false }] as unknown as [number, SRPose]; }) }));
+  const out: MotionLib = { poses, anims: [...anims, ...own] }; MEMO.set(lib, out); return out;
 }
 export const isAuto = (x: LibPose | LibAnim): boolean => ("keys" in x ? !(x as { checked?: boolean }).checked : (x as P3).auto !== false);
