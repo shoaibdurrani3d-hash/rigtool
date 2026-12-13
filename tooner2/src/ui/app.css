@@ -1046,3 +1046,17 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .fc-ramp.out { right: 0; background: linear-gradient(to left, rgba(14, 22, 18, .85), rgba(14, 22, 18, 0)); }
 .fc-bh { position: absolute; top: -1px; width: 8px; height: 8px; border-radius: 50%; background: #ffd27a; border: 1px solid #5a4210; cursor: ew-resize; z-index: 2; }
 .fp-blend select { font: inherit; } .fp-into input { width: 44px; margin: 0 2px; }
+/* F8: 📚 Facial Clip Library */
+.fcl { display: flex; flex-direction: column; gap: 4px; }
+.fcl h4 { margin: 0 0 2px; display: flex; align-items: center; gap: 6px; }
+.fcl-for { font-size: 11px; margin: 0; }
+.fcl-top { gap: 4px; } .fcl-q { flex: 1; min-width: 0; }
+.fcl-h { font-size: 11px; font-weight: 600; color: #c9d1e6; margin-top: 4px; display: flex; gap: 6px; align-items: center; } .fcl-h em { color: #8a93a8; font-style: normal; }
+.fcl-list { display: flex; flex-direction: column; gap: 3px; }
+.fcl-item { display: flex; align-items: center; gap: 6px; padding: 3px 5px; border: 1px solid #343b50; border-radius: 5px; background: #1d2130; cursor: grab; }
+.fcl-item:hover { border-color: #56607c; background: #23283a; }
+.fcl-spark { flex: 0 0 64px; width: 64px; height: 20px; background: #141824; border-radius: 3px; } .fcl-spark path { fill: none; stroke-width: 1.3; }
+.fcl-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; } .fcl-txt b { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fcl-txt small { font-size: 10px; color: #8a93a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcl-pv.on { background: #ffd27a; color: #222; }
+.fcl-how { font-size: 11px; margin-top: 4px; }
+.fclip-lane.drop-hot { outline: 1px dashed #ffd27a; background: rgba(255, 210, 122, .08); }

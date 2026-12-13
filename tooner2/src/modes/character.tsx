@@ -673,6 +673,7 @@ const CHAR_EXAMPLES = [
   { id: "head360", title: "18 · Head from your own layers: 360 turn + expressions" },
   { id: "facekeys", title: "19 · Face Key Editor + Face Puppet: keyed expressions, head keys, a puppet take" },
   { id: "lips", title: "20 · Voice & Lips: lip-sync keys on the Lips row (from typed words)" },
+  { id: "fcliplib", title: "21 · Facial clips: copy / paste onto another character + the Facial Clip Library" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)

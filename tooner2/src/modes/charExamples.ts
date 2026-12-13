@@ -1,7 +1,7 @@
 // Character examples (owner, 2026-12-02: "provide complete examples of how every feature works"): each opens in a NEW tab, plays on the
 // timeline and has a note on the canvas saying what to watch and which control does it.
 import type { Doc, Id, Scene, SceneNode, ShapeNode } from "../core/types";
-import { addNodes, emptyScene, makeShape, newDoc } from "../core/doc";
+import { addNodes, emptyScene, makeShape, newDoc, subtree } from "../core/doc";
 import { addStickPerson } from "../core/stickPerson";
 import { applyPose, newAnim, setKey } from "../core/anim";
 import { poseBones, rigOf, setPartSkin, setRig, type Rig } from "../core/rig";
@@ -22,6 +22,7 @@ import { quickSetup, setHeadTurn } from "../core/head360Edit";
 import * as FK from "../core/faceKeys";
 import * as LP from "../core/lips";
 import * as FC from "../core/faceClips";
+import * as FL from "../core/fclipLib";
 import { setSpr } from "../core/head360Edit";
 import { ensureFx, propOf } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
@@ -81,17 +82,17 @@ function plantsRow(s: Scene, n: number, x0: number, y: number, dx: number, tag =
 // other than its first are hidden (one drawing shows: the smile, the front nose)
 export function addLayeredCharacter(s: Scene): { scene: Scene; id: Id } {
   const r = importCharacter(s, LAYERED_CHARACTER_SVG, "biped"), id = r.id!; let out = attachRest(autoFitPerson(r.scene, id), id).scene;
-  const nodes = { ...out.nodes };
-  for (const nm of ["mouth", "nose"]) { const g = Object.values(nodes).find((n) => n.name === nm && n.kind === "group"); if (g && g.kind === "group") g.children.slice(1).forEach((c) => { nodes[c] = { ...nodes[c], visible: false }; }); }
+  const nodes = { ...out.nodes }, mine = subtree(out, id).map((q) => nodes[q]).filter(Boolean);      // (its own layers: a scene may hold two of them, F8 example 21)
+  for (const nm of ["mouth", "nose"]) { const g = mine.find((n) => n.name === nm && n.kind === "group"); if (g && g.kind === "group") g.children.slice(1).forEach((c) => { nodes[c] = { ...nodes[c], visible: false }; }); }
   out = { ...out, nodes };
   return { scene: out, id };
 }
 // the same, with the 360 head (Quick setup, a side nose at Left / Right) and the facial expressions made
 export function addLayeredHead360(s: Scene): { scene: Scene; id: Id } {
   const a = addLayeredCharacter(s); let out = quickSetup(a.scene, a.id); out = ensureFx(out, a.id).scene;
-  const nose = Object.values(out.nodes).find((n) => n.name === "nose")!.id;
+  const own = subtree(out, a.id).map((q) => out.nodes[q]).filter(Boolean), nose = own.find((n) => n.name === "nose")!.id;
   out = setSpr(setSpr(out, a.id, "1:0", nose, 1), a.id, "-1:0", nose, 2);      // the side nose pointing the way the head turns
-  const cheeks = ["blush_l", "blush_r"].map((nm) => Object.values(out.nodes).find((n) => n.name === nm)?.id).filter((q): q is Id => !!q);
+  const cheeks = ["blush_l", "blush_r"].map((nm) => own.find((n) => n.name === nm)?.id).filter((q): q is Id => !!q);
   out = setMasked(out, a.id, cheeks, true);      // the cheeks vanish at the face's edge like the eyes
   return { scene: setHeadTurn(out, a.id, 0, 0), id: a.id };
 }
@@ -325,6 +326,23 @@ export const CHAR_EXAMPLES: CharExample[] = [
     for (const f of ["eyeL", "eyeR"]) s = keys(s, id, propOf(f as "eyeL", "Blink"), [[0, 0], [52, 0], [55, 1], [58, 0], [100, 0], [103, 1], [106, 0]]);
     s = note(s, "VOICE & LIPS (Animate) - select him and open 👄 on the tool rail: import a voice (it becomes his 🗣 Voice row) and 🗣 Lip-sync from the voice,\nor ✍ type the words (Lips from text). The 👄 Lips row holds the mouth shapes (AEI, O, BMP...) - click a shape in the window or double-click the\nrow to key one by hand. Here: \"Hi! I'm Tooner. Nice to meet you!\" typed as lips from frame 10, with a smile and small head turns.");
     return { scene: s, select: id }; } },
+  { id: "fcliplib", title: "21 · Facial clips: copy / paste onto another character + the Facial Clip Library", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 150 } };
+    const a = addLayeredHead360(s); s = a.scene; const b = addLayeredHead360(s); s = b.scene;
+    const place = (id: Id, x: number, name: string) => { s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name, t: { ...s.nodes[id].t, x: s.frame.w * x, y: s.frame.h * 0.98 } } } }; };
+    place(a.id, 0.3, "Ben"); place(b.id, 0.7, "Sam");
+    for (const id of [a.id, b.id]) s = FK.defaultKey(s, id, 0);
+    // Ben's Face Puppet take (Talk) - one clip
+    const talk = FK.PROFILES.Comic[0], take: Record<string, number>[] = [];
+    for (let f = 0; f < 48; f++) { const t = f / 24; take.push(FK.puppetVals(s, a.id, talk.feats, talk.w ?? {}, talk.base, { x: 0.55 * Math.sin(t * 2) + 0.25, y: 0.25 * Math.sin(t * 3), speed: f < 42 ? 1.2 : 0, t: t + 0.2 })); }
+    s = FC.addFClip(s, { ...FC.clipFromFrames(a.id, "Ben talks", 6, take), blendIn: 4, blendOut: 4 });
+    // ⧉ copied from Ben, 📋 pasted on Sam at 60: the same take on another character (it answers)
+    s = FL.placeClip(s, b.id, FL.clipData(s, FC.fclipsOf(s, a.id)[0]), 60).scene;
+    // 📚 Ready-made clips from the library: Sam listens (Happy) while Ben talks, Ben nods while Sam talks, both laugh at the end
+    const R = (id: string) => FL.READY_CLIPS.find((q) => q.id === id)!, lib = (char: Id, id: string, at: number) => { const d = FL.readyData(s, char, R(id)); if (d) s = FL.placeClip(s, char, d, at).scene; };
+    lib(b.id, "happy", 6); lib(a.id, "nod", 70); lib(a.id, "laugh", 112); lib(b.id, "laugh", 114);
+    s = note(s, "FACIAL CLIPS: COPY / PASTE + THE LIBRARY (Animate) - Ben's 🎎 Face Puppet take \"Ben talks\" (frames 6-54) was ⧉ copied and 📋 pasted on Sam at 60:\nthe same head moves, eyes and talking on another character. From the 📚 Facial Clip Library (🎬 on the rail): Sam's Happy while Ben talks, Ben's Nod yes\nwhile Sam talks, and Laugh on both at the end. Open the timeline: each one is a bar on that character's 🎬 Facial Clip row - right-click a bar: Copy, Cut,\nPaste, Duplicate, ★ Add to the library.");
+    return { scene: s, select: a.id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

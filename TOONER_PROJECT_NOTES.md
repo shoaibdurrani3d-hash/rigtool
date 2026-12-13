@@ -2248,3 +2248,24 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Guide an-facepuppet: + "Blending clips: Blend in · Blend out · Curve · ↔ Blend into the next".
   - Tests: unit clipBlend (4), browser f7blend (10 checks); f6fclip (4)/(6) made steady (the edge stayed under the right panel when the
     take was long).
+
+### F8 2026-12-13 Facial clip copy / paste + the 📚 Facial Clip Library (owner: "continue with clip copy / paste and a clip library";
+### CTA: a Facial Clip is copied / cut / pasted on the timeline, also onto another character; facial motions in the Content Manager)
+  - core/fclipLib.ts: FClipData (a clip without its place); clipData = portable: rig.r.<head bone> -> rig.r.@head, rig.k/d.<layer> ->
+    rig.k/d.@<part> (FPICKS: eyeL.. mouth, face); expressions + hx / hy as they are. placeClip(s, char, data, at) resolves onto that
+    character (its head bone / layers), leaves out what it cannot show (an expression it lacks, hx/hy without a 360 head) and counts it.
+    READY_CLIPS (13): the Face Puppet presets along a mouse path (Talk, Talk lively, Laugh, Shout, Look around, Glance, Nod yes, Shake no,
+    Happy, Sad, Angry, Scared, Idle blink); readyData makes one FOR the character (its own expressions), blend 4 in / out. clipParts = chips.
+  - presets.ts: PresetKind "fclip" (Facial clip) - User Created clips are K5 presets (a JSON file each, export / import / delete).
+  - ui/fclipLibrary.tsx: clip clipboard (useFCB, with the time copied), copyFClip / pasteFClip / saveFClip / putClip (one undo, the new clip
+    picked); FClipLibraryPanel (window "fclib", 🎬 on the rail): Ready-made + User Created, search, 📋 Paste, per item a picture (head turn
+    blue, mouth pink), length + chips, ▶ watch (plays on him, nothing changes), ＋ / double-click = selected character at the playhead,
+    drag (dragDrop kind "fclip") onto a 🎬 row = that character at that frame, onto the canvas = the character under the pointer.
+  - Face Puppet clip list: 📋 Paste + 📚 Library in its heading, ⧉ Copy + ★ To library per clip.
+  - Timeline: Ctrl+C / Ctrl+X on the picked clip bar (no keys selected), Ctrl+V pastes the clip when it was copied after the last keys
+    (keyClipAt); a click on a bar clears the key selection, a click on an empty spot drops the picked clip; right-click a bar = Copy, Cut,
+    Paste at frame, Duplicate after it, ★ Add to the library, Open the library, Delete; right-click an empty 🎬 row = Paste there.
+  - ▶ Examples 21 (Ben + Sam, the base character twice): Ben's take pasted on Sam at 60, library Happy / Nod yes / Laugh. addLayeredCharacter
+    / addLayeredHead360 now look up the nose / mouth / cheeks among the new character's own layers (two in one scene).
+  - Guide an-fcliplib (6 options) + an-facepuppet option "⧉ Copy · 📋 Paste · ★ To library · 📚 Library".
+  - Tests: unit fclipLib (4), browser f8fcliplib (13 checks).

@@ -11,6 +11,7 @@ import { springTool, SpringPanel } from "../ui/springEditor";
 import { AddImageDialog, layerMaskTool, LayerMaskPanel } from "../ui/layerMask";
 import { LayerManagerPanel } from "../ui/layerManager";
 import { SpringLibraryPanel } from "../ui/springLibrary";
+import { FClipLibraryPanel } from "../ui/fclipLibrary";
 import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
@@ -33,6 +34,8 @@ registerEditors("animate", [
   { id: "hturn", title: "Head Turn", icon: "🎯", guide: "an-headturn", Body: () => <HeadTurnPanel />, at: "left", off: [52, 52], w: 300, h: 330 },      // F4: the head-turn gizmo on the canvas
   { id: "lips", title: "Voice & Lips", icon: "👄", guide: "an-lips", Body: () => <LipsPanel />, tool: false, at: "right", off: [-88, 72], rail: true, w: 330, h: 640 },      // F5: Cartoon Animator's Voice Clip / Lips tracks
   { id: "fpup", title: "Face Puppet", icon: "🎎", guide: "an-facepuppet", Body: () => <FacePuppetPanel />, at: "left", off: [26, 26], w: 330, h: 620 },
+  // F8: Cartoon Animator's facial motion library (Content Manager): ready-made + your saved facial clips, onto a character at the playhead
+  { id: "fclib", title: "Facial Clip Library", icon: "🎬", guide: "an-fcliplib", Body: () => <FClipLibraryPanel />, tool: false, at: "right", off: [-66, 54], rail: true, w: 310, h: 600 },
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },
   // P3 step 4: the Spring Library (14 templates + 14 samples to drag onto the canvas) - over the right side bar like the Layer Manager, a

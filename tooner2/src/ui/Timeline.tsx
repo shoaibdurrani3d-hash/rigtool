@@ -7,8 +7,10 @@ import { GuideButton } from "./guideView";
 import { FEAT_LABEL } from "../core/faceSetup";
 import { wm } from "./editorWindows";
 import { LIP_P, LIPS, shiftLips, voiceOf } from "../core/lips";
-import { durOf, fadeIn, fclipsOf, setFClip, type FClip } from "../core/faceClips";
+import { durOf, endOf, fadeIn, fclipsOf, removeFClip, setFClip, type FClip } from "../core/faceClips";
 import { useFP } from "./facePuppet";
+import { applyLib, copyFClip, openFClipLib, pasteFClip, saveFClip, useFCB } from "./fclipLibrary";
+import { onDragDrop } from "./dragDrop";
 import { FACE_KEYS } from "../core/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
@@ -35,7 +37,7 @@ import { fbMod, targetOf, useBoneEd } from "./boneEditor";
 const S = () => useApp.getState();
 type KSel = { id: Id; p: string; f: number };
 const LABELS = ["", "#e05050", "#e0a030", "#e0d040", "#50b060", "#40a0e0", "#9070e0", "#d060b0"];
-let keyClip: KeyClip[] = [];      // the key clipboard (Ctrl+C / Ctrl+V while the timeline has the focus)
+let keyClip: KeyClip[] = [], keyClipAt = 0;      // keyClipAt: when keys were last copied (a facial clip copied later wins Ctrl+V, F8)      // the key clipboard (Ctrl+C / Ctrl+V while the timeline has the focus)
 // owner 2026-12-10 (copy bone data from one bone to another): the bone picked on the canvas / Layer Manager in a bone tool
 const pickedBone = (): { modId: string; bone: string; name: string } | null => {
   const sc = S().doc.scene; if (!["fbones", "fpose", "spring"].includes(S().tool)) return null; const sel = useBoneEd.getState().sel; if (!sel) return null;
@@ -63,7 +65,13 @@ function boneRows(scene: Scene, m: { id: string; type: string; p: Record<string,
   const spr: SRow["ps"] = springGroups(m.p as never).some((g) => g.bones.length) || tr["p.sprOn"]?.length ? [{ pid: "p.sprOn", label: "🌀 Spring on / off", step: 1, kind: "bool" }] : [];      // P4 (CTA): on / off keys
   return [...spr, ...Object.keys(tr).filter((k) => /^p\.[rsxy]_/.test(k)).sort().map((k) => ({ pid: k, label: `🦴 ${names.get(k.slice(4)) ?? "(deleted bone)"} ${what[k[2]]}`, step: k[2] === "s" ? 0.01 : 0.1, kind: "num" as const }))];
 }
-export const tl = { sel: [] as KSel[], focus: false, scaling: false, clear: () => {}, selectAll: () => {} };
+export const tl = { sel: [] as KSel[], focus: false, scaling: false, clear: () => {}, selectAll: () => {}, frameAt: (_x: number) => 0 };
+// F8: a 📚 Facial Clip Library item dropped on a character's 🎬 Facial Clip row = on that character at that frame
+const fcLane = (el: Element | null) => (el?.closest("[data-fclane]") as HTMLElement | null)?.dataset.fclane ?? null;
+onDragDrop({
+  hover(d, a) { if (d.kind !== "fclip") return null; const id = fcLane(a.el); return id ? `→ on ${S().doc.scene.nodes[id]?.name ?? "it"} at frame ${tl.frameAt(a.x)}` : null; },
+  drop(d, a) { if (d.kind !== "fclip") return false; const id = fcLane(a.el); if (!id) return false; applyLib(d.ref, id, tl.frameAt(a.x)); return true; },
+});
 // the property being worked on: its bone / object lights up on the canvas (a character bone row selects that bone for the Pose tool)
 function showOnCanvas(id: Id, p: string) {
   const sc = S().doc.scene, n = sc.nodes[id]; if (!n) return;
@@ -127,6 +135,10 @@ export function Timeline() {
   tl.sel = ksel;
   // owner 2026-12-10: a bone row's menu (right-click its name or a key): select / copy / cut / paste here / delete that bone's keys
   const [bm, setBm] = useState<{ x: number; y: number; track: string; bone: string } | null>(null);
+  // F8: the right-click menu of a facial clip bar (or of an empty 🎬 row: Paste there)
+  const [cm, setCm] = useState<{ x: number; y: number; id: string; char?: Id; f?: number } | null>(null);
+  useEffect(() => { if (!cm) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".tl-clipmenu")) setCm(null); }, k = (e: KeyboardEvent) => { if (e.key === "Escape") setCm(null); };
+    window.addEventListener("pointerdown", c, true); window.addEventListener("keydown", k); return () => { window.removeEventListener("pointerdown", c, true); window.removeEventListener("keydown", k); }; }, [cm]);
   useEffect(() => { if (!bm) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".tl-bonemenu")) setBm(null); }, k = (e: KeyboardEvent) => { if (e.key === "Escape") setBm(null); };
     window.addEventListener("pointerdown", c, true); window.addEventListener("keydown", k, true); return () => { window.removeEventListener("pointerdown", c, true); window.removeEventListener("keydown", k, true); }; }, [bm]);
   const boneMenu = (e: React.MouseEvent, track: string, p: string) => { const b = boneOfKey(p); if (!b || !track.startsWith(MODK)) return; e.preventDefault(); e.stopPropagation(); setBm({ x: e.clientX, y: e.clientY, track, bone: b.bone }); };
@@ -142,6 +154,7 @@ export function Timeline() {
   useEffect(() => { const el = lane.current, bd = body.current; if (!el || !bd) return; const ro = new ResizeObserver(() => { setLaneW(el.clientWidth); setBodyH(bd.clientHeight); }); const lf = left.current; const ro2 = new ResizeObserver(() => setLeftH(lf?.offsetHeight ?? 0)); if (lf) ro2.observe(lf);
     ro.observe(el); ro.observe(bd); setLaneW(el.clientWidth); setBodyH(bd.clientHeight); return () => { ro.disconnect(); ro2.disconnect(); }; }, []);
   const pxF = Math.max(0.5, (laneW - 16) / Math.max(1, v1 - v0)), X = (f: number) => 8 + (f - v0) * pxF, Fc = (x: number) => (x - 8) / pxF + v0, F = (x: number) => Math.max(0, Math.min(A.frames, Math.round(Fc(x))));
+  tl.frameAt = (cx: number) => (lane.current ? F(cx - lane.current.getBoundingClientRect().left) : S().frame);      // F8: the frame under a screen x (a library clip dropped on a 🎬 row)
   // Ctrl+wheel: zoom the time axis around the mouse; Shift+wheel: pan (a native listener: React wheel handlers are passive)
   const view = useRef({ v0, v1, frames: A.frames, pxF }); view.current = { v0, v1, frames: A.frames, pxF };
   useEffect(() => {
@@ -165,16 +178,22 @@ export function Timeline() {
       const t = e.target as HTMLElement, k = e.key.toLowerCase();
       if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && k === "a" && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) { e.preventDefault(); e.stopImmediatePropagation(); tl.selectAll(); return; }
       const inField = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"), pb = (e.ctrlKey || e.metaKey) && !e.altKey && !inField && (k === "c" || k === "x" || k === "v") ? pickedBone() : null;
+      // F8: a picked facial clip: Ctrl+C / Ctrl+X copy / cut it; Ctrl+V pastes the clip if it was copied after the last keys
+      const fcs = useFP.getState().sel, fcb = useFCB.getState();
+      if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !inField) {
+        if ((k === "c" || k === "x") && fcs && !tl.sel.length && fclipsOf(S().doc.scene).some((q) => q.id === fcs)) { e.preventDefault(); e.stopImmediatePropagation(); copyFClip(fcs, k === "x"); if (k === "x") useFP.getState().set({ sel: null }); return; }
+        if (k === "v" && fcb.data && fcb.at > keyClipAt) { e.preventDefault(); e.stopImmediatePropagation(); pasteFClip(); return; }
+      }
       if (pb && (k === "v" ? isBoneClip(keyClip) : !tl.focus)) {      // a bone picked in a bone tool: its keys are copied / cut, bone keys pasted onto it
         e.preventDefault(); e.stopImmediatePropagation(); const sc0 = S().doc.scene;
         if (k === "v") { const r = pasteBoneKeys(sc0, keyClip, S().frame, pb.modId, pb.bone); if (!r.keys.length) { S().say("Nothing pasted"); return; } S().setScene(r.scene, `Paste ${r.keys.length} bone key(s) onto ${pb.name}`, null, true); setKsel(r.keys); S().setFrame(S().frame); S().say(`Pasted onto ${r.map.map(([, b]) => boneName(r.scene, MODK + pb.modId, b)).join(", ")} at frame ${S().frame}`); return; }
         const sel = boneKeySel(sc0, pb.modId, [pb.bone]); if (!sel.length) { S().say(`${pb.name} has no keys to ${k === "x" ? "cut" : "copy"}`); return; }
-        keyClip = copyKeys(sc0, sel); if (k === "x") { commit(removeKeys(sc0, sel), `Cut ${pb.name}'s keys`); setKsel([]); }
+        keyClip = copyKeys(sc0, sel); keyClipAt = Date.now(); if (k === "x") { commit(removeKeys(sc0, sel), `Cut ${pb.name}'s keys`); setKsel([]); }
         S().say(`${k === "x" ? "Cut" : "Copied"} ${pb.name}'s ${sel.length} key(s) - pick another bone and Ctrl+V pastes them onto it at the playhead`); return;
       }
-      if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && k === "x" && !inField) { if (!tl.sel.length) return; e.preventDefault(); e.stopImmediatePropagation(); keyClip = copyKeys(S().doc.scene, tl.sel); commit(removeKeys(S().doc.scene, tl.sel), "Cut keys"); setKsel([]); S().say(`Cut ${keyClip.length} key(s) - Ctrl+V pastes them at the playhead${isBoneClip(keyClip) ? " (pick another bone first to move them onto it)" : ""}`); return; }
+      if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && k === "x" && !inField) { if (!tl.sel.length) return; e.preventDefault(); e.stopImmediatePropagation(); keyClip = copyKeys(S().doc.scene, tl.sel); keyClipAt = Date.now(); commit(removeKeys(S().doc.scene, tl.sel), "Cut keys"); setKsel([]); S().say(`Cut ${keyClip.length} key(s) - Ctrl+V pastes them at the playhead${isBoneClip(keyClip) ? " (pick another bone first to move them onto it)" : ""}`); return; }
       if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && (k === "c" || k === "v") && !inField) {
-        if (k === "c") { if (!tl.sel.length) return; e.preventDefault(); e.stopImmediatePropagation(); keyClip = copyKeys(S().doc.scene, tl.sel); S().say(`Copied ${keyClip.length} key(s) - Ctrl+V pastes them at the playhead`); return; }
+        if (k === "c") { if (!tl.sel.length) return; e.preventDefault(); e.stopImmediatePropagation(); keyClip = copyKeys(S().doc.scene, tl.sel); keyClipAt = Date.now(); S().say(`Copied ${keyClip.length} key(s) - Ctrl+V pastes them at the playhead`); return; }
         if (!keyClip.length) return; e.preventDefault(); e.stopImmediatePropagation();
         const sl = S().selection, r = pasteKeys(S().doc.scene, keyClip, S().frame, sl.length === 1 ? sl[0] : undefined);
         if (!r.keys.length) { S().say("Nothing to paste onto: the selected layer has none of those properties"); return; }
@@ -225,7 +244,7 @@ export function Timeline() {
       <svg width={wpx} height={16} preserveAspectRatio="none" viewBox={`0 0 ${Math.max(1, pk.length)} 2`}><path d={pk.length ? "M 0 1 " + pk.map((v, i) => `L ${i} ${1 - v} L ${i + 0.5} ${1 + v}`).join(" ") : ""} stroke="#ffd6a0" strokeWidth={0.08} fill="none" /></svg></div></div>; };
   // F6: a character's facial clips (bars: drag = move, right edge = loop, Ctrl + right edge = speed, double-click = the Face Puppet window)
   const dragFClip = (e: React.PointerEvent, c: FClip, mode: "move" | "edge" | "bin" | "bout") => {
-    e.stopPropagation(); if (e.button !== 0) return; tl.focus = true; useFP.getState().set({ sel: c.id }); const base = S().doc.scene, x0 = e.clientX, ctrl = e.ctrlKey || e.metaKey; let df = 0;
+    e.stopPropagation(); if (e.button !== 0) return; tl.focus = true; useFP.getState().set({ sel: c.id }); if (mode === "move" && ksel.length) setKsel([]); const base = S().doc.scene, x0 = e.clientX, ctrl = e.ctrlKey || e.metaKey; let df = 0;
     const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; const nd = Math.max(1, durOf(c) + df);
       const p: Partial<FClip> = mode === "bin" ? { blendIn: Math.max(0, Math.min(durOf(c), (c.blendIn ?? 0) + df)) || undefined } : mode === "bout" ? { blendOut: Math.max(0, Math.min(durOf(c), (c.blendOut ?? 0) - df)) || undefined } : mode === "move" ? { at: Math.max(0, c.at + df) } : ctrl ? { speed: Math.max(0.1, Math.min(4, (c.len * (c.loop ?? 1)) / nd)) } : { loop: Math.max(1, Math.round(((nd * (c.speed ?? 1)) / c.len) * 4) / 4) };
       S().preview(setFClip(base, c.id, p)); S().setFrame(S().frame); };
@@ -233,9 +252,9 @@ export function Timeline() {
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
   const fclipLane = (id: Id) => { const sel = fcSel;
-    return <div key={"fclip" + id} className="tl-lane tlprop grp fclip-lane" onPointerDown={laneDown}>{fclipsOf(scene, id).map((c) => { const w = Math.max(10, X(c.at + durOf(c)) - X(c.at)), pass = (c.len / (c.speed ?? 1)) * pxF;
+    return <div key={"fclip" + id} className="tl-lane tlprop grp fclip-lane" data-fclane={id} data-drop="fclip" onPointerDown={laneDown} onContextMenu={(e) => { if (!useFCB.getState().data) return; e.preventDefault(); setCm({ x: e.clientX, y: e.clientY, id: "", char: id, f: F(e.clientX - lane.current!.getBoundingClientRect().left) }); }}>{fclipsOf(scene, id).map((c) => { const w = Math.max(10, X(c.at + durOf(c)) - X(c.at)), pass = (c.len / (c.speed ?? 1)) * pxF;
       return <div key={c.id} className={"fc-bar" + (c.id === sel ? " on" : "")} data-fcbar={c.id} style={{ left: X(c.at), width: w }} title={`${c.name}: frames ${c.at} - ${c.at + durOf(c)} · speed ${Math.round((c.speed ?? 1) * 100)} % · loops ${c.loop ?? 1} (drag = move, right edge = loop, Ctrl + edge = speed, double-click = Face Puppet)`}
-        onPointerDown={(e) => dragFClip(e, c, "move")} onDoubleClick={() => { useFP.getState().set({ sel: c.id }); S().setTool("fpup"); }}>
+        onPointerDown={(e) => dragFClip(e, c, "move")} onDoubleClick={() => { useFP.getState().set({ sel: c.id }); S().setTool("fpup"); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); tl.focus = true; useFP.getState().set({ sel: c.id }); setCm({ x: e.clientX, y: e.clientY, id: c.id }); }}>
         {(() => { const all = fclipsOf(scene), fi = fadeIn(all, all.indexOf(c)), fo = Math.min(c.blendOut ?? 0, durOf(c)); return <>
           {fi > 0 ? <i className="fc-ramp in" style={{ width: fi * pxF }} /> : null}{fo > 0 ? <i className="fc-ramp out" style={{ width: fo * pxF }} /> : null}
           <b className="fc-bh in" data-fcbin={c.id} style={{ left: Math.max(0, fi * pxF - 4) }} title={`Blend in: ${fi} frames - drag`} onPointerDown={(e) => dragFClip(e, c, "bin")} />
@@ -272,7 +291,7 @@ export function Timeline() {
       onPointerDown={(e) => drag(e, false)} onDoubleClick={() => openModRow(MODK + id)}><i>{name}</i></span>,
       <span key="barend" className="ffd-clipend" style={{ left: X(b) - 3 }} title="Drag: the clip's speed (its last key)" onPointerDown={(e) => drag(e, true)} />]; };
   const laneDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return; tl.focus = true;
+    if (e.button !== 0) return; tl.focus = true; if (useFP.getState().sel) useFP.getState().set({ sel: null });      // a click on an empty spot drops the picked facial clip (Ctrl+C copies keys again)
     const r = lane.current!.getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top, add = e.shiftKey, before = add ? ksel : [];
     let moved = false;
     const mv = (ev: PointerEvent) => {
@@ -430,13 +449,24 @@ export function Timeline() {
           {box ? <div className="tl-box" style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }} /> : null}
         </div>
       </div>
+      {cm ? (() => { const sc0 = S().doc.scene, c = fclipsOf(sc0).find((q) => q.id === cm.id), f = cm.f ?? S().frame, ch = c?.char ?? cm.char ?? null, d = useFCB.getState().data, go = (fn: () => void) => () => { fn(); setCm(null); };
+        return <div className="tl-bonemenu tl-clipmenu" role="menu" style={{ left: cm.x, top: Math.max(8, cm.y - 150) }}>
+          <b>🎬 {c ? c.name : sc0.nodes[ch ?? ""]?.name ?? "Facial clip"}</b>
+          {c ? <><button data-tcm="copy" onClick={go(() => copyFClip(c.id))}>⧉ Copy<span>Ctrl+C</span></button>
+            <button data-tcm="cut" onClick={go(() => { copyFClip(c.id, true); useFP.getState().set({ sel: null }); })}>✂ Cut<span>Ctrl+X</span></button></> : null}
+          <button data-tcm="paste" disabled={!d || !ch} title={d ? `On ${sc0.nodes[ch ?? ""]?.name ?? "the character"} at frame ${f}` : "Copy a clip first"} onClick={go(() => { if (ch) pasteFClip(ch, f); })}>📋 Paste{d ? ` "${d.name}"` : ""} at frame {f}<span>Ctrl+V</span></button>
+          {c ? <><button data-tcm="dup" title="A copy right after it" onClick={go(() => { copyFClip(c.id); pasteFClip(c.char, endOf(c)); })}>⧉ Duplicate after it</button>
+            <button data-tcm="save" title="Keep it in the 📚 Facial Clip Library (User Created)" onClick={go(() => saveFClip(c.id))}>★ Add to the library</button></> : null}
+          <button data-tcm="lib" onClick={go(openFClipLib)}>📚 Open the Facial Clip Library</button>
+          {c ? <button data-tcm="del" onClick={go(() => { commit(removeFClip(sc0, c.id), `Delete facial clip "${c.name}"`); useFP.getState().set({ sel: null }); })}>✕ Delete</button> : null}
+        </div>; })() : null}
       {bm ? (() => { const sc0 = S().doc.scene, modId = bm.track.slice(MODK.length), nm = boneName(sc0, bm.track, bm.bone), all = boneKeySel(sc0, modId, [bm.bone]), mine = ksel.filter((q) => q.id === bm.track && boneOfKey(q.p)?.bone === bm.bone), use = mine.length ? mine : all, f = S().frame;
         const go = (fn: () => void) => () => { fn(); setBm(null); }, clip = isBoneClip(keyClip) ? clipBones(sc0, keyClip) : [];
         return <div className="tl-bonemenu" role="menu" style={{ left: bm.x, top: Math.max(8, bm.y - 160) }}>
           <b>🦴 {nm}</b>
           <button data-tbm="select" disabled={!all.length} onClick={go(() => setKsel(all))}>Select all its keys ({all.length})</button>
-          <button data-tbm="copy" disabled={!use.length} onClick={go(() => { keyClip = copyKeys(sc0, use); S().say(`Copied ${use.length} key(s) of ${nm} - pick another bone (or right-click its row) and paste`); })}>Copy {mine.length ? "the selected keys" : "its keys"}<span>Ctrl+C</span></button>
-          <button data-tbm="cut" disabled={!use.length} onClick={go(() => { keyClip = copyKeys(sc0, use); commit(removeKeys(sc0, use), `Cut ${nm}'s keys`); setKsel([]); S().say(`Cut ${use.length} key(s) of ${nm} - paste them onto another bone to move them`); })}>Cut (to move onto another bone)<span>Ctrl+X</span></button>
+          <button data-tbm="copy" disabled={!use.length} onClick={go(() => { keyClip = copyKeys(sc0, use); keyClipAt = Date.now(); S().say(`Copied ${use.length} key(s) of ${nm} - pick another bone (or right-click its row) and paste`); })}>Copy {mine.length ? "the selected keys" : "its keys"}<span>Ctrl+C</span></button>
+          <button data-tbm="cut" disabled={!use.length} onClick={go(() => { keyClip = copyKeys(sc0, use); keyClipAt = Date.now(); commit(removeKeys(sc0, use), `Cut ${nm}'s keys`); setKsel([]); S().say(`Cut ${use.length} key(s) of ${nm} - paste them onto another bone to move them`); })}>Cut (to move onto another bone)<span>Ctrl+X</span></button>
           <button data-tbm="paste" disabled={!clip.length} onClick={go(() => { const r = pasteBoneKeys(sc0, keyClip, f, modId, bm.bone); if (r.keys.length) { S().setScene(r.scene, `Paste ${r.keys.length} bone key(s) onto ${nm}`, null, true); setKsel(r.keys); S().setFrame(f); } })} title={clip.length > 1 ? `The ${clip.length} copied bones go onto ${nm} and the bones below it, in order` : undefined}>Paste onto {nm} at frame {f}{clip.length > 1 ? ` (+ ${clip.length - 1} below)` : ""}<span>Ctrl+V</span></button>
           <button data-tbm="delete" disabled={!use.length} onClick={go(() => { commit(removeKeys(sc0, use), `Delete ${nm}'s keys`); setKsel([]); })}>Delete {mine.length ? "the selected keys" : "all its keys"}<span>Del</span></button>
         </div>; })() : null}

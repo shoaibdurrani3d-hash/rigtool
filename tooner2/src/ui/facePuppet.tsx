@@ -12,6 +12,7 @@ import { ensureFx, fxOf } from "../core/faceSetup";
 import { reduceKeys } from "../core/motion3d";
 import { addFClip, blendIntoNext, breakFClip, clipFromFrames, durOf, endOf, fadeIn, fclipsOf, flattenFClip, removeFClip, setFClip } from "../core/faceClips";
 import { faceChar } from "./faceKeys";
+import { copyFClip, openFClipLib, pasteFClip, saveFClip, useFCB } from "./fclipLibrary";
 import type { ToolHandler } from "./tools";
 
 interface FPUI { profile: string; preset: string | null; feats: PF[]; w: Partial<Record<PF, number>>; base: Record<string, number>; blend: boolean; adv: boolean; state: "" | "preview" | "armed" | "rec"; asClip: boolean; sel: string | null; set: (p: Partial<FPUI>) => void }      // asClip = record a facial clip (F6), sel = the picked clip
@@ -101,9 +102,12 @@ export function facePuppetTool(): ToolHandler {
 // 🎬 the character's facial clips: pick one (it lights up on the timeline), rename, speed, loops, Break at the playhead, Flatten, Delete
 const editC = (f: (s: import("../core/types").Scene) => import("../core/types").Scene, label: string) => { const s0 = S().doc.scene, s1 = f(s0); if (s1 !== s0) { S().setScene(s1, label); S().setFrame(S().frame); } };
 function FacialClips({ charId }: { charId: Id }) {
-  const sc = useApp((s) => s.doc.scene), f = useApp((s) => s.frame), sel = useFP((q) => q.sel), list = fclipsOf(sc, charId), [into, setInto] = useState(6);
-  if (!list.length) return <div className="fp-clips"><div className="fp-h">🎬 Facial clips</div><p className="dim">None yet: ● Record makes one (a take = one clip you can move, loop and speed up on the timeline).</p></div>;
-  return <div className="fp-clips"><div className="fp-h">🎬 Facial clips <span className="dim">({list.length})</span></div>
+  const sc = useApp((s) => s.doc.scene), f = useApp((s) => s.frame), sel = useFP((q) => q.sel), list = fclipsOf(sc, charId), [into, setInto] = useState(6), board = useFCB((q) => q.data);
+  const head = <div className="fp-h">🎬 Facial clips {list.length ? <span className="dim">({list.length})</span> : null}
+    <button className="mini" data-fcb="paste" disabled={!board} title={board ? `Paste "${board.name}" on this character at the playhead (Ctrl+V on the timeline)` : "⧉ Copy a clip first"} onClick={() => pasteFClip(charId)}>📋 Paste</button>
+    <button className="mini" data-fcb="lib" title="📚 Facial Clip Library: ready-made clips and the ones you saved - double-click / drag one onto the character" onClick={openFClipLib}>📚 Library</button></div>;
+  if (!list.length) return <div className="fp-clips">{head}<p className="dim">None yet: ● Record makes one (a take = one clip you can move, loop and speed up on the timeline), or take one from the 📚 Library.</p></div>;
+  return <div className="fp-clips">{head}
     {list.map((c) => <div key={c.id} className={"fp-clip" + (c.id === sel ? " on" : "")} data-fclip={c.id} onClick={() => U().set({ sel: c.id })}>
       <div className="row"><input className="fp-cname" data-fc="name" value={c.name} onChange={(e) => editC((s) => setFClip(s, c.id, { name: e.target.value }), "Clip: rename")} onKeyDown={(e) => e.stopPropagation()} /><span className="dim">{c.at} - {endOf(c)}</span></div>
       <div className="row wrap fp-cnums">
@@ -121,6 +125,8 @@ function FacialClips({ charId }: { charId: Id }) {
         <button className="mini" data-fcb="break" disabled={f <= c.at || f >= endOf(c)} title="Two clips, cut at the playhead" onClick={() => editC((s) => breakFClip(s, c.id, f), "Clip: break")}>✂ Break</button>
         <button className="mini" data-fcb="flatten" title="The clip becomes ordinary keys on the Head / Face / Eye rows (thinned)" onClick={() => editC((s) => flattenFClip(s, c.id, (q, ch, ps, a, b) => reduceKeys(q, ch, ps, a, b, 0.02)), "Clip: flatten to keys")}>⇣ Flatten to keys</button>
         <button className="mini" data-fcb="del" onClick={() => editC((s) => removeFClip(s, c.id), "Clip: delete")}>✕ Delete</button></div>
+      <div className="row wrap"><button className="mini" data-fcb="copy" title="Copy the clip (Ctrl+C with it picked on the timeline): 📋 Paste puts it on any character at the playhead" onClick={() => copyFClip(c.id)}>⧉ Copy</button>
+        <button className="mini" data-fcb="save" title="Keep it in the 📚 Facial Clip Library (User Created) for every project and character - the same name replaces it" onClick={() => saveFClip(c.id)}>★ To library</button></div>
     </div>)}
   </div>;
 }

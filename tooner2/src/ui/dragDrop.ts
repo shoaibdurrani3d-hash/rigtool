@@ -4,7 +4,7 @@
 // follows the pointer and says what a drop there would do; an element marked data-drop lights up under it; letting go asks the handlers.
 import { useApp } from "./store";
 
-export type DragLoad = { kind: "preset"; id: string } | { kind: "bone"; target: string; bone: string } | { kind: "lib"; item: string };
+export type DragLoad = { kind: "preset"; id: string } | { kind: "bone"; target: string; bone: string } | { kind: "lib"; item: string } | { kind: "fclip"; ref: string };      // fclip = a 📚 Facial Clip Library item (F8)
 export interface DropAt { x: number; y: number; el: Element | null; canvas: boolean; wx: number; wy: number; zoom: number }
 interface Handler { hover?: (d: DragLoad, a: DropAt) => string | null; drop: (d: DragLoad, a: DropAt) => boolean }
 const HANDLERS: Handler[] = [];
