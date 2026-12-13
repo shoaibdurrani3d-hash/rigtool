@@ -91,7 +91,7 @@ export function FacePuppetPanel() {
       <button className={"mini fp-rec" + (ui.state === "rec" || ui.state === "armed" ? " on" : "")} data-fpb="record" onClick={() => { if (ui.state === "rec") stopPuppet(); else { stopPuppet(); U().set({ state: "armed" }); S().setTool("fpup"); S().say("● Record armed: press Space to start (Ctrl+Enter starts at once)"); } }}>{ui.state === "rec" ? "■ Stop recording" : ui.state === "armed" ? "● Press Space…" : "● Record (Ctrl+Enter)"}</button>
     </div>
     <FacialClips charId={charId} />
-    <p className="dim">{ui.state === "rec" ? "Recording: move the mouse anywhere. Space / Esc stops." : "The mouse anywhere on the screen drives the face: left / right, up / down; moving it fast = talking. Record keys every frame from the playhead (Head / Face / Eye rows)."}</p>
+    <p className="dim">{ui.state === "rec" ? "Recording: move the mouse anywhere. Space / Esc stops." : "The mouse anywhere on the screen drives the face: left / right, up / down; moving it fast = talking. Record keeps the take from the playhead as one clip on the 🎬 Facial Clip row (or keys, with Record as a clip off)."}</p>
   </div>;
 }
 export function facePuppetTool(): ToolHandler {
