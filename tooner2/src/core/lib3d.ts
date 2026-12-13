@@ -36,7 +36,9 @@ export function forwardOf(p: SRPose, cat = ""): D3 {
   return { k: "z", v };
 }
 // side-drawn -> sideways reach per bone (front view screen x; the character's right = -x): arms hang at a natural spread (more when
-// raised), a forearm folded forward comes in toward the body; legs hip width, the knees part when the thighs come forward
+// raised), a forearm folded forward comes in toward the body; legs straight down from their own hips (0 = as each view's drawing stands:
+// the drawings already hold the hip width - an extra 0.09 splayed both legs out, and at 45 deg that cancelled the stride so a walk's legs
+// crossed in an X, owner 2026-12-13), the knees part when the thighs come forward
 export function sidewaysOf(p: SRPose): D3 {
   const A = p.a ?? [0, 0, 0, 0], L = p.l ?? [0, 0, 0, 0], v: Record<string, number> = {};
   ([["uaR", "faR", "haR"], ["uaL", "faL", "haL"]] as const).forEach(([ua, fa, ha], i) => {
@@ -45,7 +47,7 @@ export function sidewaysOf(p: SRPose): D3 {
   });
   ([["thR", "shR"], ["thL", "shL"]] as const).forEach(([th, sh], i) => {
     const o = i === 0 ? -1 : 1, fwd = sm(35, 90, -L[2 * i]);      // thigh forward (negative in the side view)
-    v[th] = r2(o * (0.09 + 0.3 * fwd)); v[sh] = r2(o * (0.09 - 0.25 * fwd));
+    v[th] = r2(o * 0.3 * fwd); v[sh] = r2(o * -0.25 * fwd);
   });
   return { k: "x", v };
 }

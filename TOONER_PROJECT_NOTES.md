@@ -2360,6 +2360,18 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Not done: finger poses (our biped has no finger bones - hand pictures switch on Pose › Hands & feet; 3D-5), shoulders that shrug with
     the arms (they stay at rest), a skinned torso over a multi-bone spine in the example (the torso art rides the lowest, long spine bone; a smooth binding over the 3 bones mangled the layered hoodie, so not used). Non-looping motions now start with Loops 1 (they played twice).
 
+### Fit round 2, fix 1 2026-12-13: 45 deg legs (problem sheet #4, #5; owner "start with the 45 legs crossing")
+- Problem sheet first (scratchpad mockup, owner OK'd): 18 numbered problems, a now / target card each.
+- Cause 1: core/lib3d.ts sidewaysOf gave every side-drawn library pose's legs an extra 0.09 outward splay ("hip width") on top of the
+  drawings' own hip width (each view's rest already holds it). The legs came out ~6 deg splayed: from the front a walk stood in an A, and at
+  45 deg the splay cancelled the stride so the legs crossed at the knees. Now 0 = straight down from the character's own hips (knees still
+  part when the thighs come forward). Own motions (data/tooner3d.ts) had leg x values written over the old 0.09 neutral: 0.09 taken off.
+- Cause 2: core/rig.ts turnGeom - a shoe drawn turned out in the front view was turned as a really turned-out foot: at 45 deg the near shoe
+  was seen toe-on (a 40 % stub) next to a whole far shoe. Now TOE_SWING = 4: it swings round to the facing side in the first ~15 deg.
+- Found, not changed: at 45 deg the legs still cross in the frames where the NEAR leg is forward (and at 135 deg where the far leg is):
+  that is the real 3D picture (a cycle at 45 / 135 shows it alternates, mirrored). Asked the owner whether to keep it or cheat it.
+- Tests: the 19 related unit files pass (105 tests). Browser / Electron not run.
+
 ### 3D-2 2026-12-13 Body tab + toe bones, and the Ben fit round (owner: "yes build 3D-2 as drawn, and make the charactor look better on rig ... so many issues with legs and hands I have seen in your images")
   - Mockup first (owner asked why mockups stopped: from now on every step = mockup -> OK -> build): scratchpad m3d2/3d2_mock.png; OK "as drawn".
   - FIT ROUND (core/rig.ts, every character, checked on Ben with 7 poses x 5 views - scratchpad fit/before-* / after-*):

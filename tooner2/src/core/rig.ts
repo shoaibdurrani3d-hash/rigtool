@@ -535,6 +535,10 @@ export function soloParts(s: Scene, r: Rig): Map<Id, string> {
 const DEPTH: Record<string, number> = { head: 0.9, neck: 0.55, spine: 0.55, root: 0.55 };
 // (a shoe: as long as LEN x its height, never shorter than it is wide - the front width alone says little: cartoon shoes are drawn wide)
 const RIGID: Record<string, { k: number; fwd: number; len?: number }> = { foot: { k: 1, fwd: 0.4, len: 2.4 }, hand: { k: 0.8, fwd: 0.15 } };
+// a shoe drawn turned out in the front view is the cartoon way to draw a foot pointing FORWARD: as the body turns, the shoe pointing the
+// other way swings round to the facing side within the first ~15 deg (owner 2026-12-13, 45 deg walk: with its true turn-out it was
+// still seen toe-on at 45 deg - a narrow stub for the near foot next to a whole far shoe, so the legs read the wrong way round)
+const TOE_SWING = 4;
 type TurnShape = { L: Aff; g: Geom; bx0: number; bx1: number; by0?: number; by1?: number };
 type TurnPart = { wd?: number; cx: number; W: number; k: number; fwd?: number; toe?: number; jx?: number; hair?: string; sy0?: number; sy1?: number };      // toe = which way the front drawing's toe points (+1 / -1: feet)      // fwd set = the whole part turns as one (hands, feet); sy0 / sy1 = the outline's top / bottom
 const AUTOG = new WeakSet<object>();
@@ -555,7 +559,7 @@ export function turnGeom(sh: TurnShape, P: TurnPart, a: number): Geom | null {
   const r = (a * Math.PI) / 180, cv = Math.cos(r), sv = Math.sin(r), D = P.W * P.k, sw = (sh.bx1 - sh.bx0) / 2, mx = (sh.bx0 + sh.bx1) / 2;
   let T: Aff;
   if (P.fwd !== undefined) { let f = Math.sqrt(cv * cv + P.k * P.k * sv * sv);
-    if (P.toe) { const lin = cv + P.toe * P.k * sv; f = Math.sign(lin || 1) * Math.max(0.4, f * Math.min(1, Math.abs(lin) / 0.5)); }      // a foot drawn turned out: the toe swings round to the front, seen toe-on (40 % wide) on the way - a drawing for that angle (Views studio) replaces it      // a foot: the toe turns forward (a shoe drawn pointing out to the left points FORWARD from the side, not back)
+    if (P.toe) { const lin = cv + P.toe * TOE_SWING * sv; f = Math.sign(lin || 1) * Math.max(0.4, f * Math.min(1, Math.abs(lin) / 0.5)); }      // a foot drawn turned out: the toe swings round to the front, seen toe-on (40 % wide) on the way - a drawing for that angle (Views studio) replaces it      // a foot: the toe turns forward (a shoe drawn pointing out to the left points FORWARD from the side, not back)
     const px = P.jx ?? P.cx; T = [f, 0, 0, 1, px - f * px + P.fwd * D * sv, 0]; }      // round the wrist / ankle (the joint stays, the toe turns about it)      // a hand / foot: one piece, the toe forward
   else if (sw >= 0.7 * P.W || (P.sy0 !== undefined && sh.by0 !== undefined && sh.by1 !== undefined && (P.sy0 - sh.by0 > 0.25 * (sh.by1 - sh.by0) || sh.by1 - P.sy1! > 0.25 * (sh.by1 - sh.by0)))) { const f = Math.sqrt(cv * cv + P.k * P.k * sv * sv); T = [f, 0, 0, 1, P.cx - f * P.cx, 0]; }      // the silhouette: narrower from the side
   else {

@@ -28,7 +28,7 @@ const turn = (id: string, n: string, deg: number, len: number): LibAnim => {
     [len, at(ST, { yaw: deg })],
   ] };
 };
-const KNEEL: SRPose = { v: "s", s: 3, a: [-10, -25, 6, -12], l: [-88, 92, 0, 90], f: [0, 0], d3: { k: "x", v: { thR: -0.14, shR: -0.12, thL: 0.12, shL: 0.12 } } };      // the right foot forward, the left knee on the floor
+const KNEEL: SRPose = { v: "s", s: 3, a: [-10, -25, 6, -12], l: [-88, 92, 0, 90], f: [0, 0], d3: { k: "x", v: { thR: -0.05, shR: -0.03, thL: 0.03, shL: 0.03 } } };      // the right foot forward, the left knee on the floor
 const SIT_X: SRPose = { v: "f", s: 0, a: [18, -30, -18, 30], l: [72, -150, -72, 150], d3: { k: "z", v: { thR: 0.55, thL: 0.55, shR: 0.12, shL: 0.12, faR: 0.9, faL: 0.9, haR: 0.9, haL: 0.9 } } };      // cross-legged on the floor: thighs out + forward, shins crossed in front
 export const TOONER3D: LibAnim[] = [
   // ---- turns: the body turns where it stands (Turn With Projection carries the view) ----
@@ -50,9 +50,9 @@ export const TOONER3D: LibAnim[] = [
   { id: "t3_walkcircle", n: "Walk in a Circle", cat: CAT.walk, len: 96, loop: true, keys: [0, 1, 2, 3].flatMap((c) => WALK.filter(([f]) => c === 3 || f < 24).map(([f, p]) => { const t = c * 24 + f, a = (t / 96) * 2 * Math.PI, R = 160; return [t, { ...p, yaw: (t / 96) * 360, go: [Math.round(R * Math.sin(a)), Math.round(R * (1 - Math.cos(a)))] }] as [number, SRPose]; })) },
   // ---- sit & kneel ----
   { id: "t3_kneeldown", n: "Kneel Down (one knee)", cat: CAT.sit, len: 24, loop: false, keys: [
-    [0, ST], [10, { v: "s", s: 8, a: [-14, -20, 10, -14], l: [-60, 50, 20, 30], d3: { k: "x", v: { thR: -0.12, thL: 0.1 } } }], [24, KNEEL] ] },
+    [0, ST], [10, { v: "s", s: 8, a: [-14, -20, 10, -14], l: [-60, 50, 20, 30], d3: { k: "x", v: { thR: -0.03, thL: 0.01 } } }], [24, KNEEL] ] },
   { id: "t3_kneelup", n: "Stand Up from Kneel", cat: CAT.sit, len: 24, loop: false, keys: [
-    [0, KNEEL], [12, { v: "s", s: 10, a: [-14, -20, 10, -14], l: [-60, 50, 20, 30], d3: { k: "x", v: { thR: -0.12, thL: 0.1 } } }], [24, ST] ] },
+    [0, KNEEL], [12, { v: "s", s: 10, a: [-14, -20, 10, -14], l: [-60, 50, 20, 30], d3: { k: "x", v: { thR: -0.03, thL: 0.01 } } }], [24, ST] ] },
   { id: "t3_kneelidle", n: "Kneeling Idle", cat: CAT.sit, len: 48, loop: true, keys: [[0, KNEEL], [24, at(KNEEL, { s: 6, h: 4 })], [48, KNEEL]] },
   { id: "t3_sitcross", n: "Sit Cross-Legged", cat: CAT.sit, len: 48, loop: true, keys: [[0, SIT_X], [24, at(SIT_X, { s: 3, h: 3 })], [48, SIT_X]] },
   { id: "t3_sitchair", n: "Sit on a Chair (idle)", cat: CAT.sit, len: 48, loop: true, keys: [
@@ -63,11 +63,11 @@ export const TOONER3D: LibAnim[] = [
     [12, { v: "f", s: 0, a: [40, -60, -40, 60], l: [6, 0, -6, 0], yaw: 15 }], [18, { v: "f", s: -4, a: [40, -70, -120, 30], l: [6, 0, -12, 30], d3: { k: "z", v: { thL: 0.5 } }, yaw: 0 }],
     [24, { v: "f", s: 0, a: [40, -60, -40, 60], l: [6, 0, -6, 0], yaw: -15 }] ] },
   { id: "t3_twist", n: "Dance Twist", cat: CAT.dance, len: 24, loop: true, keys: [
-    [0, { v: "s", s: 6, a: [-40, -90, 30, -90], l: [-20, 40, -20, 40], d3: { k: "x", v: { thR: -0.18, thL: 0.18 } }, yaw: -30, lift: 0 }],
-    [6, { v: "s", s: 4, a: [-5, -90, -5, -90], l: [-10, 20, -10, 20], d3: { k: "x", v: { thR: -0.14, thL: 0.14 } }, yaw: 0 }],
-    [12, { v: "s", s: 6, a: [30, -90, -40, -90], l: [-20, 40, -20, 40], d3: { k: "x", v: { thR: -0.18, thL: 0.18 } }, yaw: 30 }],
-    [18, { v: "s", s: 4, a: [-5, -90, -5, -90], l: [-10, 20, -10, 20], d3: { k: "x", v: { thR: -0.14, thL: 0.14 } }, yaw: 0 }],
-    [24, { v: "s", s: 6, a: [-40, -90, 30, -90], l: [-20, 40, -20, 40], d3: { k: "x", v: { thR: -0.18, thL: 0.18 } }, yaw: -30 }] ] },
+    [0, { v: "s", s: 6, a: [-40, -90, 30, -90], l: [-20, 40, -20, 40], d3: { k: "x", v: { thR: -0.09, thL: 0.09 } }, yaw: -30, lift: 0 }],
+    [6, { v: "s", s: 4, a: [-5, -90, -5, -90], l: [-10, 20, -10, 20], d3: { k: "x", v: { thR: -0.05, thL: 0.05 } }, yaw: 0 }],
+    [12, { v: "s", s: 6, a: [30, -90, -40, -90], l: [-20, 40, -20, 40], d3: { k: "x", v: { thR: -0.09, thL: 0.09 } }, yaw: 30 }],
+    [18, { v: "s", s: 4, a: [-5, -90, -5, -90], l: [-10, 20, -10, 20], d3: { k: "x", v: { thR: -0.05, thL: 0.05 } }, yaw: 0 }],
+    [24, { v: "s", s: 6, a: [-40, -90, 30, -90], l: [-20, 40, -20, 40], d3: { k: "x", v: { thR: -0.09, thL: 0.09 } }, yaw: -30 }] ] },
   { id: "t3_disco", n: "Disco Point", cat: CAT.dance, len: 24, loop: true, keys: [
     [0, { v: "f", b: -6, a: [150, 0, -30, 40], l: [10, 0, -4, 0], d3: { k: "z", v: { uaR: 0.3 } } }], [12, { v: "f", b: 6, a: [-30, 0, -20, 20], l: [4, 0, -10, 0], d3: { k: "z", v: { uaR: 0.5, faR: 0.5 } } }],
     [24, { v: "f", b: -6, a: [150, 0, -30, 40], l: [10, 0, -4, 0], d3: { k: "z", v: { uaR: 0.3 } } }] ] },
