@@ -48,7 +48,7 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
   for (const [b, sh] of [["ftL", "shL"], ["ftR", "shR"]] as const) {
     const ft = R.parts.find((p) => p.bone === b)?.node; if (!ft || !R.bones.some((q) => q.id === sh)) continue;
     s = setRowBy(s, id, ft, sh);
-    for (const c of [0, 45]) { s = setXf(s, id, ft, akey(c, -1), { h: 1 }); s = setWeight(s, id, ft, akey(c, -1), o.fw ?? 0.25); }
+    for (const c of [0]) { s = setXf(s, id, ft, akey(c, -1), { h: 1 }); s = setWeight(s, id, ft, akey(c, -1), o.fw ?? 0.25); }
     for (const c of [135, 180]) {      // a kneel seen from behind: the shoe end-on (short), turned under the knee, over the leg; Weight 0.25 = only then
       const leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node, k = akey(c, 1);
       s = setXf(s, id, ft, k, { sx: 0.5, r: -90 }); s = setWeight(s, id, ft, k, 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });
@@ -68,6 +68,7 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
     s = setXf(s, id, arm, kA, { h: 1 }); s = setWeight(s, id, arm, kA, 0.25);
     s = setRowBy(s, id, hand, ua);
     s = setXf(s, id, hand, kA, { h: 1 }); s = setWeight(s, id, hand, kA, 0.25);
+    { const leg = R.parts.find((p) => p.bone === (ua === "uaR" ? "thR" : "thL"))?.node; if (leg) s = setLay(s, id, hand, akey(180, 0), { rel: "below", part: leg }); }      /* from behind: a hand on the knee is behind the thigh */
     const hb = boxOf(s, hand); if (!hb) continue;
     const sleeve = shapesOf(s, arm).find((n) => n.fill?.type === "solid" && n.fill.color === "#63b29a")?.fill ?? { type: "solid", color: "#63b29a" };
     const dark = shapesOf(s, hand).find((n) => n.fill?.type === "solid" && n.fill.color === "#402d49")?.fill ?? { type: "solid", color: "#402d49" };

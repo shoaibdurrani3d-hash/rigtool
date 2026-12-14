@@ -9,7 +9,10 @@ import { libPoseRig, type MotionLib } from "../../src/core/motionLib";
 import { toLib3D } from "../../src/core/lib3d";
 import { akey, aparse, morphD, shapeAt, rowOf, type APad } from "../../src/core/angle360";
 import { exportProfile, importProfile, nearestPoint, placeOf, averagePoint, clearPoint, discardPad, drawInto, ensurePad, generate, mirrorPart, padOf, pointState, setEd, setLay, setMethod, setXf, shapesOf, twinPart } from "../../src/core/angle360Edit";
-import { addLayeredCharacter, CHAR_EXAMPLES } from "../../src/modes/charExamples";
+import { addLayeredCharacter, addLayeredHead360, CHAR_EXAMPLES } from "../../src/modes/charExamples";
+import { packCharacter, placeCharacter } from "../../src/core/myChars";
+import { subtree } from "../../src/core/doc";
+const subtreeHas = (s: Scene, root: string, id: string) => subtree(s, root, []).includes(id);
 import LIB from "../../src/data/stickrigLib.json";
 import type { Scene } from "../../src/core/types";
 import { skinMode } from "../../src/core/skin";
@@ -123,5 +126,12 @@ describe("3D-A 360 Angle Creator", () => {
     const v90 = at(90), cov = Object.values(v90.nodes).filter((n) => n.name.startsWith("back_cover_"));
     expect(cov.length).toBe(2); expect(cov.every((n) => n.visible)).toBe(true); expect(cov.some((n) => Math.abs(n.t.x - B.scene.nodes[n.id].t.x) > 1)).toBe(true);      // one has slid onto the face
     const v135 = at(135); expect(byName(v135, "eye_l").visible).toBe(false); expect(byName(v135, "mouth").visible).toBe(false); expect(byName(v135, "ear_l").visible).toBe(true);
+  });
+  it("Ben as one starting rig: packed + placed like a ready-made character he keeps his 360 head and his 360 angle setup", () => {
+    const B = addLayeredHead360({ ...emptyScene(), anim: newAnim() }), c = packCharacter(B.scene, B.id, "Ben (360 starting rig)", "ben")!, p = placeCharacter({ ...emptyScene(), anim: newAnim() }, c, 500, 900), r = rigOf(p.scene.nodes[p.id])!;
+    expect(r.h360?.layout).toBe("full"); expect(Object.keys(r.a360 ?? {}).length).toBe(r.parts.length);
+    for (const k of Object.keys(r.a360!)) expect(p.scene.nodes[k]).toBeTruthy();      // pads keyed by the placed copy's own parts
+    const v90 = applyRigs(setRig(p.scene, p.id, (q) => ({ ...q, view: 90 }))), cov = Object.values(v90.nodes).filter((n) => n.name.startsWith("back_cover_") && subtreeHas(v90, p.id, n.id));
+    expect(cov.length).toBe(2); expect(cov.some((n) => Math.abs(n.t.x - p.scene.nodes[n.id].t.x) > 1)).toBe(true);
   });
 });

@@ -751,13 +751,21 @@ export function addBaseCharacter(): Id | null {
   const s1 = addToeBones(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id), c = packCharacter(s1, r.id, "Base character", "base")!      /* 3D-2: our starting characters come with toe bones */, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
   S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Base character" } } }, "Add base character"); S().select([p.id]); return p.id;
 }
+// Ben, the 360 starting rig: his 360 head (the face turns with every view), his 360 angle setup (hips, feet, arms, hands) and expressions
+export async function addBenRig(): Promise<Id | null> {
+  const { addLayeredHead360 } = await import("./charExamples"), b = addLayeredHead360({ ...S().doc.scene, nodes: {}, root: [] }), c = packCharacter(b.scene, b.id, "Ben (360 starting rig)", "ben");
+  if (!c) return null; const s0 = S().doc.scene, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
+  S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Ben" } } }, "Add Ben (360 starting rig)"); S().select([p.id]); return p.id;
+}
 const svgUrl = (t: string) => "data:image/svg+xml;utf8," + encodeURIComponent(t);
 const STICK_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="12" r="8" fill="none" stroke="#222" stroke-width="3"/><path d="M30 20 V46 M30 26 L16 42 M30 26 L44 42 M30 46 L20 74 M30 46 L40 74" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
-let basePic = "";
+let basePic = "", benPic = "";
 function CharLibrary() {
   const list = useMyChars((x) => x.list), loaded = useMyChars((x) => x.loaded), [menu, setMenu] = useState<string | null>(null), [ren, setRen] = useState<{ id: string; name: string } | null>(null), [sure, setSure] = useState(""), [pic, setPic] = useState(basePic);
   useEffect(() => { if (!loaded) void loadMyChars(); }, [loaded]);
   useEffect(() => { if (!basePic) { const r = importCharacter({ ...S().doc.scene, nodes: {}, root: [] }, BASE_CHARACTER_SVG, "biped"); if (r.id) { const c = packCharacter(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id, "Base character", "base"); basePic = c?.thumb ?? ""; setPic(basePic); } } }, []);
+  const [bpic, setBpic] = useState(benPic);
+  useEffect(() => { if (!benPic) void import("./charExamples").then(({ addLayeredCharacter }) => { const b = addLayeredCharacter({ ...S().doc.scene, nodes: {}, root: [] }, { raw: true }), c = packCharacter(b.scene, b.id, "Ben", "ben"); benPic = c?.thumb ?? ""; setBpic(benPic); }); }, []);
   const err = (e: unknown) => S().say((e as Error).message || String(e));
   const use = async (id: string, edit = false) => { const c = await readMyChar(id); if (!c) { S().say("That character's file is missing - Delete it from the list"); return; } const nid = addSaved(c); setMenu(null); if (edit) openCharEditor(nid, "", "attach"); else S().say(`"${c.name}" added (rigged, every view)`); };
   return <div className="char-lib">
@@ -765,6 +773,7 @@ function CharLibrary() {
     <div className="char-lib-grid">
       <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
       <button className="char-lib-item" data-ready="base" title="The base character (hoodie, jeans): rigged, hand sprites" onClick={() => { if (addBaseCharacter()) S().say("Base character added"); }}>{pic ? <img src={svgUrl(pic)} alt="" /> : <i />}<span>Base character</span></button>
+      <button className="char-lib-item" data-ready="ben" title="Ben, the 360 starting rig: his face turns with every view (360 head), his hips, feet, arms and hands set for every angle, expressions made - ready for 3D motion" onClick={() => { void addBenRig().then((id) => id && S().say("Ben (360 starting rig) added")); }}>{bpic ? <img src={svgUrl(bpic)} alt="" /> : <i />}<span>Ben · 360 rig</span></button>
       <button className="char-lib-item add" data-ready="svg" title="A complete SVG character (groups named Head, Body, arm_L…): into the Character Editor - skeleton, attach, bend, views" onClick={openNewCharacter}><b>＋</b><span>SVG…</span></button>
     </div>
     <div className="char-lib-hd">My characters <button className="mini char-lib-import" title="Read a saved character (.t2char.json) back into My characters" onClick={() => { void importMyChar().then((c) => c && S().say(`"${c.name}" is in My characters`)).catch(err); }}>Import…</button></div>

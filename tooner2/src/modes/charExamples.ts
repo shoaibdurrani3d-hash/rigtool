@@ -108,7 +108,7 @@ function head360(s0: Scene, id: Id): Scene {
     out = setRig(out, id, (r) => { const h = r.h360!;
       let pts = { ...h.pts }; const put = (k: string, lay: Id, x: number) => { pts = { ...pts, [k]: { ...(pts[k] ?? {}), xf: { ...(pts[k]?.xf ?? {}), [lay]: { x } } } }; };
       put("0:0", covers.l, 0); put("0:0", covers.r, 0); put("1:0", covers.l, covers.dx); put("1:0", covers.r, 0); put("-1:0", covers.r, -covers.dx); put("-1:0", covers.l, 0);      /* only the far side's cover moves */
-      put("1.5:0", covers.l, 0.94 * covers.back); put("1.5:0", covers.r, 0); put("-1.5:0", covers.r, -0.94 * covers.back); put("-1.5:0", covers.l, 0);      /* 3/4 back: a sliver of cheek */
+      put("1.5:0", covers.l, 0.97 * covers.back); put("1.5:0", covers.r, 0); put("-1.5:0", covers.r, -0.97 * covers.back); put("-1.5:0", covers.l, 0);      /* 3/4 back: a sliver of cheek */
       put("2:0", covers.l, covers.back); put("2:0", covers.r, 0); put("-2:0", covers.r, -covers.back); put("-2:0", covers.l, 0);      /* from behind: the whole face is the back of the head */
       for (const k of ["1.5:0", "2:0", "-1.5:0", "-2:0"]) for (const hf of covers.hairF) pts = { ...pts, [k]: { ...(pts[k] ?? {}), xf: { ...(pts[k]?.xf ?? {}), [hf]: { h: 1 } } } };      /* the fringe is on the far side */
       // ears: the near one comes over the face from the profile on (it sits on the side of the head); from behind both are back at the sides

@@ -2406,6 +2406,18 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     profile on, from behind they have changed sides) + benSetup. addLayeredHead360 = that + expressions.
   - myChars.shapesOf returns the mask outline (clip) so pictures (pose check, my sheets) clip like the canvas.
   - Before / after: scratchpad head/ben-head-before-after.png. Owner's reference picture did not arrive (asked again).
+- Owner's reference arrived (illustrated Sit / Kneel before-after sheet + a head turnaround 0-180 / 315); owner: "make the body and face
+  exactly 100% same as the result I share and then save it as one starting rig". Told the owner: the art style (outlines, shading, hood)
+  is different art - matched what the rig controls. Done:
+  - t3_sitchair: arms turned in (d3 x uaR .06 / faR .3, mirrored) = hands on the knees from the front, arms at the sides from behind;
+    Ben hand ☰ Layer below its own thigh at level 180 (hands on the knees are behind the thighs from behind).
+  - KNEEL: the kneeling foot on its toes (f [0, 80]) and the shin a little up (l[3] 75): 90 / 135 / 45 = the upright shoe like the ref;
+    Ben's kneeling foot hidden only at ▼0 now (45 shows the shoe).
+  - Head covers at 135 = 0.97 of the back (mostly hair, a cheek sliver). Tried and dropped: a narrower face at the profile + the back
+    hair moved back (opened a gap at the back hair's side strands).
+  - ⭐ Ready-made "Ben · 360 rig" (modes/character.tsx addBenRig = addLayeredHead360 packed + placed; own thumbnail) - the one starting rig.
+  - Still differs from the ref: front-view shoes stay Ben's drawn side shoes (ref: toes at the camera); Kneel 0 kneeling leg ends flat
+    (ref: knee on the ground + toe); Kneel 180 notch on the kneeling leg; the profile keeps Ben's front face outline.
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with
