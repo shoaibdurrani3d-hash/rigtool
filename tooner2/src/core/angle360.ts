@@ -139,7 +139,7 @@ export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneN
   if (stage !== "rest") for (const s of shapes) {
     const ex = s.extra as (ShapeA3 & { a3g?: A3G }) | undefined; if (!ex?.a3d && !editing) continue;
     const cur = dOf(s.geom), want = ex?.a3d ? shapeAt(pad, ex, cur, col, row) : null;
-    if (want === null || want === cur) {      // shows what it shows anyway; while the point is edited, still mark it so a pen edit is caught
+    if (want === null || (want === cur && (s.visible || !ex?.a3only))) {      // shows what it shows anyway (a hidden point-only drawing still has to come up); while the point is edited, still mark it so a pen edit is caught
       if (editing) { markDerived(s.geom); put({ ...s, extra: { ...((ex as object) ?? {}), a3g: { geom: s.geom, d: cur, vis: s.visible } } as never }); }
       continue;
     }

@@ -2442,6 +2442,16 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Test angle360 "Ben's hands and feet stay on their forearm / shin".
   - Not done: Sit 90 hands lie along the forearm past the knee (the Sit preset's wrist bend is a side-plane value = 0 seen from the side);
     Ben's drawn hand / foot sheet is not wired as sprites yet.
+- Owner 2026-12-14 "wire Ben's hand and foot sheet in as sprites": data/benSheet.json (8 hands / 6 feet, drawn in Ben's style over his
+  own front hand / shoe at ORIG). benSetup sheetOn: every sheet drawing becomes a point-only shape (a3only, name "Sheet <name>",
+  id part_sheet_<name>_<i>) with a3d at the points that pick it; Ben's own hand / foot shapes "" at every point; the pad's method Sprite.
+  Placed by the box of the part's own drawing; mirrored for a part named _L (the sheet is the _R one) - feet only for Front / Back /
+  Sole (the side views show both shoes toe forward; an unmirrored drawing on a _L foot takes its box mirrored round the ankle joint).
+  Pick: hands 0 Relaxed / 45 3/4 / 90 Side / 135-180 Back, ▲0 (reach at you) Palm; feet 0 Front / 45 3/4 front / 90 Side / 135 3/4
+  back / 180 Back, ▼0 and ▼45 (kneeling foot from the front) Back, ▲135 / ▲180 (from behind) Sole. The drawn soles / end-on shoes
+  (soleAt, endShoeAt) are gone. Re-fitted: hand r at 90 26 (was 30), feet x 45:-13 90:-8 135:-7, kneeling heel ▼0 x ∓20 y -57.
+  angle360.ts apply360: a hidden point-only shape whose point drawing equals its outline now comes up (it stayed hidden at 0°).
+  Not done: "On knee", "Fist", "Fist side" hands are in the sheet but no pose picks them (sit's hand row is the upper arm's, same as standing).
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with

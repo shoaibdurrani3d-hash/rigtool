@@ -6,8 +6,9 @@ import type { Geom, Id, Scene } from "./types";
 import { partBind, rigOf, setRig } from "./rig";
 import { affInv } from "./geom";
 import { generate, partsOf, setLay, setMethod, setRowBy, setWeight, setXf, shapesOf } from "./angle360Edit";
-import { akey } from "./angle360";
-import { geomToPaths, mapPaths, toD } from "./paths";
+import { akey, aparse } from "./angle360";
+import { geomToPaths, mapPaths, parseD, toD } from "./paths";
+import SHEET from "../data/benSheet.json";
 
 type Ex = { a3d?: Record<string, string>; a3e?: Record<string, 1> };
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -50,16 +51,12 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
   for (const [b, sh] of [["ftL", "shL"], ["ftR", "shR"]] as const) {
     const ft = R.parts.find((p) => p.bone === b)?.node; if (!ft || !R.bones.some((q) => q.id === sh)) continue;
     s = setRowBy(s, id, ft, sh);
-    { const k = akey(0, -1), leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node; s = setWeight(s, id, ft, k, o.fw ?? 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "below", part: leg }); s = soleAt(s, id, ft, k, 0.55, 0.8, 0.6, -0.3); }      /* behind the knee: only the shoe's tip shows under it */
+    { const k = akey(0, -1), leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node; s = setWeight(s, id, ft, k, o.fw ?? 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "below", part: leg }); }      /* behind the knee: only the shoe's tip shows under it */
     for (const c of [135, 180]) {      // a kneel seen from behind: the shoe end-on (short), turned under the knee, over the leg; Weight 0.25 = only then
       const leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node, k = akey(c, 1);
       s = setWeight(s, id, ft, k, 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });
-      s = soleAt(s, id, ft, k);      /* the sole toward the camera (drawn), the side shoe hidden there */
     }
   }
-  // feet seen from the front / from behind (owner's reference: the toes at the camera, the heel from behind): Ben's turned-out side shoe
-  // swapped for the shoe end-on at the level points of 0 and 180 - a rounded upper on its sole, under the ankle
-  for (const b of ["ftL", "ftR"]) { const p = R.parts.find((q) => q.bone === b); if (!p) continue; const jx = affInv(partBind(R, p))[4]; for (const c of [0, 180]) s = endShoeAt(s, id, p.node, akey(c, 0), jx, c === 180); }
   // the far foot at the side views (a walk's passing shoe): below the near foot (☰ Layer) at level 45 / 90
   // (the side views show one fixed side far - 270 is drawn as 90 mirrored - and for Ben that is the right foot)
   { const fa = R.parts.find((p) => p.bone === "ftR")?.node, fb = R.parts.find((p) => p.bone === "ftL")?.node;
@@ -83,44 +80,47 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
     s = addPointShape(s, hand, kT, ellipseD(cx, cy + w * 0.04, w * 0.62, w * 0.5), dark, "Sleeve opening (toward)", 1);
     s = setXf(s, id, hand, kT, { sx: 0.9, sy: 0.9, x: ua === "uaR" ? 35 : -35 }); s = setWeight(s, id, hand, kT, 0.25);
   }
+  // (owner 2026-12-14 "wire Ben's hand and foot sheet in as sprites") Ben's own hand / foot sheet, drawn in his style, swapped in by
+  // angle (Sprite: each point shows its sheet drawing, no morph). Hands: front relaxed, 3/4, side, back (the reach at the camera: the
+  // palm in the sleeve end). Feet: front, 3/4 front, side, 3/4 back, back; a kneel's back foot from the front: the heel (back), from
+  // behind: the sole. Ben's own hand / foot drawings stay in the part, hidden at every point
+  for (const p of R.parts.filter((q) => /^(ha|ft)[LR]$/.test(q.bone))) {
+    const hand = p.bone.startsWith("ha"), col: Record<number, string> = hand ? { 0: "Relaxed", 45: "3/4", 90: "Side", 135: "Back", 180: "Back" } : { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
+    const special: Record<string, string> = hand ? { [akey(0, 1)]: "Palm" } : { [akey(0, -1)]: "Back", [akey(45, -1)]: "Back", [akey(135, 1)]: "Sole", [akey(180, 1)]: "Sole" };
+    const nameL = /_L$/.test(s.nodes[p.node]?.name ?? "");      /* the sheet is drawn as the _R hand / foot */
+    s = sheetOn(s, id, p.node, hand ? "hands" : "feet", nameL, affInv(partBind(R, p))[4], (nm) => nameL && (hand || nm === "Front" || nm === "Back" || nm === "Sole"), (k) => special[k] ?? col[aparse(k)[0]]);
+  }
   // (owner 2026-12-14 "put the hands and feet on the correct position, connected with their parent parts") wrists and ankles fitted to the
   // cuffs at every column (Transform round the joint at each point of the column; the switch points keep their own): the hand turned so its
   // wrist lies along the sleeve cuff (drawn up to 76° off at the back), the shoe moved back so its heel is under the back of the trouser cuff
   const fitCol = (part: Id | undefined, col: number, f: { r?: number; x?: number }) => { if (!part) return;
     for (const row of [-1, 0, 1]) { const k = akey(col, row), pt = rigOf(s.nodes[id])?.a360?.[part]?.pts[k]; if (pt && pt.xf && (pt.w ?? 1) < 1) continue; s = setXf(s, id, part, k, { ...(pt?.xf ?? {}), ...f }); } };
-  for (const [b, sg] of [["haL", 1], ["haR", -1]] as const) { const n = R.parts.find((p) => p.bone === b)?.node; for (const [c, r] of [[0, -7], [45, 3], [90, 30], [135, 62], [180, 76]] as const) fitCol(n, c, { r: sg * r }); }
-  for (const b of ["ftL", "ftR"]) { const n = R.parts.find((p) => p.bone === b)?.node; for (const [c, x] of [[45, -22], [90, -25], [135, -22]] as const) fitCol(n, c, { x }); }
+  for (const [b, sg] of [["haL", 1], ["haR", -1]] as const) { const n = R.parts.find((p) => p.bone === b)?.node; for (const [c, r] of [[0, -7], [45, 3], [90, 26], [135, 62], [180, 76]] as const) fitCol(n, c, { r: sg * r }); }
+  for (const b of ["ftL", "ftR"]) { const n = R.parts.find((p) => p.bone === b)?.node; for (const [c, x] of [[45, -13], [90, -8], [135, -7]] as const) fitCol(n, c, { x }); }
+  // the kneeling foot from the front (▼ 0, the sheet's heel): up under the knee (it hung 42 px below it, off to the side)
+  for (const [b, x] of [["ftL", -20], ["ftR", 20]] as const) { const n = R.parts.find((p) => p.bone === b)?.node, k = akey(0, -1), pt = n ? rigOf(s.nodes[id])?.a360?.[n]?.pts[k] : undefined; if (n) s = setXf(s, id, n, k, { ...(pt?.xf ?? {}), x, y: -57 }); }
   return s;
 }
-// the shoe seen from below (a kneeling foot from behind): Ben's side-shoe shapes hidden at this point (Sprite: swapped, not morphed) and
-// a sole drawn in their colours - the sole round, the upper inside it, toe at the bottom, up at the knee
-function soleAt(s: Scene, id: Id, ft: Id, key: string, lk = 0.85, wk = 0.55, up = 0.3, dx = 0): Scene {
-  const b = boxOf(s, ft); if (!b) return s;
-  const shp = shapesOf(s, ft), fills = shp.map((n) => n.fill).filter((f): f is { type: "solid"; color: string } => !!f && (f as { type: string }).type === "solid");
-  const lum = (c: string) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11; };
-  const upper = fills.slice().sort((p, q) => lum(p.color) - lum(q.color))[0] ?? { type: "solid", color: "#eba65b" }, sole = fills.slice().sort((p, q) => lum(q.color) - lum(p.color))[0] ?? { type: "solid", color: "#f5d272" };
-  const nodes = { ...s.nodes }; for (const n of shp) { const ex = (n.extra ?? {}) as { a3d?: Record<string, string>; a3e?: Record<string, number> }; nodes[n.id] = { ...n, extra: { ...ex, a3d: { ...(ex.a3d ?? {}), [key]: "" }, a3e: { ...(ex.a3e ?? {}), [key]: 1 } } } as never; }
-  s = setMethod({ ...s, nodes }, id, ft, "sprite", key);
-  const w = b.x1 - b.x0, L = lk * w, W = wk * w, cx = (b.x0 + b.x1) / 2 + dx * w, cy = (b.y0 + b.y1) / 2 - up * w;
-  s = addPointShape(s, ft, key, roundRectD(cx - W / 2, cy - L / 2, W, L, W * 0.48), sole, "Sole " + key, 0);      /* one per point (the id is made from the name) */
-  return addPointShape(s, ft, key, roundRectD(cx - W * 0.36, cy - L * 0.4, W * 0.72, L * 0.8, W * 0.34), upper, "Sole tread " + key, 1);
+// a sheet (hands / feet: drawings with their colours, drawn over Ben's own front drawing at ORIG) put into the part as point-only shapes:
+// each sheet drawing shows at the points pick names (Sprite = swapped by zone), the part's own shapes hidden at every point.
+// Placed by the box of the part's own drawing (the sheet was drawn round it, the same scale); mirrorOf: which drawings a part gets mirrored (a left hand; a left foot's front / back / sole -
+// the side views show both shoes toe forward)
+const ORIG = { hands: { x0: 186.6, x1: 226.28, y0: 342.86, y1: 386.66 }, feet: { x0: 148.07, x1: 224.29, y0: 603.43, y1: 642.82 } };
+function sheetOn(s: Scene, id: Id, part: Id, kind: "hands" | "feet", isL: boolean, jx: number, mirrorOf: (name: string) => boolean, pick: (key: string) => string | undefined): Scene {
+  const pad = rigOf(s.nodes[id])?.a360?.[part], B = boxOf(s, part, true), g = s.nodes[part]; if (!pad || !B || !g || g.kind !== "group") return s;
+  const keys = Object.keys(pad.pts), O = ORIG[kind], k = (B.x1 - B.x0) / (O.x1 - O.x0);
+  const nodes = { ...s.nodes }, kids = [...g.children];
+  for (const n of shapesOf(s, part)) { const ex = (n.extra ?? {}) as Ex & { a3only?: number }; if (ex.a3only) continue; nodes[n.id] = { ...n, extra: { ...ex, a3d: Object.fromEntries(keys.map((q) => [q, ""])), a3e: Object.fromEntries(keys.map((q) => [q, 1])) } } as never; }
+  for (const sp of (SHEET as Record<string, { name: string; items: { d: string; fill: string }[] }[]>)[kind]) {
+    const at = keys.filter((q) => pick(q) === sp.name); if (!at.length) continue;
+    const mirror = mirrorOf(sp.name), bx0 = isL && !mirror ? 2 * jx - B.x1 : B.x0;      /* a left part shown unmirrored: its box mirrored round the joint (the right part's place) */
+    const f = (x: number, y: number): [number, number] => [bx0 + ((mirror ? O.x0 + O.x1 - x : x) - O.x0) * k, B.y0 + (y - O.y0) * k];
+    sp.items.forEach((it, i) => { const d = toD(mapPaths(parseD(it.d), f)), sid = part + "_sheet_" + sp.name.replace(/\W+/g, "").toLowerCase() + "_" + i;
+      nodes[sid] = { id: sid, kind: "shape", name: "Sheet " + sp.name + (i ? " " + i : ""), parent: part, visible: false, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d }, fill: { type: "solid", color: it.fill }, extra: { a3d: Object.fromEntries(at.map((q) => [q, d])), a3e: Object.fromEntries(at.map((q) => [q, 1])), a3only: 1 } } as never;
+      kids.push(sid); }); }
+  nodes[part] = { ...g, children: kids } as never;
+  return setMethod({ ...s, nodes }, id, part, "sprite", null);
 }
-// the shoe end-on (toes at the camera, or the heel from behind): the side-shoe shapes hidden at this point (Sprite) and an upper + sole
-// drawn in the shoe's own colours, centred under the ankle (jx), standing on the sole line of the drawing
-function endShoeAt(s: Scene, id: Id, ft: Id, key: string, jx: number, back: boolean): Scene {
-  const b = boxOf(s, ft, true); if (!b) return s;
-  const shp = shapesOf(s, ft).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only), fills = shp.map((n) => n.fill).filter((f): f is { type: "solid"; color: string } => !!f && (f as { type: string }).type === "solid");
-  const lum = (c: string) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11; };
-  const upper = fills.slice().sort((p, q) => lum(p.color) - lum(q.color))[0] ?? { type: "solid", color: "#eba65b" }, sole = fills.slice().sort((p, q) => lum(q.color) - lum(p.color))[0] ?? { type: "solid", color: "#f5d272" };
-  const nodes = { ...s.nodes }; for (const n of shp) { const ex = (n.extra ?? {}) as { a3d?: Record<string, string>; a3e?: Record<string, number> }; nodes[n.id] = { ...n, extra: { ...ex, a3d: { ...(ex.a3d ?? {}), [key]: "" }, a3e: { ...(ex.a3e ?? {}), [key]: 1 } } } as never; }
-  s = setMethod({ ...s, nodes }, id, ft, "sprite", key);
-  const h = b.y1 - b.y0, W = 0.9 * (b.x1 - b.x0), sh = 0.3 * h, top = b.y0 + 0.05 * h, y1 = b.y1, ub = y1 - sh * 0.6;
-  const k = 0.5523, r = W / 2, cx = jx;      /* the upper: a dome (round toe / heel) down to the sole */
-  const dome = `M ${cx - r} ${ub} V ${top + r * 0.9} C ${cx - r} ${top + r * 0.9 - r * 0.9 * k} ${cx - r * k} ${top} ${cx} ${top} C ${cx + r * k} ${top} ${cx + r} ${top + r * 0.9 - r * 0.9 * k} ${cx + r} ${top + r * 0.9} V ${ub} Z`;
-  s = addPointShape(s, ft, key, roundRectD(cx - r * 1.08, y1 - sh, r * 2.16, sh, sh * 0.45), sole, (back ? "Heel sole " : "Toe sole ") + key, 0);
-  return addPointShape(s, ft, key, dome, upper, (back ? "Heel " : "Toe ") + key, 1);
-}
-const roundRectD = (x: number, y: number, w: number, h: number, r: number) => { const k = 0.5523 * r; return `M ${x + r} ${y} H ${x + w - r} C ${x + w - r + k} ${y} ${x + w} ${y + r - k} ${x + w} ${y + r} V ${y + h - r} C ${x + w} ${y + h - r + k} ${x + w - r + k} ${y + h} ${x + w - r} ${y + h} H ${x + r} C ${x + r - k} ${y + h} ${x} ${y + h - r + k} ${x} ${y + h - r} V ${y + r} C ${x} ${y + r - k} ${x + r - k} ${y} ${x + r} ${y} Z`; };
 const ellipseD = (cx: number, cy: number, rx: number, ry: number) => { const k = 0.5523; return `M ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * k} ${cx - rx * k} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * k} ${cy - ry} ${cx + rx} ${cy - ry * k} ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * k} ${cx + rx * k} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * k} ${cy + ry} ${cx - rx} ${cy + ry * k} ${cx - rx} ${cy} Z`; };
 function boxOf(s: Scene, part: Id, own = false): Box | null {      // own = only the part's own drawing (not the point-only shapes added here)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

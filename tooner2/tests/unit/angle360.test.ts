@@ -99,14 +99,14 @@ describe("3D-A 360 Angle Creator", () => {
       for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) expect(r.a360![p.node].pts[k].lay?.rel).toBe("below"); expect(p.skin!.hipZoneFront).toBeGreaterThan(p.skin!.hipZone!); }
     const a = applyRigs(raw.scene), b = applyRigs(set.scene); for (const bn of ["thL", "thR", "ftL", "chest"]) { const A = shapesOf(a, part(a, raw.id, bn)), B = shapesOf(b, part(b, set.id, bn)).filter((q) => !(q.extra as { a3only?: number } | undefined)?.a3only); expect(B.length).toBe(A.length); A.forEach((n, i) => expect(dOf(b, B[i].id)).toBe(dOf(a, n.id))); }
   });
-  it("Ben's feet: the row by the shin - the kneeling foot shows only its tip under the knee at 0 deg and its sole at 180; a walk's feet stay as they are", () => {
+  it("Ben's feet: the row by the shin - Ben's sheet by angle: the kneeling foot shows its heel under the knee at 0 deg and its sole at 180; a walk's feet stay as they are", () => {
     const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!, fL = part(B.scene, B.id, "ftL"), fR = part(B.scene, B.id, "ftR");
     expect(R.a360![fL].rowBy).toBe("shL"); expect(R.a360![fL].pts[akey(0, -1)].lay?.rel).toBe("below");
     const at = (pose: typeof kneel, v: number) => applyRigs(posed(B.scene, B.id, pose, v));
-    const k0 = at(kneel, 0), tip = Object.values(k0.nodes).find((n) => n.parent === fL && n.name === "Sole " + akey(0, -1))!;      // the left leg kneels
-    expect(tip.visible).toBe(true); expect(shapesOf(k0, fL).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only).every((n) => !n.visible)).toBe(true); expect(k0.nodes[fR].visible).toBe(true);      // behind the knee: only the shoe tip (under the leg)
-    const k180 = at(kneel, 180), sole = Object.values(k180.nodes).find((n) => n.parent === fL && n.name === "Sole " + akey(180, 1))!, side = shapesOf(k180, fL).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only);
-    expect(sole.visible).toBe(true); expect(side.every((n) => !n.visible)).toBe(true);      // from behind: the kneeling foot's sole, not its side shoe
+    const k0 = at(kneel, 0), tip = Object.values(k0.nodes).find((n) => n.parent === fL && n.name === "Sheet Back")!;      // the left leg kneels
+    expect(tip.visible).toBe(true); expect(shapesOf(k0, fL).filter((n) => n.visible).every((n) => n.name.startsWith("Sheet Back"))).toBe(true); expect(shapesOf(k0, fL).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only).every((n) => !n.visible)).toBe(true); expect(k0.nodes[fR].visible).toBe(true);      // behind the knee: only the shoe tip (under the leg)
+    const k180 = at(kneel, 180), sole = Object.values(k180.nodes).find((n) => n.parent === fL && n.name === "Sheet Sole")!, side = shapesOf(k180, fL).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only);
+    expect(sole.visible).toBe(true); expect(side.every((n) => !n.visible)).toBe(true); expect(shapesOf(k180, fL).filter((n) => n.visible).every((n) => n.name.startsWith("Sheet Sole"))).toBe(true);      // from behind: the kneeling foot's sole, not its side shoe
     expect(R.a360![fR].pts[akey(90, 0)].lay).toEqual({ rel: "below", part: fL });      // the far foot at the side views
     const kids = (sc: Scene) => (sc.nodes[B.id] as { children: string[] }).children;
     for (const fr of [2, 6]) { const w = at(L.anims.find((a) => a.id === "walk")!.keys[fr][1], 90); expect(kids(w).indexOf(fR)).toBeGreaterThanOrEqual(0); expect(kids(w).indexOf(fR)).toBeLessThan(kids(w).indexOf(fL)); }
@@ -136,7 +136,8 @@ describe("3D-A 360 Angle Creator", () => {
       let a = 0, b = 0, c = 0; for (const p of P) { a += (p[0] - mx) ** 2; b += (p[1] - my) ** 2; c += (p[0] - mx) * (p[1] - my); } return { ax: (0.5 * Math.atan2(2 * c, a - b) * 180) / Math.PI, x0: Math.min(...P.map((p) => p[0])), x1: Math.max(...P.map((p) => p[0])) }; } return null; };
     skinMode.mesh = false;
     try { for (const v of [0, 45, 90, 135, 180, 270]) { const s1 = applyRigs(setRig(B.scene, B.id, (r) => ({ ...r, view: v })));
-      for (const sd of ["L", "R"]) { const cuff = ax(s1, part(s1, B.id, "ua" + sd), "#78c9ae")!, wrist = ax(s1, part(s1, B.id, "ha" + sd), "#402d49")!; expect(Math.abs(cuff.ax - wrist.ax)).toBeLessThan(3);
+      for (const sd of ["L", "R"]) { const want = ({ 0: "Relaxed", 45: "3/4", 90: "Side", 135: "Back", 180: "Back", 270: "Side" } as Record<number, string>)[v]; expect(shapesOf(s1, part(s1, B.id, "ha" + sd)).filter((n) => n.visible).every((n) => n.name.startsWith("Sheet " + want))).toBe(true);      // Ben's hand sheet by angle
+        const cuff = ax(s1, part(s1, B.id, "ua" + sd), "#78c9ae")!, wrist = ax(s1, part(s1, B.id, "ha" + sd), "#402d49")!; expect(Math.abs(cuff.ax - wrist.ax)).toBeLessThan(3);
         if (v % 180) { const tc = ax(s1, part(s1, B.id, "th" + sd), "#7a7c99")!, sh = ax(s1, part(s1, B.id, "ft" + sd), "#eca95f")!; expect(Math.abs(v < 180 ? sh.x0 - tc.x0 : sh.x1 - tc.x1)).toBeLessThan(3); } } } }
     finally { skinMode.mesh = true; }
   });
