@@ -2375,6 +2375,12 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   on its toes and a standing foot share a point, and the Sit feet got opposite rows. A front+side rest direction fixes Sit but swaps the
   kneeling foot (the kneel motion turns that foot by a side turn): parked, comes back with the feet (#1-3).
 - Known: at Sit 135 the far elbow shows behind the round seat (was hidden by the square block) - to look at with the arms (#5-7).
+- Owner (seeing the first Sit result): "the only pose fixed is the first one" -> 45 / 90 / 135 had a big sagging round seat, 180 two lumps
+  with a V gap. Revised: the hip bend width depends on how the thigh faces the camera (Skin.hipZone = side 0.07, hipZoneFront 0.3,
+  hipZoneBack 0.07, blended by cos of the thigh's view): from the front a round hip, from the side a tight seat corner + flat underside.
+  From straight behind the thigh points away and folds to nothing on screen (the chain hairpins into lumps): the link fades out between
+  ~140 and ~160 deg (syn D blended to the thigh's). The seat pen tuck and a 180 pen pull were tried and dropped (the pull made hooks).
+  Ben's Sit points keep only the Layer (leg below the body).
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with

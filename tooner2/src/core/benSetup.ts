@@ -27,20 +27,19 @@ export const tuck = (cx: number, cy: number, dx: number, dy: number, r: number) 
   const w = Math.max(0, 1 - Math.hypot(x - cx, y - cy) / r), k = w * w * (3 - 2 * w); return [x + dx * k, y + dy * k];
 };
 
-export function benSetup(s0: Scene, id: Id): Scene {
-  // hips: the top of each leg (the seat) stays with the pelvis and the thigh bends round the hip joint like the knee (Bend: hip joint)
-  let s = setRig(s0, id, (q) => ({ ...q, parts: q.parts.map((p) => /^th/.test(p.bone) && p.skin ? { ...p, skin: { ...p.skin, hip: 0.25, hipZone: 0.3 } } : p) }));
+export interface BenOpt { hip?: number; hipZone?: number; hipZoneFront?: number; hipZoneBack?: number }
+export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
+  // hips (Bend: hip joint): the top of each leg (the seat) stays with the pelvis and the thigh bends round the hip joint - a wide round
+  // bend seen from the front (the thighs come toward you over round hips), a tight one from the side and back (the seat's corner, then a
+  // flat underside along the seat); from straight behind the link fades out (core/rig.ts)
+  let s = setRig(s0, id, (q) => ({ ...q, parts: q.parts.map((p) => /^th/.test(p.bone) && p.skin ? { ...p, skin: { ...p.skin, hip: o.hip ?? 0.25, hipZone: o.hipZone ?? 0.07, hipZoneFront: o.hipZoneFront ?? 0.3, hipZoneBack: o.hipZoneBack ?? 0.07 } } : p) }));
   s = generate(s, id, partsOf(s, id));      // ⚡ every part's angle points from the art
   const R = rigOf(s.nodes[id]); if (!R) return s;
   const body = R.parts.find((p) => p.bone === "chest")?.node;
   for (const b of ["thL", "thR"]) {
-    const leg = R.parts.find((p) => p.bone === b)?.node; if (!leg) continue;
-    // Sit at 45 / 90 / 135 (the thigh ▲ toward / across / ▼ away at those columns): the hoodie hem over the trouser top (☰ Layer) and the
-    // seat's back-top corner tucked under it (✒ pen) - a round seat instead of a square block
-    for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) {
-      if (body) s = setLay(s, id, leg, k, { rel: "below", part: body });
-      s = penEdit(s, leg, k, (x, y, bx) => tuck(bx.x0, bx.y0, 15, 6, (bx.x1 - bx.x0) * 1.1)(x, y));
-    }
+    const leg = R.parts.find((p) => p.bone === b)?.node; if (!leg || !body) continue;
+    // Sit at 45 / 90 / 135 (the thigh ▲ toward / across / ▼ away at those columns): the hoodie hem over the trouser top (☰ Layer)
+    for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) s = setLay(s, id, leg, k, { rel: "below", part: body });
   }
   return s;
 }

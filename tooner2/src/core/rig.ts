@@ -761,9 +761,10 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
           // bone (the seat stays with the pelvis, the shoulder cap with the chest) and the first bone bends round the joint like a knee
           const first = rig.bones.find((q) => q.id === order[0]), par = p.skin.hip && first?.parent ? sb(first.parent) : null;
           if (chain && par) {
-            const f = cb[0], k = p.skin.hip!, syn = { D: par.D, h: [f.h[0] - (f.t[0] - f.h[0]) * k, f.h[1] - (f.t[1] - f.h[1]) * k] as [number, number], t: f.h };
-            const c2 = [syn, ...cb], l2 = [lens[0] * k, ...lens];
-            chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: 0.95, b: p.skin.hipZone ?? 0.3 }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep };
+            const f = cb[0], k = p.skin.hip!, fb = Math.cos(((ev.get(order[0])?.a ?? a) * Math.PI) / 180), wb = Math.max(0, Math.min(1, (-fb - 0.75) / 0.2)), wb2 = wb * wb * (3 - 2 * wb), synD = par.D.map((v, i) => v + (f.D[i] - v) * wb2) as Aff;      // from straight behind the thigh points away (folds to nothing on screen): the link fades out there
+            const syn = { D: synD, h: [f.h[0] - (f.t[0] - f.h[0]) * k, f.h[1] - (f.t[1] - f.h[1]) * k] as [number, number], t: f.h };
+            const c2 = [syn, ...cb], l2 = [lens[0] * k, ...lens], hzS = p.skin.hipZone ?? 0.3, hzF = p.skin.hipZoneFront ?? hzS, hzB = p.skin.hipZoneBack ?? hzF, fc = Math.cos(((ev.get(order[0])?.a ?? a) * Math.PI) / 180), hz = hzS + (hzF - hzS) * Math.max(0, fc) + (hzB - hzS) * Math.max(0, -fc);      // its own width seen from the front, the side (the seat's corner) and the back
+            chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: 0.95, b: hz }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep };
           }
         }
         skinPart(get, put, p.node, affMul(affMul(br, partBind(rig, p)), F), affMul(affMul(bm, partBind(rig, p)), F), bones, p.skin.soft, chain, o.mesh);

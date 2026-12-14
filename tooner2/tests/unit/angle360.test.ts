@@ -85,11 +85,11 @@ describe("3D-A 360 Angle Creator", () => {
     }
     } finally { skinMode.mesh = true; } }
   });
-  it("Ben's setup: every part has a pad, the Sit points put the leg under the hoodie with the seat tucked, the hip joint is on; standing from the front is unchanged", () => {
+  it("Ben's setup: every part has a pad, the Sit points put the leg under the hoodie, the hip joint is on (wide from the front, tight from the side); standing from the front is unchanged", () => {
     const raw = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }, { raw: true }), set = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), r = rigOf(set.scene.nodes[set.id])!;
     expect(Object.keys(r.a360 ?? {}).length).toBe(r.parts.length);
     for (const b of ["thL", "thR"]) { const p = r.parts.find((q) => q.bone === b)!; expect(p.skin!.hip).toBeGreaterThan(0);
-      for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) { expect(r.a360![p.node].pts[k].lay?.rel).toBe("below"); expect(pointState(set.scene, set.id, p.node, k)).toBe("edited"); } }
+      for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) expect(r.a360![p.node].pts[k].lay?.rel).toBe("below"); expect(p.skin!.hipZoneFront).toBeGreaterThan(p.skin!.hipZone!); }
     const a = applyRigs(raw.scene), b = applyRigs(set.scene); for (const bn of ["thL", "thR", "ftL", "chest"]) { const A = shapesOf(a, part(a, raw.id, bn)), B = shapesOf(b, part(b, set.id, bn)); expect(B.length).toBe(A.length); A.forEach((n, i) => expect(dOf(b, B[i].id)).toBe(dOf(a, n.id))); }
   });
 });

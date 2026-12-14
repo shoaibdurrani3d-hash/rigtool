@@ -19,8 +19,8 @@ try { if (typeof localStorage !== "undefined" && localStorage.getItem("t2.bendMe
 // bones: the bones the part follows (its own bone is always one of them); soft 0..1 (0 = short blend near the joint, 1 = very smooth)
 // V3 (core/bend.ts): a part over a chain of bones bends along a curved centre line - shape (preset), zones (per joint, keyed by the
 // joint's lower bone: above / below as fractions of the bones), smooth (how round), keep (width kept in sharp bends), mesh (grid rows)
-// hip = the part above its first bone's joint follows the parent bone (3D-A: the seat stays with the pelvis; fraction of the first bone); hipZone = the bend zone into the first bone
-export interface Skin { hip?: number; hipZone?: number; bones: string[]; soft: number; shape?: BendShape | "custom"; zones?: Record<string, { a: number; b: number }>; smooth?: number; keep?: number; mesh?: Partial<BendMesh> }
+// hip = the part above its first bone's joint follows the parent bone (3D-A: the seat stays with the pelvis; fraction of the first bone); hipZone = the bend zone into the first bone seen from the side, hipZoneFront / hipZoneBack = from the front / the back (in between: blended by the view)
+export interface Skin { hip?: number; hipZone?: number; hipZoneFront?: number; hipZoneBack?: number; bones: string[]; soft: number; shape?: BendShape | "custom"; zones?: Record<string, { a: number; b: number }>; smooth?: number; keep?: number; mesh?: Partial<BendMesh> }
 export interface SkinBone { id: string; D: Aff; h: [number, number]; t: [number, number] }      // D = posed * rest^-1; h / t = the rest segment
 const SKINNED = new WeakSet<object>();
 export const isSkinned = (g: unknown) => typeof g === "object" && g !== null && SKINNED.has(g);
