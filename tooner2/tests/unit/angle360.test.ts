@@ -15,7 +15,7 @@ import type { Scene } from "../../src/core/types";
 import { skinMode } from "../../src/core/skin";
 
 const L = toLib3D(LIB as unknown as MotionLib), kneel = L.anims.find((a) => a.id === "t3_kneeldown")!.keys[2][1], reach = L.anims.find((a) => a.id === "t3_reach")!.keys[2][1];
-const ben = () => { const r = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }); return { s: r.scene, id: r.id }; };
+const ben = () => { const r = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }, { raw: true }); return { s: r.scene, id: r.id }; };
 const part = (s: Scene, id: string, bone: string) => rigOf(s.nodes[id])!.parts.find((p) => p.bone === bone)!.node;
 const dOf = (s: Scene, sid: string) => { const n = s.nodes[sid] as { geom: { type: string; d?: string } }; return n.geom.type === "path" ? n.geom.d! : JSON.stringify(n.geom); };
 const posed = (s: Scene, id: string, pose: typeof kneel, view: number) => setRig(s, id, (r) => ({ ...libPoseRig(r, pose), view }));
@@ -84,5 +84,12 @@ describe("3D-A 360 Angle Creator", () => {
       for (const lp of legs) for (const n of shapesOf(a, lp)) expect(dOf(b, n.id), `${mesh} ${anim} ${v} ${n.name}`).toBe(dOf(a, n.id));
     }
     } finally { skinMode.mesh = true; } }
+  });
+  it("Ben's setup: every part has a pad, the Sit points put the leg under the hoodie with the seat tucked, the hip joint is on; standing from the front is unchanged", () => {
+    const raw = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }, { raw: true }), set = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), r = rigOf(set.scene.nodes[set.id])!;
+    expect(Object.keys(r.a360 ?? {}).length).toBe(r.parts.length);
+    for (const b of ["thL", "thR"]) { const p = r.parts.find((q) => q.bone === b)!; expect(p.skin!.hip).toBeGreaterThan(0);
+      for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) { expect(r.a360![p.node].pts[k].lay?.rel).toBe("below"); expect(pointState(set.scene, set.id, p.node, k)).toBe("edited"); } }
+    const a = applyRigs(raw.scene), b = applyRigs(set.scene); for (const bn of ["thL", "thR", "ftL", "chest"]) { const A = shapesOf(a, part(a, raw.id, bn)), B = shapesOf(b, part(b, set.id, bn)); expect(B.length).toBe(A.length); A.forEach((n, i) => expect(dOf(b, B[i].id)).toBe(dOf(a, n.id))); }
   });
 });

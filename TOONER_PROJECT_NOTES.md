@@ -2360,6 +2360,22 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Not done: finger poses (our biped has no finger bones - hand pictures switch on Pose › Hands & feet; 3D-5), shoulders that shrug with
     the arms (they stay at rest), a skinned torso over a multi-bone spine in the example (the torso art rides the lowest, long spine bone; a smooth binding over the 3 bones mangled the layered hoodie, so not used). Non-looping motions now start with Loops 1 (they played twice).
 
+### Ben setup round 2026-12-14 (owner: "start Ben's setup round"; then "on these sitting poses make them perfect by using pen FFD with proper curve shape hips")
+- Owner's end goal (keep): after the setup round Ben must move perfectly in every view through a starting set of motions, like
+  Cartoon Animator's starting presets. Decisions taken by default (owner did not answer): 12a (raised arm at the side views goes behind
+  the head) and 15a (front / back walk stays flat, as CTA).
+- Problem sheet: scratchpad bs/Ben-setup-problem-sheet.png (15 problems). #4 (white notch) was MY picture bug: thumbnails filled
+  every shape even-odd; the canvas fills nonzero unless geom.evenodd. myChars.shapesOf now returns ev; poseThumb uses it.
+- Sit (#8-10) done: (1) bend: Skin.hip / hipZone (core/skin.ts, rig.ts chain): a short pelvis segment that moves with the parent bone
+  goes on top of the bend chain, so the seat stays with the pelvis and the thigh bends round the hip like the knee (opt-in per part);
+  (2) core/benSetup.ts = Ben's 360 setup as a recipe of creator edits: hip 0.25 / zone 0.3 on both legs, Generate all parts, Sit points
+  (45 ▲, 90 level, 135 ▼) Layer = leg below the body (hoodie hem over the trouser top) + a pen edit tucking the seat's back-top corner.
+  addLayeredCharacter applies it (opt { raw: true } = without; example 27's left Ben and the angle360 unit tests use raw).
+- Found while checking: the pad rows (tow) come from each bone's in-view rest drawing; Ben's front feet are drawn turned out, so a foot
+  on its toes and a standing foot share a point, and the Sit feet got opposite rows. A front+side rest direction fixes Sit but swaps the
+  kneeling foot (the kneel motion turns that foot by a side turn): parked, comes back with the feet (#1-3).
+- Known: at Sit 135 the far elbow shows behind the round seat (was hidden by the square block) - to look at with the arms (#5-7).
+
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with
   pen and FFD 2x2/3x3/4x4/Perspective; recorded in ANIMATION_2D_3D_PLAN.md section 7).

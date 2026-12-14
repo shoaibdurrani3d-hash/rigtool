@@ -27,6 +27,7 @@ import * as VG from "../core/voiceGen";
 import * as M3 from "../core/motion3d";
 import { toLib3D } from "../core/lib3d";
 import * as A3 from "../core/angle360Edit";
+import { benSetup } from "../core/benSetup";
 import { pointName as A3pointName } from "../core/angle360";
 import { libPoseRig } from "../core/motionLib";
 import { geomBox } from "../core/geom";
@@ -90,12 +91,12 @@ function plantsRow(s: Scene, n: number, x0: number, y: number, dx: number, tag =
 }
 // F1-F3 demo character (owner 2026-12-12 "use better art"): the base character with its head as named face layers; a feature's elements
 // other than its first are hidden (one drawing shows: the smile, the front nose)
-export function addLayeredCharacter(s: Scene): { scene: Scene; id: Id } {
+export function addLayeredCharacter(s: Scene, opt: { raw?: boolean } = {}): { scene: Scene; id: Id } {      // raw = without Ben's 360 setup (core/benSetup.ts)
   const r = importCharacter(s, LAYERED_CHARACTER_SVG, "biped"), id = r.id!; let out = attachRest(autoFitPerson(r.scene, id), id).scene;
   const nodes = { ...out.nodes }, mine = subtree(out, id).map((q) => nodes[q]).filter(Boolean);      // (its own layers: a scene may hold two of them, F8 example 21)
   for (const nm of ["mouth", "nose"]) { const g = mine.find((n) => n.name === nm && n.kind === "group"); if (g && g.kind === "group") g.children.slice(1).forEach((c) => { nodes[c] = { ...nodes[c], visible: false }; }); }
   out = { ...out, nodes };
-  return { scene: out, id };
+  return { scene: opt.raw ? out : benSetup(out, id), id };
 }
 // the same, with the 360 head (Quick setup, a side nose at Left / Right) and the facial expressions made
 export function addLayeredHead360(s: Scene): { scene: Scene; id: Id } {
@@ -426,7 +427,7 @@ export const CHAR_EXAMPLES: CharExample[] = [
     // left: Ben as he is; right: ⚡ Generate on the legs and feet, then the kneeling foot's point drawn shorter toward the heel (only
     // the heel end shows when it points back) and lifted 4 px - what the 360 Angle Creator does in the Kneel test pose at 0°
     for (const [nm, x] of [["Without a pad", 0.3], ["With 3D-A (foot point fixed)", 0.7]] as [string, number][]) {
-      const a = addLayeredCharacter(s); s = a.scene; const id = a.id; ids.push(id);
+      const a = addLayeredCharacter(s, { raw: x < 0.5 }); s = a.scene; const id = a.id; ids.push(id);
       s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: nm, t: { ...s.nodes[id].t, x: s.frame.w * x, y: s.frame.h * 0.95 } } } };
       s = setRig(s, id, (q) => ({ ...libPoseRig({ ...q, pose: {}, fw: {} }, kneel), view: 0 }));
     }

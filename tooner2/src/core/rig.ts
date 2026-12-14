@@ -757,6 +757,14 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
           const cb = order.map((q) => byId.get(q)!), lens = cb.map((q) => Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1]));
           if (cb.every((q, i) => i === 0 || Math.hypot(cb[i - 1].t[0] - q.h[0], cb[i - 1].t[1] - q.h[1]) <= Math.max(1, 0.03 * lens[i])) && lens.every((q) => q > 1e-6))
             chain = { c: cb.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(lens, order.slice(1).map((q) => o.zones[q])), r: roundOf(o.smooth), keep: o.keep };
+          // 3D-A hip / shoulder joint (skin.hip = the part above the joint, as a fraction of the first bone): that top follows the PARENT
+          // bone (the seat stays with the pelvis, the shoulder cap with the chest) and the first bone bends round the joint like a knee
+          const first = rig.bones.find((q) => q.id === order[0]), par = p.skin.hip && first?.parent ? sb(first.parent) : null;
+          if (chain && par) {
+            const f = cb[0], k = p.skin.hip!, syn = { D: par.D, h: [f.h[0] - (f.t[0] - f.h[0]) * k, f.h[1] - (f.t[1] - f.h[1]) * k] as [number, number], t: f.h };
+            const c2 = [syn, ...cb], l2 = [lens[0] * k, ...lens];
+            chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: 0.95, b: p.skin.hipZone ?? 0.3 }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep };
+          }
         }
         skinPart(get, put, p.node, affMul(affMul(br, partBind(rig, p)), F), affMul(affMul(bm, partBind(rig, p)), F), bones, p.skin.soft, chain, o.mesh);
       }

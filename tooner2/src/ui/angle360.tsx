@@ -81,7 +81,7 @@ export function poseThumb(sc: Scene, charId: Id, test: string, cam: number): str
   const { paths, box } = charShapes(s1, charId);
   if (!box) return ""; const w = box.x1 - box.x0, h = box.y1 - box.y0, m = Math.max(w, h) * 0.05, sz = Math.max(w, h) + 2 * m, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
   const e = (t: string) => t.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
-  return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${cx - sz / 2} ${cy - sz / 2} ${sz} ${sz}">` + paths.map((p) => `<path d="${e(p.d)}" fill="${e(p.fill)}" fill-rule="evenodd" stroke="${e(p.stroke)}" stroke-width="${p.w}"/>`).join("") + "</svg>");
+  return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${cx - sz / 2} ${cy - sz / 2} ${sz} ${sz}">` + paths.map((p) => `<path d="${e(p.d)}" fill="${e(p.fill)}" fill-rule="${p.ev ? "evenodd" : "nonzero"}" stroke="${e(p.stroke)}" stroke-width="${p.w}"/>`).join("") + "</svg>");
 }
 const STATE_TAG: Record<PtState, string> = { edited: "✎ edited", gen: "gen", drawn: "drawn", auto: "auto" };
 function partName(sc: Scene, r: Rig, part: Id) { const p = r.parts.find((q) => q.node === part), b = p && r.bones.find((q) => q.id === p.bone); return (sc.nodes[part]?.name ?? part) + (b ? " · " + (b.name ?? b.id) : ""); }

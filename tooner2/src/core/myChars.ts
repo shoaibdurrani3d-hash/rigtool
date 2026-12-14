@@ -22,13 +22,13 @@ const colorOf = (p: Paint | null | undefined): string => (!p ? "none" : p.type =
 const esc = (t: string) => t.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
 // the character's shapes as they show on the page (rig applied), with their box
 export function shapesOf(s: Scene, id: Id) {
-  const out: { d: string; fill: string; stroke: string; w: number; op: number }[] = []; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const out: { d: string; fill: string; stroke: string; w: number; op: number; ev: boolean }[] = [];  /* ev = the shape fills even-odd (else nonzero, as the canvas) */ let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const vis = (q: Id) => { for (let n: SceneNode | undefined = s.nodes[q]; n; n = n.parent ? s.nodes[n.parent] : undefined) if (!n.visible || n.opacity <= 0.001) return false; return true; };
   for (const q of subtree(s, id, [])) {
     const n = s.nodes[q]; if (!n || n.kind !== "shape" || n.geom.type === "text" || !vis(q)) continue;
     const W = worldAff(s, n, false), sp = mapPaths(n.geom.type === "path" ? parseD(n.geom.d) : geomToPaths(n.geom), (x, y) => affApply(W, x, y) as [number, number]);
     for (const p of sp) for (const v of p.nodes) { x0 = Math.min(x0, v.x); y0 = Math.min(y0, v.y); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y); }
-    out.push({ d: toD(sp), fill: colorOf(n.fill), stroke: n.stroke?.color ?? "none", w: (n.stroke?.width ?? 0) * Math.hypot(W[0], W[1]), op: n.opacity });
+    out.push({ d: toD(sp), fill: colorOf(n.fill), stroke: n.stroke?.color ?? "none", w: (n.stroke?.width ?? 0) * Math.hypot(W[0], W[1]), op: n.opacity, ev: n.geom.type === "path" && !!n.geom.evenodd });
   }
   return { paths: out, box: x1 > x0 ? { x0, y0, x1, y1 } : null };
 }
