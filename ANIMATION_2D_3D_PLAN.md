@@ -291,6 +291,12 @@ on a turn pad (left ↔ right across, up ↔ down down the pad); between two poi
 4. **Face Mask** – features clipped by the face so they disappear round the edge (eyes, brows); the mask is global per layer.
 5. **Layer Order** – re-order per angle (far ear behind the head, glasses rim under the nose), also with Weight timing.
 
+**Two methods (owner correction 2026-12-14: "cartoon animator has 2 method to make the 360 works").** (1) **Sprite** = drawing swap: a
+different picture (sprite / spritesheet element, SVG / PSD / bitmap) at an angle point, Weight lines set where it swaps. (2) **Smooth** =
+path morphing: the part's vector paths are reshaped at the angle point (path points with the pen + the FFD lattice 2×2 / 3×3 / 4×4 /
+Perspective) and morph point by point between points ("Sprite & Smooth Hybrid", v5.33: vector shapes transition through transformations
+and deformations). A part can mix both. My earlier study listed Smooth Mode only for expressions - wrong; it is the second 360 method.
+
 **Point layouts.** Quick (4 points: Quick Head Turn Setup, max angle per direction 0–90°, Auto Masking, Auto Layering, Preview,
 Apply), Normal (9 points), Advanced (25: ＋ points between); a "genuine 360" head puts ±90 points at the middle columns and ±180 at the
 outer ones, hiding masked features at the back and sliding the mouth under the head with layer order.
