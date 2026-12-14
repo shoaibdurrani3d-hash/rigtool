@@ -30,6 +30,7 @@ import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
 import { LayerManagerPanel } from "../ui/layerManager";
 import { Head360Panel, head360Tool } from "../ui/head360";
+import { Angle360Panel, angle360Tool } from "../ui/angle360";
 import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { setKeys } from "../core/views";
@@ -626,6 +627,7 @@ registerEditors("character", [
   // 3D-1: Cartoon Animator's Import 3D Motion window (opens linked when a 3D motion is dropped on a character: Pose › Animation 3D)
   { id: "m3d", title: "Import 3D Motion", icon: "🎥", guide: "m3-import", Body: () => <Import3DPanel />, tool: false, at: "right", off: [-12, 40], rail: true, w: 336, h: 760 },
   { id: "h360", title: "360 Head Creator", icon: "🔄", guide: "ch-head360", Body: () => <Head360Panel />, at: "left", w: 340, h: 680 },      // F2: its canvas tool is the 🔄 tool
+  { id: "a360", title: "360 Angle Creator", icon: "🔄", guide: "ch-angle360", Body: () => <Angle360Panel />, at: "left", off: [18, 18], w: 560, h: 780 },      // 3D-A: every part's angle pad; its canvas tool is the a360 tool
   { id: "fas", title: "Facial Animation Setup", icon: "🙂", guide: "ch-facesetup", Body: () => <FaceSetupPanel />, at: "left", off: [26, 26], w: 360, h: 700 },      // F3: its canvas tool is the 🙂 tool
 ]);
 // F1 card (Face mode): what the head's layers are + open the Layer Manager / Auto mask in one click
@@ -677,6 +679,7 @@ const CHAR_EXAMPLES = [
   { id: "m3import", title: "24 · Import 3D Motion: a 3D walk seen at 3/4, then a run from the side (bands on the timeline)" },
   { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)" },
   { id: "m3body", title: "26 · Body tab + toe bones: toe roll in a walk, an uphill walk (offsets), walking toward the camera (Z 600)" },
+  { id: "a360", title: "27 · 360 Angle Creator: each part's drawing per angle - Ben kneeling, the far foot fixed at its point" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)
@@ -848,6 +851,7 @@ const mode: ModeModule = {
     { id: "bones", label: "Pose", key: "B", group: "Pose", sub: ["pose"], hint: "Drag a bone's end to turn it, a hand / foot handle to reach (IK; Alt = only that bone), the square hips handle to move the body; double-click a hand / foot = pin it", handler: boneTool("pose") },
     { id: "fas", label: "Face Setup", group: "Pose", sub: ["face"], hint: "Facial Animation Setup: pick an expression, then drag its 12-point box handles (Deform) or the layer (Transform)", handler: faceSetupTool },
     { id: "h360", label: "360 Head", group: "Pose", sub: ["face"], hint: "360 Head Creator: pick a point on its pad, then drag a head layer = move it there (Shift = turn, Alt = size)", handler: head360Tool },
+    { id: "a360", icon: "🔄", label: "360 Angle", group: "Pose", sub: ["pose"], hint: "360 Angle Creator: click a part, pick a point on its pad, then drag the part (Shift = turn, Alt = size) or its lattice handles", handler: angle360Tool },
     { id: "stage", label: "Stage", key: "G", group: "World", sub: ["object", "pose"], hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
     ...drawTools(["edit", "face"], { direct: "Edit a part's drawing for the current view (its points)", pen: "Draw / add points (in Character views: the shapes go into the chosen part, only in that view)" }, { gradient: "Shift+G" }),      // K4: the same Draw · Paint · Deform as every mode
     ...deformTools({ xform: ["object", "edit", "face"], liquify: ["edit", "face"] }),

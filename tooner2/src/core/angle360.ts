@@ -114,25 +114,25 @@ const drop = (ex: Record<string, unknown> | undefined, k: string) => { if (!ex) 
 // 1) before the bones place the parts: every shape the last pass changed gets its drawing back (so the views / auto turn work from the
 // real drawing); a shape the user edited since (its outline is not what the pass put) is an edit - while its part's point is being
 // edited (A3Ed) it goes into that point, else it stays an ordinary edit
-export function restore360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partIds: Id[], ed: A3Ed | undefined | null, markDerived: (g: Geom) => void = () => {}): void {
+export function restore360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partIds: Id[], ed: A3Ed | undefined | null, markDerived: (g: Geom) => void = () => {}, untouched: (g: Geom) => boolean = () => false): void {
   for (const pid of partIds) {
     const pn = get(pid); if (pn && (pn.extra as { a3h?: 1 } | undefined)?.a3h) put({ ...pn, visible: true, extra: drop(pn.extra as Record<string, unknown>, "a3h") as never });
     for (const s of shapesIn(get, pid)) {
       const ex = s.extra as (ShapeA3 & { a3g?: A3G; a3e?: Record<string, 1> }) | undefined, g = ex?.a3g; if (!g) continue;
       const now = dOf(s.geom);
       markDerived(g.geom);
-      if (now === g.d) { put({ ...s, geom: g.geom, visible: g.vis ?? s.visible, extra: drop(ex as Record<string, unknown>, "a3g") as never }); continue; }
+      if (now === g.d || untouched(s.geom)) { put({ ...s, geom: g.geom, visible: g.vis ?? s.visible, extra: drop(ex as Record<string, unknown>, "a3g") as never }); continue; }
       if (ed && ed.part === pid) { put({ ...s, geom: g.geom, visible: g.vis ?? s.visible, extra: { ...drop(ex as Record<string, unknown>, "a3g"), a3d: { ...(ex?.a3d ?? {}), [ed.key]: now }, a3e: { ...(ex?.a3e ?? {}), [ed.key]: 1 } } as never }); continue; }      // the pen edit -> this point
       put({ ...s, extra: drop(ex as Record<string, unknown>, "a3g") as never });      // edited outside the creator: an ordinary edit now
     }
   }
 }
 // 2) after the views / skin: the part at its place (col, row) on its pad. jx / jy = its joint in its own space (the Transform's pivot)
-export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, pad: APad, col: number, row: number, jx: number, jy: number, isDerived: (g: Geom) => boolean, markDerived: (g: Geom) => void, editing = false): void {
+export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, pad: APad, col: number, row: number, jx: number, jy: number, isDerived: (g: Geom) => boolean, markDerived: (g: Geom) => void, editing = false, stage: "all" | "outline" | "rest" = "all"): void {
   const pn = get(partId); if (!pn) return;
   const shapes = shapesIn(get, partId);
-  // outlines (Smooth morph / Sprite swap)
-  for (const s of shapes) {
+  // outlines (Smooth morph / Sprite swap) - before the skin, so a bending part bends its point drawing
+  if (stage !== "rest") for (const s of shapes) {
     const ex = s.extra as (ShapeA3 & { a3g?: A3G }) | undefined; if (!ex?.a3d && !editing) continue;
     const cur = dOf(s.geom), want = ex?.a3d ? shapeAt(pad, ex, cur, col, row) : null;
     if (want === null || want === cur) {      // shows what it shows anyway; while the point is edited, still mark it so a pen edit is caught
@@ -144,7 +144,7 @@ export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneN
     const g: Geom = { type: "path", d: want, ...(s.geom.type === "path" && s.geom.evenodd ? { evenodd: true } : {}) }; markDerived(g); base.d = want;
     put({ ...s, geom: g, visible: s.visible || !!ex?.a3only, extra: { ...ex, a3g: base } as never });
   }
-  void isDerived;
+  void isDerived; if (stage === "outline") return;
   // lattice (in the part's own space, on the box of what it shows now)
   const D = dvAt(pad, col, row);
   if (D.some((q) => Math.abs(q) > 1e-9)) {

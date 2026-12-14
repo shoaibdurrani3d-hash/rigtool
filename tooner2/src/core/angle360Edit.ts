@@ -88,7 +88,7 @@ export function generate(s: Scene, charId: Id, partIds: Id[]): Scene {
     const pad = pads[pid], keys: string[] = [];
     for (const n of shapesOf(out, pid)) {
       const ex = (out.nodes[n.id].extra ?? {}) as SEx, a3d = { ...(ex.a3d ?? {}) };
-      for (const c of colsOf(pad.layout)) { const g = at.get(c)!.nodes[n.id] as Shape | undefined; if (!g) continue; const d = g.visible ? dOf(g.geom) : ""; for (const r of rowsOf(pad.layout)) { const k = akey(c, r); if (ex.a3e?.[k]) continue; a3d[k] = d; keys.push(k); } }
+      for (const c of colsOf(pad.layout)) { const g = at.get(c)!.nodes[n.id] as Shape | undefined; if (!g) continue; const d = g.visible ? dOf((g.extra as { skin0?: Geom } | undefined)?.skin0 ?? g.geom) : "";  /* a bending part: its drawing before the bend */ for (const r of rowsOf(pad.layout)) { const k = akey(c, r); if (ex.a3e?.[k]) continue; a3d[k] = d; keys.push(k); } }
       out = putShape(out, { ...out.nodes[n.id], extra: { ...ex, a3d } as never });
     }
     out = setPad(out, charId, pid, (p) => { let q = p; for (const k of new Set(keys)) q = setPoint(q, k, (x) => ({ ...x, gen: 1 })); return q; });
@@ -148,3 +148,20 @@ export function placeOf(r: Rig, partId: Id): [number, number] | null {
   const p = r.parts.find((q) => q.node === partId); if (!p) return null; const { a } = viewSide(r.view), f = boneFacing(withPins(viewRig(r), a), a).get(p.bone); return f ? [f.a, rowOf(f.tow)] : null;
 }
 export { poseBones, affApply };
+
+// ---- ⤓ Save profile / ⤒ Load: every pad + every point drawing, by bone and shape order (so it loads onto the same character again, or one made from it) ----
+export interface A3Profile { kind: "tooner-a360"; v: 1; parts: Record<string, { pad: APad; shapes: { a3d?: Record<string, string>; a3e?: Record<string, 1>; a3only?: 1 }[] }> }
+export function exportProfile(s: Scene, charId: Id): A3Profile {
+  const r = rigOf(s.nodes[charId]), parts: A3Profile["parts"] = {};
+  for (const p of r?.parts ?? []) { const pad = r!.a360?.[p.node]; if (!pad) continue; parts[p.bone] = { pad: { ...pad, mask: undefined, pts: Object.fromEntries(Object.entries(pad.pts).map(([k, q]) => [k, { ...q, lay: undefined }])) }, shapes: shapesOf(s, p.node).map((n) => { const ex = (n.extra ?? {}) as SEx; return { ...(ex.a3d ? { a3d: ex.a3d } : {}), ...(ex.a3e ? { a3e: ex.a3e } : {}), ...(ex.a3only ? { a3only: 1 as const } : {}) }; }) }; }
+  return { kind: "tooner-a360", v: 1, parts };
+}
+export function importProfile(s: Scene, charId: Id, prof: A3Profile): { scene: Scene; n: number } {
+  const r = rigOf(s.nodes[charId]); if (!r || prof?.kind !== "tooner-a360") return { scene: s, n: 0 }; let out = s, n = 0;
+  for (const [bone, q] of Object.entries(prof.parts ?? {})) {
+    const p = r.parts.find((x) => x.bone === bone && s.nodes[x.node]); if (!p) continue; n++;
+    out = setPad(out, charId, p.node, () => q.pad);
+    shapesOf(out, p.node).forEach((sh, i) => { const src = q.shapes[i]; if (!src) return; const { a3d: _a, a3e: _e, a3only: _o, a3g: _g, ...ex } = (sh.extra ?? {}) as SEx & Record<string, unknown>; void _a; void _e; void _o; void _g; out = putShape(out, { ...out.nodes[sh.id], extra: { ...ex, ...src } as never }); });
+  }
+  return { scene: out, n };
+}

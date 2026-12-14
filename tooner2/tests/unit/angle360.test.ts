@@ -8,10 +8,11 @@ import { applyRigs, boneFacing, rigOf, setRig } from "../../src/core/rig";
 import { libPoseRig, type MotionLib } from "../../src/core/motionLib";
 import { toLib3D } from "../../src/core/lib3d";
 import { akey, aparse, morphD, shapeAt, rowOf, type APad } from "../../src/core/angle360";
-import { nearestPoint, placeOf, averagePoint, clearPoint, discardPad, drawInto, ensurePad, generate, mirrorPart, padOf, pointState, setEd, setLay, setMethod, setXf, shapesOf, twinPart } from "../../src/core/angle360Edit";
-import { addLayeredCharacter } from "../../src/modes/charExamples";
+import { exportProfile, importProfile, nearestPoint, placeOf, averagePoint, clearPoint, discardPad, drawInto, ensurePad, generate, mirrorPart, padOf, pointState, setEd, setLay, setMethod, setXf, shapesOf, twinPart } from "../../src/core/angle360Edit";
+import { addLayeredCharacter, CHAR_EXAMPLES } from "../../src/modes/charExamples";
 import LIB from "../../src/data/stickrigLib.json";
 import type { Scene } from "../../src/core/types";
+import { skinMode } from "../../src/core/skin";
 
 const L = toLib3D(LIB as unknown as MotionLib), kneel = L.anims.find((a) => a.id === "t3_kneeldown")!.keys[2][1], reach = L.anims.find((a) => a.id === "t3_reach")!.keys[2][1];
 const ben = () => { const r = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }); return { s: r.scene, id: r.id }; };
@@ -67,5 +68,21 @@ describe("3D-A 360 Angle Creator", () => {
     s = { ...s, root: [...s.root, "stk"], nodes: { ...s.nodes, stk: stroke as never } }; s = drawInto(s, id, ft, akey(90, 0), ["stk"]);
     expect(s.nodes.stk.parent).not.toBeNull(); expect(applyRigs(setRig(s, id, (r) => ({ ...r, view: 0 }))).nodes.stk.visible).toBe(false); expect(applyRigs(setRig(s, id, (r) => ({ ...r, view: 90 }))).nodes.stk.visible).toBe(true);
     s = discardPad(s, id, ft); expect(padOf(s, id, ft)).toBeNull(); const sid = shapesOf(s, ft).find((n) => n.id !== "stk")!.id; expect(dOf(applyRigs(s), sid)).toBe(dOf(before, sid));
+  });
+  it("example 27 builds: the kneeling foot's fixed point shows on the right Ben only; a saved profile loads onto a fresh Ben", () => {
+    const ex = CHAR_EXAMPLES.find((q) => q.id === "a360")!.make(), s = applyRigs(ex.scene), ids = Object.values(s.nodes).filter((n) => rigOf(n)).map((n) => n.id), [a, b] = ids;
+    const fa = part(s, a, "ftL"), fb = part(s, b, "ftL"); expect(padOf(s, a, fa)).toBeNull(); expect(padOf(s, b, fb)).toBeTruthy();
+    const ha = shapesOf(s, fa).map((n) => dOf(s, n.id)), hb = shapesOf(s, fb).map((n) => dOf(s, n.id)); expect(hb.length).toBe(ha.length); expect(hb.join()).not.toBe(ha.join());
+    const prof = JSON.parse(JSON.stringify(exportProfile(s, b))), f = ben(), res = importProfile(f.s, f.id, prof); expect(res.n).toBeGreaterThanOrEqual(4);
+    expect(padOf(res.scene, f.id, part(res.scene, f.id, "ftL"))!.pts).toEqual(padOf(s, b, fb)!.pts);
+  });
+  it("Generate keeps a bending part bending: Sit and Kneel legs look the same with the generated pads as without", () => {
+    for (const mesh of [true, false]) { skinMode.mesh = mesh; try {      // GPU bend (the canvas) and CPU bend (pictures)
+    const { s, id } = ben(), legs = ["thL", "thR", "ftL", "ftR"].map((b) => part(s, id, b)), g = generate(s, id, legs);
+    for (const [anim, k] of [["t3_sitchair", 0], ["t3_kneeldown", 2]] as const) for (const v of [0, 45, 90]) {
+      const pose = L.anims.find((a) => a.id === anim)!.keys[k][1], a = applyRigs(posed(s, id, pose, v)), b = applyRigs(posed(g, id, pose, v));
+      for (const lp of legs) for (const n of shapesOf(a, lp)) expect(dOf(b, n.id), `${mesh} ${anim} ${v} ${n.name}`).toBe(dOf(a, n.id));
+    }
+    } finally { skinMode.mesh = true; } }
   });
 });

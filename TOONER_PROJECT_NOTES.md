@@ -2360,6 +2360,28 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Not done: finger poses (our biped has no finger bones - hand pictures switch on Pose › Hands & feet; 3D-5), shoulders that shrug with
     the arms (they stay at rest), a skinned torso over a multi-bone spine in the example (the torso art rides the lowest, long spine bone; a smooth binding over the 3 bones mangled the layered hoodie, so not used). Non-looping motions now start with Loops 1 (they played twice).
 
+### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
+- CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with
+  pen and FFD 2x2/3x3/4x4/Perspective; recorded in ANIMATION_2D_3D_PLAN.md section 7).
+- Core: core/angle360.ts (pads: layouts quick / std 5x3 / fine 9x3 / full 9x5; columns = the bone's own view 0..180, left mirrored;
+  rows = tow, the bone pointing at / away from the camera, rowOf(tow) = tow / 0.85; per point xf / dv / m / w / lay; per shape extra.a3d
+  [key] = the point's outline, a3e = edited; Smooth = per-point morph (same structure) else swap at 0.5; Sprite = zone pick by Weight).
+  rig.ts: boneFacing(rig, a); restore360 at the start of applyRigs (puts back the a3g marker geom; a changed outline while rig.a3ed is on
+  that part = a pen edit -> a3d[key]); apply360 "outline" BEFORE the skin (a bending part bends its point drawing) and "rest" (lattice +
+  Transform) after it; layer360 after depthOrder; pad masks merged into the clip.
+- Edit ops: core/angle360Edit.ts (generate uses skin0 = the drawing before the bend; copy / paste / average / clear / mirror onto the twin /
+  drawInto / discard / Save + Load profile by bone + shape order).
+- UI: ui/angle360.tsx - window "a360" (Character, left) + canvas tool a360 (Pose): test pose + camera (7 test poses from the 3D library,
+  back-up + restore of the own pose on close), Preview turn, parts list with states, Generate all, Mirror R->L, Pose check (7 x 5 pictures,
+  CPU bend for the pictures, marks in rig.a3chk, click = show), method / tools (Transform drag, Deform handles, Pen = Edit mode + direct
+  tool, Draw = new strokes adopted into the point, Layer, Mask, Onion), layouts, pad with thumbnails, point card, "Used by these test poses".
+  Opens from Pose › Animation 3D › 🔄 360 Angle Creator. Guide ch-angle360. Example 27.
+- Found while making the pictures: thumbnails must bend on the CPU (skinMode.mesh = false while rendering), like the guide pictures.
+- Tests: tests/unit/angle360.test.ts (6, incl. bent legs unchanged by generated pads in GPU and CPU bend); 17 related unit files pass
+  (103 tests). Browser test written (tests/browser/a3d_angle360.cjs) but NOT run (rule). Not tested: the window by hand, canvas drags,
+  pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
+- Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
+
 ### Fit round 2, fix 1 2026-12-13: 45 deg legs (problem sheet #4, #5; owner "start with the 45 legs crossing")
 - Problem sheet first (scratchpad mockup, owner OK'd): 18 numbered problems, a now / target card each.
 - Cause 1: core/lib3d.ts sidewaysOf gave every side-drawn library pose's legs an extra 0.09 outward splay ("hip width") on top of the

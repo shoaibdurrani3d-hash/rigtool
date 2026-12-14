@@ -625,7 +625,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const tw = withPins(viewRig(rig0), viewSide(rig0.view).a), solo = viewSide(rig0.view).mirror && twoAngles(rig0) ? soloParts(s, rig0) : null;      // mirrored views: the twin (left / right exchanged), so turning never swaps the sides
     const rig = solo?.size ? { ...tw, parts: tw.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : tw;      // one-sided parts: on their own hand (see soloParts)
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
-    const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
+    const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
       const pb = partBind(rig, p); let m = affMul(bm, pb);
@@ -735,6 +735,13 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (spritePass(c)) continue;
       eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0, undefined, turnPart(c));
     }
+    // 3D-A outlines first (each part's point drawing at its place), so the skin below bends the point drawing of a bending part
+    const places = new Map<Id, [number, number]>(), F3 = pads ? boneFacing(rig, a) : null;
+    if (pads) for (const p of rig.parts) {
+      const pad = pads[p.node], f = pad ? F3!.get(p.bone) : undefined; if (!pad || !f) continue;
+      const at: [number, number] = rig0.a3ed?.part === p.node ? aparse(rig0.a3ed.key) : [f.a, rowOf(f.tow)]; places.set(p.node, at);
+      apply360(get, put, p.node, pad, at[0], at[1], 0, 0, (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, rig0.a3ed?.part === p.node, "outline");
+    }
     // smooth binding: skinned parts bend with every bone they follow (core/skin.ts)
     if (rig.parts.some((p) => p.skin?.bones.length)) {
       const RM = poseBones({ ...rig, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, a);
@@ -756,14 +763,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     }
     // 3D-A (360 Angle Creator): each part with a pad takes the drawing / lattice / Transform of ITS place on the pad - its bone's own
     // facing (column) and where its bone points (toward / away from the camera = the row); the point being edited shows exactly
-    const places = new Map<Id, [number, number]>();
-    if (pads) {
-      const F3 = boneFacing(rig, a);
-      for (const p of rig.parts) {
-        const pad = pads[p.node], f = pad ? F3.get(p.bone) : undefined; if (!pad || !f) continue;
-        const at: [number, number] = rig0.a3ed?.part === p.node ? aparse(rig0.a3ed.key) : [f.a, rowOf(f.tow)]; places.set(p.node, at);
-        const bi = affInv(partBind(rig, p)); apply360(get, put, p.node, pad, at[0], at[1], bi[4], bi[5], (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, !!rig0.a3ed && rig0.a3ed.part === p.node);
-      }
+    if (pads) for (const p of rig.parts) {      // then the lattice + Transform on what shows (bent or not)
+      const pad = pads[p.node], at = places.get(p.node); if (!pad || !at) continue;
+      const bi = affInv(partBind(rig, p)); apply360(get, put, p.node, pad, at[0], at[1], bi[4], bi[5], (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, rig0.a3ed?.part === p.node, "rest");
     }
     // 3D-2 toe bone: a shoe bends at the ball by its toe bone's turn (Toe Roll keeps the toes flat on the floor while the heel lifts); the
     // shoe keeps its own drawing / turn for the view, only the part past the ball turns with the toe (a short soft zone at the ball)

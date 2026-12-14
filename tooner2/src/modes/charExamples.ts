@@ -26,6 +26,11 @@ import * as FL from "../core/fclipLib";
 import * as VG from "../core/voiceGen";
 import * as M3 from "../core/motion3d";
 import { toLib3D } from "../core/lib3d";
+import * as A3 from "../core/angle360Edit";
+import { pointName as A3pointName } from "../core/angle360";
+import { libPoseRig } from "../core/motionLib";
+import { geomBox } from "../core/geom";
+import { geomToPaths, mapPaths, toD } from "../core/paths";
 import { fullBodySkeleton, stickmanSkeleton } from "../core/skelVariants";
 import { addToeBones } from "../core/toes";
 import { setSpr } from "../core/head360Edit";
@@ -415,6 +420,29 @@ export const CHAR_EXAMPLES: CharExample[] = [
     });
     s = note(s, "BODY TAB + TOE BONES (3D-2): left - a walk with Toe Roll (the toes stay on the floor and the shoe bends as the heel lifts); middle - the same walk with the Uphill offsets (Hip 4, Torso 8, Neck -6); right - Walk Toward Camera with Z strength 600.\nSelect one › 🎥 Import 3D Motion › Body to change them; Bones › Toe R / Toe L are the toe bones (＋ Add toe bones on your own character).");
     return { scene: s, select: ids[0] }; } },
+  { id: "a360", title: "27 · 360 Angle Creator: each part's drawing per angle - Ben kneeling, the far foot fixed at its point", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 48 } };
+    const L3 = toLib3D(LIB as unknown as MotionLib), kneel = L3.anims.find((q) => q.id === "t3_kneeldown")!.keys[2][1], ids: Id[] = [];
+    // left: Ben as he is; right: ⚡ Generate on the legs and feet, then the kneeling foot's point drawn shorter toward the heel (only
+    // the heel end shows when it points back) and lifted 4 px - what the 360 Angle Creator does in the Kneel test pose at 0°
+    for (const [nm, x] of [["Without a pad", 0.3], ["With 3D-A (foot point fixed)", 0.7]] as [string, number][]) {
+      const a = addLayeredCharacter(s); s = a.scene; const id = a.id; ids.push(id);
+      s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: nm, t: { ...s.nodes[id].t, x: s.frame.w * x, y: s.frame.h * 0.95 } } } };
+      s = setRig(s, id, (q) => ({ ...libPoseRig({ ...q, pose: {}, fw: {} }, kneel), view: 0 }));
+    }
+    const id = ids[1], r = rigOf(s.nodes[id])!, legs = r.parts.filter((p) => /^(th|ft)[LR]$/.test(p.bone)).map((p) => p.node);
+    s = A3.generate(s, id, legs);
+    const foot = r.parts.find((p) => p.bone === "ftL")!.node, at = A3.placeOf(rigOf(s.nodes[id])!, foot)!, key = A3.nearestPoint(A3.padOf(s, id, foot)!, at[0], at[1]);
+    // one box round the whole shoe (upper + sole) at that point, so the pieces stay together: shortened to 45 % toward the heel
+    const own = A3.shapesOf(s, foot).map((n) => [n, (n.extra as { a3d?: Record<string, string> } | undefined)?.a3d?.[key]] as const).filter(([, d]) => !!d);
+    const bx = own.map(([, d]) => geomBox({ type: "path", d } as ShapeNode["geom"])), hx = Math.min(...bx.map((q) => q.x0));
+    for (const [n, d] of own) {
+      const d2 = toD(mapPaths(geomToPaths({ type: "path", d } as ShapeNode["geom"]), (px, py) => [hx + (px - hx) * 0.45, py]));
+      s = { ...s, nodes: { ...s.nodes, [n.id]: { ...n, extra: { ...(n.extra as object), a3d: { ...(n.extra as { a3d: object }).a3d, [key]: d2 }, a3e: { ...((n.extra as { a3e?: object }).a3e ?? {}), [key]: 1 } } } as never } };
+    }
+    s = A3.setXf(s, id, foot, key, { y: -4 });
+    s = note(s, "360 ANGLE CREATOR (Character › Pose › Animation 3D › 🔄 360 Angle Creator) - every part has an angle pad: columns = which side faces the camera, rows = its bone\npointing at / across / away from the camera. In a 3D motion each part picks its drawing from where ITS bone points. Right: ⚡ Generate on the legs and feet, then the kneeling\nfoot's point (" + A3pointName(key) + ") drawn shorter toward the heel with the pen (it points back, away from us) and lifted - it shows in every pose that points the foot that way. Select him › 🔄 360 Angle Creator to see the pad.");
+    return { scene: s, select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {
