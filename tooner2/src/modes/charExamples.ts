@@ -111,6 +111,15 @@ function head360(s0: Scene, id: Id): Scene {
       put("1.5:0", covers.l, 0.97 * covers.back); put("1.5:0", covers.r, 0); put("-1.5:0", covers.r, -0.97 * covers.back); put("-1.5:0", covers.l, 0);      /* 3/4 back: a sliver of cheek */
       put("2:0", covers.l, covers.back); put("2:0", covers.r, 0); put("-2:0", covers.r, -covers.back); put("-2:0", covers.l, 0);      /* from behind: the whole face is the back of the head */
       for (const k of ["1.5:0", "2:0", "-1.5:0", "-2:0"]) for (const hf of covers.hairF) pts = { ...pts, [k]: { ...(pts[k] ?? {}), xf: { ...(pts[k]?.xf ?? {}), [hf]: { h: 1 } } } };      /* the fringe is on the far side */
+      // FFD on the face at the side (owner: Ben's own face, turned + FFD): the chin a little forward, the jaw line up toward the ear,
+      // mirrored for the other side; from behind the face is the plain outline again (under the hair)
+      { const F: number[] = JSON.parse("[0,0,0,0,0,0,-0.03,0, 0,0,0,0,0,0,0.04,0, 0.08,0,0.02,0,0,0,0.07,0, 0.26,-0.26,0.13,-0.1,0.08,0.01,0.12,0.02]");
+        const mir = (d: number[]) => { const o = new Array(32).fill(0); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { o[2 * (j * 4 + (3 - i))] = -d[2 * (j * 4 + i)]; o[2 * (j * 4 + (3 - i)) + 1] = d[2 * (j * 4 + i) + 1]; } return o; };
+        const putDv = (k: string, d: number[]) => { pts = { ...pts, [k]: { ...(pts[k] ?? {}), dv: { ...(pts[k]?.dv ?? {}), [covers.face]: d } } }; };
+        putDv("1:0", F); putDv("-1:0", mir(F)); putDv("2:0", new Array(32).fill(0)); putDv("-2:0", new Array(32).fill(0)); }
+      // the covers a little taller than the face (no skin wedge left under the fringe at the side); the side nose a bit bigger and out
+      for (const k of ["1:0", "-1:0", "1.5:0", "-1.5:0", "2:0", "-2:0"]) for (const c of [covers.l, covers.r]) { const o = pts[k]?.xf?.[c]; if (o) pts = { ...pts, [k]: { ...pts[k], xf: { ...pts[k].xf, [c]: { ...o, sy: 1.25 } } } }; }
+      for (const [k, sg] of [["1:0", 1], ["-1:0", -1]] as const) { const o = pts[k]?.xf?.[covers.nose] ?? {}; pts = { ...pts, [k]: { ...(pts[k] ?? {}), xf: { ...(pts[k]?.xf ?? {}), [covers.nose]: { ...o, x: (o.x ?? 0) + sg * 0.06 * covers.W, sx: 1.5, sy: 1.2 } } } }; }
       // ears: the near one comes over the face from the profile on (it sits on the side of the head); from behind both are back at the sides
       const head = out.nodes[covers.head] as SceneNode & { children: Id[] }, ex = (q: Id) => { let x0 = Infinity, x1 = -Infinity; for (const k of subtree(out, q)) { const n = out.nodes[k]; if (n?.kind === "shape") for (const p of geomToPaths(n.geom)) for (const v of p.nodes) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); } } return (x0 + x1) / 2; };
       const ears = covers.ears.slice().sort((a, b) => ex(a) - ex(b));      /* [the one on the left, the one on the right] */
@@ -129,7 +138,7 @@ function head360(s0: Scene, id: Id): Scene {
 }
 // two hair-coloured copies of the face just above it, one off each side (clipped by the face they do not show from the front); at the
 // profile one has slid over the back half of the face - the hair of the back of the head seen from the side
-function backCovers(s: Scene, id: Id): { scene: Scene; covers: { l: Id; r: Id; dx: number; back: number; head: Id; ears: Id[]; hairF: Id[] } | null } {
+function backCovers(s: Scene, id: Id): { scene: Scene; covers: { l: Id; r: Id; dx: number; back: number; head: Id; ears: Id[]; hairF: Id[]; face: Id; nose: Id; W: number } | null } {
   const own = subtree(s, id).map((q) => s.nodes[q]).filter(Boolean), face = own.find((n) => n.name === "face" && n.kind === "group"), hb = own.find((n) => n.name === "hair_back" && n.kind === "group");
   if (!face || face.kind !== "group" || !hb || hb.kind !== "group" || !face.parent) return { scene: s, covers: null };
   const fs = s.nodes[face.children[0]], hs = s.nodes[hb.children[0]], head = s.nodes[face.parent];
@@ -143,7 +152,7 @@ function backCovers(s: Scene, id: Id): { scene: Scene; covers: { l: Id; r: Id; d
   }
   kids.splice(kids.indexOf(face.id) + 1, 0, ...ids); nodes[head.id] = { ...head, children: kids } as never;
   for (const n of own) if (n.kind === "group" && n.parent === head.id && /^(eye|white|lid|iris|brow|nose|mouth|blush)/.test(n.name)) nodes[n.id] = { ...nodes[n.id], extra: { ...((nodes[n.id].extra as object) ?? {}), h3only: 2 } } as never;      /* the face's features: drawn by the 360 head, out of sight past the profile */
-  return { scene: { ...s, nodes }, covers: { l: ids[0], r: ids[1], dx: 1.6 * W, back: 2.6 * W, head: head.id, ears: own.filter((n) => n.kind === "group" && n.parent === head.id && /^ear/.test(n.name)).map((n) => n.id), hairF: own.filter((n) => n.kind === "group" && n.parent === head.id && n.name === "hair_front").map((n) => n.id) } };      /* at the profile its edge is at the face's middle; at 3/4 a sliver */
+  return { scene: { ...s, nodes }, covers: { l: ids[0], r: ids[1], dx: 1.6 * W, back: 2.6 * W, face: face.id, W, nose: own.find((n) => n.kind === "group" && n.name === "nose")?.id ?? "", head: head.id, ears: own.filter((n) => n.kind === "group" && n.parent === head.id && /^ear/.test(n.name)).map((n) => n.id), hairF: own.filter((n) => n.kind === "group" && n.parent === head.id && n.name === "hair_front").map((n) => n.id) } };      /* at the profile its edge is at the face's middle; at 3/4 a sliver */
 }
 // the same, with the facial expressions made
 export function addLayeredHead360(s: Scene): { scene: Scene; id: Id } {

@@ -2426,6 +2426,9 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Front / back shoes (ref: toes at the camera): benSetup endShoeAt at the feet's level points 0 and 180 - side shoe hidden (Sprite),
     a dome upper (0.9 of the shoe length wide) on a sole band (0.3 of its height), under the ankle (partBind jx). boxOf(own) leaves
     out the point-only shapes (the first try measured the toe tip too and made pillars). Standing / walk front + back change with it.
+  - Face at the side (owner: Ben's features turned + FFD): 360 head dv (4x4 lattice) on the face at ±1 - chin forward, jaw line up to
+    the ear (mirrored; zero at ±2 = the plain outline under the hair); back covers sy 1.25 at ±1..±2 (no skin wedge under the fringe);
+    side nose at ±1 x 1.5 / 1.2 and 0.06 W further out (protrudes like the ref).
   - Still differs from the ref: front-view shoes stay Ben's drawn side shoes (ref: toes at the camera); Kneel 0 kneeling leg ends flat
     (ref: knee on the ground + toe); Kneel 180 notch on the kneeling leg; the profile keeps Ben's front face outline.
 
