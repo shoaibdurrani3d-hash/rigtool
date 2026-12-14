@@ -2386,6 +2386,11 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   back swing, shin at 0.77, is not caught by the kneel's points at 1.0 / 0.88); Skin.hideAway: a lower bone pointing straight away from
   the camera shrinks into its joint (no cuff sliver beside the knee). Ben: feet ▼ 0 / 45 hidden (Weight 0.25), ▲ 135 / 180 the shoe
   end-on (width 50 %, turned -90, above the leg, Weight 0.25); hideAway on the legs (arms with the arms step). Save / Load profile now keeps Layer and Mask by bone.
+- Arms, Reach toward / away (#5-6) done: the hand pad's row follows the UPPER arm (rowBy uaR / uaL - a forearm on the lap or a walk
+  swing is not a reach). Arm ▲0 and ▼180 hidden (Weight 0.25); hand ▼180 hidden; hand ▲0 gets two drawn point-only shapes, the sleeve
+  end (sleeve green) and its dark opening round the hand, hand 90 % and moved 35 px in toward the shoulder (Transform x is in pixels).
+  Checked on the full rows: the sleeve end shows only in Reach 0; walk, sit, kneel arms unchanged. Also fixed: in layer360 a // comment
+  had swallowed the guard that skips a Layer point whose target part is not in the list.
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with

@@ -54,5 +54,37 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
       s = setXf(s, id, ft, k, { sx: 0.5, r: -90 }); s = setWeight(s, id, ft, k, 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });
     }
   }
+  // arms reaching straight at the camera (Reach 0): the bend folds the sleeve into tips, so at the arm's ▲ 0 point it hides and the HAND
+  // (its row by the forearm) shows a round sleeve end - the sleeve colour with the dark opening - and the hand in front, foreshortened;
+  // reaching straight away (Reach 180): arm and hand behind the body. Weight 0.25 = only when the arm really points that way
+  for (const [ua, fa, ha] of [["uaR", "faR", "haR"], ["uaL", "faL", "haL"]] as const) {
+    const arm = R.parts.find((p) => p.bone === ua)?.node, hp = R.parts.find((p) => p.bone === ha), hand = hp?.node; if (!arm || !hand || !hp || !R.bones.some((q) => q.id === fa)) continue;
+    const kT = akey(0, 1), kA = akey(180, -1);
+    s = setXf(s, id, arm, kT, { h: 1 }); s = setWeight(s, id, arm, kT, 0.25);
+    s = setXf(s, id, arm, kA, { h: 1 }); s = setWeight(s, id, arm, kA, 0.25);
+    s = setRowBy(s, id, hand, ua);
+    s = setXf(s, id, hand, kA, { h: 1 }); s = setWeight(s, id, hand, kA, 0.25);
+    const hb = boxOf(s, hand); if (!hb) continue;
+    const sleeve = shapesOf(s, arm).find((n) => n.fill?.type === "solid" && n.fill.color === "#63b29a")?.fill ?? { type: "solid", color: "#63b29a" };
+    const dark = shapesOf(s, hand).find((n) => n.fill?.type === "solid" && n.fill.color === "#402d49")?.fill ?? { type: "solid", color: "#402d49" };
+    const cx = (hb.x0 + hb.x1) / 2, cy = hb.y0 + (hb.y1 - hb.y0) * 0.3, w = hb.x1 - hb.x0;
+    s = addPointShape(s, hand, kT, ellipseD(cx, cy, w * 0.95, w * 0.82), sleeve, "Sleeve end (toward)", 0);
+    s = addPointShape(s, hand, kT, ellipseD(cx, cy + w * 0.04, w * 0.62, w * 0.5), dark, "Sleeve opening (toward)", 1);
+    s = setXf(s, id, hand, kT, { sx: 0.9, sy: 0.9, x: ua === "uaR" ? 35 : -35 }); s = setWeight(s, id, hand, kT, 0.25);
+  }
   return s;
+}
+const ellipseD = (cx: number, cy: number, rx: number, ry: number) => { const k = 0.5523; return `M ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * k} ${cx - rx * k} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * k} ${cy - ry} ${cx + rx} ${cy - ry * k} ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * k} ${cx + rx * k} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * k} ${cy + ry} ${cx - rx} ${cy + ry * k} ${cx - rx} ${cy} Z`; };
+function boxOf(s: Scene, part: Id): Box | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of shapesOf(s, part)) for (const p of geomToPaths(n.geom)) for (const v of p.nodes) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+  return x1 > x0 ? { x0, y0, x1, y1 } : null;
+}
+// ✎ a drawing of its own at one point (a3only): a new shape inside the part (a group), at position `at` among its children (0 = behind)
+function addPointShape(s: Scene, part: Id, key: string, d: string, fill: unknown, name: string, at: number): Scene {
+  const g = s.nodes[part]; if (!g || g.kind !== "group") return s;
+  const id = part + "_a3_" + name.replace(/\W+/g, "").toLowerCase();
+  const sh = { id, kind: "shape", name, parent: part, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d }, fill, extra: { a3d: { [key]: d }, a3e: { [key]: 1 }, a3only: 1 } };
+  const kids = [...g.children]; kids.splice(Math.min(at, kids.length), 0, id);
+  return { ...s, nodes: { ...s.nodes, [id]: sh as never, [part]: { ...g, children: kids } } };
 }

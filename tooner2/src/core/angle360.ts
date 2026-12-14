@@ -175,7 +175,8 @@ export function layer360(pads: Record<Id, APad>, places: Map<Id, [number, number
   let out = kids;
   for (const [pid, pad] of Object.entries(pads)) {
     const at = places.get(pid); if (!at || !out.includes(pid)) continue;
-    const k = zone(pad, at[0], at[1], () => true), lay = k ? pad.pts[k]?.lay : undefined; if (!lay) continue;      // only in the zone of a point that says so if (!out.includes(lay.part) || lay.part === pid) continue;
+    const k = zone(pad, at[0], at[1], () => true), lay = k ? pad.pts[k]?.lay : undefined; if (!lay) continue;      /* only in the zone of a point that says so */
+    if (!out.includes(lay.part) || lay.part === pid) continue;
     const rest = out.filter((q) => q !== pid), i = rest.indexOf(lay.part); out = [...rest.slice(0, lay.rel === "above" ? i + 1 : i), pid, ...rest.slice(lay.rel === "above" ? i + 1 : i)];
   }
   return out;

@@ -100,4 +100,13 @@ describe("3D-A 360 Angle Creator", () => {
     const k0 = at(kneel, 0); expect(k0.nodes[fL].visible).toBe(false); expect(k0.nodes[fR].visible).toBe(true);      // the left leg kneels
     const walk = L.anims.find((a) => a.id === "walk")!; for (const fr of [0, 2, 4, 6]) for (const v of [0, 45, 135, 180]) { const w = at(walk.keys[fr][1], v); expect(w.nodes[fL].visible && w.nodes[fR].visible).toBe(true); expect(Math.abs(w.nodes[fL].t.sx)).toBeGreaterThan(0.9); }
   });
+  it("Ben's arms: reaching at the camera shows the sleeve end round the hand (arm hidden), reaching away hides arm and hand; walk, sit and kneel keep the drawn arm", () => {
+    const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!, aR = part(B.scene, B.id, "uaR"), hR = part(B.scene, B.id, "haR"), sl = hR + "_a3_sleeveendtoward";
+    expect(R.a360![hR].rowBy).toBe("uaR");
+    const at = (pose: typeof kneel, v: number) => applyRigs(posed(B.scene, B.id, pose, v)), dl = (s: Scene) => s.nodes[sl].visible;
+    const r0 = at(reach, 0); expect(r0.nodes[aR].visible).toBe(false); expect(r0.nodes[hR].visible).toBe(true); expect(dl(r0)).toBe(true);
+    const r180 = at(reach, 180); expect(r180.nodes[aR].visible || r180.nodes[hR].visible).toBe(false);
+    const walk = L.anims.find((a) => a.id === "walk")!;
+    for (const pose of [walk.keys[0][1], walk.keys[2][1], kneel]) { const w = at(pose, 0); expect(w.nodes[aR].visible && w.nodes[hR].visible).toBe(true); expect(dl(w)).toBe(false); }
+  });
 });
