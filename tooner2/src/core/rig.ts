@@ -13,6 +13,7 @@ import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./ski
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
 import { applyHead360, emptyHead, headPartOrder, type Head360 } from "./head360";
+import { apply360, aparse, layer360, restore360, rowOf } from "./angle360";
 import { exprOut, FEATS, mergeFrameKeys, propOf, type FaceFx } from "./faceSetup";
 import { lipFk, withLip } from "./lips";
 import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
@@ -56,7 +57,7 @@ export function fitPart(s: Scene, charId: Id, partId: Id, f: PartFit | null): Sc
 export interface ViewClip { by: Id; out?: boolean }
 // sprite = the sprite each hand / foot part shows (0 = its own drawing, 1.. = its sprite list; core/sprites.ts)
 // flip = a hand / foot part mirrored left <-> right about its joint (keyable "rig.x.<part>", hold keys): a shoe pointing the wrong way
-export interface Rig { libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -303,6 +304,19 @@ function uncrossLegs(rig: Rig, a: number, out: Map<string, Aff>) {
     const se = Math.max(span, 0.3 * len, 1e-3), S: Aff = [1, 0, -dx / se, 1, (dx * g[3]) / se, 0];      // a leg raised (foot level with / above the hip): its hip end moves less (smoothly, no pops)
     for (const id of ids) { if (below.has(id)) continue; const m = out.get(id); if (m) out.set(id, affMul(S, m)); }      // the foot (and toe) keep their drawing exactly: the ankle does not move
   }
+}
+// 3D-A: every bone's facing seen from view a - its own view (the pad column: which side of the part faces the camera, 0..180 +
+// mirrored) and how much its tip points at the camera (tow: 1 = straight at it, -1 = straight away, 0 = across; the pad row)
+export function boneFacing(rig: Rig, a: number): Map<string, { a: number; mirror: boolean; tow: number }> {
+  const by = new Map(rig.bones.map((b) => [b.id, b])), ev = effView(rig, a), two = twoAngles(rig), W3 = new Map<string, M3>(), out = new Map<string, { a: number; mirror: boolean; tow: number }>();
+  const wOf = (b: Bone): M3 => { let w = W3.get(b.id); if (w) return w; const P = b.parent ? by.get(b.parent) : undefined; w = P ? mul3(wOf(P), q3(rig, b)) : rootPitch(rig); W3.set(b.id, w); return w; };
+  for (const b of rig.bones) {
+    const e = ev.get(b.id)!; let tow = 0;
+    if (two) { const W = wOf(b), r = restEff(b, e), t = (e.a * Math.PI) / 180, ca = Math.cos(t), sa = Math.sin(t), rh = (r.ang * Math.PI) / 180, ux = Math.cos(rh) * ca, uy = Math.sin(rh), uz = Math.cos(rh) * sa;
+      const vx = W[0] * ux + W[1] * uy + W[2] * uz, vy = W[3] * ux + W[4] * uy + W[5] * uz, vz = W[6] * ux + W[7] * uy + W[8] * uz, n = Math.hypot(vx, vy, vz) || 1; tow = (-vx * sa + vz * ca) / n; }
+    out.set(b.id, { a: e.a, mirror: e.mirror, tow });
+  }
+  return out;
 }
 export const boneTip = (m: Aff, len: number): [number, number] => [m[4] + m[0] * len, m[5] + m[1] * len];
 export const boneAngle = (m: Aff) => (Math.atan2(m[1], m[0]) * 180) / Math.PI;
@@ -611,6 +625,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const tw = withPins(viewRig(rig0), viewSide(rig0.view).a), solo = viewSide(rig0.view).mirror && twoAngles(rig0) ? soloParts(s, rig0) : null;      // mirrored views: the twin (left / right exchanged), so turning never swaps the sides
     const rig = solo?.size ? { ...tw, parts: tw.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : tw;      // one-sided parts: on their own hand (see soloParts)
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
+    const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
       const pb = partBind(rig, p); let m = affMul(bm, pb);
@@ -739,6 +754,17 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         skinPart(get, put, p.node, affMul(affMul(br, partBind(rig, p)), F), affMul(affMul(bm, partBind(rig, p)), F), bones, p.skin.soft, chain, o.mesh);
       }
     }
+    // 3D-A (360 Angle Creator): each part with a pad takes the drawing / lattice / Transform of ITS place on the pad - its bone's own
+    // facing (column) and where its bone points (toward / away from the camera = the row); the point being edited shows exactly
+    const places = new Map<Id, [number, number]>();
+    if (pads) {
+      const F3 = boneFacing(rig, a);
+      for (const p of rig.parts) {
+        const pad = pads[p.node], f = pad ? F3.get(p.bone) : undefined; if (!pad || !f) continue;
+        const at: [number, number] = rig0.a3ed?.part === p.node ? aparse(rig0.a3ed.key) : [f.a, rowOf(f.tow)]; places.set(p.node, at);
+        const bi = affInv(partBind(rig, p)); apply360(get, put, p.node, pad, at[0], at[1], bi[4], bi[5], (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, !!rig0.a3ed && rig0.a3ed.part === p.node);
+      }
+    }
     // 3D-2 toe bone: a shoe bends at the ball by its toe bone's turn (Toe Roll keeps the toes flat on the floor while the heel lifts); the
     // shoe keeps its own drawing / turn for the view, only the part past the ball turns with the toe (a short soft zone at the ball)
     for (const p of rig.parts) {
@@ -772,6 +798,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     }
     const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: t.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : t; };
     kids = depthOrder(rig, a, kids, nb?.map(prep));
+    if (pads && places.size) kids = layer360(pads, places, kids);      // 3D-A: a part above / below another at its points
     if (rig0.h360 || h3c) {      // F2 (360 Head Creator): the head parts' order at this head turn (the drawing's own order kept on the node)
       const k2 = rig0.h360 ? headPartOrder(rig0.h360, id, kids, rig0.hx ?? 0, rig0.hy ?? 0) : kids, moved = k2.some((k, i) => k !== kids[i]), { h3c: _c, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _c;
       if (moved || h3c) { cur = { ...cur, extra: (moved ? { ...rest, h3c: { base: kids, at: k2 } } : rest) as never }; put(cur); }
@@ -779,8 +806,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     }
     if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
     // per-view clipping (Views studio ✂): the part / shape is cut by another one in this view (the renderer's mask; the cutter stays drawn)
-    if (rig0.clip) {
-      const cl = rig0.clip[slot] ?? {};
+    const masks = pads ? Object.fromEntries(Object.entries(pads).filter(([, q]) => q.mask).map(([pid, q]) => [pid, { by: q.mask!.by, out: q.mask!.out }])) : {};
+    if (rig0.clip || Object.keys(masks).length) {
+      const cl = { ...masks, ...(rig0.clip?.[slot] ?? {}) };      // 3D-A Mask: the part clipped by another in every view (a view's own ✂ wins)
       const walkC = (nid: Id) => {
         const n = get(nid); if (!n) return; const c = cl[nid], ex = n.extra as { mask?: { id: Id; invert?: boolean }; vclip?: 1 } | undefined;
         if (c && c.by !== nid && get(c.by)) { if (!ex?.mask || ex.vclip) { if (!ex?.vclip || ex.mask?.id !== c.by || !!ex.mask?.invert !== !!c.out) put({ ...n, extra: { ...(ex ?? {}), mask: { id: c.by, mode: "alpha", invert: !!c.out }, vclip: 1 } as never }); } }

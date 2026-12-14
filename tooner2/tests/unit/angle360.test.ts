@@ -1,0 +1,71 @@
+// 3D-A 360 Angle Creator: each part reads its own place on its angle pad from its bone's 3D direction (column = its own view, row =
+// pointing at / away from the camera); Smooth = the point drawings morph, Sprite = they swap; a pen edit while a point is being edited
+// goes into that point; Generate stores the starting drawings; Transform / lattice / layer / mask per point.
+import { describe, expect, it } from "vitest";
+import { emptyScene } from "../../src/core/doc";
+import { newAnim } from "../../src/core/anim";
+import { applyRigs, boneFacing, rigOf, setRig } from "../../src/core/rig";
+import { libPoseRig, type MotionLib } from "../../src/core/motionLib";
+import { toLib3D } from "../../src/core/lib3d";
+import { akey, aparse, morphD, shapeAt, rowOf, type APad } from "../../src/core/angle360";
+import { nearestPoint, placeOf, averagePoint, clearPoint, discardPad, drawInto, ensurePad, generate, mirrorPart, padOf, pointState, setEd, setLay, setMethod, setXf, shapesOf, twinPart } from "../../src/core/angle360Edit";
+import { addLayeredCharacter } from "../../src/modes/charExamples";
+import LIB from "../../src/data/stickrigLib.json";
+import type { Scene } from "../../src/core/types";
+
+const L = toLib3D(LIB as unknown as MotionLib), kneel = L.anims.find((a) => a.id === "t3_kneeldown")!.keys[2][1], reach = L.anims.find((a) => a.id === "t3_reach")!.keys[2][1];
+const ben = () => { const r = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }); return { s: r.scene, id: r.id }; };
+const part = (s: Scene, id: string, bone: string) => rigOf(s.nodes[id])!.parts.find((p) => p.bone === bone)!.node;
+const dOf = (s: Scene, sid: string) => { const n = s.nodes[sid] as { geom: { type: string; d?: string } }; return n.geom.type === "path" ? n.geom.d! : JSON.stringify(n.geom); };
+const posed = (s: Scene, id: string, pose: typeof kneel, view: number) => setRig(s, id, (r) => ({ ...libPoseRig(r, pose), view }));
+
+describe("3D-A 360 Angle Creator", () => {
+  it("each bone's facing: a kneeling leg's foot points away from the camera at 0°, a reaching forearm at it; columns follow the part's own view", () => {
+    const b = ben(), rk = rigOf(posed(b.s, b.id, kneel, 0).nodes[b.id])!, fk = boneFacing(rk, 0);
+    const back = ["shL", "shR"].map((q) => fk.get(q)!.tow).sort((x, y) => x - y)[0]; expect(back).toBeLessThan(-0.7);      // the kneeling shin goes back, away
+    const rr = rigOf(posed(b.s, b.id, reach, 0).nodes[b.id])!, fr = boneFacing(rr, 0); expect(Math.max(fr.get("faR")!.tow, fr.get("faL")!.tow)).toBeGreaterThan(0.6);      // reaching at the camera
+    expect(boneFacing({ ...rigOf(b.s.nodes[b.id])!, view: 90 }, 90).get("ftR")!.a).toBe(90);
+    expect(rowOf(1)).toBe(1); expect(rowOf(-0.5)).toBeCloseTo(-0.588, 2);
+  });
+  it("Smooth: a point's drawing morphs with its neighbours; Sprite: it swaps in its zone", () => {
+    const pad: APad = { layout: "std", method: "smooth", pts: {} }, a = "M0 0 L10 0 L10 10 Z", b = "M0 0 L20 0 L20 10 Z";
+    const ex = { a3d: { [akey(0, 0)]: a, [akey(45, 0)]: b } };
+    expect(shapeAt(pad, ex, a, 22.5, 0)).toBe(morphD(a, b, 0.5)); expect(shapeAt(pad, ex, a, 22.5, 0)).toContain("15");
+    const sp = { ...pad, method: "sprite" as const }; expect(shapeAt(sp, ex, a, 20, 0)).toBe(a); expect(shapeAt(sp, ex, a, 25, 0)).toBe(b);
+    expect(shapeAt(pad, { a3d: {} }, a, 10, 0)).toBeNull();      // no point drawings: nothing changes
+    expect(morphD("M0 0 L1 1", "M0 0 L1 1 L2 2", 0.4)).toBe("M0 0 L1 1");      // different points: swaps half way
+  });
+  it("a pen edit while a point is edited goes into that point and shows in every pose that points the part that way", () => {
+    let { s, id } = ben(); const ft = part(s, id, "ftL");
+    s = generate(s, id, [ft]); expect(padOf(s, id, ft)).toBeTruthy(); expect(pointState(s, id, ft, akey(0, -1))).toBe("gen");
+    // the point the kneel at 0 deg uses for this foot
+    s = posed(s, id, kneel, 0); const at = placeOf(rigOf(s.nodes[id])!, ft)!, key = nearestPoint(padOf(s, id, ft)!, at[0], at[1]);
+    const sh = shapesOf(s, ft)[0].id;
+    // edit the point (the creator: setEd + a changed outline on the canvas = a pen edit)
+    s = applyRigs(setEd(s, id, { part: ft, key }));
+    const edited = "M-5 -5 L5 -5 L5 5 L-5 5 Z"; s = { ...s, nodes: { ...s.nodes, [sh]: { ...s.nodes[sh], geom: { type: "path", d: edited } } as never } };
+    s = applyRigs(s); expect((s.nodes[sh].extra as { a3d: Record<string, string> }).a3d[key]).toBe(edited); expect(pointState(s, id, ft, key)).toBe("edited");
+    // not editing any more: the kneel shows it (on the point exactly, or blended / swapped near it); standing at the far side does not
+    s = applyRigs(setRig(setEd(s, id, null), id, (r) => ({ ...r, view: 0 })));
+    if (Math.hypot(at[0] - aparse(key)[0], (at[1] - aparse(key)[1]) * 45) < 10) expect(dOf(s, sh)).toBe(edited);
+    const far = aparse(key)[0] >= 90 ? 0 : 180, stand = applyRigs(setRig(s, id, (r) => ({ ...r, pose: {}, fw: {}, view: far }))); expect(dOf(stand, sh)).not.toBe(edited);
+  });
+  it("Transform / layer / mask per point; Average; Clear; Mirror right -> left onto the twin; Draw into a point; Discard puts the drawing back", () => {
+    let { s, id } = ben(); const ft = part(s, id, "ftR"), sh = part(s, id, "thR"), twin = twinPart(s, id, ft)!; expect(rigOf(s.nodes[id])!.parts.find((p) => p.node === twin)!.bone).toBe("ftL");
+    const before = applyRigs(s), x0 = before.nodes[ft].t.x;
+    s = ensurePad(s, id, ft); s = setXf(s, id, ft, akey(0, 0), { x: 30 }); expect(applyRigs(s).nodes[ft].t.x).not.toBeCloseTo(x0, 1);
+    s = setXf(s, id, ft, akey(0, 0), { h: 1 }); expect(applyRigs(s).nodes[ft].visible).toBe(false);
+    s = setXf(s, id, ft, akey(0, 0), null); expect(applyRigs(s).nodes[ft].visible).toBe(true);
+    s = setLay(s, id, ft, akey(0, 0), { rel: "below", part: sh }); const k1 = applyRigs(s).nodes[id] as { children: string[] }; expect(k1.children.indexOf(ft)).toBeLessThan(k1.children.indexOf(sh));
+    s = setLay(s, id, ft, akey(0, 0), { rel: "above", part: sh }); const k2 = applyRigs(s).nodes[id] as { children: string[] }; expect(k2.children.indexOf(ft)).toBeGreaterThan(k2.children.indexOf(sh));
+    s = setMethod(s, id, ft, "sprite", null); expect(padOf(s, id, ft)!.method).toBe("sprite");
+    s = generate(s, id, [ft]); s = averagePoint(s, id, ft, akey(45, 0)); expect(pointState(s, id, ft, akey(45, 0))).toBe("edited");
+    s = clearPoint(s, id, ft, akey(45, 0)); expect(pointState(s, id, ft, akey(45, 0))).toBe("auto");
+    s = mirrorPart(s, id, ft, twin); expect(padOf(s, id, twin)!.method).toBe("sprite"); expect(Object.keys((shapesOf(s, twin)[0].extra as { a3d: object }).a3d).length).toBeGreaterThan(5);
+    // a stroke drawn into the point: only there
+    const stroke = { id: "stk", kind: "shape", name: "Stroke", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: "M0 0 L5 0 L5 5 Z" }, fill: { type: "solid", color: "#ff0000" } };
+    s = { ...s, root: [...s.root, "stk"], nodes: { ...s.nodes, stk: stroke as never } }; s = drawInto(s, id, ft, akey(90, 0), ["stk"]);
+    expect(s.nodes.stk.parent).not.toBeNull(); expect(applyRigs(setRig(s, id, (r) => ({ ...r, view: 0 }))).nodes.stk.visible).toBe(false); expect(applyRigs(setRig(s, id, (r) => ({ ...r, view: 90 }))).nodes.stk.visible).toBe(true);
+    s = discardPad(s, id, ft); expect(padOf(s, id, ft)).toBeNull(); const sid = shapesOf(s, ft).find((n) => n.id !== "stk")!.id; expect(dOf(applyRigs(s), sid)).toBe(dOf(before, sid));
+  });
+});
