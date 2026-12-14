@@ -54,8 +54,12 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
       s = setXf(s, id, ft, k, { sx: 0.5, r: -90 }); s = setWeight(s, id, ft, k, 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });
     }
   }
+  // the far foot at the side views (a walk's passing shoe): below the near foot (☰ Layer) at level 45 / 90
+  // (the side views show one fixed side far - 270 is drawn as 90 mirrored - and for Ben that is the right foot)
+  { const fa = R.parts.find((p) => p.bone === "ftR")?.node, fb = R.parts.find((p) => p.bone === "ftL")?.node;
+    if (fa && fb) for (const c of [45, 90]) s = setLay(s, id, fa, akey(c, 0), { rel: "below", part: fb }); }
   // arms reaching straight at the camera (Reach 0): the bend folds the sleeve into tips, so at the arm's ▲ 0 point it hides and the HAND
-  // (its row by the forearm) shows a round sleeve end - the sleeve colour with the dark opening - and the hand in front, foreshortened;
+  // (its row by the UPPER arm - a forearm on the lap is not a reach) shows a round sleeve end - the sleeve colour with the dark opening - and the hand in front, foreshortened;
   // reaching straight away (Reach 180): arm and hand behind the body. Weight 0.25 = only when the arm really points that way
   for (const [ua, fa, ha] of [["uaR", "faR", "haR"], ["uaL", "faL", "haL"]] as const) {
     const arm = R.parts.find((p) => p.bone === ua)?.node, hp = R.parts.find((p) => p.bone === ha), hand = hp?.node; if (!arm || !hand || !hp || !R.bones.some((q) => q.id === fa)) continue;

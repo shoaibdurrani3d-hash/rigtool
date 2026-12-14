@@ -2391,6 +2391,10 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   end (sleeve green) and its dark opening round the hand, hand 90 % and moved 35 px in toward the shoulder (Transform x is in pixels).
   Checked on the full rows: the sleeve end shows only in Reach 0; walk, sit, kneel arms unchanged. Also fixed: in layer360 a // comment
   had swallowed the guard that skips a Layer point whose target part is not in the list.
+- #7 far arm at Reach 45: already right in the current build (the far sleeve starts at the hoodie edge) - no point added.
+- #14 passing shoe: right foot ☰ Layer below the left foot at level 45 / 90 (the side views always show the same side far: 270 is drawn as
+  90 mirrored); Walk passing 90 now has the swinging shoe behind the standing one; contact, sit, kneel unchanged.
+- Still open: #11 (walk contact 135 hand on the hip), #13 (arms up from behind), #12a rule, Sit 135 far elbow.
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with

@@ -98,6 +98,9 @@ describe("3D-A 360 Angle Creator", () => {
     expect(R.a360![fL].rowBy).toBe("shL"); expect(R.a360![fL].pts[akey(0, -1)].xf?.h).toBe(1);
     const at = (pose: typeof kneel, v: number) => applyRigs(posed(B.scene, B.id, pose, v));
     const k0 = at(kneel, 0); expect(k0.nodes[fL].visible).toBe(false); expect(k0.nodes[fR].visible).toBe(true);      // the left leg kneels
+    expect(R.a360![fR].pts[akey(90, 0)].lay).toEqual({ rel: "below", part: fL });      // the far foot at the side views
+    const kids = (sc: Scene) => (sc.nodes[B.id] as { children: string[] }).children;
+    for (const fr of [2, 6]) { const w = at(L.anims.find((a) => a.id === "walk")!.keys[fr][1], 90); expect(kids(w).indexOf(fR)).toBeGreaterThanOrEqual(0); expect(kids(w).indexOf(fR)).toBeLessThan(kids(w).indexOf(fL)); }
     const walk = L.anims.find((a) => a.id === "walk")!; for (const fr of [0, 2, 4, 6]) for (const v of [0, 45, 135, 180]) { const w = at(walk.keys[fr][1], v); expect(w.nodes[fL].visible && w.nodes[fR].visible).toBe(true); expect(Math.abs(w.nodes[fL].t.sx)).toBeGreaterThan(0.9); }
   });
   it("Ben's arms: reaching at the camera shows the sleeve end round the hand (arm hidden), reaching away hides arm and hand; walk, sit and kneel keep the drawn arm", () => {
