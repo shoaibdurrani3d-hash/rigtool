@@ -48,7 +48,7 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
   for (const [b, sh] of [["ftL", "shL"], ["ftR", "shR"]] as const) {
     const ft = R.parts.find((p) => p.bone === b)?.node; if (!ft || !R.bones.some((q) => q.id === sh)) continue;
     s = setRowBy(s, id, ft, sh);
-    for (const c of [0]) { s = setXf(s, id, ft, akey(c, -1), { h: 1 }); s = setWeight(s, id, ft, akey(c, -1), o.fw ?? 0.25); }
+    { const k = akey(0, -1), leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node; s = setWeight(s, id, ft, k, o.fw ?? 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "below", part: leg }); s = soleAt(s, id, ft, k, 0.55, 0.8, 0.6, -0.3); }      /* behind the knee: only the shoe's tip shows under it */
     for (const c of [135, 180]) {      // a kneel seen from behind: the shoe end-on (short), turned under the knee, over the leg; Weight 0.25 = only then
       const leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node, k = akey(c, 1);
       s = setWeight(s, id, ft, k, 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });
@@ -82,16 +82,16 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
 }
 // the shoe seen from below (a kneeling foot from behind): Ben's side-shoe shapes hidden at this point (Sprite: swapped, not morphed) and
 // a sole drawn in their colours - the sole round, the upper inside it, toe at the bottom, up at the knee
-function soleAt(s: Scene, id: Id, ft: Id, key: string): Scene {
+function soleAt(s: Scene, id: Id, ft: Id, key: string, lk = 0.85, wk = 0.55, up = 0.3, dx = 0): Scene {
   const b = boxOf(s, ft); if (!b) return s;
   const shp = shapesOf(s, ft), fills = shp.map((n) => n.fill).filter((f): f is { type: "solid"; color: string } => !!f && (f as { type: string }).type === "solid");
   const lum = (c: string) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11; };
   const upper = fills.slice().sort((p, q) => lum(p.color) - lum(q.color))[0] ?? { type: "solid", color: "#eba65b" }, sole = fills.slice().sort((p, q) => lum(q.color) - lum(p.color))[0] ?? { type: "solid", color: "#f5d272" };
   const nodes = { ...s.nodes }; for (const n of shp) { const ex = (n.extra ?? {}) as { a3d?: Record<string, string>; a3e?: Record<string, number> }; nodes[n.id] = { ...n, extra: { ...ex, a3d: { ...(ex.a3d ?? {}), [key]: "" }, a3e: { ...(ex.a3e ?? {}), [key]: 1 } } } as never; }
   s = setMethod({ ...s, nodes }, id, ft, "sprite", key);
-  const w = b.x1 - b.x0, L = 0.85 * w, W = 0.55 * w, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2 - 0.3 * w;
-  s = addPointShape(s, ft, key, roundRectD(cx - W / 2, cy - L / 2, W, L, W * 0.48), sole, "Sole (toward)", 0);
-  return addPointShape(s, ft, key, roundRectD(cx - W * 0.36, cy - L * 0.4, W * 0.72, L * 0.8, W * 0.34), upper, "Sole tread (toward)", 1);
+  const w = b.x1 - b.x0, L = lk * w, W = wk * w, cx = (b.x0 + b.x1) / 2 + dx * w, cy = (b.y0 + b.y1) / 2 - up * w;
+  s = addPointShape(s, ft, key, roundRectD(cx - W / 2, cy - L / 2, W, L, W * 0.48), sole, "Sole " + key, 0);      /* one per point (the id is made from the name) */
+  return addPointShape(s, ft, key, roundRectD(cx - W * 0.36, cy - L * 0.4, W * 0.72, L * 0.8, W * 0.34), upper, "Sole tread " + key, 1);
 }
 const roundRectD = (x: number, y: number, w: number, h: number, r: number) => { const k = 0.5523 * r; return `M ${x + r} ${y} H ${x + w - r} C ${x + w - r + k} ${y} ${x + w} ${y + r - k} ${x + w} ${y + r} V ${y + h - r} C ${x + w} ${y + h - r + k} ${x + w - r + k} ${y + h} ${x + w - r} ${y + h} H ${x + r} C ${x + r - k} ${y + h} ${x} ${y + h - r + k} ${x} ${y + h - r} V ${y + r} C ${x} ${y + r - k} ${x + r - k} ${y} ${x + r} ${y} Z`; };
 const ellipseD = (cx: number, cy: number, rx: number, ry: number) => { const k = 0.5523; return `M ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * k} ${cx - rx * k} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * k} ${cy - ry} ${cx + rx} ${cy - ry * k} ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * k} ${cx + rx * k} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * k} ${cy + ry} ${cx - rx} ${cy + ry * k} ${cx - rx} ${cy} Z`; };

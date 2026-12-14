@@ -2420,6 +2420,9 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Kneel 180: the kneeling foot's sole drawn (benSetup soleAt: the side-shoe shapes hidden at ▲135 / ▲180 - a3d "" + Sprite at that
     point - and a rounded sole + tread in the shoe's own colours, a3only, up at the knee). skin.hideAway now folds the THIGH too when
     it points straight away (the notch on the front leg at Kneel 180 and the inner notches at Sit 180 are gone).
+  - Kneel 0: the kneeling foot's point ▼0 no longer hides the foot: side shoe hidden there, a drawn shoe tip (soleAt, one shape per
+    point - the first version shared one id across points and only the last survived), ☰ under its own thigh = the tip peeks out under
+    the knee. Example 27 now uses a plain Ben on both sides (the Ready-made Ben has the fix made).
   - Still differs from the ref: front-view shoes stay Ben's drawn side shoes (ref: toes at the camera); Kneel 0 kneeling leg ends flat
     (ref: knee on the ground + toe); Kneel 180 notch on the kneeling leg; the profile keeps Ben's front face outline.
 

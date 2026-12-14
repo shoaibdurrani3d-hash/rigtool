@@ -469,7 +469,7 @@ export const CHAR_EXAMPLES: CharExample[] = [
     // left: Ben as he is; right: ⚡ Generate on the legs and feet, then the kneeling foot's point drawn shorter toward the heel (only
     // the heel end shows when it points back) and lifted 4 px - what the 360 Angle Creator does in the Kneel test pose at 0°
     for (const [nm, x] of [["Without a pad", 0.3], ["With 3D-A (foot point fixed)", 0.7]] as [string, number][]) {
-      const a = addLayeredCharacter(s, { raw: x < 0.5 }); s = a.scene; const id = a.id; ids.push(id);
+      const a = addLayeredCharacter(s, { raw: true }); s = a.scene; const id = a.id; ids.push(id);      /* both plain Ben: the creator's own fix shows (the Ready-made Ben has it made) */
       s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: nm, t: { ...s.nodes[id].t, x: s.frame.w * x, y: s.frame.h * 0.95 } } } };
       s = setRig(s, id, (q) => ({ ...libPoseRig({ ...q, pose: {}, fw: {} }, kneel), view: 0 }));
     }
