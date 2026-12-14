@@ -2368,8 +2368,11 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   part when the thighs come forward). Own motions (data/tooner3d.ts) had leg x values written over the old 0.09 neutral: 0.09 taken off.
 - Cause 2: core/rig.ts turnGeom - a shoe drawn turned out in the front view was turned as a really turned-out foot: at 45 deg the near shoe
   was seen toe-on (a 40 % stub) next to a whole far shoe. Now TOE_SWING = 4: it swings round to the facing side in the first ~15 deg.
-- Found, not changed: at 45 deg the legs still cross in the frames where the NEAR leg is forward (and at 135 deg where the far leg is):
-  that is the real 3D picture (a cycle at 45 / 135 shows it alternates, mirrored). Asked the owner whether to keep it or cheat it.
+- At 45 deg the legs still crossed in the frames where the NEAR leg is forward (and at 135 deg where the far leg is): the real 3D
+  picture (a cycle at 45 / 135 alternates, mirrored). Owner chose "cheat it so the legs never cross": core/rig.ts uncrossLegs (end of
+  poseBones, two-angle rigs): when the ankles have passed each other relative to the hips, each leg's thigh + shin are sheared about the
+  ankle so the hip ends swap over (feet and toes untouched, the ankle stays). Smooth by how far the feet have passed (no pops), full at the
+  3/4 views and none at front / side / back, and never when the legs are crossed in the front view too (crossed on purpose).
 - Tests: the 19 related unit files pass (105 tests). Browser / Electron not run.
 
 ### 3D-2 2026-12-13 Body tab + toe bones, and the Ben fit round (owner: "yes build 3D-2 as drawn, and make the charactor look better on rig ... so many issues with legs and hands I have seen in your images")

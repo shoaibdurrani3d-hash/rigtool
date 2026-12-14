@@ -277,7 +277,32 @@ export function poseBones(rig: Rig, a: number): Map<string, Aff> {
     un.set(b.id, m); const f = fs(b); out.set(b.id, f === 1 ? m : affMul(m, [f, 0, 0, 1, 0, 0])); return m;
   };
   rig.bones.forEach(posed);
+  if (two) uncrossLegs(rig, a, out);
   return out;
+}
+// owner 2026-12-13 ("cheat it so the legs never cross"): seen at an angle, a stride whose near leg is forward makes the legs cross (true 3D:
+// the near hip is on the far side of the step) - on a flat-coloured character that reads as an X. The cartoon way: the hips swap over with
+// the feet, so the legs always open out from their own side. Each leg is sheared about its ankle (the feet stay exactly where they are, the
+// hip end moves), smoothly by how far the feet have passed each other (no pops), only at the 3/4 views (from the front / back a crossing
+// is the pose's own; from the side the hips are one behind the other) and never when the legs are crossed on purpose (seen crossed from the front too: ankles crossed, cross-legged)
+function uncrossLegs(rig: Rig, a: number, out: Map<string, Aff>) {
+  const ra = (a * Math.PI) / 180, w = Math.min(1, Math.abs(Math.sin(ra)) / 0.5) * Math.min(1, Math.abs(Math.cos(ra)) / 0.5); if (w <= 1e-3) return;      // full at the 3/4 views, none at front / side / back (side: the hips are one behind the other)
+  const thigh = (s: Side) => rig.bones.find((b) => b.role === "thigh" && b.side === s), R = thigh("R"), L = thigh("L"); if (!R || !L) return;
+  const legOf = (t: Bone) => { const ids = new Set([t.id]); for (let grow = true; grow; ) { grow = false; for (const b of rig.bones) if (b.parent && ids.has(b.parent) && !ids.has(b.id)) { ids.add(b.id); grow = true; } } return { ids, ft: rig.bones.find((b) => ids.has(b.id) && b.role === "foot") }; };
+  const lr = legOf(R), ll = legOf(L); if (!lr.ft || !ll.ft) return;
+  const geo = (M: Map<string, Aff>, t: Bone, ft: Bone) => { const h = M.get(t.id), f = M.get(ft.id); return h && f ? [h[4], h[5], f[4], f[5]] : null; };
+  const gR = geo(out, R, lr.ft), gL = geo(out, L, ll.ft); if (!gR || !gL) return;
+  const hd = gR[0] - gL[0]; if (Math.abs(hd) < 1) return;
+  const r = (gR[2] - gL[2]) / hd; if (r >= 0.5) return;
+  const F = poseBones(rig, 0), fR = geo(F, R, lr.ft), fL = geo(F, L, ll.ft);
+  if (fR && fL && Math.abs(fR[0] - fL[0]) >= 1 && (fR[2] - fL[2]) / (fR[0] - fL[0]) < 0.5) return;      // crossed on purpose
+  const k = 1 + w * (Math.max(-1, Math.min(1, 2 * r)) - 1), c = (gR[0] + gL[0]) / 2;
+  const below = new Set<string>([lr.ft.id, ll.ft.id]); for (let grow = true; grow; ) { grow = false; for (const b of rig.bones) if (b.parent && below.has(b.parent) && !below.has(b.id)) { below.add(b.id); grow = true; } }
+  for (const [g, ids] of [[gR, lr.ids], [gL, ll.ids]] as const) {
+    const dx = (k - 1) * (g[0] - c), span = g[3] - g[1], len = Math.hypot(g[2] - g[0], g[3] - g[1]); if (Math.abs(dx) < 1e-3) continue;
+    const se = Math.max(span, 0.3 * len, 1e-3), S: Aff = [1, 0, -dx / se, 1, (dx * g[3]) / se, 0];      // a leg raised (foot level with / above the hip): its hip end moves less (smoothly, no pops)
+    for (const id of ids) { if (below.has(id)) continue; const m = out.get(id); if (m) out.set(id, affMul(S, m)); }      // the foot (and toe) keep their drawing exactly: the ankle does not move
+  }
 }
 export const boneTip = (m: Aff, len: number): [number, number] => [m[4] + m[0] * len, m[5] + m[1] * len];
 export const boneAngle = (m: Aff) => (Math.atan2(m[1], m[0]) * 180) / Math.PI;
