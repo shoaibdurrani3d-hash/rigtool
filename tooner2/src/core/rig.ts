@@ -625,6 +625,12 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const tw = withPins(viewRig(rig0), viewSide(rig0.view).a), solo = viewSide(rig0.view).mirror && twoAngles(rig0) ? soloParts(s, rig0) : null;      // mirrored views: the twin (left / right exchanged), so turning never swaps the sides
     const rig = solo?.size ? { ...tw, parts: tw.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : tw;      // one-sided parts: on their own hand (see soloParts)
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
+    // F2 + 3D: a character with a 360 head turns its FACE with the head bone's view (not the auto turn's squash): up to the profile the
+    // head keeps its front drawing and the 360 head moves the features (rig.hx = the head's own turn on top); past it the back view
+    // (a Full 360 head draws the back too; extra.h3only: 1 = a layer shown only while the 360 head draws, 2 = only while the face is toward us)
+    const hb = rig0.h360 ? rig.bones.find((b) => b.role === "head") : undefined, he = hb ? ev.get(hb.id) : undefined, h3f = !!he && (he.a <= 90 || rig0.h360?.layout === "full");      /* Full 360: all the way round (2 = the back) */
+    const hxE = (rig0.hx ?? 0) + (h3f ? ((he!.mirror ? -1 : 1) * he!.a) / 90 : 0);
+    const h3o = (n: SceneNode) => !!(n.extra as { h3only?: number } | undefined)?.h3only, h3vis = (n: SceneNode) => h3f && ((n.extra as { h3only?: number }).h3only !== 2 || he!.a <= 95);
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
@@ -638,7 +644,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // drawings by view (each part in its bone's view), shape set and side
     const partBone = new Map(rig.parts.map((p) => [p.node, p.bone]));
     const eat = (nid: Id, pa: { a: number; mirror: boolean }, sv: number, L: Aff = [1, 0, 0, 1, 0, 0], P?: TurnPart, top = true) => {
-      let n = get(nid); if (!n || isSpriteSlot(n)) return;      // sprite shapes: the sprite pass draws them
+      let n = get(nid); if (!n || isSpriteSlot(n) || h3o(n)) return;      // sprite shapes: the sprite pass draws them (360-head-only layers: the 360 head)
       const Ln = top ? L : affMul(L, affOf(n.t));      // this node's drawing -> the part's own space (the part's own transform left out)
       if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv, Ln, P, false)); return; }
       let d = drawOf(n);
@@ -671,7 +677,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const b = rig.bones.find((q) => q.id === partBone.get(c)), rg = b ? RIGID[b.role] : undefined, k = b ? DEPTH[b.role] ?? rg?.k : undefined, part = rig.parts.find((p) => p.node === c);
       if (k === undefined || part?.skin?.bones.length) return undefined;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      const walk = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
+      const walk = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n) || h3o(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
         if (n.kind === "group") { n.children.forEach((q) => walk(q, Ln, false)); return; }
         if (n.kind !== "shape") return; const d = drawOf(n);
         const g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;      // the front drawing (the part's box is the front's)
@@ -681,17 +687,17 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (!(isFinite(x0) && x1 > x0)) return undefined;
       const kk = rg?.len && y1 > y0 ? Math.max(1, (rg.len * (y1 - y0)) / (x1 - x0)) : k;
       let sy0 = Infinity, sy1 = -Infinity;      // the outline's top / bottom: shapes sticking out of it (a hood, a collar) turn with it, never vanish
-      const sil = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
+      const sil = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n) || h3o(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
         if (n.kind === "group") { n.children.forEach((q) => sil(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;
         const [a0, a1] = xBounds(Ln, g); if (a1 - a0 < 0.7 * (x1 - x0)) return; const [b0, b1] = yBounds(Ln, g); sy0 = Math.min(sy0, b0); sy1 = Math.max(sy1, b1); };
       if (!rg) sil(c, [1, 0, 0, 1, 0, 0], true);
       // the surface the details sit on: the narrowest big shape (a face inside hair + ears, a hoodie front) - details turn round IT
-      let wd = Infinity; const big = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
+      let wd = Infinity; const big = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n) || h3o(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
         if (n.kind === "group") { n.children.forEach((q) => big(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom); if (!g) return;
         const [a0, a1] = xBounds(Ln, g); if (a1 - a0 >= 0.55 * (x1 - x0)) wd = Math.min(wd, (a1 - a0) / 2); };
       if (!rg) big(c, [1, 0, 0, 1, 0, 0], true);
       let hair: string | undefined, hy = Infinity;      // a head: its hair = the topmost solid-coloured shape (its colour covers the back of the head)
-      if (b?.role === "head") { const top = (id: Id, L: Aff, t0: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = t0 ? L : affMul(L, affOf(n.t));
+      if (b?.role === "head") { const top = (id: Id, L: Aff, t0: boolean) => { const n = get(id); if (!n || isSpriteSlot(n) || h3o(n)) return; const Ln = t0 ? L : affMul(L, affOf(n.t));
           if (n.kind === "group") { n.children.forEach((q) => top(q, Ln, false)); return; } if (n.kind !== "shape") return; const d = drawOf(n), g = d?.views?.[0] ?? (d ? null : n.geom), f = (n.extra as { fill0?: Paint } | undefined)?.fill0 ?? n.fill; if (!g || f?.type !== "solid") return;
           const [y0] = yBounds(Ln, g); if (y0 < hy) { hy = y0; hair = f.color; } };
         top(c, [1, 0, 0, 1, 0, 0], true); }
@@ -733,11 +739,16 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (n && hid) { if (n.visible || !vh) put({ ...n, visible: false, extra: { ...(n.extra as object), vh: 1 } as never }); continue; }
       if (n && vh) { const { vh: _v, ...ex } = n.extra as { vh?: number }; put({ ...n, visible: true, extra: (Object.keys(ex).length ? ex : undefined) as never }); }
       if (spritePass(c)) continue;
+      if (hb && partBone.get(c) === hb.id) {      /* 360 head: the layers it alone uses (the back-of-head covers) show only while it draws the turn */
+        const hc = (q: Id) => { const m = get(q); if (!m) return; if (h3o(m)) { const v = h3vis(m); if (m.visible !== v) put({ ...m, visible: v }); return; } if (m.kind === "group") m.children.forEach(hc); }; hc(c);
+        if (h3f) { eat(c, { a: 0, mirror }, rig.shape?.[c] ?? 0); continue; }
+      }
       eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0, undefined, turnPart(c));
     }
     // 3D-A outlines first (each part's point drawing at its place), so the skin below bends the point drawing of a bending part
     const places = new Map<Id, [number, number]>(), F3 = pads ? boneFacing(rig, a) : null;
     if (pads) for (const p of rig.parts) {
+      if (hb && p.bone === hb.id) continue;      /* a 360 head: its own creator, not the part angles */
       const pad = pads[p.node], f = pad ? F3!.get(p.bone) : undefined; if (!pad || !f) continue; const fr = (pad.rowBy && F3!.get(pad.rowBy)) || f;
       const at: [number, number] = rig0.a3ed?.part === p.node ? aparse(rig0.a3ed.key) : [f.a, rowOf(fr.tow)]; places.set(p.node, at);
       apply360(get, put, p.node, pad, at[0], at[1], 0, 0, (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, rig0.a3ed?.part === p.node, "outline");
@@ -814,7 +825,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     kids = depthOrder(rig, a, kids, nb?.map(prep));
     if (pads && places.size) kids = layer360(pads, places, kids);      // 3D-A: a part above / below another at its points
     if (rig0.h360 || h3c) {      // F2 (360 Head Creator): the head parts' order at this head turn (the drawing's own order kept on the node)
-      const k2 = rig0.h360 ? headPartOrder(rig0.h360, id, kids, rig0.hx ?? 0, rig0.hy ?? 0) : kids, moved = k2.some((k, i) => k !== kids[i]), { h3c: _c, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _c;
+      const k2 = rig0.h360 ? headPartOrder(rig0.h360, id, kids, hxE, rig0.hy ?? 0) : kids, moved = k2.some((k, i) => k !== kids[i]), { h3c: _c, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _c;
       if (moved || h3c) { cur = { ...cur, extra: (moved ? { ...rest, h3c: { base: kids, at: k2 } } : rest) as never }; put(cur); }
       kids = k2;
     }
@@ -831,7 +842,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       };
       (get(id) as typeof ch).children.forEach(walkC);
     }
-    if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), rig0.hx ?? 0, rig0.hy ?? 0, rig0.fx ? mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.lip ? lipFk(rig0.fx, rig0.lip, rig0.fk) : rig0.fk) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
+    if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), hxE, rig0.hy ?? 0, rig0.fx ? mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.lip ? lipFk(rig0.fx, rig0.lip, rig0.fk) : rig0.fk) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
   }
   return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
 }

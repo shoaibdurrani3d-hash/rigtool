@@ -112,4 +112,16 @@ describe("3D-A 360 Angle Creator", () => {
     const walk = L.anims.find((a) => a.id === "walk")!;
     for (const pose of [walk.keys[0][1], walk.keys[2][1], kneel]) { const w = at(pose, 0); expect(w.nodes[aR].visible && w.nodes[hR].visible).toBe(true); expect(dl(w)).toBe(false); }
   });
+  it("Ben's head: the 360 head turns his face with the 3D view (no auto-turn squash): eyes keep their drawing, the back-of-head cover comes round, past the profile the face is out of sight", () => {
+    const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!;
+    expect(R.h360?.layout).toBe("full");
+    const byName = (sc: Scene, nm: string) => Object.values(sc.nodes).find((n) => n.name === nm && n.parent && sc.nodes[n.parent]?.name === "head")!;
+    const shp = (sc: Scene, id: string): string => { const n = sc.nodes[id] as { kind: string; children?: string[] }; return n.kind === "shape" ? id : shp(sc, n.children![0]); };
+    const eye0 = shp(B.scene, byName(B.scene, "eye_l").id), d0 = dOf(B.scene, eye0);
+    const at = (v: number) => applyRigs(setRig(B.scene, B.id, (r) => ({ ...r, view: v })));
+    const v45 = at(45); expect(dOf(v45, eye0)).toBe(d0); expect(byName(v45, "eye_l").visible).toBe(true);
+    const v90 = at(90), cov = Object.values(v90.nodes).filter((n) => n.name.startsWith("back_cover_"));
+    expect(cov.length).toBe(2); expect(cov.every((n) => n.visible)).toBe(true); expect(cov.some((n) => Math.abs(n.t.x - B.scene.nodes[n.id].t.x) > 1)).toBe(true);      // one has slid onto the face
+    const v135 = at(135); expect(byName(v135, "eye_l").visible).toBe(false); expect(byName(v135, "mouth").visible).toBe(false); expect(byName(v135, "ear_l").visible).toBe(true);
+  });
 });

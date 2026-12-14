@@ -2395,6 +2395,17 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - #14 passing shoe: right foot ☰ Layer below the left foot at level 45 / 90 (the side views always show the same side far: 270 is drawn as
   90 mirrored); Walk passing 90 now has the swinging shoe behind the standing one; contact, sit, kneel unchanged.
 - Still open: #11 (walk contact 135 hand on the hip), #13 (arms up from behind), #12a rule, Sit 135 far elbow.
+- Owner 2026-12-14: "why is our character face figure so disgusting and distorted" - MY MISS: Ben's setup used addLayeredCharacter
+  WITHOUT the 360 head (only addLayeredHead360 had it), so every turned view squashed the face with the auto turn. Fixed:
+  - rig.ts: a character with rig.h360 turns its face with the head bone's view: hx used = rig.hx + view / 90 (mirror = minus); the
+    head part keeps its FRONT drawing (no auto turn) and skips its 3D-A pad; quick layout up to the profile, Full 360 all the way round
+    (2 = the back). extra.h3only on a head layer: 1 = shown only while the 360 head draws, 2 = only while the face is toward us (<= 95).
+  - charExamples: addLayeredCharacter (not raw) = head360 (Quick r / l 85 = the side view is a profile; side nose sprites; cheeks
+    masked) + backCovers (two face-shaped hair-coloured layers clipped by the face, sliding in from the far side: 3/4 a sliver, profile
+    half, 135 all but a cheek sliver, back all) + Full 360 points (fringe hidden past 112, ears: the near one over the face from the
+    profile on, from behind they have changed sides) + benSetup. addLayeredHead360 = that + expressions.
+  - myChars.shapesOf returns the mask outline (clip) so pictures (pose check, my sheets) clip like the canvas.
+  - Before / after: scratchpad head/ben-head-before-after.png. Owner's reference picture did not arrive (asked again).
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with

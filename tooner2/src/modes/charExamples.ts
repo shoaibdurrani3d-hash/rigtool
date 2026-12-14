@@ -19,6 +19,7 @@ import { LAYERED_CHARACTER_SVG } from "../data/layeredCharacter";
 import { attachRest } from "../core/charImport";
 import { autoFitPerson } from "../ui/charEditor";
 import { quickSetup, setHeadTurn } from "../core/head360Edit";
+import { QUICK_DEFAULT } from "../core/head360";
 import * as FK from "../core/faceKeys";
 import * as LP from "../core/lips";
 import * as FC from "../core/faceClips";
@@ -96,16 +97,57 @@ export function addLayeredCharacter(s: Scene, opt: { raw?: boolean } = {}): { sc
   const nodes = { ...out.nodes }, mine = subtree(out, id).map((q) => nodes[q]).filter(Boolean);      // (its own layers: a scene may hold two of them, F8 example 21)
   for (const nm of ["mouth", "nose"]) { const g = mine.find((n) => n.name === nm && n.kind === "group"); if (g && g.kind === "group") g.children.slice(1).forEach((c) => { nodes[c] = { ...nodes[c], visible: false }; }); }
   out = { ...out, nodes };
-  return { scene: opt.raw ? out : benSetup(out, id), id };
+  return { scene: opt.raw ? out : benSetup(head360(out, id), id), id };      // Ben: his 360 head (turns the face in every view) + his 360 setup
 }
-// the same, with the 360 head (Quick setup, a side nose at Left / Right) and the facial expressions made
-export function addLayeredHead360(s: Scene): { scene: Scene; id: Id } {
-  const a = addLayeredCharacter(s); let out = quickSetup(a.scene, a.id); out = ensureFx(out, a.id).scene;
-  const own = subtree(out, a.id).map((q) => out.nodes[q]).filter(Boolean), nose = own.find((n) => n.name === "nose")!.id;
-  out = setSpr(setSpr(out, a.id, "1:0", nose, 1), a.id, "-1:0", nose, 2);      // the side nose pointing the way the head turns
+// the 360 head (Quick setup, a side nose at Left / Right, cheeks masked at the face's edge)
+function head360(s0: Scene, id: Id): Scene {
+  const { scene: s, covers } = backCovers(s0, id);
+  let out = quickSetup(s, id, { ...QUICK_DEFAULT, r: 85, l: 85 });      /* a full turn = the profile: the 3D view turns the face up to the side view */
+  if (covers) {      // the back of the head comes round as it turns: the far side's cover slides onto the face (clipped by it)
+    out = setMasked(out, id, [covers.l, covers.r], true);
+    out = setRig(out, id, (r) => { const h = r.h360!;
+      let pts = { ...h.pts }; const put = (k: string, lay: Id, x: number) => { pts = { ...pts, [k]: { ...(pts[k] ?? {}), xf: { ...(pts[k]?.xf ?? {}), [lay]: { x } } } }; };
+      put("0:0", covers.l, 0); put("0:0", covers.r, 0); put("1:0", covers.l, covers.dx); put("1:0", covers.r, 0); put("-1:0", covers.r, -covers.dx); put("-1:0", covers.l, 0);      /* only the far side's cover moves */
+      put("1.5:0", covers.l, 0.94 * covers.back); put("1.5:0", covers.r, 0); put("-1.5:0", covers.r, -0.94 * covers.back); put("-1.5:0", covers.l, 0);      /* 3/4 back: a sliver of cheek */
+      put("2:0", covers.l, covers.back); put("2:0", covers.r, 0); put("-2:0", covers.r, -covers.back); put("-2:0", covers.l, 0);      /* from behind: the whole face is the back of the head */
+      for (const k of ["1.5:0", "2:0", "-1.5:0", "-2:0"]) for (const hf of covers.hairF) pts = { ...pts, [k]: { ...(pts[k] ?? {}), xf: { ...(pts[k]?.xf ?? {}), [hf]: { h: 1 } } } };      /* the fringe is on the far side */
+      // ears: the near one comes over the face from the profile on (it sits on the side of the head); from behind both are back at the sides
+      const head = out.nodes[covers.head] as SceneNode & { children: Id[] }, ex = (q: Id) => { let x0 = Infinity, x1 = -Infinity; for (const k of subtree(out, q)) { const n = out.nodes[k]; if (n?.kind === "shape") for (const p of geomToPaths(n.geom)) for (const v of p.nodes) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); } } return (x0 + x1) / 2; };
+      const ears = covers.ears.slice().sort((a, b) => ex(a) - ex(b));      /* [the one on the left, the one on the right] */
+      const order = (k: string, up: Id[]) => { const base = pts[k]?.order?.[head.id] ?? head.children, top = Math.max(...[covers.l, covers.r].map((c) => base.indexOf(c))), rest = base.filter((q) => !up.includes(q)), at = rest.indexOf(base[top]) + 1;
+        pts = { ...pts, [k]: { ...(pts[k] ?? {}), order: { ...(pts[k]?.order ?? {}), [head.id]: [...rest.slice(0, at), ...up, ...rest.slice(at)] } } }; };
+      if (ears.length === 2) { for (const k of ["1:0", "1.5:0"]) order(k, [ears[0]]); for (const k of ["-1:0", "-1.5:0"]) order(k, [ears[1]]); order("2:0", ears); order("-2:0", ears);
+        const dx = ex(ears[1]) - ex(ears[0]);      /* seen from behind the two ears have changed sides */
+        for (const k of ["2:0", "-2:0"]) ears.forEach((e, i) => { pts = { ...pts, [k]: { ...(pts[k] ?? {}), xf: { ...(pts[k]?.xf ?? {}), [e]: { x: i ? -dx : dx } } } }; }); }
+      return { ...r, h360: { ...h, layout: "full", pts } }; });
+  }
+  const own = subtree(out, id).map((q) => out.nodes[q]).filter(Boolean), nose = own.find((n) => n.name === "nose")!.id;
+  out = setSpr(setSpr(out, id, "1:0", nose, 1), id, "-1:0", nose, 2);      // the side nose pointing the way the head turns
   const cheeks = ["blush_l", "blush_r"].map((nm) => own.find((n) => n.name === nm)?.id).filter((q): q is Id => !!q);
-  out = setMasked(out, a.id, cheeks, true);      // the cheeks vanish at the face's edge like the eyes
-  return { scene: setHeadTurn(out, a.id, 0, 0), id: a.id };
+  out = setMasked(out, id, cheeks, true);      // the cheeks vanish at the face's edge like the eyes
+  return setHeadTurn(out, id, 0, 0);
+}
+// two hair-coloured copies of the face just above it, one off each side (clipped by the face they do not show from the front); at the
+// profile one has slid over the back half of the face - the hair of the back of the head seen from the side
+function backCovers(s: Scene, id: Id): { scene: Scene; covers: { l: Id; r: Id; dx: number; back: number; head: Id; ears: Id[]; hairF: Id[] } | null } {
+  const own = subtree(s, id).map((q) => s.nodes[q]).filter(Boolean), face = own.find((n) => n.name === "face" && n.kind === "group"), hb = own.find((n) => n.name === "hair_back" && n.kind === "group");
+  if (!face || face.kind !== "group" || !hb || hb.kind !== "group" || !face.parent) return { scene: s, covers: null };
+  const fs = s.nodes[face.children[0]], hs = s.nodes[hb.children[0]], head = s.nodes[face.parent];
+  if (!fs || fs.kind !== "shape" || !hs || hs.kind !== "shape" || !head || head.kind !== "group") return { scene: s, covers: null };
+  let x0 = Infinity, x1 = -Infinity; for (const p of geomToPaths(fs.geom)) for (const v of p.nodes) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); }
+  const W = (x1 - x0) / 2, nodes = { ...s.nodes }, kids = [...head.children], ids: Id[] = [];
+  for (const [side, sx] of [["l", -1], ["r", 1]] as const) {
+    const gid = face.id + "_cover_" + side, sid = gid + "_s"; ids.push(gid);
+    nodes[sid] = { ...fs, id: sid, name: "Back cover " + side.toUpperCase(), parent: gid, fill: hs.fill, stroke: undefined, extra: undefined } as never;
+    nodes[gid] = { ...face, id: gid, name: "back_cover_" + side, parent: head.id, children: [sid], t: { ...face.t, x: face.t.x + sx * 2.6 * W }, extra: { h3only: 1 } } as never;      /* only while the 360 head draws the turn */
+  }
+  kids.splice(kids.indexOf(face.id) + 1, 0, ...ids); nodes[head.id] = { ...head, children: kids } as never;
+  for (const n of own) if (n.kind === "group" && n.parent === head.id && /^(eye|white|lid|iris|brow|nose|mouth|blush)/.test(n.name)) nodes[n.id] = { ...nodes[n.id], extra: { ...((nodes[n.id].extra as object) ?? {}), h3only: 2 } } as never;      /* the face's features: drawn by the 360 head, out of sight past the profile */
+  return { scene: { ...s, nodes }, covers: { l: ids[0], r: ids[1], dx: 1.6 * W, back: 2.6 * W, head: head.id, ears: own.filter((n) => n.kind === "group" && n.parent === head.id && /^ear/.test(n.name)).map((n) => n.id), hairF: own.filter((n) => n.kind === "group" && n.parent === head.id && n.name === "hair_front").map((n) => n.id) } };      /* at the profile its edge is at the face's middle; at 3/4 a sliver */
+}
+// the same, with the facial expressions made
+export function addLayeredHead360(s: Scene): { scene: Scene; id: Id } {
+  const a = addLayeredCharacter(s); return { scene: setHeadTurn(ensureFx(a.scene, a.id).scene, a.id, 0, 0), id: a.id };
 }
 export interface CharExample { id: string; title: string; make: () => { scene: Scene; select: Id } }
 export const CHAR_EXAMPLES: CharExample[] = [
