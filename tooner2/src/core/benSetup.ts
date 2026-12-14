@@ -32,7 +32,7 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
   // hips (Bend: hip joint): the top of each leg (the seat) stays with the pelvis and the thigh bends round the hip joint - a wide round
   // bend seen from the front (the thighs come toward you over round hips), a tight one from the side and back (the seat's corner, then a
   // flat underside along the seat); from straight behind the link fades out (core/rig.ts)
-  let s = setRig(s0, id, (q) => ({ ...q, parts: q.parts.map((p) => /^(th|ua)/.test(p.bone) && p.skin && o.hideAway !== false ? { ...p, skin: { ...p.skin, hideAway: true } } : p) }));      // a shin / forearm pointing straight away hides behind the knee / elbow
+  let s = setRig(s0, id, (q) => ({ ...q, parts: q.parts.map((p) => /^th/.test(p.bone) && p.skin && o.hideAway !== false ? { ...p, skin: { ...p.skin, hideAway: true } } : p) }));      // a shin pointing straight away hides behind the knee (arms: with the arms step)
   s = setRig(s, id, (q) => ({ ...q, parts: q.parts.map((p) => /^th/.test(p.bone) && p.skin ? { ...p, skin: { ...p.skin, hip: o.hip ?? 0.25, hipZone: o.hipZone ?? 0.07, hipZoneFront: o.hipZoneFront ?? 0.3, hipZoneBack: o.hipZoneBack ?? 0.07 } } : p) }));
   s = generate(s, id, partsOf(s, id));      // ⚡ every part's angle points from the art
   const R = rigOf(s.nodes[id]); if (!R) return s;
