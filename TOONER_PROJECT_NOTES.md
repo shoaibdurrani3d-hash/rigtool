@@ -2431,6 +2431,17 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     side nose at ±1 x 1.5 / 1.2 and 0.06 W further out (protrudes like the ref).
   - Still differs from the ref: front-view shoes stay Ben's drawn side shoes (ref: toes at the camera); Kneel 0 kneeling leg ends flat
     (ref: knee on the ground + toe); Kneel 180 notch on the kneeling leg; the profile keeps Ben's front face outline.
+- Owner 2026-12-14 (angry, "put the hands and feet on the correct position and make them connected with their parent parts which just
+  take rotation, position and some FFD work"). MY MISS: I kept adding drawn substitutes instead of measuring the joint. Measured on the
+  rest views: the hand's wrist edge was 30° off the sleeve cuff at 90 and 62-77° off at 135 / 180 (the drawn hand), and the shoe heel
+  22-26 px in front of the back of the trouser cuff at 45 / 90 / 135. Fixed:
+  - rig.ts poseBones: rig.endsFollow - a hand / foot turns exactly as its forearm / shin turns on screen (plus only its own bend,
+    dispRot of its pose), instead of its own 3D projection (the hand bones' rest angles were up to 42° off the forearm's).
+  - benSetup: endsFollow on; per column Transform round the joint (fitCol: rows -1/0/1, switch points with their own xf skipped):
+    hand r L 0:-7 45:3 90:30 135:62 180:76 (R minus), feet x 45:-22 90:-25 135:-22. Now within 1° / 1 px at all 8 views.
+  - Test angle360 "Ben's hands and feet stay on their forearm / shin".
+  - Not done: Sit 90 hands lie along the forearm past the knee (the Sit preset's wrist bend is a side-plane value = 0 seen from the side);
+    Ben's drawn hand / foot sheet is not wired as sprites yet.
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with

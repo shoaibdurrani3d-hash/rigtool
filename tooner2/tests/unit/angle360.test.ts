@@ -4,7 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { emptyScene } from "../../src/core/doc";
 import { newAnim } from "../../src/core/anim";
-import { applyRigs, boneFacing, rigOf, setRig } from "../../src/core/rig";
+import { applyRigs, boneAngle, boneFacing, poseBones, rigOf, setRig } from "../../src/core/rig";
+import { affApply, worldAff } from "../../src/core/geom";
+import { parseD } from "../../src/core/paths";
 import { libPoseRig, type MotionLib } from "../../src/core/motionLib";
 import { toLib3D } from "../../src/core/lib3d";
 import { akey, aparse, morphD, shapeAt, rowOf, type APad } from "../../src/core/angle360";
@@ -118,6 +120,25 @@ describe("3D-A 360 Angle Creator", () => {
     const r180 = at(reach, 180); expect(r180.nodes[aR].visible || r180.nodes[hR].visible).toBe(false);
     const walk = L.anims.find((a) => a.id === "walk")!;
     for (const pose of [walk.keys[0][1], walk.keys[2][1], kneel]) { const w = at(pose, 0); expect(w.nodes[aR].visible && w.nodes[hR].visible).toBe(true); expect(dl(w)).toBe(false); }
+  });
+  it("Ben's hands and feet stay on their forearm / shin: the wrist at the sleeve cuff, turning with the forearm, the heel under the trouser cuff, in every view and pose", () => {
+    const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!, by = (b: string) => R.bones.find((q) => q.id === b)!;
+    expect(R.endsFollow).toBe(true);
+    const walk = L.anims.find((a) => a.id === "walk")!;
+    const wrap = (d: number) => ((d % 360) + 540) % 360 - 180;
+    for (const pose of [walk.keys[0][1], walk.keys[4][1], kneel]) for (const v of [45, 90, 135]) { const q = libPoseRig({ ...R, view: v }, pose), M = poseBones(q, v), M0 = poseBones({ ...R, view: v }, v);
+      for (const [f, h] of [["faL", "haL"], ["faR", "haR"]]) { const mf = M.get(f)!, mh = M.get(h)!, len = by(f).rest[v as 45]!.len * Math.hypot(mf[0], mf[1]);
+        if (!q.pose[h] && !q.fw?.[h]) expect(Math.abs(wrap(boneAngle(mh) - boneAngle(mf) - (boneAngle(M0.get(h)!) - boneAngle(M0.get(f)!))))).toBeLessThan(0.5);      // no own bend: the hand turns exactly with the forearm
+        expect(Math.hypot(mf[4] + (mf[0] / Math.hypot(mf[0], mf[1])) * len - mh[4], mf[5] + (mf[1] / Math.hypot(mf[0], mf[1])) * len - mh[5])).toBeLessThan(1e-6); } }      // at its end
+    // at rest the wrist edge lies along the sleeve cuff and the heel is under the back of the trouser cuff (the per-angle fit)
+    const ax = (s: Scene, root: string, fill: string) => { for (const q of subtree(s, root, [])) { const n = s.nodes[q] as { kind: string; visible: boolean; fill?: { color?: string }; geom: { type: string; d?: string } }; if (n.kind !== "shape" || !n.visible || n.fill?.color !== fill || n.geom.type !== "path") continue;
+      const W = worldAff(s, s.nodes[q], false), P = parseD(n.geom.d!).flatMap((sp) => sp.nodes.map((v) => affApply(W, v.x, v.y))), mx = P.reduce((a, p) => a + p[0], 0) / P.length, my = P.reduce((a, p) => a + p[1], 0) / P.length;
+      let a = 0, b = 0, c = 0; for (const p of P) { a += (p[0] - mx) ** 2; b += (p[1] - my) ** 2; c += (p[0] - mx) * (p[1] - my); } return { ax: (0.5 * Math.atan2(2 * c, a - b) * 180) / Math.PI, x0: Math.min(...P.map((p) => p[0])), x1: Math.max(...P.map((p) => p[0])) }; } return null; };
+    skinMode.mesh = false;
+    try { for (const v of [0, 45, 90, 135, 180, 270]) { const s1 = applyRigs(setRig(B.scene, B.id, (r) => ({ ...r, view: v })));
+      for (const sd of ["L", "R"]) { const cuff = ax(s1, part(s1, B.id, "ua" + sd), "#78c9ae")!, wrist = ax(s1, part(s1, B.id, "ha" + sd), "#402d49")!; expect(Math.abs(cuff.ax - wrist.ax)).toBeLessThan(3);
+        if (v % 180) { const tc = ax(s1, part(s1, B.id, "th" + sd), "#7a7c99")!, sh = ax(s1, part(s1, B.id, "ft" + sd), "#eca95f")!; expect(Math.abs(v < 180 ? sh.x0 - tc.x0 : sh.x1 - tc.x1)).toBeLessThan(3); } } } }
+    finally { skinMode.mesh = true; }
   });
   it("Ben's head: the 360 head turns his face with the 3D view (no auto-turn squash): eyes keep their drawing, the back-of-head cover comes round, past the profile the face is out of sight", () => {
     const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!;

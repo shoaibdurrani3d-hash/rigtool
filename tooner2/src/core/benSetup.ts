@@ -36,6 +36,7 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
   let s = setRig(s0, id, (q) => ({ ...q, parts: q.parts.map((p) => /^th/.test(p.bone) && p.skin && o.hideAway !== false ? { ...p, skin: { ...p.skin, hideAway: true } } : p) }));      // a shin pointing straight away hides behind the knee (arms: with the arms step)
   s = setRig(s, id, (q) => ({ ...q, parts: q.parts.map((p) => /^th/.test(p.bone) && p.skin ? { ...p, skin: { ...p.skin, hip: o.hip ?? 0.25, hipZone: o.hipZone ?? 0.07, hipZoneFront: o.hipZoneFront ?? 0.3, hipZoneBack: o.hipZoneBack ?? 0.07 } } : p) }));
   s = generate(s, id, partsOf(s, id));      // ⚡ every part's angle points from the art
+  s = setRig(s, id, (q) => ({ ...q, endsFollow: true }));      // owner 2026-12-14: hands / feet fixed to the forearm / shin end, turning with it (core/rig.ts poseBones)
   const R = rigOf(s.nodes[id]); if (!R) return s;
   const body = R.parts.find((p) => p.bone === "chest")?.node;
   for (const b of ["thL", "thR"]) {
@@ -82,6 +83,13 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
     s = addPointShape(s, hand, kT, ellipseD(cx, cy + w * 0.04, w * 0.62, w * 0.5), dark, "Sleeve opening (toward)", 1);
     s = setXf(s, id, hand, kT, { sx: 0.9, sy: 0.9, x: ua === "uaR" ? 35 : -35 }); s = setWeight(s, id, hand, kT, 0.25);
   }
+  // (owner 2026-12-14 "put the hands and feet on the correct position, connected with their parent parts") wrists and ankles fitted to the
+  // cuffs at every column (Transform round the joint at each point of the column; the switch points keep their own): the hand turned so its
+  // wrist lies along the sleeve cuff (drawn up to 76° off at the back), the shoe moved back so its heel is under the back of the trouser cuff
+  const fitCol = (part: Id | undefined, col: number, f: { r?: number; x?: number }) => { if (!part) return;
+    for (const row of [-1, 0, 1]) { const k = akey(col, row), pt = rigOf(s.nodes[id])?.a360?.[part]?.pts[k]; if (pt && pt.xf && (pt.w ?? 1) < 1) continue; s = setXf(s, id, part, k, { ...(pt?.xf ?? {}), ...f }); } };
+  for (const [b, sg] of [["haL", 1], ["haR", -1]] as const) { const n = R.parts.find((p) => p.bone === b)?.node; for (const [c, r] of [[0, -7], [45, 3], [90, 30], [135, 62], [180, 76]] as const) fitCol(n, c, { r: sg * r }); }
+  for (const b of ["ftL", "ftR"]) { const n = R.parts.find((p) => p.bone === b)?.node; for (const [c, x] of [[45, -22], [90, -25], [135, -22]] as const) fitCol(n, c, { x }); }
   return s;
 }
 // the shoe seen from below (a kneeling foot from behind): Ben's side-shoe shapes hidden at this point (Sprite: swapped, not morphed) and

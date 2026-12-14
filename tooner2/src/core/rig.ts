@@ -57,7 +57,7 @@ export function fitPart(s: Scene, charId: Id, partId: Id, f: PartFit | null): Sc
 export interface ViewClip { by: Id; out?: boolean }
 // sprite = the sprite each hand / foot part shows (0 = its own drawing, 1.. = its sprite list; core/sprites.ts)
 // flip = a hand / foot part mirrored left <-> right about its joint (keyable "rig.x.<part>", hold keys): a shoe pointing the wrong way
-export interface Rig { a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, { x: number; y: number; z?: number }>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -253,6 +253,8 @@ export function depthZ(rig: Rig, boneId: string): number {
 }
 // every bone's posed matrix (character space, unmirrored) at view angle a. A limb swung toward / away from the camera is foreshortened
 // along itself (its drawing and where its children start), never squashed across
+// (owner 2026-12-14 "connected with their parent parts") rig.endsFollow: a hand / foot turns exactly as its forearm / shin turns on screen
+// (fixed to it at the wrist / ankle like one piece), plus only its own bend (the pose); its view drawing (360 Angle Creator) does the shape
 // (owner 2026-12-13 "make the character look fit") a hand / foot seen end-on keeps the line of its forearm / shin as drawn (its own
 // on-screen angle means nothing then: the shoe stood on its side), turning with its bone again as it comes round
 export function poseBones(rig: Rig, a: number): Map<string, Aff> {
@@ -261,7 +263,7 @@ export function poseBones(rig: Rig, a: number): Map<string, Aff> {
   const two = twoAngles(rig), FS = new Map<string, number>(), W3 = new Map<string, M3>(), D3 = new Map<string, [number, number]>();
   const wOf = (b: Bone): M3 => { let w = W3.get(b.id); if (w) return w; const P = b.parent ? by.get(b.parent) : undefined; w = P ? mul3(wOf(P), q3(rig, b)) : rootPitch(rig); W3.set(b.id, w); return w; };      // the hips: their pitch (3D); their side turn stays an on-screen tilt
   const d3 = (b: Bone): [number, number] => { let q = D3.get(b.id); if (q) return q; { const e = ev.get(b.id)!, r = restEff(b, e), [th, l] = proj3(wOf(b), r.ang, e.a); q = [wrapD(th - r.ang), l]; } D3.set(b.id, q); return q; };      // [turn on screen from its rest, length factor]
-  const endTurn = (b: Bone) => { const [t, l] = d3(b), P = b.parent ? by.get(b.parent) : undefined; if ((b.role !== "hand" && b.role !== "foot") || !P) return t; const u0 = Math.max(0, Math.min(1, (l - 0.15) / 0.45)), u = u0 * u0 * (3 - 2 * u0), pt = d3(P)[0]; return pt + wrapD(t - pt) * u; };
+  const endTurn = (b: Bone) => { const [t, l] = d3(b), P = b.parent ? by.get(b.parent) : undefined; if ((b.role !== "hand" && b.role !== "foot") || !P) return t; if (rig.endsFollow) return d3(P)[0] + dispRot(rig, b, ev.get(b.id)!.a); const u0 = Math.max(0, Math.min(1, (l - 0.15) / 0.45)), u = u0 * u0 * (3 - 2 * u0), pt = d3(P)[0]; return pt + wrapD(t - pt) * u; };
   const fs = (b: Bone) => {
     let f = FS.get(b.id); if (f !== undefined) return f; f = 1;
     const ea = (ev.get(b.id)!.a * Math.PI) / 180;
