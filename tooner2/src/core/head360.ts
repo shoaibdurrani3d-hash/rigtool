@@ -13,7 +13,7 @@ import { expDisp, type ExprOut } from "./faceSetup";
 import type { Geom } from "./types";
 
 export type HLayout = "quick" | "9" | "25" | "full";
-export interface HXf { x?: number; y?: number; r?: number; sx?: number; sy?: number; h?: number }      // move (head units), turn (deg), width / height (1 = as drawn), hide (1)
+export interface HXf { x?: number; y?: number; r?: number; sx?: number; sy?: number; h?: number; u?: number }      // move (head units), turn (deg), width / height (1 = as drawn), hide (1); u = upright (360 Angle Creator, a Weight point: r / x / y on the screen, whatever way the bone turns)
 // F2b: dv = a layer's lattice moves at the point (box units, per handle: dx, dy); spr = which element (child) the layer shows there;
 // w = the point's Weight (its zone for the order / sprite switch: 1 = half way to the next point, 2 = twice as far...)
 export interface HPoint { xf?: Record<Id, HXf>; order?: Record<Id, Id[]>; dv?: Record<Id, number[]>; spr?: Record<Id, number>; w?: number }      // order: container (a head part, or the character) -> its children, back to front

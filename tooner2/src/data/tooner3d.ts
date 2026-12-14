@@ -28,7 +28,7 @@ const turn = (id: string, n: string, deg: number, len: number): LibAnim => {
     [len, at(ST, { yaw: deg })],
   ] };
 };
-const KNEEL: SRPose = { v: "s", s: 3, a: [-10, -25, 6, -12], l: [-88, 92, 0, 75], f: [0, 80], d3: { k: "x", v: { thR: -0.05, shR: -0.03, thL: 0.03, shL: 0.03 } } };      // the right foot forward, the left knee on the floor
+const KNEEL: SRPose = { hk: "R", hko: 1, v: "s", s: 3, a: [-10, -25, 6, -12], l: [-88, 92, 0, 97], f: [0, 70], d3: { k: "x", v: { thR: -0.05, shR: -0.03, thL: 0.03, shL: 0.03 } } };      // the right foot forward, the left knee on the floor
 const SIT_X: SRPose = { v: "f", s: 0, a: [18, -30, -18, 30], l: [72, -150, -72, 150], d3: { k: "z", v: { thR: 0.55, thL: 0.55, shR: 0.12, shL: 0.12, faR: 0.9, faL: 0.9, haR: 0.9, haL: 0.9 } } };      // cross-legged on the floor: thighs out + forward, shins crossed in front
 export const TOONER3D: LibAnim[] = [
   // ---- turns: the body turns where it stands (Turn With Projection carries the view) ----
@@ -56,7 +56,7 @@ export const TOONER3D: LibAnim[] = [
   { id: "t3_kneelidle", n: "Kneeling Idle", cat: CAT.sit, len: 48, loop: true, keys: [[0, KNEEL], [24, at(KNEEL, { s: 6, h: 4 })], [48, KNEEL]] },
   { id: "t3_sitcross", n: "Sit Cross-Legged", cat: CAT.sit, len: 48, loop: true, keys: [[0, SIT_X], [24, at(SIT_X, { s: 3, h: 3 })], [48, SIT_X]] },
   { id: "t3_sitchair", n: "Sit on a Chair (idle)", cat: CAT.sit, len: 48, loop: true, keys: [
-    [0, { v: "s", s: 0, a: [-5, -55, 0, -60], l: [-90, 90, -90, 90], d3: { k: "x", v: { uaR: 0.06, faR: 0.3, uaL: -0.06, faL: -0.3 } } }], [24, { v: "s", s: 3, h: 3, a: [-5, -58, 0, -62], l: [-90, 90, -90, 90], d3: { k: "x", v: { uaR: 0.06, faR: 0.3, uaL: -0.06, faL: -0.3 } } }], [48, { v: "s", s: 0, a: [-5, -55, 0, -60], l: [-90, 90, -90, 90], d3: { k: "x", v: { uaR: 0.06, faR: 0.3, uaL: -0.06, faL: -0.3 } } }] ] },
+    [0, { hk: "RL", v: "s", s: 0, a: [-5, -55, 0, -60], l: [-90, 90, -90, 90], d3: { k: "x", v: { uaR: 0.06, faR: 0.3, uaL: -0.06, faL: -0.3, thR: -0.11, shR: -0.03, thL: 0.11, shL: 0.03 } } }], [24, { hk: "RL", v: "s", s: 3, h: 3, a: [-5, -58, 0, -62], l: [-90, 90, -90, 90], d3: { k: "x", v: { uaR: 0.06, faR: 0.3, uaL: -0.06, faL: -0.3, thR: -0.11, shR: -0.03, thL: 0.11, shL: 0.03 } } }], [48, { hk: "RL", v: "s", s: 0, a: [-5, -55, 0, -60], l: [-90, 90, -90, 90], d3: { k: "x", v: { uaR: 0.06, faR: 0.3, uaL: -0.06, faL: -0.3, thR: -0.11, shR: -0.03, thL: 0.11, shL: 0.03 } } }] ] },
   // ---- dance ----
   { id: "t3_bounce", n: "Dance Bounce", cat: CAT.dance, len: 24, loop: true, keys: [
     [0, { v: "f", s: 0, a: [40, -60, -40, 60], l: [6, 0, -6, 0], yaw: -15 }], [6, { v: "f", s: 4, a: [120, -30, -40, 70], l: [12, -30, -6, 0], d3: { k: "z", v: { thR: 0.5 } }, yaw: 0 }],

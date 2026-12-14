@@ -10,7 +10,7 @@ import { boneTip, counterparts, poseBones, restAt, rigOf, setRig, twoAngles, vie
 import { easeKeys, fxKeys, setKey, valueAt } from "./anim";
 import { aliasRig, boneMap, drivenBones, isIdentity, slotOf, STD, STD_PARENT, toReal, toStd } from "./boneMap";
 
-export interface SRPose { v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number; d3?: { k: "z" | "x"; v: Record<string, number> }; native?: MyPose["native"]; yaw?: number; go?: [number, number] }      // 3D-L: yaw = the body turned (deg, + = to its left), go = where the hips are [forward, sideways] (leg = 150 units) - true 3D motions (data/tooner3d.ts)      // d3 = the 3D library's depth per bone (core/lib3d.ts); native = a key of YOUR animation (K5: the rig's own angles, as a saved pose)
+export interface SRPose { hk?: "R" | "L" | "RL"; hko?: number; v?: "s" | "f"; b?: number; s?: number; h?: number; a?: number[]; l?: number[]; f?: number[]; fe?: string; x?: number; lift?: number; sq?: number[]; ng?: boolean; e?: number; o?: number; d3?: { k: "z" | "x"; v: Record<string, number> }; native?: MyPose["native"]; yaw?: number; go?: [number, number] }      // 3D-L: yaw = the body turned (deg, + = to its left), go = where the hips are [forward, sideways] (leg = 150 units) - true 3D motions (data/tooner3d.ts)      // d3 = the 3D library's depth per bone (core/lib3d.ts); native = a key of YOUR animation (K5: the rig's own angles, as a saved pose)
 export interface LibPose extends SRPose { id: string; n: string; cat: string }
 export interface LibAnim { id: string; n: string; cat: string; len: number; loop: boolean; travel?: { steps: number; key: number; factor?: number }; keys: [number, SRPose][]; cam?: number; z?: boolean; own?: boolean }      // 3D-L: cam = the projection it is made for (walk toward the camera = 0), z = Enable Z Axis on, own = our 3D library
 export interface MotionLib { poses: LibPose[]; anims: LibAnim[] }
@@ -157,7 +157,43 @@ function libPoseStd(r: Rig, p: SRPose, opt: PoseOpt = {}): Rig {
   let nr: Rig = finish(r, base, opt);
   if (!p.ng) nr = ground(r, nr, side ? 90 : 0);
   if (p.lift) nr = { ...nr, root: { x: nr.root!.x, y: nr.root!.y - p.lift * k } };
+  if (p.hk && two) nr = handsOnKnees(nr, p.hk, p.hko ?? 0);
   return onlyGroups(r, nr, opt.groups);
+}
+// owner 2026-12-14 (reference sheet: sitting / kneeling, the hands rest ON the knees in every view): hk = which hands. The arm reaches
+// the wrist to just behind the top of its knee: one arm pose fitted to all five drawn views at once, so the result is the pose's own
+// angles (plays, keys and turns like any pose) and the hand lies over the knee from every side
+function handsOnKnees(r: Rig, hk: "R" | "L" | "RL", out = 0): Rig {
+  const VIEWS = [0, 45, 90, 135, 180];
+  let q = r;
+  for (const sd of hk.split("") as ("R" | "L")[]) {
+    const ua = "ua" + sd, fa = "fa" + sd, ha = "ha" + sd, th = "th" + sd, by = (id: string) => q.bones.find((b) => b.id === id);
+    if (!by(ua) || !by(fa) || !by(th)) continue;
+    const hl = by(ha) ? restAt(by(ha)!, 90).len : 0.4 * restAt(by(fa)!, 90).len;
+    // the wrist goal in each view: on top of the knee (the hand drapes over its front); the legs do not move here
+    const side = sd === "R" ? -1 : 1;      // the character's outward side seen from the front (out = on the outer side of the knee, in hand lengths)
+    const goal = VIEWS.map((a) => { const m = poseBones(q, a).get(th)!, L = restAt(by(th)!, a).len, [kx, ky] = boneTip(m, L), s = Math.hypot(m[0], m[1]) || 1;
+      return [kx - (m[0] / s) * s * 0.1 * hl + side * out * hl * Math.cos((a * Math.PI) / 180), ky - (m[1] / s) * s * 0.1 * hl - 0.6 * hl * (1 - 0.5 * Math.min(1, out))]; });
+    const wrist = (x: Rig, a: number) => { const m = poseBones(x, a).get(fa)!; return boneTip(m, restAt(by(fa)!, a).len); };
+    // one arm pose for all the views at once (a real 3D reach, not one per view): the side turn + forward swing of the upper arm and
+    // forearm that bring the wrist nearest its goal in every view, kept near where the pose had it (no flailing); the elbow bends forward only
+    const k0 = [q.pose[ua] ?? 0, q.fw?.[ua] ?? 0, q.pose[fa] ?? 0, q.fw?.[fa] ?? 0];
+    const at = (k: number[]): Rig => ({ ...q, pose: { ...q.pose, [ua]: k[0], [fa]: k[2] }, fw: { ...(q.fw ?? {}), [ua]: k[1], [fa]: Math.max(0, k[3]) } });
+    const cost = (k: number[]) => { const x = at(k); let e = 0; VIEWS.forEach((a, i) => { const [wx, wy] = wrist(x, a); e += (wx - goal[i][0]) ** 2 + (wy - goal[i][1]) ** 2;
+        if (a === 0 || a === 180) { const M = poseBones(x, a), sh = M.get(ua)!, el = M.get(fa)!, out = Math.abs(el[4] - (sh[4] + wx) / 2) - 0.05 * restAt(by(ua)!, a).len; if (out > 0) e += 2 * out * out; } });      // from the front / back the elbow stays over the line shoulder - wrist (no chicken wings)
+      return e + 0.05 * k.reduce((t, v, i) => t + (v - k0[i]) ** 2, 0); };
+    const descend = (s0: number[]) => { let k = [...s0], c = cost(k);
+      for (let step = 16; step >= 0.25; step /= 2) for (let it = 0, moved = true; moved && it < 60; it++) { moved = false;
+        for (let i = 0; i < 4; i++) for (const d of [step, -step]) { const t = [...k]; t[i] += d; const ct = cost(t); if (ct < c) { k = t; c = ct; moved = true; } }
+        for (const [i, j] of [[0, 1], [1, 3], [0, 2], [2, 3]]) for (const di of [step, -step]) for (const dj of [step, -step]) { const t = [...k]; t[i] += di; t[j] += dj; const ct = cost(t); if (ct < c) { k = t; c = ct; moved = true; } } }
+      return { k, c }; };
+    let best = descend(k0);      // a few starts (the pose's own, the arm swung forward, out to the side): the reach has more than one valley
+    for (const s0 of [[k0[0], k0[1] + 40, k0[2], k0[3] + 20], [k0[0] + 25, k0[1] + 20, k0[2], k0[3]], [k0[0] - 25, k0[1] + 20, k0[2], k0[3]]]) { const b = descend(s0); if (b.c < best.c) best = b; }
+    q = at(best.k);
+    // the hand drapes over the knee: bent down at the wrist (seen from the side it hangs at about 70°, the fingers over the kneecap)
+    const hb = by(ha); if (hb) { const fa90 = poseBones(q, 90).get(fa)!, ang = (Math.atan2(fa90[1], fa90[0]) * 180) / Math.PI, sg = fwSignOf(hb); q = { ...q, fw: { ...(q.fw ?? {}), [ha]: (70 - ang) * sg } }; }
+  }
+  return q;
 }
 // a pose of your own (saved from a character: its bones' values as they are)
 export interface MyPose { id: string; n: string; cat: string; tags?: string; native: { pose: Record<string, number>; fw: Record<string, number>; root: { x: number; y: number } } }

@@ -107,7 +107,7 @@ function Num({ label, v, set, suffix }: { label: string; v: number; set: (v: num
 function PointCard({ charId, part, k }: { charId: Id; part: Id; k: string }) {
   const sc = useApp((s) => s.doc.scene), tool = useA360((q) => q.tool), pad = padOf(sc, charId, part); if (!pad) return null;
   const r = rigOf(sc.nodes[charId])!, pt = pad.pts[k] ?? {}, st = pointState(sc, charId, part, k), o = xfPoint(pad, k), others = r.parts.filter((p) => p.node !== part && sc.nodes[p.node]);
-  const setV = (patch: Record<string, number>) => edit((s) => setXf(s, charId, part, k, { x: o.x, y: o.y, r: o.r, sx: o.sx, sy: o.sy, h: o.h, ...patch }), "360 Transform");
+  const up = pt.xf?.u ?? 0, setV = (patch: Record<string, number>) => edit((s) => setXf(s, charId, part, k, { x: o.x, y: o.y, r: o.r, sx: o.sx, sy: o.sy, h: o.h, ...(up ? { u: up } : {}), ...patch }), "360 Transform");
   const used = TESTS.flatMap((t) => CAMS.map((c) => { const pl = placeOf(posedRig(r, t.id, c), part); return pl && nearestPoint(pad, pl[0], pl[1]) === k ? { t, c } : null; })).filter(Boolean) as { t: typeof TESTS[number]; c: number }[];
   return <div className="a3-card" data-a3card={k}>
     <div className="a3-card-h"><b>{pointName(k)}</b> <span className={"a3-tag " + st}>{(pt.m ?? pad.method) === "sprite" ? "🃏 Sprite" : "〰 Smooth"} · {STATE_TAG[st]}</span></div>
@@ -118,6 +118,7 @@ function PointCard({ charId, part, k }: { charId: Id; part: Id; k: string }) {
       <Num label="Move X" v={o.x} set={(v) => setV({ x: v })} /><Num label="Move Y" v={o.y} set={(v) => setV({ y: v })} /><Num label="Turn" v={o.r} suffix="°" set={(v) => setV({ r: v })} />
       <Num label="Width" v={o.sx * 100} suffix="%" set={(v) => setV({ sx: v / 100 })} /><Num label="Height" v={o.sy * 100} suffix="%" set={(v) => setV({ sy: v / 100 })} />
       <label className="h3-chk"><input type="checkbox" data-a3="hide" checked={o.h >= 0.5} onChange={(e) => setV({ h: e.target.checked ? 1 : 0 })} /> Hide here</label>
+      <label className="a3-row" title={(pt.w ?? 1) < 1 ? "Upright: what this point shows stands on the screen as you set it (Move / Turn are on the screen), whatever way the bone turns while the pose passes through - e.g. a foot standing on its toes behind a kneeling knee" : "Upright works on a point with a Weight below 1 (it shows there by itself, no blending)"}><span>Upright</span><select data-a3="upright" value={up} disabled={(pt.w ?? 1) >= 1 && !up} onChange={(e) => setV({ u: +e.target.value })}><option value={0}>off (turns with its bone)</option><option value={1}>upright, from its own joint</option><option value={2}>upright, from the joint above (a foot from the knee)</option></select></label>
       <button className="mini" data-a3b="xf-reset" disabled={!pt.xf && !pt.dv} title="Transform and lattice of this point back to nothing (the drawing stays)" onClick={() => edit((s) => resetPoint(s, charId, part, k), "360 reset point")}>↺ Reset point</button></div> : null}
     {tool === "ffd" ? <div className="a3-row"><span>Deform</span><span className="dim">{gridOfPad(pad) === "p" ? "Perspective" : `${gridOfPad(pad)}×${gridOfPad(pad)}`} lattice{pt.dv ? " · bent here" : ""} (blends with the neighbours)</span><button className="mini" data-a3b="dv-reset" disabled={!pt.dv} onClick={() => edit((s) => setDv(s, charId, part, k, null), "360 deform reset")}>↺</button></div> : null}
     {tool === "layer" ? <label className="a3-row"><span>Layer</span><select data-a3="lay-rel" value={pt.lay?.rel ?? ""} onChange={(e) => { const rel = e.target.value as "above" | "below" | ""; edit((s) => setLay(s, charId, part, k, rel ? { rel, part: pt.lay?.part ?? others[0]?.node } : null), "360 layer"); }}><option value="">drawing's order</option><option value="above">above</option><option value="below">behind</option></select>
@@ -256,9 +257,10 @@ export function angle360Tool(): ToolHandler {
     move(p) {
       if (hd && p.buttons) { const [u, v] = hd.toBox(p.wx, p.wy), dv = [...hd.dv]; dv[2 * hd.k] = u - hd.rest[0]; dv[2 * hd.k + 1] = v - hd.rest[1]; S().preview(setDv(hd.base, hd.charId, hd.part, hd.key, dv)); return; }
       const d = drag; if (!d || !p.buttons) return; const o = d.o;
-      if (d.mode === "move") { const [dx, dy] = affApply(d.Li, p.wx - d.x0, p.wy - d.y0); S().preview(setXf(d.base, d.charId, d.part, d.key, { ...o, x: o.x + dx * o.sx, y: o.y + dy * o.sy })); return; }
-      if (d.mode === "turn") { const a0 = Math.atan2(d.y0 - d.cy, d.x0 - d.cx), a1 = Math.atan2(p.wy - d.cy, p.wx - d.cx); S().preview(setXf(d.base, d.charId, d.part, d.key, { ...o, r: o.r + ((a1 - a0) * 180) / Math.PI })); return; }
-      const k = Math.max(0.05, Math.hypot(p.wx - d.cx, p.wy - d.cy) / Math.max(1e-3, Math.hypot(d.x0 - d.cx, d.y0 - d.cy))); S().preview(setXf(d.base, d.charId, d.part, d.key, { ...o, sx: o.sx * k, sy: o.sy * k }));
+      const u = padOf(d.base, d.charId, d.part)?.pts[d.key]?.xf?.u, ku = u ? { u } : {};      // an Upright point: keep it upright, its move is on the screen
+      if (d.mode === "move") { const [dx, dy] = u ? [p.wx - d.x0, p.wy - d.y0] : affApply(d.Li, p.wx - d.x0, p.wy - d.y0); S().preview(setXf(d.base, d.charId, d.part, d.key, { ...o, ...ku, x: o.x + dx * (u ? 1 : o.sx), y: o.y + dy * (u ? 1 : o.sy) })); return; }
+      if (d.mode === "turn") { const a0 = Math.atan2(d.y0 - d.cy, d.x0 - d.cx), a1 = Math.atan2(p.wy - d.cy, p.wx - d.cx); S().preview(setXf(d.base, d.charId, d.part, d.key, { ...o, ...ku, r: o.r + ((a1 - a0) * 180) / Math.PI })); return; }
+      const k = Math.max(0.05, Math.hypot(p.wx - d.cx, p.wy - d.cy) / Math.max(1e-3, Math.hypot(d.x0 - d.cx, d.y0 - d.cy))); S().preview(setXf(d.base, d.charId, d.part, d.key, { ...o, ...ku, sx: o.sx * k, sy: o.sy * k }));
     },
     up() { if (hd) { S().commitFrom(hd.base, "360 deform at " + pointName(hd.key)); hd = null; return; } if (drag) { S().commitFrom(drag.base, "360 Transform at " + pointName(drag.key)); drag = null; } },
     overlay(x, px) {

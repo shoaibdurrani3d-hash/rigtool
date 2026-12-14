@@ -132,7 +132,7 @@ export function restore360(get: (id: Id) => SceneNode | undefined, put: (n: Scen
   }
 }
 // 2) after the views / skin: the part at its place (col, row) on its pad. jx / jy = its joint in its own space (the Transform's pivot)
-export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, pad: APad, col: number, row: number, jx: number, jy: number, isDerived: (g: Geom) => boolean, markDerived: (g: Geom) => void, editing = false, stage: "all" | "outline" | "rest" = "all"): void {
+export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, pad: APad, col: number, row: number, jx: number, jy: number, isDerived: (g: Geom) => boolean, markDerived: (g: Geom) => void, editing = false, stage: "all" | "outline" | "rest" = "all", pj?: [number, number], twin = false): void {
   const pn = get(partId); if (!pn) return;
   const shapes = shapesIn(get, partId);
   // outlines (Smooth morph / Sprite swap) - before the skin, so a bending part bends its point drawing
@@ -168,6 +168,14 @@ export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneN
   // Transform round the joint (hide = the whole part out of sight here)
   const o = xfAt(pad, col, row), hk = zone(pad, col, row, () => true);      // Hide switches at the Weight line (like a sprite / the order), it does not blend
   if (hk && (pad.pts[hk]?.xf?.h ?? 0) >= 0.5) { const p2 = get(partId)!; if (p2.visible) put({ ...p2, visible: false, extra: { ...((p2.extra as object) ?? {}), a3h: 1 } as never }); return; }
+  const up = !!hk && !!pad.pts[hk]?.xf?.u && (pad.pts[hk]?.w ?? 1) < 1;
+  if (up) {      // Upright (a Weight point, xf.u): the drawing stands as drawn on the SCREEN (turned by r, moved by x / y there) whatever way its bone
+    // points - a foot standing on its toes behind a kneeling knee keeps standing while the shin swings round to point away
+    const p2 = get(partId)!, M = affOf(p2.t), det = M[0] * M[3] - M[1] * M[2], sg = det < 0 ? -1 : 1, rot = (Math.atan2(M[1], M[0]) * 180) / Math.PI;
+    const th = sg > 0 ? o.r - rot : rot + o.r,      /* a mirrored view of a person draws the twin (left / right parts trade roles): the point's own screen move already is the mirrored one */ sx = sg < 0 && !twin ? -o.x : o.x, lx = (M[3] * sx - M[2] * o.y) / det, ly = (-M[1] * sx + M[0] * o.y) / det;      // the screen move back into the part's own space
+    const hang = (pad.pts[hk]?.xf?.u ?? 0) >= 2 && pj ? [pj[0] - jx, pj[1] - jy] : [0, 0];      // u 2: moved from the parent's joint (a foot's drawing kept at the knee while the shin swings)
+    put({ ...p2, t: decomposeT(affMul(M, xfAff({ ...o, r: th, x: lx + hang[0], y: ly + hang[1] }, jx, jy))) }); return;
+  }
   if (!isZero({ ...o, h: 0 })) { const p2 = get(partId)!; put({ ...p2, t: decomposeT(affMul(affOf(p2.t), xfAff(o, jx, jy))) }); }
 }
 // 3) the draw order: a part placed above / below another part in the zone of the points that say so

@@ -54,7 +54,8 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
     { const k = akey(0, -1), leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node; s = setWeight(s, id, ft, k, o.fw ?? 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "below", part: leg }); }      /* behind the knee: only the shoe's tip shows under it */
     for (const c of [135, 180]) {      // a kneel seen from behind: the shoe end-on (short), turned under the knee, over the leg; Weight 0.25 = only then
       const leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node, k = akey(c, 1);
-      s = setWeight(s, id, ft, k, 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });
+      s = setWeight(s, id, ft, k, c === 135 ? 0.4 : 0.1); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });      /* at 135 a kneeling shin points at you only so far (0.77); a raised knee's shin reaches 0.66 on the way down - not a sole. At 180 only once
+      the shin points right at you (0.95: it folds into the knee from 0.9) - not over a leg still half down */
     }
   }
   // the far foot at the side views (a walk's passing shoe): below the near foot (☰ Layer) at level 45 / 90
@@ -86,7 +87,7 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
   // behind: the sole. Ben's own hand / foot drawings stay in the part, hidden at every point
   for (const p of R.parts.filter((q) => /^(ha|ft)[LR]$/.test(q.bone))) {
     const hand = p.bone.startsWith("ha"), col: Record<number, string> = hand ? { 0: "Relaxed", 45: "3/4", 90: "Side", 135: "Back", 180: "Back" } : { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
-    const special: Record<string, string> = hand ? { [akey(0, 1)]: "Palm" } : { [akey(0, -1)]: "Back", [akey(45, -1)]: "Back", [akey(135, 1)]: "Sole", [akey(180, 1)]: "Sole" };
+    const special: Record<string, string> = hand ? { [akey(0, 1)]: "Palm" } : { [akey(0, -1)]: "Front", [akey(45, -1)]: "Back", [akey(135, 1)]: "Sole", [akey(180, 1)]: "Sole" };
     const nameL = /_L$/.test(s.nodes[p.node]?.name ?? "");      /* the sheet is drawn as the _R hand / foot */
     s = sheetOn(s, id, p.node, hand ? "hands" : "feet", nameL, affInv(partBind(R, p))[4], (nm) => nameL && (hand || nm === "Front" || nm === "Back" || nm === "Sole"), (k) => special[k] ?? col[aparse(k)[0]]);
   }
@@ -97,8 +98,24 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
     for (const row of [-1, 0, 1]) { const k = akey(col, row), pt = rigOf(s.nodes[id])?.a360?.[part]?.pts[k]; if (pt && pt.xf && (pt.w ?? 1) < 1) continue; s = setXf(s, id, part, k, { ...(pt?.xf ?? {}), ...f }); } };
   for (const [b, sg] of [["haL", 1], ["haR", -1]] as const) { const n = R.parts.find((p) => p.bone === b)?.node; for (const [c, r] of [[0, -7], [45, 3], [90, 26], [135, 62], [180, 76]] as const) fitCol(n, c, { r: sg * r }); }
   for (const b of ["ftL", "ftR"]) { const n = R.parts.find((p) => p.bone === b)?.node; for (const [c, x] of [[45, -13], [90, -8], [135, -7]] as const) fitCol(n, c, { x }); }
-  // the kneeling foot from the front (▼ 0, the sheet's heel): up under the knee (it hung 42 px below it, off to the side)
-  for (const [b, x] of [["ftL", -20], ["ftR", 20]] as const) { const n = R.parts.find((p) => p.bone === b)?.node, k = akey(0, -1), pt = n ? rigOf(s.nodes[id])?.a360?.[n]?.pts[k] : undefined; if (n) s = setXf(s, id, n, k, { ...(pt?.xf ?? {}), x, y: -57 }); }
+  // the kneeling foot seen from behind (▲ 135 / ▲ 180, the sheet's sole): stood up on its toes (r against the foot's turn there),
+  // its bottom on the floor line - at 180 hung from the knee (the shin pointing at you folds into it), at 135 at the end of the shin (measured on the Kneel pose). Upright (u):
+  // the drawing stands on the screen whatever way the shin turns on the way down (Kneel Down / Stand Up play through these points)
+  for (const [b, m] of [["ftL", 1], ["ftR", -1]] as const) { const n = R.parts.find((q) => q.bone === b)?.node; if (!n) continue;
+    for (const [c, u, x, y] of [[180, 2, 4.7 * m, -30.3], [135, 1, m > 0 ? -54.5 : 54.3, m > 0 ? -4.4 : 87.8]] as const) { const k = akey(c, 1), pt = rigOf(s.nodes[id])?.a360?.[n]?.pts[k]; s = setXf(s, id, n, k, { ...(pt?.xf ?? {}), u, r: 0, x, y }); } }      /* the right foot's 135 point is what the mirrored 225 view shows of a left kneel (measured there) */
+  // the kneeling leg seen from the front (the foot's ▼ 0 point: the shin points straight away and folds into the knee): owner's reference -
+  // the knee rests round on the floor and the foot stands on its toes behind it, peeking out at the knee's inner side. The sheet's front
+  // shoe turned upright (r against the foot's turn there), its bottom on the floor line; a round knee in the trouser colour from the
+  // folded leg's end down to the floor (both in the foot, behind the thigh; upright on the screen, hung from the knee - the ankle
+  // drops while the shin swings round on the way down). Measured on the Kneel pose (the knee shape: from the foot's own joint as drawn)
+  for (const [b, m] of [["ftL", 1], ["ftR", -1]] as const) {
+    const p = R.parts.find((q) => q.bone === b), n = p?.node, k = akey(0, -1); if (!p || !n) continue;
+    const pt = rigOf(s.nodes[id])?.a360?.[n]?.pts[k], J = affInv(partBind(R, p)), leg = R.parts.find((q) => q.bone === (b === "ftL" ? "thL" : "thR"))?.node;
+    s = setXf(s, id, n, k, { ...(pt?.xf ?? {}), u: 2, r: 0, x: -42.3 * m, y: 1.6 });      /* u 2: from the knee */
+    const trouser = (leg && shapesOf(s, leg).map((q) => q.fill).find((f) => f?.type === "solid")) || { type: "solid", color: "#3f4971" };
+    const xa = J[4] + m * 9, xb = J[4] + m * 74, x0 = Math.min(xa, xb), x1 = Math.max(xa, xb), y0 = J[5] - 37, y1 = J[5] + 55, rr = (x1 - x0) / 2, kk = 0.5523 * rr;
+    s = addPointShape(s, n, k, `M ${x0} ${y0} H ${x1} V ${y1 - rr} C ${x1} ${y1 - rr + kk} ${x0 + rr + kk} ${y1} ${x0 + rr} ${y1} C ${x0 + rr - kk} ${y1} ${x0} ${y1 - rr + kk} ${x0} ${y1 - rr} Z`, trouser, "Knee on the floor", 1e9);
+  }
   return s;
 }
 // a sheet (hands / feet: drawings with their colours, drawn over Ben's own front drawing at ORIG) put into the part as point-only shapes:

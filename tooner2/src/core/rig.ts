@@ -769,7 +769,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         if (order) {
           // 3D-A (skin.hideAway): a bone of the chain (thigh too: a knee pointing away seen from behind) pointing (almost) straight away from the camera is behind its joint - its stretch of the
           // outline shrinks into the joint instead of showing its end (the cuff) edge-on beside the knee / elbow
-          const cb = order.map((q, i) => { const sbn = byId.get(q)!, tw = FA && p.skin?.hideAway ? FA.get(q)?.tow ?? 0 : 0, c = Math.max(0, Math.min(1, (-tw - 0.7) / 0.25)); if (c <= 0) return sbn;
+          const cb = order.map((q, i) => { const sbn = byId.get(q)!, tw = FA && p.skin?.hideAway ? FA.get(q)?.tow ?? 0 : 0, c = Math.max(0, Math.min(1, (-tw - 0.7) / 0.25), i === order.length - 1 && i > 0 ? Math.min(1, (tw - 0.9) / 0.05) : 0); if (c <= 0) return sbn;      /* the last bone (a shin) pointing straight AT the camera folds too: its cuff seen edge-on would be a sliver - the foot's sole covers the knee */
             const sc = 1 - 0.97 * c * c * (3 - 2 * c), P = affApply(sbn.D, sbn.h[0], sbn.h[1]); return { ...sbn, D: affMul([sc, 0, 0, sc, P[0] - sc * P[0], P[1] - sc * P[1]], sbn.D) }; }), lens = cb.map((q) => Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1]));
           if (cb.every((q, i) => i === 0 || Math.hypot(cb[i - 1].t[0] - q.h[0], cb[i - 1].t[1] - q.h[1]) <= Math.max(1, 0.03 * lens[i])) && lens.every((q) => q > 1e-6))
             chain = { c: cb.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(lens, order.slice(1).map((q) => o.zones[q])), r: roundOf(o.smooth), keep: o.keep };
@@ -790,7 +790,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // facing (column) and where its bone points (toward / away from the camera = the row); the point being edited shows exactly
     if (pads) for (const p of rig.parts) {      // then the lattice + Transform on what shows (bent or not)
       const pad = pads[p.node], at = places.get(p.node); if (!pad || !at) continue;
-      const bi = affInv(partBind(rig, p)); apply360(get, put, p.node, pad, at[0], at[1], bi[4], bi[5], (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, rig0.a3ed?.part === p.node, "rest");
+      const bi = affInv(partBind(rig, p)), pb = rig.bones.find((q) => q.id === p.bone), pm = pb?.parent ? M.get(pb.parent) : undefined, pn = get(p.node);
+      const pj = pm && pn ? affApply(affInv(affOf(pn.t)), mirror ? -pm[4] : pm[4], pm[5]) : undefined;      // the parent bone's joint (a foot's knee) in the part's own space: an Upright point can hang from it
+      apply360(get, put, p.node, pad, at[0], at[1], bi[4], bi[5], (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, rig0.a3ed?.part === p.node, "rest", pj, mirror && twoAngles(rig0));
     }
     // 3D-2 toe bone: a shoe bends at the ball by its toe bone's turn (Toe Roll keeps the toes flat on the floor while the heel lifts); the
     // shoe keeps its own drawing / turn for the view, only the part past the ball turns with the toe (a short soft zone at the ball)

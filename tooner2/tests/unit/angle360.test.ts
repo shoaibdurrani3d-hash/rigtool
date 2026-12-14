@@ -12,7 +12,7 @@ import { toLib3D } from "../../src/core/lib3d";
 import { akey, aparse, morphD, shapeAt, rowOf, type APad } from "../../src/core/angle360";
 import { exportProfile, importProfile, nearestPoint, placeOf, averagePoint, clearPoint, discardPad, drawInto, ensurePad, generate, mirrorPart, padOf, pointState, setEd, setLay, setMethod, setXf, shapesOf, twinPart } from "../../src/core/angle360Edit";
 import { addLayeredCharacter, addLayeredHead360, CHAR_EXAMPLES } from "../../src/modes/charExamples";
-import { packCharacter, placeCharacter } from "../../src/core/myChars";
+import { packCharacter, placeCharacter, shapesOf as myShapes } from "../../src/core/myChars";
 import { subtree } from "../../src/core/doc";
 const subtreeHas = (s: Scene, root: string, id: string) => subtree(s, root, []).includes(id);
 import LIB from "../../src/data/stickrigLib.json";
@@ -99,14 +99,16 @@ describe("3D-A 360 Angle Creator", () => {
       for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) expect(r.a360![p.node].pts[k].lay?.rel).toBe("below"); expect(p.skin!.hipZoneFront).toBeGreaterThan(p.skin!.hipZone!); }
     const a = applyRigs(raw.scene), b = applyRigs(set.scene); for (const bn of ["thL", "thR", "ftL", "chest"]) { const A = shapesOf(a, part(a, raw.id, bn)), B = shapesOf(b, part(b, set.id, bn)).filter((q) => !(q.extra as { a3only?: number } | undefined)?.a3only); expect(B.length).toBe(A.length); A.forEach((n, i) => expect(dOf(b, B[i].id)).toBe(dOf(a, n.id))); }
   });
-  it("Ben's feet: the row by the shin - Ben's sheet by angle: the kneeling foot shows its heel under the knee at 0 deg and its sole at 180; a walk's feet stay as they are", () => {
+  it("Ben's feet: the row by the shin - Ben's sheet by angle: kneeling seen from the front the knee rests round on the floor with the foot on its toes beside it (upright), from behind the sole stands under the knee; a walk's feet stay as they are", () => {
     const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!, fL = part(B.scene, B.id, "ftL"), fR = part(B.scene, B.id, "ftR");
     expect(R.a360![fL].rowBy).toBe("shL"); expect(R.a360![fL].pts[akey(0, -1)].lay?.rel).toBe("below");
     const at = (pose: typeof kneel, v: number) => applyRigs(posed(B.scene, B.id, pose, v));
-    const k0 = at(kneel, 0), tip = Object.values(k0.nodes).find((n) => n.parent === fL && n.name === "Sheet Back")!;      // the left leg kneels
-    expect(tip.visible).toBe(true); expect(shapesOf(k0, fL).filter((n) => n.visible).every((n) => n.name.startsWith("Sheet Back"))).toBe(true); expect(shapesOf(k0, fL).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only).every((n) => !n.visible)).toBe(true); expect(k0.nodes[fR].visible).toBe(true);      // behind the knee: only the shoe tip (under the leg)
+    const k0 = at(kneel, 0), tip = Object.values(k0.nodes).find((n) => n.parent === fL && n.name === "Sheet Front")!, knee = Object.values(k0.nodes).find((n) => n.parent === fL && n.name === "Knee on the floor")!;      // the left leg kneels
+    expect(tip.visible && knee.visible).toBe(true); expect(shapesOf(k0, fL).filter((n) => n.visible).every((n) => n.name.startsWith("Sheet Front") || n === knee)).toBe(true);
+    expect(Math.abs(k0.nodes[fL].t.rot)).toBeLessThan(1);      // Upright: the shoe stands on the screen whatever way the shin points
+    { skinMode.mesh = false; const k0c = applyRigs(posed(B.scene, B.id, kneel, 0)), low = (pid: string) => myShapes(k0c, pid).box!.y1; expect(Math.abs(low(fL) - low(fR))).toBeLessThan(4); skinMode.mesh = true; }      // the knee and the foot on its toes on the floor (the other shoe's sole line) expect(shapesOf(k0, fL).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only).every((n) => !n.visible)).toBe(true); expect(k0.nodes[fR].visible).toBe(true);      // behind the knee: only the shoe tip (under the leg)
     const k180 = at(kneel, 180), sole = Object.values(k180.nodes).find((n) => n.parent === fL && n.name === "Sheet Sole")!, side = shapesOf(k180, fL).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only);
-    expect(sole.visible).toBe(true); expect(side.every((n) => !n.visible)).toBe(true); expect(shapesOf(k180, fL).filter((n) => n.visible).every((n) => n.name.startsWith("Sheet Sole"))).toBe(true);      // from behind: the kneeling foot's sole, not its side shoe
+    expect(sole.visible).toBe(true); expect(side.every((n) => !n.visible)).toBe(true); expect(Math.abs(k180.nodes[fL].t.rot)).toBeLessThan(1); expect(shapesOf(k180, fL).filter((n) => n.visible).every((n) => n.name.startsWith("Sheet Sole"))).toBe(true);      // from behind: the kneeling foot's sole, not its side shoe
     expect(R.a360![fR].pts[akey(90, 0)].lay).toEqual({ rel: "below", part: fL });      // the far foot at the side views
     const kids = (sc: Scene) => (sc.nodes[B.id] as { children: string[] }).children;
     for (const fr of [2, 6]) { const w = at(L.anims.find((a) => a.id === "walk")!.keys[fr][1], 90); expect(kids(w).indexOf(fR)).toBeGreaterThanOrEqual(0); expect(kids(w).indexOf(fR)).toBeLessThan(kids(w).indexOf(fL)); }
@@ -140,6 +142,16 @@ describe("3D-A 360 Angle Creator", () => {
         const cuff = ax(s1, part(s1, B.id, "ua" + sd), "#78c9ae")!, wrist = ax(s1, part(s1, B.id, "ha" + sd), "#402d49")!; expect(Math.abs(cuff.ax - wrist.ax)).toBeLessThan(3);
         if (v % 180) { const tc = ax(s1, part(s1, B.id, "th" + sd), "#7a7c99")!, sh = ax(s1, part(s1, B.id, "ft" + sd), "#eca95f")!; expect(Math.abs(v < 180 ? sh.x0 - tc.x0 : sh.x1 - tc.x1)).toBeLessThan(3); } } } }
     finally { skinMode.mesh = true; }
+  });
+  it("hands on the knees (owner's sit / kneel reference): sitting both wrists rest on top of the knees in every view, the elbows over the line from the front; kneeling the right hand on the raised knee", () => {
+    const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!, by = (b: string) => R.bones.find((q) => q.id === b)!;
+    const sit = L.anims.find((a) => a.id === "t3_sitchair")!.keys[0][1];
+    expect(sit.hk).toBe("RL"); expect(kneel.hk).toBe("R");
+    for (const [pose, sides] of [[sit, ["L", "R"]], [kneel, ["R"]]] as const) { const q = libPoseRig(R, pose);
+      for (const v of [0, 45, 90, 135, 180]) { const M = poseBones(q, v);
+        for (const sd of sides) { const tip = (b: string) => { const m = M.get(b)!; return [m[4] + m[0] * by(b).rest[v as 45]!.len, m[5] + m[1] * by(b).rest[v as 45]!.len]; }, w = tip("fa" + sd), k = tip("th" + sd), L0 = by("th" + sd).rest[90]!.len;
+          expect(Math.hypot(w[0] - k[0], w[1] - k[1])).toBeLessThan((pose === kneel ? 0.45 : 0.35) * L0);      // kneeling: on the knee's outer side
+          if (v === 0 && pose === sit) { const sh = M.get("ua" + sd)!, el = M.get("fa" + sd)!; expect(Math.abs(el[4] - (sh[4] + w[0]) / 2)).toBeLessThan(0.15 * by("ua" + sd).rest[0]!.len); } } } }
   });
   it("Ben's head: the 360 head turns his face with the 3D view (no auto-turn squash): eyes keep their drawing, the back-of-head cover comes round, past the profile the face is out of sight", () => {
     const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!;

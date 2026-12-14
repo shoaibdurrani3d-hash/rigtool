@@ -2452,6 +2452,28 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   (soleAt, endShoeAt) are gone. Re-fitted: hand r at 90 26 (was 30), feet x 45:-13 90:-8 135:-7, kneeling heel ▼0 x ∓20 y -57.
   angle360.ts apply360: a hidden point-only shape whose point drawing equals its outline now comes up (it stayed hidden at 0°).
   Not done: "On knee", "Fist", "Fist side" hands are in the sheet but no pose picks them (sit's hand row is the upper arm's, same as standing).
+- Owner 2026-12-14 (furious: "two days ... the result is the same"): MY MISS - I checked my own numbers on close-ups and never put Ben
+  beside the owner's Sit / Kneel reference sheet (refs r75) at the same size; the big gaps were the POSES, not the hand drawings. New way of
+  working: every change shown beside the reference cell, 0..315, and every frame of the motions (Kneel Down / Up, Sit idle, Walk).
+  Done (checked that way):
+  - motionLib SRPose.hk ("R" | "L" | "RL") + hko: hands on the knees - handsOnKnees() fits ONE arm pose (upper arm + forearm side turn and
+    forward swing) to all five drawn views at once (coordinate descent, 4 starts, kept near the pose's own values; from the front / back the
+    elbow stays over the shoulder-wrist line), wrist goal = on top of the knee (hko = on its outer side, kneeling); then the hand bends
+    down 70° seen from the side (drapes over the knee). Sit on a Chair: hk RL; KNEEL: hk R, hko 1.
+  - tooner3d: Sit on a Chair legs d3 thR -0.11 / shR -0.03 (mirrored for L): knees just over the feet (were 48 px out, shins slanting in);
+    KNEEL l [-88, 92, 0, 97], f [0, 70]: the kneeling knee and the toes on the floor (the shin sloped down, the knee was 74 px up).
+  - 360 Angle Creator: point xf.u Upright (1 = from its own joint, 2 = from the joint above - a foot from the knee): on a Weight point the
+    drawing stands on the SCREEN (Move / Turn on the screen) whatever way the bone turns; rig.ts passes the parent's joint in part space;
+    a mirrored person view (twin) uses the screen move as is. UI: "Upright" select on the point card; drag / typed Move keep it.
+  - rig.ts hideAway: the chain's last bone (a shin) pointing straight AT the camera folds too (tow 0.9 .. 0.95) - its cuff seen edge-on
+    was a sliver at Kneel 180.
+  - Ben: kneeling foot ▼0 = sheet Front shoe upright beside the knee (u 2, -42.3 / 1.6) + "Knee on the floor" (round, trouser colour,
+    from the folded leg's end to the floor); ▲180 Sole upright under the knee (u 2, Weight 0.1 = only when the shin points right at you);
+    ▲135 Sole at the shin's end (u 1, Weight 0.4: the raised leg's shin reaches 0.66 on the way down - not a sole); the right foot's 135
+    values are measured on the mirrored 225 view.
+  - Tests: angle360 "hands on the knees", the feet test (knee on the floor, upright), guide lines (Upright, Sit / Kneel hands).
+  - Still differs from the ref: Sit 180 a white gap between the thighs (ref: the seat of the jeans); Kneel 180 ref shows both soles (ours
+    the kneeling sole + the raised foot's heel); the head / face is Ben's own style, not the ref's.
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with
