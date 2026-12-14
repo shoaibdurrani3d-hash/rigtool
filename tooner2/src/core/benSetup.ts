@@ -4,7 +4,7 @@
 // so it follows Ben's art when that changes.
 import type { Geom, Id, Scene } from "./types";
 import { rigOf, setRig } from "./rig";
-import { generate, partsOf, setLay, setRowBy, setWeight, setXf, shapesOf } from "./angle360Edit";
+import { generate, partsOf, setLay, setMethod, setRowBy, setWeight, setXf, shapesOf } from "./angle360Edit";
 import { akey } from "./angle360";
 import { geomToPaths, mapPaths, toD } from "./paths";
 
@@ -44,14 +44,15 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
   }
   // feet: the row by the SHIN (a foot on its toes behind a kneeling shin is not a standing foot). When the shin points (almost) straight
   // away the foot is behind the knee: hidden (Weight 0.25 = only then, not in a walk's back swing); when it points at the camera (a kneel
-  // seen from behind) the sole faces us: the shoe end-on, short
+  // seen from behind) the sole faces us: a drawn sole at the knee
   for (const [b, sh] of [["ftL", "shL"], ["ftR", "shR"]] as const) {
     const ft = R.parts.find((p) => p.bone === b)?.node; if (!ft || !R.bones.some((q) => q.id === sh)) continue;
     s = setRowBy(s, id, ft, sh);
     for (const c of [0]) { s = setXf(s, id, ft, akey(c, -1), { h: 1 }); s = setWeight(s, id, ft, akey(c, -1), o.fw ?? 0.25); }
     for (const c of [135, 180]) {      // a kneel seen from behind: the shoe end-on (short), turned under the knee, over the leg; Weight 0.25 = only then
       const leg = R.parts.find((p) => p.bone === (b === "ftL" ? "thL" : "thR"))?.node, k = akey(c, 1);
-      s = setXf(s, id, ft, k, { sx: 0.5, r: -90 }); s = setWeight(s, id, ft, k, 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });
+      s = setWeight(s, id, ft, k, 0.25); if (leg) s = setLay(s, id, ft, k, { rel: "above", part: leg });
+      s = soleAt(s, id, ft, k);      /* the sole toward the camera (drawn), the side shoe hidden there */
     }
   }
   // the far foot at the side views (a walk's passing shoe): below the near foot (☰ Layer) at level 45 / 90
@@ -79,6 +80,20 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
   }
   return s;
 }
+// the shoe seen from below (a kneeling foot from behind): Ben's side-shoe shapes hidden at this point (Sprite: swapped, not morphed) and
+// a sole drawn in their colours - the sole round, the upper inside it, toe at the bottom, up at the knee
+function soleAt(s: Scene, id: Id, ft: Id, key: string): Scene {
+  const b = boxOf(s, ft); if (!b) return s;
+  const shp = shapesOf(s, ft), fills = shp.map((n) => n.fill).filter((f): f is { type: "solid"; color: string } => !!f && (f as { type: string }).type === "solid");
+  const lum = (c: string) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11; };
+  const upper = fills.slice().sort((p, q) => lum(p.color) - lum(q.color))[0] ?? { type: "solid", color: "#eba65b" }, sole = fills.slice().sort((p, q) => lum(q.color) - lum(p.color))[0] ?? { type: "solid", color: "#f5d272" };
+  const nodes = { ...s.nodes }; for (const n of shp) { const ex = (n.extra ?? {}) as { a3d?: Record<string, string>; a3e?: Record<string, number> }; nodes[n.id] = { ...n, extra: { ...ex, a3d: { ...(ex.a3d ?? {}), [key]: "" }, a3e: { ...(ex.a3e ?? {}), [key]: 1 } } } as never; }
+  s = setMethod({ ...s, nodes }, id, ft, "sprite", key);
+  const w = b.x1 - b.x0, L = 0.85 * w, W = 0.55 * w, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2 - 0.3 * w;
+  s = addPointShape(s, ft, key, roundRectD(cx - W / 2, cy - L / 2, W, L, W * 0.48), sole, "Sole (toward)", 0);
+  return addPointShape(s, ft, key, roundRectD(cx - W * 0.36, cy - L * 0.4, W * 0.72, L * 0.8, W * 0.34), upper, "Sole tread (toward)", 1);
+}
+const roundRectD = (x: number, y: number, w: number, h: number, r: number) => { const k = 0.5523 * r; return `M ${x + r} ${y} H ${x + w - r} C ${x + w - r + k} ${y} ${x + w} ${y + r - k} ${x + w} ${y + r} V ${y + h - r} C ${x + w} ${y + h - r + k} ${x + w - r + k} ${y + h} ${x + w - r} ${y + h} H ${x + r} C ${x + r - k} ${y + h} ${x} ${y + h - r + k} ${x} ${y + h - r} V ${y + r} C ${x} ${y + r - k} ${x + r - k} ${y} ${x + r} ${y} Z`; };
 const ellipseD = (cx: number, cy: number, rx: number, ry: number) => { const k = 0.5523; return `M ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * k} ${cx - rx * k} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * k} ${cy - ry} ${cx + rx} ${cy - ry * k} ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * k} ${cx + rx * k} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * k} ${cy + ry} ${cx - rx} ${cy + ry * k} ${cx - rx} ${cy} Z`; };
 function boxOf(s: Scene, part: Id): Box | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

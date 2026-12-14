@@ -75,7 +75,8 @@ describe("3D-A 360 Angle Creator", () => {
   it("example 27 builds: the kneeling foot's fixed point shows on the right Ben only; a saved profile loads onto a fresh Ben", () => {
     const ex = CHAR_EXAMPLES.find((q) => q.id === "a360")!.make(), s = applyRigs(ex.scene), ids = Object.values(s.nodes).filter((n) => rigOf(n)).map((n) => n.id), [a, b] = ids;
     const fa = part(s, a, "ftL"), fb = part(s, b, "ftL"); expect(padOf(s, a, fa)).toBeNull(); expect(padOf(s, b, fb)).toBeTruthy();
-    const ha = shapesOf(s, fa).map((n) => dOf(s, n.id)), hb = shapesOf(s, fb).map((n) => dOf(s, n.id)); expect(hb.length).toBe(ha.length); expect(hb.join()).not.toBe(ha.join());
+    const own = (q: { extra?: unknown }) => !(q.extra as { a3only?: number } | undefined)?.a3only;      // (not the drawn point-only shapes: the sole)
+    const ha = shapesOf(s, fa).filter(own).map((n) => dOf(s, n.id)), hb = shapesOf(s, fb).filter(own).map((n) => dOf(s, n.id)); expect(hb.length).toBe(ha.length); expect(hb.join()).not.toBe(ha.join());
     const prof = JSON.parse(JSON.stringify(exportProfile(s, b))), f = ben(), res = importProfile(f.s, f.id, prof); expect(res.n).toBeGreaterThanOrEqual(4);
     const byBone = (sc: Scene, cid: string, pts: Record<string, { lay?: { part: string } }>) => JSON.parse(JSON.stringify(pts, (k, v) => (k === "part" ? rigOf(sc.nodes[cid])!.parts.find((q) => q.node === v)?.bone : v)));      // Layer points name another part: by its bone
     expect(byBone(res.scene, f.id, padOf(res.scene, f.id, part(res.scene, f.id, "ftL"))!.pts as never)).toEqual(byBone(s, b, padOf(s, b, fb)!.pts as never));
@@ -94,13 +95,15 @@ describe("3D-A 360 Angle Creator", () => {
     expect(Object.keys(r.a360 ?? {}).length).toBe(r.parts.length);
     for (const b of ["thL", "thR"]) { const p = r.parts.find((q) => q.bone === b)!; expect(p.skin!.hip).toBeGreaterThan(0);
       for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) expect(r.a360![p.node].pts[k].lay?.rel).toBe("below"); expect(p.skin!.hipZoneFront).toBeGreaterThan(p.skin!.hipZone!); }
-    const a = applyRigs(raw.scene), b = applyRigs(set.scene); for (const bn of ["thL", "thR", "ftL", "chest"]) { const A = shapesOf(a, part(a, raw.id, bn)), B = shapesOf(b, part(b, set.id, bn)); expect(B.length).toBe(A.length); A.forEach((n, i) => expect(dOf(b, B[i].id)).toBe(dOf(a, n.id))); }
+    const a = applyRigs(raw.scene), b = applyRigs(set.scene); for (const bn of ["thL", "thR", "ftL", "chest"]) { const A = shapesOf(a, part(a, raw.id, bn)), B = shapesOf(b, part(b, set.id, bn)).filter((q) => !(q.extra as { a3only?: number } | undefined)?.a3only); expect(B.length).toBe(A.length); A.forEach((n, i) => expect(dOf(b, B[i].id)).toBe(dOf(a, n.id))); }
   });
   it("Ben's feet: the row by the shin - the kneeling foot hides behind the knee at 0 deg and is tucked under it at 180; a walk's feet stay as they are", () => {
     const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!, fL = part(B.scene, B.id, "ftL"), fR = part(B.scene, B.id, "ftR");
     expect(R.a360![fL].rowBy).toBe("shL"); expect(R.a360![fL].pts[akey(0, -1)].xf?.h).toBe(1);
     const at = (pose: typeof kneel, v: number) => applyRigs(posed(B.scene, B.id, pose, v));
     const k0 = at(kneel, 0); expect(k0.nodes[fL].visible).toBe(false); expect(k0.nodes[fR].visible).toBe(true);      // the left leg kneels
+    const k180 = at(kneel, 180), sole = Object.values(k180.nodes).find((n) => n.parent === fL && n.name === "Sole (toward)")!, side = shapesOf(k180, fL).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only);
+    expect(sole.visible).toBe(true); expect(side.every((n) => !n.visible)).toBe(true);      // from behind: the kneeling foot's sole, not its side shoe
     expect(R.a360![fR].pts[akey(90, 0)].lay).toEqual({ rel: "below", part: fL });      // the far foot at the side views
     const kids = (sc: Scene) => (sc.nodes[B.id] as { children: string[] }).children;
     for (const fr of [2, 6]) { const w = at(L.anims.find((a) => a.id === "walk")!.keys[fr][1], 90); expect(kids(w).indexOf(fR)).toBeGreaterThanOrEqual(0); expect(kids(w).indexOf(fR)).toBeLessThan(kids(w).indexOf(fL)); }

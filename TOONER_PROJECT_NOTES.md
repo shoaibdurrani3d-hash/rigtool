@@ -2416,6 +2416,10 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Head covers at 135 = 0.97 of the back (mostly hair, a cheek sliver). Tried and dropped: a narrower face at the profile + the back
     hair moved back (opened a gap at the back hair's side strands).
   - ⭐ Ready-made "Ben · 360 rig" (modes/character.tsx addBenRig = addLayeredHead360 packed + placed; own thumbnail) - the one starting rig.
+  - Owner: keep Ben's own art; the ref is for positions / curves / shapes (pen + FFD), the face = Ben's features turned + FFD.
+  - Kneel 180: the kneeling foot's sole drawn (benSetup soleAt: the side-shoe shapes hidden at ▲135 / ▲180 - a3d "" + Sprite at that
+    point - and a rounded sole + tread in the shoe's own colours, a3only, up at the knee). skin.hideAway now folds the THIGH too when
+    it points straight away (the notch on the front leg at Kneel 180 and the inner notches at Sit 180 are gone).
   - Still differs from the ref: front-view shoes stay Ben's drawn side shoes (ref: toes at the camera); Kneel 0 kneeling leg ends flat
     (ref: knee on the ground + toe); Kneel 180 notch on the kneeling leg; the profile keeps Ben's front face outline.
 

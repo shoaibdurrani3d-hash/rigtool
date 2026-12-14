@@ -765,9 +765,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         const order = chainOf(rig.bones, bones.map((q) => q.id)), byId = new Map(bones.map((q) => [q.id, q])), o = bendOpts(p.skin);
         let chain: BendChain | undefined;
         if (order) {
-          // 3D-A (skin.hideAway): a lower bone pointing (almost) straight away from the camera is behind its joint - its stretch of the
+          // 3D-A (skin.hideAway): a bone of the chain (thigh too: a knee pointing away seen from behind) pointing (almost) straight away from the camera is behind its joint - its stretch of the
           // outline shrinks into the joint instead of showing its end (the cuff) edge-on beside the knee / elbow
-          const cb = order.map((q, i) => { const sbn = byId.get(q)!, tw = i > 0 && FA && p.skin?.hideAway ? FA.get(q)?.tow ?? 0 : 0, c = Math.max(0, Math.min(1, (-tw - 0.7) / 0.25)); if (c <= 0) return sbn;
+          const cb = order.map((q, i) => { const sbn = byId.get(q)!, tw = FA && p.skin?.hideAway ? FA.get(q)?.tow ?? 0 : 0, c = Math.max(0, Math.min(1, (-tw - 0.7) / 0.25)); if (c <= 0) return sbn;
             const sc = 1 - 0.97 * c * c * (3 - 2 * c), P = affApply(sbn.D, sbn.h[0], sbn.h[1]); return { ...sbn, D: affMul([sc, 0, 0, sc, P[0] - sc * P[0], P[1] - sc * P[1]], sbn.D) }; }), lens = cb.map((q) => Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1]));
           if (cb.every((q, i) => i === 0 || Math.hypot(cb[i - 1].t[0] - q.h[0], cb[i - 1].t[1] - q.h[1]) <= Math.max(1, 0.03 * lens[i])) && lens.every((q) => q > 1e-6))
             chain = { c: cb.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(lens, order.slice(1).map((q) => o.zones[q])), r: roundOf(o.smooth), keep: o.keep };
