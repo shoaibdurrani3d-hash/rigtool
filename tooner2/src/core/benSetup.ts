@@ -3,7 +3,8 @@
 // Done as a recipe of the creator's own edits (Generate, Layer, pen edits = a3d outlines at a point, the bend's hip joint), not as data,
 // so it follows Ben's art when that changes.
 import type { Geom, Id, Scene } from "./types";
-import { rigOf, setRig } from "./rig";
+import { partBind, rigOf, setRig } from "./rig";
+import { affInv } from "./geom";
 import { generate, partsOf, setLay, setMethod, setRowBy, setWeight, setXf, shapesOf } from "./angle360Edit";
 import { akey } from "./angle360";
 import { geomToPaths, mapPaths, toD } from "./paths";
@@ -55,6 +56,9 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
       s = soleAt(s, id, ft, k);      /* the sole toward the camera (drawn), the side shoe hidden there */
     }
   }
+  // feet seen from the front / from behind (owner's reference: the toes at the camera, the heel from behind): Ben's turned-out side shoe
+  // swapped for the shoe end-on at the level points of 0 and 180 - a rounded upper on its sole, under the ankle
+  for (const b of ["ftL", "ftR"]) { const p = R.parts.find((q) => q.bone === b); if (!p) continue; const jx = affInv(partBind(R, p))[4]; for (const c of [0, 180]) s = endShoeAt(s, id, p.node, akey(c, 0), jx, c === 180); }
   // the far foot at the side views (a walk's passing shoe): below the near foot (☰ Layer) at level 45 / 90
   // (the side views show one fixed side far - 270 is drawn as 90 mirrored - and for Ben that is the right foot)
   { const fa = R.parts.find((p) => p.bone === "ftR")?.node, fb = R.parts.find((p) => p.bone === "ftL")?.node;
@@ -93,11 +97,26 @@ function soleAt(s: Scene, id: Id, ft: Id, key: string, lk = 0.85, wk = 0.55, up 
   s = addPointShape(s, ft, key, roundRectD(cx - W / 2, cy - L / 2, W, L, W * 0.48), sole, "Sole " + key, 0);      /* one per point (the id is made from the name) */
   return addPointShape(s, ft, key, roundRectD(cx - W * 0.36, cy - L * 0.4, W * 0.72, L * 0.8, W * 0.34), upper, "Sole tread " + key, 1);
 }
+// the shoe end-on (toes at the camera, or the heel from behind): the side-shoe shapes hidden at this point (Sprite) and an upper + sole
+// drawn in the shoe's own colours, centred under the ankle (jx), standing on the sole line of the drawing
+function endShoeAt(s: Scene, id: Id, ft: Id, key: string, jx: number, back: boolean): Scene {
+  const b = boxOf(s, ft, true); if (!b) return s;
+  const shp = shapesOf(s, ft).filter((n) => !(n.extra as { a3only?: number } | undefined)?.a3only), fills = shp.map((n) => n.fill).filter((f): f is { type: "solid"; color: string } => !!f && (f as { type: string }).type === "solid");
+  const lum = (c: string) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11; };
+  const upper = fills.slice().sort((p, q) => lum(p.color) - lum(q.color))[0] ?? { type: "solid", color: "#eba65b" }, sole = fills.slice().sort((p, q) => lum(q.color) - lum(p.color))[0] ?? { type: "solid", color: "#f5d272" };
+  const nodes = { ...s.nodes }; for (const n of shp) { const ex = (n.extra ?? {}) as { a3d?: Record<string, string>; a3e?: Record<string, number> }; nodes[n.id] = { ...n, extra: { ...ex, a3d: { ...(ex.a3d ?? {}), [key]: "" }, a3e: { ...(ex.a3e ?? {}), [key]: 1 } } } as never; }
+  s = setMethod({ ...s, nodes }, id, ft, "sprite", key);
+  const h = b.y1 - b.y0, W = 0.9 * (b.x1 - b.x0), sh = 0.3 * h, top = b.y0 + 0.05 * h, y1 = b.y1, ub = y1 - sh * 0.6;
+  const k = 0.5523, r = W / 2, cx = jx;      /* the upper: a dome (round toe / heel) down to the sole */
+  const dome = `M ${cx - r} ${ub} V ${top + r * 0.9} C ${cx - r} ${top + r * 0.9 - r * 0.9 * k} ${cx - r * k} ${top} ${cx} ${top} C ${cx + r * k} ${top} ${cx + r} ${top + r * 0.9 - r * 0.9 * k} ${cx + r} ${top + r * 0.9} V ${ub} Z`;
+  s = addPointShape(s, ft, key, roundRectD(cx - r * 1.08, y1 - sh, r * 2.16, sh, sh * 0.45), sole, (back ? "Heel sole " : "Toe sole ") + key, 0);
+  return addPointShape(s, ft, key, dome, upper, (back ? "Heel " : "Toe ") + key, 1);
+}
 const roundRectD = (x: number, y: number, w: number, h: number, r: number) => { const k = 0.5523 * r; return `M ${x + r} ${y} H ${x + w - r} C ${x + w - r + k} ${y} ${x + w} ${y + r - k} ${x + w} ${y + r} V ${y + h - r} C ${x + w} ${y + h - r + k} ${x + w - r + k} ${y + h} ${x + w - r} ${y + h} H ${x + r} C ${x + r - k} ${y + h} ${x} ${y + h - r + k} ${x} ${y + h - r} V ${y + r} C ${x} ${y + r - k} ${x + r - k} ${y} ${x + r} ${y} Z`; };
 const ellipseD = (cx: number, cy: number, rx: number, ry: number) => { const k = 0.5523; return `M ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * k} ${cx - rx * k} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * k} ${cy - ry} ${cx + rx} ${cy - ry * k} ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * k} ${cx + rx * k} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * k} ${cy + ry} ${cx - rx} ${cy + ry * k} ${cx - rx} ${cy} Z`; };
-function boxOf(s: Scene, part: Id): Box | null {
+function boxOf(s: Scene, part: Id, own = false): Box | null {      // own = only the part's own drawing (not the point-only shapes added here)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const n of shapesOf(s, part)) for (const p of geomToPaths(n.geom)) for (const v of p.nodes) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+  for (const n of shapesOf(s, part)) if (!own || !(n.extra as { a3only?: number } | undefined)?.a3only) for (const p of geomToPaths(n.geom)) for (const v of p.nodes) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
 // ✎ a drawing of its own at one point (a3only): a new shape inside the part (a group), at position `at` among its children (0 = behind)

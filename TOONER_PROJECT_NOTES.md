@@ -2423,6 +2423,9 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - Kneel 0: the kneeling foot's point ▼0 no longer hides the foot: side shoe hidden there, a drawn shoe tip (soleAt, one shape per
     point - the first version shared one id across points and only the last survived), ☰ under its own thigh = the tip peeks out under
     the knee. Example 27 now uses a plain Ben on both sides (the Ready-made Ben has the fix made).
+  - Front / back shoes (ref: toes at the camera): benSetup endShoeAt at the feet's level points 0 and 180 - side shoe hidden (Sprite),
+    a dome upper (0.9 of the shoe length wide) on a sole band (0.3 of its height), under the ankle (partBind jx). boxOf(own) leaves
+    out the point-only shapes (the first try measured the toe tip too and made pillars). Standing / walk front + back change with it.
   - Still differs from the ref: front-view shoes stay Ben's drawn side shoes (ref: toes at the camera); Kneel 0 kneeling leg ends flat
     (ref: knee on the ground + toe); Kneel 180 notch on the kneeling leg; the profile keeps Ben's front face outline.
 
