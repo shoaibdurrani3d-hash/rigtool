@@ -17,7 +17,7 @@ import { apply360, aparse, layer360, restore360, rowOf } from "./angle360";
 import { exprOut, FEATS, mergeFrameKeys, propOf, type FaceFx } from "./faceSetup";
 import { lipFk, withLip } from "./lips";
 import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
-import { affInv, affMul, affOf, geomBox, type Aff } from "./geom";
+import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
 import { SLOT, isSpriteSlot, placeSprite, spriteOf, spriteSetOf } from "./sprites";
 
@@ -738,13 +738,13 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // 3D-A outlines first (each part's point drawing at its place), so the skin below bends the point drawing of a bending part
     const places = new Map<Id, [number, number]>(), F3 = pads ? boneFacing(rig, a) : null;
     if (pads) for (const p of rig.parts) {
-      const pad = pads[p.node], f = pad ? F3!.get(p.bone) : undefined; if (!pad || !f) continue;
-      const at: [number, number] = rig0.a3ed?.part === p.node ? aparse(rig0.a3ed.key) : [f.a, rowOf(f.tow)]; places.set(p.node, at);
+      const pad = pads[p.node], f = pad ? F3!.get(p.bone) : undefined; if (!pad || !f) continue; const fr = (pad.rowBy && F3!.get(pad.rowBy)) || f;
+      const at: [number, number] = rig0.a3ed?.part === p.node ? aparse(rig0.a3ed.key) : [f.a, rowOf(fr.tow)]; places.set(p.node, at);
       apply360(get, put, p.node, pad, at[0], at[1], 0, 0, (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, rig0.a3ed?.part === p.node, "outline");
     }
     // smooth binding: skinned parts bend with every bone they follow (core/skin.ts)
     if (rig.parts.some((p) => p.skin?.bones.length)) {
-      const RM = poseBones({ ...rig, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, a);
+      const RM = poseBones({ ...rig, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, a), FA = rig.parts.some((p) => p.skin?.hideAway) ? boneFacing(rig, a) : null;
       const sb = (id: string): SkinBone | null => { const b = rig.bones.find((q) => q.id === id), m = M.get(id), r = RM.get(id); if (!b || !m || !r) return null; return { id, D: affMul(m, affInv(r)), h: [r[4], r[5]], t: boneTip(r, restAt(b, ev.get(id)?.a ?? a).len) }; };
       for (const p of rig.parts) {
         if (!p.skin?.bones.length) continue;
@@ -754,7 +754,10 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         const order = chainOf(rig.bones, bones.map((q) => q.id)), byId = new Map(bones.map((q) => [q.id, q])), o = bendOpts(p.skin);
         let chain: BendChain | undefined;
         if (order) {
-          const cb = order.map((q) => byId.get(q)!), lens = cb.map((q) => Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1]));
+          // 3D-A (skin.hideAway): a lower bone pointing (almost) straight away from the camera is behind its joint - its stretch of the
+          // outline shrinks into the joint instead of showing its end (the cuff) edge-on beside the knee / elbow
+          const cb = order.map((q, i) => { const sbn = byId.get(q)!, tw = i > 0 && FA ? FA.get(q)?.tow ?? 0 : 0, c = Math.max(0, Math.min(1, (-tw - 0.7) / 0.25)); if (c <= 0) return sbn;
+            const sc = 1 - 0.97 * c * c * (3 - 2 * c), P = affApply(sbn.D, sbn.h[0], sbn.h[1]); return { ...sbn, D: affMul([sc, 0, 0, sc, P[0] - sc * P[0], P[1] - sc * P[1]], sbn.D) }; }), lens = cb.map((q) => Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1]));
           if (cb.every((q, i) => i === 0 || Math.hypot(cb[i - 1].t[0] - q.h[0], cb[i - 1].t[1] - q.h[1]) <= Math.max(1, 0.03 * lens[i])) && lens.every((q) => q > 1e-6))
             chain = { c: cb.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(lens, order.slice(1).map((q) => o.zones[q])), r: roundOf(o.smooth), keep: o.keep };
           // 3D-A hip / shoulder joint (skin.hip = the part above the joint, as a fraction of the first bone): that top follows the PARENT

@@ -28,6 +28,7 @@ export const setXf = (s: Scene, charId: Id, partId: Id, key: string, xf: HXf | n
 export const setDv = (s: Scene, charId: Id, partId: Id, key: string, dv: number[] | null): Scene => setPad(s, charId, partId, (p) => setPoint(p, key, (q) => { if (!dv) { const { dv: _d, ...rest } = q; void _d; return rest; } return { ...q, dv }; }));
 export const setWeight = (s: Scene, charId: Id, partId: Id, key: string, w: number): Scene => setPad(s, charId, partId, (p) => setPoint(p, key, (q) => ({ ...q, w })));
 export const setLay = (s: Scene, charId: Id, partId: Id, key: string, lay: APoint["lay"] | null): Scene => setPad(s, charId, partId, (p) => setPoint(p, key, (q) => { if (!lay) { const { lay: _l, ...rest } = q; void _l; return rest; } return { ...q, lay }; }));
+export const setRowBy = (s: Scene, charId: Id, partId: Id, bone: string | null): Scene => setPad(s, charId, partId, (p) => { const { rowBy: _r, ...rest } = p; void _r; return bone ? { ...rest, rowBy: bone } : rest; });
 export const setMask = (s: Scene, charId: Id, partId: Id, mask: APad["mask"] | null): Scene => setPad(s, charId, partId, (p) => { if (!mask) { const { mask: _m, ...rest } = p; void _m; return rest; } return { ...p, mask }; });
 export function setGrid(s: Scene, charId: Id, partId: Id, g: HGrid): Scene {      // changing the lattice kind keeps every point's shape
   return setPad(s, charId, partId, (p) => { const from = gridOfPad(p); if (from === g) return p; return { ...p, grid: g, pts: Object.fromEntries(Object.entries(p.pts).map(([k, q]) => [k, q.dv ? { ...q, dv: resampleDv(from, q.dv, g) } : q])) }; });
@@ -145,7 +146,7 @@ export function drawInto(s: Scene, charId: Id, partId: Id, key: string, strokes:
 // ---- which test poses use a point (the part's nearest point there) ----
 export function nearestPoint(pad: APad, col: number, row: number): string { return zone({ ...pad, pts: {} }, col, row, () => true) ?? akey(0, 0); }
 export function placeOf(r: Rig, partId: Id): [number, number] | null {
-  const p = r.parts.find((q) => q.node === partId); if (!p) return null; const { a } = viewSide(r.view), f = boneFacing(withPins(viewRig(r), a), a).get(p.bone); return f ? [f.a, rowOf(f.tow)] : null;
+  const p = r.parts.find((q) => q.node === partId); if (!p) return null; const { a } = viewSide(r.view), F = boneFacing(withPins(viewRig(r), a), a), f = F.get(p.bone), rb = r.a360?.[partId]?.rowBy, fr = (rb && F.get(rb)) || f; return f && fr ? [f.a, rowOf(fr.tow)] : null;
 }
 export { poseBones, affApply };
 
@@ -153,14 +154,17 @@ export { poseBones, affApply };
 export interface A3Profile { kind: "tooner-a360"; v: 1; parts: Record<string, { pad: APad; shapes: { a3d?: Record<string, string>; a3e?: Record<string, 1>; a3only?: 1 }[] }> }
 export function exportProfile(s: Scene, charId: Id): A3Profile {
   const r = rigOf(s.nodes[charId]), parts: A3Profile["parts"] = {};
-  for (const p of r?.parts ?? []) { const pad = r!.a360?.[p.node]; if (!pad) continue; parts[p.bone] = { pad: { ...pad, mask: undefined, pts: Object.fromEntries(Object.entries(pad.pts).map(([k, q]) => [k, { ...q, lay: undefined }])) }, shapes: shapesOf(s, p.node).map((n) => { const ex = (n.extra ?? {}) as SEx; return { ...(ex.a3d ? { a3d: ex.a3d } : {}), ...(ex.a3e ? { a3e: ex.a3e } : {}), ...(ex.a3only ? { a3only: 1 as const } : {}) }; }) }; }
+  for (const p of r?.parts ?? []) { const pad = r!.a360?.[p.node]; if (!pad) continue; const boneOf = (node: Id) => r!.parts.find((x) => x.node === node)?.bone; parts[p.bone] = { pad: { ...pad, mask: pad.mask && boneOf(pad.mask.by) ? { ...pad.mask, by: "bone:" + boneOf(pad.mask.by) } : undefined, pts: Object.fromEntries(Object.entries(pad.pts).map(([k, q]) => [k, { ...q, lay: q.lay && boneOf(q.lay.part) ? { ...q.lay, part: "bone:" + boneOf(q.lay.part) } : undefined }])) }, /* other parts by their bone (ids differ between characters) */ shapes: shapesOf(s, p.node).map((n) => { const ex = (n.extra ?? {}) as SEx; return { ...(ex.a3d ? { a3d: ex.a3d } : {}), ...(ex.a3e ? { a3e: ex.a3e } : {}), ...(ex.a3only ? { a3only: 1 as const } : {}) }; }) }; }
   return { kind: "tooner-a360", v: 1, parts };
 }
 export function importProfile(s: Scene, charId: Id, prof: A3Profile): { scene: Scene; n: number } {
   const r = rigOf(s.nodes[charId]); if (!r || prof?.kind !== "tooner-a360") return { scene: s, n: 0 }; let out = s, n = 0;
   for (const [bone, q] of Object.entries(prof.parts ?? {})) {
     const p = r.parts.find((x) => x.bone === bone && s.nodes[x.node]); if (!p) continue; n++;
-    out = setPad(out, charId, p.node, () => q.pad);
+    const nodeOf = (ref: string) => (ref.startsWith("bone:") ? r.parts.find((x) => x.bone === ref.slice(5) && s.nodes[x.node])?.node : ref);
+    const pts = Object.fromEntries(Object.entries(q.pad.pts).map(([k, pt]) => { const lp = pt.lay && nodeOf(pt.lay.part); return [k, { ...pt, lay: pt.lay && lp ? { ...pt.lay, part: lp } : undefined }]; }));
+    const mb = q.pad.mask && nodeOf(q.pad.mask.by);
+    out = setPad(out, charId, p.node, () => ({ ...q.pad, pts, mask: q.pad.mask && mb ? { ...q.pad.mask, by: mb } : undefined }));
     shapesOf(out, p.node).forEach((sh, i) => { const src = q.shapes[i]; if (!src) return; const { a3d: _a, a3e: _e, a3only: _o, a3g: _g, ...ex } = (sh.extra ?? {}) as SEx & Record<string, unknown>; void _a; void _e; void _o; void _g; out = putShape(out, { ...out.nodes[sh.id], extra: { ...ex, ...src } as never }); });
   }
   return { scene: out, n };

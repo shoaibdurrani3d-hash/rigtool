@@ -2381,6 +2381,11 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   From straight behind the thigh points away and folds to nothing on screen (the chain hairpins into lumps): the link fades out between
   ~140 and ~160 deg (syn D blended to the thigh's). The seat pen tuck and a 180 pen pull were tried and dropped (the pull made hooks).
   Ben's Sit points keep only the Layer (leg below the body).
+- Kneeling feet (#1-3) done: APad.rowBy (a pad's row from another bone - Ben's feet by their shin: a foot on its toes behind a kneeling
+  shin is not a standing foot); Hide and the Transform of a point with Weight < 100 % SWITCH in its zone instead of blending (so a walk's
+  back swing, shin at 0.77, is not caught by the kneel's points at 1.0 / 0.88); Skin.hideAway: a lower bone pointing straight away from
+  the camera shrinks into its joint (no cuff sliver beside the knee). Ben: feet ▼ 0 / 45 hidden (Weight 0.25), ▲ 135 / 180 the shoe
+  end-on (width 50 %, turned -90, above the leg, Weight 0.25); hideAway on legs and arms. Save / Load profile now keeps Layer and Mask by bone.
 
 ### 3D-A 2026-12-14: 360 Angle Creator for every part (owner: "yes build 3D-A as drawn"; mockup scratchpad m3a/3D-A-mockup-1/2)
 - CTA's 360 system for every part of a 3D-motion character, both CTA methods (owner correction: Sprite swap + Smooth path morph with

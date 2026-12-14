@@ -24,7 +24,7 @@ import { isSpriteSlot } from "./sprites";
 export type ALayout = "quick" | "std" | "fine" | "full";
 export type AMethod = "smooth" | "sprite";
 export interface APoint { xf?: HXf; dv?: number[]; m?: AMethod; w?: number; lay?: { rel: "above" | "below"; part: Id }; gen?: 1 }      // gen = its drawings were made by ⚡ Generate (not edited yet)
-export interface APad { layout: ALayout; method: AMethod; grid?: HGrid; pts: Record<string, APoint>; mask?: { by: Id; out?: boolean } }
+export interface APad { layout: ALayout; method: AMethod; grid?: HGrid; pts: Record<string, APoint>; mask?: { by: Id; out?: boolean }; rowBy?: string }      // rowBy = the bone whose direction picks the row (a foot by its shin: on its toes behind a kneeling shin is not a standing foot); default its own
 export interface A3Ed { part: Id; key: string }      // the point being edited in the creator (the part shows exactly that point; edits go there)
 export const A3_LAYOUTS: ALayout[] = ["quick", "std", "fine", "full"];
 export const A3_LAYOUT_NAME: Record<ALayout, string> = { quick: "Quick 5", std: "5 × 3 (+ toward / away)", fine: "9 × 3", full: "Full 360" };
@@ -66,8 +66,12 @@ export function zone(pad: APad, col: number, row: number, ok: (k: string, p: APo
 
 // ---- Transform + Deform blended over the pad (a point not set = nothing) ----
 export function xfAt(pad: APad, col: number, row: number): Full {
+  // a point with Weight under 100 % SWITCHES its Transform in its zone (a kneeling foot turned under the knee, not half turned in a walk);
+  // the others blend
+  const sw = (p: APoint | undefined) => !!p?.xf && (p.w ?? 1) < 1, zk = Object.values(pad.pts).some(sw) ? zone(pad, col, row, () => true) : null;
+  if (zk && sw(pad.pts[zk])) return full(pad.pts[zk]!.xf);
   let o: Full = { ...ZERO, sx: 0, sy: 0 }, tw = 0;
-  for (const q of corners(pad, col, row)) { const f = full(pad.pts[q.k]?.xf); o = { x: o.x + f.x * q.w, y: o.y + f.y * q.w, r: o.r + f.r * q.w, sx: o.sx + f.sx * q.w, sy: o.sy + f.sy * q.w, h: o.h + f.h * q.w }; tw += q.w; }
+  for (const q of corners(pad, col, row)) { const f = full(sw(pad.pts[q.k]) ? undefined : pad.pts[q.k]?.xf); o = { x: o.x + f.x * q.w, y: o.y + f.y * q.w, r: o.r + f.r * q.w, sx: o.sx + f.sx * q.w, sy: o.sy + f.sy * q.w, h: o.h + f.h * q.w }; tw += q.w; }
   return tw > 0 ? { x: o.x / tw, y: o.y / tw, r: o.r / tw, sx: o.sx / tw, sy: o.sy / tw, h: o.h / tw } : ZERO;
 }
 export const xfPoint = (pad: APad, k: string): Full => full(pad.pts[k]?.xf);
@@ -162,8 +166,8 @@ export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneN
     }
   }
   // Transform round the joint (hide = the whole part out of sight here)
-  const o = xfAt(pad, col, row);
-  if (o.h >= 0.5) { const p2 = get(partId)!; if (p2.visible) put({ ...p2, visible: false, extra: { ...((p2.extra as object) ?? {}), a3h: 1 } as never }); return; }
+  const o = xfAt(pad, col, row), hk = zone(pad, col, row, () => true);      // Hide switches at the Weight line (like a sprite / the order), it does not blend
+  if (hk && (pad.pts[hk]?.xf?.h ?? 0) >= 0.5) { const p2 = get(partId)!; if (p2.visible) put({ ...p2, visible: false, extra: { ...((p2.extra as object) ?? {}), a3h: 1 } as never }); return; }
   if (!isZero({ ...o, h: 0 })) { const p2 = get(partId)!; put({ ...p2, t: decomposeT(affMul(affOf(p2.t), xfAff(o, jx, jy))) }); }
 }
 // 3) the draw order: a part placed above / below another part in the zone of the points that say so
