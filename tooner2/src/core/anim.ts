@@ -33,7 +33,8 @@ export const newAnim = (): Anim => ({ fps: 24, frames: 120, tracks: {} });
 
 // ---- property access ----
 export function getProp(n: SceneNode, p: string): number | string | undefined {
-  if (p === "rig.lock") return getRigLock(n);      // 3D-6: which hands / feet are locked (a hold key)
+  if (p === "rig.lock") return getRigLock(n);
+  if (p === "rig.lay") { const r = rigOf(n); return r ? r.lay ?? "" : undefined; }      // 3D-8 layer keys (a hold key)      // 3D-6: which hands / feet are locked (a hold key)
   if (p.startsWith("rig.")) return getRigProp(n, p);      // a character's view + bone turns (C1)
   if (p.startsWith("face.")) return getFaceProp(n, p);      // face rig sliders (C6)
   if (p.startsWith("t.")) return n.t[p.slice(2) as keyof SceneNode["t"]];
@@ -53,6 +54,7 @@ export function orderedChildren(children: Id[], v: string): Id[] {
 }
 export function setProp(n: SceneNode, p: string, v: number | string): SceneNode {
   if (p === "rig.lock") return typeof v === "string" ? setRigLock(n, v) : n;
+  if (p === "rig.lay") { const r = rigOf(n); if (!r || typeof v !== "string" || (r.lay ?? "") === v) return n; return { ...n, extra: { ...(n.extra as object), rig: { ...r, lay: v || undefined } } as never }; }
   if (p.startsWith("rig.")) return typeof v === "number" ? setRigProp(n, p, v) : n;
   if (p.startsWith("face.")) return typeof v === "number" ? setFaceProp(n, p, v) : n;
   if (p.startsWith("t.")) return { ...n, t: { ...n.t, [p.slice(2)]: v as number } };
@@ -277,7 +279,7 @@ const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene =
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
 // values that switch instead of blending: a hand / foot sprite (rig.p.<part>)
-const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.hf.") || p.startsWith("rig.x.") || p === "rig.lock" || p === "rig.fh" || p === "p.sprOn" || p === ORDER || p === "rig.lip";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
+const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.hf.") || p.startsWith("rig.x.") || p === "rig.lock" || p === "rig.lay" || p === "rig.fh" || p === "p.sprOn" || p === ORDER || p === "rig.lip";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
   const tr = { ...(s.anim?.tracks[id] ?? {}) };
   if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: holdProp(p) ? "hold" : "linear" }]; }

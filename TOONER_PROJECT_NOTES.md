@@ -2497,6 +2497,25 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### 3D-8 2026-12-15: Layer Editor - layer keys on rigged characters (owner: "Start 3D-8 Layer Editor, show me the mockup first" -> "ok build 3D-8 as shown"; mockup tests/browser/mockups-3d8-layers.html; questions not answered -> my proposals: Alt+L, Move the whole limb on)
+- Model: rig.lay = the layer keys' value, a hold key "rig.lay" (anim.ts getProp / setProp + holdProp): entries "ids+ids|op" joined by ";"
+  (op top / bottom / above=<part> / below=<part>; the ids move together keeping their own order). rig.ts parseLay / fmtLay / applyLay;
+  applied LAST in applyRigs (after the view order, depthOrder, layer360, the 360 head order). The order before the layer keys is kept on
+  the character node (extra.lbase { base, at }, like h3c) - needed because at the front view the auto order starts from the current
+  children: without it Release never came back (found by the unit test).
+- core/layerKeys.ts: limbParts (an arm + its hand, a leg + its foot: parts on bones of the same limb), drawnOrder, layValue (front = above
+  the next part above it, back = below the next one below, top / bottom, release), placeValue (a dragged row), keyLay (the first key also
+  keys frame 0 as it was), layerMove, describeLay (words for the list / timeline), heldBy.
+- UI ui/layerEditor.tsx: window "lay" ⧉ Layer Editor (Character + Animate, Alt+L, rail, ⧉ in the 2D Motion Key Editor): the parts front at
+  the top with auto / held, click = pick (selects the part), drag a row onto another = just in front of it, Send to Front / Back, Move to
+  Top / Bottom, Release, Release All, Move the whole limb (localStorage t2.layWhole). Timeline: "⧉ Layer keys" row (kind laykeys) with
+  named pills (click / drag / right-click delete). Guide ch-layer; example 31 (hands behind his back with a Bottom key at 12, Release All
+  at 36, crossed arms + Send to Front on Arm R at 54).
+- Tests: unit layerKeys (3); 13 related unit files pass (91 tests). App checked with a playwright script (not a test): Alt+L, rows, Top on one hand
+  (whole limb off), Release All, drag a row, pills; no page errors.
+- Honest note kept from the mockup: at 45 deg the auto order already draws arms crossing the body right; layer keys are for what auto
+  cannot know (front / behind in a 2D pose) and wrong cases in scenes. Not done: per-view layer keys.
+
 ### 3D-7 2026-12-15: Sprite Editor + Hand tab + Hand Pose Editor for sprite hands (owner: "Start 3D-7 Sprite Editor, show me the mockup first" -> "ok build 3D-7 as shown"; mockup tests/browser/mockups-3d7-sprites.html; the 3 questions not answered -> my proposals: Alt+S / Alt+H, Auto Hand Flip on, my gesture sorting)
 - Model: a hand / foot's "elements" = its point-only drawings named by element (Ben's sheet shapes <part>_sheet_<tag>_<i>, or extra.el
   made in the editor; sprites.elOfShape / elTag) + the part's sprite list (library / SVG / own; new ref kind { sheet: name } = one of its

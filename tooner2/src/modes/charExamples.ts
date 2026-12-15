@@ -7,6 +7,7 @@ import { applyPose, newAnim, setKey } from "../core/anim";
 import { applyRigs, poseBones, rigOf, setPartSkin, setRig, twoAngles, viewSide, withPins, lockPoint, type Rig } from "../core/rig";
 import * as RK from "../core/rigKeys";
 import * as SE from "../core/spriteEls";
+import * as LK from "../core/layerKeys";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
 import { addProp } from "../core/props";
@@ -556,6 +557,23 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "SPRITE EDITOR (Alt+S) + HAND POSE EDITOR (Alt+H) - 0-30: a punch, his right hand keyed to Fist at 12 (Ben's sheet drawing; the 🖐 Sprites row says Fist), Auto at 30.\n36-58: a wave with NO hand key - Auto Hand Flip (Import 3D Motion › Hand) shows his Palm because the palm turns to the camera. 62-84: a thumbs up - library hand 34 (Sign) on his\nleft hand. Select Ben › Alt+S: every drawing of the hand, click one = a key; Alt+H: Hands Facing, gestures by style.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
     return { scene: applyPose(s, 22), select: id }; } },
+  { id: "layers", title: "31 · Layer Editor: Ben puts his hands behind his back (a Bottom key), then crosses his arms and swaps the top one", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 72 } };
+    const a = addLayeredCharacter(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.5, y: s.frame.h * 0.97, sx: (s.nodes[id].t.sx ?? 1) * 0.85, sy: (s.nodes[id].t.sy ?? 1) * 0.85 } } } };
+    s = setRig(applyRigs(s), id, (r) => ({ ...r, view: 0 }));
+    const pose = (f: number, k: number, x: number, y: number) => { for (const [p, v] of [["rig.r.uaR", -x * k], ["rig.r.faR", -y * k], ["rig.r.uaL", x * k], ["rig.r.faL", y * k]] as const) s = setKey(s, id, p, f, v); };
+    // 0-24: the hands go from his sides to behind his back - one Move to Bottom key on both arms (whole limbs) at 12, when they pass his hips
+    pose(0, 0, 12, 95); pose(24, 1, 12, 95); pose(30, 1, 12, 95);
+    const kid = (n: string) => (s.nodes[id] as { children: string[] }).children.find((c) => s.nodes[c]?.name === n)!;
+    s = LK.layerMove(applyPose(s, 12), id, kid("arm_L"), "bottom", 12, true).scene; s = LK.layerMove(applyPose(s, 12), id, kid("arm_R"), "bottom", 12, true).scene;
+    // 36-72: Release, then the arms cross on his chest; at 54 Send to Front on Arm R: the right forearm over the left
+    pose(36, 0, 12, 95); pose(46, 1, 20, 125); pose(72, 1, 20, 125);
+    s = LK.keyLay(s, id, 36, "");
+    s = LK.layerMove(applyPose(s, 54), id, kid("arm_R"), "front", 54, true).scene;
+    s = note(s, "LAYER EDITOR (Alt+L) - 0-30: his hands go behind his back: the same 2D pose as arms crossed on his belly, so a ⤓ Move to Bottom key on both arms at 12\n(Move the whole limb: arm + hand) says 'behind'. 36: ↺ Release All. 46-72: arms crossed; at 54 ▲ Send to Front on Arm R puts the right forearm over the left.\nThe ⧉ Layer keys row says what each key does. Select Ben › Alt+L: the parts front to back, auto or held.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
+    return { scene: applyPose(s, 24), select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

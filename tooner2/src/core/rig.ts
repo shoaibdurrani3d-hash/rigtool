@@ -71,7 +71,7 @@ export const HF_NAMES = ["", "Up", "Down", "Flip", "Up Flip", "Down Flip"];
 export interface IkOpts { on?: boolean; eeRot?: boolean; keepAngle?: boolean; stretch?: boolean; keepBend?: boolean }
 export const ikOn = (r: Rig) => r.ik?.on !== false;
 export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
-export interface Rig { a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; hf?: Record<Id, number>; hand?: HandOpts; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -916,8 +916,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const k0 = cur.children, o: Partial<Record<Slot, Id[]>> = { 0: k0 }; for (const q of SLOTS) if (q !== 0) { const v = autoOrder(rig0, q, k0); if (v) o[q] = v; }
       if (Object.keys(o).length > 1) { ordAll = o; cur = { ...cur, extra: { ...(cur.extra as object), rig: { ...rigS, order: o } } as never }; put(cur); }
     }
-    const ord = ordAll?.[slot], h3c = (cur.extra as { h3c?: { base: Id[]; at: Id[] } } | undefined)?.h3c;
-    let kids = !ord?.length && h3c && h3c.at.length === cur.children.length && h3c.at.every((q, i) => q === cur.children[i]) ? h3c.base : cur.children;      // F2: the drawing's own order under a head-turn order
+    const ord = ordAll?.[slot], h3c = (cur.extra as { h3c?: { base: Id[]; at: Id[] } } | undefined)?.h3c, lb = (cur.extra as { lbase?: { base: Id[]; at: Id[] } } | undefined)?.lbase;
+    const c0 = lb && lb.at.length === cur.children.length && lb.at.every((q, i) => q === cur.children[i]) ? lb.base : cur.children;      // 3D-8: the order before the layer keys moved it (so Release = auto again)
+    let kids = !ord?.length && h3c && h3c.at.length === c0.length && h3c.at.every((q, i) => q === c0[i]) ? h3c.base : c0;      // F2: the drawing's own order under a head-turn order
     if (ord?.length) {      // parts added later (props, drawings) go just above a part on the same bone
       const rank = new Map(ord.map((q, i) => [q, i])), boneRank = new Map<string, number>();
       for (const p of rig.parts) { const k = rank.get(p.node); if (k !== undefined) boneRank.set(p.bone, Math.max(boneRank.get(p.bone) ?? -1, k)); }
@@ -932,6 +933,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (moved || h3c) { cur = { ...cur, extra: (moved ? { ...rest, h3c: { base: kids, at: k2 } } : rest) as never }; put(cur); }
       kids = k2;
     }
+    { const k2 = rig0.lay ? applyLay(kids, rig0.lay) : kids, moved = k2.some((k, i) => k !== kids[i]);      // 3D-8 layer keys: on top of the auto order (the order before them kept on the node)
+      if (moved || lb) { const { lbase: _l, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _l; cur = { ...cur, extra: (moved ? { ...rest, lbase: { base: kids, at: k2 } } : Object.keys(rest).length ? rest : undefined) as never }; put(cur); }
+      kids = k2; }
     if (kids.some((k, i) => k !== cur.children[i])) put({ ...cur, children: kids });
     // per-view clipping (Views studio ✂): the part / shape is cut by another one in this view (the renderer's mask; the cutter stays drawn)
     const masks = pads ? Object.fromEntries(Object.entries(pads).filter(([, q]) => q.mask).map(([pid, q]) => [pid, { by: q.mask!.by, out: q.mask!.out }])) : {};
@@ -1028,6 +1032,21 @@ export function lockPoint(rig: Rig, endId: string): Pin | null {
 }
 // 3D-6 the locks as one keyable value: the locked hands / feet ("ftL,ftR"); a lock keeps its keyed point (rig.pin.*), else where it is now
 export const getRigLock = (n: SceneNode): string | undefined => { const r = rigOf(n); return r ? Object.keys(r.pins ?? {}).sort().join(",") : undefined; };
+// 3D-8 Layer Editor: layer keys ("rig.lay", a hold key) = moves applied in turn on the auto draw order. Each entry: parts (moved together,
+// keeping their own order) | top / bottom / above=<part> / below=<part>, entries joined by ";" (e.g. "armL+handL|bottom;armR+handR|above=armL")
+export interface LayEntry { ids: Id[]; op: string }
+export const parseLay = (v: string | undefined): LayEntry[] => (v ?? "").split(";").filter(Boolean).map((e) => { const [a, op] = e.split("|"); return { ids: (a ?? "").split("+").filter(Boolean), op: op ?? "" }; }).filter((e) => e.ids.length && e.op);
+export const fmtLay = (L: LayEntry[]): string => L.map((e) => e.ids.join("+") + "|" + e.op).join(";");
+export function applyLay(kids: Id[], v: string): Id[] {
+  let out = [...kids];
+  for (const e of parseLay(v)) {
+    const g = out.filter((k) => e.ids.includes(k)); if (!g.length) continue; const rest = out.filter((k) => !e.ids.includes(k));
+    let at = -1; if (e.op === "top") at = rest.length; else if (e.op === "bottom") at = 0;
+    else if (e.op.startsWith("above=")) { const i = rest.indexOf(e.op.slice(6)); if (i >= 0) at = i + 1; } else if (e.op.startsWith("below=")) { const i = rest.indexOf(e.op.slice(6)); if (i >= 0) at = i; }
+    if (at >= 0) out = [...rest.slice(0, at), ...g, ...rest.slice(at)];
+  }
+  return out;
+}
 export function setRigLock(n: SceneNode, v: string): SceneNode {
   const r = rigOf(n); if (!r) return n; const want = v.split(",").filter((e) => r.bones.some((b) => b.id === e)); if (want.join(",") === getRigLock(n)) return n;
   const pins: Record<string, Pin> = {}; for (const e of want) { const q = r.pinv?.[e] ?? r.pins?.[e] ?? lockPoint(r, e); if (q) pins[e] = q; }

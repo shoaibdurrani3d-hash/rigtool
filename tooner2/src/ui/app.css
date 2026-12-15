@@ -1201,3 +1201,9 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .hp-facing, .hp-styles, .hp-apply { display: flex; } .hp-facing button, .hp-styles button, .hp-apply button { flex: 1; }
 .m3-hand { display: flex; flex-direction: column; gap: 5px; } .m3-hand h5 { margin: 6px 0 0; } .m3-hand .ced-row { display: flex; gap: 6px; align-items: center; } .m3-hand .ced-row > span:first-child { width: 86px; color: var(--dim); } .m3-hand .ced-seg { flex: 1; display: flex; } .m3-hand .ced-seg button { flex: 1; }
 .spk-pill { position: absolute; top: 3px; height: 15px; line-height: 15px; padding: 0 5px; border-radius: 8px; background: #ffcf4a; color: #222; font-size: 10px; white-space: nowrap; pointer-events: none; z-index: 1; } .spk-pill.a { background: #9aa0ad; }
+/* 3D-8 Layer Editor */
+.lay-win { display: flex; flex-direction: column; gap: 6px; font-size: 12px; } .lay-note, .lay-foot { margin: 0; font-size: 11.5px; }
+.lay-list { background: #1b1b22; border: 1px solid #3d3d4a; border-radius: 5px; user-select: none; }
+.lay-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid #2a2a33; cursor: pointer; } .lay-row:hover { background: #262a35; } .lay-row.on { background: #203a66; } .lay-row.drop:hover { box-shadow: inset 0 2px 0 #ffcf4a; }
+.lay-grip { color: #777; cursor: grab; } .lay-sw { width: 14px; height: 14px; border-radius: 3px; flex: none; } .lay-st { margin-left: auto; font-size: 11px; color: #9a9aad; } .lay-st.k { color: #ffcf4a; font-weight: 700; }
+.lay-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; } .lay-whole i { font-style: normal; }
