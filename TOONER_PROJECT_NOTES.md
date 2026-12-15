@@ -2497,6 +2497,32 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### 3D-6 2026-12-15: 2D Motion Key Editor for rigged characters (owner: "Start 3D-6 Motion Key Editor, show me the mockup first" -> "ok build 3D-6 as shown"; mockup tests/browser/mockups-3d6-motionkey.html)
+- CTA's 2D Motion Key Editor for Ben-type rigs (the older P6 "Motion Key Editor (P)" in ui/motionKey.tsx is for Bone Editor bones; unchanged).
+- Core (core/rig.ts): locks = pins made keyable. Pin {x, y, z?, r?} in character space (r = the end bone's angle); rig.pins = active
+  locks, rig.pinv = their keyed points. Props: "rig.lock" (string, hold key: sorted lock ids), "rig.pin.<end>.x/y/z/r", "rig.mx./rig.my."
+  (E: a bone's own move, children follow), "rig.ls." (length factor), "rig.fh" (Flip Hip, hold; drawnRig = view negated). rig.ik options
+  {on, eeRot, keepAngle, stretch, keepBend}: ikOn / keepBendOn default true, the rest off. withPins: Constraints off = locks do nothing;
+  Stretch = the limb's two bones scale (max 3x); Keep End Effector Angle = turnBone the end to p.r, wrapped + clamped, a HAND bends at most
+  90 deg from its forearm, and when the 360 split solver misses (a foreshortened hand) a scan of its turn. solveIK2 keeps rig.bendDir
+  (Reverse Joint Angle sets it) else knees toward the toes. twinRig mirrors pins / mv / ls / bendDir.
+- core/rigKeys.ts: poseKeys (the 🤸 row: red = every hand / foot locked, arrow when the next is red too), keyLocks (the first also keys
+  frame 0), toggleLock, setIk, resetBones, flipHip, partBones, removePoseKeysAt.
+- UI: ui/rigKeyEditor.tsx window "mke" (Character + Animate, right rail 🤸, Shift+K - K alone is Play; Character › Pose › 🤸 Motion Key
+  Editor button): Image View (front picture + joint dots + padlocks), Hierarchy / List tree (▾ menu), Constraints + 1-4 options, 5 Reverse
+  Joint Angle, Flip Hip, Set Key Options Full Body / Selected Part, Set Key, Reset / Reset All, picked bone values, ✎ Bone Display, lock
+  buttons. ui/mkeState.ts: what boneTool needs (open, E held, display). boneTool: Ctrl + click a hand / foot = lock (a key while the window
+  is open), E held = move, eeRot = turn a locked end about its tip; with the window open every drag keys (bones + locks).
+  Timeline.tsx: rows "🤸 Pose keys" (click = go, drag = move the whole key, right-click = delete) and "⇋ Flip Hip".
+- Guide ch-mke (13 options, 2-3 examples each). Example 29: two Bens at 45 deg squat (hips 70 down) with both arms out in front - left
+  every end locked (red keys: wrists in a straight line, feet still), right the same poses keyed bone by bone (grey: arcs, feet slide).
+- Tests: unit rigKeys (8). 18 related unit files pass (115 tests). App checked with a playwright script (not a test): window, Shift+K,
+  dots, tree, 2 toggles, Flip Hip, rows; no page errors.
+- Mockup correction: the mockup's "today" squat said the knees bend the wrong way; they bend forward - only the shoes tipped (Keep End
+  Effector Angle fixes that).
+- Not done / known: no browser test file; tiptoe is a drag (eeRot), not in example 29; locks are per character space (moving the whole
+  character carries them).
+
 ### 3D-4 2026-12-15: Motion clips (owner: "Start 3D-4 Motion clips, show me the mockup first" -> "ok build 3D-4 as shown"; mockup tests/browser/mockups-3d4-clips.html)
 - CTA's motion clip track for 3D motions. Apply to Timeline (Import 3D Motion) now puts down ONE clip (anim.mclips) instead of keys + a
   band; nothing is written to the bone tracks.

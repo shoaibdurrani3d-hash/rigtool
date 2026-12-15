@@ -7,10 +7,12 @@
 // stays exactly where it is (its parts are re-bound to the moved bones).
 // Bones are drawn see-through (the art stays visible), coloured by side (right orange, left blue, middle yellow).
 import { clipBase, FIX } from "../core/motionClips";
+import { keyLocks, toggleLock } from "../core/rigKeys";
+import { mke } from "./mkeState";
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { isIkEnd, addBone, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Bone, type Rig, type Slot } from "../core/rig";
+import { drawnRig, ikOn, isIkEnd, addBone, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, type Bone, type Rig, type Slot } from "../core/rig";
 import { rigAuto, setKey } from "../core/anim";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -25,19 +27,20 @@ const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 // every bone of a character on the canvas: head, tip (view units). In a mirrored view the drawn bones are the twin's (left / right
 // exchanged, flipped): each line carries the REAL bone it shows
 export function boneLines(sc: Scene, charId: Id): { id: string; h: [number, number]; t: [number, number]; role: string; side: string; name: string; root: boolean; lock: boolean }[] {
-  const ch = sc.nodes[charId], r = rigOf(ch); if (!ch || !r) return [];
+  const ch = sc.nodes[charId], r0 = rigOf(ch); if (!ch || !r0) return []; const r = drawnRig(r0);      // 3D-6 Flip Hip: the bones as drawn
   const vr = viewRig(r), cp = vr !== r ? counterparts(r) : null, by = new Map(r.bones.map((b) => [b.id, b]));
   const { a, mirror } = viewSide(r.view), M = poseBones(withPins(vr, a), a), W = affMul(worldAff(sc, ch), mirror ? FLIP : [1, 0, 0, 1, 0, 0]);
   return vr.bones.map((b) => { const m = M.get(b.id)!, tip = boneTip(m, restAt(b, a).len), q = by.get(cp?.get(b.id) ?? b.id)!; return { id: q.id, role: q.role, side: q.side, name: q.name, root: !q.parent, lock: !!q.lock, h: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
 }
 // edit a rig the way the current view shows it (mirrored views: on the twin, then back); ids given to f are the view rig's
-function inView(r: Rig, id: string, f: (vr: Rig, vid: string) => Rig): Rig {
-  const vr = viewRig(r); if (vr === r) return f(r, id);
-  return twinRig(f(vr, counterparts(r).get(id) ?? id));
+export function inView(r0: Rig, id: string, f: (vr: Rig, vid: string) => Rig): Rig {
+  const r = drawnRig(r0), vr = viewRig(r), back = (q: Rig) => (r0.fh ? { ...q, view: r0.view } : q);      // 3D-6 Flip Hip: edited as drawn
+  if (vr === r) return back(f(r, id));
+  return back(twinRig(f(vr, counterparts(r).get(id) ?? id)));
 }
 // the pointer in a character's own (unmirrored) space
 function local(sc: Scene, charId: Id, p: Ptr): [number, number] {
-  const ch = sc.nodes[charId], r = rigOf(ch)!, { mirror } = viewSide(r.view);
+  const ch = sc.nodes[charId], r = drawnRig(rigOf(ch)!), { mirror } = viewSide(r.view);
   const q = affApply(affInv(worldAff(sc, ch)), p.wx, p.wy); return mirror ? [-q[0], q[1]] : [q[0], q[1]];
 }
 // the characters whose bones show: the selected one (or the one a selected part belongs to); none selected = all of them
@@ -49,7 +52,9 @@ export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number
   let out = after.anim ? after : { ...after, anim: { fps: 24, frames: 120, tracks: {} } };
   const cb = clipBase(out, charId, f);      // 3D-4: while a motion clip plays, a keyed pose is a fix on top of it (the difference from the clip)
   const put = (p: string, v: number, v0: number | undefined) => { if (!(all || v0 === undefined || Math.abs(v - v0) > 1e-6)) return; out = cb && cb[p] !== undefined ? setKey(out, charId, FIX + p, f, Math.round((v - cb[p]) * 1e4) / 1e4) : setKey(out, charId, p, f, v); };
-  for (const bn of b.bones) { if (only && !only.includes(bn.id)) continue; put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined); if (twoAngles(b)) put("rig.f." + bn.id, b.fw?.[bn.id] ?? 0, a ? a.fw?.[bn.id] ?? 0 : undefined); }
+  for (const bn of b.bones) { if (only && !only.includes(bn.id)) continue; put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined);
+    const mb = b.mv?.[bn.id], ma = a?.mv?.[bn.id]; if (mb || ma || s0Has(after, charId, "rig.mx." + bn.id)) { put("rig.mx." + bn.id, mb?.[0] ?? 0, a ? ma?.[0] ?? 0 : undefined); put("rig.my." + bn.id, mb?.[1] ?? 0, a ? ma?.[1] ?? 0 : undefined); }      // 3D-6 E: the bone's own move
+    if (b.ls?.[bn.id] !== undefined || a?.ls?.[bn.id] !== undefined || s0Has(after, charId, "rig.ls." + bn.id)) put("rig.ls." + bn.id, b.ls?.[bn.id] ?? 1, a ? a.ls?.[bn.id] ?? 1 : undefined); if (twoAngles(b)) put("rig.f." + bn.id, b.fw?.[bn.id] ?? 0, a ? a.fw?.[bn.id] ?? 0 : undefined); }      // 3D-6 stretch
   const nb = after.nodes[charId], na = before.nodes[charId];      // "toward front", "own view turn" and the shapes: when they are used
   for (const p of rigKeyProps(b, nb)) {
     if (!/^rig\.(z|v|s)\./.test(p)) continue; const bid = p.slice(6); if (only && !p.startsWith("rig.s.") && !only.includes(bid)) continue; if (only && p.startsWith("rig.s.")) continue;
@@ -103,7 +108,7 @@ export function fitJoint(sc: Scene, charId: Id, boneId: string, what: "head" | "
 export const lastPin = { t: 0 };
 export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
   return () => {
-    let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head" | "hips"; ik: boolean } | null = null, hover: string | null = null, last = 0;
+    let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head" | "hips"; ik: boolean; move?: [number, number]; ee?: boolean } | null = null, hover: string | null = null, last = 0;
     let box: { x0: number; y0: number; x1: number; y1: number; add: boolean } | null = null;
     const fit = mode === "fit";
     const hit = (sc: Scene, p: Ptr) => {
@@ -124,13 +129,16 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         if (S().playing && !recState.on) useApp.setState({ playing: false });      // keys never fight a drag (except Motion record)
         useBones.getState().set({ sel: { char: h.char, bone: h.bone }, multi: [h.bone] }); S().select([h.char]);
         const r = rigOf(sc.nodes[h.char])!, b = r.bones.find((q) => q.id === h.bone)!, now = performance.now();
+        if (!fit && p.ctrl && h.what === "tip" && isIkEnd(r, b)) {      // 3D-6 (CTA): Ctrl + click a hand / foot = lock / unlock it (with the Motion Key Editor open: a lock key)
+          const was = !!r.pins?.[b.id]; S().setScene(toggleLock(sc, h.char, b.id, S().frame, mke.open()), (was ? "Unlock " : "Lock ") + b.name, null, true); last = 0; lastPin.t = performance.now(); return; }
         if (!fit && h.what === "tip" && isIkEnd(r, b) && now - last < 350) {      // double-click a hand / foot: pin / unpin
           const pins = { ...(r.pins ?? {}) }; if (pins[b.id]) delete pins[b.id]; else { const q = pinPoint(r, b.id); if (q) pins[b.id] = q; }
           S().setScene(setRig(sc, h.char, (q) => ({ ...q, pins })), pins[b.id] ? "Pin " + b.name : "Unpin " + b.name); last = 0; lastPin.t = performance.now(); return;
         }
         last = now;
         if (!fit && b.lock && h.what === "tip") { S().say(`${b.name} is locked (bone settings)`); return; }
-        drag = { base: sc, char: h.char, bone: h.bone, what: h.what, ik: !fit && !p.alt && isIkEnd(r, b) };
+        const lx = local(sc, h.char, p);
+        drag = { base: sc, char: h.char, bone: h.bone, what: h.what, ik: !fit && !p.alt && ikOn(r) && isIkEnd(r, b), ...(!fit && mke.eHeld && h.what !== "hips" ? { move: lx } : {}), ...(!fit && ikOn(r) && r.ik?.eeRot && r.pins?.[b.id] && isIkEnd(r, b) && h.what === "tip" ? { ee: true } : {}) };      // 3D-6: Constraints off = FK only; E held = move the bone; End Effector Rotation on a locked end = it turns about its tip
       },
       move(p) {
         if (box) { if (p.buttons) { box.x1 = p.wx; box.y1 = p.wy; } return; }
@@ -141,7 +149,12 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         const pose = (base: Scene) => setRig(base, d.char, (r0): Rig => inView(r0, d.bone, (r, bid) => {      // in the view's rig (mirrored views: the twin)
           const { a } = viewSide(r.view), b = r.bones.find((q) => q.id === bid)!;
           if (d.what === "hips") { const m0 = poseBones(r, a).get(b.id)!; return moveRoot(r, x - m0[4], y - m0[5], a); }      // r = the start of the drag
-          if (d.ik) { const c = ikChain(r, bid); if (c) { const pins = r.pins?.[bid] ? { ...r.pins, [bid]: pinFrom(r, bid, x, y, a) } : r.pins; return { ...solveIK2({ ...r, pins: undefined }, c[0], c[1], x, y, a), pins }; } }
+          if (d.move) { const o = r.mv?.[bid] ?? [0, 0], [x0, y0] = d.move; return { ...r, mv: { ...(r.mv ?? {}), [bid]: [o[0] + x - x0, o[1] + y - y0] } }; }      // 3D-6 E: the bone moves on its own
+          if (d.ee) { const c = ikChain(r, bid); if (c) {      // 3D-6 End Effector Rotation: the locked hand / foot keeps its tip (toes / fingers) and turns about it - drag the ankle up = on tiptoe
+            const M = poseBones(withPins(r, a), a), m = M.get(bid)!, L = restAt(b, a).len, tp = boneTip(m, L), dx = x - tp[0], dy = y - tp[1], dl = Math.hypot(dx, dy) || 1, ax = tp[0] + (dx / dl) * L, ay = tp[1] + (dy / dl) * L;
+            let q = solveIK2({ ...r, pins: undefined }, c[0], c[1], ax, ay, a); const m2 = poseBones(q, a).get(bid)!; q = turnBone(q, bid, ((((Math.atan2(tp[1] - ay, tp[0] - ax) * 180) / Math.PI - (Math.atan2(m2[1], m2[0]) * 180) / Math.PI) % 360) + 540) % 360 - 180, a);
+            return { ...q, pins: { ...r.pins, [bid]: { ...pinFrom(r, bid, ax, ay, a), r: (Math.atan2(tp[1] - ay, tp[0] - ax) * 180) / Math.PI } } }; } }
+          if (d.ik) { const c = ikChain(r, bid); if (c) { const pins = r.pins?.[bid] ? { ...r.pins, [bid]: { ...pinFrom(r, bid, x, y, a), ...(r.pins[bid].r !== undefined ? { r: r.pins[bid].r } : {}) } } : r.pins; return { ...solveIK2({ ...r, pins: undefined }, c[0], c[1], x, y, a), pins }; } }
           const m = poseBones(withPins(r, a), a).get(b.id)!, want = (Math.atan2(y - m[5], x - m[4]) * 180) / Math.PI, now = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
           return clampRig(turnBone(r, b.id, (((want - now) % 360) + 540) % 360 - 180, a));      // as seen: split into side turn / forward swing
         }));
@@ -165,26 +178,30 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         const d = drag; drag = null;
         if (recState.on) { recState.held = null; recState.apply = null; return; }      // Motion record keys and commits each pass itself
         if (!fit && useBones.getState().autoKey) { const sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, true); if (sc !== S().doc.scene) S().preview(sc); }      // Auto-key: the WHOLE pose gets keys (every bone + the body)
+        else if (!fit && mke.open()) { let sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, false); const pa = rigOf(d.base.nodes[d.char])?.pins, pb = rigOf(sc.nodes[d.char])?.pins; if (JSON.stringify(pa) !== JSON.stringify(pb) || sc.anim?.tracks[d.char]?.["rig.lock"]?.length) sc = keyLocks(sc, d.char, S().frame); if (sc !== S().doc.scene) S().preview(sc); }      // 3D-6: with the Motion Key Editor open every change is a key (CTA)
         S().commitFrom(d.base, fit ? "Fit joints" : d.what === "hips" ? "Move body" : d.ik ? "Pose (IK)" : "Pose");
       },
       overlay(x, px) {      // see-through bones (the art shows), joints, round IK handles on hands / feet, pins, the square hips handle
         const sc = S().doc.scene, sel = useBones.getState().sel, multi = useBones.getState().multi;
         for (const c of chars(sc)) {
-          const r = rigOf(sc.nodes[c])!;
+          const r = rigOf(sc.nodes[c])!, D = mke.disp, ks = D.size / 40, op = D.opacity / 100;      // 3D-6 Bone Display (Motion Key Editor ✎)
           for (const L of boneLines(sc, c)) {
-            const on = sel?.char === c && (sel.bone === L.id || multi.includes(L.id)), hv = hover === L.id, col = COL[L.side] ?? COL.C;
-            const vx = L.t[0] - L.h[0], vy = L.t[1] - L.h[1], l = Math.hypot(vx, vy) || 1, w = Math.max(2.5 * px, Math.min(7 * px, l * 0.11)), nx = (-vy / l) * w, ny = (vx / l) * w;
+            const on = sel?.char === c && (sel.bone === L.id || multi.includes(L.id)), hv = hover === L.id, col = D.color ?? COL[L.side] ?? COL.C;
+            if (!D.show && !on && !fit) continue;
+            x.save(); x.globalAlpha = op; const ga = x.globalAlpha;
+            const vx = L.t[0] - L.h[0], vy = L.t[1] - L.h[1], l = Math.hypot(vx, vy) || 1, w = Math.max(2.5 * px, Math.min(7 * px, l * 0.11)) * ks, nx = (-vy / l) * w, ny = (vx / l) * w;
             x.beginPath(); x.moveTo(L.h[0], L.h[1]); x.lineTo(L.h[0] + vx * 0.18 + nx, L.h[1] + vy * 0.18 + ny); x.lineTo(L.t[0], L.t[1]); x.lineTo(L.h[0] + vx * 0.18 - nx, L.h[1] + vy * 0.18 - ny); x.closePath();
-            x.globalAlpha = on ? 0.75 : hv ? 0.55 : fit ? 0.45 : 0.28; x.fillStyle = col; x.fill(); x.globalAlpha = on || hv ? 1 : 0.8;
-            x.lineWidth = (on ? 2.2 : 1.2) * px; x.strokeStyle = on ? "#ffffff" : col; x.stroke(); x.globalAlpha = 1;
+            x.globalAlpha = ga * (on ? 0.75 : hv ? 0.55 : fit ? 0.45 : 0.28); x.fillStyle = on && mke.open() ? "#2a6cff" : col; x.fill(); x.globalAlpha = ga * (on || hv ? 1 : 0.8);
+            x.lineWidth = (on ? 2.2 : 1.2) * px; x.strokeStyle = on ? "#ffffff" : col; x.stroke(); x.globalAlpha = ga;
             if (L.lock) { x.fillStyle = "#9aa3b5"; x.fillRect((L.h[0] + L.t[0]) / 2 - 3 * px, (L.h[1] + L.t[1]) / 2 - 3 * px, 6 * px, 6 * px); }
             x.beginPath(); x.arc(L.h[0], L.h[1], (fit ? 5 : 3) * px, 0, Math.PI * 2); x.fillStyle = fit ? "#ffffff" : col; x.fill(); x.strokeStyle = "rgba(10,14,24,0.85)"; x.lineWidth = 1 * px; x.stroke();
             if (!fit && L.root) { x.lineWidth = 2 * px; x.strokeStyle = "#ffffff"; x.strokeRect(L.h[0] - 7 * px, L.h[1] - 7 * px, 14 * px, 14 * px); x.strokeStyle = col; x.strokeRect(L.h[0] - 5 * px, L.h[1] - 5 * px, 10 * px, 10 * px); }
             if (!fit && isIkEnd(r, r.bones.find((q) => q.id === L.id)!)) {
-              const pinned = !!r.pins?.[L.id]; x.beginPath(); x.arc(L.t[0], L.t[1], 6.5 * px, 0, Math.PI * 2); x.fillStyle = pinned ? col : "rgba(255,255,255,0.7)"; x.fill(); x.lineWidth = 2 * px; x.strokeStyle = pinned ? "#ffffff" : col; x.stroke();
-              if (pinned) { x.fillStyle = "#ffffff"; x.font = `bold ${10 * px}px system-ui`; x.fillText("📌", L.t[0] + 6 * px, L.t[1] - 6 * px); }
+              const pinned = !!r.pins?.[L.id] && ikOn(r), lc = r.ik?.eeRot ? "#e04ad8" : "#ff3b30"; x.beginPath(); x.arc(L.t[0], L.t[1], 6.5 * px * ks, 0, Math.PI * 2); x.fillStyle = pinned ? lc : "rgba(255,255,255,0.7)"; x.fill(); x.lineWidth = 2 * px; x.strokeStyle = pinned ? "#ffffff" : col; x.stroke();
+              if (pinned) { const k = 4 * px * ks; x.beginPath(); x.moveTo(L.t[0] - k, L.t[1] - k); x.lineTo(L.t[0] + k, L.t[1] + k); x.moveTo(L.t[0] + k, L.t[1] - k); x.lineTo(L.t[0] - k, L.t[1] + k); x.strokeStyle = "#ffffff"; x.lineWidth = 1.6 * px; x.stroke(); }      // 3D-6 (CTA): a locked hand / foot = a red crossed circle (magenta: End Effector Rotation)
             }
             if (hv || (on && sel?.bone === L.id)) { x.font = `${12 * px}px system-ui, sans-serif`; const tw = x.measureText(L.name).width; x.fillStyle = "rgba(10,14,24,0.85)"; x.fillRect(L.t[0] + 9 * px, L.t[1] - 8 * px, tw + 8 * px, 16 * px); x.fillStyle = "#ffffff"; x.fillText(L.name, L.t[0] + 13 * px, L.t[1] + 4 * px); }
+            x.restore();
           }
         }
         if (useBones.getState().autoKey) {      // the record light: Auto-key is on

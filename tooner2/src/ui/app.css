@@ -1158,3 +1158,27 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .mc-win { display: flex; flex-direction: column; gap: 4px; font-size: 12px; } .mc-win .mc-h { margin: 8px 0 2px; font-size: 12px; display: flex; align-items: center; gap: 4px; }
 .mc-win .mc-num { width: 58px; flex: none; } .mc-win .ced-row { display: flex; gap: 6px; align-items: center; } .mc-win .ced-row > span:first-child { width: 84px; flex: none; color: var(--dim); } .mc-win .ced-row .ced-seg { flex: 1; } .mc-win select { flex: 1; } .mc-win .mc-name { flex: 1; } .mc-win .ced-row input[type=range] { flex: 1; width: auto; min-width: 70px; } .mc-from { margin: 0; }
 .m3-oldband { display: flex; gap: 4px; } .m3-oldband .m3-bandbtn { flex: 1; }
+/* 3D-6 2D Motion Key Editor (CTA's Motion Key Editor) */
+.mke-win { display: flex; flex-direction: column; gap: 6px; font-size: 12px; } .mke-hint, .mke-foot { margin: 0; font-size: 11.5px; }
+.mke-top { display: flex; gap: 6px; align-items: center; } .mke-tabs { flex: 1; } .mke-menuw { position: relative; }
+.mke-menu { position: absolute; right: 0; top: 22px; z-index: 30; display: flex; flex-direction: column; min-width: 130px; background: #23262e; border: 1px solid #3d4250; border-radius: 5px; padding: 3px; box-shadow: 0 8px 20px #0008; }
+.mke-menu button { text-align: left; background: none; border: 0; padding: 4px 8px; } .mke-menu button:hover { background: #203a66; } .mke-menu button.on { color: #ffd27a; }
+.mke-body { display: flex; gap: 10px; align-items: flex-start; }
+.mke-img { flex: none; background: #f4f1ea; border-radius: 6px; } .mke-img .mke-shape { opacity: .55; }
+.mke-j { fill: #ffcf4a; stroke: #6a5200; stroke-width: .6; cursor: pointer; vector-effect: non-scaling-stroke; } .mke-j:hover { fill: #ffe38f; }
+.mke-j.sel { fill: #2a6cff; stroke: #0b2a80; } .mke-j.lk { fill: #ff5a4f; stroke: #7a1b16; } .mke-j.mag { fill: #e04ad8; stroke: #6d1468; }
+.mke-pl { cursor: pointer; user-select: none; }
+.mke-tree { flex: none; width: 256px; max-height: 560px; overflow: auto; background: #1b1b22; border: 1px solid #3d3d4a; border-radius: 5px; padding: 3px 0; font-size: 12.5px; }
+.mke-tr { display: flex; gap: 4px; align-items: center; padding: 2px 6px; cursor: pointer; } .mke-tr:hover { background: #262a35; } .mke-tr.on { background: #203a66; }
+.mke-tw { width: 12px; font-style: normal; color: #9a9aad; flex: none; text-align: center; } .mke-tl { margin-left: auto; font-weight: 400; opacity: .55; } .mke-tl.on { opacity: 1; }
+.mke-opts { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mke-ck { display: flex; align-items: center; gap: 5px; margin: 1px 0; } .mke-ck i { margin-left: auto; font-style: normal; color: #9a9aad; font-size: 11px; } .mke-ck.dis { opacity: .45; } .mke-ck.big { font-size: 13px; }
+.mke-btn { width: 100%; display: flex; justify-content: center; gap: 6px; } .mke-opts .row .mke-btn { flex: 1; width: auto; } .mke-btn i { font-style: normal; color: #9a9aad; } .mke-btn.on { background: #4da3ff; border-color: #4da3ff; color: #fff; }
+.mke-opt { display: flex; } .mke-opt button { flex: 1; }
+.mke-win .ced-row { display: flex; gap: 6px; align-items: center; } .mke-win .ced-row > span:first-child { width: 70px; flex: none; color: var(--dim); } .mke-win .ced-row .num { width: 60px; flex: none; } .mke-win .ced-row input[type=range] { flex: 1; width: auto; min-width: 60px; }
+.mke-disp { background: #202028; border: 1px solid #3d3d4a; border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.mke-locks { display: flex; flex-wrap: wrap; gap: 4px; } .mke-lk.on { background: #5a1f1c; border-color: #ff5a4f; color: #fff; }
+/* timeline 🤸 Pose keys row */
+.kf.pk { border: 1px solid #000; box-sizing: border-box; cursor: grab; z-index: 3; } .kf.pk.red { background: #ff5a4f; } .kf.pk.grey { background: #9aa0ad; } .kf.pk.now { box-shadow: 0 0 0 2px #ffd27a; }
+.pk-arrow { position: absolute; top: 9px; height: 0; border-top: 2px solid #ff5a4f; pointer-events: none; z-index: 1; } .pk-arrow::after { content: ""; position: absolute; right: -1px; top: -5px; border: 4px solid transparent; border-left: 6px solid #ff5a4f; border-right: 0; }
+.mke-open { width: 100%; margin: 4px 0 6px; }

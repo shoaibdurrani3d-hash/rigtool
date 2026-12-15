@@ -4,7 +4,8 @@ import type { Doc, Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { addNodes, emptyScene, makeShape, newDoc, subtree } from "../core/doc";
 import { addStickPerson } from "../core/stickPerson";
 import { applyPose, newAnim, setKey } from "../core/anim";
-import { poseBones, rigOf, setPartSkin, setRig, type Rig } from "../core/rig";
+import { applyRigs, poseBones, rigOf, setPartSkin, setRig, twoAngles, viewSide, withPins, lockPoint, type Rig } from "../core/rig";
+import * as RK from "../core/rigKeys";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
 import { addProp } from "../core/props";
@@ -510,6 +511,31 @@ export const CHAR_EXAMPLES: CharExample[] = [
     for (const [p, v] of [["rig.r.uaL", -55], ["rig.r.faL", 95]] as const) { s = setKey(s, id, MC.FIX + p, e1 + 4, v); s = setKey(s, id, MC.FIX + p, e2 - 2, v); s = setKey(s, id, MC.FIX + p, e2 + 4, 0); }
     s = note(s, "MOTION CLIPS (3D-4) - each Apply to Timeline is ONE clip on Ben's 🎥 Motion row: Walk ×2 (45°), Wave (blends in from the walk, starts where the walk stopped: Align Feet), Sit Down (Blend in 8).\nDrag a clip = move · right edge = loop (⏩ Speed on, or Ctrl = speed) · left edge = trim · gold dot = Blend in · B = break at the playhead · right-click = menu (Flatten, Align, Copy / Paste, Collect).\n✎ Fixes row: the left hand on the hip during the wave is a fix ON TOP of the clip (red keys; the grey key = back to the clip). Pose him inside a clip to add your own. 🎞 = every setting of the picked clip.");
     return { scene: applyPose(s, 30), select: id }; } },
+  { id: "mke", title: "29 · Motion Key Editor: Ben squats and reaches - hands / feet locked (red keys, straight) vs not locked (grey, arcs)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 72 } };
+    const mk = (x: number, name: string) => { const a = addLayeredCharacter(s); s = a.scene; s = { ...s, nodes: { ...s.nodes, [a.id]: { ...s.nodes[a.id], name, t: { ...s.nodes[a.id].t, x: s.frame.w * x, y: s.frame.h * 0.97, sx: (s.nodes[a.id].t.sx ?? 1) * 0.82, sy: (s.nodes[a.id].t.sy ?? 1) * 0.82 } } } }; s = setRig(applyRigs(s), a.id, (r) => ({ ...r, view: 45 })); return a.id; };
+    const L = mk(0.3, "Ben (locked)"), U = mk(0.72, "Ben (not locked)");
+    // left Ben: every hand / foot locked at frame 0 (a red key, Keep End Effector Angle = the shoes stay flat); at 24 the hips go down
+    // 70 and both hands' locks move out in front at shoulder height (a red key: they go there in a straight line); 48 = back up
+    s = setRig(s, L, (r) => ({ ...r, ik: { keepAngle: true } }));
+    for (const e of RK.endsOf(rigOf(s.nodes[L])!)) s = RK.toggleLock(s, L, e, 0, false);
+    s = RK.keyLocks(s, L, 0); s = setKey(s, L, "rig.root.y", 0, 0);
+    // the squat pose at 24: hips 70 lower, both arms straight out in front at shoulder height (forward / back 90) - the hands' locks go there
+    const p0 = rigOf(s.nodes[L])!.pins!, sq = ((r: Rig): Rig => ({ ...r, root: { ...(r.root ?? { x: 0, y: 0 }), y: 70 }, pins: Object.fromEntries(Object.entries(r.pins!).filter(([e]) => !/^ha/.test(e))),
+      pose: { ...r.pose, uaR: 0, faR: 0, haR: 0, uaL: 0, faL: 0, haL: 0 }, fw: { ...(r.fw ?? {}), uaR: 90, faR: 0, haR: 0, uaL: 90, faL: 0, haL: 0 } }))(rigOf(s.nodes[L])!);
+    const reach = Object.fromEntries(Object.keys(p0).filter((e) => /^ha/.test(e)).map((e) => [e, lockPoint(sq, e)!]));
+    s = setRig(s, L, (r) => ({ ...r, root: { ...(r.root ?? { x: 0, y: 0 }), y: 70 }, pins: { ...r.pins!, ...reach } }));
+    s = setKey(s, L, "rig.root.y", 24, 70); s = RK.keyLocks(s, L, 24);
+    s = setRig(s, L, (r) => ({ ...r, root: { ...(r.root ?? { x: 0, y: 0 }), y: 0 }, pins: { ...p0 } })); s = setKey(s, L, "rig.root.y", 48, 0); s = RK.keyLocks(s, L, 48);
+    // right Ben: the same two poses keyed bone by bone with nothing locked (grey keys): in between, each bone just turns - the hand
+    // swings in an arc and the feet slide and dip through the floor
+    const solved = (f: number) => { const sc = applyPose(s, f), r = rigOf(sc.nodes[L])!, a = viewSide(r.view).a; return { ...withPins(r, a), pins: undefined, pinv: undefined, ik: undefined }; };
+    const two = twoAngles(rigOf(s.nodes[U])!);
+    for (const f of [0, 24, 48]) { const r = solved(f); s = setKey(s, U, "rig.root.y", f, r.root?.y ?? 0);
+      for (const b of r.bones) { s = setKey(s, U, "rig.r." + b.id, f, Math.round((r.pose[b.id] ?? 0) * 100) / 100); if (two) s = setKey(s, U, "rig.f." + b.id, f, Math.round((r.fw?.[b.id] ?? 0) * 100) / 100); } }
+    s = note(s, "2D MOTION KEY EDITOR (Shift + K) - LEFT: every hand / foot locked (🔒, or Ctrl + click it): the 🤸 Pose keys are RED, so the locked hand goes to\nthe next key in a STRAIGHT line and the feet stay put while the hips go down (Keep End Effector Angle on: the shoes stay flat). RIGHT: the same poses keyed\nwithout locks (GREY keys): in between each bone only turns, so the hand swings in an arc and the feet slide. Open the editor and scrub frames 0-24.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 190 } } } }; }      // the note at the top: the Bens stand below it
+    return { scene: applyPose(s, 12), select: L }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {
