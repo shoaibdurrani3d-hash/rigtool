@@ -19,7 +19,7 @@ import type { Geom, Id, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, mapPaths, parseD, toD, type SubPath } from "./paths";
 import { decomposeT, dvLen, full, isZero, latticeAt, lerpF, xfAff, ZERO, type Full, type HGrid, type HXf } from "./head360";
-import { isSpriteSlot } from "./sprites";
+import { elOfShape, isSpriteSlot } from "./sprites";
 
 export type ALayout = "quick" | "std" | "fine" | "full";
 export type AMethod = "smooth" | "sprite";
@@ -132,13 +132,13 @@ export function restore360(get: (id: Id) => SceneNode | undefined, put: (n: Scen
   }
 }
 // 2) after the views / skin: the part at its place (col, row) on its pad. jx / jy = its joint in its own space (the Transform's pivot)
-export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, pad: APad, col: number, row: number, jx: number, jy: number, isDerived: (g: Geom) => boolean, markDerived: (g: Geom) => void, editing = false, stage: "all" | "outline" | "rest" = "all", pj?: [number, number], twin = false): void {
+export function apply360(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, pad: APad, col: number, row: number, jx: number, jy: number, isDerived: (g: Geom) => boolean, markDerived: (g: Geom) => void, editing = false, stage: "all" | "outline" | "rest" = "all", pj?: [number, number], twin = false, force?: string | null): void {      // 3D-7 force = this element drawing at every point (sprite key / Hands Facing / Auto Hand Flip; "-" = none)
   const pn = get(partId); if (!pn) return;
   const shapes = shapesIn(get, partId);
   // outlines (Smooth morph / Sprite swap) - before the skin, so a bending part bends its point drawing
   if (stage !== "rest") for (const s of shapes) {
     const ex = s.extra as (ShapeA3 & { a3g?: A3G }) | undefined; if (!ex?.a3d && !editing) continue;
-    const cur = dOf(s.geom), want = ex?.a3d ? shapeAt(pad, ex, cur, col, row) : null;
+    const cur = dOf(s.geom), el = force ? elOfShape(s) : null, want = el ? (el === force ? cur : "") : ex?.a3d ? (ex.a3only && !Object.keys(ex.a3d).length ? "" : shapeAt(pad, ex, cur, col, row)) : null;      // a point-only drawing no point picks (an element only a key shows) stays hidden
     if (want === null || (want === cur && (s.visible || !ex?.a3only))) {      // shows what it shows anyway (a hidden point-only drawing still has to come up); while the point is edited, still mark it so a pen edit is caught
       if (editing) { markDerived(s.geom); put({ ...s, extra: { ...((ex as object) ?? {}), a3g: { geom: s.geom, d: cur, vis: s.visible } } as never }); }
       continue;

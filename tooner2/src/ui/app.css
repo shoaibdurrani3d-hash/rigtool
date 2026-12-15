@@ -1182,3 +1182,22 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .kf.pk { border: 1px solid #000; box-sizing: border-box; cursor: grab; z-index: 3; } .kf.pk.red { background: #ff5a4f; } .kf.pk.grey { background: #9aa0ad; } .kf.pk.now { box-shadow: 0 0 0 2px #ffd27a; }
 .pk-arrow { position: absolute; top: 9px; height: 0; border-top: 2px solid #ff5a4f; pointer-events: none; z-index: 1; } .pk-arrow::after { content: ""; position: absolute; right: -1px; top: -5px; border: 4px solid transparent; border-left: 6px solid #ff5a4f; border-right: 0; }
 .mke-open { width: 100%; margin: 4px 0 6px; }
+/* 3D-7 Sprite Editor / Hand Pose Editor / Hand tab */
+.spr-win { display: flex; flex-direction: column; gap: 5px; font-size: 12px; } .spr-win h5 { margin: 6px 0 0; font-size: 12px; } .spr-note, .spr-foot { margin: 0; font-size: 11.5px; } .spr-gap { flex: 1; }
+.spr-parts { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; } .spr-win .mini.on { background: #4da3ff; border-color: #4da3ff; color: #fff; }
+.spr-mode { display: flex; } .spr-mode button { flex: 1; }
+.spr-els, .spr-angles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.spr-el { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 84px; padding: 2px; background: #f4f1ea; color: #333; border: 2px solid transparent; border-radius: 6px; font-size: 11px; cursor: pointer; }
+.spr-el svg { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); } .spr-el span { position: relative; z-index: 1; }
+.spr-el.on { border-color: #4da3ff; box-shadow: 0 0 0 1px #4da3ff; } .spr-el.sel { outline: 2px dashed #ff9a3c; outline-offset: 1px; } .spr-el.now { border-color: #ffcf4a; }
+.spr-el.add { opacity: .75; border: 2px dashed #999; justify-content: center; } .spr-el.add.on { opacity: 1; border-color: #4da3ff; }
+.spr-ang { position: absolute; top: 2px; right: 3px; font-size: 10px; color: #17703d; z-index: 1; } .spr-key { position: absolute; top: 2px; left: 3px; font-size: 10px; color: #b3261e; z-index: 1; }
+.spr-deg { position: absolute; top: 2px; left: 4px; font-size: 10px; color: #555; z-index: 1; } .spr-now { color: #ffcf4a; }
+.spr-menu { display: flex; flex-direction: column; gap: 2px; background: #23262e; border: 1px solid #3d4250; border-radius: 5px; padding: 3px; } .spr-menu button { text-align: left; background: none; border: 0; padding: 4px 8px; } .spr-menu button:hover { background: #203a66; }
+.spr-lib, .hp-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; } .spr-lib { max-height: 230px; overflow: auto; }
+.spr-gt { position: relative; background: #f4f1ea; border: 2px solid transparent; border-radius: 5px; padding: 2px; display: flex; justify-content: center; cursor: pointer; } .spr-gt.on { border-color: #4da3ff; } .spr-gt.add { border: 2px dashed #999; }
+.spr-gt i { position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: #666; font-style: normal; }
+.spr-btns { display: flex; gap: 4px; flex-wrap: wrap; } .spr-btns .mini { flex: 1; } .spr-rename input { flex: 1; }
+.hp-facing, .hp-styles, .hp-apply { display: flex; } .hp-facing button, .hp-styles button, .hp-apply button { flex: 1; }
+.m3-hand { display: flex; flex-direction: column; gap: 5px; } .m3-hand h5 { margin: 6px 0 0; } .m3-hand .ced-row { display: flex; gap: 6px; align-items: center; } .m3-hand .ced-row > span:first-child { width: 86px; color: var(--dim); } .m3-hand .ced-seg { flex: 1; display: flex; } .m3-hand .ced-seg button { flex: 1; }
+.spk-pill { position: absolute; top: 3px; height: 15px; line-height: 15px; padding: 0 5px; border-radius: 8px; background: #ffcf4a; color: #222; font-size: 10px; white-space: nowrap; pointer-events: none; z-index: 1; } .spk-pill.a { background: #9aa0ad; }

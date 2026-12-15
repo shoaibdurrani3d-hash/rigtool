@@ -11,10 +11,10 @@ const S = () => useApp.getState();
 type KeyFn = (id: Id, p: string, label: string) => ReactNode;      // the mode's ◆ key button (character.tsx KeyBtn)
 export const spriteRole = (rig: Rig, partId: Id): "hand" | "foot" | null => { const p = rig.parts.find((q) => q.node === partId), r = rig.bones.find((b) => b.id === p?.bone)?.role; return r === "hand" || r === "foot" ? r : null; };
 const label = (role: string | null) => (role === "foot" ? "Foot" : role === "hand" ? "Hand" : "Sprite");
-function Thumb({ sp, on, onClick, n }: { sp: Sprite | null; on: boolean; onClick: () => void; n: number }) {
+function Thumb({ sp, on, onClick, n, name }: { sp: Sprite | null; on: boolean; onClick: () => void; n: number; name?: string }) {
   const b = sp?.box, pad = b ? Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.06 : 0;
   return <button className={"spr-thumb" + (on ? " on" : "")} data-spr={n} onClick={onClick} title={n === 0 ? "0 · its own drawing" : `${n} · ${sp?.name ?? ""}`}>
-    {sp && b ? <svg viewBox={`${b.x0 - pad} ${b.y0 - pad} ${b.x1 - b.x0 + 2 * pad} ${b.y1 - b.y0 + 2 * pad}`}>{sp.items.map((it, i) => <path key={i} d={it.d} fill={it.fill && it.fill.type === "solid" ? it.fill.color : "#bbb"} fillRule={it.evenodd ? "evenodd" : undefined} opacity={it.opacity ?? 1} />)}</svg> : <span>own</span>}
+    {sp && b ? <svg viewBox={`${b.x0 - pad} ${b.y0 - pad} ${b.x1 - b.x0 + 2 * pad} ${b.y1 - b.y0 + 2 * pad}`}>{sp.items.map((it, i) => <path key={i} d={it.d} fill={it.fill && it.fill.type === "solid" ? it.fill.color : "#bbb"} fillRule={it.evenodd ? "evenodd" : undefined} opacity={it.opacity ?? 1} />)}</svg> : <span>{name ?? "own"}</span>}
     <em>{n}</em></button>;
 }
 const setIdx = (id: Id, partId: Id, v: number) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, sprite: { ...(r.sprite ?? {}), [partId]: v } })), "Sprite " + v, "rig-p:" + id + partId);
@@ -51,7 +51,7 @@ export function SpriteCard({ id, rig, partId, keyBtn }: { id: Id; rig: Rig; part
       {keyBtn?.(id, "rig.x." + partId, `${sc.nodes[partId]?.name} flip`)}
     </div>
     <SpriteSlider id={id} rig={rig} partId={partId} short keyBtn={keyBtn} />
-    {list.length ? <div className="spr-grid">{[null, ...list].map((r, i) => <Thumb key={i} n={i} sp={r ? spriteOf(r) : null} on={i === v} onClick={() => setIdx(id, partId, i)} />)}</div>
+    {list.length ? <div className="spr-grid">{[null, ...list].map((r, i) => <Thumb key={i} n={i} sp={r ? spriteOf(r) : null} name={r && "sheet" in r ? r.sheet : undefined} on={i === v} onClick={() => setIdx(id, partId, i)} />)}</div>
       : <p className="dim spr-hint">{role === "hand" ? "Give this hand the hand library (54 hands) or your own sprites: the slider then switches it like Cartoon Animator's sprite switch." : "No sprites yet: import an SVG sheet (one group = one sprite), or draw / reshape it (Views studio, Edit points) and add the drawing as a sprite."}</p>}
     <div className="ced-btns spr-btns">
       {role === "hand" && !hasLib ? <button className="mini spr-lib" onClick={() => addRefs(handLibrary().map((_, i) => ({ lib: "hands" as const, i })), "Hand library")} title="The 54 hands of the hand sheet">✋ Hand library (54)</button> : null}

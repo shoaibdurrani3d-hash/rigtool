@@ -6,6 +6,7 @@ import { addStickPerson } from "../core/stickPerson";
 import { applyPose, newAnim, setKey } from "../core/anim";
 import { applyRigs, poseBones, rigOf, setPartSkin, setRig, twoAngles, viewSide, withPins, lockPoint, type Rig } from "../core/rig";
 import * as RK from "../core/rigKeys";
+import * as SE from "../core/spriteEls";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
 import { addProp } from "../core/props";
@@ -536,6 +537,25 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "2D MOTION KEY EDITOR (Shift + K) - LEFT: every hand / foot locked (🔒, or Ctrl + click it): the 🤸 Pose keys are RED, so the locked hand goes to\nthe next key in a STRAIGHT line and the feet stay put while the hips go down (Keep End Effector Angle on: the shoes stay flat). RIGHT: the same poses keyed\nwithout locks (GREY keys): in between each bone only turns, so the hand swings in an arc and the feet slide. Open the editor and scrub frames 0-24.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 190 } } } }; }      // the note at the top: the Bens stand below it
     return { scene: applyPose(s, 12), select: L }; } },
+  { id: "sprites", title: "30 · Sprite Editor + Hand Pose: Ben punches (a Fist key), waves (Auto Hand Flip: his palm), thumbs up (library hand)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 84 } };
+    const a = addLayeredCharacter(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.5, y: s.frame.h * 0.97, sx: (s.nodes[id].t.sx ?? 1) * 0.85, sy: (s.nodes[id].t.sy ?? 1) * 0.85 } } } };
+    s = setRig(applyRigs(s), id, (r) => ({ ...r, view: 45 }));
+    const R = rigOf(s.nodes[id])!, part = (b: string) => R.parts.find((p) => p.bone === b)!.node, hR = part("haR"), hL = part("haL");
+    const pose = (f: number, v: Record<string, number>) => { for (const [k, x] of Object.entries(v)) s = setKey(s, id, k, f, x); };
+    const rest = { "rig.r.uaR": 0, "rig.f.uaR": 0, "rig.r.faR": 0, "rig.f.faR": 0, "rig.r.uaL": 0, "rig.r.faL": 0 };
+    // 0-30 a punch: the right arm straight out in front; a Fist key just before it lands (Sprite Editor), Auto again after
+    pose(0, rest); pose(10, rest); pose(18, { ...rest, "rig.f.uaR": 90 }); pose(26, { ...rest, "rig.f.uaR": 90 }); pose(32, rest);
+    s = SE.addSheetEl(s, id, hR, "Fist"); s = SE.keyElement(s, id, hR, 12, { sheet: "Fist" }); s = SE.keyElement(s, id, hR, 30, null);
+    // 36-58 a wave: the arm up beside his head, the forearm swinging - no key on the hand: Auto Hand Flip shows his palm
+    pose(38, { ...rest, "rig.r.uaR": 150, "rig.r.faR": 25 }); pose(44, { ...rest, "rig.r.uaR": 150, "rig.r.faR": 5 }); pose(50, { ...rest, "rig.r.uaR": 150, "rig.r.faR": 30 }); pose(56, rest);
+    // 62-84 a thumbs up with the left hand: library hand 34 (Hand Pose Editor › Sign), Auto at the end
+    pose(62, rest); pose(68, { ...rest, "rig.r.uaL": -40, "rig.r.faL": -110 }); pose(80, { ...rest, "rig.r.uaL": -40, "rig.r.faL": -110 });
+    s = SE.keyElement(s, id, hL, 66, { lib: "hands", i: 33 }); s = SE.keyElement(s, id, hL, 82, null);
+    s = note(s, "SPRITE EDITOR (Alt+S) + HAND POSE EDITOR (Alt+H) - 0-30: a punch, his right hand keyed to Fist at 12 (Ben's sheet drawing; the 🖐 Sprites row says Fist), Auto at 30.\n36-58: a wave with NO hand key - Auto Hand Flip (Import 3D Motion › Hand) shows his Palm because the palm turns to the camera. 62-84: a thumbs up - library hand 34 (Sign) on his\nleft hand. Select Ben › Alt+S: every drawing of the hand, click one = a key; Alt+H: Hands Facing, gestures by style.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
+    return { scene: applyPose(s, 22), select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

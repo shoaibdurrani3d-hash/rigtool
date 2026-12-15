@@ -2497,6 +2497,33 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### 3D-7 2026-12-15: Sprite Editor + Hand tab + Hand Pose Editor for sprite hands (owner: "Start 3D-7 Sprite Editor, show me the mockup first" -> "ok build 3D-7 as shown"; mockup tests/browser/mockups-3d7-sprites.html; the 3 questions not answered -> my proposals: Alt+S / Alt+H, Auto Hand Flip on, my gesture sorting)
+- Model: a hand / foot's "elements" = its point-only drawings named by element (Ben's sheet shapes <part>_sheet_<tag>_<i>, or extra.el
+  made in the editor; sprites.elOfShape / elTag) + the part's sprite list (library / SVG / own; new ref kind { sheet: name } = one of its
+  element drawings). A sprite key = the existing hold key rig.p.<part> (0 = Auto = the 360 Angle Creator's table, n = list entry n).
+  rig.hf.<part> = Hands Facing (0 none, 1 Up = Palm, 2 Down = Back, +3 = Flip; HF_NAMES), hold. rig.hand = { auto (Auto Hand Flip,
+  default on), p[part]: { back (Palm Facing Back = Palm <-> Back), flip (Hand Flip fingers up = mirrored) } }.
+- Render (rig.ts elPlan, before the parts loop): per part idx (slot sprite) / force (element tag shown at every point, "-" = none) / flip.
+  Order: sprite key > Hands Facing > Auto Hand Flip > the angle's drawing. apply360(..., force) shows only that element (an element no
+  point picks = hidden). Flip XORs into the existing per-part flip (rig.x). palmAt: no wrist twist in our data, so the palm normal
+  (rest: toward the body) is carried by the arm's 3D frame and turned forward when the hand is above the elbow; Palm when it faces the
+  camera > 0.45 and 0.45 more than at rest, Back likewise away; else the angle's drawing.
+- core/spriteEls.ts: elementsOf (+ angles / pad keys), sheetMissing / addSheetEl (benSetup.addSheetDrawing: Fist, Fist side, On knee),
+  spriteParts / handParts (R before L), keyElement / keyFacing (the first key also keys frame 0 as it was), refName / refNow, deleteEl
+  (refused while an angle uses it; keys remapped), renameEl, duplicateEl, flipEl, replaceEl (fitted into its box), addElFromSprite,
+  angleTable / setAngleEl (row "across"), setHand / setHandPart, GESTURES (the 54 library hands in CTA's 6 styles), libSprite.
+  sprites.ts: SpriteSet dx / dy (Fit Move).
+- UI ui/spriteEditor.tsx: window "spr" 🖐 Sprite Editor (Alt+S; Pose › Hands & feet button; rail) - parts, ① Auto / Hold, ② elements
+  (click = key, hover = preview, dashed ＋ = Ben's sheet drawings not added yet), ＋ Add menu, 📚 54 library, Replace / Flip / Duplicate /
+  Rename / Delete, Edit drawing (opens the 360 Angle Creator at the angle), Preview (hold), ③ Auto by angle (click angle, then drawing),
+  ④ Fit (Turn / Size / Move). Window "hpose" ✋ Hand Pose Editor (Alt+H; ✋ in the 2D Motion Key Editor; rail): Hands Facing, 6 styles,
+  own hands, Apply To, Flip Hand, Show Bone, Back to Auto. HandTab in the Import 3D Motion window. Timeline: "🖐 Sprites · part" and
+  "✋ Hand facing · part" rows with name pills (.spk-pill). Guides ch-sprite, ch-handpose; m3-import Hand text. Example 30.
+- Tests: unit spriteEls (5); 20 related unit files pass (126 tests). App checked with playwright scripts (not tests): Alt+S / Alt+H,
+  click = key + pills, angle table, library, gestures + Up key, Hand tab + Auto Hand Flip toggle; no page errors.
+- Not done / known: Auto Hand Flip is a rule (no wrist twist in our motion data / BVH directions); library hands are another style;
+  Edit drawing only in Character mode; picture sequences per element (CTA 5.3) not done; bone hands = 3D-5.
+
 ### 3D-6 2026-12-15: 2D Motion Key Editor for rigged characters (owner: "Start 3D-6 Motion Key Editor, show me the mockup first" -> "ok build 3D-6 as shown"; mockup tests/browser/mockups-3d6-motionkey.html)
 - CTA's 2D Motion Key Editor for Ben-type rigs (the older P6 "Motion Key Editor (P)" in ui/motionKey.tsx is for Bone Editor bones; unchanged).
 - Core (core/rig.ts): locks = pins made keyable. Pin {x, y, z?, r?} in character space (r = the end bone's angle); rig.pins = active

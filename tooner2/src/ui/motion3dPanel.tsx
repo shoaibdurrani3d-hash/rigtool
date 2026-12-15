@@ -9,6 +9,7 @@
 // source + settings + range): click it on the timeline to change it live, or remove it. The 3D camera (projection) is keyable (track
 // rig.m3cam on the character). Pose tab: pose with the widget (FK / IK) + the Pose mode cards + Copy / Paste; Motion record keys bone
 // drags while the timeline plays.
+import { HandTab } from "./spriteEditor";
 import { GuideButton } from "./guideView";
 import React, { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
@@ -395,8 +396,7 @@ export function Import3DPanel() {
       <Sl cls="m3-speed" label="Speed" v={o.speed} min={0.25} max={3} step={0.05} fmt={(v) => v.toFixed(2) + "×"} set={(v) => setO({ speed: v })} />
       <div className="row"><button className="mini m3-reset" data-m3b="reset" title="Every setting back to its default (the projection stays)" onClick={() => { const st = useM3.getState(); useM3.setState({ o: { ...M3_DEFAULT, start: st.o.start, proj: st.o.proj } }); schedule(); }}>Reset</button></div>
     </> : tab === "body" ? <BodyTab id={id} o={o} />
-    : tab === "bones" ? <BoneMapCard id={id} /> : <div className="m3-hand-msg"><p className="ced-p">This character has sprite hands; to use hand mapping it needs bone hands (3D-5). Its hand pictures switch on Pose › Hands & feet.</p>
-      <Chk cls="m3-autohand" on={false} set={() => {}} label="Auto Hand Flip" dis /></div>}
+    : tab === "bones" ? <BoneMapCard id={id} /> : <HandTab id={id} />}
     {chips.length ? <div className="m3-fix" data-m3="fix"><b>Fix</b>{chips.map(([k, t, f]) => <button key={k} className="mini" data-fix={k} onClick={f}>{t}</button>)}</div> : null}
     <div className="m3-grp m3-tlgrp"><b>On the timeline</b> <span className="dim">starts at frame {sess ? o.start : frame}</span></div>
     <Sl cls="m3-loops" label="Loops" v={o.loops} min={1} max={12} fmt={(v) => String(v)} set={(v) => setO({ loops: v })} />

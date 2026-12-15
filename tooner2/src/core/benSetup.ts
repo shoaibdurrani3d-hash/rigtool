@@ -138,6 +138,21 @@ function sheetOn(s: Scene, id: Id, part: Id, kind: "hands" | "feet", isL: boolea
   nodes[part] = { ...g, children: kids } as never;
   return setMethod({ ...s, nodes }, id, part, "sprite", null);
 }
+// 3D-7 (Sprite Editor ＋ from the sheet): one more of Ben's sheet drawings put into a hand / foot as an element (hidden at every point:
+// it shows when a sprite key / Hands Facing / the Sprite Editor's angle table picks it). Placed like sheetOn (a left part mirrored the same way)
+export const SHEET_NAMES = { hands: (SHEET as { hands: { name: string }[] }).hands.map((q) => q.name), feet: (SHEET as { feet: { name: string }[] }).feet.map((q) => q.name) };
+export const sheetItems = (kind: "hands" | "feet", name: string): { d: string; fill: string }[] => (SHEET as Record<string, { name: string; items: { d: string; fill: string }[] }[]>)[kind].find((q) => q.name === name)?.items ?? [];
+export function addSheetDrawing(s: Scene, id: Id, part: Id, name: string): Scene {
+  const R = rigOf(s.nodes[id]), p = R?.parts.find((q) => q.node === part), g = s.nodes[part], B = boxOf(s, part, true); if (!R || !p || !g || g.kind !== "group" || !B) return s;
+  const hand = /^ha/.test(p.bone) || R.bones.find((b) => b.id === p.bone)?.role === "hand", kind = hand ? "hands" : "feet", sp = (SHEET as Record<string, { name: string; items: { d: string; fill: string }[] }[]>)[kind].find((q) => q.name === name); if (!sp) return s;
+  const tag = name.replace(/\W+/g, "").toLowerCase(); if (g.children.some((c) => c.startsWith(part + "_sheet_" + tag + "_"))) return s;
+  const isL = /_L$/.test(g.name ?? ""), mirror = isL && (hand || name === "Front" || name === "Back" || name === "Sole"), jx = affInv(partBind(R, p))[4], O = ORIG[kind], k = (B.x1 - B.x0) / (O.x1 - O.x0), bx0 = isL && !mirror ? 2 * jx - B.x1 : B.x0;
+  const f = (x: number, y: number): [number, number] => [bx0 + ((mirror ? O.x0 + O.x1 - x : x) - O.x0) * k, B.y0 + (y - O.y0) * k], nodes = { ...s.nodes }, kids = [...g.children];
+  sp.items.forEach((it, i) => { const sid = part + "_sheet_" + tag + "_" + i;
+    nodes[sid] = { id: sid, kind: "shape", name: "Sheet " + name + (i ? " " + i : ""), parent: part, visible: false, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: toD(mapPaths(parseD(it.d), f)) }, fill: { type: "solid", color: it.fill }, stroke: null, extra: { a3d: {}, a3e: {}, a3only: 1 } } as never;
+    kids.push(sid); });
+  nodes[part] = { ...g, children: kids } as never; return { ...s, nodes };
+}
 const ellipseD = (cx: number, cy: number, rx: number, ry: number) => { const k = 0.5523; return `M ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * k} ${cx - rx * k} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * k} ${cy - ry} ${cx + rx} ${cy - ry * k} ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * k} ${cx + rx * k} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * k} ${cy + ry} ${cx - rx} ${cy + ry * k} ${cx - rx} ${cy} Z`; };
 function boxOf(s: Scene, part: Id, own = false): Box | null {      // own = only the part's own drawing (not the point-only shapes added here)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

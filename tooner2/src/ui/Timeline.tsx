@@ -34,6 +34,9 @@ import { editBand, useM3 } from "./motion3dPanel";
 import { backToClip, breakClip, copyClip, mclipLane, mfixLane, MotionClipBar, MotionClipMenus, pasteClip, pickedClip, removeClip, useMC } from "./motionClipUI";
 import { mclipsOf } from "../core/motionClips";
 import { poseKeys, POSE_P, removePoseKeysAt } from "../core/rigKeys";
+import { refName } from "../core/spriteEls";
+import { spriteSetOf } from "../core/sprites";
+import { HF_NAMES } from "../core/rig";
 import { boneKeySel, boneOfKey, clipBones, isBoneClip, pasteBoneKeys } from "../core/boneKeys";
 import { fbMod, targetOf, useBoneEd } from "./boneEditor";
 
@@ -121,7 +124,8 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
     if (ks.includes("rig.v.") || isSel) out.push({ id: "rig.v." + b.id, label: b.name + " · own view turn", kind: "num" });
   }
   for (const k of Object.keys(tr)) if (k.startsWith("rig.s.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · shape", kind: "num", step: 0.05 });
-  for (const k of Object.keys(tr)) if (k.startsWith("rig.p.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · sprite", kind: "num", step: 1 });
+  for (const k of Object.keys(tr)) if (k.startsWith("rig.p.") && tr[k].length) out.push({ id: k, label: "🖐 Sprites · " + (s.nodes[k.slice(6)]?.name ?? "Part"), kind: "num", step: 1 });      // 3D-7: keys show the drawing's name
+  for (const k of Object.keys(tr)) if (k.startsWith("rig.hf.") && tr[k].length) out.push({ id: k, label: "✋ Hand facing · " + (s.nodes[k.slice(7)]?.name ?? "Hand"), kind: "num", step: 1 });
   for (const k of Object.keys(tr)) if (k.startsWith("rig.x.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · flip", kind: "num", step: 1 });
   return out;
 }
@@ -347,7 +351,8 @@ export function Timeline() {
                 {all.map((f) => <span key={f} className={"kf sum" + (f === frameNow ? " now" : "")} style={{ left: X(f) }} />)}
                 {(rigOf(n)?.m3?.bands ?? []).map((b) => <span key={b.id} className={"m3-band" + (m3sess?.band === b.id ? " on" : "")} data-band={b.id} style={{ left: X(b.start), width: Math.max(14, X(b.end) - X(b.start)) }} title={`🎥 ${b.name}: frames ${b.start} - ${b.end}, projection ${Math.round(b.o.proj)}° - click to change it in 3D Motion`} onPointerDown={(e) => { e.stopPropagation(); void editBand(id, b.id); }}>🎥 {b.name} · {Math.round(b.o.proj)}°</span>)}
               </div>
-              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => p.kind === "voice" ? voiceLane(p, id) : p.kind === "fclip" ? fclipLane(id) : p.kind === "mclip" ? mclipLane(id, mctx, mcSel) : p.kind === "pkeys" ? pkeysLane(id) : p.kind === "mfix" ? mfixLane(id, mctx, frameNow) : <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "") + (p.kind === "lips" ? " lips-lane" : "")} onPointerDown={laneDown} onDoubleClick={p.kind === "lips" ? (e) => openLips(id, e.clientX) : undefined}>{(() => { let lastX = -1e9; return (A.tracks[id]?.[p.id] ?? []).map((k) => { if (p.kind !== "lips") return diamond(k, id, p.id); const nm = LIPS[lipIndex(Number(k.v))] ?? "", ps = lipStrength(Number(k.v)), t = (nm === "CDGKNRSTXYZ" ? "CDGK" : nm) + (ps !== 100 && nm !== "None" ? ` ${ps}%` : ""), x = X(k.f), room = x - lastX >= t.length * 6 + 10; if (room) lastX = x;
+              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => p.kind === "voice" ? voiceLane(p, id) : p.kind === "fclip" ? fclipLane(id) : p.kind === "mclip" ? mclipLane(id, mctx, mcSel) : p.kind === "pkeys" ? pkeysLane(id) : p.kind === "mfix" ? mfixLane(id, mctx, frameNow) : <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "") + (p.kind === "lips" ? " lips-lane" : "")} onPointerDown={laneDown} onDoubleClick={p.kind === "lips" ? (e) => openLips(id, e.clientX) : undefined}>{(() => { let lastX = -1e9; return (A.tracks[id]?.[p.id] ?? []).map((k) => { if (p.kind !== "lips") { if (!/^rig\.(p|hf)\./.test(p.id)) return diamond(k, id, p.id); const v = Math.round(Number(k.v)), nm = p.id.startsWith("rig.p.") ? (v ? refName(spriteSetOf(sceneL.nodes[p.id.slice(6)])?.list[v - 1]) : "A") : HF_NAMES[v] || "off";      // 3D-7 the drawing / facing by name
+                    return <span key={"s" + k.f}>{diamond(k, id, p.id)}<span className={"spk-pill" + (nm === "A" || nm === "off" ? " a" : "")} style={{ left: X(k.f) + 7 }}>{nm}</span></span>; } const nm = LIPS[lipIndex(Number(k.v))] ?? "", ps = lipStrength(Number(k.v)), t = (nm === "CDGKNRSTXYZ" ? "CDGK" : nm) + (ps !== 100 && nm !== "None" ? ` ${ps}%` : ""), x = X(k.f), room = x - lastX >= t.length * 6 + 10; if (room) lastX = x;
                 return <span key={"l" + k.f} title={nm + (ps !== 100 && nm !== "None" ? ` · strength ${ps} %` : "")}>{diamond(k, id, p.id)}{room ? <b className="lip-lbl" style={{ left: x + 7 }}>{t}</b> : null}</span>; }); })()}</div>) : null}
             </div>; }), [A, rows.join(","), open, ksel, v0, v1, pxF, sceneL, frameNow, m3sess, bsel, bmulti, allBones, fcSel, mcSel, mcMark]);
   // eslint-disable-next-line react-hooks/exhaustive-deps

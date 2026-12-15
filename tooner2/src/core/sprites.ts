@@ -14,8 +14,8 @@ import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
 export interface SpriteItem { d: string; fill: Paint | null; stroke: Stroke | null; opacity?: number; evenodd?: boolean }
 export interface Sprite { name: string; items: SpriteItem[]; box: { x0: number; y0: number; x1: number; y1: number }; local?: boolean }
-export type SpriteRef = { lib: "hands"; i: number } | { own: Sprite };
-export interface SpriteSet { list: SpriteRef[]; rot?: number; flip?: boolean; size?: number }      // rot (deg), flip, size (1 = as its own drawing)
+export type SpriteRef = { lib: "hands"; i: number } | { own: Sprite } | { sheet: string };      // 3D-7 sheet = one of the part's own element drawings (by name)
+export interface SpriteSet { list: SpriteRef[]; rot?: number; flip?: boolean; size?: number; dx?: number; dy?: number }      // 3D-7 dx / dy = Move (the Sprite Editor's Fit)      // rot (deg), flip, size (1 = as its own drawing)
 export const SPRITE_LIBS: Record<string, { name: string; roles: string[] }> = { hands: { name: "Hands (54)", roles: ["hand"] } };
 
 const boxOfD = (d: string) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const s of parseD(d)) for (const n of s.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); } return { x0, y0, x1, y1 }; };
@@ -32,9 +32,13 @@ export function spritesFromSvg(src: string, name = "Sprite"): Sprite[] {
 }
 let HANDS: Sprite[] | null = null;
 export const handLibrary = (): Sprite[] => (HANDS ??= spritesFromSvg(HANDS_SVG, "Hand"));
-export const spriteOf = (ref: SpriteRef | undefined): Sprite | null => (!ref ? null : "own" in ref ? ref.own : ref.lib === "hands" ? handLibrary()[ref.i] ?? null : null);
+export const spriteOf = (ref: SpriteRef | undefined): Sprite | null => (!ref || "sheet" in ref ? null : "own" in ref ? ref.own : ref.lib === "hands" ? handLibrary()[ref.i] ?? null : null);
 export const spriteSetOf = (n: SceneNode | undefined): SpriteSet | null => (n?.extra as { spr?: SpriteSet } | undefined)?.spr ?? null;
-export const spriteName = (ref: SpriteRef | undefined) => spriteOf(ref)?.name ?? "";
+export const spriteName = (ref: SpriteRef | undefined) => (ref && "sheet" in ref ? ref.sheet : spriteOf(ref)?.name ?? "");
+// 3D-7 the hand / foot drawings (elements): a part's point-only drawings named by element - Ben's sheet drawings (ids <part>_sheet_<tag>_<i>)
+// or extra.el (made in the Sprite Editor)
+export const elTag = (name: string) => name.replace(/\W+/g, "").toLowerCase();
+export function elOfShape(n: SceneNode | undefined): string | null { if (!n || n.kind !== "shape") return null; const e = (n.extra as { el?: string } | undefined)?.el; if (e) return elTag(e); const m = /_sheet_([a-z0-9]+)_\d+$/.exec(n.id); return m ? m[1] : null; }
 // the size of a list's library / sheet sprites (their median diagonal): every sprite of the list gets the same scale
 const MED = new WeakMap<object, number>();
 function medianDiag(list: SpriteRef[]): number {
@@ -47,11 +51,11 @@ function medianDiag(list: SpriteRef[]): number {
 const PLACED = new WeakMap<object, Map<string, SpriteItem[]>>();
 export function placeSprite(set: SpriteSet, sp: Sprite, J: [number, number], dir: number, own: number): SpriteItem[] {
   if (sp.local) return sp.items;
-  const key = [J[0].toFixed(2), J[1].toFixed(2), dir.toFixed(2), own.toFixed(2), set.rot ?? 0, set.flip ? 1 : 0, set.size ?? 1].join("|");
+  const key = [J[0].toFixed(2), J[1].toFixed(2), dir.toFixed(2), own.toFixed(2), set.rot ?? 0, set.flip ? 1 : 0, set.size ?? 1, set.dx ?? 0, set.dy ?? 0].join("|");
   let c = PLACED.get(sp); if (!c) PLACED.set(sp, (c = new Map())); const hit = c.get(key); if (hit) return hit;
   const k = ((set.size ?? 1) * own) / Math.max(1e-6, medianDiag(set.list)), th = ((dir + 90 + (set.rot ?? 0)) * Math.PI) / 180, co = Math.cos(th), si = Math.sin(th), fx = set.flip ? -1 : 1;
   const ax = (sp.box.x0 + sp.box.x1) / 2, ay = sp.box.y1;      // the wrist: the bottom middle of the drawing
-  const M: Aff = [co * k * fx, si * k * fx, -si * k, co * k, 0, 0], f = (x: number, y: number): [number, number] => { const [X, Y] = affApply(M, x - ax, y - ay); return [J[0] + X, J[1] + Y]; };
+  const M: Aff = [co * k * fx, si * k * fx, -si * k, co * k, 0, 0], f = (x: number, y: number): [number, number] => { const [X, Y] = affApply(M, x - ax, y - ay); return [J[0] + X + (set.dx ?? 0), J[1] + Y + (set.dy ?? 0)]; };
   const out = sp.items.map((it) => ({ ...it, d: toD(mapPaths(parseD(it.d), f)) }));
   if (c.size > 40) c.clear(); c.set(key, out); return out;
 }
