@@ -1,0 +1,91 @@
+<!doctype html><html><head><meta charset="utf-8"><title>3D-8 Layer Editor mockups</title><style>
+:root{--bg:#1e1e24;--pan:#26262e;--pan2:#2c2c35;--line:#3d3d4a;--tx:#e6e6ee;--dim:#9a9aad;--acc:#4da3ff;--yel:#ffcf4a;--red:#ff5a4f;--grn:#3ddc84;--org:#ff9a3c;--mag:#e04ad8}
+*{box-sizing:border-box}body{margin:0;background:#15151a;color:var(--tx);font:13px system-ui,Segoe UI,sans-serif;width:1600px}
+section{padding:14px 18px 18px;border-bottom:3px solid #000}
+h1{font-size:19px;margin:0 0 3px}.sub{color:var(--dim);margin:0 0 12px;max-width:1500px}
+.g3{display:grid;grid-template-columns:300px 1fr 360px;gap:14px}.g2{display:grid;grid-template-columns:1fr 420px;gap:14px}.g4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px}
+.win{background:var(--pan);border:1px solid #4a6fb0;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bar{background:#2f6fd0;padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.bar span{font-weight:400;opacity:.85}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px}
+.body{padding:10px}.tabs{display:flex;gap:4px;margin:6px 0 8px}.tab{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}.seg b{flex:1;text-align:center;padding:4px;font-weight:400;background:var(--pan2);border-right:1px solid var(--line)}.seg b:last-child{border-right:0}.seg b.on{background:var(--acc);color:#fff}
+.sec{background:#30303a;border-radius:4px;padding:4px 8px;margin:8px 0 6px;font-weight:700}.sec i{font-weight:400;color:var(--dim);font-style:normal}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row label{color:var(--dim);width:96px}.in{background:#191920;border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+.sl{flex:1;height:4px;background:#45455a;border-radius:2px;position:relative}.sl::after{content:"";position:absolute;left:var(--v,50%);top:-5px;width:12px;height:12px;border-radius:50%;background:#dfe6f3;transform:translateX(-6px)}
+.btn{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.btn.pri{background:#2a4d80;border-color:#3f6db0}.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.ck{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.ck::before{content:"";width:12px;height:12px;border:1px solid #777;border-radius:2px;background:#191920}.ck.on::before{background:var(--acc);border-color:var(--acc)}
+.presets{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:2px 0 6px}.presets b{font-weight:400;padding:1px 3px;border-radius:3px}.presets b.on{background:var(--acc);color:#fff}
+.note{color:var(--dim);font-size:11.5px;margin:6px 0 0}.new{color:var(--grn);font-size:11px;font-weight:700}
+.n{display:inline-block;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;font-weight:700;font-size:11px;line-height:18px;margin-right:4px;flex:none}
+.canvas{background:#e9e3d6;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.v3d{background:linear-gradient(#bfc3c9,#9aa0a8);height:170px;border-radius:5px;position:relative;overflow:hidden}
+.v3d .floor{position:absolute;left:0;right:0;bottom:0;height:60px;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,255,255,.45) 22px 23px),repeating-linear-gradient(0deg,transparent 0 10px,rgba(255,255,255,.45) 10px 11px);transform:perspective(160px) rotateX(48deg);transform-origin:bottom}
+.v3d .tb{position:absolute;left:5px;top:6px;display:flex;flex-direction:column;gap:3px}.v3d .tb b{width:22px;height:22px;background:#eef0f3;border-radius:3px;color:#333;font-size:12px;text-align:center;line-height:22px;font-weight:400}.v3d .tb b.on{outline:2px solid var(--red)}
+.link{position:absolute;right:6px;bottom:6px;background:#fff;color:var(--red);border:1px solid var(--red);border-radius:3px;padding:3px 8px;font-size:12px}
+.play{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:13px;color:#cfd3dc}.play .in{width:44px;text-align:center}
+.grid{display:grid;gap:6px}.thumb{background:#33333f;border:1px solid var(--line);border-radius:6px;height:72px;position:relative;font-size:10.5px;display:flex;align-items:flex-end;justify-content:center;padding:3px}.thumb .b3{position:absolute;left:4px;top:3px;background:#555;border-radius:3px;padding:0 4px;font-size:10px}.thumb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tl{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:12px}
+.tr{display:grid;grid-template-columns:200px 1fr;align-items:center;height:24px;border-top:1px solid #30303a;font-size:12px}.tr .lane{position:relative;height:100%;background:#1b1b22}
+.clip{position:absolute;top:3px;bottom:3px;background:#2f6a3f;border:1px solid #5bd27f;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap;overflow:hidden}
+.kf{position:absolute;top:7px;width:9px;height:9px;background:#c8d0dc;transform:rotate(45deg)}.kf.r{background:var(--red)}.kf.o{transform:none;background:var(--org)}.kf.g{transform:none;background:var(--grn)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}
+/* angle creator */
+.ap{background:#fff;border-radius:5px;position:relative;height:250px;border:1px solid #888}
+.ap .h{position:absolute;left:0;right:0;border-top:1px solid #ddd}.ap .v{position:absolute;top:0;bottom:0;border-left:1px solid #ddd}
+.pt{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--yel);border:1px solid #b89400;transform:translate(-8px,-8px)}.pt.sel{background:#1f4fff;border-color:#13319c}.pt.add{background:#fff;border:1px dashed #999;color:#999;font-size:12px;line-height:13px;text-align:center}.pt.set::after{content:"";position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--grn)}
+.wl{position:absolute;top:0;bottom:0;border-left:2px dashed var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:11.5px;background:var(--pan2)}.chip.on{border-color:var(--acc);background:#203a66}
+.sp{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.sp div{background:#f3efe6;color:#333;border-radius:4px;height:52px;font-size:10px;display:flex;align-items:flex-end;justify-content:center;padding:2px;border:2px solid transparent;position:relative}.sp div.on{border-color:var(--acc)}.sp div i{position:absolute;top:2px;right:3px;font-style:normal;color:#2a7;font-weight:700}
+.lst{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lst div{padding:3px 8px;border-bottom:1px solid #2a2a33;display:flex;gap:6px}.lst div.on{background:#203a66}.lst div span:last-child{margin-left:auto;color:var(--dim)}
+.dum{background:#bfbfbf;border-radius:5px;height:220px;position:relative}
+.jt{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--yel);transform:translate(-5px,-5px);border:1px solid #806a00}.jt.ee{background:var(--mag)}.jt.s{background:#2050ff}
+.lk{position:absolute;font-size:13px;transform:translate(-6px,-7px)}
+.cap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cap div{flex:1;min-width:240px;background:#202028;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:#cfd3dc}
+
+body{width:1640px}
+.g3x{display:grid;grid-template-columns:440px 1fr 330px;gap:14px}.gw{display:grid;grid-template-columns:1fr 380px;gap:14px}
+.lr{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid #2a2a33;font-size:12.5px}.lr.on{background:#203a66}.lr .sw{width:14px;height:14px;border-radius:3px}
+.lr .st{margin-left:auto;font-size:11px;color:var(--dim)}.lr .st.k{color:#ffcf4a;font-weight:700}.lr .gr{color:#777;cursor:grab}
+.lst2{background:#1b1b22;border:1px solid var(--line);border-radius:5px}
+.btn2{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}.btn2 .btn{font-size:12px}
+.pic{background:#f4f1ea;border-radius:8px;padding:8px;color:#222;display:flex;gap:12px;align-items:flex-end;justify-content:center}.pic figure{margin:0;text-align:center;font-size:12px}.pic img{display:block;margin:0 auto 4px}
+.tag2{display:inline-block;border-radius:4px;padding:1px 6px;font-weight:700;font-size:11px}.today{background:#ffe0dd;color:#b3261e}.new{background:#dcf5e5;color:#17703d}
+.pill{position:absolute;top:4px;height:16px;border-radius:8px;font-size:10px;line-height:16px;padding:0 6px;background:#ffcf4a;color:#222;border:1px solid #000;white-space:nowrap}.pill.a{background:#9aa0ad}
+ol.nl{margin:4px 0 0 18px;padding:0;font-size:12.5px;line-height:1.45}ol.nl li{margin:3px 0}.cap2{font-size:12px;color:#cfd3dc;line-height:1.45}
+</style></head><body><section><h1>3D-8 · Sheet 1 — Layer Editor (Cartoon Animator's Layer Editor, L)</h1>
+<p class="sub">Keyable drawing order on rigged characters like Ben. Tooner already orders the parts by itself every frame (auto); a layer key puts a part in front of / behind the others from that frame on, until the next key or a Release. Opens with <b>Alt+L</b> (L alone is Duplicate Layer in the Bone Editor and a tool key in other modes), ⧉ on the right rail, or ⧉ in the 2D Motion Key Editor.</p>
+<div class="g3x"><div><div class="win"><div class="bar">⧉ Layer Editor <span>· Ben · frame 24 · view 0° · Alt+L</span><span>— ▢ ✕</span></div><div class="body">
+<p class="note">Top of the list = in front. Pick a part (here or on the canvas), then a button = a <b>layer key</b> at the playhead.</p>
+<div class="lst2"><div class="lr"><span class="gr">⠿</span><span class="sw" style="background:#6b3a4c"></span>Head<span class="st">auto</span></div><div class="lr"><span class="gr">⠿</span><span class="sw" style="background:#63b39a"></span>Body<span class="st">auto</span></div><div class="lr"><span class="gr">⠿</span><span class="sw" style="background:#f0a85a"></span>Foot L<span class="st">auto</span></div><div class="lr"><span class="gr">⠿</span><span class="sw" style="background:#3f4971"></span>Leg L<span class="st">auto</span></div><div class="lr"><span class="gr">⠿</span><span class="sw" style="background:#f0a85a"></span>Foot R<span class="st">auto</span></div><div class="lr"><span class="gr">⠿</span><span class="sw" style="background:#3f4971"></span>Leg R<span class="st">auto</span></div><div class="lr on"><span class="gr">⠿</span><span class="sw" style="background:#f2c9a8"></span>Hand L<span class="st k">⤓ Bottom (key 12)</span></div><div class="lr on"><span class="gr">⠿</span><span class="sw" style="background:#63b39a"></span>Arm L<span class="st k">⤓ Bottom (key 12)</span></div><div class="lr"><span class="gr">⠿</span><span class="sw" style="background:#f2c9a8"></span>Hand R<span class="st k">⤓ Bottom (key 12)</span></div><div class="lr"><span class="gr">⠿</span><span class="sw" style="background:#63b39a"></span>Arm R<span class="st k">⤓ Bottom (key 12)</span></div></div>
+<div class="btn2"><div class="btn">▲ Send to Front</div><div class="btn">▼ Send to Back</div><div class="btn">⤒ Move to Top</div><div class="btn">⤓ Move to Bottom</div><div class="btn">↺ Release</div><div class="btn">↺ Release All</div></div>
+<div class="row" style="margin-top:6px"><span class="ck on">Move the whole limb</span><span class="note" style="margin:0">(arm + hand, leg + foot together)</span></div>
+<p class="note">Drag a row = put it exactly there (a key). <b>auto</b> = the order Tooner works out by itself (the view's order + limbs swinging in front / behind + 360 points). A key holds until the next layer key; Release = back to auto.</p>
+<p class="note" style="color:#cfd3dc">Frame 24: Arm L, Hand L, Arm R, Hand R held at the bottom (key at 12) · next layer key: none</p></div></div></div>
+<div><div class="pic"><figure><img src="mock3d8/G2_before.png" style="height:420px"><span class="tag2 today">Auto</span> arms crossed on his belly</figure>
+<figure><img src="mock3d8/G2_after.png" style="height:420px"><span class="tag2 new">⤓ Bottom key</span> the same pose: hands behind his back</figure>
+<figure><img src="mock3d8/z_G2_before.png" style="width:190px"><img src="mock3d8/z_G2_after.png" style="width:190px">close up</figure></div><div class="tl"><div class="tr" style="font-weight:700"><span>Ben</span><div class="lane"><div class="ph" style="left:50%"></div></div></div>
+<div class="tr"><span>&nbsp;⧉ Layer keys</span><div class="lane"><span class="pill" style="left:25%">⤓ Arms L + R: Bottom</span><span class="pill a" style="left:75%">↺ Release</span></div></div></div>
+<p class="note">One ⧉ Layer keys row per character: each key names what it does. Click = go there, drag = move, right-click = delete / change. (The old "⧉ Layer order" row of Bone Editor characters stays as it is.)</p></div>
+<div class="panel"><b>What each part does</b><ol class="nl">
+<li><b>The list</b>: every part of the character, front at the top, as drawn at the playhead. <b>auto</b> = Tooner's own order; <b>🔑 yellow</b> = held by a layer key.</li>
+<li><b>Send to Front / Back</b>: one step in front of / behind the part next to it. <b>Move to Top / Bottom</b>: in front of / behind everything.</li>
+<li><b>Release</b>: the picked part back to auto (a key); <b>Release All</b>: every part.</li>
+<li><b>Move the whole limb</b> (on): the arm and its hand (leg and foot) move together, so a hand never ends up behind its own sleeve.</li>
+<li><b>Drag a row</b> = exactly that place. Every change is a key on the ⧉ Layer keys row; keys switch, they never blend.</li>
+<li>A key says what to do ("Bottom", "in front of Body"), not a fixed list, so it keeps working when he turns to another view or a new part is added.</li></ol></div></div></section><section><h1>Sheet 2 — Why a 2D character needs layer keys (Ben)</h1>
+<p class="sub">In a 2D pose the arms only turn on the screen, so "arms crossed in front" and "hands behind the back" are the SAME pose: only the drawing order tells them apart. Tooner cannot guess which one you mean; the Layer Editor is how you say it.</p>
+<div class="g2"><div><div class="pic">
+<figure><img src="mock3d8/z_X1_before.png" style="width:300px"><span class="tag2 today">Auto</span> left forearm over the right</figure>
+<figure><img src="mock3d8/z_X1_after.png" style="width:300px"><span class="tag2 new">▲ Send to Front: Arm R</span> right forearm over the left</figure></div>
+<p class="cap2" style="margin-top:8px">Crossed arms: which one is on top is a choice. One Send to Front key on Arm R (with its hand).</p></div>
+<div><div class="pic"><figure><img src="mock3d8/G0_before.png" style="height:300px">frame 0</figure><figure><img src="mock3d8/G1_before.png" style="height:300px"><span class="tag2 today">Auto</span> 12</figure><figure><img src="mock3d8/G2_before.png" style="height:300px"><span class="tag2 today">Auto</span> 24</figure></div>
+<div class="pic" style="margin-top:8px"><figure><img src="mock3d8/G0_before.png" style="height:300px">frame 0</figure><figure><img src="mock3d8/G1_after.png" style="height:300px"><span class="tag2 new">key ⤓</span> 12</figure><figure><img src="mock3d8/G2_after.png" style="height:300px"><span class="tag2 new">held</span> 24</figure></div>
+<p class="cap2" style="margin-top:8px">He puts his hands behind his back (0 → 24). Top: auto - they end up crossed on his belly. Bottom: one ⤓ Bottom key on both arms at 12, when the hands pass his hips (Cartoon Animator's "only while it crosses" use).</p></div></div></section><section><h1>Sheet 3 — How it fits, and choices for you</h1><div class="g2"><div class="panel"><ol class="nl">
+<li><b>Auto stays</b>: the view's own order, limbs swinging in front of / behind the body (3D motions), the 360 Angle Creator's per-point order, the 360 head. Layer keys are applied last, on top of all of that.</li>
+<li><b>Honest check before this mockup</b>: I posed Ben's arms across his body at 45° (near and far arm, hand in front and behind) - auto already draws those right, so they are not shown as "fixes". The Layer Editor is for what auto cannot know (Sheet 2) and for any case in your scenes where auto is wrong.</li>
+<li><b>Works inside 🎥 motion clips</b> (keys on top of the clip) and in every view; keys hold, never blend.</li>
+<li>What 3D-8 builds: the ⧉ Layer Editor window (Character + Animate, Alt+L, rail, ⧉ in the 2D Motion Key Editor), canvas pick, the ⧉ Layer keys row, guide entry (every option with 2-3 examples), example 31 on Ben (hands behind his back; crossed arms swap), tests.</li></ol></div>
+<div class="panel"><b>Please decide</b><ol class="nl">
+<li><b>Shortcut</b>: CTA uses L, here L = Duplicate Layer (Bone Editor) and a tool key in other modes. I propose <b>Alt+L</b>. OK?</li>
+<li><b>Move the whole limb</b> on by default (arm + hand, leg + foot together)? I propose yes.</li>
+<li>Not in 3D-8: per-view layer keys (a key that only counts in one view).</li></ol></div></div></section></body></html>
