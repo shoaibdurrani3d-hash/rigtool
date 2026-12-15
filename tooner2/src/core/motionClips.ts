@@ -1,0 +1,140 @@
+// 3D-4 Motion clips (owner 2026-12-15: "build 3D-4 as shown", mockup tests/browser/mockups-3d4-clips.html; Cartoon Animator's motion clip
+// track: Apply to Timeline puts down ONE clip; it can be moved, looped, sped up / slowed down, broken, blended into the next clip, aligned
+// with the clip before; keys made while a clip plays are "layered animation" on top of it; Flatten / Collect Clip).
+// A motion clip lives in the animation (anim.mclips): the 3D motion baked ONCE onto the character (its own keys, frames from 0, made by
+// applyMotion3D) and played live: own time u = u0 + (frame - at) * speed, pass k = floor(u / len), own frame = off + (u - k len).
+// Values: the bones / view / body bounce are the clip's own (absolute); the place on the ground (t.x, t.y) is ADDED to the character's
+// base (where it stood when the first clip was made; its own t keys rule outside the clips) and the size (t.sx, t.sy) multiplies it; a walk's travel and
+// a spin's turn add up pass after pass. Overlapping / Blend in = it fades in (curve) from what is under it; before the first clip the
+// character keeps the pose it had, after a clip it holds the clip's last pose (until another clip or its own keys).
+// Fixes on top: "mfix.<prop>" keys on the character are ADDED to what the clips give, wherever a clip plays (hold until the next fix key).
+// Align with previous (ax = move along the ground, av = turn) is worked out when clips change (motionClipOps.alignClips).
+import type { Id, Scene } from "./types";
+import { valueAt, type Key } from "./anim";
+
+export type MCurve = "linear" | "smooth" | "accelerate" | "decelerate" | "pausemove" | "momentum" | "damping" | "bounce" | "elastic" | "step";
+export const MCURVES: [MCurve, string][] = [["linear", "Linear"], ["smooth", "Smooth"], ["accelerate", "Accelerate"], ["decelerate", "Decelerate"], ["pausemove", "Pause and Move"], ["momentum", "Gain momentum before Move"], ["damping", "Damping"], ["bounce", "End in a Bounce"], ["elastic", "Elastic End"], ["step", "Step"]];
+export type MAlign = "off" | "feet" | "hip";
+export type MSrc = { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" };
+export interface MClip {
+  id: string; char: Id; name: string; at: number;
+  off: number; len: number; full: number; u0?: number; speed?: number; loop?: number;      // trim in (own frames), frames used, baked length; play window
+  keys: Record<string, Key[]>;      // own keys (t.x / t.y = move from its start, t.sx / t.sy = size factor)
+  pre?: Record<string, number>; t0?: { x: number; y: number; sx: number; sy: number };      // the character before the clip (pose, place)
+  src: MSrc; o?: import("./motion3d").M3Opts;      // what it was made from + the Import 3D Motion settings (to open it again)
+  blendIn?: number; curve?: MCurve; strength?: number;      // join with the clip before
+  align?: MAlign; foot?: "auto" | "L" | "R"; ax?: number; ay?: number; av?: number;      // Align with previous + the worked-out offsets
+  cam?: [number, number];      // the frames whose camera keys it wrote (Camera Tracking)
+}
+export const FIX = "mfix.";
+export const ADD = new Set(["t.x", "t.y"]), MUL = new Set(["t.sx", "t.sy"]), ACC = new Set(["t.x", "t.y", "rig.view"]);      // added to a base / size factor / adds up pass after pass
+export const mclipsOf = (s: Scene, char?: Id): MClip[] => ((s.anim as { mclips?: MClip[] } | undefined)?.mclips ?? []).filter((c) => !char || c.char === char);
+export const putMClips = (s: Scene, list: MClip[]): Scene => ({ ...s, anim: { ...(s.anim ?? { fps: 24, frames: 120, tracks: {} }), mclips: list } as typeof s.anim });
+export const mdur = (c: MClip) => Math.max(1, Math.round((c.len * (c.loop ?? 1)) / (c.speed ?? 1)));
+export const mend = (c: MClip) => c.at + mdur(c);
+let seq = 0; export const newMClipId = () => "mc" + Date.now().toString(36) + (seq++).toString(36);
+export const setMClip = (s: Scene, id: string, p: Partial<MClip>) => putMClips(s, mclipsOf(s).map((c) => (c.id === id ? { ...c, ...p } : c)));
+export const removeMClip = (s: Scene, id: string) => putMClips(s, mclipsOf(s).filter((c) => c.id !== id));
+export const byTime = (l: MClip[]) => [...l].sort((a, b) => a.at - b.at);
+// own time at a timeline frame (null = outside the clip): [own frame, pass]
+export function ownAt(c: MClip, f: number): [number, number] | null {
+  if (f < c.at || f >= mend(c)) return null;
+  const u = (c.u0 ?? 0) + (f - c.at) * (c.speed ?? 1), L = Math.max(1e-6, c.len), k = Math.floor(u / L + 1e-9);
+  if (k > 0 && u - k * L < 1e-9) return [c.off + L, k - 1];      // the seam between passes: the pass that ends (as one long bake has it)
+  return [c.off + Math.min(L, Math.max(0, u - k * L)), k];
+}
+const kv = (ks: Key[] | undefined, f: number) => (ks?.length ? Number(valueAt(ks, f) ?? 0) : 0);
+// the clip's own value of p at timeline frame f (outside: its first / last frame); base = the character's own place / size there
+export function clipValue(c: MClip, p: string, f: number, base: number): number {
+  const ks = c.keys[p]; if (!ks) return base;
+  let o = ownAt(c, f); if (!o) o = f < c.at ? ownAt(c, c.at)! : ownAt(c, mend(c) - 1)!;
+  const [lf, k] = o;
+  if (MUL.has(p)) { const a = kv(ks, c.off), b = kv(ks, c.off + c.len), g = Math.abs(a) > 1e-9 ? b / a : 1; return base * (kv(ks, lf) / (Math.abs(a) > 1e-9 ? a : 1)) * Math.pow(g, k); }
+  const v = kv(ks, lf), acc = ACC.has(p) ? kv(ks, c.off + c.len) - kv(ks, c.off) : 0;
+  if (ADD.has(p)) return base + (c.ax !== undefined && p === "t.x" ? c.ax : 0) + (c.ay !== undefined && p === "t.y" ? c.ay : 0) + v - kv(ks, c.off) + acc * k;
+  if (p === "rig.view") return v + acc * k + (c.av ?? 0);
+  return v;
+}
+// CTA transition curves (0..1 -> 0..1); strength 0..1 makes Accelerate / Decelerate / Smooth / Pause and Move stronger
+export function curveAt(t0: number, c: MCurve = "smooth", st = 0.5): number {
+  const t = Math.max(0, Math.min(1, t0)), e = 1 + 3 * Math.max(0, Math.min(1, st));
+  switch (c) {
+    case "linear": return t;
+    case "accelerate": return Math.pow(t, e);
+    case "decelerate": return 1 - Math.pow(1 - t, e);
+    case "pausemove": return t < 0.5 ? 0.5 * Math.pow(2 * t, e + 1) * 0.2 : 0.1 + 0.9 * (1 - Math.pow(1 - (t - 0.5) * 2, e));
+    case "momentum": return t * t * ((2.2 + 1) * t - 2.2);      // a little back first
+    case "damping": return 1 - Math.pow(1 - t, 3) * Math.cos(t * Math.PI * 0.5);
+    case "bounce": { const n = 7.5625, d = 2.75; let x = t; if (x < 1 / d) return n * x * x; if (x < 2 / d) { x -= 1.5 / d; return n * x * x + 0.75; } if (x < 2.5 / d) { x -= 2.25 / d; return n * x * x + 0.9375; } x -= 2.625 / d; return n * x * x + 0.984375; }
+    case "elastic": return t === 0 || t === 1 ? t : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
+    case "step": return t < 1 ? 0 : 1;
+    default: { const k = 0.5 + st; const a = Math.pow(t, 1 + k), b = Math.pow(1 - t, 1 + k); return a / (a + b); }      // smooth: slow - fast - slow
+  }
+}
+// the fade-in length: its Blend in, or the overlap with an older clip still playing when it starts (the longer)
+export function mfadeIn(list: MClip[], i: number): number {
+  const c = list[i]; let n = c.blendIn ?? 0;
+  for (let j = 0; j < i; j++) { const o = list[j]; if (o.at < c.at && mend(o) > c.at) n = Math.max(n, Math.min(mend(o), mend(c)) - c.at); }
+  return Math.min(n, mdur(c));
+}
+export const mweight = (list: MClip[], i: number, f: number) => { const fi = mfadeIn(list, i), c = list[i]; return fi > 0 ? curveAt((f - c.at + 1) / (fi + 1), c.curve, c.strength) : 1; };
+export const drivenProps = (list: MClip[]) => [...new Set(list.flatMap((c) => Object.keys(c.keys)))];
+// is a clip of these playing at f
+export const playing = (list: MClip[], f: number) => list.some((c) => f >= c.at && f < mend(c));
+// the values a character's clips give at frame f (tracks = its own keys; fixes = add the mfix keys where a clip plays)
+export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[]> | undefined, fixes = true): Record<string, number> {
+  const out: Record<string, number> = {}; if (!list0.length) return out;
+  const list = byTime(list0), first = list[0], inside = playing(list, f);
+  for (const p of drivenProps(list)) {
+    const own = tracks?.[p]?.length ? tracks[p] : null, addP = ADD.has(p) || MUL.has(p);
+    const t0 = first.t0, b0 = p === "t.x" ? t0?.x ?? 0 : p === "t.y" ? t0?.y ?? 0 : p === "t.sx" ? t0?.sx ?? 1 : p === "t.sy" ? t0?.sy ?? 1 : 0, baseOf = () => b0;      // the place on the ground: where it stood when the first clip was made
+    let v: number | undefined;
+    if (own) v = kv(own, f);      // its own keys (outside the clips they rule; a clip fades in over them)
+    else if (addP) v = b0;
+    else if (f < first.at) v = first.pre?.[p];
+    let lastEnd = -Infinity;
+    list.forEach((c, i) => {
+      if (!c.keys[p]) return; const base = addP ? baseOf() : 0;
+      if (f >= c.at && f < mend(c)) { const cv = clipValue(c, p, f, base), w = mweight(list, i, f); v = v === undefined ? cv : v + (cv - v) * w; }
+      else if (f >= mend(c) && mend(c) > lastEnd && (!own || own[own.length - 1].f < mend(c))) { v = clipValue(c, p, mend(c) - 1, base); lastEnd = mend(c); }      // holding its last pose / place
+      else if (f < c.at && v === undefined) v = clipValue(c, p, c.at, base);
+    });
+    if (v === undefined) continue;
+    if (fixes && inside) { const fx = tracks?.[FIX + p]; if (fx?.length) v += kv(fx, f); }
+    out[p] = v;
+  }
+  return out;
+}
+// the keyable 3D camera (rig.m3cam keys): a clip made at projection P is seen from the keyed angle instead (multi-angle on one character)
+export function camTurn(list: MClip[], f: number, camKeys: Key[] | undefined): number {
+  if (!camKeys?.length) return 0; const c = byTime(list).filter((q) => q.at <= f).pop() ?? list[0]; if (!c?.o) return 0;
+  const d = kv(camKeys, f) - c.o.proj; return c.o.flip ? -d : d;
+}
+// ---- plain edits (no posing needed) ----
+// Break at the playhead: two clips playing on as before (nothing is lost: the parts keep the whole motion, drag an edge back out)
+export function breakMClip(s: Scene, id: string, f: number): Scene {
+  const c = mclipsOf(s).find((q) => q.id === id); if (!c || f <= c.at || f >= mend(c)) return s;
+  const sp = c.speed ?? 1, du = (f - c.at) * sp, L = Math.max(1e-6, c.len), all = c.loop ?? 1;
+  const A: MClip = { ...c, loop: du / L }, B: MClip = { ...c, id: newMClipId(), name: c.name.replace(/ \(\d+\)$/, "") + " (2)", at: f, u0: (c.u0 ?? 0) + du, loop: all - du / L, blendIn: undefined, align: "off", ax: c.ax, ay: c.ay, av: c.av, cam: undefined };
+  return putMClips(s, mclipsOf(s).flatMap((q) => (q.id === id ? [A, B] : [q])));
+}
+// drag the right edge: loop (more / fewer passes, any frame) or speed (the same passes in fewer / more frames); left edge = trim the start
+export function edgeMClip(c: MClip, mode: "loop" | "speed" | "left", d: number, base: MClip = c): Partial<MClip> {
+  const sp = base.speed ?? 1, L = Math.max(1e-6, base.len), n0 = mdur(base);
+  if (mode === "left") { const dd = Math.max(-base.at, Math.min(n0 - 1, Math.round(d))); return { at: base.at + dd, u0: Math.max(0, (base.u0 ?? 0) + dd * sp), loop: Math.max(1 / L, (base.loop ?? 1) - (dd * sp) / L) }; }
+  const nd = Math.max(1, n0 + Math.round(d));
+  return mode === "loop" ? { loop: Math.max(1 / L, (nd * sp) / L) } : { speed: Math.max(0.1, Math.min(10, (L * (base.loop ?? 1)) / nd)) };
+}
+// fix keys: the frames with a fix (any mfix prop) on a character, and whether all its values there are 0 ("back to the clip")
+export function fixFrames(tracks: Record<string, Key[]> | undefined): { f: number; zero: boolean }[] {
+  const by = new Map<number, boolean>();
+  for (const [p, ks] of Object.entries(tracks ?? {})) if (p.startsWith(FIX)) for (const k of ks) by.set(k.f, (by.get(k.f) ?? true) && Math.abs(Number(k.v)) < 1e-6);
+  return [...by].map(([f, zero]) => ({ f, zero })).sort((a, b) => a.f - b.f);
+}
+// what the character's clips give at f WITHOUT the fixes (null = no clip plays there): a pose made there is stored as the difference
+// from this (a fix on top) - the same value however often it is keyed (auto-key, Motion record, Key it at the playhead)
+export function clipBase(s: Scene, char: Id, f: number): Record<string, number> | null {
+  const list = mclipsOf(s, char); if (!playing(list, f)) return null;
+  const v = mclipVals(list, f, s.anim?.tracks[char], false), ct = camTurn(list, f, s.anim?.tracks[char]?.["rig.m3cam"]); if (ct && v["rig.view"] !== undefined) v["rig.view"] += ct;
+  return v;
+}

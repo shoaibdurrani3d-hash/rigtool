@@ -29,6 +29,7 @@ import { Anim3DCards, BoneMapCard, Import3DPanel, useM3 } from "../ui/motion3dPa
 import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
 import { LayerManagerPanel } from "../ui/layerManager";
+import { MotionClipPanel } from "../ui/motionClipUI";
 import { Head360Panel, head360Tool } from "../ui/head360";
 import { Angle360Panel, angle360Tool } from "../ui/angle360";
 import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
@@ -626,6 +627,7 @@ registerEditors("character", [
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "ch-headlayers", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, w: 390, h: 620 },
   // 3D-1: Cartoon Animator's Import 3D Motion window (opens linked when a 3D motion is dropped on a character: Pose › Animation 3D)
   { id: "m3d", title: "Import 3D Motion", icon: "🎥", guide: "m3-import", Body: () => <Import3DPanel />, tool: false, at: "right", off: [-12, 40], rail: true, w: 336, h: 760 },
+  { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },      // 3D-4: the picked motion clip
   { id: "h360", title: "360 Head Creator", icon: "🔄", guide: "ch-head360", Body: () => <Head360Panel />, at: "left", w: 340, h: 680 },      // F2: its canvas tool is the 🔄 tool
   { id: "a360", title: "360 Angle Creator", icon: "🔄", guide: "ch-angle360", Body: () => <Angle360Panel />, at: "left", off: [18, 18], w: 560, h: 780 },      // 3D-A: every part's angle pad; its canvas tool is the a360 tool
   { id: "fas", title: "Facial Animation Setup", icon: "🙂", guide: "ch-facesetup", Body: () => <FaceSetupPanel />, at: "left", off: [26, 26], w: 360, h: 700 },      // F3: its canvas tool is the 🙂 tool
@@ -680,6 +682,7 @@ const CHAR_EXAMPLES = [
   { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)" },
   { id: "m3body", title: "26 · Body tab + toe bones: toe roll in a walk, an uphill walk (offsets), walking toward the camera (Z 600)" },
   { id: "a360", title: "27 · 360 Angle Creator: each part's drawing per angle - Ben kneeling, the far foot fixed at its point" },
+  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)

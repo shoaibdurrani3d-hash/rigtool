@@ -29,6 +29,8 @@ import { hitTest, worldBox } from "./hit";
 import { drawOrder } from "../core/doc";
 import { charOf } from "../core/rig";
 import { sourceLen } from "../core/motion3d";
+import { mclipsOf, mend, putMClips, type MClip, type MSrc } from "../core/motionClips";
+import { bakeMClip, dropMClip, settleClips } from "../core/motionClipOps";
 import { presetsOf, usePresetList } from "./presetStore";
 import { USER_CAT, type Preset } from "../core/presets";
 
@@ -49,12 +51,24 @@ const loadMine = (): BvhClip[] => { try { return JSON.parse(localStorage.getItem
 const saveMine = (l: BvhClip[]) => { try { localStorage.setItem(MINE, JSON.stringify(l)); } catch { S().say("Your motions are too big to keep on this computer (the newest one stays until you close)"); } };
 const bandsOf = (s: Scene, id: Id): M3Band[] => rigOf(s.nodes[id])?.m3?.bands ?? [];
 const camKeys = (s: Scene, id: Id) => (s.anim?.tracks[id]?.[CAM3] ?? []) as Key[];
-const resolve = (b: M3Band): M3Source | null => b.src.kind === "lib" ? (() => { const a = (libCache ? (b.src.d3 ? toLib3D(libCache.lib) : libCache.lib).anims.find((q) => q.id === b.src.id) : undefined) ?? myAnimsNow().find((q) => q.id === b.src.id); return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
+const resolve = (b: { src: M3Band["src"] }): M3Source | null => b.src.kind === "lib" ? (() => { const a = (libCache ? (b.src.d3 ? toLib3D(libCache.lib) : libCache.lib).anims.find((q) => q.id === b.src.id) : undefined) ?? myAnimsNow().find((q) => q.id === b.src.id); return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
 // K5: your own animations (presets "anim": saved from a character's keys) - in the Library under "User Created"
 const myAnim = (p: Preset<LibAnim>): LibAnim => ({ ...p.data, id: p.id, n: p.name, cat: USER_CAT });
 const myAnimsNow = (): LibAnim[] => presetsOf<LibAnim>("anim").map(myAnim);
 const is3D = (a: LibAnim) => a.keys.some(([, k]) => !!k.d3);      // G3a: a motion of the 3D library
-const newBandId = () => "m3" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+const newBandId = () => "mc" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+// 3D-4: what a clip was made from, and that source again (null = gone, or a collected clip)
+const refOf = (src: M3Source): MSrc => (src.kind === "lib" ? { kind: "lib", id: src.anim.id, ...(is3D(src.anim) ? { d3: true } : {}) } : { kind: "bvh", id: src.clip.id, name: src.clip.name });
+const resolveClip = (c: MClip): M3Source | null => (c.src.kind === "collect" ? null : resolve({ src: c.src }));
+const clipOf = (s: Scene, id: string) => mclipsOf(s).find((c) => c.id === id);
+export const clipSource = async (c: MClip): Promise<M3Source | null> => { await loadLib(); return resolveClip(c); };
+// a motion clip made again from its 3D motion (after toe bones / bone mapping changed): its place, trims, speed, loops, joins kept
+export function rebakeClip(s: Scene, c: MClip, o: M3Opts = c.o!, src = resolveClip(c)): Scene {
+  if (!src || !o) return s; const without = putMClips(s, mclipsOf(s).filter((q) => q.id !== c.id)), n = bakeMClip(without, c.char, src, c.src, o, c.at, c.name); if (!n) return s;
+  const keep = n.full === c.full ? { off: c.off, len: c.len, u0: c.u0, loop: c.loop, speed: c.speed } : {};
+  return putMClips(without, [...mclipsOf(without), { ...n, ...keep, id: c.id, name: c.name, align: c.align, foot: c.foot, curve: c.curve, strength: c.strength, blendIn: c.blendIn, cam: c.cam, t0: c.t0, pre: c.pre }]);
+}
+const rebakeAll = (s: Scene, id: Id): Scene => { let out = s; for (const c of mclipsOf(s, id)) out = rebakeClip(out, c); return settleClips(out, id); };
 
 // ---- open / close, sessions (a band being made or changed: live on the canvas, no history until Add / Apply) ----
 export function open3DMotion(ids: Id[], src?: LibAnim | M3Source) {
@@ -76,6 +90,10 @@ export function pickSource(src: M3Source) { useM3.setState({ src }); startSessio
 // open a band of the timeline: its settings back in the panel, changes re-make it live
 export async function editBand(charId: Id, bandId: string) {
   await loadLib(); if (useM3.getState().sess) cancelSession();
+  const c = clipOf(S().doc.scene, bandId);
+  if (c) { const src = resolveClip(c); if (!src || !c.o) { S().say(c.src.kind === "collect" ? `"${c.name}" is a collected clip: change it on the timeline (speed, loops, blend, align, Break, Flatten) - it has no one 3D motion to open` : `The 3D motion of this clip (${c.name}) is not here any more - import the BVH again, or keep the clip as it is`); return; }
+    useM3.setState({ open: true, ids: [charId], src, o: { ...c.o, start: c.at, loops: Math.max(1, Math.round(c.loop ?? 1)), speed: c.speed ?? 1, blend: c.blendIn ?? 0 }, tab: "proj" }); if (S().mode === "character") wm.open("m3d"); if (S().tool !== "bones") S().setTool("bones");
+    startSession(bandId); schedule(); return; }
   const b = bandsOf(S().doc.scene, charId).find((q) => q.id === bandId); if (!b) return;
   const src = resolve(b); if (!src) { S().say(`The motion of this band (${b.name}) is not here any more - remove the band, or import the BVH again`); }
   useM3.setState({ open: true, ids: [charId], src, o: { ...b.o, start: b.start }, tab: "proj" }); if (S().mode === "character") wm.open("m3d"); if (S().tool !== "bones") S().setTool("bones");
@@ -83,11 +101,13 @@ export async function editBand(charId: Id, bandId: string) {
 }
 // the scene without a band (its keys and its record), on each chosen character
 function withoutBand(s: Scene, ids: Id[], bandId: string): Scene {
+  for (const c of mclipsOf(s)) if (c.id === bandId || c.id.startsWith(bandId + "_")) s = dropMClip(s, c.id);
   for (const id of ids) { const b = bandsOf(s, id).find((q) => q.id === bandId); if (!b) continue; s = clearMotion3D(s, id, b.start, b.end, b.o.track); s = setRig(s, id, (r) => ({ ...r, m3: { bands: (r.m3?.bands ?? []).filter((q) => q.id !== bandId) } })); }
   return s;
 }
 // every band of a character made again (after a 3D camera key changed), except one
 function remakeBands(s: Scene, id: Id, except?: string): Scene {
+  s = rebakeAll(s, id);
   for (const b of [...bandsOf(s, id)].sort((x, y) => x.start - y.start)) {
     if (b.id === except) continue; const src = resolve(b); if (!src) continue;
     s = clearMotion3D(s, id, b.start, b.end, b.o.track); const r = applyMotion3D(s, id, src, { ...b.o, start: b.start });
@@ -101,8 +121,13 @@ let tmp: Scene | null = null, raf = 0, drafting = false, drafted = false;
 function recompute() {
   raf = 0; const st = useM3.getState(); if (!st.open || !st.src || !st.sess) return;
   let sc = withoutBand(st.sess.before, st.ids, st.sess.band), a = st.o.start, b = st.o.start, turns = false; const o = drafting ? { ...st.o, footContact: false, handContact: false } : st.o; drafted ||= drafting;
-  const src = st.src, band = (r: { start: number; end: number }): M3Band => ({ id: st.sess!.band, name: sourceName(src), src: src.kind === "lib" ? { kind: "lib", id: src.anim.id, ...(is3D(src.anim) ? { d3: true } : {}) } : { kind: "bvh", id: src.clip.id, name: src.clip.name }, o: { ...st.o }, start: r.start, end: r.end });
-  for (const id of st.ids) { const r = applyMotion3D(sc, id, src, o); sc = setRig(r.scene, id, (q) => ({ ...q, m3: { bands: [...(q.m3?.bands ?? []).filter((x) => x.id !== st.sess!.band), band(r)] } })); a = r.start; b = Math.max(b, r.end); turns ||= r.turns; }
+  const src = st.src, sid = st.sess.band;
+  // 3D-4: the motion is ONE clip on the character's 🎥 Motion row (changing a clip keeps its id, fixes, joins and trims)
+  for (const id of st.ids) { const old = st.sess.isNew ? undefined : clipOf(st.sess.before, sid);
+    const sc1 = old ? rebakeClip(sc, { ...old, at: st.o.start }, o, src) : (() => { const c = bakeMClip(sc, id, src, refOf(src), o, st.o.start, sourceName(src)); return c ? putMClips(sc, [...mclipsOf(sc), { ...c, id: st.ids.length > 1 ? sid + "_" + id : sid }]) : sc; })();
+    const c = mclipsOf(sc1, id).find((q) => q.id === sid || q.id === sid + "_" + id); if (old && c) { sc = putMClips(sc1, mclipsOf(sc1).map((q) => (q === c ? { ...q, loop: o.loops, speed: o.speed, blendIn: o.blend || undefined, o: { ...st.o } } : q))); } else sc = sc1;
+    sc = settleClips(sc, id); const cc = mclipsOf(sc, id).find((q) => q.id === sid || q.id === sid + "_" + id); if (cc) { a = cc.at; b = Math.max(b, mend(cc)); }
+    turns ||= src.kind === "bvh" && !!cc && Math.abs(Number(cc.keys["rig.view"]?.at(-1)?.v ?? 0) - Number(cc.keys["rig.view"]?.[0]?.v ?? 0)) > 20; }
   tmp = sc; useM3.setState({ range: [a, b], turns });
   useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(sc, s.frame) } }));
 }
@@ -115,18 +140,18 @@ export function applySession() {
   if (raf) { cancelAnimationFrame(raf); recompute(); }
   useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(tmp!, s.frame) } }));
   S().commitFrom(st.sess.before, (st.sess.isNew ? "3D motion: " : "Change 3D motion: ") + sourceName(st.src)); if (!S().timeline) useApp.setState({ timeline: true });
-  S().say(`🎥 ${sourceName(st.src)} on the timeline: frames ${st.range[0]} - ${st.range[1]} (projection ${Math.round(st.o.proj)}°) - one undo; click its band to change it`);
+  S().say(`🎥 ${sourceName(st.src)} is a clip on the 🎥 Motion row: frames ${st.range[0]} - ${st.range[1]} (projection ${Math.round(st.o.proj)}°) - drag it, loop / speed it by its right edge, double-click to change it here`);
   tmp = null; useM3.setState({ sess: null, src: null });
 }
 export function removeSessionBand() {
   const st = useM3.getState(); if (!st.sess) return; const s1 = withoutBand(st.sess.before, st.ids, st.sess.band);
-  useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(s1, s.frame) } })); S().commitFrom(st.sess.before, "Remove 3D motion"); tmp = null; useM3.setState({ sess: null, src: null }); S().say("The band and its keys are gone (one undo brings them back)");
+  useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(s1, s.frame) } })); S().commitFrom(st.sess.before, "Remove 3D motion"); tmp = null; useM3.setState({ sess: null, src: null }); S().say("The motion clip is gone (one undo brings it back)");
 }
 // ---- the keyable 3D camera ----
 export const camAt = (s: Scene, id: Id, f: number, fallback: number) => { const k = camKeys(s, id); return k.length ? Number(valueAt(k, f)) : fallback; };
 // owner 2026-12-07 ("some time camera works sometime it doesn't"): the camera turned the character only inside a 3D motion band. Now a
 // 3D camera key outside the bands also keys the character's view there (a plain pose turns with the camera, the same way as in a band)
-const inBand = (s: Scene, id: Id, f: number) => bandsOf(s, id).some((b) => f >= b.start && f <= b.end);
+const inBand = (s: Scene, id: Id, f: number) => bandsOf(s, id).some((b) => f >= b.start && f <= b.end) || mclipsOf(s, id).some((c) => f >= c.at && f < mend(c));
 function plainViews(s: Scene, id: Id): Scene {
   for (const k of camKeys(s, id)) { if (inBand(s, id, k.f)) continue; const cur = Number(rigOf(applyPose(s, k.f).nodes[id])?.view ?? 0), v = Number(k.v), turn = 360 * Math.round((cur - v) / 360); s = setKey(s, id, "rig.view", k.f, v + turn); }
   return s;
@@ -140,7 +165,7 @@ function camChange(f: (s: Scene) => Scene, label: string) {
 export function setProj(v: number) {
   const st = useM3.getState(), id = st.ids[0], fr = S().frame; if (!id) return;
   if (camKeys(st.sess?.before ?? S().doc.scene, id).length) { camChange((s) => st.ids.reduce((q, i) => setKey(q, i, CAM3, fr, v), s), "3D camera"); return; }
-  if (!st.sess) { const b = bandsOf(S().doc.scene, id).find((q) => fr >= q.start && fr <= q.end); if (b) { void editBand(id, b.id).then(() => setO({ proj: v })); return; }
+  if (!st.sess) { const b = mclipsOf(S().doc.scene, id).find((q) => fr >= q.at && fr < mend(q) && q.src.kind !== "collect") ?? bandsOf(S().doc.scene, id).find((q) => fr >= q.start && fr <= q.end); if (b) { void editBand(id, b.id).then(() => setO({ proj: v })); return; }
     const s0 = S().doc.scene; let s1 = s0; for (const i of st.ids) { const r = rigOf(s0.nodes[i]); if (!r) continue; const turn = 360 * Math.round((r.view - v) / 360); s1 = setRig(s1, i, (q) => ({ ...q, view: v + turn })); if (useBones.getState().autoKey || s0.anim?.tracks[i]?.["rig.view"]?.length) s1 = setKey(s1, i, "rig.view", fr, v + turn); }
     if (s1 !== s0) S().setScene(s1, "3D camera: view " + Math.round(v) + "°", "m3view", true); }
   setO({ proj: v });
@@ -318,7 +343,7 @@ export function Import3DPanel() {
   const id = ids[0];
   if (!id || !sc.nodes[id]) return <div className="m3-imp"><p className="ced-p">Select a character (a person skeleton), then drop a 3D motion on it - Pose › Animation 3D.</p></div>;
   const base = sess?.before ?? sc, keyed = camKeys(base, id), hasKey = keyed.some((k) => k.f === frame), proj = camAt(base, id, frame, o.proj);
-  const editing = sess && !sess.isNew ? bandsOf(sess.before, id).find((b) => b.id === sess.band) : null, len = src ? sourceLen(src) : 0;
+  const editing = sess && !sess.isNew ? clipOf(sess.before, sess.band) ?? bandsOf(sess.before, id).find((b) => b.id === sess.band) : null, len = src ? sourceLen(src) : 0;
   const importFile = async (f: File) => {
     if (/\.fbx$/i.test(f.name)) { useM3.setState({ note: "FBX comes with 3D-9. Export the motion as BVH (Mixamo, Blender, Cascadeur can) and import that." }); return; }
     try { const r = bvhToClip(await f.text(), f.name.replace(/\.[^.]+$/, "")); if (r.clip.n < 2 || !r.clip.j.hips) { useM3.setState({ note: `"${f.name}" has no usable motion (no hips joint found)` }); return; }
@@ -464,10 +489,19 @@ export function BoneMapCard({ id }: { id: Id }) {
 }
 
 // ---- Pose › Animation 3D: the motion grid (click or drag onto the character = the window, linked), import, the bands, pose, record ----
+// 3D-4: a motion put on the timeline before 3D-4 (keys + a band record) -> a clip: its keys go, the clip plays the same motion
+export async function bandToClip(id: Id, bandId: string) {
+  await loadLib(); const s0 = S().doc.scene, b = bandsOf(s0, id).find((q) => q.id === bandId); if (!b) return; const src = resolve(b);
+  if (!src) { S().say(`The motion of this band (${b.name}) is not here any more - it stays as keys`); return; }
+  let s = setRig(clearMotion3D(s0, id, b.start, b.end, b.o.track), id, (r) => ({ ...r, m3: { bands: (r.m3?.bands ?? []).filter((q) => q.id !== bandId) } }));
+  const c = bakeMClip(s, id, src, b.src, b.o, b.start, b.name); if (!c) return; s = settleClips(putMClips(s, [...mclipsOf(s), { ...c, id: "mc" + bandId }]), id);
+  S().setScene(applyPose(s, S().frame), "Make it a clip: " + b.name); S().say(`🎥 ${b.name} is now a clip on the 🎥 Motion row (keys you added after it stay as keys)`);
+}
 function Bands({ id }: { id: Id }) {
-  const sc = useApp((s) => s.doc.scene), sess = useM3((q) => q.sess), bands = bandsOf(sess ? sess.before : sc, id).sort((a, b) => a.start - b.start);
-  if (!bands.length) return <p className="dim">None yet: Apply to Timeline in the Import 3D Motion window puts one here.</p>;
-  return <div className="m3-bands">{bands.map((b) => <button key={b.id} data-band={b.id} className={"m3-bandbtn" + (sess?.band === b.id ? " on" : "")} title="Change this motion (the window opens with its settings)" onClick={() => void editBand(id, b.id)}>🎥 {b.name}<em>{b.start} - {b.end} · {Math.round(b.o.proj)}°</em></button>)}</div>;
+  const sc = useApp((s) => s.doc.scene), sess = useM3((q) => q.sess), base = sess ? sess.before : sc, bands = bandsOf(base, id).sort((a, b) => a.start - b.start), clips = mclipsOf(base, id).sort((a, b) => a.at - b.at);
+  if (!bands.length && !clips.length) return <p className="dim">None yet: Apply to Timeline in the Import 3D Motion window puts a clip here.</p>;
+  return <div className="m3-bands">{clips.map((c) => <button key={c.id} data-clip={c.id} className={"m3-bandbtn" + (sess?.band === c.id ? " on" : "")} title="Change this motion (the window opens with its settings)" onClick={() => void editBand(id, c.id)}>🎥 {c.name}<em>{c.at} - {mend(c)} · {Math.round(c.o?.proj ?? 0)}°</em></button>)}
+    {bands.map((b) => <span key={b.id} className="m3-oldband"><button data-band={b.id} className={"m3-bandbtn" + (sess?.band === b.id ? " on" : "")} title="A motion put on before 3D-4 (keys): change it in the window" onClick={() => void editBand(id, b.id)}>🎥 {b.name}<em>{b.start} - {b.end} · {Math.round(b.o.proj)}° · keys</em></button><button className="mini m3-mkclip" data-mkclip={b.id} title="Its keys are taken out and the same motion becomes one clip (move / loop / speed / blend / align). Keys you made after it stay." onClick={() => void bandToClip(id, b.id)}>Make it a clip</button></span>)}</div>;
 }
 let poseClip: ReturnType<typeof capturePose> | null = null;
 export function Anim3DCards({ id }: { id: Id }) {

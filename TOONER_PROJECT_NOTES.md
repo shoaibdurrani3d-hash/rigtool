@@ -2497,6 +2497,45 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### 3D-4 2026-12-15: Motion clips (owner: "Start 3D-4 Motion clips, show me the mockup first" -> "ok build 3D-4 as shown"; mockup tests/browser/mockups-3d4-clips.html)
+- CTA's motion clip track for 3D motions. Apply to Timeline (Import 3D Motion) now puts down ONE clip (anim.mclips) instead of keys + a
+  band; nothing is written to the bone tracks.
+- Core: core/motionClips.ts (model + live playback, imported by anim.ts) and core/motionClipOps.ts (edits that need posing).
+  - bakeMClip = applyMotion3D ONCE on a scratch copy of the character at frame `at` (start 0, no blend, one pass, speed 1, no tracking);
+    the clip keeps those keys (frames from 0), t.x / t.y as moves from the start, t.sx / t.sy as size factors, pre = its pose before,
+    t0 = where it stood, src + o (the window's settings) to open it again.
+  - Playback (applyPose / poseNode -> clipPose): own time u = u0 + (f - at) * speed, pass k = floor(u / len), own frame = off + u - k len;
+    the seam between passes uses the ending pass (as one long bake); t.x / t.y / view add up pass after pass, size multiplies.
+    Bones / view / body bounce are absolute; the place is ADDED to the first clip's t0 (own t keys rule only outside the clips).
+    Before the first clip: its pre pose; after a clip: its last pose held (unless own keys follow).
+  - Blend in: fades in from what is under it (the clip before holding its last pose, an overlap, own keys) by a CTA transition curve
+    (linear, smooth, accelerate, decelerate, pause and move, momentum, damping, bounce, elastic, step; strength).
+  - Fixes on top: tracks "mfix.<prop>" = value - what the clips give there (clipBase). Added wherever a clip plays, hold to the next key;
+    0 = back to the clip. Written by autoKey (anim.ts: a value a playing clip drives that changed) and keyRigChanges (boneTool: Motion
+    record / Key it at the playhead) - the same absolute difference both ways, so keying twice is harmless. When the CLIPS changed
+    (move / loop / remove...) autoKey keys nothing on those characters.
+  - Align with previous (alignClips, after every change, time order): av = the turn the clip before made; ax = its end place (Hip) +
+    the standing foot's world x difference (Feet; Auto = the lower ankle, or L / R). Off = from t0.
+  - Edits: breakMClip (non-destructive: both halves keep the whole motion via u0 / loop), edgeMClip (loop / speed / left trim),
+    flattenMClip (every frame's values incl. fixes / blends -> own keys, reduceKeys 0.02, the clip's fixes go), collectMClips (whole clips
+    in [in, out] -> one clip "A + B (collected)", its fixes baked in), retrackClips (Camera Tracking keys made again; c.cam = the range it
+    wrote), dropMClip, settleClips (align + retrack + timeline length).
+- UI: ui/motionClipUI.tsx - the 🎥 Motion row (bars: drag = move, right edge = loop / speed by the ↻ Loop / ⏩ Speed switch, Ctrl = the
+  other, left edge = trim, gold dot = Blend in, double-click = Import 3D Motion, right-click menu), the ✎ Fixes row (red / grey keys, drag,
+  right-click: go / back to the clip / delete; ↺ on the row = back to the clip at the playhead), the clip bar in the timeline head
+  (Break, Loop / Speed, Flatten, Align, [ in, out ], Collect, 🎞), the 🎞 Motion clip window (Character + Animate: every setting),
+  keys B (break), Delete, Ctrl+C / X / V (paste onto another character = baked again for it). Timeline.tsx: rows mclip / mfix first.
+- motion3dPanel: sessions make / change a clip (rebakeClip keeps id, place, trims, loops, joins, fixes); editBand opens clips; "On the
+  timeline" lists clips; bands made before 3D-4 stay keys with "Make it a clip" (bandToClip); toe bones / bone mapping re-bake clips.
+- Guide an-mclips (10 options, 2-3 examples each); m3-import / m3-lib texts updated. Example 28 (Ben: Walk x2 -> Wave (Blend 6, Align
+  Feet) -> Sit Down (Blend 8), the hand-on-hip fix during the wave).
+- Tests: unit motionClips (6: same poses as the old keys; move / loop / speed / trim / break; blend + align feet (standing foot < 1.5 px)
+  + off; fixes; flatten + collect keep the poses; example 28); 16 related unit files pass (92 tests). Browser test a3d1import.cjs updated
+  to read clips (NOT run, rule). App checked with a playwright script (not a test): loop / speed / move / B / fix by posing / Flatten /
+  Collect / window Apply / double-click change, no page errors.
+- Not done / known: examples 24 - 26 still use bands (keys); overlapping clips draw over each other on one row; Save to My 3D Motions +
+  retarget = 3D-9; a collected clip cannot be opened in the window.
+
 ### Fit round 2, fix 1 2026-12-13: 45 deg legs (problem sheet #4, #5; owner "start with the 45 legs crossing")
 - Problem sheet first (scratchpad mockup, owner OK'd): 18 numbered problems, a now / target card each.
 - Cause 1: core/lib3d.ts sidewaysOf gave every side-drawn library pose's legs an extra 0.09 outward splay ("hip width") on top of the

@@ -31,6 +31,8 @@ import { useApp } from "./store";
 import { rigOf, twoAngles } from "../core/rig";
 import { useBones } from "./boneTool";
 import { editBand, useM3 } from "./motion3dPanel";
+import { backToClip, breakClip, copyClip, mclipLane, mfixLane, MotionClipBar, MotionClipMenus, pasteClip, pickedClip, removeClip, useMC } from "./motionClipUI";
+import { mclipsOf } from "../core/motionClips";
 import { boneKeySel, boneOfKey, clipBones, isBoneClip, pasteBoneKeys } from "../core/boneKeys";
 import { fbMod, targetOf, useBoneEd } from "./boneEditor";
 
@@ -83,11 +85,12 @@ const anim = (s: Scene): Anim => s.anim ?? newAnim();
 const setAnim = (s: Scene, p: Partial<Anim>): Scene => ({ ...s, anim: { ...anim(s), ...p } });
 const setLayer = (s: Scene, id: Id, p: Partial<LayerOpt>): Scene => { const A = anim(s), L = { ...(A.layers ?? {}) }; L[id] = { ...(L[id] ?? {}), ...p }; return setAnim(s, { layers: L }); };
 const fmt = (v: number | string | undefined, step = 1) => (typeof v === "number" ? (step < 1 ? v.toFixed(2) : v.toFixed(1)) : v ?? "");
-type PRow = { id: string; label: string; kind: "num" | "color" | "path" | "order" | "voice" | "lips" | "fclip"; step?: number; group?: string; clip?: string };      // F5: voice = the linked voice clip's wave (view only), lips = the Lips keys (mouth shapes)      // order = P6 layer order keys (hold keys of a group's drawing order)
+type PRow = { id: string; label: string; kind: "num" | "color" | "path" | "order" | "voice" | "lips" | "fclip" | "mclip" | "mfix"; step?: number; group?: string; clip?: string };      // F5: voice = the linked voice clip's wave (view only), lips = the Lips keys (mouth shapes)      // order = P6 layer order keys (hold keys of a group's drawing order)
 // a character's rows: view, body, 3D stage, then the bones - the selected bone (Bones tool) and every bone / shape that has keys
 function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean): PRow[] {
   const r = rigOf(n); if (!r) return [];
-  const tr = s.anim?.tracks[n.id] ?? {}, two = twoAngles(r), out: PRow[] = [{ id: "rig.view", label: "View (turn)", kind: "num", group: "Character" }, ...(tr["rig.pitch"]?.length || r.pitch ? [{ id: "rig.pitch", label: "View (up / down)", kind: "num" as const, step: 0.05 }] : [])];
+  const tr = s.anim?.tracks[n.id] ?? {}, two = twoAngles(r), mc = mclipsOf(s, n.id).length ? [{ id: "mclip", label: "🎥 Motion", kind: "mclip" as const, group: "Motion" }, { id: "mfix", label: "✎ Fixes (on top)", kind: "mfix" as const }] : [];      // 3D-4: the motion clips + the fixes on top of them
+  const out: PRow[] = [...mc, { id: "rig.view", label: "View (turn)", kind: "num", group: "Character" }, ...(tr["rig.pitch"]?.length || r.pitch ? [{ id: "rig.pitch", label: "View (up / down)", kind: "num" as const, step: 0.05 }] : [])];
   if (tr["rig.m3cam"]?.length) out.push({ id: "rig.m3cam", label: "3D camera (projection)", kind: "num" });      // V5.1: the keyable 3D camera of 3D Motion
   out.push({ id: "rig.root.x", label: two ? "Body: to the side" : "Body X", kind: "num" }, { id: "rig.root.y", label: "Body: up / down", kind: "num" });
   if (r.stage?.on) out.push({ id: "rig.stage.x", label: "3D ground X", kind: "num" }, { id: "rig.stage.z", label: "3D ground Z (away)", kind: "num" }, { id: "rig.stage.h", label: "3D facing", kind: "num" });
@@ -178,6 +181,12 @@ export function Timeline() {
       const t = e.target as HTMLElement, k = e.key.toLowerCase();
       if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && k === "a" && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) { e.preventDefault(); e.stopImmediatePropagation(); tl.selectAll(); return; }
       const inField = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"), pb = (e.ctrlKey || e.metaKey) && !e.altKey && !inField && (k === "c" || k === "x" || k === "v") ? pickedBone() : null;
+      // 3D-4: a picked motion clip: B = Break at the playhead, Delete = remove it, Ctrl+C / X copy / cut it, Ctrl+V pastes a copied clip
+      const mcs = useMC.getState(); if (tl.focus && !inField && !e.altKey && !tl.sel.length) { const pc = pickedClip();
+        if (pc && !e.ctrlKey && !e.metaKey && k === "b") { e.preventDefault(); e.stopImmediatePropagation(); breakClip(pc); return; }
+        if (pc && !e.ctrlKey && !e.metaKey && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); e.stopImmediatePropagation(); removeClip(pc); return; }
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && pc && (k === "c" || k === "x")) { e.preventDefault(); e.stopImmediatePropagation(); copyClip(pc, k === "x"); return; }
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && k === "v" && mcs.clip && mcs.clipAt > keyClipAt && (!useFCB.getState().data || mcs.clipAt > useFCB.getState().at)) { e.preventDefault(); e.stopImmediatePropagation(); void pasteClip(pc?.char); return; } }
       // F8: a picked facial clip: Ctrl+C / Ctrl+X copy / cut it; Ctrl+V pastes the clip if it was copied after the last keys
       const fcs = useFP.getState().sel, fcb = useFCB.getState();
       if (tl.focus && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !inField) {
@@ -222,7 +231,7 @@ export function Timeline() {
   const ensure = () => { if (!S().doc.scene.anim) commit(setAnim(S().doc.scene, {}), "Start the timeline"); };
   // rows: every top-level layer (shy ones hidden on request) + selected nodes inside groups
   // (gradient / light layers from the Depth view show their SETTINGS rows below instead of move / rotate / scale)
-  const m3sess = useM3((q) => q.sess), fcSel = useFP((q) => q.sel);      // F6: the picked facial clip lights up      // V5.1: the 3D Motion band being changed is outlined
+  const m3sess = useM3((q) => q.sess), fcSel = useFP((q) => q.sel), mcSel = useMC((q) => q.sel), mcMark = useMC((q) => q.mark);      // F6: the picked facial clip lights up      // V5.1: the 3D Motion band being changed is outlined
   const rows: Id[] = scene.root.filter((id) => scene.nodes[id] && !fxOf(scene.nodes[id]) && !(hideShy && A.layers?.[id]?.shy));
   for (const id of sel) if (!rows.includes(id) && scene.nodes[id] && !fxOf(scene.nodes[id])) rows.push(id);
   const specials = specialRows(scene);
@@ -291,7 +300,7 @@ export function Timeline() {
       onPointerDown={(e) => drag(e, false)} onDoubleClick={() => openModRow(MODK + id)}><i>{name}</i></span>,
       <span key="barend" className="ffd-clipend" style={{ left: X(b) - 3 }} title="Drag: the clip's speed (its last key)" onPointerDown={(e) => drag(e, true)} />]; };
   const laneDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return; tl.focus = true; if (useFP.getState().sel) useFP.getState().set({ sel: null });      // a click on an empty spot drops the picked facial clip (Ctrl+C copies keys again)
+    if (e.button !== 0) return; tl.focus = true; if (useFP.getState().sel) useFP.getState().set({ sel: null }); if (useMC.getState().sel) useMC.setState({ sel: null });      // a click on an empty spot drops the picked facial clip (Ctrl+C copies keys again)
     const r = lane.current!.getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top, add = e.shiftKey, before = add ? ksel : [];
     let moved = false;
     const mv = (ev: PointerEvent) => {
@@ -317,6 +326,7 @@ export function Timeline() {
   // owner 2026-12-07 "the timeline lag": the key rows are drawn once and kept while playing (the playhead moves alone); they redraw
   // when the keys, rows, zoom or selection change, or when it stops
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  const mctx = { X, pxF, scene: sceneL, laneDown, frameAt: (cx: number) => (lane.current ? F(cx - lane.current.getBoundingClientRect().left) : S().frame) };      // 3D-4
   const lanes = useMemo(() => rows.map((id) => { const n = sceneL.nodes[id], lo = A.layers?.[id] ?? {}, o = open[id] ?? !!rigOf(n), all = keyFrames(sceneL, id);
             return <div key={id} className="tl-lanes">
               <div className="tl-lane layer" onPointerDown={laneDown}>
@@ -326,9 +336,9 @@ export function Timeline() {
                 {all.map((f) => <span key={f} className={"kf sum" + (f === frameNow ? " now" : "")} style={{ left: X(f) }} />)}
                 {(rigOf(n)?.m3?.bands ?? []).map((b) => <span key={b.id} className={"m3-band" + (m3sess?.band === b.id ? " on" : "")} data-band={b.id} style={{ left: X(b.start), width: Math.max(14, X(b.end) - X(b.start)) }} title={`🎥 ${b.name}: frames ${b.start} - ${b.end}, projection ${Math.round(b.o.proj)}° - click to change it in 3D Motion`} onPointerDown={(e) => { e.stopPropagation(); void editBand(id, b.id); }}>🎥 {b.name} · {Math.round(b.o.proj)}°</span>)}
               </div>
-              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => p.kind === "voice" ? voiceLane(p, id) : p.kind === "fclip" ? fclipLane(id) : <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "") + (p.kind === "lips" ? " lips-lane" : "")} onPointerDown={laneDown} onDoubleClick={p.kind === "lips" ? (e) => openLips(id, e.clientX) : undefined}>{(() => { let lastX = -1e9; return (A.tracks[id]?.[p.id] ?? []).map((k) => { if (p.kind !== "lips") return diamond(k, id, p.id); const nm = LIPS[lipIndex(Number(k.v))] ?? "", ps = lipStrength(Number(k.v)), t = (nm === "CDGKNRSTXYZ" ? "CDGK" : nm) + (ps !== 100 && nm !== "None" ? ` ${ps}%` : ""), x = X(k.f), room = x - lastX >= t.length * 6 + 10; if (room) lastX = x;
+              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => p.kind === "voice" ? voiceLane(p, id) : p.kind === "fclip" ? fclipLane(id) : p.kind === "mclip" ? mclipLane(id, mctx, mcSel) : p.kind === "mfix" ? mfixLane(id, mctx, frameNow) : <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "") + (p.kind === "lips" ? " lips-lane" : "")} onPointerDown={laneDown} onDoubleClick={p.kind === "lips" ? (e) => openLips(id, e.clientX) : undefined}>{(() => { let lastX = -1e9; return (A.tracks[id]?.[p.id] ?? []).map((k) => { if (p.kind !== "lips") return diamond(k, id, p.id); const nm = LIPS[lipIndex(Number(k.v))] ?? "", ps = lipStrength(Number(k.v)), t = (nm === "CDGKNRSTXYZ" ? "CDGK" : nm) + (ps !== 100 && nm !== "None" ? ` ${ps}%` : ""), x = X(k.f), room = x - lastX >= t.length * 6 + 10; if (room) lastX = x;
                 return <span key={"l" + k.f} title={nm + (ps !== 100 && nm !== "None" ? ` · strength ${ps} %` : "")}>{diamond(k, id, p.id)}{room ? <b className="lip-lbl" style={{ left: x + 7 }}>{t}</b> : null}</span>; }); })()}</div>) : null}
-            </div>; }), [A, rows.join(","), open, ksel, v0, v1, pxF, sceneL, frameNow, m3sess, bsel, bmulti, allBones, fcSel]);
+            </div>; }), [A, rows.join(","), open, ksel, v0, v1, pxF, sceneL, frameNow, m3sess, bsel, bmulti, allBones, fcSel, mcSel, mcMark]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const specLanes = useMemo(() => specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
             return <div key={id} className="tl-lanes">
@@ -340,6 +350,7 @@ export function Timeline() {
     <div className="t2-timeline" onPointerDown={() => { tl.focus = true; }}>
       <div className="tl-head">
         <GuideButton id="timeline" /><b>Timeline</b>
+        <MotionClipBar />
         <button title="Go to start" onClick={() => S().setFrame(0)}>⏮</button>
         <button className="tl-prevkey" title="Previous keyframe (Shift+,)" onClick={() => jump(-1)}>◀◆</button>
         <button className={"tl-play" + (playing ? " on" : "")} title="Play / pause (K)" onClick={() => { ensure(); useApp.setState({ playing: !playing }); }}>{playing ? "⏸" : "▶"}</button>
@@ -391,6 +402,8 @@ export function Timeline() {
                 <span className="nm">{n.name}{anyKeys ? " ◆" : ""}</span>
               </div>
               {o ? propsOf(n, scene, bsel?.char === id ? selBones : [], allBones).map((p) => { const on = isAnimated(scene, id, p.id), v = getProp(n, p.id), keys = A.tracks[id]?.[p.id] ?? [], at = keys.some((k) => k.f === frame);
+                if (p.kind === "mclip") return <div key={p.id} className="tl-row tlprop grp mclip-row" data-prop={`${id}|mclip`} data-group={p.group}><span className="pl" title="3D motions as clips (Apply to Timeline): drag = move, right edge = loop / speed, left edge = trim, gold dot = Blend in, double-click = Import 3D Motion, right-click = menu">{p.label}</span></div>;
+                if (p.kind === "mfix") return <div key={p.id} className="tl-row tlprop mfix-row" data-prop={`${id}|mfix`}><span className="pl" title="Pose the character while a clip plays: the change rides on top of the clip (red key) until a grey 'back to the clip' key">{p.label}</span><button className="addk" title="Back to the clip at the playhead (a grey key)" onClick={() => backToClip(id)}>↺</button></div>;
                 if (p.kind === "fclip") return <div key={p.id} className="tl-row tlprop grp" data-prop={`${id}|fclip`} data-group={p.group}><span className="pl" title="Face Puppet takes as clips: drag = move, drag the right edge = loop, Ctrl + drag the edge = speed, double-click = the Face Puppet window">{p.label}</span></div>;
                 if (p.kind === "voice") return <div key={p.id} className="tl-row tlprop grp" data-prop={`${id}|voice`} data-group={p.group}><span className="pl" title="The character's voice clip (view only: move it on the Audio rows below; its Lips keys move with it)">{p.label}</span></div>;
                 return <div key={p.id} className={"tl-row tlprop" + (p.group ? " grp" : "") + (graph?.id === id && graph.p === p.id ? " graphsel" : "")} data-prop={`${id}|${p.id}`} data-group={p.group}>
@@ -449,6 +462,7 @@ export function Timeline() {
           {box ? <div className="tl-box" style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }} /> : null}
         </div>
       </div>
+      <MotionClipMenus />
       {cm ? (() => { const sc0 = S().doc.scene, c = fclipsOf(sc0).find((q) => q.id === cm.id), f = cm.f ?? S().frame, ch = c?.char ?? cm.char ?? null, d = useFCB.getState().data, go = (fn: () => void) => () => { fn(); setCm(null); };
         return <div className="tl-bonemenu tl-clipmenu" role="menu" style={{ left: cm.x, top: Math.max(8, cm.y - 150) }}>
           <b>🎬 {c ? c.name : sc0.nodes[ch ?? ""]?.name ?? "Facial clip"}</b>

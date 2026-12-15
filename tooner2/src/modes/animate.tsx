@@ -21,6 +21,7 @@ import { FaceKeyPanel, faceKeyTool } from "../ui/faceKeys";
 import { FacePuppetPanel, facePuppetTool } from "../ui/facePuppet";
 import { HeadTurnPanel, headTurnTool } from "../ui/headTurn";
 import { LipsPanel } from "../ui/lips";
+import { MotionClipPanel } from "../ui/motionClipUI";
 
 // P1: the editors are windows (owner 2026-12-10: separate FLOATING windows like Cartoon Animator; dock / float / close them yourself - Esc never closes them)
 registerEditors("animate", [
@@ -35,6 +36,8 @@ registerEditors("animate", [
   { id: "lips", title: "Voice & Lips", icon: "👄", guide: "an-lips", Body: () => <LipsPanel />, tool: false, at: "right", off: [-88, 72], rail: true, w: 330, h: 640 },      // F5: Cartoon Animator's Voice Clip / Lips tracks
   { id: "fpup", title: "Face Puppet", icon: "🎎", guide: "an-facepuppet", Body: () => <FacePuppetPanel />, at: "left", off: [26, 26], w: 330, h: 620 },
   // F8: Cartoon Animator's facial motion library (Content Manager): ready-made + your saved facial clips, onto a character at the playhead
+  // 3D-4: the picked motion clip's settings (Cartoon Animator's motion clip: speed, loop, trim, blend, align, break, flatten)
+  { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "fclib", title: "Facial Clip Library", icon: "🎬", guide: "an-fcliplib", Body: () => <FClipLibraryPanel />, tool: false, at: "right", off: [-66, 54], rail: true, w: 310, h: 600 },
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },

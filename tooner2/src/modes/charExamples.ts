@@ -26,6 +26,8 @@ import * as FC from "../core/faceClips";
 import * as FL from "../core/fclipLib";
 import * as VG from "../core/voiceGen";
 import * as M3 from "../core/motion3d";
+import * as MC from "../core/motionClips";
+import * as MCO from "../core/motionClipOps";
 import { toLib3D } from "../core/lib3d";
 import * as A3 from "../core/angle360Edit";
 import { benSetup } from "../core/benSetup";
@@ -495,6 +497,19 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = A3.setXf(s, id, foot, key, { y: -4 });
     s = note(s, "360 ANGLE CREATOR (Character › Pose › Animation 3D › 🔄 360 Angle Creator) - every part has an angle pad: columns = which side faces the camera, rows = its bone\npointing at / across / away from the camera. In a 3D motion each part picks its drawing from where ITS bone points. Right: ⚡ Generate on the legs and feet, then the kneeling\nfoot's point (" + A3pointName(key) + ") drawn shorter toward the heel with the pen (it points back, away from us) and lifted - it shows in every pose that points the foot that way. Select him › 🔄 360 Angle Creator to see the pad.");
     return { scene: s, select: id }; } },
+  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 120 } };
+    const a = addLayeredCharacter(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.25, y: s.frame.h * 0.98 } } } };
+    // what Import 3D Motion › Apply to Timeline puts down three times (each one clip on the 🎥 Motion row): Walk ×2 at 45°, Wave (Blend in
+    // 6, Align Feet: it starts where the walk stopped), Sit Down (Blend in 8); then a fix on top: the left hand on the hip during the wave
+    const L3 = toLib3D(LIB as unknown as MotionLib), put = (anim: string, o: Partial<M3.M3Opts>, at: number) => {
+      const src: M3.M3Source = { kind: "lib", anim: L3.anims.find((q) => q.id === anim)! }, c = MCO.bakeMClip(s, id, src, { kind: "lib", id: anim, d3: true }, { ...M3.M3_DEFAULT, proj: 45, blend: 0, ...o, start: at }, at, M3.sourceName(src))!;
+      s = MCO.settleClips(MC.putMClips(s, [...MC.mclipsOf(s), { ...c, id: "mc28" + anim }]), id); return MC.mend(c); };
+    const e1 = put("walk", { loops: 2 }, 0), e2 = put("wave", { loops: 1, blend: 6 }, e1 - 2); put("sitdown", { loops: 1, blend: 8 }, e2);
+    for (const [p, v] of [["rig.r.uaL", -55], ["rig.r.faL", 95]] as const) { s = setKey(s, id, MC.FIX + p, e1 + 4, v); s = setKey(s, id, MC.FIX + p, e2 - 2, v); s = setKey(s, id, MC.FIX + p, e2 + 4, 0); }
+    s = note(s, "MOTION CLIPS (3D-4) - each Apply to Timeline is ONE clip on Ben's 🎥 Motion row: Walk ×2 (45°), Wave (blends in from the walk, starts where the walk stopped: Align Feet), Sit Down (Blend in 8).\nDrag a clip = move · right edge = loop (⏩ Speed on, or Ctrl = speed) · left edge = trim · gold dot = Blend in · B = break at the playhead · right-click = menu (Flatten, Align, Copy / Paste, Collect).\n✎ Fixes row: the left hand on the hip during the wave is a fix ON TOP of the clip (red keys; the grey key = back to the clip). Pose him inside a clip to add your own. 🎞 = every setting of the picked clip.");
+    return { scene: applyPose(s, 30), select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

@@ -1139,3 +1139,22 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .m3-body .m3-offp button.on, .m3-body .m3-zp button.on { background: var(--accent, #4a8cff); color: #fff; }
 .m3-backseg { display: flex; margin: 2px 0 6px; }
 .m3-backseg button { flex: 1; }
+/* 3D-4 motion clips: the 🎥 Motion row (bars, loop lines, blend ramp + gold dot, edges), the ✎ Fixes row, the timeline clip bar, the window */
+.mc-bar { position: absolute; top: 2px; bottom: 2px; background: linear-gradient(#35598a, #284670); border: 1px solid #6aa8ff; border-radius: 4px; color: #eef5ff; font-size: 10.5px; line-height: 16px; padding: 0 9px 0 9px; overflow: visible; white-space: nowrap; cursor: grab; box-sizing: border-box; }
+.mc-bar.on { border: 2px solid #ffd27a; box-shadow: 0 0 0 1px #000; } .mc-bar.col { background: linear-gradient(#4a4f7c, #383c63); }
+.mc-bar span { pointer-events: none; position: relative; display: block; overflow: hidden; text-overflow: ellipsis; }
+.mc-loop { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(190, 230, 255, .75); pointer-events: none; }
+.mc-ramp { position: absolute; left: 0; top: 0; bottom: 0; pointer-events: none; background: linear-gradient(to right, rgba(255, 207, 74, .55), rgba(255, 207, 74, 0)); clip-path: polygon(0 100%, 100% 0, 100% 100%); }
+.mc-bh { position: absolute; top: 1px; width: 8px; height: 8px; border-radius: 50%; background: #ffd27a; border: 1px solid #5a4210; cursor: ew-resize; z-index: 4; }
+.mc-edge, .mc-ledge { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; background: rgba(255,255,255,.22); z-index: 3; }      /* over a clip that overlaps it */
+.mc-edge { right: 0; } .mc-ledge { left: 0; }
+.mc-mark { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid #4da3ff; pointer-events: none; z-index: 2; } .mc-mark.out { border-left-color: #4da3ff; border-left-style: dashed; }
+.mclip-lane { background: #1c2433; } .mclip-row .pl { font-weight: 600; }
+.kf.mfix { background: #ff5a4f; border-color: #7a1b16; } .kf.mfix.zero { background: #9aa0ad; border-color: #4a4f5a; }
+.mfix-row .addk { margin-left: auto; }
+.mc-tbar { display: inline-flex; gap: 3px; align-items: center; margin: 0 6px; padding: 0 6px; border-left: 1px solid #3a4258; border-right: 1px solid #3a4258; }
+.mc-tbar .mini.on { outline: 1px solid #4da3ff; } .mc-tbar button { white-space: nowrap; } .mc-tbar select.mini { max-width: 112px; }
+.mc-menu button.on { color: #ffd27a; }
+.mc-win { display: flex; flex-direction: column; gap: 4px; font-size: 12px; } .mc-win .mc-h { margin: 8px 0 2px; font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.mc-win .mc-num { width: 58px; flex: none; } .mc-win .ced-row { display: flex; gap: 6px; align-items: center; } .mc-win .ced-row > span:first-child { width: 84px; flex: none; color: var(--dim); } .mc-win .ced-row .ced-seg { flex: 1; } .mc-win select { flex: 1; } .mc-win .mc-name { flex: 1; } .mc-win .ced-row input[type=range] { flex: 1; width: auto; min-width: 70px; } .mc-from { margin: 0; }
+.m3-oldband { display: flex; gap: 4px; } .m3-oldband .m3-bandbtn { flex: 1; }

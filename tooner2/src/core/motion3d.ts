@@ -93,7 +93,7 @@ const lerpFr = (a: Fr, b: Fr, u: number): Fr => {
   const mix = (p: Record<string, number>, q: Record<string, number>) => { const o: Record<string, number> = {}; for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) o[k] = (p[k] ?? 0) + ((q[k] ?? 0) - (p[k] ?? 0)) * u; return o; };
   return { pose: mix(a.pose, b.pose), fw: mix(a.fw, b.fw), rx: a.rx + (b.rx - a.rx) * u, ry: a.ry + (b.ry - a.ry) * u, fwd: a.fwd + (b.fwd - a.fwd) * u, lat: a.lat + (b.lat - a.lat) * u, yaw: a.yaw + wrapD(b.yaw - a.yaw) * u };
 };
-const legOf = (r: Rig) => { const m = boneMap(r), th = r.bones.find((b) => b.id === (m.thR ?? m.thL)), sh = r.bones.find((b) => b.id === (m.shR ?? m.shL)); return th ? restAt(th, 90).len + (sh ? restAt(sh, 90).len : 0) : 150; };
+export const legOf = (r: Rig) => { const m = boneMap(r), th = r.bones.find((b) => b.id === (m.thR ?? m.thL)), sh = r.bones.find((b) => b.id === (m.shR ?? m.shL)); return th ? restAt(th, 90).len + (sh ? restAt(sh, 90).len : 0) : 150; };
 // a library animation: its keys (each a pose already on the ground), linear between them; `keys` = the motion frames that hold a key
 // 3D-1 mark in / out: only frames [a, b] of a motion, starting at its own frame 0 (the travel / turn counted from the mark in)
 export function trimFrames(M: { at: (t: number) => Fr; len: number; keys: number[] }, a?: number, b?: number): { at: (t: number) => Fr; len: number; keys: number[] } {
@@ -159,10 +159,10 @@ function bvhFramesStd(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; l
 }
 
 // ---------------- apply ----------------
-const PROPS = (r: Rig) => drivenBones(r).flatMap((b) => (twoAngles(r) ? ["rig.r." + b, "rig.f." + b] : ["rig.r." + b]));
+export const PROPS = (r: Rig) => drivenBones(r).flatMap((b) => (twoAngles(r) ? ["rig.r." + b, "rig.f." + b] : ["rig.r." + b]));
 const OFFS: Record<string, keyof M3Opts> = { neck: "neck", head: "neck", chest: "torso", hips: "hip" };
 // the ankles / wrists where a frame shows them: [x, y] in the character's space as drawn (mirrored views flipped back) + the side view
-function ends(r: Rig, ids: string[]): { view: Record<string, [number, number]>; side: Record<string, [number, number]> } {
+export function ends(r: Rig, ids: string[]): { view: Record<string, [number, number]>; side: Record<string, [number, number]> } {
   const { a, mirror } = viewSide(r.view), cp = counterparts(r), tw = withPins(viewRig(r), a), M = poseBones(tw, a), MS = poseBones(withPins(r, 90), 90), view: Record<string, [number, number]> = {}, side: Record<string, [number, number]> = {};
   for (const id of ids) {
     const tid = mirror ? cp.get(id) ?? id : id, b = r.bones.find((q) => q.id === tid), m = M.get(tid); if (b && m) { const p = boneTip(m, restAt(b, a).len); view[id] = [mirror ? -p[0] : p[0], p[1]]; }

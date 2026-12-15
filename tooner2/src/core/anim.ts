@@ -12,6 +12,7 @@ import { applyFollow, calloutOf } from "./callout";
 import { PHYS } from "./mods";
 import { parseD, toD } from "./paths";
 import { clipVals, type FClip } from "./faceClips";
+import { camTurn, clipBase, FIX, mclipVals, mend, type MClip } from "./motionClips";
 
 export type Ease = "linear" | "ease" | "hold";
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
@@ -20,7 +21,7 @@ export type FxKind = "overshoot" | "elastic" | "bounce" | "anticipate" | "smooth
 export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number }
 export interface Key { f: number; v: number | string; i?: "linear" | "ease"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
 export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string; mb?: boolean }
-export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number; fclips?: import("./faceClips").FClip[] }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
+export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number; fclips?: import("./faceClips").FClip[]; mclips?: MClip[] }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
 // "geom.d" = the outline of a path shape (round 8e: liquify motion record / shape keys) - it morphs between keys with the same points
 export const PROPS: { id: string; label: string; kind: "num" | "color" | "path"; step?: number }[] = [
   { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
@@ -175,8 +176,18 @@ function bezValue(a: Key & { v: number }, b: Key & { v: number }, t: number): nu
 }
 // one node posed at frame f (Stagger: an object's keyframes evaluated a few frames later)
 export function poseNode(s: Scene, n: SceneNode, f: number): SceneNode {
-  const tr = s.anim?.tracks[n.id]; if (!tr) return n;
-  let out = n; for (const p in tr) { const v = p === ORDER ? holdAt(tr[p], f) : valueAt(tr[p], f); if (v !== undefined) out = setProp(out, p, v); }
+  const A = s.anim; if (!A) return n; const out = tracksPose(A, n, f), cl = A.mclips?.filter((c) => c.char === n.id);
+  return cl?.length ? clipPose(A, n.id, cl, out, f) : out;
+}
+function tracksPose(A: Anim, n: SceneNode, f: number): SceneNode {
+  const tr = A.tracks[n.id]; if (!tr) return n;
+  let out = n; for (const p in tr) { const v = p === ORDER ? holdAt(tr[p], f) : valueAt(tr[p], f); if (v !== undefined && getProp(out, p) !== v) out = setProp(out, p, v); }
+  return out;
+}
+// 3D-4: a character's motion clips at frame f (the keyable 3D camera turns what they show)
+function clipPose(A: Anim, id: Id, cl: MClip[], n: SceneNode, f: number): SceneNode {
+  const vals = mclipVals(cl, f, A.tracks[id]), ct = camTurn(cl, f, A.tracks[id]?.["rig.m3cam"]); if (ct && vals["rig.view"] !== undefined) vals["rig.view"] += ct;
+  let out = n; for (const p in vals) if (getProp(out, p) !== vals[p]) out = setProp(out, p, vals[p]);
   return out;
 }
 // the value of the last key at or before f (the first key before any): a value that only ever jumps (the layer order)
@@ -212,6 +223,7 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
   // stepping (C2b): a character animated on twos / threes holds each pose that many frames; the cameras have their own step
   const stepped = (k: number) => (k > 1 ? Math.floor(f / k + 1e-6) * k : f);
   const fOf = (id: Id): number => id === CAMK || id === WCAMK ? stepped(A.camStep ?? 1) : stepped(rigOf(charOf(s, id) ?? undefined)?.step ?? 1);
+  const mcl = new Map<Id, MClip[]>(); for (const c of A.mclips ?? []) mcl.set(c.char, [...(mcl.get(c.char) ?? []), c]);
   for (const id in A.tracks) {
     const fi = fOf(id);
     if (isSpecial(id)) { if (nodes && (id.startsWith(FXK) || id === WCAMK)) { out = { ...out, nodes }; nodes = null; }      // FX settings / the 3D world rebuild nodes: keep the poses so far
@@ -227,11 +239,16 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
       for (let k = fi; k >= Math.max(0, fi - 96); k--) { const a = at(k), b = at(k + 1); if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-3) { n = setProp(n, "rig.stage.h", (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI); break; } }
     }
     if (n !== n0) { nodes ??= { ...out.nodes }; nodes[id] = n; }
-    const rn = rigOf(n); if (rn && n !== n0) {      // V4: the pose a frame (step) before and after, for the layering's 2-of-3 vote (no one-frame flicker)
+    const rn = rigOf(n); if (rn && n !== n0 && !mcl.has(id)) {      // V4: the pose a frame (step) before and after, for the layering's 2-of-3 vote (no one-frame flicker)
       const k = Math.max(1, rigOf(charOf(s, id) ?? undefined)?.step ?? 1), at = (g: number) => { let q = n0; for (const p in A.tracks[id]) if (p.startsWith("rig.")) { const v = valueAt(A.tracks[id][p], g); if (v !== undefined && getProp(q, p) !== v) q = setProp(q, p, v); } return rigOf(q)!; };
       depthNeighbours.set(rn, [at(fi - k), at(fi + k)]);
     }
   }
+  // 3D-4: motion clips play on their characters (bones, view, place on the ground; fixes on top), + the pose a frame before / after
+  for (const [cid, cl] of mcl) { const n0 = (nodes ?? out.nodes)[cid], orig = s.nodes[cid]; if (!n0 || !orig || (keep && !keep.has(rootOf(out, cid)))) continue;
+    const fi = fOf(cid), n = clipPose(A, cid, cl, n0, fi);
+    if (n !== n0) { nodes ??= { ...out.nodes }; nodes[cid] = n; }
+    const rn = rigOf(n); if (rn) { const k = Math.max(1, rigOf(charOf(s, cid) ?? undefined)?.step ?? 1), at = (g: number) => rigOf(clipPose(A, cid, cl, tracksPose(A, orig, g), g))!; depthNeighbours.set(rn, [at(fi - k), at(fi + k)]); } }
   // F6: facial clips (Face Puppet takes) drive their face values while they play (a value keyed inside a clip's range keeps its keys)
   if (A.fclips?.length) { const by = new Map<Id, FClip[]>(); for (const c of A.fclips) by.set(c.char, [...(by.get(c.char) ?? []), c]);
     for (const [cid, cl] of by) { const n0 = (nodes ?? out.nodes)[cid]; if (!n0 || (keep && !keep.has(rootOf(out, cid)))) continue; let n = n0;
@@ -348,9 +365,20 @@ export function scaleKeys(s: Scene, sel: { id: Id; p: string; f: number }[], piv
 export const rigAuto = { on: false };
 export function autoKey(before: Scene, after: Scene, f: number): Scene {
   let out = after;
+  // 3D-4: while a motion clip plays, a value it drives that changed becomes a FIX on top (mfix.<value> = the difference, added to the clip)
+  // (when the clips themselves changed - moved, looped, removed... - the pose changed because of them: nothing is keyed on those characters)
+  const routed = new Set<string>(), clipEdit = before.anim?.mclips !== after.anim?.mclips ? new Set([...(before.anim?.mclips ?? []), ...(after.anim?.mclips ?? [])].map((c) => c.char)) : null;
+  const bases = new Map<Id, Record<string, number> | null>();
+  for (const c of after.anim?.mclips ?? []) { if (clipEdit || f < c.at || f >= mend(c)) continue; const a = before.nodes[c.char], b = after.nodes[c.char]; if (!a || !b) continue;
+    if (!bases.has(c.char)) bases.set(c.char, clipBase(after, c.char, f)); const base = bases.get(c.char);
+    for (const p of Object.keys(c.keys)) { const k = c.char + "\u0000" + p; if (routed.has(k)) continue; routed.add(k); if (a === b) continue;
+      const va = getProp(a, p), vb = getProp(b, p); if (typeof va !== "number" || typeof vb !== "number" || Math.abs(va - vb) < 1e-9 || base?.[p] === undefined) continue;
+      out = setKey(out, c.char, FIX + p, f, Math.round((vb - base[p]) * 1e4) / 1e4); } }
+  const fixed = (id: Id, p: string) => routed.has(id + "\u0000" + p) || !!clipEdit?.has(id);
   if (rigAuto.on) for (const id in after.nodes) {
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue; const r = rigOf(b); if (!r || !rigOf(a)) continue;
     for (const p of [...rigKeyProps(r, b), "t.x", "t.y", "t.rot", "t.sx", "t.sy"]) {      // the character's own move / turn / size too (not while the 3D stage places it)
+      if (fixed(id, p)) continue;
       const va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb && Math.abs(Number(va ?? 0) - vb) > 1e-9 && !(r.stage?.on && p.startsWith("t."))) out = setKey(out, id, p, f, vb);
     }
   }
@@ -367,7 +395,7 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
       continue;
     }
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue;
-    for (const p in A.tracks[id]) { const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); }
+    for (const p in A.tracks[id]) { if (fixed(id, p)) continue; const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); }
   }
   return out;
 }

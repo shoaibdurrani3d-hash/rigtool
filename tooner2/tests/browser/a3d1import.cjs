@@ -25,7 +25,11 @@ function bvh(n) {      // a little BVH (Y up, facing +Z): the hips turn 180 degr
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   await p.click(".char-new"); await p.click(".ced-stick"); await p.click(".ced-done"); await wait(300);
   const cid = await S(() => { const a = window.__t2.useApp.getState(), ch = Object.values(a.doc.scene.nodes).find((q) => q.extra && q.extra.rig); a.select([ch.id]); a.setView({ cx: ch.t.x + 120, cy: ch.t.y - 160, zoom: 1 }); return ch.id; });
-  const st = () => S((c) => { const a = window.__t2.useApp.getState(), tr = a.doc.scene.anim && a.doc.scene.anim.tracks[c] || {}, r = a.doc.scene.nodes[c].extra.rig; return { view: (tr["rig.view"] || []).map((k) => [k.f, k.v]), hist: a.history.past ? a.history.past.length : (a.history.undo || []).length, bands: (r.m3 && r.m3.bands || []).map((q) => [q.name, q.start, q.end, q.o.proj]), cam: (tr["rig.m3cam"] || []).map((k) => [k.f, k.v]), nk: Object.keys(tr).length }; }, cid);
+  // 3D-4: Apply to Timeline puts down a motion CLIP (anim.mclips) instead of keys + a band: "bands" = the character's clips, "view" = the view
+  // it shows at each frame (clips + keys), "nk" = tracks + the clips' own values
+  const st = () => S(async (c) => { const A = await import("/src/core/anim.ts"), MC = await import("/src/core/motionClips.ts"), a = window.__t2.useApp.getState(), sc = a.doc.scene, tr = sc.anim && sc.anim.tracks[c] || {}, cl = MC.mclipsOf(sc, c).sort((x, y) => x.at - y.at), view = [];
+    for (let f = 0; f <= (sc.anim ? sc.anim.frames : 0); f++) view.push([f, A.poseNode(sc, sc.nodes[c], f).extra.rig.view]);
+    return { view, hist: a.history.past ? a.history.past.length : (a.history.undo || []).length, bands: cl.map((q) => [q.name, q.at, MC.mend(q), q.o ? q.o.proj : 0]), cam: (tr["rig.m3cam"] || []).map((k) => [k.f, k.v]), nk: Object.keys(tr).length + cl.reduce((n, q) => n + Object.keys(q.keys).length, 0) }; }, cid);
   const M3 = () => S(async () => { const m = (await import("/src/ui/motion3dPanel.tsx")).useM3.getState(); return { o: m.o, sess: !!m.sess, isNew: m.sess && m.sess.isNew, range: m.range, src: m.src && (m.src.kind === "lib" ? m.src.anim.id : m.src.clip.name), play: m.play.on, tool: m.v3.tool }; });
   const vAt = (s1, f) => { const v = s1.view.filter(([q]) => q <= f).pop(); return v ? v[1] : null; }, frame = (f) => S((f) => window.__t2.useApp.getState().setFrame(f), f);
   const h0 = (await st()).hist;
@@ -51,7 +55,7 @@ function bvh(n) {      // a little BVH (Y up, facing +Z): the hips turn 180 degr
   // (6) Apply to Timeline: one history step, a band, the link off
   await p.click(`${W} .m3-apply`); await wait(300); s1 = await st();
   ok(s1.hist === h0 + 1 && s1.bands.length === 1 && s1.bands[0][0] === "Walk" && !(await p.$(`${W} .m3-link.on`)), `(6) Apply to Timeline: one undo step, the band ${JSON.stringify(s1.bands[0])}, the link off`);
-  await S(() => window.__t2.useApp.setState({ timeline: true })); await wait(300); ok((await p.$$(".m3-band")).length === 1, "(6) the band on the character's timeline row");
+  await S(() => window.__t2.useApp.setState({ timeline: true })); await wait(300); ok((await p.$$(".mc-bar")).length === 1, "(6) the clip on the character's 🎥 Motion row");
   // (7) a second motion later on: click Run in the grid -> linked; Apply -> two bands
   const end1 = s1.bands[0][2]; await frame(end1 + 6); await p.fill(".m3-search", "run"); await wait(200); await p.click('.m3-tile[data-m3="run"]'); await wait(500); await p.click(`${W} .m3-apply`); await wait(300); s1 = await st();
   ok(s1.bands.length === 2 && s1.bands[1][1] === end1 + 6 && s1.hist === h0 + 2, `(7) Run at ${end1 + 6}: ${JSON.stringify(s1.bands.map((q) => q[0] + " " + q[1] + "-" + q[2]))}`);
@@ -84,7 +88,7 @@ function bvh(n) {      // a little BVH (Y up, facing +Z): the hips turn 180 degr
   ok(Math.abs((await S((c) => (window.__t2.useApp.getState().doc.scene.nodes[c].extra.rig.fw || {}).uaR || 0, cid)) - arm1[1]) < 1e-6, "(14) Copy pose at 120, Paste at 130");
   // (15) Motion record with the 3D view: hold the hand while it plays -> keyed every frame (thinned), one undo
   if (await p.isChecked(".m3-recloop")) await p.click(".m3-recloop"); if (await p.isChecked(".m3-countin")) await p.click(".m3-countin");
-  await p.click(".m3-recrate button >> nth=1"); await frame(60); await wait(100); const fa = () => S((c) => Object.fromEntries((window.__t2.useApp.getState().doc.scene.anim.tracks[c]["rig.f.faR"] || []).map((k) => [k.f, k.v])), cid);
+  await p.click(".m3-recrate button >> nth=1"); await frame(60); await wait(100); const fa = () => S((c) => { const T = window.__t2.useApp.getState().doc.scene.anim.tracks[c]; return Object.fromEntries([...(T["rig.f.faR"] || []), ...(T["mfix.rig.f.faR"] || [])].map((k) => [k.f, k.v])); }, cid);      // 3D-4: inside a clip the record keys are fixes on top
   const hist15 = (await st()).hist, k0 = await fa(); await p.click(".m3-rec-btn"); await wait(100); jb = await p.locator(`${W} .m3-joint[data-j="haR"]`).boundingBox();
   await p.mouse.move(jb.x + jb.width / 2, jb.y + jb.height / 2); await p.mouse.down(); for (let i = 0; i < 10; i++) { await p.mouse.move(jb.x + jb.width / 2 + 25 * Math.sin(i / 2), jb.y + jb.height / 2 - 20 * Math.cos(i / 2), { steps: 2 }); await wait(80); }
   await p.mouse.up(); await wait(150); const fr15 = await S(() => window.__t2.useApp.getState().frame); await p.evaluate(() => { const q = document.querySelector(".m3-recstop"); if (q) q.click(); }); await wait(300);

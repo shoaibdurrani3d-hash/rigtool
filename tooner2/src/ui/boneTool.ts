@@ -6,6 +6,7 @@
 // FIT JOINTS (J): fit the skeleton to the art - drag a joint and only that joint moves (the bones on both sides stretch to it); the art
 // stays exactly where it is (its parts are re-bound to the moved bones).
 // Bones are drawn see-through (the art stays visible), coloured by side (right orange, left blue, middle yellow).
+import { clipBase, FIX } from "../core/motionClips";
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
@@ -46,7 +47,8 @@ const COL: Record<string, string> = { R: "#ff7a45", L: "#3d9bff", C: "#ffd23f" }
 export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number, all = false, only?: string[]): Scene {
   const a = rigOf(before.nodes[charId]), b = rigOf(after.nodes[charId]); if (!b) return after;
   let out = after.anim ? after : { ...after, anim: { fps: 24, frames: 120, tracks: {} } };
-  const put = (p: string, v: number, v0: number | undefined) => { if (all || v0 === undefined || Math.abs(v - v0) > 1e-6) out = setKey(out, charId, p, f, v); };
+  const cb = clipBase(out, charId, f);      // 3D-4: while a motion clip plays, a keyed pose is a fix on top of it (the difference from the clip)
+  const put = (p: string, v: number, v0: number | undefined) => { if (!(all || v0 === undefined || Math.abs(v - v0) > 1e-6)) return; out = cb && cb[p] !== undefined ? setKey(out, charId, FIX + p, f, Math.round((v - cb[p]) * 1e4) / 1e4) : setKey(out, charId, p, f, v); };
   for (const bn of b.bones) { if (only && !only.includes(bn.id)) continue; put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined); if (twoAngles(b)) put("rig.f." + bn.id, b.fw?.[bn.id] ?? 0, a ? a.fw?.[bn.id] ?? 0 : undefined); }
   const nb = after.nodes[charId], na = before.nodes[charId];      // "toward front", "own view turn" and the shapes: when they are used
   for (const p of rigKeyProps(b, nb)) {
