@@ -1207,3 +1207,17 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .lay-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid #2a2a33; cursor: pointer; } .lay-row:hover { background: #262a35; } .lay-row.on { background: #203a66; } .lay-row.drop:hover { box-shadow: inset 0 2px 0 #ffcf4a; }
 .lay-grip { color: #777; cursor: grab; } .lay-sw { width: 14px; height: 14px; border-radius: 3px; flex: none; } .lay-st { margin-left: auto; font-size: 11px; color: #9a9aad; } .lay-st.k { color: #ffcf4a; font-weight: 700; }
 .lay-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; } .lay-whole i { font-style: normal; }
+/* 3D-5 bone hands: Hand Pose Editor gestures + finger sliders, Pose › Hands & feet › Hands */
+.bh-gst { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.bh-gst .spr-gt { display: flex; flex-direction: column; align-items: center; padding: 2px; background: #f4f1ea; color: #222; }
+.bh-gst .spr-gt.on { outline: 2px solid #3b82f6; }
+.bh-gst .spr-gt i { font-style: normal; font-size: 11px; }
+.bh-sl span { min-width: 52px; }
+.bh-hands { border: 1px solid #3a3a46; border-radius: 6px; padding: 6px; margin: 6px 0; }
+.bh-hrow { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.bh-hrow > span:first-child { min-width: 70px; }
+.bh-hrow .ced-seg button { white-space: nowrap; }
+.bh-hrow input[type="range"] { flex: 1; }
+.bh-gst .spr-gt i { position: static; }
+.bh-hrow > span:first-child { min-width: 52px; }
+.bh-hrow .ced-seg { flex: 1; display: flex; } .bh-hrow .ced-seg button { flex: 1; font-size: 11px; padding: 3px 4px; }

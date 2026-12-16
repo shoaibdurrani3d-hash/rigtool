@@ -34,7 +34,8 @@ import { editBand, useM3 } from "./motion3dPanel";
 import { backToClip, breakClip, copyClip, mclipLane, mfixLane, MotionClipBar, MotionClipMenus, pasteClip, pickedClip, removeClip, useMC } from "./motionClipUI";
 import { mclipsOf } from "../core/motionClips";
 import { poseKeys, POSE_P, removePoseKeysAt } from "../core/rigKeys";
-import { refName } from "../core/spriteEls";
+import { refName, fingerKeys } from "../core/spriteEls";
+import { FC_KEYS } from "../core/boneHand";
 import { describeLay } from "../core/layerKeys";
 import { spriteSetOf } from "../core/sprites";
 import { HF_NAMES } from "../core/rig";
@@ -90,7 +91,7 @@ const anim = (s: Scene): Anim => s.anim ?? newAnim();
 const setAnim = (s: Scene, p: Partial<Anim>): Scene => ({ ...s, anim: { ...anim(s), ...p } });
 const setLayer = (s: Scene, id: Id, p: Partial<LayerOpt>): Scene => { const A = anim(s), L = { ...(A.layers ?? {}) }; L[id] = { ...(L[id] ?? {}), ...p }; return setAnim(s, { layers: L }); };
 const fmt = (v: number | string | undefined, step = 1) => (typeof v === "number" ? (step < 1 ? v.toFixed(2) : v.toFixed(1)) : v ?? "");
-type PRow = { id: string; label: string; kind: "num" | "color" | "path" | "order" | "voice" | "lips" | "fclip" | "mclip" | "mfix" | "pkeys" | "laykeys"; step?: number; group?: string; clip?: string };      // F5: voice = the linked voice clip's wave (view only), lips = the Lips keys (mouth shapes)      // order = P6 layer order keys (hold keys of a group's drawing order)
+type PRow = { id: string; label: string; kind: "num" | "color" | "path" | "order" | "voice" | "lips" | "fclip" | "mclip" | "mfix" | "pkeys" | "laykeys" | "fkeys"; step?: number; group?: string; clip?: string };      // F5: voice = the linked voice clip's wave (view only), lips = the Lips keys (mouth shapes)      // order = P6 layer order keys (hold keys of a group's drawing order)
 // a character's rows: view, body, 3D stage, then the bones - the selected bone (Bones tool) and every bone / shape that has keys
 function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean): PRow[] {
   const r = rigOf(n); if (!r) return [];
@@ -127,6 +128,7 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
   for (const k of Object.keys(tr)) if (k.startsWith("rig.s.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · shape", kind: "num", step: 0.05 });
   for (const k of Object.keys(tr)) if (k.startsWith("rig.p.") && tr[k].length) out.push({ id: k, label: "🖐 Sprites · " + (s.nodes[k.slice(6)]?.name ?? "Part"), kind: "num", step: 1 });      // 3D-7: keys show the drawing's name
   if (tr["rig.lay"]?.length) out.push({ id: "rig.lay", label: "⧉ Layer keys", kind: "laykeys" });      // 3D-8
+  { const seen = new Set<string>(); for (const k of Object.keys(tr)) if (k.startsWith("rig.fc.") && tr[k].length) { const part = k.slice(7, k.lastIndexOf(".")); if (!seen.has(part)) { seen.add(part); const rr = rigOf(n), bn = rr?.bones.find((q) => q.id === rr.parts.find((x) => x.node === part)?.bone)?.name; out.push({ id: "fk:" + part, label: "✋ Fingers · " + (bn ?? s.nodes[part]?.name ?? "Hand"), kind: "fkeys" }); } } }      // 3D-5 a bone hand's finger keys
   for (const k of Object.keys(tr)) if (k.startsWith("rig.hf.") && tr[k].length) out.push({ id: k, label: "✋ Hand facing · " + (s.nodes[k.slice(7)]?.name ?? "Hand"), kind: "num", step: 1 });
   for (const k of Object.keys(tr)) if (k.startsWith("rig.x.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · flip", kind: "num", step: 1 });
   return out;
@@ -351,6 +353,14 @@ export function Timeline() {
         const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, "Move layer key"); else S().setFrame(k.f); };
         window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); commit(removeKeys(S().doc.scene, [{ id, p: "rig.lay", f: k.f }]), "Delete layer key"); }} /><span className={"spk-pill" + (k.v ? "" : " a")} style={{ left: X(k.f) + 7 }}>{k.v ? t : "↺ Release"}</span></span>; })}</div>;
+  // 3D-5 ✋ Fingers: one pill per keyed frame, named by its nearest gesture
+  const fkLane = (id: Id, part: Id) => <div key={"fk" + id + part} className="tl-lane tlprop" data-fklane={part} onPointerDown={laneDown}>
+    {fingerKeys(sceneL, id, part).map((k) => { const sel = FC_KEYS.map((q) => ({ id, p: `rig.fc.${part}.${q}`, f: k.f })).filter((q) => (A.tracks[id]?.[q.p] ?? []).some((x) => x.f === k.f)); return <span key={k.f}><span className={"kf pk red" + (k.f === frameNow ? " now" : "")} data-fkkf={k.f} style={{ left: X(k.f) }} title={`frame ${k.f}: fingers ${k.name} (blends to the next key) - click = go there, drag = move, right-click = delete`}
+      onPointerDown={(e) => { e.stopPropagation(); if (e.button !== 0) return; tl.focus = true; const base = S().doc.scene, x0 = e.clientX; let df = 0;
+        const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; S().preview(moveKeys(base, sel, df)); S().setFrame(S().frame); };
+        const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, "Move finger key"); else S().setFrame(k.f); };
+        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); commit(removeKeys(S().doc.scene, sel), "Delete finger key"); }} /><span className="spk-pill" style={{ left: X(k.f) + 7 }}>{k.name}</span></span>; })}</div>;
   const mctx = { X, pxF, scene: sceneL, laneDown, frameAt: (cx: number) => (lane.current ? F(cx - lane.current.getBoundingClientRect().left) : S().frame) };      // 3D-4
   const lanes = useMemo(() => rows.map((id) => { const n = sceneL.nodes[id], lo = A.layers?.[id] ?? {}, o = open[id] ?? !!rigOf(n), all = keyFrames(sceneL, id);
             return <div key={id} className="tl-lanes">
@@ -361,7 +371,7 @@ export function Timeline() {
                 {all.map((f) => <span key={f} className={"kf sum" + (f === frameNow ? " now" : "")} style={{ left: X(f) }} />)}
                 {(rigOf(n)?.m3?.bands ?? []).map((b) => <span key={b.id} className={"m3-band" + (m3sess?.band === b.id ? " on" : "")} data-band={b.id} style={{ left: X(b.start), width: Math.max(14, X(b.end) - X(b.start)) }} title={`🎥 ${b.name}: frames ${b.start} - ${b.end}, projection ${Math.round(b.o.proj)}° - click to change it in 3D Motion`} onPointerDown={(e) => { e.stopPropagation(); void editBand(id, b.id); }}>🎥 {b.name} · {Math.round(b.o.proj)}°</span>)}
               </div>
-              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => p.kind === "voice" ? voiceLane(p, id) : p.kind === "fclip" ? fclipLane(id) : p.kind === "mclip" ? mclipLane(id, mctx, mcSel) : p.kind === "pkeys" ? pkeysLane(id) : p.kind === "laykeys" ? layLane(id) : p.kind === "mfix" ? mfixLane(id, mctx, frameNow) : <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "") + (p.kind === "lips" ? " lips-lane" : "")} onPointerDown={laneDown} onDoubleClick={p.kind === "lips" ? (e) => openLips(id, e.clientX) : undefined}>{(() => { let lastX = -1e9; return (A.tracks[id]?.[p.id] ?? []).map((k) => { if (p.kind !== "lips") { if (!/^rig\.(p|hf)\./.test(p.id)) return diamond(k, id, p.id); const v = Math.round(Number(k.v)), nm = p.id.startsWith("rig.p.") ? (v ? refName(spriteSetOf(sceneL.nodes[p.id.slice(6)])?.list[v - 1]) : "A") : HF_NAMES[v] || "off";      // 3D-7 the drawing / facing by name
+              {o ? propsOf(n, sceneL, bsel?.char === id ? selBones : [], allBones).map((p) => p.kind === "voice" ? voiceLane(p, id) : p.kind === "fclip" ? fclipLane(id) : p.kind === "mclip" ? mclipLane(id, mctx, mcSel) : p.kind === "pkeys" ? pkeysLane(id) : p.kind === "laykeys" ? layLane(id) : p.kind === "fkeys" ? fkLane(id, p.id.slice(3)) : p.kind === "mfix" ? mfixLane(id, mctx, frameNow) : <div key={p.id} className={"tl-lane tlprop" + (p.group ? " grp" : "") + (p.kind === "lips" ? " lips-lane" : "")} onPointerDown={laneDown} onDoubleClick={p.kind === "lips" ? (e) => openLips(id, e.clientX) : undefined}>{(() => { let lastX = -1e9; return (A.tracks[id]?.[p.id] ?? []).map((k) => { if (p.kind !== "lips") { if (!/^rig\.(p|hf)\./.test(p.id)) return diamond(k, id, p.id); const v = Math.round(Number(k.v)), nm = p.id.startsWith("rig.p.") ? (v ? refName(spriteSetOf(sceneL.nodes[p.id.slice(6)])?.list[v - 1]) : "A") : HF_NAMES[v] || "off";      // 3D-7 the drawing / facing by name
                     return <span key={"s" + k.f}>{diamond(k, id, p.id)}<span className={"spk-pill" + (nm === "A" || nm === "off" ? " a" : "")} style={{ left: X(k.f) + 7 }}>{nm}</span></span>; } const nm = LIPS[lipIndex(Number(k.v))] ?? "", ps = lipStrength(Number(k.v)), t = (nm === "CDGKNRSTXYZ" ? "CDGK" : nm) + (ps !== 100 && nm !== "None" ? ` ${ps}%` : ""), x = X(k.f), room = x - lastX >= t.length * 6 + 10; if (room) lastX = x;
                 return <span key={"l" + k.f} title={nm + (ps !== 100 && nm !== "None" ? ` · strength ${ps} %` : "")}>{diamond(k, id, p.id)}{room ? <b className="lip-lbl" style={{ left: x + 7 }}>{t}</b> : null}</span>; }); })()}</div>) : null}
             </div>; }), [A, rows.join(","), open, ksel, v0, v1, pxF, sceneL, frameNow, m3sess, bsel, bmulti, allBones, fcSel, mcSel, mcMark]);
@@ -428,6 +438,7 @@ export function Timeline() {
                 <span className="nm">{n.name}{anyKeys ? " ◆" : ""}</span>
               </div>
               {o ? propsOf(n, scene, bsel?.char === id ? selBones : [], allBones).map((p) => { const on = isAnimated(scene, id, p.id), v = getProp(n, p.id), keys = A.tracks[id]?.[p.id] ?? [], at = keys.some((k) => k.f === frame);
+                if (p.kind === "fkeys") return <div key={p.id} className="tl-row tlprop" data-prop={`${id}|${p.id}`}><span className="pl" title="Finger keys of a bone hand (✋ Hand Pose Editor, Alt+H): each key names its gesture; the hand blends between keys. Click = go there, drag = move, right-click = delete">{p.label}</span></div>;
                 if (p.kind === "laykeys") return <div key={p.id} className="tl-row tlprop" data-prop={`${id}|rig.lay`}><span className="pl" title="Layer keys (⧉ Layer Editor, Alt+L): from each key the parts named on it are drawn there, until the next key; Release = auto. Click = go there, drag = move, right-click = delete">{p.label}</span></div>;
                 if (p.kind === "pkeys") return <div key={p.id} className="tl-row tlprop pkeys-row" data-prop={`${id}|pkeys`} data-group={p.group}><span className="pl" title="Every pose key of this character (bones, body, locks). Red = every hand / foot locked there: they go in a straight line to the next red key. Grey = one or more unlocked. Click = go there, drag = move the whole key, right-click = delete it">{p.label}</span></div>;
                 if (p.kind === "mclip") return <div key={p.id} className="tl-row tlprop grp mclip-row" data-prop={`${id}|mclip`} data-group={p.group}><span className="pl" title="3D motions as clips (Apply to Timeline): drag = move, right edge = loop / speed, left edge = trim, gold dot = Blend in, double-click = Import 3D Motion, right-click = menu">{p.label}</span></div>;

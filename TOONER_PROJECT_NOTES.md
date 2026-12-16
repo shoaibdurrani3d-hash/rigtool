@@ -2497,6 +2497,41 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### 3D-5 2026-12-16: Bone hands - 22-bone hands with finger keys (owner: "Start 3D-5 Bone hands, show me the mockup first" -> "ok build 3D-5 as shown"; mockup tests/browser/mockups-3d5-bonehands.html; the 4 questions not answered -> my proposals: Ben keeps sprite hands by default (bone hand = a switch per hand), the hand look as shown, one type per hand (no key switching), one ✋ Fingers row per hand)
+- Model: rig.bh[part] = { size?, col?: [skin, crease, cuff] } marks a bone hand; rig.fc["<part>.<k>"] = finger curls 0..100 for k in
+  thumb / index / middle / ring / pinky / spread / tu (thumb raised: thumbs up; set by the gesture only). Props "rig.fc.<part>.<k>" are
+  ordinary BLENDING keys (rigKeyProps lists them for bone hands). Hands Facing (rig.hf) gains 6 = Front, 7 = Front Flip (HF_NAMES; hfFace /
+  hfFlip helpers; elPlan uses them, a sprite hand's Front = its angle drawing without Auto Hand Flip).
+- core/boneHand.ts (pure drawing): the hand in its own frame (wrist 0,0, fingers +x, length 1), ported from the mockup's bh.py: Palm
+  Front / back (curled fingers foreshorten and fold over the palm, knuckles end-on) and Palm Up / Down (the hand from its edge, palm side
+  +-y); fingers are filled capsules (crease-coloured edge under the skin, one item per layer so they unite); BH_GESTURES (Open, Relaxed,
+  Fist, Point, Thumbs up, Peace, OK, Grip), gestureOfName (a sprite key's drawing name -> a gesture: used when a bone hand has no finger
+  keys, so library / 3D motions that key Fist / Point still show it), nearestGesture (timeline names), drawBoneHand (22 bones: hand 2 +
+  4 per finger / thumb), placeBoneHand.
+- Render (rig.ts applyRigs spritePass): a bone hand draws its items in the part's sprite slots (own drawings hidden; elPlan gives it
+  force "-"). Size = BH_LEN 0.5 x the hand drawing's diagonal x size. Template: a Hands Facing key (Up / Down = the palm toward the top /
+  bottom of the screen, Front), else Auto Hand Flip from handFrame (rig.ts: the palm normal as palmAt, the thumb = -side x (v x n): toward
+  the body's middle with the palm forward, forward at rest): |n.z| > 0.55 -> Palm Front (or the back of the hand), else Palm Up / Down by
+  where the palm points on screen; the thumb's side decides the mirror. Palm Facing Back (Hand tab) swaps palm / back; Flip keys mirror
+  the part as before. BH_LAST keeps each bone hand's bones (part space) for Show Bone (boneTool overlay, with mke.disp.show).
+- core/spriteEls.ts: isBoneHand, handColors (skin = the warm light fill covering most, crease = the next darker warm fill, cuff = the
+  darkest; Ben -> #f2caae / #eba68f / #402d49), setBoneHand (back to sprite keeps every key), setBoneHandOpts, curlsNow, keyFingers (all 7
+  values; the first key also keys frame 0 as it was), fingerKeys (the row's pills), removeFingerKeys.
+- UI: Character › Pose › Hands & feet › Hands (BoneHandsRow in modes/character.tsx): Sprite hand / Bone hand per hand, ✋ Make bone hands
+  from <name>'s hand, Size, ✋ Hand Pose Editor. ui/spriteEditor.tsx HandPosePanel shows BonePose when the first Apply To hand is a bone
+  hand: Hands Facing Palm Front / Up / Down / Flip, 8 gesture tiles (BhPic thumbnails), finger sliders (preview while dragging, one undo
+  on release), Apply To, Show Bone, 🗑 Finger key, Auto facing. Hand tab text says bone hands follow Auto Hand Flip. Timeline: "✋ Fingers ·
+  Hand R" rows (kind fkeys, fkLane: pills named by gesture; drag = move every finger key of that frame, right-click = delete). CSS .bh-*.
+  Canvas (boneTool, Show Bone on): drag a bone hand's fingertip = curl that finger (1 - distance to its knuckle / its straight length,
+  ^0.7) as a finger key at the playhead (BH_LAST names + len; boneHand FINGER_LEN); one undo on release.
+  Guide ch-bonehand (📖 on the Hands title and in the window). Example 32 "bonehands".
+- Tests: unit boneHand (4). Related unit files (16 files / 108 tests) pass; tsc clean. App checked with playwright scripts (not tests):
+  example 32, Alt+H bone window, gesture / slider / facing keys, the Fingers row pills, a fingertip drag (index 0 -> 89), switching
+  back to sprite hand; no page errors.
+- Not done / known: the bone hand is Tooner's own simpler drawing (not Ben's sheet art); the "OK" and "Thumbs up" shapes are rough; no
+  custom finger art; no bone feet; Ctrl+drag (one joint only, mockup note) is not built - a fingertip drag curls the whole finger; the
+  54 library hands keyed on a bone hand are not mapped to gestures (only drawings with a name like Fist / Point).
+
 ### 3D-8 2026-12-15: Layer Editor - layer keys on rigged characters (owner: "Start 3D-8 Layer Editor, show me the mockup first" -> "ok build 3D-8 as shown"; mockup tests/browser/mockups-3d8-layers.html; questions not answered -> my proposals: Alt+L, Move the whole limb on)
 - Model: rig.lay = the layer keys' value, a hold key "rig.lay" (anim.ts getProp / setProp + holdProp): entries "ids+ids|op" joined by ";"
   (op top / bottom / above=<part> / below=<part>; the ids move together keeping their own order). rig.ts parseLay / fmtLay / applyLay;

@@ -7,6 +7,7 @@ import { applyPose, newAnim, setKey } from "../core/anim";
 import { applyRigs, poseBones, rigOf, setPartSkin, setRig, twoAngles, viewSide, withPins, lockPoint, type Rig } from "../core/rig";
 import * as RK from "../core/rigKeys";
 import * as SE from "../core/spriteEls";
+import { BH_GESTURES } from "../core/boneHand";
 import * as LK from "../core/layerKeys";
 import { groundAt } from "../core/stage";
 import { applyLibAnim, type MotionLib } from "../core/motionLib";
@@ -574,6 +575,25 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "LAYER EDITOR (Alt+L) - 0-30: his hands go behind his back: the same 2D pose as arms crossed on his belly, so a ⤓ Move to Bottom key on both arms at 12\n(Move the whole limb: arm + hand) says 'behind'. 36: ↺ Release All. 46-72: arms crossed; at 54 ▲ Send to Front on Arm R puts the right forearm over the left.\nThe ⧉ Layer keys row says what each key does. Select Ben › Alt+L: the parts front to back, auto or held.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
     return { scene: applyPose(s, 24), select: id }; } },
+  { id: "bonehands", title: "32 · Bone hands: Ben's right hand closes smoothly into a fist and points; the left waves open", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 72 } };
+    const a = addLayeredCharacter(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.5, y: s.frame.h * 0.97, sx: (s.nodes[id].t.sx ?? 1) * 0.85, sy: (s.nodes[id].t.sy ?? 1) * 0.85 } } } };
+    s = setRig(applyRigs(s), id, (r) => ({ ...r, view: 0 }));
+    const R = rigOf(s.nodes[id])!, part = (b: string) => R.parts.find((p) => p.bone === b)!.node, hR = part("haR"), hL = part("haL");
+    s = SE.setBoneHand(SE.setBoneHand(s, id, hR, true), id, hL, true);      // ✋ Make bone hands from Ben's hand
+    const pose = (f: number, v: Record<string, number>) => { for (const [k, x] of Object.entries(v)) s = setKey(s, id, k, f, x); };
+    const rest = { "rig.r.uaR": 0, "rig.r.faR": 0, "rig.r.uaL": 0, "rig.r.faL": 0 };
+    // right hand held out in front of him (palm toward us), 0-24 Open -> Fist over 12 frames, 36 Point, 60 Relaxed
+    pose(0, { ...rest, "rig.r.uaR": -70, "rig.r.faR": -60 }); pose(66, { ...rest, "rig.r.uaR": -70, "rig.r.faR": -60 });
+    s = SE.keyFingers(s, id, hR, 0, BH_GESTURES.Open); s = SE.keyFingers(s, id, hR, 6, BH_GESTURES.Open); s = SE.keyFingers(s, id, hR, 18, BH_GESTURES.Fist); s = SE.keyFingers(s, id, hR, 30, BH_GESTURES.Fist);
+    s = SE.keyFingers(s, id, hR, 38, BH_GESTURES.Point); s = SE.keyFingers(s, id, hR, 54, BH_GESTURES.Point); s = SE.keyFingers(s, id, hR, 66, BH_GESTURES.Relaxed);
+    // left hand: a wave, fingers open and spread - no Hands Facing key: Auto Hand Flip turns the palm to the camera
+    pose(0, { "rig.r.uaL": 0, "rig.r.faL": 0 }); pose(10, { "rig.r.uaL": -150, "rig.r.faL": -25 }); pose(18, { "rig.r.uaL": -150, "rig.r.faL": -5 }); pose(26, { "rig.r.uaL": -150, "rig.r.faL": -30 }); pose(34, { "rig.r.uaL": -150, "rig.r.faL": -5 }); pose(44, { "rig.r.uaL": 0, "rig.r.faL": 0 });
+    s = SE.keyFingers(s, id, hL, 0, BH_GESTURES.Relaxed); s = SE.keyFingers(s, id, hL, 10, BH_GESTURES.Open); s = SE.keyFingers(s, id, hL, 34, BH_GESTURES.Open); s = SE.keyFingers(s, id, hL, 44, BH_GESTURES.Relaxed);
+    s = note(s, "BONE HANDS (Pose › Hands & feet › Hands: Bone hand; ✋ Hand Pose Editor Alt+H) - his right hand: Open at 6 -> Fist at 18, the fingers close joint by joint\n(no pop like a sprite), Point at 38, Relaxed at 66. His left hand waves Open: no Hands Facing key, Auto Hand Flip turns the palm to us. The ✋ Fingers rows name each key.\nScrub frames 6-18 to see the fist close; Alt+H to change a gesture or curl one finger.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
+    return { scene: applyPose(s, 12), select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

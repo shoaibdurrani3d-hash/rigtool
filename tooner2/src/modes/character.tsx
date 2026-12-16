@@ -31,7 +31,8 @@ import { registerEditors, RightDock, wm } from "../ui/editorWindows";
 import { LayerManagerPanel } from "../ui/layerManager";
 import { MotionClipPanel } from "../ui/motionClipUI";
 import { LayerEditorPanel } from "../ui/layerEditor";
-import { SpriteEditorPanel, HandPosePanel, openSprite } from "../ui/spriteEditor";
+import { SpriteEditorPanel, HandPosePanel, openSprite, openHandPose } from "../ui/spriteEditor";
+import * as SE from "../core/spriteEls";
 import { RigKeyPanel, openMKE } from "../ui/rigKeyEditor";
 import { Head360Panel, head360Tool } from "../ui/head360";
 import { Angle360Panel, angle360Tool } from "../ui/angle360";
@@ -242,9 +243,23 @@ function HandsFeetCard({ id, rig }: { id: Id; rig: Rig }) {
   const onBone = sel?.char === id ? rig.parts.find((p) => p.bone === sel.bone && parts.includes(p.node))?.node : undefined, cur = pick && parts.includes(pick) ? pick : onBone ?? parts[0];
   return <Card id="sprites" title="Hands & feet" note="sprites · keyable" demo={["keying"]}>
     <button className="pri mke-open" data-spropen="1" title="Open the Sprite Editor (Alt+S): every drawing of the hands / feet, sprite keys, Auto by angle, Ben's sheet hands; ✋ Hand Pose Editor = Alt+H" onClick={openSprite}>🖐 Sprite Editor <span className="dim">Alt+S</span></button>
+    <BoneHandsRow id={id} rig={rig} />
     <div className="char-chips spr-parts">{parts.map((q) => <button key={q} data-part={sc.nodes[q]?.name} className={"char-part-chip" + (q === cur ? " on" : "")} onClick={() => setPick(q)}>{sc.nodes[q]?.name}{spriteSetOf(sc.nodes[q])?.list.length ? ` · ${Math.round(rig.sprite?.[q] ?? 0)}` : ""}</button>)}</div>
     <SpriteCard id={id} rig={rig} partId={cur} keyBtn={spriteKey} />
   </Card>;
+}
+// 3D-5 bone hands: per hand Sprite hand / Bone hand; "Make bone hands" = both hands, sized and coloured from the character's own hands
+function BoneHandsRow({ id, rig }: { id: Id; rig: Rig }) {
+  const sc = useApp((s) => s.doc.scene), hands = SE.handParts(sc, id); if (!hands.length) return null;
+  const any = hands.some((h) => rig.bh?.[h.node]), name = sc.nodes[id]?.name ?? "the character";
+  const setOn = (part: Id, on: boolean, label: string) => S().setScene(SE.setBoneHand(S().doc.scene, id, part, on), label);
+  return <div className="bh-hands" data-bhhands="1">
+    <div className="ced-row bh-hrow"><b>Hands</b><GuideButton id="ch-bonehand" /></div>
+    {hands.map((h) => <div key={h.node} className="ced-row bh-hrow" data-bhpart={h.label}><span>{h.label}</span><span className="ced-seg"><button className={rig.bh?.[h.node] ? "" : "on"} data-bhmode="sprite" title="Sprite hand: the hand's own drawings (Sprite Editor), switched by keys" onClick={() => setOn(h.node, false, "Sprite hand")}>Sprite hand</button><button className={rig.bh?.[h.node] ? "on" : ""} data-bhmode="bone" title="Bone hand: 22 bones, fingers bend joint by joint (Hand Pose Editor, Alt+H)" onClick={() => setOn(h.node, true, "Bone hand")}>Bone hand</button></span></div>)}
+    {!any ? <button className="mini" data-bhmake="1" title="Both hands become bone hands: sized to the wrist, skin / crease / cuff colours taken from the hand's own drawing. Switching back keeps every sprite and key." onClick={() => { let s2 = S().doc.scene; for (const h of hands) s2 = SE.setBoneHand(s2, id, h.node, true); S().setScene(s2, "Make bone hands"); }}>✋ Make bone hands from {name}'s hand</button>
+      : <div className="ced-row bh-hrow"><span>Size</span><input type="range" data-bhsize="1" min={0.5} max={1.6} step={0.01} value={rig.bh?.[hands.find((h) => rig.bh?.[h.node])!.node]?.size ?? 1} onChange={(e) => { let s2 = S().doc.scene; for (const h of hands) s2 = SE.setBoneHandOpts(s2, id, h.node, { size: +e.target.value }); S().setScene(s2, "Bone hand size", "bh-size:" + id); }} /><code>{Math.round((rig.bh?.[hands.find((h) => rig.bh?.[h.node])!.node]?.size ?? 1) * 100)}%</code></div>}
+    {any ? <button className="mini" data-bhpose="1" style={{ width: "100%" }} onClick={openHandPose}>✋ Hand Pose Editor (fingers, gestures) · Alt+H</button> : null}
+  </div>;
 }
 // a part's shape and its drawings: which table is shown (base / a shape set / own left drawings) and how to write it
 function partDraw(sc: Scene, id: Id, rig: Rig, partId: Id, shId: Id | undefined, bump: () => void) {
@@ -690,7 +705,7 @@ const CHAR_EXAMPLES = [
   { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)" },
   { id: "m3body", title: "26 · Body tab + toe bones: toe roll in a walk, an uphill walk (offsets), walking toward the camera (Z 600)" },
   { id: "a360", title: "27 · 360 Angle Creator: each part's drawing per angle - Ben kneeling, the far foot fixed at its point" },
-  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top" },  { id: "mke", title: "29 · Motion Key Editor: Ben squats and reaches - hands / feet locked (red keys, straight) vs not locked (grey, arcs)" },  { id: "sprites", title: "30 · Sprite Editor + Hand Pose: Ben punches (a Fist key), waves (Auto Hand Flip: his palm), thumbs up (library hand)" },  { id: "layers", title: "31 · Layer Editor: Ben puts his hands behind his back (a Bottom key), then crosses his arms and swaps the top one" },
+  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top" },  { id: "mke", title: "29 · Motion Key Editor: Ben squats and reaches - hands / feet locked (red keys, straight) vs not locked (grey, arcs)" },  { id: "sprites", title: "30 · Sprite Editor + Hand Pose: Ben punches (a Fist key), waves (Auto Hand Flip: his palm), thumbs up (library hand)" },  { id: "layers", title: "31 · Layer Editor: Ben puts his hands behind his back (a Bottom key), then crosses his arms and swaps the top one" },  { id: "bonehands", title: "32 · Bone hands: Ben's right hand closes smoothly into a fist and points; the left waves open" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)

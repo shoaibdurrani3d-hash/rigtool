@@ -19,6 +19,7 @@ import { wm } from "./editorWindows";
 import { mkeChar } from "./rigKeyEditor";
 import { mke } from "./mkeState";
 import { useA360 } from "./angle360";
+import { BH_GESTURES, drawBoneHand, type Curls, type Template } from "../core/boneHand";
 
 const S = () => useApp.getState();
 type Sel = E.ElSel | null;
@@ -147,6 +148,7 @@ export function HandPosePanel() {
   const ownEl = (name: string) => each((s, p) => { let q = s; if (!E.elementsOf(q, p).some((e) => e.name === name) && E.sheetMissing(q, char, p).includes(name)) q = E.addSheetEl(q, char, p, name); return E.elementsOf(q, p).some((e) => e.name === name) ? E.keyElement(q, char, p, S().frame, { sheet: name }) : q; }, `Hand: ${name} at ${S().frame}`);
   const gesture = (i: number) => each((s, p) => E.keyElement(s, char, p, S().frame, { lib: "hands", i: i - 1 }), `Gesture ${i} at ${S().frame}`);
   const nowRef = E.refNow(sc, char, first.node);
+  if (E.isBoneHand(sc, char, first.node)) return <BonePose char={char} hands={hands} targets={targets} first={first.node} hf={hf} each={each} />;
   return <div className="spr-win hp-win" data-hpose={char}>
     <div className="row"><b>Hands Facing</b><span className="spr-gap" /><GuideButton id="ch-handpose" /></div>
     <div className="ced-seg hp-facing">{FACING.map(([n, v]) => <button key={v} data-hpf={n} className={hf === v ? "on" : ""} title={`${n}: palm ${v % 3 === 1 ? "up (the Palm drawing)" : "down (the Back drawing)"}${v >= 3 ? ", mirrored (thumb on the other side)" : ""} - a Hands Facing key; click again = off`} onClick={() => facing(v)}>{n}</button>)}</div>
@@ -165,6 +167,39 @@ export function HandPosePanel() {
     </div>
   </div>;
 }
+// ================= 3D-5 the Hand Pose Editor for bone hands =================
+// a bone hand drawn small (thumbnails of the gestures)
+export function BhPic({ c, tpl = "front", size = 56, col }: { c: Curls; tpl?: Template; size?: number; col?: [string, string, string] }) {
+  const d = drawBoneHand(c, tpl, col);
+  return <svg width={size} height={size} viewBox="-0.66 -0.62 1.24 1.24"><g transform="rotate(-90) translate(-0.42 0)">{d.items.map((it, i) => <path key={i} d={it.d} fill={it.fill?.type === "solid" ? it.fill.color : "none"} stroke={it.stroke?.color ?? "none"} strokeWidth={it.stroke?.width ?? 0} />)}</g></svg>;
+}
+const BFACE: [string, number, string][] = [["Palm Front", 6, "the palm toward the camera"], ["Palm Up", 1, "the hand from its edge, the palm up"], ["Palm Down", 2, "the hand from its edge, the palm down"]];
+const FROWS: [keyof Curls, string][] = [["thumb", "Thumb"], ["index", "Index"], ["middle", "Middle"], ["ring", "Ring"], ["pinky", "Pinky"], ["spread", "Spread"]];
+let fBase: Scene | null = null;
+function BonePose({ char, hands, targets, first, hf, each }: { char: Id; hands: { node: Id; label: string }[]; targets: { node: Id; label: string }[]; first: Id; hf: number; each: (f: (s: Scene, part: Id) => Scene, label: string) => void }) {
+  const st = useSPR(), sc = useApp((s) => s.doc.scene), c = E.curlsNow(sc, char, first), r = rigOf(sc.nodes[char]), col = r?.bh?.[first]?.col, face = hf >= 6 ? 6 : hf % 3, flip = hf === 3 || hf === 4 || hf === 5 || hf === 7;
+  const facing = (v: number) => each((s, p) => { const cur = Math.round(rigOf(s.nodes[char])?.hf?.[p] ?? 0), fl = cur === 3 || cur === 4 || cur === 5 || cur === 7, f0 = cur >= 6 ? 6 : cur % 3, nf = f0 === v ? 0 : v; return E.keyFacing(s, char, p, S().frame, nf === 6 ? (fl ? 7 : 6) : nf + (fl ? 3 : 0)); }, `Hands Facing: ${BFACE.find((q) => q[1] === v)?.[0]} at ${S().frame}`);
+  const gesture = (k: string) => each((s, p) => (E.isBoneHand(s, char, p) ? E.keyFingers(s, char, p, S().frame, BH_GESTURES[k]) : s), `Fingers: ${k} at ${S().frame}`);
+  const slide = (k: keyof Curls, v: number, done: boolean) => { const base = fBase ?? S().doc.scene; fBase = base; let s2 = base; for (const h of targets) if (E.isBoneHand(s2, char, h.node)) s2 = E.keyFingers(s2, char, h.node, S().frame, { [k]: v / 100 }); S().preview(s2); if (done) { fBase = null; S().commitFrom(base, `Fingers: ${k} ${v} at ${S().frame}`); } };
+  const keyed = E.fingerKeys(sc, char, first).find((q) => q.f === S().frame);
+  return <div className="spr-win hp-win bh-win" data-hpose={char} data-bonehand="1">
+    <div className="row"><b>Hands Facing</b><span className="dim" style={{ marginLeft: 6 }}>bone hand</span><span className="spr-gap" /><GuideButton id="ch-bonehand" /></div>
+    <div className="ced-seg hp-facing">{BFACE.map(([n, v, t]) => <button key={v} data-hpf={n} className={face === v ? "on" : ""} title={`${n}: ${t} - a Hands Facing key; click again = off (Auto Hand Flip picks)`} onClick={() => facing(v)}>{n}</button>)}
+      <button data-hpf="Flip" className={flip ? "on" : ""} title="Mirror the hand (thumb on the other side): a Hands Facing key" onClick={() => each((s, p) => { const v = Math.round(rigOf(s.nodes[char])?.hf?.[p] ?? 0); return E.keyFacing(s, char, p, S().frame, v === 7 ? 6 : v === 6 ? 7 : v >= 3 ? v - 3 : v + 3); }, "Flip Hand")}>Flip</button></div>
+    <h5>Gesture <span className="dim">(click = key the whole hand)</span></h5>
+    <div className="bh-gst">{Object.keys(BH_GESTURES).map((k) => <button key={k} className={"spr-gt" + (keyed?.name === k ? " on" : "")} data-bhg={k} title={`${k}: keys all 5 fingers at frame ${S().frame}; the next gesture blends from it`} onClick={() => gesture(k)}><BhPic c={BH_GESTURES[k]} size={50} col={col} /><i>{k}</i></button>)}</div>
+    <h5>Fingers <span className="dim">(curl 0 = straight · 100 = closed)</span></h5>
+    {FROWS.map(([k, n]) => <label key={k} className="prop slider bh-sl"><span>{n}</span><input type="range" data-bhf={k} min={0} max={100} step={1} value={Math.round(c[k] * 100)} onChange={(e) => slide(k, +e.target.value, false)} onPointerUp={(e) => slide(k, +(e.target as HTMLInputElement).value, true)} onKeyUp={(e) => slide(k, +(e.target as HTMLInputElement).value, true)} /><code>{Math.round(c[k] * 100)}</code></label>)}
+    <h5>Apply To</h5>
+    <div className="ced-seg hp-apply">{([["both", "Both Hands"], ["L", "L Hand"], ["R", "R Hand"]] as const).map(([k, n]) => <button key={k} data-hpa={k} className={st.apply === k ? "on" : ""} onClick={() => useSPR.setState({ apply: k })}>{n}</button>)}</div>
+    <div className="row spr-btns">
+      <button className={"mini" + (mke.disp.show ? " on" : "")} data-hpb="bone" title="Show the 22 bones of each bone hand on the canvas (with the Bones tool); drag a fingertip there = curl that finger" onClick={() => { mke.setDisp({ show: !mke.disp.show }); S().setFrame(S().frame); }}>🦴 Show Bone</button>
+      <button className="mini" data-hpb="delkey" disabled={!keyed} title="Delete the finger key at the playhead" onClick={() => each((s, p) => E.removeFingerKeys(s, char, p, S().frame), "Delete finger key")}>🗑 Finger key</button>
+      <button className="mini" data-hpb="auto" title="Hands Facing off (Auto Hand Flip picks the template)" onClick={() => each((s, p) => E.keyFacing(s, char, p, S().frame, 0), "Hands Facing off")}>A Auto facing</button>
+    </div>
+    <p className="dim spr-note">Frame {S().frame}: {targets.map((h) => h.label).join(" + ")}{keyed ? <> · finger key <b>{keyed.name}</b></> : " · no finger key here (blends between keys)"}. Finger keys blend; Hands Facing keys switch.</p>
+  </div>;
+}
 // ================= Hand tab (Import 3D Motion window) =================
 export function HandTab({ id }: { id: Id }) {
   const sc = useApp((s) => s.doc.scene), r = rigOf(sc.nodes[id]); if (!r) return null;
@@ -172,7 +207,7 @@ export function HandTab({ id }: { id: Id }) {
   if (!hands.length) return <p className="ced-p">This character has no hands.</p>;
   const set = (s: Scene, lbl: string) => commit(s, lbl);
   return <div className="m3-hand" data-m3hand="1">
-    <p className="dim spr-note">{sc.nodes[id]?.name} has sprite hands: these work by switching the hand drawings (Cartoon Animator needs bone hands for this tab).</p>
+    <p className="dim spr-note">{hands.some((p) => r.bh?.[p.node]) ? <>Bone hands: Auto Hand Flip picks the template (Palm Front / Up / Down) and the thumb's side from the 3D wrist.</> : <>{sc.nodes[id]?.name} has sprite hands: these work by switching the hand drawings.</>}</p>
     <label className="mke-ck m3-autohand"><input type="checkbox" data-m3ahf="1" checked={auto} onChange={(e) => set(E.setHand(S().doc.scene, id, (q) => ({ ...q, auto: e.target.checked })), e.target.checked ? "Auto Hand Flip on" : "Auto Hand Flip off")} />Auto Hand Flip <i className="dim">(default on)</i></label>
     <p className="dim spr-note">Follows the wrist in the 3D pose: palm toward the camera → <b>Palm</b>, back of the hand toward it → <b>Back</b>, edge on → the angle's drawing. No keys: a sprite key or a Hands Facing key still wins.</p>
     {hands.map((p) => { const o = h.p?.[p.node] ?? {}; return <div key={p.node} className="m3-handrow" data-m3hp={p.label}>

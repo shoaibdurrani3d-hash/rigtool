@@ -12,6 +12,7 @@ import { handLibrary, setSprites, spriteOf, spriteSetOf, type Sprite, type Sprit
 import { akey } from "./angle360";
 import { SHEET_NAMES, addSheetDrawing } from "./benSetup";
 import { affInv } from "./geom";
+import { BH_COLS, BH_REST, FC_KEYS, curlsOf, nearestGesture, type BoneHandOpts, type Curls } from "./boneHand";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
 export const COLS = [0, 45, 90, 135, 180];
@@ -147,3 +148,43 @@ export const handOpts = (s: Scene, char: Id): HandOpts => rigOf(s.nodes[char])?.
 export const setHand = (s: Scene, char: Id, f: (h: HandOpts) => HandOpts): Scene => setRig(s, char, (r) => ({ ...r, hand: f(r.hand ?? {}) }));
 export const setHandPart = (s: Scene, char: Id, part: Id, k: "back" | "flip", on: boolean): Scene => setHand(s, char, (h) => { const q = { ...(h.p?.[part] ?? {}) }; if (on) q[k] = 1; else delete q[k]; return { ...h, p: { ...(h.p ?? {}), [part]: q } }; });
 export const libSprite = (i: number): Sprite | null => handLibrary()[i - 1] ?? null;
+// ---- 3D-5 bone hands (core/boneHand.ts draws them; rig.bh = which hands, rig.fc = the finger curls, keys "rig.fc.<part>.<k>" 0..100) ----
+export const isBoneHand = (s: Scene, char: Id, part: Id): boolean => !!rigOf(s.nodes[char])?.bh?.[part];
+// the hand's colours from its own drawing: skin = the light warm fill covering the most, crease = the next light fill darker than the skin, else
+// the outline colour (else a darker skin), cuff = the darkest fill
+export function handColors(s: Scene, part: Id): [string, string, string] {
+  const fills = new Map<string, number>(), strokes = new Map<string, number>(); let dark: [string, number] | null = null;
+  const lum = (c: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(c.trim()); if (!m) return -1; const v = parseInt(m[1], 16); return (0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255)) / 255; };
+  const warm = (c: string) => { const v = parseInt(c.replace("#", ""), 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255; return r >= g && r >= b; };      // skin tones: red the strongest (not the sleeve)
+  const area = (n: ShapeNode) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of geomToPaths(n.geom)) for (const v of q.nodes) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); } return isFinite(x0) ? (x1 - x0) * (y1 - y0) : 0; };
+  for (const n of shapeKids(s, part)) { const f = n.fill?.type === "solid" ? n.fill.color : null; if (f) { const l = lum(f); if (l > 0.55 && warm(f)) fills.set(f, (fills.get(f) ?? 0) + area(n)); if (l >= 0 && l < 0.35 && (!dark || l < dark[1])) dark = [f, l]; } if (n.stroke?.color && lum(n.stroke.color) > 0.3) strokes.set(n.stroke.color, (strokes.get(n.stroke.color) ?? 0) + 1); }
+  const top = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const skin = top(fills) ?? BH_COLS[0], second = [...fills.entries()].filter(([c]) => c !== skin && lum(c) < lum(skin)).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const crease = second ?? top(strokes) ?? (skin === BH_COLS[0] ? BH_COLS[1] : darker(skin)), cuff = (dark as [string, number] | null)?.[0] ?? BH_COLS[2];
+  return [skin, crease, cuff];
+}
+const darker = (c: string) => { const v = parseInt(c.replace("#", ""), 16), f = (x: number) => Math.round(x * 0.86).toString(16).padStart(2, "0"); return "#" + f(v >> 16) + f((v >> 8) & 255) + f(v & 255); };
+// Sprite hand <-> Bone hand (switching back keeps every sprite, sprite key and finger key)
+export function setBoneHand(s: Scene, char: Id, part: Id, on: boolean): Scene {
+  return setRig(s, char, (r) => { const bh = { ...(r.bh ?? {}) }; if (on) bh[part] = bh[part] ?? { col: handColors(s, part) }; else delete bh[part]; return { ...r, bh: Object.keys(bh).length ? bh : undefined }; });
+}
+export const setBoneHandOpts = (s: Scene, char: Id, part: Id, o: Partial<BoneHandOpts>): Scene => setRig(s, char, (r) => (r.bh?.[part] ? { ...r, bh: { ...r.bh, [part]: { ...r.bh[part], ...o } } } : r));
+// the curls now (as the hand shows them at the playhead)
+export const curlsNow = (s: Scene, char: Id, part: Id): Curls => curlsOf(rigOf(s.nodes[char])?.fc, part);
+// finger keys at frame f: the given values (others as they are now); the first key also keys frame 0 as it was (so earlier frames keep it)
+export function keyFingers(s: Scene, char: Id, part: Id, f: number, c: Partial<Curls>): Scene {
+  const now = curlsNow(s, char, part); let out = s;
+  for (const k of FC_KEYS) { const p = `rig.fc.${part}.${k}`; out = first(out, char, p, f, Math.round(now[k] * 100)); }
+  for (const k of FC_KEYS) { const v = Math.round((c[k] ?? now[k]) * 100), p = `rig.fc.${part}.${k}`; out = setRig(out, char, (r) => ({ ...r, fc: { ...(r.fc ?? {}), [`${part}.${k}`]: v } })); out = setKey(out, char, p, f, v); }
+  return out;
+}
+// the ✋ Fingers row: one pill per keyed frame, named by its nearest gesture
+export function fingerKeys(s: Scene, char: Id, part: Id): { f: number; name: string }[] {
+  const tr = s.anim?.tracks[char] ?? {}, fs = new Set<number>(); for (const k of FC_KEYS) for (const q of tr[`rig.fc.${part}.${k}`] ?? []) fs.add(q.f);
+  return [...fs].sort((a, b) => a - b).map((f) => { const c = Object.fromEntries(FC_KEYS.map((k) => { const q = (tr[`rig.fc.${part}.${k}`] ?? []).find((x) => x.f === f); return [k, q ? Number(q.v) / 100 : BH_REST[k]]; })) as Curls; return { f, name: nearestGesture(c) }; });
+}
+export function removeFingerKeys(s: Scene, char: Id, part: Id, f: number): Scene {
+  const A = s.anim; if (!A?.tracks[char]) return s; const tr = { ...A.tracks[char] };
+  for (const k of FC_KEYS) { const p = `rig.fc.${part}.${k}`; if (tr[p]) { const L = tr[p].filter((q) => q.f !== f); if (L.length) tr[p] = L; else delete tr[p]; } }
+  return { ...s, anim: { ...A, tracks: { ...A.tracks, [char]: tr } } };
+}
