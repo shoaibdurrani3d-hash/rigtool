@@ -1,0 +1,96 @@
+<!doctype html><html><head><meta charset="utf-8"><title>3D-5 Bone hands mockups</title><style>
+:root{--bg:#1e1e24;--pan:#26262e;--pan2:#2c2c35;--line:#3d3d4a;--tx:#e6e6ee;--dim:#9a9aad;--acc:#4da3ff;--yel:#ffcf4a;--red:#ff5a4f;--grn:#3ddc84;--org:#ff9a3c;--mag:#e04ad8}
+*{box-sizing:border-box}body{margin:0;background:#15151a;color:var(--tx);font:13px system-ui,Segoe UI,sans-serif;width:1600px}
+section{padding:14px 18px 18px;border-bottom:3px solid #000}
+h1{font-size:19px;margin:0 0 3px}.sub{color:var(--dim);margin:0 0 12px;max-width:1500px}
+.g3{display:grid;grid-template-columns:300px 1fr 360px;gap:14px}.g2{display:grid;grid-template-columns:1fr 420px;gap:14px}.g4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px}
+.win{background:var(--pan);border:1px solid #4a6fb0;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bar{background:#2f6fd0;padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.bar span{font-weight:400;opacity:.85}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px}
+.body{padding:10px}.tabs{display:flex;gap:4px;margin:6px 0 8px}.tab{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}.seg b{flex:1;text-align:center;padding:4px;font-weight:400;background:var(--pan2);border-right:1px solid var(--line)}.seg b:last-child{border-right:0}.seg b.on{background:var(--acc);color:#fff}
+.sec{background:#30303a;border-radius:4px;padding:4px 8px;margin:8px 0 6px;font-weight:700}.sec i{font-weight:400;color:var(--dim);font-style:normal}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row label{color:var(--dim);width:96px}.in{background:#191920;border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+.sl{flex:1;height:4px;background:#45455a;border-radius:2px;position:relative}.sl::after{content:"";position:absolute;left:var(--v,50%);top:-5px;width:12px;height:12px;border-radius:50%;background:#dfe6f3;transform:translateX(-6px)}
+.btn{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.btn.pri{background:#2a4d80;border-color:#3f6db0}.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.ck{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.ck::before{content:"";width:12px;height:12px;border:1px solid #777;border-radius:2px;background:#191920}.ck.on::before{background:var(--acc);border-color:var(--acc)}
+.presets{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:2px 0 6px}.presets b{font-weight:400;padding:1px 3px;border-radius:3px}.presets b.on{background:var(--acc);color:#fff}
+.note{color:var(--dim);font-size:11.5px;margin:6px 0 0}.new{color:var(--grn);font-size:11px;font-weight:700}
+.n{display:inline-block;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;font-weight:700;font-size:11px;line-height:18px;margin-right:4px;flex:none}
+.canvas{background:#e9e3d6;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.v3d{background:linear-gradient(#bfc3c9,#9aa0a8);height:170px;border-radius:5px;position:relative;overflow:hidden}
+.v3d .floor{position:absolute;left:0;right:0;bottom:0;height:60px;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,255,255,.45) 22px 23px),repeating-linear-gradient(0deg,transparent 0 10px,rgba(255,255,255,.45) 10px 11px);transform:perspective(160px) rotateX(48deg);transform-origin:bottom}
+.v3d .tb{position:absolute;left:5px;top:6px;display:flex;flex-direction:column;gap:3px}.v3d .tb b{width:22px;height:22px;background:#eef0f3;border-radius:3px;color:#333;font-size:12px;text-align:center;line-height:22px;font-weight:400}.v3d .tb b.on{outline:2px solid var(--red)}
+.link{position:absolute;right:6px;bottom:6px;background:#fff;color:var(--red);border:1px solid var(--red);border-radius:3px;padding:3px 8px;font-size:12px}
+.play{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:13px;color:#cfd3dc}.play .in{width:44px;text-align:center}
+.grid{display:grid;gap:6px}.thumb{background:#33333f;border:1px solid var(--line);border-radius:6px;height:72px;position:relative;font-size:10.5px;display:flex;align-items:flex-end;justify-content:center;padding:3px}.thumb .b3{position:absolute;left:4px;top:3px;background:#555;border-radius:3px;padding:0 4px;font-size:10px}.thumb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tl{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:12px}
+.tr{display:grid;grid-template-columns:200px 1fr;align-items:center;height:24px;border-top:1px solid #30303a;font-size:12px}.tr .lane{position:relative;height:100%;background:#1b1b22}
+.clip{position:absolute;top:3px;bottom:3px;background:#2f6a3f;border:1px solid #5bd27f;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap;overflow:hidden}
+.kf{position:absolute;top:7px;width:9px;height:9px;background:#c8d0dc;transform:rotate(45deg)}.kf.r{background:var(--red)}.kf.o{transform:none;background:var(--org)}.kf.g{transform:none;background:var(--grn)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}
+/* angle creator */
+.ap{background:#fff;border-radius:5px;position:relative;height:250px;border:1px solid #888}
+.ap .h{position:absolute;left:0;right:0;border-top:1px solid #ddd}.ap .v{position:absolute;top:0;bottom:0;border-left:1px solid #ddd}
+.pt{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--yel);border:1px solid #b89400;transform:translate(-8px,-8px)}.pt.sel{background:#1f4fff;border-color:#13319c}.pt.add{background:#fff;border:1px dashed #999;color:#999;font-size:12px;line-height:13px;text-align:center}.pt.set::after{content:"";position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--grn)}
+.wl{position:absolute;top:0;bottom:0;border-left:2px dashed var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:11.5px;background:var(--pan2)}.chip.on{border-color:var(--acc);background:#203a66}
+.sp{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.sp div{background:#f3efe6;color:#333;border-radius:4px;height:52px;font-size:10px;display:flex;align-items:flex-end;justify-content:center;padding:2px;border:2px solid transparent;position:relative}.sp div.on{border-color:var(--acc)}.sp div i{position:absolute;top:2px;right:3px;font-style:normal;color:#2a7;font-weight:700}
+.lst{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lst div{padding:3px 8px;border-bottom:1px solid #2a2a33;display:flex;gap:6px}.lst div.on{background:#203a66}.lst div span:last-child{margin-left:auto;color:var(--dim)}
+.dum{background:#bfbfbf;border-radius:5px;height:220px;position:relative}
+.jt{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--yel);transform:translate(-5px,-5px);border:1px solid #806a00}.jt.ee{background:var(--mag)}.jt.s{background:#2050ff}
+.lk{position:absolute;font-size:13px;transform:translate(-6px,-7px)}
+.cap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cap div{flex:1;min-width:240px;background:#202028;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:#cfd3dc}
+
+body{width:1640px}
+.g3x{display:grid;grid-template-columns:420px 1fr 340px;gap:14px}
+.pic{background:#f4f1ea;border-radius:8px;padding:8px;color:#222;display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap}.pic figure{margin:0;text-align:center;font-size:12px}.pic img{display:block;margin:0 auto 4px}
+.tag2{display:inline-block;border-radius:4px;padding:1px 6px;font-weight:700;font-size:11px}.today{background:#ffe0dd;color:#b3261e}.new{background:#dcf5e5;color:#17703d}
+.pill{position:absolute;top:4px;height:16px;border-radius:8px;font-size:10px;line-height:16px;padding:0 6px;background:#ffcf4a;color:#222;border:1px solid #000;white-space:nowrap}
+ol.nl{margin:4px 0 0 18px;padding:0;font-size:12.5px;line-height:1.45}ol.nl li{margin:3px 0}.cap2{font-size:12px;color:#cfd3dc;line-height:1.45}
+.fr{display:grid;grid-template-columns:70px 1fr 34px;align-items:center;gap:6px;font-size:12px;margin:4px 0}.fr b{font-weight:600}
+.seg{display:flex;gap:4px;flex-wrap:wrap}.seg span{border:1px solid #555;border-radius:4px;padding:2px 7px;font-size:12px}.seg span.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.gst{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#f4f1ea;border-radius:6px;padding:5px}.gst figure{margin:0;text-align:center;font-size:11px;color:#222}.gst figure.on{outline:2px solid #3b82f6;border-radius:4px}
+.pair{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.pair .pic{padding:6px}
+</style></head><body><section><h1>3D-5 · Sheet 1 — Bone hands (Cartoon Animator's 22-bone hands)</h1>
+<p class="sub">Today Ben's hands are <b>sprites</b>: one drawing per shape (Relaxed, Fist, Side …), and a change of shape pops in one frame. A <b>bone hand</b> is one hand with 22 bones (2 in the hand + 4 in each finger and the thumb): fingers bend joint by joint, so a hand closes smoothly and any gesture can be made. Like CTA it has 3 templates: Palm Front, Palm Up, Palm Down.</p>
+<div class="g3x"><div class="pic">
+<figure><img src="mock3d5/b_front.png" width="190">Palm Front · 22 bones</figure><figure><img src="mock3d5/t_front.png" width="190">as drawn</figure>
+<figure><img src="mock3d5/b_up.png" width="190">Palm Up</figure><figure><img src="mock3d5/t_up.png" width="190">as drawn</figure>
+<figure><img src="mock3d5/b_down.png" width="190">Palm Down</figure><figure><img src="mock3d5/t_down.png" width="190">as drawn</figure></div>
+<div><div class="pic"><figure><img src="mock3d5/wave0_sprite.png" style="height:420px"><span class="tag2 today">Sprite hand</span> today</figure>
+<figure><img src="mock3d5/wave0_bone.png" style="height:420px"><span class="tag2 new">Bone hand</span> open, fingers spread</figure>
+<figure><img src="mock3d5/punch45_sprite.png" style="height:420px"><span class="tag2 today">Sprite</span></figure>
+<figure><img src="mock3d5/punch45_bone.png" style="height:420px"><span class="tag2 new">Bone</span> fist</figure></div></div>
+<div class="panel"><b>How you turn it on</b><ol class="nl">
+<li><b>Character › Body › Hands</b>: each hand has <b>Sprite hand / Bone hand</b>.</li>
+<li><b>Make bone hands from Ben's hand</b>: Tooner sizes the hand to the wrist and takes the skin, crease and cuff colours from his sprite hands (#f2caae, #eba68f, #402d49).</li>
+<li>Switching back to Sprite hand keeps every sprite and every sprite key; the finger keys stay too, unused.</li>
+<li>Bone hands work with 3D motion, Pose keys (3D-6) and Layer keys (3D-8); the hand bones ride the wrist.</li>
+<li>Honest note: a bone hand is a <b>new, simpler drawing</b> made by Tooner, not Ben's sheet art. It is close in size and colour, but not the same shape.</li></ol></div></div></section><section><h1>Sheet 2 — Smooth finger motion, on Ben</h1>
+<p class="sub">Open hand → fist over 12 frames (Ben's punch, 45° view). The bone hand bends every finger a little each frame; a sprite hand can only switch from the Relaxed drawing to the Fist drawing in one frame.</p>
+<div class="pic"><figure><img src="mock3d5/curl_0.png" width="170">frame 0</figure><figure><img src="mock3d5/curl_1.png" width="170">frame 3</figure><figure><img src="mock3d5/curl_2.png" width="170">frame 6</figure><figure><img src="mock3d5/curl_3.png" width="170">frame 9</figure><figure><img src="mock3d5/curl_4.png" width="170">frame 12</figure></div>
+<p class="sub" style="margin-top:12px">The same poses, sprite hand (today) vs bone hand, close up:</p>
+<div class="pair"><div class="pic"><figure><img src="mock3d5/wave0_spritez.png" width="130"><span class="tag2 today">Sprite</span></figure><figure><img src="mock3d5/wave0_bonez.png" width="130"><span class="tag2 new">Bone</span></figure><div style="width:100%;text-align:center;font-size:12px">Wave</div></div><div class="pic"><figure><img src="mock3d5/stop0_spritez.png" width="130"><span class="tag2 today">Sprite</span></figure><figure><img src="mock3d5/stop0_bonez.png" width="130"><span class="tag2 new">Bone</span></figure><div style="width:100%;text-align:center;font-size:12px">Stop</div></div><div class="pic"><figure><img src="mock3d5/point0_spritez.png" width="130"><span class="tag2 today">Sprite</span></figure><figure><img src="mock3d5/point0_bonez.png" width="130"><span class="tag2 new">Bone</span></figure><div style="width:100%;text-align:center;font-size:12px">Point</div></div><div class="pic"><figure><img src="mock3d5/punch45_spritez.png" width="130"><span class="tag2 today">Sprite</span></figure><figure><img src="mock3d5/punch45_bonez.png" width="130"><span class="tag2 new">Bone</span></figure><div style="width:100%;text-align:center;font-size:12px">Punch (45°)</div></div><div class="pic"><figure><img src="mock3d5/rest0_spritez.png" width="130"><span class="tag2 today">Sprite</span></figure><figure><img src="mock3d5/rest0_bonez.png" width="130"><span class="tag2 new">Bone</span></figure><div style="width:100%;text-align:center;font-size:12px">Arm down</div></div></div></section><section><h1>Sheet 3 — Hand Pose Editor for bone hands (Alt+H, as in 3D-7)</h1>
+<div class="g2"><div><div class="win"><div class="bar">✋ Hand Pose Editor <span>· Ben · Hand R · bone hand · frame 12 · Alt+H</span><span>— ▢ ✕</span></div><div class="body">
+<div class="row"><b>Hands Facing</b></div><div class="seg"><span class="on">Palm Front</span><span>Palm Up</span><span>Palm Down</span><span>Flip</span></div>
+<div class="row" style="margin-top:8px"><b>Gesture</b> <span class="note" style="margin:0 0 0 6px">click = key the whole hand</span></div><div class="gst"><figure><img src="mock3d5/g_open.png" width="120">Open</figure><figure><img src="mock3d5/g_relaxed.png" width="120">Relaxed</figure><figure class=on><img src="mock3d5/g_fist.png" width="120">Fist</figure><figure><img src="mock3d5/g_point.png" width="120">Point</figure><figure><img src="mock3d5/g_thumbs.png" width="120">Thumbs up</figure><figure><img src="mock3d5/g_peace.png" width="120">Peace</figure><figure><img src="mock3d5/g_ok.png" width="120">OK</figure><figure><img src="mock3d5/g_grip.png" width="120">Grip</figure></div>
+<div class="row" style="margin-top:8px"><b>Fingers</b> <span class="note" style="margin:0 0 0 6px">curl 0 = straight · 100 = closed</span></div>
+<div class="fr"><b>Thumb</b><div class="sl" style="--v:80%"></div><span>80</span></div><div class="fr"><b>Index</b><div class="sl" style="--v:100%"></div><span>100</span></div><div class="fr"><b>Middle</b><div class="sl" style="--v:100%"></div><span>100</span></div><div class="fr"><b>Ring</b><div class="sl" style="--v:100%"></div><span>100</span></div><div class="fr"><b>Pinky</b><div class="sl" style="--v:100%"></div><span>100</span></div><div class="fr"><b>Spread</b><div class="sl" style="--v:10%"></div><span>10</span></div>
+<div class="row" style="margin-top:6px"><span class="ck on">Apply To: Right</span><span class="ck">Left</span><span class="ck">Flip Hand</span><span class="ck on">Show Bone</span></div>
+<p class="note">Drag a finger tip on the canvas = curl that finger (all 3 joints bend together, like CTA). Ctrl+drag = one joint only. Every change is a key on the ✋ Fingers row.</p></div></div><div class="tl"><div class="tr" style="font-weight:700"><span>Ben</span><div class="lane"><div class="ph" style="left:40%"></div></div></div>
+<div class="tr"><span>&nbsp;✋ Fingers R</span><div class="lane"><span class="pill" style="left:2%">Open</span><span class="pill" style="left:38%">Fist</span><span class="pill" style="left:75%">Point</span></div></div>
+<div class="tr"><span>&nbsp;✋ Hand facing</span><div class="lane"><span class="pill" style="left:2%">Palm Front</span><span class="pill" style="left:75%">Palm Down</span></div></div></div>
+<p class="note">Fingers keys BLEND (the in-betweens are smooth, see Sheet 2); Hands Facing keys switch the template (as in 3D-7).</p></div>
+<div class="panel"><b>What each part does</b><ol class="nl">
+<li><b>Hands Facing</b>: picks the template (Palm Front / Up / Down) and Flip (mirror). With <b>Auto Hand Flip</b> on (Hand tab, 3D-7) the template follows the arm's 3D turn by itself.</li>
+<li><b>Gesture</b>: 8 ready styles. One click keys all 5 fingers; the next gesture blends from it.</li>
+<li><b>Fingers</b>: curl per finger + Spread, for anything between the styles.</li>
+<li><b>Apply To</b> right / left / both; <b>Flip Hand</b> mirrors it; <b>Show Bone</b> draws the 22 bones on the canvas.</li>
+<li>The <b>Sprite Editor</b> (3D-7) still works for sprite hands; a bone hand shows "bone hand" there.</li>
+<li>Library and 3D motions that already have hand gestures (wave, point, fist) key the fingers of a bone hand by name.</li></ol></div></div></section><section><h1>Sheet 4 — Please decide</h1><div class="g2"><div class="panel"><ol class="nl">
+<li><b>Ben's default</b>: keep <b>sprite hands</b> (his own art) and let you switch a hand to bone hand — <i>my proposal</i> — or make bone hands his default?</li>
+<li><b>Hand look</b>: the bone hand above (rounded fingers, crease lines, cuff), or plainer mitten fingers closer to his sheet?</li>
+<li><b>Both at once</b>: allow "bone hand for gestures, sprite for rest" (switch by key)? <i>My proposal: no for now, one or the other per hand.</i></li>
+<li><b>Fingers row</b>: one ✋ Fingers row per hand (my proposal) or one row for both hands?</li></ol></div>
+<div class="panel"><b>Not in this step</b><ol class="nl"><li>Drawing your own bone hand art (custom finger pieces) — later.</li><li>Bone feet / toes.</li></ol></div></div></section></body></html>
