@@ -13,8 +13,8 @@ import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
 import { drawnRig, ikOn, isIkEnd, addBone, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, BH_LAST, type Bone, type Rig, type Slot } from "../core/rig";
-import { keyFingers } from "../core/spriteEls";
-import { FINGER_LEN, type Curls } from "../core/boneHand";
+import { curlsNow, keyFingers, keyJoint } from "../core/spriteEls";
+import { FINGER_LEN, SEG_LEN, type Curls, type Finger } from "../core/boneHand";
 import { rigAuto, setKey } from "../core/anim";
 import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
@@ -112,13 +112,16 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
   return () => {
     let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head" | "hips"; ik: boolean; move?: [number, number]; ee?: boolean } | null = null, hover: string | null = null, last = 0;
     let box: { x0: number; y0: number; x1: number; y1: number; add: boolean } | null = null;
-    let fdrag: { base: Scene; char: Id; part: Id; finger: string; K: [number, number]; L: number } | null = null;      // 3D-5 a bone hand's fingertip (Show Bone on)
+    let fdrag: { base: Scene; char: Id; part: Id; finger: string; K: [number, number]; L: number; joint?: 1 | 2 | 3 } | null = null;      // 3D-5 a bone hand's fingertip (Show Bone on)
     const fit = mode === "fit";
-    const tipAt = (sc: Scene, p: Ptr) => { if (fit || !mke.disp.show) return null; let best: typeof fdrag = null, bd = 9 / p.zoom;
+    const tipAt = (sc: Scene, p: Ptr): typeof fdrag => { if (fit || !mke.disp.show) return null; let best: typeof fdrag = null, bd = 9 / p.zoom;
       for (const [part, h] of BH_LAST) { const pn = sc.nodes[part]; if (!pn?.visible || !sc.nodes[h.char]) continue; const W = worldAff(sc, pn), k = Math.hypot(W[0], W[1]);
-        h.bones.forEach((b, i) => { const nm = h.names[i]; if (!nm || nm === "hand") return; const t = affApply(W, b[b.length - 1][0], b[b.length - 1][1]), d = Math.hypot(t[0] - p.wx, t[1] - p.wy);
+        h.bones.forEach((b, i) => { const nm = h.names[i]; if (!nm || nm === "hand") return;
+          if (p.ctrl) { for (const j of [1, 2, 3] as const) { const e = affApply(W, b[j + 1][0], b[j + 1][1]), d = Math.hypot(e[0] - p.wx, e[1] - p.wy);      // Ctrl: the end of segment j = bend joint j only
+            if (d < bd) { bd = d; best = { base: sc, char: h.char, part, finger: nm, K: affApply(W, b[j][0], b[j][1]), L: (SEG_LEN[nm]?.[j - 1] ?? 0.15) * h.len * k, joint: j }; } } return; }
+          const t = affApply(W, b[b.length - 1][0], b[b.length - 1][1]), d = Math.hypot(t[0] - p.wx, t[1] - p.wy);
           if (d < bd) { bd = d; best = { base: sc, char: h.char, part, finger: nm, K: affApply(W, b[1][0], b[1][1]), L: (FINGER_LEN[nm] ?? 0.45) * h.len * k }; } }); }
-      return best; };
+      return best as typeof fdrag; };
     const hit = (sc: Scene, p: Ptr) => {
       let best: { char: Id; bone: string; what: "tip" | "head" | "hips" } | null = null, bd = 10 / p.zoom;
       for (const c of chars(sc)) for (const L of boneLines(sc, c)) {
@@ -131,7 +134,9 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
     };
     return {
       down(p) {
-        const ft = tipAt(S().doc.scene, p); if (ft) { if (S().playing) useApp.setState({ playing: false }); fdrag = ft; return; }      // 3D-5 drag a fingertip = curl that finger (its 3 joints together)
+        let ft = tipAt(S().doc.scene, p);
+        if (ft?.joint) { const h0 = hit(S().doc.scene, p), r0 = h0 ? rigOf(S().doc.scene.nodes[h0.char]) : null; if (h0?.what === "tip" && r0 && isIkEnd(r0, r0.bones.find((q) => q.id === h0.bone)!)) ft = null; }      // Ctrl + click ON the hand's own handle = still lock / unlock (3D-6)
+        if (ft) { if (S().playing) useApp.setState({ playing: false }); fdrag = ft; return; }      // 3D-5 drag a fingertip = curl that finger (its 3 joints together)
         const sc = S().doc.scene, h = hit(sc, p);
         if (!h) { if (!fit) box = { x0: p.wx, y0: p.wy, x1: p.wx, y1: p.wy, add: p.shift }; else useBones.getState().set({ sel: null, multi: [] }); return; }      // empty space: drag a box over bones
         if (!fit && p.shift) { const B = useBones.getState(), m = B.sel?.char === h.char ? B.multi : []; const multi = m.includes(h.bone) ? m.filter((q) => q !== h.bone) : [...m, h.bone]; B.set({ sel: { char: h.char, bone: h.bone }, multi }); S().select([h.char]); S().say(`${multi.length} bone${multi.length === 1 ? "" : "s"} selected - press I to key them`); return; }
@@ -150,7 +155,9 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         drag = { base: sc, char: h.char, bone: h.bone, what: h.what, ik: !fit && !p.alt && ikOn(r) && isIkEnd(r, b), ...(!fit && mke.eHeld && h.what !== "hips" ? { move: lx } : {}), ...(!fit && ikOn(r) && r.ik?.eeRot && r.pins?.[b.id] && isIkEnd(r, b) && h.what === "tip" ? { ee: true } : {}) };      // 3D-6: Constraints off = FK only; E held = move the bone; End Effector Rotation on a locked end = it turns about its tip
       },
       move(p) {
-        if (fdrag) { if (!p.buttons) return; const f = fdrag, c = Math.max(0, Math.min(1, 1 - Math.hypot(p.wx - f.K[0], p.wy - f.K[1]) / Math.max(1e-6, f.L))) ** 0.7; S().preview(keyFingers(f.base, f.char, f.part, S().frame, { [f.finger]: c } as Partial<Curls>)); return; }
+        if (fdrag) { if (!p.buttons) return; const f = fdrag, c = Math.max(0, Math.min(1, 1 - Math.hypot(p.wx - f.K[0], p.wy - f.K[1]) / Math.max(1e-6, f.L))) ** 0.7;
+          if (f.joint) { const base = curlsNow(f.base, f.char, f.part)[f.finger as Finger]; S().preview(keyJoint(f.base, f.char, f.part, S().frame, f.finger as Finger, f.joint, c - base)); return; }      // the joint's own bend = this curl minus the finger's
+          S().preview(keyFingers(f.base, f.char, f.part, S().frame, { [f.finger]: c } as Partial<Curls>)); return; }
         if (box) { if (p.buttons) { box.x1 = p.wx; box.y1 = p.wy; } return; }
         if (!drag) { const h = hit(S().doc.scene, p); hover = h ? h.bone : null; return; }
         if (!p.buttons) return;
@@ -175,7 +182,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         S().preview(pose(d.base));
       },
       up() {
-        if (fdrag) { const f = fdrag; fdrag = null; S().commitFrom(f.base, `Fingers: ${f.finger} at ${S().frame}`); return; }
+        if (fdrag) { const f = fdrag; fdrag = null; S().commitFrom(f.base, f.joint ? `Fingers: ${f.finger} joint ${f.joint} at ${S().frame}` : `Fingers: ${f.finger} at ${S().frame}`); return; }
         if (box) {      // the bones inside the box (their middle) are selected
           const b = box; box = null; const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1), sc = S().doc.scene, B = useBones.getState();
           if (x1 - x0 < 1e-9 && y1 - y0 < 1e-9) { B.set({ sel: null, multi: [] }); return; }

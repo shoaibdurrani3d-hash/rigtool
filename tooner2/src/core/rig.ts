@@ -19,7 +19,7 @@ import { lipFk, withLip } from "./lips";
 import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
-import { BH_COLS, BH_REST as BH_REST0, FC_KEYS, curlsOf, drawBoneHand, gestureOfName, placeBoneHand, type BoneHandOpts, type Template } from "./boneHand";
+import { BH_COLS, BH_REST as BH_REST0, FC_KEYS, type CurlVals, curlsOf, drawBoneHand, gestureOfName, placeBoneHand, type BoneHandOpts, type Template } from "./boneHand";
 import { SLOT, elOfShape, elTag, isSpriteSlot, placeSprite, spriteOf, spriteSetOf } from "./sprites";
 
 export type Role = "root" | "spine" | "chest" | "neck" | "head" | "upperArm" | "forearm" | "hand" | "thigh" | "shin" | "foot" | "tail" | "wing" | "ear" | "antenna" | "jaw" | "extra";
@@ -1041,7 +1041,7 @@ export function getRigProp(n: SceneNode, p: string): number | undefined {
   if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") return r.root?.[p.slice(9) as "x" | "y" | "z"] ?? 0;
   if (p === "rig.fh") return r.fh ?? 0;
   if (p.startsWith("rig.hf.")) return r.hf?.[p.slice(7)] ?? 0;
-  if (p.startsWith("rig.fc.")) { const k = p.slice(7), f = k.slice(k.lastIndexOf(".") + 1) as keyof typeof BH_REST0; return r.fc?.[k] ?? (BH_REST0[f] ?? 0) * 100; }      // 3D-5 a bone hand's finger curl (0..100)      // 3D-7 Hands Facing      // 3D-6 Flip Hip
+  if (p.startsWith("rig.fc.")) { const k = p.slice(7), f = k.slice(k.lastIndexOf(".") + 1) as keyof CurlVals; return r.fc?.[k] ?? (BH_REST0[f] ?? 0) * 100; }      // 3D-5 a bone hand's finger curl (0..100)      // 3D-7 Hands Facing      // 3D-6 Flip Hip
   if (p.startsWith("rig.mx.") || p.startsWith("rig.my.")) return r.mv?.[p.slice(7)]?.[p[5] === "x" ? 0 : 1] ?? 0;      // 3D-6 E: a bone's own move
   if (p.startsWith("rig.ls.")) return r.ls?.[p.slice(7)] ?? 1;      // 3D-6 a bone's length factor
   if (p.startsWith("rig.pin.")) { const [e, c] = p.slice(8).split("."), q = r.pinv?.[e] ?? r.pins?.[e]; return q ? (q as unknown as Record<string, number>)[c] ?? 0 : undefined; }      // 3D-6 a lock's point
@@ -1060,7 +1060,7 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   else if (p === "rig.lip") nr = { ...r, lip: v };
   else if (p === "rig.m3cam") nr = { ...r, m3cam: v };
   else if (p.startsWith("rig.hf.")) nr = { ...r, hf: { ...(r.hf ?? {}), [p.slice(7)]: Math.max(0, Math.min(7, Math.round(v))) } };      // 3D-7 Hands Facing
-  else if (p.startsWith("rig.fc.")) nr = { ...r, fc: { ...(r.fc ?? {}), [p.slice(7)]: Math.max(0, Math.min(100, v)) } };      // 3D-5
+  else if (p.startsWith("rig.fc.")) { const jnt = /\.[123]$/.test(p); nr = { ...r, fc: { ...(r.fc ?? {}), [p.slice(7)]: Math.max(jnt ? -100 : 0, Math.min(100, v)) } }; }      // 3D-5 (a joint offset: -100..100)
   else if (p.startsWith("rig.stage.")) { if (r.stage) nr = { ...r, stage: { ...r.stage, [p.slice(10)]: v } }; }
   else if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") nr = { ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [p.slice(9)]: v } };
   else if (p === "rig.fh") nr = { ...r, fh: v >= 0.5 ? 1 : 0 };

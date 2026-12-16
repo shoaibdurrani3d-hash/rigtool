@@ -38,6 +38,17 @@ describe("3D-5 bone hands", () => {
     expect(getRigProp(applyPose(s, 18).nodes[b.id], `rig.fc.${b.hR}.index`)).toBeCloseTo(100, 1);
     const del = SE.removeFingerKeys(s, b.id, b.hR, 18); expect(SE.fingerKeys(del, b.id, b.hR).map((k) => k.f)).toEqual([0, 6]);
   });
+  it("one joint alone (Ctrl + drag): an offset key on that joint only, blends, shows as Custom; a gesture straightens it again", () => {
+    const b = ben(); let s = SE.setBoneHand(b.s, b.id, b.hR, true);
+    s = SE.keyFingers(s, b.id, b.hR, 0, BH_GESTURES.Open); s = SE.keyJoint(s, b.id, b.hR, 10, "index", 3, 0.9);
+    const c10 = curlsOf(rigOf(applyPose(s, 10).nodes[b.id])!.fc, b.hR), c5 = curlsOf(rigOf(applyPose(s, 5).nodes[b.id])!.fc, b.hR);
+    expect(c10.index).toBeCloseTo(0, 2); expect(c10.j?.index?.[2]).toBeCloseTo(0.9, 2); expect(c10.j?.index?.[0] ?? 0).toBe(0); expect(c5.j?.index?.[2]).toBeCloseTo(0.45, 2);
+    const open = drawBoneHand(BH_GESTURES.Open, "front"), bent = drawBoneHand(c10, "front"), ix = open.names!.indexOf("index");
+    expect(bent.bones[ix].slice(0, 4)).toEqual(open.bones[ix].slice(0, 4)); expect(bent.bones[ix][4]).not.toEqual(open.bones[ix][4]);      // only the last segment moved
+    expect(SE.fingerKeys(s, b.id, b.hR).map((k) => `${k.f}:${k.name}`)).toEqual(["0:Open", "10:Custom"]);
+    const g = SE.keyFingers(s, b.id, b.hR, 20, BH_GESTURES.Fist, "reset"); expect(curlsOf(rigOf(applyPose(g, 20).nodes[b.id])!.fc, b.hR).j).toBeUndefined();
+    expect(SE.fingerKeys(SE.removeFingerKeys(s, b.id, b.hR, 10), b.id, b.hR).map((k) => k.f)).toEqual([0]);
+  });
   it("Hands Facing: Front / Up / Down / Flip values; the template from the 3D wrist changes the drawing", () => {
     expect([0, 1, 2, 3, 4, 5, 6, 7].map(hfFace)).toEqual([0, 1, 2, 0, 1, 2, 3, 3]); expect([0, 3, 6, 7].map(hfFlip)).toEqual([false, true, false, true]);
     const b = ben(), s0 = SE.setBoneHand(b.s, b.id, b.hR, true), d = (s: Scene) => slots(applyRigs(s), b.hR).map((n) => (n as { geom: { d: string } }).geom.d).join();

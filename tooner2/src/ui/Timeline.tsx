@@ -34,8 +34,7 @@ import { editBand, useM3 } from "./motion3dPanel";
 import { backToClip, breakClip, copyClip, mclipLane, mfixLane, MotionClipBar, MotionClipMenus, pasteClip, pickedClip, removeClip, useMC } from "./motionClipUI";
 import { mclipsOf } from "../core/motionClips";
 import { poseKeys, POSE_P, removePoseKeysAt } from "../core/rigKeys";
-import { refName, fingerKeys } from "../core/spriteEls";
-import { FC_KEYS } from "../core/boneHand";
+import { refName, fingerKeys, fingerProps } from "../core/spriteEls";
 import { describeLay } from "../core/layerKeys";
 import { spriteSetOf } from "../core/sprites";
 import { HF_NAMES } from "../core/rig";
@@ -355,7 +354,7 @@ export function Timeline() {
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); commit(removeKeys(S().doc.scene, [{ id, p: "rig.lay", f: k.f }]), "Delete layer key"); }} /><span className={"spk-pill" + (k.v ? "" : " a")} style={{ left: X(k.f) + 7 }}>{k.v ? t : "↺ Release"}</span></span>; })}</div>;
   // 3D-5 ✋ Fingers: one pill per keyed frame, named by its nearest gesture
   const fkLane = (id: Id, part: Id) => <div key={"fk" + id + part} className="tl-lane tlprop" data-fklane={part} onPointerDown={laneDown}>
-    {fingerKeys(sceneL, id, part).map((k) => { const sel = FC_KEYS.map((q) => ({ id, p: `rig.fc.${part}.${q}`, f: k.f })).filter((q) => (A.tracks[id]?.[q.p] ?? []).some((x) => x.f === k.f)); return <span key={k.f}><span className={"kf pk red" + (k.f === frameNow ? " now" : "")} data-fkkf={k.f} style={{ left: X(k.f) }} title={`frame ${k.f}: fingers ${k.name} (blends to the next key) - click = go there, drag = move, right-click = delete`}
+    {fingerKeys(sceneL, id, part).map((k) => { const sel = fingerProps(part).map((q) => ({ id, p: q, f: k.f })).filter((q) => (A.tracks[id]?.[q.p] ?? []).some((x) => x.f === k.f)); return <span key={k.f}><span className={"kf pk red" + (k.f === frameNow ? " now" : "")} data-fkkf={k.f} style={{ left: X(k.f) }} title={`frame ${k.f}: fingers ${k.name} (blends to the next key) - click = go there, drag = move, right-click = delete`}
       onPointerDown={(e) => { e.stopPropagation(); if (e.button !== 0) return; tl.focus = true; const base = S().doc.scene, x0 = e.clientX; let df = 0;
         const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d; S().preview(moveKeys(base, sel, df)); S().setFrame(S().frame); };
         const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, "Move finger key"); else S().setFrame(k.f); };

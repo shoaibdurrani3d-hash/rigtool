@@ -2523,13 +2523,16 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   on release), Apply To, Show Bone, 🗑 Finger key, Auto facing. Hand tab text says bone hands follow Auto Hand Flip. Timeline: "✋ Fingers ·
   Hand R" rows (kind fkeys, fkLane: pills named by gesture; drag = move every finger key of that frame, right-click = delete). CSS .bh-*.
   Canvas (boneTool, Show Bone on): drag a bone hand's fingertip = curl that finger (1 - distance to its knuckle / its straight length,
-  ^0.7) as a finger key at the playhead (BH_LAST names + len; boneHand FINGER_LEN); one undo on release.
+  ^0.7) as a finger key at the playhead (BH_LAST names + len; boneHand FINGER_LEN); one undo on release. Ctrl + drag the END of a
+  finger segment = bend only that joint (owner "Add one joint drag"): keys "rig.fc.<part>.<finger>.<1|2|3>" = an offset -100..100 on
+  top of the finger's curl (Curls.j, boneHand jc / JOINT_KEYS / SEG_LEN; spriteEls keyJoint, fingerProps); blending; the row names such
+  a key Custom; a gesture click (keyFingers "reset") keys the bent joints back to 0. Ctrl + click on the hand's own handle still locks it.
   Guide ch-bonehand (📖 on the Hands title and in the window). Example 32 "bonehands".
-- Tests: unit boneHand (4). Related unit files (16 files / 108 tests) pass; tsc clean. App checked with playwright scripts (not tests):
+- Tests: unit boneHand (5). Related unit files (16 files / 108 tests) pass; tsc clean. App checked with playwright scripts (not tests):
   example 32, Alt+H bone window, gesture / slider / facing keys, the Fingers row pills, a fingertip drag (index 0 -> 89), switching
   back to sprite hand; no page errors.
 - Not done / known: the bone hand is Tooner's own simpler drawing (not Ben's sheet art); the "OK" and "Thumbs up" shapes are rough; no
-  custom finger art; no bone feet; Ctrl+drag (one joint only, mockup note) is not built - a fingertip drag curls the whole finger; the
+  custom finger art; no bone feet; the
   54 library hands keyed on a bone hand are not mapped to gestures (only drawings with a name like Fist / Point).
 
 ### 3D-8 2026-12-15: Layer Editor - layer keys on rigged characters (owner: "Start 3D-8 Layer Editor, show me the mockup first" -> "ok build 3D-8 as shown"; mockup tests/browser/mockups-3d8-layers.html; questions not answered -> my proposals: Alt+L, Move the whole limb on)

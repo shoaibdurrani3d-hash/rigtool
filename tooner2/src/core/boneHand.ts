@@ -9,7 +9,12 @@ import type { Paint } from "./types";
 export const FINGERS = ["thumb", "index", "middle", "ring", "pinky"] as const;
 export type Finger = (typeof FINGERS)[number];
 // the keyed values: the 5 curls, spread (fingers fan out) and tu (the thumb raised: thumbs up), all 0..1
-export type Curls = Record<Finger | "spread" | "tu", number>;
+// j = one joint bent on its own (Ctrl + drag on the canvas): per finger 3 offsets (-1..1) added to its curl at joints 1, 2, 3 (knuckle -> tip);
+// keys "rig.fc.<part>.<finger>.<1|2|3>" (-100..100, blending)
+export type Joints = Partial<Record<Finger, [number, number, number]>>;
+export type CurlVals = Record<Finger | "spread" | "tu", number>;
+export type Curls = CurlVals & { j?: Joints };
+const jc = (c: Curls, f: Finger, i: number) => Math.max(0, Math.min(1, c[f] + (c.j?.[f]?.[i] ?? 0)));
 export const FC_KEYS = [...FINGERS, "spread", "tu"] as const;
 export interface BoneHandOpts { size?: number; col?: [string, string, string] }      // size (1 = fitted to the hand's own drawing); skin, crease, cuff
 export const BH_COLS: [string, string, string] = ["#f2caae", "#eba68f", "#402d49"];      // Ben's hand colours (his sheet)
@@ -31,11 +36,12 @@ export function gestureOfName(name: string | undefined | null): Curls | null {
 }
 // the gesture nearest to these curls (the ✋ Fingers row names its keys), "Custom" when none is close
 export function nearestGesture(c: Curls): string {
+  if (hasJoints(c)) return "Custom";      // a joint bent on its own: not one of the ready gestures
   let best = "Custom", bd = 0.06;
   for (const [k, g] of Object.entries(BH_GESTURES)) { let d = 0; for (const f of FC_KEYS) d += (c[f] - g[f]) ** 2; d /= FC_KEYS.length; if (d < bd) { bd = d; best = k; } }
   return best;
 }
-export const lerpCurls = (a: Curls, b: Curls, t: number): Curls => Object.fromEntries(FC_KEYS.map((k) => [k, a[k] + (b[k] - a[k]) * t])) as Curls;
+export const lerpCurls = (a: Curls, b: Curls, t: number): Curls => Object.fromEntries(FC_KEYS.map((k) => [k, a[k] + (b[k] - a[k]) * t])) as unknown as Curls;
 
 type P = [number, number];
 // the fingers: knuckle across (y), knuckle along (x), 3 segment lengths, width; the thumb: segment lengths, width
@@ -71,13 +77,13 @@ function fingersLayer(chains: { pts: P[]; w: number }[], col: [string, string, s
 function front(c: Curls, col: [string, string, string], back: boolean): BhDrawing {
   const under: { pts: P[]; w: number }[] = [], over: { pts: P[]; w: number }[] = [], knuckles: P[] = [], bones: P[][] = [[[0, 0], [0.2, 0], [0.47, 0]]], kw: number[] = [];
   for (const [name, y, x0, L, w] of F) {
-    const k = c[name], ang = [k * 95, k * 105, k * 75], lean = c.spread * FAN[name]; let a = 0, p: P = [x0, y]; const pts: P[] = [[0.12, y * 0.6], p];
+    const k = (jc(c, name, 0) + jc(c, name, 1) + jc(c, name, 2)) / 3, ang = [jc(c, name, 0) * 95, jc(c, name, 1) * 105, jc(c, name, 2) * 75], lean = c.spread * FAN[name]; let a = 0, p: P = [x0, y]; const pts: P[] = [[0.12, y * 0.6], p];
     for (let i = 0; i < 3; i++) { a += ang[i]; p = [p[0] + L[i] * Math.cos((a * Math.PI) / 180), p[1] + lean * L[i]]; pts.push(p); }
     bones.push(pts); const vis = pts.slice(1);
     if (k > 0.55 && !back) { over.push({ pts: vis, w }); knuckles.push(vis[1]); kw.push(w); } else under.push({ pts: vis, w });
   }
-  const th = c.thumb, tu = c.tu, a0 = 48 + (4 - 48) * tu - th * 90, tb: P = [0.1 + 0.16 * tu, 0.17 + 0.04 * tu]; let a = a0, p = tb; const tp: P[] = [[0.04, 0.08], p];
-  for (const l of TH[0]) { p = [p[0] + l * Math.cos((a * Math.PI) / 180), p[1] + l * Math.sin((a * Math.PI) / 180)]; tp.push(p); a -= th * 30; }
+  const th = c.thumb, tu = c.tu, a0 = 48 + (4 - 48) * tu - jc(c, "thumb", 0) * 90, tb: P = [0.1 + 0.16 * tu, 0.17 + 0.04 * tu]; let a = a0, p = tb; const tp: P[] = [[0.04, 0.08], p];
+  TH[0].forEach((l, i) => { p = [p[0] + l * Math.cos((a * Math.PI) / 180), p[1] + l * Math.sin((a * Math.PI) / 180)]; tp.push(p); a -= jc(c, "thumb", Math.min(2, i + 1)) * 30; });
   bones.push(tp);
   const palm = "M -0.02 -0.2 C 0.12 -0.24 0.42 -0.23 0.47 -0.19 L 0.5 0.2 C 0.42 0.25 0.16 0.27 0.08 0.24 C 0 0.2 -0.02 0.1 -0.02 0 Z";
   const thenar = `M 0.02 0.12 Q 0.1 0.3 ${r4(tp[2][0])} ${r4(tp[2][1])} L 0.3 0.12 Z`;
@@ -95,12 +101,12 @@ function front(c: Curls, col: [string, string, string], back: boolean): BhDrawin
 function side(c: Curls, col: [string, string, string], s: number): BhDrawing {
   const chains: { pts: P[]; w: number }[] = [], bones: P[][] = [[[0, 0], [0.2, 0], [0.47, 0]]];
   [...F].reverse().forEach(([name, , x0, L, w], j) => {
-    const k = c[name], ang = [k * 85, k * 100, k * 70]; let a = 0, p: P = [x0, -0.04 * s + 0.026 * j * s]; const pts: P[] = [p];
+    const ang = [jc(c, name, 0) * 85, jc(c, name, 1) * 100, jc(c, name, 2) * 70]; let a = 0, p: P = [x0, -0.04 * s + 0.026 * j * s]; const pts: P[] = [p];
     for (let i = 0; i < 3; i++) { a += ang[i]; p = [p[0] + L[i] * Math.cos((a * Math.PI) / 180), p[1] + s * L[i] * Math.sin((a * Math.PI) / 180)]; pts.push(p); }
     chains.push({ pts, w: w * 1.05 }); bones.push([[0.12, 0], ...pts]);
   });
-  const th = c.thumb; let p: P = [0.15, 0.09 * s], a = 20 + th * 40 - c.tu * 60; const tp: P[] = [p];
-  for (const l of TH[0]) { p = [p[0] + l * Math.cos((a * Math.PI) / 180), p[1] + s * l * Math.sin((a * Math.PI) / 180)]; tp.push(p); a += th * 35; }
+  let p: P = [0.15, 0.09 * s], a = 20 + jc(c, "thumb", 0) * 40 - c.tu * 60; const tp: P[] = [p];
+  TH[0].forEach((l, i) => { p = [p[0] + l * Math.cos((a * Math.PI) / 180), p[1] + s * l * Math.sin((a * Math.PI) / 180)]; tp.push(p); a += jc(c, "thumb", Math.min(2, i + 1)) * 35; });
   bones.push([[0.04, 0.04 * s], ...tp]);
   const palm = "M -0.02 -0.13 C 0.15 -0.15 0.38 -0.14 0.49 -0.1 L 0.5 0.1 C 0.38 0.14 0.15 0.15 -0.02 0.13 Z";
   return { bones, names: ["hand", "pinky", "ring", "middle", "index", "thumb"], items: [...fingersLayer(chains, col), { d: palm, fill: solid(col[0]), stroke: { color: col[1], width: 0.012 } }, ...fingersLayer([{ pts: tp, w: TH[1] }], col), { d: "M -0.08 -0.16 L 0.03 -0.17 L 0.03 0.17 L -0.08 0.16 Z", fill: solid(col[2]), stroke: null }] };
@@ -120,6 +126,12 @@ export function placeBoneHand(d: BhDrawing, J: [number, number], dir: number, le
 }
 // the curls of a part from its keyed values (rig.fc "<part>.<finger>", 0..100); none keyed = fallback (a gesture by name) or relaxed
 export function curlsOf(fc: Record<string, number> | undefined, part: string, fallback?: Curls | null): Curls {
-  const has = !!fc && FC_KEYS.some((k) => fc[part + "." + k] !== undefined); if (!has) return fallback ?? BH_REST;
-  return Object.fromEntries(FC_KEYS.map((k) => [k, Math.max(0, Math.min(1, (fc![part + "." + k] ?? BH_REST[k] * 100) / 100))])) as Curls;
+  const has = !!fc && (FC_KEYS.some((k) => fc[part + "." + k] !== undefined) || JOINT_KEYS.some((k) => fc[part + "." + k] !== undefined)); if (!has) return fallback ?? BH_REST;
+  const c = Object.fromEntries(FC_KEYS.map((k) => [k, Math.max(0, Math.min(1, (fc![part + "." + k] ?? BH_REST[k] * 100) / 100))])) as unknown as Curls, j: Joints = {};
+  for (const f of FINGERS) { const o = [1, 2, 3].map((i) => Math.max(-1, Math.min(1, (fc![`${part}.${f}.${i}`] ?? 0) / 100))) as [number, number, number]; if (o.some((v) => v)) j[f] = o; }
+  return Object.keys(j).length ? { ...c, j } : c;
 }
+// the joint keys of a bone hand ("<finger>.<1|2|3>") and each segment's length in hand lengths (knuckle -> tip; Ctrl + drag on the canvas)
+export const JOINT_KEYS = FINGERS.flatMap((f) => [1, 2, 3].map((i) => `${f}.${i}`));
+export const SEG_LEN: Record<string, [number, number, number]> = { ...Object.fromEntries(F.map(([n, , , L]) => [n, L])), thumb: TH[0] };
+export const hasJoints = (c: Curls) => !!c.j && Object.values(c.j).some((o) => o?.some((v) => Math.abs(v) > 1e-3));

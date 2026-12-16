@@ -12,7 +12,7 @@ import { handLibrary, setSprites, spriteOf, spriteSetOf, type Sprite, type Sprit
 import { akey } from "./angle360";
 import { SHEET_NAMES, addSheetDrawing } from "./benSetup";
 import { affInv } from "./geom";
-import { BH_COLS, BH_REST, FC_KEYS, curlsOf, nearestGesture, type BoneHandOpts, type Curls } from "./boneHand";
+import { BH_COLS, BH_REST, FC_KEYS, FINGERS, JOINT_KEYS, curlsOf, nearestGesture, type BoneHandOpts, type Curls, type Finger, type Joints } from "./boneHand";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
 export const COLS = [0, 45, 90, 135, 180];
@@ -171,20 +171,33 @@ export function setBoneHand(s: Scene, char: Id, part: Id, on: boolean): Scene {
 export const setBoneHandOpts = (s: Scene, char: Id, part: Id, o: Partial<BoneHandOpts>): Scene => setRig(s, char, (r) => (r.bh?.[part] ? { ...r, bh: { ...r.bh, [part]: { ...r.bh[part], ...o } } } : r));
 // the curls now (as the hand shows them at the playhead)
 export const curlsNow = (s: Scene, char: Id, part: Id): Curls => curlsOf(rigOf(s.nodes[char])?.fc, part);
-// finger keys at frame f: the given values (others as they are now); the first key also keys frame 0 as it was (so earlier frames keep it)
-export function keyFingers(s: Scene, char: Id, part: Id, f: number, c: Partial<Curls>): Scene {
+// every finger prop of a bone hand: the 7 curls + the joint offsets ("<finger>.<1|2|3>", Ctrl + drag)
+export const fingerProps = (part: Id): string[] => [...FC_KEYS, ...JOINT_KEYS].map((k) => `rig.fc.${part}.${k}`);
+const putFc = (s: Scene, char: Id, part: Id, k: string, f: number, v: number, was: number): Scene => { const p = `rig.fc.${part}.${k}`; let out = first(s, char, p, f, was); out = setRig(out, char, (r) => ({ ...r, fc: { ...(r.fc ?? {}), [`${part}.${k}`]: v } })); return setKey(out, char, p, f, v); };
+// finger keys at frame f: the given values (others as they are now); the first key also keys frame 0 as it was (so earlier frames keep it).
+// joints = "reset": a gesture - joints bent on their own go straight again (only those that have keys or are bent)
+export function keyFingers(s: Scene, char: Id, part: Id, f: number, c: Partial<Curls>, joints?: "reset"): Scene {
   const now = curlsNow(s, char, part); let out = s;
-  for (const k of FC_KEYS) { const p = `rig.fc.${part}.${k}`; out = first(out, char, p, f, Math.round(now[k] * 100)); }
-  for (const k of FC_KEYS) { const v = Math.round((c[k] ?? now[k]) * 100), p = `rig.fc.${part}.${k}`; out = setRig(out, char, (r) => ({ ...r, fc: { ...(r.fc ?? {}), [`${part}.${k}`]: v } })); out = setKey(out, char, p, f, v); }
+  for (const k of FC_KEYS) out = putFc(out, char, part, k, f, Math.round(((c as Record<string, number>)[k] ?? now[k]) * 100), Math.round(now[k] * 100));
+  if (joints === "reset") { const tr = s.anim?.tracks[char] ?? {};
+    for (const jk of JOINT_KEYS) { const [fi, i] = jk.split("."), was = Math.round((now.j?.[fi as Finger]?.[+i - 1] ?? 0) * 100); if (was || tr[`rig.fc.${part}.${jk}`]?.length) out = putFc(out, char, part, jk, f, 0, was); } }
   return out;
 }
-// the ✋ Fingers row: one pill per keyed frame, named by its nearest gesture
+// Ctrl + drag on the canvas: one joint of one finger bent on its own (an offset on top of the finger's curl, -1..1), a key at frame f
+export function keyJoint(s: Scene, char: Id, part: Id, f: number, finger: Finger, joint: 1 | 2 | 3, off: number): Scene {
+  const now = curlsNow(s, char, part), was = Math.round((now.j?.[finger]?.[joint - 1] ?? 0) * 100);
+  return putFc(s, char, part, `${finger}.${joint}`, f, Math.round(Math.max(-1, Math.min(1, off)) * 100), was);
+}
+// the ✋ Fingers row: one pill per keyed frame, named by its nearest gesture (Custom when a joint is bent on its own)
 export function fingerKeys(s: Scene, char: Id, part: Id): { f: number; name: string }[] {
-  const tr = s.anim?.tracks[char] ?? {}, fs = new Set<number>(); for (const k of FC_KEYS) for (const q of tr[`rig.fc.${part}.${k}`] ?? []) fs.add(q.f);
-  return [...fs].sort((a, b) => a - b).map((f) => { const c = Object.fromEntries(FC_KEYS.map((k) => { const q = (tr[`rig.fc.${part}.${k}`] ?? []).find((x) => x.f === f); return [k, q ? Number(q.v) / 100 : BH_REST[k]]; })) as Curls; return { f, name: nearestGesture(c) }; });
+  const tr = s.anim?.tracks[char] ?? {}, fs = new Set<number>(); for (const p of fingerProps(part)) for (const q of tr[p] ?? []) fs.add(q.f);
+  const at = (k: string, f: number, d: number) => { const q = (tr[`rig.fc.${part}.${k}`] ?? []).find((x) => x.f === f); return q ? Number(q.v) / 100 : d; };
+  return [...fs].sort((a, b) => a - b).map((f) => { const c = Object.fromEntries(FC_KEYS.map((k) => [k, at(k, f, BH_REST[k])])) as unknown as Curls, j: Joints = {};
+    for (const fi of FINGERS) { const o = [1, 2, 3].map((i) => at(`${fi}.${i}`, f, 0)) as [number, number, number]; if (o.some((v) => v)) j[fi] = o; }
+    return { f, name: nearestGesture(Object.keys(j).length ? { ...c, j } : c) }; });
 }
 export function removeFingerKeys(s: Scene, char: Id, part: Id, f: number): Scene {
   const A = s.anim; if (!A?.tracks[char]) return s; const tr = { ...A.tracks[char] };
-  for (const k of FC_KEYS) { const p = `rig.fc.${part}.${k}`; if (tr[p]) { const L = tr[p].filter((q) => q.f !== f); if (L.length) tr[p] = L; else delete tr[p]; } }
+  for (const p of fingerProps(part)) { if (tr[p]) { const L = tr[p].filter((q) => q.f !== f); if (L.length) tr[p] = L; else delete tr[p]; } }
   return { ...s, anim: { ...A, tracks: { ...A.tracks, [char]: tr } } };
 }
