@@ -1,0 +1,76 @@
+<!doctype html><html><head><meta charset="utf-8"><title>3D-A finish round mockup</title><style>
+:root{--bg:#1e1e24;--pan:#26262e;--pan2:#2c2c35;--line:#3d3d4a;--tx:#e6e6ee;--dim:#9a9aad;--acc:#4da3ff;--yel:#ffcf4a;--red:#ff5a4f;--grn:#3ddc84;--org:#ff9a3c;--mag:#e04ad8}
+*{box-sizing:border-box}body{margin:0;background:#15151a;color:var(--tx);font:13px system-ui,Segoe UI,sans-serif;width:1600px}
+section{padding:14px 18px 18px;border-bottom:3px solid #000}
+h1{font-size:19px;margin:0 0 3px}.sub{color:var(--dim);margin:0 0 12px;max-width:1500px}
+.g3{display:grid;grid-template-columns:300px 1fr 360px;gap:14px}.g2{display:grid;grid-template-columns:1fr 420px;gap:14px}.g4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px}
+.win{background:var(--pan);border:1px solid #4a6fb0;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bar{background:#2f6fd0;padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.bar span{font-weight:400;opacity:.85}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px}
+.body{padding:10px}.tabs{display:flex;gap:4px;margin:6px 0 8px}.tab{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}.seg b{flex:1;text-align:center;padding:4px;font-weight:400;background:var(--pan2);border-right:1px solid var(--line)}.seg b:last-child{border-right:0}.seg b.on{background:var(--acc);color:#fff}
+.sec{background:#30303a;border-radius:4px;padding:4px 8px;margin:8px 0 6px;font-weight:700}.sec i{font-weight:400;color:var(--dim);font-style:normal}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row label{color:var(--dim);width:96px}.in{background:#191920;border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+.sl{flex:1;height:4px;background:#45455a;border-radius:2px;position:relative}.sl::after{content:"";position:absolute;left:var(--v,50%);top:-5px;width:12px;height:12px;border-radius:50%;background:#dfe6f3;transform:translateX(-6px)}
+.btn{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.btn.pri{background:#2a4d80;border-color:#3f6db0}.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.ck{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.ck::before{content:"";width:12px;height:12px;border:1px solid #777;border-radius:2px;background:#191920}.ck.on::before{background:var(--acc);border-color:var(--acc)}
+.presets{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:2px 0 6px}.presets b{font-weight:400;padding:1px 3px;border-radius:3px}.presets b.on{background:var(--acc);color:#fff}
+.note{color:var(--dim);font-size:11.5px;margin:6px 0 0}.new{color:var(--grn);font-size:11px;font-weight:700}
+.n{display:inline-block;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;font-weight:700;font-size:11px;line-height:18px;margin-right:4px;flex:none}
+.canvas{background:#e9e3d6;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.v3d{background:linear-gradient(#bfc3c9,#9aa0a8);height:170px;border-radius:5px;position:relative;overflow:hidden}
+.v3d .floor{position:absolute;left:0;right:0;bottom:0;height:60px;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,255,255,.45) 22px 23px),repeating-linear-gradient(0deg,transparent 0 10px,rgba(255,255,255,.45) 10px 11px);transform:perspective(160px) rotateX(48deg);transform-origin:bottom}
+.v3d .tb{position:absolute;left:5px;top:6px;display:flex;flex-direction:column;gap:3px}.v3d .tb b{width:22px;height:22px;background:#eef0f3;border-radius:3px;color:#333;font-size:12px;text-align:center;line-height:22px;font-weight:400}.v3d .tb b.on{outline:2px solid var(--red)}
+.link{position:absolute;right:6px;bottom:6px;background:#fff;color:var(--red);border:1px solid var(--red);border-radius:3px;padding:3px 8px;font-size:12px}
+.play{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:13px;color:#cfd3dc}.play .in{width:44px;text-align:center}
+.grid{display:grid;gap:6px}.thumb{background:#33333f;border:1px solid var(--line);border-radius:6px;height:72px;position:relative;font-size:10.5px;display:flex;align-items:flex-end;justify-content:center;padding:3px}.thumb .b3{position:absolute;left:4px;top:3px;background:#555;border-radius:3px;padding:0 4px;font-size:10px}.thumb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tl{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:12px}
+.tr{display:grid;grid-template-columns:200px 1fr;align-items:center;height:24px;border-top:1px solid #30303a;font-size:12px}.tr .lane{position:relative;height:100%;background:#1b1b22}
+.clip{position:absolute;top:3px;bottom:3px;background:#2f6a3f;border:1px solid #5bd27f;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap;overflow:hidden}
+.kf{position:absolute;top:7px;width:9px;height:9px;background:#c8d0dc;transform:rotate(45deg)}.kf.r{background:var(--red)}.kf.o{transform:none;background:var(--org)}.kf.g{transform:none;background:var(--grn)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}
+/* angle creator */
+.ap{background:#fff;border-radius:5px;position:relative;height:250px;border:1px solid #888}
+.ap .h{position:absolute;left:0;right:0;border-top:1px solid #ddd}.ap .v{position:absolute;top:0;bottom:0;border-left:1px solid #ddd}
+.pt{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--yel);border:1px solid #b89400;transform:translate(-8px,-8px)}.pt.sel{background:#1f4fff;border-color:#13319c}.pt.add{background:#fff;border:1px dashed #999;color:#999;font-size:12px;line-height:13px;text-align:center}.pt.set::after{content:"";position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--grn)}
+.wl{position:absolute;top:0;bottom:0;border-left:2px dashed var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:11.5px;background:var(--pan2)}.chip.on{border-color:var(--acc);background:#203a66}
+.sp{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.sp div{background:#f3efe6;color:#333;border-radius:4px;height:52px;font-size:10px;display:flex;align-items:flex-end;justify-content:center;padding:2px;border:2px solid transparent;position:relative}.sp div.on{border-color:var(--acc)}.sp div i{position:absolute;top:2px;right:3px;font-style:normal;color:#2a7;font-weight:700}
+.lst{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lst div{padding:3px 8px;border-bottom:1px solid #2a2a33;display:flex;gap:6px}.lst div.on{background:#203a66}.lst div span:last-child{margin-left:auto;color:var(--dim)}
+.dum{background:#bfbfbf;border-radius:5px;height:220px;position:relative}
+.jt{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--yel);transform:translate(-5px,-5px);border:1px solid #806a00}.jt.ee{background:var(--mag)}.jt.s{background:#2050ff}
+.lk{position:absolute;font-size:13px;transform:translate(-6px,-7px)}
+.cap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cap div{flex:1;min-width:240px;background:#202028;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:#cfd3dc}
+
+body{width:1640px}
+.pic{background:#f4f1ea;border-radius:8px;padding:8px;color:#222;display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap}.pic figure{margin:0;text-align:center;font-size:12px}.pic img{display:block;margin:0 auto 4px}
+.tag2{display:inline-block;border-radius:4px;padding:1px 6px;font-weight:700;font-size:11px}.today{background:#ffe0dd;color:#b3261e}.new{background:#dcf5e5;color:#17703d}.ok{background:#dcf5e5;color:#17703d}
+ol.nl{margin:4px 0 0 18px;padding:0;font-size:12.5px;line-height:1.45}ol.nl li{margin:3px 0}
+.g2b{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+</style></head><body><section><h1>3D-A · finish round — Ben in every view (the pose check today)</h1>
+<p class="sub">The 360 Angle Creator itself is built (14 Dec). This round finishes Ben's setup so he looks right in every view. Below: the pose check as the app draws him <b>today</b> (7 test poses × 5 views). Since the setup round, most problems are fixed; 2 are left (red), 3 I checked again and they now look right (green).</p>
+<div class="g2"><div class="pic"><img src="mock3da2/posecheck.png" style="width:760px"></div>
+<div class="panel"><b>Where things stand</b><ol class="nl">
+<li><span class="tag2 today">1 · still wrong</span> <b>Arms up 90°</b>: the near arm, raised straight up, is drawn over his face.</li>
+<li><span class="tag2 today">2 · still wrong</span> <b>Sit 180°</b>: from behind, the tops of the thighs end in sharp cuts with white gaps under the hoodie (no seat).</li>
+<li><span class="tag2 ok">now right</span> <b>Walk contact 135°</b> (old #11): the swinging hand is beside the hip, wrist straight.</li>
+<li><span class="tag2 ok">now right</span> <b>Arms up 135° / 180°</b> (old #13): the sleeves join the shoulders without the thick fold.</li>
+<li><span class="tag2 ok">now right</span> <b>Sit 135°</b>: the far elbow no longer shows behind the seat.</li>
+<li>Kneel 0° / 180° feet are as your reference (heel from the front, sole from behind) - unchanged.</li></ol></div></div></section><section><h1>Sheet 2 — the 2 fixes, before / after on Ben</h1>
+<div class="g2b">
+<div><div class="pic"><figure><img src="mock3da2/z_up90_now.png" width="300"><span class="tag2 today">Today</span> arm over the face</figure><figure><img src="mock3da2/z_up90_behind.png" width="300"><span class="tag2 new">After</span> the arm goes behind the head</figure></div>
+<div class="panel" style="margin-top:8px"><b>1 · A raised arm goes behind the head at the side views</b><ol class="nl">
+<li>A rule in the rig (your earlier choice 12a): when an upper arm points above the shoulder and the view is 45°-135° (and 225°-315°), the arm and its hand are drawn behind the head.</li>
+<li>Automatic for every character and every motion (library, 3D motions, your own poses); arms below the shoulder are not touched.</li>
+<li>A ⧉ Layer Editor key (3D-8) still wins when you want the arm in front (e.g. a salute).</li></ol></div></div>
+<div><div class="pic"><figure><img src="mock3da2/z_sit180_now.png" width="300"><span class="tag2 today">Today</span> sharp cuts, white gaps</figure><figure><img src="mock3da2/z_sit180_after.png" width="300"><span class="tag2 new">After</span> a round seat</figure></div>
+<div class="panel" style="margin-top:8px"><b>2 · A seat from behind when he sits</b><ol class="nl">
+<li>Done the Cartoon Animator way in Ben's own 360 setup: a <b>seat drawing</b> in the trouser colour (two round shapes and the seam) drawn at the hip's <b>Leg ▼ away · 180°</b> point, only there (point-only drawing, like his sleeve end at Reach 0°).</li>
+<li>It sits under the hoodie hem and over the thigh tops, so the gaps close; Sit 135° gets a smaller one if its points need it.</li>
+<li>Standing, walking and kneeling from behind are not touched (other points).</li>
+<li>The "after" picture here is drawn by hand on the render; the build makes the real drawing in the creator.</li></ol></div></div>
+</div></section><section><h1>Sheet 3 — checked again: now right</h1>
+<div class="pic"><figure><img src="mock3da2/walkc135_now.png" width="300">Walk contact 135°</figure><figure><img src="mock3da2/up135_now.png" width="300">Arms up 135°</figure><figure><img src="mock3da2/up180_now.png" width="300">Arms up 180°</figure><figure><img src="mock3da2/sit135_now.png" width="300">Sit 135°</figure></div>
+<div class="panel" style="margin-top:10px"><b>After these 2 fixes (the rest of 3D-A)</b><ol class="nl">
+<li>Pose check again on all 35 cells + every frame of the Sit, Kneel and Walk motions from 5 views (the open "check every frame" step), fixing anything that pops.</li>
+<li>Before / after sheets on Ben in the build notes PDF, guide updated, installer.</li></ol></div></section></body></html>
