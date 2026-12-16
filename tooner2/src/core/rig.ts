@@ -895,7 +895,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (hb && p.bone === hb.id) continue;      /* a 360 head: its own creator, not the part angles */
       const pad = pads[p.node], f = pad ? F3!.get(p.bone) : undefined; if (!pad || !f) continue; const fr = (pad.rowBy && F3!.get(pad.rowBy)) || f;
       const at: [number, number] = rig0.a3ed?.part === p.node ? aparse(rig0.a3ed.key) : [f.a, rowOf(fr.tow)]; places.set(p.node, at);
-      apply360(get, put, p.node, pad, at[0], at[1], 0, 0, (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, rig0.a3ed?.part === p.node, "outline", undefined, undefined, rig0.a3ed?.part === p.node ? null : EP.get(p.node)?.force);
+      apply360(get, put, p.node, pad, at[0], at[1], 0, 0, (g) => DERIVED.has(g), (g) => { DERIVED.add(g); }, rig0.a3ed?.part === p.node, "outline", undefined, undefined, rig0.a3ed?.part === p.node ? null : EP.get(p.node)?.force, (b) => { const f = F3!.get(b); return f ? rowOf(f.tow) : undefined; });
     }
     // smooth binding: skinned parts bend with every bone they follow (core/skin.ts)
     if (rig.parts.some((p) => p.skin?.bones.length)) {
@@ -971,6 +971,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: t.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : t; };
     kids = depthOrder(rig, a, kids, nb?.map(prep));
     if (pads && places.size) kids = layer360(pads, places, kids);      // 3D-A: a part above / below another at its points
+    kids = raisedArms(rig, M, a, kids);      // 3D-A finish: an arm raised above the shoulder goes behind the head at the side views
     if (rig0.h360 || h3c) {      // F2 (360 Head Creator): the head parts' order at this head turn (the drawing's own order kept on the node)
       const k2 = rig0.h360 ? headPartOrder(rig0.h360, id, kids, hxE, rig0.hy ?? 0) : kids, moved = k2.some((k, i) => k !== kids[i]), { h3c: _c, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _c;
       if (moved || h3c) { cur = { ...cur, extra: (moved ? { ...rest, h3c: { base: kids, at: k2 } } : rest) as never }; put(cur); }
@@ -1082,6 +1083,24 @@ export const getRigLock = (n: SceneNode): string | undefined => { const r = rigO
 export interface LayEntry { ids: Id[]; op: string }
 export const parseLay = (v: string | undefined): LayEntry[] => (v ?? "").split(";").filter(Boolean).map((e) => { const [a, op] = e.split("|"); return { ids: (a ?? "").split("+").filter(Boolean), op: op ?? "" }; }).filter((e) => e.ids.length && e.op);
 export const fmtLay = (L: LayEntry[]): string => L.map((e) => e.ids.join("+") + "|" + e.op).join(";");
+// 3D-A finish (owner's choice 12a): at the side views (45..135 deg, and the mirrored 225..315) an arm whose UPPER arm points above the
+// shoulder (arms up, a raised hand) is drawn just behind the head, with its forearm and hand, so it never covers the face. Arms below
+// the shoulder (a wave with the elbow down, a reach) are not touched; a layer key (3D-8) still wins (applied after this)
+export function raisedArms(rig: Rig, M: Map<string, Aff>, a: number, kids: Id[]): Id[] {
+  if (a < 40 || a > 140) return kids;
+  const head = rig.bones.find((b) => b.role === "head"); if (!head) return kids;
+  const headParts = new Set(rig.parts.filter((p) => p.bone === head.id).map((p) => p.node)); let out = kids;
+  for (const ua of rig.bones.filter((b) => b.role === "upperArm")) {
+    const m = M.get(ua.id); if (!m) continue; const len = restAt(ua, a).len, tip = boneTip(m, len);
+    if (!(tip[1] < m[5] - 0.35 * len * Math.hypot(m[0], m[1]))) continue;      // the elbow well above the shoulder
+    const chain = new Set<string>([ua.id]); let grew = true; while (grew) { grew = false; for (const b of rig.bones) if (b.parent && chain.has(b.parent) && !chain.has(b.id)) { chain.add(b.id); grew = true; } }
+    const arm = new Set(rig.parts.filter((p) => chain.has(p.bone)).map((p) => p.node)), hi = out.findIndex((k) => headParts.has(k));
+    if (hi < 0 || !out.some((k, i) => arm.has(k) && i > hi)) continue;      // already behind the head
+    const moving = out.filter((k) => arm.has(k)), rest = out.filter((k) => !arm.has(k)), at = rest.findIndex((k) => headParts.has(k));
+    out = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+  }
+  return out;
+}
 export function applyLay(kids: Id[], v: string): Id[] {
   let out = [...kids];
   for (const e of parseLay(v)) {

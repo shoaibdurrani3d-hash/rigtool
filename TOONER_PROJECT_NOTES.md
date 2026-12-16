@@ -2497,6 +2497,21 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### 3D-A finish round 2026-12-16 (owner: "Start 3D-A 360 Angle Creator, show me the mockup first" - 3D-A was already built on 12-14; MY MISS: I asked the owner to choose instead of carrying on with what was left of it - owner: "aren't you making all the features I send you from cartoon animator?" -> I follow the plan and only ask what is really theirs; mockup tests/browser/mockups-3da-finish.html -> "Build 3D-A finish")
+- Pose check today (7 poses x 5 views): open problems left were Arms up 90 (arm over the face) and Sit 180 (white gaps at the thigh tops);
+  #11 walk contact 135, #13 arms up 135 / 180 and the Sit 135 far elbow already looked right.
+- Rule (core/rig.ts raisedArms, after layer360, before the 360 head order and the 3D-8 layer keys): views 40..140 (mirrored the same),
+  an upper arm whose elbow is above its shoulder by 0.35 of its length -> its whole chain (forearm, hand) goes just behind the head
+  part. Every character; a reach / a wave with the elbow down untouched; a layer key still wins.
+- Ben's seat (core/benSetup.ts): three point-only drawings in the BODY at its 180 ▼ key (two halves + a top band in the trouser colour,
+  the seam), first in the part (under the hoodie). New: a point-only shape can take its ROW from another bone - extra.a3by (apply360's
+  new rowBy argument; rig.ts passes the bone facings) - Ben's seat follows the thigh, so it shows only while he sits seen from behind.
+  (Tried first: in the legs - the thigh's bend / its foreshortened frame squash it into wedges; dropped.)
+- Every-frame check (task 150): walk (9 keys), sit (3) and kneel down (3 keys + 9 in-betweens) from 0 / 45 / 90 / 135 / 180: walk and sit
+  hold; kneel down's in-betweens from the front show the kneeling foot coming in as a small shoe between the legs for a few frames
+  (the Weight-0.25 point switching in) - known, left as is.
+- Tests: angle360 (14, one new). Not tested: in the app by hand.
+
 ### 3D-5 2026-12-16: Bone hands - 22-bone hands with finger keys (owner: "Start 3D-5 Bone hands, show me the mockup first" -> "ok build 3D-5 as shown"; mockup tests/browser/mockups-3d5-bonehands.html; the 4 questions not answered -> my proposals: Ben keeps sprite hands by default (bone hand = a switch per hand), the hand look as shown, one type per hand (no key switching), one ✋ Fingers row per hand)
 - Model: rig.bh[part] = { size?, col?: [skin, crease, cuff] } marks a bone hand; rig.fc["<part>.<k>"] = finger curls 0..100 for k in
   thumb / index / middle / ring / pinky / spread / tu (thumb raised: thumbs up; set by the gesture only). Props "rig.fc.<part>.<k>" are

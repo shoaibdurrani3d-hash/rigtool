@@ -45,6 +45,15 @@ export function benSetup(s0: Scene, id: Id, o: BenOpt = {}): Scene {
     // Sit at 45 / 90 / 135 (the thigh ▲ toward / across / ▼ away at those columns): the hoodie hem over the trouser top (☰ Layer)
     for (const k of [akey(45, 1), akey(90, 0), akey(135, -1)]) s = setLay(s, id, leg, k, { rel: "below", part: body });
   }
+  // 3D-A finish: Sit from behind (the thighs ▼ away at 180) folds the thigh tops into sharp cuts with white gaps under the hoodie - the
+  // BODY gets a round seat there (two halves and the seam, trouser colours, point-only drawings at its 180 ▼ point), its row taken from
+  // the thigh (a3by), so it shows only while he sits seen from behind; under the hoodie (first in the part)
+  { const bb = body ? boxOf(s, body, true) : null, leg0 = R.parts.find((p) => p.bone === "thL")?.node, tr = leg0 ? shapesOf(s, leg0).find((n) => n.fill?.type === "solid")?.fill : undefined;
+    if (body && bb && tr) { const w = bb.x1 - bb.x0, cx = (bb.x0 + bb.x1) / 2, cy = bb.y1 - w * 0.02, k = akey(180, -1), dark = { type: "solid", color: "#343c62" };
+      s = addPointShape(s, body, k, `M ${cx} ${cy - w * 0.02} L ${cx} ${cy + w * 0.16}`, null, "Seat seam (from behind)", 0);
+      s = addPointShape(s, body, k, ellipseD(cx + w * 0.14, cy + w * 0.05, w * 0.17, w * 0.14) + ` M ${cx - w * 0.3} ${cy - w * 0.06} L ${cx + w * 0.3} ${cy - w * 0.06} L ${cx + w * 0.3} ${cy + w * 0.06} L ${cx - w * 0.3} ${cy + w * 0.06} Z`, tr, "Seat R (from behind)", 0);
+      s = addPointShape(s, body, k, ellipseD(cx - w * 0.14, cy + w * 0.05, w * 0.17, w * 0.14), tr, "Seat L (from behind)", 0);
+      s = byBone(s, body, /^Seat /, "thL", { stroke: { color: dark.color, width: w * 0.012 } }); } }
   // feet: the row by the SHIN (a foot on its toes behind a kneeling shin is not a standing foot). When the shin points (almost) straight
   // away the foot is behind the knee: hidden (Weight 0.25 = only then, not in a walk's back swing); when it points at the camera (a kneel
   // seen from behind) the sole faces us: a drawn sole at the knee
@@ -160,6 +169,9 @@ function boxOf(s: Scene, part: Id, own = false): Box | null {      // own = only
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
 // ✎ a drawing of its own at one point (a3only): a new shape inside the part (a group), at position `at` among its children (0 = behind)
+// the point-only drawings named so take their row from another bone (a3by: apply360); the seam gets its stroke
+const byBone = (s: Scene, part: Id, name: RegExp, bone: string, seam: { stroke: unknown }): Scene => { const g = s.nodes[part]; if (!g || g.kind !== "group") return s; const nodes = { ...s.nodes };
+  for (const c of g.children) { const n = nodes[c]; if (!n || !name.test(n.name)) continue; nodes[c] = { ...n, ...(/seam/.test(n.name) ? seam : {}), extra: { ...(n.extra as object), a3by: bone } } as never; } return { ...s, nodes }; };
 function addPointShape(s: Scene, part: Id, key: string, d: string, fill: unknown, name: string, at: number): Scene {
   const g = s.nodes[part]; if (!g || g.kind !== "group") return s;
   const id = part + "_a3_" + name.replace(/\W+/g, "").toLowerCase();

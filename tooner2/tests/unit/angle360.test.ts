@@ -123,6 +123,18 @@ describe("3D-A 360 Angle Creator", () => {
     const walk = L.anims.find((a) => a.id === "walk")!;
     for (const pose of [walk.keys[0][1], walk.keys[2][1], kneel]) { const w = at(pose, 0); expect(w.nodes[aR].visible && w.nodes[hR].visible).toBe(true); expect(dl(w)).toBe(false); }
   });
+  it("3D-A finish: a raised arm goes behind the head at the side views only; Ben's seat shows only when he sits seen from behind", () => {
+    const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), sc = B.scene, id = B.id, head = part(sc, id, "head"), arms = ["uaR", "uaL"].map((b) => part(sc, id, b)), body = part(sc, id, "chest");
+    const up = L.poses.find((p) => p.id === "woo")!, sit = L.anims.find((a) => a.id === "t3_sitchair")!.keys[0][1], walk = L.anims.find((a) => a.id === "walk")!.keys[0][1];
+    const kids = (s: Scene) => (s.nodes[id] as { children: string[] }).children, behind = (s: Scene) => arms.every((a) => kids(s).indexOf(a) < kids(s).indexOf(head));
+    expect(behind(applyRigs(posed(sc, id, up, 90)))).toBe(true);
+    expect(behind(applyRigs(posed(sc, id, up, 0)))).toBe(false);      // from the front the raised arms stay where depth puts them
+    const r90 = applyRigs(posed(sc, id, reach, 90)); expect(kids(r90).indexOf(part(sc, id, "uaR")) > kids(r90).indexOf(head) || kids(r90).indexOf(part(sc, id, "uaL")) > kids(r90).indexOf(head)).toBe(true);      // a reach (elbow at shoulder height) is not moved
+    const seat = (s: Scene) => (s.nodes[body] as { children: string[] }).children.map((c) => s.nodes[c]).filter((n) => /^Seat /.test(n.name));
+    expect(seat(sc).length).toBe(3);
+    expect(seat(applyRigs(posed(sc, id, sit, 180))).every((n) => n.visible)).toBe(true);
+    for (const [pose, v] of [[sit, 135], [sit, 0], [walk, 180], [kneel, 180]] as const) expect(seat(applyRigs(posed(sc, id, pose, v))).some((n) => n.visible)).toBe(false);
+  });
   it("Ben's hands and feet stay on their forearm / shin: the wrist at the sleeve cuff, turning with the forearm, the heel under the trouser cuff, in every view and pose", () => {
     const B = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }), R = rigOf(B.scene.nodes[B.id])!, by = (b: string) => R.bones.find((q) => q.id === b)!;
     expect(R.endsFollow).toBe(true);
