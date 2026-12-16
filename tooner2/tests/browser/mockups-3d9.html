@@ -1,0 +1,106 @@
+<!doctype html><html><head><meta charset="utf-8"><title>3D-9 mockups</title><style>
+:root{--bg:#1e1e24;--pan:#26262e;--pan2:#2c2c35;--line:#3d3d4a;--tx:#e6e6ee;--dim:#9a9aad;--acc:#4da3ff;--yel:#ffcf4a;--red:#ff5a4f;--grn:#3ddc84;--org:#ff9a3c;--mag:#e04ad8}
+*{box-sizing:border-box}body{margin:0;background:#15151a;color:var(--tx);font:13px system-ui,Segoe UI,sans-serif;width:1600px}
+section{padding:14px 18px 18px;border-bottom:3px solid #000}
+h1{font-size:19px;margin:0 0 3px}.sub{color:var(--dim);margin:0 0 12px;max-width:1500px}
+.g3{display:grid;grid-template-columns:300px 1fr 360px;gap:14px}.g2{display:grid;grid-template-columns:1fr 420px;gap:14px}.g4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px}
+.win{background:var(--pan);border:1px solid #4a6fb0;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bar{background:#2f6fd0;padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.bar span{font-weight:400;opacity:.85}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px}
+.body{padding:10px}.tabs{display:flex;gap:4px;margin:6px 0 8px}.tab{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}.seg b{flex:1;text-align:center;padding:4px;font-weight:400;background:var(--pan2);border-right:1px solid var(--line)}.seg b:last-child{border-right:0}.seg b.on{background:var(--acc);color:#fff}
+.sec{background:#30303a;border-radius:4px;padding:4px 8px;margin:8px 0 6px;font-weight:700}.sec i{font-weight:400;color:var(--dim);font-style:normal}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row label{color:var(--dim);width:96px}.in{background:#191920;border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+.sl{flex:1;height:4px;background:#45455a;border-radius:2px;position:relative}.sl::after{content:"";position:absolute;left:var(--v,50%);top:-5px;width:12px;height:12px;border-radius:50%;background:#dfe6f3;transform:translateX(-6px)}
+.btn{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.btn.pri{background:#2a4d80;border-color:#3f6db0}.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.ck{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.ck::before{content:"";width:12px;height:12px;border:1px solid #777;border-radius:2px;background:#191920}.ck.on::before{background:var(--acc);border-color:var(--acc)}
+.presets{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:2px 0 6px}.presets b{font-weight:400;padding:1px 3px;border-radius:3px}.presets b.on{background:var(--acc);color:#fff}
+.note{color:var(--dim);font-size:11.5px;margin:6px 0 0}.new{color:var(--grn);font-size:11px;font-weight:700}
+.n{display:inline-block;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;font-weight:700;font-size:11px;line-height:18px;margin-right:4px;flex:none}
+.canvas{background:#e9e3d6;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.v3d{background:linear-gradient(#bfc3c9,#9aa0a8);height:170px;border-radius:5px;position:relative;overflow:hidden}
+.v3d .floor{position:absolute;left:0;right:0;bottom:0;height:60px;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,255,255,.45) 22px 23px),repeating-linear-gradient(0deg,transparent 0 10px,rgba(255,255,255,.45) 10px 11px);transform:perspective(160px) rotateX(48deg);transform-origin:bottom}
+.v3d .tb{position:absolute;left:5px;top:6px;display:flex;flex-direction:column;gap:3px}.v3d .tb b{width:22px;height:22px;background:#eef0f3;border-radius:3px;color:#333;font-size:12px;text-align:center;line-height:22px;font-weight:400}.v3d .tb b.on{outline:2px solid var(--red)}
+.link{position:absolute;right:6px;bottom:6px;background:#fff;color:var(--red);border:1px solid var(--red);border-radius:3px;padding:3px 8px;font-size:12px}
+.play{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:13px;color:#cfd3dc}.play .in{width:44px;text-align:center}
+.grid{display:grid;gap:6px}.thumb{background:#33333f;border:1px solid var(--line);border-radius:6px;height:72px;position:relative;font-size:10.5px;display:flex;align-items:flex-end;justify-content:center;padding:3px}.thumb .b3{position:absolute;left:4px;top:3px;background:#555;border-radius:3px;padding:0 4px;font-size:10px}.thumb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tl{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:12px}
+.tr{display:grid;grid-template-columns:200px 1fr;align-items:center;height:24px;border-top:1px solid #30303a;font-size:12px}.tr .lane{position:relative;height:100%;background:#1b1b22}
+.clip{position:absolute;top:3px;bottom:3px;background:#2f6a3f;border:1px solid #5bd27f;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap;overflow:hidden}
+.kf{position:absolute;top:7px;width:9px;height:9px;background:#c8d0dc;transform:rotate(45deg)}.kf.r{background:var(--red)}.kf.o{transform:none;background:var(--org)}.kf.g{transform:none;background:var(--grn)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}
+/* angle creator */
+.ap{background:#fff;border-radius:5px;position:relative;height:250px;border:1px solid #888}
+.ap .h{position:absolute;left:0;right:0;border-top:1px solid #ddd}.ap .v{position:absolute;top:0;bottom:0;border-left:1px solid #ddd}
+.pt{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--yel);border:1px solid #b89400;transform:translate(-8px,-8px)}.pt.sel{background:#1f4fff;border-color:#13319c}.pt.add{background:#fff;border:1px dashed #999;color:#999;font-size:12px;line-height:13px;text-align:center}.pt.set::after{content:"";position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--grn)}
+.wl{position:absolute;top:0;bottom:0;border-left:2px dashed var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:11.5px;background:var(--pan2)}.chip.on{border-color:var(--acc);background:#203a66}
+.sp{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.sp div{background:#f3efe6;color:#333;border-radius:4px;height:52px;font-size:10px;display:flex;align-items:flex-end;justify-content:center;padding:2px;border:2px solid transparent;position:relative}.sp div.on{border-color:var(--acc)}.sp div i{position:absolute;top:2px;right:3px;font-style:normal;color:#2a7;font-weight:700}
+.lst{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lst div{padding:3px 8px;border-bottom:1px solid #2a2a33;display:flex;gap:6px}.lst div.on{background:#203a66}.lst div span:last-child{margin-left:auto;color:var(--dim)}
+.dum{background:#bfbfbf;border-radius:5px;height:220px;position:relative}
+.jt{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--yel);transform:translate(-5px,-5px);border:1px solid #806a00}.jt.ee{background:var(--mag)}.jt.s{background:#2050ff}
+.lk{position:absolute;font-size:13px;transform:translate(-6px,-7px)}
+.cap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cap div{flex:1;min-width:240px;background:#202028;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:#cfd3dc}
+
+body{width:1640px}
+.pic{background:#f4f1ea;border-radius:8px;padding:8px;color:#222;display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap}.pic figure{margin:0;text-align:center;font-size:12px}.pic img{display:block;margin:0 auto 4px}
+.tag2{display:inline-block;border-radius:4px;padding:1px 6px;font-weight:700;font-size:11px}.today{background:#ffe0dd;color:#b3261e}.new{background:#dcf5e5;color:#17703d}
+ol.nl{margin:4px 0 0 18px;padding:0;font-size:12.5px;line-height:1.45}ol.nl li{margin:3px 0}
+.g3x{display:grid;grid-template-columns:1fr 380px;gap:14px}
+.lib{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lib div{display:flex;gap:8px;padding:5px 8px;border-bottom:1px solid #2a2a33;align-items:center}.lib div.on{background:#203a66}.lib i{font-style:normal;margin-left:auto;color:var(--dim);font-size:11px}
+.map{border-collapse:collapse;font-size:12px;width:100%}.map td,.map th{border-bottom:1px solid #2a2a33;padding:3px 6px;text-align:left}.map th{color:var(--dim);font-weight:600}.ok{color:#5fd38a}.warn{color:#ffcf4a}
+</style></head><body><section><h1>3D-9 · Sheet 1 — Save your motion, use it on any character (retarget)</h1>
+<p class="sub">Cartoon Animator: Collect Clip → save as a Perform in the Custom library (head moves too) → drop it on another character and it is <b>retargeted</b> to that character's limb lengths. Here: Ben's kneel (as fixed in 3D-4…3D-8) saved, then put on a short-legged kid.</p>
+<div class="g3x"><div><div class="pic"><img src="mock3d9/retarget.png" style="width:1150px"></div>
+<p class="note" style="margin-top:6px"><b>Left</b>: Ben kneels (frames 0 / 12 / 23). <b>Middle</b> <span class="tag2 today">today, no retarget</span>: the same clip on the kid - Ben's hip drop is far too big for the kid's short legs, so he sinks into the floor (red). <b>Right</b> <span class="tag2 new">retargeted</span>: the hip drop, root motion and lock points scaled by leg length (here 90 / 338) - he kneels on the floor.</p>
+<div class="panel" style="margin-top:8px"><b>What retarget does</b><ol class="nl">
+<li>Bone turns are copied as they are (they are angles, they fit any size).</li>
+<li>Hip / root motion (up-down, forward) and the keyed lock points (3D-6) are scaled by the leg length ratio; hand locks by arm length.</li>
+<li>Head, face, hand and layer keys go to the parts of the same name; a part the character does not have is skipped (listed in a note).</li>
+<li>Works between our skeletons too (person 16 bones, stickman, full body 22 bones - the 3D-L bone mapping).</li></ol></div></div>
+<div><div class="win"><div class="bar">🎞 Motion clip · Kneel Down <span>· Ben · right-click the clip</span><span>— ▢ ✕</span></div><div class="body">
+<div class="row"><b>★ Save to My 3D motions</b></div>
+<div class="ced-row"><span>Name</span><input value="Ben kneels to tie a shoe" style="flex:1"></div>
+<div class="row" style="margin-top:6px"><span class="ck on">Body (bones, hips, root motion)</span></div>
+<div class="row"><span class="ck on">Head turn + face keys</span><span class="ck on">Hands (sprite / finger keys)</span></div>
+<div class="row"><span class="ck on">Layer keys + locks</span><span class="ck">Its 🎥 camera turn</span></div>
+<div class="row" style="margin-top:6px"><div class="btn pri">★ Save</div><div class="btn">⬇ Export file…</div></div>
+<p class="note">Collected clips (several joined) save as one motion. Saved = a JSON file in User Created (backed up, importable), for every project and every character.</p></div></div>
+<div class="win" style="margin-top:10px"><div class="bar">🎥 Import 3D Motion · library <span>· Animation 3D</span><span>— ▢ ✕</span></div><div class="body">
+<div class="lib"><div>📁 Our 3D library <i>164 + 24</i></div><div>📁 Imported (BVH / FBX) <i>3</i></div><div class="on">★ My 3D motions <i>2</i></div><div>&nbsp;&nbsp;&nbsp;Ben kneels to tie a shoe <i>24 f · head · hands</i></div><div>&nbsp;&nbsp;&nbsp;Victory dance <i>96 f · fingers</i></div></div>
+<p class="note">Drag one onto ANY character (or select it and Apply to Timeline) = a clip, <b>retargeted</b> to that character's legs and arms.</p></div></div></div></div></section><section><h1>Sheet 2 — Multi-angle</h1>
+<p class="sub">Cartoon Animator gives the same 3D motion to several characters drawn at different angles, each with its own projection (Front 0, Front Side -45, a flipped Front Side at 45), then moves the camera. Ours has 360 views, so ONE character can also turn during the clip.</p>
+<div class="g2"><div><div class="pic"><img src="mock3d9/turn.png" style="width:900px"></div>
+<div class="panel" style="margin-top:8px"><b>A · One character turns while walking <span class="tag2 new">new</span></b><ol class="nl">
+<li>In the 🎞 Motion clip window: <b>◆ Projection key</b> at the playhead (0° here, 90° twenty frames later) - the clip's projection blends between keys, so Ben turns from the front to the side as he walks (0 → 15 → 35 → 55 → 75 → 90°).</li>
+<li>Keys show as small diamonds on the clip bar; the 3D motion itself is not changed.</li></ol></div></div>
+<div><div class="pic"><img src="mock3d9/multi.png" style="width:420px"></div>
+<div class="panel" style="margin-top:8px"><b>B · The Cartoon Animator way: ⧉ Multi-angle copies</b><ol class="nl">
+<li>Right-click a clip › <b>Multi-angle copies…</b>: pick the angles (e.g. -45 · 0 · 45, or a flipped copy) → copies of the character side by side, each with the same clip at its own projection.</li>
+<li>Then a camera move (Camera mode) for the multi-angle shot.</li></ol></div></div></div></section><section><h1>Sheet 3 — 3D View: set depth from above</h1>
+<p class="sub">Cartoon Animator: the camera toolbar's 3D View shows the scene from above; drag the character's blue arrow (or turn the mouse wheel) to change its Z - in front of or behind a prop. Ours: the 3D stage exists (C2b, example 6), but depth is set with numbers or the Stage tool on the picture.</p>
+<div class="g2"><div><div class="pic"><figure><img src="mock3d9/stage_0.png" width="455"><span class="tag2 today">today</span> far up the street (Z keyed by numbers)</figure><figure><img src="mock3d9/stage_40.png" width="455">near the camera</figure></div></div>
+<div><div class="pic" style="background:#1b1f2a"><svg width="380" height="300" viewBox="0 0 380 300" style="background:#1b1f2a;border-radius:6px"><text x="10" y="18" fill="#cfd3dc" font-size="12" font-family="sans-serif">3D View - from above</text>
+<polygon points="190,288 20,40 360,40" fill="#2a3346" stroke="#4a5a7a"/><text x="196" y="284" fill="#9aa3b5" font-size="11" font-family="sans-serif">📷 camera</text>
+<rect x="40" y="50" width="70" height="200" fill="#5a4a6a"/><rect x="270" y="50" width="70" height="200" fill="#6a5a4a"/><text x="48" y="150" fill="#ddd" font-size="11" font-family="sans-serif">houses</text><text x="276" y="150" fill="#ddd" font-size="11" font-family="sans-serif">houses</text>
+<rect x="130" y="40" width="120" height="250" fill="#3a3f4a"/><text x="160" y="60" fill="#aaa" font-size="11" font-family="sans-serif">road</text>
+<circle cx="230" cy="95" r="16" fill="#77b9ff" opacity=".25"/><circle cx="230" cy="95" r="8" fill="#f2caae" stroke="#fff"/><line x1="230" y1="95" x2="230" y2="210" stroke="#3b82f6" stroke-width="3" stroke-dasharray="5 4"/><polygon points="230,222 222,206 238,206" fill="#3b82f6"/>
+<circle cx="230" cy="210" r="8" fill="none" stroke="#3b82f6" stroke-width="2"/><text x="242" y="100" fill="#fff" font-size="11" font-family="sans-serif">the character (frame 0)</text><text x="242" y="214" fill="#9fc3ff" font-size="11" font-family="sans-serif">drag the blue arrow = Z</text>
+<circle cx="196" cy="160" r="6" fill="#e6a35a"/><text x="150" y="176" fill="#ddd" font-size="11" font-family="sans-serif">tree</text></svg></div>
+<div class="panel" style="margin-top:8px"><b>🧊 3D View <span class="tag2 new">new</span> (camera toolbar · V)</b><ol class="nl">
+<li>A small window (or the canvas) shows the 3D stage from above: the camera and its view, the props / buildings, every character as a dot with its heading.</li>
+<li>Drag a character's <b>blue arrow</b> = its Z (depth); drag the dot = X and Z; the mouse wheel over a character = Z. With Auto-key on (or the clip window open) it is a key, like CTA.</li>
+<li>The main canvas follows live: the character gets smaller / larger and goes in front of / behind props.</li></ol></div></div></div></section><section><h1>Sheet 4 — FBX import (with fingers)</h1>
+<p class="sub">Today only BVH imports (no fingers); an FBX file says "comes with 3D-9". Cartoon Animator takes FBX (Mixamo, ActorCore) through 3DXchange. Ours reads it directly in Import 3D Motion › Import Motion.</p>
+<div class="g2"><div class="win"><div class="bar">🎥 Import 3D Motion · Import Motion <span>· Samba Dancing.fbx</span><span>— ▢ ✕</span></div><div class="body">
+<p class="note" style="color:#cfd3dc">Imported <b>Samba Dancing.fbx</b>: 240 frames at 30 fps, 65 joints (Mixamo names). Every body joint found; fingers → bone hand curls.</p>
+<table class="map"><tr><th>FBX joint</th><th>our bone</th><th></th></tr>
+<tr><td>mixamorig:Hips</td><td>hips</td><td class="ok">✓</td></tr><tr><td>mixamorig:Spine · Spine1 · Spine2</td><td>chest (shared)</td><td class="ok">✓</td></tr>
+<tr><td>mixamorig:LeftArm · LeftForeArm · LeftHand</td><td>uaL · faL · haL</td><td class="ok">✓</td></tr><tr><td>mixamorig:LeftUpLeg · LeftLeg · LeftFoot · LeftToeBase</td><td>thL · shL · ftL · toe</td><td class="ok">✓</td></tr>
+<tr><td>mixamorig:LeftHandIndex1-3 … Pinky1-3, Thumb1-3</td><td>bone hand: index … pinky, thumb (3 joints each)</td><td class="ok">✓ fingers</td></tr>
+<tr><td>mixamorig:HeadTop_End, …_End</td><td>(ends, not needed)</td><td class="warn">skipped</td></tr></table>
+<p class="note">Binary and text FBX; the joint names of Mixamo, ActorCore / Character Creator, Unreal and Blender rigs are matched automatically (the 3D-L mapping); change any slot in the Bones tab. Fingers drive the 3D-5 bone hand (finger + joint keys); sprite hands get the nearest gesture by name.</p></div></div>
+<div><div class="pic"><figure><img src="mock3d9/fist.png" width="230">FBX fingers closed → bone hand fist</figure><figure><img src="mock3d9/point.png" width="230">index straight → point</figure></div>
+<div class="panel" style="margin-top:8px"><b>Plan for this step (my order)</b><ol class="nl">
+<li>Save to My 3D motions + retarget (Sheet 1).</li><li>Multi-angle: projection keys in a clip + Multi-angle copies (Sheet 2).</li><li>🧊 3D View for depth (Sheet 3).</li><li>FBX import with fingers (Sheet 4).</li>
+<li>Guide entries for each, an example, unit tests, build notes PDF with Ben before / after, installer.</li></ol></div></div></div></section></body></html>
