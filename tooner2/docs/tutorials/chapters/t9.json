@@ -1,0 +1,309 @@
+{
+ "n": "9",
+ "t": "Put a 3D motion on Ben",
+ "intro": "A 3D motion is a real 3D performance (a walk, a wave, a kneel). Tooner looks at it from the angle you choose and turns it into Ben's 2D pose on every frame - like Cartoon Animator's Import 3D Motion. The result is ONE clip on the timeline that you can move, loop and blend with the next.",
+ "make": "Ben walks two steps at a 3/4 angle, then waves - the wave blends smoothly out of the walk.",
+ "uses": [
+  "Character › Ready-made",
+  "Pose › Animation 3D",
+  "Import 3D Motion window",
+  "Timeline › 🎥 Motion row"
+ ],
+ "time": "5 minutes",
+ "before": [
+  "Open Tooner 2 and click the **Character** tab at the top.",
+  "Any rigged person works (stick person, base character, your own). This tutorial uses **Ben · 360 rig** because he turns to every angle."
+ ],
+ "steps": [
+  {
+   "t": "Put Ben on the canvas",
+   "text": "In **⬚ Object** mode, under READY-MADE, click **Ben · 360 rig** (1). He appears in the middle of the frame, selected (2).",
+   "img": {
+    "src": "t9/01_ben.png",
+    "crop": [
+     0,
+     60,
+     1320,
+     800
+    ],
+    "marks": [
+     [
+      247,
+      415,
+      "1"
+     ],
+     [
+      810,
+      560,
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Open the 3D motions",
+   "text": "Click **🦴 Pose** (1), then the **Animation 3D** tab (2). The 3D Motions library shows every motion as a little stick figure (3): Library = ours (188), Imported = your BVH / FBX files, ★ My 3D motions = ones you saved.",
+   "img": {
+    "src": "t9/02_lib.png",
+    "crop": [
+     44,
+     60,
+     560,
+     900
+    ],
+    "marks": [
+     [
+      258,
+      120,
+      "1"
+     ],
+     [
+      232,
+      197,
+      "2"
+     ],
+     [
+      98,
+      505,
+      "3"
+     ]
+    ],
+    "w": 60
+   },
+   "tip": "**★ Ours** shows only our own true-3D motions (turns, walks toward / away from the camera, sit, kneel, dance)."
+  },
+  {
+   "t": "Find the walk",
+   "text": "Type **walk** in the search box (1) and click the **Walk** tile (2). You can also drag a tile onto any character on the canvas.",
+   "img": {
+    "src": "t9/03_search.png",
+    "crop": [
+     44,
+     230,
+     300,
+     800
+    ],
+    "marks": [
+     [
+      170,
+      340,
+      "1"
+     ],
+     [
+      98,
+      505,
+      "2"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "The Import 3D Motion window opens, linked",
+   "text": "The window opens on the right with the 3D dummy (1) doing the walk. **🔗 Link Activated** (2) means every change here shows on Ben at once. The camera angle was set for you to how Ben is drawn: **0** = front (3). Foot Contact and Root Motion are on (4): his feet stay planted and he walks forward.",
+   "img": {
+    "src": "t9/04_window.png",
+    "crop": [
+     640,
+     60,
+     1600,
+     880
+    ],
+    "marks": [
+     [
+      1430,
+      280,
+      "1"
+     ],
+     [
+      1505,
+      366,
+      "2"
+     ],
+     [
+      1411,
+      567,
+      "3"
+     ],
+     [
+      1263,
+      778,
+      "4"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Choose the camera angle",
+   "text": "Click **45** (1) in the presets: now you see the walk from a 3/4 angle and Ben turns with it (2). The presets are Cartoon Animator's: -180 … 180 in 45° steps; the slider and the number box give any angle.",
+   "img": {
+    "src": "t9/05_proj45.png",
+    "crop": [
+     640,
+     60,
+     1600,
+     880
+    ],
+    "marks": [
+     [
+      1447,
+      567,
+      "1"
+     ],
+     [
+      810,
+      520,
+      "2"
+     ]
+    ]
+   },
+   "tip": "Match the angle to the shot: Front 0, Front Side ±45, Side ±90, Back Side ±135, Back 180. Rotating the 3D view with the mouse changes it too."
+  },
+  {
+   "t": "Give the walk some character (Body tab)",
+   "text": "Click **Body**. **Motion Offset** (1) leans the neck, torso and hip (or pick a preset: Uphill, Downhill, Proud, Tired (2)). **Enable Z Axis** (3) makes him bigger walking toward the camera. **Foot Rotation** (4) turns the feet with the motion - switch it off if a foot spins in a side view. Leave everything as it is for now and go back to **Projection**.",
+   "img": {
+    "src": "t9/06_body.png",
+    "crop": [
+     1240,
+     110,
+     1585,
+     880
+    ],
+    "marks": [
+     [
+      1430,
+      518,
+      "1"
+     ],
+     [
+      1280,
+      612,
+      "2"
+     ],
+     [
+      1264,
+      664,
+      "3"
+     ],
+     [
+      1262,
+      776,
+      "4"
+     ]
+    ],
+    "w": 55
+   }
+  },
+  {
+   "t": "Apply to Timeline",
+   "text": "Click **Apply to Timeline** at the bottom of the window. The walk becomes ONE clip on Ben's **🎥 Motion** row (1): \"Walk · 45° · ×2\" - two loops. The link turns off (**Activate Link** (2)) and the clip is listed under **On the timeline** in the side panel (3).",
+   "img": {
+    "src": "t9/07_applied.png",
+    "crop": [
+     44,
+     60,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      760,
+      778,
+      "1"
+     ],
+     [
+      1518,
+      154,
+      "2"
+     ],
+     [
+      140,
+      944,
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Add a wave that blends out of the walk",
+   "text": "Move the playhead to frame **30**, search **wave** and click the **Wave** tile, click **45** again, then **Apply to Timeline**. The Wave clip starts at 30 (1), right after the walk (2). **Blend in** (3) makes the first frames fade from the walk's pose into the wave, so there is no jump; on the clip it shows as a gold dot (4).",
+   "img": {
+    "src": "t9/09_two.png",
+    "crop": [
+     44,
+     60,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      840,
+      781,
+      "1"
+     ],
+     [
+      660,
+      781,
+      "2"
+     ],
+     [
+      1380,
+      727,
+      "3"
+     ],
+     [
+      893,
+      781,
+      "4"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Play it",
+   "text": "Press **Space** (or ▶ at the top). Ben walks two steps at 3/4 and then waves:",
+   "img": {
+    "src": "t9/frames.png",
+    "cap": "Frames 0, 6, 12, 18 (the walk), 36, 44 (the wave blending in)."
+   }
+  }
+ ],
+ "try": [
+  "Drag the right edge of the Walk clip to loop it more; drag the clip to move it.",
+  "Double-click a clip: the window opens linked to it - change the angle to 90 and he walks across the screen.",
+  "Pick **Kneel Down** from ★ Ours and put it at the end; Hand Contact keeps the hand on the knee.",
+  "Open ▶ Examples › 24 · Import 3D Motion to see a walk at 3/4 then a run from the side."
+ ],
+ "fix": [
+  [
+   "The motion turns round and the limbs bend badly",
+   "Click the **Fix** chip \"Limbs bend badly when it turns → Lock to Hip\" (or tick Lock to Hip)."
+  ],
+  [
+   "The character faces the wrong way after a turn",
+   "Tick **Flip Body** (the fix chip offers it when the motion turns round)."
+  ],
+  [
+   "Feet slide on the floor",
+   "Turn **Foot Contact** on (fix chip \"Feet slide → Foot Contact\")."
+  ],
+  [
+   "A foot spins in a side view",
+   "Body tab › **Foot Rotation** off."
+  ],
+  [
+   "Back view: arms and legs cross",
+   "Use -180 / 180 and Body › **Back Character** Auto / On."
+  ],
+  [
+   "Ben is too big walking toward the camera",
+   "Body › Z Axis **Strength** lower (300 → 150), or off."
+  ]
+ ],
+ "more": [
+  "📖 on the window's title: Import 3D Motion guide (every option with examples).",
+  "📖 3D Motions (library), Body tab, Bones tab (any skeleton) guides.",
+  "Next: Tutorial 10 - edit, join, save and reuse motion clips."
+ ]
+}

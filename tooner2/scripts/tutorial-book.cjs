@@ -1,6 +1,6 @@
 // Tutorial book PDF (owner 2026-12-17: "create complete tutorials on all the features you have added").
 // usage: node scripts/tutorial-book.cjs <book.json> <out.pdf>
-// book.json: { "title", "sub", "date", "contents": [ { "n", "t", "d", "covers", "status" } ],
+// book.json: { "title", "sub", "date", "chapterFiles": ["chapters/t1.json", ...] (optional), "contents": [ { "n", "t", "d", "covers", "status" } ],
 //   "chapters": [ { "n", "t", "intro", "make", "uses": [..], "time", "before": [..],
 //     "steps": [ { "t", "text", "img": { "src", "crop": [x0,y0,x1,y1], "marks": [[x, y, "1"], ...], "w": 100 }, "tip" } ],
 //     "try": [..], "fix": [[problem, fix], ..], "more": [..] } ] }
@@ -18,6 +18,7 @@ function fig(i) {
 (async () => {
   const [inp, out] = process.argv.slice(2); if (!inp || !out) { console.log("usage: node scripts/tutorial-book.cjs <book.json> <out.pdf>"); process.exit(1); }
   const B = JSON.parse(fs.readFileSync(inp, "utf8")), base = path.dirname(path.resolve(inp)), abs = (s) => (path.isAbsolute(s) ? s : path.join(base, s));
+  if (B.chapterFiles) B.chapters = [...(B.chapters ?? []), ...B.chapterFiles.filter((f) => fs.existsSync(abs(f))).map((f) => JSON.parse(fs.readFileSync(abs(f), "utf8")))].sort((x, y) => Number(x.n) - Number(y.n));      // one file per tutorial (chapters/tN.json), image paths relative to book.json
   const chap = (c) => `<section class="chap"><div class="chead"><span class="cn">Tutorial ${esc(c.n)}</span><h1>${md(c.t)}</h1></div>
     <p class="intro">${md(c.intro)}</p>
     <div class="facts">${c.make ? `<div><b>You will make</b>${md(c.make)}</div>` : ""}${c.uses ? `<div><b>You will use</b>${c.uses.map(md).join(" · ")}</div>` : ""}${c.time ? `<div><b>Time</b>${md(c.time)}</div>` : ""}</div>
