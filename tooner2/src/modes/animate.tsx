@@ -20,6 +20,7 @@ import { deformTools, drawTools } from "./drawTools";
 import { DrawToolOptions } from "./drawToolPanel";
 import { registerEditors, registerOverlays } from "../ui/editorWindows";
 import { FaceKeyPanel, faceKeyTool } from "../ui/faceKeys";
+import { MotionPilotPanel, motionPilotTool } from "../ui/motionPilot";
 import { FacePuppetPanel, facePuppetTool } from "../ui/facePuppet";
 import { HeadTurnPanel, headTurnTool } from "../ui/headTurn";
 import { LipsPanel } from "../ui/lips";
@@ -40,6 +41,7 @@ registerEditors("animate", [
   { id: "hturn", title: "Head Turn", icon: "🎯", guide: "an-headturn", Body: () => <HeadTurnPanel />, at: "left", off: [52, 52], w: 300, h: 330 },      // F4: the head-turn gizmo on the canvas
   { id: "lips", title: "Voice & Lips", icon: "👄", guide: "an-lips", Body: () => <LipsPanel />, tool: false, at: "right", off: [-88, 72], rail: true, w: 330, h: 640 },      // F5: Cartoon Animator's Voice Clip / Lips tracks
   { id: "fpup", title: "Face Puppet", icon: "🎎", guide: "an-facepuppet", Body: () => <FacePuppetPanel />, at: "left", off: [26, 26], w: 330, h: 620 },
+  { id: "pilot", title: "Motion Pilot", icon: "🕹", guide: "an-pilot", Body: () => <MotionPilotPanel />, at: "left", off: [34, 34], w: 340, h: 760 },      // MP-1: Cartoon Animator's Motion Pilot (puppet anything with the mouse)
   // F8: Cartoon Animator's facial motion library (Content Manager): ready-made + your saved facial clips, onto a character at the playhead
   // 3D-4: the picked motion clip's settings (Cartoon Animator's motion clip: speed, loop, trim, blend, align, break, flatten)
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
@@ -88,6 +90,7 @@ const mode: ModeModule = {
     { id: "fke", icon: "😀", label: "Face Key Editor", key: "Ctrl+K", group: "Bones", hint: "Face Key Editor: pick features on the face dummy and drag in its pane, templates, detail sliders, head turn / tilt, Transform / Deform one feature - keys at the playhead", handler: faceKeyTool },
     { id: "hturn", icon: "🎯", label: "Head Turn", key: "H", group: "Bones", hint: "Head turn gizmo (360 heads): drag the blue dot = turn / look up-down, the orange handle = tilt; double-click = front; keys at the playhead", handler: headTurnTool },
     { id: "fpup", icon: "🎎", label: "Face Puppet", group: "Bones", hint: "Face Puppet: a preset (Talk, Laugh...) or picked features follow the mouse; Space = preview, Ctrl+Enter = record keys while the timeline plays", handler: facePuppetTool },
+    { id: "pilot", icon: "🕹", label: "Motion Pilot", key: "Ctrl+M", group: "Bones", hint: "Motion Pilot: puppet the selected character or object with the mouse - Space = preview, ● Record then Space = one take clip on its 🎥 Motion row", handler: motionPilotTool },
     { id: "cmask", label: "Mask Editor", key: "Shift+M", group: "Bones", hint: "Cartoon Animator's Mask Editor on a picture layer: Brush hides, Eraser brings back, Lasso, Magic Wand; Remove Background cuts the layer out of the one it was made from", handler: layerMaskTool },
   ],
   Panel,

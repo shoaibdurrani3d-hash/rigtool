@@ -73,7 +73,7 @@ const is3D = (a: LibAnim) => a.keys.some(([, k]) => !!k.d3);      // G3a: a moti
 const newBandId = () => "mc" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 // 3D-4: what a clip was made from, and that source again (null = gone, or a collected clip)
 const refOf = (src: M3Source): MSrc => (src.kind === "lib" ? { kind: "lib", id: src.anim.id, ...(is3D(src.anim) ? { d3: true } : {}) } : { kind: "bvh", id: src.clip.id, name: src.clip.name });
-const resolveClip = (c: MClip): M3Source | null => (c.src.kind === "collect" || c.src.kind === "my" ? null : resolve({ src: c.src }));
+const resolveClip = (c: MClip): M3Source | null => (c.src.kind === "collect" || c.src.kind === "my" || c.src.kind === "pilot" ? null : resolve({ src: c.src }));
 const clipOf = (s: Scene, id: string) => mclipsOf(s).find((c) => c.id === id);
 export const clipSource = async (c: MClip): Promise<M3Source | null> => { await loadLib(); return resolveClip(c); };
 // a motion clip made again from its 3D motion (after toe bones / bone mapping changed): its place, trims, speed, loops, joins kept
@@ -106,7 +106,7 @@ export async function editBand(charId: Id, bandId: string) {
   await loadLib(); if (useM3.getState().sess) cancelSession();
   const c = clipOf(S().doc.scene, bandId);
   if (c?.fb) { openFb3d(charId, c.id); return; }      // 3D-B: a free-bone character's clip: its own 🎥 3D Motion window, linked
-  if (c) { const src = resolveClip(c); if (!src || !c.o) { S().say(c.src.kind === "my" ? `"${c.name}" is a ★ My 3D motion (saved, retargeted): change it on the timeline (speed, loops, blend, align, Break, Flatten) or in the 🎞 Motion clip window` : c.src.kind === "collect" ? `"${c.name}" is a collected clip: change it on the timeline (speed, loops, blend, align, Break, Flatten) - it has no one 3D motion to open` : `The 3D motion of this clip (${c.name}) is not here any more - import the BVH again, or keep the clip as it is`); return; }
+  if (c) { const src = resolveClip(c); if (!src || !c.o) { S().say(c.src.kind === "my" ? `"${c.name}" is a ★ My 3D motion (saved, retargeted): change it on the timeline (speed, loops, blend, align, Break, Flatten) or in the 🎞 Motion clip window` : c.src.kind === "pilot" ? `"${c.name}" is a 🕹 Motion Pilot take: move / trim / loop / speed it on the timeline, Flatten = ordinary keys; a new take = 🕹 Motion Pilot › ● Record` : c.src.kind === "collect" ? `"${c.name}" is a collected clip: change it on the timeline (speed, loops, blend, align, Break, Flatten) - it has no one 3D motion to open` : `The 3D motion of this clip (${c.name}) is not here any more - import the BVH again, or keep the clip as it is`); return; }
     useM3.setState({ open: true, ids: [charId], src, o: { ...c.o, start: c.at, loops: Math.max(1, Math.round(c.loop ?? 1)), speed: c.speed ?? 1, blend: c.blendIn ?? 0 }, tab: "proj" }); if (S().mode === "character") wm.open("m3d"); if (S().tool !== "bones") S().setTool("bones");
     startSession(bandId); schedule(); return; }
   const b = bandsOf(S().doc.scene, charId).find((q) => q.id === bandId); if (!b) return;

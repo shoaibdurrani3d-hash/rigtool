@@ -2497,6 +2497,40 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### MP-1 MOTION PILOT 2026-12-17 (owner: "Build MP-1", mockup tests/browser/mockups-mp1.html; plan TOONER2_FEATURE_PLAN.md E1, E2, E4 part, E5 flock, E7 part)
+- Owner feedback in the same session (IMPORTANT for every next step): the character / face / motion work is not organised - too many
+  loose icons and windows, doubles in both modes, against the 28 Nov instruction (Blender-like: main feature icon + its children, one panel,
+  hide on deselect). ORG-1 mockup made and pushed (tests/browser/mockups-org1.html: Character = build: Build / Bones / Angles / Face
+  setup / Springs; Animate = move: Pose / Motion / Face / Deform / Stage; one docked panel; the map of every feature). The owner: "it's a
+  lot of mess ... can't fix it in 1 or 2 builds, I will come back to it later" -> do NOT start ORG-1 until asked. New features meanwhile:
+  no extra loose windows; check each one by CLICKING in the app (real mouse / keys) before sending a build, with pictures.
+- core/pilot.ts: PilotOpts (① Transform: moveX / Y / Z(wheel), strength, rot + rotLimit, scale by speed, face off / flip / turn, faceLeft;
+  ② Wave: Y / rot / scale ranges, wLen, wSpeed; ③ Motion: motion, mId / mKind lib|ffd, inPlace, trig move|click, mSpeed, reverse, click
+  play|loop; ④ Flock: leader, members, delay none|uniform|random, delayF), PuppetSet (lazy 0-100, start object|center, blend, opt
+  off|smooth|strong, half), 8 PILOT_TEMPLATES. pilotStart / pilotStep = the per-frame simulator (lazy mouse = exp smoothing, 2-frame
+  flip debounce, Turn = 6 frames through 0, rotate along the path / lean / full heading, wave eases in, motion own time from the mouse's
+  travel via travelAt / timeAt; walking along X only: the body = st.wx follows bodyAt (the motion's own baked t.x) so the standing foot
+  stays planted). flockDelays (seeded). takeClip = a take as ONE MClip (src {kind:"pilot"}, pin: 1, keys relative t.x / t.y, t.sx / t.sy
+  factor of t0, thinKeys RDP by Key optimization), cutUnder (Blend off), takeName "🕹 Pilot take N".
+- core/motionClips.ts: MSrc {kind:"pilot"}, MClip.pin (MUL props = recorded factor incl. a flip's negative sx; no crossfade over an
+  overlap); motionClipOps.alignClips skips pin clips (they keep ax / ay = where they were piloted from).
+- core/pilotRun.ts: pilotTarget (rig part -> its rig, free-bone char, else the object), startSession (per target: parent inverse,
+  flock delay, motion proxies baked once: rig bakeMClip at proj 90 / -90 (Flip / Turn) or its view (Off); free bones fbMotionKeys;
+  objects: FFD clip keys + a temp FFD layer), stepSession, showSession (values on the posed scene; "@mod:" props via writeVal; FFD temp
+  key), finishSession (one clip per target + the FFD layer with thinned keys), pilotPath (examples / tests).
+- ui/motionPilot.tsx: window "pilot" (Animate, tool 🕹 Ctrl+M, group Bones), Preview / Record arm, Space start / stop (capture keydown
+  while the tool is on or piloting), Esc / right-click cancel, wheel captured for Move Z, cursor from window pointermove (works over the
+  canvas), canvas click = click trigger; Puppet Settings box inside the window (not a second window); templates + 💾 (preset kind
+  "pilot"). Record extends the timeline 120 s while recording; the take is committed from the scene before (one undo step).
+- Timeline: the 🎥 Motion row now shows for ANY non-rig node with clips (was free-bone characters only); pilot bars purple (.mc-bar.pilot);
+  the clip window says what a pilot take is. Guide "an-pilot". Example 35 "pilot" (Ben's walk take right - stop - back; 5 Spring Library
+  butterflies flock 6 f apart). Tests: tests/unit/pilot.test.ts (13), pilotRun.test.ts (7, real Ben / free-bone Ben / butterflies / FFD).
+- Clicked in the app (Playwright, real mouse + keys; scratchpad mp1/click.cjs, flock.cjs): Ctrl+M, template, Record + Space + mouse +
+  Space = take 2 on the row, plays back, Preview + Esc keeps nothing, Record + Esc cancels, Ctrl+Z, flock of 5 = 5 takes, free-bone Ben.
+  Found + fixed by clicking: a Flock template left the follower list empty (now the selection fills it).
+- Not done / not tested: MP-2 (click actions on any property, head look-at, hand reach), MP-3 (path scrub, scenery); a real mouse /
+  tablet on the owner's PC; Move Z with a real wheel; the FFD path in the app (unit-tested only); Turn on a free-bone character (flips).
+
 ### TUTORIAL BOOK + FIX ROUND 2026-12-17 (owner: "create complete tutorials on all the features ... from Cartoon Animator" -> "Write all tutorials" -> "Fix tutorial bugs")
 - Tutorial book: tooner2/docs/tutorials (book.json + chapters/t1..t13.json + tN/shots.cjs screenshot scripts + pictures; shared helper
   docs/tutorials/lib.cjs puts the red marks on real buttons). Build: node scripts/tutorial-book.cjs docs/tutorials/book.json out.pdf

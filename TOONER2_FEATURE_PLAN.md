@@ -159,6 +159,10 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
 
 ### Phase E - Motion Pilot (puppeteering with the mouse)
 
+STATUS 2026-12-17: MP-1 built (E1 engine, E2 transform / face / wave / templates, E4 walk at mouse speed with flip, E5 Flock,
+E7 FFD clip by mouse) - see TOONER_PROJECT_NOTES.md "MP-1 MOTION PILOT". Still to do: E3 click actions on any property, E4 head
+look-at / hand reach, E5 path scrub, E6 scenery by mouse, E8.
+
 **E1. Mouse-driver engine** - M (needs A3 for recording as clips; keys work without it)
 - Per object a list of rules: input (cursor x / y, offset, speed, direction, distance, click / hold / release / double-click, wheel)
   -> shaping (range, curve, smoothing = lazy mouse, dead zone, invert) -> ANY keyable property.

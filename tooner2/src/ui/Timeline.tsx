@@ -135,7 +135,7 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
 const propsOf = (n: SceneNode, s?: Scene, selBones: string[] = [], allBones = false): PRow[] => {      // characters: their rows first, then the plain transform rows
   const base: PRow[] = PROPS.filter((p) => getProp(n, p.id) !== undefined), rig = s ? rigProps(s, n, selBones, allBones) : [];
   if (n.kind === "group" && n.children.length > 1 && (isBoneChar(n) || s?.anim?.tracks[n.id]?.[ORDER]?.length)) base.push({ id: ORDER, label: "⧉ Layer order", kind: "order" });      // P6 (CTA Motion Key Editor › Layer)
-  const fbc: PRow[] = !rig.length && s && isBoneChar(n) && mclipsOf(s, n.id).length ? [{ id: "mclip", label: "🎥 Motion", kind: "mclip", group: "Motion" }] : [];      // 3D-B: a free-bone character's 3D motion clips
+  const fbc: PRow[] = !rig.length && s && mclipsOf(s, n.id).length ? [{ id: "mclip", label: "🎥 Motion", kind: "mclip", group: "Motion" }] : [];      // 3D-B: a free-bone character's 3D motion clips
   return rig.length ? [...rig, ...base.map((p, i) => (i ? p : { ...p, group: "Group transform" }))] : [...fbc, ...base];
 };
 export const propLabel = (p: string) => PROPS.find((q) => q.id === p)?.label ?? (p.startsWith("face.") ? "Face: " + (FACE_KEYS.find((q) => q[0] === p.slice(5))?.[1] ?? p.slice(5)) : p.replace(/^rig\./, ""));

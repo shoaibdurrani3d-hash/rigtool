@@ -120,8 +120,8 @@ export function mclipLane(id: Id, k: LaneCtx, sel: string | null) {
     onContextMenu={(e) => { if (!MC().clip) return; e.preventDefault(); useMC.setState({ menu: { x: e.clientX, y: e.clientY, id: "", char: id, f: k.frameAt(e.clientX) } }); }}>
     {all.map((c, i) => { const w = Math.max(12, k.X(mend(c)) - k.X(c.at)), L = c.len / (c.speed ?? 1) * k.pxF, u0 = (c.u0 ?? 0) / (c.speed ?? 1) * k.pxF, fi = mfadeIn(all, i), pr = c.o?.proj;
       const loops = (c.loop ?? 1) + ((c.u0 ?? 0) / Math.max(1e-6, c.len)), lines: number[] = []; for (let q = 1; q < Math.ceil(loops - 1e-6); q++) { const x = q * L - u0; if (x > 2 && x < w - 2) lines.push(x); }
-      const label = `🎥 ${c.name}${pr !== undefined && c.src.kind !== "collect" ? ` · ${Math.round(pr)}°` : ""}${(c.loop ?? 1) > 1.01 ? ` · ×${+(c.loop ?? 1).toFixed(2)}` : ""}${Math.abs((c.speed ?? 1) - 1) > 0.005 ? ` · ${Math.round((c.speed ?? 1) * 100)}%` : ""}`;
-      return <div key={c.id} className={"mc-bar" + (c.id === sel ? " on" : "") + (c.src.kind === "collect" ? " col" : "")} data-mcbar={c.id} style={{ left: k.X(c.at), width: w }}
+      const label = `${c.src.kind === "pilot" ? "" : "🎥 "}${c.name}${pr !== undefined && c.src.kind !== "collect" ? ` · ${Math.round(pr)}°` : ""}${(c.loop ?? 1) > 1.01 ? ` · ×${+(c.loop ?? 1).toFixed(2)}` : ""}${Math.abs((c.speed ?? 1) - 1) > 0.005 ? ` · ${Math.round((c.speed ?? 1) * 100)}%` : ""}`;
+      return <div key={c.id} className={"mc-bar" + (c.id === sel ? " on" : "") + (c.src.kind === "collect" ? " col" : c.src.kind === "pilot" ? " pilot" : "")} data-mcbar={c.id} style={{ left: k.X(c.at), width: w }}
         title={`${c.name}: frames ${c.at} - ${mend(c) - 1} · speed ${Math.round((c.speed ?? 1) * 100)} % · loops ${+(c.loop ?? 1).toFixed(2)}${c.align && c.align !== "off" ? " · aligned by " + c.align : ""}\nDrag = move · right edge = ${MC().mode} (Ctrl = ${MC().mode === "loop" ? "speed" : "loop"}) · left edge = trim the start · gold dot = Blend in · double-click = Import 3D Motion · right-click = menu`}
         onPointerDown={(e) => dragClip(e, c, "move", k.pxF)} onDoubleClick={() => void editBand(c.char, c.id)}
         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); useMC.setState({ sel: c.id, menu: { x: e.clientX, y: e.clientY, id: c.id, char: c.char, f: k.frameAt(e.clientX) } }); }}>
@@ -207,7 +207,7 @@ export function MotionClipPanel() {
   const ed = (p: Partial<MClip>, l: string) => editClip(c, p, l), fixes = fixFrames(scene.anim?.tracks[c.char]).filter((q) => q.f >= c.at && q.f < mend(c));
   return <div className="mc-win" data-mcwin={c.id}>
     <div className="ced-row"><span>Name</span><input className="mc-name" value={c.name} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => ed({ name: e.target.value }, "rename")} /></div>
-    <p className="dim mc-from">{c.src.kind === "collect" ? "Collected clips (one clip)" : `${c.src.kind === "bvh" ? "BVH " + c.src.name : c.src.kind === "my" ? "★ My 3D motion " + c.src.name : c.src.d3 ? "3D library" : "Library"} · ${Math.round(c.o?.proj ?? 0)}°`} · on {scene.nodes[c.char]?.name}</p>
+    <p className="dim mc-from">{c.src.kind === "collect" ? "Collected clips (one clip)" : c.src.kind === "pilot" ? "🕹 Motion Pilot take (its place, turn, size and motion frames, recorded from the mouse)" : `${c.src.kind === "bvh" ? "BVH " + c.src.name : c.src.kind === "my" ? "★ My 3D motion " + c.src.name : c.src.d3 ? "3D library" : "Library"} · ${Math.round(c.o?.proj ?? 0)}°`} · on {scene.nodes[c.char]?.name}</p>
     <div className="row"><button className="mini" data-mcw="open" disabled={!baked(c)} onClick={() => void editBand(c.char, c.id)}>⚙ Open in Import 3D Motion</button></div>
     <h4 className="mc-h"><GuideButton id="an-mclips" />Time</h4>
     <div className="ced-row"><span>Starts at</span><Num cls="mc-at" v={c.at} min={0} set={(v) => ed({ at: Math.max(0, Math.round(v)) }, "move")} /><span className="dim">ends {mend(c) - 1}</span></div>

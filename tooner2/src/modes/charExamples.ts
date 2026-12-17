@@ -37,6 +37,9 @@ import { toLib3D } from "../core/lib3d";
 import { svgPartGroups } from "../core/charImport";
 import { groupNodes } from "../core/doc";
 import { makeBoneChar } from "../core/boneChar";
+import { PILOT_DEFAULT, PILOT_TEMPLATES, PUPPET_DEFAULT } from "../core/pilot";
+import { pilotPath } from "../core/pilotRun";
+import { SPRING_SAMPLES, addSpringSample } from "../core/springSamples";
 import { humanBones } from "../core/fbHuman";
 import { bakeFbClip } from "../core/fbMotion";
 import * as A3 from "../core/angle360Edit";
@@ -630,6 +633,23 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "3D-B - FREE-BONE BEN: his layers with bones (Animate › 🦴 Bone Editor › 🧍 Human body › Human bones from layer names: 16 bones in one body, red rings = end effectors).\nThree 3D motions put on him as clips (🎥 3D Motion…, drawn at Front 0): Walk x2 at 0, Wave at 48, Kneel Down at 74 - each bone turns as the 3D skeleton does on screen,\nlimbs toward the camera look shorter, the hip drops. Double-click a clip on the 🎥 Motion row to change it; 📷 Custom Rig GUI = the dummy in the 🤸 Motion Key Editor.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
     return { scene: applyPose(s, 10), select: id }; } },
+  { id: "pilot", title: "35 · Motion Pilot: Ben walks under the mouse and back (Walk by mouse movement, Flip), five butterflies follow a leader (Flock)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 150 } };
+    // Ben: a take recorded along a drawn mouse path (what 🕹 Motion Pilot › Walk under the cursor + ● Record makes): right, a stop, back
+    const a = addLayeredCharacter(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.2, y: s.frame.h * 0.98, sx: s.nodes[id].t.sx * 0.8, sy: s.nodes[id].t.sy * 0.8 } } } };
+    const L3 = toLib3D(LIB as unknown as MotionLib), walk = L3.anims.find((q) => q.id === "walk")!, W = s.frame.w;
+    const tw = PILOT_TEMPLATES.find((q) => q.id === "walk")!, ob = { ...PILOT_DEFAULT, ...tw.o }, sb = { ...PUPPET_DEFAULT, ...tw.set };
+    const bx = (i: number) => (i < 64 ? i * 9 : i < 76 ? 63 * 9 : (63 - (i - 76)) * 9);
+    s = pilotPath(s, [id], ob, sb, { kind: "lib", src: { kind: "lib", anim: walk }, id: "walk", name: "Walk" }, 0, 140, (i) => ({ x: W * 0.2 + bx(i), y: 300, wheel: 0, click: false })).scene;
+    // five butterflies (Props › Spring Library sample: wings flap on springs), Flock: the leader flies a loop, the others follow it 6 frames apart
+    const bf = SPRING_SAMPLES.find((q) => q.id === "butterfly")!, ids: Id[] = [];
+    for (let i = 0; i < 5; i++) { const r = addSpringSample(s, bf, W * 0.3 - i * 60, s.frame.h * 0.3 + (i % 2) * 30, 0.42 - i * 0.03); s = r.scene; s = { ...s, nodes: { ...s.nodes, [r.id]: { ...s.nodes[r.id], name: "Butterfly " + (i + 1) } } }; ids.push(r.id); }
+    const tf = PILOT_TEMPLATES.find((q) => q.id === "flock")!, of = { ...PILOT_DEFAULT, ...tf.o, face: "off" as const, leader: ids[0], members: ids.slice(1) }, sf = { ...PUPPET_DEFAULT, ...tf.set };
+    s = pilotPath(s, ids, of, sf, null, 0, 140, (i) => ({ x: W * 0.3 + i * 7, y: s.frame.h * 0.3 - Math.sin(i / 13) * 120, wheel: 0, click: false })).scene;
+    s = note(s, "MOTION PILOT (MP-1) - Animate › 🕹 Motion Pilot (Ctrl+M): the mouse puppets the selected character or object; ● Record + Space = ONE \"🕹 Pilot take\" clip on its 🎥 Motion row.\nBen: Walk under the cursor (Move X, Face Flip, Walk by mouse movement - his body follows the walk's steps, the standing foot stays planted). Butterflies: Flock, the leader flies, the others follow 6 frames apart.\nPlay it; select Ben, open 🕹 Motion Pilot, 👁 Preview, Space, move the mouse - or ● Record a new take further on.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }      // the note above the scene (not over Ben)
+    return { scene: applyPose(s, 40), select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

@@ -39,6 +39,7 @@ export function alignClips(s: Scene, charId: Id): Scene {
   let out = s; const order = byTime(mclipsOf(s, charId)); if (order.length < 2) return out;
   for (let i = 1; i < order.length; i++) {
     const list = byTime(mclipsOf(out, charId)), first = list[0], c = list.find((q) => q.id === order[i].id)!, prev = list.filter((q) => q.at < c.at || (q.at === c.at && list.indexOf(q) < list.indexOf(c))).pop();
+    if (c.pin) continue;      // MP-1: a pilot take stays where it was piloted
     if (!prev || !c.align || c.align === "off") { if (c.ax || c.av || c.ay) out = putMClips(out, mclipsOf(out).map((q) => (q.id === c.id ? { ...q, ax: undefined, ay: undefined, av: undefined } : q))); continue; }
     const sp = solo(out, prev, first), pe = mend(prev) - 1, vEnd = Number(getProp(poseNode(sp, sp.nodes[charId], pe), "rig.view") ?? 0), vSt = Number(getProp(poseNode(sp, sp.nodes[charId], prev.at), "rig.view") ?? 0);
     const av = (prev.av ?? 0) + (Number.isFinite(vEnd - vSt) ? vEnd - vSt : 0);

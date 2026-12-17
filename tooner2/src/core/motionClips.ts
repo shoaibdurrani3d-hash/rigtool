@@ -15,7 +15,7 @@ import { valueAt, type Key } from "./anim";
 export type MCurve = "linear" | "smooth" | "accelerate" | "decelerate" | "pausemove" | "momentum" | "damping" | "bounce" | "elastic" | "step";
 export const MCURVES: [MCurve, string][] = [["linear", "Linear"], ["smooth", "Smooth"], ["accelerate", "Accelerate"], ["decelerate", "Decelerate"], ["pausemove", "Pause and Move"], ["momentum", "Gain momentum before Move"], ["damping", "Damping"], ["bounce", "End in a Bounce"], ["elastic", "Elastic End"], ["step", "Step"]];
 export type MAlign = "off" | "feet" | "hip";
-export type MSrc = { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string };      // my = a saved ★ My 3D motion (3D-9)
+export type MSrc = { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string } | { kind: "pilot" };      // my = a saved ★ My 3D motion (3D-9); pilot = a 🕹 Motion Pilot take (MP-1)
 export const baked = (c: { src: MSrc }) => c.src.kind === "lib" || c.src.kind === "bvh";      // made from a 3D motion (it opens in Import 3D Motion)
 export interface MClip {
   id: string; char: Id; name: string; at: number;
@@ -26,6 +26,7 @@ export interface MClip {
   blendIn?: number; curve?: MCurve; strength?: number;      // join with the clip before
   align?: MAlign; foot?: "auto" | "L" | "R"; ax?: number; ay?: number; av?: number;      // Align with previous + the worked-out offsets
   cam?: [number, number];      // the frames whose camera keys it wrote (Camera Tracking)
+  pin?: 1;      // MP-1: a Motion Pilot take - its place (ax / ay) and size are its own (never re-aligned), it does not crossfade over an overlap
   fb?: 1;      // 3D-B: on a free-bone character (its bones' props "@mod:<modifier>|p.r_<bone>", core/fbMotion.ts)
 }
 export const FIX = "mfix.";
@@ -51,6 +52,7 @@ export function clipValue(c: MClip, p: string, f: number, base: number): number 
   const ks = c.keys[p]; if (!ks) return base;
   let o = ownAt(c, f); if (!o) o = f < c.at ? ownAt(c, c.at)! : ownAt(c, mend(c) - 1)!;
   const [lf, k] = o;
+  if (MUL.has(p) && c.pin) return base * kv(ks, lf);      // a pilot take: the size it recorded (a flip = a negative factor)
   if (MUL.has(p)) { const a = kv(ks, c.off), b = kv(ks, c.off + c.len), g = Math.abs(a) > 1e-9 ? b / a : 1; return base * (kv(ks, lf) / (Math.abs(a) > 1e-9 ? a : 1)) * Math.pow(g, k); }
   const v = kv(ks, lf), acc = ACC.has(p) ? kv(ks, c.off + c.len) - kv(ks, c.off) : 0;
   if (ADD.has(p)) return base + (c.ax !== undefined && p === "t.x" ? c.ax : 0) + (c.ay !== undefined && p === "t.y" ? c.ay : 0) + v - kv(ks, c.off) + acc * k;
@@ -76,7 +78,7 @@ export function curveAt(t0: number, c: MCurve = "smooth", st = 0.5): number {
 // the fade-in length: its Blend in, or the overlap with an older clip still playing when it starts (the longer)
 export function mfadeIn(list: MClip[], i: number): number {
   const c = list[i]; let n = c.blendIn ?? 0;
-  for (let j = 0; j < i; j++) { const o = list[j]; if (o.at < c.at && mend(o) > c.at) n = Math.max(n, Math.min(mend(o), mend(c)) - c.at); }
+  if (!c.pin) for (let j = 0; j < i; j++) { const o = list[j]; if (o.at < c.at && mend(o) > c.at) n = Math.max(n, Math.min(mend(o), mend(c)) - c.at); }
   return Math.min(n, mdur(c));
 }
 export const mweight = (list: MClip[], i: number, f: number) => { const fi = mfadeIn(list, i), c = list[i]; return fi > 0 ? curveAt((f - c.at + 1) / (fi + 1), c.curve, c.strength) : 1; };
