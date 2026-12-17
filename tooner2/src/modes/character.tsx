@@ -2,6 +2,7 @@
 // (person, animal, bird, insect, fish / snake); turn the character with the View slider (every view is a drawing: parts swap / morph per
 // view, the joints move per view, the draw order changes per view, the left side is the mirror); pose with the Bones tool (FK, IK on hands
 // / feet); give any part its drawing for a view ("start from neighbour" keeps the points, so turning morphs).
+import { View3D, openView3D } from "../ui/view3d";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../ui/store";
 import { fitFrame } from "../ui/actions";
@@ -605,7 +606,7 @@ function StageBox({ id, rig }: { id: Id; rig: Rig }) {
     {!sc.world?.on ? <><p className="dim">No 3D world in this scene.</p><button className="mini char-make-world" onClick={() => S().setScene(applyWorldTemplate(S().doc.scene, "w-street"), "3D street")}>Make a 3D street</button></> : <>
       <label className="prop chk"><input type="checkbox" className="char-stage-on" checked={!!st?.on} onChange={(e) => (e.target.checked ? turnOn() : setSt({ on: false }, "Leave the 3D world"))} /><span>Stand in the 3D world</span></label>
       {st?.on ? <>
-        <p className="dim">Stage tool (G): drag it on the ground, Shift + drag to turn it. Its view comes from the camera and where it faces.</p>
+        <p className="dim">Stage tool (G): drag it on the ground, Shift + drag to turn it. Its view comes from the camera and where it faces. <button className="mini char-v3d" title="🧊 3D View (Alt+V): the stage from above - drag the blue arrow for depth" onClick={openView3D}>🧊 3D View</button></p>
         <Range k="stage-x" label="Ground X" v={st.x} min={-4000} max={4000} on={(v) => setSt({ x: v }, "Stage X", "stx:" + id)}  p="rig.stage.x" />
         <Range k="stage-z" label="Ground Z (away)" v={st.z} min={-4000} max={8000} on={(v) => setSt({ z: v }, "Stage Z", "stz:" + id)}  p="rig.stage.z" />
         <Range k="stage-h" label="Facing (deg)" v={((st.h % 360) + 360) % 360} min={0} max={359} on={(v) => setSt({ h: v }, "Facing", "sth:" + id)}  p="rig.stage.h" />
@@ -650,7 +651,8 @@ registerEditors("character", [
   { id: "spr", title: "Sprite Editor", icon: "🖐", guide: "ch-sprite", Body: () => <SpriteEditorPanel />, tool: false, at: "right", off: [-120, 80], rail: true, w: 470, h: 780 },      // 3D-7: CTA's Sprite Editor (hands / feet drawings, sprite keys, Auto by angle) - Alt+S
   { id: "hpose", title: "Hand Pose Editor", icon: "✋", guide: "ch-handpose", Body: () => <HandPosePanel />, tool: false, at: "right", off: [-90, 100], rail: true, w: 420, h: 640 },      // 3D-7: CTA's Hand Pose Editor for sprite hands - Alt+H
   { id: "lay", title: "Layer Editor", icon: "⧉", guide: "ch-layer", Body: () => <LayerEditorPanel />, tool: false, at: "right", off: [-60, 120], rail: true, w: 380, h: 640 },      // 3D-8: CTA's Layer Editor (layer keys) - Alt+L
-  { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },      // 3D-4: the picked motion clip
+  { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
+  { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)      // 3D-4: the picked motion clip
   { id: "h360", title: "360 Head Creator", icon: "🔄", guide: "ch-head360", Body: () => <Head360Panel />, at: "left", w: 340, h: 680 },      // F2: its canvas tool is the 🔄 tool
   { id: "a360", title: "360 Angle Creator", icon: "🔄", guide: "ch-angle360", Body: () => <Angle360Panel />, at: "left", off: [18, 18], w: 560, h: 780 },      // 3D-A: every part's angle pad; its canvas tool is the a360 tool
   { id: "fas", title: "Facial Animation Setup", icon: "🙂", guide: "ch-facesetup", Body: () => <FaceSetupPanel />, at: "left", off: [26, 26], w: 360, h: 700 },      // F3: its canvas tool is the 🙂 tool
@@ -705,7 +707,7 @@ const CHAR_EXAMPLES = [
   { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)" },
   { id: "m3body", title: "26 · Body tab + toe bones: toe roll in a walk, an uphill walk (offsets), walking toward the camera (Z 600)" },
   { id: "a360", title: "27 · 360 Angle Creator: each part's drawing per angle - Ben kneeling, the far foot fixed at its point" },
-  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top" },  { id: "mke", title: "29 · Motion Key Editor: Ben squats and reaches - hands / feet locked (red keys, straight) vs not locked (grey, arcs)" },  { id: "sprites", title: "30 · Sprite Editor + Hand Pose: Ben punches (a Fist key), waves (Auto Hand Flip: his palm), thumbs up (library hand)" },  { id: "layers", title: "31 · Layer Editor: Ben puts his hands behind his back (a Bottom key), then crosses his arms and swaps the top one" },  { id: "bonehands", title: "32 · Bone hands: Ben's right hand closes smoothly into a fist and points; the left waves open" },
+  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top" },  { id: "mke", title: "29 · Motion Key Editor: Ben squats and reaches - hands / feet locked (red keys, straight) vs not locked (grey, arcs)" },  { id: "sprites", title: "30 · Sprite Editor + Hand Pose: Ben punches (a Fist key), waves (Auto Hand Flip: his palm), thumbs up (library hand)" },  { id: "layers", title: "31 · Layer Editor: Ben puts his hands behind his back (a Bottom key), then crosses his arms and swaps the top one" },  { id: "bonehands", title: "32 · Bone hands: Ben's right hand closes smoothly into a fist and points; the left waves open" },  { id: "mymotions", title: "33 · 3D-9: Ben walks and turns from front to side (projection keys); Ben's kneel saved and put on a short kid (retargeted)" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)

@@ -2,6 +2,7 @@
 // 🦴 Bone Editor (free bones + pins on any object or part), 🤸 Pose bones (FK / IK / move / stretch keys), 🌀 Spring Editor (spring
 // groups, presets, templates, a Null + live drag), 🎭 Character Mask (a picture cut into parts by painted masks). The timeline (under
 // the canvas) plays it all; scrubbing, playback and export agree.
+import { View3D } from "../ui/view3d";
 import { GuideButton } from "../ui/guideView";
 import { useApp } from "../ui/store";
 import { ffdTool, FfdPanel } from "../ui/ffdEditor";
@@ -45,6 +46,7 @@ registerEditors("animate", [
   { id: "hpose", title: "Hand Pose Editor", icon: "✋", guide: "ch-handpose", Body: () => <HandPosePanel />, tool: false, at: "right", off: [-90, 100], rail: true, w: 420, h: 640 },      // 3D-7: CTA's Hand Pose Editor for sprite hands - Alt+H
   { id: "lay", title: "Layer Editor", icon: "⧉", guide: "ch-layer", Body: () => <LayerEditorPanel />, tool: false, at: "right", off: [-60, 120], rail: true, w: 380, h: 640 },      // 3D-8: CTA's Layer Editor (layer keys) - Alt+L
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
+  { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)
   { id: "fclib", title: "Facial Clip Library", icon: "🎬", guide: "an-fcliplib", Body: () => <FClipLibraryPanel />, tool: false, at: "right", off: [-66, 54], rail: true, w: 310, h: 600 },
   // P2: the Layer Manager is a window, not a tool (floating on the right of the canvas; 🗂 on the rail; opens with the Bone Editor the first time)
   { id: "lmgr", title: "Layer Manager", icon: "🗂", guide: "layer-manager", Body: () => <LayerManagerPanel />, tool: false, at: "right", rail: true, opensWith: ["fbones"], w: 320, h: 600 },

@@ -2497,6 +2497,47 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### 3D-9 2026-12-17: Save + retarget, multi-angle, 3D View, FBX import (owner: "Start 3D-9, show me the mockup first" -> "Build 3D-9"; mockup tests/browser/mockups-3d9.html, built in its order)
+- ★ My 3D motions (core/myMotions.ts): a clip -> a preset of the new kind "m3" (User Created, a JSON file per motion; Export / Import as
+  other presets). Saved = the clip collected alone (fixes, trims, loops, speed, joins baked in: myMotionOf in ui/motionClipUI.tsx runs
+  collectMClips on a copy) and written WITHOUT the character's ids: a bone = "@<slot>" (3D-L boneMap) or "#<bone name>", a part =
+  "<bone ref>/<n>" (n-th part on that bone) or "~<layer name>"; rig.lock / rig.lay strings mapped the same way. Groups (Save checkboxes,
+  groupOf): body / head (hx, hy, face e / k / d, lip) / hands (fc, hf, sprite keys of hand parts) / layers (lay, lock, pins, other part
+  sprites) / cam (the clip's projection keys). Kept: leg (thigh + shin rest) and arm (upper arm + forearm) lengths of the character.
+- Retarget (clipFromMotion): a clip of src kind "my" (MSrc gains it; baked() = made from a 3D motion): bone turns as they are; rig.root.*,
+  t.x / t.y (clip moves), rig.mx / my and foot lock points x leg ratio, hand lock points x arm ratio; parts by slot / name; missing ones
+  skipped and named (the status line). Paste (Ctrl+V) of a saved / collected clip onto another character retargets the same way.
+- UI: right-click a clip › ★ Save to My 3D motions… (the 🎞 window opens at its ★ Save section, lit up: name, 5 checkboxes, ★ Save,
+  ⬇ Export file…); Pose › Animation 3D › third tab ★ My 3D motions (tiles: click = a clip on the selected character at the playhead,
+  drag onto a character = that one - dragDrop ref "my:<id>"; ✕ delete, ⬇ export, ⬆ Import file). "My files" renamed "Imported (BVH / FBX)".
+- Multi-angle A: projection keys in a clip = M3Opts.pk (own frames -> deg). applyMotion3D: projAt uses o.pk (frame - start) when no 3D
+  camera row keys; the view is keyed every frame while pk is on. bakeMClip: with pk all loops are baked (clip loop 1) so the keys run across
+  passes; clipValue's per-pass view carry-over leaves the projection change out. 🎞 window ◆ Projection section (angle at the playhead,
+  ◆ Projection key, ✕ Remove, Clear all, key list); gold diamonds on the clip bar. Saved / collected clips: no projection keys.
+- Multi-angle B: right-click › ⧉ Multi-angle copies… (popup: -135..180, a flipped copy): duplicateNodes copies side by side (1.6 x its
+  width), each with the clip re-baked at its projection. doc.ts duplicateNodes now also maps a character's part-keyed maps (bh, hf,
+  sprite, flip, a360, fc) to the copied parts (bone hands were lost on copies before).
+- 🧊 3D View (ui/view3d.tsx; window "v3d" in Character + Animate, rail button, Alt+V - V is Select; button in Character › 3D stage):
+  the stage from above turned so the camera looks up the window (frustum wedge, props by footprint: building w x d, tent, bench, cards;
+  roads / fences by their line, lakes by shape), stage characters as dots + heading; fitted to the area around the characters (to 2000
+  past the farthest). Drag dot = X / Z; blue arrow = depth along the camera; wheel over a dot = depth 50 (Shift 250). A key when Auto-key /
+  keyed / the 🎞 clip window is open (store autoKey + an explicit key for the window case).
+- FBX (core/fbx.ts): binary (7.x, 32 / 64-bit offsets, zlib arrays through DecompressionStream) and text FBX -> nodes; Models (not mesh /
+  camera / light) with a LimbNode below them, their Lcl Translation / Rotation curves (first layer of the first stack), PreRotation /
+  PostRotation, rotation order -> the same joints + frames a BVH gives (OFFSET = rest translation, position channels only where it moves,
+  rotation as Z Y X; scaling ignored - fitted by leg length), 30 fps sampled. motion3d: bvhToClip = parsedToClip(parseBvh(text));
+  fingerOf matches finger joints (Mixamo LeftHandIndex1-3/4, Unreal index_01_l, CC_Base_L_Index1, Blender f_index.01.L / thumb.01.L);
+  BvhClip.fc["L.index"] = per frame the 3 joint bends (wrist / knuckles / tip polyline, minus the rest pose, /90 deg). applyMotion3D
+  (fingerKeys): a bone hand -> rig.fc.<part>.<finger> (mean x 100) + .1/.2/.3 joint offsets every 2 frames; a sprite hand -> the drawing of
+  its set whose name is the nearest gesture (hold keys, only on change). Flip swaps L / R.
+- Guides: an-mymotions, an-multiangle, an-3dview (+ m3-lib: the three tabs, FBX). Example 33 (mymotions): Ben's walk turning 0 -> 90 with
+  2 projection keys; Ben's Kneel Down saved and put on a short stick kid at 30 (retargeted x0.27).
+- Tests: myMotions (3: generic keys, back on Ben = same, on the kid hip drop x leg ratio, skipped parts named, projection keys + 2 loops),
+  fbx (3: finger names; text + binary FBX = the BVH positions, finger bends; finger keys on Ben's bone hand). Related files 48 tests pass.
+  App check (Playwright): example 33 views 0 / 45 / 90 / 90 at 0 / 10 / 20 / 36, 2 diamonds, menu Save -> preset saved, ★ tile -> a clip on
+  the kid, Multi-angle copies -> Ben -45° / Ben 45°, FBX file -> 40 finger props on Ben (example 32), 3D View drag moves Ground Z.
+  Not tested: a real Mixamo / ActorCore / Unreal FBX file (built test files only), the desktop app's preset folder, the wheel in the 3D View.
+
 ### 3D-A finish round 2026-12-16 (owner: "Start 3D-A 360 Angle Creator, show me the mockup first" - 3D-A was already built on 12-14; MY MISS: I asked the owner to choose instead of carrying on with what was left of it - owner: "aren't you making all the features I send you from cartoon animator?" -> I follow the plan and only ask what is really theirs; mockup tests/browser/mockups-3da-finish.html -> "Build 3D-A finish")
 - Pose check today (7 poses x 5 views): open problems left were Arms up 90 (arm over the face) and Sit 180 (white gaps at the thigh tops);
   #11 walk contact 135, #13 arms up 135 / 180 and the Sit 135 far elbow already looked right.

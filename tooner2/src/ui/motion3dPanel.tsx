@@ -19,7 +19,8 @@ import { capturePose, libPoseRig, myPoseRig, type LibAnim, type MotionLib } from
 import { autoMap, between, boneMap, drivenBones, STD, STD_NAME } from "../core/boneMap";
 import { addToeBones, missingToes } from "../core/toes";
 import { bipedBones, boneTip, ikChain, poseBones, restAt, rigOf, setRig, withPins, type Rig } from "../core/rig";
-import { applyMotion3D, bvhToClip, CAM3, clearMotion3D, dummy3D, M3_DEFAULT, reduceKeys, sourceName, type BvhClip, type M3Band, type M3Opts, type M3Source } from "../core/motion3d";
+import { parseFbx, fbxToParsed } from "../core/fbx";
+import { applyMotion3D, bvhToClip, parsedToClip, CAM3, clearMotion3D, dummy3D, M3_DEFAULT, reduceKeys, sourceName, type BvhClip, type M3Band, type M3Opts, type M3Source } from "../core/motion3d";
 import type { Id, Scene } from "../core/types";
 import { keyRigChanges, useBones } from "./boneTool";
 import { recState } from "./motionRec";
@@ -32,12 +33,14 @@ import { charOf } from "../core/rig";
 import { sourceLen } from "../core/motion3d";
 import { mclipsOf, mend, putMClips, type MClip, type MSrc } from "../core/motionClips";
 import { bakeMClip, dropMClip, settleClips } from "../core/motionClipOps";
-import { presetsOf, usePresetList } from "./presetStore";
+import { deletePreset, exportPreset, importPresets, presetsOf, usePresetList } from "./presetStore";
+import { applyMyMotion } from "./motionClipUI";
+import { motionInfo, type MyMotion } from "../core/myMotions";
 import { USER_CAT, type Preset } from "../core/presets";
 
 const S = () => useApp.getState();
 type Tab = "proj" | "body" | "hand" | "bones";
-type Src = "lib" | "mine" | "file";
+type Src = "lib" | "mine" | "file" | "my";
 type Sess = { band: string; isNew: boolean; before: Scene };
 export const useM3 = create<{ open: boolean; ids: Id[]; src: M3Source | null; o: M3Opts; tab: Tab; srcTab: Src; sess: Sess | null; range: [number, number]; turns: boolean; note: string;
   wid: { x: number; y: number; fold: boolean; psi: number; ik: boolean }; rec: { rate: number; countIn: boolean; loop: boolean; reduce: number; state: "" | "count" | "run" };
@@ -50,6 +53,15 @@ export const loadLib = async () => { if (!libCache) { const [l, t] = await Promi
 const MINE = "t2.m3mine";
 const loadMine = (): BvhClip[] => { try { return JSON.parse(localStorage.getItem(MINE) || "[]") as BvhClip[]; } catch { return []; } };
 const saveMine = (l: BvhClip[]) => { try { localStorage.setItem(MINE, JSON.stringify(l)); } catch { S().say("Your motions are too big to keep on this computer (the newest one stays until you close)"); } };
+// 3D-9 a motion file: BVH (text) or FBX (binary / text: Mixamo, ActorCore, Unreal, Blender) -> a clip + what was found
+async function readMotionFile(f: File): Promise<{ clip: BvhClip; missing: string[]; note: string }> {
+  const name = f.name.replace(/\.[^.]+$/, "");
+  if (/\.fbx$/i.test(f.name)) { const P = fbxToParsed(await parseFbx(await f.arrayBuffer())); const r = parsedToClip(P, name); r.clip.from = "fbx";
+    const fg = Object.keys(r.clip.fc ?? {}), nL = fg.filter((k) => k.startsWith("L.")).length, nR = fg.filter((k) => k.startsWith("R.")).length;
+    return { ...r, note: `Imported ${f.name}: ${r.clip.n} frames (24 fps), ${P.nJoints} joints. ${r.missing.length ? "Not found: " + r.missing.join(", ") + " (those bones keep their pose)." : "Every body joint found."} ${fg.length ? `Fingers: left ${nL}, right ${nR} → bone hand curls (sprite hands: the nearest gesture).` : "No finger joints."}` }; }
+  const r = bvhToClip(await f.text(), name), fg = Object.keys(r.clip.fc ?? {}).length;
+  return { ...r, note: (r.missing.length ? `Imported ${r.clip.n} frames - not found: ${r.missing.join(", ")} (those bones keep their pose)` : `Imported ${r.clip.n} frames, every joint found`) + (fg ? ` · ${fg} fingers → hands` : "") };
+}
 const bandsOf = (s: Scene, id: Id): M3Band[] => rigOf(s.nodes[id])?.m3?.bands ?? [];
 const camKeys = (s: Scene, id: Id) => (s.anim?.tracks[id]?.[CAM3] ?? []) as Key[];
 const resolve = (b: { src: M3Band["src"] }): M3Source | null => b.src.kind === "lib" ? (() => { const a = (libCache ? (b.src.d3 ? toLib3D(libCache.lib) : libCache.lib).anims.find((q) => q.id === b.src.id) : undefined) ?? myAnimsNow().find((q) => q.id === b.src.id); return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
@@ -60,13 +72,13 @@ const is3D = (a: LibAnim) => a.keys.some(([, k]) => !!k.d3);      // G3a: a moti
 const newBandId = () => "mc" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 // 3D-4: what a clip was made from, and that source again (null = gone, or a collected clip)
 const refOf = (src: M3Source): MSrc => (src.kind === "lib" ? { kind: "lib", id: src.anim.id, ...(is3D(src.anim) ? { d3: true } : {}) } : { kind: "bvh", id: src.clip.id, name: src.clip.name });
-const resolveClip = (c: MClip): M3Source | null => (c.src.kind === "collect" ? null : resolve({ src: c.src }));
+const resolveClip = (c: MClip): M3Source | null => (c.src.kind === "collect" || c.src.kind === "my" ? null : resolve({ src: c.src }));
 const clipOf = (s: Scene, id: string) => mclipsOf(s).find((c) => c.id === id);
 export const clipSource = async (c: MClip): Promise<M3Source | null> => { await loadLib(); return resolveClip(c); };
 // a motion clip made again from its 3D motion (after toe bones / bone mapping changed): its place, trims, speed, loops, joins kept
 export function rebakeClip(s: Scene, c: MClip, o: M3Opts = c.o!, src = resolveClip(c)): Scene {
   if (!src || !o) return s; const without = putMClips(s, mclipsOf(s).filter((q) => q.id !== c.id)), n = bakeMClip(without, c.char, src, c.src, o, c.at, c.name); if (!n) return s;
-  const keep = n.full === c.full ? { off: c.off, len: c.len, u0: c.u0, loop: c.loop, speed: c.speed } : {};
+  const keep = n.full === c.full ? { off: c.off, len: c.len, u0: c.u0, loop: c.loop, speed: c.speed } : { speed: c.speed, loop: Math.max(1 / Math.max(1, n.full), (c.len * (c.loop ?? 1)) / Math.max(1, n.full)) };      // 3D-9: projection keys bake the loops in (or out): the same length on the timeline
   return putMClips(without, [...mclipsOf(without), { ...n, ...keep, id: c.id, name: c.name, align: c.align, foot: c.foot, curve: c.curve, strength: c.strength, blendIn: c.blendIn, cam: c.cam, t0: c.t0, pre: c.pre }]);
 }
 const rebakeAll = (s: Scene, id: Id): Scene => { let out = s; for (const c of mclipsOf(s, id)) out = rebakeClip(out, c); return settleClips(out, id); };
@@ -92,7 +104,7 @@ export function pickSource(src: M3Source) { useM3.setState({ src }); startSessio
 export async function editBand(charId: Id, bandId: string) {
   await loadLib(); if (useM3.getState().sess) cancelSession();
   const c = clipOf(S().doc.scene, bandId);
-  if (c) { const src = resolveClip(c); if (!src || !c.o) { S().say(c.src.kind === "collect" ? `"${c.name}" is a collected clip: change it on the timeline (speed, loops, blend, align, Break, Flatten) - it has no one 3D motion to open` : `The 3D motion of this clip (${c.name}) is not here any more - import the BVH again, or keep the clip as it is`); return; }
+  if (c) { const src = resolveClip(c); if (!src || !c.o) { S().say(c.src.kind === "my" ? `"${c.name}" is a ★ My 3D motion (saved, retargeted): change it on the timeline (speed, loops, blend, align, Break, Flatten) or in the 🎞 Motion clip window` : c.src.kind === "collect" ? `"${c.name}" is a collected clip: change it on the timeline (speed, loops, blend, align, Break, Flatten) - it has no one 3D motion to open` : `The 3D motion of this clip (${c.name}) is not here any more - import the BVH again, or keep the clip as it is`); return; }
     useM3.setState({ open: true, ids: [charId], src, o: { ...c.o, start: c.at, loops: Math.max(1, Math.round(c.loop ?? 1)), speed: c.speed ?? 1, blend: c.blendIn ?? 0 }, tab: "proj" }); if (S().mode === "character") wm.open("m3d"); if (S().tool !== "bones") S().setTool("bones");
     startSession(bandId); schedule(); return; }
   const b = bandsOf(S().doc.scene, charId).find((q) => q.id === bandId); if (!b) return;
@@ -234,7 +246,9 @@ export function toggleLink() { const st = useM3.getState(); if (st.sess) { cance
 // drag a motion of the grid onto a character on the canvas = the window opens linked to that character with that motion
 onDragDrop({
   hover(d, a) { if (d.kind !== "m3" || !a.canvas) return null; const c = m3CharAt(a.wx, a.wy, a.zoom); return c ? `→ ${S().doc.scene.nodes[c]?.name}: Import 3D Motion (linked)` : "drop it on a character"; },
-  drop(d, a) { if (d.kind !== "m3" || !a.canvas) return false; const c = m3CharAt(a.wx, a.wy, a.zoom); if (!c) return true; void loadLib().then(() => { const src = srcById(d.ref); if (src) open3DMotion([c], src); }); return true; },
+  drop(d, a) { if (d.kind !== "m3" || !a.canvas) return false; const c = m3CharAt(a.wx, a.wy, a.zoom); if (!c) return true;
+    if (d.ref.startsWith("my:")) { const p = presetsOf<MyMotion>("m3").find((q) => q.id === d.ref.slice(3)); if (p) applyMyMotion(c, p.id, p.name, p.data); return true; }      // 3D-9 a ★ My 3D motion: a clip, retargeted
+    void loadLib().then(() => { const src = srcById(d.ref); if (src) open3DMotion([c], src); }); return true; },
 });
 function m3CharAt(wx: number, wy: number, zoom: number): Id | null {
   const sc = S().doc.scene, h = hitTest(sc, wx, wy, 8 / zoom), c = h ? charOf(sc, h) : null; if (c && rigOf(c)) return c.id;
@@ -346,10 +360,9 @@ export function Import3DPanel() {
   const base = sess?.before ?? sc, keyed = camKeys(base, id), hasKey = keyed.some((k) => k.f === frame), proj = camAt(base, id, frame, o.proj);
   const editing = sess && !sess.isNew ? clipOf(sess.before, sess.band) ?? bandsOf(sess.before, id).find((b) => b.id === sess.band) : null, len = src ? sourceLen(src) : 0;
   const importFile = async (f: File) => {
-    if (/\.fbx$/i.test(f.name)) { useM3.setState({ note: "FBX comes with 3D-9. Export the motion as BVH (Mixamo, Blender, Cascadeur can) and import that." }); return; }
-    try { const r = bvhToClip(await f.text(), f.name.replace(/\.[^.]+$/, "")); if (r.clip.n < 2 || !r.clip.j.hips) { useM3.setState({ note: `"${f.name}" has no usable motion (no hips joint found)` }); return; }
-      const l = [r.clip, ...loadMine().filter((m) => m.name !== r.clip.name)]; saveMine(l); useM3.setState({ note: r.missing.length ? `Imported ${r.clip.n} frames - not found: ${r.missing.join(", ")} (those bones keep their pose)` : `Imported ${r.clip.n} frames, every joint found` }); if (useM3.getState().sess) cancelSession(); pickSource({ kind: "bvh", clip: r.clip });
-    } catch { useM3.setState({ note: `Could not read "${f.name}" as a BVH file` }); }
+    try { const r = await readMotionFile(f); if (r.clip.n < 2 || !r.clip.j.hips) { useM3.setState({ note: `"${f.name}" has no usable motion (no hips joint found)` }); return; }
+      const l = [r.clip, ...loadMine().filter((m) => m.name !== r.clip.name)]; saveMine(l); useM3.setState({ note: r.note }); if (useM3.getState().sess) cancelSession(); pickSource({ kind: "bvh", clip: r.clip });
+    } catch { useM3.setState({ note: `Could not read "${f.name}" as a ${/\.fbx$/i.test(f.name) ? "FBX" : "BVH"} file` }); }
   };
   const setPlay = (p: Partial<typeof play>) => useM3.setState((q) => ({ play: { ...q.play, ...p } }));
   const [ra, rb] = sess ? range : [0, sc.anim?.frames ?? 120];
@@ -506,31 +519,33 @@ function Bands({ id }: { id: Id }) {
 let poseClip: ReturnType<typeof capturePose> | null = null;
 export function Anim3DCards({ id }: { id: Id }) {
   const [data, setData] = useState(libCache), [q, setQ] = useState(""), [cat, setCat] = useState(""), [mine, setMine] = useState(loadMine), srcTab = useM3((x) => x.srcTab), src = useM3((x) => x.src), file = useRef<HTMLInputElement>(null);
-  const wid = useM3((x) => x.wid), rec = useM3((x) => x.rec), setRec = (p: Partial<typeof rec>) => useM3.setState((s) => ({ rec: { ...s.rec, ...p } })), mine3 = usePresetList<LibAnim>("anim");
+  const my3 = usePresetList<MyMotion>("m3"), wid = useM3((x) => x.wid), rec = useM3((x) => x.rec), setRec = (p: Partial<typeof rec>) => useM3.setState((s) => ({ rec: { ...s.rec, ...p } })), mine3 = usePresetList<LibAnim>("anim");
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
   const importFile = async (f: File) => {
-    if (/\.fbx$/i.test(f.name)) { S().say("FBX comes with 3D-9 - export the motion as BVH and import that"); return; }
-    try { const r = bvhToClip(await f.text(), f.name.replace(/\.[^.]+$/, "")); if (r.clip.n < 2 || !r.clip.j.hips) { S().say(`"${f.name}" has no usable motion (no hips joint found)`); return; }
-      const l = [r.clip, ...mine.filter((m) => m.name !== r.clip.name)]; setMine(l); saveMine(l); useM3.setState({ srcTab: "mine", note: r.missing.length ? `Imported ${r.clip.n} frames - not found: ${r.missing.join(", ")}` : `Imported ${r.clip.n} frames, every joint found` }); open3DMotion([id], { kind: "bvh", clip: r.clip });
-    } catch { S().say(`Could not read "${f.name}" as a BVH file`); }
+    try { const r = await readMotionFile(f); if (r.clip.n < 2 || !r.clip.j.hips) { S().say(`"${f.name}" has no usable motion (no hips joint found)`); return; }
+      const l = [r.clip, ...mine.filter((m) => m.name !== r.clip.name)]; setMine(l); saveMine(l); useM3.setState({ srcTab: "mine", note: r.note }); open3DMotion([id], { kind: "bvh", clip: r.clip });
+    } catch { S().say(`Could not read "${f.name}" as a ${/\.fbx$/i.test(f.name) ? "FBX" : "BVH"} file`); }
   };
   const CH = ["Locomotion", "Walk & Run Styles", "Action & Fight", "Sports Loops", "Dance", ...(mine3.length ? [USER_CAT] : [])], LAB: Record<string, string> = { "Walk & Run Styles": "Walk & Run", "Sports Loops": "Sports" };
   const all = data ? [...toLib3D(data.lib).anims, ...mine3.map(myAnim)] : [], cats = [...new Set(all.map((a) => a.cat))], ql = q.trim().toLowerCase(), shown = all.filter((a) => (!cat || a.cat === cat || (cat === "__own" && a.own)) && (!ql || (a.n + " " + a.cat + " " + a.id).toLowerCase().includes(ql)));
   const copy = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; poseClip = capturePose(r); S().say("Pose copied - go to another frame (or character) and Paste"); };
   const paste = () => { if (!poseClip) { S().say("Copy a pose first"); return; } const c = poseClip, s0 = S().doc.scene; let s1 = setRig(s0, id, (r) => ({ ...myPoseRig(r, { id: "", n: "", cat: "", native: c }), pins: r.pins }));      /* 3D-L: by slot (any skeleton) */ if (useBones.getState().autoKey) s1 = keyRigChanges(s0, s1, id, S().frame, true); S().setScene(s1, "Paste pose"); };
-  const tile = (key: string, ref: string, name: string, sub: string, thumb: string | undefined, onPick: () => void, on: boolean, extra?: React.ReactNode) => <div key={key} data-m3={key} className={"m3-tile" + (on ? " on" : "")} title={`${name} · ${sub}\\nClick (or drag onto the character) = Import 3D Motion, linked`} onClick={onPick}
-    onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; dragStart(e, { kind: "m3", ref }, name, "🎥"); }}>{thumb ? <img src={thumb.startsWith("data:") ? thumb : "data:image/png;base64," + thumb} alt="" draggable={false} /> : <i className="m3-bvh">BVH</i>}<span className="m3-3dbadge">3D</span><b>{name}</b><em>{sub}</em>{extra}</div>;
+  const tile = (key: string, ref: string, name: string, sub: string, thumb: string | undefined, onPick: () => void, on: boolean, extra?: React.ReactNode, badge = "BVH") => <div key={key} data-m3={key} className={"m3-tile" + (on ? " on" : "")} title={`${name} · ${sub}\\nClick (or drag onto the character) = Import 3D Motion, linked`} onClick={onPick}
+    onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; dragStart(e, { kind: "m3", ref }, name, "🎥"); }}>{thumb ? <img src={thumb.startsWith("data:") ? thumb : "data:image/png;base64," + thumb} alt="" draggable={false} /> : <i className="m3-bvh">{badge}</i>}<span className="m3-3dbadge">3D</span><b>{name}</b><em>{sub}</em>{extra}</div>;
   return <>
     <div className="ced-card m3-libcard"><h4><GuideButton id="m3-lib" />3D Motions <span className="ced-h-note">click or drag onto the character</span></h4>
-      <div className="ced-seg m3-srctab">{([["lib", "Library"], ["mine", "My files"]] as [Src, string][]).map(([k, l]) => <button key={k} data-src={k} className={srcTab === k ? "on" : ""} onClick={() => useM3.setState({ srcTab: k })}>{l}</button>)}</div>
+      <div className="ced-seg m3-srctab">{([["lib", "Library"], ["mine", "Imported (BVH / FBX)"], ["my", `★ My 3D motions${my3.length ? " " + my3.length : ""}`]] as [Src, string][]).map(([k, l]) => <button key={k} data-src={k} className={srcTab === k ? "on" : ""} onClick={() => useM3.setState({ srcTab: k })}>{l}</button>)}</div>
       {srcTab === "lib" ? <>
         <input className="m3-search" placeholder="Search: walk, turn, sit…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
         <div className="m3-chips"><button className={!cat ? "on" : ""} onClick={() => setCat("")}>All {all.length}</button><button data-cat="__own" className={cat === "__own" ? "on" : ""} title="Our own true 3D motions (3D-L): turns, walks made for a camera, kneel / sit, dance, gestures" onClick={() => setCat("__own")}>★ Ours {all.filter((a) => a.own).length}</button>{CH.filter((c) => cats.includes(c)).map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{LAB[c] ?? c}</button>)}
           <select className="m3-catmore" value={CH.includes(cat) || cat === "__own" ? "" : cat} onChange={(e) => setCat(e.target.value)}><option value="">More…</option>{cats.filter((c) => !CH.includes(c)).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
         <div className="m3-grid">{!data ? <p className="dim">Loading the 3D motions…</p> : shown.slice(0, 60).map((a) => tile(a.id, a.id, a.n, `${a.cat} · ${a.len} f`, data.thumbs["a:" + a.id] ?? (a.own ? ownThumb(a) : undefined), () => open3DMotion([id], a), src?.kind === "lib" && src.anim.id === a.id))}</div>
         {shown.length > 60 ? <p className="dim">{shown.length - 60} more: search or pick a category</p> : null}
-      </> : <div className="m3-grid">{mine.length ? mine.map((c) => tile(c.id, "bvh:" + c.id, c.name, `BVH · ${c.n} f`, undefined, () => open3DMotion([id], { kind: "bvh", clip: c }), src?.kind === "bvh" && src.clip.id === c.id,
-          <button className="m3-del" title="Remove" onClick={(e) => { e.stopPropagation(); const l = mine.filter((m) => m.id !== c.id); setMine(l); saveMine(l); }}>✕</button>)) : <p className="ced-p">No motion files yet: 📂 FBX / BVH file below (Mixamo, CMU, Truebones, Blender, Cascadeur…).</p>}</div>}
+      </> : srcTab === "my" ? <><div className="m3-grid m3-mygrid">{my3.length ? my3.map((p) => tile(p.id, "my:" + p.id, p.name, motionInfo(p.data) + (p.data.from ? ` · from ${p.data.from}` : ""), undefined, () => applyMyMotion(id, p.id, p.name, p.data), false,
+          <><button className="m3-del" title="Remove from My 3D motions" onClick={(e) => { e.stopPropagation(); void deletePreset("m3", p.id); }}>✕</button><button className="m3-exp" title="Export file (copy it to another computer)" onClick={(e) => { e.stopPropagation(); void exportPreset(p); }}>⬇</button></>, "★")) : <p className="ced-p">None yet: right-click a motion clip on the timeline › ★ Save to My 3D motions (Cartoon Animator's Perform in the Custom library).</p>}</div>
+        <div className="row"><button className="mini m3-myimport" onClick={() => void importPresets("m3").then((n) => S().say(n ? `${n} motion(s) added to My 3D motions` : "No 3D motion files in what you picked"))}>⬆ Import file…</button><span className="dim">Click = a clip on {S().doc.scene.nodes[id]?.name} at the playhead · drag onto any character</span></div></>
+      : <div className="m3-grid">{mine.length ? mine.map((c) => tile(c.id, "bvh:" + c.id, c.name, `${c.from === "fbx" ? "FBX" : "BVH"} · ${c.n} f${c.fc ? " · fingers" : ""}`, undefined, () => open3DMotion([id], { kind: "bvh", clip: c }), src?.kind === "bvh" && src.clip.id === c.id,
+          <button className="m3-del" title="Remove" onClick={(e) => { e.stopPropagation(); const l = mine.filter((m) => m.id !== c.id); setMine(l); saveMine(l); }}>✕</button>, c.from === "fbx" ? "FBX" : "BVH")) : <p className="ced-p">No motion files yet: 📂 FBX / BVH file below (Mixamo, CMU, Truebones, Blender, Cascadeur…).</p>}</div>}
       <div className="row wrap m3-impbtns"><button className="pri m3-open" onClick={() => open3DMotion([id])}>🎥 Import 3D Motion…</button><button className="m3-import" onClick={() => file.current?.click()}>📂 FBX / BVH file</button><button className="m3-a360" data-m3b="a360" title="🔄 360 Angle Creator: every part's drawing at each angle (Sprite swap or Smooth path morph with the pen + FFD), so 3D motion shows the right drawing for where each part points" onClick={() => { S().select([id]); S().setTool("a360"); }}>🔄 360 Angle Creator</button>
         <input ref={file} type="file" accept=".bvh,.fbx" className="m3-file2" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></div></div>
     <div className="ced-card"><h4><GuideButton id="m3-lib" />On the timeline <span className="ced-h-note">click = change it</span></h4><Bands id={id} /></div>

@@ -8,6 +8,9 @@ import { fwSign, boneAngle, boneTip, counterparts, poseBones, restAt, rigOf, set
 import { anyPoseRig, cycleTravel, type LibAnim } from "./motionLib";
 import { aliasRig, boneMap, drivenBones, isIdentity, slotOf, toReal, TOES, type BoneMap } from "./boneMap";
 import { toeRollAt } from "./toes";
+import { spriteSetOf, type SpriteRef } from "./sprites";
+import { gestureOfName, type Curls } from "./boneHand";
+const spriteRefName = (ref: SpriteRef): string => ("sheet" in ref ? ref.sheet : "lib" in ref ? `Hand ${ref.i + 1}` : ref.own.name);
 import { affApply, affInv, affMul, affOf, worldAff, type Aff } from "./geom";
 
 export interface M3Opts {
@@ -18,6 +21,7 @@ export interface M3Opts {
   mIn?: number; mOut?: number;      // 3D-1 mark in / out: the part of the motion used (its own frames; none = all of it)
   // 3D-2 Body tab (Cartoon Animator's set): offsets in DEGREES (+ = leaning forward; the old % neck / torso / hip stay for bands made
   // before), Z strength 0 - 600 (zAmount), Back Character auto / on / off, the toe: Toe Roll (+ bend %), Foot Contact on the toe tip
+  pk?: import("./anim").Key[];      // 3D-9 projection keys inside a clip (the motion's own frames -> degrees): the projection blends between them
   nDeg?: number; tDeg?: number; hDeg?: number; back?: "auto" | "on" | "off"; toeRoll?: boolean; toeBend?: number; toeContact?: boolean;
 }
 // V5.1: a motion put on the timeline (a band): what it was made from and with which settings, so it can be opened and changed again
@@ -25,7 +29,7 @@ export interface M3Band { id: string; name: string; src: { kind: "lib"; id: stri
 export const CAM3 = "rig.m3cam";      // V5.1: the keyable 3D camera (the projection angle) - a track on the character
 export const M3_DEFAULT: M3Opts = { proj: 45, turnWith: true, lockHip: false, start: 0, loops: 2, blend: 4, ground: 0, footContact: true, handContact: false, root: true, flip: false, speed: 1, neck: 100, torso: 100, hip: 100, zOn: false, zAmount: 300, footRot: true, backChar: false, track: false, follow: "x", smooth: 0.4, lead: 0 };
 // a BVH clip, kept as the world positions of the joints the person skeleton needs (24 fps, BVH units, Y up)
-export interface BvhClip { id: string; name: string; n: number; j: Record<string, number[]> }
+export interface BvhClip { id: string; name: string; n: number; j: Record<string, number[]>; fc?: Record<string, number[]>; from?: string }      // 3D-9 fc: finger joint bends per frame ("L.index" -> [b1, b2, b3] x frames, 0..1 = 0..90 deg from rest); from = "fbx"
 export type M3Source = { kind: "lib"; anim: LibAnim } | { kind: "bvh"; clip: BvhClip };
 export const sourceName = (s: M3Source) => (s.kind === "lib" ? s.anim.n : s.clip.name);
 
@@ -62,8 +66,19 @@ const ALIAS: Record<string, string[]> = {
 };
 for (const k of ["sR", "eR", "wR", "hR", "kR", "aR", "tR"]) ALIAS[k[0] + "L"] = ALIAS[k].map((q) => q.replace(/right/g, "left").replace(/^r(?=[a-z])/, "l").replace(/r$/, "l").replace(/_r$/, "_l"));
 const NEED = ["hips", "chest", "neck", "head", "sR", "eR", "wR", "hR", "kR", "aR", "sL", "eL", "wL", "hL", "kL", "aL"];
-export function bvhToClip(text: string, name: string): { clip: BvhClip; missing: string[] } {
-  const { joints, frames, dt } = parseBvh(text), norm = (n: string) => n.toLowerCase().replace(/^.*:/, "").replace(/[^a-z0-9_]/g, "");
+export const bvhToClip = (text: string, name: string) => parsedToClip(parseBvh(text), name);
+// 3D-9 the finger joints (Mixamo LeftHandIndex1, Unreal index_01_l, Character Creator CC_Base_L_Index1, Blender f_index.01.L / thumb.01.L):
+// side, finger, joint 1..3 (knuckle -> tip; 4 = the end)
+const FWORD: [RegExp, string][] = [[/thumb/, "thumb"], [/index|pointer/, "index"], [/middle/, "middle"], [/ring/, "ring"], [/pinky|little/, "pinky"]];
+// the bend (deg) at each inner point of a polyline: wrist, joint 1, 2, 3, tip -> 3 bends
+const bends = (p: number[][]): number[] => { const o: number[] = []; for (let k = 1; k < p.length - 1; k++) { const a = [p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1], p[k][2] - p[k - 1][2]], b = [p[k + 1][0] - p[k][0], p[k + 1][1] - p[k][1], p[k + 1][2] - p[k][2]], la = Math.hypot(a[0], a[1], a[2]), lb = Math.hypot(b[0], b[1], b[2]); o.push(la < 1e-9 || lb < 1e-9 ? 0 : (Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb)))) * 180) / Math.PI); } return o; };
+export function fingerOf(name: string): { side: "L" | "R"; f: string; i: number } | null {
+  const n = name.toLowerCase().replace(/^.*:/, ""), fw = FWORD.find(([re]) => re.test(n)); if (!fw) return null;
+  const side = /left/.test(n) ? "L" : /right/.test(n) ? "R" : /(^|[_.\s])l([_.\s\d]|$)|[_.]l$|\dl$/.test(n) ? "L" : /(^|[_.\s])r([_.\s\d]|$)|[_.]r$|\dr$/.test(n) ? "R" : null; if (!side) return null;
+  const d = /(\d+)(?!.*\d)/.exec(n); const i = d ? parseInt(d[1], 10) : 0; return i >= 1 && i <= 4 ? { side, f: fw[1], i } : null;
+}
+export function parsedToClip(P: { joints: BJ[]; frames: number[][]; dt: number; rest?: number[] }, name: string): { clip: BvhClip; missing: string[] } {
+  const { joints, frames, dt } = P, norm = (n: string) => n.toLowerCase().replace(/^.*:/, "").replace(/[^a-z0-9_]/g, "");
   const idx: Record<string, number> = {};
   for (const [k, al] of Object.entries(ALIAS)) { for (const a of al) { const j = joints.findIndex((q) => norm(q.name) === a); if (j >= 0) { idx[k] = j; break; } } }
   if (idx.chest === undefined && idx.spine !== undefined) idx.chest = idx.spine;
@@ -75,15 +90,26 @@ export function bvhToClip(text: string, name: string): { clip: BvhClip; missing:
       if (tx || ty || tz) m = tr(j.off[0] + tx, j.off[1] + ty, j.off[2] + tz);
       for (const r of rs) m = mm(m, r); W[q] = j.parent >= 0 ? mm(W[j.parent], m) : m; });
     return W; };
+  // 3D-9 fingers: each finger's 3 joints (+ its end), their bends at rest (BVH: no turns; FBX: its bind pose) taken off
+  const fcOut: Record<string, number[]> = {}, fj: { side: "L" | "R"; f: string; q: number[]; tip: (W: M4[]) => number[]; rest: number[] }[] = [];
+  { const by = new Map<string, number>(); joints.forEach((j, q) => { const g = fingerOf(j.name); if (g) by.set(`${g.side}.${g.f}.${g.i}`, q); });
+    const R0 = world(P.rest ?? new Array(frames[0]?.length ?? 0).fill(0));
+    for (const side of ["L", "R"] as const) for (const [, f] of FWORD) { const q = [1, 2, 3].map((i) => by.get(`${side}.${f}.${i}`)); if (q.some((x) => x === undefined)) continue; const qs = q as number[], q4 = by.get(`${side}.${f}.4`);
+      const tip = (W: M4[]) => q4 !== undefined ? pt(W[q4], [0, 0, 0]) : joints[qs[2]].end ? pt(W[qs[2]], joints[qs[2]].end!) : (() => { const a = pt(W[qs[1]], [0, 0, 0]), b = pt(W[qs[2]], [0, 0, 0]); return [2 * b[0] - a[0], 2 * b[1] - a[1], 2 * b[2] - a[2]]; })();
+      const w = idx[side === "L" ? "wL" : "wR"]; if (w === undefined) continue; const pts0 = [pt(R0[w], [0, 0, 0]), ...qs.map((x) => pt(R0[x], [0, 0, 0])), tip(R0)];
+      fj.push({ side, f, q: qs, tip, rest: bends(pts0) }); } }
   for (let f = 0; f < nOut; f++) {
     const src = Math.min(frames.length - 1, (f / 24) / dt), f0 = Math.floor(src), u = src - f0, A = world(frames[f0]), B = world(frames[Math.min(frames.length - 1, f0 + 1)]);
     const P = (q: number, local = [0, 0, 0]) => { const a = pt(A[q], local), b = pt(B[q], local); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; };
     for (const [k, q] of Object.entries(idx)) out[k].push(...P(q).map((v) => Math.round(v * 100) / 100));
     const endOf = (q: number | undefined, key: string) => { if (q === undefined) return; const e = joints[q].end ?? joints.find((x) => x.parent === q)?.off; if (e) out[key].push(...P(q, e).map((v) => Math.round(v * 100) / 100)); };
     endOf(idx.head, "top"); endOf(idx.wR, "fR"); endOf(idx.wL, "fL"); endOf(idx.tR ?? idx.aR, idx.tR !== undefined ? "tR2" : "tR"); endOf(idx.tL ?? idx.aL, idx.tL !== undefined ? "tL2" : "tL");
+    if (fj.length) { const W0 = A, Pq = (q: number) => pt(W0[q], [0, 0, 0]);
+      for (const g of fj) { const w = idx[g.side === "L" ? "wL" : "wR"]; if (w === undefined) continue; const pts = [Pq(w), ...g.q.map(Pq), g.tip(W0)]; const b = bends(pts).map((v, k) => Math.max(0, Math.min(1, (v - g.rest[k]) / 90)));
+        (fcOut[g.side + "." + g.f] ??= []).push(...b.map((v) => Math.round(v * 100) / 100)); } }
   }
   for (const k of Object.keys(out)) if (!out[k].length) delete out[k];
-  return { clip: { id: "bvh_" + Date.now().toString(36), name, n: nOut, j: out }, missing: NEED.filter((k) => !out[k]) };
+  return { clip: { id: "bvh_" + Date.now().toString(36), name, n: nOut, j: out, ...(Object.keys(fcOut).length ? { fc: fcOut } : {}) }, missing: NEED.filter((k) => !out[k]) };
 }
 
 // ---------------- the motion as per-frame values on a rig ----------------
@@ -189,7 +215,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
   const footOf = (lo: string) => (lo === bm.shR ? bm.ftR : lo === bm.shL ? bm.ftL : undefined), legEnd = { R: bm.shR ?? bm.thR, L: bm.shL ?? bm.thL };
   if (!s.anim) s = { ...s, anim: { fps: 24, frames: Math.max(48, end), tracks: {} } };
   // V5.1 the keyable 3D camera: with keys on the character's "3D camera" row each frame is seen from its keyed angle (else the band's)
-  const camK = (s0.anim?.tracks[charId]?.[CAM3] ?? []) as Key[], camOn = camK.length > 0, projAt = (f: number) => (camOn ? Number(valueAt(camK, f)) : o.proj);
+  const camK = (s0.anim?.tracks[charId]?.[CAM3] ?? []) as Key[], camOn = camK.length > 0, pk = o.pk?.length ? o.pk : null, projAt = (f: number) => (camOn ? Number(valueAt(camK, f)) : pk ? Number(valueAt(pk, f - st)) : o.proj);      // 3D-9: a clip's own projection keys
   const backOn = o.back ? o.back === "on" : o.backChar, pAt = (f: number) => (o.flip ? -projAt(f) : projAt(f)) + (backOn ? 180 : 0);
   // 3D-2 Back Character Off: the character never shows its back - views past the side fold back to the front half (a character drawn
   // only from the front); Auto (default) = the view follows the camera, the back views from 135 to 180 as drawn / turned
@@ -213,9 +239,11 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     const v = sampleT(t), f = Math.round(fr(t));
     for (const p of props) { const b = p.slice(6), isF = p.startsWith("rig.f."), sl = slot.get(p)!, kk = OFFS[sl] ? (o[OFFS[sl]] as number) / 100 : 1; let val = (isF ? v.fw[b] : v.pose[b]) ?? 0; if (!o.footRot && (sl === "ftR" || sl === "ftL")) val = 0; s = setKey(s, charId, p, f, val * kk + (isF ? degAdd[b] ?? 0 : 0)); }
     s = setKey(setKey(s, charId, "rig.root.x", f, v.rx), charId, "rig.root.y", f, v.ry + gOff);
-    if (!camOn) s = setKey(s, charId, "rig.view", f, fold(vBase + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0)));
+    if (!camOn && !pk) s = setKey(s, charId, "rig.view", f, fold(vBase + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0)));
   }
-  if (camOn) for (let f = m0; f <= end; f++) { const v = sampleT((f - m0) / k); s = setKey(s, charId, "rig.view", f, fold(vAt(f) + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0))); }      // the camera moves: a view key every frame
+  if (camOn || pk) for (let f = m0; f <= end; f++) { const v = sampleT((f - m0) / k); s = setKey(s, charId, "rig.view", f, fold(vAt(f) + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0))); }      // the camera moves: a view key every frame
+  // 3D-9 fingers (FBX / BVH with finger joints): a bone hand gets finger + joint keys, a sprite hand the nearest gesture by name
+  if (src.kind === "bvh" && src.clip.fc) s = fingerKeys(s, charId, r0, bm, src.clip, o, (f) => { const t = (f - m0) / k, L = Math.max(1e-6, M.len), u = t <= 0 ? 0 : t - Math.floor((t - 1e-9) / L) * L; return Math.round((o.mIn ?? 0) + u); }, m0, end);
   // BVH: ground the clip (its lowest foot over the motion stands on the ground line)
   if (src.kind === "bvh") {
     const gy = groundY(r0); let lowMax = -Infinity;
@@ -338,3 +366,23 @@ export const motionFrames = (src: M3Source, o: M3Opts) => Math.round((src.kind =
 
 // 3D-1: a motion's own length in frames (mark in / out work in these)
 export const sourceLen = (src: M3Source) => (src.kind === "lib" ? src.anim.len : src.clip.n - 1);
+
+// ---- 3D-9 finger keys from a clip's finger joints ----
+function fingerKeys(s0: Scene, charId: Id, r: Rig, bm: BoneMap, c: BvhClip, o: M3Opts, clipF: (f: number) => number, m0: number, end: number): Scene {
+  let s = s0; const fc = c.fc!, FG = ["thumb", "index", "middle", "ring", "pinky"];
+  for (const side of ["L", "R"] as const) {
+    const src = o.flip ? (side === "L" ? "R" : "L") : side, hb = bm[side === "L" ? "haL" : "haR"], part = hb ? r.parts.find((q) => q.bone === hb)?.node : undefined; if (!part || !FG.some((f) => fc[src + "." + f])) continue;
+    const at = (f: number, fi: string): number[] | null => { const a = fc[src + "." + fi]; if (!a) return null; const q = Math.max(0, Math.min(c.n - 1, clipF(f))) * 3; return [a[q] ?? 0, a[q + 1] ?? 0, a[q + 2] ?? 0]; };
+    if (r.bh?.[part]) {
+      for (let f = m0; f <= end; f += 2) for (const fi of FG) { const b = at(f, fi); if (!b) continue; const cu = (b[0] + b[1] + b[2]) / 3;
+        s = setKey(s, charId, `rig.fc.${part}.${fi}`, f, Math.round(cu * 100)); for (let i = 0; i < 3; i++) s = setKey(s, charId, `rig.fc.${part}.${fi}.${i + 1}`, f, Math.round((b[i] - cu) * 100)); }
+    } else {
+      const list = spriteSetOf(s.nodes[part])?.list ?? [], cand = list.map((ref, i) => ({ i: i + 1, g: gestureOfName(spriteRefName(ref)) })).filter((q): q is { i: number; g: Curls } => !!q.g); if (!cand.length) continue;
+      let last = -1;
+      for (let f = m0; f <= end; f += 2) { const cu: Record<string, number> = {}; for (const fi of FG) { const b = at(f, fi); cu[fi] = b ? (b[0] + b[1] + b[2]) / 3 : 0.3; }
+        const best = cand.reduce((a, q) => { const d = FG.reduce((x, fi) => x + (q.g[fi as keyof Curls] as number - cu[fi]) ** 2, 0); return d < a.d ? { i: q.i, d } : a; }, { i: 0, d: Infinity }).i;
+        if (best !== last) { s = setKey(s, charId, "rig.p." + part, f, best); last = best; } }
+    }
+  }
+  return s;
+}

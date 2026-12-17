@@ -31,7 +31,7 @@ import { useApp } from "./store";
 import { rigOf, twoAngles } from "../core/rig";
 import { useBones } from "./boneTool";
 import { editBand, useM3 } from "./motion3dPanel";
-import { backToClip, breakClip, copyClip, mclipLane, mfixLane, MotionClipBar, MotionClipMenus, pasteClip, pickedClip, removeClip, useMC } from "./motionClipUI";
+import { backToClip, breakClip, copyClip, mclipLane, mfixLane, MotionClipBar, MotionClipMenus, MultiAnglePop, pasteClip, pickedClip, removeClip, useMC } from "./motionClipUI";
 import { mclipsOf } from "../core/motionClips";
 import { poseKeys, POSE_P, removePoseKeysAt } from "../core/rigKeys";
 import { refName, fingerKeys, fingerProps } from "../core/spriteEls";
@@ -500,7 +500,7 @@ export function Timeline() {
           {box ? <div className="tl-box" style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }} /> : null}
         </div>
       </div>
-      <MotionClipMenus />
+      <MotionClipMenus /><MultiAnglePop />
       {cm ? (() => { const sc0 = S().doc.scene, c = fclipsOf(sc0).find((q) => q.id === cm.id), f = cm.f ?? S().frame, ch = c?.char ?? cm.char ?? null, d = useFCB.getState().data, go = (fn: () => void) => () => { fn(); setCm(null); };
         return <div className="tl-bonemenu tl-clipmenu" role="menu" style={{ left: cm.x, top: Math.max(8, cm.y - 150) }}>
           <b>🎬 {c ? c.name : sc0.nodes[ch ?? ""]?.name ?? "Facial clip"}</b>

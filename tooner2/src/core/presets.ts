@@ -1,12 +1,12 @@
 // K5 (TOONER2_FEATURE_PLAN.md "K plan"): your own presets - brushes, light setups, FFD modifiers, character poses, animations - in ONE
 // format: a JSON file per preset { format, version, kind, id, name, created, data } (kept by ui/presetStore.ts; Export / Import copy
 // them anywhere). They show in their section under the category "User Created".
-export type PresetKind = "brush" | "light" | "ffd" | "pose" | "anim" | "fclip";      // fclip = a facial clip (F8, the 📚 Facial Clip Library)
+export type PresetKind = "brush" | "light" | "ffd" | "pose" | "anim" | "fclip" | "m3";      // m3 = a ★ My 3D motion (3D-9: a motion clip saved for any character)      // fclip = a facial clip (F8, the 📚 Facial Clip Library)
 export const PRESET_FORMAT = "tooner2-preset";
 export const USER_CAT = "User Created";
-export const PRESET_LABEL: Record<PresetKind, string> = { brush: "Brush", light: "Light setup", ffd: "FFD modifier", pose: "Pose", anim: "Animation", fclip: "Facial clip" };
+export const PRESET_LABEL: Record<PresetKind, string> = { brush: "Brush", light: "Light setup", ffd: "FFD modifier", pose: "Pose", anim: "Animation", fclip: "Facial clip", m3: "3D motion" };
 export interface Preset<T = unknown> { format: typeof PRESET_FORMAT; version: 1; kind: PresetKind; id: string; name: string; created: number; data: T }
-const KINDS: PresetKind[] = ["brush", "light", "ffd", "pose", "anim", "fclip"];
+const KINDS: PresetKind[] = ["brush", "light", "ffd", "pose", "anim", "fclip", "m3"];
 let seq = 0;
 export const presetId = (kind: PresetKind) => kind[0] + Date.now().toString(36) + (seq++).toString(36) + Math.floor(Math.random() * 1296).toString(36);
 export function makePreset<T>(kind: PresetKind, name: string, data: T, id = presetId(kind)): Preset<T> {

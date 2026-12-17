@@ -8,15 +8,19 @@ import { create } from "zustand";
 import { useApp } from "./store";
 import { applyPose, removeKeys, setKey, valueAt } from "../core/anim";
 import type { Id, Scene } from "../core/types";
-import { breakMClip, edgeMClip, FIX, fixFrames, MCURVES, mclipsOf, mdur, mend, mfadeIn, newMClipId, putMClips, setMClip, type MAlign, type MClip, type MCurve } from "../core/motionClips";
+import { baked, breakMClip, edgeMClip, FIX, fixFrames, MCURVES, mclipsOf, mdur, mend, mfadeIn, newMClipId, ownAt, putMClips, setMClip, type MAlign, type MClip, type MCurve } from "../core/motionClips";
+import { clipFromMotion, MINC_ALL, motionFromClip, type MInc, type MyMotion } from "../core/myMotions";
+import { exportPreset, savePreset } from "./presetStore";
+import { duplicateNodes } from "../core/doc";
+import { targetBox } from "../core/deform";
 import { bakeMClip, collectMClips, dropMClip, flattenMClip, settleClips } from "../core/motionClipOps";
-import { editBand, clipSource } from "./motion3dPanel";
+import { editBand, clipSource, rebakeClip } from "./motion3dPanel";
 import { wm } from "./editorWindows";
 import { GuideButton } from "./guideView";
 
 const S = () => useApp.getState();
 type Menu = { x: number; y: number; id: string; char: Id; f: number };
-export const useMC = create<{ sel: string | null; mode: "loop" | "speed"; mark: [number | null, number | null]; menu: Menu | null; clip: MClip | null; clipAt: number; fixMenu: { x: number; y: number; char: Id; f: number } | null }>(() => ({ sel: null, mode: "loop", mark: [null, null], menu: null, clip: null, clipAt: 0, fixMenu: null }));
+export const useMC = create<{ sel: string | null; mode: "loop" | "speed"; mark: [number | null, number | null]; menu: Menu | null; clip: MClip | null; clipAt: number; fixMenu: { x: number; y: number; char: Id; f: number } | null; saveAt: number; multi: { x: number; y: number; id: string } | null }>(() => ({ saveAt: 0, multi: null, sel: null, mode: "loop", mark: [null, null], menu: null, clip: null, clipAt: 0, fixMenu: null }));
 const MC = () => useMC.getState();
 export const pickedClip = (s: Scene = S().doc.scene) => { const id = MC().sel; return id ? mclipsOf(s).find((c) => c.id === id) ?? null : null; };
 // a clip edit: aligned / camera keys made again, posed at the playhead, one undo (no keys made from the pose change)
@@ -41,8 +45,54 @@ export const copyClip = (c: MClip | null = pickedClip(), cut = false) => { if (!
 export async function pasteClip(char?: Id, f = S().frame) {
   const c = MC().clip, s = S().doc.scene, to = char ?? S().selection.find((id) => !!s.nodes[id]) ?? c?.char; if (!c || !to) { S().say("Copy a motion clip first"); return; }
   let n: MClip = { ...c, id: newMClipId(), char: to, at: f, cam: undefined, ax: undefined, av: undefined };
-  if (to !== c.char) { const src = await clipSource(c); const b = src && c.o ? bakeMClip(s, to, src, c.src, c.o, f, c.name) : null; if (b) n = { ...b, off: c.off, len: c.len, u0: c.u0, loop: c.loop, speed: c.speed, blendIn: c.blendIn, curve: c.curve, strength: c.strength, align: c.align, foot: c.foot, name: c.name }; }
+  if (to !== c.char) { const src = await clipSource(c); const b = src && c.o ? bakeMClip(s, to, src, c.src, c.o, f, c.name) : null; if (b) n = { ...b, off: c.off, len: c.len, u0: c.u0, loop: c.loop, speed: c.speed, blendIn: c.blendIn, curve: c.curve, strength: c.strength, align: c.align, foot: c.foot, name: c.name };
+    else if (!baked(c) && s.nodes[c.char]) { const r = clipFromMotion(s, to, myMotionOf(s, c, MINC_ALL).m, { id: c.src.kind === "my" ? c.src.id : c.id, name: c.name }, f); if (r.clip) { n = { ...r.clip, blendIn: c.blendIn, curve: c.curve, strength: c.strength }; if (r.skipped.length) S().say(`Pasted "${c.name}" retargeted - skipped (not on this character): ${r.skipped.join(", ")}`); } } }      // 3D-9: a saved / collected clip is retargeted
   commitClips(putMClips(s, [...mclipsOf(s), n]), to, `Paste "${c.name}"`); useMC.setState({ sel: n.id });
+}
+// ---- 3D-9 ★ Save to My 3D motions: the clip (its fixes, trims, loops, speed and joins baked in: one pass) for any character ----
+export function myMotionOf(s: Scene, c: MClip, inc: MInc): { m: MyMotion; skipped: string[] } {
+  const solo = putMClips(s, [...mclipsOf(s).filter((q) => q.char !== c.char), { ...c, blendIn: undefined, ax: undefined, av: undefined, align: "off" }]), col = collectMClips(solo, c.char, c.at, mend(c) - 1), cc = mclipsOf(col, c.char)[0];
+  return motionFromClip(col, cc ? { ...cc, o: c.o, pre: { ...(c.pre ?? {}), ...(cc.pre ?? {}) } } : c, inc);
+}
+export async function saveMyMotion(c: MClip, name: string, inc: MInc = MINC_ALL, exp = false) {
+  const s = S().doc.scene, { m } = myMotionOf(s, c, inc), nm = name.trim() || c.name;
+  if (!Object.keys(m.keys).length) { S().say("Nothing to save: tick at least one group (Body, Head, Hands, Layers)"); return; }
+  try { const p = await savePreset<MyMotion>("m3", nm, m); if (exp) await exportPreset(p); S().say(`★ "${nm}" saved to My 3D motions (${m.len} frames, from ${m.from}) - Pose › Animation 3D › ★ My 3D motions: drop it on any character`); }
+  catch (e) { S().say(String((e as Error).message ?? e)); }
+}
+// a saved motion as a clip on a character at frame f (retargeted to its legs / arms)
+export function applyMyMotion(char: Id, id: string, name: string, m: MyMotion, f = S().frame) {
+  const s = S().doc.scene, r = clipFromMotion(s, char, m, { id, name }, f); if (!r.clip) { S().say("Pick a character with a skeleton first"); return; }
+  commitClips(putMClips(s, [...mclipsOf(s), r.clip]), char, `★ ${name}`); useMC.setState({ sel: r.clip.id });
+  const k = Math.abs(r.kLeg - 1) > 0.02 ? ` · retargeted: legs ×${r.kLeg.toFixed(2)}${Math.abs(r.kArm - r.kLeg) > 0.02 ? `, arms ×${r.kArm.toFixed(2)}` : ""}` : "";
+  S().say(`★ "${name}" on ${s.nodes[char]?.name} at frame ${r.clip.at}${k}${r.skipped.length ? ` · skipped (not on this character): ${r.skipped.join(", ")}` : ""}`);
+}
+// ---- 3D-9 multi-angle A: projection keys inside a clip (the clip is made again from its 3D motion; the motion itself is not changed) ----
+export const projAtClip = (c: MClip, f: number): number => { const o = ownAt(c, Math.max(c.at, Math.min(mend(c) - 1, f))), pk = c.o?.pk; return pk?.length && o ? Number(valueAt(pk, o[0])) : c.o?.proj ?? 0; };
+export async function setProjKey(c: MClip, f: number, v: number | null, key = true) {
+  if (!baked(c) || !c.o) { S().say(`"${c.name}" is not made from a 3D motion (saved / collected): its turns stay as they are`); return; }
+  const o0 = ownAt(c, f); if (!o0) { S().say(`Put the playhead inside "${c.name}" (frames ${c.at} - ${mend(c) - 1})`); return; }
+  const lf = (c.loop ?? 1) > 1.001 && !c.o.pk?.length ? Math.round(c.off + (c.u0 ?? 0) + (f - c.at) * (c.speed ?? 1)) : Math.round(o0[0]); let pk = [...(c.o.pk ?? [])], proj = c.o.proj;
+  if (v === null) pk = pk.filter((q) => q.f !== lf);
+  else if (key || pk.length) { if (!pk.length && lf !== 0) pk.push({ f: 0, v: proj, i: "linear" }); pk = [...pk.filter((q) => q.f !== lf), { f: lf, v, i: "linear" as const }].sort((a, b) => a.f - b.f); }
+  else proj = v;
+  if (pk.length === 1 && v === null) pk = [];
+  const src = await clipSource(c); if (!src) { S().say(`The 3D motion of "${c.name}" is gone (a removed file?)`); return; }
+  const o = { ...c.o, proj: pk.length ? Number(pk[0].v) : proj, pk: pk.length ? pk : undefined, loops: !c.o.pk?.length && pk.length ? Math.max(1, Math.round(c.loop ?? 1)) : c.o.loops };      // a looped clip: the first projection key bakes its loops in (the keys run across the passes)
+  commitClips(rebakeClip(S().doc.scene, c, o, src), c.char, v === null ? "Remove projection key" : key ? `◆ Projection key ${Math.round(v)}° at ${f}` : `Projection ${Math.round(v)}°`);
+}
+// ---- 3D-9 multi-angle B (Cartoon Animator's way): copies of the character side by side, the same clip at their own projections ----
+export async function multiAngleCopies(c: MClip, angles: number[], flip: boolean) {
+  if (!baked(c) || !c.o) { S().say("Multi-angle copies need a clip made from a 3D motion"); return; }
+  const src = await clipSource(c); if (!src) return; let s = S().doc.scene; const node = s.nodes[c.char]; if (!node) return;
+  const b = targetBox(s, c.char), w = Math.max(40, (b.x1 - b.x0) * Math.abs(node.t.sx || 1) * 1.6), made: Id[] = [], list = [...angles.map((a) => ({ a, fl: false })), ...(flip ? [{ a: c.o.proj, fl: true }] : [])];
+  list.forEach(({ a, fl }, i) => {
+    const d = duplicateNodes(s, [c.char], w * (i + 1), 0); s = d.scene; const id = d.ids[0]; s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: `${node.name} ${fl ? "flipped" : Math.round(a) + "°"}` } } };
+    const o = { ...c.o!, proj: a, pk: undefined, flip: fl ? !c.o!.flip : c.o!.flip, track: false }, n = bakeMClip(putMClips(s, mclipsOf(s)), id, src, c.src, o, c.at, `${c.name} ${fl ? "flipped" : Math.round(a) + "°"}`);
+    if (n) { s = putMClips(s, [...mclipsOf(s), { ...n, off: c.off, len: n.full === c.full ? c.len : n.len, loop: c.loop, speed: c.speed, align: "off" }]); s = settleClips(s, id); made.push(id); }
+  });
+  if (!made.length) return; S().setScene(applyPose(s, S().frame), `Multi-angle copies (${made.length})`, null, true); S().select([c.char, ...made]);
+  S().say(`⧉ ${made.length} copies of ${node.name}, each with "${c.name}" at its own projection - move them, then a camera move (Camera mode) for the multi-angle shot`);
 }
 // fixes on top: "back to the clip" (a 0 key on every fixed value) / remove the fix keys at a frame / move them
 const fixProps = (s: Scene, char: Id) => Object.keys(s.anim?.tracks[char] ?? {}).filter((p) => p.startsWith(FIX));
@@ -75,6 +125,7 @@ export function mclipLane(id: Id, k: LaneCtx, sel: string | null) {
         {fi > 0 ? <i className="mc-ramp" style={{ width: fi * k.pxF }} /> : null}
         <b className="mc-bh" data-mcbin={c.id} style={{ left: Math.max(4, fi * k.pxF - 4) }} title={`Blend in: ${fi} frames from what is under it - drag`} onPointerDown={(e) => dragClip(e, c, "bin", k.pxF)} />
         <span>{label}</span>{lines.map((x) => <i key={x} className="mc-loop" style={{ left: x }} />)}
+        {(c.o?.pk ?? []).filter((q) => q.f >= c.off && q.f <= c.off + c.len).map((q) => { const x = ((q.f - c.off - (c.u0 ?? 0)) / (c.speed ?? 1)) * k.pxF; return x >= 0 && x <= w ? <i key={"pk" + q.f} className="mc-pk" data-mcpk={q.f} style={{ left: x }} title={`◆ Projection ${Math.round(Number(q.v))}° (clip frame ${q.f})`} /> : null; })}
         <b className="mc-ledge" data-mcledge={c.id} title="Drag: trim the start" onPointerDown={(e) => dragClip(e, c, "left", k.pxF)} />
         <b className="mc-edge" data-mcedge={c.id} title={`Drag: ${MC().mode} (Ctrl: ${MC().mode === "loop" ? "speed" : "loop"})`} onPointerDown={(e) => dragClip(e, c, "edge", k.pxF)} /></div>; })}
     {(() => { const [a, b] = MC().mark; return <>{a !== null ? <i className="mc-mark in" style={{ left: k.X(a) }} title={`Mark in ${a}`} /> : null}{b !== null ? <i className="mc-mark out" style={{ left: k.X(b) }} title={`Mark out ${b}`} /> : null}</>; })()}
@@ -110,7 +161,7 @@ export function MotionClipMenus() {
   return <div className="tl-bonemenu mc-menu" role="menu" style={{ left: menu.x, top: Math.max(8, menu.y - 260) }}>
     <b>🎥 {c ? c.name : "Motion row"}</b>
     {c ? <>
-      <button data-mcm="open" disabled={c.src.kind === "collect"} onClick={go(() => void editBand(c.char, c.id))}>Open in Import 3D Motion<span>double-click</span></button>
+      <button data-mcm="open" disabled={!baked(c)} onClick={go(() => void editBand(c.char, c.id))}>Open in Import 3D Motion<span>double-click</span></button>
       <button data-mcm="win" onClick={go(() => { useMC.setState({ sel: c.id }); openClipWin(); })}>🎞 Motion clip window…</button>
       <button data-mcm="break" disabled={f <= c.at || f >= mend(c)} onClick={go(() => breakClip(c, f))}>✂ Break at playhead ({f})<span>B</span></button>
       <button data-mcm="flatten" onClick={go(() => flattenClip(c))}>⇩ Flatten to keys</button>
@@ -122,7 +173,8 @@ export function MotionClipMenus() {
       <button data-mcm="cut" onClick={go(() => copyClip(c, true))}>✂ Cut<span>Ctrl+X</span></button></> : null}
     <button data-mcm="paste" disabled={!cb} onClick={go(() => void pasteClip(menu.char, c ? f : menu.f))}>📋 Paste{cb ? ` "${cb.name}"` : ""} at frame {c ? f : menu.f}<span>Ctrl+V</span></button>
     <button data-mcm="collect" onClick={go(() => collectClips(menu.char))}>⧉ Collect clips in Mark in - out</button>
-    <button data-mcm="save" disabled title="Comes with 3D-9 (save a clip as your own 3D animation, for any character)">★ Save to My 3D Motions<span>3D-9</span></button>
+    {c ? <button data-mcm="save" title="Save this clip as your own 3D motion, for any character (retargeted to its legs and arms)" onClick={go(() => { useMC.setState({ sel: c.id, saveAt: Date.now() }); openClipWin(); })}>★ Save to My 3D motions…</button> : null}
+    {c ? <button data-mcm="multi" disabled={!baked(c)} title={baked(c) ? "Copies of the character side by side, each with this clip at its own projection (Cartoon Animator's multi-angle)" : "Needs a clip made from a 3D motion"} onClick={go(() => useMC.setState({ multi: { x: menu.x, y: menu.y, id: c.id } }))}>⧉ Multi-angle copies…</button> : null}
     {c ? <button data-mcm="del" onClick={go(() => removeClip(c))}>✕ Remove<span>Del</span></button> : null}
   </div>;
 }
@@ -152,8 +204,8 @@ export function MotionClipPanel() {
   const ed = (p: Partial<MClip>, l: string) => editClip(c, p, l), fixes = fixFrames(scene.anim?.tracks[c.char]).filter((q) => q.f >= c.at && q.f < mend(c));
   return <div className="mc-win" data-mcwin={c.id}>
     <div className="ced-row"><span>Name</span><input className="mc-name" value={c.name} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => ed({ name: e.target.value }, "rename")} /></div>
-    <p className="dim mc-from">{c.src.kind === "collect" ? "Collected clips (one clip)" : `${c.src.kind === "bvh" ? "BVH " + c.src.name : c.src.d3 ? "3D library" : "Library"} · ${Math.round(c.o?.proj ?? 0)}°`} · on {scene.nodes[c.char]?.name}</p>
-    <div className="row"><button className="mini" data-mcw="open" disabled={c.src.kind === "collect"} onClick={() => void editBand(c.char, c.id)}>⚙ Open in Import 3D Motion</button></div>
+    <p className="dim mc-from">{c.src.kind === "collect" ? "Collected clips (one clip)" : `${c.src.kind === "bvh" ? "BVH " + c.src.name : c.src.kind === "my" ? "★ My 3D motion " + c.src.name : c.src.d3 ? "3D library" : "Library"} · ${Math.round(c.o?.proj ?? 0)}°`} · on {scene.nodes[c.char]?.name}</p>
+    <div className="row"><button className="mini" data-mcw="open" disabled={!baked(c)} onClick={() => void editBand(c.char, c.id)}>⚙ Open in Import 3D Motion</button></div>
     <h4 className="mc-h"><GuideButton id="an-mclips" />Time</h4>
     <div className="ced-row"><span>Starts at</span><Num cls="mc-at" v={c.at} min={0} set={(v) => ed({ at: Math.max(0, Math.round(v)) }, "move")} /><span className="dim">ends {mend(c) - 1}</span></div>
     <div className="ced-row"><span>Trim in / out</span><Num cls="mc-tin" v={c.off} min={0} max={c.off + c.len - 1} set={(v) => { const a = Math.max(0, Math.min(c.off + c.len - 1, Math.round(v))); ed({ off: a, len: c.off + c.len - a }, "trim in"); }} /><Num cls="mc-tout" v={c.off + c.len} min={c.off + 1} max={c.full} set={(v) => ed({ len: Math.max(1, Math.min(c.full, Math.round(v)) - c.off) }, "trim out")} /><span className="dim">of {c.full}</span></div>
@@ -168,9 +220,51 @@ export function MotionClipPanel() {
     <h4 className="mc-h">✎ Fixes on top</h4>
     <p className="dim">{fixes.length ? `${fixes.length} fix key(s) in this clip. Pose the character at any frame inside it: the change rides on the clip.` : "Pose the character at a frame inside the clip: the change is a fix on top of it (red key on the ✎ Fixes row)."}</p>
     <div className="row"><button className="mini" data-mcw="back" disabled={!fixProps(scene, c.char).length} onClick={() => backToClip(c.char, frame)}>Back to the clip at {frame}</button></div>
+    <ProjKeys c={c} frame={frame} />
     <h4 className="mc-h">Clip</h4>
     <div className="row wrap"><button className="mini" data-mcw="break" disabled={frame <= c.at || frame >= mend(c)} onClick={() => breakClip(c)}>✂ Break at playhead</button><button className="mini" data-mcw="flatten" onClick={() => flattenClip(c)}>⇩ Flatten to keys</button></div>
     <div className="row wrap"><button className="mini" data-mcw="copy" onClick={() => copyClip(c)}>⧉ Copy</button><button className="mini" data-mcw="paste" disabled={!MC().clip} onClick={() => void pasteClip(c.char, frame)}>Paste</button><button className="mini danger" data-mcw="del" onClick={() => removeClip(c)}>✕ Remove</button></div>
     <p className="dim">At {frame}: {frame >= c.at && frame < mend(c) ? `inside this clip${c.ax ? ` · aligned ${c.ax > 0 ? "+" : ""}${Math.round(c.ax)} px` : ""}` : "outside this clip"}{Number(valueAt(scene.anim?.tracks[c.char]?.["rig.m3cam"] ?? [], frame) ?? NaN) ? " · 3D camera keyed" : ""}</p>
+    <SaveMine key={"sv" + c.id} c={c} />
+  </div>;
+}
+
+// ---- 3D-9 the clip window's ◆ Projection (keys inside the clip) and ★ Save sections, the Multi-angle copies popup ----
+function ProjKeys({ c, frame }: { c: MClip; frame: number }) {
+  const ok = baked(c) && !!c.o, inside = frame >= c.at && frame < mend(c), lf = inside ? Math.round(ownAt(c, frame)![0]) : null, pk = c.o?.pk ?? [], on = lf !== null && pk.some((q) => q.f === lf), v = projAtClip(c, frame);
+  const [val, setVal] = React.useState(v); React.useEffect(() => setVal(v), [v]);
+  return <div className="mc-proj" data-mcproj={c.id}>
+    <h4 className="mc-h"><GuideButton id="an-multiangle" />◆ Projection {pk.length ? <span className="ced-h-note">{pk.length} key(s): the character turns during the clip</span> : null}</h4>
+    {ok ? <>
+      <div className="ced-row"><span>At {frame}</span><input type="range" className="mc-projr" min={-180} max={180} value={Math.round(val)} disabled={!inside} onChange={(e) => setVal(+e.target.value)} onPointerUp={() => void setProjKey(c, frame, val, false)} onKeyUp={() => void setProjKey(c, frame, val, false)} /><span className="dim">{Math.round(val)}°</span></div>
+      <div className="row wrap"><button className={"mini" + (on ? " on" : "")} data-mcw="pkey" disabled={!inside} title="A projection key at the playhead: the clip's projection blends between keys (the character turns while it moves)" onClick={() => void setProjKey(c, frame, val, true)}>◆ Projection key</button>
+        <button className="mini" data-mcw="pkdel" disabled={!on} onClick={() => void setProjKey(c, frame, null)}>✕ Remove key</button>
+        {pk.length ? <button className="mini" data-mcw="pkclear" onClick={async () => { const src = await clipSource(c); if (src && c.o) commitClips(rebakeClip(S().doc.scene, c, { ...c.o, pk: undefined }, src), c.char, "Clear projection keys"); }}>Clear all</button> : null}</div>
+      {pk.length ? <p className="dim mc-pklist">{pk.map((q) => `${c.at + Math.round((q.f - c.off) / (c.speed ?? 1))}: ${Math.round(Number(q.v))}°`).join(" → ")}</p> : <p className="dim">One projection for the whole clip ({Math.round(c.o?.proj ?? 0)}°). Move the playhead, set the angle, ◆ = it turns from key to key.</p>}
+    </> : <p className="dim">A saved / collected clip keeps the turns it was made with.</p>}
+  </div>;
+}
+function SaveMine({ c }: { c: MClip }) {
+  const [name, setName] = React.useState(c.name), [inc, setInc] = React.useState<MInc>(MINC_ALL), at = useMC((q) => q.saveAt), ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { if (at) ref.current?.scrollIntoView({ block: "nearest" }); }, [at]);
+  const L: [keyof MInc, string][] = [["body", "Body (bones, hips, root motion)"], ["head", "Head turn + face keys"], ["hands", "Hands (sprite / finger keys)"], ["layers", "Layer keys + locks"], ["cam", "Its 🎥 camera turn (projection keys)"]];
+  return <div ref={ref} className={"mc-save" + (at && Date.now() - at < 5000 ? " hl" : "")} data-mcsave={c.id}>
+    <h4 className="mc-h"><GuideButton id="an-mymotions" />★ Save to My 3D motions</h4>
+    <div className="ced-row"><span>Name</span><input className="mc-savename" value={name} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setName(e.target.value)} /></div>
+    {L.map(([k, l]) => <label key={k} className="ced-check"><input type="checkbox" className={"mc-inc-" + k} checked={inc[k]} onChange={(e) => setInc({ ...inc, [k]: e.target.checked })} /> {l}</label>)}
+    <div className="row wrap"><button className="mini pri" data-mcw="save" onClick={() => void saveMyMotion(c, name, inc)}>★ Save</button><button className="mini" data-mcw="export" onClick={() => void saveMyMotion(c, name, inc, true)}>⬇ Export file…</button></div>
+    <p className="dim">{c.src.kind === "collect" ? "Collected clips (several joined) save as one motion. " : ""}Saved = a file in User Created, for every project and every character: Pose › Animation 3D › ★ My 3D motions (drop it on any character - retargeted to its legs and arms).</p>
+  </div>;
+}
+const MA = [-135, -90, -45, 0, 45, 90, 135, 180];
+export function MultiAnglePop() {
+  const m = useMC((q) => q.multi), [sel, setSel] = React.useState<number[]>([-45, 45]), [flip, setFlip] = React.useState(false);
+  if (!m) return null; const c = mclipsOf(S().doc.scene).find((q) => q.id === m.id); if (!c) return null; const own = Math.round(c.o?.proj ?? 0), close = () => useMC.setState({ multi: null });
+  return <div className="tl-bonemenu mc-menu mc-multi" data-mcmulti={c.id} style={{ left: m.x, top: Math.max(8, m.y - 230) }}>
+    <b>⧉ Multi-angle copies · {c.name}</b>
+    <p className="dim">{S().doc.scene.nodes[c.char]?.name} stays at {own}°. A copy for each angle picked, side by side, the same clip at that projection:</p>
+    <div className="mc-angles">{MA.map((a) => <label key={a} className={"ced-check" + (a === own ? " dim" : "")}><input type="checkbox" data-ma={a} disabled={a === own} checked={sel.includes(a) && a !== own} onChange={(e) => setSel(e.target.checked ? [...sel, a] : sel.filter((x) => x !== a))} /> {a}°</label>)}</div>
+    <label className="ced-check"><input type="checkbox" data-ma="flip" checked={flip} onChange={(e) => setFlip(e.target.checked)} /> A flipped copy (mirrored, at {own}°)</label>
+    <div className="row"><button className="mini pri" data-ma="go" disabled={!sel.filter((a) => a !== own).length && !flip} onClick={() => { close(); void multiAngleCopies(c, sel.filter((a) => a !== own), flip); }}>Make copies</button><button className="mini" onClick={close}>Cancel</button></div>
   </div>;
 }

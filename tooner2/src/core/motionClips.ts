@@ -15,7 +15,8 @@ import { valueAt, type Key } from "./anim";
 export type MCurve = "linear" | "smooth" | "accelerate" | "decelerate" | "pausemove" | "momentum" | "damping" | "bounce" | "elastic" | "step";
 export const MCURVES: [MCurve, string][] = [["linear", "Linear"], ["smooth", "Smooth"], ["accelerate", "Accelerate"], ["decelerate", "Decelerate"], ["pausemove", "Pause and Move"], ["momentum", "Gain momentum before Move"], ["damping", "Damping"], ["bounce", "End in a Bounce"], ["elastic", "Elastic End"], ["step", "Step"]];
 export type MAlign = "off" | "feet" | "hip";
-export type MSrc = { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" };
+export type MSrc = { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string };      // my = a saved ★ My 3D motion (3D-9)
+export const baked = (c: { src: MSrc }) => c.src.kind === "lib" || c.src.kind === "bvh";      // made from a 3D motion (it opens in Import 3D Motion)
 export interface MClip {
   id: string; char: Id; name: string; at: number;
   off: number; len: number; full: number; u0?: number; speed?: number; loop?: number;      // trim in (own frames), frames used, baked length; play window
@@ -52,7 +53,7 @@ export function clipValue(c: MClip, p: string, f: number, base: number): number 
   if (MUL.has(p)) { const a = kv(ks, c.off), b = kv(ks, c.off + c.len), g = Math.abs(a) > 1e-9 ? b / a : 1; return base * (kv(ks, lf) / (Math.abs(a) > 1e-9 ? a : 1)) * Math.pow(g, k); }
   const v = kv(ks, lf), acc = ACC.has(p) ? kv(ks, c.off + c.len) - kv(ks, c.off) : 0;
   if (ADD.has(p)) return base + (c.ax !== undefined && p === "t.x" ? c.ax : 0) + (c.ay !== undefined && p === "t.y" ? c.ay : 0) + v - kv(ks, c.off) + acc * k;
-  if (p === "rig.view") return v + acc * k + (c.av ?? 0);
+  if (p === "rig.view") { const pk = c.o?.pk; const pd = pk?.length ? Number(valueAt(pk, c.off + c.len)) - Number(valueAt(pk, c.off)) : 0; return v + (acc - pd) * k + (c.av ?? 0); }      // 3D-9: a pass carries on the body's turn, not the projection keys' turn
   return v;
 }
 // CTA transition curves (0..1 -> 0..1); strength 0..1 makes Accelerate / Decelerate / Smooth / Pause and Move stronger

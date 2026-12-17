@@ -264,7 +264,7 @@ Mockups: `tooner2/tests/browser/mockups-a3d.html` (4 sheets).
 | **3D-7** Sprite Editor (S) + Hand tab + Hand Pose Editor (H) | Part sprites with angle tags and **Auto by angle** (back foot when walking away, no keys); Hand tab for sprite hands (Auto Hand Flip, Palm Facing, Hand Flip); gestures by style | **done** 2026-12-15 (🖐 Sprite Editor Alt+S, ✋ Hand Pose Editor Alt+H - S / H are taken; Hand tab; 🖐 Sprites timeline rows; example 30) |
 | **3D-8** Layer Editor (L) | Keyable layer order on rigged characters (Send to Front / Back, Top / Bottom, Release) | **done** 2026-12-15 (⧉ Layer Editor Alt+L - L is taken; ⧉ Layer keys row; example 31) |
 | **3D-5** Bone hands | Optional 22-bone hands (palm front / up / down) for smooth finger motion | **done** 2026-12-16 (Pose › Hands & feet › Hands: Sprite / Bone hand; ✋ Hand Pose Editor gestures + finger curls; ✋ Fingers row; example 32) |
-| **3D-9** Save, retarget, multi-angle, 3D View, FBX | Save a clip as "my 3D animation", retarget to any character, multi-angle helper, 3D View button for depth, FBX import (BVH works today) | |
+| **3D-9** Save, retarget, multi-angle, 3D View, FBX | Save a clip as "my 3D animation", retarget to any character, multi-angle helper, 3D View button for depth, FBX import (BVH works today) | **done** 2026-12-17 (★ Save to My 3D motions + retarget by leg / arm length; ◆ projection keys in a clip + ⧉ Multi-angle copies; 🧊 3D View Alt+V; FBX binary / text with fingers -> bone hands; example 33) |
 
 ---
 

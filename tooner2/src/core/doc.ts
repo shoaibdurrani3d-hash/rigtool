@@ -98,6 +98,9 @@ export function duplicateNodes(s: Scene, ids: Id[], dx = 20, dy = 20): { scene: 
         rig.parts = rig.parts?.map((q) => ({ ...q, node: mp(q.node) }));
         if (rig.order) for (const k of Object.keys(rig.order)) rig.order[k] = rig.order[k].map(mp);
         if (rig.shape) rig.shape = Object.fromEntries(Object.entries(rig.shape).map(([k, v]) => [mp(k), v]));
+        const R = rig as unknown as Record<string, Record<string, unknown> | undefined>;      // 3D-9: the part-keyed maps too (bone hands, hands facing, sprites, flips, 360 pads, finger keys)
+        for (const k of ["bh", "hf", "sprite", "flip", "a360"]) if (R[k]) R[k] = Object.fromEntries(Object.entries(R[k]!).map(([q, v]) => [mp(q), v]));
+        if (R.fc) R.fc = Object.fromEntries(Object.entries(R.fc).map(([q, v]) => { const i = q.indexOf("."); return [i > 0 ? mp(q.slice(0, i)) + q.slice(i) : q, v]; }));
         if (rig.clip) for (const q of Object.keys(rig.clip)) rig.clip[q] = Object.fromEntries(Object.entries(rig.clip[q]).map(([k, v]) => [mp(k), { ...v, by: mp(v.by) }]));
       }
       copies.push(c);

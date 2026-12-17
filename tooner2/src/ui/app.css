@@ -1120,6 +1120,7 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .m3-tile b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .m3-tile em { color: #8a93a8; font-style: normal; font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .m3-3dbadge { position: absolute; top: 4px; left: 4px; font-size: 9px; background: #2b3245; color: #cfd6e8; padding: 0 3px; border-radius: 3px; }
 .m3-tile .m3-del { position: absolute; top: 2px; right: 2px; padding: 0 4px; font-size: 10px; }
+.m3-tile .m3-exp { position: absolute; top: 2px; right: 22px; padding: 0 4px; font-size: 10px; }
 .m3-impbtns { gap: 4px; } .m3-impbtns .m3-open { flex: 1; } .m3-catmore { max-width: 90px; }
 /* 3D-L bone mapping (Import 3D Motion › Bones, pose library) */
 .m3-bones { display: flex; flex-direction: column; gap: 6px; }
@@ -1144,6 +1145,9 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .mc-bar.on { border: 2px solid #ffd27a; box-shadow: 0 0 0 1px #000; } .mc-bar.col { background: linear-gradient(#4a4f7c, #383c63); }
 .mc-bar span { pointer-events: none; position: relative; display: block; overflow: hidden; text-overflow: ellipsis; }
 .mc-loop { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(190, 230, 255, .75); pointer-events: none; }
+.mc-pk { position: absolute; top: 50%; width: 7px; height: 7px; margin: -4px 0 0 -4px; background: #ffd34d; border: 1px solid #5a4300; transform: rotate(45deg); pointer-events: none; z-index: 2; }
+.mc-save { margin-top: 8px; padding: 6px; border: 1px solid transparent; border-radius: 6px; } .mc-save.hl { border-color: #ffd34d; background: rgba(255, 211, 77, .07); }
+.mc-multi { width: 280px; } .mc-angles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 6px; margin: 4px 0; } .mc-pklist { font-family: monospace; }
 .mc-ramp { position: absolute; left: 0; top: 0; bottom: 0; pointer-events: none; background: linear-gradient(to right, rgba(255, 207, 74, .55), rgba(255, 207, 74, 0)); clip-path: polygon(0 100%, 100% 0, 100% 100%); }
 .mc-bh { position: absolute; top: 1px; width: 8px; height: 8px; border-radius: 50%; background: #ffd27a; border: 1px solid #5a4210; cursor: ew-resize; z-index: 4; }
 .mc-edge, .mc-ledge { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; background: rgba(255,255,255,.22); z-index: 3; }      /* over a clip that overlaps it */
@@ -1221,3 +1225,13 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .bh-gst .spr-gt i { position: static; }
 .bh-hrow > span:first-child { min-width: 52px; }
 .bh-hrow .ced-seg { flex: 1; display: flex; } .bh-hrow .ced-seg button { flex: 1; font-size: 11px; padding: 3px 4px; }
+/* 3D-9 🧊 3D View: the 3D stage from above */
+.v3d { padding: 4px 6px; } .v3d-svg { display: block; border-radius: 6px; touch-action: none; user-select: none; }
+.v3d-bg { fill: #1d2a22; } .v3d-grid { stroke: rgba(255, 255, 255, .06); stroke-width: 1; }
+.v3d-view { fill: rgba(255, 230, 140, .08); stroke: rgba(255, 220, 120, .55); stroke-width: 1; stroke-dasharray: 4 3; }
+.v3d-o { fill: #8e8e8e; stroke: #2a2a2a; stroke-width: 1; } .v3d-building { fill: #c9a77a; } .v3d-tent { fill: #e0955a; } .v3d-bench { fill: #a0603c; } .v3d-lake { fill: #4f86b8; } .v3d-card { fill: #5f9b56; }
+polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } polyline.v3d-road { stroke: #5b5b60; } polyline.v3d-fence { stroke: #b08a5a; }
+.v3d-cam rect, .v3d-cam polygon { fill: #ddd; stroke: #222; } .v3d-cam text { fill: #ddd; font-size: 9px; }
+.v3d-char circle { fill: #ff9e3d; stroke: #3a1c00; stroke-width: 1.5; cursor: move; } .v3d-char.on circle { fill: #ffd34d; }
+.v3d-head { stroke: #ffd34d; stroke-width: 2; } .v3d-name { fill: #fff; font-size: 10px; pointer-events: none; }
+.v3d-z line { stroke: #4aa3ff; stroke-width: 2.5; } .v3d-z polygon { fill: #4aa3ff; } .v3d-z { cursor: ns-resize; } .v3d-z line { pointer-events: stroke; stroke-width: 4; }

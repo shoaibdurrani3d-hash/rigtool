@@ -32,6 +32,7 @@ import * as VG from "../core/voiceGen";
 import * as M3 from "../core/motion3d";
 import * as MC from "../core/motionClips";
 import * as MCO from "../core/motionClipOps";
+import * as MM from "../core/myMotions";
 import { toLib3D } from "../core/lib3d";
 import * as A3 from "../core/angle360Edit";
 import { benSetup } from "../core/benSetup";
@@ -594,6 +595,22 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "BONE HANDS (Pose › Hands & feet › Hands: Bone hand; ✋ Hand Pose Editor Alt+H) - his right hand: Open at 6 -> Fist at 18, the fingers close joint by joint\n(no pop like a sprite), Point at 38, Relaxed at 66. His left hand waves Open: no Hands Facing key, Auto Hand Flip turns the palm to us. The ✋ Fingers rows name each key.\nScrub frames 6-18 to see the fist close; Alt+H to change a gesture or curl one finger.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
     return { scene: applyPose(s, 12), select: id }; } },
+  { id: "mymotions", title: "33 · 3D-9: Ben walks and turns from front to side (projection keys); Ben's kneel saved and put on a short kid (retargeted)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 72 } };
+    const a = addLayeredCharacter(s); s = a.scene; const id = a.id;
+    s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.2, y: s.frame.h * 0.97, sx: (s.nodes[id].t.sx ?? 1) * 0.8, sy: (s.nodes[id].t.sy ?? 1) * 0.8 } } } };
+    const k = addStickPerson(s, s.frame.w * 0.78, s.frame.h * 0.97, s.frame.h * 0.32, "Kid"); s = k.scene;
+    const L3 = toLib3D(LIB as unknown as MotionLib), src = (anim: string): M3.M3Source => ({ kind: "lib", anim: L3.anims.find((q) => q.id === anim)! });
+    // Ben: Walk x2 with two ◆ projection keys in the clip (0 at its frame 0, 90 at 20): he turns from the front to the side as he walks
+    const w = MCO.bakeMClip(s, id, src("walk"), { kind: "lib", id: "walk", d3: true }, { ...M3.M3_DEFAULT, proj: 0, blend: 0, loops: 2, start: 0, pk: [{ f: 0, v: 0, i: "linear" }, { f: 20, v: 90, i: "linear" }] }, 0, "Walk (turns 0 → 90)")!;
+    s = MCO.settleClips(MC.putMClips(s, [{ ...w, id: "mc33walk" }]), id);
+    // Ben's Kneel Down saved as a ★ My 3D motion, then dropped on the kid: the hip drop scaled by his short legs (he kneels ON the floor)
+    const kn = MCO.bakeMClip(s, id, src("t3_kneeldown"), { kind: "lib", id: "t3_kneeldown", d3: true }, { ...M3.M3_DEFAULT, proj: 45, blend: 0, loops: 1, start: 0 }, 0, "Kneel Down")!;
+    const saved = MM.motionFromClip(s, kn, MM.MINC_ALL).m, onKid = MM.clipFromMotion(s, k.id, saved, { id: "ex33", name: "Ben kneels (saved)" }, 30).clip!;
+    s = MCO.settleClips(MC.putMClips(s, [...MC.mclipsOf(s), { ...onKid, id: "mc33kneel" }]), k.id);
+    s = note(s, "3D-9 - BEN: one Walk clip with ◆ projection keys (🎞 Motion clip window › ◆ Projection): 0° at its frame 0, 90° at 20 - he turns from the front to the side as he walks (diamonds on the clip bar).\nKID: Ben's Kneel Down saved (right-click a clip › ★ Save to My 3D motions) and put on the kid at 30: bone turns copied, the hip drop scaled by leg length (x0.27) - he kneels on the floor.\nTry: right-click Ben's clip › ⧉ Multi-angle copies… · Pose › Animation 3D › ★ My 3D motions · 📂 FBX file (Mixamo, with fingers) · 🧊 3D View (Alt+V) with example 6.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
+    return { scene: applyPose(s, 14), select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

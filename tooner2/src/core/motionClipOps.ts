@@ -13,7 +13,7 @@ export function bakeMClip(s0: Scene, charId: Id, src: M3Source, ref: MSrc, o: M3
   const node = s0.nodes[charId]; if (!node || !rigOf(node)) return null;
   const n = poseNode(s0, node, at), A = s0.anim ?? { fps: 24, frames: 120, tracks: {} };
   const scratch: Scene = { ...s0, nodes: { ...s0.nodes, [charId]: n }, anim: { ...A, tracks: { ...A.tracks, [charId]: {} }, mclips: [] } as typeof s0.anim };
-  const r = applyMotion3D(scratch, charId, src, { ...o, start: 0, blend: 0, loops: 1, track: false, speed: 1 });
+  const pkOn = !!o.pk?.length, r = applyMotion3D(scratch, charId, src, { ...o, start: 0, blend: 0, loops: pkOn ? Math.max(1, Math.round(o.loops)) : 1, track: false, speed: 1 });      // 3D-9: with projection keys every loop is baked (the keys run across the passes)
   const T = r.scene.anim?.tracks[charId] ?? {}, t = n.t, keys: Record<string, Key[]> = {}, pre: Record<string, number> = {};
   for (const [p, ks] of Object.entries(T)) {
     if (p === CAM3) continue;
@@ -23,7 +23,7 @@ export function bakeMClip(s0: Scene, charId: Id, src: M3Source, ref: MSrc, o: M3
   }
   if (!keys["t.x"]) keys["t.x"] = [{ f: 0, v: 0, i: "linear", o: "linear" }];      // every clip can be aligned along the ground
   const full = Math.max(1, r.end);
-  return { id: newMClipId(), char: charId, name, at: Math.max(0, Math.round(at)), off: 0, len: full, full, speed: Math.max(0.1, o.speed), loop: Math.max(1, Math.round(o.loops)), keys, pre, t0: { x: t.x, y: t.y, sx: t.sx, sy: t.sy }, src: ref, o: { ...o }, blendIn: Math.max(0, Math.round(o.blend)) || undefined, curve: "smooth", align: mclipsOf(s0, charId).some((c) => c.at < at) ? "feet" : "off" };
+  return { id: newMClipId(), char: charId, name, at: Math.max(0, Math.round(at)), off: 0, len: full, full, speed: Math.max(0.1, o.speed), loop: pkOn ? 1 : Math.max(1, Math.round(o.loops)), keys, pre, t0: { x: t.x, y: t.y, sx: t.sx, sy: t.sy }, src: ref, o: { ...o }, blendIn: Math.max(0, Math.round(o.blend)) || undefined, curve: "smooth", align: mclipsOf(s0, charId).some((c) => c.at < at) ? "feet" : "off" };
 }
 // ---- one clip alone on the character (with the first clip's place), to read where it ends / starts ----
 function solo(s: Scene, c: MClip, first: MClip): Scene { return { ...s, anim: { ...s.anim!, mclips: [{ ...c, t0: first.t0, pre: first.pre, blendIn: undefined }] } as typeof s.anim }; }
